@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { requireSession, readPlan, bindPlan, enqueue, driveViewer, memberScope, intake, admit, sourceAccess, trialCapacity } = vi.hoisted(() => ({
+const { requireSession, readPlan, bindPlan, enqueue, driveViewer, memberScope, intake, admit, sourceAccess, trialCapacity, sourceScope } = vi.hoisted(() => ({
   requireSession: vi.fn(), readPlan: vi.fn(), bindPlan: vi.fn(), enqueue: vi.fn(), driveViewer: vi.fn(), memberScope: vi.fn(),
-  intake: vi.fn(), admit: vi.fn(), sourceAccess: vi.fn(), trialCapacity: vi.fn(),
+  intake: vi.fn(), admit: vi.fn(), sourceAccess: vi.fn(), trialCapacity: vi.fn(), sourceScope: vi.fn(),
 }));
 
 vi.mock("@/lib/developer-auth", () => ({ requireFoundationSession: requireSession }));
@@ -15,6 +15,7 @@ vi.mock("@/lib/compute-reservation", () => ({ assertFoundationIntakeCompileSet: 
 vi.mock("@/lib/customer-data-admission", () => ({ canAdmitCustomerSource: admit }));
 vi.mock("@/lib/connector-source-access", () => ({ checkConnectorSourceAccessForViewer: sourceAccess }));
 vi.mock("@/lib/self-service-trial", () => ({ checkTrialCompileCapacity: trialCapacity }));
+vi.mock("@/lib/customer-source-scope", () => ({ readCustomerSourceScope: sourceScope }));
 vi.mock("@/lib/connector-oauth", () => ({ googleDriveViewerLinkEnabled: driveViewer }));
 
 import { compilePlanDigest, createCompilePlan, type CompilePlan } from "@/lib/v36/compile-plan";
@@ -94,6 +95,7 @@ afterEach(() => {
   delete process.env.TAVONEL_WORKFLOW_PLAN_ROUTES_ENABLED;
   delete process.env.TAVONEL_PLAN_APPROVAL_SECRET;
   delete process.env.TAVONEL_POLICY_EPOCH;
+  delete process.env.TAVONEL_CUSTOMER_DATA_GATE_VERSION;
   vi.clearAllMocks();
 });
 
@@ -181,6 +183,15 @@ describe("request_compile", () => {
       expect(response.status).toBe(status);
       expect(await response.json()).toMatchObject({ ok: false, code });
     }
+    expect(enqueue).not.toHaveBeenCalled();
+  });
+
+  it("names the documents of an approved plan whose origin is unproven, with a 409 and nothing queued", async () => {
+    process.env.TAVONEL_CUSTOMER_DATA_GATE_VERSION = "v2";
+    sourceScope.mockResolvedValue({ ok: false, code: "CUSTOMER_SOURCE_ORIGIN_UNPROVEN", documentIds: [A] });
+    const response = await call(BODY);
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toEqual({ ok: false, code: "CUSTOMER_SOURCE_ORIGIN_UNPROVEN", documentIds: [A] });
     expect(enqueue).not.toHaveBeenCalled();
   });
 

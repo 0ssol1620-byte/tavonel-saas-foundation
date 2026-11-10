@@ -171,7 +171,7 @@ vi.mock("@/lib/customer-data-admission", async (original) => ({
   ...await original<typeof import("./customer-data-admission")>(), canAdmitCustomerSource: async () => true }));
 vi.mock("@/lib/customer-source-scope", () => ({ readCustomerSourceScope: async () => ({ ok: true, scope: "direct_upload" }) }));
 vi.mock("@/lib/derived-data-admission", async (original) => ({
-  ...await original<typeof import("./derived-data-admission")>(), admitsDerivedCustomerData: async () => true }));
+  ...await original<typeof import("./derived-data-admission")>(), admitsDerivedCustomerData: async () => true, derivedCustomerDataRefusal: async () => null }));
 vi.mock("@/lib/world-store", async (original) => ({
   ...await original<typeof import("./world-store")>(),
   listFoundationActiveWorlds: async () => ({ ok: true, nextCursor: null,

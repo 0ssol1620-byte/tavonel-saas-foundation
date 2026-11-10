@@ -28,6 +28,7 @@ vi.mock("@/lib/r2-objects", () => ({ listImmutableWorkspaceObjects: mocks.list }
 vi.mock("@/lib/r2-synthetic-canary", () => ({ readR2SignerEnv: mocks.signer }));
 vi.mock("@/lib/derived-data-admission", () => ({
   admitsDerivedCustomerData: mocks.derived,
+  derivedCustomerDataRefusal: async (...args: unknown[]) => (await (mocks.derived as (...a: unknown[]) => unknown)(...args)) ? null : { code: "CUSTOMER_DATA_NOT_ENABLED_FOR_WORKSPACE" as const, status: 403 as const },
   DERIVED_DATA_REFUSED: "CUSTOMER_DATA_NOT_ENABLED_FOR_WORKSPACE",
 }));
 

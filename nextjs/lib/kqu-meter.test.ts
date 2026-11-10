@@ -45,6 +45,7 @@ vi.mock("@/lib/member-source-scope", () => ({ memberCollectionScopeRefusal: asyn
 vi.mock("@/lib/derived-data-admission", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./derived-data-admission")>()),
   admitsDerivedCustomerData: fx.admits,
+  derivedCustomerDataRefusal: async (...args: unknown[]) => (await (fx.admits as (...a: unknown[]) => unknown)(...args)) ? null : { code: "CUSTOMER_DATA_NOT_ENABLED_FOR_WORKSPACE" as const, status: 403 as const },
 }));
 vi.mock("@/lib/retrieval-pipeline", () => ({ runRetrievalPipeline: fx.pipeline }));
 vi.mock("@/lib/retrieval-index-status", async (importOriginal) => ({

@@ -11,7 +11,8 @@ import { checkTrialCompileCapacity } from "./self-service-trial";
   Every call here is a read; the enqueue RPC still captures connector binding and ACL evidence itself.
 */
 
-export type CompileAdmission = { ok: true } | { ok: false; code: string; status: number };
+/** `documentIds` is set only for CUSTOMER_SOURCE_ORIGIN_UNPROVEN: the documents whose origin nothing proves. */
+export type CompileAdmission = { ok: true } | { ok: false; code: string; status: number; documentIds?: string[] };
 
 export async function admitCompile(input: {
   workspaceKey: string;
@@ -30,7 +31,11 @@ export async function admitCompile(input: {
   let sourceScope: "direct_upload" | "connector" = "direct_upload";
   if (process.env.TAVONEL_CUSTOMER_DATA_GATE_VERSION === "v2") {
     const source = await readCustomerSourceScope(workspaceKey, documentIds);
-    if (!source.ok) return { ok: false, code: source.code, status: 503 };
+    if (!source.ok) {
+      return source.code === "CUSTOMER_SOURCE_ORIGIN_UNPROVEN"
+        ? { ok: false, code: source.code, status: 409, documentIds: source.documentIds }
+        : { ok: false, code: source.code, status: 503 };
+    }
     sourceScope = source.scope;
   }
   if (!await canAdmitCustomerSource(workspaceKey, sourceScope)) {

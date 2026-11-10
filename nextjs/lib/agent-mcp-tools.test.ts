@@ -71,7 +71,7 @@ vi.mock("@/lib/connector-source-access", () => ({ checkConnectorSourceAccessForV
 vi.mock("@/app/api/compile-jobs/route", () => ({ POST: vi.fn() }));
 vi.mock("@/lib/customer-data-admission", () => ({ canAdmitCustomerSource: async () => true }));
 vi.mock("@/lib/customer-source-scope", () => ({ readCustomerSourceScope: async () => ({ ok: true, scope: "direct_upload" }) }));
-vi.mock("@/lib/derived-data-admission", () => ({ admitsDerivedCustomerData: async () => true }));
+vi.mock("@/lib/derived-data-admission", () => ({ admitsDerivedCustomerData: async () => true, derivedCustomerDataRefusal: async () => null }));
 vi.mock("@/lib/developer-auth", () => ({ requireFoundationSession: vi.fn(), revalidateFoundationSession: vi.fn() }));
 vi.mock("@/lib/world-store", () => ({
   listFoundationActiveWorlds: async () => ({ ok: true, nextCursor: null,

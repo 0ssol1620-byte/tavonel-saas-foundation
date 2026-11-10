@@ -3,7 +3,7 @@ import { expandedTokens } from "./lexical-tokens";
 
 // These suites are about other gates; derived customer-data admission is pinned in derived-data-admission.test.ts.
 vi.mock("@/lib/derived-data-admission", () => ({
-  admitsDerivedCustomerData: async () => true,
+  admitsDerivedCustomerData: async () => true, derivedCustomerDataRefusal: async () => null,
   DERIVED_DATA_REFUSED: "CUSTOMER_DATA_NOT_ENABLED_FOR_WORKSPACE",
 }));
 

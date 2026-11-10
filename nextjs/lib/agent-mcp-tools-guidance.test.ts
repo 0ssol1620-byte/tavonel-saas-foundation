@@ -29,7 +29,8 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/connector-source-access", () => ({ checkConnectorSourceAccessForViewer: mocks.access, checkConnectorSourceAccess: mocks.access }));
-vi.mock("@/lib/derived-data-admission", () => ({ admitsDerivedCustomerData: mocks.admits }));
+vi.mock("@/lib/derived-data-admission", () => ({ admitsDerivedCustomerData: mocks.admits,
+  derivedCustomerDataRefusal: async (...args: unknown[]) => (await (mocks.admits as (...a: unknown[]) => unknown)(...args)) ? null : { code: "CUSTOMER_DATA_NOT_ENABLED_FOR_WORKSPACE" as const, status: 403 as const } }));
 vi.mock("@/lib/developer-auth", async (original) => ({ ...(await original<Record<string, unknown>>()), authorizeAgentRequest: mocks.authorize }));
 vi.mock("@/lib/r2-objects", async (original) => ({
   ...(await original<Record<string, unknown>>()), getWorkspaceCollectionCandidate: mocks.getCandidate, putWorkspaceCollectionCandidate: mocks.putObject,

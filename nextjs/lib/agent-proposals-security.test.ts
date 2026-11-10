@@ -186,7 +186,8 @@ vi.mock("@/lib/customer-data-admission", async (original) => {
 vi.mock("@/lib/customer-source-scope", () => ({ readCustomerSourceScope: async () => ({ ok: true, scope: "direct_upload" }) }));
 vi.mock("@/lib/derived-data-admission", async (original) => {
   const real = await original<typeof import("./derived-data-admission")>();
-  return { ...real, admitsDerivedCustomerData: (...args: Parameters<typeof real.admitsDerivedCustomerData>) =>
+  return { ...real, derivedCustomerDataRefusal: (...args: Parameters<typeof real.derivedCustomerDataRefusal>) =>
+    realGate ? real.derivedCustomerDataRefusal(...args) : Promise.resolve(null), admitsDerivedCustomerData: (...args: Parameters<typeof real.admitsDerivedCustomerData>) =>
     realGate ? real.admitsDerivedCustomerData(...args) : Promise.resolve(true) };
 });
 vi.mock("@/lib/world-store", async (original) => ({

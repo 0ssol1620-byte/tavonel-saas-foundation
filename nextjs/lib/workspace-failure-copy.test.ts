@@ -6,7 +6,7 @@ import AuthCallbackPage from "../app/auth/callback/page";
 import { CompileJobPanel } from "../components/compile-job-panel";
 import { askAbstentionCopy, askSourceCopy, EVIDENCE_EXCEEDS_ANSWER_LIMIT } from "./workspace-ask-copy";
 import { PER_FILE_CEILING_PHRASE } from "./compile-limits";
-import { blockedPanelCopy, compiledWorldReadyNotice, FAILURE_COPY_CODES, failureSentence, isSizeLimitFailure, NO_ENTITIES_NOTE, noEntitiesNote, offersUpgrade, pageLocale, REVIEW_REQUIRED_ACTIVATION_NOTE, reviewPackageNotice, reviewReasonCopy, SIZE_LIMIT_FAILURE_CODES, sizeLimitFailureCopy } from "./workspace-failure-copy";
+import { blockedPanelCopy, compiledWorldReadyNotice, FAILURE_COPY_CODES, failureSentence, isSizeLimitFailure, NO_ENTITIES_NOTE, noEntitiesNote, offersUpgrade, originUnprovenCopy, pageLocale, REVIEW_REQUIRED_ACTIVATION_NOTE, reviewPackageNotice, reviewReasonCopy, SIZE_LIMIT_FAILURE_CODES, sizeLimitFailureCopy } from "./workspace-failure-copy";
 
 const workspace = readFileSync(new URL("../app/workspace/page.tsx", import.meta.url), "utf8");
 const connections = readFileSync(new URL("../components/connections-panel.tsx", import.meta.url), "utf8");
@@ -420,5 +420,21 @@ describe("WO-TRIAL-P0: a free evaluation out of compile attempts", () => {
     expect(sentence).not.toBe(failureSentence("TRIAL_WORLD_LIMIT_REACHED", 402));
     // The next step is a person: a plan does not make a version that needs review activatable.
     expect(offersUpgrade(sentence)).toBe(false);
+  });
+});
+
+describe("an unproven source origin names the files and asks for a re-upload, in the page's language", () => {
+  const HANGUL = /[ᄀ-ᇿ㄰-㆏가-힯]/;
+  it("lists every file it was given, says retrying will not help, and keeps each locale's script", () => {
+    const names = ["pump-manual.pdf", "valve-guide.pdf"];
+    const en = originUnprovenCopy(names, "en");
+    const ko = originUnprovenCopy(names, "ko");
+    for (const text of [en, ko]) for (const name of names) expect(text).toContain(name);
+    expect(en).toMatch(/Upload them again/);
+    expect(en).toMatch(/Retrying gives the same result/);
+    expect(en).not.toMatch(HANGUL);
+    expect(ko).toMatch(HANGUL);
+    expect(ko).toContain("다시 업로드");
+    expect(failureSentence("CUSTOMER_SOURCE_ORIGIN_UNPROVEN", 409)).not.toMatch(/servers could not/i);
   });
 });
