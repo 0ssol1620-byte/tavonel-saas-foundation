@@ -26,6 +26,11 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# WO-CI-PAR-1: `preflight` (frozen install, secret scan, pnpm check) no longer gates the four jobs below. They used
+# `needs: preflight`, so one lint or type error left every browser, product, Lighthouse and V34 result unreported for
+# the round. All five now start together and `launch-gate` still needs every one of them to be `success`, so a red
+# preflight still fails the workflow; it just stops hiding the other four. Each job has its own install and its own
+# `next build`, so none reads anything preflight produced.
 jobs:
   preflight:
     name: Frozen install, secret scan and pnpm check
@@ -50,7 +55,6 @@ jobs:
         run: pnpm check
 
   browser-qa:
-    needs: preflight
     name: Browser QA (${{ matrix.browser }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -141,7 +145,6 @@ jobs:
   # critical path twice. The shard list is a complete partition: repair-scope.mjs refuses an external check claim unless the
   # matrix is exactly 1..N and the step's `--shard=${{matrix.shard}}/N` names the same N, so dropping a leg is a red check.
   product-qa-shard:
-    needs: preflight
     name: Product QA shard ${{ matrix.shard }}/6
     runs-on: ubuntu-latest
     # 45 before sharding, for one job running every test. A shard runs a sixth of them: about 5 minutes of setup and build plus
@@ -261,7 +264,6 @@ jobs:
           retention-days: 14
 
   lighthouse:
-    needs: preflight
     name: Lighthouse budgets
     runs-on: ubuntu-latest
     # Three production-build measurements per route plus the build exceed 20 minutes
@@ -372,7 +374,6 @@ jobs:
         run: test "${{ needs.v34-matrix-shard.result }}" = "success"
 
   v34-matrix-shard:
-    needs: preflight
     name: V34 matrix shard ${{ matrix.shard }}/3
     runs-on: ubuntu-latest
     # 50 before sharding (one job running every test); a leg is a third of the tests plus the build and two servers. 35 is headroom, not a budget.
