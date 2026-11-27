@@ -22,7 +22,7 @@ vi.mock("@/lib/developer-store", async (importOriginal) => {
 
 import {
   AGENT_GRANT_CODES, AGENT_GRANT_LIST_LIMIT, AGENT_GRANT_STATUS, CLIENT_LABEL_MAX,
-  createAgentGrant, listAgentGrants, normalizeClientLabel, readAgentGrant, revokeAgentGrant, revokeAllAgentGrants,
+  createAgentGrant, listAgentGrants, normalizeClientLabel, readAgentGrant, revokeAgentGrant, revokeAllAgentGrants, rotateAgentGrantKey,
 } from "./agent-grants";
 import { AGENT_CREDENTIAL_TTL_DAYS } from "./agent-access";
 import { checkBearer } from "./remote-mcp";
@@ -277,6 +277,7 @@ describe("lib/agent-grants.ts under an arbitrary store (property)", () => {
     () => readAgentGrant(WS, GRANT, USER),
     () => revokeAgentGrant(WS, USER, GRANT),
     () => revokeAllAgentGrants(),
+    () => rotateAgentGrantKey({ workspaceKey: WS, userId: USER, grantId: GRANT, authorizationRevision: 7, presentedKeyId: KEY, scopes: ["agent:read"], ttlSeconds: 900, reuseGraceSeconds: 30 }),
   ];
 
   it("never throws and refuses only with a known code, over 1,000 seeded store answers", async () => {
@@ -577,6 +578,65 @@ describe("the read-only MCP refuses an agent credential (I-2, /api/mcp half)", (
     const result = await checkBearer(`Bearer tvnl_agt_abcdefghijkl_${"a".repeat(43)}`);
     expect(result.kind).toBe("rejected");
     expect(authenticateSpy).not.toHaveBeenCalled();
+    expect(calls).toEqual([]);
+  });
+});
+
+describe("rotateAgentGrantKey (WO-AGENT-OAUTH-2, the refresh step's rotation)", () => {
+  const NEW_KEY = "79d42924-a3cc-4a09-b92d-9c86b58901a1";
+  const rotation = (overrides: Partial<Parameters<typeof rotateAgentGrantKey>[0]> = {}) => rotateAgentGrantKey({
+    workspaceKey: WS, userId: USER, grantId: GRANT, authorizationRevision: 7, presentedKeyId: KEY, scopes: ["agent:read", "agent:propose"],
+    ttlSeconds: 900, reuseGraceSeconds: 30, now: NOW, ...overrides,
+  });
+  const rotated = (_name: string, body: Record<string, unknown>) => Response.json({ reuse: false, grantId: GRANT, keyId: NEW_KEY,
+    keyPrefix: body.p_key_prefix, scopes: body.p_scopes, createdAt: NOW.toISOString(), expiresAt: body.p_expires_at });
+
+  it("sends the store the grant, the presented key, the new key's sha256, the scopes and now + the TTL; returns the new token once", async () => {
+    store(rotated);
+    const result = await rotation({ scopes: ["agent:read"] });
+    expect(result).toMatchObject({ ok: true, rotated: true, keyId: NEW_KEY, scopes: ["agent:read"], expiresAt: "2026-11-17T12:15:00.000Z" });
+    if (!result.ok || !result.rotated) return;
+    expect(result.token).toMatch(/^tvnl_agt_[A-Za-z0-9_-]{12}_[A-Za-z0-9_-]{43}$/);
+    const sent = calls[0]!;
+    expect(sent.name).toBe("rotate_foundation_agent_grant_key");
+    expect(sent.body).toEqual({
+      p_workspace_key: WS, p_actor_user_id: USER, p_grant_id: GRANT, p_authorization_revision: 7, p_presented_key_id: KEY,
+      p_key_prefix: result.token.slice(9, 21), p_token_sha256: createHash("sha256").update(result.token).digest("hex"),
+      p_scopes: ["agent:read"], p_expires_at: "2026-11-17T12:15:00.000Z", p_reuse_grace_seconds: 30,
+    });
+    expect(JSON.stringify(sent.body)).not.toContain(result.token);
+  });
+
+  it("maps every store refusal to a code, never a throw; a superseded duplicate and a reuse are answers, not failures", async () => {
+    const cases: [Response | (() => never), unknown][] = [
+      [pgError("agent_refresh_superseded"), { ok: true, rotated: false, reason: "superseded" }],
+      [Response.json({ reuse: true, grantId: GRANT, keysRevoked: 2 }), { ok: true, rotated: false, reason: "reuse", keysRevoked: 2 }],
+      [pgError("agent_grant_not_found"), { ok: false, code: "AGENT_GRANT_NOT_FOUND" }],
+      [pgError("api_key_authorization_changed"), { ok: false, code: "AUTHORIZATION_CHANGED_RETRY" }],
+      [pgError("agent_refresh_invalid"), { ok: false, code: "AGENT_REFRESH_INVALID" }],
+      [pgError("agent_refresh_scope_invalid"), { ok: false, code: "AGENT_REFRESH_INVALID" }],
+      [pgError("agent_grant_lock_timeout", 500), { ok: false, code: "AGENT_GRANTS_BUSY_RETRY" }],
+      [pgError("foundation_active_api_key_limit"), { ok: false, code: "AGENT_GRANT_LIMIT_REACHED" }],
+      [Response.json({ code: "PGRST202", message: "Could not find the function" }, { status: 404 }), { ok: false, code: "AGENT_GRANT_ROTATE_FAILED" }],
+      [() => { throw new TypeError("fetch failed"); }, { ok: false, code: "AGENT_GRANT_ROTATE_FAILED" }],
+      [Response.json({ reuse: true, grantId: GRANT }), { ok: false, code: "DEVELOPER_STORE_BINDING_INVALID" }],
+      [Response.json({ reuse: false, grantId: OTHER, keyId: NEW_KEY }), { ok: false, code: "DEVELOPER_STORE_BINDING_INVALID" }],
+      // The store must not answer the presented key as the new one.
+      [Response.json({ reuse: false, grantId: GRANT, keyId: KEY, keyPrefix: "x", scopes: [], expiresAt: NOW.toISOString() }), { ok: false, code: "DEVELOPER_STORE_BINDING_INVALID" }],
+    ];
+    for (const [answer, expected] of cases) {
+      store(() => (typeof answer === "function" ? answer() : answer.clone()));
+      expect(await rotation()).toEqual(expected);
+    }
+  });
+
+  it("refuses before the store: no agent:read, an unknown or repeated scope, a bad id, a grace over 300 s", async () => {
+    store(rotated);
+    for (const overrides of [{ scopes: ["agent:propose"] as const }, { scopes: [] }, { scopes: ["agent:read", "agent:read"] as const },
+      { scopes: ["agent:read", "worlds:read"] as unknown as ["agent:read"] }, { grantId: "nope" }, { presentedKeyId: "nope" },
+      { authorizationRevision: 0 }, { ttlSeconds: 0 }, { reuseGraceSeconds: 301 }, { workspaceKey: "other" }]) {
+      expect(await rotation(overrides as Partial<Parameters<typeof rotateAgentGrantKey>[0]>)).toEqual({ ok: false, code: "AGENT_GRANT_INPUT_INVALID" });
+    }
     expect(calls).toEqual([]);
   });
 });
