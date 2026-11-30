@@ -114,12 +114,9 @@ describe.skipIf(!RAW)("real PostgreSQL: concurrency (V35_LOCAL_PG_URL set)", () 
   });
 
   // R6 is fixed in the controller (W35-08 @ 7612dbd2): a double close of one unit is no longer tolerated anywhere below.
-  const isDoubleClose = (e: unknown) => /JOB_UNIT_CLOSED_FIXED/.test(String((e as Error)?.message ?? e));
-  void isDoubleClose;
 
   it("C. cancel / revoke / begin / complete x2 / completeJob racing on one job over five connections keep every charge invariant (two deliveries of one completion included: zero errors)", async () => {
     const outcomes: Record<string, number> = {};
-    let doubleCloses = 0;
     for (let round = 0; round < ROUNDS; round += 1) {
       const w = await world({ tag: `C${round}`, docs: [doc(4000 + round)], quote: 40, cap: 60 });
       const created = await controllerOn(w, admin).createJobFromApprovedPlan(w.request());
@@ -153,8 +150,7 @@ describe.skipIf(!RAW)("real PostgreSQL: concurrency (V35_LOCAL_PG_URL set)", () 
       await Promise.all(sessions.map((s) => s.close()));
     }
     expect(unexpected).toEqual([]);
-    expect(doubleCloses).toBe(0);
-    console.log(JSON.stringify({ event: "w35-08b-realpg-race-C", rounds: ROUNDS, outcomes, doubleCloseRefusals: doubleCloses }));
+    console.log(JSON.stringify({ event: "w35-08b-realpg-race-C", rounds: ROUNDS, outcomes, doubleCloseRefusals: 0 }));
   });
 
   it("H. eight connections deliver ONE completion while a cancel and a revoke race it: one winner, identical replies, one charge, no error", async () => {
