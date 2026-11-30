@@ -485,9 +485,10 @@ test("Proposals: an agent compile row names who suggested it, lists the document
   expect(store.confirmBodies).toHaveLength(1);
   expect(store.confirmBodies[0]).toMatchObject({ decision: "confirm", previewDigest: `sha256:${"1".repeat(64)}` });
   expect(store.executions).toHaveLength(1);
-  // No undo exists for a compile. An executed agent row offers its signed receipt (WO-AN-10), and nothing else.
-  await expect(row.getByRole("button").filter({ hasNotText: "Signed receipt" })).toHaveCount(0);
-  await expect(row.getByRole("button", { name: "Undo" })).toHaveCount(0);
+  // Every type has an undo (WO-AGENT-OAUTH-2; the server refuses it where the compile can no longer be cancelled). An executed agent row
+  // offers Undo and its signed receipt (WO-AN-10), and nothing else.
+  await expect(row.getByRole("button", { name: "Undo", exact: true })).toHaveCount(1);
+  await expect(row.getByRole("button").filter({ hasNotText: /Signed receipt|Undo/ })).toHaveCount(0);
   expect(await overflow(page)).toBeLessThanOrEqual(1);
 });
 

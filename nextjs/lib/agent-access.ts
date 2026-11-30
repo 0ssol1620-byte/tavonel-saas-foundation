@@ -23,6 +23,15 @@ export const AGENT_CREDENTIAL_TTL_DAYS = 30;
  * FOUNDER-DECISIONS-20261127 §C). Design target, uncalibrated. The read-only MCP keeps its own 3,600 s.
  */
 export const AGENT_OAUTH_TOKEN_TTL_SECONDS = 900;
+/**
+ * WO-AGENT-OAUTH-2, refresh (TAVONEL_AGENT_OAUTH_REFRESH_ENABLED). A connection renews while it is used: its refresh token
+ * lapses after AGENT_OAUTH_REFRESH_IDLE_SECONDS without a refresh, and never outlives AGENT_CREDENTIAL_TTL_DAYS from the
+ * consent (the panel credential's lifetime). A rotated-out refresh token presented again within
+ * AGENT_OAUTH_REFRESH_REUSE_GRACE_SECONDS, while its successor is live, is a concurrent duplicate, not reuse. Start values, uncalibrated.
+ */
+export const AGENT_OAUTH_REFRESH_IDLE_SECONDS = 7 * 86_400;
+export const AGENT_OAUTH_REFRESH_MAX_SECONDS = AGENT_CREDENTIAL_TTL_DAYS * 86_400;
+export const AGENT_OAUTH_REFRESH_REUSE_GRACE_SECONDS = 30;
 /** Open agent proposals per (workspace, person) across all their grants. Start value, uncalibrated. */
 export const AGENT_OPEN_PROPOSALS_PER_PERSON = 200;
 /** Items in one propose_library_labels call. Start value, uncalibrated. */

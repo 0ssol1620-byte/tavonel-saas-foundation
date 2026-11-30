@@ -326,8 +326,8 @@ select is((select (v->0->>'grantId') || '|' || (v->1->>'grantId') from keep wher
   pg_temp.id_of('g1b')::text || '|' || pg_temp.id_of('g1')::text, 'a person lists their own grants, the live one first');
 select is((select array_agg(key order by key) from keep, jsonb_array_elements(v) e, jsonb_object_keys(e) key where k = 'list_a'
     and e->>'grantId' = (select v->>'grantId' from keep where k = 'g1b')),
-  array['clientLabel', 'createdAt', 'expiresAt', 'grantId', 'lastUsedAt', 'revokedAt'],
-  'a listed grant carries exactly its id, label, times and use; no key material');
+  array['clientLabel', 'createdAt', 'expiresAt', 'grantId', 'lastUsedAt', 'live', 'revokedAt'],
+  'a listed grant carries exactly its id, label, times, use and whether a credential is live; no key material');
 select ok((select v::text !~ 'agentGrant0' and v::text !~ '[a-f0-9]{64}' from keep where k = 'list_a'),
   'the list carries no key prefix and no hash');
 select ok((select (e->>'lastUsedAt') is not null and (e->>'expiresAt') is not null from keep, jsonb_array_elements(v) e
