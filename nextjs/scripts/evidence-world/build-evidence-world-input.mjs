@@ -145,7 +145,7 @@ export function buildCorpus(pack, receipts, evaluators) {
   const rid = (p) => `rcpt-${receipts.get(p).sha256.slice(0, 8)}`;
   for (const [p, r] of [...receipts].sort(([a], [b]) => (a < b ? -1 : 1))) {
     sources[rid(p)] = [p.split("/").pop(), "2026-08", `/evidence-world/receipts/${r.sha256.slice(0, 12)}`, r.entry.decision === "REF" ? "Source file (hash only)" : r.entry.decision === "PROJ" ? "Receipt (numbers only)" : "Receipt"];
-    node(rid(p), p.split("/").pop(), "Source", "receipts", rid(p), `sha256 ${r.sha256}`, r.entry.decision === "REF" ? "hash_only" : "published");
+    node(rid(p), p.split("/").pop(), "Source", "receipts", rid(p), `sha256 ${r.sha256}`, { REF: "hash_only", PROJ: "numbers_only" }[r.entry.decision] ?? "published");
   }
   node("campaign-folynta", "Public benchmark campaign (internal name FOLYNTA)", "Entity", "campaign", "", "Five thousand one hundred thirty-two documents across three public benchmarks.", "published");
   for (const [b, n] of Object.entries(claims.find((c) => c.id === "corpus-scale").numbers.per_benchmark)) {

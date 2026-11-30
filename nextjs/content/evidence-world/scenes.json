@@ -310,7 +310,10 @@
           "sha256": "3dcaf2ae6ef143e9ef37e0efa347b14bcc14fb50207d0ae9eab873a160d61f0d"
         }
       ],
-      "sha256_shown": "first twelve hex digits"
+      "sha256_shown": "first twelve hex digits",
+      "requires_decisions": [
+        "ledger-bytes"
+      ]
     },
     {
       "id": "PM-01",
@@ -1296,7 +1299,10 @@
           "sha256": "3dcaf2ae6ef143e9ef37e0efa347b14bcc14fb50207d0ae9eab873a160d61f0d"
         }
       ],
-      "sha256_shown": "first twelve hex digits"
+      "sha256_shown": "first twelve hex digits",
+      "requires_decisions": [
+        "ledger-bytes"
+      ]
     }
   ]
 }

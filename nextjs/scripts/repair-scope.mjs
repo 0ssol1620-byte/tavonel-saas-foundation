@@ -3697,7 +3697,7 @@ export const AFFECTED_GROUPS = Object.freeze([
   // WO-EVIDENCE-WORLD: the Evidence World input builder (allowlist-gated, dry-run by default, reads a Core git ref only), its allowlist, the promo
   // scenes file and the scenes validator, with the two suites that pin them (allowlist refusal; scenes reject an unbound number or a HOLD/NO source).
   // Operator tooling and content data: no route, no browser, no database, no build lane. Not product UI, so nativeReuse stays at its default.
-  affectedGroup('evidence-world', /^nextjs\/(?:scripts\/evidence-world\/(?:allowlist\.json|build-evidence-world-input\.mjs|validate-scenes\.mjs)|content\/evidence-world\/scenes\.json|lib\/evidence-world-(?:allowlist|scenes)\.test\.ts)$/,
+  affectedGroup('evidence-world', /^nextjs\/(?:scripts\/evidence-world\/(?:allowlist\.json|build-evidence-world-input\.mjs|make-scenes\.mjs|validate-scenes\.mjs)|content\/evidence-world\/scenes\.json|lib\/evidence-world-(?:allowlist|scenes)\.test\.ts)$/,
     { unitFiles: ['lib/evidence-world-allowlist.test.ts', 'lib/evidence-world-scenes.test.ts'] }),
   affectedGroup('file-intake', /^nextjs\/(?:lib\/workspace-intake(?:\.test)?\.ts|e2e\/upload-entry\.spec\.ts)$/,
     { unitFiles: ['lib/workspace-intake.test.ts'], browserFiles: ['e2e/upload-entry.spec.ts'] }),

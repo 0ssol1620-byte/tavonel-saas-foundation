@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { buildScenes } from "../scripts/evidence-world/make-scenes.mjs";
 import { emitVtt, pendingDecisions, renderTemplate, validateScenes } from "../scripts/evidence-world/validate-scenes.mjs";
 
 const read = (p: string) => JSON.parse(readFileSync(join(__dirname, "..", p), "utf8"));
@@ -15,6 +16,10 @@ const moment = (s: any, id: string) => s.proof_moments.find((m: any) => m.id ===
 describe("evidence world scenes", () => {
   it("accepts the committed scenes: every number resolves to a published claim and every receipt to the allowlist", () => {
     expect(check(scenes)).toEqual([]);
+  });
+
+  it("is exactly what the generator produces from the claims pack: a data change regenerates it", () => {
+    expect(buildScenes()).toEqual(scenes);
   });
 
   it("rejects an on-screen number the pack does not contain", () => {
@@ -83,7 +88,7 @@ describe("evidence world scenes", () => {
       const s = clone(); moment(s, "PM-03").steps[0].expect = `shows ${word}`;
       expect(check(s).join(" | ")).toMatch(/internal or withheld wording/);
     }
-    expect(pendingDecisions(scenes).map((p: any) => `${p.format}/${p.moment}/${p.decision}`)).toEqual(["hero_16x9/PM-01/ledger-bytes", "hero_16x9/PM-02/ledger-bytes", "social_9x16_recovery/PM-02/ledger-bytes", "social_9x16_structure/PM-01/ledger-bytes"]);
+    expect(pendingDecisions(scenes).map((p: any) => `${p.format}/${p.moment}/${p.decision}`)).toEqual(["hero_16x9/PM-09/ledger-bytes", "hero_16x9/PM-01/ledger-bytes", "hero_16x9/PM-02/ledger-bytes", "social_9x16_recovery/PM-02/ledger-bytes", "social_9x16_structure/PM-01/ledger-bytes", "social_9x16_gpu/PM-09/ledger-bytes", "loop_home/PM-11/ledger-bytes"]);
     const r = clone(); r.decisions["ledger-bytes"].status = "resolved";
     expect(pendingDecisions(r)).toEqual([]);
   });
