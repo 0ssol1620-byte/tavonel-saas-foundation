@@ -1,21 +1,35 @@
-import { createHash } from "node:crypto";
-import { describe, expect, it } from "vitest";
-import { evaluateClassification, judgeAcceptance, type EvalDoc, type EvalPrediction } from "./library-eval";
+import { createHash, createHmac, generateKeyPairSync, sign, type KeyObject } from "node:crypto";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import * as evalModule from "./library-eval";
+import { evaluateClassification, type EvalDoc, type EvalPrediction } from "./library-eval";
+import * as gateModule from "./library-eval-gate";
+import { judgeAcceptance, verifyGoldManifest } from "./library-eval-gate";
+import * as manifestModule from "./library-eval-manifest";
 import {
-  SYNTHETIC_SEAL_KEY, canonicalJson, sealGoldManifest, verifyGoldManifest, type GoldManifest, type GoldManifestBody,
+  GOLD_SET_REQUIREMENTS, canonicalJson, fingerprintOfPublicKey, goldSigningBytes, type GoldManifest, type GoldManifestBody,
 } from "./library-eval-manifest";
+import { judgeAcceptanceWithRegistry, verifyGoldManifestWithRegistry } from "./library-eval-testing";
+import { TRUSTED_GOLD_KEYS, type TrustedGoldKey } from "./library-eval-trusted-keys";
 import { buildSyntheticCorpus, buildSyntheticManifest } from "./library-eval-synthetic";
 
 /*
-  The acceptance gate trusts a SEALED manifest, not the caller's say-so. TEST_KEY below is a throwaway test key
-  and the 500 "g-N" documents are fabricated structure, built only to exercise the gate's logic. They are not a gold set.
+  The acceptance gate trusts an Ed25519-SIGNED manifest checked against a registry of trusted PUBLIC keys that ships empty.
+  Every key below is generated at test time and lives only in a test-local registry object handed to the test-only seam
+  (library-eval-testing.ts). The 500 "g-N" documents are fabricated structure that exercises the gate's logic. They are not a gold set.
 */
 
-const TEST_KEY = "test-only-key-not-a-secret";
 const sha = (value: string) => `sha256:${createHash("sha256").update(value).digest("hex")}`;
+type Pair = { id: string; privateKey: KeyObject; publicKey: KeyObject; entry: TrustedGoldKey };
+const newKey = (id: string, over: Partial<TrustedGoldKey> = {}): Pair => {
+  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+  return { id, publicKey, privateKey, entry: { keyId: id, publicKeyPem: publicKey.export({ type: "spki", format: "pem" }) as string,
+    fingerprintSha256: fingerprintOfPublicKey(publicKey), status: "active", notBefore: null, notAfter: null, ...over } };
+};
+const K1 = newKey("labeller-1");
+const registry = (...keys: Pair[]): readonly TrustedGoldKey[] => keys.map((k) => k.entry);
 
 const bodyOf = (n = 500, over: Partial<GoldManifestBody> = {}): GoldManifestBody => ({
-  schema: "tavonel.gold_manifest.v1", provenance: "human_gold",
+  schema: "tavonel.gold_manifest.v1", provenance: "human_gold", signerKeyId: "labeller-1", signedAt: "2026-12-01T00:00:00Z",
   labellerInstructions: { ref: "LABELLER_INSTRUCTIONS_V1", sha256: sha("instructions") },
   rights: { cleared: true, referenceId: "RIGHTS-CLEARANCE-0001" },
   strata: { definitionSha256: sha("strata"), minDocsPerStratum: 30, language: ["en", "ko"], domain: ["legal", "finance"] },
@@ -23,62 +37,203 @@ const bodyOf = (n = 500, over: Partial<GoldManifestBody> = {}): GoldManifestBody
   agreement: { metric: "krippendorff_alpha", value: 0.82, annotators: 2, docsDoubleLabelled: 100 },
   ...over,
 });
-const evalDocs = (m: GoldManifestBody): EvalDoc[] => m.documents.map((d) => ({ id: d.id, language: d.language, domain: d.domain, gold: d.gold }));
-const perfect = (docs: readonly EvalDoc[]): EvalPrediction[] => docs.map((d) => ({ id: d.id, status: "accepted", labels: d.gold }));
-const judge = (manifest: GoldManifest, over: { key?: string; docs?: EvalDoc[]; preds?: EvalPrediction[] } = {}) => {
-  const docs = over.docs ?? evalDocs(manifest);
-  return judgeAcceptance({ docs, preds: over.preds ?? perfect(docs), manifest, key: over.key ?? TEST_KEY });
-};
-const sealed = (n = 500, over: Partial<GoldManifestBody> = {}) => sealGoldManifest(bodyOf(n, over), TEST_KEY);
+/** The signing a labeller's own tooling does; it lives in the test because no signing code or key exists in the repo. */
+const signWith = (body: GoldManifestBody, key: Pair = K1): GoldManifest =>
+  ({ ...body, signature: { algorithm: "ed25519", keyId: key.id, value: sign(null, goldSigningBytes(body), key.privateKey).toString("base64") } });
+const good = (n = 500, over: Partial<GoldManifestBody> = {}) => signWith(bodyOf(n, over));
 
-describe("canonical form and seal", () => {
-  it("the seal does not depend on key order and changes with any content change", () => {
-    const body = bodyOf(40);
-    const reordered = JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(body).reverse())));
-    expect(canonicalJson(body)).toBe(canonicalJson(reordered));
-    expect(sealGoldManifest(reordered, TEST_KEY).seal).toBe(sealGoldManifest(body, TEST_KEY).seal);
-    expect(sealGoldManifest(body, "another key").seal).not.toBe(sealGoldManifest(body, TEST_KEY).seal);
-    expect(sealGoldManifest(bodyOf(41), TEST_KEY).seal).not.toBe(sealGoldManifest(body, TEST_KEY).seal);
+const evalDocs = (m: GoldManifestBody): EvalDoc[] => m.documents.map((d) => ({ id: d.id, language: d.language, domain: d.domain, gold: d.gold }));
+const perfect = (m: GoldManifestBody): EvalPrediction[] => m.documents.map((d) => ({ id: d.id, status: "accepted", labels: d.gold, contentSha256: d.contentSha256 }));
+const judge = (manifest: GoldManifest, over: { reg?: readonly TrustedGoldKey[]; docs?: EvalDoc[]; preds?: EvalPrediction[] } = {}) =>
+  judgeAcceptanceWithRegistry({ docs: over.docs ?? evalDocs(manifest), preds: over.preds ?? perfect(manifest), manifest }, over.reg ?? registry(K1));
+const verify = (manifest: unknown, reg: readonly TrustedGoldKey[] = registry(K1)) => verifyGoldManifestWithRegistry(manifest as GoldManifest, reg);
+
+afterEach(() => vi.unstubAllEnvs());
+
+describe("the repository can never accept a gold set on its own", () => {
+  it("the trusted-key registry ships empty and frozen", () => {
+    expect(TRUSTED_GOLD_KEYS).toEqual([]);
+    expect(Object.isFrozen(TRUSTED_GOLD_KEYS)).toBe(true);
+  });
+
+  it("with the shipped (empty) registry NOTHING passes, however well formed and however signed", () => {
+    const manifests: unknown[] = [good(), signWith(bodyOf(500), newKey("labeller-1")), buildSyntheticManifest(buildSyntheticCorpus(500)), undefined, null, {}];
+    for (const manifest of manifests) {
+      const out = verifyGoldManifest(manifest as GoldManifest);
+      expect(out.ok).toBe(false);
+    }
+    const g = good();
+    const docs = evalDocs(g);
+    const out = judgeAcceptance({ docs, preds: perfect(g), manifest: g });
+    expect(out).toMatchObject({ verdict: "BLOCKED", reasons: ["trusted_key_registry_empty"] });
+  });
+
+  it("the public API takes no key and no registry: extra properties are ignored, and no public module exports a registry-taking function", () => {
+    const g = good();
+    const docs = evalDocs(g);
+    const sneaky = { docs, preds: perfect(g), manifest: g, key: "anything", registry: registry(K1), trustedKeys: registry(K1) } as never;
+    expect(judgeAcceptance(sneaky).verdict).toBe("BLOCKED");
+    expect(judgeAcceptance.length).toBe(1);
+    expect(verifyGoldManifest.length).toBe(1);
+    expect(Object.keys(gateModule).sort()).toEqual(["judgeAcceptance", "verifyGoldManifest"]);
+    for (const mod of [gateModule, manifestModule, evalModule]) {
+      expect(Object.keys(mod).filter((name) => /registry|withkey|seal|sign(?!ingBytes)|hmac|secret|private/i.test(name))).toEqual([]);
+    }
+  });
+
+  it("the test seam refuses a custom registry outside a test environment", () => {
+    vi.stubEnv("VITEST", "");
+    vi.stubEnv("NODE_ENV", "production");
+    expect(verifyGoldManifestWithRegistry(good(), registry(K1))).toEqual({ ok: false, reasons: ["test_registry_outside_tests"] });
+    vi.unstubAllEnvs();
+    expect(verifyGoldManifestWithRegistry(good(), registry(K1)).ok).toBe(true);
+  });
+
+  it("no private key or signing helper exists in the module that holds the registry or the manifest definitions", () => {
+    expect(Object.keys(manifestModule).sort()).toEqual(["GOLD_MANIFEST_SCHEMA", "GOLD_SET_REQUIREMENTS", "canonicalJson", "fingerprintOfPublicKey", "goldSigningBytes"]);
   });
 });
 
-describe("verifyGoldManifest", () => {
-  it("accepts a well-formed sealed manifest", () => {
-    expect(verifyGoldManifest(sealed(), TEST_KEY)).toEqual({ ok: true, reasons: [] });
+describe("canonical bytes", () => {
+  it("do not depend on key order and change with any content change", () => {
+    const body = bodyOf(40);
+    const reordered = JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(body).reverse())));
+    expect(canonicalJson(body)).toBe(canonicalJson(reordered));
+    expect(goldSigningBytes(reordered).equals(goldSigningBytes(body))).toBe(true);
+    expect(goldSigningBytes(bodyOf(41)).equals(goldSigningBytes(body))).toBe(false);
+  });
+});
+
+describe("signature verification against a registered public key", () => {
+  it("accepts a well-formed signed manifest", () => {
+    expect(verify(good())).toEqual({ ok: true, reasons: [] });
   });
 
-  it("a tampered manifest is refused for its digest alone: label, provenance, rights, and the seal itself", () => {
-    const manifest = sealed();
-    const edits: ((m: GoldManifest) => GoldManifest)[] = [
-      (m) => ({ ...m, documents: m.documents.map((d, i) => (i === 0 ? { ...d, gold: ["B"] } : d)) }),
-      (m) => ({ ...m, provenance: "synthetic" }),
-      (m) => ({ ...m, rights: { ...m.rights, referenceId: "x" } }),
-      (m) => ({ ...m, seal: m.seal.slice(0, -1) + (m.seal.endsWith("0") ? "1" : "0") }),
-      (m) => ({ ...m, seal: "" }),
-      (m) => ({ ...m, extra: "field" } as GoldManifest),
+  it("any edit after signing is refused for its signature alone: label, provenance, rights, signer, time, signature bytes", () => {
+    const m = good();
+    const edits: ((x: GoldManifest) => GoldManifest)[] = [
+      (x) => ({ ...x, documents: x.documents.map((d, i) => (i === 0 ? { ...d, gold: ["B"] } : d)) }),
+      (x) => ({ ...x, provenance: "synthetic" }),
+      (x) => ({ ...x, rights: { ...x.rights, referenceId: "x" } }),
+      (x) => ({ ...x, signedAt: "2026-12-02T00:00:00Z" }),
+      (x) => ({ ...x, signerKeyId: "labeller-2" }),
+      (x) => ({ ...x, extra: "field" } as GoldManifest),
+      (x) => ({ ...x, signature: { ...x.signature!, value: x.signature!.value.slice(0, -4) + (x.signature!.value.endsWith("AAAA") ? "BBBB" : "AAAA") } }),
+      (x) => ({ ...x, signature: { ...x.signature!, value: x.signature!.value.slice(4) } }),
+      (x) => ({ ...x, signature: { ...x.signature!, value: "not base64 !!" } }),
+      (x) => ({ ...x, signature: { ...x.signature!, value: "" } }),
     ];
-    for (const edit of edits) expect(verifyGoldManifest(edit(manifest), TEST_KEY)).toEqual({ ok: false, reasons: ["manifest_digest_invalid"] });
-    expect(verifyGoldManifest(manifest, "the wrong key")).toEqual({ ok: false, reasons: ["manifest_digest_invalid"] });
+    for (const edit of edits) expect(verify(edit(m))).toEqual({ ok: false, reasons: ["manifest_signature_invalid"] });
+    // a valid signature of ANOTHER manifest, moved onto this one
+    const other = good(499);
+    expect(verify({ ...m, signature: other.signature })).toEqual({ ok: false, reasons: ["manifest_signature_invalid"] });
   });
 
-  it("no key, or the synthetic key, never verifies", () => {
-    expect(verifyGoldManifest(sealed(), "")).toEqual({ ok: false, reasons: ["manifest_key_missing"] });
-    expect(verifyGoldManifest(sealGoldManifest(bodyOf(), SYNTHETIC_SEAL_KEY), SYNTHETIC_SEAL_KEY)).toEqual({ ok: false, reasons: ["synthetic_seal_key"] });
+  it("a signature over different canonical bytes is refused: unsorted JSON, a body without the signer, extra whitespace", () => {
+    const body = bodyOf();
+    const wrongBytes = [Buffer.from(JSON.stringify(body)), goldSigningBytes({ ...body, signerKeyId: "x" }), Buffer.from(canonicalJson(body) + " "),
+      Buffer.from(canonicalJson({ ...body, signature: null }))];
+    for (const bytes of wrongBytes) {
+      const m: GoldManifest = { ...body, signature: { algorithm: "ed25519", keyId: "labeller-1", value: sign(null, bytes, K1.privateKey).toString("base64") } };
+      expect(verify(m).reasons).toEqual(["manifest_signature_invalid"]);
+    }
   });
 
-  it("a manifest of another schema or with a non-object shape is invalid", () => {
-    expect(verifyGoldManifest(sealGoldManifest({ ...bodyOf(), schema: "other" } as never, TEST_KEY), TEST_KEY).reasons).toEqual(["manifest_schema_invalid"]);
-    expect(verifyGoldManifest(null as never, TEST_KEY).reasons).toEqual(["manifest_schema_invalid"]);
-    expect(verifyGoldManifest("x" as never, TEST_KEY).reasons).toEqual(["manifest_schema_invalid"]);
+  it("a key that is not in the registry, and look-alike key ids, are untrusted", () => {
+    const stranger = newKey("labeller-9");
+    expect(verify(signWith(bodyOf(500, { signerKeyId: "labeller-9" }), stranger)).reasons).toEqual(["signing_key_untrusted"]);
+    for (const id of [" labeller-1", "labeller-1 ", "LABELLER-1", "labeller-1​", "labeller‑one", ""]) {
+      const body = bodyOf(500, { signerKeyId: id });
+      expect(verify({ ...signWith(body), signature: { algorithm: "ed25519", keyId: id, value: sign(null, goldSigningBytes(body), K1.privateKey).toString("base64") } }).reasons)
+        .toEqual(["signing_key_untrusted"]);
+    }
   });
 
+  it("an attacker's own key signing under a trusted key id fails: the registry's public key decides", () => {
+    const attacker = newKey("labeller-1");
+    expect(verify(signWith(bodyOf(), attacker)).reasons).toEqual(["manifest_signature_invalid"]);
+  });
+
+  it("the signature must name the key the body names", () => {
+    const m = good();
+    expect(verify({ ...m, signature: { ...m.signature!, keyId: "labeller-2" } }, registry(K1, newKey("labeller-2"))).reasons).toEqual(["manifest_signature_invalid"]);
+  });
+
+  it("symmetric seals and key reuse are refused: HMAC under any repo key or the public key itself, and the old seal field", () => {
+    const body = bodyOf();
+    const bytes = goldSigningBytes(body);
+    const repoKeys = ["test-only-key-not-a-secret", "tavonel-w35-06-synthetic-fixture-key-not-a-secret", " tavonel-w35-06-synthetic-fixture-key-not-a-secret",
+      "TAVONEL-W35-06-SYNTHETIC-FIXTURE-KEY-NOT-A-SECRET", "tavonel-w35-06-synthetic-fixture-key-not-a-secretx", "attacker-key-123", K1.entry.publicKeyPem, fingerprintOfPublicKey(K1.publicKey)];
+    for (const secret of repoKeys) {
+      const mac = createHmac("sha256", secret).update(bytes).digest();
+      for (const algorithm of ["hmac-sha256", "HS256", "ed25519"]) {
+        for (const value of [mac.toString("base64"), mac.toString("hex"), `hmac-sha256:${mac.toString("hex")}`, Buffer.concat([mac, mac]).toString("base64")]) {
+          const out = verify({ ...body, signature: { algorithm, keyId: "labeller-1", value } });
+          expect(out.ok).toBe(false);
+          expect(out.reasons).toEqual([algorithm === "ed25519" ? "manifest_signature_invalid" : "signature_algorithm_unsupported"]);
+        }
+      }
+      expect(verify({ ...body, seal: `hmac-sha256:${createHmac("sha256", secret).update(canonicalJson(body)).digest("hex")}` }).reasons).toEqual(["manifest_unsigned"]);
+    }
+  });
+
+  it("an unsigned or malformed signature object is refused", () => {
+    const body = bodyOf();
+    for (const signature of [null, undefined, "x", 3, [], {}, { algorithm: "ed25519" }, { algorithm: "ed25519", keyId: "labeller-1" }, { keyId: "labeller-1", value: "AAAA" }]) {
+      expect(verify({ ...body, signature }).reasons).toEqual(["manifest_unsigned"]);
+    }
+  });
+
+  it("a revoked key, a key outside its validity window, and a rotated-away key are refused; the new key works", () => {
+    const m = good();
+    expect(verify(m, [{ ...K1.entry, status: "revoked" }]).reasons).toEqual(["signing_key_revoked"]);
+    expect(verify(m, [{ ...K1.entry, notAfter: "2026-11-30T00:00:00Z" }]).reasons).toEqual(["signing_key_outside_validity"]);
+    expect(verify(m, [{ ...K1.entry, notBefore: "2026-12-02T00:00:00Z" }]).reasons).toEqual(["signing_key_outside_validity"]);
+    expect(verify(m, [{ ...K1.entry, notBefore: "2026-11-01T00:00:00Z", notAfter: "2027-01-01T00:00:00Z" }]).ok).toBe(true);
+    expect(verify(m, [{ ...K1.entry, notAfter: "garbage" }]).reasons).toEqual(["signing_key_outside_validity"]);
+    expect(verify(good(500, { signedAt: "not a date" }), registry(K1)).reasons).toEqual(["signing_key_outside_validity"]);
+    // rotation: old key retired before the signing time, a new key (same labeller, new id) signs
+    const K2 = newKey("labeller-1b");
+    const rotated = [{ ...K1.entry, notAfter: "2026-06-01T00:00:00Z" }, K2.entry];
+    expect(verify(m, rotated).reasons).toEqual(["signing_key_outside_validity"]);
+    expect(verify(signWith(bodyOf(500, { signerKeyId: "labeller-1b" }), K2), rotated)).toEqual({ ok: true, reasons: [] });
+    // the same key id listed twice, one revoked: the revoked entry wins
+    expect(verify(m, [K1.entry, { ...K1.entry, status: "revoked" }]).reasons).toEqual(["signing_key_revoked"]);
+  });
+
+  it("a registry entry whose fingerprint, key type or PEM is wrong is not trusted", () => {
+    const m = good();
+    expect(verify(m, [{ ...K1.entry, fingerprintSha256: "0".repeat(64) }]).reasons).toEqual(["trusted_key_fingerprint_mismatch"]);
+    expect(verify(m, [{ ...K1.entry, fingerprintSha256: "" }]).reasons).toEqual(["trusted_key_fingerprint_mismatch"]);
+    const rsa = generateKeyPairSync("rsa", { modulusLength: 2048 }).publicKey;
+    expect(verify(m, [{ ...K1.entry, publicKeyPem: rsa.export({ type: "spki", format: "pem" }) as string, fingerprintSha256: fingerprintOfPublicKey(rsa) }]).reasons).toEqual(["trusted_key_invalid"]);
+    expect(verify(m, [{ ...K1.entry, publicKeyPem: "-----BEGIN PUBLIC KEY-----\nxx\n-----END PUBLIC KEY-----" }]).reasons).toEqual(["trusted_key_invalid"]);
+    expect(verify(m, [{ ...K1.entry, publicKeyPem: "" }]).reasons).toEqual(["trusted_key_invalid"]);
+    // a private key pasted into the registry is refused too
+    expect(verify(m, [{ ...K1.entry, publicKeyPem: K1.privateKey.export({ type: "pkcs8", format: "pem" }) as string }]).reasons).toEqual(["trusted_key_invalid"]);
+  });
+
+  it("a manifest of another schema, or a non-object, is invalid; adversarial shapes are BLOCKED reasons, not exceptions", () => {
+    expect(verify({ ...good(), schema: "other" }).reasons).toEqual(["manifest_schema_invalid"]);
+    for (const bad of [null, undefined, "x", 7, []]) expect(verify(bad).reasons).toEqual(["manifest_schema_invalid"]);
+    const circular: Record<string, unknown> = { ...good() };
+    circular.self = circular;
+    expect(verify(circular).ok).toBe(false);
+    expect(verify({ ...good(), big: BigInt(1) }).ok).toBe(false);
+    expect(verify({ ...good(), documents: [null] }).ok).toBe(false);
+    expect(verify(JSON.parse('{"schema":"tavonel.gold_manifest.v1","__proto__":{"x":1}}')).ok).toBe(false);
+  });
+});
+
+describe("structure of a correctly signed manifest", () => {
+  const reasons = (over: Partial<GoldManifestBody>, n = 500) => verify(signWith(bodyOf(n, over))).reasons;
   it("each missing precondition has its own reason", () => {
-    const reasons = (over: Partial<GoldManifestBody>, n = 500) => verifyGoldManifest(sealed(n, over), TEST_KEY).reasons;
     expect(reasons({ agreement: null })).toEqual(["agreement_missing"]);
-    expect(reasons({ agreement: { metric: "", value: 0.8, annotators: 2, docsDoubleLabelled: 10 } })).toEqual(["agreement_missing"]);
-    expect(reasons({ agreement: { metric: "kappa", value: Number.NaN, annotators: 2, docsDoubleLabelled: 10 } })).toEqual(["agreement_missing"]);
-    expect(reasons({ agreement: { metric: "kappa", value: 0.8, annotators: 1, docsDoubleLabelled: 10 } })).toEqual(["agreement_missing"]);
+    expect(reasons({ agreement: { metric: "", value: 0.8, annotators: 2, docsDoubleLabelled: 100 } })).toEqual(["agreement_missing"]);
+    expect(reasons({ agreement: { metric: "kappa", value: Number.NaN, annotators: 2, docsDoubleLabelled: 100 } })).toEqual(["agreement_missing"]);
+    expect(reasons({ agreement: { metric: "kappa", value: 0.8, annotators: 1, docsDoubleLabelled: 100 } })).toEqual(["agreement_missing"]);
     expect(reasons({ agreement: { metric: "kappa", value: 0.8, annotators: 2, docsDoubleLabelled: 0 } })).toEqual(["agreement_missing"]);
+    expect(reasons({ agreement: { metric: "kappa", value: 0.8, annotators: 2, docsDoubleLabelled: 501 } })).toEqual(["agreement_missing"]); // more double-labelled than documents
     expect(reasons({ rights: { cleared: false, referenceId: "R-1" } })).toEqual(["sources_not_rights_cleared"]);
     expect(reasons({ rights: { cleared: true, referenceId: "" } })).toEqual(["sources_not_rights_cleared"]);
     expect(reasons({ labellerInstructions: { ref: "I-1", sha256: "not-a-digest" } })).toEqual(["labeller_instructions_missing"]);
@@ -91,80 +246,104 @@ describe("verifyGoldManifest", () => {
     expect(reasons({}, 0)).toContain("gold_set_below_500_distinct_documents");
   });
 
+  it("the agreement has a floor: a low value, or too few double-labelled documents, is not enough", () => {
+    expect(GOLD_SET_REQUIREMENTS).toMatchObject({ agreementMin: 0.67, doubleLabelledShareMin: 0.1 });
+    const agree = (value: number, docsDoubleLabelled: number) => reasons({ agreement: { metric: "krippendorff_alpha", value, annotators: 2, docsDoubleLabelled } });
+    expect(agree(-1, 100)).toEqual(["agreement_below_floor"]);
+    expect(agree(0.669, 100)).toEqual(["agreement_below_floor"]);
+    expect(agree(0.67, 100)).toEqual([]);
+    expect(agree(0.9, 49)).toEqual(["double_labelled_below_minimum"]);
+    expect(agree(0.9, 50)).toEqual([]);
+    expect(agree(0.5, 1)).toEqual(["agreement_below_floor", "double_labelled_below_minimum"]);
+  });
+
   it("500 identical ids, or 500 rows over 10 distinct contents, are not 500 documents", () => {
     const same = bodyOf().documents.map((d) => ({ ...d, id: "g-0" }));
-    expect(verifyGoldManifest(sealed(500, { documents: same }), TEST_KEY).reasons).toContain("gold_ids_not_unique");
+    expect(reasons({ documents: same })).toContain("gold_ids_not_unique");
     const few = bodyOf().documents.map((d, i) => ({ ...d, contentSha256: sha(`c-${i % 10}`) }));
-    const reasons = verifyGoldManifest(sealed(500, { documents: few }), TEST_KEY).reasons;
-    expect(reasons).toEqual(expect.arrayContaining(["gold_content_not_distinct", "gold_set_below_500_distinct_documents"]));
+    expect(reasons({ documents: few })).toEqual(expect.arrayContaining(["gold_content_not_distinct", "gold_set_below_500_distinct_documents"]));
   });
 
   it("a stratum with fewer documents than the minimum blocks, and a document outside the declared strata blocks", () => {
     const docs = bodyOf().documents;
     const tiny = [...docs.slice(0, 499), { ...docs[499]!, language: "fr" }];
     const strata = { definitionSha256: sha("strata"), minDocsPerStratum: 30, language: ["en", "ko", "fr"], domain: ["legal", "finance"] };
-    expect(verifyGoldManifest(sealed(500, { documents: tiny, strata }), TEST_KEY).reasons).toEqual(["stratum_below_minimum:language:fr"]);
-    expect(verifyGoldManifest(sealed(500, { documents: tiny }), TEST_KEY).reasons).toEqual(["document_outside_strata"]);
+    expect(reasons({ documents: tiny, strata })).toEqual(["stratum_below_minimum:language:fr"]);
+    expect(reasons({ documents: tiny })).toEqual(["document_outside_strata"]);
   });
 
   it("a malformed document row is refused", () => {
     const docs = bodyOf().documents.map((d, i) => (i === 3 ? { ...d, contentSha256: "nope" } : i === 4 ? { ...d, gold: [] } : d));
-    expect(verifyGoldManifest(sealed(500, { documents: docs }), TEST_KEY).reasons).toContain("manifest_document_invalid");
+    expect(reasons({ documents: docs })).toContain("manifest_document_invalid");
   });
 });
 
-describe("judgeAcceptance trusts the sealed manifest, never the caller", () => {
-  it("a valid manifest with perfect predictions passes (gate logic only: fabricated structure and a test key)", () => {
-    expect(judge(sealed())).toMatchObject({ verdict: "PASS", reasons: [] });
+describe("judgeAcceptance on a signed manifest from a registered key (test registry only)", () => {
+  it("a valid manifest with perfect predictions passes (gate logic only: fabricated structure, ephemeral test key)", () => {
+    expect(judge(good())).toMatchObject({ verdict: "PASS", reasons: [] });
   });
 
-  it("nothing the repo can build is accepted: the synthetic corpus and its manifest are BLOCKED under every key", () => {
+  it("nothing the repo can build is accepted: the synthetic corpus and its manifest cannot be signed here", () => {
     for (const n of [500, 5000]) {
       const corpus = buildSyntheticCorpus(n);
       const manifest = buildSyntheticManifest(corpus);
       expect(manifest.provenance).toBe("synthetic");
+      expect(manifest.signature).toBeNull();
       const docs = corpus.map(({ id, language, domain, gold }) => ({ id, language, domain, gold }));
-      const preds = perfect(docs);
-      for (const key of [SYNTHETIC_SEAL_KEY, TEST_KEY, "", "any other key"]) {
-        expect(judgeAcceptance({ docs, preds, manifest, key }).verdict).toBe("BLOCKED");
-      }
-      expect(judgeAcceptance({ docs, preds, manifest, key: SYNTHETIC_SEAL_KEY }).reasons).toEqual(["synthetic_seal_key"]);
+      const preds = manifest.documents.map((d) => ({ id: d.id, status: "accepted" as const, labels: d.gold, contentSha256: d.contentSha256 }));
+      expect(judgeAcceptanceWithRegistry({ docs, preds, manifest }, registry(K1)).reasons).toEqual(["manifest_unsigned"]);
+      expect(judgeAcceptance({ docs, preds, manifest }).reasons).toEqual(["trusted_key_registry_empty"]);
     }
   });
 
-  it("relabelling a synthetic manifest to human_gold breaks the seal, and re-sealing with the repo-known key is refused", () => {
+  it("relabelling a synthetic manifest to human_gold, with or without a borrowed or fresh signature, is BLOCKED", () => {
     const corpus = buildSyntheticCorpus(500);
     const synthetic = buildSyntheticManifest(corpus);
-    const relabelled: GoldManifest = { ...synthetic, provenance: "human_gold", rights: { cleared: true, referenceId: "R" },
-      labellerInstructions: { ref: "doc://v1", sha256: sha("x") }, agreement: { metric: "kappa", value: 0.9, annotators: 2, docsDoubleLabelled: 50 } };
     const docs = corpus.map(({ id, language, domain, gold }) => ({ id, language, domain, gold }));
-    expect(judgeAcceptance({ docs, preds: perfect(docs), manifest: relabelled, key: TEST_KEY })).toMatchObject({ verdict: "BLOCKED", reasons: ["manifest_digest_invalid"] });
-    const { seal: _seal, ...body } = relabelled;
-    const resealed = sealGoldManifest(body, SYNTHETIC_SEAL_KEY);
-    expect(judgeAcceptance({ docs, preds: perfect(docs), manifest: resealed, key: SYNTHETIC_SEAL_KEY }).reasons).toEqual(["synthetic_seal_key"]);
+    const relabel = { ...synthetic, provenance: "human_gold" as const, rights: { cleared: true, referenceId: "R" },
+      labellerInstructions: { ref: "doc://v1", sha256: sha("x") }, agreement: { metric: "kappa", value: 0.9, annotators: 2, docsDoubleLabelled: 100 } };
+    const preds = relabel.documents.map((d) => ({ id: d.id, status: "accepted" as const, labels: d.gold, contentSha256: d.contentSha256 }));
+    const run = (manifest: GoldManifest) => judgeAcceptanceWithRegistry({ docs, preds, manifest }, registry(K1));
+    expect(run(relabel).verdict).toBe("BLOCKED");
+    expect(run({ ...relabel, signature: good().signature }).reasons).toEqual(["manifest_signature_invalid"]);
+    expect(run(signWith({ ...relabel, signerKeyId: "labeller-9", signedAt: "2026-12-01T00:00:00Z" } as GoldManifestBody, newKey("labeller-9"))).reasons).toEqual(["signing_key_untrusted"]);
   });
 
   it("the evaluated documents must be exactly the manifest's: extra, missing or relabelled rows block", () => {
-    const manifest = sealed();
-    const docs = evalDocs(manifest);
-    expect(judge(manifest, { docs: docs.slice(1) }).reasons).toEqual(["eval_docs_differ_from_manifest"]);
-    expect(judge(manifest, { docs: [...docs, { ...docs[0]!, id: "extra" }] }).reasons).toEqual(["eval_docs_differ_from_manifest"]);
-    expect(judge(manifest, { docs: docs.map((d, i) => (i === 7 ? { ...d, gold: ["B"] } : d)) }).reasons).toEqual(["eval_docs_differ_from_manifest"]);
-    expect(judge(manifest, { docs: docs.map((d, i) => (i === 7 ? { ...d, language: "ko-KR" } : d)) }).reasons).toEqual(["eval_docs_differ_from_manifest"]);
+    const m = good();
+    const docs = evalDocs(m);
+    expect(judge(m, { docs: docs.slice(1) }).reasons).toEqual(["eval_docs_differ_from_manifest"]);
+    expect(judge(m, { docs: [...docs, { ...docs[0]!, id: "extra" }] }).reasons).toEqual(["eval_docs_differ_from_manifest"]);
+    expect(judge(m, { docs: docs.map((d, i) => (i === 7 ? { ...d, gold: ["B"] } : d)) }).reasons).toEqual(["eval_docs_differ_from_manifest"]);
+    expect(judge(m, { docs: docs.map((d, i) => (i === 7 ? { ...d, language: "ko-KR" } : d)) }).reasons).toEqual(["eval_docs_differ_from_manifest"]);
+  });
+
+  it("predictions are bound to the content they were produced for: no digest, or another digest, blocks", () => {
+    const m = good();
+    const preds = perfect(m);
+    const without = preds.map((p, i) => (i === 3 ? { id: p.id, status: p.status, labels: p.labels } : p));
+    expect(judge(m, { preds: without }).reasons).toEqual(["prediction_content_unbound"]);
+    const other = preds.map((p, i) => (i === 3 ? { ...p, contentSha256: sha("an older version of the text") } : p));
+    expect(judge(m, { preds: other }).reasons).toEqual(["prediction_content_mismatch"]);
+    const garbage = preds.map((p, i) => (i === 3 ? { ...p, contentSha256: "not a digest" } : p));
+    expect(judge(m, { preds: garbage }).reasons).toEqual(["prediction_content_mismatch"]);
+    // an abstention is a prediction too: it must also name the content it abstained on
+    const abstain = preds.map((p, i) => (i === 3 ? { id: p.id, status: "unknown" as const, labels: [] } : p));
+    expect(judge(m, { preds: abstain }).reasons).toEqual(["prediction_content_unbound"]);
   });
 
   it("duplicate or extra predictions block; missing predictions are abstentions that fail coverage, not a blocker", () => {
-    const manifest = sealed();
-    const preds = perfect(evalDocs(manifest));
-    expect(judge(manifest, { preds: [...preds, preds[0]!] }).reasons).toEqual(["duplicate_or_extra_predictions"]);
-    expect(judge(manifest, { preds: [...preds, { id: "ghost", status: "accepted", labels: ["A"] }] }).reasons).toEqual(["duplicate_or_extra_predictions"]);
-    expect(judge(manifest, { preds: preds.slice(0, 400) })).toMatchObject({ verdict: "FAIL", reasons: ["coverage_below_target"] });
+    const m = good();
+    const preds = perfect(m);
+    expect(judge(m, { preds: [...preds, preds[0]!] }).reasons).toEqual(["duplicate_or_extra_predictions"]);
+    expect(judge(m, { preds: [...preds, { id: "ghost", status: "accepted", labels: ["A"], contentSha256: sha("ghost") }] }).reasons).toEqual(["duplicate_or_extra_predictions"]);
+    expect(judge(m, { preds: preds.slice(0, 400) })).toMatchObject({ verdict: "FAIL", reasons: ["coverage_below_target"] });
   });
 
   it("with every precondition met the thresholds decide: F1 >= .90, coverage >= .85 (inclusive), zero critical", () => {
-    const manifest = sealed();
-    const docs = evalDocs(manifest);
-    const run = (make: (i: number) => Pick<EvalPrediction, "status" | "labels">) => judge(manifest, { preds: docs.map((d, i) => ({ id: d.id, ...make(i) })) });
+    const m = good();
+    const base = perfect(m);
+    const run = (make: (i: number) => Pick<EvalPrediction, "status" | "labels">) => judge(m, { preds: base.map((p, i) => ({ ...p, ...make(i) })) });
     const acc = (labels: string[]) => ({ status: "accepted" as const, labels });
     const unc = { status: "uncertain" as const, labels: [] };
     expect(run((i) => (i < 424 ? acc(["A"]) : unc))).toMatchObject({ verdict: "FAIL", reasons: ["coverage_below_target"] });
@@ -174,14 +353,13 @@ describe("judgeAcceptance trusts the sealed manifest, never the caller", () => {
   });
 
   it("returns the report it judged so the numbers can be read next to the verdict", () => {
-    const manifest = sealed();
-    const out = judge(manifest);
-    expect(out.report).toEqual(evaluateClassification(evalDocs(manifest), perfect(evalDocs(manifest)), { minStratumDocs: 30 }));
+    const m = good();
+    expect(judge(m).report).toEqual(evaluateClassification(evalDocs(m), perfect(m), { minStratumDocs: 30 }));
   });
 
-  it("an unsealed or missing manifest is BLOCKED, not a crash", () => {
+  it("a missing or unsigned manifest is BLOCKED, not a crash", () => {
     const docs = evalDocs(bodyOf(10));
-    expect(judgeAcceptance({ docs, preds: perfect(docs), manifest: undefined as never, key: TEST_KEY }).verdict).toBe("BLOCKED");
-    expect(judgeAcceptance({ docs, preds: perfect(docs), manifest: bodyOf(10) as never, key: TEST_KEY }).verdict).toBe("BLOCKED");
+    expect(judgeAcceptanceWithRegistry({ docs, preds: [], manifest: undefined as never }, registry(K1)).verdict).toBe("BLOCKED");
+    expect(judgeAcceptanceWithRegistry({ docs, preds: [], manifest: bodyOf(10) as never }, registry(K1)).reasons).toEqual(["manifest_unsigned"]);
   });
 });

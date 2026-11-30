@@ -1,3 +1,4 @@
+import { inspect } from "node:util";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as reviewModule from "./library-partition-review";
 import {
@@ -252,17 +253,56 @@ describe("corrections, undo and resume (append-only, nothing applied, tenant-sco
     expect(foldDecisions([...log, d(2, "reject")]).history(T1, target, "alice")).toHaveLength(2);
   });
 
-  it("resume: folding a persisted prefix and then continuing equals folding the whole log, at every cut", () => {
+  it("resume: a tenant-scoped checkpoint plus the rest of that tenant's log equals the whole, at every cut, for each tenant", () => {
     const other = decisionTargetId(T1, "revision", "doc-a", "doc-b");
     const log = [d(1, "accept"), d(2, "reject", { targetId: other }), d(3, "undo"), d(4, "accept", { targetId: other }), d(5, "reject"),
-      d(6, "undo", { targetId: other }), d(7, "undo"), d(8, "accept", { workspaceKey: T2, by: "bob" })];
-    const whole = foldDecisions(log);
-    for (let cut = 0; cut <= log.length; cut += 1) {
-      const persisted = JSON.parse(JSON.stringify(foldDecisions(log.slice(0, cut)).toJSON()));
-      let state = foldDecisions([], persisted);
-      for (const decision of log.slice(cut)) state = applyDecision(state, decision);
-      expect(state.toJSON()).toEqual(whole.toJSON());
+      d(6, "undo", { targetId: other }), d(7, "undo"), d(8, "accept", { workspaceKey: T2, by: "bob" }), d(9, "reject", { workspaceKey: T2, by: "bob" })];
+    for (const principal of [{ userId: "alice", workspaceKey: T1 }, { userId: "bob", workspaceKey: T2 }] as Principal[]) {
+      const mine = log.filter((x) => x.workspaceKey === principal.workspaceKey);
+      const whole = foldDecisions(mine);
+      for (let cut = 0; cut <= mine.length; cut += 1) {
+        const checkpoint = JSON.parse(JSON.stringify(foldDecisions(mine.slice(0, cut)).serializeFor(principal)));
+        let state = foldDecisions([], checkpoint);
+        for (const decision of mine.slice(cut)) state = applyDecision(state, decision);
+        expect(state.serializeFor(principal)).toEqual(whole.serializeFor(principal));
+        expect(state.get(principal.workspaceKey, target)).toBe(whole.get(principal.workspaceKey, target));
+      }
     }
+  });
+
+  it("a DecisionState has no raw dump: JSON, enumeration and inspection reveal no tenant, author, target or key", () => {
+    const state = foldDecisions([d(1, "accept", { by: "alice@tenant1" }), d(2, "reject", { workspaceKey: T2, by: "bob@tenant2", targetId: "t-2" }),
+      d(3, "undo", { workspaceKey: T2, targetId: "nothing-here" })]);
+    const dumps = [JSON.stringify(state), JSON.stringify({ wrapped: state }), JSON.stringify(Object.entries(state)), JSON.stringify(Object.getOwnPropertyNames(state)),
+      String(state), inspect(state, { depth: 6, showHidden: true })];
+    for (const dump of dumps) {
+      for (const secret of ["alice@tenant1", "bob@tenant2", T1, T2, target, "t-2", "k-1", "k-2", "nothing-here"]) expect(dump).not.toContain(secret);
+    }
+    expect((state as unknown as { toPersisted?: unknown }).toPersisted).toBeUndefined();
+    expect((state as unknown as { toJSON(): unknown }).toJSON()).toEqual({ redacted: "use serializeFor(principal)" });
+  });
+
+  it("serializeFor needs a principal and gives that tenant's entries only, with authors reduced to me/other", () => {
+    const state = foldDecisions([d(1, "accept", { by: "alice@tenant1" }), d(2, "reject", { by: "carol@tenant1", targetId: "t-b" }),
+      d(3, "reject", { workspaceKey: T2, by: "bob@tenant2", targetId: "t-2" }), d(4, "undo", { workspaceKey: T2, targetId: "gone" })]);
+    const alice = state.serializeFor({ userId: "alice@tenant1", workspaceKey: T1 });
+    const text = JSON.stringify(alice);
+    for (const secret of ["bob@tenant2", T2, "t-2", "gone", "carol@tenant1"]) expect(text).not.toContain(secret);
+    expect(alice.workspaceKey).toBe(T1);
+    expect(Object.values(alice.stacks).flat().map((e) => e.author).sort()).toEqual(["me", "other"]);
+    expect(Object.keys(alice.stacks).sort()).toEqual([target, "t-b"].sort());
+    expect(alice.staleUndos).toEqual([]);
+    const bob = state.serializeFor({ userId: "bob@tenant2", workspaceKey: T2 });
+    expect(JSON.stringify(bob)).not.toContain("alice@tenant1");
+    expect(bob.staleUndos).toEqual(["k-4"]);
+    expect(() => (state.serializeFor as unknown as () => unknown)()).toThrow();
+    expect(() => state.serializeFor({ userId: "", workspaceKey: T1 })).toThrow();
+    expect(() => state.serializeFor({ userId: "x", workspaceKey: "" })).toThrow();
+    // a checkpoint is only restorable as the workspace it was made for; entries by others stay "other"
+    const restored = foldDecisions([], alice);
+    expect(restored.history(T1, target, "alice@tenant1")).toEqual([{ action: "accept", mine: true, contentSha256: V1 }]);
+    expect(restored.history(T1, "t-b", "alice@tenant1")).toEqual([{ action: "reject", mine: false, contentSha256: V1 }]);
+    expect(restored.keys(T2)).toEqual([]);
   });
 
   it("decisions are the only mutation and they never touch a document: applying one leaves the review output unchanged", () => {
@@ -384,6 +424,16 @@ describe("corrections, undo and resume (append-only, nothing applied, tenant-sco
       expect(decisionsFor(alice, view1, state)[near1.suggestionId]).toBe("accepted");
       expect(decisionsFor(zed2, view2, state)[near2.suggestionId]).toBeUndefined();
       expect(state.history(T2, near2.suggestionId, "zed")).toEqual([]);
+    });
+
+    it("a view that wrongly carries another tenant's classification still does not make its labels decidable or readable", async () => {
+      const view = await viewOf(alice);
+      const foreign = classOf(T2, V1);
+      const hostile = { ...view, classifications: [...view.classifications, foreign] };
+      const foreignLabel = labelTargetId(T2, "doc-a", "contract");
+      expect(refusal(recordDecision(foldDecisions([]), alice, hostile, d(1, "accept", { workspaceKey: T1, targetId: foreignLabel, contentSha256: V1 })))).toBe("target_not_visible");
+      const state = foldDecisions([d(2, "accept", { workspaceKey: T2, targetId: foreignLabel, by: "zed" })]);
+      expect(decisionsFor(alice, hostile, state)[foreignLabel]).toBeUndefined();
     });
 
     it("a decision made on one content digest is flagged stale when the content changes, and never silently reused", async () => {

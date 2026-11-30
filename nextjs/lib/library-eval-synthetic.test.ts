@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { GOLD_SET_REQUIREMENTS, evaluateClassification, judgeAcceptance, predictionFromClassification } from "./library-eval";
-import { SYNTHETIC_SEAL_KEY } from "./library-eval-manifest";
+import { GOLD_SET_REQUIREMENTS, evaluateClassification, predictionFromClassification } from "./library-eval";
+import { judgeAcceptance } from "./library-eval-gate";
 import { buildSyntheticCorpus, buildSyntheticManifest } from "./library-eval-synthetic";
 import { aggregateCorpus, createLedger, runPartitioned } from "./library-partition";
 
@@ -35,14 +35,17 @@ describe("synthetic pipeline (not a gold set)", () => {
     expect(report.abstained.unknown).toBeGreaterThanOrEqual(corpus.filter((d) => d.kind === "noise" || d.kind === "empty").length);
   });
 
-  it("whatever the synthetic numbers are, the gate says BLOCKED, and the manifest carries synthetic inside its seal", async () => {
+  it("whatever the synthetic numbers are, the gate says BLOCKED: the synthetic manifest is unsigned and the registry is empty", async () => {
     const classifications = await run();
     const docs = corpus.map(({ id, language, domain, gold }) => ({ id, language, domain, gold }));
     const manifest = buildSyntheticManifest(corpus);
     expect(manifest.provenance).toBe("synthetic");
-    const verdict = judgeAcceptance({ docs, preds: classifications.map(predictionFromClassification), manifest, key: SYNTHETIC_SEAL_KEY });
+    expect(manifest.signature).toBeNull();
+    const preds = classifications.map(predictionFromClassification);
+    expect(preds.every((p, at) => p.contentSha256 === manifest.documents[at]!.contentSha256)).toBe(true); // bound to the text classified
+    const verdict = judgeAcceptance({ docs, preds, manifest });
     expect(verdict.verdict).toBe("BLOCKED");
-    expect(verdict.reasons).toEqual(["synthetic_seal_key"]);
+    expect(verdict.reasons).toEqual(["trusted_key_registry_empty"]);
     expect(GOLD_SET_REQUIREMENTS.documents).toBe(500);
   });
 });

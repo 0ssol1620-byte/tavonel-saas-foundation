@@ -5,7 +5,7 @@ import { docTypeKeywordHits } from "./library-methods";
 import { LIBRARY_ORGANIZE_MAX_TEXT_CHARS } from "./library-shadow";
 import {
   ACCEPT_SECONDARY_SHARE, ACCEPT_TOP_SHARE, MIN_LABEL_HITS, PARTITION_MAX_CHARS, PartitionBatchAborted,
-  aggregateCorpus, aggregateDocument, createLedger, ledgerDigest, organizePartitionedAtIntake, partitionAccounting,
+  aggregateCorpus, aggregateDocument, createLedger, ledgerDigest, organizePartitionedAtIntake, partitionAccounting, type PartitionStore,
   retryHeld, runBatch, runPartitioned, splitPartitions, type DocumentLedger, type PartitionClassifier,
 } from "./library-partition";
 
@@ -335,6 +335,26 @@ describe("documents above 2M characters", () => {
   }, 60_000);
 });
 
+/**
+ * A compare-and-swap store whose save REPLACES everything it holds for the workspace (the worst case for the
+ * no-physical-delete rule); only the version check protects it from a lost update.
+ */
+function casStore() {
+  const data = new Map<string, { ledgers: DocumentLedger[]; version: number }>();
+  const held = { get current(): DocumentLedger[] | null { return data.get(WS)?.ledgers ?? null; }, saves: 0, conflicts: 0 };
+  const store: PartitionStore = {
+    load: async (ws) => { const entry = data.get(ws); return entry ? { ledgers: [...entry.ledgers], version: String(entry.version) } : null; },
+    save: async (ws, ledgers, expectedVersion) => {
+      const entry = data.get(ws);
+      if ((entry ? String(entry.version) : null) !== expectedVersion) { held.conflicts += 1; return { ok: false, reason: "version_conflict" }; }
+      data.set(ws, { ledgers: [...ledgers], version: (entry?.version ?? 0) + 1 });
+      held.saves += 1;
+      return { ok: true, version: String((entry?.version ?? 0) + 1) };
+    },
+  };
+  return { data, held, store };
+}
+
 describe("gating: default off, cohort, and no influence on the compile", () => {
   const text = smallText();
   const inputs = [{ documentKey: "doc-a", text }, { documentKey: "doc-b", text: INVOICE_S.repeat(30) }];
@@ -373,25 +393,19 @@ describe("gating: default off, cohort, and no influence on the compile", () => {
   });
 
   it("inside the cohort it classifies the whole corpus, bounded per batch, and resumes from a saved ledger", async () => {
-    const saved: Record<string, DocumentLedger[]> = {};
-    const store = { load: async (ws: string) => saved[ws] ?? null, save: async (ws: string, ledgers: DocumentLedger[]) => { saved[ws] = ledgers; } };
+    const { held, store } = casStore();
     const first = await organizePartitionedAtIntake(WS, inputs, SHADOW, { store, maxBatches: 1, batchMaxChars: 3000, partitionMaxChars: 1000 });
-    expect(first).toMatchObject({ ran: true, complete: false });
-    expect(saved[WS]).toBeDefined();
+    expect(first).toMatchObject({ ran: true, complete: false, persisted: true });
+    expect(held.current).not.toBeNull();
     const resumed = await organizePartitionedAtIntake(WS, inputs, SHADOW, { store, batchMaxChars: 3000, partitionMaxChars: 1000 });
     expect(resumed).toMatchObject({ ran: true, complete: true });
     const direct = await organizePartitionedAtIntake(WS, inputs, SHADOW, { batchMaxChars: 3000, partitionMaxChars: 1000 });
     expect(direct.ran && resumed.ran && resumed.classifications).toEqual(direct.ran && direct.classifications);
   });
 
-  /** A store whose save REPLACES everything it holds: the worst case for the no-physical-delete rule. */
-  const overwritingStore = () => {
-    const held: { current: DocumentLedger[] | null; saves: number } = { current: null, saves: 0 };
-    return { held, store: { load: async () => held.current, save: async (_ws: string, ledgers: readonly DocumentLedger[]) => { held.current = [...ledgers]; held.saves += 1; } } };
-  };
 
   it("a completed saved ledger whose document text changed is invalidated and reclassified, never returned as before", async () => {
-    const { held, store } = overwritingStore();
+    const { held, store } = casStore();
     const first = await organizePartitionedAtIntake(WS, inputs, SHADOW, { store, partitionMaxChars: 1000 });
     expect(first.ran && first.classifications.map((c) => [c.documentKey, c.acceptedLabels])).toEqual([["doc-a", ["contract"]], ["doc-b", ["invoice"]]]);
     expect(first.ran && first.invalidated).toEqual([]);
@@ -411,7 +425,7 @@ describe("gating: default off, cohort, and no influence on the compile", () => {
   });
 
   it("a partial saved ledger for older text is not continued with the new text", async () => {
-    const { held, store } = overwritingStore();
+    const { held, store } = casStore();
     await organizePartitionedAtIntake(WS, inputs, SHADOW, { store, maxBatches: 1, batchMaxChars: 2000, partitionMaxChars: 1000 });
     expect(held.current!.some((l) => l.partitions.some((p) => p.status === "pending"))).toBe(true);
     const changed = [{ documentKey: "doc-a", text: INVOICE_S.repeat(30) }, { documentKey: "doc-b", text: INVOICE_S.repeat(10) }];
@@ -421,7 +435,7 @@ describe("gating: default off, cohort, and no influence on the compile", () => {
   });
 
   it("an unchanged text reuses the completed ledger without classifying again and invalidates nothing", async () => {
-    const { store } = overwritingStore();
+    const { store } = casStore();
     await organizePartitionedAtIntake(WS, inputs, SHADOW, { store, partitionMaxChars: 1000 });
     const classify = vi.fn();
     const again = await organizePartitionedAtIntake(WS, inputs, SHADOW, { store, partitionMaxChars: 1000, classify });
@@ -430,7 +444,7 @@ describe("gating: default off, cohort, and no influence on the compile", () => {
   });
 
   it("saving a subset of documents never removes the ledgers of the others, even through a store that replaces on save", async () => {
-    const { held, store } = overwritingStore();
+    const { held, store } = casStore();
     await organizePartitionedAtIntake(WS, inputs, SHADOW, { store, partitionMaxChars: 1000 });
     expect(held.current!.map((l) => l.documentKey)).toEqual(["doc-a", "doc-b"]);
     const subset = await organizePartitionedAtIntake(WS, [inputs[0]!], SHADOW, { store, partitionMaxChars: 1000 });
@@ -446,14 +460,13 @@ describe("gating: default off, cohort, and no influence on the compile", () => {
   });
 
   it("two workspaces keep separate ledgers for the same document key", async () => {
-    const stores: Record<string, DocumentLedger[]> = {};
-    const store = { load: async (ws: string) => stores[ws] ?? null, save: async (ws: string, l: readonly DocumentLedger[]) => { stores[ws] = [...l]; } };
+    const { data, store } = casStore();
     const other = "pilot-w6other";
     const env2 = { ...SHADOW, TAVONEL_PROCESSING_WORKSPACE_COHORT: `${WS},${other}` };
     await organizePartitionedAtIntake(WS, inputs, env2, { store, partitionMaxChars: 1000 });
     await organizePartitionedAtIntake(other, [{ documentKey: "doc-a", text: INVOICE_S.repeat(30) }], env2, { store, partitionMaxChars: 1000 });
-    expect(stores[WS]!.find((l) => l.documentKey === "doc-a")!.textSha256).not.toBe(stores[other]!.find((l) => l.documentKey === "doc-a")!.textSha256);
-    expect(Object.keys(stores).sort()).toEqual([other, WS].sort());
+    expect(data.get(WS)!.ledgers.find((l) => l.documentKey === "doc-a")!.textSha256).not.toBe(data.get(other)!.ledgers.find((l) => l.documentKey === "doc-a")!.textSha256);
+    expect([...data.keys()].sort()).toEqual([other, WS].sort());
   });
 
   it("a ledger passed straight to the runner for other text is still held, not classified (the runner guard)", async () => {
@@ -463,10 +476,76 @@ describe("gating: default off, cohort, and no influence on the compile", () => {
   });
 
   it("a store that throws never throws out of the compile path", async () => {
-    const store = { load: async () => { throw new Error("db down"); }, save: async () => undefined };
+    const store: PartitionStore = { load: async () => { throw new Error("db down"); }, save: async () => ({ ok: true, version: "1" }) };
     const out = await organizePartitionedAtIntake(WS, inputs, SHADOW, { store });
     expect(out).toEqual({ ran: false, reason: "store_failed" });
     expect(errors.map((l) => JSON.parse(l).code)).toEqual(["LIBRARY_PARTITION_STORE_FAILED"]);
+  });
+
+  it("a save that throws keeps the answer and reports it as not persisted", async () => {
+    const { store } = casStore();
+    const out = await organizePartitionedAtIntake(WS, inputs, SHADOW, { store: { load: store.load, save: async () => { throw new Error("write failed"); } }, partitionMaxChars: 1000 });
+    expect(out).toMatchObject({ ran: true, complete: true, persisted: false });
+    expect(errors.map((l) => JSON.parse(l).code)).toEqual(["LIBRARY_PARTITION_STORE_FAILED"]);
+  });
+
+  describe("concurrent writers (compare-and-swap)", () => {
+    /** Every load waits until `writers` calls have loaded: all of them read the same snapshot before any writes. */
+    const racing = (store: PartitionStore, writers: number): PartitionStore => {
+      let arrived = 0;
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => { release = resolve; });
+      return { load: async (ws) => { const snapshot = await store.load(ws); arrived += 1; if (arrived >= writers) release(); await gate; return snapshot; }, save: store.save };
+    };
+    const doc = (n: number) => ({ documentKey: `doc-${n}`, text: (n % 2 ? INVOICE_S : CONTRACT_S).repeat(20 + n) });
+
+    it("two compiles that read the same snapshot and save different documents both survive", async () => {
+      const { data, held, store } = casStore();
+      const shared = racing(store, 2);
+      const [a, b] = await Promise.all([organizePartitionedAtIntake(WS, [doc(1)], SHADOW, { store: shared, partitionMaxChars: 1000 }),
+        organizePartitionedAtIntake(WS, [doc(2)], SHADOW, { store: shared, partitionMaxChars: 1000 })]);
+      expect(a).toMatchObject({ ran: true, persisted: true });
+      expect(b).toMatchObject({ ran: true, persisted: true });
+      expect(held.conflicts).toBeGreaterThanOrEqual(1);
+      expect(data.get(WS)!.ledgers.map((l) => l.documentKey).sort()).toEqual(["doc-1", "doc-2"]);
+    });
+
+    it("five writers on one snapshot lose nothing", async () => {
+      const { data, store } = casStore();
+      const shared = racing(store, 5);
+      const outs = await Promise.all([1, 2, 3, 4, 5].map((n) => organizePartitionedAtIntake(WS, [doc(n)], SHADOW, { store: shared, partitionMaxChars: 1000 })));
+      expect(outs.every((o) => o.ran && o.persisted)).toBe(true);
+      expect(data.get(WS)!.ledgers.map((l) => l.documentKey).sort()).toEqual(["doc-1", "doc-2", "doc-3", "doc-4", "doc-5"]);
+    });
+
+    it("the same document written partially and completely at once ends complete, whichever saves first", async () => {
+      const { data, store } = casStore();
+      const shared = racing(store, 2);
+      await Promise.all([organizePartitionedAtIntake(WS, [doc(1)], SHADOW, { store: shared, partitionMaxChars: 1000, maxBatches: 1, batchMaxChars: 2000 }),
+        organizePartitionedAtIntake(WS, [doc(1)], SHADOW, { store: shared, partitionMaxChars: 1000 })]);
+      const ledgers = data.get(WS)!.ledgers;
+      expect(ledgers).toHaveLength(1);
+      expect(partitionAccounting(ledgers[0]!)).toMatchObject({ pending: 0, held: 0 });
+    });
+
+    it("a store that always reports a conflict ends in not persisted, with the answer intact and the failure logged, never an exception", async () => {
+      const { store } = casStore();
+      const stuck: PartitionStore = { load: store.load, save: async () => ({ ok: false, reason: "version_conflict" }) };
+      const out = await organizePartitionedAtIntake(WS, inputs, SHADOW, { store: stuck, partitionMaxChars: 1000 });
+      expect(out).toMatchObject({ ran: true, complete: true, persisted: false });
+      expect(out.ran && out.classifications.map((c) => c.status)).toEqual(["accepted", "accepted"]);
+      expect(errors.map((l) => JSON.parse(l).code)).toEqual(["LIBRARY_PARTITION_STORE_CONFLICT"]);
+    });
+
+    it("a first save races a store that already has data: the saved ledgers are merged, not replaced", async () => {
+      const { data, store } = casStore();
+      await organizePartitionedAtIntake(WS, [doc(7)], SHADOW, { store, partitionMaxChars: 1000 });
+      let first = true;
+      const stale: PartitionStore = { load: async (ws) => { const snap = await store.load(ws); if (first) { first = false; return null; } return snap; }, save: store.save };
+      const out = await organizePartitionedAtIntake(WS, [doc(8)], SHADOW, { store: stale, partitionMaxChars: 1000 });
+      expect(out).toMatchObject({ ran: true, persisted: true });
+      expect(data.get(WS)!.ledgers.map((l) => l.documentKey).sort()).toEqual(["doc-7", "doc-8"]);
+    });
   });
 
   it("the compile inputs are byte-identical with the feature off, shadow and on (frozen: any write would throw)", async () => {

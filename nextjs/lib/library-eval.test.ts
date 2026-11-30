@@ -204,8 +204,8 @@ describe("bootstrap over documents", () => {
 
 describe("gold-set requirements", () => {
   it("states the exact requirement that blocks the real metric", () => {
-    expect(GOLD_SET_REQUIREMENTS).toMatchObject({ documents: 500, macroF1AcceptedMin: 0.9, coverageMin: 0.85, criticalWrongMax: 0, minDocsPerStratum: 30, minAnnotators: 2 });
-    for (const word of [/human-labelled/, /rights-cleared/, /labeller instructions/, /U31 strata/, /agreement/, /signed manifest/]) {
+    expect(GOLD_SET_REQUIREMENTS).toMatchObject({ documents: 500, macroF1AcceptedMin: 0.9, coverageMin: 0.85, criticalWrongMax: 0, minDocsPerStratum: 30, minAnnotators: 2, agreementMin: 0.67, doubleLabelledShareMin: 0.1 });
+    for (const word of [/human-labelled/, /rights-cleared/, /labeller instructions/, /U31 strata/, /agreement/, /signed manifest/, /public key/]) {
       expect(GOLD_SET_REQUIREMENTS.needs.join(" ")).toMatch(word);
     }
   });
