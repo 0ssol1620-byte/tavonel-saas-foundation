@@ -4,7 +4,7 @@
 // Input: raw/<guide>-<variant>.frames/ (JPEG screencast frames) and raw/<guide>-<variant>.beats.json
 // (each frame's time and each cue's start, from record-guide.mjs). Output per take: H.264 High, yuv420p,
 // 30 fps, no audio, +faststart, CRF 20 (desktop) / 21 (phone), preset slow. The recorded picture
-// (desktop 1920x1080, phone 780x1280) is padded at the bottom with an empty dark caption bar to the
+// (desktop 1920x912, phone 780x1280) is padded at the bottom with an empty dark caption bar to the
 // player's aspect ratio (desktop 1920x1200 = 1280:800, phone 780x1688 = 390:844). The captions are WebVTT
 // and are drawn by the player over that bar (components/guide/guide-media.module.css sizes them), so a
 // cue never lies on the UI it describes and no text is burned into the pixels.
@@ -119,6 +119,8 @@ for (const [guide, spec] of Object.entries(GUIDES)) {
     const listFile = join(RAW, `${name}.frames.txt`);
     writeFileSync(listFile, `${list.join("\n")}\n`);
 
+    const shot = probe(join(framesDir, frames[Math.floor(frames.length / 2)].file));
+    if (shot.width !== beats.frame.width || shot.height !== beats.frame.height) { fail(`${name}: frames are ${shot.width}x${shot.height}, recorded frame size is ${beats.frame.width}x${beats.frame.height}`); continue; }
     const fw = beats.frame.width;
     const finalH = Math.round((fw * v.aspect[1]) / v.aspect[0]);
     let crf = v.crf;

@@ -27,3 +27,10 @@
 .transcript > summary::before { content: "+"; font: 12px var(--f-mono); }
 .transcript[open] > summary::before { content: "−"; }
 .transcript ol { margin: 0; padding-left: 1.25em; display: grid; gap: 6px; font-size: 15px; line-height: 1.6; }
+
+/*
+  UI-H: the takes end in an empty caption bar (the lowest 24% of the picture), and the cue is drawn over it.
+  Chrome lifts a cue above the control bar while the controls show, and sizes it at 5% of the video height;
+  70% of that keeps two lines inside the bar at the widths the player is shown at (checked at 800 and 330 px).
+*/
+.media video::cue { font-size: 70%; line-height: 1.25; }

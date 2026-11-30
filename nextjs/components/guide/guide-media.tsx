@@ -20,7 +20,7 @@ const GUIDE_PUBLIC = join(process.cwd(), "public", "guide");
 
 /*
   The pixel size of each take, so the browser reserves the box before the poster arrives. The picture is
-  1920x1080 / 780x1280 plus an empty caption bar below it (scripts/guide/encode-guides.mjs), so a WebVTT
+  1920x912 / 780x1280 plus an empty caption bar (24% of the height) below it (scripts/guide/encode-guides.mjs), so a WebVTT
   cue is drawn over the bar and not over the UI. lib/guide-content.test.ts checks these numbers against
   public/guide/manifest.json.
 */

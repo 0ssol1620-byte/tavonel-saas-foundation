@@ -1,73 +1,53 @@
 WEBVTT
 
 1
-00:00.000 --> 00:13.624
-The Developers page: how agents and code read a Compiled World over MCP and the API.
+00:00.000 --> 00:05.253
+The MCP page of the documentation: how an agent reads a Compiled World, read-only.
 
 2
-00:13.624 --> 00:17.624
-No write tool, and the server refuses to start if one is added.
+00:05.253 --> 00:10.107
+The server is one downloadable file, pinned by a hash in the channel manifest.
 
 3
-00:17.624 --> 00:22.720
-The read-only MCP server is one downloadable file. There is no package to install.
+00:10.107 --> 00:14.895
+There is no npm or PyPI package. You download the file and check it yourself.
 
 4
-00:22.720 --> 00:27.821
-The channel manifest lists the version and a hash for every file.
+00:14.895 --> 00:22.399
+Now a terminal. This screen replays a session captured against live tavonel.com: the commands and their output, unedited.
 
 5
-00:27.821 --> 00:35.832
-Now a terminal. This screen replays a captured session: the commands that ran and the output they printed, unedited.
-
-6
-00:35.832 --> 00:44.338
+00:22.399 --> 00:28.406
 The file is downloaded, hashed, and compared with the manifest value. They match.
 
+6
+00:28.406 --> 00:34.909
+--version prints the exact build. No TAVONEL variable is set, so no key is in play.
+
 7
-00:44.338 --> 00:50.847
---version prints the exact build.
+00:34.909 --> 00:41.921
+tools/list answers without a key: the read-only tools. None of them writes.
 
 8
-00:50.847 --> 00:57.359
-No TAVONEL variable is set in this shell, so everything below ran without a key.
+00:41.921 --> 00:47.426
+A tool call without a key stops at API_KEY_MISSING. This is the real response.
 
 9
-00:57.359 --> 01:04.874
-The JSON-RPC requests sent over stdin: initialize, tools/list and one tools/call.
-
-10
-01:04.874 --> 01:14.875
-The server's responses, exactly as printed.
-
-11
-01:14.875 --> 01:22.885
-Filtered to names: the tool list. None of them writes.
-
-12
-01:22.885 --> 01:29.897
-Without a key, the tool call stops at API_KEY_MISSING. This is the real response.
-
-13
-01:29.897 --> 01:37.906
+00:47.426 --> 00:53.432
 --doctor names what is missing and exits with a failure code.
 
-14
-01:37.906 --> 01:45.846
-The Claude Desktop config block from the MCP docs: the absolute path to the downloaded file, and a placeholder where a key goes.
+10
+00:53.432 --> 00:59.758
+Back on the page: the config block for a client. The key sits in the env block, as a placeholder here.
 
-15
-01:45.846 --> 01:50.683
-The key lives in the client's env block or its secret facility, never in args.
+11
+00:59.758 --> 01:03.764
+The tools table says what each tool returns.
 
-16
-01:50.683 --> 01:54.698
-The Claude Desktop app itself is not part of this recording.
+12
+01:03.764 --> 01:08.919
+And what the server deliberately does not offer: no write tool, no activation tool.
 
-17
-01:54.698 --> 02:00.040
-The docs' tool table, and the note that there is no write tool and no activation tool.
-
-18
-02:00.040 --> 02:07.240
-A finished Compiled World is open to read in full today. Compiling your own sources is set up with us.
+13
+01:08.919 --> 01:16.067
+Search and fetch are further read-only tools, served only where the operator has turned them on.

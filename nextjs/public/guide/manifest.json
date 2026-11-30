@@ -77,61 +77,61 @@
     },
     {
       "file": "guide-2-mcp-desktop.en.vtt",
-      "bytes": 1898,
-      "sha256": "4cb6e22a22a377f605d9cc852e23e0010cf99dc0446e096e5e97cf47692c748b",
-      "cues": 18
+      "bytes": 1436,
+      "sha256": "85baa5a540caea7d1b645eb91d3e03cdbdfac125101e64a202524e617cb80513",
+      "cues": 13
     },
     {
       "file": "guide-2-mcp-desktop.jpg",
-      "bytes": 133599,
-      "sha256": "9086a7648f9dc46b9ba7c60cb18f9ab80b41f30d88cc33ddc5148a85401db0c6"
+      "bytes": 133556,
+      "sha256": "e436d847b4bd8c2cd7036b00f725f04006588def8a6df124939039df3acdca3d"
     },
     {
       "file": "guide-2-mcp-desktop.ko.vtt",
-      "bytes": 2280,
-      "sha256": "fcb0f175db9b8df3643b92eb54a02277d5bf2ebce964a32a40896e323ec36b14",
-      "cues": 18
+      "bytes": 1712,
+      "sha256": "95f1ba085f7789f1c6a2f4d26860cb8397c1e0db38fb4341256f9b28c42b7403",
+      "cues": 13
     },
     {
       "file": "guide-2-mcp-desktop.mp4",
-      "bytes": 2650277,
-      "sha256": "514637f61713cc45e2f54edaae5acafca413f1cf6583b59bf509ef181e772f74",
+      "bytes": 2790156,
+      "sha256": "3ee28e0443eaf03cfd35243bce81c38e3f6ea05afa9bfdc04dbfcf1fe9bdbf63",
       "guide": "guide-2-mcp",
       "variant": "desktop",
-      "width": 1280,
-      "height": 800,
-      "durationSeconds": 127.56,
-      "codec": "H.264 Constrained Baseline (libx264 crf 34), yuv420p, 25 fps, no audio",
-      "recordedAt": "2026-11-09T06:23:10.856Z"
+      "width": 1920,
+      "height": 1200,
+      "durationSeconds": 76.23,
+      "codec": "H.264 High (libx264 crf 20), yuv420p, 30 fps, no audio",
+      "recordedAt": "2026-11-30T01:58:51.965Z"
     },
     {
       "file": "guide-2-mcp-phone.en.vtt",
-      "bytes": 1898,
-      "sha256": "dbdc9e7f2bcdcfe889f8de82207c9698bb40acece408cbcf0585ca134edbdfca",
-      "cues": 18
+      "bytes": 1436,
+      "sha256": "58185c4ff9bec7fba9935a372fc757e4512a92c50b5d955d45f30747f3eba0da",
+      "cues": 13
     },
     {
       "file": "guide-2-mcp-phone.jpg",
-      "bytes": 98245,
-      "sha256": "f2115d2c6cd3e43d8680652f5977bdad0d4c44f902b4e2857c61233ea61880d1"
+      "bytes": 119278,
+      "sha256": "cdc65fb0cdea63070d2bdd227caaac0ee64e7013b7296c226cdce606cec276c4"
     },
     {
       "file": "guide-2-mcp-phone.ko.vtt",
-      "bytes": 2280,
-      "sha256": "695adccc6b3c13c3a56043d94fa096e7b184d329710304a213f755bb23b7503f",
-      "cues": 18
+      "bytes": 1712,
+      "sha256": "4d617737ec58cba8fca9712c75708824a053b506c3b5a67f67cb3d2b7ac24564",
+      "cues": 13
     },
     {
       "file": "guide-2-mcp-phone.mp4",
-      "bytes": 2338799,
-      "sha256": "2996141d5bd6cbdb2c4f1a469593ce07fb25b4d67dfbd2c9224aca6fa55e6d9c",
+      "bytes": 1836336,
+      "sha256": "7251ff71d986cbd49a4b0224ca693df89f5d5afd89b376d838a6d83203abcc45",
       "guide": "guide-2-mcp",
       "variant": "phone",
-      "width": 390,
-      "height": 844,
-      "durationSeconds": 127.24,
-      "codec": "H.264 Constrained Baseline (libx264 crf 26), yuv420p, 25 fps, no audio",
-      "recordedAt": "2026-11-09T06:19:04.362Z"
+      "width": 780,
+      "height": 1688,
+      "durationSeconds": 76.07,
+      "codec": "H.264 High (libx264 crf 21), yuv420p, 30 fps, no audio",
+      "recordedAt": "2026-11-30T02:00:52.703Z"
     },
     {
       "file": "guide-3-api-desktop.en.vtt",

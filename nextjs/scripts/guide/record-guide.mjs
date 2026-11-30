@@ -8,7 +8,7 @@
 //
 // Capture (2026-11-30): the browser is not recorded with context.recordVideo (Playwright's VP8 screencast,
 // ~1 Mbit/s, which is what made the earlier takes soft). Chrome's own screencast frames are saved as JPEG
-// (quality 95) at the device-pixel size -- 1920x1080 for desktop (1280x720 CSS px at 2/3 more pixels),
+// (quality 95) at the device-pixel size -- 1920x912 for desktop (1280x608 CSS px at 1.5x),
 // 780x1280 for phone -- with the wall-clock time each frame arrived, and encode-guides.mjs turns the
 // frames into the MP4 (H.264 High, yuv420p, 30 fps), under a caption bar so a WebVTT cue never lies over the UI.
 //
@@ -37,7 +37,7 @@ const SCRIPT = JSON.parse(readFileSync(join(HERE, "GUIDE-SCRIPTS.json"), "utf8")
 // `frame` is the captured picture in device pixels; encode-guides.mjs adds a caption bar below it so the
 // final picture keeps the player's aspect ratio (desktop 1920x1200 = 16:10, phone 780x1688 = 390:844).
 const VARIANTS = {
-  desktop: { viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1.5, isMobile: false, hasTouch: false, frame: { width: 1920, height: 1080 } },
+  desktop: { viewport: { width: 1280, height: 608 }, deviceScaleFactor: 1.5, isMobile: false, hasTouch: false, frame: { width: 1920, height: 912 } },
   phone: { viewport: { width: 390, height: 640 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, frame: { width: 780, height: 1280 } },
 };
 const V = VARIANTS[VARIANT];
@@ -51,7 +51,9 @@ const FRAMES = join(RAW, `${GUIDE}-${VARIANT}.frames`);
 rmSync(FRAMES, { recursive: true, force: true });
 mkdirSync(FRAMES, { recursive: true });
 
-const browser = await chromium.launch();
+// Chrome's screencast delivers frames in CSS pixels (1280x720) even at deviceScaleFactor 1.5; the browser-wide flag
+// makes them device pixels (1920x912), and encode-guides.mjs refuses a take whose frames are not the declared size.
+const browser = await chromium.launch({ args: [`--force-device-scale-factor=${V.deviceScaleFactor}`] });
 const { frame: FRAME, ...CONTEXT } = V;
 const context = await browser.newContext({ ...CONTEXT, locale: "en-US", colorScheme: "light" });
 // The synthetic cursor. Installed lazily (on the first move after a page is interactive), so it
