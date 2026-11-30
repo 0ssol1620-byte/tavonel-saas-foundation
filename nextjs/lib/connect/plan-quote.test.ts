@@ -3,8 +3,13 @@ import { BILLING_OFFERS } from "../billing-catalog";
 import { TRIAL_ALLOWANCE } from "../site-navigation";
 import { intakePricingFingerprint, quoteIntakeManifest } from "../usage-pricing";
 import { PROCESSING_CEILING } from "../../../shared/intakeCeiling";
+import { CONNECT_CONSENT_TEXT_VERSION } from "./consent";
 import {
+  PLAN_MAX_ITEM_BYTES,
+  PLAN_MAX_ITEMS,
   PLAN_QUOTE_CLOCK_SKEW_MS,
+  UPGRADE_PATHS,
+  consumeIssuedRecord,
   PLAN_QUOTE_TTL_MS,
   issuedRecord,
   quotePlan,
@@ -28,7 +33,7 @@ beforeAll(async () => { fingerprint = await intakePricingFingerprint(); });
 const item = (id: string, over: Partial<PlanItem> = {}): PlanItem => ({
   itemId: id, mime: PDF, bytes: 50_000, claimedPages: 10, claimedBasis: "pdf_page_tree", route: "cloud_native", folderOrder: Number(id.replace(/\D/g, "")) || 0, ...over,
 });
-const consents = { cloud_native: true, cloud_ocr: true, local_only_items: true };
+const consents = { textVersion: CONNECT_CONSENT_TEXT_VERSION, cloud_native: true, cloud_ocr: true, local_only_items: true };
 const planOf = (items: PlanItem[], over: Partial<BridgePlan> = {}): BridgePlan => ({ items, consents, localEngineInstalled: true, ...over });
 const allowanceOf = (over: Partial<AllowanceSnapshot> = {}): AllowanceSnapshot => ({
   revision: "rev-1", asOf: now.toISOString(), pagesLeft: 500, filesLeft: null, envelopeCreditsLeft: null, upgradeUrl: "/billing", ...over,
@@ -173,9 +178,9 @@ describe("limits and invalid input", () => {
     expect(q.refused).toEqual([{ itemId: "big", code: "SOURCE_EXCEEDS_PROCESSING_CEILING" }]);
     expect(q.totals.cloudItems).toBe(1);
   });
-  it("an empty or negative size is refused as invalid input", async () => {
-    const q = await must(input(planOf([item("a1"), item("z", { bytes: 0 }), item("y", { bytes: -4 })])));
-    expect(q.refused.map((r) => r.code)).toEqual(["INPUT_INVALID", "INPUT_INVALID"]);
+  it("an empty file on a cloud route is refused for itself", async () => {
+    const q = await must(input(planOf([item("a1"), item("z", { bytes: 0 })])));
+    expect(q.refused).toEqual([{ itemId: "z", code: "INPUT_INVALID" }]);
   });
   it("refuses a plan with no items, a duplicate id, or a damaged allowance", async () => {
     expect(await quotePlan(input(planOf([])))).toMatchObject({ ok: false, code: "INPUT_INVALID", reason: "plan_empty" });
@@ -352,5 +357,100 @@ describe("approval trusts the server record and its own clock, never the quote's
   it("refuses an order or route value outside the contract", async () => {
     expect(await quotePlan(input(plan, allowanceOf(), { order: "largest_first" as never }))).toMatchObject({ ok: false, reason: "order_invalid" });
     expect(await quotePlan(input(planOf([item("a1", { route: "cloud_magic" as never })])))).toMatchObject({ ok: false, reason: "item_invalid" });
+  });
+});
+
+describe("local-file sizes are not believed (D2)", () => {
+  const bad = (bytes: unknown) => quotePlan(input(planOf([item("a1"), item("b1", { bytes: bytes as number })])));
+  it("refuses the plan for a negative, NaN, infinite, fractional, string or beyond-safe-integer size, and for an absurd one", async () => {
+    for (const bytes of [-1, Number.NaN, Infinity, -Infinity, 1.5, "100", null, Number.MAX_SAFE_INTEGER + 1, 2 ** 60, PLAN_MAX_ITEM_BYTES + 1]) {
+      expect(await bad(bytes), String(bytes)).toMatchObject({ ok: false, code: "INPUT_INVALID", reason: "item_bytes_invalid" });
+    }
+  });
+  it("accepts the largest local size and keeps a sum of such files a safe integer", async () => {
+    const r = await quotePlan(input(planOf([item("a1", { mime: "text/csv", route: "local_native", bytes: PLAN_MAX_ITEM_BYTES, claimedPages: null, claimedBasis: null })])));
+    expect(r.ok && r.quote.routes.local_native.bytes).toBe(PLAN_MAX_ITEM_BYTES);
+    expect(Number.isSafeInteger(PLAN_MAX_ITEMS * PLAN_MAX_ITEM_BYTES)).toBe(true);
+  });
+  it("refuses a plan with too many items", async () => {
+    const items = Array.from({ length: PLAN_MAX_ITEMS + 1 }, (_, i) => item(`i${i}`, { route: "skipped", skipReason: "duplicate" }));
+    expect(await quotePlan(input(planOf(items)))).toMatchObject({ ok: false, reason: "plan_too_large" });
+  });
+  it("a cloud file over the processing ceiling is refused for itself, and a bad page claim or mime refuses the plan", async () => {
+    const q = await must(input(planOf([item("a1"), item("big", { bytes: PROCESSING_CEILING.maxSourceBytes + 1 })])));
+    expect(q.refused).toEqual([{ itemId: "big", code: "SOURCE_EXCEEDS_PROCESSING_CEILING" }]);
+    expect(await quotePlan(input(planOf([item("a1", { claimedPages: -3 })])))).toMatchObject({ ok: false, reason: "item_pages_invalid" });
+    expect(await quotePlan(input(planOf([item("a1", { claimedPages: 2.5 })])))).toMatchObject({ ok: false, reason: "item_pages_invalid" });
+    expect(await quotePlan(input(planOf([item("a1", { mime: "" })])))).toMatchObject({ ok: false, reason: "item_invalid" });
+    expect(await quotePlan(input(planOf([item("a1", { mime: 5 as never })])))).toMatchObject({ ok: false, reason: "item_invalid" });
+  });
+});
+
+describe("the upgrade link is a fixed TAVONEL path (D3)", () => {
+  const overflow = planOf([item("a1", { claimedPages: 30 }), item("a2", { claimedPages: 30 })]);
+  it("emits the allowlisted path", async () => {
+    const q = await must(input(overflow, allowanceOf({ pagesLeft: 40, upgradeUrl: UPGRADE_PATHS[0] })));
+    expect(q.options.find((o) => o.kind === "upgrade")).toEqual({ kind: "upgrade", url: "/billing" });
+  });
+  it("refuses any caller-supplied URL: other origins, schemes, protocol-relative, queries, lookalikes", async () => {
+    const urls = ["https://evil.example/billing", "http://tavonel.example/billing", "//evil.example/billing", "javascript:alert(1)", "data:text/html,x", "/billing?next=https://evil.example", "/billing/", "/Billing", "/billing#x", " /billing", "/pricing", "", "/%5Cevil.example"];
+    for (const url of urls) {
+      expect(await quotePlan(input(overflow, allowanceOf({ upgradeUrl: url }))), url).toMatchObject({ ok: false, code: "INPUT_INVALID", reason: "upgrade_url_not_allowed" });
+    }
+  });
+  it("no link when none is given", async () => {
+    const q = await must(input(overflow, allowanceOf({ pagesLeft: 40, upgradeUrl: null })));
+    expect(q.options.map((o) => o.kind)).toEqual(["approve_subset", "top_up", "skip"]);
+  });
+});
+
+describe("consents are checked against the consent contract (D4)", () => {
+  const withConsents = (c: unknown) => quotePlan(input({ ...planOf([item("a1")]), consents: c as never }));
+  it("refuses an unknown key, a missing key, and a kind that is not a route kind", async () => {
+    expect(await withConsents({ ...consents, cloud_everything: true })).toMatchObject({ ok: false, reason: "consents_keys" });
+    expect(await withConsents({ ...consents, share_with_agent: true })).toMatchObject({ ok: false, reason: "consents_keys" });
+    const { cloud_ocr: _omit, ...missing } = consents;
+    expect(await withConsents(missing)).toMatchObject({ ok: false, reason: "consents_keys" });
+  });
+  it("refuses anything that is not a strict boolean", async () => {
+    for (const v of ["true", 1, "yes", null, undefined, {}, [true]]) {
+      expect(await withConsents({ ...consents, cloud_native: v }), String(v)).toMatchObject({ ok: false, reason: "consents_not_boolean" });
+    }
+    for (const c of [null, undefined, "all", 7, [true]]) expect(await withConsents(c)).toMatchObject({ ok: false, reason: "consents_invalid" });
+  });
+  it("refuses consent recorded against a different version of the text", async () => {
+    for (const textVersion of ["connect-consent-v1", "", undefined, 3]) {
+      expect(await withConsents({ ...consents, textVersion }), String(textVersion)).toMatchObject({ ok: false, code: "CONSENT_ROUTE_MISSING", reason: "consent_text_version" });
+    }
+  });
+  it("a route that is used needs true: false leaves its files out, local included", async () => {
+    const plan = planOf([item("a1"), item("m1", { mime: "text/csv", route: "local_native", claimedPages: null, claimedBasis: null })], { consents: { ...consents, cloud_native: false, local_only_items: false } });
+    const q = await must(input(plan));
+    expect(q.refused).toEqual([{ itemId: "a1", code: "CONSENT_ROUTE_MISSING" }, { itemId: "m1", code: "CONSENT_ROUTE_MISSING" }]);
+    expect(q.routes.local_native.items).toBe(0);
+    expect(q.totals.cloudItems).toBe(0);
+  });
+  it("binds the consent text version into the digest: the same plan under another version is a different plan", async () => {
+    const a = await must(input(planOf([item("a1")])));
+    const withOld = { ...planOf([item("a1")]), consents: { ...consents, textVersion: "older" } };
+    // The old version is refused at quote time, so it can never produce a digest; a verifier given such a plan refuses too.
+    expect(await quotePlan(input(withOld))).toMatchObject({ ok: false, reason: "consent_text_version" });
+    expect(await verifyPlanApproval({ plan: withOld, quote: a, issued: issuedRecord(a), currentAllowance: a.allowance, currentPricingFingerprint: fingerprint, now, approve: { mode: "all" } })).toMatchObject({ ok: false });
+  });
+});
+
+describe("single use is the integrator's job, and the contract is pinned (consumeIssuedRecord)", () => {
+  it("consumes a record once and refuses it the second time, without mutating the set it was given", async () => {
+    const q = await must(input(planOf([item("a1")])));
+    const issued = issuedRecord(q);
+    const empty: ReadonlySet<string> = new Set();
+    const first = consumeIssuedRecord(empty, issued);
+    expect(first).toMatchObject({ ok: true });
+    expect(empty.size).toBe(0);
+    if (!first.ok) return;
+    expect(first.consumed.has(issued.digest)).toBe(true);
+    expect(consumeIssuedRecord(first.consumed, issued)).toMatchObject({ ok: false, code: "QUOTE_STALE", reason: "already_consumed" });
+    const other = await must(input(planOf([item("a1"), item("a2")])));
+    expect(consumeIssuedRecord(first.consumed, issuedRecord(other))).toMatchObject({ ok: true });
   });
 });

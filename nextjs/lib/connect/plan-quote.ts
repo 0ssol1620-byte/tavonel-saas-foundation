@@ -20,6 +20,17 @@
   Trust: approval never believes the object it is verifying. The server keeps the digest and the issue time it got when it made the
   quote (`issuedRecord`), passes them back with a clock it trusts, and the quote is rebuilt from the plan and compared byte for byte.
   Expiry is the issue time plus a constant here; the quote's own `quotedAt` and `expiresAt` are display fields and are never read.
+
+  The verifier is stateless, so single use is the integrator's job: consume each issued record once, atomically (a unique key on the
+  digest, or compare-and-set on the plan row), in the same transaction that creates the approval. `consumeIssuedRecord` is the pure
+  contract for that step and what its test pins; it persists nothing. Without it, an approved quote could be approved again inside its window.
+
+  Input validation (the plan comes from a computer the customer runs, so none of it is believed):
+  - sizes: every `bytes` is a safe integer in [0, 64 GiB]; the plan holds at most 100,000 items, so no sum can pass 2^53. A cloud item over
+    the processing ceiling is refused for itself.
+  - the upgrade link is one of a fixed list of TAVONEL paths and is emitted from that list, never echoed from the caller.
+  - consents are an exact object: the three route kinds as strict booleans, the consent text version, no other key. A route that is used
+    needs `true`; a consent recorded against another text version refuses the plan.
 */
 import { PROCESSING_CEILING } from "../../../shared/intakeCeiling";
 import {
@@ -31,6 +42,7 @@ import {
 } from "../usage-pricing";
 import type { ConnectErrorCode } from "./error-codes";
 import type { PartialApprovalOrder, RouteKind, Sha256Digest, SkipReason } from "./contracts";
+import { CONNECT_CONSENT_TEXT_VERSION } from "./consent";
 import { CLOUD_NOT_AVAILABLE_NOTE, routeIsOpen, routesForMime, cloudNotAvailableYet } from "./route-table";
 
 export const PLAN_QUOTE_SCHEMA = "tavonel.connect.plan_quote.v1" as const;
@@ -55,7 +67,20 @@ export type PlanItem = {
   readonly folderOrder: number;
 };
 
-export type PlanConsents = { readonly cloud_native: boolean; readonly cloud_ocr: boolean; readonly local_only_items: boolean };
+/** What the person agreed to, per route kind (ConsentKind), and the version of the fixed text they agreed to. Exactly these keys. */
+export type PlanConsents = {
+  readonly textVersion: string;
+  readonly cloud_native: boolean;
+  readonly cloud_ocr: boolean;
+  readonly local_only_items: boolean;
+};
+const CONSENT_KEYS = ["textVersion", "cloud_native", "cloud_ocr", "local_only_items"] as const;
+
+/** The only links the quote will ever emit. Relative paths on TAVONEL's own origin; matched exactly, no query, no scheme, no host. */
+export const UPGRADE_PATHS = ["/billing"] as const;
+/** Per-item and per-plan bounds. 100,000 items of at most 64 GiB sum to under 2^53. */
+export const PLAN_MAX_ITEMS = 100_000;
+export const PLAN_MAX_ITEM_BYTES = 2 ** 36;
 
 export type BridgePlan = {
   readonly items: readonly PlanItem[];
@@ -73,6 +98,7 @@ export type AllowanceSnapshot = {
   readonly filesLeft: number | null;
   /** Credits left under the person's own limit for this computer; null where no limit applies. */
   readonly envelopeCreditsLeft: number | null;
+  /** Must be one of UPGRADE_PATHS or null; anything else refuses the quote. */
   readonly upgradeUrl: string | null;
 };
 
@@ -185,12 +211,28 @@ function validInput(input: QuoteInput): string | null {
   if (!isCount(allowance.pagesLeft)) return "allowance_pages_invalid";
   if (allowance.filesLeft !== null && !isCount(allowance.filesLeft)) return "allowance_files_invalid";
   if (allowance.envelopeCreditsLeft !== null && !isCount(allowance.envelopeCreditsLeft)) return "allowance_envelope_invalid";
+  if (allowance.upgradeUrl !== null && !(UPGRADE_PATHS as readonly unknown[]).includes(allowance.upgradeUrl)) return "upgrade_url_not_allowed";
   if (!allowance.revision || !input.pricingFingerprint || Number.isNaN(input.now.getTime())) return "snapshot_incomplete";
-  if (plan.items.length < 1) return "plan_empty";
+  const consent = plan.consents as unknown;
+  if (!consent || typeof consent !== "object" || Array.isArray(consent)) return "consents_invalid";
+  const keys = Object.keys(consent);
+  if (keys.some((k) => !(CONSENT_KEYS as readonly string[]).includes(k)) || CONSENT_KEYS.some((k) => !keys.includes(k))) return "consents_keys";
+  const c = consent as Record<string, unknown>;
+  if (c.cloud_native !== true && c.cloud_native !== false) return "consents_not_boolean";
+  if (c.cloud_ocr !== true && c.cloud_ocr !== false) return "consents_not_boolean";
+  if (c.local_only_items !== true && c.local_only_items !== false) return "consents_not_boolean";
+  if (c.textVersion !== CONNECT_CONSENT_TEXT_VERSION) return "consent_text_version";
+  if (typeof plan.localEngineInstalled !== "boolean") return "plan_invalid";
+  if (!Array.isArray(plan.items) || plan.items.length < 1) return "plan_empty";
+  if (plan.items.length > PLAN_MAX_ITEMS) return "plan_too_large";
   if (input.order !== undefined && !ORDERS.includes(input.order)) return "order_invalid";
   const ids = new Set<string>();
   for (const item of plan.items) {
-    if (!item.itemId || ids.has(item.itemId) || !isCount(item.folderOrder) || !ROUTES.includes(item.route)) return "item_invalid";
+    if (typeof item.itemId !== "string" || !item.itemId || ids.has(item.itemId) || !isCount(item.folderOrder) || !ROUTES.includes(item.route)) return "item_invalid";
+    if (typeof item.mime !== "string" || item.mime.length < 1 || item.mime.length > 255) return "item_invalid";
+    if (!isCount(item.bytes) || item.bytes > PLAN_MAX_ITEM_BYTES) return "item_bytes_invalid";
+    if (item.claimedPages !== null && !isCount(item.claimedPages)) return "item_pages_invalid";
+    if (item.claimedBasis !== null && typeof item.claimedBasis !== "string") return "item_pages_invalid";
     ids.add(item.itemId);
   }
   return null;
@@ -199,7 +241,7 @@ function validInput(input: QuoteInput): string | null {
 /** Everything but the digest is a pure function of the input, so approval can rebuild it and compare. */
 async function buildQuote(input: QuoteInput, quotedAt: Date): Promise<PlanQuote | Refusal> {
   const bad = validInput(input);
-  if (bad) return { ok: false, code: "INPUT_INVALID", reason: bad };
+  if (bad) return { ok: false, code: bad === "consent_text_version" ? "CONSENT_ROUTE_MISSING" : "INPUT_INVALID", reason: bad };
   const { plan, allowance } = input;
   const order = input.order ?? "smaller_first";
   const sums = { cloud_native: acc(), cloud_ocr: acc() };
@@ -220,7 +262,8 @@ async function buildQuote(input: QuoteInput, quotedAt: Date): Promise<PlanQuote 
       continue;
     }
     if (item.route === "local_native") {
-      if (!plan.localEngineInstalled || !routeIsOpen(item.mime, "local_native", { installed: true })) {
+      if (!plan.consents.local_only_items) refused.push({ itemId: item.itemId, code: "CONSENT_ROUTE_MISSING" });
+      else if (!plan.localEngineInstalled || !routeIsOpen(item.mime, "local_native", { installed: true })) {
         refused.push({ itemId: item.itemId, code: !plan.localEngineInstalled ? "ENGINE_NOT_INSTALLED" : "ROUTE_NOT_AVAILABLE" });
       } else { local.items += 1; local.bytes += item.bytes; }
       continue;
@@ -228,7 +271,8 @@ async function buildQuote(input: QuoteInput, quotedAt: Date): Promise<PlanQuote 
     // A cloud route: the manifest must open it for this type, the person must have agreed to it, and the quote must accept the file.
     if (!routeIsOpen(item.mime, item.route)) { refused.push({ itemId: item.itemId, code: "ROUTE_NOT_AVAILABLE" }); continue; }
     if (!plan.consents[item.route]) { missing.add(item.route); refused.push({ itemId: item.itemId, code: "CONSENT_ROUTE_MISSING" }); continue; }
-    const quoted = isCount(item.bytes) && item.bytes > 0
+    if (item.bytes > PROCESSING_CEILING.maxSourceBytes) { refused.push({ itemId: item.itemId, code: "SOURCE_EXCEEDS_PROCESSING_CEILING" }); continue; }
+    const quoted = item.bytes > 0
       ? quoteIntakeFile({ bytes: item.bytes, mimeType: item.mime.toLowerCase(), claimedPages: item.claimedPages, claimedBasis: item.claimedBasis })
       : null;
     if (!quoted) { refused.push({ itemId: item.itemId, code: "INPUT_INVALID" }); continue; }
@@ -293,7 +337,8 @@ async function buildQuote(input: QuoteInput, quotedAt: Date): Promise<PlanQuote 
     if (limitedBy === "envelope") options.push({ kind: "raise_limits" });
     else {
       options.push({ kind: "top_up", available: false, reason: "not_available_yet" });
-      if (allowance.upgradeUrl) options.push({ kind: "upgrade", url: allowance.upgradeUrl });
+      const url = UPGRADE_PATHS.find((p) => p === allowance.upgradeUrl);
+      if (url) options.push({ kind: "upgrade", url });
     }
     options.push({ kind: "skip", heldItems: needsMore.items });
   }
@@ -332,6 +377,15 @@ export async function quotePlan(input: QuoteInput): Promise<{ ok: true; quote: P
 // ---- approval check ---------------------------------------------------------------------------------------------
 
 export type Approval = { readonly mode: "all" } | { readonly mode: "subset"; readonly itemIds: readonly string[] };
+
+/**
+ * The single-use contract, pure: given the digests already consumed, either consume this record or refuse it as already used.
+ * The integrator persists the returned set (or does the same as one atomic insert on a unique digest) in the transaction that creates the approval.
+ */
+export function consumeIssuedRecord(consumed: ReadonlySet<string>, issued: IssuedRecord): { ok: true; consumed: ReadonlySet<string> } | Refusal {
+  if (consumed.has(issued.digest)) return refuse("QUOTE_STALE", "already_consumed");
+  return { ok: true, consumed: new Set([...consumed, issued.digest]) };
+}
 
 /** What the server keeps when it issues a quote: the digest and the instant of its own clock. Never read back from the quote. */
 export type IssuedRecord = { readonly digest: Sha256Digest; readonly issuedAtMs: number };
