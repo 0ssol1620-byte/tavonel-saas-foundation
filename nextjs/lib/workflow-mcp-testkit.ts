@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- test code reads untyped JSON-RPC bodies */
 import { createHash, randomBytes } from "node:crypto";
 import type { WorkflowJobPort } from "./workflow-mcp-jobs";
 import { createApprovalMinter, createMemoryWorkflowStores } from "./workflow-mcp-store";

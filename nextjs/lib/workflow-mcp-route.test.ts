@@ -1,8 +1,10 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- test code reads untyped JSON-RPC bodies */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sealClaims } from "./sealed-claims";
 import { GET as metadataGet } from "@/app/api/mcp-workflow/metadata/route";
 import { GET, POST } from "@/app/api/mcp-workflow/route";
-import { setWorkflowMcpRuntimeForTests } from "./workflow-mcp-runtime";
+import { POST as readMcpPost } from "@/app/api/mcp/route";
+import { setWorkflowMcpRuntimeForTests, workflowAuthDeps } from "./workflow-mcp-runtime";
 import type { WorkflowAuthDeps } from "./workflow-mcp-oauth";
 import { DOC_A, KEY, ORIGIN, USER, WS, makeDeps } from "./workflow-mcp-testkit";
 
@@ -156,6 +158,18 @@ describe("no-auth 401 and scope 403", () => {
 });
 
 describe("fail closed", () => {
+  it("hands the issuer hooks no auth deps while the runtime is unavailable, and the runtime's deps otherwise", () => {
+    expect(workflowAuthDeps()).not.toBeNull();
+    setWorkflowMcpRuntimeForTests({ unavailable: "WORKFLOW_STATE_STORE_NOT_CONFIGURED" });
+    expect(workflowAuthDeps()).toBeNull();
+  });
+  it("is unavailable by default: no signing secret, no durable state", () => {
+    setWorkflowMcpRuntimeForTests(null);
+    vi.stubEnv("TAVONEL_REMOTE_MCP_SIGNING_SECRET", "");
+    expect(workflowAuthDeps()).toBeNull();
+    vi.stubEnv("TAVONEL_REMOTE_MCP_SIGNING_SECRET", "s".repeat(40));
+    expect(workflowAuthDeps()).toBeNull();
+  });
   it("answers 503 with a constant code when the runtime has no durable state configured", async () => {
     setWorkflowMcpRuntimeForTests({ unavailable: "WORKFLOW_STATE_STORE_NOT_CONFIGURED" });
     const response = await POST(request(rpc("ping")));
@@ -213,5 +227,29 @@ describe("resource metadata route", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(await response.json()).toMatchObject({ resource: RESOURCE, authorization_servers: [ORIGIN], scopes_supported: ALL, bearer_methods_supported: ["header"] });
+  });
+});
+
+describe("the read-only MCP stays write-free and refuses this server's token", () => {
+  const readRequest = (body: unknown, token: string | null) => new Request(`${ORIGIN}/api/mcp`, {
+    method: "POST", body: JSON.stringify(body),
+    headers: { "content-type": "application/json", host: "tavonel.test", "x-forwarded-proto": "https", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+  });
+  beforeEach(() => { vi.stubEnv("TAVONEL_REMOTE_MCP_ENABLED", "true"); });
+
+  it("answers a workflow access token with 401 at /api/mcp: audience, not scope", async () => {
+    const response = await readMcpPost(readRequest(rpc("tools/list"), bearer()));
+    expect(response.status).toBe(401);
+    expect((await parse(response)).error.message).toBe("AUTH_INVALID");
+  });
+  it("lists no workflow tool and no write verb at /api/mcp", async () => {
+    const body = await parse(await readMcpPost(readRequest(rpc("tools/list"), null)));
+    const names = (body.result.tools as Array<{ name: string }>).map((tool) => tool.name);
+    expect(names).toHaveLength(9);
+    for (const name of names) expect(name).not.toMatch(/^(request|plan|cancel|scan|classify|propose|estimate|verify|export|import)_|knowledge_setup|job_status|capabilities/);
+  });
+  it("refuses a workflow tool name at /api/mcp even for a caller with no token", async () => {
+    const response = await readMcpPost(readRequest(callTool("request_compile", {}), null));
+    expect(response.status).toBe(401);
   });
 });

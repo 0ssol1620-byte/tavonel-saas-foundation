@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { TOOLS } from "@/public/developer/tavonel-mcp.mjs";
+import { TOOLS, assertReadOnly } from "@/public/developer/tavonel-mcp.mjs";
 import {
   WORKFLOW_CONTRACT_TOOLS, WORKFLOW_SCOPES, listedTools, requestDigest, validateArguments, workflowMcpCohortRefusal,
   workflowMcpEnabled, workflowToolDef,
@@ -116,10 +116,9 @@ describe("requestDigest", () => {
 describe("the read-only MCP is untouched by the workflow server", () => {
   const workflowNames = WORKFLOW_CONTRACT_TOOLS.map((tool) => tool.name);
   it("keeps every bridge tool read-only and free of workflow tool names", () => {
-    for (const tool of TOOLS as Array<{ name: string; annotations?: { readOnlyHint?: boolean } }>) {
-      expect(workflowNames).not.toContain(tool.name);
-      expect(tool.annotations?.readOnlyHint, tool.name).toBe(true);
-    }
+    // The bridge refuses to start with a write tool; annotations are attached at list time, so assert through its own gate.
+    expect(() => assertReadOnly(TOOLS)).not.toThrow();
+    for (const tool of TOOLS as Array<{ name: string }>) expect(workflowNames).not.toContain(tool.name);
   });
   it.each(["app/api/mcp/route.ts", "lib/remote-mcp-dispatch.ts", "lib/remote-mcp.ts", "lib/mcp-tools.ts"])("%s names no workflow module or tool", (file) => {
     const source = readFileSync(resolve(NEXTJS, file), "utf8");

@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- test code reads untyped JSON-RPC bodies */
 import { describe, expect, it } from "vitest";
 import { handleWorkflowRpc } from "./workflow-mcp-tools";
 import { DOC_A, DOC_B, JOB_ID, OTHER_USER, USER, WS, call, makeDeps, principal, structured } from "./workflow-mcp-testkit";
@@ -240,7 +241,7 @@ describe("request_compile: approved request -> durable job", () => {
   it("returns the approval to the person when the job store is down, and succeeds on retry", async () => {
     let fail = true;
     const harness = await planned(makeDeps({}, {
-      async enqueue(p, ids) {
+      async enqueue() {
         if (fail) return { ok: false, code: "COMPILE_JOB_STORE_WRITE_FAILED", retryable: true };
         return { ok: true, jobId: "cjob-" + "b".repeat(32), state: "preflight", created: true };
       },

@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- test code reads untyped JSON-RPC bodies */
 import { describe, expect, it, vi } from "vitest";
 import { checkBearer, checkTokenRequest, registerClient, sha256 } from "./remote-mcp";
 import { sealClaims } from "./sealed-claims";
@@ -13,7 +14,7 @@ const REDIRECT = "https://client.example/callback";
 const VERIFIER = "v".repeat(64);
 const CHALLENGE = sha256(VERIFIER);
 const NOW = Date.parse("2026-11-30T00:00:00.000Z");
-const ENV = { TAVONEL_WORKFLOW_MCP_COHORT: WS };
+const ENV = { TAVONEL_WORKFLOW_MCP_ENABLED: "true", TAVONEL_WORKFLOW_MCP_COHORT: WS };
 const clientId = (registerClient({ redirect_uris: [REDIRECT], client_name: "Test host" }, KEY, NOW) as { ok: true; registration: { client_id: string } }).registration.client_id;
 
 function harness(over: Partial<WorkflowAuthDeps> = {}) {
