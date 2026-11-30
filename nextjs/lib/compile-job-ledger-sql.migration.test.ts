@@ -610,3 +610,55 @@ describe("migration: up, down, up; re-application", () => {
     expect(doc(1)).toBeTruthy();
   });
 });
+
+describe("R2-N1: the database refuses a new unit once the job stopped", () => {
+  const open = (max: number) => ({ maxUnits: max, actualUnits: null, outcome: "open" });
+  const setUnits = (units: unknown) => db.query("update public.foundation_job_intents set units = $1::jsonb", [JSON.stringify(units)]);
+  const STOPS: Array<[string, string]> = [
+    ["cancel requested", "cancel_requested = true"],
+    ["held", "held_code = 'COST_CAP_EXCEEDED'"],
+    ["failed", "fail_code = 'COMPILE_JOB_DUPLICATE_SCOPE'"],
+    ["settled", `settlement = '{"acceptedUnits":40,"incurredUnits":0,"releasedUnits":40,"overageUnits":0}'::jsonb`],
+    ["candidate recorded", `candidate_digest = 'sha256:${"c".repeat(64)}'`],
+  ];
+
+  it.each(STOPS)("%s: a unit that was not there before cannot be added; the open unit that was there can still close", async (_label, set) => {
+    await oneJob({ quote: 40, cap: 60 });
+    await setUnits({ u0: open(10) });
+    await db.query(`update public.foundation_job_intents set ${set}`);
+    await refuses(`update public.foundation_job_intents set units = '{"u0":{"maxUnits":10,"actualUnits":null,"outcome":"open"},"u1":{"maxUnits":10,"actualUnits":null,"outcome":"open"}}'::jsonb`, "JOB_UNIT_AFTER_STOP");
+    await setUnits({ u0: { maxUnits: 10, actualUnits: 10, outcome: "discarded_held", code: "JOB_NOT_RUNNING" } }); // work already in flight may still finish
+    expect(Object.keys((await rows("select units from public.foundation_job_intents"))[0]!.units as object)).toEqual(["u0"]);
+  });
+
+  it("a job that has not stopped still takes new units (the rule is not a blanket refusal)", async () => {
+    await oneJob({ quote: 40, cap: 60 });
+    await setUnits({ u0: open(10) });
+    await setUnits({ u0: open(10), u1: open(10) });
+    expect(Object.keys((await rows("select units from public.foundation_job_intents"))[0]!.units as object)).toEqual(["u0", "u1"]);
+  });
+});
+
+describe("R2-N2: a poisoned pin is healed by the eviction instead of raising", () => {
+  const D = (n: string) => `sha256:${n.repeat(64)}`;
+  it("an untied pin whose job exists is tied (and kept) when the eviction touches it; a tied pin is still refused when deleted by hand", async () => {
+    await oneJob();
+    const digest = (await rows("select request_digest from public.foundation_job_intents"))[0]!.request_digest as string;
+    await db.exec("alter table public.foundation_job_client_keys disable trigger user");
+    await db.query("insert into public.foundation_job_client_keys (scoped_key, principal, request_digest, tied) values ($1, $2, $3, false)", [D("5"), ACTOR, digest]);
+    await db.exec("alter table public.foundation_job_client_keys enable trigger user");
+    await db.query(`delete from public.foundation_job_client_keys where scoped_key = '${D("5")}' and not tied`); // what the apply function does: no error
+    expect(await rows(`select tied from public.foundation_job_client_keys where scoped_key = '${D("5")}'`)).toEqual([{ tied: true }]); // healed, not deleted
+    await refuses(`delete from public.foundation_job_client_keys where scoped_key = '${D("5")}'`, "JOB_CLIENT_KEY_TIED_TO_JOB");
+  });
+
+  it("the load function does not offer a pin whose job exists for eviction", async () => {
+    await oneJob();
+    const digest = (await rows("select request_digest from public.foundation_job_intents"))[0]!.request_digest as string;
+    await db.exec("alter table public.foundation_job_client_keys disable trigger user");
+    await db.query("insert into public.foundation_job_client_keys (scoped_key, principal, request_digest, tied) values ($1, $2, $3, false)", [D("5"), ACTOR, digest]);
+    await db.exec("alter table public.foundation_job_client_keys enable trigger user");
+    const out = (await db.query<{ r: { untiedPins: unknown[] } }>("select public.load_foundation_job_ledger_rows($1::jsonb) as r", [JSON.stringify({ pinPrincipals: [ACTOR] })])).rows[0]!.r;
+    expect(out.untiedPins).toEqual([]);
+  });
+});

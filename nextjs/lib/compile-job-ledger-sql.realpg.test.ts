@@ -6,6 +6,7 @@ import {
   ACTOR, Crasher, ROLES_SQL, applyDown, applyUp, doc, makeWorld, resetLedger, sqlRpc, sqlSnapshot, sqlWorldLedger,
 } from "./compile-job-ledger-sql-testkit";
 import { sha256 } from "./native-world-reduction-contract";
+import { auditLedger } from "./compile-job-ledger-sql-audit";
 
 /*
   OPTIONAL suite: the same ledger on a REAL multi-connection PostgreSQL (W35-08b, F1). It runs only when V35_LOCAL_PG_URL is set to a
@@ -307,4 +308,218 @@ describe.skipIf(!RAW)("real PostgreSQL: concurrency (V35_LOCAL_PG_URL set)", () 
     }
     expect(unexpected).toEqual([]);
   });
+  // ---- R2 re-review: N1 (money), N2 (pin tie race), and the locks the survivors of the re-review's mutants exercise ----------------------------
+  const R2_ROUNDS = Math.max(4, Math.floor(ROUNDS / 3));
+  const jitter = (max = 20) => new Promise((r) => setTimeout(r, Math.floor(Math.random() * max)));
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  /** Collects what a round threw; the database refusing a late begin on a stopped job is the one error that is allowed (and counted). */
+  const guarded = (errors: string[]) => async <T>(fn: () => Promise<T>): Promise<T | { error: string }> => {
+    try { return await fn(); } catch (e) { const msg = String((e as { message?: string })?.message ?? e).slice(0, 160); if (!/JOB_UNIT_AFTER_STOP/.test(msg)) errors.push(msg); return { error: msg }; }
+  };
+
+  it("N1. a begin parked before a cancel lands AFTER the settlement and must not become a charge (deterministic, real PostgreSQL)", async () => {
+    const w = await world({ quote: 40, cap: 60, docs: [doc(7001)], tag: "N1late" });
+    const [s0, s1] = [open(), open()];
+    const c0 = controllerOn(w, s0);
+    const jobId = (await c0.createJobFromApprovedPlan(w.request())).job_id!;
+    expect((await c0.beginUnit({ jobId, unitId: "u0", maxUnits: 10 })).proceed).toBe(true);
+    expect((await c0.completeUnit({ jobId, unitId: "u0", actualUnits: 10 })).accepted).toBe(true);
+    let entered!: () => void;
+    const inside = new Promise<void>((r) => { entered = r; });
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    w.authority.beforeAnswer = async (phase) => { if (phase === "before_core") { w.authority.beforeAnswer = null; entered(); await gate; } return undefined; };
+    const late = controllerOn(w, s1).beginUnit({ jobId, unitId: "u1", maxUnits: 10 }).catch((e: Error) => ({ proceed: false, code: `THROWN ${e.message.slice(0, 60)}` }));
+    await inside;
+    await c0.cancelJob({ principal: ACTOR, jobId });
+    expect((await c0.readJobStatus({ principal: ACTOR, jobId })).charge.settlement).toBe("settled");
+    release();
+    expect((await late).proceed).toBe(false);
+    expect(await auditLedger(admin)).toEqual([]);
+    const only = (await sqlSnapshot(admin)).intents;
+    expect(Object.keys(Object.values(only)[0]!.units)).toEqual(["u0"]);
+    await Promise.all([s0.close(), s1.close()]);
+  });
+
+  it("N1. chaos: completion x cancel x revoke x epoch change x hold x begin+complete x status x completeJob over 24 connections; the money audit is clean after every round", async () => {
+    const pool = Array.from({ length: 24 }, open);
+    const errors: string[] = [];
+    const g = guarded(errors);
+    let refused = 0;
+    for (let round = 0; round < R2_ROUNDS; round += 1) {
+      const w = await world({ quote: 40, cap: 60, docs: [doc(7100 + round)], tag: `N1chaos${round}` });
+      const jobId = (await controllerOn(w, admin).createJobFromApprovedPlan(w.request())).job_id!;
+      for (const id of ["u0", "u1", "u2"]) await controllerOn(w, admin).beginUnit({ jobId, unitId: id, maxUnits: 10 });
+      w.authority.onCall = (phase) => { if (phase === "after_core" && Math.random() < 0.3) w.authority.deny.add("after_core"); else w.authority.deny.delete("after_core"); };
+      const P = { principal: ACTOR, jobId };
+      let s = 0;
+      const nx = () => controllerOn(w, pool[s++ % pool.length]!);
+      const actors: Array<() => Promise<unknown>> = [
+        ...Array.from({ length: 5 }, () => { const c = nx(); return () => c.completeUnit({ jobId, unitId: "u0", actualUnits: 10 }); }),
+        ...Array.from({ length: 4 }, () => { const c = nx(); return () => c.completeUnit({ jobId, unitId: "u1", actualUnits: 8 }); }),
+        ...Array.from({ length: 2 }, () => { const c = nx(); return () => c.completeUnit({ jobId, unitId: "u2", actualUnits: 12 }); }),
+        ...Array.from({ length: 3 }, () => { const c = nx(); return () => c.cancelJob(P); }),
+        ...Array.from({ length: 3 }, () => { const c = nx(); return () => c.readJobStatus(P); }),
+        ...Array.from({ length: 3 }, () => { const c = nx(); return async () => { const r = await c.beginUnit({ jobId, unitId: "u3", maxUnits: 10 }); if (r.proceed) await c.completeUnit({ jobId, unitId: "u3", actualUnits: 10 }); return r; }; }),
+        ...Array.from({ length: 2 }, () => { const c = nx(); return () => c.completeJob({ jobId, candidateDigest: `sha256:${"c".repeat(64)}`, reviewRequired: false }); }),
+        () => { w.authority.epoch = 8; return Promise.resolve("epoch"); },
+      ];
+      if (round % 2) actors.pop();
+      const done = await Promise.all(actors.map((fn) => jitter(25).then(() => g(fn))));
+      refused += done.filter((d) => (d as { error?: string }).error?.includes("JOB_UNIT_AFTER_STOP")).length;
+      await g(() => controllerOn(w, admin).readJobStatus(P)); // settle what is settleable
+      expect(await auditLedger(admin), `round ${round}`).toEqual([]);
+    }
+    expect(errors).toEqual([]);
+    console.log(JSON.stringify({ event: "w35-08b-realpg-N1-chaos", rounds: R2_ROUNDS, connections: 24, databaseRefusedLateBegins: refused }));
+    await Promise.all(pool.map((p) => p.close()));
+  });
+
+  const TIE_SQL = `create schema if not exists r2h;
+    create or replace function r2h.h(n int) returns text language sql as $f$ select encode(sha256(convert_to('r2h-' || n, 'UTF8')), 'hex') $f$;
+    create or replace function r2h.mk(n int) returns text language plpgsql as $f$
+    declare lk text; rd text := 'sha256:' || r2h.h(n + 1000); b jsonb; begin
+      b := jsonb_build_object('workspaceKey', 'pilot-alpha', 'actor', 'actor-' || n, 'quotedUnits', 40, 'costCapUnits', 60);
+      insert into public.foundation_job_approvals (token_hash, approval_id, workspace_key, actor, binding, binding_digest)
+        values (r2h.h(n), 'apid_' || lpad(n::text, 10, '0'), 'pilot-alpha', 'actor-' || n, b, 'sha256:' || r2h.h(n + 2000));
+      lk := public.foundation_job_logical_key('actor-' || n, 'create_job_from_approved_plan', rd);
+      insert into public.foundation_job_intents (logical_key, principal, request_digest, approval_token_hash, binding, workspace_key, document_ids, accepted_units, cap_units, authorization_revision, connector_viewer_enabled)
+        values (lk, 'actor-' || n, rd, r2h.h(n), b, 'pilot-alpha', array['00000000-0000-4000-8000-000000000001'], 40, 60, 3, false);
+      update public.foundation_job_approvals set state = 'consumed', consumed_by = lk where token_hash = r2h.h(n);
+      return lk; end $f$;`;
+  const pinSql = (n: number, k: number) => `insert into public.foundation_job_client_keys (scoped_key, principal, request_digest) values ('sha256:' || r2h.h(${k}), 'actor-${n}', 'sha256:' || r2h.h(${n + 1000}))`;
+  const pinState = async (k: number) => (await admin.query<{ tied: boolean }>(`select tied from public.foundation_job_client_keys where scoped_key = 'sha256:' || r2h.h(${k})`)).rows[0]!.tied;
+
+  it("N2. a pin inserted while the job's intent is still uncommitted is TIED once the job commits (pin second)", async () => {
+    await resetLedger(admin);
+    await admin.exec(TIE_SQL);
+    const [s1, s2] = [scratch.open(), scratch.open()];
+    await s1.exec("begin");
+    await s1.exec("select r2h.mk(701)"); // the creator's transaction: intent inserted, not committed
+    const pin = s2.exec(pinSql(701, 7001)); // a duplicate delivery with a new client key pins the same request digest
+    await sleep(300);
+    await s1.exec("commit");
+    await pin;
+    expect(await pinState(7001)).toBe(true);
+    expect((await auditLedger(admin)).filter((v) => v.v.startsWith("V11"))).toEqual([]);
+    await Promise.all([s1.close(), s2.close()]);
+  });
+
+  it("N2. the same race the other way round: the pin is open, the job is created meanwhile (pin first)", async () => {
+    await resetLedger(admin);
+    await admin.exec(TIE_SQL);
+    const [s1, s2] = [scratch.open(), scratch.open()];
+    await s1.exec("begin");
+    await s1.exec(pinSql(702, 7002)); // the pin is written, not committed
+    const job = s2.exec("select r2h.mk(702)"); // the creator inserts its intent now
+    await sleep(300);
+    await s1.exec("commit");
+    await job;
+    expect(await pinState(7002)).toBe(true);
+    expect((await auditLedger(admin)).filter((v) => v.v.startsWith("V11"))).toEqual([]);
+    await Promise.all([s1.close(), s2.close()]);
+  });
+
+  it("N2. an eviction that races the job's creation never raises to the caller and never leaves the pin untied (delete vs insert)", async () => {
+    for (let i = 0; i < 6; i += 1) {
+      await resetLedger(admin);
+      await admin.exec(TIE_SQL);
+      const n = 710 + i;
+      await admin.exec(pinSql(n, 7100 + i)); // an old, never-tied pin
+      const [creator, evictor] = [scratch.open(), scratch.open()];
+      await creator.exec("begin");
+      await creator.exec(`select r2h.mk(${n})`);
+      const evicted = evictor.exec(`delete from public.foundation_job_client_keys where scoped_key = 'sha256:' || r2h.h(${7100 + i}) and not tied`).then(() => "ok", (e: Error) => e.message);
+      await sleep(200);
+      await creator.exec("commit");
+      expect(await evicted, `round ${i}`).toBe("ok");
+      expect((await auditLedger(admin)).filter((v) => v.v.startsWith("V11")), `round ${i}`).toEqual([]);
+      await Promise.all([creator.close(), evictor.close()]);
+    }
+  });
+
+  it.each([16, 40])("N2. duplicate deliveries with NEW client keys over %i connections: no error, no untied pin over a job, the audit is clean", async (conns) => {
+    const pool = Array.from({ length: conns }, open);
+    const errors: string[] = [];
+    const g = guarded(errors);
+    for (let round = 0; round < R2_ROUNDS; round += 1) {
+      const w = await world({ quote: 40, cap: 60, docs: [doc(7200 + round)], tag: `N2t${conns}-${round}` });
+      const rs = await Promise.all(pool.map((p, i) => jitter(10).then(() => g(() => controllerOn(w, p).createJobFromApprovedPlan(w.request({ clientKey: `client-key-${String(100 + i).padStart(10, "0")}` }))))));
+      const codes = rs.map((r) => (r as { code?: string }).code ?? "ERR");
+      expect(codes.every((c) => c === "OK"), `round ${round}: ${codes.join(",")}`).toBe(true);
+      expect(new Set(rs.map((r) => (r as { job_id?: string }).job_id)).size).toBe(1);
+      expect(await auditLedger(admin), `round ${round}`).toEqual([]);
+    }
+    expect(errors).toEqual([]);
+    await Promise.all(pool.map((p) => p.close()));
+  });
+
+  it("N2. a poisoned pin (untied although its job exists) cannot make the principal's creates throw: 300 refused requests, then an honest create", async () => {
+    const w = await world({ quote: 40, cap: 60, docs: [doc(7300)], tag: "N2poison" });
+    const c = controllerOn(w, admin);
+    expect((await c.createJobFromApprovedPlan(w.request())).code).toBe("OK");
+    const digest = (await admin.query<{ d: string }>("select request_digest as d from public.foundation_job_intents")).rows[0]!.d;
+    await admin.exec("alter table public.foundation_job_client_keys disable trigger user");
+    await admin.exec(`insert into public.foundation_job_client_keys (scoped_key, principal, request_digest, tied) values ('sha256:${"5".repeat(64)}', '${ACTOR}', '${digest}', false)`);
+    await admin.exec("alter table public.foundation_job_client_keys enable trigger user");
+    const thrown: string[] = [];
+    for (let i = 0; i < 300; i += 1) {
+      try { await c.createJobFromApprovedPlan(w.request({ clientKey: `poison-key-${String(i).padStart(6, "0")}-xxxx`, authorizationRevision: 100 + i })); }
+      catch (e) { thrown.push(String((e as Error).message).slice(0, 80)); }
+    }
+    expect(thrown).toEqual([]);
+    const fresh = await world({ quote: 40, cap: 60, docs: [doc(7301)], tag: "N2fresh" }, true);
+    expect((await controllerOn(fresh, admin).createJobFromApprovedPlan(fresh.request({ clientKey: "fresh-key-000000000001" }))).code).toBe("OK");
+  });
+
+  it("LOCK. a row lock held on an APPROVAL blocks an apply that read it (the approvals lock is a real FOR UPDATE)", async () => {
+    await resetLedger(admin);
+    const w = await world({ tag: "LKA", docs: [doc(7400)] });
+    const token = w.issued.record.tokenHash;
+    const version = Number((await admin.query<{ v: number }>("select row_version::int as v from public.foundation_job_approvals where token_hash = $1", [token])).rows[0]!.v);
+    const holder = scratch.open();
+    const writer = open();
+    await holder.exec("begin");
+    await holder.exec(`select 1 from public.foundation_job_approvals where token_hash = '${token}' for update`);
+    let outcome: unknown = "pending";
+    const applying = sqlRpc(writer).apply({ approvals: [{ key: token, version }], intents: [] }, { approvalsInsert: [], approvalsConsume: [], intentsInsert: [], intentsUpdate: [], clientKeysInsert: [], clientKeysDelete: [], entriesInsert: [] })
+      .then(() => { outcome = "ok"; }, (e: PgError) => { outcome = e; });
+    try {
+      expect(await waitForLockWaiter()).toBeGreaterThan(0);
+      expect(outcome).toBe("pending");
+    } finally { await holder.exec("commit"); }
+    await applying;
+    expect(outcome).toBe("ok");
+    await Promise.all([holder.close(), writer.close()]);
+  });
+
+  it("LOCK. rows are locked in ONE global order (ascending key): a session that locks them in the same order never deadlocks with the apply", async () => {
+    await resetLedger(admin);
+    const wa = await world({ tag: "LKO1", docs: [doc(7500)] });
+    const wb = await world({ tag: "LKO2", docs: [doc(7501)] }, true);
+    (wb.store as unknown as { nextId: number }).nextId = 9000;
+    await controllerOn(wa, admin).createJobFromApprovedPlan(wa.request({ clientKey: "client-key-0000000001" }));
+    await controllerOn(wb, admin).createJobFromApprovedPlan(wb.request({ clientKey: "client-key-0000000002" }));
+    const keys = (await admin.query<{ k: string; v: number }>("select logical_key as k, row_version::int as v from public.foundation_job_intents order by logical_key")).rows;
+    expect(keys).toHaveLength(2);
+    const [low, high] = keys;
+    const holder = scratch.open();
+    const writer = open();
+    await holder.exec("begin");
+    await holder.exec(`select 1 from public.foundation_job_intents where logical_key = '${low!.k}' for update`); // the lowest key is held
+    let outcome: unknown = "pending";
+    const applying = sqlRpc(writer).apply({ approvals: [], intents: [{ key: low!.k, version: low!.v }, { key: high!.k, version: high!.v }] }, { approvalsInsert: [], approvalsConsume: [], intentsInsert: [], intentsUpdate: [], clientKeysInsert: [], clientKeysDelete: [], entriesInsert: [] })
+      .then(() => { outcome = "ok"; }, (e: PgError) => { outcome = e; });
+    let second = "ok";
+    try {
+      expect(await waitForLockWaiter()).toBeGreaterThan(0); // the apply waits for the lowest key and holds NOTHING yet
+      // an ascending locker takes the higher key now; if the apply had taken the high key first this is a deadlock (40P01)
+      await holder.exec(`select 1 from public.foundation_job_intents where logical_key = '${high!.k}' for update`).catch((e: PgError) => { second = String(e.code ?? e.message); });
+    } finally { await holder.exec("commit").catch(() => holder.exec("rollback")); }
+    await applying;
+    expect(second).toBe("ok");
+    expect(outcome).toBe("ok");
+    await Promise.all([holder.close(), writer.close()]);
+  });
+
 });
