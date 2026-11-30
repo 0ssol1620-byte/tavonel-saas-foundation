@@ -1467,7 +1467,7 @@ class StructuredShapeTests(Base):
         self.assertEqual(shown["excerptKind"], "shape")
         self.assertIn("name (text)", shown["untrusted"]["excerpt"])
         self.assertNotIn("seoul", json.dumps(shown))
-        self.assertIn("No cell or value", shown["limitations"])
+        self.assertIn("Only recognised generic column labels are shown; no cell value is returned", shown["limitations"])
 
     def test_free_text_carries_the_best_effort_notice_and_the_cap(self):
         self.put("memo.txt", "Quarterly plan for the Aurora launch. The password is Zq8x7Lm9 and the team meets on Monday.")
@@ -1634,6 +1634,119 @@ class BatchDeadlineTests(Base):
             out = bridge.inspect_batch(batch, time.monotonic() - 1)
         self.assertEqual(calls, [4])
         self.assertTrue(all(v.get("deferred") for v in out.values()))
+
+
+class HeaderlessAndHoldTests(Base):
+    """r4: a first row without a recognised header is data and is never shown; credential files are classified secret_suspected."""
+
+    VALUES = ["hunteraaaq", "letmeinaaaq", "Sunfloweraaaq", "hunterbbbq", "Zq8x7Lm9", "deadbeefcafe0123", "correct horse battery staple", "hunter2", "Sunflower42"]
+
+    def shown(self, text, suffix=".csv"):
+        return bridge.safe_excerpt(text, 600, "text", suffix)[0] or ""
+
+    def test_headerless_tables_show_only_placeholders(self):
+        cases = {
+            "names and secrets": "alice,hunteraaaq\nbob,letmeinaaaq\ncarol,Sunfloweraaaq\n",
+            "tab separated": "alice\thunteraaaq\nbob\tletmeinaaaq\n",
+            "three columns": "ann,hunterdddq,x\nbob,letmeinaaaq,y\n",
+            "hex strings": "deadbeefcafe0123,Zq8x7Lm9\n0123456789abcdef,hunter2\n",
+            "words": "hunter2,Sunflower42\ncorrect horse battery staple,letmeinaaaq\n",
+            "one-column password list": "hunterbbbq\nletmeinaaaq\nSunfloweraaaq\n",
+            "single password": "hunterbbbq\n",
+            "prose first": "Temp wifi is huntereeeq,guest\nuser,note\nalice,x\n",
+            "prose then table": "Export of Monday, version 2\nid,name\n1,alice\n",
+        }
+        for label, text in cases.items():
+            excerpt = self.shown(text)
+            for value in self.VALUES + ["huntereeeq", "hunterdddq", "alice", "bob", "carol", "ann", "guest", "Temp wifi"]:
+                self.assertNotIn(value, excerpt, (label, value))
+            self.assertIn("col1", excerpt, label)
+
+    def test_json_and_yaml_keys_that_are_secrets_are_placeholders(self):
+        self.assertNotIn("hunter2", self.shown('{"hunter2": 1, "Sunflower42": 2}', ".json"))
+        self.assertNotIn("hunter2", self.shown("hunter2: 1\nSunflower42: 2\n", ".yaml"))
+        self.assertIn("key1", self.shown("hunter2: 1\nSunflower42: 2\n", ".yaml"))
+
+    def test_recognised_labels_are_shown_and_others_are_not(self):
+        excerpt = self.shown("id,Order Date,total_amount,customer name,zzq\n1,2026-01-02,5,alice,x\n")
+        for label in ("id (number)", "Order Date (date)", "total_amount (number)", "customer name (text)", "col5"):
+            self.assertIn(label, excerpt)
+        self.assertNotIn("zzq", excerpt)
+
+    def test_the_notice_is_exact(self):
+        self.assertTrue(bridge.LIMITATIONS_SHAPE.startswith("Only recognised generic column labels are shown; no cell value is returned"))
+        self.assertIn("a SQL dump", bridge.LIMITATIONS_TEXT)
+        self.assertIn("a csv block inside Markdown", bridge.LIMITATIONS_TEXT)
+
+    def test_no_data_value_in_any_response_byte(self):
+        self.put("t/a.csv", "alice,hunteraaaq\nbob,letmeinaaaq\n")
+        self.put("t/b.csv", "hunterbbbq\nletmeinbbbq\n")
+        self.put("t/c.csv", "Export of Monday, version 2\nuser,note\nalice,hunterccc9\n")
+        self.settings(shareWithAgent="redacted_content")
+        plan_id = self.plan()
+        out = [self.call("get_plan", planId=plan_id), self.call("list_plan_items", planId=plan_id), self.call("get_ingest_status", planId=plan_id)]
+        for row in bridge.load_plan(plan_id)["items"]:
+            bridge._PREVIEW_TIMES.clear()
+            out.append(self.call("preview_redaction", planId=plan_id, itemId=row["itemId"], maxChars=600))
+        blob = json.dumps(out, ensure_ascii=False)
+        for value in ("hunteraaaq", "letmeinaaaq", "hunterbbbq", "letmeinbbbq", "hunterccc9", "alice", "bob"):
+            self.assertNotIn(value, blob)
+
+    # ---- classification: secret_suspected, excluded by default, no override
+    def suspects(self):
+        v = "Zq8x7Lm9"
+        wide_cells = ",".join(f"c{i}" for i in range(5000))
+        return {
+            "csv": ("a.csv", f"user,password\nalice,{v}\n"),
+            "xlsx-5-rows": ("b.xlsx", make_xlsx(["user", "Password", "email", "phone", "department"] + [f"r{i}" for i in range(25)])),
+            "xlsx-200-rows": ("c.xlsx", make_xlsx(["user", "password"] + [f"row{i}" for i in range(200)])),
+            "xlsx-cjk": ("d.xlsx", make_xlsx(["user", "密码", "alice", v])),
+            "wide-line": ("e.csv", f"{wide_cells},password\n1,2\n"),
+            "wide-line-first": ("e2.csv", "user,password," + ",".join(f"c{i}" for i in range(4000)) + f"\nalice,{v}\n"),
+            "late-header": ("f.csv", "".join(f"# comment {i}\n" for i in range(70)) + f"user,password\nalice,{v}\n"),
+            "prose-first": ("g.csv", f"Export of Monday, version 2\nuser,password,email\nalice,{v},a@b.example\n"),
+            "markdown-block": ("h.md", f"# Export\n\nSome prose.\n\n```csv\nuser,password\nalice,{v}\n```\n"),
+            "one-column": ("i.csv", f"password\n{v}\n{v}2\n"),
+            "prose-then-keys": ("j.txt", f"Config notes\n\nuser: alice\npassword: {v}\n"),
+        }
+
+    def test_credential_column_files_are_flagged_by_inspect(self):
+        for label, (name, data) in self.suspects().items():
+            facts = bridge.inspect("." + name.rsplit(".", 1)[1], data if isinstance(data, bytes) else data.encode("utf-8"))
+            self.assertTrue(facts["findings"].get("credential_structure"), label)
+
+    def test_the_plan_excludes_them_and_nothing_selects_them(self):
+        for label, (name, data) in self.suspects().items():
+            self.put(f"s/{name}", data)
+        self.put("s/ok.csv", "name,city\nalice,seoul\n")
+        plan_id = self.plan()
+        by_id = {r["itemId"]: r for r in self.call("list_plan_items", planId=plan_id)["items"]}
+        rows = {i["path"]: by_id[i["itemId"]] for i in bridge.load_plan(plan_id)["items"]}
+        for label, (name, data) in self.suspects().items():
+            row = rows[f"s/{name}"]
+            self.assertEqual(row["class"], "secret_suspected", label)
+            self.assertFalse(row["selected"], label)
+            self.assertEqual((row["route"], row["routeReason"]), ("skipped", "secret_suspected"), label)
+            self.assertEqual(self.call("set_selection", planId=plan_id, include={"itemIds": [row["itemId"]]})["code"], "DEFAULT_DENY_CLASS", label)
+        self.assertEqual(self.call("set_selection", planId=plan_id, include={"classes": ["secret_suspected"]})["code"], "DEFAULT_DENY_CLASS")
+        self.assertEqual(rows["s/ok.csv"]["class"], "plain_text")
+        summary = self.call("get_plan", planId=plan_id)
+        self.assertEqual(summary["selection"]["items"], 1)
+        self.assertIn("secret_suspected", {r["class"] for r in summary["byClass"]})
+
+    def test_there_is_no_override_path_for_a_suspected_credential_file(self):
+        source = BRIDGE.read_text(encoding="utf-8")
+        self.assertIn('"secret_suspected"', source.split("DENY_CLASSES = (", 1)[1].split(")", 1)[0])
+        self.put("p.csv", "user,password\nalice,Zq8x7Lm9\n")
+        plan_id = self.plan()
+        row = self.call("list_plan_items", planId=plan_id)["items"][0]
+        for settings in ({"shareWithAgent": "redacted_content"}, {"routePolicy": "cloud_allowed"}):
+            self.settings(**settings)
+            self.assertEqual(self.call("set_selection", planId=plan_id, include={"itemIds": [row["itemId"]]})["code"], "DEFAULT_DENY_CLASS")
+
+    def test_ordinary_prose_with_a_password_word_is_not_suspected(self):
+        for text in ("The password policy is reviewed yearly.\nPlease reset your password at the portal.\n", "Quarterly plan.\nAuthorization: required for admin pages.\n"):
+            self.assertFalse(bridge.inspect(".txt", text.encode())["findings"].get("credential_structure"), text)
 
 
 if __name__ == "__main__":
