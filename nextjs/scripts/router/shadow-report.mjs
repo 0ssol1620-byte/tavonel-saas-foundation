@@ -2,7 +2,7 @@
 /**
  * Read-only RTR-4 report over the page router shadow (foundation_router_shadow_traces, ADR-012 section 5).
  *
- * It reads through read_router_shadow_traces (service_role only; 20261130100000), never writes and never calls a
+ * It reads through read_router_shadow_traces (service_role only; 20261130011000), never writes and never calls a
  * reader or a provider. The aggregation is lib/router-shadow-report.ts. The default output is the INTERNAL report
  * (class mix, candidate routes, reasons, pre-read features): an operator receipt for receipts/WO-RTR-4/, never a
  * public page. `--public` prints the separate public summary type, which carries counts and readiness only.

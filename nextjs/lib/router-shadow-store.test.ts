@@ -80,7 +80,7 @@ describe("rows", () => {
       input_sha256: `sha256:${VERSION.toLowerCase()}`, table_sha256: EVIDENCE_TABLE_SHA256, cost_reason: "COST_UNMEASURED" });
     // Nothing a page says leaves through a row.
     expect(JSON.stringify(rows)).not.toMatch(/secret|bbox|"text"/);
-    // Exactly the v2 key set plus the two policy fields (20261130100000, 20261130100100) the database writer accepts: a missing or an extra key is refused whole there.
+    // Exactly the v2 key set plus the two policy fields (20261130011000, 20261130011100) the database writer accepts: a missing or an extra key is refused whole there.
     expect(Object.keys(rows[0]!).sort()).toEqual(["agrees_with_incumbent", "candidate_policies", "candidate_route", "cost_reason", "cost_usd", "document_id",
       "evidence_row_id", "incumbent_route", "input_sha256", "ocr_schema_version", "outcome_class", "page_class", "page_index0",
       "pre_features", "pre_page_count", "pre_source_bytes", "reader_binding_sha256", "reader_revision", "reason_code", "recognition_conflict_count",

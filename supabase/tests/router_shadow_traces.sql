@@ -59,9 +59,9 @@ select is((select string_agg(attname::text, ',' order by attnum) from pg_attribu
   || 'ocr_schema_version,reader_revision,reader_binding_sha256,page_class,incumbent_route,evidence_row_id,'
   || 'table_version,table_sha256,agrees_with_incumbent,cost_usd,cost_reason,outcome_class,reason_code,'
   || 'recognition_conflict_count,created_at,'
-  -- 20261130100000 (trace v2): route, counts and outcome codes, still no content column.
+  -- 20261130011000 (trace v2): route, counts and outcome codes, still no content column.
   || 'trace_version,candidate_route,pre_page_count,pre_source_bytes,run_outcome_class,run_reason_code,'
-  -- 20261130100100 (candidate policies): pre-read feature object and per-policy route choices, no content.
+  -- 20261130011100 (candidate policies): pre-read feature object and per-policy route choices, no content.
   || 'pre_features,candidate_policies',
   'ids, digests, class and outcome only: no text, bbox or region column');
 

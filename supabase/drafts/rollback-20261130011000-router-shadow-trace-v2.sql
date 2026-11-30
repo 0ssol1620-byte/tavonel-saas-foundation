@@ -1,4 +1,4 @@
--- Rollback for migration 20261130100000_router_shadow_trace_v2 (WO-RTR-GAPS-1). The lead renumbers both at merge.
+-- Rollback for migration 20261130011000_router_shadow_trace_v2 (WO-RTR-GAPS-1). The lead renumbers both at merge.
 --
 -- Not a migration: run by hand, as one transaction, against the database where the migration was applied. The
 -- ordinary rollback of the router shadow is NOT this file: it is unsetting TAVONEL_ROUTER_SHADOW_ENABLED and
@@ -19,8 +19,8 @@
 -- Recording it: this file deliberately does not edit supabase_migrations.schema_migrations. After it commits, the
 -- operator deletes the migration's version row in the same session and writes the version, the time and who ran it
 -- into the campaign ledger.
--- ROLLBACK ORDER: roll back 20261130100100 (rollback-20261130100100-router-shadow-trace-candidate-policies.sql) FIRST, then this file. Run
--- alone while 20261130100100 is applied, it refuses (below) and changes nothing: PostgreSQL would otherwise drop that migration's check together
+-- ROLLBACK ORDER: roll back 20261130011100 (rollback-20261130011100-router-shadow-trace-candidate-policies.sql) FIRST, then this file. Run
+-- alone while 20261130011100 is applied, it refuses (below) and changes nothing: PostgreSQL would otherwise drop that migration's check together
 -- with trace_version and leave its two columns and writer half-undone (the local drill showed exactly that).
 \set ON_ERROR_STOP on
 begin;
@@ -29,7 +29,7 @@ do $$
 begin
   if exists (select 1 from pg_catalog.pg_attribute where attrelid = 'public.foundation_router_shadow_traces'::regclass
                and attname in ('pre_features', 'candidate_policies') and not attisdropped) then
-    raise exception 'rollback_refused_roll_back_20261130100100_first';
+    raise exception 'rollback_refused_roll_back_20261130011100_first';
   end if;
 end;
 $$;

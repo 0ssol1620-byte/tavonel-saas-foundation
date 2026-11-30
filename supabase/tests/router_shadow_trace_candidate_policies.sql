@@ -1,4 +1,4 @@
--- Router shadow candidate policies (WO-RTR-FND-2, migration 20261130100100).
+-- Router shadow candidate policies (WO-RTR-FND-2, migration 20261130011100).
 --
 -- What it proves: the v1 and v2 key sets still write as before (new columns null); the v3 key set (v2 plus pre_features and
 -- candidate_policies) writes trace_version 2 with both values stored; a v3 row missing either key, or carrying a v2-only

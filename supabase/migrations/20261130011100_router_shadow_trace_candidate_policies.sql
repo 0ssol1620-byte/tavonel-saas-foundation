@@ -1,6 +1,6 @@
 -- WO-RTR-FND-2: router shadow, candidate policies and pre-read features. Expand-only and idempotent; the shadow keeps zero authority.
 --
--- Two nullable jsonb columns on public.foundation_router_shadow_traces (20261124000200, widened by 20261130100000):
+-- Two nullable jsonb columns on public.foundation_router_shadow_traces (20261124000200, widened by 20261130011000):
 --   pre_features        what is known about a document BEFORE any reader runs (media_type, text_layer, language_hint). A feature
 --                       that was not measured is absent from the object; the column is null when none was. Never an output of
 --                       the incumbent reader (page class, conflicts and reasons stay in their own columns and stay post-read).
@@ -13,12 +13,12 @@
 -- still accepts the v1 key set and the v2 key set exactly as before. A third key set (v2 plus the two new keys) is accepted;
 -- anything else refuses the call whole. Table privileges are unchanged (none; RLS stays enabled with no policy).
 --
--- Order: after 20261130100000 (router shadow trace v2), which it extends. A build that writes the new key set against a database
+-- Order: after 20261130011000 (router shadow trace v2), which it extends. A build that writes the new key set against a database
 -- without this file is refused whole, logs ROUTER_SHADOW_REQUEST_INVALID and compiles exactly as before: apply this first.
--- Rollback: supabase/drafts/rollback-20261130100100-router-shadow-trace-candidate-policies.sql (refuses while any row carries a
+-- Rollback: supabase/drafts/rollback-20261130011100-router-shadow-trace-candidate-policies.sql (refuses while any row carries a
 -- pre_features or candidate_policies value).
 -- predecessor-hash: public.record_router_shadow_traces 563521574230540ae9111ac971ac1307bfb5bd6af1ff4488bdd8f4e65e2f7a44
--- predecessor: public.record_router_shadow_traces 20261130100000
+-- predecessor: public.record_router_shadow_traces 20261130011000
 begin;
 
 alter table public.foundation_router_shadow_traces

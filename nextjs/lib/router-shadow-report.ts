@@ -18,7 +18,7 @@ export const ROUTER_SHADOW_SUMMARY_SCHEMA = "tavonel.router_shadow_summary.v1";
 /** ADR-012 section 5: review once at least this many compiles are traced. A count, not a calibrated threshold. */
 export const ROUTER_SHADOW_REVIEW_AFTER_COMPILES = 100;
 
-/** One row as read_router_shadow_traces returns it (20261130100000): the table row without workspace and trace key. */
+/** One row as read_router_shadow_traces returns it (20261130011000): the table row without workspace and trace key. */
 export type RouterShadowTraceRow = {
   run_kind: string;
   run_ref: string;
@@ -40,7 +40,7 @@ export type RouterShadowTraceRow = {
   pre_source_bytes: number | null;
   run_outcome_class: string | null;
   run_reason_code: string | null;
-  /** 20261130100100; absent on a database without it, which reads as not measured. */
+  /** 20261130011100; absent on a database without it, which reads as not measured. */
   pre_features?: Record<string, unknown> | null;
   candidate_policies?: Record<string, string> | null;
   created_at: string;

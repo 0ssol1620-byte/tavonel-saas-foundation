@@ -12,7 +12,7 @@ import { readSupabaseAdminConfig, supabaseAdminRequest } from "./supabase-admin"
   A cohort that is unset, empty, malformed or holds `*` (or any non-key) is off for every workspace.
 
   Rows go to foundation_router_shadow_traces through record_router_shadow_traces (migrations
-  20261124000200, 20261130100000 and 20261130100100). They carry ids, digests, the page class and the evidence row:
+  20261124000200, 20261130011000 and 20261130011100). They carry ids, digests, the page class and the evidence row:
   no text, no bbox, no region content. The key is computed by the database from (run, document
   version, page, table digest), so a redelivered compile writes nothing twice. INTERNAL ONLY: no
   public DTO, route or client bundle imports this module (router-shadow-hook.test.ts checks it).
@@ -29,7 +29,7 @@ import { readSupabaseAdminConfig, supabaseAdminRequest } from "./supabase-admin"
   4. Each row names the candidate route its evidence row supports, and the run's outcome
      (`run_*`), which is never attributed to a page route.
 
-  Candidate policies (WO-RTR-FND-2, migration 20261130100100): each row also carries the pre-read features
+  Candidate policies (WO-RTR-FND-2, migration 20261130011100): each row also carries the pre-read features
   known without reading the document (`pre_features`) and the route EACH candidate policy would choose from
   them alone (`candidate_policies`; lib/router-candidate-policies.ts). Nothing is executed: a choice is a
   recorded string, and the incumbent's output is never an input to a policy. Cost and the outcome stay the
@@ -120,7 +120,7 @@ export type RouterShadowRow = {
   pre_source_bytes: number | null;
   run_outcome_class: RouterShadowRunOutcome["outcome_class"];
   run_reason_code: RouterShadowRunOutcome["reason_code"];
-  /** Migration 20261130100100. Pre-read only; null when none is measured. */
+  /** Migration 20261130011100. Pre-read only; null when none is measured. */
   pre_features: PreReadFeatures | null;
   /** policy id -> the route that policy would choose (or "abstain"); recorded, never executed. */
   candidate_policies: CandidateChoices;
