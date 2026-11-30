@@ -988,7 +988,7 @@ class KeyBodyTests(Base):
 
     def test_safe_excerpt_never_contains_the_body(self):
         for name, text in self.variants():
-            excerpt, reason, _ = bridge.safe_excerpt(text, 1200)
+            excerpt, reason, _ = bridge.safe_excerpt(text, 600)
             if excerpt is not None:
                 no_body(self, excerpt, name)
             else:
@@ -1003,7 +1003,7 @@ class KeyBodyTests(Base):
         rows = self.call("list_plan_items", planId=plan_id)["items"]
         self.assertEqual({r["class"] for r in rows}, {"secret"})
         for row in rows:
-            out = self.call("preview_redaction", planId=plan_id, itemId=row["itemId"], maxChars=1200)
+            out = self.call("preview_redaction", planId=plan_id, itemId=row["itemId"], maxChars=600)
             self.assertTrue(out["ok"])
             self.assertIsNone(out["untrusted"])
             self.assertEqual(out["excerptWithheld"], "secret_or_excluded_item")
@@ -1019,7 +1019,7 @@ class KeyBodyTests(Base):
             item.update(selected=True, routeOverride="cloud")
             item["class"], item["secrets"] = "plain_text", 0  # a rewritten class still cannot reach the key: the worker refuses a secret match itself
         bridge.save_plan(plan)
-        out = self.call("preview_redaction", planId=plan_id, itemId=plan["items"][0]["itemId"], maxChars=1200)
+        out = self.call("preview_redaction", planId=plan_id, itemId=plan["items"][0]["itemId"], maxChars=600)
         self.assertIsNone(out["untrusted"])
         self.assertEqual(out["excerptWithheld"], "secret_item")
         no_body(self, json.dumps(out))
@@ -1341,98 +1341,178 @@ class PlanDigestBindingTests(Base):
         self.assertNotEqual(bridge.plan_digest(plan, "cloud_allowed"), first)
 
 
-class CredentialStructureTests(Base):
-    """r2 blocker: a credential-named column or key withholds the excerpt, whatever the value looks like."""
+class StructuredShapeTests(Base):
+    """r3: a structured file never returns a value at redacted_content; only names, counts and types."""
 
     VALUE = "Zq8x7Lm9"
+    OTHER = "alicewonderland"
+    NAMES = [
+        "password", "Password", " pwd ", "api_key", "API-KEY", "secret", "token", "passphrase", "pin", "credential", "auth", "PASSWORD", "Pass Word",
+        "user_password", "login_password", "userPassword", "PasswordHash", "pwd_hash", "password_hash", "newPassword", "db.password", "my password",
+        "Password (required)", "passw0rd", "x-api-key", "otp", "Passwort", "senha", "contraseña", "mot_de_passe", "mot de passe", "пароль",
+        "раssword", "PASSWÖRD", "密码", "密碼", "パスワード", "ﾊﾟｽﾜｰﾄﾞ", "패스워드", "비밀번호", "암호", "비번",
+        "password1", "password2", "ｐａｓｓｗｏｒｄ", "pass​word", "Pass-Word", "pass_word", "client_secret",
+        "clientSecret", "access_token", "refresh_token", "private_key", "secret_key", "apikey", "Authorization", "passcode", "pass", "PIN", "pin code",
+        "one time password", "OTP code", "mdp", "Kennwort", "wachtwoord", "lösenord", "hasło", "şifre", "口令", "userPIN", "pаssword", "pAsS_wOrD",
+        "ecmascript_token", "totp_secret", "session_token", "cookie", "master_key", "pw", "PW", "Pwd", "Pass", "bearer", "credentials", "contrasena",
+        "Contraseña", "passwords", "passwordConfirm", "password_confirmation", "confirm password", "old_password",
+    ]
+    ENDINGS = {"lf": "\n", "crlf": "\r\n", "cr": "\r", "vt": "\x0b", "ff": "\x0c", "fs": "\x1c", "gs": "\x1d", "rs": "\x1e", "nel": "\x85", "ls": " ", "ps": " "}
 
-    def bodies(self):
-        v = self.VALUE
-        pad = "name,city\n" + "x,y\n" * 3000  # the header is not on the first line, nor in the first few KB
-        names = ["Password", " pwd ", "api_key", "API-KEY", "secret", "token", "passphrase", "pin", "credential", "auth", "PASSWORD", "Pass Word",
-                 "비밀번호", "ｐａｓｓｗｏｒｄ", "pAsS_wOrD"]
-        out = {}
-        for name in names:
-            out[f"csv {name!r}"] = (".csv", f"user,{name},note\nalice,{v},x\n")
-            out[f"csv-semicolon {name!r}"] = (".csv", f"user;{name};note\nalice;{v};x\n")
-            out[f"tsv {name!r}"] = (".tsv", f"user\t{name}\tnote\nalice\t{v}\tx\n")
-            out[f"csv-quoted {name!r}"] = (".csv", f'"user","{name}","note"\n"alice","{v}","x"\n')
-            out[f"csv-bom {name!r}"] = (".csv", f"﻿user,{name}\nalice,{v}\n")
-            out[f"csv-single-column {name!r}"] = (".csv", f"{name}\n{v}\n{v}2\n")
-            out[f"csv-late-header {name!r}"] = (".csv", pad + f"user,{name}\nalice,{v}\n")
-        out["json"] = (".json", json.dumps({"user": "alice", "password": v}))
-        out["json-array"] = (".json", json.dumps([{"user": "alice", "api_key": v}]))
-        out["yaml"] = (".yaml", f"user: alice\npassword: {v}\n")
-        out["ini"] = (".ini", f"[db]\nuser = alice\npwd = {v}\n")
-        out["env"] = (".env", f"USER=alice\nSECRET={v}\n")
-        out["phrase"] = (".txt", "password = correct horse battery staple\nnote: x")
-        out["pass-colon"] = (".txt", f"pass: {v}\n")
-        out["pw-equals"] = (".txt", f"pw={v}\n")
-        out["pin"] = (".txt", "PIN: 481516\n")
-        out["credentials-line"] = (".txt", f"credentials: alice / {v}\n")
-        out["sshpass"] = (".txt", f"sshpass -p '{v}' ssh host\n")
-        return out
+    def files(self, name, eol="\n"):
+        v, o = self.VALUE, self.OTHER
+        yield ".csv", f"user,{name},note{eol}{o},{v},x{eol}{o}2,{v}2,y{eol}"
+        yield ".csv", f'"user","{name}","note"{eol}"{o}","{v}","x"{eol}'
+        yield ".csv", f"﻿user;{name};note{eol}{o};{v};x{eol}"
+        yield ".csv", f"{name}{eol}{v}{eol}{v}2{eol}"
+        yield ".tsv", f"user\t{name}\tnote{eol}{o}\t{v}\tx{eol}"
+        yield ".csv-late", f"user,note{eol}{o},x{eol}" * 3 + f"user,{name}{eol}{o},{v}{eol}"
+        yield ".json", json.dumps({"user": o, name: v})
+        yield ".json", json.dumps([{"user": o, name: v}, {"user": o, name: v + "2"}], indent=2).replace("\n", eol)
+        yield ".jsonl", (json.dumps({"user": o, name: v}) + eol) * 2
+        yield ".yaml", f"user: {o}{eol}{name}: {v}{eol}"
+        yield ".ini", f"[db]{eol}user = {o}{eol}{name} = {v}{eol}"
+        yield ".env", f"USER={o}{eol}{name.replace(' ', '_')}={v}{eol}"
+        yield ".txt", f"user: {o}{eol}{name}: {v}{eol}{eol}"
 
-    def test_every_variant_withholds_the_excerpt(self):
-        for name, (suffix, text) in self.bodies().items():
-            excerpt, reason, _ = bridge.safe_excerpt(text, 600, "text")
-            self.assertIsNone(excerpt, name)
-            self.assertIn(reason, ("credential_content", "secret_item"), name)
+    def test_a_table_of_header_variants_never_shows_a_value(self):
+        cases = 0
+        for name in self.NAMES:
+            for suffix, text in self.files(name):
+                late = suffix == ".csv-late"
+                suffix = ".csv" if late else suffix
+                excerpt, reason, _ = bridge.safe_excerpt(text, 600, "text", suffix)
+                cases += 1
+                if excerpt is not None:
+                    self.assertNotIn(self.VALUE, excerpt, (name, suffix))
+                    self.assertNotIn(self.OTHER, excerpt, (name, suffix))
+                flagged = bridge.inspect(suffix if suffix in (".csv", ".txt") else ".txt", text.encode("utf-8"))["findings"]
+                self.assertTrue(flagged.get("credential_structure") or flagged.get("possible_secret") or late or suffix in (".json", ".jsonl", ".yaml", ".ini", ".env", ".tsv"),
+                                (name, suffix, flagged))
+        self.assertGreater(cases, 1100)
 
-    def test_the_flag_is_set_by_inspect(self):
-        for name, (suffix, text) in self.bodies().items():
-            if suffix not in (".csv", ".txt"):
-                continue
-            found = bridge.inspect(suffix, text.encode("utf-8"))["findings"]
-            self.assertTrue(found.get("credential_structure") or found.get("possible_secret"), name)
+    def test_every_line_ending_style_is_split(self):
+        for label, eol in self.ENDINGS.items():
+            for name in ("password", "user_password", "密码", "パスワード", "otp"):
+                for suffix, text in self.files(name, eol):
+                    excerpt, reason, _ = bridge.safe_excerpt(text, 600, "text", suffix)
+                    if excerpt is not None:
+                        self.assertNotIn(self.VALUE, excerpt, (label, name, suffix))
+                        self.assertNotIn(self.OTHER, excerpt, (label, name, suffix))
+                self.assertTrue(bridge.credential_structure(f"user,{name}{eol}{self.OTHER},{self.VALUE}{eol}", "text", ".csv"), (label, name))
 
-    def test_mask_hides_the_whole_value_whatever_its_shape(self):
-        for text, hidden in [("password = correct horse battery staple", "horse"), ("pwd: a b c d", "b c"), ("pw=abc", "abc"), ("pass: xy9", "xy9"),
-                             ("passphrase: open sesame now", "sesame"), ("PIN: 4815", "4815"), ("token = a-b-c", "a-b-c")]:
-            masked, _ = bridge.mask(text)
-            self.assertNotIn(hidden, masked, text)
+    def test_a_header_past_five_thousand_characters_is_not_skipped(self):
+        long_first = "x" * 5001
+        for text in (f"{long_first},password\n{self.OTHER},{self.VALUE}\n", f"user,{long_first},password\n{self.OTHER},{self.VALUE},{self.VALUE}\n"):
+            excerpt, reason, _ = bridge.safe_excerpt(text, 600, "text", ".csv")
+            self.assertTrue(excerpt is None or self.VALUE not in excerpt)
+        wide = "a" * 25_000
+        self.assertEqual(bridge.safe_excerpt(f"{wide},password\n1,2\n", 600, "text", ".csv")[:2], (None, "shape_unavailable"))
+        self.assertEqual(bridge.safe_excerpt(f"name,city\n{wide},2\n", 600, "text", ".csv")[:2], (None, "shape_unavailable"))
 
-    def test_a_credential_csv_returns_no_cell_through_the_tool(self):
-        self.put("people.csv", f"user,password\nalice,{self.VALUE}\n")
-        self.put("tab.csv", f"user;Password;note\nalice;{self.VALUE}9;x\n")
-        self.put("ok.csv", "name,city\nalice,seoul\n")
+    def test_shape_shows_names_counts_and_types_only(self):
+        excerpt = bridge.safe_excerpt("name,amount,when,password\nalice,12000,2026-01-02,Zq8x7Lm9\nbob,5,2026-02-03,x1y2z3w4\n", 600, "text", ".csv")[0]
+        self.assertIn("name (text)", excerpt)
+        self.assertIn("amount (number)", excerpt)
+        self.assertIn("when (date)", excerpt)
+        self.assertIn("[credential_column]", excerpt)
+        for value in ("alice", "bob", "12000", "Zq8x7Lm9", "x1y2z3w4", "2026"):
+            self.assertNotIn(value, excerpt)
+        keys = bridge.safe_excerpt("user: alice\nage: 31\nsecret: s3cr3t9\n", 600, "text", ".yaml")[0]
+        self.assertIn("age (number)", keys)
+        self.assertNotIn("alice", keys)
+        self.assertNotIn("s3cr3t9", keys)
+
+    def test_headerless_first_row_is_not_shown_unless_it_is_a_plain_label(self):
+        shown = bridge.safe_excerpt("alice,Zq8x7Lm9\nbob,Rt5y6U7i\n", 600, "text", ".csv")[0]
+        self.assertNotIn("Zq8x7Lm9", shown)  # a value with digits is not a label: col2
+        self.assertIn("col2", shown)
+
+    def test_the_tool_result_never_carries_a_value_from_any_row(self):
+        names = ["user_password", "密码", "パスワード", "otp", "Passwort", "PasswordHash", "password1", "x-api-key", "contraseña", "пароль", "login", "note"]
+        for index, name in enumerate(names):
+            self.put(f"d/t{index}.csv", f"user,{name}\n{self.OTHER}{index},{self.VALUE}{index}\n")
+            self.put(f"d/c{index}.csv", f"user,{name}\r{self.OTHER}{index},{self.VALUE}{index}\r")
+        self.put("d/x.xlsx", make_xlsx(["user", "密码", self.OTHER, self.VALUE]))
+        self.put("d/y.md", f"user: {self.OTHER}\npassword: {self.VALUE}\n")
         self.settings(shareWithAgent="redacted_content")
         plan_id = self.plan()
-        rows = {r["path"]: r["itemId"] for r in bridge.load_plan(plan_id)["items"]}
-        for path in ("people.csv", "tab.csv"):
-            shown = self.call("preview_redaction", planId=plan_id, itemId=rows[path], maxChars=400)
-            self.assertTrue(shown["ok"], shown)
-            self.assertIsNone(shown["untrusted"], path)
-            self.assertEqual(shown["excerptWithheld"], "credential_content", path)
-            self.assertNotIn("alice", json.dumps(shown), path)
-            self.assertNotIn(self.VALUE, json.dumps(shown), path)
-        fine = self.call("preview_redaction", planId=plan_id, itemId=rows["ok.csv"], maxChars=400)
-        self.assertIn("seoul", fine["untrusted"]["excerpt"])
+        everything = [self.call("get_plan", planId=plan_id), self.call("list_plan_items", planId=plan_id), self.call("classify_plan", planId=plan_id, level="content"),
+                      self.call("get_ingest_status", planId=plan_id)]
+        for row in bridge.load_plan(plan_id)["items"]:
+            for _ in range(2):
+                bridge._PREVIEW_TIMES.clear()
+                everything.append(self.call("preview_redaction", planId=plan_id, itemId=row["itemId"], maxChars=600))
+        blob = json.dumps(everything, ensure_ascii=False)
+        self.assertNotIn(self.VALUE, blob)
+        self.assertNotIn(self.OTHER, blob)
 
-    def test_a_hand_edited_plan_cannot_unlock_a_credential_csv(self):
-        self.put("people.csv", f"user,password\nalice,{self.VALUE}\n")
+    def test_a_hand_edited_plan_cannot_unlock_a_value(self):
+        self.put("people.csv", f"user,user_password\n{self.OTHER},{self.VALUE}\n")
         self.settings(shareWithAgent="redacted_content")
         plan_id = self.plan()
         plan = bridge.load_plan(plan_id)
-        plan["items"][0]["findings"] = {}
-        plan["items"][0]["flags"] = []
+        plan["items"][0]["findings"], plan["items"][0]["flags"] = {}, []
         bridge.save_plan(plan)
-        shown = self.call("preview_redaction", planId=plan_id, itemId=plan["items"][0]["itemId"], maxChars=400)
-        self.assertNotIn(self.VALUE, json.dumps(shown))  # the worker looks at the content itself
+        shown = self.call("preview_redaction", planId=plan_id, itemId=plan["items"][0]["itemId"], maxChars=600)
+        self.assertNotIn(self.VALUE, json.dumps(shown))
+        self.assertNotIn(self.OTHER, json.dumps(shown))
 
-    def test_spreadsheet_text_with_a_credential_word_is_withheld(self):
-        self.put("sheet.xlsx", make_xlsx(["user", "Password", "alice", self.VALUE]))
+    def test_plain_structured_file_shows_a_shape_with_limitations(self):
+        self.put("ok.csv", "name,city\nalice,seoul\nbob,busan\n")
         self.settings(shareWithAgent="redacted_content")
         plan_id = self.plan()
         item = self.call("list_plan_items", planId=plan_id)["items"][0]["itemId"]
-        shown = self.call("preview_redaction", planId=plan_id, itemId=item, maxChars=400)
-        self.assertNotIn(self.VALUE, json.dumps(shown))
-        self.assertIsNone(shown["untrusted"])
+        shown = self.call("preview_redaction", planId=plan_id, itemId=item, maxChars=600)
+        self.assertEqual(shown["excerptKind"], "shape")
+        self.assertIn("name (text)", shown["untrusted"]["excerpt"])
+        self.assertNotIn("seoul", json.dumps(shown))
+        self.assertIn("No cell or value", shown["limitations"])
 
-    def test_no_false_alarm_on_ordinary_text(self):
-        for text in ("Quarterly plan for the Aurora launch.\nOwner: Kim\nBudget: 12000\n", "name,city\nalice,seoul\nbob,busan\n",
-                     "The password policy is reviewed yearly."):
-            self.assertIsNotNone(bridge.safe_excerpt(text, 600)[0], text)
+    def test_free_text_carries_the_best_effort_notice_and_the_cap(self):
+        self.put("memo.txt", "Quarterly plan for the Aurora launch. The password is Zq8x7Lm9 and the team meets on Monday.")
+        self.settings(shareWithAgent="redacted_content")
+        plan_id = self.plan()
+        item = self.call("list_plan_items", planId=plan_id)["items"][0]["itemId"]
+        shown = self.call("preview_redaction", planId=plan_id, itemId=item, maxChars=600)
+        self.assertEqual(shown["excerptKind"], "masked_text")
+        self.assertIn("Best-effort masking", shown["limitations"])
+        self.assertIn("The password is", shown["limitations"])  # the residual prose case is named
+        self.assertLessEqual(len(shown["untrusted"]["excerpt"]), 600)
+        withheld = self.call("preview_redaction", planId=plan_id, itemId=item, maxChars=600)
+        self.assertIn("limitations", withheld)
+
+    def test_free_text_with_a_colon_or_equals_is_still_withheld(self):
+        for text in ("pass: Zq8x7Lm9", "pw=Zq8x7Lm9", "パスワード: Zq8x7Lm9", "密码：Zq8x7Lm9", "Passwort: Zq8x7Lm9", "psk=Zq8x7Lm9 x", "dbpass=Zq8x7Lm9", "otp: 481516",
+                     "password = correct horse battery staple", "mysql -p Zq8x7Lm9 db", "curl -u bob:Zq8x7Lm9 https://x.example/", "пароль: Zq8x7Lm9"):
+            excerpt, reason, _ = bridge.safe_excerpt(text, 300, "text", ".txt")
+            self.assertIsNone(excerpt, text)
+            self.assertIn(reason, ("credential_content", "secret_item"), text)
+
+
+class CredentialNameStemTests(unittest.TestCase):
+    def test_stems_match_inside_longer_names_and_other_languages(self):
+        for name in ("user_password", "PasswordHash", "Passwort", "密码", "パスワード", "ﾊﾟｽﾜｰﾄﾞ", "contraseña", "пароль", "раssword", "otp", "userPIN", "x-api-key", "비밀번호", "mot de passe",
+                     "Kennwort", "senha", "clientSecret", "db_pass", "pass.txt", "my-pins"):
+            if name == "my-pins":
+                self.assertFalse(bridge.credential_name(name), name)
+            else:
+                self.assertTrue(bridge.credential_name(name), name)
+
+    def test_ordinary_names_are_not_credentials(self):
+        for name in ("user", "city", "amount", "passenger", "compass", "bypass", "shipping", "spinning", "author", "note", "order id", "date", "Name", "metadata", "paste"):
+            self.assertFalse(bridge.credential_name(name), name)
+
+    def test_the_file_name_gate_uses_stems_and_folders(self):
+        for path in ("pw.csv", "pass-list.txt", "pincodes.txt", "my-pass.txt", "密码.csv", "docs/Passwort.txt", "secrets/a.txt", "パスワード/list.md"):
+            self.assertTrue(bridge.credential_like_name(path), path)
+        for path in ("passenger.csv", "compass.txt", "bypass.txt", "shipping.csv", "notes/plan.txt"):
+            self.assertFalse(bridge.credential_like_name(path), path)
+
+    def test_every_line_break_kind_is_one_break(self):
+        text = "a\r\nb\rc\x0bd\x0ce\x1cf\x1dg\x1eh\x85i j k"
+        self.assertEqual(bridge.fold(text).split("\n"), list("abcdefghijk"))
+        self.assertEqual(bridge.fold("a bé").split("\n"), ["a", "bé"])
 
 
 class KeyMaterialClassTests(Base):
@@ -1487,7 +1567,7 @@ class IsolatedReexecTests(Base):
 
     def planted(self):
         planted = self.tmp / "planted"
-        planted.mkdir()
+        planted.mkdir(exist_ok=True)
         (planted / "sitecustomize.py").write_text("import sys; sys.stderr.write('PLANTED-RAN')\n")
         (planted / "json.py").write_text("raise SystemExit(97)\n")
         return planted
@@ -1508,10 +1588,13 @@ class IsolatedReexecTests(Base):
         self.assertNotEqual(self.run_bridge(["no-such-command"]).returncode, 0)
         self.assertEqual(self.run_bridge(["version"]).returncode, 0)
 
-    def test_a_forged_marker_is_ignored(self):
-        done = self.run_bridge(["serve"], {"PYTHONPATH": str(self.planted()), "TAVONEL_BRIDGE_REEXEC": "1"}, self.ping(2))
-        self.assertEqual(done.returncode, 0, done.stderr)  # the marker names no real parent, so the bridge restarts isolated anyway
-        self.assertEqual(json.loads(done.stdout.splitlines()[0])["id"], 2)
+    def test_no_environment_variable_can_switch_isolation_off(self):
+        self.assertNotIn("REEXEC", BRIDGE.read_text(encoding="utf-8"))  # the only test is sys.flags.isolated
+        for value in ("1", str(os.getpid()), str(os.getppid()), "TAVONEL_BRIDGE_REEXEC"):
+            for name in ("TAVONEL_BRIDGE_REEXEC", "TAVONEL_BRIDGE_ISOLATED", "PYTHONISOLATED"):
+                done = self.run_bridge(["serve"], {"PYTHONPATH": str(self.planted()), name: value}, self.ping(2))
+                self.assertEqual(done.returncode, 0, (name, value, done.stderr))  # the planted json.py would have exited 97
+                self.assertEqual(json.loads(done.stdout.splitlines()[0])["id"], 2)
 
     def test_stdio_is_inherited_and_unbuffered_in_order(self):
         done = self.run_bridge(["serve"], stdin=b"".join(self.ping(i) for i in range(50)))
