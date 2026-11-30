@@ -44,6 +44,7 @@ class FakeStore {
   private nextId = 1;
   enqueueCalls = 0;
   failAdvance = false;
+  failRead = false;
   /** When set, the next read returns its (now stale) answer only after the test calls resume: a window between read and write. */
   parkNextRead: { parked: () => void; resume: Promise<void> } | null = null;
   port(crasher: Crasher): JobStorePort {
@@ -63,6 +64,7 @@ class FakeStore {
         return { ok: true as const, value: { jobId, state: "preflight" as const, created: true } };
       }),
       read: (workspaceKey, jobId) => crasher.wrap(async () => {
+        if (this.failRead) return { ok: false as const, code: "COMPILE_JOB_STORE_READ_FAILED" as const };
         const job = this.jobs.get(jobId);
         const answer = job && job.workspaceKey === workspaceKey ? { ok: true as const, value: structuredClone(job) } : { ok: false as const, code: "COMPILE_JOB_NOT_FOUND" as const };
         const park = this.parkNextRead;
@@ -1504,5 +1506,135 @@ describe("a transfer-schema approval can never be consumed by the compile path",
     const context = { principal: ACTOR, nowMs: w.clock.nowMs, currentPolicyEpoch: 7, logicalKey: record.consumedBy! };
     expect(verifyApprovalUse(record, record.binding, context, OPERATION_APPROVAL_SCHEMA)).toMatchObject({ ok: false, code: "APPROVAL_BINDING_MISMATCH" });
     expect(verifyApprovalUse(record, record.binding, context)).toEqual({ ok: true, replay: true });
+  });
+});
+
+// ---- W35-08c: the two calls a worker that owns its own store writes needs from the job authority -----------------------------
+
+describe("W35-08c: jobPhase and recordCandidate (the legacy worker keeps writing the store; the ledger stays the money authority)", () => {
+  const storeEvents = (w: World) => w.store.events.length;
+
+  it("jobPhase: unknown job, open job, candidate recorded, stopped job (cancel, hold, legacy failure, settled)", async () => {
+    const { w, a, jobId } = await jobWithOneUnitDone();
+    expect(await a.jobPhase("cjob-ffffffffffffffffffffffffffffffff")).toEqual({ phase: "unknown", candidateDigest: null });
+    expect(await a.jobPhase("not a job id")).toEqual({ phase: "unknown", candidateDigest: null });
+    for (const name of ["constructor", "__proto__", "toString", "hasOwnProperty"]) expect(await a.jobPhase(name), name).toEqual({ phase: "unknown", candidateDigest: null });
+    expect(await a.jobPhase(jobId)).toEqual({ phase: "open", candidateDigest: null });
+    await a.recordCandidate({ jobId, candidateDigest: DIGEST_OK });
+    expect(await a.jobPhase(jobId)).toEqual({ phase: "candidate", candidateDigest: DIGEST_OK });
+
+    const cancelled = await jobWithOneUnitDone();
+    await cancelled.a.cancelJob({ principal: ACTOR, jobId: cancelled.jobId });
+    expect((await cancelled.a.jobPhase(cancelled.jobId)).phase).toBe("stopped");
+
+    const held = await jobWithOneUnitDone();
+    held.w.authority.deny.add("before_core");
+    await held.a.beginUnit({ jobId: held.jobId, unitId: "u1", maxUnits: 10 });
+    expect((await held.a.jobPhase(held.jobId)).phase).toBe("stopped");
+
+    const failed = await jobWithOneUnitDone();
+    failed.w.store.forceFail(failed.jobId, "COMPILE_FAILED_LEGACY");
+    expect((await failed.a.jobPhase(failed.jobId)).phase).toBe("stopped"); // learned from the store, not only from the ledger
+    expect(w.store.jobs.size).toBe(1);
+  });
+
+  it("jobPhase says unavailable, and changes nothing, while the store cannot be read", async () => {
+    const { w, jobId } = await jobWithOneUnitDone();
+    const a = w.make();
+    w.store.failRead = true;
+    const before = frozen(w);
+    await expect(a.jobPhase(jobId)).resolves.toMatchObject({ phase: "unavailable" });
+    expect(frozen(w)).toBe(before);
+  });
+
+  it("jobPhase settles a stopped job that has nothing in flight (the worker never calls the status read), and leaves an open unit alone", async () => {
+    const done = await jobWithOneUnitDone();
+    done.w.store.forceFail(done.jobId, "COMPILE_FAILED_LEGACY");
+    expect(onlyIntent(done.w).settlement).toBeNull();
+    await done.a.jobPhase(done.jobId);
+    expect(onlyIntent(done.w).settlement).toMatchObject({ acceptedUnits: 40, incurredUnits: 10, releasedUnits: 30 });
+    expect(checkLedgerInvariants(done.w.ledger.snapshot())).toEqual([]);
+
+    const inFlight = await runningJob({ quote: 40, cap: 60 });
+    await inFlight.a.beginUnit({ jobId: inFlight.jobId, unitId: "u0", maxUnits: 10 });
+    inFlight.w.store.forceFail(inFlight.jobId, "COMPILE_FAILED_LEGACY");
+    await inFlight.a.jobPhase(inFlight.jobId);
+    expect(onlyIntent(inFlight.w)).toMatchObject({ failCode: "COMPILE_FAILED_LEGACY", settlement: null });
+  });
+
+  it("jobPhase calls a cancelled job stopped even while its unit is still in flight (not yet settled)", async () => {
+    const live = await runningJob({ quote: 40, cap: 60 });
+    await live.a.beginUnit({ jobId: live.jobId, unitId: "u0", maxUnits: 10 });
+    await live.a.cancelJob({ principal: ACTOR, jobId: live.jobId });
+    expect(onlyIntent(live.w)).toMatchObject({ cancelRequested: true, settlement: null });
+    expect(await live.a.jobPhase(live.jobId)).toEqual({ phase: "stopped", candidateDigest: null });
+    expect(onlyIntent(live.w).settlement).toBeNull();
+  });
+
+  it("recordCandidate: records the candidate and settles, with NO store write (the caller owns the store)", async () => {
+    const { w, a, jobId } = await jobWithOneUnitDone();
+    const events = storeEvents(w);
+    expect(await a.recordCandidate({ jobId, candidateDigest: DIGEST_OK })).toEqual({ ok: true, code: "OK" });
+    expect(storeEvents(w)).toBe(events);
+    expect(onlyIntent(w)).toMatchObject({ candidateDigest: DIGEST_OK, settlement: { acceptedUnits: 40, incurredUnits: 10, releasedUnits: 30, overageUnits: 0 } });
+    expect(checkLedgerInvariants(w.ledger.snapshot())).toEqual([]);
+  });
+
+  it("recordCandidate: a replay of the same candidate is OK and writes nothing; a different one is refused", async () => {
+    const { w, a, jobId } = await jobWithOneUnitDone();
+    await a.recordCandidate({ jobId, candidateDigest: DIGEST_OK });
+    const before = frozen(w);
+    expect(await a.recordCandidate({ jobId, candidateDigest: DIGEST_OK })).toEqual({ ok: true, code: "OK" });
+    expect(await a.recordCandidate({ jobId, candidateDigest: `sha256:${"8".repeat(64)}` })).toEqual({ ok: false, code: "CANDIDATE_DIGEST_CONFLICT" });
+    expect(frozen(w)).toBe(before);
+  });
+
+  it("recordCandidate: refused with an open unit, with no accepted work, on a stopped job, on a bad digest or an unknown job; nothing changes", async () => {
+    const open = await runningJob({ quote: 40, cap: 60 });
+    await open.a.beginUnit({ jobId: open.jobId, unitId: "u0", maxUnits: 10 });
+    let before = frozen(open.w);
+    expect(await open.a.recordCandidate({ jobId: open.jobId, candidateDigest: DIGEST_OK })).toEqual({ ok: false, code: "UNITS_OPEN" });
+    expect(frozen(open.w)).toBe(before);
+
+    const none = await runningJob({ quote: 40, cap: 60 });
+    before = frozen(none.w);
+    expect(await none.a.recordCandidate({ jobId: none.jobId, candidateDigest: DIGEST_OK })).toEqual({ ok: false, code: "NO_ACCEPTED_WORK" });
+    expect(frozen(none.w)).toBe(before);
+
+    const stopped = await jobWithOneUnitDone();
+    await stopped.a.cancelJob({ principal: ACTOR, jobId: stopped.jobId });
+    expect(await stopped.a.recordCandidate({ jobId: stopped.jobId, candidateDigest: DIGEST_OK })).toEqual({ ok: false, code: "JOB_NOT_RUNNING" });
+    expect(onlyIntent(stopped.w).candidateDigest).toBeNull();
+
+    const fine = await jobWithOneUnitDone();
+    for (const candidateDigest of ["sha256:abc", "", "SHA256:" + "7".repeat(64)]) expect((await fine.a.recordCandidate({ jobId: fine.jobId, candidateDigest })).code).toBe("REQUEST_INVALID");
+    expect((await fine.a.recordCandidate({ jobId: "cjob-ffffffffffffffffffffffffffffffff", candidateDigest: DIGEST_OK })).code).toBe("REQUEST_INVALID");
+  });
+
+  it("recordCandidate: a revoke seen at the persist check holds the job and records nothing", async () => {
+    const { w, a, jobId } = await jobWithOneUnitDone();
+    w.authority.deny.add("before_persist");
+    expect(await a.recordCandidate({ jobId, candidateDigest: DIGEST_OK })).toMatchObject({ ok: false, code: "COMPILE_SOURCE_AUTHORITY_REVOKED" });
+    expect(onlyIntent(w)).toMatchObject({ candidateDigest: null, heldCode: "COMPILE_SOURCE_AUTHORITY_REVOKED" });
+    expect(checkLedgerInvariants(w.ledger.snapshot())).toEqual([]);
+  });
+
+  it("recordCandidate: a unit opened after its check means the candidate is NOT recorded (same compare-and-set as completeJob)", async () => {
+    const { w, a, jobId } = await jobWithOneUnitDone();
+    const park = parkAt(w, "before_persist");
+    const finishing = a.recordCandidate({ jobId, candidateDigest: DIGEST_OK });
+    await park.inside;
+    await a.beginUnit({ jobId, unitId: "u1", maxUnits: 10 });
+    park.release();
+    expect(await finishing).toEqual({ ok: false, code: "UNITS_OPEN" });
+    expect(onlyIntent(w).candidateDigest).toBeNull();
+  });
+
+  it("completeJob is unchanged: it still writes the store and a status read after it is settled", async () => {
+    const { w, a, jobId } = await jobWithOneUnitDone();
+    const events = storeEvents(w);
+    expect((await a.completeJob({ jobId, candidateDigest: DIGEST_OK, reviewRequired: false })).code).toBe("OK");
+    expect(storeEvents(w)).toBeGreaterThan(events);
+    expect(w.store.jobs.get(jobId)!.state).toBe("ready");
   });
 });

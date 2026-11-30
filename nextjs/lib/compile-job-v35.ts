@@ -558,6 +558,38 @@ export function createJobAuthority(deps: { ledger: LedgerPort; store: JobStorePo
      * records the candidate and settles. The result is a candidate only; no pointer is read or written.
      */
     async completeJob(input: { jobId: string; candidateDigest: string; reviewRequired: boolean }): Promise<JobEnvelope> {
+      return finishJob(input, true);
+    },
+
+    /**
+     * For a worker that keeps writing the store itself (the legacy compile worker): the same checks and the same
+     * compare-and-set as completeJob, but the store is not touched and the job settles here. The worker calls it
+     * BEFORE it moves the job to its finished state, so a revoke seen now stops the finish.
+     */
+    async recordCandidate(input: { jobId: string; candidateDigest: string }): Promise<{ ok: boolean; code: string }> {
+      const result = await finishJob({ ...input, reviewRequired: false }, false);
+      return { ok: result.code === "OK", code: result.code };
+    },
+
+    /** What a worker needs to know before it runs a job: is the job the ledger's, and where is it. Learns the store's outcome first. */
+    async jobPhase(jobId: string): Promise<{ phase: "unknown" | "open" | "candidate" | "stopped" | "unavailable"; candidateDigest: string | null }> {
+      const key = typeof jobId === "string" ? await ledger.transact((s) => { const owner: unknown = s.jobOwner[jobId]; return typeof owner === "string" ? owner : undefined; }) : undefined;
+      if (!key) return { phase: "unknown", candidateDigest: null };
+      const known = await reconcile(key);
+      if (!known.ok) return { phase: "unavailable", candidateDigest: null };
+      const { intent } = known;
+      if (intent.candidateDigest !== null) return { phase: "candidate", candidateDigest: intent.candidateDigest };
+      if (intent.heldCode || intent.failCode || intent.cancelRequested || intent.settlement) {
+        // Nobody reads the status of a job the worker stopped: settle it here, once nothing is in flight (idempotent).
+        await ledger.transact((s) => settle(s, key));
+        return { phase: "stopped", candidateDigest: null };
+      }
+      return { phase: "open", candidateDigest: null };
+    },
+  };
+
+  async function finishJob(input: { jobId: string; candidateDigest: string; reviewRequired: boolean }, writeStore: boolean): Promise<JobEnvelope> {
+    {
       const key = await ledger.transact((s) => s.jobOwner[input.jobId]);
       if (!key || typeof input.candidateDigest !== "string" || !CANDIDATE_DIGEST.test(input.candidateDigest)) return refuse("REQUEST_INVALID");
       const known = await reconcile(key);
@@ -579,23 +611,30 @@ export function createJobAuthority(deps: { ledger: LedgerPort; store: JobStorePo
       }
       // The store takes the digest first; only then does the ledger record it. Every advance is idempotent,
       // so a replay after a crash anywhere in here finishes the job.
-      const building = await store.advance({ workspaceKey: intent.workspaceKey, jobId: input.jobId, state: "building_world", candidateManifestDigest: input.candidateDigest });
-      if (!building.ok) return view(key, building.code, true);
+      if (writeStore) {
+        const building = await store.advance({ workspaceKey: intent.workspaceKey, jobId: input.jobId, state: "building_world", candidateManifestDigest: input.candidateDigest });
+        if (!building.ok) return view(key, building.code, true);
+      }
       // The checks above were made before two awaits; the candidate is recorded only if they still hold in this transaction.
       const recorded = await ledger.transact((s): string => {
         const row = s.intents[key]!;
-        if (row.candidateDigest !== null) return row.candidateDigest === input.candidateDigest ? "OK" : "CANDIDATE_DIGEST_CONFLICT";
-        if (row.heldCode || row.cancelRequested || row.failCode) return "JOB_NOT_RUNNING";
-        if (openUnits(row).length > 0) return "UNITS_OPEN";
-        row.candidateDigest = input.candidateDigest;
-        return "OK";
+        let verdict = "OK";
+        if (row.candidateDigest !== null) verdict = row.candidateDigest === input.candidateDigest ? "OK" : "CANDIDATE_DIGEST_CONFLICT";
+        else if (row.heldCode || row.cancelRequested || row.failCode) verdict = "JOB_NOT_RUNNING";
+        else if (openUnits(row).length > 0) verdict = "UNITS_OPEN";
+        else row.candidateDigest = input.candidateDigest;
+        // Nobody else will tell the ledger this job finished when the caller writes the store itself: settle here.
+        if (verdict === "OK" && !writeStore) settle(s, key);
+        return verdict;
       });
       if (recorded !== "OK") return view(key, recorded, recorded === "UNITS_OPEN");
-      const finished = await store.advance({ workspaceKey: intent.workspaceKey, jobId: input.jobId, state: input.reviewRequired ? "review_required" : "ready", candidateManifestDigest: input.candidateDigest });
-      if (!finished.ok) return view(key, finished.code, true);
+      if (writeStore) {
+        const finished = await store.advance({ workspaceKey: intent.workspaceKey, jobId: input.jobId, state: input.reviewRequired ? "review_required" : "ready", candidateManifestDigest: input.candidateDigest });
+        if (!finished.ok) return view(key, finished.code, true);
+      }
       return view(key);
-    },
-  };
+    }
+  }
 }
 
 export type JobAuthority = ReturnType<typeof createJobAuthority>;

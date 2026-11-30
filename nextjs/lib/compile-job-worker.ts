@@ -20,6 +20,7 @@ import { readR2SignerEnv } from "./r2-synthetic-canary";
 import { alertCompileJobTurn } from "./operations-alert-triggers";
 import { authorizeCompileJobSourceAccess, classifyCompileJobSources, compileJobAuthorityEnabled } from "./compile-job-authority";
 import { CORE_CLIENT_TIMEOUT_MS, WORKER_MAX_DURATION_MS } from "./execution-budget";
+import { type RunGate, closeRunUnit, compileLedgerEnforced, compileRunLedgerConfigured, openRunUnit, recordRunCandidate, settleStoppedRun } from "./compile-job-run-ledger";
 
 /*
   The half of the compile that no longer needs a browser.
@@ -218,6 +219,8 @@ export async function runCompileJobTurn(job: CompileJob, deadlineAt = Number.POS
 
 async function advanceCompileJobTurn(job: CompileJob, deadlineAt: number): Promise<CompileJobTurn> {
   let claimed = false;
+  /** W35-08c: how this turn reports to the job ledger. "legacy" (the default, and always when the mode is off) does nothing. */
+  let gate: RunGate = { mode: "legacy" };
   const rest = (
     note: CompileJobTurn["note"],
     state: CompileState,
@@ -255,7 +258,10 @@ async function advanceCompileJobTurn(job: CompileJob, deadlineAt: number): Promi
   // The failed state is written first and paged only when the store says this turn changed it:
   // a refused write pages nothing, and a redelivered turn of an already failed job pages again never.
   const settleFailed = async (input: Parameters<typeof advanceCompileJob>[0] & { errorCode: string }, documentsReady: number, blocked: CompileBlocker[]): Promise<CompileJobTurn> => {
+    // A compile that produced nothing is charged nothing; the ledger learns the failure and releases what it reserved.
+    await closeRunUnit(gate, { refused: true });
     const written = await advanceCompileJob(input);
+    await settleStoppedRun(gate);
     return { ...rest("failed", "failed", documentsReady, blocked), errorCode: input.errorCode,
       ...(written.ok && written.value.changed ? { deadLettered: true as const } : {}) };
   };
@@ -386,6 +392,11 @@ async function advanceCompileJobTurn(job: CompileJob, deadlineAt: number): Promi
   if (deadlineAt - Date.now() < CORE_CLIENT_TIMEOUT_MS) {
     return { ...rest("skipped", job.state, classified.ready.length, classified.blocked), outOfTime: true };
   }
+  // Mode on and nowhere to report: run nothing. A money cap that silently does not apply is worse than a job that waits.
+  if (compileLedgerEnforced() && !compileRunLedgerConfigured()) {
+    console.error("compile ledger mode is enforce but no job authority is configured: the worker runs no compile", { jobId: job.jobId });
+    return rest("skipped", job.state, classified.ready.length, classified.blocked);
+  }
   const leased = await claimCompileJobLease({
     job,
     documentsReady: classified.ready.length,
@@ -395,6 +406,12 @@ async function advanceCompileJobTurn(job: CompileJob, deadlineAt: number): Promi
     return rest("skipped", job.state, classified.ready.length, classified.blocked);
   }
   claimed = true;
+  /*
+    W35-08c. Before any work: the ledger decides (cap, hold, cancel, permission) and opens the unit. A refusal has
+    already moved the store where it belongs (held, cancelled); the turn ends here and nothing is compiled.
+  */
+  gate = await openRunUnit(job);
+  if (gate.mode === "stop") return rest(gate.retryable ? "waiting" : "skipped", "structuring", classified.ready.length, classified.blocked, gate.retryable);
   // Core's budget is cut to what the tick has left minus the settlement reserve (MINOR-10).
   const tickDeadline = Number.isFinite(deadlineAt) ? deadlineAt : undefined;
 
@@ -471,6 +488,27 @@ async function advanceCompileJobTurn(job: CompileJob, deadlineAt: number): Promi
       errorCode: run.code,
       blocked: classified.blocked,
     }, classified.ready.length, classified.blocked);
+  }
+
+  /*
+    W35-08c. The compile is done: close the unit with what it cost, and only then finish the job. A result the ledger
+    does not accept (cancelled or held while it ran, access revoked, more than the unit asked for) is discarded: the
+    store already says where the job ended, and nothing here moves it to a finished state. The candidate is recorded,
+    with the last permission check, BEFORE the store learns the job is finished.
+  */
+  if (gate.mode === "ledger") {
+    const documents = Array.isArray(run.payload.sourceDocuments) ? run.payload.sourceDocuments.length : classified.ready.length;
+    const closed = await closeRunUnit(gate, { documents });
+    if (!closed.accepted) return rest("skipped", "structuring", classified.ready.length, classified.blocked);
+    const recorded = await recordRunCandidate(gate, run.payload.manifestDigest);
+    if (!recorded.ok) {
+      if (recorded.code === "LEDGER_CANDIDATE_DIGEST_INVALID") {
+        return settleFailed({ workspaceKey: job.workspaceKey, jobId: job.jobId, state: "failed", errorCode: recorded.code, blocked: classified.blocked },
+          classified.ready.length, classified.blocked);
+      }
+      const retryable = recorded.code === "AUTHORITY_UNAVAILABLE";
+      return rest(retryable ? "waiting" : "skipped", "structuring", classified.ready.length, classified.blocked, retryable);
+    }
   }
 
   // The digest goes on both advances, not because it is written twice -- the RPC coalesces --
