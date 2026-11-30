@@ -15,6 +15,7 @@ import "@/app/product-polish.css";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import Logomark from "@/components/logomark";
+import { WORKFLOW_AUTHORIZE_PATH } from "@/lib/workflow-mcp-paths";
 import { failureSentence } from "@/lib/workspace-failure-copy";
 
 type View = { client: { name: string; redirectOrigin: string }; scopes: string[]; writeScopes: string[]; lifetimeSeconds: number };
@@ -44,7 +45,7 @@ async function sessionToken() {
 }
 
 async function decide(decision: "describe" | "approve" | "deny", token: string | null, allowRequest?: boolean) {
-  const response = await fetch("/api/mcp-workflow/oauth/authorize", {
+  const response = await fetch(WORKFLOW_AUTHORIZE_PATH, {
     method: "POST", cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer",
     headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
     body: JSON.stringify({ decision, request: requestFromQuery(), ...(allowRequest === undefined ? {} : { allowRequest }) }),

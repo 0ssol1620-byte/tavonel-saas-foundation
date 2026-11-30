@@ -404,7 +404,8 @@ describe("the approval and connection pages", () => {
 
   it("the connection page navigates only to a redirect the server returned, only after a click, and never approves by itself", () => {
     const source = read("app/approvals/connect/page.tsx");
-    expect(source).toMatch(/\/api\/mcp-workflow\/oauth\/authorize/);
+    expect(source).toContain("fetch(WORKFLOW_AUTHORIZE_PATH,");
+    expect(read("lib/workflow-mcp-paths.ts")).toContain("/api/mcp-workflow/oauth/authorize");
     expect(source).toMatch(/window\.location\.replace\(redirectTo\)/);
     expect(source).toMatch(/onClick=\{\(\) => void submit\("allow"/);
     expect(source).not.toMatch(/useEffect\([^)]*submit\(/s);

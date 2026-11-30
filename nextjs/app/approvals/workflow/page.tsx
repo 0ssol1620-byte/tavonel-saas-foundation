@@ -15,6 +15,7 @@ import "@/app/product-polish.css";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import Logomark from "@/components/logomark";
+import { WORKFLOW_APPROVAL_PATH } from "@/lib/workflow-mcp-paths";
 import { failureSentence } from "@/lib/workspace-failure-copy";
 
 type View = {
@@ -45,7 +46,7 @@ async function sessionToken() {
 
 async function post(action: string, fields: Record<string, unknown>) {
   const token = await sessionToken();
-  const response = await fetch("/api/approvals/workflow", {
+  const response = await fetch(WORKFLOW_APPROVAL_PATH, {
     method: "POST", cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer",
     headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
     body: JSON.stringify({ action, ...fields }),
