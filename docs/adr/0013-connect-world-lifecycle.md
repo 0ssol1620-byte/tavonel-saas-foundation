@@ -70,6 +70,11 @@ which is a data recipient in its own right.
    fails for a sentence without a binding. The cloud-route sentences state only what the processing addendum, the
    subprocessors page and the privacy notice say; the quote step is described as what it sends (a description of each
    file), not as sending nothing; local-only describes what the Bridge does, not what the person's AI app may do.
+8. **The quote step sends a neutral name, never the real one.** Each file reaches the quote under a neutral name that keeps
+   only its extension (`quoteName`, e.g. file-001.pdf). The real name (`displayName`) is sent only after the person
+   approves the plan and only if they chose to share names. The quote route checks a valid name with a qualified
+   extension, so it accepts the neutral one unchanged; what name the stored document then carries when names are not
+   shared is open. The Bridge's quote step (a later lane) implements this.
 
 ## Consequences
 

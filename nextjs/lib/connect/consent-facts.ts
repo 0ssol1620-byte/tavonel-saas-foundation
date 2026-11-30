@@ -50,10 +50,17 @@ export const CONSENT_FACTS: Readonly<Record<string, readonly ConsentFactBinding[
   ],
   "QUOTE_CONSENT.sends": [
     { kind: "built", file: "nextjs/lib/intake-approval.ts", line: 95, contains: "typeof entry.originalFilename !== \"string\"" },
+    { kind: "built", file: "nextjs/app/api/v1/uploads/quote/route.ts", line: 107, contains: "const qualified = validateQualifiedDocumentInput({ originalFilename: entry.originalFilename" },
+    { kind: "built", file: "shared/qualifiedDocumentInputs.ts", line: 131, contains: "lowerFilename.endsWith(extension)" },
+    { kind: "committed", file: "docs/adr/0013-connect-world-lifecycle.md", line: 73, contains: "The quote step sends a neutral name, never the real one." },
     { kind: "built", file: "nextjs/lib/intake-approval.ts", line: 96, contains: "typeof entry.contentSha256 !== \"string\"" },
     { kind: "built", file: "nextjs/lib/intake-approval.ts", line: 97, contains: "typeof entry.byteLength !== \"number\"" },
     { kind: "built", file: "nextjs/lib/intake-approval.ts", line: 98, contains: "typeof entry.mimeType !== \"string\"" },
     { kind: "built", file: "nextjs/lib/intake-approval.ts", line: 99, contains: "(claimedPages !== null && (typeof claimedPages" },
+  ],
+  "QUOTE_CONSENT.names": [
+    { kind: "committed", file: "docs/adr/0013-connect-world-lifecycle.md", line: 73, contains: "The quote step sends a neutral name, never the real one." },
+    { kind: "committed", file: "docs/adr/0013-connect-world-lifecycle.md", line: 75, contains: "approves the plan and only if they chose to share names" },
   ],
   "QUOTE_CONSENT.noContent": [
     { kind: "built", file: "nextjs/app/api/v1/uploads/quote/route.ts", line: 55, contains: "return refuse(\"METADATA_ONLY_ENDPOINT\", 415);" },
@@ -200,3 +207,34 @@ export const CONSENT_FACTS: Readonly<Record<string, readonly ConsentFactBinding[
     { kind: "committed", file: "docs/adr/0013-connect-world-lifecycle.md", line: 43, contains: "`local_only` is an explicit grant property" },
   ],
 };
+
+/*
+  Facts the consent text cannot yet rest on, kept where a test can see them so they are not forgotten. Each entry names the
+  sentences it affects. Close one by moving its evidence into CONSENT_FACTS and deleting it here, in the same commit as the
+  sentence change; consent.test.ts pins this list.
+*/
+export type OpenFact = { readonly id: string; readonly question: string; readonly affects: readonly string[]; readonly owner: string };
+
+export const OPEN_FACTS: readonly OpenFact[] = [
+  {
+    id: "cloud-native-compile-location",
+    question:
+      "Where the cloud-native compile runs, and whether any provider beyond Cloudflare, Google Cloud and RunPod sees the text during compile, is not stated in the processing addendum, the privacy notice or the subprocessors page. The sentence says only that the files are compiled there.",
+    affects: ["ROUTE_CONSENT.cloud_native.what"],
+    owner: "lead / privacy owner",
+  },
+  {
+    id: "bridge-quote-sends-neutral-names",
+    question:
+      "The Bridge quote step (a later lane) must send PlanItemName.quoteName and never the real name, and send displayName only after approval and only if names are shared. Nothing implements this yet, so the sentence is a commitment until it does.",
+    affects: ["QUOTE_CONSENT.sends", "QUOTE_CONSENT.names"],
+    owner: "WO-CN-03 / WO-CN-04",
+  },
+  {
+    id: "stored-document-name-when-names-not-shared",
+    question:
+      "When the person does not share names, which name does the stored document carry? The upload and approval routes store originalFilename and were not checked here. The quote route needs no change: it accepts a neutral name.",
+    affects: ["QUOTE_CONSENT.names"],
+    owner: "WO-CN-06 / WO-CN-07",
+  },
+];

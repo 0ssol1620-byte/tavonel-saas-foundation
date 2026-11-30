@@ -24,7 +24,7 @@
 */
 
 /** Recorded on every ConsentRecord. Bump when any sentence below changes. */
-export const CONNECT_CONSENT_TEXT_VERSION = "connect-consent-v2";
+export const CONNECT_CONSENT_TEXT_VERSION = "connect-consent-v3";
 
 /** The device name is supplied by the computer being connected and is shown as unverified. */
 export const CONNECT_DEVICE_LABEL_UNVERIFIED = "(name not verified)";
@@ -43,12 +43,14 @@ export const BRIDGE_LOGIN_CONSENT = {
 
 /*
   What the quote step sends. Read from app/api/v1/uploads/quote/route.ts and lib/intake-approval.ts (readManifestEntry): each
-  file is described by its name, type, size, a SHA-256 of its contents and a page claim; the endpoint refuses a body that
-  carries more than metadata. The request needs a file name today (originalFilename is required), so the sentence says so.
+  file is described by a name, type, size, a SHA-256 of its contents and a page claim; the endpoint refuses a body that
+  carries more than metadata. The name field (originalFilename) only has to be a valid name with a qualified extension
+  (shared/qualifiedDocumentInputs.ts), so the Bridge sends a neutral one (PlanItemName.quoteName), never the real name.
 */
 export const QUOTE_CONSENT = {
   sends:
-    "To price a plan, the Bridge first sends TAVONEL a description of each file: its name, type, size, a fingerprint of its contents, and a page count or estimate.",
+    "To price a plan, the Bridge first sends TAVONEL a description of each file: a neutral name that keeps only the file extension, its type, size, a fingerprint of its contents, and a page count or estimate.",
+  names: "Real file names are sent only after you approve the plan, and only if you chose to share names.",
   noContent: "A quote sends no file content. File contents are sent only after you approve the plan.",
   advisory: "A quote reserves nothing and charges nothing.",
 } as const;
@@ -156,3 +158,27 @@ export function connectConsentEntries(): readonly (readonly [string, string])[] 
 export function allConnectConsentSentences(): readonly string[] {
   return connectConsentEntries().map(([, sentence]) => sentence);
 }
+
+/*
+  Where a person can read more, per sentence. The sentences carry no figure (no retention period, no day count): the
+  periods are in the processing addendum, and the consent screen links it next to each cloud sentence. Hrefs are paths on
+  tavonel.com; the addendum path is the one the repository's own policy manifest (public/policy/processing-terms-*.json)
+  uses.
+*/
+export type ConsentLearnMoreHref = "/subprocessors" | "/privacy" | "/policy/TAVONEL_PROCESSING_ADDENDUM_2026-09-30.md";
+export type ConsentLearnMore = { readonly label: string; readonly href: ConsentLearnMoreHref };
+
+const SUBPROCESSORS: ConsentLearnMore = { label: "Subprocessors", href: "/subprocessors" };
+const PRIVACY: ConsentLearnMore = { label: "Privacy notice", href: "/privacy" };
+const ADDENDUM: ConsentLearnMore = { label: "Processing addendum", href: "/policy/TAVONEL_PROCESSING_ADDENDUM_2026-09-30.md" };
+
+export const CONSENT_LEARN_MORE: Readonly<Record<string, readonly ConsentLearnMore[]>> = {
+  "ROUTE_CONSENT.cloud.stored": [SUBPROCESSORS],
+  "ROUTE_CONSENT.cloud.search": [SUBPROCESSORS],
+  "ROUTE_CONSENT.cloud.region": [SUBPROCESSORS, ADDENDUM],
+  "ROUTE_CONSENT.cloud.kept": [PRIVACY, ADDENDUM],
+  "ROUTE_CONSENT.cloud.protected": [ADDENDUM, PRIVACY],
+  "ROUTE_CONSENT.cloud.delete": [PRIVACY, ADDENDUM],
+  "ROUTE_CONSENT.cloud.training": [ADDENDUM],
+  "ROUTE_CONSENT.cloud.providers": [SUBPROCESSORS],
+};

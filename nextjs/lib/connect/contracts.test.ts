@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { validateQualifiedDocumentInput } from "../../../shared/qualifiedDocumentInputs";
 import {
   CONNECT_TOOLS,
   CONSENT_KINDS,
@@ -7,6 +8,7 @@ import {
   DEFAULT_ROUTE_POLICY,
   DEFAULT_SHARE_WITH_AGENT,
   INGEST_PLAN_STATES,
+  QUOTE_NAME_PATTERN,
   ROUTE_KINDS,
   SHARE_WITH_AGENT_LEVELS,
   SOURCE_GRANT_ACTIONS,
@@ -72,6 +74,16 @@ describe("contract shapes", () => {
     expect(grant.actions).not.toContain("upload_for_processing");
     expect(plan.routeSummary.needs_decision).toBe(0);
     expect(consent.recordedBy).toBe("signed_in_person");
+  });
+});
+
+describe("plan item names", () => {
+  it("the quote name keeps only the extension, and the quote route's own validator accepts it", () => {
+    expect("file-001.pdf").toMatch(QUOTE_NAME_PATTERN);
+    expect("file-1204.docx").toMatch(QUOTE_NAME_PATTERN);
+    for (const real of ["contract-acme.pdf", "file-1.pdf", "file-001.pdf.exe", "../file-001.pdf"]) expect(real).not.toMatch(QUOTE_NAME_PATTERN);
+    const decision = validateQualifiedDocumentInput({ originalFilename: "file-001.pdf", declaredMimeType: "application/pdf" });
+    expect(decision.valid).toBe(true);
   });
 });
 

@@ -1,10 +1,11 @@
 import { readFileSync } from "node:fs";
-import { CONSENT_FACTS } from "./consent-facts";
+import { CONSENT_FACTS, OPEN_FACTS } from "./consent-facts";
 import { describe, expect, it } from "vitest";
 import {
   BRIDGE_LOGIN_CONSENT,
   CONNECT_CONSENT_TEXT_VERSION,
   CONTRIBUTION_CONSENT,
+  CONSENT_LEARN_MORE,
   CONTRIBUTION_TRAINING_BOX_DEFAULT,
   QUOTE_CONSENT,
   ROUTE_CONSENT,
@@ -33,10 +34,11 @@ describe("fixed wording", () => {
     });
   });
 
-  it("the quote step says exactly what it sends: a description of each file, no content", () => {
+  it("the quote step says exactly what it sends: a description of each file under a neutral name, no content", () => {
     expect(QUOTE_CONSENT).toEqual({
       sends:
-        "To price a plan, the Bridge first sends TAVONEL a description of each file: its name, type, size, a fingerprint of its contents, and a page count or estimate.",
+        "To price a plan, the Bridge first sends TAVONEL a description of each file: a neutral name that keeps only the file extension, its type, size, a fingerprint of its contents, and a page count or estimate.",
+      names: "Real file names are sent only after you approve the plan, and only if you chose to share names.",
       noContent: "A quote sends no file content. File contents are sent only after you approve the plan.",
       advisory: "A quote reserves nothing and charges nothing.",
     });
@@ -131,7 +133,7 @@ describe("fixed wording", () => {
   });
 
   it("the text version is named, so a record says which wording the person saw", () => {
-    expect(CONNECT_CONSENT_TEXT_VERSION).toBe("connect-consent-v2");
+    expect(CONNECT_CONSENT_TEXT_VERSION).toBe("connect-consent-v3");
   });
 });
 
@@ -235,6 +237,48 @@ describe("untruth guard: every sentence is bound to the fact it relies on", () =
   it("no region is named for RunPod, and no retention figure is typed", () => {
     expect(ROUTE_CONSENT.cloud.region).not.toMatch(/Seoul|Korea only|in Korea\b/);
     expect(ROUTE_CONSENT.cloud.protected).not.toMatch(/\d/);
+  });
+});
+
+describe("open facts and where to read more", () => {
+  const known = new Set(connectConsentEntries().map(([path]) => path));
+
+  it("the facts the text cannot yet rest on are listed and pinned, so they cannot be forgotten", () => {
+    expect(OPEN_FACTS.map((fact) => fact.id)).toEqual([
+      "cloud-native-compile-location",
+      "bridge-quote-sends-neutral-names",
+      "stored-document-name-when-names-not-shared",
+    ]);
+    for (const fact of OPEN_FACTS) {
+      expect(fact.question.length, fact.id).toBeGreaterThan(40);
+      expect(fact.owner.length, fact.id).toBeGreaterThan(3);
+      expect(fact.affects.length, fact.id).toBeGreaterThan(0);
+      for (const path of fact.affects) expect(known.has(path), `${fact.id} -> ${path}`).toBe(true);
+    }
+  });
+
+  it("every cloud sentence links the page that holds its detail, and no link is a figure", () => {
+    for (const [path] of connectConsentEntries().filter(([key]) => key.startsWith("ROUTE_CONSENT.cloud."))) {
+      expect(CONSENT_LEARN_MORE[path]?.length ?? 0, path).toBeGreaterThan(0);
+    }
+    for (const [path, links] of Object.entries(CONSENT_LEARN_MORE)) {
+      expect(known.has(path), path).toBe(true);
+      for (const link of links) expect(link.label, path).not.toMatch(/\d/);
+    }
+  });
+
+  it("every link resolves to a page or a policy file in the repository", () => {
+    const repoRoot = new URL("../../../", import.meta.url);
+    const files: Record<string, string> = {
+      "/subprocessors": "nextjs/app/subprocessors/page.tsx",
+      "/privacy": "nextjs/app/privacy/page.tsx",
+    };
+    for (const links of Object.values(CONSENT_LEARN_MORE)) {
+      for (const link of links) {
+        const file = files[link.href] ?? `nextjs/public${link.href}`;
+        expect(() => readFileSync(new URL(file, repoRoot), "utf8"), link.href).not.toThrow();
+      }
+    }
   });
 });
 
