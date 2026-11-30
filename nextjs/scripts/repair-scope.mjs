@@ -1791,6 +1791,10 @@ export const WORLD_EXPLORER_NAVIGATION_AFFECTED_UNIT_FILES = Object.freeze(['lib
 // suite and every deletion, retention, backup, worker, SQL and UI neighbour stay outside this owner.
 export const CUSTOMER_SOURCE_LIFECYCLE_AFFECTED_PATHS = Object.freeze(['lib/customer-source-lifecycle.ts', 'lib/customer-source-lifecycle.test.ts']);
 export const CUSTOMER_SOURCE_LIFECYCLE_AFFECTED_UNIT_FILES = Object.freeze(['lib/customer-source-lifecycle.test.ts']);
+// Connect host setup (WO-CN-02): exactly the host setup builders and their direct suite. Pure customer-facing setup data, no browser,
+// database, worker or build lane. Ownership only: no blob is pinned, so later edits to these two paths keep this one owner.
+export const CONNECT_HOST_SETUP_AFFECTED_PATHS = Object.freeze(['lib/connect/host-setup.ts', 'lib/connect/host-setup.test.ts']);
+export const CONNECT_HOST_SETUP_AFFECTED_UNIT_FILES = Object.freeze(['lib/connect/host-setup.test.ts']);
 // Preflight report: exactly the per-file preflight report model and its direct suite. Product intake code, so never nativeReuse.
 // Ownership only: no blob is pinned, so later edits to these two paths keep this one owner. The triage client and copy, the
 // operations view, the workspace page, the upload API routes and the shared manifest/ceiling backend stay outside this owner.
@@ -3734,6 +3738,9 @@ export const AFFECTED_GROUPS = Object.freeze([
   // Customer source lifecycle: the two exact paths above select the one direct suite only; no browser, database, worker or build lane.
   affectedGroup('customer-source-lifecycle', new RegExp(`^nextjs/(?:${exactPathAlternation(CUSTOMER_SOURCE_LIFECYCLE_AFFECTED_PATHS)})$`),
     { unitFiles: CUSTOMER_SOURCE_LIFECYCLE_AFFECTED_UNIT_FILES }),
+  // Connect host setup: the two exact paths above select the one direct suite only; no browser, database, worker or build lane.
+  affectedGroup('connect-host-setup', new RegExp(`^nextjs/(?:${exactPathAlternation(CONNECT_HOST_SETUP_AFFECTED_PATHS)})$`),
+    { unitFiles: CONNECT_HOST_SETUP_AFFECTED_UNIT_FILES }),
   // Preflight report: the two exact paths above select the one direct suite only; no browser, database, worker or build lane.
   affectedGroup('preflight-report', new RegExp(`^nextjs/(?:${exactPathAlternation(PREFLIGHT_REPORT_AFFECTED_PATHS)})$`),
     { unitFiles: PREFLIGHT_REPORT_AFFECTED_UNIT_FILES }),
