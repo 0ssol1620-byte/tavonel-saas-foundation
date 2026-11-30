@@ -27,13 +27,15 @@ function page(index: number | null, over: Record<string, unknown> = {}) {
     page_class: "native_text", incumbent_route: "native_text", evidence_row_id: "RT-1", candidate_route: "native_text",
     agrees_with_incumbent: true, cost_usd: null, cost_reason: "COST_UNMEASURED", outcome_class: "ok", reason_code: null,
     table_sha256: TABLE, trace_version: 2, pre_page_count: 3, pre_source_bytes: 3000, run_outcome_class: "ok",
-    run_reason_code: null, created_at: "2026-11-27T10:00:00.000Z", input_sha256: `sha256:${"a".repeat(64)}`,
+    run_reason_code: null, pre_features: { media_type: "application/pdf" },
+    candidate_policies: { pre_text_layer_gate_v1: "abstain", pre_raster_all_v1: "rapidocr_raster" },
+    created_at: "2026-11-27T10:00:00.000Z", input_sha256: `sha256:${"a".repeat(64)}`,
     ocr_schema_version: "tavonel.ocr_result.v2", reader_revision: null, reader_binding_sha256: null,
     recognition_conflict_count: 0, table_version: 1, ...over,
   };
 }
 const documentRow = (over: Record<string, unknown>) => page(null, { page_class: null, incumbent_route: null, evidence_row_id: null, candidate_route: null,
-  agrees_with_incumbent: null, cost_reason: null, pre_page_count: null, recognition_conflict_count: null, input_sha256: null,
+  agrees_with_incumbent: null, cost_reason: null, pre_page_count: null, recognition_conflict_count: null, input_sha256: null, pre_features: null,
   ocr_schema_version: null, ...over });
 
 const rows = () => [
@@ -45,7 +47,7 @@ const rows = () => [
   // A second run whose Core timed out, and a v1-only run (no outcome, no candidate recorded).
   page(0, { run_ref: `cjob-${"2".repeat(32)}`, run_outcome_class: "operational", run_reason_code: "CORE_TIMEOUT" }),
   page(0, { run_ref: `cjob-${"3".repeat(32)}`, trace_version: 1, candidate_route: null, pre_page_count: null, pre_source_bytes: null,
-    run_outcome_class: null, run_reason_code: null, document_id: "0c0c0c0c-0000-4000-8000-00000000000c" }),
+    run_outcome_class: null, run_reason_code: null, pre_features: null, candidate_policies: null, document_id: "0c0c0c0c-0000-4000-8000-00000000000c" }),
 ];
 
 afterEach(() => {
@@ -92,6 +94,58 @@ describe("buildRouterShadowReport", () => {
     const bad = buildRouterShadowReport({ rows: [...many, { run_ref: JOB }, page(0, { outcome_class: "fine" }), "x"], truncated: false, since: SINCE, now: NOW });
     expect(bad.read).toMatchObject({ rowsInvalid: 3, complete: false, incompleteReason: "ROWS_INVALID" });
     expect(bad.compiles.readyForReview).toBe(false);
+  });
+});
+
+describe("verdict, per-class table and per-policy comparison (WO-RTR-FND-2)", () => {
+  it("refuses any claim below the compile count, with the reason and the count in the text", () => {
+    const report = buildRouterShadowReport({ rows: rows(), truncated: false, since: SINCE, now: NOW });
+    expect(report.verdict.claims).toBe("REFUSED");
+    expect(report.verdict.reasons).toEqual(["TOO_FEW_COMPILES"]);
+    expect(report.verdict.text).toContain("REFUSED: no claim may be made from this report (TOO_FEW_COMPILES); 3 of 100 compiles traced");
+    expect(renderRouterShadowReportMarkdown(report)).toContain("**Verdict: REFUSED.**");
+  });
+
+  it("refuses without policy rows, on a cut read and on mixed evidence tables, even at 100 compiles", () => {
+    const many = (over: Record<string, unknown>) => Array.from({ length: ROUTER_SHADOW_REVIEW_AFTER_COMPILES },
+      (_, i) => page(0, { run_ref: `cjob-${i.toString(16).padStart(32, "0")}`, ...over }));
+    const ok = buildRouterShadowReport({ rows: many({}), truncated: false, since: SINCE, now: NOW });
+    expect(ok.verdict).toMatchObject({ claims: "REVIEWABLE", reasons: [] });
+    expect(ok.compiles.readyForReview).toBe(true);
+    const noPolicy = buildRouterShadowReport({ rows: many({ candidate_policies: null }), truncated: false, since: SINCE, now: NOW });
+    expect(noPolicy.verdict.reasons).toEqual(["NO_POLICY_ROWS"]);
+    expect(noPolicy.compiles.readyForReview).toBe(false);
+    expect(buildRouterShadowReport({ rows: many({}), truncated: true, since: SINCE, now: NOW }).verdict.reasons).toEqual(["READ_INCOMPLETE"]);
+    const mixed = [...many({}).slice(1), page(0, { run_ref: `cjob-${"f".repeat(32)}`, table_sha256: `sha256:${"c".repeat(64)}` })];
+    expect(buildRouterShadowReport({ rows: mixed, truncated: false, since: SINCE, now: NOW }).verdict.reasons).toEqual(["MIXED_EVIDENCE_TABLES"]);
+  });
+
+  it("tabulates per page class: incumbent vs evidence-row route, outcomes (operational and semantic apart) and cost", () => {
+    const withCost = [...rows(), page(5, { page_class: "raster_text", incumbent_route: "rapidocr_raster", candidate_route: "native_text",
+      agrees_with_incumbent: false, cost_usd: 0.002, cost_reason: null, outcome_class: "semantic", reason_code: "RECOGNITION_CONFLICT" })];
+    const { perClass } = buildRouterShadowReport({ rows: withCost, truncated: false, since: SINCE, now: NOW });
+    expect(perClass.raster_text).toEqual({ pages: 2, incumbentVsEvidenceRoute: { agrees: 1, differs: 1 },
+      outcomes: { ok: 1, "semantic:RECOGNITION_CONFLICT": 1 }, cost: { measuredPages: 1, unmeasuredPages: 1, usdMeasured: 0.002 } });
+    expect(perClass.native_text).toMatchObject({ pages: 3, cost: { measuredPages: 0, unmeasuredPages: 3, usdMeasured: null } });
+  });
+
+  it("compares each policy with the incumbent per class; abstain and not-compared are counted apart, never as agreement", () => {
+    const { policies } = buildRouterShadowReport({ rows: [...rows(), page(7, { page_class: "unclassifiable", incumbent_route: null, evidence_row_id: null,
+      candidate_route: null, agrees_with_incumbent: null, outcome_class: "semantic", reason_code: "UNCLASSIFIABLE_PAGE" })],
+    truncated: false, since: SINCE, now: NOW });
+    expect(policies.documentsWithPolicies).toBe(2);
+    expect(policies.documentsWithFeature).toEqual({ media_type: 1 });
+    // raster-all vs the incumbent (the v1 row has no recorded choice, so it is absent): native pages differ, raster and no_text pages agree; the unclassifiable page has no incumbent route.
+    expect(policies.byPolicy.pre_raster_all_v1).toEqual({
+      native_text: { agree: 0, disagree: 2, abstain: 0, notCompared: 0 }, raster_text: { agree: 1, disagree: 0, abstain: 0, notCompared: 0 },
+      no_text: { agree: 1, disagree: 0, abstain: 0, notCompared: 0 }, unclassifiable: { agree: 0, disagree: 0, abstain: 0, notCompared: 1 } });
+    expect(policies.byPolicy.pre_text_layer_gate_v1.native_text).toEqual({ agree: 0, disagree: 0, abstain: 2, notCompared: 0 });
+  });
+
+  it("a v1 row, or a row from a database without the columns, has no policy and counts as not measured", () => {
+    const { policies } = buildRouterShadowReport({ rows: [(({ pre_features: _a, candidate_policies: _b, ...rest }) => rest)(page(0))],
+      truncated: false, since: SINCE, now: NOW });
+    expect(policies).toEqual({ documentsWithPolicies: 0, documentsWithFeature: {}, byPolicy: {} });
   });
 });
 

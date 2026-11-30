@@ -1,4 +1,4 @@
--- Router shadow trace v2 (WO-RTR-GAPS-1, migration 20261127060000).
+-- Router shadow trace v2 (WO-RTR-GAPS-1, migration 20261130000000).
 --
 -- What it proves: the v1 key set still writes as before (trace_version 1, new columns null); the v2 key set writes
 -- trace_version 2 with its candidate route, pre-read features and run outcome; a row mixing the two key sets is

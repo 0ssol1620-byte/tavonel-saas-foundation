@@ -33,7 +33,7 @@
 -- pre-apply check (no sealed reset) covers it. The lead renumbers at merge; whichever lands second must
 -- keep a later timestamp than the other.
 --
--- Rollback: supabase/drafts/rollback-20261127060000-router-shadow-trace-v2.sql (refuses while a v2 row exists).
+-- Rollback: supabase/drafts/rollback-20261130000000-router-shadow-trace-v2.sql (refuses while a v2 row exists).
 -- predecessor-hash: public.record_router_shadow_traces cd101869d90ef2f26008d64f0389a152c7376ab4c1b27d1c98059ea27052c1a8
 -- predecessor: public.record_router_shadow_traces 20261124000200
 begin;

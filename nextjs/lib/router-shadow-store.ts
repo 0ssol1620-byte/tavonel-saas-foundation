@@ -1,4 +1,5 @@
 import type { CollectionOcrInput } from "./collection-compiler";
+import { candidateChoices, type CandidateChoices, type PreReadFeatures } from "./router-candidate-policies";
 import { classifyPages, EVIDENCE_TABLE, tableSha256, type EvidenceTable } from "./router-shadow-trace";
 import { readSupabaseAdminConfig, supabaseAdminRequest } from "./supabase-admin";
 
@@ -11,7 +12,7 @@ import { readSupabaseAdminConfig, supabaseAdminRequest } from "./supabase-admin"
   A cohort that is unset, empty, malformed or holds `*` (or any non-key) is off for every workspace.
 
   Rows go to foundation_router_shadow_traces through record_router_shadow_traces (migrations
-  20261124000200 and 20261127060000). They carry ids, digests, the page class and the evidence row:
+  20261124000200, 20261130000000 and 20261130000100). They carry ids, digests, the page class and the evidence row:
   no text, no bbox, no region content. The key is computed by the database from (run, document
   version, page, table digest), so a redelivered compile writes nothing twice. INTERNAL ONLY: no
   public DTO, route or client bundle imports this module (router-shadow-hook.test.ts checks it).
@@ -27,6 +28,12 @@ import { readSupabaseAdminConfig, supabaseAdminRequest } from "./supabase-admin"
      separate columns from post-read ones (page class, conflicts, reasons: the incumbent's output).
   4. Each row names the candidate route its evidence row supports, and the run's outcome
      (`run_*`), which is never attributed to a page route.
+
+  Candidate policies (WO-RTR-FND-2, migration 20261130000100): each row also carries the pre-read features
+  known without reading the document (`pre_features`) and the route EACH candidate policy would choose from
+  them alone (`candidate_policies`; lib/router-candidate-policies.ts). Nothing is executed: a choice is a
+  recorded string, and the incumbent's output is never an input to a policy. Cost and the outcome stay the
+  after-the-fact fields above (operational and semantic apart); no cost is estimated by hand.
 */
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -49,10 +56,15 @@ export type RouterShadowFailure =
 
 const OPERATIONAL_FAILURES: ReadonlySet<RouterShadowFailure> = new Set(["OCR_BINDING_INVALID", "OCR_RESULT_UNREADABLE", "OCR_READ_TIMEOUT"]);
 
-/** `sourceBytes`: the sanitized source's stored size from the listing, a pre-read feature; null when the listing has none. */
+/**
+ * `sourceBytes`: the sanitized source's stored size from the listing, a pre-read feature; null when the listing has none.
+ * `features`: the other pre-read features known without reading the document (router-candidate-policies.ts); absent or
+ * null when none is measured. The candidate policies decide from these alone.
+ */
+type RouterShadowDocumentBase = { documentId: string; versionKey: string; sourceBytes: number | null; features?: PreReadFeatures | null };
 export type RouterShadowDocument =
-  | { documentId: string; versionKey: string; sourceBytes: number | null; failure: RouterShadowFailure }
-  | { documentId: string; versionKey: string; sourceBytes: number | null; input: CollectionOcrInput };
+  | (RouterShadowDocumentBase & { failure: RouterShadowFailure })
+  | (RouterShadowDocumentBase & { input: CollectionOcrInput });
 
 /**
  * The run's outcome, recorded on every row of the run and never attributed to a page route.
@@ -108,6 +120,10 @@ export type RouterShadowRow = {
   pre_source_bytes: number | null;
   run_outcome_class: RouterShadowRunOutcome["outcome_class"];
   run_reason_code: RouterShadowRunOutcome["reason_code"];
+  /** Migration 20261130000100. Pre-read only; null when none is measured. */
+  pre_features: PreReadFeatures | null;
+  /** policy id -> the route that policy would choose (or "abstain"); recorded, never executed. */
+  candidate_policies: CandidateChoices;
 };
 
 function log(level: "info" | "error", line: Record<string, string | number>) {
@@ -146,8 +162,10 @@ export function buildRouterShadowRows(run: RouterShadowRun, documents: readonly 
     run_outcome_class: outcome.outcome_class, run_reason_code: outcome.reason_code };
   for (const document of documents) {
     const sourceBytes = Number.isSafeInteger(document.sourceBytes) && document.sourceBytes! >= 0 ? document.sourceBytes : null;
+    const features = document.features ?? null;
     const base = { run_kind: run.kind, run_ref: run.ref, document_id: document.documentId.toLowerCase(),
-      version_key: document.versionKey.toLowerCase(), pre_source_bytes: sourceBytes };
+      version_key: document.versionKey.toLowerCase(), pre_source_bytes: sourceBytes, pre_features: features,
+      candidate_policies: candidateChoices(features) };
     const empty = { page_index0: null, input_sha256: null, ocr_schema_version: null, reader_revision: null,
       reader_binding_sha256: null, page_class: null, incumbent_route: null, evidence_row_id: null, candidate_route: null,
       agrees_with_incumbent: null, cost_usd: null, cost_reason: null, recognition_conflict_count: null, pre_page_count: null };

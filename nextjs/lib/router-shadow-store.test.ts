@@ -80,10 +80,10 @@ describe("rows", () => {
       input_sha256: `sha256:${VERSION.toLowerCase()}`, table_sha256: EVIDENCE_TABLE_SHA256, cost_reason: "COST_UNMEASURED" });
     // Nothing a page says leaves through a row.
     expect(JSON.stringify(rows)).not.toMatch(/secret|bbox|"text"/);
-    // Exactly the v2 key set the database writer accepts (20261127060000): a missing or an extra key is refused whole there.
-    expect(Object.keys(rows[0]!).sort()).toEqual(["agrees_with_incumbent", "candidate_route", "cost_reason", "cost_usd", "document_id",
+    // Exactly the v2 key set plus the two policy fields (20261130000000, 20261130000100) the database writer accepts: a missing or an extra key is refused whole there.
+    expect(Object.keys(rows[0]!).sort()).toEqual(["agrees_with_incumbent", "candidate_policies", "candidate_route", "cost_reason", "cost_usd", "document_id",
       "evidence_row_id", "incumbent_route", "input_sha256", "ocr_schema_version", "outcome_class", "page_class", "page_index0",
-      "pre_page_count", "pre_source_bytes", "reader_binding_sha256", "reader_revision", "reason_code", "recognition_conflict_count",
+      "pre_features", "pre_page_count", "pre_source_bytes", "reader_binding_sha256", "reader_revision", "reason_code", "recognition_conflict_count",
       "run_kind", "run_outcome_class", "run_reason_code", "run_ref", "table_sha256", "table_version", "version_key"]);
   });
 
@@ -97,6 +97,21 @@ describe("rows", () => {
         [null, null, null, null, "semantic", "OCR_REVIEW_RECEIPT"]]);
     // The run's outcome rides on every row and never changes a page or document outcome.
     expect(rows.every((row) => row.run_outcome_class === "operational" && row.run_reason_code === "CORE_TIMEOUT")).toBe(true);
+  });
+
+  it("records each candidate policy's choice from pre-read features alone; nothing is executed and the page class is never an input", () => {
+    const features = { media_type: "application/pdf" as const };
+    const withText = [{ ...REF, features, input: input(2, [region("native-p0001", 0), region("ocr-p0002-l00001", 1)]) }];
+    const rows = buildRouterShadowRows(RUN, withText, OK)!;
+    // Same document, two page classes, one choice per policy: the choice cannot depend on what the reader produced.
+    expect(rows.map((row) => row.candidate_policies)).toEqual([
+      { pre_text_layer_gate_v1: "abstain", pre_raster_all_v1: "rapidocr_raster" },
+      { pre_text_layer_gate_v1: "abstain", pre_raster_all_v1: "rapidocr_raster" }]);
+    expect(rows.every((row) => row.pre_features?.media_type === "application/pdf")).toBe(true);
+    // A document with no feature measured abstains everywhere and says so: null features, never a guessed value.
+    const bare = buildRouterShadowRows(RUN, [{ ...REF, failure: "OCR_READ_TIMEOUT" }], OK)![0]!;
+    expect(bare.pre_features).toBeNull();
+    expect(bare.candidate_policies).toEqual({ pre_text_layer_gate_v1: "abstain", pre_raster_all_v1: "abstain" });
   });
 
   it("a source size that is not a non-negative integer is not measured: null, never 0", () => {

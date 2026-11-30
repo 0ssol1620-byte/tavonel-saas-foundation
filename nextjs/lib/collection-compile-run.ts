@@ -37,6 +37,7 @@ import { readR2SignerEnv } from "./r2-synthetic-canary";
 import { getFoundationActiveWorld } from "./world-store";
 import { detectExactDuplicatesAtIntake, type ExactDuplicateNote } from "./source-dedup";
 import { organizeLibraryAtIntake } from "./library-shadow";
+import { preReadFeatures } from "./router-candidate-policies";
 import { recordRouterShadowTrace, routerShadowRun, routerShadowRunOutcome, type RouterShadowDocument } from "./router-shadow-store";
 import type { CompileBlocker } from "./compile-job-store";
 import type { DocumentListItem } from "./immutable-keys";
@@ -162,6 +163,7 @@ type RouterShadowObservation = {
 };
 
 const shadowRef = (document: DocumentListItem) => ({ documentId: document.documentId, versionKey: document.versionKey,
+  features: preReadFeatures(document),
   sourceBytes: document.sanitizedSize });
 
 /** What the router shadow may know of one document: the compile's own checks, applied to it alone. */
