@@ -2,6 +2,23 @@
   padding: clamp(45px, 6vw, 92px) 0;
 }
 
+/* The blueprint's inner-page opening is 452-503px tall at 1440 (a 72px pad, not 86px) and rests on the page
+   ground; the hairline keeps it apart from a next section that is on the same ground. */
+.sub,
+.split {
+  padding-block: clamp(45px, 5vw, 80px);
+  border-bottom: 1px solid var(--v34-fg-rule);
+}
+
+/* /world: a short opening, so the graph under it is the first thing the page shows. */
+.dense {
+  padding-block: clamp(32px, 3.4vw, 52px);
+}
+
+.dense .lead {
+  margin-top: 14px;
+}
+
 .shell {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
