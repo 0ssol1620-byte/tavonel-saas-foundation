@@ -80,10 +80,15 @@ select throws_ok($$insert into public.foundation_developer_audit_events (workspa
 reset role;
 
 -- Review N4: one withdrawal (a reject carrying the Undo's reason) per candidate.
+-- foundation_review_decisions.workspace_key references foundation_billing_accounts, and the sign-up trigger on auth.users
+-- (bootstrap_foundation_workspace_membership) creates a workspace and a member but no billing account: this file adds it, as
+-- trial_ai_usage.sql does. The workspace key is 'pilot-' + the first 16 alphanumerics of the user id.
+insert into public.foundation_billing_accounts (workspace_key, user_id, access_plan, subscription_status)
+values ('pilot-a500000100004000', 'a5000001-0000-4000-8000-0000000000a5', 'observer_access', 'inactive');
+
 insert into public.foundation_review_decisions (workspace_key, collection_id, manifest_digest, evidence_id, source_id, source_version_id, page_number, bbox_1000, action, reason, actor_user_id)
-  select w.workspace_key, 'collection-' || repeat('a', 32), 'sha256:' || repeat('b', 64), 'ev-1', 'src1', repeat('c', 32), 1, array[80, 120, 920, 320], 'accept',
-         'An ordinary accept of the corrected candidate.', 'a5000001-0000-4000-8000-0000000000a5'
-    from (select 'pilot-a500000100004000'::text as workspace_key) w;
+  values ('pilot-a500000100004000', 'collection-' || repeat('a', 32), 'sha256:' || repeat('b', 64), 'ev-1', 'src1', repeat('c', 32), 1, array[80, 120, 920, 320], 'accept',
+          'An ordinary accept of the corrected candidate.', 'a5000001-0000-4000-8000-0000000000a5');
 select lives_ok($$insert into public.foundation_review_decisions (workspace_key, collection_id, manifest_digest, evidence_id, source_id, source_version_id, page_number, bbox_1000, action, reason, actor_user_id)
   values ('pilot-a500000100004000', 'collection-' || repeat('a', 32), 'sha256:' || repeat('b', 64), 'ev-1', 'src1', repeat('c', 32), 1, array[80, 120, 920, 320], 'reject',
           'Label correction withdrawn in a signed-in TAVONEL session by the person who had confirmed it.', 'a5000001-0000-4000-8000-0000000000a5')$$,

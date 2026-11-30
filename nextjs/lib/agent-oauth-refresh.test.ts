@@ -361,7 +361,12 @@ describe("OA10: every refresh re-checks the current authority", () => {
     expect((await refresh(other, first.refresh_token!)).body).toEqual({ error: "invalid_grant", error_description: "The refresh token was issued to another client." });
     expect((await refresh("not-a-client", first.refresh_token!)).status).toBe(401);
     expect((await refresh(client, first.refresh_token!, { resource: `${ORIGIN}/api/mcp` })).body.error).toBe("invalid_target");
-    expect((await refresh(client, `${first.refresh_token!.slice(0, -2)}xx`)).body.error).toBe("invalid_grant");
+    // Flip one character in the middle, to a character that is never the one it replaces: appending a fixed tail ("xx") left the
+    // token unchanged about once in a thousand runs, because the final base64url characters carry padding bits.
+    const middle = Math.floor(first.refresh_token!.length / 2);
+    const flipped = `${first.refresh_token!.slice(0, middle)}${first.refresh_token![middle] === "A" ? "B" : "A"}${first.refresh_token!.slice(middle + 1)}`;
+    expect(flipped).not.toBe(first.refresh_token);
+    expect((await refresh(client, flipped)).body.error).toBe("invalid_grant");
     // Seven days without a refresh: the connection lapsed.
     vi.setSystemTime(Date.now() + 7 * 86_400_000 + 1000);
     expect((await refresh(client, first.refresh_token!)).body).toEqual({ error: "invalid_grant", error_description: "The refresh token has expired." });
