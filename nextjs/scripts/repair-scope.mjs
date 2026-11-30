@@ -3694,6 +3694,11 @@ export const AFFECTED_GROUPS = Object.freeze([
   // lane (brand:verify runs in `pnpm check`). Product UI, so never nativeReuse.
   affectedGroup('brand-mark', /^nextjs\/(?:app\/(?:apple-icon\.tsx|manifest\.ts)|components\/logomark\.tsx|lib\/(?:brand-mark\.json|brand-marks\.test\.ts|og-card\.tsx)|public\/(?:favicon\.ico|icon\.svg|brand\/(?:blueprint-v34(?:-(?:32|192|512)\.png|\.ico|\.svg)|locus-v2(?:-32\.png|\.ico|\.svg)))|scripts\/build-brand-assets\.mjs)$/,
     { unitFiles: ['lib/brand-marks.test.ts', 'lib/og-card-frame.test.ts', 'lib/v34/retained-shell.test.ts'] }),
+  // WO-CN-01 (World Package v1): the pure validator (shape, paths, zip container, signature, status rules), its failure codes, the JSON Schema
+  // and the committed golden manifests, with the three suites that hold them. The superset suite runs the published verifiers as child
+  // processes on a real compiled export. Unit-only: no browser, database, worker or build lane. Never nativeReuse.
+  affectedGroup('world-package', /^nextjs\/lib\/world-package\/(?:(?:failure-codes|manifest|paths|types|validate|zip)(?:\.test)?\.ts|manifest\.v1\.schema\.json|fixtures\/(?:build\.ts|world-package\.(?:full|catalog|local)\.example\.json))$/,
+    { unitFiles: ['lib/world-package/failure-codes.test.ts', 'lib/world-package/manifest.test.ts', 'lib/world-package/validate.test.ts'] }),
   affectedGroup('file-intake', /^nextjs\/(?:lib\/workspace-intake(?:\.test)?\.ts|e2e\/upload-entry\.spec\.ts)$/,
     { unitFiles: ['lib/workspace-intake.test.ts'], browserFiles: ['e2e/upload-entry.spec.ts'] }),
   // Ordinary Home landing: the thirty exact paths above select ten direct suites and one browser suite, which runs only in
