@@ -122,7 +122,7 @@ describe("tool table", () => {
 
 describe("source", () => {
   it("contracts and error codes import nothing, so every later work order can import them", () => {
-    for (const file of ["./contracts.ts", "./error-codes.ts", "./consent.ts"]) {
+    for (const file of ["./contracts.ts", "./error-codes.ts", "./consent.ts", "./consent-facts.ts"]) {
       const source = readFileSync(new URL(file, import.meta.url), "utf8");
       expect(source, file).not.toMatch(/^\s*import\s|require\(|from\s+["']/m);
     }

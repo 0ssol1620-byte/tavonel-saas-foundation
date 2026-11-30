@@ -3697,7 +3697,7 @@ export const AFFECTED_GROUPS = Object.freeze([
   // WO-CN-00 (Connect contracts): the three import-free modules every later Connect work order imports (types and the tool table,
   // error codes with a message and a next action, fixed consent sentences) and the three suites that hold them. Unit-only: no browser,
   // database, worker or build lane. Tier A copy (consent), so never nativeReuse.
-  affectedGroup('connect-contracts', /^nextjs\/lib\/connect\/(?:contracts|error-codes|consent)(?:\.test)?\.ts$/,
+  affectedGroup('connect-contracts', /^nextjs\/lib\/connect\/(?:contracts|error-codes|consent|consent-facts)(?:\.test)?\.ts$/,
     { unitFiles: ['lib/connect/contracts.test.ts', 'lib/connect/error-codes.test.ts', 'lib/connect/consent.test.ts'] }),
   affectedGroup('file-intake', /^nextjs\/(?:lib\/workspace-intake(?:\.test)?\.ts|e2e\/upload-entry\.spec\.ts)$/,
     { unitFiles: ['lib/workspace-intake.test.ts'], browserFiles: ['e2e/upload-entry.spec.ts'] }),

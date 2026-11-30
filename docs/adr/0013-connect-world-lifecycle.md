@@ -64,6 +64,12 @@ which is a data recipient in its own right.
 5. **A tool's confirmation level follows what it does.** Read-only is C0; a destructive local tool asks the host
    (C1); a spend, a grant change or a change to a World is confirmed in a signed-in TAVONEL session (C2). No tool
    pays, activates, or deletes server documents.
+6. **A person can pause or cancel the rest of a transfer at any time; files already processed stay processed.**
+7. **A consent sentence is true or it is not shipped.** Each sentence is bound, in `consent-facts.ts`, to the
+   repository line it relies on (a built fact, or a decision in this ADR that a work order must deliver), and a test
+   fails for a sentence without a binding. The cloud-route sentences state only what the processing addendum, the
+   subprocessors page and the privacy notice say; the quote step is described as what it sends (a description of each
+   file), not as sending nothing; local-only describes what the Bridge does, not what the person's AI app may do.
 
 ## Consequences
 

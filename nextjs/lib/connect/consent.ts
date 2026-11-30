@@ -9,15 +9,22 @@
   What the sentences must keep true:
   - the cloud route is a route, never a downgrade, and local-only is described by what it does;
   - the person's AI provider receives whatever the assistant is shown (T-13), and the sentence says so;
-  - nothing is sent before a plan is approved (T-12), and approval is made by a person in the web app;
+  - file contents are sent only after a plan is approved (T-12), and approval is made by a person in the web app; the quote
+    step before it does send a description of each file, and QUOTE_CONSENT says exactly what;
+  - a sentence about the cloud route says what leaves, where it is processed, how long it stays and how to delete it,
+    and only what the repository documents say (no region is named for RunPod, because none is pinned);
+  - local-only says what the Bridge does, not what the AI app the person uses may do (it may send what it reads);
   - private contribution and catalog publication are two separate acts with two separate texts (D8).
+
+  Every sentence is bound to the fact it relies on in lib/connect/consent-facts.ts; a test fails for a sentence without
+  a binding, and for a binding whose cited line no longer says it.
 
   The only slot is a device label, always in quotes, never trusted. No figure is typed here: every number on a
   consent screen is filled from the quote or the grant by the screen itself.
 */
 
 /** Recorded on every ConsentRecord. Bump when any sentence below changes. */
-export const CONNECT_CONSENT_TEXT_VERSION = "connect-consent-v1";
+export const CONNECT_CONSENT_TEXT_VERSION = "connect-consent-v2";
 
 /** The device name is supplied by the computer being connected and is shown as unverified. */
 export const CONNECT_DEVICE_LABEL_UNVERIFIED = "(name not verified)";
@@ -34,25 +41,51 @@ export const BRIDGE_LOGIN_CONSENT = {
   disconnect: "You can disconnect this computer at any time from your workspace, and it stops working at once.",
 } as const;
 
+/*
+  What the quote step sends. Read from app/api/v1/uploads/quote/route.ts and lib/intake-approval.ts (readManifestEntry): each
+  file is described by its name, type, size, a SHA-256 of its contents and a page claim; the endpoint refuses a body that
+  carries more than metadata. The request needs a file name today (originalFilename is required), so the sentence says so.
+*/
+export const QUOTE_CONSENT = {
+  sends:
+    "To price a plan, the Bridge first sends TAVONEL a description of each file: its name, type, size, a fingerprint of its contents, and a page count or estimate.",
+  noContent: "A quote sends no file content. File contents are sent only after you approve the plan.",
+  advisory: "A quote reserves nothing and charges nothing.",
+} as const;
+
 export const ROUTE_CONSENT = {
   cloud_native: {
     heading: "Send these files to TAVONEL",
-    what: "These files are sent to TAVONEL and compiled there, and the result is checked before it can become your active World.",
-    when: "Nothing is sent until you approve the plan.",
+    what: "These files are sent to TAVONEL as file contents and compiled there, and you review the result before it becomes your active World.",
+    when: "File contents are sent only after you approve the plan.",
   },
   cloud_ocr: {
     heading: "Send these scanned files to TAVONEL",
-    what: "These scans and image-only files are sent to TAVONEL, read with TAVONEL's text recognition, and then compiled.",
-    when: "Nothing is sent until you approve the plan, and the plan shows the pages and credits this uses first.",
+    what: "These scans and image-only files are sent to TAVONEL as file contents, read by text recognition that runs on GPU servers RunPod operates for TAVONEL, and then compiled.",
+    when: "File contents are sent only after you approve the plan, and the plan shows the pages and credits this uses first.",
+  },
+  /* Shown with either cloud route: where the bytes go, how long they stay, how to remove them. */
+  cloud: {
+    stored:
+      "File contents are stored with Cloudflare and checked on Google Cloud servers in Seoul before anything reads them.",
+    search: "TAVONEL's search models, which also run on RunPod GPU servers, read passages of your compiled documents and the questions you ask.",
+    region: "TAVONEL does not fix the region of the RunPod servers, so that processing may happen outside Korea.",
+    kept: "TAVONEL keeps your files until you delete the source or your workspace, or until a legal duty requires otherwise.",
+    protected: "Stored files are write-once and protected from removal for a set period after they are created, so a deletion is not instant.",
+    delete:
+      "To delete a source, a workspace owner or administrator requests its deletion in the workspace; removal then follows the schedule in the processing addendum.",
+    training: "TAVONEL does not use your document contents to train shared models.",
+    providers: "The full list of providers, what each receives and where, is published at tavonel.com/subprocessors.",
   },
   local_native: {
     heading: "Keep these files on this computer",
-    what: "These files stay on this computer. The World is built here, and TAVONEL receives no content from them.",
+    what: "These files stay on this computer. The World is built here, and the Bridge sends none of their content to TAVONEL.",
     later: "You can choose the TAVONEL cloud route for any of them later; the World you built here stays as it is.",
   },
   local_only: {
-    heading: "Nothing leaves this computer",
-    what: "Only the files this computer can read and build itself are processed, and no file content is sent anywhere.",
+    heading: "Build without uploading",
+    what: "The Bridge does not upload any file from this computer. Only the files this computer can read and build itself are processed.",
+    aiApp: "Your AI app may still send what it reads, such as the counts or file names you allowed it to see, to its own provider.",
     skipped: "Some files are listed as skipped because reading them needs the TAVONEL cloud route. The plan names each one and says why.",
     offer: "For any of those files you can choose the cloud route. That moves only the files you pick, and it asks for your agreement first.",
   },
@@ -104,14 +137,22 @@ export const CONTRIBUTION_CONSENT = {
 /** The separate box above is unticked unless the person ticks it. */
 export const CONTRIBUTION_TRAINING_BOX_DEFAULT = false;
 
-/** Every fixed sentence, flattened, for the tests that look at all of them. The device label slot is filled with a neutral name. */
-export function allConnectConsentSentences(): readonly string[] {
-  const out: string[] = [];
-  const walk = (value: unknown): void => {
-    if (typeof value === "string") out.push(value);
-    else if (typeof value === "function") out.push((value as (label: string) => string)("Desk Laptop"));
-    else if (value && typeof value === "object") for (const child of Object.values(value)) walk(child);
+/** Every fixed sentence with its dotted path (the key a fact binding uses). The device label slot is filled with a neutral name. */
+export function connectConsentEntries(): readonly (readonly [string, string])[] {
+  const out: (readonly [string, string])[] = [];
+  const walk = (path: string, value: unknown): void => {
+    if (typeof value === "string") out.push([path, value]);
+    else if (typeof value === "function") out.push([path, (value as (label: string) => string)("Desk Laptop")]);
+    else if (value && typeof value === "object") for (const [key, child] of Object.entries(value)) walk(`${path}.${key}`, child);
   };
-  for (const group of [BRIDGE_LOGIN_CONSENT, ROUTE_CONSENT, SHARE_WITH_AGENT_CONSENT, CONTRIBUTION_CONSENT]) walk(group);
+  walk("BRIDGE_LOGIN_CONSENT", BRIDGE_LOGIN_CONSENT);
+  walk("QUOTE_CONSENT", QUOTE_CONSENT);
+  walk("ROUTE_CONSENT", ROUTE_CONSENT);
+  walk("SHARE_WITH_AGENT_CONSENT", SHARE_WITH_AGENT_CONSENT);
+  walk("CONTRIBUTION_CONSENT", CONTRIBUTION_CONSENT);
   return out;
+}
+
+export function allConnectConsentSentences(): readonly string[] {
+  return connectConsentEntries().map(([, sentence]) => sentence);
 }
