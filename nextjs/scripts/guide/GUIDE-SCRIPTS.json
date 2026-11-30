@@ -35,24 +35,19 @@
     "guide-2-mcp": {
       "title": { "en": "The read-only MCP bridge, as far as it goes without a key", "ko": "읽기 전용 MCP 브리지 — 키 없이 갈 수 있는 곳까지" },
       "beats": [
-        { "id": "g2-open", "ko": "개발자 페이지입니다. 에이전트와 코드가 Compiled World를 MCP와 API로 읽는 방법을 설명합니다.", "en": "The Developers page: how agents and code read a Compiled World over MCP and the API." },
-        { "id": "g2-nowrite", "ko": "MCP 서버에는 쓰기 도구가 없고, 쓰기 도구가 추가되면 서버가 시작을 거부합니다.", "en": "No write tool, and the server refuses to start if one is added." },
-        { "id": "g2-download", "ko": "읽기 전용 MCP 서버는 내려받는 파일 하나입니다. 설치할 패키지는 없습니다.", "en": "The read-only MCP server is one downloadable file. There is no package to install." },
-        { "id": "g2-channel", "ko": "채널 매니페스트에는 버전과 파일마다 해시가 적혀 있습니다.", "en": "The channel manifest lists the version and a hash for every file." },
-        { "id": "g2-terminal", "ko": "이제 터미널입니다. 이 화면은 실제로 실행한 명령과 그 출력을 기록한 로그를 고치지 않고 다시 보여 줍니다.", "en": "Now a terminal. This screen replays a captured session: the commands that ran and the output they printed, unedited." },
-        { "id": "g2-hash", "ko": "같은 파일을 받아 해시를 계산하고, 채널 매니페스트의 값과 비교합니다. 두 값이 같습니다.", "en": "The file is downloaded, hashed, and compared with the manifest value. They match." },
-        { "id": "g2-version", "ko": "--version으로 실행할 빌드를 확인합니다.", "en": "--version prints the exact build." },
-        { "id": "g2-nokey", "ko": "이 셸에는 TAVONEL 환경 변수가 없습니다. 아래는 모두 키 없이 실행했습니다.", "en": "No TAVONEL variable is set in this shell, so everything below ran without a key." },
-        { "id": "g2-requests", "ko": "표준 입력으로 보낼 JSON-RPC 요청입니다. 초기화, 도구 목록, 그리고 도구 호출 하나입니다.", "en": "The JSON-RPC requests sent over stdin: initialize, tools/list and one tools/call." },
-        { "id": "g2-raw", "ko": "서버가 돌려준 응답을 그대로 보여 줍니다.", "en": "The server's responses, exactly as printed." },
-        { "id": "g2-tools", "ko": "이름만 추리면 도구 목록입니다. 쓰는 도구는 없습니다.", "en": "Filtered to names: the tool list. None of them writes." },
-        { "id": "g2-missing", "ko": "키가 없으면 도구 호출은 API_KEY_MISSING에서 멈춥니다. 이것이 실제 응답입니다.", "en": "Without a key, the tool call stops at API_KEY_MISSING. This is the real response." },
+        { "id": "g2-open", "ko": "문서의 MCP 페이지입니다. 에이전트가 Compiled World를 읽기 전용으로 읽는 방법을 설명합니다.", "en": "The MCP page of the documentation: how an agent reads a Compiled World, read-only." },
+        { "id": "g2-server", "ko": "서버는 내려받는 파일 하나이고, 채널 매니페스트의 해시로 고정됩니다.", "en": "The server is one downloadable file, pinned by a hash in the channel manifest." },
+        { "id": "g2-nopackage", "ko": "npm이나 PyPI 패키지는 없습니다. 파일을 내려받아 직접 확인합니다.", "en": "There is no npm or PyPI package. You download the file and check it yourself." },
+        { "id": "g2-terminal", "ko": "이제 터미널입니다. 이 화면은 실제 tavonel.com에 대해 실행한 명령과 출력을 고치지 않고 다시 보여 줍니다.", "en": "Now a terminal. This screen replays a session captured against live tavonel.com: the commands and their output, unedited." },
+        { "id": "g2-hash", "ko": "파일을 받아 해시를 계산하고 매니페스트의 값과 비교합니다. 두 값이 같습니다.", "en": "The file is downloaded, hashed, and compared with the manifest value. They match." },
+        { "id": "g2-version", "ko": "--version이 실행할 빌드를 보여 줍니다. TAVONEL 환경 변수가 없으니 키는 쓰이지 않습니다.", "en": "--version prints the exact build. No TAVONEL variable is set, so no key is in play." },
+        { "id": "g2-tools", "ko": "tools/list는 키 없이 답합니다. 읽기 전용 도구들이고, 쓰는 도구는 없습니다.", "en": "tools/list answers without a key: the read-only tools. None of them writes." },
+        { "id": "g2-missing", "ko": "키 없는 도구 호출은 API_KEY_MISSING에서 멈춥니다. 이것이 실제 응답입니다.", "en": "A tool call without a key stops at API_KEY_MISSING. This is the real response." },
         { "id": "g2-doctor", "ko": "--doctor는 빠진 것을 짚고 실패 코드로 끝납니다.", "en": "--doctor names what is missing and exits with a failure code." },
-        { "id": "g2-config", "ko": "MCP 문서의 Claude Desktop 설정 블록입니다. 내려받은 파일의 절대 경로를 넣고, 키 자리는 자리표시입니다.", "en": "The Claude Desktop config block from the MCP docs: the absolute path to the downloaded file, and a placeholder where a key goes." },
-        { "id": "g2-keynote", "ko": "키는 args가 아니라 클라이언트의 env 블록이나 비밀 저장 기능에 둡니다.", "en": "The key lives in the client's env block or its secret facility, never in args." },
-        { "id": "g2-desktop", "ko": "Claude Desktop 앱 화면은 이 녹화에 들어 있지 않습니다.", "en": "The Claude Desktop app itself is not part of this recording." },
-        { "id": "g2-table", "ko": "문서의 도구 표와, 쓰기 도구도 활성화 도구도 없다는 설명입니다.", "en": "The docs' tool table, and the note that there is no write tool and no activation tool." },
-        { "id": "g2-end", "ko": "완성된 Compiled World는 지금 전부 읽을 수 있고, 내 자료의 컴파일은 상담 후 함께 설정합니다.", "en": "A finished Compiled World is open to read in full today. Compiling your own sources is set up with us." }
+        { "id": "g2-config", "ko": "다시 문서입니다. 클라이언트 설정 블록이고, 키는 env 블록에 들어가며 여기서는 자리표시입니다.", "en": "Back on the page: the config block for a client. The key sits in the env block, as a placeholder here." },
+        { "id": "g2-table", "ko": "도구 표는 각 도구가 무엇을 돌려주는지 적습니다.", "en": "The tools table says what each tool returns." },
+        { "id": "g2-nowrite", "ko": "서버가 일부러 제공하지 않는 것도 적혀 있습니다. 쓰기 도구도, 활성화 도구도 없습니다.", "en": "And what the server deliberately does not offer: no write tool, no activation tool." },
+        { "id": "g2-search", "ko": "search와 fetch는 운영자가 켠 곳에서만 제공되는 읽기 전용 도구입니다.", "en": "Search and fetch are further read-only tools, served only where the operator has turned them on." }
       ]
     },
     "guide-3-api": {

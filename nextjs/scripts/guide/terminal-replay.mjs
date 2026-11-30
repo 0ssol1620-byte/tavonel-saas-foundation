@@ -34,17 +34,17 @@ ${lines(s.stdout, "out")}${lines(s.stderr, "err")}
   :root { --paper:#f4f2ed; --ink:#16181b; --text:#e9e7e2; --dim:#8b9099; --prompt:#9cc4a4; --err:#e3b468; }
   * { box-sizing: border-box; }
   html, body { margin:0; height:100%; background:var(--paper); }
-  body { padding:24px; font: 15px/1.5 "Cascadia Mono", Consolas, ui-monospace, monospace; }
+  body { padding:16px; font: 20px/1.45 "Cascadia Mono", Consolas, ui-monospace, monospace; }
   .term { height:100%; display:flex; flex-direction:column; background:var(--ink); color:var(--text); border-radius:8px; overflow:hidden; }
-  .bar { flex:none; padding:8px 14px; color:var(--dim); font-size:12px; border-bottom:1px solid #2a2d31; }
+  .bar { flex:none; padding:8px 14px; color:var(--dim); font-size:15px; border-bottom:1px solid #2a2d31; }
   .body { flex:1; overflow-y:auto; padding:14px 16px 28px; scroll-behavior:smooth; }
   .line { white-space:pre-wrap; overflow-wrap:anywhere; }
   .cmd { color:#fff; margin-top:12px; }
   .step:first-child .cmd { margin-top:0; }
   .prompt { color:var(--prompt); }
   .err { color:var(--err); }
-  .meta { color:var(--dim); font-size:12px; margin-top:2px; }
-  @media (max-width: 600px) { body { padding:8px; font-size:11px; } .bar { font-size:10px; } .body { padding:10px 10px 24px; } .meta { font-size:10px; } }
+  .meta { color:var(--dim); font-size:15px; margin-top:2px; }
+  @media (max-width: 600px) { body { padding:8px; font-size:13px; } .bar { font-size:11px; } .body { padding:10px 10px 24px; } .meta { font-size:11px; } }
 </style></head>
 <body><main class="term"><div class="bar">bash · session captured ${escapeHtml(capture.capturedAt)}</div>
 <div class="body" id="body">
@@ -54,6 +54,8 @@ ${steps}
   const body = document.getElementById("body");
   window.__term = {
     show(n) { for (const s of document.querySelectorAll(".step")) s.hidden = Number(s.dataset.step) > n; body.scrollTop = body.scrollHeight; },
+    // Show steps a..b only (cumulative show() keeps every earlier step, which scrolls the point of a scene off screen).
+    only(a, b) { for (const s of document.querySelectorAll(".step")) s.hidden = Number(s.dataset.step) < a || Number(s.dataset.step) > b; body.scrollTop = body.scrollHeight; },
     scrollToText(text) {
       const el = [...document.querySelectorAll(".step:not([hidden]) .line")].find((l) => l.textContent.includes(text));
       if (el) body.scrollTop = el.offsetTop - body.offsetTop - body.clientHeight / 3;

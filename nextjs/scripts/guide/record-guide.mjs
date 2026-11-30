@@ -6,6 +6,12 @@
 // injected so a viewer can see where each action happens. Terminal scenes load a local replay
 // page generated from terminal/<session>.json, a captured real session (see capture-terminal.mjs).
 //
+// Capture (2026-11-30): the browser is not recorded with context.recordVideo (Playwright's VP8 screencast,
+// ~1 Mbit/s, which is what made the earlier takes soft). Chrome's own screencast frames are saved as JPEG
+// (quality 95) at the device-pixel size -- 1920x1080 for desktop (1280x720 CSS px at 2/3 more pixels),
+// 780x1280 for phone -- with the wall-clock time each frame arrived, and encode-guides.mjs turns the
+// frames into the MP4 (H.264 High, yuv420p, 30 fps), under a caption bar so a WebVTT cue never lies over the UI.
+//
 // Captions come from GUIDE-SCRIPTS.json. Each beat logs its start time against the video clock;
 // cue i runs from beat i to beat i+1, so a caption is on screen exactly while its scene is.
 //
@@ -14,7 +20,8 @@
 //               (default: see terminal-replay.mjs)
 //   READ_MS_PER_CHAR  caption reading time (default 62)
 import { createRequire } from "node:module";
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { buildReplay, GUIDE_WORK } from "./terminal-replay.mjs";
@@ -27,9 +34,11 @@ const playwrightVersion = require("@playwright/test/package.json").version;
 const SITE = "https://tavonel.com";
 const [GUIDE, VARIANT] = process.argv.slice(2);
 const SCRIPT = JSON.parse(readFileSync(join(HERE, "GUIDE-SCRIPTS.json"), "utf8")).guides[GUIDE];
+// `frame` is the captured picture in device pixels; encode-guides.mjs adds a caption bar below it so the
+// final picture keeps the player's aspect ratio (desktop 1920x1200 = 16:10, phone 780x1688 = 390:844).
 const VARIANTS = {
-  desktop: { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, isMobile: false, hasTouch: false },
-  phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
+  desktop: { viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1.5, isMobile: false, hasTouch: false, frame: { width: 1920, height: 1080 } },
+  phone: { viewport: { width: 390, height: 640 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, frame: { width: 780, height: 1280 } },
 };
 const V = VARIANTS[VARIANT];
 if (!SCRIPT || !V) throw new Error("usage: node record-guide.mjs <guide-1-explore|guide-2-mcp|guide-3-api> <desktop|phone>");
@@ -38,17 +47,13 @@ const PHONE = VARIANT === "phone";
 const READ_MS_PER_CHAR = Number(process.env.READ_MS_PER_CHAR ?? 62);
 
 const RAW = join(GUIDE_WORK, "raw");
-const tmp = join(RAW, `${GUIDE}-${VARIANT}.tmp`);
-rmSync(tmp, { recursive: true, force: true });
-mkdirSync(tmp, { recursive: true });
+const FRAMES = join(RAW, `${GUIDE}-${VARIANT}.frames`);
+rmSync(FRAMES, { recursive: true, force: true });
+mkdirSync(FRAMES, { recursive: true });
 
 const browser = await chromium.launch();
-const context = await browser.newContext({
-  ...V,
-  locale: "en-US",
-  colorScheme: "light",
-  recordVideo: { dir: tmp, size: V.viewport },
-});
+const { frame: FRAME, ...CONTEXT } = V;
+const context = await browser.newContext({ ...CONTEXT, locale: "en-US", colorScheme: "light" });
 // The synthetic cursor. Installed lazily (on the first move after a page is interactive), so it
 // is never part of the server-rendered DOM React hydrates.
 await context.addInitScript(() => {
@@ -80,8 +85,26 @@ await context.addInitScript(() => {
 });
 
 const page = await context.newPage();
-const t0 = Date.now();
+const cdp = await context.newCDPSession(page);
+const stamps = [];
+const writes = [];
+let t0 = 0;
+cdp.on("Page.screencastFrame", (f) => {
+  // Acknowledge first: Chrome sends the next frame only after the ack, so a slow write here lowers the frame rate.
+  cdp.send("Page.screencastFrameAck", { sessionId: f.sessionId }).catch(() => {});
+  const file = `f${String(stamps.length).padStart(6, "0")}.jpg`;
+  stamps.push({ file, at: Date.now() - t0 });
+  writes.push(writeFile(join(FRAMES, file), Buffer.from(f.data, "base64")));
+});
+const startCast = () => cdp.send("Page.startScreencast", { format: "jpeg", quality: 95, maxWidth: FRAME.width, maxHeight: FRAME.height, everyNthFrame: 2 });
+t0 = Date.now();
+await startCast();
 const startedAt = new Date(t0).toISOString();
+// A navigation can swap the renderer; start the cast again so no scene is missing from the film.
+const goto = async (url, options) => {
+  await page.goto(url, options);
+  await startCast().catch(() => {});
+};
 const clock = () => (Date.now() - t0) / 1000;
 let cursor = [V.viewport.width * 0.6, V.viewport.height * 0.55];
 const wait = (ms) => page.waitForTimeout(ms);
@@ -123,7 +146,7 @@ async function scrollTop() {
 }
 async function terminal(session) {
   const file = buildReplay(session);
-  await page.goto(pathToFileURL(file).href);
+  await goto(pathToFileURL(file).href);
   await cursorTo(V.viewport.width - 40, V.viewport.height - 40);
 }
 const term = (fn, arg) => page.evaluate(([f, a]) => window.__term[f](a), [fn, arg]);
@@ -153,7 +176,7 @@ async function beat(id, action, minMs = 0) {
 const GUIDES = {
   async "guide-1-explore"() {
     await beat("g1-consent", async () => {
-      await page.goto(`${SITE}/explore`, { waitUntil: "load", timeout: 90_000 });
+      await goto(`${SITE}/explore`, { waitUntil: "load", timeout: 90_000 });
       // The notice reveals itself after a delay or a scroll (components/marketing-consent.tsx CONSENT_REVEAL).
       await page.getByRole("button", { name: "No thanks" }).waitFor({ state: "visible", timeout: 20_000 });
       await click(page.getByRole("button", { name: "No thanks" }), { block: "end" });
@@ -241,63 +264,49 @@ const GUIDES = {
   },
 
   async "guide-2-mcp"() {
+    // Everything before the first beat (load, settle) is cut from the film by the shift at the end.
+    await goto(`${SITE}/docs/mcp`, { waitUntil: "load", timeout: 90_000 });
+    await wait(1500);
+    // The analytics notice reveals itself after a delay or a scroll; wait for it here, before the first beat, so the
+    // beat can decline it on camera and no later scene has it lying over the page.
+    await page.mouse.wheel(0, 240);
+    const consent = page.getByRole("button", { name: "No thanks" });
+    const notice = await consent.waitFor({ state: "visible", timeout: 15_000 }).then(() => true, () => false);
+    await scrollTop();
     await beat("g2-open", async () => {
-      await page.goto(`${SITE}/developers`, { waitUntil: "load", timeout: 90_000 });
-      const consent = page.getByRole("button", { name: "No thanks" });
-      await consent.waitFor({ state: "visible", timeout: 20_000 }).then(() => click(consent, { block: "end" }), () => {});
+      if (notice) await click(consent, { block: "end" });
       await scrollTop();
       await point(page.getByRole("heading", { level: 1 }));
     });
-    await beat("g2-nowrite", async () => {
-      await point(page.getByText("No write tool, and the server refuses to start if one is added.").first());
+    await beat("g2-server", async () => {
+      await point(page.getByRole("heading", { name: "The server, and how to pin it" }), { block: "start" });
     });
-    await beat("g2-download", async () => {
-      await point(page.getByText("There is no npm or PyPI package to install", { exact: false }));
-      await point(page.getByRole("link", { name: "Download MCP server" }));
+    await beat("g2-nopackage", async () => {
+      await point(page.getByText("There is no npm or PyPI package yet", { exact: false }).first());
     });
-    await beat("g2-channel", async () => {
-      // On a phone the padded tap target of the next link ("setup and safety contract") overlaps the
-      // lower half of this one (live /developers, 2026-10-19); the tap lands on its upper half.
-      await click(page.getByRole("link", { name: "public distribution channel" }), PHONE ? { dy: 16 } : {});
-      await page.waitForURL(/channel\.json$/, { timeout: 45_000 });
-      await wait(800);
-      await point(page.getByText('"mcp"', { exact: false }));
-    });
-    await beat("g2-terminal", async () => { await terminal("mcp"); await term("show", 0); await wait(1200); await term("show", 1); await wait(600); await pointLine('"sha256": "sha256:'); }, 8000);
-    await beat("g2-hash", async () => { await term("show", 2); await wait(900); await term("show", 3); await wait(900); await term("show", 4); await wait(400); await pointLine("match: tavonel-mcp.mjs"); }, 8500);
-    await beat("g2-version", async () => { await term("show", 5); await wait(400); await pointLine("tavonel-mcp 2026"); }, 6500);
-    await beat("g2-nokey", async () => { await term("show", 6); await wait(400); await pointLine("no TAVONEL_ variable"); }, 6500);
-    await beat("g2-requests", async () => { await term("show", 7); await wait(400); await pointLine("printf"); }, 7500);
-    await beat("g2-raw", async () => {
-      await term("show", 8);
-      await term("top", 8);
-      await wait(1500);
-      for (let i = 0; i < 6; i++) { await term("scrollBy", Math.round(V.viewport.height * 0.22)); await wait(700); }
-      await pointLine('"isError":true');
-    }, 10000);
-    await beat("g2-tools", async () => { await term("show", 9); await term("top", 9); await wait(900); await pointLine("tool        list_sources"); await pointLine("tool        download_package"); }, 8000);
-    await beat("g2-missing", async () => { await pointLine("tools/call  isError=true"); }, 7000);
-    await beat("g2-doctor", async () => { await term("show", 10); await wait(500); await pointLine("FAIL  api_key"); await pointLine("exit code 1"); }, 8000);
+    const only = (a, z) => page.evaluate(([x, y]) => window.__term.only(x, y), [a, z]);
+    await beat("g2-terminal", async () => { await terminal("mcp"); await only(0, 1); await wait(900); await pointLine('"sha256": "sha256:'); }, 7000);
+    await beat("g2-hash", async () => { await only(2, 4); await wait(700); await pointLine("match: tavonel-mcp.mjs"); }, 6000);
+    await beat("g2-version", async () => { await only(5, 6); await wait(500); await pointLine("tavonel-mcp 2026"); await pointLine("no TAVONEL_"); }, 6500);
+    await beat("g2-tools", async () => { await only(7, 8); await wait(600); await pointLine("tool        list_sources"); await pointLine("tool        download_package"); }, 7000);
+    await beat("g2-missing", async () => { await pointLine("tools/call  isError=true"); }, 5500);
+    await beat("g2-doctor", async () => { await only(9, 9); await wait(500); await pointLine("FAIL  api_key"); await pointLine("exit code 1"); }, 6000);
     await beat("g2-config", async () => {
-      await page.goto(`${SITE}/docs/mcp`, { waitUntil: "load", timeout: 90_000 });
+      await goto(`${SITE}/docs/mcp`, { waitUntil: "load", timeout: 90_000 });
       await point(page.getByRole("heading", { name: "Registering it with a client" }), { block: "start" });
-      await point(page.locator("pre", { hasText: '"mcpServers"' }).first());
       await point(page.locator("pre", { hasText: '"mcpServers"' }).getByText("tvnl_live_...", { exact: false }).first());
-    });
-    await beat("g2-keynote", async () => {
-      // A hidden summary list item on /docs/mcp carries the same sentence (live, 2026-11-09).
-      await point(page.getByText("The key lives in the client's env block", { exact: false }).filter({ visible: true }).first());
-    });
-    await beat("g2-desktop", async () => {
-      await point(page.getByRole("heading", { name: "Registering it with a client" }), { block: "start" });
     });
     await beat("g2-table", async () => {
       await point(page.getByRole("heading", { name: "The tools it exposes" }), { block: "start" });
+      await point(page.locator("table").first());
+    });
+    await beat("g2-nowrite", async () => {
+      await point(page.getByRole("heading", { name: "The tools it deliberately does not offer" }), { block: "start" });
       await point(page.getByText("There is no write tool and there is no activation tool.", { exact: false }));
     });
-    await beat("g2-end", async () => {
-      await page.goto(`${SITE}/developers`, { waitUntil: "load", timeout: 90_000 });
-      await point(page.getByText("Compiling your own sources is set up with us rather than enabled by a plan purchase.", { exact: false }).filter({ visible: true }).first());
+    await beat("g2-search", async () => {
+      await point(page.getByRole("heading", { name: "Search and fetch", exact: true }), { block: "start" });
+      await point(page.getByText("Where the operator has enabled them", { exact: false }).first());
     });
   },
 
@@ -311,7 +320,7 @@ const GUIDES = {
       return item;
     };
     await beat("g3-open", async () => {
-      await page.goto(`${SITE}/api`, { waitUntil: "load", timeout: 90_000 });
+      await goto(`${SITE}/api`, { waitUntil: "load", timeout: 90_000 });
       const consent = page.getByRole("button", { name: "No thanks" });
       await consent.waitFor({ state: "visible", timeout: 20_000 }).then(() => click(consent, { block: "end" }), () => {});
       await point(page.getByRole("heading", { name: "Try it, with no key" }), { block: "start" });
@@ -387,7 +396,7 @@ const GUIDES = {
       await cursorTo(box.x + 24, box.y + box.height / 2);
     }, 10000);
     await beat("g3-end", async () => {
-      await page.goto(`${SITE}/docs/quickstart`, { waitUntil: "load", timeout: 90_000 });
+      await goto(`${SITE}/docs/quickstart`, { waitUntil: "load", timeout: 90_000 });
       await point(page.getByText("A finished Compiled World is open to read in full today", { exact: false }).filter({ visible: true }).first());
     });
   },
@@ -401,7 +410,8 @@ try {
   failure = error;
 }
 const end = clock();
-const video = page.video();
+await cdp.send("Page.stopScreencast").catch(() => {});
+await Promise.all(writes);
 await context.close();
 await browser.close();
 if (failure) {
@@ -409,11 +419,11 @@ if (failure) {
   console.error(`FAILED at beat ${beats.at(-1)?.id}: ${failure.message}`);
   process.exit(1);
 }
-const webm = join(RAW, `${GUIDE}-${VARIANT}.webm`);
-renameSync(await video.path(), webm);
-rmSync(tmp, { recursive: true, force: true });
 
-const cues = beats.map((b, i) => ({ ...b, end: i + 1 < beats.length ? beats[i + 1].start : end }));
+// The film starts at the first beat: whatever came before (page load, settle) is not in it.
+const shift = beats[0].start;
+const cues = beats.map((b, i) => ({ ...b, start: b.start - shift, end: (i + 1 < beats.length ? beats[i + 1].start : end) - shift }));
+const frames = stamps.map((x) => ({ file: x.file, at: x.at / 1000 - shift }));
 const stamp = (s) => {
   const ms = Math.round(s * 1000);
   const mm = String(Math.floor(ms / 60000)).padStart(2, "0");
@@ -426,6 +436,7 @@ writeFileSync(join(RAW, `${GUIDE}-${VARIANT}.en.vtt`), vtt("en"));
 writeFileSync(join(RAW, `${GUIDE}-${VARIANT}.ko.vtt`), vtt("ko"));
 writeFileSync(
   join(RAW, `${GUIDE}-${VARIANT}.beats.json`),
-  `${JSON.stringify({ guide: GUIDE, variant: VARIANT, viewport: V.viewport, deviceScaleFactor: V.deviceScaleFactor, site: SITE, startedAt, endSeconds: end, playwright: playwrightVersion, readMsPerChar: READ_MS_PER_CHAR, cues }, null, 2)}\n`,
+  `${JSON.stringify({ guide: GUIDE, variant: VARIANT, viewport: V.viewport, deviceScaleFactor: V.deviceScaleFactor, frame: FRAME, site: SITE, startedAt, endSeconds: end - shift, playwright: playwrightVersion, readMsPerChar: READ_MS_PER_CHAR, frames, cues }, null, 2)}
+`,
 );
-console.log(`${GUIDE}-${VARIANT}: ${end.toFixed(1)} s, ${beats.length} cues -> ${webm}`);
+console.log(`${GUIDE}-${VARIANT}: ${(end - shift).toFixed(1)} s, ${beats.length} cues, ${frames.length} frames -> ${FRAMES}`);

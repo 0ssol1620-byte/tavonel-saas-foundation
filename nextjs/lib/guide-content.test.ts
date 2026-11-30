@@ -34,7 +34,7 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-const { GuideMedia, guideVideoReady, vttCueText } = await import("../components/guide/guide-media");
+const { GUIDE_VIDEO_SIZE, GuideMedia, guideVideoReady, vttCueText } = await import("../components/guide/guide-media");
 const { default: EnglishGuide } = await import("../app/guide/page");
 const { GuidePage } = await import("../components/guide/guide-page");
 /* /ko/guide answers 308 to /guide; the Korean chapter text is still rendered through the component it was rendered by. */
@@ -394,6 +394,41 @@ describe("the recordings", () => {
   });
 
   /*
+    UI-H (2026-11-30). The player's width/height attributes are the takes' real size, the picture keeps
+    the player's aspect ratio (so no layout shift and no stretch), a take is H.264 High in a 30 fps
+    constant rate, and the transcript under the player is the caption file's own text.
+  */
+  it("pins each take's pixel size, aspect ratio and codec string in the manifest", () => {
+    const root = join(nextjs, "public", "guide");
+    const manifest = JSON.parse(readFileSync(join(root, "manifest.json"), "utf8")) as { files: { file: string; width?: number; height?: number; codec?: string; durationSeconds?: number }[] };
+    for (const video of GUIDE_VIDEOS) {
+      for (const variant of GUIDE_VIDEO_VARIANTS) {
+        const take = manifest.files.find((entry) => entry.file === `${video}-${variant}.mp4`);
+        expect(take, `${video}-${variant}`).toBeDefined();
+        const size = GUIDE_VIDEO_SIZE[variant];
+        expect({ width: take?.width, height: take?.height }, `${video}-${variant}`).toEqual(size);
+        const [aw, ah] = variant === "desktop" ? [1280, 800] : [390, 844];
+        expect(Math.abs(size.width / size.height - aw / ah)).toBeLessThan(0.002);
+        expect(take?.codec, `${video}-${variant}`).toMatch(/^H.264 High (libx264 crf d+), yuv420p, 30 fps, no audio$/);
+        expect(statSync(join(root, `${video}-${variant}.mp4`)).size, `${video}-${variant}`).toBeLessThanOrEqual(3_000_000);
+      }
+    }
+  });
+
+  it("keeps the caption file and the transcript beside the player one text", () => {
+    const root = join(nextjs, "public", "guide");
+    for (const video of GUIDE_VIDEOS) {
+      for (const lang of ["en", "ko"] as const) {
+        const desktop = vttCueText(readFileSync(join(root, guideVideoFiles(video, "desktop")[lang]), "utf8"));
+        const phone = vttCueText(readFileSync(join(root, guideVideoFiles(video, "phone")[lang]), "utf8"));
+        // The two takes are timed apart but say the same thing in the same order.
+        expect(phone, `${video} ${lang}`).toEqual(desktop);
+        for (const line of desktop) expect(line, `${video} ${lang}`).not.toMatch(/d/);
+      }
+    }
+  });
+
+  /*
     FOLLOW-UPS review NB-2 (2026-10-19). The first recording line spoke for every take -- live tavonel.com, no fixture build --
     while guide-2's two takes came from a local production build of PR #168 in the fixture environment. A take recorded
     anywhere else carries `recordedFrom`, and the first line names its video as the exception.
@@ -453,7 +488,8 @@ describe("the recordings", () => {
         expect(videos).toHaveLength(2);
         for (const tag of videos) {
           expect(tag).toContain("controls");
-          expect(tag).toContain('preload="none"');
+          expect(tag).toContain('preload="metadata"');
+          expect(tag).toMatch(/ width="(1920|780)" height="(1200|1688)"/);
           expect(tag).not.toMatch(/autoplay|\bloop\b|\bmuted\b/i);
           expect(tag).toMatch(/ poster="[/]guide[/]guide-2-mcp-(desktop|phone)[.]jpg"/);
         }

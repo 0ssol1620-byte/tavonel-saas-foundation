@@ -24,7 +24,8 @@ const INIT = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolV
 const INITIALIZED = '{"jsonrpc":"2.0","method":"notifications/initialized"}';
 const LIST = '{"jsonrpc":"2.0","id":2,"method":"tools/list"}';
 const CALL = '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_worlds","arguments":{}}}';
-const FILTER = String.raw`node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{for(const m of s.trim().split("\n").map(l=>JSON.parse(l))){if(m.result&&m.result.serverInfo)console.log("initialize  "+m.result.serverInfo.name+" "+m.result.serverInfo.version);if(m.result&&m.result.tools)for(const t of m.result.tools)console.log("tool        "+t.name);if(m.result&&m.result.content)console.log("tools/call  isError="+m.result.isError+"  "+m.result.content.map(c=>c.text).join(" "));if(m.error)console.log("error       "+JSON.stringify(m.error))}})'`;
+// One short filter, so the command fits on screen: server name, tool names, and the refusal text of the call.
+const FILTER = String.raw`node -e 'for(const l of require("fs").readFileSync(0,"utf8").trim().split("\n")){const m=JSON.parse(l);if(m.result?.serverInfo)console.log("initialize  "+m.result.serverInfo.name);(m.result?.tools??[]).forEach(t=>console.log("tool        "+t.name));if(m.result?.content)console.log("tools/call  isError="+m.result.isError+"  "+m.result.content[0].text)}'`;
 const pinCheck = (file, key) =>
   String.raw`test "sha256:$(sha256sum ${file} | cut -d' ' -f1)" = "$(node -p "require('./channel.json').assets.${key}.sha256")" && echo "match: ${file} = channel.json assets.${key}.sha256"`;
 
@@ -38,7 +39,6 @@ const SESSIONS = {
     "node tavonel-mcp.mjs --version",
     String.raw`env | grep '^TAVONEL_' || echo "no TAVONEL_ variable is set in this shell"`,
     String.raw`printf '%s\n' '` + `${INIT}' '${INITIALIZED}' '${LIST}' '${CALL}' > requests.jsonl`,
-    "node tavonel-mcp.mjs < requests.jsonl",
     `node tavonel-mcp.mjs < requests.jsonl | ${FILTER}`,
     String.raw`node tavonel-mcp.mjs --doctor; echo "exit code $?"`,
   ],

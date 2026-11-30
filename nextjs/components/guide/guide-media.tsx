@@ -19,6 +19,17 @@ import styles from "./guide-media.module.css";
 const GUIDE_PUBLIC = join(process.cwd(), "public", "guide");
 
 /*
+  The pixel size of each take, so the browser reserves the box before the poster arrives. The picture is
+  1920x1080 / 780x1280 plus an empty caption bar below it (scripts/guide/encode-guides.mjs), so a WebVTT
+  cue is drawn over the bar and not over the UI. lib/guide-content.test.ts checks these numbers against
+  public/guide/manifest.json.
+*/
+export const GUIDE_VIDEO_SIZE = {
+  desktop: { width: 1920, height: 1200 },
+  phone: { width: 780, height: 1688 },
+} as const;
+
+/*
   A recording renders only when every file of both takes is in `public/guide/`. The files are
   committed (MOUNT) and pinned by `public/guide/manifest.json`, so a missing one is a broken
   delivery, not a recording still to come: the player throws, which fails the static render of
@@ -61,8 +72,13 @@ export function vttCueText(vtt: string): string[] {
   no poster and no frame as a black box over its own background (EN-1 QA, chrome-variants.png).
   The price is that both takes' posters are fetched, the hidden one included.
 
-  No `autoplay`, no `loop`, `preload="none"`: nothing moves or downloads until the reader presses
-  play, which is also the whole of the reduced-motion rule here -- there is no motion to reduce.
+  No `autoplay`, no `loop`: nothing moves until the reader presses play, which is also the whole of the
+  reduced-motion rule here -- there is no motion to reduce. `preload="metadata"` fetches the head of each
+  take (faststart, so the duration and the caption tracks are ready); the picture is the poster until
+  play. The takes carry no audio track, so there is no `muted` attribute to set. The takes have no voice
+  either, so the track of the page's language stays `default` (the captions are the narration) and is
+  drawn over the empty bar the take reserves for it; the CC control switches it off and the other
+  language on. The transcript below is the same text.
 */
 export function GuideMedia({ block, language, root = GUIDE_PUBLIC }: { block: GuideMediaBlock; language: GuideLanguage; root?: string }) {
   if (!guideVideoReady(block.video, root)) {
@@ -82,7 +98,9 @@ export function GuideMedia({ block, language, root = GUIDE_PUBLIC }: { block: Gu
             key={variant}
             className={styles[variant]}
             controls
-            preload="none"
+            width={GUIDE_VIDEO_SIZE[variant].width}
+            height={GUIDE_VIDEO_SIZE[variant].height}
+            preload="metadata"
             playsInline
             aria-labelledby={titleId}
             poster={`/guide/${files.poster}`}
