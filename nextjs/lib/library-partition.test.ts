@@ -90,6 +90,12 @@ describe("ledger identity", () => {
     expect(a.partitions.every((p) => /^sha256:[0-9a-f]{64}$/.test(p.id))).toBe(true);
   });
 
+  it("identical content at different offsets gets different ids", () => {
+    const ledger = createLedger("x", "same words here. ".repeat(300), 170);
+    expect(ledger.partitions.length).toBeGreaterThan(20);
+    expect(new Set(ledger.partitions.map((p) => p.id)).size).toBe(ledger.partitions.length);
+  });
+
   it("the ledger holds no text and survives a JSON round trip unchanged", () => {
     const ledger = createLedger("doc-a", smallText(), 1000);
     expect(json(ledger)).not.toContain("Agreement");
@@ -214,6 +220,18 @@ describe("explicit held and unknown, never a silent skip", () => {
     const result = aggregateDocument(run.ledgers[0]!);
     expect(result).toMatchObject({ status: "held", reason: "source_changed", acceptedLabels: [] });
     expect(run.ledgers[0]!.partitions.every((p) => p.status === "held" && p.hits === null)).toBe(true);
+  });
+
+  it("a different text of the same length is also detected (the digest, not just the length)", async () => {
+    const other = text.slice(0, -1) + (text.endsWith("x") ? "y" : "x");
+    expect(other.length).toBe(text.length);
+    const run = await runPartitioned([createLedger("d", text, 1000)], getTextOf({ d: other }), {});
+    expect(aggregateDocument(run.ledgers[0]!)).toMatchObject({ status: "held", reason: "source_changed" });
+  });
+
+  it("a text that cannot be fetched is held as source_unavailable", async () => {
+    const run = await runPartitioned([createLedger("d", text, 1000)], () => { throw new Error("gone"); }, {});
+    expect(aggregateDocument(run.ledgers[0]!)).toMatchObject({ status: "held", reason: "source_unavailable" });
   });
 
   it("no text and no evidence are explicit unknown with their reason", async () => {
