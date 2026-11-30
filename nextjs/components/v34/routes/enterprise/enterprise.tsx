@@ -54,6 +54,7 @@ export function EnterpriseBody() {
     <>
       <Hero
         variant="split"
+        surface="green"
         eyebrow={HERO.eyebrow}
         title={route.heading}
         lead={route.description}
