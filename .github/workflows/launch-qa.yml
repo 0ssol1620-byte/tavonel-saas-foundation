@@ -124,16 +124,33 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # The aggregate. Its job id and display name are what the Launch gate, the runbooks and the release row cite, so both stay
+  # as they were; the work moved to product-qa-shard below (WO-CI-PAR). `if: always()` plus the explicit success test means a
+  # failed, cancelled or skipped shard fails this job, and so the Launch gate: it never passes because a shard did not run.
   product-qa:
-    needs: preflight
     name: Product QA (widths + reduced motion + audit)
+    if: always()
+    needs: [product-qa-shard]
     runs-on: ubuntu-latest
-    # 45, not 30. The three audit projects added below are 90 tests that walk every public route
-    # at seven widths and measure contrast, 200% zoom, dialog focus, failure states, cross-tenant
-    # refusals and compile resume. Measured at 2m15s with three workers against a warm production
-    # build; the extra headroom is for a two-worker runner and a cold build, not for a job that is
-    # allowed to get slower.
-    timeout-minutes: 45
+    steps:
+      - name: Require every Product QA shard
+        run: test "${{ needs.product-qa-shard.result }}" = "success"
+
+  # The Playwright run that was one 39-minute step, split into six `--shard=i/6` legs (measured on main ef8e2ccc: 4,491 tests,
+  # 66.9 minutes of test time on two workers). Each leg builds its own production bundle in parallel, so the build is not on the
+  # critical path twice. The shard list is a complete partition: repair-scope.mjs refuses an external check claim unless the
+  # matrix is exactly 1..N and the step's `--shard=${{matrix.shard}}/N` names the same N, so dropping a leg is a red check.
+  product-qa-shard:
+    needs: preflight
+    name: Product QA shard ${{ matrix.shard }}/6
+    runs-on: ubuntu-latest
+    # 45 before sharding, for one job running every test. A shard runs a sixth of them: about 5 minutes of setup and build plus
+    # the tests. 30 is headroom for a slow runner and a cold build, not a budget to grow into.
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
     defaults:
       run:
         working-directory: nextjs
@@ -205,7 +222,7 @@ jobs:
           pnpm exec playwright install --with-deps --only-shell chromium webkit
           # Drop archives the mirror no longer serves, so a restored cache does not grow every image.
           sudo apt-get autoclean -qq
-      # One command, seven projects, one build.
+      # One command, seven projects, one build per shard.
       #
       # The webServer in playwright.config.ts runs `pnpm exec next build && pnpm start` with
       # `reuseExistingServer: false`, so every separate `playwright test` invocation pays for
@@ -223,6 +240,7 @@ jobs:
           pnpm exec playwright test
           --project=1440 --project=390 --project=360 --project=reduced-motion
           --project=audit --project=audit-768 --project=audit-1280
+          --shard=${{matrix.shard}}/6
       # Phase 4 follow-ups (f), the RSC-leak probe. PR #157 found a scoring machine's absolute path, OS user name
       # included, in the /benchmarks HTML and again in its RSC payload, where no browser check can see it. The probe reads
       # every prerendered HTML document and RSC payload that the step above built under .next (the fixture env of
@@ -235,7 +253,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: product-qa
+          name: product-qa-${{ matrix.shard }}
           path: |
             nextjs/playwright-report
             nextjs/test-results
@@ -339,11 +357,30 @@ jobs:
   # 4-vCPU runner): build 7m21s, the self-test and matrix invocation 13m07s (391 tests), the held check 2s.
   # About 21 minutes of work plus install; 50 is that doubled for a slower runner and a cold build, rounded
   # up. It is not a budget to grow into: a run past it is a regression to find, not a number to raise.
+  #
+  # Sharded in three (WO-CI-PAR): the single invocation was 465 tests and about 18 minutes on two workers, the longest job after
+  # Product QA. Each leg builds and serves for itself and runs a third of the tests; the receipt is therefore three partial
+  # receipt.json files, one per leg (artifacts v34-matrix-1..3), whose entries together are the one the whole run used to write.
+  # The held-route check (a single test) runs in every leg. The aggregate below keeps this job's id and display name.
   v34-matrix:
-    needs: preflight
     name: V34 matrix (chromium, drawer pass)
+    if: always()
+    needs: [v34-matrix-shard]
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    steps:
+      - name: Require every V34 matrix shard
+        run: test "${{ needs.v34-matrix-shard.result }}" = "success"
+
+  v34-matrix-shard:
+    needs: preflight
+    name: V34 matrix shard ${{ matrix.shard }}/3
+    runs-on: ubuntu-latest
+    # 50 before sharding (one job running every test); a leg is a third of the tests plus the build and two servers. 35 is headroom, not a budget.
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     defaults:
       run:
         working-directory: nextjs
@@ -406,7 +443,7 @@ jobs:
           V34_RELEASE: live
           V34_WIDTHS: 390,412,1440
           V34_QA_OUT: v34-qa-out/qa
-        run: pnpm exec playwright test --project=v34-selftest --project=v34-chromium --retries=0
+        run: pnpm exec playwright test --project=v34-selftest --project=v34-chromium --retries=0 --shard=${{matrix.shard}}/3
       # Runs even when the matrix failed, so a held route that renders in production is never hidden behind it.
       # Its own output and report folders: a second invocation empties the first one's test-results.
       - name: Held routes answer 404 on the server without V34_SHOW_HELD
@@ -425,7 +462,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: v34-matrix
+          name: v34-matrix-${{ matrix.shard }}
           path: |
             nextjs/v34-qa-out
             nextjs/playwright-report

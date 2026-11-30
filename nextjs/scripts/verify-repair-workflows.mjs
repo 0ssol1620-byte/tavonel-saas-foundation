@@ -128,6 +128,29 @@ for (const full of [
     assert(gate.includes(`\n          test "\${{ needs.${job}.result }}" = "success"\n`), `Launch gate no longer checks needs.${job}.result`);
   }
 }
+// WO-CI-PAR: Product QA (six legs) and the V34 matrix (three) run as \`--shard=i/N\` legs. The job ids and display names the Launch gate, the
+// runbooks and the release row cite stay on the aggregate jobs, which fail unless every leg succeeded (\`if: always()\` and an explicit
+// success test: a cancelled, skipped or missing leg is not success). The shard list is the complete partition 1..N and the step's
+// \`--shard=\${{matrix.shard}}/N\` names the same N; repair-scope.mjs reads both together before it accepts an external check claim.
+// No leg may continue on error, and no step adds retries beyond the config's own.
+{
+  const jobText = id => {
+    const start = launch.indexOf('\n  ' + id + ':\n');
+    assert(start >= 0 && launch.indexOf('\n  ' + id + ':\n', start + 1) < 0, 'Launch QA job ' + id + ' must appear exactly once');
+    const rest = launch.slice(start + 1), end = rest.slice(1).search(/\n  [A-Za-z0-9_-]+:\n/);
+    return end < 0 ? rest : rest.slice(0, end + 1);
+  };
+  assert(!/continue-on-error/.test(launch), 'Launch QA must not continue on error in any job or step');
+  for (const [aggregate, shard, total, display] of [['product-qa', 'product-qa-shard', 6, 'Product QA (widths + reduced motion + audit)'], ['v34-matrix', 'v34-matrix-shard', 3, 'V34 matrix (chromium, drawer pass)']]) {
+    const gateText = jobText(aggregate), legText = jobText(shard), legs = Array.from({ length: total }, (_, index) => index + 1).join(', ');
+    assert(gateText.includes('\n    name: ' + display + '\n') && gateText.includes('\n    if: always()\n') && gateText.includes('\n    needs: [' + shard + ']\n')
+      && gateText.includes('\n        run: test "\${{ needs.' + shard + '.result }}" = "success"\n') && (gateText.match(/\n\s+run:/g) ?? []).length === 1 && !/\n\s+uses:/.test(gateText),
+    'Launch QA ' + aggregate + ' must stay the aggregate of ' + shard + ': its name, if: always(), needs and the one success test');
+    assert(legText.includes('\n    strategy:\n      fail-fast: false\n      matrix:\n        shard: [' + legs + ']\n') && legText.includes('\n    name: ' + (aggregate === 'product-qa' ? 'Product QA' : 'V34 matrix') + ' shard \${{ matrix.shard }}/' + total + '\n')
+      && legText.includes('--shard=\${{matrix.shard}}/' + total) && (legText.match(/--shard=/g) ?? []).length === 1 && !legText.includes('\n    if:'),
+    'Launch QA ' + shard + ' must be the complete shard list 1..' + total + ' (fail-fast false), its step must name the same count, and the leg must not be conditional');
+  }
+}
 // WO-CI-39: every Playwright install in Launch QA restores the browsers and apt's archives first and keeps apt's downloads in the
 // cached directory. browser-qa and lighthouse installed uncached until this pin. On run 44245837641, webkit's uncached apt download
 // ran until the 20-minute job timeout cancelled the job, and the job had to be re-run.
@@ -135,7 +158,7 @@ for (const full of [
   const jobs = launch.slice(launch.indexOf('\njobs:\n') + 1).split(/\n(?=  [A-Za-z0-9_-]+:\n)/).slice(1).map(text => ({ name: text.slice(2, text.indexOf(':')), text }));
   // Any line outside a comment that runs `playwright install`, however it is spelled (pnpm exec, npx, a `- run:` line).
   const install = /\n[ -]*(?:run: )?[^\n#]*\bplaywright install\b/g, installing = jobs.filter(job => job.text.match(install));
-  for (const name of ['browser-qa', 'product-qa', 'lighthouse', 'v34-matrix']) assert(installing.some(job => job.name === name), `Launch QA ${name} no longer installs Playwright browsers where this pin reads it`);
+  for (const name of ['browser-qa', 'product-qa-shard', 'lighthouse', 'v34-matrix-shard']) assert(installing.some(job => job.name === name), `Launch QA ${name} no longer installs Playwright browsers where this pin reads it`);
   for (const { name, text } of installing) {
     const restore = text.indexOf('\n        uses: actions/cache@v4\n'), keep = text.indexOf('APT::Keep-Downloaded-Packages "true"');
     const cached = restore >= 0 ? text.slice(restore, text.indexOf('\n      - ', restore + 1)) : '';
