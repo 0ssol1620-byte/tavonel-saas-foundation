@@ -409,7 +409,7 @@ describe("the recordings", () => {
         expect({ width: take?.width, height: take?.height }, `${video}-${variant}`).toEqual(size);
         const [aw, ah] = variant === "desktop" ? [1280, 800] : [390, 844];
         expect(Math.abs(size.width / size.height - aw / ah)).toBeLessThan(0.002);
-        expect(take?.codec, `${video}-${variant}`).toMatch(/^H.264 High (libx264 crf d+), yuv420p, 30 fps, no audio$/);
+        expect(take?.codec, `${video}-${variant}`).toMatch(/^H\.264 High \(libx264 crf \d+\), yuv420p, 30 fps, no audio$/);
         expect(statSync(join(root, `${video}-${variant}.mp4`)).size, `${video}-${variant}`).toBeLessThanOrEqual(3_000_000);
       }
     }
@@ -423,7 +423,7 @@ describe("the recordings", () => {
         const phone = vttCueText(readFileSync(join(root, guideVideoFiles(video, "phone")[lang]), "utf8"));
         // The two takes are timed apart but say the same thing in the same order.
         expect(phone, `${video} ${lang}`).toEqual(desktop);
-        for (const line of desktop) expect(line, `${video} ${lang}`).not.toMatch(/d/);
+        for (const line of desktop) expect(line, `${video} ${lang}`).not.toMatch(/\d/);
       }
     }
   });

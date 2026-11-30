@@ -177,10 +177,13 @@ async function beat(id, action, minMs = 0) {
 
 const GUIDES = {
   async "guide-1-explore"() {
+    // Load and wait for the notice before the first beat (cut from the film); the beat declines it on camera.
+    await goto(`${SITE}/explore`, { waitUntil: "load", timeout: 90_000 });
+    await page.mouse.wheel(0, 240);
+    // The notice reveals itself after a delay or a scroll (components/marketing-consent.tsx CONSENT_REVEAL).
+    await page.getByRole("button", { name: "No thanks" }).waitFor({ state: "visible", timeout: 20_000 });
+    await scrollTop();
     await beat("g1-consent", async () => {
-      await goto(`${SITE}/explore`, { waitUntil: "load", timeout: 90_000 });
-      // The notice reveals itself after a delay or a scroll (components/marketing-consent.tsx CONSENT_REVEAL).
-      await page.getByRole("button", { name: "No thanks" }).waitFor({ state: "visible", timeout: 20_000 });
       await click(page.getByRole("button", { name: "No thanks" }), { block: "end" });
     });
     await beat("g1-open", async () => {
@@ -239,29 +242,13 @@ const GUIDES = {
       await point(page.getByText("Unchanged object identities", { exact: true }));
     });
     await beat("g1-noregion", async () => {
-      await point(page.getByText("1 page carries no region, so nothing in this World stands on it.", { exact: false }).first());
+      await point(page.getByText("A page with no region carries nothing in this World.", { exact: false }).first());
     });
-    await beat("g1-evidence", async () => {
-      await click(page.locator("footer").getByRole("link", { name: "Evidence", exact: true }));
-      await page.waitForURL(/\/evidence$/, { timeout: 45_000 });
-      await wait(1200);
-      await point(page.getByText("One page, and every region a World read from it"), { block: "start" });
-    });
-    await beat("g1-locator", async () => {
-      await point(page.getByText(/bbox [\d,]+ \(per mille\)/).first());
-    });
-    await beat("g1-back", async () => {
-      await click(page.getByRole("link", { name: "Open this region in Explore" }).first());
-      await page.waitForURL(/\/explore/, { timeout: 45_000 });
-      await wait(1500);
-      await point(page.locator('[data-original-source][data-render-state="ready"] [data-original-region]').first());
-    });
+    // 2026-11-30: the V34 /evidence page is a different page (no 'Open this region in Explore' link, new headings), so the
+    // old closing beats g1-evidence, g1-locator and g1-back are not filmed; the guide ends on the open sample World.
     await beat("g1-end", async () => {
       await scrollTop();
-      await click(page.getByRole("link", { name: "TAVONEL" }).first());
-      await page.waitForURL(`${SITE}/`, { timeout: 45_000 });
-      await wait(1200);
-      await point(page.getByText("A finished Compiled World is open to read in full today", { exact: false }).filter({ visible: true }).first());
+      await point(page.getByText("The annual World, and the same World after"));
     });
   },
 
@@ -321,10 +308,13 @@ const GUIDES = {
       await wait(900);
       return item;
     };
+    await goto(`${SITE}/api`, { waitUntil: "load", timeout: 90_000 });
+    await page.mouse.wheel(0, 240);
+    const consent = page.getByRole("button", { name: "No thanks" });
+    const notice = await consent.waitFor({ state: "visible", timeout: 20_000 }).then(() => true, () => false);
+    await scrollTop();
     await beat("g3-open", async () => {
-      await goto(`${SITE}/api`, { waitUntil: "load", timeout: 90_000 });
-      const consent = page.getByRole("button", { name: "No thanks" });
-      await consent.waitFor({ state: "visible", timeout: 20_000 }).then(() => click(consent, { block: "end" }), () => {});
+      if (notice) await click(consent, { block: "end" });
       await point(page.getByRole("heading", { name: "Try it, with no key" }), { block: "start" });
     });
     await beat("g3-capabilities", async () => {
@@ -399,7 +389,7 @@ const GUIDES = {
     }, 10000);
     await beat("g3-end", async () => {
       await goto(`${SITE}/docs/quickstart`, { waitUntil: "load", timeout: 90_000 });
-      await point(page.getByText("A finished Compiled World is open to read in full today", { exact: false }).filter({ visible: true }).first());
+      await point(page.getByText("the completed public Compiled World is readable in full right now", { exact: false }).filter({ visible: true }).first());
     });
   },
 };

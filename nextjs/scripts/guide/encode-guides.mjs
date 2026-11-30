@@ -47,9 +47,9 @@ const POSTER_MAX = 140 * 1024;
 const FPS = 30;
 const BAR_COLOR = "0x0d0f12";
 const GUIDES = {
-  "guide-1-explore": { window: [100, 120], poster: "g1-region" },
+  "guide-1-explore": { window: [70, 120], poster: "g1-passage" },
   "guide-2-mcp": { window: [60, 100], poster: "g2-config" },
-  "guide-3-api": { window: [100, 120], poster: "g3-compare" },
+  "guide-3-api": { window: [90, 120], poster: "g3-compare" },
 };
 const VARIANTS = {
   desktop: { crf: 20, aspect: [1280, 800], max: DESKTOP_MAX },
