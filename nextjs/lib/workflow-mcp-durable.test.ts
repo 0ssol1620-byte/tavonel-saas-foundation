@@ -6,7 +6,7 @@ import { createJobAuthority, storeApproval } from "./compile-job-v35";
 import { applyAuditRateUp, makeDurableStack, postgrestOver, type DurableStack } from "./workflow-mcp-durable-testkit";
 import { call, principal, structured, OTHER_USER, DOC_A, DOC_B, KEY } from "./workflow-mcp-testkit";
 import { handleWorkflowRpc } from "./workflow-mcp-tools";
-import { createDurableState, createPostgrestRpc } from "./workflow-mcp-durable";
+import { createDurableState, createPostgrestRpc, sha256Hex } from "./workflow-mcp-durable";
 import { sqlRpc, auditRateRpc } from "./workflow-mcp-durable-testkit";
 
 /*
@@ -294,6 +294,18 @@ describe("status and cancel through the ledger", () => {
     const status = structured(await handleWorkflowRpc(stack.deps, principal(), call("get_job_status", { job_id: accepted.job_id })));
     expect(status.data.v35_state).toBe("UNKNOWN");
     expect(status.data.charge).toMatchObject({ settlement: "unreconciled" });
+  });
+});
+
+describe("idempotency pins are accounted to the person who made the call (review LB07)", () => {
+  it("300 untied pins of one person, then one job request of that person: the person's pins are bounded by the ledger's eviction", async () => {
+    for (let i = 0; i < 300; i += 1) await stack.durable.idempotency.begin(`scope-${i}`, `sha256:${sha256Hex(`digest-${i}`)}`, 0, principal().userId);
+    const before = Object.values((await stack.audited()).state.clientKeys).filter((pin) => pin.principal === principal().userId).length;
+    expect(before).toBe(300);
+    await stack.requestCompile(await stack.planAndApprove({ cap: 20 }));
+    const pins = Object.values((await stack.audited()).state.clientKeys);
+    expect(pins.filter((pin) => pin.principal === principal().userId).length).toBeLessThanOrEqual(257);
+    expect(pins.filter((pin) => pin.principal !== principal().userId)).toEqual([]);
   });
 });
 

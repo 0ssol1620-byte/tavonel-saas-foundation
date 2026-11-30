@@ -14,6 +14,8 @@ import { createDurableState, createPostgrestRpc, type DurableRpc } from "./workf
 import { createMemoryRateLimiter } from "./workflow-mcp-ratelimit";
 import { handleWorkflowRpc, type WorkflowMcpDeps } from "./workflow-mcp-tools";
 import { KEY, USER, WS, DOC_A, DOC_B, call, principal, structured } from "./workflow-mcp-testkit";
+import { shortHandle } from "./document-names";
+import type { SourceCatalog } from "./workflow-mcp-sources";
 import { auditLedger } from "./compile-job-ledger-sql-audit";
 
 /*
@@ -104,7 +106,14 @@ export function storeBackedJobPort(store: FakeStore, state: { sourcesDenied?: "d
   };
 }
 
-export type DurableStackOptions = { via?: "direct" | "postgrest"; crashAt?: number; mode?: "before" | "after"; attempts?: number; noLimiter?: boolean };
+export type DurableStackOptions = { via?: "direct" | "postgrest"; crashAt?: number; mode?: "before" | "after"; attempts?: number; noLimiter?: boolean; sources?: SourceCatalog | null };
+
+/** A catalog that knows every id: one 1 KiB PDF upload each (the tests of the money path do not care what the sources are). */
+export const everySource: SourceCatalog = {
+  async describe(_workspaceKey, ids) {
+    return { ok: true, sources: ids.map((id) => ({ id, handle: shortHandle(id), origin: "upload" as const, provider: null, mimeType: "application/pdf", bytes: 1024, addedAt: "2026-11-29T10:00:00.000Z" })) };
+  },
+};
 
 /** Everything the MCP needs, on a real SQL ledger: the compile port, the approval service, the memory audit sink and a fake job store. */
 export async function makeDurableStack(db: PGlite, options: DurableStackOptions = {}) {
@@ -119,7 +128,7 @@ export async function makeDurableStack(db: PGlite, options: DurableStackOptions 
   const audit = createMemoryAuditSink();
   const limiter = createMemoryRateLimiter(now);
   const compile = createDurableCompile({ ledger: crashingLedger(durable.ledger, crasher), tombstones: durable.tombstones, store: store.port(crasher), jobs, now, connectorViewerEnabled: () => false });
-  const approvals = createApprovalService({ key: KEY, now, ledger: durable.ledger, tombstones: durable.tombstones, audit, limiter: options.noLimiter ? null : limiter, env: TEST_ENV });
+  const approvals = createApprovalService({ key: KEY, now, ledger: durable.ledger, tombstones: durable.tombstones, audit, limiter: options.noLimiter ? null : limiter, sources: options.sources === undefined ? everySource : options.sources, env: TEST_ENV });
   const deps: WorkflowMcpDeps = {
     key: KEY, now, jobs, idempotency: durable.idempotency, compile,
     approvals: { async reserve() { throw new Error("in-memory approvals must not be reached on the durable path"); }, async commit() { throw new Error("unreachable"); }, async release() { throw new Error("unreachable"); } },

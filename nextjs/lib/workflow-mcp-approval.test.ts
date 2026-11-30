@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
 import { Crasher, FakeStore, applyUp, openDb, resetLedger, sqlRpc } from "./compile-job-ledger-sql-testkit";
-import { applyAuditRateUp, auditRateRpc, makeDurableStack, storeBackedJobPort, type DurableStack } from "./workflow-mcp-durable-testkit";
+import { applyAuditRateUp, auditRateRpc, everySource, makeDurableStack, storeBackedJobPort, type DurableStack } from "./workflow-mcp-durable-testkit";
 import { buildWorkflowMcpRuntime } from "./workflow-mcp-runtime";
 import { DOC_A, DOC_B, KEY, ORIGIN, OTHER_USER, USER, WS, call, principal, setWorkflowMcpRuntimeForTests, structured } from "./workflow-mcp-testkit";
 import { handleWorkflowRpc } from "./workflow-mcp-tools";
@@ -56,6 +56,15 @@ describe("the approval service: what the person is shown", () => {
     }
     stack.advance(3600 * 1000 * 3);
     expect(await stack.approvals.describe(stack.session(), planId)).toMatchObject({ ok: false, status: 410, code: "PLAN_EXPIRED" });
+  });
+
+  it("a plan drafted in one workspace is no plan in another, even for the same person who belongs to both (review N10)", async () => {
+    const { createApprovalService } = await import("./workflow-mcp-approval");
+    const both = createApprovalService({ key: KEY, now: stack.now, ledger: stack.durable.ledger, tombstones: stack.durable.tombstones, sources: everySource, audit: createMemoryAuditSink(), limiter: null, env: { TAVONEL_WORKFLOW_MCP_COHORT: `${WS},pilot-beta` } });
+    const planned = structured(await handleWorkflowRpc(stack.deps, principal(), call("plan_knowledge_setup", { purpose: "Drafted in alpha", mode: "hosted", scope_handles: [DOC_A] })));
+    expect(await both.describe(stack.session(), planned.data.plan_id)).toMatchObject({ ok: true });
+    for (const answer of [await both.describe(stack.session({ workspaceKey: "pilot-beta" }), planned.data.plan_id)]) expect(answer).toMatchObject({ ok: false, status: 400, code: "PLAN_INVALID" });
+    expect(await approvalRows()).toHaveLength(0);
   });
 
   it("only an owner or admin on a paid plan inside the cohort may even look", async () => {
@@ -128,9 +137,9 @@ describe("the approval service: approving", () => {
   it("writes the audit record BEFORE the approval exists, and issues nothing when it cannot", async () => {
     const p = await plan();
     const { createApprovalService } = await import("./workflow-mcp-approval");
-    const failing = createApprovalService({ key: KEY, now: stack.now, ledger: stack.durable.ledger, tombstones: stack.durable.tombstones, env: { TAVONEL_WORKFLOW_MCP_COHORT: WS }, audit: { record: async () => { throw new Error("audit down"); } } });
+    const failing = createApprovalService({ key: KEY, now: stack.now, ledger: stack.durable.ledger, tombstones: stack.durable.tombstones, sources: everySource, env: { TAVONEL_WORKFLOW_MCP_COHORT: WS }, audit: { record: async () => { throw new Error("audit down"); } } });
     expect(await failing.approve(stack.session(), { planId: p.planId, costCapUnits: 20, ttlSeconds: 900, csrf: p.view.csrf })).toMatchObject({ ok: false, status: 503, code: "WORKFLOW_AUDIT_UNAVAILABLE" });
-    const none = createApprovalService({ key: KEY, now: stack.now, ledger: stack.durable.ledger, tombstones: stack.durable.tombstones, env: { TAVONEL_WORKFLOW_MCP_COHORT: WS }, audit: null });
+    const none = createApprovalService({ key: KEY, now: stack.now, ledger: stack.durable.ledger, tombstones: stack.durable.tombstones, sources: everySource, env: { TAVONEL_WORKFLOW_MCP_COHORT: WS }, audit: null });
     expect(await none.approve(stack.session(), { planId: p.planId, costCapUnits: 20, ttlSeconds: 900, csrf: p.view.csrf })).toMatchObject({ ok: false, status: 503 });
     expect(await approvalRows()).toHaveLength(0);
     const events = stack.audit.rows.map((r) => r.event);
@@ -190,14 +199,14 @@ describe("the approval service: rate limit and fail-closed", () => {
   it("the 21st action of a person in a minute is a 429 with Retry-After; a limiter that cannot answer is a 503", async () => {
     const limiter = createMemoryRateLimiter(stack.now);
     const { createApprovalService } = await import("./workflow-mcp-approval");
-    const service = createApprovalService({ key: KEY, now: stack.now, ledger: stack.durable.ledger, tombstones: stack.durable.tombstones, audit: createMemoryAuditSink(), limiter, env: { TAVONEL_WORKFLOW_MCP_COHORT: WS } });
+    const service = createApprovalService({ key: KEY, now: stack.now, ledger: stack.durable.ledger, tombstones: stack.durable.tombstones, sources: everySource, audit: createMemoryAuditSink(), limiter, env: { TAVONEL_WORKFLOW_MCP_COHORT: WS } });
     const statuses: Array<number | true> = [];
     for (let i = 0; i < 22; i += 1) { const out = await service.session(stack.session()); statuses.push(out.ok ? true : out.status); }
     expect(statuses.slice(0, 20).every((s) => s === true)).toBe(true);
     expect(statuses.slice(20)).toEqual([429, 429]);
     const last = await service.session(stack.session());
     expect(last).toMatchObject({ ok: false, status: 429, retryAfterSeconds: expect.any(Number) });
-    const broken = createApprovalService({ key: KEY, now: stack.now, ledger: stack.durable.ledger, tombstones: stack.durable.tombstones, audit: createMemoryAuditSink(), limiter: { consume: async () => { throw new Error("down"); } }, env: { TAVONEL_WORKFLOW_MCP_COHORT: WS } });
+    const broken = createApprovalService({ key: KEY, now: stack.now, ledger: stack.durable.ledger, tombstones: stack.durable.tombstones, sources: everySource, audit: createMemoryAuditSink(), limiter: { consume: async () => { throw new Error("down"); } }, env: { TAVONEL_WORKFLOW_MCP_COHORT: WS } });
     expect(await broken.session(stack.session())).toMatchObject({ ok: false, status: 503 });
   });
 });
@@ -245,7 +254,7 @@ describe("POST /api/approvals/workflow", () => {
         directory: { current: async () => ({ ok: true, active: true, role, authorizationRevision: 7 }) },
       },
       jobs: storeBackedJobPort(store), store: store.port(new Crasher()), connectorViewerEnabled: () => false,
-      audit: over.audit ?? audit, limiter: createMemoryRateLimiter(() => clock),
+      audit: over.audit ?? audit, limiter: createMemoryRateLimiter(() => clock), sources: everySource,
     }));
   };
   beforeEach(() => {

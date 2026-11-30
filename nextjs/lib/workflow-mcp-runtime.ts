@@ -7,6 +7,7 @@ import { readSupabaseAdminConfig, supabaseAdminRequest } from "./supabase-admin"
 import { authorizeFoundationSessionProduct } from "./self-service-trial";
 import { getWorkspaceMembership } from "./workspace-membership";
 import { createApprovalService, type ApprovalService } from "./workflow-mcp-approval";
+import { createSourceCatalog, type SourceCatalog } from "./workflow-mcp-sources";
 import { createSqlAuditSink, type AuditSink } from "./workflow-mcp-audit";
 import { createDurableCompile } from "./workflow-mcp-compile";
 import { createDurableState, createPostgrestRpc, type DurableRpc } from "./workflow-mcp-durable";
@@ -89,6 +90,8 @@ export type BuildRuntimeInput = {
   /** Default (undefined): the SQL sink / limiter over `rpc`. An explicit null is "none": every effect then refuses (audit) or answers 503 (limiter). */
   audit?: AuditSink | null;
   limiter?: RateLimiter | null;
+  /** What the approval screen may say about each bound source. Absent or null: the screen is not shown (no blind approval). Production passes the real intake tables. */
+  sources?: SourceCatalog | null;
 };
 
 /** The whole graph over one database port. Used by production (PostgREST) and by the tests (PGlite), so both run the same code. */
@@ -98,7 +101,7 @@ export function buildWorkflowMcpRuntime(input: BuildRuntimeInput): Exclude<Workf
   const audit = input.audit === undefined ? createSqlAuditSink(rpc) : input.audit;
   const limiter = input.limiter === undefined ? createSqlRateLimiter(rpc) : input.limiter;
   const compile = createDurableCompile({ ledger: durable.ledger, tombstones: durable.tombstones, store: input.store, jobs: input.jobs, now, connectorViewerEnabled: input.connectorViewerEnabled });
-  const approvals = createApprovalService({ key, now, ledger: durable.ledger, tombstones: durable.tombstones, audit, limiter, env: input.env });
+  const approvals = createApprovalService({ key, now, ledger: durable.ledger, tombstones: durable.tombstones, audit, limiter, sources: input.sources ?? null, env: input.env });
   const unreachable = async (): Promise<never> => { throw new Error("WORKFLOW_IN_MEMORY_APPROVALS_UNREACHABLE"); };
   return {
     key, approvals, audit, limiter,
@@ -130,6 +133,9 @@ export function getWorkflowMcpRuntime(): WorkflowMcpRuntime {
   const runtime = buildWorkflowMcpRuntime({
     key: workflowSealingKey(root), rpc, now: () => Date.now(), identity: liveIdentityDeps(), jobs: createCompileJobPort(), store: defaultJobStorePort,
     connectorViewerEnabled: googleDriveViewerLinkEnabled,
+    sources: createSourceCatalog(async (path, init) => {
+      try { return await supabaseAdminRequest(config, path, init); } catch { return null; }
+    }),
   });
   cached = { signature, runtime };
   return runtime;

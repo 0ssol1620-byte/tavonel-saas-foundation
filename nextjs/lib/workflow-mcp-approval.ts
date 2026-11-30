@@ -10,6 +10,7 @@ import { openPlan, type PlanClaims } from "./workflow-mcp-store";
 import type { RateLimiter } from "./workflow-mcp-ratelimit";
 import { WORKFLOW_RATE_CLASSES, bucketOf } from "./workflow-mcp-ratelimit";
 import type { TombstoneKind } from "./compile-job-ledger-sql";
+import type { SourceCatalog, SourceMeta } from "./workflow-mcp-sources";
 
 /*
   W35-03b (R6): the TRUSTED approval of an effectful workflow step. It happens only here, on a first-party page the signed-in person
@@ -52,6 +53,11 @@ export type ApprovalView = {
   quote: Quote; costCap: { min: number; max: number; suggested: number }; ttlSecondsOptions: readonly number[]; policyEpoch: number;
   workspaceKey: string; csrf: string;
   scopes: readonly WorkflowScope[];
+  /** What the person can recognise: one entry per bound source, in the plan's order, from the server's own records (never from the request). */
+  sources: SourceMeta[];
+  sourceSummary: { count: number; totalBytes: number; uploads: number; connectors: number };
+  /** "sha256:" + 12 hex of the quote digest, for a screen that shows the digest short. The full digest stays in `quote`. */
+  quoteDigestShort: string;
 };
 
 export type ApprovalDeps = {
@@ -60,6 +66,8 @@ export type ApprovalDeps = {
   ledger: LedgerPort;
   tombstones: { revoke(kind: TombstoneKind, refHash: string, reason: string, workspaceKey?: string | null): Promise<boolean> };
   audit: AuditSink | null;
+  /** The record of what each source is. undefined or null: the screen cannot be shown (no blind approval). */
+  sources?: SourceCatalog | null;
   limiter?: RateLimiter | null;
   env?: Readonly<Record<string, string | undefined>>;
 };
@@ -121,9 +129,18 @@ export function createApprovalService(deps: ApprovalDeps) {
       if (!plan.ok) return plan;
       const { claims } = plan;
       const quote = quoteFor(claims.pd, claims.d.length);
+      // The sources come from the sealed plan's own ids and the person's own workspace: nothing else in the request can name one.
+      const described = deps.sources ? await deps.sources.describe(session.workspaceKey, claims.d) : null;
+      if (!described || !described.ok || described.sources.length !== claims.d.length || described.sources.some((s, i) => s.id !== claims.d[i])) return fail(503, "SOURCE_DETAILS_UNAVAILABLE");
       return {
         ok: true,
         view: {
+          sources: described.sources,
+          sourceSummary: {
+            count: described.sources.length, totalBytes: described.sources.reduce((sum, s) => sum + s.bytes, 0),
+            uploads: described.sources.filter((s) => s.origin === "upload").length, connectors: described.sources.filter((s) => s.origin === "connector").length,
+          },
+          quoteDigestShort: quote.digest.slice(0, 19),
           planDigest: claims.pd, mode: claims.m, purpose: plan.purpose, sourceCount: claims.d.length, documentIds: [...claims.d],
           planExpiresAt: new Date(claims.exp * 1000).toISOString(), quote,
           costCap: { min: quote.units, max: quote.units * COST_CAP_MAX_MULTIPLE, suggested: quote.units },

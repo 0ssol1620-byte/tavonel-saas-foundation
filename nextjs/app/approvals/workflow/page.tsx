@@ -15,6 +15,7 @@ import "@/app/product-polish.css";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import Logomark from "@/components/logomark";
+import { recallDocumentNames, type DocumentNames } from "@/lib/document-names";
 import { WORKFLOW_APPROVAL_PATH } from "@/lib/workflow-mcp-paths";
 import { failureSentence } from "@/lib/workspace-failure-copy";
 
@@ -22,6 +23,9 @@ type View = {
   planDigest: string; mode: string; purpose: string; sourceCount: number; documentIds: string[]; planExpiresAt: string;
   quote: { id: string; digest: string; units: number; perDocument: number }; costCap: { min: number; max: number; suggested: number };
   ttlSecondsOptions: number[]; policyEpoch: number; workspaceKey: string; csrf: string; scopes: string[];
+  sources: Array<{ id: string; handle: string; origin: "upload" | "connector"; provider: string | null; mimeType: string; bytes: number; addedAt: string | null }>;
+  sourceSummary: { count: number; totalBytes: number; uploads: number; connectors: number };
+  quoteDigestShort: string;
 };
 type Issued = { approvalReceiptId: string; quoteId: string; quoteDigest: string; planDigest: string; expiresAt: string; costCapUnits: number };
 type Phase =
@@ -35,6 +39,8 @@ type Phase =
 
 const WRAP = { overflowWrap: "anywhere" } as const;
 const TTL_LABEL: Record<number, string> = { 300: "5 minutes", 900: "15 minutes", 3600: "1 hour" };
+const PROVIDER_LABEL: Record<string, string> = { google_drive: "Google Drive", dropbox: "Dropbox", microsoft_graph: "Microsoft 365" };
+const sizeLabel = (bytes: number) => (bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
 
 async function sessionToken() {
   const { getSupabaseBrowserClient } = await import("@/lib/supabase-browser");
@@ -61,6 +67,9 @@ export default function WorkflowApprovalPage() {
   const [cap, setCap] = useState(0);
   const [ttl, setTtl] = useState(900);
   const [receipt, setReceipt] = useState("");
+  // File names exist only in the browser that uploaded the file; the id they are looked up by comes from the server's view of the plan, never from the address.
+  const [names, setNames] = useState<DocumentNames>({});
+  useEffect(() => { setNames(recallDocumentNames()); }, []);
 
   const review = useCallback(async (id: string) => {
     setPhase({ kind: "working" });
@@ -141,11 +150,18 @@ export default function WorkflowApprovalPage() {
               <ul className="auth-facts">
                 <li><b>Purpose.</b> <span style={WRAP}>{phase.view.purpose}</span></li>
                 <li><b>Mode.</b> {phase.view.mode}</li>
-                <li><b>Sources.</b> {phase.view.sourceCount} in workspace <span style={WRAP}>{phase.view.workspaceKey}</span>:
-                  <ul>{phase.view.documentIds.map((id) => <li key={id} style={WRAP}>{id}</li>)}</ul>
+                <li><b>Sources.</b> {phase.view.sourceSummary.count} in workspace <span style={WRAP}>{phase.view.workspaceKey}</span>
+                  ({phase.view.sourceSummary.uploads} uploaded, {phase.view.sourceSummary.connectors} from a connected app, {sizeLabel(phase.view.sourceSummary.totalBytes)} in all):
+                  <ul>{phase.view.sources.map((source) => (
+                    <li key={source.id} style={WRAP}>
+                      <b>{names[source.id] ?? source.handle}</b>{names[source.id] ? " (name remembered on this device)" : ""}
+                      {" "}- {source.origin === "connector" ? `from ${PROVIDER_LABEL[source.provider ?? ""] ?? "a connected app"}` : "uploaded"}, {source.mimeType}, {sizeLabel(source.bytes)}
+                      {source.addedAt ? `, added ${source.addedAt.slice(0, 10)}` : ""}. <span className="fine">id {source.id}</span>
+                    </li>
+                  ))}</ul>
                 </li>
                 <li><b>What this allows.</b> One compile of exactly these sources ({phase.view.scopes.join(", ")}). It does not activate anything, change billing or touch other sources.</li>
-                <li><b>Price quote.</b> {phase.view.quote.units} units ({phase.view.quote.perDocument} per source). Quote <span style={WRAP}>{phase.view.quote.id}</span>, digest <span style={WRAP}>{phase.view.quote.digest}</span>.</li>
+                <li><b>Price quote.</b> {phase.view.quote.units} units ({phase.view.quote.perDocument} per source). Quote <span style={WRAP}>{phase.view.quote.id}</span>, digest <span style={WRAP}>{phase.view.quoteDigestShort}</span> <span className="fine" style={WRAP}>(full {phase.view.quote.digest})</span>.</li>
                 <li><b>Plan digest.</b> <span style={WRAP}>{phase.view.planDigest}</span></li>
                 <li><b>Plan valid until.</b> {phase.view.planExpiresAt}</li>
               </ul>
