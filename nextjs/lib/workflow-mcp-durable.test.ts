@@ -324,6 +324,15 @@ describe("revocation and consume-once marks are durable and fail closed", () => 
     const answering = createDurableState({ ...createPostgrestRpc(postgrestOver(db)), exists: async () => "yes" as never });
     await expect(answering.revocations.isRevoked("jti-1")).resolves.not.toBe(false);
   });
+
+  it("an answer that is not a literal boolean (null, a string, an object, an empty body) never reads as 'not revoked'", async () => {
+    for (const body of ["null", "\"false\"", "{}", "0", ""]) {
+      const odd = createDurableState(createPostgrestRpc(async () => new Response(body, { status: 200 })));
+      await expect(odd.revocations.isRevoked("jti-1"), body).rejects.toThrow();
+    }
+    const yes = createDurableState(createPostgrestRpc(async () => new Response("true", { status: 200 })));
+    await expect(yes.revocations.isRevoked("jti-1")).resolves.toBe(true);
+  });
 });
 
 describe("the PostgREST-shaped adapter runs the same flows", () => {
