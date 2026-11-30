@@ -4,7 +4,7 @@
  * can reach the ADR-012 review count (100 traced compiles) without waiting for organic traffic.
  *
  * DRY RUN BY DEFAULT. Without --execute it prints the plan and the exact steps and makes no network call, spawns nothing and
- * reads no secret (it reports only whether the three env names are set). Nobody has run --execute: this file was written
+ * reads no secret (it reports only whether the two secret env names are set). Nobody has run --execute: this file was written
  * and its pure parts tested, not run against any deployment.
  *
  *   node scripts/router/evidence-run.mjs --synthetic 100                        # plan only

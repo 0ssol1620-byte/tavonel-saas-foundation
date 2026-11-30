@@ -299,11 +299,11 @@ describe("no public surface carries the trace", () => {
       "*.ts", "*.tsx", "*.mts", "*.js", "*.mjs", ":!*.test.*", ":!*.spec.*", ":!scripts/repair-scope.mjs"], { cwd: ROOT, encoding: "utf8" })
       .split(/\r?\n/).filter(Boolean).sort();
     expect(reportImporters).toEqual(["scripts/router/shadow-report.mjs"]);
-    // The candidate policies (WO-RTR-FND-2) are reached by the compile run (pre-read features) and the store (the choices) only.
+    // The candidate policies (WO-RTR-FND-2) are reached by the compile run (pre-read features), the store (the choices) and the activation gate (policy ids) only.
     const policyImporters = execFileSync("git", ["grep", "-l", "--untracked", "-F", "router-candidate-policies", "--",
       "*.ts", "*.tsx", "*.mts", "*.js", "*.mjs", ":!*.test.*", ":!*.spec.*", ":!scripts/repair-scope.mjs"], { cwd: ROOT, encoding: "utf8" })
       .split(/\r?\n/).filter(Boolean).sort();
-    expect(policyImporters).toEqual(["lib/collection-compile-run.ts", "lib/router-shadow-store.ts"]);
+    expect(policyImporters).toEqual(["lib/collection-compile-run.ts", "lib/page-router-activation-gate.ts", "lib/router-shadow-store.ts"]);
   });
 
   it("the compile's answer, the stored candidate and Core's request name no trace field", async () => {
