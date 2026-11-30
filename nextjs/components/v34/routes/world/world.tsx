@@ -22,9 +22,9 @@ export function WorldBody() {
   const loaded = Object.values(corpus.sources).filter((source) => source[1] !== CATALOG_LABEL);
   return (
     <>
-      <Hero variant="split" surface="world" dense eyebrow={HERO.eyebrow} title={v34Route("world").heading} lead={HERO.lead} />
+      <Hero variant="split" dense eyebrow={HERO.eyebrow} title={v34Route("world").heading} lead={HERO.lead} />
 
-      <Section surface="world">
+      <Section surface="green">
         <WorldInstrument variant="full" />
         <p className={s.instrumentNote}>{INSTRUMENT.note}</p>
       </Section>
