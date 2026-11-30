@@ -204,7 +204,7 @@ export default async function ApiReferencePage() {
             (`groups`), which is the "heading ids and a generated TOC" half of BQ-101. The per-operation index
             below stays in the reference: it is one entry per operation and needs the width.
           */}
-          <details className={styles.rail}>
+          <details className={styles.rail} data-sticky-allowed="">
             <summary className={styles.railSummary}>On this page</summary>
             <PageToc entries={groups} />
           </details>

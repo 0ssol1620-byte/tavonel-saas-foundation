@@ -140,7 +140,9 @@
 }
 
 .signature b { color: var(--text-hi); letter-spacing: 0.08em; }
-.signature > code { color: var(--text-mid); overflow-wrap: anywhere; }
+/* An operation's path is read whole: no break inside a word. The row scrolls sideways rather than split `/compile-jobs`. */
+.signature { overflow-x: auto; }
+.signature > code { color: var(--text-mid); overflow-wrap: normal; word-break: keep-all; white-space: nowrap; }
 /* type-03: "No key required" is a sentence about the operation, not part of the signature. */
 .signature em { font-style: normal; font-family: var(--f-sans); color: var(--text-lo); font-size: var(--t-1); }
 
@@ -167,12 +169,14 @@
 .status code[data-kind="error"] { color: var(--text-mid); font: 12px var(--f-mono); }
 
 .codes { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
-.codes code { padding: 2px 6px; border: 1px solid var(--hairline); border-radius: var(--r-paper); font: 12px var(--f-mono); color: var(--text-mid); overflow-wrap: anywhere; }
+.codes code { overflow-wrap: normal; word-break: keep-all; white-space: nowrap; padding: 2px 6px; border: 1px solid var(--hairline); border-radius: var(--r-paper); font: 12px var(--f-mono); color: var(--text-mid); overflow-wrap: anywhere; }
 
 /* The reference column: one flow, one gap. min-width 0 so a wide table or code line scrolls inside itself. */
 .main { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
 .main > h2 { margin: 24px 0 0; font-size: clamp(1.5rem, 2.6vw, 1.9rem); font-weight: 500; letter-spacing: var(--v34-track-h2); line-height: 1.15; }
 .main > :global(.fine) { max-width: 44rem; }
+/* The parameter tables: the same rule as the docs sections -- identifiers whole, the scroll in .table-scroll. */
+.main :global(.docs-table code) { overflow-wrap: normal; word-break: keep-all; white-space: nowrap; }
 
 /* The guide recording: the reference column's measure, never wider than the recording itself. */
 .recording { width: 100%; max-width: 800px; min-width: 0; }

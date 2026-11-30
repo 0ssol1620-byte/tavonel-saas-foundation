@@ -246,7 +246,7 @@ export default async function DocsSectionPage({ params }: { params: Promise<{ se
               {/* WO-UI-G. A native disclosure, closed: on a phone the page opens on its first paragraph rather than
                   on a card of links, and from 1280px the same list is the sticky side rail (docs-toc.module.css). */}
               {toc.length >= 3 ? (
-                <details className={layout.localIndex}>
+                <details className={layout.localIndex} data-sticky-allowed="">
                   <summary className={layout.localSummary}>On this page</summary>
                   <PageToc entries={toc} />
                 </details>

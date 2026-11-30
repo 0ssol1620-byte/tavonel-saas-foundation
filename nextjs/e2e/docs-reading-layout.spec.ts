@@ -497,11 +497,11 @@ test.describe("WO-UI-G: the reference pages are read without anything drawn over
         }
         const document_ = await page.evaluate(() => ({
           overflow: document.documentElement.scrollWidth - innerWidth,
-          // The classes are CSS-module names (`docs-toc_rail__x`), so the role is read from the name.
+          // The contents rails say so themselves (data-sticky-allowed, components/docs/docs-toc.tsx and the two pages), not by a class name.
           sticky: [...document.querySelectorAll<HTMLElement>("main *")]
             .filter((el) => ["sticky", "fixed"].includes(getComputedStyle(el).position) && el.getBoundingClientRect().width > 1)
-            .map((el) => `${el.tagName.toLowerCase()}.${String(el.className)}`)
-            .filter((name) => !/(^|[_s.])(rail|localIndex)[_s]/.test(name + " ")),
+            .filter((el) => !el.hasAttribute("data-sticky-allowed"))
+            .map((el) => `${el.tagName.toLowerCase()}.${String(el.className)}`),
         }));
         expect(document_.overflow, `${route} @${width} scrolls sideways`).toBeLessThanOrEqual(1);
         expect(document_.sticky, `${route} @${width}: a sticky element that is not the contents rail`).toEqual([]);

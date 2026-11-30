@@ -344,7 +344,7 @@ describe("the reference pages sit on the V34 reference layout", () => {
   });
 
   it("/api keeps its jump list as a disclosure rail, and the H1 stays first in the document", () => {
-    expect(apiPage).toContain('<details className={styles.rail}>');
+    expect(apiPage).toContain('<details className={styles.rail} data-sticky-allowed="">');
     expect(apiPage).toContain("<PageToc entries={groups} />");
     expect(apiPage.indexOf("<h1")).toBeLessThan(apiPage.indexOf("<PageToc"));
     expect([...apiPage.matchAll(/<h1\b/g)]).toHaveLength(1);
@@ -366,7 +366,7 @@ describe("the reference pages sit on the V34 reference layout", () => {
   });
 
   it("the page's own index is closed by default and shown as a side rail only where the engine can show a closed body", () => {
-    expect(sectionPage).toContain("<details className={layout.localIndex}>");
+    expect(sectionPage).toContain('<details className={layout.localIndex} data-sticky-allowed="">');
     expect(sectionPage).not.toMatch(/<details[^>]*\sopen/);
     expect(apiPage).not.toMatch(/<details className=\{styles\.rail\}[^>]*\sopen/);
     for (const css of [apiCss, tocCss]) {

@@ -66,7 +66,7 @@ export function DocsToc({ current }: { current: string }) {
   );
 
   return (
-    <div className={styles.rail}>
+    <div className={styles.rail} data-sticky-allowed="">
       <DocsSearch entries={docsSearchIndex()} />
       <nav className={styles.column} aria-label="Documentation">{list}</nav>
       <details className={styles.disclosure}>

@@ -106,7 +106,8 @@
 .layout :global(.docs-note) { font-size: 15px !important; }
 .layout :global(.docs-table) { font-size: 14px; }
 .layout :global(.docs-table th) { font-size: 12px; line-height: 1.5; }
-.layout :global(.docs-table code) { font-size: 13px; }
+/* A tool name or an identifier is read whole: it never breaks inside a word (download_pack/age). A long one scrolls inside .table-scroll. */
+.layout :global(.docs-table code) { font-size: 13px; overflow-wrap: normal; word-break: keep-all; white-space: nowrap; }
 .layout :global(.docs-code pre) { font-size: 13px; line-height: 1.7; }
 .layout :global(.docs-langs button) { min-height: 44px; font-size: 12px; }
 /*
