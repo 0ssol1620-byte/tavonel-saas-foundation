@@ -643,53 +643,62 @@
 }
 
 
-/* Docs is a public reading surface: paper around white pages, with code kept in ink. */
+/*
+  WO-UI-G (founder 2026-11-30: "it is the old template"). Docs and the API reference are one reading
+  surface, and it is the V34 one: the V34 paper ground, ink, rule colours and forest code panel, read
+  from the tokens <V34Page> declares on its wrapper. The legacy names the docs components still read
+  (--text-*, --hairline*, --g1..3, --verified ...) are re-pointed at those tokens here, once, so a
+  block that reads --text-mid draws the V34 muted ink and the article carries no second palette.
+  /api carries the same class (app/api/page.tsx), so the two pages share this block, not two copies.
+*/
 .scene.doc.docs-reading-surface {
-  --ground: var(--tv-canvas);
-  --g1: #fff;
-  --g2: #f0f1ec;
-  --g3: #e8e5dc;
-  --seam: #d8ddd9;
-  --hairline: #d8ddd9;
-  --hairline-hi: #88928d;
-  --text-hi: #171c20;
-  --text-mid: #53606a;
-  --text-lo: #53606a;
+  --ground: var(--v34-paper);
+  --g1: var(--v34-white);
+  --g2: var(--v34-green);
+  --g3: var(--v34-cases);
+  --seam: var(--v34-line);
+  --hairline: var(--v34-line);
+  --hairline-hi: var(--v34-rule);
+  --text-hi: var(--v34-ink);
+  --text-mid: var(--v34-muted);
+  --text-lo: var(--v34-muted);
   /* UX-L1 (UX-PLAN-2026-10-17 §4.2): the one accent, one value per state, and no violet. */
-  --source: var(--tv-action);
-  --relation: var(--tv-ink-muted);
-  --verified: var(--tv-verified);
+  --source: var(--v34-link);
+  --relation: var(--v34-muted);
+  --verified: var(--v34-ok);
   --changed: var(--tv-changed);
-  --unresolved: var(--tv-unresolved);
-  /* EN-4 (main 94379187): the dark-ground --failed (#e9877e) is 2.55:1 on white; a failure must read as one here too.
-     UX-L1 keeps one value per state, so it is the light-ground unresolved red (--tv-unresolved #a72d23, 6.56:1 on paper). */
-  --failed: var(--tv-unresolved);
-  background: #fff;
-  color: #171c20;
+  /* EN-4: a failure must read as one on paper too; the V34 error red clears 4.5:1 on --v34-paper. */
+  --failed: var(--v34-error);
+  --unresolved: var(--v34-error);
+  --r-paper: var(--v34-radius-art);
+  --r-paper-lg: var(--v34-radius-panel);
+  --r-inst: var(--v34-radius-field);
+  background: var(--v34-paper);
+  color: var(--v34-ink);
   padding-top: clamp(40px, 4vw, 50px);
-  padding-bottom: 72px;
+  padding-bottom: clamp(48px, 7vw, 96px);
 }
+/* The code panel is the blueprint's (developers/code-block.module.css): --v34-forest, the on-dark text, the lime string, the muted comment. */
 .scene.doc.docs-reading-surface .docs-code {
-  --ground: #090d14;
-  --g1: #101721;
-  --g2: #17202c;
-  --g3: #1d2938;
-  --seam: #23282d;
-  --hairline: rgba(237, 234, 228, .12);
-  --hairline-hi: #3d4854;
-  --text-hi: #f4f6fa;
-  --text-mid: #bac3d0;
-  --text-lo: #a3afbf;
-  /* The code block is an instrument face on a paper page: its tab marker and copy feedback read
-     the dark-ground accent, its relation a neutral (UX-L1, §4.2-1). */
-  --source: var(--tv-action-on-dark);
-  --relation: var(--tv-on-inst-muted);
-  --verified: var(--tv-action-on-dark);
-  --changed: var(--tv-changed-on-dark);
-  --unresolved: var(--tv-unresolved-on-dark);
-  border-color: #2e353b;
-  background: #101721;
-  color: #f4f6fa;
+  --ground: var(--v34-forest);
+  --g1: var(--v34-forest);
+  --g2: var(--v34-dark);
+  --g3: var(--v34-dark);
+  --seam: var(--v34-rule-dark);
+  --hairline: var(--v34-rule-dark);
+  --hairline-hi: var(--v34-rule-dark);
+  --text-hi: var(--v34-on-dark);
+  --text-mid: var(--v34-lime);
+  --text-lo: var(--v34-on-dark-muted);
+  --source: var(--v34-lime);
+  --relation: var(--v34-on-dark-muted);
+  --verified: var(--v34-lime);
+  --changed: var(--v34-lime);
+  --unresolved: var(--v34-on-dark);
+  border-color: var(--v34-rule-dark);
+  border-radius: var(--v34-radius-panel);
+  background: var(--v34-forest);
+  color: var(--v34-on-dark);
 }
 
 /* Balance the introduction against a useful index column; both remain in the reading flow. */
