@@ -1,0 +1,126 @@
+{
+  "schema": "tavonel.art.manifest.v1",
+  "note": "Five generated concept images from the V34 blueprint kit, one per route; -960 is the 960-wide variant of the file beside it.",
+  "images": [
+    {
+      "file": "personal.webp",
+      "sha256": "37fe7af3e5e6db57779d95fdd3f77e895e2d5f5193a443600963597a3bb55be0",
+      "bytes": 128654,
+      "width": 1279,
+      "height": 720,
+      "source": "blueprint V34 kit v27 asset",
+      "blueprintAsset": "personal.webp",
+      "blueprintSha256": "37fe7af3e5e6db57779d95fdd3f77e895e2d5f5193a443600963597a3bb55be0",
+      "reencoded": false,
+      "prompt-ref": "kit/ASSET_PROVENANCE.md"
+    },
+    {
+      "file": "personal-960.webp",
+      "sha256": "038d42ca821750ab4e073cadf1f19e15dc0eaad3a6e4a1ba0c53179c22c1f8d4",
+      "bytes": 59692,
+      "width": 960,
+      "height": 540,
+      "source": "blueprint V34 kit v27 asset",
+      "blueprintAsset": "personal.webp",
+      "blueprintSha256": "37fe7af3e5e6db57779d95fdd3f77e895e2d5f5193a443600963597a3bb55be0",
+      "reencoded": true,
+      "prompt-ref": "kit/ASSET_PROVENANCE.md"
+    },
+    {
+      "file": "creators.webp",
+      "sha256": "b62e31dd8654fb32bf37096ec3f5fca39bc3d680a96607a9035416140d7e6781",
+      "bytes": 179694,
+      "width": 1279,
+      "height": 720,
+      "source": "blueprint V34 kit v27 asset",
+      "blueprintAsset": "creative.webp",
+      "blueprintSha256": "b62e31dd8654fb32bf37096ec3f5fca39bc3d680a96607a9035416140d7e6781",
+      "reencoded": false,
+      "prompt-ref": "kit/ASSET_PROVENANCE.md"
+    },
+    {
+      "file": "creators-960.webp",
+      "sha256": "233031e791fc6bf8b8b134a88c66c2f43a8e92d6bcf1fbe89a7c865e0011e888",
+      "bytes": 84426,
+      "width": 960,
+      "height": 540,
+      "source": "blueprint V34 kit v27 asset",
+      "blueprintAsset": "creative.webp",
+      "blueprintSha256": "b62e31dd8654fb32bf37096ec3f5fca39bc3d680a96607a9035416140d7e6781",
+      "reencoded": true,
+      "prompt-ref": "kit/ASSET_PROVENANCE.md"
+    },
+    {
+      "file": "realestate.webp",
+      "sha256": "3d72fb6e15acd6f9180c17c59a4367b3b46853aca8b5b52d96a291745658cc02",
+      "bytes": 159148,
+      "width": 1279,
+      "height": 720,
+      "source": "blueprint V34 kit v27 asset",
+      "blueprintAsset": "property.webp",
+      "blueprintSha256": "2b6677f6319cb957b34fb3f96f7c5f17578d53023079928596e2d7f5b2a93064",
+      "reencoded": true,
+      "prompt-ref": "kit/ASSET_PROVENANCE.md"
+    },
+    {
+      "file": "realestate-960.webp",
+      "sha256": "843e09ad5c00670c4f4f65ea13efd77613dc14dccf7176be9ae37d05aa3f112e",
+      "bytes": 86818,
+      "width": 960,
+      "height": 540,
+      "source": "blueprint V34 kit v27 asset",
+      "blueprintAsset": "property.webp",
+      "blueprintSha256": "2b6677f6319cb957b34fb3f96f7c5f17578d53023079928596e2d7f5b2a93064",
+      "reencoded": true,
+      "prompt-ref": "kit/ASSET_PROVENANCE.md"
+    },
+    {
+      "file": "research.webp",
+      "sha256": "1ff37b5f533c1a76c7e941ad5eb7c27474d1ef5847e67f411e7f8a4e88805cf2",
+      "bytes": 122748,
+      "width": 1279,
+      "height": 720,
+      "source": "blueprint V34 kit v27 asset",
+      "blueprintAsset": "research.webp",
+      "blueprintSha256": "1ff37b5f533c1a76c7e941ad5eb7c27474d1ef5847e67f411e7f8a4e88805cf2",
+      "reencoded": false,
+      "prompt-ref": "kit/ASSET_PROVENANCE.md"
+    },
+    {
+      "file": "research-960.webp",
+      "sha256": "e7512d28baf06fe04a9736b3e4d10892fa6bd56dad1d8469f244e45da86c0749",
+      "bytes": 50428,
+      "width": 960,
+      "height": 540,
+      "source": "blueprint V34 kit v27 asset",
+      "blueprintAsset": "research.webp",
+      "blueprintSha256": "1ff37b5f533c1a76c7e941ad5eb7c27474d1ef5847e67f411e7f8a4e88805cf2",
+      "reencoded": true,
+      "prompt-ref": "kit/ASSET_PROVENANCE.md"
+    },
+    {
+      "file": "trading.webp",
+      "sha256": "ce63ca047805bbc11af881530d8175ff2703b5829d0d57ac9fa0dc84b231b1ff",
+      "bytes": 67316,
+      "width": 1279,
+      "height": 720,
+      "source": "blueprint V34 kit v27 asset",
+      "blueprintAsset": "financial.webp",
+      "blueprintSha256": "ce63ca047805bbc11af881530d8175ff2703b5829d0d57ac9fa0dc84b231b1ff",
+      "reencoded": false,
+      "prompt-ref": "kit/ASSET_PROVENANCE.md"
+    },
+    {
+      "file": "trading-960.webp",
+      "sha256": "b9fb5e5c6758c8174937f25efe40dc1059382fa3b25f77512f2355c9e2fb5701",
+      "bytes": 30582,
+      "width": 960,
+      "height": 540,
+      "source": "blueprint V34 kit v27 asset",
+      "blueprintAsset": "financial.webp",
+      "blueprintSha256": "ce63ca047805bbc11af881530d8175ff2703b5829d0d57ac9fa0dc84b231b1ff",
+      "reencoded": true,
+      "prompt-ref": "kit/ASSET_PROVENANCE.md"
+    }
+  ]
+}

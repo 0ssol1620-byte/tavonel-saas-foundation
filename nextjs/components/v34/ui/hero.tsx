@@ -5,7 +5,7 @@ import s from "./hero.module.css";
 
 export type HeroVariant = "home" | "sub" | "split";
 
-const DEFAULT_SURFACE: Record<HeroVariant, V34Surface> = { home: "heroHome", sub: "paper", split: "green" };
+const DEFAULT_SURFACE: Record<HeroVariant, V34Surface> = { home: "heroHome", sub: "paper", split: "paper" };
 
 /** The id the page's single h1 carries. A page renders exactly one Hero; the shell renders no h1. */
 export const HERO_TITLE_ID = "v34-title";
@@ -16,9 +16,11 @@ export const HERO_TITLE_ID = "v34-title";
  * (`min-width: 0`), so a wide child cannot push the page past the viewport. `foot` is a strip under
  * both columns (the home variant's layer index).
  */
-export function Hero({ variant, surface, eyebrow, title, lead, actions, art, foot }: {
+export function Hero({ variant, surface, dense, eyebrow, title, lead, actions, art, foot }: {
   variant: HeroVariant;
   surface?: V34Surface;
+  /** A short opening with no art (the World page, whose graph is its first screen). */
+  dense?: boolean;
   eyebrow?: string;
   title: ReactNode;
   lead?: ReactNode;
@@ -27,7 +29,7 @@ export function Hero({ variant, surface, eyebrow, title, lead, actions, art, foo
   foot?: ReactNode;
 }) {
   return (
-    <section className={`${surfaceClass(surface ?? DEFAULT_SURFACE[variant])} ${s.hero} ${s[variant]}`} aria-labelledby={HERO_TITLE_ID}>
+    <section className={`${surfaceClass(surface ?? DEFAULT_SURFACE[variant])} ${s.hero} ${s[variant]}${dense ? ` ${s.dense}` : ""}`} aria-labelledby={HERO_TITLE_ID}>
       <div className={s.shell}>
         <div className={s.copy}>
           {eyebrow ? <Eyebrow>{eyebrow}</Eyebrow> : null}

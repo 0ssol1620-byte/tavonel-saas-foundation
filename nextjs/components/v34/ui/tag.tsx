@@ -7,6 +7,7 @@ export const TAG_KINDS = [
   "Storyboard",
   "Public reference corpus",
   "Illustration",
+  "Concept image",
   "Configuration steps",
 ] as const;
 
