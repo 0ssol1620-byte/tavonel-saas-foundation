@@ -38,6 +38,36 @@ Status IMPLEMENTED_NOT_PROVEN: no threshold or detector here is calibrated again
 
 from __future__ import annotations
 
+import os
+import sys
+
+_REEXEC_MARK = "TAVONEL_BRIDGE_REEXEC"
+
+
+def _reexec_isolated() -> None:
+    """Run once more as `python -I -B`, so the serving process never imports from PYTHONPATH, the cwd or user site.
+
+    Only `os` and `sys` are imported before this point. POSIX replaces the process (same pid, stdio, exit code). Windows
+    cannot, so the first process waits for the isolated one, inherits stdio and returns its exit code. The marker names
+    the process that set it and is ignored unless that is us (exec) or our parent (Windows), so a copied or forged
+    value does not switch isolation off for long: the child is `-I` and never reads it. The launching interpreter has
+    already run its own start-up hooks (a sitecustomize on PYTHONPATH): this protects what the serving process imports,
+    it cannot undo what the first process ran. Host configs should still say -I.
+    """
+    if sys.flags.isolated or os.environ.get(_REEXEC_MARK) in (str(os.getpid()), str(os.getppid())):
+        return
+    env = dict(os.environ)
+    env[_REEXEC_MARK] = str(os.getpid())
+    argv = [sys.executable, "-I", "-B", os.path.abspath(__file__), *sys.argv[1:]]
+    if os.name == "nt":
+        import subprocess
+        raise SystemExit(subprocess.call(argv, env=env))
+    os.execve(sys.executable, argv, env)
+
+
+if __name__ == "__main__":
+    _reexec_isolated()
+
 import argparse
 import collections
 import hashlib
@@ -45,11 +75,9 @@ import fnmatch
 import io
 import json
 import math
-import os
 import re
 import secrets
 import subprocess
-import sys
 import tempfile
 import time
 import types
@@ -90,7 +118,7 @@ UNDO_DEPTH = 20
 # Types the Foundation accepts today are exactly the agent's MIME table (13). md/txt/csv have no
 # cloud route yet, so they are local-only items. CN-04 replaces this with the generated route table.
 LOCAL_TEXT_SUFFIXES = (".md", ".txt", ".csv")
-SENSITIVITY_HOLD = ("possible_secret", "national_id", "possible_national_id", "us_ssn", "payment_card", "iban")
+SENSITIVITY_HOLD = ("possible_secret", "credential_structure", "national_id", "possible_national_id", "us_ssn", "payment_card", "iban")
 MAX_FRAME_BYTES = 1 << 20  # one JSON-RPC line
 CLASSIFY_BUDGET_SECONDS = 120.0  # start value, uncalibrated: a whole content pass is cut here and reported incomplete
 EXCERPT_MAX_SOURCE_CHARS = 2_000_000
@@ -98,7 +126,7 @@ DETECTOR_NOTICE = ("Detectors are uncalibrated heuristics. A count of zero does 
                    "md, txt and csv files are read locally although the source agent's own allow-list does not include them; "
                    "files with credential-like names are not read.")
 # Local-text types are not on the source agent's allow-list, so a credential-like name is a second gate for them (never opened).
-TEXT_NAME_GATE = ("*cookie*", "*token*", "*seed*", "*mnemonic*", "*wallet*", "*login*", "*keys*", "*key.*", "*keyfile*", "*config*", "*private*", "*recovery*",
+TEXT_NAME_GATE = ("*cookie*", "*token*", "*pwd*", "*bitwarden*", "*lastpass*", "*keepass*", "*1password*", "*id_rsa*", "*ssh*", "*shadow*", "pin.*", "pass.*", "*wifi*", "*bitcoin*", "*seed*", "*mnemonic*", "*wallet*", "*login*", "*keys*", "*key.*", "*keyfile*", "*config*", "*private*", "*recovery*",
                   "*backup*code*", "*2fa*", "*otp*", "*vault*", "*keychain*", "*session*", "*auth*", "*.env*", "*kdbx*", "*passw*", "*passphrase*", "*passport*", "*cred*", "*secret*")
 
 LEVELS = ("aggregates", "names", "redacted_content")
@@ -215,15 +243,24 @@ SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("auth_header", re.compile(r"(?i)\bauthorization[ \t]{0,3}:[ \t]{0,3}(?:bearer|basic|token|digest|negotiate)[ \t]+[^\r\n]{8,300}|\bbearer[ \t]+[A-Za-z0-9._~+/=-]{16,}")),
     ("netrc_credentials", re.compile(r"(?i)\bmachine[ \t]+\S+(?:[ \t\r\n]+(?:login|password|account)[ \t]+\S+){1,3}")),
     ("connection_string", re.compile(r"(?i)\b[a-z][a-z0-9+.-]{1,20}://[^\s/:@]{1,100}:[^\s/@]{1,200}@[^\s]{1,200}")),
+    ("putty_key", re.compile(r"(?m)^PuTTY-User-Key-File-[0-9]+:[^\r\n]*")),
     ("seed_phrase", re.compile(r"(?i)(?:seed|mnemonic|recovery)[ \t]*(?:phrase|words)?[ \t]*[:=][ \t]*(?:[a-z]{3,8}[ \t]+){11,23}[a-z]{3,8}")),
 )
-SECRET_KINDS = frozenset(name for name, _ in SECRET_PATTERNS)
-# Medium confidence: held back, the person may include it one file at a time.
-ASSIGNMENT = re.compile(
-    r"(?i)(?:password|passwd|pwd|passphrase|secret|token|api[_-]?key|apikey|access[_-]?key|private[_-]?key|credential|비밀번호|패스워드|비번)"
-    r"[\w.-]{0,30}[\"']?[ \t]{0,3}[:=：][ \t]{0,3}[\"']?([^\s\"',;]{4,300})"
-)
-CSV_SECRET_HEADER = re.compile(r"(?i)(?:^|[,;\t\"])\s*(?:password|passwd|pwd|secret|token|api[_-]?key|비밀번호)\s*(?:[,;\t\"]|$)")
+SECRET_KINDS = frozenset(name for name, _ in SECRET_PATTERNS) | {"key_body"}
+# Medium confidence: held back, the person may include it one file at a time. A credential-named key followed by
+# `:` or `=` hides the whole rest of the line, whatever shape the value has (a passphrase may have spaces).
+_CRED_LONG = r"pass(?:word|wd|phrase|code)|secret|token|credentials?|api[_-]?key|apikey|access[_-]?key|private[_-]?key|authorization|비밀번호|패스워드|비번"
+_CRED_SHORT = r"(?<![A-Za-z0-9])(?:pwd|pw|pin|pass|auth)(?:[_.-][\w.-]{0,30})?"
+KEYVAL = re.compile(r"(?i)(?:(?:" + _CRED_LONG + r")[\w.-]{0,30}|" + _CRED_SHORT + r")([\"']?[ \t]{0,3}[:=][ \t]{0,3})([^\r\n]{1,300})")
+CLI_PASSWORD = re.compile(r"(?i)sshpass[ \t]+-p[ \t]*\S+|(?<![A-Za-z0-9])--?(?:password|passwd|pw)[= ][ \t]*\S+|\bmysql\b[^\r\n]{0,80}?[ \t]-p\S+")
+PUTTY_BLOCK = re.compile(r"(?m)^PuTTY-User-Key-File-[0-9]+:.*\Z", re.S)
+CRED_CELLS = frozenset({
+    "password", "passwd", "pwd", "pw", "pass", "passphrase", "passcode", "pin", "secret", "clientsecret", "secretkey", "token", "accesstoken", "authtoken",
+    "refreshtoken", "bearertoken", "apikey", "accesskey", "privatekey", "credential", "credentials", "auth", "authorization", "비밀번호", "패스워드", "암호", "비번"})
+_CELL_SPLIT = re.compile(r"[,;\t|]")
+_CELL_STRIP = re.compile(r"[\s_\-.\"'`\[\]()]+")
+_SHEET_WORDS = frozenset({"password", "passwd", "pwd", "passphrase", "passcode", "secret", "token", "credentials", "credential", "pin", "auth"})
+_SHEET_PHRASES = re.compile(r"(?i)\b(?:api|access|private|secret|client)[ _-]?(?:key|secret)\b|비밀번호|패스워드")
 RRN = re.compile(r"(?<![0-9])([0-9]{6})([- ]?)([1-8][0-9]{6})(?![0-9])")
 SSN = re.compile(r"(?<![0-9-])(?!000|666|9[0-9]{2})[0-9]{3}-(?!00)[0-9]{2}-(?!0000)[0-9]{4}(?![0-9-])")
 CARD = re.compile(r"(?<![0-9-])(?:[0-9][ .\-]?\r?\n?){12,18}[0-9](?![0-9-])")
@@ -235,7 +272,10 @@ PHONE = re.compile(
 )
 MARKER = re.compile(r"(?i)\b(?:strictly confidential|confidential|internal use only)\b|대외비|기밀|극비")
 PEM_BLOCK = re.compile("(?:" + _PEM + r").*?(?:(?i:-{3,}[ \t]*END\b[^\n]{0,80})|\bEND[ \t]+[A-Z0-9 ]{0,40}?(?:PRIVATE KEY|KEY BLOCK|CERTIFICATE)|\Z)", re.S)
-B64_LINES = re.compile(r"(?m)(?:^[ \t>#*]*[A-Za-z0-9+/=_-]{12,}[ \t]*\r?\n){2,}[ \t>#*]*[A-Za-z0-9+/=_-]{4,}[ \t]*$")
+B64_LINES = re.compile(r"(?m)(?:^[ \t>#*]*[A-Za-z0-9+/=_-]{6,}[ \t]*\r?\n){3,}[ \t>#*]*[A-Za-z0-9+/=_-]{2,}[ \t]*$")
+GROUPED = re.compile(r"(?<![A-Za-z0-9])(?:[A-Za-z0-9+/=]{4}[ \t]){7,}[A-Za-z0-9+/=]{1,4}(?![A-Za-z0-9])")
+HEX_COLON = re.compile(r"(?:[0-9A-Fa-f]{2}:){15,}[0-9A-Fa-f]{2}")
+_B64_LINE = re.compile(r"^[ \t>#*]*([A-Za-z0-9+/=]{6,})[ \t]*$")
 LONG_TOKEN = re.compile(r"[A-Za-z0-9+/_=-]{40,}|[0-9a-fA-F]{32,}")
 MID_TOKEN = re.compile(r"(?<![A-Za-z0-9+/_=-])[A-Za-z0-9+/_=-]{20,39}(?![A-Za-z0-9+/_=-])")
 PLACEHOLDERS = frozenset({"changeme", "password", "example", "placeholder", "required", "optional", "string", "yourpassword", "undefined", "redacted"})
@@ -267,6 +307,49 @@ def _random_looking(token: str) -> bool:
     return all(has) and _entropy(token) >= 3.6 and (any(c.isupper() for c in token) or any(c in "+/_=-" for c in token))
 
 
+def credential_structure(text: str, kind: str = "text") -> bool:
+    """True when the text has a credential-named column, key or section anywhere: csv/tsv header cell, json/yaml/ini/env key,
+    one-column secret file, spreadsheet text. The values next to such a name are never shown, whatever shape they have."""
+    text = fold(text)
+    for line in text.split("\n"):
+        if len(line) > 5000:
+            line = line[:5000]
+        for cell in _CELL_SPLIT.split(line):
+            if len(cell) <= 60 and _CELL_STRIP.sub("", cell).lower() in CRED_CELLS:
+                return True
+    if kind in ("xlsx", "ods") and (_SHEET_PHRASES.search(text) or any(w.lower() in _SHEET_WORDS for w in re.findall(r"[A-Za-z]{3,12}", text))):
+        return True
+    return bool(KEYVAL.search(text))
+
+
+def key_body_runs(text: str) -> int:
+    """Header-less key material: base64 lines (any wrap width of 6 or more) that join to 200+ random-looking characters,
+    or colon-hex dumps. Conservative on purpose: ordinary words and identifiers do not reach this entropy."""
+    runs, run, hex_lines = 0, [], 0
+
+    def close() -> None:
+        nonlocal runs
+        joined = "".join(run)
+        if len(joined) >= 200 and _entropy(joined) >= 4.8:
+            runs += 1
+
+    for raw in text.split("\n"):
+        line = raw.rstrip("\r")
+        if len(line) < 3000 and (match := _B64_LINE.match(line)):
+            run.append(match.group(1))
+        else:
+            close()
+            run = []
+        if len(line) < 3000 and HEX_COLON.fullmatch(line.strip().rstrip(":")):
+            hex_lines += 1
+            if hex_lines == 3:
+                runs += 1
+        else:
+            hex_lines = 0
+    close()
+    return runs
+
+
 def detect(text: str) -> dict[str, int]:
     """Counts per kind. Never returns, stores or logs a matched value."""
     text = fold(text)
@@ -275,7 +358,12 @@ def detect(text: str) -> dict[str, int]:
         count = len(pattern.findall(text))
         if count:
             found[kind] += count
-    found["possible_secret"] += sum(1 for m in ASSIGNMENT.finditer(text) if _real_assignment(m.group(1)))
+    for match in KEYVAL.finditer(text):
+        first = re.split(r"[\s\"',;]+", match.group(2).strip(" \"'"))[0]
+        if len(first) >= 3 and _real_assignment(first):
+            found["possible_secret"] += 1
+    found["possible_secret"] += len(CLI_PASSWORD.findall(text))
+    found["key_body"] += key_body_runs(text)
     for match in RRN.finditer(text):
         state = rrn_state(match.group(1) + match.group(3))
         if state == "valid":
@@ -308,17 +396,20 @@ def mask(text: str) -> tuple[str, dict[str, int]]:
             return f"[{kind}]"
         return replace
 
+    text = PUTTY_BLOCK.sub(sub_with("putty_key"), text)
     text = PEM_BLOCK.sub(sub_with("private_key"), text)
     for kind, pattern in SECRET_PATTERNS:
         text = pattern.sub(sub_with(kind), text)
 
     def assignment(match: re.Match[str]) -> str:
-        if not _real_assignment(match.group(1)):
+        value = match.group(2).strip()
+        if value.startswith("[") and value.endswith("]") and value.count("[") == 1:  # already one of this module's masks
             return match.group(0)
         counts["possible_secret"] += 1
-        return match.group(0)[: match.start(1) - match.start(0)] + "[possible_secret]"
+        return match.group(0)[: match.start(2) - match.start(0)] + "[possible_secret]"
 
-    text = ASSIGNMENT.sub(assignment, text)
+    text = KEYVAL.sub(assignment, text)
+    text = CLI_PASSWORD.sub(sub_with("possible_secret"), text)
     text = RRN.sub(sub_with("national_id", _rrn_match), text)
     text = SSN.sub(sub_with("us_ssn"), text)
     text = CARD.sub(sub_with("payment_card", _card_match), text)
@@ -326,12 +417,14 @@ def mask(text: str) -> tuple[str, dict[str, int]]:
     text = EMAIL.sub(sub_with("email"), text)
     text = PHONE.sub(sub_with("phone"), text)
     text = B64_LINES.sub(sub_with("long_token"), text)
+    text = GROUPED.sub(sub_with("long_token"), text)
+    text = HEX_COLON.sub(sub_with("long_token"), text)
     text = LONG_TOKEN.sub(sub_with("long_token"), text)
     text = MID_TOKEN.sub(sub_with("long_token", lambda m: _random_looking(m.group(0))), text)
     return text, dict(counts)
 
 
-def safe_excerpt(text: str, max_chars: int) -> tuple[str | None, str | None, dict[str, int]]:
+def safe_excerpt(text: str, max_chars: int, kind: str = "text") -> tuple[str | None, str | None, dict[str, int]]:
     """(excerpt, withheld_reason, counts). Fails closed: no excerpt unless redaction is confidently applied.
 
     Any secret-class match means no excerpt at all. After masking the result is searched again; a
@@ -342,11 +435,16 @@ def safe_excerpt(text: str, max_chars: int) -> tuple[str | None, str | None, dic
     if len(text) > EXCERPT_MAX_SOURCE_CHARS:
         return None, "too_long", {}
     folded = fold(text)
-    if any(kind in SECRET_KINDS for kind in detect(folded)):
+    if credential_structure(folded, kind):
+        return None, "credential_content", {}  # a credential-named column or key: nothing next to it is shown
+    found = detect(folded)
+    if any(name in SECRET_KINDS for name in found):
         return None, "secret_item", {}
+    if found.get("possible_secret"):
+        return None, "credential_content", {}
     masked, counts = mask(folded)
     again = detect(masked)
-    if any(kind in SECRET_KINDS or kind in ("possible_secret", "national_id", "us_ssn", "payment_card", "iban", "email", "phone") for kind in again) \
+    if any(name in SECRET_KINDS or name in ("possible_secret", "national_id", "us_ssn", "payment_card", "iban", "email", "phone") for name in again) \
             or LONG_TOKEN.search(masked) or B64_LINES.search(masked) or re.search(r"(?i)begin[\s\S]{0,60}(?:key|block)", masked):
         return None, "redaction_uncertain", counts
     view = re.sub(r"[\x00-\x1f\x7f]+", " ", re.sub(r"\s+", " ", masked)).strip()[:max_chars]
@@ -580,8 +678,8 @@ def inspect(suffix: str, data: bytes, want_text: bool = False) -> dict[str, Any]
     text = text[:MAX_TEXT_CHARS]
     if text and not out["encrypted"]:
         out["findings"] = detect(text)
-        if suffix == ".csv" and CSV_SECRET_HEADER.search(fold(text.split("\n", 1)[0][:2000])):
-            out["findings"]["possible_secret"] = out["findings"].get("possible_secret", 0) + 1
+        if credential_structure(text, out["kind"]):
+            out["findings"]["credential_structure"] = 1
         out["language"] = language_hint(text)
         out["simhash"] = simhash(text)
     if want_text:
@@ -674,7 +772,7 @@ def worker_main() -> int:
         if header.get("mode") == "preview":
             text = result.pop("_text", "")
             usable = not (result.get("limit") or result.get("encrypted") or result.get("typeOk") is False)
-            excerpt, reason, counts = safe_excerpt(text, int(header.get("maxChars", 600))) if usable else (None, "no_text", {})
+            excerpt, reason, counts = safe_excerpt(text, int(header.get("maxChars", 600)), str(result.get("kind", "text"))) if usable else (None, "no_text", {})
             result["excerpt"], result["excerptWithheld"] = excerpt, reason
             result["redactionCounts"] = counts or result.get("findings", {})
         stdout.write(json.dumps({"id": header["id"], "result": result}).encode("utf-8") + b"\n")
@@ -716,15 +814,30 @@ def run_worker(items: list[tuple[str, str, bytes, dict[str, Any]]], timeout: flo
     return results
 
 
-def inspect_batch(batch: list[tuple[str, str, bytes, dict[str, Any]]]) -> dict[str, dict[str, Any]]:
-    """Inspect one bounded batch in a child process; an item that kills or stalls it is retried alone, then skipped."""
+DEADLINE_SLICE_SECONDS = 5.0  # the least a worker is given once the classify budget is nearly gone
+
+
+def inspect_batch(batch: list[tuple[str, str, bytes, dict[str, Any]]], deadline: float | None = None) -> dict[str, dict[str, Any]]:
+    """Inspect one bounded batch in a child process; an item that kills or stalls it is retried alone, then skipped.
+
+    With a deadline the worker's time is capped by what is left of it, and nothing is retried after it has passed:
+    items without an answer are returned as `{"deferred": True}` and stay unclassified (and therefore denied).
+    """
     if not batch:
         return {}
-    results = run_worker(batch, WORKER_BASE_SECONDS + WORKER_PER_ITEM_SECONDS * len(batch))
+
+    def allowed(normal: float) -> float:
+        return normal if deadline is None else min(normal, max(deadline - time.monotonic(), DEADLINE_SLICE_SECONDS))
+
+    results = run_worker(batch, allowed(WORKER_BASE_SECONDS + WORKER_PER_ITEM_SECONDS * len(batch)))
     for item in batch:
-        if item[0] not in results:
-            alone = run_worker([item], WORKER_SINGLE_SECONDS)
-            results[item[0]] = alone.get(item[0]) or {"limit": "parse_failed", "findings": {}, "kind": "unknown"}
+        if item[0] in results:
+            continue
+        if deadline is not None and time.monotonic() >= deadline:
+            results[item[0]] = {"deferred": True}
+            continue
+        alone = run_worker([item], allowed(WORKER_SINGLE_SECONDS))
+        results[item[0]] = alone.get(item[0]) or {"limit": "parse_failed", "findings": {}, "kind": "unknown"}
     return results
 
 
@@ -981,8 +1094,8 @@ def plan_digest(plan: dict[str, Any], policy: str) -> str:
 
 
 def credential_like_name(relative: str) -> bool:
-    name = relative.rsplit("/", 1)[-1].casefold()
-    return any(fnmatch.fnmatchcase(name, pattern) for pattern in TEXT_NAME_GATE)
+    """The file name or any folder on its path looks like credentials (passwords/list.txt, secrets/notes.md)."""
+    return any(fnmatch.fnmatchcase(part.casefold(), pattern) for part in relative.split("/") for pattern in TEXT_NAME_GATE)
 
 
 def build_items(plan_json: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[str, int]]:
@@ -1069,8 +1182,12 @@ def classify_content(plan: dict[str, Any], root: dict[str, Any]) -> None:
 
     def flush() -> None:
         nonlocal batch, size
-        for item_id, found in inspect_batch(batch).items():
-            apply_facts(by_id[item_id], found)
+        for item_id, found in inspect_batch(batch, deadline).items():
+            if found.get("deferred"):
+                plan["contentComplete"] = False  # no answer before the deadline: the item stays unclassified (denied)
+                by_id[item_id]["class"] = "not_classified"
+            else:
+                apply_facts(by_id[item_id], found)
         batch, size = [], 0
 
     try:
@@ -1221,7 +1338,7 @@ def summarize(plan: dict[str, Any], settings: dict[str, Any]) -> dict[str, Any]:
         "pages": pages, "textLayer": dict(layer), "languages": dict(langs),
         "sensitivity": {
             "secrets": sum(c for k, c in sens.items() if k == "secret"),
-            "possibleSecrets": sens.get("possible_secret", 0), "nationalIds": sens.get("national_id", 0) + sens.get("possible_national_id", 0) + sens.get("us_ssn", 0),
+            "possibleSecrets": sens.get("possible_secret", 0) + sens.get("credential_structure", 0), "nationalIds": sens.get("national_id", 0) + sens.get("possible_national_id", 0) + sens.get("us_ssn", 0),
             "payment": sens.get("payment_card", 0), "pii": sens.get("email", 0) + sens.get("phone", 0) + sens.get("iban", 0),
             "confidentialMarkers": sens.get("confidential_marker", 0), "duplicates": sens.get("duplicate", 0), "nearDuplicates": sens.get("near_duplicate", 0),
             "encrypted": by_class.get("encrypted", {}).get("items", 0),
@@ -1385,7 +1502,7 @@ def tool_list_plan_items(args: dict[str, Any]) -> dict[str, Any]:
 _PREVIEW_TIMES: collections.deque[float] = collections.deque()
 
 
-_EXCERPT_RESIDUE = ("possible_secret", "national_id", "us_ssn", "payment_card", "iban", "email", "phone")
+_EXCERPT_RESIDUE = ("possible_secret", "key_body", "national_id", "us_ssn", "payment_card", "iban", "email", "phone")
 
 
 def excerpt_clean(excerpt: str) -> bool:
@@ -1420,6 +1537,8 @@ def tool_preview_redaction(args: dict[str, Any]) -> dict[str, Any]:
         return reply(item.get("findings", {}), None, "secret_or_excluded_item")
     if item["state"] != "final" or not item.get("sha256"):
         return reply({}, None, "classify_first")
+    if any(item.get("findings", {}).get(kind) for kind in ("possible_secret", "credential_structure")):
+        return reply(item.get("findings", {}), None, "credential_content")  # a credential-named column or key: no excerpt
     agent, root = load_agent(), _root(plan["rootId"])
     try:
         with agent._anchored_root(Path(root["path"])) as held:
@@ -1661,6 +1780,8 @@ def doctor_checks() -> list[dict[str, Any]]:
         writable = True
     except OSError:
         writable = False
+    checks.append({"check": "isolated_interpreter", "ok": bool(sys.flags.isolated),
+                   "fix": "Start the bridge as: python -I tavonel-bridge.py serve (it restarts itself that way when you forget)."})
     checks.append({"check": "state_folder_writable", "ok": writable, "fix": "Set TAVONEL_BRIDGE_HOME to a folder you can write to."})
     return checks
 
