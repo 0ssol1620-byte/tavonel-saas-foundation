@@ -3694,6 +3694,11 @@ export const AFFECTED_GROUPS = Object.freeze([
   // lane (brand:verify runs in `pnpm check`). Product UI, so never nativeReuse.
   affectedGroup('brand-mark', /^nextjs\/(?:app\/(?:apple-icon\.tsx|manifest\.ts)|components\/logomark\.tsx|lib\/(?:brand-mark\.json|brand-marks\.test\.ts|og-card\.tsx)|public\/(?:favicon\.ico|icon\.svg|brand\/(?:blueprint-v34(?:-(?:32|192|512)\.png|\.ico|\.svg)|locus-v2(?:-32\.png|\.ico|\.svg)))|scripts\/build-brand-assets\.mjs)$/,
     { unitFiles: ['lib/brand-marks.test.ts', 'lib/og-card-frame.test.ts', 'lib/v34/retained-shell.test.ts'] }),
+  // WO-EVIDENCE-WORLD: the Evidence World input builder (allowlist-gated, dry-run by default, reads a Core git ref only), its allowlist, the promo
+  // scenes file and the scenes validator, with the two suites that pin them (allowlist refusal; scenes reject an unbound number or a HOLD/NO source).
+  // Operator tooling and content data: no route, no browser, no database, no build lane. Not product UI, so nativeReuse stays at its default.
+  affectedGroup('evidence-world', /^nextjs\/(?:scripts\/evidence-world\/(?:allowlist\.json|build-evidence-world-input\.mjs|validate-scenes\.mjs)|content\/evidence-world\/scenes\.json|lib\/evidence-world-(?:allowlist|scenes)\.test\.ts)$/,
+    { unitFiles: ['lib/evidence-world-allowlist.test.ts', 'lib/evidence-world-scenes.test.ts'] }),
   affectedGroup('file-intake', /^nextjs\/(?:lib\/workspace-intake(?:\.test)?\.ts|e2e\/upload-entry\.spec\.ts)$/,
     { unitFiles: ['lib/workspace-intake.test.ts'], browserFiles: ['e2e/upload-entry.spec.ts'] }),
   // Ordinary Home landing: the thirty exact paths above select ten direct suites and one browser suite, which runs only in

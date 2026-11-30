@@ -1,0 +1,1289 @@
+{
+  "schema": "tavonel.evidence-world-scenes.v1",
+  "as_of": "campaign receipts dated 2026-08-02 to 2026-08-08; results document as of 2026-08-09",
+  "claims_pack": {
+    "path": "content/evidence/public-claims-pack.json",
+    "sha256": "2b7259d8146634a21cc5db6c8034b53a2b9879ecea5f46246e1710c26c9d1055",
+    "receipt_sha256": "sha256:ee259abb07a9d5daf9e165d4f195feef7e37f11d4a3a190225dc84aca1efa81e"
+  },
+  "ui_contract": "planned selectors (data-claim-id, data-number, data-testid=evidence-inspector|denominator|receipt-sha256|open-region|conditions, data-region-highlight): see SITE-PLAN.md section 2; the pages are not built yet",
+  "video_spec": {
+    "codec": "h264",
+    "profile": "high",
+    "pix_fmt": "yuv420p",
+    "height": 1080,
+    "fps": 30,
+    "captions": "webvtt-sidecar",
+    "burned_in_text": false,
+    "voice": "none",
+    "deterministic_capture": true,
+    "capture": "scripted pointer events on the production build in a fixed viewport, fixed clock, animations driven by the scene timeline, no live network beyond the page itself; two captures of one scene must be frame-identical"
+  },
+  "formats": {
+    "hero_16x9": {
+      "kind": "video_16x9",
+      "size": [
+        1920,
+        1080
+      ],
+      "moments": [
+        "PM-09",
+        "PM-01",
+        "PM-02",
+        "PM-03",
+        "PM-05",
+        "PM-04",
+        "PM-08",
+        "PM-10"
+      ]
+    },
+    "social_9x16_recovery": {
+      "kind": "video_9x16",
+      "size": [
+        1080,
+        1920
+      ],
+      "moments": [
+        "PM-02",
+        "PM-03"
+      ]
+    },
+    "social_9x16_structure": {
+      "kind": "video_9x16",
+      "size": [
+        1080,
+        1920
+      ],
+      "moments": [
+        "PM-01",
+        "PM-08"
+      ]
+    },
+    "social_9x16_gpu": {
+      "kind": "video_9x16",
+      "size": [
+        1080,
+        1920
+      ],
+      "moments": [
+        "PM-07",
+        "PM-09"
+      ]
+    },
+    "social_1x1_recovery": {
+      "kind": "video_1x1",
+      "size": [
+        1080,
+        1080
+      ],
+      "moments": [
+        "PM-03"
+      ]
+    },
+    "social_1x1_board": {
+      "kind": "video_1x1",
+      "size": [
+        1080,
+        1080
+      ],
+      "moments": [
+        "PM-06"
+      ]
+    },
+    "loop_home": {
+      "kind": "loop",
+      "size": [
+        1920,
+        1080
+      ],
+      "moments": [
+        "PM-11"
+      ],
+      "note": "5 s seamless loop for the home graph hero; static first frame as the reduced-motion fallback"
+    }
+  },
+  "stills": [
+    {
+      "id": "og-pm-09",
+      "moment": "PM-09",
+      "size": [
+        1200,
+        630
+      ],
+      "frame": "last frame of the moment, inspector open"
+    },
+    {
+      "id": "og-pm-01",
+      "moment": "PM-01",
+      "size": [
+        1200,
+        630
+      ],
+      "frame": "last frame of the moment, inspector open"
+    },
+    {
+      "id": "og-pm-02",
+      "moment": "PM-02",
+      "size": [
+        1200,
+        630
+      ],
+      "frame": "last frame of the moment, inspector open"
+    },
+    {
+      "id": "og-pm-03",
+      "moment": "PM-03",
+      "size": [
+        1200,
+        630
+      ],
+      "frame": "last frame of the moment, inspector open"
+    },
+    {
+      "id": "og-pm-05",
+      "moment": "PM-05",
+      "size": [
+        1200,
+        630
+      ],
+      "frame": "last frame of the moment, inspector open"
+    },
+    {
+      "id": "og-pm-04",
+      "moment": "PM-04",
+      "size": [
+        1200,
+        630
+      ],
+      "frame": "last frame of the moment, inspector open"
+    },
+    {
+      "id": "og-pm-06",
+      "moment": "PM-06",
+      "size": [
+        1200,
+        630
+      ],
+      "frame": "last frame of the moment, inspector open"
+    },
+    {
+      "id": "og-pm-07",
+      "moment": "PM-07",
+      "size": [
+        1200,
+        630
+      ],
+      "frame": "last frame of the moment, inspector open"
+    },
+    {
+      "id": "og-pm-08",
+      "moment": "PM-08",
+      "size": [
+        1200,
+        630
+      ],
+      "frame": "last frame of the moment, inspector open"
+    },
+    {
+      "id": "og-pm-10",
+      "moment": "PM-10",
+      "size": [
+        1200,
+        630
+      ],
+      "frame": "last frame of the moment, inspector open"
+    }
+  ],
+  "journal_embeds": [
+    {
+      "moment": "PM-01",
+      "width": 720,
+      "form": "mp4 + vtt sidecar + poster"
+    },
+    {
+      "moment": "PM-02",
+      "width": 720,
+      "form": "mp4 + vtt sidecar + poster"
+    },
+    {
+      "moment": "PM-03",
+      "width": 720,
+      "form": "mp4 + vtt sidecar + poster"
+    },
+    {
+      "moment": "PM-04",
+      "width": 720,
+      "form": "mp4 + vtt sidecar + poster"
+    },
+    {
+      "moment": "PM-08",
+      "width": 720,
+      "form": "mp4 + vtt sidecar + poster"
+    }
+  ],
+  "proof_moments": [
+    {
+      "id": "PM-09",
+      "question": "What was measured, and over how many documents?",
+      "page_url": "/how-we-know",
+      "claims": [
+        "corpus-scale"
+      ],
+      "duration_s": 10,
+      "steps": [
+        {
+          "do": "goto /how-we-know",
+          "expect": "the claim list is visible"
+        },
+        {
+          "do": "click [data-claim-id=\"corpus-scale\"] [data-number]",
+          "expect": "[data-testid=evidence-inspector] opens beside the number"
+        },
+        {
+          "do": "read [data-testid=denominator]",
+          "expect": "numerator and denominator are on screen with their unit"
+        },
+        {
+          "do": "read [data-testid=receipt-sha256]",
+          "expect": "the first twelve hex digits of the receipt hash match the claim"
+        },
+        {
+          "do": "click [data-testid=open-region]",
+          "expect": "the campaign-results page opens and [data-region-highlight] frames the sentence the number comes from"
+        }
+      ],
+      "on_screen": [
+        {
+          "kind": "count",
+          "label": "Documents evaluated",
+          "claim": "corpus-scale",
+          "path": "documents",
+          "fmt": "int",
+          "display": "5,132"
+        },
+        {
+          "kind": "count",
+          "label": "olmOCR-Bench documents",
+          "claim": "corpus-scale",
+          "path": "per_benchmark/olmocr-bench",
+          "fmt": "int",
+          "display": "1,403"
+        },
+        {
+          "kind": "count",
+          "label": "OmniDocBench documents",
+          "claim": "corpus-scale",
+          "path": "per_benchmark/omnidocbench",
+          "fmt": "int",
+          "display": "1,651"
+        },
+        {
+          "kind": "count",
+          "label": "ParseBench documents",
+          "claim": "corpus-scale",
+          "path": "per_benchmark/parsebench",
+          "fmt": "int",
+          "display": "2,078"
+        }
+      ],
+      "caption": {
+        "template": "{corpus-scale:documents|int} documents across three public benchmarks: olmOCR-Bench {corpus-scale:per_benchmark/olmocr-bench|int}, OmniDocBench {corpus-scale:per_benchmark/omnidocbench|int}, ParseBench {corpus-scale:per_benchmark/parsebench|int}, scored by the official evaluators.",
+        "en": "5,132 documents across three public benchmarks: olmOCR-Bench 1,403, OmniDocBench 1,651, ParseBench 2,078, scored by the official evaluators.",
+        "ko": null,
+        "ko_status": "pending translation; numbers come from the same template"
+      },
+      "motion": {
+        "what_changes": "the three benchmark counts resolve into the total as the inspector opens",
+        "why": "the total is the sum of its named parts, so the parts appear first",
+        "reduced_motion": "static frame: the inspector open with the number, denominator and hash visible; the highlight is a solid outline"
+      },
+      "receipts": [
+        {
+          "path": "docs/evidence/artifacts/folynta-campaign-completion-ledger-2026-08-08.json",
+          "sha256": "3dcaf2ae6ef143e9ef37e0efa347b14bcc14fb50207d0ae9eab873a160d61f0d"
+        }
+      ],
+      "sha256_shown": "first twelve hex digits"
+    },
+    {
+      "id": "PM-01",
+      "question": "Of the documents evaluated, how many produced output?",
+      "page_url": "/how-we-know",
+      "claims": [
+        "completion-rate"
+      ],
+      "duration_s": 9,
+      "steps": [
+        {
+          "do": "goto /how-we-know",
+          "expect": "the claim list is visible"
+        },
+        {
+          "do": "click [data-claim-id=\"completion-rate\"] [data-number]",
+          "expect": "[data-testid=evidence-inspector] opens beside the number"
+        },
+        {
+          "do": "read [data-testid=denominator]",
+          "expect": "numerator and denominator are on screen with their unit"
+        },
+        {
+          "do": "read [data-testid=receipt-sha256]",
+          "expect": "the first twelve hex digits of the receipt hash match the claim"
+        },
+        {
+          "do": "click [data-testid=open-region]",
+          "expect": "the campaign-results page opens and [data-region-highlight] frames the sentence the number comes from"
+        }
+      ],
+      "on_screen": [
+        {
+          "kind": "rate",
+          "label": "Documents that produced output",
+          "claim": "completion-rate",
+          "path": "completion_fraction",
+          "fmt": "pct2",
+          "display": "99.98%",
+          "denominator": {
+            "claim": "completion-rate",
+            "path": "planned",
+            "fmt": "int",
+            "display": "5,132",
+            "label": "documents planned"
+          }
+        },
+        {
+          "kind": "count",
+          "label": "Documents that produced output",
+          "claim": "completion-rate",
+          "path": "resolved",
+          "fmt": "int",
+          "display": "5,131"
+        }
+      ],
+      "caption": {
+        "template": "{completion-rate:completion_fraction|pct2} of documents produced output: {completion-rate:resolved|int} of {completion-rate:planned|int}.",
+        "en": "99.98% of documents produced output: 5,131 of 5,132.",
+        "ko": null,
+        "ko_status": "pending translation; numbers come from the same template"
+      },
+      "motion": {
+        "what_changes": "the percentage splits into its numerator and denominator",
+        "why": "a rate is only readable with the count it was taken over",
+        "reduced_motion": "static frame: the inspector open with the number, denominator and hash visible; the highlight is a solid outline"
+      },
+      "receipts": [
+        {
+          "path": "docs/evidence/artifacts/folynta-campaign-completion-ledger-2026-08-08.json",
+          "sha256": "3dcaf2ae6ef143e9ef37e0efa347b14bcc14fb50207d0ae9eab873a160d61f0d"
+        }
+      ],
+      "sha256_shown": "first twelve hex digits"
+    },
+    {
+      "id": "PM-02",
+      "question": "Of the documents that failed, how many were recovered?",
+      "page_url": "/how-we-know",
+      "claims": [
+        "recovery-rate"
+      ],
+      "duration_s": 9,
+      "steps": [
+        {
+          "do": "goto /how-we-know",
+          "expect": "the claim list is visible"
+        },
+        {
+          "do": "click [data-claim-id=\"recovery-rate\"] [data-number]",
+          "expect": "[data-testid=evidence-inspector] opens beside the number"
+        },
+        {
+          "do": "read [data-testid=denominator]",
+          "expect": "numerator and denominator are on screen with their unit"
+        },
+        {
+          "do": "read [data-testid=receipt-sha256]",
+          "expect": "the first twelve hex digits of the receipt hash match the claim"
+        },
+        {
+          "do": "click [data-testid=open-region]",
+          "expect": "the campaign-results page opens and [data-region-highlight] frames the sentence the number comes from"
+        }
+      ],
+      "on_screen": [
+        {
+          "kind": "rate",
+          "label": "Failed documents recovered",
+          "claim": "recovery-rate",
+          "path": "rate",
+          "fmt": "pct2",
+          "display": "99.94%",
+          "denominator": {
+            "claim": "recovery-rate",
+            "path": "needed_recovery",
+            "fmt": "int",
+            "display": "1,797",
+            "label": "documents that needed recovery"
+          }
+        },
+        {
+          "kind": "count",
+          "label": "Documents recovered",
+          "claim": "recovery-rate",
+          "path": "recovered",
+          "fmt": "int",
+          "display": "1,796"
+        }
+      ],
+      "caption": {
+        "template": "Of the documents that failed, {recovery-rate:rate|pct2} were recovered: {recovery-rate:recovered|int} of {recovery-rate:needed_recovery|int}.",
+        "en": "Of the documents that failed, 99.94% were recovered: 1,796 of 1,797.",
+        "ko": null,
+        "ko_status": "pending translation; numbers come from the same template"
+      },
+      "motion": {
+        "what_changes": "the denominator changes from the whole corpus to the failed documents only",
+        "why": "the denominator is the point of this number; the change makes it visible",
+        "reduced_motion": "static frame: the inspector open with the number, denominator and hash visible; the highlight is a solid outline"
+      },
+      "receipts": [
+        {
+          "path": "docs/evidence/artifacts/folynta-campaign-completion-ledger-2026-08-08.json",
+          "sha256": "3dcaf2ae6ef143e9ef37e0efa347b14bcc14fb50207d0ae9eab873a160d61f0d"
+        }
+      ],
+      "sha256_shown": "first twelve hex digits"
+    },
+    {
+      "id": "PM-03",
+      "question": "What does the recovery lane add on the same pipeline?",
+      "page_url": "/how-we-know",
+      "claims": [
+        "recovery-contribution-olmocr"
+      ],
+      "duration_s": 15,
+      "steps": [
+        {
+          "do": "goto /how-we-know",
+          "expect": "the claim list is visible"
+        },
+        {
+          "do": "click [data-claim-id=\"recovery-contribution-olmocr\"] [data-number]",
+          "expect": "[data-testid=evidence-inspector] opens beside the number"
+        },
+        {
+          "do": "read [data-testid=denominator]",
+          "expect": "numerator and denominator are on screen with their unit"
+        },
+        {
+          "do": "read [data-testid=receipt-sha256]",
+          "expect": "the first twelve hex digits of the receipt hash match the claim"
+        },
+        {
+          "do": "click [data-testid=open-region]",
+          "expect": "the campaign-results page opens and [data-region-highlight] frames the sentence the number comes from"
+        }
+      ],
+      "on_screen": [
+        {
+          "kind": "score",
+          "label": "olmOCR-Bench score, recovery on",
+          "claim": "recovery-contribution-olmocr",
+          "path": "with_recovery",
+          "fmt": "dec1",
+          "display": "80.6",
+          "basis": "mean of the eight category pass rates"
+        },
+        {
+          "kind": "score",
+          "label": "olmOCR-Bench score, recovery off",
+          "claim": "recovery-contribution-olmocr",
+          "path": "without_recovery",
+          "fmt": "dec1",
+          "display": "53.7",
+          "basis": "mean of the eight category pass rates"
+        },
+        {
+          "kind": "count",
+          "label": "Rule failures, recovery on",
+          "claim": "recovery-contribution-olmocr",
+          "path": "rule_failures_with",
+          "fmt": "int",
+          "display": "1,276"
+        },
+        {
+          "kind": "count",
+          "label": "Rule failures, recovery off",
+          "claim": "recovery-contribution-olmocr",
+          "path": "rule_failures_without",
+          "fmt": "int",
+          "display": "3,818"
+        }
+      ],
+      "caption": {
+        "template": "Same pipeline, recovery lane switched off: the olmOCR-Bench score goes from {recovery-contribution-olmocr:with_recovery|dec1} to {recovery-contribution-olmocr:without_recovery|dec1}.",
+        "en": "Same pipeline, recovery lane switched off: the olmOCR-Bench score goes from 80.6 to 53.7.",
+        "ko": null,
+        "ko_status": "pending translation; numbers come from the same template"
+      },
+      "motion": {
+        "what_changes": "one toggle flips; the score bar moves between the two values and everything else stays fixed",
+        "why": "a single-variable comparison should look like one change",
+        "reduced_motion": "static frame: the inspector open with the number, denominator and hash visible; the highlight is a solid outline"
+      },
+      "receipts": [
+        {
+          "path": "docs/evidence/artifacts/folynta-recovery-accuracy-counterfactual-olmocr-2026-08-08.json",
+          "sha256": "1f5b6220c1fa569e8e33530d933a16eb7ad6b856c56e22f1744f8fa96efe33e0"
+        }
+      ],
+      "sha256_shown": "first twelve hex digits"
+    },
+    {
+      "id": "PM-05",
+      "question": "What is the headline score, and what is it a score over?",
+      "page_url": "/how-we-know",
+      "claims": [
+        "benchmark-accuracy"
+      ],
+      "duration_s": 12,
+      "steps": [
+        {
+          "do": "goto /how-we-know",
+          "expect": "the claim list is visible"
+        },
+        {
+          "do": "click [data-claim-id=\"benchmark-accuracy\"] [data-number]",
+          "expect": "[data-testid=evidence-inspector] opens beside the number"
+        },
+        {
+          "do": "read [data-testid=denominator]",
+          "expect": "numerator and denominator are on screen with their unit"
+        },
+        {
+          "do": "read [data-testid=receipt-sha256]",
+          "expect": "the first twelve hex digits of the receipt hash match the claim"
+        },
+        {
+          "do": "click [data-testid=open-region]",
+          "expect": "the campaign-results page opens and [data-region-highlight] frames the sentence the number comes from"
+        }
+      ],
+      "on_screen": [
+        {
+          "kind": "score",
+          "label": "olmOCR-Bench overall",
+          "claim": "benchmark-accuracy",
+          "path": "overall_percent",
+          "fmt": "pct1",
+          "display": "80.6%",
+          "basis": "mean of the eight category pass rates"
+        },
+        {
+          "kind": "count",
+          "label": "Checks passed",
+          "claim": "benchmark-accuracy",
+          "path": "checks_passed",
+          "fmt": "int",
+          "display": "7,137"
+        },
+        {
+          "kind": "count",
+          "label": "Checks in total",
+          "claim": "benchmark-accuracy",
+          "path": "checks_total",
+          "fmt": "int",
+          "display": "8,413"
+        },
+        {
+          "kind": "value",
+          "label": "Confidence interval, low",
+          "claim": "benchmark-accuracy",
+          "path": "confidence_interval_95/0",
+          "fmt": "num",
+          "display": "79.62",
+          "basis": "olmOCR-Bench overall score"
+        },
+        {
+          "kind": "value",
+          "label": "Confidence interval, high",
+          "claim": "benchmark-accuracy",
+          "path": "confidence_interval_95/1",
+          "fmt": "num",
+          "display": "81.57",
+          "basis": "olmOCR-Bench overall score"
+        }
+      ],
+      "caption": {
+        "template": "{benchmark-accuracy:overall_percent|pct1} on olmOCR-Bench overall; {benchmark-accuracy:checks_passed|int} of {benchmark-accuracy:checks_total|int} checks passed.",
+        "en": "80.6% on olmOCR-Bench overall; 7,137 of 8,413 checks passed.",
+        "ko": null,
+        "ko_status": "pending translation; numbers come from the same template"
+      },
+      "motion": {
+        "what_changes": "the overall score and the check counts sit side by side and are not merged",
+        "why": "they are two different measures and the page keeps them apart",
+        "reduced_motion": "static frame: the inspector open with the number, denominator and hash visible; the highlight is a solid outline"
+      },
+      "receipts": [
+        {
+          "path": "docs/evidence/artifacts/folynta-mineru344-public-core-official-evaluations-r1-2026-08-04__olmocr-bench__evaluation-summary.json",
+          "sha256": "4d75ae96e70c7c1c425b991df0f1c356ec6393e73914aaed27f5f54b0048a559"
+        }
+      ],
+      "sha256_shown": "first twelve hex digits"
+    },
+    {
+      "id": "PM-04",
+      "question": "How does it do on each type of document?",
+      "page_url": "/how-we-know",
+      "claims": [
+        "accuracy-by-document-type"
+      ],
+      "duration_s": 12,
+      "steps": [
+        {
+          "do": "goto /how-we-know",
+          "expect": "the claim list is visible"
+        },
+        {
+          "do": "click [data-claim-id=\"accuracy-by-document-type\"] [data-number]",
+          "expect": "[data-testid=evidence-inspector] opens beside the number"
+        },
+        {
+          "do": "read [data-testid=denominator]",
+          "expect": "numerator and denominator are on screen with their unit"
+        },
+        {
+          "do": "read [data-testid=receipt-sha256]",
+          "expect": "the first twelve hex digits of the receipt hash match the claim"
+        },
+        {
+          "do": "click [data-testid=open-region]",
+          "expect": "the campaign-results page opens and [data-region-highlight] frames the sentence the number comes from"
+        }
+      ],
+      "on_screen": [
+        {
+          "kind": "rate",
+          "label": "Standard digital documents",
+          "claim": "accuracy-by-document-type",
+          "path": "0/accuracy_percent",
+          "fmt": "pct1",
+          "display": "99.0%",
+          "denominator": {
+            "claim": "accuracy-by-document-type",
+            "path": "0/checks_total",
+            "fmt": "int",
+            "display": "1,394",
+            "label": "checks in this type"
+          }
+        },
+        {
+          "kind": "count",
+          "label": "Standard digital documents, checks passed",
+          "claim": "accuracy-by-document-type",
+          "path": "0/checks_passed",
+          "fmt": "int",
+          "display": "1,380"
+        },
+        {
+          "kind": "rate",
+          "label": "Documents with headers and footers",
+          "claim": "accuracy-by-document-type",
+          "path": "1/accuracy_percent",
+          "fmt": "pct1",
+          "display": "95.0%",
+          "denominator": {
+            "claim": "accuracy-by-document-type",
+            "path": "1/checks_total",
+            "fmt": "int",
+            "display": "760",
+            "label": "checks in this type"
+          }
+        },
+        {
+          "kind": "count",
+          "label": "Documents with headers and footers, checks passed",
+          "claim": "accuracy-by-document-type",
+          "path": "1/checks_passed",
+          "fmt": "int",
+          "display": "722"
+        },
+        {
+          "kind": "rate",
+          "label": "Table-heavy documents",
+          "claim": "accuracy-by-document-type",
+          "path": "2/accuracy_percent",
+          "fmt": "pct1",
+          "display": "88.5%",
+          "denominator": {
+            "claim": "accuracy-by-document-type",
+            "path": "2/checks_total",
+            "fmt": "int",
+            "display": "1,022",
+            "label": "checks in this type"
+          }
+        },
+        {
+          "kind": "count",
+          "label": "Table-heavy documents, checks passed",
+          "claim": "accuracy-by-document-type",
+          "path": "2/checks_passed",
+          "fmt": "int",
+          "display": "904"
+        },
+        {
+          "kind": "rate",
+          "label": "Academic papers with equations",
+          "claim": "accuracy-by-document-type",
+          "path": "3/accuracy_percent",
+          "fmt": "pct1",
+          "display": "85.6%",
+          "denominator": {
+            "claim": "accuracy-by-document-type",
+            "path": "3/checks_total",
+            "fmt": "int",
+            "display": "2,927",
+            "label": "checks in this type"
+          }
+        },
+        {
+          "kind": "count",
+          "label": "Academic papers with equations, checks passed",
+          "claim": "accuracy-by-document-type",
+          "path": "3/checks_passed",
+          "fmt": "int",
+          "display": "2,505"
+        },
+        {
+          "kind": "rate",
+          "label": "Multi-column layouts",
+          "claim": "accuracy-by-document-type",
+          "path": "4/accuracy_percent",
+          "fmt": "pct1",
+          "display": "81.2%",
+          "denominator": {
+            "claim": "accuracy-by-document-type",
+            "path": "4/checks_total",
+            "fmt": "int",
+            "display": "884",
+            "label": "checks in this type"
+          }
+        },
+        {
+          "kind": "count",
+          "label": "Multi-column layouts, checks passed",
+          "claim": "accuracy-by-document-type",
+          "path": "4/checks_passed",
+          "fmt": "int",
+          "display": "718"
+        },
+        {
+          "kind": "rate",
+          "label": "Long documents in small type",
+          "claim": "accuracy-by-document-type",
+          "path": "5/accuracy_percent",
+          "fmt": "pct1",
+          "display": "79.4%",
+          "denominator": {
+            "claim": "accuracy-by-document-type",
+            "path": "5/checks_total",
+            "fmt": "int",
+            "display": "442",
+            "label": "checks in this type"
+          }
+        },
+        {
+          "kind": "count",
+          "label": "Long documents in small type, checks passed",
+          "claim": "accuracy-by-document-type",
+          "path": "5/checks_passed",
+          "fmt": "int",
+          "display": "351"
+        },
+        {
+          "kind": "rate",
+          "label": "Old scans containing equations",
+          "claim": "accuracy-by-document-type",
+          "path": "6/accuracy_percent",
+          "fmt": "pct1",
+          "display": "79.3%",
+          "denominator": {
+            "claim": "accuracy-by-document-type",
+            "path": "6/checks_total",
+            "fmt": "int",
+            "display": "458",
+            "label": "checks in this type"
+          }
+        },
+        {
+          "kind": "count",
+          "label": "Old scans containing equations, checks passed",
+          "claim": "accuracy-by-document-type",
+          "path": "6/checks_passed",
+          "fmt": "int",
+          "display": "363"
+        },
+        {
+          "kind": "rate",
+          "label": "Low-quality scans",
+          "claim": "accuracy-by-document-type",
+          "path": "7/accuracy_percent",
+          "fmt": "pct1",
+          "display": "36.9%",
+          "denominator": {
+            "claim": "accuracy-by-document-type",
+            "path": "7/checks_total",
+            "fmt": "int",
+            "display": "526",
+            "label": "checks in this type"
+          }
+        },
+        {
+          "kind": "count",
+          "label": "Low-quality scans, checks passed",
+          "claim": "accuracy-by-document-type",
+          "path": "7/checks_passed",
+          "fmt": "int",
+          "display": "194"
+        }
+      ],
+      "caption": {
+        "template": "Pass rates on olmOCR-Bench for each of the eight document types, checks passed over checks in the type.",
+        "en": "Pass rates on olmOCR-Bench for each of the eight document types, checks passed over checks in the type.",
+        "ko": null,
+        "ko_status": "pending translation; numbers come from the same template"
+      },
+      "motion": {
+        "what_changes": "the eight rows fill in order, all of them, at one pace",
+        "why": "no row is faster or slower than another, so none is emphasised or hidden",
+        "reduced_motion": "static frame: the inspector open with the number, denominator and hash visible; the highlight is a solid outline"
+      },
+      "receipts": [
+        {
+          "path": "docs/evidence/artifacts/folynta-mineru344-public-core-official-evaluations-r1-2026-08-04__olmocr-bench__evaluation-summary.json",
+          "sha256": "4d75ae96e70c7c1c425b991df0f1c356ec6393e73914aaed27f5f54b0048a559"
+        }
+      ],
+      "sha256_shown": "first twelve hex digits"
+    },
+    {
+      "id": "PM-06",
+      "question": "Where does that score sit on the published board?",
+      "page_url": "/how-we-know",
+      "claims": [
+        "leaderboard-position"
+      ],
+      "duration_s": 15,
+      "conditions_shown": true,
+      "steps": [
+        {
+          "do": "goto /how-we-know",
+          "expect": "the claim list is visible"
+        },
+        {
+          "do": "click [data-claim-id=\"leaderboard-position\"] [data-number]",
+          "expect": "[data-testid=evidence-inspector] opens beside the number"
+        },
+        {
+          "do": "read [data-testid=denominator]",
+          "expect": "numerator and denominator are on screen with their unit"
+        },
+        {
+          "do": "read [data-testid=receipt-sha256]",
+          "expect": "the first twelve hex digits of the receipt hash match the claim"
+        },
+        {
+          "do": "read [data-testid=conditions]",
+          "expect": "the conditions of the claim are on screen"
+        },
+        {
+          "do": "click [data-testid=open-region]",
+          "expect": "the campaign-results page opens and [data-region-highlight] frames the sentence the number comes from"
+        }
+      ],
+      "on_screen": [
+        {
+          "kind": "score",
+          "label": "Measured here",
+          "claim": "leaderboard-position",
+          "path": "our_score",
+          "fmt": "dec1",
+          "display": "80.6",
+          "basis": "olmOCR-Bench overall"
+        },
+        {
+          "kind": "quoted",
+          "label": "Published row, quoted",
+          "claim": "leaderboard-position",
+          "path": "published_reference_rows/Chandra OCR 0.1.0",
+          "fmt": "dec1",
+          "display": "83.1",
+          "quoted": {
+            "name": "Chandra OCR 0.1.0",
+            "source": "github.com/allenai/olmocr published board",
+            "retrieved": "2026-08-08"
+          }
+        },
+        {
+          "kind": "quoted",
+          "label": "Published row, quoted",
+          "claim": "leaderboard-position",
+          "path": "published_reference_rows/olmOCR v0.4.0",
+          "fmt": "dec1",
+          "display": "82.4",
+          "quoted": {
+            "name": "olmOCR v0.4.0",
+            "source": "github.com/allenai/olmocr published board",
+            "retrieved": "2026-08-08"
+          }
+        },
+        {
+          "kind": "quoted",
+          "label": "Published row, quoted",
+          "claim": "leaderboard-position",
+          "path": "published_reference_rows/PaddleOCR-VL",
+          "fmt": "dec1",
+          "display": "80.0",
+          "quoted": {
+            "name": "PaddleOCR-VL",
+            "source": "github.com/allenai/olmocr published board",
+            "retrieved": "2026-08-08"
+          }
+        },
+        {
+          "kind": "quoted",
+          "label": "Published row, quoted",
+          "claim": "leaderboard-position",
+          "path": "published_reference_rows/Mistral OCR API",
+          "fmt": "dec1",
+          "display": "72.0",
+          "quoted": {
+            "name": "Mistral OCR API",
+            "source": "github.com/allenai/olmocr published board",
+            "retrieved": "2026-08-08"
+          }
+        }
+      ],
+      "caption": {
+        "template": "Measured here: {leaderboard-position:our_score|dec1}. Quoted from the published board, not reproduced: {leaderboard-position:published_reference_rows/Chandra OCR 0.1.0|dec1}, {leaderboard-position:published_reference_rows/olmOCR v0.4.0|dec1}, {leaderboard-position:published_reference_rows/PaddleOCR-VL|dec1}, {leaderboard-position:published_reference_rows/Mistral OCR API|dec1}.",
+        "en": "Measured here: 80.6. Quoted from the published board, not reproduced: 83.1, 82.4, 80.0, 72.0.",
+        "ko": null,
+        "ko_status": "pending translation; numbers come from the same template"
+      },
+      "motion": {
+        "what_changes": "quoted rows appear in a different style from the measured row",
+        "why": "the style difference is the quotation mark: these were not run by us",
+        "reduced_motion": "static frame: the inspector open with the number, denominator and hash visible; the highlight is a solid outline"
+      },
+      "receipts": [
+        {
+          "path": "docs/evidence/artifacts/folynta-published-leaderboard-context-2026-08-08.json",
+          "sha256": "5ca45e22fb737840860da3a8d202937b88a4c8ff18ef405cf2da50110ca65d84"
+        }
+      ],
+      "sha256_shown": "first twelve hex digits"
+    },
+    {
+      "id": "PM-07",
+      "question": "What does it cost in GPU time to read a page?",
+      "page_url": "/how-we-know",
+      "claims": [
+        "cost-per-page"
+      ],
+      "duration_s": 10,
+      "conditions_shown": true,
+      "steps": [
+        {
+          "do": "goto /how-we-know",
+          "expect": "the claim list is visible"
+        },
+        {
+          "do": "click [data-claim-id=\"cost-per-page\"] [data-number]",
+          "expect": "[data-testid=evidence-inspector] opens beside the number"
+        },
+        {
+          "do": "read [data-testid=denominator]",
+          "expect": "numerator and denominator are on screen with their unit"
+        },
+        {
+          "do": "read [data-testid=receipt-sha256]",
+          "expect": "the first twelve hex digits of the receipt hash match the claim"
+        },
+        {
+          "do": "read [data-testid=conditions]",
+          "expect": "the conditions of the claim are on screen"
+        },
+        {
+          "do": "click [data-testid=open-region]",
+          "expect": "the campaign-results page opens and [data-region-highlight] frames the sentence the number comes from"
+        }
+      ],
+      "on_screen": [
+        {
+          "kind": "value",
+          "label": "GPU cost per thousand pages, healthy worker",
+          "claim": "cost-per-page",
+          "path": "gpu_cost_per_1000_pages_healthy",
+          "fmt": "usd2",
+          "display": "$1.23",
+          "basis": "raw GPU cost per thousand pages"
+        },
+        {
+          "kind": "value",
+          "label": "GPU cost per thousand pages, whole campaign with failures",
+          "claim": "cost-per-page",
+          "path": "gpu_cost_per_1000_pages_including_failures",
+          "fmt": "usd2",
+          "display": "$5.92",
+          "basis": "raw GPU cost per thousand pages"
+        },
+        {
+          "kind": "count",
+          "label": "Pages per pod-hour, healthy worker",
+          "claim": "cost-per-page",
+          "path": "throughput_pages_per_pod_hour",
+          "fmt": "int",
+          "display": "600"
+        }
+      ],
+      "caption": {
+        "template": "GPU cost: {cost-per-page:gpu_cost_per_1000_pages_healthy|usd2} per thousand pages on a healthy worker; {cost-per-page:gpu_cost_per_1000_pages_including_failures|usd2} across the whole campaign, failures included.",
+        "en": "GPU cost: $1.23 per thousand pages on a healthy worker; $5.92 across the whole campaign, failures included.",
+        "ko": null,
+        "ko_status": "pending translation; numbers come from the same template"
+      },
+      "motion": {
+        "what_changes": "both GPU-cost figures share one axis and one label",
+        "why": "they are the same measure over two populations",
+        "reduced_motion": "static frame: the inspector open with the number, denominator and hash visible; the highlight is a solid outline"
+      },
+      "receipts": [
+        {
+          "path": "docs/evidence/artifacts/folynta-measured-gpu-cost-2026-08-08.json",
+          "sha256": "c2fa1241e6939f59559429bd873a009fe6b14a98d3c7dcebb87c47f40425c88d"
+        }
+      ],
+      "sha256_shown": "first twelve hex digits"
+    },
+    {
+      "id": "PM-08",
+      "question": "Can it publish a broken link or lose a file?",
+      "page_url": "/how-we-know",
+      "claims": [
+        "compilation-guarantees"
+      ],
+      "duration_s": 10,
+      "steps": [
+        {
+          "do": "goto /how-we-know",
+          "expect": "the claim list is visible"
+        },
+        {
+          "do": "click [data-claim-id=\"compilation-guarantees\"] [data-number]",
+          "expect": "[data-testid=evidence-inspector] opens beside the number"
+        },
+        {
+          "do": "read [data-testid=denominator]",
+          "expect": "numerator and denominator are on screen with their unit"
+        },
+        {
+          "do": "read [data-testid=receipt-sha256]",
+          "expect": "the first twelve hex digits of the receipt hash match the claim"
+        },
+        {
+          "do": "click [data-testid=open-region]",
+          "expect": "the campaign-results page opens and [data-region-highlight] frames the sentence the number comes from"
+        }
+      ],
+      "on_screen": [
+        {
+          "kind": "count",
+          "label": "Unresolved links in emitted output",
+          "claim": "compilation-guarantees",
+          "path": "broken_links_in_output",
+          "fmt": "int",
+          "display": "0"
+        },
+        {
+          "kind": "count",
+          "label": "Documents exercised",
+          "claim": "compilation-guarantees",
+          "path": "documents_exercised",
+          "fmt": "int",
+          "display": "1,000"
+        },
+        {
+          "kind": "count",
+          "label": "Files lost silently",
+          "claim": "compilation-guarantees",
+          "path": "files_lost_silently",
+          "fmt": "int",
+          "display": "0"
+        },
+        {
+          "kind": "count",
+          "label": "Merge policies tested",
+          "claim": "compilation-guarantees",
+          "path": "merge_policies_tested",
+          "fmt": "int",
+          "display": "5"
+        }
+      ],
+      "caption": {
+        "template": "Structural guarantees of the compiled output: {compilation-guarantees:broken_links_in_output|int} unresolved links across {compilation-guarantees:documents_exercised|int} documents exercised, {compilation-guarantees:files_lost_silently|int} files lost silently across {compilation-guarantees:merge_policies_tested|int} merge policies.",
+        "en": "Structural guarantees of the compiled output: 0 unresolved links across 1,000 documents exercised, 0 files lost silently across 5 merge policies.",
+        "ko": null,
+        "ko_status": "pending translation; numbers come from the same template"
+      },
+      "motion": {
+        "what_changes": "the zero counts hold still while the exercised count runs up",
+        "why": "a zero only means something next to what was exercised",
+        "reduced_motion": "static frame: the inspector open with the number, denominator and hash visible; the highlight is a solid outline"
+      },
+      "receipts": [
+        {
+          "path": "docs/evidence/artifacts/folynta-knowledge-compilation-properties-2026-08-08.json",
+          "sha256": "936b859c484fb54a8bdff3175d89d2fd47d695d48ec93b99fcfd93ac53ee2e25"
+        }
+      ],
+      "sha256_shown": "first twelve hex digits"
+    },
+    {
+      "id": "PM-10",
+      "question": "Do the other two benchmarks agree?",
+      "page_url": "/how-we-know",
+      "claims": [
+        "recovery-contribution-parsebench",
+        "recovery-contribution-omnidocbench"
+      ],
+      "duration_s": 12,
+      "steps": [
+        {
+          "do": "goto /how-we-know",
+          "expect": "the claim list is visible"
+        },
+        {
+          "do": "click [data-claim-id=\"recovery-contribution-parsebench\"] [data-number]",
+          "expect": "[data-testid=evidence-inspector] opens beside the number"
+        },
+        {
+          "do": "read [data-testid=denominator]",
+          "expect": "numerator and denominator are on screen with their unit"
+        },
+        {
+          "do": "read [data-testid=receipt-sha256]",
+          "expect": "the first twelve hex digits of the receipt hash match the claim"
+        },
+        {
+          "do": "click [data-claim-id=\"recovery-contribution-omnidocbench\"] [data-number]",
+          "expect": "the inspector switches to the second claim and its receipts"
+        }
+      ],
+      "on_screen": [
+        {
+          "kind": "count",
+          "label": "ParseBench rule failures, recovery on",
+          "claim": "recovery-contribution-parsebench",
+          "path": "rule_failures_with",
+          "fmt": "int",
+          "display": "39,413"
+        },
+        {
+          "kind": "count",
+          "label": "ParseBench rule failures, recovery off",
+          "claim": "recovery-contribution-parsebench",
+          "path": "rule_failures_without",
+          "fmt": "int",
+          "display": "82,163"
+        },
+        {
+          "kind": "score",
+          "label": "OmniDocBench text edit distance, recovery on (lower is better)",
+          "claim": "recovery-contribution-omnidocbench",
+          "path": "text_edit_distance_with",
+          "fmt": "num",
+          "display": "0.0583",
+          "basis": "OmniDocBench text edit distance"
+        },
+        {
+          "kind": "score",
+          "label": "OmniDocBench text edit distance, recovery off (lower is better)",
+          "claim": "recovery-contribution-omnidocbench",
+          "path": "text_edit_distance_without",
+          "fmt": "num",
+          "display": "0.264",
+          "basis": "OmniDocBench text edit distance"
+        }
+      ],
+      "caption": {
+        "template": "Recovery switched off: ParseBench rule failures go from {recovery-contribution-parsebench:rule_failures_with|int} to {recovery-contribution-parsebench:rule_failures_without|int}; OmniDocBench text edit distance from {recovery-contribution-omnidocbench:text_edit_distance_with|num} to {recovery-contribution-omnidocbench:text_edit_distance_without|num}, where lower is better.",
+        "en": "Recovery switched off: ParseBench rule failures go from 39,413 to 82,163; OmniDocBench text edit distance from 0.0583 to 0.264, where lower is better.",
+        "ko": null,
+        "ko_status": "pending translation; numbers come from the same template"
+      },
+      "motion": {
+        "what_changes": "absolute counts, not rates, are shown for ParseBench",
+        "why": "the pack says a rate alone would make no-recovery look better",
+        "reduced_motion": "static frame: the inspector open with the number, denominator and hash visible; the highlight is a solid outline"
+      },
+      "receipts": [
+        {
+          "path": "docs/evidence/artifacts/folynta-mineru344-public-core-official-evaluations-r1-2026-08-04__parsebench__evaluation-summary.json",
+          "sha256": "22cf5bf183ef875338de8442a6d3c5c3dca89ae52346b7f36a07b9332471a228"
+        },
+        {
+          "path": "docs/evidence/artifacts/folynta-counterfactual-no-recovery-parsebench-2026-08-08__evaluation-summary.json",
+          "sha256": "f21b8d20051c342cd25a7fc3d312ce847746e2965b1da09b1899a48e516dfdb0"
+        },
+        {
+          "path": "docs/evidence/artifacts/folynta-mineru344-public-core-official-evaluations-r1-2026-08-04__omnidocbench__repeat-1__metric-result.json",
+          "sha256": "bab2df526db11fbcd87b1a026a223d8b8a7ce03ba1b4f99a9899b4c34f4c731a"
+        },
+        {
+          "path": "docs/evidence/artifacts/folynta-counterfactual-no-recovery-omnidocbench-2026-08-08__repeat-1__metric-result.json",
+          "sha256": "83181525448986e54ceee018c652f9e2911d92a44c9474b38cdd647c3cf8666b"
+        }
+      ],
+      "sha256_shown": "first twelve hex digits"
+    },
+    {
+      "id": "PM-11",
+      "question": "How is a claim connected to the document it came from?",
+      "page_url": "/",
+      "claims": [
+        "completion-rate"
+      ],
+      "duration_s": 5,
+      "steps": [
+        {
+          "do": "goto / and choose the Evidence World option of the graph hero",
+          "expect": "the evidence graph is drawn by the same renderer as the reference World"
+        },
+        {
+          "do": "wait 0.4 s, then trace the supported_by edge from claim node completion-rate",
+          "expect": "the claim node, its edge and its receipt node light in sequence"
+        }
+      ],
+      "on_screen": [],
+      "caption": {
+        "template": "A claim, its receipt, and the source it came from.",
+        "en": "A claim, its receipt, and the source it came from.",
+        "ko": null,
+        "ko_status": "pending translation; numbers come from the same template"
+      },
+      "motion": {
+        "what_changes": "one edge lights from claim to receipt, then the loop restarts from rest",
+        "why": "it shows the single relationship the whole World is built on",
+        "reduced_motion": "static frame: the inspector open with the number, denominator and hash visible; the highlight is a solid outline"
+      },
+      "receipts": [
+        {
+          "path": "docs/evidence/artifacts/folynta-campaign-completion-ledger-2026-08-08.json",
+          "sha256": "3dcaf2ae6ef143e9ef37e0efa347b14bcc14fb50207d0ae9eab873a160d61f0d"
+        }
+      ],
+      "sha256_shown": "first twelve hex digits"
+    }
+  ]
+}
