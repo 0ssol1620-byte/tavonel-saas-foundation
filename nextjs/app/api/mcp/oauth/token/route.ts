@@ -15,6 +15,8 @@ import {
   issueRefreshToken,
   cohortRefusalStatus,
   keyNameFor,
+  prefetchCimdClient,
+  remoteMcpCorsHeaders,
   remoteMcpRefreshEnabled,
   remoteMcpCohortRefusal,
   remoteMcpEnabled,
@@ -48,6 +50,18 @@ const oauthError = (status: number, error: string, error_description: string) =>
   The token is a `tvnl_mcp_` key: usable through /api/mcp only (lib/remote-mcp-dispatch.ts).
 */
 export async function POST(request: Request) {
+  const response = await exchange(request);
+  // TAVONEL_REMOTE_MCP_CORS: headers are empty while the flag is off. Never a credentials header.
+  for (const [name, value] of Object.entries(remoteMcpCorsHeaders("oauth"))) response.headers.set(name, value);
+  return response;
+}
+
+export function OPTIONS() {
+  if (!remoteMcpEnabled()) return new NextResponse(null, { status: 404 });
+  return new NextResponse(null, { status: 204, headers: { Allow: "POST, OPTIONS", ...remoteMcpCorsHeaders("oauth") } });
+}
+
+async function exchange(request: Request): Promise<Response> {
   if (!remoteMcpEnabled()) return new NextResponse(null, { status: 404 });
   const key = remoteMcpSealingKey();
   if (!key) return oauthError(503, "temporarily_unavailable", "REMOTE_MCP_NOT_CONFIGURED");
@@ -60,6 +74,9 @@ export async function POST(request: Request) {
   // WO-AGENT-OAUTH-1: an agent code (its own prefix and sealing purpose) is exchanged in lib/agent-oauth.ts. Flag off, it
   // falls through and the read-only check below cannot open it (invalid_grant).
   if (isAgentTokenRequest(form)) return answerAgentToken(form, key, requestOrigin(request));
+  // P2: an https client id is read from its metadata document first (a no-op unless TAVONEL_REMOTE_MCP_CIMD_ENABLED); a client the document cannot vouch for is invalid_client, like an unregistered one.
+  const cimdRefusal = await prefetchCimdClient(form.get("client_id"));
+  if (cimdRefusal) return oauthError(401, "invalid_client", "The client metadata document could not be used.");
   const refreshing = remoteMcpRefreshEnabled() && form.get("grant_type") === "refresh_token";
   const checked = refreshing ? checkRefreshRequest(form, key) : checkTokenRequest(form, key, requestOrigin(request));
   if (!checked.ok) return oauthError(checked.status, checked.error, checked.error_description);
