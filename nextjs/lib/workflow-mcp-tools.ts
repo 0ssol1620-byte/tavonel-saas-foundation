@@ -7,6 +7,7 @@ import {
   type WorkflowEnvelope, type WorkflowPrincipal, type WorkflowToolDef,
 } from "./workflow-mcp";
 import type { WorkflowJobPort } from "./workflow-mcp-jobs";
+import type { DurableCompilePort } from "./workflow-mcp-compile";
 import { planClaims, sealPlan, type ApprovalConsumer, type IdempotencyStore } from "./workflow-mcp-store";
 
 /*
@@ -24,6 +25,11 @@ import { planClaims, sealPlan, type ApprovalConsumer, type IdempotencyStore } fr
     - an exception's text never leaves: it is a constant WORKFLOW_INTERNAL_ERROR
 */
 
+/**
+ * `compile` is the PRODUCTION path (W35-08 job authority over W35-08b's SQL ledger): the approval is stored, spent and turned into a
+ * job in one ledger transaction, and when it is present the in-memory `approvals` consumer is never called (the production runtime
+ * passes a consumer that throws). Without `compile`, `approvals` is the adapter-contract double the W35-03 tests use.
+ */
 export type WorkflowMcpDeps = {
   /** Seals plans and cursors. */
   key: Buffer;
@@ -31,6 +37,7 @@ export type WorkflowMcpDeps = {
   jobs: WorkflowJobPort;
   approvals: ApprovalConsumer;
   idempotency: IdempotencyStore;
+  compile?: DurableCompilePort;
 };
 export type RpcOutcome = { status: number; body: unknown; scopeNeeded?: string };
 
@@ -52,8 +59,13 @@ const toolResult = (id: unknown, env: WorkflowEnvelope): RpcOutcome => rpcResult
   isError: !(env.state === "ok" || env.state === "draft" || env.state === "accepted"),
 });
 
+/** JSON-RPC 2.0 / MCP: a request id is a string or a number, never null (MCP) and never a structure. */
+export const validRpcId = (id: unknown): id is string | number => typeof id === "string" || (typeof id === "number" && Number.isFinite(id));
+
 export async function handleWorkflowRpc(deps: WorkflowMcpDeps, principal: WorkflowPrincipal, message: unknown): Promise<RpcOutcome> {
   const { id = null, method, params } = (message ?? {}) as { id?: unknown; method?: unknown; params?: unknown };
+  // An id of another type cannot be echoed (it would put a structure in the response's id): Invalid Request, answered with id null.
+  if (!validRpcId(id)) return rpcError(null, -32600, "Invalid Request", 400);
   const rpcParams = params !== null && typeof params === "object" && !Array.isArray(params) ? params as Record<string, unknown> : {};
   switch (method) {
     case "initialize": {
@@ -186,6 +198,13 @@ async function jobStatus(deps: WorkflowMcpDeps, principal: WorkflowPrincipal, in
     if (opened === null) return envelope(epoch, { state: "refused", code: "CURSOR_INVALID" });
     after = opened;
   }
+  // Durable path: the ledger knows whose job it is (only the person who started it reads it, so a peer's job reads as unknown) and what it cost.
+  let charge: Record<string, unknown> | undefined;
+  if (deps.compile) {
+    const ledgerView = await deps.compile.read(principal, jobId);
+    if (!ledgerView.ok) return ledgerView.envelope;
+    charge = { v35_state: ledgerView.job.state, charge: ledgerView.job.charge, activation: ledgerView.job.activation };
+  }
   // Every poll re-reads through the principal's own workspace: a revoked or moved job stops answering at once.
   const read = await deps.jobs.read(principal, jobId);
   if (!read.ok) return isNotFound(read.code) ? notFound(epoch) : failureEnvelope(epoch, read);
@@ -202,6 +221,7 @@ async function jobStatus(deps: WorkflowMcpDeps, principal: WorkflowPrincipal, in
       ...(resting ? { awaiting_person: true } : {}),
       unit_census: { documents_total: job.documentsTotal, documents_ready: job.documentsReady, blocked: job.blocked.length },
       held_reasons: job.blocked,
+      ...(charge ?? {}),
       ...(job.errorCode ? { error_code: job.errorCode } : {}),
       events: events.events.map((event) => ({ sequence: event.sequence, state: event.state, documents_ready: event.documentsReady, occurred_at: event.occurredAt })),
       next_cursor: sealCursor(deps, principal, jobId, sequence),
@@ -254,8 +274,13 @@ function unrecorded(record: "idempotency" | "approval", operation: string) {
 async function requestCompile(deps: WorkflowMcpDeps, principal: WorkflowPrincipal, input: Record<string, unknown>): Promise<WorkflowEnvelope> {
   const epoch = principal.authorizationRevision;
   const receipt = input.approval_receipt_id as string;
+  // Durable path: the ledger's own idempotency (client key bound to the request, one logical job per approved request) is the only one.
+  if (deps.compile) {
+    return deps.compile.create(principal, { approvalReceiptId: receipt, planDigest: input.plan_digest as string, quoteId: input.quote_id as string, idempotencyKey: input.idempotency_key as string });
+  }
+  const approvals = deps.approvals;
   return once(deps, principal, "request_compile", input, async (scope) => {
-    const reserved = await deps.approvals.reserve(receipt, {
+    const reserved = await approvals.reserve(receipt, {
       workspaceKey: principal.workspaceKey, userId: principal.userId, planDigest: input.plan_digest as string,
       quoteId: input.quote_id as string, policyEpoch: epoch, now: deps.now(), scope,
     });
@@ -266,16 +291,16 @@ async function requestCompile(deps: WorkflowMcpDeps, principal: WorkflowPrincipa
     try {
       enqueued = await deps.jobs.enqueue(principal, reserved.record.documentIds);
     } catch (error) {
-      await deps.approvals.release(receipt);
+      await approvals.release(receipt);
       throw error;
     }
     if (!enqueued.ok) {
       // Nothing was enqueued, so the person's approval is given back: the same request may be retried.
-      await deps.approvals.release(receipt);
+      await approvals.release(receipt);
       return failureEnvelope(epoch, enqueued);
     }
     // The job exists. If recording it fails the approval stays spent (nothing frees it), so no second job can follow.
-    try { await deps.approvals.commit(receipt, enqueued.jobId); } catch { unrecorded("approval", "request_compile"); }
+    try { await approvals.commit(receipt, enqueued.jobId); } catch { unrecorded("approval", "request_compile"); }
     return envelope(epoch, {
       state: "accepted", code: "COMPILE_ACCEPTED", job_id: enqueued.jobId,
       data: { job_state: enqueued.state, created: enqueued.created, approved_cost_cap_units: reserved.record.costCapUnits, source_count: reserved.record.documentIds.length },
@@ -289,6 +314,7 @@ async function requestCancel(deps: WorkflowMcpDeps, principal: WorkflowPrincipal
   const epoch = principal.authorizationRevision;
   const jobId = input.job_id as string;
   return once(deps, principal, "request_cancel", input, async () => {
+    if (deps.compile) return deps.compile.cancel(principal, jobId);
     const read = await deps.jobs.read(principal, jobId);
     if (!read.ok) return isNotFound(read.code) ? notFound(epoch) : failureEnvelope(epoch, read);
     // Only a job this person started: another member's compile is not theirs to stop through an agent.

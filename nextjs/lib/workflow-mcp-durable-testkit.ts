@@ -4,6 +4,17 @@ import type { PGlite } from "@electric-sql/pglite";
 import { sqlOf, sqlRpc, type Sql } from "./compile-job-ledger-sql-testkit";
 import type { AuditRow, AuditRpc } from "./workflow-mcp-audit";
 import type { RateRpc } from "./workflow-mcp-ratelimit";
+import { checkLedgerInvariants } from "./compile-job-v35-invariants";
+import { Crasher, FakeStore, crashingLedger, sqlSnapshot } from "./compile-job-ledger-sql-testkit";
+import type { WorkflowJobPort } from "./workflow-mcp-jobs";
+import { createApprovalService, type ApprovalSession } from "./workflow-mcp-approval";
+import { createMemoryAuditSink } from "./workflow-mcp-audit";
+import { createDurableCompile } from "./workflow-mcp-compile";
+import { createDurableState, createPostgrestRpc, type DurableRpc } from "./workflow-mcp-durable";
+import { createMemoryRateLimiter } from "./workflow-mcp-ratelimit";
+import { handleWorkflowRpc, type WorkflowMcpDeps } from "./workflow-mcp-tools";
+import { KEY, USER, WS, DOC_A, DOC_B, call, principal, structured } from "./workflow-mcp-testkit";
+import { auditLedger } from "./compile-job-ledger-sql-audit";
 
 /*
   W35-03b test support for the durable path. Nothing here is imported by production code (it pulls in PGlite).
@@ -65,3 +76,75 @@ export function postgrestOver(db: Pick<PGlite, "query"> | Sql, onCall?: (path: s
 }
 
 export { sqlRpc };
+
+/* ------------------------------------------------------------------ the durable stack */
+
+export const TEST_ENV = { TAVONEL_WORKFLOW_MCP_COHORT: "pilot-alpha" } as const;
+
+/** The job port the durable path reads through, backed by the SAME FakeStore the job authority writes to. */
+export function storeBackedJobPort(store: FakeStore, state: { sourcesDenied?: "deny" | "unavailable" | null } = {}): WorkflowJobPort {
+  return {
+    async checkSources() {
+      if (state.sourcesDenied === "deny") return { ok: false, code: "CUSTOMER_DATA_NOT_ENABLED_FOR_WORKSPACE", retryable: false };
+      if (state.sourcesDenied === "unavailable") return { ok: false, code: "CONNECTOR_SOURCE_ACCESS_UNAVAILABLE", retryable: true };
+      return { ok: true };
+    },
+    async enqueue() { throw new Error("the durable path creates jobs through the job authority, never through this port"); },
+    async read(p, jobId) {
+      const job = store.jobs.get(jobId);
+      if (!job || job.workspaceKey !== p.workspaceKey) return { ok: false, code: "COMPILE_JOB_NOT_FOUND", retryable: false };
+      return { ok: true, job: { jobId, createdByUserId: job.createdByUserId, state: job.state, documentsTotal: job.documentsTotal, documentsReady: job.documentsReady, blocked: [], errorCode: job.errorCode, updatedAt: job.updatedAt } };
+    },
+    async events(p, jobId, after) {
+      const job = store.jobs.get(jobId);
+      if (!job || job.workspaceKey !== p.workspaceKey) return { ok: false, code: "COMPILE_JOB_NOT_FOUND", retryable: false };
+      return { ok: true, events: store.events.filter((event) => event.jobId === jobId && event.sequence > after).map((event) => ({ sequence: event.sequence, state: event.state, documentsReady: 0, occurredAt: "1970-01-01T00:00:00.000Z" })) };
+    },
+    async cancel() { throw new Error("the durable path cancels through the job authority"); },
+  };
+}
+
+export type DurableStackOptions = { via?: "direct" | "postgrest"; crashAt?: number; mode?: "before" | "after"; attempts?: number; noLimiter?: boolean };
+
+/** Everything the MCP needs, on a real SQL ledger: the compile port, the approval service, the memory audit sink and a fake job store. */
+export async function makeDurableStack(db: PGlite, options: DurableStackOptions = {}) {
+  const crasher = new Crasher(options.crashAt, options.mode);
+  const store = new FakeStore();
+  const sourceState: { sourcesDenied?: "deny" | "unavailable" | null } = {};
+  let clock = Date.parse("2026-11-30T00:00:00.000Z");
+  const now = () => clock;
+  const rpc: DurableRpc = options.via === "postgrest" ? createPostgrestRpc(postgrestOver(db)) : { ...sqlRpc(db), ...auditRateRpc(db) };
+  const durable = createDurableState(rpc, { ledgerAttempts: options.attempts });
+  const jobs = storeBackedJobPort(store, sourceState);
+  const audit = createMemoryAuditSink();
+  const limiter = createMemoryRateLimiter(now);
+  const compile = createDurableCompile({ ledger: crashingLedger(durable.ledger, crasher), tombstones: durable.tombstones, store: store.port(crasher), jobs, now, connectorViewerEnabled: () => false });
+  const approvals = createApprovalService({ key: KEY, now, ledger: durable.ledger, tombstones: durable.tombstones, audit, limiter: options.noLimiter ? null : limiter, env: TEST_ENV });
+  const deps: WorkflowMcpDeps = {
+    key: KEY, now, jobs, idempotency: durable.idempotency, compile,
+    approvals: { async reserve() { throw new Error("in-memory approvals must not be reached on the durable path"); }, async commit() { throw new Error("unreachable"); }, async release() { throw new Error("unreachable"); } },
+  };
+  const session = (over: Partial<ApprovalSession> = {}): ApprovalSession => ({ userId: USER, workspaceKey: WS, role: "owner", authorizationRevision: 7, accessSource: "paid", ...over });
+
+  /** The model plans; the person approves on the trusted screen (the real service); the model gets the receipt and quote id. */
+  async function planAndApprove(over: { docs?: string[]; purpose?: string; cap?: number; ttl?: number; who?: Partial<ApprovalSession> } = {}) {
+    const planned = structured(await handleWorkflowRpc(deps, principal(), call("plan_knowledge_setup", { purpose: over.purpose ?? "Support wiki for the help desk", mode: "hosted", scope_handles: over.docs ?? [DOC_A, DOC_B] })));
+    const planId = planned.data.plan_id as string;
+    const described = await approvals.describe(session(over.who), planId);
+    if (!described.ok) throw new Error(`describe refused ${described.code}`);
+    const approved = await approvals.approve(session(over.who), { planId, costCapUnits: over.cap ?? described.view.quote.units, ttlSeconds: over.ttl ?? 900, csrf: described.view.csrf });
+    if (!approved.ok) throw new Error(`approve refused ${approved.code}`);
+    return { planId, planDigest: planned.data.plan_digest as string, view: described.view, receipt: approved.approvalReceiptId, quoteId: approved.quoteId, approved };
+  }
+  const requestCompile = async (granted: { planDigest: string; receipt: string; quoteId: string }, key = "idem-key-0001", over: Record<string, unknown> = {}, who = principal()) =>
+    structured(await handleWorkflowRpc(deps, who, call("request_compile", { plan_digest: granted.planDigest, quote_id: granted.quoteId, approval_receipt_id: granted.receipt, idempotency_key: key, ...over })));
+
+  /** The ledger as stored, audited by W35-08's invariants (pure) AND W35-08b's SQL audit query. */
+  async function audited() {
+    const state = await sqlSnapshot(db);
+    return { state, pure: checkLedgerInvariants(state), sql: await auditLedger(db) };
+  }
+  return { db, rpc, durable, store, crasher, jobs, audit, limiter, compile, approvals, deps, session, planAndApprove, requestCompile, audited, sourceState, advance: (ms: number) => { clock += ms; }, now };
+}
+export type DurableStack = Awaited<ReturnType<typeof makeDurableStack>>;
+export { DOC_A, DOC_B, KEY, USER, WS };
