@@ -13,6 +13,7 @@ import {
 import {
   AGENT_GRANT_STATUS, createAgentGrant, listAgentGrants, normalizeClientLabel, revokeAgentGrant, rotateAgentGrantKey, type AgentGrant,
 } from "./agent-grants";
+import { recordAgentAudit } from "./agent-audit";
 import { grantHasOpenProposals } from "./change-proposals";
 import { requireFoundationSession } from "./developer-auth";
 import {
@@ -54,7 +55,7 @@ import { authorizeFoundationSessionProduct } from "./self-service-trial";
 
   Refresh (WO-AGENT-OAUTH-2) only with agentOAuthRefreshEnabled(): the code exchange then also returns a sealed
   `tvagt_refresh_` token bound to the grant and the key it was issued with, and grant_type=refresh_token with such a token
-  rotates the key inside the SAME grant (rotate_foundation_agent_grant_key, migration 20261127060000), so the proposals the
+  rotates the key inside the SAME grant (rotate_foundation_agent_grant_key, migration 20261130000000), so the proposals the
   agent made stay its own. Every refresh re-checks the cohort, the plan, and in the RPC the grant, the membership (active,
   owner or admin, same authorization revision) and the key; scopes can only narrow. A rotated-out refresh token presented
   again is reuse and ends the family (every key of the grant), except within AGENT_OAUTH_REFRESH_REUSE_GRACE_SECONDS of the
@@ -172,12 +173,13 @@ function issueAgentCode(
   principal: { userId: string; workspaceKey: string; authorizationRevision: number; email?: string },
   key: Buffer,
   origin: string,
+  codeId: string,
   now = Date.now(),
 ) {
   const claims: AgentCodeClaims = {
     v: 1, c: sha256(request.clientId), r: request.redirectUri, ch: request.codeChallenge, s: scopes,
     u: principal.userId, w: principal.workspaceKey, a: principal.authorizationRevision, e: principal.email ?? null,
-    exp: Math.floor(now / 1000) + REMOTE_MCP_CODE_TTL_SECONDS, j: randomBytes(16).toString("base64url"),
+    exp: Math.floor(now / 1000) + REMOTE_MCP_CODE_TTL_SECONDS, j: codeId,
   };
   return redirectWith(request.redirectUri, origin, { code: `${AGENT_CODE_PREFIX}${seal(AGENT_CODE_PURPOSE, claims, key)}`, state: request.state });
 }
@@ -211,6 +213,14 @@ export async function answerAgentAuthorization(
   if (body.decision === "describe") return NextResponse.json({ code: "AUTHORIZATION_REQUEST_VALID", ...checked.view }, { headers: NO_STORE });
   if (body.decision === "deny") {
     audit("agent_oauth_consent", { decision: "deny", requested: checked.request.scopes, redirectOrigin: checked.view.client.redirectOrigin });
+    // WO-AGENT-OAUTH-2 B2: a durable row, only for a signed-in person (an anonymous POST must not write the ledger). A refusal is never blocked by it.
+    try {
+      const person = await requireFoundationSession(request, "observer");
+      if (person?.ok) {
+        await recordAgentAudit({ workspaceKey: person.principal.workspaceKey, action: "agent_consent_denied", targetId: randomBytes(16).toString("base64url"),
+          actorUserId: person.principal.userId, details: { requested: checked.request.scopes, redirectOrigin: checked.view.client.redirectOrigin, clientIdSha256: sha256(checked.request.clientId) } });
+      }
+    } catch { /* a refusal is never blocked by the session lookup or the ledger */ }
     const redirectTo = redirectWith(checked.request.redirectUri, origin, { error: "access_denied", error_description: "The workspace member declined.", state: checked.request.state });
     return NextResponse.json({ code: "AUTHORIZATION_DENIED", redirectTo }, { headers: NO_STORE });
   }
@@ -227,9 +237,16 @@ export async function answerAgentAuthorization(
   if (agentProposalsCohortRefusal(auth.principal.workspaceKey) !== null) return NextResponse.json({ code: "NOT_FOUND" }, { status: 404, headers: NO_STORE });
   const scopes = body.allowPropose === true ? checked.request.scopes : checked.request.scopes.filter((scope) => scope !== "agent:propose");
   audit("agent_oauth_consent", { decision: "approve", requested: checked.request.scopes, granted: scopes, redirectOrigin: checked.view.client.redirectOrigin });
+  // WO-AGENT-OAUTH-2 B2: no row, no code. The target is the code's id, which the grant's label carries (#<first 12>) once the code is redeemed.
+  const codeId = randomBytes(16).toString("base64url");
+  const recorded = await recordAgentAudit({
+    workspaceKey: auth.principal.workspaceKey, action: "agent_consent_approved", targetId: codeId, actorUserId: auth.principal.userId,
+    details: { requested: checked.request.scopes, granted: scopes, redirectOrigin: checked.view.client.redirectOrigin, clientIdSha256: sha256(checked.request.clientId) },
+  });
+  if (!recorded.ok) return NextResponse.json({ code: "AGENT_CONSENT_AUDIT_NOT_RECORDED" }, { status: 503, headers: NO_STORE });
   return NextResponse.json({
     code: "AUTHORIZATION_GRANTED",
-    redirectTo: issueAgentCode(checked.request, scopes, auth.principal, key, origin),
+    redirectTo: issueAgentCode(checked.request, scopes, auth.principal, key, origin, codeId),
   }, { headers: NO_STORE });
 }
 
@@ -358,6 +375,16 @@ export const AGENT_OAUTH_SWEEP_MAX = 10;
 /** What one sweep did. Identity: candidates = swept + keptOpen + unknown + deferred (deferred = past the per-issuance cap). */
 export type AgentOAuthSweep = { candidates: number; swept: number; keptOpen: number; unknown: number; deferred: number };
 
+/** A server-initiated disconnect (the sweep, a replayed code): the revoke, then its durable row (never blocks the revoke). */
+async function revokeAndAudit(grant: AgentGrantClaims, grantId: string, via: "sweep" | "code_replay") {
+  const revoked = await revokeAgentGrant(grant.workspaceKey, grant.userId, grantId);
+  if (revoked.ok) {
+    await recordAgentAudit({ workspaceKey: grant.workspaceKey, action: "agent_grant_disconnected", targetId: grantId, actorUserId: grant.userId,
+      details: { via, keysRevoked: revoked.keysRevoked, proposalsWithdrawn: revoked.proposalsWithdrawn } });
+  }
+  return revoked;
+}
+
 async function sweepEndedOAuthGrants(grant: AgentGrantClaims, grants: readonly AgentGrant[], now = Date.now()): Promise<AgentOAuthSweep> {
   // WO-AGENT-OAUTH-2: with refresh on, a grant whose access token ended may still be renewed for the idle window; only past it is it ended.
   const grace = AGENT_OAUTH_SWEEP_GRACE_MS + (agentOAuthRefreshEnabled() ? AGENT_OAUTH_REFRESH_IDLE_SECONDS * 1000 : 0);
@@ -368,7 +395,7 @@ async function sweepEndedOAuthGrants(grant: AgentGrantClaims, grants: readonly A
     const open = await grantHasOpenProposals(grant.workspaceKey, entry.grantId);
     if (!open.ok) result.unknown += 1;
     else if (open.open) result.keptOpen += 1;
-    else if ((await revokeAgentGrant(grant.workspaceKey, grant.userId, entry.grantId)).ok) result.swept += 1;
+    else if ((await revokeAndAudit(grant, entry.grantId, "sweep")).ok) result.swept += 1;
     else result.unknown += 1;
   }
   return result;
@@ -409,7 +436,7 @@ export async function answerAgentToken(form: URLSearchParams, key: Buffer, origi
   const marker = codeMarker(grant.codeId);
   const replayed = listed.grants.filter((entry) => entry.clientLabel.endsWith(marker));
   if (replayed.length > 0) {
-    for (const entry of replayed) if (entry.revokedAt === null) await revokeAgentGrant(grant.workspaceKey, grant.userId, entry.grantId);
+    for (const entry of replayed) if (entry.revokedAt === null) await revokeAndAudit(grant, entry.grantId, "code_replay");
     return oauthError(400, "invalid_grant", "The authorization code was already used.");
   }
 

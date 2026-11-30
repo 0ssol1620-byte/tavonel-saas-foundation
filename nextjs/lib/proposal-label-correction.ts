@@ -7,10 +7,10 @@ import { CANONICAL_DOCUMENT_ID, mayPublish, registerCollectionArtifact } from ".
 import { checkConnectorSourceAccessForViewer } from "./connector-source-access";
 import { admitsDerivedCustomerData } from "./derived-data-admission";
 import { collectionCandidateKey, COLLECTION_ID_PATTERN } from "./immutable-keys";
-import { decidingRead, failClosed, READ_FAILED } from "./proposal-compile-plan";
+import { decidingRead, executedResultOf, failClosed, READ_FAILED, UNDO_IRREVERSIBLE } from "./proposal-compile-plan";
 import { putWorkspaceCollectionCandidate } from "./r2-objects";
 import { readR2SignerEnv } from "./r2-synthetic-canary";
-import { hasCorrectionChild, recordFoundationReviewPatchIfLeaf } from "./review-store";
+import { hasCorrectionChild, listFoundationReviewDecisions, recordFoundationReviewDecision, recordFoundationReviewPatchIfLeaf } from "./review-store";
 import { readSupabaseAdminConfig, supabaseAdminRequest } from "./supabase-admin";
 import { loadWorldReadModel } from "./world-read-model";
 
@@ -33,6 +33,9 @@ const MAX_LABEL = 500;
 const CANDIDATE_SCAN = 50;
 /** The review decision row's reason (the reviews route requires 8–1000 characters). */
 export const LABEL_CORRECTION_REASON = "Label correction suggested by a connected agent and confirmed in a signed-in TAVONEL session.";
+
+/** The review decision row an Undo writes (the ledger takes 8–1000 characters). */
+export const LABEL_CORRECTION_WITHDRAWN_REASON = "Label correction withdrawn in a signed-in TAVONEL session by the person who had confirmed it.";
 
 export type EditableKind = "Topic" | "Entity" | "Claim";
 export type LabelPatchInput = Readonly<{
@@ -199,6 +202,35 @@ export const labelCorrectionExecutor: ProposalExecutor<LabelPatchInput> = failCl
     const written = await putWorkspaceCollectionCandidate(signer, workspaceKey, key, applied.artifact);
     if (!written.ok) return failure(written.code, 503);
     return { ok: true, candidateManifestDigest: resulting, replayed: recorded.receipt.replayed };
+  },
+  /*
+    Undo = withdraw the correction: a `reject` decision on the candidate the correction made, appended to the review
+    ledger. Candidates are immutable and Active was never changed, so there is nothing to delete or roll back; the
+    candidate stays stored and is recorded as rejected. UNDO_IRREVERSIBLE when the receipt names no candidate or a later
+    correction was built on it (withdrawing it would orphan that one). A reject already on the candidate replays, no second row.
+  */
+  async undo({ actor, row, input }) {
+    const candidate = executedResultOf(row)?.candidateManifestDigest;
+    if (typeof candidate !== "string" || !SHA256.test(candidate)) return UNDO_IRREVERSIBLE;
+    const { workspaceKey } = actor;
+    const child = await hasCorrectionChild(workspaceKey, input.collectionId, candidate);
+    if (!child.ok) return UNAVAILABLE;
+    if (child.child) return UNDO_IRREVERSIBLE;
+    const decisions = await listFoundationReviewDecisions(workspaceKey, input.collectionId, 200);
+    if (!decisions.ok) return UNAVAILABLE;
+    if (decisions.decisions.some((decision) => decision.manifestDigest === candidate && decision.action === "reject")) {
+      return { ok: true, candidateManifestDigest: candidate, replayed: true };
+    }
+    const model = await loadWorldReadModel(workspaceKey, input.collectionId, candidate);
+    if (!model.ok) return readModelFailure(model);
+    const evidence = model.model.evidence.find((item) => item.id === input.evidenceId);
+    if (!evidence) return failure("PATCH_EVIDENCE_NOT_FOUND", 422);
+    const recorded = await recordFoundationReviewDecision({
+      workspaceKey, collectionId: input.collectionId, manifestDigest: candidate, evidenceId: input.evidenceId,
+      sourceId: evidence.sourceId, sourceVersionId: evidence.sourceVersionId, pageNumber: evidence.page, bbox1000: evidence.bbox,
+      action: "reject", reason: LABEL_CORRECTION_WITHDRAWN_REASON, actorUserId: actor.userId,
+    });
+    return recorded.ok ? { ok: true, candidateManifestDigest: candidate, replayed: false } : failure(recorded.code, 503);
   },
   resultRef: (result) => ({ candidateManifestDigest: result.candidateManifestDigest }),
 });

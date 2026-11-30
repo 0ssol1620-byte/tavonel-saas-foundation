@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import {
-  activityLine, activityNdjson, AgentAccessView, ConsentText, copyCredential, createOutcome, GrantActivity, readGrantList, revealAfter, TokenReveal, type Load,
+  activityLine, activityNdjson, AgentAccessView, ConsentText, copyCredential, createOutcome, credentialLine, GrantActivity, readGrantList, revealAfter, TokenReveal, type Load,
 } from "../components/workspace/agent-access-panel";
 import { AGENT_PROPOSAL_CONSENT } from "./agent-consent";
 
@@ -80,6 +80,33 @@ describe("Agent access panel (WO-AN-6)", () => {
     openActivity: extra.openActivity ?? null, onActivity: () => undefined,
   }));
   const offer = ["Connect an agent that suggests changes.", "Create connection", "Client name", AGENT_PROPOSAL_CONSENT.suggests.replace(/&/g, "&amp;")];
+
+  /*
+    WO-AGENT-OAUTH-2 B3. The list's expiresAt is the expiry of the grant's newest CREDENTIAL (max of its keys' expires_at in
+    list_foundation_agent_grants), not of a connection: with refresh on, an OAuth connection holds a 15-minute access credential
+    that its client renews. The row therefore says what the date is, and never says the connection "expires".
+  */
+  it("B3: the row names the credential's end, never the connection's: ends / ended, no 'expires'", () => {
+    const FUTURE = "2099-01-02T03:04:05.000Z";
+    const PAST = "2020-01-02T03:04:05.000Z";
+    expect(credentialLine(FUTURE)).toBe(" · current credential ends 02 Jan 2099 UTC");
+    expect(credentialLine(PAST)).toBe(" · current credential ended 02 Jan 2020 UTC");
+    expect(credentialLine(null)).toBe("");
+    expect(credentialLine("not a date")).toBe("");
+    expect(credentialLine("2026-11-30T12:00:00.000Z", Date.parse("2026-11-30T12:00:00.000Z"))).toContain("ended");
+    const markup = (expiresAt: string | null, revokedAt: string | null = null) =>
+      view({ state: "ready", grants: [{ ...GRANT, expiresAt, revokedAt }], truncated: false, creatable: false });
+    expect(markup(FUTURE)).toContain("current credential ends 02 Jan 2099 UTC");
+    expect(markup(PAST)).toContain("current credential ended 02 Jan 2020 UTC");
+    expect(markup(FUTURE, "2026-11-18T00:00:00.000Z")).not.toContain("credential");
+    for (const html of [markup(FUTURE), markup(PAST), markup(null)]) expect(html).not.toMatch(/expires|expired/i);
+  });
+
+  it("B3: the source says 'credential' wherever it prints the date, and keeps no 'expires' sentence", () => {
+    const panel = readFileSync(new URL("../components/workspace/agent-access-panel.tsx", import.meta.url), "utf8");
+    expect(panel).not.toMatch(/[`"'] · expires /);
+    expect(panel).toContain("credentialLine(grant.expiresAt)");
+  });
 
   it("creatable: the offer, the consent and the form render, with the list and Disconnect", () => {
     const markup = view({ state: "ready", grants: [GRANT], truncated: false, creatable: true });

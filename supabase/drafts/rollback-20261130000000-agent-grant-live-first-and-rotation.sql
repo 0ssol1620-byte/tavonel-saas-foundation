@@ -1,10 +1,10 @@
--- Rollback for migration 20261127060000_agent_grant_live_first_and_rotation (WO-AGENT-OAUTH-2).
+-- Rollback for migration 20261130000000_agent_grant_live_first_and_rotation (WO-AGENT-OAUTH-2).
 --
--- Not a migration: run by hand, as one transaction, against the database where 20261127060000 was applied. It undoes
+-- Not a migration: run by hand, as one transaction, against the database where 20261130000000 was applied. It undoes
 -- exactly that change and refuses to run over anything else, including itself (a second run finds the restored list body,
 -- which does not carry the `live` sort key it guards on, and stops).
 --
---   1. Asserts public.list_foundation_agent_grants(text,uuid,integer) is the body 20261127060000 installed (its definition
+--   1. Asserts public.list_foundation_agent_grants(text,uuid,integer) is the body 20261130000000 installed (its definition
 --      carries the `r.live desc` sort key) and public.rotate_foundation_agent_grant_key(...) exists. A md5 guard as in
 --      rollback-20261127050000 needs a measured pg_get_functiondef; none was measured (no cluster was used by the author),
 --      so the guard is the marker text. The hosted rehearsal can add the md5.
@@ -13,13 +13,13 @@
 --      token is issued or redeemed, then run this file.
 --   3. Restores the 20261117130100 list body with `create or replace`, which keeps owner and grants. The migration
 --      redefinition guard's hash of that body is 204692a1a4b5411a81fd1c09e995c67a4a31cb928d1a6e46e4f815f83d788fb0 (the
---      predecessor-hash 20261127060000 carries).
+--      predecessor-hash 20261130000000 carries).
 --
 -- What the rollback brings back: ended OAuth grants sort with live ones again (review r1 P1), mitigated only by the token
 -- step's sweep. Keys rotated while the function existed stay as they are: each is an ordinary agent key of its grant.
 --
 -- Recording it: this file does not edit supabase_migrations.schema_migrations. After it commits, the operator runs
---   delete from supabase_migrations.schema_migrations where version = '20261127060000';
+--   delete from supabase_migrations.schema_migrations where version = '20261130000000';
 -- in the same session, and writes the version, the time and who ran it into the campaign ledger.
 \set ON_ERROR_STOP on
 begin;
@@ -29,7 +29,7 @@ begin
   if to_regprocedure('public.list_foundation_agent_grants(text,uuid,integer)') is null
     or strpos(pg_get_functiondef(to_regprocedure('public.list_foundation_agent_grants(text,uuid,integer)')), 'r.live desc') = 0
     or to_regprocedure('public.rotate_foundation_agent_grant_key(text,uuid,uuid,bigint,uuid,text,text,text[],timestamptz,integer)') is null then
-    raise exception 'rollback-20261127060000 refused: the functions are not the ones 20261127060000 installed';
+    raise exception 'rollback-20261130000000 refused: the functions are not the ones 20261130000000 installed';
   end if;
 end
 $guard$;
@@ -65,7 +65,7 @@ do $guard$
 begin
   if strpos(pg_get_functiondef(to_regprocedure('public.list_foundation_agent_grants(text,uuid,integer)')), 'r.live desc') <> 0
     or to_regprocedure('public.rotate_foundation_agent_grant_key(text,uuid,uuid,bigint,uuid,text,text,text[],timestamptz,integer)') is not null then
-    raise exception 'rollback-20261127060000 did not restore the 20261117130100 state';
+    raise exception 'rollback-20261130000000 did not restore the 20261117130100 state';
   end if;
 end
 $guard$;

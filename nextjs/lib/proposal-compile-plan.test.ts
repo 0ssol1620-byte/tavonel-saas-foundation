@@ -9,6 +9,7 @@ type Quote = { reservations: Record<string, unknown>[]; totalRechargeCredits: nu
 type StoreCall = { method: string; path: string; body: Record<string, unknown> | null };
 
 const postCompile = vi.fn<(request: Request) => Promise<Response>>();
+const postCancel = vi.fn<(request: Request, context: { params: Promise<{ jobId: string }> }) => Promise<Response>>();
 const checkAccess = vi.fn<(workspaceKey: string, ids: string[], userId: string) => Promise<unknown>>();
 const listObjects = vi.fn<(signer: unknown, workspaceKey: string) => Promise<unknown>>();
 const readSigner = vi.fn<() => unknown>();
@@ -22,6 +23,7 @@ let rows: Map<string, Record<string, unknown>>;
 let storeThrows: unknown = null;
 
 vi.mock("@/app/api/compile-jobs/route", () => ({ POST: postCompile }));
+vi.mock("@/app/api/compile-jobs/[jobId]/cancel/route", () => ({ POST: postCancel }));
 vi.mock("@/lib/connector-source-access", () => ({ checkConnectorSourceAccessForViewer: checkAccess }));
 vi.mock("@/lib/r2-objects", () => ({ listImmutableWorkspaceObjects: listObjects, putWorkspaceCollectionCandidate: vi.fn() }));
 vi.mock("@/lib/r2-synthetic-canary", () => ({ readR2SignerEnv: readSigner }));
@@ -435,8 +437,82 @@ describe("run: the existing web compile, in process, as the confirming person", 
     expect(await run()).toEqual(expected);
   });
 
-  it("no undo: a compile is not undoable in v1", () => {
-    expect(plan.compilePlanExecutor.undo).toBeUndefined();
+});
+
+/*
+  WO-AGENT-OAUTH-2 B1: Undo of a compile is the cancel of the one job it enqueued, through the existing cancel route as the
+  confirming person. Reversible only while the job has not settled; a settled job, a corpus compile and a receipt without a
+  job are PROPOSAL_UNDO_IRREVERSIBLE (409, nothing recorded).
+*/
+describe("undo: cancel the job the confirmation enqueued", () => {
+  const JOB = `cjob-${"1".repeat(32)}`;
+  const input = { documentIds: [DOC_A, DOC_B], quote: { rechargeCredits: 0, balanceRechargeCredits: 0, overageCredits: 0 } };
+  const undoRequest = () => new Request("https://tavonel.com/api/proposals/x/undo", { method: "POST", headers: { authorization: "Bearer undoer-session" } });
+  const executedRow = (result: Record<string, unknown> | null) => ({ ...baseRow, principal_kind: "agent", agent_grant_id: GRANT, state: "executed", decided_by: CONFIRMER,
+    receipt: result === null ? null : { result: { ok: true, ...result } } });
+  const undo = (row: unknown) => plan.compilePlanExecutor.undo!({ request: undoRequest(), actor: { kind: "session", workspaceKey: WS, userId: CONFIRMER, authorizationRevision: 3 }, row: row as never, input });
+  beforeEach(() => postCancel.mockImplementation(async () => Response.json({ code: "OK", cancelled: true, job: { jobId: JOB } }, { status: 200 })));
+
+  it("cancels exactly the receipt's job with the undoing person's Authorization, and records which job", async () => {
+    const result = await undo(executedRow({ jobId: JOB }));
+    expect(result).toEqual({ ok: true, jobId: JOB });
+    const [sent, context] = postCancel.mock.calls[0]!;
+    expect(sent.method).toBe("POST");
+    expect(new URL(sent.url).pathname).toBe(`/api/compile-jobs/${JOB}/cancel`);
+    expect(sent.headers.get("authorization")).toBe("Bearer undoer-session");
+    expect(await context.params).toEqual({ jobId: JOB });
+    expect(result.ok && plan.compilePlanExecutor.resultRef(result)).toEqual({ jobId: JOB });
+  });
+
+  it("a job that already settled is irreversible: 409 PROPOSAL_UNDO_IRREVERSIBLE", async () => {
+    postCancel.mockResolvedValueOnce(Response.json({ code: "COMPILE_JOB_ALREADY_SETTLED", state: "ready" }, { status: 409 }));
+    expect(await undo(executedRow({ jobId: JOB }))).toEqual({ ok: false, code: "PROPOSAL_UNDO_IRREVERSIBLE", status: 409 });
+  });
+
+  it("a cancel that answers 200 but did not cancel (it settled in the race) is irreversible, never reported undone", async () => {
+    postCancel.mockResolvedValueOnce(Response.json({ code: "OK", cancelled: false, job: null }, { status: 200 }));
+    expect(await undo(executedRow({ jobId: JOB }))).toEqual({ ok: false, code: "PROPOSAL_UNDO_IRREVERSIBLE", status: 409 });
+  });
+
+  it.each([
+    ["a corpus compile (several jobs, no corpus cancel)", { corpusId: `corpus-${"2".repeat(32)}`, incompleteReason: null }],
+    ["a receipt that names no job", {}],
+    ["a malformed job id", { jobId: "../../x" }],
+  ])("%s is irreversible and never reaches the cancel route", async (_name, result) => {
+    expect(await undo(executedRow(result))).toEqual({ ok: false, code: "PROPOSAL_UNDO_IRREVERSIBLE", status: 409 });
+    expect(postCancel).not.toHaveBeenCalled();
+  });
+
+  it("a row without a stored execution receipt is irreversible", async () => {
+    expect(await undo(executedRow(null))).toEqual({ ok: false, code: "PROPOSAL_UNDO_IRREVERSIBLE", status: 409 });
+    expect(postCancel).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [403, { code: "CONNECTOR_SOURCE_ACCESS_DENIED" }, { ok: false, code: "CONNECTOR_SOURCE_ACCESS_DENIED", status: 403 }],
+    [404, { code: "COMPILE_JOB_NOT_FOUND" }, { ok: false, code: "COMPILE_JOB_NOT_FOUND", status: 404 }],
+    [503, { code: "COMPILE_JOB_STORE_UNAVAILABLE" }, { ok: false, code: "COMPILE_JOB_STORE_UNAVAILABLE", status: 503 }],
+    [401, null, { ok: false, code: "PROPOSAL_EXECUTOR_FAILED", status: 401 }],
+  ])("a %s from the cancel route is a failure with its code", async (status, body, expected) => {
+    postCancel.mockResolvedValueOnce(new Response(body === null ? "not json" : JSON.stringify(body), { status }));
+    expect(await undo(executedRow({ jobId: JOB }))).toEqual(expected);
+  });
+
+  it("through undoProposal: a settled job leaves the row executed; a cancelable one becomes undone with the job in the receipt", async () => {
+    const principal = { kind: "session", workspaceKey: WS, userId: CONFIRMER, authorizationRevision: 3 } as never;
+    const created = await proposals.createProposal({ kind: "session", workspaceKey: WS, userId: PERSON, authorizationRevision: 3 },
+      { actionType: "compile_plan", raw: { documentIds: [DOC_A] }, evidenceIds: [], clientKey: "session-key-0001" });
+    if (!created.ok) throw new Error(created.code);
+    const row = created.row as Parameters<typeof proposals.decideProposal>[2];
+    const digest = proposals.proposalPreviewDigest(row.proposal_id, "compile_plan", plan.compilePlanExecutor.previewOf(plan.parseCompilePlanInput(row.input)!));
+    const confirmed = await proposals.decideProposal(undoRequest(), principal, row, { decision: "confirm", previewDigest: digest });
+    expect(confirmed.ok && confirmed.proposal.state).toBe("executed");
+    postCancel.mockResolvedValueOnce(Response.json({ code: "COMPILE_JOB_ALREADY_SETTLED", state: "failed" }, { status: 409 }));
+    expect(await proposals.undoProposal(undoRequest(), principal, rows.get(row.proposal_id) as never)).toEqual({ ok: false, code: "PROPOSAL_UNDO_IRREVERSIBLE", status: 409 });
+    expect(rows.get(row.proposal_id)?.state).toBe("executed");
+    const undone = await proposals.undoProposal(undoRequest(), principal, rows.get(row.proposal_id) as never);
+    expect(undone.ok && undone.proposal.state).toBe("undone");
+    expect(rows.get(row.proposal_id)?.receipt).toMatchObject({ undoneBy: CONFIRMER, result: { ok: true, jobId: JOB } });
   });
 });
 

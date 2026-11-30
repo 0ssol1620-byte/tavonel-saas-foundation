@@ -206,7 +206,7 @@ export type AgentKeyRotation =
   | { ok: true; rotated: false; reason: "superseded" };
 
 /**
- * WO-AGENT-OAUTH-2: the refresh step's rotation (rotate_foundation_agent_grant_key, migration 20261127060000). The presented
+ * WO-AGENT-OAUTH-2: the refresh step's rotation (rotate_foundation_agent_grant_key, migration 20261130000000). The presented
  * key of a live grant is revoked and a new key of the SAME grant is minted with `scopes` (equal or narrower), so proposals made
  * under the grant stay its own. The RPC re-checks the grant, the membership (active, owner or admin, at `authorizationRevision`)
  * and the key's place in the grant; a key rotated out within `reuseGraceSeconds` while its successor is live is `superseded`

@@ -129,6 +129,16 @@ const isGrant = (g: unknown): g is Grant => Boolean(g) && typeof (g as Grant).gr
 const day = (iso: string) => formatDay(iso) ?? iso;
 
 /**
+ * WO-AGENT-OAUTH-2 B3. `expiresAt` is the expiry of the grant's NEWEST CREDENTIAL (list_foundation_agent_grants: max of its keys' expires_at),
+ * not of the connection. A panel-made grant has one 30-day credential, so it is that grant's end. An OAuth connection holds a 15-minute access
+ * credential, which a client renews while refresh is on (7 days idle, 30 days at most), so the line names the credential and never the connection.
+ */
+export function credentialLine(expiresAt: string | null, now = Date.now()): string {
+  const at = expiresAt === null ? NaN : Date.parse(expiresAt);
+  return Number.isFinite(at) ? ` · current credential ${at > now ? "ends" : "ended"} ${day(expiresAt as string)}` : "";
+}
+
+/**
  * What GET /api/agent-grants answered. WO-REL-5: `creatable` is the server's own answer to "would a create be
  * accepted for this workspace"; anything but `true` means the offer is not shown, and the list still is.
  */
@@ -307,7 +317,7 @@ export function AgentAccessView({ load, label, busy, notice, token, onLabel, onC
                 <strong>“{grant.clientLabel}”</strong> <span className={styles.muted}>{AGENT_CLIENT_LABEL_UNVERIFIED}</span>
                 <p className={styles.muted}>
                   {grant.revokedAt ? `Disconnected ${day(grant.revokedAt)}` : `Connected ${day(grant.createdAt)}`}
-                  {!grant.revokedAt && grant.expiresAt ? ` · expires ${day(grant.expiresAt)}` : ""}
+                  {!grant.revokedAt ? credentialLine(grant.expiresAt) : ""}
                   {!grant.revokedAt ? (grant.lastUsedAt ? ` · last used ${day(grant.lastUsedAt)}` : " · not used yet") : ""}
                 </p>
               </div>

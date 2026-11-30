@@ -2,7 +2,7 @@
 -- rotate its credential (refresh) without becoming a new grant.
 --
 -- DRAFT. Not applied by its author; the lead dispatches the hosted DB rehearsal (supabase/tests/agent_grant_rotation.sql is
--- the proof) before this reaches any project. Ordering: 20261127060000, after 20261127050000.
+-- the proof) before this reaches any project. Ordering: 20261130000000, after the newest migration on main (20261127110000; 20261127060000 is taken by trial_intake_release_on_refusal).
 --
 -- 1. list_foundation_agent_grants (review-AGENT-OAUTH r1 P1, the complete fix; receipts/WO-AGENT-OAUTH-1/
 --    DRAFT-list-live-agent-grants-first.sql made real). Before, the list sorted `revoked_at is null` first, so an OAuth grant
@@ -34,7 +34,7 @@
 --
 -- Expand-type and idempotent: `create or replace` on the list (existing signature) and on the new function; no table,
 -- column or constraint change; grants restated. Old code never calls the new function and reads the list's same JSON.
--- Rollback: supabase/drafts/rollback-20261127060000-agent-grant-live-first-and-rotation.sql.
+-- Rollback: supabase/drafts/rollback-20261130000000-agent-grant-live-first-and-rotation.sql.
 -- predecessor-hash: public.list_foundation_agent_grants 204692a1a4b5411a81fd1c09e995c67a4a31cb928d1a6e46e4f815f83d788fb0
 -- predecessor: public.list_foundation_agent_grants 20261117130100
 begin;

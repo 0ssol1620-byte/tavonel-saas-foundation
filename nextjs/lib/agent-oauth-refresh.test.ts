@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
   authorizeAgentRequest. GPT OA10 and the refresh test list (receipts/decisions/FOUNDER-DECISIONS-20261127-GPT-LANES-Q1Q5.md).
 
   The grant store is an in-memory stand-in for lib/agent-grants.ts whose rotation answers as rotate_foundation_agent_grant_key
-  (migration 20261127060000) is written to: grant live and the caller's, membership active + owner/admin + same revision, the
+  (migration 20261130000000) is written to: grant live and the caller's, membership active + owner/admin + same revision, the
   key the grant's, scopes only narrowing, a rotated-out key inside the grace window with a live successor `superseded`, any
   other rotated-out key `reuse` (every key of the grant revoked, the grant kept). That the SQL really does this is
   supabase/tests/agent_grant_rotation.sql's (hosted rehearsal), not this file's. No real store, deployment or host here.
@@ -34,11 +34,17 @@ const mocks = vi.hoisted(() => ({
   createGrant: vi.fn(),
   rotate: vi.fn(),
   openProposals: vi.fn(),
+  audit: vi.fn(),
+  auditRows: [] as Array<Record<string, unknown>>,
   grants: [] as Grant[],
   keys: [] as Key[],
   member: { state: "active", role: "owner", revision: 4 },
 }));
 
+vi.mock("@/lib/agent-audit", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./agent-audit")>()),
+  recordAgentAudit: mocks.audit,
+}));
 vi.mock("@/lib/developer-auth", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./developer-auth")>()),
   requireFoundationSession: mocks.session,
@@ -121,6 +127,8 @@ beforeEach(() => {
   mocks.keys.length = 0;
   Object.assign(mocks.member, { state: "active", role: "owner", revision: 4 });
   mocks.openProposals.mockResolvedValue({ ok: true, open: false });
+  mocks.auditRows.length = 0;
+  mocks.audit.mockImplementation(async (event: Record<string, unknown>) => { mocks.auditRows.push(event); return { ok: true }; });
   vi.stubEnv("TAVONEL_REMOTE_MCP_ENABLED", "true");
   vi.stubEnv("TAVONEL_REMOTE_MCP_SIGNING_SECRET", "agent-oauth-unit-test-sealing-secret-value");
   vi.stubEnv("TAVONEL_REMOTE_MCP_COHORT", WS);

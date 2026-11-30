@@ -462,6 +462,23 @@ describe("GET /api/agent-grants and DELETE /api/agent-grants/{id}", () => {
     expect(requireFoundationSession).not.toHaveBeenCalled();
   });
 
+  it("WO-AGENT-OAUTH-2 B2: DELETE leaves a durable agent_grant_disconnected row after the revoke; a ledger that fails never undoes or delays the revoke; a 404 writes none", async () => {
+    store((name) => name.endsWith("/foundation_developer_audit_events") ? new Response(null, { status: 201 })
+      : Response.json({ revokedAt: "2026-11-17T12:00:00+00:00", keysRevoked: 1, proposalsWithdrawn: 2 }));
+    const ask = () => DELETE(new Request(`https://tavonel.com/api/agent-grants/${GRANT}`, { method: "DELETE" }), { params: Promise.resolve({ id: GRANT }) });
+    expect((await ask()).status).toBe(200);
+    expect(calls.map((call) => call.name.split("/").pop())).toEqual(["revoke_foundation_agent_grant", "foundation_developer_audit_events"]);
+    expect(calls[1]!.body).toEqual({ workspace_key: WS, action: "agent_grant_disconnected", target_id: GRANT, actor_user_id: USER, actor_key_id: null,
+      details: { via: "person", keysRevoked: 1, proposalsWithdrawn: 2 } });
+    store((name) => name.endsWith("/foundation_developer_audit_events") ? new Response("{}", { status: 503 })
+      : Response.json({ revokedAt: "2026-11-17T12:00:00+00:00", keysRevoked: 1, proposalsWithdrawn: 2 }));
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    expect([(await ask()).status]).toEqual([200]);
+    store(() => pgError("agent_grant_not_found"));
+    expect((await ask()).status).toBe(404);
+    expect(calls).toHaveLength(1);
+  });
+
   it("DELETE answers the same 404 for another person's, an absent and a malformed id", async () => {
     const bodies: unknown[] = [];
     for (const id of [GRANT, OTHER, "not-a-uuid", "%00"]) {

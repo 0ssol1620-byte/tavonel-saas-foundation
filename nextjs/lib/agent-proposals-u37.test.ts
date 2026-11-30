@@ -26,7 +26,7 @@ import { compileCollectionCandidate, type CollectionOcrInput } from "./collectio
 
   WO-AGENT-OAUTH-2 adds, after the matrix: the whole path over an OAuth connection with refresh (register, consent,
   token, refresh through the real routes; grant creation and rotation answered by the transport as 20261117130300 and
-  20261127060000 are written), revalidation at execution (budget, epoch, version, preview, session), the idempotency
+  20261130000000 are written), revalidation at execution (budget, epoch, version, preview, session), the idempotency
   replay, and "document text can never approve".
 */
 
@@ -93,7 +93,22 @@ let effects: string[];
 /** The rows decide_library_label was asked for (the library_label executor's run and undo). */
 let libraryDecisions: Row[];
 
+/** The audit ledger (foundation_developer_audit_events) as 20261130010000 holds it: once per (workspace, action, target) for the agent actions. */
+let auditRows: Array<Record<string, unknown>> = [];
+let auditDown = false;
+function auditAnswer(raw: string | undefined): Response {
+  if (auditDown) return new Response(JSON.stringify({ message: "ledger down" }), { status: 503 });
+  const row = JSON.parse(raw ?? "{}") as Record<string, unknown>;
+  if (auditRows.some((seen) => seen.workspace_key === row.workspace_key && seen.action === row.action && seen.target_id === row.target_id)) {
+    return new Response(JSON.stringify({ code: "23505" }), { status: 409 });
+  }
+  auditRows.push(row);
+  return new Response(null, { status: 201 });
+}
+
 function reset() {
+  auditRows = [];
+  auditDown = false;
   keys = new Map([[PREFIX, { grantId: GRANT, scopes: ["agent:read", "agent:propose"], expiresAt: "2099-01-01T00:00:00Z" }],
     [PREFIX_2, { grantId: GRANT_2, scopes: ["agent:read", "agent:propose"], expiresAt: "2099-01-01T00:00:00Z" }]]);
   grantRevokedAt = new Map([[GRANT, null], [GRANT_2, null]]);
@@ -252,7 +267,7 @@ vi.mock("@/lib/supabase-admin", () => ({
         return json(key ? [{ key_id: key.keyId ?? `k-${eq("key_prefix")}`, workspace_key: WS, created_by: PERSON, scopes: key.scopes, expires_at: key.expiresAt,
           revoked_at: key.revokedAt ? new Date(key.revokedAt).toISOString() : null, authorization_revision: 3, token_kind: "agent", agent_grant_id: key.grantId }] : []);
       }
-      // WO-AGENT-OAUTH-2: the grant RPCs an OAuth connection uses, as 20261117130300 / 20261127060000 answer them.
+      // WO-AGENT-OAUTH-2: the grant RPCs an OAuth connection uses, as 20261117130300 / 20261130000000 answer them.
       case "rpc/create_foundation_agent_grant": {
         if (member.state !== "active" || member.revision !== body.p_authorization_revision) return raise("api_key_authorization_changed");
         nextId += 1;
@@ -317,6 +332,7 @@ vi.mock("@/lib/supabase-admin", () => ({
         corrections.push({ base: body.p_manifest_digest as string, result: body.p_resulting_manifest_digest as string });
         return json({ decisionId: "d-1", recordedAt: "2026-11-17T01:00:00Z", replayed: false });
       }
+      case "foundation_developer_audit_events": return auditAnswer(init.body);
       default:
         effects.push(`unexpected:${init.method ?? "GET"} ${table}`);
         return json({ message: `unexpected ${path}` }, 500);

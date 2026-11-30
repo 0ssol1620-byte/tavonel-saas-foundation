@@ -1,4 +1,4 @@
--- WO-AGENT-OAUTH-2 (migration 20261127060000): the Agent access list puts a grant with a usable credential first, and
+-- WO-AGENT-OAUTH-2 (migration 20261130000000): the Agent access list puts a grant with a usable credential first, and
 -- rotate_foundation_agent_grant_key rotates an agent grant's credential under the rules the refresh step relies on.
 --
 -- What it proves: (list) 101 ended grants made after a live one cannot push the live one out of the 101-row list -- it is
