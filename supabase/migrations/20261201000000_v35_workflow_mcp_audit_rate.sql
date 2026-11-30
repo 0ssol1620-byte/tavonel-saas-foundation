@@ -40,6 +40,7 @@ create table if not exists public.foundation_workflow_rate_windows (
   request_count integer not null check (request_count >= 0),
   primary key (bucket, window_start)
 );
+create index if not exists foundation_workflow_rate_windows_expiry on public.foundation_workflow_rate_windows (window_start);
 
 create or replace function public.foundation_workflow_audit_append_only()
 returns trigger language plpgsql set search_path = '' as $$
@@ -80,7 +81,9 @@ begin
     raise exception 'WORKFLOW_RATE_ARGUMENT_INVALID';
   end if;
   v_window := to_timestamp(floor(extract(epoch from v_now) / p_window_seconds) * p_window_seconds);
-  delete from public.foundation_workflow_rate_windows where bucket = p_bucket and window_start < v_now - interval '1 day';
+  -- Expired windows of ANY bucket go away, a few per call (bounded work): a bucket nobody uses again must not stay for ever.
+  delete from public.foundation_workflow_rate_windows where (bucket, window_start) in (
+    select r.bucket, r.window_start from public.foundation_workflow_rate_windows r where r.window_start < v_now - interval '1 day' limit 25);
   insert into public.foundation_workflow_rate_windows as w (bucket, window_start, request_count)
   values (p_bucket, v_window, 1)
   on conflict (bucket, window_start) do update set request_count = w.request_count + 1 where w.request_count < p_limit

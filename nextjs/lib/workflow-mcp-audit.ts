@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { WORKFLOW_RATE_CLASSES, bucketOf } from "./workflow-mcp-ratelimit";
 
 /*
   W35-03b (R7): the audit sink of the Workflow Control MCP. One append-only row per security-relevant event: consent, token,
@@ -59,6 +60,19 @@ export async function auditRequired(sink: AuditSink | null | undefined, event: A
     try { console.error(JSON.stringify({ event: "workflow_mcp_audit_unrecorded", audit_event: event.event })); } catch { /* the log never breaks an answer */ }
     return false;
   }
+}
+
+/**
+ * A refusal that can repeat without bound (a rate limit hit again and again) is written once per window per subject: the limiter says
+ * whether this refusal is the first. The rest are counted in the rate windows, which are bounded and purged. Never throws; a limiter
+ * that cannot answer writes nothing (the append-only table must not be the thing that grows).
+ */
+export async function auditSampled(sink: AuditSink | null | undefined, limiter: { consume(bucket: string, limit: number, windowSeconds: number): Promise<{ allowed: boolean }> } | null | undefined, subject: readonly string[], event: AuditEvent): Promise<void> {
+  if (!sink || !limiter) return;
+  try {
+    const { limit, windowSeconds } = WORKFLOW_RATE_CLASSES.refusalAudit;
+    if ((await limiter.consume(bucketOf(["audit-sample", ...subject]), limit, windowSeconds)).allowed) await auditOutcome(sink, event);
+  } catch { /* sampling never breaks an answer */ }
 }
 
 /** Best effort, for the outcome after the effect: a failure is a constant log line, never an error to the caller. */

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { registerClient, requestOrigin, type AuthorizationParameters } from "./remote-mcp";
 import { WORKFLOW_SCOPES, workflowMcpEnabled } from "./workflow-mcp";
-import { auditOutcome } from "./workflow-mcp-audit";
+import { WORKFLOW_RATE_CLASSES, bucketOf } from "./workflow-mcp-ratelimit";
 import {
   answerWorkflowAuthorization, answerWorkflowRevocation, answerWorkflowToken, workflowIssuer, workflowResourceMetadata, type WorkflowAuthDeps,
 } from "./workflow-mcp-oauth";
@@ -62,9 +62,14 @@ export async function handleRegister(request: Request): Promise<Response> {
     if (!body.ok) return NextResponse.json({ error: "invalid_client_metadata", error_description: "The registration is too large." }, { status: 400, headers: NO_STORE });
     let parsed: unknown;
     try { parsed = JSON.parse(body.text); } catch { return NextResponse.json({ error: "invalid_client_metadata", error_description: "The registration is not JSON." }, { status: 400, headers: NO_STORE }); }
+    // Nobody is identified here, so the budget is the whole server's and nothing is written to the append-only audit table: the count lives in the rate windows.
+    if (r.deps.limiter) {
+      const { limit, windowSeconds } = WORKFLOW_RATE_CLASSES.register;
+      const verdict = await r.deps.limiter.consume(bucketOf(["register"]), limit, windowSeconds);
+      if (!verdict.allowed) return NextResponse.json({ error: "temporarily_unavailable", error_description: "RATE_LIMITED" }, { status: 429, headers: { ...NO_STORE, "Retry-After": String(Math.max(1, verdict.retryAfterSeconds)) } });
+    }
     const result = registerClient(parsed, r.key, r.deps.now(), {});
     if (!result.ok) return NextResponse.json({ error: result.error, error_description: result.error_description }, { status: 400, headers: NO_STORE });
-    await auditOutcome(r.deps.audit, { event: "oauth_registered", state: "registered", code: "OK" });
     // This issuer has no refresh grant, whatever the read-only issuer's flag says.
     return NextResponse.json({ ...result.registration, grant_types: ["authorization_code"] }, { status: 201, headers: NO_STORE });
   } catch {

@@ -4,7 +4,7 @@ import {
   PKCE_VERIFIER, REMOTE_MCP_CODE_TTL_SECONDS, checkAuthorizationRequest, openClient, redirectWith, sameText, sha256, type AuthorizationParameters,
 } from "./remote-mcp";
 import { sealClaims, unsealClaims } from "./sealed-claims";
-import { auditOutcome, auditRequired, type AuditSink } from "./workflow-mcp-audit";
+import { auditOutcome, auditRequired, auditSampled, type AuditSink } from "./workflow-mcp-audit";
 import { WORKFLOW_RATE_CLASSES, bucketOf, type RateLimiter } from "./workflow-mcp-ratelimit";
 import {
   WORKFLOW_MCP_METADATA_PATH, WORKFLOW_MCP_PATH, WORKFLOW_SCOPES, WORKFLOW_WRITE_SCOPES, isWorkflowScope, workflowMcpCohortRefusal, workflowMcpEnabled,
@@ -138,7 +138,8 @@ async function limit(deps: WorkflowAuthDeps, name: "consent" | "token", parts: r
     const { limit: max, windowSeconds } = WORKFLOW_RATE_CLASSES[name];
     const verdict = await deps.limiter.consume(bucketOf([name, ...parts]), max, windowSeconds);
     if (verdict.allowed) return null;
-    await auditOutcome(deps.audit, { event: "rate_limited", state: "refused", code: name === "token" ? "TOKEN_RATE_LIMITED" : "CONSENT_RATE_LIMITED" });
+    // One row per window: the caller of the token step is not authenticated, the rest of the refusals are counted in the rate windows.
+    await auditSampled(deps.audit, deps.limiter, name === "token" ? ["token"] : [name, ...parts], { event: "rate_limited", state: "refused", code: name === "token" ? "TOKEN_RATE_LIMITED" : "CONSENT_RATE_LIMITED" });
     return NextResponse.json({ code: "RATE_LIMITED", error: "slow_down" }, { status: 429, headers: { ...TOKEN_NO_STORE, "Retry-After": String(Math.max(1, verdict.retryAfterSeconds)) } });
   } catch {
     return NextResponse.json({ code: "WORKFLOW_RATE_LIMIT_UNAVAILABLE", error: "temporarily_unavailable" }, { status: 503, headers: NO_STORE });
@@ -169,7 +170,11 @@ export async function answerWorkflowAuthorization(
   if (body.decision === "describe") return NextResponse.json({ code: "AUTHORIZATION_REQUEST_VALID", ...checked.view }, { headers: NO_STORE });
   if (body.decision === "deny") {
     const redirectTo = redirectWith(checked.request.redirectUri, workflowIssuer(origin), { error: "access_denied", error_description: "The workspace member declined.", state: checked.request.state });
-    await auditOutcome(deps.audit, { event: "oauth_consent_denied", state: "refused", code: "AUTHORIZATION_DENIED" });
+    // Only a signed-in person's decision is a security record. An anonymous deny writes nothing: the table is append-only and anyone can call this.
+    if (request.headers.get("authorization")) {
+      const who = await deps.session(request);
+      if (who.ok) await auditOutcome(deps.audit, { event: "oauth_consent_denied", workspaceKey: who.principal.workspaceKey, actor: who.principal.userId, state: "refused", code: "AUTHORIZATION_DENIED" });
+    }
     return NextResponse.json({ code: "AUTHORIZATION_DENIED", redirectTo }, { headers: NO_STORE });
   }
   if (body.decision !== "approve") return NextResponse.json({ code: "AUTHORIZATION_DECISION_INVALID" }, { status: 400, headers: NO_STORE });

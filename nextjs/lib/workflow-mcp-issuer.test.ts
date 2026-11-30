@@ -298,7 +298,12 @@ describe("authorization (consent) step", () => {
     const url = new URL(body.redirectTo);
     expect(url.searchParams.get("error")).toBe("access_denied");
     expect(url.searchParams.get("code")).toBeNull();
-    expect(audit.rows.map((r: any) => r.event)).toContain("oauth_consent_denied");
+    // D1: an anonymous deny writes nothing to the append-only table; a signed-in person's deny is a security record with a hashed actor.
+    expect(audit.rows.map((r: any) => r.event)).not.toContain("oauth_consent_denied");
+    const signed = await decide("deny", authParams(client.client_id, pkce().challenge), {}, true);
+    expect((await signed.json() as any).code).toBe("AUTHORIZATION_DENIED");
+    expect(audit.rows.filter((r: any) => r.event === "oauth_consent_denied")).toHaveLength(1);
+    expect(JSON.stringify(audit.rows)).not.toContain(USER);
   });
 
   it.each(["", "approved", "APPROVE", null, 1])("an unknown decision %j is a 400", async (decision) => {
@@ -550,8 +555,9 @@ describe("rate limit and audit (R7)", () => {
     expect(statuses.filter((s) => s === 429).length).toBeGreaterThanOrEqual(2);
   });
   it("fails CLOSED when the limiter cannot answer: no code, no token", async () => {
-    install({ limiter: { consume: async () => { throw new Error("db down"); } } });
     const client = await registered();
+    install({ limiter: { consume: async () => { throw new Error("db down"); } } });
+    expect((await register.POST(json("/api/mcp-workflow/oauth/register", { client_name: "x", redirect_uris: [REDIRECT], token_endpoint_auth_method: "none" }))).status).toBe(503);
     const response = await decide("approve", authParams(client.client_id, pkce().challenge), { allowRequest: true });
     expect(response.status).toBe(503);
     expect(JSON.stringify(await response.json())).not.toContain("code=");

@@ -28,6 +28,10 @@ export const WORKFLOW_RATE_CLASSES = {
   consent: { limit: 10, windowSeconds: 60 },
   /** Approval screen actions, per signed-in person. */
   approval: { limit: 20, windowSeconds: 60 },
+  /** Client registration: ONE bucket for the whole server (nobody is identified before the call, and a header-keyed bucket is forgeable). */
+  register: { limit: 30, windowSeconds: 60 },
+  /** How often a repeated refusal of one subject is written to the audit table: once per window (the rest are counted in the rate windows). */
+  refusalAudit: { limit: 1, windowSeconds: 60 },
 } as const;
 export type RateClass = keyof typeof WORKFLOW_RATE_CLASSES;
 

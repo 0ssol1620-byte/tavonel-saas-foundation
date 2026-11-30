@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { REMOTE_MCP_PROTOCOL_VERSIONS, requestOrigin } from "@/lib/remote-mcp";
 import { workflowMcpEnabled, workflowToolDef } from "@/lib/workflow-mcp";
-import { auditOutcome, auditRequired } from "@/lib/workflow-mcp-audit";
+import { auditOutcome, auditRequired, auditSampled } from "@/lib/workflow-mcp-audit";
 import { methodGuard } from "@/lib/workflow-mcp-issuer";
 import { verifyWorkflowBearer, workflowBearerChallenge } from "@/lib/workflow-mcp-oauth";
 import { WORKFLOW_RATE_CLASSES, bucketOf, rateClassOf } from "@/lib/workflow-mcp-ratelimit";
@@ -48,7 +48,7 @@ async function guard(state: Exclude<WorkflowMcpRuntime, { unavailable: string }>
       for (const [bucket, limit, window] of checks) {
         const verdict = await state.limiter.consume(bucket, limit, window);
         if (!verdict.allowed) {
-          await auditOutcome(state.audit, { event: "rate_limited", workspaceKey: principal.workspaceKey, actor: principal.userId, tool, state: "refused", code: "RATE_LIMITED" });
+          await auditSampled(state.audit, state.limiter, ["tool", principal.tokenId], { event: "rate_limited", workspaceKey: principal.workspaceKey, actor: principal.userId, tool, state: "refused", code: "RATE_LIMITED" });
           return rpcError(429, id, -32000, "RATE_LIMITED", { "Retry-After": String(Math.max(1, verdict.retryAfterSeconds)) });
         }
       }
