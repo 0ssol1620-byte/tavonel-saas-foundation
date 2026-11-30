@@ -1,0 +1,27 @@
+/* The band under a hero that holds one concept photograph. It reserves its height before the file arrives. */
+.band {
+  padding: 0 0 clamp(24px, 3vw, 40px);
+}
+
+.shell {
+  width: var(--v34-shell);
+  margin-inline: auto;
+}
+
+.photo {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 390px;
+  aspect-ratio: 16 / 7;
+  object-fit: cover;
+  border-radius: var(--v34-radius-panel);
+  background: var(--v34-green);
+}
+
+@media (max-width: 700px) {
+  .photo {
+    max-height: 260px;
+    aspect-ratio: 16 / 10;
+  }
+}
