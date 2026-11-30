@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { validateQualifiedDocumentInput } from "../../../shared/qualifiedDocumentInputs";
 import {
   CONNECT_TOOLS,
   CONSENT_KINDS,
@@ -7,6 +8,7 @@ import {
   DEFAULT_ROUTE_POLICY,
   DEFAULT_SHARE_WITH_AGENT,
   INGEST_PLAN_STATES,
+  QUOTE_NAME_PATTERN,
   ROUTE_KINDS,
   SHARE_WITH_AGENT_LEVELS,
   SOURCE_GRANT_ACTIONS,
@@ -75,6 +77,16 @@ describe("contract shapes", () => {
   });
 });
 
+describe("plan item names", () => {
+  it("the quote name keeps only the extension, and the quote route's own validator accepts it", () => {
+    expect("file-001.pdf").toMatch(QUOTE_NAME_PATTERN);
+    expect("file-1204.docx").toMatch(QUOTE_NAME_PATTERN);
+    for (const real of ["contract-acme.pdf", "file-1.pdf", "file-001.pdf.exe", "../file-001.pdf"]) expect(real).not.toMatch(QUOTE_NAME_PATTERN);
+    const decision = validateQualifiedDocumentInput({ originalFilename: "file-001.pdf", declaredMimeType: "application/pdf" });
+    expect(decision.valid).toBe(true);
+  });
+});
+
 describe("tool table", () => {
   it("has the design's surface A and surface B tools, once each", () => {
     const names = CONNECT_TOOLS.map((tool) => tool.name);
@@ -122,7 +134,7 @@ describe("tool table", () => {
 
 describe("source", () => {
   it("contracts and error codes import nothing, so every later work order can import them", () => {
-    for (const file of ["./contracts.ts", "./error-codes.ts", "./consent.ts"]) {
+    for (const file of ["./contracts.ts", "./error-codes.ts", "./consent.ts", "./consent-facts.ts"]) {
       const source = readFileSync(new URL(file, import.meta.url), "utf8");
       expect(source, file).not.toMatch(/^\s*import\s|require\(|from\s+["']/m);
     }

@@ -1,13 +1,17 @@
 import { readFileSync } from "node:fs";
+import { CONSENT_FACTS, OPEN_FACTS } from "./consent-facts";
 import { describe, expect, it } from "vitest";
 import {
   BRIDGE_LOGIN_CONSENT,
   CONNECT_CONSENT_TEXT_VERSION,
   CONTRIBUTION_CONSENT,
+  CONSENT_LEARN_MORE,
   CONTRIBUTION_TRAINING_BOX_DEFAULT,
+  QUOTE_CONSENT,
   ROUTE_CONSENT,
   SHARE_WITH_AGENT_CONSENT,
   allConnectConsentSentences,
+  connectConsentEntries,
 } from "./consent";
 
 /*
@@ -30,26 +34,49 @@ describe("fixed wording", () => {
     });
   });
 
+  it("the quote step says exactly what it sends: a description of each file under a neutral name, no content", () => {
+    expect(QUOTE_CONSENT).toEqual({
+      sends:
+        "To price a plan, the Bridge first sends TAVONEL a description of each file: a neutral name that keeps only the file extension, its type, size, a fingerprint of its contents, and a page count or estimate.",
+      names: "Real file names are sent only after you approve the plan, and only if you chose to share names.",
+      noContent: "A quote sends no file content. File contents are sent only after you approve the plan.",
+      advisory: "A quote reserves nothing and charges nothing.",
+    });
+  });
+
   it("per-route consent", () => {
     expect(ROUTE_CONSENT).toEqual({
       cloud_native: {
         heading: "Send these files to TAVONEL",
-        what: "These files are sent to TAVONEL and compiled there, and the result is checked before it can become your active World.",
-        when: "Nothing is sent until you approve the plan.",
+        what: "These files are sent to TAVONEL as file contents and compiled there, and you review the result before it becomes your active World.",
+        when: "File contents are sent only after you approve the plan.",
       },
       cloud_ocr: {
         heading: "Send these scanned files to TAVONEL",
-        what: "These scans and image-only files are sent to TAVONEL, read with TAVONEL's text recognition, and then compiled.",
-        when: "Nothing is sent until you approve the plan, and the plan shows the pages and credits this uses first.",
+        what: "These scans and image-only files are sent to TAVONEL as file contents, read by text recognition that runs on GPU servers RunPod operates for TAVONEL, and then compiled.",
+        when: "File contents are sent only after you approve the plan, and the plan shows the pages and credits this uses first.",
+      },
+      cloud: {
+        stored: "File contents are stored with Cloudflare and checked on Google Cloud servers in Seoul before anything reads them.",
+        search:
+          "TAVONEL's search models, which also run on RunPod GPU servers, read passages of your compiled documents and the questions you ask.",
+        region: "TAVONEL does not fix the region of the RunPod servers, so that processing may happen outside Korea.",
+        kept: "TAVONEL keeps your files until you delete the source or your workspace, or until a legal duty requires otherwise.",
+        protected: "Stored files are write-once and protected from removal for a set period after they are created, so a deletion is not instant.",
+        delete:
+          "To delete a source, a workspace owner or administrator requests its deletion in the workspace; removal then follows the schedule in the processing addendum.",
+        training: "TAVONEL does not use your document contents to train shared models.",
+        providers: "The full list of providers, what each receives and where, is published at tavonel.com/subprocessors.",
       },
       local_native: {
         heading: "Keep these files on this computer",
-        what: "These files stay on this computer. The World is built here, and TAVONEL receives no content from them.",
+        what: "These files stay on this computer. The World is built here, and the Bridge sends none of their content to TAVONEL.",
         later: "You can choose the TAVONEL cloud route for any of them later; the World you built here stays as it is.",
       },
       local_only: {
-        heading: "Nothing leaves this computer",
-        what: "Only the files this computer can read and build itself are processed, and no file content is sent anywhere.",
+        heading: "Build without uploading",
+        what: "The Bridge does not upload any file from this computer. Only the files this computer can read and build itself are processed.",
+        aiApp: "Your AI app may still send what it reads, such as the counts or file names you allowed it to see, to its own provider.",
         skipped:
           "Some files are listed as skipped because reading them needs the TAVONEL cloud route. The plan names each one and says why.",
         offer:
@@ -106,7 +133,7 @@ describe("fixed wording", () => {
   });
 
   it("the text version is named, so a record says which wording the person saw", () => {
-    expect(CONNECT_CONSENT_TEXT_VERSION).toBe("connect-consent-v1");
+    expect(CONNECT_CONSENT_TEXT_VERSION).toBe("connect-consent-v3");
   });
 });
 
@@ -168,6 +195,89 @@ describe("what no sentence may contain", () => {
     expect(BRIDGE_LOGIN_CONSENT.device("A")).toBe("“A” is asking to connect to your TAVONEL account.");
     for (const group of [ROUTE_CONSENT, SHARE_WITH_AGENT_CONSENT, CONTRIBUTION_CONSENT]) {
       expect(JSON.stringify(group)).not.toContain("${");
+    }
+  });
+});
+
+describe("untruth guard: every sentence is bound to the fact it relies on", () => {
+  const repoRoot = new URL("../../../", import.meta.url);
+  const entries = connectConsentEntries();
+
+  it("a sentence with no binding fails", () => {
+    const unbound = entries.filter(([path]) => !(CONSENT_FACTS[path]?.length));
+    expect(unbound.map(([path]) => path)).toEqual([]);
+  });
+
+  it("a binding for a sentence that does not exist fails", () => {
+    const known = new Set(entries.map(([path]) => path));
+    expect(Object.keys(CONSENT_FACTS).filter((path) => !known.has(path))).toEqual([]);
+  });
+
+  it("every binding's cited line still says what the sentence relies on", () => {
+    for (const [path, bindings] of Object.entries(CONSENT_FACTS)) {
+      for (const binding of bindings) {
+        const lines = readFileSync(new URL(binding.file, repoRoot), "utf8").split(/\r?\n/);
+        expect(lines[binding.line - 1] ?? "", `${path} -> ${binding.file}:${binding.line}`).toContain(binding.contains);
+      }
+    }
+  });
+
+  it("a sentence about the cloud route rests on a built fact, never only on a decision", () => {
+    for (const [path] of entries.filter(([key]) => key.startsWith("ROUTE_CONSENT.cloud.") || key.startsWith("QUOTE_CONSENT.sends"))) {
+      expect(CONSENT_FACTS[path]!.some((binding) => binding.kind === "built"), path).toBe(true);
+    }
+  });
+
+  it("no sentence claims absolute silence: the quote sends a description and the AI app has its own provider", () => {
+    for (const [path, sentence] of entries) {
+      expect(sentence, path).not.toMatch(/nothing (is sent|leaves)|never leaves|no data (is sent|leaves)/i);
+    }
+  });
+
+  it("no region is named for RunPod, and no retention figure is typed", () => {
+    expect(ROUTE_CONSENT.cloud.region).not.toMatch(/Seoul|Korea only|in Korea\b/);
+    expect(ROUTE_CONSENT.cloud.protected).not.toMatch(/\d/);
+  });
+});
+
+describe("open facts and where to read more", () => {
+  const known = new Set(connectConsentEntries().map(([path]) => path));
+
+  it("the facts the text cannot yet rest on are listed and pinned, so they cannot be forgotten", () => {
+    expect(OPEN_FACTS.map((fact) => fact.id)).toEqual([
+      "cloud-native-compile-location",
+      "bridge-quote-sends-neutral-names",
+      "stored-document-name-when-names-not-shared",
+    ]);
+    for (const fact of OPEN_FACTS) {
+      expect(fact.question.length, fact.id).toBeGreaterThan(40);
+      expect(fact.owner.length, fact.id).toBeGreaterThan(3);
+      expect(fact.affects.length, fact.id).toBeGreaterThan(0);
+      for (const path of fact.affects) expect(known.has(path), `${fact.id} -> ${path}`).toBe(true);
+    }
+  });
+
+  it("every cloud sentence links the page that holds its detail, and no link is a figure", () => {
+    for (const [path] of connectConsentEntries().filter(([key]) => key.startsWith("ROUTE_CONSENT.cloud."))) {
+      expect(CONSENT_LEARN_MORE[path]?.length ?? 0, path).toBeGreaterThan(0);
+    }
+    for (const [path, links] of Object.entries(CONSENT_LEARN_MORE)) {
+      expect(known.has(path), path).toBe(true);
+      for (const link of links) expect(link.label, path).not.toMatch(/\d/);
+    }
+  });
+
+  it("every link resolves to a page or a policy file in the repository", () => {
+    const repoRoot = new URL("../../../", import.meta.url);
+    const files: Record<string, string> = {
+      "/subprocessors": "nextjs/app/subprocessors/page.tsx",
+      "/privacy": "nextjs/app/privacy/page.tsx",
+    };
+    for (const links of Object.values(CONSENT_LEARN_MORE)) {
+      for (const link of links) {
+        const file = files[link.href] ?? `nextjs/public${link.href}`;
+        expect(() => readFileSync(new URL(file, repoRoot), "utf8"), link.href).not.toThrow();
+      }
     }
   });
 });

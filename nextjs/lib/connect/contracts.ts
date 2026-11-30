@@ -145,6 +145,19 @@ export type IngestPlan = {
   readonly createdAt: string;
 };
 
+/*
+  A plan item has two names. The quote step sends only the neutral one; the real one is sent after the person approves the
+  plan, and only if they chose to share names (SourceGrant.shareWithAgent is a different matter: it governs the AI assistant).
+*/
+export type PlanItemName = {
+  /** Sent at the quote step: `file-`, an index of at least three digits, and the real extension, e.g. file-001.pdf. Never the real name. */
+  readonly quoteName: string;
+  /** The real name. Stays on this computer until the plan is approved, and is sent then only if the person chose to share names. */
+  readonly displayName: string;
+};
+
+export const QUOTE_NAME_PATTERN = /^file-[0-9]{3,}\.[a-z0-9]{1,8}$/;
+
 export type PartialApprovalOrder = "smaller_first" | "folder_order";
 
 export type PlanQuote = {
