@@ -75,7 +75,7 @@ describe("source gates (the compile route's own preflight, not a copy of its pol
 });
 
 describe("enqueue", () => {
-  it("re-checks the sources, then enqueues through the durable store with the principal's epoch", async () => {
+  it("re-checks the sources, then enqueues through the job store interface (mocked here, not a database) with the principal's epoch", async () => {
     const result = await createCompileJobPort().enqueue(principal(), [DOC_B, DOC_A]);
     expect(result).toEqual({ ok: true, jobId: JOB_ID, state: "preflight", created: true });
     expect(mocks.sourceAccess).toHaveBeenCalled();

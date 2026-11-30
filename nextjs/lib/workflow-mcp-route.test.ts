@@ -1,13 +1,15 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- test code reads untyped JSON-RPC bodies */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sealClaims } from "./sealed-claims";
-import { GET as metadataGet } from "@/app/api/mcp-workflow/metadata/route";
-import { GET, POST } from "@/app/api/mcp-workflow/route";
+import * as workflowRoute from "@/app/api/mcp-workflow/route";
+import * as metadataRoute from "@/app/api/mcp-workflow/metadata/route";
 import { POST as readMcpPost } from "@/app/api/mcp/route";
 import { setWorkflowMcpRuntimeForTests, workflowAuthDeps } from "./workflow-mcp-runtime";
 import type { WorkflowAuthDeps } from "./workflow-mcp-oauth";
 import { DOC_A, KEY, ORIGIN, USER, WS, makeDeps } from "./workflow-mcp-testkit";
 
+const { GET, POST } = workflowRoute;
+const metadataGet = metadataRoute.GET;
 const RESOURCE = `${ORIGIN}/api/mcp-workflow`;
 const NOW = Date.parse("2026-11-30T00:00:00.000Z");
 const ALL = ["compile:request", "job:cancel", "job:read", "knowledge:discover", "workflow:plan"];
@@ -61,6 +63,31 @@ describe("flag", () => {
       expect(response.status).toBe(404);
       expect(await response.text()).toBe("");
     }
+  });
+  const OTHER_METHODS = ["OPTIONS", "HEAD", "PUT", "DELETE", "PATCH"] as const;
+  it.each([undefined, "", "1", "TRUE"])("is a bare 404 for EVERY method on both routes with the flag %j (no preflight 204, no 405, no Allow)", async (flag) => {
+    vi.stubEnv("TAVONEL_WORKFLOW_MCP_ENABLED", flag);
+    for (const route of [workflowRoute, metadataRoute] as Array<Record<string, unknown>>) {
+      for (const method of ["GET", "POST", ...OTHER_METHODS]) {
+        const handler = route[method] as ((request: Request) => Response | Promise<Response>) | undefined;
+        expect(handler, `${method} handler is exported so Next does not answer 204/405 itself`).toBeTypeOf("function");
+        const response = await handler!(new Request(RESOURCE, { method: method === "HEAD" ? "GET" : method, ...(method === "POST" ? { body: "{}" } : {}) }));
+        expect(response.status, method).toBe(404);
+        expect(response.headers.get("allow"), method).toBeNull();
+        expect(response.headers.get("access-control-allow-origin"), method).toBeNull();
+        expect(await response.text(), method).toBe("");
+      }
+    }
+  });
+  it("with the flag on, the other methods are 405 with Allow, and never a CORS preflight answer", async () => {
+    for (const method of OTHER_METHODS) {
+      const response = await (workflowRoute as Record<string, (request: Request) => Response | Promise<Response>>)[method]!(new Request(RESOURCE, { method }));
+      expect(response.status, method).toBe(405);
+      expect(response.headers.get("allow"), method).toBe("POST");
+      expect(response.headers.get("access-control-allow-origin"), method).toBeNull();
+    }
+    const metadata = await (metadataRoute as Record<string, (request: Request) => Response | Promise<Response>>).POST!(new Request(RESOURCE, { method: "POST" }));
+    expect(metadata.status).toBe(405);
   });
   it("is off when the variable is not set at all", async () => {
     vi.unstubAllEnvs();
@@ -170,11 +197,19 @@ describe("fail closed", () => {
     vi.stubEnv("TAVONEL_REMOTE_MCP_SIGNING_SECRET", "s".repeat(40));
     expect(workflowAuthDeps()).toBeNull();
   });
-  it("answers 503 with a constant code when the runtime has no durable state configured", async () => {
-    setWorkflowMcpRuntimeForTests({ unavailable: "WORKFLOW_STATE_STORE_NOT_CONFIGURED" });
-    const response = await POST(request(rpc("ping")));
-    expect(response.status).toBe(503);
-    expect((await parse(response)).error.message).toBe("WORKFLOW_STATE_STORE_NOT_CONFIGURED");
+  it.each([["WORKFLOW_STATE_STORE_NOT_CONFIGURED"], ["WORKFLOW_SIGNING_KEY_NOT_CONFIGURED"]])("tells an unauthenticated caller nothing about %s: it answers as an unauthenticated server would", async (reason) => {
+    setWorkflowMcpRuntimeForTests({ unavailable: reason });
+    const errors: string[] = [];
+    vi.spyOn(console, "error").mockImplementation((line: unknown) => { errors.push(String(line)); });
+    for (const token of [null, "garbage", bearer()]) {
+      const response = await POST(request(rpc("ping"), {}, token));
+      expect(response.status).toBe(401);
+      const text = await response.text();
+      expect(text).not.toMatch(/NOT_CONFIGURED|store|adapter|durable/i);
+      expect(response.headers.get("www-authenticate") ?? "").not.toMatch(/NOT_CONFIGURED|store|adapter|durable/i);
+    }
+    // The operator, not the caller, learns why: one constant line.
+    expect(errors.join("|")).toContain(reason);
   });
   it("answers 503 UNAVAILABLE, never the exception text, when something below throws", async () => {
     setWorkflowMcpRuntimeForTests({ key: KEY, auth: { ...authDeps(), directory: { current: async () => { throw new Error("postgres://user:pw@host/db"); } } }, tools: tools.deps });

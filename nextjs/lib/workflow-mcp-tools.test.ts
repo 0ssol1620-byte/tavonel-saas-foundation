@@ -151,7 +151,7 @@ describe("plan_knowledge_setup (draft only)", () => {
   });
 });
 
-describe("request_compile: approved request -> durable job", () => {
+describe("request_compile: approved request -> job port (against the adapter contract double, not a durable store)", () => {
   it("accepts an approved request and enqueues exactly the approved scope", async () => {
     const harness = await planned();
     const receipt = await approved(harness);
@@ -279,6 +279,81 @@ describe("request_compile: approved request -> durable job", () => {
     expect(body).toMatchObject({ state: "refused" });
     expect(harness.fake.calls.enqueue).toHaveLength(0);
     expect(structured(await handleWorkflowRpc(harness.deps, who(), call("request_compile", compileArgs(harness, receipt)))).state).toBe("accepted");
+  });
+});
+
+/*
+  Fault injection on the approval/idempotency doubles. The contract the real adapter (W35-08's interface) must meet:
+  consuming an approval and creating the job are ONE unit with a recorded outcome. Here that is: the approval is
+  spent when reserved and is never freed by time; it is given back only when the job was definitively not created;
+  its recorded job id is handed back to the same idempotency scope; and a failure to RECORD an outcome never turns
+  into a second job. The in-memory double proves the handler honours that contract; it does not prove a database does.
+*/
+describe("request_compile: a failure after the job exists never creates a second job", () => {
+  const SECOND = 121_000;
+  async function setup() {
+    const harness = await planned();
+    const receipt = await approved(harness);
+    return { ...harness, receipt, args: compileArgs(harness, receipt) };
+  }
+  const fail = () => async () => { throw new Error("store down"); };
+
+  it("commit fails after the enqueue: the caller still gets the accepted job, and the approval cannot make another", async () => {
+    const h = await setup();
+    h.deps.approvals = { ...h.deps.approvals, commit: fail() };
+    const first = structured(await handleWorkflowRpc(h.deps, who(), call("request_compile", h.args)));
+    expect(first).toMatchObject({ state: "accepted", code: "COMPILE_ACCEPTED" });
+    h.advance(SECOND);
+    const other = structured(await handleWorkflowRpc(h.deps, who(), call("request_compile", { ...h.args, idempotency_key: "idem-key-0002" })));
+    expect(other).toMatchObject({ state: "refused", code: "APPROVAL_CONSUMED" });
+    expect(h.fake.calls.enqueue).toHaveLength(1);
+  });
+  it("commit fails, then the same key retries after the hold: it returns the first outcome, not a second job", async () => {
+    const h = await setup();
+    h.deps.approvals = { ...h.deps.approvals, commit: fail() };
+    const first = structured(await handleWorkflowRpc(h.deps, who(), call("request_compile", h.args)));
+    h.advance(SECOND);
+    const retry = structured(await handleWorkflowRpc(h.deps, who(), call("request_compile", h.args)));
+    expect(retry).toEqual(first);
+    expect(h.fake.calls.enqueue).toHaveLength(1);
+  });
+  it("the idempotency record fails to complete: a retry with the same key gets the job the approval recorded", async () => {
+    const h = await setup();
+    h.deps.idempotency = { ...h.deps.idempotency, complete: fail() };
+    const first = structured(await handleWorkflowRpc(h.deps, who(), call("request_compile", h.args)));
+    expect(first.state).toBe("accepted");
+    h.advance(SECOND);
+    const retry = structured(await handleWorkflowRpc(h.deps, who(), call("request_compile", h.args)));
+    expect(retry).toMatchObject({ state: "accepted", code: "COMPILE_ACCEPTED", job_id: first.job_id });
+    expect(h.fake.calls.enqueue).toHaveLength(1);
+  });
+  it("neither outcome can be recorded: the job exists, the approval stays spent, and a retry is refused rather than repeated", async () => {
+    const h = await setup();
+    h.deps.approvals = { ...h.deps.approvals, commit: fail() };
+    h.deps.idempotency = { ...h.deps.idempotency, complete: fail() };
+    const first = structured(await handleWorkflowRpc(h.deps, who(), call("request_compile", h.args)));
+    expect(first.state).toBe("accepted");
+    h.advance(SECOND);
+    const retry = structured(await handleWorkflowRpc(h.deps, who(), call("request_compile", h.args)));
+    expect(retry).toMatchObject({ state: "refused", code: "APPROVAL_CONSUMED" });
+    expect(h.fake.calls.enqueue).toHaveLength(1);
+  });
+  it("a crash between reserve and enqueue (the effect never ran) also never frees the approval by time", async () => {
+    const h = await setup();
+    await h.deps.approvals.reserve(h.receipt, { workspaceKey: WS, userId: USER, planDigest: h.planDigest, quoteId: "quote-1", policyEpoch: 7, now: h.now() });
+    h.advance(10 * SECOND);
+    const body = structured(await handleWorkflowRpc(h.deps, who(), call("request_compile", h.args)));
+    expect(body).toMatchObject({ state: "refused", code: "APPROVAL_CONSUMED" });
+    expect(h.fake.calls.enqueue).toHaveLength(0);
+  });
+  it("releasing a definitively failed enqueue still lets the person retry (approval given back only then)", async () => {
+    let fails = true;
+    const h = await planned(makeDeps({}, { async enqueue() { return fails ? { ok: false, code: "COMPILE_JOB_STORE_WRITE_FAILED", retryable: true } : { ok: true, jobId: "cjob-" + "e".repeat(32), state: "preflight", created: true }; } }));
+    const receipt = await approved(h);
+    const args = compileArgs(h, receipt);
+    expect((structured(await handleWorkflowRpc(h.deps, who(), call("request_compile", args)))).state).toBe("unavailable");
+    fails = false;
+    expect((structured(await handleWorkflowRpc(h.deps, who(), call("request_compile", args)))).state).toBe("accepted");
   });
 });
 

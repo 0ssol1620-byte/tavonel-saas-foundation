@@ -213,6 +213,29 @@ describe("token step: code expiry, replay, audience", () => {
     expect(response.status).toBeGreaterThanOrEqual(400);
     expect(body.error).toBe(error);
   });
+  it("requires redirect_uri at the token step, since it was bound at authorize (RFC 6749 4.1.3)", async () => {
+    const { deps } = harness();
+    const authorizationCode = await code(deps);
+    const bare = new URLSearchParams(form(authorizationCode));
+    bare.delete("redirect_uri");
+    const response = await answerWorkflowToken(bare, KEY, ORIGIN, deps);
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ error: "invalid_grant", error_description: expect.stringContaining("redirect") });
+    // A refusal that comes before the one-use ledger does not burn the code.
+    expect((await answerWorkflowToken(form(authorizationCode), KEY, ORIGIN, deps)).status).toBe(200);
+  });
+  it("fails closed with a machine-readable 503 when the replay cannot be revoked", async () => {
+    const h = harness();
+    const authorizationCode = await code(h.deps);
+    const first = await answerWorkflowToken(form(authorizationCode), KEY, ORIGIN, h.deps);
+    const access = ((await first.json()) as { access_token: string }).access_token;
+    const broken = { ...h.deps, revocations: { ...h.deps.revocations, revoke: async () => { throw new Error("revocation store down"); } } };
+    const second = await answerWorkflowToken(form(authorizationCode), KEY, ORIGIN, broken);
+    expect(second.status).toBe(503);
+    expect(await second.json()).toMatchObject({ error: "temporarily_unavailable", code: "WORKFLOW_REVOCATION_UNAVAILABLE" });
+    // The first token is still revocable by whoever repairs the store; while the store throws, every call fails closed.
+    expect(await verifyWorkflowBearer(`Bearer ${access}`, ORIGIN, KEY, { ...broken, revocations: { revoke: broken.revocations.revoke, isRevoked: async () => { throw new Error("down"); } } })).toMatchObject({ kind: "rejected", status: 503 });
+  });
   it("refuses a code issued to another client", async () => {
     const { deps } = harness();
     const other = (registerClient({ redirect_uris: [REDIRECT], client_name: "Other" }, KEY, NOW + 1) as { ok: true; registration: { client_id: string } }).registration.client_id;

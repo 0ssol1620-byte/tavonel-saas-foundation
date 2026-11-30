@@ -110,12 +110,27 @@ describe("approval consumption", () => {
     advance(600_000);
     expect(await stores.approvals.reserve(id, want({ now: now() }))).toMatchObject({ ok: false, code: "APPROVAL_EXPIRED" });
   });
-  it("reclaims a reservation that was never committed or released after its hold lapses", async () => {
-    const { stores, id, advance, now } = await minted();
+  it("never frees a reservation on its own: a reserved approval stays spent however long it waits", async () => {
+    const { stores, id } = await minted();
     await stores.approvals.reserve(id, want());
-    expect(await stores.approvals.reserve(id, want({ now: now() + 1_000 }))).toMatchObject({ ok: false, code: "APPROVAL_CONSUMED" });
-    advance(121_000);
-    expect((await stores.approvals.reserve(id, want({ now: now() }))).ok).toBe(true);
+    // The old 120 s hold would have freed it here; a crashed request may already have enqueued, so it must not.
+    expect(await stores.approvals.reserve(id, want({ now: NOW + 121_000 }))).toMatchObject({ ok: false, code: "APPROVAL_CONSUMED" });
+    expect(await stores.approvals.reserve(id, want({ now: NOW + 599_000 }))).toMatchObject({ ok: false, code: "APPROVAL_CONSUMED" });
+  });
+  it("remembers the job a reservation produced and hands it back only to the same idempotency scope", async () => {
+    const { stores, id } = await minted();
+    await stores.approvals.reserve(id, want({ scope: "scope-1" }));
+    await stores.approvals.commit(id, "cjob-" + "a".repeat(32));
+    expect(await stores.approvals.reserve(id, want({ scope: "scope-1" }))).toEqual({ ok: false, code: "APPROVAL_CONSUMED", jobId: "cjob-" + "a".repeat(32) });
+    expect(await stores.approvals.reserve(id, want({ scope: "scope-2" }))).toEqual({ ok: false, code: "APPROVAL_CONSUMED" });
+    expect(await stores.approvals.reserve(id, want())).toEqual({ ok: false, code: "APPROVAL_CONSUMED" });
+  });
+  it("a release after a recorded outcome does nothing: a spent approval with a job is never given back", async () => {
+    const { stores, id } = await minted();
+    await stores.approvals.reserve(id, want({ scope: "scope-1" }));
+    await stores.approvals.commit(id, "cjob-" + "a".repeat(32));
+    await stores.approvals.release(id);
+    expect(await stores.approvals.reserve(id, want({ scope: "scope-3" }))).toMatchObject({ ok: false, code: "APPROVAL_CONSUMED" });
   });
   it("the MCP-side consumer cannot mint: the store's put is not part of its interface", () => {
     const stores = createMemoryWorkflowStores();
