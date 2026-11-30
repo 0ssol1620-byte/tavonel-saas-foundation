@@ -220,7 +220,7 @@ const idempotencyScope = (principal: WorkflowPrincipal, operation: string, key: 
  * the same key with another request is a conflict; only an `accepted` answer is stored, so a refusal or an
  * outage can be retried with the same key after the cause is fixed.
  */
-async function once(deps: WorkflowMcpDeps, principal: WorkflowPrincipal, operation: string, input: Record<string, unknown>, effect: () => Promise<WorkflowEnvelope>): Promise<WorkflowEnvelope> {
+async function once(deps: WorkflowMcpDeps, principal: WorkflowPrincipal, operation: string, input: Record<string, unknown>, effect: (scope: string) => Promise<WorkflowEnvelope>): Promise<WorkflowEnvelope> {
   const epoch = principal.authorizationRevision;
   const { idempotency_key: key, ...request } = input as { idempotency_key: string } & Record<string, unknown>;
   const scope = idempotencyScope(principal, operation, key);
@@ -230,12 +230,23 @@ async function once(deps: WorkflowMcpDeps, principal: WorkflowPrincipal, operati
   if (begun.kind === "in_progress") return envelope(epoch, { state: "conflict", code: "REQUEST_IN_PROGRESS", retryable: true });
   let result: WorkflowEnvelope | undefined;
   try {
-    result = await effect();
+    result = await effect(scope);
     return result;
   } finally {
-    if (result?.state === "accepted") await deps.idempotency.complete(scope, result);
-    else await deps.idempotency.abandon(scope);
+    // Recording the outcome is best effort once the effect happened: a failure here must never turn an accepted job into
+    // an error (the caller would retry) -- the approval's own recorded job id answers a retry of the same request.
+    try {
+      if (result?.state === "accepted") await deps.idempotency.complete(scope, result);
+      else await deps.idempotency.abandon(scope);
+    } catch {
+      unrecorded("idempotency", operation);
+    }
   }
+}
+
+/** One constant line: which record could not be written. Never an id, a key or an exception's text. */
+function unrecorded(record: "idempotency" | "approval", operation: string) {
+  try { console.error(JSON.stringify({ event: "workflow_mcp_outcome_unrecorded", record, operation })); } catch { /* telemetry never breaks an answer */ }
 }
 
 /* ------------------------------------------------------------------ compile */
@@ -243,11 +254,13 @@ async function once(deps: WorkflowMcpDeps, principal: WorkflowPrincipal, operati
 async function requestCompile(deps: WorkflowMcpDeps, principal: WorkflowPrincipal, input: Record<string, unknown>): Promise<WorkflowEnvelope> {
   const epoch = principal.authorizationRevision;
   const receipt = input.approval_receipt_id as string;
-  return once(deps, principal, "request_compile", input, async () => {
+  return once(deps, principal, "request_compile", input, async (scope) => {
     const reserved = await deps.approvals.reserve(receipt, {
       workspaceKey: principal.workspaceKey, userId: principal.userId, planDigest: input.plan_digest as string,
-      quoteId: input.quote_id as string, policyEpoch: epoch, now: deps.now(),
+      quoteId: input.quote_id as string, policyEpoch: epoch, now: deps.now(), scope,
     });
+    // The same request, retried after its outcome could not be stored in the idempotency record: the first job, not a second.
+    if (!reserved.ok && reserved.jobId) return envelope(epoch, { state: "accepted", code: "COMPILE_ACCEPTED", job_id: reserved.jobId, data: { replayed: true } });
     if (!reserved.ok) return envelope(epoch, { state: "refused", code: reserved.code });
     let enqueued: Awaited<ReturnType<WorkflowJobPort["enqueue"]>>;
     try {
@@ -261,7 +274,8 @@ async function requestCompile(deps: WorkflowMcpDeps, principal: WorkflowPrincipa
       await deps.approvals.release(receipt);
       return failureEnvelope(epoch, enqueued);
     }
-    await deps.approvals.commit(receipt, enqueued.jobId);
+    // The job exists. If recording it fails the approval stays spent (nothing frees it), so no second job can follow.
+    try { await deps.approvals.commit(receipt, enqueued.jobId); } catch { unrecorded("approval", "request_compile"); }
     return envelope(epoch, {
       state: "accepted", code: "COMPILE_ACCEPTED", job_id: enqueued.jobId,
       data: { job_state: enqueued.state, created: enqueued.created, approved_cost_cap_units: reserved.record.costCapUnits, source_count: reserved.record.documentIds.length },

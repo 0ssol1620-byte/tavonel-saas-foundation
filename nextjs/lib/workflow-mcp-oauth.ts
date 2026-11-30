@@ -189,7 +189,9 @@ export function checkWorkflowTokenRequest(form: URLSearchParams, key: Buffer, or
   if (claims.exp <= Math.floor(now / 1000)) return bad("invalid_grant", "The authorization code has expired.");
   if (!sameText(claims.c, sha256(clientId))) return bad("invalid_grant", "The authorization code was issued to another client.");
   const redirectUri = form.get("redirect_uri");
-  if (redirectUri !== null && redirectUri !== claims.r) return bad("invalid_grant", "The redirect URI does not match the authorization request.");
+  // Always bound at authorize (checkAuthorizationRequest requires a registered redirect_uri), so always required here (RFC 6749 4.1.3).
+  // The read-only MCP's token step accepts its absence; that path is not touched here (owner note in the W35-03 receipt).
+  if (redirectUri === null || redirectUri !== claims.r) return bad("invalid_grant", "The redirect URI is required and must match the authorization request.");
   const resource = form.get("resource");
   if (resource !== null && !isWorkflowResource(resource, origin)) return bad("invalid_target", "The resource is not this server's workflow MCP endpoint.");
   const verifier = form.get("code_verifier") ?? "";
@@ -225,7 +227,12 @@ export async function answerWorkflowToken(form: URLSearchParams, key: Buffer, or
     return oauthError(503, "temporarily_unavailable", "WORKFLOW_STATE_STORE_UNAVAILABLE");
   }
   if (!fresh) {
-    await deps.revocations.revoke(`code:${grant.codeId}`, untilMs).catch(() => undefined);
+    // A replay whose first token cannot be revoked is not answered as a plain refusal: the first token may still be live.
+    try {
+      await deps.revocations.revoke(`code:${grant.codeId}`, untilMs);
+    } catch {
+      return oauthError(503, "temporarily_unavailable", "The replayed authorization code could not be revoked.", "WORKFLOW_REVOCATION_UNAVAILABLE");
+    }
     return oauthError(400, "invalid_grant", "The authorization code was already used.");
   }
   const iat = Math.floor(now / 1000);

@@ -17,3 +17,11 @@ export function GET(request: Request) {
   if (!workflowMcpEnabled()) return new NextResponse(null, { status: 404 });
   return NextResponse.json(workflowResourceMetadata(requestOrigin(request)), { headers: { "Cache-Control": "no-store" } });
 }
+
+/* Every other method: 404 with the flag off (as a route that does not exist), 405 with it on. No preflight answer. */
+const notAllowed = () => (workflowMcpEnabled() ? new NextResponse(null, { status: 405, headers: { Allow: "GET", "Cache-Control": "no-store" } }) : new NextResponse(null, { status: 404 }));
+export const HEAD = notAllowed;
+export const POST = notAllowed;
+export const PUT = notAllowed;
+export const PATCH = notAllowed;
+export const DELETE = notAllowed;

@@ -25,7 +25,7 @@ import { requestDigest } from "./workflow-mcp";
 export const PLAN_PURPOSE = "workflow-plan";
 export const PLAN_PREFIX = "wfplan_";
 export const APPROVAL_PREFIX = "wfapr_";
-/** A reservation nobody committed or released frees itself after this long (a crashed request). */
+/** An idempotency record still in progress after this long belongs to a request that died: the same key may start again. */
 export const RESERVATION_HOLD_MS = 120_000;
 export const MAX_COST_CAP_UNITS = 1_000_000_000;
 export const MAX_APPROVAL_TTL_SECONDS = 86_400;
@@ -80,13 +80,30 @@ export type ApprovalRecord = {
   expiresAt: number;
   state: "available" | "reserved" | "consumed";
   reservedAt: number | null;
+  /** The idempotency scope that spent it: only that scope is handed the recorded job back. */
+  reservedBy: string | null;
   jobId: string | null;
 };
-export type ApprovalExpectation = { workspaceKey: string; userId: string; planDigest: string; quoteId: string; policyEpoch: number; now: number };
+export type ApprovalExpectation = {
+  workspaceKey: string; userId: string; planDigest: string; quoteId: string; policyEpoch: number; now: number;
+  /** The caller's idempotency scope (principal + operation + client key), so a retry of the SAME request can be handed the first outcome. */
+  scope?: string;
+};
 export type ApprovalRefusal = "APPROVAL_INVALID" | "APPROVAL_EXPIRED" | "APPROVAL_CONSUMED" | "APPROVAL_BINDING_MISMATCH" | "POLICY_EPOCH_CHANGED";
-export type ReserveResult = { ok: true; record: ApprovalRecord } | { ok: false; code: ApprovalRefusal };
+export type ReserveResult = { ok: true; record: ApprovalRecord } | { ok: false; code: ApprovalRefusal; jobId?: string };
 
-/** What the MCP server may do with an approval: spend it, once. */
+/**
+ * What the MCP server may do with an approval: spend it, once.
+ *
+ * ADAPTER CONTRACT (the real adapter is W35-08's interface; this file only fixes what the handler relies on):
+ *  - reserve spends the approval atomically and for good. Nothing frees it by time: a request that died after the job
+ *    was enqueued must not leave an approval that can enqueue a second one.
+ *  - commit records the job id against the spend. It may fail; the caller still returns the job it created.
+ *  - release gives the approval back ONLY when the job was definitively not created, and never after a job id is recorded.
+ *  - a repeated reserve by the SAME scope after commit answers APPROVAL_CONSUMED with that job id (the first outcome).
+ * A real adapter must make "spend the approval" and "create the job" one unit (one transaction, or consume-then-enqueue
+ * with the outcome recorded) so that no failure sequence yields two jobs from one approval.
+ */
 export type ApprovalConsumer = {
   reserve(receiptId: string, expected: ApprovalExpectation): Promise<ReserveResult>;
   commit(receiptId: string, jobId: string): Promise<void>;
@@ -114,13 +131,16 @@ export function createMemoryWorkflowStores() {
     async reserve(receiptId, expected) {
       const record = approvals.get(hashId(receiptId));
       if (!record || record.workspaceKey !== expected.workspaceKey || record.userId !== expected.userId) return { ok: false, code: "APPROVAL_INVALID" };
-      if (record.state === "consumed") return { ok: false, code: "APPROVAL_CONSUMED" };
-      if (record.state === "reserved" && record.reservedAt !== null && expected.now - record.reservedAt < RESERVATION_HOLD_MS) return { ok: false, code: "APPROVAL_CONSUMED" };
+      if (record.state !== "available") {
+        const scope = expected.scope ?? "";
+        return record.reservedBy === scope && record.jobId ? { ok: false, code: "APPROVAL_CONSUMED", jobId: record.jobId } : { ok: false, code: "APPROVAL_CONSUMED" };
+      }
       if (expected.now >= record.expiresAt) return { ok: false, code: "APPROVAL_EXPIRED" };
       if (record.planDigest !== expected.planDigest || record.quoteId !== expected.quoteId) return { ok: false, code: "APPROVAL_BINDING_MISMATCH" };
       if (record.policyEpoch !== expected.policyEpoch) return { ok: false, code: "POLICY_EPOCH_CHANGED" };
       record.state = "reserved";
       record.reservedAt = expected.now;
+      record.reservedBy = expected.scope ?? "";
       return { ok: true, record: { ...record, documentIds: [...record.documentIds] } };
     },
     async commit(receiptId, jobId) {
@@ -129,7 +149,7 @@ export function createMemoryWorkflowStores() {
     },
     async release(receiptId) {
       const record = approvals.get(hashId(receiptId));
-      if (record && record.state === "reserved") { record.state = "available"; record.reservedAt = null; }
+      if (record && record.state === "reserved" && record.jobId === null) { record.state = "available"; record.reservedAt = null; record.reservedBy = null; }
     },
     dump: () => [...approvals.values()].map((record) => ({ ...record })),
   };
@@ -190,7 +210,7 @@ export function createApprovalMinter(deps: { store: Pick<ApprovalStore, "put">; 
     await deps.store.put({
       idHash: hashId(id), workspaceKey: claims.w, userId: claims.u, planDigest: claims.pd, quoteId: input.quoteId,
       scopeDigest: requestDigest(claims.d), documentIds: [...claims.d], costCapUnits: input.costCapUnits,
-      policyEpoch: input.principal.authorizationRevision, expiresAt, state: "available", reservedAt: null, jobId: null,
+      policyEpoch: input.principal.authorizationRevision, expiresAt, state: "available", reservedAt: null, reservedBy: null, jobId: null,
     });
     return { ok: true, approval_receipt_id: id, expires_at: expiresAt };
   };

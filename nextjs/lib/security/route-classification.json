@@ -779,6 +779,30 @@
       ],
       "credential": "oauth:authorization-code+pkce",
       "note": "Remote MCP token endpoint (G11), 404 while off. Mints a developer key holding only the granted read scopes, expiring with the token, through the authorization-revision-checked key RPC."
+    },
+    "app/api/mcp-workflow/route.ts": {
+      "type": "A-bearer",
+      "methods": [
+        "DELETE",
+        "GET",
+        "PATCH",
+        "POST",
+        "PUT"
+      ],
+      "credential": "bearer:workflow-access-token",
+      "note": "W35-03 Workflow Control MCP: POST takes a sealed tvwfl_at_ access token of the workflow audience only (no credential of another resource); every other method answers 405 and does nothing. All methods are a bare 404 while TAVONEL_WORKFLOW_MCP_ENABLED is not exactly true, and 404 for a workspace outside TAVONEL_WORKFLOW_MCP_COHORT. Answers 401 as an unauthenticated server would until a durable state adapter is configured."
+    },
+    "app/api/mcp-workflow/metadata/route.ts": {
+      "type": "P-public",
+      "methods": [
+        "DELETE",
+        "GET",
+        "PATCH",
+        "POST",
+        "PUT"
+      ],
+      "credential": "none",
+      "note": "RFC 9728 resource metadata of the workflow MCP: GET only, public, no tenant data. Every other method answers 405 and does nothing; all are a bare 404 while TAVONEL_WORKFLOW_MCP_ENABLED is not exactly true."
     }
   },
   "memberScope": {
@@ -825,7 +849,8 @@
       "app/api/v1/world/[id]/[lens]/route.ts": "world-gate: the version read (memberCollectionScopeRefusal)",
       "app/api/v1/world/[id]/ask/route.ts": "delegates:../../../collections/[id]/ask/route",
       "app/api/v1/world/[id]/manifest-status/route.ts": "world-gate: the active or bound World (memberCollectionScopeRefusal)",
-      "app/api/v1/world/[id]/route.ts": "world-gate: the version read (memberCollectionScopeRefusal)"
+      "app/api/v1/world/[id]/route.ts": "world-gate: the version read (memberCollectionScopeRefusal)",
+      "app/api/mcp-workflow/route.ts": "refused:WORKFLOW_MCP_MEMBER_UNAVAILABLE: only an owner or admin membership is accepted by verifyWorkflowBearer, so a member never reaches a tool"
     },
     "elsewhere": {
       "app/api/collections/[id]/world/rollback/route.ts": "Acts in the caller's own derived workspace only (foundationPilotAccess) on this base; WO-C-T1 keeps rollback owner/admin (TC-D7) when it moves the route to the acting workspace.",
@@ -921,7 +946,8 @@
       "app/api/workspaces/[workspaceKey]/members/[userId]/sources/route.ts": "Membership, invites and source scopes themselves (owner/admin manage); no source content.",
       "app/api/workspaces/[workspaceKey]/members/route.ts": "Membership, invites and source scopes themselves (owner/admin manage); no source content.",
       "app/api/workspaces/mine/route.ts": "The caller's own active memberships, owner names and plan labels; no source content.",
-      "app/api/workspaces/select/route.ts": "Chooses the caller's acting workspace among their own active memberships; no source content."
+      "app/api/workspaces/select/route.ts": "Chooses the caller's acting workspace among their own active memberships; no source content.",
+      "app/api/mcp-workflow/metadata/route.ts": "Public RFC 9728 resource metadata of the workflow MCP; no source content."
     }
   }
 }

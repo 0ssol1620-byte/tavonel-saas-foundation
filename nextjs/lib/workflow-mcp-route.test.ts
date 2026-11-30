@@ -64,8 +64,8 @@ describe("flag", () => {
       expect(await response.text()).toBe("");
     }
   });
-  const OTHER_METHODS = ["OPTIONS", "HEAD", "PUT", "DELETE", "PATCH"] as const;
-  it.each([undefined, "", "1", "TRUE"])("is a bare 404 for EVERY method on both routes with the flag %j (no preflight 204, no 405, no Allow)", async (flag) => {
+  const OTHER_METHODS = ["HEAD", "PUT", "DELETE", "PATCH"] as const;
+  it.each([undefined, "", "1", "TRUE"])("is a bare 404 for EVERY method on both routes with the flag %j (no 405, no Allow)", async (flag) => {
     vi.stubEnv("TAVONEL_WORKFLOW_MCP_ENABLED", flag);
     for (const route of [workflowRoute, metadataRoute] as Array<Record<string, unknown>>) {
       for (const method of ["GET", "POST", ...OTHER_METHODS]) {
@@ -79,14 +79,18 @@ describe("flag", () => {
       }
     }
   });
-  it("with the flag on, the other methods are 405 with Allow, and never a CORS preflight answer", async () => {
+  it("exports no OPTIONS handler (the repo invariant of csrf-shape-matrix): Next.js's own bodiless preflight answer carries no CORS headers", () => {
+    expect("OPTIONS" in workflowRoute).toBe(false);
+    expect("OPTIONS" in metadataRoute).toBe(false);
+  });
+  it("with the flag on, the other methods are 405 with Allow and carry no CORS header", async () => {
     for (const method of OTHER_METHODS) {
-      const response = await (workflowRoute as Record<string, (request: Request) => Response | Promise<Response>>)[method]!(new Request(RESOURCE, { method }));
+      const response = await (workflowRoute as unknown as Record<string, (request: Request) => Response | Promise<Response>>)[method]!(new Request(RESOURCE, { method }));
       expect(response.status, method).toBe(405);
       expect(response.headers.get("allow"), method).toBe("POST");
       expect(response.headers.get("access-control-allow-origin"), method).toBeNull();
     }
-    const metadata = await (metadataRoute as Record<string, (request: Request) => Response | Promise<Response>>).POST!(new Request(RESOURCE, { method: "POST" }));
+    const metadata = await (metadataRoute as unknown as Record<string, (request: Request) => Response | Promise<Response>>).POST!(new Request(RESOURCE, { method: "POST" }));
     expect(metadata.status).toBe(405);
   });
   it("is off when the variable is not set at all", async () => {

@@ -87,7 +87,14 @@ async function answer(request: Request): Promise<Response> {
   const { id, method, params } = message as { id?: unknown; method?: unknown; params?: { name?: unknown } };
 
   const state = getWorkflowMcpRuntime();
-  if ("unavailable" in state) return rpcError(503, id, -32603, state.unavailable);
+  if ("unavailable" in state) {
+    // Nobody can be authenticated without the key and the state, so answer as any unauthenticated caller is answered and
+    // keep the reason for the operator: a constant line, never in the response (no disclosure of what is configured).
+    try { console.error(JSON.stringify({ event: "workflow_mcp_unavailable", reason: state.unavailable })); } catch { /* telemetry never breaks an answer */ }
+    return request.headers.get("authorization")
+      ? rpcError(401, id, -32001, "AUTH_INVALID", { "WWW-Authenticate": workflowBearerChallenge(origin, { error: "invalid_token", description: "The access token is not valid." }) })
+      : rpcError(401, id, -32001, "AUTH_REQUIRED", { "WWW-Authenticate": workflowBearerChallenge(origin) });
+  }
   const bearer = await verifyWorkflowBearer(request.headers.get("authorization"), origin, state.key, state.auth);
   if (bearer.kind === "anonymous") return rpcError(401, id, -32001, "AUTH_REQUIRED", { "WWW-Authenticate": workflowBearerChallenge(origin) });
   if (bearer.kind === "rejected") {
@@ -109,8 +116,16 @@ async function answer(request: Request): Promise<Response> {
   return NextResponse.json(outcome.body, { status: outcome.status, headers });
 }
 
-/* The JSON response form only: no server-initiated stream. */
-export function GET() {
-  if (!workflowMcpEnabled()) return notFound();
-  return new NextResponse(null, { status: 405, headers: { Allow: "POST", ...NO_STORE } });
-}
+/*
+  The JSON response form only: no server-initiated stream. With the flag off every method is the same bare 404 as for a route
+  that does not exist: Next.js would otherwise answer an unexported method itself (405 with Allow). With it on, a method
+  other than POST is 405. OPTIONS is deliberately NOT exported: lib/csrf-shape-matrix.test.ts pins that no route exports an
+  OPTIONS handler (so no preflight is ever answered affirmatively), which leaves Next.js's own bodiless 204 with no
+  Access-Control-* header for OPTIONS even with the flag off. Closing that needs middleware, outside this lane (receipt limitation).
+*/
+const notAllowed = () => (workflowMcpEnabled() ? new NextResponse(null, { status: 405, headers: { Allow: "POST", ...NO_STORE } }) : notFound());
+export const GET = notAllowed;
+export const HEAD = notAllowed;
+export const PUT = notAllowed;
+export const PATCH = notAllowed;
+export const DELETE = notAllowed;
