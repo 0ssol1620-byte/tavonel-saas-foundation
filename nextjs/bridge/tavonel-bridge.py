@@ -44,7 +44,8 @@ import sys
 def _reexec_isolated() -> None:
     """Run once more as `python -I -B`, so the serving process never imports from PYTHONPATH, the cwd or user site.
 
-    Only `os` and `sys` are imported before this point. POSIX replaces the process (same pid, stdio, exit code). Windows
+    Only `os` and `sys` are imported before this point (on Windows also `subprocess`, which a PYTHONPATH could shadow, as
+    a sitecustomize there already could). POSIX replaces the process (same pid, stdio, exit code). Windows
     cannot, so the first process waits for the isolated one, inherits stdio and returns its exit code. Nothing in the
     environment can switch this off: the only test is `sys.flags.isolated`, and the child is started with -I, so it is
     true there and no loop is possible. The launching interpreter has already run its own start-up hooks (a sitecustomize
@@ -308,7 +309,7 @@ def _random_looking(token: str) -> bool:
 
 _CRED_STEMS = ("passw", "kennwort", "wachtwoord", "losenord", "haslo", "sifre", "口令", "비밀", "pwd", "passphrase", "passcode", "passkey", "pincode", "secret", "token", "apikey", "accesskey", "privatekey", "masterkey",
                "signingkey", "licensekey", "encryptionkey", "credential", "cookie", "authoriz", "bearer", "sessionid", "contrasena", "senha", "motdepasse",
-               "пароль", "пapoль", "密码", "密碼", "パスワード", "パスコード", "비밀번호", "패스워드", "암호", "비번")
+               "парол", "пapoл", "密码", "密碼", "パスワード", "パスコード", "비밀번호", "패스워드", "암호", "비번")
 _CRED_TOKENS = frozenset({"pin", "otp", "pw", "pass", "auth", "psk", "cvv", "pwd", "login", "mdp"})
 _CAMEL = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
 
@@ -371,8 +372,8 @@ def analyze_structure(text: str, suffix: str = "", kind: str = "text") -> dict[s
     to vet), counts and guessed types. A line over _WIDE_LINE characters among the first lines gives type `wide`."""
     text = fold(text)
     if kind in ("xlsx", "ods") or suffix in (".xlsx", ".ods"):
-        chunks = [c for c in re.split(r"[\n\t|]+", text) if c.strip()]
-        return {"type": "spreadsheet", "names": [c for c in chunks if len(c) <= 80][:5000], "rows": len(chunks), "types": []}
+        chunks = [c for c in text.split("\n") if c.strip()]
+        return {"type": "spreadsheet", "names": [], "rows": len(chunks), "types": []}
     lines = [ln for ln in text.split("\n", 400)[:400] if ln.strip()]
     head = lines[:_SHAPE_LINES]
     if any(len(ln) > _WIDE_LINE for ln in head):
@@ -392,9 +393,11 @@ def analyze_structure(text: str, suffix: str = "", kind: str = "text") -> dict[s
             widths = collections.Counter(len(r) for r in rows)
             if rows and widths.most_common(1)[0][0] >= 2 and widths.most_common(1)[0][1] >= max(2, int(len(rows) * 0.8)):
                 sample = rows[1] if len(rows) > 1 else []
-                return {"type": "table", "names": rows[0], "rows": max(total - 1, 0), "types": [_value_type(c) for c in sample]}
+                return {"type": "table", "names": rows[0], "rows": max(total - 1, 0), "types": [_value_type(c) for c in sample],
+                        "types0": [_value_type(c) for c in rows[0]]}
         if suffix in (".csv", ".tsv") and head:  # a one-column file: its first line is the only possible name
-            return {"type": "table", "names": [head[0].strip()], "rows": max(total - 1, 0), "types": [_value_type(head[1]) if len(head) > 1 else "empty"]}
+            return {"type": "table", "names": [head[0].strip()], "rows": max(total - 1, 0), "types": [_value_type(head[1]) if len(head) > 1 else "empty"],
+                    "types0": [_value_type(head[0])]}
     pairs = [m for m in (_KV_LINE.match(ln) for ln in head) if m]
     if len(pairs) >= 2 and len(pairs) >= 0.6 * len(head) or (structured_suffix and pairs):
         return {"type": "keys", "names": [m.group(1) for m in pairs], "rows": len(pairs), "types": [_value_type(m.group(2)) for m in pairs]}
@@ -403,38 +406,105 @@ def analyze_structure(text: str, suffix: str = "", kind: str = "text") -> dict[s
     return None
 
 
+GENERIC_LABELS = frozenset("""
+id uid uuid no number num index seq row line item items code sku ref reference key value values count total sum subtotal avg average min max rate ratio percent
+name names title label description desc summary note notes comment comments remark remarks memo text body content message subject tag tags category categories class
+type kind group status state stage step priority level grade score rank result results flag active enabled disabled valid
+date time datetime timestamp day week month year quarter period start end begin from to since until created updated modified deleted created_at updated_at when
+amount price cost fee tax discount balance currency qty quantity unit units size length width height weight volume
+user users username customer client account owner author manager member employee staff person people contact first last middle full given family surname firstname lastname
+email mail phone tel telephone mobile fax address street city town state province region zip postal postcode country nation district location place lat lng latitude longitude
+company organization organisation org department dept team division branch office site store shop vendor supplier product products service order orders invoice payment receipt
+file filename path url link host port version mode lang language locale timezone format source target origin destination parent child
+age gender sex birthday birth nationality role language
+이름 성명 날짜 일자 시간 금액 가격 수량 주소 전화 전화번호 연락처 이메일 상태 번호 비고 메모 설명 제목 분류 구분 종류 부서 회사 고객 사용자 항목 내용 합계 단가 국가 도시
+名前 氏名 日付 時間 金額 価格 数量 住所 電話 状態 備考 メモ 説明 タイトル 分類 種類 部署 会社 顧客 ユーザー 項目 内容 合計 国 都市 メール
+姓名 名称 日期 时间 金额 价格 数量 地址 电话 状态 备注 说明 标题 分类 类型 部门 公司 客户 用户 项目 内容 合计 国家 城市 邮箱
+nom prenom adresse ville pays date montant prix statut telephone courriel societe client produit quantite description commentaire
+vorname nachname adresse stadt land datum betrag preis telefon firma kunde produkt menge beschreibung kommentar
+nombre apellido direccion ciudad pais fecha importe precio estado telefono correo empresa cliente producto cantidad descripcion comentario
+""".split())
+MAX_NAME_WORDS = 4
+
+
+def _generic_label(name: str) -> bool:
+    """True only for ordinary header words (or a snake, camel or spaced run of them): id, Name, order_date, 전화번호."""
+    words = [w for w in re.split(r"[\W_]+", _plain(_CAMEL.sub(" ", unicodedata.normalize("NFKC", name)))) if w]
+    return 1 <= len(words) <= MAX_NAME_WORDS and len(name) <= 40 and all(w in GENERIC_LABELS for w in words)
+
+
 def _label(raw: str, index: int, what: str) -> str:
-    """A name that is safe to show: a credential word becomes [credential_*], anything that is not a plain label becomes colN."""
+    """A name that is safe to show: a credential word becomes [credential_*], a recognised generic label is shown, everything
+    else is a placeholder. A name is never shown because it merely looks harmless."""
     name = raw.strip().strip("\"'`")
     if credential_name(name):
         return f"[credential_{what}]"
-    if not (1 <= len(name) <= 40) or not name[0].isalpha() or sum(c.isdigit() for c in name) > 2 or detect(name) or mask(name)[0] != fold(name) \
-            or _random_looking(name) or re.search(r"[@/\\]|://", name):
-        return f"col{index + 1}"
-    return name
+    if _generic_label(name):
+        return name
+    return f"{what[:3]}{index + 1}" if what == "key" else f"col{index + 1}"
+
+
+def _recognised(name: str) -> bool:
+    name = name.strip().strip("\"'`")
+    return credential_name(name) or _generic_label(name)
 
 
 def shape_excerpt(info: dict[str, Any], max_chars: int) -> str | None:
-    """One line of names, counts and types. Every value is absent by construction."""
+    """One line of generic labels, counts and types. Every value is absent by construction: a first row without a
+    recognised header is DATA and appears only as col1, col2, ..."""
     kinds = info["type"]
     if kinds == "wide":
         return None
     if kinds == "spreadsheet":
         return f"spreadsheet: about {info['rows']} text cells (cell text is never shown)"[:max_chars]
     what = "column" if kinds == "table" else "key"
-    names = [_label(n, i, what) for i, n in enumerate(info["names"][:60])]
-    types = info["types"] + ["text"] * len(names)
+    raw_names = info["names"][:60]
+    header = kinds != "table" or sum(_recognised(n) for n in raw_names) * 2 >= max(len(raw_names), 1) and any(_recognised(n) for n in raw_names)
+    names = [_label(n, i, what) if header else f"col{i + 1}" for i, n in enumerate(raw_names)]
+    sample = info["types"] if header else info.get("types0", [])
+    types = list(sample) + ["text"] * len(names)
     listing = ", ".join(f"{name} ({types[i]})" for i, name in enumerate(names))
-    head = f"{'table' if kinds == 'table' else 'key-value'}: {len(info['names'])} {what}s" + (f", about {info['rows']} rows" if kinds == "table" else "") + " (values are never shown). "
+    rows = info["rows"] + (0 if header else 1)
+    head = f"{'table' if kinds == 'table' else 'key-value'}: {len(info['names'])} {what}s" + (f", about {rows} rows" if kinds == "table" else "") \
+        + " (only recognised generic labels are shown). "
     return (head + f"{what}s: {listing}")[:max_chars]
 
 
+def _label_like(cell: str) -> bool:
+    cell = cell.strip()
+    return 0 < len(cell) <= 40 and len(cell.split()) <= 4
+
+
 def credential_structure(text: str, kind: str = "text", suffix: str = "") -> bool:
-    """True when a column, key or spreadsheet cell of a structured file carries a credential word (a stem inside its name)."""
-    info = analyze_structure(text, suffix, kind)
-    if info is None or info["type"] == "wide":
-        return False
-    return any(credential_name(n) for n in info["names"])
+    """True when a credential word appears as a header cell or key anywhere in the structured part of a file, or when the
+    file cannot be judged (a line over the cap). Scans the first 1 MiB and 200 non-empty lines, not only the first line,
+    so prose before the table, a late header, a spreadsheet and a wide line cannot hide it. Such a file is classified
+    `secret_suspected`."""
+    text = fold(text[:1_048_576])
+    if kind in ("xlsx", "ods") or suffix in (".xlsx", ".ods"):
+        return any(len(c) <= 200 and _label_like(c) and credential_name(c) for c in text.split("\n"))
+    for match in _JSON_KEY.finditer(text):
+        if credential_name(_json_text(match.group(1))):
+            return True
+    seen = pairs = total = 0
+    for line in text.split("\n"):
+        if not line.strip():
+            continue
+        seen += 1
+        if seen > 200:
+            break
+        if len(line) > _WIDE_LINE:
+            return True
+        cells = re.split(r"[,;\t|]", line)
+        if len(cells) >= 2 and all(_label_like(c) for c in cells) and any(credential_name(c) for c in cells):
+            return True
+        if len(cells) == 1 and suffix in (".csv", ".tsv") and _label_like(line) and credential_name(line):
+            return True
+        found = _KV_LINE.match(line)
+        if found:
+            total += 1
+            pairs += credential_name(found.group(1))
+    return pairs >= 1 and (total >= 2 or suffix in STRUCTURED_SUFFIXES)
 
 
 def key_body_runs(text: str) -> int:
@@ -541,11 +611,13 @@ def mask(text: str) -> tuple[str, dict[str, int]]:
     return text, dict(counts)
 
 
-LIMITATIONS_SHAPE = ("Structured file: only column or key names, counts and guessed value types are shown. No cell or value is returned. "
-                     "Names that are not plain labels, or that carry a credential word, are replaced by a placeholder.")
+LIMITATIONS_SHAPE = ("Only recognised generic column labels are shown; no cell value is returned. "
+                     "Names that are not on that list, or that carry a credential word, are replaced by a placeholder.")
 LIMITATIONS_TEXT = ("Best-effort masking of free text, not a guarantee. It can miss a password written in prose (for example 'The password is ...'), "
                     "a table inside a Word, OpenDocument or PowerPoint file, a whitespace-aligned table, a header-less list, keys such as key:, "
-                    "psk= or bearer=, and key bodies wrapped under 5 characters. Use names or aggregates for folders that may hold passwords.")
+                    "psk= or bearer=, key bodies wrapped under 5 characters, and structured data the scanner did not recognise as such "
+                    "(a SQL dump, a YAML block scalar, ragged or one-column rows saved as .txt, a csv block inside Markdown, very long key names). "
+                    "Use names or aggregates for folders that may hold passwords.")
 
 
 def preview_excerpt(text: str, max_chars: int, kind: str = "text", suffix: str = "") -> tuple[str | None, str | None, dict[str, int], str | None]:
@@ -625,8 +697,13 @@ class Limit(Exception):
         self.reason = reason
 
 
-def _strip_xml(raw: bytes) -> str:
-    return re.sub(r"\s+", " ", re.sub(r"<[^>]{0,4000}>", " ", raw.decode("utf-8", "replace")))
+def _strip_xml(raw: bytes, cells: bool = False) -> str:
+    """Tag-free text. With cells=True every cell, string or paragraph ends a line, so a header cell stays a cell."""
+    decoded = raw.decode("utf-8", "replace")
+    if cells:
+        decoded = re.sub(r"</(?:t|si|c|text:p|table:table-cell|table:table-row)>", "\n", decoded)
+        return "\n".join(line for line in (re.sub(r"\s+", " ", ln).strip() for ln in re.sub(r"<[^>]{0,4000}>", " ", decoded).split("\n")) if line)
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]{0,4000}>", " ", decoded))
 
 
 def _read_part(archive: zipfile.ZipFile, info: zipfile.ZipInfo) -> bytes:
@@ -842,7 +919,7 @@ def _inspect_zip(suffix: str, data: bytes, out: dict[str, Any]) -> str:
                 found = re.search(rb'meta:page-count="([0-9]{1,6})"', _read_part(archive, meta))
                 if found:
                     out["pages"], out["pagesBasis"] = int(found.group(1)), "declared"
-            return _strip_xml(raw)
+            return _strip_xml(raw, cells=True)
         marker = _ZIP_KINDS[suffix][0]
         if marker not in by_name:
             out["typeOk"] = False
@@ -860,12 +937,12 @@ def _inspect_zip(suffix: str, data: bytes, out: dict[str, Any]) -> str:
                 out["pages"], out["pagesBasis"] = int(found.group(1)), "declared"
         collected, total = [], 0
         for name in wanted:
-            piece = _strip_xml(_read_part(archive, by_name[name]))
+            piece = _strip_xml(_read_part(archive, by_name[name]), cells=suffix == ".xlsx")
             total += len(piece)
             if total > MAX_TEXT_CHARS:
                 raise Limit("expansion_limit")
             collected.append(piece)
-        return " ".join(collected)
+        return ("\n" if suffix == ".xlsx" else " ").join(collected)
 
 
 # --------------------------------------------------------------------------- inspection worker (child process)
@@ -1159,6 +1236,8 @@ def class_of(item: dict[str, Any]) -> str:
         return "type_mismatch"
     if item.get("secrets"):
         return "secret"
+    if item.get("findings", {}).get("credential_structure"):
+        return "secret_suspected"  # a credential column or key, or a file too wide to judge: excluded, no override in this version
     kind = item["kind"]
     if item.get("needsOcr"):
         return "scan_pdf" if kind == "pdf" else "scan_image"
@@ -1166,7 +1245,7 @@ def class_of(item: dict[str, Any]) -> str:
             "pptx": "presentation", "odp": "presentation", "text": "plain_text"}.get(kind, "unclassified")
 
 
-DENY_CLASSES = ("secret", "encrypted", "type_mismatch", "expansion_limit", "parse_failed", "oversized", "empty", "unreadable", "changed_since_scan",
+DENY_CLASSES = ("secret", "secret_suspected", "encrypted", "type_mismatch", "expansion_limit", "parse_failed", "oversized", "empty", "unreadable", "changed_since_scan",
                 "excluded_after_scan", "not_classified")
 
 
