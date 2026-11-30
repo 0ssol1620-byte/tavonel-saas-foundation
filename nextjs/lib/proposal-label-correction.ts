@@ -10,9 +10,10 @@ import { collectionCandidateKey, COLLECTION_ID_PATTERN } from "./immutable-keys"
 import { decidingRead, executedResultOf, failClosed, READ_FAILED, UNDO_IRREVERSIBLE } from "./proposal-compile-plan";
 import { putWorkspaceCollectionCandidate } from "./r2-objects";
 import { readR2SignerEnv } from "./r2-synthetic-canary";
-import { hasCorrectionChild, listFoundationReviewDecisions, recordFoundationReviewDecision, recordFoundationReviewPatchIfLeaf } from "./review-store";
+import { findReviewDecisionActions, hasCorrectionChild, recordFoundationReviewDecision, recordFoundationReviewPatchIfLeaf } from "./review-store";
 import { readSupabaseAdminConfig, supabaseAdminRequest } from "./supabase-admin";
 import { loadWorldReadModel } from "./world-read-model";
+import { getFoundationActiveWorld } from "./world-store";
 
 /*
   `ontology_label_patch` (workorders/agent-native.md §4.2, §4.3; WO-AN-4). An agent proposes correcting the
@@ -216,11 +217,16 @@ export const labelCorrectionExecutor: ProposalExecutor<LabelPatchInput> = failCl
     const child = await hasCorrectionChild(workspaceKey, input.collectionId, candidate);
     if (!child.ok) return UNAVAILABLE;
     if (child.child) return UNDO_IRREVERSIBLE;
-    const decisions = await listFoundationReviewDecisions(workspaceKey, input.collectionId, 200);
-    if (!decisions.ok) return UNAVAILABLE;
-    if (decisions.decisions.some((decision) => decision.manifestDigest === candidate && decision.action === "reject")) {
-      return { ok: true, candidateManifestDigest: candidate, replayed: true };
-    }
+    const decided = await findReviewDecisionActions(workspaceKey, input.collectionId, candidate, ["accept", "reject"]);
+    if (!decided.ok) return UNAVAILABLE;
+    // A withdrawal already there is this undo's result (one per candidate, and a candidate is made by one proposal). Checked first: a candidate
+    // someone accepted AFTER it was withdrawn is still a withdrawn one, and the answer to a repeated undo does not change.
+    if (decided.found.has("reject")) return { ok: true, candidateManifestDigest: candidate, replayed: true };
+    // Accepted in review, or the active World: someone already relies on it; a reject beside that would contradict the ledger.
+    if (decided.found.has("accept")) return UNDO_IRREVERSIBLE;
+    const active = await getFoundationActiveWorld(workspaceKey, input.collectionId);
+    if (active.ok && active.world.manifestDigest === candidate) return UNDO_IRREVERSIBLE;
+    if (!active.ok && active.code !== "ACTIVE_WORLD_NOT_FOUND") return UNAVAILABLE;
     const model = await loadWorldReadModel(workspaceKey, input.collectionId, candidate);
     if (!model.ok) return readModelFailure(model);
     const evidence = model.model.evidence.find((item) => item.id === input.evidenceId);
@@ -230,6 +236,8 @@ export const labelCorrectionExecutor: ProposalExecutor<LabelPatchInput> = failCl
       sourceId: evidence.sourceId, sourceVersionId: evidence.sourceVersionId, pageNumber: evidence.page, bbox1000: evidence.bbox,
       action: "reject", reason: LABEL_CORRECTION_WITHDRAWN_REASON, actorUserId: actor.userId,
     });
+    // Two simultaneous undos both reach here; the unique index lets one row in and the other is the same answer, not a failure.
+    if (!recorded.ok && recorded.code === "REVIEW_DECISION_DUPLICATE") return { ok: true, candidateManifestDigest: candidate, replayed: true };
     return recorded.ok ? { ok: true, candidateManifestDigest: candidate, replayed: false } : failure(recorded.code, 503);
   },
   resultRef: (result) => ({ candidateManifestDigest: result.candidateManifestDigest }),

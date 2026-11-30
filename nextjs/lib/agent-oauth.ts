@@ -13,7 +13,7 @@ import {
 import {
   AGENT_GRANT_STATUS, createAgentGrant, listAgentGrants, normalizeClientLabel, revokeAgentGrant, rotateAgentGrantKey, type AgentGrant,
 } from "./agent-grants";
-import { recordAgentAudit } from "./agent-audit";
+import { recordAgentAudit, recordAgentAuditLimited } from "./agent-audit";
 import { grantHasOpenProposals } from "./change-proposals";
 import { requireFoundationSession } from "./developer-auth";
 import {
@@ -216,8 +216,9 @@ export async function answerAgentAuthorization(
     // WO-AGENT-OAUTH-2 B2: a durable row, only for a signed-in person (an anonymous POST must not write the ledger). A refusal is never blocked by it.
     try {
       const person = await requireFoundationSession(request, "observer");
-      if (person?.ok) {
-        await recordAgentAudit({ workspaceKey: person.principal.workspaceKey, action: "agent_consent_denied", targetId: randomBytes(16).toString("base64url"),
+      // Owner or admin only (as approve is), and capped per person: see AGENT_DENY_AUDIT_PER_HOUR.
+      if (person?.ok && (person.principal.workspaceRole === "owner" || person.principal.workspaceRole === "admin")) {
+        await recordAgentAuditLimited({ workspaceKey: person.principal.workspaceKey, action: "agent_consent_denied", targetId: randomBytes(16).toString("base64url"),
           actorUserId: person.principal.userId, details: { requested: checked.request.scopes, redirectOrigin: checked.view.client.redirectOrigin, clientIdSha256: sha256(checked.request.clientId) } });
       }
     } catch { /* a refusal is never blocked by the session lookup or the ledger */ }

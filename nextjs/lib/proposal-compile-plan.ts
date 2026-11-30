@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { POST as postCancelJob } from "@/app/api/compile-jobs/[jobId]/cancel/route";
 import { POST as postCompileJob } from "@/app/api/compile-jobs/route";
+import { ACTING_WORKSPACE_COOKIE, readActingWorkspaceCookie } from "./acting-workspace";
 import { canonicalJson } from "./change-notify";
 import type { Failure, ProposalExecutor, ProposalRow } from "./change-proposals";
 import { compileIdempotencyKey } from "./compile-job-store";
@@ -184,11 +185,23 @@ const bindingOf = async (documentIds: readonly string[], versions: ReadonlyMap<s
 // Execution: the existing web compile, in process, as the confirming person.
 // ---------------------------------------------------------------------------------------------------------
 
-async function runCompile(request: Request, input: CompilePlanInput) {
+/**
+ * The headers an in-process call to the compile routes carries: the confirming person's credential only (the proposer never reaches the compile),
+ * and the acting-workspace choice (`tavonel_ws`) when it is a well-formed one. Without it a person acting in a SHARED workspace would be resolved to
+ * their own workspace by the compile routes (a 404 for a job that lives in the shared one, or a job enqueued in the wrong workspace). The cookie
+ * is re-validated by the route as for any request; no other cookie is forwarded.
+ */
+export function forwardedHeaders(request: Request): Headers {
   const headers = new Headers({ "content-type": "application/json" });
-  // The confirming person's credential only; the proposer never reaches the compile.
   const authorization = request.headers.get("authorization");
   if (authorization !== null) headers.set("authorization", authorization);
+  const workspace = readActingWorkspaceCookie(request);
+  if (workspace !== null) headers.set("cookie", `${ACTING_WORKSPACE_COOKIE}=${workspace}`);
+  return headers;
+}
+
+async function runCompile(request: Request, input: CompilePlanInput) {
+  const headers = forwardedHeaders(request);
   const response = await postCompileJob(new Request(new URL("/api/compile-jobs", request.url), {
     method: "POST", headers, body: bodyOf(input.documentIds),
   }));
@@ -216,9 +229,7 @@ async function runCompile(request: Request, input: CompilePlanInput) {
 async function cancelCompile(request: Request, row: ProposalRow) {
   const jobId = executedResultOf(row)?.jobId;
   if (typeof jobId !== "string" || !JOB_ID.test(jobId)) return UNDO_IRREVERSIBLE;
-  const headers = new Headers({ "content-type": "application/json" });
-  const authorization = request.headers.get("authorization");
-  if (authorization !== null) headers.set("authorization", authorization);
+  const headers = forwardedHeaders(request);
   const response = await postCancelJob(new Request(new URL(`/api/compile-jobs/${jobId}/cancel`, request.url), { method: "POST", headers }),
     { params: Promise.resolve({ jobId }) });
   const body = await response.json().catch(() => null) as Record<string, unknown> | null;

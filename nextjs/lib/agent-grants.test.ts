@@ -207,6 +207,17 @@ describe("listAgentGrants, readAgentGrant, revokeAgentGrant, revokeAllAgentGrant
     expect(long.ok && [long.grants.length, long.truncated]).toEqual([AGENT_GRANT_LIST_LIMIT, true]);
   });
 
+  it("carries the store's `live` boolean through, refuses any other kind, and omits it when an older store sends none", async () => {
+    store(() => Response.json([grantRow({ live: false }), grantRow({ live: true })]));
+    const listed = await listAgentGrants(WS, USER);
+    expect(listed.ok && listed.grants.map((grant) => grant.live)).toEqual([false, true]);
+    store(() => Response.json([grantRow()]));
+    const old = await listAgentGrants(WS, USER);
+    expect(old.ok && "live" in old.grants[0]!).toBe(false);
+    store(() => Response.json([grantRow({ live: "yes" })]));
+    expect(await listAgentGrants(WS, USER)).toEqual({ ok: false, code: "DEVELOPER_STORE_BINDING_INVALID" });
+  });
+
   it("refuses a list row with key material in place of its fields, or of the wrong shape", async () => {
     for (const body of [{}, [grantRow({ grantId: "x" })], [grantRow({ createdAt: "yesterday" })], [grantRow({ revokedAt: 5 })], [null]]) {
       store(() => Response.json(body));

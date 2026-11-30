@@ -57,6 +57,8 @@ export type AgentGrant = {
   expiresAt: string | null;
   revokedAt: string | null;
   lastUsedAt: string | null;
+  /** The store's own answer (migration 20261130000000): the grant is unrevoked and holds an unrevoked, unexpired credential. Absent from an older store. */
+  live?: boolean;
 };
 
 /** Liveness of one grant, for lib/developer-auth.ts authorizeAgentRequest. */
@@ -100,7 +102,9 @@ function parseGrant(value: unknown): AgentGrant | null {
   if (!isRecord(value) || !isId(value.grantId) || typeof value.clientLabel !== "string" || !isTime(value.createdAt)) return null;
   const expiresAt = optionalTime(value.expiresAt), revokedAt = optionalTime(value.revokedAt), lastUsedAt = optionalTime(value.lastUsedAt);
   if (expiresAt === undefined || revokedAt === undefined || lastUsedAt === undefined) return null;
-  return { grantId: value.grantId, clientLabel: value.clientLabel, createdAt: value.createdAt, expiresAt, revokedAt, lastUsedAt };
+  if (value.live !== undefined && typeof value.live !== "boolean") return null;
+  return { grantId: value.grantId, clientLabel: value.clientLabel, createdAt: value.createdAt, expiresAt, revokedAt, lastUsedAt,
+    ...(value.live === undefined ? {} : { live: value.live }) };
 }
 
 type RpcAnswer = { ok: true; body: unknown } | { ok: false; message: string };

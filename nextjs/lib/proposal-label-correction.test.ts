@@ -17,11 +17,14 @@ const loadModel = vi.fn<(workspaceKey: string, collectionId: string, digest?: st
 const loadCandidate = vi.fn<(signer: unknown, workspaceKey: string, collectionId: string, digest?: string) => Promise<unknown>>();
 const putCandidate = vi.fn<(signer: unknown, workspaceKey: string, key: string, value: unknown) => Promise<unknown>>();
 const readSigner = vi.fn<() => unknown>();
+const getActive = vi.fn<(workspaceKey: string, collectionId: string) => Promise<unknown>>();
 const revalidate = vi.fn<(request: Request, principal: unknown) => Promise<unknown>>();
 let store: StoreCall[];
 let decisions: Decision[];
 let rejects: Array<Record<string, unknown>>;
 let rejectWriteFails = false;
+let accepts: string[] = [];
+let decisionReadsDown = false;
 let candidates: unknown[] | "down";
 let registerAnswers: Array<{ status: number; body: unknown }>;
 let onRecord: () => void;
@@ -34,6 +37,7 @@ vi.mock("@/lib/world-read-model", () => ({ loadWorldReadModel: loadModel }));
 vi.mock("@/lib/collection-storage", () => ({ loadPreferredCollectionCandidate: loadCandidate }));
 vi.mock("@/lib/r2-objects", () => ({ putWorkspaceCollectionCandidate: putCandidate, listImmutableWorkspaceObjects: vi.fn() }));
 vi.mock("@/lib/r2-synthetic-canary", () => ({ readR2SignerEnv: readSigner }));
+vi.mock("@/lib/world-store", () => ({ getFoundationActiveWorld: getActive }));
 vi.mock("@/lib/developer-auth", () => ({ requireFoundationSession: vi.fn(), revalidateFoundationSession: revalidate }));
 vi.mock("@/lib/supabase-admin", () => ({
   readSupabaseAdminConfig: () => ({}),
@@ -46,10 +50,17 @@ vi.mock("@/lib/supabase-admin", () => ({
       const query = new URLSearchParams(path.split("?")[1]);
       if (init.method === "POST") {
         if (rejectWriteFails) return json({ message: "down" }, 500);
+        // The partial unique index of 20261130010000: one withdrawal (a reject with the Undo's reason) per candidate.
+        if (body!.reason === patch.LABEL_CORRECTION_WITHDRAWN_REASON && rejects.some((seen) => seen.manifest_digest === body!.manifest_digest && seen.reason === body!.reason)) return json({ code: "23505", message: "duplicate key" }, 409);
         const row = { decision_id: `r-${rejects.length + 1}`, action: body!.action, created_at: "2026-11-30T00:00:00Z", manifest_digest: body!.manifest_digest,
           actor_user_id: body!.actor_user_id, reason: body!.reason, evidence_id: body!.evidence_id, collection_id: body!.collection_id };
         rejects.push(row);
         return json([row]);
+      }
+      if (query.get("action")?.startsWith("in.")) {
+        if (decisionReadsDown) return json({ message: "down" }, 500);
+        const base = query.get("manifest_digest")?.replace(/^eq./, "");
+        return json([...accepts.filter((digest) => digest === base).map(() => ({ action: "accept" })), ...rejects.filter((row) => row.manifest_digest === base).map(() => ({ action: "reject" }))]);
       }
       if (query.has("order")) {
         return json([...decisions.map((d) => ({ decision_id: "d", collection_id: COLLECTION, manifest_digest: d.manifest_digest, evidence_id: "ev-1", action: "edit",
@@ -149,6 +160,9 @@ beforeEach(() => {
   decisions = [];
   rejects = [];
   rejectWriteFails = false;
+  accepts = [];
+  decisionReadsDown = false;
+  getActive.mockResolvedValue({ ok: false, code: "ACTIVE_WORLD_NOT_FOUND" });
   rows = new Map();
   registerAnswers = [];
   onRecord = () => {};
@@ -432,6 +446,60 @@ describe("decision path with the real executor (I-6)", () => {
       expect(await patch.labelCorrectionExecutor.undo!(ctx)).toMatchObject({ ok: true, replayed: false });
       expect(await patch.labelCorrectionExecutor.undo!(ctx)).toMatchObject({ ok: true, replayed: true });
       expect(rejects).toHaveLength(1);
+    });
+
+    it("N4: two simultaneous undos append one reject row; the loser gets the same result, not a failure", async () => {
+      const { id } = await executed();
+      const ctx = { request: new Request("https://tavonel.com/x"), actor: proposals.sessionActor(principal), row: stored(id),
+        input: patch.parseLabelPatchInput(stored(id).input)! };
+      const [first, second] = await Promise.all([patch.labelCorrectionExecutor.undo!(ctx), patch.labelCorrectionExecutor.undo!(ctx)]);
+      expect([first.ok, second.ok]).toEqual([true, true]);
+      const fields = [first, second] as unknown as Array<{ replayed: boolean; candidateManifestDigest: string }>;
+      expect(fields.map((result) => result.replayed).sort()).toEqual([false, true]);
+      expect(fields[0]!.candidateManifestDigest).toBe(fields[1]!.candidateManifestDigest);
+      expect(rejects).toHaveLength(1);
+    });
+
+    it("N4: the replay does not depend on how many decisions the World has: the read is filtered to this candidate", async () => {
+      const { id, candidate } = await executed();
+      const ctx = { request: new Request("https://tavonel.com/x"), actor: proposals.sessionActor(principal), row: stored(id),
+        input: patch.parseLabelPatchInput(stored(id).input)! };
+      await patch.labelCorrectionExecutor.undo!(ctx);
+      const read = store.filter((call) => call.method === "GET" && call.path.includes("action=in.")).map((call) => new URLSearchParams(call.path.split("?")[1]));
+      expect(read.length).toBeGreaterThan(0);
+      expect(read[0]!.get("manifest_digest")).toBe(`eq.${candidate}`);
+      expect(read[0]!.get("action")).toBe("in.(accept,reject)");
+      expect(read[0]!.has("order")).toBe(false);
+    });
+
+    it("N4: a candidate someone already accepted in review is refused 409 PROPOSAL_UNDO_IRREVERSIBLE, nothing written", async () => {
+      const { id, candidate } = await executed();
+      accepts.push(candidate);
+      expect(await undo(id)).toEqual({ ok: false, code: "PROPOSAL_UNDO_IRREVERSIBLE", status: 409 });
+      expect(rejects).toHaveLength(0);
+      expect(rows.get(id)?.state).toBe("executed");
+    });
+
+    it("N4: a candidate that is the active World (applied) is refused 409; another active World does not block", async () => {
+      const { id, candidate } = await executed();
+      getActive.mockResolvedValue({ ok: true, world: { manifestDigest: candidate } });
+      expect(await undo(id)).toEqual({ ok: false, code: "PROPOSAL_UNDO_IRREVERSIBLE", status: 409 });
+      getActive.mockResolvedValue({ ok: true, world: { manifestDigest: BASE } });
+      expect((await undo(id)).ok).toBe(true);
+    });
+
+    it("N4: an active World that cannot be read is 503, never a guess, and writes nothing", async () => {
+      const { id } = await executed();
+      getActive.mockResolvedValue({ ok: false, code: "WORLD_STORE_READ_FAILED" });
+      expect(await undo(id)).toEqual({ ok: false, code: "PROPOSAL_PRECONDITION_UNAVAILABLE", status: 503 });
+      expect(rejects).toHaveLength(0);
+    });
+
+    it("N4: a decision ledger that cannot be read refuses (503), and writes nothing", async () => {
+      const { id } = await executed();
+      decisionReadsDown = true;
+      expect(await undo(id)).toEqual({ ok: false, code: "PROPOSAL_PRECONDITION_UNAVAILABLE", status: 503 });
+      expect(rejects).toHaveLength(0);
     });
 
     it("a later correction was built on the candidate: irreversible, 409, nothing recorded, the row stays executed", async () => {

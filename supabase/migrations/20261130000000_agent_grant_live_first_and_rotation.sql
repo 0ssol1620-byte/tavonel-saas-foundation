@@ -9,7 +9,9 @@
 --    whose 15-minute credential had ended but whose row was never revoked sorted with the live ones, and about a hundred of
 --    them pushed an older, still-live 30-day panel credential out of the 100-row list that revokes it. Now the first sort key
 --    is "this grant is unrevoked and holds an unrevoked, unexpired credential", then unrevoked, then newest. Same signature,
---    same JSON, same row set for a given limit; only the order (and so which rows a cut list keeps) changes. The sweep in
+--    same row set for a given limit; the order (and so which rows a cut list keeps) changes, and each row gains `live` (the boolean the order
+--    already computed: unrevoked and holding an unrevoked, unexpired credential), so the Agent access panel can tell a grant whose credential family
+--    ended by reuse detection (row unrevoked, every key revoked, `expiresAt` still the max over the revoked keys) from a live one. Old readers ignore the field. The sweep in
 --    lib/agent-oauth.ts stays: it keeps the list short; this makes the order right however long it is.
 --
 -- 2. rotate_foundation_agent_grant_key (new). The refresh step of the agent OAuth resource (lib/agent-oauth.ts, behind
@@ -33,7 +35,7 @@
 --    trigger never counts both.
 --
 -- Expand-type and idempotent: `create or replace` on the list (existing signature) and on the new function; no table,
--- column or constraint change; grants restated. Old code never calls the new function and reads the list's same JSON.
+-- column or constraint change; grants restated. Old code never calls the new function and reads the list's JSON, which only gained one field.
 -- Rollback: supabase/drafts/rollback-20261130000000-agent-grant-live-first-and-rotation.sql.
 -- predecessor-hash: public.list_foundation_agent_grants 204692a1a4b5411a81fd1c09e995c67a4a31cb928d1a6e46e4f815f83d788fb0
 -- predecessor: public.list_foundation_agent_grants 20261117130100
@@ -48,7 +50,7 @@ begin
   return coalesce((
     select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
         'grantId', r.grant_id, 'clientLabel', r.client_label, 'createdAt', r.created_at,
-        'expiresAt', r.expires_at, 'revokedAt', r.revoked_at, 'lastUsedAt', r.last_used_at)
+        'expiresAt', r.expires_at, 'revokedAt', r.revoked_at, 'lastUsedAt', r.last_used_at, 'live', r.live)
         order by r.live desc, (r.revoked_at is null) desc, r.created_at desc, r.grant_id desc)
       from (
         select g.grant_id, g.client_label, g.created_at, g.revoked_at,

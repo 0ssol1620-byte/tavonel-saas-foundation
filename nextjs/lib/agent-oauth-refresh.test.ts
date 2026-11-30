@@ -44,6 +44,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/agent-audit", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./agent-audit")>()),
   recordAgentAudit: mocks.audit,
+  recordAgentAuditLimited: mocks.audit,
 }));
 vi.mock("@/lib/developer-auth", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./developer-auth")>()),

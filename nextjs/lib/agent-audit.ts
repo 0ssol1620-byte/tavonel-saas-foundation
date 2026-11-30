@@ -27,12 +27,43 @@ type Scalar = string | number | boolean | null | readonly string[];
 export type AgentAuditEvent = Readonly<{
   workspaceKey: string; action: AgentAuditAction; targetId: string; actorUserId: string; details: Readonly<Record<string, Scalar>>;
 }>;
-export type AgentAuditResult = { ok: true } | { ok: false; code: "AGENT_AUDIT_NOT_RECORDED" };
+export type AgentAuditResult = { ok: true } | { ok: false; code: "AGENT_AUDIT_NOT_RECORDED" | "AGENT_AUDIT_RATE_LIMITED" };
+/**
+ * Review N2: a refusal at the consent screen is the one row a person can write as often as they like (approve and the proposal rows are bounded by
+ * grants, proposals and the once-only index). So it is capped per person per window, counted from the ledger's own rows as lib/activation-rate-limit.ts
+ * counts its own: the deny is still answered, only the row is not written past the cap. Start values, uncalibrated.
+ */
+export const AGENT_DENY_AUDIT_PER_HOUR = 20;
+export const AGENT_DENY_AUDIT_WINDOW_MS = 3_600_000;
 const NOT_RECORDED: AgentAuditResult = { ok: false, code: "AGENT_AUDIT_NOT_RECORDED" };
 
 /** One structured line when a row could not be written: the action and the reason, nothing that names a person. */
 function logFailure(action: string, reason: string) {
   try { console.warn(JSON.stringify({ event: "agent_audit_write_failed", action, reason })); } catch { /* telemetry never breaks an answer */ }
+}
+
+/**
+ * `recordAgentAudit` for an action a person can repeat at will: at most `perHour` rows of this action by this person in this workspace per window.
+ * A ledger that cannot be counted is a refusal to write (an unbounded writer is what the cap is for). Count and insert are two calls, so
+ * simultaneous requests can overshoot by their number; the ceiling is for a flood, not an exact quota.
+ */
+export async function recordAgentAuditLimited(event: AgentAuditEvent, perHour = AGENT_DENY_AUDIT_PER_HOUR, now = Date.now()): Promise<AgentAuditResult> {
+  try {
+    const config = readSupabaseAdminConfig();
+    if (!config || !WORKSPACE_KEY.test(event.workspaceKey) || !UUID.test(event.actorUserId)) { logFailure(String(event.action), "limit_unavailable"); return NOT_RECORDED; }
+    const query = new URLSearchParams({
+      workspace_key: `eq.${event.workspaceKey}`, action: `eq.${event.action}`, actor_user_id: `eq.${event.actorUserId}`,
+      created_at: `gte.${new Date(now - AGENT_DENY_AUDIT_WINDOW_MS).toISOString()}`, select: "event_id", limit: String(perHour),
+    });
+    const response = await supabaseAdminRequest(config, `/rest/v1/foundation_developer_audit_events?${query}`);
+    const rows = response.ok ? await response.json().catch(() => null) as unknown : null;
+    if (!Array.isArray(rows)) { logFailure(event.action, "limit_unavailable"); return NOT_RECORDED; }
+    if (rows.length >= perHour) { logFailure(event.action, "rate_limited"); return { ok: false, code: "AGENT_AUDIT_RATE_LIMITED" }; }
+  } catch {
+    logFailure(String(event?.action), "limit_unavailable");
+    return NOT_RECORDED;
+  }
+  return recordAgentAudit(event);
 }
 
 /** Writes one row; `{ ok: true }` only when it is durable (or already there). */

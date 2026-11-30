@@ -45,6 +45,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/agent-audit", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./agent-audit")>()),
   recordAgentAudit: mocks.audit,
+  recordAgentAuditLimited: mocks.audit,
 }));
 vi.mock("@/lib/developer-auth", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./developer-auth")>()),
@@ -695,6 +696,15 @@ describe("WO-AGENT-OAUTH-2 B2: the consent audit is a durable row", () => {
     mocks.session.mockResolvedValueOnce(sessionPrincipal());
     mocks.audit.mockResolvedValueOnce({ ok: false, code: "AGENT_AUDIT_NOT_RECORDED" });
     expect((await consent("deny", authRequest(clientId), {}, "supabase-session")).body.code).toBe("AUTHORIZATION_DENIED");
+  });
+
+  it("N2: deny writes a row only for an owner or admin; a plain member's or observer's deny is still answered and writes nothing", async () => {
+    const clientId = await registeredClient();
+    for (const workspaceRole of ["member", "observer"]) {
+      mocks.session.mockResolvedValueOnce(sessionPrincipal({ workspaceRole }));
+      expect((await consent("deny", authRequest(clientId), {}, "supabase-session")).body.code, workspaceRole).toBe("AUTHORIZATION_DENIED");
+    }
+    expect(mocks.auditRows).toHaveLength(0);
   });
 
   it("the sweep and a replayed code each leave an agent_grant_disconnected row naming how", async () => {

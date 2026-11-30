@@ -16,7 +16,7 @@ import { formatDay } from "@/lib/format";
   here. The credential lives in component state only: never in storage, a URL or a log, and gone on close.
 */
 
-type Grant = { grantId: string; clientLabel: string; createdAt: string; expiresAt: string | null; revokedAt: string | null; lastUsedAt: string | null };
+type Grant = { grantId: string; clientLabel: string; createdAt: string; expiresAt: string | null; revokedAt: string | null; lastUsedAt: string | null; live?: boolean };
 export type Load = { state: "loading" } | { state: "unavailable" } | { state: "ready"; grants: Grant[]; truncated: boolean; creatable: boolean };
 
 // The one-time credential: set by a created grant, cleared by closing. Nothing else touches it.
@@ -133,8 +133,11 @@ const day = (iso: string) => formatDay(iso) ?? iso;
  * not of the connection. A panel-made grant has one 30-day credential, so it is that grant's end. An OAuth connection holds a 15-minute access
  * credential, which a client renews while refresh is on (7 days idle, 30 days at most), so the line names the credential and never the connection.
  */
-export function credentialLine(expiresAt: string | null, now = Date.now()): string {
+export function credentialLine(expiresAt: string | null, now = Date.now(), live?: boolean): string {
   const at = expiresAt === null ? NaN : Date.parse(expiresAt);
+  // `live: false` is the store's own word that no credential of this unrevoked grant is usable. `expiresAt` is then still the newest expiry of ANY
+  // key, revoked ones included, so a date in the future means every credential was revoked (a refresh token presented twice ends the family).
+  if (live === false) return at > now ? " · credential revoked" : Number.isFinite(at) ? ` · current credential ended ${day(expiresAt as string)}` : " · no usable credential";
   return Number.isFinite(at) ? ` · current credential ${at > now ? "ends" : "ended"} ${day(expiresAt as string)}` : "";
 }
 
@@ -317,7 +320,7 @@ export function AgentAccessView({ load, label, busy, notice, token, onLabel, onC
                 <strong>“{grant.clientLabel}”</strong> <span className={styles.muted}>{AGENT_CLIENT_LABEL_UNVERIFIED}</span>
                 <p className={styles.muted}>
                   {grant.revokedAt ? `Disconnected ${day(grant.revokedAt)}` : `Connected ${day(grant.createdAt)}`}
-                  {!grant.revokedAt ? credentialLine(grant.expiresAt) : ""}
+                  {!grant.revokedAt ? credentialLine(grant.expiresAt, Date.now(), grant.live) : ""}
                   {!grant.revokedAt ? (grant.lastUsedAt ? ` · last used ${day(grant.lastUsedAt)}` : " · not used yet") : ""}
                 </p>
               </div>

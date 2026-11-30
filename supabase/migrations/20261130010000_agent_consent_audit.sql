@@ -17,7 +17,14 @@
 --   agent_proposal_undone    a person undid an executed one
 -- and a partial unique index so a retry or a resume cannot write the same (workspace, action, target) twice.
 --
--- Expand-only: a CHECK that admits every value it admitted before plus six, and one new index. No table, column or function
+-- Second index (review N4): the Undo of an agent label correction withdraws the candidate it made by appending a `reject` decision to
+-- foundation_review_decisions (lib/proposal-label-correction.ts). Two simultaneous undos both passed their read and both appended one. A
+-- candidate is made by exactly one proposal (the record-if-leaf allows one correction per base), so `at most one withdrawal row per
+-- candidate` is `one per proposal`: a partial unique index on (workspace, collection, manifest) for the rows that carry the withdrawal's own
+-- reason. The code reads 23505 as "already withdrawn" and answers the same result. No other review row is touched: the index does not cover
+-- any row written before this change or any other reject.
+--
+-- Expand-only: a CHECK that admits every value it admitted before plus six, and two new indexes. No table, column or function
 -- changes; no grant changes (service_role already has select and insert; anon and authenticated have nothing). Code that does
 -- not know the new actions never writes them. Old rows are unaffected (the CHECK is re-validated against them: all hold).
 -- Rollback: supabase/drafts/rollback-20261130010000-agent-consent-audit.sql (refuses while a row carries a new action).
@@ -41,5 +48,9 @@ create unique index if not exists foundation_developer_audit_agent_once_idx
     'agent_consent_approved', 'agent_consent_denied', 'agent_grant_disconnected',
     'agent_proposal_confirmed', 'agent_proposal_rejected', 'agent_proposal_undone'
   );
+
+create unique index if not exists foundation_review_decisions_one_withdrawal_idx
+  on public.foundation_review_decisions (workspace_key, collection_id, manifest_digest)
+  where action = 'reject' and reason = 'Label correction withdrawn in a signed-in TAVONEL session by the person who had confirmed it.';
 
 commit;

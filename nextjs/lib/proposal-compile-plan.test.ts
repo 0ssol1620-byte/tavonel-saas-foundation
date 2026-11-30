@@ -464,6 +464,45 @@ describe("undo: cancel the job the confirmation enqueued", () => {
     expect(result.ok && plan.compilePlanExecutor.resultRef(result)).toEqual({ jobId: JOB });
   });
 
+  /*
+    Review N5: a person acting in a SHARED workspace names it with the tavonel_ws cookie. The in-process call must carry it, or the cancel (and the
+    compile) resolve the person's own workspace: a 404 for a job that lives in the shared one, or a job enqueued in the wrong workspace.
+  */
+  const SHARED = "pilot-5a5a5a5a5a5a5a5a";
+  const withCookie = (cookie: string | null) => new Request("https://tavonel.com/api/proposals/x/undo", { method: "POST",
+    headers: { authorization: "Bearer undoer-session", ...(cookie === null ? {} : { cookie }) } });
+  const undoAs = (request: Request) => plan.compilePlanExecutor.undo!({ request, actor: { kind: "session", workspaceKey: SHARED, userId: CONFIRMER, authorizationRevision: 3 },
+    row: executedRow({ jobId: JOB }) as never, input });
+
+  it("N5: the cancel carries the acting-workspace cookie of a shared workspace, and only that cookie", async () => {
+    expect(await undoAs(withCookie(`session=secret-session-cookie; tavonel_ws=${SHARED}; other=1`))).toEqual({ ok: true, jobId: JOB });
+    const [sent] = postCancel.mock.calls[0]!;
+    expect(sent.headers.get("cookie")).toBe(`tavonel_ws=${SHARED}`);
+    expect(sent.headers.get("authorization")).toBe("Bearer undoer-session");
+    expect(JSON.stringify([...sent.headers])).not.toContain("secret-session-cookie");
+  });
+
+  it.each([
+    ["no cookie at all (the person's own workspace)", null],
+    ["a malformed workspace key", "tavonel_ws=../../x"],
+    ["two workspace cookies (ambiguous: neither is believed)", `tavonel_ws=${SHARED}; tavonel_ws=pilot-b6b6b6b6b6b6b6b6`],
+    ["only unrelated cookies", "theme=dark"],
+  ])("N5: %s forwards no cookie", async (_name, cookie) => {
+    expect(await undoAs(withCookie(cookie))).toEqual({ ok: true, jobId: JOB });
+    expect(postCancel.mock.calls[0]![0].headers.has("cookie")).toBe(false);
+  });
+
+  it("N5: the route's own answer for the shared workspace decides: a cancel that is 404 there is still a coded failure, not an undone", async () => {
+    postCancel.mockResolvedValueOnce(Response.json({ code: "COMPILE_JOB_NOT_FOUND" }, { status: 404 }));
+    expect(await undoAs(withCookie(`tavonel_ws=${SHARED}`))).toEqual({ ok: false, code: "COMPILE_JOB_NOT_FOUND", status: 404 });
+  });
+
+  it("N5: the compile itself carries the same cookie, so a confirmation in a shared workspace enqueues there", async () => {
+    const request = new Request("https://tavonel.com/api/proposals/x/decision", { method: "POST", headers: { authorization: "Bearer confirmer-session", cookie: `tavonel_ws=${SHARED}; session=secret` } });
+    await plan.compilePlanExecutor.run({ request, actor: { kind: "session", workspaceKey: SHARED, userId: CONFIRMER, authorizationRevision: 3 }, row: { ...baseRow, decided_by: CONFIRMER } as never, input });
+    expect(postCompile.mock.calls[0]![0].headers.get("cookie")).toBe(`tavonel_ws=${SHARED}`);
+  });
+
   it("a job that already settled is irreversible: 409 PROPOSAL_UNDO_IRREVERSIBLE", async () => {
     postCancel.mockResolvedValueOnce(Response.json({ code: "COMPILE_JOB_ALREADY_SETTLED", state: "ready" }, { status: 409 }));
     expect(await undo(executedRow({ jobId: JOB }))).toEqual({ ok: false, code: "PROPOSAL_UNDO_IRREVERSIBLE", status: 409 });

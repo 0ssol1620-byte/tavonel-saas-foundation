@@ -102,10 +102,29 @@ describe("Agent access panel (WO-AN-6)", () => {
     for (const html of [markup(FUTURE), markup(PAST), markup(null)]) expect(html).not.toMatch(/expires|expired/i);
   });
 
+  /*
+    Review N3: a refresh token presented twice ends its family. The grant row stays unrevoked and every key is revoked, but `expiresAt` is the newest
+    expiry of ANY key, so it can still be in the future. The store's `live: false` is what says no credential is usable.
+  */
+  it("N3: a grant whose family was revoked says 'credential revoked', never 'ends'; live and old-store rows keep ends/ended", () => {
+    const FUTURE = "2099-01-02T03:04:05.000Z";
+    const PAST = "2020-01-02T03:04:05.000Z";
+    expect(credentialLine(FUTURE, Date.now(), false)).toBe(" · credential revoked");
+    expect(credentialLine(PAST, Date.now(), false)).toBe(" · current credential ended 02 Jan 2020 UTC");
+    expect(credentialLine(null, Date.now(), false)).toBe(" · no usable credential");
+    expect(credentialLine(FUTURE, Date.now(), true)).toBe(" · current credential ends 02 Jan 2099 UTC");
+    expect(credentialLine(FUTURE, Date.now(), undefined)).toBe(" · current credential ends 02 Jan 2099 UTC");
+    const row = (live: boolean | undefined) => view({ state: "ready", grants: [{ ...GRANT, expiresAt: FUTURE, ...(live === undefined ? {} : { live }) }], truncated: false, creatable: false });
+    expect(row(false)).toContain("credential revoked");
+    expect(row(false)).not.toMatch(/credential ends|expires/);
+    expect(row(true)).toContain("current credential ends 02 Jan 2099 UTC");
+    expect(row(false)).toContain("Disconnect");
+  });
+
   it("B3: the source says 'credential' wherever it prints the date, and keeps no 'expires' sentence", () => {
     const panel = readFileSync(new URL("../components/workspace/agent-access-panel.tsx", import.meta.url), "utf8");
     expect(panel).not.toMatch(/[`"'] · expires /);
-    expect(panel).toContain("credentialLine(grant.expiresAt)");
+    expect(panel).toContain("credentialLine(grant.expiresAt, Date.now(), grant.live)");
   });
 
   it("creatable: the offer, the consent and the form render, with the list and Disconnect", () => {

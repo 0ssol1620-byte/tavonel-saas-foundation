@@ -13,7 +13,7 @@
 -- (for update); the second then sees the first's revocation and takes the superseded branch. A two-session scenario in
 -- scripts/db/agent-grant-race.mjs is the next owner's (receipts/WO-AGENT-OAUTH-2/NOTES.md).
 begin;
-select plan(42);
+select plan(45);
 
 create temp table keep (k text primary key, v jsonb);
 
@@ -132,6 +132,11 @@ insert into keep select 'reuse2', pg_temp.rotate('pilot-a200000100004000', 'a200
   pg_temp.uid('g1', 'grantId'), 1, pg_temp.uid('r2', 'keyId'), 'rotA00000094', array['agent:read'], 300);
 select is(pg_temp.v('reuse2', 'reuse') || '|' || pg_temp.v('reuse2', 'keysRevoked'), 'true|0',
   'after the family ended, a key revoked seconds ago is reuse again (no live successor), and mints nothing');
+-- The list says so: the grant row is unrevoked, but no credential of it is usable (what the panel words as "credential revoked").
+select is((select e->>'live' from jsonb_array_elements(public.list_foundation_agent_grants('pilot-a200000100004000', 'a2000001-0000-4000-8000-0000000000a1', 100)) e
+    where e->>'grantId' = pg_temp.v('g1', 'grantId')), 'false', 'the list marks a grant whose whole family was revoked as not live');
+select is((select e->>'revokedAt' is null from jsonb_array_elements(public.list_foundation_agent_grants('pilot-a200000100004000', 'a2000001-0000-4000-8000-0000000000a1', 100)) e
+    where e->>'grantId' = pg_temp.v('g1', 'grantId')), true, 'and its row is still unrevoked (reuse ends the credentials, not the connection row)');
 
 -- ---------------------------------------------------------------------------------------------
 -- Who may rotate.
@@ -213,6 +218,8 @@ select is(jsonb_typeof((select v from keep where k = 'list')), 'array', 'the lis
 select is(((select v from keep where k = 'list')->0->>'grantId'), pg_temp.v('live', 'grantId'),
   'the older live panel credential is row 1, ahead of 101 newer ended grants');
 select is(jsonb_array_length((select v from keep where k = 'list')), 101, 'the list is still cut at the limit asked for');
+select is(((select v from keep where k = 'list')->0->>'live') || '|' || ((select v from keep where k = 'list')->1->>'live'), 'true|false',
+  'row 1 (the live panel credential) is live; row 2 (an ended 15-minute OAuth grant) is not');
 select is(((select v from keep where k = 'list')->1->>'clientLabel'), 'ChatGPT #000000000101',
   'after the live one, unrevoked newest first, as before');
 

@@ -8,7 +8,7 @@
 --
 -- Rolled back; it writes no key, no grant and no token.
 begin;
-select plan(15);
+select plan(19);
 
 insert into auth.users (
   instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -78,6 +78,28 @@ select throws_ok($$insert into public.foundation_developer_audit_events (workspa
   values ('pilot-audit02', 'agent_consent_denied', 'code-id-0007', 'a5000001-0000-4000-8000-0000000000a5')$$,
   '42501', null, 'an authenticated person cannot write the ledger directly either: only the server does');
 reset role;
+
+-- Review N4: one withdrawal (a reject carrying the Undo's reason) per candidate.
+insert into public.foundation_review_decisions (workspace_key, collection_id, manifest_digest, evidence_id, source_id, source_version_id, page_number, bbox_1000, action, reason, actor_user_id)
+  select w.workspace_key, 'collection-' || repeat('a', 32), 'sha256:' || repeat('b', 64), 'ev-1', 'src1', repeat('c', 32), 1, array[80, 120, 920, 320], 'accept',
+         'An ordinary accept of the corrected candidate.', 'a5000001-0000-4000-8000-0000000000a5'
+    from (select 'pilot-a500000100004000'::text as workspace_key) w;
+select lives_ok($$insert into public.foundation_review_decisions (workspace_key, collection_id, manifest_digest, evidence_id, source_id, source_version_id, page_number, bbox_1000, action, reason, actor_user_id)
+  values ('pilot-a500000100004000', 'collection-' || repeat('a', 32), 'sha256:' || repeat('b', 64), 'ev-1', 'src1', repeat('c', 32), 1, array[80, 120, 920, 320], 'reject',
+          'Label correction withdrawn in a signed-in TAVONEL session by the person who had confirmed it.', 'a5000001-0000-4000-8000-0000000000a5')$$,
+  'the first withdrawal of a candidate is recorded, next to an earlier accept');
+select throws_ok($$insert into public.foundation_review_decisions (workspace_key, collection_id, manifest_digest, evidence_id, source_id, source_version_id, page_number, bbox_1000, action, reason, actor_user_id)
+  values ('pilot-a500000100004000', 'collection-' || repeat('a', 32), 'sha256:' || repeat('b', 64), 'ev-1', 'src1', repeat('c', 32), 1, array[80, 120, 920, 320], 'reject',
+          'Label correction withdrawn in a signed-in TAVONEL session by the person who had confirmed it.', 'a5000001-0000-4000-8000-0000000000a5')$$,
+  '23505', null, 'a second withdrawal of the same candidate is refused: two simultaneous undos leave one row');
+select lives_ok($$insert into public.foundation_review_decisions (workspace_key, collection_id, manifest_digest, evidence_id, source_id, source_version_id, page_number, bbox_1000, action, reason, actor_user_id)
+  values ('pilot-a500000100004000', 'collection-' || repeat('a', 32), 'sha256:' || repeat('b', 64), 'ev-1', 'src1', repeat('c', 32), 1, array[80, 120, 920, 320], 'reject',
+          'A reviewer rejecting the same candidate for their own reason.', 'a5000001-0000-4000-8000-0000000000a5')$$,
+  'the index covers only the withdrawal: any other reject of the candidate is still accepted');
+select lives_ok($$insert into public.foundation_review_decisions (workspace_key, collection_id, manifest_digest, evidence_id, source_id, source_version_id, page_number, bbox_1000, action, reason, actor_user_id)
+  values ('pilot-a500000100004000', 'collection-' || repeat('d', 32), 'sha256:' || repeat('b', 64), 'ev-1', 'src1', repeat('c', 32), 1, array[80, 120, 920, 320], 'reject',
+          'Label correction withdrawn in a signed-in TAVONEL session by the person who had confirmed it.', 'a5000001-0000-4000-8000-0000000000a5')$$,
+  'the key includes the collection: the same manifest digest in another collection is another candidate');
 
 select * from finish();
 rollback;

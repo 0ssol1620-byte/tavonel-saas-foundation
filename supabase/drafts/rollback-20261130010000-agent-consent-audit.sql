@@ -2,7 +2,8 @@
 -- Rollback for migration 20261130010000_agent_consent_audit (WO-AGENT-OAUTH-2 B2).
 --
 -- Not a migration: run by hand, as one transaction, against the database where 20261130010000 was applied. It restores the
--- twelve-value action CHECK of 20260911120100 and drops the once-only index.
+-- twelve-value action CHECK of 20260911120100 and drops the two indexes (the audit once-only index and the one-withdrawal-per-candidate
+-- index on foundation_review_decisions; withdrawal rows already written stay: a rollback never deletes a review decision).
 --
 --   1. Refuses while any row carries one of the six agent actions: the CHECK would then fail on existing rows, and deleting
 --      audit rows is not something a rollback does. Turn the agent flag off first (nothing then writes them); to go on, the
@@ -32,6 +33,7 @@ end
 $guard$;
 
 drop index public.foundation_developer_audit_agent_once_idx;
+drop index if exists public.foundation_review_decisions_one_withdrawal_idx;
 
 alter table public.foundation_developer_audit_events
   drop constraint foundation_developer_audit_events_action_check;
@@ -46,6 +48,7 @@ alter table public.foundation_developer_audit_events
 do $verify$
 begin
   if to_regclass('public.foundation_developer_audit_agent_once_idx') is not null
+    or to_regclass('public.foundation_review_decisions_one_withdrawal_idx') is not null
     or pg_get_constraintdef((select oid from pg_constraint where conname = 'foundation_developer_audit_events_action_check'
                               and conrelid = 'public.foundation_developer_audit_events'::regclass)) like '%agent\_%' then
     raise exception 'rollback-20261130010000 did not restore the 20260911120100 state';
