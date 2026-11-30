@@ -209,8 +209,16 @@ describe("signature verification against a registered public key", () => {
     expect(verify(m, [{ ...K1.entry, publicKeyPem: rsa.export({ type: "spki", format: "pem" }) as string, fingerprintSha256: fingerprintOfPublicKey(rsa) }]).reasons).toEqual(["trusted_key_invalid"]);
     expect(verify(m, [{ ...K1.entry, publicKeyPem: "-----BEGIN PUBLIC KEY-----\nxx\n-----END PUBLIC KEY-----" }]).reasons).toEqual(["trusted_key_invalid"]);
     expect(verify(m, [{ ...K1.entry, publicKeyPem: "" }]).reasons).toEqual(["trusted_key_invalid"]);
+    // a public block followed by a private one in the same entry is refused too
+    const both = (K1.entry.publicKeyPem) + (K1.privateKey.export({ type: "pkcs8", format: "pem" }) as string);
+    expect(verify(m, [{ ...K1.entry, publicKeyPem: both }]).reasons).toEqual(["trusted_key_invalid"]);
     // a private key pasted into the registry is refused too
     expect(verify(m, [{ ...K1.entry, publicKeyPem: K1.privateKey.export({ type: "pkcs8", format: "pem" }) as string }]).reasons).toEqual(["trusted_key_invalid"]);
+  });
+
+  it("the signer named inside the signed bytes must be the key that signed", () => {
+    const m = signWith(bodyOf(500, { signerKeyId: "labeller-2" }), K1); // validly signed by labeller-1, but claims labeller-2
+    expect(verify(m, registry(K1)).reasons).toEqual(["manifest_signature_invalid"]);
   });
 
   it("a manifest of another schema, or a non-object, is invalid; adversarial shapes are BLOCKED reasons, not exceptions", () => {

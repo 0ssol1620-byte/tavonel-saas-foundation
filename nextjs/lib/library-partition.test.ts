@@ -537,6 +537,26 @@ describe("gating: default off, cohort, and no influence on the compile", () => {
       expect(errors.map((l) => JSON.parse(l).code)).toEqual(["LIBRARY_PARTITION_STORE_CONFLICT"]);
     });
 
+    it("on a conflict the more advanced copy of the same ledger wins, whichever side holds it", async () => {
+      const big = { documentKey: "doc-big", text: INVOICE_S.repeat(120) };
+      const opts = { partitionMaxChars: 1000, maxBatches: 1, batchMaxChars: 2000 };
+      const { data, store } = casStore();
+      const partial = await organizePartitionedAtIntake(WS, [big], SHADOW, { store, ...opts });
+      expect(partial.ran && partial.complete).toBe(false);
+      // a writer that read nothing completes the document, then finds the stored (less advanced) copy at save time
+      let first = true;
+      const stale: PartitionStore = { load: async (ws) => { const snap = await store.load(ws); if (first) { first = false; return null; } return snap; }, save: store.save };
+      const done = await organizePartitionedAtIntake(WS, [big], SHADOW, { store: stale, partitionMaxChars: 1000 });
+      expect(done).toMatchObject({ ran: true, complete: true, persisted: true });
+      expect(partitionAccounting(data.get(WS)!.ledgers[0]!)).toMatchObject({ pending: 0 });
+      // and the other way round: a less advanced writer never replaces the more advanced stored copy
+      let again = true;
+      const stale2: PartitionStore = { load: async (ws) => { const snap = await store.load(ws); if (again) { again = false; return null; } return snap; }, save: store.save };
+      await organizePartitionedAtIntake(WS, [big], SHADOW, { store: stale2, ...opts });
+      expect(partitionAccounting(data.get(WS)!.ledgers[0]!)).toMatchObject({ pending: 0 });
+      expect(data.get(WS)!.ledgers).toHaveLength(1);
+    });
+
     it("a first save races a store that already has data: the saved ledgers are merged, not replaced", async () => {
       const { data, store } = casStore();
       await organizePartitionedAtIntake(WS, [doc(7)], SHADOW, { store, partitionMaxChars: 1000 });
