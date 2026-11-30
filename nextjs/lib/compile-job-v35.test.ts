@@ -4,6 +4,7 @@ import {
   type AuthorityPort, type AuthorityPhase, type CreateJobRequest, type JobStorePort, type LedgerPort, type LedgerState,
   MAX_REJECTED_PINS_PER_PRINCIPAL, createJobAuthority, createMemoryLedger, defaultJobStorePort, storeApproval,
 } from "./compile-job-v35";
+import { checkLedgerInvariants } from "./compile-job-v35-invariants";
 import { checkEventStream } from "./compile-job-v35-state";
 import { COMPILE_STATES, type CompileJob, type CompileState, compileIdempotencyKey } from "./compile-job-store";
 
@@ -129,10 +130,10 @@ function crashingLedger(inner: LedgerPort, crasher: Crasher): LedgerPort {
 }
 
 type World = ReturnType<typeof makeWorld>;
-function makeWorld(options: { cap?: number; quote?: number; docs?: string[]; nowMs?: number } = {}) {
+function makeWorld(options: { cap?: number; quote?: number; docs?: string[]; nowMs?: number; enforce?: boolean } = {}) {
   const store = new FakeStore();
   const authority = new FakeAuthority();
-  const ledger = createMemoryLedger();
+  const ledger = createMemoryLedger(undefined, { enforce: options.enforce ?? true });
   const quote = options.quote ?? 40;
   const documentIds = options.docs ?? [doc(1), doc(2)];
   const nowMs = options.nowMs ?? 1_000_000;
@@ -1098,5 +1099,323 @@ describe("race: a cancel or legacy cancel that lands between the last read and t
     resume();
     expect(await completing).toEqual({ accepted: false, code: "JOB_CANCELLED" });
     expect(Object.values(w.ledger.snapshot().intents)[0]!.units.u0!.outcome).toBe("discarded_cancelled");
+  });
+});
+
+// ---- coordinator defect (W35-08b N1): a unit opened after the job was settled ------------------------------------------
+
+/** Parks the NEXT caller inside its permission check for `phase` (it has passed every pre-check) and answers `verdict` when released. */
+function parkAt(w: World, phase: AuthorityPhase, verdict: "allow" | "deny" = "allow") {
+  let entered!: () => void;
+  const inside = new Promise<void>((resolve) => { entered = resolve; });
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  w.authority.beforeAnswer = async (seen) => { if (seen === phase) { w.authority.beforeAnswer = null; entered(); await gate; return verdict; } return undefined; };
+  return { inside, release: () => release() };
+}
+const frozen = (w: World) => JSON.stringify(w.ledger.snapshot());
+const onlyIntent = (w: World) => Object.values(w.ledger.snapshot().intents)[0]!;
+const sumOf = (w: World, kind: string) => w.ledger.snapshot().entries.filter((e) => e.kind === kind).reduce((n, e) => n + e.units, 0);
+
+/** A job with u0 begun and completed (10 of 40 spent), ready for a late begin of u1 to be parked. */
+async function jobWithOneUnitDone(options: Parameters<typeof makeWorld>[0] = {}) {
+  const job = await runningJob({ quote: 40, cap: 60, ...options });
+  expect((await job.a.beginUnit({ jobId: job.jobId, unitId: "u0", maxUnits: 10 })).proceed).toBe(true);
+  expect(await job.a.completeUnit({ jobId: job.jobId, unitId: "u0", actualUnits: 10 })).toEqual({ accepted: true, code: "OK" });
+  return job;
+}
+
+describe("N1: no unit opens on a job that has been stopped or settled (the check is inside the opening transaction)", () => {
+  it("cancel, then settle, while a begin is parked inside its permission check: reserve 40 = release 30 + incur 10, the late unit is refused", async () => {
+    const { w, a, jobId } = await jobWithOneUnitDone();
+    const park = parkAt(w, "before_core");
+    const late = w.make().beginUnit({ jobId, unitId: "u1", maxUnits: 10 });
+    await park.inside;
+    await a.cancelJob({ principal: ACTOR, jobId });
+    expect((await a.readJobStatus({ principal: ACTOR, jobId })).charge).toMatchObject({ settlement: "settled", incurred_units: 10, released_units: 30 });
+    const atSettlement = frozen(w);
+    park.release();
+    expect(await late).toEqual({ proceed: false, code: "JOB_NOT_RUNNING" });
+    expect(frozen(w)).toBe(atSettlement);
+    expect(Object.keys(onlyIntent(w).units)).toEqual(["u0"]);
+    expect([sumOf(w, "reserve"), sumOf(w, "reservation_release"), sumOf(w, "incur"), sumOf(w, "overage_incurred")]).toEqual([40, 30, 10, 0]);
+    expect(checkLedgerInvariants(w.ledger.snapshot())).toEqual([]);
+  });
+
+  it("a hold, then settlement, while a begin is parked: the late unit is refused with the hold's own code and nothing changes", async () => {
+    const { w, a, jobId } = await jobWithOneUnitDone();
+    const park = parkAt(w, "before_core");
+    const late = w.make().beginUnit({ jobId, unitId: "u1", maxUnits: 10 });
+    await park.inside;
+    w.authority.deny.add("before_core");
+    expect(await a.beginUnit({ jobId, unitId: "u2", maxUnits: 10 })).toEqual({ proceed: false, code: "COMPILE_SOURCE_AUTHORITY_REVOKED" });
+    w.authority.deny.delete("before_core");
+    expect((await a.readJobStatus({ principal: ACTOR, jobId })).charge.settlement).toBe("settled");
+    const atSettlement = frozen(w);
+    park.release();
+    expect(await late).toEqual({ proceed: false, code: "COMPILE_SOURCE_AUTHORITY_REVOKED" });
+    expect(frozen(w)).toBe(atSettlement);
+    expect(checkLedgerInvariants(w.ledger.snapshot())).toEqual([]);
+  });
+
+  it("cancelled but NOT yet settled (another unit is still open): the late begin is refused and opens nothing", async () => {
+    const { w, a, jobId } = await runningJob({ quote: 40, cap: 60 });
+    await a.beginUnit({ jobId, unitId: "u0", maxUnits: 10 });
+    const park = parkAt(w, "before_core");
+    const late = w.make().beginUnit({ jobId, unitId: "u1", maxUnits: 10 });
+    await park.inside;
+    await a.cancelJob({ principal: ACTOR, jobId });
+    expect(onlyIntent(w).settlement).toBeNull();
+    const before = frozen(w);
+    park.release();
+    expect(await late).toEqual({ proceed: false, code: "JOB_NOT_RUNNING" });
+    expect(frozen(w)).toBe(before);
+    expect(Object.keys(onlyIntent(w).units)).toEqual(["u0"]);
+  });
+
+  it("held but NOT yet settled: the late begin is refused with the hold code and opens nothing", async () => {
+    const { w, a, jobId } = await runningJob({ quote: 40, cap: 60 });
+    await a.beginUnit({ jobId, unitId: "u0", maxUnits: 10 });
+    const park = parkAt(w, "before_core");
+    const late = w.make().beginUnit({ jobId, unitId: "u1", maxUnits: 10 });
+    await park.inside;
+    w.authority.deny.add("before_core");
+    await a.beginUnit({ jobId, unitId: "u2", maxUnits: 10 });
+    w.authority.deny.delete("before_core");
+    expect(onlyIntent(w)).toMatchObject({ heldCode: "COMPILE_SOURCE_AUTHORITY_REVOKED", settlement: null });
+    const before = frozen(w);
+    park.release();
+    expect(await late).toEqual({ proceed: false, code: "COMPILE_SOURCE_AUTHORITY_REVOKED" });
+    expect(frozen(w)).toBe(before);
+  });
+
+  it("failed by a legacy writer and learned by the ledger, NOT yet settled: the late begin is refused and opens nothing", async () => {
+    const { w, a, jobId } = await runningJob({ quote: 40, cap: 60 });
+    await a.beginUnit({ jobId, unitId: "u0", maxUnits: 10 });
+    const park = parkAt(w, "before_core");
+    const late = w.make().beginUnit({ jobId, unitId: "u1", maxUnits: 10 });
+    await park.inside;
+    w.store.forceFail(jobId, "COMPILE_FAILED_LEGACY");
+    expect(await a.beginUnit({ jobId, unitId: "u9", maxUnits: 10 })).toEqual({ proceed: false, code: "JOB_NOT_RUNNING" }); // learns the failure
+    expect(onlyIntent(w)).toMatchObject({ failCode: "COMPILE_FAILED_LEGACY", settlement: null });
+    const before = frozen(w);
+    park.release();
+    expect(await late).toEqual({ proceed: false, code: "JOB_NOT_RUNNING" });
+    expect(frozen(w)).toBe(before);
+  });
+
+  it("settled with no flag at all (the store completed the job and a reader settled it): the late begin is refused as JOB_SETTLED", async () => {
+    const { w, a, jobId } = await jobWithOneUnitDone();
+    const park = parkAt(w, "before_core");
+    const late = w.make().beginUnit({ jobId, unitId: "u1", maxUnits: 10 });
+    await park.inside;
+    w.store.forceComplete(jobId, "ready");
+    await a.readJobStatus({ principal: ACTOR, jobId });
+    expect(onlyIntent(w)).toMatchObject({ settlement: expect.anything(), cancelRequested: false, heldCode: null, failCode: null, candidateDigest: null });
+    const before = frozen(w);
+    park.release();
+    expect(await late).toEqual({ proceed: false, code: "JOB_SETTLED" });
+    expect(frozen(w)).toBe(before);
+    expect(checkLedgerInvariants(w.ledger.snapshot())).toEqual([]);
+  });
+
+  it("a candidate was recorded and the job settled while a begin was parked: the late begin is refused", async () => {
+    const { w, a, jobId } = await jobWithOneUnitDone();
+    const park = parkAt(w, "before_core");
+    const late = w.make().beginUnit({ jobId, unitId: "u1", maxUnits: 10 });
+    await park.inside;
+    expect((await a.completeJob({ jobId, candidateDigest: DIGEST_OK, reviewRequired: false })).code).toBe("OK");
+    const before = frozen(w);
+    park.release();
+    expect(await late).toEqual({ proceed: false, code: "JOB_NOT_RUNNING" });
+    expect(frozen(w)).toBe(before);
+    expect(checkLedgerInvariants(w.ledger.snapshot())).toEqual([]);
+  });
+
+  it("a late revoke on a job that already finished does not turn the finished candidate into a hold", async () => {
+    const { w, a, jobId } = await jobWithOneUnitDone();
+    const park = parkAt(w, "before_core", "deny");
+    const late = w.make().beginUnit({ jobId, unitId: "u1", maxUnits: 10 });
+    await park.inside;
+    await a.completeJob({ jobId, candidateDigest: DIGEST_OK, reviewRequired: false });
+    const before = frozen(w);
+    park.release();
+    expect((await late).proceed).toBe(false);
+    expect(frozen(w)).toBe(before);
+    expect(onlyIntent(w).heldCode).toBeNull();
+    expect((await a.readJobStatus({ principal: ACTOR, jobId })).state).toBe("VERIFIED_CANDIDATE");
+  });
+
+  it("a replayed begin of a unit that was completed while it waited is told UNIT_ALREADY_CLOSED, not proceed", async () => {
+    const { w, a, jobId } = await runningJob({ quote: 40, cap: 60 });
+    await a.beginUnit({ jobId, unitId: "u0", maxUnits: 10 });
+    const park = parkAt(w, "before_core");
+    const replay = w.make().beginUnit({ jobId, unitId: "u0", maxUnits: 10 });
+    await park.inside;
+    await a.completeUnit({ jobId, unitId: "u0", actualUnits: 10 });
+    const before = frozen(w);
+    park.release();
+    expect(await replay).toEqual({ proceed: false, code: "UNIT_ALREADY_CLOSED" });
+    expect(frozen(w)).toBe(before);
+  });
+
+  it("a replayed begin of a still-open unit on a job that was cancelled while it waited is refused too", async () => {
+    const { w, a, jobId } = await runningJob({ quote: 40, cap: 60 });
+    await a.beginUnit({ jobId, unitId: "u0", maxUnits: 10 });
+    const park = parkAt(w, "before_core");
+    const replay = w.make().beginUnit({ jobId, unitId: "u0", maxUnits: 10 });
+    await park.inside;
+    await a.cancelJob({ principal: ACTOR, jobId });
+    park.release();
+    expect(await replay).toEqual({ proceed: false, code: "JOB_NOT_RUNNING" });
+  });
+
+  it("two begins of the same unit with different asks race: still exactly one record", async () => {
+    const { w, a, jobId } = await runningJob({ quote: 40, cap: 60 });
+    const wait = barrier(2);
+    w.authority.beforeAnswer = async (phase) => { if (phase === "before_core") await wait(); return undefined; };
+    const [x, y] = await Promise.all([a.beginUnit({ jobId, unitId: "u0", maxUnits: 10 }), a.beginUnit({ jobId, unitId: "u0", maxUnits: 11 })]);
+    expect([x.code, y.code].sort()).toEqual(["OK", "UNIT_MAX_MISMATCH"]);
+    expect(Object.keys(onlyIntent(w).units)).toEqual(["u0"]);
+  });
+});
+
+describe("N1: the other steps that add exposure or finish a job recheck the job inside their own transaction", () => {
+  it("reserve: a hold that settled the job (nothing reserved yet) while the first caller waited in its permission check means NO reserve afterwards", async () => {
+    const w = await ready(makeWorld({ quote: 40, cap: 60 }));
+    const park = parkAt(w, "before_source_read");
+    const first = w.make().createJobFromApprovedPlan(w.request());
+    await park.inside;
+    w.authority.deny.add("before_source_read");
+    const second = await w.make().createJobFromApprovedPlan(w.request()); // the identical request: same logical job, now refused and settled
+    w.authority.deny.delete("before_source_read");
+    expect(second).toMatchObject({ state: "HELD", code: "COMPILE_SOURCE_AUTHORITY_REVOKED" });
+    expect(onlyIntent(w).settlement).toEqual(expect.objectContaining({ acceptedUnits: 0, releasedUnits: 0 }));
+    const settled = frozen(w);
+    park.release();
+    expect(await first).toMatchObject({ state: "HELD" });
+    expect(frozen(w)).toBe(settled);
+    expect(sumOf(w, "reserve")).toBe(0);
+    expect(checkLedgerInvariants(w.ledger.snapshot())).toEqual([]);
+  });
+
+  it("completeJob: a unit opened after its last check means the candidate is NOT recorded", async () => {
+    const { w, a, jobId } = await jobWithOneUnitDone();
+    const park = parkAt(w, "before_persist");
+    const finishing = a.completeJob({ jobId, candidateDigest: DIGEST_OK, reviewRequired: false });
+    await park.inside;
+    expect(await a.beginUnit({ jobId, unitId: "u1", maxUnits: 10 })).toEqual({ proceed: true, code: "OK" });
+    park.release();
+    expect(await finishing).toMatchObject({ code: "UNITS_OPEN" });
+    expect(onlyIntent(w).candidateDigest).toBeNull();
+    expect(onlyIntent(w).units.u1!.outcome).toBe("open");
+  });
+
+  it("completeJob: a cancel that landed after its last check means the candidate is NOT recorded", async () => {
+    const { w, a, jobId } = await jobWithOneUnitDone();
+    const park = parkAt(w, "before_persist");
+    const finishing = a.completeJob({ jobId, candidateDigest: DIGEST_OK, reviewRequired: false });
+    await park.inside;
+    await a.cancelJob({ principal: ACTOR, jobId });
+    park.release();
+    expect((await finishing).code).toBe("JOB_NOT_RUNNING");
+    expect(onlyIntent(w).candidateDigest).toBeNull();
+    expect((await a.readJobStatus({ principal: ACTOR, jobId })).state).toBe("CANCELLED");
+  });
+
+  it("completeJob replay after a crash between the store and the ledger still records the candidate (settled by a reader in between)", async () => {
+    const { w, a, jobId } = await jobWithOneUnitDone();
+    w.store.forceComplete(jobId, "ready");
+    await a.readJobStatus({ principal: ACTOR, jobId }); // settles; the candidate was never recorded in the ledger
+    expect(onlyIntent(w)).toMatchObject({ candidateDigest: null, settlement: expect.anything() });
+    expect((await a.completeJob({ jobId, candidateDigest: DIGEST_OK, reviewRequired: false })).code).toBe("OK");
+    expect(onlyIntent(w).candidateDigest).toBe(DIGEST_OK);
+  });
+
+  it("completeUnit: a unit that is still open on an already-settled job (a pre-fix database) is not charged: no incur, no state change", async () => {
+    const { w, a, jobId } = await runningJob({ quote: 40, cap: 60, enforce: false });
+    await a.beginUnit({ jobId, unitId: "u0", maxUnits: 10 });
+    await w.ledger.transact((s) => {
+      const row = Object.values(s.intents)[0]!;
+      s.entries.push({ seq: s.entries.length + 1, logicalKey: row.logicalKey, kind: "reservation_release", units: 40, ref: `settle:${row.logicalKey}` });
+      row.settlement = { acceptedUnits: 40, incurredUnits: 0, releasedUnits: 40, overageUnits: 0, atSeq: s.entries.length };
+    });
+    const before = frozen(w);
+    expect(await a.completeUnit({ jobId, unitId: "u0", actualUnits: 10 })).toEqual({ accepted: false, code: "JOB_SETTLED" });
+    expect(frozen(w)).toBe(before);
+    expect(sumOf(w, "incur")).toBe(0);
+  });
+});
+
+describe("N1: settlement records where in the ledger it happened, and what the status reports stays the same", () => {
+  it("atSeq is the ledger position of the release, or of the last entry when nothing was released", async () => {
+    const { w, a, jobId } = await jobWithOneUnitDone();
+    await a.cancelJob({ principal: ACTOR, jobId });
+    await a.readJobStatus({ principal: ACTOR, jobId });
+    const entries = w.ledger.snapshot().entries;
+    expect(onlyIntent(w).settlement).toEqual({ acceptedUnits: 40, incurredUnits: 10, releasedUnits: 30, overageUnits: 0, atSeq: entries.length });
+    expect(entries.at(-1)).toMatchObject({ kind: "reservation_release" });
+
+    const exact = await runningJob({ quote: 40, cap: 60 });
+    await exact.a.beginUnit({ jobId: exact.jobId, unitId: "u0", maxUnits: 40 });
+    await exact.a.completeUnit({ jobId: exact.jobId, unitId: "u0", actualUnits: 40 });
+    await exact.a.cancelJob({ principal: ACTOR, jobId: exact.jobId });
+    await exact.a.readJobStatus({ principal: ACTOR, jobId: exact.jobId });
+    expect(onlyIntent(exact.w).settlement).toEqual({ acceptedUnits: 40, incurredUnits: 40, releasedUnits: 0, overageUnits: 0, atSeq: exact.w.ledger.snapshot().entries.length });
+  });
+
+  it("a settled job's status is the same on every later read, and the status carries no internal ledger position", async () => {
+    const { a, jobId } = await jobWithOneUnitDone();
+    await a.cancelJob({ principal: ACTOR, jobId });
+    const first = await a.readJobStatus({ principal: ACTOR, jobId });
+    const second = await a.readJobStatus({ principal: ACTOR, jobId });
+    expect(second).toEqual(first);
+    expect(JSON.stringify(first)).not.toContain("atSeq");
+  });
+});
+
+describe("N1 chaos: begin, complete, cancel, hold, status, finish and a legacy writer interleaved (seeded, 80 rounds)", () => {
+  const ticks = async (n: number) => { for (let i = 0; i < n; i += 1) await Promise.resolve(); };
+
+  it("every round ends with every money invariant true, no actor sees a thrown error, and no unit is open on a settled job", async () => {
+    const rand = prng(20261201);
+    const problems: string[] = [];
+    const outcomes = new Map<string, number>();
+    for (let round = 0; round < 80; round += 1) {
+      const w = await ready(makeWorld({ quote: 40, cap: 60 }));
+      const { job_id: jobId } = await w.make(new Crasher()).createJobFromApprovedPlan(w.request());
+      const crasher = new Crasher();
+      const jitterLedger: LedgerPort = { transact: async (fn) => { await ticks(between(rand, 0, 6)); return w.ledger.transact(fn); } };
+      const store = w.store.port(crasher);
+      const jitterStore: JobStorePort = { enqueue: store.enqueue, advance: async (i) => { await ticks(between(rand, 0, 4)); return store.advance(i); }, read: async (k, j) => { await ticks(between(rand, 0, 4)); return store.read(k, j); } };
+      const ctl = createJobAuthority({ ledger: jitterLedger, store: jitterStore, authority: w.authority.port(crasher), now: () => w.clock.nowMs });
+      w.authority.beforeAnswer = async (phase) => { await ticks(phase === "before_core" ? between(rand, 0, 150) : between(rand, 0, 10)); if (phase === "after_core" && rand() < 0.25) return "deny"; if (phase === "before_core" && rand() < 0.1) return "deny"; return undefined; };
+      for (const [id, max] of [["u0", 10], ["u1", 10], ["u2", 10]] as const) await ctl.beginUnit({ jobId: jobId!, unitId: id, maxUnits: max });
+      const P = { principal: ACTOR, jobId: jobId! };
+      const actors: Array<() => Promise<unknown>> = [
+        () => ctl.completeUnit({ jobId: jobId!, unitId: "u0", actualUnits: 10 }), () => ctl.completeUnit({ jobId: jobId!, unitId: "u0", actualUnits: 7 }),
+        () => ctl.completeUnit({ jobId: jobId!, unitId: "u1", actualUnits: 8 }), () => ctl.completeUnit({ jobId: jobId!, unitId: "u2", actualUnits: 12 }),
+        () => ctl.cancelJob(P), () => ctl.cancelJob(P),
+        () => ctl.readJobStatus(P), () => ctl.readJobStatus(P), () => ctl.readJobStatus(P),
+        async () => { const r = await ctl.beginUnit({ jobId: jobId!, unitId: "u3", maxUnits: 10 }); if (r.proceed) await ctl.completeUnit({ jobId: jobId!, unitId: "u3", actualUnits: 10 }); return r; },
+        ...["u4", "u5", "u6", "u7"].map((unitId) => async () => { const r = await ctl.beginUnit({ jobId: jobId!, unitId, maxUnits: 3 }); if (r.proceed) await ctl.completeUnit({ jobId: jobId!, unitId, actualUnits: 3 }); return r; }),
+        () => ctl.completeJob({ jobId: jobId!, candidateDigest: DIGEST_OK, reviewRequired: false }), () => ctl.completeJob({ jobId: jobId!, candidateDigest: DIGEST_OK, reviewRequired: false }),
+      ];
+      if (round % 3 === 0) actors.push(async () => { w.authority.epoch = 8; });
+      if (round % 2 === 0) actors.push(async () => { if (rand() < 0.5) w.store.forceFail(jobId!, "COMPILE_FAILED_LEGACY"); });
+      const scheduled = actors.map((fn) => ({ fn, at: between(rand, 0, 40) }));
+      await Promise.all(scheduled.map(async ({ fn, at }) => { await ticks(at); try { await fn(); } catch (error) { problems.push(`round ${round}: actor threw ${(error as Error).message.slice(0, 160)}`); } }));
+      w.authority.beforeAnswer = null;
+      await ctl.readJobStatus(P);
+      await ctl.readJobStatus(P);
+      const snapshot = w.ledger.snapshot();
+      for (const v of checkLedgerInvariants(snapshot)) problems.push(`round ${round}: ${v.invariant} ${v.detail}`);
+      const intent = Object.values(snapshot.intents)[0]!;
+      if (intent.settlement && Object.values(intent.units).some((u) => u.outcome === "open")) problems.push(`round ${round}: open unit on a settled job`);
+      const label = intent.heldCode ?? intent.failCode ?? (intent.cancelRequested ? "CANCELLED" : intent.candidateDigest ? "CANDIDATE" : "OPEN");
+      outcomes.set(label, (outcomes.get(label) ?? 0) + 1);
+    }
+    expect(problems).toEqual([]);
+    expect(outcomes.size).toBeGreaterThanOrEqual(3); // the interleavings really reached different endings
   });
 });

@@ -1,4 +1,5 @@
 import { CORPUS_MAX_DOCUMENTS } from "./compile-limits";
+import { type LedgerViolation, checkLedgerInvariants } from "./compile-job-v35-invariants";
 import { canonical, sha256 } from "./native-world-reduction-contract";
 import {
   CANONICAL_DOCUMENT_ID, type ApprovalBinding, type ApprovalRecord, type ApprovalRefusal, approvalTokenHash, bindingDigest, scopeDigestOf, verifyApprovalUse,
@@ -62,7 +63,8 @@ export type AuthorityPort = {
 export type LedgerEntry = { seq: number; logicalKey: string; kind: "reserve" | "incur" | "reservation_release" | "overage_incurred"; units: number; ref: string };
 /** `code` is the reply the winning completion gave; every later completion of the unit repeats it verbatim. */
 type UnitRecord = { maxUnits: number; actualUnits: number | null; code?: string; outcome: "open" | "accepted" | "discarded_revoked" | "discarded_cancelled" | "discarded_held" | "overrun" };
-export type Settlement = { acceptedUnits: number; incurredUnits: number; releasedUnits: number; overageUnits: number };
+/** `atSeq`: how long the ledger was when the job settled. Nothing that adds exposure may carry a later sequence number. */
+export type Settlement = { acceptedUnits: number; incurredUnits: number; releasedUnits: number; overageUnits: number; atSeq?: number };
 export type Intent = {
   logicalKey: string; principal: string; requestDigest: string; approvalTokenHash: string; binding: ApprovalBinding;
   workspaceKey: string; documentIds: string[]; acceptedUnits: number; capUnits: number;
@@ -81,12 +83,29 @@ export type LedgerPort = { transact<T>(fn: (state: LedgerState) => T): Promise<T
 
 export const emptyLedgerState = (): LedgerState => ({ approvals: {}, clientKeys: {}, intents: {}, jobOwner: {}, entries: [] });
 
-/** In-memory ledger: copy, run, commit only on success, so a throw inside `fn` leaves nothing behind. */
-export function createMemoryLedger(initial: LedgerState = emptyLedgerState()): LedgerPort & { snapshot(): LedgerState } {
+/** Thrown by the in-memory ledger for a transaction whose result would break a money invariant; nothing is committed. */
+export class LedgerInvariantError extends Error {
+  constructor(readonly violations: LedgerViolation[]) { super(`LEDGER_INVARIANT_VIOLATED: ${violations.map((v) => `${v.invariant} ${v.detail}`).join("; ")}`); }
+}
+
+/**
+ * In-memory ledger: copy, run, commit only on success, so a throw inside `fn` leaves nothing behind.
+ * It audits itself: a transaction whose result breaks a money invariant (compile-job-v35-invariants) is not
+ * committed and throws. `enforce: false` is for a test that builds a deliberately corrupt state.
+ */
+export function createMemoryLedger(initial: LedgerState = emptyLedgerState(), options: { enforce?: boolean } = {}): LedgerPort & { snapshot(): LedgerState; audit(): LedgerViolation[] } {
+  const enforce = options.enforce ?? true;
   let state = initial;
   return {
-    async transact(fn) { const draft = structuredClone(state); const result = fn(draft); state = draft; return result; },
+    async transact(fn) {
+      const draft = structuredClone(state);
+      const result = fn(draft);
+      if (enforce) { const violations = checkLedgerInvariants(draft); if (violations.length > 0) throw new LedgerInvariantError(violations); }
+      state = draft;
+      return result;
+    },
     snapshot: () => structuredClone(state),
+    audit: () => checkLedgerInvariants(state),
   };
 }
 
@@ -150,6 +169,19 @@ const openUnits = (intent: Intent) => Object.values(intent.units).filter((unit) 
 const reservedUnits = (state: LedgerState, key: string) => sum(state.entries.filter((e) => e.logicalKey === key && e.kind === "reserve").map((e) => e.units));
 const isUnits = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 1;
 
+/**
+ * Why this job may take on no more exposure (a new unit, a reserve), or null while it may. Always evaluated INSIDE the
+ * transaction that would add the exposure, on the row as that transaction sees it: a check made before an async wait
+ * says nothing about the job after it. A hold's own code is returned as is; a stopped job is JOB_NOT_RUNNING; a job
+ * that is settled and otherwise unflagged (the store completed it) is JOB_SETTLED.
+ */
+function closedReason(row: Intent): string | null {
+  if (row.heldCode) return row.heldCode;
+  if (row.cancelRequested || row.failCode || row.candidateDigest !== null) return "JOB_NOT_RUNNING";
+  if (row.settlement) return "JOB_SETTLED";
+  return null;
+}
+
 function push(state: LedgerState, logicalKey: string, kind: LedgerEntry["kind"], units: number, ref: string) {
   if (state.entries.some((e) => e.logicalKey === logicalKey && e.kind === kind && e.ref === ref)) return;
   state.entries.push({ seq: state.entries.length + 1, logicalKey, kind, units, ref });
@@ -166,7 +198,7 @@ function settle(state: LedgerState, key: string): Settlement | null {
   const overageUnits = Math.max(0, incurredUnits - acceptedUnits);
   if (releasedUnits > 0) push(state, key, "reservation_release", releasedUnits, `settle:${key}`);
   if (overageUnits > 0) push(state, key, "overage_incurred", overageUnits, `settle:${key}`);
-  intent.settlement = { acceptedUnits, incurredUnits, releasedUnits, overageUnits };
+  intent.settlement = { acceptedUnits, incurredUnits, releasedUnits, overageUnits, atSeq: state.entries.length };
   return intent.settlement;
 }
 
@@ -252,7 +284,8 @@ export function createJobAuthority(deps: { ledger: LedgerPort; store: JobStorePo
   async function hold(key: string, code: string): Promise<void> {
     const intent = await ledger.transact((s) => {
       const row = s.intents[key]!;
-      if (!row.heldCode && !row.failCode && !row.cancelRequested) row.heldCode = code;
+      // A job that already finished or settled keeps its outcome: a late revoke is not a hold on a delivered candidate.
+      if (!row.heldCode && !row.failCode && !row.cancelRequested && !row.settlement && row.candidateDigest === null) row.heldCode = code;
       return row;
     });
     if (intent.jobId && intent.heldCode === code) {
@@ -300,7 +333,7 @@ export function createJobAuthority(deps: { ledger: LedgerPort; store: JobStorePo
         if (access === "deny") { await hold(key, "COMPILE_SOURCE_AUTHORITY_REVOKED"); return view(key); }
         await ledger.transact((s) => {
           const row = s.intents[key]!;
-          if (row.step !== "begun") return;
+          if (row.step !== "begun" || closedReason(row)) return;
           if (row.acceptedUnits > row.capUnits) { row.heldCode = "COST_CAP_EXCEEDED"; return; }
           push(s, key, "reserve", row.acceptedUnits, `accept:${key}`);
           row.step = "reserved";
@@ -444,18 +477,26 @@ export function createJobAuthority(deps: { ledger: LedgerPort; store: JobStorePo
       if (epoch === null || access === "unavailable") return { proceed: false, code: "AUTHORITY_UNAVAILABLE" };
       if (epoch !== intent.binding.policyEpoch) { await hold(key, "POLICY_EPOCH_CHANGED"); return { proceed: false, code: "POLICY_EPOCH_CHANGED" }; }
       if (access === "deny") { await hold(key, "COMPILE_SOURCE_AUTHORITY_REVOKED"); return { proceed: false, code: "COMPILE_SOURCE_AUTHORITY_REVOKED" }; }
-      const decision = await ledger.transact((s) => {
+      /*
+        Compare-and-set on the job, in the SAME transaction that opens the unit. Everything above was read before
+        two awaits (the store, the permission check); a cancel, a hold, a legacy failure, a finished candidate or
+        a settlement may have landed since. Opening a unit is the only way exposure grows, so it is refused here,
+        with no state change, unless the job is still running.
+      */
+      const decision = await ledger.transact((s): { code: string; capped?: boolean } => {
         const row = s.intents[key]!;
+        const closed = closedReason(row);
+        if (closed) return { code: closed };
         // Racing first begins: the first one's max is the record, a different max is a mismatch, not a second yes.
         const recorded = unitOf(row, input.unitId);
-        if (recorded) return recorded.maxUnits === input.maxUnits ? "OK" : "UNIT_MAX_MISMATCH";
+        if (recorded) return { code: recorded.maxUnits !== input.maxUnits ? "UNIT_MAX_MISMATCH" : recorded.outcome !== "open" ? "UNIT_ALREADY_CLOSED" : "OK" };
         const committed = sum(Object.values(row.units).map((unit) => unit.actualUnits ?? unit.maxUnits));
-        if (committed + input.maxUnits > Math.min(row.acceptedUnits, row.capUnits)) { if (!row.heldCode) row.heldCode = "COST_CAP_EXCEEDED"; return "COST_CAP_EXCEEDED"; }
+        if (committed + input.maxUnits > Math.min(row.acceptedUnits, row.capUnits)) { row.heldCode = "COST_CAP_EXCEEDED"; return { code: "COST_CAP_EXCEEDED", capped: true }; }
         row.units[input.unitId] = { maxUnits: input.maxUnits, actualUnits: null, outcome: "open" };
-        return "OK";
+        return { code: "OK" };
       });
-      if (decision === "UNIT_MAX_MISMATCH") return { proceed: false, code: decision };
-      if (decision !== "OK") { await hold(key, decision); return { proceed: false, code: decision }; }
+      if (decision.capped) { await hold(key, decision.code); return { proceed: false, code: decision.code }; }
+      if (decision.code !== "OK") return { proceed: false, code: decision.code };
       if (state === "QUEUED") await store.advance({ workspaceKey: intent.workspaceKey, jobId: input.jobId, state: "structuring" });
       return { proceed: true, code: "OK" };
     },
@@ -492,6 +533,8 @@ export function createJobAuthority(deps: { ledger: LedgerPort; store: JobStorePo
         const row = s.intents[key]!;
         const current = unitOf(row, input.unitId);
         if (!current || current.outcome !== "open") return { won: false as const, unit: current ?? unit };
+        // An open unit on a settled job can only be a leftover of an older build: it is not charged here, nothing changes.
+        if (row.settlement) return { won: false as const, unit: current, code: "JOB_SETTLED" };
         const outcome: UnitRecord["outcome"] = row.cancelRequested ? "discarded_cancelled" : row.heldCode || row.failCode ? "discarded_held" : asObserved;
         const code = outcome === "accepted" ? "OK" : outcome === "discarded_cancelled" ? "JOB_CANCELLED" : outcome === "discarded_held" ? (row.heldCode ?? row.failCode ?? "JOB_NOT_RUNNING")
           : outcome === "overrun" ? "COST_CAP_EXCEEDED" : "COMPILE_SOURCE_AUTHORITY_REVOKED";
@@ -499,7 +542,7 @@ export function createJobAuthority(deps: { ledger: LedgerPort; store: JobStorePo
         push(s, key, "incur", input.actualUnits, `unit:${input.unitId}`);
         return { won: true as const, unit: row.units[input.unitId]! };
       });
-      if (!recorded.won) return unitReply(recorded.unit);
+      if (!recorded.won) return recorded.code ? { accepted: false, code: recorded.code } : unitReply(recorded.unit);
       if (recorded.unit.outcome === "discarded_revoked") await hold(key, epoch !== null && epoch !== intent.binding.policyEpoch ? "POLICY_EPOCH_CHANGED" : "COMPILE_SOURCE_AUTHORITY_REVOKED");
       else if (recorded.unit.outcome === "overrun") await hold(key, "COST_CAP_EXCEEDED");
       // Settlement waits for the job to stop: while it runs, every accepted unit is still part of the plan.
@@ -535,13 +578,16 @@ export function createJobAuthority(deps: { ledger: LedgerPort; store: JobStorePo
       // so a replay after a crash anywhere in here finishes the job.
       const building = await store.advance({ workspaceKey: intent.workspaceKey, jobId: input.jobId, state: "building_world", candidateManifestDigest: input.candidateDigest });
       if (!building.ok) return view(key, building.code, true);
-      const recorded = await ledger.transact((s) => {
+      // The checks above were made before two awaits; the candidate is recorded only if they still hold in this transaction.
+      const recorded = await ledger.transact((s): string => {
         const row = s.intents[key]!;
-        if (row.candidateDigest !== null && row.candidateDigest !== input.candidateDigest) return false;
+        if (row.candidateDigest !== null) return row.candidateDigest === input.candidateDigest ? "OK" : "CANDIDATE_DIGEST_CONFLICT";
+        if (row.heldCode || row.cancelRequested || row.failCode) return "JOB_NOT_RUNNING";
+        if (openUnits(row).length > 0) return "UNITS_OPEN";
         row.candidateDigest = input.candidateDigest;
-        return true;
+        return "OK";
       });
-      if (!recorded) return view(key, "CANDIDATE_DIGEST_CONFLICT");
+      if (recorded !== "OK") return view(key, recorded, recorded === "UNITS_OPEN");
       const finished = await store.advance({ workspaceKey: intent.workspaceKey, jobId: input.jobId, state: input.reviewRequired ? "review_required" : "ready", candidateManifestDigest: input.candidateDigest });
       if (!finished.ok) return view(key, finished.code, true);
       return view(key);
