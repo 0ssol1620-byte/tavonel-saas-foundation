@@ -15,6 +15,7 @@ import {
   issueRefreshToken,
   cohortRefusalStatus,
   keyNameFor,
+  cimdSource,
   prefetchCimdClient,
   remoteMcpCorsHeaders,
   remoteMcpRefreshEnabled,
@@ -75,7 +76,8 @@ async function exchange(request: Request): Promise<Response> {
   // falls through and the read-only check below cannot open it (invalid_grant).
   if (isAgentTokenRequest(form)) return answerAgentToken(form, key, requestOrigin(request));
   // P2: an https client id is read from its metadata document first (a no-op unless TAVONEL_REMOTE_MCP_CIMD_ENABLED); a client the document cannot vouch for is invalid_client, like an unregistered one.
-  const cimdRefusal = await prefetchCimdClient(form.get("client_id"));
+  const cimdRefusal = await prefetchCimdClient(form.get("client_id"), process.env, cimdSource(request));
+  if (cimdRefusal === "CIMD_RATE_LIMITED" || cimdRefusal === "CIMD_BUSY") return oauthError(429, "temporarily_unavailable", "Too many client metadata lookups; retry shortly.");
   if (cimdRefusal) return oauthError(401, "invalid_client", "The client metadata document could not be used.");
   const refreshing = remoteMcpRefreshEnabled() && form.get("grant_type") === "refresh_token";
   const checked = refreshing ? checkRefreshRequest(form, key) : checkTokenRequest(form, key, requestOrigin(request));

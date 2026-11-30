@@ -9,6 +9,7 @@ import {
   cohortRefusalStatus,
   denialRedirect,
   issueAuthorizationCode,
+  cimdSource,
   prefetchCimdClient,
   remoteMcpCohortRefusal,
   remoteMcpEnabled,
@@ -55,7 +56,7 @@ export async function POST(request: Request) {
   // Flag off, it is not this server's resource and the check below refuses it (invalid_target), as before.
   if (agentOAuthEnabled() && isAgentResource(parameters.resource, origin)) return answerAgentAuthorization(request, body, parameters, key, origin);
   // P2: an https client id is read from its metadata document first (a no-op unless TAVONEL_REMOTE_MCP_CIMD_ENABLED).
-  await prefetchCimdClient(parameters.client_id);
+  await prefetchCimdClient(parameters.client_id, process.env, cimdSource(request));
   const checked = checkAuthorizationRequest(parameters, key, origin);
   if (!checked.ok) {
     return checked.redirectTo === null

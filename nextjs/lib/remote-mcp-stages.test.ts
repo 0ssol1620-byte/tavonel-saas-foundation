@@ -30,7 +30,7 @@ const hoisted = vi.hoisted(() => ({
   owners: new Map<string, Set<string>>(),
   models: new Map<string, unknown>(),
   active: "",
-  calls: [] as Array<{ kind: string; url: string }>,
+  calls: [] as Array<{ kind: string; url: string; auth: string | null }>,
   rateLimit: false,
 }));
 const mocks = vi.hoisted(() => ({ authenticateKey: vi.fn(), toolCall: vi.fn(async () => null), timing: vi.fn(async () => "not_recorded") }));
@@ -42,7 +42,7 @@ vi.mock("@/lib/developer-store", async (importOriginal) => ({ ...(await importOr
 const workspaceOf = (request: Request) => (request.headers.get("authorization") ?? "").includes("_b") ? B : A;
 vi.mock("../app/api/v1/collections/route", () => ({
   GET: async (request: Request) => {
-    hoisted.calls.push({ kind: "list", url: request.url });
+    hoisted.calls.push({ kind: "list", url: request.url, auth: request.headers.get("authorization") });
     if (hoisted.rateLimit) return Response.json({ code: "API_RATE_LIMITED" }, { status: 429 });
     return Response.json({ code: "COLLECTIONS_LISTED", collections: [...(hoisted.owners.get(workspaceOf(request)) ?? [])].map((collectionId) => ({ collectionId })), page: {} });
   },
@@ -50,7 +50,7 @@ vi.mock("../app/api/v1/collections/route", () => ({
 vi.mock("../app/api/v1/world/[id]/route", () => ({
   GET: async (request: Request, context: { params: Promise<{ id: string }> }) => {
     const { id } = await context.params;
-    hoisted.calls.push({ kind: "world", url: request.url });
+    hoisted.calls.push({ kind: "world", url: request.url, auth: request.headers.get("authorization") });
     if (hoisted.rateLimit) return Response.json({ code: "API_RATE_LIMITED" }, { status: 429 });
     if (!hoisted.owners.get(workspaceOf(request))?.has(id)) return Response.json({ code: "WORLD_NOT_FOUND" }, { status: 404 });
     const manifest = new URL(request.url).searchParams.get("manifest") ?? hoisted.active;
@@ -61,7 +61,7 @@ vi.mock("../app/api/v1/world/[id]/route", () => ({
 vi.mock("../app/api/v1/world/[id]/[lens]/route", () => ({
   GET: async (request: Request) => {
     const url = new URL(request.url);
-    hoisted.calls.push({ kind: "lens", url: request.url });
+    hoisted.calls.push({ kind: "lens", url: request.url, auth: request.headers.get("authorization") });
     const knownAt = url.searchParams.get("known_at") ?? "";
     if (!hoisted.owners.get(workspaceOf(request))?.has(url.pathname.split("/")[4] ?? "")) return Response.json({ code: "WORLD_NOT_FOUND" }, { status: 404 });
     if (knownAt < "2026-01-01") return Response.json({ code: "KNOWN_AT_BEFORE_FIRST_ACTIVATION" }, { status: 404 });
@@ -435,6 +435,53 @@ describe("TAVONEL_REMOTE_MCP_STAGE2_TOOLS: list, scopes, auth", () => {
       const outcome = await tool(name, args, "tvnl_live_b");
       expect(errorText(outcome), name).toMatch(/^API_ERROR_404/);
       expect(JSON.stringify(outcome.body), name).not.toMatch(/Acme|Widget|Gadget/);
+    }
+  });
+});
+
+describe("stage-2 tools are bound to the caller's workspace (cross-tenant)", () => {
+  beforeEach(() => { vi.stubEnv("TAVONEL_REMOTE_MCP_STAGE2_TOOLS", "true"); });
+  const WORLD_B = `collection-${"b".repeat(32)}`;
+  const argsFor = (name: string, world: string): Json =>
+    name === "get_revision_diff" ? { world_id: world, from: D1, to: D2 }
+      : name === "compare_vintages" ? { world_id: world, known_at_from: "2026-02-01T00:00:00Z", known_at_to: "2026-08-01T00:00:00Z" }
+      : name === "explore_graph" ? { world_id: world, object_id: O1 } : { world_id: world };
+
+  it("workspace A's token never reads workspace B's World, whatever the arguments name, and every request carries A's own bearer", async () => {
+    hoisted.owners.set(B, new Set([WORLD_B]));
+    hoisted.models.set(D3, model(D3, { objects: [object(O1, "BETA-SECRET-LABEL")], relations: [] }));
+    for (const name of STAGE2) {
+      const outcome = await tool(name, argsFor(name, WORLD_B), "tvnl_live_a");
+      expect(errorText(outcome), name).toMatch(/^API_ERROR_404/);
+      expect(JSON.stringify(outcome.body), name).not.toContain("BETA-SECRET");
+      // Extra arguments that try to name a tenant are refused as unknown arguments, before any request.
+      hoisted.calls = [];
+      for (const extra of [{ workspace: B }, { workspace_key: B }, { workspaceKey: B }, { tenant: B }]) {
+        expect(errorText(await tool(name, { ...argsFor(name, WORLD), ...extra }, "tvnl_live_a")), name).toMatch(/^INPUT_INVALID/);
+      }
+      expect(hoisted.calls, name).toEqual([]);
+    }
+    // And the reverse: B's token on A's World.
+    for (const name of STAGE2) expect(errorText(await tool(name, argsFor(name, WORLD), "tvnl_live_b")), name).toMatch(/^API_ERROR_404/);
+    // The dispatched requests are the callers' own: nothing was ever sent with another workspace's bearer.
+    hoisted.calls = [];
+    await tool("get_world_context", { world_id: WORLD }, "tvnl_live_a");
+    await tool("get_world_context", { world_id: WORLD_B }, "tvnl_live_b");
+    expect(hoisted.calls.map((entry) => entry.auth)).toEqual(["Bearer tvnl_live_a", "Bearer tvnl_live_b"]);
+  });
+
+  it("a cursor minted for workspace A does not open for workspace B even on a World both hold, and A's does not open on B's World", async () => {
+    hoisted.owners.set(B, new Set([WORLD]));
+    const cursors: Record<string, string> = {};
+    for (const name of ["explore_graph", "query_facts"]) {
+      const args = name === "explore_graph" ? { world_id: WORLD, object_id: O1, hops: 2, limit: 1 } : { world_id: WORLD, limit: 1 };
+      const first = (await tool(name, args, "tvnl_live_a")).result.structuredContent as Json;
+      expect(typeof first.next_cursor, name).toBe("string");
+      cursors[name] = first.next_cursor as string;
+      // Control: the same cursor opens for A.
+      expect((await tool(name, { ...args, cursor: cursors[name] }, "tvnl_live_a")).result.isError, name).toBe(false);
+      // The same bytes under B's token, same World, same arguments: not B's cursor.
+      expect(errorText(await tool(name, { ...args, cursor: cursors[name] }, "tvnl_live_b")), name).toMatch(/^INPUT_INVALID/);
     }
   });
 });

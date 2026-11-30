@@ -1,4 +1,6 @@
 import dns from "node:dns";
+import { EventEmitter } from "node:events";
+import https from "node:https";
 import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -32,7 +34,12 @@ import {
   remoteMcpSealingKey,
 } from "./remote-mcp";
 import {
+  CIMD_GLOBAL_PER_MINUTE,
   CIMD_MAX_BYTES,
+  CIMD_MAX_CONCURRENT,
+  CIMD_PER_SOURCE_PER_MINUTE,
+  CIMD_TOTAL_MS,
+  cimdInflight,
   fetchCimdDocument,
   isPublicAddress,
   parseCimdClientId,
@@ -346,5 +353,132 @@ describe("CORS for browser-based MCP clients", () => {
     const responses = [await asOptions(), await prOptions(), registerOptions(), tokenOptions(), await asMetadata(new Request(`${ORIGIN}/x`))];
     expect(responses.map((response) => response.status)).toEqual([404, 404, 404, 404, 404]);
     for (const response of responses) expect(response.headers.get("access-control-allow-origin")).toBeNull();
+  });
+});
+
+/* ===== review r1 notes N1-N3: total deadline, abuse bounds, address ranges ===== */
+
+describe("N1: one total deadline over connect, headers and body", () => {
+  const fakeRequest = () => Object.assign(new EventEmitter(), { end: vi.fn(), destroy: vi.fn() });
+  it("the production fetch hands the request a total-time AbortSignal beside its idle timeout, and an abort is CIMD_TIMEOUT", async () => {
+    const request = fakeRequest();
+    let options: { signal?: AbortSignal; timeout?: number } = {};
+    vi.spyOn(https, "request").mockImplementation(((opts: typeof options) => { options = opts; return request; }) as never);
+    const pending = fetchCimdDocument(new URL("https://client.example/client.json"));
+    expect(options.signal).toBeInstanceOf(AbortSignal);
+    expect(options.signal!.aborted).toBe(false);
+    expect(CIMD_TOTAL_MS).toBe(5_000);
+    expect(options.timeout).toBeLessThanOrEqual(5_000);
+    request.emit("error", Object.assign(new Error("aborted"), { name: "AbortError" }));
+    await expect(pending).rejects.toThrow("CIMD_TIMEOUT");
+  });
+  it("a server that drips bytes forever is answered CIMD_TIMEOUT at the deadline whatever its idle behaviour", async () => {
+    const drip: CimdFetch = () => new Promise(() => { /* never settles: each byte would reset an idle timer */ });
+    expect(await resolveWith(CID, drip, { timeoutMs: 25 })).toEqual({ ok: false, code: "CIMD_TIMEOUT" });
+    expect(cimdInflight()).toBe(0);
+  });
+});
+
+describe("N2: the unauthenticated outbound fetch is bounded", () => {
+  const idOf = (n: number) => `https://client.example/c${n}.json`;
+  const docFor = (url: URL) => JSON.stringify({ client_id: url.href, client_name: "n", redirect_uris: [REDIRECT] });
+  const okFetch: CimdFetch & { calls: string[] } = Object.assign((async (url: URL) => { okFetch.calls.push(url.href); return { status: 200, contentType: "application/json", body: docFor(url) }; }) as CimdFetch, { calls: [] as string[] });
+  const ask = (n: number, source: string, fetchDocument: CimdFetch = okFetch, now?: () => number) =>
+    resolveCimdClient(idOf(n), { acceptable, clean, fetchDocument, source, ...(now ? { now } : {}) });
+  beforeEach(() => { okFetch.calls.length = 0; });
+
+  it("many callers asking for one client id share one in-flight fetch", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const slow: CimdFetch & { n: number } = Object.assign((async (url: URL) => { slow.n += 1; await gate; return { status: 200, contentType: "application/json", body: docFor(url) }; }) as CimdFetch, { n: 0 });
+    const all = [ask(1, "a", slow), ask(1, "b", slow), ask(1, "c", slow)];
+    expect(cimdInflight()).toBe(1);
+    release();
+    const results = await Promise.all(all);
+    expect(slow.n).toBe(1);
+    expect(results.every((result) => result.ok)).toBe(true);
+    expect(cimdInflight()).toBe(0);
+  });
+
+  it("at most CIMD_MAX_CONCURRENT distinct fetches run at once; the next is CIMD_BUSY and nothing is cached for it", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const slow: CimdFetch = async (url) => { await gate; return { status: 200, contentType: "application/json", body: docFor(url) }; };
+    const running = Array.from({ length: CIMD_MAX_CONCURRENT }, (_, index) => ask(index, `s${index}`, slow));
+    expect(await ask(99, "other", okFetch)).toEqual({ ok: false, code: "CIMD_BUSY" });
+    expect(okFetch.calls).toEqual([]);
+    release();
+    await Promise.all(running);
+    expect((await ask(99, "other", okFetch)).ok).toBe(true);
+  });
+
+  it("one caller gets CIMD_PER_SOURCE_PER_MINUTE fetches a minute, another caller is unaffected, and the window slides", async () => {
+    let at = 5_000_000;
+    for (let n = 0; n < CIMD_PER_SOURCE_PER_MINUTE; n += 1) expect((await ask(n, "same", okFetch, () => at)).ok, String(n)).toBe(true);
+    expect(await ask(50, "same", okFetch, () => at)).toEqual({ ok: false, code: "CIMD_RATE_LIMITED" });
+    expect((await ask(51, "different", okFetch, () => at)).ok).toBe(true);
+    // A cached client id costs nothing even when the caller is over its budget.
+    expect((await ask(0, "same", okFetch, () => at)).ok).toBe(true);
+    at += 61_000;
+    expect((await ask(50, "same", okFetch, () => at)).ok).toBe(true);
+  });
+
+  it("the instance as a whole is held to CIMD_GLOBAL_PER_MINUTE however many callers share it", async () => {
+    const at = 9_000_000;
+    let refused = 0;
+    for (let n = 0; n < CIMD_GLOBAL_PER_MINUTE + 5; n += 1) {
+      const result = await ask(1000 + n, `caller-${n}`, okFetch, () => at);
+      if (!result.ok && result.code === "CIMD_RATE_LIMITED") refused += 1;
+    }
+    expect(refused).toBe(5);
+    expect(okFetch.calls).toHaveLength(CIMD_GLOBAL_PER_MINUTE);
+  });
+
+  it("a failing document is negative-cached for 30 s, so a flood of one bad client id costs one fetch", async () => {
+    const bad = Object.assign((async () => { bad.n += 1; return { status: 500, contentType: null, body: "" }; }) as CimdFetch, { n: 0 });
+    const at = 1_000_000;
+    for (let i = 0; i < 20; i += 1) await ask(7, `flood-${i}`, bad, () => at + i);
+    expect(bad.n).toBe(1);
+  });
+});
+
+describe("N3: every non-public range is refused, including the ones that embed an IPv4 address", () => {
+  const refused: Array<[string, string[]]> = [
+    ["0.0.0.0/8 this network", ["0.0.0.0", "0.1.2.3"]],
+    ["10.0.0.0/8", ["10.0.0.1", "10.255.255.255"]],
+    ["100.64.0.0/10 CGNAT", ["100.64.0.1", "100.127.255.254"]],
+    ["127.0.0.0/8", ["127.0.0.1", "127.1.2.3"]],
+    ["169.254.0.0/16 link-local and metadata", ["169.254.0.1", "169.254.169.254"]],
+    ["172.16.0.0/12", ["172.16.0.1", "172.31.255.255"]],
+    ["192.0.0.0/24 IETF protocol", ["192.0.0.1", "192.0.0.170"]],
+    ["192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24 documentation", ["192.0.2.1", "198.51.100.1", "203.0.113.1"]],
+    ["192.88.99.0/24 6to4 relay, 192.31.196/24, 192.52.193/24, 192.175.48/24", ["192.88.99.1", "192.31.196.1", "192.52.193.1", "192.175.48.1"]],
+    ["192.168.0.0/16", ["192.168.0.1", "192.168.255.254"]],
+    ["198.18.0.0/15 benchmarking", ["198.18.0.1", "198.19.255.254"]],
+    ["224.0.0.0/4 multicast", ["224.0.0.1", "239.255.255.255"]],
+    ["240.0.0.0/4 reserved and broadcast", ["240.0.0.1", "255.255.255.254", "255.255.255.255"]],
+    ["::/128 and ::1/128", ["::", "::1", "0:0:0:0:0:0:0:1"]],
+    ["::/96 IPv4-compatible embedding a private v4", ["::a00:1", "::7f00:1", "::c0a8:1", "::a9fe:a9fe"]],
+    ["::ffff:0:0/96 IPv4-mapped, private or odd spellings", ["::ffff:10.0.0.1", "::ffff:127.0.0.1", "::ffff:a9fe:a9fe", "0:0:0:0:0:ffff:7f00:1", "::ffff:0:0"]],
+    ["fc00::/7 unique-local", ["fc00::1", "fd00::1", "fdff:ffff::1"]],
+    ["fe80::/10 link-local", ["fe80::1", "febf::1"]],
+    ["fec0::/10 site-local", ["fec0::1", "feff::1"]],
+    ["ff00::/8 multicast", ["ff02::1", "ff0e::1"]],
+    ["64:ff9b::/96 NAT64 embedding a private v4", ["64:ff9b::a00:1", "64:ff9b::7f00:1", "64:ff9b::a9fe:a9fe", "64:ff9b::808:808"]],
+    ["64:ff9b:1::/48 local-use NAT64", ["64:ff9b:1::1", "64:ff9b:1:0:0:0:a00:1"]],
+    ["2002::/16 6to4 embedding a private v4", ["2002:0a00:0001::", "2002:7f00:0001::1", "2002:c0a8:0001::1", "2002:a9fe:a9fe::1", "2002:0808:0808::1"]],
+    ["2001::/32 Teredo", ["2001:0:4136:e378:8000:63bf:3fff:fdd2", "2001::1"]],
+    ["2001:2::/48 benchmarking, 2001:10::/28 and 2001:20::/28 ORCHID", ["2001:2::1", "2001:10::1", "2001:20::1", "2001:2f:ffff::1"]],
+    ["2001:db8::/32 and 3fff::/20 documentation", ["2001:db8::1", "2001:db8:ffff::1", "3fff::1", "3fff:fff::1"]],
+    ["100::/64 discard", ["100::1", "100::ffff"]],
+    ["5f00::/16 SRv6", ["5f00::1"]],
+  ];
+  for (const [label, addresses] of refused) {
+    it(`refuses ${label}`, () => { for (const address of addresses) expect(isPublicAddress(address), address).toBe(false); });
+  }
+  it("still admits ordinary public addresses, so the list is not a blanket refusal", () => {
+    for (const address of ["1.1.1.1", "8.8.8.8", "93.184.216.34", "100.63.255.255", "100.128.0.1", "172.15.255.255", "172.32.0.1", "192.0.1.1", "192.169.0.1", "198.17.255.255", "198.20.0.1", "223.255.255.255", "2606:4700:4700::1111", "2a00:1450:4001::1", "2001:4860:4860::8888", "2001:1::1", "2003::1"]) {
+      expect(isPublicAddress(address), address).toBe(true);
+    }
   });
 });

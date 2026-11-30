@@ -411,9 +411,12 @@ export function redirectMatches(registered: readonly string[], requested: string
  * id, so openClient can read it from the cache. A no-op for a sealed client id, and for every client id
  * while TAVONEL_REMOTE_MCP_CIMD_ENABLED is off. Returns the refusal code, or null.
  */
-export async function prefetchCimdClient(clientId: unknown, env: Env = process.env): Promise<CimdFailure | null> {
+/** The caller bucket for the CIMD fetch limiter: a hash of the first forwarded address (the edge sets it), never the address itself. */
+export const cimdSource = (request: Request) => createHash("sha256").update(`cimd-${(request.headers.get("x-forwarded-for") ?? "").split(",")[0]!.trim()}`).digest("hex").slice(0, 16);
+
+export async function prefetchCimdClient(clientId: unknown, env: Env = process.env, source?: string): Promise<CimdFailure | null> {
   if (!remoteMcpCimdEnabled(env) || parseCimdClientId(clientId) === null) return null;
-  const resolved = await resolveCimdClient(clientId as string, { acceptable: acceptableRedirectUri, clean: clientName });
+  const resolved = await resolveCimdClient(clientId as string, { acceptable: acceptableRedirectUri, clean: clientName, source });
   return resolved.ok ? null : resolved.code;
 }
 
