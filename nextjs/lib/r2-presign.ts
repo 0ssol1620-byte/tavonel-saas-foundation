@@ -100,6 +100,27 @@ export function presignWorkspaceSanitizedPdfGet(
   return presignWorkspaceGet(env, input, assertWorkspaceSanitizedPdfKey);
 }
 
+/**
+ * The one object a large-intake plan may read: `<staging|quarantine>/<workspace>/<document>/source`,
+ * inside the caller's own workspace. WO-LI-1; read-only (a GET), and nothing else in the product
+ * calls it. The key is rebuilt from its three parts and compared, never prefix-matched.
+ */
+export function assertWorkspaceLargeIntakeSourceKey(bucket: string, workspaceId: string, key: string) {
+  if (bucket !== FOUNDATION_R2_BUCKET) return "BUCKET_NOT_FOUNDATION";
+  const [area, workspace, documentId, leaf, ...rest] = key.split("/");
+  if (rest.length > 0 || leaf !== "source" || (area !== "staging" && area !== "quarantine")) return "KEY_NOT_LARGE_INTAKE_SOURCE";
+  if (workspace !== workspaceId) return "KEY_OUTSIDE_WORKSPACE";
+  if (!documentId || !/^[A-Za-z0-9_-]{1,80}$/.test(documentId) || key !== `${area}/${workspace}/${documentId}/source`) return "KEY_NOT_QUALIFIED";
+  return null;
+}
+
+export function presignWorkspaceLargeIntakeSourceGet(
+  env: R2SignerEnv,
+  input: { workspaceId: string; key: string; expiresInSeconds: number; now?: Date },
+) {
+  return presignWorkspaceGet(env, input, assertWorkspaceLargeIntakeSourceKey);
+}
+
 export function presignWorkspaceProgressGet(
   env: R2SignerEnv,
   {

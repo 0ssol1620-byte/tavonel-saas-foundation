@@ -3705,6 +3705,13 @@ export const AFFECTED_GROUPS = Object.freeze([
   // route or worker yet, so unit-only. Its test imports operations-p0 and the intake ceiling to hold the client's restated policy to the server's.
   affectedGroup('intake-split-plan', /^nextjs\/lib\/intake\/split-plan(?:\.test)?\.ts$/,
     { unitFiles: ['lib/intake/split-plan.test.ts', 'lib/operations-p0.test.ts', 'lib/intake-ceiling-cross-tree.test.ts'] }),
+  // WO-LI-1 (large intake, phase 1): server-side page counting, plan, quote and the run skeleton, all behind TAVONEL_LARGE_INTAKE_PLAN_ENABLED
+  // (default OFF). Unit-only: the three /api/intake routes are thin wrappers over handlers.ts, which the suites below drive with injected
+  // dependencies; route-classification pins each route file; the split-plan and operations-p0 suites hold the shared planner to the policy.
+  affectedGroup('large-intake', /^nextjs\/(?:lib\/large-intake\/[a-z-]+(?:\.test)?\.ts|app\/api\/intake\/(?:plan|runs|runs\/\[id\])\/route\.ts)$/,
+    { unitFiles: ['lib/large-intake/handlers.test.ts', 'lib/large-intake/pdf-probe.test.ts', 'lib/large-intake/plan.test.ts', 'lib/large-intake/quote.test.ts',
+      'lib/large-intake/run-state.test.ts', 'lib/large-intake/store-and-reader.test.ts', 'lib/large-intake/upload-limits.test.ts',
+      'lib/route-classification.test.ts', 'lib/intake/split-plan.test.ts'] }),
   // Ordinary Home landing: the thirty exact paths above select ten direct suites and one browser suite, which runs only in
   // projects 1440, 390, 360 and reduced-motion of the shared map.
   affectedGroup('home-landing', new RegExp(`^nextjs/(?:${HOME_AFFECTED_PATHS.map(path => path.replaceAll('.', '\\.')).join('|')})$`),
