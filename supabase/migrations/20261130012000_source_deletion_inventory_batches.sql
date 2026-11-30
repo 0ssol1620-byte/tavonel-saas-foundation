@@ -377,11 +377,17 @@ $$;
 -- exhausted marker instead and answers 'exhausted': from then on nothing is recorded or sealed for
 -- this deletion by the worker, and source_deletion_inventory_state says so. Idempotent: a worker
 -- that read an older generation than the current one gets 'replayed' and the current numbers.
+--
+-- p_terminal is for a refusal that retrying can never fix (the source is over the object or byte
+-- bound, one object is over 64 MiB, a key is outside the deletion's scope): the exhausted marker is
+-- written at once instead of after four more scans, with the cause in restart_code, and the owner is
+-- told it cannot be deleted automatically and why.
 
 create function public.restart_source_deletion_inventory(
   p_deletion_id text,
   p_expected_generation integer,
-  p_code text
+  p_code text,
+  p_terminal boolean default false
 ) returns jsonb
 language plpgsql
 security definer
@@ -393,7 +399,8 @@ declare
 begin
   if p_deletion_id is null or p_deletion_id !~ '^sha256:[a-f0-9]{64}$'
      or p_expected_generation is null or p_expected_generation not between 0 and 5
-     or p_code is null or p_code !~ '^[A-Z0-9_]{1,80}$' then
+     or p_code is null or p_code !~ '^[A-Z0-9_]{1,80}$'
+     or p_terminal is null then
     raise exception 'SOURCE_DELETION_INVENTORY_INVALID';
   end if;
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_deletion_id, 0));
@@ -416,7 +423,7 @@ begin
       'generation', v_generation, 'notBefore', v_scan.not_before);
   end if;
 
-  if v_generation = 4 then
+  if v_generation = 4 or p_terminal then
     insert into public.source_deletion_inventory_scans
       (deletion_id, generation, restart_code, not_before, exhausted)
     values (p_deletion_id, 5, p_code, pg_catalog.clock_timestamp(), true)
@@ -621,15 +628,28 @@ begin
    where f.deletion_id = v_tombstone.deletion_id and f.stage = 'inventory'
    order by f.recorded_at desc, f.failure_id desc
    limit 1;
+  -- The cause: the exhausted marker's own code when the scan was ended, else the last failure.
+  v_code := case when coalesce(v_scan.exhausted, false) then v_scan.restart_code else v_code end;
   v_state := case
     when coalesce(v_scan.exhausted, false)
       or v_code in ('SOURCE_INVENTORY_OBJECT_TOO_LARGE', 'SOURCE_INVENTORY_OBJECT_LIMIT',
-                    'SOURCE_INVENTORY_TOTAL_TOO_LARGE', 'SOURCE_INVENTORY_RESCAN_EXHAUSTED') then 'needs_operator'
+                    'SOURCE_INVENTORY_TOTAL_TOO_LARGE', 'SOURCE_INVENTORY_WORLD_LIMIT',
+                    'SOURCE_INVENTORY_OBJECT_OUT_OF_SCOPE', 'SOURCE_INVENTORY_SCOPE_INVALID',
+                    'SOURCE_INVENTORY_LIST_INVALID', 'SOURCE_INVENTORY_RESCAN_EXHAUSTED') then 'needs_operator'
     when v_generation > 0 then 'rescanning'
     when v_batches > 0 then 'inventorying'
     else null end;
   if v_state is null then return null; end if;
-  return pg_catalog.jsonb_build_object('state', v_state, 'rescans', least(v_generation, 4),
+  -- Only a needs_operator state carries a reason: too_large is "too large to delete automatically".
+  return pg_catalog.jsonb_build_object('state', v_state,
+    'reason', case when v_state <> 'needs_operator' then null
+      when v_code in ('SOURCE_INVENTORY_OBJECT_TOO_LARGE', 'SOURCE_INVENTORY_OBJECT_LIMIT',
+                      'SOURCE_INVENTORY_TOTAL_TOO_LARGE') then 'too_large'
+      when v_code in ('SOURCE_INVENTORY_CHANGED_DURING_SCAN', 'SOURCE_INVENTORY_LIST_CHANGED',
+                      'SOURCE_INVENTORY_CURSOR_INVALID', 'SOURCE_INVENTORY_RESCAN_EXHAUSTED') then 'listing_changing'
+      else 'other' end,
+    'rescans', (select pg_catalog.count(*) from public.source_deletion_inventory_scans s
+                 where s.deletion_id = v_tombstone.deletion_id and not s.exhausted),
     'batches', v_batches, 'objects', v_objects);
 end;
 $$;
@@ -637,13 +657,13 @@ $$;
 revoke all on function public.source_deletion_inventory_batch_gate(text),
   public.source_deletion_inventory_progress(text),
   public.record_source_deletion_inventory_batch(text, integer, integer, jsonb, text, text, text, jsonb),
-  public.restart_source_deletion_inventory(text, integer, text),
+  public.restart_source_deletion_inventory(text, integer, text, boolean),
   public.finalize_source_deletion_inventory_batches(text, integer, integer, integer, text, jsonb),
   public.source_deletion_inventory_state(text, uuid)
   from public, anon, authenticated, service_role;
 grant execute on function public.source_deletion_inventory_progress(text),
   public.record_source_deletion_inventory_batch(text, integer, integer, jsonb, text, text, text, jsonb),
-  public.restart_source_deletion_inventory(text, integer, text),
+  public.restart_source_deletion_inventory(text, integer, text, boolean),
   public.finalize_source_deletion_inventory_batches(text, integer, integer, integer, text, jsonb),
   public.source_deletion_inventory_state(text, uuid)
   to service_role;

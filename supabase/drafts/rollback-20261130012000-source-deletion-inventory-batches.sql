@@ -32,7 +32,7 @@ $$;
 
 drop function public.source_deletion_inventory_state(text, uuid);
 drop function public.finalize_source_deletion_inventory_batches(text, integer, integer, integer, text, jsonb);
-drop function public.restart_source_deletion_inventory(text, integer, text);
+drop function public.restart_source_deletion_inventory(text, integer, text, boolean);
 drop function public.record_source_deletion_inventory_batch(text, integer, integer, jsonb, text, text, text, jsonb);
 drop function public.source_deletion_inventory_progress(text);
 drop function public.source_deletion_inventory_batch_gate(text);

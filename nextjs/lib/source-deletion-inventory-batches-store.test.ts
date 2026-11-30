@@ -6,6 +6,7 @@ vi.mock("./supabase-admin", () => ({ supabaseAdminRequest: request, readSupabase
 import {
   finalizeSourceDeletionInventoryBatches,
   readSourceDeletionInventoryProgress,
+  restartSourceDeletionInventory,
   recordSourceDeletionInventoryBatch,
   type SourceDeletionInventoryBatch,
 } from "./source-deletion-inventory-store";
@@ -67,6 +68,28 @@ describe("batched inventory store (WO-LI-3)", () => {
     await expect(recordSourceDeletionInventoryBatch(batch)).resolves.toEqual({ ok: false, code: "SOURCE_INVENTORY_BATCH_INVALID" });
     request.mockResolvedValueOnce(new Response("{}", { status: 400 }));
     await expect(recordSourceDeletionInventoryBatch(batch)).resolves.toEqual({ ok: false, code: "SOURCE_INVENTORY_STORE_FAILED" });
+  });
+
+  it("restarts a scan, or ends it at once for a structural refusal, and reads the answer strictly", async () => {
+    request.mockResolvedValueOnce(Response.json({ status: "restarted", generation: 1, notBefore: "2026-11-30T12:10:00Z" }));
+    await expect(restartSourceDeletionInventory(sha("a"), 0, "SOURCE_INVENTORY_CHANGED_DURING_SCAN"))
+      .resolves.toEqual({ ok: true, status: "restarted", generation: 1, notBefore: "2026-11-30T12:10:00Z" });
+    expect(JSON.parse(request.mock.calls[0]![2].body)).toEqual({
+      p_deletion_id: sha("a"), p_expected_generation: 0, p_code: "SOURCE_INVENTORY_CHANGED_DURING_SCAN", p_terminal: false });
+
+    request.mockResolvedValueOnce(Response.json({ status: "exhausted", generation: 5, notBefore: "2026-11-30T12:00:00Z" }));
+    await expect(restartSourceDeletionInventory(sha("a"), 0, "SOURCE_INVENTORY_OBJECT_LIMIT", true))
+      .resolves.toMatchObject({ ok: true, status: "exhausted", generation: 5 });
+    expect(JSON.parse(request.mock.calls[1]![2].body)).toMatchObject({ p_terminal: true, p_code: "SOURCE_INVENTORY_OBJECT_LIMIT" });
+
+    // A restart that claims generation 5, or an exhausted answer for another generation, is not believed.
+    request.mockResolvedValueOnce(Response.json({ status: "restarted", generation: 5, notBefore: "2026-11-30T12:10:00Z" }));
+    await expect(restartSourceDeletionInventory(sha("a"), 0, "SOURCE_INVENTORY_LIST_CHANGED"))
+      .resolves.toEqual({ ok: false, code: "SOURCE_INVENTORY_RESTART_INVALID" });
+    request.mockResolvedValueOnce(Response.json({ status: "exhausted", generation: 2, notBefore: null }));
+    await expect(restartSourceDeletionInventory(sha("a"), 0, "SOURCE_INVENTORY_LIST_CHANGED"))
+      .resolves.toEqual({ ok: false, code: "SOURCE_INVENTORY_RESTART_INVALID" });
+    await expect(restartSourceDeletionInventory(sha("a"), 0, "lower case")).resolves.toEqual({ ok: false, code: "SOURCE_INVENTORY_RESTART_INVALID" });
   });
 
   it("refuses a malformed batch before any call", async () => {
@@ -155,7 +178,7 @@ describe("batched inventory migration (WO-LI-3)", () => {
   it("restarts under a new generation, bounded, without deleting what was recorded", () => {
     const restart = sql.match(/create function public\.restart_source_deletion_inventory[\s\S]+?\n\$\$;/)![0];
     expect(restart).toContain("SOURCE_DELETION_INVENTORY_ALREADY_ATTESTED");
-    expect(restart).toMatch(/v_generation = 4[\s\S]+values \(p_deletion_id, 5, p_code/);
+    expect(restart).toMatch(/v_generation = 4 or p_terminal[\s\S]+values \(p_deletion_id, 5, p_code/);
     expect(restart).toMatch(/make_interval\(mins => 10 \* \(v_generation \+ 1\)\)/);
     expect(sql).not.toMatch(/\bdelete from\b/i);
     expect(sql).not.toMatch(/\bupdate public\./i);

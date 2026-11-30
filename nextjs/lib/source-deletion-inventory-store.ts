@@ -294,13 +294,15 @@ export async function restartSourceDeletionInventory(
   deletionId: string,
   expectedGeneration: number,
   code: string,
+  /** A structural refusal: end the scan now (the exhausted marker) instead of starting another generation. */
+  terminal = false,
 ): Promise<SourceDeletionInventoryRestart> {
   if (!SHA256.test(deletionId) || !Number.isSafeInteger(expectedGeneration) || expectedGeneration < 0
       || expectedGeneration > 5 || !/^[A-Z0-9_]{1,80}$/.test(code)) {
     return { ok: false, code: "SOURCE_INVENTORY_RESTART_INVALID" };
   }
   const result = await rpc("restart_source_deletion_inventory", {
-    p_deletion_id: deletionId, p_expected_generation: expectedGeneration, p_code: code,
+    p_deletion_id: deletionId, p_expected_generation: expectedGeneration, p_code: code, p_terminal: terminal,
   });
   if (!result.ok) return result;
   const row = result.value as Record<string, unknown> | null;

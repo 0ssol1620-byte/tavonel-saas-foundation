@@ -1,9 +1,11 @@
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { runSourceDeletionInventoryAttestation } from "./source-deletion-inventory";
 import {
   BATCH_RUN_BUDGET_MS,
   CHAIN_SEED,
+  classifyScanFailure,
   batchedInventoryEnabled,
   extendInventoryChain,
   runBatchedInventory,
@@ -164,6 +166,7 @@ function fakeStore(options: {
   const state = {
     attested: false, finalizeCalls: 0, log: [] as string[],
     generation: 0, notBefore: null as number | null, restartCalls: [] as string[],
+    restartArgs: [] as [number, string, boolean][],
   };
   const own = options.ownKeys ?? ((key: string) => key.startsWith(`quarantine/${workspaceKey}/${documentId}/`)
     || key.startsWith(`immutable/${workspaceKey}/${workspaceKey}/${documentId}/`));
@@ -220,9 +223,15 @@ function fakeStore(options: {
         attestation: { status: "recorded" as const, manifestSha256: sha("manifest"), artifactCount: p.objectCount },
       };
     }),
-    restart: vi.fn(async (_deletionId: string, expected: number, code: string): Promise<SourceDeletionInventoryRestart> => {
+    restart: vi.fn(async (_deletionId: string, expected: number, code: string, terminal = false): Promise<SourceDeletionInventoryRestart> => {
       state.restartCalls.push(code);
+      state.restartArgs.push([expected, code, terminal]);
       if (state.attested) return { ok: false, code: "SOURCE_INVENTORY_STORE_FAILED" };
+      if (terminal && expected === state.generation && state.generation < 5) {
+        state.generation = 5;
+        state.log.push(`terminal:${code}`);
+        return { ok: true, status: "exhausted", generation: 5, notBefore: null };
+      }
       if (expected < state.generation) {
         return state.generation === 5
           ? { ok: true, status: "exhausted", generation: 5, notBefore: null }
@@ -525,6 +534,161 @@ describe("a refused seal restarts the scan instead of wedging (WO-LI-3)", () => 
     });
     expect(result).toEqual({ ok: false, code: "SOURCE_INVENTORY_STORE_FAILED", processed: 0 });
     expect(store.state.finalizeCalls).toBe(0);
+  });
+});
+
+/**
+ * Every way the runner can refuse after it has read the progress, and what each must do. One row per
+ * exit: the code the runner returns, and whether it ends the scan now (terminal), starts a new
+ * generation (restart) or just retries next rotation (transient).
+ */
+describe("every refusal exit is decided by one function (WO-LI-3)", () => {
+  const FULL = Number.MAX_SAFE_INTEGER;
+  type Setup = (source: Map<string, number>, store: ReturnType<typeof fakeStore>) => Partial<BatchedInventoryDependencies>;
+  const listFails = (code: string, when: "scan" | "verify"): Setup => (source, store) => {
+    const base = runnerDeps(source, store, { budgetMs: FULL });
+    return {
+      list: async (env, ws, docs, worlds, cursor, limits) =>
+        (limits !== undefined && limits.maxObjects > INVENTORY_BATCH_MAX_OBJECTS) === (when === "verify")
+          ? { ok: false, code }
+          : base.list(env, ws, docs, worlds, cursor, limits),
+    };
+  };
+  const hashFails = (code: string): Setup => () => ({
+    hash: (async () => ({ ok: false, code })) as unknown as BatchedInventoryDependencies["hash"],
+  });
+  const verifyPages = (shape: "stalled" | "endless"): Setup => (source, store) => {
+    const base = runnerDeps(source, store, { budgetMs: FULL });
+    let page = 0;
+    return {
+      list: async (env, ws, docs, worlds, cursor, limits) => {
+        if (!(limits !== undefined && limits.maxObjects > INVENTORY_BATCH_MAX_OBJECTS)) {
+          return base.list(env, ws, docs, worlds, cursor, limits);
+        }
+        if (shape === "stalled") return { ok: true, objects: [], nextCursor: { scan: 0, after: null }, done: false };
+        const objects = Array.from({ length: 999 }, (_, i) => ({ key: q(`v-${page}-${i}`), sizeBytes: 1 }));
+        page += 1;
+        return { ok: true, objects, nextCursor: { scan: 0, after: objects.at(-1)!.key }, done: false };
+      },
+    };
+  };
+  const mainList = (page: (n: number) => { objects: { key: string; sizeBytes: number }[]; done?: boolean }): Setup => () => {
+    let n = 0;
+    return {
+      list: async () => {
+        const p = page(n);
+        n += 1;
+        return { ok: true, objects: p.objects, nextCursor: { scan: 0, after: p.objects.at(-1)?.key ?? null }, done: p.done ?? false };
+      },
+    };
+  };
+  const SIZE = 64 * 1024 * 1024;
+  type Row = [name: string, setup: Setup, code: string, kind: "terminal" | "restart" | "transient", opts?: { failRecordAt?: number; empty?: boolean }];
+  const rows: Row[] = [
+    ["scan: R2 list fails", listFails("SOURCE_INVENTORY_LIST_FAILED", "scan"), "SOURCE_INVENTORY_LIST_FAILED", "transient"],
+    ["scan: hash read fails", hashFails("SOURCE_INVENTORY_READ_FAILED"), "SOURCE_INVENTORY_READ_FAILED", "transient"],
+    ["scan: store refuses a batch", () => ({}), "SOURCE_INVENTORY_STORE_FAILED", "transient", { failRecordAt: 0 }],
+    ["scan: empty listing", () => ({}), "SOURCE_INVENTORY_EMPTY_LISTING", "transient", { empty: true }],
+    ["verify: R2 list fails", listFails("SOURCE_INVENTORY_LIST_FAILED", "verify"), "SOURCE_INVENTORY_LIST_FAILED", "transient"],
+    ["scan: an object changed between list and hash", hashFails("SOURCE_INVENTORY_LIST_CHANGED"), "SOURCE_INVENTORY_LIST_CHANGED", "restart"],
+    ["scan: the stored cursor is refused", listFails("SOURCE_INVENTORY_CURSOR_INVALID", "scan"), "SOURCE_INVENTORY_CURSOR_INVALID", "restart"],
+    ["verify: the listing differs from the recorded chain", (source, store) =>
+      ({ list: racingWriter(source, runnerDeps(source, store, { budgetMs: FULL }), 1).deps.list }),
+    "SOURCE_INVENTORY_CHANGED_DURING_SCAN", "restart"],
+    ["scan: an object over 64 MiB", listFails("SOURCE_INVENTORY_OBJECT_TOO_LARGE", "scan"), "SOURCE_INVENTORY_OBJECT_TOO_LARGE", "terminal"],
+    ["scan: an object over 64 MiB at hash", hashFails("SOURCE_INVENTORY_OBJECT_TOO_LARGE"), "SOURCE_INVENTORY_OBJECT_TOO_LARGE", "terminal"],
+    ["scan: a key outside the scope", listFails("SOURCE_INVENTORY_OBJECT_OUT_OF_SCOPE", "scan"), "SOURCE_INVENTORY_OBJECT_OUT_OF_SCOPE", "terminal"],
+    ["scan: a key outside the scope at hash", hashFails("SOURCE_INVENTORY_OBJECT_OUT_OF_SCOPE"), "SOURCE_INVENTORY_OBJECT_OUT_OF_SCOPE", "terminal"],
+    ["scan: scope invalid", listFails("SOURCE_INVENTORY_SCOPE_INVALID", "scan"), "SOURCE_INVENTORY_SCOPE_INVALID", "terminal"],
+    ["scan: too many World keys", listFails("SOURCE_INVENTORY_WORLD_LIMIT", "scan"), "SOURCE_INVENTORY_WORLD_LIMIT", "terminal"],
+    ["scan: the lister calls the listing invalid", listFails("SOURCE_INVENTORY_LIST_INVALID", "scan"), "SOURCE_INVENTORY_LIST_INVALID", "terminal"],
+    ["scan: page limit invalid", listFails("SOURCE_INVENTORY_PAGE_LIMIT_INVALID", "scan"), "SOURCE_INVENTORY_PAGE_LIMIT_INVALID", "terminal"],
+    ["scan: a page that cannot advance", mainList(() => ({ objects: [] })), "SOURCE_INVENTORY_CURSOR_STALLED", "terminal"],
+    ["scan: over the object bound", mainList((n) => ({ objects: Array.from({ length: 32 }, (_, i) => ({ key: q(`o-${n}-${i}`), sizeBytes: 1 })) })),
+      "SOURCE_INVENTORY_OBJECT_LIMIT", "terminal"],
+    ["scan: over the byte bound", mainList((n) => ({ objects: Array.from({ length: 32 }, (_, i) => ({ key: q(`b-${n}-${i}`), sizeBytes: SIZE })) })),
+      "SOURCE_INVENTORY_TOTAL_TOO_LARGE", "terminal"],
+    ["verify: over the object bound", verifyPages("endless"), "SOURCE_INVENTORY_OBJECT_LIMIT", "terminal"],
+    ["verify: a page that cannot advance", verifyPages("stalled"), "SOURCE_INVENTORY_CURSOR_STALLED", "terminal"],
+    ["verify: an object over 64 MiB", listFails("SOURCE_INVENTORY_OBJECT_TOO_LARGE", "verify"), "SOURCE_INVENTORY_OBJECT_TOO_LARGE", "terminal"],
+    ["verify: a key outside the scope", listFails("SOURCE_INVENTORY_OBJECT_OUT_OF_SCOPE", "verify"), "SOURCE_INVENTORY_OBJECT_OUT_OF_SCOPE", "terminal"],
+  ];
+
+  it.each(rows)("%s", async (_name, setup, code, kind, opts) => {
+    const source = opts?.empty ? new Map<string, number>() : splitSource(6);
+    const store = fakeStore({ failRecordAt: opts?.failRecordAt });
+    const deps = { ...runnerDeps(source, store, { budgetMs: FULL }), ...setup(source, store) };
+    const result = await runBatchedInventory(candidate, signer, deps);
+    expect(result).toEqual({ ok: false, code, processed: 0 });
+    // Whatever the cause, nothing was sealed and nothing became purgeable.
+    expect(store.state.finalizeCalls).toBe(0);
+    expect(store.state.attested).toBe(false);
+    if (kind === "transient") {
+      expect(store.state.restartArgs).toEqual([]);
+      expect(store.state.generation).toBe(0);
+    } else if (kind === "restart") {
+      expect(store.state.restartArgs).toEqual([[0, code, false]]);
+      expect(store.state.generation).toBe(1);
+    } else {
+      // Ends the scan now with the cause stored; the next rotation does no R2 work and stays refused.
+      expect(store.state.restartArgs).toEqual([[0, code, true]]);
+      expect(store.state.generation).toBe(5);
+      const listed = vi.fn();
+      const again = await runBatchedInventory(candidate, signer, { ...deps, list: async (...args) => { listed(); return deps.list(...args); } });
+      expect(again).toEqual({ ok: false, code: "SOURCE_INVENTORY_RESCAN_EXHAUSTED", processed: 0 });
+      expect(listed).not.toHaveBeenCalled();
+    }
+  });
+
+  it("a finalize the store refuses, or counts it disagrees on, is retried, not restarted", async () => {
+    for (const [override, code] of [
+      [{ finalize: async () => ({ ok: false as const, code: "SOURCE_INVENTORY_STORE_FAILED" }) }, "SOURCE_INVENTORY_STORE_FAILED"],
+      [{ finalize: async () => ({ ok: true as const, attestation: { status: "recorded" as const, manifestSha256: sha("m"), artifactCount: 1 } }) },
+        "SOURCE_INVENTORY_ATTESTATION_COUNT_MISMATCH"],
+    ] as const) {
+      const store = fakeStore();
+      const result = await runBatchedInventory(candidate, signer,
+        { ...runnerDeps(splitSource(4), store, { budgetMs: FULL }), ...override } as BatchedInventoryDependencies);
+      expect(result).toEqual({ ok: false, code, processed: 0 });
+      expect(store.state.restartArgs).toEqual([]);
+    }
+  });
+
+  it("a restart or terminal call the store refuses is reported, never swallowed", async () => {
+    const store = fakeStore();
+    const deps = {
+      ...runnerDeps(splitSource(3), store, { budgetMs: FULL }),
+      ...listFails("SOURCE_INVENTORY_OBJECT_TOO_LARGE", "scan")(splitSource(3), store),
+      restart: async () => ({ ok: false as const, code: "SOURCE_INVENTORY_STORE_FAILED" }),
+    } as BatchedInventoryDependencies;
+    expect(await runBatchedInventory(candidate, signer, deps))
+      .toEqual({ ok: false, code: "SOURCE_INVENTORY_STORE_FAILED", processed: 0 });
+  });
+
+  it("classifies every code the lister and the hasher can return, none by accident", () => {
+    const expected: Record<string, "terminal" | "restart" | "transient"> = {
+      BUCKET_NOT_FOUNDATION: "transient",
+      SOURCE_INVENTORY_WORLD_LIMIT: "terminal",
+      SOURCE_INVENTORY_SCOPE_INVALID: "terminal",
+      SOURCE_INVENTORY_PAGE_LIMIT_INVALID: "terminal",
+      SOURCE_INVENTORY_CURSOR_INVALID: "restart",
+      SOURCE_INVENTORY_LIST_FAILED: "transient",
+      SOURCE_INVENTORY_LIST_INVALID: "terminal",
+      SOURCE_INVENTORY_OBJECT_TOO_LARGE: "terminal",
+      SOURCE_INVENTORY_OBJECT_OUT_OF_SCOPE: "terminal",
+      SOURCE_INVENTORY_OBJECT_LIMIT: "terminal",
+      SOURCE_INVENTORY_TOTAL_TOO_LARGE: "terminal",
+      SOURCE_INVENTORY_CURSOR_MISSING: "transient",
+      SOURCE_INVENTORY_LIST_CHANGED: "restart",
+      SOURCE_INVENTORY_READ_FAILED: "transient",
+    };
+    const emitted = new Set<string>();
+    for (const file of ["source-deletion-inventory-pages-r2.ts", "source-deletion-inventory-r2.ts"]) {
+      const text = readFileSync(`lib/${file}`, "utf8");
+      for (const match of text.matchAll(/code: "([A-Z_]+)"/g)) emitted.add(match[1]!);
+    }
+    for (const code of emitted) expect(expected, `unclassified code ${code}`).toHaveProperty(code);
+    for (const [code, kind] of Object.entries(expected)) expect(classifyScanFailure(code), code).toBe(kind);
   });
 });
 

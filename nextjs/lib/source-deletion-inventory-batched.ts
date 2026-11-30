@@ -63,6 +63,37 @@ function listingSha256(objects: readonly SourceInventoryObject[]): string {
     .update(JSON.stringify(objects.map((object) => [object.key, object.sizeBytes])), "utf8").digest("hex")}`;
 }
 
+/**
+ * What a refused scan means. Exhaustive over every code the runner can return after it has read the
+ * progress (the table-driven test walks them):
+ *   terminal   the source can never be inventoried automatically: too large, a key outside its scope,
+ *              a listing the lister itself calls invalid, a cursor that cannot advance. Ends the scan
+ *              now (exhausted marker, cause stored); the owner is told to contact support.
+ *   restart    the recorded generation can never be sealed because the listing moved: a new
+ *              generation after a backoff, at most four times.
+ *   transient  retry next rotation; nothing durable is wrong (R2 or store error, an empty listing
+ *              that may have failed open, a store that disagrees about a count).
+ */
+export const TERMINAL_SCAN_CODES: ReadonlySet<string> = new Set([
+  "SOURCE_INVENTORY_OBJECT_LIMIT",
+  "SOURCE_INVENTORY_TOTAL_TOO_LARGE",
+  "SOURCE_INVENTORY_OBJECT_TOO_LARGE",
+  "SOURCE_INVENTORY_WORLD_LIMIT",
+  "SOURCE_INVENTORY_OBJECT_OUT_OF_SCOPE",
+  "SOURCE_INVENTORY_SCOPE_INVALID",
+  "SOURCE_INVENTORY_LIST_INVALID",
+  "SOURCE_INVENTORY_CURSOR_STALLED",
+  "SOURCE_INVENTORY_PAGE_LIMIT_INVALID",
+]);
+export const RESTART_SCAN_CODES: ReadonlySet<string> = new Set([
+  "SOURCE_INVENTORY_CHANGED_DURING_SCAN",
+  "SOURCE_INVENTORY_LIST_CHANGED",
+  "SOURCE_INVENTORY_CURSOR_INVALID",
+]);
+export function classifyScanFailure(code: string): "terminal" | "restart" | "transient" {
+  return TERMINAL_SCAN_CODES.has(code) ? "terminal" : RESTART_SCAN_CODES.has(code) ? "restart" : "transient";
+}
+
 export type BatchedInventoryResult =
   | { ok: true; code: "ATTESTED"; processed: 1; artifactCount: number; status: "recorded" | "replayed" }
   | { ok: true; code: "BATCH_PROGRESS"; processed: 0; batchesRecorded: number; objectsRecorded: number }
@@ -102,6 +133,19 @@ export async function runBatchedInventory(
   }
   const generation = progress.generation;
 
+  // Every refusal below goes through this one function: a transient fault is simply retried next
+  // rotation (the durable cursor resumes it); a changed listing restarts under a new generation; a
+  // structural fault (too large, out of scope, a stalled cursor) can never be fixed by retrying, so
+  // it ends the scan at once, durably, with the cause stored for the owner.
+  const settle = async (code: string): Promise<BatchedInventoryResult> => {
+    const kind = classifyScanFailure(code);
+    if (kind === "transient") return fail(code);
+    const restarted = await deps.restart(candidate.deletionId, generation, code, kind === "terminal");
+    if (!restarted.ok) return fail(restarted.code);
+    if (restarted.status !== "exhausted") return fail(code);
+    return fail(kind === "terminal" ? code : "SOURCE_INVENTORY_RESCAN_EXHAUSTED");
+  };
+
   let cursor: InventoryCursor | null = progress.nextCursor;
   let chain = progress.chainSha256 ?? CHAIN_SEED;
   let batchIndex = progress.batchCount;
@@ -117,19 +161,19 @@ export async function runBatchedInventory(
     const page: InventoryPage = await deps.list(
       signer, candidate.workspaceKey, candidate.documentIds, candidate.worldObjectKeys, cursor,
     );
-    if (!page.ok) return fail(page.code);
+    if (!page.ok) return settle(page.code);
     // A page that is neither final nor carries an object would never advance: refuse, never spin.
-    if (!page.done && page.objects.length === 0) return fail("SOURCE_INVENTORY_CURSOR_STALLED");
+    if (!page.done && page.objects.length === 0) return settle("SOURCE_INVENTORY_CURSOR_STALLED");
     if (page.objects.length > 0) {
       objectCount += page.objects.length;
       totalBytes += page.objects.reduce((sum, object) => sum + object.sizeBytes, 0);
-      if (objectCount > BATCHED_MAX_OBJECTS) return fail("SOURCE_INVENTORY_OBJECT_LIMIT");
-      if (totalBytes > BATCHED_MAX_TOTAL_BYTES) return fail("SOURCE_INVENTORY_TOTAL_TOO_LARGE");
+      if (objectCount > BATCHED_MAX_OBJECTS) return settle("SOURCE_INVENTORY_OBJECT_LIMIT");
+      if (totalBytes > BATCHED_MAX_TOTAL_BYTES) return settle("SOURCE_INVENTORY_TOTAL_TOO_LARGE");
 
       const hashed: SourceInventoryHashedObject[] = [];
       for (const object of page.objects) {
         const result = await deps.hash(signer, candidate.workspaceKey, object);
-        if (!result.ok) return fail(result.code);
+        if (!result.ok) return settle(result.code);
         hashed.push(result.object);
       }
       const prevChain = batchIndex === 0 ? null : chain;
@@ -145,7 +189,7 @@ export async function runBatchedInventory(
         chainSha256: nextChain,
         nextCursor: page.nextCursor,
       });
-      if (!recorded.ok) return fail(recorded.code);
+      if (!recorded.ok) return settle(recorded.code);
       chain = nextChain;
       batchIndex += 1;
     }
@@ -155,7 +199,7 @@ export async function runBatchedInventory(
 
   // An R2 listing that returned nothing for a source that still has bound documents is a listing
   // that failed open, exactly as in the single attestation.
-  if (objectCount === 0) return fail("SOURCE_INVENTORY_EMPTY_LISTING");
+  if (objectCount === 0) return settle("SOURCE_INVENTORY_EMPTY_LISTING");
 
   // A CDR/OCR writer racing the scan changes the key set or a byte length somewhere in the chain.
   // Re-list everything, names and sizes only, and refuse unless it reproduces the recorded chain.
@@ -167,13 +211,15 @@ export async function runBatchedInventory(
       signer, candidate.workspaceKey, candidate.documentIds, candidate.worldObjectKeys, verifyCursor,
       { maxObjects: VERIFY_PAGE_OBJECTS, maxBytes: Number.MAX_SAFE_INTEGER },
     );
-    if (!page.ok) return fail(page.code);
-    if (!page.done && page.objects.length === 0) return fail("SOURCE_INVENTORY_CURSOR_STALLED");
+    if (!page.ok) return settle(page.code);
+    if (!page.done && page.objects.length === 0) return settle("SOURCE_INVENTORY_CURSOR_STALLED");
     for (const object of page.objects) {
       verifyChain = extendInventoryChain(verifyChain, object);
       verified += 1;
     }
-    if (verified > BATCHED_MAX_OBJECTS) return fail("SOURCE_INVENTORY_CHANGED_DURING_SCAN");
+    // Over the cap while verifying: the source will never fit by retrying, so this is the same
+    // structural refusal as exceeding it while recording, not a changed listing.
+    if (verified > BATCHED_MAX_OBJECTS) return settle("SOURCE_INVENTORY_OBJECT_LIMIT");
     if (page.done) break;
     verifyCursor = page.nextCursor;
   }
@@ -181,10 +227,7 @@ export async function runBatchedInventory(
     // The recorded generation can never be sealed. Start a fresh one (after a backoff) rather than
     // re-verifying the same batches forever; the old rows stay as evidence. A partial set is never
     // sealed, and the fifth refusal marks the deletion exhausted.
-    const restarted = await deps.restart(candidate.deletionId, generation, "SOURCE_INVENTORY_CHANGED_DURING_SCAN");
-    if (!restarted.ok) return fail(restarted.code);
-    return fail(restarted.status === "exhausted"
-      ? "SOURCE_INVENTORY_RESCAN_EXHAUSTED" : "SOURCE_INVENTORY_CHANGED_DURING_SCAN");
+    return settle("SOURCE_INVENTORY_CHANGED_DURING_SCAN");
   }
 
   const sealed = await deps.finalize({
@@ -195,9 +238,9 @@ export async function runBatchedInventory(
     chainSha256: chain,
     worldObjectKeys: candidate.worldObjectKeys,
   });
-  if (!sealed.ok) return fail(sealed.code);
+  if (!sealed.ok) return settle(sealed.code);
   if (sealed.attestation.artifactCount !== objectCount) {
-    return fail("SOURCE_INVENTORY_ATTESTATION_COUNT_MISMATCH");
+    return settle("SOURCE_INVENTORY_ATTESTATION_COUNT_MISMATCH");
   }
   return {
     ok: true,

@@ -381,6 +381,8 @@ export function customerDeletionReceipt(status: CustomerSourceDeletionStatus) {
 export type CustomerSourceInventoryState = {
   /** needs_operator: too large to delete automatically (or rescans exhausted): contact support. */
   state: "inventorying" | "rescanning" | "needs_operator";
+  /** Why it needs an operator: too_large (one object over 64 MiB, or over the object/byte bound), listing_changing, other. */
+  reason: "too_large" | "listing_changing" | "other" | null;
   rescans: number;
   batches: number;
   objects: number;
@@ -397,8 +399,10 @@ export async function readCustomerSourceInventoryState(workspaceKey: string, doc
   if (!result.ok || !result.value || typeof result.value !== "object") return null;
   const row = result.value as Record<string, unknown>;
   return (row.state === "inventorying" || row.state === "rescanning" || row.state === "needs_operator")
+    && (row.reason === null || row.reason === "too_large" || row.reason === "listing_changing" || row.reason === "other")
+    && (row.reason !== null) === (row.state === "needs_operator")
     && validCount(row.rescans) && validCount(row.batches) && validCount(row.objects)
-    ? { state: row.state, rescans: row.rescans, batches: row.batches, objects: row.objects }
+    ? { state: row.state, reason: row.reason, rescans: row.rescans, batches: row.batches, objects: row.objects }
     : null;
 }
 
