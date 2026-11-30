@@ -77,7 +77,8 @@ export type Sha256 = `sha256:${string}`;
 export type WorldPackageLicence = {
   licenceId: string;
   termsUrl: string | null;
-  termsSha256: Sha256 | null;
+  /** Pinned terms: a licence block with no digest of its terms is not a licence, so this is never null. */
+  termsSha256: Sha256;
   permittedUse: Array<(typeof PERMITTED_USES)[number]>;
   redistribution: (typeof REDISTRIBUTION)[number];
   noTrainingUse: boolean;
@@ -177,7 +178,13 @@ export type ValidateOptions = {
   requireSignature?: boolean;
   /** Restrict what the caller will accept, e.g. an importer that only takes `local`. */
   acceptKinds?: readonly PackageKind[];
-  /** The size of the archive file, when the entries came from one; checked against the archive ratio. */
+  /**
+    Where the entries came from. `archive` (anything but `directory`, so a caller that forgets is fail-closed) requires
+    `archiveBytes` and, on every file entry, `compressedSize` and `declaredSize`: the ratio and size checks never skip because
+    a number was left out. `directory` is for entries read from a folder, where nothing was compressed.
+  */
+  container: "archive" | "directory";
+  /** The size of the archive file; required when `container` is `archive`. */
   archiveBytes?: number;
   /** The content check of the existing layout, normally `validateCompiledWorldPackage` from tavonel-verify-package.mjs. */
   contentValidator?: ContentValidator;
@@ -197,6 +204,8 @@ export type PackageSummary = {
   devicePinned: boolean;
   /** The label a UI may show. `LOCAL_UNVERIFIED` unless the signature backs a stronger claim. */
   displayTrust: TrustLevel;
+  /** True only when a `contentValidator` ran and passed. Absent validator = the layout's content was not checked, and this says so. */
+  contentChecked: boolean;
   entries: number;
   uncompressedBytes: number;
   collectionId: string | null;

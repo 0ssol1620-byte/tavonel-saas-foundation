@@ -152,7 +152,7 @@ Every field is required unless marked optional. Unknown fields are refused (sect
 
 `evidenceIndex.path` names a file in the signed inventory (today `rag/chunks.jsonl`, whose rows carry `evidenceId`, page and
 `bbox1000`). `sha256` MUST equal that file's inventory digest and `count` MUST equal its number of non-empty lines when the
-path ends in `.jsonl` (`EVIDENCE_INDEX_MISMATCH`). `coordinates` is `bbox1000-page1`: boxes on a 0 to 1000 frame, pages
+path ends in `.jsonl` (`EVIDENCE_INDEX_MISMATCH`). `path` MUST end in `.jsonl` (a count that cannot be re-derived is refused). `coordinates` is `bbox1000-page1`: boxes on a 0 to 1000 frame, pages
 numbered from 1, the same system `tavonel-verify-package.mjs` enforces. v1 adds no new evidence file; it points at the one
 that exists, so a package that has evidence has an evidence index.
 
@@ -167,7 +167,7 @@ the same way.
 | Field | Meaning |
 |---|---|
 | `licenceId` | Id of the licence text, e.g. an SPDX id or a TAVONEL licence id with a version |
-| `termsUrl`, `termsSha256` | `https` URL of the terms and the digest that pins them; a URL without a digest is refused |
+| `termsUrl`, `termsSha256` | `termsSha256` is required and never null: a licence block with no pinned terms is not a licence (`FIELD_INVALID`). `termsUrl` is the `https` location of the terms, or null when the terms travel in the package |
 | `permittedUse` | Non-empty, unique list from `read search ask internal-copy derive training benchmark` |
 | `redistribution` | `none`, `internal` or `as-stated` |
 | `noTrainingUse` | When true, `permittedUse` MUST NOT include `training` or `benchmark` (`LICENCE_INCONSISTENT`) |
@@ -217,8 +217,10 @@ package this validator accepts is one that verifier can read.
 Path rules (`PATH_*`, `ENTRY_SYMLINK`, `ENCRYPTED_ENTRY`): a path MUST be relative, `/`-separated, NFC-normalized and begin with
 an allowed root (a root directory, or `README.md` / `AGENTS.md` as a root file). A path MUST NOT: be empty or contain an empty,
 `.` or `..` segment; contain a backslash, NUL, control, bidi-override or zero-width character, or any of `: * ? " < > |`;
-start a segment with `.`; end a segment with `.` or a space; use a device name (`CON`, `PRN`, `AUX`, `NUL`, `COM0-9`,
-`LPT0-9`) as a stem; use an 8.3 short-name marker (`~1`); or collide with another entry after case-folding and NFC. Symlink
+start a segment with `.`; end a segment with `.`, a space or a no-break/ideographic space; use a device name (`CON`, `PRN`, `AUX`,
+`NUL`, `CLOCK$`, `CONIN$`, `CONOUT$`, `COM0-9`, `LPT0-9`) as the stem before the first dot, judged after NFKC and with trailing
+spaces dropped (so `COM¹`, fullwidth `CON` and `CON .txt` are devices); use an 8.3 short-name marker (`~1`); or collide
+with another entry after case-folding and NFKC. A colon is forbidden everywhere, which refuses `name:stream` and `::$DATA`. Symlink
 and encrypted entries are refused. Zip64 and multi-disk archives are refused, as the published verifier refuses them.
 
 Container order of operations, so a hostile archive costs almost nothing to refuse: the central directory is read first and
@@ -232,6 +234,7 @@ directory before it reads any entry data.
 `validateWorldPackage(entries, options)` is pure: no file system, network or ambient clock (`options.now` is required).
 Steps, in order. Steps 1 to 4 stop the run when they fail, because later steps would act on unauthenticated bytes; steps 5 to 8 collect every refusal they find:
 
+0. Nothing that gates a limit may be absent. With `container: "archive"` (the default for any value but `directory`) the archive size and, on every file, the compressed and declared sizes are required (`CONTAINER_SIZES_MISSING`); a trust store that is not `tavonel.export_trust.v2` with `minimumSignatureVersion` 2 is refused (`TRUST_STORE_REQUIRED`). `directory` is for entries read from a folder.
 1. Names and sizes (`checkDescriptors`; declared sizes; archive size).
 2. `manifest/world-package.json` and `manifest/export-manifest.json` exist.
 3. Export manifest is canonical, schema `tavonel.signed_export_manifest.v1`; every listed file has a valid `sha256` and
@@ -249,7 +252,7 @@ Steps, in order. Steps 1 to 4 stop the run when they fail, because later steps w
 
 The result is `{ ok, errors[], warnings[], summary }`. Each error is `{ code, path?, detail? }` with `code` from
 `failure-codes.ts`; the customer-facing sentence and next step for every code are in the same file (`WORLD_PACKAGE_FAILURES`).
-The summary reports `signer`, `signatureVerified`, `tavonelSigned`, `devicePinned` and `displayTrust`.
+The summary reports `signer`, `signatureVerified`, `tavonelSigned`, `devicePinned`, `displayTrust` and `contentChecked` (false when no `contentValidator` ran, so a caller cannot read a pass as a content check).
 
 Downgrade defences, each with a test: an old valid receipt kept over a newer manifest; a v1 receipt over the same bytes; a
 signature under another scope; a device signature on a package that claims TAVONEL; a retired key is accepted for what it

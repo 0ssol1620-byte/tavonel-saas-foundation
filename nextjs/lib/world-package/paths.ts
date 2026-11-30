@@ -8,7 +8,8 @@
 import { WORLD_PACKAGE_LIMITS as LIMITS, PACKAGE_ROOTS } from "./types";
 import type { EntryDescriptor, Failure } from "./types";
 
-const DEVICE_STEM = /^(?:con|prn|aux|nul|conin\$|conout\$|com[0-9]|lpt[0-9])$/i;
+// Tested after NFKC, so superscript digits (COM¹) and fullwidth letters fold to the name Windows reserves them under.
+const DEVICE_STEM = /^(?:con|prn|aux|nul|clock\$|conin\$|conout\$|com[0-9]|lpt[0-9])$/i;
 // Control characters, DEL, bidi overrides and isolates, zero-width and BOM: names that read as something they are not.
 const INVISIBLE = /[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁦-⁩﻿]/;
 const WINDOWS_FORBIDDEN = /[\\:*?"<>|]/;
@@ -28,8 +29,9 @@ export function pathProblem(path: unknown): PathProblem | null {
   for (const segment of segments) {
     if (segment === "" || segment === "." || segment === "..") return "PATH_UNSAFE";
     if (segment.length > LIMITS.maxSegmentLength) return "PATH_TOO_LONG";
-    if (segment.startsWith(".") || segment.endsWith(".") || segment.endsWith(" ")
-      || DEVICE_STEM.test(segment.split(".")[0] ?? "") || SHORT_NAME.test(segment)) return "PATH_RESERVED_NAME";
+    // Windows drops trailing dots and spaces and judges the stem before the first dot, so "CON .txt" and "NUL." are devices too.
+    const stem = (segment.split(".")[0] ?? "").normalize("NFKC").trimEnd();
+    if (segment.startsWith(".") || /[. \u00a0\u3000]$/.test(segment) || DEVICE_STEM.test(stem) || SHORT_NAME.test(segment)) return "PATH_RESERVED_NAME";
   }
   const [root] = segments;
   const known = segments.length === 1 ? ROOT_FILES.has(root ?? "") : ROOT_DIRECTORIES.has(root ?? "");
@@ -38,7 +40,7 @@ export function pathProblem(path: unknown): PathProblem | null {
 
 /** Two names a case-insensitive or normalizing file system would treat as one. */
 export function collisionKey(path: string) {
-  return path.normalize("NFC").toLowerCase();
+  return path.normalize("NFKC").toLowerCase();
 }
 
 /**

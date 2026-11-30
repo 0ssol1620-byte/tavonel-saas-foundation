@@ -123,6 +123,10 @@ describe("shape refusals", () => {
     refuses("catalog", (m) => { m.licence.termsUrl = "http://example.test/terms"; }, "FIELD_INVALID");
     refuses("catalog", (m) => { m.licence.permittedUse = ["read", "resell"]; }, "FIELD_INVALID");
     refuses("catalog", (m) => { m.licence.permittedUse = []; }, "FIELD_INVALID");
+    // A licence block with no pinned terms is not a licence, whether the digest is null or absent.
+    refuses("catalog", (m) => { m.licence.termsSha256 = null; }, "FIELD_INVALID");
+    refuses("catalog", (m) => { m.licence.termsUrl = null; m.licence.termsSha256 = null; }, "FIELD_INVALID");
+    refuses("catalog", (m) => { delete m.licence.termsSha256; }, "FIELD_MISSING");
   });
 
   it("a gate cannot claim to be calibrated, and a mount cannot be writable", () => {
@@ -194,7 +198,6 @@ describe("rules across fields", () => {
     rejects("catalog", (m) => { m.licence.permittedUse = ["read", "training"]; }, "LICENCE_INCONSISTENT");
     rejects("catalog", (m) => { m.licence.permittedUse = ["read", "benchmark"]; }, "LICENCE_INCONSISTENT");
     rejects("catalog", (m) => { m.licence.permittedUse = ["read", "read"]; }, "LICENCE_INCONSISTENT");
-    rejects("catalog", (m) => { m.licence.termsSha256 = null; }, "LICENCE_INCONSISTENT");
     // Training allowed is a legal statement, not a contradiction, when the flag does not forbid it.
     expect(rules(mutate("catalog", (m) => { m.licence.noTrainingUse = false; m.licence.permittedUse = ["read", "training"]; }), FACTS.catalog)).toEqual([]);
   });

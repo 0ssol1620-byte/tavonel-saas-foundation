@@ -186,7 +186,7 @@ export function buildTestPackage(build: BuildOptions = {}): BuiltPackage {
     build.mutateReceipt?.(mutable);
     entries.push({ path: EXPORT_SIGNATURE_PATH, bytes: bytes(json(mutable)) });
   }
-  return { entries, manifest, options: { now: FIXTURE_NOW, trust: trustStoreFor() } };
+  return { entries, manifest, options: { now: FIXTURE_NOW, trust: trustStoreFor(), container: "directory" } };
 }
 
 export function replaceEntry(entries: readonly PackageEntry[], path: string, next: Uint8Array | string | null): PackageEntry[] {

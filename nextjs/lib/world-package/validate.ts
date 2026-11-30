@@ -129,7 +129,7 @@ function verifySignature(manifestBytes: Uint8Array, receiptBytes: Uint8Array, op
 function emptySummary(): PackageSummary {
   return {
     kind: null, trustLevelClaimed: null, signer: "none", signatureVerified: false, tavonelSigned: false, devicePinned: false,
-    displayTrust: "LOCAL_UNVERIFIED", entries: 0, uncompressedBytes: 0, collectionId: null, worldId: null,
+    displayTrust: "LOCAL_UNVERIFIED", contentChecked: false, entries: 0, uncompressedBytes: 0, collectionId: null, worldId: null,
   };
 }
 
@@ -140,9 +140,24 @@ export function validateWorldPackage(input: Iterable<PackageEntry>, options: Val
   const done = (): WorldPackageResult => ({ ok: errors.length === 0, errors, warnings, summary });
 
   const all = [...input];
+  const trust = options.trust as { schemaVersion?: unknown; minimumSignatureVersion?: unknown } | null;
   const files = all.filter((entry) => (entry.kind ?? "file") === "file");
   summary.entries = files.length;
   summary.uncompressedBytes = files.reduce((sum, entry) => sum + entry.bytes.byteLength, 0);
+
+  /*
+    0. Nothing that gates a limit may be absent. An archive's ratio and size checks need the archive size and, per file, the
+    compressed and declared sizes; a caller that leaves them out is refused rather than waved through. A trust store
+    that is not the v2 shape is refused the same way (an absent minimumSignatureVersion must not read as "no minimum").
+  */
+  if (options.container !== "directory"
+    && (options.archiveBytes === undefined || files.some((entry) => entry.compressedSize === undefined || entry.declaredSize === undefined))) {
+    errors.push({ code: "CONTAINER_SIZES_MISSING", detail: "archive size, or a compressed or declared entry size, was not supplied" });
+  }
+  if (trust && (trust.schemaVersion !== "tavonel.export_trust.v2" || trust.minimumSignatureVersion !== 2)) {
+    errors.push({ code: "TRUST_STORE_REQUIRED", detail: "the supplied trust store is not tavonel.export_trust.v2 with minimumSignatureVersion 2" });
+  }
+  if (errors.length > 0) return done();
 
   /* 1. Names and sizes: nothing below runs on a package that fails this. */
   const descriptors: EntryDescriptor[] = all.map((entry) => ({
@@ -248,7 +263,10 @@ export function validateWorldPackage(input: Iterable<PackageEntry>, options: Val
   const evidenceBytes = byPath.get(evidence.path);
   if (!evidenceBytes || listed.get(evidence.path) !== evidence.sha256) {
     errors.push({ code: "EVIDENCE_INDEX_MISMATCH", path: evidence.path, detail: "path not in the inventory or digest differs" });
-  } else if (evidence.path.endsWith(".jsonl")) {
+  } else if (!evidence.path.endsWith(".jsonl")) {
+    // A count that cannot be re-derived is not a count a reader can trust.
+    errors.push({ code: "EVIDENCE_INDEX_MISMATCH", path: evidence.path, detail: "the evidence index must point at a .jsonl file" });
+  } else {
     const lines = new TextDecoder().decode(evidenceBytes).split("\n").filter((line) => line.trim() !== "").length;
     if (lines !== evidence.count) errors.push({ code: "EVIDENCE_INDEX_MISMATCH", path: evidence.path, detail: `${lines} rows, index says ${evidence.count}` });
   }
@@ -260,6 +278,7 @@ export function validateWorldPackage(input: Iterable<PackageEntry>, options: Val
   if (errors.length === 0 && options.contentValidator) {
     const text = new Map(files.map((entry) => [entry.path, new TextDecoder().decode(entry.bytes)] as const));
     const content = options.contentValidator(text);
+    summary.contentChecked = content.ok;
     if (!content.ok) for (const error of content.errors) errors.push({ code: "CONTENT_INVALID", detail: `${error.code}${error.detail ? `: ${error.detail}` : ""}` });
   }
 

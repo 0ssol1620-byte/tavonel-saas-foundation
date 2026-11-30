@@ -13,6 +13,7 @@ export const WORLD_PACKAGE_FAILURES = {
   ENTRY_TOO_LARGE: { message: "One file inside this package is larger than TAVONEL opens.", next: "Split the source behind it and build the World again." },
   UNCOMPRESSED_TOTAL_EXCEEDED: { message: "This package would expand to more than TAVONEL opens.", next: "Do not open it. Ask the person who made it for a smaller package." },
   DECOMPRESSION_RATIO_EXCEEDED: { message: "This package shrinks far more than real documents do, which is how a decompression bomb looks.", next: "Do not open it. Get the package again from the place you first found it." },
+  CONTAINER_SIZES_MISSING: { message: "This package did not say how big its files are, so its size limits cannot be checked.", next: "Do not open it. Open it from the original package file, or ask for a fresh copy." },
   ENTRY_SIZE_DISAGREES: { message: "A file inside this package is a different size from the size the package says.", next: "Download the package again; if it happens again, do not use it." },
   ENCRYPTED_ENTRY: { message: "This package contains a locked file, which TAVONEL does not open.", next: "Ask the person who made it for a package without locked files." },
   ENTRY_SYMLINK: { message: "This package contains a shortcut to another place on a computer, which a World never needs.", next: "Do not open it. Ask the person who made it to build it again." },

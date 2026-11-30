@@ -12,7 +12,7 @@ import { validateWorldPackage } from "./validate";
 import { EXPORT_MANIFEST_PATH, EXPORT_SIGNATURE_PATH, WORLD_PACKAGE_LIMITS, WORLD_PACKAGE_PATH } from "./types";
 import type { EntryDescriptor, PackageEntry, ValidateOptions } from "./types";
 import {
-  FIXTURE_NOW, OTHER_TEST_KEY, buildTestPackage, canonicalJsonText, entryText, replaceEntry, textBytes,
+  FIXTURE_NOW, OTHER_TEST_KEY, buildTestPackage, canonicalJsonText, entryText, fixtureSha256, replaceEntry, textBytes,
   trustStoreFor, type BuildOptions,
 } from "./fixtures/build";
 
@@ -254,6 +254,10 @@ describe("status and trust refusals (the signer decides what the package may cla
   it("kind, licence and rights rules reach the validator result", () => {
     refused(run({ kind: "full" }, { acceptKinds: ["local"] }), "KIND_NOT_ACCEPTED");
     refused(run({ kind: "catalog", mutateManifest: (m) => { m.licence = null; } }), "LICENCE_MISSING");
+    // A licence block with no pinned terms is not a licence.
+    refused(run({ kind: "catalog", mutateManifest: (m) => { m.licence.termsSha256 = null; } }), "FIELD_INVALID");
+    refused(run({ kind: "catalog", mutateManifest: (m) => { m.licence.termsUrl = null; m.licence.termsSha256 = null; } }), "FIELD_INVALID");
+    refused(run({ kind: "catalog", mutateManifest: (m) => { delete m.licence.termsSha256; } }), "FIELD_MISSING");
     refused(run({ kind: "catalog", mutateManifest: (m) => { m.rights = []; } }), "RIGHTS_MISSING");
     refused(run({ kind: "catalog", exportLifecycle: "candidate" }), "LIFECYCLE_CONFLICT");
     refused(run({ kind: "full", mutateManifest: (m) => { m.schema = "tavonel.world-package.v2"; } }), "SCHEMA_UNSUPPORTED");
@@ -270,13 +274,17 @@ describe("path refusals", () => {
   };
 
   it("traversal, absolute and drive paths, backslashes, NUL, empty and dot segments", () => {
-    for (const path of ["../evil.txt", "source/../../evil.txt", "/etc/passwd", "C:/Windows/x", "source\\a.txt", "source/a\u0000.txt", "source//a.txt", "source/./a.txt", "source/a?.txt", "source/a:stream"]) {
+    for (const path of ["source/a:stream", "source/a.txt:Zone.Identifier", "source/a::$DATA", "../evil.txt", "source/../../evil.txt", "/etc/passwd", "C:/Windows/x", "source\\a.txt", "source/a\u0000.txt", "source//a.txt", "source/./a.txt", "source/a?.txt", "source/a:stream"]) {
       refused(withEntry(path), "PATH_UNSAFE");
     }
   });
 
   it("device names, hidden files, trailing dots and spaces, 8.3 short names", () => {
-    for (const path of ["source/CON", "source/con.txt", "source/NUL.json", "source/COM1", "source/.env", "source/.git", "source/a.", "source/a ", "source/PROGRA~1.txt"]) {
+    for (const path of [
+      "source/CON", "source/con.txt", "source/NUL.json", "source/COM1", "source/.env", "source/.git", "source/a.", "source/a ", "source/PROGRA~1.txt",
+      "source/COM¹", "source/COM².txt", "source/COM³", "source/LPT¹.json", "source/CONIN$", "source/conout$.txt", "source/CLOCK$",
+      "source/ＣＯＮ.txt", "source/CON .txt", "source/NUL.", "source/a. ", "source/a .", "source/a ", "source/COM1.tar.gz",
+    ]) {
       refused(withEntry(path), "PATH_RESERVED_NAME");
     }
   });
@@ -332,6 +340,52 @@ describe("size, count and bomb limits", () => {
   });
 });
 
+describe("an absent number never lets a check pass", () => {
+  const MIB = 1024 * 1024;
+  const archive = (extra: Partial<ValidateOptions> = {}, edit: (entry: PackageEntry) => PackageEntry = (entry) => entry) => {
+    const built = buildTestPackage();
+    const entries = built.entries.map((entry) => edit({ ...entry, compressedSize: entry.bytes.byteLength, declaredSize: entry.bytes.byteLength }));
+    return validateWorldPackage(entries, { ...built.options, container: "archive", archiveBytes: 4096, ...extra });
+  };
+
+  it("an archive that supplies every size is checked and passes", () => {
+    expect(archive().errors).toEqual([]);
+  });
+
+  it("an archive without its own size, or any entry without a compressed or declared size, is refused", () => {
+    refused(archive({ archiveBytes: undefined }), "CONTAINER_SIZES_MISSING");
+    refused(archive({}, (entry) => (entry.path === "README.md" ? { path: entry.path, bytes: entry.bytes, declaredSize: entry.bytes.byteLength } : entry)), "CONTAINER_SIZES_MISSING");
+    refused(archive({}, (entry) => (entry.path === "README.md" ? { path: entry.path, bytes: entry.bytes, compressedSize: 1 } : entry)), "CONTAINER_SIZES_MISSING");
+  });
+
+  it("a bomb cannot hide by leaving its compressed size out", () => {
+    const built = buildTestPackage();
+    const hidden = built.entries.map((entry) => (entry.path === "README.md" ? { path: entry.path, bytes: new Uint8Array(2 * MIB) } : entry));
+    refused(validateWorldPackage(hidden, { ...built.options, container: "archive", archiveBytes: 2048 }), "CONTAINER_SIZES_MISSING");
+    // A caller that forgets to say where the entries came from is treated as an archive, not as a folder.
+    refused(validateWorldPackage(hidden, { ...built.options, container: undefined as unknown as "archive", archiveBytes: 2048 }), "CONTAINER_SIZES_MISSING");
+  });
+
+  it("a trust store that is not the v2 shape is refused instead of read as having no minimum", () => {
+    const built = buildTestPackage();
+    const { minimumSignatureVersion: _dropped, ...partial } = trustStoreFor();
+    void _dropped;
+    refused(validateWorldPackage(built.entries, { ...built.options, trust: partial as unknown as ValidateOptions["trust"] }), "TRUST_STORE_REQUIRED");
+    refused(validateWorldPackage(built.entries, { ...built.options, trust: { ...trustStoreFor(), schemaVersion: "tavonel.export_trust.v1" } as unknown as ValidateOptions["trust"] }), "TRUST_STORE_REQUIRED");
+  });
+
+  it("an evidence index must point at a file whose rows can be counted", () => {
+    const listFile = canonicalJsonText([{ documentId: "document-example", name: "example.txt" }]);
+    refused(run({ mutateManifest: (m) => { m.evidenceIndex.path = "source/collection-files.json"; m.evidenceIndex.sha256 = fixtureSha256(listFile); } }), "EVIDENCE_INDEX_MISMATCH");
+  });
+
+  it("the summary says whether the layout's content was checked at all", () => {
+    expect(run({ kind: "full" }).summary.contentChecked).toBe(false);
+    const built = buildTestPackage();
+    expect(validateWorldPackage(built.entries, { ...built.options, contentValidator: () => ({ ok: true, errors: [] }) }).summary.contentChecked).toBe(true);
+  });
+});
+
 describe("the zip container", () => {
   const zipOf = (files: Record<string, Uint8Array | [Uint8Array, Record<string, unknown>]>) => zipSync(files as Parameters<typeof zipSync>[0]);
 
@@ -340,7 +394,7 @@ describe("the zip container", () => {
     const archive = zipOf(Object.fromEntries(built.entries.map((entry) => [entry.path, entry.bytes])));
     const read = readZipPackage(archive);
     expect(read.failures).toEqual([]);
-    const result = validateWorldPackage(read.entries, { ...built.options, archiveBytes: archive.byteLength });
+    const result = validateWorldPackage(read.entries, { ...built.options, container: "archive", archiveBytes: archive.byteLength });
     expect(result.errors).toEqual([]);
   });
 
@@ -445,7 +499,7 @@ describe("a real export, upgraded to World Package v1", () => {
     const reread = readZipPackage(archive);
     expect(reread.failures).toEqual([]);
     const result = validateWorldPackage(reread.entries, {
-      now: FIXTURE_NOW, trust: trustStoreFor(), archiveBytes: archive.byteLength,
+      now: FIXTURE_NOW, trust: trustStoreFor(), container: "archive", archiveBytes: archive.byteLength,
       contentValidator: (files) => {
         const checked = validateCompiledWorldPackage(files as Map<string, string>) as { ok: boolean; errors: Array<{ code: string; detail?: string }> };
         return { ok: checked.ok, errors: checked.errors };
@@ -473,6 +527,6 @@ describe("a real export, upgraded to World Package v1", () => {
     const tampered = new Map(body);
     tampered.set("rag/chunks.jsonl", textBytes(`${chunks}tampered\n`));
     const tamperedEntries = [...tampered].map(([path, bytes]) => ({ path, bytes }));
-    refused(validateWorldPackage(tamperedEntries, { now: FIXTURE_NOW, trust: trustStoreFor() }), "SIZE_MISMATCH");
+    refused(validateWorldPackage(tamperedEntries, { now: FIXTURE_NOW, trust: trustStoreFor(), container: "directory" }), "SIZE_MISMATCH");
   }, 120_000);
 });

@@ -176,7 +176,8 @@ export function parseWorldPackageManifest(value: unknown): { manifest: WorldPack
     if (licence) {
       r.text(licence.licenceId, "$.licence.licenceId", 80, LICENCE_ID);
       r.nullableText(licence.termsUrl, "$.licence.termsUrl", 500, HTTPS_URL);
-      r.nullableText(licence.termsSha256, "$.licence.termsSha256", 71, SHA256);
+      // Pinned terms are what make the block a licence: no digest, no licence.
+      r.text(licence.termsSha256, "$.licence.termsSha256", 71, SHA256);
       for (const [index, use] of r.array(licence.permittedUse, "$.licence.permittedUse", PERMITTED_USES.length, 1).entries()) {
         r.oneOf(use, `$.licence.permittedUse[${index}]`, PERMITTED_USES);
       }
@@ -299,7 +300,6 @@ export function checkManifestRules(manifest: WorldPackageManifestV1, facts: Mani
     if (licence.noTrainingUse && (uses.has("training") || uses.has("benchmark"))) {
       add("LICENCE_INCONSISTENT", "noTrainingUse is set and permittedUse allows training or benchmark", "$.licence");
     }
-    if (licence.termsUrl && !licence.termsSha256) add("LICENCE_INCONSISTENT", "a terms URL must be pinned by a digest", "$.licence.termsSha256");
     if (licence.redistribution === "none" && mounting.exportable) add("MOUNTING_INCONSISTENT", "exportable under redistribution none", "$.mounting.exportable");
   } else if (mounting.exportable) {
     add("MOUNTING_INCONSISTENT", "exportable without a licence", "$.mounting.exportable");
