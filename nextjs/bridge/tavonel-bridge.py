@@ -41,28 +41,23 @@ from __future__ import annotations
 import os
 import sys
 
-_REEXEC_MARK = "TAVONEL_BRIDGE_REEXEC"
-
-
 def _reexec_isolated() -> None:
     """Run once more as `python -I -B`, so the serving process never imports from PYTHONPATH, the cwd or user site.
 
     Only `os` and `sys` are imported before this point. POSIX replaces the process (same pid, stdio, exit code). Windows
-    cannot, so the first process waits for the isolated one, inherits stdio and returns its exit code. The marker names
-    the process that set it and is ignored unless that is us (exec) or our parent (Windows), so a copied or forged
-    value does not switch isolation off for long: the child is `-I` and never reads it. The launching interpreter has
-    already run its own start-up hooks (a sitecustomize on PYTHONPATH): this protects what the serving process imports,
-    it cannot undo what the first process ran. Host configs should still say -I.
+    cannot, so the first process waits for the isolated one, inherits stdio and returns its exit code. Nothing in the
+    environment can switch this off: the only test is `sys.flags.isolated`, and the child is started with -I, so it is
+    true there and no loop is possible. The launching interpreter has already run its own start-up hooks (a sitecustomize
+    on PYTHONPATH): this protects what the serving process imports, it cannot undo what the first process ran. Host
+    configs should still say -I. If the host is killed, the child ends when its stdin closes.
     """
-    if sys.flags.isolated or os.environ.get(_REEXEC_MARK) in (str(os.getpid()), str(os.getppid())):
+    if sys.flags.isolated:
         return
-    env = dict(os.environ)
-    env[_REEXEC_MARK] = str(os.getpid())
     argv = [sys.executable, "-I", "-B", os.path.abspath(__file__), *sys.argv[1:]]
     if os.name == "nt":
         import subprocess
-        raise SystemExit(subprocess.call(argv, env=env))
-    os.execve(sys.executable, argv, env)
+        raise SystemExit(subprocess.call(argv))
+    os.execv(sys.executable, argv)
 
 
 if __name__ == "__main__":
@@ -70,6 +65,7 @@ if __name__ == "__main__":
 
 import argparse
 import collections
+import csv
 import hashlib
 import fnmatch
 import io
@@ -111,7 +107,7 @@ WORKER_PER_ITEM_SECONDS = 3
 WORKER_SINGLE_SECONDS = 20
 PAGE_CEILING = 80  # shared/intakeCeiling.ts, mirrored by the agent as FOUNDATION_MAX_SOURCE_PAGES
 MAX_ITEMS_PER_PAGE = 100
-MAX_EXCERPT = 1200
+MAX_EXCERPT = 600
 PREVIEW_PER_MINUTE = 20
 UNDO_DEPTH = 20
 
@@ -218,10 +214,18 @@ _LOOKALIKE = {ord(a): b for a, b in zip(
 _FOLD = {**_INVISIBLE, **_DASHES, **_LOOKALIKE}
 
 
+_NL = re.compile("\r\n|[\r\x0b\x0c\x1c-\x1e\x85\u2028\u2029]")  # every line break a reader may honour
+
+
 def fold(text: str) -> str:
+    """NFKC, invisible and look-alike characters mapped, and every kind of line break turned into \\n.
+
+    Folding twice is cheap and gives the same text, so each stage folds its own input."""
     if text.isascii():
-        return text
-    return unicodedata.normalize("NFKC", text).translate(_FOLD)
+        return _NL.sub("\n", text)
+    if not unicodedata.is_normalized("NFKC", text):
+        text = unicodedata.normalize("NFKC", text)
+    return _NL.sub("\n", text.translate(_FOLD))
 
 
 # High confidence: a match holds the file back and cannot be forced in (class `secret`).
@@ -249,18 +253,14 @@ SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 SECRET_KINDS = frozenset(name for name, _ in SECRET_PATTERNS) | {"key_body"}
 # Medium confidence: held back, the person may include it one file at a time. A credential-named key followed by
 # `:` or `=` hides the whole rest of the line, whatever shape the value has (a passphrase may have spaces).
-_CRED_LONG = r"pass(?:word|wd|phrase|code)|secret|token|credentials?|api[_-]?key|apikey|access[_-]?key|private[_-]?key|authorization|비밀번호|패스워드|비번"
-_CRED_SHORT = r"(?<![A-Za-z0-9])(?:pwd|pw|pin|pass|auth)(?:[_.-][\w.-]{0,30})?"
-KEYVAL = re.compile(r"(?i)(?:(?:" + _CRED_LONG + r")[\w.-]{0,30}|" + _CRED_SHORT + r")([\"']?[ \t]{0,3}[:=][ \t]{0,3})([^\r\n]{1,300})")
-CLI_PASSWORD = re.compile(r"(?i)sshpass[ \t]+-p[ \t]*\S+|(?<![A-Za-z0-9])--?(?:password|passwd|pw)[= ][ \t]*\S+|\bmysql\b[^\r\n]{0,80}?[ \t]-p\S+")
+_CRED_LONG = (r"pass[ _-]?(?:w[\w]{0,8}|phrase|code|key)|pwd|secret|token|credentials?|(?:api|access|private|master|signing|license|encryption|auth)[_-]?key"
+              r"|authorization|bearer|cookie|session[_-]?id|contrase[n\u00f1]a|senha|mot[ _-]?de[ _-]?passe|\u043f\u0430\u0440\u043e\u043b\u044c|\u043fapo\u043b\u044c"
+              r"|\u5bc6\u7801|\u5bc6\u78bc|\u30d1\u30b9\u30ef\u30fc\u30c9|\u30d1\u30b9\u30b3\u30fc\u30c9|\ube44\ubc00\ubc88\ud638|\ud328\uc2a4\uc6cc\ub4dc|\uc554\ud638|\ube44\ubc88")
+_CRED_SHORT = r"(?<![A-Za-z0-9])(?:[a-z]{0,12}(?:pass|pwd)|pw|pin|auth|otp|psk|cvv)(?:[_.-][\w.-]{0,30})?"
+KEYVAL = re.compile(r"(?i)(?:(?:" + _CRED_LONG + r")[\w.-]{0,30}|" + _CRED_SHORT + r")([\"']?[ \t]{0,3}(?:=>|[:=\uff1a])[ \t]{0,3})([^\r\n]{1,300})")
+CLI_PASSWORD = re.compile(r"(?i)sshpass[ \t]+-p[ \t]*\S+|(?<![A-Za-z0-9])--?(?:password|passwd|pw)[= ][ \t]*\S+|\bmysql\b[^\r\n]{0,80}?[ \t]-p[ \t]?\S+|\bcurl\b[^\r\n]{0,200}?[ \t]-u[ \t]*\S+:\S+")
 PUTTY_BLOCK = re.compile(r"(?m)^PuTTY-User-Key-File-[0-9]+:.*\Z", re.S)
-CRED_CELLS = frozenset({
-    "password", "passwd", "pwd", "pw", "pass", "passphrase", "passcode", "pin", "secret", "clientsecret", "secretkey", "token", "accesstoken", "authtoken",
-    "refreshtoken", "bearertoken", "apikey", "accesskey", "privatekey", "credential", "credentials", "auth", "authorization", "비밀번호", "패스워드", "암호", "비번"})
-_CELL_SPLIT = re.compile(r"[,;\t|]")
-_CELL_STRIP = re.compile(r"[\s_\-.\"'`\[\]()]+")
-_SHEET_WORDS = frozenset({"password", "passwd", "pwd", "passphrase", "passcode", "secret", "token", "credentials", "credential", "pin", "auth"})
-_SHEET_PHRASES = re.compile(r"(?i)\b(?:api|access|private|secret|client)[ _-]?(?:key|secret)\b|비밀번호|패스워드")
+_B64_LINE = re.compile(r"^[ \t>#*]*([A-Za-z0-9+/=]{6,})[ \t]*$")
 RRN = re.compile(r"(?<![0-9])([0-9]{6})([- ]?)([1-8][0-9]{6})(?![0-9])")
 SSN = re.compile(r"(?<![0-9-])(?!000|666|9[0-9]{2})[0-9]{3}-(?!00)[0-9]{2}-(?!0000)[0-9]{4}(?![0-9-])")
 CARD = re.compile(r"(?<![0-9-])(?:[0-9][ .\-]?\r?\n?){12,18}[0-9](?![0-9-])")
@@ -275,7 +275,6 @@ PEM_BLOCK = re.compile("(?:" + _PEM + r").*?(?:(?i:-{3,}[ \t]*END\b[^\n]{0,80})|
 B64_LINES = re.compile(r"(?m)(?:^[ \t>#*]*[A-Za-z0-9+/=_-]{6,}[ \t]*\r?\n){3,}[ \t>#*]*[A-Za-z0-9+/=_-]{2,}[ \t]*$")
 GROUPED = re.compile(r"(?<![A-Za-z0-9])(?:[A-Za-z0-9+/=]{4}[ \t]){7,}[A-Za-z0-9+/=]{1,4}(?![A-Za-z0-9])")
 HEX_COLON = re.compile(r"(?:[0-9A-Fa-f]{2}:){15,}[0-9A-Fa-f]{2}")
-_B64_LINE = re.compile(r"^[ \t>#*]*([A-Za-z0-9+/=]{6,})[ \t]*$")
 LONG_TOKEN = re.compile(r"[A-Za-z0-9+/_=-]{40,}|[0-9a-fA-F]{32,}")
 MID_TOKEN = re.compile(r"(?<![A-Za-z0-9+/_=-])[A-Za-z0-9+/_=-]{20,39}(?![A-Za-z0-9+/_=-])")
 PLACEHOLDERS = frozenset({"changeme", "password", "example", "placeholder", "required", "optional", "string", "yourpassword", "undefined", "redacted"})
@@ -307,19 +306,135 @@ def _random_looking(token: str) -> bool:
     return all(has) and _entropy(token) >= 3.6 and (any(c.isupper() for c in token) or any(c in "+/_=-" for c in token))
 
 
-def credential_structure(text: str, kind: str = "text") -> bool:
-    """True when the text has a credential-named column, key or section anywhere: csv/tsv header cell, json/yaml/ini/env key,
-    one-column secret file, spreadsheet text. The values next to such a name are never shown, whatever shape they have."""
+_CRED_STEMS = ("passw", "kennwort", "wachtwoord", "losenord", "haslo", "sifre", "口令", "비밀", "pwd", "passphrase", "passcode", "passkey", "pincode", "secret", "token", "apikey", "accesskey", "privatekey", "masterkey",
+               "signingkey", "licensekey", "encryptionkey", "credential", "cookie", "authoriz", "bearer", "sessionid", "contrasena", "senha", "motdepasse",
+               "пароль", "пapoль", "密码", "密碼", "パスワード", "パスコード", "비밀번호", "패스워드", "암호", "비번")
+_CRED_TOKENS = frozenset({"pin", "otp", "pw", "pass", "auth", "psk", "cvv", "pwd", "login", "mdp"})
+_CAMEL = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
+
+
+_LATIN_EXTRA = {ord(a): b for a, b in zip("łđøıð", "ldoid")}
+
+
+def _plain(text: str) -> str:
+    """NFKC (half-width kana become full-width), zero-width and Latin accents removed, case folded."""
+    out = []
+    for ch in unicodedata.normalize("NFKC", text).translate(_INVISIBLE):
+        if ord(ch) < 0x250 or 0x1E00 <= ord(ch) <= 0x1EFF:
+            out.extend(c for c in unicodedata.normalize("NFD", ch) if unicodedata.category(c) != "Mn")
+        elif unicodedata.category(ch) != "Mn":
+            out.append(ch)
+    return "".join(out).casefold().translate(_LATIN_EXTRA)
+
+
+def credential_name(name: str) -> bool:
+    """A column, key, file or folder name that carries a credential word: stems match anywhere inside the squashed name
+    (user_password, PasswordHash, Passwort, 密码, パスワード, ﾊﾟｽﾜｰﾄﾞ, пароль), short words match as whole tokens (pin, otp, pw)."""
+    name = name[:300]
+    for spelled in (_plain(name), _plain(name).translate(_LOOKALIKE)):  # the second sees through look-alike letters
+        squashed = "".join(c for c in spelled if c.isalnum())
+        if any(stem in squashed for stem in _CRED_STEMS):
+            return True
+    spaced = _plain(_CAMEL.sub(" ", unicodedata.normalize("NFKC", name)))
+    return any(tok in _CRED_TOKENS for variant in (spaced, spaced.translate(_LOOKALIKE)) for tok in re.split(r"[\W_]+", variant))
+
+
+_WIDE_LINE = 20_000
+_SHAPE_LINES = 60
+_KV_LINE = re.compile(r"""^[ \t]*(?:export[ \t]+|[-*][ \t]+)?["']?(\w[\w .\-/\[\]()]{0,58}?)["']?[ \t]*(?:=>|[:=\uff1a])[ \t]*(.*)$""")
+_JSON_KEY = re.compile(r'"((?:[^"\\\n]|\\.){1,60})"[ \t]*:')
+_NUMBER = re.compile(r"[-+]?[\d.,]+%?")
+_DATE = re.compile(r"\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}")
+STRUCTURED_SUFFIXES = (".csv", ".tsv", ".json", ".jsonl", ".yaml", ".yml", ".toml", ".ini", ".env", ".properties", ".sql", ".xlsx", ".ods")
+
+
+def _json_text(raw: str) -> str:
+    try:
+        return json.loads(f'"{raw}"')  # unicode escapes in a key are read as the characters they spell
+    except ValueError:
+        return raw
+
+
+def _value_type(value: str) -> str:
+    value = value.strip().strip("\"',;")
+    if not value:
+        return "empty"
+    if _NUMBER.fullmatch(value):
+        return "number"
+    if _DATE.fullmatch(value):
+        return "date"
+    return "boolean" if value.lower() in ("true", "false", "yes", "no") else "text"
+
+
+def analyze_structure(text: str, suffix: str = "", kind: str = "text") -> dict[str, Any] | None:
+    """The shape of a structured file, or None for free text. Never returns a value: only names (raw, for the caller
+    to vet), counts and guessed types. A line over _WIDE_LINE characters among the first lines gives type `wide`."""
     text = fold(text)
-    for line in text.split("\n"):
-        if len(line) > 5000:
-            line = line[:5000]
-        for cell in _CELL_SPLIT.split(line):
-            if len(cell) <= 60 and _CELL_STRIP.sub("", cell).lower() in CRED_CELLS:
-                return True
-    if kind in ("xlsx", "ods") and (_SHEET_PHRASES.search(text) or any(w.lower() in _SHEET_WORDS for w in re.findall(r"[A-Za-z]{3,12}", text))):
-        return True
-    return bool(KEYVAL.search(text))
+    if kind in ("xlsx", "ods") or suffix in (".xlsx", ".ods"):
+        chunks = [c for c in re.split(r"[\n\t|]+", text) if c.strip()]
+        return {"type": "spreadsheet", "names": [c for c in chunks if len(c) <= 80][:5000], "rows": len(chunks), "types": []}
+    lines = [ln for ln in text.split("\n", 400)[:400] if ln.strip()]
+    head = lines[:_SHAPE_LINES]
+    if any(len(ln) > _WIDE_LINE for ln in head):
+        return {"type": "wide", "names": [], "rows": 0, "types": []}
+    structured_suffix = suffix in STRUCTURED_SUFFIXES
+    total = sum(1 for ln in text.split("\n") if ln.strip())
+    stripped = text.lstrip()
+    if stripped[:1] in ("{", "[") and (structured_suffix or _JSON_KEY.search(stripped[:20000])):
+        names = list(dict.fromkeys(_json_text(m.group(1)) for m in _JSON_KEY.finditer(stripped[:2_000_000])))[:200]
+        return {"type": "keys", "names": names, "rows": len(names), "types": ["text"] * len(names)}
+    if len(head) >= 2 or suffix in (".csv", ".tsv"):
+        for delim in (",", "\t", ";", "|"):
+            try:
+                rows = [r for r in csv.reader(head, delimiter=delim) if r]
+            except csv.Error:
+                return {"type": "wide", "names": [], "rows": 0, "types": []}
+            widths = collections.Counter(len(r) for r in rows)
+            if rows and widths.most_common(1)[0][0] >= 2 and widths.most_common(1)[0][1] >= max(2, int(len(rows) * 0.8)):
+                sample = rows[1] if len(rows) > 1 else []
+                return {"type": "table", "names": rows[0], "rows": max(total - 1, 0), "types": [_value_type(c) for c in sample]}
+        if suffix in (".csv", ".tsv") and head:  # a one-column file: its first line is the only possible name
+            return {"type": "table", "names": [head[0].strip()], "rows": max(total - 1, 0), "types": [_value_type(head[1]) if len(head) > 1 else "empty"]}
+    pairs = [m for m in (_KV_LINE.match(ln) for ln in head) if m]
+    if len(pairs) >= 2 and len(pairs) >= 0.6 * len(head) or (structured_suffix and pairs):
+        return {"type": "keys", "names": [m.group(1) for m in pairs], "rows": len(pairs), "types": [_value_type(m.group(2)) for m in pairs]}
+    if structured_suffix and head:
+        return {"type": "wide", "names": [], "rows": 0, "types": []}  # a structured file we cannot parse: show nothing
+    return None
+
+
+def _label(raw: str, index: int, what: str) -> str:
+    """A name that is safe to show: a credential word becomes [credential_*], anything that is not a plain label becomes colN."""
+    name = raw.strip().strip("\"'`")
+    if credential_name(name):
+        return f"[credential_{what}]"
+    if not (1 <= len(name) <= 40) or not name[0].isalpha() or sum(c.isdigit() for c in name) > 2 or detect(name) or mask(name)[0] != fold(name) \
+            or _random_looking(name) or re.search(r"[@/\\]|://", name):
+        return f"col{index + 1}"
+    return name
+
+
+def shape_excerpt(info: dict[str, Any], max_chars: int) -> str | None:
+    """One line of names, counts and types. Every value is absent by construction."""
+    kinds = info["type"]
+    if kinds == "wide":
+        return None
+    if kinds == "spreadsheet":
+        return f"spreadsheet: about {info['rows']} text cells (cell text is never shown)"[:max_chars]
+    what = "column" if kinds == "table" else "key"
+    names = [_label(n, i, what) for i, n in enumerate(info["names"][:60])]
+    types = info["types"] + ["text"] * len(names)
+    listing = ", ".join(f"{name} ({types[i]})" for i, name in enumerate(names))
+    head = f"{'table' if kinds == 'table' else 'key-value'}: {len(info['names'])} {what}s" + (f", about {info['rows']} rows" if kinds == "table" else "") + " (values are never shown). "
+    return (head + f"{what}s: {listing}")[:max_chars]
+
+
+def credential_structure(text: str, kind: str = "text", suffix: str = "") -> bool:
+    """True when a column, key or spreadsheet cell of a structured file carries a credential word (a stem inside its name)."""
+    info = analyze_structure(text, suffix, kind)
+    if info is None or info["type"] == "wide":
+        return False
+    return any(credential_name(n) for n in info["names"])
 
 
 def key_body_runs(text: str) -> int:
@@ -359,8 +474,10 @@ def detect(text: str) -> dict[str, int]:
         if count:
             found[kind] += count
     for match in KEYVAL.finditer(text):
-        first = re.split(r"[\s\"',;]+", match.group(2).strip(" \"'"))[0]
-        if len(first) >= 3 and _real_assignment(first):
+        rest = match.group(2).strip(" \"'")
+        first = re.split(r"[\s\"',;]+", rest)[0]
+        words = rest.split()
+        if len(rest) >= 3 and (_real_assignment(first) or (len(words) > 1 and not first.startswith("[") and first.lower().strip("*<>[]{}$") not in PLACEHOLDERS)):
             found["possible_secret"] += 1
     found["possible_secret"] += len(CLI_PASSWORD.findall(text))
     found["key_body"] += key_body_runs(text)
@@ -424,31 +541,44 @@ def mask(text: str) -> tuple[str, dict[str, int]]:
     return text, dict(counts)
 
 
-def safe_excerpt(text: str, max_chars: int, kind: str = "text") -> tuple[str | None, str | None, dict[str, int]]:
-    """(excerpt, withheld_reason, counts). Fails closed: no excerpt unless redaction is confidently applied.
+LIMITATIONS_SHAPE = ("Structured file: only column or key names, counts and guessed value types are shown. No cell or value is returned. "
+                     "Names that are not plain labels, or that carry a credential word, are replaced by a placeholder.")
+LIMITATIONS_TEXT = ("Best-effort masking of free text, not a guarantee. It can miss a password written in prose (for example 'The password is ...'), "
+                    "a table inside a Word, OpenDocument or PowerPoint file, a whitespace-aligned table, a header-less list, keys such as key:, "
+                    "psk= or bearer=, and key bodies wrapped under 5 characters. Use names or aggregates for folders that may hold passwords.")
 
-    Any secret-class match means no excerpt at all. After masking the result is searched again; a
-    surviving secret, key header, wrapped base64 or long token withholds the excerpt.
+
+def preview_excerpt(text: str, max_chars: int, kind: str = "text", suffix: str = "") -> tuple[str | None, str | None, dict[str, int], str | None]:
+    """(excerpt, withheld_reason, counts, excerpt_kind). Fails closed: no excerpt unless redaction is confidently applied.
+
+    A structured file (table, key-value, JSON, spreadsheet) returns its SHAPE only: names, counts and types, never a value.
+    Free text is masked: any secret-class match means no excerpt, and after masking the result is searched again.
     """
     if not text.strip():
-        return None, "no_text", {}
+        return None, "no_text", {}, None
     if len(text) > EXCERPT_MAX_SOURCE_CHARS:
-        return None, "too_long", {}
+        return None, "too_long", {}, None
     folded = fold(text)
-    if credential_structure(folded, kind):
-        return None, "credential_content", {}  # a credential-named column or key: nothing next to it is shown
+    info = analyze_structure(folded, suffix, kind)
+    if info is not None:
+        shape = shape_excerpt(info, max_chars)
+        return (shape, None, {}, "shape") if shape is not None else (None, "shape_unavailable", {}, None)
     found = detect(folded)
     if any(name in SECRET_KINDS for name in found):
-        return None, "secret_item", {}
+        return None, "secret_item", {}, None
     if found.get("possible_secret"):
-        return None, "credential_content", {}
+        return None, "credential_content", {}, None
     masked, counts = mask(folded)
     again = detect(masked)
     if any(name in SECRET_KINDS or name in ("possible_secret", "national_id", "us_ssn", "payment_card", "iban", "email", "phone") for name in again) \
             or LONG_TOKEN.search(masked) or B64_LINES.search(masked) or re.search(r"(?i)begin[\s\S]{0,60}(?:key|block)", masked):
-        return None, "redaction_uncertain", counts
+        return None, "redaction_uncertain", counts, None
     view = re.sub(r"[\x00-\x1f\x7f]+", " ", re.sub(r"\s+", " ", masked)).strip()[:max_chars]
-    return view, None, counts
+    return view, None, counts, "masked_text"
+
+
+def safe_excerpt(text: str, max_chars: int, kind: str = "text", suffix: str = "") -> tuple[str | None, str | None, dict[str, int]]:
+    return preview_excerpt(text, max_chars, kind, suffix)[:3]
 
 
 def language_hint(text: str) -> str:
@@ -675,10 +805,10 @@ def inspect(suffix: str, data: bytes, want_text: bool = False) -> dict[str, Any]
     except Exception:  # noqa: BLE001 - any parser failure on hostile bytes is a skipped file, never a crash
         out["limit"] = "parse_failed"
         return out
-    text = text[:MAX_TEXT_CHARS]
+    text = fold(text[:MAX_TEXT_CHARS])
     if text and not out["encrypted"]:
         out["findings"] = detect(text)
-        if credential_structure(text, out["kind"]):
+        if credential_structure(text, out["kind"], suffix):
             out["findings"]["credential_structure"] = 1
         out["language"] = language_hint(text)
         out["simhash"] = simhash(text)
@@ -772,8 +902,9 @@ def worker_main() -> int:
         if header.get("mode") == "preview":
             text = result.pop("_text", "")
             usable = not (result.get("limit") or result.get("encrypted") or result.get("typeOk") is False)
-            excerpt, reason, counts = safe_excerpt(text, int(header.get("maxChars", 600)), str(result.get("kind", "text"))) if usable else (None, "no_text", {})
-            result["excerpt"], result["excerptWithheld"] = excerpt, reason
+            excerpt, reason, counts, how = preview_excerpt(text, int(header.get("maxChars", 600)), str(result.get("kind", "text")), str(header["suffix"]).lower()) \
+                if usable else (None, "no_text", {}, None)
+            result["excerpt"], result["excerptWithheld"], result["excerptKind"] = excerpt, reason, how
             result["redactionCounts"] = counts or result.get("findings", {})
         stdout.write(json.dumps({"id": header["id"], "result": result}).encode("utf-8") + b"\n")
         stdout.flush()
@@ -1095,7 +1226,7 @@ def plan_digest(plan: dict[str, Any], policy: str) -> str:
 
 def credential_like_name(relative: str) -> bool:
     """The file name or any folder on its path looks like credentials (passwords/list.txt, secrets/notes.md)."""
-    return any(fnmatch.fnmatchcase(part.casefold(), pattern) for part in relative.split("/") for pattern in TEXT_NAME_GATE)
+    return any(credential_name(part) or any(fnmatch.fnmatchcase(part.casefold(), pattern) for pattern in TEXT_NAME_GATE) for part in relative.split("/"))
 
 
 def build_items(plan_json: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[str, int]]:
@@ -1528,9 +1659,10 @@ def tool_preview_redaction(args: dict[str, Any]) -> dict[str, Any]:
     def counts_of(findings: dict[str, int]) -> list[dict[str, Any]]:
         return [{"kind": k, "count": c} for k, c in sorted(findings.items())]
 
-    def reply(findings: dict[str, int], excerpt: str | None, withheld: str | None) -> dict[str, Any]:
+    def reply(findings: dict[str, int], excerpt: str | None, withheld: str | None, how: str | None = None) -> dict[str, Any]:
         return ok(planId=plan["planId"], itemId=item["itemId"], redactions=counts_of(findings), excerptWithheld=withheld,
-                  untrusted={"excerpt": excerpt} if excerpt is not None else None, excerptAllowed=excerpt is not None, **plan_status(plan))
+                  untrusted={"excerpt": excerpt} if excerpt is not None else None, excerptAllowed=excerpt is not None,
+                  excerptKind=how if excerpt is not None else None, limitations=LIMITATIONS_SHAPE if how == "shape" else LIMITATIONS_TEXT, **plan_status(plan))
 
     # A secret or excluded item never produces an excerpt, and an item not yet read by classify_plan is not trusted to.
     if item["class"] in DENY_CLASSES or item.get("secrets"):
@@ -1557,12 +1689,12 @@ def tool_preview_redaction(args: dict[str, Any]) -> dict[str, Any]:
     if found is None:
         return reply(item.get("findings", {}), None, "timeout")
     findings = {k: v for k, v in found.get("redactionCounts", {}).items() if isinstance(v, int)}
-    excerpt, withheld = found.get("excerpt"), found.get("excerptWithheld")
+    excerpt, withheld, how = found.get("excerpt"), found.get("excerptWithheld"), found.get("excerptKind")
     if settings["shareWithAgent"] != "redacted_content":
         excerpt, withheld = None, "not_shared"
     elif excerpt is not None and not excerpt_clean(excerpt):
         excerpt, withheld = None, "redaction_uncertain"
-    return reply(findings, excerpt, withheld if excerpt is None else None)
+    return reply(findings, excerpt, withheld if excerpt is None else None, how)
 
 
 def _apply_selection(plan: dict[str, Any], spec: dict[str, Any] | None, mode: str) -> tuple[int, int]:
