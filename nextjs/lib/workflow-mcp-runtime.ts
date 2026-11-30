@@ -86,17 +86,17 @@ export type BuildRuntimeInput = {
   jobs: WorkflowJobPort;
   store: JobStorePort;
   connectorViewerEnabled: () => boolean;
-  /** Default: the SQL sink / limiter over `rpc`. */
-  audit?: AuditSink;
-  limiter?: RateLimiter;
+  /** Default (undefined): the SQL sink / limiter over `rpc`. An explicit null is "none": every effect then refuses (audit) or answers 503 (limiter). */
+  audit?: AuditSink | null;
+  limiter?: RateLimiter | null;
 };
 
 /** The whole graph over one database port. Used by production (PostgREST) and by the tests (PGlite), so both run the same code. */
 export function buildWorkflowMcpRuntime(input: BuildRuntimeInput): Exclude<WorkflowMcpRuntime, { unavailable: string }> {
   const { key, rpc, now } = input;
   const durable = createDurableState(rpc);
-  const audit = input.audit ?? createSqlAuditSink(rpc);
-  const limiter = input.limiter ?? createSqlRateLimiter(rpc);
+  const audit = input.audit === undefined ? createSqlAuditSink(rpc) : input.audit;
+  const limiter = input.limiter === undefined ? createSqlRateLimiter(rpc) : input.limiter;
   const compile = createDurableCompile({ ledger: durable.ledger, tombstones: durable.tombstones, store: input.store, jobs: input.jobs, now, connectorViewerEnabled: input.connectorViewerEnabled });
   const approvals = createApprovalService({ key, now, ledger: durable.ledger, tombstones: durable.tombstones, audit, limiter, env: input.env });
   const unreachable = async (): Promise<never> => { throw new Error("WORKFLOW_IN_MEMORY_APPROVALS_UNREACHABLE"); };

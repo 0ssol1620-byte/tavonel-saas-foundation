@@ -803,6 +803,66 @@
       ],
       "credential": "none",
       "note": "RFC 9728 resource metadata of the workflow MCP: GET only, public, no tenant data. Every other method answers 405 and does nothing; all are a bare 404 while TAVONEL_WORKFLOW_MCP_ENABLED is not exactly true."
+    },
+    "app/api/mcp-workflow/oauth/register/route.ts": {
+      "type": "P-public",
+      "methods": [
+        "DELETE",
+        "GET",
+        "PATCH",
+        "POST",
+        "PUT"
+      ],
+      "credential": "none",
+      "note": "W35-03b RFC 7591 registration for the workflow issuer, 404 while TAVONEL_WORKFLOW_MCP_ENABLED is not exactly true; every other method answers 405 and does nothing (OPTIONS too: a refusal, never a preflight answer). Stateless sealed client id under a key derived apart from the read-only issuer; writes nothing and grants nothing until a person consents."
+    },
+    "app/api/mcp-workflow/oauth/authorize/route.ts": {
+      "type": "A-bearer",
+      "methods": [
+        "DELETE",
+        "GET",
+        "PATCH",
+        "POST",
+        "PUT"
+      ],
+      "credential": "bearer:supabase-jwt",
+      "note": "W35-03b consent for the workflow issuer, 404 while TAVONEL_WORKFLOW_MCP_ENABLED is not exactly true; every other method answers 405 and does nothing (OPTIONS too: a refusal, never a preflight answer). describe and deny take no credential and grant nothing; approve issues a one-use 120 s code only for a Supabase bearer that requireFoundationSession accepts, owner or admin, not a free evaluation, in the cohort, after the audit record and the rate limit."
+    },
+    "app/api/mcp-workflow/oauth/token/route.ts": {
+      "type": "F-oauth-token",
+      "methods": [
+        "DELETE",
+        "GET",
+        "PATCH",
+        "POST",
+        "PUT"
+      ],
+      "credential": "oauth:authorization-code+pkce",
+      "note": "W35-03b token endpoint of the workflow issuer, 404 while TAVONEL_WORKFLOW_MCP_ENABLED is not exactly true; every other method answers 405 and does nothing (OPTIONS too: a refusal, never a preflight answer). authorization_code + PKCE S256 only, no refresh token; mints a sealed 900 s access token bound to the workflow resource after the audit record, per-client rate limit and a durable one-use code mark."
+    },
+    "app/api/mcp-workflow/oauth/revoke/route.ts": {
+      "type": "F-oauth-token",
+      "methods": [
+        "DELETE",
+        "GET",
+        "PATCH",
+        "POST",
+        "PUT"
+      ],
+      "credential": "oauth:client-id+token",
+      "note": "W35-03b RFC 7009 revocation of a workflow access token by the client it was issued to, 404 while TAVONEL_WORKFLOW_MCP_ENABLED is not exactly true; every other method answers 405 and does nothing (OPTIONS too: a refusal, never a preflight answer). Answers 200 for an unknown or foreign token (no oracle)."
+    },
+    "app/api/approvals/workflow/route.ts": {
+      "type": "A-bearer",
+      "methods": [
+        "DELETE",
+        "GET",
+        "PATCH",
+        "POST",
+        "PUT"
+      ],
+      "credential": "bearer:supabase-jwt",
+      "note": "W35-03b trusted approval API: the only way an approval is created. POST only, same-origin (Origin required, Sec-Fetch-Site same-origin), JSON only, plus a sealed CSRF token bound to person, workspace, epoch and plan; owner or admin, not a free evaluation, in the cohort. 404 while TAVONEL_WORKFLOW_MCP_ENABLED is not exactly true; every other method answers 405 and does nothing (OPTIONS too: a refusal, never a preflight answer)."
     }
   },
   "memberScope": {
@@ -947,7 +1007,12 @@
       "app/api/workspaces/[workspaceKey]/members/route.ts": "Membership, invites and source scopes themselves (owner/admin manage); no source content.",
       "app/api/workspaces/mine/route.ts": "The caller's own active memberships, owner names and plan labels; no source content.",
       "app/api/workspaces/select/route.ts": "Chooses the caller's acting workspace among their own active memberships; no source content.",
-      "app/api/mcp-workflow/metadata/route.ts": "Public RFC 9728 resource metadata of the workflow MCP; no source content."
+      "app/api/mcp-workflow/metadata/route.ts": "Public RFC 9728 resource metadata of the workflow MCP; no source content.",
+      "app/api/mcp-workflow/oauth/register/route.ts": "Workflow issuer registration; no source content.",
+      "app/api/mcp-workflow/oauth/authorize/route.ts": "Workflow issuer consent; issues credentials, returns no source content.",
+      "app/api/mcp-workflow/oauth/token/route.ts": "Workflow issuer token endpoint; issues credentials, returns no source content.",
+      "app/api/mcp-workflow/oauth/revoke/route.ts": "Workflow issuer revocation; no source content.",
+      "app/api/approvals/workflow/route.ts": "Approval screen of the person who made the plan: shows that person their own purpose and source ids; no source content, no other person's plan."
     }
   }
 }

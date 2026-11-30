@@ -38,6 +38,8 @@ const EFFECT_TOOLS = new Set(["request_compile", "request_cancel"]);
 
 /** The rate limit of this call and the audit record before an effect. null to go on. Fails closed on both. */
 async function guard(state: Exclude<WorkflowMcpRuntime, { unavailable: string }>, principal: { tokenId: string; workspaceKey: string; userId: string }, tool: string, id: unknown): Promise<Response | null> {
+  // undefined: a runtime injected by a test of the tools alone. null: a limiter that was configured away. That one fails closed.
+  if (state.limiter === null) return rpcError(503, id, -32603, "UNAVAILABLE");
   if (state.limiter) {
     try {
       const cls = rateClassOf(tool);
