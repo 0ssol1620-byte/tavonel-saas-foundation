@@ -91,6 +91,14 @@ describe("audit: append-only, shape-checked, durable", () => {
     expect(await one("select count(*)::int as n from public.foundation_workflow_audit")).toEqual([{ n: 0 }]);
   });
 
+  it("a write the database refused or never answered is a failure of record(), so no effect follows it (auditRequired reads false)", async () => {
+    for (const request of [async () => null, async () => new Response("{}", { status: 500 }), async () => new Response("{\"code\":\"42501\"}", { status: 403 })]) {
+      const sink = createSqlAuditSink(createPostgrestRpc(request));
+      await expect(sink.record({ event: "oauth_token_issued", code: "OK" } as never)).rejects.toThrow();
+      expect(await auditRequired(sink, { event: "oauth_token_issued", code: "OK" } as never)).toBe(false);
+    }
+  });
+
   it("auditRequired reports false (never throws) when the sink cannot record, so the caller can fail closed", async () => {
     const broken = { record: async () => { throw new Error("db down"); } };
     expect(await auditRequired(broken, { event: "approval_issued" })).toBe(false);
