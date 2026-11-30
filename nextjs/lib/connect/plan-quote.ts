@@ -1,0 +1,425 @@
+/*
+  WO-CN-04 — the plan quote: per route, pages, credits and USD before any spend; what fits the allowance now, what does not,
+  and what a person can do about the rest. Pure: no I/O, no clock of its own, no network.
+
+  Nothing here sets or computes a price. Every figure comes from `quoteIntakeFile` (lib/usage-pricing.ts), the function the
+  server's own quote route runs, so the number shown is the number the approval will compute. The allowance snapshot and the
+  pricing fingerprint are inputs; the server's re-quote at approval is the only one that binds. This module prepares the
+  statement and refuses to let an approval go past it.
+
+  Rules the code keeps:
+  - Never auto-overage. A plan that does not fit is split into "covered now" and "needs more"; approving the part that does
+    not fit is refused (`NEEDS_ALLOWANCE`, or `ENVELOPE_EXCEEDED` when the person's own limit is the edge).
+  - A page count nobody has measured is quoted at the processing ceiling, and says so.
+  - A route is a decision per document; the text never calls the cloud route a downgrade, and never names a plan or a price book.
+  - The quote carries counts and opaque item ids. File names and paths are not an input.
+
+  RECONCILE (WO-CN-00 is not on origin yet): refusal `code`s are the CONNECT_ERRORS keys of lib/connect/error-codes.ts, as
+  string literals. The sentence for a code is `CONNECT_ERRORS[code]`, filled by the screen; this module returns the code and a
+  machine `reason`. When WO-CN-00 merges, import `RouteKind`, `PartialApprovalOrder` and the code type from there.
+*/
+import { PROCESSING_CEILING } from "../../../shared/intakeCeiling";
+import {
+  PROCESSING_UNIT_USD,
+  STANDARD_UNITS_PER_PAGE,
+  quoteIntakeFile,
+  type IntakeFileQuote,
+  type PageEstimateBasis,
+} from "../usage-pricing";
+import { CLOUD_NOT_AVAILABLE_NOTE, routeIsOpen, routesForMime, cloudNotAvailableYet, type RouteKind, type SkipReason } from "./route-table";
+
+export const PLAN_QUOTE_SCHEMA = "tavonel.connect.plan_quote.v1" as const;
+/** How long a quote may be acted on. An uncalibrated start value; the server's re-quote at approval is what binds. */
+export const PLAN_QUOTE_TTL_MS = 15 * 60 * 1000;
+
+export type PartialApprovalOrder = "smaller_first" | "folder_order";
+export type Sha256Digest = `sha256:${string}`;
+
+export type PlanItem = {
+  /** Opaque. Never a path or a name. */
+  readonly itemId: string;
+  readonly mime: string;
+  readonly bytes: number;
+  /** Locally measured where the format states it; null otherwise (then quoted at the ceiling). */
+  readonly claimedPages: number | null;
+  readonly claimedBasis: PageEstimateBasis | null;
+  readonly route: RouteKind | "needs_decision";
+  readonly skipReason?: SkipReason | null;
+  /** Position in the person's folder order; used by `folder_order`. */
+  readonly folderOrder: number;
+};
+
+export type PlanConsents = { readonly cloud_native: boolean; readonly cloud_ocr: boolean; readonly local_only_items: boolean };
+
+export type BridgePlan = {
+  readonly items: readonly PlanItem[];
+  readonly consents: PlanConsents;
+  /** Whether the Bridge reports the local engine installed. */
+  readonly localEngineInstalled: boolean;
+};
+
+export type AllowanceSnapshot = {
+  /** Changes whenever the workspace's allowance changes; a quote made under another revision is stale. */
+  readonly revision: string;
+  readonly asOf: string;
+  readonly pagesLeft: number;
+  /** A free evaluation's file cap; null where there is none. */
+  readonly filesLeft: number | null;
+  /** Credits left under the person's own limit for this computer; null where no limit applies. */
+  readonly envelopeCreditsLeft: number | null;
+  readonly upgradeUrl: string | null;
+};
+
+export type RefusalCode =
+  | "QUOTE_STALE"
+  | "PROPOSAL_PREVIEW_CHANGED"
+  | "ROUTE_NOT_AVAILABLE"
+  | "CONSENT_ROUTE_MISSING"
+  | "NEEDS_ALLOWANCE"
+  | "ENVELOPE_EXCEEDED"
+  | "SOURCE_EXCEEDS_PROCESSING_CEILING"
+  | "ENGINE_NOT_INSTALLED"
+  | "INPUT_INVALID";
+
+export type Refusal = { readonly ok: false; readonly code: RefusalCode; readonly reason: string };
+
+export type Money = { readonly estimate: number; readonly max: number };
+export type RouteQuote = {
+  readonly route: "cloud_native" | "cloud_ocr";
+  readonly items: number;
+  readonly bytes: number;
+  /** Pages by how they were arrived at. `unknown` pages are the processing ceiling per file, not a count. */
+  readonly pages: { readonly measured: number; readonly declared: number; readonly unknown: number };
+  readonly ceilingItems: number;
+  readonly credits: Money;
+  /** Whole US cents, so no float is summed. */
+  readonly usdCents: Money;
+  readonly consentGiven: boolean;
+};
+
+export type Slice = { readonly items: number; readonly pages: number; readonly credits: number; readonly usdCents: number; readonly itemIds: readonly string[] };
+
+export type PartialOption =
+  | { readonly kind: "approve_subset"; readonly items: number; readonly pages: number; readonly credits: number }
+  | { readonly kind: "top_up"; readonly available: false; readonly reason: "not_available_yet" }
+  | { readonly kind: "upgrade"; readonly url: string }
+  | { readonly kind: "raise_limits" }
+  | { readonly kind: "skip"; readonly heldItems: number };
+
+export type QuotedRefusal = { readonly itemId: string; readonly code: RefusalCode };
+
+export type PlanQuote = {
+  readonly schema: typeof PLAN_QUOTE_SCHEMA;
+  readonly quotedAt: string;
+  readonly expiresAt: string;
+  readonly pricingFingerprint: string;
+  readonly order: PartialApprovalOrder;
+  readonly allowance: AllowanceSnapshot;
+  readonly routes: {
+    readonly cloud_native: RouteQuote;
+    readonly cloud_ocr: RouteQuote;
+    readonly local_native: { readonly items: number; readonly bytes: number; readonly credits: 0; readonly usdCents: 0 };
+    readonly skipped: { readonly items: number; readonly byReason: Readonly<Partial<Record<SkipReason, number>>> };
+    readonly needsDecision: number;
+  };
+  readonly totals: { readonly cloudItems: number; readonly pages: number; readonly credits: Money; readonly usdCents: Money };
+  readonly fit: {
+    readonly coveredNow: Slice;
+    readonly needsMore: Slice;
+    readonly limitedBy: "pages" | "files" | "envelope" | null;
+    readonly withinAllowance: boolean;
+    readonly withinEnvelope: boolean;
+    readonly allowanceCreditsLeft: number;
+  };
+  readonly options: readonly PartialOption[];
+  readonly refused: readonly QuotedRefusal[];
+  readonly consent: { readonly required: readonly ("cloud_native" | "cloud_ocr")[]; readonly missing: readonly ("cloud_native" | "cloud_ocr")[] };
+  readonly summary: readonly string[];
+  readonly digest: Sha256Digest;
+};
+
+// ---- canonical JSON and digest ----------------------------------------------------------------------------------
+
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
+  if (value && typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>).filter(([, v]) => v !== undefined).sort(([a], [b]) => (a < b ? -1 : 1));
+    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
+async function sha256(text: string): Promise<Sha256Digest> {
+  const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
+  return `sha256:${[...bytes].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
+}
+
+// ---- the quote --------------------------------------------------------------------------------------------------
+
+const isCount = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
+const usdCents = (credits: number) => Math.round(credits * PROCESSING_UNIT_USD * 100);
+const acc = () => ({ items: 0, bytes: 0, measured: 0, declared: 0, unknown: 0, ceilingItems: 0, estimate: 0, max: 0 });
+
+type Priced = { item: PlanItem; q: IntakeFileQuote; route: RouteQuote["route"] };
+
+export type QuoteInput = {
+  readonly plan: BridgePlan;
+  readonly allowance: AllowanceSnapshot;
+  /** `intakePricingFingerprint()` at quote time. */
+  readonly pricingFingerprint: string;
+  readonly now: Date;
+  readonly order?: PartialApprovalOrder;
+};
+
+function validInput(input: QuoteInput): string | null {
+  const { plan, allowance } = input;
+  if (!isCount(allowance.pagesLeft)) return "allowance_pages_invalid";
+  if (allowance.filesLeft !== null && !isCount(allowance.filesLeft)) return "allowance_files_invalid";
+  if (allowance.envelopeCreditsLeft !== null && !isCount(allowance.envelopeCreditsLeft)) return "allowance_envelope_invalid";
+  if (!allowance.revision || !input.pricingFingerprint || Number.isNaN(input.now.getTime())) return "snapshot_incomplete";
+  if (plan.items.length < 1) return "plan_empty";
+  const ids = new Set<string>();
+  for (const item of plan.items) {
+    if (!item.itemId || ids.has(item.itemId) || !isCount(item.folderOrder)) return "item_invalid";
+    ids.add(item.itemId);
+  }
+  return null;
+}
+
+/** Everything but the digest is a pure function of the input, so approval can rebuild it and compare. */
+async function buildQuote(input: QuoteInput, quotedAt: Date): Promise<PlanQuote | Refusal> {
+  const bad = validInput(input);
+  if (bad) return { ok: false, code: "INPUT_INVALID", reason: bad };
+  const { plan, allowance } = input;
+  const order = input.order ?? "smaller_first";
+  const sums = { cloud_native: acc(), cloud_ocr: acc() };
+  const refused: QuotedRefusal[] = [];
+  const priced: Priced[] = [];
+  const local = { items: 0, bytes: 0 };
+  const skipped: Partial<Record<SkipReason, number>> = {};
+  let skippedItems = 0;
+  let needsDecision = 0;
+  const missing = new Set<"cloud_native" | "cloud_ocr">();
+
+  for (const item of plan.items) {
+    if (item.route === "needs_decision") { needsDecision += 1; continue; }
+    if (item.route === "skipped") {
+      skippedItems += 1;
+      const reason = item.skipReason ?? "type_not_accepted";
+      skipped[reason] = (skipped[reason] ?? 0) + 1;
+      continue;
+    }
+    if (item.route === "local_native") {
+      if (!plan.localEngineInstalled || !routeIsOpen(item.mime, "local_native", { installed: true })) {
+        refused.push({ itemId: item.itemId, code: !plan.localEngineInstalled ? "ENGINE_NOT_INSTALLED" : "ROUTE_NOT_AVAILABLE" });
+      } else { local.items += 1; local.bytes += item.bytes; }
+      continue;
+    }
+    // A cloud route: the manifest must open it for this type, the person must have agreed to it, and the quote must accept the file.
+    if (!routeIsOpen(item.mime, item.route)) { refused.push({ itemId: item.itemId, code: "ROUTE_NOT_AVAILABLE" }); continue; }
+    if (!plan.consents[item.route]) { missing.add(item.route); refused.push({ itemId: item.itemId, code: "CONSENT_ROUTE_MISSING" }); continue; }
+    const quoted = isCount(item.bytes) && item.bytes > 0
+      ? quoteIntakeFile({ bytes: item.bytes, mimeType: item.mime.toLowerCase(), claimedPages: item.claimedPages, claimedBasis: item.claimedBasis })
+      : null;
+    if (!quoted) { refused.push({ itemId: item.itemId, code: "INPUT_INVALID" }); continue; }
+    if (!quoted.ok) {
+      refused.push({ itemId: item.itemId, code: quoted.code === "SOURCE_EXCEEDS_PROCESSING_CEILING" ? quoted.code : "INPUT_INVALID" });
+      continue;
+    }
+    priced.push({ item, q: quoted.quote, route: item.route });
+  }
+
+  // Order the priced items, then cut at the first one the allowance, the file cap or the person's own limit does not cover.
+  const pagesOf = (p: Priced) => p.q.approvedMaxPages;
+  const sorted = [...priced].sort((a, b) =>
+    order === "folder_order"
+      ? a.item.folderOrder - b.item.folderOrder || (a.item.itemId < b.item.itemId ? -1 : 1)
+      : pagesOf(a) - pagesOf(b) || a.item.bytes - b.item.bytes || a.item.folderOrder - b.item.folderOrder || (a.item.itemId < b.item.itemId ? -1 : 1));
+  const covered: Priced[] = [];
+  const more: Priced[] = [];
+  let usedPages = 0;
+  let usedMax = 0;
+  let limitedBy: PlanQuote["fit"]["limitedBy"] = null;
+  for (const p of sorted) {
+    if (limitedBy === null) {
+      if (usedPages + pagesOf(p) > allowance.pagesLeft) limitedBy = "pages";
+      else if (allowance.filesLeft !== null && covered.length + 1 > allowance.filesLeft) limitedBy = "files";
+      else if (allowance.envelopeCreditsLeft !== null && usedMax + p.q.maximumCredits > allowance.envelopeCreditsLeft) limitedBy = "envelope";
+    }
+    if (limitedBy === null) { covered.push(p); usedPages += pagesOf(p); usedMax += p.q.maximumCredits; } else more.push(p);
+  }
+
+  for (const p of priced) {
+    const r = sums[p.route];
+    r.items += 1;
+    r.bytes += p.item.bytes;
+    r[p.q.pageBasis] += p.q.approvedMaxPages;
+    if (p.q.pageBasis === "unknown") r.ceilingItems += 1;
+    r.estimate += p.q.reservedCredits;
+    r.max += p.q.maximumCredits;
+  }
+  const routeQuote = (route: RouteQuote["route"]): RouteQuote => {
+    const r = sums[route];
+    return {
+      route, items: r.items, bytes: r.bytes, pages: { measured: r.measured, declared: r.declared, unknown: r.unknown }, ceilingItems: r.ceilingItems,
+      credits: { estimate: r.estimate, max: r.max }, usdCents: { estimate: usdCents(r.estimate), max: usdCents(r.max) }, consentGiven: plan.consents[route],
+    };
+  };
+  const cloudRoutes = { cloud_native: routeQuote("cloud_native"), cloud_ocr: routeQuote("cloud_ocr") };
+
+  const slice = (list: Priced[]): Slice => {
+    const reserved = list.reduce((s, p) => s + p.q.reservedCredits, 0);
+    return { items: list.length, pages: list.reduce((s, p) => s + pagesOf(p), 0), credits: reserved, usdCents: usdCents(reserved), itemIds: list.map((p) => p.item.itemId) };
+  };
+  const coveredNow = slice(covered);
+  const needsMore = slice(more);
+  const totalCreditsMax = priced.reduce((s, p) => s + p.q.maximumCredits, 0);
+  const totalCredits = priced.reduce((s, p) => s + p.q.reservedCredits, 0);
+  const withinEnvelope = allowance.envelopeCreditsLeft === null || totalCreditsMax <= allowance.envelopeCreditsLeft;
+
+  const options: PartialOption[] = [];
+  if (more.length > 0) {
+    if (coveredNow.items > 0) options.push({ kind: "approve_subset", items: coveredNow.items, pages: coveredNow.pages, credits: coveredNow.credits });
+    if (limitedBy === "envelope") options.push({ kind: "raise_limits" });
+    else {
+      options.push({ kind: "top_up", available: false, reason: "not_available_yet" });
+      if (allowance.upgradeUrl) options.push({ kind: "upgrade", url: allowance.upgradeUrl });
+    }
+    options.push({ kind: "skip", heldItems: needsMore.items });
+  }
+
+  const required = (["cloud_native", "cloud_ocr"] as const).filter((k) => cloudRoutes[k].items > 0 || missing.has(k));
+  const quote: Omit<PlanQuote, "digest" | "summary"> = {
+    schema: PLAN_QUOTE_SCHEMA,
+    quotedAt: quotedAt.toISOString(),
+    expiresAt: new Date(quotedAt.getTime() + PLAN_QUOTE_TTL_MS).toISOString(),
+    pricingFingerprint: input.pricingFingerprint,
+    order,
+    allowance,
+    routes: { ...cloudRoutes, local_native: { ...local, credits: 0, usdCents: 0 }, skipped: { items: skippedItems, byReason: skipped }, needsDecision },
+    totals: {
+      cloudItems: priced.length,
+      pages: priced.reduce((s, p) => s + pagesOf(p), 0),
+      credits: { estimate: totalCredits, max: totalCreditsMax },
+      usdCents: { estimate: usdCents(totalCredits), max: usdCents(totalCreditsMax) },
+    },
+    fit: { coveredNow, needsMore, limitedBy, withinAllowance: more.length === 0, withinEnvelope, allowanceCreditsLeft: allowance.pagesLeft * STANDARD_UNITS_PER_PAGE },
+    options,
+    refused: refused.sort((a, b) => (a.itemId < b.itemId ? -1 : 1)),
+    consent: { required, missing: [...missing].sort() },
+  };
+  const withSummary = { ...quote, summary: planSummary(quote, plan) };
+  // The digest binds the plan's own inputs as well as the quote, so an edited item or consent cannot ride an old digest.
+  const digest = await sha256(canonical({ quote: withSummary, plan, order }));
+  return { ...withSummary, digest };
+}
+
+export async function quotePlan(input: QuoteInput): Promise<{ ok: true; quote: PlanQuote } | Refusal> {
+  const built = await buildQuote(input, input.now);
+  return "ok" in built ? built : { ok: true, quote: built };
+}
+
+// ---- approval check ---------------------------------------------------------------------------------------------
+
+export type Approval = { readonly mode: "all" } | { readonly mode: "subset"; readonly itemIds: readonly string[] };
+
+export type ApprovalInput = {
+  readonly plan: BridgePlan;
+  readonly quote: PlanQuote;
+  readonly currentAllowance: AllowanceSnapshot;
+  readonly currentPricingFingerprint: string;
+  readonly now: Date;
+  readonly approve: Approval;
+};
+
+const refuse = (code: RefusalCode, reason: string): Refusal => ({ ok: false, code, reason });
+const sameAllowance = (a: AllowanceSnapshot, b: AllowanceSnapshot) =>
+  a.revision === b.revision && a.pagesLeft === b.pagesLeft && a.filesLeft === b.filesLeft && a.envelopeCreditsLeft === b.envelopeCreditsLeft;
+
+/*
+  Refuses unless the quote is the one that was shown. Order: expired, price changed, allowance changed, plan or quote
+  changed, then what is being approved. Approval never goes past the allowance: the part that does not fit stays held.
+*/
+export async function verifyPlanApproval(input: ApprovalInput): Promise<{ ok: true; approvedItemIds: readonly string[]; heldItemIds: readonly string[] } | Refusal> {
+  const { quote, plan } = input;
+  if (input.now.getTime() >= Date.parse(quote.expiresAt)) return refuse("QUOTE_STALE", "expired");
+  if (quote.pricingFingerprint !== input.currentPricingFingerprint) return refuse("QUOTE_STALE", "pricing_changed");
+  if (!sameAllowance(quote.allowance, input.currentAllowance)) return refuse("QUOTE_STALE", "allowance_changed");
+  const rebuilt = await buildQuote({ plan, allowance: quote.allowance, pricingFingerprint: quote.pricingFingerprint, now: input.now, order: quote.order }, new Date(quote.quotedAt));
+  if ("ok" in rebuilt || canonical(rebuilt) !== canonical(quote)) return refuse("PROPOSAL_PREVIEW_CHANGED", "digest_mismatch");
+
+  const refusedBy = new Map(quote.refused.map((r) => [r.itemId, r.code]));
+  const covered = new Set(quote.fit.coveredNow.itemIds);
+  const heldAll = quote.fit.needsMore.itemIds;
+  const overCode: RefusalCode = quote.fit.limitedBy === "envelope" ? "ENVELOPE_EXCEEDED" : "NEEDS_ALLOWANCE";
+  if (input.approve.mode === "all") {
+    const first = quote.refused[0];
+    if (first) return refuse(first.code, "plan_has_refused_item");
+    if (heldAll.length > 0) return refuse(overCode, "plan_exceeds_allowance");
+    return { ok: true, approvedItemIds: quote.fit.coveredNow.itemIds, heldItemIds: [] };
+  }
+  const chosen = new Set(input.approve.itemIds);
+  if (chosen.size === 0) return refuse("INPUT_INVALID", "empty_selection");
+  const known = new Set(plan.items.map((i) => i.itemId));
+  for (const id of [...chosen].sort()) {
+    if (!known.has(id)) return refuse("INPUT_INVALID", "unknown_item");
+    const code = refusedBy.get(id);
+    if (code) return refuse(code, "item_refused");
+    if (!covered.has(id)) return refuse(overCode, "item_exceeds_allowance");
+  }
+  const approvedItemIds = quote.fit.coveredNow.itemIds.filter((id) => chosen.has(id));
+  return { ok: true, approvedItemIds, heldItemIds: [...quote.fit.coveredNow.itemIds.filter((id) => !chosen.has(id)), ...heldAll] };
+}
+
+// ---- plain language ---------------------------------------------------------------------------------------------
+
+const n = (value: number) => value.toLocaleString("en-US");
+const noun = (count: number, one: string, many = `${one}s`) => `${n(count)} ${count === 1 ? one : many}`;
+const usd = (cents: number) => `$${(cents / 100).toFixed(2)}`;
+
+const ROUTE_TITLE = { cloud_native: "TAVONEL cloud route", cloud_ocr: "TAVONEL cloud route with text recognition" } as const;
+
+const SKIP_TEXT: Record<SkipReason, string> = {
+  encrypted: "locked or encrypted",
+  secret: "held back because they look like secrets",
+  oversize: "over the size TAVONEL processes in one piece",
+  empty: "empty",
+  duplicate: "duplicates",
+  excluded_by_policy: "excluded by your settings",
+  type_not_accepted: "a type no route reads yet",
+  needs_text_recognition_on_this_computer: "scans that need text recognition, which the cloud route does",
+  cloud_route_not_chosen: "set aside until you choose the cloud route for them",
+};
+
+/** Sentences for a person. Counts and figures come from the quote; none is typed here, and no plan or price book is named. */
+function planSummary(q: Omit<PlanQuote, "digest" | "summary">, plan: BridgePlan): string[] {
+  const out: string[] = [];
+  for (const key of ["cloud_native", "cloud_ocr"] as const) {
+    const r = q.routes[key];
+    if (r.items === 0) continue;
+    const ceiling = r.ceilingItems > 0
+      ? ` ${noun(r.ceilingItems, "file")} not counted yet ${r.ceilingItems === 1 ? "is" : "are"} quoted at the ${PROCESSING_CEILING.maxSourcePages}-page ceiling, so this is the most they can use.`
+      : "";
+    out.push(`${ROUTE_TITLE[key]}: ${noun(r.items, "file")}, up to ${noun(r.pages.measured + r.pages.declared + r.pages.unknown, "page")}, ${noun(r.credits.estimate, "credit")} reserved (up to ${n(r.credits.max)}), quoted at ${usd(r.usdCents.estimate)} (up to ${usd(r.usdCents.max)}).${ceiling}`);
+  }
+  if (q.routes.local_native.items > 0) {
+    out.push(`On this computer: ${noun(q.routes.local_native.items, "file")} stay here and use no pages or credits.`);
+  }
+  const reasons = Object.entries(q.routes.skipped.byReason) as [SkipReason, number][];
+  if (q.routes.skipped.items > 0) {
+    out.push(`Skipped: ${reasons.map(([reason, count]) => `${noun(count, "file")} ${SKIP_TEXT[reason]}`).join("; ")}.`);
+  }
+  if (q.routes.needsDecision > 0) out.push(`${noun(q.routes.needsDecision, "file")} still need a route from you before they can be quoted.`);
+  const noCloudYet = plan.items.some((i) => { const row = routesForMime(i.mime); return row ? cloudNotAvailableYet(row) : false; });
+  if (noCloudYet) out.push(`${CLOUD_NOT_AVAILABLE_NOTE} Those files can be built on this computer.`);
+  if (q.consent.missing.length > 0) out.push(`Some files are on a route you have not agreed to yet (${q.consent.missing.map((k) => ROUTE_TITLE[k]).join(", ")}), so they are left out of this quote until you do.`);
+  if (q.totals.cloudItems > 0) {
+    const f = q.fit;
+    out.push(`You have ${noun(q.allowance.pagesLeft, "page")} left this period. ${noun(f.coveredNow.items, "file")} (${noun(f.coveredNow.pages, "page")}) ${f.coveredNow.items === 1 ? "is" : "are"} covered now.`);
+    if (f.needsMore.items > 0) {
+      const why = f.limitedBy === "envelope" ? "go past the limit you set for this computer" : f.limitedBy === "files" ? "go past the files your account covers" : "need more pages than you have left";
+      out.push(`${noun(f.needsMore.items, "file")} (${noun(f.needsMore.pages, "page")}, ${noun(f.needsMore.credits, "credit")}) ${why}. Nothing is sent for them unless you choose: approve the files that fit and hold the rest, or add pages and get a new quote.`);
+    }
+  }
+  return out;
+}
