@@ -4,6 +4,7 @@ import { ButtonLink } from "@/components/v34/ui/button-link";
 import { Figure } from "@/components/v34/ui/figure";
 import { FinalCta } from "@/components/v34/ui/final-cta";
 import { Hero } from "@/components/v34/ui/hero";
+import { PhotoSection } from "@/components/v34/ui/photo-section";
 import { Section } from "@/components/v34/ui/section";
 import { v34Route } from "@/lib/v34/routes";
 import { ART, FINAL, HERO_ACTIONS, LAYERS, SOURCES, UNCERTAINTY } from "./realestate-content";
@@ -51,6 +52,8 @@ export function RealestateBody() {
           </>
         }
       />
+
+      <PhotoSection name="realestate" />
 
       <Section surface="paper" title={ART.title} lead={ART.lead}>
         <div className={s.stage}>
