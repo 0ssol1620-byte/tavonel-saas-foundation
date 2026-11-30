@@ -1,0 +1,587 @@
+import { describe, expect, it } from "vitest";
+import { type ApprovalBinding, type ApprovalRecord, bindApproval, issueApproval } from "./compile-job-approval";
+import {
+  type AuthorityPort, type AuthorityPhase, type CreateJobRequest, type JobStorePort, type LedgerPort, type LedgerState,
+  createJobAuthority, createMemoryLedger, defaultJobStorePort, storeApproval,
+} from "./compile-job-v35";
+import { checkEventStream } from "./compile-job-v35-state";
+import { COMPILE_STATES, type CompileJob, type CompileState, compileIdempotencyKey } from "./compile-job-store";
+
+/*
+  W35-08 acceptance, against fakes that model what the database guarantees: forward-only states, terminal
+  is terminal, and an enqueue key that is the document set (so a lost reply lands on the same row).
+  The ledger is the in-memory transactional port; the SQL port is not built here (see evidence: BLOCKED).
+*/
+
+const ACTOR = "11111111-1111-4111-8111-111111111111";
+const WS = "pilot-alpha";
+const doc = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+
+class SimulatedCrash extends Error {}
+
+/** Counts every durable-boundary call; throws on the Nth, before it runs or after it returned. */
+class Crasher {
+  calls = 0;
+  crashed = false;
+  constructor(public crashAt = Number.POSITIVE_INFINITY, public mode: "before" | "after" = "before") {}
+  async wrap<T>(run: () => Promise<T>): Promise<T> {
+    this.calls += 1;
+    const hit = this.calls === this.crashAt;
+    if (hit && this.mode === "before") { this.crashed = true; throw new SimulatedCrash("before"); }
+    const result = await run();
+    if (hit && this.mode === "after") { this.crashed = true; throw new SimulatedCrash("after"); }
+    return result;
+  }
+}
+
+class FakeStore {
+  jobs = new Map<string, CompileJob>();
+  keyToJob = new Map<string, string>();
+  events: Array<{ jobId: string; sequence: number; state: CompileState; errorCode: string | null }> = [];
+  digests = new Map<string, string>();
+  private sequence = 0;
+  private nextId = 1;
+  enqueueCalls = 0;
+  failAdvance = false;
+  port(crasher: Crasher): JobStorePort {
+    return {
+      enqueue: (input) => crasher.wrap(async () => {
+        this.enqueueCalls += 1;
+        const key = compileIdempotencyKey(input.workspaceKey, input.documentIds);
+        const existing = this.keyToJob.get(key);
+        if (existing) return { ok: true as const, value: { jobId: existing, state: this.jobs.get(existing)!.state, created: false } };
+        const jobId = `cjob-${String(this.nextId++).padStart(32, "0")}`;
+        const now = new Date(0).toISOString();
+        this.jobs.set(jobId, { jobId, workspaceKey: input.workspaceKey, createdByUserId: input.createdByUserId, authorizationRevision: input.authorizationRevision,
+          documentIds: [...new Set(input.documentIds)], state: "preflight", collectionId: null, errorCode: null, blocked: [], blockedResolution: null,
+          documentsTotal: input.documentIds.length, documentsReady: 0, corpusId: null, batchIndex: null, batchCount: null, createdAt: now, updatedAt: now, settledAt: null });
+        this.keyToJob.set(key, jobId);
+        this.log(jobId);
+        return { ok: true as const, value: { jobId, state: "preflight" as const, created: true } };
+      }),
+      read: (workspaceKey, jobId) => crasher.wrap(async () => {
+        const job = this.jobs.get(jobId);
+        return job && job.workspaceKey === workspaceKey ? { ok: true as const, value: structuredClone(job) } : { ok: false as const, code: "COMPILE_JOB_NOT_FOUND" as const };
+      }),
+      advance: (input) => crasher.wrap(async () => {
+        if (this.failAdvance) return { ok: false as const, code: "COMPILE_JOB_STORE_WRITE_FAILED" as const };
+        const job = this.jobs.get(input.jobId);
+        if (!job || job.workspaceKey !== input.workspaceKey) return { ok: false as const, code: "COMPILE_JOB_NOT_FOUND" as const };
+        const rank = (state: CompileState) => COMPILE_STATES.indexOf(state);
+        const settled = job.state === "ready" || job.state === "failed" || job.state === "cancelled";
+        if (settled || rank(input.state) < rank(job.state)) return { ok: true as const, value: { state: job.state, changed: false } };
+        const changed = input.state !== job.state || (input.errorCode ?? null) !== job.errorCode;
+        job.state = input.state;
+        job.errorCode = input.errorCode ?? job.errorCode;
+        if (input.candidateManifestDigest) this.digests.set(job.jobId, input.candidateManifestDigest);
+        if (input.state === "ready" || input.state === "failed" || input.state === "cancelled") job.settledAt = new Date(0).toISOString();
+        if (changed) this.log(job.jobId);
+        return { ok: true as const, value: { state: job.state, changed } };
+      }),
+    };
+  }
+  private log(jobId: string) {
+    const job = this.jobs.get(jobId)!;
+    this.events.push({ jobId, sequence: ++this.sequence, state: job.state, errorCode: job.errorCode });
+  }
+  /** Direct write as a legacy worker would, outside the controller. */
+  forceFail(jobId: string, errorCode: string) {
+    const job = this.jobs.get(jobId)!;
+    job.state = "failed"; job.errorCode = errorCode; this.log(jobId);
+  }
+}
+
+class FakeAuthority {
+  epoch: number | null = 7;
+  deny = new Set<AuthorityPhase>();
+  unavailable = new Set<AuthorityPhase>();
+  onCall: ((phase: AuthorityPhase) => void) | null = null;
+  port(crasher: Crasher): AuthorityPort {
+    return {
+      policyEpoch: () => crasher.wrap(async () => this.epoch),
+      sourceAccess: (ctx) => crasher.wrap(async () => {
+        this.onCall?.(ctx.phase);
+        return this.unavailable.has(ctx.phase) ? "unavailable" : this.deny.has(ctx.phase) ? "deny" : "allow";
+      }),
+    };
+  }
+}
+
+function crashingLedger(inner: LedgerPort, crasher: Crasher): LedgerPort {
+  return { transact: (fn) => crasher.wrap(() => inner.transact(fn)) };
+}
+
+type World = ReturnType<typeof makeWorld>;
+function makeWorld(options: { cap?: number; quote?: number; docs?: string[]; nowMs?: number } = {}) {
+  const store = new FakeStore();
+  const authority = new FakeAuthority();
+  const ledger = createMemoryLedger();
+  const quote = options.quote ?? 40;
+  const documentIds = options.docs ?? [doc(1), doc(2)];
+  const nowMs = options.nowMs ?? 1_000_000;
+  const clock = { nowMs };
+  const planInput = { planDigest: `sha256:${"a".repeat(64)}`, quotedUnits: quote, destination: "world:cand-1", workspaceKey: WS, documentIds, state: "AWAITING_APPROVAL" };
+  const decision = { granted: true, costCapUnits: options.cap ?? 60, ttlMs: 600_000 };
+  const bound = bindApproval({ plan: planInput, session: { actorUserId: ACTOR, policyEpoch: 7, nowMs }, decision });
+  if (!bound.ok) throw new Error(bound.code);
+  const issued = issueApproval(bound.binding);
+  const approvals: ApprovalRecord[] = [issued.record];
+  const make = (crasher = new Crasher()) => createJobAuthority({
+    ledger: crashingLedger(ledger, crasher), store: store.port(crasher), authority: authority.port(crasher), now: () => clock.nowMs,
+  });
+  const request = (over: Partial<CreateJobRequest> = {}): CreateJobRequest => ({
+    principal: ACTOR, clientKey: "client-key-0000000001", approvalToken: issued.token, presented: bound.binding, documentIds,
+    acceptedUnits: quote, authorizationRevision: 3, connectorViewerEnabled: false, ...over,
+  });
+  return { store, authority, ledger, clock, make, request, binding: bound.binding, token: issued.token, issued, approvals, documentIds, quote };
+}
+async function ready(world: World) { await storeApproval(world.ledger, world.issued.record); return world; }
+
+const charges = (state: LedgerState, kind: string) => state.entries.filter((e) => e.kind === kind);
+
+describe("approval binding at the job boundary (acceptance 1)", () => {
+  it("consumes the approval once and an identical retry returns the same job", async () => {
+    const w = await ready(makeWorld());
+    const a = w.make();
+    const first = await a.createJobFromApprovedPlan(w.request());
+    expect(first).toMatchObject({ state: "QUEUED", code: "OK", activation: "not_activated" });
+    expect(first.job_id).toMatch(/^cjob-/);
+    const again = await a.createJobFromApprovedPlan(w.request());
+    const newKeySameContent = await a.createJobFromApprovedPlan(w.request({ clientKey: "client-key-0000000002" }));
+    expect(again.job_id).toBe(first.job_id);
+    expect(newKeySameContent.job_id).toBe(first.job_id);
+    const snapshot = w.ledger.snapshot();
+    expect(Object.values(snapshot.approvals).filter((r) => r.state === "consumed")).toHaveLength(1);
+    expect(Object.keys(snapshot.intents)).toHaveLength(1);
+    expect(w.store.jobs.size).toBe(1);
+  });
+
+  it("refuses a second, different request on the same approval and a reused client key with other content", async () => {
+    const w = await ready(makeWorld());
+    const a = w.make();
+    await a.createJobFromApprovedPlan(w.request());
+    const other = await a.createJobFromApprovedPlan(w.request({ clientKey: "client-key-0000000003", acceptedUnits: 41 }));
+    expect(other).toMatchObject({ code: "APPROVAL_ALREADY_CONSUMED", job_id: null });
+    const conflict = await a.createJobFromApprovedPlan(w.request({ acceptedUnits: 39 }));
+    expect(conflict.code).toBe("IDEMPOTENCY_CONFLICT");
+    expect(w.store.jobs.size).toBe(1);
+    expect(charges(w.ledger.snapshot(), "reserve")).toHaveLength(1);
+  });
+
+  it("changing any bound field requires a new approval: nothing is consumed, nothing is created", async () => {
+    const w = await ready(makeWorld());
+    const a = w.make();
+    const mutated: Array<Partial<ApprovalBinding>> = [
+      { planDigest: `sha256:${"c".repeat(64)}` }, { costCapUnits: 61 }, { destination: "world:other" }, { policyEpoch: 8 },
+      { actor: "someone-else" }, { expiresAtMs: w.binding.expiresAtMs + 1 }, { workspaceKey: "pilot-beta" },
+    ];
+    for (const [i, change] of mutated.entries()) {
+      const result = await a.createJobFromApprovedPlan(w.request({ clientKey: `client-key-m000000000${i}`, presented: { ...w.binding, ...change } }));
+      expect(result.code, JSON.stringify(change)).toBe("APPROVAL_BINDING_MISMATCH");
+    }
+    const otherScope = await a.createJobFromApprovedPlan(w.request({ clientKey: "client-key-m100000000", documentIds: [doc(1), doc(9)] }));
+    expect(otherScope.code).toBe("APPROVAL_BINDING_MISMATCH");
+    expect(w.store.jobs.size).toBe(0);
+    expect(Object.values(w.ledger.snapshot().approvals).every((r) => r.state === "issued")).toBe(true);
+  });
+
+  it("refuses an expired approval, another principal, and an unknown token", async () => {
+    const w = await ready(makeWorld());
+    const a = w.make();
+    expect((await a.createJobFromApprovedPlan(w.request({ principal: "mallory" }))).code).toBe("APPROVAL_ACTOR_MISMATCH");
+    expect((await a.createJobFromApprovedPlan(w.request({ approvalToken: "apv_unknown" }))).code).toBe("APPROVAL_UNKNOWN");
+    w.clock.nowMs = w.binding.expiresAtMs;
+    expect((await a.createJobFromApprovedPlan(w.request())).code).toBe("APPROVAL_EXPIRED");
+    expect(w.store.jobs.size).toBe(0);
+  });
+
+  it("ignores an actor or cost smuggled onto the request object", async () => {
+    const w = await ready(makeWorld());
+    const hostile = { ...w.request(), actor: "attacker", costCapUnits: 1e9, cost: 0 } as CreateJobRequest;
+    const result = await w.make().createJobFromApprovedPlan(hostile);
+    expect(result.charge.cap_units).toBe(60);
+    const intent = Object.values(w.ledger.snapshot().intents)[0]!;
+    expect(intent.binding.actor).toBe(ACTOR);
+    expect(intent.capUnits).toBe(60);
+    expect(w.store.jobs.get(result.job_id!)!.createdByUserId).toBe(ACTOR);
+  });
+
+  it("a policy-epoch change before the request leaves the approval unconsumed", async () => {
+    const w = await ready(makeWorld());
+    w.authority.epoch = 8;
+    expect((await w.make().createJobFromApprovedPlan(w.request())).code).toBe("POLICY_EPOCH_CHANGED");
+    expect(Object.values(w.ledger.snapshot().approvals)[0]!.state).toBe("issued");
+  });
+
+  it("a new approval over sources that already have a job does not create or charge a second job", async () => {
+    const w = await ready(makeWorld());
+    const a = w.make();
+    const first = await a.createJobFromApprovedPlan(w.request());
+    const second = bindApproval({ plan: { planDigest: `sha256:${"d".repeat(64)}`, quotedUnits: 40, destination: "world:cand-1", workspaceKey: WS, documentIds: w.documentIds, state: "AWAITING_APPROVAL" },
+      session: { actorUserId: ACTOR, policyEpoch: 7, nowMs: w.clock.nowMs }, decision: { granted: true, costCapUnits: 90, ttlMs: 600_000 } });
+    if (!second.ok) throw new Error(second.code);
+    const issued = issueApproval(second.binding);
+    await storeApproval(w.ledger, issued.record);
+    const dup = await a.createJobFromApprovedPlan(w.request({ clientKey: "client-key-0000000009", approvalToken: issued.token, presented: second.binding }));
+    expect(dup).toMatchObject({ state: "FAILED", code: "COMPILE_JOB_DUPLICATE_SCOPE", job_id: null });
+    expect(w.store.jobs.size).toBe(1);
+    expect(first.job_id).toMatch(/^cjob-/);
+    const state = w.ledger.snapshot();
+    expect(charges(state, "reserve")).toHaveLength(2);
+    expect(charges(state, "reservation_release").map((e) => e.units)).toEqual([40]);
+  });
+});
+
+// ---- acceptance 2: 200+ generated replay/restart/duplicate/crash cases ----------------------------------------------
+
+function prng(seed: number) {
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+const between = (rand: () => number, lo: number, hi: number) => lo + Math.floor(rand() * (hi - lo + 1));
+
+describe("one logical job and one accepted-unit charge under replay, restart, duplicates and crashes (acceptance 2)", () => {
+  it("holds across 240 generated cases (crash before/after every durable step, restart, concurrent duplicate delivery)", async () => {
+    const stats = { cases: 0, crashed: 0, duplicates: 0, restarts: 0 };
+    // How many durable-boundary calls one clean creation makes: crash points are drawn from exactly that range.
+    const probeWorld = await ready(makeWorld());
+    const probe = new Crasher();
+    await probeWorld.make(probe).createJobFromApprovedPlan(probeWorld.request());
+    const createCalls = probe.calls;
+    expect(createCalls).toBeGreaterThan(10);
+    for (let seed = 1; seed <= 240; seed += 1) {
+      const rand = prng(seed);
+      const quote = between(rand, 1, 50);
+      const cap = quote + between(rand, 0, 25);
+      const docs = Array.from({ length: between(rand, 1, 4) }, (_, i) => doc(100 * seed + i));
+      const w = await ready(makeWorld({ quote, cap, docs }));
+      const crasher = new Crasher(between(rand, 1, createCalls), rand() < 0.5 ? "before" : "after");
+      const attempt = async (authority: ReturnType<World["make"]>, key: string) => {
+        try { return await authority.createJobFromApprovedPlan(w.request({ clientKey: key })); } catch (error) { if (error instanceof SimulatedCrash) return null; throw error; }
+      };
+      // Attempt 1 may die anywhere. Attempt 2.. are restarts: new process, same durable ledger and store.
+      await attempt(w.make(crasher), "client-key-0000000001");
+      if (crasher.crashed) stats.crashed += 1;
+      const copies = between(rand, 1, 3);
+      stats.restarts += 1;
+      stats.duplicates += copies;
+      const results = await Promise.all(Array.from({ length: copies }, (_, i) => attempt(w.make(), i === 0 || rand() < 0.5 ? "client-key-0000000001" : `client-key-000000000${i + 2}`)));
+      // A final delivery after the dust settles, as a client retry would send.
+      const final = await w.make().createJobFromApprovedPlan(w.request());
+      const label = `seed ${seed} crashAt ${crasher.crashAt}/${crasher.mode}`;
+      expect(final, label).toMatchObject({ state: "QUEUED", code: "OK" });
+      for (const result of results) if (result) expect(result.job_id, label).toBe(final.job_id);
+      const state = w.ledger.snapshot();
+      expect(w.store.jobs.size, label).toBe(1);
+      expect([...w.store.jobs.keys()], label).toEqual([final.job_id]);
+      expect(Object.keys(state.intents), label).toHaveLength(1);
+      expect(charges(state, "reserve").map((e) => e.units), label).toEqual([quote]);
+      expect(Object.values(state.approvals).filter((r) => r.state === "consumed"), label).toHaveLength(1);
+      expect(w.store.jobs.get(final.job_id!)!.state, label).toBe("uploading");
+      expect(checkEventStream(w.store.events, docs).ok, label).toBe(true);
+      stats.cases += 1;
+    }
+    expect(stats.cases).toBe(240);
+    expect(stats.crashed).toBeGreaterThanOrEqual(200);
+    console.log(JSON.stringify({ event: "w35-08-replay-stats", ...stats }));
+  });
+
+  it("holds across 120 generated run-phase cases (crash and restart around units, cancel, hold, completion)", async () => {
+    let crashed = 0;
+    const probeWorld = await ready(makeWorld({ quote: 30, cap: 35, docs: [doc(4999)] }));
+    const probe = new Crasher();
+    const probeAuthority = probeWorld.make(probe);
+    const probeJob = (await probeAuthority.createJobFromApprovedPlan(probeWorld.request())).job_id!;
+    probe.calls = 0;
+    for (const id of ["u0", "u1", "u2"]) { await probeAuthority.beginUnit({ jobId: probeJob, unitId: id, maxUnits: 5 }); await probeAuthority.completeUnit({ jobId: probeJob, unitId: id, actualUnits: 3 }); }
+    await probeAuthority.completeJob({ jobId: probeJob, candidateDigest: `sha256:${"e".repeat(64)}`, reviewRequired: false });
+    const runCalls = probe.calls;
+    for (let seed = 1; seed <= 120; seed += 1) {
+      const rand = prng(seed * 7919);
+      const scenario = ["complete", "cancel", "revoke", "cap"][seed % 4]!;
+      // "cap": the third unit cannot fit in what was accepted, so it must never start.
+      const quote = scenario === "cap" ? between(rand, 6, 8) : between(rand, 25, 60);
+      const w = await ready(makeWorld({ quote, cap: quote + 5, docs: [doc(5000 + seed)] }));
+      const created = await w.make().createJobFromApprovedPlan(w.request());
+      const jobId = created.job_id!;
+      const unitCosts = scenario === "cap" ? [3, 3, 3] : [between(rand, 1, 5), between(rand, 1, 5), between(rand, 1, 5)];
+      const crasher = new Crasher(between(rand, 1, runCalls), rand() < 0.5 ? "before" : "after");
+      const drive = async (authority: ReturnType<World["make"]>) => {
+        try {
+          for (const [i, cost] of unitCosts.entries()) {
+            if (scenario === "revoke" && i === 1) w.authority.deny.add("after_core");
+            if (scenario === "cancel" && i === 1) await authority.cancelJob({ principal: ACTOR, jobId });
+            const began = await authority.beginUnit({ jobId, unitId: `u${i}`, maxUnits: scenario === "cap" ? cost : cost + 1 });
+            if (!began.proceed) { if (began.code === "UNIT_ALREADY_CLOSED") continue; break; } // a restarted worker skips units that already closed
+            await authority.completeUnit({ jobId, unitId: `u${i}`, actualUnits: cost });
+          }
+          if (scenario === "complete") await authority.completeJob({ jobId, candidateDigest: `sha256:${"e".repeat(64)}`, reviewRequired: seed % 8 === 0 });
+        } catch (error) { if (!(error instanceof SimulatedCrash)) throw error; }
+      };
+      await drive(w.make(crasher));
+      if (crasher.crashed) crashed += 1;
+      await drive(w.make()); // restart: same durable state, replay everything
+      await drive(w.make()); // duplicate delivery
+      const view = await w.make().readJobStatus({ principal: ACTOR, jobId });
+      const label = `seed ${seed} ${scenario} crashAt ${crasher.crashAt}/${crasher.mode}`;
+      const state = w.ledger.snapshot();
+      const intent = Object.values(state.intents)[0]!;
+      expect(charges(state, "reserve").map((e) => e.units), label).toEqual([quote]);
+      expect(w.store.jobs.size, label).toBe(1);
+      const incurred = Object.values(intent.units).reduce((n, u) => n + (u.actualUnits ?? 0), 0);
+      // Never overspent: incurred stays inside what was accepted, and every unit was charged exactly once.
+      expect(incurred, label).toBeLessThanOrEqual(quote);
+      expect(charges(state, "incur").reduce((n, e) => n + e.units, 0), label).toBe(incurred);
+      expect(new Set(charges(state, "incur").map((e) => e.ref)).size, label).toBe(charges(state, "incur").length);
+      expect(charges(state, "refund" as never), label).toHaveLength(0);
+      const expectedFinal = scenario === "cancel" ? "CANCELLED" : scenario === "revoke" || scenario === "cap" ? "HELD" : seed % 8 === 0 ? "REVIEW_REQUIRED" : "VERIFIED_CANDIDATE";
+      expect(view.state, label).toBe(expectedFinal);
+      expect(view.activation, label).toBe("not_activated");
+      expect(view.charge.settlement, label).toBe("settled");
+      expect(view.charge.released_units! + view.charge.incurred_units, label).toBe(quote);
+      expect(checkEventStream(w.store.events, [doc(5000 + seed)]).ok, label).toBe(true);
+    }
+    expect(crashed).toBeGreaterThanOrEqual(80);
+    console.log(JSON.stringify({ event: "w35-08-runphase-stats", cases: 120, crashed }));
+  });
+});
+
+// ---- acceptance 3: revalidation before scheduling and after async work ----------------------------------------------
+
+describe("revalidation before scheduling and after async work (acceptance 3)", () => {
+  it("revoked source access before scheduling holds the request: no job, no charge, released", async () => {
+    const w = await ready(makeWorld());
+    w.authority.deny.add("before_source_read");
+    const result = await w.make().createJobFromApprovedPlan(w.request());
+    expect(result).toMatchObject({ state: "HELD", code: "COMPILE_SOURCE_AUTHORITY_REVOKED", job_id: null });
+    expect(w.store.enqueueCalls).toBe(0);
+    expect(charges(w.ledger.snapshot(), "reserve")).toHaveLength(0);
+  });
+
+  it("an epoch bump between approval and scheduling holds it", async () => {
+    const w = await ready(makeWorld());
+    const crasher = new Crasher(3, "after");
+    await w.make(crasher).createJobFromApprovedPlan(w.request()).catch(() => undefined);
+    w.authority.epoch = 8;
+    const result = await w.make().createJobFromApprovedPlan(w.request());
+    expect(result).toMatchObject({ state: "HELD", code: "POLICY_EPOCH_CHANGED", current_policy_epoch: 8 });
+    expect(w.store.jobs.size).toBe(0);
+  });
+
+  it("an unreadable epoch or unavailable permission check is retryable and changes nothing", async () => {
+    const w = await ready(makeWorld());
+    w.authority.epoch = null;
+    expect(await w.make().createJobFromApprovedPlan(w.request())).toMatchObject({ code: "AUTHORITY_UNAVAILABLE", retryable: true });
+    expect(Object.values(w.ledger.snapshot().approvals)[0]!.state).toBe("issued");
+    w.authority.epoch = 7;
+    w.authority.unavailable.add("before_source_read");
+    expect(await w.make().createJobFromApprovedPlan(w.request())).toMatchObject({ code: "AUTHORITY_UNAVAILABLE", retryable: true });
+    w.authority.unavailable.clear();
+    expect(await w.make().createJobFromApprovedPlan(w.request())).toMatchObject({ state: "QUEUED", code: "OK" });
+  });
+
+  it("a revoke that lands during async work: the result is discarded, cost is still recorded, future work stops", async () => {
+    const w = await ready(makeWorld({ quote: 40, cap: 60 }));
+    const a = w.make();
+    const { job_id: jobId } = await a.createJobFromApprovedPlan(w.request());
+    expect(await a.beginUnit({ jobId: jobId!, unitId: "u0", maxUnits: 10 })).toEqual({ proceed: true, code: "OK" });
+    w.authority.onCall = (phase) => { if (phase === "after_core") w.authority.deny.add("after_core"); };
+    expect(await a.completeUnit({ jobId: jobId!, unitId: "u0", actualUnits: 9 })).toEqual({ accepted: false, code: "COMPILE_SOURCE_AUTHORITY_REVOKED" });
+    const view = await a.readJobStatus({ principal: ACTOR, jobId: jobId! });
+    expect(view).toMatchObject({ state: "HELD", code: "COMPILE_SOURCE_AUTHORITY_REVOKED" });
+    expect(view.charge).toMatchObject({ accepted_units: 40, incurred_units: 9, released_units: 31, settlement: "settled" });
+    expect(await a.beginUnit({ jobId: jobId!, unitId: "u1", maxUnits: 1 })).toEqual({ proceed: false, code: "COMPILE_SOURCE_AUTHORITY_REVOKED" });
+    expect(w.store.jobs.get(jobId!)).toMatchObject({ state: "failed", errorCode: "COMPILE_SOURCE_AUTHORITY_REVOKED" });
+  });
+
+  it("a revoke before the next unit stops at that checkpoint and no unit starts", async () => {
+    const w = await ready(makeWorld());
+    const a = w.make();
+    const { job_id: jobId } = await a.createJobFromApprovedPlan(w.request());
+    await a.beginUnit({ jobId: jobId!, unitId: "u0", maxUnits: 5 });
+    await a.completeUnit({ jobId: jobId!, unitId: "u0", actualUnits: 5 });
+    w.authority.epoch = 8;
+    expect(await a.beginUnit({ jobId: jobId!, unitId: "u1", maxUnits: 5 })).toEqual({ proceed: false, code: "POLICY_EPOCH_CHANGED" });
+    expect(Object.keys(Object.values(w.ledger.snapshot().intents)[0]!.units)).toEqual(["u0"]);
+  });
+
+  it("revoked access before persisting keeps the candidate out: held, not ready", async () => {
+    const w = await ready(makeWorld());
+    const a = w.make();
+    const { job_id: jobId } = await a.createJobFromApprovedPlan(w.request());
+    await a.beginUnit({ jobId: jobId!, unitId: "u0", maxUnits: 5 });
+    await a.completeUnit({ jobId: jobId!, unitId: "u0", actualUnits: 5 });
+    w.authority.deny.add("before_persist");
+    const result = await a.completeJob({ jobId: jobId!, candidateDigest: `sha256:${"f".repeat(64)}`, reviewRequired: false });
+    expect(result).toMatchObject({ state: "HELD", code: "COMPILE_SOURCE_AUTHORITY_REVOKED", candidate_digest: null });
+    expect(w.store.digests.has(jobId!)).toBe(false);
+  });
+
+  it("a cap smaller than the accepted quote holds before anything is enqueued or reserved", async () => {
+    const w = await ready(makeWorld({ quote: 40, cap: 60 }));
+    const result = await w.make().createJobFromApprovedPlan(w.request({ acceptedUnits: 61 }));
+    expect(result).toMatchObject({ state: "HELD", code: "COST_CAP_EXCEEDED", job_id: null });
+    expect(w.store.enqueueCalls).toBe(0);
+    expect(charges(w.ledger.snapshot(), "reserve")).toHaveLength(0);
+  });
+
+  it("a unit that would pass the accepted amount is never started: held, and spend stays inside the bound", async () => {
+    const w = await ready(makeWorld({ quote: 10, cap: 12 }));
+    const a = w.make();
+    const { job_id: jobId } = await a.createJobFromApprovedPlan(w.request());
+    expect((await a.beginUnit({ jobId: jobId!, unitId: "u0", maxUnits: 6 })).proceed).toBe(true);
+    await a.completeUnit({ jobId: jobId!, unitId: "u0", actualUnits: 6 });
+    expect(await a.beginUnit({ jobId: jobId!, unitId: "u1", maxUnits: 5 })).toEqual({ proceed: false, code: "COST_CAP_EXCEEDED" });
+    const view = await a.readJobStatus({ principal: ACTOR, jobId: jobId! });
+    expect(view).toMatchObject({ state: "HELD", code: "COST_CAP_EXCEEDED" });
+    expect(view.charge).toMatchObject({ incurred_units: 6, released_units: 4, overage_units: 0 });
+  });
+
+  it("a provider overrun is recorded as incurred, never trimmed, and holds the job and reports the overage", async () => {
+    const w = await ready(makeWorld({ quote: 10, cap: 10 }));
+    const a = w.make();
+    const { job_id: jobId } = await a.createJobFromApprovedPlan(w.request());
+    await a.beginUnit({ jobId: jobId!, unitId: "u0", maxUnits: 8 });
+    expect(await a.completeUnit({ jobId: jobId!, unitId: "u0", actualUnits: 13 })).toEqual({ accepted: false, code: "COST_CAP_EXCEEDED" });
+    const view = await a.readJobStatus({ principal: ACTOR, jobId: jobId! });
+    expect(view).toMatchObject({ state: "HELD", code: "COST_CAP_EXCEEDED" });
+    expect(view.charge).toMatchObject({ accepted_units: 10, incurred_units: 13, released_units: 0, overage_units: 3 });
+  });
+
+  it("a worker that failed the job on its own (revoked) is still settled when the status is read", async () => {
+    const w = await ready(makeWorld());
+    const a = w.make();
+    const { job_id: jobId } = await a.createJobFromApprovedPlan(w.request());
+    w.store.forceFail(jobId!, "COMPILE_SOURCE_AUTHORITY_REVOKED");
+    const view = await a.readJobStatus({ principal: ACTOR, jobId: jobId! });
+    expect(view).toMatchObject({ state: "HELD", code: "COMPILE_SOURCE_AUTHORITY_REVOKED" });
+    expect(view.charge).toMatchObject({ accepted_units: 40, released_units: 40, settlement: "settled" });
+  });
+});
+
+// ---- acceptance 4: cancel and settlement ------------------------------------------------------------------------------
+
+describe("cancel and settlement (acceptance 4)", () => {
+  it("cancel before any work releases the whole reservation and says so; nothing is called a refund", async () => {
+    const w = await ready(makeWorld());
+    const a = w.make();
+    const { job_id: jobId } = await a.createJobFromApprovedPlan(w.request());
+    const cancelled = await a.cancelJob({ principal: ACTOR, jobId: jobId! });
+    expect(cancelled).toMatchObject({ state: "CANCELLED", code: "OK" });
+    expect(cancelled.charge).toMatchObject({ accepted_units: 40, incurred_units: 0, released_units: 40, settlement: "settled" });
+    expect(w.ledger.snapshot().entries.map((e) => e.kind)).toEqual(["reserve", "reservation_release"]);
+    expect((await a.cancelJob({ principal: ACTOR, jobId: jobId! })).state).toBe("CANCELLED");
+    expect(w.ledger.snapshot().entries).toHaveLength(2);
+  });
+
+  it("cancel with a unit in flight stops new work at once and settles only when that unit reports its real cost", async () => {
+    const w = await ready(makeWorld());
+    const a = w.make();
+    const { job_id: jobId } = await a.createJobFromApprovedPlan(w.request());
+    await a.beginUnit({ jobId: jobId!, unitId: "u0", maxUnits: 15 });
+    const cancelled = await a.cancelJob({ principal: ACTOR, jobId: jobId! });
+    expect(cancelled).toMatchObject({ state: "CANCELLED" });
+    expect(cancelled.charge.settlement).toBe("pending");
+    expect(cancelled.charge.released_units).toBeNull();
+    expect(await a.beginUnit({ jobId: jobId!, unitId: "u1", maxUnits: 1 })).toEqual({ proceed: false, code: "JOB_NOT_RUNNING" });
+    expect(await a.completeUnit({ jobId: jobId!, unitId: "u0", actualUnits: 11 })).toEqual({ accepted: false, code: "JOB_CANCELLED" });
+    const settled = await a.readJobStatus({ principal: ACTOR, jobId: jobId! });
+    expect(settled.charge).toMatchObject({ accepted_units: 40, incurred_units: 11, released_units: 29, overage_units: 0, settlement: "settled" });
+  });
+
+  it("settlement ledger: reserve - release = incurred, one entry per kind, no refund kind, replay adds nothing", async () => {
+    const w = await ready(makeWorld({ quote: 30, cap: 30 }));
+    const a = w.make();
+    const { job_id: jobId } = await a.createJobFromApprovedPlan(w.request());
+    for (const [id, cost] of [["u0", 7], ["u1", 8]] as const) { await a.beginUnit({ jobId: jobId!, unitId: id, maxUnits: cost }); await a.completeUnit({ jobId: jobId!, unitId: id, actualUnits: cost }); }
+    await a.cancelJob({ principal: ACTOR, jobId: jobId! });
+    for (let i = 0; i < 3; i += 1) await a.readJobStatus({ principal: ACTOR, jobId: jobId! });
+    const entries = w.ledger.snapshot().entries;
+    const total = (kind: string) => entries.filter((e) => e.kind === kind).reduce((n, e) => n + e.units, 0);
+    expect(entries.map((e) => e.kind)).toEqual(["reserve", "incur", "incur", "reservation_release"]);
+    expect(total("reserve") - total("reservation_release")).toBe(total("incur"));
+    expect(total("incur")).toBe(15);
+    expect(new Set(entries.map((e) => e.kind))).not.toContain("refund");
+    expect(entries.map((e) => e.seq)).toEqual([1, 2, 3, 4]);
+  });
+
+  it("a cancel whose store write failed still stops all new work, says retry, and finishes on the retry", async () => {
+    const w = await ready(makeWorld());
+    const a = w.make();
+    const { job_id: jobId } = await a.createJobFromApprovedPlan(w.request());
+    w.store.failAdvance = true;
+    expect(await a.cancelJob({ principal: ACTOR, jobId: jobId! })).toMatchObject({ state: "CANCELLED", code: "COMPILE_JOB_STORE_WRITE_FAILED", retryable: true });
+    expect(await a.beginUnit({ jobId: jobId!, unitId: "u0", maxUnits: 1 })).toEqual({ proceed: false, code: "JOB_NOT_RUNNING" });
+    w.store.failAdvance = false;
+    expect(await a.cancelJob({ principal: ACTOR, jobId: jobId! })).toMatchObject({ state: "CANCELLED", code: "OK", retryable: false });
+    expect(w.store.jobs.get(jobId!)!.state).toBe("cancelled");
+  });
+
+  it("cancel is refused for another principal and for a job whose candidate already exists", async () => {
+    const w = await ready(makeWorld());
+    const a = w.make();
+    const { job_id: jobId } = await a.createJobFromApprovedPlan(w.request());
+    expect((await a.cancelJob({ principal: "mallory", jobId: jobId! })).code).toBe("JOB_NOT_FOUND");
+    expect((await a.readJobStatus({ principal: "mallory", jobId: jobId! })).code).toBe("JOB_NOT_FOUND");
+    await a.beginUnit({ jobId: jobId!, unitId: "u0", maxUnits: 5 });
+    await a.completeUnit({ jobId: jobId!, unitId: "u0", actualUnits: 5 });
+    await a.completeJob({ jobId: jobId!, candidateDigest: `sha256:${"1".repeat(64)}`, reviewRequired: false });
+    expect(await a.cancelJob({ principal: ACTOR, jobId: jobId! })).toMatchObject({ state: "VERIFIED_CANDIDATE", code: "JOB_ALREADY_SETTLED" });
+  });
+});
+
+// ---- acceptance 5: state machine and no active pointer from a job -----------------------------------------------------
+
+describe("job completion never moves an active pointer (acceptance 5)", () => {
+  it("runs QUEUED -> RUNNING -> VERIFYING -> VERIFIED_CANDIDATE with a monotonic event stream", async () => {
+    const w = await ready(makeWorld());
+    const a = w.make();
+    const created = await a.createJobFromApprovedPlan(w.request());
+    expect(created.state).toBe("QUEUED");
+    await a.beginUnit({ jobId: created.job_id!, unitId: "u0", maxUnits: 5 });
+    expect((await a.readJobStatus({ principal: ACTOR, jobId: created.job_id! })).state).toBe("RUNNING");
+    await a.completeUnit({ jobId: created.job_id!, unitId: "u0", actualUnits: 4 });
+    expect((await a.completeJob({ jobId: created.job_id!, candidateDigest: `sha256:${"2".repeat(64)}`, reviewRequired: false })).state).toBe("VERIFIED_CANDIDATE");
+    const stream = checkEventStream(w.store.events, w.documentIds);
+    expect(stream).toEqual({ ok: true, states: ["PREFLIGHTED", "AWAITING_APPROVAL", "QUEUED", "RUNNING", "VERIFYING", "VERIFIED_CANDIDATE"] });
+    expect(w.store.events.map((e) => e.sequence)).toEqual([...w.store.events.map((e) => e.sequence)].sort((x, y) => x - y));
+  });
+
+  it("completion leaves a separately owned pointer untouched; only an explicit CAS call moves it", async () => {
+    const pointer = { active: "snap-1", epoch: 4, casCalls: 0 };
+    const cas = (expected: string, next: string) => { pointer.casCalls += 1; if (pointer.active !== expected) return false; pointer.active = next; pointer.epoch += 1; return true; };
+    const w = await ready(makeWorld());
+    const a = w.make();
+    const { job_id: jobId } = await a.createJobFromApprovedPlan(w.request());
+    await a.beginUnit({ jobId: jobId!, unitId: "u0", maxUnits: 5 });
+    await a.completeUnit({ jobId: jobId!, unitId: "u0", actualUnits: 5 });
+    const done = await a.completeJob({ jobId: jobId!, candidateDigest: `sha256:${"3".repeat(64)}`, reviewRequired: false });
+    expect(done).toMatchObject({ state: "VERIFIED_CANDIDATE", activation: "not_activated" });
+    expect(pointer).toEqual({ active: "snap-1", epoch: 4, casCalls: 0 });
+    expect(Object.keys(a).some((name) => /activ|pointer/i.test(name))).toBe(false);
+    expect(cas("stale", "snap-2")).toBe(false);
+    expect(cas("snap-1", done.candidate_digest!)).toBe(true);
+    expect(pointer.casCalls).toBe(2);
+  });
+
+  it("completion is idempotent, and a different digest for the same job is a conflict", async () => {
+    const w = await ready(makeWorld());
+    const a = w.make();
+    const { job_id: jobId } = await a.createJobFromApprovedPlan(w.request());
+    const digest = `sha256:${"4".repeat(64)}`;
+    const first = await a.completeJob({ jobId: jobId!, candidateDigest: digest, reviewRequired: true });
+    expect(first).toMatchObject({ state: "REVIEW_REQUIRED", candidate_digest: digest });
+    expect(await a.completeJob({ jobId: jobId!, candidateDigest: digest, reviewRequired: true })).toEqual(first);
+    expect((await a.completeJob({ jobId: jobId!, candidateDigest: `sha256:${"5".repeat(64)}`, reviewRequired: true })).code).toBe("CANDIDATE_DIGEST_CONFLICT");
+  });
+});
+
+describe("the default store port is the existing store", () => {
+  it("is the three functions of compile-job-store, not a second queue", async () => {
+    const store = await import("./compile-job-store");
+    expect(defaultJobStorePort.enqueue).toBe(store.enqueueCompileJob);
+    expect(defaultJobStorePort.read).toBe(store.readCompileJob);
+    expect(defaultJobStorePort.advance).toBe(store.advanceCompileJob);
+  });
+});
+
