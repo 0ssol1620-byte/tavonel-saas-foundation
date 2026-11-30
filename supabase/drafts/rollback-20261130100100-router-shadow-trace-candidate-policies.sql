@@ -1,4 +1,4 @@
--- Rollback for migration 20261130000100_router_shadow_trace_candidate_policies (WO-RTR-FND-2).
+-- Rollback for migration 20261130100100_router_shadow_trace_candidate_policies (WO-RTR-FND-2).
 --
 -- Not a migration: run by hand, as one transaction, against the database where the migration was applied. The ordinary rollback
 -- of the candidate-policy columns is NOT this file: it is deploying a build whose store writes the v2 key set (or unsetting
@@ -9,9 +9,9 @@
 -- evidence for the shadow report, and deleting them is a destructive action that needs a recorded backup first. The operator
 -- exports them, records the backup in the campaign ledger, nulls or deletes them, and only then runs this file.
 --
--- Otherwise it restores the 20261130000000 writer body verbatim, drops the table check, the validator and the two columns. A
+-- Otherwise it restores the 20261130100000 writer body verbatim, drops the table check, the validator and the two columns. A
 -- missing object stops the rollback (no `if exists`). Afterwards the catalog fingerprint
--- (nextjs/scripts/db/catalog-fingerprints.sql) equals the one of the chain ending at 20261130000000.
+-- (nextjs/scripts/db/catalog-fingerprints.sql) equals the one of the chain ending at 20261130100000.
 --
 -- Recording it: this file does not edit supabase_migrations.schema_migrations. After it commits, the operator deletes the
 -- migration's version row in the same session and writes the version, the time and who ran it into the campaign ledger.
@@ -35,7 +35,7 @@ alter table public.foundation_router_shadow_traces
   drop column pre_features,
   drop column candidate_policies;
 
--- 20261130000000's writer body, verbatim.
+-- 20261130100000's writer body, verbatim.
 create or replace function public.record_router_shadow_traces(p_workspace_key text, p_rows jsonb)
 returns integer
 language plpgsql

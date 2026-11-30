@@ -1,4 +1,4 @@
--- Rollback for migration 20261130000000_router_shadow_trace_v2 (WO-RTR-GAPS-1). The lead renumbers both at merge.
+-- Rollback for migration 20261130100000_router_shadow_trace_v2 (WO-RTR-GAPS-1). The lead renumbers both at merge.
 --
 -- Not a migration: run by hand, as one transaction, against the database where the migration was applied. The
 -- ordinary rollback of the router shadow is NOT this file: it is unsetting TAVONEL_ROUTER_SHADOW_ENABLED and
