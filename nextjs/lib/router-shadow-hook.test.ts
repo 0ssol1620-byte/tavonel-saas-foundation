@@ -299,6 +299,11 @@ describe("no public surface carries the trace", () => {
       "*.ts", "*.tsx", "*.mts", "*.js", "*.mjs", ":!*.test.*", ":!*.spec.*", ":!scripts/repair-scope.mjs"], { cwd: ROOT, encoding: "utf8" })
       .split(/\r?\n/).filter(Boolean).sort();
     expect(reportImporters).toEqual(["scripts/router/shadow-report.mjs"]);
+    // The candidate policies (WO-RTR-FND-2) are reached by the compile run (pre-read features) and the store (the choices) only.
+    const policyImporters = execFileSync("git", ["grep", "-l", "--untracked", "-F", "router-candidate-policies", "--",
+      "*.ts", "*.tsx", "*.mts", "*.js", "*.mjs", ":!*.test.*", ":!*.spec.*", ":!scripts/repair-scope.mjs"], { cwd: ROOT, encoding: "utf8" })
+      .split(/\r?\n/).filter(Boolean).sort();
+    expect(policyImporters).toEqual(["lib/collection-compile-run.ts", "lib/router-shadow-store.ts"]);
   });
 
   it("the compile's answer, the stored candidate and Core's request name no trace field", async () => {
@@ -306,7 +311,7 @@ describe("no public surface carries the trace", () => {
     const { run, core } = await compileWith(SHADOW_ON);
     const stored = String(put.mock.calls.at(-1)?.[3]);
     for (const text of [run, core, stored]) {
-      expect(text).not.toMatch(/page_class|pageClass|evidence_row|evidenceRow|incumbent|router|RT-1|RT-3|unclassifiable|reason_code|outcome_class|table_sha256|cost_reason|candidate_route|pre_page_count|pre_source_bytes|run_outcome|EMPTY_PAGE/i);
+      expect(text).not.toMatch(/page_class|pageClass|evidence_row|evidenceRow|incumbent|router|RT-1|RT-3|unclassifiable|reason_code|outcome_class|table_sha256|cost_reason|candidate_route|candidate_policies|pre_features|pre_page_count|pre_source_bytes|run_outcome|EMPTY_PAGE/i);
     }
   });
 });
