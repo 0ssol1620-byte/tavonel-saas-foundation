@@ -28,6 +28,7 @@ export function CompilerBody() {
     <>
       <Hero
         variant="split"
+        surface="green"
         eyebrow={HERO.eyebrow}
         title={HERO.title}
         lead={HERO.lead}

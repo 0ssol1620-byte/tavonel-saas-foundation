@@ -5,6 +5,7 @@ import { createWorldAction } from "@/components/v34/ui/create-world";
 import { FinalCta } from "@/components/v34/ui/final-cta";
 import { Figure } from "@/components/v34/ui/figure";
 import { Hero } from "@/components/v34/ui/hero";
+import { PhotoSection } from "@/components/v34/ui/photo-section";
 import { RecordCard } from "@/components/v34/ui/record-card";
 import { ScrollTable } from "@/components/v34/ui/scroll-table";
 import { Section } from "@/components/v34/ui/section";
@@ -60,6 +61,8 @@ export function ResearchBody() {
         }
         art={<Figure art={<ResearchArt />} caption={HERO.art} />}
       />
+
+      <PhotoSection name="research" />
 
       <Section surface="dark" eyebrow={THREAD.eyebrow} title={THREAD.title} lead={THREAD.lead}>
         <div className={s.thread}>
