@@ -324,3 +324,54 @@ describe("documentation section index", () => {
     expect(read("../app/tavonel.css")).toContain("@media (max-width: 1079px)");
   });
 });
+
+/*
+  WO-UI-G (founder 2026-11-30: "some layout overlaps, it is the old template"). /api drew its 52px H1 over the
+  operations because it borrowed the editorial `.body` grid, whose first column app/tavonel.css pins sticky from
+  1321px, and then laid the reference across both columns. These are the structural halves of the fix; the
+  geometry is e2e/docs-reading-layout.spec.ts (the reading measurement at 0, 40 and 80% of both pages).
+*/
+describe("the reference pages sit on the V34 reference layout", () => {
+  const apiPage = read("../app/api/page.tsx");
+  const apiCss = read("../components/docs/api-reference.module.css");
+
+  it("/api no longer uses the editorial grid whose title column sticks", () => {
+    expect(apiPage).not.toContain('className="body"');
+    expect(apiPage).not.toContain("styles.full");
+    expect(apiPage).toContain("styles.layout");
+    // Both reference pages carry the one reading surface palette (app/product-polish.css).
+    expect(apiPage).toContain("scene doc docs-reading-surface");
+  });
+
+  it("/api keeps its jump list as a disclosure rail, and the H1 stays first in the document", () => {
+    expect(apiPage).toContain('<details className={styles.rail}>');
+    expect(apiPage).toContain("<PageToc entries={groups} />");
+    expect(apiPage.indexOf("<h1")).toBeLessThan(apiPage.indexOf("<PageToc"));
+    expect([...apiPage.matchAll(/<h1\b/g)]).toHaveLength(1);
+  });
+
+  it("nothing but the contents rail sticks, and it sticks one gap under the V34 header", () => {
+    for (const [name, css] of [["api-reference.module.css", apiCss], ["docs-toc.module.css", tocCss]] as const) {
+      // The selector of each block that declares it: the text between the nearest brace before the block and the block.
+      const stuck = [...css.matchAll(/position:\s*sticky/g)].map((match) => {
+        const open = css.lastIndexOf("{", match.index);
+        return css.slice(Math.max(css.lastIndexOf("}", open), css.lastIndexOf("{", open - 1)) + 1, open).trim().replace(/\s+/g, " ");
+      });
+      expect(stuck.length, `${name} declares a sticky rail`).toBeGreaterThan(0);
+      for (const selector of stuck) expect(selector, `${name} sticks ${selector}`).toMatch(/\.(rail|localIndex)\b/);
+    }
+    // The offset is the header's own token, not a number: a fixed 96px was under a bar that is 66px and in flow.
+    expect(apiCss).toContain("top: calc(var(--v34-header-h) + 24px)");
+    expect(tocCss).toContain("top: calc(var(--v34-header-h) + 24px)");
+  });
+
+  it("the page's own index is closed by default and shown as a side rail only where the engine can show a closed body", () => {
+    expect(sectionPage).toContain("<details className={layout.localIndex}>");
+    expect(sectionPage).not.toMatch(/<details[^>]*\sopen/);
+    expect(apiPage).not.toMatch(/<details className=\{styles\.rail\}[^>]*\sopen/);
+    for (const css of [apiCss, tocCss]) {
+      expect(css).toContain("@supports selector(::details-content)");
+      expect(css).toContain("content-visibility: visible");
+    }
+  });
+});
