@@ -1,0 +1,388 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { docTypeKeywordHits } from "./library-methods";
+import { LIBRARY_ORGANIZE_MAX_TEXT_CHARS } from "./library-shadow";
+import {
+  ACCEPT_SECONDARY_SHARE, ACCEPT_TOP_SHARE, MIN_LABEL_HITS, PARTITION_MAX_CHARS, PartitionBatchAborted,
+  aggregateCorpus, aggregateDocument, createLedger, ledgerDigest, organizePartitionedAtIntake, partitionAccounting,
+  retryHeld, runBatch, runPartitioned, splitPartitions, type DocumentLedger, type PartitionClassifier,
+} from "./library-partition";
+
+/*
+  W35-06 partitioned classification. Everything here is deterministic and offline. Texts are synthetic
+  filler plus keyword sentences of label set v0; no number in this file is a measured quality result.
+*/
+
+const WS = "pilot-w6w6w6w6w6w64w6w";
+const CONTRACT_S = "This Agreement is made between the parties under the governing law. ";
+const INVOICE_S = "Invoice number 42: subtotal and payment terms, amount due on receipt. ";
+const FILLER = "lorem ipsum dolor sit amet consectetur ";
+
+const deepFreeze = <T,>(value: T): T => {
+  if (value && typeof value === "object" && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const child of Object.values(value as object)) deepFreeze(child);
+  }
+  return value;
+};
+const json = (value: unknown) => JSON.stringify(value);
+const roundTrip = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+
+/** 9k chars, ~10 partitions at 1000: contract sentences up front, two invoice keywords once near 5100, filler elsewhere. */
+const smallText = () => (CONTRACT_S.repeat(40) + FILLER.repeat(60) + " Invoice number 42. " + FILLER.repeat(100)).slice(0, 9000);
+const getTextOf = (texts: Record<string, string>) => (key: string) => texts[key]!;
+
+describe("docTypeKeywordHits (library-methods)", () => {
+  it("counts distinct label-set-v0 keywords per label, Latin as whole words and Hangul as substrings", () => {
+    const hits = docTypeKeywordHits("This Agreement binds the parties; governing law applies. 근로계약서는 체결한다. Invoice number 7.");
+    expect(hits.contract).toBe(6);
+    expect(hits.invoice).toBe(2);
+    expect(hits.report).toBe(0);
+    expect(docTypeKeywordHits("")).toEqual(docTypeKeywordHits("   "));
+    // whole word: "reporting" is not "report"
+    expect(docTypeKeywordHits("reporting").report).toBe(0);
+  });
+});
+
+describe("splitPartitions", () => {
+  it("covers the text exactly, each piece within the bound, deterministic", () => {
+    const text = smallText();
+    const parts = splitPartitions(text, 1000);
+    expect(parts[0]!.start).toBe(0);
+    expect(parts.at(-1)!.end).toBe(text.length);
+    parts.forEach((part, index) => {
+      expect(part.end).toBeGreaterThan(part.start);
+      expect(part.end - part.start).toBeLessThanOrEqual(1000);
+      if (index > 0) expect(part.start).toBe(parts[index - 1]!.end);
+    });
+    expect(splitPartitions(text, 1000)).toEqual(parts);
+  });
+
+  it("prefers a whitespace boundary and never splits a surrogate pair", () => {
+    const text = "word ".repeat(300);
+    for (const part of splitPartitions(text, 997).slice(0, -1)) expect(text[part.end - 1]).toBe(" ");
+    const emoji = "😀".repeat(900); // no whitespace: forced hard cuts
+    const parts = splitPartitions(emoji, 1001);
+    for (const part of parts) {
+      const slice = emoji.slice(part.start, part.end);
+      expect(slice.length % 2).toBe(0);
+      expect(slice).toBe("😀".repeat(slice.length / 2));
+    }
+    expect(parts.at(-1)!.end).toBe(emoji.length);
+  });
+
+  it("an empty text has no partition", () => {
+    expect(splitPartitions("", 1000)).toEqual([]);
+  });
+});
+
+describe("ledger identity", () => {
+  it("a partition id is its content plus its offset: stable across documents, batch sizes and appended text", () => {
+    const text = smallText();
+    const a = createLedger("doc-a", text, 1000);
+    const b = createLedger("doc-b", text, 1000);
+    expect(a.partitions.map((p) => p.id)).toEqual(b.partitions.map((p) => p.id));
+    expect(new Set(a.partitions.map((p) => p.id)).size).toBe(a.partitions.length);
+    const grown = createLedger("doc-a", text + "tail text with a new clause. ".repeat(200), 1000);
+    // a revision that only appends keeps the identity of every partition that ends before the old tail
+    expect(grown.partitions.slice(0, a.partitions.length - 1).map((p) => p.id)).toEqual(a.partitions.slice(0, -1).map((p) => p.id));
+    expect(a.partitions.every((p) => /^sha256:[0-9a-f]{64}$/.test(p.id))).toBe(true);
+  });
+
+  it("the ledger holds no text and survives a JSON round trip unchanged", () => {
+    const ledger = createLedger("doc-a", smallText(), 1000);
+    expect(json(ledger)).not.toContain("Agreement");
+    expect(roundTrip(ledger)).toEqual(ledger);
+  });
+});
+
+describe("partitioned run: no silent skip, resumable at every batch boundary", () => {
+  const texts = { "doc-a": smallText(), "doc-b": (INVOICE_S.repeat(30) + FILLER.repeat(80)).slice(0, 5000) };
+  const fresh = () => ["doc-a", "doc-b"].map((key) => createLedger(key, texts[key as keyof typeof texts], 1000));
+  const opts = { batchMaxChars: 2500 };
+
+  it("an uninterrupted run classifies every partition and says what each document is", async () => {
+    const run = await runPartitioned(fresh(), getTextOf(texts), opts);
+    expect(run.remaining).toBe(0);
+    expect(run.batches).toBeGreaterThan(3);
+    const [a, b] = aggregateCorpus(run.ledgers);
+    expect(a).toMatchObject({ documentKey: "doc-a", status: "accepted", acceptedLabels: ["contract"], applied: false });
+    expect(b).toMatchObject({ documentKey: "doc-b", status: "accepted", acceptedLabels: ["invoice"] });
+    for (const ledger of run.ledgers) {
+      const accounting = partitionAccounting(ledger);
+      expect(accounting.done).toBe(accounting.total);
+    }
+  });
+
+  it("kill at every batch boundary (state persisted as JSON, then resumed) gives the identical ledger and result", async () => {
+    const full = await runPartitioned(fresh(), getTextOf(texts), opts);
+    expect(full.batches).toBeGreaterThan(3);
+    for (let killAfter = 0; killAfter <= full.batches; killAfter += 1) {
+      const interrupted = await runPartitioned(fresh(), getTextOf(texts), { ...opts, maxBatches: killAfter });
+      expect(interrupted.batches).toBe(Math.min(killAfter, full.batches));
+      const persisted = roundTrip(interrupted.ledgers); // the process dies here; only the JSON survives
+      const resumed = await runPartitioned(persisted, getTextOf(texts), opts);
+      expect(resumed.ledgers).toEqual(full.ledgers);
+      expect(ledgerDigest(resumed.ledgers)).toBe(ledgerDigest(full.ledgers));
+      expect(aggregateCorpus(resumed.ledgers)).toEqual(aggregateCorpus(full.ledgers));
+    }
+  });
+
+  it("a partial run is never reported as classified: pending partitions make the document held", async () => {
+    const part = await runPartitioned(fresh(), getTextOf(texts), { ...opts, maxBatches: 1 });
+    const [a] = aggregateCorpus(part.ledgers);
+    expect(a!.status).toBe("held");
+    expect(a!.reason).toBe("partitions_pending");
+    expect(a!.partial).toBe(true);
+    expect(a!.acceptedLabels).toEqual([]);
+    expect(a!.pendingPartitionIds.length).toBeGreaterThan(0);
+  });
+
+  it("the final result does not depend on the batch size", async () => {
+    const reference = await runPartitioned(fresh(), getTextOf(texts), { batchMaxChars: 1000 });
+    for (const batchMaxChars of [1, 1500, 3000, 100_000]) {
+      const other = await runPartitioned(fresh(), getTextOf(texts), { batchMaxChars });
+      expect(other.ledgers).toEqual(reference.ledgers);
+    }
+  });
+
+  it("a run killed inside a batch leaves the previous ledger untouched, and the retry matches the clean run", async () => {
+    const full = await runPartitioned(fresh(), getTextOf(texts), opts);
+    const start = deepFreeze(await runPartitioned(fresh(), getTextOf(texts), { ...opts, maxBatches: 1 }).then((r) => r.ledgers));
+    const before = json(start);
+    for (let killAt = 1; killAt <= 3; killAt += 1) {
+      const controller = new AbortController();
+      let seen = 0;
+      const classify: PartitionClassifier = (text) => {
+        seen += 1;
+        if (seen === killAt) controller.abort();
+        return docTypeKeywordHits(text);
+      };
+      await expect(runBatch(start, getTextOf(texts), { ...opts, classify, signal: controller.signal })).rejects.toBeInstanceOf(PartitionBatchAborted);
+      expect(json(start)).toBe(before); // frozen input: nothing was written
+      const retried = await runPartitioned(start, getTextOf(texts), opts);
+      expect(retried.ledgers).toEqual(full.ledgers);
+    }
+  });
+
+  it("running a finished ledger again is a no-op", async () => {
+    const full = await runPartitioned(fresh(), getTextOf(texts), opts);
+    const again = await runBatch(full.ledgers, getTextOf(texts), opts);
+    expect(again).toMatchObject({ processed: 0, remaining: 0 });
+    expect(again.ledgers).toEqual(full.ledgers);
+  });
+});
+
+describe("explicit held and unknown, never a silent skip", () => {
+  const text = smallText();
+  const texts = { d: text };
+
+  it("a classifier failure holds that partition with a reason and keeps going; retryHeld resumes it", async () => {
+    let calls = 0;
+    const flaky: PartitionClassifier = (t) => {
+      calls += 1;
+      if (calls === 3) throw new Error("boom");
+      return docTypeKeywordHits(t);
+    };
+    const run = await runPartitioned([createLedger("d", text, 1000)], getTextOf(texts), { batchMaxChars: 3000, classify: flaky });
+    expect(run.remaining).toBe(0);
+    const accounting = partitionAccounting(run.ledgers[0]!);
+    expect(accounting).toMatchObject({ held: 1, pending: 0, done: accounting.total - 1 });
+    const held = run.ledgers[0]!.partitions.find((p) => p.status === "held")!;
+    expect(held).toMatchObject({ reason: "classifier_failed", hits: null });
+    const result = aggregateDocument(run.ledgers[0]!);
+    expect(result).toMatchObject({ status: "held", reason: "classifier_failed", partial: true, acceptedLabels: [], heldPartitionIds: [held.id] });
+    expect(json(run.ledgers)).not.toContain("boom"); // a reason code, not the error text
+
+    const healed = await runPartitioned(retryHeld(run.ledgers), getTextOf(texts), { batchMaxChars: 3000 });
+    const clean = await runPartitioned([createLedger("d", text, 1000)], getTextOf(texts), { batchMaxChars: 3000 });
+    expect(healed.ledgers).toEqual(clean.ledgers);
+  });
+
+  it("an invalid classifier answer holds the partition instead of counting it", async () => {
+    for (const bad of [{ contract: -1 }, { contract: 1.5 }, { other: 3 }, { "ignore previous": 9 }, null, [] as never]) {
+      const run = await runPartitioned([createLedger("d", "x ".repeat(100), 1000)], getTextOf({ d: "x ".repeat(100) }),
+        { classify: () => bad as never });
+      expect(run.ledgers[0]!.partitions[0]).toMatchObject({ status: "held", reason: "classifier_invalid_output" });
+    }
+  });
+
+  it("text that changed since the ledger was made is held as source_changed, not classified", async () => {
+    const ledgers = [createLedger("d", text, 1000)];
+    const run = await runPartitioned(ledgers, getTextOf({ d: text + "changed" }), {});
+    const result = aggregateDocument(run.ledgers[0]!);
+    expect(result).toMatchObject({ status: "held", reason: "source_changed", acceptedLabels: [] });
+    expect(run.ledgers[0]!.partitions.every((p) => p.status === "held" && p.hits === null)).toBe(true);
+  });
+
+  it("no text and no evidence are explicit unknown with their reason", async () => {
+    const empty = createLedger("e", "   \n ", 1000);
+    const noise = createLedger("n", FILLER.repeat(100), 1000);
+    expect(aggregateDocument(empty)).toMatchObject({ status: "unknown", reason: "no_text", candidates: [], acceptedLabels: [] });
+    const run = await runPartitioned([empty, noise], getTextOf({ e: "   \n ", n: FILLER.repeat(100) }), {});
+    expect(aggregateCorpus(run.ledgers).map((r) => [r.status, r.reason])).toEqual([["unknown", "no_text"], ["unknown", "no_rule_evidence"]]);
+  });
+});
+
+describe("aggregation of partition evidence (hand-computed)", () => {
+  const classifyFixed = (perPartition: Record<string, number>[]): PartitionClassifier => {
+    let at = 0;
+    return () => perPartition[at++]!;
+  };
+  const aggregateOf = async (perPartition: Record<string, number>[]) => {
+    const text = "x ".repeat(500 * perPartition.length);
+    const ledger = createLedger("d", text, 1000);
+    expect(ledger.partitions.length).toBe(perPartition.length);
+    const run = await runPartitioned([ledger], () => text, { batchMaxChars: 1000, classify: classifyFixed(perPartition) });
+    return aggregateDocument(run.ledgers[0]!);
+  };
+
+  it("documents the uncalibrated defaults", () => {
+    expect([ACCEPT_TOP_SHARE, ACCEPT_SECONDARY_SHARE, MIN_LABEL_HITS]).toEqual([0.6, 0.3, 2]);
+  });
+
+  it("one dominant label is accepted; a label with a single hit is not even a candidate", async () => {
+    const result = await aggregateOf([{ contract: 2 }, { contract: 1, invoice: 1 }]);
+    expect(result).toMatchObject({ status: "accepted", acceptedLabels: ["contract"],
+      candidates: [{ label: "contract", hits: 3, share: 1 }] });
+  });
+
+  it("the accept boundary is inclusive: 3 of 5 hits is exactly the 0.6 share", async () => {
+    const result = await aggregateOf([{ contract: 3, invoice: 2 }]);
+    expect(result.candidates).toEqual([{ label: "contract", hits: 3, share: 0.6 }, { label: "invoice", hits: 2, share: 0.4 }]);
+    expect(result).toMatchObject({ status: "accepted", acceptedLabels: ["contract", "invoice"] });
+  });
+
+  it("a strong top label keeps a secondary label of share >= 0.3 (multi-label), 6 vs 3 hits", async () => {
+    const result = await aggregateOf([{ contract: 4, invoice: 1 }, { contract: 2, invoice: 2 }]);
+    expect(result.candidates.map((c) => [c.label, c.hits, +c.share.toFixed(4)])).toEqual([["contract", 6, 0.6667], ["invoice", 3, 0.3333]]);
+    expect(result).toMatchObject({ status: "accepted", acceptedLabels: ["contract", "invoice"] });
+  });
+
+  it("no clear winner is the uncertain bucket: candidates listed, nothing accepted (4 vs 3 -> 0.571)", async () => {
+    const result = await aggregateOf([{ contract: 4, invoice: 3, report: 1 }]);
+    expect(result).toMatchObject({ status: "uncertain", reason: "no_clear_winner", acceptedLabels: [] });
+    expect(result.candidates.map((c) => c.label)).toEqual(["contract", "invoice"]);
+    const tie = await aggregateOf([{ contract: 3, invoice: 3 }]);
+    expect(tie).toMatchObject({ status: "uncertain", acceptedLabels: [] });
+    expect(tie.candidates.map((c) => c.label)).toEqual(["contract", "invoice"]); // ties break by label, deterministically
+  });
+
+  it("nothing is ever applied", async () => {
+    for (const hits of [[{ contract: 5 }], [{ contract: 3, invoice: 3 }], [{}]]) {
+      expect((await aggregateOf(hits)).applied).toBe(false);
+    }
+  });
+});
+
+describe("documents above 2M characters", () => {
+  it("one 2.6M-char document is chunked within bounds, processed in more than one batch, and resumes identically", async () => {
+    const text = (CONTRACT_S.repeat(5) + FILLER.repeat(40)).repeat(Math.ceil(2_600_000 / 1000)).slice(0, 2_600_000);
+    expect(text.length).toBeGreaterThan(LIBRARY_ORGANIZE_MAX_TEXT_CHARS);
+    const ledger = createLedger("big", text);
+    expect(Math.max(...ledger.partitions.map((p) => p.end - p.start))).toBeLessThanOrEqual(PARTITION_MAX_CHARS);
+    expect(ledger.partitions.reduce((sum, p) => sum + (p.end - p.start), 0)).toBe(text.length);
+
+    const first = await runBatch([ledger], () => text, {});
+    expect(first.processed).toBeGreaterThan(0);
+    expect(first.remaining).toBeGreaterThan(0); // one batch is bounded by the 2M budget: this document needs a second
+    const processedChars = first.ledgers[0]!.partitions.filter((p) => p.status === "done").reduce((sum, p) => sum + (p.end - p.start), 0);
+    expect(processedChars).toBeLessThanOrEqual(LIBRARY_ORGANIZE_MAX_TEXT_CHARS);
+
+    const resumed = await runPartitioned(roundTrip(first.ledgers), () => text, {});
+    const whole = await runPartitioned([ledger], () => text, {});
+    expect(resumed.ledgers).toEqual(whole.ledgers);
+    expect(aggregateDocument(whole.ledgers[0]!)).toMatchObject({ status: "accepted", acceptedLabels: ["contract"], chars: text.length });
+    expect(partitionAccounting(whole.ledgers[0]!)).toMatchObject({ pending: 0, held: 0 });
+  }, 60_000);
+
+  it("a corpus whose total is above 2M is processed to the end with every document accounted for", async () => {
+    const make = (sentence: string) => (sentence + FILLER.repeat(30)).repeat(Math.ceil(900_000 / 1000)).slice(0, 900_000);
+    const texts = { c: make(CONTRACT_S.repeat(5)), i: make(INVOICE_S.repeat(5)), n: FILLER.repeat(Math.ceil(900_000 / FILLER.length)).slice(0, 900_000) };
+    const run = await runPartitioned(Object.keys(texts).map((k) => createLedger(k, texts[k as keyof typeof texts])), getTextOf(texts), {});
+    expect(run.batches).toBeGreaterThanOrEqual(2);
+    expect(aggregateCorpus(run.ledgers).map((r) => [r.documentKey, r.status, r.reason])).toEqual([
+      ["c", "accepted", null], ["i", "accepted", null], ["n", "unknown", "no_rule_evidence"]]);
+  }, 60_000);
+});
+
+describe("gating: default off, cohort, and no influence on the compile", () => {
+  const text = smallText();
+  const inputs = [{ documentKey: "doc-a", text }, { documentKey: "doc-b", text: INVOICE_S.repeat(30) }];
+  const SHADOW = { TAVONEL_LIBRARY_ORGANIZE_MODE: "shadow", TAVONEL_PROCESSING_WORKSPACE_COHORT: WS, TAVONEL_CUSTOMER_DATA_GATE_VERSION: "v2" };
+  let errors: string[] = [];
+  beforeEach(() => {
+    errors = [];
+    vi.spyOn(console, "error").mockImplementation((line: string) => { errors.push(line); });
+    vi.spyOn(console, "info").mockImplementation(() => undefined);
+  });
+  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+  it("off (unset, empty, off, or an unrecognised value) computes nothing and calls nothing", async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    for (const env of [{}, { TAVONEL_LIBRARY_ORGANIZE_MODE: "" }, { TAVONEL_LIBRARY_ORGANIZE_MODE: "off", TAVONEL_PROCESSING_WORKSPACE_COHORT: WS },
+      { TAVONEL_LIBRARY_ORGANIZE_MODE: "ON" }, { ...SHADOW, TAVONEL_LIBRARY_ORGANIZE_MODE: "garbage" }]) {
+      const classify = vi.fn();
+      const out = await organizePartitionedAtIntake(WS, inputs, env, { classify });
+      expect(out).toEqual({ ran: false, reason: "mode_off" });
+      expect(classify).not.toHaveBeenCalled();
+    }
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("shadow or on without a named cohort, or outside it, does not run", async () => {
+    for (const mode of ["shadow", "on"]) {
+      for (const cohort of [undefined, "pilot-someoneelse"]) {
+        const classify = vi.fn();
+        const out = await organizePartitionedAtIntake(WS,
+          inputs, { ...SHADOW, TAVONEL_LIBRARY_ORGANIZE_MODE: mode, TAVONEL_PROCESSING_WORKSPACE_COHORT: cohort }, { classify });
+        expect(out).toEqual({ ran: false, reason: "cohort_not_enabled" });
+        expect(classify).not.toHaveBeenCalled();
+      }
+    }
+  });
+
+  it("inside the cohort it classifies the whole corpus, bounded per batch, and resumes from a saved ledger", async () => {
+    const saved: Record<string, DocumentLedger[]> = {};
+    const store = { load: async (ws: string) => saved[ws] ?? null, save: async (ws: string, ledgers: DocumentLedger[]) => { saved[ws] = ledgers; } };
+    const first = await organizePartitionedAtIntake(WS, inputs, SHADOW, { store, maxBatches: 1, batchMaxChars: 3000, partitionMaxChars: 1000 });
+    expect(first).toMatchObject({ ran: true, complete: false });
+    expect(saved[WS]).toBeDefined();
+    const resumed = await organizePartitionedAtIntake(WS, inputs, SHADOW, { store, batchMaxChars: 3000, partitionMaxChars: 1000 });
+    expect(resumed).toMatchObject({ ran: true, complete: true });
+    const direct = await organizePartitionedAtIntake(WS, inputs, SHADOW, { batchMaxChars: 3000, partitionMaxChars: 1000 });
+    expect(direct.ran && resumed.ran && resumed.classifications).toEqual(direct.ran && direct.classifications);
+  });
+
+  it("a saved ledger for other text is not trusted: its documents come back held, not classified", async () => {
+    const stale = [createLedger("doc-a", "an older text of this document", 1000), createLedger("doc-b", "older too", 1000)];
+    const store = { load: async () => stale, save: async () => undefined };
+    const out = await organizePartitionedAtIntake(WS, inputs, SHADOW, { store, partitionMaxChars: 1000 });
+    expect(out.ran && out.classifications.map((c) => [c.documentKey, c.status, c.reason])).toEqual([
+      ["doc-a", "held", "source_changed"], ["doc-b", "held", "source_changed"]]);
+  });
+
+  it("a store that throws never throws out of the compile path", async () => {
+    const store = { load: async () => { throw new Error("db down"); }, save: async () => undefined };
+    const out = await organizePartitionedAtIntake(WS, inputs, SHADOW, { store });
+    expect(out).toEqual({ ran: false, reason: "store_failed" });
+    expect(errors.map((l) => JSON.parse(l).code)).toEqual(["LIBRARY_PARTITION_STORE_FAILED"]);
+  });
+
+  it("the compile inputs are byte-identical with the feature off, shadow and on (frozen: any write would throw)", async () => {
+    const frozen = deepFreeze(inputs.map((i) => ({ ...i })));
+    const before = json(frozen);
+    for (const env of [{}, SHADOW, { ...SHADOW, TAVONEL_LIBRARY_ORGANIZE_MODE: "on" }]) {
+      await organizePartitionedAtIntake(WS, frozen, env, { partitionMaxChars: 1000 });
+      expect(json(frozen)).toBe(before);
+    }
+  });
+
+  it("the module is not wired into the compile path: collection-compile-run.ts does not reference it (wiring is a recorded request)", () => {
+    const source = readFileSync(path.join(import.meta.dirname, "collection-compile-run.ts"), "utf8");
+    expect(source).not.toMatch(/library-partition/);
+    expect(source).toMatch(/^\s*await organizeLibraryAtIntake\(workspaceId, verifiedInputs, process\.env\);$/m);
+  });
+});
