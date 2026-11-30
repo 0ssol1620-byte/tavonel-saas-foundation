@@ -78,7 +78,7 @@ export const workflowUrls = (origin: string) => ({ resource: `${origin}${WORKFLO
 export const isWorkflowResource = (value: string | undefined, origin: string) =>
   typeof value === "string" && value.replace(/\/$/, "") === workflowUrls(origin).resource;
 
-/** RFC 9728 document of the workflow resource. Public. The issuer is the existing one. */
+/** RFC 9728 document of the workflow resource. Public. The authorization server is the workflow issuer (W35-03b), not the read-only one. */
 export function workflowResourceMetadata(origin: string) {
   return {
     resource: workflowUrls(origin).resource,

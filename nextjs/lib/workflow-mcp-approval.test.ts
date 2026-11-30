@@ -180,6 +180,8 @@ describe("the approval service: approving", () => {
     const otherSession = await stack.approvals.session(stack.session({ userId: OTHER_USER }));
     if (!otherSession.ok) throw new Error("session");
     expect(await stack.approvals.revoke(stack.session({ userId: OTHER_USER }), { receiptId: out.approvalReceiptId, csrf: otherSession.csrf })).toMatchObject({ ok: false, code: "APPROVAL_INVALID" });
+    // one person's session token is no token for another person, even in the same workspace and epoch
+    expect(await stack.approvals.revoke(stack.session({ userId: OTHER_USER }), { receiptId: out.approvalReceiptId, csrf: s.csrf })).toMatchObject({ ok: false, code: "CSRF_INVALID" });
     expect(await stack.approvals.revoke(stack.session(), { receiptId: out.approvalReceiptId, csrf: s.csrf })).toEqual({ ok: true, alreadyUsed: false });
   });
 });
