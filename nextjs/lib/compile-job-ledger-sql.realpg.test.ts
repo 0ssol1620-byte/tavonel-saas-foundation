@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createJobAuthority } from "./compile-job-v35";
 import { type LedgerDiff, type LedgerRpc, type ReadSet, createSqlLedger } from "./compile-job-ledger-sql";
@@ -543,6 +544,45 @@ describe.skipIf(!RAW)("real PostgreSQL: concurrency (V35_LOCAL_PG_URL set)", () 
     expect(second).toBe("ok");
     expect(outcome).toBe("ok");
     await Promise.all([holder.close(), writer.close()]);
+  });
+
+  // ---- R3 re-review: the two real gaps (mutants A5, A16), found by the reviewer, killed here ----
+  it("R3-A5. an eviction whose snapshot said 'untied' while a creating transaction ties the pin: the apply waits, then SKIPS the pin (never raises, never deletes a tied pin)", async () => {
+    await resetLedger(admin);
+    await admin.exec(TIE_SQL);
+    await admin.exec(`insert into public.foundation_job_client_keys (scoped_key, principal, request_digest) values ('sha256:' || r2h.h(9001), 'actor-1001', 'sha256:' || r2h.h(2001))`); // untied: no job yet
+    const creator = scratch.open();
+    const evictor = open();
+    const scoped = `sha256:${createHash("sha256").update("r2h-9001").digest("hex")}`; // computed here: service_role may not call the r2h helpers
+    await creator.exec("begin");
+    await creator.exec("select r2h.mk(1001)"); // intent inserted, the pin tied, nothing committed
+    const eviction = evictor.query(`select public.apply_foundation_job_ledger('{}'::jsonb, jsonb_build_object('clientKeysDelete', jsonb_build_array('${scoped}')))`)
+      .then(() => "no error", (e: Error) => e.message.slice(0, 80));
+    expect(await waitForLockWaiter()).toBeGreaterThan(0); // the apply is blocked on the pin's row, which the creator updated
+    await creator.exec("commit");
+    expect(await eviction).toBe("no error");
+    expect(await pinState(9001)).toBe(true); // still there, still tied
+    await Promise.all([creator.close(), evictor.close()]);
+  });
+
+  it("R3-A16. settlement.atSeq is the highest ledger sequence (max(seq)), not the row count: rolled-back transactions leave gaps and no entry of the job may carry a later sequence", async () => {
+    await resetLedger(admin);
+    await admin.exec(`do $$ declare b jsonb := '{"workspaceKey":"pilot-alpha","actor":"a1","quotedUnits":40,"costCapUnits":60}'; lk text; rd text := 'sha256:' || repeat('c', 64); begin
+        insert into public.foundation_job_approvals (token_hash, approval_id, workspace_key, actor, binding, binding_digest) values (repeat('d', 64), 'apid_0000000001', 'pilot-alpha', 'a1', b, 'sha256:' || repeat('e', 64));
+        lk := public.foundation_job_logical_key('a1', 'create_job_from_approved_plan', rd);
+        insert into public.foundation_job_intents (logical_key, principal, request_digest, approval_token_hash, binding, workspace_key, document_ids, accepted_units, cap_units, authorization_revision, connector_viewer_enabled) values (lk, 'a1', rd, repeat('d', 64), b, 'pilot-alpha', array['d1'], 40, 60, 1, false);
+        update public.foundation_job_approvals set state = 'consumed', consumed_by = lk where token_hash = repeat('d', 64);
+        insert into public.foundation_job_ledger_entries (logical_key, kind, units, ref) values (lk, 'reserve', 40, 'accept:1');
+        update public.foundation_job_intents set step = 'queued', job_id = 'cjob-' || repeat('a', 32), units = '{"u0":{"maxUnits":10,"actualUnits":null,"outcome":"open"}}' where logical_key = lk;
+        for i in 1..10 loop perform nextval('public.foundation_job_ledger_entries_seq_seq'); end loop; -- what rolled-back transactions leave behind
+        update public.foundation_job_intents set units = '{"u0":{"maxUnits":10,"actualUnits":10,"outcome":"accepted","code":"OK"}}', held_code = 'STOP' where logical_key = lk;
+        insert into public.foundation_job_ledger_entries (logical_key, kind, units, ref) values (lk, 'incur', 10, 'unit:u0');
+        update public.foundation_job_intents set settlement = '{"acceptedUnits":40,"incurredUnits":10,"releasedUnits":30,"overageUnits":0}' where logical_key = lk;
+        insert into public.foundation_job_ledger_entries (logical_key, kind, units, ref) values (lk, 'reservation_release', 30, 'settle:1');
+      end $$;`);
+    const r = (await admin.query<{ at: number; mx: number }>("select (i.settlement->>'atSeq')::bigint at, (select max(seq)::bigint from public.foundation_job_ledger_entries where logical_key = i.logical_key and kind in ('reserve', 'incur')) mx from public.foundation_job_intents i")).rows[0]!;
+    expect(Number(r.mx)).toBeGreaterThan(10);
+    expect(Number(r.at)).toBeGreaterThanOrEqual(Number(r.mx));
   });
 
 });
