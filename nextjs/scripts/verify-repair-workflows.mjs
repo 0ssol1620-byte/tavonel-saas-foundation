@@ -180,6 +180,11 @@ for (const full of [
     assert(legText.includes('\n    strategy:\n      fail-fast: false\n      matrix:\n        shard: [' + legs + ']\n') && legText.includes('\n    name: ' + (aggregate === 'product-qa' ? 'Product QA' : 'V34 matrix') + ' shard \${{ matrix.shard }}/' + total + '\n')
       && legText.includes('--shard=\${{matrix.shard}}/' + total) && (legText.match(/--shard=/g) ?? []).length === 1 && !legText.includes('\n    if:'),
     'Launch QA ' + shard + ' must be the complete shard list 1..' + total + ' (fail-fast false), its step must name the same count, and the leg must not be conditional');
+    // Shard sizes (PWTEST_SHARD_WEIGHTS, one positive whole number per leg): any list covers every test once, but a list of the wrong length makes
+    // Playwright throw and a zero leaves a leg with nothing, so the count is pinned here and the sizes themselves are a tuning knob.
+    const weights = /\n {6}PWTEST_SHARD_WEIGHTS: "([0-9:]+)"\n/.exec(legText)?.[1].split(':') ?? [];
+    assert(weights.length === total && weights.every(weight => /^[1-9][0-9]*$/.test(weight)) && (legText.match(/^ *PWTEST_SHARD_WEIGHTS:/gm) ?? []).length === 1,
+      'Launch QA ' + shard + ' must carry one positive shard weight per leg (' + total + ')');
   }
 }
 // WO-CI-39: every Playwright install in Launch QA restores the browsers and apt's archives first and keeps apt's downloads in the

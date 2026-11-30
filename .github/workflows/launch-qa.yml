@@ -161,6 +161,11 @@ jobs:
       # Allow cold production compilation. Running pnpm build here previously repeated the
       # entire check and test suite, exhausting this allowance before Next could start.
       PLAYWRIGHT_WEB_SERVER_TIMEOUT: "480000"
+      # Shard sizes, in tests, for the six legs (Playwright reads PWTEST_SHARD_WEIGHTS, colon separated, one weight per leg, and gives leg i
+      # weight_i / sum(weights) of the tests, in list order). Equal weights split by count, which left the 89 audit tests, 15 minutes, in
+      # one leg. These sizes equalise the measured test time per leg (run 46338658485: 4,491 tests; about 11 minutes each). Any weights cover
+      # every test exactly once; wrong ones only unbalance the legs. Re-derive them from a run log when specs move.
+      PWTEST_SHARD_WEIGHTS: "580:462:1103:1256:979:111"
       # Live-commerce posture, for this job only.
       #
       # The width projects exist to catch layout defects in the header a customer actually sees,
@@ -390,6 +395,8 @@ jobs:
       NEXT_PUBLIC_SUPABASE_URL: https://test.supabase.co
       NEXT_PUBLIC_SUPABASE_ANON_KEY: foundation-browser-e2e-anon-key
       PLAYWRIGHT_LOCAL_HTTP: "1"
+      # Shard sizes in tests for the three legs, from run 46338658485 (465 tests, about 11 minutes each); see product-qa-shard.
+      PWTEST_SHARD_WEIGHTS: "136:63:266"
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

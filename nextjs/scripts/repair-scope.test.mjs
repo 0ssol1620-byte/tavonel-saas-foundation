@@ -8556,13 +8556,13 @@ function v34Map(records, overrides = {}) {
 }
 const V34_PRODUCT_QA_RUN = 'pnpm exec playwright test --project=1440 --project=390 --project=360 --project=reduced-motion --project=audit --project=audit-768 --project=audit-1280 --shard=${{matrix.shard}}/6';
 // Round 5: a claim names the whole environment the step runs with (workflow, job and step env merged, the step's winning).
-const V34_PRODUCT_QA_ENV = { PLAYWRIGHT_WEB_SERVER_TIMEOUT: '480000', COMMERCIAL_MODE: 'live', TAVONEL_BILLING_LAUNCH_APPROVED: 'true' };
+const V34_PRODUCT_QA_ENV = { PLAYWRIGHT_WEB_SERVER_TIMEOUT: '480000', PWTEST_SHARD_WEIGHTS: '580:462:1103:1256:979:111', COMMERCIAL_MODE: 'live', TAVONEL_BILLING_LAUNCH_APPROVED: 'true' };
 const v34ProductQa = project => ({ kind: 'playwright', workflow: '.github/workflows/launch-qa.yml', job: 'product-qa-shard', run: V34_PRODUCT_QA_RUN, env: V34_PRODUCT_QA_ENV, project });
 const V34_CI_VITEST = { kind: 'vitest', workflow: '.github/workflows/ci.yml', job: 'nextjs', run: 'pnpm test' };
 // WO-AN-6 asked for these four projects; Product QA runs every one of them.
 const V34_CHANGE_PROPOSALS_CLAIM = { kind: 'playwright', workflow: '.github/workflows/launch-qa.yml', job: 'product-qa-shard', run: V34_PRODUCT_QA_RUN, env: V34_PRODUCT_QA_ENV, projects: ['1440', '390', '360', 'reduced-motion'] };
 // Launch QA's v34-matrix job (WO-CI-9), read as written: its one step, the job's environment and the step's own.
-const V34_MATRIX_JOB_ENV = { NEXT_PUBLIC_SUPABASE_URL: 'https://test.supabase.co', NEXT_PUBLIC_SUPABASE_ANON_KEY: 'foundation-browser-e2e-anon-key', PLAYWRIGHT_LOCAL_HTTP: '1',
+const V34_MATRIX_JOB_ENV = { NEXT_PUBLIC_SUPABASE_URL: 'https://test.supabase.co', NEXT_PUBLIC_SUPABASE_ANON_KEY: 'foundation-browser-e2e-anon-key', PLAYWRIGHT_LOCAL_HTTP: '1', PWTEST_SHARD_WEIGHTS: '136:63:266',
   PLAYWRIGHT_EXTERNAL_SERVER: '1', PLAYWRIGHT_BASE_URL: 'http://127.0.0.1:3117', V34_RELEASE: 'live', V34_WIDTHS: '390,412,1440', V34_QA_OUT: 'v34-qa-out/qa' };
 const V34_MATRIX_RUN = 'pnpm exec playwright test --project=v34-selftest --project=v34-chromium --retries=0 --shard=${{matrix.shard}}/3';
 const v34MatrixJob = project => ({ kind: 'playwright', workflow: '.github/workflows/launch-qa.yml', job: 'v34-matrix-shard', run: V34_MATRIX_RUN, env: V34_MATRIX_JOB_ENV, project });
@@ -9128,7 +9128,7 @@ test('affected v34 claim environment: every level of the step environment is rea
   const text = v34ReadHead(launch).replace(/\r\n/g, '\n');
   const edit = (from, to) => { assert.ok(text.includes(from), from); const t = text.replace(from, to); return p => p === launch ? t : v34ReadHead(p); };
   const held = read => externalCheckClaimFailures(matrix, claim, read);
-  const stepEnvLast = '          V34_QA_OUT: v34-qa-out/qa\n', jobEnvLast = '      PLAYWRIGHT_LOCAL_HTTP: "1"\n', run = `        run: ${V34_MATRIX_RUN}\n`;
+  const stepEnvLast = '          V34_QA_OUT: v34-qa-out/qa\n', jobEnvLast = '      PWTEST_SHARD_WEIGHTS: "136:63:266"\n', run = `        run: ${V34_MATRIX_RUN}\n`;
   const matrixStep = '      - name: Run the V34 harness self-test and the matrix over the live registry rows\n';
   const extra = '          V34_SERVER_MODE: production\n', jobExtra = '      V34_SERVER_MODE: production\n';
   const cases = [
@@ -9145,7 +9145,7 @@ test('affected v34 claim environment: every level of the step environment is rea
     // The job's env is part of the step's environment, read under the same rule.
     ['a job env key', edit(jobEnvLast, jobEnvLast + jobExtra), /environment the claim does not name exactly/],
     ['a job env key after a blank and a comment line', edit(jobEnvLast, jobEnvLast + '\n  # note\n' + jobExtra), /environment the claim does not name exactly/],
-    ['a job env value changed', edit(jobEnvLast, '      PLAYWRIGHT_LOCAL_HTTP: "0"\n'), /environment the claim does not name exactly/],
+    ['a job env value changed', edit('      PLAYWRIGHT_LOCAL_HTTP: "1"\n', '      PLAYWRIGHT_LOCAL_HTTP: "0"\n'), /environment the claim does not name exactly/],
     ['a step env overriding a job env key', edit(stepEnvLast, stepEnvLast + '          PLAYWRIGHT_LOCAL_HTTP: "0"\n'), /environment the claim does not name exactly/],
     ['a nested job env', edit(jobEnvLast, jobEnvLast + '      V34_NESTED:\n        A: b\n'), /environment this check cannot read/],
     ['a flow-mapping job env', edit('    env:\n      # The playwright.config.ts', '    env: { V34_SERVER_MODE: production }\n    env2:\n      # The playwright.config.ts'), /environment this check cannot read|not reviewed/],
