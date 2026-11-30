@@ -199,7 +199,7 @@ describe("units: cap checks the database repeats", () => {
     await oneJob({ quote: 10, cap: 12 });
     await setUnits({ u0: open(5) });
     await refuses(`update public.foundation_job_intents set units = '{"u0":{"maxUnits":5,"actualUnits":6,"outcome":"accepted"}}'::jsonb`, "JOB_UNIT_ACCEPTED_OVER_MAX");
-    await setUnits({ u0: { maxUnits: 5, actualUnits: 6, outcome: "overrun" } }); // an overrun is recorded as an overrun
+    await setUnits({ u0: { maxUnits: 5, actualUnits: 6, outcome: "overrun", code: "COST_CAP_EXCEEDED" } }); // an overrun is recorded as an overrun
   });
 
   it("a closed unit is fixed, a unit never disappears, its max never changes, a new one starts open", async () => {
@@ -209,8 +209,8 @@ describe("units: cap checks the database repeats", () => {
     await refuses(`update public.foundation_job_intents set units = '{}'::jsonb`, "JOB_UNIT_REMOVED");
     await refuses(`update public.foundation_job_intents set units = '{"u0":{"maxUnits":5,"actualUnits":null,"outcome":"open"},"u1":{"maxUnits":1,"actualUnits":1,"outcome":"accepted"}}'::jsonb`, "JOB_UNIT_MUST_START_OPEN");
     await refuses(`update public.foundation_job_intents set units = '{"u0":{"maxUnits":5,"actualUnits":null,"outcome":"accepted"}}'::jsonb`, "JOB_UNIT_CLOSED_WITHOUT_COST");
-    await setUnits({ u0: { maxUnits: 5, actualUnits: 4, outcome: "accepted" } });
-    await refuses(`update public.foundation_job_intents set units = '{"u0":{"maxUnits":5,"actualUnits":3,"outcome":"accepted"}}'::jsonb`, "JOB_UNIT_CLOSED_FIXED");
+    await setUnits({ u0: { maxUnits: 5, actualUnits: 4, outcome: "accepted", code: "OK" } });
+    await refuses(`update public.foundation_job_intents set units = '{"u0":{"maxUnits":5,"actualUnits":3,"outcome":"accepted","code":"OK"}}'::jsonb`, "JOB_UNIT_CLOSED_FIXED");
   });
 });
 
@@ -225,6 +225,49 @@ describe("row versions: what the apply function validates", () => {
     expect((await rows("select row_version::int as v from public.foundation_job_intents"))[0]!.v).toBe(before + 2);
     await db.query("update public.foundation_job_approvals set row_version = 500");
     expect((await rows("select row_version::int as v from public.foundation_job_approvals"))[0]!.v).toBe(approvalBefore + 1);
+  });
+});
+
+
+describe("unit records (R6): one close, a stored reply, and a charge that matches the unit it names", () => {
+  const open = (max: number) => ({ maxUnits: max, actualUnits: null, outcome: "open" });
+  const setUnits = (units: unknown) => db.query("update public.foundation_job_intents set units = $1::jsonb", [JSON.stringify(units)]);
+  const incur = (key: string, units: number, ref: string) =>
+    db.query("insert into public.foundation_job_ledger_entries (logical_key, kind, units, ref) values ($1, 'incur', $2, $3)", [key, units, ref]);
+  const keyOf = async () => (await rows("select logical_key from public.foundation_job_intents"))[0]!.logical_key as string;
+
+  it("closing a unit needs a stored reply (code) in the reply shape; an open unit carries none; the outcome is one of the known set", async () => {
+    await oneJob({ quote: 10, cap: 12 });
+    await setUnits({ u0: open(5) });
+    await refuses(`update public.foundation_job_intents set units = '{"u0":{"maxUnits":5,"actualUnits":4,"outcome":"accepted"}}'::jsonb`, "JOB_UNIT_CLOSED_WITHOUT_CODE");
+    await refuses(`update public.foundation_job_intents set units = '{"u0":{"maxUnits":5,"actualUnits":4,"outcome":"accepted","code":"ok"}}'::jsonb`, "JOB_UNIT_CODE_SHAPE");
+    await refuses(`update public.foundation_job_intents set units = '{"u0":{"maxUnits":5,"actualUnits":4,"outcome":"accepted","code":""}}'::jsonb`, "JOB_UNIT_CODE_SHAPE");
+    await refuses(`update public.foundation_job_intents set units = '{"u0":{"maxUnits":5,"actualUnits":4,"outcome":"bogus","code":"OK"}}'::jsonb`, "JOB_UNIT_OUTCOME_UNKNOWN");
+    await refuses(`update public.foundation_job_intents set units = '{"u0":{"maxUnits":5,"actualUnits":null,"outcome":"open","code":"OK"}}'::jsonb`, "JOB_UNIT_OPEN_WITH_CODE");
+    await setUnits({ u0: { maxUnits: 5, actualUnits: 4, outcome: "accepted", code: "OK" } });
+  });
+
+  it("a closed unit is closed once: neither its outcome nor its reply nor its cost can change", async () => {
+    await oneJob({ quote: 10, cap: 12 });
+    await setUnits({ u0: open(5) });
+    await setUnits({ u0: { maxUnits: 5, actualUnits: 4, outcome: "accepted", code: "OK" } });
+    await refuses(`update public.foundation_job_intents set units = '{"u0":{"maxUnits":5,"actualUnits":4,"outcome":"discarded_cancelled","code":"JOB_CANCELLED"}}'::jsonb`, "JOB_UNIT_CLOSED_FIXED");
+    await refuses(`update public.foundation_job_intents set units = '{"u0":{"maxUnits":5,"actualUnits":4,"outcome":"accepted","code":"OTHER_CODE"}}'::jsonb`, "JOB_UNIT_CLOSED_FIXED");
+    await refuses(`update public.foundation_job_intents set units = '{"u0":{"maxUnits":5,"actualUnits":3,"outcome":"accepted","code":"OK"}}'::jsonb`, "JOB_UNIT_CLOSED_FIXED");
+  });
+
+  it("an incur entry must name a unit that is already closed, with exactly its actual units, once", async () => {
+    await oneJob({ quote: 10, cap: 12 });
+    const key = await keyOf();
+    await setUnits({ u0: open(5) });
+    await expect(incur(key, 4, "unit:u0")).rejects.toMatchObject({ message: expect.stringContaining("JOB_LEDGER_INCUR_UNIT_OPEN") }); // still open
+    await expect(incur(key, 4, "unit:nope")).rejects.toMatchObject({ message: expect.stringContaining("JOB_LEDGER_INCUR_UNIT_OPEN") }); // no such unit
+    await expect(incur(key, 4, "elsewhere")).rejects.toMatchObject({ message: expect.stringContaining("JOB_LEDGER_INCUR_REF") });
+    await setUnits({ u0: { maxUnits: 5, actualUnits: 4, outcome: "accepted", code: "OK" } });
+    await expect(incur(key, 3, "unit:u0")).rejects.toMatchObject({ message: expect.stringContaining("JOB_LEDGER_INCUR_MISMATCH") });
+    await expect(incur(key, 5, "unit:u0")).rejects.toMatchObject({ message: expect.stringContaining("JOB_LEDGER_INCUR_MISMATCH") });
+    await incur(key, 4, "unit:u0");
+    await expect(incur(key, 4, "unit:u0")).rejects.toMatchObject({ code: "23505" }); // charged twice: refused by the unique key
   });
 });
 

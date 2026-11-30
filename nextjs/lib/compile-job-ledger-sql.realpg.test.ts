@@ -113,16 +113,11 @@ describe.skipIf(!RAW)("real PostgreSQL: concurrency (V35_LOCAL_PG_URL set)", () 
     expect(unexpected).toEqual([]);
   });
 
-  /*
-    FINDING (W35-08, evidence request R6): two deliveries of completeUnit for the SAME unit that observe a different job state (one before the
-    cancel, one after) each decide a different closing outcome outside the transaction and then write it unconditionally inside it. In the
-    in-memory port the second write silently flips an already-closed unit; here the guard trigger refuses it (JOB_UNIT_CLOSED_FIXED) and the
-    caller gets that error. The ledger stays intact in both rounds of the race; the controller should make that write first-write-wins.
-    The test tolerates exactly this one refusal, counts it, and fails on any other error.
-  */
+  // R6 is fixed in the controller (W35-08 @ 7612dbd2): a double close of one unit is no longer tolerated anywhere below.
   const isDoubleClose = (e: unknown) => /JOB_UNIT_CLOSED_FIXED/.test(String((e as Error)?.message ?? e));
+  void isDoubleClose;
 
-  it("C. cancel / revoke / begin / complete x2 / completeJob racing on one job over five connections keep every charge invariant (a double close of one unit is refused by the guard)", async () => {
+  it("C. cancel / revoke / begin / complete x2 / completeJob racing on one job over five connections keep every charge invariant (two deliveries of one completion included: zero errors)", async () => {
     const outcomes: Record<string, number> = {};
     let doubleCloses = 0;
     for (let round = 0; round < ROUNDS; round += 1) {
@@ -143,8 +138,8 @@ describe.skipIf(!RAW)("real PostgreSQL: concurrency (V35_LOCAL_PG_URL set)", () 
         () => jitter().then(() => jitter()).then(() => e!.completeJob({ jobId, candidateDigest: sha256(`candidate-${round}`), reviewRequired: false })),
       ];
       const settled = await Promise.allSettled(work.map((fn) => fn()));
-      for (const r of settled) if (r.status === "rejected") { if (isDoubleClose(r.reason)) doubleCloses += 1; else unexpected.push(r.reason); }
-      await controllerOn(w, admin).readJobStatus({ principal: ACTOR, jobId }).catch((e) => { if (!isDoubleClose(e)) unexpected.push(e); }); // settles whatever is settleable
+      for (const r of settled) if (r.status === "rejected") unexpected.push(r.reason);
+      await controllerOn(w, admin).readJobStatus({ principal: ACTOR, jobId }).catch((e) => { unexpected.push(e); }); // settles whatever is settleable
       const state = await sqlSnapshot(admin);
       const entries = state.entries;
       const kinds = (k: string) => entries.filter((x) => x.kind === k);
@@ -158,7 +153,31 @@ describe.skipIf(!RAW)("real PostgreSQL: concurrency (V35_LOCAL_PG_URL set)", () 
       await Promise.all(sessions.map((s) => s.close()));
     }
     expect(unexpected).toEqual([]);
+    expect(doubleCloses).toBe(0);
     console.log(JSON.stringify({ event: "w35-08b-realpg-race-C", rounds: ROUNDS, outcomes, doubleCloseRefusals: doubleCloses }));
+  });
+
+  it("H. eight connections deliver ONE completion while a cancel and a revoke race it: one winner, identical replies, one charge, no error", async () => {
+    for (let round = 0; round < ROUNDS; round += 1) {
+      const w = await world({ tag: `H${round}`, docs: [doc(4800 + round)], quote: 40, cap: 60 });
+      const jobId = (await controllerOn(w, admin).createJobFromApprovedPlan(w.request())).job_id!;
+      await controllerOn(w, admin).beginUnit({ jobId, unitId: "u0", maxUnits: 10 });
+      w.authority.onCall = (phase) => { if (phase === "after_core" && Math.random() < 0.4) w.authority.deny.add("after_core"); else w.authority.deny.delete("after_core"); };
+      const sessions = Array.from({ length: 9 }, open);
+      const jitter = () => new Promise((r) => setTimeout(r, Math.floor(Math.random() * 20)));
+      const deliveries = sessions.slice(0, 8).map((s) => jitter().then(() => controllerOn(w, s).completeUnit({ jobId, unitId: "u0", actualUnits: 10 })));
+      const cancel = round % 2 ? jitter().then(() => controllerOn(w, sessions[8]!).cancelJob({ principal: ACTOR, jobId })) : Promise.resolve(null);
+      const settled = await Promise.allSettled([...deliveries, cancel]);
+      expect(settled.filter((r) => r.status === "rejected").map((r) => (r as PromiseRejectedResult).reason), `round ${round}`).toEqual([]);
+      const replies = settled.slice(0, 8).map((r) => JSON.stringify((r as PromiseFulfilledResult<unknown>).value));
+      expect(new Set(replies).size, `round ${round}: ${replies.join(" ")}`).toBe(1);
+      const state = await sqlSnapshot(admin);
+      expect(state.entries.filter((x) => x.kind === "incur"), `round ${round}`).toHaveLength(1);
+      const unit = Object.values(state.intents)[0]!.units.u0!;
+      expect(JSON.parse(replies[0]!)).toEqual({ accepted: unit.outcome === "accepted", code: unit.code });
+      await Promise.all(sessions.map((s) => s.close()));
+      w.authority.onCall = null;
+    }
   });
 
   it("C2. the same race with one unit per actor and no duplicate delivery: every round is error-free", async () => {

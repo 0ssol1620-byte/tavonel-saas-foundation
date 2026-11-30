@@ -599,3 +599,97 @@ describe("a read-modify-write on an existing row cannot lose an update (row vers
     expect(row).toMatchObject({ held_code: "COST_CAP_EXCEEDED", cancel_requested: true });
   });
 });
+
+/*
+  R6 (W35-08 @ 7612dbd2): a unit completes exactly once. The completion is a compare-and-set inside ONE ledger transaction; the final outcome is
+  decided there (cancel, then held/failed, then what the caller observed); the incur entry is appended in the same transaction and only by the
+  winner; the loser returns the stored outcome and code and writes nothing. On SQL the transaction is "run fn on the rows it read, then lock and
+  version-check every row it read": a loser whose apply is refused as stale runs again on the winner's committed row.
+*/
+describe("a unit completes exactly once (R6): double completion, double charge, completion racing cancel and revoke", () => {
+  /** Holds the FIRST completion at the write that closes the unit (the diff that appends the incur entry). */
+  function holdAtRecord() {
+    let release!: () => void;
+    let reached!: () => void;
+    const released = new Promise<void>((resolve) => { release = resolve; });
+    const hit = new Promise<void>((resolve) => { reached = resolve; });
+    return { reached: hit, release, beforeApply: async (attempt: number, diff: LedgerDiff) => { if (attempt === 1 && diff.entriesInsert.some((e) => e.kind === "incur")) { reached(); await released; } } };
+  }
+  async function runningJob(tag: string, n: number, quote = 40, cap = 60) {
+    const w = await world({ docs: [doc(n)], tag, quote, cap });
+    const c = controllerOn(w);
+    const jobId = (await c.createJobFromApprovedPlan(w.request())).job_id!;
+    expect((await c.beginUnit({ jobId, unitId: "u0", maxUnits: 10 })).proceed).toBe(true);
+    return { w, c, jobId };
+  }
+  const unitRow = async () => ((await rows("select units, held_code, cancel_requested from public.foundation_job_intents"))[0]!);
+  const incurs = async () => rows("select units::int as u, ref from public.foundation_job_ledger_entries where kind = 'incur' order by seq");
+
+  it("a loser that observed a revoke while the winner saw none returns the winner's reply, writes nothing, holds nothing", async () => {
+    const { w, c, jobId } = await runningJob("r6a", 120);
+    const hold = holdAtRecord();
+    const slow = controllerOn(w, createSqlLedger(pgliteRpc(db), { beforeApply: hold.beforeApply }));
+    w.authority.deny.add("after_core"); // the slow delivery sees the revoke ...
+    const first = slow.completeUnit({ jobId, unitId: "u0", actualUnits: 10 });
+    await hold.reached;
+    w.authority.deny.clear(); // ... the fast one does not
+    const winner = await c.completeUnit({ jobId, unitId: "u0", actualUnits: 10 });
+    expect(winner).toEqual({ accepted: true, code: "OK" });
+    hold.release();
+    expect(await first).toEqual(winner); // no error, the stored reply
+    const row = await unitRow();
+    expect((row.units as Record<string, { outcome: string; code: string; actualUnits: number }>).u0).toEqual({ maxUnits: 10, actualUnits: 10, outcome: "accepted", code: "OK" });
+    expect(row.held_code).toBeNull(); // the loser's own observation is dropped
+    expect(await incurs()).toEqual([{ u: 10, ref: "unit:u0" }]); // charged once
+  });
+
+  it("a completion racing a cancel: the cancel that landed first decides, the cost is still charged once", async () => {
+    const { w, c, jobId } = await runningJob("r6b", 121);
+    const hold = holdAtRecord();
+    const slow = controllerOn(w, createSqlLedger(pgliteRpc(db), { beforeApply: hold.beforeApply }));
+    const completing = slow.completeUnit({ jobId, unitId: "u0", actualUnits: 10 }); // decided "accepted" from what it saw
+    await hold.reached;
+    await c.cancelJob({ principal: ACTOR, jobId });
+    hold.release();
+    expect(await completing).toEqual({ accepted: false, code: "JOB_CANCELLED" });
+    const row = await unitRow();
+    expect((row.units as Record<string, { outcome: string; code: string }>).u0).toMatchObject({ outcome: "discarded_cancelled", code: "JOB_CANCELLED", actualUnits: 10 });
+    expect(row.cancel_requested).toBe(true);
+    expect(await incurs()).toEqual([{ u: 10, ref: "unit:u0" }]);
+    expect(await c.completeUnit({ jobId, unitId: "u0", actualUnits: 10 })).toEqual({ accepted: false, code: "JOB_CANCELLED" }); // replays repeat it
+  });
+
+  it("a completion racing a hold: held beats the observed outcome, and the stored reply names the hold", async () => {
+    const { w, c, jobId } = await runningJob("r6c", 122);
+    const hold = holdAtRecord();
+    const slow = controllerOn(w, createSqlLedger(pgliteRpc(db), { beforeApply: hold.beforeApply }));
+    const completing = slow.completeUnit({ jobId, unitId: "u0", actualUnits: 10 });
+    await hold.reached;
+    expect((await c.beginUnit({ jobId, unitId: "u1", maxUnits: 100 })).code).toBe("COST_CAP_EXCEEDED"); // a hold lands: over the cap
+    hold.release();
+    expect(await completing).toEqual({ accepted: false, code: "COST_CAP_EXCEEDED" });
+    expect(((await unitRow()).units as Record<string, { outcome: string; code: string }>).u0).toMatchObject({ outcome: "discarded_held", code: "COST_CAP_EXCEEDED" });
+    expect(await incurs()).toEqual([{ u: 10, ref: "unit:u0" }]);
+  });
+
+  it("eight deliveries of one completion, half of them seeing a revoke: one winner, eight identical replies, one charge", async () => {
+    const { w, jobId } = await runningJob("r6d", 123);
+    const ports = Array.from({ length: 8 }, () => controllerOn(w, createSqlLedger(pgliteRpc(db), { backoffMs: () => Math.random() * 3 })));
+    w.authority.onCall = (phase) => { if (phase === "after_core" && Math.random() < 0.5) w.authority.deny.add("after_core"); else w.authority.deny.delete("after_core"); };
+    const replies = await Promise.all(ports.map((p) => p.completeUnit({ jobId, unitId: "u0", actualUnits: 10 })));
+    expect(new Set(replies.map((r) => JSON.stringify(r))).size).toBe(1);
+    expect((await incurs())).toHaveLength(1);
+    const row = await unitRow();
+    const unit = (row.units as Record<string, { outcome: string; code: string }>).u0!;
+    expect(replies[0]).toEqual({ accepted: unit.outcome === "accepted", code: unit.code });
+    expect(await count("foundation_job_ledger_entries")).toBe(2); // reserve + one incur
+  });
+
+  it("two completions with DIFFERENT actual units: the first one's figure is the record, the second is not charged", async () => {
+    const { c, jobId } = await runningJob("r6e", 124);
+    const first = await c.completeUnit({ jobId, unitId: "u0", actualUnits: 7 });
+    const second = await c.completeUnit({ jobId, unitId: "u0", actualUnits: 9 });
+    expect(second).toEqual(first);
+    expect(await incurs()).toEqual([{ u: 7, ref: "unit:u0" }]);
+  });
+});
