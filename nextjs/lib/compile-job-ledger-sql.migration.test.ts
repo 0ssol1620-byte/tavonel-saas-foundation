@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
 import { createSqlLedger } from "./compile-job-ledger-sql";
 import {
@@ -12,6 +12,9 @@ import { createJobAuthority } from "./compile-job-v35";
   re-application and rollback. The Supabase-specific parts (its real role setup, its policies, its migration runner)
   are NOT assessed: the roles are recreated by the test kit with the names the existing migrations grant to.
 */
+
+// The suite default is 5 s; a WASM database under a loaded full run needs more. Every test here is still a few hundred ms alone.
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 120_000 });
 
 let db: PGlite;
 let emptyFingerprint: string;

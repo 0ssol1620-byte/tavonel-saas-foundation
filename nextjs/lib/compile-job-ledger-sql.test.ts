@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
 import { bindApproval, issueApproval } from "./compile-job-approval";
 import { createJobAuthority, storeApproval } from "./compile-job-v35";
@@ -16,6 +16,9 @@ import { sha256 } from "./native-world-reduction-contract";
   at the one point that matters -- between the load and the apply of a transaction -- by the `beforeApply` seam. Lock
   behaviour between two real connections is NOT assessed here.
 */
+
+// The suite default is 5 s; a WASM database under a loaded full run needs more. Every test here is still a few hundred ms alone.
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 120_000 });
 
 let db: PGlite;
 beforeAll(async () => { db = await openDb(); await applyUp(db); }, 60_000);
