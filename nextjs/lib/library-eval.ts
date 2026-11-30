@@ -1,12 +1,11 @@
-import { GOLD_SET_REQUIREMENTS, verifyGoldManifest, type GoldManifest } from "./library-eval-manifest";
+import { GOLD_SET_REQUIREMENTS } from "./library-eval-manifest";
 
 /*
   W35-06: evaluation harness for purpose-first classification (U31 / U50).
 
   This file measures; it does not claim. The 500-document human-labelled gold set the acceptance criterion
-  needs does not exist, so judgeAcceptance answers BLOCKED for anything it cannot verify from a sealed manifest
-  (library-eval-manifest.ts: provenance, 500 distinct documents, strata, rights, instructions, agreement; the repo
-  holds no key) and BLOCKED for the synthetic corpus under every key (GOLD_SET_REQUIREMENTS names the missing inputs). The math below is verified
+  needs does not exist, so judgeAcceptance (library-eval-gate.ts) answers BLOCKED for anything it cannot verify from a manifest signed by a
+  labeller whose PUBLIC key the owner registered (library-eval-trusted-keys.ts, empty today: BLOCKED by construction). The math below is verified
   against hand-computed fixtures in library-eval.test.ts, nothing else.
 
   Definitions
@@ -23,7 +22,11 @@ import { GOLD_SET_REQUIREMENTS, verifyGoldManifest, type GoldManifest } from "./
 export { GOLD_SET_REQUIREMENTS };
 
 export type EvalDoc = Readonly<{ id: string; language: string; domain: string; gold: readonly string[] }>;
-export type EvalPrediction = Readonly<{ id: string; status: "accepted" | "uncertain" | "unknown" | "held"; labels: readonly string[] }>;
+export type EvalPrediction = Readonly<{
+  id: string; status: "accepted" | "uncertain" | "unknown" | "held"; labels: readonly string[];
+  /** sha256 of the exact text this prediction was produced from; the acceptance gate requires it to equal the gold document's. */
+  contentSha256?: string;
+}>;
 export type EvalOptions = Readonly<{
   minStratumDocs?: number;
   /** Which accepted, wrong documents are critical. Default: no overlap between gold and proposed labels. */
@@ -204,44 +207,6 @@ export function bootstrapMetricCI(docs: readonly EvalDoc[], preds: readonly Eval
 
 /* --------------------------------------- the acceptance gate --------------------------------------- */
 
-export type AcceptanceInput = Readonly<{
-  docs: readonly EvalDoc[];
-  preds: readonly EvalPrediction[];
-  /** The sealed gold-set manifest. Provenance, rights, instructions, strata and agreement come from here and nowhere else. */
-  manifest: GoldManifest;
-  /** The owner's seal key. The repository holds none; the synthetic key is refused. */
-  key: string;
-  options?: Pick<EvalOptions, "isCritical">;
-}>;
-
-/**
- * BLOCKED while anything a real gold set needs is missing or unverifiable (reasons say which): the manifest must verify
- * under the key (seal, provenance, 500 DISTINCT documents, per-stratum minimum, rights, instructions, agreement), the
- * evaluated documents must be exactly the manifest's, and predictions must be one per document with none extra. Only then
- * FAIL or PASS on the U31 thresholds. A synthetic corpus can never get past the first step.
- * PASS means "the harness criteria hold on this sealed gold set", not a repository acceptance: U50 stays open until an
- * independent review accepts the evidence.
- */
-export function judgeAcceptance(input: AcceptanceInput): { verdict: "BLOCKED" | "FAIL" | "PASS"; reasons: string[]; report: EvalReport | null } {
-  const blocked = (...reasons: string[]) => ({ verdict: "BLOCKED" as const, reasons, report: null });
-  const checked = verifyGoldManifest(input.manifest, input.key);
-  if (!checked.ok) return blocked(...checked.reasons);
-  const manifestDocs = new Map(input.manifest.documents.map((d) => [d.id, d]));
-  const sameDocs = input.docs.length === manifestDocs.size && input.docs.every((doc) => {
-    const m = manifestDocs.get(doc.id);
-    return m !== undefined && m.language === doc.language && m.domain === doc.domain
-      && m.gold.length === doc.gold.length && m.gold.every((label, at) => label === doc.gold[at]);
-  }) && new Set(input.docs.map((d) => d.id)).size === input.docs.length;
-  if (!sameDocs) return blocked("eval_docs_differ_from_manifest");
-  const report = evaluateClassification(input.docs, input.preds, { ...input.options, minStratumDocs: input.manifest.strata.minDocsPerStratum });
-  if (report.duplicatePredictionIds.length > 0 || report.extraPredictionIds.length > 0) return { ...blocked("duplicate_or_extra_predictions"), report };
-  const failed: string[] = [];
-  if (report.accepted.macroF1 === null || report.accepted.macroF1 < GOLD_SET_REQUIREMENTS.macroF1AcceptedMin) failed.push("macro_f1_below_target");
-  if (report.coverage === null || report.coverage < GOLD_SET_REQUIREMENTS.coverageMin) failed.push("coverage_below_target");
-  if (report.criticalWrong.count > GOLD_SET_REQUIREMENTS.criticalWrongMax) failed.push("critical_wrong_type_present");
-  return { verdict: failed.length === 0 ? "PASS" : "FAIL", reasons: failed, report };
-}
-
 /** The harness input for one classified document: accepted labels only when accepted; every other status abstains. */
-export const predictionFromClassification = (c: { documentKey: string; status: EvalPrediction["status"]; acceptedLabels: readonly string[] }): EvalPrediction =>
-  ({ id: c.documentKey, status: c.status, labels: c.status === "accepted" ? c.acceptedLabels : [] });
+export const predictionFromClassification = (c: { documentKey: string; textSha256: string; status: EvalPrediction["status"]; acceptedLabels: readonly string[] }): EvalPrediction =>
+  ({ id: c.documentKey, status: c.status, labels: c.status === "accepted" ? c.acceptedLabels : [], contentSha256: c.textSha256 });

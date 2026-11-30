@@ -250,13 +250,34 @@ type Env = Readonly<Record<string, string | undefined>>;
 /**
  * Persistence is injected: this lane adds no migration and no route. Saved ledgers are plain JSON, identified by
  * (documentKey, textSha256). `save` receives EVERY ledger of the workspace this module knows (the ones it loaded plus the
- * ones it made or advanced), so even a store that replaces its contents on save loses nothing. A real store should upsert
- * by (workspace, documentKey, textSha256) and never delete: a ledger for older text is kept as history.
+ * ones it made or advanced), so even a store that replaces its contents on save loses nothing to a subset.
+ *
+ * Writes are compare-and-swap: `load` returns the contents with an opaque version, `save` states the version it read
+ * (null = it read nothing) and the store refuses with version_conflict if the workspace has moved on. On a conflict this
+ * module reloads, MERGES (union by identity; of two copies of one ledger the one with more finished partitions wins) and
+ * retries, so two compiles that read the same snapshot cannot lose each other's ledgers. A real store should enforce the
+ * check in one statement (e.g. UPDATE ... WHERE version = $expected), upsert by (workspace, documentKey, textSha256) and never
+ * delete: a ledger for older text is kept as history.
  */
+export type StoreSnapshot = Readonly<{ ledgers: readonly DocumentLedger[]; version: string }>;
+export type SaveResult = Readonly<{ ok: true; version: string }> | Readonly<{ ok: false; reason: "version_conflict" }>;
 export type PartitionStore = Readonly<{
-  load(workspaceKey: string): Promise<readonly DocumentLedger[] | null>;
-  save(workspaceKey: string, ledgers: readonly DocumentLedger[]): Promise<void>;
+  load(workspaceKey: string): Promise<StoreSnapshot | null>;
+  save(workspaceKey: string, ledgers: readonly DocumentLedger[], expectedVersion: string | null): Promise<SaveResult>;
 }>;
+const MAX_SAVE_ATTEMPTS = 8;
+const ledgerIdentity = (ledger: DocumentLedger) => JSON.stringify([ledger.documentKey, ledger.textSha256]);
+const finished = (ledger: DocumentLedger) => ledger.partitions.filter((p) => p.status !== "pending").length;
+/** Union by identity, never dropping a ledger; of two copies the more advanced one (the stored one on a tie). */
+function mergeLedgers(stored: readonly DocumentLedger[], ours: readonly DocumentLedger[]): DocumentLedger[] {
+  const mine = new Map(ours.map((ledger) => [ledgerIdentity(ledger), ledger]));
+  const kept = stored.map((ledger) => {
+    const other = mine.get(ledgerIdentity(ledger));
+    return other && finished(other) > finished(ledger) ? other : ledger;
+  });
+  const keptKeys = new Set(kept.map(ledgerIdentity));
+  return [...kept, ...ours.filter((ledger) => !keptKeys.has(ledgerIdentity(ledger)))];
+}
 export type PartitionedDeps = BatchOptions & Readonly<{ store?: PartitionStore; maxBatches?: number; partitionMaxChars?: number }>;
 export type PartitionedOutcome =
   | Readonly<{ ran: false; reason: "mode_off" | "cohort_not_enabled" | "store_failed" | "aborted" | "failed" }>
@@ -284,7 +305,7 @@ export async function organizePartitionedAtIntake(workspaceKey: string,
     return { ran: false, reason: "cohort_not_enabled" };
   }
   try {
-    let saved: readonly DocumentLedger[] | null = null;
+    let saved: StoreSnapshot | null = null;
     try {
       saved = deps.store ? await deps.store.load(workspaceKey) : null;
     } catch {
@@ -293,8 +314,8 @@ export async function organizePartitionedAtIntake(workspaceKey: string,
     }
     // A ledger answers for one text only: it is found by (documentKey, digest of the text it was made from). Another text under
     // the same key gets a new ledger and the old one is left alone (and reported), never continued and never returned.
-    const identity = (documentKey: string, textSha256: string) => JSON.stringify([documentKey, textSha256]);
-    const known = saved ?? [];
+    const identity = (documentKey: string, textSha256: string) => ledgerIdentity({ documentKey, textSha256 } as DocumentLedger);
+    const known = saved?.ledgers ?? [];
     const savedBy = new Map(known.map((ledger) => [identity(ledger.documentKey, ledger.textSha256), ledger]));
     const texts = new Map(inputs.map((input) => [input.documentKey, input.text]));
     const invalidated: { documentKey: string; previousTextSha256: string; textSha256: string }[] = [];
@@ -315,15 +336,24 @@ export async function organizePartitionedAtIntake(workspaceKey: string,
     }
     let persisted = false;
     if (deps.store) {
-      try {
-        // Everything known, advanced ones in place of their older copy: saving a subset never drops another document's ledger.
-        const advanced = new Map(run.ledgers.map((ledger) => [identity(ledger.documentKey, ledger.textSha256), ledger]));
-        const kept = known.map((ledger) => advanced.get(identity(ledger.documentKey, ledger.textSha256)) ?? ledger);
-        const keptKeys = new Set(kept.map((ledger) => identity(ledger.documentKey, ledger.textSha256)));
-        await deps.store.save(workspaceKey, [...kept, ...run.ledgers.filter((ledger) => !keptKeys.has(identity(ledger.documentKey, ledger.textSha256)))]);
-        persisted = true;
-      } catch {
-        log("LIBRARY_PARTITION_STORE_FAILED");
+      let stored: readonly DocumentLedger[] = known;
+      let version: string | null = saved?.version ?? null;
+      for (let attempt = 1; attempt <= MAX_SAVE_ATTEMPTS && !persisted; attempt += 1) {
+        try {
+          const result = await deps.store.save(workspaceKey, mergeLedgers(stored, run.ledgers), version);
+          if (result.ok) {
+            persisted = true;
+            break;
+          }
+          // Someone else wrote since we read: take their copy, merge ours into it, try again.
+          const fresh = await deps.store.load(workspaceKey);
+          stored = fresh?.ledgers ?? [];
+          version = fresh?.version ?? null;
+          if (attempt === MAX_SAVE_ATTEMPTS) log("LIBRARY_PARTITION_STORE_CONFLICT");
+        } catch {
+          log("LIBRARY_PARTITION_STORE_FAILED");
+          break;
+        }
       }
     }
     return { ran: true, complete: run.remaining === 0, persisted, ledgers: run.ledgers, classifications: aggregateCorpus(run.ledgers), invalidated };

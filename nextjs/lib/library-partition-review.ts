@@ -222,7 +222,14 @@ export type ReviewDecision = Readonly<{
 }>;
 type Entry = Readonly<{ action: "accept" | "reject"; by: string; idempotencyKey: string; contentSha256: string }>;
 export type DecisionStatus = "accepted" | "rejected" | "stale_accepted" | "stale_rejected";
-type Persisted = Readonly<{ stacks: Readonly<Record<string, readonly Entry[]>>; seen: readonly string[]; staleUndos: readonly string[] }>;
+/** A tenant-scoped checkpoint of one principal's view: other authors are reduced to "other", other tenants are absent. */
+export type ScopedDecisionState = Readonly<{
+  workspaceKey: string;
+  viewerUserId: string;
+  stacks: Readonly<Record<string, readonly Readonly<{ action: "accept" | "reject"; author: "me" | "other"; idempotencyKey: string; contentSha256: string }>[]>>;
+  seen: readonly string[];
+  staleUndos: readonly string[];
+}>;
 
 /** Every key and every read carries the workspace: the same target id or idempotency key in two tenants are two records. */
 const scoped = (workspaceKey: string, id: string) => JSON.stringify([workspaceKey, id]);
@@ -230,43 +237,58 @@ const unscoped = (workspaceKey: string, key: string) => {
   const [ws, id] = JSON.parse(key) as [string, string];
   return ws === workspaceKey ? id : null;
 };
+/** Stands in for an author who is not the viewer once a checkpoint has been made. */
+const OTHER_AUTHOR = "\u0000other";
+
+type Draft = { stacks: Map<string, Entry[]>; seen: Set<string>; stale: string[] };
+/** The only place the data lives: not a property of the state, so JSON, enumeration and inspection cannot reach it. */
+const internals = new WeakMap<DecisionState, Draft>();
+const draftOf = (state: DecisionState): Draft => internals.get(state) ?? { stacks: new Map(), seen: new Set(), stale: [] };
+const cloneDraft = (d: Draft): Draft => ({ stacks: new Map([...d.stacks].map(([k, v]) => [k, v.map((e) => ({ ...e }))])), seen: new Set(d.seen), stale: [...d.stale] });
 
 /**
  * Per (workspace, target) a stack of standing decisions: accept/reject push, undo withdraws the newest. A later decision is a
  * correction of an earlier one; undo restores what stood before it. A decision never changes a document: it records a person's
  * answer for whatever applies it later, and with no decision a suggestion is simply pending.
  *
- * Reads are tenant-scoped and never return who decided: `history` says whether an entry is the viewer's own, nothing more.
- * `toJSON` is the server-side persistence form and does hold the authors; it must not be sent to a client.
+ * There is no raw dump. JSON.stringify(state) says nothing; the only serializer is serializeFor(principal), which needs a
+ * principal, returns that principal's workspace only, and reduces every other author to "other". The append-only decision log
+ * (the ReviewDecision list) is what a server persists; this class is derived from it.
  */
 export class DecisionState {
-  constructor(private readonly stacks: ReadonlyMap<string, readonly Entry[]>, private readonly seen: ReadonlySet<string>, private readonly stale: readonly string[]) {}
+  constructor(draft: Draft) { internals.set(this, draft); }
   /** With `currentSha256` (what the viewer sees now) a decision made on other content reads as stale_*, never as a standing decision. */
   get(workspaceKey: string, targetId: string, currentSha256?: string): DecisionStatus | undefined {
-    const top = this.stacks.get(scoped(workspaceKey, targetId))?.at(-1);
+    const top = draftOf(this).stacks.get(scoped(workspaceKey, targetId))?.at(-1);
     if (!top) return undefined;
     const base = top.action === "accept" ? "accepted" : "rejected";
     return currentSha256 !== undefined && top.contentSha256 !== currentSha256 ? (`stale_${base}` as DecisionStatus) : base;
   }
   keys(workspaceKey: string): string[] {
-    return [...this.stacks.keys()].map((key) => unscoped(workspaceKey, key)).filter((id): id is string => id !== null);
+    return [...draftOf(this).stacks.keys()].map((key) => unscoped(workspaceKey, key)).filter((id): id is string => id !== null);
   }
   history(workspaceKey: string, targetId: string, viewerUserId: string): { action: "accept" | "reject"; mine: boolean; contentSha256: string }[] {
-    return (this.stacks.get(scoped(workspaceKey, targetId)) ?? []).map((e) => ({ action: e.action, mine: e.by === viewerUserId, contentSha256: e.contentSha256 }));
+    return (draftOf(this).stacks.get(scoped(workspaceKey, targetId)) ?? []).map((e) => ({ action: e.action, mine: e.by === viewerUserId, contentSha256: e.contentSha256 }));
   }
   staleUndos(workspaceKey: string): string[] {
-    return this.stale.map((key) => unscoped(workspaceKey, key)).filter((id): id is string => id !== null);
+    return draftOf(this).stale.map((key) => unscoped(workspaceKey, key)).filter((id): id is string => id !== null);
   }
-  toJSON(): Persisted {
-    return { stacks: Object.fromEntries([...this.stacks].map(([k, v]) => [k, v.map((e) => ({ ...e }))])), seen: [...this.seen], staleUndos: [...this.stale] };
+  serializeFor(principal: Principal): ScopedDecisionState {
+    if (!principal || !nonEmptyString(principal.userId) || !nonEmptyString(principal.workspaceKey)) throw new TypeError("serializeFor needs a principal with a user and a workspace");
+    const draft = draftOf(this);
+    const stacks: Record<string, ScopedDecisionState["stacks"][string]> = {};
+    for (const [key, entries] of draft.stacks) {
+      const id = unscoped(principal.workspaceKey, key);
+      if (id !== null) stacks[id] = entries.map((e) => ({ action: e.action, author: e.by === principal.userId ? "me" as const : "other" as const, idempotencyKey: e.idempotencyKey, contentSha256: e.contentSha256 }));
+    }
+    return { workspaceKey: principal.workspaceKey, viewerUserId: principal.userId, stacks,
+      seen: [...draft.seen].map((key) => unscoped(principal.workspaceKey, key)).filter((id): id is string => id !== null),
+      staleUndos: this.staleUndos(principal.workspaceKey) };
   }
+  toJSON(): { redacted: string } { return { redacted: "use serializeFor(principal)" }; }
 }
+const nonEmptyString = (value: unknown): value is string => typeof value === "string" && value.length > 0;
 
-type Draft = { stacks: Map<string, Entry[]>; seen: Set<string>; stale: string[] };
-const draftOf = (persisted: Persisted | null): Draft => ({
-  stacks: new Map(Object.entries(persisted?.stacks ?? {}).map(([k, v]) => [k, v.map((e) => ({ ...e }))])),
-  seen: new Set(persisted?.seen ?? []), stale: [...(persisted?.staleUndos ?? [])],
-});
 function step(draft: Draft, decision: ReviewDecision) {
   const keyOf = scoped(decision.workspaceKey, decision.idempotencyKey);
   if (draft.seen.has(keyOf)) return; // a replayed decision (a resumed run) changes nothing
@@ -285,12 +307,26 @@ function step(draft: Draft, decision: ReviewDecision) {
   else draft.stacks.set(target, [entry]);
 }
 
-export const foldDecisions = (log: readonly ReviewDecision[], from: Persisted | null = null): DecisionState => {
-  const draft = draftOf(from);
+function restore(from: ScopedDecisionState): Draft {
+  const ws = from.workspaceKey;
+  return {
+    stacks: new Map(Object.entries(from.stacks).map(([id, entries]) => [scoped(ws, id),
+      entries.map((e): Entry => ({ action: e.action, by: e.author === "me" ? from.viewerUserId : OTHER_AUTHOR, idempotencyKey: e.idempotencyKey, contentSha256: e.contentSha256 }))])),
+    seen: new Set(from.seen.map((key) => scoped(ws, key))), stale: from.staleUndos.map((key) => scoped(ws, key)),
+  };
+}
+
+/** Folds a log into a state, optionally continuing from a tenant-scoped checkpoint (that tenant's records only). */
+export const foldDecisions = (log: readonly ReviewDecision[], from: ScopedDecisionState | null = null): DecisionState => {
+  const draft = from ? restore(from) : { stacks: new Map<string, Entry[]>(), seen: new Set<string>(), stale: [] as string[] };
   for (const decision of log) step(draft, decision);
-  return new DecisionState(draft.stacks, draft.seen, draft.stale);
+  return new DecisionState(draft);
 };
-export const applyDecision = (state: DecisionState, decision: ReviewDecision): DecisionState => foldDecisions([decision], state.toJSON());
+export const applyDecision = (state: DecisionState, decision: ReviewDecision): DecisionState => {
+  const draft = cloneDraft(draftOf(state));
+  step(draft, decision);
+  return new DecisionState(draft);
+};
 
 /** The targets a principal may decide on or read, with the content digest each currently has: exactly what is in their view. */
 function visibleTargets(principal: Principal, view: PrincipalView): Map<string, string> {

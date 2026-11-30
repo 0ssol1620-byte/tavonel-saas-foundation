@@ -1,18 +1,13 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, type KeyObject } from "node:crypto";
 
 /*
-  W35-06: the gold-set manifest, and the only thing the acceptance gate (judgeAcceptance) believes.
+  W35-06: what a gold-set manifest IS. Types, requirements, canonical bytes and a key fingerprint: nothing here signs,
+  holds a key, or decides anything. Verification lives in library-eval-gate-core.ts and trusts only PUBLIC keys listed in
+  library-eval-trusted-keys.ts, a registry that ships EMPTY.
 
-  A gold set is not a flag a caller passes in. It is a manifest object that names its documents (unique id AND
-  distinct content digest), its labeller instructions (reference + digest), its rights clearance (reference),
-  its strata (definition digest, minimum documents per stratum), its inter-annotator agreement, and its
-  provenance, all under one HMAC seal made with a key the repository does not contain. Changing any field,
-  provenance included, breaks the seal; a seal made with the repo-known synthetic key is refused outright.
-
-  What this protects against, and what it does not: a relabelled synthetic corpus, duplicated ids or contents,
-  tiny strata, a missing agreement figure and a hand-edited manifest are all refused here. Someone who holds
-  the real key can still seal whatever they like: custody of that key (the owner's, supplied at judging time)
-  is the authenticity root, not this file. Nothing in the repository holds that key.
+  Until the owner registers a labeller public key there, every acceptance is BLOCKED by construction: no manifest the
+  repository can build, and none anybody can sign without a registered private key, can pass. Signing keys are never in
+  the repository and never arguments to anything here; the tests generate throwaway keypairs at run time.
 */
 
 export const GOLD_MANIFEST_SCHEMA = "tavonel.gold_manifest.v1";
@@ -24,104 +19,57 @@ export const GOLD_SET_REQUIREMENTS = {
   criticalWrongMax: 0,
   minDocsPerStratum: 30,
   minAnnotators: 2,
+  /** Lower bound on the inter-annotator agreement value (an UNCALIBRATED default: roughly the usual "tentatively acceptable" alpha); the owner may raise it. */
+  agreementMin: 0.67,
+  /** Share of the documents that must have been labelled by at least two annotators. */
+  doubleLabelledShareMin: 0.1,
   needs: [
     "500 distinct stratified human-labelled documents (gold labels by people, not by this classifier or any model), unique ids and distinct content digests",
     "rights-cleared sources (written permission to copy and label each document, with a clearance reference)",
     "labeller instructions (label definitions, multi-label and unknown rules, adjudication procedure) with a reference and a digest",
     "U31 strata definition (language and domain strata, a definition digest, at least 30 documents per stratum)",
-    "inter-annotator agreement (metric, value, at least 2 annotators, number of double-labelled documents)",
-    "a signed manifest binding all of the above, sealed with the owner's key",
+    "inter-annotator agreement (metric, value of at least 0.67, at least 2 annotators, at least 10% of the documents double-labelled)",
+    "a signed manifest binding all of the above, signed with the labeller's Ed25519 private key; its public key registered (with fingerprint) in library-eval-trusted-keys.ts by the owner",
   ],
 } as const;
-
-/** Public on purpose: the synthetic fixtures are sealed with it, and a manifest sealed with it can never be accepted. */
-export const SYNTHETIC_SEAL_KEY = "tavonel-w35-06-synthetic-fixture-key-not-a-secret";
 
 export type GoldDocument = Readonly<{ id: string; contentSha256: string; language: string; domain: string; gold: readonly string[] }>;
 export type GoldManifestBody = Readonly<{
   schema: string;
   provenance: "human_gold" | "synthetic";
+  /** The registered key that signed this manifest; part of the signed bytes. */
+  signerKeyId: string;
+  /** ISO time of signing; part of the signed bytes; must fall inside the key's validity window. */
+  signedAt: string;
   labellerInstructions: Readonly<{ ref: string; sha256: string }>;
   rights: Readonly<{ cleared: boolean; referenceId: string }>;
   strata: Readonly<{ definitionSha256: string; minDocsPerStratum: number; language: readonly string[]; domain: readonly string[] }>;
+  /** contentSha256 is the sha256 of the exact text that gets classified (library-methods sha256 form). */
   documents: readonly GoldDocument[];
   agreement: Readonly<{ metric: string; value: number; annotators: number; docsDoubleLabelled: number }> | null;
 }>;
-export type GoldManifest = GoldManifestBody & Readonly<{ seal: string }>;
+export type GoldSignature = Readonly<{ algorithm: string; keyId: string; value: string }>;
+export type GoldManifest = GoldManifestBody & Readonly<{ signature: GoldSignature | null }>;
 
-const DIGEST = /^sha256:[0-9a-f]{64}$/;
-const SEAL = /^hmac-sha256:[0-9a-f]{64}$/;
-
-/** JSON with object keys sorted at every level: the same content always has the same bytes. */
-export function canonicalJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+/** JSON with object keys sorted at every level: the same content always has the same bytes. A cyclic value throws at once. */
+export function canonicalJson(value: unknown, ancestors: object[] = []): string {
   if (value && typeof value === "object") {
-    const entries = Object.entries(value as Record<string, unknown>).filter(([, v]) => v !== undefined).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(",")}}`;
+    if (ancestors.includes(value)) throw new TypeError("canonicalJson: circular structure");
+    const next = [...ancestors, value];
+    if (Array.isArray(value)) return `[${value.map((item) => canonicalJson(item, next)).join(",")}]`;
+    const entries = Object.entries(value as Record<string, unknown>).filter(([, v]) => v !== undefined).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0));
+    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v, next)}`).join(",")}}`;
   }
   return JSON.stringify(value) ?? "null";
 }
 
-const sealOf = (body: unknown, key: string) => `hmac-sha256:${createHmac("sha256", key).update(canonicalJson(body)).digest("hex")}`;
-
-export function sealGoldManifest(body: GoldManifestBody, key: string): GoldManifest {
-  return { ...body, seal: sealOf(body, key) };
+/** The exact bytes a labeller signs: the canonical JSON of the manifest without its `signature` field. */
+export function goldSigningBytes(manifest: GoldManifestBody | GoldManifest): Buffer {
+  const { signature: _signature, ...body } = manifest as GoldManifest;
+  return Buffer.from(canonicalJson(body), "utf8");
 }
 
-const nonEmpty = (value: unknown): value is string => typeof value === "string" && value.trim().length > 0;
-
-/**
- * Structural verification. Returns every reason the manifest cannot back an acceptance; `ok` only when there is none.
- * A manifest whose seal does not verify is judged on that alone: its content is not trusted enough to describe.
- */
-export function verifyGoldManifest(manifest: GoldManifest, key: string): { ok: boolean; reasons: string[] } {
-  const refuse = (...reasons: string[]) => ({ ok: false, reasons });
-  if (!manifest || typeof manifest !== "object" || Array.isArray(manifest) || manifest.schema !== GOLD_MANIFEST_SCHEMA) return refuse("manifest_schema_invalid");
-  if (!nonEmpty(key)) return refuse("manifest_key_missing");
-  if (key === SYNTHETIC_SEAL_KEY) return refuse("synthetic_seal_key");
-  const { seal, ...body } = manifest;
-  const expected = sealOf(body, key);
-  if (typeof seal !== "string" || !SEAL.test(seal) || !timingSafeEqual(Buffer.from(seal), Buffer.from(expected))) return refuse("manifest_digest_invalid");
-
-  const reasons: string[] = [];
-  if (body.provenance !== "human_gold") reasons.push("gold_not_human_labelled");
-  if (!nonEmpty(body.labellerInstructions?.ref) || !DIGEST.test(body.labellerInstructions?.sha256 ?? "")) reasons.push("labeller_instructions_missing");
-  if (body.rights?.cleared !== true || !nonEmpty(body.rights?.referenceId)) reasons.push("sources_not_rights_cleared");
-  const a = body.agreement;
-  if (!a || !nonEmpty(a.metric) || typeof a.value !== "number" || !Number.isFinite(a.value) || a.value < -1 || a.value > 1
-    || !Number.isInteger(a.annotators) || a.annotators < GOLD_SET_REQUIREMENTS.minAnnotators
-    || !Number.isInteger(a.docsDoubleLabelled) || a.docsDoubleLabelled < 1 || a.docsDoubleLabelled > (Array.isArray(body.documents) ? body.documents.length : 0)) {
-    reasons.push("agreement_missing");
-  }
-
-  const strata = body.strata;
-  const languages = Array.isArray(strata?.language) ? strata.language : [];
-  const domains = Array.isArray(strata?.domain) ? strata.domain : [];
-  const strataDefined = DIGEST.test(strata?.definitionSha256 ?? "") && languages.length > 0 && domains.length > 0
-    && [...languages, ...domains].every(nonEmpty);
-  if (!strataDefined) reasons.push("u31_strata_undefined");
-  const minimum = strata?.minDocsPerStratum;
-  if (strataDefined && !(Number.isInteger(minimum) && minimum >= GOLD_SET_REQUIREMENTS.minDocsPerStratum)) reasons.push("stratum_minimum_below_floor");
-
-  const documents: readonly GoldDocument[] = Array.isArray(body.documents) ? body.documents : [];
-  const wellFormed = documents.every((d) => d && nonEmpty(d.id) && DIGEST.test(d.contentSha256 ?? "") && nonEmpty(d.language) && nonEmpty(d.domain)
-    && Array.isArray(d.gold) && d.gold.length > 0 && d.gold.every(nonEmpty));
-  if (!wellFormed) reasons.push("manifest_document_invalid");
-  else {
-    const ids = new Set(documents.map((d) => d.id));
-    const contents = new Set(documents.map((d) => d.contentSha256));
-    if (ids.size !== documents.length) reasons.push("gold_ids_not_unique");
-    if (contents.size !== documents.length) reasons.push("gold_content_not_distinct");
-    if (Math.min(ids.size, contents.size) < GOLD_SET_REQUIREMENTS.documents) reasons.push("gold_set_below_500_distinct_documents");
-    if (strataDefined) {
-      if (documents.some((d) => !languages.includes(d.language) || !domains.includes(d.domain))) reasons.push("document_outside_strata");
-      const floor = Number.isInteger(minimum) ? minimum : GOLD_SET_REQUIREMENTS.minDocsPerStratum;
-      for (const [dimension, names] of [["language", languages], ["domain", domains]] as const) {
-        for (const name of names) {
-          if (documents.filter((d) => d[dimension] === name).length < floor) reasons.push(`stratum_below_minimum:${dimension}:${name}`);
-        }
-      }
-    }
-  }
-  return { ok: reasons.length === 0, reasons };
+/** sha256 (hex) of the SubjectPublicKeyInfo DER of a public key: what the registry pins next to the PEM. */
+export function fingerprintOfPublicKey(key: KeyObject): string {
+  return createHash("sha256").update(key.export({ type: "spki", format: "der" })).digest("hex");
 }

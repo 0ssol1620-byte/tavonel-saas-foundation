@@ -1,14 +1,14 @@
 import { createHash } from "node:crypto";
 import { seededRandom, type EvalDoc } from "./library-eval";
-import { GOLD_MANIFEST_SCHEMA, GOLD_SET_REQUIREMENTS, SYNTHETIC_SEAL_KEY, sealGoldManifest, type GoldManifest } from "./library-eval-manifest";
+import { GOLD_MANIFEST_SCHEMA, GOLD_SET_REQUIREMENTS, type GoldManifest } from "./library-eval-manifest";
 
 /*
   SYNTHETIC. Templated sentences built from the label-set-v0 keywords, generated deterministically from a seed.
   It exists to exercise the pipeline (partition -> aggregate -> evaluate -> gate) end to end and to give the
   tests something to chew on. It is NOT a gold set: nobody labelled it, it was written from the same keyword
   list the rules baseline reads, and no number computed from it says anything about real documents. Every
-  document carries provenance "synthetic", and its manifest is sealed with the public synthetic key, so judgeAcceptance
-  refuses it (see buildSyntheticManifest).
+  document carries provenance "synthetic", and its manifest is UNSIGNED (see buildSyntheticManifest): no private key exists in the
+  repository, so nothing here can produce a manifest the gate would trust.
 */
 
 export type SyntheticDoc = EvalDoc & Readonly<{ provenance: "synthetic"; text: string; kind: "typed" | "mixed" | "noise" | "empty" }>;
@@ -48,19 +48,18 @@ export function buildSyntheticCorpus(count: number, seed = 20261130): SyntheticD
 }
 
 /**
- * The manifest of a synthetic corpus: provenance "synthetic" is INSIDE the seal, the seal key is the public synthetic
- * key, rights are not cleared and there is no agreement figure. judgeAcceptance refuses it under every key, and
- * relabelling any field breaks the seal. There is no function here (or anywhere in the repo) that turns a synthetic
- * corpus into a human_gold manifest.
+ * The manifest of a synthetic corpus: provenance "synthetic", rights not cleared, no agreement figure and NO SIGNATURE. The
+ * repository holds no private key, so there is no way here (or anywhere in it) to sign one, let alone relabel it into a
+ * manifest the gate trusts: a relabelled copy has no valid signature, and the registry of trusted keys is empty.
  */
 export function buildSyntheticManifest(corpus: readonly SyntheticDoc[]): GoldManifest {
   const digest = (value: string) => `sha256:${createHash("sha256").update(value).digest("hex")}`;
-  return sealGoldManifest({
-    schema: GOLD_MANIFEST_SCHEMA, provenance: "synthetic",
+  return {
+    schema: GOLD_MANIFEST_SCHEMA, provenance: "synthetic", signerKeyId: "none", signedAt: "1970-01-01T00:00:00Z",
     labellerInstructions: { ref: "SYNTHETIC-NONE", sha256: digest("synthetic: no instructions") },
     rights: { cleared: false, referenceId: "" },
     strata: { definitionSha256: digest("synthetic strata"), minDocsPerStratum: GOLD_SET_REQUIREMENTS.minDocsPerStratum, language: ["en", "ko"], domain: ["legal", "finance"] },
     documents: corpus.map((d) => ({ id: d.id, contentSha256: digest(d.text), language: d.language, domain: d.domain, gold: d.gold })),
-    agreement: null,
-  }, SYNTHETIC_SEAL_KEY);
+    agreement: null, signature: null,
+  };
 }
