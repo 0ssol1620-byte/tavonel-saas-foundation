@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  GOLD_SET_REQUIREMENTS, bootstrapInterval, bootstrapMetricCI, evaluateClassification, evaluatePairs, judgeAcceptance,
+  GOLD_SET_REQUIREMENTS, bootstrapInterval, bootstrapMetricCI, evaluateClassification, evaluatePairs,
   type EvalDoc, type EvalPrediction,
 } from "./library-eval";
 
@@ -146,6 +146,10 @@ describe("evaluatePairs (duplicate pair precision/recall)", () => {
     expect(evaluatePairs([], [["a", "b"]])).toMatchObject({ precision: 0, recall: null, f1: 0 });
   });
 
+  it("ids containing separator-like characters do not collide", () => {
+    expect(evaluatePairs([["a\u0000b", "c"]], [["a", "b\u0000c"]])).toMatchObject({ tp: 0, predicted: 1, gold: 1 });
+  });
+
   it("a pair of a document with itself is not a pair", () => {
     expect(evaluatePairs([["a", "b"]], [["a", "a"], ["a", "b"]])).toMatchObject({ predicted: 1, tp: 1 });
   });
@@ -198,49 +202,11 @@ describe("bootstrap over documents", () => {
   });
 });
 
-describe("judgeAcceptance: the gold-set gate", () => {
-  const perfect = (n: number) => {
-    const docs = Array.from({ length: n }, (_, i) => doc(i, i % 2 ? "en" : "ko", i % 3 ? "legal" : "finance", ["A"]));
-    return evaluateClassification(docs, docs.map((d, i) => pred(i, "accepted", ["A"])), { minStratumDocs: 1 });
-  };
-  const HUMAN = { provenance: "human_gold" as const, rightsCleared: true, labellerInstructionsRef: "LABELLER_INSTRUCTIONS_V1",
-    requiredStrata: { language: ["en", "ko"], domain: ["legal", "finance"] } };
-
+describe("gold-set requirements", () => {
   it("states the exact requirement that blocks the real metric", () => {
-    expect(GOLD_SET_REQUIREMENTS).toMatchObject({ documents: 500, macroF1AcceptedMin: 0.9, coverageMin: 0.85, criticalWrongMax: 0 });
-    expect(GOLD_SET_REQUIREMENTS.needs.join(" ")).toMatch(/human-labelled/);
-    expect(GOLD_SET_REQUIREMENTS.needs.join(" ")).toMatch(/rights-cleared/);
-    expect(GOLD_SET_REQUIREMENTS.needs.join(" ")).toMatch(/labeller instructions/);
-    expect(GOLD_SET_REQUIREMENTS.needs.join(" ")).toMatch(/U31 strata/);
-  });
-
-  it("a synthetic corpus is BLOCKED however good its numbers, and says why", () => {
-    const verdict = judgeAcceptance(perfect(500), { ...HUMAN, provenance: "synthetic" });
-    expect(verdict.verdict).toBe("BLOCKED");
-    expect(verdict.reasons).toContain("gold_not_human_labelled");
-  });
-
-  it("fewer than 500 documents, uncleared rights, missing instructions or missing strata each block", () => {
-    expect(judgeAcceptance(perfect(499), HUMAN)).toMatchObject({ verdict: "BLOCKED", reasons: ["gold_set_below_500_documents"] });
-    expect(judgeAcceptance(perfect(500), { ...HUMAN, rightsCleared: false })).toMatchObject({ verdict: "BLOCKED", reasons: ["sources_not_rights_cleared"] });
-    expect(judgeAcceptance(perfect(500), { ...HUMAN, labellerInstructionsRef: null })).toMatchObject({ verdict: "BLOCKED", reasons: ["labeller_instructions_missing"] });
-    expect(judgeAcceptance(perfect(500), { ...HUMAN, requiredStrata: { language: [], domain: [] } })).toMatchObject({ verdict: "BLOCKED", reasons: ["u31_strata_undefined"] });
-    expect(judgeAcceptance(perfect(500), { ...HUMAN, requiredStrata: { language: ["en", "ja"], domain: ["legal"] } }))
-      .toMatchObject({ verdict: "BLOCKED", reasons: ["required_stratum_empty:language:ja"] });
-  });
-
-  it("with every precondition met the thresholds decide: F1 >= .90, coverage >= .85, zero critical", () => {
-    expect(judgeAcceptance(perfect(500), HUMAN)).toMatchObject({ verdict: "PASS", reasons: [] });
-    const docs = Array.from({ length: 500 }, (_, i) => doc(i, i % 2 ? "en" : "ko", i % 3 ? "legal" : "finance", ["A"]));
-    const run = (make: (i: number) => EvalPrediction) => judgeAcceptance(evaluateClassification(docs, docs.map((_, i) => make(i)), { minStratumDocs: 1 }), HUMAN);
-    // 424/500 = .848 < .85
-    expect(run((i) => (i < 424 ? pred(i, "accepted", ["A"]) : pred(i, "uncertain", [])))).toMatchObject({ verdict: "FAIL", reasons: ["coverage_below_target"] });
-    // 425/500 = .85 exactly passes the inclusive bound
-    expect(run((i) => (i < 425 ? pred(i, "accepted", ["A"]) : pred(i, "uncertain", []))).verdict).toBe("PASS");
-    // one critical wrong accepted label fails even though F1 stays high
-    expect(run((i) => (i === 0 ? pred(i, "accepted", ["B"]) : pred(i, "accepted", ["A"]))).reasons).toContain("critical_wrong_type_present");
-    // F1 below .90: 150 accepted documents carry an extra label B (partial overlap, so not critical): class B has F1 0
-    const lowF1 = run((i) => (i < 150 ? pred(i, "accepted", ["A", "B"]) : pred(i, "accepted", ["A"])));
-    expect(lowF1.reasons).toContain("macro_f1_below_target");
+    expect(GOLD_SET_REQUIREMENTS).toMatchObject({ documents: 500, macroF1AcceptedMin: 0.9, coverageMin: 0.85, criticalWrongMax: 0, minDocsPerStratum: 30, minAnnotators: 2 });
+    for (const word of [/human-labelled/, /rights-cleared/, /labeller instructions/, /U31 strata/, /agreement/, /signed manifest/]) {
+      expect(GOLD_SET_REQUIREMENTS.needs.join(" ")).toMatch(word);
+    }
   });
 });

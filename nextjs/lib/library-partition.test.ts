@@ -172,6 +172,16 @@ describe("partitioned run: no silent skip, resumable at every batch boundary", (
     }
   });
 
+  it("a batch takes partitions up to the budget INCLUSIVE: two 1000-char partitions fit a 2000-char budget exactly", async () => {
+    const text = "x ".repeat(2500); // 5000 chars -> five partitions of exactly 1000
+    const ledger = createLedger("e", text, 1000);
+    expect(ledger.partitions.map((p) => p.end - p.start)).toEqual([1000, 1000, 1000, 1000, 1000]);
+    for (const [budget, expected] of [[1999, 1], [2000, 2], [2001, 2], [2999, 2], [3000, 3], [1, 1]] as const) {
+      const step = await runBatch([ledger], () => text, { batchMaxChars: budget });
+      expect([budget, step.processed]).toEqual([budget, expected]);
+    }
+  });
+
   it("running a finished ledger again is a no-op", async () => {
     const full = await runPartitioned(fresh(), getTextOf(texts), opts);
     const again = await runBatch(full.ledgers, getTextOf(texts), opts);
@@ -374,12 +384,82 @@ describe("gating: default off, cohort, and no influence on the compile", () => {
     expect(direct.ran && resumed.ran && resumed.classifications).toEqual(direct.ran && direct.classifications);
   });
 
-  it("a saved ledger for other text is not trusted: its documents come back held, not classified", async () => {
-    const stale = [createLedger("doc-a", "an older text of this document", 1000), createLedger("doc-b", "older too", 1000)];
-    const store = { load: async () => stale, save: async () => undefined };
-    const out = await organizePartitionedAtIntake(WS, inputs, SHADOW, { store, partitionMaxChars: 1000 });
-    expect(out.ran && out.classifications.map((c) => [c.documentKey, c.status, c.reason])).toEqual([
-      ["doc-a", "held", "source_changed"], ["doc-b", "held", "source_changed"]]);
+  /** A store whose save REPLACES everything it holds: the worst case for the no-physical-delete rule. */
+  const overwritingStore = () => {
+    const held: { current: DocumentLedger[] | null; saves: number } = { current: null, saves: 0 };
+    return { held, store: { load: async () => held.current, save: async (_ws: string, ledgers: readonly DocumentLedger[]) => { held.current = [...ledgers]; held.saves += 1; } } };
+  };
+
+  it("a completed saved ledger whose document text changed is invalidated and reclassified, never returned as before", async () => {
+    const { held, store } = overwritingStore();
+    const first = await organizePartitionedAtIntake(WS, inputs, SHADOW, { store, partitionMaxChars: 1000 });
+    expect(first.ran && first.classifications.map((c) => [c.documentKey, c.acceptedLabels])).toEqual([["doc-a", ["contract"]], ["doc-b", ["invoice"]]]);
+    expect(first.ran && first.invalidated).toEqual([]);
+    const oldDigest = (first.ran && first.classifications[0]!.textSha256) as string;
+
+    const changed = [{ documentKey: "doc-a", text: INVOICE_S.repeat(30) }, inputs[1]!];
+    const classify = vi.fn((t: string) => docTypeKeywordHits(t));
+    const second = await organizePartitionedAtIntake(WS, changed, SHADOW, { store, partitionMaxChars: 1000, classify });
+    expect(second.ran && second.classifications.map((c) => [c.documentKey, c.status, c.acceptedLabels])).toEqual([["doc-a", "accepted", ["invoice"]], ["doc-b", "accepted", ["invoice"]]]);
+    expect(second.ran && second.classifications[0]!.textSha256).not.toBe(oldDigest);
+    expect(second.ran && second.invalidated).toEqual([{ documentKey: "doc-a", previousTextSha256: oldDigest, textSha256: second.ran ? second.classifications[0]!.textSha256 : "" }]);
+    // only the changed document was classified again: doc-b's unchanged ledger was reused
+    const reclassifiedChars = classify.mock.calls.reduce((sum, [t]) => sum + t.length, 0);
+    expect(reclassifiedChars).toBe(changed[0]!.text.length);
+    // the old ledger is retained next to the new one (no physical delete)
+    expect(held.current!.filter((l) => l.documentKey === "doc-a").map((l) => l.textSha256).sort()).toEqual([oldDigest, second.ran ? second.classifications[0]!.textSha256 : ""].sort());
+  });
+
+  it("a partial saved ledger for older text is not continued with the new text", async () => {
+    const { held, store } = overwritingStore();
+    await organizePartitionedAtIntake(WS, inputs, SHADOW, { store, maxBatches: 1, batchMaxChars: 2000, partitionMaxChars: 1000 });
+    expect(held.current!.some((l) => l.partitions.some((p) => p.status === "pending"))).toBe(true);
+    const changed = [{ documentKey: "doc-a", text: INVOICE_S.repeat(30) }, { documentKey: "doc-b", text: INVOICE_S.repeat(10) }];
+    const out = await organizePartitionedAtIntake(WS, changed, SHADOW, { store, partitionMaxChars: 1000 });
+    expect(out.ran && out.classifications.map((c) => [c.status, c.acceptedLabels])).toEqual([["accepted", ["invoice"]], ["accepted", ["invoice"]]]);
+    expect(out.ran && out.invalidated.map((i) => i.documentKey)).toEqual(["doc-a", "doc-b"]);
+  });
+
+  it("an unchanged text reuses the completed ledger without classifying again and invalidates nothing", async () => {
+    const { store } = overwritingStore();
+    await organizePartitionedAtIntake(WS, inputs, SHADOW, { store, partitionMaxChars: 1000 });
+    const classify = vi.fn();
+    const again = await organizePartitionedAtIntake(WS, inputs, SHADOW, { store, partitionMaxChars: 1000, classify });
+    expect(classify).not.toHaveBeenCalled();
+    expect(again).toMatchObject({ ran: true, complete: true, invalidated: [] });
+  });
+
+  it("saving a subset of documents never removes the ledgers of the others, even through a store that replaces on save", async () => {
+    const { held, store } = overwritingStore();
+    await organizePartitionedAtIntake(WS, inputs, SHADOW, { store, partitionMaxChars: 1000 });
+    expect(held.current!.map((l) => l.documentKey)).toEqual(["doc-a", "doc-b"]);
+    const subset = await organizePartitionedAtIntake(WS, [inputs[0]!], SHADOW, { store, partitionMaxChars: 1000 });
+    expect(subset.ran && subset.classifications.map((c) => c.documentKey)).toEqual(["doc-a"]); // the answer is about this compile only
+    expect(held.current!.map((l) => l.documentKey).sort()).toEqual(["doc-a", "doc-b"]);
+    await organizePartitionedAtIntake(WS, [{ documentKey: "doc-z", text: INVOICE_S.repeat(5) }], SHADOW, { store, partitionMaxChars: 1000 });
+    expect(held.current!.map((l) => l.documentKey).sort()).toEqual(["doc-a", "doc-b", "doc-z"]);
+    // and a later compile with the first two gets its answer without recomputation
+    const classify = vi.fn();
+    const back = await organizePartitionedAtIntake(WS, inputs, SHADOW, { store, partitionMaxChars: 1000, classify });
+    expect(classify).not.toHaveBeenCalled();
+    expect(back.ran && back.classifications.map((c) => c.status)).toEqual(["accepted", "accepted"]);
+  });
+
+  it("two workspaces keep separate ledgers for the same document key", async () => {
+    const stores: Record<string, DocumentLedger[]> = {};
+    const store = { load: async (ws: string) => stores[ws] ?? null, save: async (ws: string, l: readonly DocumentLedger[]) => { stores[ws] = [...l]; } };
+    const other = "pilot-w6other";
+    const env2 = { ...SHADOW, TAVONEL_PROCESSING_WORKSPACE_COHORT: `${WS},${other}` };
+    await organizePartitionedAtIntake(WS, inputs, env2, { store, partitionMaxChars: 1000 });
+    await organizePartitionedAtIntake(other, [{ documentKey: "doc-a", text: INVOICE_S.repeat(30) }], env2, { store, partitionMaxChars: 1000 });
+    expect(stores[WS]!.find((l) => l.documentKey === "doc-a")!.textSha256).not.toBe(stores[other]!.find((l) => l.documentKey === "doc-a")!.textSha256);
+    expect(Object.keys(stores).sort()).toEqual([other, WS].sort());
+  });
+
+  it("a ledger passed straight to the runner for other text is still held, not classified (the runner guard)", async () => {
+    const stale = [createLedger("doc-a", "an older text of this document", 1000)];
+    const run = await runPartitioned(stale, () => inputs[0]!.text, {});
+    expect(aggregateDocument(run.ledgers[0]!)).toMatchObject({ status: "held", reason: "source_changed" });
   });
 
   it("a store that throws never throws out of the compile path", async () => {

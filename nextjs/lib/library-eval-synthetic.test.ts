@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { GOLD_SET_REQUIREMENTS, evaluateClassification, judgeAcceptance, predictionFromClassification } from "./library-eval";
-import { buildSyntheticCorpus } from "./library-eval-synthetic";
+import { SYNTHETIC_SEAL_KEY } from "./library-eval-manifest";
+import { buildSyntheticCorpus, buildSyntheticManifest } from "./library-eval-synthetic";
 import { aggregateCorpus, createLedger, runPartitioned } from "./library-partition";
 
 /* SYNTHETIC pipeline smoke only: it proves the stages connect and that abstentions flow through, not that anything is accurate. */
@@ -34,13 +35,14 @@ describe("synthetic pipeline (not a gold set)", () => {
     expect(report.abstained.unknown).toBeGreaterThanOrEqual(corpus.filter((d) => d.kind === "noise" || d.kind === "empty").length);
   });
 
-  it("whatever the synthetic numbers are, the gate says BLOCKED and names the missing gold set", async () => {
+  it("whatever the synthetic numbers are, the gate says BLOCKED, and the manifest carries synthetic inside its seal", async () => {
     const classifications = await run();
-    const report = evaluateClassification(corpus, classifications.map(predictionFromClassification));
-    const verdict = judgeAcceptance(report, { provenance: "synthetic", rightsCleared: false, labellerInstructionsRef: null, requiredStrata: { language: [], domain: [] } });
+    const docs = corpus.map(({ id, language, domain, gold }) => ({ id, language, domain, gold }));
+    const manifest = buildSyntheticManifest(corpus);
+    expect(manifest.provenance).toBe("synthetic");
+    const verdict = judgeAcceptance({ docs, preds: classifications.map(predictionFromClassification), manifest, key: SYNTHETIC_SEAL_KEY });
     expect(verdict.verdict).toBe("BLOCKED");
-    expect(verdict.reasons).toEqual(expect.arrayContaining(["gold_not_human_labelled", "gold_set_below_500_documents", "sources_not_rights_cleared",
-      "labeller_instructions_missing", "u31_strata_undefined"]));
+    expect(verdict.reasons).toEqual(["synthetic_seal_key"]);
     expect(GOLD_SET_REQUIREMENTS.documents).toBe(500);
   });
 });

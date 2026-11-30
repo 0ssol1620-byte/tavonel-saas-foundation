@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as reviewModule from "./library-partition-review";
 import {
-  applyDecision, connectorAclCheck, decisionTargetId, foldDecisions, labelTargetId, principalView, resolveReadable, reviewDuplicates,
+  applyDecision, connectorAclCheck, decisionTargetId, decisionsFor, foldDecisions, labelTargetId, principalView, recordDecision, resolveReadable, reviewDuplicates,
   type Principal, type ReviewDecision, type ReviewDocument,
 } from "./library-partition-review";
 import { MINHASH_PERMUTATIONS, textFingerprint } from "./library-methods";
@@ -216,40 +216,46 @@ describe("a principal sees only what that principal can read", () => {
   });
 });
 
-describe("corrections, undo and resume (append-only, nothing applied)", () => {
-  const target = decisionTargetId("near_duplicate", "doc-a", "doc-c");
-  const d = (seq: number, action: ReviewDecision["action"], t = target, by = "alice"): ReviewDecision =>
-    ({ idempotencyKey: `k-${seq}`, targetId: t, action, by });
+describe("corrections, undo and resume (append-only, nothing applied, tenant-scoped)", () => {
+  const V1 = `sha256:${"1".repeat(64)}`;
+  const V2 = `sha256:${"2".repeat(64)}`;
+  const target = decisionTargetId(T1, "near_duplicate", "doc-a", "doc-c");
+  const d = (seq: number, action: ReviewDecision["action"], over: Partial<ReviewDecision> = {}): ReviewDecision =>
+    ({ idempotencyKey: `k-${seq}`, workspaceKey: T1, targetId: target, contentSha256: V1, action, by: "alice", ...over });
+  type State = ReturnType<typeof foldDecisions>;
+  const recorded = (r: ReturnType<typeof recordDecision>) => (r as { ok: true; state: State }).state;
+  const refusal = (r: ReturnType<typeof recordDecision>) => (r as { ok: false; reason: string }).reason;
 
   beforeEach(() => viewerAccess.mockReset());
 
   it("with no decision every suggestion is pending: nothing is accepted by itself", () => {
-    expect(foldDecisions([]).get(target)).toBeUndefined();
-    expect([...foldDecisions([]).keys()]).toEqual([]);
+    expect(foldDecisions([]).get(T1, target)).toBeUndefined();
+    expect(foldDecisions([]).keys(T1)).toEqual([]);
   });
 
   it("accept, then reject (a correction) -> rejected; undo withdraws the newest decision and restores the one before", () => {
     const log = [d(1, "accept"), d(2, "reject")];
-    expect(foldDecisions(log).get(target)).toBe("rejected");
-    expect(foldDecisions([...log, d(3, "undo")]).get(target)).toBe("accepted");
-    expect(foldDecisions([...log, d(3, "undo"), d(4, "undo")]).get(target)).toBeUndefined(); // back to pending
+    expect(foldDecisions(log).get(T1, target)).toBe("rejected");
+    expect(foldDecisions([...log, d(3, "undo")]).get(T1, target)).toBe("accepted");
+    expect(foldDecisions([...log, d(3, "undo"), d(4, "undo")]).get(T1, target)).toBeUndefined(); // back to pending
   });
 
   it("an undo with nothing to withdraw is recorded as stale and changes nothing", () => {
     const state = applyDecision(foldDecisions([]), d(1, "undo"));
-    expect(state.get(target)).toBeUndefined();
-    expect(state.staleUndos).toEqual(["k-1"]);
+    expect(state.get(T1, target)).toBeUndefined();
+    expect(state.staleUndos(T1)).toEqual(["k-1"]);
   });
 
   it("replaying a decision with the same idempotency key (a resumed batch) changes nothing", () => {
     const log = [d(1, "accept"), d(1, "accept"), d(2, "reject"), d(2, "reject")];
-    expect(foldDecisions(log).get(target)).toBe("rejected");
-    expect(foldDecisions([...log, d(2, "reject")]).history(target)).toHaveLength(2);
+    expect(foldDecisions(log).get(T1, target)).toBe("rejected");
+    expect(foldDecisions([...log, d(2, "reject")]).history(T1, target, "alice")).toHaveLength(2);
   });
 
   it("resume: folding a persisted prefix and then continuing equals folding the whole log, at every cut", () => {
-    const other = decisionTargetId("revision", "doc-a", "doc-b");
-    const log = [d(1, "accept"), d(2, "reject", other), d(3, "undo"), d(4, "accept", other), d(5, "reject"), d(6, "undo", other), d(7, "undo")];
+    const other = decisionTargetId(T1, "revision", "doc-a", "doc-b");
+    const log = [d(1, "accept"), d(2, "reject", { targetId: other }), d(3, "undo"), d(4, "accept", { targetId: other }), d(5, "reject"),
+      d(6, "undo", { targetId: other }), d(7, "undo"), d(8, "accept", { workspaceKey: T2, by: "bob" })];
     const whole = foldDecisions(log);
     for (let cut = 0; cut <= log.length; cut += 1) {
       const persisted = JSON.parse(JSON.stringify(foldDecisions(log.slice(0, cut)).toJSON()));
@@ -266,15 +272,132 @@ describe("corrections, undo and resume (append-only, nothing applied)", () => {
     expect(JSON.stringify(reviewDuplicates(docs))).toBe(before);
   });
 
-  it("a label proposal is corrected through the same log, target = document + label", () => {
-    const label = labelTargetId("doc-a", "invoice");
-    expect(label).not.toBe(labelTargetId("doc-a", "contract"));
-    expect(label).not.toBe(labelTargetId("doc-b", "invoice"));
-    expect(foldDecisions([d(1, "reject", label)]).get(label)).toBe("rejected");
+  it("a label proposal is corrected through the same log, target = workspace + document + label", () => {
+    const label = labelTargetId(T1, "doc-a", "invoice");
+    expect(label).not.toBe(labelTargetId(T1, "doc-a", "contract"));
+    expect(label).not.toBe(labelTargetId(T1, "doc-b", "invoice"));
+    expect(label).not.toBe(labelTargetId(T2, "doc-a", "invoice"));
+    expect(foldDecisions([d(1, "reject", { targetId: label })]).get(T1, label)).toBe("rejected");
   });
 
-  it("a near-duplicate target id is the same whichever document is named first", () => {
-    expect(decisionTargetId("near_duplicate", "doc-c", "doc-a")).toBe(target);
-    expect(decisionTargetId("revision", "doc-a", "doc-c")).not.toBe(target);
+  it("a near-duplicate target id is the same whichever document is named first, and differs by kind and by workspace", () => {
+    expect(decisionTargetId(T1, "near_duplicate", "doc-c", "doc-a")).toBe(target);
+    expect(decisionTargetId(T1, "revision", "doc-a", "doc-c")).not.toBe(target);
+    expect(decisionTargetId(T2, "near_duplicate", "doc-a", "doc-c")).not.toBe(target);
+  });
+
+  it("every suggestion kind carries a workspace-scoped id: the same document ids in two tenants never share one", () => {
+    const set = (ws: string) => [make("doc-a", { workspaceKey: ws, bytesSha256: BYTES, minhash: sig(128), textSha256: "sha256:t" }),
+      make("doc-b", { workspaceKey: ws, bytesSha256: BYTES }), make("doc-c", { workspaceKey: ws, minhash: sig(120), effectiveDate: "2024-01-01" }),
+      make("doc-d", { workspaceKey: ws, textSha256: "sha256:t" }), make("doc-e", { workspaceKey: ws, minhash: sig(100), effectiveDate: "2025-01-01" })];
+    const one = reviewDuplicates(set(T1));
+    const two = reviewDuplicates(set(T2));
+    const ids = (r: typeof one) => [...r.exactGroups, ...r.sameText, ...r.nearDuplicates, ...r.revisions].map((s) => s.suggestionId);
+    expect(ids(one).length).toBeGreaterThanOrEqual(4);
+    expect(ids(one).filter((id) => ids(two).includes(id))).toEqual([]);
+    const both = reviewDuplicates([...set(T1), ...set(T2)]);
+    expect(new Set(ids(both)).size).toBe(ids(both).length);
+  });
+
+  it("every suggestion carries the content digest it was computed from", () => {
+    const out = reviewDuplicates([make("doc-a", { bytesSha256: BYTES, minhash: sig(128) }), make("doc-b", { bytesSha256: BYTES }),
+      make("doc-c", { minhash: sig(120) })]);
+    expect(out.exactGroups[0]!.contentSha256).toBe(BYTES);
+    expect(out.nearDuplicates[0]!.contentSha256).toMatch(/^sha256:[0-9a-f]{64}$/);
+    const changed = reviewDuplicates([make("doc-a", { bytesSha256: OTHER_BYTES, minhash: sig(128) }), make("doc-c", { minhash: sig(120) })]);
+    expect(changed.nearDuplicates[0]!.contentSha256).not.toBe(out.nearDuplicates[0]!.contentSha256);
+    expect(changed.nearDuplicates[0]!.suggestionId).toBe(out.nearDuplicates[0]!.suggestionId); // same pair, new content: same target
+  });
+
+  it("two tenants with the same document ids do not see each other decisions, their authors, or their idempotency keys", () => {
+    const sameTarget = (ws: string) => decisionTargetId(ws, "near_duplicate", "doc-a", "doc-c");
+    const log = [d(1, "accept", { workspaceKey: T1, targetId: sameTarget(T1), by: "alice@tenant1" }),
+      d(1, "reject", { workspaceKey: T2, targetId: sameTarget(T2), by: "bob@tenant2" })]; // same idempotency key in both tenants
+    const state = foldDecisions(log);
+    expect(state.get(T1, sameTarget(T1))).toBe("accepted");
+    expect(state.get(T2, sameTarget(T2))).toBe("rejected");
+    expect(state.get(T2, sameTarget(T1))).toBeUndefined(); // a decision under tenant 2 on a tenant 1 target id is another record
+    expect(foldDecisions([d(1, "accept", { by: "alice@tenant1" })]).get(T2, target)).toBeUndefined();
+    const history = state.history(T2, sameTarget(T2), "carol@tenant2");
+    expect(JSON.stringify(history)).not.toContain("tenant1");
+    expect(JSON.stringify(history)).not.toContain("bob@tenant2");
+    expect(history).toEqual([{ action: "reject", mine: false, contentSha256: V1 }]);
+    expect(state.history(T2, sameTarget(T1), "alice@tenant1")).toEqual([]);
+    expect(state.keys(T1)).toEqual([sameTarget(T1)]);
+    expect(state.keys(T2)).toEqual([sameTarget(T2)]);
+    const stale = applyDecision(state, d(9, "undo", { workspaceKey: T2, targetId: "t-nothing" }));
+    expect(stale.staleUndos(T2)).toEqual(["k-9"]);
+    expect(stale.staleUndos(T1)).toEqual([]);
+  });
+
+  describe("recording and reading go through the principal's own view", () => {
+    const alice: Principal = { userId: "alice", workspaceKey: T1 };
+    const mk = (ws: string) => [
+      make("doc-a", { workspaceKey: ws, bytesSha256: BYTES, minhash: sig(128), rights: { rightsId: `r-a-${ws}`, readers: ["alice", "zed"] } }),
+      make("doc-b", { workspaceKey: ws, bytesSha256: BYTES, rights: { rightsId: `r-b-${ws}`, readers: ["zed"] } }),
+      make("doc-c", { workspaceKey: ws, minhash: sig(120), rights: { rightsId: `r-c-${ws}`, readers: ["alice", "zed"] } }),
+    ];
+    const classOf = (ws: string, textSha256: string): DocumentClassification & { workspaceKey: string } => ({ workspaceKey: ws, documentKey: "doc-a", textSha256, status: "accepted",
+      reason: null, candidates: [{ label: "contract", hits: 3, share: 1 }], acceptedLabels: ["contract"], partial: false, heldPartitionIds: [],
+      pendingPartitionIds: [], partitions: 1, chars: 1, applied: false });
+    const viewOf = async (principal: Principal, textSha256 = V1) => {
+      const docs = [...mk(T1), ...mk(T2)];
+      const readable = await resolveReadable(principal, docs, async (_ws, id, user) => docs.find((x) => x.documentId === id)!.rights.readers.includes(user));
+      return principalView(principal, reviewDuplicates(docs), [classOf(T1, textSha256), classOf(T2, textSha256)], readable);
+    };
+
+    it("a decision is accepted only for a target in the principal's view, in the principal's workspace, by the principal", async () => {
+      const view = await viewOf(alice);
+      const near = view.nearDuplicates[0]!;
+      expect(recordDecision(foldDecisions([]), alice, view, d(1, "accept", { targetId: near.suggestionId, contentSha256: near.contentSha256 })).ok).toBe(true);
+      const bad = (decision: ReviewDecision, p: Principal = alice) => refusal(recordDecision(foldDecisions([]), p, view, decision));
+      expect(bad(d(2, "accept", { targetId: near.suggestionId, workspaceKey: T2 }))).toBe("workspace_mismatch");
+      expect(bad(d(2, "accept", { targetId: near.suggestionId, by: "mallory" }))).toBe("principal_mismatch");
+      expect(bad(d(2, "accept", { targetId: "not-a-visible-target" }))).toBe("target_not_visible");
+      const zed2: Principal = { userId: "zed", workspaceKey: T2 };
+      expect(bad(d(2, "accept", { targetId: near.suggestionId, workspaceKey: T2, by: "zed" }), zed2)).toBe("target_not_visible");
+    });
+
+    it("a principal who cannot read a member cannot decide on, or read decisions of, the group that member belongs to", async () => {
+      const zed: Principal = { userId: "zed", workspaceKey: T1 };
+      const zedView = await viewOf(zed);
+      const group = zedView.exactGroups[0]!; // zed reads both members
+      const aliceView = await viewOf(alice);
+      expect(aliceView.exactGroups).toEqual([]); // alice cannot read doc-b
+      const done = recordDecision(foldDecisions([]), zed, zedView, d(1, "accept", { targetId: group.suggestionId, contentSha256: group.contentSha256, by: "zed" }));
+      expect(done.ok).toBe(true);
+      const state = recorded(done);
+      expect(decisionsFor(zed, zedView, state)[group.suggestionId]).toBe("accepted");
+      expect(decisionsFor(alice, aliceView, state)[group.suggestionId]).toBeUndefined();
+      expect(JSON.stringify(decisionsFor(alice, aliceView, state))).not.toContain(group.suggestionId);
+      expect(refusal(recordDecision(state, alice, aliceView, d(2, "reject", { targetId: group.suggestionId, by: "alice" })))).toBe("target_not_visible");
+    });
+
+    it("a tenant never reads another tenant's decision on identical document ids", async () => {
+      const view1 = await viewOf(alice);
+      const near1 = view1.nearDuplicates[0]!;
+      const zed2: Principal = { userId: "zed", workspaceKey: T2 };
+      const view2 = await viewOf(zed2);
+      const near2 = view2.nearDuplicates[0]!;
+      expect(near1.suggestionId).not.toBe(near2.suggestionId);
+      const state = recorded(recordDecision(foldDecisions([]), alice, view1, d(1, "accept", { targetId: near1.suggestionId, contentSha256: near1.contentSha256 })));
+      expect(decisionsFor(alice, view1, state)[near1.suggestionId]).toBe("accepted");
+      expect(decisionsFor(zed2, view2, state)[near2.suggestionId]).toBeUndefined();
+      expect(state.history(T2, near2.suggestionId, "zed")).toEqual([]);
+    });
+
+    it("a decision made on one content digest is flagged stale when the content changes, and never silently reused", async () => {
+      const view1 = await viewOf(alice, V1);
+      const label = labelTargetId(T1, "doc-a", "contract");
+      const state = recorded(recordDecision(foldDecisions([]), alice, view1, d(1, "accept", { targetId: label, contentSha256: V1 })));
+      expect(decisionsFor(alice, view1, state)[label]).toBe("accepted");
+      const view2 = await viewOf(alice, V2); // the text of doc-a changed: new classification digest
+      expect(decisionsFor(alice, view2, state)[label]).toBe("stale_accepted");
+      expect(state.get(T1, label, V2)).toBe("stale_accepted");
+      expect(state.get(T1, label, V1)).toBe("accepted");
+      const again = recorded(recordDecision(state, alice, view2, d(2, "reject", { targetId: label, contentSha256: V2 })));
+      expect(decisionsFor(alice, view2, again)[label]).toBe("rejected");
+      expect(refusal(recordDecision(state, alice, view2, d(3, "accept", { targetId: label, contentSha256: V1 })))).toBe("stale_content");
+    });
   });
 });
