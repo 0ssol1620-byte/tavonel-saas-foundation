@@ -163,30 +163,33 @@ export default async function ApiReferencePage() {
   const reference = await readApiReference();
 
   /*
-    BQ-100 / BQ-101. The group list is what goes beside the heading on a reference route.
-
-    Two things turn on it. The decision splits `.body` by surface -- a reference route puts
-    navigation in the title column, every other route collapses to one measure -- and the collapse
-    in `app/product-polish.css` is written as the condition (an H1 alone in that column), so this
-    list is both the navigation the decision asks for and what keeps the rule off this page. That
-    matters more here than anywhere: `styles.full` spans `1 / -1`, so a collapsed grid would take
-    thirty-three operation groups, their parameter tables and their request examples down to one
-    72ch column.
-
-    The groups also get ids from the same list, which is the "heading ids and a generated TOC"
-    half of BQ-101. The per-endpoint index below stays where it is: it is one entry per operation
-    and it needs the full width, which is the column it is already in.
+    BQ-100 / BQ-101. The group list is the page's navigation, and the groups get their ids from the same list:
+    the "heading ids and a generated TOC" half of BQ-101. WO-UI-G moved it from beside the H1 to the side rail.
   */
   const groups = tocEntries(reference.groups.map((group) => group.name));
 
   return (
     <PublicPageShell template="T3">
-      <section className="scene doc"><div className="shell"><div className="body">
-        <div className="stack">
+      {/*
+        WO-UI-G (founder 2026-11-30: the title sat on top of the operation rows, "it is the old template").
+
+        The root cause was the composition this page borrowed, not a stray rule. `.body` is the
+        two-column editorial grid (a 480px title rail beside a reading column), and `app/tavonel.css`
+        pins `.body > .stack:first-child` -- the H1 and its "On this page" card -- `position: sticky` from
+        1321px, so a title column built to stay on screen beside one argument followed the reader down
+        fifteen thousand pixels of operations that this page then laid across BOTH columns (`.full`,
+        `grid-column: 1 / -1`): the 52px H1 and the contents card were drawn over the operation index,
+        the signatures and the Copy buttons, at every scroll position but the first. The two ideas cannot
+        share a grid, so the page no longer uses it.
+
+        It is the V34 reference layout (components/v34/ui/article-layout.module.css): one container, the
+        H1 and the lede above, then a sticky side rail and the reference beside it. The rail is the group
+        list, a native disclosure below 1100px and the sticky rail from it, and the reference spends the
+        rest of the width. Nothing sticks inside the reference.
+      */}
+      <section className={`scene doc docs-reading-surface ${styles.page}`}><div className={styles.shell}>
+        <header className={styles.head}>
           <h1 className="document-title">Every operation, from the contract itself.</h1>
-          <PageToc entries={groups} />
-        </div>
-        <div className="stack">
           <p className="lede">
             {reference.operationCount} operations in {reference.groups.length} groups, rendered
             from the OpenAPI document TAVONEL serves at{" "}
@@ -194,79 +197,79 @@ export default async function ApiReferencePage() {
             if an operation is on this page, the contract publishes it, and a build where the two
             disagree does not ship.
           </p>
+        </header>
+        <div className={styles.layout}>
+          {/*
+            BQ-100 / BQ-101. The group list is the navigation, and the groups get their ids from the same list
+            (`groups`), which is the "heading ids and a generated TOC" half of BQ-101. The per-operation index
+            below stays in the reference: it is one entry per operation and needs the width.
+          */}
+          <details className={styles.rail}>
+            <summary className={styles.railSummary}>On this page</summary>
+            <PageToc entries={groups} />
+          </details>
+          <div className={styles.main}>
+            <p className="fine">
+              Base URL <code>{reference.server}</code>. The compile routes carry their own,{" "}
+              <code>{reference.unversionedServer}</code>, declared per path in the document so a
+              generated client resolves each operation against the right one. Send a key as{" "}
+              <code>Authorization: Bearer tvnl_live_…</code>; keys are created in the workspace
+              under Developers and the plaintext is shown once. Activation and rollback are absent
+              from this page because they are absent from the contract — they are browser-session
+              decisions, and no scope grants them.
+            </p>
 
-          <p className="fine">
-            Base URL <code>{reference.server}</code>. The compile routes carry their own,{" "}
-            <code>{reference.unversionedServer}</code>, declared per path in the document so a
-            generated client resolves each operation against the right one. Send a key as{" "}
-            <code>Authorization: Bearer tvnl_live_…</code>; keys are created in the workspace
-            under Developers and the plaintext is shown once. Activation and rollback are absent
-            from this page because they are absent from the contract — they are browser-session
-            decisions, and no scope grants them.
-          </p>
+            {/* The guide recording of the try-it below and the same reads from a terminal (/guide, §4b). */}
+            <div className={styles.recording}><GuideMedia block={guideMediaBlock("guide-3-api")} language="en" /></div>
 
-          {/* The guide recording of the try-it below and the same reads from a terminal (/guide, §4b). */}
-          <div className={styles.recording}><GuideMedia block={guideMediaBlock("guide-3-api")} language="en" /></div>
-        </div>
+            <KeylessTryIt />
 
-        {/*
-          The reference itself is a third grid child spanning both columns.
+            <nav className={styles.index} aria-label="Operations by group">
+              {reference.groups.map((group) => (
+                <div key={group.name}>
+                  <p className={styles.groupName}>{group.name}</p>
+                  <ul>
+                    {group.endpoints.map((endpoint) => (
+                      <li key={endpoint.operationId}>
+                        <a className={styles.indexLink} href={`#${endpoint.operationId}`}>
+                          <b data-method={endpoint.method}>{endpoint.method}</b>
+                          <span>{endpoint.summary}</span>
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </nav>
 
-          `.body` is the two-column editorial grid every document page uses: a title rail and a
-          reading column. That composition is right for a page that is an argument, and wrong for
-          one that is eighty thousand pixels of operation-by-operation reference — it would leave
-          a 480px rail empty for the whole scroll, and squeeze every request example, parameter
-          table and response body into 800px to do it. The header keeps the composition; below it
-          the reference spends the width.
-        */}
-        <div className={styles.full}>
-          <KeylessTryIt />
-
-          <nav className={styles.index} aria-label="Operations by group">
-            {reference.groups.map((group) => (
-              <div key={group.name}>
-                <p className={styles.groupName}>{group.name}</p>
-                <ul>
-                  {group.endpoints.map((endpoint) => (
-                    <li key={endpoint.operationId}>
-                      <a className={styles.indexLink} href={`#${endpoint.operationId}`}>
-                        <b data-method={endpoint.method}>{endpoint.method}</b>
-                        <span>{endpoint.summary}</span>
-                      </a>
-                    </li>
-                  ))}
-                </ul>
+            {reference.groups.map((group, index) => (
+              <div className={styles.group} key={group.name}>
+                <h2 id={groups[index].id}>{group.name}</h2>
+                <p className={styles.prose}>{group.description}</p>
+                {group.endpoints.map((endpoint) => (
+                  <Operation endpoint={endpoint} key={endpoint.operationId} />
+                ))}
               </div>
             ))}
-          </nav>
 
-          {reference.groups.map((group, index) => (
-            <div className={styles.group} key={group.name}>
-              <h2 id={groups[index].id}>{group.name}</h2>
-              <p className={styles.prose}>{group.description}</p>
-              {group.endpoints.map((endpoint) => (
-                <Operation endpoint={endpoint} key={endpoint.operationId} />
-              ))}
-            </div>
-          ))}
+            <h2>Error codes</h2>
+            <p className={styles.prose}>
+              Every failure carries a stable machine code alongside the status. Branch on the code:
+              the status says what kind of problem it is, and the code says which one. Each response
+              above names the codes it can carry; the full catalogue, with what to do about every
+              one of them, is on <Link href={"/docs/errors" as Route}>the Errors page</Link> and in
+              the contract under <code>x-tavonel-error-catalogue</code>.
+            </p>
 
-          <h2>Error codes</h2>
-          <p className={styles.prose}>
-            Every failure carries a stable machine code alongside the status. Branch on the code:
-            the status says what kind of problem it is, and the code says which one. Each response
-            above names the codes it can carry; the full catalogue, with what to do about every
-            one of them, is on <Link href={"/docs/errors" as Route}>the Errors page</Link> and in
-            the contract under <code>x-tavonel-error-catalogue</code>.
-          </p>
-
-          <p className="fine">
-            Concepts, worked flows and the quickstart are in{" "}
-            <Link href="/docs">the documentation</Link>; this page is the operation-by-operation
-            reference. API version {API_VERSION} · support window and deprecation policy on{" "}
-            <Link href={"/docs/changelog" as Route}>Versioning and changes</Link>.
-          </p>
+            <p className="fine">
+              Concepts, worked flows and the quickstart are in{" "}
+              <Link href="/docs">the documentation</Link>; this page is the operation-by-operation
+              reference. API version {API_VERSION} · support window and deprecation policy on{" "}
+              <Link href={"/docs/changelog" as Route}>Versioning and changes</Link>.
+            </p>
+          </div>
         </div>
-      </div></div></section>
+      </div></section>
     </PublicPageShell>
   );
 }

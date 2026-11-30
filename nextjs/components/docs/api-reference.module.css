@@ -6,12 +6,60 @@
   one was that the page should read as part of this site.
 */
 
+/*
+  WO-UI-G: the page is the V34 reference layout, not the two-column editorial grid it borrowed (see the
+  comment in app/api/page.tsx). One container -- the shell's own edge, so the H1, the rail and the reference
+  start where the header's wordmark does -- the H1 and lede above, and below them the rail beside the
+  reference. Nothing in here is sticky except the rail, and the rail sticks inside .layout, which ends with
+  the reference: it cannot reach the operations, the footer or the consent card's lane.
+*/
+.page { min-width: 0; }
+
+.shell { width: var(--v34-shell); margin-inline: auto; min-width: 0; }
+
+.head { display: grid; gap: 18px; min-width: 0; margin-bottom: clamp(24px, 4vw, 48px); padding-top: clamp(8px, 2vw, 28px); }
+.head :global(.document-title) { max-width: 24ch; margin: 0; }
+.head :global(.lede) { max-width: 44rem; font-size: var(--v34-lead); line-height: 1.55; color: var(--v34-body); }
+
+.layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; min-width: 0; }
+
+@media (min-width: 1100px) {
+  .layout { grid-template-columns: minmax(0, 232px) minmax(0, 1fr); gap: 0 clamp(32px, 4vw, 56px); align-items: start; }
+}
+
+/*
+  The rail is a native <details>: closed on a phone and a tablet, where the reference should be the first thing
+  after the lede; from 1100px the body is shown by `::details-content` and the summary gives way to the nav's
+  own title. An engine without `::details-content` keeps the disclosure at every width rather than hide the
+  group list (components/v34/shell/site-footer.module.css does the same).
+*/
+.rail { min-width: 0; border: 1px solid var(--v34-rule); border-radius: var(--v34-radius-panel); background: var(--g1); }
+.railSummary { display: list-item; min-height: 46px; align-content: center; padding: 0 14px; cursor: pointer; color: var(--text-hi); font-size: var(--v34-small); font-weight: 650; }
+.rail[open] > .railSummary { border-bottom: 1px solid var(--v34-rule); }
+@media (hover: hover) and (pointer: fine) { .railSummary:hover { color: var(--v34-link); } }
+.rail > :global(nav) { max-width: none; padding: 6px 14px 10px; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.rail :global(nav > p) { display: none; }
+.rail :global(nav ul) { max-height: none; overflow: visible; }
+.rail :global(nav a) { display: flex; align-items: center; min-height: 44px; font-size: 14px; }
+
+@supports selector(::details-content) {
+  @media (min-width: 1100px) {
+    .rail { position: sticky; top: calc(var(--v34-header-h) + 24px); border: 0; border-radius: 0; background: transparent; }
+    .rail::details-content { display: block; content-visibility: visible; }
+    .railSummary { display: none; }
+    .rail :global(nav > p) { display: block; }
+    .rail > :global(nav) { padding: 0 0 0 16px; border-left: 1px solid var(--v34-rule); }
+    .rail :global(nav ul) { max-height: calc(100svh - var(--v34-header-h) - 120px); overflow-y: auto; scrollbar-width: thin; }
+    .rail :global(nav a) { min-height: 36px; }
+  }
+}
+
 .index {
   display: grid;
   gap: 20px;
   min-width: 0;
-  padding: 16px;
-  border: 1px solid var(--hairline);
+  padding: 20px;
+  border: 1px solid var(--v34-rule);
   border-radius: var(--r-paper-lg);
   background: var(--g1);
 }
@@ -51,7 +99,7 @@
 
 .group { display: grid; gap: 20px; min-width: 0; }
 
-.group > h2 { margin: 0; }
+.group > h2 { margin: 24px 0 0; font-size: clamp(1.5rem, 2.6vw, 1.9rem); font-weight: 500; letter-spacing: var(--v34-track-h2); line-height: 1.15; }
 
 /*
   The prose paragraphs quote the same unbreakable tokens the code blocks do -- error codes like
@@ -60,7 +108,7 @@
   only `anywhere` lowers the element's MIN-CONTENT width, and min-content is what sized the grid
   track that overflowed the document at 360px.
 */
-.prose { margin: 0; min-width: 0; color: var(--text-lo); font-size: 15px; line-height: 1.7; overflow-wrap: anywhere; }
+.prose { margin: 0; min-width: 0; max-width: 44rem; color: var(--v34-body); font-size: 16px; line-height: 1.7; overflow-wrap: anywhere; }
 
 /*
   360px, 11px of horizontal document overflow. An auto-placed grid item's implicit minimum is
@@ -74,9 +122,10 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   min-width: 0;
-  padding: 18px;
-  border: 1px solid var(--hairline);
+  padding: 18px 20px;
+  border: 1px solid var(--v34-rule);
   border-radius: var(--r-paper-lg);
+  background: var(--g1);
 }
 
 .operation > * { min-width: 0; }
@@ -120,23 +169,12 @@
 .codes { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
 .codes code { padding: 2px 6px; border: 1px solid var(--hairline); border-radius: var(--r-paper); font: 12px var(--f-mono); color: var(--text-mid); overflow-wrap: anywhere; }
 
-/*
-  The reference below the header spends both grid columns.
+/* The reference column: one flow, one gap. min-width 0 so a wide table or code line scrolls inside itself. */
+.main { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.main > h2 { margin: 24px 0 0; font-size: clamp(1.5rem, 2.6vw, 1.9rem); font-weight: 500; letter-spacing: var(--v34-track-h2); line-height: 1.15; }
+.main > :global(.fine) { max-width: 44rem; }
 
-  `.body` is the two-column editorial grid: a title rail and a reading column. For eighty thousand
-  pixels of operation-by-operation reference that leaves a 480px rail empty for the entire scroll
-  and squeezes every parameter table and request example into 800px to do it. Spanning the grid is
-  the whole fix; the measure inside stays bounded by the elements' own max-widths.
-*/
-.full {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  min-width: 0;
-}
-
-/* The guide recording in the header: the docs reading column's measure, not the shell's 1216px. */
+/* The guide recording: the reference column's measure, never wider than the recording itself. */
 .recording { width: 100%; max-width: 800px; min-width: 0; }
 
 /*
