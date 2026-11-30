@@ -178,11 +178,15 @@ export class FakeAuthority {
   deny = new Set<AuthorityPhase>();
   unavailable = new Set<AuthorityPhase>();
   onCall: ((phase: AuthorityPhase) => void) | null = null;
+  /** Lets a test park a caller inside the permission check (an async seam) and/or force its answer. */
+  beforeAnswer: ((phase: AuthorityPhase) => Promise<"allow" | "deny" | undefined | void>) | null = null;
   port(crasher: Crasher): AuthorityPort {
     return {
       policyEpoch: () => crasher.wrap(async () => this.epoch),
       sourceAccess: (ctx) => crasher.wrap(async () => {
         this.onCall?.(ctx.phase);
+        const forced = await this.beforeAnswer?.(ctx.phase);
+        if (forced) return forced;
         return this.unavailable.has(ctx.phase) ? "unavailable" : this.deny.has(ctx.phase) ? "deny" : "allow";
       }),
     };

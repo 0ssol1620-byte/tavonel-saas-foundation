@@ -260,12 +260,20 @@ begin
   end loop;
   v_old := old.units;
   for v_unit in select key, value from jsonb_each(new.units) loop
+    if v_unit.value ->> 'outcome' = 'open' and v_unit.value ? 'code' then raise exception 'JOB_UNIT_OPEN_WITH_CODE'; end if;
     if v_old ? v_unit.key then
       -- accepted work never exceeds what its unit asked for; an overrun is recorded as an overrun
       if v_unit.value ->> 'outcome' = 'accepted' and (v_unit.value ->> 'actualUnits')::numeric > (v_unit.value ->> 'maxUnits')::numeric then
         raise exception 'JOB_UNIT_ACCEPTED_OVER_MAX';
       end if;
       if v_unit.value ->> 'outcome' <> 'open' and (v_unit.value ->> 'actualUnits') is null then raise exception 'JOB_UNIT_CLOSED_WITHOUT_COST'; end if;
+      -- A unit closes exactly once (open -> one outcome), and closing stores the reply the winning completion gave: the loser of a race repeats it.
+      -- (An already-closed unit is held equal to the old one by the loop above, so these run only for the transition.)
+      if (v_old -> v_unit.key ->> 'outcome') = 'open' and v_unit.value ->> 'outcome' <> 'open' then
+        if v_unit.value ->> 'outcome' not in ('accepted', 'discarded_revoked', 'discarded_cancelled', 'discarded_held', 'overrun') then raise exception 'JOB_UNIT_OUTCOME_UNKNOWN'; end if;
+        if jsonb_typeof(v_unit.value -> 'code') is null or jsonb_typeof(v_unit.value -> 'code') = 'null' then raise exception 'JOB_UNIT_CLOSED_WITHOUT_CODE'; end if;
+        if jsonb_typeof(v_unit.value -> 'code') <> 'string' or (v_unit.value ->> 'code') !~ '^[A-Z][A-Z0-9_]{1,80}$' then raise exception 'JOB_UNIT_CODE_SHAPE'; end if;
+      end if;
     else
       if v_unit.value ->> 'outcome' <> 'open' or (v_unit.value ->> 'actualUnits') is not null then raise exception 'JOB_UNIT_MUST_START_OPEN'; end if;
       if public.foundation_job_units_total(new.units) > least(new.accepted_units, new.cap_units) then raise exception 'JOB_UNIT_OVER_CAP'; end if;
@@ -318,6 +326,7 @@ create or replace function public.foundation_job_entries_guard()
 returns trigger language plpgsql set search_path = '' as $$
 declare
   v_intent public.foundation_job_intents%rowtype;
+  v_unit jsonb;
 begin
   if tg_op <> 'INSERT' then raise exception 'JOB_LEDGER_APPEND_ONLY: % on entries', tg_op; end if;
   select * into v_intent from public.foundation_job_intents where logical_key = new.logical_key;
@@ -326,6 +335,14 @@ begin
     if new.units <> v_intent.accepted_units or new.units > v_intent.cap_units then raise exception 'JOB_LEDGER_RESERVE_MISMATCH'; end if;
   elsif not exists (select 1 from public.foundation_job_ledger_entries e where e.logical_key = new.logical_key and e.kind = 'reserve') then
     raise exception 'JOB_LEDGER_NO_RESERVATION';
+  end if;
+  -- A unit's cost is charged once, by the completion that closed it, for exactly the units that completion recorded: the entry names its unit
+  -- (ref 'unit:<id>'), the unit must already be closed in the same transaction, and unique(logical_key, kind, ref) refuses a second charge.
+  if new.kind = 'incur' then
+    if new.ref !~ '^unit:.+$' then raise exception 'JOB_LEDGER_INCUR_REF'; end if;
+    v_unit := v_intent.units -> substr(new.ref, 6);
+    if v_unit is null or v_unit ->> 'outcome' = 'open' then raise exception 'JOB_LEDGER_INCUR_UNIT_OPEN'; end if;
+    if new.units is distinct from (v_unit ->> 'actualUnits')::bigint then raise exception 'JOB_LEDGER_INCUR_MISMATCH'; end if;
   end if;
   return new;
 end;

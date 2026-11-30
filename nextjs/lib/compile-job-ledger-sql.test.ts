@@ -672,6 +672,14 @@ describe("a unit completes exactly once (R6): double completion, double charge, 
     expect(await incurs()).toEqual([{ u: 10, ref: "unit:u0" }]);
   });
 
+  it("cancel and hold both landed before the completion: the order is cancel, then held, then what was observed", async () => {
+    const { w, jobId } = await runningJob("r6f", 125);
+    const key = (await rows("select logical_key from public.foundation_job_intents"))[0]!.logical_key as string;
+    await createSqlLedger(pgliteRpc(db)).transact((st) => { st.intents[key]!.cancelRequested = true; st.intents[key]!.heldCode = "COST_CAP_EXCEEDED"; });
+    expect(await controllerOn(w).completeUnit({ jobId, unitId: "u0", actualUnits: 10 })).toEqual({ accepted: false, code: "JOB_CANCELLED" });
+    expect(((await unitRow()).units as Record<string, { outcome: string }>).u0!.outcome).toBe("discarded_cancelled");
+  });
+
   it("eight deliveries of one completion, half of them seeing a revoke: one winner, eight identical replies, one charge", async () => {
     const { w, jobId } = await runningJob("r6d", 123);
     const ports = Array.from({ length: 8 }, () => controllerOn(w, createSqlLedger(pgliteRpc(db), { backoffMs: () => Math.random() * 3 })));
@@ -682,7 +690,8 @@ describe("a unit completes exactly once (R6): double completion, double charge, 
     const row = await unitRow();
     const unit = (row.units as Record<string, { outcome: string; code: string }>).u0!;
     expect(replies[0]).toEqual({ accepted: unit.outcome === "accepted", code: unit.code });
-    expect(await count("foundation_job_ledger_entries")).toBe(2); // reserve + one incur
+    expect(await count("foundation_job_ledger_entries")).toBeLessThanOrEqual(3); // reserve + one incur (+ the release, when the winner's outcome stopped the job)
+    expect((await rows("select count(*)::int as n from public.foundation_job_ledger_entries where kind = 'reserve'"))[0]!.n).toBe(1);
   });
 
   it("two completions with DIFFERENT actual units: the first one's figure is the record, the second is not charged", async () => {
@@ -691,5 +700,88 @@ describe("a unit completes exactly once (R6): double completion, double charge, 
     const second = await c.completeUnit({ jobId, unitId: "u0", actualUnits: 9 });
     expect(second).toEqual(first);
     expect(await incurs()).toEqual([{ u: 7, ref: "unit:u0" }]);
+  });
+});
+
+describe("the controller's own completion-race scenarios (W35-08 @ 7612dbd2) on the SQL port: invariants whoever wins", () => {
+  /** Holds the first n callers until all n have arrived. */
+  function barrier(n: number) {
+    let arrived = 0;
+    let release!: () => void;
+    const open = new Promise<void>((resolve) => { release = resolve; });
+    return async () => { arrived += 1; if (arrived >= n) release(); await open; };
+  }
+  async function running(tag: string, n: number) {
+    const w = await world({ docs: [doc(n)], tag, quote: 40, cap: 60 });
+    const jobId = (await controllerOn(w).createJobFromApprovedPlan(w.request())).job_id!;
+    await controllerOn(w).beginUnit({ jobId, unitId: "u0", maxUnits: 9 });
+    return { w, jobId };
+  }
+  const incurs = async () => (await sqlSnapshot(db)).entries.filter((e) => e.kind === "incur");
+  const unit = async () => Object.values((await sqlSnapshot(db)).intents)[0]!.units.u0!;
+  const ports = (w: Awaited<ReturnType<typeof makeWorld>>, k: number) => Array.from({ length: k }, () => controllerOn(w, createSqlLedger(pgliteRpc(db), { backoffMs: () => Math.random() * 3 })));
+
+  it("concurrent completions with different costs (one an overrun): one outcome recorded, everyone told it, the hold matches, record == charge", async () => {
+    for (const order of [[3, 4, 5, 20, 2], [20, 3, 4, 5, 2], [2, 20, 3, 5, 4]]) {
+      const { w, jobId } = await running(`race-cost-${order.join("-")}`, 130 + order[0]!);
+      const wait = barrier(order.length);
+      w.authority.beforeAnswer = async (phase) => { if (phase === "after_core") await wait(); return undefined; };
+      const replies = await Promise.all(ports(w, order.length).map((c, i) => c.completeUnit({ jobId, unitId: "u0", actualUnits: order[i]! })));
+      const label = JSON.stringify(order);
+      expect(new Set(replies.map((r) => JSON.stringify(r))).size, label).toBe(1);
+      const charged = await incurs();
+      expect(charged, label).toHaveLength(1);
+      const u = await unit();
+      expect(u.actualUnits, label).toBe(charged[0]!.units);
+      const view = await controllerOn(w).readJobStatus({ principal: ACTOR, jobId });
+      if (u.outcome === "overrun") expect(view, label).toMatchObject({ state: "HELD", code: "COST_CAP_EXCEEDED" });
+      else expect(view.state, label).toBe("RUNNING");
+      expect(replies[0]!.accepted, label).toBe(u.outcome === "accepted");
+    }
+  });
+
+  it("a revoke seen by only ONE of two deliveries: whichever wins, the loser is told the winner's outcome and holds nothing of its own", async () => {
+    for (let round = 0; round < 6; round += 1) {
+      const { w, jobId } = await running(`race-revoke-${round}`, 140 + round);
+      let calls = 0;
+      const wait = barrier(2);
+      w.authority.beforeAnswer = async (phase) => { if (phase !== "after_core") return undefined; const mine = ++calls; await wait(); return mine === 1 ? "allow" : "deny"; };
+      const [first, second] = await Promise.all(ports(w, 2).map((c) => c.completeUnit({ jobId, unitId: "u0", actualUnits: 3 })));
+      expect(second).toEqual(first);
+      const u = await unit();
+      expect(await incurs()).toHaveLength(1);
+      const state = (await controllerOn(w).readJobStatus({ principal: ACTOR, jobId })).state;
+      if (u.outcome === "accepted") { expect(first).toEqual({ accepted: true, code: "OK" }); expect(state).toBe("RUNNING"); }
+      else { expect(u.outcome).toBe("discarded_revoked"); expect(first).toEqual({ accepted: false, code: "COMPILE_SOURCE_AUTHORITY_REVOKED" }); expect(state).toBe("HELD"); }
+    }
+  });
+
+  it("a cancel that lands while the unit is in flight discards it even though the completion had decided to accept; cost 4 still charged, 36 released", async () => {
+    const { w, jobId } = await running("race-cancel", 150);
+    let parked!: () => void;
+    const parkedSignal = new Promise<void>((resolve) => { parked = resolve; });
+    let resume!: () => void;
+    const resumeSignal = new Promise<void>((resolve) => { resume = resolve; });
+    w.authority.beforeAnswer = async (phase) => { if (phase === "after_core") { parked(); await resumeSignal; } return undefined; };
+    const completing = controllerOn(w).completeUnit({ jobId, unitId: "u0", actualUnits: 4 });
+    await parkedSignal;
+    expect((await controllerOn(w).cancelJob({ principal: ACTOR, jobId })).charge.settlement).toBe("pending");
+    resume();
+    expect(await completing).toEqual({ accepted: false, code: "JOB_CANCELLED" });
+    expect((await unit()).outcome).toBe("discarded_cancelled");
+    expect((await controllerOn(w).readJobStatus({ principal: ACTOR, jobId })).charge).toMatchObject({ incurred_units: 4, released_units: 36, settlement: "settled" });
+    expect(await incurs()).toHaveLength(1);
+  });
+
+  it("duplicate delivery after the fact repeats the first reply exactly, discarded outcomes included, with no second charge", async () => {
+    const { w, jobId } = await running("race-dup", 151);
+    const c = controllerOn(w);
+    w.authority.deny.add("after_core");
+    const first = await c.completeUnit({ jobId, unitId: "u0", actualUnits: 3 });
+    expect(first).toEqual({ accepted: false, code: "COMPILE_SOURCE_AUTHORITY_REVOKED" });
+    w.authority.deny.clear();
+    for (let i = 0; i < 3; i += 1) expect(await controllerOn(w).completeUnit({ jobId, unitId: "u0", actualUnits: i === 1 ? 9 : 3 })).toEqual(first);
+    expect(await incurs()).toHaveLength(1);
+    expect((await unit()).actualUnits).toBe(3);
   });
 });
