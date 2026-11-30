@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { emitVtt, renderTemplate, validateScenes } from "../scripts/evidence-world/validate-scenes.mjs";
+import { emitVtt, pendingDecisions, renderTemplate, validateScenes } from "../scripts/evidence-world/validate-scenes.mjs";
 
 const read = (p: string) => JSON.parse(readFileSync(join(__dirname, "..", p), "utf8"));
 const pack = read("content/evidence/public-claims-pack.json");
@@ -76,6 +76,16 @@ describe("evidence world scenes", () => {
     expect(check(s).join("\n")).toMatch(/duration 5s outside 15-30s/);
     s = clone(); s.video_spec.burned_in_text = true;
     expect(check(s).join("\n")).toMatch(/no burned-in text/);
+  });
+
+  it("names the technologies on the IP publication freeze as internal wording, and reports the founder decisions a film still waits on", () => {
+    for (const word of ["the recovery ladder", "atomic publish", "semantic identity", "the Arena", "lineage"]) {
+      const s = clone(); moment(s, "PM-03").steps[0].expect = `shows ${word}`;
+      expect(check(s).join(" | ")).toMatch(/internal or withheld wording/);
+    }
+    expect(pendingDecisions(scenes).map((p: any) => `${p.format}/${p.moment}/${p.decision}`)).toEqual(["hero_16x9/PM-01/ledger-bytes", "hero_16x9/PM-02/ledger-bytes", "social_9x16_recovery/PM-02/ledger-bytes", "social_9x16_structure/PM-01/ledger-bytes"]);
+    const r = clone(); r.decisions["ledger-bytes"].status = "resolved";
+    expect(pendingDecisions(r)).toEqual([]);
   });
 
   it("emits WebVTT sidecars from the same captions", () => {

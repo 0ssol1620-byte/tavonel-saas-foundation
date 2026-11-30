@@ -50,7 +50,7 @@
     {
       "path": "docs/evidence/artifacts/folynta-knowledge-compilation-properties-2026-08-08.json",
       "sha256": "936b859c484fb54a8bdff3175d89d2fd47d695d48ec93b99fcfd93ac53ee2e25",
-      "decision": "PROJ",
+      "decision": "YES",
       "role": "receipt"
     },
     {

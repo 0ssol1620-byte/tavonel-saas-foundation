@@ -14,7 +14,8 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..", "..");
 export const PUBLISHED = Object.freeze(["approved", "conditional"]);
 /* Words no scene may carry: router/Arena internals, IP/legal-hold material, withheld claims, internal slice names. */
-export const INTERNALS = /router|routing|threshold|prompt|cost matrix|route feature|outcome dataset|\bROD\b|oracle|shadow|calibrat|\bFTO\b|patent|legal.?hold|disclosure|blind.?quality|hypothesis|quality.?retry|\.jsonl|benchmark_slice/i;
+/* Includes the eight technologies on the IP publication freeze (nothing may describe them at any depth) and the slice names that never render. */
+export const INTERNALS = /router|routing|threshold|prompt|cost matrix|route feature|outcome dataset|\bROD\b|oracle|shadow|calibrat|\bFTO\b|patent|legal.?hold|disclosure|blind.?quality|hypothesis|quality.?retry|\.jsonl|benchmark_slice|recovery ladder|escalat|failure taxonom|reconcil|semantic identity|identity merge|lineage|atomic publish|world state|temporal resolution|\barena\b|second reader/i;
 const RANKING = /\b(beat|beats|outperform\w*|ahead of|number one|best|leading|top-ranked|#1|wins?)\b/i;
 const PRICE = /(price|pricing|retail|cheap\w*|per month|\/mo\b|\bplans?\b|competitor|\bvs\.?\b|cost less)/i;
 export const FORMATS = Object.freeze({ video_16x9: [60, 90], video_9x16: [15, 30], video_1x1: [15, 30], loop: [5, 5] });
@@ -68,6 +69,7 @@ export function validateScenes(scenes, { pack, allowlist }) {
     if (!(m.duration_s > 0)) err(id, "needs duration_s");
     if (!m.motion?.what_changes || !m.motion?.why || !m.motion?.reduced_motion) err(id, "motion must say what changes, why, and the reduced-motion fallback");
     if (!m.caption?.template || !m.caption?.en) err(id, "needs caption.template and caption.en");
+    for (const d of m.requires_decisions ?? []) if (!scenes.decisions?.[d]) err(id, `requires unknown decision ${d}`);
     const cited = new Set(m.claims ?? []);
     for (const c of cited) if (!publishedIds.has(c)) err(id, `claim ${c} is not published (withheld or unknown)`);
     // receipts: shown hash must be the claim's own evidence, and on the allowlist
@@ -136,6 +138,12 @@ export function validateScenes(scenes, { pack, allowlist }) {
   return errors;
 }
 
+/** Founder decisions a scene waits on: [{ format, moment, decision }] for every still-pending one. A release build fails on any. */
+export function pendingDecisions(scenes) {
+  return Object.entries(scenes.formats ?? {}).flatMap(([format, f]) => (f.moments ?? []).flatMap((id) =>
+    (scenes.proof_moments.find((m) => m.id === id)?.requires_decisions ?? []).filter((d) => scenes.decisions?.[d]?.status !== "resolved").map((decision) => ({ format, moment: id, decision }))));
+}
+
 /** WebVTT sidecar per format: one cue per moment, offsets accumulate. */
 export function emitVtt(scenes, formatName) {
   const f = scenes.formats[formatName]; let t = 0; const ts = (s) => new Date(s * 1000).toISOString().slice(11, 23);
@@ -153,5 +161,8 @@ function main(argv) {
   const i = argv.indexOf("--emit-vtt");
   if (i >= 0) { mkdirSync(argv[i + 1], { recursive: true }); for (const n of Object.keys(scenes.formats)) if (scenes.formats[n].kind !== "loop") writeFileSync(join(argv[i + 1], `${n}.en.vtt`), emitVtt(scenes, n)); }
   console.log(`ok: ${scenes.proof_moments.length} proof moments, ${Object.keys(scenes.formats).length} formats`);
+  const pending = pendingDecisions(scenes);
+  for (const p of pending) console.log(`PENDING ${p.decision}: ${p.format} / ${p.moment}`);
+  if (pending.length && argv.includes("--release")) process.exit(1);
 }
 if (process.argv[1]?.split("\\").join("/").endsWith("validate-scenes.mjs")) main(process.argv.slice(2));

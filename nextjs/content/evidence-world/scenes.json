@@ -6,6 +6,13 @@
     "sha256": "2b7259d8146634a21cc5db6c8034b53a2b9879ecea5f46246e1710c26c9d1055",
     "receipt_sha256": "sha256:ee259abb07a9d5daf9e165d4f195feef7e37f11d4a3a190225dc84aca1efa81e"
   },
+  "decisions": {
+    "ledger-bytes": {
+      "status": "pending",
+      "question": "completion-rate and recovery-rate cite the completion ledger, which the live site does not serve (lib/home-measures.ts: its bytes name recovery trees and rounds; the recovery ladder is on the IP publication freeze). Serve the bytes (the IP registry lists the artifacts as already public and immutable), or keep a hash-only receipt, in which case a visitor cannot fetch what the number links to.",
+      "owner": "founder"
+    }
+  },
   "ui_contract": "planned selectors (data-claim-id, data-number, data-testid=evidence-inspector|denominator|receipt-sha256|open-region|conditions, data-region-highlight): see SITE-PLAN.md section 2; the pages are not built yet",
   "video_spec": {
     "codec": "h264",
@@ -377,7 +384,10 @@
           "sha256": "3dcaf2ae6ef143e9ef37e0efa347b14bcc14fb50207d0ae9eab873a160d61f0d"
         }
       ],
-      "sha256_shown": "first twelve hex digits"
+      "sha256_shown": "first twelve hex digits",
+      "requires_decisions": [
+        "ledger-bytes"
+      ]
     },
     {
       "id": "PM-02",
@@ -451,7 +461,10 @@
           "sha256": "3dcaf2ae6ef143e9ef37e0efa347b14bcc14fb50207d0ae9eab873a160d61f0d"
         }
       ],
-      "sha256_shown": "first twelve hex digits"
+      "sha256_shown": "first twelve hex digits",
+      "requires_decisions": [
+        "ledger-bytes"
+      ]
     },
     {
       "id": "PM-03",

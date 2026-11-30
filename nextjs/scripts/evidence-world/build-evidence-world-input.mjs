@@ -211,7 +211,7 @@ export function build({ allowlist, repo, ref }) {
     c.evidence.map((p, i) => `<p>Receipt: <code>${esc(p)}</code> <code>${esc(c.evidence_sha256[i])}</code></p>`).join("") + "</div>").join("\n"));
   docs["ew-03-receipts-register.html"] = page("Receipts register", `<h1>Receipts register</h1>\n` + [...receipts].sort(([a], [b]) => (a < b ? -1 : 1)).map(([p, r]) => {
     const citing = claims.filter((c) => c.evidence.includes(p)).map((c) => c.id).join(", ");
-    const body = r.entry.decision === "YES" && p.endsWith(".json") ? (() => { const rows = flatten(JSON.parse(r.text)).filter(([k]) => !/^(source_artifacts|paths)/.test(k)); return kvTable(rows.slice(0, 80)) + (rows.length > 80 ? `<p>${rows.length - 80} more keys are in the receipt file.</p>` : ""); })()
+    const body = r.entry.decision === "YES" && p.endsWith(".json") ? (() => { const rows = flatten(JSON.parse(r.text)).filter(([k, v]) => !/^(source_artifacts|paths)/.test(k) && !/datasets[\\/]private|runpod/i.test(v)); return kvTable(rows.slice(0, 80)) + (rows.length > 80 ? `<p>${rows.length - 80} more keys are in the receipt file.</p>` : ""); })()
       : `<p>${r.entry.decision === "REF" ? "Source file: the page shows its path and hash; the file is not published." : "Numbers appear on the claims register; the receipt file itself is verified by hash."}</p>`;
     return `<div class="rcpt"><h2>${esc(p.split("/").pop())}</h2><p>Path <code>${esc(p)}</code></p><p>sha256 <code>${r.sha256}</code> (${r.bytes.toLocaleString("en-US")} bytes)</p><p>Cited by: ${esc(citing || "none")}</p>${body}</div>`;
   }).join("\n"));
