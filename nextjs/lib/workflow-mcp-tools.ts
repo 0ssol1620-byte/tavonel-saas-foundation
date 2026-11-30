@@ -224,7 +224,7 @@ async function once(deps: WorkflowMcpDeps, principal: WorkflowPrincipal, operati
   const epoch = principal.authorizationRevision;
   const { idempotency_key: key, ...request } = input as { idempotency_key: string } & Record<string, unknown>;
   const scope = idempotencyScope(principal, operation, key);
-  const begun = await deps.idempotency.begin(scope, requestDigest({ operation, ...request }), deps.now());
+  const begun = await deps.idempotency.begin(scope, requestDigest({ operation, ...request }), deps.now(), principal.userId);
   if (begun.kind === "replay") return begun.result as WorkflowEnvelope;
   if (begun.kind === "conflict") return envelope(epoch, { state: "conflict", code: "IDEMPOTENCY_KEY_REUSED" });
   if (begun.kind === "in_progress") return envelope(epoch, { state: "conflict", code: "REQUEST_IN_PROGRESS", retryable: true });

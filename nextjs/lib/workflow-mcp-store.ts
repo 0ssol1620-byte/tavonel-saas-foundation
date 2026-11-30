@@ -114,7 +114,8 @@ export type ApprovalStore = ApprovalConsumer & { put(record: ApprovalRecord): Pr
 
 export type IdempotencyBegin = { kind: "new" } | { kind: "replay"; result: unknown } | { kind: "conflict" } | { kind: "in_progress" };
 export type IdempotencyStore = {
-  begin(scopeKey: string, requestDigest: string, now: number): Promise<IdempotencyBegin>;
+  /** `owner` (the person) is given for stores that pin per person (the durable one); the in-memory one ignores it. */
+  begin(scopeKey: string, requestDigest: string, now: number, owner?: string): Promise<IdempotencyBegin>;
   complete(scopeKey: string, result: unknown): Promise<void>;
   abandon(scopeKey: string): Promise<void>;
 };
