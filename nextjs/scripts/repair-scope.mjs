@@ -2364,8 +2364,11 @@ export const GATE_RELEASE_CONTINUITY_AFFECTED_UNIT_FILES = Object.freeze([
 // docs-reading-layout (1440, 390, reduced-motion) browser suites, each through its existing reviewed project row. Every
 // other path this lane changed keeps its existing owner. Product copy and a published asset, so never nativeReuse.
 // lib/operations.ts is also a consent-poster path (PR #163): a change to it selects both owners, the union of their suites.
+// WO-RELEASE-CONTRACT-1 (2026-11-27): the forbidden-public-claims suite, the same kind of public-copy truth guard, joins this owner
+// and selects itself: seven paths, eighteen direct suites. No pin moves.
 export const G1_COPY_TRUTH_AFFECTED_PATHS = Object.freeze([
   'lib/billing-catalog.ts',
+  'lib/forbidden-public-claims.test.ts',
   'lib/g1-copy-truth.test.ts',
   'lib/mcp-server.test.ts',
   'lib/mcp-tools.ts',
@@ -2378,6 +2381,7 @@ export const G1_COPY_TRUTH_AFFECTED_UNIT_FILES = Object.freeze([
   'lib/copy-trust-guard.test.ts',
   'lib/developer-distribution.test.ts',
   'lib/docs-content.test.ts',
+  'lib/forbidden-public-claims.test.ts',
   'lib/g1-copy-truth.test.ts',
   'lib/guide-content.test.ts',
   'lib/legal-terms-consistency.test.ts',
@@ -3058,7 +3062,9 @@ export const CDR_NATIVE_READER_AFFECTED_PATHS = Object.freeze(['quarantine-sidec
 export const OPS_BACKLOG_SLI_AFFECTED_PATHS = Object.freeze(['lib/operational-sli.test.ts', 'lib/operational-sli.ts']);
 export const OPS_BACKLOG_SLI_AFFECTED_UNIT_FILES = Object.freeze(['lib/operational-sli-alert-route.test.ts', 'lib/operational-sli-read-route.test.ts', 'lib/operational-sli.test.ts']);
 // legal-semicolons-20261109: the legal, consent, trust and /status copy whose semicolons were removed without a change in meaning.
-export const LEGAL_SEMICOLONS_AFFECTED_PATHS = Object.freeze(['app/refunds/page.tsx', 'components/processing-consent-panel.tsx', 'content/trust/provisions.ts', 'lib/status-probe.test.ts', 'lib/status-probe.ts']);
+// WO-RELEASE-CONTRACT-1 r2 (2026-11-27): the two archived DPA drafts, whose pen-test promise was removed with /trust's, join it,
+// with the two suites that read them and the /trust row (forbidden-public-claims, trust-page-answers): 7 paths, 12 suites.
+export const LEGAL_SEMICOLONS_AFFECTED_PATHS = Object.freeze(['app/refunds/page.tsx', 'components/processing-consent-panel.tsx', 'content/trust/provisions.ts', 'lib/status-probe.test.ts', 'lib/status-probe.ts', 'public/policy/TAVONEL_DPA_v1_2026-09-11.md', 'public/policy/TAVONEL_DPA_v2_2026-09-23.md']);
 // processing-ga-20261109 (ADR 0008): the processing authorization that reads TAVONEL_PROCESSING_ROLLOUT. The rollout function and
 // its grant caller live in lib/processing-workspace-grant.ts, which keeps its ux-billing-checkout owner.
 export const PROCESSING_GA_AFFECTED_PATHS = Object.freeze(['lib/customer-data-admission.ts']);
@@ -3068,7 +3074,7 @@ export const PROCESSING_GA_AFFECTED_UNIT_FILES = Object.freeze(['lib/customer-da
 export const TRIAL_TO_PAID_AFFECTED_PATHS = Object.freeze(['app/api/collections/[id]/promote/route.ts', 'components/processing-consent-panel.module.css', 'lib/activation-cohorts.ts', 'lib/cookbook-content.ts', 'lib/keyword-map.ts', 'e2e/billing-lifecycle.spec.ts', 'app/api/collections/[id]/search/route.ts']);
 export const TRIAL_TO_PAID_AFFECTED_BROWSER_FILES = Object.freeze(['e2e/billing-lifecycle.spec.ts']);
 export const TRIAL_TO_PAID_AFFECTED_UNIT_FILES = Object.freeze(['lib/activation-cohorts.test.ts', 'lib/activation-rate-limit.test.ts', 'lib/brand-copy.test.ts', 'lib/client-route-weight.test.ts', 'lib/consumer-context/consumer-context-parity.test.ts', 'lib/cookbook-content.test.ts', 'lib/docs-content.test.ts', 'lib/docs-navigation.test.ts', 'lib/funnel-events.test.ts', 'lib/keyword-map.test.ts', 'lib/marketing-analytics.test.ts', 'lib/model-attempt-receipt.test.ts', 'lib/openapi-response-shape.switch-off.test.ts', 'lib/openapi-response-shape.test.ts', 'lib/processing-consent-panel.test.ts', 'lib/product-claims-sync.test.ts', 'lib/public-copy-purge.test.ts', 'lib/recipe-intent.test.ts', 'lib/remote-mcp.test.ts', 'lib/resources-hub.test.ts', 'lib/retrieval-compile-wiring.test.ts', 'lib/retrieval-search-authorization.test.ts', 'lib/seo-surface.test.ts', 'lib/synthetic-customer-journey.test.ts', 'lib/trial-ai-access.test.ts', 'lib/world-activation-plan-gate.test.ts', 'lib/world-promotion-current-source.test.ts']);
-export const LEGAL_SEMICOLONS_AFFECTED_UNIT_FILES = Object.freeze(['lib/brand-copy.test.ts', 'lib/copy-trust-guard.test.ts', 'lib/guide-content.test.ts', 'lib/legal-terms-consistency.test.ts', 'lib/processing-consent-panel.test.ts', 'lib/product-claims-sync.test.ts', 'lib/production-hardening.test.ts', 'lib/seo-surface.test.ts', 'lib/status-probe.test.ts', 'lib/trust-provisions.test.ts']);
+export const LEGAL_SEMICOLONS_AFFECTED_UNIT_FILES = Object.freeze(['lib/brand-copy.test.ts', 'lib/copy-trust-guard.test.ts', 'lib/forbidden-public-claims.test.ts', 'lib/guide-content.test.ts', 'lib/legal-terms-consistency.test.ts', 'lib/processing-consent-panel.test.ts', 'lib/product-claims-sync.test.ts', 'lib/production-hardening.test.ts', 'lib/seo-surface.test.ts', 'lib/status-probe.test.ts', 'lib/trust-page-answers.test.ts', 'lib/trust-provisions.test.ts']);
 // trust-copy-20261110: the two direct suites whose sample-disclaimer assertions moved to the positive label; each selects itself.
 export const TRUST_COPY_AFFECTED_PATHS = Object.freeze(['lib/explore-frame.test.ts', 'lib/public-package-proof.test.ts']);
 export const TRUST_COPY_AFFECTED_UNIT_FILES = Object.freeze(['lib/explore-frame.test.ts', 'lib/public-package-proof.test.ts']);
@@ -3677,6 +3683,18 @@ export const AFFECTED_GROUPS = Object.freeze([
   // copy suite it asserts against. Product UI, so never nativeReuse; the spec runs in 1440 and 390 (run-repair-check).
   affectedGroup('workspace-first-use', /^nextjs\/e2e\/workspace-first-use\.spec\.ts$/,
     { unitFiles: ['lib/workspace-onboarding.test.ts'], browserFiles: ['e2e/workspace-first-use.spec.ts'] }),
+  // UI-D (workspace plain language, audit D-02..D-09 and D-18): the one module that turns engine codes, ids, scopes and events into
+  // customer sentences, the document-name fallback, the pinned date formatters and the compile-stage label, with the suites that hold them.
+  // Unit-only: no browser, database, worker or build lane. Product UI, so never nativeReuse.
+  affectedGroup('workspace-plain-language', /^nextjs\/lib\/(?:compile-stage-view|document-names|format|plain-language)(?:\.test)?\.ts$/,
+    { unitFiles: ['lib/plain-language.test.ts', 'lib/document-names.test.ts', 'lib/compile-stage-view.test.ts', 'lib/workspace-onboarding.test.ts', 'lib/review-queue.test.ts'] }),
+  // UI-C (the V34 blueprint mark replaces LOCUS): the one geometry file, the component and the two renderers that draw from it (apple icon, share
+  // cards), the manifest and every raster the build script derives from it, including the retired locus-v2 files this change deletes. The
+  // suites that hold them: brand-marks pins the geometry, the derived assets, the chrome colours and the single favicon source; og-card-frame
+  // renders a real card; retained-shell renders the header and footer that carry the mark. Unit-only: no browser, database, worker or build
+  // lane (brand:verify runs in `pnpm check`). Product UI, so never nativeReuse.
+  affectedGroup('brand-mark', /^nextjs\/(?:app\/(?:apple-icon\.tsx|manifest\.ts)|components\/logomark\.tsx|lib\/(?:brand-mark\.json|brand-marks\.test\.ts|og-card\.tsx)|public\/(?:favicon\.ico|icon\.svg|brand\/(?:blueprint-v34(?:-(?:32|192|512)\.png|\.ico|\.svg)|locus-v2(?:-32\.png|\.ico|\.svg)))|scripts\/build-brand-assets\.mjs)$/,
+    { unitFiles: ['lib/brand-marks.test.ts', 'lib/og-card-frame.test.ts', 'lib/v34/retained-shell.test.ts'] }),
   affectedGroup('file-intake', /^nextjs\/(?:lib\/workspace-intake(?:\.test)?\.ts|e2e\/upload-entry\.spec\.ts)$/,
     { unitFiles: ['lib/workspace-intake.test.ts'], browserFiles: ['e2e/upload-entry.spec.ts'] }),
   // Ordinary Home landing: the thirty exact paths above select ten direct suites and one browser suite, which runs only in
@@ -3881,6 +3899,10 @@ export const AFFECTED_GROUPS = Object.freeze([
       'lib/connector-page-integrity.test.ts', 'lib/connector-sync-page.test.ts', 'lib/connector-provider-isolation.test.ts', 'lib/connector-source-identity.test.ts',
       'lib/source-version-guard.test.ts', 'lib/connector-replay-world-currency-migration.test.ts'], database: true, databaseTests: ['supabase/tests/dropbox_source_reconciliation.sql'],
       databaseDependencies: DROPBOX_DATABASE_DEPENDENCIES }),
+  // WO-LF-2: the connection batch contract and the local-folder upload gate select their route suites.
+  affectedGroup('local-folder-lf2', /^nextjs\/lib\/(?:developer-contracts|local-folder-connection-gate)(?:\.test)?\.ts$/,
+    { unitFiles: ['lib/local-folder-connection-gate.test.ts', 'lib/developer-contracts.test.ts', 'lib/intake-approval-rollout-off.test.ts',
+      'lib/connection-source-inventory.test.ts'] }),
   // ops-backlog-sli-20261110: 2 exact paths select 3 direct suites and no browser suite.
   affectedGroup('ops-backlog-sli-20261110', new RegExp(`^nextjs/(?:${exactPathAlternation(OPS_BACKLOG_SLI_AFFECTED_PATHS)})$`),
     { unitFiles: OPS_BACKLOG_SLI_AFFECTED_UNIT_FILES }),
