@@ -3,6 +3,7 @@ import { authorizeFoundationRequest, revalidateFoundationAuthorization } from "@
 import { checkConnectorSourceAccessForViewer } from "@/lib/connector-source-access";
 import {
   customerDeletionReceipt,
+  deletionProgress,
   inventoryCustomerSource,
   readCustomerSourceDeletionStatus,
   readSourceLegalHoldState,
@@ -52,7 +53,12 @@ function deletionBody(code: string, status: CustomerSourceDeletionStatus) {
   }
   return {
     code,
-    deletion: { state: receipt.state, deletionId: status.deletionId, eligibleAt: status.eligibleAt },
+    deletion: {
+      state: receipt.state, deletionId: status.deletionId, eligibleAt: status.eligibleAt,
+      // "Deleting N of M" while objects remain; outside the signed payload.
+      ...(receipt.state === "source_objects_purged" || receipt.state === "scheduled"
+        ? {} : { progress: deletionProgress(status) }),
+    },
     receiptPayload,
     signature,
     ...(signature ? {} : { signatureCode: "EXPORT_SIGNER_NOT_CONFIGURED" }),

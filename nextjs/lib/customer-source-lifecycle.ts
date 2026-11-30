@@ -377,3 +377,19 @@ export function customerDeletionReceipt(status: CustomerSourceDeletionStatus) {
     },
   };
 }
+
+/**
+ * "Deleting N of M" for the owner: attested objects with a purge receipt over all attested objects.
+ * Null before the inventory is attested, where no honest M exists yet. It is read from the same
+ * rows the receipt is built from and is not part of the signed payload, so a source that was
+ * never batched produces the receipt it always did.
+ */
+export function deletionProgress(status: CustomerSourceDeletionStatus): { purged: number; total: number } | null {
+  if (status.inventoryManifestSha256 === null || status.artifactCount === null || !validCount(status.artifactCount)) {
+    return null;
+  }
+  return {
+    purged: status.objects.filter(object => object.receiptId !== null && validTimestamp(object.purgedAt)).length,
+    total: status.artifactCount,
+  };
+}
