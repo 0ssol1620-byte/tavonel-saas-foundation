@@ -13,6 +13,8 @@ import {
   primaryRemoteArtifact,
   recommendHost,
   shellQuote,
+  tomlKey,
+  tomlString,
   type Artifact,
   type BridgeLaunch,
   type HostId,
@@ -297,5 +299,159 @@ describe("copy rules", () => {
     const text = JSON.stringify(buildConnectPageModel({ bridge }));
     expect(text).not.toMatch(/\$\s?\d|USD|per month|\/mo|Starter|Personal plan|Team plan|Free trial/i);
     expect(text).not.toMatch(/not (customer|production) (results|evidence)|for illustration/i);
+  });
+});
+
+// --- injection: hostile text must stay inert in every output language ---------------------------------------------------
+
+const HOSTILE = [
+  "$(id)", "`id`", "a$(id)b", "${HOME}", "$HOME", "%PATH%", "%COMSPEC%", "$(Get-Date)", "$(Start-Process calc)", "@(1)",
+  "a;b", "a&b", "a|b", "a&&b", "a||b", "a>b", "a<b", "a b", "it's", 'say "hi"', "a\nb", "a\rb", "a\tb", "a\0b", "\u007f", "\u0085", "\u2028",
+  "\\", "C:\\Users\\x", "'; id; '", "\"; id; \"", "\u2018x\u2019", "\u201cx\u201d", "\uFF1B", "\u037E", "\uFF04\uFF08id\uFF09", "\u202Etxt", "\uD800", "\uDC00x",
+  "-rf", "--url=x", "~", "*", "?", "!", "#", "(", ")", "{a,b}", "", " ",
+];
+
+// Reads a command line the way bash and PowerShell read single quotes; any character left unquoted must be inert.
+function splitInert(line: string): string[] {
+  const words: string[] = [];
+  let cur = "";
+  let inWord = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i]!;
+    if (c === "'") {
+      const end = line.indexOf("'", i + 1);
+      if (end < 0) throw new Error("unterminated quote");
+      cur += line.slice(i + 1, end);
+      i = end;
+      inWord = true;
+    } else if (c === " ") {
+      if (inWord) words.push(cur);
+      cur = "";
+      inWord = false;
+    } else if (/[A-Za-z0-9_+=:./-]/.test(c)) {
+      cur += c;
+      inWord = true;
+    } else {
+      throw new Error(`unquoted dangerous character ${JSON.stringify(c)} in ${line}`);
+    }
+  }
+  if (inWord) words.push(cur);
+  return words;
+}
+
+describe("injection: server URL", () => {
+  const badUrls = [
+    "https://a$(id).example.com", "https://a`id`.example.com", "https://a.example.com;id", "https://a.example.com&x", "https://a.example.com|x",
+    "https://a.example.com/$(id)", "https://a.example.com/${HOME}", "https://a.example.com/%PATH%", "https://a.example.com/a'b", 'https://a.example.com/a"b',
+    "https://a.example.com/a b", "https://a.example.com/a\nb", "https://a.example.com/a\\b", "https://a.example.com/\u2018x", "https://ex\u0430mple.com/api/mcp",
+    "https://example.com\u2024evil.com", "https://example.com:99999999/x", "https://-bad.example.com", "https://a..b", "https://[::1]/x", "https://a.example.com/%0d%0a",
+    "https://u@a.example.com", "https://a.example.com/?q=1", "https://a.example.com/#f", "https://a.example.com?", "HTTPS://A.example.com", "https://", "https://a.example.com/\u0000",
+  ];
+  it.each(badUrls)("refuses %j", (bad) => {
+    expect(() => assertServerUrl(bad)).toThrow();
+    for (const host of HOST_IDS) expect(() => buildHostSetup(host, { serverUrl: bad })).toThrow();
+    expect(() => buildConnectPageModel({ serverUrl: bad })).toThrow();
+  });
+
+  it("keeps the default and ordinary hosts working", () => {
+    expect(assertServerUrl(TAVONEL_MCP_URL)).toBe(URL);
+    expect(assertServerUrl("https://mcp-1.example.co.uk:8443/api/v1_x/mcp")).toBe("https://mcp-1.example.co.uk:8443/api/v1_x/mcp");
+    for (const o of [{}, { serverUrl: "https://example.com/mcp" }]) for (const a of allArtifacts(o).filter((x) => x.format === "command")) expect(bodyOf(a)).not.toMatch(/[`$;|<>%"\n\r\0]/);
+  });
+
+  it("emits a safe serverUrl into every format: shell, TOML, JSON, deep link, steps", () => {
+    const serverUrl = "https://mcp-1.example.com:8443/a/b";
+    const remote = buildConnectPageModel({ serverUrl }).hosts.flatMap((h) => h.remote);
+    for (const a of remote) {
+      if (a.format === "command") expect(splitInert(a.body).length).toBeGreaterThan(2);
+      if (a.format === "command" && (a.id === "claude-code-add" || a.id === "codex-add")) expect(splitInert(a.body)).toContain(serverUrl);
+      if (a.format === "toml") expect(parseToml(a.body)["mcp_servers.tavonel"]).toEqual({ url: serverUrl });
+      if (a.format === "json") expect(JSON.parse(a.body)).toEqual({ mcpServers: { tavonel: { url: serverUrl } } });
+      if (a.format === "link" && a.id === "cursor-link") expect(JSON.parse(Buffer.from(new globalThis.URL(a.body).searchParams.get("config")!, "base64").toString("utf8"))).toEqual({ url: serverUrl });
+      if (a.format === "link" && a.id === "claude-connector-link") expect(new globalThis.URL(a.body).searchParams.get("connectorUrl")).toBe(serverUrl);
+      if (a.format === "steps") expect(a.steps.join("\n")).toContain(serverUrl);
+    }
+  });
+});
+
+describe("injection: every builder against hostile strings", () => {
+  it.each(HOSTILE)("shellQuote(%j) refuses or round-trips with nothing dangerous unquoted", (h) => {
+    let quoted: string;
+    try {
+      quoted = shellQuote(h);
+    } catch {
+      return; // refusing is safe
+    }
+    expect(splitInert(quoted)).toEqual([h]);
+  });
+
+  it.each(HOSTILE)("tomlString(%j) refuses or parses back to the same string", (h) => {
+    let out: string;
+    try {
+      out = tomlString(h);
+    } catch {
+      return;
+    }
+    expect(out).not.toMatch(/[\u0000-\u001f\u007f]/);
+    expect(JSON.parse(out)).toBe(h);
+    expect(out.slice(1, -1).replace(/\\(?:["\\bfnrt]|u[0-9A-F]{4})/g, "")).not.toMatch(/["\\]/);
+  });
+
+  it.each(HOSTILE)("tomlKey(%j) is a bare key or a quoted string", (h) => {
+    let key: string;
+    try {
+      key = tomlKey(h);
+    } catch {
+      return;
+    }
+    expect(/^[A-Za-z0-9_-]+$/.test(key) || (key.startsWith('"') && JSON.parse(key) === h)).toBe(true);
+  });
+
+  it.each(HOSTILE)("deep links carry %j only percent-encoded or base64", (h) => {
+    let cursor: string;
+    try {
+      cursor = cursorInstallLink(h, { command: h, args: [h] });
+    } catch {
+      expect(() => claudeConnectorLink(h, h)).toThrow(); // an unpaired surrogate cannot be percent-encoded: refused, not guessed
+      return;
+    }
+    expect(cursor.split("?")[1]).toMatch(/^name=[A-Za-z0-9%._~-]*&config=[A-Za-z0-9%=/]*$/);
+    expect(decodeURIComponent(/name=([^&]*)/.exec(cursor)![1]!)).toBe(h);
+    const claude = claudeConnectorLink(h, h);
+    expect(claude.split("?")[1]).toMatch(/^modal=add-custom-connector&connectorName=[A-Za-z0-9%._~-]*&connectorUrl=[A-Za-z0-9%._~-]*$/);
+  });
+
+  it.each(HOSTILE)("a bridge launch with %j either builds inert text everywhere or is refused", (h) => {
+    const launch: BridgeLaunch = { command: "python", args: [h, "stdio"] };
+    let model;
+    try {
+      model = buildConnectPageModel({ bridge: launch });
+    } catch {
+      return;
+    }
+    for (const a of model.hosts.flatMap((s) => s.local.artifacts)) {
+      if (a.format === "command") {
+        const head = a.body.startsWith("claude") ? ["claude", "mcp", "add", "--transport", "stdio"] : ["codex", "mcp", "add"];
+        expect(splitInert(a.body)).toEqual([...head, "tavonel-bridge", "--", "python", h, "stdio"]);
+      }
+      if (a.format === "toml") expect(parseToml(a.body)["mcp_servers.tavonel-bridge"]).toEqual({ command: "python", args: launch.args });
+      if (a.format === "json") expect(JSON.parse(a.body).mcpServers["tavonel-bridge"].args).toEqual(launch.args);
+    }
+  });
+
+  it("a hostile command or argument never leaves an unquoted metacharacter in any command", () => {
+    for (const h of HOSTILE) {
+      for (const launch of [{ command: h, args: ["stdio"] }, { command: "python", args: ["x", h] }]) {
+        let model;
+        try {
+          model = buildConnectPageModel({ bridge: launch });
+        } catch {
+          continue;
+        }
+        for (const a of model.hosts.flatMap((s) => [...s.remote, ...s.local.artifacts])) {
+          if (a.format === "command") expect(() => splitInert(a.body), `${a.id} ${JSON.stringify(h)}`).not.toThrow();
+        }
+      }
+    }
   });
 });

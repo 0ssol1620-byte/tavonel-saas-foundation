@@ -112,7 +112,7 @@ export interface BridgeLaunch {
 }
 
 export interface HostSetupOptions {
-  /** Defaults to {@link TAVONEL_MCP_URL}. Must be an https URL with no credentials, query or fragment. */
+  /** Defaults to {@link TAVONEL_MCP_URL}. Must be a plain https URL: ASCII host, optional port, no credentials, query or fragment (see {@link assertServerUrl}). */
   readonly serverUrl?: string;
   /** Pass only once the bridge is published in the channel; its absence means "not released". */
   readonly bridge?: BridgeLaunch;
@@ -137,41 +137,65 @@ const SRC = {
 
 // --- small helpers ----------------------------------------------------------------------------------------------------
 
+// Conservative on purpose: lowercase https, dotted ASCII host, optional port, a path of unreserved characters only. No userinfo,
+// query, fragment, whitespace, control or non-ASCII character can pass, so the URL is inert in every output language below.
+const SERVER_URL_RE = /^https:\/\/(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)*[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~-]*)*$/;
+
 export function assertServerUrl(url: string): string {
-  let parsed: URL;
+  const message = "serverUrl must be a plain https URL: letters, digits, hyphens and dots in the host, an optional port, no credentials, query or fragment";
+  if (!SERVER_URL_RE.test(url)) throw new Error(message);
+  let href: string;
   try {
-    parsed = new URL(url);
+    href = new URL(url).href;
   } catch {
-    throw new Error("serverUrl must be an absolute https URL");
+    throw new Error(message);
   }
-  if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.search || parsed.hash) {
-    throw new Error("serverUrl must be an https URL with no credentials, query or fragment");
-  }
-  return parsed.href;
+  if (!SERVER_URL_RE.test(href)) throw new Error(message);
+  return href;
 }
 
-/** Quote one argument so it means the same in bash, zsh and PowerShell: plain when safe, else single-quoted. */
+const UNPAIRED_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+// Controls and line separators, the quote lookalikes PowerShell reads as quotes (U+2018-201F), and the two characters cmd expands or toggles on.
+const UNQUOTABLE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u2018-\u201f'"%]/;
+
+/**
+ * Quote one argument for a command line a person pastes into bash, zsh or PowerShell: plain when every character is
+ * inert, else single-quoted (nothing expands inside single quotes in either). An argument that cannot be quoted without
+ * ambiguity is refused rather than guessed at.
+ */
 export function shellQuote(arg: string): string {
-  if (arg === "" || /[\0\r\n']/.test(arg)) throw new Error("argument cannot be quoted safely");
-  return /^[A-Za-z0-9_@%+=:,./-]+$/.test(arg) ? arg : `'${arg}'`;
+  if (arg === "" || UNQUOTABLE.test(arg) || UNPAIRED_SURROGATE.test(arg)) throw new Error("argument cannot be quoted safely");
+  return /^[A-Za-z0-9_+=:./-]+$/.test(arg) ? arg : `'${arg}'`;
 }
 
 const shellLine = (words: readonly string[]) => words.map(shellQuote).join(" ");
 
+/** Percent-encode everything but unreserved characters (encodeURIComponent leaves `!'()*` alone). */
+const urlEncode = (value: string) => encodeURIComponent(value).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+
 /** Base64 of the compact JSON, as the Cursor page describes; `+` is percent-encoded so a query parser cannot read it as a space. */
 export function cursorInstallLink(name: string, serverConfig: Record<string, unknown>): string {
   const b64 = Buffer.from(JSON.stringify(serverConfig), "utf8").toString("base64").replaceAll("+", "%2B");
-  return `cursor://anysphere.cursor-deeplink/mcp/install?name=${encodeURIComponent(name)}&config=${b64}`;
+  return `cursor://anysphere.cursor-deeplink/mcp/install?name=${urlEncode(name)}&config=${b64}`;
 }
 
 export function claudeConnectorLink(displayName: string, serverUrl: string): string {
-  return `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=${encodeURIComponent(displayName)}&connectorUrl=${encodeURIComponent(serverUrl)}`;
+  return `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=${urlEncode(displayName)}&connectorUrl=${urlEncode(serverUrl)}`;
 }
 
 const mcpServersJson = (name: string, entry: Record<string, unknown>) => JSON.stringify({ mcpServers: { [name]: entry } }, null, 2);
-const tomlString = (value: string) => JSON.stringify(value);
+
+const TOML_ESCAPES: Readonly<Record<string, string>> = { "\b": "\\b", "\t": "\\t", "\n": "\\n", "\f": "\\f", "\r": "\\r", '"': '\\"', "\\": "\\\\" };
+/** TOML basic string: escapes backslash, quote, every control character and DEL (JSON.stringify leaves DEL, which TOML forbids). */
+export function tomlString(value: string): string {
+  if (UNPAIRED_SURROGATE.test(value)) throw new Error("string cannot be written as TOML");
+  const body = value.replace(/[\u0000-\u001f\u007f"\\]/g, (c) => TOML_ESCAPES[c] ?? `\\u${c.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0")}`);
+  return `"${body}"`;
+}
+/** A TOML key: bare when it is only letters, digits, `_` and `-`, else a quoted key. */
+export const tomlKey = (key: string) => (/^[A-Za-z0-9_-]+$/.test(key) ? key : tomlString(key));
 const tomlStdio = (name: string, bridge: BridgeLaunch) =>
-  `[mcp_servers.${name}]\ncommand = ${tomlString(bridge.command)}\nargs = [${bridge.args.map(tomlString).join(", ")}]\n`;
+  `[mcp_servers.${tomlKey(name)}]\ncommand = ${tomlString(bridge.command)}\nargs = [${bridge.args.map(tomlString).join(", ")}]\n`;
 
 // --- capabilities -----------------------------------------------------------------------------------------------------
 
@@ -328,7 +352,7 @@ function remoteArtifacts(host: HostId, serverUrl: string): Artifact[] {
           label: "Add TAVONEL to Claude Code",
           verification: "verified",
           sources: [SRC.claudeCodeMcp],
-          body: `claude mcp add --transport http ${name} ${serverUrl}`,
+          body: shellLine(["claude", "mcp", "add", "--transport", "http", name, serverUrl]),
         },
         {
           ...base,
@@ -338,7 +362,7 @@ function remoteArtifacts(host: HostId, serverUrl: string): Artifact[] {
           verification: "verified",
           sources: [SRC.claudeCodeMcp],
           note: "Opens your browser. On a machine without one, add --no-browser to print the address instead. Inside Claude Code, /mcp does the same.",
-          body: `claude mcp login ${name}`,
+          body: shellLine(["claude", "mcp", "login", name]),
         },
       ];
     case "codex":
@@ -351,7 +375,7 @@ function remoteArtifacts(host: HostId, serverUrl: string): Artifact[] {
           verification: "verified",
           sources: [SRC.codexMcp],
           note: "The Codex page shows --url with another option in its example; the flag itself is documented.",
-          body: `codex mcp add ${name} --url ${serverUrl}`,
+          body: shellLine(["codex", "mcp", "add", name, "--url", serverUrl]),
         },
         {
           ...base,
@@ -361,7 +385,7 @@ function remoteArtifacts(host: HostId, serverUrl: string): Artifact[] {
           verification: "verified",
           sources: [SRC.codexMcp],
           note: "On a machine without a browser, add --no-browser.",
-          body: `codex mcp login ${name}`,
+          body: shellLine(["codex", "mcp", "login", name]),
         },
         {
           ...base,
@@ -371,7 +395,7 @@ function remoteArtifacts(host: HostId, serverUrl: string): Artifact[] {
           verification: "verified",
           sources: [SRC.codexMcp],
           fileHint: "~/.codex/config.toml",
-          body: `[mcp_servers.${name}]\nurl = ${tomlString(serverUrl)}\n`,
+          body: `[mcp_servers.${tomlKey(name)}]\nurl = ${tomlString(serverUrl)}\n`,
         },
       ];
     case "cursor":
@@ -460,7 +484,7 @@ function localSetup(host: HostId, bridge: BridgeLaunch | undefined): LocalFilesS
           label: "Add the local bridge to Claude Code",
           verification: "verified",
           sources: [SRC.claudeCodeMcp],
-          body: `claude mcp add --transport stdio ${bridgeName} -- ${shellLine([bridge.command, ...bridge.args])}`,
+          body: shellLine(["claude", "mcp", "add", "--transport", "stdio", bridgeName, "--", bridge.command, ...bridge.args]),
         },
       ];
       break;
@@ -473,7 +497,7 @@ function localSetup(host: HostId, bridge: BridgeLaunch | undefined): LocalFilesS
           label: "Add the local bridge to Codex",
           verification: "verified",
           sources: [SRC.codexMcp],
-          body: `codex mcp add ${bridgeName} -- ${shellLine([bridge.command, ...bridge.args])}`,
+          body: shellLine(["codex", "mcp", "add", bridgeName, "--", bridge.command, ...bridge.args]),
         },
         {
           ...base,
