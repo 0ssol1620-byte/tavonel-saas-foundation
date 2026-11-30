@@ -222,3 +222,38 @@ describe("naming and the tools nothing backs (R10, R11)", () => {
     void DOC_A;
   });
 });
+
+describe("the runtime wiring (D10)", () => {
+  it("exports no way to replace the runtime: the test injector lives in the testkit", async () => {
+    const mod = await import("./workflow-mcp-runtime");
+    expect(Object.keys(mod).filter((name) => /ForTests|override|inject|configure/i.test(name))).toEqual([]);
+  });
+
+  it("ignores an injected runtime when NODE_ENV is production (and is unavailable without the secret and the database)", async () => {
+    const { getWorkflowMcpRuntime } = await import("./workflow-mcp-runtime");
+    expect("unavailable" in getWorkflowMcpRuntime()).toBe(false); // injected by the beforeEach, honoured under test
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("TAVONEL_REMOTE_MCP_SIGNING_SECRET", "");
+    expect(getWorkflowMcpRuntime()).toEqual({ unavailable: "WORKFLOW_SIGNING_KEY_NOT_CONFIGURED" });
+    vi.stubEnv("TAVONEL_REMOTE_MCP_SIGNING_SECRET", "s".repeat(40));
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
+    expect(getWorkflowMcpRuntime()).toEqual({ unavailable: "WORKFLOW_STATE_STORE_NOT_CONFIGURED" });
+  });
+
+  it("derives its sealing key from the read-only secret: deterministic, 32 bytes, and not the secret's own key", async () => {
+    const { workflowSealingKey } = await import("./workflow-mcp-runtime");
+    const { remoteMcpSealingKey } = await import("./remote-mcp");
+    const root = remoteMcpSealingKey({ TAVONEL_REMOTE_MCP_SIGNING_SECRET: "k".repeat(40) })!;
+    const derived = workflowSealingKey(root);
+    expect(derived).toHaveLength(32);
+    expect(derived.equals(root)).toBe(false);
+    expect(workflowSealingKey(root).equals(derived)).toBe(true);
+    expect(workflowSealingKey(remoteMcpSealingKey({ TAVONEL_REMOTE_MCP_SIGNING_SECRET: "j".repeat(40) })!).equals(derived)).toBe(false);
+    // so a client the read-only issuer registered is no client here
+    const { registerClient, openClient } = await import("./remote-mcp");
+    const foreign = registerClient({ redirect_uris: ["https://client.example/cb"] }, root);
+    if (!foreign.ok) throw new Error("fixture");
+    expect(openClient(foreign.registration.client_id, root)).not.toBeNull();
+    expect(openClient(foreign.registration.client_id, derived)).toBeNull();
+  });
+});
