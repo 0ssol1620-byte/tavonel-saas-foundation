@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import type { PGlite } from "@electric-sql/pglite";
 import { createSqlLedger } from "./compile-job-ledger-sql";
 import {
-  ACTOR, Crasher, LEDGER_TABLES, MIGRATION_DOWN, MIGRATION_UP, applyDown, applyUp, crashingLedger, doc, makeWorld, openDb, pgliteRpc, resetLedger, sqlWorldLedger,
+  ACTOR, Crasher, LEDGER_TABLES, MIGRATION_DOWN, MIGRATION_UP, applyDown, applyUp, crashingLedger, doc, makeWorld, openDb, pgliteRpc, resetLedger, sqlSnapshot, sqlWorldLedger,
 } from "./compile-job-ledger-sql-testkit";
 import { createJobAuthority } from "./compile-job-v35";
 
@@ -214,14 +214,17 @@ describe("units: cap checks the database repeats", () => {
   });
 });
 
-describe("the gate", () => {
-  it("is one row that only counts up by one, and is never deleted", async () => {
-    const v = Number((await rows("select version::int as v from public.foundation_job_ledger_gate"))[0]!.v);
-    await refuses(`update public.foundation_job_ledger_gate set version = ${v + 5}`, "JOB_LEDGER_GATE_ONLY_COUNTS_UP");
-    await refuses(`update public.foundation_job_ledger_gate set version = ${v}`, "JOB_LEDGER_GATE_ONLY_COUNTS_UP");
-    await refuses("delete from public.foundation_job_ledger_gate", "JOB_LEDGER_GATE_PERMANENT");
-    await refuses("insert into public.foundation_job_ledger_gate (id) values (2)", { code: "23514" });
-    await db.query(`update public.foundation_job_ledger_gate set version = ${v + 1}`);
+describe("row versions: what the apply function validates", () => {
+  it("every update of an intent or an approval bumps row_version by exactly one, whatever the writer says", async () => {
+    await oneJob();
+    const before = (await rows("select row_version::int as v from public.foundation_job_intents"))[0]!.v as number;
+    const approvalBefore = (await rows("select row_version::int as v from public.foundation_job_approvals"))[0]!.v as number;
+    await db.query("update public.foundation_job_intents set row_version = 999, step = 'queued'");
+    expect((await rows("select row_version::int as v from public.foundation_job_intents"))[0]!.v).toBe(before + 1);
+    await db.query("update public.foundation_job_intents set row_version = 0");
+    expect((await rows("select row_version::int as v from public.foundation_job_intents"))[0]!.v).toBe(before + 2);
+    await db.query("update public.foundation_job_approvals set row_version = 500");
+    expect((await rows("select row_version::int as v from public.foundation_job_approvals"))[0]!.v).toBe(approvalBefore + 1);
   });
 });
 
@@ -278,7 +281,7 @@ describe("access: RLS on, no policy, no client privilege", () => {
       from pg_proc p cross join pg_roles r where p.pronamespace = 'public'::regnamespace and r.rolname in ('anon', 'authenticated', 'service_role') and p.proname like '%foundation_job%'
         and p.proname not like 'foundation_job_logical_key' order by 1, 2`);
     for (const row of exec) {
-      const callable = ["load_foundation_job_ledger", "apply_foundation_job_ledger", "record_foundation_job_tombstone", "foundation_job_tombstoned"].includes(String(row.fn));
+      const callable = ["load_foundation_job_ledger_rows", "apply_foundation_job_ledger", "record_foundation_job_tombstone", "foundation_job_tombstoned"].includes(String(row.fn));
       expect(row.can, `${row.fn} for ${row.role}`).toBe(callable && row.role === "service_role");
     }
     expect(exec.length).toBeGreaterThan(20);
@@ -286,27 +289,213 @@ describe("access: RLS on, no policy, no client privilege", () => {
 
   it("the functions that touch data are security definer with a pinned search_path", async () => {
     const defs = await rows(`select proname, prosecdef, proconfig::text as cfg from pg_proc where pronamespace = 'public'::regnamespace and proname in
-      ('load_foundation_job_ledger', 'apply_foundation_job_ledger', 'record_foundation_job_tombstone', 'foundation_job_tombstoned')`);
+      ('load_foundation_job_ledger_rows', 'apply_foundation_job_ledger', 'record_foundation_job_tombstone', 'foundation_job_tombstoned')`);
     expect(defs).toHaveLength(4);
     for (const d of defs) { expect(d.prosecdef).toBe(true); expect(String(d.cfg)).toContain("search_path"); }
   });
 });
 
-describe("the apply function takes the gate lock before it compares the version", () => {
-  // PGlite serves a single connection, so the lock's effect between two sessions cannot be observed here. This pins the text
-  // that produces it: the gate row is read FOR UPDATE, before the CAS, in the same function that does the writes.
-  it("selects the gate row FOR UPDATE, then compares the version, before any write", () => {
+describe("the apply function locks every row it was told was read, before any write", () => {
+  // PGlite serves a single connection, so the lock's effect between two sessions cannot be observed here (the optional real-PostgreSQL
+  // suite does that). This pins the text that produces it: the read rows are taken FOR UPDATE with their row_version, in one order,
+  // before the first write, in the same function that does the writes.
+  it("selects approvals then intents FOR UPDATE with a row_version predicate, then writes", () => {
     const sql = readFileSync(MIGRATION_UP, "utf8");
     const body = sql.slice(sql.indexOf("create or replace function public.apply_foundation_job_ledger"), sql.indexOf("-- ---- tombstones: record once"));
-    const lock = body.search(/from public\.foundation_job_ledger_gate g where g\.id = 1 for update/);
-    const compare = body.search(/v_version is distinct from p_expected_version/);
+    const lockApprovals = body.search(/from public\.foundation_job_approvals a\s+where a\.token_hash = e ->> 'key' and a\.row_version = \(e ->> 'version'\)::bigint for update/);
+    const lockIntents = body.search(/from public\.foundation_job_intents i\s+where i\.logical_key = e ->> 'key' and i\.row_version = \(e ->> 'version'\)::bigint for update/);
     const firstWrite = body.search(/\binsert into\b/);
-    expect(lock).toBeGreaterThan(-1);
-    expect(compare).toBeGreaterThan(lock);
-    expect(firstWrite).toBeGreaterThan(compare);
-    expect(body).toContain("raise exception 'LEDGER_STALE' using errcode = '40001'");
+    expect(lockApprovals).toBeGreaterThan(-1);
+    expect(lockIntents).toBeGreaterThan(lockApprovals);
+    expect(firstWrite).toBeGreaterThan(lockIntents);
+    expect(body.match(/order by t\.value ->> 'key'/g)).toHaveLength(2); // one fixed order, so two calls never deadlock
+    expect(body.match(/raise exception 'LEDGER_STALE' using errcode = '40001'/g)).toHaveLength(2);
     expect(body).toContain("update public.foundation_job_approvals set state = 'consumed'");
     expect(body).toMatch(/where token_hash = e ->> 'tokenHash' and state = 'issued'/);
+    expect(body).not.toMatch(/foundation_job_ledger_gate/);
+  });
+
+  it("there is no whole-ledger read: the load function only probes the keys it is given", () => {
+    const sql = readFileSync(MIGRATION_UP, "utf8");
+    const body = sql.slice(sql.indexOf("create or replace function public.load_foundation_job_ledger_rows"), sql.indexOf("-- ---- write: one call"));
+    expect(sql).not.toMatch(/function public\.load_foundation_job_ledger\(/);
+    // every table read in the load function sits under a predicate on the request
+    for (const table of ["foundation_job_approvals a", "foundation_job_ledger_entries e", "foundation_job_client_keys k"]) {
+      for (const read of body.split(`from public.${table}`).slice(1)) expect(read.slice(0, 400), table).toMatch(/\b(where|on)\b/);
+    }
+    expect(body.match(/p_request -> '(approvals|intents|jobs|clientKeys|pinPrincipals)'/g)).toHaveLength(6); // one probe list per key kind (intents twice: by key, and by job minus those by key), nothing else is read
+  });
+});
+
+const HEX = (c: string, n = 64) => c.repeat(n);
+const BAD_DIGESTS = [
+  `sha256:${HEX("a", 63)}`, `sha256:${HEX("a", 65)}`, `sha256:${HEX("A")}`, HEX("a"), `sha256:${HEX("a", 63)}g`, `sha256:${HEX("a")}\n`, `xsha256:${HEX("a")}`, "sha256:", "", `sha256:${HEX("a", 63)}.`,
+];
+
+describe("every digest column holds the sha256 shape (not only the ones a test happened to name)", () => {
+  const DIGEST_COLUMNS = [
+    ["foundation_job_approvals", "binding_digest"], ["foundation_job_approvals", "consumed_by"], ["foundation_job_approvals", "token_hash"],
+    ["foundation_job_intents", "logical_key"], ["foundation_job_intents", "request_digest"], ["foundation_job_intents", "candidate_digest"],
+    ["foundation_job_client_keys", "scoped_key"], ["foundation_job_client_keys", "request_digest"], ["foundation_job_tombstones", "ref_hash"],
+  ] as const;
+
+  it("the catalog carries a hex-64 check on each of them", async () => {
+    for (const [tableName, column] of DIGEST_COLUMNS) {
+      const checks = (await rows(`select pg_get_constraintdef(c.oid) as def from pg_constraint c join pg_attribute a on a.attrelid = c.conrelid and a.attnum = any (c.conkey)
+        where c.contype = 'c' and c.conrelid = 'public.${tableName}'::regclass and a.attname = '${column}'`)).map((r) => String(r.def));
+      expect(checks.some((def) => /\{64\}/.test(def) && /a-f0-9/.test(def)), `${tableName}.${column}: ${checks.join(" | ")}`).toBe(true);
+    }
+  });
+
+  it("request_digest and binding_digest refuse every near-miss at the database", async () => {
+    const { w } = await oneJob();
+    const approval = (await rows("select * from public.foundation_job_approvals"))[0]!;
+    for (const bad of BAD_DIGESTS) {
+      await expect(db.query(`insert into public.foundation_job_approvals (token_hash, approval_id, workspace_key, actor, binding, binding_digest)
+        values ('${HEX("5")}', 'apid_badbinding', 'pilot-alpha', '${ACTOR}', $1::jsonb, $2)`, [JSON.stringify(approval.binding), bad]), `binding_digest ${JSON.stringify(bad)}`).rejects.toMatchObject({ code: "23514" });
+    }
+    await db.query(`insert into public.foundation_job_approvals (token_hash, approval_id, workspace_key, actor, binding, binding_digest)
+      values ('${HEX("6")}', 'apid_goodbinding', 'pilot-alpha', '${ACTOR}', $1::jsonb, $2)`, [JSON.stringify(approval.binding), `sha256:${HEX("c")}`]);
+    const intent = (await rows("select * from public.foundation_job_intents"))[0]!;
+    for (const bad of BAD_DIGESTS) {
+      const logical = (await db.query<{ k: string }>("select public.foundation_job_logical_key($1, 'create_job_from_approved_plan', $2) as k", [ACTOR, bad])).rows[0]!.k;
+      await expect(db.query(`insert into public.foundation_job_intents (logical_key, principal, request_digest, approval_token_hash, binding, workspace_key, document_ids, accepted_units, cap_units, authorization_revision, connector_viewer_enabled)
+        values ($1, $2, $3, '${HEX("6")}', $4::jsonb, $5, $6::text[], $7, $8, 3, false)`,
+      [logical, ACTOR, bad, JSON.stringify(intent.binding), intent.workspace_key, intent.document_ids, intent.accepted_units, intent.cap_units]), `request_digest ${JSON.stringify(bad)}`).rejects.toMatchObject({ code: "23514" });
+    }
+    expect(w.token).toBeTruthy();
+  });
+
+  it("every other digest column refuses the near-misses too", async () => {
+    await oneJob();
+    const key = (await rows("select scoped_key from public.foundation_job_client_keys"))[0]!.scoped_key as string;
+    for (const bad of BAD_DIGESTS) {
+      await expect(db.query("update public.foundation_job_intents set candidate_digest = $1", [bad]), `candidate ${JSON.stringify(bad)}`).rejects.toMatchObject({ code: "23514" });
+      await expect(db.query("insert into public.foundation_job_client_keys (scoped_key, principal, request_digest) values ($1, 'p', $2)", [bad, `sha256:${HEX("b")}`])).rejects.toMatchObject({ code: "23514" });
+      await expect(db.query("insert into public.foundation_job_client_keys (scoped_key, principal, request_digest) values ($1, 'p', $2)", [`sha256:${HEX("d")}`, bad])).rejects.toMatchObject({ code: "23514" });
+      await expect(db.query("select public.record_foundation_job_tombstone('token_jti', $1, null, 'TOKEN_REVOKED')", [bad])).rejects.toMatchObject({ code: "23514" });
+    }
+    expect(key).toMatch(/^sha256:/);
+  });
+});
+
+describe("what an intent points at never changes", () => {
+  it("the approval link of an intent cannot be re-pointed, and neither can an approval's consumer", async () => {
+    await oneJob();
+    const approval = (await rows("select * from public.foundation_job_approvals"))[0]!;
+    await db.query(`insert into public.foundation_job_approvals (token_hash, approval_id, workspace_key, actor, binding, binding_digest)
+      values ('${HEX("7")}', 'apid_second7777', 'pilot-alpha', '${ACTOR}', $1::jsonb, 'sha256:${HEX("c")}')`, [JSON.stringify(approval.binding)]);
+    await refuses(`update public.foundation_job_intents set approval_token_hash = '${HEX("7")}'`, "JOB_INTENT_IMMUTABLE");
+    await refuses(`update public.foundation_job_intents set approval_token_hash = '${HEX("8")}'`, "JOB_INTENT_IMMUTABLE"); // not even to something that does not exist
+    await refuses(`update public.foundation_job_approvals set consumed_by = null`, "JOB_APPROVAL_ALREADY_CONSUMED");
+    await refuses(`update public.foundation_job_approvals set token_hash = '${HEX("9")}' where token_hash = '${HEX("7")}'`, "JOB_APPROVAL_IMMUTABLE");
+    expect((await rows("select approval_token_hash from public.foundation_job_intents"))[0]!.approval_token_hash).toBe(approval.token_hash);
+  });
+});
+
+describe("each tenant defence works ALONE (the others are switched off in a scratch database)", () => {
+  const BOB = "22222222-2222-4222-8222-222222222222";
+  async function scratch() {
+    const other = await openDb();
+    await applyUp(other);
+    const w = await makeWorld(await sqlWorldLedger(other));
+    await createJobAuthority({ ledger: createSqlLedger(pgliteRpc(other)), store: w.store.port(new Crasher()), authority: w.authority.port(new Crasher()), now: () => w.clock.nowMs }).createJobFromApprovedPlan(w.request());
+    // a second approval of Alice's, still issued, that the forged rows try to use
+    const a = (await other.query<Record<string, unknown>>("select * from public.foundation_job_approvals")).rows[0]!;
+    await other.query(`insert into public.foundation_job_approvals (token_hash, approval_id, workspace_key, actor, binding, binding_digest)
+      values ('${HEX("4")}', 'apid_forgery4444', 'pilot-alpha', '${ACTOR}', $1::jsonb, 'sha256:${HEX("c")}')`, [JSON.stringify(a.binding)]);
+    const i = (await other.query<Record<string, unknown>>("select * from public.foundation_job_intents")).rows[0]!;
+    const digest = `sha256:${HEX("e")}`;
+    const key = (principal: string) => other.query<{ k: string }>("select public.foundation_job_logical_key($1, 'create_job_from_approved_plan', $2) as k", [principal, digest]).then((r) => r.rows[0]!.k);
+    const forge = async (principal: string, workspace = "pilot-alpha") => other.query(`insert into public.foundation_job_intents (logical_key, principal, request_digest, approval_token_hash, binding, workspace_key, document_ids, accepted_units, cap_units, authorization_revision, connector_viewer_enabled)
+      values ($1, $2, $3, '${HEX("4")}', $4::jsonb, $5, $6::text[], $7, $8, 3, false)`, [await key(principal), principal, digest, JSON.stringify(i.binding), workspace, i.document_ids, i.accepted_units, i.cap_units]);
+    return { other, forge, key };
+  }
+
+  it("the intent-insert guard alone refuses another principal's or workspace's use of an approval", async () => {
+    const { other, forge } = await scratch();
+    try {
+      await other.exec("alter table public.foundation_job_intents drop constraint foundation_job_intents_binding_matches");
+      await expect(forge(BOB)).rejects.toMatchObject({ message: expect.stringContaining("JOB_INTENT_APPROVAL_MISMATCH") });
+      await expect(forge(ACTOR, "pilot-beta")).rejects.toMatchObject({ message: expect.stringContaining("JOB_INTENT_APPROVAL_MISMATCH") });
+    } finally { await other.close(); }
+  });
+
+  it("the intent binding check alone refuses it too", async () => {
+    const { other, forge } = await scratch();
+    try {
+      await other.exec("alter table public.foundation_job_intents disable trigger foundation_job_intents_guard");
+      await expect(forge(BOB)).rejects.toMatchObject({ code: "23514", message: expect.stringContaining("foundation_job_intents_binding_matches") });
+      await expect(forge(ACTOR, "pilot-beta")).rejects.toMatchObject({ code: "23514", message: expect.stringContaining("foundation_job_intents_binding_matches") });
+    } finally { await other.close(); }
+  });
+
+  it("the approval consume guard alone refuses to spend an approval for another person's or workspace's job", async () => {
+    const { other, forge, key } = await scratch();
+    try {
+      await other.exec("alter table public.foundation_job_intents disable trigger foundation_job_intents_guard; alter table public.foundation_job_intents drop constraint foundation_job_intents_binding_matches");
+      await forge(BOB);
+      await expect(other.query("update public.foundation_job_approvals set state = 'consumed', consumed_by = $1 where token_hash = $2", [await key(BOB), HEX("4")]))
+        .rejects.toMatchObject({ message: expect.stringContaining("JOB_APPROVAL_CONSUMER_MISMATCH") });
+    } finally { await other.close(); }
+  });
+
+  it("the approval binding check alone refuses an approval whose actor or workspace disagrees with its own binding", async () => {
+    const { other } = await scratch();
+    try {
+      const a = (await other.query<Record<string, unknown>>("select * from public.foundation_job_approvals limit 1")).rows[0]!;
+      for (const [workspace, actor] of [["pilot-beta", ACTOR], ["pilot-alpha", BOB]] as const) {
+        await expect(other.query(`insert into public.foundation_job_approvals (token_hash, approval_id, workspace_key, actor, binding, binding_digest)
+          values ('${HEX("3")}', 'apid_mismatch333', $1, $2, $3::jsonb, 'sha256:${HEX("c")}')`, [workspace, actor, JSON.stringify(a.binding)])).rejects.toMatchObject({ code: "23514" });
+      }
+    } finally { await other.close(); }
+  });
+});
+
+describe("client key pins: tied is maintained by the database", () => {
+  it("a pin made before its job is tied when the job appears; a pin made after is born tied; an untied pin is the only kind that can go", async () => {
+    const w = await makeWorld(await sqlWorldLedger(db));
+    const key = (suffix: string) => `sha256:${HEX(suffix)}`;
+    const before = key("1");
+    await db.query("insert into public.foundation_job_client_keys (scoped_key, principal, request_digest) values ($1, $2, $3)", [before, ACTOR, key("2")]);
+    expect((await rows(`select tied from public.foundation_job_client_keys where scoped_key = '${before}'`))[0]!.tied).toBe(false);
+    const c = createJobAuthority({ ledger: crashingLedger(createSqlLedger(pgliteRpc(db)), new Crasher()), store: w.store.port(new Crasher()), authority: w.authority.port(new Crasher()), now: () => w.clock.nowMs });
+    await c.createJobFromApprovedPlan(w.request());
+    const requestDigest = (await rows("select request_digest from public.foundation_job_intents"))[0]!.request_digest as string;
+    expect((await rows("select tied from public.foundation_job_client_keys where scoped_key <> $1".replace("$1", `'${before}'`)))[0]!.tied).toBe(true); // the creation's own pin
+    await db.query("insert into public.foundation_job_client_keys (scoped_key, principal, request_digest) values ($1, $2, $3)", [key("3"), ACTOR, requestDigest]);
+    expect((await rows(`select tied from public.foundation_job_client_keys where scoped_key = '${key("3")}'`))[0]!.tied).toBe(true);
+    await db.query("update public.foundation_job_client_keys set tied = true where scoped_key = $1", [before]);
+    await refuses(`update public.foundation_job_client_keys set tied = false where scoped_key = '${before}'`, "JOB_CLIENT_KEY_PIN_FIXED");
+    await refuses(`delete from public.foundation_job_client_keys where scoped_key = '${key("3")}'`, "JOB_CLIENT_KEY_TIED_TO_JOB");
+    await db.query("insert into public.foundation_job_client_keys (scoped_key, principal, request_digest) values ($1, $2, $3)", [key("4"), ACTOR, key("5")]);
+    await db.query(`delete from public.foundation_job_client_keys where scoped_key = '${key("4")}'`);
+  });
+});
+
+describe("hosted-Supabase style defaults do not leak into the ledger", () => {
+  it("with default privileges that grant everything to service_role (as hosted Supabase does), the tables stay closed and only the four functions open", async () => {
+    const hosted = await openDb();
+    try {
+      await hosted.exec(`alter default privileges in schema public grant all on tables to service_role, anon, authenticated;
+        alter default privileges in schema public grant all on functions to service_role, anon, authenticated;`);
+      await applyUp(hosted);
+      const grants = (await hosted.query(`select grantee, table_name, privilege_type from information_schema.role_table_grants
+        where table_name like 'foundation_job_%' and grantee in ('anon', 'authenticated', 'service_role', 'PUBLIC')`)).rows;
+      expect(grants).toEqual([]);
+      const open = (await hosted.query<{ proname: string; role: string }>(`select p.proname, r.rolname as role from pg_proc p cross join pg_roles r
+        where p.pronamespace = 'public'::regnamespace and p.proname like '%foundation_job%' and r.rolname in ('anon', 'authenticated', 'service_role')
+          and has_function_privilege(r.oid, p.oid, 'execute') order by 1, 2`)).rows;
+      expect(open.map((r) => `${r.proname}:${r.role}`)).toEqual([
+        "apply_foundation_job_ledger:service_role", "foundation_job_tombstoned:service_role", "load_foundation_job_ledger_rows:service_role", "record_foundation_job_tombstone:service_role",
+      ]);
+    } finally { await hosted.close(); }
+  });
+
+  it("every function pins an empty search_path", async () => {
+    const fns = await rows(`select proname, proconfig::text as cfg from pg_proc where pronamespace = 'public'::regnamespace and proname like '%foundation_job%'`);
+    expect(fns.length).toBe(13);
+    for (const f of fns) expect(String(f.cfg).split(String.fromCharCode(92)).join(""), String(f.proname)).toContain('search_path=""');
   });
 });
 
@@ -315,12 +504,11 @@ describe("migration: up, down, up; re-application", () => {
     const { c, jobId } = await oneJob({ quote: 30, cap: 35 });
     await c.beginUnit({ jobId, unitId: "u0", maxUnits: 5 });
     const before = await fingerprint(db);
-    const data = JSON.stringify(await pgliteRpc(db).load());
+    const data = JSON.stringify(await sqlSnapshot(db));
     await applyUp(db);
     await applyUp(db);
     expect(await fingerprint(db)).toBe(before);
-    expect(JSON.stringify(await pgliteRpc(db).load())).toBe(data);
-    expect((await rows("select count(*)::int as n from public.foundation_job_ledger_gate"))[0]!.n).toBe(1);
+    expect(JSON.stringify(await sqlSnapshot(db))).toBe(data);
   });
 
   it("down refuses while any ledger row exists and changes nothing", async () => {
@@ -363,7 +551,7 @@ describe("migration: up, down, up; re-application", () => {
       ...[...up.matchAll(/create or replace function public\.([a-z_]+)/g)].map((m) => `function ${m[1]}`),
     ].sort();
     const dropped = [...down.matchAll(/drop\s+(table|function)\s+public\.([a-z_]+)/g)].map((m) => `${m[1]} ${m[2]}`).sort();
-    expect(created.length).toBe(19);
+    expect(created.length).toBe(18);
     expect(dropped).toEqual(created);
     expect(down).not.toMatch(/drops+w+s+if exists/i); // a missing object stops the rollback
   });

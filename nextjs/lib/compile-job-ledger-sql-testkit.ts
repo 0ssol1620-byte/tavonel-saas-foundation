@@ -8,7 +8,7 @@ import {
   createJobAuthority, createMemoryLedger, storeApproval,
 } from "./compile-job-v35";
 import { COMPILE_STATES, type CompileJob, type CompileState, compileIdempotencyKey } from "./compile-job-store";
-import { type LedgerRpc, type TombstoneRpc, createSqlLedger, hydrate } from "./compile-job-ledger-sql";
+import { type LedgerRpc, type LoadedRows, type TombstoneRpc, createSqlLedger } from "./compile-job-ledger-sql";
 import { canonical } from "./native-world-reduction-contract";
 import { checkEventStream } from "./compile-job-v35-state";
 
@@ -26,35 +26,44 @@ import { checkEventStream } from "./compile-job-v35-state";
 
 export const MIGRATION_UP = resolve(import.meta.dirname, "../../supabase/migrations/20261130100000_v35_job_ledger.sql");
 export const MIGRATION_DOWN = resolve(import.meta.dirname, "../../supabase/drafts/rollback-20261130100000-v35-job-ledger.sql");
-export const LEDGER_TABLES = ["foundation_job_approvals", "foundation_job_intents", "foundation_job_client_keys", "foundation_job_ledger_entries", "foundation_job_tombstones", "foundation_job_ledger_gate"] as const;
+export const LEDGER_TABLES = ["foundation_job_approvals", "foundation_job_intents", "foundation_job_client_keys", "foundation_job_ledger_entries", "foundation_job_tombstones"] as const;
+
+/** What the SQL helpers need from a database: PGlite satisfies it; so does the psql session of the optional real-PostgreSQL suite. */
+export type Sql = { query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<{ rows: T[] }>; exec(sql: string): Promise<unknown> };
 
 /** psql meta-commands (`\set ...`) are not SQL; the file is otherwise sent as written. */
 export const sqlOf = (file: string, edit: (sql: string) => string = (sql) => sql): string =>
   edit(readFileSync(file, "utf8")).split(/\r?\n/).filter((line) => !line.startsWith("\\")).join("\n");
 
+export const ROLES_SQL = `
+    do $$ begin
+      if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon nologin; end if;
+      if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated nologin; end if;
+      if not exists (select 1 from pg_roles where rolname = 'service_role') then create role service_role nologin bypassrls; end if;
+    end $$;
+    grant usage on schema public to anon, authenticated, service_role;`;
+
 export async function openDb(): Promise<PGlite> {
   const db = new PGlite();
-  await db.exec(`
-    create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
-    grant usage on schema public to anon, authenticated, service_role;`);
+  await db.exec(ROLES_SQL);
   return db;
 }
 /** The files open their own transaction; when a statement fails the transaction is left aborted, so close it before the next call. */
-const run = async (db: PGlite, sql: string) => { try { return await db.exec(sql); } catch (error) { await db.exec("rollback").catch(() => undefined); throw error; } };
-export const applyUp = (db: PGlite, edit?: (sql: string) => string) => run(db, sqlOf(MIGRATION_UP, edit));
-export const applyDown = (db: PGlite) => run(db, sqlOf(MIGRATION_DOWN));
+const run = async (db: Sql, sql: string) => { try { return await db.exec(sql); } catch (error) { await db.exec("rollback").catch(() => undefined); throw error; } };
+export const applyUp = (db: Sql, edit?: (sql: string) => string) => run(db, sqlOf(MIGRATION_UP, edit));
+export const applyDown = (db: Sql) => run(db, sqlOf(MIGRATION_DOWN));
 
 /** Remove every row and restart the counters. TRUNCATE does not fire the append-only row triggers; this is a test-only reset. */
-export async function resetLedger(db: PGlite) {
+export async function resetLedger(db: Sql) {
   await db.exec(`truncate public.foundation_job_ledger_entries, public.foundation_job_client_keys, public.foundation_job_tombstones,
-    public.foundation_job_approvals, public.foundation_job_intents, public.foundation_job_ledger_gate restart identity;
-    insert into public.foundation_job_ledger_gate (id) values (1);`);
+    public.foundation_job_approvals, public.foundation_job_intents restart identity;`);
 }
 
-export const pgliteRpc = (db: PGlite): LedgerRpc & TombstoneRpc => ({
-  async load() { return (await db.query<{ r: unknown }>("select public.load_foundation_job_ledger() as r")).rows[0]!.r; },
-  async apply(expectedVersion, diff) {
-    return (await db.query<{ r: unknown }>("select public.apply_foundation_job_ledger($1::bigint, $2::jsonb) as r", [expectedVersion, JSON.stringify(diff)])).rows[0]!.r;
+/** The two ledger RPCs and the two tombstone RPCs, over any SQL connection. */
+export const sqlRpc = (db: Sql): LedgerRpc & TombstoneRpc => ({
+  async load(request) { return (await db.query<{ r: LoadedRows }>("select public.load_foundation_job_ledger_rows($1::jsonb) as r", [JSON.stringify(request)])).rows[0]!.r; },
+  async apply(reads, diff) {
+    return (await db.query<{ r: unknown }>("select public.apply_foundation_job_ledger($1::jsonb, $2::jsonb) as r", [JSON.stringify(reads), JSON.stringify(diff)])).rows[0]!.r;
   },
   async record(kind, refHash, workspaceKey, reason) {
     return (await db.query<{ r: boolean }>("select public.record_foundation_job_tombstone($1, $2, $3, $4) as r", [kind, refHash, workspaceKey, reason])).rows[0]!.r;
@@ -63,8 +72,28 @@ export const pgliteRpc = (db: PGlite): LedgerRpc & TombstoneRpc => ({
     return (await db.query<{ r: boolean }>("select public.foundation_job_tombstoned($1, $2) as r", [kind, refHash])).rows[0]!.r;
   },
 });
+export const pgliteRpc = (db: PGlite) => sqlRpc(db);
 
-export const sqlSnapshot = async (db: PGlite): Promise<LedgerState> => hydrate(await pgliteRpc(db).load() as never);
+/** The WHOLE ledger, read straight from the tables (superuser, test only; nothing in the product does this). Independent of the load function. */
+export async function sqlSnapshot(db: Sql): Promise<LedgerState> {
+  const state: LedgerState = { approvals: {}, clientKeys: {}, intents: {}, jobOwner: {}, entries: [] };
+  for (const r of (await db.query<Record<string, unknown>>("select * from public.foundation_job_approvals order by created_at, token_hash")).rows)
+    state.approvals[r.token_hash as string] = { approvalId: r.approval_id, tokenHash: r.token_hash, binding: r.binding, bindingDigest: r.binding_digest, state: r.state, consumedBy: r.consumed_by } as never;
+  for (const r of (await db.query<Record<string, unknown>>("select * from public.foundation_job_client_keys order by pin_seq")).rows)
+    state.clientKeys[r.scoped_key as string] = { digest: r.request_digest as string, principal: r.principal as string };
+  for (const r of (await db.query<Record<string, unknown>>("select * from public.foundation_job_intents order by created_seq")).rows) {
+    state.intents[r.logical_key as string] = {
+      logicalKey: r.logical_key, principal: r.principal, requestDigest: r.request_digest, approvalTokenHash: r.approval_token_hash, binding: r.binding,
+      workspaceKey: r.workspace_key, documentIds: r.document_ids, acceptedUnits: Number(r.accepted_units), capUnits: Number(r.cap_units),
+      authorizationRevision: Number(r.authorization_revision), connectorViewerEnabled: r.connector_viewer_enabled, step: r.step, jobId: r.job_id,
+      heldCode: r.held_code, failCode: r.fail_code, cancelRequested: r.cancel_requested, candidateDigest: r.candidate_digest, units: r.units, settlement: r.settlement,
+    } as never;
+    if (r.job_id) state.jobOwner[r.job_id as string] = r.logical_key as string;
+  }
+  state.entries = (await db.query<Record<string, unknown>>("select * from public.foundation_job_ledger_entries order by seq")).rows
+    .map((r) => ({ seq: Number(r.seq), logicalKey: r.logical_key as string, kind: r.kind as never, units: Number(r.units), ref: r.ref as string }));
+  return state;
+}
 
 // ---- fakes (copied from W35-08's test file) -----------------------------------------------------------------------
 
@@ -193,9 +222,9 @@ export async function makeWorld(wl: WorldLedger, options: { cap?: number; quote?
 }
 
 export const memoryWorldLedger = (): WorldLedger => { const m = createMemoryLedger(); return { ledger: m, snapshot: async () => m.snapshot() }; };
-export const sqlWorldLedger = async (db: PGlite): Promise<WorldLedger> => {
+export const sqlWorldLedger = async (db: Sql, options: Parameters<typeof createSqlLedger>[1] = {}): Promise<WorldLedger> => {
   await resetLedger(db);
-  return { ledger: createSqlLedger(pgliteRpc(db)), snapshot: () => sqlSnapshot(db) };
+  return { ledger: createSqlLedger(sqlRpc(db), options), snapshot: () => sqlSnapshot(db) };
 };
 
 // ---- the generator ---------------------------------------------------------------------------------------------------
@@ -340,3 +369,48 @@ export async function runPhase(newLedger: () => Promise<WorldLedger>, visit?: (o
   }
   return stats;
 }
+
+// ---- scale support (seeding and a synthetic store); used by the scale measurement and by the rows-touched tests ----------------------------------
+
+const SEED_CHUNK = 50_000;
+export const seedJobId = (i: number) => `cjob-${createHash("md5").update(`job${i}`).digest("hex")}`;
+
+/** `n` jobs of one person: approval (consumed), intent (queued), reserve entry, pin (tied). Chunked, set-based. */
+export async function seedJobs(db: Sql, n: number) {
+  await db.exec("alter table public.foundation_job_approvals disable trigger user; alter table public.foundation_job_intents disable trigger user; alter table public.foundation_job_client_keys disable trigger user; alter table public.foundation_job_ledger_entries disable trigger user;");
+  try {
+    for (let from = 1; from <= n; from += SEED_CHUNK) {
+      const to = Math.min(n, from + SEED_CHUNK - 1);
+      await db.exec(`
+        with g as (select i,
+            encode(sha256(convert_to('tok' || i, 'UTF8')), 'hex') as token_hash,
+            'sha256:' || encode(sha256(convert_to('req' || i, 'UTF8')), 'hex') as request_digest
+          from generate_series(${from}, ${to}) i),
+        b as (select g.*, jsonb_build_object('workspaceKey', '${WS}', 'actor', '${ACTOR}', 'quotedUnits', 40, 'costCapUnits', 60) as binding,
+            public.foundation_job_logical_key('${ACTOR}', 'create_job_from_approved_plan', g.request_digest) as logical_key from g),
+        a as (insert into public.foundation_job_approvals (token_hash, approval_id, workspace_key, actor, binding, binding_digest)
+            select token_hash, 'apid_' || lpad(i::text, 10, '0'), '${WS}', '${ACTOR}', binding, 'sha256:' || token_hash from b returning 1),
+        n as (insert into public.foundation_job_intents (logical_key, principal, request_digest, approval_token_hash, binding, workspace_key, document_ids,
+              accepted_units, cap_units, authorization_revision, connector_viewer_enabled, step, job_id)
+            select logical_key, '${ACTOR}', request_digest, token_hash, binding, '${WS}', array['${doc(1)}'], 40, 60, 3, false, 'queued',
+              'cjob-' || md5('job' || i) from b returning 1),
+        e as (insert into public.foundation_job_ledger_entries (logical_key, kind, units, ref) select logical_key, 'reserve', 40, 'accept:' || i from b returning 1)
+        insert into public.foundation_job_client_keys (scoped_key, principal, request_digest, tied)
+          select 'sha256:' || encode(sha256(convert_to('ck' || i, 'UTF8')), 'hex'), '${ACTOR}', request_digest, true from b;
+        update public.foundation_job_approvals set state = 'consumed', consumed_by = i.logical_key
+          from public.foundation_job_intents i where i.approval_token_hash = foundation_job_approvals.token_hash and foundation_job_approvals.state = 'issued';`);
+    }
+  } finally {
+    await db.exec("alter table public.foundation_job_approvals enable trigger user; alter table public.foundation_job_intents enable trigger user; alter table public.foundation_job_client_keys enable trigger user; alter table public.foundation_job_ledger_entries enable trigger user;");
+  }
+  await db.exec("analyze public.foundation_job_approvals; analyze public.foundation_job_intents; analyze public.foundation_job_client_keys; analyze public.foundation_job_ledger_entries;");
+}
+
+
+/** A store port that answers for every seeded job (a queued stored job) and otherwise defers to the fake. */
+export const syntheticStore = (fake: FakeStore, base: JobStorePort): JobStorePort => ({
+  ...base,
+  read: (ws, jobId) => fake.jobs.has(jobId) ? base.read(ws, jobId) : Promise.resolve({ ok: true as const, value: {
+    jobId, workspaceKey: ws, createdByUserId: ACTOR, authorizationRevision: 3, documentIds: [doc(1)], state: "preflight" as const, collectionId: null, errorCode: null, blocked: [],
+    blockedResolution: null, documentsTotal: 1, documentsReady: 0, corpusId: null, batchIndex: null, batchCount: null, createdAt: new Date(0).toISOString(), updatedAt: new Date(0).toISOString(), settledAt: null } }),
+});

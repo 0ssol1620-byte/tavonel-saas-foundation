@@ -1,8 +1,8 @@
 -- W35-08b: the durable ledger behind the V35 job authority (nextjs/lib/compile-job-v35.ts, `LedgerPort`).
 --
--- DRAFT. Never applied by its author to any database; proven only against an in-process PostgreSQL
--- (PGlite) by nextjs/lib/compile-job-ledger-sql*.test.ts. Real Supabase behaviour (its role setup, its
--- policies, PostgREST error mapping, lock behaviour between real connections) is NOT ASSESSED.
+-- DRAFT. Never applied by its author to any production or hosted database; proven against an in-process PostgreSQL
+-- (PGlite) and a throwaway local PostgreSQL 17 by nextjs/lib/compile-job-ledger-sql*.test.ts. Real Supabase behaviour (its
+-- role setup, its policies, PostgREST error mapping) is NOT ASSESSED.
 -- Ordering: PROVISIONAL, 20261130100000, after 20261127110000 and after the large-intake draft
 -- 20261130013000; the lead renames it at merge together with
 -- supabase/drafts/rollback-20261130100000-v35-job-ledger.sql.
@@ -21,26 +21,19 @@
 --   foundation_job_client_keys    client key -> the request digest it was first seen with (idempotency pin).
 --   foundation_job_ledger_entries append-only charge ledger: reserve once, incur per unit, release/overage once.
 --   foundation_job_tombstones     append-only revocation / consume-once marks (token jti, authorization code...).
---   foundation_job_ledger_gate    one row: a version counter. Every write takes it FOR UPDATE and compares the
---                                 version the caller read (optimistic CAS), so two writers cannot both commit
---                                 from the same snapshot.
+--
+-- Concurrency. There is NO global lock and NO whole-ledger read. A transaction reads only the rows its function
+-- touches (`load_foundation_job_ledger_rows`: by approval token hash, logical key, job id, client key, plus the few
+-- never-tied pins of one principal) and writes its change with `apply_foundation_job_ledger`, which FIRST takes
+-- FOR UPDATE on every row the function READ, in one fixed order (approvals by key, then intents by key), and refuses
+-- (40001 LEDGER_STALE) when any of them changed since it was read (row_version). Two writers on unrelated tenants never
+-- touch the same rows; two on one row cannot both commit from the same version. Inserts are policed by the unique
+-- constraints (23505). Every cost of a call is bounded by what the call touches, not by the size of the ledger.
 --
 -- Access: none for any client role. RLS is enabled with no policy and no table privilege is granted to anyone
--- but the owner; service_role reaches the data only through the two security-definer functions below (the
+-- but the owner; service_role reaches the data only through the security-definer functions below (the
 -- convention of foundation_router_shadow_traces).
---
--- Ceiling (ponytail): `load_foundation_job_ledger` returns the WHOLE ledger and the caller diffs it, because the
--- W35-08 `LedgerPort.transact(fn)` hands a function the whole state. One writer commits at a time and a load is
--- O(ledger). The upgrade is a keyed port (see evidence W35-08b requests); the tables are already indexed for it.
 begin;
-
--- ---- gate -------------------------------------------------------------------------------------------------------
-
-create table if not exists public.foundation_job_ledger_gate (
-  id smallint primary key check (id = 1),
-  version bigint not null default 0 check (version >= 0)
-);
-insert into public.foundation_job_ledger_gate (id) values (1) on conflict (id) do nothing;
 
 -- ---- approvals --------------------------------------------------------------------------------------------------
 
@@ -53,6 +46,7 @@ create table if not exists public.foundation_job_approvals (
   binding_digest text not null check (binding_digest ~ '^sha256:[a-f0-9]{64}$'),
   state text not null default 'issued' check (state in ('issued', 'consumed')),
   consumed_by text check (consumed_by ~ '^sha256:[a-f0-9]{64}$'),
+  row_version bigint not null default 0 check (row_version >= 0),
   created_at timestamptz not null default clock_timestamp(),
   constraint foundation_job_approvals_id_key unique (approval_id),
   -- An approval is consumed by exactly one logical job, and one logical job consumed exactly one approval.
@@ -84,6 +78,7 @@ create table if not exists public.foundation_job_intents (
   candidate_digest text check (candidate_digest ~ '^sha256:[a-f0-9]{64}$'),
   units jsonb not null default '{}'::jsonb check (jsonb_typeof(units) = 'object'),
   settlement jsonb check (settlement is null or jsonb_typeof(settlement) = 'object'),
+  row_version bigint not null default 0 check (row_version >= 0),
   created_seq bigint generated always as identity,
   created_at timestamptz not null default clock_timestamp(),
   constraint foundation_job_intents_pkey primary key (principal, operation, request_digest),
@@ -116,15 +111,20 @@ create table if not exists public.foundation_job_client_keys (
   scoped_key text primary key check (scoped_key ~ '^sha256:[a-f0-9]{64}$'),
   principal text not null check (length(principal) between 1 and 200),
   request_digest text not null check (request_digest ~ '^sha256:[a-f0-9]{64}$'),
+  -- true once a logical job exists for (principal, request_digest); such a pin is never evicted. Maintained by triggers.
+  tied boolean not null default false,
   pin_seq bigint generated always as identity,
   created_at timestamptz not null default clock_timestamp()
 );
 create index if not exists foundation_job_client_keys_principal_idx on public.foundation_job_client_keys (principal, pin_seq);
+-- The only pins the controller ever enumerates (eviction): a few hundred per principal at most, however many jobs it has.
+create index if not exists foundation_job_client_keys_untied_idx on public.foundation_job_client_keys (principal, pin_seq) where not tied;
+create index if not exists foundation_job_client_keys_digest_idx on public.foundation_job_client_keys (principal, request_digest);
 
 -- ---- ledger entries ---------------------------------------------------------------------------------------------
 
 create table if not exists public.foundation_job_ledger_entries (
-  -- Strictly increasing in commit order of the single writer the gate allows; gaps are possible, a repeat is not.
+  -- Strictly increasing in commit order of the rows it charges; gaps are possible, a repeat is not.
   seq bigint generated always as identity primary key,
   logical_key text not null references public.foundation_job_intents (logical_key),
   kind text not null check (kind in ('reserve', 'incur', 'reservation_release', 'overage_incurred')),
@@ -152,23 +152,14 @@ create table if not exists public.foundation_job_tombstones (
 -- ---- guards -----------------------------------------------------------------------------------------------------
 
 create or replace function public.foundation_job_append_only()
-returns trigger language plpgsql set search_path = public, pg_temp as $$
+returns trigger language plpgsql set search_path = '' as $$
 begin
   raise exception 'JOB_LEDGER_APPEND_ONLY: % on %', tg_op, tg_table_name;
 end;
 $$;
 
-create or replace function public.foundation_job_gate_guard()
-returns trigger language plpgsql set search_path = public, pg_temp as $$
-begin
-  if tg_op = 'DELETE' then raise exception 'JOB_LEDGER_GATE_PERMANENT'; end if;
-  if new.version <> old.version + 1 then raise exception 'JOB_LEDGER_GATE_ONLY_COUNTS_UP'; end if;
-  return new;
-end;
-$$;
-
 create or replace function public.foundation_job_approvals_guard()
-returns trigger language plpgsql set search_path = public, pg_temp as $$
+returns trigger language plpgsql set search_path = '' as $$
 begin
   if tg_op = 'DELETE' then raise exception 'JOB_LEDGER_APPEND_ONLY: approvals are never deleted'; end if;
   if tg_op = 'INSERT' then
@@ -181,6 +172,7 @@ begin
      or new.created_at is distinct from old.created_at then
     raise exception 'JOB_APPROVAL_IMMUTABLE';
   end if;
+  new.row_version := old.row_version + 1;
   if old.state = 'consumed' then
     if new.state <> 'consumed' or new.consumed_by is distinct from old.consumed_by then raise exception 'JOB_APPROVAL_ALREADY_CONSUMED'; end if;
     return new;
@@ -198,23 +190,23 @@ end;
 $$;
 
 create or replace function public.foundation_job_logical_key(p_principal text, p_operation text, p_digest text)
-returns text language sql immutable set search_path = public, pg_temp as $$
+returns text language sql immutable set search_path = '' as $$
   select 'sha256:' || encode(sha256(convert_to(p_principal || E'\n' || p_operation || E'\n' || p_digest, 'UTF8')), 'hex');
 $$;
 
 create or replace function public.foundation_job_step_rank(p_step text)
-returns integer language sql immutable set search_path = public, pg_temp as $$
+returns integer language sql immutable set search_path = '' as $$
   select case p_step when 'begun' then 1 when 'reserved' then 2 when 'enqueued' then 3 when 'awaiting' then 4 when 'queued' then 5 when 'stopped' then 6 end;
 $$;
 
 create or replace function public.foundation_job_units_total(p_units jsonb)
-returns numeric language sql immutable set search_path = public, pg_temp as $$
+returns numeric language sql immutable set search_path = '' as $$
   select coalesce(sum(coalesce(nullif(u.value ->> 'actualUnits', '')::numeric, (u.value ->> 'maxUnits')::numeric)), 0)
     from jsonb_each(p_units) u;
 $$;
 
 create or replace function public.foundation_job_intents_guard()
-returns trigger language plpgsql set search_path = public, pg_temp as $$
+returns trigger language plpgsql set search_path = '' as $$
 declare
   v_approval public.foundation_job_approvals%rowtype;
   v_unit record;
@@ -247,6 +239,7 @@ begin
      or new.connector_viewer_enabled is distinct from old.connector_viewer_enabled or new.created_seq is distinct from old.created_seq then
     raise exception 'JOB_INTENT_IMMUTABLE';
   end if;
+  new.row_version := old.row_version + 1;
   -- A stale writer may carry an earlier step; the step only moves forward, so keep the later one.
   if public.foundation_job_step_rank(new.step) < public.foundation_job_step_rank(old.step) then new.step := old.step; end if;
   -- First write wins and is permanent: the job, a hold, a failure, the candidate and the settlement are tombstones.
@@ -268,7 +261,7 @@ begin
   v_old := old.units;
   for v_unit in select key, value from jsonb_each(new.units) loop
     if v_old ? v_unit.key then
-      -- accepted work never exceeds what the unit asked for; an overrun is recorded as an overrun
+      -- accepted work never exceeds what its unit asked for; an overrun is recorded as an overrun
       if v_unit.value ->> 'outcome' = 'accepted' and (v_unit.value ->> 'actualUnits')::numeric > (v_unit.value ->> 'maxUnits')::numeric then
         raise exception 'JOB_UNIT_ACCEPTED_OVER_MAX';
       end if;
@@ -282,12 +275,27 @@ begin
 end;
 $$;
 
+-- A pin is TIED once a logical job exists for (principal, request digest). Tied pins are never evicted.
 create or replace function public.foundation_job_client_keys_guard()
-returns trigger language plpgsql set search_path = public, pg_temp as $$
+returns trigger language plpgsql set search_path = '' as $$
 begin
-  if tg_op = 'UPDATE' then raise exception 'JOB_CLIENT_KEY_PIN_FIXED'; end if;
-  -- Only a pin that never became a job may be evicted.
-  if exists (
+  if tg_op = 'INSERT' then
+    new.tied := exists (
+      select 1 from public.foundation_job_intents i
+       where i.principal = new.principal and i.operation = 'create_job_from_approved_plan' and i.request_digest = new.request_digest);
+    return new;
+  end if;
+  if tg_op = 'UPDATE' then
+    -- the only change a pin ever gets is becoming tied
+    if new.scoped_key is distinct from old.scoped_key or new.principal is distinct from old.principal
+       or new.request_digest is distinct from old.request_digest or new.pin_seq is distinct from old.pin_seq
+       or new.created_at is distinct from old.created_at or (old.tied and not new.tied) then
+      raise exception 'JOB_CLIENT_KEY_PIN_FIXED';
+    end if;
+    return new;
+  end if;
+  -- delete: only a pin that never became a job may be evicted
+  if old.tied or exists (
     select 1 from public.foundation_job_intents i
      where i.logical_key = public.foundation_job_logical_key(old.principal, 'create_job_from_approved_plan', old.request_digest)
   ) then
@@ -297,8 +305,17 @@ begin
 end;
 $$;
 
+create or replace function public.foundation_job_intents_tie_pins()
+returns trigger language plpgsql set search_path = '' as $$
+begin
+  update public.foundation_job_client_keys set tied = true
+   where principal = new.principal and request_digest = new.request_digest and not tied;
+  return null;
+end;
+$$;
+
 create or replace function public.foundation_job_entries_guard()
-returns trigger language plpgsql set search_path = public, pg_temp as $$
+returns trigger language plpgsql set search_path = '' as $$
 declare
   v_intent public.foundation_job_intents%rowtype;
 begin
@@ -314,17 +331,17 @@ begin
 end;
 $$;
 
-drop trigger if exists foundation_job_ledger_gate_guard on public.foundation_job_ledger_gate;
-create trigger foundation_job_ledger_gate_guard before update or delete on public.foundation_job_ledger_gate
-  for each row execute function public.foundation_job_gate_guard();
 drop trigger if exists foundation_job_approvals_guard on public.foundation_job_approvals;
 create trigger foundation_job_approvals_guard before insert or update or delete on public.foundation_job_approvals
   for each row execute function public.foundation_job_approvals_guard();
 drop trigger if exists foundation_job_intents_guard on public.foundation_job_intents;
 create trigger foundation_job_intents_guard before insert or update or delete on public.foundation_job_intents
   for each row execute function public.foundation_job_intents_guard();
+drop trigger if exists foundation_job_intents_tie_pins on public.foundation_job_intents;
+create trigger foundation_job_intents_tie_pins after insert on public.foundation_job_intents
+  for each row execute function public.foundation_job_intents_tie_pins();
 drop trigger if exists foundation_job_client_keys_guard on public.foundation_job_client_keys;
-create trigger foundation_job_client_keys_guard before update or delete on public.foundation_job_client_keys
+create trigger foundation_job_client_keys_guard before insert or update or delete on public.foundation_job_client_keys
   for each row execute function public.foundation_job_client_keys_guard();
 drop trigger if exists foundation_job_ledger_entries_guard on public.foundation_job_ledger_entries;
 create trigger foundation_job_ledger_entries_guard before insert or update or delete on public.foundation_job_ledger_entries
@@ -333,48 +350,80 @@ drop trigger if exists foundation_job_tombstones_append_only on public.foundatio
 create trigger foundation_job_tombstones_append_only before update or delete on public.foundation_job_tombstones
   for each row execute function public.foundation_job_append_only();
 
--- ---- read: one statement, one snapshot --------------------------------------------------------------------------
+-- ---- read: only what the caller names, one statement, one snapshot -----------------------------------------------
+--
+-- p_request keys (all optional arrays of text): approvals (token hashes), intents (logical keys), jobs (job ids),
+-- clientKeys (scoped keys), pinPrincipals (principals whose NEVER-TIED pins are wanted, for eviction).
+-- Returns exactly those rows (+ every ledger entry of each returned intent). Every lookup is a primary-key or
+-- unique-index probe; nothing here scans a table.
 
-create or replace function public.load_foundation_job_ledger()
-returns jsonb language sql stable security definer set search_path = public, pg_temp as $$
+create or replace function public.load_foundation_job_ledger_rows(p_request jsonb)
+returns jsonb language sql stable security definer set search_path = '' as $$
+  -- `= any(array(...))` (an uncorrelated array) is what lets the planner use the unique indexes; `in (select ...)` over a set-returning
+  -- function made it hash-join and scan the whole table (measured: latency grew with the table).
+  with ints as (
+    select i.* from public.foundation_job_intents i where i.logical_key = any(array(select jsonb_array_elements_text(coalesce(p_request -> 'intents', '[]'::jsonb))))
+    union all
+    select i.* from public.foundation_job_intents i
+     where i.job_id = any(array(select jsonb_array_elements_text(coalesce(p_request -> 'jobs', '[]'::jsonb)))) and not (i.logical_key = any(array(select jsonb_array_elements_text(coalesce(p_request -> 'intents', '[]'::jsonb)))))
+  )
   select jsonb_build_object(
-    'version', (select g.version from public.foundation_job_ledger_gate g where g.id = 1),
     'approvals', coalesce((select jsonb_agg(jsonb_build_object(
         'approvalId', a.approval_id, 'tokenHash', a.token_hash, 'binding', a.binding, 'bindingDigest', a.binding_digest,
-        'state', a.state, 'consumedBy', a.consumed_by) order by a.created_at, a.token_hash) from public.foundation_job_approvals a), '[]'::jsonb),
-    'clientKeys', coalesce((select jsonb_agg(jsonb_build_object(
-        'scopedKey', k.scoped_key, 'principal', k.principal, 'digest', k.request_digest) order by k.pin_seq) from public.foundation_job_client_keys k), '[]'::jsonb),
+        'state', a.state, 'consumedBy', a.consumed_by, 'rowVersion', a.row_version))
+      from public.foundation_job_approvals a
+      where a.token_hash = any(array(select jsonb_array_elements_text(coalesce(p_request -> 'approvals', '[]'::jsonb))))), '[]'::jsonb),
     'intents', coalesce((select jsonb_agg(jsonb_build_object(
         'logicalKey', i.logical_key, 'principal', i.principal, 'requestDigest', i.request_digest, 'approvalTokenHash', i.approval_token_hash,
         'binding', i.binding, 'workspaceKey', i.workspace_key, 'documentIds', to_jsonb(i.document_ids),
         'acceptedUnits', i.accepted_units, 'capUnits', i.cap_units, 'authorizationRevision', i.authorization_revision,
         'connectorViewerEnabled', i.connector_viewer_enabled, 'step', i.step, 'jobId', i.job_id, 'heldCode', i.held_code,
         'failCode', i.fail_code, 'cancelRequested', i.cancel_requested, 'candidateDigest', i.candidate_digest,
-        'units', i.units, 'settlement', i.settlement) order by i.created_seq) from public.foundation_job_intents i), '[]'::jsonb),
+        'units', i.units, 'settlement', i.settlement, 'rowVersion', i.row_version)) from ints i), '[]'::jsonb),
     'entries', coalesce((select jsonb_agg(jsonb_build_object(
-        'seq', e.seq, 'logicalKey', e.logical_key, 'kind', e.kind, 'units', e.units, 'ref', e.ref) order by e.seq) from public.foundation_job_ledger_entries e), '[]'::jsonb)
+        'seq', e.seq, 'logicalKey', e.logical_key, 'kind', e.kind, 'units', e.units, 'ref', e.ref) order by e.seq)
+      from public.foundation_job_ledger_entries e where e.logical_key in (select i.logical_key from ints i)), '[]'::jsonb),
+    'clientKeys', coalesce((select jsonb_agg(jsonb_build_object(
+        'scopedKey', k.scoped_key, 'principal', k.principal, 'digest', k.request_digest, 'tied', k.tied, 'pinSeq', k.pin_seq))
+      from public.foundation_job_client_keys k
+      where k.scoped_key = any(array(select jsonb_array_elements_text(coalesce(p_request -> 'clientKeys', '[]'::jsonb))))), '[]'::jsonb),
+    'untiedPins', coalesce((select jsonb_agg(jsonb_build_object(
+        'scopedKey', k.scoped_key, 'principal', k.principal, 'digest', k.request_digest, 'tied', k.tied, 'pinSeq', k.pin_seq) order by k.pin_seq)
+      from public.foundation_job_client_keys k
+      where not k.tied and k.principal = any(array(select jsonb_array_elements_text(coalesce(p_request -> 'pinPrincipals', '[]'::jsonb))))), '[]'::jsonb)
   );
 $$;
 
--- ---- write: one call = one transaction, gated by a version CAS ---------------------------------------------------
+-- ---- write: one call = one transaction ---------------------------------------------------------------------------
 --
+-- p_reads: { approvals: [{key, version}], intents: [{key, version}] } -- every row the caller's function READ.
 -- p_diff keys (all optional arrays): approvalsInsert, intentsInsert, approvalsConsume, intentsUpdate, clientKeysInsert,
--- clientKeysDelete, entriesInsert. Order matters and is fixed: approval rows, intents (FK + guard), the consume (needs the
--- intent), then pins, then entries. Any failure rolls the whole call back: no partial state exists.
--- A stale version raises 40001 LEDGER_STALE; the caller reloads and replays its function on the fresh state.
+-- clientKeysDelete, entriesInsert. Order matters and is fixed: lock + validate the read rows, approval rows, intents
+-- (FK + guard), the consume (needs the intent), intent updates, pins, entries. Any failure rolls the whole call back: no
+-- partial state exists. A row that changed since it was read raises 40001 LEDGER_STALE; the caller reloads and replays
+-- its function on the committed state.
 
-create or replace function public.apply_foundation_job_ledger(p_expected_version bigint, p_diff jsonb)
-returns bigint language plpgsql security definer set search_path = public, pg_temp as $$
+create or replace function public.apply_foundation_job_ledger(p_reads jsonb, p_diff jsonb)
+returns boolean language plpgsql security definer set search_path = '' as $$
 declare
-  v_version bigint;
   v_rows integer;
   e jsonb;
 begin
-  if p_diff is null or jsonb_typeof(p_diff) <> 'object' then raise exception 'JOB_LEDGER_DIFF_INVALID'; end if;
-  select g.version into v_version from public.foundation_job_ledger_gate g where g.id = 1 for update;
-  if v_version is distinct from p_expected_version then
-    raise exception 'LEDGER_STALE' using errcode = '40001';
+  if p_diff is null or jsonb_typeof(p_diff) <> 'object' or p_reads is null or jsonb_typeof(p_reads) <> 'object' then
+    raise exception 'JOB_LEDGER_DIFF_INVALID';
   end if;
+
+  -- Lock every row that was read, approvals first, then intents, each by key: one global order, so no two calls deadlock.
+  for e in select t.value from jsonb_array_elements(coalesce(p_reads -> 'approvals', '[]'::jsonb)) as t(value) order by t.value ->> 'key' loop
+    perform 1 from public.foundation_job_approvals a
+     where a.token_hash = e ->> 'key' and a.row_version = (e ->> 'version')::bigint for update;
+    if not found then raise exception 'LEDGER_STALE' using errcode = '40001'; end if;
+  end loop;
+  for e in select t.value from jsonb_array_elements(coalesce(p_reads -> 'intents', '[]'::jsonb)) as t(value) order by t.value ->> 'key' loop
+    perform 1 from public.foundation_job_intents i
+     where i.logical_key = e ->> 'key' and i.row_version = (e ->> 'version')::bigint for update;
+    if not found then raise exception 'LEDGER_STALE' using errcode = '40001'; end if;
+  end loop;
 
   for e in select * from jsonb_array_elements(coalesce(p_diff -> 'approvalsInsert', '[]'::jsonb)) loop
     insert into public.foundation_job_approvals (token_hash, approval_id, workspace_key, actor, binding, binding_digest, state)
@@ -413,8 +462,9 @@ begin
     if v_rows <> 1 then raise exception 'LEDGER_ROW_MISSING' using errcode = '40001'; end if;
   end loop;
 
+  -- Eviction never takes a tied pin, even if the caller's snapshot said it was free (a job appeared meanwhile).
   for e in select * from jsonb_array_elements(coalesce(p_diff -> 'clientKeysDelete', '[]'::jsonb)) loop
-    delete from public.foundation_job_client_keys where scoped_key = e #>> '{}';
+    delete from public.foundation_job_client_keys where scoped_key = e #>> '{}' and not tied;
   end loop;
   for e in select * from jsonb_array_elements(coalesce(p_diff -> 'clientKeysInsert', '[]'::jsonb)) loop
     insert into public.foundation_job_client_keys (scoped_key, principal, request_digest)
@@ -426,15 +476,14 @@ begin
     values (e ->> 'logicalKey', e ->> 'kind', (e ->> 'units')::bigint, e ->> 'ref');
   end loop;
 
-  update public.foundation_job_ledger_gate set version = version + 1 where id = 1;
-  return v_version + 1;
+  return true;
 end;
 $$;
 
 -- ---- tombstones: record once, answer the first outcome, fail closed on error -------------------------------------
 
 create or replace function public.record_foundation_job_tombstone(p_kind text, p_ref_hash text, p_workspace_key text, p_reason text)
-returns boolean language plpgsql security definer set search_path = public, pg_temp as $$
+returns boolean language plpgsql security definer set search_path = '' as $$
 declare
   v_rows integer;
 begin
@@ -446,36 +495,35 @@ end;
 $$;
 
 create or replace function public.foundation_job_tombstoned(p_kind text, p_ref_hash text)
-returns boolean language sql stable security definer set search_path = public, pg_temp as $$
+returns boolean language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.foundation_job_tombstones t where t.kind = p_kind and t.ref_hash = p_ref_hash);
 $$;
 
 -- ---- access -----------------------------------------------------------------------------------------------------
 
-alter table public.foundation_job_ledger_gate enable row level security;
 alter table public.foundation_job_approvals enable row level security;
 alter table public.foundation_job_intents enable row level security;
 alter table public.foundation_job_client_keys enable row level security;
 alter table public.foundation_job_ledger_entries enable row level security;
 alter table public.foundation_job_tombstones enable row level security;
-revoke all on public.foundation_job_ledger_gate, public.foundation_job_approvals, public.foundation_job_intents,
-  public.foundation_job_client_keys, public.foundation_job_ledger_entries, public.foundation_job_tombstones from public, anon, authenticated;
+revoke all on public.foundation_job_approvals, public.foundation_job_intents,
+  public.foundation_job_client_keys, public.foundation_job_ledger_entries, public.foundation_job_tombstones from public, anon, authenticated, service_role;
 
-revoke all on function public.foundation_job_append_only() from public, anon, authenticated;
-revoke all on function public.foundation_job_gate_guard() from public, anon, authenticated;
-revoke all on function public.foundation_job_approvals_guard() from public, anon, authenticated;
-revoke all on function public.foundation_job_intents_guard() from public, anon, authenticated;
-revoke all on function public.foundation_job_client_keys_guard() from public, anon, authenticated;
-revoke all on function public.foundation_job_entries_guard() from public, anon, authenticated;
-revoke all on function public.foundation_job_logical_key(text, text, text) from public, anon, authenticated;
-revoke all on function public.foundation_job_step_rank(text) from public, anon, authenticated;
-revoke all on function public.foundation_job_units_total(jsonb) from public, anon, authenticated;
-revoke all on function public.load_foundation_job_ledger() from public, anon, authenticated;
-revoke all on function public.apply_foundation_job_ledger(bigint, jsonb) from public, anon, authenticated;
-revoke all on function public.record_foundation_job_tombstone(text, text, text, text) from public, anon, authenticated;
-revoke all on function public.foundation_job_tombstoned(text, text) from public, anon, authenticated;
-grant execute on function public.load_foundation_job_ledger() to service_role;
-grant execute on function public.apply_foundation_job_ledger(bigint, jsonb) to service_role;
+revoke all on function public.foundation_job_append_only() from public, anon, authenticated, service_role;
+revoke all on function public.foundation_job_approvals_guard() from public, anon, authenticated, service_role;
+revoke all on function public.foundation_job_intents_guard() from public, anon, authenticated, service_role;
+revoke all on function public.foundation_job_intents_tie_pins() from public, anon, authenticated, service_role;
+revoke all on function public.foundation_job_client_keys_guard() from public, anon, authenticated, service_role;
+revoke all on function public.foundation_job_entries_guard() from public, anon, authenticated, service_role;
+revoke all on function public.foundation_job_logical_key(text, text, text) from public, anon, authenticated, service_role;
+revoke all on function public.foundation_job_step_rank(text) from public, anon, authenticated, service_role;
+revoke all on function public.foundation_job_units_total(jsonb) from public, anon, authenticated, service_role;
+revoke all on function public.load_foundation_job_ledger_rows(jsonb) from public, anon, authenticated, service_role;
+revoke all on function public.apply_foundation_job_ledger(jsonb, jsonb) from public, anon, authenticated, service_role;
+revoke all on function public.record_foundation_job_tombstone(text, text, text, text) from public, anon, authenticated, service_role;
+revoke all on function public.foundation_job_tombstoned(text, text) from public, anon, authenticated, service_role;
+grant execute on function public.load_foundation_job_ledger_rows(jsonb) to service_role;
+grant execute on function public.apply_foundation_job_ledger(jsonb, jsonb) to service_role;
 grant execute on function public.record_foundation_job_tombstone(text, text, text, text) to service_role;
 grant execute on function public.foundation_job_tombstoned(text, text) to service_role;
 

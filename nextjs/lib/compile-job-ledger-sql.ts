@@ -1,31 +1,48 @@
 import { isDeepStrictEqual } from "node:util";
 import type { ApprovalRecord } from "./compile-job-approval";
-import type { Intent, LedgerEntry, LedgerPort, LedgerState } from "./compile-job-v35";
+import { type Intent, JOB_OPERATION, type LedgerEntry, type LedgerPort, type LedgerState } from "./compile-job-v35";
+import { sha256 } from "./native-world-reduction-contract";
 
 /*
-  W35-08b: the SQL `LedgerPort`. The W35-08 controller hands `transact` a pure function over the whole ledger
-  state; this adapter keeps that contract and moves the durability and the exclusion into the database:
+  W35-08b: the SQL `LedgerPort`. The W35-08 controller hands `transact` a pure function over the ledger state; this
+  adapter keeps that contract and moves durability and exclusion into the database, WITHOUT ever reading the whole ledger:
 
-    load   one STABLE statement  -> { version, approvals, clientKeys, intents, entries }   (one snapshot)
-    run    fn(draft) in JS       -> a diff (what fn changed)
-    apply  ONE SQL function call -> ONE transaction: FOR UPDATE on the gate row, version compare-and-set, then
-                                    inserts/updates that the table constraints and triggers police
+    discover  run fn on a draft whose maps are Proxies over the rows loaded so far. A read of a row that is not loaded
+              yet is recorded as a miss (and answers "absent"); when the run ends with misses, ONE batched
+              `load_foundation_job_ledger_rows` call fetches exactly those rows (and every ledger entry of each intent
+              it fetched), and fn runs again. A run with no new miss is the answer: it saw every row it asked for.
+    apply     ONE SQL call = ONE transaction: it takes FOR UPDATE on every row fn READ (fixed order, row_version must be
+              unchanged, else 40001 LEDGER_STALE), then applies the diff; constraints and triggers police the rest.
 
-  Two writers that loaded the same version cannot both commit: the second gets 40001 LEDGER_STALE, reloads and
-  re-runs `fn` on the committed state -- which is where "the approval is already consumed" and "this logical job
-  already exists" become the ordinary idempotent answers. A unique violation (23505) is mapped the same way: it
-  means somebody committed the same row first, so reload and answer from what is there; it is never surfaced as
-  an error unless it keeps happening. A throw inside `fn` writes nothing. Crashing anywhere leaves either the
-  whole diff committed or none of it (it is a single SQL call).
+  So the cost of a call is the rows it touches (a handful of primary-key or unique-index probes), not the ledger size, and
+  writers on unrelated rows never conflict. On 40001 / 40P01 / 23505 somebody committed first: drop the cache, run again on
+  what is committed -- which is where "the approval is already consumed" and "this logical job already exists" become the
+  ordinary idempotent answers. A throw inside `fn` writes nothing; a crash leaves the whole diff or none of it.
 
-  `LedgerRpc` is the only thing the database layer must provide: two calls, matching two service_role RPCs.
-  Tests give it PGlite; production would give it supabase-js `rpc` (NOT built or assessed here).
-  ponytail: the whole ledger is loaded per call and one writer commits at a time. The upgrade is a keyed port.
+  What the Proxy approach assumes about the controller (all verified by the differential test, 632 scenarios):
+    - every key fn reads is a point lookup (`state.intents[key]`, `state.approvals[hash]`, `state.clientKeys[scoped]`,
+      `state.jobOwner[jobId]`); nothing enumerates intents, approvals or jobOwner (enumerating them THROWS);
+    - `state.entries` is read only for logical keys whose intent fn also read (it holds exactly the entries of the intents
+      loaded so far);
+    - the one enumeration is `Object.entries(state.clientKeys)` in the pin eviction, which keeps only pins that have NO
+      logical job; the adapter therefore exposes, per principal in play, exactly the never-tied pins (bounded by the
+      controller's own cap of rejected pins per principal), which yields the same eviction.
+  A keyed LedgerPort in W35-08 would make this explicit instead of inferred (evidence request R1).
+
+  `LedgerRpc` is the only thing the database layer must provide: two calls, matching two service_role RPCs. Tests give it
+  PGlite and a throwaway local PostgreSQL through psql; production would give it supabase-js `rpc` (NOT built or assessed).
 */
 
+export type LoadRequest = { approvals: string[]; intents: string[]; jobs: string[]; clientKeys: string[]; pinPrincipals: string[] };
+type Versioned<T> = T & { rowVersion: number };
+export type Pin = { scopedKey: string; principal: string; digest: string; tied: boolean; pinSeq: number };
+export type LoadedRows = {
+  approvals: Array<Versioned<ApprovalRecord>>; intents: Array<Versioned<Intent>>; entries: LedgerEntry[]; clientKeys: Pin[]; untiedPins: Pin[];
+};
+export type ReadSet = { approvals: Array<{ key: string; version: number }>; intents: Array<{ key: string; version: number }> };
 export type LedgerRpc = {
-  load(): Promise<unknown>;
-  apply(expectedVersion: number, diff: LedgerDiff): Promise<unknown>;
+  load(request: LoadRequest): Promise<LoadedRows>;
+  apply(reads: ReadSet, diff: LedgerDiff): Promise<unknown>;
 };
 
 export type LedgerDiff = {
@@ -43,82 +60,193 @@ export class LedgerContentionError extends Error {
 }
 /** A function handed to `transact` changed something the database never lets change (identity, an approved field, a row's removal). */
 export class LedgerUnsupportedMutation extends Error {}
-
-type Loaded = { version: number; approvals: ApprovalRecord[]; clientKeys: Array<{ scopedKey: string; principal: string; digest: string }>; intents: Intent[]; entries: LedgerEntry[] };
+/** A function asked for something a point-lookup ledger cannot answer (enumerating intents, approvals or job owners). */
+export class LedgerUnsupportedAccess extends Error {}
+export class LedgerUnresolvedReads extends Error {}
 
 const SQLSTATE_RETRY = new Set(["40001", "40P01", "23505"]);
 const sqlstate = (error: unknown): string | null => {
   const code = (error as { code?: unknown } | null)?.code;
   return typeof code === "string" ? code : null;
 };
-
-export function hydrate(loaded: Loaded): LedgerState {
-  const state: LedgerState = { approvals: {}, clientKeys: {}, intents: {}, jobOwner: {}, entries: [] };
-  for (const approval of loaded.approvals) state.approvals[approval.tokenHash] = approval;
-  for (const pin of loaded.clientKeys) state.clientKeys[pin.scopedKey] = { digest: pin.digest, principal: pin.principal };
-  for (const intent of loaded.intents) {
-    state.intents[intent.logicalKey] = intent;
-    if (intent.jobId) state.jobOwner[intent.jobId] = intent.logicalKey;
-  }
-  state.entries = loaded.entries;
-  return state;
-}
+const logicalKeyOf = (principal: string, digest: string) => sha256(`${principal}\n${JOB_OPERATION}\n${digest}`);
+const MAX_DISCOVERY_ROUNDS = 8;
 
 const IMMUTABLE_INTENT_FIELDS = [
   "logicalKey", "principal", "requestDigest", "approvalTokenHash", "binding", "workspaceKey", "documentIds", "acceptedUnits", "capUnits",
   "authorizationRevision", "connectorViewerEnabled",
 ] as const satisfies ReadonlyArray<keyof Intent>;
 
-/** What `after` changed relative to `before`. Anything that is not an append, a first-write or a forward move is refused here, before SQL. */
-export function diffLedgerState(before: LedgerState, after: LedgerState): LedgerDiff {
-  const diff: LedgerDiff = { approvalsInsert: [], approvalsConsume: [], intentsInsert: [], intentsUpdate: [], clientKeysInsert: [], clientKeysDelete: [], entriesInsert: [] };
-  for (const token of Object.keys(before.approvals)) if (!(token in after.approvals)) throw new LedgerUnsupportedMutation("an approval was removed");
-  for (const [token, record] of Object.entries(after.approvals)) {
-    const prior = before.approvals[token];
-    if (!prior) { diff.approvalsInsert.push(record); continue; }
-    if (isDeepStrictEqual(prior, record)) continue;
-    if (prior.state === "issued" && record.state === "consumed" && record.consumedBy
-      && isDeepStrictEqual({ ...prior, state: "x", consumedBy: null }, { ...record, state: "x", consumedBy: null })) diff.approvalsConsume.push({ tokenHash: token, consumedBy: record.consumedBy });
-    else throw new LedgerUnsupportedMutation("an approval changed other than issued -> consumed");
+const strip = <T extends { rowVersion?: number }>(row: T): Omit<T, "rowVersion"> => { const { rowVersion: _ignored, ...rest } = row; return rest; };
+type Table<T> = Record<string, T>;
+const table = <T>(): Table<T> => Object.create(null) as Table<T>;
+
+/** Everything loaded so far in one attempt, and what is known to be absent. Rebuilt from nothing on every attempt. */
+class Cache {
+  approvals = new Map<string, Versioned<ApprovalRecord>>(); noApproval = new Set<string>();
+  intents = new Map<string, Versioned<Intent>>(); noIntent = new Set<string>();
+  jobs = new Map<string, string>(); noJob = new Set<string>();
+  pins = new Map<string, Pin>(); noPin = new Set<string>();
+  entries = new Map<string, LedgerEntry[]>();
+  pinPrincipals = new Set<string>();
+
+  absorb(rows: LoadedRows, asked: LoadRequest) {
+    for (const row of rows.approvals) this.approvals.set(row.tokenHash, row);
+    for (const key of asked.approvals) if (!this.approvals.has(key)) this.noApproval.add(key);
+    for (const row of rows.intents) { this.intents.set(row.logicalKey, row); if (row.jobId) this.jobs.set(row.jobId, row.logicalKey); this.entries.set(row.logicalKey, []); }
+    for (const entry of rows.entries) this.entries.get(entry.logicalKey)?.push(entry);
+    for (const key of asked.intents) if (!this.intents.has(key)) this.noIntent.add(key);
+    for (const job of asked.jobs) if (!this.jobs.has(job)) this.noJob.add(job);
+    for (const pin of [...rows.clientKeys, ...rows.untiedPins]) this.pins.set(pin.scopedKey, pin);
+    for (const key of asked.clientKeys) if (!this.pins.has(key)) this.noPin.add(key);
+    for (const principal of asked.pinPrincipals) this.pinPrincipals.add(principal);
+    // A pin that has no logical job says so: the intent it would point at is known to be absent, so the eviction pass does not ask.
+    for (const pin of rows.untiedPins) { const key = logicalKeyOf(pin.principal, pin.digest); if (!this.intents.has(key)) this.noIntent.add(key); }
   }
-  for (const key of Object.keys(before.intents)) if (!(key in after.intents)) throw new LedgerUnsupportedMutation("an intent was removed");
-  for (const [key, intent] of Object.entries(after.intents)) {
-    const prior = before.intents[key];
-    if (!prior) { diff.intentsInsert.push(intent); continue; }
-    if (isDeepStrictEqual(prior, intent)) continue;
-    for (const field of IMMUTABLE_INTENT_FIELDS) if (!isDeepStrictEqual(prior[field], intent[field])) throw new LedgerUnsupportedMutation(`intent field ${field} changed`);
-    diff.intentsUpdate.push(intent);
-  }
-  for (const [scopedKey, pin] of Object.entries(before.clientKeys)) {
-    const next = after.clientKeys[scopedKey];
-    if (!next) diff.clientKeysDelete.push(scopedKey);
-    else if (!isDeepStrictEqual(pin, next)) throw new LedgerUnsupportedMutation("a client key pin changed its digest");
-  }
-  for (const [scopedKey, pin] of Object.entries(after.clientKeys)) if (!(scopedKey in before.clientKeys)) diff.clientKeysInsert.push({ scopedKey, principal: pin.principal, digest: pin.digest });
-  if (after.entries.length < before.entries.length || !isDeepStrictEqual(after.entries.slice(0, before.entries.length), before.entries)) throw new LedgerUnsupportedMutation("ledger entries are append-only");
-  for (const entry of after.entries.slice(before.entries.length)) diff.entriesInsert.push({ logicalKey: entry.logicalKey, kind: entry.kind, units: entry.units, ref: entry.ref });
-  return diff;
 }
 
-const isEmpty = (diff: LedgerDiff) => Object.values(diff).every((part) => part.length === 0);
+type Misses = { [K in keyof LoadRequest]: Set<string> };
+type Draft = { state: LedgerState; misses: Misses; readSet: () => ReadSet; diff: () => LedgerDiff };
 
-export function createSqlLedger(rpc: LedgerRpc, options: { maxAttempts?: number; /** Pause before a retry, in ms. Default: random up to 4 ms per attempt, so racing writers spread out. */ backoffMs?: (attempt: number) => number; /** Test seam: runs after `fn` produced a diff and before it is sent. */ beforeApply?: (attempt: number, diff: LedgerDiff) => Promise<void> } = {}): LedgerPort {
+function draftOf(cache: Cache): Draft {
+  const misses: Misses = { approvals: new Set(), intents: new Set(), jobs: new Set(), clientKeys: new Set(), pinPrincipals: new Set() };
+  const touched = { approvals: new Set<string>(), intents: new Set<string>() };
+
+  const approvals = table<ApprovalRecord>();
+  const approvalsOrig = new Map<string, ApprovalRecord>();
+  for (const [key, row] of cache.approvals) { approvals[key] = structuredClone(strip(row)); approvalsOrig.set(key, structuredClone(strip(row))); }
+  const intents = table<Intent>();
+  const intentsOrig = new Map<string, Intent>();
+  for (const [key, row] of cache.intents) { intents[key] = structuredClone(strip(row)); intentsOrig.set(key, structuredClone(strip(row))); }
+  const jobOwner = table<string>();
+  for (const [job, key] of cache.jobs) jobOwner[job] = key;
+  const clientKeys = table<{ digest: string; principal: string }>();
+  const pinsOrig = new Map<string, { digest: string; principal: string }>();
+  for (const pin of [...cache.pins.values()].sort((a, b) => a.pinSeq - b.pinSeq)) { clientKeys[pin.scopedKey] = { digest: pin.digest, principal: pin.principal }; pinsOrig.set(pin.scopedKey, { digest: pin.digest, principal: pin.principal }); }
+  const entries: LedgerEntry[] = [...cache.entries.values()].flat().sort((a, b) => a.seq - b.seq).map((e) => ({ ...e }));
+  const entriesOrig = entries.map((e) => ({ ...e }));
+
+  const guard = <T>(kind: "approvals" | "intents" | "jobs" | "clientKeys", rows: Table<T>): Table<T> => new Proxy(rows, {
+    get(target, prop, receiver) {
+      if (typeof prop !== "string") return Reflect.get(target, prop, receiver);
+      return read(kind, target, prop);
+    },
+    has(target, prop) {
+      if (typeof prop !== "string") return Reflect.has(target, prop);
+      read(kind, target, prop);
+      return Object.hasOwn(target, prop);
+    },
+    deleteProperty(target, prop) {
+      if (typeof prop !== "string") return Reflect.deleteProperty(target, prop);
+      // Only a pin may be removed (eviction); the rows the database never lets go are refused here, loaded or not.
+      if (kind !== "clientKeys") throw new LedgerUnsupportedMutation(`${kind} rows are never removed`);
+      read(kind, target, prop);
+      return Reflect.deleteProperty(target, prop);
+    },
+    ownKeys(target) {
+      if (kind !== "clientKeys") throw new LedgerUnsupportedAccess(`enumerating ${kind} is not possible on a point-lookup ledger`);
+      // Eviction enumerates the pins. Ask for the never-tied pins of every principal that is in play.
+      for (const pin of Object.values(target as Table<{ principal: string }>)) if (!cache.pinPrincipals.has(pin.principal)) misses.pinPrincipals.add(pin.principal);
+      return Reflect.ownKeys(target);
+    },
+  });
+  function read<T>(kind: "approvals" | "intents" | "jobs" | "clientKeys", target: Table<T>, key: string): T | undefined {
+    if (Object.hasOwn(target, key)) {
+      if (kind === "approvals" && cache.approvals.has(key)) touched.approvals.add(key);
+      if (kind === "intents" && cache.intents.has(key)) touched.intents.add(key);
+      return target[key];
+    }
+    const known = kind === "approvals" ? cache.approvals.has(key) || cache.noApproval.has(key)
+      : kind === "intents" ? cache.intents.has(key) || cache.noIntent.has(key)
+        : kind === "jobs" ? cache.jobs.has(key) || cache.noJob.has(key) : cache.pins.has(key) || cache.noPin.has(key);
+    if (!known) misses[kind].add(key);
+    return undefined;
+  }
+
+  const state: LedgerState = { approvals: guard("approvals", approvals), clientKeys: guard("clientKeys", clientKeys), intents: guard("intents", intents), jobOwner: guard("jobs", jobOwner), entries };
+
+  const diff = (): LedgerDiff => {
+    const out: LedgerDiff = { approvalsInsert: [], approvalsConsume: [], intentsInsert: [], intentsUpdate: [], clientKeysInsert: [], clientKeysDelete: [], entriesInsert: [] };
+    for (const key of approvalsOrig.keys()) if (!Object.hasOwn(approvals, key)) throw new LedgerUnsupportedMutation("an approval was removed");
+    for (const [key, record] of Object.entries(approvals)) {
+      const prior = approvalsOrig.get(key);
+      if (!prior) { out.approvalsInsert.push(record); continue; }
+      if (isDeepStrictEqual(prior, record)) continue;
+      if (prior.state === "issued" && record.state === "consumed" && record.consumedBy
+        && isDeepStrictEqual({ ...prior, state: "x", consumedBy: null }, { ...record, state: "x", consumedBy: null })) out.approvalsConsume.push({ tokenHash: key, consumedBy: record.consumedBy });
+      else throw new LedgerUnsupportedMutation("an approval changed other than issued -> consumed");
+    }
+    for (const key of intentsOrig.keys()) if (!Object.hasOwn(intents, key)) throw new LedgerUnsupportedMutation("an intent was removed");
+    for (const [key, intent] of Object.entries(intents)) {
+      const prior = intentsOrig.get(key);
+      if (!prior) { out.intentsInsert.push(intent); continue; }
+      if (isDeepStrictEqual(prior, intent)) continue;
+      for (const field of IMMUTABLE_INTENT_FIELDS) if (!isDeepStrictEqual(prior[field], intent[field])) throw new LedgerUnsupportedMutation(`intent field ${field} changed`);
+      out.intentsUpdate.push(intent);
+    }
+    // jobOwner is derived from the intents' job ids; a write there must agree with them.
+    for (const [job, key] of Object.entries(jobOwner)) if (cache.jobs.get(job) !== key && intents[key]?.jobId !== job) throw new LedgerUnsupportedMutation("job owner disagrees with the intent");
+    for (const [scopedKey, pin] of pinsOrig) {
+      const next = Object.hasOwn(clientKeys, scopedKey) ? clientKeys[scopedKey] : undefined;
+      if (!next) out.clientKeysDelete.push(scopedKey);
+      else if (!isDeepStrictEqual(pin, next)) throw new LedgerUnsupportedMutation("a client key pin changed its digest");
+    }
+    for (const [scopedKey, pin] of Object.entries(clientKeys)) if (!pinsOrig.has(scopedKey)) out.clientKeysInsert.push({ scopedKey, principal: pin.principal, digest: pin.digest });
+    if (entries.length < entriesOrig.length || !isDeepStrictEqual(entries.slice(0, entriesOrig.length), entriesOrig)) throw new LedgerUnsupportedMutation("ledger entries are append-only");
+    for (const entry of entries.slice(entriesOrig.length)) {
+      if (!cache.intents.has(entry.logicalKey) && !Object.hasOwn(intents, entry.logicalKey)) throw new LedgerUnsupportedMutation("an entry was charged to an intent that was never read");
+      out.entriesInsert.push({ logicalKey: entry.logicalKey, kind: entry.kind, units: entry.units, ref: entry.ref });
+    }
+    return out;
+  };
+
+  const readSet = (): ReadSet => {
+    const intentKeys = new Set(touched.intents);
+    for (const intent of Object.values(intents)) if (cache.intents.has(intent.logicalKey) && !isDeepStrictEqual(intentsOrig.get(intent.logicalKey), intent)) intentKeys.add(intent.logicalKey);
+    for (const entry of entries.slice(entriesOrig.length)) if (cache.intents.has(entry.logicalKey)) intentKeys.add(entry.logicalKey);
+    return {
+      approvals: [...touched.approvals].sort().map((key) => ({ key, version: cache.approvals.get(key)!.rowVersion })),
+      intents: [...intentKeys].sort().map((key) => ({ key, version: cache.intents.get(key)!.rowVersion })),
+    };
+  };
+
+  return { state, misses, readSet, diff };
+}
+
+const asRequest = (m: Misses): LoadRequest => ({
+  approvals: [...m.approvals], intents: [...m.intents], jobs: [...m.jobs], clientKeys: [...m.clientKeys], pinPrincipals: [...m.pinPrincipals],
+});
+const isEmptyRequest = (m: LoadRequest) => Object.values(m).every((set: Iterable<string>) => [...set].length === 0);
+const isEmptyDiff = (diff: LedgerDiff) => Object.values(diff).every((part) => part.length === 0);
+
+export function createSqlLedger(rpc: LedgerRpc, options: { maxAttempts?: number; /** Pause before a retry, in ms. Default: random up to 4 ms per attempt, so racing writers spread out. */ backoffMs?: (attempt: number) => number;
+  /** Test seam: runs after `fn` produced a diff and before it is sent. */ beforeApply?: (attempt: number, diff: LedgerDiff, reads: ReadSet) => Promise<void> } = {}): LedgerPort {
   const maxAttempts = options.maxAttempts ?? 24;
   const backoff = options.backoffMs ?? ((attempt: number) => Math.random() * 4 * attempt);
   return {
     async transact<T>(fn: (state: LedgerState) => T): Promise<T> {
       let last: unknown;
       for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-        const loaded = await rpc.load() as Loaded;
-        const before = hydrate(loaded);
-        const draft = structuredClone(before);
-        const result = fn(draft); // a throw leaves nothing behind
-        const diff = diffLedgerState(before, draft);
-        if (isEmpty(diff)) return result;
-        await options.beforeApply?.(attempt, diff);
+        const cache = new Cache();
+        let settled: { draft: Draft; result: T | undefined; thrown: { error: unknown } | null } | null = null;
+        for (let round = 0; round < MAX_DISCOVERY_ROUNDS && !settled; round += 1) {
+          const draft = draftOf(cache);
+          let result: T | undefined;
+          let thrown: { error: unknown } | null = null;
+          try { result = fn(draft.state); } catch (error) { thrown = { error }; }
+          const need = asRequest(draft.misses);
+          if (isEmptyRequest(need)) { settled = { draft, result, thrown }; break; }
+          cache.absorb(await rpc.load(need), need);
+        }
+        if (!settled) throw new LedgerUnresolvedReads(`function still asked for unloaded rows after ${MAX_DISCOVERY_ROUNDS} rounds`);
+        if (settled.thrown) throw settled.thrown.error; // a throw leaves nothing behind
+        const diff = settled.draft.diff();
+        if (isEmptyDiff(diff)) return settled.result as T;
+        const reads = settled.draft.readSet();
+        await options.beforeApply?.(attempt, diff, reads);
         try {
-          await rpc.apply(loaded.version, diff);
-          return result;
+          await rpc.apply(reads, diff);
+          return settled.result as T;
         } catch (error) {
           const code = sqlstate(error);
           if (code === null || !SQLSTATE_RETRY.has(code)) throw error;

@@ -34,8 +34,8 @@ $$;
 
 drop function public.foundation_job_tombstoned(text, text);
 drop function public.record_foundation_job_tombstone(text, text, text, text);
-drop function public.apply_foundation_job_ledger(bigint, jsonb);
-drop function public.load_foundation_job_ledger();
+drop function public.apply_foundation_job_ledger(jsonb, jsonb);
+drop function public.load_foundation_job_ledger_rows(jsonb);
 
 drop table public.foundation_job_ledger_entries;
 drop table public.foundation_job_tombstones;
@@ -44,13 +44,12 @@ drop table public.foundation_job_client_keys;
 alter table public.foundation_job_approvals drop constraint foundation_job_approvals_consumed_by_fkey;
 drop table public.foundation_job_intents;
 drop table public.foundation_job_approvals;
-drop table public.foundation_job_ledger_gate;
 
 drop function public.foundation_job_entries_guard();
+drop function public.foundation_job_intents_tie_pins();
 drop function public.foundation_job_client_keys_guard();
 drop function public.foundation_job_intents_guard();
 drop function public.foundation_job_approvals_guard();
-drop function public.foundation_job_gate_guard();
 drop function public.foundation_job_append_only();
 drop function public.foundation_job_units_total(jsonb);
 drop function public.foundation_job_step_rank(text);

@@ -3,10 +3,10 @@ import type { PGlite } from "@electric-sql/pglite";
 import { bindApproval, issueApproval } from "./compile-job-approval";
 import { createJobAuthority, storeApproval } from "./compile-job-v35";
 import {
-  type LedgerDiff, LedgerContentionError, LedgerUnsupportedMutation, type LedgerRpc, createSqlLedger, createSqlTombstones, diffLedgerState,
+  type LedgerDiff, LedgerContentionError, LedgerUnsupportedAccess, LedgerUnsupportedMutation, type LedgerRpc, type ReadSet, createSqlLedger, createSqlTombstones,
 } from "./compile-job-ledger-sql";
 import {
-  ACTOR, Crasher, WS, applyUp, crashingLedger, doc, makeWorld, openDb, pgliteRpc, resetLedger, sqlSnapshot, sqlWorldLedger,
+  ACTOR, Crasher, FakeAuthority, FakeStore, WS, applyUp, crashingLedger, doc, makeWorld, memoryWorldLedger, openDb, pgliteRpc, resetLedger, seedJobId, seedJobs, sqlSnapshot, sqlWorldLedger, syntheticStore,
 } from "./compile-job-ledger-sql-testkit";
 import { sha256 } from "./native-world-reduction-contract";
 
@@ -35,17 +35,18 @@ function controllerOn(w: Awaited<ReturnType<typeof makeWorld>>, ledger = createS
 }
 const world = async (options: Parameters<typeof makeWorld>[1] = {}) => makeWorld(await sqlWorldLedger(db), options);
 
+const NO_READS: ReadSet = { approvals: [], intents: [] };
+
 /** Counts the retryable failures the port absorbed (stale version, unique violation). */
 function countingRpc(options: { bypassVersion?: boolean } = {}) {
   const inner = pgliteRpc(db);
   const seen = { stale: 0, unique: 0, applied: 0 };
   const rpc: LedgerRpc = {
-    load: () => inner.load(),
-    async apply(version, diff) {
+    load: (request) => inner.load(request),
+    async apply(reads, diff) {
       try {
-        // bypassVersion: a writer that does NOT hold the CAS -- it reads the current version right before writing.
-        const expected = options.bypassVersion ? ((await inner.load()) as { version: number }).version : version;
-        const result = await inner.apply(expected, diff);
+        // bypassVersion: a writer that does NOT validate the rows it read (it sends an empty read set).
+        const result = await inner.apply(options.bypassVersion ? NO_READS : reads, diff);
         seen.applied += 1;
         return result;
       } catch (error) {
@@ -97,7 +98,7 @@ describe("concurrent double consume: two transactions over one approval", () => 
     expect(Number((await rows("select count(*)::int as n from public.foundation_job_ledger_entries where kind = 'reserve'"))[0]!.n)).toBe(1);
   });
 
-  it("without the version CAS the unique constraints still refuse the second consume and the port maps it to the settled answer", async () => {
+  it("without the row-version check the unique constraints still refuse the second consume and the port maps it to the settled answer", async () => {
     const w = await world();
     const gate = pauseAtConsume();
     const a = countingRpc({ bypassVersion: true });
@@ -111,7 +112,7 @@ describe("concurrent double consume: two transactions over one approval", () => 
     expect(await count("foundation_job_intents")).toBe(1);
   });
 
-  it("without the version CAS, the same request twice is a unique violation answered as the first job", async () => {
+  it("without the row-version check, the same request twice is a unique violation answered as the first job", async () => {
     const w = await world();
     const gate = pauseAtConsume();
     const a = countingRpc({ bypassVersion: true });
@@ -126,17 +127,26 @@ describe("concurrent double consume: two transactions over one approval", () => 
     expect(await count("foundation_job_intents")).toBe(1);
   });
 
-  it("a stale apply writes nothing and the version does not move", async () => {
+  it("a stale apply (a row changed since it was read) writes nothing and the row does not move", async () => {
+    const w = await world();
+    await controllerOn(w).createJobFromApprovedPlan(w.request());
     const rpc = pgliteRpc(db);
-    const before = (await rpc.load()) as { version: number };
-    await expect(rpc.apply(before.version + 5, emptyDiff())).rejects.toMatchObject({ code: "40001", message: expect.stringContaining("LEDGER_STALE") });
-    expect(((await rpc.load()) as { version: number }).version).toBe(before.version);
+    const intent = (await rows("select logical_key, row_version::int as v from public.foundation_job_intents"))[0]!;
+    const approval = (await rows("select token_hash, row_version::int as v from public.foundation_job_approvals"))[0]!;
+    const before = JSON.stringify(await sqlSnapshot(db));
+    for (const reads of [
+      { approvals: [], intents: [{ key: intent.logical_key as string, version: Number(intent.v) + 1 }] },
+      { approvals: [{ key: approval.token_hash as string, version: Number(approval.v) + 1 }], intents: [] },
+      { approvals: [], intents: [{ key: sha256("never existed"), version: 0 }] },
+    ]) await expect(rpc.apply(reads, { ...emptyDiff(), clientKeysInsert: [{ scopedKey: sha256("x"), principal: ACTOR, digest: sha256("y") }] }), JSON.stringify(reads)).rejects.toMatchObject({ code: "40001", message: expect.stringContaining("LEDGER_STALE") });
+    expect(JSON.stringify(await sqlSnapshot(db))).toBe(before); // the insert that came with the stale read set did not happen
+    await rpc.apply({ approvals: [{ key: approval.token_hash as string, version: Number(approval.v) }], intents: [{ key: intent.logical_key as string, version: Number(intent.v) }] }, emptyDiff()); // the right versions pass
   });
 
   it("gives up with a contention error, never a silent success, when the version never settles", async () => {
     const rpc = pgliteRpc(db);
     const w = await world();
-    const always: LedgerRpc = { load: () => rpc.load(), apply: () => Promise.reject(Object.assign(new Error("LEDGER_STALE"), { code: "40001" })) };
+    const always: LedgerRpc = { load: (request) => rpc.load(request), apply: () => Promise.reject(Object.assign(new Error("LEDGER_STALE"), { code: "40001" })) };
     const failing = createJobAuthority({ ledger: createSqlLedger(always, { maxAttempts: 3, backoffMs: () => 0 }), store: w.store.port(new Crasher()), authority: w.authority.port(new Crasher()), now: () => w.clock.nowMs });
     await expect(failing.createJobFromApprovedPlan(w.request())).rejects.toBeInstanceOf(LedgerContentionError);
     expect(await count("foundation_job_intents")).toBe(0);
@@ -152,6 +162,15 @@ function pauseAtConsume() {
   return { reached: hit, release, beforeApply: async (attempt: number, diff: LedgerDiff) => { if (attempt === 1 && diff.approvalsConsume.length > 0) { reached(); await released; } } };
 }
 
+/** The creation transaction (consume + intent) of a world, captured instead of sent. */
+async function captureBegin(w: Awaited<ReturnType<typeof makeWorld>>) {
+  let got: { diff: LedgerDiff; reads: ReadSet } | null = null;
+  await controllerOn(w, createSqlLedger(pgliteRpc(db), { beforeApply: async (_attempt, diff, reads) => {
+    if (diff.approvalsConsume.length > 0) { got = { diff: structuredClone(diff), reads: structuredClone(reads) }; throw new Error("capture"); }
+  } })).createJobFromApprovedPlan(w.request()).catch(() => undefined);
+  return got!;
+}
+
 function emptyDiff(): LedgerDiff {
   return { approvalsInsert: [], approvalsConsume: [], intentsInsert: [], intentsUpdate: [], clientKeysInsert: [], clientKeysDelete: [], entriesInsert: [] };
 }
@@ -159,20 +178,15 @@ function emptyDiff(): LedgerDiff {
 describe("crash between statements: nothing partial survives", () => {
   it("a transaction that applies the whole creation and then dies is rolled back to the empty ledger", async () => {
     const fresh = await world({ docs: [doc(41)], tag: "crash" });
-    const grab: LedgerDiff[] = [];
-    await controllerOn(fresh, createSqlLedger(pgliteRpc(db), { beforeApply: async (_a, d) => { grab.push(structuredClone(d)); if (d.approvalsConsume.length > 0) throw new Error("capture"); } }))
-      .createJobFromApprovedPlan(fresh.request()).catch(() => undefined);
-    const beginDiff = grab.find((d) => d.approvalsConsume.length > 0)!;
-    const version = ((await pgliteRpc(db).load()) as { version: number }).version;
+    const { diff, reads } = await captureBegin(fresh);
     await expect(db.transaction(async (tx) => {
-      await tx.query("select public.apply_foundation_job_ledger($1::bigint, $2::jsonb)", [version, JSON.stringify(beginDiff)]);
+      await tx.query("select public.apply_foundation_job_ledger($1::jsonb, $2::jsonb)", [JSON.stringify(reads), JSON.stringify(diff)]);
       expect(Number((await tx.query<{ n: string }>("select count(*)::text as n from public.foundation_job_intents")).rows[0]!.n)).toBe(1); // visible inside
       throw new Error("process died before COMMIT");
     })).rejects.toThrow("process died");
     expect(await count("foundation_job_intents")).toBe(0);
     expect(await count("foundation_job_client_keys")).toBe(1); // only the earlier, separately committed pin
-    expect((await rows("select state from public.foundation_job_approvals"))[0]!.state).toBe("issued");
-    expect(((await pgliteRpc(db).load()) as { version: number }).version).toBe(version);
+    expect((await rows("select state, row_version::int as v from public.foundation_job_approvals"))[0]).toEqual({ state: "issued", v: 0 });
     // and the restart finishes the job from the unchanged state
     expect((await controllerOn(fresh).createJobFromApprovedPlan(fresh.request())).code).toBe("OK");
     expect(await count("foundation_job_intents")).toBe(1);
@@ -180,19 +194,33 @@ describe("crash between statements: nothing partial survives", () => {
 
   it("a diff whose LAST statement fails leaves none of its earlier statements behind", async () => {
     const fresh = await world({ docs: [doc(42)], tag: "partial" });
-    const grab: LedgerDiff[] = [];
-    await controllerOn(fresh, createSqlLedger(pgliteRpc(db), { beforeApply: async (_a, d) => { grab.push(structuredClone(d)); if (d.approvalsConsume.length > 0) throw new Error("capture"); } }))
-      .createJobFromApprovedPlan(fresh.request()).catch(() => undefined);
-    const beginDiff = grab.find((d) => d.approvalsConsume.length > 0)!;
+    const { diff, reads } = await captureBegin(fresh);
     const rpc = pgliteRpc(db);
-    const version = ((await rpc.load()) as { version: number }).version;
-    const bad: LedgerDiff = { ...beginDiff, entriesInsert: [{ logicalKey: beginDiff.intentsInsert[0]!.logicalKey, kind: "reserve", units: beginDiff.intentsInsert[0]!.acceptedUnits + 1, ref: "accept:x" }] };
-    await expect(rpc.apply(version, bad)).rejects.toMatchObject({ message: expect.stringContaining("JOB_LEDGER_RESERVE_MISMATCH") });
+    const bad: LedgerDiff = { ...diff, entriesInsert: [{ logicalKey: diff.intentsInsert[0]!.logicalKey, kind: "reserve", units: diff.intentsInsert[0]!.acceptedUnits + 1, ref: "accept:x" }] };
+    await expect(rpc.apply(reads, bad)).rejects.toMatchObject({ message: expect.stringContaining("JOB_LEDGER_RESERVE_MISMATCH") });
     expect(await count("foundation_job_intents")).toBe(0);
-    expect((await rows("select state from public.foundation_job_approvals"))[0]!.state).toBe("issued");
-    expect(((await rpc.load()) as { version: number }).version).toBe(version);
-    await rpc.apply(version, beginDiff); // the good diff still applies afterwards
+    expect((await rows("select state, row_version::int as v from public.foundation_job_approvals"))[0]).toEqual({ state: "issued", v: 0 });
+    await rpc.apply(reads, diff); // the good diff still applies afterwards
     expect(await count("foundation_job_intents")).toBe(1);
+  });
+
+  it("the creation is ONE apply call: consume and intent are never sent separately", async () => {
+    const w = await world({ docs: [doc(43)], tag: "one-call" });
+    const sent: Array<{ reads: ReadSet; diff: LedgerDiff }> = [];
+    const inner = pgliteRpc(db);
+    const spy: LedgerRpc = { load: (r) => inner.load(r), async apply(reads, diff) { sent.push({ reads: structuredClone(reads), diff: structuredClone(diff) }); return inner.apply(reads, diff); } };
+    await controllerOn(w, createSqlLedger(spy)).createJobFromApprovedPlan(w.request());
+    const consumes = sent.filter((c) => c.diff.approvalsConsume.length > 0);
+    expect(consumes).toHaveLength(1);
+    expect(consumes[0]!.diff.intentsInsert).toHaveLength(1); // the intent travels in the same call as the consume
+    expect(consumes[0]!.diff.approvalsConsume[0]!.consumedBy).toBe(consumes[0]!.diff.intentsInsert[0]!.logicalKey);
+    expect(sent.filter((c) => c.diff.intentsInsert.length > 0 && c.diff.approvalsConsume.length === 0)).toEqual([]);
+    // a failure injected into the call that would be the SECOND half of a split leaves nothing half done
+    const doomed: LedgerRpc = { load: (r) => inner.load(r), async apply(reads, diff) { if (diff.approvalsConsume.length > 0) throw Object.assign(new Error("boom"), { code: "XX000" }); return inner.apply(reads, diff); } };
+    const w2 = await world({ docs: [doc(44)], tag: "one-call-2" });
+    await expect(controllerOn(w2, createSqlLedger(doomed)).createJobFromApprovedPlan(w2.request())).rejects.toThrow("boom");
+    expect(await count("foundation_job_intents")).toBe(0);
+    expect((await rows("select state from public.foundation_job_approvals where token_hash = (select token_hash from public.foundation_job_approvals order by created_at desc limit 1)"))[0]!.state).toBe("issued");
   });
 
   it("a function that throws inside transact writes nothing", async () => {
@@ -205,10 +233,17 @@ describe("crash between statements: nothing partial survives", () => {
     const w = await world();
     await controllerOn(w).createJobFromApprovedPlan(w.request());
     const ledger = createSqlLedger(pgliteRpc(db));
-    await expect(ledger.transact((s) => { delete s.approvals[Object.keys(s.approvals)[0]!]; })).rejects.toBeInstanceOf(LedgerUnsupportedMutation);
-    await expect(ledger.transact((s) => { Object.values(s.intents)[0]!.capUnits += 1; })).rejects.toBeInstanceOf(LedgerUnsupportedMutation);
-    await expect(ledger.transact((s) => { s.entries.pop(); })).rejects.toBeInstanceOf(LedgerUnsupportedMutation);
-    expect(diffLedgerState(await sqlSnapshot(db), await sqlSnapshot(db))).toEqual(emptyDiff());
+    const tokenHash = (await rows("select token_hash from public.foundation_job_approvals"))[0]!.token_hash as string;
+    const logicalKey = (await rows("select logical_key from public.foundation_job_intents"))[0]!.logical_key as string;
+    await expect(ledger.transact((s) => { delete s.approvals[tokenHash]; })).rejects.toBeInstanceOf(LedgerUnsupportedMutation);
+    await expect(ledger.transact((s) => { s.intents[logicalKey]!.capUnits += 1; })).rejects.toBeInstanceOf(LedgerUnsupportedMutation);
+    await expect(ledger.transact((s) => { s.intents[logicalKey]!.approvalTokenHash = "0".repeat(64); })).rejects.toBeInstanceOf(LedgerUnsupportedMutation);
+    await expect(ledger.transact((s) => { s.intents[logicalKey]!.requestDigest = sha256("other"); })).rejects.toBeInstanceOf(LedgerUnsupportedMutation);
+    await expect(ledger.transact((s) => { void s.intents[logicalKey]; s.entries.pop(); })) /* entries are exposed for the intents read */.rejects.toBeInstanceOf(LedgerUnsupportedMutation);
+    // a point-lookup ledger cannot answer a scan; it says so instead of answering from a partial view
+    await expect(ledger.transact((s) => Object.keys(s.intents))).rejects.toBeInstanceOf(LedgerUnsupportedAccess);
+    await expect(ledger.transact((s) => Object.keys(s.approvals))).rejects.toBeInstanceOf(LedgerUnsupportedAccess);
+    await expect(ledger.transact((s) => Object.keys(s.jobOwner))).rejects.toBeInstanceOf(LedgerUnsupportedAccess);
   });
 });
 
@@ -217,11 +252,13 @@ describe("replay and duplicate delivery", () => {
     const w = await world();
     const first = await controllerOn(w).createJobFromApprovedPlan(w.request());
     const before = JSON.stringify(await sqlSnapshot(db));
-    const version = ((await pgliteRpc(db).load()) as { version: number }).version;
-    const again = await controllerOn(w).createJobFromApprovedPlan(w.request());
+    let writes = 0;
+    const inner = pgliteRpc(db);
+    const counted: LedgerRpc = { load: (r) => inner.load(r), apply: (reads, diff) => { writes += 1; return inner.apply(reads, diff); } };
+    const again = await controllerOn(w, createSqlLedger(counted)).createJobFromApprovedPlan(w.request());
     expect(again).toEqual(first);
     expect(JSON.stringify(await sqlSnapshot(db))).toBe(before);
-    expect(((await pgliteRpc(db).load()) as { version: number }).version).toBe(version); // nothing was written at all
+    expect(writes).toBe(0); // nothing was written at all
     const newKey = await controllerOn(w).createJobFromApprovedPlan(w.request({ clientKey: "client-key-0000000077" }));
     expect(newKey.job_id).toBe(first.job_id);
     expect(await count("foundation_job_intents")).toBe(1);
@@ -378,41 +415,37 @@ describe("tenant isolation", () => {
   it("at the database: an intent cannot be written over another person's approval, and a consume needs the matching intent", async () => {
     const w = await world();
     const bob = await bobApproval();
-    const grab: LedgerDiff[] = [];
-    await controllerOn(w, createSqlLedger(pgliteRpc(db), { beforeApply: async (_a, d) => { grab.push(structuredClone(d)); if (d.approvalsConsume.length > 0) throw new Error("capture"); } }))
-      .createJobFromApprovedPlan(w.request()).catch(() => undefined);
-    const beginDiff = grab.find((d) => d.approvalsConsume.length > 0)!;
+    const { diff: beginDiff, reads: beginReads } = await captureBegin(w);
     const rpc = pgliteRpc(db);
-    const version = () => rpc.load().then((l) => (l as { version: number }).version);
     // Bob's principal / workspace written over Alice's approval
     const forged = structuredClone(beginDiff);
     forged.intentsInsert[0]!.principal = BOB;
-    await expect(rpc.apply(await version(), forged)).rejects.toMatchObject({ message: expect.stringMatching(/JOB_INTENT_KEY_MISMATCH|JOB_INTENT_APPROVAL_MISMATCH|violates check/) });
+    await expect(rpc.apply(beginReads, forged)).rejects.toMatchObject({ message: expect.stringMatching(/JOB_INTENT_KEY_MISMATCH|JOB_INTENT_APPROVAL_MISMATCH|violates check/) });
     const crossWs = structuredClone(beginDiff);
     crossWs.intentsInsert[0]!.workspaceKey = "pilot-beta";
-    await expect(rpc.apply(await version(), crossWs)).rejects.toMatchObject({ code: expect.stringMatching(/23514|P0001/) });
+    await expect(rpc.apply(beginReads, crossWs)).rejects.toMatchObject({ code: expect.stringMatching(/23514|P0001/) });
     // Bob as principal over Alice's approval, with the logical key correctly derived for Bob and Alice's binding left as it was
     const asBob = structuredClone(beginDiff);
     const bobKey = (await db.query<{ k: string }>("select public.foundation_job_logical_key($1, 'create_job_from_approved_plan', $2) as k", [BOB, asBob.intentsInsert[0]!.requestDigest])).rows[0]!.k;
     asBob.intentsInsert[0]!.principal = BOB;
     asBob.intentsInsert[0]!.logicalKey = bobKey;
     asBob.approvalsConsume[0]!.consumedBy = bobKey;
-    await expect(rpc.apply(await version(), asBob)).rejects.toBeDefined();
+    await expect(rpc.apply(beginReads, asBob)).rejects.toBeDefined();
     // Bob's approval consumed by Alice's logical key
     const swapped = structuredClone(beginDiff);
     swapped.approvalsConsume[0]!.tokenHash = bob.token ? (await rows("select token_hash from public.foundation_job_approvals where actor = '" + BOB + "'"))[0]!.token_hash as string : "";
-    await expect(rpc.apply(await version(), swapped)).rejects.toMatchObject({ message: expect.stringContaining("JOB_APPROVAL_CONSUMER_MISMATCH") });
+    await expect(rpc.apply(beginReads, swapped)).rejects.toMatchObject({ message: expect.stringContaining("JOB_APPROVAL_CONSUMER_MISMATCH") });
     expect(await count("foundation_job_intents")).toBe(0);
     expect((await rows("select state from public.foundation_job_approvals")).every((r) => r.state === "issued")).toBe(true);
   });
 
   it("client roles reach nothing: no table read, no function call; the service role can call the two functions and cannot read tables", async () => {
     await expect((async () => { await db.exec("set role authenticated"); try { await db.query("select * from public.foundation_job_intents"); } finally { await db.exec("reset role"); } })()).rejects.toMatchObject({ message: expect.stringContaining("permission denied") });
-    await expect((async () => { await db.exec("set role anon"); try { await db.query("select public.load_foundation_job_ledger()"); } finally { await db.exec("reset role"); } })()).rejects.toMatchObject({ message: expect.stringContaining("permission denied") });
-    await expect((async () => { await db.exec("set role authenticated"); try { await db.query("select public.apply_foundation_job_ledger(0, '{}'::jsonb)"); } finally { await db.exec("reset role"); } })()).rejects.toMatchObject({ message: expect.stringContaining("permission denied") });
+    await expect((async () => { await db.exec("set role anon"); try { await db.query("select public.load_foundation_job_ledger_rows('{}'::jsonb)"); } finally { await db.exec("reset role"); } })()).rejects.toMatchObject({ message: expect.stringContaining("permission denied") });
+    await expect((async () => { await db.exec("set role authenticated"); try { await db.query("select public.apply_foundation_job_ledger('{}'::jsonb, '{}'::jsonb)"); } finally { await db.exec("reset role"); } })()).rejects.toMatchObject({ message: expect.stringContaining("permission denied") });
     await db.exec("set role service_role");
     try {
-      expect((await db.query("select public.load_foundation_job_ledger() as r")).rows).toHaveLength(1);
+      expect((await db.query("select public.load_foundation_job_ledger_rows('{}'::jsonb) as r")).rows).toHaveLength(1);
       await expect(db.query("select * from public.foundation_job_approvals")).rejects.toMatchObject({ message: expect.stringContaining("permission denied") });
     } finally { await db.exec("reset role"); }
   });
@@ -451,14 +484,118 @@ describe("revocation and consume-once marks are durable", () => {
 describe("the same logical key is derived the same way on both sides", () => {
   it("the database refuses an intent whose key is not sha256(principal, operation, request digest)", async () => {
     const w = await world();
-    const grab: LedgerDiff[] = [];
-    await controllerOn(w, createSqlLedger(pgliteRpc(db), { beforeApply: async (_a, d) => { grab.push(structuredClone(d)); if (d.approvalsConsume.length > 0) throw new Error("capture"); } }))
-      .createJobFromApprovedPlan(w.request()).catch(() => undefined);
-    const beginDiff = grab.find((d) => d.approvalsConsume.length > 0)!;
+    const { diff: beginDiff, reads } = await captureBegin(w);
     const bad = structuredClone(beginDiff);
     bad.intentsInsert[0]!.logicalKey = sha256("something else");
     bad.approvalsConsume[0]!.consumedBy = bad.intentsInsert[0]!.logicalKey;
     const rpc = pgliteRpc(db);
-    await expect(rpc.apply(((await rpc.load()) as { version: number }).version, bad)).rejects.toMatchObject({ message: expect.stringContaining("JOB_INTENT_KEY_MISMATCH") });
+    await expect(rpc.apply(reads, bad)).rejects.toMatchObject({ message: expect.stringContaining("JOB_INTENT_KEY_MISMATCH") });
+  });
+});
+
+describe("scale shape: a transaction touches only the rows it needs (F2)", () => {
+  /** Loads rows per controller call, with the ledger holding `jobs` jobs of the SAME person. */
+  async function rowsTouched(jobs: number) {
+    await resetLedger(db);
+    await seedJobs(db, jobs);
+    const fake = new FakeStore();
+    const crasher = new Crasher();
+    const inner = pgliteRpc(db);
+    const seen = { loads: 0, rows: 0, widest: 0, applies: 0, applyRows: 0 };
+    const rpc: LedgerRpc = {
+      async load(r) {
+        const out = await inner.load(r);
+        const n = out.approvals.length + out.intents.length + out.entries.length + out.clientKeys.length + out.untiedPins.length;
+        seen.loads += 1; seen.rows += n; seen.widest = Math.max(seen.widest, n);
+        return out;
+      },
+      async apply(reads, diff) { seen.applies += 1; seen.applyRows += reads.approvals.length + reads.intents.length; return inner.apply(reads, diff); },
+    };
+    const controller = createJobAuthority({ ledger: createSqlLedger(rpc), store: syntheticStore(fake, fake.port(crasher)), authority: new FakeAuthority().port(crasher), now: () => 1_000_000 });
+    const status = await controller.readJobStatus({ principal: ACTOR, jobId: seedJobId(Math.ceil(jobs / 2)) });
+    expect(status.code).toBe("OK");
+    const afterStatus = { loads: seen.loads, rows: seen.rows };
+    const w = await makeWorld({ ledger: createSqlLedger(inner), snapshot: () => sqlSnapshot(db) }, { docs: [doc(90_000)], tag: `shape${jobs}` });
+    const before = { ...seen };
+    const created = await controllerOn(w, createSqlLedger(rpc)).createJobFromApprovedPlan(w.request());
+    expect(created.code).toBe("OK");
+    return { status: afterStatus, create: { loads: seen.loads - before.loads, rows: seen.rows - before.rows, widest: seen.widest, applyRows: seen.applyRows - before.applyRows } };
+  }
+
+  it("a status poll and a create load the same few rows whether the person has 20 jobs or 220", async () => {
+    const small = await rowsTouched(20);
+    const large = await rowsTouched(220);
+    expect(large.status.rows).toBe(small.status.rows);
+    expect(large.status.loads).toBe(small.status.loads);
+    expect(large.create.rows).toBe(small.create.rows);
+    expect(large.create.loads).toBe(small.create.loads);
+    expect(large.status.rows).toBeLessThanOrEqual(6);
+    expect(large.create.rows).toBeLessThanOrEqual(40);
+    expect(large.create.widest).toBeLessThanOrEqual(6); // no single load is more than a few rows
+    expect(large.create.applyRows).toBeLessThanOrEqual(8); // and only a few rows are locked and validated
+  });
+
+  it("the load function returns exactly the rows named, never a table", async () => {
+    await resetLedger(db);
+    await seedJobs(db, 60);
+    const rpc = pgliteRpc(db);
+    const key = (await rows("select logical_key from public.foundation_job_intents order by created_seq limit 1 offset 17"))[0]!.logical_key as string;
+    const one = await rpc.load({ approvals: [], intents: [key], jobs: [], clientKeys: [], pinPrincipals: [] });
+    expect([one.intents.length, one.entries.length, one.approvals.length, one.clientKeys.length, one.untiedPins.length]).toEqual([1, 1, 0, 0, 0]);
+    const nothing = await rpc.load({ approvals: [], intents: [], jobs: [], clientKeys: [], pinPrincipals: [] });
+    expect(Object.values(nothing).flat()).toEqual([]);
+    const byJob = await rpc.load({ approvals: [], intents: [], jobs: [seedJobId(5), seedJobId(6)], clientKeys: [], pinPrincipals: [] });
+    expect(byJob.intents.map((i) => i.jobId).sort()).toEqual([seedJobId(5), seedJobId(6)].sort());
+    const pins = await rpc.load({ approvals: [], intents: [], jobs: [], clientKeys: [], pinPrincipals: [ACTOR] });
+    expect(pins.untiedPins).toEqual([]); // 60 pins of this person, every one tied to a job: none is offered for eviction
+  });
+});
+
+describe("client key pins: eviction runs on SQL like it does in memory", () => {
+  const refuseMany = async (w: Awaited<ReturnType<typeof makeWorld>>, c: ReturnType<typeof controllerOn>, n: number) => {
+    for (let i = 0; i < n; i += 1) {
+      // an unknown approval token: the key is pinned, then the request is refused, so the pin never becomes a job
+      const out = await c.createJobFromApprovedPlan(w.request({ clientKey: `evict-key-${String(i).padStart(10, "0")}`, approvalToken: `unknown-token-${i}-xxxxxxxxxxxx`, authorizationRevision: 10 + i }));
+      expect(out.code).not.toBe("OK");
+    }
+  };
+
+  it("keeps the newest 256 pins that never became a job and never touches a pin tied to a job; memory and SQL end identical", async () => {
+    const m = await makeWorld(memoryWorldLedger(), { docs: [doc(78)], tag: "evict" });
+    const s = await world({ docs: [doc(78)], tag: "evict" });
+    expect((await m.make().createJobFromApprovedPlan(m.request())).code).toBe("OK"); // one pin tied to a job
+    expect((await controllerOn(s).createJobFromApprovedPlan(s.request())).code).toBe("OK");
+    await refuseMany(m, m.make(), 262);
+    await refuseMany(s, controllerOn(s), 262);
+    const keysOf = (state: Awaited<ReturnType<typeof sqlSnapshot>>) => Object.keys(state.clientKeys);
+    const sqlKeys = keysOf(await s.snapshot());
+    expect(sqlKeys.sort()).toEqual(keysOf(await m.snapshot()).sort()); // the same pins survive
+    expect(sqlKeys).toHaveLength(257); // 256 refused ones + the one tied to the job
+    expect(await count("foundation_job_client_keys")).toBe(257);
+    expect((await rows("select count(*)::int as n from public.foundation_job_client_keys where tied"))[0]!.n).toBe(1);
+    expect((await rows("select count(*)::int as n from public.foundation_job_client_keys where not tied"))[0]!.n).toBe(256);
+  });
+});
+
+describe("a read-modify-write on an existing row cannot lose an update (row versions, interleaved)", () => {
+  it("two writers read the same intent; the second to apply is told the row moved, re-reads, and BOTH changes survive", async () => {
+    const w = await world({ docs: [doc(79)], tag: "rmw" });
+    await controllerOn(w).createJobFromApprovedPlan(w.request());
+    const key = (await rows("select logical_key from public.foundation_job_intents"))[0]!.logical_key as string;
+    const attempts: number[] = [];
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    let reached!: () => void;
+    const atApply = new Promise<void>((resolve) => { reached = resolve; });
+    const slow = createSqlLedger(pgliteRpc(db), { beforeApply: async (attempt) => { attempts.push(attempt); if (attempt === 1) { reached(); await held; } } });
+    const fast = createSqlLedger(pgliteRpc(db));
+    const first = slow.transact((s) => { s.intents[key]!.heldCode = "COST_CAP_EXCEEDED"; });
+    await atApply; // the slow writer has read version v and is about to apply
+    await fast.transact((s) => { s.intents[key]!.cancelRequested = true; }); // moves the row to v+1
+    release();
+    await first;
+    expect(attempts).toEqual([1, 2]); // the stale apply was refused and the function ran again on the committed row
+    const row = (await rows("select held_code, cancel_requested, row_version::int as v from public.foundation_job_intents"))[0]!;
+    expect(row).toMatchObject({ held_code: "COST_CAP_EXCEEDED", cancel_requested: true });
   });
 });
