@@ -2,7 +2,7 @@ import { CORPUS_MAX_DOCUMENTS } from "./compile-limits";
 import { type LedgerViolation, checkLedgerInvariants } from "./compile-job-v35-invariants";
 import { canonical, sha256 } from "./native-world-reduction-contract";
 import {
-  CANONICAL_DOCUMENT_ID, type ApprovalBinding, type ApprovalRecord, type ApprovalRefusal, approvalTokenHash, bindingDigest, scopeDigestOf, verifyApprovalUse,
+  APPROVAL_SCHEMA, CANONICAL_DOCUMENT_ID, type ApprovalBinding, type ApprovalRecord, type ApprovalRefusal, approvalTokenHash, bindingDigest, scopeDigestOf, verifyApprovalUse,
 } from "./compile-job-approval";
 import {
   V35_COMPLETE, V35_TERMINAL, type V35State, projectV35State, storeTargetFor,
@@ -412,6 +412,9 @@ export function createJobAuthority(deps: { ledger: LedgerPort; store: JobStorePo
       if (!request.principal || !CLIENT_KEY.test(request.clientKey) || typeof request.approvalToken !== "string" || !p || typeof p !== "object"
         || !isUnits(request.acceptedUnits) || !isUnits(request.authorizationRevision) || !Array.isArray(request.documentIds)
         || request.documentIds.length < 1 || new Set(request.documentIds).size > CORPUS_MAX_DOCUMENTS) return refuse("REQUEST_INVALID");
+      // Only a compile approval is consumed here: a binding of any other schema (a world transfer's, say) is refused before
+      // anything is pinned, consumed or reserved.
+      if (p.schema !== APPROVAL_SCHEMA) return refuse("APPROVAL_BINDING_MISMATCH");
       // What is accepted must be exactly what was quoted and approved, and inside the approved cap.
       if (request.documentIds.some((id) => typeof id !== "string" || !CANONICAL_DOCUMENT_ID.test(id))) return refuse("REQUEST_INVALID");
       if (request.acceptedUnits !== p.quotedUnits || !(p.quotedUnits <= p.costCapUnits)) return refuse("ACCEPTED_UNITS_NOT_APPROVED");

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type ApprovalBinding, type ApprovalRecord, bindApproval, issueApproval, scopeDigestOf } from "./compile-job-approval";
+import { type ApprovalBinding, type ApprovalRecord, OPERATION_APPROVAL_SCHEMA, bindApproval, issueApproval, scopeDigestOf, verifyApprovalUse } from "./compile-job-approval";
 import {
   type AuthorityPort, type AuthorityPhase, type CreateJobRequest, type JobStorePort, type LedgerPort, type LedgerState,
   MAX_REJECTED_PINS_PER_PRINCIPAL, createJobAuthority, createMemoryLedger, defaultJobStorePort, storeApproval,
@@ -1417,5 +1417,92 @@ describe("N1 chaos: begin, complete, cancel, hold, status, finish and a legacy w
     }
     expect(problems).toEqual([]);
     expect(outcomes.size).toBeGreaterThanOrEqual(3); // the interleavings really reached different endings
+  });
+});
+
+// ---- W35-15 review C9: the compile path never consumes a binding of another schema --------------------------------------
+
+describe("a transfer-schema approval can never be consumed by the compile path", () => {
+  const transferApproval = (w: World, extra: Record<string, unknown> = {}) => {
+    const binding = { schema: OPERATION_APPROVAL_SCHEMA, kind: "world_transfer", workspaceKey: WS, transferId: "transfer-1", policyEpoch: 7, actor: ACTOR, expiresAtMs: w.clock.nowMs + 600_000, ...extra };
+    return { binding, issued: issueApproval(binding) };
+  };
+  const untouched = (w: World) => {
+    const snapshot = w.ledger.snapshot();
+    expect(Object.keys(snapshot.intents)).toEqual([]);
+    expect(snapshot.entries).toEqual([]);
+    expect(Object.keys(snapshot.clientKeys)).toEqual([]);
+    expect(w.store.jobs.size).toBe(0);
+    expect(w.store.enqueueCalls).toBe(0);
+    expect(checkLedgerInvariants(snapshot)).toEqual([]);
+  };
+
+  it("stored in the same ledger and presented to createJobFromApprovedPlan: refused with a stable code, nothing consumed, pinned, reserved or enqueued", async () => {
+    const w = await ready(makeWorld());
+    const { binding, issued } = transferApproval(w);
+    await storeApproval(w.ledger, issued.record as never);
+    const before = frozen(w);
+    const result = await w.make().createJobFromApprovedPlan(w.request({ approvalToken: issued.token, presented: binding as never }));
+    expect(result).toMatchObject({ code: "APPROVAL_BINDING_MISMATCH", job_id: null });
+    expect(frozen(w)).toBe(before);
+    expect(w.ledger.snapshot().approvals[issued.record.tokenHash]).toMatchObject({ state: "issued", consumedBy: null });
+    untouched(w);
+  });
+
+  it("a transfer binding stuffed with money fields to look like a compile binding is refused just the same", async () => {
+    const w = await ready(makeWorld());
+    const { binding, issued } = transferApproval(w, { planDigest: w.binding.planDigest, quotedUnits: 40, costCapUnits: 60, destination: w.binding.destination, scopeDigest: w.binding.scopeDigest });
+    await storeApproval(w.ledger, issued.record as never);
+    const result = await w.make().createJobFromApprovedPlan(w.request({ approvalToken: issued.token, presented: binding as never }));
+    expect(result).toMatchObject({ code: "APPROVAL_BINDING_MISMATCH", job_id: null });
+    untouched(w);
+  });
+
+  it("a genuine compile approval whose binding is relabelled with the transfer schema is refused, and stays usable with its true binding", async () => {
+    const w = await ready(makeWorld());
+    const relabelled = { ...w.binding, schema: OPERATION_APPROVAL_SCHEMA } as never;
+    const result = await w.make().createJobFromApprovedPlan(w.request({ presented: relabelled }));
+    expect(result).toMatchObject({ code: "APPROVAL_BINDING_MISMATCH", job_id: null });
+    untouched(w);
+    expect(Object.values(w.ledger.snapshot().approvals)[0]!.state).toBe("issued");
+    expect((await w.make().createJobFromApprovedPlan(w.request())).code).toBe("OK");
+  });
+
+  it("a stored record whose own binding carries another schema is refused even if the caller presents it unchanged", async () => {
+    const w = makeWorld();
+    const foreign = issueApproval({ ...w.binding, schema: OPERATION_APPROVAL_SCHEMA });
+    await storeApproval(w.ledger, foreign.record as never);
+    const result = await w.make().createJobFromApprovedPlan(w.request({ approvalToken: foreign.token, presented: foreign.record.binding as never }));
+    expect(result).toMatchObject({ code: "APPROVAL_BINDING_MISMATCH", job_id: null });
+    untouched(w);
+  });
+
+  it("a missing or non-string schema is refused too, and a refused request does not pin its client key", async () => {
+    const w = await ready(makeWorld());
+    for (const schema of [undefined, null, 7, "", "tavonel.v35.job_approval.v2"]) {
+      const result = await w.make().createJobFromApprovedPlan(w.request({ presented: { ...w.binding, schema } as never }));
+      expect(result.code, String(schema)).toBe("APPROVAL_BINDING_MISMATCH");
+    }
+    untouched(w);
+  });
+
+  it("the compile path is unchanged for a compile approval: one job, one reserve, replay returns the same job", async () => {
+    const w = await ready(makeWorld());
+    const first = await w.make().createJobFromApprovedPlan(w.request());
+    const again = await w.make().createJobFromApprovedPlan(w.request());
+    expect(first.code).toBe("OK");
+    expect(again.job_id).toBe(first.job_id);
+    expect(charges(w.ledger.snapshot(), "reserve")).toHaveLength(1);
+    expect(checkLedgerInvariants(w.ledger.snapshot())).toEqual([]);
+  });
+
+  it("an approval consumed by a compile job cannot be replayed by a transfer consumer under the compile job's own logical key", async () => {
+    const w = await ready(makeWorld());
+    await w.make().createJobFromApprovedPlan(w.request());
+    const record = Object.values(w.ledger.snapshot().approvals)[0]!;
+    expect(record.state).toBe("consumed");
+    const context = { principal: ACTOR, nowMs: w.clock.nowMs, currentPolicyEpoch: 7, logicalKey: record.consumedBy! };
+    expect(verifyApprovalUse(record, record.binding, context, OPERATION_APPROVAL_SCHEMA)).toMatchObject({ ok: false, code: "APPROVAL_BINDING_MISMATCH" });
+    expect(verifyApprovalUse(record, record.binding, context)).toEqual({ ok: true, replay: true });
   });
 });

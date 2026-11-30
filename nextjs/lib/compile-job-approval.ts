@@ -18,6 +18,11 @@ import { canonical, sha256 } from "./native-world-reduction-contract";
 */
 
 export const APPROVAL_SCHEMA = "tavonel.v35.job_approval.v1" as const;
+/**
+ * The schema id a NON-money consumer (the world transfer, W35-15) binds its approvals with. The compile path never accepts it and a
+ * non-money consumer never accepts APPROVAL_SCHEMA: `verifyApprovalUse` judges the schema first, before anything else about the approval.
+ */
+export const OPERATION_APPROVAL_SCHEMA = "tavonel.v35.operation_approval.v1" as const;
 export const APPROVAL_MAX_TTL_MS = 60 * 60 * 1000;
 const DIGEST = /^sha256:[a-f0-9]{64}$/;
 // The shapes the store's own enqueue accepts; an approval for anything else would be burnt on a refusal.
@@ -49,7 +54,10 @@ export function scopeDigestOf(workspaceKey: string, documentIds: readonly string
   return sha256(canonical({ workspaceKey, documentIds: [...new Set(documentIds)].sort() }));
 }
 
-export const bindingDigest = (binding: ApprovalBinding): string => sha256(canonical(binding));
+/** What every consumer's binding must carry for the shared one-use rules (schema, actor, epoch, expiry); a consumer adds its own fields. */
+export type OperationBinding = Readonly<{ schema: string; workspaceKey: string; policyEpoch: number; actor: string; expiresAtMs: number }>;
+
+export const bindingDigest = <B extends Readonly<{ schema: string }>>(binding: B): string => sha256(canonical(binding));
 
 const isUnits = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 1;
 
@@ -92,10 +100,10 @@ export function bindApproval(input: {
   return { ok: true, binding, digest: bindingDigest(binding) };
 }
 
-export type ApprovalRecord = {
+export type ApprovalRecord<B extends OperationBinding = ApprovalBinding> = {
   approvalId: string;
   tokenHash: string;
-  binding: ApprovalBinding;
+  binding: B;
   bindingDigest: string;
   state: "issued" | "consumed";
   /** The logical key of the one request that consumed it. */
@@ -104,7 +112,7 @@ export type ApprovalRecord = {
 
 export const approvalTokenHash = (token: string): string => createHash("sha256").update(`tavonel-approval-token/1\n${token}`).digest("hex");
 
-export function issueApproval(binding: ApprovalBinding, random: (size: number) => Buffer = randomBytes): { record: ApprovalRecord; token: string } {
+export function issueApproval<B extends OperationBinding = ApprovalBinding>(binding: B, random: (size: number) => Buffer = randomBytes): { record: ApprovalRecord<B>; token: string } {
   const token = `apv_${random(24).toString("base64url")}`;
   return {
     token,
@@ -112,21 +120,26 @@ export function issueApproval(binding: ApprovalBinding, random: (size: number) =
   };
 }
 
-const FIELDS = ["planDigest", "quotedUnits", "costCapUnits", "destination", "workspaceKey", "scopeDigest", "policyEpoch", "actor", "expiresAtMs"] as const;
-
 /**
  * May this presented binding use this approval now? Pure. Consumption is a separate, atomic write by
  * the caller; `replayOf` is the logical key that already consumed it, so its own retry still passes.
+ *
+ * `schema` is the one kind of approval this consumer accepts (the compile path: the default). An approval whose stored binding,
+ * or whose presented binding, carries any other schema is APPROVAL_BINDING_MISMATCH, judged before the actor, the expiry, the
+ * epoch and the consumed-by key, so neither kind can use, or replay, the other's.
  */
-export function verifyApprovalUse(
-  record: ApprovalRecord | undefined,
-  presented: ApprovalBinding,
+export function verifyApprovalUse<B extends OperationBinding = ApprovalBinding>(
+  record: ApprovalRecord<B> | undefined,
+  presented: B,
   context: { principal: string; nowMs: number; currentPolicyEpoch: number; logicalKey: string },
+  schema: string = APPROVAL_SCHEMA,
 ): { ok: true; replay: boolean } | { ok: false; code: ApprovalRefusal; changed?: string[] } {
   if (!record) return { ok: false, code: "APPROVAL_UNKNOWN" };
-  const changed = FIELDS.filter((field) => presented[field] !== record.binding[field]);
+  if (record.binding.schema !== schema) return { ok: false, code: "APPROVAL_BINDING_MISMATCH", changed: ["schema"] };
+  const fields = new Set([...Object.keys(record.binding), ...Object.keys(presented)]);
+  const changed = [...fields].filter((field) => (presented as Record<string, unknown>)[field] !== (record.binding as Record<string, unknown>)[field]);
   if (changed.length > 0 || bindingDigest(presented) !== record.bindingDigest) {
-    return { ok: false, code: "APPROVAL_BINDING_MISMATCH", changed: [...changed] };
+    return { ok: false, code: "APPROVAL_BINDING_MISMATCH", changed };
   }
   if (record.binding.actor !== context.principal) return { ok: false, code: "APPROVAL_ACTOR_MISMATCH" };
   if (record.state === "consumed") {

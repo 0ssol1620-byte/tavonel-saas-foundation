@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  APPROVAL_MAX_TTL_MS, type ApprovalBinding, type TrustedPlan, approvalTokenHash, bindApproval, bindingDigest, issueApproval, scopeDigestOf, verifyApprovalUse,
+  APPROVAL_MAX_TTL_MS, APPROVAL_SCHEMA, OPERATION_APPROVAL_SCHEMA, type ApprovalBinding, type TrustedPlan, approvalTokenHash, bindApproval, bindingDigest, issueApproval, scopeDigestOf, verifyApprovalUse,
 } from "./compile-job-approval";
 
 const DOCS = ["00000000-0000-4000-8000-000000000002", "00000000-0000-4000-8000-000000000001"];
@@ -93,5 +93,96 @@ describe("approval binding", () => {
     expect(record.tokenHash).toBe(approvalTokenHash(token));
     expect(JSON.stringify(record)).not.toContain(token);
     expect(issueApproval(bound()).token).not.toBe(token);
+  });
+});
+
+// ---- W35-15 review C9: one approval primitive, two consumers, and neither can use the other's approval ---------------------
+
+/** What a non-money consumer (the world transfer) binds: its own schema id, NO money fields. */
+const transferBinding = () => ({
+  schema: OPERATION_APPROVAL_SCHEMA, kind: "world_transfer", workspaceKey: "pilot-alpha", transferId: "transfer-1",
+  policyEpoch: 7, actor: session.actorUserId, expiresAtMs: session.nowMs + 600_000,
+}) as const;
+
+describe("approval schema: a compile approval and a transfer approval are never interchangeable", () => {
+  it("the two schema ids are distinct, and bindApproval only ever binds the compile one", () => {
+    expect(OPERATION_APPROVAL_SCHEMA).toBe("tavonel.v35.operation_approval.v1");
+    expect(APPROVAL_SCHEMA).toBe("tavonel.v35.job_approval.v1");
+    expect(bound().schema).toBe(APPROVAL_SCHEMA);
+  });
+
+  it("the money rules of bindApproval are untouched: no zero-unit approval, no zero cap", () => {
+    expect(bindApproval({ plan: { ...plan, quotedUnits: 0 }, session, decision })).toEqual({ ok: false, code: "APPROVAL_INPUT_INVALID" });
+    expect(bindApproval({ plan, session, decision: { ...decision, costCapUnits: 0 } })).toEqual({ ok: false, code: "APPROVAL_INPUT_INVALID" });
+  });
+
+  it("a transfer-schema approval is refused by the compile verifier, even when record and presented binding are identical", () => {
+    const { record } = issueApproval(transferBinding());
+    expect(verifyApprovalUse(record, record.binding, ctx())).toEqual({ ok: false, code: "APPROVAL_BINDING_MISMATCH", changed: ["schema"] });
+    expect(record).toMatchObject({ state: "issued", consumedBy: null });
+  });
+
+  it("a compile approval is refused by a transfer-schema consumer", () => {
+    const { record } = issueApproval(bound());
+    expect(verifyApprovalUse(record, record.binding, ctx(), OPERATION_APPROVAL_SCHEMA)).toEqual({ ok: false, code: "APPROVAL_BINDING_MISMATCH", changed: ["schema"] });
+    expect(record).toMatchObject({ state: "issued", consumedBy: null });
+  });
+
+  it("a mixed presentation is refused by both: record of one kind, binding of the other", () => {
+    const compile = issueApproval(bound()).record;
+    const transfer = issueApproval(transferBinding()).record;
+    expect(verifyApprovalUse(compile, transfer.binding as never, ctx())).toMatchObject({ ok: false, code: "APPROVAL_BINDING_MISMATCH", changed: expect.arrayContaining(["schema"]) });
+    expect(verifyApprovalUse(transfer, compile.binding as never, ctx())).toEqual({ ok: false, code: "APPROVAL_BINDING_MISMATCH", changed: ["schema"] });
+    expect(verifyApprovalUse(transfer, transfer.binding, ctx(), OPERATION_APPROVAL_SCHEMA)).toEqual({ ok: true, replay: false });
+    // a binding whose schema was relabelled is a different digest and is refused on the schema first
+    const relabelled = { ...compile.binding, schema: OPERATION_APPROVAL_SCHEMA } as never;
+    expect(verifyApprovalUse(compile, relabelled, ctx())).toMatchObject({ ok: false, code: "APPROVAL_BINDING_MISMATCH", changed: ["schema"] });
+  });
+
+  it("replay across kinds: an approval consumed by one kind is not a replay for the other kind, in either direction", () => {
+    const compile = issueApproval(bound()).record;
+    compile.state = "consumed"; compile.consumedBy = "k1";
+    expect(verifyApprovalUse(compile, compile.binding, ctx({ logicalKey: "k1" }), OPERATION_APPROVAL_SCHEMA)).toMatchObject({ ok: false, code: "APPROVAL_BINDING_MISMATCH" });
+    const transfer = issueApproval(transferBinding()).record;
+    transfer.state = "consumed"; transfer.consumedBy = "k1";
+    expect(verifyApprovalUse(transfer, transfer.binding, ctx({ logicalKey: "k1" }))).toMatchObject({ ok: false, code: "APPROVAL_BINDING_MISMATCH" });
+    // and each still replays for its own kind
+    expect(verifyApprovalUse(compile, compile.binding, ctx({ logicalKey: "k1" }))).toEqual({ ok: true, replay: true });
+    expect(verifyApprovalUse(transfer, transfer.binding, ctx({ logicalKey: "k1" }), OPERATION_APPROVAL_SCHEMA)).toEqual({ ok: true, replay: true });
+  });
+
+  it("the schema is judged before actor, expiry and epoch, so a foreign approval learns nothing about them", () => {
+    const foreign = ctx({ principal: "someone-else", nowMs: 9e12, currentPolicyEpoch: 99 });
+    const transfer = issueApproval(transferBinding()).record;
+    expect(verifyApprovalUse(transfer, transfer.binding, foreign)).toMatchObject({ code: "APPROVAL_BINDING_MISMATCH" });
+    const compile = issueApproval(bound()).record;
+    expect(verifyApprovalUse(compile, compile.binding, foreign, OPERATION_APPROVAL_SCHEMA)).toMatchObject({ code: "APPROVAL_BINDING_MISMATCH" });
+  });
+
+  it("an unknown approval is still APPROVAL_UNKNOWN for either consumer", () => {
+    expect(verifyApprovalUse(undefined, bound(), ctx())).toEqual({ ok: false, code: "APPROVAL_UNKNOWN" });
+    expect(verifyApprovalUse(undefined, transferBinding(), ctx(), OPERATION_APPROVAL_SCHEMA)).toEqual({ ok: false, code: "APPROVAL_UNKNOWN" });
+  });
+
+  it("a transfer consumer gets the same six rules from the same verifier: replay, other key, actor, expiry, epoch, binding change", () => {
+    const { record } = issueApproval(transferBinding());
+    const use = (over: Parameters<typeof ctx>[0] = {}, presented: Record<string, unknown> = record.binding) =>
+      verifyApprovalUse(record, presented as never, ctx(over), OPERATION_APPROVAL_SCHEMA);
+    expect(use()).toEqual({ ok: true, replay: false });
+    expect(use({ principal: "someone-else" })).toEqual({ ok: false, code: "APPROVAL_ACTOR_MISMATCH" });
+    expect(use({ nowMs: record.binding.expiresAtMs })).toEqual({ ok: false, code: "APPROVAL_EXPIRED" });
+    expect(use({ currentPolicyEpoch: 8 })).toEqual({ ok: false, code: "POLICY_EPOCH_CHANGED" });
+    expect(use({}, { ...record.binding, transferId: "transfer-2" })).toEqual({ ok: false, code: "APPROVAL_BINDING_MISMATCH", changed: ["transferId"] });
+    record.state = "consumed"; record.consumedBy = "t1";
+    expect(use({ logicalKey: "t1" })).toEqual({ ok: true, replay: true });
+    expect(use({ logicalKey: "t2" })).toEqual({ ok: false, code: "APPROVAL_ALREADY_CONSUMED" });
+  });
+
+  it("issuing a transfer approval stores only the token hash and a digest over the whole binding", () => {
+    const { record, token } = issueApproval(transferBinding());
+    expect(record.tokenHash).toBe(approvalTokenHash(token));
+    expect(record.bindingDigest).toBe(bindingDigest(transferBinding()));
+    expect(JSON.stringify(record)).not.toContain(token);
+    expect(bindingDigest({ ...transferBinding(), transferId: "transfer-2" })).not.toBe(record.bindingDigest);
   });
 });
