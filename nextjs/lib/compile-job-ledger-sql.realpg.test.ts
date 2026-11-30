@@ -469,6 +469,7 @@ describe.skipIf(!RAW)("real PostgreSQL: concurrency (V35_LOCAL_PG_URL set)", () 
     }
     expect(thrown).toEqual([]);
     const fresh = await world({ quote: 40, cap: 60, docs: [doc(7301)], tag: "N2fresh" }, true);
+    (fresh.store as unknown as { nextId: number }).nextId = 5000; // a second deployment's store must not mint the first one's job ids
     expect((await controllerOn(fresh, admin).createJobFromApprovedPlan(fresh.request({ clientKey: "fresh-key-000000000001" }))).code).toBe("OK");
   });
 

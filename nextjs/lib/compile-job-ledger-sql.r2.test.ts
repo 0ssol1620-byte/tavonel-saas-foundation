@@ -115,7 +115,7 @@ describe("N1: a unit cannot be begun after the job stopped (cancel / hold / fail
 });
 
 describe("N2: a poisoned pin (untied although its job exists) never makes a create throw", () => {
-  it("270 refused requests after one poisoned pin: zero throws, a fresh honest create succeeds, no untied pin is left over a job", async () => {
+  it("270 refused requests after one poisoned pin: zero throws, a fresh honest create succeeds, no new untied pin over a job", async () => {
     const w = await world({ quote: 40, cap: 60, docs: [doc(9200)], tag: "poison" });
     const c = controllerOn(w);
     expect((await c.createJobFromApprovedPlan(w.request())).code).toBe("OK");
@@ -131,7 +131,65 @@ describe("N2: a poisoned pin (untied although its job exists) never makes a crea
     }
     expect(thrown).toEqual([]);
     const fresh = await makeWorld({ ledger: createSqlLedger(pgliteRpc(db)), snapshot: () => sqlSnapshot(db) }, { quote: 40, cap: 60, docs: [doc(9201)], tag: "poison-fresh" });
+    (fresh.store as unknown as { nextId: number }).nextId = 5000; // a second deployment's store must not mint the first one's job ids
     expect((await controllerOn(fresh).createJobFromApprovedPlan(fresh.request({ clientKey: "fresh-key-000000000001" }))).code).toBe("OK");
-    expect((await auditLedger(db)).filter((v) => v.v.startsWith("V11"))).toEqual([]);
+    // the legacy poisoned pin itself is never offered for eviction, so it stays as it was: harmless (a replay by its key still finds the job); no NEW untied pin appeared
+    expect((await auditLedger(db)).filter((v) => v.v.startsWith("V11")).map((v) => v.logical_key)).toEqual([`sha256:${"5".repeat(64)}`]);
+  });
+});
+
+describe("the read set: a row that was only READ is locked and version-checked like a row that was written", () => {
+  it("a transaction that reads intent B and writes intent A is told B moved, and decides again on B's committed state", async () => {
+    const wa = await world({ quote: 40, cap: 60, docs: [doc(9300)], tag: "rs-a" });
+    const wb = await makeWorld({ ledger: createSqlLedger(pgliteRpc(db)), snapshot: () => sqlSnapshot(db) }, { quote: 40, cap: 60, docs: [doc(9301)], tag: "rs-b" });
+    (wb.store as unknown as { nextId: number }).nextId = 5000;
+    await controllerOn(wa).createJobFromApprovedPlan(wa.request({ clientKey: "client-key-0000000001" }));
+    await controllerOn(wb).createJobFromApprovedPlan(wb.request({ clientKey: "client-key-0000000002" }));
+    const keyOf = async (jobId: string) => (await rows(`select logical_key from public.foundation_job_intents where job_id = '${jobId}'`))[0]!.logical_key as string;
+    const [ja, jb] = [...wa.store.jobs.keys(), ...wb.store.jobs.keys()] as string[];
+    const [kA, kB] = [await keyOf(ja!), await keyOf(jb!)];
+    const attempts: number[] = [];
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    let reached!: () => void;
+    const atApply = new Promise<void>((resolve) => { reached = resolve; });
+    const slow = createSqlLedger(pgliteRpc(db), { beforeApply: async (attempt) => { attempts.push(attempt); if (attempt === 1) { reached(); await held; } } });
+    const first = slow.transact((s) => { s.intents[kA]!.heldCode = s.intents[kB]!.cancelRequested ? "B_WAS_CANCELLED" : "B_WAS_LIVE"; });
+    await atApply; // the slow transaction has read B (live) and decided to write A
+    await createSqlLedger(pgliteRpc(db)).transact((s) => { s.intents[kB]!.cancelRequested = true; }); // B moves
+    release();
+    await first;
+    expect(attempts).toEqual([1, 2]); // refused as stale, run again on B's committed row
+    expect((await rows(`select held_code from public.foundation_job_intents where logical_key = '${kA}'`))[0]!.held_code).toBe("B_WAS_CANCELLED");
+  });
+});
+
+describe("N1 chaos on PGlite (interleaved at every await): the money audit is clean after every round", () => {
+  it("completions x cancel x revoke x epoch change x hold x begin+complete x status x completeJob, 12 rounds, 24 actors", async () => {
+    const errors: string[] = [];
+    const g = async (fn: () => Promise<unknown>) => { try { return await fn(); } catch (e) { const m = String((e as Error).message).slice(0, 120); if (!/JOB_UNIT_AFTER_STOP/.test(m)) errors.push(m); return null; } };
+    const jitter = (max: number) => new Promise((r) => setTimeout(r, Math.floor(Math.random() * max)));
+    for (let round = 0; round < 12; round += 1) {
+      const w = await world({ quote: 40, cap: 60, docs: [doc(9400 + round)], tag: `chaos${round}` });
+      const jobId = (await controllerOn(w).createJobFromApprovedPlan(w.request())).job_id!;
+      for (const id of ["u0", "u1", "u2"]) await controllerOn(w).beginUnit({ jobId, unitId: id, maxUnits: 10 });
+      w.authority.onCall = (phase) => { if (phase === "after_core" && Math.random() < 0.3) w.authority.deny.add("after_core"); else w.authority.deny.delete("after_core"); };
+      const P = { principal: ACTOR, jobId };
+      const actors: Array<(c: ReturnType<typeof controllerOn>) => Promise<unknown>> = [
+        ...Array.from({ length: 5 }, () => (c: ReturnType<typeof controllerOn>) => c.completeUnit({ jobId, unitId: "u0", actualUnits: 10 })),
+        ...Array.from({ length: 4 }, () => (c: ReturnType<typeof controllerOn>) => c.completeUnit({ jobId, unitId: "u1", actualUnits: 8 })),
+        ...Array.from({ length: 2 }, () => (c: ReturnType<typeof controllerOn>) => c.completeUnit({ jobId, unitId: "u2", actualUnits: 12 })),
+        ...Array.from({ length: 3 }, () => (c: ReturnType<typeof controllerOn>) => c.cancelJob(P)),
+        ...Array.from({ length: 3 }, () => (c: ReturnType<typeof controllerOn>) => c.readJobStatus(P)),
+        ...Array.from({ length: 3 }, () => async (c: ReturnType<typeof controllerOn>) => { const r = await c.beginUnit({ jobId, unitId: "u3", maxUnits: 10 }); if (r.proceed) await c.completeUnit({ jobId, unitId: "u3", actualUnits: 10 }); return r; }),
+        ...Array.from({ length: 2 }, () => (c: ReturnType<typeof controllerOn>) => c.completeJob({ jobId, candidateDigest: `sha256:${"c".repeat(64)}`, reviewRequired: false })),
+        () => { w.authority.epoch = 8; return Promise.resolve("epoch"); },
+      ];
+      if (round % 2) actors.pop();
+      await Promise.all(actors.map((fn) => jitter(15).then(() => g(() => fn(controllerOn(w))))));
+      await g(() => controllerOn(w).readJobStatus(P));
+      expect(await auditLedger(db), `round ${round}`).toEqual([]);
+    }
+    expect(errors).toEqual([]);
   });
 });

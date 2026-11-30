@@ -217,6 +217,9 @@ begin
     if new.logical_key is distinct from public.foundation_job_logical_key(new.principal, new.operation, new.request_digest) then
       raise exception 'JOB_INTENT_KEY_MISMATCH';
     end if;
+    -- The tie decision (is there a job for this pin?) is made under one transaction-scoped lock per (principal, request digest), taken here and in
+    -- the pin guard: a pin and its job can no longer each miss the other's uncommitted row.
+    perform pg_advisory_xact_lock(hashtextextended(new.principal || chr(31) || new.request_digest, 0));
     select * into v_approval from public.foundation_job_approvals where token_hash = new.approval_token_hash for update;
     if not found then raise exception 'JOB_INTENT_APPROVAL_UNKNOWN'; end if;
     -- The approval is spent in the same transaction; an intent over an approval already spent cannot be written.
@@ -276,6 +279,11 @@ begin
       end if;
     else
       if v_unit.value ->> 'outcome' <> 'open' or (v_unit.value ->> 'actualUnits') is not null then raise exception 'JOB_UNIT_MUST_START_OPEN'; end if;
+      -- A unit cannot be opened once the job stopped (cancel, hold, failure, candidate, settlement): work begun after settlement would be charged
+      -- by an incur the settlement never saw. Judged on the row as it was committed (this update holds its lock), so a stale begin loses.
+      if old.cancel_requested or old.held_code is not null or old.fail_code is not null or old.candidate_digest is not null or old.settlement is not null then
+        raise exception 'JOB_UNIT_AFTER_STOP';
+      end if;
       if public.foundation_job_units_total(new.units) > least(new.accepted_units, new.cap_units) then raise exception 'JOB_UNIT_OVER_CAP'; end if;
     end if;
   end loop;
@@ -288,6 +296,7 @@ create or replace function public.foundation_job_client_keys_guard()
 returns trigger language plpgsql set search_path = '' as $$
 begin
   if tg_op = 'INSERT' then
+    perform pg_advisory_xact_lock(hashtextextended(new.principal || chr(31) || new.request_digest, 0));
     new.tied := exists (
       select 1 from public.foundation_job_intents i
        where i.principal = new.principal and i.operation = 'create_job_from_approved_plan' and i.request_digest = new.request_digest);
@@ -303,11 +312,16 @@ begin
     return new;
   end if;
   -- delete: only a pin that never became a job may be evicted
-  if old.tied or exists (
+  perform pg_advisory_xact_lock(hashtextextended(old.principal || chr(31) || old.request_digest, 0));
+  if old.tied then raise exception 'JOB_CLIENT_KEY_TIED_TO_JOB'; end if;
+  if exists (
     select 1 from public.foundation_job_intents i
      where i.logical_key = public.foundation_job_logical_key(old.principal, 'create_job_from_approved_plan', old.request_digest)
   ) then
-    raise exception 'JOB_CLIENT_KEY_TIED_TO_JOB';
+    -- A pin that was never tied although its job exists (it raced the job before the lock existed): heal it, keep it, and do not fail the
+    -- caller. Raising here made every later create of the principal throw for ever once 256 pins had piled up behind it.
+    update public.foundation_job_client_keys set tied = true where scoped_key = old.scoped_key;
+    return null;
   end if;
   return old;
 end;
@@ -407,7 +421,8 @@ returns jsonb language sql stable security definer set search_path = '' as $$
     'untiedPins', coalesce((select jsonb_agg(jsonb_build_object(
         'scopedKey', k.scoped_key, 'principal', k.principal, 'digest', k.request_digest, 'tied', k.tied, 'pinSeq', k.pin_seq) order by k.pin_seq)
       from public.foundation_job_client_keys k
-      where not k.tied and k.principal = any(array(select jsonb_array_elements_text(coalesce(p_request -> 'pinPrincipals', '[]'::jsonb))))), '[]'::jsonb)
+      where not k.tied and k.principal = any(array(select jsonb_array_elements_text(coalesce(p_request -> 'pinPrincipals', '[]'::jsonb))))
+        and not exists (select 1 from public.foundation_job_intents j where j.principal = k.principal and j.operation = 'create_job_from_approved_plan' and j.request_digest = k.request_digest)), '[]'::jsonb)
   );
 $$;
 
