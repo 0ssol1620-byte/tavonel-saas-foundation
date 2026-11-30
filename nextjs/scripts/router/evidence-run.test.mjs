@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { buildPlan, main, makeSyntheticPdf, parseArgs, stopDecision, syntheticDocument } from "./evidence-run.mjs";
+import { buildPlan, estimatePdfPages, main, makeSyntheticPdf, parseArgs, stopDecision, syntheticDocument, validateBaseUrl } from "./evidence-run.mjs";
 
 /*
   WO-RTR-FND-2: the pure parts of the evidence runner and its dry-run default. The live path (--execute: the source agent,
@@ -54,9 +54,29 @@ describe("the plan", () => {
     expect(plan({ maxPagesPerDoc: 2 })).toMatchObject({ ok: false, code: "DOCUMENT_ABOVE_PAGE_CEILING" });
   });
 
-  it("a corpus file counts as the per-document ceiling, since its pages are unknown", () => {
-    const result = plan({ synthetic: 0, targetCompiles: 2, corpus: [{ name: "a.pdf", path: "a.pdf" }, { name: "b.pdf", path: "b.pdf" }] });
-    expect(result).toMatchObject({ ok: true, pagesPlanned: 10 });
+  it("a corpus PDF counts its own pages; unknown pages are refused unless the operator states a per-file cap", () => {
+    const known = plan({ synthetic: 0, targetCompiles: 2, corpus: [{ name: "a.pdf", path: "a.pdf", pages: 2 }, { name: "b.pdf", path: "b.pdf", pages: 3 }] });
+    expect(known).toMatchObject({ ok: true, pagesPlanned: 5 });
+    const unknown = plan({ synthetic: 0, targetCompiles: 2, corpus: [{ name: "a.pdf", path: "a.pdf", pages: 2 }, { name: "b.pdf", path: "b.pdf", pages: null }] });
+    expect(unknown).toEqual({ ok: false, code: "CORPUS_PAGES_UNKNOWN", file: "b.pdf" });
+    const capped = plan({ synthetic: 0, targetCompiles: 2, corpusPageCap: 4, corpus: [{ name: "a.pdf", path: "a.pdf", pages: 2 }, { name: "b.pdf", path: "b.pdf", pages: null }] });
+    expect(capped).toMatchObject({ ok: true, pagesPlanned: 6 });
+  });
+
+  it("the page budget binds corpus PDFs too, known or capped", () => {
+    const files = Array.from({ length: 10 }, (_, i) => ({ name: `f${i}.pdf`, path: `f${i}.pdf`, pages: 5 }));
+    expect(plan({ synthetic: 0, targetCompiles: 10, maxPagesTotal: 49, corpus: files })).toMatchObject({ ok: false, code: "PAGE_BUDGET_EXCEEDED", pagesPlanned: 50 });
+    expect(plan({ synthetic: 0, targetCompiles: 10, maxPagesTotal: 50, corpus: files })).toMatchObject({ ok: true });
+    expect(plan({ synthetic: 0, targetCompiles: 1, corpus: [{ name: "big.pdf", path: "big.pdf", pages: 6 }] })).toMatchObject({ ok: false, code: "DOCUMENT_ABOVE_PAGE_CEILING" });
+    expect(plan({ synthetic: 0, targetCompiles: 1, corpusPageCap: 6, corpus: [{ name: "x.pdf", path: "x.pdf", pages: null }] })).toMatchObject({ ok: false, code: "DOCUMENT_ABOVE_PAGE_CEILING" });
+  });
+
+  it("reads a PDF's pages from its bytes, and refuses to guess when it cannot", () => {
+    expect(estimatePdfPages(makeSyntheticPdf([["a"], ["b"], ["c"]]))).toBe(3);
+    expect(estimatePdfPages(Buffer.from("not a pdf"))).toBeNull();
+    expect(estimatePdfPages(Buffer.from("%PDF-1.5 /Type /ObjStm /Type /Page"))).toBeNull();
+    expect(estimatePdfPages(Buffer.from("%PDF-1.4 /Encrypt 1 0 R /Type /Page"))).toBeNull();
+    expect(estimatePdfPages(Buffer.from("%PDF-1.4 /Type /Pages /Count 3"))).toBeNull();
   });
 });
 
@@ -76,6 +96,51 @@ describe("the stop rule", () => {
   it("stops at the wall-clock cap", () => {
     expect(stopDecision(FRESH(), LIMITS, 120 * 60_000)).toBe("WALL_CLOCK_CAP");
     expect(stopDecision(FRESH(), LIMITS, 120 * 60_000 - 1)).toBeNull();
+  });
+});
+
+describe("the base URL: the Bearer key goes to tavonel.com or loopback and nowhere else", () => {
+  it.each(["https://tavonel.com", "https://tavonel.com/", "http://127.0.0.1:3207", "http://localhost", "http://localhost:3000/"])("allows %s", (raw) => {
+    expect(validateBaseUrl(raw)).toMatchObject({ ok: true });
+  });
+
+  it.each([
+    "https://evil.example", "http://tavonel.com", "https://tavonel.com:8443", "https://tavonel.com:443", "https://user:pass@tavonel.com",
+    "https://tavonel.com@evil.example", "https://tavonel.com.evil.example", "https://eviltavonel.com", "https://www.tavonel.com",
+    "https://TAVONEL.COM", "https://tavonel.com/api", "https://tavonel.com?x=1", "https://tavonel.com#x", "http://evil.example",
+    "http://127.0.0.1.evil.example", "http://localhost.evil.example", "http://127.0.0.1@evil.example", "http://user@127.0.0.1",
+    "http://2130706433", "http://0x7f.0.0.1", "http://017700000001", "http://127.1", "http://0.0.0.0", "http://[::1]", "http://10.0.0.5",
+    "http://192.168.1.1:3000", "https://127.0.0.1", "ftp://tavonel.com", "//tavonel.com", "tavonel.com", " https://tavonel.com",
+    "https://tavonel.com\\@evil.example", "http://localhost:99999", "http://localhost:0", "", null, undefined,
+  ])("refuses %j", (raw) => {
+    expect(validateBaseUrl(raw)).toEqual({ ok: false, code: "BASE_URL_REFUSED" });
+  });
+
+  it("a refused base URL ends the run before any plan, request or output of the raw text or the key", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const out = [];
+    const err = [];
+    vi.spyOn(process.stdout, "write").mockImplementation((chunk) => { out.push(String(chunk)); return true; });
+    vi.spyOn(process.stderr, "write").mockImplementation((chunk) => { err.push(String(chunk)); return true; });
+    for (const flags of [[], ["--execute"]]) {
+      const code = await main(["--synthetic", "100", ...flags], { TAVONEL_BASE_URL: "https://user:SECRET-VALUE-XYZ@evil.example", TAVONEL_API_KEY: "SECRET-VALUE-XYZ",
+        TAVONEL_CONNECTION_ID: "11111111-1111-4111-8111-111111111111" });
+      expect(code).toBe(2);
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(out.join("")).toBe("");
+    expect(err.join("")).toContain("BASE_URL_REFUSED");
+    expect(err.join("") + out.join("")).not.toMatch(/SECRET-VALUE-XYZ|evil\.example/);
+  });
+
+  it("the dry run prints the canonical origin only; redirects are never followed", async () => {
+    const out = [];
+    vi.spyOn(process.stdout, "write").mockImplementation((chunk) => { out.push(String(chunk)); return true; });
+    expect(await main(["--synthetic", "100"], { TAVONEL_BASE_URL: "http://localhost:3207/" })).toBe(0);
+    expect(out.join("")).toContain('"baseUrl": "http://localhost:3207"');
+    const source = (await import("node:fs")).readFileSync(new URL("./evidence-run.mjs", import.meta.url), "utf8");
+    expect(source).toContain('redirect: "error"');
   });
 });
 

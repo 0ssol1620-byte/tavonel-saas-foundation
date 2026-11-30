@@ -270,7 +270,7 @@ export function evaluatePageRouterRollback(bound: PageRouterRollbackBound, stats
 }
 
 export type PageRoutePath = "incumbent" | "candidate" | "incumbent_after_candidate_error";
-export type PageRouteEvent = { path: PageRoutePath; reason: PageRouterRefusal | "ACTIVE" | "CANDIDATE_ERROR" | "CANDIDATE_TIMEOUT" };
+export type PageRouteEvent = { path: PageRoutePath; reason: PageRouterRefusal | "ACTIVE" | "CANDIDATE_ERROR" | "CANDIDATE_TIMEOUT" | "CANDIDATE_OUTPUT_INVALID" };
 
 /**
  * The canary execution path for ONE page: the candidate only for a cohort workspace with an active decision, otherwise the
@@ -307,9 +307,34 @@ export async function routePageThroughCanary<T>(input: {
     })]);
     return { value, event: emit({ path: "candidate", reason: "ACTIVE" }) };
   } catch (error) {
-    const reason = error instanceof Error && error.message === "CANDIDATE_TIMEOUT" ? "CANDIDATE_TIMEOUT" : "CANDIDATE_ERROR";
+    const message = error instanceof Error ? error.message : "";
+    const reason = message === "CANDIDATE_TIMEOUT" || message === "CANDIDATE_OUTPUT_INVALID" ? message : "CANDIDATE_ERROR";
     return { value: await input.incumbent(), event: emit({ path: "incumbent_after_candidate_error", reason }) };
   } finally {
     if (timer !== undefined) clearTimeout(timer);
   }
+}
+
+/**
+ * The canary path with the candidate's OUTPUT checked before it is used: `validate` must return exactly true for the candidate's
+ * result (a schema check, e.g. regions well-formed for the page). A validator that returns anything else, or throws, or a result
+ * that is not valid, is treated as a candidate failure and the incumbent's answer is returned. A malformed candidate output is
+ * therefore never served. Use this, not routePageThroughCanary, from any caller.
+ */
+export function routePageThroughValidatedCanary<T>(input: Parameters<typeof routePageThroughCanary<T>>[0] & {
+  validate: (value: T) => boolean;
+}): Promise<{ value: T; event: PageRouteEvent }> {
+  const { validate, candidate, ...rest } = input;
+  return routePageThroughCanary<T>({
+    ...rest,
+    candidate: async () => {
+      const value = await candidate();
+      let valid = false;
+      try {
+        valid = validate(value) === true;
+      } catch { /* a throwing validator is an invalid output */ }
+      if (!valid) throw new Error("CANDIDATE_OUTPUT_INVALID");
+      return value;
+    },
+  });
 }

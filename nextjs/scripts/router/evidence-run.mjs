@@ -33,6 +33,11 @@
  * wall-clock cap --max-minutes (default 120). A failed compile is recorded with its code and counted, and the run goes on until
  * a stop rule holds. Nothing loops through a rate-limit reset.
  *
+ * BASE URL. TAVONEL_BASE_URL must be exactly https://tavonel.com or a loopback http origin (127.0.0.1 or localhost, any port);
+ * anything else is refused before the plan is printed and before any request, so the Bearer key never leaves for another host.
+ * Redirects are not followed. CORPUS PAGES. A corpus PDF's pages are read from the file; a file whose pages cannot be read (object
+ * streams, encryption) is refused unless --corpus-page-cap N states its bound; the budget is checked before each file is submitted.
+ *
  * Content: synthetic documents are generated here (a fixed seed, invented sentences); a --corpus-dir must hold public-domain or
  * founder-owned PDFs only. No customer data. Receipt: ids and codes only, no document content.
  */
@@ -47,6 +52,23 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const AGENT = resolve(HERE, "../../public/developer/tavonel-source-agent.py");
 const SOURCE_AGENT_PAGE_CEILING = 80;
 const MAX_TARGET = 300;
+/**
+ * The only hosts the Bearer key may be sent to: https://tavonel.com exactly (default port, no userinfo, no path), or a loopback
+ * origin over http for a local rehearsal. Matched against the RAW text, so numeric IP spellings (2130706433, 0x7f.1), upper-case
+ * or look-alike hosts (tavonel.com.evil.example, tavonel.com@evil.example), userinfo, other ports on tavonel.com and any path or
+ * query are refused. Returns the canonical origin, never the raw text.
+ */
+const BASE_URL = /^(https:\/\/tavonel\.com|http:\/\/(?:127\.0\.0\.1|localhost)(?::[1-9]\d{0,4})?)\/?$/;
+export function validateBaseUrl(raw) {
+  if (typeof raw !== "string" || !BASE_URL.test(raw)) return { ok: false, code: "BASE_URL_REFUSED" };
+  try {
+    const url = new URL(raw); // throws on a port above 65535
+    return url.username || url.password ? { ok: false, code: "BASE_URL_REFUSED" } : { ok: true, origin: url.origin };
+  } catch {
+    return { ok: false, code: "BASE_URL_REFUSED" };
+  }
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 /** One PDF 1.4 file with a text layer: `pages` pages, each with the given lines. Deterministic bytes. */
@@ -89,14 +111,28 @@ export function syntheticDocument(index) {
   return { name: `router-evidence-${String(index + 1).padStart(4, "0")}.pdf`, bytes: makeSyntheticPdf(lines), pages };
 }
 
+/**
+ * Pages of a PDF read from its own bytes: the count of /Type /Page objects, or null when that cannot be trusted (object streams,
+ * encryption, no page object found). Unknown is never guessed.
+ */
+export function estimatePdfPages(bytes) {
+  const text = Buffer.from(bytes).toString("latin1");
+  if (!text.startsWith("%PDF-") || /\/ObjStm|\/Encrypt/.test(text)) return null;
+  const count = (text.match(/\/Type\s*\/Page(?![A-Za-z])/g) ?? []).length;
+  return count >= 1 ? count : null;
+}
+
 /** Pure. The plan, or a refusal naming the bound it would break. Pages of a corpus file are unknown until read; they count as the per-doc ceiling. */
-export function buildPlan({ synthetic, corpus, targetCompiles, maxPagesTotal, maxPagesPerDoc }) {
+export function buildPlan({ synthetic, corpus, targetCompiles, maxPagesTotal, maxPagesPerDoc, corpusPageCap = null }) {
   if (!(Number.isInteger(targetCompiles) && targetCompiles >= 1 && targetCompiles <= MAX_TARGET)) return { ok: false, code: "TARGET_OUT_OF_RANGE" };
   if (!(maxPagesPerDoc >= 1 && maxPagesPerDoc <= SOURCE_AGENT_PAGE_CEILING)) return { ok: false, code: "PAGES_PER_DOC_OUT_OF_RANGE" };
   const documents = [
     ...Array.from({ length: synthetic }, (_, i) => ({ ...syntheticDocument(i), source: "synthetic" })),
-    ...corpus.map((file) => ({ name: file.name, bytes: null, pages: maxPagesPerDoc, source: "corpus", path: file.path })),
+    ...corpus.map((file) => ({ name: file.name, bytes: null, pages: file.pages ?? corpusPageCap, pagesKnown: file.pages != null, source: "corpus", path: file.path })),
   ].slice(0, targetCompiles);
+  // A PDF whose pages cannot be read from the file is refused unless the operator states a per-file cap for it.
+  const unknown = documents.find((d) => d.source === "corpus" && !(Number.isInteger(d.pages) && d.pages >= 1));
+  if (unknown) return { ok: false, code: "CORPUS_PAGES_UNKNOWN", file: unknown.name };
   if (documents.length < targetCompiles) return { ok: false, code: "NOT_ENOUGH_DOCUMENTS", have: documents.length, need: targetCompiles };
   if (documents.some((d) => d.pages > maxPagesPerDoc)) return { ok: false, code: "DOCUMENT_ABOVE_PAGE_CEILING" };
   const pagesPlanned = documents.reduce((sum, d) => sum + d.pages, 0);
@@ -132,19 +168,28 @@ export function parseArgs(argv, env) {
     credits: number("--credits", 0),
     workDir: value("--work-dir", join(process.env.TEMP ?? process.env.TMPDIR ?? ".", "router-evidence-run")),
     out: value("--out", null),
-    baseUrl: (env.TAVONEL_BASE_URL || "https://tavonel.com").replace(/\/$/, ""),
+    baseUrlRaw: env.TAVONEL_BASE_URL || "https://tavonel.com",
+    corpusPageCap: value("--corpus-page-cap", null) === null ? null : number("--corpus-page-cap", 0),
   };
 }
+
+const MAX_CORPUS_FILE_BYTES = 5 * 1024 * 1024;
 
 function listCorpus(dir) {
   if (!dir) return [];
   return readdirSync(dir).filter((name) => /\.pdf$/i.test(name)).sort()
-    .map((name) => ({ name, path: join(dir, name) })).filter((file) => statSync(file.path).isFile());
+    .map((name) => ({ name, path: join(dir, name) })).filter((file) => statSync(file.path).isFile())
+    // Above the intake ceiling the file is skipped here and so never counted toward the target.
+    .filter((file) => statSync(file.path).size <= MAX_CORPUS_FILE_BYTES)
+    .map((file) => ({ ...file, pages: estimatePdfPages(readFileSync(file.path)) }));
 }
 
 async function api(config, method, path, body) {
+  // Checked again at the only place a request leaves, so no caller can reach another host with the key.
+  if (!validateBaseUrl(config.baseUrl).ok) throw new Error("BASE_URL_REFUSED");
   const response = await fetch(`${config.baseUrl}${path}`, {
     method,
+    redirect: "error", // a redirect to another origin would carry the Bearer key with it
     headers: { authorization: `Bearer ${process.env.TAVONEL_API_KEY}`, accept: "application/json", ...(body ? { "content-type": "application/json" } : {}) },
     body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(90_000),
@@ -156,16 +201,21 @@ async function api(config, method, path, body) {
 async function execute(config, plan, env, now = () => Date.now()) {
   if (!env.TAVONEL_API_KEY) throw new Error("TAVONEL_API_KEY is not set");
   if (!UUID.test(env.TAVONEL_CONNECTION_ID ?? "")) throw new Error("TAVONEL_CONNECTION_ID is not a UUID");
-  const inDir = join(config.workDir, "in");
+  // A fresh directory per run: the source agent syncs the whole root, so nothing from an earlier run may sit in it.
+  const inDir = join(config.workDir, `in-${now()}`);
   mkdirSync(inDir, { recursive: true });
+  // The page budget is enforced before EACH submission, for corpus PDFs as for synthetic ones.
+  let submitted = 0;
   for (const doc of plan.documents) {
+    if (submitted + doc.pages > config.maxPagesTotal) throw new Error("PAGE_BUDGET_EXCEEDED before submitting " + doc.name);
     const bytes = doc.bytes ?? readFileSync(doc.path);
     writeFileSync(join(inDir, doc.name), bytes);
+    submitted += doc.pages;
   }
   const before = new Set(((await api(config, "GET", "/api/v1/documents")).json.documents ?? []).map((d) => d.documentId));
   const agent = spawnSync("python3", [AGENT, "--root", inDir, "--connection-id", env.TAVONEL_CONNECTION_ID, "--state", join(config.workDir, "state.json"),
     "--base-url", config.baseUrl, "--approve-up-to-credits", String(config.credits), "--allow-unknown-page-count", "--max-cycles", "1"],
-  { env: process.env, encoding: "utf8", timeout: 30 * 60_000 });
+  { env: { ...process.env, TAVONEL_BASE_URL: config.baseUrl }, encoding: "utf8", timeout: 30 * 60_000 });
   if (agent.status !== 0) throw new Error(`source agent exited ${agent.status}`);
 
   const limits = { targetCompiles: config.targetCompiles, maxPagesTotal: config.maxPagesTotal, stopAfterFailures: config.stopAfterFailures, maxMinutes: config.maxMinutes };
@@ -196,9 +246,16 @@ async function execute(config, plan, env, now = () => Date.now()) {
 }
 
 export async function main(argv, env = process.env) {
-  const config = parseArgs(argv, env);
+  const parsed = parseArgs(argv, env);
+  // Before the plan, the dry-run output, any spawn or any request: the key may only ever go to an allowed origin. The raw text is never echoed.
+  const base = validateBaseUrl(parsed.baseUrlRaw);
+  if (!base.ok) {
+    process.stderr.write(`REFUSED ${JSON.stringify({ ok: false, code: base.code })}\n`);
+    return 2;
+  }
+  const config = { ...parsed, baseUrl: base.origin };
   const plan = buildPlan({ synthetic: config.synthetic, corpus: listCorpus(config.corpusDir), targetCompiles: config.targetCompiles,
-    maxPagesTotal: config.maxPagesTotal, maxPagesPerDoc: config.maxPagesPerDoc });
+    maxPagesTotal: config.maxPagesTotal, maxPagesPerDoc: config.maxPagesPerDoc, corpusPageCap: config.corpusPageCap });
   if (!plan.ok) {
     process.stderr.write(`REFUSED ${JSON.stringify(plan)}\n`);
     return 2;

@@ -15,6 +15,8 @@
 --
 -- Recording it: this file does not edit supabase_migrations.schema_migrations. After it commits, the operator deletes the
 -- migration's version row in the same session and writes the version, the time and who ran it into the campaign ledger.
+-- ROLLBACK ORDER: this file (20261130100100) FIRST, then rollback-20261130100000-router-shadow-trace-v2.sql. The candidate-policy migration
+-- extends the v2 writer, so v2 cannot be rolled back while this one is applied (its restored writer would be replaced again by this file's).
 \set ON_ERROR_STOP on
 begin;
 

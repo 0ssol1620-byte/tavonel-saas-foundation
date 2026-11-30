@@ -11,6 +11,7 @@ import {
   hashPageRouterContract,
   PAGE_ROUTER_ACTIVATION_SCHEMA,
   routePageThroughCanary,
+  routePageThroughValidatedCanary,
   type PageRouterContractPayload,
   type PageRouterRollbackBound,
   type PageRouterWindowStats,
@@ -199,6 +200,41 @@ describe("the canary execution path", () => {
     expect(result.value).toBe("candidate");
     await expect(routePageThroughCanary({ ...base(), workspaceKey: "pilot-gamma", incumbent: async () => { throw new Error("incumbent failed"); },
       candidate: async () => "candidate" })).rejects.toThrow("incumbent failed");
+  });
+});
+
+describe("the validated canary path: a malformed candidate output is never served", () => {
+  const base = () => {
+    const { contract, expected } = sealed();
+    return { contract, expectedContractSha256: expected, workspaceKey: "pilot-alpha", now: NOW, readSignals: alive };
+  };
+  const isRegions = (value: { regions?: unknown }) => Array.isArray(value.regions);
+
+  it("serves a candidate output that passes the validator", async () => {
+    const result = await routePageThroughValidatedCanary({ ...base(), incumbent: async () => ({ regions: [], from: "incumbent" }),
+      candidate: async () => ({ regions: [], from: "candidate" }), validate: isRegions });
+    expect(result).toMatchObject({ value: { from: "candidate" }, event: { path: "candidate", reason: "ACTIVE" } });
+  });
+
+  it("returns the incumbent when the output is invalid, the validator throws or returns a non-true value", async () => {
+    for (const validate of [isRegions, () => { throw new Error("schema crashed"); }, (() => "yes") as unknown as (v: unknown) => boolean]) {
+      const result = await routePageThroughValidatedCanary<{ regions?: unknown; from: string }>({ ...base(), incumbent: async () => ({ regions: [], from: "incumbent" }),
+        candidate: async () => ({ regions: "not a list", from: "candidate" }), validate: validate as (v: { regions?: unknown; from: string }) => boolean });
+      expect(result.value.from).toBe("incumbent");
+      expect(result.event).toEqual({ path: "incumbent_after_candidate_error", reason: "CANDIDATE_OUTPUT_INVALID" });
+    }
+  });
+
+  it("never runs the candidate or the validator when the gate refuses, and still falls back on a candidate throw", async () => {
+    const candidate = vi.fn(async () => ({ regions: [] }));
+    const validate = vi.fn(() => true);
+    const refused = await routePageThroughValidatedCanary({ ...base(), workspaceKey: "pilot-gamma", incumbent: async () => ({ regions: [] }), candidate, validate });
+    expect(refused.event).toEqual({ path: "incumbent", reason: "WORKSPACE_NOT_IN_COHORT" });
+    expect(candidate).not.toHaveBeenCalled();
+    expect(validate).not.toHaveBeenCalled();
+    const thrown = await routePageThroughValidatedCanary({ ...base(), incumbent: async () => ({ regions: [], from: "incumbent" }),
+      candidate: async () => { throw new Error("boom"); }, validate: isRegions });
+    expect(thrown.event.reason).toBe("CANDIDATE_ERROR");
   });
 });
 
