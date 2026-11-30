@@ -140,9 +140,8 @@
 }
 
 .signature b { color: var(--text-hi); letter-spacing: 0.08em; }
-/* An operation's path is read whole: no break inside a word. The row scrolls sideways rather than split `/compile-jobs`. */
-.signature { overflow-x: auto; }
-.signature > code { color: var(--text-mid); overflow-wrap: normal; word-break: keep-all; white-space: nowrap; }
+/* An operation's path is read whole: it breaks only at the <wbr> after a slash (pathWithBreaks), never inside a word. */
+.signature > code { color: var(--text-mid); overflow-wrap: normal; word-break: normal; }
 /* type-03: "No key required" is a sentence about the operation, not part of the signature. */
 .signature em { font-style: normal; font-family: var(--f-sans); color: var(--text-lo); font-size: var(--t-1); }
 
@@ -155,7 +154,7 @@
   color: var(--text-mid);
 }
 
-.response { display: grid; gap: 8px; min-width: 0; padding-top: 10px; border-top: 1px solid var(--hairline); }
+.response { display: grid; gap: 8px; min-width: 0; max-width: 100%; overflow-x: auto; padding-top: 10px; border-top: 1px solid var(--hairline); }
 
 /*
   A response description is mostly error codes, and an error code is one 28-character word with no
@@ -168,7 +167,9 @@
 .status code[data-kind="ok"] { color: var(--text-hi); font: 12px var(--f-mono); }
 .status code[data-kind="error"] { color: var(--text-mid); font: 12px var(--f-mono); }
 
-.codes { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+.codes { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; min-width: 0; max-width: 100%; overflow-x: auto; }
+/* The phone: 14px less padding per side buys back the width a 28-character code chip needs at 320px. */
+@media (max-width: 400px) { .operation { padding: 14px; } }
 .codes code { overflow-wrap: normal; word-break: keep-all; white-space: nowrap; padding: 2px 6px; border: 1px solid var(--hairline); border-radius: var(--r-paper); font: 12px var(--f-mono); color: var(--text-mid); overflow-wrap: anywhere; }
 
 /* The reference column: one flow, one gap. min-width 0 so a wide table or code line scrolls inside itself. */

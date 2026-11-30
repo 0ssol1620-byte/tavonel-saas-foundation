@@ -124,15 +124,16 @@
 .layout :global(.docs-body a:not([class])) { color: var(--v34-link); text-decoration: underline; text-underline-offset: 4px; }
 .layout :global(.docs-body .docs-note) { max-width: none; padding: 14px 18px; border: 1px solid var(--v34-rule); border-radius: var(--v34-radius-panel); background: var(--g1); }
 .layout :global(.docs-endpoint) { padding: 18px 20px; border: 1px solid var(--v34-rule); border-radius: var(--v34-radius-panel); background: var(--g1); }
+.layout :global(.docs-endpoint header code) { overflow-wrap: normal; word-break: normal; }
 .layout :global(.docs-endpoint header b) { border: 0; border-radius: var(--v34-radius-pill); background: var(--g2); }
 .layout :global(.table-scroll) { border: 1px solid var(--v34-rule); border-radius: var(--v34-radius-panel); background: var(--g1); }
 .layout :global(.docs-code figcaption) { padding: 4px 8px 4px 16px; border-bottom-color: var(--v34-rule-dark); }
 .layout :global(.docs-code pre) { padding: 16px 20px; }
-.layout :global(.docs-copy) { min-height: 46px; border-color: var(--v34-rule-dark); border-radius: var(--v34-radius-pill); background: transparent; color: var(--v34-on-dark); }
-@media (hover: hover) and (pointer: fine) { .layout :global(.docs-copy:hover) { background: var(--v34-step-bg); } }
-.layout :global(.docs-pager) { gap: 12px; font-size: var(--v34-small); border-top-color: var(--v34-rule); }
+.layout :global(.docs-code .docs-copy) { min-height: 46px; border-color: var(--v34-rule-dark); border-radius: var(--v34-radius-pill); background: transparent; color: var(--v34-on-dark); }
+@media (hover: hover) and (pointer: fine) { .layout :global(.docs-code .docs-copy:hover) { background: var(--v34-step-bg); } }
+.layout :global(.docs-pager) { flex-wrap: wrap; gap: 12px; font-size: var(--v34-small); border-top-color: var(--v34-rule); }
 /* The pager is two V34 secondary buttons: 46px, pill, the control border, the surface's own ink. */
-.layout :global(.docs-pager a) { min-height: 46px; display: inline-flex; align-items: center; padding: 10px 22px; border: 1px solid var(--v34-control-border); border-radius: var(--v34-radius-pill); color: var(--text-hi); font-weight: 650; text-decoration: none; }
+.layout :global(.docs-pager a) { max-width: 100%; min-height: 46px; display: inline-flex; align-items: center; padding: 10px 22px; border: 1px solid var(--v34-control-border); border-radius: var(--v34-radius-pill); color: var(--text-hi); font-weight: 650; text-decoration: none; }
 @media (hover: hover) and (pointer: fine) { .layout :global(.docs-pager a:hover) { background: var(--v34-secondary-hover); } }
 @media (max-width: 600px) {
   .layout > :global(.body) { gap: 22px; }

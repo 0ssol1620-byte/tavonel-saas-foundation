@@ -9,7 +9,7 @@ import { DocsSnippet } from "@/components/docs-snippet";
 import { KeylessTryIt } from "@/components/docs/keyless-try-it";
 import { GuideMedia } from "@/components/guide/guide-media";
 import { guideMediaBlock } from "@/lib/guide-content";
-import { withMarks } from "@/components/docs/marks";
+import { pathWithBreaks, withMarks } from "@/components/docs/marks";
 import { CodeTokens } from "@/components/docs/code-tokens";
 import { PageToc, tocEntries } from "@/components/docs/page-toc";
 import { API_VERSION } from "@/lib/api-version";
@@ -56,7 +56,7 @@ function Operation({ endpoint }: { endpoint: ReferenceEndpoint }) {
     <article className={styles.operation} id={endpoint.operationId}>
       <header className={styles.signature}>
         <b data-method={endpoint.method}>{endpoint.method}</b>
-        <code>{endpoint.path}</code>
+        <code>{pathWithBreaks(endpoint.path)}</code>
         {endpoint.scope
           ? <em>Scope <code>{endpoint.scope}</code></em>
           : <em>{endpoint.auth === "session" ? "Browser session only" : "No key required"}</em>}
