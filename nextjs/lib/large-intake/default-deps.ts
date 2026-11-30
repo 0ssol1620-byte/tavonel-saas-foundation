@@ -24,10 +24,10 @@ export function defaultRouteDeps(): RouteDeps {
       const { workspaceKey, userId, workspaceRole, accessSource } = auth.principal;
       return { ok: true, principal: { workspaceKey, userId, workspaceRole, ...(accessSource ? { accessSource } : {}) } };
     },
-    openSource: async (workspaceKey, key, budgetBytes) => {
+    openSource: async (workspaceKey, key, budgetBytes, deadlineAt) => {
       const env = readR2SignerEnv();
       if (!env) return { ok: false, code: "SOURCE_READ_FAILED" };
-      return openWorkspaceSource({ env, workspaceKey, key, budget: { maxBytes: Math.max(budgetBytes, 0) } });
+      return openWorkspaceSource({ env, workspaceKey, key, budget: { maxBytes: Math.max(budgetBytes, 0) }, deadlineAt });
     },
     readAllowance: async (principal) => {
       const account = await getFoundationBillingAccount(principal.workspaceKey, principal.userId);

@@ -29,10 +29,12 @@ $$;
 drop function if exists public.read_foundation_intake_run(text, uuid);
 drop function if exists public.transition_foundation_intake_run(text, uuid, text, text, text);
 drop function if exists public.approve_foundation_intake_run(text, uuid, text, text, text, jsonb, integer, integer);
-drop function if exists public.create_foundation_intake_run(text, uuid, uuid, jsonb, jsonb, text, text, text);
+drop function if exists public.consume_foundation_intake_rate(text, text, integer);
+drop function if exists public.create_foundation_intake_run(text, uuid, uuid, jsonb, jsonb, text, text, text, integer, integer);
 drop function if exists public.foundation_intake_run_receipt_key(uuid, text, text);
 drop function if exists public.foundation_intake_run_json(public.foundation_intake_runs);
 drop function if exists public.foundation_intake_run_transition_allowed(text, text);
+drop table if exists public.foundation_intake_rate_windows;
 drop table if exists public.foundation_intake_run_events;
 drop table if exists public.foundation_intake_runs;
 

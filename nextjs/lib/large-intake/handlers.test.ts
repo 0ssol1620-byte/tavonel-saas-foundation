@@ -7,7 +7,9 @@ import { buildPdf, type PdfSpec } from "./pdf-fixtures";
 import { LARGE_QUOTE_TTL_MS } from "./quote";
 import { applyTransition, deriveRunId, type RunReceipt, type RunRecord } from "./run-state";
 import type { RunStore, StoreResult } from "./run-store";
-import { MAX_PLAN_SOURCES, type Principal } from "./service";
+import { createHash } from "node:crypto";
+import { MAX_OPEN_RUNS_PER_WORKSPACE, MAX_PLAN_SOURCES, MAX_PLAN_TOTAL_SCAN_BYTES, MAX_SOURCE_SCAN_BYTES, PLAN_DEADLINE_MS, PLAN_RATE_LIMIT_PER_MINUTE, type Principal } from "./service";
+import { probeReadCeiling } from "./pdf-probe";
 
 const FLAG = "TAVONEL_LARGE_INTAKE_PLAN_ENABLED";
 const FP = `sha256:${"f".repeat(64)}`;
@@ -26,9 +28,26 @@ const PEOPLE: Record<string, Principal> = {
 function memoryStore(clock: () => number) {
   const runs = new Map<string, RunRecord>();
   const receipts = new Map<string, RunReceipt[]>();
-  const hooks = { failNextTransition: false, calls: { create: 0, approve: 0, transition: 0, read: 0 } };
+  const createdMs = new Map<string, number>();
+  const windows = new Map<string, number>();
+  const hooks = { failNextTransition: false, rateFails: false, leakAcrossWorkspaces: false, calls: { create: 0, approve: 0, transition: 0, read: 0, rate: 0 } };
+  const HELD = ["approved", "splitting", "running", "failed_operational"];
+  const committedBy = (workspaceKey: string, exceptRunId: string) =>
+    [...runs.values()].filter((run) => run.workspaceKey === workspaceKey && run.runId !== exceptRunId && HELD.includes(run.state))
+      .reduce((sum, run) => sum + (run.approvedMaximumCredits ?? 0), 0);
   const no = <T>(code: string, status: number): StoreResult<T> => ({ ok: false, code, status });
   const store: RunStore = {
+    async consumeRate(input) {
+      hooks.calls.rate += 1;
+      if (hooks.rateFails) return no("LARGE_INTAKE_STORE_UNAVAILABLE", 503);
+      const minute = Math.floor(clock() / 60_000);
+      const key = `${input.workspaceKey}|${input.action}|${minute}`;
+      const count = windows.get(key) ?? 0;
+      const retryAfterSeconds = Math.ceil(((minute + 1) * 60_000 - clock()) / 1000);
+      if (count >= input.limit) return { ok: true, value: { allowed: false, retryAfterSeconds } };
+      windows.set(key, count + 1);
+      return { ok: true, value: { allowed: true, retryAfterSeconds } };
+    },
     async create(input) {
       hooks.calls.create += 1;
       const existing = runs.get(input.runId);
@@ -36,19 +55,25 @@ function memoryStore(clock: () => number) {
         const same = existing.workspaceKey === input.workspaceKey && existing.userId === input.userId && existing.planDigest === input.plan.digest && existing.quoteDigest === input.quote.digest;
         return same ? { ok: true, value: { created: false, run: existing } } : no("RUN_CONFLICT", 409);
       }
+      const own = [...runs.values()].filter((existingRun) => existingRun.workspaceKey === input.workspaceKey);
+      const open = own.filter((existingRun) => HELD.includes(existingRun.state) || (clock() - existingRun.quoteIssuedAtMs < LARGE_QUOTE_TTL_MS && (existingRun.state === "quoted" || existingRun.state === "planned")));
+      if (open.length >= input.maxOpenRuns) return no("LARGE_INTAKE_TOO_MANY_OPEN_RUNS", 429);
+      if (own.filter((existingRun) => clock() - (createdMs.get(existingRun.runId) ?? 0) < 24 * 3_600_000).length >= input.maxRunsPerDay) return no("LARGE_INTAKE_DAILY_RUN_CAP", 429);
       const run: RunRecord = {
         runId: input.runId, workspaceKey: input.workspaceKey, userId: input.userId, state: "quoted", version: 2, failureClass: null, failureCode: null,
         planDigest: input.plan.digest, quoteDigest: input.quote.digest, priceFingerprint: input.quote.pricingFingerprint, plan: input.plan, quote: input.quote,
         quoteIssuedAtMs: clock(), approvedItemIds: null, approvedMaximumCredits: null, createdAt: "t", updatedAt: "t",
       };
       runs.set(run.runId, run);
+      createdMs.set(run.runId, clock());
       receipts.set(run.runId, []);
       return { ok: true, value: { created: true, run } };
     },
     async read(workspaceKey, runId) {
       hooks.calls.read += 1;
       const run = runs.get(runId);
-      return { ok: true, value: run && run.workspaceKey === workspaceKey ? run : null };
+      // `leakAcrossWorkspaces` is a faulty store: it answers with a run of any workspace. The service must not trust it.
+      return { ok: true, value: run && (hooks.leakAcrossWorkspaces || run.workspaceKey === workspaceKey) ? run : null };
     },
     async approve(input) {
       hooks.calls.approve += 1;
@@ -65,6 +90,8 @@ function memoryStore(clock: () => number) {
       const expected = run.quote.items.filter((item) => input.itemIds.includes(item.id)).reduce((sum, item) => sum + item.maximumCredits, 0);
       if (expected !== input.maximumCredits) return no("APPROVAL_CREDITS_MISMATCH", 409);
       if (input.maximumCredits > input.creditsLeft) return no("NEEDS_ALLOWANCE", 402);
+      // The database serialises approvals of one workspace and counts what the others hold; JS is single-threaded, so this is one step.
+      if (input.maximumCredits + committedBy(run.workspaceKey, run.runId) > input.creditsLeft) return no("ALLOWANCE_COMMITTED", 402);
       const applied = applyTransition(run, list, { key: input.key, to: "approved" });
       if (!applied.ok) return no("RUN_TRANSITION_REFUSED", 409);
       const next = { ...applied.run, approvedItemIds: [...input.itemIds], approvedMaximumCredits: input.maximumCredits };
@@ -154,7 +181,7 @@ describe("flag OFF: every route is a 404 and nothing else happens", () => {
       }
       expect(world.authorized).toEqual([]);
       expect(world.opened).toEqual([]);
-      expect(world.memory.hooks.calls).toEqual({ create: 0, approve: 0, transition: 0, read: 0 });
+      expect(world.memory.hooks.calls).toEqual({ create: 0, approve: 0, transition: 0, read: 0, rate: 0 });
     });
   }
 });
@@ -167,7 +194,7 @@ describe("POST /api/intake/plan", () => {
     const body = await json(response);
     expect(response.status).toBe(200);
     expect(body.code).toBe("LARGE_INTAKE_PLAN");
-    expect(body.plan.files[0]).toMatchObject({ name: "Manual.pdf", disposition: "ready", pages: { basis: "server_counted", pages: 12 }, claimMatchesServer: false });
+    expect(body.plan.files[0]).toMatchObject({ name: "file-001.pdf", disposition: "ready", pages: { basis: "server_counted", pages: 12 }, claimMatchesServer: false });
     expect(body.quote.items[0]).toMatchObject({ reservedPages: 12, maximumCredits: maxCredits(12), state: "covered" });
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(world.memory.hooks.calls.create).toBe(0);
@@ -267,7 +294,7 @@ describe("POST /api/intake/plan", () => {
 
   it("stops reading once the call's byte budget is spent, and says the rest were not counted", async () => {
     const world = build();
-    world.deps.scanBudgetBytes = 9_000;
+    world.deps.scanBudgetBytes = probeReadCeiling({ maxScanBytes: 0 }) + 9_000;
     for (let i = 0; i < 4; i += 1) world.put("u1", `doc-aaaa000${i}`, { pages: 3 });
     const sources = Array.from({ length: 4 }, (_, i) => source(`doc-aaaa000${i}`));
     const body = await json(await handlePlan(call("/api/intake/plan", "u1", { sources }), world.deps));
@@ -465,5 +492,252 @@ describe("approve, cancel and retry", () => {
       await act("u1", { action: "approve", quoteDigest: digest, mode: "subset", itemIds: ["doc-aaaa0001"] });
       expect((await act("u1", { action: "approve", quoteDigest: digest, mode: "all" })).status).toBe(409);
     });
+  });
+});
+
+describe("what a plan call may cost, and who may ask for it", () => {
+  const plan = (world: World, who = "u1") => handlePlan(call("/api/intake/plan", who, { sources: [source("doc-aaaa0001")] }), world.deps);
+
+  it("meters plan calls per workspace per minute, for a session as for a key, before reading anything", async () => {
+    const world = build();
+    world.put("u1", "doc-aaaa0001", { pages: 3 });
+    for (let i = 0; i < PLAN_RATE_LIMIT_PER_MINUTE; i += 1) expect((await plan(world)).status, String(i)).toBe(200);
+    const opened = world.opened.length;
+    const refused = await plan(world);
+    expect(refused.status).toBe(429);
+    expect(await json(refused)).toMatchObject({ code: "LARGE_INTAKE_RATE_LIMITED", retryAfterSeconds: expect.any(Number) });
+    expect(Number(refused.headers.get("retry-after"))).toBeGreaterThanOrEqual(1);
+    expect(Number(refused.headers.get("retry-after"))).toBeLessThanOrEqual(60);
+    expect(world.opened.length).toBe(opened);
+    // Another workspace is not slowed down by it; a minute later this one is allowed again.
+    world.put("other", "doc-aaaa0001", { pages: 3 });
+    expect((await plan(world, "other")).status).toBe(200);
+    world.now.ms += 60_000;
+    expect((await plan(world)).status).toBe(200);
+  });
+
+  it("does not count a request that was refused as malformed", async () => {
+    const world = build();
+    for (let i = 0; i < PLAN_RATE_LIMIT_PER_MINUTE + 3; i += 1) expect((await handlePlan(call("/api/intake/plan", "u1", { sources: [] }), world.deps)).status).toBe(400);
+    expect(world.memory.hooks.calls.rate).toBe(0);
+  });
+
+  it("refuses, and reads nothing, when the meter cannot answer", async () => {
+    const world = build();
+    world.put("u1", "doc-aaaa0001", { pages: 3 });
+    world.memory.hooks.rateFails = true;
+    const response = await plan(world);
+    expect(response.status).toBe(503);
+    expect(await json(response)).toEqual({ code: "LARGE_INTAKE_STORE_UNAVAILABLE" });
+    expect(world.opened).toEqual([]);
+  });
+
+  it("meters run creation on its own window, so planning cannot use up creating", async () => {
+    const world = build();
+    world.put("u1", "doc-aaaa0001", { pages: 3 });
+    for (let i = 0; i < PLAN_RATE_LIMIT_PER_MINUTE; i += 1) await plan(world);
+    expect((await plan(world)).status).toBe(429);
+    const created = await handleCreateRun(call("/api/intake/runs", "u1", { sources: [source("doc-aaaa0001")], clientRequestId: "req-00000001" }), world.deps);
+    expect(created.status).toBe(201);
+  });
+
+  describe("runs per workspace", () => {
+    const createAs = (world: World, requestId: string, who = "u1") =>
+      handleCreateRun(call("/api/intake/runs", who, { sources: [source("doc-aaaa0001")], clientRequestId: requestId }), world.deps);
+
+    it("stops a workspace at its open-run cap, answers a retry of an existing run, and counts only quotes still alive", async () => {
+      const world = build();
+      world.put("u1", "doc-aaaa0001", { pages: 3 });
+      const ids = Array.from({ length: MAX_OPEN_RUNS_PER_WORKSPACE }, (_, i) => `req-0000000${i}`);
+      for (const id of ids) {
+        expect((await createAs(world, id)).status, id).toBe(201);
+        world.now.ms += 61_000;
+      }
+      const over = await createAs(world, "req-00000099");
+      expect(over.status).toBe(429);
+      expect(await json(over)).toEqual({ code: "LARGE_INTAKE_TOO_MANY_OPEN_RUNS" });
+      expect(world.memory.runs.size).toBe(MAX_OPEN_RUNS_PER_WORKSPACE);
+      // The first request, delivered again, is the run it already made: not a new run, so not capped.
+      world.now.ms += 61_000;
+      expect(await json(await createAs(world, ids[0]!))).toMatchObject({ code: "LARGE_INTAKE_RUN_EXISTS" });
+      // Quotes that nobody approved lapse after 15 minutes and stop counting.
+      world.now.ms += LARGE_QUOTE_TTL_MS;
+      expect((await createAs(world, "req-00000099")).status).toBe(201);
+    });
+
+    it("gives every workspace its own cap", async () => {
+      const world = build();
+      world.put("u1", "doc-aaaa0001", { pages: 3 });
+      world.put("other", "doc-aaaa0001", { pages: 3 });
+      for (let i = 0; i < MAX_OPEN_RUNS_PER_WORKSPACE; i += 1) { await createAs(world, `req-0000000${i}`); world.now.ms += 61_000; }
+      expect((await createAs(world, "req-00000099")).status).toBe(429);
+      expect((await createAs(world, "req-00000001", "other")).status).toBe(201);
+    });
+  });
+
+  describe("budgets", () => {
+    const zeros = (size: number) => ({
+      size,
+      read: async (start: number, end: number) => {
+        const out = Buffer.alloc(Math.min(end, size) - start);
+        if (start === 0) out.write("%PDF-1.5\n", 0, "latin1");
+        return out;
+      },
+    });
+
+    it("gives each source its own scan limit, the call a total, and says in code the same numbers the notes do", async () => {
+      expect(MAX_SOURCE_SCAN_BYTES).toBe(64 * MIB);
+      expect(MAX_PLAN_TOTAL_SCAN_BYTES).toBe(160 * MIB);
+      const world = build();
+      const budgets: number[] = [];
+      let read = 0;
+      const perSource: number[] = [];
+      world.deps.openSource = async (_workspace, _key, budgetBytes) => {
+        budgets.push(budgetBytes);
+        const inner = zeros(10 * 1024 * MIB);
+        let mine = 0;
+        perSource.push(0);
+        const index = perSource.length - 1;
+        return { ok: true, source: { size: inner.size, read: async (start, end) => { const out = await inner.read(start, end); mine += out.length; read += out.length; perSource[index] = mine; return out; } } };
+      };
+      const sources = ["doc-aaaa0001", "doc-aaaa0002", "doc-aaaa0003", "doc-aaaa0004"].map((id) => source(id));
+      const body = await json(await handlePlan(call("/api/intake/plan", "u1", { sources }), world.deps));
+      expect(body.code).toBe("LARGE_INTAKE_PLAN");
+      // No source is offered more than the per-source ceiling, and the call as a whole stays inside 160 MiB.
+      for (const budget of budgets) expect(budget).toBeLessThanOrEqual(probeReadCeiling({ maxScanBytes: MAX_SOURCE_SCAN_BYTES }));
+      for (const bytes of perSource) expect(bytes).toBeLessThanOrEqual(probeReadCeiling({ maxScanBytes: MAX_SOURCE_SCAN_BYTES }));
+      expect(read).toBeLessThanOrEqual(MAX_PLAN_TOTAL_SCAN_BYTES);
+      // The first two sources scan their 64 MiB; what is left is shared by the rest, and the last is not counted.
+      expect(body.plan.files[0].pages).toMatchObject({ basis: "unknown", reason: "SCAN_BUDGET_EXHAUSTED" });
+      expect(body.plan.files[3].pages).toMatchObject({ basis: "unknown", reason: "SCAN_BUDGET_EXHAUSTED" });
+      expect(budgets[0]).toBeGreaterThan(MAX_SOURCE_SCAN_BYTES);
+    }, 30_000);
+
+    it("ends a call at one deadline, and tells every read what it is", async () => {
+      const world = build();
+      for (let i = 1; i <= 3; i += 1) world.put("u1", `doc-aaaa000${i}`, { pages: 2 });
+      const deadlines: number[] = [];
+      const start = world.now.ms;
+      world.deps.deadlineMs = 50;
+      const inner = world.deps.openSource;
+      world.deps.openSource = async (workspace, key, budget, deadlineAt) => { deadlines.push(deadlineAt); world.now.ms += 40; return inner(workspace, key, budget, deadlineAt); };
+      const response = await handlePlan(call("/api/intake/plan", "u1", { sources: ["doc-aaaa0001", "doc-aaaa0002", "doc-aaaa0003"].map((id) => source(id)) }), world.deps);
+      expect(response.status).toBe(504);
+      expect(await json(response)).toEqual({ code: "LARGE_INTAKE_TIME_BUDGET_EXCEEDED", sourcesPlanned: 2, sourcesRequested: 3 });
+      expect(deadlines).toEqual([start + 50, start + 50]);
+    });
+
+    it("has a default deadline shorter than a function can run", () => {
+      expect(PLAN_DEADLINE_MS).toBeLessThanOrEqual(25_000);
+    });
+  });
+});
+
+describe("what a stored plan holds", () => {
+  it("keeps neutral names and a salted hash, never the name the customer gave", async () => {
+    const world = build();
+    world.put("u1", "doc-aaaa0001", { pages: 3 });
+    world.put("u1", "doc-aaaa0002", Buffer.from("not a pdf"));
+    const sources = [
+      source("doc-aaaa0001", { displayName: "Q3 Acquisition - CONFIDENTIAL.PDF" }),
+      { documentId: "doc-aaaa0002", mime: "text/plain", displayName: "board minutes 2026.txt" },
+    ];
+    const created = await json(await handleCreateRun(call("/api/intake/runs", "u1", { sources, clientRequestId: "req-00000001" }), world.deps));
+    const stored = world.memory.runs.get(created.run.runId)!;
+    const everything = JSON.stringify(stored);
+    for (const secret of ["Q3 Acquisition", "CONFIDENTIAL", "board minutes", "2026.txt"]) expect(everything).not.toContain(secret);
+    expect(stored.plan.files.map((file) => file.name)).toEqual(["file-001.pdf", "file-002.txt"]);
+    const expected = `sha256:${createHash("sha256").update("tavonel.large_intake.name.v1|pilot-li1|doc-aaaa0001|Q3 Acquisition - CONFIDENTIAL.PDF").digest("hex")}`;
+    expect(stored.plan.files[0]!.nameHash).toBe(expected);
+    // Salted by the document: the same name on another document hashes differently.
+    expect(stored.plan.files[1]!.nameHash).not.toBe(expected);
+    // And a refusal's sentence names the neutral file, not the customer's.
+    world.put("u1", "doc-aaaa0003", { pages: 3, encrypt: "trailer" });
+    const refused = await json(await handlePlan(call("/api/intake/plan", "u1", { sources: [source("doc-aaaa0003", { displayName: "salary review.pdf" })] }), world.deps));
+    expect(refused.plan.files[0].refusal.message).toContain("file-001.pdf");
+    expect(JSON.stringify(refused)).not.toContain("salary review");
+  });
+
+  it("keeps a plain extension and falls back to pdf or bin for anything else", async () => {
+    const world = build();
+    for (let index = 0; index < 4; index += 1) world.put("u1", `doc-aaaa000${index + 1}`, { pages: 2 });
+    const sources = ["a.docx", "noextension", "weird.ext$ension", "UPPER.PDF"].map((displayName, index) => source(`doc-aaaa000${index + 1}`, { displayName }));
+    const body = await json(await handlePlan(call("/api/intake/plan", "u1", { sources }), world.deps));
+    expect(body.plan.files.map((file: Json) => file.name)).toEqual(["file-001.docx", "file-002.pdf", "file-003.pdf", "file-004.pdf"]);
+  });
+});
+
+describe("one balance cannot be approved twice", () => {
+  async function twoQuotedRuns(creditsLeft: number) {
+    const world = build();
+    world.state.creditsLeft = creditsLeft;
+    world.put("u1", "doc-aaaa0001", { pages: 10 });
+    world.put("u1", "doc-aaaa0002", { pages: 10 });
+    const make = async (documentId: string, requestId: string) => {
+      const created = await json(await handleCreateRun(call("/api/intake/runs", "u1", { sources: [source(documentId)], clientRequestId: requestId }), world.deps));
+      const run = world.memory.runs.get(created.run.runId)!;
+      return { run, approve: () => handleRunAction(call(`/api/intake/runs/${run.runId}`, "u1", { action: "approve", quoteDigest: run.quoteDigest, mode: "all" }), run.runId, world.deps) };
+    };
+    world.now.ms += 61_000;
+    const first = await make("doc-aaaa0001", "req-00000001");
+    world.now.ms += 61_000;
+    const second = await make("doc-aaaa0002", "req-00000002");
+    return { world, first, second };
+  }
+
+  it("lets exactly one of two concurrent approvals through when the balance covers one", async () => {
+    const { world, first, second } = await twoQuotedRuns(maxCredits(10));
+    const [a, b] = await Promise.all([first.approve(), second.approve()]);
+    expect([a.status, b.status].sort()).toEqual([200, 402]);
+    const loser = a.status === 402 ? a : b;
+    expect(await json(loser)).toMatchObject({ code: "ALLOWANCE_COMMITTED" });
+    const states = [...world.memory.runs.values()].map((run) => run.state).sort();
+    expect(states).toEqual(["approved", "quoted"]);
+    const held = [...world.memory.runs.values()].reduce((sum, run) => sum + (run.state === "approved" ? run.approvedMaximumCredits ?? 0 : 0), 0);
+    expect(held).toBeLessThanOrEqual(world.state.creditsLeft);
+  });
+
+  it("lets both through when the balance covers both, and the second again once the first is cancelled", async () => {
+    const both = await twoQuotedRuns(maxCredits(10) * 2);
+    const results = await Promise.all([both.first.approve(), both.second.approve()]);
+    expect(results.map((response) => response.status)).toEqual([200, 200]);
+
+    const one = await twoQuotedRuns(maxCredits(10));
+    expect((await one.first.approve()).status).toBe(200);
+    expect((await one.second.approve()).status).toBe(402);
+    const cancel = await handleRunAction(call(`/api/intake/runs/${one.first.run.runId}`, "u1", { action: "cancel" }), one.first.run.runId, one.world.deps);
+    expect(cancel.status).toBe(200);
+    expect((await one.second.approve()).status).toBe(200);
+  });
+
+  it("does not let a repeated first approval be refused because the balance is now committed", async () => {
+    const { first, second } = await twoQuotedRuns(maxCredits(10));
+    expect((await first.approve()).status).toBe(200);
+    expect((await second.approve()).status).toBe(402);
+    expect(await json(await first.approve())).toMatchObject({ replayed: true, run: { state: "approved" } });
+  });
+});
+
+describe("the service does not trust the store to scope by workspace", () => {
+  it("answers not found when the store hands back another workspace's run, for a read and for every action", async () => {
+    const world = build();
+    world.put("u1", "doc-aaaa0001", { pages: 3 });
+    const created = await json(await handleCreateRun(call("/api/intake/runs", "u1", { sources: [source("doc-aaaa0001")], clientRequestId: "req-00000001" }), world.deps));
+    const id = created.run.runId as string;
+    const digest = world.memory.runs.get(id)!.quoteDigest;
+    world.memory.hooks.leakAcrossWorkspaces = true;
+
+    expect((await handleGetRun(call(`/api/intake/runs/${id}`, "other", null, { method: "GET" }), id, world.deps)).status).toBe(404);
+    // An owner of another workspace is still not an owner of this one.
+    for (const body of [{ action: "cancel" }, { action: "approve", quoteDigest: digest, mode: "all" }, { action: "retry" }]) {
+      const response = await handleRunAction(call(`/api/intake/runs/${id}`, "other", body), id, world.deps);
+      expect(response.status, JSON.stringify(body)).toBe(404);
+      expect(await json(response)).toEqual({ code: "RUN_NOT_FOUND" });
+    }
+    expect(world.memory.hooks.calls.approve).toBe(0);
+    expect(world.memory.hooks.calls.transition).toBe(0);
+    expect(world.memory.runs.get(id)!.state).toBe("quoted");
+    // The right workspace still sees it.
+    expect((await handleGetRun(call(`/api/intake/runs/${id}`, "u1", null, { method: "GET" }), id, world.deps)).status).toBe(200);
   });
 });

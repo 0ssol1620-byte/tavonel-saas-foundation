@@ -4,7 +4,7 @@ import type { LargeIntakeQuote } from "./quote";
 import { RUN_STATES, type RunRecord, type RunState } from "./run-state";
 
 /*
-  WO-LI-1: where a run row lives. Four RPCs of migration 20261130013000, reached with the server
+  WO-LI-1: where a run row lives. Five RPCs of migration 20261130013000, reached with the server
   credential; the tables themselves grant nothing to any role.
 
   Fails closed and says why: a database that does not have the functions answers
@@ -16,8 +16,14 @@ export type StoreFailure = { ok: false; code: string; status: number };
 export type StoreResult<T> = { ok: true; value: T } | StoreFailure;
 
 export interface RunStore {
+  /** Counts one call in the workspace's current minute; `allowed` is false once `limit` is reached. */
+  consumeRate(input: {
+    workspaceKey: string; action: "plan" | "run_create"; limit: number;
+  }): Promise<StoreResult<{ allowed: boolean; retryAfterSeconds: number }>>;
+  /** A retry of the same run id answers with that run. A NEW run is refused past the open-run and daily caps. */
   create(input: {
     workspaceKey: string; userId: string; runId: string; plan: LargeIntakePlan; quote: LargeIntakeQuote;
+    maxOpenRuns: number; maxRunsPerDay: number;
   }): Promise<StoreResult<{ created: boolean; run: RunRecord }>>;
   read(workspaceKey: string, runId: string): Promise<StoreResult<RunRecord | null>>;
   approve(input: {
@@ -37,6 +43,9 @@ const MESSAGE_CODES: ReadonlyArray<readonly [string, string, number]> = [
   ["foundation_intake_run_item_not_covered", "ITEM_NOT_COVERED", 409],
   ["foundation_intake_run_credits_mismatch", "APPROVAL_CREDITS_MISMATCH", 409],
   ["foundation_intake_run_allowance_exceeded", "NEEDS_ALLOWANCE", 402],
+  ["foundation_intake_run_allowance_committed", "ALLOWANCE_COMMITTED", 402],
+  ["foundation_intake_run_open_cap", "LARGE_INTAKE_TOO_MANY_OPEN_RUNS", 429],
+  ["foundation_intake_run_daily_cap", "LARGE_INTAKE_DAILY_RUN_CAP", 429],
   ["foundation_intake_run_key_conflict", "RUN_KEY_CONFLICT", 409],
   ["foundation_intake_run_transition_refused", "RUN_TRANSITION_REFUSED", 409],
   ["foundation_intake_run_approval_required", "RUN_TRANSITION_REFUSED", 409],
@@ -112,11 +121,20 @@ export function supabaseRunStore(): RunStore {
     };
 
   return {
+    async consumeRate(input) {
+      const result = await call("consume_foundation_intake_rate", { p_workspace_key: input.workspaceKey, p_action: input.action, p_limit: input.limit });
+      if (!result.ok) return result;
+      const raw = isRecord(result.value) ? result.value : null;
+      if (!raw || typeof raw.allowed !== "boolean" || !Number.isSafeInteger(raw.retry_after_seconds)) {
+        return { ok: false, code: "LARGE_INTAKE_STORE_RESPONSE_INVALID", status: 503 };
+      }
+      return { ok: true, value: { allowed: raw.allowed, retryAfterSeconds: raw.retry_after_seconds as number } };
+    },
     async create(input) {
       return withRun((raw, run) => ({ created: raw.created === true, run }))(await call("create_foundation_intake_run", {
         p_workspace_key: input.workspaceKey, p_user_id: input.userId, p_run_id: input.runId,
         p_plan: input.plan, p_quote: input.quote, p_plan_digest: input.plan.digest, p_quote_digest: input.quote.digest,
-        p_price_fingerprint: input.quote.pricingFingerprint,
+        p_price_fingerprint: input.quote.pricingFingerprint, p_max_open_runs: input.maxOpenRuns, p_max_runs_per_day: input.maxRunsPerDay,
       }));
     },
     async read(workspaceKey, runId) {

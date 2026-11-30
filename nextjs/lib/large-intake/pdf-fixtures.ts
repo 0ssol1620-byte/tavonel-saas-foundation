@@ -20,6 +20,10 @@ export type PdfSpec = {
   padding?: number;
   /** A nested tree this many levels deep (every level one Pages node with one kid). */
   depth?: number;
+  /** An extra stream object (number 20) placed before the cross-reference: its body, and how its /Length is written. */
+  stream?: { body: string; length: "direct" | "indirect" | "short" | "long" };
+  /** A classic trailer that does not name a /Root. */
+  noRoot?: boolean;
 };
 
 export function buildPdf(spec: PdfSpec): Buffer {
@@ -58,12 +62,28 @@ export function buildPdf(spec: PdfSpec): Buffer {
     for (const n of pageNums) obj(n, pageDict);
   }
 
+  if (spec.stream) {
+    const { body, length } = spec.stream;
+    const written = length === "direct" ? String(body.length) : length === "indirect" ? "21 0 R" : length === "short" ? String(Math.max(0, body.length - 5)) : String(body.length + 500);
+    parts.push(`20 0 obj
+<< /Length ${written} >>
+stream
+${body}
+endstream
+endobj
+`);
+    if (length === "indirect") parts.push(`21 0 obj
+${body.length}
+endobj
+`);
+  }
+
   const xrefAt = at();
   const encrypt = spec.encrypt ? " /Encrypt 7 0 R" : "";
   if (spec.objectStream) {
     parts.push(`6 0 obj\n<< /Type /XRef /Root 1 0 R /Size 7 /W [1 2 1] /Length 0${spec.encrypt === "xrefstream" ? " /Encrypt 7 0 R" : ""} >>\nstream\n\nendstream\nendobj\n`);
   } else {
-    parts.push(`xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 3 /Root 1 0 R${spec.encrypt === "trailer" ? encrypt : ""} >>\n`);
+    parts.push(`xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 3${spec.noRoot ? "" : " /Root 1 0 R"}${spec.encrypt === "trailer" ? encrypt : ""} >>\n`);
   }
   const pointer = spec.startxref === "bad" ? 3 : xrefAt;
   if (spec.startxref !== "missing") parts.push(`startxref\n${pointer}\n`);

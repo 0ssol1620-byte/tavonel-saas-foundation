@@ -1,6 +1,7 @@
 import { PROCESSING_CEILING } from "../../../shared/intakeCeiling";
 import { DOCUMENT_ID_PATTERN } from "../immutable-keys";
-import { probePdf, type ByteSource, type PdfProbe } from "./pdf-probe";
+import { sha256Hex } from "./digest";
+import { DEFAULT_PROBE_BUDGET, probePdf, probeReadCeiling, type ByteSource, type PdfProbe } from "./pdf-probe";
 import { planLargeIntake, probeUpperBound, type LargeIntakePlan, type PlanSource, type ProbeResult } from "./plan";
 import { quoteLargeIntake, verifyLargeApproval, QUOTE_ORDERS, type Allowance, type ApprovalMode, type LargeIntakeQuote, type QuoteOrder } from "./quote";
 import { advanceApproved, deriveRunId, planNeedsSplitter, runStatusView, transitionKey, type RunRecord, type RunStatusView } from "./run-state";
@@ -16,21 +17,42 @@ import type { RunStore, StoreFailure } from "./run-store";
   per batch, through the existing approval function.
 */
 
-/** A plan call reads objects; this bounds how many and how much. Start values, uncalibrated. */
+/*
+  What one plan call may cost. Start values, uncalibrated: nothing here was measured on production
+  traffic, and each is a ceiling to be lowered by evidence, not a target.
+
+    sources per call            16
+    bytes scanned per source    64 MiB   (the probe's own default, DEFAULT_PROBE_BUDGET.maxScanBytes)
+    bytes read per call         160 MiB  (every read of every source, fixed head/tail/trailer reads included)
+    wall clock per call         20 s     (one deadline for the whole call; a source in flight stops at it)
+    calls per workspace         6 plans and 6 run-creates per minute (a database window, below)
+    open runs per workspace     5        (a quote older than 15 minutes is not open)
+    runs per workspace per day  50
+*/
 export const MAX_PLAN_SOURCES = 16;
+export const MAX_SOURCE_SCAN_BYTES = DEFAULT_PROBE_BUDGET.maxScanBytes;
 export const MAX_PLAN_TOTAL_SCAN_BYTES = 160 * 1024 * 1024;
+export const PLAN_DEADLINE_MS = 20_000;
+export const PLAN_RATE_LIMIT_PER_MINUTE = 6;
+export const RUN_CREATE_RATE_LIMIT_PER_MINUTE = 6;
+export const MAX_OPEN_RUNS_PER_WORKSPACE = 5;
+export const MAX_RUNS_PER_WORKSPACE_PER_DAY = 50;
 const MIN_USEFUL_SCAN_BYTES = 8 * 1024;
+/** What a probe reads whatever the document: head, tail, cross-reference and trailer reads. */
+const PROBE_FIXED_READ_BYTES = probeReadCeiling({ maxScanBytes: 0 });
 
 export type Principal = { workspaceKey: string; userId: string; workspaceRole: string; accessSource?: string };
 export type Failure = { ok: false; code: string; status: number; detail?: Record<string, unknown> };
 const fail = (code: string, status: number, detail?: Record<string, unknown>): Failure => ({ ok: false, code, status, ...(detail ? { detail } : {}) });
 
-export type OpenSource = (workspaceKey: string, key: string, budgetBytes: number) =>
+export type OpenSource = (workspaceKey: string, key: string, budgetBytes: number, deadlineAt: number) =>
   Promise<{ ok: true; source: ByteSource } | { ok: false; code: "KEY_REFUSED" | "SOURCE_NOT_FOUND" | "SOURCE_READ_FAILED" }>;
 
 export type Deps = {
-  /** Test seam: the total bytes one plan call may scan. Defaults to MAX_PLAN_TOTAL_SCAN_BYTES. */
+  /** Test seam: the total bytes one plan call may read. Defaults to MAX_PLAN_TOTAL_SCAN_BYTES. */
   scanBudgetBytes?: number;
+  /** Test seam: the wall clock one plan call may use. Defaults to PLAN_DEADLINE_MS. */
+  deadlineMs?: number;
   store: RunStore;
   openSource: OpenSource;
   readAllowance: (principal: Principal) => Promise<{ ok: true; creditsLeft: number; billingHold: boolean; upgradeUrl: string | null } | Failure>;
@@ -68,6 +90,24 @@ export function parseSources(body: unknown): { ok: true; sources: SourceRequest[
   return { ok: true, sources };
 }
 
+/**
+  The plan is stored, so it carries no customer-chosen text (CN-00 PlanItemName: the quote step sends
+  `file-<index>.<extension>`, never the real name). The index is the request's order; the extension is
+  the real one when it is plain, else `pdf` for a PDF and `bin`. `nameHash` lets a later step confirm
+  a name the customer presents without the server ever holding it: the document id is the salt, so the
+  same name hashes differently for every document and in every workspace.
+*/
+export function neutralItem(workspaceKey: string, index: number, request: SourceRequest): { name: string; nameHash: string } {
+  const dot = request.displayName.lastIndexOf(".");
+  const tail = dot >= 0 ? request.displayName.slice(dot + 1).toLowerCase() : "";
+  const plain = tail.length >= 1 && tail.length <= 8 && [...tail].every((char) => (char >= "a" && char <= "z") || (char >= "0" && char <= "9"));
+  const extension = plain ? tail : /^application\/pdf\b/i.test(request.mime) ? "pdf" : "bin";
+  return {
+    name: `file-${String(index + 1).padStart(3, "0")}.${extension}`,
+    nameHash: `sha256:${sha256Hex(`tavonel.large_intake.name.v1|${workspaceKey}|${request.documentId}|${request.displayName}`)}`,
+  };
+}
+
 export const sourceKey = (workspaceKey: string, request: Pick<SourceRequest, "area" | "documentId">) =>
   `${request.area}/${workspaceKey}/${request.documentId}/source`;
 
@@ -75,27 +115,36 @@ type Planned = { ok: true; plan: LargeIntakePlan } | Failure;
 
 async function planSources(principal: Principal, requests: readonly SourceRequest[], deps: Deps): Promise<Planned> {
   let remaining = deps.scanBudgetBytes ?? MAX_PLAN_TOTAL_SCAN_BYTES;
+  const deadlineAt = deps.now() + (deps.deadlineMs ?? PLAN_DEADLINE_MS);
   const sources: PlanSource[] = [];
-  for (const request of requests) {
-    const opened = await deps.openSource(principal.workspaceKey, sourceKey(principal.workspaceKey, request), Math.max(remaining, 0));
+  for (const [index, request] of requests.entries()) {
+    // One deadline for the whole call: a call that has used it answers, rather than starting another read.
+    if (deps.now() >= deadlineAt) return fail("LARGE_INTAKE_TIME_BUDGET_EXCEEDED", 504, { sourcesPlanned: index, sourcesRequested: requests.length });
+    // Each source may scan at most MAX_SOURCE_SCAN_BYTES, and the call at most its total, fixed reads included.
+    const scanCap = Math.min(MAX_SOURCE_SCAN_BYTES, remaining - PROBE_FIXED_READ_BYTES);
+    const readCap = scanCap >= MIN_USEFUL_SCAN_BYTES ? probeReadCeiling({ maxScanBytes: scanCap }) : 0;
+    const opened = await deps.openSource(principal.workspaceKey, sourceKey(principal.workspaceKey, request), readCap, deadlineAt);
     if (!opened.ok) {
       // Not found is the customer's (the object is not there); a failed read is ours and retryable.
+      if (opened.code === "SOURCE_READ_FAILED" && deps.now() >= deadlineAt) return fail("LARGE_INTAKE_TIME_BUDGET_EXCEEDED", 504, { sourcesPlanned: index, sourcesRequested: requests.length });
       return opened.code === "SOURCE_READ_FAILED" ? fail("LARGE_INTAKE_SOURCE_READ_FAILED", 503)
         : fail(opened.code === "SOURCE_NOT_FOUND" ? "LARGE_INTAKE_SOURCE_NOT_FOUND" : "LARGE_INTAKE_REQUEST_INVALID", opened.code === "SOURCE_NOT_FOUND" ? 404 : 400, { documentId: request.documentId });
     }
     const bytes = opened.source.size;
-    const base = { id: request.documentId, name: request.displayName, mime: request.mime, bytes, claimedPages: request.claimedPages };
+    const base = { id: request.documentId, ...neutralItem(principal.workspaceKey, index, request), mime: request.mime, bytes, claimedPages: request.claimedPages };
     if (!/^application\/pdf\b/i.test(request.mime)) { sources.push({ ...base, probe: null }); continue; }
     const upperBound = probeUpperBound(bytes);
     let probe: PdfProbe;
-    if (remaining < MIN_USEFUL_SCAN_BYTES) {
+    if (scanCap < MIN_USEFUL_SCAN_BYTES) {
       // The whole call's budget is spent: this source is not counted, and says so, rather than being guessed at.
       probe = { status: "unknown", reason: "SCAN_BUDGET_EXHAUSTED", lowerBound: 0, upperBound, scannedBytes: 0 };
     } else {
-      probe = await probePdf(opened.source, { upperBoundPages: upperBound, budget: { maxScanBytes: Math.max(remaining - 6_000, 1_024) } });
+      probe = await probePdf(opened.source, { upperBoundPages: upperBound, budget: { maxScanBytes: scanCap }, deadlineAt, now: deps.now });
       remaining -= probe.scannedBytes;
     }
-    if (probe.status === "read_failed") return fail("LARGE_INTAKE_SOURCE_READ_FAILED", 503);
+    if (probe.status === "read_failed") {
+      return deps.now() >= deadlineAt ? fail("LARGE_INTAKE_TIME_BUDGET_EXCEEDED", 504, { sourcesPlanned: index, sourcesRequested: requests.length }) : fail("LARGE_INTAKE_SOURCE_READ_FAILED", 503);
+    }
     sources.push({ ...base, probe: probe as ProbeResult });
   }
   return { ok: true, plan: planLargeIntake(sources, { splitterAvailable: deps.splitterAvailable() }) };
@@ -103,7 +152,7 @@ async function planSources(principal: Principal, requests: readonly SourceReques
 
 export type PlanAndQuote = { plan: LargeIntakePlan; quote: LargeIntakeQuote };
 
-async function planAndQuote(principal: Principal, body: unknown, deps: Deps): Promise<{ ok: true; value: PlanAndQuote } | Failure> {
+async function planAndQuote(principal: Principal, body: unknown, deps: Deps, action: "plan" | "run_create"): Promise<{ ok: true; value: PlanAndQuote } | Failure> {
   if (principal.accessSource === "trial") return fail("TRIAL_LARGE_INTAKE_NOT_INCLUDED", 402);
   const parsed = parseSources(body);
   if (!parsed.ok) return parsed;
@@ -111,6 +160,13 @@ async function planAndQuote(principal: Principal, body: unknown, deps: Deps): Pr
   if (!QUOTE_ORDERS.includes(order as QuoteOrder)) return fail("LARGE_INTAKE_REQUEST_INVALID", 400, { reason: "order" });
   const envelope = isRecord(body) ? body.envelopeCredits ?? null : null;
   if (envelope !== null && !(Number.isSafeInteger(envelope) && (envelope as number) >= 0)) return fail("LARGE_INTAKE_REQUEST_INVALID", 400, { reason: "envelope" });
+
+  // Before any read: the call that costs the most is the one to meter, for every kind of caller (a session
+  // has no per-key limiter of its own). Fail closed: a limiter that cannot answer refuses.
+  const limit = action === "plan" ? PLAN_RATE_LIMIT_PER_MINUTE : RUN_CREATE_RATE_LIMIT_PER_MINUTE;
+  const rate = await deps.store.consumeRate({ workspaceKey: principal.workspaceKey, action, limit });
+  if (!rate.ok) return rate satisfies StoreFailure;
+  if (!rate.value.allowed) return fail("LARGE_INTAKE_RATE_LIMITED", 429, { retryAfterSeconds: rate.value.retryAfterSeconds });
 
   const planned = await planSources(principal, parsed.sources, deps);
   if (!planned.ok) return planned;
@@ -124,16 +180,19 @@ async function planAndQuote(principal: Principal, body: unknown, deps: Deps): Pr
 }
 
 /** POST /api/intake/plan: a dry run. Persists nothing. */
-export const dryRun = planAndQuote;
+export const dryRun = (principal: Principal, body: unknown, deps: Deps) => planAndQuote(principal, body, deps, "plan");
 
 /** POST /api/intake/runs: the same plan and quote, persisted as a run. A retry with the same clientRequestId reaches the same run. */
 export async function createRun(principal: Principal, body: unknown, deps: Deps): Promise<{ ok: true; created: boolean; view: RunStatusView } | Failure> {
   const requestId = isRecord(body) ? body.clientRequestId : null;
   if (typeof requestId !== "string" || !/^[A-Za-z0-9_-]{8,80}$/.test(requestId)) return fail("LARGE_INTAKE_REQUEST_INVALID", 400, { reason: "client_request_id" });
-  const made = await planAndQuote(principal, body, deps);
+  const made = await planAndQuote(principal, body, deps, "run_create");
   if (!made.ok) return made;
   const runId = deriveRunId(principal.workspaceKey, principal.userId, requestId);
-  const stored = await deps.store.create({ workspaceKey: principal.workspaceKey, userId: principal.userId, runId, plan: made.value.plan, quote: made.value.quote });
+  const stored = await deps.store.create({
+    workspaceKey: principal.workspaceKey, userId: principal.userId, runId, plan: made.value.plan, quote: made.value.quote,
+    maxOpenRuns: MAX_OPEN_RUNS_PER_WORKSPACE, maxRunsPerDay: MAX_RUNS_PER_WORKSPACE_PER_DAY,
+  });
   if (!stored.ok) return stored satisfies StoreFailure;
   return { ok: true, created: stored.value.created, view: runStatusView(stored.value.run) };
 }

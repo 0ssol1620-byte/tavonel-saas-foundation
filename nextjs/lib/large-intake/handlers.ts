@@ -21,11 +21,14 @@ const NO_STORE = { "Cache-Control": "no-store" };
 export const MAX_REQUEST_BYTES = 64 * 1024;
 const RUN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
-function respond(body: Record<string, unknown>, status = 200) {
-  return Response.json(body, { status, headers: status === 503 ? { ...NO_STORE, "Retry-After": "5" } : NO_STORE });
+function respond(body: Record<string, unknown>, status = 200, retryAfterSeconds?: number) {
+  const headers = status === 503 ? { ...NO_STORE, "Retry-After": "5" }
+    : status === 429 && retryAfterSeconds !== undefined ? { ...NO_STORE, "Retry-After": String(Math.max(1, Math.ceil(retryAfterSeconds))) } : NO_STORE;
+  return Response.json(body, { status, headers });
 }
 const failed = (failure: Failure | { ok: false; code: string; status: number; detail?: Record<string, unknown> }) =>
-  respond({ code: failure.code, ...("detail" in failure && failure.detail ? failure.detail : {}) }, failure.status);
+  respond({ code: failure.code, ...("detail" in failure && failure.detail ? failure.detail : {}) }, failure.status,
+    "detail" in failure && typeof failure.detail?.retryAfterSeconds === "number" ? failure.detail.retryAfterSeconds : undefined);
 
 const disabled = () => respond({ code: "LARGE_INTAKE_DISABLED" }, 404);
 

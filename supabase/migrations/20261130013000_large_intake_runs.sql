@@ -13,9 +13,24 @@
 --
 -- What a row is: one run of a large intake. It holds the plan the server made (page counts with their
 -- basis), the quote it priced from that plan (credits at the quote's own rates), and a state. Nothing
--- here reserves credits, writes the ledger, touches an admission row or moves a byte: this is the
--- checkpoint a later splitter and corpus runner attach to, and until then the only things that write
--- it are three flag-gated routes (TAVONEL_LARGE_INTAKE_PLAN_ENABLED, default OFF).
+-- here writes the billing ledger, touches an admission row or moves a byte: this is the checkpoint a
+-- later splitter and corpus runner attach to, and until then the only things that write it are three
+-- flag-gated routes (TAVONEL_LARGE_INTAKE_PLAN_ENABLED, default OFF).
+--
+-- Credits are not reserved here, but approvals are counted against each other. The credits a caller
+-- reads before approving are one balance, and two runs approved against it would each look affordable
+-- and together not be. approve_foundation_intake_run therefore takes a per-workspace advisory lock and
+-- refuses an approval whose maximum, added to what the workspace's other unfinished runs (approved,
+-- splitting, running, failed_operational) were approved for, exceeds the credits it was told are left.
+-- The count is conservative: a run part-way through has already spent some of what it still counts
+-- for, and it releases the whole when it reaches done, failed_semantic or cancelled. The per-batch
+-- reservation of the existing flow stays the only thing that spends.
+--
+-- Volume. create_foundation_intake_run refuses a NEW run past the caller's open-run cap and daily cap
+-- (a quote older than 15 minutes is not open), and consume_foundation_intake_rate meters plan and
+-- run-create calls per workspace per minute, the pattern of consume_foundation_api_rate_limit (0012)
+-- for callers that have no API key. The limits themselves are constants in
+-- nextjs/lib/large-intake/service.ts, passed in, uncalibrated.
 --
 -- States (the same table is in nextjs/lib/large-intake/run-state.ts; run-state.test.ts reads THIS file and
 -- fails when they differ):
@@ -35,9 +50,10 @@
 -- raises an allowance and there is no overage path.
 --
 -- Client access: none. RLS enabled with no policy and no table privilege for any role; service_role
--- reaches the tables only through the four security-definer functions below, each scoped by workspace.
--- No file name is stored (items are named by the caller's opaque id); a run is not a copy of anyone's
--- document. No foreign key leaves this file: the two tables reference each other only.
+-- reaches the tables only through the security-definer functions below, each scoped by workspace.
+-- No customer-chosen name is stored: a plan item carries a neutral file-NNN.ext and a salted hash of
+-- the real name (CN-00 PlanItemName.quoteName), and a run is not a copy of anyone's document. No
+-- foreign key leaves this file: the tables reference each other only.
 --
 -- Create-once for the tables; every function is create or replace and every grant is idempotent, so a
 -- second application is a no-op.
@@ -45,7 +61,7 @@ begin;
 
 create table if not exists public.foundation_intake_runs (
   run_id uuid primary key,
-  workspace_key text not null check (workspace_key ~ '^pilot-[A-Za-z0-9]{1,32}$'),
+  workspace_key text not null check (workspace_key ~ '^pilot-[A-Za-z0-9]{1,16}$'),
   user_id uuid not null,
   state text not null check (state in
     ('planned', 'quoted', 'approved', 'splitting', 'running', 'done', 'failed_operational', 'failed_semantic', 'cancelled')),
@@ -90,10 +106,20 @@ create table if not exists public.foundation_intake_run_events (
   unique (run_id, version)
 );
 
+create table if not exists public.foundation_intake_rate_windows (
+  workspace_key text not null check (workspace_key ~ '^pilot-[A-Za-z0-9]{1,16}$'),
+  action text not null check (action in ('plan', 'run_create')),
+  window_started_at timestamptz not null,
+  request_count integer not null check (request_count >= 1),
+  primary key (workspace_key, action, window_started_at)
+);
+
 alter table public.foundation_intake_runs enable row level security;
 alter table public.foundation_intake_run_events enable row level security;
+alter table public.foundation_intake_rate_windows enable row level security;
 revoke all on public.foundation_intake_runs from public, anon, authenticated, service_role;
 revoke all on public.foundation_intake_run_events from public, anon, authenticated, service_role;
+revoke all on public.foundation_intake_rate_windows from public, anon, authenticated, service_role;
 
 -- ---------------------------------------------------------------------------------------------
 -- The transition table. One pair per line: run-state.test.ts parses these lines.
@@ -136,14 +162,14 @@ returns jsonb
 language sql
 stable
 set search_path = ''
-as $
+as $$
   select pg_catalog.jsonb_build_object(
     'run_id', p_run.run_id, 'workspace_key', p_run.workspace_key, 'user_id', p_run.user_id,
     'state', p_run.state, 'version', p_run.version,
     'failure_class', p_run.failure_class, 'failure_code', p_run.failure_code,
     'plan_digest', p_run.plan_digest, 'quote_digest', p_run.quote_digest, 'price_fingerprint', p_run.price_fingerprint,
     'plan', p_run.plan, 'quote', p_run.quote,
-    'quote_issued_at_ms', pg_catalog.floor(pg_catalog.extract(epoch from p_run.quote_issued_at) * 1000),
+    'quote_issued_at_ms', pg_catalog.floor(pg_catalog.date_part('epoch', p_run.quote_issued_at) * 1000),
     'approved_item_ids', p_run.approved_item_ids, 'approved_maximum_credits', p_run.approved_maximum_credits,
     'created_at', p_run.created_at, 'updated_at', p_run.updated_at);
 $$;
@@ -160,11 +186,45 @@ as $$
 $$;
 
 -- ---------------------------------------------------------------------------------------------
+-- rate: one call counted in the workspace's current minute. Not a run, and not a ledger entry.
+-- ---------------------------------------------------------------------------------------------
+create or replace function public.consume_foundation_intake_rate(p_workspace_key text, p_action text, p_limit integer)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_now timestamptz := pg_catalog.clock_timestamp();
+  v_window timestamptz := pg_catalog.date_trunc('minute', v_now);
+  v_count integer;
+begin
+  if p_workspace_key is null or p_workspace_key !~ '^pilot-[A-Za-z0-9]{1,16}$'
+     or p_action is null or p_action not in ('plan', 'run_create')
+     or p_limit is null or p_limit not between 1 and 1000 then
+    raise exception 'foundation_intake_run_invalid' using errcode = '22023';
+  end if;
+  delete from public.foundation_intake_rate_windows
+   where workspace_key = p_workspace_key and window_started_at < v_window - interval '1 day';
+  insert into public.foundation_intake_rate_windows (workspace_key, action, window_started_at, request_count)
+  values (p_workspace_key, p_action, v_window, 1)
+  on conflict (workspace_key, action, window_started_at) do update
+    set request_count = public.foundation_intake_rate_windows.request_count + 1
+    where public.foundation_intake_rate_windows.request_count < p_limit
+  returning request_count into v_count;
+  return pg_catalog.jsonb_build_object(
+    'allowed', v_count is not null,
+    'retry_after_seconds', pg_catalog.ceil(pg_catalog.date_part('epoch', v_window + interval '1 minute' - v_now))::integer);
+end;
+$$;
+
+-- ---------------------------------------------------------------------------------------------
 -- create: planned -> quoted in one transaction, idempotent on run_id.
 -- ---------------------------------------------------------------------------------------------
 create or replace function public.create_foundation_intake_run(
   p_workspace_key text, p_user_id uuid, p_run_id uuid, p_plan jsonb, p_quote jsonb,
-  p_plan_digest text, p_quote_digest text, p_price_fingerprint text)
+  p_plan_digest text, p_quote_digest text, p_price_fingerprint text,
+  p_max_open_runs integer default 5, p_max_runs_per_day integer default 50)
 returns jsonb
 language plpgsql
 security definer
@@ -173,14 +233,33 @@ as $$
 declare
   v_run public.foundation_intake_runs%rowtype;
   v_inserted integer;
+  v_open bigint;
+  v_day bigint;
 begin
-  if p_workspace_key is null or p_workspace_key !~ '^pilot-[A-Za-z0-9]{1,32}$'
+  if p_workspace_key is null or p_workspace_key !~ '^pilot-[A-Za-z0-9]{1,16}$'
      or p_user_id is null or p_run_id is null
      or p_plan is null or p_quote is null
      or p_plan_digest is null or p_plan_digest !~ '^sha256:[a-f0-9]{64}$'
      or p_quote_digest is null or p_quote_digest !~ '^sha256:[a-f0-9]{64}$'
-     or p_price_fingerprint is null or pg_catalog.char_length(p_price_fingerprint) not between 1 and 200 then
+     or p_price_fingerprint is null or pg_catalog.char_length(p_price_fingerprint) not between 1 and 200
+     or p_max_open_runs is null or p_max_open_runs not between 1 and 100
+     or p_max_runs_per_day is null or p_max_runs_per_day not between 1 and 1000 then
     raise exception 'foundation_intake_run_invalid' using errcode = '22023';
+  end if;
+
+  -- A retry of a run that exists is answered before any cap is looked at: the caps are about NEW runs.
+  perform 1 from public.foundation_intake_runs where run_id = p_run_id;
+  if not found then
+    -- One creator per workspace at a time, so two creates cannot both pass a cap the first one fills.
+    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('foundation_intake_run:' || p_workspace_key, 0));
+    select pg_catalog.count(*) into v_open from public.foundation_intake_runs
+     where workspace_key = p_workspace_key
+       and (state in ('approved', 'splitting', 'running', 'failed_operational')
+            or (state in ('planned', 'quoted') and quote_issued_at > pg_catalog.clock_timestamp() - interval '15 minutes'));
+    if v_open >= p_max_open_runs then raise exception 'foundation_intake_run_open_cap' using errcode = 'P0001'; end if;
+    select pg_catalog.count(*) into v_day from public.foundation_intake_runs
+     where workspace_key = p_workspace_key and created_at > pg_catalog.clock_timestamp() - interval '1 day';
+    if v_day >= p_max_runs_per_day then raise exception 'foundation_intake_run_daily_cap' using errcode = 'P0001'; end if;
   end if;
 
   insert into public.foundation_intake_runs (run_id, workspace_key, user_id, state, version, plan_digest, quote_digest,
@@ -226,6 +305,7 @@ declare
   v_run public.foundation_intake_runs%rowtype;
   v_event public.foundation_intake_run_events%rowtype;
   v_expected integer;
+  v_committed bigint;
 begin
   if p_workspace_key is null or p_run_id is null or p_key is null or p_key !~ '^tk-[a-f0-9]{64}$'
      or p_quote_digest is null or p_price_fingerprint is null
@@ -233,6 +313,9 @@ begin
      or p_maximum_credits is null or p_maximum_credits < 0 or p_credits_left is null or p_credits_left < 0 then
     raise exception 'foundation_intake_run_invalid' using errcode = '22023';
   end if;
+  -- Approvals of one workspace go one at a time: the advisory lock first, then the run's row, in that
+  -- order everywhere, and held to the end of this transaction, so the sum below cannot be stale.
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('foundation_intake_run:' || p_workspace_key, 0));
   select * into v_run from public.foundation_intake_runs
    where run_id = p_run_id and workspace_key = p_workspace_key for update;
   if not found then raise exception 'foundation_intake_run_not_found' using errcode = 'P0002'; end if;
@@ -266,6 +349,14 @@ begin
    where p_item_ids @> pg_catalog.jsonb_build_array(item ->> 'id');
   if v_expected <> p_maximum_credits then raise exception 'foundation_intake_run_credits_mismatch' using errcode = 'P0001'; end if;
   if p_maximum_credits > p_credits_left then raise exception 'foundation_intake_run_allowance_exceeded' using errcode = 'P0001'; end if;
+  -- What the workspace's other unfinished runs were approved for is not available a second time.
+  select coalesce(pg_catalog.sum(approved_maximum_credits), 0) into v_committed
+    from public.foundation_intake_runs
+   where workspace_key = p_workspace_key and run_id <> p_run_id
+     and state in ('approved', 'splitting', 'running', 'failed_operational');
+  if p_maximum_credits + v_committed > p_credits_left then
+    raise exception 'foundation_intake_run_allowance_committed' using errcode = 'P0001';
+  end if;
 
   update public.foundation_intake_runs
      set state = 'approved', version = version + 1, approved_item_ids = p_item_ids,
@@ -363,11 +454,13 @@ $$;
 revoke all on function public.foundation_intake_run_transition_allowed(text, text) from public, anon, authenticated;
 revoke all on function public.foundation_intake_run_json(public.foundation_intake_runs) from public, anon, authenticated;
 revoke all on function public.foundation_intake_run_receipt_key(uuid, text, text) from public, anon, authenticated;
-revoke all on function public.create_foundation_intake_run(text, uuid, uuid, jsonb, jsonb, text, text, text) from public, anon, authenticated;
+revoke all on function public.consume_foundation_intake_rate(text, text, integer) from public, anon, authenticated;
+revoke all on function public.create_foundation_intake_run(text, uuid, uuid, jsonb, jsonb, text, text, text, integer, integer) from public, anon, authenticated;
 revoke all on function public.approve_foundation_intake_run(text, uuid, text, text, text, jsonb, integer, integer) from public, anon, authenticated;
 revoke all on function public.transition_foundation_intake_run(text, uuid, text, text, text) from public, anon, authenticated;
 revoke all on function public.read_foundation_intake_run(text, uuid) from public, anon, authenticated;
-grant execute on function public.create_foundation_intake_run(text, uuid, uuid, jsonb, jsonb, text, text, text) to service_role;
+grant execute on function public.consume_foundation_intake_rate(text, text, integer) to service_role;
+grant execute on function public.create_foundation_intake_run(text, uuid, uuid, jsonb, jsonb, text, text, text, integer, integer) to service_role;
 grant execute on function public.approve_foundation_intake_run(text, uuid, text, text, text, jsonb, integer, integer) to service_role;
 grant execute on function public.transition_foundation_intake_run(text, uuid, text, text, text) to service_role;
 grant execute on function public.read_foundation_intake_run(text, uuid) to service_role;

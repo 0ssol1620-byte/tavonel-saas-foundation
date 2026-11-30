@@ -34,7 +34,10 @@ export type ProbeResult = Exclude<PdfProbe, { status: "read_failed" }>;
 
 export type PlanSource = {
   id: string;
+  /** A neutral name (`file-001.pdf`), never the customer's own: the plan is stored (CN-00 PlanItemName.quoteName). */
   name: string;
+  /** sha256 over the workspace, the document id and the real name: it can confirm a name the customer presents, and reveals none. */
+  nameHash?: string | null;
   mime: string | null;
   bytes: number;
   /** What the customer's browser said. Compared, never believed. */
@@ -55,6 +58,7 @@ export type Disposition = "ready" | "needs_splitter" | "refused";
 export type PlannedFile = {
   id: string;
   name: string;
+  nameHash: string | null;
   mime: string | null;
   bytes: number;
   disposition: Disposition;
@@ -111,6 +115,9 @@ const UNKNOWN_TEXT: Record<UnknownReason, string> = {
   TRUNCATED_FILE: "looks cut short",
   XREF_MISSING: "has no cross-reference pointer",
   XREF_OFFSET_INVALID: "has a cross-reference pointer that points nowhere",
+  ROOT_NOT_VERIFIED: "does not name its page-tree root where a PDF reader would look",
+  OBJECTS_INSIDE_STREAM: "carries what looks like another document inside it, so its own pages cannot be told apart",
+  STREAM_LENGTH_INVALID: "has a data block whose stated length does not match the file",
   PAGE_TREE_NOT_FOUND: "has no page tree we could find",
   PAGE_TREE_INCOMPLETE: "has a page tree we could not read completely",
   PAGE_TREE_CYCLIC: "has a page tree that refers back to itself",
@@ -122,7 +129,7 @@ const UNKNOWN_TEXT: Record<UnknownReason, string> = {
 
 function refused(source: PlanSource, code: string, message: string, extra: Partial<PlannedFile> = {}): PlannedFile {
   return {
-    id: source.id, name: source.name, mime: source.mime, bytes: source.bytes, disposition: "refused", pages: null,
+    id: source.id, name: source.name, nameHash: source.nameHash ?? null, mime: source.mime, bytes: source.bytes, disposition: "refused", pages: null,
     claimMatchesServer: null, quoteClaim: { claimedPages: null, claimedBasis: null }, verdictKind: null,
     refusal: { code, message }, split: null, ...extra,
   };
@@ -137,7 +144,7 @@ function refusedBy(source: PlanSource, verdict: FileVerdict, extra: Partial<Plan
 
 function planSource(source: PlanSource, splitterAvailable: boolean): PlannedFile {
   const mime = source.mime === null ? "" : normalizeDocumentMimeType(source.mime);
-  const base = { id: source.id, name: source.name, mime: source.mime, bytes: source.bytes };
+  const base = { id: source.id, name: source.name, nameHash: source.nameHash ?? null, mime: source.mime, bytes: source.bytes };
   const claimed = isCount(source.claimedPages) ? source.claimedPages : null;
   const input = { id: source.id, name: source.name, mime: source.mime, bytes: source.bytes, sha256: source.sha256 ?? null };
 

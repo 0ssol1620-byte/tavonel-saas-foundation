@@ -38,6 +38,9 @@ export async function openWorkspaceSource(input: {
   budget?: Partial<RangeReaderBudget>;
   fetchImpl?: typeof fetch;
   now?: Date;
+  /** An absolute time (ms, `clock`) after which no request starts and none runs past it. */
+  deadlineAt?: number;
+  clock?: () => number;
 }): Promise<{ ok: true; source: OpenedSource } | { ok: false; code: "KEY_REFUSED" | "SOURCE_NOT_FOUND" | "SOURCE_READ_FAILED" }> {
   const budget = { ...DEFAULT_RANGE_BUDGET, ...input.budget };
   const doFetch = input.fetchImpl ?? fetch;
@@ -46,15 +49,19 @@ export async function openWorkspaceSource(input: {
   });
   if (!signed.ok) return { ok: false, code: "KEY_REFUSED" };
   const stats = { requests: 0, bytes: 0 };
+  const clock = input.clock ?? Date.now;
 
   const fetchRange = async (start: number, endInclusive: number) => {
     if (stats.requests >= budget.maxRequests) throw new RangeReadError("RANGE_BUDGET_EXCEEDED");
+    // The call-wide deadline: no new request after it, and none outlives it.
+    const left = input.deadlineAt === undefined ? budget.timeoutMs : input.deadlineAt - clock();
+    if (left <= 0) throw new RangeReadError("SOURCE_READ_FAILED");
     stats.requests += 1;
     try {
       return await doFetch(signed.readUrl, {
         method: "GET", redirect: "error", cache: "no-store",
         headers: { Range: `bytes=${start}-${endInclusive}` },
-        signal: AbortSignal.timeout(budget.timeoutMs),
+        signal: AbortSignal.timeout(Math.max(1, Math.min(budget.timeoutMs, left))),
       });
     } catch {
       throw new RangeReadError("SOURCE_READ_FAILED");
