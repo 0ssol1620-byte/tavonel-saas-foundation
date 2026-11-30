@@ -11,11 +11,22 @@ import {
   type SourceInventoryHashedObject,
 } from "./source-deletion-inventory-r2";
 import {
+  finalizeSourceDeletionInventoryBatches,
   readSourceDeletionInventoryCandidate,
+  readSourceDeletionInventoryProgress,
   recordSourceDeletionInventoryAttestation,
+  recordSourceDeletionInventoryBatch,
   recordSourceDeletionInventoryFailure,
+  restartSourceDeletionInventory,
   type SourceDeletionInventoryCandidate,
 } from "./source-deletion-inventory-store";
+import { listFoundationSourceInventoryPage } from "./source-deletion-inventory-pages-r2";
+import {
+  batchedInventoryEnabled,
+  runBatchedInventory,
+  SIZE_REFUSALS,
+  type BatchedInventoryDependencies,
+} from "./source-deletion-inventory-batched";
 
 export type SourceDeletionInventoryRun =
   | { ok: true; code: "IDLE"; processed: 0 }
@@ -26,6 +37,8 @@ export type SourceDeletionInventoryRun =
       artifactCount: number;
       status: "recorded" | "replayed";
     }
+  // WO-LI-3 (flag TAVONEL_SOURCE_DELETION_BATCHED): a large source is inventoried over several runs.
+  | { ok: true; code: "BATCH_PROGRESS"; processed: 0; batchesRecorded: number; objectsRecorded: number }
   | { ok: false; code: string; processed: 0; deletionId?: string; failureRecorded?: boolean };
 
 type Dependencies = {
@@ -35,6 +48,9 @@ type Dependencies = {
   hash?: typeof hashFoundationSourceInventoryObject;
   readCandidate?: typeof readSourceDeletionInventoryCandidate;
   attest?: typeof recordSourceDeletionInventoryAttestation;
+  /** Overrides the TAVONEL_SOURCE_DELETION_BATCHED flag (tests). */
+  batchedEnabled?: boolean;
+  batched?: Partial<BatchedInventoryDependencies>;
 };
 
 export async function runSourceDeletionInventoryAttestation(
@@ -56,8 +72,48 @@ export async function runSourceDeletionInventoryAttestation(
   const candidate = candidateResult.candidate;
   if (!candidate) return { ok: true, code: "IDLE", processed: 0 };
 
+  // Off by default. When on, a source whose batches are already durable continues in batches, and a
+  // source the single attestation refuses for its size is taken over by them. A source that fits one
+  // attestation takes the path below, unchanged, whatever the flag says.
+  const batchedOn = dependencies.batchedEnabled ?? batchedInventoryEnabled();
+  const batched: BatchedInventoryDependencies = {
+    list: listFoundationSourceInventoryPage,
+    hash,
+    readProgress: readSourceDeletionInventoryProgress,
+    recordBatch: recordSourceDeletionInventoryBatch,
+    finalize: finalizeSourceDeletionInventoryBatches,
+    restart: restartSourceDeletionInventory,
+    ...dependencies.batched,
+  };
+  const failed = async (result: { code: string }) => {
+    // Every failure after a candidate was chosen is recorded against that tombstone, which moves it
+    // behind every other candidate: one deletion that cannot be attested no longer stalls the rest,
+    // and it is retried on the next rotation rather than skipped. Batch progress is already durable.
+    const recorded = await recordFailure(candidate.deletionId, result.code);
+    return { ok: false as const, code: result.code, processed: 0 as const, deletionId: candidate.deletionId, failureRecorded: recorded.ok };
+  };
+  // A batched run that stopped at its budget is not a failure, but it must not keep first place
+  // either: the candidate order is "least recently failed first", so without this mark one large
+  // source would be inventoried to the end while every other tenant waited. The mark is the existing
+  // append-only rotation record, under a code that says what it is.
+  const rotated = async (result: Awaited<ReturnType<typeof runBatchedInventory>>) => {
+    if (result.ok && result.code === "BATCH_PROGRESS") {
+      await recordFailure(candidate.deletionId, "SOURCE_INVENTORY_BATCH_PROGRESS_ROTATED");
+    }
+    return result.ok ? result : failed(result);
+  };
+  if (batchedOn) {
+    const started = await batched.readProgress(candidate.deletionId);
+    if (started.ok && (started.progress.batchCount > 0 || started.progress.generation > 0)) {
+      return rotated(await runBatchedInventory(candidate, signer, batched));
+    }
+  }
+
   const result = await attestCandidate(candidate, signer, listed, hash, attest);
   if (result.ok) return result;
+  if (batchedOn && SIZE_REFUSALS.has(result.code)) {
+    return rotated(await runBatchedInventory(candidate, signer, batched));
+  }
   // Every failure after a candidate was chosen is recorded against that tombstone, which moves it
   // behind every other candidate: one deletion that cannot be attested no longer stalls the rest,
   // and it is retried on the next rotation rather than skipped.
