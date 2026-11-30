@@ -3589,7 +3589,7 @@ export default function WorkspacePage() {
                   <p className="fine" role="status" data-testid="intake-inventory-headline">{stagedInventory.summary.headline}</p>
                   {stagedInventory.summary.batchSentence ? <p className="fine" data-testid="intake-inventory-batches">{stagedInventory.summary.batchSentence}</p> : null}
                   {stagedInventory.rows.length > 0 ? (
-                    <ul className="workspace-preflight-files" aria-label="What will happen to each chosen file" data-testid="intake-inventory">
+                    <ul className="workspace-inventory-files" aria-label="What will happen to each chosen file" data-testid="intake-inventory">
                       {stagedInventory.rows.map((row, index) => (
                         <li key={`${row.id}-${index}`} data-status={row.verdict} data-holds={row.holds ? "true" : "false"}>
                           <strong>{row.name}</strong>
@@ -3601,14 +3601,14 @@ export default function WorkspacePage() {
                     </ul>
                   ) : null}
                   {stagedInventory.summary.needDecision > 0 ? (
-                    <div className="workspace-intake-actions">
+                    <div className="workspace-inventory-actions">
                       <button type="button" disabled={busy} onClick={() => takeOutOfSelection(new Set(stagedInventory.rows.flatMap((row, index) => row.holds ? [index] : [])), true)}>Skip these files</button>
                     </div>
                   ) : null}
                   {stagedInventory.skipped.length > 0 ? (
                     <>
                       <h3>Skipped, not uploaded</h3>
-                      <ul className="workspace-preflight-files" aria-label="Files you skipped" data-testid="intake-skipped">
+                      <ul className="workspace-inventory-files" aria-label="Files you skipped" data-testid="intake-skipped">
                         {stagedInventory.skipped.map((file, index) => (
                           <li key={`${file.id}-${index}`} data-status="skipped"><strong>{file.name}</strong><span>{file.sentence}</span></li>
                         ))}

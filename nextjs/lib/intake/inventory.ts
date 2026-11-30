@@ -177,7 +177,7 @@ function planRow(input: InventoryFileInput, allowSplit: boolean): Omit<Inventory
   const common = { id: input.id, name: input.name, bytes: input.bytes, ...base };
 
   if (isPdf(input.mime) && input.measured === undefined) {
-    return { ...common, verdict: "counting", holds: false, parts: null, sentence: "Counting pages in this browser. Nothing has been uploaded." };
+    return { ...common, verdict: "counting", holds: false, parts: null, sentence: "Counting pages in this browser." };
   }
   // A PDF whose page tree did not open: size still decides, pages cannot. The planner would refuse it as
   // "pages unknown"; here the byte ceiling is judged and an unopened PDF is flagged, not held, because the
