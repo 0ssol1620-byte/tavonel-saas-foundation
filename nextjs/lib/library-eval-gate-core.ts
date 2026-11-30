@@ -1,30 +1,54 @@
 import { createPublicKey, verify as cryptoVerify } from "node:crypto";
 import { evaluateClassification, type EvalDoc, type EvalOptions, type EvalPrediction, type EvalReport } from "./library-eval";
 import {
-  GOLD_MANIFEST_SCHEMA, GOLD_SET_REQUIREMENTS, fingerprintOfPublicKey, goldSigningBytes, type GoldDocument, type GoldManifest,
+  GOLD_MANIFEST_SCHEMA, GOLD_SET_REQUIREMENTS, canonicalJson, fingerprintOfPublicKey, goldSigningBytes, type GoldDocument, type GoldManifest,
 } from "./library-eval-manifest";
 import { TRUSTED_GOLD_KEYS, type TrustedGoldKey } from "./library-eval-trusted-keys";
 
 /*
-  W35-06: the registry-parametrised verifier and judge. NOT part of the public surface (library-eval-gate.ts is): the only
-  registry production code can reach is TRUSTED_GOLD_KEYS, which ships empty. Any other registry is accepted only inside a
-  test run (VITEST / NODE_ENV=test), and the only importer meant to pass one is library-eval-testing.ts.
+  W35-06: the verifier and judge behind the public gate (library-eval-gate.ts). They take NO registry: the only keys they can
+  see are TRUSTED_GOLD_KEYS, which ships empty. There is no test hook, no environment switch and no registry parameter in this
+  file; the tests of the logic replace the trusted-keys MODULE (vi.mock), which leaves nothing behind in shipped code.
+
+  The manifest is read ONCE. It is canonicalised (every property read a single time), parsed back into a plain copy and frozen;
+  signature, trust, structure and the judgement all use that one copy, so what was verified is what is judged.
 */
 
 const DIGEST = /^sha256:[0-9a-f]{64}$/;
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 const nonEmpty = (value: unknown): value is string => typeof value === "string" && value.trim().length > 0;
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
-const underTest = () => Boolean(process.env.VITEST) || process.env.NODE_ENV === "test";
+/** signedAt is the signer's own claim: it must be a full ISO-8601 time, not before this floor, and not later than the clock plus the skew. */
+const ISO_TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)$/;
+const EARLIEST_PLAUSIBLE = Date.parse("2020-01-01T00:00:00Z");
+const CLOCK_SKEW_MS = 5 * 60_000;
 
 type Verdict = { ok: boolean; reasons: string[] };
 
-/** Signature, key trust and structure. A manifest whose signature does not verify is judged on that alone. */
-export function verifyWithRegistry(manifest: GoldManifest, registry: readonly TrustedGoldKey[]): Verdict {
+const deepFreeze = <T,>(value: T): T => {
+  if (value && typeof value === "object" && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const child of Object.values(value as object)) deepFreeze(child);
+  }
+  return value;
+};
+/** One read of every property (canonicalJson), then a plain frozen copy. Throws on a circular or non-serialisable value. */
+const snapshot = (manifest: unknown): GoldManifest => deepFreeze(JSON.parse(canonicalJson(manifest)) as GoldManifest);
+
+/** Signature, key trust and structure of a manifest, read once. A manifest whose signature does not verify is judged on that alone. */
+export function verifyManifest(manifest: unknown): Verdict {
+  try {
+    return verifySnapshot(snapshot(manifest));
+  } catch {
+    return { ok: false, reasons: ["manifest_unreadable"] };
+  }
+}
+
+function verifySnapshot(manifest: GoldManifest): Verdict {
   const refuse = (...reasons: string[]): Verdict => ({ ok: false, reasons });
+  const registry: readonly TrustedGoldKey[] = TRUSTED_GOLD_KEYS;
   try {
     if (!isObject(manifest) || manifest.schema !== GOLD_MANIFEST_SCHEMA) return refuse("manifest_schema_invalid");
-    if (registry !== TRUSTED_GOLD_KEYS && !underTest()) return refuse("test_registry_outside_tests");
     if (registry.length === 0) return refuse("trusted_key_registry_empty");
 
     const signature = manifest.signature as unknown;
@@ -66,6 +90,10 @@ export function verifyWithRegistry(manifest: GoldManifest, registry: readonly Tr
     if (Number.isNaN(signedAt) || Number.isNaN(from) || Number.isNaN(until) || (from !== null && signedAt < from) || (until !== null && signedAt > until)) {
       return refuse("signing_key_outside_validity");
     }
+    const revokedAt = entry.revokedAt === undefined || entry.revokedAt === null ? null : Date.parse(entry.revokedAt);
+    if (revokedAt !== null && (Number.isNaN(revokedAt) || signedAt >= revokedAt)) return refuse("signing_key_revoked");
+    if (!ISO_TIME.test(manifest.signedAt) || signedAt < EARLIEST_PLAUSIBLE) return refuse("signed_at_implausible");
+    if (signedAt > Date.now() + CLOCK_SKEW_MS) return refuse("signed_at_in_future");
     return structure(manifest);
   } catch {
     return refuse("manifest_unreadable");
@@ -129,17 +157,23 @@ export type AcceptanceInput = Readonly<{
 }>;
 export type AcceptanceResult = { verdict: "BLOCKED" | "FAIL" | "PASS"; reasons: string[]; report: EvalReport | null };
 
-export function judgeWithRegistry(input: AcceptanceInput, registry: readonly TrustedGoldKey[]): AcceptanceResult {
+export function judgeManifest(input: AcceptanceInput): AcceptanceResult {
   const blocked = (...reasons: string[]): AcceptanceResult => ({ verdict: "BLOCKED", reasons, report: null });
-  const checked = verifyWithRegistry(input.manifest, registry);
+  let manifest: GoldManifest;
+  try {
+    manifest = snapshot(input.manifest);
+  } catch {
+    return blocked("manifest_unreadable");
+  }
+  const checked = verifySnapshot(manifest);
   if (!checked.ok) return blocked(...checked.reasons);
-  const manifestDocs = new Map(input.manifest.documents.map((d) => [d.id, d]));
+  const manifestDocs = new Map(manifest.documents.map((d) => [d.id, d]));
   const sameDocs = input.docs.length === manifestDocs.size && new Set(input.docs.map((d) => d.id)).size === input.docs.length && input.docs.every((doc) => {
     const m = manifestDocs.get(doc.id);
     return m !== undefined && m.language === doc.language && m.domain === doc.domain && m.gold.length === doc.gold.length && m.gold.every((label, at) => label === doc.gold[at]);
   });
   if (!sameDocs) return blocked("eval_docs_differ_from_manifest");
-  const report = evaluateClassification(input.docs, input.preds, { ...input.options, minStratumDocs: input.manifest.strata.minDocsPerStratum });
+  const report = evaluateClassification(input.docs, input.preds, { ...input.options, minStratumDocs: manifest.strata.minDocsPerStratum });
   if (report.duplicatePredictionIds.length > 0 || report.extraPredictionIds.length > 0) return { ...blocked("duplicate_or_extra_predictions"), report };
   // A prediction answers for the content it was produced from: no digest, or another digest, and it is not evidence about this gold document.
   const binding: string[] = [];

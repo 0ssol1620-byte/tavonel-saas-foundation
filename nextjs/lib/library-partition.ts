@@ -254,7 +254,7 @@ type Env = Readonly<Record<string, string | undefined>>;
  *
  * Writes are compare-and-swap: `load` returns the contents with an opaque version, `save` states the version it read
  * (null = it read nothing) and the store refuses with version_conflict if the workspace has moved on. On a conflict this
- * module reloads, MERGES (union by identity; of two copies of one ledger the one with more finished partitions wins) and
+ * module reloads, MERGES (union by identity; of two copies of one ledger, done beats held beats pending partition by partition; a tie keeps the stored one) and
  * retries, so two compiles that read the same snapshot cannot lose each other's ledgers. A real store should enforce the
  * check in one statement (e.g. UPDATE ... WHERE version = $expected), upsert by (workspace, documentKey, textSha256) and never
  * delete: a ledger for older text is kept as history.
@@ -267,13 +267,35 @@ export type PartitionStore = Readonly<{
 }>;
 const MAX_SAVE_ATTEMPTS = 8;
 const ledgerIdentity = (ledger: DocumentLedger) => JSON.stringify([ledger.documentKey, ledger.textSha256]);
-const finished = (ledger: DocumentLedger) => ledger.partitions.filter((p) => p.status !== "pending").length;
-/** Union by identity, never dropping a ledger; of two copies the more advanced one (the stored one on a tie). */
-function mergeLedgers(stored: readonly DocumentLedger[], ours: readonly DocumentLedger[]): DocumentLedger[] {
+const count = (ledger: DocumentLedger, status: PartitionStatus) => ledger.partitions.filter((p) => p.status === status).length;
+const RANK: Record<PartitionStatus, number> = { pending: 0, held: 1, done: 2 };
+const sameLayout = (x: DocumentLedger, y: DocumentLedger) => x.partitions.length === y.partitions.length && x.partitions.every((p, i) => p.id === y.partitions[i]!.id && p.index === y.partitions[i]!.index);
+/**
+ * Two copies of ONE ledger. Same layout: partition by partition, done beats held beats pending, so a transient failure
+ * ("held") written by one compile never hides work another compile finished, in either direction; an exact tie keeps the
+ * STORED partition (deterministic). Different layout (another partition size): the copy with more done partitions, then
+ * more finished ones, then the stored one; partitions of different layouts are never mixed.
+ */
+function mergeOne(stored: DocumentLedger, ours: DocumentLedger): DocumentLedger {
+  if (sameLayout(stored, ours)) {
+    let changed = false;
+    const partitions = stored.partitions.map((p, i) => {
+      const other = ours.partitions[i]!;
+      if (RANK[other.status] > RANK[p.status]) { changed = true; return other; }
+      return p;
+    });
+    return changed ? { ...stored, partitions } : stored;
+  }
+  const advanced = (x: DocumentLedger) => [count(x, "done"), count(x, "done") + count(x, "held")];
+  const [sd, sf] = advanced(stored), [od, of] = advanced(ours);
+  return od > sd || (od === sd && of > sf) ? ours : stored;
+}
+/** Union by identity, never dropping a ledger; two copies of one ledger go through mergeOne. */
+export function mergeLedgers(stored: readonly DocumentLedger[], ours: readonly DocumentLedger[]): DocumentLedger[] {
   const mine = new Map(ours.map((ledger) => [ledgerIdentity(ledger), ledger]));
   const kept = stored.map((ledger) => {
     const other = mine.get(ledgerIdentity(ledger));
-    return other && finished(other) > finished(ledger) ? other : ledger;
+    return other ? mergeOne(ledger, other) : ledger;
   });
   const keptKeys = new Set(kept.map(ledgerIdentity));
   return [...kept, ...ours.filter((ledger) => !keptKeys.has(ledgerIdentity(ledger)))];

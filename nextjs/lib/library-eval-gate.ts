@@ -1,6 +1,5 @@
-import { judgeWithRegistry, verifyWithRegistry, type AcceptanceInput, type AcceptanceResult } from "./library-eval-gate-core";
+import { judgeManifest, verifyManifest, type AcceptanceInput, type AcceptanceResult } from "./library-eval-gate-core";
 import type { GoldManifest } from "./library-eval-manifest";
-import { TRUSTED_GOLD_KEYS } from "./library-eval-trusted-keys";
 
 /*
   W35-06: the public acceptance gate. It takes NO key and NO registry: whatever a caller passes beyond docs, preds, manifest
@@ -12,9 +11,9 @@ import { TRUSTED_GOLD_KEYS } from "./library-eval-trusted-keys";
 */
 
 export function verifyGoldManifest(manifest: GoldManifest): { ok: boolean; reasons: string[] } {
-  return verifyWithRegistry(manifest, TRUSTED_GOLD_KEYS);
+  return verifyManifest(manifest);
 }
 
 export function judgeAcceptance(input: AcceptanceInput): AcceptanceResult {
-  return judgeWithRegistry({ docs: input.docs, preds: input.preds, manifest: input.manifest, options: input.options }, TRUSTED_GOLD_KEYS);
+  return judgeManifest({ docs: input.docs, preds: input.preds, manifest: input.manifest, options: input.options });
 }

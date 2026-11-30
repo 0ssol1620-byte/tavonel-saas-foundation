@@ -102,7 +102,7 @@ describe("one snapshot: what is verified is what is judged", () => {
     let reads = 0;
     const m = { ...g } as GoldManifest;
     Object.defineProperty(m, "documents", { enumerable: true, get: () => { reads += 1; return reads === 1 ? g.documents : forgedDocs(g); } });
-    const out = judge(m);
+    const out = judge(m, { docs: evalDocs(g), preds: perfect(g) }); // built from the honest copy, not through the getter
     expect(out.verdict).toBe("PASS");
     expect(reads).toBe(1);
     reads = 0;
@@ -114,7 +114,7 @@ describe("one snapshot: what is verified is what is judged", () => {
     const g = good();
     let reads = 0;
     const m = new Proxy(g, { get: (target, key, receiver) => { if (key === "strata") reads += 1; return reads > 1 && key === "strata" ? { ...target.strata, minDocsPerStratum: 1 } : Reflect.get(target, key, receiver); } });
-    expect(judge(m).verdict).toBe("PASS");
+    expect(judge(m, { docs: evalDocs(g), preds: perfect(g) }).verdict).toBe("PASS");
     expect(reads).toBe(1);
   });
 
