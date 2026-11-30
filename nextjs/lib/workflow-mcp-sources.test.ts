@@ -73,11 +73,27 @@ describe("the source catalog (real tables, PostgREST shape)", () => {
     expect(await createSourceCatalog(fakeRest(tables as any)).describe(WS, ids)).toMatchObject({ ok: false, code: "SOURCE_DETAILS_UNAVAILABLE" });
   });
 
+  it("does not trust the database's own filter: a row of another workspace or for an id nobody asked for is a failure", async () => {
+    const lying = (rows: Row[]) => async (path: string) => { const mine = path.includes("foundation_intake_admissions") ? rows : []; return new Response(JSON.stringify(mine), { status: 200, headers: { "content-range": `0-0/${mine.length}` } }); };
+    expect(await createSourceCatalog(lying([upload(D1, { workspace_key: "pilot-beta" })])).describe(WS, [D1])).toMatchObject({ ok: false });
+    expect(await createSourceCatalog(lying([upload(D2)])).describe(WS, [D1])).toMatchObject({ ok: false });
+    expect(await createSourceCatalog(lying([upload(D1)])).describe(WS, [D1])).toMatchObject({ ok: true });
+  });
+
   it("fails closed when the database does not answer, answers an error, or truncates the page", async () => {
     expect(await createSourceCatalog(async () => null).describe(WS, [D1])).toMatchObject({ ok: false });
     expect(await createSourceCatalog(async () => new Response("{}", { status: 500 })).describe(WS, [D1])).toMatchObject({ ok: false });
     const truncated = async () => new Response(JSON.stringify([upload(D1)]), { status: 200, headers: { "content-range": "0-0/9" } });
     expect(await createSourceCatalog(truncated).describe(WS, [D1])).toMatchObject({ ok: false });
+    // a server-side row cap: the page holds the one row the caller asked for but the exact count says more matched
+    const capped = async (path: string) => (path.includes("foundation_intake_admissions")
+      ? new Response(JSON.stringify([upload(D1)]), { status: 200, headers: { "content-range": "0-0/2" } })
+      : new Response("[]", { status: 200, headers: { "content-range": "*/0" } }));
+    expect(await createSourceCatalog(capped).describe(WS, [D1])).toMatchObject({ ok: false });
+    const exact = async (path: string) => (path.includes("foundation_intake_admissions")
+      ? new Response(JSON.stringify([upload(D1)]), { status: 200, headers: { "content-range": "0-0/1" } })
+      : new Response("[]", { status: 200, headers: { "content-range": "*/0" } }));
+    expect(await createSourceCatalog(exact).describe(WS, [D1])).toMatchObject({ ok: true });
   });
 
   it("neutralises what a row says: a type that is not a type, a provider that is not one, control characters, absurd sizes", async () => {

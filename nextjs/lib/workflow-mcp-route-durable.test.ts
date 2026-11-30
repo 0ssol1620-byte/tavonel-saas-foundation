@@ -63,6 +63,17 @@ const compileArgs = (n: number) => ({ plan_digest: `sha256:${"a".repeat(64)}`, q
 const json = async (r: Response) => await r.json() as any;
 
 describe("rate limit (R7)", () => {
+  it("a token holder hammering a spent limit leaves ONE audit row per window, not one per refusal (review D1); the next window records again", async () => {
+    for (let i = 0; i < 10; i += 1) await post(tool("request_compile", compileArgs(i)));
+    let refused = 0;
+    for (let i = 0; i < 60; i += 1) if ((await post(tool("request_compile", compileArgs(100 + i)))).status === 429) refused += 1;
+    expect(refused).toBe(60);
+    expect(audit.rows.filter((r) => r.event === "rate_limited")).toHaveLength(1);
+    clock += 60_000;
+    for (let i = 0; i < 11; i += 1) await post(tool("request_compile", compileArgs(200 + i)));
+    expect(audit.rows.filter((r) => r.event === "rate_limited")).toHaveLength(2);
+  });
+
   it("effects are the strict class: the 11th request_compile of a token in a minute is a 429 with Retry-After, and a minute later it is open again", async () => {
     const statuses: number[] = [];
     let last: Response | null = null;
