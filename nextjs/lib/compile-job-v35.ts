@@ -36,6 +36,8 @@ const CLIENT_KEY = /^[A-Za-z0-9_-]{16,128}$/;
 const UNIT_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 const PROTOTYPE_NAMES = new Set([...Object.getOwnPropertyNames(Object.prototype), "prototype"]);
 const validUnitId = (id: unknown): id is string => typeof id === "string" && UNIT_ID.test(id) && !PROTOTYPE_NAMES.has(id);
+const unitReply = (unit: UnitRecord): { accepted: boolean; code: string } =>
+  ({ accepted: unit.outcome === "accepted", code: unit.code ?? (unit.outcome === "accepted" ? "OK" : unit.outcome.toUpperCase()) });
 const unitOf = (intent: Intent, id: string): UnitRecord | undefined => (Object.hasOwn(intent.units, id) ? intent.units[id] : undefined);
 const CANDIDATE_DIGEST = /^sha256:[a-f0-9]{64}$/;
 
@@ -58,7 +60,8 @@ export type AuthorityPort = {
 };
 
 export type LedgerEntry = { seq: number; logicalKey: string; kind: "reserve" | "incur" | "reservation_release" | "overage_incurred"; units: number; ref: string };
-type UnitRecord = { maxUnits: number; actualUnits: number | null; outcome: "open" | "accepted" | "discarded_revoked" | "discarded_cancelled" | "discarded_held" | "overrun" };
+/** `code` is the reply the winning completion gave; every later completion of the unit repeats it verbatim. */
+type UnitRecord = { maxUnits: number; actualUnits: number | null; code?: string; outcome: "open" | "accepted" | "discarded_revoked" | "discarded_cancelled" | "discarded_held" | "overrun" };
 export type Settlement = { acceptedUnits: number; incurredUnits: number; releasedUnits: number; overageUnits: number };
 export type Intent = {
   logicalKey: string; principal: string; requestDigest: string; approvalTokenHash: string; binding: ApprovalBinding;
@@ -470,28 +473,38 @@ export function createJobAuthority(deps: { ledger: LedgerPort; store: JobStorePo
       const intent = known.intent;
       const unit = unitOf(intent, input.unitId);
       if (!unit) return { accepted: false, code: "UNIT_UNKNOWN" };
-      if (unit.outcome !== "open") return { accepted: unit.outcome === "accepted", code: unit.outcome === "accepted" ? "OK" : unit.outcome.toUpperCase() };
+      if (unit.outcome !== "open") return unitReply(unit);
       const epoch = await authority.policyEpoch(intent.workspaceKey);
       const access = epoch === null ? "unavailable" : await authority.sourceAccess({ phase: "after_core", jobId: input.jobId,
         workspaceKey: intent.workspaceKey, actor: intent.binding.actor, documentIds: intent.documentIds });
       const revoked = epoch === null || access !== "allow" || epoch !== intent.binding.policyEpoch;
-      // A job that was cancelled, held or failed while this unit ran does not take the unit's result; its cost is still real.
-      const fresh = (await reconcile(key));
-      const stopped = fresh.ok ? fresh.intent : intent;
-      const outcome: UnitRecord["outcome"] = stopped.cancelRequested ? "discarded_cancelled" : stopped.heldCode || stopped.failCode ? "discarded_held"
-        : revoked ? "discarded_revoked" : input.actualUnits > unit.maxUnits ? "overrun" : "accepted";
-      await ledger.transact((s) => {
+      // Learn what the store says now (legacy cancel/fail), so the transaction below sees it in the ledger.
+      await reconcile(key);
+      const asObserved: UnitRecord["outcome"] = revoked ? "discarded_revoked" : input.actualUnits > unit.maxUnits ? "overrun" : "accepted";
+      /*
+        The completion is a compare-and-set INSIDE one transaction: it succeeds for the first caller only. The
+        outcome is decided here, against the row as the transaction sees it, so a cancel or hold that landed while
+        this unit was in flight is honoured, and two racing completions cannot both write: the loser reads the
+        winner's record and repeats its reply. Only the winner holds the job or settles; a loser's own observation
+        (say, a revoke only it saw) is dropped, and the next begin / completeJob revalidates anyway.
+      */
+      const recorded = await ledger.transact((s) => {
         const row = s.intents[key]!;
-        row.units[input.unitId] = { maxUnits: unit.maxUnits, actualUnits: input.actualUnits, outcome };
+        const current = unitOf(row, input.unitId);
+        if (!current || current.outcome !== "open") return { won: false as const, unit: current ?? unit };
+        const outcome: UnitRecord["outcome"] = row.cancelRequested ? "discarded_cancelled" : row.heldCode || row.failCode ? "discarded_held" : asObserved;
+        const code = outcome === "accepted" ? "OK" : outcome === "discarded_cancelled" ? "JOB_CANCELLED" : outcome === "discarded_held" ? (row.heldCode ?? row.failCode ?? "JOB_NOT_RUNNING")
+          : outcome === "overrun" ? "COST_CAP_EXCEEDED" : "COMPILE_SOURCE_AUTHORITY_REVOKED";
+        row.units[input.unitId] = { maxUnits: current.maxUnits, actualUnits: input.actualUnits, outcome, code };
         push(s, key, "incur", input.actualUnits, `unit:${input.unitId}`);
+        return { won: true as const, unit: row.units[input.unitId]! };
       });
-      if (outcome === "discarded_revoked") await hold(key, epoch !== null && epoch !== intent.binding.policyEpoch ? "POLICY_EPOCH_CHANGED" : "COMPILE_SOURCE_AUTHORITY_REVOKED");
-      else if (outcome === "overrun") await hold(key, "COST_CAP_EXCEEDED");
+      if (!recorded.won) return unitReply(recorded.unit);
+      if (recorded.unit.outcome === "discarded_revoked") await hold(key, epoch !== null && epoch !== intent.binding.policyEpoch ? "POLICY_EPOCH_CHANGED" : "COMPILE_SOURCE_AUTHORITY_REVOKED");
+      else if (recorded.unit.outcome === "overrun") await hold(key, "COST_CAP_EXCEEDED");
       // Settlement waits for the job to stop: while it runs, every accepted unit is still part of the plan.
       await ledger.transact((s) => { const row = s.intents[key]!; if (row.heldCode || row.cancelRequested || row.failCode) settle(s, key); });
-      const code = outcome === "accepted" ? "OK" : outcome === "discarded_cancelled" ? "JOB_CANCELLED" : outcome === "discarded_held" ? (stopped.heldCode ?? stopped.failCode ?? "JOB_NOT_RUNNING")
-        : outcome === "overrun" ? "COST_CAP_EXCEEDED" : "COMPILE_SOURCE_AUTHORITY_REVOKED";
-      return { accepted: outcome === "accepted", code };
+      return unitReply(recorded.unit);
     },
 
     /**

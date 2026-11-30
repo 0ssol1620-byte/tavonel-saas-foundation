@@ -43,6 +43,8 @@ class FakeStore {
   private nextId = 1;
   enqueueCalls = 0;
   failAdvance = false;
+  /** When set, the next read returns its (now stale) answer only after the test calls resume: a window between read and write. */
+  parkNextRead: { parked: () => void; resume: Promise<void> } | null = null;
   port(crasher: Crasher): JobStorePort {
     return {
       enqueue: (input) => crasher.wrap(async () => {
@@ -61,7 +63,10 @@ class FakeStore {
       }),
       read: (workspaceKey, jobId) => crasher.wrap(async () => {
         const job = this.jobs.get(jobId);
-        return job && job.workspaceKey === workspaceKey ? { ok: true as const, value: structuredClone(job) } : { ok: false as const, code: "COMPILE_JOB_NOT_FOUND" as const };
+        const answer = job && job.workspaceKey === workspaceKey ? { ok: true as const, value: structuredClone(job) } : { ok: false as const, code: "COMPILE_JOB_NOT_FOUND" as const };
+        const park = this.parkNextRead;
+        if (park) { this.parkNextRead = null; park.parked(); await park.resume; }
+        return answer;
       }),
       advance: (input) => crasher.wrap(async () => {
         if (this.failAdvance) return { ok: false as const, code: "COMPILE_JOB_STORE_WRITE_FAILED" as const };
@@ -104,11 +109,15 @@ class FakeAuthority {
   deny = new Set<AuthorityPhase>();
   unavailable = new Set<AuthorityPhase>();
   onCall: ((phase: AuthorityPhase) => void) | null = null;
+  /** Lets a test park a caller inside the permission check (an async seam) and/or force its answer. */
+  beforeAnswer: ((phase: AuthorityPhase) => Promise<"allow" | "deny" | undefined | void>) | null = null;
   port(crasher: Crasher): AuthorityPort {
     return {
       policyEpoch: () => crasher.wrap(async () => this.epoch),
       sourceAccess: (ctx) => crasher.wrap(async () => {
         this.onCall?.(ctx.phase);
+        const forced = await this.beforeAnswer?.(ctx.phase);
+        if (forced) return forced;
         return this.unavailable.has(ctx.phase) ? "unavailable" : this.deny.has(ctx.phase) ? "deny" : "allow";
       }),
     };
@@ -935,5 +944,159 @@ describe("re-review: pinned client keys of rejected requests are bounded (N17)",
     expect((await a.createJobFromApprovedPlan(w.request({ clientKey: key(0), authorizationRevision: 9, approvalToken: "apv_unknown" }))).code).toBe("APPROVAL_UNKNOWN");
     expect((await a.createJobFromApprovedPlan(w.request({ clientKey: key(MAX_REJECTED_PINS_PER_PRINCIPAL + 4), authorizationRevision: 9, approvalToken: "apv_unknown" }))).code).toBe("IDEMPOTENCY_CONFLICT");
     expect((await a.createJobFromApprovedPlan(w.request({ principal: "other-principal", clientKey: key(900000), authorizationRevision: 9, approvalToken: "apv_unknown" }))).code).toBe("IDEMPOTENCY_CONFLICT");
+  });
+});
+
+// ---- coordinator defect (W35-08b R6): the same unit completed twice under a race ----------------------------------------
+
+/** Holds the first n callers until all n have arrived, then lets them go in arrival order. */
+function barrier(n: number) {
+  let arrived = 0;
+  let release!: () => void;
+  const open = new Promise<void>((resolve) => { release = resolve; });
+  return async () => { arrived += 1; if (arrived >= n) release(); await open; };
+}
+
+describe("race: a unit completes exactly once and is charged exactly once", () => {
+  const incurEntries = (w: World) => w.ledger.snapshot().entries.filter((e) => e.kind === "incur");
+  const unitOfJob = (w: World, id: string) => Object.values(w.ledger.snapshot().intents)[0]!.units[id]!;
+
+  it("two concurrent completions with different costs: one wins, the loser gets the first outcome, one charge, record == charge", async () => {
+    const { w, a, jobId } = await runningJob();
+    await a.beginUnit({ jobId, unitId: "u0", maxUnits: 9 });
+    w.authority.beforeAnswer = (() => { const wait = barrier(2); return async (phase: AuthorityPhase) => { if (phase === "after_core") await wait(); }; })();
+    const [first, second] = await Promise.all([a.completeUnit({ jobId, unitId: "u0", actualUnits: 3 }), a.completeUnit({ jobId, unitId: "u0", actualUnits: 5 })]);
+    expect(second).toEqual(first);
+    expect(incurEntries(w)).toHaveLength(1);
+    expect(unitOfJob(w, "u0").actualUnits).toBe(incurEntries(w)[0]!.units);
+    expect(unitOfJob(w, "u0").outcome).toBe("accepted");
+    const view = await a.readJobStatus({ principal: ACTOR, jobId });
+    expect(view.charge.incurred_units).toBe(incurEntries(w)[0]!.units);
+  });
+
+  it("five concurrent completions (one an overrun): exactly one outcome is recorded, everyone is told that outcome, the hold matches it", async () => {
+    for (const order of [[3, 4, 5, 20, 2], [20, 3, 4, 5, 2], [2, 20, 3, 5, 4]]) {
+      const { w, a, jobId } = await runningJob();
+      await a.beginUnit({ jobId, unitId: "u0", maxUnits: 9 });
+      w.authority.beforeAnswer = (() => { const wait = barrier(order.length); return async (phase: AuthorityPhase) => { if (phase === "after_core") await wait(); }; })();
+      const replies = await Promise.all(order.map((actualUnits) => a.completeUnit({ jobId, unitId: "u0", actualUnits })));
+      const label = JSON.stringify(order);
+      expect(new Set(replies.map((r) => JSON.stringify(r))).size, label).toBe(1);
+      expect(incurEntries(w), label).toHaveLength(1);
+      const unit = unitOfJob(w, "u0");
+      expect(unit.actualUnits, label).toBe(incurEntries(w)[0]!.units);
+      const view = await a.readJobStatus({ principal: ACTOR, jobId });
+      if (unit.outcome === "overrun") expect(view, label).toMatchObject({ state: "HELD", code: "COST_CAP_EXCEEDED" });
+      else expect(view.state, label).toBe("RUNNING");
+      expect(replies[0]!.accepted, label).toBe(unit.outcome === "accepted");
+    }
+  });
+
+  it("a revoke seen only by the LOSER does not hold the job or change the winner's outcome", async () => {
+    const { w, a, jobId } = await runningJob();
+    await a.beginUnit({ jobId, unitId: "u0", maxUnits: 9 });
+    let calls = 0;
+    const wait = barrier(2);
+    w.authority.beforeAnswer = async (phase) => { if (phase !== "after_core") return undefined; const mine = ++calls; await wait(); return mine === 1 ? "allow" : "deny"; };
+    const [first, second] = await Promise.all([a.completeUnit({ jobId, unitId: "u0", actualUnits: 3 }), a.completeUnit({ jobId, unitId: "u0", actualUnits: 3 })]);
+    expect(first).toEqual({ accepted: true, code: "OK" });
+    expect(second).toEqual(first);
+    expect(unitOfJob(w, "u0").outcome).toBe("accepted");
+    expect((await a.readJobStatus({ principal: ACTOR, jobId })).state).toBe("RUNNING");
+    expect(incurEntries(w)).toHaveLength(1);
+  });
+
+  it("a revoke seen only by the WINNER holds the job and the loser is told the same discarded outcome", async () => {
+    const { w, a, jobId } = await runningJob();
+    await a.beginUnit({ jobId, unitId: "u0", maxUnits: 9 });
+    let calls = 0;
+    const wait = barrier(2);
+    w.authority.beforeAnswer = async (phase) => { if (phase !== "after_core") return undefined; const mine = ++calls; await wait(); return mine === 1 ? "deny" : "allow"; };
+    const [first, second] = await Promise.all([a.completeUnit({ jobId, unitId: "u0", actualUnits: 3 }), a.completeUnit({ jobId, unitId: "u0", actualUnits: 3 })]);
+    expect(first).toEqual({ accepted: false, code: "COMPILE_SOURCE_AUTHORITY_REVOKED" });
+    expect(second).toEqual(first);
+    expect(unitOfJob(w, "u0").outcome).toBe("discarded_revoked");
+    expect((await a.readJobStatus({ principal: ACTOR, jobId })).state).toBe("HELD");
+    expect(incurEntries(w)).toHaveLength(1);
+  });
+
+  it("a cancel that lands while the unit is in flight discards the unit, even though the completion had already decided to accept it", async () => {
+    const { w, a, jobId } = await runningJob();
+    await a.beginUnit({ jobId, unitId: "u0", maxUnits: 9 });
+    let parked!: () => void;
+    const parkedSignal = new Promise<void>((resolve) => { parked = resolve; });
+    let resume!: () => void;
+    const resumeSignal = new Promise<void>((resolve) => { resume = resolve; });
+    w.authority.beforeAnswer = async (phase) => { if (phase === "after_core") { parked(); await resumeSignal; } return undefined; };
+    const completing = a.completeUnit({ jobId, unitId: "u0", actualUnits: 4 });
+    await parkedSignal; // the completion is inside its authority check, i.e. after it read "not cancelled"
+    const cancelled = await a.cancelJob({ principal: ACTOR, jobId });
+    expect(cancelled.charge.settlement).toBe("pending");
+    resume();
+    expect(await completing).toEqual({ accepted: false, code: "JOB_CANCELLED" });
+    expect(unitOfJob(w, "u0").outcome).toBe("discarded_cancelled");
+    const view = await a.readJobStatus({ principal: ACTOR, jobId });
+    expect(view.charge).toMatchObject({ incurred_units: 4, released_units: 36, settlement: "settled" });
+    expect(incurEntries(w)).toHaveLength(1);
+  });
+
+  it("duplicate delivery after the fact repeats the first reply exactly, discarded outcomes included, with no second charge", async () => {
+    const { w, a, jobId } = await runningJob();
+    await a.beginUnit({ jobId, unitId: "u0", maxUnits: 9 });
+    w.authority.deny.add("after_core");
+    const first = await a.completeUnit({ jobId, unitId: "u0", actualUnits: 3 });
+    expect(first).toEqual({ accepted: false, code: "COMPILE_SOURCE_AUTHORITY_REVOKED" });
+    w.authority.deny.clear();
+    for (let i = 0; i < 3; i += 1) expect(await a.completeUnit({ jobId, unitId: "u0", actualUnits: i === 1 ? 9 : 3 })).toEqual(first);
+    expect(incurEntries(w)).toHaveLength(1);
+    expect(unitOfJob(w, "u0").actualUnits).toBe(3);
+  });
+
+  it("many units completing at once are each charged once and add up", async () => {
+    const { w, a, jobId } = await runningJob({ quote: 40, cap: 60 });
+    const ids = ["u0", "u1", "u2", "u3"];
+    for (const id of ids) await a.beginUnit({ jobId, unitId: id, maxUnits: 5 });
+    const wait = barrier(ids.length * 2);
+    w.authority.beforeAnswer = async (phase) => { if (phase === "after_core") await wait(); return undefined; };
+    await Promise.all(ids.flatMap((id) => [a.completeUnit({ jobId, unitId: id, actualUnits: 2 }), a.completeUnit({ jobId, unitId: id, actualUnits: 4 })]));
+    expect(incurEntries(w)).toHaveLength(4);
+    const intent = Object.values(w.ledger.snapshot().intents)[0]!;
+    for (const id of ids) expect(intent.units[id]!.actualUnits).toBe(incurEntries(w).find((e) => e.ref === `unit:${id}`)!.units);
+  });
+});
+
+describe("race: a cancel or legacy cancel that lands between the last read and the record is still honoured", () => {
+  it("cancelJob after the post-authority read: the record step sees the ledger's cancel flag and discards the unit", async () => {
+    const { w, a, jobId } = await runningJob();
+    await a.beginUnit({ jobId, unitId: "u0", maxUnits: 9 });
+    let parked!: () => void;
+    const parkedSignal = new Promise<void>((resolve) => { parked = resolve; });
+    let resume!: () => void;
+    const resumeSignal = new Promise<void>((resolve) => { resume = resolve; });
+    // arm the park right after the permission check, so it catches the completion's SECOND store read
+    w.authority.onCall = (phase) => { if (phase === "after_core") w.store.parkNextRead = { parked, resume: resumeSignal }; };
+    const completing = a.completeUnit({ jobId, unitId: "u0", actualUnits: 4 });
+    await parkedSignal;
+    await a.cancelJob({ principal: ACTOR, jobId });
+    resume();
+    expect(await completing).toEqual({ accepted: false, code: "JOB_CANCELLED" });
+    expect(Object.values(w.ledger.snapshot().intents)[0]!.units.u0!.outcome).toBe("discarded_cancelled");
+    expect((await a.readJobStatus({ principal: ACTOR, jobId })).charge).toMatchObject({ incurred_units: 4, released_units: 36, settlement: "settled" });
+  });
+
+  it("a legacy cancel written to the store while the completion waits on the permission check is learned and honoured", async () => {
+    const { w, a, jobId } = await runningJob();
+    await a.beginUnit({ jobId, unitId: "u0", maxUnits: 9 });
+    let parked!: () => void;
+    const parkedSignal = new Promise<void>((resolve) => { parked = resolve; });
+    let resume!: () => void;
+    const resumeSignal = new Promise<void>((resolve) => { resume = resolve; });
+    w.authority.beforeAnswer = async (phase) => { if (phase === "after_core") { parked(); await resumeSignal; } return undefined; };
+    const completing = a.completeUnit({ jobId, unitId: "u0", actualUnits: 4 });
+    await parkedSignal;
+    w.store.forceCancel(jobId);
+    resume();
+    expect(await completing).toEqual({ accepted: false, code: "JOB_CANCELLED" });
+    expect(Object.values(w.ledger.snapshot().intents)[0]!.units.u0!.outcome).toBe("discarded_cancelled");
   });
 });
