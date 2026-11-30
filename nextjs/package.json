@@ -50,6 +50,7 @@
     "react-dom": "^19.2.1"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.5.17",
     "@eslint/eslintrc": "^3.3.6",
     "@next/eslint-plugin-next": "15.5.24",
     "@playwright/test": "1.62.0",
