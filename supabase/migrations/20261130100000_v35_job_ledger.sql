@@ -568,6 +568,35 @@ returns boolean language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.foundation_job_tombstones t where t.kind = p_kind and t.ref_hash = p_ref_hash);
 $$;
 
+-- ---- binding schema guard (W35-08 a50898c9) ---------------------------------------------------------------------
+-- The compile path only ever accepts an approval whose binding says `schema = tavonel.v35.job_approval.v1` (verifyApprovalUse judges it first).
+-- This is the same rule at the database: an approval of another consumer (the world transfer binds tavonel.v35.operation_approval.v1) can
+-- never be stored as a compile approval, nor as an intent's binding. `coalesce` closes the NULL hole: a bare `binding ->> 'schema' = '...'`
+-- is NULL, not false, for a binding without a schema, and a CHECK lets NULL through.
+-- Existing data: a database that holds a row of any other schema is NOT touched and the migration stops (job_ledger_binding_schema_violations_exist,
+-- one transaction, nothing changed): the operator decides what those rows are. Clean data (the only data the controller ever wrote) validates.
+-- Idempotent: each constraint is added once, NOT VALID first and then validated, so a re-run adds nothing.
+do $$
+declare
+  v_bad bigint;
+begin
+  if not exists (select 1 from pg_constraint where conname = 'foundation_job_approvals_schema_chk' and conrelid = 'public.foundation_job_approvals'::regclass) then
+    select count(*) into v_bad from public.foundation_job_approvals where coalesce(binding ->> 'schema', '') <> 'tavonel.v35.job_approval.v1';
+    if v_bad > 0 then raise exception 'job_ledger_binding_schema_violations_exist' using detail = v_bad || ' approval row(s) carry another binding schema'; end if;
+    alter table public.foundation_job_approvals add constraint foundation_job_approvals_schema_chk
+      check (coalesce(binding ->> 'schema', '') = 'tavonel.v35.job_approval.v1') not valid;
+    alter table public.foundation_job_approvals validate constraint foundation_job_approvals_schema_chk;
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'foundation_job_intents_binding_schema_chk' and conrelid = 'public.foundation_job_intents'::regclass) then
+    select count(*) into v_bad from public.foundation_job_intents where coalesce(binding ->> 'schema', '') <> 'tavonel.v35.job_approval.v1';
+    if v_bad > 0 then raise exception 'job_ledger_binding_schema_violations_exist' using detail = v_bad || ' intent row(s) carry another binding schema'; end if;
+    alter table public.foundation_job_intents add constraint foundation_job_intents_binding_schema_chk
+      check (coalesce(binding ->> 'schema', '') = 'tavonel.v35.job_approval.v1') not valid;
+    alter table public.foundation_job_intents validate constraint foundation_job_intents_binding_schema_chk;
+  end if;
+end;
+$$;
+
 -- ---- access -----------------------------------------------------------------------------------------------------
 
 alter table public.foundation_job_approvals enable row level security;

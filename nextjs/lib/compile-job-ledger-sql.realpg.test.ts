@@ -4,9 +4,11 @@ import { createJobAuthority } from "./compile-job-v35";
 import { type LedgerDiff, type LedgerRpc, type ReadSet, createSqlLedger } from "./compile-job-ledger-sql";
 import { PgError, PsqlSession, openScratchDatabase, parseLocalPgUrl } from "./compile-job-ledger-sql-psql";
 import {
-  ACTOR, Crasher, ROLES_SQL, applyDown, applyUp, doc, makeWorld, prng, resetLedger, sqlRpc, sqlSnapshot, sqlWorldLedger,
+  ACTOR, Crasher, sqlOperationRpc, ROLES_SQL, applyDown, applyOpsUp, applyUp, doc, makeWorld, prng, resetLedger, sqlRpc, sqlSnapshot, sqlWorldLedger,
 } from "./compile-job-ledger-sql-testkit";
 import { sha256 } from "./native-world-reduction-contract";
+import { OPERATION_APPROVAL_SCHEMA, issueApproval } from "./compile-job-approval";
+import { type ConsumeRequest, type OperationApprovalBinding, type OperationApprovalRecord, createSqlTransferApprovals } from "./compile-job-operation-approvals";
 import { auditLedger } from "./compile-job-ledger-sql-audit";
 
 /*
@@ -53,6 +55,7 @@ describe.skipIf(!RAW)("real PostgreSQL: concurrency (V35_LOCAL_PG_URL set)", () 
     admin = scratch.open();
     await admin.exec(ROLES_SQL);
     await applyUp(admin);
+    await applyOpsUp(admin);
   });
   afterAll(async () => { await scratch?.drop(); });
 
@@ -402,7 +405,7 @@ describe.skipIf(!RAW)("real PostgreSQL: concurrency (V35_LOCAL_PG_URL set)", () 
     create or replace function r2h.h(n int) returns text language sql as $f$ select encode(sha256(convert_to('r2h-' || n, 'UTF8')), 'hex') $f$;
     create or replace function r2h.mk(n int) returns text language plpgsql as $f$
     declare lk text; rd text := 'sha256:' || r2h.h(n + 1000); b jsonb; begin
-      b := jsonb_build_object('workspaceKey', 'pilot-alpha', 'actor', 'actor-' || n, 'quotedUnits', 40, 'costCapUnits', 60);
+      b := jsonb_build_object('schema', 'tavonel.v35.job_approval.v1', 'workspaceKey', 'pilot-alpha', 'actor', 'actor-' || n, 'quotedUnits', 40, 'costCapUnits', 60);
       insert into public.foundation_job_approvals (token_hash, approval_id, workspace_key, actor, binding, binding_digest)
         values (r2h.h(n), 'apid_' || lpad(n::text, 10, '0'), 'pilot-alpha', 'actor-' || n, b, 'sha256:' || r2h.h(n + 2000));
       lk := public.foundation_job_logical_key('actor-' || n, 'create_job_from_approved_plan', rd);
@@ -567,7 +570,7 @@ describe.skipIf(!RAW)("real PostgreSQL: concurrency (V35_LOCAL_PG_URL set)", () 
 
   it("R3-A16. settlement.atSeq is the highest ledger sequence (max(seq)), not the row count: rolled-back transactions leave gaps and no entry of the job may carry a later sequence", async () => {
     await resetLedger(admin);
-    await admin.exec(`do $$ declare b jsonb := '{"workspaceKey":"pilot-alpha","actor":"a1","quotedUnits":40,"costCapUnits":60}'; lk text; rd text := 'sha256:' || repeat('c', 64); begin
+    await admin.exec(`do $$ declare b jsonb := '{"schema":"tavonel.v35.job_approval.v1","workspaceKey":"pilot-alpha","actor":"a1","quotedUnits":40,"costCapUnits":60}'; lk text; rd text := 'sha256:' || repeat('c', 64); begin
         insert into public.foundation_job_approvals (token_hash, approval_id, workspace_key, actor, binding, binding_digest) values (repeat('d', 64), 'apid_0000000001', 'pilot-alpha', 'a1', b, 'sha256:' || repeat('e', 64));
         lk := public.foundation_job_logical_key('a1', 'create_job_from_approved_plan', rd);
         insert into public.foundation_job_intents (logical_key, principal, request_digest, approval_token_hash, binding, workspace_key, document_ids, accepted_units, cap_units, authorization_revision, connector_viewer_enabled) values (lk, 'a1', rd, repeat('d', 64), b, 'pilot-alpha', array['d1'], 40, 60, 1, false);
@@ -583,6 +586,80 @@ describe.skipIf(!RAW)("real PostgreSQL: concurrency (V35_LOCAL_PG_URL set)", () 
     const r = (await admin.query<{ at: number; mx: number }>("select (i.settlement->>'atSeq')::bigint at, (select max(seq)::bigint from public.foundation_job_ledger_entries where logical_key = i.logical_key and kind in ('reserve', 'incur')) mx from public.foundation_job_intents i")).rows[0]!;
     expect(Number(r.mx)).toBeGreaterThan(10);
     expect(Number(r.at)).toBeGreaterThanOrEqual(Number(r.mx));
+  });
+
+  // ---- W35-08 a50898c9: approvals of non-money operations, consumed once across connections ----
+  const OPN = 5_000_000;
+  const opRecord = (seed: number): OperationApprovalRecord => issueApproval({
+    schema: OPERATION_APPROVAL_SCHEMA, kind: "world_transfer", workspaceKey: "pilot-alpha", transferId: `t-${seed}`, policyEpoch: 7, actor: "op-actor", expiresAtMs: OPN + 600_000,
+  } as never, (size) => Buffer.from((seed * 7919 + size).toString(16).padStart(size * 2, "0"), "hex")).record as unknown as OperationApprovalRecord;
+  const opReq = (r: OperationApprovalRecord, consumerKey: string): ConsumeRequest => ({
+    tokenHash: r.tokenHash, consumerKey, presented: r.binding as OperationApprovalBinding, nowMs: OPN, currentPolicyEpoch: 7, principal: "op-actor",
+  });
+  const opSessions = async (n: number) => Array.from({ length: n }, () => open());
+  const opPorts = (sessions: PsqlSession[]) => sessions.map((x) => createSqlTransferApprovals(sqlOperationRpc(x)));
+
+  it.each([2, 4, 8, 16])("OP1. %i connections present ONE transfer approval for different transfers: exactly one consumes it, the others are told it is already consumed", async (n) => {
+    for (let round = 0; round < Math.max(3, Math.floor(ROUNDS / 6)); round += 1) {
+      await admin.exec("truncate public.foundation_operation_approvals");
+      const record = opRecord(100 + round);
+      await createSqlTransferApprovals(sqlOperationRpc(admin)).issue(record);
+      const sessions = await opSessions(n);
+      const answers = await Promise.all(opPorts(sessions).map(async (port, i) => { await jitter(8); return port.consume(opReq(record, `transfer-${round}-${i}`)); }));
+      expect(answers.filter((a) => a.ok && !a.replay), `round ${round}`).toHaveLength(1);
+      expect(answers.filter((a) => !a.ok).every((a) => !a.ok && a.code === "APPROVAL_ALREADY_CONSUMED"), JSON.stringify(answers)).toBe(true);
+      const stored = await createSqlTransferApprovals(sqlOperationRpc(admin)).get(record.tokenHash);
+      const winner = answers.findIndex((a) => a.ok);
+      expect(stored).toMatchObject({ state: "consumed", consumedBy: `transfer-${round}-${winner}` });
+      await Promise.all(sessions.map((x) => x.close()));
+    }
+  });
+
+  it.each([2, 8, 16])("OP2. %i connections deliver the SAME transfer's consume (a duplicate delivery): all succeed, exactly one is the first, the rest are replays", async (n) => {
+    for (let round = 0; round < 4; round += 1) {
+      await admin.exec("truncate public.foundation_operation_approvals");
+      const record = opRecord(200 + round);
+      await createSqlTransferApprovals(sqlOperationRpc(admin)).issue(record);
+      const sessions = await opSessions(n);
+      const answers = await Promise.all(opPorts(sessions).map(async (port) => { await jitter(8); return port.consume(opReq(record, `transfer-same-${round}`)); }));
+      expect(answers.every((a) => a.ok)).toBe(true);
+      expect(answers.filter((a) => a.ok && !a.replay)).toHaveLength(1);
+      await Promise.all(sessions.map((x) => x.close()));
+    }
+  });
+
+  it.each([2, 6, 12])("OP3. %i connections race DIFFERENT approvals for ONE transfer: exactly one approval is consumed (unique consumed_by), the others stay issued", async (n) => {
+    for (let round = 0; round < 4; round += 1) {
+      await admin.exec("truncate public.foundation_operation_approvals");
+      const records = Array.from({ length: n }, (_, i) => opRecord(300 + round * 50 + i));
+      for (const r of records) await createSqlTransferApprovals(sqlOperationRpc(admin)).issue(r);
+      const sessions = await opSessions(n);
+      const answers = await Promise.all(opPorts(sessions).map(async (port, i) => { await jitter(8); return port.consume(opReq(records[i]!, "one-transfer")); }));
+      expect(answers.filter((a) => a.ok && !a.replay), JSON.stringify(answers)).toHaveLength(1);
+      expect(answers.filter((a) => !a.ok).every((a) => !a.ok && a.code === "CONSUMER_HAS_APPROVAL")).toBe(true);
+      expect((await admin.query<{ n: number }>("select count(*)::int as n from public.foundation_operation_approvals where state = 'consumed'")).rows[0]!.n).toBe(1);
+      await Promise.all(sessions.map((x) => x.close()));
+    }
+  });
+
+  it("OP4. a compile approval and a transfer approval consumed at the same time on different connections do not touch each other, and the money audit is clean", async () => {
+    await resetLedger(admin);
+    await admin.exec("truncate public.foundation_operation_approvals");
+    const w = await world({ tag: "OP4", docs: [doc(8800)] });
+    const records = Array.from({ length: 6 }, (_, i) => opRecord(400 + i));
+    for (const r of records) await createSqlTransferApprovals(sqlOperationRpc(admin)).issue(r);
+    const sessions = await opSessions(7);
+    const ports = opPorts(sessions);
+    const [compile, ...transfers] = await Promise.all([
+      controllerOn(w, sessions[6]!).createJobFromApprovedPlan(w.request()),
+      ...records.map(async (r, i) => { await jitter(8); return ports[i]!.consume(opReq(r, `op4-${i}`)); }),
+    ]);
+    expect((compile as { job_id: string | null }).job_id).toBeTruthy();
+    expect(transfers.every((t) => (t as { ok: boolean }).ok)).toBe(true);
+    expect(await auditLedger(admin)).toEqual([]);
+    expect((await admin.query<{ s: string }>("select distinct binding ->> 'schema' as s from public.foundation_job_approvals")).rows.map((r) => r.s)).toEqual(["tavonel.v35.job_approval.v1"]);
+    expect(await count("foundation_operation_approvals")).toBe(6);
+    await Promise.all(sessions.map((x) => x.close()));
   });
 
 });

@@ -11,6 +11,7 @@ import { COMPILE_STATES, type CompileJob, type CompileState, compileIdempotencyK
 import { type LedgerRpc, type LoadedRows, type TombstoneRpc, createSqlLedger } from "./compile-job-ledger-sql";
 import { canonical } from "./native-world-reduction-contract";
 import { checkEventStream } from "./compile-job-v35-state";
+import type { OperationApprovalRpc } from "./compile-job-operation-approvals";
 import { checkLedgerInvariants } from "./compile-job-v35-invariants";
 
 /*
@@ -27,6 +28,8 @@ import { checkLedgerInvariants } from "./compile-job-v35-invariants";
 
 export const MIGRATION_UP = resolve(import.meta.dirname, "../../supabase/migrations/20261130100000_v35_job_ledger.sql");
 export const MIGRATION_DOWN = resolve(import.meta.dirname, "../../supabase/drafts/rollback-20261130100000-v35-job-ledger.sql");
+export const MIGRATION_OPS_UP = resolve(import.meta.dirname, "../../supabase/migrations/20261201100000_v35_operation_approvals.sql");
+export const MIGRATION_OPS_DOWN = resolve(import.meta.dirname, "../../supabase/drafts/rollback-20261201100000-v35-operation-approvals.sql");
 export const LEDGER_TABLES = ["foundation_job_approvals", "foundation_job_intents", "foundation_job_client_keys", "foundation_job_ledger_entries", "foundation_job_tombstones"] as const;
 
 /** What the SQL helpers need from a database: PGlite satisfies it; so does the psql session of the optional real-PostgreSQL suite. */
@@ -53,6 +56,14 @@ export async function openDb(): Promise<PGlite> {
 const run = async (db: Sql, sql: string) => { try { return await db.exec(sql); } catch (error) { await db.exec("rollback").catch(() => undefined); throw error; } };
 export const applyUp = (db: Sql, edit?: (sql: string) => string) => run(db, sqlOf(MIGRATION_UP, edit));
 export const applyDown = (db: Sql) => run(db, sqlOf(MIGRATION_DOWN));
+export const applyOpsUp = (db: Sql, edit?: (sql: string) => string) => run(db, sqlOf(MIGRATION_OPS_UP, edit));
+export const applyOpsDown = (db: Sql) => run(db, sqlOf(MIGRATION_OPS_DOWN));
+
+/** The three operation-approval RPCs over any SQL connection. */
+export const sqlOperationRpc = (db: Sql): OperationApprovalRpc => {
+  const call = async (fn: string, arg: unknown) => (await db.query<{ r: unknown }>(`select public.foundation_operation_approval_${fn}($1::jsonb) as r`, [JSON.stringify(arg)])).rows[0]!.r;
+  return { issue: (arg) => call("issue", arg), get: (arg) => call("get", arg), consume: (arg) => call("consume", arg) };
+};
 
 /** Remove every row and restart the counters. TRUNCATE does not fire the append-only row triggers; this is a test-only reset. */
 export async function resetLedger(db: Sql) {
@@ -446,7 +457,7 @@ export async function seedJobs(db: Sql, n: number) {
             encode(sha256(convert_to('tok' || i, 'UTF8')), 'hex') as token_hash,
             'sha256:' || encode(sha256(convert_to('req' || i, 'UTF8')), 'hex') as request_digest
           from generate_series(${from}, ${to}) i),
-        b as (select g.*, jsonb_build_object('workspaceKey', '${WS}', 'actor', '${ACTOR}', 'quotedUnits', 40, 'costCapUnits', 60) as binding,
+        b as (select g.*, jsonb_build_object('schema', 'tavonel.v35.job_approval.v1', 'workspaceKey', '${WS}', 'actor', '${ACTOR}', 'quotedUnits', 40, 'costCapUnits', 60) as binding,
             public.foundation_job_logical_key('${ACTOR}', 'create_job_from_approved_plan', g.request_digest) as logical_key from g),
         a as (insert into public.foundation_job_approvals (token_hash, approval_id, workspace_key, actor, binding, binding_digest)
             select token_hash, 'apid_' || lpad(i::text, 10, '0'), '${WS}', '${ACTOR}', binding, 'sha256:' || token_hash from b returning 1),

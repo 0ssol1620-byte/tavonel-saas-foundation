@@ -306,7 +306,7 @@ describe("no path moves an active pointer", () => {
     const sql = readFileSync(MIGRATION_UP, "utf8").split(/\r?\n/).filter((l) => !l.trim().startsWith("--")).join("\n");
     expect(sql).not.toMatch(/\bdrop\s+(table|column|function|index|constraint|type|schema|policy)\b/i);
     const alters = [...sql.matchAll(/alter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?(public\.[a-z_]+)\s+(\w+(?:\s+\w+)?)/gi)].map((m) => `${m[1]} ${m[2]!.toLowerCase()}`);
-    for (const a of alters) expect(a, a).toMatch(/^public\.foundation_job_[a-z_]+ (enable row|add constraint)/);
+    for (const a of alters) expect(a, a).toMatch(/^public\.foundation_job_[a-z_]+ (enable row|add constraint|validate constraint)/); // validate: checks the guarded addition above, alters nothing
   });
 });
 
@@ -680,7 +680,7 @@ describe("W35-08 N1 semantics at the database: no exposure, no hold, no candidat
   /** An intent that has not reserved yet (step begun), made the way the creation writes it. */
   const MK = `create or replace function pg_temp.mk() returns text language plpgsql as $f$
     declare lk text; rd text := 'sha256:' || repeat('d', 64); b jsonb; tok text := repeat('e', 64); begin
-      b := jsonb_build_object('workspaceKey', 'pilot-alpha', 'actor', 'actor-9', 'quotedUnits', 40, 'costCapUnits', 60);
+      b := jsonb_build_object('schema', 'tavonel.v35.job_approval.v1', 'workspaceKey', 'pilot-alpha', 'actor', 'actor-9', 'quotedUnits', 40, 'costCapUnits', 60);
       insert into public.foundation_job_approvals (token_hash, approval_id, workspace_key, actor, binding, binding_digest) values (tok, 'apid_0000000009', 'pilot-alpha', 'actor-9', b, 'sha256:' || repeat('f', 64));
       lk := public.foundation_job_logical_key('actor-9', 'create_job_from_approved_plan', rd);
       insert into public.foundation_job_intents (logical_key, principal, request_digest, approval_token_hash, binding, workspace_key, document_ids, accepted_units, cap_units, authorization_revision, connector_viewer_enabled)
@@ -736,5 +736,69 @@ describe("W35-08 N1 semantics at the database: no exposure, no hold, no candidat
     await db.query(`update public.foundation_job_intents set settlement = '{"acceptedUnits":40,"incurredUnits":0,"releasedUnits":40,"overageUnits":0,"atSeq":77}'::jsonb`);
     expect((await rows("select settlement from public.foundation_job_intents"))[0]!.settlement).toMatchObject({ atSeq: maxSeq });
     await refuses(`update public.foundation_job_intents set settlement = '{"acceptedUnits":40,"incurredUnits":0,"releasedUnits":40,"overageUnits":0,"atSeq":99}'::jsonb`, "JOB_INTENT_SETTLEMENT_FIXED");
+  });
+});
+
+describe("W35-08 a50898c9: the money tables physically refuse a binding that is not a compile approval's", () => {
+  const JOB_SCHEMA = "tavonel.v35.job_approval.v1";
+  const OP_SCHEMA = "tavonel.v35.operation_approval.v1";
+  const binding = (schema: string | null | number, extra = "") => {
+    const parts = [`"workspaceKey":"pilot-alpha"`, `"actor":"actor-9"`, `"quotedUnits":40`, `"costCapUnits":60`];
+    if (schema !== null) parts.unshift(`"schema":${JSON.stringify(schema)}`);
+    return `'{${parts.join(",")}${extra}}'::jsonb`;
+  };
+  const insertApproval = (n: number, b: string) => `insert into public.foundation_job_approvals (token_hash, approval_id, workspace_key, actor, binding, binding_digest)
+    values (repeat('a', 63) || '${n}', 'apid_00000000${n}0', 'pilot-alpha', 'actor-9', ${b}, 'sha256:' || repeat('f', 64))`;
+
+  it("a compile binding is accepted; a transfer (operation) binding, a binding without a schema, a null schema and a non-string schema are refused by the CHECK", async () => {
+    await db.exec(insertApproval(1, binding(JOB_SCHEMA)));
+    await refuses(insertApproval(2, binding(OP_SCHEMA)), "foundation_job_approvals_schema_chk");
+    await refuses(insertApproval(3, binding(null)), "foundation_job_approvals_schema_chk"); // the NULL hole: "null = 'x'" is not false, so a bare CHECK would let it through
+    await refuses(insertApproval(4, binding(null, ',"schema":null')), "foundation_job_approvals_schema_chk");
+    await refuses(insertApproval(5, binding(7)), "foundation_job_approvals_schema_chk");
+    await refuses(insertApproval(6, binding(JOB_SCHEMA.toUpperCase())), "foundation_job_approvals_schema_chk");
+    expect(await rows("select token_hash from public.foundation_job_approvals")).toHaveLength(1);
+  });
+
+  it("the intent's own binding is checked too (guard triggers off, so only the CHECK speaks)", async () => {
+    await db.exec(insertApproval(1, binding(JOB_SCHEMA)));
+    await db.exec("alter table public.foundation_job_intents disable trigger user");
+    const intent = (b: string, n: number) => `insert into public.foundation_job_intents (logical_key, principal, request_digest, approval_token_hash, binding, workspace_key, document_ids, accepted_units, cap_units, authorization_revision, connector_viewer_enabled)
+      values (public.foundation_job_logical_key('actor-9', 'create_job_from_approved_plan', 'sha256:' || repeat('${n}', 64)), 'actor-9', 'sha256:' || repeat('${n}', 64), repeat('a', 63) || '1', ${b}, 'pilot-alpha', array['d1'], 40, 60, 3, false)`;
+    try {
+      await refuses(intent(binding(OP_SCHEMA), 1), "foundation_job_intents_binding_schema_chk");
+      await refuses(intent(binding(null), 2), "foundation_job_intents_binding_schema_chk");
+      await db.exec(intent(binding(JOB_SCHEMA), 3));
+    } finally { await db.exec("alter table public.foundation_job_intents enable trigger user"); }
+  });
+
+  it("an existing approval cannot be relabelled to another schema (the binding is immutable, and the CHECK holds on update too)", async () => {
+    await db.exec(insertApproval(1, binding(JOB_SCHEMA)));
+    await refuses(`update public.foundation_job_approvals set binding = jsonb_set(binding, '{schema}', '"${OP_SCHEMA}"')`, "JOB_APPROVAL_IMMUTABLE");
+    expect((await rows("select binding ->> 'schema' as s from public.foundation_job_approvals"))[0]!.s).toBe(JOB_SCHEMA);
+  });
+
+  it("re-application: idempotent when the rows are clean; REFUSED, with nothing changed, when a row already violates (the safe handling of existing data)", async () => {
+    const other = await openDb();
+    try {
+      await applyUp(other);
+      await applyUp(other); // twice: still one constraint of each name
+      expect((await other.query("select conname from pg_constraint where conname in ('foundation_job_approvals_schema_chk', 'foundation_job_intents_binding_schema_chk')")).rows).toHaveLength(2);
+      // a database that had the earlier migration (no CHECK) and a stray row of another schema
+      await other.exec("alter table public.foundation_job_approvals drop constraint foundation_job_approvals_schema_chk; alter table public.foundation_job_intents drop constraint foundation_job_intents_binding_schema_chk");
+      await other.exec(insertApproval(7, binding(OP_SCHEMA)));
+      await expect(applyUp(other)).rejects.toMatchObject({ message: expect.stringContaining("job_ledger_binding_schema_violations_exist") });
+      expect((await other.query("select conname from pg_constraint where conname in ('foundation_job_approvals_schema_chk', 'foundation_job_intents_binding_schema_chk')")).rows).toHaveLength(0);
+      expect((await other.query("select 1 from public.foundation_job_approvals")).rows).toHaveLength(1); // the row is still there, untouched
+      await resetLedger(other); // the operator's decision (the ledger is append-only: only a truncate removes rows)
+      await applyUp(other);
+      expect((await other.query("select conname from pg_constraint where conname in ('foundation_job_approvals_schema_chk', 'foundation_job_intents_binding_schema_chk')")).rows).toHaveLength(2);
+    } finally { await other.close(); }
+  });
+
+  it("the controller never writes anything but its own schema: a real job's approval and intent both carry the compile schema", async () => {
+    await oneJob();
+    expect((await rows("select distinct binding ->> 'schema' as s from public.foundation_job_approvals")).map((r) => r.s)).toEqual([JOB_SCHEMA]);
+    expect((await rows("select distinct binding ->> 'schema' as s from public.foundation_job_intents")).map((r) => r.s)).toEqual([JOB_SCHEMA]);
   });
 });
