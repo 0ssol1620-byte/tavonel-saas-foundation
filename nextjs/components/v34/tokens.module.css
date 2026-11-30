@@ -90,8 +90,8 @@
   --v34-mono: var(--f-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   /* The lower bound of each display size is capped by viewport width so the longest word fits at 320px. */
   --v34-h1-home: clamp(min(3.3rem, 11vw), 5.15vw, 6rem);
-  --v34-h1-sub: clamp(min(2.8rem, 11vw), 5.6vw, 5.6rem);
-  --v34-h1-split: clamp(min(2.6rem, 11vw), 4.5vw, 4.75rem);
+  --v34-h1-sub: clamp(min(2.5rem, 11vw), 5.6vw, 5.6rem);
+  --v34-h1-split: clamp(min(2.25rem, 11vw), 4.5vw, 4.75rem);
   --v34-h2: clamp(min(2rem, 9.5vw), 4.3vw, 4.2rem);
   --v34-h3: clamp(1.25rem, 2vw, 1.7rem);
   --v34-lead: clamp(1.06rem, 1.3vw, 1.25rem);
