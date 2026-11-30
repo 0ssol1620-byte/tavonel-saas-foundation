@@ -15,7 +15,10 @@ import { processingCohortRefusal } from "./processing-workspace-grant";
     - Nothing is applied. Every result says `applied: false`; this module writes no label, no relation and
       nothing the compile reads. It is pure apart from the injected store.
     - The ledger holds no document text (ids, offsets, counts and reason codes only) and is plain JSON.
-      Resuming needs the text again; a text whose digest is not the ledger's is held as `source_changed`.
+      Resuming needs the text again. A ledger belongs to one text: organizePartitionedAtIntake finds it by the digest of
+      the text it is given, so changed text gets a NEW ledger (the old one is kept and reported as invalidated) and an old
+      answer is never returned for new text. A ledger handed straight to the runner for other text is held as
+      `source_changed`. Saving never removes a ledger.
     - A partition id is its offset plus its content, so it is stable across batches, restarts, batch sizes,
       documents and appended revisions; the final ledger does not depend on how the work was batched.
     - Gated like the shadow organizer: TAVONEL_LIBRARY_ORGANIZE_MODE off (default) computes nothing, and
@@ -244,7 +247,12 @@ export const aggregateCorpus = (ledgers: readonly DocumentLedger[]): DocumentCla
 /* ------------------------------------------------------------------------------------------- */
 
 type Env = Readonly<Record<string, string | undefined>>;
-/** Persistence is injected: this lane adds no migration and no route. Saved ledgers are plain JSON. */
+/**
+ * Persistence is injected: this lane adds no migration and no route. Saved ledgers are plain JSON, identified by
+ * (documentKey, textSha256). `save` receives EVERY ledger of the workspace this module knows (the ones it loaded plus the
+ * ones it made or advanced), so even a store that replaces its contents on save loses nothing. A real store should upsert
+ * by (workspace, documentKey, textSha256) and never delete: a ledger for older text is kept as history.
+ */
 export type PartitionStore = Readonly<{
   load(workspaceKey: string): Promise<readonly DocumentLedger[] | null>;
   save(workspaceKey: string, ledgers: readonly DocumentLedger[]): Promise<void>;
@@ -252,7 +260,11 @@ export type PartitionStore = Readonly<{
 export type PartitionedDeps = BatchOptions & Readonly<{ store?: PartitionStore; maxBatches?: number; partitionMaxChars?: number }>;
 export type PartitionedOutcome =
   | Readonly<{ ran: false; reason: "mode_off" | "cohort_not_enabled" | "store_failed" | "aborted" | "failed" }>
-  | Readonly<{ ran: true; complete: boolean; persisted: boolean; ledgers: DocumentLedger[]; classifications: DocumentClassification[] }>;
+  | Readonly<{
+    ran: true; complete: boolean; persisted: boolean; ledgers: DocumentLedger[]; classifications: DocumentClassification[];
+    /** Documents whose saved ledger was for other text: reclassified from the new text; the old ledger is kept, not reused. */
+    invalidated: { documentKey: string; previousTextSha256: string; textSha256: string }[];
+  }>;
 
 function log(code: string) {
   try {
@@ -279,9 +291,21 @@ export async function organizePartitionedAtIntake(workspaceKey: string,
       log("LIBRARY_PARTITION_STORE_FAILED");
       return { ran: false, reason: "store_failed" };
     }
-    const byKey = new Map((saved ?? []).map((ledger) => [ledger.documentKey, ledger]));
+    // A ledger answers for one text only: it is found by (documentKey, digest of the text it was made from). Another text under
+    // the same key gets a new ledger and the old one is left alone (and reported), never continued and never returned.
+    const identity = (documentKey: string, textSha256: string) => JSON.stringify([documentKey, textSha256]);
+    const known = saved ?? [];
+    const savedBy = new Map(known.map((ledger) => [identity(ledger.documentKey, ledger.textSha256), ledger]));
     const texts = new Map(inputs.map((input) => [input.documentKey, input.text]));
-    const start = inputs.map((input) => byKey.get(input.documentKey) ?? createLedger(input.documentKey, input.text, deps.partitionMaxChars));
+    const invalidated: { documentKey: string; previousTextSha256: string; textSha256: string }[] = [];
+    const start = inputs.map((input) => {
+      const textSha256 = sha256(input.text);
+      const match = savedBy.get(identity(input.documentKey, textSha256));
+      if (match) return match;
+      const previous = known.filter((ledger) => ledger.documentKey === input.documentKey).at(-1);
+      if (previous) invalidated.push({ documentKey: input.documentKey, previousTextSha256: previous.textSha256, textSha256 });
+      return createLedger(input.documentKey, input.text, deps.partitionMaxChars);
+    });
     let run;
     try {
       run = await runPartitioned(start, (key) => texts.get(key)!, deps);
@@ -292,13 +316,17 @@ export async function organizePartitionedAtIntake(workspaceKey: string,
     let persisted = false;
     if (deps.store) {
       try {
-        await deps.store.save(workspaceKey, run.ledgers);
+        // Everything known, advanced ones in place of their older copy: saving a subset never drops another document's ledger.
+        const advanced = new Map(run.ledgers.map((ledger) => [identity(ledger.documentKey, ledger.textSha256), ledger]));
+        const kept = known.map((ledger) => advanced.get(identity(ledger.documentKey, ledger.textSha256)) ?? ledger);
+        const keptKeys = new Set(kept.map((ledger) => identity(ledger.documentKey, ledger.textSha256)));
+        await deps.store.save(workspaceKey, [...kept, ...run.ledgers.filter((ledger) => !keptKeys.has(identity(ledger.documentKey, ledger.textSha256)))]);
         persisted = true;
       } catch {
         log("LIBRARY_PARTITION_STORE_FAILED");
       }
     }
-    return { ran: true, complete: run.remaining === 0, persisted, ledgers: run.ledgers, classifications: aggregateCorpus(run.ledgers) };
+    return { ran: true, complete: run.remaining === 0, persisted, ledgers: run.ledgers, classifications: aggregateCorpus(run.ledgers), invalidated };
   } catch {
     log("LIBRARY_PARTITION_FAILED");
     return { ran: false, reason: "failed" };

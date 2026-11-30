@@ -12,6 +12,10 @@ import type { DocumentClassification } from "./library-partition";
   no document, no label and nothing the compile reads. This module exports no operation that removes or
   merges a source, on purpose (a test asserts the export list).
 
+  Decisions are tenant-scoped too: every target id, every stored key and every read carries the workspace, a decision is
+  filed only on a target in the principal's own view (recordDecision), and a decision made on content that has since
+  changed reads as stale_*, never as a standing decision.
+
   Rights are per source. An exact group keeps every member's own rights record and aliases side by side;
   there is no group-level rights field, and identical bytes in two workspaces are two unrelated documents
   (the workspace is part of every grouping key). A principal's view (principalView) contains only documents
@@ -43,16 +47,18 @@ export type ReviewDocument = Readonly<{
 export type ExactMember = Readonly<{ documentId: string; aliases: readonly string[]; rights: Rights }>;
 export type ExactGroup = Readonly<{
   kind: "exact"; suggestionId: string; workspaceKey: string; bytesSha256: string;
+  /** The content the suggestion was computed from; a decision on another digest is stale. */
+  contentSha256: string;
   /** Every member with its own rights and aliases, sorted by document id. There is deliberately no merged rights field. */
   members: readonly ExactMember[];
   suggestedCanonicalId: string; applied: false;
 }>;
 export type PairSuggestion = Readonly<{
-  kind: "same_text" | "near_duplicate"; suggestionId: string; workspaceKey: string; documentId: string; relatedDocumentId: string;
+  kind: "same_text" | "near_duplicate"; suggestionId: string; contentSha256: string; workspaceKey: string; documentId: string; relatedDocumentId: string;
   score: number | null; applied: false;
 }>;
 export type RevisionSuggestion = Readonly<{
-  kind: "revision"; suggestionId: string; workspaceKey: string; documentId: string; relatedDocumentId: string; score: number;
+  kind: "revision"; suggestionId: string; contentSha256: string; workspaceKey: string; documentId: string; relatedDocumentId: string; score: number;
   effectiveDate: string | null; parentDocumentId: string | null; parentEffectiveDate: string | null;
   direction: "dated" | "undetermined"; reason: "effective_date_unknown" | "same_effective_date" | null; applied: false;
 }>;
@@ -61,8 +67,10 @@ export type DuplicateReview = Readonly<{
 }>;
 
 /** One id for a thing a person decides on; for a pair it is the same whichever document is named first. */
-export const decisionTargetId = (kind: string, a: string, b: string): string => sha256(`${kind}\n${[a, b].sort().join("\n")}`);
-export const labelTargetId = (documentKey: string, label: string): string => sha256(`label\n${documentKey}\n${label}`);
+export const decisionTargetId = (workspaceKey: string, kind: string, a: string, b = ""): string =>
+  sha256(`${workspaceKey}\n${kind}\n${[a, b].sort().join("\n")}`);
+export const labelTargetId = (workspaceKey: string, documentKey: string, label: string): string => sha256(`${workspaceKey}\nlabel\n${documentKey}\n${label}`);
+const pairContent = (a: ReviewDocument, b: ReviewDocument) => sha256([a.bytesSha256, b.bytesSha256].sort().join("\n"));
 
 const validDate = (value: string | null | undefined): value is string => {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -94,7 +102,7 @@ export function reviewDuplicates(documents: readonly ReviewDocument[]): Duplicat
       const members = digests.get(bytesSha256)!;
       if (members.length < 2) continue;
       exactGroups.push({
-        kind: "exact", suggestionId: decisionTargetId("exact", workspaceKey, bytesSha256), workspaceKey, bytesSha256,
+        kind: "exact", suggestionId: decisionTargetId(workspaceKey, "exact", bytesSha256), contentSha256: bytesSha256, workspaceKey, bytesSha256,
         members: members.map((m) => ({ documentId: m.documentId, aliases: [...m.aliases], rights: structuredClone(m.rights) as Rights })),
         suggestedCanonicalId: members[0]!.documentId, applied: false,
       });
@@ -102,24 +110,25 @@ export function reviewDuplicates(documents: readonly ReviewDocument[]): Duplicat
     for (let i = 0; i < docs.length; i += 1) for (let j = i + 1; j < docs.length; j += 1) {
       const [a, b] = [docs[i]!, docs[j]!];
       if (a.bytesSha256 === b.bytesSha256) continue; // already an exact group
-      const pair = { workspaceKey, documentId: a.documentId, relatedDocumentId: b.documentId, applied: false as const };
+      const pair = { workspaceKey, documentId: a.documentId, relatedDocumentId: b.documentId, contentSha256: pairContent(a, b), applied: false as const };
       if (a.textSha256 && a.textSha256 === b.textSha256) {
-        sameText.push({ ...pair, kind: "same_text", suggestionId: decisionTargetId("same_text", a.documentId, b.documentId), score: null });
+        sameText.push({ ...pair, kind: "same_text", suggestionId: decisionTargetId(workspaceKey, "same_text", a.documentId, b.documentId), score: null });
         continue;
       }
       if (!validMinhash(a.minhash) || !validMinhash(b.minhash)) continue;
       const score = minhashSimilarity(a.minhash, b.minhash);
       if (score >= NEAR_DUPLICATE_THRESHOLD) {
-        nearDuplicates.push({ ...pair, kind: "near_duplicate", suggestionId: decisionTargetId("near_duplicate", a.documentId, b.documentId), score });
+        nearDuplicates.push({ ...pair, kind: "near_duplicate", suggestionId: decisionTargetId(workspaceKey, "near_duplicate", a.documentId, b.documentId), score });
       } else if (score >= REVISION_THRESHOLD) {
         const [da, db] = [validDate(a.effectiveDate) ? a.effectiveDate : null, validDate(b.effectiveDate) ? b.effectiveDate : null];
-        const suggestionId = decisionTargetId("revision", a.documentId, b.documentId);
+        const suggestionId = decisionTargetId(workspaceKey, "revision", a.documentId, b.documentId);
+        const contentSha256 = pairContent(a, b);
         if (da && db && da !== db) {
           const [child, parent, childDate, parentDate] = da > db ? [a, b, da, db] : [b, a, db, da];
-          revisions.push({ kind: "revision", suggestionId, workspaceKey, documentId: child.documentId, relatedDocumentId: parent.documentId, score,
+          revisions.push({ kind: "revision", suggestionId, contentSha256, workspaceKey, documentId: child.documentId, relatedDocumentId: parent.documentId, score,
             effectiveDate: childDate, parentDocumentId: parent.documentId, parentEffectiveDate: parentDate, direction: "dated", reason: null, applied: false });
         } else {
-          revisions.push({ kind: "revision", suggestionId, workspaceKey, documentId: a.documentId, relatedDocumentId: b.documentId, score,
+          revisions.push({ kind: "revision", suggestionId, contentSha256, workspaceKey, documentId: a.documentId, relatedDocumentId: b.documentId, score,
             effectiveDate: da, parentDocumentId: null, parentEffectiveDate: null, direction: "undetermined",
             reason: da && db ? "same_effective_date" : "effective_date_unknown", applied: false });
         }
@@ -162,7 +171,7 @@ export async function resolveReadable(principal: Principal, documents: readonly 
 }
 
 export type ViewMember = Readonly<{ documentId: string; aliases: readonly string[]; rightsId: string }>;
-export type ViewExactGroup = Readonly<{ kind: "exact"; suggestionId: string; workspaceKey: string; bytesSha256: string;
+export type ViewExactGroup = Readonly<{ kind: "exact"; suggestionId: string; contentSha256: string; workspaceKey: string; bytesSha256: string;
   members: readonly ViewMember[]; suggestedCanonicalId: string; applied: false }>;
 export type PrincipalView = Readonly<{
   exactGroups: readonly ViewExactGroup[]; sameText: readonly PairSuggestion[]; nearDuplicates: readonly PairSuggestion[];
@@ -185,7 +194,7 @@ export function principalView(principal: Principal, review: DuplicateReview,
     if (!mine(group.workspaceKey)) continue;
     const members = group.members.filter((m) => readable.has(m.documentId));
     if (members.length < 2) continue;
-    exactGroups.push({ kind: "exact", suggestionId: group.suggestionId, workspaceKey: group.workspaceKey, bytesSha256: group.bytesSha256,
+    exactGroups.push({ kind: "exact", suggestionId: group.suggestionId, contentSha256: group.contentSha256, workspaceKey: group.workspaceKey, bytesSha256: group.bytesSha256,
       members: members.map((m) => ({ documentId: m.documentId, aliases: [...m.aliases], rightsId: m.rights.rightsId })),
       suggestedCanonicalId: members[0]!.documentId, applied: false });
   }
@@ -199,57 +208,125 @@ export function principalView(principal: Principal, review: DuplicateReview,
 }
 
 /* ------------------------------------------------------------------------------------------- */
-/* Corrections, undo, resume: an append-only decision log.                                     */
+/* Corrections, undo, resume: an append-only decision log, scoped by tenant.                   */
 /* ------------------------------------------------------------------------------------------- */
 
-export type ReviewDecision = Readonly<{ idempotencyKey: string; targetId: string; action: "accept" | "reject" | "undo"; by: string }>;
-type Entry = Readonly<{ action: "accept" | "reject"; by: string; idempotencyKey: string }>;
+export type ReviewDecision = Readonly<{
+  idempotencyKey: string;
+  workspaceKey: string;
+  targetId: string;
+  /** The content digest the person decided on (the suggestion's or classification's, as shown in their view). */
+  contentSha256: string;
+  action: "accept" | "reject" | "undo";
+  by: string;
+}>;
+type Entry = Readonly<{ action: "accept" | "reject"; by: string; idempotencyKey: string; contentSha256: string }>;
+export type DecisionStatus = "accepted" | "rejected" | "stale_accepted" | "stale_rejected";
 type Persisted = Readonly<{ stacks: Readonly<Record<string, readonly Entry[]>>; seen: readonly string[]; staleUndos: readonly string[] }>;
 
+/** Every key and every read carries the workspace: the same target id or idempotency key in two tenants are two records. */
+const scoped = (workspaceKey: string, id: string) => JSON.stringify([workspaceKey, id]);
+const unscoped = (workspaceKey: string, key: string) => {
+  const [ws, id] = JSON.parse(key) as [string, string];
+  return ws === workspaceKey ? id : null;
+};
+
 /**
- * Per target a stack of standing decisions: accept/reject push, undo withdraws the newest. A later decision is a
- * correction of an earlier one; undo restores what stood before it. A decision never changes a document: it records a
- * person's answer for whatever applies it later, and with no decision a suggestion is simply pending.
+ * Per (workspace, target) a stack of standing decisions: accept/reject push, undo withdraws the newest. A later decision is a
+ * correction of an earlier one; undo restores what stood before it. A decision never changes a document: it records a person's
+ * answer for whatever applies it later, and with no decision a suggestion is simply pending.
+ *
+ * Reads are tenant-scoped and never return who decided: `history` says whether an entry is the viewer's own, nothing more.
+ * `toJSON` is the server-side persistence form and does hold the authors; it must not be sent to a client.
  */
 export class DecisionState {
-  constructor(private readonly stacks: ReadonlyMap<string, readonly Entry[]>, private readonly seen: ReadonlySet<string>, readonly staleUndos: readonly string[]) {}
-  get(targetId: string): "accepted" | "rejected" | undefined {
-    const top = this.stacks.get(targetId)?.at(-1);
-    return top ? (top.action === "accept" ? "accepted" : "rejected") : undefined;
+  constructor(private readonly stacks: ReadonlyMap<string, readonly Entry[]>, private readonly seen: ReadonlySet<string>, private readonly stale: readonly string[]) {}
+  /** With `currentSha256` (what the viewer sees now) a decision made on other content reads as stale_*, never as a standing decision. */
+  get(workspaceKey: string, targetId: string, currentSha256?: string): DecisionStatus | undefined {
+    const top = this.stacks.get(scoped(workspaceKey, targetId))?.at(-1);
+    if (!top) return undefined;
+    const base = top.action === "accept" ? "accepted" : "rejected";
+    return currentSha256 !== undefined && top.contentSha256 !== currentSha256 ? (`stale_${base}` as DecisionStatus) : base;
   }
-  keys(): string[] { return [...this.stacks.keys()]; }
-  history(targetId: string): readonly Entry[] { return this.stacks.get(targetId) ?? []; }
-  has(idempotencyKey: string): boolean { return this.seen.has(idempotencyKey); }
+  keys(workspaceKey: string): string[] {
+    return [...this.stacks.keys()].map((key) => unscoped(workspaceKey, key)).filter((id): id is string => id !== null);
+  }
+  history(workspaceKey: string, targetId: string, viewerUserId: string): { action: "accept" | "reject"; mine: boolean; contentSha256: string }[] {
+    return (this.stacks.get(scoped(workspaceKey, targetId)) ?? []).map((e) => ({ action: e.action, mine: e.by === viewerUserId, contentSha256: e.contentSha256 }));
+  }
+  staleUndos(workspaceKey: string): string[] {
+    return this.stale.map((key) => unscoped(workspaceKey, key)).filter((id): id is string => id !== null);
+  }
   toJSON(): Persisted {
-    return { stacks: Object.fromEntries([...this.stacks].map(([k, v]) => [k, v.map((e) => ({ ...e }))])), seen: [...this.seen], staleUndos: [...this.staleUndos] };
+    return { stacks: Object.fromEntries([...this.stacks].map(([k, v]) => [k, v.map((e) => ({ ...e }))])), seen: [...this.seen], staleUndos: [...this.stale] };
   }
 }
 
 type Draft = { stacks: Map<string, Entry[]>; seen: Set<string>; stale: string[] };
-const draftOf = (state: DecisionState | Persisted | null): Draft => {
-  const persisted: Persisted = state instanceof DecisionState ? state.toJSON() : state ?? { stacks: {}, seen: [], staleUndos: [] };
-  return { stacks: new Map(Object.entries(persisted.stacks).map(([k, v]) => [k, v.map((e) => ({ ...e }))])), seen: new Set(persisted.seen), stale: [...persisted.staleUndos] };
-};
-const stateOf = (draft: Draft) => new DecisionState(draft.stacks, draft.seen, draft.stale);
+const draftOf = (persisted: Persisted | null): Draft => ({
+  stacks: new Map(Object.entries(persisted?.stacks ?? {}).map(([k, v]) => [k, v.map((e) => ({ ...e }))])),
+  seen: new Set(persisted?.seen ?? []), stale: [...(persisted?.staleUndos ?? [])],
+});
 function step(draft: Draft, decision: ReviewDecision) {
-  if (draft.seen.has(decision.idempotencyKey)) return; // a replayed decision (a resumed run) changes nothing
-  draft.seen.add(decision.idempotencyKey);
-  const stack = draft.stacks.get(decision.targetId);
+  const keyOf = scoped(decision.workspaceKey, decision.idempotencyKey);
+  if (draft.seen.has(keyOf)) return; // a replayed decision (a resumed run) changes nothing
+  draft.seen.add(keyOf);
+  const target = scoped(decision.workspaceKey, decision.targetId);
+  const stack = draft.stacks.get(target);
   if (decision.action === "undo") {
-    if (!stack || stack.length === 0) draft.stale.push(decision.idempotencyKey);
-    else if (stack.length === 1) draft.stacks.delete(decision.targetId);
+    if (!stack || stack.length === 0) draft.stale.push(keyOf);
+    else if (stack.length === 1) draft.stacks.delete(target);
     else stack.pop();
     return;
   }
   if (decision.action !== "accept" && decision.action !== "reject") return;
-  const entry: Entry = { action: decision.action, by: decision.by, idempotencyKey: decision.idempotencyKey };
+  const entry: Entry = { action: decision.action, by: decision.by, idempotencyKey: decision.idempotencyKey, contentSha256: decision.contentSha256 };
   if (stack) stack.push(entry);
-  else draft.stacks.set(decision.targetId, [entry]);
+  else draft.stacks.set(target, [entry]);
 }
 
 export const foldDecisions = (log: readonly ReviewDecision[], from: Persisted | null = null): DecisionState => {
   const draft = draftOf(from);
   for (const decision of log) step(draft, decision);
-  return stateOf(draft);
+  return new DecisionState(draft.stacks, draft.seen, draft.stale);
 };
 export const applyDecision = (state: DecisionState, decision: ReviewDecision): DecisionState => foldDecisions([decision], state.toJSON());
+
+/** The targets a principal may decide on or read, with the content digest each currently has: exactly what is in their view. */
+function visibleTargets(principal: Principal, view: PrincipalView): Map<string, string> {
+  const targets = new Map<string, string>();
+  for (const item of [...view.exactGroups, ...view.sameText, ...view.nearDuplicates, ...view.revisions]) {
+    if (item.workspaceKey === principal.workspaceKey) targets.set(item.suggestionId, item.contentSha256);
+  }
+  for (const c of view.classifications) {
+    if (c.workspaceKey !== principal.workspaceKey) continue;
+    for (const candidate of c.candidates) targets.set(labelTargetId(c.workspaceKey, c.documentKey, candidate.label), c.textSha256);
+  }
+  return targets;
+}
+
+export type RecordResult = Readonly<{ ok: true; state: DecisionState }> | Readonly<{ ok: false; reason: "workspace_mismatch" | "principal_mismatch" | "target_not_visible" | "stale_content" }>;
+
+/**
+ * Files a decision only when it is the principal's own, in the principal's workspace, on a target that is in the principal's
+ * view (so a document they cannot read, in their tenant or another, cannot be decided on), and on the content they are looking
+ * at (a decision on content that has since changed is refused as stale; an undo only needs the target to be visible).
+ */
+export function recordDecision(state: DecisionState, principal: Principal, view: PrincipalView, decision: ReviewDecision): RecordResult {
+  if (decision.workspaceKey !== principal.workspaceKey) return { ok: false, reason: "workspace_mismatch" };
+  if (decision.by !== principal.userId) return { ok: false, reason: "principal_mismatch" };
+  const current = visibleTargets(principal, view).get(decision.targetId);
+  if (current === undefined) return { ok: false, reason: "target_not_visible" };
+  if (decision.action !== "undo" && decision.contentSha256 !== current) return { ok: false, reason: "stale_content" };
+  return { ok: true, state: applyDecision(state, decision) };
+}
+
+/** The decisions standing on what this principal can see, read against the content they see now (stale_* when it changed). */
+export function decisionsFor(principal: Principal, view: PrincipalView, state: DecisionState): Record<string, DecisionStatus> {
+  const out: Record<string, DecisionStatus> = {};
+  for (const [targetId, contentSha256] of visibleTargets(principal, view)) {
+    const status = state.get(principal.workspaceKey, targetId, contentSha256);
+    if (status !== undefined) out[targetId] = status;
+  }
+  return out;
+}

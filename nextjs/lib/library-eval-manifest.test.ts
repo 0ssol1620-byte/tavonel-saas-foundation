@@ -88,7 +88,7 @@ describe("verifyGoldManifest", () => {
     expect(reasons({ strata: { definitionSha256: "x", minDocsPerStratum: 30, language: ["en", "ko"], domain: ["legal", "finance"] } })).toContain("u31_strata_undefined");
     expect(reasons({ strata: { definitionSha256: sha("s"), minDocsPerStratum: 5, language: ["en", "ko"], domain: ["legal", "finance"] } })).toEqual(["stratum_minimum_below_floor"]);
     expect(reasons({}, 499)).toEqual(["gold_set_below_500_distinct_documents"]);
-    expect(reasons({}, 0)).toEqual(["gold_set_below_500_distinct_documents"]);
+    expect(reasons({}, 0)).toContain("gold_set_below_500_distinct_documents");
   });
 
   it("500 identical ids, or 500 rows over 10 distinct contents, are not 500 documents", () => {

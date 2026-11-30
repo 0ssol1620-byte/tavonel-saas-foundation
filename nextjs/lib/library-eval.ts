@@ -1,9 +1,12 @@
+import { GOLD_SET_REQUIREMENTS, verifyGoldManifest, type GoldManifest } from "./library-eval-manifest";
+
 /*
   W35-06: evaluation harness for purpose-first classification (U31 / U50).
 
   This file measures; it does not claim. The 500-document human-labelled gold set the acceptance criterion
-  needs does not exist, so judgeAcceptance can only ever answer BLOCKED for a synthetic corpus or an
-  incomplete gold set (GOLD_SET_REQUIREMENTS names the exact missing inputs). The math below is verified
+  needs does not exist, so judgeAcceptance answers BLOCKED for anything it cannot verify from a sealed manifest
+  (library-eval-manifest.ts: provenance, 500 distinct documents, strata, rights, instructions, agreement; the repo
+  holds no key) and BLOCKED for the synthetic corpus under every key (GOLD_SET_REQUIREMENTS names the missing inputs). The math below is verified
   against hand-computed fixtures in library-eval.test.ts, nothing else.
 
   Definitions
@@ -17,18 +20,7 @@
                  caller's own predicate): a wrong group, which U31 does not allow at any coverage.
 */
 
-export const GOLD_SET_REQUIREMENTS = {
-  documents: 500,
-  macroF1AcceptedMin: 0.9,
-  coverageMin: 0.85,
-  criticalWrongMax: 0,
-  needs: [
-    "500 stratified human-labelled documents (gold labels by people, not by this classifier or any model)",
-    "rights-cleared sources (written permission to copy and label each document)",
-    "labeller instructions (label definitions, multi-label and unknown rules, adjudication procedure)",
-    "U31 strata definition (language and domain strata with the minimum documents per stratum)",
-  ],
-} as const;
+export { GOLD_SET_REQUIREMENTS };
 
 export type EvalDoc = Readonly<{ id: string; language: string; domain: string; gold: readonly string[] }>;
 export type EvalPrediction = Readonly<{ id: string; status: "accepted" | "uncertain" | "unknown" | "held"; labels: readonly string[] }>;
@@ -150,7 +142,7 @@ export type EvalReport = ReturnType<typeof evaluateClassification>;
 
 /* ---------------------------------------- duplicate pairs ---------------------------------------- */
 
-const pairKey = ([a, b]: readonly [string, string]) => (a < b ? `${a}\u0000${b}` : `${b}\u0000${a}`);
+const pairKey = ([a, b]: readonly [string, string]) => JSON.stringify(a < b ? [a, b] : [b, a]);
 
 /** Precision/recall of unordered document pairs. A zero denominator is null, never 1 and never NaN. */
 export function evaluatePairs(gold: readonly (readonly [string, string])[], predicted: readonly (readonly [string, string])[]) {
@@ -212,36 +204,42 @@ export function bootstrapMetricCI(docs: readonly EvalDoc[], preds: readonly Eval
 
 /* --------------------------------------- the acceptance gate --------------------------------------- */
 
-export type GoldMeta = Readonly<{
-  provenance: "human_gold" | "synthetic";
-  rightsCleared: boolean;
-  labellerInstructionsRef: string | null;
-  requiredStrata: Readonly<{ language: readonly string[]; domain: readonly string[] }>;
+export type AcceptanceInput = Readonly<{
+  docs: readonly EvalDoc[];
+  preds: readonly EvalPrediction[];
+  /** The sealed gold-set manifest. Provenance, rights, instructions, strata and agreement come from here and nowhere else. */
+  manifest: GoldManifest;
+  /** The owner's seal key. The repository holds none; the synthetic key is refused. */
+  key: string;
+  options?: Pick<EvalOptions, "isCritical">;
 }>;
 
 /**
- * BLOCKED while any precondition of a real gold set is missing (reasons say which); only then FAIL or PASS on the
- * U31 thresholds. A synthetic corpus is BLOCKED whatever its numbers. PASS here is "the harness criteria hold on
- * this gold set", not a repository acceptance: U50 stays open until an independent review accepts the evidence.
+ * BLOCKED while anything a real gold set needs is missing or unverifiable (reasons say which): the manifest must verify
+ * under the key (seal, provenance, 500 DISTINCT documents, per-stratum minimum, rights, instructions, agreement), the
+ * evaluated documents must be exactly the manifest's, and predictions must be one per document with none extra. Only then
+ * FAIL or PASS on the U31 thresholds. A synthetic corpus can never get past the first step.
+ * PASS means "the harness criteria hold on this sealed gold set", not a repository acceptance: U50 stays open until an
+ * independent review accepts the evidence.
  */
-export function judgeAcceptance(report: EvalReport, meta: GoldMeta): { verdict: "BLOCKED" | "FAIL" | "PASS"; reasons: string[] } {
-  const blocked: string[] = [];
-  if (meta.provenance !== "human_gold") blocked.push("gold_not_human_labelled");
-  if (report.total < GOLD_SET_REQUIREMENTS.documents) blocked.push("gold_set_below_500_documents");
-  if (!meta.rightsCleared) blocked.push("sources_not_rights_cleared");
-  if (!meta.labellerInstructionsRef) blocked.push("labeller_instructions_missing");
-  if (meta.requiredStrata.language.length === 0 && meta.requiredStrata.domain.length === 0) blocked.push("u31_strata_undefined");
-  for (const dimension of ["language", "domain"] as const) {
-    for (const name of meta.requiredStrata[dimension]) {
-      if (!report.strata[dimension][name] || report.strata[dimension][name]!.total === 0) blocked.push(`required_stratum_empty:${dimension}:${name}`);
-    }
-  }
-  if (blocked.length > 0) return { verdict: "BLOCKED", reasons: blocked };
+export function judgeAcceptance(input: AcceptanceInput): { verdict: "BLOCKED" | "FAIL" | "PASS"; reasons: string[]; report: EvalReport | null } {
+  const blocked = (...reasons: string[]) => ({ verdict: "BLOCKED" as const, reasons, report: null });
+  const checked = verifyGoldManifest(input.manifest, input.key);
+  if (!checked.ok) return blocked(...checked.reasons);
+  const manifestDocs = new Map(input.manifest.documents.map((d) => [d.id, d]));
+  const sameDocs = input.docs.length === manifestDocs.size && input.docs.every((doc) => {
+    const m = manifestDocs.get(doc.id);
+    return m !== undefined && m.language === doc.language && m.domain === doc.domain
+      && m.gold.length === doc.gold.length && m.gold.every((label, at) => label === doc.gold[at]);
+  }) && new Set(input.docs.map((d) => d.id)).size === input.docs.length;
+  if (!sameDocs) return blocked("eval_docs_differ_from_manifest");
+  const report = evaluateClassification(input.docs, input.preds, { ...input.options, minStratumDocs: input.manifest.strata.minDocsPerStratum });
+  if (report.duplicatePredictionIds.length > 0 || report.extraPredictionIds.length > 0) return { ...blocked("duplicate_or_extra_predictions"), report };
   const failed: string[] = [];
   if (report.accepted.macroF1 === null || report.accepted.macroF1 < GOLD_SET_REQUIREMENTS.macroF1AcceptedMin) failed.push("macro_f1_below_target");
   if (report.coverage === null || report.coverage < GOLD_SET_REQUIREMENTS.coverageMin) failed.push("coverage_below_target");
   if (report.criticalWrong.count > GOLD_SET_REQUIREMENTS.criticalWrongMax) failed.push("critical_wrong_type_present");
-  return { verdict: failed.length === 0 ? "PASS" : "FAIL", reasons: failed };
+  return { verdict: failed.length === 0 ? "PASS" : "FAIL", reasons: failed, report };
 }
 
 /** The harness input for one classified document: accepted labels only when accepted; every other status abstains. */

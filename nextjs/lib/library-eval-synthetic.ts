@@ -1,11 +1,14 @@
+import { createHash } from "node:crypto";
 import { seededRandom, type EvalDoc } from "./library-eval";
+import { GOLD_MANIFEST_SCHEMA, GOLD_SET_REQUIREMENTS, SYNTHETIC_SEAL_KEY, sealGoldManifest, type GoldManifest } from "./library-eval-manifest";
 
 /*
   SYNTHETIC. Templated sentences built from the label-set-v0 keywords, generated deterministically from a seed.
   It exists to exercise the pipeline (partition -> aggregate -> evaluate -> gate) end to end and to give the
   tests something to chew on. It is NOT a gold set: nobody labelled it, it was written from the same keyword
   list the rules baseline reads, and no number computed from it says anything about real documents. Every
-  document carries provenance "synthetic", which judgeAcceptance turns into BLOCKED.
+  document carries provenance "synthetic", and its manifest is sealed with the public synthetic key, so judgeAcceptance
+  refuses it (see buildSyntheticManifest).
 */
 
 export type SyntheticDoc = EvalDoc & Readonly<{ provenance: "synthetic"; text: string; kind: "typed" | "mixed" | "noise" | "empty" }>;
@@ -42,4 +45,22 @@ export function buildSyntheticCorpus(count: number, seed = 20261130): SyntheticD
     if (roll < 0.95) return { ...base, kind: "noise" as const, gold: ["other"], text: FILLER.repeat(20 * repeats) };
     return { ...base, kind: "empty" as const, gold: ["other"], text: "" };
   });
+}
+
+/**
+ * The manifest of a synthetic corpus: provenance "synthetic" is INSIDE the seal, the seal key is the public synthetic
+ * key, rights are not cleared and there is no agreement figure. judgeAcceptance refuses it under every key, and
+ * relabelling any field breaks the seal. There is no function here (or anywhere in the repo) that turns a synthetic
+ * corpus into a human_gold manifest.
+ */
+export function buildSyntheticManifest(corpus: readonly SyntheticDoc[]): GoldManifest {
+  const digest = (value: string) => `sha256:${createHash("sha256").update(value).digest("hex")}`;
+  return sealGoldManifest({
+    schema: GOLD_MANIFEST_SCHEMA, provenance: "synthetic",
+    labellerInstructions: { ref: "SYNTHETIC-NONE", sha256: digest("synthetic: no instructions") },
+    rights: { cleared: false, referenceId: "" },
+    strata: { definitionSha256: digest("synthetic strata"), minDocsPerStratum: GOLD_SET_REQUIREMENTS.minDocsPerStratum, language: ["en", "ko"], domain: ["legal", "finance"] },
+    documents: corpus.map((d) => ({ id: d.id, contentSha256: digest(d.text), language: d.language, domain: d.domain, gold: d.gold })),
+    agreement: null,
+  }, SYNTHETIC_SEAL_KEY);
 }
