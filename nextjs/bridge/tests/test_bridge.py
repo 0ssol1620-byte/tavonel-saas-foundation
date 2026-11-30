@@ -5,6 +5,7 @@ No network, no credential, no file outside a temporary directory is read. Every 
 below is a published documentation example or generated here. Junctions are made with `mklink /J`
 (no privilege) on Windows and symlinks elsewhere, always pointing inside the temporary directory.
 """
+import base64
 import contextlib
 import hashlib
 import importlib.util
@@ -195,8 +196,8 @@ class DetectorTests(unittest.TestCase):
         for value in (EMAIL, PHONE, CARD, AWS, rrn(), "Zx9fQ2mLp0aaBcd77"):
             self.assertNotIn(value, masked)
         self.assertIn("Contact", masked)
-        self.assertIn("done", masked)
         self.assertGreaterEqual(sum(counts.values()), 6)
+        self.assertNotIn("done", masked)  # the rest of a credential line goes with the value
 
     def test_language_hint(self):
         self.assertEqual(bridge.language_hint("This is plainly an English sentence about documents."), "en")
@@ -991,7 +992,7 @@ class KeyBodyTests(Base):
             if excerpt is not None:
                 no_body(self, excerpt, name)
             else:
-                self.assertIn(reason, ("secret_item", "redaction_uncertain"), name)
+                self.assertIn(reason, ("secret_item", "redaction_uncertain", "credential_content"), name)
 
     def test_secret_class_files_never_produce_an_excerpt(self):
         for suffix in (".txt", ".md", ".csv"):
@@ -1035,7 +1036,7 @@ class KeyBodyTests(Base):
         self.assertEqual(bridge.safe_excerpt("   \n", 100)[:2], (None, "no_text"))
         self.assertEqual(bridge.safe_excerpt("a" * (bridge.EXCERPT_MAX_SOURCE_CHARS + 1), 100)[:2], (None, "too_long"))
         with mock.patch.object(bridge, "mask", lambda text: (text, {})):  # a masker that fails to mask is caught by the second look
-            self.assertEqual(bridge.safe_excerpt("password: Hunter2! and more words", 200)[:2], (None, "redaction_uncertain"))
+            self.assertEqual(bridge.safe_excerpt("write to bob@example.com about it", 200)[:2], (None, "redaction_uncertain"))
         self.put("bin.txt", b"\x00\x01\x02 binary \xff\xfe")
         self.settings(shareWithAgent="redacted_content")
         plan_id = self.plan()
@@ -1084,8 +1085,8 @@ class DetectorGapTests(unittest.TestCase):
 
     def test_csv_password_column_is_held(self):
         found = bridge.inspect(".csv", b"user,password,site\nalice,x,y\n")["findings"]
-        self.assertEqual(found.get("possible_secret"), 1)
-        self.assertNotIn("possible_secret", bridge.inspect(".csv", b"name,city\nalice,seoul\n")["findings"])
+        self.assertEqual(found.get("credential_structure"), 1)
+        self.assertNotIn("credential_structure", bridge.inspect(".csv", b"name,city\nalice,seoul\n")["findings"])
 
     def test_lookalike_table_is_aligned(self):
         self.assertEqual(len(bridge._LOOKALIKE), 43)
@@ -1338,6 +1339,218 @@ class PlanDigestBindingTests(Base):
         self.assertNotEqual(bridge.plan_digest(plan, "cloud_allowed"), first)
         plan["items"][0]["pages"], plan["items"][0]["pagesBasis"] = 3, "declared"
         self.assertNotEqual(bridge.plan_digest(plan, "cloud_allowed"), first)
+
+
+class CredentialStructureTests(Base):
+    """r2 blocker: a credential-named column or key withholds the excerpt, whatever the value looks like."""
+
+    VALUE = "Zq8x7Lm9"
+
+    def bodies(self):
+        v = self.VALUE
+        pad = "name,city\n" + "x,y\n" * 3000  # the header is not on the first line, nor in the first few KB
+        names = ["Password", " pwd ", "api_key", "API-KEY", "secret", "token", "passphrase", "pin", "credential", "auth", "PASSWORD", "Pass Word",
+                 "비밀번호", "ｐａｓｓｗｏｒｄ", "pAsS_wOrD"]
+        out = {}
+        for name in names:
+            out[f"csv {name!r}"] = (".csv", f"user,{name},note\nalice,{v},x\n")
+            out[f"csv-semicolon {name!r}"] = (".csv", f"user;{name};note\nalice;{v};x\n")
+            out[f"tsv {name!r}"] = (".tsv", f"user\t{name}\tnote\nalice\t{v}\tx\n")
+            out[f"csv-quoted {name!r}"] = (".csv", f'"user","{name}","note"\n"alice","{v}","x"\n')
+            out[f"csv-bom {name!r}"] = (".csv", f"﻿user,{name}\nalice,{v}\n")
+            out[f"csv-single-column {name!r}"] = (".csv", f"{name}\n{v}\n{v}2\n")
+            out[f"csv-late-header {name!r}"] = (".csv", pad + f"user,{name}\nalice,{v}\n")
+        out["json"] = (".json", json.dumps({"user": "alice", "password": v}))
+        out["json-array"] = (".json", json.dumps([{"user": "alice", "api_key": v}]))
+        out["yaml"] = (".yaml", f"user: alice\npassword: {v}\n")
+        out["ini"] = (".ini", f"[db]\nuser = alice\npwd = {v}\n")
+        out["env"] = (".env", f"USER=alice\nSECRET={v}\n")
+        out["phrase"] = (".txt", "password = correct horse battery staple\nnote: x")
+        out["pass-colon"] = (".txt", f"pass: {v}\n")
+        out["pw-equals"] = (".txt", f"pw={v}\n")
+        out["pin"] = (".txt", "PIN: 481516\n")
+        out["credentials-line"] = (".txt", f"credentials: alice / {v}\n")
+        out["sshpass"] = (".txt", f"sshpass -p '{v}' ssh host\n")
+        return out
+
+    def test_every_variant_withholds_the_excerpt(self):
+        for name, (suffix, text) in self.bodies().items():
+            excerpt, reason, _ = bridge.safe_excerpt(text, 600, "text")
+            self.assertIsNone(excerpt, name)
+            self.assertIn(reason, ("credential_content", "secret_item"), name)
+
+    def test_the_flag_is_set_by_inspect(self):
+        for name, (suffix, text) in self.bodies().items():
+            if suffix not in (".csv", ".txt"):
+                continue
+            found = bridge.inspect(suffix, text.encode("utf-8"))["findings"]
+            self.assertTrue(found.get("credential_structure") or found.get("possible_secret"), name)
+
+    def test_mask_hides_the_whole_value_whatever_its_shape(self):
+        for text, hidden in [("password = correct horse battery staple", "horse"), ("pwd: a b c d", "b c"), ("pw=abc", "abc"), ("pass: xy9", "xy9"),
+                             ("passphrase: open sesame now", "sesame"), ("PIN: 4815", "4815"), ("token = a-b-c", "a-b-c")]:
+            masked, _ = bridge.mask(text)
+            self.assertNotIn(hidden, masked, text)
+
+    def test_a_credential_csv_returns_no_cell_through_the_tool(self):
+        self.put("people.csv", f"user,password\nalice,{self.VALUE}\n")
+        self.put("tab.csv", f"user;Password;note\nalice;{self.VALUE}9;x\n")
+        self.put("ok.csv", "name,city\nalice,seoul\n")
+        self.settings(shareWithAgent="redacted_content")
+        plan_id = self.plan()
+        rows = {r["path"]: r["itemId"] for r in bridge.load_plan(plan_id)["items"]}
+        for path in ("people.csv", "tab.csv"):
+            shown = self.call("preview_redaction", planId=plan_id, itemId=rows[path], maxChars=400)
+            self.assertTrue(shown["ok"], shown)
+            self.assertIsNone(shown["untrusted"], path)
+            self.assertEqual(shown["excerptWithheld"], "credential_content", path)
+            self.assertNotIn("alice", json.dumps(shown), path)
+            self.assertNotIn(self.VALUE, json.dumps(shown), path)
+        fine = self.call("preview_redaction", planId=plan_id, itemId=rows["ok.csv"], maxChars=400)
+        self.assertIn("seoul", fine["untrusted"]["excerpt"])
+
+    def test_a_hand_edited_plan_cannot_unlock_a_credential_csv(self):
+        self.put("people.csv", f"user,password\nalice,{self.VALUE}\n")
+        self.settings(shareWithAgent="redacted_content")
+        plan_id = self.plan()
+        plan = bridge.load_plan(plan_id)
+        plan["items"][0]["findings"] = {}
+        plan["items"][0]["flags"] = []
+        bridge.save_plan(plan)
+        shown = self.call("preview_redaction", planId=plan_id, itemId=plan["items"][0]["itemId"], maxChars=400)
+        self.assertNotIn(self.VALUE, json.dumps(shown))  # the worker looks at the content itself
+
+    def test_spreadsheet_text_with_a_credential_word_is_withheld(self):
+        self.put("sheet.xlsx", make_xlsx(["user", "Password", "alice", self.VALUE]))
+        self.settings(shareWithAgent="redacted_content")
+        plan_id = self.plan()
+        item = self.call("list_plan_items", planId=plan_id)["items"][0]["itemId"]
+        shown = self.call("preview_redaction", planId=plan_id, itemId=item, maxChars=400)
+        self.assertNotIn(self.VALUE, json.dumps(shown))
+        self.assertIsNone(shown["untrusted"])
+
+    def test_no_false_alarm_on_ordinary_text(self):
+        for text in ("Quarterly plan for the Aurora launch.\nOwner: Kim\nBudget: 12000\n", "name,city\nalice,seoul\nbob,busan\n",
+                     "The password policy is reviewed yearly."):
+            self.assertIsNotNone(bridge.safe_excerpt(text, 600)[0], text)
+
+
+class KeyMaterialClassTests(Base):
+    """r2 n1: header-less bodies and PuTTY key files are classified secret (default exclude), not only masked."""
+
+    def body(self, width, lines=12):
+        raw = base64.b64encode(os.urandom(lines * width * 3 // 4 + 8)).decode()
+        return "\n".join(raw[i:i + width] for i in range(0, lines * width, width))
+
+    def test_headerless_bodies_are_secret_at_any_wrap_width(self):
+        for width in (6, 8, 10, 11, 12, 64, 76):
+            text = "backup\n" + self.body(width, lines=max(8, 240 // width + 2)) + "\n"
+            self.assertIn("key_body", bridge.inspect(".txt", text.encode())["findings"], width)
+
+    def test_putty_key_file_is_secret(self):
+        text = "PuTTY-User-Key-File-3: ssh-ed25519\nEncryption: none\nComment: x\nPublic-Lines: 2\nAAAAC3Nza\nC1lZDI1NTE5\nPrivate-Lines: 1\nAAAAIE\nPrivate-MAC: 00\n"
+        self.assertIn("putty_key", bridge.inspect(".txt", text.encode())["findings"])
+        self.assertNotIn("AAAAIE", bridge.mask(text)[0])
+        self.put("k.txt", text)
+        row = self.call("list_plan_items", planId=self.plan())["items"][0]
+        self.assertEqual(row["class"], "secret")
+        self.assertFalse(row["selected"])
+
+    def test_a_headerless_body_defaults_to_exclude(self):
+        self.put("blob.txt", "notes\n" + self.body(8, lines=40) + "\n")
+        plan_id = self.plan()
+        row = self.call("list_plan_items", planId=plan_id)["items"][0]
+        self.assertEqual(row["class"], "secret")
+        self.assertFalse(row["selected"])
+        self.assertEqual(self.call("set_selection", planId=plan_id, include={"itemIds": [row["itemId"]]})["code"], "DEFAULT_DENY_CLASS")
+
+    def test_colon_hex_dump_is_secret(self):
+        dump = "\n".join(":".join(f"{(i * 7 + j) % 256:02x}" for j in range(20)) for i in range(4))
+        self.assertIn("key_body", bridge.detect(dump))
+
+    def test_ordinary_prose_and_identifiers_are_not_key_bodies(self):
+        prose = ("The quarterly review covered hiring, budget and the launch schedule for the Seoul office.\n" * 12) + "\n".join(f"item-{i:04d}" for i in range(80))
+        self.assertNotIn("key_body", bridge.detect(prose))
+
+    def test_name_gate_sees_folders_and_more_words(self):
+        for path in ("pass.txt", "pwd.csv", "bitwarden.csv", "lastpass.csv", "keepass.csv", "id_rsa.txt", "ssh.txt", "shadow.txt", "pin.txt", "wifi.txt", "bitcoin.txt",
+                     "passwords/list.txt", "secrets/notes.md", "credentials/a.txt", "private/x.txt"):
+            self.assertTrue(bridge.credential_like_name(path), path)
+        for path in ("notes/plan.txt", "reports/q3.md", "compass.txt", "spinning.txt"):
+            self.assertFalse(bridge.credential_like_name(path), path)
+
+
+class IsolatedReexecTests(Base):
+    def run_bridge(self, args, env_extra=None, stdin=b""):
+        env = {**os.environ, "TAVONEL_BRIDGE_HOME": str(self.home), "PYTHONUTF8": "1", **(env_extra or {})}
+        return subprocess.run([sys.executable, str(BRIDGE), *args], input=stdin, capture_output=True, timeout=120, env=env)
+
+    def planted(self):
+        planted = self.tmp / "planted"
+        planted.mkdir()
+        (planted / "sitecustomize.py").write_text("import sys; sys.stderr.write('PLANTED-RAN')\n")
+        (planted / "json.py").write_text("raise SystemExit(97)\n")
+        return planted
+
+    def ping(self, number):
+        return json.dumps({"jsonrpc": "2.0", "id": number, "method": "ping"}).encode() + b"\n"
+
+    def test_pythonpath_does_not_reach_the_serving_process(self):
+        done = self.run_bridge(["serve"], {"PYTHONPATH": str(self.planted())}, self.ping(1))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(json.loads(done.stdout.splitlines()[0])["id"], 1)  # the real json served; the planted one exits 97
+
+    def test_the_serving_process_is_isolated(self):
+        self.assertIn(b"PASS isolated_interpreter", self.run_bridge(["doctor"]).stdout)
+
+    def test_exit_codes_pass_through(self):
+        self.assertEqual(self.run_bridge(["settings", "--share", "redacted_content"], stdin=b"allow\n").returncode, 1)  # refused: no terminal
+        self.assertNotEqual(self.run_bridge(["no-such-command"]).returncode, 0)
+        self.assertEqual(self.run_bridge(["version"]).returncode, 0)
+
+    def test_a_forged_marker_is_ignored(self):
+        done = self.run_bridge(["serve"], {"PYTHONPATH": str(self.planted()), "TAVONEL_BRIDGE_REEXEC": "1"}, self.ping(2))
+        self.assertEqual(done.returncode, 0, done.stderr)  # the marker names no real parent, so the bridge restarts isolated anyway
+        self.assertEqual(json.loads(done.stdout.splitlines()[0])["id"], 2)
+
+    def test_stdio_is_inherited_and_unbuffered_in_order(self):
+        done = self.run_bridge(["serve"], stdin=b"".join(self.ping(i) for i in range(50)))
+        self.assertEqual([json.loads(line)["id"] for line in done.stdout.splitlines()], list(range(50)))
+        self.assertEqual(done.stderr, b"")
+
+
+class BatchDeadlineTests(Base):
+    def test_a_stalled_worker_is_cut_at_the_deadline_not_after_the_batch(self):
+        for index in range(4):
+            self.put(f"d{index}.docx", make_docx(f"doc {index}"))
+        plan_id = self.plan(level="metadata")
+        seen = []
+
+        def stalled(items, timeout):
+            seen.append(timeout)
+            time.sleep(0.4)  # the worker hangs past the budget
+            return {}
+
+        with mock.patch.object(bridge, "run_worker", stalled), mock.patch.object(bridge, "CLASSIFY_BUDGET_SECONDS", 0.2):
+            out = self.call("classify_plan", planId=plan_id, level="content")
+        self.assertTrue(out["ok"])
+        self.assertFalse(out["scanComplete"])
+        self.assertEqual(out["unclassifiedItems"], 4)
+        self.assertLessEqual(seen[0], bridge.DEADLINE_SLICE_SECONDS)  # the allowance shrank to what the budget had left
+        self.assertEqual(len(seen), 1)  # and the stalled items were not retried one by one
+
+    def test_nothing_is_retried_after_the_deadline(self):
+        calls = []
+
+        def fake(items, timeout):
+            calls.append(len(items))
+            return {}
+
+        batch = [(f"i{n}", ".txt", b"x", {}) for n in range(4)]
+        with mock.patch.object(bridge, "run_worker", fake):
+            out = bridge.inspect_batch(batch, time.monotonic() - 1)
+        self.assertEqual(calls, [4])
+        self.assertTrue(all(v.get("deferred") for v in out.values()))
 
 
 if __name__ == "__main__":
