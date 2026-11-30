@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any -- test code reads untyped JSON-RPC bodies and rows */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
 import { Crasher, ACTOR, openDb, applyUp, resetLedger } from "./compile-job-ledger-sql-testkit";

@@ -360,6 +360,29 @@ describe("token step", () => {
     expect((await exchange(fresh)).status).toBe(200);
   });
 
+  it("refuses a verifier outside 43..128 characters even when it hashes to the challenge (RFC 7636 section 4.1)", async () => {
+    const client = await registered();
+    const tooShort = "short-but-honest";
+    const challenge = createHash("sha256").update(tooShort).digest("base64url");
+    const approved = await (await decide("approve", authParams(client.client_id, challenge), { allowRequest: true })).json() as any;
+    const code = new URL(approved.redirectTo).searchParams.get("code");
+    const response = await exchange({ client, verifier: tooShort, code });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ error: "invalid_grant" });
+  });
+
+  it("opens a code only under the workflow code purpose (the same claims sealed for another purpose are no code)", async () => {
+    const g = await grant();
+    const { unsealClaims } = await import("./sealed-claims");
+    const claims = unsealClaims("workflow-code", g.code!.slice("tvwfl_code_".length), KEY);
+    expect(claims).not.toBeNull();
+    const elsewhere = `tvwfl_code_${sealClaims("client", claims as Record<string, unknown>, KEY)}`;
+    const response = await exchange({ ...g, code: elsewhere });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ error: "invalid_grant" });
+    expect((await exchange(g)).status).toBe(200);
+  });
+
   it("verifies PKCE S256 (wrong verifier, the challenge itself, a short one, none) and does not burn the code on a failed attempt", async () => {
     const g = await grant();
     for (const verifier of [pkce().verifier, g.challenge, "short", ""]) {
