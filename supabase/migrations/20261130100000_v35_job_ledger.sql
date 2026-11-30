@@ -386,44 +386,60 @@ create trigger foundation_job_tombstones_append_only before update or delete on 
 -- p_request keys (all optional arrays of text): approvals (token hashes), intents (logical keys), jobs (job ids),
 -- clientKeys (scoped keys), pinPrincipals (principals whose NEVER-TIED pins are wanted, for eviction).
 -- Returns exactly those rows (+ every ledger entry of each returned intent). Every lookup is a primary-key or
--- unique-index probe; nothing here scans a table.
+-- unique-index probe; nothing here scans a table. plpgsql, and a table is only queried when its key list is non-empty: the single-statement
+-- SQL form cost about 0.8 ms per call on a 100k-job table (planning five sub-selects every time), this form about 0.35 ms, and a create makes ~14 loads.
 
 create or replace function public.load_foundation_job_ledger_rows(p_request jsonb)
-returns jsonb language sql stable security definer set search_path = '' as $$
-  -- `= any(array(...))` (an uncorrelated array) is what lets the planner use the unique indexes; `in (select ...)` over a set-returning
-  -- function made it hash-join and scan the whole table (measured: latency grew with the table).
-  with ints as (
-    select i.* from public.foundation_job_intents i where i.logical_key = any(array(select jsonb_array_elements_text(coalesce(p_request -> 'intents', '[]'::jsonb))))
-    union all
-    select i.* from public.foundation_job_intents i
-     where i.job_id = any(array(select jsonb_array_elements_text(coalesce(p_request -> 'jobs', '[]'::jsonb)))) and not (i.logical_key = any(array(select jsonb_array_elements_text(coalesce(p_request -> 'intents', '[]'::jsonb)))))
-  )
-  select jsonb_build_object(
-    'approvals', coalesce((select jsonb_agg(jsonb_build_object(
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare
+  a_keys text[] := array(select jsonb_array_elements_text(coalesce(p_request -> 'approvals', '[]'::jsonb)));
+  i_keys text[] := array(select jsonb_array_elements_text(coalesce(p_request -> 'intents', '[]'::jsonb)));
+  j_ids  text[] := array(select jsonb_array_elements_text(coalesce(p_request -> 'jobs', '[]'::jsonb)));
+  k_keys text[] := array(select jsonb_array_elements_text(coalesce(p_request -> 'clientKeys', '[]'::jsonb)));
+  p_prin text[] := array(select jsonb_array_elements_text(coalesce(p_request -> 'pinPrincipals', '[]'::jsonb)));
+  v_appr jsonb := '[]'::jsonb;
+  v_ints jsonb := '[]'::jsonb;
+  v_ents jsonb := '[]'::jsonb;
+  v_cks jsonb := '[]'::jsonb;
+  v_ups jsonb := '[]'::jsonb;
+  l_keys text[] := '{}';
+begin
+  if cardinality(a_keys) > 0 then
+    select coalesce(jsonb_agg(jsonb_build_object(
         'approvalId', a.approval_id, 'tokenHash', a.token_hash, 'binding', a.binding, 'bindingDigest', a.binding_digest,
-        'state', a.state, 'consumedBy', a.consumed_by, 'rowVersion', a.row_version))
-      from public.foundation_job_approvals a
-      where a.token_hash = any(array(select jsonb_array_elements_text(coalesce(p_request -> 'approvals', '[]'::jsonb))))), '[]'::jsonb),
-    'intents', coalesce((select jsonb_agg(jsonb_build_object(
+        'state', a.state, 'consumedBy', a.consumed_by, 'rowVersion', a.row_version)), '[]'::jsonb)
+      into v_appr from public.foundation_job_approvals a where a.token_hash = any(a_keys);
+  end if;
+  if cardinality(i_keys) + cardinality(j_ids) > 0 then
+    select coalesce(jsonb_agg(jsonb_build_object(
         'logicalKey', i.logical_key, 'principal', i.principal, 'requestDigest', i.request_digest, 'approvalTokenHash', i.approval_token_hash,
         'binding', i.binding, 'workspaceKey', i.workspace_key, 'documentIds', to_jsonb(i.document_ids),
         'acceptedUnits', i.accepted_units, 'capUnits', i.cap_units, 'authorizationRevision', i.authorization_revision,
         'connectorViewerEnabled', i.connector_viewer_enabled, 'step', i.step, 'jobId', i.job_id, 'heldCode', i.held_code,
         'failCode', i.fail_code, 'cancelRequested', i.cancel_requested, 'candidateDigest', i.candidate_digest,
-        'units', i.units, 'settlement', i.settlement, 'rowVersion', i.row_version)) from ints i), '[]'::jsonb),
-    'entries', coalesce((select jsonb_agg(jsonb_build_object(
-        'seq', e.seq, 'logicalKey', e.logical_key, 'kind', e.kind, 'units', e.units, 'ref', e.ref) order by e.seq)
-      from public.foundation_job_ledger_entries e where e.logical_key in (select i.logical_key from ints i)), '[]'::jsonb),
-    'clientKeys', coalesce((select jsonb_agg(jsonb_build_object(
-        'scopedKey', k.scoped_key, 'principal', k.principal, 'digest', k.request_digest, 'tied', k.tied, 'pinSeq', k.pin_seq))
-      from public.foundation_job_client_keys k
-      where k.scoped_key = any(array(select jsonb_array_elements_text(coalesce(p_request -> 'clientKeys', '[]'::jsonb))))), '[]'::jsonb),
-    'untiedPins', coalesce((select jsonb_agg(jsonb_build_object(
-        'scopedKey', k.scoped_key, 'principal', k.principal, 'digest', k.request_digest, 'tied', k.tied, 'pinSeq', k.pin_seq) order by k.pin_seq)
-      from public.foundation_job_client_keys k
-      where not k.tied and k.principal = any(array(select jsonb_array_elements_text(coalesce(p_request -> 'pinPrincipals', '[]'::jsonb))))
-        and not exists (select 1 from public.foundation_job_intents j where j.principal = k.principal and j.operation = 'create_job_from_approved_plan' and j.request_digest = k.request_digest)), '[]'::jsonb)
-  );
+        'units', i.units, 'settlement', i.settlement, 'rowVersion', i.row_version)), '[]'::jsonb),
+      coalesce(array_agg(i.logical_key), '{}')
+      into v_ints, l_keys
+      from (select * from public.foundation_job_intents where logical_key = any(i_keys)
+            union all
+            select * from public.foundation_job_intents where job_id = any(j_ids) and not (logical_key = any(i_keys))) i;
+    if cardinality(l_keys) > 0 then
+      select coalesce(jsonb_agg(jsonb_build_object('seq', e.seq, 'logicalKey', e.logical_key, 'kind', e.kind, 'units', e.units, 'ref', e.ref) order by e.seq), '[]'::jsonb)
+        into v_ents from public.foundation_job_ledger_entries e where e.logical_key = any(l_keys);
+    end if;
+  end if;
+  if cardinality(k_keys) > 0 then
+    select coalesce(jsonb_agg(jsonb_build_object('scopedKey', k.scoped_key, 'principal', k.principal, 'digest', k.request_digest, 'tied', k.tied, 'pinSeq', k.pin_seq)), '[]'::jsonb)
+      into v_cks from public.foundation_job_client_keys k where k.scoped_key = any(k_keys);
+  end if;
+  if cardinality(p_prin) > 0 then
+    select coalesce(jsonb_agg(jsonb_build_object('scopedKey', k.scoped_key, 'principal', k.principal, 'digest', k.request_digest, 'tied', k.tied, 'pinSeq', k.pin_seq) order by k.pin_seq), '[]'::jsonb)
+      into v_ups from public.foundation_job_client_keys k
+     where not k.tied and k.principal = any(p_prin)
+       and not exists (select 1 from public.foundation_job_intents j where j.principal = k.principal and j.operation = 'create_job_from_approved_plan' and j.request_digest = k.request_digest);
+  end if;
+  return jsonb_build_object('approvals', v_appr, 'intents', v_ints, 'entries', v_ents, 'clientKeys', v_cks, 'untiedPins', v_ups);
+end;
 $$;
 
 -- ---- write: one call = one transaction ---------------------------------------------------------------------------

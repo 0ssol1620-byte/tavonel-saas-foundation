@@ -141,3 +141,81 @@ describe("the scale harness itself (always on, tiny)", () => {
     } finally { await db.close(); }
   });
 });
+
+/*
+  V35_SCALE=realpg-conc: the same controller calls with V35_SCALE_CONNS (default 16) connections at once, each doing V35_SCALE_CREATES_PER_CONN creates
+  and three status polls after each, against ONE person's table of N jobs (the independent re-review's condition C). Also measures the transport floor on
+  the same sessions: V35_SCALE_FLOOR_CALLS sequential `select 1` per create, so the part of the create latency that is only round trips through the
+  psql sessions of this harness (about 18 per create) can be told apart from the ledger's own cost.
+*/
+describe.skipIf(MODE !== "realpg-conc" || !process.env.V35_LOCAL_PG_URL)("scale with concurrent connections on a throwaway local PostgreSQL (V35_SCALE=realpg-conc)", () => {
+  const CONNS = Number(process.env.V35_SCALE_CONNS ?? 16);
+  const PER_CONN = Number(process.env.V35_SCALE_CREATES_PER_CONN ?? 40);
+  const REPS = Number(process.env.V35_SCALE_REPS ?? 3);
+  const FLOOR_CALLS = Number(process.env.V35_SCALE_FLOOR_CALLS ?? 18);
+  for (const n of SIZES) {
+    it(`${n} jobs, ${CONNS} connections`, async () => {
+      const scratch = await openScratchDatabase(process.env.V35_LOCAL_PG_URL!);
+      try {
+        const admin = scratch.open();
+        await admin.exec(ROLES_SQL);
+        await applyUp(admin);
+        await seedJobs(admin, n);
+        let counter = 0;
+        const clients = Array.from({ length: CONNS }, (_, id) => {
+          const session = scratch.open(["set role service_role"]);
+          const fake = new FakeStore();
+          (fake as unknown as { nextId: number }).nextId = (id + 1) * 10_000_000;
+          const crasher = new Crasher();
+          const controller = createJobAuthority({ ledger: createSqlLedger(sqlRpc(session), { backoffMs: () => Math.random() * 4 }), store: syntheticStore(fake, fake.port(crasher)) as never, authority: new FakeAuthority().port(crasher), now: () => 1_000_000 });
+          const seeder = createSqlLedger(sqlRpc(session));
+          return { session, controller, seeder };
+        });
+        const create = async (c: (typeof clients)[number]) => {
+          const k = ++counter;
+          const docs = [doc(300_000 + k)];
+          const bound = bindApproval({ plan: { planDigest: `sha256:${"a".repeat(64)}`, quotedUnits: 40, destination: "world:cand-1", workspaceKey: WS, documentIds: docs, state: "AWAITING_APPROVAL" },
+            session: { actorUserId: ACTOR, policyEpoch: 7, nowMs: 1_000_000 }, decision: { granted: true, costCapUnits: 60, ttlMs: 600_000 } });
+          if (!bound.ok) throw new Error(bound.code);
+          const issued = issueApproval(bound.binding, (size) => createHash("sha256").update(`conc:${n}:${k}`).digest().subarray(0, size));
+          await storeApproval(c.seeder, issued.record);
+          const request: CreateJobRequest = { principal: ACTOR, clientKey: `conc-key-${String(k).padStart(12, "0")}`, approvalToken: issued.token, presented: bound.binding, documentIds: docs,
+            acceptedUnits: 40, authorizationRevision: 3, connectorViewerEnabled: false };
+          const started = performance.now();
+          const envelope = await c.controller.createJobFromApprovedPlan(request);
+          const ms = performance.now() - started;
+          expect(envelope.code).toBe("OK");
+          return ms;
+        };
+        for (let rep = 0; rep < REPS; rep += 1) {
+          const creates: number[] = []; const statuses: number[] = []; const floor: number[] = [];
+          const cpu0 = process.cpuUsage();
+          const started = performance.now();
+          await Promise.all(clients.map(async (c, i) => {
+            for (let k = 0; k < PER_CONN; k += 1) {
+              creates.push(await create(c));
+              for (let j = 0; j < 3; j += 1) {
+                const at = 1 + Math.floor(((k * 3 + j + i * 101) * 7919 % 4000) / 4000 * n);
+                const t = performance.now();
+                const status = await c.controller.readJobStatus({ principal: ACTOR, jobId: seedJobId(at) });
+                statuses.push(performance.now() - t);
+                expect(status.code).toBe("OK");
+              }
+            }
+          }));
+          const wall = (performance.now() - started) / 1000;
+          const cpu = process.cpuUsage(cpu0); // this process only (the controller + adapter JS and the pipes to the psql children), not postgres or psql
+          // the floor: the same number of trivial round trips per "create", same sessions, same concurrency
+          const t1 = performance.now();
+          await Promise.all(clients.map(async (c) => {
+            for (let k = 0; k < PER_CONN; k += 1) { const t = performance.now(); for (let j = 0; j < FLOOR_CALLS; j += 1) await c.session.query("select 1 as one"); floor.push(performance.now() - t); }
+          }));
+          const row = { event: "w35-08b-scale-conc", jobs: n, connections: CONNS, rep, create: summarize(creates), status: summarize(statuses), floor_18_selects: summarize(floor), creates_per_s: +(creates.length / wall).toFixed(1), node_cpu_ms_per_create_incl_3_status: +(((cpu.user + cpu.system) / 1000) / creates.length).toFixed(2), floor_wall_s: +((performance.now() - t1) / 1000).toFixed(1) };
+          console.log(JSON.stringify(row));
+          if (OUT) writeFileSync(OUT, `${JSON.stringify(row)}\n`, { flag: "a" });
+        }
+        await Promise.all(clients.map((c) => c.session.close()));
+      } finally { await scratch.drop(); }
+    });
+  }
+});

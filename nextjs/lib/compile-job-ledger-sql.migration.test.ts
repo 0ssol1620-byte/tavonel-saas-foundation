@@ -368,8 +368,11 @@ describe("the apply function locks every row it was told was read, before any wr
     }
     // the planner can use a unique index for `= any(<uncorrelated array>)`; `in (select <set-returning function>)` made it hash-join and scan the table
     expect(body).not.toMatch(/\bin\s*\(\s*select\s+jsonb_array_elements_text/);
-    expect(body.match(/= any\(array\(select jsonb_array_elements_text\(/g)).toHaveLength(6);
-    expect(body.match(/p_request -> '(approvals|intents|jobs|clientKeys|pinPrincipals)'/g)).toHaveLength(6); // one probe list per key kind (intents twice: by key, and by job minus those by key), nothing else is read
+    // the key lists come from the request and nowhere else: five kinds, each read once; every probe is `= any(<those lists>)` (intents twice: by key, and by job minus those by key)
+    expect(body.match(/jsonb_array_elements_text\(coalesce\(p_request -> '(approvals|intents|jobs|clientKeys|pinPrincipals)'/g)).toHaveLength(5);
+    expect(body.match(/= any\((a_keys|i_keys|j_ids|k_keys|p_prin|l_keys)\)/g)).toHaveLength(7);
+    // and a table is only queried when its list is not empty
+    expect(body.match(/if cardinality\(\w+\)( \+ cardinality\(\w+\))? > 0 then/g)).toHaveLength(5);
   });
 });
 
