@@ -43,7 +43,10 @@ async function measure(label: string, n: number, admin: Sql, caller: Sql) {
     async load(r) { counts.loads += 1; const rows = await inner.load(r); counts.rowsLoaded += rows.approvals.length + rows.intents.length + rows.entries.length + rows.clientKeys.length + rows.untiedPins.length; return rows; },
     async apply(reads, diff) { counts.applies += 1; return inner.apply(reads, diff); },
   };
-  const ledger = createSqlLedger(rpc, { backoffMs: () => 0 });
+  const sqlLedger = createSqlLedger(rpc, { backoffMs: () => 0 });
+  // V35_SCALE_TRACE=1: print, for the first create, the loads and applies each ledger transaction cost (the round trips a create is made of)
+  const trace: string[] = [];
+  const ledger: typeof sqlLedger = process.env.V35_SCALE_TRACE ? { transact: async (fn) => { const l = counts.loads, w = counts.applies; const out = await sqlLedger.transact(fn); trace.push(`${counts.loads - l}L ${counts.applies - w}A ${fn.toString().replace(/s+/g, " ").slice(0, 70)}`); return out; } } : sqlLedger;
   const controller = createJobAuthority({ ledger, store: store as never, authority: authority.port(crasher), now: () => 1_000_000 });
 
   // status polls of existing jobs, spread over the whole range
@@ -83,6 +86,7 @@ async function measure(label: string, n: number, admin: Sql, caller: Sql) {
   void appliesBefore; void loadsBefore; void rowsBefore;
   const sizes = (await admin.query<{ intents: number; table_mb: number; total_mb: number }>(
     "select (select count(*) from public.foundation_job_intents)::int as intents, (pg_relation_size('public.foundation_job_intents') / 1048576.0)::numeric(10,1)::float8 as table_mb, (pg_total_relation_size('public.foundation_job_intents') / 1048576.0)::numeric(10,1)::float8 as total_mb")).rows[0]!;
+  if (process.env.V35_SCALE_TRACE) console.log(JSON.stringify({ event: "w35-08b-scale-trace", transactions: trace.slice(-30) }));
   const result = { event: "w35-08b-scale", engine: label, jobs: n, status: { ...summarize(statusMs), ...statusCost }, create: { ...summarize(createMs), loads_per_call: measuredLoads / CREATE_SAMPLES, rows_per_call: measuredRows / CREATE_SAMPLES },
     intents_table: sizes };
   console.log(JSON.stringify(result));
