@@ -156,7 +156,7 @@ describe("a principal sees only what that principal can read", () => {
     expect(view.exactGroups).toEqual([]);
     expect(view.classifications.map((c) => c.documentKey)).toEqual(["doc-a", "doc-c"]);
     // doc-a/doc-c near pair stays (both readable); doc-c/doc-d is dropped with its score
-    expect(view.nearDuplicates.concat(view.revisions).map((s) => [s.documentId, s.relatedDocumentId])).toEqual([["doc-a", "doc-c"]]);
+    expect([...view.nearDuplicates, ...view.revisions].map((s) => [s.documentId, s.relatedDocumentId])).toEqual([["doc-a", "doc-c"]]);
   });
 
   it("the group is shown, member by member with their own rights, to a principal who can read both", async () => {

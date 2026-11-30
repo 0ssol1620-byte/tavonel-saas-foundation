@@ -66,7 +66,7 @@ describe("evaluateClassification (hand-computed)", () => {
   });
 
   it("a caller-supplied critical predicate narrows what counts", () => {
-    const narrowed = evaluateClassification(DOCS, PREDS, { isCritical: (gold, predicted) => gold.includes("B") && predicted.includes("A") });
+    const narrowed = evaluateClassification(DOCS, PREDS, { isCritical: (gold, predicted) => gold.length === 1 && gold[0] === "B" && predicted.includes("A") });
     expect(narrowed.criticalWrong).toEqual({ count: 1, documentIds: ["d6"] });
   });
 
