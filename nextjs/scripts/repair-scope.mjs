@@ -3709,6 +3709,9 @@ export const AFFECTED_GROUPS = Object.freeze([
   // Source agent: the six exact paths above select two direct suites only; no browser, database, worker or build lane.
   affectedGroup('source-agent', new RegExp(`^nextjs/(?:${exactPathAlternation(SOURCE_AGENT_AFFECTED_PATHS)})$`),
     { unitFiles: SOURCE_AGENT_AFFECTED_UNIT_FILES }),
+  // Connect bridge local engine (WO-CN-03): the one Python file and its Python suite. No Vitest, browser, database, worker or build lane;
+  // the suite is stdlib unittest (py -3.13 -m unittest discover -s nextjs/bridge/tests). Product code, so never nativeReuse.
+  affectedGroup('connect-bridge', /^nextjs\/bridge\/(?:tavonel-bridge\.py|tests\/test_bridge\.py)$/, { unitFiles: [] }),
   // Connector sync progress: the four exact paths above select two direct suites only; no browser, database, worker or build lane.
   affectedGroup('connector-progress', new RegExp(`^nextjs/(?:${exactPathAlternation(CONNECTOR_PROGRESS_AFFECTED_PATHS)})$`),
     { unitFiles: CONNECTOR_PROGRESS_AFFECTED_UNIT_FILES }),
