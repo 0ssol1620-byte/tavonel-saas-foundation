@@ -3694,6 +3694,12 @@ export const AFFECTED_GROUPS = Object.freeze([
   // lane (brand:verify runs in `pnpm check`). Product UI, so never nativeReuse.
   affectedGroup('brand-mark', /^nextjs\/(?:app\/(?:apple-icon\.tsx|manifest\.ts)|components\/logomark\.tsx|lib\/(?:brand-mark\.json|brand-marks\.test\.ts|og-card\.tsx)|public\/(?:favicon\.ico|icon\.svg|brand\/(?:blueprint-v34(?:-(?:32|192|512)\.png|\.ico|\.svg)|locus-v2(?:-32\.png|\.ico|\.svg)))|scripts\/build-brand-assets\.mjs)$/,
     { unitFiles: ['lib/brand-marks.test.ts', 'lib/og-card-frame.test.ts', 'lib/v34/retained-shell.test.ts'] }),
+  // WO-EXP-A0/A1 (the staged customer journey): scene data, the nine-word vocabulary and its retired-word list, the pure rail deriver
+  // (real job, World and plan facts -> per-scene state) and the three suites that hold them: the label and copy guards, the deriver
+  // tables and invariants (including agreement with compile-stage-view over all 13 compile states), and the drift scan that pins the
+  // 22 known places of older stage vocabulary. Unit-only: no browser, database, worker or build lane. Product UI, so never nativeReuse.
+  affectedGroup('journey-scenes', /^nextjs\/lib\/journey\/(?:index|scenes|vocabulary|rail-state|drift-scan)(?:\.test)?\.ts$/,
+    { unitFiles: ['lib/journey/vocabulary.test.ts', 'lib/journey/rail-state.test.ts', 'lib/journey/drift-scan.test.ts'] }),
   affectedGroup('file-intake', /^nextjs\/(?:lib\/workspace-intake(?:\.test)?\.ts|e2e\/upload-entry\.spec\.ts)$/,
     { unitFiles: ['lib/workspace-intake.test.ts'], browserFiles: ['e2e/upload-entry.spec.ts'] }),
   // Ordinary Home landing: the thirty exact paths above select ten direct suites and one browser suite, which runs only in
