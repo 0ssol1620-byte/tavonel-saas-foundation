@@ -3744,7 +3744,7 @@ export const AFFECTED_GROUPS = Object.freeze([
   // the eight deletion and lifecycle suites that read them; unit-only here because the migration's pgTAP file is selected by the database
   // change itself (supabase/tests/source_deletion_inventory_batches.sql) and there is no browser, worker or build lane. Never nativeReuse:
   // customer deletion is a stop-the-line surface.
-  affectedGroup('source-deletion-batched', /^nextjs\/(?:app\/api\/(?:documents\/\[id\]\/lifecycle|internal\/deletions\/(?:attest|run))\/route\.ts|lib\/source-deletion-(?:inventory(?:-batched|-batches-store|-pages-r2|-r2|-store)?|sweeper)(?:\.test)?\.ts)$/,
+  affectedGroup('source-deletion-batched', /^nextjs\/(?:app\/api\/(?:documents\/\[id\]\/lifecycle|internal\/deletions\/(?:attest|run))\/route\.ts|lib\/source-deletion-(?:inventory(?:-batched|-batches-store|-pages-r2|-r2|-store)?|sweeper)(?:\.test)?\.ts|customer-source-lifecycle-route\.test\.ts)$/,
     { unitFiles: ['lib/source-deletion-inventory-batched.test.ts', 'lib/source-deletion-inventory-batches-store.test.ts', 'lib/source-deletion-inventory.test.ts', 'lib/source-deletion-sweeper.test.ts', 'lib/source-deletion-store.test.ts', 'lib/source-deletion-route.test.ts', 'lib/customer-source-lifecycle-route.test.ts', 'lib/customer-source-lifecycle.test.ts'] }),
   // Preflight report: the two exact paths above select the one direct suite only; no browser, database, worker or build lane.
   affectedGroup('preflight-report', new RegExp(`^nextjs/(?:${exactPathAlternation(PREFLIGHT_REPORT_AFFECTED_PATHS)})$`),
