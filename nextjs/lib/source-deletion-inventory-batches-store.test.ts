@@ -12,7 +12,7 @@ import {
 
 const sha = (character: string) => `sha256:${character.repeat(64)}`;
 const batch: SourceDeletionInventoryBatch = {
-  deletionId: sha("a"), batchIndex: 0,
+  deletionId: sha("a"), generation: 0, batchIndex: 0,
   objects: [{ key: "quarantine/pilot-acme01/doc/source", sizeBytes: 5, sha256: sha("c") }],
   listingSha256: sha("d"), prevChainSha256: null, chainSha256: sha("e"),
   nextCursor: { scan: 0, after: "quarantine/pilot-acme01/doc/source" },
@@ -26,21 +26,25 @@ beforeEach(() => {
 describe("batched inventory store (WO-LI-3)", () => {
   it("reads progress and refuses a shape that would let a worker resume from nowhere", async () => {
     request.mockResolvedValueOnce(Response.json({
+      generation: 0, notBefore: null, exhausted: false,
       batchCount: 0, objectCount: 0, totalBytes: 0, chainSha256: null, nextCursor: null, attested: false }));
     await expect(readSourceDeletionInventoryProgress(sha("a"))).resolves.toEqual({
-      ok: true, progress: { batchCount: 0, objectCount: 0, totalBytes: 0, chainSha256: null, nextCursor: null, attested: false } });
+      ok: true, progress: { generation: 0, notBefore: null, exhausted: false, batchCount: 0, objectCount: 0, totalBytes: 0, chainSha256: null, nextCursor: null, attested: false } });
 
     request.mockResolvedValueOnce(Response.json({
+      generation: 1, notBefore: "2026-11-30T12:10:00Z", exhausted: false,
       batchCount: 2, objectCount: 40, totalBytes: 100, chainSha256: sha("e"), nextCursor: { scan: 1, after: "k" }, attested: false }));
     await expect(readSourceDeletionInventoryProgress(sha("a"))).resolves.toMatchObject({
       ok: true, progress: { batchCount: 2, nextCursor: { scan: 1, after: "k" } } });
 
     // Batches recorded but no cursor, or a cursor with no batches: unreadable, never guessed.
     request.mockResolvedValueOnce(Response.json({
+      generation: 0, notBefore: null, exhausted: false,
       batchCount: 2, objectCount: 40, totalBytes: 100, chainSha256: sha("e"), nextCursor: null, attested: false }));
     await expect(readSourceDeletionInventoryProgress(sha("a")))
       .resolves.toEqual({ ok: false, code: "SOURCE_INVENTORY_PROGRESS_INVALID" });
     request.mockResolvedValueOnce(Response.json({
+      generation: 0, notBefore: null, exhausted: false,
       batchCount: 0, objectCount: 0, totalBytes: 0, chainSha256: null, nextCursor: { scan: 0, after: null }, attested: false }));
     await expect(readSourceDeletionInventoryProgress(sha("a")))
       .resolves.toEqual({ ok: false, code: "SOURCE_INVENTORY_PROGRESS_INVALID" });
@@ -53,7 +57,7 @@ describe("batched inventory store (WO-LI-3)", () => {
     await expect(recordSourceDeletionInventoryBatch(batch)).resolves.toEqual({ ok: true, status: "recorded" });
     expect(request.mock.calls[0]![1]).toBe("/rest/v1/rpc/record_source_deletion_inventory_batch");
     expect(JSON.parse(request.mock.calls[0]![2].body)).toMatchObject({
-      p_deletion_id: sha("a"), p_batch_index: 0, p_prev_chain_sha256: null, p_chain_sha256: sha("e"),
+      p_deletion_id: sha("a"), p_generation: 0, p_batch_index: 0, p_prev_chain_sha256: null, p_chain_sha256: sha("e"),
       p_objects: [{ key: "quarantine/pilot-acme01/doc/source", sha256: sha("c"), sizeBytes: 5 }] });
 
     request.mockResolvedValueOnce(Response.json({ status: "replayed", batchIndex: 0, objectCount: 1 }));
@@ -81,18 +85,18 @@ describe("batched inventory store (WO-LI-3)", () => {
   it("seals with the full counts and accepts a count past the single attestation's 512", async () => {
     request.mockResolvedValueOnce(Response.json({ status: "recorded", manifestSha256: sha("9"), artifactCount: 555 }));
     await expect(finalizeSourceDeletionInventoryBatches({
-      deletionId: sha("a"), batchCount: 18, objectCount: 555, chainSha256: sha("e"), worldObjectKeys: [] }))
+      deletionId: sha("a"), generation: 0, batchCount: 18, objectCount: 555, chainSha256: sha("e"), worldObjectKeys: [] }))
       .resolves.toEqual({ ok: true, attestation: { status: "recorded", manifestSha256: sha("9"), artifactCount: 555 } });
     expect(request.mock.calls[0]![1]).toBe("/rest/v1/rpc/finalize_source_deletion_inventory_batches");
     expect(JSON.parse(request.mock.calls[0]![2].body)).toEqual({
-      p_deletion_id: sha("a"), p_batch_count: 18, p_object_count: 555, p_chain_sha256: sha("e"), p_world_object_keys: [] });
+      p_deletion_id: sha("a"), p_generation: 0, p_batch_count: 18, p_object_count: 555, p_chain_sha256: sha("e"), p_world_object_keys: [] });
 
     request.mockResolvedValueOnce(Response.json({ status: "recorded", manifestSha256: sha("9"), artifactCount: 20001 }));
     await expect(finalizeSourceDeletionInventoryBatches({
-      deletionId: sha("a"), batchCount: 1, objectCount: 5, chainSha256: sha("e"), worldObjectKeys: [] }))
+      deletionId: sha("a"), generation: 0, batchCount: 1, objectCount: 5, chainSha256: sha("e"), worldObjectKeys: [] }))
       .resolves.toEqual({ ok: false, code: "SOURCE_INVENTORY_ATTESTATION_INVALID" });
     await expect(finalizeSourceDeletionInventoryBatches({
-      deletionId: sha("a"), batchCount: 0, objectCount: 5, chainSha256: sha("e"), worldObjectKeys: [] }))
+      deletionId: sha("a"), generation: 0, batchCount: 0, objectCount: 5, chainSha256: sha("e"), worldObjectKeys: [] }))
       .resolves.toEqual({ ok: false, code: "SOURCE_INVENTORY_ATTESTATION_INVALID" });
   });
 });
@@ -109,9 +113,9 @@ describe("batched inventory migration (WO-LI-3)", () => {
   });
 
   it("writes only through service-role-only security-definer functions", () => {
-    expect(sql).toMatch(/revoke all on public\.source_deletion_inventory_batches, public\.source_deletion_inventory_batch_objects\s+from public, anon, authenticated, service_role/);
-    expect(sql).toMatch(/grant select on public\.source_deletion_inventory_batches, public\.source_deletion_inventory_batch_objects\s+to service_role/);
-    expect(sql.match(/security definer\s+set search_path = ''/g)?.length).toBe(4);
+    expect(sql).toMatch(/revoke all on public\.source_deletion_inventory_scans,\s+public\.source_deletion_inventory_batches,\s+public\.source_deletion_inventory_batch_objects\s+from public, anon, authenticated, service_role/);
+    expect(sql).toMatch(/grant select on public\.source_deletion_inventory_scans,\s+public\.source_deletion_inventory_batches,\s+public\.source_deletion_inventory_batch_objects\s+to service_role/);
+    expect(sql.match(/security definer\s+set search_path = ''/g)?.length).toBe(6);
     expect(sql).toMatch(/revoke all on function public\.source_deletion_inventory_batch_gate\(text\)/);
     expect(sql).toMatch(/grant execute on function[^;]+to service_role/);
     expect(sql).not.toMatch(/grant execute on function public\.source_deletion_inventory_batch_gate/);
@@ -134,6 +138,32 @@ describe("batched inventory migration (WO-LI-3)", () => {
     // The scope is the deletion's own document prefixes or its re-derived World keys, never a caller list.
     expect(record).toMatch(/source_deletion_affected_worlds\(v_tombstone\.deletion_id\)/);
     expect(record).not.toMatch(/\blike\s+'(quarantine|immutable)/);
+  });
+
+  it("keeps the current attestation's quiescence predicate, including an open artifact publication", () => {
+    const latest = readFileSync("../supabase/migrations/20260930013000_compile_artifact_provenance.sql", "utf8")
+      .replace(/\r\n/g, "\n");
+    const flat = (text: string) => text.replace(/\s+/g, " ");
+    // The block the current attestation refuses on, taken from the latest definition, verbatim.
+    const attest = latest.slice(latest.indexOf("create or replace function public.attest_source_deletion_inventory"));
+    const predicate = attest.match(/if exists \(\n\s+select 1 from public\.foundation_compute_reservations r[\s\S]+?\) then\n\s+raise exception 'SOURCE_DELETION_INVENTORY_NOT_QUIESCENT'/)![0];
+    const gate = sql.match(/create function public\.source_deletion_inventory_batch_gate[\s\S]+?\n\$\$;/)![0];
+    expect(predicate).toContain("source_deletion_publication_open(v_tombstone.workspace_key, v_document_ids)");
+    expect(flat(gate)).toContain(flat(predicate));
+  });
+
+  it("restarts under a new generation, bounded, without deleting what was recorded", () => {
+    const restart = sql.match(/create function public\.restart_source_deletion_inventory[\s\S]+?\n\$\$;/)![0];
+    expect(restart).toContain("SOURCE_DELETION_INVENTORY_ALREADY_ATTESTED");
+    expect(restart).toMatch(/v_generation = 4[\s\S]+values \(p_deletion_id, 5, p_code/);
+    expect(restart).toMatch(/make_interval\(mins => 10 \* \(v_generation \+ 1\)\)/);
+    expect(sql).not.toMatch(/\bdelete from\b/i);
+    expect(sql).not.toMatch(/\bupdate public\./i);
+    const record = sql.match(/create function public\.record_source_deletion_inventory_batch[\s\S]+?\n\$\$;/)![0];
+    expect(record).toContain("GENERATION_STALE");
+    expect(record).toContain("RESCAN_BACKOFF");
+    expect(sql.match(/create function public\.finalize_source_deletion_inventory_batches[\s\S]+?\n\$\$;/)![0])
+      .toContain("GENERATION_STALE");
   });
 
   it("enqueues for the existing purge only inside the seal, after every count and the chain match", () => {

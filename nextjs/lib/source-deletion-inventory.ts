@@ -17,6 +17,7 @@ import {
   recordSourceDeletionInventoryAttestation,
   recordSourceDeletionInventoryBatch,
   recordSourceDeletionInventoryFailure,
+  restartSourceDeletionInventory,
   type SourceDeletionInventoryCandidate,
 } from "./source-deletion-inventory-store";
 import { listFoundationSourceInventoryPage } from "./source-deletion-inventory-pages-r2";
@@ -81,6 +82,7 @@ export async function runSourceDeletionInventoryAttestation(
     readProgress: readSourceDeletionInventoryProgress,
     recordBatch: recordSourceDeletionInventoryBatch,
     finalize: finalizeSourceDeletionInventoryBatches,
+    restart: restartSourceDeletionInventory,
     ...dependencies.batched,
   };
   const failed = async (result: { code: string }) => {
@@ -90,19 +92,27 @@ export async function runSourceDeletionInventoryAttestation(
     const recorded = await recordFailure(candidate.deletionId, result.code);
     return { ok: false as const, code: result.code, processed: 0 as const, deletionId: candidate.deletionId, failureRecorded: recorded.ok };
   };
+  // A batched run that stopped at its budget is not a failure, but it must not keep first place
+  // either: the candidate order is "least recently failed first", so without this mark one large
+  // source would be inventoried to the end while every other tenant waited. The mark is the existing
+  // append-only rotation record, under a code that says what it is.
+  const rotated = async (result: Awaited<ReturnType<typeof runBatchedInventory>>) => {
+    if (result.ok && result.code === "BATCH_PROGRESS") {
+      await recordFailure(candidate.deletionId, "SOURCE_INVENTORY_BATCH_PROGRESS_ROTATED");
+    }
+    return result.ok ? result : failed(result);
+  };
   if (batchedOn) {
     const started = await batched.readProgress(candidate.deletionId);
-    if (started.ok && started.progress.batchCount > 0) {
-      const resumed = await runBatchedInventory(candidate, signer, batched);
-      return resumed.ok ? resumed : failed(resumed);
+    if (started.ok && (started.progress.batchCount > 0 || started.progress.generation > 0)) {
+      return rotated(await runBatchedInventory(candidate, signer, batched));
     }
   }
 
   const result = await attestCandidate(candidate, signer, listed, hash, attest);
   if (result.ok) return result;
   if (batchedOn && SIZE_REFUSALS.has(result.code)) {
-    const taken = await runBatchedInventory(candidate, signer, batched);
-    return taken.ok ? taken : failed(taken);
+    return rotated(await runBatchedInventory(candidate, signer, batched));
   }
   // Every failure after a candidate was chosen is recorded against that tombstone, which moves it
   // behind every other candidate: one deletion that cannot be attested no longer stalls the rest,

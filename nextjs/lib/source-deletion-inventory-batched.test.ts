@@ -20,6 +20,7 @@ import type {
   SourceDeletionInventoryBatch,
   SourceDeletionInventoryCandidate,
   SourceDeletionInventoryProgress,
+  SourceDeletionInventoryRestart,
 } from "./source-deletion-inventory-store";
 import { runSourceDeletionSweep, runSourceDeletionSweepBurst } from "./source-deletion-sweeper";
 import type { DeletionCandidate } from "./source-deletion-sweeper";
@@ -143,48 +144,75 @@ describe("paged R2 inventory (WO-LI-3)", () => {
   });
 });
 
-/** The database contract, in memory: contiguous batches, replay, conflict, scope, then one seal. */
-function fakeStore(options: { failRecordAt?: number; ownKeys?: (key: string) => boolean } = {}) {
+/** A deterministic clock: every reading is one millisecond later than the last. No real time. */
+function fakeClock(start = Date.parse("2026-11-30T12:00:00Z")) {
+  let t = start;
+  const clock = () => (t += 1);
+  return Object.assign(clock, { advance: (ms: number) => { t += ms; }, at: () => t });
+}
+
+/**
+ * The database contract, in memory: generations, contiguous batches, replay, conflict, scope, the
+ * restart backoff and exhaustion, then one seal. Rows of a superseded generation stay (evidence).
+ */
+function fakeStore(options: {
+  failRecordAt?: number;
+  ownKeys?: (key: string) => boolean;
+} = {}) {
+  const clock = fakeClock();
   const batches: SourceDeletionInventoryBatch[] = [];
-  const state = { attested: false, finalizeCalls: 0, log: [] as string[] };
+  const state = {
+    attested: false, finalizeCalls: 0, log: [] as string[],
+    generation: 0, notBefore: null as number | null, restartCalls: [] as string[],
+  };
   const own = options.ownKeys ?? ((key: string) => key.startsWith(`quarantine/${workspaceKey}/${documentId}/`)
     || key.startsWith(`immutable/${workspaceKey}/${workspaceKey}/${documentId}/`));
+  const current = () => batches.filter((batch) => batch.generation === state.generation);
   const progress = (): SourceDeletionInventoryProgress => {
-    const last = batches.at(-1);
+    const rows = current();
+    const last = rows.at(-1);
     return {
-      batchCount: batches.length,
-      objectCount: batches.reduce((sum, batch) => sum + batch.objects.length, 0),
-      totalBytes: batches.reduce((sum, batch) => sum + batch.objects.reduce((s, o) => s + o.sizeBytes, 0), 0),
+      generation: state.generation,
+      notBefore: state.notBefore === null ? null : new Date(state.notBefore).toISOString(),
+      exhausted: state.generation === 5,
+      batchCount: rows.length,
+      objectCount: rows.reduce((sum, batch) => sum + batch.objects.length, 0),
+      totalBytes: rows.reduce((sum, batch) => sum + batch.objects.reduce((s, o) => s + o.sizeBytes, 0), 0),
       chainSha256: last?.chainSha256 ?? null,
       nextCursor: last?.nextCursor ?? null,
       attested: state.attested,
     };
   };
+  const refuse = { ok: false as const, code: "SOURCE_INVENTORY_STORE_FAILED" };
   const deps = {
     readProgress: vi.fn(async () => ({ ok: true as const, progress: progress() })),
     recordBatch: vi.fn(async (batch: SourceDeletionInventoryBatch) => {
-      if (options.failRecordAt === batch.batchIndex) return { ok: false as const, code: "SOURCE_INVENTORY_STORE_FAILED" };
-      const existing = batches[batch.batchIndex];
+      if (options.failRecordAt === batch.batchIndex && batch.generation === 0) return refuse;
+      if (batch.generation !== state.generation) return refuse; // GENERATION_STALE
+      if (state.notBefore !== null && state.notBefore > clock()) return refuse; // RESCAN_BACKOFF
+      const rows = current();
+      const existing = rows[batch.batchIndex];
       if (existing) {
         return existing.chainSha256 === batch.chainSha256 && existing.listingSha256 === batch.listingSha256
           ? { ok: true as const, status: "replayed" as const }
-          : { ok: false as const, code: "SOURCE_INVENTORY_STORE_FAILED" };
+          : refuse;
       }
-      if (state.attested || batch.batchIndex !== batches.length) return { ok: false as const, code: "SOURCE_INVENTORY_STORE_FAILED" };
-      if (batch.objects.some((object) => !own(object.key))) return { ok: false as const, code: "SOURCE_INVENTORY_STORE_FAILED" };
-      const seen = new Set(batches.flatMap((b) => b.objects.map((o) => o.key)));
-      if (batch.objects.some((object) => seen.has(object.key))) return { ok: false as const, code: "SOURCE_INVENTORY_STORE_FAILED" };
-      if (batch.prevChainSha256 !== (batches.at(-1)?.chainSha256 ?? null)) return { ok: false as const, code: "SOURCE_INVENTORY_STORE_FAILED" };
+      if (state.attested || batch.batchIndex !== rows.length) return refuse;
+      if (batch.objects.some((object) => !own(object.key))) return refuse;
+      const seen = new Set(rows.flatMap((b) => b.objects.map((o) => o.key)));
+      if (batch.objects.some((object) => seen.has(object.key))) return refuse;
+      if (batch.prevChainSha256 !== (rows.at(-1)?.chainSha256 ?? null)) return refuse;
       batches.push(batch);
-      state.log.push(`batch:${batch.batchIndex}`);
+      state.log.push(`batch:${state.generation}.${batch.batchIndex}`);
       return { ok: true as const, status: "recorded" as const };
     }),
-    finalize: vi.fn(async (input: { batchCount: number; objectCount: number; chainSha256: string }) => {
+    finalize: vi.fn(async (input: { generation: number; batchCount: number; objectCount: number; chainSha256: string }) => {
       state.finalizeCalls += 1;
       state.log.push("finalize");
       const p = progress();
-      if (input.batchCount !== p.batchCount || input.objectCount !== p.objectCount || input.chainSha256 !== p.chainSha256) {
-        return { ok: false as const, code: "SOURCE_INVENTORY_STORE_FAILED" };
+      if (input.generation !== state.generation || input.batchCount !== p.batchCount
+          || input.objectCount !== p.objectCount || input.chainSha256 !== p.chainSha256) {
+        return refuse;
       }
       state.attested = true;
       return {
@@ -192,8 +220,26 @@ function fakeStore(options: { failRecordAt?: number; ownKeys?: (key: string) => 
         attestation: { status: "recorded" as const, manifestSha256: sha("manifest"), artifactCount: p.objectCount },
       };
     }),
+    restart: vi.fn(async (_deletionId: string, expected: number, code: string): Promise<SourceDeletionInventoryRestart> => {
+      state.restartCalls.push(code);
+      if (state.attested) return { ok: false, code: "SOURCE_INVENTORY_STORE_FAILED" };
+      if (expected < state.generation) {
+        return state.generation === 5
+          ? { ok: true, status: "exhausted", generation: 5, notBefore: null }
+          : { ok: true, status: "replayed", generation: state.generation, notBefore: new Date(state.notBefore!).toISOString() };
+      }
+      if (state.generation === 4 || state.generation === 5) {
+        state.generation = 5;
+        state.log.push("exhausted");
+        return { ok: true, status: "exhausted", generation: 5, notBefore: null };
+      }
+      state.generation += 1;
+      state.notBefore = clock() + 10 * state.generation * 60_000;
+      state.log.push(`restart:${state.generation}`);
+      return { ok: true, status: "restarted", generation: state.generation, notBefore: new Date(state.notBefore).toISOString() };
+    }),
   };
-  return { batches, state, deps };
+  return { batches, state, deps, clock, current };
 }
 
 const hashOk = vi.fn(async (_s: unknown, _w: string, object: { key: string; sizeBytes: number }) => ({
@@ -211,6 +257,7 @@ function runnerDeps(
     list: (env, ws, docs, worlds, cursor, limits) =>
       listFoundationSourceInventoryPage(env, ws, docs, worlds, cursor, limits, fetcher),
     hash: hashOk as unknown as BatchedInventoryDependencies["hash"],
+    now: store.clock,
     ...store.deps,
     ...extra,
   } as BatchedInventoryDependencies;
@@ -376,6 +423,111 @@ describe("batched inventory runner (WO-LI-3)", () => {
   });
 });
 
+/** A writer racing the scan: adds an object at the start of a verification pass, `times` times. */
+function racingWriter(source: Map<string, number>, base: BatchedInventoryDependencies, times: number) {
+  let mutations = 0;
+  const calls = { list: 0 };
+  const list: BatchedInventoryDependencies["list"] = async (env, ws, docs, worlds, cursor, limits) => {
+    calls.list += 1;
+    const verifying = limits !== undefined && limits.maxObjects > INVENTORY_BATCH_MAX_OBJECTS;
+    if (verifying && cursor === null && mutations < times) {
+      mutations += 1;
+      source.set(q(`late-writer-${mutations}`), 1);
+    }
+    return base.list(env, ws, docs, worlds, cursor, limits);
+  };
+  return { deps: { ...base, list }, calls };
+}
+
+describe("a refused seal restarts the scan instead of wedging (WO-LI-3)", () => {
+  const FULL = Number.MAX_SAFE_INTEGER;
+
+  it("recovers: the listing changes once, a new generation starts after its backoff and seals the full set", async () => {
+    const source = splitSource(12);
+    const store = fakeStore();
+    const base = runnerDeps(source, store, { budgetMs: FULL });
+    const { deps, calls } = racingWriter(source, base, 1);
+
+    const first = await runBatchedInventory(candidate, signer, deps);
+    expect(first).toEqual({ ok: false, code: "SOURCE_INVENTORY_CHANGED_DURING_SCAN", processed: 0 });
+    expect(store.state.restartCalls).toEqual(["SOURCE_INVENTORY_CHANGED_DURING_SCAN"]);
+    expect(store.state.generation).toBe(1);
+    expect(store.state.finalizeCalls).toBe(0);
+    const evidence = store.batches.length;
+    expect(evidence).toBeGreaterThan(0);
+
+    // Inside the backoff nothing is listed, hashed, recorded or sealed.
+    const listed = calls.list;
+    const hashed = hashOk.mock.calls.length;
+    expect(await runBatchedInventory(candidate, signer, deps))
+      .toEqual({ ok: false, code: "SOURCE_INVENTORY_RESCAN_BACKOFF", processed: 0 });
+    expect(calls.list).toBe(listed);
+    expect(hashOk.mock.calls.length).toBe(hashed);
+
+    store.clock.advance(11 * 60_000);
+    const third = await runBatchedInventory(candidate, signer, deps);
+    expect(third).toEqual({ ok: true, code: "ATTESTED", processed: 1, artifactCount: source.size, status: "recorded" });
+    // The sealed set is the full, stable listing (the late writer's object included), from generation 1.
+    expect(store.current().flatMap((batch) => batch.objects.map((object) => object.key)).sort())
+      .toEqual([...source.keys()].sort());
+    expect(store.batches.some((batch) => batch.generation === 0)).toBe(true); // old rows are kept
+    expect(store.deps.finalize).toHaveBeenCalledWith(expect.objectContaining({ generation: 1, objectCount: source.size }));
+    expect(store.state.finalizeCalls).toBe(1);
+  });
+
+  it("fails closed after four restarts: an exhausted state, no further work, a partial set is never sealed", async () => {
+    const source = splitSource(6);
+    const store = fakeStore();
+    const base = runnerDeps(source, store, { budgetMs: FULL });
+    const { deps, calls } = racingWriter(source, base, 1000);
+
+    const codes: string[] = [];
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const result = await runBatchedInventory(candidate, signer, deps);
+      expect(result.ok).toBe(false);
+      codes.push((result as { code: string }).code);
+      store.clock.advance(41 * 60_000); // past the longest backoff
+    }
+    expect(codes).toEqual([
+      "SOURCE_INVENTORY_CHANGED_DURING_SCAN", "SOURCE_INVENTORY_CHANGED_DURING_SCAN",
+      "SOURCE_INVENTORY_CHANGED_DURING_SCAN", "SOURCE_INVENTORY_CHANGED_DURING_SCAN",
+      "SOURCE_INVENTORY_RESCAN_EXHAUSTED",
+    ]);
+    expect(store.state.generation).toBe(5);
+    expect(store.state.log).toContain("exhausted");
+
+    // Exhausted is durable: later rotations do no R2 work and still never seal or purge anything.
+    const listed = calls.list;
+    expect(await runBatchedInventory(candidate, signer, deps))
+      .toEqual({ ok: false, code: "SOURCE_INVENTORY_RESCAN_EXHAUSTED", processed: 0 });
+    expect(calls.list).toBe(listed);
+    expect(store.state.finalizeCalls).toBe(0);
+    expect(store.state.attested).toBe(false);
+    expect(store.state.log.filter((entry) => entry.startsWith("restart:"))).toHaveLength(4);
+  });
+
+  it("does not restart on a store or R2 failure: only a refused seal restarts", async () => {
+    const source = splitSource(40);
+    const store = fakeStore({ failRecordAt: 1 });
+    const result = await runBatchedInventory(candidate, signer, runnerDeps(source, store, { budgetMs: FULL }));
+    expect(result).toMatchObject({ ok: false, code: "SOURCE_INVENTORY_STORE_FAILED" });
+    expect(store.state.restartCalls).toEqual([]);
+    expect(store.state.generation).toBe(0);
+  });
+
+  it("a restart that the store refuses is reported, not swallowed", async () => {
+    const source = splitSource(4);
+    const store = fakeStore();
+    const base = runnerDeps(source, store, { budgetMs: FULL });
+    const { deps } = racingWriter(source, base, 1);
+    const result = await runBatchedInventory(candidate, signer, {
+      ...deps, restart: async () => ({ ok: false, code: "SOURCE_INVENTORY_STORE_FAILED" }),
+    });
+    expect(result).toEqual({ ok: false, code: "SOURCE_INVENTORY_STORE_FAILED", processed: 0 });
+    expect(store.state.finalizeCalls).toBe(0);
+  });
+});
+
 describe("worker wiring: small sources are untouched (WO-LI-3)", () => {
   const smallObjects = [{ key: q("source"), sizeBytes: 5 }];
   const smallDeps = () => ({
@@ -412,6 +564,7 @@ describe("worker wiring: small sources are untouched (WO-LI-3)", () => {
     const batched = {
       list: vi.fn(), recordBatch: vi.fn(), finalize: vi.fn(),
       readProgress: vi.fn(async () => ({ ok: true as const, progress: {
+        generation: 0, notBefore: null, exhausted: false,
         batchCount: 0, objectCount: 0, totalBytes: 0, chainSha256: null, nextCursor: null, attested: false } })),
     };
     await expect(runSourceDeletionInventoryAttestation({ ...deps, batchedEnabled: true, batched }))
@@ -463,6 +616,52 @@ describe("worker wiring: small sources are untouched (WO-LI-3)", () => {
     expect(run).toEqual({ ok: false, code: "SOURCE_INVENTORY_STORE_FAILED", processed: 0, deletionId, failureRecorded: true });
     expect(deps.recordFailure).toHaveBeenCalledWith(deletionId, "SOURCE_INVENTORY_STORE_FAILED");
     expect(store.batches).toHaveLength(1);
+  });
+});
+
+describe("rotation and restart wiring (WO-LI-3)", () => {
+  const deps = (store: ReturnType<typeof fakeStore>, source: Map<string, number>, budgetMs: number) => ({
+    signer,
+    readCandidate: vi.fn(async () => ({ ok: true as const, candidate })),
+    list: vi.fn(async () => ({ ok: true as const, objects: [] })),
+    hash: hashOk as never,
+    attest: vi.fn(),
+    recordFailure: vi.fn(async () => ({ ok: true as const })),
+    batchedEnabled: true,
+    batched: runnerDeps(source, store, { budgetMs }),
+  });
+
+  it("a run that stops at its budget leaves first place, so one large source cannot starve the others", async () => {
+    const source = splitSource(40);
+    const store = fakeStore();
+    const d = deps(store, source, 0);
+    d.list.mockResolvedValue({ ok: false, code: "SOURCE_INVENTORY_OBJECT_LIMIT" } as never);
+    const run = await runSourceDeletionInventoryAttestation(d);
+    expect(run).toMatchObject({ ok: true, code: "BATCH_PROGRESS", processed: 0 });
+    expect(d.recordFailure).toHaveBeenCalledWith(deletionId, "SOURCE_INVENTORY_BATCH_PROGRESS_ROTATED");
+  });
+
+  it("a deletion that was restarted continues in batches even though nothing is recorded yet", async () => {
+    const source = splitSource(10);
+    const store = fakeStore();
+    const base = runnerDeps(source, store, { budgetMs: Number.MAX_SAFE_INTEGER });
+    const { deps: raced } = racingWriter(source, base, 1);
+    await runBatchedInventory(candidate, signer, raced); // restarts to generation 1
+    store.clock.advance(11 * 60_000);
+    const d = deps(store, source, Number.MAX_SAFE_INTEGER);
+    const run = await runSourceDeletionInventoryAttestation(d);
+    expect(run).toMatchObject({ ok: true, code: "ATTESTED" });
+    expect(d.list).not.toHaveBeenCalled(); // the single attestation was not retried
+  });
+
+  it("an exhausted deletion is recorded as a failure every rotation, never sealed", async () => {
+    const source = splitSource(4);
+    const store = fakeStore();
+    store.state.generation = 5;
+    const d = deps(store, source, Number.MAX_SAFE_INTEGER);
+    const run = await runSourceDeletionInventoryAttestation(d);
+    expect(run).toEqual({ ok: false, code: "SOURCE_INVENTORY_RESCAN_EXHAUSTED", processed: 0, deletionId, failureRecorded: true });
+    expect(store.state.finalizeCalls).toBe(0);
   });
 });
 

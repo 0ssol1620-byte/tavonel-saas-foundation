@@ -6,6 +6,7 @@ import {
   deletionProgress,
   inventoryCustomerSource,
   readCustomerSourceDeletionStatus,
+  readCustomerSourceInventoryState,
   readSourceLegalHoldState,
   requestCustomerSourceDeletion,
   UPLOAD_DOCUMENT_ID,
@@ -16,6 +17,7 @@ import { readExportSignerEnv } from "@/lib/export-signing";
 import { DOCUMENT_ID_PATTERN } from "@/lib/immutable-keys";
 import { FOUNDATION_R2_BUCKET, readR2SignerEnv } from "@/lib/r2-synthetic-canary";
 import { listFoundationSourceInventory } from "@/lib/source-deletion-inventory-r2";
+import { batchedInventoryEnabled } from "@/lib/source-deletion-inventory-batched";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -42,8 +44,10 @@ async function inventory(workspaceKey: string, documentId: string) {
  * covers `receiptPayload` byte for byte; an unconfigured signer answers `signature: null` and
  * names why, rather than implying a signature that does not exist.
  */
-function deletionBody(code: string, status: CustomerSourceDeletionStatus) {
+async function deletionBody(code: string, status: CustomerSourceDeletionStatus) {
   const receipt = customerDeletionReceipt(status);
+  const inventory = status.inventoryManifestSha256 === null
+    ? await readCustomerSourceInventoryState(status.workspaceKey, status.documentId) : null;
   const receiptPayload = JSON.stringify(receipt.payload);
   let signature: unknown = null;
   try {
@@ -55,9 +59,13 @@ function deletionBody(code: string, status: CustomerSourceDeletionStatus) {
     code,
     deletion: {
       state: receipt.state, deletionId: status.deletionId, eligibleAt: status.eligibleAt,
-      // "Deleting N of M" while objects remain; outside the signed payload.
-      ...(receipt.state === "source_objects_purged" || receipt.state === "scheduled"
-        ? {} : { progress: deletionProgress(status) }),
+      // Both additions are outside the signed payload and read only for a source that is not yet
+      // sealed or is still purging, so a receipt that is already complete is exactly what it was.
+      // "Deleting N of M" while objects remain (batched deletion only: flag off is the old body).
+      ...(batchedInventoryEnabled() && receipt.state !== "source_objects_purged" && receipt.state !== "scheduled"
+        ? { progress: deletionProgress(status) } : {}),
+      // Before the seal: inventorying, rescanning, or "too large to delete automatically".
+      ...(inventory ? { inventory } : {}),
     },
     receiptPayload,
     signature,
@@ -81,7 +89,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   if (result && !result.ok) return fail(result.code, result.status);
   const current = await revalidateFoundationAuthorization(request, auth.principal, "documents:read", "observer");
   if (!current.ok) return fail(current.code, current.status);
-  if (deletion.status) return NextResponse.json(deletionBody("DELETION_RECORDED", deletion.status), { headers: HEADERS });
+  if (deletion.status) return NextResponse.json(await deletionBody("DELETION_RECORDED", deletion.status), { headers: HEADERS });
   return NextResponse.json({
     code: "OK",
     export: result?.inventory,
@@ -123,7 +131,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   if (existing.status) {
     const current = await revalidateFoundationAuthorization(request, auth.principal, "documents:intake", "observer");
     if (!current.ok) return fail(current.code, current.status);
-    return NextResponse.json(deletionBody("CUSTOMER_SOURCE_DELETION_ALREADY_RECORDED", existing.status), { headers: HEADERS });
+    return NextResponse.json(await deletionBody("CUSTOMER_SOURCE_DELETION_ALREADY_RECORDED", existing.status), { headers: HEADERS });
   }
 
   const sourceAccess = await checkConnectorSourceAccessForViewer(workspaceKey, [id], auth.principal.userId);

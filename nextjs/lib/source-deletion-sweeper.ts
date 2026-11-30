@@ -117,8 +117,12 @@ export async function runSourceDeletionSweep(input: {
   return { ok: true, receipts };
 }
 
-/** One run stops starting new objects after this, inside the route's 60 s maxDuration. */
-export const SWEEP_BURST_BUDGET_MS = 40_000;
+/**
+ * One run stops starting new objects after this. A single sweep is claim + inspect + delete + inspect
+ * + finalize (three R2 calls at up to 8 s each), so the budget leaves that worst case inside the
+ * route's 60 s maxDuration.
+ */
+export const SWEEP_BURST_BUDGET_MS = 20_000;
 
 /**
  * WO-LI-3: a source split into hundreds of parts has hundreds of objects, and one object per cron

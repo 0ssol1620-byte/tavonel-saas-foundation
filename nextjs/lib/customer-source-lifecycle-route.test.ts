@@ -184,6 +184,26 @@ describe("customer source lifecycle route", () => {
     expect(rpcCalls("request_customer_source_deletion")).toEqual([]);
   });
 
+  it("tells the owner an unsealed deletion is too large to delete automatically, instead of only 'scheduled'", async () => {
+    tombstone = status();
+    rpc.mockImplementation((name) => name === "source_deletion_inventory_state"
+      ? { status: 200, body: { state: "needs_operator", rescans: 4, batches: 3, objects: 96 } }
+      : defaultRpc(name));
+    const body = await (await post({ mode: "execute", confirmManifestSha256: sha("a") })).json();
+    expect(body.deletion).toEqual({ state: "scheduled", deletionId: sha("d"), eligibleAt: "2026-09-27T00:15:00Z",
+      inventory: { state: "needs_operator", rescans: 4, batches: 3, objects: 96 } });
+  });
+
+  it("adds nothing when there is no inventory state to report, or it cannot be read", async () => {
+    tombstone = status();
+    for (const answer of [{ status: 200, body: null }, { status: 500, body: { message: "boom" } },
+      { status: 200, body: { state: "bogus", rescans: 0, batches: 0, objects: 0 } }]) {
+      rpc.mockImplementation((name) => name === "source_deletion_inventory_state" ? answer : defaultRpc(name));
+      const body = await (await post({ mode: "execute", confirmManifestSha256: sha("a") })).json();
+      expect(body.deletion).toEqual({ state: "scheduled", deletionId: sha("d"), eligibleAt: "2026-09-27T00:15:00Z" });
+    }
+  });
+
   it("signs a source-object-only receipt once every attested object has its own receipt", async () => {
     const signPayload = vi.fn((bytes: Buffer) => ({ schemaVersion: "tavonel.export_signature.v1", signedBytes: bytes.length }));
     readExportSignerEnv.mockReturnValue({ signPayload });

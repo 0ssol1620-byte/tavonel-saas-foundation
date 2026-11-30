@@ -8,6 +8,7 @@
 -- which objects a batched attestation sealed and of the listing chain its manifest names: a source
 -- sealed through them has an attestation (and per-object purge rows) that this rollback would leave
 -- without its inventory. Export them first
+--   \copy public.source_deletion_inventory_scans to 'scans.csv' csv header
 --   \copy public.source_deletion_inventory_batches to 'batches.csv' csv header
 --   \copy public.source_deletion_inventory_batch_objects to 'batch_objects.csv' csv header
 -- and set `tavonel.li3_rollback_discard_batches` to 'yes' inside this transaction.
@@ -20,7 +21,8 @@ begin;
 
 do $$
 begin
-  if (exists (select 1 from public.source_deletion_inventory_batches)
+  if (exists (select 1 from public.source_deletion_inventory_scans)
+      or exists (select 1 from public.source_deletion_inventory_batches)
       or exists (select 1 from public.source_deletion_inventory_batch_objects))
      and pg_catalog.current_setting('tavonel.li3_rollback_discard_batches', true) is distinct from 'yes' then
     raise exception 'LI3_ROLLBACK_REFUSED_BATCH_EVIDENCE_EXISTS';
@@ -28,11 +30,14 @@ begin
 end;
 $$;
 
-drop function public.finalize_source_deletion_inventory_batches(text, integer, integer, text, jsonb);
-drop function public.record_source_deletion_inventory_batch(text, integer, jsonb, text, text, text, jsonb);
+drop function public.source_deletion_inventory_state(text, uuid);
+drop function public.finalize_source_deletion_inventory_batches(text, integer, integer, integer, text, jsonb);
+drop function public.restart_source_deletion_inventory(text, integer, text);
+drop function public.record_source_deletion_inventory_batch(text, integer, integer, jsonb, text, text, text, jsonb);
 drop function public.source_deletion_inventory_progress(text);
 drop function public.source_deletion_inventory_batch_gate(text);
 drop table public.source_deletion_inventory_batch_objects;
 drop table public.source_deletion_inventory_batches;
+drop table public.source_deletion_inventory_scans;
 
 commit;

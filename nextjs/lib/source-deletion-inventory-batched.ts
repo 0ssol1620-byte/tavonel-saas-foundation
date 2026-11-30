@@ -17,6 +17,7 @@ import type {
   finalizeSourceDeletionInventoryBatches,
   readSourceDeletionInventoryProgress,
   recordSourceDeletionInventoryBatch,
+  restartSourceDeletionInventory,
   SourceDeletionInventoryCandidate,
 } from "./source-deletion-inventory-store";
 
@@ -73,6 +74,7 @@ export type BatchedInventoryDependencies = {
   readProgress: typeof readSourceDeletionInventoryProgress;
   recordBatch: typeof recordSourceDeletionInventoryBatch;
   finalize: typeof finalizeSourceDeletionInventoryBatches;
+  restart: typeof restartSourceDeletionInventory;
   now?: () => number;
   budgetMs?: number;
 };
@@ -92,6 +94,13 @@ export async function runBatchedInventory(
   const progress = read.progress;
   // The candidate list excludes attested deletions; one that arrives anyway is not worked on.
   if (progress.attested) return fail("SOURCE_INVENTORY_ALREADY_ATTESTED");
+  // After the fifth refused seal nothing more is recorded: an honest operational state, not a retry.
+  if (progress.exhausted) return fail("SOURCE_INVENTORY_RESCAN_EXHAUSTED");
+  // A restart's backoff: the database refuses a batch before this too; not spending R2 work first.
+  if (progress.notBefore !== null && now() < Date.parse(progress.notBefore)) {
+    return fail("SOURCE_INVENTORY_RESCAN_BACKOFF");
+  }
+  const generation = progress.generation;
 
   let cursor: InventoryCursor | null = progress.nextCursor;
   let chain = progress.chainSha256 ?? CHAIN_SEED;
@@ -128,6 +137,7 @@ export async function runBatchedInventory(
       for (const object of page.objects) nextChain = extendInventoryChain(nextChain, object);
       const recorded = await deps.recordBatch({
         deletionId: candidate.deletionId,
+        generation,
         batchIndex,
         objects: hashed,
         listingSha256: listingSha256(page.objects),
@@ -167,10 +177,19 @@ export async function runBatchedInventory(
     if (page.done) break;
     verifyCursor = page.nextCursor;
   }
-  if (verified !== objectCount || verifyChain !== chain) return fail("SOURCE_INVENTORY_CHANGED_DURING_SCAN");
+  if (verified !== objectCount || verifyChain !== chain) {
+    // The recorded generation can never be sealed. Start a fresh one (after a backoff) rather than
+    // re-verifying the same batches forever; the old rows stay as evidence. A partial set is never
+    // sealed, and the fifth refusal marks the deletion exhausted.
+    const restarted = await deps.restart(candidate.deletionId, generation, "SOURCE_INVENTORY_CHANGED_DURING_SCAN");
+    if (!restarted.ok) return fail(restarted.code);
+    return fail(restarted.status === "exhausted"
+      ? "SOURCE_INVENTORY_RESCAN_EXHAUSTED" : "SOURCE_INVENTORY_CHANGED_DURING_SCAN");
+  }
 
   const sealed = await deps.finalize({
     deletionId: candidate.deletionId,
+    generation,
     batchCount: batchIndex,
     objectCount,
     chainSha256: chain,
