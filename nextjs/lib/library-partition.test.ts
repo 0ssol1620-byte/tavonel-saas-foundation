@@ -5,7 +5,7 @@ import { docTypeKeywordHits } from "./library-methods";
 import { LIBRARY_ORGANIZE_MAX_TEXT_CHARS } from "./library-shadow";
 import {
   ACCEPT_SECONDARY_SHARE, ACCEPT_TOP_SHARE, MIN_LABEL_HITS, PARTITION_MAX_CHARS, PartitionBatchAborted,
-  aggregateCorpus, aggregateDocument, createLedger, ledgerDigest, organizePartitionedAtIntake, partitionAccounting, type PartitionStore,
+  aggregateCorpus, aggregateDocument, createLedger, ledgerDigest, mergeLedgers, organizePartitionedAtIntake, partitionAccounting, type PartitionStore,
   retryHeld, runBatch, runPartitioned, splitPartitions, type DocumentLedger, type PartitionClassifier,
 } from "./library-partition";
 
@@ -487,6 +487,71 @@ describe("gating: default off, cohort, and no influence on the compile", () => {
     const out = await organizePartitionedAtIntake(WS, inputs, SHADOW, { store: { load: store.load, save: async () => { throw new Error("write failed"); } }, partitionMaxChars: 1000 });
     expect(out).toMatchObject({ ran: true, complete: true, persisted: false });
     expect(errors.map((l) => JSON.parse(l).code)).toEqual(["LIBRARY_PARTITION_STORE_FAILED"]);
+  });
+
+  describe("merge precedence when two copies of one ledger meet", () => {
+    // rule: per partition done beats held beats pending; on an exact tie the STORED partition stays. Never a whole-ledger coin toss.
+    const base = () => createLedger("doc-m", "word ".repeat(1200), 1000);
+    const setAll = (ledger: DocumentLedger, parts: Array<"pending" | "held" | "done">, hits: Record<string, number> = { contract: 3 }): DocumentLedger => ({
+      ...ledger,
+      partitions: ledger.partitions.map((p, i) => (parts[i] === "done" ? { ...p, status: "done" as const, hits, reason: null }
+        : parts[i] === "held" ? { ...p, status: "held" as const, hits: null, reason: "classifier_failed" } : { ...p, status: "pending" as const, hits: null, reason: null })),
+    });
+    const statuses = (l: DocumentLedger) => l.partitions.map((p) => p.status);
+    const n = base().partitions.length;
+    const all = (status: "pending" | "held" | "done") => Array<typeof status>(n).fill(status);
+
+    it("held in the store never hides done in ours, and done in the store is never replaced by held in ours", () => {
+      expect(n).toBeGreaterThanOrEqual(2);
+      const held = setAll(base(), all("held")), done = setAll(base(), all("done"));
+      expect(statuses(mergeLedgers([held], [done])[0]!)).toEqual(all("done"));
+      expect(statuses(mergeLedgers([done], [held])[0]!)).toEqual(all("done"));
+    });
+
+    it("merges partition by partition: each side's finished work survives", () => {
+      const a = setAll(base(), ["done", ...all("held").slice(1)]);
+      const b = setAll(base(), ["held", ...all("done").slice(1)]);
+      expect(statuses(mergeLedgers([a], [b])[0]!)).toEqual(all("done"));
+      expect(statuses(mergeLedgers([b], [a])[0]!)).toEqual(all("done"));
+      // held beats pending
+      expect(statuses(mergeLedgers([setAll(base(), all("pending"))], [setAll(base(), all("held"))])[0]!)).toEqual(all("held"));
+      expect(statuses(mergeLedgers([setAll(base(), all("held"))], [setAll(base(), all("pending"))])[0]!)).toEqual(all("held"));
+    });
+
+    it("an exact tie keeps the stored partition, and the result is deterministic", () => {
+      const stored = setAll(base(), all("done"), { contract: 3 }), ours = setAll(base(), all("done"), { contract: 9 });
+      const out = mergeLedgers([stored], [ours]);
+      expect(out).toHaveLength(1);
+      expect(out[0]!.partitions.every((p) => p.hits?.contract === 3)).toBe(true);
+      expect(json(mergeLedgers([stored], [ours]))).toBe(json(out));
+      const heldA = { ...setAll(base(), all("held")) }, heldB = setAll(base(), all("held"));
+      expect(mergeLedgers([heldA], [heldB])[0]).toEqual(heldA);
+    });
+
+    it("ledgers with a different partition layout fall back to the one with more done partitions, then the stored one", () => {
+      const coarse = createLedger("doc-m", "word ".repeat(1200), 3000);
+      const fine = setAll(base(), all("held"));
+      expect(coarse.partitions.length).not.toBe(fine.partitions.length);
+      const coarseDone: DocumentLedger = { ...coarse, partitions: coarse.partitions.map((p) => ({ ...p, status: "done" as const, hits: { contract: 1 }, reason: null })) };
+      expect(mergeLedgers([fine], [coarseDone])[0]).toEqual(coarseDone);
+      expect(mergeLedgers([coarseDone], [fine])[0]).toEqual(coarseDone);
+      const other: DocumentLedger = { ...coarse, partitions: coarse.partitions.map((p) => ({ ...p, status: "held" as const, hits: null, reason: "x" })) };
+      expect(mergeLedgers([fine], [other])[0]).toEqual(fine);
+    });
+
+    it("a ledger held by a failing writer is completed by a concurrent writer whichever saves first", async () => {
+      const { data, store } = casStore();
+      const text = INVOICE_S.repeat(60);
+      const failing = await organizePartitionedAtIntake(WS, [{ documentKey: "doc-h", text }], SHADOW, { store, partitionMaxChars: 1000, classify: () => { throw new Error("transient"); } });
+      expect(failing).toMatchObject({ ran: true, persisted: true });
+      expect(partitionAccounting(data.get(WS)!.ledgers[0]!).held).toBeGreaterThan(0);
+      let first = true; // a writer that read nothing, so it finishes the document and then meets the stored held copy at save time
+      const blind: PartitionStore = { load: async (ws) => { const snap = await store.load(ws); if (first) { first = false; return null; } return snap; }, save: store.save };
+      const done = await organizePartitionedAtIntake(WS, [{ documentKey: "doc-h", text }], SHADOW, { store: blind, partitionMaxChars: 1000 });
+      expect(done).toMatchObject({ ran: true, complete: true, persisted: true });
+      expect(partitionAccounting(data.get(WS)!.ledgers[0]!)).toMatchObject({ held: 0, pending: 0 });
+      expect(data.get(WS)!.ledgers).toHaveLength(1);
+    });
   });
 
   describe("concurrent writers (compare-and-swap)", () => {

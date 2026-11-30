@@ -1,5 +1,5 @@
 import { createHash, createHmac, generateKeyPairSync, sign, type KeyObject } from "node:crypto";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as evalModule from "./library-eval";
 import { evaluateClassification, type EvalDoc, type EvalPrediction } from "./library-eval";
 import * as gateModule from "./library-eval-gate";
@@ -8,14 +8,24 @@ import * as manifestModule from "./library-eval-manifest";
 import {
   GOLD_SET_REQUIREMENTS, canonicalJson, fingerprintOfPublicKey, goldSigningBytes, type GoldManifest, type GoldManifestBody,
 } from "./library-eval-manifest";
-import { judgeAcceptanceWithRegistry, verifyGoldManifestWithRegistry } from "./library-eval-testing";
-import { TRUSTED_GOLD_KEYS, type TrustedGoldKey } from "./library-eval-trusted-keys";
+import type { TrustedGoldKey } from "./library-eval-trusted-keys";
 import { buildSyntheticCorpus, buildSyntheticManifest } from "./library-eval-synthetic";
+
+/*
+  The registry the production gate reads is replaced for this file ONLY, by mocking the trusted-keys module itself (a getter over a
+  test-local list). No registry-taking function, test hook or environment switch exists in shipped code: see
+  library-eval-shipped.test.ts, which runs the gate unmocked and walks its import graph.
+*/
+const reg = vi.hoisted(() => ({ list: [] as readonly unknown[] }));
+vi.mock("./library-eval-trusted-keys", () => ({ get TRUSTED_GOLD_KEYS() { return reg.list; } }));
+const withRegistry = <T,>(list: readonly TrustedGoldKey[], run: () => T): T => { reg.list = [...list]; try { return run(); } finally { reg.list = []; } };
+const judgeAcceptanceWithRegistry = (input: Parameters<typeof judgeAcceptance>[0], list: readonly TrustedGoldKey[]) => withRegistry(list, () => judgeAcceptance(input));
+const verifyGoldManifestWithRegistry = (manifest: GoldManifest, list: readonly TrustedGoldKey[]) => withRegistry(list, () => verifyGoldManifest(manifest));
 
 /*
   The acceptance gate trusts an Ed25519-SIGNED manifest checked against a registry of trusted PUBLIC keys that ships empty.
   Every key below is generated at test time and lives only in a test-local registry object handed to the test-only seam
-  (library-eval-testing.ts). The 500 "g-N" documents are fabricated structure that exercises the gate's logic. They are not a gold set.
+  (above). The 500 "g-N" documents are fabricated structure that exercises the gate's logic. They are not a gold set.
 */
 
 const sha = (value: string) => `sha256:${createHash("sha256").update(value).digest("hex")}`;
@@ -48,14 +58,12 @@ const judge = (manifest: GoldManifest, over: { reg?: readonly TrustedGoldKey[]; 
   judgeAcceptanceWithRegistry({ docs: over.docs ?? evalDocs(manifest), preds: over.preds ?? perfect(manifest), manifest }, over.reg ?? registry(K1));
 const verify = (manifest: unknown, reg: readonly TrustedGoldKey[] = registry(K1)) => verifyGoldManifestWithRegistry(manifest as GoldManifest, reg);
 
-afterEach(() => vi.unstubAllEnvs());
+// the clock the gate reads is injected: signedAt is judged against this "now"
+const NOW = "2026-12-15T00:00:00Z";
+beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date(NOW)); });
+afterEach(() => vi.useRealTimers());
 
 describe("the repository can never accept a gold set on its own", () => {
-  it("the trusted-key registry ships empty and frozen", () => {
-    expect(TRUSTED_GOLD_KEYS).toEqual([]);
-    expect(Object.isFrozen(TRUSTED_GOLD_KEYS)).toBe(true);
-  });
-
   it("with the shipped (empty) registry NOTHING passes, however well formed and however signed", () => {
     const manifests: unknown[] = [good(), signWith(bodyOf(500), newKey("labeller-1")), buildSyntheticManifest(buildSyntheticCorpus(500)), undefined, null, {}];
     for (const manifest of manifests) {
@@ -81,16 +89,41 @@ describe("the repository can never accept a gold set on its own", () => {
     }
   });
 
-  it("the test seam refuses a custom registry outside a test environment", () => {
-    vi.stubEnv("VITEST", "");
-    vi.stubEnv("NODE_ENV", "production");
-    expect(verifyGoldManifestWithRegistry(good(), registry(K1))).toEqual({ ok: false, reasons: ["test_registry_outside_tests"] });
-    vi.unstubAllEnvs();
-    expect(verifyGoldManifestWithRegistry(good(), registry(K1)).ok).toBe(true);
-  });
-
   it("no private key or signing helper exists in the module that holds the registry or the manifest definitions", () => {
     expect(Object.keys(manifestModule).sort()).toEqual(["GOLD_MANIFEST_SCHEMA", "GOLD_SET_REQUIREMENTS", "canonicalJson", "fingerprintOfPublicKey", "goldSigningBytes"]);
+  });
+});
+
+describe("one snapshot: what is verified is what is judged", () => {
+  const forgedDocs = (m: GoldManifest) => m.documents.map((d, i) => (i === 0 ? { ...d, gold: ["B"] } : d));
+
+  it("a getter that is honest on its first read and forged afterwards cannot swap the documents after verification", () => {
+    const g = good();
+    let reads = 0;
+    const m = { ...g } as GoldManifest;
+    Object.defineProperty(m, "documents", { enumerable: true, get: () => { reads += 1; return reads === 1 ? g.documents : forgedDocs(g); } });
+    const out = judge(m);
+    expect(out.verdict).toBe("PASS");
+    expect(reads).toBe(1);
+    reads = 0;
+    expect(verify(m)).toEqual({ ok: true, reasons: [] });
+    expect(reads).toBe(1);
+  });
+
+  it("a Proxy whose answers change after the first read is read once, and the judged value is the verified value", () => {
+    const g = good();
+    let reads = 0;
+    const m = new Proxy(g, { get: (target, key, receiver) => { if (key === "strata") reads += 1; return reads > 1 && key === "strata" ? { ...target.strata, minDocsPerStratum: 1 } : Reflect.get(target, key, receiver); } });
+    expect(judge(m).verdict).toBe("PASS");
+    expect(reads).toBe(1);
+  });
+
+  it("a field that exists only on the prototype is not part of the manifest: it is neither signed nor judged", () => {
+    const g = good();
+    const { documents, ...own } = g;
+    const m = Object.assign(Object.create({ documents }), own) as GoldManifest;
+    expect(verify(m).ok).toBe(false);
+    expect(judge(m).verdict).toBe("BLOCKED");
   });
 });
 
@@ -177,6 +210,21 @@ describe("signature verification against a registered public key", () => {
     }
   });
 
+  it("two active entries for one key id are not trusted, identical or not", () => {
+    const m = good();
+    expect(verify(m, [K1.entry, K1.entry]).reasons).toEqual(["signing_key_untrusted"]);
+    expect(verify(m, [K1.entry, { ...newKey("labeller-1").entry }]).reasons).toEqual(["signing_key_untrusted"]);
+  });
+
+  it("the signature must be canonical base64: stray characters that a decoder would skip are refused", () => {
+    const m = good();
+    const value = m.signature!.value;
+    for (const bad of [value + "!", value.slice(0, 10) + "\n" + value.slice(10), " " + value, value + "\n", value.slice(0, 20) + "*" + value.slice(20)]) {
+      expect(verify({ ...m, signature: { ...m.signature!, value: bad } }).reasons).toEqual(["manifest_signature_invalid"]);
+    }
+    expect(verify(m).ok).toBe(true);
+  });
+
   it("an unsigned or malformed signature object is refused", () => {
     const body = bodyOf();
     for (const signature of [null, undefined, "x", 3, [], {}, { algorithm: "ed25519" }, { algorithm: "ed25519", keyId: "labeller-1" }, { keyId: "labeller-1", value: "AAAA" }]) {
@@ -199,6 +247,57 @@ describe("signature verification against a registered public key", () => {
     expect(verify(signWith(bodyOf(500, { signerKeyId: "labeller-1b" }), K2), rotated)).toEqual({ ok: true, reasons: [] });
     // the same key id listed twice, one revoked: the revoked entry wins
     expect(verify(m, [K1.entry, { ...K1.entry, status: "revoked" }]).reasons).toEqual(["signing_key_revoked"]);
+  });
+
+  describe("signedAt is signed, and is held against the clock and the revocation time", () => {
+    const at = (signedAt: string, over: Partial<TrustedGoldKey> = {}) => verify(good(500, { signedAt }), [{ ...K1.entry, ...over }]);
+
+    it("signedAt is part of the signed bytes: changing it breaks the signature", () => {
+      const m = good();
+      expect(verify({ ...m, signedAt: "2026-12-02T00:00:00Z" }).reasons).toEqual(["manifest_signature_invalid"]);
+      expect(goldSigningBytes(bodyOf(10)).equals(goldSigningBytes(bodyOf(10, { signedAt: "2026-12-02T00:00:00Z" })))).toBe(false);
+    });
+
+    it("a time after the clock is refused; a few minutes of skew are tolerated", () => {
+      expect(at("2027-06-01T00:00:00Z").reasons).toEqual(["signed_at_in_future"]);
+      expect(at("2026-12-15T00:10:00Z").reasons).toEqual(["signed_at_in_future"]);
+      expect(at("2026-12-15T00:04:00Z").ok).toBe(true);
+      expect(at("2026-12-14T23:59:00Z").ok).toBe(true);
+    });
+
+    it("an implausible or non-ISO time is refused", () => {
+      for (const t of ["1999-01-01T00:00:00Z", "1970-01-01T00:00:00Z", "2026-12-01", "Dec 1 2026 10:00", "2026-12-01 00:00:00", "0"]) {
+        expect(at(t).reasons, t).toEqual(["signed_at_implausible"]);
+      }
+      expect(at("2026-12-01T09:00:00+09:00").ok).toBe(true);
+      expect(at("2026-12-01T00:00:00.250Z").ok).toBe(true);
+    });
+
+    it("the clock is the injected one: the same manifest is future-dated until the clock moves", () => {
+      const m = good(500, { signedAt: "2026-12-20T00:00:00Z" });
+      expect(verify(m).reasons).toEqual(["signed_at_in_future"]);
+      vi.setSystemTime(new Date("2026-12-21T00:00:00Z"));
+      expect(verify(m).ok).toBe(true);
+    });
+
+    it("a key revoked at T cannot vouch for a manifest signed at or after T, and still vouches for an earlier one", () => {
+      const revokedAt = "2026-12-10T00:00:00Z";
+      expect(at("2026-12-12T00:00:00Z", { revokedAt }).reasons).toEqual(["signing_key_revoked"]);
+      expect(at("2026-12-10T00:00:00Z", { revokedAt }).reasons).toEqual(["signing_key_revoked"]);
+      expect(at("2026-12-09T23:59:59Z", { revokedAt }).ok).toBe(true);
+      expect(at("2026-12-01T00:00:00Z", { revokedAt: "garbage" }).reasons).toEqual(["signing_key_revoked"]);
+      expect(at("2026-12-01T00:00:00Z", { revokedAt: null }).ok).toBe(true);
+    });
+
+    it("status revoked refuses everything, with or without a revocation time", () => {
+      expect(at("2026-12-01T00:00:00Z", { status: "revoked" }).reasons).toEqual(["signing_key_revoked"]);
+      expect(at("2026-12-01T00:00:00Z", { status: "revoked", revokedAt: "2027-01-01T00:00:00Z" }).reasons).toEqual(["signing_key_revoked"]);
+    });
+
+    it("a claim before the key's validity start is refused; a backdated claim before the revocation is bounded only by status revoked", () => {
+      expect(at("2026-05-01T00:00:00Z", { notBefore: "2026-06-01T00:00:00Z" }).reasons).toEqual(["signing_key_outside_validity"]);
+      expect(at("2026-12-01T00:00:00Z", { revokedAt: "2026-12-10T00:00:00Z" }).ok).toBe(true);
+    });
   });
 
   it("a registry entry whose fingerprint, key type or PEM is wrong is not trusted", () => {
@@ -324,6 +423,8 @@ describe("judgeAcceptance on a signed manifest from a registered key (test regis
     expect(judge(m, { docs: [...docs, { ...docs[0]!, id: "extra" }] }).reasons).toEqual(["eval_docs_differ_from_manifest"]);
     expect(judge(m, { docs: docs.map((d, i) => (i === 7 ? { ...d, gold: ["B"] } : d)) }).reasons).toEqual(["eval_docs_differ_from_manifest"]);
     expect(judge(m, { docs: docs.map((d, i) => (i === 7 ? { ...d, language: "ko-KR" } : d)) }).reasons).toEqual(["eval_docs_differ_from_manifest"]);
+    // same count, every id known to the manifest, but one document twice and another missing
+    expect(judge(m, { docs: docs.map((d, i) => (i === 1 ? docs[0]! : d)) }).reasons).toEqual(["eval_docs_differ_from_manifest"]);
   });
 
   it("predictions are bound to the content they were produced for: no digest, or another digest, blocks", () => {
