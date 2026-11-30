@@ -19,7 +19,7 @@ import {
 } from "../export-signing";
 import type { WorldPackageFailureCode } from "./failure-codes";
 import { checkManifestRules, parseWorldPackageManifest } from "./manifest";
-import { checkDescriptors, pathProblem } from "./paths";
+import { checkDescriptors, isCount, pathProblem } from "./paths";
 import {
   EXPORT_MANIFEST_PATH, EXPORT_MANIFEST_SCHEMA, EXPORT_SIGNATURE_PATH, LOCAL_DEVICE_SIGNATURE_SCOPE, PACKAGE_KINDS,
   SUPPORTED_ONTOLOGY_VERSIONS, TAVONEL_SIGNATURE_SCOPE, WORLD_PACKAGE_LIMITS as LIMITS, WORLD_PACKAGE_PATH,
@@ -31,6 +31,7 @@ import type {
 } from "./types";
 
 const SHA256 = /^sha256:[a-f0-9]{64}$/;
+const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 const CLOCK_SKEW_MS = 5 * 60_000;
 
@@ -141,6 +142,23 @@ export function validateWorldPackage(input: Iterable<PackageEntry>, options: Val
 
   const all = [...input];
   const trust = options.trust as { schemaVersion?: unknown; minimumSignatureVersion?: unknown } | null;
+  // Numbers and shapes the later guards compare: a NaN passes every `>` and `<`, so what is not usable is refused first.
+  const nowMs = options.now instanceof Date ? options.now.getTime() : Number.NaN;
+  if (!Number.isFinite(nowMs) || typeof (options.readerVersion ?? WORLD_PACKAGE_READER_VERSION) !== "string"
+    || !SEMVER.test(options.readerVersion ?? WORLD_PACKAGE_READER_VERSION)) {
+    errors.push({ code: "OPTIONS_INVALID", detail: "now must be a valid date and readerVersion a semantic version" });
+  }
+  for (const entry of all) {
+    if (!isObject(entry) || typeof entry.path !== "string" || !(entry.bytes instanceof Uint8Array)
+      || (entry.kind !== undefined && !["file", "directory", "symlink"].includes(entry.kind))) {
+      errors.push({ code: "ENTRY_INVALID", detail: "an entry has no path, no bytes or an unknown kind" });
+    } else if ((entry.declaredSize !== undefined && !isCount(entry.declaredSize))
+      || (entry.compressedSize !== undefined && !isCount(entry.compressedSize))) {
+      errors.push({ code: "SIZE_INVALID", path: entry.path });
+    }
+  }
+  if (options.archiveBytes !== undefined && !isCount(options.archiveBytes)) errors.push({ code: "SIZE_INVALID", detail: "archive size" });
+  if (errors.length > 0) return done();
   const files = all.filter((entry) => (entry.kind ?? "file") === "file");
   summary.entries = files.length;
   summary.uncompressedBytes = files.reduce((sum, entry) => sum + entry.bytes.byteLength, 0);

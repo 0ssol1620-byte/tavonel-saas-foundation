@@ -308,15 +308,16 @@ export function checkManifestRules(manifest: WorldPackageManifestV1, facts: Mani
 
   if (!facts.supportedOntologies.includes(manifest.ontology.version)) add("ONTOLOGY_UNSUPPORTED", manifest.ontology.version, "$.ontology.version");
   const { minReader, maxReaderMajor } = manifest.compatibility;
-  if (compareSemver(facts.readerVersion, minReader) < 0 || (maxReaderMajor !== null && Number(facts.readerVersion.split(".")[0]) > maxReaderMajor)) {
+  // Written as negated "ok" tests so a NaN (a malformed version, an invalid date) fails closed instead of comparing false.
+  if (!(compareSemver(facts.readerVersion, minReader) >= 0) || (maxReaderMajor !== null && !(Number(facts.readerVersion.split(".")[0]) <= maxReaderMajor))) {
     add("COMPATIBILITY_UNSUPPORTED", `reader ${facts.readerVersion} outside ${minReader}..${maxReaderMajor ?? "any"}`, "$.compatibility");
   }
-  if (manifest.limits.entries > LIMITS.maxEntries || manifest.limits.uncompressedBytes > LIMITS.maxUncompressedBytes) {
+  if (!(manifest.limits.entries <= LIMITS.maxEntries) || !(manifest.limits.uncompressedBytes <= LIMITS.maxUncompressedBytes)) {
     add("LIMITS_EXCEEDED", `${manifest.limits.entries} entries, ${manifest.limits.uncompressedBytes} bytes`, "$.limits");
   }
-  if (manifest.asOf !== null && Date.parse(manifest.asOf) > Date.parse(manifest.createdAt)) {
+  if (manifest.asOf !== null && !(Date.parse(manifest.asOf) <= Date.parse(manifest.createdAt))) {
     add("FIELD_INVALID", "asOf is after createdAt", "$.asOf");
   }
-  if (Date.parse(manifest.createdAt) > facts.now.getTime() + 5 * 60_000) add("FIELD_INVALID", "createdAt is in the future", "$.createdAt");
+  if (!(Date.parse(manifest.createdAt) <= facts.now.getTime() + 5 * 60_000)) add("FIELD_INVALID", "createdAt is in the future", "$.createdAt");
   return failures;
 }

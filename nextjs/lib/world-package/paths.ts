@@ -19,6 +19,11 @@ const ROOT_FILES: ReadonlySet<string> = new Set(PACKAGE_ROOTS.filter((root) => r
 
 export type PathProblem = "PATH_UNSAFE" | "PATH_RESERVED_NAME" | "PATH_TOO_LONG" | "PATH_ROOT_UNKNOWN";
 
+/** A size or count: a finite, non-negative, safe integer. NaN, Infinity, -1, 1.5, 2**53, strings and null are not. */
+export function isCount(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
 export function pathProblem(path: unknown): PathProblem | null {
   if (typeof path !== "string" || path.length === 0) return "PATH_UNSAFE";
   if (path.length > LIMITS.maxPathLength) return "PATH_TOO_LONG";
@@ -48,6 +53,15 @@ export function collisionKey(path: string) {
   bomb signals, before it spends time on every entry.
 */
 export function checkDescriptors(descriptors: readonly EntryDescriptor[], archiveBytes?: number): Failure[] {
+  // Every comparison below is false for NaN, so a number that is not a count is refused before any of them runs.
+  const invalid: Failure[] = [];
+  if (archiveBytes !== undefined && !isCount(archiveBytes)) invalid.push({ code: "SIZE_INVALID", detail: "archive size" });
+  for (const descriptor of descriptors) {
+    if (!isCount(descriptor.uncompressedSize) || (descriptor.compressedSize !== undefined && !isCount(descriptor.compressedSize))) {
+      invalid.push({ code: "SIZE_INVALID", path: descriptor.path });
+    }
+  }
+  if (invalid.length > 0) return invalid;
   const failures: Failure[] = [];
   if (archiveBytes !== undefined && archiveBytes > LIMITS.maxArchiveBytes) {
     return [{ code: "ARCHIVE_TOO_LARGE", detail: `${archiveBytes} bytes` }];
@@ -57,7 +71,7 @@ export function checkDescriptors(descriptors: readonly EntryDescriptor[], archiv
     return [{ code: "ENTRY_COUNT_EXCEEDED", detail: `${files.length} entries` }];
   }
   let total = 0;
-  for (const descriptor of descriptors) total += Number.isFinite(descriptor.uncompressedSize) ? descriptor.uncompressedSize : 0;
+  for (const descriptor of descriptors) total += descriptor.uncompressedSize;
   if (total > LIMITS.maxUncompressedBytes) {
     return [{ code: "UNCOMPRESSED_TOTAL_EXCEEDED", detail: `${total} bytes` }];
   }

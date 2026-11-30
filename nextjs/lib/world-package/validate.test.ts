@@ -386,6 +386,72 @@ describe("an absent number never lets a check pass", () => {
   });
 });
 
+describe("a size or count that is not a real count is refused, never compared", () => {
+  // NaN, Infinity and strings make every `>` false: each would have walked past a limit check.
+  const NOT_COUNTS: unknown[] = [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, -1, 1.5, 2 ** 53, "5", "1e3", null, {}, [], true];
+  const sized = (override: Partial<PackageEntry>) => {
+    const built = buildTestPackage();
+    const entries = built.entries.map((entry) => ({ ...entry, compressedSize: entry.bytes.byteLength, declaredSize: entry.bytes.byteLength,
+      ...(entry.path === "README.md" ? override : {}) }));
+    return { entries, options: built.options };
+  };
+
+  it("an entry's compressed size, in an archive and in a folder", () => {
+    for (const bad of NOT_COUNTS) {
+      const { entries, options } = sized({ compressedSize: bad as number });
+      refused(validateWorldPackage(entries, { ...options, container: "archive", archiveBytes: 4096 }), "SIZE_INVALID");
+      refused(validateWorldPackage(entries, options), "SIZE_INVALID");
+    }
+  });
+
+  it("an entry's declared size", () => {
+    for (const bad of NOT_COUNTS) {
+      const { entries, options } = sized({ declaredSize: bad as number });
+      refused(validateWorldPackage(entries, { ...options, container: "archive", archiveBytes: 4096 }), "SIZE_INVALID");
+    }
+  });
+
+  it("the archive size", () => {
+    for (const bad of NOT_COUNTS) {
+      const { entries, options } = sized({});
+      refused(validateWorldPackage(entries, { ...options, container: "archive", archiveBytes: bad as number }), "SIZE_INVALID");
+    }
+  });
+
+  it("checkDescriptors refuses a bad uncompressed size, compressed size or archive size on its own", () => {
+    for (const bad of NOT_COUNTS) {
+      const failures = (descriptor: Partial<EntryDescriptor>, archiveBytes?: number) =>
+        checkDescriptors([{ path: "source/a.txt", kind: "file", uncompressedSize: 10, ...descriptor } as EntryDescriptor], archiveBytes).map((failure) => failure.code);
+      expect(failures({ uncompressedSize: bad as number }), String(bad)).toEqual(["SIZE_INVALID"]);
+      expect(failures({ compressedSize: bad as number }), String(bad)).toEqual(["SIZE_INVALID"]);
+      expect(failures({}, bad as number), String(bad)).toEqual(["SIZE_INVALID"]);
+    }
+    expect(checkDescriptors([{ path: "source/a.txt", kind: "file", uncompressedSize: 0, compressedSize: 0 }], 0)).toEqual([]);
+  });
+
+  it("a bomb with a NaN compressed size does not slip past the ratio check", () => {
+    const bomb = { path: "source/zeros.bin", kind: "file" as const, uncompressedSize: 50 * 1024 * 1024 };
+    expect(checkDescriptors([{ ...bomb, compressedSize: Number.NaN }]).map((failure) => failure.code)).toEqual(["SIZE_INVALID"]);
+    expect(checkDescriptors([{ ...bomb, compressedSize: 1 }]).map((failure) => failure.code)).toContain("DECOMPRESSION_RATIO_EXCEEDED");
+  });
+
+  it("an entry that is not a path, bytes and a known kind", () => {
+    const built = buildTestPackage();
+    for (const bad of [{ path: "README.md", bytes: "text" }, { path: 5, bytes: new Uint8Array(1) }, { path: "README.md", bytes: new Uint8Array(1), kind: "socket" }, null]) {
+      refused(validateWorldPackage([...built.entries, bad as unknown as PackageEntry], built.options), "ENTRY_INVALID");
+    }
+  });
+
+  it("a clock or reader version that cannot be compared", () => {
+    const built = buildTestPackage();
+    refused(validateWorldPackage(built.entries, { ...built.options, now: new Date(Number.NaN) }), "OPTIONS_INVALID");
+    refused(validateWorldPackage(built.entries, { ...built.options, now: "2026-11-30" as unknown as Date }), "OPTIONS_INVALID");
+    for (const readerVersion of ["", "1", "1.0", "one.two.three", "1.0.0-beta", "01.0.0"]) {
+      refused(validateWorldPackage(built.entries, { ...built.options, readerVersion }), "OPTIONS_INVALID");
+    }
+  });
+});
+
 describe("the zip container", () => {
   const zipOf = (files: Record<string, Uint8Array | [Uint8Array, Record<string, unknown>]>) => zipSync(files as Parameters<typeof zipSync>[0]);
 

@@ -209,6 +209,12 @@ describe("rules across fields", () => {
     expect(rules(mutate("catalog", (m) => { m.licence.redistribution = "as-stated"; m.mounting.exportable = true; }), FACTS.catalog)).toEqual([]);
   });
 
+  it("a clock or reader version that is not a real value fails closed instead of comparing false", () => {
+    rejects("full", () => {}, "FIELD_INVALID", { now: new Date(Number.NaN) });
+    rejects("full", () => {}, "COMPATIBILITY_UNSUPPORTED", { readerVersion: "not-a-version" });
+    rejects("full", (m) => { m.compatibility.maxReaderMajor = 1; }, "COMPATIBILITY_UNSUPPORTED", { readerVersion: "x.y.z" });
+  });
+
   it("ontology, compatibility, limits and dates", () => {
     rejects("full", (m) => { m.ontology.version = "contracts-pack@2.0.0"; }, "ONTOLOGY_UNSUPPORTED");
     rejects("full", (m) => { m.compatibility.minReader = "2.0.0"; }, "COMPATIBILITY_UNSUPPORTED");
