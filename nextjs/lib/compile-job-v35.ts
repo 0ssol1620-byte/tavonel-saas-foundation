@@ -1,3 +1,4 @@
+import { CORPUS_MAX_DOCUMENTS } from "./compile-limits";
 import { canonical, sha256 } from "./native-world-reduction-contract";
 import {
   CANONICAL_DOCUMENT_ID, type ApprovalBinding, type ApprovalRecord, type ApprovalRefusal, approvalTokenHash, bindingDigest, scopeDigestOf, verifyApprovalUse,
@@ -27,8 +28,15 @@ import {
 */
 
 export const JOB_OPERATION = "create_job_from_approved_plan" as const;
+/** How many client keys of purely REJECTED requests one principal may leave pinned; older ones are evicted first. */
+export const MAX_REJECTED_PINS_PER_PRINCIPAL = 256;
 const CLIENT_KEY = /^[A-Za-z0-9_-]{16,128}$/;
 /** Exactly the shape the database constraint on candidate_manifest_digest accepts. */
+/** A unit id is a short plain token: never a name that lives on Object.prototype, never lookalike or control characters. */
+const UNIT_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
+const PROTOTYPE_NAMES = new Set([...Object.getOwnPropertyNames(Object.prototype), "prototype"]);
+const validUnitId = (id: unknown): id is string => typeof id === "string" && UNIT_ID.test(id) && !PROTOTYPE_NAMES.has(id);
+const unitOf = (intent: Intent, id: string): UnitRecord | undefined => (Object.hasOwn(intent.units, id) ? intent.units[id] : undefined);
 const CANDIDATE_DIGEST = /^sha256:[a-f0-9]{64}$/;
 
 // ---- ports ------------------------------------------------------------------------------------------------------
@@ -61,7 +69,8 @@ export type Intent = {
   candidateDigest: string | null; units: Record<string, UnitRecord>; settlement: Settlement | null;
 };
 export type LedgerState = {
-  approvals: Record<string, ApprovalRecord>; clientKeys: Record<string, string>;
+  /** scoped client key -> the digest it was first seen with and who owns it (insertion order = age). */
+  approvals: Record<string, ApprovalRecord>; clientKeys: Record<string, { digest: string; principal: string }>;
   intents: Record<string, Intent>; jobOwner: Record<string, string>; entries: LedgerEntry[];
 };
 /** The durable boundary. A SQL implementation is one serializable transaction per call (see evidence). */
@@ -88,7 +97,7 @@ export type JobEnvelope = {
   job_id: string | null;
   current_policy_epoch: number | null;
   activation: "not_activated";
-  charge: { accepted_units: number; incurred_units: number; cap_units: number; released_units: number | null; overage_units: number | null; settlement: "pending" | "settled" | "none" };
+  charge: { accepted_units: number; incurred_units: number; cap_units: number; released_units: number | null; overage_units: number | null; settlement: "pending" | "settled" | "none" | "unreconciled" };
   candidate_digest: string | null;
 };
 
@@ -109,6 +118,8 @@ const MESSAGES: Record<string, string> = {
   JOB_ALREADY_SETTLED: "The job already finished and cannot be cancelled.",
   ACCEPTED_UNITS_NOT_APPROVED: "The amount to accept does not match what you approved.",
   NO_ACCEPTED_WORK: "No work was accepted, so there is no result to keep.",
+  LEDGER_UNRECONCILED: "The job finished outside the cost ledger, so its cost could not be reconciled and nothing was released.",
+  UNIT_ID_INVALID: "That unit id is not allowed.",
 };
 const safe = (code: string) => MESSAGES[code] ?? "The job stopped. See its status for the code.";
 
@@ -162,12 +173,22 @@ export async function storeApproval(ledger: LedgerPort, record: ApprovalRecord):
 }
 
 const clientScopedKey = (request: Pick<CreateJobRequest, "principal" | "clientKey">) => sha256(`${request.principal}\n${JOB_OPERATION}\n${request.clientKey}`);
+const logicalKeyOf = (principal: string, requestDigest: string) => sha256(`${principal}\n${JOB_OPERATION}\n${requestDigest}`);
 
-/** Bind (principal, operation, client key) to a request digest on first sight; false when it is already bound to another. */
+/**
+ * Bind (principal, operation, client key) to a request digest on first sight; false when it is already bound to
+ * another. A pin that never became a job (every request refused) is the only kind that is ever evicted, oldest
+ * first and per principal, so a refused-request flood cannot grow the ledger or push out a live job's keys.
+ * ponytail: eviction scans every pin; an index per principal is the upgrade for the SQL port.
+ */
 function pinClientKey(s: LedgerState, request: CreateJobRequest, requestDigest: string): boolean {
   const key = clientScopedKey(request);
-  if (s.clientKeys[key] !== undefined) return s.clientKeys[key] === requestDigest;
-  s.clientKeys[key] = requestDigest;
+  const existing = s.clientKeys[key];
+  if (existing !== undefined) return existing.digest === requestDigest;
+  s.clientKeys[key] = { digest: requestDigest, principal: request.principal };
+  const rejectedOnly = Object.entries(s.clientKeys)
+    .filter(([, pin]) => pin.principal === request.principal && !s.intents[logicalKeyOf(pin.principal, pin.digest)]);
+  for (const [stale] of rejectedOnly.slice(0, Math.max(0, rejectedOnly.length - MAX_REJECTED_PINS_PER_PRINCIPAL))) delete s.clientKeys[stale];
   return true;
 }
 
@@ -189,6 +210,11 @@ export function createJobAuthority(deps: { ledger: LedgerPort; store: JobStorePo
     // jobs without knowing this ledger, and settlement is idempotent.
     const fromStore = stored ? projectV35State(stored) : null;
     const done = fromStore !== null && (V35_COMPLETE.includes(fromStore) || V35_TERMINAL.includes(fromStore));
+    // A store-completed job the ledger never accepted a unit for ran outside it (legacy worker): nothing is known
+    // about its cost, so it is neither shown as a verified candidate nor settled as a full release.
+    const legacyDone = fromStore !== null && V35_COMPLETE.includes(fromStore) && intent.candidateDigest === null
+      && !Object.values(intent.units).some((unit) => unit.outcome === "accepted");
+    if (legacyDone) return envelopeOf(intent, "UNKNOWN", "LEDGER_UNRECONCILED", false, epoch, stored, true);
     const settled = done || intent.heldCode || intent.failCode || intent.cancelRequested
       ? await ledger.transact((s) => settle(s, key)) : intent.settlement;
     const fresh = settled === intent.settlement ? intent : { ...intent, settlement: settled };
@@ -203,9 +229,9 @@ export function createJobAuthority(deps: { ledger: LedgerPort; store: JobStorePo
     return envelopeOf(fresh, state, finalCode, retryable, epoch, stored);
   }
 
-  function envelopeOf(intent: Intent | null, state: JobEnvelope["state"], code: string, retryable: boolean, epoch: number | null, stored?: CompileJob | null): JobEnvelope {
+  function envelopeOf(intent: Intent | null, state: JobEnvelope["state"], code: string, retryable: boolean, epoch: number | null, stored?: CompileJob | null, unreconciled = false): JobEnvelope {
     const incurred = intent ? sum(Object.values(intent.units).map((unit) => unit.actualUnits ?? 0)) : 0;
-    const settlementState = !intent ? "none" : intent.settlement ? "settled" : intent.step === "begun" ? "none" : "pending";
+    const settlementState = !intent ? "none" : unreconciled ? "unreconciled" : intent.settlement ? "settled" : intent.step === "begun" ? "none" : "pending";
     return {
       state, code, safe_message: safe(code), retryable, job_id: intent?.jobId ?? null, current_policy_epoch: epoch,
       activation: "not_activated",
@@ -213,7 +239,7 @@ export function createJobAuthority(deps: { ledger: LedgerPort; store: JobStorePo
         accepted_units: intent?.settlement?.acceptedUnits ?? 0, incurred_units: incurred, cap_units: intent?.capUnits ?? 0,
         released_units: intent?.settlement?.releasedUnits ?? null, overage_units: intent?.settlement?.overageUnits ?? null, settlement: settlementState,
       },
-      candidate_digest: stored && V35_COMPLETE.includes(projectV35State(stored)) ? intent?.candidateDigest ?? null : null,
+      candidate_digest: !unreconciled && stored && V35_COMPLETE.includes(projectV35State(stored)) ? intent?.candidateDigest ?? null : null,
     };
   }
 
@@ -311,17 +337,17 @@ export function createJobAuthority(deps: { ledger: LedgerPort; store: JobStorePo
   /** The approval is consumed and the logical job written in one transaction, or nothing is. */
   function begin(s: LedgerState, request: CreateJobRequest, requestDigest: string, nowMs: number, epoch: number): Begin {
     const clientScoped = clientScopedKey(request);
-    const priorDigest = s.clientKeys[clientScoped];
+    const priorDigest = s.clientKeys[clientScoped]?.digest;
     if (priorDigest !== undefined && priorDigest !== requestDigest) return { ok: false, code: "IDEMPOTENCY_CONFLICT" };
     const logicalKey = sha256(`${request.principal}\n${JOB_OPERATION}\n${requestDigest}`);
-    if (s.intents[logicalKey]) { s.clientKeys[clientScoped] = requestDigest; return { ok: true, logicalKey }; }
+    if (s.intents[logicalKey]) { s.clientKeys[clientScoped] = { digest: requestDigest, principal: request.principal }; return { ok: true, logicalKey }; }
     const tokenHash = approvalTokenHash(request.approvalToken);
     const record = s.approvals[tokenHash];
     const use = verifyApprovalUse(record, request.presented, { principal: request.principal, nowMs, currentPolicyEpoch: epoch, logicalKey });
     if (!use.ok) return { ok: false, code: use.code };
     record!.state = "consumed";
     record!.consumedBy = logicalKey;
-    s.clientKeys[clientScoped] = requestDigest;
+    s.clientKeys[clientScoped] = { digest: requestDigest, principal: request.principal };
     s.intents[logicalKey] = {
       logicalKey, principal: request.principal, requestDigest, approvalTokenHash: tokenHash, binding: request.presented,
       workspaceKey: request.presented.workspaceKey, documentIds: [...new Set(request.documentIds)].sort(),
@@ -349,7 +375,7 @@ export function createJobAuthority(deps: { ledger: LedgerPort; store: JobStorePo
       const p = request.presented;
       if (!request.principal || !CLIENT_KEY.test(request.clientKey) || typeof request.approvalToken !== "string" || !p || typeof p !== "object"
         || !isUnits(request.acceptedUnits) || !isUnits(request.authorizationRevision) || !Array.isArray(request.documentIds)
-        || request.documentIds.length < 1) return refuse("REQUEST_INVALID");
+        || request.documentIds.length < 1 || new Set(request.documentIds).size > CORPUS_MAX_DOCUMENTS) return refuse("REQUEST_INVALID");
       // What is accepted must be exactly what was quoted and approved, and inside the approved cap.
       if (request.documentIds.some((id) => typeof id !== "string" || !CANONICAL_DOCUMENT_ID.test(id))) return refuse("REQUEST_INVALID");
       if (request.acceptedUnits !== p.quotedUnits || !(p.quotedUnits <= p.costCapUnits)) return refuse("ACCEPTED_UNITS_NOT_APPROVED");
@@ -395,14 +421,15 @@ export function createJobAuthority(deps: { ledger: LedgerPort; store: JobStorePo
      */
     async beginUnit(input: { jobId: string; unitId: string; maxUnits: number }): Promise<{ proceed: boolean; code: string }> {
       const key = await ledger.transact((s) => s.jobOwner[input.jobId]);
-      if (!key || !isUnits(input.maxUnits) || !input.unitId) return { proceed: false, code: "REQUEST_INVALID" };
+      if (!key || !isUnits(input.maxUnits)) return { proceed: false, code: "REQUEST_INVALID" };
+      if (!validUnitId(input.unitId)) return { proceed: false, code: "UNIT_ID_INVALID" };
       const known = await reconcile(key);
       if (!known.ok) return { proceed: false, code: known.code };
       const { intent, stored } = known;
       if (intent.heldCode) return { proceed: false, code: intent.heldCode };
       if (intent.cancelRequested || intent.failCode || intent.step !== "queued") return { proceed: false, code: "JOB_NOT_RUNNING" };
       // A replay must ask for exactly what the first call asked for; a larger ask is a new request, not a replay.
-      const prior = intent.units[input.unitId];
+      const prior = unitOf(intent, input.unitId);
       if (prior && prior.maxUnits !== input.maxUnits) return { proceed: false, code: "UNIT_MAX_MISMATCH" };
       if (prior && prior.outcome !== "open") return { proceed: false, code: "UNIT_ALREADY_CLOSED" };
       const state = projectV35State(stored!);
@@ -416,12 +443,15 @@ export function createJobAuthority(deps: { ledger: LedgerPort; store: JobStorePo
       if (access === "deny") { await hold(key, "COMPILE_SOURCE_AUTHORITY_REVOKED"); return { proceed: false, code: "COMPILE_SOURCE_AUTHORITY_REVOKED" }; }
       const decision = await ledger.transact((s) => {
         const row = s.intents[key]!;
-        if (row.units[input.unitId]) return "OK";
+        // Racing first begins: the first one's max is the record, a different max is a mismatch, not a second yes.
+        const recorded = unitOf(row, input.unitId);
+        if (recorded) return recorded.maxUnits === input.maxUnits ? "OK" : "UNIT_MAX_MISMATCH";
         const committed = sum(Object.values(row.units).map((unit) => unit.actualUnits ?? unit.maxUnits));
         if (committed + input.maxUnits > Math.min(row.acceptedUnits, row.capUnits)) { if (!row.heldCode) row.heldCode = "COST_CAP_EXCEEDED"; return "COST_CAP_EXCEEDED"; }
         row.units[input.unitId] = { maxUnits: input.maxUnits, actualUnits: null, outcome: "open" };
         return "OK";
       });
+      if (decision === "UNIT_MAX_MISMATCH") return { proceed: false, code: decision };
       if (decision !== "OK") { await hold(key, decision); return { proceed: false, code: decision }; }
       if (state === "QUEUED") await store.advance({ workspaceKey: intent.workspaceKey, jobId: input.jobId, state: "structuring" });
       return { proceed: true, code: "OK" };
@@ -434,10 +464,11 @@ export function createJobAuthority(deps: { ledger: LedgerPort; store: JobStorePo
     async completeUnit(input: { jobId: string; unitId: string; actualUnits: number }): Promise<{ accepted: boolean; code: string }> {
       const key = await ledger.transact((s) => s.jobOwner[input.jobId]);
       if (!key || !Number.isSafeInteger(input.actualUnits) || input.actualUnits < 0) return { accepted: false, code: "REQUEST_INVALID" };
+      if (!validUnitId(input.unitId)) return { accepted: false, code: "UNIT_ID_INVALID" };
       const known = await reconcile(key);
       if (!known.ok) return { accepted: false, code: known.code }; // nothing recorded; the caller retries the same unit
       const intent = known.intent;
-      const unit = intent.units[input.unitId];
+      const unit = unitOf(intent, input.unitId);
       if (!unit) return { accepted: false, code: "UNIT_UNKNOWN" };
       if (unit.outcome !== "open") return { accepted: unit.outcome === "accepted", code: unit.outcome === "accepted" ? "OK" : unit.outcome.toUpperCase() };
       const epoch = await authority.policyEpoch(intent.workspaceKey);

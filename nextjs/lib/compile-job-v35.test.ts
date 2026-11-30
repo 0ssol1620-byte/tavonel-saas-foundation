@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { type ApprovalBinding, type ApprovalRecord, bindApproval, issueApproval } from "./compile-job-approval";
+import { type ApprovalBinding, type ApprovalRecord, bindApproval, issueApproval, scopeDigestOf } from "./compile-job-approval";
 import {
   type AuthorityPort, type AuthorityPhase, type CreateJobRequest, type JobStorePort, type LedgerPort, type LedgerState,
-  createJobAuthority, createMemoryLedger, defaultJobStorePort, storeApproval,
+  MAX_REJECTED_PINS_PER_PRINCIPAL, createJobAuthority, createMemoryLedger, defaultJobStorePort, storeApproval,
 } from "./compile-job-v35";
 import { checkEventStream } from "./compile-job-v35-state";
 import { COMPILE_STATES, type CompileJob, type CompileState, compileIdempotencyKey } from "./compile-job-store";
@@ -87,6 +87,10 @@ class FakeStore {
   forceCancel(jobId: string) {
     const job = this.jobs.get(jobId)!;
     job.state = "cancelled"; this.log(jobId);
+  }
+  forceComplete(jobId: string, state: "ready" | "review_required") {
+    const job = this.jobs.get(jobId)!;
+    job.state = state; this.log(jobId);
   }
   /** Direct write as a legacy worker would, outside the controller. */
   forceFail(jobId: string, errorCode: string) {
@@ -809,5 +813,127 @@ describe("review: shapes the real enqueue refuses are refused before the approva
     expect(bindApproval({ plan, session: { ...session, actorUserId: "someone" }, decision })).toEqual({ ok: false, code: "APPROVAL_INPUT_INVALID" });
     expect(bindApproval({ plan: { ...plan, documentIds: ["DOC-1"] }, session, decision })).toEqual({ ok: false, code: "APPROVAL_INPUT_INVALID" });
     expect(bindApproval({ plan, session, decision }).ok).toBe(true);
+  });
+});
+
+// ---- re-review LOW findings (N12, N13, N19, N17, N05): tests first ---------------------------------------------------------
+
+describe("re-review: unit ids are validated and looked up without the prototype chain (N12)", () => {
+  it.each(["constructor", "__proto__", "toString", "valueOf", "hasOwnProperty", "prototype", "isPrototypeOf", "", "a".repeat(65), "u0​", "u 0", "аbc", "u0\n"])("unit id %j is rejected with a machine-readable code and never throws", async (unitId) => {
+    const { w, a, jobId } = await runningJob();
+    expect(await a.beginUnit({ jobId, unitId, maxUnits: 3 })).toEqual({ proceed: false, code: "UNIT_ID_INVALID" });
+    expect(await a.completeUnit({ jobId, unitId, actualUnits: 1 })).toEqual({ accepted: false, code: "UNIT_ID_INVALID" });
+    expect(Object.keys(Object.values(w.ledger.snapshot().intents)[0]!.units)).toEqual([]);
+    expect(w.ledger.snapshot().entries.filter((e) => e.kind === "incur")).toHaveLength(0);
+  });
+
+  it("an unknown but well-formed unit id is UNIT_UNKNOWN, and ordinary ids still work", async () => {
+    const { a, jobId } = await runningJob();
+    expect(await a.completeUnit({ jobId, unitId: "never-begun", actualUnits: 1 })).toEqual({ accepted: false, code: "UNIT_UNKNOWN" });
+    for (const unitId of ["u0", "unit-1", "A_b-2", "0"]) {
+      expect((await a.beginUnit({ jobId, unitId, maxUnits: 2 })).proceed).toBe(true);
+      expect((await a.completeUnit({ jobId, unitId, actualUnits: 1 })).accepted).toBe(true);
+    }
+  });
+});
+
+describe("re-review: concurrent first begins of one unit must agree on the max (N05)", () => {
+  it("of five racing begins with different maxUnits exactly the first max proceeds", async () => {
+    const { w, a, jobId } = await runningJob();
+    const answers = await Promise.all([6, 7, 100, 6, 7].map((maxUnits) => a.beginUnit({ jobId, unitId: "race", maxUnits })));
+    expect(answers.filter((r) => r.proceed)).toHaveLength(2); // the two that asked for the recorded max
+    expect(answers.filter((r) => r.code === "UNIT_MAX_MISMATCH")).toHaveLength(3);
+    expect(Object.values(w.ledger.snapshot().intents)[0]!.units.race!.maxUnits).toBe(answers.find((r) => r.proceed) ? 6 : -1);
+  });
+});
+
+describe("re-review: a job a legacy writer completed is not shown as a reconciled full release (N13)", () => {
+  it.each([["ready", "VERIFIED_CANDIDATE"], ["review_required", "REVIEW_REQUIRED"]] as const)("store -> %s with NO accepted ledger unit reads as unreconciled, not as %s and 100 percent released", async (storeState, _shown) => {
+    void _shown;
+    const { w, a, jobId } = await runningJob();
+    w.store.forceComplete(jobId, storeState);
+    const view = await a.readJobStatus({ principal: ACTOR, jobId });
+    expect(view).toMatchObject({ state: "UNKNOWN", code: "LEDGER_UNRECONCILED", candidate_digest: null, activation: "not_activated" });
+    expect(view.charge).toMatchObject({ settlement: "unreconciled", released_units: null, overage_units: null });
+    expect(view.charge.accepted_units).toBe(0);
+    expect(w.ledger.snapshot().entries.map((e) => e.kind)).toEqual(["reserve"]); // nothing released on its behalf
+    expect(await a.readJobStatus({ principal: ACTOR, jobId })).toEqual(view);
+  });
+
+  it("when the ledger did accept units the completed state is shown and the unspent part is released", async () => {
+    const { w, a, jobId } = await runningJob();
+    await a.beginUnit({ jobId, unitId: "u0", maxUnits: 5 });
+    await a.completeUnit({ jobId, unitId: "u0", actualUnits: 5 });
+    w.store.forceComplete(jobId, "ready");
+    const view = await a.readJobStatus({ principal: ACTOR, jobId });
+    expect(view).toMatchObject({ state: "VERIFIED_CANDIDATE", code: "OK" });
+    expect(view.charge).toMatchObject({ incurred_units: 5, released_units: 35, settlement: "settled" });
+  });
+
+  it("a legacy failure with no accepted unit still releases the reservation (nothing completed)", async () => {
+    const { w, a, jobId } = await runningJob();
+    w.store.forceFail(jobId, "NO_DOCUMENT_COULD_BE_READ");
+    expect((await a.readJobStatus({ principal: ACTOR, jobId })).charge).toMatchObject({ released_units: 40, settlement: "settled" });
+  });
+});
+
+describe("re-review: document count follows the real limit (N19)", () => {
+  const plan = (count: number) => ({ planDigest: `sha256:${"a".repeat(64)}`, quotedUnits: 40, destination: "world:c", workspaceKey: WS,
+    documentIds: Array.from({ length: count }, (_, i) => doc(i + 1)), state: "AWAITING_APPROVAL" });
+  const session = { actorUserId: ACTOR, policyEpoch: 7, nowMs: 1_000_000 };
+  const decision = { granted: true, costCapUnits: 60, ttlMs: 60_000 };
+
+  it.each([[127, true], [128, true], [129, false], [500, false]])("bindApproval with %s documents: ok=%s", (count, ok) => {
+    const result = bindApproval({ plan: plan(count), session, decision });
+    expect(result.ok).toBe(ok);
+    if (!result.ok) expect(result.code).toBe("APPROVAL_INPUT_INVALID");
+  });
+
+  it("128 documents create a job; 129 are refused before the approval is consumed", async () => {
+    const w128 = await ready(makeWorld({ docs: Array.from({ length: 128 }, (_, i) => doc(i + 1)) }));
+    expect(await w128.make().createJobFromApprovedPlan(w128.request())).toMatchObject({ state: "QUEUED", code: "OK" });
+    const docs129 = Array.from({ length: 129 }, (_, i) => doc(i + 1));
+    const w129 = await ready(makeWorld({ docs: docs129.slice(0, 128) }));
+    const result = await w129.make().createJobFromApprovedPlan(w129.request({ documentIds: docs129, presented: { ...w129.binding, scopeDigest: scopeDigestOf(WS, docs129) } }));
+    expect(result).toMatchObject({ code: "REQUEST_INVALID", job_id: null });
+    expect(w129.store.jobs.size).toBe(0);
+    expect(Object.values(w129.ledger.snapshot().approvals)[0]!.state).toBe("issued");
+  });
+});
+
+describe("re-review: pinned client keys of rejected requests are bounded (N17)", () => {
+  const key = (n: number) => `flood-key-${String(n).padStart(8, "0")}`;
+  const pins = (w: World) => Object.keys(w.ledger.snapshot().clientKeys).length;
+
+  it("a flood of rejected requests leaves at most MAX_REJECTED_PINS pins for that principal", async () => {
+    const w = await ready(makeWorld());
+    const a = w.make();
+    for (let i = 0; i < MAX_REJECTED_PINS_PER_PRINCIPAL * 3; i += 1) {
+      expect((await a.createJobFromApprovedPlan(w.request({ clientKey: key(i), approvalToken: "apv_unknown" }))).code).toBe("APPROVAL_UNKNOWN");
+    }
+    expect(pins(w)).toBe(MAX_REJECTED_PINS_PER_PRINCIPAL);
+    expect(Object.values(w.ledger.snapshot().approvals)[0]!.state).toBe("issued");
+  });
+
+  it("the keys of an accepted job survive the flood and keep their conflict protection and their replay", async () => {
+    const w = await ready(makeWorld());
+    const a = w.make();
+    const first = await a.createJobFromApprovedPlan(w.request());
+    // different content from the accepted job, so every one of these is a refusal, not a replay
+    for (let i = 0; i < MAX_REJECTED_PINS_PER_PRINCIPAL * 2; i += 1) await a.createJobFromApprovedPlan(w.request({ clientKey: key(i), authorizationRevision: 10 + i, approvalToken: "apv_unknown" }));
+    expect((await a.createJobFromApprovedPlan(w.request({ authorizationRevision: 9 }))).code).toBe("IDEMPOTENCY_CONFLICT");
+    expect((await a.createJobFromApprovedPlan(w.request())).job_id).toBe(first.job_id);
+    expect(pins(w)).toBe(MAX_REJECTED_PINS_PER_PRINCIPAL + 1);
+  });
+
+  it("the oldest rejected pins go first, and another principal's pins are not touched", async () => {
+    const w = await ready(makeWorld());
+    const a = w.make();
+    await a.createJobFromApprovedPlan(w.request({ principal: "other-principal", clientKey: key(900000), approvalToken: "apv_unknown" }));
+    for (let i = 0; i < MAX_REJECTED_PINS_PER_PRINCIPAL + 5; i += 1) await a.createJobFromApprovedPlan(w.request({ clientKey: key(i), approvalToken: "apv_unknown" }));
+    // oldest (0..4) were evicted: the same key with different content is no longer pinned; the newest still is
+    expect((await a.createJobFromApprovedPlan(w.request({ clientKey: key(0), authorizationRevision: 9, approvalToken: "apv_unknown" }))).code).toBe("APPROVAL_UNKNOWN");
+    expect((await a.createJobFromApprovedPlan(w.request({ clientKey: key(MAX_REJECTED_PINS_PER_PRINCIPAL + 4), authorizationRevision: 9, approvalToken: "apv_unknown" }))).code).toBe("IDEMPOTENCY_CONFLICT");
+    expect((await a.createJobFromApprovedPlan(w.request({ principal: "other-principal", clientKey: key(900000), authorizationRevision: 9, approvalToken: "apv_unknown" }))).code).toBe("IDEMPOTENCY_CONFLICT");
   });
 });

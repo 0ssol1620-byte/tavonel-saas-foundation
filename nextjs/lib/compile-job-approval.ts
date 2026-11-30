@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
+import { CORPUS_MAX_DOCUMENTS } from "./compile-limits";
 import { canonical, sha256 } from "./native-world-reduction-contract";
 
 /*
@@ -74,6 +75,8 @@ export function bindApproval(input: {
   const { plan, session, decision } = input;
   if (plan.state !== "AWAITING_APPROVAL") return { ok: false, code: "PLAN_NOT_APPROVABLE" };
   if (!DIGEST.test(plan.planDigest) || !isUnits(plan.quotedUnits) || !plan.destination || !plan.documentIds.length
+    // The real limit of one job (the store refuses more after the approval would be burnt): fail closed above it.
+    || new Set(plan.documentIds).size > CORPUS_MAX_DOCUMENTS
     || !plan.documentIds.every((id) => CANONICAL_DOCUMENT_ID.test(id)) || !USER_ID.test(session.actorUserId)
     || !isUnits(session.policyEpoch) || !session.actorUserId || !Number.isSafeInteger(session.nowMs)
     || !isUnits(decision.costCapUnits) || !Number.isSafeInteger(decision.ttlMs) || decision.ttlMs < 1
