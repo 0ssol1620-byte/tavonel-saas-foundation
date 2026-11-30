@@ -3701,6 +3701,10 @@ export const AFFECTED_GROUPS = Object.freeze([
     { unitFiles: ['lib/v34/blueprint-art.test.ts'] }),
   affectedGroup('file-intake', /^nextjs\/(?:lib\/workspace-intake(?:\.test)?\.ts|e2e\/upload-entry\.spec\.ts)$/,
     { unitFiles: ['lib/workspace-intake.test.ts'], browserFiles: ['e2e/upload-entry.spec.ts'] }),
+  // INTAKE-LIMITS: the pure split planner (what happens to each selected file, with part lineage and original-page offsets). Wired to no screen,
+  // route or worker yet, so unit-only. Its test imports operations-p0 and the intake ceiling to hold the client's restated policy to the server's.
+  affectedGroup('intake-split-plan', /^nextjs\/lib\/intake\/split-plan(?:\.test)?\.ts$/,
+    { unitFiles: ['lib/intake/split-plan.test.ts', 'lib/operations-p0.test.ts', 'lib/intake-ceiling-cross-tree.test.ts'] }),
   // Ordinary Home landing: the thirty exact paths above select ten direct suites and one browser suite, which runs only in
   // projects 1440, 390, 360 and reduced-motion of the shared map.
   affectedGroup('home-landing', new RegExp(`^nextjs/(?:${HOME_AFFECTED_PATHS.map(path => path.replaceAll('.', '\\.')).join('|')})$`),
