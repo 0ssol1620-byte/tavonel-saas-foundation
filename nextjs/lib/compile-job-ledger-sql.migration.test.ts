@@ -323,6 +323,9 @@ describe("the apply function locks every row it was told was read, before any wr
     for (const table of ["foundation_job_approvals a", "foundation_job_ledger_entries e", "foundation_job_client_keys k"]) {
       for (const read of body.split(`from public.${table}`).slice(1)) expect(read.slice(0, 400), table).toMatch(/\b(where|on)\b/);
     }
+    // the planner can use a unique index for `= any(<uncorrelated array>)`; `in (select <set-returning function>)` made it hash-join and scan the table
+    expect(body).not.toMatch(/\bin\s*\(\s*select\s+jsonb_array_elements_text/);
+    expect(body.match(/= any\(array\(select jsonb_array_elements_text\(/g)).toHaveLength(6);
     expect(body.match(/p_request -> '(approvals|intents|jobs|clientKeys|pinPrincipals)'/g)).toHaveLength(6); // one probe list per key kind (intents twice: by key, and by job minus those by key), nothing else is read
   });
 });

@@ -27,9 +27,7 @@ const SIZES = (process.env.V35_SCALE_SIZES ?? "10000").split(",").map((v) => Num
 const OUT = process.env.V35_SCALE_OUT;
 const STATUS_SAMPLES = Number(process.env.V35_SCALE_STATUS_SAMPLES ?? 200);
 const CREATE_SAMPLES = Number(process.env.V35_SCALE_CREATE_SAMPLES ?? 60);
-const CHUNK = 50_000;
 
-const hex = (text: string) => createHash("sha256").update(text).digest("hex");
 const pct = (xs: number[], p: number) => { const s = [...xs].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.ceil((p / 100) * s.length) - 1)]!; };
 const summarize = (xs: number[]) => ({ n: xs.length, p50_ms: +pct(xs, 50).toFixed(2), p95_ms: +pct(xs, 95).toFixed(2), max_ms: +Math.max(...xs).toFixed(2) });
 
@@ -136,7 +134,6 @@ describe("the scale harness itself (always on, tiny)", () => {
                 (select count(*) from public.foundation_job_ledger_entries)::int as e, (select count(*) from public.foundation_job_client_keys)::int as k,
                 (select count(*) from public.foundation_job_client_keys where tied)::int as tied, (select count(*) from public.foundation_job_approvals where state = 'consumed')::int as consumed`)).rows[0]!;
       expect(row).toEqual({ i: 30, a: 30, e: 30, k: 30, tied: 30, consumed: 30 });
-      expect(hex("x")).toHaveLength(64);
     } finally { await db.close(); }
   });
 });
