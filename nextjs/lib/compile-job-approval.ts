@@ -4,8 +4,8 @@ import { canonical, sha256 } from "./native-world-reduction-contract";
 /*
   W35-08: what a human approval of a compile job binds, and the rules for using it once.
 
-  The approval binds exactly: plan digest, cost cap, destination, source scope, policy epoch, actor and
-  expiry. Changing any one of them is a different binding and needs a new approval. It is consumed once;
+  The approval binds exactly: plan digest, quoted units, cost cap, destination, source scope, policy epoch,
+  actor and expiry. Changing any one of them is a different binding and needs a new approval. It is consumed once;
   the same request retried (same logical key) is a replay of that one consumption, not a second use.
 
   Trust boundary. The binding is built from three server-held inputs: the stored plan, the authenticated
@@ -19,10 +19,15 @@ import { canonical, sha256 } from "./native-world-reduction-contract";
 export const APPROVAL_SCHEMA = "tavonel.v35.job_approval.v1" as const;
 export const APPROVAL_MAX_TTL_MS = 60 * 60 * 1000;
 const DIGEST = /^sha256:[a-f0-9]{64}$/;
+// The shapes the store's own enqueue accepts; an approval for anything else would be burnt on a refusal.
+const USER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+export const CANONICAL_DOCUMENT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 export type ApprovalBinding = Readonly<{
   schema: typeof APPROVAL_SCHEMA;
   planDigest: string;
+  /** Integer credits the stored plan quoted; the only amount a job may be accepted for. */
+  quotedUnits: number;
   /** Integer credits the person allows this job to spend at most. */
   costCapUnits: number;
   destination: string;
@@ -69,13 +74,14 @@ export function bindApproval(input: {
   const { plan, session, decision } = input;
   if (plan.state !== "AWAITING_APPROVAL") return { ok: false, code: "PLAN_NOT_APPROVABLE" };
   if (!DIGEST.test(plan.planDigest) || !isUnits(plan.quotedUnits) || !plan.destination || !plan.documentIds.length
+    || !plan.documentIds.every((id) => CANONICAL_DOCUMENT_ID.test(id)) || !USER_ID.test(session.actorUserId)
     || !isUnits(session.policyEpoch) || !session.actorUserId || !Number.isSafeInteger(session.nowMs)
     || !isUnits(decision.costCapUnits) || !Number.isSafeInteger(decision.ttlMs) || decision.ttlMs < 1
     || decision.ttlMs > APPROVAL_MAX_TTL_MS) return { ok: false, code: "APPROVAL_INPUT_INVALID" };
   if (decision.granted !== true) return { ok: false, code: "APPROVAL_NOT_GRANTED" };
   if (decision.costCapUnits < plan.quotedUnits) return { ok: false, code: "COST_CAP_BELOW_QUOTE" };
   const binding: ApprovalBinding = {
-    schema: APPROVAL_SCHEMA, planDigest: plan.planDigest, costCapUnits: decision.costCapUnits,
+    schema: APPROVAL_SCHEMA, planDigest: plan.planDigest, quotedUnits: plan.quotedUnits, costCapUnits: decision.costCapUnits,
     destination: plan.destination, workspaceKey: plan.workspaceKey,
     scopeDigest: scopeDigestOf(plan.workspaceKey, plan.documentIds),
     policyEpoch: session.policyEpoch, actor: session.actorUserId, expiresAtMs: session.nowMs + decision.ttlMs,
@@ -103,7 +109,7 @@ export function issueApproval(binding: ApprovalBinding, random: (size: number) =
   };
 }
 
-const FIELDS = ["planDigest", "costCapUnits", "destination", "workspaceKey", "scopeDigest", "policyEpoch", "actor", "expiresAtMs"] as const;
+const FIELDS = ["planDigest", "quotedUnits", "costCapUnits", "destination", "workspaceKey", "scopeDigest", "policyEpoch", "actor", "expiresAtMs"] as const;
 
 /**
  * May this presented binding use this approval now? Pure. Consumption is a separate, atomic write by
@@ -123,7 +129,8 @@ export function verifyApprovalUse(
   if (record.state === "consumed") {
     return record.consumedBy === context.logicalKey ? { ok: true, replay: true } : { ok: false, code: "APPROVAL_ALREADY_CONSUMED" };
   }
-  if (context.nowMs >= record.binding.expiresAtMs) return { ok: false, code: "APPROVAL_EXPIRED" };
+  // A clock that is not a finite number cannot show the approval is still valid: fail closed as expired.
+  if (typeof context.nowMs !== "number" || !Number.isFinite(context.nowMs) || context.nowMs >= record.binding.expiresAtMs) return { ok: false, code: "APPROVAL_EXPIRED" };
   if (context.currentPolicyEpoch !== record.binding.policyEpoch) return { ok: false, code: "POLICY_EPOCH_CHANGED" };
   return { ok: true, replay: false };
 }

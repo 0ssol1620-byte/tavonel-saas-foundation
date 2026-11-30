@@ -1,6 +1,6 @@
 import { canonical, sha256 } from "./native-world-reduction-contract";
 import {
-  type ApprovalBinding, type ApprovalRecord, type ApprovalRefusal, approvalTokenHash, bindingDigest, scopeDigestOf, verifyApprovalUse,
+  CANONICAL_DOCUMENT_ID, type ApprovalBinding, type ApprovalRecord, type ApprovalRefusal, approvalTokenHash, bindingDigest, scopeDigestOf, verifyApprovalUse,
 } from "./compile-job-approval";
 import {
   V35_COMPLETE, V35_TERMINAL, type V35State, projectV35State, storeTargetFor,
@@ -28,7 +28,8 @@ import {
 
 export const JOB_OPERATION = "create_job_from_approved_plan" as const;
 const CLIENT_KEY = /^[A-Za-z0-9_-]{16,128}$/;
-const CANDIDATE_DIGEST = /^[A-Za-z0-9:_-]{8,200}$/;
+/** Exactly the shape the database constraint on candidate_manifest_digest accepts. */
+const CANDIDATE_DIGEST = /^sha256:[a-f0-9]{64}$/;
 
 // ---- ports ------------------------------------------------------------------------------------------------------
 
@@ -49,7 +50,7 @@ export type AuthorityPort = {
 };
 
 export type LedgerEntry = { seq: number; logicalKey: string; kind: "reserve" | "incur" | "reservation_release" | "overage_incurred"; units: number; ref: string };
-type UnitRecord = { maxUnits: number; actualUnits: number | null; outcome: "open" | "accepted" | "discarded_revoked" | "discarded_cancelled" | "overrun" };
+type UnitRecord = { maxUnits: number; actualUnits: number | null; outcome: "open" | "accepted" | "discarded_revoked" | "discarded_cancelled" | "discarded_held" | "overrun" };
 export type Settlement = { acceptedUnits: number; incurredUnits: number; releasedUnits: number; overageUnits: number };
 export type Intent = {
   logicalKey: string; principal: string; requestDigest: string; approvalTokenHash: string; binding: ApprovalBinding;
@@ -106,6 +107,8 @@ const MESSAGES: Record<string, string> = {
   REQUEST_INVALID: "The request is not valid.",
   JOB_NOT_FOUND: "No such job.",
   JOB_ALREADY_SETTLED: "The job already finished and cannot be cancelled.",
+  ACCEPTED_UNITS_NOT_APPROVED: "The amount to accept does not match what you approved.",
+  NO_ACCEPTED_WORK: "No work was accepted, so there is no result to keep.",
 };
 const safe = (code: string) => MESSAGES[code] ?? "The job stopped. See its status for the code.";
 
@@ -156,6 +159,16 @@ function settle(state: LedgerState, key: string): Settlement | null {
 /** Register an approval minted by the trusted approval UI (token hash only). Idempotent. */
 export async function storeApproval(ledger: LedgerPort, record: ApprovalRecord): Promise<void> {
   await ledger.transact((s) => { s.approvals[record.tokenHash] ??= record; });
+}
+
+const clientScopedKey = (request: Pick<CreateJobRequest, "principal" | "clientKey">) => sha256(`${request.principal}\n${JOB_OPERATION}\n${request.clientKey}`);
+
+/** Bind (principal, operation, client key) to a request digest on first sight; false when it is already bound to another. */
+function pinClientKey(s: LedgerState, request: CreateJobRequest, requestDigest: string): boolean {
+  const key = clientScopedKey(request);
+  if (s.clientKeys[key] !== undefined) return s.clientKeys[key] === requestDigest;
+  s.clientKeys[key] = requestDigest;
+  return true;
 }
 
 export function createJobAuthority(deps: { ledger: LedgerPort; store: JobStorePort; authority: AuthorityPort; now?: () => number }) {
@@ -220,6 +233,30 @@ export function createJobAuthority(deps: { ledger: LedgerPort; store: JobStorePo
     await ledger.transact((s) => settle(s, key));
   }
 
+  /**
+   * The store is the truth about whether a job is still running: the existing cancel route and the legacy
+   * worker write it directly and know nothing of this ledger. Learn their outcome before trusting the ledger.
+   */
+  async function reconcile(key: string): Promise<{ ok: true; intent: Intent; stored: CompileJob | null } | { ok: false; code: string }> {
+    let intent = await ledger.transact((s) => s.intents[key]!);
+    if (!intent.jobId) return { ok: true, intent, stored: null };
+    const read = await store.read(intent.workspaceKey, intent.jobId);
+    if (!read.ok) return { ok: false, code: read.code };
+    const seen = projectV35State(read.value);
+    if (seen === "CANCELLED" || V35_TERMINAL.includes(seen)) {
+      intent = await ledger.transact((s) => {
+        const row = s.intents[key]!;
+        if (!row.heldCode && !row.failCode && !row.cancelRequested) {
+          if (seen === "CANCELLED") row.cancelRequested = true;
+          else if (seen === "HELD") row.heldCode = read.value.errorCode ?? "HELD_UNSPECIFIED";
+          else row.failCode = read.value.errorCode ?? "JOB_FAILED";
+        }
+        return row;
+      });
+    }
+    return { ok: true, intent, stored: read.value };
+  }
+
   async function drive(key: string): Promise<JobEnvelope> {
     for (let guard = 0; guard < 8; guard += 1) {
       const intent = await ledger.transact((s) => s.intents[key]!);
@@ -273,7 +310,7 @@ export function createJobAuthority(deps: { ledger: LedgerPort; store: JobStorePo
 
   /** The approval is consumed and the logical job written in one transaction, or nothing is. */
   function begin(s: LedgerState, request: CreateJobRequest, requestDigest: string, nowMs: number, epoch: number): Begin {
-    const clientScoped = sha256(`${request.principal}\n${JOB_OPERATION}\n${request.clientKey}`);
+    const clientScoped = clientScopedKey(request);
     const priorDigest = s.clientKeys[clientScoped];
     if (priorDigest !== undefined && priorDigest !== requestDigest) return { ok: false, code: "IDEMPOTENCY_CONFLICT" };
     const logicalKey = sha256(`${request.principal}\n${JOB_OPERATION}\n${requestDigest}`);
@@ -313,12 +350,19 @@ export function createJobAuthority(deps: { ledger: LedgerPort; store: JobStorePo
       if (!request.principal || !CLIENT_KEY.test(request.clientKey) || typeof request.approvalToken !== "string" || !p || typeof p !== "object"
         || !isUnits(request.acceptedUnits) || !isUnits(request.authorizationRevision) || !Array.isArray(request.documentIds)
         || request.documentIds.length < 1) return refuse("REQUEST_INVALID");
+      // What is accepted must be exactly what was quoted and approved, and inside the approved cap.
+      if (request.documentIds.some((id) => typeof id !== "string" || !CANONICAL_DOCUMENT_ID.test(id))) return refuse("REQUEST_INVALID");
+      if (request.acceptedUnits !== p.quotedUnits || !(p.quotedUnits <= p.costCapUnits)) return refuse("ACCEPTED_UNITS_NOT_APPROVED");
       // The documents a job runs over must be exactly the scope the person approved.
       if (p.scopeDigest !== scopeDigestOf(p.workspaceKey, request.documentIds)) return refuse("APPROVAL_BINDING_MISMATCH");
-      const epoch = await authority.policyEpoch(p.workspaceKey);
-      if (epoch === null) return refuse("AUTHORITY_UNAVAILABLE", null, true);
       const requestDigest = sha256(canonical({ operation: JOB_OPERATION, binding: bindingDigest(p), documentIds: [...new Set(request.documentIds)].sort(),
         acceptedUnits: request.acceptedUnits, authorizationRevision: request.authorizationRevision, connectorViewerEnabled: request.connectorViewerEnabled }));
+      // From here on this client key means THIS request, even if the attempt is refused: a refusal must not
+      // free the key for different content.
+      const pinned = await ledger.transact((s) => pinClientKey(s, request, requestDigest));
+      if (!pinned) return refuse("IDEMPOTENCY_CONFLICT");
+      const epoch = await authority.policyEpoch(p.workspaceKey);
+      if (epoch === null) return refuse("AUTHORITY_UNAVAILABLE", null, true);
       const nowMs = now();
       const begun = await ledger.transact((s) => begin(s, request, requestDigest, nowMs, epoch));
       if (!begun.ok) return refuse(begun.code, epoch);
@@ -352,15 +396,18 @@ export function createJobAuthority(deps: { ledger: LedgerPort; store: JobStorePo
     async beginUnit(input: { jobId: string; unitId: string; maxUnits: number }): Promise<{ proceed: boolean; code: string }> {
       const key = await ledger.transact((s) => s.jobOwner[input.jobId]);
       if (!key || !isUnits(input.maxUnits) || !input.unitId) return { proceed: false, code: "REQUEST_INVALID" };
-      const intent = await ledger.transact((s) => s.intents[key]!);
+      const known = await reconcile(key);
+      if (!known.ok) return { proceed: false, code: known.code };
+      const { intent, stored } = known;
       if (intent.heldCode) return { proceed: false, code: intent.heldCode };
       if (intent.cancelRequested || intent.failCode || intent.step !== "queued") return { proceed: false, code: "JOB_NOT_RUNNING" };
+      // A replay must ask for exactly what the first call asked for; a larger ask is a new request, not a replay.
       const prior = intent.units[input.unitId];
-      if (prior) return { proceed: prior.outcome === "open", code: prior.outcome === "open" ? "OK" : "UNIT_ALREADY_CLOSED" };
-      const read = await store.read(intent.workspaceKey, input.jobId);
-      if (!read.ok) return { proceed: false, code: read.code };
-      const state = projectV35State(read.value);
-      if (state === "QUEUED" || state === "RUNNING") { /* eligible */ } else return { proceed: false, code: "JOB_NOT_RUNNING" };
+      if (prior && prior.maxUnits !== input.maxUnits) return { proceed: false, code: "UNIT_MAX_MISMATCH" };
+      if (prior && prior.outcome !== "open") return { proceed: false, code: "UNIT_ALREADY_CLOSED" };
+      const state = projectV35State(stored!);
+      if (state !== "QUEUED" && state !== "RUNNING") return { proceed: false, code: "JOB_NOT_RUNNING" };
+      // Revalidated on every answer, replay included: a yes from before the revoke is not a yes now.
       const epoch = await authority.policyEpoch(intent.workspaceKey);
       const access = epoch === null ? "unavailable" : await authority.sourceAccess({ phase: "before_core", jobId: input.jobId,
         workspaceKey: intent.workspaceKey, actor: intent.binding.actor, documentIds: intent.documentIds });
@@ -387,7 +434,9 @@ export function createJobAuthority(deps: { ledger: LedgerPort; store: JobStorePo
     async completeUnit(input: { jobId: string; unitId: string; actualUnits: number }): Promise<{ accepted: boolean; code: string }> {
       const key = await ledger.transact((s) => s.jobOwner[input.jobId]);
       if (!key || !Number.isSafeInteger(input.actualUnits) || input.actualUnits < 0) return { accepted: false, code: "REQUEST_INVALID" };
-      const intent = await ledger.transact((s) => s.intents[key]!);
+      const known = await reconcile(key);
+      if (!known.ok) return { accepted: false, code: known.code }; // nothing recorded; the caller retries the same unit
+      const intent = known.intent;
       const unit = intent.units[input.unitId];
       if (!unit) return { accepted: false, code: "UNIT_UNKNOWN" };
       if (unit.outcome !== "open") return { accepted: unit.outcome === "accepted", code: unit.outcome === "accepted" ? "OK" : unit.outcome.toUpperCase() };
@@ -395,9 +444,11 @@ export function createJobAuthority(deps: { ledger: LedgerPort; store: JobStorePo
       const access = epoch === null ? "unavailable" : await authority.sourceAccess({ phase: "after_core", jobId: input.jobId,
         workspaceKey: intent.workspaceKey, actor: intent.binding.actor, documentIds: intent.documentIds });
       const revoked = epoch === null || access !== "allow" || epoch !== intent.binding.policyEpoch;
-      const fresh = await ledger.transact((s) => s.intents[key]!);
-      const outcome: UnitRecord["outcome"] = fresh.cancelRequested ? "discarded_cancelled" : revoked ? "discarded_revoked"
-        : input.actualUnits > unit.maxUnits ? "overrun" : "accepted";
+      // A job that was cancelled, held or failed while this unit ran does not take the unit's result; its cost is still real.
+      const fresh = (await reconcile(key));
+      const stopped = fresh.ok ? fresh.intent : intent;
+      const outcome: UnitRecord["outcome"] = stopped.cancelRequested ? "discarded_cancelled" : stopped.heldCode || stopped.failCode ? "discarded_held"
+        : revoked ? "discarded_revoked" : input.actualUnits > unit.maxUnits ? "overrun" : "accepted";
       await ledger.transact((s) => {
         const row = s.intents[key]!;
         row.units[input.unitId] = { maxUnits: unit.maxUnits, actualUnits: input.actualUnits, outcome };
@@ -407,7 +458,9 @@ export function createJobAuthority(deps: { ledger: LedgerPort; store: JobStorePo
       else if (outcome === "overrun") await hold(key, "COST_CAP_EXCEEDED");
       // Settlement waits for the job to stop: while it runs, every accepted unit is still part of the plan.
       await ledger.transact((s) => { const row = s.intents[key]!; if (row.heldCode || row.cancelRequested || row.failCode) settle(s, key); });
-      return { accepted: outcome === "accepted", code: outcome === "accepted" ? "OK" : outcome === "discarded_cancelled" ? "JOB_CANCELLED" : outcome === "overrun" ? "COST_CAP_EXCEEDED" : "COMPILE_SOURCE_AUTHORITY_REVOKED" };
+      const code = outcome === "accepted" ? "OK" : outcome === "discarded_cancelled" ? "JOB_CANCELLED" : outcome === "discarded_held" ? (stopped.heldCode ?? stopped.failCode ?? "JOB_NOT_RUNNING")
+        : outcome === "overrun" ? "COST_CAP_EXCEEDED" : "COMPILE_SOURCE_AUTHORITY_REVOKED";
+      return { accepted: outcome === "accepted", code };
     },
 
     /**
@@ -416,11 +469,15 @@ export function createJobAuthority(deps: { ledger: LedgerPort; store: JobStorePo
      */
     async completeJob(input: { jobId: string; candidateDigest: string; reviewRequired: boolean }): Promise<JobEnvelope> {
       const key = await ledger.transact((s) => s.jobOwner[input.jobId]);
-      if (!key || !CANDIDATE_DIGEST.test(input.candidateDigest)) return refuse("REQUEST_INVALID");
-      const intent = await ledger.transact((s) => s.intents[key]!);
+      if (!key || typeof input.candidateDigest !== "string" || !CANDIDATE_DIGEST.test(input.candidateDigest)) return refuse("REQUEST_INVALID");
+      const known = await reconcile(key);
+      if (!known.ok) return refuse(known.code, null, true);
+      const intent = known.intent;
       if (intent.candidateDigest !== null && intent.candidateDigest !== input.candidateDigest) return view(key, "CANDIDATE_DIGEST_CONFLICT");
       if (intent.candidateDigest === null) {
         if (intent.heldCode || intent.cancelRequested || intent.failCode || openUnits(intent).length > 0) return view(key, openUnits(intent).length > 0 ? "UNITS_OPEN" : "JOB_NOT_RUNNING", openUnits(intent).length > 0);
+        // A candidate needs work that was accepted. Zero units would "complete" and release the whole reservation.
+        if (!Object.values(intent.units).some((unit) => unit.outcome === "accepted")) return view(key, "NO_ACCEPTED_WORK");
         const epoch = await authority.policyEpoch(intent.workspaceKey);
         const access = epoch === null ? "unavailable" : await authority.sourceAccess({ phase: "before_persist", jobId: input.jobId,
           workspaceKey: intent.workspaceKey, actor: intent.binding.actor, documentIds: intent.documentIds });
@@ -429,13 +486,20 @@ export function createJobAuthority(deps: { ledger: LedgerPort; store: JobStorePo
           await hold(key, epoch !== intent.binding.policyEpoch ? "POLICY_EPOCH_CHANGED" : "COMPILE_SOURCE_AUTHORITY_REVOKED");
           return view(key);
         }
-        await ledger.transact((s) => { s.intents[key]!.candidateDigest = input.candidateDigest; });
       }
-      // Both advances are idempotent, so a replay after a crash between them finishes the job.
-      for (const state of ["building_world", input.reviewRequired ? "review_required" : "ready"] as const) {
-        const moved = await store.advance({ workspaceKey: intent.workspaceKey, jobId: input.jobId, state, candidateManifestDigest: input.candidateDigest });
-        if (!moved.ok) return view(key, moved.code, true);
-      }
+      // The store takes the digest first; only then does the ledger record it. Every advance is idempotent,
+      // so a replay after a crash anywhere in here finishes the job.
+      const building = await store.advance({ workspaceKey: intent.workspaceKey, jobId: input.jobId, state: "building_world", candidateManifestDigest: input.candidateDigest });
+      if (!building.ok) return view(key, building.code, true);
+      const recorded = await ledger.transact((s) => {
+        const row = s.intents[key]!;
+        if (row.candidateDigest !== null && row.candidateDigest !== input.candidateDigest) return false;
+        row.candidateDigest = input.candidateDigest;
+        return true;
+      });
+      if (!recorded) return view(key, "CANDIDATE_DIGEST_CONFLICT");
+      const finished = await store.advance({ workspaceKey: intent.workspaceKey, jobId: input.jobId, state: input.reviewRequired ? "review_required" : "ready", candidateManifestDigest: input.candidateDigest });
+      if (!finished.ok) return view(key, finished.code, true);
       return view(key);
     },
   };

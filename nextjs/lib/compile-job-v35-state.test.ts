@@ -83,4 +83,11 @@ describe("V35 state machine over the existing store states", () => {
       expect(source, file).not.toMatch(/active[_-]?pointer|activateWorld|setActive|activation-policy|world-release|\.activate\(|\bcas\b/i);
     }
   });
+
+  it("the new modules import only the store, the approval/state modules and hashing: nothing that could reach a world pointer", () => {
+    const imports = (file: string) => [...readFileSync(new URL(file, import.meta.url), "utf8").matchAll(/^import[^;]*?from "([^"]+)";/gms)].map((m) => m[1]).sort();
+    expect(imports("./compile-job-v35.ts")).toEqual(["./compile-job-approval", "./compile-job-store", "./compile-job-v35-state", "./native-world-reduction-contract"]);
+    expect(imports("./compile-job-approval.ts")).toEqual(["./native-world-reduction-contract", "node:crypto"]);
+    expect(imports("./compile-job-v35-state.ts")).toEqual(["./compile-job-store"]);
+  });
 });

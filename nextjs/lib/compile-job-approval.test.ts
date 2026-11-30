@@ -19,7 +19,7 @@ const ctx = (over: Partial<{ principal: string; nowMs: number; currentPolicyEpoc
 describe("approval binding", () => {
   it("binds plan digest, cap, destination, scope, epoch, actor and expiry from server-held inputs", () => {
     const b = bound();
-    expect(b).toMatchObject({ planDigest: plan.planDigest, costCapUnits: 60, destination: "world:cand-1", workspaceKey: "pilot-alpha",
+    expect(b).toMatchObject({ planDigest: plan.planDigest, quotedUnits: 40, costCapUnits: 60, destination: "world:cand-1", workspaceKey: "pilot-alpha",
       policyEpoch: 7, actor: session.actorUserId, expiresAtMs: session.nowMs + decision.ttlMs });
     expect(b.scopeDigest).toBe(scopeDigestOf("pilot-alpha", [...DOCS].reverse()));
   });
@@ -47,10 +47,10 @@ describe("approval binding", () => {
   it("changing ANY bound field is a different binding and the old approval does not cover it", () => {
     const { record } = issueApproval(bound());
     const mutations: Array<[keyof ApprovalBinding, unknown]> = [
-      ["planDigest", `sha256:${"b".repeat(64)}`], ["costCapUnits", 61], ["destination", "world:other"], ["workspaceKey", "pilot-beta"],
+      ["planDigest", `sha256:${"b".repeat(64)}`], ["quotedUnits", 39], ["costCapUnits", 61], ["destination", "world:other"], ["workspaceKey", "pilot-beta"],
       ["scopeDigest", scopeDigestOf("pilot-alpha", [DOCS[0]!])], ["policyEpoch", 8], ["actor", "someone-else"], ["expiresAtMs", session.nowMs + 1],
     ];
-    expect(mutations).toHaveLength(8);
+    expect(mutations).toHaveLength(9);
     for (const [field, value] of mutations) {
       const presented = { ...record.binding, [field]: value } as ApprovalBinding;
       expect(bindingDigest(presented)).not.toBe(record.bindingDigest);
@@ -74,6 +74,18 @@ describe("approval binding", () => {
     expect(verifyApprovalUse(record, record.binding, ctx({ currentPolicyEpoch: 8 }))).toEqual({ ok: false, code: "POLICY_EPOCH_CHANGED" });
     expect(verifyApprovalUse(record, record.binding, ctx({ principal: "mallory" }))).toEqual({ ok: false, code: "APPROVAL_ACTOR_MISMATCH" });
     expect(verifyApprovalUse(undefined, record.binding, ctx())).toEqual({ ok: false, code: "APPROVAL_UNKNOWN" });
+  });
+
+  it("a clock that is not a finite number is treated as expired, for a fresh use", () => {
+    const { record } = issueApproval(bound());
+    for (const bad of [Number.NaN, undefined, "1000001", null, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      expect(verifyApprovalUse(record, record.binding, ctx({ nowMs: bad as unknown as number }))).toEqual({ ok: false, code: "APPROVAL_EXPIRED" });
+    }
+  });
+
+  it("refuses an actor that is not a uuid and document ids the store would refuse", () => {
+    expect(bindApproval({ plan, session: { ...session, actorUserId: "someone" }, decision })).toEqual({ ok: false, code: "APPROVAL_INPUT_INVALID" });
+    expect(bindApproval({ plan: { ...plan, documentIds: ["DOC-1"] }, session, decision })).toEqual({ ok: false, code: "APPROVAL_INPUT_INVALID" });
   });
 
   it("stores only the token hash; the token is not in the record or its digest", () => {

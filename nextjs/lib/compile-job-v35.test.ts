@@ -84,6 +84,10 @@ class FakeStore {
     const job = this.jobs.get(jobId)!;
     this.events.push({ jobId, sequence: ++this.sequence, state: job.state, errorCode: job.errorCode });
   }
+  forceCancel(jobId: string) {
+    const job = this.jobs.get(jobId)!;
+    job.state = "cancelled"; this.log(jobId);
+  }
   /** Direct write as a legacy worker would, outside the controller. */
   forceFail(jobId: string, errorCode: string) {
     const job = this.jobs.get(jobId)!;
@@ -160,9 +164,9 @@ describe("approval binding at the job boundary (acceptance 1)", () => {
     const w = await ready(makeWorld());
     const a = w.make();
     await a.createJobFromApprovedPlan(w.request());
-    const other = await a.createJobFromApprovedPlan(w.request({ clientKey: "client-key-0000000003", acceptedUnits: 41 }));
+    const other = await a.createJobFromApprovedPlan(w.request({ clientKey: "client-key-0000000003", authorizationRevision: 4 }));
     expect(other).toMatchObject({ code: "APPROVAL_ALREADY_CONSUMED", job_id: null });
-    const conflict = await a.createJobFromApprovedPlan(w.request({ acceptedUnits: 39 }));
+    const conflict = await a.createJobFromApprovedPlan(w.request({ authorizationRevision: 5 }));
     expect(conflict.code).toBe("IDEMPOTENCY_CONFLICT");
     expect(w.store.jobs.size).toBe(1);
     expect(charges(w.ledger.snapshot(), "reserve")).toHaveLength(1);
@@ -232,43 +236,52 @@ describe("approval binding at the job boundary (acceptance 1)", () => {
   });
 });
 
-// ---- acceptance 2: 200+ generated replay/restart/duplicate/crash cases ----------------------------------------------
-
 function prng(seed: number) {
   let a = seed >>> 0;
   return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 const between = (rand: () => number, lo: number, hi: number) => lo + Math.floor(rand() * (hi - lo + 1));
 
+// ---- acceptance 2: >=200 DISTINCT generated replay/restart/duplicate/crash scenarios -----------------------------------
+
+/** A scenario signature names what was injected AND realised; two runs with the same signature are one scenario. */
+const signatures = new Set<string>();
+
 describe("one logical job and one accepted-unit charge under replay, restart, duplicates and crashes (acceptance 2)", () => {
-  it("holds across 240 generated cases (crash before/after every durable step, restart, concurrent duplicate delivery)", async () => {
-    const stats = { cases: 0, crashed: 0, duplicates: 0, restarts: 0 };
-    // How many durable-boundary calls one clean creation makes: crash points are drawn from exactly that range.
+  const DUPLICATES = [
+    { name: "same-key-x1", keys: ["client-key-0000000001"] },
+    { name: "same-key-x3", keys: ["client-key-0000000001", "client-key-0000000001", "client-key-0000000001"] },
+    { name: "new-key-x2", keys: ["client-key-0000000001", "client-key-0000000002"] },
+    { name: "mixed-x3", keys: ["client-key-0000000002", "client-key-0000000001", "client-key-0000000003"] },
+  ];
+
+  it("creation: crash before/after EVERY durable call x 4 duplicate patterns x a second crash during the restart", async () => {
+    const stats = { executed: 0, crashed: 0, secondCrashed: 0, deliveries: 0 };
+    // How many durable-boundary calls one clean creation makes: the crash points enumerate exactly that range.
     const probeWorld = await ready(makeWorld());
     const probe = new Crasher();
     await probeWorld.make(probe).createJobFromApprovedPlan(probeWorld.request());
     const createCalls = probe.calls;
     expect(createCalls).toBeGreaterThan(10);
-    for (let seed = 1; seed <= 240; seed += 1) {
-      const rand = prng(seed);
+    let index = 0;
+    for (let crashAt = 1; crashAt <= createCalls; crashAt += 1) for (const mode of ["before", "after"] as const) for (const [d, dup] of DUPLICATES.entries()) {
+      index += 1;
+      const rand = prng(index);
       const quote = between(rand, 1, 50);
       const cap = quote + between(rand, 0, 25);
-      const docs = Array.from({ length: between(rand, 1, 4) }, (_, i) => doc(100 * seed + i));
+      const docs = Array.from({ length: between(rand, 1, 4) }, (_, i) => doc(100 * index + i));
       const w = await ready(makeWorld({ quote, cap, docs }));
-      const crasher = new Crasher(between(rand, 1, createCalls), rand() < 0.5 ? "before" : "after");
+      const crash2At = (crashAt * 7 + d * 3) % (createCalls + 1); // 0 = the restart does not crash
+      const first = new Crasher(crashAt, mode);
+      const second = new Crasher(crash2At === 0 ? Number.POSITIVE_INFINITY : crash2At, crashAt % 2 === 0 ? "before" : "after");
       const attempt = async (authority: ReturnType<World["make"]>, key: string) => {
         try { return await authority.createJobFromApprovedPlan(w.request({ clientKey: key })); } catch (error) { if (error instanceof SimulatedCrash) return null; throw error; }
       };
-      // Attempt 1 may die anywhere. Attempt 2.. are restarts: new process, same durable ledger and store.
-      await attempt(w.make(crasher), "client-key-0000000001");
-      if (crasher.crashed) stats.crashed += 1;
-      const copies = between(rand, 1, 3);
-      stats.restarts += 1;
-      stats.duplicates += copies;
-      const results = await Promise.all(Array.from({ length: copies }, (_, i) => attempt(w.make(), i === 0 || rand() < 0.5 ? "client-key-0000000001" : `client-key-000000000${i + 2}`)));
-      // A final delivery after the dust settles, as a client retry would send.
-      const final = await w.make().createJobFromApprovedPlan(w.request());
-      const label = `seed ${seed} crashAt ${crasher.crashAt}/${crasher.mode}`;
+      await attempt(w.make(first), "client-key-0000000001"); // attempt 1 may die anywhere
+      await attempt(w.make(second), "client-key-0000000001"); // the restart may die too
+      const results = await Promise.all(dup.keys.map((key) => attempt(w.make(), key))); // duplicate delivery on a fresh process
+      const final = await w.make().createJobFromApprovedPlan(w.request()); // a client retry after the dust settles
+      const label = `crashAt ${crashAt}/${mode} crash2 ${crash2At} ${dup.name}`;
       expect(final, label).toMatchObject({ state: "QUEUED", code: "OK" });
       for (const result of results) if (result) expect(result.job_id, label).toBe(final.job_id);
       const state = w.ledger.snapshot();
@@ -279,15 +292,18 @@ describe("one logical job and one accepted-unit charge under replay, restart, du
       expect(Object.values(state.approvals).filter((r) => r.state === "consumed"), label).toHaveLength(1);
       expect(w.store.jobs.get(final.job_id!)!.state, label).toBe("uploading");
       expect(checkEventStream(w.store.events, docs).ok, label).toBe(true);
-      stats.cases += 1;
+      stats.executed += 1;
+      stats.deliveries += 2 + dup.keys.length;
+      if (first.crashed) { stats.crashed += 1; signatures.add(`create|${crashAt}|${mode}|${second.crashed ? crash2At : "-"}|${dup.name}`); }
+      if (second.crashed) stats.secondCrashed += 1;
     }
-    expect(stats.cases).toBe(240);
-    expect(stats.crashed).toBeGreaterThanOrEqual(200);
-    console.log(JSON.stringify({ event: "w35-08-replay-stats", ...stats }));
+    expect(stats.crashed).toBe(stats.executed); // every crash point lies inside the clean flow
+    expect(stats.executed).toBe(createCalls * 2 * DUPLICATES.length);
+    console.log(JSON.stringify({ event: "w35-08-create-stats", ...stats, createCalls }));
   });
 
-  it("holds across 120 generated run-phase cases (crash and restart around units, cancel, hold, completion)", async () => {
-    let crashed = 0;
+  it("run phase: crash before/after EVERY durable call of units, cancel, revoke, cap hold and completion, then restart and redeliver", async () => {
+    const stats = { executed: 0, crashed: 0 };
     const probeWorld = await ready(makeWorld({ quote: 30, cap: 35, docs: [doc(4999)] }));
     const probe = new Crasher();
     const probeAuthority = probeWorld.make(probe);
@@ -296,16 +312,17 @@ describe("one logical job and one accepted-unit charge under replay, restart, du
     for (const id of ["u0", "u1", "u2"]) { await probeAuthority.beginUnit({ jobId: probeJob, unitId: id, maxUnits: 5 }); await probeAuthority.completeUnit({ jobId: probeJob, unitId: id, actualUnits: 3 }); }
     await probeAuthority.completeJob({ jobId: probeJob, candidateDigest: `sha256:${"e".repeat(64)}`, reviewRequired: false });
     const runCalls = probe.calls;
-    for (let seed = 1; seed <= 120; seed += 1) {
-      const rand = prng(seed * 7919);
-      const scenario = ["complete", "cancel", "revoke", "cap"][seed % 4]!;
+    let index = 0;
+    for (const scenario of ["complete", "cancel", "revoke", "cap"] as const) for (let crashAt = 1; crashAt <= runCalls; crashAt += 1) for (const mode of ["before", "after"] as const) {
+      index += 1;
+      const rand = prng(index * 7919);
+      const review = scenario === "complete" && crashAt % 2 === 0;
       // "cap": the third unit cannot fit in what was accepted, so it must never start.
       const quote = scenario === "cap" ? between(rand, 6, 8) : between(rand, 25, 60);
-      const w = await ready(makeWorld({ quote, cap: quote + 5, docs: [doc(5000 + seed)] }));
-      const created = await w.make().createJobFromApprovedPlan(w.request());
-      const jobId = created.job_id!;
+      const w = await ready(makeWorld({ quote, cap: quote + 5, docs: [doc(5000 + index)] }));
+      const jobId = (await w.make().createJobFromApprovedPlan(w.request())).job_id!;
       const unitCosts = scenario === "cap" ? [3, 3, 3] : [between(rand, 1, 5), between(rand, 1, 5), between(rand, 1, 5)];
-      const crasher = new Crasher(between(rand, 1, runCalls), rand() < 0.5 ? "before" : "after");
+      const crasher = new Crasher(crashAt, mode);
       const drive = async (authority: ReturnType<World["make"]>) => {
         try {
           for (const [i, cost] of unitCosts.entries()) {
@@ -315,15 +332,14 @@ describe("one logical job and one accepted-unit charge under replay, restart, du
             if (!began.proceed) { if (began.code === "UNIT_ALREADY_CLOSED") continue; break; } // a restarted worker skips units that already closed
             await authority.completeUnit({ jobId, unitId: `u${i}`, actualUnits: cost });
           }
-          if (scenario === "complete") await authority.completeJob({ jobId, candidateDigest: `sha256:${"e".repeat(64)}`, reviewRequired: seed % 8 === 0 });
+          if (scenario === "complete") await authority.completeJob({ jobId, candidateDigest: `sha256:${"e".repeat(64)}`, reviewRequired: review });
         } catch (error) { if (!(error instanceof SimulatedCrash)) throw error; }
       };
       await drive(w.make(crasher));
-      if (crasher.crashed) crashed += 1;
       await drive(w.make()); // restart: same durable state, replay everything
       await drive(w.make()); // duplicate delivery
       const view = await w.make().readJobStatus({ principal: ACTOR, jobId });
-      const label = `seed ${seed} ${scenario} crashAt ${crasher.crashAt}/${crasher.mode}`;
+      const label = `${scenario} crashAt ${crashAt}/${mode}`;
       const state = w.ledger.snapshot();
       const intent = Object.values(state.intents)[0]!;
       expect(charges(state, "reserve").map((e) => e.units), label).toEqual([quote]);
@@ -334,15 +350,24 @@ describe("one logical job and one accepted-unit charge under replay, restart, du
       expect(charges(state, "incur").reduce((n, e) => n + e.units, 0), label).toBe(incurred);
       expect(new Set(charges(state, "incur").map((e) => e.ref)).size, label).toBe(charges(state, "incur").length);
       expect(charges(state, "refund" as never), label).toHaveLength(0);
-      const expectedFinal = scenario === "cancel" ? "CANCELLED" : scenario === "revoke" || scenario === "cap" ? "HELD" : seed % 8 === 0 ? "REVIEW_REQUIRED" : "VERIFIED_CANDIDATE";
-      expect(view.state, label).toBe(expectedFinal);
+      expect(view.state, label).toBe(scenario === "cancel" ? "CANCELLED" : scenario === "revoke" || scenario === "cap" ? "HELD" : review ? "REVIEW_REQUIRED" : "VERIFIED_CANDIDATE");
       expect(view.activation, label).toBe("not_activated");
       expect(view.charge.settlement, label).toBe("settled");
       expect(view.charge.released_units! + view.charge.incurred_units, label).toBe(quote);
-      expect(checkEventStream(w.store.events, [doc(5000 + seed)]).ok, label).toBe(true);
+      expect(checkEventStream(w.store.events, [doc(5000 + index)]).ok, label).toBe(true);
+      stats.executed += 1;
+      if (crasher.crashed) { stats.crashed += 1; signatures.add(`run|${scenario}|${crashAt}|${mode}`); }
     }
-    expect(crashed).toBeGreaterThanOrEqual(80);
-    console.log(JSON.stringify({ event: "w35-08-runphase-stats", cases: 120, crashed }));
+    expect(stats.crashed).toBeGreaterThanOrEqual(150);
+    console.log(JSON.stringify({ event: "w35-08-run-stats", ...stats, runCalls }));
+  });
+
+  it("reports the number of DISTINCT realised scenario signatures, which is at least 200", () => {
+    const create = [...signatures].filter((s) => s.startsWith("create|")).length;
+    const run = [...signatures].filter((s) => s.startsWith("run|")).length;
+    console.log(JSON.stringify({ event: "w35-08-distinct-signatures", distinct: signatures.size, create, run }));
+    expect(signatures.size).toBeGreaterThanOrEqual(200);
+    expect(create + run).toBe(signatures.size);
   });
 });
 
@@ -417,12 +442,13 @@ describe("revalidation before scheduling and after async work (acceptance 3)", (
     expect(w.store.digests.has(jobId!)).toBe(false);
   });
 
-  it("a cap smaller than the accepted quote holds before anything is enqueued or reserved", async () => {
+  it("accepted units above the approved cap are refused before anything is consumed, enqueued or reserved", async () => {
     const w = await ready(makeWorld({ quote: 40, cap: 60 }));
     const result = await w.make().createJobFromApprovedPlan(w.request({ acceptedUnits: 61 }));
-    expect(result).toMatchObject({ state: "HELD", code: "COST_CAP_EXCEEDED", job_id: null });
+    expect(result).toMatchObject({ code: "ACCEPTED_UNITS_NOT_APPROVED", job_id: null });
     expect(w.store.enqueueCalls).toBe(0);
     expect(charges(w.ledger.snapshot(), "reserve")).toHaveLength(0);
+    expect(Object.values(w.ledger.snapshot().approvals)[0]!.state).toBe("issued");
   });
 
   it("a unit that would pass the accepted amount is never started: held, and spend stays inside the bound", async () => {
@@ -568,6 +594,8 @@ describe("job completion never moves an active pointer (acceptance 5)", () => {
     const w = await ready(makeWorld());
     const a = w.make();
     const { job_id: jobId } = await a.createJobFromApprovedPlan(w.request());
+    await a.beginUnit({ jobId: jobId!, unitId: "u0", maxUnits: 5 });
+    await a.completeUnit({ jobId: jobId!, unitId: "u0", actualUnits: 2 });
     const digest = `sha256:${"4".repeat(64)}`;
     const first = await a.completeJob({ jobId: jobId!, candidateDigest: digest, reviewRequired: true });
     expect(first).toMatchObject({ state: "REVIEW_REQUIRED", candidate_digest: digest });
@@ -585,3 +613,201 @@ describe("the default store port is the existing store", () => {
   });
 });
 
+
+// ---- independent review conditions (REVIEW_W35-08.md): each of these was ACCEPTED wrongly before the fix ----------------
+
+const DIGEST_OK = `sha256:${"7".repeat(64)}`;
+async function runningJob(options: Parameters<typeof makeWorld>[0] = {}) {
+  const w = await ready(makeWorld(options));
+  const a = w.make();
+  const { job_id: jobId } = await a.createJobFromApprovedPlan(w.request());
+  return { w, a, jobId: jobId! };
+}
+
+describe("review: accepted units are bound to the approved quote and cap (T14)", () => {
+  it.each([1, 39, 41, 60, 61, 0, -1, 40.5])("quote 40 / cap 60: acceptedUnits %s is refused, nothing is consumed or created", async (accepted) => {
+    const w = await ready(makeWorld({ quote: 40, cap: 60 }));
+    const result = await w.make().createJobFromApprovedPlan(w.request({ acceptedUnits: accepted }));
+    expect(["ACCEPTED_UNITS_NOT_APPROVED", "REQUEST_INVALID"]).toContain(result.code);
+    expect(result.job_id).toBeNull();
+    expect(w.store.jobs.size).toBe(0);
+    expect(w.ledger.snapshot().entries).toHaveLength(0);
+    expect(Object.values(w.ledger.snapshot().approvals)[0]!.state).toBe("issued");
+    expect(Object.keys(w.ledger.snapshot().intents)).toHaveLength(0);
+  });
+
+  it("a binding whose quote exceeds its own cap is refused even though its digest is genuine", async () => {
+    const w = makeWorld({ quote: 40, cap: 60 });
+    const forged: ApprovalBinding = { ...w.binding, quotedUnits: 61 };
+    const issued = issueApproval(forged);
+    await storeApproval(w.ledger, issued.record);
+    const result = await w.make().createJobFromApprovedPlan(w.request({ approvalToken: issued.token, presented: forged, acceptedUnits: 61 }));
+    expect(result).toMatchObject({ code: "ACCEPTED_UNITS_NOT_APPROVED", job_id: null });
+    expect(w.store.jobs.size).toBe(0);
+  });
+
+  it("the exact quote is accepted and is what gets reserved", async () => {
+    const { w } = await runningJob({ quote: 40, cap: 60 });
+    expect(charges(w.ledger.snapshot(), "reserve").map((e) => e.units)).toEqual([40]);
+  });
+});
+
+describe("review: results are refused for a job the store already settled (T19)", () => {
+  it("a legacy cancel written straight to the store: the straggler unit is not accepted and no candidate is recorded", async () => {
+    const { w, a, jobId } = await runningJob();
+    await a.beginUnit({ jobId, unitId: "u0", maxUnits: 5 });
+    w.store.forceCancel(jobId);
+    expect(await a.completeUnit({ jobId, unitId: "u0", actualUnits: 4 })).toEqual({ accepted: false, code: "JOB_CANCELLED" });
+    const done = await a.completeJob({ jobId, candidateDigest: DIGEST_OK, reviewRequired: false });
+    expect(done).toMatchObject({ state: "CANCELLED", candidate_digest: null });
+    expect(Object.values(w.ledger.snapshot().intents)[0]!.candidateDigest).toBeNull();
+    expect(w.store.digests.has(jobId)).toBe(false);
+    expect(done.charge).toMatchObject({ incurred_units: 4, released_units: 36, settlement: "settled" });
+  });
+
+  it("a legacy failure (revoked) written straight to the store: the straggler unit is not accepted and no candidate is recorded", async () => {
+    const { w, a, jobId } = await runningJob();
+    await a.beginUnit({ jobId, unitId: "u0", maxUnits: 5 });
+    w.store.forceFail(jobId, "COMPILE_SOURCE_AUTHORITY_REVOKED");
+    expect((await a.completeUnit({ jobId, unitId: "u0", actualUnits: 4 })).accepted).toBe(false);
+    const done = await a.completeJob({ jobId, candidateDigest: DIGEST_OK, reviewRequired: false });
+    expect(done).toMatchObject({ state: "HELD", candidate_digest: null });
+    expect(Object.values(w.ledger.snapshot().intents)[0]!.candidateDigest).toBeNull();
+  });
+
+  it("a legacy non-held failure: unit refused, state FAILED", async () => {
+    const { w, a, jobId } = await runningJob();
+    await a.beginUnit({ jobId, unitId: "u0", maxUnits: 5 });
+    w.store.forceFail(jobId, "NO_DOCUMENT_COULD_BE_READ");
+    expect((await a.completeUnit({ jobId, unitId: "u0", actualUnits: 2 })).accepted).toBe(false);
+    expect((await a.completeJob({ jobId, candidateDigest: DIGEST_OK, reviewRequired: false })).state).toBe("FAILED");
+  });
+
+  it("units still open after a hold are not accepted when they finish, but their real cost is recorded", async () => {
+    const { w, a, jobId } = await runningJob({ quote: 40, cap: 60 });
+    await a.beginUnit({ jobId, unitId: "u0", maxUnits: 5 });
+    await a.beginUnit({ jobId, unitId: "u1", maxUnits: 5 });
+    w.authority.epoch = 8;
+    expect(await a.beginUnit({ jobId, unitId: "u2", maxUnits: 5 })).toEqual({ proceed: false, code: "POLICY_EPOCH_CHANGED" });
+    const late = await a.completeUnit({ jobId, unitId: "u0", actualUnits: 3 });
+    expect(late.accepted).toBe(false);
+    expect((await a.completeUnit({ jobId, unitId: "u1", actualUnits: 2 })).accepted).toBe(false);
+    const view = await a.readJobStatus({ principal: ACTOR, jobId });
+    expect(view).toMatchObject({ state: "HELD" });
+    expect(view.charge).toMatchObject({ incurred_units: 5, released_units: 35, settlement: "settled" });
+  });
+});
+
+describe("review: a job with no accepted work is not a candidate (T25)", () => {
+  it("completeJob with zero units is refused, nothing is released, the store is untouched", async () => {
+    const { w, a, jobId } = await runningJob();
+    const result = await a.completeJob({ jobId, candidateDigest: DIGEST_OK, reviewRequired: false });
+    expect(result).toMatchObject({ code: "NO_ACCEPTED_WORK", candidate_digest: null, retryable: false });
+    expect(result.state).not.toBe("VERIFIED_CANDIDATE");
+    expect(result.charge.settlement).toBe("pending");
+    expect(w.store.jobs.get(jobId)!.state).toBe("uploading");
+    expect(w.store.digests.has(jobId)).toBe(false);
+    expect(charges(w.ledger.snapshot(), "reservation_release")).toHaveLength(0);
+  });
+
+  it("only discarded units do not count as work either", async () => {
+    const { w, a, jobId } = await runningJob();
+    await a.beginUnit({ jobId, unitId: "u0", maxUnits: 5 });
+    w.authority.deny.add("after_core");
+    await a.completeUnit({ jobId, unitId: "u0", actualUnits: 2 });
+    w.authority.deny.clear();
+    expect((await a.completeJob({ jobId, candidateDigest: DIGEST_OK, reviewRequired: false })).state).toBe("HELD");
+  });
+});
+
+describe("review: candidate digest has the database's shape and is recorded only after the store took it (T21, D8)", () => {
+  it.each(["not-a-sha-digest", `sha256:${"7".repeat(63)}`, `sha256:${"7".repeat(65)}`, `sha256:${"A".repeat(64)}`, `sha256:${"g".repeat(64)}`, `SHA256:${"7".repeat(64)}`, "7".repeat(64), "", `sha256:${"7".repeat(64)}\n`])("refuses %j", async (digest) => {
+    const { w, a, jobId } = await runningJob();
+    await a.beginUnit({ jobId, unitId: "u0", maxUnits: 5 });
+    await a.completeUnit({ jobId, unitId: "u0", actualUnits: 2 });
+    expect((await a.completeJob({ jobId, candidateDigest: digest, reviewRequired: false })).code).toBe("REQUEST_INVALID");
+    expect(w.store.digests.has(jobId)).toBe(false);
+    expect(Object.values(w.ledger.snapshot().intents)[0]!.candidateDigest).toBeNull();
+  });
+
+  it("the store holds the exact digest after completion", async () => {
+    const { w, a, jobId } = await runningJob();
+    await a.beginUnit({ jobId, unitId: "u0", maxUnits: 5 });
+    await a.completeUnit({ jobId, unitId: "u0", actualUnits: 2 });
+    const done = await a.completeJob({ jobId, candidateDigest: DIGEST_OK, reviewRequired: false });
+    expect(done).toMatchObject({ state: "VERIFIED_CANDIDATE", candidate_digest: DIGEST_OK });
+    expect(w.store.digests.get(jobId)).toBe(DIGEST_OK);
+  });
+
+  it("a store that refuses the write leaves no digest in the ledger, and a retry may still succeed", async () => {
+    const { w, a, jobId } = await runningJob();
+    await a.beginUnit({ jobId, unitId: "u0", maxUnits: 5 });
+    await a.completeUnit({ jobId, unitId: "u0", actualUnits: 2 });
+    w.store.failAdvance = true;
+    expect(await a.completeJob({ jobId, candidateDigest: DIGEST_OK, reviewRequired: false })).toMatchObject({ retryable: true, candidate_digest: null });
+    expect(Object.values(w.ledger.snapshot().intents)[0]!.candidateDigest).toBeNull();
+    w.store.failAdvance = false;
+    expect((await a.completeJob({ jobId, candidateDigest: DIGEST_OK, reviewRequired: false })).state).toBe("VERIFIED_CANDIDATE");
+  });
+});
+
+describe("review: a broken clock fails closed (T11c)", () => {
+  it.each([Number.NaN, undefined, "1000000", null, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, {}])("now() = %s is treated as expired, never as 'never expires'", async (bad) => {
+    const w = await ready(makeWorld());
+    w.clock.nowMs = bad as unknown as number;
+    const result = await w.make().createJobFromApprovedPlan(w.request());
+    expect(result).toMatchObject({ code: "APPROVAL_EXPIRED", job_id: null });
+    expect(w.store.jobs.size).toBe(0);
+    expect(Object.values(w.ledger.snapshot().approvals)[0]!.state).toBe("issued");
+  });
+});
+
+describe("review: unit replay is revalidated and bounded (T15d)", () => {
+  it("replaying a unit with a larger max is refused; the same max is answered after a fresh revalidation", async () => {
+    const { w, a, jobId } = await runningJob();
+    expect(await a.beginUnit({ jobId, unitId: "u0", maxUnits: 3 })).toEqual({ proceed: true, code: "OK" });
+    expect(await a.beginUnit({ jobId, unitId: "u0", maxUnits: 1_000_000 })).toEqual({ proceed: false, code: "UNIT_MAX_MISMATCH" });
+    expect(await a.beginUnit({ jobId, unitId: "u0", maxUnits: 2 })).toEqual({ proceed: false, code: "UNIT_MAX_MISMATCH" });
+    expect(await a.beginUnit({ jobId, unitId: "u0", maxUnits: 3 })).toEqual({ proceed: true, code: "OK" });
+    w.authority.deny.add("before_core");
+    expect(await a.beginUnit({ jobId, unitId: "u0", maxUnits: 3 })).toEqual({ proceed: false, code: "COMPILE_SOURCE_AUTHORITY_REVOKED" });
+    expect((await a.readJobStatus({ principal: ACTOR, jobId })).state).toBe("HELD");
+  });
+});
+
+describe("review: a client key stays bound to the first digest even when the first attempt was refused (T20b)", () => {
+  it("refused for a policy epoch, then the same key with different content is still a conflict", async () => {
+    const w = await ready(makeWorld());
+    w.authority.epoch = 8;
+    expect((await w.make().createJobFromApprovedPlan(w.request())).code).toBe("POLICY_EPOCH_CHANGED");
+    w.authority.epoch = 7;
+    expect((await w.make().createJobFromApprovedPlan(w.request({ authorizationRevision: 9 }))).code).toBe("IDEMPOTENCY_CONFLICT");
+    expect(w.store.jobs.size).toBe(0);
+    expect((await w.make().createJobFromApprovedPlan(w.request())).state).toBe("QUEUED");
+  });
+
+  it("refused because permissions were unreadable, then the same key with different content is still a conflict", async () => {
+    const w = await ready(makeWorld());
+    w.authority.epoch = null;
+    expect((await w.make().createJobFromApprovedPlan(w.request())).code).toBe("AUTHORITY_UNAVAILABLE");
+    w.authority.epoch = 7;
+    expect((await w.make().createJobFromApprovedPlan(w.request({ authorizationRevision: 9 }))).code).toBe("IDEMPOTENCY_CONFLICT");
+  });
+});
+
+describe("review: shapes the real enqueue refuses are refused before the approval is consumed (D7)", () => {
+  it("a non-canonical document id", async () => {
+    const w = await ready(makeWorld());
+    const result = await w.make().createJobFromApprovedPlan(w.request({ documentIds: ["NOT-A-UUID"] }));
+    expect(["REQUEST_INVALID", "APPROVAL_BINDING_MISMATCH"]).toContain(result.code);
+    expect(Object.values(w.ledger.snapshot().approvals)[0]!.state).toBe("issued");
+  });
+  it("an approval for a non-uuid actor or a non-canonical document id cannot be issued", () => {
+    const plan = { planDigest: `sha256:${"a".repeat(64)}`, quotedUnits: 40, destination: "world:c", workspaceKey: WS, documentIds: [doc(1)], state: "AWAITING_APPROVAL" };
+    const session = { actorUserId: ACTOR, policyEpoch: 7, nowMs: 1_000_000 };
+    const decision = { granted: true, costCapUnits: 60, ttlMs: 60_000 };
+    expect(bindApproval({ plan, session: { ...session, actorUserId: "someone" }, decision })).toEqual({ ok: false, code: "APPROVAL_INPUT_INVALID" });
+    expect(bindApproval({ plan: { ...plan, documentIds: ["DOC-1"] }, session, decision })).toEqual({ ok: false, code: "APPROVAL_INPUT_INVALID" });
+    expect(bindApproval({ plan, session, decision }).ok).toBe(true);
+  });
+});
