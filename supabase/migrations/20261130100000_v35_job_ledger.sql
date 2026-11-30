@@ -218,7 +218,7 @@ begin
       raise exception 'JOB_INTENT_KEY_MISMATCH';
     end if;
     -- The tie decision (is there a job for this pin?) is made under one transaction-scoped lock per (principal, request digest), taken here and in
-    -- the pin guard: a pin and its job can no longer each miss the other's uncommitted row.
+    -- the pin insert guard: a pin and its job can no longer each miss the other's uncommitted row.
     perform pg_advisory_xact_lock(hashtextextended(new.principal || chr(31) || new.request_digest, 0));
     select * into v_approval from public.foundation_job_approvals where token_hash = new.approval_token_hash for update;
     if not found then raise exception 'JOB_INTENT_APPROVAL_UNKNOWN'; end if;
@@ -328,7 +328,7 @@ begin
     return new;
   end if;
   -- delete: only a pin that never became a job may be evicted
-  perform pg_advisory_xact_lock(hashtextextended(old.principal || chr(31) || old.request_digest, 0));
+  -- (no advisory lock here: the tie update of a creating transaction takes this pin's row lock at once, and the apply's delete only takes untied rows)
   if old.tied then raise exception 'JOB_CLIENT_KEY_TIED_TO_JOB'; end if;
   if exists (
     select 1 from public.foundation_job_intents i
