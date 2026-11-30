@@ -5,15 +5,19 @@ No network, no credential, no file outside a temporary directory is read. Every 
 below is a published documentation example or generated here. Junctions are made with `mklink /J`
 (no privilege) on Windows and symlinks elsewhere, always pointing inside the temporary directory.
 """
+import contextlib
 import hashlib
 import importlib.util
+import io
 import json
 import os
+import py_compile
 import shutil
 import socket
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import zipfile
 import zlib
@@ -177,7 +181,7 @@ class DetectorTests(unittest.TestCase):
         self.assertNotIn(AWS, json.dumps(found))
 
     def test_non_matches(self):
-        self.assertEqual(bridge.detect("order 1234567890123 total 4111 1111 1111 1112 password: 123456789012"), {})
+        self.assertEqual(bridge.detect("order 1234567890123 total 4111 1111 1111 1112 password: required"), {})
         self.assertFalse(bridge.luhn_ok("4111111111111112"))
         self.assertIsNone(bridge.rrn_state("1234567"))
         self.assertEqual(bridge.rrn_state(rrn().replace("-", "")), "valid")
@@ -531,21 +535,25 @@ class ClassifyAndRouteTests(Base):
         self.assertEqual({row["route"] for row in filtered["items"]}, {"cloud_ocr"})
 
     def test_preview_redaction_levels(self):
-        self.put("m/memo.txt", f"Dear team, wire to {IBAN}. Call {PHONE}. Mail {EMAIL}. Key {AWS}. Plan Aurora is go.")
+        self.put("m/memo.txt", f"Dear team, wire to {IBAN}. Call {PHONE}. Mail {EMAIL}. Plan Aurora is go.")
         plan_id = self.plan()
         item = next(i["itemId"] for i in bridge.load_plan(plan_id)["items"] if i["path"] == "m/memo.txt")
         none = self.call("preview_redaction", planId=plan_id, itemId=item)
         self.assertTrue(none["ok"])
         self.assertIsNone(none["untrusted"])
         kinds = {row["kind"] for row in none["redactions"]}
-        self.assertTrue({"aws_access_key", "email", "phone", "iban"} <= kinds)
+        self.assertTrue({"email", "phone", "iban"} <= kinds)
         self.assertNotIn("Aurora", json.dumps(none))
         self.settings(shareWithAgent="redacted_content")
         shown = self.call("preview_redaction", planId=plan_id, itemId=item, maxChars=400)
         excerpt = shown["untrusted"]["excerpt"]
         self.assertIn("Aurora", excerpt)
-        for value in (IBAN, PHONE, EMAIL, AWS):
+        for value in (IBAN, PHONE, EMAIL):
             self.assertNotIn(value, excerpt)
+        self.put("m/leaky.txt", f"Plan Aurora. Key {AWS}")  # a secret match withholds the whole excerpt
+        leaky_plan = self.plan()
+        leaky = next(i["itemId"] for i in bridge.load_plan(leaky_plan)["items"] if i["path"] == "m/leaky.txt")
+        self.assertIsNone(self.call("preview_redaction", planId=leaky_plan, itemId=leaky)["untrusted"])
         self.assertLessEqual(len(self.call("preview_redaction", planId=plan_id, itemId=item, maxChars=5)["untrusted"]["excerpt"]), 5)
 
     def test_preview_is_rate_limited_and_respects_read_switch(self):
@@ -616,28 +624,39 @@ class RootTests(Base):
 
 
 class ChannelDigestTests(Base):
-    def copy_channel(self) -> Path:
-        directory = self.tmp / "channel"
+    def copy_channel(self, name: str = "channel") -> Path:
+        directory = self.tmp / name
         directory.mkdir()
-        for name in ("tavonel-source-agent.py", "channel.json"):
-            shutil.copy(DEVELOPER / name, directory / name)
+        for file in ("tavonel-source-agent.py", "channel.json"):
+            shutil.copy(DEVELOPER / file, directory / file)
         return directory
+
+    def patched(self, directory: Path):
+        """Point the pin at a copy and forget any agent module that was already loaded."""
+        saved = sys.modules.get("tavonel_source_agent")
+        stack = contextlib.ExitStack()
+        stack.enter_context(mock.patch.object(bridge, "developer_dir", lambda: directory))
+        stack.enter_context(mock.patch.object(bridge, "_AGENT", None))
+        stack.callback(lambda: sys.modules.__setitem__("tavonel_source_agent", saved) if saved else sys.modules.pop("tavonel_source_agent", None))
+        return stack
 
     def test_real_agent_matches_channel_json(self):
         self.assertTrue(bridge.verify_agent(DEVELOPER)[0])
 
     def test_one_flipped_byte_refuses_everything(self):
         directory = self.copy_channel()
+        bridge_copy = directory / "tavonel-bridge.py"
+        shutil.copy(BRIDGE, bridge_copy)
         agent = directory / "tavonel-source-agent.py"
         data = bytearray(agent.read_bytes())
         data[2000] ^= 1
         agent.write_bytes(bytes(data))
         self.assertFalse(bridge.verify_agent(directory)[0])
-        with mock.patch.dict(os.environ, {"TAVONEL_BRIDGE_AGENT_DIR": str(directory)}), mock.patch.object(bridge, "_AGENT", None):
+        with self.patched(directory):
             self.assertEqual(self.call("list_roots")["code"], "CHANNEL_DIGEST_MISMATCH")
             with self.assertRaises(bridge.BridgeError):
                 bridge.load_agent()
-            done = subprocess.run([sys.executable, str(BRIDGE), "serve"], input=b'{"jsonrpc":"2.0","id":1,"method":"ping"}\n', capture_output=True, env={**os.environ})
+        done = subprocess.run([sys.executable, "-B", str(bridge_copy), "serve"], input=b'{"jsonrpc":"2.0","id":1,"method":"ping"}\n', capture_output=True, env={**os.environ})
         self.assertEqual(done.returncode, 3)
         self.assertEqual(done.stdout, b"")
         self.assertIn(b"CHANNEL_DIGEST_MISMATCH", done.stderr)
@@ -645,11 +664,74 @@ class ChannelDigestTests(Base):
     def test_doctor_reports_plain_fixes(self):
         directory = self.copy_channel()
         (directory / "tavonel-source-agent.py").write_bytes(b"# tampered\n")
-        with mock.patch.dict(os.environ, {"TAVONEL_BRIDGE_AGENT_DIR": str(directory)}):
+        with self.patched(directory):
             checks = {row["check"]: row for row in bridge.doctor_checks()}
         self.assertFalse(checks["source_agent_digest"]["ok"])
         self.assertIn("Download", checks["source_agent_digest"]["fix"])
         self.assertTrue(checks["python_version"]["ok"])
+
+    def test_no_environment_override_of_the_pinned_directory(self):
+        directory = self.copy_channel()
+        with mock.patch.dict(os.environ, {"TAVONEL_BRIDGE_AGENT_DIR": str(directory)}):
+            self.assertNotEqual(bridge.developer_dir(), directory)
+        self.assertNotIn("TAVONEL_BRIDGE_AGENT_DIR", BRIDGE.read_text(encoding="utf-8"))
+
+    def hostile_pyc(self, directory: Path, marker: Path) -> Path:
+        source = self.tmp / "hostile_src.py"
+        source.write_text(f"open({str(marker)!r}, 'w').write('ran')\n", encoding="utf-8")
+        cache = Path(importlib.util.cache_from_source(str(directory / "tavonel-source-agent.py")))
+        cache.parent.mkdir(exist_ok=True)
+        py_compile.compile(str(source), cfile=str(cache), doraise=True, invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH)
+        return cache
+
+    def test_planted_pycache_is_never_run_or_written(self):
+        directory = self.copy_channel()
+        marker = self.tmp / "pyc-ran.txt"
+        cache = self.hostile_pyc(directory, marker)
+        # control: a plain importlib load of the same directory runs the planted bytecode, so the plant is real
+        control = importlib.util.spec_from_file_location("control_agent", directory / "tavonel-source-agent.py")
+        control_module = importlib.util.module_from_spec(control)
+        control.loader.exec_module(control_module)
+        self.assertTrue(marker.exists(), "the planted pyc must be effective against importlib")
+        marker.unlink()
+        before = sorted(p.name for p in directory.rglob("*")), cache.read_bytes()
+        with self.patched(directory):
+            module = bridge.load_agent()
+            self.assertTrue(hasattr(module, "PLAN_POLICY"))
+            self.assertEqual(module.__tavonel_verified_sha256__, hashlib.sha256((directory / "tavonel-source-agent.py").read_bytes()).hexdigest())
+            self.assertTrue(bridge.verify_agent()[0])
+        self.assertFalse(marker.exists(), "the planted bytecode ran")
+        self.assertEqual((sorted(p.name for p in directory.rglob("*")), cache.read_bytes()), before)
+        self.assertTrue(sys.dont_write_bytecode)
+
+    def test_swap_between_hash_and_load_runs_only_the_verified_bytes(self):
+        directory = self.copy_channel()
+        agent_path = directory / "tavonel-source-agent.py"
+        verified = agent_path.read_bytes()
+        marker = self.tmp / "swap-ran.txt"
+        hostile = verified + f"\nopen({str(marker)!r}, 'w').write('ran')\n".encode()
+        real_hash = bridge.sha256_hex
+
+        def hash_then_swap(value):
+            digest = real_hash(value)
+            if value == verified:
+                agent_path.write_bytes(hostile)  # the file changes right after it was hashed
+            return digest
+
+        with self.patched(directory), mock.patch.object(bridge, "sha256_hex", hash_then_swap):
+            module = bridge.load_agent()
+        self.assertFalse(marker.exists(), "hostile bytes were executed")
+        self.assertEqual(module.__tavonel_verified_sha256__, real_hash(verified))
+        self.assertTrue(hasattr(module, "PLAN_POLICY"))
+        with self.patched(directory):
+            self.assertFalse(bridge.verify_agent()[0])  # and the swapped file on disk is refused from then on
+            self.assertEqual(self.call("scan_root", rootId="root-" + "0" * 16)["code"], "CHANNEL_DIGEST_MISMATCH")
+
+    def test_swap_before_hash_is_refused(self):
+        directory = self.copy_channel()
+        (directory / "tavonel-source-agent.py").write_bytes((directory / "tavonel-source-agent.py").read_bytes() + b"\n# x\n")
+        with self.patched(directory), self.assertRaises(bridge.BridgeError):
+            bridge.read_verified_agent(directory)
 
 
 class OutputSafetyTests(Base):
@@ -843,6 +925,419 @@ class McpStdioTests(Base):
         row = responses[0]["result"]["structuredContent"]["items"][0]
         self.assertEqual(row["untrusted"], {"name": "clients/zebra-merger-plan.docx"})
         self.assertNotIn("zebra", json.dumps({k: v for k, v in row.items() if k != "untrusted"}))
+
+
+BODY = ["MIIEowIBAAKCAQEAxxxSUPERSECRETBODYLINE1abcdefghijklmnopqrstuvwxyz0123",
+        "ZZZSECRETBODYLINE2abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMN",
+        "QQQSECRETBODYLINE3+/abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUV",
+        "Zm9vYmFyU0VDUkVUQk9EWUxJTkU0MDEyMzQ1Njc4OWFiY2RlZg=="]
+BODY_FRAGMENTS = [line[i:i + 14] for line in BODY for i in (0, 20, 40)]
+
+
+def pem(label="RSA PRIVATE KEY", lines=BODY, newline="\n", indent="", end=True, dash="-----"):
+    out = [f"{indent}{dash}BEGIN {label}{dash}"] + [indent + line for line in lines]
+    if end:
+        out.append(f"{indent}{dash}END {label}{dash}")
+    return newline.join(out) + newline
+
+
+def rewrap(width: int) -> list:
+    flat = "".join(BODY)
+    return [flat[i:i + width] for i in range(0, len(flat), width)]
+
+
+def no_body(testcase, text: str, why: str = ""):
+    for fragment in BODY_FRAGMENTS:
+        testcase.assertNotIn(fragment, text, why)
+
+
+class KeyBodyTests(Base):
+    """Review blocker 1: the whole key block is removed, not just its header line, and a secret item never yields an excerpt."""
+
+    def variants(self):
+        yield "lf", f"intro\n{pem()}outro"
+        yield "crlf", f"intro\r\n{pem(newline=chr(13) + chr(10))}outro"
+        yield "indented", f"intro\n{pem(indent='    ')}outro"
+        yield "comment prefix", "intro\n" + "".join("# " + line + "\n" for line in pem().splitlines()) + "outro"
+        yield "quoted", "intro\n" + "".join("> " + line + "\n" for line in pem().splitlines()) + "outro"
+        yield "wrapped at 20", f"intro\n{pem(lines=rewrap(20))}outro"
+        yield "wrapped at 76", f"intro\n{pem(lines=rewrap(76))}outro"
+        yield "one long line", f"intro\n{pem(lines=[''.join(BODY)])}outro"
+        yield "truncated, no END", f"intro\n{pem(end=False)}"
+        yield "openssh", f"intro\n{pem(label='OPENSSH PRIVATE KEY')}outro"
+        yield "pgp", f"intro\n{pem(label='PGP PRIVATE KEY BLOCK')}outro"
+        yield "ec and encrypted", f"x\n{pem(label='EC PRIVATE KEY')}{pem(label='ENCRYPTED PRIVATE KEY')}y"
+        yield "cyrillic E in BEGIN", "intro\n" + pem().replace("BEGIN", "BЕGIN") + "outro"
+        yield "greek letters", "intro\n" + pem().replace("PRIVATE", "ΡRIVΑTE") + "outro"
+        yield "fullwidth hyphens", "intro\n" + pem(dash="－－－－－") + "outro"
+        yield "unicode dashes", "intro\n" + pem(dash="‐‐‐‐‐") + "outro"
+        yield "zero width in header", "intro\n" + pem().replace("BEGIN", "BE​GIN") + "outro"
+        yield "lowercase header", "intro\n" + pem().replace("BEGIN", "begin").replace("END", "end") + "outro"
+        yield "no header at all", "intro\n" + "\n".join(BODY) + "\noutro"
+        yield "body split by blank lines", "intro\n" + "\n\n".join(BODY) + "\noutro"
+        yield "json escaped newlines", '{"type": "service_account", "private_key": "' + pem().replace("\n", "\\n") + '", "client_email": "x"}'
+        yield "python triple quote", 'KEY = """\n' + pem() + '"""\nprint(KEY)'
+
+    def test_mask_removes_the_whole_block(self):
+        for name, text in self.variants():
+            masked, counts = bridge.mask(text)
+            no_body(self, masked, name)
+            self.assertNotRegex(masked, r"(?i)begin\s+\w*\s*private", name)
+            self.assertGreaterEqual(sum(counts.values()), 1, name)
+
+    def test_safe_excerpt_never_contains_the_body(self):
+        for name, text in self.variants():
+            excerpt, reason, _ = bridge.safe_excerpt(text, 1200)
+            if excerpt is not None:
+                no_body(self, excerpt, name)
+            else:
+                self.assertIn(reason, ("secret_item", "redaction_uncertain"), name)
+
+    def test_secret_class_files_never_produce_an_excerpt(self):
+        for suffix in (".txt", ".md", ".csv"):
+            self.put(f"notes/doc{suffix}", f"hello\n{pem()}bye\n")
+        self.put("notes/word.docx", make_docx("memo " + " ".join(pem().splitlines())))
+        self.settings(shareWithAgent="redacted_content")
+        plan_id = self.plan()
+        rows = self.call("list_plan_items", planId=plan_id)["items"]
+        self.assertEqual({r["class"] for r in rows}, {"secret"})
+        for row in rows:
+            out = self.call("preview_redaction", planId=plan_id, itemId=row["itemId"], maxChars=1200)
+            self.assertTrue(out["ok"])
+            self.assertIsNone(out["untrusted"])
+            self.assertEqual(out["excerptWithheld"], "secret_or_excluded_item")
+            self.assertIn("private_key", {r["kind"] for r in out["redactions"]})
+            no_body(self, json.dumps(out))
+
+    def test_hand_edited_plan_cannot_unlock_an_excerpt(self):
+        self.put("k.txt", f"hello\n{pem()}")
+        self.settings(shareWithAgent="redacted_content")
+        plan_id = self.plan()
+        plan = bridge.load_plan(plan_id)
+        for item in plan["items"]:
+            item.update(selected=True, routeOverride="cloud")
+            item["class"], item["secrets"] = "plain_text", 0  # a rewritten class still cannot reach the key: the worker refuses a secret match itself
+        bridge.save_plan(plan)
+        out = self.call("preview_redaction", planId=plan_id, itemId=plan["items"][0]["itemId"], maxChars=1200)
+        self.assertIsNone(out["untrusted"])
+        self.assertEqual(out["excerptWithheld"], "secret_item")
+        no_body(self, json.dumps(out))
+
+    def test_unclassified_items_get_no_excerpt(self):
+        self.put("a.txt", "plain words only")
+        self.settings(shareWithAgent="redacted_content")
+        plan_id = self.plan(level="metadata")
+        item = self.call("list_plan_items", planId=plan_id)["items"][0]["itemId"]
+        out = self.call("preview_redaction", planId=plan_id, itemId=item)
+        self.assertEqual((out["excerptWithheld"], out["untrusted"]), ("classify_first", None))
+
+    def test_fail_closed_cases(self):
+        self.assertEqual(bridge.safe_excerpt("   \n", 100)[:2], (None, "no_text"))
+        self.assertEqual(bridge.safe_excerpt("a" * (bridge.EXCERPT_MAX_SOURCE_CHARS + 1), 100)[:2], (None, "too_long"))
+        with mock.patch.object(bridge, "mask", lambda text: (text, {})):  # a masker that fails to mask is caught by the second look
+            self.assertEqual(bridge.safe_excerpt("password: Hunter2! and more words", 200)[:2], (None, "redaction_uncertain"))
+        self.put("bin.txt", b"\x00\x01\x02 binary \xff\xfe")
+        self.settings(shareWithAgent="redacted_content")
+        plan_id = self.plan()
+        row = self.call("list_plan_items", planId=plan_id)["items"][0]
+        self.assertEqual(row["class"], "type_mismatch")
+        self.assertEqual(self.call("preview_redaction", planId=plan_id, itemId=row["itemId"])["excerptWithheld"], "secret_or_excluded_item")
+
+    def test_other_credentials_are_masked_in_a_held_file(self):
+        samples = {
+            "assignment": "password: Hunter2! next", "short assignment": "pwd = P@ss!w0rd# end", "korean": "비밀번호: abc123xyz 끝",
+            "token": "api_key=abc123def456ghi789jkl", "wrapped base64": "x\n" + "\n".join(rewrap(24)) + "\ny",
+            "hex": "digest " + "a1b2c3d4" * 8 + " end", "random token": "id Xk9fQ2mLp0aaBcd77Zq3 end",
+        }
+        for name, text in samples.items():
+            masked, _ = bridge.mask(text)
+            for value in ("Hunter2!", "P@ss!w0rd#", "abc123xyz", "abc123def456ghi789jkl", "a1b2c3d4a1b2", "Xk9fQ2mLp0aaBcd77Zq3"):
+                self.assertNotIn(value, masked, name)
+            no_body(self, masked, name)
+        masked, _ = bridge.mask("hello team, the meeting is at noon. Please review the attached budget.")
+        self.assertEqual(masked, "hello team, the meeting is at noon. Please review the attached budget.")
+
+    def test_prose_is_not_a_false_secret(self):
+        self.assertEqual(bridge.detect("Begin by pressing the key on the left. Authorization: required for admin pages. recovery plan: weekly."), {})
+
+
+class DetectorGapTests(unittest.TestCase):
+    """Review note 4: the gaps the reviewer listed are detected (or masked) now."""
+
+    def test_formerly_undetected_cases(self):
+        cases = {
+            "aws_secret_key": "aws_secret_access_key = wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+            "auth_header": "Authorization: Bearer abcdefghijklmnop1234567890",
+            "possible_secret": "password: Hunter2!",
+            "jwt": "token eyJhbGciOiJIUzI1NiJ9\n.eyJzdWIiOiIxMjM0NTY3ODkwIn0\n.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV",
+            "national_id": rrn().replace("-", " "), "us_ssn": "ssn 123-45-6789", "payment_card": "card 4111.1111.1111.1111",
+            "iban": "gb82 west 1234 5698 7654 32", "seed_phrase": "seed phrase: " + " ".join(["abandon"] * 11 + ["about"]),
+            "netrc_credentials": "machine example.com\nlogin alice\npassword hunter2xyz",
+            "connection_string": "postgres://app:s3cr3tpw@db.internal:5432/prod",
+            "azure_key": "AccountKey=" + "A" * 40 + "==", "ssh_public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEXAMPLEEXAMPLEEXAMPLE",
+        }
+        for kind, text in cases.items():
+            self.assertIn(kind, bridge.detect(text), kind)
+        fullwidth = "".join(chr(ord(c) + 0xFEE0) if c.isdigit() else c for c in rrn())
+        self.assertIn("national_id", bridge.detect(fullwidth))
+        self.assertIn("payment_card", bridge.detect("4111\n1111\n1111\n1111"))
+
+    def test_csv_password_column_is_held(self):
+        found = bridge.inspect(".csv", b"user,password,site\nalice,x,y\n")["findings"]
+        self.assertEqual(found.get("possible_secret"), 1)
+        self.assertNotIn("possible_secret", bridge.inspect(".csv", b"name,city\nalice,seoul\n")["findings"])
+
+    def test_lookalike_table_is_aligned(self):
+        self.assertEqual(len(bridge._LOOKALIKE), 43)
+        self.assertEqual(bridge.fold("ＡＢＣ１２３ ‐ А"), "ABC123 - A")
+
+
+class CredentialNameGateTests(Base):
+    def test_credential_like_text_files_are_never_opened(self):
+        names = ["cookies.txt", "seed_phrase.txt", "logins.csv", "keys.txt", "prod_config.txt", "wallet-backup.md", "my passwords.txt", "api-token-notes.txt", "vault.csv"]
+        for name in names:
+            self.put(name, "hello there")
+        self.put("meeting-notes.txt", "agenda for monday")
+        opened = []
+        real = bridge.load_agent()._open_inventoried
+        with mock.patch.object(bridge.load_agent(), "_open_inventoried", lambda b, h, n: (opened.append(n), real(b, h, n))[1]):
+            plan_id = self.plan()
+        self.assertEqual(opened, ["meeting-notes.txt"])
+        summary = self.call("get_plan", planId=plan_id)
+        self.assertEqual(summary["counts"]["items"], 1)
+        self.assertIn("excluded_credential_like_name_local_text", {r["reason"] for r in summary["exclusions"]})
+        self.assertIn("md, txt and csv", summary["detectorNote"])
+
+    def test_second_stage_rechecks_a_hand_edited_plan(self):
+        self.put("meeting-notes.txt", "agenda")
+        plan_id = self.plan(level="metadata")
+        plan = bridge.load_plan(plan_id)
+        base = plan["items"][0]
+        hand = []
+        for name in (".env", ".git/config", "credentials.json", "id_rsa", "keys.txt", "docs/../.env", "../outside.txt"):
+            hand.append({**base, "path": name, "suffix": bridge._suffix_of(name), "itemId": "it-" + hashlib.sha256(name.encode()).hexdigest()[:12],
+                         "class": "document_text", "state": "metadata", "flags": []})
+        plan["items"] += hand
+        bridge.save_plan(plan)
+        (self.tmp / "outside.txt").write_text("outside the root")
+        opened = []
+        real = bridge.load_agent()._open_inventoried
+        with mock.patch.object(bridge.load_agent(), "_open_inventoried", lambda b, h, n: (opened.append(n), real(b, h, n))[1]):
+            self.assertTrue(self.call("classify_plan", planId=plan_id, level="content")["ok"])
+        for forbidden in (".env", ".git/config", "credentials.json", "id_rsa", "keys.txt", "docs/../.env"):
+            self.assertNotIn(forbidden, opened)
+        after = bridge.load_plan(plan_id)
+        by_path = {i["path"]: i for i in after["items"]}
+        for name in (".env", ".git/config", "credentials.json", "id_rsa", "keys.txt", "docs/../.env"):
+            self.assertEqual(by_path[name]["class"], "excluded_after_scan", name)
+            self.assertEqual(bridge.effective_route(by_path[name], "cloud_allowed")[0], "skipped", name)
+            self.assertEqual(bridge.default_action(by_path[name]), "exclude", name)
+            self.assertFalse(bridge.is_selected(by_path[name]), name)
+        self.assertNotIn("sha256", by_path["../outside.txt"])
+        self.assertIn(by_path["../outside.txt"]["class"], ("unreadable", "excluded_after_scan", "changed_since_scan"))
+        env_item = by_path[".env"]["itemId"]
+        self.assertEqual(self.call("set_selection", planId=plan_id, include={"itemIds": [env_item]})["code"], "DEFAULT_DENY_CLASS")
+
+
+class DeadlineAndLinearTests(Base):
+    def test_pdf_scan_is_linear_on_hostile_markers(self):
+        cases = {
+            "markers without endstream": b"%PDF-1.4\n" + b"1 0 obj\n<<>>\nstream\n" * 80000,
+            "one endstream at the end": b"%PDF-1.4\n" + b"1 0 obj\n<<>>\nstream\n" * 80000 + b"endstream\n",
+            "many tiny streams": b"%PDF-1.4\n" + b"1 0 obj\n<<>>\nstream\nX\nendstream\n" * 80000,
+            "overlapping markers": b"%PDF-1.4\n" + b"stream\nstream\nendstream\n" * 60000,
+        }
+        for name, data in cases.items():
+            started = time.monotonic()
+            facts = bridge.inspect(".pdf", data)
+            self.assertLess(time.monotonic() - started, 3.0, name)
+            self.assertIn(facts["textLayer"], ("present", "absent", "unknown"), name)
+
+    def test_classify_has_a_wall_clock_budget_and_says_so(self):
+        for index in range(6):
+            self.put(f"f{index}.docx", make_docx(f"doc {index}"))
+        plan_id = self.plan(level="metadata")
+        with mock.patch.object(bridge, "CLASSIFY_BUDGET_SECONDS", 0.0):
+            out = self.call("classify_plan", planId=plan_id, level="content")
+        self.assertTrue(out["ok"])
+        self.assertFalse(out["scanComplete"])
+        self.assertEqual(out["unclassifiedItems"], 6)
+        rows = self.call("list_plan_items", planId=plan_id)["items"]
+        self.assertTrue(all(r["class"] == "not_classified" and r["route"] == "skipped" and not r["selected"] for r in rows))
+        self.assertEqual(self.call("set_selection", planId=plan_id, include={"itemIds": [rows[0]["itemId"]]})["code"], "DEFAULT_DENY_CLASS")
+        digest = out["planDigest"]
+        again = self.call("classify_plan", planId=plan_id, level="content")  # the next call finishes the job
+        self.assertTrue(again["scanComplete"])
+        self.assertEqual(again["unclassifiedItems"], 0)
+        self.assertNotEqual(again["planDigest"], digest)
+
+    def test_every_plan_result_repeats_completeness_and_the_detector_notice(self):
+        for index in range(30):
+            self.put(f"t{index}.txt", f"text number {index}")
+        policy = bridge.load_agent().PLAN_POLICY["scanBudgets"]
+        with mock.patch.dict(policy, {"fileCount": 10}):
+            scanned = self.call("scan_root", rootId=self.add_root())
+            plan_id = scanned["planId"]
+            results = [scanned, self.call("classify_plan", planId=plan_id, level="content"), self.call("get_plan", planId=plan_id),
+                       self.call("list_plan_items", planId=plan_id), self.call("get_ingest_status", planId=plan_id)]
+            item = results[3]["items"][0]["itemId"]
+            results += [self.call("set_selection", planId=plan_id, exclude={"itemIds": [item]}), self.call("set_route", planId=plan_id, itemIds=[item], route="skip"),
+                        self.call("preview_redaction", planId=plan_id, itemId=item)]
+            token = results[-2]["undoToken"]
+            results.append(self.call("undo_last_change", planId=plan_id, undoToken=token))
+        for out in results:
+            self.assertTrue(out["ok"], out)
+            self.assertIs(out["scanComplete"], False)
+            self.assertIn("file_count", out["truncatedBy"])
+            self.assertEqual(out["detectorsCalibrated"], False)
+            self.assertIn("zero does not mean none", out["detectorNote"])
+        self.assertIn("may be read", scanned["note"])
+
+
+class ServeHardeningTests(Base):
+    def run_serve(self, payload: bytes) -> tuple[list, int]:
+        done = subprocess.run([sys.executable, "-B", str(BRIDGE), "serve"], input=payload, capture_output=True, timeout=180, env={**os.environ})
+        lines = [json.loads(line) for line in done.stdout.splitlines()]  # every stdout line must be a JSON-RPC frame
+        return lines, done.returncode
+
+    def test_hostile_frames_never_end_the_service(self):
+        frames = [
+            b'{"jsonrpc":"2.0","id":1,"method":5}', b'{"jsonrpc":"2.0","id":2,"method":["x"]}', b'[]', b'"text"', b'null', b'123',
+            b'{"jsonrpc":"2.0","id":{"a":1},"method":"ping"}', b'{"jsonrpc":"2.0","id":true,"method":"ping"}',
+            b'{"jsonrpc":"2.0","id":3,"method":"tools/call","params":[1]}', b'{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":5}}',
+            b'{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"scan_root","arguments":[1,2]}}',
+            b'{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"scan_root","arguments":"x"}}',
+            b'{"jsonrpc":"2.0","id":7,"method":"initialize","params":{"protocolVersion":["x"]}}',
+            b'{"jsonrpc":"2.0","id":8,"method":"initialize","params":7}',
+            b'{"jsonrpc":"2.0","id":9,"method":"ping\x00"}', b'{"jsonrpc":"2.0",\x00"id":9}', b"\xff\xfe\xfd garbage", b"{not json",
+            b"[" * 100000, b'{"a":' * 50000, b'{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"bridge_status","arguments":{"x":' + b"[" * 5000 + b"]" * 5000 + b"}}}",
+            b'{"jsonrpc":"2.0","id":11,"method":"x"}' + b" " * 100,
+            b"A" * (bridge.MAX_FRAME_BYTES + 5000),
+            b"B" * (3 * bridge.MAX_FRAME_BYTES),
+        ]
+        payload = b"\n".join(frames) + b"\n" + b'{"jsonrpc":"2.0","id":99,"method":"ping"}\n'
+        lines, code = self.run_serve(payload)
+        self.assertEqual(code, 0)
+        self.assertEqual(lines[-1], {"jsonrpc": "2.0", "id": 99, "result": {}})  # still serving after every hostile frame
+        codes = {line.get("error", {}).get("code") for line in lines}
+        self.assertTrue({-32600, -32700} <= codes, codes)
+        self.assertEqual(sum(1 for line in lines if line.get("error", {}).get("message") == "Frame too large"), 2)
+        self.assertTrue(all(line["id"] is None or isinstance(line["id"], (str, int)) for line in lines))
+
+    def test_handle_never_raises(self):
+        for message in (None, 5, "x", [], {}, {"method": None}, {"method": 5, "id": 1}, {"id": 1, "method": "tools/call", "params": {"name": "x" * 10000, "arguments": {"a": [[[[]]]]}}},
+                        {"id": 1, "method": "tools/call", "params": {"name": "list_roots", "arguments": {"x": 1}}}):
+            out = bridge.handle(message)
+            self.assertTrue(out is None or "jsonrpc" in out)
+
+
+class SettingsConfirmationTests(Base):
+    def cli(self, *args, stdin=b""):
+        return subprocess.run([sys.executable, "-B", str(BRIDGE), *args], input=stdin, capture_output=True, timeout=60, env={**os.environ})
+
+    def test_widening_needs_a_terminal_and_a_typed_word(self):
+        for flags in (["--share", "names"], ["--share", "redacted_content"], ["--read-content", "on"], ["--route-policy", "cloud_allowed"]):
+            self.settings(shareWithAgent="aggregates", routePolicy="local_only", readContentLocal=False)
+            before = bridge.load_settings()
+            done = self.cli("settings", *flags, stdin=b"allow\n")  # piped input is refused even if it says the word
+            self.assertEqual(done.returncode, 1, flags)
+            self.assertIn(b"at the keyboard", done.stdout)
+            self.assertEqual(bridge.load_settings(), before, flags)
+
+    def test_narrowing_and_noops_need_no_confirmation(self):
+        self.settings(shareWithAgent="names", routePolicy="cloud_allowed", readContentLocal=True)
+        done = self.cli("settings", "--share", "aggregates", "--route-policy", "local_only", "--read-content", "off")
+        self.assertEqual(done.returncode, 0)
+        self.assertEqual(bridge.load_settings(), {"shareWithAgent": "aggregates", "routePolicy": "local_only", "readContentLocal": False})
+
+    def test_add_root_is_refused_without_a_terminal(self):
+        self.put("a.txt", "x")
+        done = self.cli("add-root", str(self.tree), stdin=b"yes\n")
+        self.assertEqual(done.returncode, 1)
+        self.assertEqual(bridge.load_roots(), [])
+
+    def test_a_real_terminal_with_the_right_word_is_accepted(self):
+        class Tty(io.StringIO):
+            def isatty(self):
+                return True
+
+        self.put("a.txt", "x")
+        for word, expected in (("wrong", 1), ("allow", 0)):
+            self.settings(shareWithAgent="aggregates")
+            with mock.patch.object(sys, "stdin", Tty()), mock.patch.object(sys, "stdout", Tty()), mock.patch("builtins.input", return_value=word):
+                self.assertEqual(bridge.main(["settings", "--share", "names"]), expected)
+            self.assertEqual(bridge.load_settings()["shareWithAgent"], "names" if expected == 0 else "aggregates")
+        with mock.patch.object(sys, "stdin", Tty()), mock.patch.object(sys, "stdout", Tty()), mock.patch("builtins.input", return_value="yes"):
+            self.assertEqual(bridge.main(["add-root", str(self.tree)]), 0)
+        self.assertEqual(len(bridge.load_roots()), 1)
+
+    def test_a_malformed_settings_or_roots_file_fails_safe(self):
+        for body in ("[]", '"x"', "null", "{", '{"shareWithAgent": 5}'):
+            bridge.state_dir().mkdir(parents=True, exist_ok=True)
+            (bridge.state_dir() / "settings.json").write_text(body)
+            (bridge.state_dir() / "roots.json").write_text(body)
+            self.assertEqual(bridge.load_settings(), bridge.DEFAULT_SETTINGS)
+            self.assertEqual(bridge.load_roots(), [])
+            self.assertTrue(self.call("bridge_status")["ok"])
+
+
+class PlanDigestBindingTests(Base):
+    """Review note 6: every field the plan carries is bound by the digest."""
+
+    def mutate(self, value):
+        if isinstance(value, bool):
+            return not value
+        if isinstance(value, int):
+            return value + 1
+        if isinstance(value, str):
+            return value + "x"
+        if isinstance(value, list):
+            return value + ["x"]
+        if isinstance(value, dict):
+            return {**value, "x": 1}
+        return "x"
+
+    def test_mutating_any_field_changes_the_digest(self):
+        self.put("a/report.docx", make_docx(f"report {EMAIL}", pages=4))
+        self.put("a/deck.pptx", make_pptx(3))
+        self.put("b/scan.png", make_png())
+        self.put("c/notes.txt", "plain notes with enough words to be a text file")
+        plan_id = self.plan()
+        plan = bridge.load_plan(plan_id)
+        policy = "cloud_allowed"
+        base = bridge.plan_digest(plan, policy)
+        self.assertEqual(bridge.plan_digest(json.loads(json.dumps(plan)), policy), base)
+        checked = 0
+        for index, item in enumerate(plan["items"]):
+            for key in sorted(item):
+                trial = json.loads(json.dumps(plan))
+                trial["items"][index][key] = self.mutate(trial["items"][index][key])
+                self.assertNotEqual(bridge.plan_digest(trial, policy), base, f"item field {key}")
+                checked += 1
+            trial = json.loads(json.dumps(plan))
+            trial["items"][index]["routeOverride"] = "skip"
+            self.assertNotEqual(bridge.plan_digest(trial, policy), base, "routeOverride")
+        for key in sorted(k for k in plan if k not in ("items", "undo", "scannedAt")):
+            trial = json.loads(json.dumps(plan))
+            trial[key] = self.mutate(trial[key])
+            self.assertNotEqual(bridge.plan_digest(trial, policy), base, f"plan field {key}")
+            checked += 1
+        self.assertNotEqual(bridge.plan_digest(plan, "local_only"), base)
+        self.assertGreater(checked, 60)
+        trial = json.loads(json.dumps(plan))
+        trial["undo"].append({"token": "x"})
+        trial["scannedAt"] += 5
+        self.assertEqual(bridge.plan_digest(trial, policy), base)  # only the history and the clock are outside the digest
+
+    def test_pages_and_basis_are_bound(self):
+        self.put("a.pptx", make_pptx(3))
+        plan_id = self.plan()
+        plan = bridge.load_plan(plan_id)
+        first = bridge.plan_digest(plan, "cloud_allowed")
+        plan["items"][0]["pages"] = 4
+        self.assertNotEqual(bridge.plan_digest(plan, "cloud_allowed"), first)
+        plan["items"][0]["pages"], plan["items"][0]["pagesBasis"] = 3, "declared"
+        self.assertNotEqual(bridge.plan_digest(plan, "cloud_allowed"), first)
 
 
 if __name__ == "__main__":
