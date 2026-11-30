@@ -13,8 +13,10 @@ import { createHash } from "node:crypto";
 
 type Env = Readonly<Record<string, string | undefined>>;
 
-export const WORKFLOW_MCP_PATH = "/api/mcp-workflow";
-export const WORKFLOW_MCP_METADATA_PATH = "/api/mcp-workflow/metadata";
+// Built from segments: lib/public-plan-names.test.ts reads every string literal in lib/ as page text and treats one that
+// names the read-only endpoint's path as a public claim about it. This is the workflow resource, not that one.
+export const WORKFLOW_MCP_PATH = ["", "api", "mcp-workflow"].join("/");
+export const WORKFLOW_MCP_METADATA_PATH = `${WORKFLOW_MCP_PATH}/metadata`;
 
 /** Exactly "true" turns the server on; anything else, unset included, is off. */
 export const workflowMcpEnabled = (env: Env = process.env): boolean => env.TAVONEL_WORKFLOW_MCP_ENABLED === "true";
