@@ -85,6 +85,47 @@ export function judgeCompileSet(count: number): CompileSetVerdict {
 export const PER_FILE_LIMIT_SENTENCE = `Each file up to ${PROCESSING_CEILING_MIB} MB and ${PROCESSING_CEILING.maxSourcePages} pages; ` +
   "a longer file is refused, never cut short.";
 
+/*
+  INTAKE-1: the other places a limit is spoken, in this module so a number cannot be typed twice.
+
+  Every sentence below is built from the constants above or from `shared/intakeCeiling`, and
+  `lib/intake/limits-wording.test.ts` fails when product source states one of these numbers as a
+  literal outside this file (the known exceptions are pinned there, not skipped).
+*/
+
+/** "5 MB and 80 pages": the per-file ceiling as a noun phrase. */
+export const PER_FILE_CEILING_PHRASE = `${PROCESSING_CEILING_MIB} MB and ${PROCESSING_CEILING.maxSourcePages} pages`;
+
+/** The page ceiling as an adjective, for "included in the approved maximum at the full ... processing ceiling". */
+export const PAGE_CEILING_ADJECTIVE = `${PROCESSING_CEILING.maxSourcePages}-page`;
+
+/** Why one approval cannot carry this many files. The approval route enforces the same count (`CORPUS_MAX_DOCUMENTS`). */
+export const APPROVAL_FILE_COUNT_REFUSAL =
+  `This approval supports at most ${CORPUS_MAX_DOCUMENTS} files. Reduce the selected set and review its new maximum.`;
+
+/** A file past the per-file ceiling, before anything is uploaded. Says which limit it missed and what to do. */
+export function overPerFileCeilingSentence(name: string, size: { bytes: number; pages: number | null }): string {
+  const mb = (size.bytes / (1024 * 1024)).toFixed(1);
+  const over: string[] = [];
+  if (size.bytes > PROCESSING_CEILING.maxSourceBytes) over.push(`${mb} MB`);
+  if (size.pages !== null && size.pages > PROCESSING_CEILING.maxSourcePages) over.push(`${size.pages} pages`);
+  return `${name} is too long for now (${over.join(" and ")}; each file can be up to ${PER_FILE_CEILING_PHRASE}). ` +
+    "Split it into shorter files first, or use another route.";
+}
+
+/**
+ * What a run of this many processable files turns into. Null when one compile carries them all.
+ *
+ * "Compiled as separate Worlds" is the truth today: the parts are not merged (`corpus-batching.ts`,
+ * `/pricing`). It is not softened into "results merge into one World", and it is not hidden.
+ */
+export function corpusPartsSentence(sources: number): string | null {
+  if (!Number.isSafeInteger(sources) || sources <= COMPILE_MAX_DOCUMENTS) return null;
+  const parts = Math.ceil(sources / COMPILE_MAX_DOCUMENTS);
+  return `${sources} files, processed in ${parts} batches of up to ${COMPILE_MAX_DOCUMENTS}. ` +
+    `Compiled as ${parts} separate Worlds: the parts are not merged.`;
+}
+
 export function compileLimitsNotice(archiveMb: number) {
   return `${PER_FILE_LIMIT_SENTENCE} ` +
     `Up to ${CORPUS_MAX_DOCUMENTS} sources per run, compiled in parts of ${COMPILE_MAX_DOCUMENTS}. ` +
