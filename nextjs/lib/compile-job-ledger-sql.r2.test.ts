@@ -3,6 +3,7 @@ import type { PGlite } from "@electric-sql/pglite";
 import { createJobAuthority } from "./compile-job-v35";
 import { createSqlLedger } from "./compile-job-ledger-sql";
 import { auditLedger } from "./compile-job-ledger-sql-audit";
+import { checkLedgerInvariants } from "./compile-job-v35-invariants";
 import { ACTOR, Crasher, applyUp, doc, makeWorld, openDb, pgliteRpc, resetLedger, sqlSnapshot, sqlWorldLedger } from "./compile-job-ledger-sql-testkit";
 
 /*
@@ -191,5 +192,28 @@ describe("N1 chaos on PGlite (interleaved at every await): the money audit is cl
       expect(await auditLedger(db), `round ${round}`).toEqual([]);
     }
     expect(errors).toEqual([]);
+  });
+});
+
+describe("W35-08 N1: the pure invariant check (checkLedgerInvariants) holds on state LOADED FROM SQL", () => {
+  it("with other jobs' entries in the ledger, a settled job still satisfies V7 (settlement.atSeq is on the database's sequence, not a local count)", async () => {
+    const wa = await world({ quote: 40, cap: 60, docs: [doc(9500)], tag: "inv-a" });
+    const ca = controllerOn(wa);
+    const jobA = (await ca.createJobFromApprovedPlan(wa.request({ clientKey: "client-key-0000000001" }))).job_id!;
+    await ca.beginUnit({ jobId: jobA, unitId: "u0", maxUnits: 10 });
+    await ca.completeUnit({ jobId: jobA, unitId: "u0", actualUnits: 10 }); // job A already wrote two entries: the next job's entries start at sequence 3
+    const wb = await makeWorld({ ledger: createSqlLedger(pgliteRpc(db)), snapshot: () => sqlSnapshot(db) }, { quote: 40, cap: 60, docs: [doc(9501)], tag: "inv-b" });
+    (wb.store as unknown as { nextId: number }).nextId = 5000;
+    const c = controllerOn(wb);
+    const jobId = (await c.createJobFromApprovedPlan(wb.request({ clientKey: "client-key-0000000002" }))).job_id!;
+    await c.beginUnit({ jobId, unitId: "u0", maxUnits: 10 });
+    await c.completeUnit({ jobId, unitId: "u0", actualUnits: 10 });
+    await c.cancelJob({ principal: ACTOR, jobId });
+    expect((await c.readJobStatus({ principal: ACTOR, jobId })).charge.settlement).toBe("settled");
+    const state = await sqlSnapshot(db);
+    const settled = Object.values(state.intents).find((i) => i.jobId === jobId)!.settlement!;
+    expect(typeof settled.atSeq).toBe("number");
+    expect(checkLedgerInvariants(state)).toEqual([]);
+    expect(await auditLedger(db)).toEqual([]);
   });
 });

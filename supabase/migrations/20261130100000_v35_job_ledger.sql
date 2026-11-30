@@ -252,6 +252,22 @@ begin
   if old.cancel_requested and not new.cancel_requested then raise exception 'JOB_INTENT_CANCEL_FIXED'; end if;
   if old.candidate_digest is not null and new.candidate_digest is distinct from old.candidate_digest then raise exception 'JOB_INTENT_CANDIDATE_FIXED'; end if;
   if old.settlement is not null and new.settlement is distinct from old.settlement then raise exception 'JOB_INTENT_SETTLEMENT_FIXED'; end if;
+  -- W35-08 N1, mirrored from the controller (its closedReason / hold / completeJob), so the database refuses what the controller already refuses:
+  -- a hold is not put on a job that was cancelled, failed, delivered or settled; a candidate is not recorded on a job that was cancelled, held or failed,
+  -- nor while a unit is still open.
+  if old.held_code is null and new.held_code is not null
+     and (old.cancel_requested or old.fail_code is not null or old.settlement is not null or old.candidate_digest is not null) then
+    raise exception 'JOB_HOLD_AFTER_STOP';
+  end if;
+  if old.candidate_digest is null and new.candidate_digest is not null then
+    if old.cancel_requested or old.held_code is not null or old.fail_code is not null then raise exception 'JOB_CANDIDATE_AFTER_STOP'; end if;
+    if exists (select 1 from jsonb_each(new.units) u where u.value ->> 'outcome' = 'open') then raise exception 'JOB_CANDIDATE_UNITS_OPEN'; end if;
+  end if;
+  -- settlement.atSeq is the ledger length when the job settled; the database writes it (the controller's own count is of the rows it loaded, not of the ledger):
+  -- no reserve or incur of this job may carry a later sequence number.
+  if old.settlement is null and new.settlement is not null then
+    new.settlement := new.settlement || jsonb_build_object('atSeq', (select coalesce(max(e.seq), 0) from public.foundation_job_ledger_entries e));
+  end if;
   -- Units: none disappears, a closed one never changes, an open one only closes, a new one starts open and fits the cap.
   for v_unit in select key, value from jsonb_each(old.units) loop
     if not (new.units ? v_unit.key) then raise exception 'JOB_UNIT_REMOVED'; end if;
@@ -347,6 +363,10 @@ begin
   if new.kind = 'reserve' then
     -- the accepted-unit charge is exactly the approved quote, inside the approved cap
     if new.units <> v_intent.accepted_units or new.units > v_intent.cap_units then raise exception 'JOB_LEDGER_RESERVE_MISMATCH'; end if;
+    -- (W35-08 N1) no reserve on a job that is held, cancelled, failed, delivered or settled
+    if v_intent.held_code is not null or v_intent.cancel_requested or v_intent.fail_code is not null or v_intent.candidate_digest is not null or v_intent.settlement is not null then
+      raise exception 'JOB_LEDGER_RESERVE_AFTER_STOP';
+    end if;
   elsif not exists (select 1 from public.foundation_job_ledger_entries e where e.logical_key = new.logical_key and e.kind = 'reserve') then
     raise exception 'JOB_LEDGER_NO_RESERVATION';
   end if;
@@ -355,6 +375,7 @@ begin
   if new.kind = 'incur' then
     if new.ref !~ '^unit:.+$' then raise exception 'JOB_LEDGER_INCUR_REF'; end if;
     v_unit := v_intent.units -> substr(new.ref, 6);
+    if v_intent.settlement is not null then raise exception 'JOB_LEDGER_INCUR_AFTER_SETTLEMENT'; end if; -- (W35-08 N1) nothing adds exposure to a settled job
     if v_unit is null or v_unit ->> 'outcome' = 'open' then raise exception 'JOB_LEDGER_INCUR_UNIT_OPEN'; end if;
     if new.units is distinct from (v_unit ->> 'actualUnits')::bigint then raise exception 'JOB_LEDGER_INCUR_MISMATCH'; end if;
   end if;

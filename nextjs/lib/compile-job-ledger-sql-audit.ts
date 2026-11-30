@@ -1,4 +1,5 @@
-import type { Sql } from "./compile-job-ledger-sql-testkit";
+import { checkLedgerInvariants } from "./compile-job-v35-invariants";
+import { type Sql, sqlSnapshot } from "./compile-job-ledger-sql-testkit";
 
 /*
   The money-invariant audit of the job ledger, as ONE read-only query over the stored state (PGlite or real PostgreSQL), run after every
@@ -61,7 +62,13 @@ union all select 'V12 a settled job has no open unit', logical_key, to_jsonb(x):
 
 export type Violation = { v: string; logical_key: string; detail: string };
 
-/** Every violation of the money invariants in the stored state; an empty array is the only passing answer. */
+/**
+ * Every violation of the money invariants in the stored state; an empty array is the only passing answer. Two independent audits: the SQL above
+ * (reads tables only) and W35-08's own pure `checkLedgerInvariants` (V1..V10) run over the state loaded back from the database, the very function
+ * the in-memory port enforces after every transaction.
+ */
 export async function auditLedger(db: Sql): Promise<Violation[]> {
-  return (await db.query<Violation>(AUDIT_SQL)).rows;
+  const sqlSide = (await db.query<Violation>(AUDIT_SQL)).rows;
+  const loaded = checkLedgerInvariants(await sqlSnapshot(db)).map((v) => ({ v: `W35 ${v.invariant}`, logical_key: v.logicalKey, detail: v.detail }));
+  return [...sqlSide, ...loaded];
 }

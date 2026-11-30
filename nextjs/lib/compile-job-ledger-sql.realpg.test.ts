@@ -3,7 +3,7 @@ import { createJobAuthority } from "./compile-job-v35";
 import { type LedgerDiff, type LedgerRpc, type ReadSet, createSqlLedger } from "./compile-job-ledger-sql";
 import { PgError, PsqlSession, openScratchDatabase, parseLocalPgUrl } from "./compile-job-ledger-sql-psql";
 import {
-  ACTOR, Crasher, ROLES_SQL, applyDown, applyUp, doc, makeWorld, resetLedger, sqlRpc, sqlSnapshot, sqlWorldLedger,
+  ACTOR, Crasher, ROLES_SQL, applyDown, applyUp, doc, makeWorld, prng, resetLedger, sqlRpc, sqlSnapshot, sqlWorldLedger,
 } from "./compile-job-ledger-sql-testkit";
 import { sha256 } from "./native-world-reduction-contract";
 import { auditLedger } from "./compile-job-ledger-sql-audit";
@@ -63,14 +63,13 @@ describe.skipIf(!RAW)("real PostgreSQL: concurrency (V35_LOCAL_PG_URL set)", () 
     createJobAuthority({ ledger, store: w.store.port(new Crasher()), authority: w.authority.port(new Crasher()), now: () => w.clock.nowMs });
   const unexpected: unknown[] = [];
   /**
-   * N1: until the W35-08 controller re-checks the stop state inside its beginUnit transaction, a begin that races a cancel / hold is refused BY THE DATABASE
-   * (JOB_UNIT_AFTER_STOP) and the caller sees that error. That refusal is the defence working, so it is counted, not hidden; any other error still fails the test.
-   * With V35_CONTROLLER_N1_FIXED=1 (the controller answers proceed:false itself) not one such refusal is tolerated.
+   * N1: since W35-08 @ 7c734b66 the controller re-checks the stop state inside its beginUnit transaction and answers proceed:false itself, so a begin that races a
+   * cancel / hold must never reach the database's defence (JOB_UNIT_AFTER_STOP): every such refusal is COUNTED and the tests below require the count to be zero.
    */
   const stopRefusals: unknown[] = [];
   const isStopRefusal = (e: unknown) => /JOB_UNIT_AFTER_STOP/.test(String((e as Error)?.message ?? e));
   const sort = (rejected: unknown[]) => { for (const e of rejected) (isStopRefusal(e) ? stopRefusals : unexpected).push(e); };
-  const noStopRefusalsIfControllerFixed = () => { if (process.env.V35_CONTROLLER_N1_FIXED) expect(stopRefusals).toEqual([]); };
+  const noStopRefusalsIfControllerFixed = () => { expect(stopRefusals).toEqual([]); };
 
   it("the migration applies, re-applies and rolls back on real PostgreSQL (up, up, down, up)", async () => {
     const other = await openScratchDatabase(RAW!);
@@ -359,16 +358,19 @@ describe.skipIf(!RAW)("real PostgreSQL: concurrency (V35_LOCAL_PG_URL set)", () 
     await Promise.all([s0.close(), s1.close()]);
   });
 
-  it("N1. chaos: completion x cancel x revoke x epoch change x hold x begin+complete x status x completeJob over 24 connections; the money audit is clean after every round", async () => {
+  const CHAOS_ROUNDS = Number(process.env.V35_CHAOS_ROUNDS ?? R2_ROUNDS);
+  const CHAOS_SEEDS = (process.env.V35_CHAOS_SEEDS ?? "11").split(",").map(Number);
+  it.each(CHAOS_SEEDS)("N1. chaos (seed %i): completion x cancel x revoke x epoch change x hold x begin+complete x status x completeJob over 24 connections; the money audit and checkLedgerInvariants are clean after every round", async (seed) => {
+    const rand = prng(seed);
     const pool = Array.from({ length: 24 }, open);
     const errors: string[] = [];
     const g = guarded(errors);
     let refused = 0;
-    for (let round = 0; round < R2_ROUNDS; round += 1) {
-      const w = await world({ quote: 40, cap: 60, docs: [doc(7100 + round)], tag: `N1chaos${round}` });
+    for (let round = 0; round < CHAOS_ROUNDS; round += 1) {
+      const w = await world({ quote: 40, cap: 60, docs: [doc(7100 + round)], tag: `N1chaos${seed}-${round}` });
       const jobId = (await controllerOn(w, admin).createJobFromApprovedPlan(w.request())).job_id!;
       for (const id of ["u0", "u1", "u2"]) await controllerOn(w, admin).beginUnit({ jobId, unitId: id, maxUnits: 10 });
-      w.authority.onCall = (phase) => { if (phase === "after_core" && Math.random() < 0.3) w.authority.deny.add("after_core"); else w.authority.deny.delete("after_core"); };
+      w.authority.onCall = (phase) => { if (phase === "after_core" && rand() < 0.3) w.authority.deny.add("after_core"); else w.authority.deny.delete("after_core"); };
       const P = { principal: ACTOR, jobId };
       let s = 0;
       const nx = () => controllerOn(w, pool[s++ % pool.length]!);
@@ -383,13 +385,15 @@ describe.skipIf(!RAW)("real PostgreSQL: concurrency (V35_LOCAL_PG_URL set)", () 
         () => { w.authority.epoch = 8; return Promise.resolve("epoch"); },
       ];
       if (round % 2) actors.pop();
-      const done = await Promise.all(actors.map((fn) => jitter(25).then(() => g(fn))));
+      const delays = actors.map(() => Math.floor(rand() * 25));
+      const done = await Promise.all(actors.map((fn, i) => new Promise((r) => setTimeout(r, delays[i]!)).then(() => g(fn))));
       refused += done.filter((d) => (d as { error?: string }).error?.includes("JOB_UNIT_AFTER_STOP")).length;
       await g(() => controllerOn(w, admin).readJobStatus(P)); // settle what is settleable
-      expect(await auditLedger(admin), `round ${round}`).toEqual([]);
+      expect(await auditLedger(admin), `seed ${seed} round ${round}`).toEqual([]);
     }
     expect(errors).toEqual([]);
-    console.log(JSON.stringify({ event: "w35-08b-realpg-N1-chaos", rounds: R2_ROUNDS, connections: 24, databaseRefusedLateBegins: refused }));
+    expect(refused).toBe(0); // the controller refuses first; the database's own refusal is never what a caller sees
+    console.log(JSON.stringify({ event: "w35-08b-realpg-N1-chaos", seed, rounds: CHAOS_ROUNDS, connections: 24, databaseRefusedLateBegins: refused }));
     await Promise.all(pool.map((p) => p.close()));
   });
 

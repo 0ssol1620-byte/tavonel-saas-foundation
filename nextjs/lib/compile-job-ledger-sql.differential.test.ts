@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
-import { type Outcome, applyUp, createPhase, memoryWorldLedger, openDb, runPhase, sqlWorldLedger } from "./compile-job-ledger-sql-testkit";
+import { type Outcome, applyUp, createPhase, latePhase, memoryWorldLedger, openDb, runPhase, sqlWorldLedger } from "./compile-job-ledger-sql-testkit";
 
 /*
   W35-08b differential test. The SAME generator (the W35-08 replay / restart / duplicate-delivery / crash scenarios,
@@ -50,5 +50,14 @@ describe("one generator, two ports, identical outcomes", () => {
     expect(s.signatures).toEqual(m.signatures);
     expect(firstDifference(memory, sql)).toBeNull();
     console.log(JSON.stringify({ event: "w35-08b-run-enqueue-call-count-differs", scenarios: enqueueDiffers(memory, sql), of: memory.length }));
+  }, 900_000);
+
+  it("late phase (W35-08 N1): begin / reserve-replay / complete / hold / candidate / cancel after the job stopped and settled: memory vs SQL, every reply identical, the ledger does not move", async () => {
+    const { memory, sql, m, s } = await both(latePhase as unknown as Phase);
+    console.log(JSON.stringify({ event: "w35-08b-late", executed: s.executed, memoryExecuted: m.executed }));
+    expect(s.executed).toBeGreaterThanOrEqual(72);
+    expect(sql.flatMap((o) => o.problems.map((p) => `${o.label}: ${p}`))).toEqual([]);
+    expect(memory.flatMap((o) => o.problems.map((p) => `${o.label}: ${p}`))).toEqual([]);
+    expect(firstDifference(memory, sql)).toBeNull();
   }, 900_000);
 });

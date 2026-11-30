@@ -589,9 +589,9 @@ describe("a read-modify-write on an existing row cannot lose an update (row vers
     const atApply = new Promise<void>((resolve) => { reached = resolve; });
     const slow = createSqlLedger(pgliteRpc(db), { beforeApply: async (attempt) => { attempts.push(attempt); if (attempt === 1) { reached(); await held; } } });
     const fast = createSqlLedger(pgliteRpc(db));
-    const first = slow.transact((s) => { s.intents[key]!.heldCode = "COST_CAP_EXCEEDED"; });
+    const first = slow.transact((s) => { s.intents[key]!.cancelRequested = true; });
     await atApply; // the slow writer has read version v and is about to apply
-    await fast.transact((s) => { s.intents[key]!.cancelRequested = true; }); // moves the row to v+1
+    await fast.transact((s) => { s.intents[key]!.heldCode = "COST_CAP_EXCEEDED"; }); // moves the row to v+1 (a hold before a cancel is the order the database allows)
     release();
     await first;
     expect(attempts).toEqual([1, 2]); // the stale apply was refused and the function ran again on the committed row

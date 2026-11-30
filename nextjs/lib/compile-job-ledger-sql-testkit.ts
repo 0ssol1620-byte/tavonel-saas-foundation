@@ -11,6 +11,7 @@ import { COMPILE_STATES, type CompileJob, type CompileState, compileIdempotencyK
 import { type LedgerRpc, type LoadedRows, type TombstoneRpc, createSqlLedger } from "./compile-job-ledger-sql";
 import { canonical } from "./native-world-reduction-contract";
 import { checkEventStream } from "./compile-job-v35-state";
+import { checkLedgerInvariants } from "./compile-job-v35-invariants";
 
 /*
   TEST SUPPORT ONLY (imports a devDependency; nothing in the product imports this file).
@@ -251,13 +252,16 @@ export type Outcome = {
   deliveries: Array<JobEnvelope | null>; final: JobEnvelope; ledger: unknown; store: unknown; problems: string[];
   /** How many times the (idempotent) store was asked to enqueue: depends on how concurrent deliveries interleave, so it is reported but NOT part of the compared outcome. */
   enqueueCalls: number;
+  /** Anything else a phase wants compared byte for byte between the ports (the late phase: every reply). */
+  extra?: unknown;
 };
 
 /** Everything that is allowed to differ between ports (ledger seq numbers, creation counters) is removed; the rest is compared byte for byte. */
 export function normalize(state: LedgerState): unknown {
   const sortKeys = <T>(o: Record<string, T>) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
   return JSON.parse(canonical({
-    approvals: sortKeys(state.approvals), clientKeys: sortKeys(state.clientKeys), intents: sortKeys(state.intents), jobOwner: sortKeys(state.jobOwner),
+    approvals: sortKeys(state.approvals), clientKeys: sortKeys(state.clientKeys), jobOwner: sortKeys(state.jobOwner),
+    intents: sortKeys(Object.fromEntries(Object.entries(state.intents).map(([k, i]) => [k, i.settlement && typeof i.settlement.atSeq === "number" ? { ...i, settlement: { ...i.settlement, atSeq: "<sequence>" } } : i]))),
     entries: state.entries.map(({ logicalKey, kind, units, ref }) => ({ logicalKey, kind, units, ref })),
   }));
 }
@@ -370,6 +374,58 @@ export async function runPhase(newLedger: () => Promise<WorldLedger>, visit?: (o
     const signature = crasher.crashed ? `run|${scenario}|${crashAt}|${mode}` : null;
     if (signature) { stats.crashed += 1; stats.signatures.add(signature); }
     visit?.({ label, signature, crashed: crasher.crashed, secondCrashed: false, deliveries: [], final: view, ledger: normalize(state), store: storeView(w.store), problems, enqueueCalls: w.store.enqueueCalls });
+  }
+  return stats;
+}
+
+/**
+ * The late phase (W35-08 N1): every action that could add exposure, a hold or a candidate, or change a charge, arrives AFTER the job stopped (cancel, revoke, cap hold,
+ * completion) and settled. Each scenario is run on both ports; every reply, the final envelope and the whole ledger are compared, and the ledger must not move
+ * (except for a second cancel, which is the one late action that is allowed to record something).
+ */
+export async function latePhase(newLedger: () => Promise<WorldLedger>, visit?: (outcome: Outcome) => void): Promise<{ executed: number; crashed: number; signatures: Set<string> }> {
+  const stats = { executed: 0, crashed: 0, signatures: new Set<string>() };
+  const CANDIDATE = `sha256:${"e".repeat(64)}`;
+  let index = 0;
+  for (const stop of ["cancel", "revoke", "cap", "complete"] as const) for (const openAtStop of [false, true]) {
+    for (const late of ["begin-new", "begin-new-revoked", "begin-closed", "complete-closed", "complete-unknown", "complete-job", "cancel", "replay-create", "status"] as const) {
+      index += 1;
+      const w = await makeWorld(await newLedger(), { quote: 30, cap: 36, docs: [doc(7000 + index)], tag: `late${index}` });
+      const a = w.make();
+      const jobId = (await a.createJobFromApprovedPlan(w.request())).job_id!;
+      await a.beginUnit({ jobId, unitId: "u0", maxUnits: 5 });
+      await a.completeUnit({ jobId, unitId: "u0", actualUnits: 4 });
+      if (openAtStop) await a.beginUnit({ jobId, unitId: "u1", maxUnits: 5 });
+      if (stop === "cancel") await a.cancelJob({ principal: ACTOR, jobId });
+      else if (stop === "revoke") { w.authority.deny.add("before_core"); await a.beginUnit({ jobId, unitId: "u7", maxUnits: 5 }); w.authority.deny.delete("before_core"); }
+      else if (stop === "cap") await a.beginUnit({ jobId, unitId: "u8", maxUnits: 100 });
+      if (openAtStop) await a.completeUnit({ jobId, unitId: "u1", actualUnits: 3 }); // the in-flight unit still finishes (charged, discarded if the job stopped)
+      if (stop === "complete") await a.completeJob({ jobId, candidateDigest: CANDIDATE, reviewRequired: false });
+      const settledView = await a.readJobStatus({ principal: ACTOR, jobId });
+      const before = normalize(await w.snapshot());
+      const late1 = w.make();
+      const replies: unknown[] = [];
+      const attempt = async (fn: () => Promise<unknown>) => { try { replies.push(await fn()); } catch (error) { replies.push({ thrown: String((error as Error).message).slice(0, 60) }); } };
+      if (late === "begin-new") await attempt(() => late1.beginUnit({ jobId, unitId: "u9", maxUnits: 5 }));
+      if (late === "begin-new-revoked") { w.authority.deny.add("before_core"); await attempt(() => late1.beginUnit({ jobId, unitId: "u9", maxUnits: 5 })); w.authority.deny.delete("before_core"); }
+      if (late === "begin-closed") await attempt(() => late1.beginUnit({ jobId, unitId: "u0", maxUnits: 5 }));
+      if (late === "complete-closed") await attempt(() => late1.completeUnit({ jobId, unitId: "u0", actualUnits: 9 }));
+      if (late === "complete-unknown") await attempt(() => late1.completeUnit({ jobId, unitId: "u9", actualUnits: 1 }));
+      if (late === "complete-job") await attempt(() => late1.completeJob({ jobId, candidateDigest: CANDIDATE, reviewRequired: false }));
+      if (late === "cancel") await attempt(() => late1.cancelJob({ principal: ACTOR, jobId }));
+      if (late === "replay-create") await attempt(() => late1.createJobFromApprovedPlan(w.request()));
+      if (late === "status") await attempt(() => late1.readJobStatus({ principal: ACTOR, jobId }));
+      const final = await w.make().readJobStatus({ principal: ACTOR, jobId });
+      const state = await w.snapshot();
+      const after = normalize(state);
+      const problems: string[] = [];
+      if (late !== "cancel") need(problems, JSON.stringify(before) === JSON.stringify(after), `a late ${late} changed the ledger`);
+      need(problems, checkLedgerInvariants(state).length === 0, `invariants: ${JSON.stringify(checkLedgerInvariants(state)).slice(0, 200)}`);
+      need(problems, final.charge.settlement === "settled", "not settled");
+      need(problems, charges(state, "reserve").length === 1, "reserve is not exactly once");
+      stats.executed += 1;
+      visit?.({ label: `late ${stop}${openAtStop ? "+open" : ""} ${late}`, signature: null, crashed: false, secondCrashed: false, deliveries: [], final, ledger: after, store: storeView(w.store), problems, enqueueCalls: w.store.enqueueCalls, extra: { settledView, replies } });
+    }
   }
   return stats;
 }

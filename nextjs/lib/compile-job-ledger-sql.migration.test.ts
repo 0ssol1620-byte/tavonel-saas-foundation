@@ -625,12 +625,15 @@ describe("R2-N1: the database refuses a new unit once the job stopped", () => {
     ["candidate recorded", `candidate_digest = 'sha256:${"c".repeat(64)}'`],
   ];
 
-  it.each(STOPS)("%s: a unit that was not there before cannot be added; the open unit that was there can still close", async (_label, set) => {
+  it.each(STOPS)("%s: a unit that was not there before cannot be added; the open unit that was there can still close", async (label, set) => {
     await oneJob({ quote: 40, cap: 60 });
+    const candidate = label === "candidate recorded"; // a candidate is only recorded once no unit is open
     await setUnits({ u0: open(10) });
+    if (candidate) await setUnits({ u0: { maxUnits: 10, actualUnits: 10, outcome: "accepted", code: "OK" } });
     await db.query(`update public.foundation_job_intents set ${set}`);
-    await refuses(`update public.foundation_job_intents set units = '{"u0":{"maxUnits":10,"actualUnits":null,"outcome":"open"},"u1":{"maxUnits":10,"actualUnits":null,"outcome":"open"}}'::jsonb`, "JOB_UNIT_AFTER_STOP");
-    await setUnits({ u0: { maxUnits: 10, actualUnits: 10, outcome: "discarded_held", code: "JOB_NOT_RUNNING" } }); // work already in flight may still finish
+    const u0 = candidate ? '{"maxUnits":10,"actualUnits":10,"outcome":"accepted","code":"OK"}' : '{"maxUnits":10,"actualUnits":null,"outcome":"open"}';
+    await refuses(`update public.foundation_job_intents set units = '{"u0":${u0},"u1":{"maxUnits":10,"actualUnits":null,"outcome":"open"}}'::jsonb`, "JOB_UNIT_AFTER_STOP");
+    if (!candidate) await setUnits({ u0: { maxUnits: 10, actualUnits: 10, outcome: "discarded_held", code: "JOB_NOT_RUNNING" } }); // work already in flight may still finish
     expect(Object.keys((await rows("select units from public.foundation_job_intents"))[0]!.units as object)).toEqual(["u0"]);
   });
 
@@ -663,5 +666,75 @@ describe("R2-N2: a poisoned pin is healed by the eviction instead of raising", (
     await db.exec("alter table public.foundation_job_client_keys enable trigger user");
     const out = (await db.query<{ r: { untiedPins: unknown[] } }>("select public.load_foundation_job_ledger_rows($1::jsonb) as r", [JSON.stringify({ pinPrincipals: [ACTOR] })])).rows[0]!.r;
     expect(out.untiedPins).toEqual([]);
+  });
+});
+
+describe("W35-08 N1 semantics at the database: no exposure, no hold, no candidate after the job stopped or settled", () => {
+  const open = (max: number) => ({ maxUnits: max, actualUnits: null, outcome: "open" });
+  const setUnits = (units: unknown) => db.query("update public.foundation_job_intents set units = $1::jsonb", [JSON.stringify(units)]);
+  const SETTLED = `settlement = '{"acceptedUnits":40,"incurredUnits":0,"releasedUnits":40,"overageUnits":0}'::jsonb`;
+  const STOPS: Array<[string, string]> = [
+    ["cancel requested", "cancel_requested = true"], ["held", "held_code = 'COST_CAP_EXCEEDED'"], ["failed", "fail_code = 'COMPILE_JOB_DUPLICATE_SCOPE'"],
+    ["candidate recorded", `candidate_digest = 'sha256:${"c".repeat(64)}'`], ["settled", SETTLED],
+  ];
+  /** An intent that has not reserved yet (step begun), made the way the creation writes it. */
+  const MK = `create or replace function pg_temp.mk() returns text language plpgsql as $f$
+    declare lk text; rd text := 'sha256:' || repeat('d', 64); b jsonb; tok text := repeat('e', 64); begin
+      b := jsonb_build_object('workspaceKey', 'pilot-alpha', 'actor', 'actor-9', 'quotedUnits', 40, 'costCapUnits', 60);
+      insert into public.foundation_job_approvals (token_hash, approval_id, workspace_key, actor, binding, binding_digest) values (tok, 'apid_0000000009', 'pilot-alpha', 'actor-9', b, 'sha256:' || repeat('f', 64));
+      lk := public.foundation_job_logical_key('actor-9', 'create_job_from_approved_plan', rd);
+      insert into public.foundation_job_intents (logical_key, principal, request_digest, approval_token_hash, binding, workspace_key, document_ids, accepted_units, cap_units, authorization_revision, connector_viewer_enabled)
+        values (lk, 'actor-9', rd, tok, b, 'pilot-alpha', array['00000000-0000-4000-8000-000000000001'], 40, 60, 3, false);
+      update public.foundation_job_approvals set state = 'consumed', consumed_by = lk where token_hash = tok;
+      return lk; end $f$;`;
+
+  it.each(STOPS)("reserve after the job stopped (%s) is refused; a running job reserves", async (_label, set) => {
+    await db.exec(MK);
+    const lk = (await rows("select pg_temp.mk() as k"))[0]!.k as string;
+    await db.query(`update public.foundation_job_intents set ${set}`);
+    await refuses(`insert into public.foundation_job_ledger_entries (logical_key, kind, units, ref) values ('${lk}', 'reserve', 40, 'accept:x')`, "JOB_LEDGER_RESERVE_AFTER_STOP");
+  });
+
+  it("a running job takes its reserve", async () => {
+    await db.exec(MK);
+    const lk = (await rows("select pg_temp.mk() as k"))[0]!.k as string;
+    await db.query(`insert into public.foundation_job_ledger_entries (logical_key, kind, units, ref) values ('${lk}', 'reserve', 40, 'accept:x')`);
+  });
+
+  it("an incur after the settlement is refused (its unit closed, but the job had already been settled)", async () => {
+    await oneJob({ quote: 40, cap: 60 });
+    const key = (await rows("select logical_key from public.foundation_job_intents"))[0]!.logical_key as string;
+    await setUnits({ u0: open(10), u1: open(10) });
+    await setUnits({ u0: { maxUnits: 10, actualUnits: 10, outcome: "accepted", code: "OK" }, u1: open(10) });
+    await db.query(`update public.foundation_job_intents set ${SETTLED}`);
+    await refuses(`insert into public.foundation_job_ledger_entries (logical_key, kind, units, ref) values ('${key}', 'incur', 10, 'unit:u0')`, "JOB_LEDGER_INCUR_AFTER_SETTLEMENT");
+  });
+
+  it.each(STOPS.filter(([l]) => ["cancel requested", "held", "failed"].includes(l)))("a candidate cannot be recorded on a job that is %s", async (_label, set) => {
+    await oneJob({ quote: 40, cap: 60 });
+    await db.query(`update public.foundation_job_intents set ${set}`);
+    await refuses(`update public.foundation_job_intents set candidate_digest = 'sha256:${"c".repeat(64)}'`, "JOB_CANDIDATE_AFTER_STOP");
+  });
+
+  it("a candidate cannot be recorded while a unit is open; once the units are closed it can", async () => {
+    await oneJob({ quote: 40, cap: 60 });
+    await setUnits({ u0: open(10) });
+    await refuses(`update public.foundation_job_intents set candidate_digest = 'sha256:${"c".repeat(64)}'`, "JOB_CANDIDATE_UNITS_OPEN");
+    await setUnits({ u0: { maxUnits: 10, actualUnits: 10, outcome: "accepted", code: "OK" } });
+    await db.query(`update public.foundation_job_intents set candidate_digest = 'sha256:${"c".repeat(64)}'`);
+  });
+
+  it.each(STOPS.filter(([l]) => ["cancel requested", "failed", "candidate recorded", "settled"].includes(l)))("a hold cannot be put on a job that is %s (a late revoke is not a hold on a delivered or stopped job)", async (_label, set) => {
+    await oneJob({ quote: 40, cap: 60 });
+    await db.query(`update public.foundation_job_intents set ${set}`);
+    await refuses(`update public.foundation_job_intents set held_code = 'COMPILE_SOURCE_AUTHORITY_REVOKED'`, "JOB_HOLD_AFTER_STOP");
+  });
+
+  it("the settlement carries the ledger length at the time it was written (atSeq), set by the database, not by the caller", async () => {
+    await oneJob({ quote: 40, cap: 60 });
+    const maxSeq = Number((await rows("select max(seq) as m from public.foundation_job_ledger_entries"))[0]!.m);
+    await db.query(`update public.foundation_job_intents set settlement = '{"acceptedUnits":40,"incurredUnits":0,"releasedUnits":40,"overageUnits":0,"atSeq":77}'::jsonb`);
+    expect((await rows("select settlement from public.foundation_job_intents"))[0]!.settlement).toMatchObject({ atSeq: maxSeq });
+    await refuses(`update public.foundation_job_intents set settlement = '{"acceptedUnits":40,"incurredUnits":0,"releasedUnits":40,"overageUnits":0,"atSeq":99}'::jsonb`, "JOB_INTENT_SETTLEMENT_FIXED");
   });
 });
