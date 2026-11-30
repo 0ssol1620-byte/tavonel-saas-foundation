@@ -25,8 +25,8 @@ import { auditLedger } from "./compile-job-ledger-sql-audit";
     It is how the tests drive the SAME adapter production uses (createPostgrestRpc), without a Supabase project.
 */
 
-export const AUDIT_RATE_UP = resolve(import.meta.dirname, "../../supabase/migrations/20261201000000_v35_workflow_mcp_audit_rate.sql");
-export const AUDIT_RATE_DOWN = resolve(import.meta.dirname, "../../supabase/drafts/rollback-20261201000000-v35-workflow-mcp-audit-rate.sql");
+export const AUDIT_RATE_UP = resolve(import.meta.dirname, "../../supabase/migrations/20261130110000_v35_workflow_mcp_audit_rate.sql");
+export const AUDIT_RATE_DOWN = resolve(import.meta.dirname, "../../supabase/drafts/rollback-20261130110000-v35-workflow-mcp-audit-rate.sql");
 
 const run = async (db: Sql, sql: string) => { try { return await db.exec(sql); } catch (error) { await db.exec("rollback").catch(() => undefined); throw error; } };
 export const applyAuditRateUp = (db: Sql, edit?: (sql: string) => string) => run(db, sqlOf(AUDIT_RATE_UP, edit));

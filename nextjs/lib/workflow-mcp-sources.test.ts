@@ -140,6 +140,16 @@ describe("the approval screen's view", () => {
     expect(JSON.stringify(out)).not.toContain("wfcsrf_");
   });
 
+  it("refuses a catalog that answers for other ids, another order or another number of sources than the plan binds", async () => {
+    const wrong: Array<(ids: readonly string[]) => string[]> = [(ids) => [...ids].reverse(), (ids) => ids.slice(0, 1), (ids) => [...ids, D3], (ids) => ids.map(() => D3)];
+    for (const pick of wrong) {
+      const lying: SourceCatalog = { describe: async (_ws, ids) => ({ ok: true, sources: pick(ids).map((id) => ({ id, handle: "Source X", origin: "upload" as const, provider: null, mimeType: "application/pdf", bytes: 1, addedAt: null })) }) };
+      stack = await makeDurableStack(db, { sources: lying });
+      const planned = await planOf();
+      expect(await stack.approvals.describe(stack.session(), planned.data.plan_id)).toMatchObject({ ok: false, status: 503, code: "SOURCE_DETAILS_UNAVAILABLE" });
+    }
+  });
+
   it("is a 503 too when the catalog is configured away (null), never an empty list", async () => {
     stack = await makeDurableStack(db, { sources: null });
     const planned = await planOf();

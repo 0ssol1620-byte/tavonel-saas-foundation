@@ -3,8 +3,8 @@
 -- DRAFT. Never applied by its author to any production or hosted database; proven against an in-process PostgreSQL
 -- (PGlite) by nextjs/lib/workflow-mcp-audit-rate.migration.test.ts. Real Supabase behaviour (its role setup, PostgREST
 -- error mapping) is NOT ASSESSED.
--- Ordering: PROVISIONAL, 20261201000000, after the job ledger 20261130100000 (W35-08b); the lead renames it at merge
--- together with supabase/drafts/rollback-20261201000000-v35-workflow-mcp-audit-rate.sql.
+-- Ordering: 20261130110000, the next free number after the job ledger 20261130100000 (W35-08b), renumbered from the draft 20261201000000 by review (2026-12-01); apply the ledger first,
+-- then this file. Its rollback is supabase/drafts/rollback-20261130110000-v35-workflow-mcp-audit-rate.sql.
 --
 -- ADDITIVE ONLY: two new tables and two new functions. It alters no existing object, points at no existing table, and
 -- no function here touches a table outside these two. Re-applicable: create-if-absent / create-or-replace / guarded.

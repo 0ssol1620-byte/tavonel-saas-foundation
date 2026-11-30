@@ -1,5 +1,5 @@
--- Rollback for migration 20261201000000_v35_workflow_mcp_audit_rate (W35-03b). The timestamp is provisional, like the
--- migration's: the lead renames both at merge.
+-- Rollback for migration 20261130110000_v35_workflow_mcp_audit_rate (W35-03b), renumbered after W35-08b's 20261130100000; the
+-- integration owner re-checks the number at merge.
 --
 -- Not a migration: run by hand, as one transaction, against the database where the migration was applied, after the
 -- site is on a build that no longer constructs the SQL audit sink or rate limiter (workflow-mcp-audit.ts, workflow-mcp-ratelimit.ts).
