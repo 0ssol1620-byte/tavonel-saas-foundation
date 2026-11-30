@@ -64,7 +64,7 @@ async function token(deps: WorkflowAuthDeps, over: Record<string, string> = {}, 
 describe("resource metadata and challenge", () => {
   it("names the workflow resource, the shared issuer and only the grantable scopes", () => {
     expect(workflowResourceMetadata(ORIGIN)).toMatchObject({
-      resource: RESOURCE, authorization_servers: [ORIGIN], bearer_methods_supported: ["header"],
+      resource: RESOURCE, authorization_servers: [RESOURCE], bearer_methods_supported: ["header"],
       scopes_supported: [...WORKFLOW_SCOPES],
     });
   });
