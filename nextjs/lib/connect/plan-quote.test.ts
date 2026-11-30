@@ -4,7 +4,9 @@ import { TRIAL_ALLOWANCE } from "../site-navigation";
 import { intakePricingFingerprint, quoteIntakeManifest } from "../usage-pricing";
 import { PROCESSING_CEILING } from "../../../shared/intakeCeiling";
 import {
+  PLAN_QUOTE_CLOCK_SKEW_MS,
   PLAN_QUOTE_TTL_MS,
+  issuedRecord,
   quotePlan,
   verifyPlanApproval,
   type AllowanceSnapshot,
@@ -38,7 +40,7 @@ const must = async (i: QuoteInput) => {
   return r.quote;
 };
 const approval = (plan: BridgePlan, quote: PlanQuote, over: Partial<Parameters<typeof verifyPlanApproval>[0]> = {}) =>
-  verifyPlanApproval({ plan, quote, currentAllowance: quote.allowance, currentPricingFingerprint: fingerprint, now, approve: { mode: "all" }, ...over });
+  verifyPlanApproval({ plan, quote, issued: issuedRecord(quote), currentAllowance: quote.allowance, currentPricingFingerprint: fingerprint, now, approve: { mode: "all" }, ...over });
 
 describe("golden quotes", () => {
   it("Free trial (3 files, 50 pages): the first three files are covered, the rest need more", async () => {
@@ -240,7 +242,7 @@ describe("approval is refused unless the quote is the one that was shown", () =>
     expect(await approval(planOf([item("a1"), item("a2")], { consents: { ...consents, local_only_items: false } }), q)).toMatchObject({ code: "PROPOSAL_PREVIEW_CHANGED" });
     const tampered = { ...q, fit: { ...q.fit, coveredNow: { ...q.fit.coveredNow, pages: 1 } } };
     expect(await approval(plan, tampered)).toMatchObject({ code: "PROPOSAL_PREVIEW_CHANGED" });
-    expect(await approval(plan, { ...q, digest: "sha256:00" as PlanQuote["digest"] })).toMatchObject({ code: "PROPOSAL_PREVIEW_CHANGED" });
+    expect(await approval(plan, { ...q, digest: ("sha256:" + "0".repeat(64)) as PlanQuote["digest"] }, { issued: issuedRecord(q) })).toMatchObject({ code: "PROPOSAL_PREVIEW_CHANGED" });
   });
   it("refuses an item on a route the manifest does not open for its type", async () => {
     const plan = planOf([item("a1"), item("m2", { mime: "text/csv", claimedPages: null, claimedBasis: null })]);
@@ -278,5 +280,77 @@ describe("approval is refused unless the quote is the one that was shown", () =>
     const plan = planOf([item("a1"), item("a2"), item("a3")]);
     const q = await must(input(plan));
     expect(await approval(plan, q, { approve: { mode: "subset", itemIds: ["a2"] } })).toEqual({ ok: true, approvedItemIds: ["a2"], heldItemIds: ["a1", "a3"] });
+  });
+});
+
+describe("approval trusts the server record and its own clock, never the quote's timestamps", () => {
+  const plan = planOf([item("a1"), item("a2")]);
+  const at = (ms: number) => new Date(now.getTime() + ms);
+
+  it("refuses a self-consistent quote built with a far-future clock, however long ago the real one was issued", async () => {
+    const real = await must(input(plan));
+    const forged = await must(input(plan, allowanceOf(), { now: new Date("2099-01-01T00:00:00.000Z") }));
+    expect(forged.expiresAt > real.expiresAt).toBe(true);
+    // Three hours on: the forged quote's own expiry is decades away, but the server's record decides.
+    const r = await approval(plan, forged, { issued: issuedRecord(real), now: at(3 * 60 * 60 * 1000) });
+    expect(r).toMatchObject({ ok: false, code: "QUOTE_STALE", reason: "expired" });
+    expect(await approval(plan, forged, { issued: issuedRecord(real) })).toMatchObject({ ok: false, code: "PROPOSAL_PREVIEW_CHANGED", reason: "digest_mismatch" });
+  });
+
+  it("a quote whose own record says it was issued in the far future is not yet valid", async () => {
+    const forged = await must(input(plan, allowanceOf(), { now: new Date("2099-01-01T00:00:00.000Z") }));
+    expect(await approval(plan, forged)).toMatchObject({ ok: false, code: "QUOTE_STALE", reason: "issued_in_future" });
+  });
+
+  it("a quote issued in the past is expired by the constant, whatever expiresAt in its body says", async () => {
+    const old = await must(input(plan, allowanceOf(), { now: at(-24 * 60 * 60 * 1000) }));
+    expect(await approval(plan, old)).toMatchObject({ ok: false, code: "QUOTE_STALE", reason: "expired" });
+    const edited = { ...old, expiresAt: "2099-01-01T00:00:00.000Z", quotedAt: now.toISOString() };
+    expect(await approval(plan, edited, { issued: issuedRecord(old) })).toMatchObject({ ok: false, code: "QUOTE_STALE", reason: "expired" });
+    // The same edit inside the window: the body no longer rebuilds to the issued digest.
+    const fresh = await must(input(plan));
+    expect(await approval(plan, { ...fresh, expiresAt: "2099-01-01T00:00:00.000Z" })).toMatchObject({ code: "PROPOSAL_PREVIEW_CHANGED", reason: "digest_mismatch" });
+    expect(await approval(plan, { ...fresh, quotedAt: at(-1000).toISOString() })).toMatchObject({ code: "PROPOSAL_PREVIEW_CHANGED", reason: "digest_mismatch" });
+  });
+
+  it("refuses a quote an attacker rebuilt self-consistently (own digest, own allowance) when it is not the issued digest", async () => {
+    const real = await must(input(plan, allowanceOf({ pagesLeft: 5 })));
+    const forged = await must(input(plan, allowanceOf({ pagesLeft: 5_000 })));
+    expect(forged.fit.withinAllowance).toBe(true);
+    expect(real.fit.withinAllowance).toBe(false);
+    const r = await approval(plan, forged, { issued: issuedRecord(real), currentAllowance: forged.allowance });
+    expect(r).toMatchObject({ ok: false, code: "PROPOSAL_PREVIEW_CHANGED", reason: "digest_mismatch" });
+    // An attacker who also edits the digest field to the issued one still fails: the body rebuilds to a different digest.
+    expect(await approval(plan, { ...forged, digest: real.digest }, { issued: issuedRecord(real), currentAllowance: forged.allowance })).toMatchObject({ reason: "digest_mismatch" });
+  });
+
+  it("refuses a record that is not a digest, and a clock that is not a time", async () => {
+    const q = await must(input(plan));
+    expect(await approval(plan, q, { issued: { digest: "sha256:00" as PlanQuote["digest"], issuedAtMs: now.getTime() } })).toMatchObject({ code: "INPUT_INVALID" });
+    expect(await approval(plan, q, { now: new Date("nope") })).toMatchObject({ code: "INPUT_INVALID" });
+  });
+
+  it("expiry boundary to the millisecond: valid at issue + TTL - 1, expired at issue + TTL", async () => {
+    const q = await must(input(plan));
+    expect(await approval(plan, q, { now: at(PLAN_QUOTE_TTL_MS - 1) })).toMatchObject({ ok: true });
+    expect(await approval(plan, q, { now: at(PLAN_QUOTE_TTL_MS) })).toMatchObject({ ok: false, reason: "expired" });
+  });
+
+  it("clock skew: a verifier clock up to the skew behind the issuer is accepted, one millisecond more is refused", async () => {
+    const q = await must(input(plan));
+    expect(await approval(plan, q, { now: at(-PLAN_QUOTE_CLOCK_SKEW_MS) })).toMatchObject({ ok: true });
+    expect(await approval(plan, q, { now: at(-PLAN_QUOTE_CLOCK_SKEW_MS - 1) })).toMatchObject({ ok: false, code: "QUOTE_STALE", reason: "issued_in_future" });
+  });
+
+  it("reads the approval from the rebuilt quote: a doctored coveredNow list cannot widen what is approved", async () => {
+    const tight = planOf([item("a1", { claimedPages: 30 }), item("a2", { claimedPages: 30 })]);
+    const q = await must(input(tight, allowanceOf({ pagesLeft: 40 })));
+    const doctored = { ...q, fit: { ...q.fit, coveredNow: { ...q.fit.coveredNow, itemIds: ["a1", "a2"] } } };
+    expect(await approval(tight, doctored, { issued: issuedRecord(q), approve: { mode: "subset", itemIds: ["a1", "a2"] } })).toMatchObject({ ok: false, code: "PROPOSAL_PREVIEW_CHANGED" });
+  });
+
+  it("refuses an order or route value outside the contract", async () => {
+    expect(await quotePlan(input(plan, allowanceOf(), { order: "largest_first" as never }))).toMatchObject({ ok: false, reason: "order_invalid" });
+    expect(await quotePlan(input(planOf([item("a1", { route: "cloud_magic" as never })])))).toMatchObject({ ok: false, reason: "item_invalid" });
   });
 });

@@ -14,9 +14,12 @@
   - A route is a decision per document; the text never calls the cloud route a downgrade, and never names a plan or a price book.
   - The quote carries counts and opaque item ids. File names and paths are not an input.
 
-  RECONCILE (WO-CN-00 is not on origin yet): refusal `code`s are the CONNECT_ERRORS keys of lib/connect/error-codes.ts, as
-  string literals. The sentence for a code is `CONNECT_ERRORS[code]`, filled by the screen; this module returns the code and a
-  machine `reason`. When WO-CN-00 merges, import `RouteKind`, `PartialApprovalOrder` and the code type from there.
+  Refusal `code`s are CONNECT_ERRORS keys (lib/connect/error-codes.ts); the sentence for a code is `CONNECT_ERRORS[code]`, filled by
+  the screen. This module returns the code and a machine `reason`.
+
+  Trust: approval never believes the object it is verifying. The server keeps the digest and the issue time it got when it made the
+  quote (`issuedRecord`), passes them back with a clock it trusts, and the quote is rebuilt from the plan and compared byte for byte.
+  Expiry is the issue time plus a constant here; the quote's own `quotedAt` and `expiresAt` are display fields and are never read.
 */
 import { PROCESSING_CEILING } from "../../../shared/intakeCeiling";
 import {
@@ -26,14 +29,17 @@ import {
   type IntakeFileQuote,
   type PageEstimateBasis,
 } from "../usage-pricing";
-import { CLOUD_NOT_AVAILABLE_NOTE, routeIsOpen, routesForMime, cloudNotAvailableYet, type RouteKind, type SkipReason } from "./route-table";
+import type { ConnectErrorCode } from "./error-codes";
+import type { PartialApprovalOrder, RouteKind, Sha256Digest, SkipReason } from "./contracts";
+import { CLOUD_NOT_AVAILABLE_NOTE, routeIsOpen, routesForMime, cloudNotAvailableYet } from "./route-table";
 
 export const PLAN_QUOTE_SCHEMA = "tavonel.connect.plan_quote.v1" as const;
 /** How long a quote may be acted on. An uncalibrated start value; the server's re-quote at approval is what binds. */
 export const PLAN_QUOTE_TTL_MS = 15 * 60 * 1000;
 
-export type PartialApprovalOrder = "smaller_first" | "folder_order";
-export type Sha256Digest = `sha256:${string}`;
+/** A quote issued up to this much ahead of the verifying clock is accepted (two servers' clocks); further ahead is refused. */
+export const PLAN_QUOTE_CLOCK_SKEW_MS = 30 * 1000;
+const ORDERS: readonly PartialApprovalOrder[] = ["smaller_first", "folder_order"];
 
 export type PlanItem = {
   /** Opaque. Never a path or a name. */
@@ -70,7 +76,8 @@ export type AllowanceSnapshot = {
   readonly upgradeUrl: string | null;
 };
 
-export type RefusalCode =
+export type RefusalCode = Extract<
+  ConnectErrorCode,
   | "QUOTE_STALE"
   | "PROPOSAL_PREVIEW_CHANGED"
   | "ROUTE_NOT_AVAILABLE"
@@ -79,7 +86,8 @@ export type RefusalCode =
   | "ENVELOPE_EXCEEDED"
   | "SOURCE_EXCEEDS_PROCESSING_CEILING"
   | "ENGINE_NOT_INSTALLED"
-  | "INPUT_INVALID";
+  | "INPUT_INVALID"
+>;
 
 export type Refusal = { readonly ok: false; readonly code: RefusalCode; readonly reason: string };
 
@@ -156,6 +164,7 @@ async function sha256(text: string): Promise<Sha256Digest> {
 
 // ---- the quote --------------------------------------------------------------------------------------------------
 
+const ROUTES: readonly PlanItem["route"][] = ["cloud_native", "cloud_ocr", "local_native", "skipped", "needs_decision"];
 const isCount = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
 const usdCents = (credits: number) => Math.round(credits * PROCESSING_UNIT_USD * 100);
 const acc = () => ({ items: 0, bytes: 0, measured: 0, declared: 0, unknown: 0, ceilingItems: 0, estimate: 0, max: 0 });
@@ -178,9 +187,10 @@ function validInput(input: QuoteInput): string | null {
   if (allowance.envelopeCreditsLeft !== null && !isCount(allowance.envelopeCreditsLeft)) return "allowance_envelope_invalid";
   if (!allowance.revision || !input.pricingFingerprint || Number.isNaN(input.now.getTime())) return "snapshot_incomplete";
   if (plan.items.length < 1) return "plan_empty";
+  if (input.order !== undefined && !ORDERS.includes(input.order)) return "order_invalid";
   const ids = new Set<string>();
   for (const item of plan.items) {
-    if (!item.itemId || ids.has(item.itemId) || !isCount(item.folderOrder)) return "item_invalid";
+    if (!item.itemId || ids.has(item.itemId) || !isCount(item.folderOrder) || !ROUTES.includes(item.route)) return "item_invalid";
     ids.add(item.itemId);
   }
   return null;
@@ -323,11 +333,21 @@ export async function quotePlan(input: QuoteInput): Promise<{ ok: true; quote: P
 
 export type Approval = { readonly mode: "all" } | { readonly mode: "subset"; readonly itemIds: readonly string[] };
 
+/** What the server keeps when it issues a quote: the digest and the instant of its own clock. Never read back from the quote. */
+export type IssuedRecord = { readonly digest: Sha256Digest; readonly issuedAtMs: number };
+
+/** Call at issue time, on the quote this module just returned, and store the record server-side beside the plan. */
+export const issuedRecord = (quote: PlanQuote): IssuedRecord => ({ digest: quote.digest, issuedAtMs: Date.parse(quote.quotedAt) });
+
 export type ApprovalInput = {
   readonly plan: BridgePlan;
+  /** What the caller presented. Nothing in it is believed: it is rebuilt and compared with `issued`. */
   readonly quote: PlanQuote;
+  /** The server-held record from issue time. */
+  readonly issued: IssuedRecord;
   readonly currentAllowance: AllowanceSnapshot;
   readonly currentPricingFingerprint: string;
+  /** The verifier's own trusted clock. */
   readonly now: Date;
   readonly approve: Approval;
 };
@@ -337,16 +357,25 @@ const sameAllowance = (a: AllowanceSnapshot, b: AllowanceSnapshot) =>
   a.revision === b.revision && a.pagesLeft === b.pagesLeft && a.filesLeft === b.filesLeft && a.envelopeCreditsLeft === b.envelopeCreditsLeft;
 
 /*
-  Refuses unless the quote is the one that was shown. Order: expired, price changed, allowance changed, plan or quote
-  changed, then what is being approved. Approval never goes past the allowance: the part that does not fit stays held.
+  Refuses unless the quote is the one the server issued. Order: the issue window (server record + trusted clock + constant TTL), then
+  the presented quote rebuilt from the plan at the issue time and required to equal the issued digest, then price changed, allowance
+  changed, then what is being approved. Everything after the rebuild reads the rebuilt quote, not the presented one. Approval never
+  goes past the allowance: the part that does not fit stays held.
+
+  Window: issued - PLAN_QUOTE_CLOCK_SKEW_MS <= now < issued + PLAN_QUOTE_TTL_MS.
 */
 export async function verifyPlanApproval(input: ApprovalInput): Promise<{ ok: true; approvedItemIds: readonly string[]; heldItemIds: readonly string[] } | Refusal> {
-  const { quote, plan } = input;
-  if (input.now.getTime() >= Date.parse(quote.expiresAt)) return refuse("QUOTE_STALE", "expired");
+  const { plan, issued } = input;
+  const nowMs = input.now.getTime();
+  if (!Number.isFinite(nowMs) || !Number.isFinite(issued.issuedAtMs) || !/^sha256:[0-9a-f]{64}$/.test(issued.digest)) return refuse("INPUT_INVALID", "verifier_input_invalid");
+  if (nowMs < issued.issuedAtMs - PLAN_QUOTE_CLOCK_SKEW_MS) return refuse("QUOTE_STALE", "issued_in_future");
+  if (nowMs >= issued.issuedAtMs + PLAN_QUOTE_TTL_MS) return refuse("QUOTE_STALE", "expired");
+  if (input.quote.digest !== issued.digest) return refuse("PROPOSAL_PREVIEW_CHANGED", "digest_mismatch");
+  const built = await buildQuote({ plan, allowance: input.quote.allowance, pricingFingerprint: input.quote.pricingFingerprint, now: new Date(issued.issuedAtMs), order: input.quote.order }, new Date(issued.issuedAtMs));
+  if ("ok" in built || built.digest !== issued.digest || canonical(built) !== canonical(input.quote)) return refuse("PROPOSAL_PREVIEW_CHANGED", "digest_mismatch");
+  const quote = built;
   if (quote.pricingFingerprint !== input.currentPricingFingerprint) return refuse("QUOTE_STALE", "pricing_changed");
   if (!sameAllowance(quote.allowance, input.currentAllowance)) return refuse("QUOTE_STALE", "allowance_changed");
-  const rebuilt = await buildQuote({ plan, allowance: quote.allowance, pricingFingerprint: quote.pricingFingerprint, now: input.now, order: quote.order }, new Date(quote.quotedAt));
-  if ("ok" in rebuilt || canonical(rebuilt) !== canonical(quote)) return refuse("PROPOSAL_PREVIEW_CHANGED", "digest_mismatch");
 
   const refusedBy = new Map(quote.refused.map((r) => [r.itemId, r.code]));
   const covered = new Set(quote.fit.coveredNow.itemIds);

@@ -10,8 +10,7 @@
     cloud route, and the table says what each route does, not which is better.
   - Nothing here prices anything. Pages, credits and USD come from `plan-quote.ts`, which uses the existing quote functions.
 
-  RECONCILE (WO-CN-00 is not on origin yet): `RouteKind`, `SkipReason` and `RouteAvailability` below are local copies of the
-  types in `lib/connect/contracts.ts`. When that branch merges, import them from there and delete these.
+  `RouteKind`, `SkipReason` and `RoutePolicy` are the WO-CN-00 contract types (lib/connect/contracts.ts).
 */
 import {
   CAPABILITY_MANIFEST,
@@ -19,24 +18,7 @@ import {
   isAcceptedAtUpload,
   type CapabilityManifest,
 } from "../../../shared/capabilityManifest";
-
-export const ROUTE_KINDS = ["cloud_native", "cloud_ocr", "local_native", "skipped"] as const;
-export type RouteKind = (typeof ROUTE_KINDS)[number];
-
-export const SKIP_REASONS = [
-  "encrypted",
-  "secret",
-  "oversize",
-  "empty",
-  "duplicate",
-  "excluded_by_policy",
-  "type_not_accepted",
-  "needs_text_recognition_on_this_computer",
-  "cloud_route_not_chosen",
-] as const;
-export type SkipReason = (typeof SKIP_REASONS)[number];
-
-export type RoutePolicy = "cloud_allowed" | "local_only";
+import type { RouteKind, RoutePolicy, SkipReason } from "./contracts";
 
 /** The reader the manifest names for text recognition on scans and images. A rename fails the route-table test. */
 export const OCR_READER_ID = "foundation_ocr_gpu_v1";
