@@ -7813,8 +7813,8 @@ function assertUxProgramEndpoint(path) {
   return true;
 }
 test('affected UX program head: the reviewed package.json postimage is pinned and each new browser suite has exactly one reviewed project row', () => {
-  assert.equal(MARKETING_TOOLING_POSTIMAGES['nextjs/package.json'], '5c11e634df5c2ce72c20741cd29ce89534c5cbce69f79dfe6b4c41b1b235b2b8');
-  assert.equal(MARKETING_TOOLING_POSTIMAGES['nextjs/pnpm-lock.yaml'], '3b521a81e581df2273ea6ee78fea3df8bc7008db5b0517818d9d95056b5c6cea');
+  assert.equal(MARKETING_TOOLING_POSTIMAGES['nextjs/package.json'], '8b251d4c230c52e46d69c591efb43c1d8781e09d6a95169250e76f17a537ed94');
+  assert.equal(MARKETING_TOOLING_POSTIMAGES['nextjs/pnpm-lock.yaml'], '801dbcc44081d7292e44bc8c9293144d3923de43995c3ed208245597866e920f');
   const runner = readFileSync(fileURLToPath(new URL('./run-repair-check.mjs', import.meta.url)), 'utf8').replace(/\r\n/g, '\n');
   for (const row of ["['e2e/templates.spec.ts', ['1440']],", "['e2e/type-scale.spec.ts', ['1440']],", "['e2e/site-alignment.spec.ts', ['1440']],", "['e2e/brand-tokens.spec.ts', ['1440']],", "['e2e/benchmarks.spec.ts', ['1440']],", "['e2e/film-line-stability.spec.ts', ['390']],", "['e2e/specimen-strip.spec.ts', ['390']],", "['e2e/self-serve-journey.spec.ts', ['audit']],"]) {
     assert.equal(runner.split('\n').filter(line => line.trim() === row).length, 1, row);

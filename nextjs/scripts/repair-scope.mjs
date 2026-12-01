@@ -2962,9 +2962,12 @@ export const PUBLIC_MARKETING_AFFECTED_BROWSER_FILES = Object.freeze([
 // nanoid and source-map-js. Lockfile-only resolution, no source change.
 // D-05 R4 (PR #176): package.json re-pinned after one script delta: `prebuild` now starts with
 // `node scripts/gate-surface.mjs --deploy`, the gate-surface digest step. No dependency, lockfile or engine change.
+// V35 (INTEGRATION-FND step 03, W35-08b): both pins re-pinned after review of the one delta, ADR lock L9: nextjs/package.json adds the single
+// exact-pinned devDependency "@electric-sql/pglite": "0.5.17" (in-process PostgreSQL for the job-ledger SQL suites; no script, engine or
+// other dependency change); the lockfile adds only that package's importer entry, its integrity line and its snapshot (8 lines).
 export const MARKETING_TOOLING_POSTIMAGES = Object.freeze({
-  "nextjs/package.json": "5c11e634df5c2ce72c20741cd29ce89534c5cbce69f79dfe6b4c41b1b235b2b8",
-  "nextjs/pnpm-lock.yaml": "3b521a81e581df2273ea6ee78fea3df8bc7008db5b0517818d9d95056b5c6cea"
+  "nextjs/package.json": "8b251d4c230c52e46d69c591efb43c1d8781e09d6a95169250e76f17a537ed94",
+  "nextjs/pnpm-lock.yaml": "801dbcc44081d7292e44bc8c9293144d3923de43995c3ed208245597866e920f"
 });
 // Shared test discovery: the exact global Vitest config, edited by the product author. A change is admitted only when every
 // existing include survives, the additions are the registered mobile-view suite and the five PR suites that the repair-only
