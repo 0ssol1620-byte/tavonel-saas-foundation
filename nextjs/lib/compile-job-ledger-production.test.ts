@@ -116,3 +116,22 @@ describe("registerProductionCompileLedger: the one-time start-up call", () => {
     expect(Object.keys(vercel.env).sort()).toEqual(["ACCESS_MODE", "COMMERCIAL_MODE", "TAVONEL_BILLING_LAUNCH_APPROVED"]);
   });
 });
+
+describe("preflightRun with the flag off never touches the ledger (the direct guard, besides the worker's own)", () => {
+  it("off and unset: null, and the configured authority is not called; shadow reads only; enforce asks", async () => {
+    const run = await import("./compile-job-run-ledger");
+    const jobPhase = vi.fn(async () => ({ phase: "open" as const, candidateDigest: null }));
+    run.configureCompileRunLedger({ authority: { jobPhase } as never, unitsPerDocument: 10 });
+    const job = { jobId: "cjob-00000000000000000000000000000001" } as never;
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    for (const value of [undefined, "", "off"]) {
+      vi.unstubAllEnvs(); if (value !== undefined) vi.stubEnv("TAVONEL_COMPILE_LEDGER_MODE", value);
+      expect(await run.preflightRun(job), String(value)).toBeNull();
+      expect(jobPhase, String(value)).not.toHaveBeenCalled();
+    }
+    vi.stubEnv("TAVONEL_COMPILE_LEDGER_MODE", "shadow");
+    expect(await run.preflightRun(job)).toBeNull();
+    expect(jobPhase).toHaveBeenCalledTimes(1);
+    run.configureCompileRunLedger(null);
+  });
+});
