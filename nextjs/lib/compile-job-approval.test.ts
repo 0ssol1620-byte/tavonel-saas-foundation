@@ -186,3 +186,31 @@ describe("approval schema: a compile approval and a transfer approval are never 
     expect(bindingDigest({ ...transferBinding(), transferId: "transfer-2" })).not.toBe(record.bindingDigest);
   });
 });
+
+// integration fix D-INT-1: an extension field that is an array (W35-03b documentIds) is compared by value, never by reference.
+describe("verifyApprovalUse compares binding fields by canonical value (integration fix D-INT-1)", () => {
+  const withDocs = (documentIds: string[]) => ({ ...bound(), documentIds });
+  const issued = () => issueApproval(withDocs(["doc-1", "doc-2"]) as never).record;
+  const use = (presented: Record<string, unknown>) => verifyApprovalUse(issued(), presented as never, ctx());
+
+  it("the same array content in a fresh array is accepted (a rebuilt array is not !== the stored one in value terms)", () => {
+    expect(use(withDocs(["doc-1", "doc-2"]))).toEqual({ ok: true, replay: false });
+  });
+
+  it("a genuinely different array is still refused: changed element, changed order, shorter, longer", () => {
+    for (const docs of [["doc-1", "doc-X"], ["doc-2", "doc-1"], ["doc-1"], ["doc-1", "doc-2", "doc-3"], []]) {
+      expect(use(withDocs(docs))).toEqual({ ok: false, code: "APPROVAL_BINDING_MISMATCH", changed: ["documentIds"] });
+    }
+  });
+
+  it("a missing or extra field is still refused", () => {
+    const { documentIds: _omit, ...without } = withDocs(["doc-1", "doc-2"]);
+    expect(use(without)).toMatchObject({ ok: false, code: "APPROVAL_BINDING_MISMATCH", changed: ["documentIds"] });
+    expect(use({ ...withDocs(["doc-1", "doc-2"]), extra: ["x"] })).toMatchObject({ ok: false, code: "APPROVAL_BINDING_MISMATCH", changed: ["extra"] });
+  });
+
+  it("a changed scalar next to an equal array is still refused, and the money fields are still compared exactly", () => {
+    expect(use({ ...withDocs(["doc-1", "doc-2"]), costCapUnits: 61 })).toEqual({ ok: false, code: "APPROVAL_BINDING_MISMATCH", changed: ["costCapUnits"] });
+    expect(use({ ...withDocs(["doc-1", "doc-2"]), quotedUnits: 41 })).toEqual({ ok: false, code: "APPROVAL_BINDING_MISMATCH", changed: ["quotedUnits"] });
+  });
+});

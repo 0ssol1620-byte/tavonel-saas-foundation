@@ -137,7 +137,9 @@ export function verifyApprovalUse<B extends OperationBinding = ApprovalBinding>(
   if (!record) return { ok: false, code: "APPROVAL_UNKNOWN" };
   if (record.binding.schema !== schema) return { ok: false, code: "APPROVAL_BINDING_MISMATCH", changed: ["schema"] };
   const fields = new Set([...Object.keys(record.binding), ...Object.keys(presented)]);
-  const changed = [...fields].filter((field) => (presented as Record<string, unknown>)[field] !== (record.binding as Record<string, unknown>)[field]);
+  // by VALUE, not by reference: a binding extended with a list (the workflow approval carries documentIds) is a different array instance after any store round trip
+  const same = (x: unknown, y: unknown) => x === y || (typeof x === "object" && typeof y === "object" && x !== null && y !== null && canonical(x) === canonical(y));
+  const changed = [...fields].filter((field) => !same((presented as Record<string, unknown>)[field], (record.binding as Record<string, unknown>)[field]));
   if (changed.length > 0 || bindingDigest(presented) !== record.bindingDigest) {
     return { ok: false, code: "APPROVAL_BINDING_MISMATCH", changed };
   }
