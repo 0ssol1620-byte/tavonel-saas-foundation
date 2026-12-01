@@ -7,7 +7,7 @@
       PolicyEpochReader = (workspaceKey) => Promise<number | null>
 
     - the CURRENT epoch of that workspace as a positive safe integer, read from `foundation_workspace_policy_epochs` through the one
-      security-definer function `read_foundation_workspace_policy_epoch` (supabase/drafts/20261201200000_v35_workspace_policy_epoch.sql);
+      security-definer function `read_foundation_workspace_policy_epoch` (supabase/migrations/20261201200000_v35_workspace_policy_epoch.sql);
     - `null` for EVERYTHING else: no row, a database error, a transport failure, a timeout, a malformed value (0, negative, fractional, NaN,
       a string, an object, beyond 2^53), a workspace key that is not a plain string. null revokes (the authority holds a job whose epoch it cannot
       confirm); the reader never answers a default such as 1, and never the last value it saw after a failure;
