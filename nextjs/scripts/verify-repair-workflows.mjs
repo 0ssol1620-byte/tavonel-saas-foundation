@@ -966,7 +966,7 @@ for (const binding of [
     && binding.rows.every(row => sharedMap.includes('\n  ' + row)),
     'UX program owner must retain exact paths, direct suites, reviewed browser rows and no broad neighbor admission: ' + binding.group);
 }
-assert(MARKETING_TOOLING_POSTIMAGES['nextjs/package.json'] === '5c11e634df5c2ce72c20741cd29ce89534c5cbce69f79dfe6b4c41b1b235b2b8'
+assert(MARKETING_TOOLING_POSTIMAGES['nextjs/package.json'] === '8b251d4c230c52e46d69c591efb43c1d8781e09d6a95169250e76f17a537ed94'
   && ['e2e/benchmarks.spec.ts', 'e2e/brand-tokens.spec.ts', 'e2e/film-line-stability.spec.ts', 'e2e/site-alignment.spec.ts', 'e2e/solutions-workflows.spec.ts', 'e2e/templates.spec.ts', 'e2e/type-scale.spec.ts'].every(file => PUBLIC_MARKETING_AFFECTED_BROWSER_FILES.includes(file))
   && ["['e2e/templates.spec.ts', ['1440']],", "['e2e/type-scale.spec.ts', ['1440']],", "['e2e/site-alignment.spec.ts', ['1440']],", "['e2e/brand-tokens.spec.ts', ['1440']],", "['e2e/benchmarks.spec.ts', ['1440']],", "['e2e/film-line-stability.spec.ts', ['390']],"].every(row => sharedMap.includes('\n  ' + row)),
   'Public marketing owner must keep the reviewed package.json postimage and a reviewed project row for each UX program browser suite');

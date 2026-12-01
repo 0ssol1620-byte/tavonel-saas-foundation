@@ -7813,8 +7813,8 @@ function assertUxProgramEndpoint(path) {
   return true;
 }
 test('affected UX program head: the reviewed package.json postimage is pinned and each new browser suite has exactly one reviewed project row', () => {
-  assert.equal(MARKETING_TOOLING_POSTIMAGES['nextjs/package.json'], '5c11e634df5c2ce72c20741cd29ce89534c5cbce69f79dfe6b4c41b1b235b2b8');
-  assert.equal(MARKETING_TOOLING_POSTIMAGES['nextjs/pnpm-lock.yaml'], '3b521a81e581df2273ea6ee78fea3df8bc7008db5b0517818d9d95056b5c6cea');
+  assert.equal(MARKETING_TOOLING_POSTIMAGES['nextjs/package.json'], '8b251d4c230c52e46d69c591efb43c1d8781e09d6a95169250e76f17a537ed94');
+  assert.equal(MARKETING_TOOLING_POSTIMAGES['nextjs/pnpm-lock.yaml'], '801dbcc44081d7292e44bc8c9293144d3923de43995c3ed208245597866e920f');
   const runner = readFileSync(fileURLToPath(new URL('./run-repair-check.mjs', import.meta.url)), 'utf8').replace(/\r\n/g, '\n');
   for (const row of ["['e2e/templates.spec.ts', ['1440']],", "['e2e/type-scale.spec.ts', ['1440']],", "['e2e/site-alignment.spec.ts', ['1440']],", "['e2e/brand-tokens.spec.ts', ['1440']],", "['e2e/benchmarks.spec.ts', ['1440']],", "['e2e/film-line-stability.spec.ts', ['390']],", "['e2e/specimen-strip.spec.ts', ['390']],", "['e2e/self-serve-journey.spec.ts', ['audit']],"]) {
     assert.equal(runner.split('\n').filter(line => line.trim() === row).length, 1, row);
@@ -9798,4 +9798,51 @@ test('affected held pairs at this head: the hosted refusals of 77d68786 are exac
     ...(intakeHeld ? [['e2e/workspace-intake-triage.spec.ts', ['audit']]] : []),
   ];
   assert.deepEqual([...heldBrowserProjects(files, nextjs)], expected);
+});
+
+// V35 Foundation owners (INTEGRATION-FND): one finite owner per step of the stack, restated independently of the exported constants.
+const v35OwnerCase = (group, paths, suites, adjacents, names) => {
+  assert.deepEqual(names, [[...paths], [...suites]], group);
+  const owners = AFFECTED_GROUPS.filter(o => o.group === group);
+  assert.equal(owners.length, 1, group);
+  assert.ok(!owners[0].browserFiles.length && !owners[0].databaseTests.length && !owners[0].nativeReuse, group);
+  for (const path of paths) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(o => o.match.test(path)).map(o => o.group), [group], path);
+    const map = affectedMap([affectedRecord('M', [path])]);
+    assert.deepEqual([map.failures, map.groups, map.unmappedPaths, map.unitFiles, map.browserFiles, map.databaseTests], [[], [group], [], suites, [], []], path);
+  }
+  for (const adjacent of adjacents) {
+    const unknown = affectedMap([affectedRecord('A', [adjacent], '000000')]);
+    assert.deepEqual([unknown.failures, unknown.unmappedPaths], [[`unmapped changed endpoint: ${adjacent}`], [adjacent]], adjacent);
+  }
+};
+import { V35_LIBRARY_EVAL_AFFECTED_PATHS, V35_LIBRARY_EVAL_AFFECTED_UNIT_FILES } from './repair-scope.mjs';
+test('affected v35-library-eval owner: 15 exact paths select 7 direct suites and no browser suite; neighbours stay unmapped', () => {
+  const paths = ['nextjs/lib/library-eval-gate-core.ts', 'nextjs/lib/library-eval-gate.ts', 'nextjs/lib/library-eval-manifest.test.ts', 'nextjs/lib/library-eval-manifest.ts', 'nextjs/lib/library-eval-shipped.test.ts', 'nextjs/lib/library-eval-synthetic.test.ts', 'nextjs/lib/library-eval-synthetic.ts', 'nextjs/lib/library-eval-trusted-keys.ts', 'nextjs/lib/library-eval.test.ts', 'nextjs/lib/library-eval.ts', 'nextjs/lib/library-partition-cohort.test.ts', 'nextjs/lib/library-partition-review.test.ts', 'nextjs/lib/library-partition-review.ts', 'nextjs/lib/library-partition.test.ts', 'nextjs/lib/library-partition.ts'];
+  const suites = ['lib/library-eval-manifest.test.ts', 'lib/library-eval-shipped.test.ts', 'lib/library-eval-synthetic.test.ts', 'lib/library-eval.test.ts', 'lib/library-partition-cohort.test.ts', 'lib/library-partition-review.test.ts', 'lib/library-partition.test.ts'];
+  v35OwnerCase('v35-library-eval', paths, suites, ['nextjs/lib/library-eval-v2.ts', 'nextjs/lib/library-partition-review.spec.ts', 'nextjs/lib/library-partition-extra.ts'], [V35_LIBRARY_EVAL_AFFECTED_PATHS, V35_LIBRARY_EVAL_AFFECTED_UNIT_FILES]);
+});
+import { V35_COMPILE_JOB_LEDGER_AFFECTED_PATHS, V35_COMPILE_JOB_LEDGER_AFFECTED_UNIT_FILES } from './repair-scope.mjs';
+test('affected v35-compile-job-ledger owner: 15 exact paths select 8 direct suites and no browser suite; neighbours stay unmapped', () => {
+  const paths = ['nextjs/lib/compile-job-approval.test.ts', 'nextjs/lib/compile-job-approval.ts', 'nextjs/lib/compile-job-run-ledger-routes.test.ts', 'nextjs/lib/compile-job-run-ledger-wiring.test.ts', 'nextjs/lib/compile-job-run-ledger-wiring.ts', 'nextjs/lib/compile-job-run-ledger.test.ts', 'nextjs/lib/compile-job-run-ledger.ts', 'nextjs/lib/compile-job-v35-invariants.test.ts', 'nextjs/lib/compile-job-v35-invariants.ts', 'nextjs/lib/compile-job-v35-state.test.ts', 'nextjs/lib/compile-job-v35-state.ts', 'nextjs/lib/compile-job-v35.test.ts', 'nextjs/lib/compile-job-v35.ts', 'nextjs/lib/compile-job-worker-base.fixture.ts', 'nextjs/lib/compile-job-worker.differential.test.ts'];
+  const suites = ['lib/compile-job-approval.test.ts', 'lib/compile-job-run-ledger-routes.test.ts', 'lib/compile-job-run-ledger-wiring.test.ts', 'lib/compile-job-run-ledger.test.ts', 'lib/compile-job-v35-invariants.test.ts', 'lib/compile-job-v35-state.test.ts', 'lib/compile-job-v35.test.ts', 'lib/compile-job-worker.differential.test.ts'];
+  v35OwnerCase('v35-compile-job-ledger', paths, suites, ['nextjs/lib/compile-job-approval.test-v2.ts', 'nextjs/lib/compile-job-approval.test.spec.ts'], [V35_COMPILE_JOB_LEDGER_AFFECTED_PATHS, V35_COMPILE_JOB_LEDGER_AFFECTED_UNIT_FILES]);
+});
+import { V35_COMPILE_JOB_LEDGER_SQL_AFFECTED_PATHS, V35_COMPILE_JOB_LEDGER_SQL_AFFECTED_UNIT_FILES } from './repair-scope.mjs';
+test('affected v35-compile-job-ledger-sql owner: 17 exact paths select 9 direct suites and no browser suite; neighbours stay unmapped', () => {
+  const paths = ['nextjs/lib/compile-job-ledger-keys.test.ts', 'nextjs/lib/compile-job-ledger-keys.ts', 'nextjs/lib/compile-job-ledger-sql-audit.ts', 'nextjs/lib/compile-job-ledger-sql-psql.ts', 'nextjs/lib/compile-job-ledger-sql-supabase.test.ts', 'nextjs/lib/compile-job-ledger-sql-supabase.ts', 'nextjs/lib/compile-job-ledger-sql-testkit.ts', 'nextjs/lib/compile-job-ledger-sql.differential.test.ts', 'nextjs/lib/compile-job-ledger-sql.migration.test.ts', 'nextjs/lib/compile-job-ledger-sql.r2.test.ts', 'nextjs/lib/compile-job-ledger-sql.realpg.test.ts', 'nextjs/lib/compile-job-ledger-sql.scale.test.ts', 'nextjs/lib/compile-job-ledger-sql.test.ts', 'nextjs/lib/compile-job-ledger-sql.ts', 'nextjs/lib/compile-job-operation-approvals.test.ts', 'nextjs/lib/compile-job-operation-approvals.ts', 'nextjs/scripts/db/job-ledger-local-pg.mjs'];
+  const suites = ['lib/compile-job-ledger-keys.test.ts', 'lib/compile-job-ledger-sql-supabase.test.ts', 'lib/compile-job-ledger-sql.differential.test.ts', 'lib/compile-job-ledger-sql.migration.test.ts', 'lib/compile-job-ledger-sql.r2.test.ts', 'lib/compile-job-ledger-sql.realpg.test.ts', 'lib/compile-job-ledger-sql.scale.test.ts', 'lib/compile-job-ledger-sql.test.ts', 'lib/compile-job-operation-approvals.test.ts'];
+  v35OwnerCase('v35-compile-job-ledger-sql', paths, suites, ['nextjs/lib/compile-job-ledger-keys.test-v2.ts', 'nextjs/lib/compile-job-ledger-keys.test.spec.ts'], [V35_COMPILE_JOB_LEDGER_SQL_AFFECTED_PATHS, V35_COMPILE_JOB_LEDGER_SQL_AFFECTED_UNIT_FILES]);
+});
+import { V35_WORKSPACE_POLICY_EPOCH_AFFECTED_PATHS, V35_WORKSPACE_POLICY_EPOCH_AFFECTED_UNIT_FILES } from './repair-scope.mjs';
+test('affected v35-workspace-policy-epoch owner: 8 exact paths select 5 direct suites and no browser suite; neighbours stay unmapped', () => {
+  const paths = ['nextjs/lib/compile-job-assembled.e2e.test.ts', 'nextjs/lib/compile-job-ledger-production.test.ts', 'nextjs/lib/compile-job-ledger-production.ts', 'nextjs/lib/workspace-policy-epoch-testkit.ts', 'nextjs/lib/workspace-policy-epoch.realpg.test.ts', 'nextjs/lib/workspace-policy-epoch.sql.test.ts', 'nextjs/lib/workspace-policy-epoch.test.ts', 'nextjs/lib/workspace-policy-epoch.ts'];
+  const suites = ['lib/compile-job-assembled.e2e.test.ts', 'lib/compile-job-ledger-production.test.ts', 'lib/workspace-policy-epoch.realpg.test.ts', 'lib/workspace-policy-epoch.sql.test.ts', 'lib/workspace-policy-epoch.test.ts'];
+  v35OwnerCase('v35-workspace-policy-epoch', paths, suites, ['nextjs/lib/compile-job-assembled.e2e.test-v2.ts', 'nextjs/lib/compile-job-assembled.e2e.test.spec.ts'], [V35_WORKSPACE_POLICY_EPOCH_AFFECTED_PATHS, V35_WORKSPACE_POLICY_EPOCH_AFFECTED_UNIT_FILES]);
+});
+import { V35_WORKFLOW_MCP_AFFECTED_PATHS, V35_WORKFLOW_MCP_AFFECTED_UNIT_FILES } from './repair-scope.mjs';
+test('affected v35-workflow-mcp owner: 15 exact paths select 10 direct suites and no browser suite; neighbours stay unmapped', () => {
+  const paths = ['nextjs/app/api/mcp-workflow/metadata/route.ts', 'nextjs/app/api/mcp-workflow/route.ts', 'nextjs/lib/workflow-mcp-jobs.test.ts', 'nextjs/lib/workflow-mcp-jobs.ts', 'nextjs/lib/workflow-mcp-oauth.test.ts', 'nextjs/lib/workflow-mcp-oauth.ts', 'nextjs/lib/workflow-mcp-route.test.ts', 'nextjs/lib/workflow-mcp-runtime.ts', 'nextjs/lib/workflow-mcp-store.test.ts', 'nextjs/lib/workflow-mcp-store.ts', 'nextjs/lib/workflow-mcp-testkit.ts', 'nextjs/lib/workflow-mcp-tools.test.ts', 'nextjs/lib/workflow-mcp-tools.ts', 'nextjs/lib/workflow-mcp.test.ts', 'nextjs/lib/workflow-mcp.ts'];
+  const suites = ['lib/agent-mcp-isolation.test.ts', 'lib/csrf-shape-matrix.test.ts', 'lib/production-route-surface.test.ts', 'lib/route-classification.test.ts', 'lib/workflow-mcp-jobs.test.ts', 'lib/workflow-mcp-oauth.test.ts', 'lib/workflow-mcp-route.test.ts', 'lib/workflow-mcp-store.test.ts', 'lib/workflow-mcp-tools.test.ts', 'lib/workflow-mcp.test.ts'];
+  v35OwnerCase('v35-workflow-mcp', paths, suites, ['nextjs/app/api/mcp-workflow/metadata/route-v2.ts', 'nextjs/app/api/mcp-workflow/metadata/route.spec.ts'], [V35_WORKFLOW_MCP_AFFECTED_PATHS, V35_WORKFLOW_MCP_AFFECTED_UNIT_FILES]);
 });

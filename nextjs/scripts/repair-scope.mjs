@@ -2962,9 +2962,12 @@ export const PUBLIC_MARKETING_AFFECTED_BROWSER_FILES = Object.freeze([
 // nanoid and source-map-js. Lockfile-only resolution, no source change.
 // D-05 R4 (PR #176): package.json re-pinned after one script delta: `prebuild` now starts with
 // `node scripts/gate-surface.mjs --deploy`, the gate-surface digest step. No dependency, lockfile or engine change.
+// V35 (INTEGRATION-FND step 03, W35-08b): both pins re-pinned after review of the one delta, ADR lock L9: nextjs/package.json adds the single
+// exact-pinned devDependency "@electric-sql/pglite": "0.5.17" (in-process PostgreSQL for the job-ledger SQL suites; no script, engine or
+// other dependency change); the lockfile adds only that package's importer entry, its integrity line and its snapshot (8 lines).
 export const MARKETING_TOOLING_POSTIMAGES = Object.freeze({
-  "nextjs/package.json": "5c11e634df5c2ce72c20741cd29ce89534c5cbce69f79dfe6b4c41b1b235b2b8",
-  "nextjs/pnpm-lock.yaml": "3b521a81e581df2273ea6ee78fea3df8bc7008db5b0517818d9d95056b5c6cea"
+  "nextjs/package.json": "8b251d4c230c52e46d69c591efb43c1d8781e09d6a95169250e76f17a537ed94",
+  "nextjs/pnpm-lock.yaml": "801dbcc44081d7292e44bc8c9293144d3923de43995c3ed208245597866e920f"
 });
 // Shared test discovery: the exact global Vitest config, edited by the product author. A change is admitted only when every
 // existing include survives, the additions are the registered mobile-view suite and the five PR suites that the repair-only
@@ -3050,6 +3053,26 @@ export const W2_D_INTAKE_STAGE1_AFFECTED_UNIT_FILES = Object.freeze(['lib/intake
 // never nativeReuse. No browser, database or worker lane.
 export const LARGE_SOURCE_INTAKE_COPY_AFFECTED_PATHS = Object.freeze(['nextjs/lib/compile-limits.test.ts', 'nextjs/lib/compile-limits.ts', 'nextjs/lib/page-count.test.ts', 'nextjs/lib/page-count.ts']);
 export const LARGE_SOURCE_INTAKE_COPY_AFFECTED_UNIT_FILES = Object.freeze(['lib/compile-limits.test.ts', 'lib/intake-approval-rollout-off.test.ts', 'lib/page-count.test.ts', 'lib/workspace-existing-compile.test.ts']);
+// V35 W35-06 (INTEGRATION-FND step 01): partitioned resumable classification, duplicate review and the sealed gold-manifest evaluation harness.
+// Not wired into any route, job or flag; every module is a library plus its own suite. Product code, so never nativeReuse. No browser, database or worker lane.
+export const V35_LIBRARY_EVAL_AFFECTED_PATHS = Object.freeze(['nextjs/lib/library-eval-gate-core.ts', 'nextjs/lib/library-eval-gate.ts', 'nextjs/lib/library-eval-manifest.test.ts', 'nextjs/lib/library-eval-manifest.ts', 'nextjs/lib/library-eval-shipped.test.ts', 'nextjs/lib/library-eval-synthetic.test.ts', 'nextjs/lib/library-eval-synthetic.ts', 'nextjs/lib/library-eval-trusted-keys.ts', 'nextjs/lib/library-eval.test.ts', 'nextjs/lib/library-eval.ts', 'nextjs/lib/library-partition-cohort.test.ts', 'nextjs/lib/library-partition-review.test.ts', 'nextjs/lib/library-partition-review.ts', 'nextjs/lib/library-partition.test.ts', 'nextjs/lib/library-partition.ts']);
+export const V35_LIBRARY_EVAL_AFFECTED_UNIT_FILES = Object.freeze(['lib/library-eval-manifest.test.ts', 'lib/library-eval-shipped.test.ts', 'lib/library-eval-synthetic.test.ts', 'lib/library-eval.test.ts', 'lib/library-partition-cohort.test.ts', 'lib/library-partition-review.test.ts', 'lib/library-partition.test.ts']);
+// V35 W35-08 (INTEGRATION-FND step 02): approval-bound job authority, settlement ledger and the compile worker's ledger wiring, behind TAVONEL_COMPILE_LEDGER_MODE (default off).
+// Library code plus its own suites and the worker differential fixture. Product code, so never nativeReuse. No browser, database or worker lane.
+export const V35_COMPILE_JOB_LEDGER_AFFECTED_PATHS = Object.freeze(['nextjs/lib/compile-job-approval.test.ts', 'nextjs/lib/compile-job-approval.ts', 'nextjs/lib/compile-job-run-ledger-routes.test.ts', 'nextjs/lib/compile-job-run-ledger-wiring.test.ts', 'nextjs/lib/compile-job-run-ledger-wiring.ts', 'nextjs/lib/compile-job-run-ledger.test.ts', 'nextjs/lib/compile-job-run-ledger.ts', 'nextjs/lib/compile-job-v35-invariants.test.ts', 'nextjs/lib/compile-job-v35-invariants.ts', 'nextjs/lib/compile-job-v35-state.test.ts', 'nextjs/lib/compile-job-v35-state.ts', 'nextjs/lib/compile-job-v35.test.ts', 'nextjs/lib/compile-job-v35.ts', 'nextjs/lib/compile-job-worker-base.fixture.ts', 'nextjs/lib/compile-job-worker.differential.test.ts']);
+export const V35_COMPILE_JOB_LEDGER_AFFECTED_UNIT_FILES = Object.freeze(['lib/compile-job-approval.test.ts', 'lib/compile-job-run-ledger-routes.test.ts', 'lib/compile-job-run-ledger-wiring.test.ts', 'lib/compile-job-run-ledger.test.ts', 'lib/compile-job-v35-invariants.test.ts', 'lib/compile-job-v35-state.test.ts', 'lib/compile-job-v35.test.ts', 'lib/compile-job-worker.differential.test.ts']);
+// V35 W35-08b (INTEGRATION-FND step 03): the durable SQL job-ledger port (supabase, psql and audit adapters, key derivation, operation approvals) and the optional local-PostgreSQL helper its real-database suite uses.
+// The SQL itself is owned by database-contract; these are the TypeScript port and its suites. The realpg suite skips its real-database cases unless V35_LOCAL_PG_URL is set and still passes its unset-case. Product code, so never nativeReuse. No browser lane.
+export const V35_COMPILE_JOB_LEDGER_SQL_AFFECTED_PATHS = Object.freeze(['nextjs/lib/compile-job-ledger-keys.test.ts', 'nextjs/lib/compile-job-ledger-keys.ts', 'nextjs/lib/compile-job-ledger-sql-audit.ts', 'nextjs/lib/compile-job-ledger-sql-psql.ts', 'nextjs/lib/compile-job-ledger-sql-supabase.test.ts', 'nextjs/lib/compile-job-ledger-sql-supabase.ts', 'nextjs/lib/compile-job-ledger-sql-testkit.ts', 'nextjs/lib/compile-job-ledger-sql.differential.test.ts', 'nextjs/lib/compile-job-ledger-sql.migration.test.ts', 'nextjs/lib/compile-job-ledger-sql.r2.test.ts', 'nextjs/lib/compile-job-ledger-sql.realpg.test.ts', 'nextjs/lib/compile-job-ledger-sql.scale.test.ts', 'nextjs/lib/compile-job-ledger-sql.test.ts', 'nextjs/lib/compile-job-ledger-sql.ts', 'nextjs/lib/compile-job-operation-approvals.test.ts', 'nextjs/lib/compile-job-operation-approvals.ts', 'nextjs/scripts/db/job-ledger-local-pg.mjs']);
+export const V35_COMPILE_JOB_LEDGER_SQL_AFFECTED_UNIT_FILES = Object.freeze(['lib/compile-job-ledger-keys.test.ts', 'lib/compile-job-ledger-sql-supabase.test.ts', 'lib/compile-job-ledger-sql.differential.test.ts', 'lib/compile-job-ledger-sql.migration.test.ts', 'lib/compile-job-ledger-sql.r2.test.ts', 'lib/compile-job-ledger-sql.realpg.test.ts', 'lib/compile-job-ledger-sql.scale.test.ts', 'lib/compile-job-ledger-sql.test.ts', 'lib/compile-job-operation-approvals.test.ts']);
+// V35 W35-08d (INTEGRATION-FND step 04): the workspace policy epoch (reader, test kit) and the production assembly of the compile money ledger.
+// The migration is owned by database-contract. Product code, so never nativeReuse. No browser lane.
+export const V35_WORKSPACE_POLICY_EPOCH_AFFECTED_PATHS = Object.freeze(['nextjs/lib/compile-job-assembled.e2e.test.ts', 'nextjs/lib/compile-job-ledger-production.test.ts', 'nextjs/lib/compile-job-ledger-production.ts', 'nextjs/lib/workspace-policy-epoch-testkit.ts', 'nextjs/lib/workspace-policy-epoch.realpg.test.ts', 'nextjs/lib/workspace-policy-epoch.sql.test.ts', 'nextjs/lib/workspace-policy-epoch.test.ts', 'nextjs/lib/workspace-policy-epoch.ts']);
+export const V35_WORKSPACE_POLICY_EPOCH_AFFECTED_UNIT_FILES = Object.freeze(['lib/compile-job-assembled.e2e.test.ts', 'lib/compile-job-ledger-production.test.ts', 'lib/workspace-policy-epoch.realpg.test.ts', 'lib/workspace-policy-epoch.sql.test.ts', 'lib/workspace-policy-epoch.test.ts']);
+// V35 W35-03 (INTEGRATION-FND step 05): the Workflow Control MCP at /api/mcp-workflow (separate from the read-only /api/mcp), flag off: its two routes, the module, store, tools, jobs, OAuth and runtime, with their suites.
+// The suites that walk app/ or read the route classification (route classification, CSRF matrix, route surface, agent MCP isolation) ride along, as for the other MCP owners. Product code, so never nativeReuse. No browser lane.
+export const V35_WORKFLOW_MCP_AFFECTED_PATHS = Object.freeze(['nextjs/app/api/mcp-workflow/metadata/route.ts', 'nextjs/app/api/mcp-workflow/route.ts', 'nextjs/lib/workflow-mcp-jobs.test.ts', 'nextjs/lib/workflow-mcp-jobs.ts', 'nextjs/lib/workflow-mcp-oauth.test.ts', 'nextjs/lib/workflow-mcp-oauth.ts', 'nextjs/lib/workflow-mcp-route.test.ts', 'nextjs/lib/workflow-mcp-runtime.ts', 'nextjs/lib/workflow-mcp-store.test.ts', 'nextjs/lib/workflow-mcp-store.ts', 'nextjs/lib/workflow-mcp-testkit.ts', 'nextjs/lib/workflow-mcp-tools.test.ts', 'nextjs/lib/workflow-mcp-tools.ts', 'nextjs/lib/workflow-mcp.test.ts', 'nextjs/lib/workflow-mcp.ts']);
+export const V35_WORKFLOW_MCP_AFFECTED_UNIT_FILES = Object.freeze(['lib/agent-mcp-isolation.test.ts', 'lib/csrf-shape-matrix.test.ts', 'lib/production-route-surface.test.ts', 'lib/route-classification.test.ts', 'lib/workflow-mcp-jobs.test.ts', 'lib/workflow-mcp-oauth.test.ts', 'lib/workflow-mcp-route.test.ts', 'lib/workflow-mcp-store.test.ts', 'lib/workflow-mcp-tools.test.ts', 'lib/workflow-mcp.test.ts']);
 // Train 2026-11-26 (WO-TRAIN-5): the CDR's native office reader (WO-E-TBL-1), its geometry table reader (WO-E-TBL-P2) and the CJK font guard
 // (WO-KO-1), with the Core files vendored beside them (vendor/MANIFEST.json pins each to one Core commit; test_native_reader.py checks every
 // byte and refuses an unlisted module) and the shared contract the child reads (shared/nativeReadContract.ts, read by test_native_reader.py).
@@ -3962,6 +3985,21 @@ export const AFFECTED_GROUPS = Object.freeze([
   // large-source-intake-copy (ADR-0006): the 4 exact paths above select 4 direct suites and no browser suite.
   affectedGroup('large-source-intake-copy', new RegExp(`^(?:${exactPathAlternation(LARGE_SOURCE_INTAKE_COPY_AFFECTED_PATHS)})$`),
     { unitFiles: LARGE_SOURCE_INTAKE_COPY_AFFECTED_UNIT_FILES }),
+  // v35-library-eval: the 15 exact paths above select 7 direct suites and no browser suite.
+  affectedGroup('v35-library-eval', new RegExp(`^(?:${exactPathAlternation(V35_LIBRARY_EVAL_AFFECTED_PATHS)})$`),
+    { unitFiles: V35_LIBRARY_EVAL_AFFECTED_UNIT_FILES }),
+  // v35-compile-job-ledger: the 15 exact paths above select 8 direct suites and no browser suite.
+  affectedGroup('v35-compile-job-ledger', new RegExp(`^(?:${exactPathAlternation(V35_COMPILE_JOB_LEDGER_AFFECTED_PATHS)})$`),
+    { unitFiles: V35_COMPILE_JOB_LEDGER_AFFECTED_UNIT_FILES }),
+  // v35-compile-job-ledger-sql: the 17 exact paths above select 9 direct suites and no browser suite.
+  affectedGroup('v35-compile-job-ledger-sql', new RegExp(`^(?:${exactPathAlternation(V35_COMPILE_JOB_LEDGER_SQL_AFFECTED_PATHS)})$`),
+    { unitFiles: V35_COMPILE_JOB_LEDGER_SQL_AFFECTED_UNIT_FILES }),
+  // v35-workspace-policy-epoch: the 8 exact paths above select 5 direct suites and no browser suite.
+  affectedGroup('v35-workspace-policy-epoch', new RegExp(`^(?:${exactPathAlternation(V35_WORKSPACE_POLICY_EPOCH_AFFECTED_PATHS)})$`),
+    { unitFiles: V35_WORKSPACE_POLICY_EPOCH_AFFECTED_UNIT_FILES }),
+  // v35-workflow-mcp: the 15 exact paths above select 10 direct suites and no browser suite.
+  affectedGroup('v35-workflow-mcp', new RegExp(`^(?:${exactPathAlternation(V35_WORKFLOW_MCP_AFFECTED_PATHS)})$`),
+    { unitFiles: V35_WORKFLOW_MCP_AFFECTED_UNIT_FILES }),
   ...Object.entries({ ...V34_PROGRAM_AFFECTED_OWNERS, ...V34_PROGRAM_PENDING_OWNERS }).map(([group, { paths, boundPaths = [], unitFiles, browserFiles, externalChecks }]) =>
     affectedGroup(group, new RegExp(`^nextjs/(?:${exactPathAlternation([...paths, ...boundPaths])})$`), { unitFiles, browserFiles, externalChecks, requireExecutedCheck: true })),
 ]);const regularModes = ['100644', '100755'];
