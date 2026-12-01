@@ -319,12 +319,12 @@ describe("access: RLS on, no policy, no client privilege", () => {
     expect(grants).toEqual([]);
   });
 
-  it("only service_role can execute the two ledger functions and the two tombstone functions; the guards are not callable by clients", async () => {
+  it("only service_role can execute the two ledger functions, the two tombstone functions and the open-intent list; the guards are not callable by clients", async () => {
     const exec = await rows(`select p.proname as fn, r.rolname as role, has_function_privilege(r.oid, p.oid, 'execute') as can
       from pg_proc p cross join pg_roles r where p.pronamespace = 'public'::regnamespace and r.rolname in ('anon', 'authenticated', 'service_role') and p.proname like '%foundation_job%'
         and p.proname not like 'foundation_job_logical_key' order by 1, 2`);
     for (const row of exec) {
-      const callable = ["load_foundation_job_ledger_rows", "apply_foundation_job_ledger", "record_foundation_job_tombstone", "foundation_job_tombstoned"].includes(String(row.fn));
+      const callable = ["load_foundation_job_ledger_rows", "apply_foundation_job_ledger", "record_foundation_job_tombstone", "foundation_job_tombstoned", "list_foundation_job_open_intent_keys"].includes(String(row.fn));
       expect(row.can, `${row.fn} for ${row.role}`).toBe(callable && row.role === "service_role");
     }
     expect(exec.length).toBeGreaterThan(20);
@@ -332,8 +332,8 @@ describe("access: RLS on, no policy, no client privilege", () => {
 
   it("the functions that touch data are security definer with a pinned search_path", async () => {
     const defs = await rows(`select proname, prosecdef, proconfig::text as cfg from pg_proc where pronamespace = 'public'::regnamespace and proname in
-      ('load_foundation_job_ledger_rows', 'apply_foundation_job_ledger', 'record_foundation_job_tombstone', 'foundation_job_tombstoned')`);
-    expect(defs).toHaveLength(4);
+      ('load_foundation_job_ledger_rows', 'apply_foundation_job_ledger', 'record_foundation_job_tombstone', 'foundation_job_tombstoned', 'list_foundation_job_open_intent_keys')`);
+    expect(defs).toHaveLength(5);
     for (const d of defs) { expect(d.prosecdef).toBe(true); expect(String(d.cfg)).toContain("search_path"); }
   });
 });
@@ -523,7 +523,7 @@ describe("client key pins: tied is maintained by the database", () => {
 });
 
 describe("hosted-Supabase style defaults do not leak into the ledger", () => {
-  it("with default privileges that grant everything to service_role (as hosted Supabase does), the tables stay closed and only the four functions open", async () => {
+  it("with default privileges that grant everything to service_role (as hosted Supabase does), the tables stay closed and only the five functions open", async () => {
     const hosted = await openDb();
     try {
       await hosted.exec(`alter default privileges in schema public grant all on tables to service_role, anon, authenticated;
@@ -536,14 +536,14 @@ describe("hosted-Supabase style defaults do not leak into the ledger", () => {
         where p.pronamespace = 'public'::regnamespace and p.proname like '%foundation_job%' and r.rolname in ('anon', 'authenticated', 'service_role')
           and has_function_privilege(r.oid, p.oid, 'execute') order by 1, 2`)).rows;
       expect(open.map((r) => `${r.proname}:${r.role}`)).toEqual([
-        "apply_foundation_job_ledger:service_role", "foundation_job_tombstoned:service_role", "load_foundation_job_ledger_rows:service_role", "record_foundation_job_tombstone:service_role",
+        "apply_foundation_job_ledger:service_role", "foundation_job_tombstoned:service_role", "list_foundation_job_open_intent_keys:service_role", "load_foundation_job_ledger_rows:service_role", "record_foundation_job_tombstone:service_role",
       ]);
     } finally { await hosted.close(); }
   });
 
   it("every function pins an empty search_path", async () => {
     const fns = await rows(`select proname, proconfig::text as cfg from pg_proc where pronamespace = 'public'::regnamespace and proname like '%foundation_job%'`);
-    expect(fns.length).toBe(13);
+    expect(fns.length).toBe(14);
     for (const f of fns) expect(String(f.cfg).split(String.fromCharCode(92)).join(""), String(f.proname)).toContain('search_path=""');
   });
 });
@@ -600,7 +600,7 @@ describe("migration: up, down, up; re-application", () => {
       ...[...up.matchAll(/create or replace function public\.([a-z_]+)/g)].map((m) => `function ${m[1]}`),
     ].sort();
     const dropped = [...down.matchAll(/drop\s+(table|function)\s+public\.([a-z_]+)/g)].map((m) => `${m[1]} ${m[2]}`).sort();
-    expect(created.length).toBe(18);
+    expect(created.length).toBe(19);
     expect(dropped).toEqual(created);
     expect(down).not.toMatch(/drops+w+s+if exists/i); // a missing object stops the rollback
   });
@@ -802,3 +802,40 @@ describe("W35-08 a50898c9: the money tables physically refuse a binding that is 
     expect((await rows("select distinct binding ->> 'schema' as s from public.foundation_job_intents")).map((r) => r.s)).toEqual([JOB_SCHEMA]);
   });
 });
+
+describe("the open-intent list (W35-08c A2) at the database", () => {
+  it("is served by partial indexes over the UNSETTLED rows only, in the C collation, and is a read-only (stable) security-definer function", async () => {
+    const idx = await rows("select indexname, indexdef from pg_indexes where tablename = 'foundation_job_intents' and (indexname like '%_open_%' escape '' or indexname like '%actionable%') order by 1");
+    expect(idx.map((r) => r.indexname)).toEqual(["foundation_job_intents_actionable_idx", "foundation_job_intents_open_idx", "foundation_job_intents_open_ws_idx"]);
+    for (const r of idx) { expect(String(r.indexdef), String(r.indexname)).toContain("settlement IS NULL"); expect(String(r.indexdef)).toContain('COLLATE "C"'); }
+    const fn = (await rows("select provolatile, prosecdef from pg_proc where proname = 'list_foundation_job_open_intent_keys'"))[0]!;
+    expect(fn).toEqual({ provolatile: "s", prosecdef: true });
+  });
+
+  it("answers a page of keys (never raises on malformed input) and changes nothing", async () => {
+    await oneJob();
+    const before = JSON.stringify(await rows("select * from public.foundation_job_intents"));
+    const ask = async (request: unknown) => (await db.query<{ r: { keys: string[]; next: string | null } }>("select public.list_foundation_job_open_intent_keys($1::jsonb) as r", [JSON.stringify(request)])).rows[0]!.r;
+    expect((await ask({})).keys).toHaveLength(1);
+    expect((await ask(null)).keys).toHaveLength(1);
+    expect((await ask("x")).keys).toHaveLength(1);
+    expect((await ask({ limit: "5", after: 7, workspaceKey: 3, actionableFirst: "yes" })).keys).toHaveLength(1);
+    expect((await ask({ limit: 0 })).keys).toHaveLength(1);
+    expect((await ask({ limit: 1e12 })).keys).toHaveLength(1);
+    expect((await ask({ workspaceKey: "no-such-workspace" })).keys).toEqual([]);
+    expect(JSON.stringify(await rows("select * from public.foundation_job_intents"))).toBe(before);
+  });
+
+  it("a settled intent is never listed", async () => {
+    const { w, jobId } = await oneJob();
+    const ask = async (request: unknown) => (await db.query<{ r: { keys: string[] } }>("select public.list_foundation_job_open_intent_keys($1::jsonb) as r", [JSON.stringify(request)])).rows[0]!.r.keys;
+    expect(await ask({})).toHaveLength(1);
+    w.store.forceCancel(jobId);
+    const c = createJobAuthority({ ledger: createSqlLedger(pgliteRpc(db)), store: w.store.port(new Crasher()), authority: w.authority.port(new Crasher()), now: () => w.clock.nowMs });
+    await c.readJobStatus({ principal: ACTOR, jobId });
+    expect((await rows("select settlement from public.foundation_job_intents"))[0]!.settlement).not.toBeNull();
+    expect(await ask({})).toEqual([]);
+    expect(await ask({ actionableFirst: true })).toEqual([]);
+  });
+});
+

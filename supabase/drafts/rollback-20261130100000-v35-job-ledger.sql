@@ -32,6 +32,7 @@ begin
 end;
 $$;
 
+drop function public.list_foundation_job_open_intent_keys(jsonb);
 drop function public.foundation_job_tombstoned(text, text);
 drop function public.record_foundation_job_tombstone(text, text, text, text);
 drop function public.apply_foundation_job_ledger(jsonb, jsonb);

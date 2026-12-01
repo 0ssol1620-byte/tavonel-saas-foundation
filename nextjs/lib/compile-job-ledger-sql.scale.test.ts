@@ -46,7 +46,7 @@ async function measure(label: string, n: number, admin: Sql, caller: Sql) {
   const sqlLedger = createSqlLedger(rpc, { backoffMs: () => 0 });
   // V35_SCALE_TRACE=1: print, for the first create, the loads and applies each ledger transaction cost (the round trips a create is made of)
   const trace: string[] = [];
-  const ledger: typeof sqlLedger = process.env.V35_SCALE_TRACE ? { transact: async (fn) => { const l = counts.loads, w = counts.applies; const out = await sqlLedger.transact(fn); trace.push(`${counts.loads - l}L ${counts.applies - w}A ${fn.toString().replace(/s+/g, " ").slice(0, 70)}`); return out; } } : sqlLedger;
+  const ledger: typeof sqlLedger = process.env.V35_SCALE_TRACE ? { openIntentKeys: (q) => sqlLedger.openIntentKeys(q), transact: async (fn) => { const l = counts.loads, w = counts.applies; const out = await sqlLedger.transact(fn); trace.push(`${counts.loads - l}L ${counts.applies - w}A ${fn.toString().replace(/s+/g, " ").slice(0, 70)}`); return out; } } : sqlLedger;
   const controller = createJobAuthority({ ledger, store: store as never, authority: authority.port(crasher), now: () => 1_000_000 });
 
   // status polls of existing jobs, spread over the whole range
@@ -215,6 +215,53 @@ describe.skipIf(MODE !== "realpg-conc" || !process.env.V35_LOCAL_PG_URL)("scale 
           if (OUT) writeFileSync(OUT, `${JSON.stringify(row)}\n`, { flag: "a" });
         }
         await Promise.all(clients.map((c) => c.session.close()));
+      } finally { await scratch.drop(); }
+    });
+  }
+});
+
+describe.skipIf(MODE !== "realpg-keys" || !process.env.V35_LOCAL_PG_URL)("the open-intent list at scale on a throwaway local PostgreSQL (V35_SCALE=realpg-keys)", () => {
+  for (const n of SIZES) {
+    it(`${n} jobs, ~300 of them open: a page of keys reads the open ones, not the ledger`, async () => {
+      const scratch = await openScratchDatabase(process.env.V35_LOCAL_PG_URL!);
+      try {
+        const admin = scratch.open();
+        await admin.exec(ROLES_SQL);
+        await applyUp(admin);
+        await seedJobs(admin, n);
+        const open = Math.min(300, Math.floor(n / 3));
+        // settle all but `open` of them (the guards are off for this bulk edit only), and stop a third of the open ones (a held job: actionable)
+        await admin.exec(`alter table public.foundation_job_intents disable trigger user;
+          update public.foundation_job_intents set settlement = '{"acceptedUnits":40,"incurredUnits":0,"releasedUnits":40,"overageUnits":0,"atSeq":1}'::jsonb
+           where created_seq > ${open};
+          update public.foundation_job_intents set held_code = 'COST_CAP_EXCEEDED' where created_seq <= ${Math.floor(open / 3)};
+          alter table public.foundation_job_intents enable trigger user;
+          analyze public.foundation_job_intents;`);
+        await admin.exec("vacuum (analyze) public.foundation_job_intents"); // a bulk edit leaves hint bits unset: the first reads would pay for them (measured: 600 ms), which is the test setup, not the list
+        const caller: PsqlSession = scratch.open(["set role service_role"]);
+        const times: number[] = [];
+        let seen = 0;
+        for (let pass = 0; pass < 15; pass += 1) {
+        seen = 0;
+        let after: string | null = null;
+        for (let page = 0; page < 40; page += 1) {
+          const started = performance.now();
+          const r: { keys: string[]; next: string | null } = (await caller.query<{ r: { keys: string[]; next: string | null } }>("select public.list_foundation_job_open_intent_keys($1::jsonb) as r", [JSON.stringify({ after, limit: 100 })])).rows[0]!.r;
+          times.push(performance.now() - started);
+          seen += r.keys.length;
+          after = r.next;
+          if (after === null) break;
+        }
+        }
+        expect(seen).toBe(open); // exactly the open ones, none of the settled
+        const first = (await caller.query<{ r: { keys: string[] } }>("select public.list_foundation_job_open_intent_keys($1::jsonb) as r", [JSON.stringify({ actionableFirst: true, limit: 50 })])).rows[0]!.r;
+        expect(first.keys).toHaveLength(50);
+        await admin.exec(`create or replace function pg_temp.plan(q text) returns text language plpgsql as $f$ declare r text; o text := ''; begin for r in execute 'explain (analyze, buffers) ' || q loop o := o || r || chr(10); end loop; return o; end $f$;`);
+        const plan = (await admin.query<{ p: string }>("select pg_temp.plan($1) as p", [`select i.logical_key from public.foundation_job_intents i where i.settlement is null and i.logical_key collate "C" > '' collate "C" order by i.logical_key collate "C" limit 101`])).rows[0]!.p;
+        console.log(JSON.stringify({ event: "w35-08b-scale-keys", engine: "postgres-17", jobs: n, open, pages: times.length, page: summarize(times.slice(3)), plan: plan.split("\n").slice(0, 4).join(" | ") }));
+        if (OUT) writeFileSync(OUT, `${JSON.stringify({ event: "w35-08b-scale-keys", jobs: n, open, page: summarize(times), plan: plan.split("\n").slice(0, 6) })}\n`, { flag: "a" });
+        expect(plan).toContain("foundation_job_intents_open_idx");
+        expect(plan).not.toMatch(/Seq Scan/);
       } finally { await scratch.drop(); }
     });
   }

@@ -1,15 +1,16 @@
 import { createHash } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { createJobAuthority } from "./compile-job-v35";
+import { SWEEP_GRACE_MS, type JobStorePort, createJobAuthority } from "./compile-job-v35";
 import { type LedgerDiff, type LedgerRpc, type ReadSet, createSqlLedger } from "./compile-job-ledger-sql";
 import { PgError, PsqlSession, openScratchDatabase, parseLocalPgUrl } from "./compile-job-ledger-sql-psql";
 import {
-  ACTOR, Crasher, sqlOperationRpc, ROLES_SQL, applyDown, applyOpsUp, applyUp, doc, makeWorld, prng, resetLedger, sqlRpc, sqlSnapshot, sqlWorldLedger,
+  ACTOR, Crasher, SimulatedCrash, sqlOperationRpc, ROLES_SQL, applyDown, applyOpsUp, applyUp, doc, makeWorld, prng, resetLedger, sqlRpc, sqlSnapshot, sqlWorldLedger,
 } from "./compile-job-ledger-sql-testkit";
 import { sha256 } from "./native-world-reduction-contract";
 import { OPERATION_APPROVAL_SCHEMA, issueApproval } from "./compile-job-approval";
 import { type ConsumeRequest, type OperationApprovalBinding, type OperationApprovalRecord, createSqlTransferApprovals } from "./compile-job-operation-approvals";
 import { auditLedger } from "./compile-job-ledger-sql-audit";
+import { sweepOpenIntents } from "./compile-job-ledger-keys";
 
 /*
   OPTIONAL suite: the same ledger on a REAL multi-connection PostgreSQL (W35-08b, F1). It runs only when V35_LOCAL_PG_URL is set to a
@@ -660,6 +661,145 @@ describe.skipIf(!RAW)("real PostgreSQL: concurrency (V35_LOCAL_PG_URL set)", () 
     expect((await admin.query<{ s: string }>("select distinct binding ->> 'schema' as s from public.foundation_job_approvals")).rows.map((r) => r.s)).toEqual(["tavonel.v35.job_approval.v1"]);
     expect(await count("foundation_operation_approvals")).toBe(6);
     await Promise.all(sessions.map((x) => x.close()));
+  });
+
+
+  // ---- W35-08c: the settlement sweeper on the durable ledger (keys capability), alone and together with workers, cancels, holds and revokes ----
+  const keyedController = (w: Awaited<ReturnType<typeof makeWorld>>, session: PsqlSession, store?: JobStorePort, nowMs?: number) => {
+    const ledger = createSqlLedger(sqlRpc(session), { boundedIntentEnumeration: true, backoffMs: () => Math.random() * 6 });
+    return { ledger, authority: createJobAuthority({ ledger, store: store ?? w.store.port(new Crasher()), authority: w.authority.port(new Crasher()), now: () => nowMs ?? w.clock.nowMs }) };
+  };
+  const dyingStore = (w: Awaited<ReturnType<typeof makeWorld>>): JobStorePort => ({ ...w.store.port(new Crasher()), enqueue: async () => { throw new SimulatedCrash("before enqueue"); } });
+  /** One more approval on the same ledger; `orphan` makes its creation die between the reservation and the job. */
+  const addJob = async (n: number, options: { orphan?: boolean; nowMs?: number } = {}) => {
+    const w = await world({ quote: 40, cap: 60, docs: [doc(9500 + n)], tag: `SW${n}`, nowMs: options.nowMs }, true);
+    (w.store as unknown as { nextId: number }).nextId = 10_000 * (n + 1);
+    const clientKey = `client-key-sw-${String(n).padStart(8, "0")}`;
+    const { authority } = keyedController(w, admin, options.orphan ? dyingStore(w) : undefined);
+    if (options.orphan) await expect(authority.createJobFromApprovedPlan(w.request({ clientKey }))).rejects.toThrow("before enqueue");
+    else await authority.createJobFromApprovedPlan(w.request({ clientKey }));
+    return w;
+  };
+  const releasesOf = async () => (await admin.query<{ logical_key: string; n: number }>("select logical_key, count(*)::int as n from public.foundation_job_ledger_entries where kind = 'reservation_release' group by 1")).rows;
+
+  it.each([2, 8, 16, 32])("SW1. %i concurrent sweepers (paginated keys) over 12 orphaned reservations release each exactly once", async (sweepers) => {
+    for (let round = 0; round < 3; round += 1) {
+      await resetLedger(admin);
+      const orphans: Array<Awaited<ReturnType<typeof addJob>>> = [];
+      for (let i = 0; i < 12; i += 1) orphans.push(await addJob(i, { orphan: true }));
+      const running = await addJob(50, { nowMs: orphans[0]!.clock.nowMs + 20 * SWEEP_GRACE_MS });
+      const at = orphans[0]!.binding.expiresAtMs + SWEEP_GRACE_MS + 1;
+      const sessions = Array.from({ length: sweepers }, open);
+      const results = await Promise.all(sessions.map(async (session) => {
+        await jitter(10);
+        const { ledger, authority } = keyedController(orphans[0]!, session, undefined, at);
+        return sweepOpenIntents(authority, ledger, { nowMs: at, pageSize: 4, maxPages: 20 });
+      }));
+      expect(results.every((r) => r.ok), JSON.stringify(results.map((r) => r.code))).toBe(true);
+      expect(results.reduce((n, r) => n + r.actions.filter((a) => a.action === "released_orphan_reservation").length, 0), `round ${round}`).toBe(12);
+      const releases = await releasesOf();
+      expect(releases).toHaveLength(12);
+      expect(releases.every((r) => r.n === 1)).toBe(true);
+      expect(Number((await admin.query<{ n: number }>("select count(*)::int as n from public.foundation_job_intents where settlement is null")).rows[0]!.n)).toBe(1); // only the running job is open
+      expect(running.clock.nowMs).toBeGreaterThan(at);
+      expect(await auditLedger(admin), `round ${round}`).toEqual([]);
+      await Promise.all(sessions.map((x) => x.close()));
+    }
+  });
+
+  it("SW1b. two sweepers racing over the same keys never give up: contention is retried inside the port, so no sweeper skips an orphan another one was touching", async () => {
+    let skipped = 0;
+    for (let round = 0; round < 6; round += 1) {
+      await resetLedger(admin);
+      const orphans: Array<Awaited<ReturnType<typeof addJob>>> = [];
+      for (let i = 0; i < 6; i += 1) orphans.push(await addJob(i, { orphan: true }));
+      const at = orphans[0]!.binding.expiresAtMs + SWEEP_GRACE_MS + 1;
+      const sessions = [open(), open()];
+      const results = await Promise.all(sessions.map((session) => { const { ledger, authority } = keyedController(orphans[0]!, session, undefined, at); return sweepOpenIntents(authority, ledger, { nowMs: at, pageSize: 6 }); }));
+      skipped += results.reduce((n, r) => n + r.skipped, 0);
+      expect(results.reduce((n, r) => n + r.actions.length, 0)).toBe(6);
+      expect(await auditLedger(admin)).toEqual([]);
+      await Promise.all(sessions.map((x) => x.close()));
+    }
+    expect(skipped).toBe(0);
+  });
+
+  it.each([4, 16])("SW2. %i concurrent runs of the UNCHANGED sweeper (sweepOrphans({ nowMs }), no keys) release each orphan exactly once", async (sweepers) => {
+    await resetLedger(admin);
+    const orphans: Array<Awaited<ReturnType<typeof addJob>>> = [];
+    for (let i = 0; i < 10; i += 1) orphans.push(await addJob(i, { orphan: true }));
+    const at = orphans[0]!.binding.expiresAtMs + SWEEP_GRACE_MS + 1;
+    const sessions = Array.from({ length: sweepers }, open);
+    const results = await Promise.all(sessions.map(async (session) => { await jitter(10); return keyedController(orphans[0]!, session, undefined, at).authority.sweepOrphans({ nowMs: at }); }));
+    expect(results.every((r) => r.ok)).toBe(true);
+    expect(results.reduce((n, r) => n + r.actions.length, 0)).toBe(10);
+    expect((await releasesOf()).every((r) => r.n === 1)).toBe(true);
+    expect(await releasesOf()).toHaveLength(10);
+    expect(await auditLedger(admin)).toEqual([]);
+    await Promise.all(sessions.map((x) => x.close()));
+  });
+
+  const COMBINED_ROUNDS = Number(process.env.V35_COMBINED_ROUNDS ?? 4);
+  const COMBINED_SEEDS = (process.env.V35_COMBINED_SEEDS ?? "5").split(",").map(Number);
+  it.each(COMBINED_SEEDS)("COMBINED (seed %i). 08c worker runs + sweepers + cancel / hold / revoke / epoch change racing over 36 connections: every orphan released once, the money audit and checkLedgerInvariants clean after every round", async (seed) => {
+    const rand = prng(seed);
+    const pool = Array.from({ length: 36 }, open);
+    const errors: string[] = [];
+    const g = guarded(errors);
+    const stats = { rounds: 0, jobs: 0, orphans: 0, swept: 0, accepted: 0 };
+    for (let round = 0; round < COMBINED_ROUNDS; round += 1) {
+      await resetLedger(admin);
+      const orphans: Array<Awaited<ReturnType<typeof addJob>>> = [];
+      for (let i = 0; i < 3; i += 1) orphans.push(await addJob(i, { orphan: true }));
+      const at = orphans[0]!.binding.expiresAtMs + SWEEP_GRACE_MS + 1;
+      const jobs: Array<{ w: Awaited<ReturnType<typeof makeWorld>>; jobId: string }> = [];
+      for (let i = 0; i < 5; i += 1) {
+        const w = await addJob(20 + i, { nowMs: at + 20 * SWEEP_GRACE_MS });
+        const jobId = [...w.store.jobs.keys()][0]!;
+        jobs.push({ w, jobId });
+      }
+      let s = 0;
+      const on = (w: (typeof jobs)[number]["w"]) => keyedController(w, pool[s++ % pool.length]!).authority;
+      const actors: Array<() => Promise<unknown>> = [];
+      for (const { w, jobId } of jobs) {
+        const P = { principal: ACTOR, jobId };
+        // the 08c worker's conversation, delivered twice (a redelivered tick): phase, open the run unit, close it with the measured cost, record the candidate
+        const run = (units: number) => { const c = on(w); return async () => {
+          const phase = await c.jobPhase(jobId);
+          if (phase.phase !== "open" && phase.phase !== "candidate") return phase;
+          const unitId = `run-${jobId}`;
+          const begun = await c.beginUnit({ jobId, unitId, maxUnits: 20 });
+          if (!begun.proceed && begun.code !== "UNIT_ALREADY_CLOSED") return begun;
+          const done = await c.completeUnit({ jobId, unitId, actualUnits: units });
+          if (done.accepted) return c.recordCandidate({ jobId, candidateDigest: `sha256:${"c".repeat(64)}` });
+          return done;
+        }; };
+        actors.push(run(20), run(20), run(10));
+        if (rand() < 0.5) actors.push(() => on(w).cancelJob(P));
+        if (rand() < 0.4) actors.push(async () => { w.authority.deny.add("before_core"); return "revoke"; });
+        if (rand() < 0.3) actors.push(async () => { w.authority.epoch = 8; return "epoch"; });
+        actors.push(() => on(w).readJobStatus(P), () => on(w).readJobStatus(P));
+      }
+      // four paginated sweepers and two keyless ones, all at once
+      for (let k = 0; k < 4; k += 1) actors.push(async () => { const { ledger, authority } = keyedController(orphans[0]!, pool[s++ % pool.length]!, undefined, at); return sweepOpenIntents(authority, ledger, { nowMs: at, pageSize: 3, maxPages: 10 }); });
+      for (let k = 0; k < 2; k += 1) actors.push(async () => keyedController(orphans[0]!, pool[s++ % pool.length]!, undefined, at).authority.sweepOrphans({ nowMs: at }));
+      const delays = actors.map(() => Math.floor(rand() * 30));
+      const done = await Promise.all(actors.map((fn, i) => new Promise((r) => setTimeout(r, delays[i]!)).then(() => g(fn))));
+      expect(done.filter((d) => (d as { error?: string }).error?.includes("JOB_UNIT_AFTER_STOP")), "the controller refuses first").toEqual([]);
+      for (const { w, jobId } of jobs) await g(() => on(w).readJobStatus({ principal: ACTOR, jobId })); // settle what is settleable
+      const last = keyedController(orphans[0]!, admin, undefined, at);
+      await g(() => sweepOpenIntents(last.authority, last.ledger, { nowMs: at }));
+      const releases = await releasesOf();
+      expect(releases.every((r) => r.n === 1), "no reservation released twice").toBe(true);
+      const settledOrphans = Number((await admin.query<{ n: number }>("select count(*)::int as n from public.foundation_job_intents where job_id is null and settlement is not null")).rows[0]!.n);
+      expect(settledOrphans, `seed ${seed} round ${round}: every orphan released`).toBe(3);
+      expect(await auditLedger(admin), `seed ${seed} round ${round}`).toEqual([]);
+      stats.rounds += 1; stats.jobs += jobs.length; stats.orphans += 3; stats.swept += settledOrphans;
+      stats.accepted += Number((await admin.query<{ n: number }>("select count(*)::int as n from public.foundation_job_ledger_entries where kind = 'incur' and units > 0")).rows[0]!.n);
+    }
+    expect(errors).toEqual([]);
+    console.log(JSON.stringify({ event: "w35-08b-realpg-combined", seed, connections: 36, ...stats }));
+    await Promise.all(pool.map((p) => p.close()));
   });
 
 });

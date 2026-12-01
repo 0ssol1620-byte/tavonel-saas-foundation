@@ -1,7 +1,8 @@
 import { isDeepStrictEqual } from "node:util";
 import type { ApprovalRecord } from "./compile-job-approval";
-import { type Intent, JOB_OPERATION, type LedgerEntry, type LedgerPort, type LedgerState } from "./compile-job-v35";
+import { type Intent, JOB_OPERATION, type LedgerEntry, type LedgerState } from "./compile-job-v35";
 import { sha256 } from "./native-world-reduction-contract";
+import { type KeyedLedgerPort, type OpenIntentKeysPage, type OpenIntentKeysQuery, normalizeOpenKeysQuery } from "./compile-job-ledger-keys";
 
 /*
   W35-08b: the SQL `LedgerPort`. The W35-08 controller hands `transact` a pure function over the ledger state; this
@@ -43,6 +44,8 @@ export type ReadSet = { approvals: Array<{ key: string; version: number }>; inte
 export type LedgerRpc = {
   load(request: LoadRequest): Promise<LoadedRows>;
   apply(reads: ReadSet, diff: LedgerDiff): Promise<unknown>;
+  /** W35-08c A2: the keys of the unsettled intents (a read-only, paginated, tenant-filterable list). Optional: a ledger built without it cannot enumerate. */
+  openIntentKeys?(query: OpenIntentKeysQuery): Promise<OpenIntentKeysPage>;
 };
 
 export type LedgerDiff = {
@@ -89,6 +92,8 @@ class Cache {
   pins = new Map<string, Pin>(); noPin = new Set<string>();
   entries = new Map<string, LedgerEntry[]>();
   pinPrincipals = new Set<string>();
+  /** The bounded list of open intents the keyless sweeper enumerates, once fetched in this attempt (null = not asked yet). */
+  openKeys: string[] | null = null;
 
   absorb(rows: LoadedRows, asked: LoadRequest) {
     for (const row of rows.approvals) this.approvals.set(row.tokenHash, row);
@@ -106,9 +111,10 @@ class Cache {
 }
 
 type Misses = { [K in keyof LoadRequest]: Set<string> };
-type Draft = { state: LedgerState; misses: Misses; readSet: () => ReadSet; diff: () => LedgerDiff };
+type Draft = { state: LedgerState; misses: Misses; readSet: () => ReadSet; diff: () => LedgerDiff; wantsIntentEnumeration: () => boolean };
 
-function draftOf(cache: Cache): Draft {
+function draftOf(cache: Cache, enumerateIntents: boolean): Draft {
+  let wantsEnumeration = false;
   const misses: Misses = { approvals: new Set(), intents: new Set(), jobs: new Set(), clientKeys: new Set(), pinPrincipals: new Set() };
   const touched = { approvals: new Set<string>(), intents: new Set<string>() };
 
@@ -144,6 +150,11 @@ function draftOf(cache: Cache): Draft {
       return Reflect.deleteProperty(target, prop);
     },
     ownKeys(target) {
+      if (kind === "intents" && enumerateIntents) {
+        // The keyless sweeper: a bounded page of the UNSETTLED intents (never the whole ledger). Ask for it once; the next round lists what was loaded.
+        if (cache.openKeys === null) wantsEnumeration = true;
+        return Reflect.ownKeys(target);
+      }
       if (kind !== "clientKeys") throw new LedgerUnsupportedAccess(`enumerating ${kind} is not possible on a point-lookup ledger`);
       // Eviction enumerates the pins. Ask for the never-tied pins of every principal that is in play.
       for (const pin of Object.values(target as Table<{ principal: string }>)) if (!cache.pinPrincipals.has(pin.principal)) misses.pinPrincipals.add(pin.principal);
@@ -210,7 +221,7 @@ function draftOf(cache: Cache): Draft {
     };
   };
 
-  return { state, misses, readSet, diff };
+  return { state, misses, readSet, diff, wantsIntentEnumeration: () => wantsEnumeration };
 }
 
 const asRequest = (m: Misses): LoadRequest => ({
@@ -219,24 +230,44 @@ const asRequest = (m: Misses): LoadRequest => ({
 const isEmptyRequest = (m: LoadRequest) => Object.values(m).every((set: Iterable<string>) => [...set].length === 0);
 const isEmptyDiff = (diff: LedgerDiff) => Object.values(diff).every((part) => part.length === 0);
 
-export function createSqlLedger(rpc: LedgerRpc, options: { maxAttempts?: number; /** Pause before a retry, in ms. Default: random up to 4 ms per attempt, so racing writers spread out. */ backoffMs?: (attempt: number) => number;
-  /** Test seam: runs after `fn` produced a diff and before it is sent. */ beforeApply?: (attempt: number, diff: LedgerDiff, reads: ReadSet) => Promise<void> } = {}): LedgerPort {
+export function createSqlLedger(rpc: LedgerRpc, options: { maxAttempts?: number; /**
+   * Let a function enumerate `state.intents` (the settlement sweeper does, without `keys`): it then sees a BOUNDED page (`limit`, default 500, actionable
+   * first: unbound and stopped intents before running ones) of UNSETTLED intents, never a settled one and never the whole ledger. Off by default: a scan is
+   * refused (LedgerUnsupportedAccess), so nothing but the sweeper can mistake a page for the ledger. The production factory turns it on.
+   */ boundedIntentEnumeration?: boolean | { limit?: number }; /** Pause before a retry, in ms. Default: random up to 4 ms per attempt, so racing writers spread out. */ backoffMs?: (attempt: number) => number;
+  /** Test seam: runs after `fn` produced a diff and before it is sent. */ beforeApply?: (attempt: number, diff: LedgerDiff, reads: ReadSet) => Promise<void> } = {}): KeyedLedgerPort {
   const maxAttempts = options.maxAttempts ?? 24;
+  const enumeration = options.boundedIntentEnumeration ? (typeof options.boundedIntentEnumeration === "object" ? options.boundedIntentEnumeration : {}) : null;
+  const enumerationLimit = Math.min(Math.max(1, Math.floor(enumeration?.limit ?? 500) || 1), 500);
   const backoff = options.backoffMs ?? ((attempt: number) => Math.random() * 4 * attempt);
   return {
+    async openIntentKeys(query) {
+      if (typeof rpc.openIntentKeys !== "function") throw new LedgerUnsupportedAccess("this ledger RPC has no openIntentKeys: the open intents cannot be listed");
+      const q = normalizeOpenKeysQuery(query);
+      const page = await rpc.openIntentKeys({ after: q.after, limit: q.limit, ...(q.workspaceKey !== null ? { workspaceKey: q.workspaceKey } : {}), ...(q.actionableFirst ? { actionableFirst: true } : {}) });
+      if (!page || !Array.isArray(page.keys) || !page.keys.every((k) => typeof k === "string") || (page.next !== null && typeof page.next !== "string")) throw new LedgerUnsupportedAccess("openIntentKeys answered with something that is not a page of keys");
+      return { keys: page.keys, next: page.next };
+    },
     async transact<T>(fn: (state: LedgerState) => T): Promise<T> {
       let last: unknown;
       for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
         const cache = new Cache();
         let settled: { draft: Draft; result: T | undefined; thrown: { error: unknown } | null } | null = null;
         for (let round = 0; round < MAX_DISCOVERY_ROUNDS && !settled; round += 1) {
-          const draft = draftOf(cache);
+          const draft = draftOf(cache, enumeration !== null);
           let result: T | undefined;
           let thrown: { error: unknown } | null = null;
           try { result = fn(draft.state); } catch (error) { thrown = { error }; }
           const need = asRequest(draft.misses);
-          if (isEmptyRequest(need)) { settled = { draft, result, thrown }; break; }
-          cache.absorb(await rpc.load(need), need);
+          const enumerating = draft.wantsIntentEnumeration() && cache.openKeys === null;
+          if (isEmptyRequest(need) && !enumerating) { settled = { draft, result, thrown }; break; }
+          if (enumerating) {
+            if (typeof rpc.openIntentKeys !== "function") throw new LedgerUnsupportedAccess("enumerating intents needs a ledger RPC with openIntentKeys");
+            const page = await rpc.openIntentKeys({ limit: enumerationLimit, actionableFirst: true });
+            cache.openKeys = page.keys;
+            for (const key of page.keys) if (!cache.intents.has(key) && !need.intents.includes(key)) need.intents.push(key);
+          }
+          if (!isEmptyRequest(need)) cache.absorb(await rpc.load(need), need);
         }
         if (!settled) throw new LedgerUnresolvedReads(`function still asked for unloaded rows after ${MAX_DISCOVERY_ROUNDS} rounds`);
         if (settled.thrown) throw settled.thrown.error; // a throw leaves nothing behind

@@ -597,6 +597,79 @@ begin
 end;
 $$;
 
+-- ---- the open intents, listed (W35-08c request A2) ---------------------------------------------------------------
+-- The settlement sweeper needs the KEYS of the unsettled intents (an orphaned reservation, a stopped job nobody read). The ledger port never scans, so the list
+-- is a read-only query that answers from partial indexes over the unsettled rows only: a page costs the page, not the ledger, however many jobs are settled.
+-- Keys only (opaque hashes), nothing of the request or the approval; service_role only; an optional workspace filter; keyset pagination in the "C" collation.
+create index if not exists foundation_job_intents_open_idx on public.foundation_job_intents ((logical_key collate "C")) where settlement is null;
+create index if not exists foundation_job_intents_open_ws_idx on public.foundation_job_intents (workspace_key, (logical_key collate "C")) where settlement is null;
+-- what a sweep can act on without asking the store: no job yet, or the ledger already knows the job stopped
+create index if not exists foundation_job_intents_actionable_idx on public.foundation_job_intents ((logical_key collate "C"))
+  where settlement is null and (job_id is null or held_code is not null or fail_code is not null or cancel_requested or candidate_digest is not null);
+
+create or replace function public.list_foundation_job_open_intent_keys(p_request jsonb)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare
+  v_limit integer := 100;
+  v_after text := '';
+  v_ws text;
+  v_first boolean := false;
+  v_keys text[];
+  v_next text;
+begin
+  if jsonb_typeof(p_request) = 'object' then
+    if jsonb_typeof(p_request -> 'limit') = 'number' then v_limit := least(greatest(floor((p_request ->> 'limit')::numeric), 1), 500)::integer; end if;
+    if jsonb_typeof(p_request -> 'after') = 'string' then v_after := p_request ->> 'after'; end if;
+    if jsonb_typeof(p_request -> 'workspaceKey') = 'string' then v_ws := p_request ->> 'workspaceKey'; end if;
+    v_first := p_request -> 'actionableFirst' = 'true'::jsonb;
+  end if;
+  if v_first then
+    -- one page, no cursor: the intents a sweep can act on first, then the running ones
+    if v_ws is null then
+      select coalesce(array_agg(u.k order by u.ord, u.k collate "C"), '{}') into v_keys from (
+        select k, ord from (
+          (select i.logical_key as k, 0 as ord from public.foundation_job_intents i
+            where i.settlement is null and (i.job_id is null or i.held_code is not null or i.fail_code is not null or i.cancel_requested or i.candidate_digest is not null)
+            order by i.logical_key collate "C" limit v_limit)
+          union all
+          (select i.logical_key, 1 from public.foundation_job_intents i
+            where i.settlement is null and not (i.job_id is null or i.held_code is not null or i.fail_code is not null or i.cancel_requested or i.candidate_digest is not null)
+            order by i.logical_key collate "C" limit v_limit)
+        ) both_parts order by ord, k collate "C" limit v_limit) u;
+    else
+      select coalesce(array_agg(u.k order by u.ord, u.k collate "C"), '{}') into v_keys from (
+        select k, ord from (
+          (select i.logical_key as k, 0 as ord from public.foundation_job_intents i
+            where i.settlement is null and i.workspace_key = v_ws and (i.job_id is null or i.held_code is not null or i.fail_code is not null or i.cancel_requested or i.candidate_digest is not null)
+            order by i.logical_key collate "C" limit v_limit)
+          union all
+          (select i.logical_key, 1 from public.foundation_job_intents i
+            where i.settlement is null and i.workspace_key = v_ws and not (i.job_id is null or i.held_code is not null or i.fail_code is not null or i.cancel_requested or i.candidate_digest is not null)
+            order by i.logical_key collate "C" limit v_limit)
+        ) both_parts order by ord, k collate "C" limit v_limit) u;
+    end if;
+    return jsonb_build_object('keys', to_jsonb(v_keys), 'next', null);
+  end if;
+  -- keyset pagination: one extra row says whether there is a next page
+  if v_ws is null then
+    select coalesce(array_agg(s.k order by s.k collate "C"), '{}') into v_keys from (
+      select i.logical_key as k from public.foundation_job_intents i
+       where i.settlement is null and i.logical_key collate "C" > v_after collate "C"
+       order by i.logical_key collate "C" limit v_limit + 1) s;
+  else
+    select coalesce(array_agg(s.k order by s.k collate "C"), '{}') into v_keys from (
+      select i.logical_key as k from public.foundation_job_intents i
+       where i.settlement is null and i.workspace_key = v_ws and i.logical_key collate "C" > v_after collate "C"
+       order by i.logical_key collate "C" limit v_limit + 1) s;
+  end if;
+  if cardinality(v_keys) > v_limit then
+    v_keys := v_keys[1:v_limit];
+    v_next := v_keys[v_limit];
+  end if;
+  return jsonb_build_object('keys', to_jsonb(v_keys), 'next', to_jsonb(v_next));
+end;
+$$;
+
 -- ---- access -----------------------------------------------------------------------------------------------------
 
 alter table public.foundation_job_approvals enable row level security;
@@ -620,9 +693,11 @@ revoke all on function public.load_foundation_job_ledger_rows(jsonb) from public
 revoke all on function public.apply_foundation_job_ledger(jsonb, jsonb) from public, anon, authenticated, service_role;
 revoke all on function public.record_foundation_job_tombstone(text, text, text, text) from public, anon, authenticated, service_role;
 revoke all on function public.foundation_job_tombstoned(text, text) from public, anon, authenticated, service_role;
+revoke all on function public.list_foundation_job_open_intent_keys(jsonb) from public, anon, authenticated, service_role;
 grant execute on function public.load_foundation_job_ledger_rows(jsonb) to service_role;
 grant execute on function public.apply_foundation_job_ledger(jsonb, jsonb) to service_role;
 grant execute on function public.record_foundation_job_tombstone(text, text, text, text) to service_role;
 grant execute on function public.foundation_job_tombstoned(text, text) to service_role;
+grant execute on function public.list_foundation_job_open_intent_keys(jsonb) to service_role;
 
 commit;

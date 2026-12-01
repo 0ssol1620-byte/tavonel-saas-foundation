@@ -83,6 +83,9 @@ export const sqlRpc = (db: Sql): LedgerRpc & TombstoneRpc => ({
   async exists(kind, refHash) {
     return (await db.query<{ r: boolean }>("select public.foundation_job_tombstoned($1, $2) as r", [kind, refHash])).rows[0]!.r;
   },
+  async openIntentKeys(query) {
+    return (await db.query<{ r: { keys: string[]; next: string | null } }>("select public.list_foundation_job_open_intent_keys($1::jsonb) as r", [JSON.stringify(query)])).rows[0]!.r;
+  },
 });
 export const pgliteRpc = (db: PGlite) => sqlRpc(db);
 
@@ -212,7 +215,7 @@ const deterministicRandom = (tag: string) => { let n = 0; return (size: number) 
 
 export type WorldLedger = { ledger: LedgerPort; snapshot: () => Promise<LedgerState> };
 export type World = Awaited<ReturnType<typeof makeWorld>>;
-export async function makeWorld(wl: WorldLedger, options: { cap?: number; quote?: number; docs?: string[]; nowMs?: number; tag?: string } = {}) {
+export async function makeWorld(wl: WorldLedger, options: { cap?: number; quote?: number; docs?: string[]; nowMs?: number; tag?: string; workspace?: string } = {}) {
   const store = new FakeStore();
   const authority = new FakeAuthority();
   const ledger = wl.ledger;
@@ -220,7 +223,7 @@ export async function makeWorld(wl: WorldLedger, options: { cap?: number; quote?
   const documentIds = options.docs ?? [doc(1), doc(2)];
   const nowMs = options.nowMs ?? 1_000_000;
   const clock = { nowMs };
-  const planInput = { planDigest: `sha256:${"a".repeat(64)}`, quotedUnits: quote, destination: "world:cand-1", workspaceKey: WS, documentIds, state: "AWAITING_APPROVAL" };
+  const planInput = { planDigest: `sha256:${"a".repeat(64)}`, quotedUnits: quote, destination: "world:cand-1", workspaceKey: options.workspace ?? WS, documentIds, state: "AWAITING_APPROVAL" };
   const decision = { granted: true, costCapUnits: options.cap ?? 60, ttlMs: 600_000 };
   const bound = bindApproval({ plan: planInput, session: { actorUserId: ACTOR, policyEpoch: 7, nowMs }, decision });
   if (!bound.ok) throw new Error(bound.code);
