@@ -18,6 +18,7 @@ import { recordServerFunnel } from "@/lib/funnel-events";
 import { DOCUMENT_ID_PATTERN } from "@/lib/immutable-keys";
 import { checkTrialCompileCapacity } from "@/lib/self-service-trial";
 import { assertFoundationIntakeCompileSet } from "@/lib/compute-reservation";
+import { compileLedgerEnforced } from "@/lib/compile-job-run-ledger";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -41,6 +42,11 @@ export async function POST(request: Request) {
   }
   const auth = await authorizeFoundationRequest(request, "collections:compile", "observer");
   if (!auth.ok) return NextResponse.json({ code: auth.code }, { status: auth.status, headers: HEADERS });
+  // W35-08c: a job created here is unknown to the job ledger, so it has no cap and no charge. With the ledger enforced the only way
+  // to create a compile job is an approved plan (which also covers the agent-MCP executor that dispatches to this route).
+  if (compileLedgerEnforced()) {
+    return NextResponse.json({ code: "COMPILE_JOB_APPROVED_PLAN_REQUIRED" }, { status: 409, headers: HEADERS });
+  }
 
   const parsed = await readBoundedJson(request, 4_096);
   if (!parsed.ok) return NextResponse.json(

@@ -355,7 +355,10 @@ export function createJobAuthority(deps: { ledger: LedgerPort; store: JobStorePo
         await ledger.transact((s) => {
           const row = s.intents[key]!;
           const owner = s.jobOwner[queued.value.jobId];
-          if (owner && owner !== key) { row.failCode = "COMPILE_JOB_DUPLICATE_SCOPE"; settle(s, key); return; }
+          // A row that existed before this call and has already left its first state is somebody else's running job (a legacy
+          // enqueue over the same documents): binding it would report a job that runs outside the ledger as this one.
+          const foreign = owner ? owner !== key : !queued.value.created && queued.value.state !== "preflight";
+          if (foreign) { row.failCode = "COMPILE_JOB_DUPLICATE_SCOPE"; settle(s, key); return; }
           s.jobOwner[queued.value.jobId] = key;
           row.jobId = queued.value.jobId;
           row.step = "enqueued";
@@ -539,6 +542,8 @@ export function createJobAuthority(deps: { ledger: LedgerPort; store: JobStorePo
         // An open unit on a settled job can only be a leftover of an older build: it is not charged here, nothing changes.
         if (row.settlement) return { won: false as const, unit: current, code: "JOB_SETTLED" };
         const outcome: UnitRecord["outcome"] = row.cancelRequested ? "discarded_cancelled" : row.heldCode || row.failCode ? "discarded_held" : asObserved;
+        // A unit that did work costs units. Accepting one at zero would let the next honest completion be answered "already closed" and the job finish free.
+        if (outcome === "accepted" && input.actualUnits === 0) return { won: false as const, unit: current, code: "ZERO_UNITS_NOT_ACCEPTABLE" };
         const code = outcome === "accepted" ? "OK" : outcome === "discarded_cancelled" ? "JOB_CANCELLED" : outcome === "discarded_held" ? (row.heldCode ?? row.failCode ?? "JOB_NOT_RUNNING")
           : outcome === "overrun" ? "COST_CAP_EXCEEDED" : "COMPILE_SOURCE_AUTHORITY_REVOKED";
         row.units[input.unitId] = { maxUnits: current.maxUnits, actualUnits: input.actualUnits, outcome, code };
@@ -571,6 +576,36 @@ export function createJobAuthority(deps: { ledger: LedgerPort; store: JobStorePo
       return { ok: result.code === "OK", code: result.code };
     },
 
+    /**
+     * Housekeeping for money nobody will ever settle: a reservation whose creation died before the job existed, a stopped job
+     * nobody read the status of, a unit left open on a job the store already ended. Idempotent, audit-logged, and it never
+     * touches a running job. `keys` lets a ledger that cannot enumerate (the SQL port) be fed the keys to look at.
+     */
+    async sweepOrphans(input: { nowMs?: number; graceMs?: number; keys?: readonly string[]; limit?: number } = {}): Promise<SweepResult> {
+      const at = input.nowMs ?? now();
+      const grace = input.graceMs ?? SWEEP_GRACE_MS;
+      const limit = Math.min(Math.max(1, Math.trunc(input.limit ?? 100) || 1), 500);
+      let keys: string[];
+      if (input.keys) keys = [...input.keys];
+      else {
+        try { keys = await ledger.transact((s) => Object.values(s.intents).filter((intent) => !intent.settlement).map((intent) => intent.logicalKey)); }
+        catch { return { ok: false, code: "SWEEP_ENUMERATION_UNSUPPORTED", actions: [], skipped: 0 }; }
+      }
+      const actions: SweepAction[] = [];
+      let skipped = 0;
+      for (const key of keys.slice(0, limit)) {
+        try {
+          const done = await sweepOne(key, at, grace);
+          if (done === "skipped") skipped += 1;
+          else if (done) {
+            actions.push(done);
+            console.log(JSON.stringify({ event: "compile_ledger_sweep", action: done.action, jobId: done.jobId, logicalKey: key.slice(0, 12), units: done.units }));
+          }
+        } catch { skipped += 1; }
+      }
+      return { ok: true, code: "OK", actions, skipped };
+    },
+
     /** What a worker needs to know before it runs a job: is the job the ledger's, and where is it. Learns the store's outcome first. */
     async jobPhase(jobId: string): Promise<{ phase: "unknown" | "open" | "candidate" | "stopped" | "unavailable"; candidateDigest: string | null }> {
       const key = typeof jobId === "string" ? await ledger.transact((s) => { const owner: unknown = s.jobOwner[jobId]; return typeof owner === "string" ? owner : undefined; }) : undefined;
@@ -587,6 +622,48 @@ export function createJobAuthority(deps: { ledger: LedgerPort; store: JobStorePo
       return { phase: "open", candidateDigest: null };
     },
   };
+
+  async function sweepOne(key: string, at: number, grace: number): Promise<SweepAction | "skipped" | null> {
+    const intent = await ledger.transact((s) => s.intents[key]);
+    if (!intent || intent.settlement) return null;
+    const abandoned = at > intent.binding.expiresAtMs + grace;
+    if (!intent.jobId) {
+      // Never became a job. Whoever would have retried had the whole approval window plus the grace to do it.
+      if (!abandoned) return null;
+      const released = await ledger.transact((s) => {
+        const row = s.intents[key]!;
+        if (row.jobId || row.settlement || row.candidateDigest !== null || openUnits(row).length > 0) return null;
+        if (!row.heldCode && !row.failCode && !row.cancelRequested) row.failCode = "RESERVATION_ORPHANED";
+        const settled = settle(s, key);
+        return settled ? settled.releasedUnits : null;
+      });
+      return released === null ? null : { key, jobId: null, action: "released_orphan_reservation", units: released };
+    }
+    const known = await reconcile(key);
+    if (!known.ok) return "skipped";
+    const row = known.intent;
+    if (!(row.heldCode || row.failCode || row.cancelRequested || row.candidateDigest !== null)) return null; // still running: not ours to touch
+    if (openUnits(row).length === 0) {
+      const units = await ledger.transact((s) => { const settled = settle(s, key); return settled ? settled.releasedUnits : null; });
+      return units === null ? null : { key, jobId: intent.jobId, action: "settled_stopped_job", units };
+    }
+    // An open unit on a job that already ended: a completion may still be on its way until the grace has passed.
+    if (!abandoned) return null;
+    const closed = await ledger.transact((s) => {
+      const target = s.intents[key]!;
+      if (target.settlement || !(target.heldCode || target.failCode || target.cancelRequested)) return null;
+      for (const [id, unit] of Object.entries(target.units)) {
+        if (unit.outcome !== "open") continue;
+        const outcome: UnitRecord["outcome"] = target.cancelRequested ? "discarded_cancelled" : "discarded_held";
+        target.units[id] = { maxUnits: unit.maxUnits, actualUnits: 0, outcome, code: target.cancelRequested ? "JOB_CANCELLED" : (target.heldCode ?? target.failCode ?? "JOB_NOT_RUNNING") };
+        push(s, key, "incur", 0, `unit:${id}`);
+      }
+      return true;
+    });
+    // Settled in a transaction of its own, as completeUnit does: the SQL ledger refuses an incur entry written in the transaction that settles.
+    if (closed) await ledger.transact((s) => settle(s, key));
+    return closed ? { key, jobId: intent.jobId, action: "closed_leftover_unit", units: 0 } : null;
+  }
 
   async function finishJob(input: { jobId: string; candidateDigest: string; reviewRequired: boolean }, writeStore: boolean): Promise<JobEnvelope> {
     {
@@ -638,3 +715,8 @@ export function createJobAuthority(deps: { ledger: LedgerPort; store: JobStorePo
 }
 
 export type JobAuthority = ReturnType<typeof createJobAuthority>;
+
+/** W35-08c: how long after an approval expired an unfinished creation or a stopped job's open unit counts as abandoned. */
+export const SWEEP_GRACE_MS = 30 * 60_000;
+export type SweepAction = { key: string; jobId: string | null; action: "released_orphan_reservation" | "settled_stopped_job" | "closed_leftover_unit"; units: number };
+export type SweepResult = { ok: boolean; code: string; actions: SweepAction[]; skipped: number };

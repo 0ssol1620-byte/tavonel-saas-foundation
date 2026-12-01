@@ -20,7 +20,7 @@ import { readR2SignerEnv } from "./r2-synthetic-canary";
 import { alertCompileJobTurn } from "./operations-alert-triggers";
 import { authorizeCompileJobSourceAccess, classifyCompileJobSources, compileJobAuthorityEnabled } from "./compile-job-authority";
 import { CORE_CLIENT_TIMEOUT_MS, WORKER_MAX_DURATION_MS } from "./execution-budget";
-import { type RunGate, closeRunUnit, compileLedgerEnforced, compileRunLedgerConfigured, openRunUnit, recordRunCandidate, settleStoppedRun } from "./compile-job-run-ledger";
+import { type RunGate, UNBOUND_JOB_FAIL_MS, closeRunUnit, compileLedgerMode, isTransientLedgerCode, openRunUnit, preflightRun, recordRunCandidate, settleStoppedRun, sweepRunLedger } from "./compile-job-run-ledger";
 
 /*
   The half of the compile that no longer needs a browser.
@@ -258,10 +258,13 @@ async function advanceCompileJobTurn(job: CompileJob, deadlineAt: number): Promi
   // The failed state is written first and paged only when the store says this turn changed it:
   // a refused write pages nothing, and a redelivered turn of an already failed job pages again never.
   const settleFailed = async (input: Parameters<typeof advanceCompileJob>[0] & { errorCode: string }, documentsReady: number, blocked: CompileBlocker[]): Promise<CompileJobTurn> => {
-    // A compile that produced nothing is charged nothing; the ledger learns the failure and releases what it reserved.
-    await closeRunUnit(gate, { refused: true });
     const written = await advanceCompileJob(input);
-    await settleStoppedRun(gate);
+    // A compile that produced nothing is charged nothing. The ledger is told only once the STORE holds the failure: closing the
+    // unit first and then failing to write left a unit closed at zero, and the next tick's successful compile was delivered free.
+    if (gate.mode === "ledger" && written.ok) {
+      await closeRunUnit(gate, { refused: true });
+      await settleStoppedRun(gate);
+    }
     return { ...rest("failed", "failed", documentsReady, blocked), errorCode: input.errorCode,
       ...(written.ok && written.value.changed ? { deadLettered: true as const } : {}) };
   };
@@ -283,6 +286,22 @@ async function advanceCompileJobTurn(job: CompileJob, deadlineAt: number): Promi
     }
     return rest("waiting", job.state, job.documentsReady, job.blocked, true);
   };
+  /*
+    W35-08c. With the ledger mode on, ask it BEFORE anything is read, listed or leased: a job it does not know is refused (it
+    may be a creation that died between the enqueue and the bind: the client's retry binds it, and until then it must not
+    run uncapped), a ledger that cannot be read costs this job its turn, a stopped job is left alone. Mode off: no await at all.
+  */
+  if (compileLedgerMode() !== "off") {
+    const stop = await preflightRun(job);
+    if (stop) {
+      if (stop.unbound) {
+        if (Date.now() - Date.parse(job.createdAt) > UNBOUND_JOB_FAIL_MS) return settleAuthorityFailure("LEDGER_JOB_UNBOUND");
+        // Not failed yet: touch the row so it goes to the back of the queue and cannot starve the jobs behind it.
+        await advanceCompileJob({ workspaceKey: job.workspaceKey, jobId: job.jobId, state: job.state, documentsReady: job.documentsReady });
+      }
+      return rest(stop.retryable ? "waiting" : "skipped", job.state, job.documentsReady, job.blocked, stop.retryable);
+    }
+  }
   if (compileJobAuthorityEnabled()) {
     if (!job.createdByUserId || !job.authorizationRevision) {
       return settleAuthorityFailure("COMPILE_SOURCE_AUTHORITY_MISSING");
@@ -392,11 +411,6 @@ async function advanceCompileJobTurn(job: CompileJob, deadlineAt: number): Promi
   if (deadlineAt - Date.now() < CORE_CLIENT_TIMEOUT_MS) {
     return { ...rest("skipped", job.state, classified.ready.length, classified.blocked), outOfTime: true };
   }
-  // Mode on and nowhere to report: run nothing. A money cap that silently does not apply is worse than a job that waits.
-  if (compileLedgerEnforced() && !compileRunLedgerConfigured()) {
-    console.error("compile ledger mode is enforce but no job authority is configured: the worker runs no compile", { jobId: job.jobId });
-    return rest("skipped", job.state, classified.ready.length, classified.blocked);
-  }
   const leased = await claimCompileJobLease({
     job,
     documentsReady: classified.ready.length,
@@ -498,15 +512,23 @@ async function advanceCompileJobTurn(job: CompileJob, deadlineAt: number): Promi
   */
   if (gate.mode === "ledger") {
     const documents = Array.isArray(run.payload.sourceDocuments) ? run.payload.sourceDocuments.length : classified.ready.length;
+    // A compile that read nothing is not a success, and the ledger would not accept a unit at zero.
+    if (documents < 1) {
+      return settleFailed({ workspaceKey: job.workspaceKey, jobId: job.jobId, state: "failed", errorCode: "LEDGER_ZERO_DOCUMENTS_COMPILED", blocked: classified.blocked },
+        classified.ready.length, classified.blocked);
+    }
     const closed = await closeRunUnit(gate, { documents });
-    if (!closed.accepted) return rest("skipped", "structuring", classified.ready.length, classified.blocked);
+    if (!closed.accepted) {
+      const retryable = isTransientLedgerCode(closed.code);
+      return rest(retryable ? "waiting" : "skipped", "structuring", classified.ready.length, classified.blocked, retryable);
+    }
     const recorded = await recordRunCandidate(gate, run.payload.manifestDigest);
     if (!recorded.ok) {
       if (recorded.code === "LEDGER_CANDIDATE_DIGEST_INVALID") {
         return settleFailed({ workspaceKey: job.workspaceKey, jobId: job.jobId, state: "failed", errorCode: recorded.code, blocked: classified.blocked },
           classified.ready.length, classified.blocked);
       }
-      const retryable = recorded.code === "AUTHORITY_UNAVAILABLE";
+      const retryable = isTransientLedgerCode(recorded.code);
       return rest(retryable ? "waiting" : "skipped", "structuring", classified.ready.length, classified.blocked, retryable);
     }
   }
@@ -587,7 +609,16 @@ export async function runCompileJobBatch(
   let attempted = 0;
   // The turn bound is what it was before the window widened: at most two per unit of work.
   for (const job of interleaveByWorkspace(open.value).slice(0, workLimit * 2)) {
-    const turn = await runCompileJobTurn(job, deadlineAt);
+    let turn: CompileJobTurn;
+    try {
+      turn = await runCompileJobTurn(job, deadlineAt);
+    } catch (error) {
+      // With the ledger mode off a throw leaves the batch exactly as it always did. With it on, one job (a ledger that cannot be
+      // reached, say) costs that job its turn and nothing else: the rest of the batch and the cron's other work still run.
+      if (compileLedgerMode() === "off") throw error;
+      console.error(JSON.stringify({ event: "compile_turn_failed", jobId: job.jobId, message: error instanceof Error ? error.message.slice(0, 120) : "unknown" }));
+      turn = { jobId: job.jobId, state: job.state, note: "waiting", documentsReady: job.documentsReady, blocked: job.blocked, retryable: true };
+    }
     turns.push(turn);
     if (turn.outOfTime) break;
     // A job waiting on the customer's blocker decision is not work (D0, 2026-11-08). The store
@@ -596,6 +627,8 @@ export async function runCompileJobBatch(
     attempted += 1;
     if (attempted >= workLimit) break;
   }
+  // Orphaned reservations and unread stopped jobs are released here, enforce only, at most once per interval (never throws).
+  if (compileLedgerMode() === "enforce") await sweepRunLedger();
   return turns;
 }
 

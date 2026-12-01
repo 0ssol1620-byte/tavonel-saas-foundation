@@ -1,8 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { type ApprovalBinding, type ApprovalRecord, OPERATION_APPROVAL_SCHEMA, bindApproval, issueApproval, scopeDigestOf, verifyApprovalUse } from "./compile-job-approval";
 import {
   type AuthorityPort, type AuthorityPhase, type CreateJobRequest, type JobStorePort, type LedgerPort, type LedgerState,
-  MAX_REJECTED_PINS_PER_PRINCIPAL, createJobAuthority, createMemoryLedger, defaultJobStorePort, storeApproval,
+  MAX_REJECTED_PINS_PER_PRINCIPAL, SWEEP_GRACE_MS, createJobAuthority, createMemoryLedger, defaultJobStorePort, storeApproval,
 } from "./compile-job-v35";
 import { checkLedgerInvariants } from "./compile-job-v35-invariants";
 import { checkEventStream } from "./compile-job-v35-state";
@@ -1636,5 +1636,176 @@ describe("W35-08c: jobPhase and recordCandidate (the legacy worker keeps writing
     expect((await a.completeJob({ jobId, candidateDigest: DIGEST_OK, reviewRequired: false })).code).toBe("OK");
     expect(storeEvents(w)).toBeGreaterThan(events);
     expect(w.store.jobs.get(jobId)!.state).toBe("ready");
+  });
+});
+
+describe("W35-08c review D2: a unit is never accepted at zero units, and a stopped job's unit closes at zero as a discard", () => {
+  it("completeUnit at 0 on a running job is refused: the unit stays open and nothing is charged (the compile is charged when it really finishes)", async () => {
+    const { w, a, jobId } = await runningJob({ quote: 40, cap: 60 });
+    await a.beginUnit({ jobId, unitId: "u0", maxUnits: 10 });
+    expect(await a.completeUnit({ jobId, unitId: "u0", actualUnits: 0 })).toEqual({ accepted: false, code: "ZERO_UNITS_NOT_ACCEPTABLE" });
+    expect(onlyIntent(w).units.u0).toMatchObject({ outcome: "open", actualUnits: null });
+    expect(sumOf(w, "incur")).toBe(0);
+    expect(await a.completeUnit({ jobId, unitId: "u0", actualUnits: 10 })).toEqual({ accepted: true, code: "OK" });
+    expect(onlyIntent(w).units.u0).toMatchObject({ outcome: "accepted", actualUnits: 10 });
+    expect(checkLedgerInvariants(w.ledger.snapshot())).toEqual([]);
+  });
+
+  it("after the store failed the job (legacy failure) the unit closes at 0 as a discard, never as an accepted unit, and the job settles", async () => {
+    const { w, a, jobId } = await runningJob({ quote: 40, cap: 60 });
+    await a.beginUnit({ jobId, unitId: "u0", maxUnits: 10 });
+    w.store.forceFail(jobId, "COMPILE_FAILED_LEGACY");
+    expect(await a.completeUnit({ jobId, unitId: "u0", actualUnits: 0 })).toEqual({ accepted: false, code: "COMPILE_FAILED_LEGACY" });
+    expect(onlyIntent(w).units.u0).toMatchObject({ outcome: "discarded_held", actualUnits: 0 });
+    expect(onlyIntent(w).settlement).toMatchObject({ incurredUnits: 0, releasedUnits: 40 });
+    expect(checkLedgerInvariants(w.ledger.snapshot())).toEqual([]);
+  });
+
+  it("after a cancel the unit closes at 0 as a cancelled discard", async () => {
+    const { w, a, jobId } = await runningJob({ quote: 40, cap: 60 });
+    await a.beginUnit({ jobId, unitId: "u0", maxUnits: 10 });
+    await a.cancelJob({ principal: ACTOR, jobId });
+    expect(await a.completeUnit({ jobId, unitId: "u0", actualUnits: 0 })).toEqual({ accepted: false, code: "JOB_CANCELLED" });
+    expect(onlyIntent(w).units.u0).toMatchObject({ outcome: "discarded_cancelled", actualUnits: 0 });
+    expect(onlyIntent(w).settlement).toMatchObject({ incurredUnits: 0, releasedUnits: 40 });
+  });
+});
+
+describe("W35-08c review D1: a job binds only a store row that is still its own (unadvanced), and a creation that died between enqueue and bind resumes", () => {
+  const diesAfterEnqueue = (w: World, crasher = new Crasher()): JobStorePort => {
+    const inner = w.store.port(crasher);
+    return { ...inner, enqueue: async (input) => { await inner.enqueue(input); throw new SimulatedCrash("after enqueue"); } };
+  };
+  const controllerOver = (w: World, store: JobStorePort) => createJobAuthority({ ledger: w.ledger, store, authority: w.authority.port(new Crasher()), now: () => w.clock.nowMs });
+
+  it("dies after enqueue, before the bind: the retry binds the SAME job once, one reserve, the job is bound exactly once", async () => {
+    const w = await ready(makeWorld());
+    await expect(controllerOver(w, diesAfterEnqueue(w)).createJobFromApprovedPlan(w.request())).rejects.toThrow("after enqueue");
+    expect(w.store.jobs.size).toBe(1);
+    expect(Object.keys(w.ledger.snapshot().jobOwner)).toHaveLength(0);
+    expect(onlyIntent(w)).toMatchObject({ step: "reserved", jobId: null });
+    const retried = await w.make().createJobFromApprovedPlan(w.request());
+    expect(retried).toMatchObject({ code: "OK", state: "QUEUED" });
+    expect(Object.keys(w.ledger.snapshot().jobOwner)).toEqual([retried.job_id]);
+    expect(w.store.jobs.size).toBe(1);
+    expect(charges(w.ledger.snapshot(), "reserve")).toHaveLength(1);
+    expect(checkLedgerInvariants(w.ledger.snapshot())).toEqual([]);
+  });
+
+  it("a row somebody else already moved on (a legacy job over the same documents, past its first state) is not bound: refused, the reservation is released", async () => {
+    const w = await ready(makeWorld());
+    const legacy = w.store.port(new Crasher());
+    const queued = await legacy.enqueue({ workspaceKey: WS, createdByUserId: ACTOR, authorizationRevision: 3, connectorViewerEnabled: false, documentIds: w.documentIds });
+    expect(queued.ok).toBe(true);
+    const legacyId = (queued as { value: { jobId: string } }).value.jobId;
+    await legacy.advance({ workspaceKey: WS, jobId: legacyId, state: "reading" });
+    const result = await w.make().createJobFromApprovedPlan(w.request());
+    expect(result).toMatchObject({ state: "FAILED", code: "COMPILE_JOB_DUPLICATE_SCOPE" });
+    expect(Object.keys(w.ledger.snapshot().jobOwner)).toHaveLength(0);
+    expect(onlyIntent(w).settlement).toMatchObject({ acceptedUnits: 40, incurredUnits: 0, releasedUnits: 40 });
+    expect(w.store.jobs.get(legacyId)!.state).toBe("reading");
+    expect(checkLedgerInvariants(w.ledger.snapshot())).toEqual([]);
+  });
+
+  it("a legacy row that is still in its first state (enqueued, not advanced) is the same row a crashed creation left: it is bound", async () => {
+    const w = await ready(makeWorld());
+    await w.store.port(new Crasher()).enqueue({ workspaceKey: WS, createdByUserId: ACTOR, authorizationRevision: 3, connectorViewerEnabled: false, documentIds: w.documentIds });
+    expect(await w.make().createJobFromApprovedPlan(w.request())).toMatchObject({ code: "OK", state: "QUEUED" });
+    expect(w.store.jobs.size).toBe(1);
+  });
+});
+
+describe("W35-08c review D1/D6: the sweeper releases orphaned reservations and settles stopped jobs nobody read, audit-logged", () => {
+  const afterGrace = (w: World, extra = 1) => w.binding.expiresAtMs + SWEEP_GRACE_MS + extra;
+  const dies = (w: World): JobStorePort => { const inner = w.store.port(new Crasher()); return { ...inner, enqueue: async () => { throw new SimulatedCrash("before enqueue"); } }; };
+  const orphan = async () => {
+    const w = await ready(makeWorld());
+    await expect(createJobAuthority({ ledger: w.ledger, store: dies(w), authority: w.authority.port(new Crasher()), now: () => w.clock.nowMs }).createJobFromApprovedPlan(w.request())).rejects.toThrow("before enqueue");
+    expect(onlyIntent(w)).toMatchObject({ step: "reserved", jobId: null, settlement: null });
+    return w;
+  };
+
+  it("an orphaned reservation (the creation died before the job existed and nobody retried) is released after the grace, once, with an audit line", async () => {
+    const w = await orphan();
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    expect(await w.make().sweepOrphans({ nowMs: afterGrace(w, -2) })).toMatchObject({ ok: true, actions: [] });
+    expect(onlyIntent(w).settlement).toBeNull();
+    const swept = await w.make().sweepOrphans({ nowMs: afterGrace(w) });
+    expect(swept).toMatchObject({ ok: true, code: "OK", actions: [{ action: "released_orphan_reservation", units: 40, jobId: null }] });
+    expect(onlyIntent(w)).toMatchObject({ failCode: "RESERVATION_ORPHANED", settlement: { acceptedUnits: 40, incurredUnits: 0, releasedUnits: 40 } });
+    expect(checkLedgerInvariants(w.ledger.snapshot())).toEqual([]);
+    expect((await w.make().sweepOrphans({ nowMs: afterGrace(w, 5) })).actions).toEqual([]);
+    const audit = log.mock.calls.map((call) => String(call[0])).filter((line) => line.includes("compile_ledger_sweep"));
+    expect(audit).toHaveLength(1);
+    expect(JSON.parse(audit[0]!)).toMatchObject({ event: "compile_ledger_sweep", action: "released_orphan_reservation", units: 40 });
+    expect(audit[0]).not.toContain(w.token);
+    log.mockRestore();
+    // the client retrying afterwards sees the outcome and does not enqueue anything
+    const enqueued = w.store.enqueueCalls;
+    expect(await w.make().createJobFromApprovedPlan(w.request())).toMatchObject({ state: "FAILED", code: "RESERVATION_ORPHANED" });
+    expect(w.store.enqueueCalls).toBe(enqueued);
+  });
+
+  it("a stopped job nobody ever polled (cancelled by the legacy route) is settled by the sweep", async () => {
+    const { w, a, jobId } = await runningJob({ quote: 40, cap: 60 });
+    w.store.forceCancel(jobId);
+    expect(onlyIntent(w).settlement).toBeNull();
+    const swept = await a.sweepOrphans({ nowMs: afterGrace(w) });
+    expect(swept.actions).toMatchObject([{ action: "settled_stopped_job", jobId }]);
+    expect(onlyIntent(w)).toMatchObject({ cancelRequested: true, settlement: { releasedUnits: 40, incurredUnits: 0 } });
+  });
+
+  it("a unit left open on a job the store already ended (the worker died between the failed write and the close) is closed at zero as a discard, then the job settles", async () => {
+    const { w, a, jobId } = await runningJob({ quote: 40, cap: 60 });
+    await a.beginUnit({ jobId, unitId: "u0", maxUnits: 10 });
+    w.store.forceFail(jobId, "CORE_V2_TIMEOUT");
+    expect((await a.sweepOrphans({ nowMs: w.binding.expiresAtMs + 1 })).actions).toEqual([]); // inside the grace a late completion may still be on its way
+    const swept = await a.sweepOrphans({ nowMs: afterGrace(w) });
+    expect(swept.actions).toMatchObject([{ action: "closed_leftover_unit", jobId, units: 0 }]);
+    expect(onlyIntent(w).units.u0).toMatchObject({ outcome: "discarded_held", actualUnits: 0 });
+    expect(onlyIntent(w).settlement).toMatchObject({ incurredUnits: 0, releasedUnits: 40 });
+    expect(checkLedgerInvariants(w.ledger.snapshot())).toEqual([]);
+  });
+
+  it("never touches a running job (even far in the future), a settled job, or a candidate", async () => {
+    const running = await runningJob({ quote: 40, cap: 60 });
+    await running.a.beginUnit({ jobId: running.jobId, unitId: "u0", maxUnits: 10 });
+    const before = frozen(running.w);
+    expect((await running.a.sweepOrphans({ nowMs: afterGrace(running.w, 10_000_000) })).actions).toEqual([]);
+    expect(frozen(running.w)).toBe(before);
+
+    // a running job with no unit in flight (the first unit done, the next not begun) is still running: it is not settled early
+    const between = await jobWithOneUnitDone();
+    const midway = frozen(between.w);
+    expect((await between.a.sweepOrphans({ nowMs: afterGrace(between.w, 10_000_000) })).actions).toEqual([]);
+    expect(frozen(between.w)).toBe(midway);
+
+    const done = await jobWithOneUnitDone();
+    await done.a.recordCandidate({ jobId: done.jobId, candidateDigest: DIGEST_OK });
+    const settled = frozen(done.w);
+    expect((await done.a.sweepOrphans({ nowMs: afterGrace(done.w) })).actions).toEqual([]);
+    expect(frozen(done.w)).toBe(settled);
+  });
+
+  it("a job whose sweep throws (the store throws, not just refuses) is skipped; the sweep itself does not throw", async () => {
+    const { w, a, jobId } = await runningJob({ quote: 40, cap: 60 });
+    w.store.forceCancel(jobId);
+    const key = onlyIntent(w).logicalKey;
+    const inner = w.store.port(new Crasher());
+    const throwing = createJobAuthority({ ledger: w.ledger, store: { ...inner, read: async () => { throw new Error("connection lost"); } }, authority: w.authority.port(new Crasher()) });
+    expect(await throwing.sweepOrphans({ nowMs: afterGrace(w), keys: [key] })).toEqual({ ok: true, code: "OK", actions: [], skipped: 1 });
+    expect((await a.sweepOrphans({ nowMs: afterGrace(w), keys: [key] })).actions).toMatchObject([{ action: "settled_stopped_job" }]);
+  });
+
+  it("a store that cannot be read skips that job without a throw; an unknown key is ignored; a ledger that cannot enumerate says so", async () => {
+    const { w, a, jobId } = await runningJob({ quote: 40, cap: 60 });
+    w.store.forceCancel(jobId);
+    w.store.failRead = true;
+    const skipped = await a.sweepOrphans({ nowMs: afterGrace(w) });
+    expect(skipped).toMatchObject({ ok: true, actions: [], skipped: 1 });
+    w.store.failRead = false;
+    expect((await a.sweepOrphans({ nowMs: afterGrace(w), keys: ["not-a-key"] })).actions).toEqual([]);
+    const blind = createJobAuthority({ ledger: { transact: async () => { throw new Error("enumerating intents is not possible on a point-lookup ledger"); } }, store: w.store.port(new Crasher()), authority: w.authority.port(new Crasher()) });
+    expect(await blind.sweepOrphans({ nowMs: 1 })).toEqual({ ok: false, code: "SWEEP_ENUMERATION_UNSUPPORTED", actions: [], skipped: 0 });
   });
 });

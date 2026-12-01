@@ -7,9 +7,10 @@ import type { runCollectionCompile } from "./collection-compile-run";
 
   `compile-job-worker-base.fixture.ts` is the original file (git a50898c9, unchanged since the pin). Both workers run, one
   after the other, the same recorded scenarios against the same mocked outside world, and every call each makes to that
-  world, in order and with its arguments, plus the turn it returns, must be identical. Three modes of the new worker are
-  compared with the original: the mode unset and nothing configured; the mode unset with a ledger configured (it must
-  never be touched); and the mode on, a ledger configured, and a job the ledger does not know (only `jobPhase` may be asked).
+  world, in order and with its arguments, plus the turn it returns, must be identical. Four modes of the new worker are
+  compared with the original: the mode unset and nothing configured; the mode unset or off with a ledger configured (it must
+  never be touched); and the mode shadow, a ledger configured, and a job the ledger does not know (only `jobPhase` may be asked).
+  Enforce is not compared here: it refuses a job the ledger does not know (W35-08c review D1), which is the point.
 */
 
 const log: Array<[string, unknown]> = [];
@@ -104,7 +105,8 @@ type Mode = { name: string; flag: string | undefined; configured: boolean };
 const MODES: Mode[] = [
   { name: "mode unset, nothing configured", flag: undefined, configured: false },
   { name: "mode unset, a ledger configured (never touched)", flag: undefined, configured: true },
-  { name: "mode on, a ledger configured, a job it does not know", flag: "enforce", configured: true },
+  { name: "mode explicitly off, a ledger configured (never touched)", flag: "off", configured: true },
+  { name: "mode shadow, a ledger configured, a job it does not know (only jobPhase is asked, the log says what enforce would do)", flag: "shadow", configured: true },
 ];
 
 const authorityCalls: string[] = [];
@@ -148,6 +150,7 @@ describe("the mode-off worker is the original worker, call for call", () => {
   for (const mode of MODES) {
     it(`${mode.name}: ${SCENARIOS.length} recorded scenarios produce the same turn and the same calls, in order`, async () => {
       const notes = new Set<string>();
+      const logged = vi.spyOn(console, "log").mockImplementation(() => undefined);
       for (const scenario of SCENARIOS) {
         if (mode.flag) vi.stubEnv(COMPILE_LEDGER_FLAG, mode.flag);
         configureCompileRunLedger(mode.configured ? { authority: spyAuthority as never, unitsPerDocument: 10 } : null);
@@ -159,8 +162,9 @@ describe("the mode-off worker is the original worker, call for call", () => {
         vi.unstubAllEnvs();
       }
       // the scenarios really reach different endings
+      logged.mockRestore();
       expect([...notes].sort()).toEqual(expect.arrayContaining(["blocked", "compiled", "failed", "skipped", "waiting"]));
-      if (mode.flag) expect(authorityCalls.every((call) => call.startsWith("jobPhase "))).toBe(true);
+      if (mode.flag === "shadow") expect(authorityCalls.every((call) => call.startsWith("jobPhase "))).toBe(true);
       else expect(authorityCalls).toEqual([]);
     });
   }

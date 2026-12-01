@@ -41,7 +41,7 @@ class MiniStore {
         const at = this.stamp();
         this.jobs.set(jobId, { jobId, workspaceKey: input.workspaceKey, createdByUserId: input.createdByUserId, authorizationRevision: input.authorizationRevision,
           documentIds: [...new Set(input.documentIds)], state: "preflight", collectionId: null, errorCode: null, blocked: [], blockedResolution: null,
-          documentsTotal: input.documentIds.length, documentsReady: 0, corpusId: null, batchIndex: null, batchCount: null, createdAt: at, updatedAt: at, settledAt: null } as CompileJob);
+          documentsTotal: input.documentIds.length, documentsReady: 0, corpusId: null, batchIndex: null, batchCount: null, createdAt: new Date().toISOString(), updatedAt: at, settledAt: null } as CompileJob);
         this.byKey.set(key, jobId);
         return { ok: true as const, value: { jobId, state: "preflight" as const, created: true } };
       },
@@ -109,6 +109,7 @@ const group = vi.fn();
 const countDeferrals = vi.fn(async (): Promise<CompileJobResult<number>> => ({ ok: true, value: 0 }));
 const recordDeferral = vi.fn(async (): Promise<CompileJobResult<{ recorded: true }>> => ({ ok: true, value: { recorded: true } }));
 const recordSizeLimit = vi.fn(async (): Promise<CompileJobResult<{ recorded: true }>> => ({ ok: true, value: { recorded: true } }));
+const readOpen = vi.fn(async (): Promise<CompileJobResult<CompileJob[]>> => ({ ok: true, value: [] }));
 
 vi.mock("./compile-job-store", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./compile-job-store")>();
@@ -116,7 +117,7 @@ vi.mock("./compile-job-store", async (importOriginal) => {
     ...actual,
     advanceCompileJob: (input: unknown) => advance(input),
     claimCompileJobLease: (input: { job: CompileJob }) => claimLease(input),
-    readOpenCompileJobs: async () => ({ ok: true, value: [] }),
+    readOpenCompileJobs: () => readOpen(),
     countCompileJobDeferrals: () => countDeferrals(),
     recordCompileJobDeferral: () => recordDeferral(),
     recordCompileJobSizeLimit: () => recordSizeLimit(),
@@ -138,7 +139,7 @@ vi.mock("./immutable-keys", async (importOriginal) => {
   return { ...actual, groupImmutableDocuments: (...args: unknown[]) => group(...args) };
 });
 
-const { runCompileJobTurn } = await import("./compile-job-worker");
+const { runCompileJobTurn, runCompileJobBatch } = await import("./compile-job-worker");
 const { configureCompileRunLedger, runUnitId } = await import("./compile-job-run-ledger");
 
 const ready = (id: string) => ({ documentId: id, versionKey: "a".repeat(32), sanitizedKey: `k/${id}/s.pdf`, sanitizedSize: 10, ocrJsonKey: `k/${id}/ocr.json`, ocrJsonSize: 10,
@@ -168,7 +169,7 @@ const sqlBackend: Backend | null = kit && sqlPort ? {
 } : null;
 const BACKENDS: Backend[] = sqlBackend ? [memoryBackend, sqlBackend] : [memoryBackend];
 
-async function makeWorld(backend: Backend, options: { quote?: number; cap?: number; unitsPerDocument?: number } = {}) {
+async function makeWorld(backend: Backend, options: { quote?: number; cap?: number; unitsPerDocument?: number; diesAfterEnqueue?: boolean } = {}) {
   const quote = options.quote ?? 20;
   const authority = new FakeAuthority();
   const { ledger, snapshot } = await backend.make();
@@ -179,12 +180,22 @@ async function makeWorld(backend: Backend, options: { quote?: number; cap?: numb
   const issued = issueApproval(bound.binding);
   await storeApproval(ledger, issued.record);
   const ctl = createJobAuthority({ ledger, store: mini.port(), authority: authority.port(), now: () => clock.nowMs });
-  const created = await ctl.createJobFromApprovedPlan({ principal: ACTOR, clientKey: "client-key-0000000001", approvalToken: issued.token, presented: bound.binding,
-    documentIds: DOCS, acceptedUnits: quote, authorizationRevision: 3, connectorViewerEnabled: false });
-  expect(created.code).toBe("OK");
-  const jobId = created.job_id!;
+  const request = { principal: ACTOR, clientKey: "client-key-0000000001", approvalToken: issued.token, presented: bound.binding,
+    documentIds: DOCS, acceptedUnits: quote, authorizationRevision: 3, connectorViewerEnabled: false };
+  let jobId: string;
+  if (options.diesAfterEnqueue) {
+    // the creation dies after the store row exists and before the ledger binds it
+    const inner = mini.port();
+    const dying = createJobAuthority({ ledger, store: { ...inner, enqueue: async (input) => { await inner.enqueue(input); throw new Error("process died after enqueue"); } }, authority: authority.port(), now: () => clock.nowMs });
+    await expect(dying.createJobFromApprovedPlan(request)).rejects.toThrow("process died after enqueue");
+    jobId = [...mini.jobs.keys()][0]!;
+  } else {
+    const created = await ctl.createJobFromApprovedPlan(request);
+    expect(created.code).toBe("OK");
+    jobId = created.job_id!;
+  }
   configureCompileRunLedger({ authority: ctl, unitsPerDocument: options.unitsPerDocument ?? 10 });
-  return { ctl, ledger, snapshot, authority, jobId, P: { principal: ACTOR, jobId }, turn: () => runCompileJobTurn(mini.row(jobId)) };
+  return { ctl, ledger, snapshot, authority, jobId, P: { principal: ACTOR, jobId }, turn: () => runCompileJobTurn(mini.row(jobId)), retryCreate: () => ctl.createJobFromApprovedPlan(request) };
 }
 type W = Awaited<ReturnType<typeof makeWorld>>;
 const intentOf = async (w: Pick<W, "snapshot">) => Object.values((await w.snapshot()).intents)[0]!;
@@ -196,6 +207,9 @@ beforeEach(() => {
   advance.mockClear(); claimLease.mockClear();
   runCompile.mockReset(); group.mockReset().mockReturnValue(DOCS.map(ready));
   countDeferrals.mockClear(); recordDeferral.mockClear(); recordSizeLimit.mockClear();
+  readOpen.mockReset().mockResolvedValue({ ok: true, value: [] });
+  listObjects.mockClear();
+  advance.mockReset().mockImplementation(async (input: unknown) => mini.advance(input as never));
   configureCompileRunLedger(null);
   vi.unstubAllEnvs();
 });
@@ -206,11 +220,11 @@ describe.each(BACKENDS)("the worker on the $name ledger", (backend) => {
   const world = (options: Parameters<typeof makeWorld>[1] = {}) => makeWorld(backend, options);
 
 describe("the mode: off by default, and byte-compatible when off", () => {
-  it("is named TAVONEL_COMPILE_LEDGER_MODE and only the exact value enforce turns it on", async () => {
+  it("is named TAVONEL_COMPILE_LEDGER_MODE, off by default, and only enforce (or a value nobody recognises) enforces", async () => {
     const { compileLedgerEnforced, COMPILE_LEDGER_FLAG } = await import("./compile-job-run-ledger");
     expect(COMPILE_LEDGER_FLAG).toBe(FLAG);
     expect(compileLedgerEnforced()).toBe(false);
-    for (const value of ["", "on", "true", "1", "ENFORCE", "enforced", " enforce"]) { vi.stubEnv(FLAG, value); expect(compileLedgerEnforced(), value).toBe(false); }
+    for (const value of ["", "off", "OFF", "shadow"]) { vi.stubEnv(FLAG, value); expect(compileLedgerEnforced(), value).toBe(false); }
     vi.stubEnv(FLAG, "enforce");
     expect(compileLedgerEnforced()).toBe(true);
   });
@@ -250,13 +264,17 @@ describe("the mode: off by default, and byte-compatible when off", () => {
     errors.mockRestore();
   });
 
-  it("flag on, a job the ledger does not know (a legacy job): the legacy path, no unit, no charge", async () => {
+  it("flag on, a job the ledger does not know (a legacy job): refused (see D1 below), no unit, no charge; shadow runs it", async () => {
     const w = await world();
     vi.stubEnv(FLAG, "enforce");
     const spy = vi.spyOn(w.ctl, "beginUnit");
     const legacy: CompileJob = { ...mini.row(w.jobId), jobId: "cjob-0000000000000000000000000000ffff" };
     mini.jobs.set(legacy.jobId, structuredClone(legacy));
     runCompile.mockResolvedValue(compiled());
+    expect((await runCompileJobTurn(legacy)).note).toBe("waiting");
+    expect(runCompile).not.toHaveBeenCalled();
+    vi.stubEnv(FLAG, "shadow");
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
     expect((await runCompileJobTurn(legacy)).note).toBe("compiled");
     expect(spy).not.toHaveBeenCalled();
     expect(runCompile).toHaveBeenCalledTimes(1);
@@ -390,7 +408,8 @@ describe("flag on: a ledger job is run as one unit, opened before the work and c
     runCompile.mockResolvedValue({ ok: false, status: 503, code: "CORE_V2_TIMEOUT", payload: {} });
     const turn = await w.turn();
     expect(turn).toMatchObject({ note: "failed", errorCode: "CORE_V2_TIMEOUT" });
-    expect((await intentOf(w)).units[runUnitId(w.jobId)]).toMatchObject({ outcome: "accepted", actualUnits: 0 });
+    expect(mini.jobs.get(w.jobId)).toMatchObject({ state: "failed", errorCode: "CORE_V2_TIMEOUT" });
+    expect((await intentOf(w)).units[runUnitId(w.jobId)]).toMatchObject({ outcome: "discarded_held", actualUnits: 0 });
     expect((await intentOf(w)).settlement).toMatchObject({ incurredUnits: 0, releasedUnits: 20 });
     expect(checkLedgerInvariants(await w.snapshot())).toEqual([]);
   });
@@ -440,6 +459,8 @@ describe("flag on: a ledger job is run as one unit, opened before the work and c
     const turn = await w.turn();
     expect(turn).toMatchObject({ note: "failed", errorCode: "LEDGER_CANDIDATE_DIGEST_INVALID" });
     expect(mini.advances.some((a) => a.state === "ready")).toBe(false);
+    // the unit was already charged: the failure settles the job as it stands (nothing to release), through the worker's settle after the store write
+    expect((await intentOf(w)).settlement).toMatchObject({ acceptedUnits: 20, incurredUnits: 20, releasedUnits: 0 });
     expect(checkLedgerInvariants(await w.snapshot())).toEqual([]);
   });
 });
@@ -467,7 +488,9 @@ describe("flag on: restarts, redelivery and duplicates charge exactly once", () 
     runCompile.mockResolvedValue(compiled());
     let died = false;
     w.authority.hook = (phase) => { if (phase === "before_persist" && !died) { died = true; throw new Error("process died before the candidate was recorded"); } };
-    await expect(w.turn()).rejects.toThrow("process died");
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    // the ledger call that fails is isolated to this turn (D3): the turn waits instead of throwing out of the batch
+    expect(await w.turn()).toMatchObject({ note: "waiting", retryable: true });
     expect((await intentOf(w)).units[runUnitId(w.jobId)]).toMatchObject({ outcome: "accepted", actualUnits: 20 });
     expect((await intentOf(w)).candidateDigest).toBeNull();
     mini.jobs.get(w.jobId)!.updatedAt = new Date(0).toISOString();
@@ -627,4 +650,335 @@ describe("flag on: restarts, redelivery and duplicates charge exactly once", () 
       expect(endings.size).toBeGreaterThanOrEqual(4); // the interleavings really reached different endings
     }, 240_000);
   });
+
+describe("W35-08c review: the mode is off | shadow | enforce, and a value nobody recognises is never 'off'", () => {
+  it("parses the three modes (trimmed, any case); an empty or unset value is off", async () => {
+    const { compileLedgerMode } = await import("./compile-job-run-ledger");
+    expect(compileLedgerMode()).toBe("off");
+    for (const [value, mode] of [["", "off"], ["off", "off"], [" OFF ", "off"], ["shadow", "shadow"], [" Shadow", "shadow"], ["enforce", "enforce"], ["ENFORCE", "enforce"], ["enforce ", "enforce"]] as const) {
+      vi.stubEnv(FLAG, value);
+      expect(compileLedgerMode(), JSON.stringify(value)).toBe(mode);
+    }
+  });
+
+  it("an unrecognised value (a typo, 'true', 'on', '1', 'false') is enforce, not off: a money control never fails open, and the error is logged once per value", async () => {
+    const { compileLedgerMode, compileLedgerEnforced } = await import("./compile-job-run-ledger");
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    // the log is once per value for the whole process, so each backend run uses values of its own
+    const tag = backend.name.replace(/W/g, "").toLowerCase();
+    for (const value of ["on", "true", "1", "false", "enforced", "shadows"].map((v) => `${v}-${tag}`)) {
+      vi.stubEnv(FLAG, value);
+      expect(compileLedgerMode(), value).toBe("enforce");
+      expect(compileLedgerEnforced(), value).toBe(true);
+      expect(compileLedgerMode(), value).toBe("enforce");
+    }
+    const logged = errors.mock.calls.map((call) => String(call[0])).filter((line) => line.includes("compile_ledger_mode_unrecognised"));
+    expect(logged).toHaveLength(6);
+    expect(JSON.parse(logged[0]!)).toMatchObject({ event: "compile_ledger_mode_unrecognised", treatedAs: "enforce" });
+    errors.mockRestore();
+  });
+
+  it("shadow, a bound job: the legacy compile runs exactly as with the mode off, the ledger is only READ (no unit, no charge) and what it would have done is logged", async () => {
+    const w = await world();
+    vi.stubEnv(FLAG, "shadow");
+    const begin = vi.spyOn(w.ctl, "beginUnit"); const complete = vi.spyOn(w.ctl, "completeUnit"); const record = vi.spyOn(w.ctl, "recordCandidate");
+    const phase = vi.spyOn(w.ctl, "jobPhase");
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    runCompile.mockResolvedValue(compiled());
+    expect((await w.turn()).note).toBe("compiled");
+    expect(begin).not.toHaveBeenCalled(); expect(complete).not.toHaveBeenCalled(); expect(record).not.toHaveBeenCalled();
+    expect(phase).toHaveBeenCalledWith(w.jobId);
+    expect(runCompile).toHaveBeenCalledTimes(1);
+    expect(mini.jobs.get(w.jobId)!.state).toBe("ready");
+    expect((await intentOf(w)).units).toEqual({});
+    expect(await sum(w, "incur")).toBe(0);
+    const seen = log.mock.calls.map((call) => String(call[0])).filter((line) => line.includes("compile_ledger_shadow"));
+    expect(seen).toHaveLength(1);
+    expect(JSON.parse(seen[0]!)).toMatchObject({ event: "compile_ledger_shadow", jobId: w.jobId, phase: "open", enforceWould: "run_under_cap" });
+    log.mockRestore();
+  });
+
+  it("shadow, a job the ledger does not know: runs the legacy path, and the log says enforce would have refused it", async () => {
+    const w = await world();
+    vi.stubEnv(FLAG, "shadow");
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const legacy = await legacyJob(1);
+    runCompile.mockResolvedValue(compiled());
+    expect((await runCompileJobTurn(mini.row(legacy))).note).toBe("compiled");
+    expect(w.jobId).not.toBe(legacy);
+    const seen = log.mock.calls.map((call) => String(call[0])).filter((line) => line.includes("compile_ledger_shadow"));
+    expect(JSON.parse(seen[0]!)).toMatchObject({ phase: "unknown", enforceWould: "refuse_unbound" });
+    log.mockRestore();
+  });
+
+  it("shadow with nothing configured, or a ledger that throws: the legacy path still runs, nothing is thrown", async () => {
+    const w = await world();
+    vi.stubEnv(FLAG, "shadow");
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    configureCompileRunLedger(null);
+    runCompile.mockResolvedValue(compiled());
+    expect((await w.turn()).note).toBe("compiled");
+    const second = await legacyJob(2);
+    const broken = { ...w.ctl, jobPhase: async () => { throw new Error("connection lost"); } };
+    configureCompileRunLedger({ authority: broken as never, unitsPerDocument: 10 });
+    expect((await runCompileJobTurn(mini.row(second))).note).toBe("compiled");
+    expect(runCompile).toHaveBeenCalledTimes(2);
+    errors.mockRestore();
+  });
+});
+
+/** A job the ledger never heard of: what POST /api/compile-jobs creates. */
+async function legacyJob(n: number): Promise<string> {
+  const docs = [`00000000-0000-4000-8000-${String(9000 + n * 2).padStart(12, "0")}`, `00000000-0000-4000-8000-${String(9001 + n * 2).padStart(12, "0")}`];
+  group.mockReturnValue([...(group() as unknown[]), ...docs.map(ready)]);
+  const queued = await mini.port().enqueue({ workspaceKey: WS, createdByUserId: ACTOR, authorizationRevision: 3, connectorViewerEnabled: false, documentIds: docs });
+  if (!queued.ok) throw new Error("legacy enqueue");
+  mini.advance({ workspaceKey: WS, jobId: queued.value.jobId, state: "reading" });
+  return queued.value.jobId;
+}
+
+describe("W35-08c review D1: with the mode on, a job unknown to the ledger is REFUSED, never run uncapped", () => {
+  it("unknown job: waiting and retryable, nothing claimed, nothing compiled, the row only touched (it goes to the back of the queue)", async () => {
+    const w = await world();
+    vi.stubEnv(FLAG, "enforce");
+    const legacy = await legacyJob(1);
+    const before = JSON.stringify(await w.snapshot());
+    const writes = mini.advances.length;
+    const turn = await runCompileJobTurn(mini.row(legacy));
+    expect(turn).toMatchObject({ note: "waiting", retryable: true });
+    expect(runCompile).not.toHaveBeenCalled();
+    expect(claimLease).not.toHaveBeenCalled();
+    expect(listObjects).not.toHaveBeenCalled();
+    expect(mini.advances.slice(writes)).toEqual([expect.objectContaining({ jobId: legacy, state: "reading" })]);
+    expect(mini.jobs.get(legacy)!.state).toBe("reading");
+    expect(JSON.stringify(await w.snapshot())).toBe(before);
+  });
+
+  it("unknown job past the bind window: failed with a stable code (LEDGER_JOB_UNBOUND), nothing compiled", async () => {
+    await world();
+    vi.stubEnv(FLAG, "enforce");
+    const { UNBOUND_JOB_FAIL_MS } = await import("./compile-job-run-ledger");
+    const legacy = await legacyJob(1);
+    mini.jobs.get(legacy)!.createdAt = new Date(Date.now() - UNBOUND_JOB_FAIL_MS - 60_000).toISOString();
+    expect(await runCompileJobTurn(mini.row(legacy))).toMatchObject({ note: "failed", errorCode: "LEDGER_JOB_UNBOUND" });
+    expect(mini.jobs.get(legacy)).toMatchObject({ state: "failed", errorCode: "LEDGER_JOB_UNBOUND" });
+    expect(runCompile).not.toHaveBeenCalled();
+  });
+
+  it("creation killed between enqueue and bind: the cron refuses the row, the client's retry binds the SAME job, and the compile then runs once under the cap", async () => {
+    const w = await world({ diesAfterEnqueue: true });
+    vi.stubEnv(FLAG, "enforce");
+    expect(Object.keys((await w.snapshot()).jobOwner)).toHaveLength(0);
+    expect(mini.jobs.get(w.jobId)!.state).toBe("preflight");
+    expect(await w.turn()).toMatchObject({ note: "waiting", retryable: true });
+    expect(runCompile).not.toHaveBeenCalled();
+    expect(await sum(w, "incur")).toBe(0);
+    const retried = await w.retryCreate();
+    expect(retried).toMatchObject({ code: "OK", job_id: w.jobId });
+    expect(mini.jobs.size).toBe(1);
+    runCompile.mockResolvedValue(compiled());
+    expect((await w.turn()).note).toBe("compiled");
+    expect(runCompile).toHaveBeenCalledTimes(1);
+    expect(mini.jobs.get(w.jobId)!.state).toBe("ready");
+    expect(await sum(w, "reserve")).toBe(20);
+    expect(await sum(w, "incur")).toBe(20);
+    expect((await intentOf(w)).settlement).toMatchObject({ acceptedUnits: 20, incurredUnits: 20, releasedUnits: 0 });
+    expect(checkLedgerInvariants(await w.snapshot())).toEqual([]);
+  });
+});
+
+describe("W35-08c review D2: a refused compile is closed only AFTER the store holds the failure, and never at zero as an accepted unit", () => {
+  it("compile refused, then the store's failed write refused: the unit stays open and uncharged, and the next tick's compile is charged in full (S6)", async () => {
+    const w = await world();
+    vi.stubEnv(FLAG, "enforce");
+    runCompile.mockResolvedValueOnce({ ok: false, status: 503, code: "CORE_V2_TIMEOUT", payload: {} });
+    advance.mockImplementation(async (input: unknown) => ((input as { state: string }).state === "failed" ? { ok: false, code: "COMPILE_JOB_STORE_WRITE_FAILED" } as never : mini.advance(input as never)));
+    const complete = vi.spyOn(w.ctl, "completeUnit");
+    expect(await w.turn()).toMatchObject({ note: "failed" });
+    expect(complete).not.toHaveBeenCalled(); // the ledger is not told of a failure the store does not hold
+    advance.mockImplementation(async (input: unknown) => mini.advance(input as never));
+    expect((await intentOf(w)).units[runUnitId(w.jobId)]).toMatchObject({ outcome: "open", actualUnits: null });
+    expect(await sum(w, "incur")).toBe(0);
+    expect(mini.jobs.get(w.jobId)!.state).toBe("structuring");
+    mini.jobs.get(w.jobId)!.updatedAt = new Date(0).toISOString();
+    runCompile.mockResolvedValue(compiled());
+    expect((await w.turn()).note).toBe("compiled");
+    expect((await intentOf(w)).units[runUnitId(w.jobId)]).toMatchObject({ outcome: "accepted", actualUnits: 20 });
+    expect(await sum(w, "incur")).toBe(20);
+    expect((await intentOf(w)).candidateDigest).toBe(MANIFEST);
+    expect(mini.jobs.get(w.jobId)!.state).toBe("ready");
+    expect(checkLedgerInvariants(await w.snapshot())).toEqual([]);
+  });
+
+  it("the process dies after the store holds the failure and before the unit is closed: nothing is accepted at zero, and the sweep closes the leftover as a discard", async () => {
+    const w = await world();
+    vi.stubEnv(FLAG, "enforce");
+    runCompile.mockResolvedValue({ ok: false, status: 503, code: "CORE_V2_TIMEOUT", payload: {} });
+    vi.spyOn(w.ctl, "completeUnit").mockRejectedValueOnce(new Error("process died"));
+    expect(await w.turn()).toMatchObject({ note: "failed", errorCode: "CORE_V2_TIMEOUT" });
+    expect(mini.jobs.get(w.jobId)).toMatchObject({ state: "failed", errorCode: "CORE_V2_TIMEOUT" });
+    expect((await intentOf(w)).units[runUnitId(w.jobId)]).toMatchObject({ outcome: "open" });
+    expect((await intentOf(w)).settlement).toBeNull();
+    const intent = await intentOf(w);
+    const swept = await w.ctl.sweepOrphans({ keys: [intent.logicalKey], nowMs: intent.binding.expiresAtMs + 31 * 60_000 });
+    expect(swept.actions).toMatchObject([{ action: "closed_leftover_unit" }]);
+    expect((await intentOf(w)).units[runUnitId(w.jobId)]).toMatchObject({ outcome: "discarded_held", actualUnits: 0 });
+    expect((await intentOf(w)).settlement).toMatchObject({ incurredUnits: 0, releasedUnits: 20 });
+    expect(checkLedgerInvariants(await w.snapshot())).toEqual([]);
+  });
+
+  it("a compile that read zero documents is not a success: the job fails, nothing is delivered, nothing is charged, the reservation is released", async () => {
+    const w = await world();
+    vi.stubEnv(FLAG, "enforce");
+    runCompile.mockResolvedValue(compiled([]));
+    expect(await w.turn()).toMatchObject({ note: "failed", errorCode: "LEDGER_ZERO_DOCUMENTS_COMPILED" });
+    expect(mini.advances.some((a) => a.state === "ready")).toBe(false);
+    expect((await intentOf(w)).units[runUnitId(w.jobId)]).toMatchObject({ outcome: "discarded_held", actualUnits: 0 });
+    expect((await intentOf(w)).settlement).toMatchObject({ incurredUnits: 0, releasedUnits: 20 });
+  });
+});
+
+describe("W35-08c review D3: a ledger that is down costs one job its turn, never the batch, and never an uncapped or a charged compile", () => {
+  const quiet = () => ({ error: vi.spyOn(console, "error").mockImplementation(() => undefined), log: vi.spyOn(console, "log").mockImplementation(() => undefined) });
+  const extraJob = async (w: W, n: number) => {
+    const docs = [`00000000-0000-4000-8000-${String(5000 + n * 2).padStart(12, "0")}`, `00000000-0000-4000-8000-${String(5001 + n * 2).padStart(12, "0")}`];
+    const bound = bindApproval({ plan: { planDigest: `sha256:${String(n).repeat(64)}`, quotedUnits: 20, destination: "world:cand-1", workspaceKey: WS, documentIds: docs, state: "AWAITING_APPROVAL" },
+      session: { actorUserId: ACTOR, policyEpoch: 7, nowMs: 1_000_000 }, decision: { granted: true, costCapUnits: 40, ttlMs: 600_000 } });
+    if (!bound.ok) throw new Error(bound.code);
+    const issued = issueApproval(bound.binding);
+    await storeApproval(w.ledger, issued.record);
+    const created = await w.ctl.createJobFromApprovedPlan({ principal: ACTOR, clientKey: `client-key-${String(100 + n).padStart(10, "0")}`, approvalToken: issued.token, presented: bound.binding,
+      documentIds: docs, acceptedUnits: 20, authorizationRevision: 3, connectorViewerEnabled: false });
+    expect(created.code).toBe("OK");
+    return { jobId: created.job_id!, docs };
+  };
+  const batchOf = async (w: W) => {
+    const a = await extraJob(w, 1); const b = await extraJob(w, 2);
+    group.mockImplementation(() => [...DOCS, ...a.docs, ...b.docs].map(ready));
+    readOpen.mockResolvedValue({ ok: true, value: [mini.row(w.jobId), mini.row(a.jobId), mini.row(b.jobId)] });
+    runCompile.mockImplementation(async (...args) => compiled(args[1] as string[]));
+    return { ids: [w.jobId, a.jobId, b.jobId] };
+  };
+
+  it("the ledger cannot be read for ONE job: that job waits (retryable, no claim, no compile), the batch reports all three and the others compile", async () => {
+    const w = await world();
+    vi.stubEnv(FLAG, "enforce");
+    quiet();
+    const { ids } = await batchOf(w);
+    const original = w.ctl.jobPhase.bind(w.ctl);
+    vi.spyOn(w.ctl, "jobPhase").mockImplementation(async (id: string) => { if (id === ids[1]) throw new Error("connection lost"); return original(id); });
+    const turns = await runCompileJobBatch();
+    expect(turns.map((turn) => [turn.jobId, turn.note])).toEqual([[ids[0], "compiled"], [ids[1], "waiting"], [ids[2], "compiled"]]);
+    expect(turns[1]).toMatchObject({ retryable: true });
+    expect(mini.jobs.get(ids[1]!)!.state).not.toBe("ready");
+    expect(runCompile).toHaveBeenCalledTimes(2);
+    expect(await sum(w, "incur")).toBe(40);
+    expect(checkLedgerInvariants(await w.snapshot())).toEqual([]);
+  });
+
+  it("the ledger down for EVERY job: the batch still returns, nothing is compiled, nothing is charged, the cron's other work is not blocked", async () => {
+    const w = await world();
+    vi.stubEnv(FLAG, "enforce");
+    quiet();
+    await batchOf(w);
+    vi.spyOn(w.ctl, "jobPhase").mockRejectedValue(new Error("connection lost"));
+    const turns = await runCompileJobBatch();
+    expect(turns.map((turn) => turn.note)).toEqual(["waiting", "waiting", "waiting"]);
+    expect(runCompile).not.toHaveBeenCalled();
+    expect(claimLease).not.toHaveBeenCalled();
+    expect(await sum(w, "incur")).toBe(0);
+  });
+
+  it("the ledger fails after the lease was taken (beginUnit throws): the turn waits, nothing is compiled, and the next tick compiles and charges once", async () => {
+    const w = await world();
+    vi.stubEnv(FLAG, "enforce");
+    quiet();
+    vi.spyOn(w.ctl, "beginUnit").mockRejectedValueOnce(new Error("connection lost"));
+    expect(await w.turn()).toMatchObject({ note: "waiting", retryable: true });
+    expect(runCompile).not.toHaveBeenCalled();
+    mini.jobs.get(w.jobId)!.updatedAt = new Date(0).toISOString();
+    runCompile.mockResolvedValue(compiled());
+    expect((await w.turn()).note).toBe("compiled");
+    expect(await sum(w, "incur")).toBe(20);
+  });
+
+  it("the ledger fails after the compile (completeUnit throws): the turn waits and delivers nothing; the next tick charges once and finishes", async () => {
+    const w = await world();
+    vi.stubEnv(FLAG, "enforce");
+    quiet();
+    runCompile.mockResolvedValue(compiled());
+    vi.spyOn(w.ctl, "completeUnit").mockRejectedValueOnce(new Error("connection lost"));
+    expect(await w.turn()).toMatchObject({ note: "waiting", retryable: true });
+    expect(mini.advances.some((a) => a.state === "ready" || a.state === "building_world")).toBe(false);
+    expect((await intentOf(w)).units[runUnitId(w.jobId)]).toMatchObject({ outcome: "open" });
+    mini.jobs.get(w.jobId)!.updatedAt = new Date(0).toISOString();
+    expect((await w.turn()).note).toBe("compiled");
+    expect(await sum(w, "incur")).toBe(20);
+    expect(mini.jobs.get(w.jobId)!.state).toBe("ready");
+  });
+
+  it("the ledger fails when the candidate is recorded (recordCandidate throws): the turn waits, the store is not finished, the next tick finishes it, charged once", async () => {
+    const w = await world();
+    vi.stubEnv(FLAG, "enforce");
+    quiet();
+    runCompile.mockResolvedValue(compiled());
+    vi.spyOn(w.ctl, "recordCandidate").mockRejectedValueOnce(new Error("connection lost"));
+    expect(await w.turn()).toMatchObject({ note: "waiting", retryable: true });
+    expect(mini.jobs.get(w.jobId)!.state).not.toBe("ready");
+    mini.jobs.get(w.jobId)!.updatedAt = new Date(0).toISOString();
+    expect((await w.turn()).note).toBe("compiled");
+    expect(await sum(w, "incur")).toBe(20);
+  });
+
+  it("a failed compile with the ledger down still reports the failure (no throw) and the store holds it", async () => {
+    const w = await world();
+    vi.stubEnv(FLAG, "enforce");
+    quiet();
+    runCompile.mockResolvedValue({ ok: false, status: 503, code: "CORE_V2_TIMEOUT", payload: {} });
+    vi.spyOn(w.ctl, "completeUnit").mockRejectedValue(new Error("connection lost"));
+    vi.spyOn(w.ctl, "jobPhase").mockResolvedValueOnce({ phase: "open", candidateDigest: null }).mockResolvedValueOnce({ phase: "open", candidateDigest: null }).mockRejectedValue(new Error("connection lost"));
+    expect(await w.turn()).toMatchObject({ note: "failed", errorCode: "CORE_V2_TIMEOUT" });
+    expect(mini.jobs.get(w.jobId)).toMatchObject({ state: "failed", errorCode: "CORE_V2_TIMEOUT" });
+  });
+
+  it("a turn that throws for any other reason (the compiler, the store) is isolated in the ledger modes: that job waits, the others run", async () => {
+    const w = await world();
+    vi.stubEnv(FLAG, "enforce");
+    const errors = quiet().error;
+    const { ids } = await batchOf(w);
+    runCompile.mockReset();
+    runCompile.mockImplementation(async (...args) => { if ((args[3] as string) === ids[1]) throw new Error("core exploded"); return compiled(args[1] as string[]); });
+    const turns = await runCompileJobBatch();
+    expect(turns.map((turn) => [turn.jobId, turn.note])).toEqual([[ids[0], "compiled"], [ids[1], "waiting"], [ids[2], "compiled"]]);
+    expect(turns[1]).toMatchObject({ retryable: true });
+    expect(errors.mock.calls.map((call) => String(call[0])).some((line) => line.includes("compile_turn_failed"))).toBe(true);
+  });
+
+  it("mode OFF keeps the original semantics: a throwing turn aborts the batch exactly as before (isolation is only for the ledger modes)", async () => {
+    const w = await world();
+    await batchOf(w);
+    runCompile.mockReset();
+    runCompile.mockRejectedValue(new Error("core exploded"));
+    await expect(runCompileJobBatch()).rejects.toThrow("core exploded");
+  });
+
+  it("in enforce the batch runs the settlement sweeper, at most once per interval; in off and shadow it does not", async () => {
+    const w = await world();
+    const sweep = vi.spyOn(w.ctl, "sweepOrphans");
+    await runCompileJobBatch();
+    vi.stubEnv(FLAG, "shadow");
+    await runCompileJobBatch();
+    expect(sweep).not.toHaveBeenCalled();
+    vi.stubEnv(FLAG, "enforce");
+    await runCompileJobBatch();
+    await runCompileJobBatch();
+    expect(sweep).toHaveBeenCalledTimes(1);
+    const { sweepRunLedger, SWEEP_INTERVAL_MS } = await import("./compile-job-run-ledger");
+    await sweepRunLedger(Date.now() + SWEEP_INTERVAL_MS + 1);
+    expect(sweep).toHaveBeenCalledTimes(2);
+    sweep.mockRejectedValueOnce(new Error("connection lost"));
+    quiet();
+    await expect(sweepRunLedger(Date.now() + 3 * SWEEP_INTERVAL_MS)).resolves.toBeNull();
+  });
+});
 });
