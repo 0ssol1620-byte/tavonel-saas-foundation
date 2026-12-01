@@ -327,3 +327,17 @@ describe("principalAuthority: the creation path's AuthorityPort (R1 item 4, R5)"
     expect(sum(await entries(), "incur")).toBe(chargedBefore);
   });
 });
+
+describe("the creation path reads the epoch LIVE every time (no memo inside a request)", () => {
+  it("a bump between the two reads of ONE request_compile refuses it (the second read is not served from the first)", async () => {
+    const granted = await stack.planAndApprove({ cap: 40 });
+    const reads0 = stack.epochs.readsOf(WS);
+    // the first read of the request is the controller's pre-check; bump right after it, before the second read inside the same call
+    stack.epochs.state.onRead = async (n) => { if (n === stack.epochs.state.calls.length && stack.epochs.readsOf(WS) === reads0 + 2) stack.epochs.bump(WS); };
+    const body = await stack.requestCompile(granted);
+    stack.epochs.state.onRead = undefined;
+    expect(stack.epochs.readsOf(WS) - reads0, "the creation reads the epoch at least twice").toBeGreaterThanOrEqual(2);
+    expect(body).toMatchObject({ state: "refused", code: "POLICY_EPOCH_CHANGED" });
+    expect(stack.store.jobs.size).toBe(0);
+  });
+});
