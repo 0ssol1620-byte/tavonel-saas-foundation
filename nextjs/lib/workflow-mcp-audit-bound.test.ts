@@ -5,7 +5,7 @@ import type { PGlite } from "@electric-sql/pglite";
 import { Crasher, FakeStore, applyUp, openDb, resetLedger, sqlRpc } from "./compile-job-ledger-sql-testkit";
 import { auditRateRpc, applyAuditRateUp, storeBackedJobPort } from "./workflow-mcp-durable-testkit";
 import { buildWorkflowMcpRuntime } from "./workflow-mcp-runtime";
-import { KEY, ORIGIN, USER, WS, setWorkflowMcpRuntimeForTests } from "./workflow-mcp-testkit";
+import { KEY, ORIGIN, USER, WS, setWorkflowMcpRuntimeForTests, WORKSPACE_EPOCH, makeEpochSource } from "./workflow-mcp-testkit";
 import { createSqlAuditSink } from "./workflow-mcp-audit";
 import { createSqlRateLimiter } from "./workflow-mcp-ratelimit";
 import * as register from "@/app/api/mcp-workflow/oauth/register/route";
@@ -46,7 +46,7 @@ beforeEach(async () => {
       product: async () => ({ ok: true, source: "paid" }),
       directory: { current: async () => ({ ok: true, active: true, role: "owner", authorizationRevision: 7 }) },
     },
-    jobs: storeBackedJobPort(store), store: store.port(new Crasher()), connectorViewerEnabled: () => false,
+    jobs: storeBackedJobPort(store), store: store.port(new Crasher()), connectorViewerEnabled: () => false, policyEpoch: makeEpochSource({ [WS]: WORKSPACE_EPOCH }).reader,
     audit: createSqlAuditSink(auditRateRpc(db)), limiter: createSqlRateLimiter(auditRateRpc(db)),
   }));
 });

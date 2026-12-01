@@ -4,7 +4,7 @@ import type { PGlite } from "@electric-sql/pglite";
 import { Crasher, FakeStore, applyUp, openDb, resetLedger, sqlRpc, sqlSnapshot } from "./compile-job-ledger-sql-testkit";
 import { applyAuditRateUp, auditRateRpc, storeBackedJobPort } from "./workflow-mcp-durable-testkit";
 import { buildWorkflowMcpRuntime } from "./workflow-mcp-runtime";
-import { KEY, ORIGIN, USER, WS, DOC_A, setWorkflowMcpRuntimeForTests } from "./workflow-mcp-testkit";
+import { KEY, ORIGIN, USER, WS, DOC_A, setWorkflowMcpRuntimeForTests, WORKSPACE_EPOCH, makeEpochSource } from "./workflow-mcp-testkit";
 import { createMemoryAuditSink, createSqlAuditSink } from "./workflow-mcp-audit";
 import { createMemoryRateLimiter, createSqlRateLimiter } from "./workflow-mcp-ratelimit";
 import { sealClaims } from "./sealed-claims";
@@ -35,7 +35,7 @@ function install(over: { audit?: any; limiter?: any } = {}) {
       product: async () => ({ ok: true, source: "paid" }),
       directory: { current: async () => ({ ok: true, active: true, role: "owner", authorizationRevision: 7 }) },
     },
-    jobs: storeBackedJobPort(store), store: store.port(new Crasher()), connectorViewerEnabled: () => false,
+    jobs: storeBackedJobPort(store), store: store.port(new Crasher()), connectorViewerEnabled: () => false, policyEpoch: makeEpochSource({ [WS]: WORKSPACE_EPOCH }).reader,
     audit: "audit" in over ? over.audit : audit, limiter: over.limiter ?? createMemoryRateLimiter(() => clock),
   }));
 }

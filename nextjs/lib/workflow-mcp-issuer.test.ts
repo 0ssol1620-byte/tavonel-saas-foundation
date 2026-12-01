@@ -5,7 +5,7 @@ import type { PGlite } from "@electric-sql/pglite";
 import { Crasher, FakeStore, applyUp, openDb, resetLedger, sqlRpc } from "./compile-job-ledger-sql-testkit";
 import { auditRateRpc, applyAuditRateUp, storeBackedJobPort } from "./workflow-mcp-durable-testkit";
 import { buildWorkflowMcpRuntime } from "./workflow-mcp-runtime";
-import { KEY, ORIGIN, USER, WS, setWorkflowMcpRuntimeForTests } from "./workflow-mcp-testkit";
+import { KEY, ORIGIN, USER, WS, setWorkflowMcpRuntimeForTests, WORKSPACE_EPOCH, makeEpochSource } from "./workflow-mcp-testkit";
 import { createMemoryAuditSink } from "./workflow-mcp-audit";
 import { createMemoryRateLimiter } from "./workflow-mcp-ratelimit";
 import { sealClaims } from "./sealed-claims";
@@ -70,7 +70,7 @@ function install(over: { audit?: any; limiter?: any; rpc?: any }) {
       product: async () => ({ ok: true, source }),
       directory: { current: async () => ({ ok: true, active: true, role, authorizationRevision: revision }) },
     },
-    jobs: storeBackedJobPort(store), store: store.port(new Crasher()), connectorViewerEnabled: () => false,
+    jobs: storeBackedJobPort(store), store: store.port(new Crasher()), connectorViewerEnabled: () => false, policyEpoch: makeEpochSource({ [WS]: WORKSPACE_EPOCH }).reader,
     audit: over.audit ?? audit, limiter: over.limiter ?? createMemoryRateLimiter(() => clock),
   }));
 }

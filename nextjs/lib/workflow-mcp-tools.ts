@@ -9,6 +9,7 @@ import {
 import type { WorkflowJobPort } from "./workflow-mcp-jobs";
 import type { DurableCompilePort } from "./workflow-mcp-compile";
 import { planClaims, sealPlan, type ApprovalConsumer, type IdempotencyStore } from "./workflow-mcp-store";
+import type { PolicyEpochReader } from "./workspace-policy-epoch";
 
 /*
   W35-03 tool handlers: the JSON-RPC methods (initialize, ping, tools/list, tools/call) of the Workflow
@@ -38,6 +39,11 @@ export type WorkflowMcpDeps = {
   approvals: ApprovalConsumer;
   idempotency: IdempotencyStore;
   compile?: DurableCompilePort;
+  /**
+   * W35-08e: the workspace policy epoch for the IN-MEMORY approval path only (the test double of the adapter contract; the production runtime never
+   * reaches it). The durable path reads the epoch inside `compile`. Absent: the in-memory path refuses (AUTHORITY_UNAVAILABLE).
+   */
+  policyEpoch?: PolicyEpochReader;
 };
 export type RpcOutcome = { status: number; body: unknown; scopeNeeded?: string };
 
@@ -280,9 +286,13 @@ async function requestCompile(deps: WorkflowMcpDeps, principal: WorkflowPrincipa
   }
   const approvals = deps.approvals;
   return once(deps, principal, "request_compile", input, async (scope) => {
+    // The approval was bound to the WORKSPACE epoch (workflow-mcp-store.ts); it is compared with the same reader, never with the member's revision.
+    let workspaceEpoch: number | null = null;
+    try { workspaceEpoch = deps.policyEpoch ? await deps.policyEpoch(principal.workspaceKey) : null; } catch { workspaceEpoch = null; }
+    if (workspaceEpoch === null) return envelope(epoch, { state: "unavailable", code: "AUTHORITY_UNAVAILABLE", retryable: true });
     const reserved = await approvals.reserve(receipt, {
       workspaceKey: principal.workspaceKey, userId: principal.userId, planDigest: input.plan_digest as string,
-      quoteId: input.quote_id as string, policyEpoch: epoch, now: deps.now(), scope,
+      quoteId: input.quote_id as string, policyEpoch: workspaceEpoch, now: deps.now(), scope,
     });
     // The same request, retried after its outcome could not be stored in the idempotency record: the first job, not a second.
     if (!reserved.ok && reserved.jobId) return envelope(epoch, { state: "accepted", code: "COMPILE_ACCEPTED", job_id: reserved.jobId, data: { replayed: true } });
