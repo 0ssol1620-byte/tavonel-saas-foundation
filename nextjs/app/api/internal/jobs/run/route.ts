@@ -5,6 +5,7 @@ import { recordServerFunnel } from "@/lib/funnel-events";
 import { claimJob } from "@/lib/job-store";
 import { runSourceImportBatch } from "@/lib/sync-worker";
 import { isInternalWorkerAuthorized } from "@/lib/internal-worker-auth";
+import { compileLedgerMode, compileRunLedgerConfigured, configureCompileRunLedger } from "@/lib/compile-job-run-ledger";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -54,6 +55,16 @@ async function runOneBatch(request: Request) {
     and takes its own lease, so two invocations overlapping does not compile anything twice.
   */
   const batchStartedAt = Date.now();
+  // W35-08c: with TAVONEL_COMPILE_LEDGER_MODE shadow or enforce the compile worker reports to the job ledger. A wiring that is
+  // missing or throws leaves it unconfigured, and the worker then compiles nothing in enforce (fail closed) and only logs in shadow.
+  if (compileLedgerMode() !== "off" && !compileRunLedgerConfigured()) {
+    try {
+      const { buildCompileRunLedgerConfig } = await import("@/lib/compile-job-run-ledger-wiring");
+      configureCompileRunLedger(await buildCompileRunLedgerConfig());
+    } catch (error) {
+      console.error(JSON.stringify({ event: "compile_ledger_wiring_failed", message: error instanceof Error ? error.message.slice(0, 200) : "unknown" }));
+    }
+  }
   const compiles = await runCompileJobBatch();
   // The cron is the only runner now; one line per tick makes "it is turning" observable. Counts only.
   console.log(JSON.stringify({ event: "compile_batch", turns: compiles.length,
