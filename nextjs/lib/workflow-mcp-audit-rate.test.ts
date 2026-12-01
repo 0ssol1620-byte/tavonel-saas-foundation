@@ -36,7 +36,7 @@ describe("migration: additive, re-applicable, reversible", () => {
   });
 
   it("names no existing table (no foreign key, no reference outside its own two tables)", () => {
-    const sql = readFileSync(resolve(import.meta.dirname, "../../supabase/migrations/20261130110000_v35_workflow_mcp_audit_rate.sql"), "utf8");
+    const sql = readFileSync(resolve(import.meta.dirname, "../../supabase/migrations/20261201210000_v35_workflow_mcp_audit_rate.sql"), "utf8");
     expect(sql).not.toMatch(/references\s/i);
     expect(sql).not.toMatch(/foundation_compile_jobs|foundation_api_keys|foundation_job_/);
     expect(sql).not.toMatch(/\balter table public\.(?!foundation_workflow_)/i);

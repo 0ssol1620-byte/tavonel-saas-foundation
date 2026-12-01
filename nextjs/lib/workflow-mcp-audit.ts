@@ -5,7 +5,7 @@ import { WORKFLOW_RATE_CLASSES, bucketOf } from "./workflow-mcp-ratelimit";
   W35-03b (R7): the audit sink of the Workflow Control MCP. One append-only row per security-relevant event: consent, token,
   approval and tool call. A row names WHAT happened (an event name, a constant outcome code), to WHICH workspace, by a HASHED actor.
   It never carries a token, an approval receipt, a document id, a path or free text; the database columns refuse those shapes
-  (supabase/migrations/20261130110000_v35_workflow_mcp_audit_rate.sql), so a bug here cannot write one.
+  (supabase/migrations/20261201210000_v35_workflow_mcp_audit_rate.sql), so a bug here cannot write one.
 
   Fail closed: an effectful step calls `auditRequired` BEFORE it acts and refuses to act when the sink cannot record. An outcome
   line afterwards is best effort (the effect already happened) and is also written to the server log as one constant line.
