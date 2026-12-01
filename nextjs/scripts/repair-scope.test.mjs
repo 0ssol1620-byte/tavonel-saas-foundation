@@ -9852,3 +9852,9 @@ test('affected v35-workflow-mcp-durable owner: 30 exact paths select 12 direct s
   const suites = ['lib/agent-mcp-isolation-allowlist.test.ts', 'lib/agent-mcp-isolation.test.ts', 'lib/csrf-shape-matrix.test.ts', 'lib/production-route-surface.test.ts', 'lib/route-classification.test.ts', 'lib/workflow-mcp-approval.test.ts', 'lib/workflow-mcp-audit-bound.test.ts', 'lib/workflow-mcp-audit-rate.test.ts', 'lib/workflow-mcp-durable.test.ts', 'lib/workflow-mcp-issuer.test.ts', 'lib/workflow-mcp-route-durable.test.ts', 'lib/workflow-mcp-sources.test.ts'];
   v35OwnerCase('v35-workflow-mcp-durable', paths, suites, ['nextjs/app/.well-known/oauth-authorization-server/api/mcp-workflow/route-v2.ts', 'nextjs/app/.well-known/oauth-authorization-server/api/mcp-workflow/route.spec.ts'], [V35_WORKFLOW_MCP_DURABLE_AFFECTED_PATHS, V35_WORKFLOW_MCP_DURABLE_AFFECTED_UNIT_FILES]);
 });
+import { V35_WORKFLOW_MCP_EPOCH_AFFECTED_PATHS, V35_WORKFLOW_MCP_EPOCH_AFFECTED_UNIT_FILES } from './repair-scope.mjs';
+test('affected v35-workflow-mcp-epoch owner: 6 exact paths select 3 direct suites and no browser suite; neighbours stay unmapped', () => {
+  const paths = ['nextjs/lib/compile-job-approval-structural.test.ts', 'nextjs/lib/workflow-mcp-assembled-testkit.ts', 'nextjs/lib/workflow-mcp-epoch-binding.test.ts', 'nextjs/lib/workflow-mcp-epoch.e2e.test.ts', 'nextjs/lib/workflow-mcp-production-wiring.test.ts', 'nextjs/scripts/e2e/workflow-mcp-sdk-client.py'];
+  const suites = ['lib/compile-job-approval-structural.test.ts', 'lib/workflow-mcp-epoch-binding.test.ts', 'lib/workflow-mcp-production-wiring.test.ts'];
+  v35OwnerCase('v35-workflow-mcp-epoch', paths, suites, ['nextjs/lib/compile-job-approval-structural.test-v2.ts', 'nextjs/lib/compile-job-approval-structural.test.spec.ts'], [V35_WORKFLOW_MCP_EPOCH_AFFECTED_PATHS, V35_WORKFLOW_MCP_EPOCH_AFFECTED_UNIT_FILES]);
+});
