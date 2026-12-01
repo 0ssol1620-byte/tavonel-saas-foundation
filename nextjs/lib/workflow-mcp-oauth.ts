@@ -1,9 +1,11 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import {
   PKCE_VERIFIER, REMOTE_MCP_CODE_TTL_SECONDS, checkAuthorizationRequest, openClient, redirectWith, sameText, sha256, type AuthorizationParameters,
 } from "./remote-mcp";
 import { sealClaims, unsealClaims } from "./sealed-claims";
+import { auditOutcome, auditRequired, auditSampled, type AuditSink } from "./workflow-mcp-audit";
+import { WORKFLOW_RATE_CLASSES, bucketOf, type RateLimiter } from "./workflow-mcp-ratelimit";
 import {
   WORKFLOW_MCP_METADATA_PATH, WORKFLOW_MCP_PATH, WORKFLOW_SCOPES, WORKFLOW_WRITE_SCOPES, isWorkflowScope, workflowMcpCohortRefusal, workflowMcpEnabled,
   type WorkflowPrincipal, type WorkflowScope,
@@ -62,7 +64,13 @@ export type WorkflowAuthDeps = {
   revocations: { revoke(id: string, untilMs: number): Promise<void>; isRevoked(id: string): Promise<boolean> };
   /** One-use ledger of authorization codes. `consume` is true exactly once per code id. */
   codes: { consume(codeId: string, untilMs: number): Promise<boolean> };
+  /** W35-03b R7: the durable audit sink and the rate limiter. Both fail closed where they guard an effect (a code or a token). Absent: no limit, no record (tests of the pure checks only). */
+  audit?: AuditSink | null;
+  limiter?: RateLimiter | null;
 };
+
+/** The workflow issuer's own identifier (RFC 8414 3.1: an issuer with a path). Distinct from the read-only issuer, which is the bare origin. */
+export const workflowIssuer = (origin: string) => `${origin}${WORKFLOW_MCP_PATH}`;
 
 /* ---------------------------------------------------------------- resource */
 
@@ -70,11 +78,11 @@ export const workflowUrls = (origin: string) => ({ resource: `${origin}${WORKFLO
 export const isWorkflowResource = (value: string | undefined, origin: string) =>
   typeof value === "string" && value.replace(/\/$/, "") === workflowUrls(origin).resource;
 
-/** RFC 9728 document of the workflow resource. Public. The issuer is the existing one. */
+/** RFC 9728 document of the workflow resource. Public. The authorization server is the workflow issuer (W35-03b), not the read-only one. */
 export function workflowResourceMetadata(origin: string) {
   return {
     resource: workflowUrls(origin).resource,
-    authorization_servers: [origin],
+    authorization_servers: [workflowIssuer(origin)],
     scopes_supported: [...WORKFLOW_SCOPES],
     bearer_methods_supported: ["header"] as const,
     resource_name: "TAVONEL workflow control (setup requests a person has approved)",
@@ -94,7 +102,7 @@ export function workflowBearerChallenge(origin: string, error?: { error: string;
 /* ----------------------------------------------------- authorization step */
 
 type WorkflowRequest = { clientId: string; clientName: string; redirectUri: string; codeChallenge: string; scopes: WorkflowScope[]; state: string | null };
-export type WorkflowConsentView = { client: { name: string; redirectOrigin: string }; scopes: WorkflowScope[]; writeScopes: WorkflowScope[]; resource: "workflow-mcp" };
+export type WorkflowConsentView = { client: { name: string; redirectOrigin: string }; scopes: WorkflowScope[]; writeScopes: WorkflowScope[]; resource: "workflow-mcp"; lifetimeSeconds: number };
 type WorkflowCheck =
   | { ok: true; request: WorkflowRequest; view: WorkflowConsentView }
   | { ok: false; redirectTo: string | null; error: string; description: string };
@@ -102,11 +110,12 @@ type WorkflowCheck =
 /** The read-only MCP's own checks for client, redirect URI, state, response type and PKCE; then this resource and these scopes. */
 export function checkWorkflowAuthorizationRequest(params: AuthorizationParameters, key: Buffer, origin: string): WorkflowCheck {
   const { resource, scope, ...rest } = params;
-  const base = checkAuthorizationRequest(rest, key, origin);
+  // The read-only check stamps `iss` with the origin it is given (RFC 9207): given this issuer's identifier, every redirect it builds names this issuer.
+  const base = checkAuthorizationRequest(rest, key, workflowIssuer(origin));
   if (!base.ok) return base;
   const { clientId, client, redirectUri, codeChallenge, state } = base.request;
   const refuse = (error: string, description: string): WorkflowCheck => ({
-    ok: false, redirectTo: redirectWith(redirectUri, origin, { error, error_description: description, state }), error, description,
+    ok: false, redirectTo: redirectWith(redirectUri, workflowIssuer(origin), { error, error_description: description, state }), error, description,
   });
   if (!isWorkflowResource(resource, origin)) return refuse("invalid_target", "The resource is not this server's workflow MCP endpoint.");
   const requested = (scope ?? "").split(" ").filter(Boolean);
@@ -115,8 +124,26 @@ export function checkWorkflowAuthorizationRequest(params: AuthorizationParameter
   return {
     ok: true,
     request: { clientId, clientName: client.n, redirectUri, codeChallenge, scopes, state },
-    view: { client: base.view.client, scopes, writeScopes: scopes.filter((item) => WORKFLOW_WRITE_SCOPES.includes(item)), resource: "workflow-mcp" },
+    view: { client: base.view.client, scopes, writeScopes: scopes.filter((item) => WORKFLOW_WRITE_SCOPES.includes(item)), resource: "workflow-mcp", lifetimeSeconds: WORKFLOW_TOKEN_TTL_SECONDS },
   };
+}
+
+/** The audit record an effect needs first. An absent sink (deps.audit undefined: the pure checks in unit tests) records nothing; a sink that is present but cannot record, or an explicit null, refuses. */
+const recorded = async (deps: WorkflowAuthDeps, event: Parameters<typeof auditRequired>[1]): Promise<boolean> => (deps.audit === undefined ? true : auditRequired(deps.audit, event));
+
+/** A refusal when the class's limit is spent (429 + Retry-After) or cannot be checked (503: a limiter that fails open is no limiter); null to go on. */
+async function limit(deps: WorkflowAuthDeps, name: "consent" | "token", parts: readonly string[]): Promise<Response | null> {
+  if (!deps.limiter) return null;
+  try {
+    const { limit: max, windowSeconds } = WORKFLOW_RATE_CLASSES[name];
+    const verdict = await deps.limiter.consume(bucketOf([name, ...parts]), max, windowSeconds);
+    if (verdict.allowed) return null;
+    // One row per window: the caller of the token step is not authenticated, the rest of the refusals are counted in the rate windows.
+    await auditSampled(deps.audit, deps.limiter, name === "token" ? ["token"] : [name, ...parts], { event: "rate_limited", state: "refused", code: name === "token" ? "TOKEN_RATE_LIMITED" : "CONSENT_RATE_LIMITED" });
+    return NextResponse.json({ code: "RATE_LIMITED", error: "slow_down" }, { status: 429, headers: { ...TOKEN_NO_STORE, "Retry-After": String(Math.max(1, verdict.retryAfterSeconds)) } });
+  } catch {
+    return NextResponse.json({ code: "WORKFLOW_RATE_LIMIT_UNAVAILABLE", error: "temporarily_unavailable" }, { status: 503, headers: NO_STORE });
+  }
 }
 
 type CodeClaims = { v: 1; c: string; r: string; ch: string; s: WorkflowScope[]; u: string; w: string; a: number; exp: number; j: string };
@@ -142,7 +169,12 @@ export async function answerWorkflowAuthorization(
   }
   if (body.decision === "describe") return NextResponse.json({ code: "AUTHORIZATION_REQUEST_VALID", ...checked.view }, { headers: NO_STORE });
   if (body.decision === "deny") {
-    const redirectTo = redirectWith(checked.request.redirectUri, origin, { error: "access_denied", error_description: "The workspace member declined.", state: checked.request.state });
+    const redirectTo = redirectWith(checked.request.redirectUri, workflowIssuer(origin), { error: "access_denied", error_description: "The workspace member declined.", state: checked.request.state });
+    // Only a signed-in person's decision is a security record. An anonymous deny writes nothing: the table is append-only and anyone can call this.
+    if (request.headers.get("authorization")) {
+      const who = await deps.session(request);
+      if (who.ok) await auditOutcome(deps.audit, { event: "oauth_consent_denied", workspaceKey: who.principal.workspaceKey, actor: who.principal.userId, state: "refused", code: "AUTHORIZATION_DENIED" });
+    }
     return NextResponse.json({ code: "AUTHORIZATION_DENIED", redirectTo }, { headers: NO_STORE });
   }
   if (body.decision !== "approve") return NextResponse.json({ code: "AUTHORIZATION_DECISION_INVALID" }, { status: 400, headers: NO_STORE });
@@ -154,15 +186,21 @@ export async function answerWorkflowAuthorization(
   }
   if (auth.principal.accessSource === "trial") return NextResponse.json({ code: "TRIAL_FEATURE_NOT_INCLUDED" }, { status: 402, headers: NO_STORE });
   if (workflowMcpCohortRefusal(auth.principal.workspaceKey, deps.env ?? process.env) !== null) return NextResponse.json({ code: "NOT_FOUND" }, { status: 404, headers: NO_STORE });
+  const limited = await limit(deps, "consent", [auth.principal.workspaceKey, auth.principal.userId]);
+  if (limited) return limited;
   const scopes = body.allowRequest === true ? checked.request.scopes : checked.request.scopes.filter((scope) => !WORKFLOW_WRITE_SCOPES.includes(scope));
   if (scopes.length === 0) return NextResponse.json({ code: "AUTHORIZATION_SCOPE_EMPTY" }, { status: 400, headers: NO_STORE });
+  // The security record first: no code exists that the audit does not know about.
+  if (!await recorded(deps, { event: "oauth_consent_granted", phase: "attempt", workspaceKey: auth.principal.workspaceKey, actor: auth.principal.userId, state: scopes.some((s) => WORKFLOW_WRITE_SCOPES.includes(s)) ? "with_effect_scopes" : "read_scopes", code: "OK" })) {
+    return NextResponse.json({ code: "WORKFLOW_AUDIT_UNAVAILABLE" }, { status: 503, headers: NO_STORE });
+  }
   const claims: CodeClaims = {
     v: 1, c: sha256(checked.request.clientId), r: checked.request.redirectUri, ch: checked.request.codeChallenge, s: scopes,
     u: auth.principal.userId, w: auth.principal.workspaceKey, a: auth.principal.authorizationRevision,
     exp: Math.floor(deps.now() / 1000) + REMOTE_MCP_CODE_TTL_SECONDS, j: randomBytes(16).toString("base64url"),
   };
   const code = `${WORKFLOW_CODE_PREFIX}${sealClaims(CODE_PURPOSE, claims, key)}`;
-  return NextResponse.json({ code: "AUTHORIZATION_GRANTED", redirectTo: redirectWith(checked.request.redirectUri, origin, { code, state: checked.request.state }) }, { headers: NO_STORE });
+  return NextResponse.json({ code: "AUTHORIZATION_GRANTED", redirectTo: redirectWith(checked.request.redirectUri, workflowIssuer(origin), { code, state: checked.request.state }) }, { headers: NO_STORE });
 }
 
 /* -------------------------------------------------------------- token step */
@@ -210,6 +248,12 @@ const oauthError = (status: number, error: string, error_description: string, co
  */
 export async function answerWorkflowToken(form: URLSearchParams, key: Buffer, origin: string, deps: WorkflowAuthDeps): Promise<Response> {
   const now = deps.now();
+  // Per registered client, before any check of the code: a guesser of verifiers is stopped here. An unregistered client id costs one decryption and is refused below.
+  const client = form.get("client_id") ?? "";
+  if (openClient(client, key)) {
+    const limited = await limit(deps, "token", [sha256(client)]);
+    if (limited) return limited;
+  }
   const checked = checkWorkflowTokenRequest(form, key, origin, now);
   if (!checked.ok) return oauthError(checked.status, checked.error, checked.error_description);
   const { grant } = checked;
@@ -218,6 +262,10 @@ export async function answerWorkflowToken(form: URLSearchParams, key: Buffer, or
   if (!product.ok) return oauthError(product.status, product.status >= 500 ? "temporarily_unavailable" : "access_denied", product.code, product.code);
   if (product.source === "trial") return oauthError(402, "access_denied", "TRIAL_FEATURE_NOT_INCLUDED", "TRIAL_FEATURE_NOT_INCLUDED");
 
+  // The security record first: nothing is issued that the audit does not know about, and a code is not burnt by a refused attempt.
+  if (!await recorded(deps, { event: "oauth_token_issued", phase: "attempt", workspaceKey: grant.workspaceKey, actor: grant.userId, state: "issuing", code: "OK", ref: createHash("sha256").update(grant.codeId).digest("hex").slice(0, 32) })) {
+    return oauthError(503, "temporarily_unavailable", "WORKFLOW_AUDIT_UNAVAILABLE", "WORKFLOW_AUDIT_UNAVAILABLE");
+  }
   // OAuth 2.1 section 4.1.3: a second redemption is refused and what the first one issued is revoked.
   const untilMs = now + (REMOTE_MCP_CODE_TTL_SECONDS + WORKFLOW_TOKEN_TTL_SECONDS + SKEW_SECONDS) * 1000;
   let fresh: boolean;
@@ -233,11 +281,12 @@ export async function answerWorkflowToken(form: URLSearchParams, key: Buffer, or
     } catch {
       return oauthError(503, "temporarily_unavailable", "The replayed authorization code could not be revoked.", "WORKFLOW_REVOCATION_UNAVAILABLE");
     }
+    await auditOutcome(deps.audit, { event: "oauth_code_replayed", workspaceKey: grant.workspaceKey, actor: grant.userId, state: "refused", code: "AUTHORIZATION_CODE_REPLAYED" });
     return oauthError(400, "invalid_grant", "The authorization code was already used.");
   }
   const iat = Math.floor(now / 1000);
   const accessToken = `${WORKFLOW_TOKEN_PREFIX}${sealClaims(ACCESS_PURPOSE, {
-    v: 1, aud: workflowUrls(origin).resource, iat, exp: iat + WORKFLOW_TOKEN_TTL_SECONDS, jti: randomBytes(16).toString("base64url"), cj: grant.codeId,
+    v: 1, iss: workflowIssuer(origin), aud: workflowUrls(origin).resource, iat, exp: iat + WORKFLOW_TOKEN_TTL_SECONDS, jti: randomBytes(16).toString("base64url"), cj: grant.codeId,
     u: grant.userId, w: grant.workspaceKey, a: grant.authorizationRevision, s: grant.scopes, c: grant.clientHash,
   }, key)}`;
   // One structured line per token: the event and the scopes, nothing that names a person or carries the token.
@@ -260,7 +309,9 @@ export type WorkflowBearer =
 export async function verifyWorkflowBearer(authorization: string | null, origin: string, key: Buffer, deps: WorkflowAuthDeps): Promise<WorkflowBearer> {
   if (authorization === null || authorization === "") return { kind: "anonymous" };
   const reject = (description: string, status: 401 | 403 | 404 | 503 = 401): WorkflowBearer => ({ kind: "rejected", status, description });
-  const token = authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
+  // RFC 7235 2.1: the auth scheme is case-insensitive (D10).
+  const scheme = /^bearer[ \t]+(\S+)[ \t]*$/i.exec(authorization);
+  const token = scheme ? scheme[1] : "";
   if (!token.startsWith(WORKFLOW_TOKEN_PREFIX)) return reject("The bearer is not a TAVONEL workflow access token.");
   const c = unsealClaims(ACCESS_PURPOSE, token.slice(WORKFLOW_TOKEN_PREFIX.length), key);
   if (!c || c.v !== 1 || typeof c.aud !== "string" || typeof c.iat !== "number" || typeof c.exp !== "number" || typeof c.jti !== "string"
@@ -269,6 +320,9 @@ export async function verifyWorkflowBearer(authorization: string | null, origin:
   if (c.aud !== workflowUrls(origin).resource) return reject("The access token was not issued for this resource.");
   const nowSeconds = Math.floor(deps.now() / 1000);
   if (c.exp <= nowSeconds) return reject("The access token has expired.");
+  // The verifier, not the sealed text, decides how long a token can live: a validly sealed token that names a longer life is refused.
+  if (!Number.isSafeInteger(c.iat) || !Number.isSafeInteger(c.exp) || c.exp - c.iat > WORKFLOW_TOKEN_TTL_SECONDS || c.exp <= c.iat) return reject("The access token lifetime is not valid.");
+  if (c.iss !== undefined && c.iss !== workflowIssuer(origin)) return reject("The access token was not issued by this server.");
   if (c.iat > nowSeconds + SKEW_SECONDS) return reject("The access token is not valid yet.");
   // The cohort is re-read on every call, so removing a workspace stops its tokens at once.
   if (workflowMcpCohortRefusal(c.w, deps.env ?? process.env) !== null) return reject("Not found.", 404);
@@ -285,4 +339,31 @@ export async function verifyWorkflowBearer(authorization: string | null, origin:
   } catch {
     return reject("Authorization state could not be read.", 503);
   }
+}
+
+/* ------------------------------------------------------------ revocation */
+
+/**
+ * RFC 7009 revocation of a workflow access token, by the client it was issued to. Public clients identify themselves by `client_id`
+ * only, so the token's client hash must match: another client's token, a token of another audience or a made-up one all answer 200
+ * and change nothing (the endpoint is no oracle). Only a request with no token is an error. The mark is durable (deps.revocations).
+ */
+export async function answerWorkflowRevocation(form: URLSearchParams, key: Buffer, origin: string, deps: WorkflowAuthDeps): Promise<Response> {
+  const token = form.get("token");
+  if (!token) return NextResponse.json({ error: "invalid_request", error_description: "token is required." }, { status: 400, headers: TOKEN_NO_STORE });
+  const clientId = form.get("client_id") ?? "";
+  if (!openClient(clientId, key)) return NextResponse.json({}, { headers: TOKEN_NO_STORE });
+  const limited = await limit(deps, "token", [sha256(clientId)]);
+  if (limited) return limited;
+  const claims = token.startsWith(WORKFLOW_TOKEN_PREFIX) ? unsealClaims(ACCESS_PURPOSE, token.slice(WORKFLOW_TOKEN_PREFIX.length), key) : null;
+  if (claims && typeof claims.jti === "string" && typeof claims.u === "string" && typeof claims.w === "string"
+    && claims.aud === workflowUrls(origin).resource && typeof claims.c === "string" && sameText(claims.c, sha256(clientId))) {
+    try {
+      await deps.revocations.revoke(claims.jti, deps.now() + (WORKFLOW_TOKEN_TTL_SECONDS + SKEW_SECONDS) * 1000);
+    } catch {
+      return oauthError(503, "temporarily_unavailable", "The token could not be revoked; try again.", "WORKFLOW_REVOCATION_UNAVAILABLE");
+    }
+    await auditOutcome(deps.audit, { event: "oauth_token_revoked", workspaceKey: claims.w, actor: claims.u, state: "revoked", code: "OK", ref: createHash("sha256").update(claims.jti).digest("hex").slice(0, 32) });
+  }
+  return NextResponse.json({}, { headers: TOKEN_NO_STORE });
 }

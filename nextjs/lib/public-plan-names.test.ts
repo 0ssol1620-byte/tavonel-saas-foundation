@@ -356,6 +356,8 @@ const CLAIMS_LEFT: Record<string, string> = {
     "the meaning of an error code (/docs/errors) that only a remote MCP token can produce; it explains a refusal and offers nothing",
   "lib/docs-content.ts (switched off) :: The token is a remote MCP connection's (`tvnl_mcp_`): it works only through the MCP endpoint, /api/mcp, never against the REST API directly.":
     "the same error-code meaning, as /docs/errors prints it from lib/api-error-codes.ts",
+  "lib/workflow-mcp-paths.ts :: /api/mcp-workflow/oauth/authorize":
+    "W35-03b: the endpoint path the workflow approval/consent page posts to. It is the Workflow Control MCP issuer (its own resource, behind TAVONEL_WORKFLOW_MCP_ENABLED), not the switched-off read-only remote endpoint; the string only shares a prefix with /api/mcp. No sentence a reader sees",
   "lib/changelog.ts :: /docs/mcp has a section on the remote MCP endpoint, for clients that connect by URL instead of launching a local process, such as ChatGPT connectors and other web agents: how to connect, the OAuth flow step by step and the read-only scopes a connection gets.":
     "a dated changelog entry whose title says the endpoint is switched off on tavonel.com; a published history record is not rewritten",
 };

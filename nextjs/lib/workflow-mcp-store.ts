@@ -37,6 +37,7 @@ export type PlanClaims = {
   /** sorted, de-duplicated document ids: the scope */ d: string[];
   /** mode */ m: string;
   /** digest of the purpose text */ pp: string;
+  /** the purpose text itself (<= 500 chars), so the trusted approval screen can show the person what they are approving */ pt?: string;
   /** plan digest: workspace + scope + mode + purpose, not the planner and not the time */ pd: string;
   /** expiry, epoch seconds */ exp: number;
   /** nonce */ j: string;
@@ -46,7 +47,7 @@ export function planClaims(input: { workspaceKey: string; userId: string; docume
   const d = [...new Set(input.documentIds)].sort();
   const pp = requestDigest(input.purpose);
   return {
-    v: 1, w: input.workspaceKey, u: input.userId, d, m: input.mode, pp,
+    v: 1, w: input.workspaceKey, u: input.userId, d, m: input.mode, pp, pt: input.purpose,
     pd: requestDigest({ v: 1, w: input.workspaceKey, d, m: input.mode, pp }),
     exp: Math.floor(input.now / 1000) + input.ttlSeconds,
     j: randomBytes(12).toString("base64url"),
@@ -114,7 +115,8 @@ export type ApprovalStore = ApprovalConsumer & { put(record: ApprovalRecord): Pr
 
 export type IdempotencyBegin = { kind: "new" } | { kind: "replay"; result: unknown } | { kind: "conflict" } | { kind: "in_progress" };
 export type IdempotencyStore = {
-  begin(scopeKey: string, requestDigest: string, now: number): Promise<IdempotencyBegin>;
+  /** `owner` (the person) is given for stores that pin per person (the durable one); the in-memory one ignores it. */
+  begin(scopeKey: string, requestDigest: string, now: number, owner?: string): Promise<IdempotencyBegin>;
   complete(scopeKey: string, result: unknown): Promise<void>;
   abandon(scopeKey: string): Promise<void>;
 };
