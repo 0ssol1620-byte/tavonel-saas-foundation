@@ -159,6 +159,8 @@ test("SYNTHETIC: real public route forwards authenticated principal instead of r
     "@/lib/compute-reservation": { assertFoundationIntakeCompileSet: async () => ({ ok: true }) },
     // WO-C-T3: an owner reads everything, so the member-scope gate has nothing to refuse here.
     "@/lib/member-source-scope": { memberSourcesRefusal: async () => null },
+    // W35-08c: the route asks the job ledger whether a job-less compile is still allowed; with the ledger off it is.
+    "@/lib/compile-job-run-ledger": { compileLedgerEnforced: () => false },
   });
   await route.POST({ headers: new Map() });
   assert.deepEqual(plain(args[4]), { userId: USER, provenance: "authenticated_request" });
@@ -178,6 +180,10 @@ test("SYNTHETIC: real durable worker forwards its stored job principal and exact
     "./r2-synthetic-canary": { readR2SignerEnv: () => ({}) },
     "./operations-alert-triggers": { alertCompileJobTurn: async () => undefined },
     "./compile-job-authority": { compileJobAuthorityEnabled: () => false, classifyCompileJobSources: async () => ({ ok: true, scope: "direct_upload" }) },
+    // W35-08c: ledger mode "off" (the default): the worker reports nothing to the job ledger and every gate is "legacy".
+    "./compile-job-run-ledger": { UNBOUND_JOB_FAIL_MS: 0, compileLedgerMode: () => "off", isTransientLedgerCode: () => false, preflightRun: async () => null,
+      openRunUnit: async () => ({ mode: "legacy" }), closeRunUnit: async () => ({ accepted: true }), recordRunCandidate: async () => ({ ok: true }),
+      settleStoppedRun: async () => undefined, sweepRunLedger: async () => undefined },
   });
   await worker.runCompileJobTurn({ jobId: JOB, workspaceKey: WS, createdByUserId: USER, documentIds: [DOC],
     documentsReady: 1, blocked: [], state: "reading", createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
