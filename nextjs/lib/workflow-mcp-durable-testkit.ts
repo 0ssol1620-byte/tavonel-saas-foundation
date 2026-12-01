@@ -13,7 +13,7 @@ import { createDurableCompile } from "./workflow-mcp-compile";
 import { createDurableState, createPostgrestRpc, type DurableRpc } from "./workflow-mcp-durable";
 import { createMemoryRateLimiter } from "./workflow-mcp-ratelimit";
 import { handleWorkflowRpc, type WorkflowMcpDeps } from "./workflow-mcp-tools";
-import { KEY, USER, WS, DOC_A, DOC_B, call, principal, structured } from "./workflow-mcp-testkit";
+import { KEY, USER, WS, DOC_A, DOC_B, WORKSPACE_EPOCH, call, makeEpochSource, principal, structured } from "./workflow-mcp-testkit";
 import { shortHandle } from "./document-names";
 import type { SourceCatalog } from "./workflow-mcp-sources";
 import { auditLedger } from "./compile-job-ledger-sql-audit";
@@ -106,7 +106,11 @@ export function storeBackedJobPort(store: FakeStore, state: { sourcesDenied?: "d
   };
 }
 
-export type DurableStackOptions = { via?: "direct" | "postgrest"; crashAt?: number; mode?: "before" | "after"; attempts?: number; noLimiter?: boolean; sources?: SourceCatalog | null };
+export type DurableStackOptions = {
+  via?: "direct" | "postgrest"; crashAt?: number; mode?: "before" | "after"; attempts?: number; noLimiter?: boolean; sources?: SourceCatalog | null;
+  /** The workspace policy-epoch reader the approval screen binds with and the creation path compares with (W35-08e). Default: a scripted source at WORKSPACE_EPOCH. */
+  policyEpoch?: import("./workspace-policy-epoch").PolicyEpochReader;
+};
 
 /** A catalog that knows every id: one 1 KiB PDF upload each (the tests of the money path do not care what the sources are). */
 export const everySource: SourceCatalog = {
@@ -127,8 +131,10 @@ export async function makeDurableStack(db: PGlite, options: DurableStackOptions 
   const jobs = storeBackedJobPort(store, sourceState);
   const audit = createMemoryAuditSink();
   const limiter = createMemoryRateLimiter(now);
-  const compile = createDurableCompile({ ledger: crashingLedger(durable.ledger, crasher), tombstones: durable.tombstones, store: store.port(crasher), jobs, now, connectorViewerEnabled: () => false });
-  const approvals = createApprovalService({ key: KEY, now, ledger: durable.ledger, tombstones: durable.tombstones, audit, limiter: options.noLimiter ? null : limiter, sources: options.sources === undefined ? everySource : options.sources, env: TEST_ENV });
+  const epochs = makeEpochSource({ [WS]: WORKSPACE_EPOCH });
+  const policyEpoch = options.policyEpoch ?? epochs.reader;
+  const compile = createDurableCompile({ ledger: crashingLedger(durable.ledger, crasher), tombstones: durable.tombstones, store: store.port(crasher), jobs, now, connectorViewerEnabled: () => false, policyEpoch });
+  const approvals = createApprovalService({ key: KEY, now, ledger: durable.ledger, tombstones: durable.tombstones, audit, limiter: options.noLimiter ? null : limiter, sources: options.sources === undefined ? everySource : options.sources, env: TEST_ENV, policyEpoch });
   const deps: WorkflowMcpDeps = {
     key: KEY, now, jobs, idempotency: durable.idempotency, compile,
     approvals: { async reserve() { throw new Error("in-memory approvals must not be reached on the durable path"); }, async commit() { throw new Error("unreachable"); }, async release() { throw new Error("unreachable"); } },
@@ -153,7 +159,7 @@ export async function makeDurableStack(db: PGlite, options: DurableStackOptions 
     const state = await sqlSnapshot(db);
     return { state, pure: checkLedgerInvariants(state), sql: await auditLedger(db) };
   }
-  return { db, rpc, durable, store, crasher, jobs, audit, limiter, compile, approvals, deps, session, planAndApprove, requestCompile, audited, sourceState, advance: (ms: number) => { clock += ms; }, now };
+  return { db, rpc, durable, store, crasher, jobs, audit, limiter, compile, approvals, deps, session, epochs, policyEpoch, planAndApprove, requestCompile, audited, sourceState, advance: (ms: number) => { clock += ms; }, now };
 }
 export type DurableStack = Awaited<ReturnType<typeof makeDurableStack>>;
 export { DOC_A, DOC_B, KEY, USER, WS };

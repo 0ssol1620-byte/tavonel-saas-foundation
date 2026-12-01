@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { sealClaims, unsealClaims } from "./sealed-claims";
 import { requestDigest } from "./workflow-mcp";
+import type { PolicyEpochReader } from "./workspace-policy-epoch";
 
 /*
   W35-03 state ports: plans, approvals and idempotency.
@@ -188,7 +189,7 @@ export type MintInput = {
 };
 export type MintResult =
   | { ok: true; approval_receipt_id: string; expires_at: number }
-  | { ok: false; code: "PLAN_INVALID" | "PLAN_EXPIRED" | "COST_CAP_INVALID" | "TTL_INVALID" | "QUOTE_INVALID" };
+  | { ok: false; code: "PLAN_INVALID" | "PLAN_EXPIRED" | "COST_CAP_INVALID" | "TTL_INVALID" | "QUOTE_INVALID" | "AUTHORITY_UNAVAILABLE" };
 
 /**
  * The trusted approval path's only way to create an approval. Whoever calls this has already shown the
@@ -197,7 +198,7 @@ export type MintResult =
  * ponytail: the trusted UI route that calls this is not built in W35-03 (no fake approval UI); until it
  * exists nothing can mint, and request_compile can only refuse.
  */
-export function createApprovalMinter(deps: { store: Pick<ApprovalStore, "put">; key: Buffer; now: () => number }) {
+export function createApprovalMinter(deps: { store: Pick<ApprovalStore, "put">; key: Buffer; now: () => number; policyEpoch: PolicyEpochReader }) {
   return async (input: MintInput): Promise<MintResult> => {
     const now = deps.now();
     const plan = openPlan(input.planId, deps.key, now);
@@ -207,12 +208,16 @@ export function createApprovalMinter(deps: { store: Pick<ApprovalStore, "put">; 
     if (typeof input.quoteId !== "string" || !/^[A-Za-z0-9._:-]{4,64}$/.test(input.quoteId)) return { ok: false, code: "QUOTE_INVALID" };
     if (!Number.isInteger(input.costCapUnits) || input.costCapUnits < 0 || input.costCapUnits > MAX_COST_CAP_UNITS) return { ok: false, code: "COST_CAP_INVALID" };
     if (!Number.isInteger(input.ttlSeconds) || input.ttlSeconds < 1 || input.ttlSeconds > MAX_APPROVAL_TTL_SECONDS) return { ok: false, code: "TTL_INVALID" };
+    // W35-08e (R1): the approval is bound to the WORKSPACE epoch, read now. null: nothing is minted. The member's revision binds nothing.
+    let epoch: number | null = null;
+    try { epoch = await deps.policyEpoch(claims.w); } catch { epoch = null; }
+    if (epoch === null) return { ok: false, code: "AUTHORITY_UNAVAILABLE" };
     const id = `${APPROVAL_PREFIX}${randomBytes(24).toString("base64url")}`;
     const expiresAt = now + input.ttlSeconds * 1000;
     await deps.store.put({
       idHash: hashId(id), workspaceKey: claims.w, userId: claims.u, planDigest: claims.pd, quoteId: input.quoteId,
       scopeDigest: requestDigest(claims.d), documentIds: [...claims.d], costCapUnits: input.costCapUnits,
-      policyEpoch: input.principal.authorizationRevision, expiresAt, state: "available", reservedAt: null, reservedBy: null, jobId: null,
+      policyEpoch: epoch, expiresAt, state: "available", reservedAt: null, reservedBy: null, jobId: null,
     });
     return { ok: true, approval_receipt_id: id, expires_at: expiresAt };
   };
