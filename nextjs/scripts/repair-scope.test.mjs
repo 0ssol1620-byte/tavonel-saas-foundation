@@ -9834,3 +9834,9 @@ test('affected v35-compile-job-ledger-sql owner: 17 exact paths select 9 direct 
   const suites = ['lib/compile-job-ledger-keys.test.ts', 'lib/compile-job-ledger-sql-supabase.test.ts', 'lib/compile-job-ledger-sql.differential.test.ts', 'lib/compile-job-ledger-sql.migration.test.ts', 'lib/compile-job-ledger-sql.r2.test.ts', 'lib/compile-job-ledger-sql.realpg.test.ts', 'lib/compile-job-ledger-sql.scale.test.ts', 'lib/compile-job-ledger-sql.test.ts', 'lib/compile-job-operation-approvals.test.ts'];
   v35OwnerCase('v35-compile-job-ledger-sql', paths, suites, ['nextjs/lib/compile-job-ledger-keys.test-v2.ts', 'nextjs/lib/compile-job-ledger-keys.test.spec.ts'], [V35_COMPILE_JOB_LEDGER_SQL_AFFECTED_PATHS, V35_COMPILE_JOB_LEDGER_SQL_AFFECTED_UNIT_FILES]);
 });
+import { V35_WORKSPACE_POLICY_EPOCH_AFFECTED_PATHS, V35_WORKSPACE_POLICY_EPOCH_AFFECTED_UNIT_FILES } from './repair-scope.mjs';
+test('affected v35-workspace-policy-epoch owner: 8 exact paths select 5 direct suites and no browser suite; neighbours stay unmapped', () => {
+  const paths = ['nextjs/lib/compile-job-assembled.e2e.test.ts', 'nextjs/lib/compile-job-ledger-production.test.ts', 'nextjs/lib/compile-job-ledger-production.ts', 'nextjs/lib/workspace-policy-epoch-testkit.ts', 'nextjs/lib/workspace-policy-epoch.realpg.test.ts', 'nextjs/lib/workspace-policy-epoch.sql.test.ts', 'nextjs/lib/workspace-policy-epoch.test.ts', 'nextjs/lib/workspace-policy-epoch.ts'];
+  const suites = ['lib/compile-job-assembled.e2e.test.ts', 'lib/compile-job-ledger-production.test.ts', 'lib/workspace-policy-epoch.realpg.test.ts', 'lib/workspace-policy-epoch.sql.test.ts', 'lib/workspace-policy-epoch.test.ts'];
+  v35OwnerCase('v35-workspace-policy-epoch', paths, suites, ['nextjs/lib/compile-job-assembled.e2e.test-v2.ts', 'nextjs/lib/compile-job-assembled.e2e.test.spec.ts'], [V35_WORKSPACE_POLICY_EPOCH_AFFECTED_PATHS, V35_WORKSPACE_POLICY_EPOCH_AFFECTED_UNIT_FILES]);
+});
