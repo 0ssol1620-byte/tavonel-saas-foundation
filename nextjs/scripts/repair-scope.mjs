@@ -3050,6 +3050,14 @@ export const W2_D_INTAKE_STAGE1_AFFECTED_UNIT_FILES = Object.freeze(['lib/intake
 // never nativeReuse. No browser, database or worker lane.
 export const LARGE_SOURCE_INTAKE_COPY_AFFECTED_PATHS = Object.freeze(['nextjs/lib/compile-limits.test.ts', 'nextjs/lib/compile-limits.ts', 'nextjs/lib/page-count.test.ts', 'nextjs/lib/page-count.ts']);
 export const LARGE_SOURCE_INTAKE_COPY_AFFECTED_UNIT_FILES = Object.freeze(['lib/compile-limits.test.ts', 'lib/intake-approval-rollout-off.test.ts', 'lib/page-count.test.ts', 'lib/workspace-existing-compile.test.ts']);
+// V35 W35-06 (INTEGRATION-FND step 01): partitioned resumable classification, duplicate review and the sealed gold-manifest evaluation harness.
+// Not wired into any route, job or flag; every module is a library plus its own suite. Product code, so never nativeReuse. No browser, database or worker lane.
+export const V35_LIBRARY_EVAL_AFFECTED_PATHS = Object.freeze(['nextjs/lib/library-eval-gate-core.ts', 'nextjs/lib/library-eval-gate.ts', 'nextjs/lib/library-eval-manifest.test.ts', 'nextjs/lib/library-eval-manifest.ts', 'nextjs/lib/library-eval-shipped.test.ts', 'nextjs/lib/library-eval-synthetic.test.ts', 'nextjs/lib/library-eval-synthetic.ts', 'nextjs/lib/library-eval-trusted-keys.ts', 'nextjs/lib/library-eval.test.ts', 'nextjs/lib/library-eval.ts', 'nextjs/lib/library-partition-cohort.test.ts', 'nextjs/lib/library-partition-review.test.ts', 'nextjs/lib/library-partition-review.ts', 'nextjs/lib/library-partition.test.ts', 'nextjs/lib/library-partition.ts']);
+export const V35_LIBRARY_EVAL_AFFECTED_UNIT_FILES = Object.freeze(['lib/library-eval-manifest.test.ts', 'lib/library-eval-shipped.test.ts', 'lib/library-eval-synthetic.test.ts', 'lib/library-eval.test.ts', 'lib/library-partition-cohort.test.ts', 'lib/library-partition-review.test.ts', 'lib/library-partition.test.ts']);
+// V35 W35-08 (INTEGRATION-FND step 02): approval-bound job authority, settlement ledger and the compile worker's ledger wiring, behind TAVONEL_COMPILE_LEDGER_MODE (default off).
+// Library code plus its own suites and the worker differential fixture. Product code, so never nativeReuse. No browser, database or worker lane.
+export const V35_COMPILE_JOB_LEDGER_AFFECTED_PATHS = Object.freeze(['nextjs/lib/compile-job-approval.test.ts', 'nextjs/lib/compile-job-approval.ts', 'nextjs/lib/compile-job-run-ledger-routes.test.ts', 'nextjs/lib/compile-job-run-ledger-wiring.test.ts', 'nextjs/lib/compile-job-run-ledger-wiring.ts', 'nextjs/lib/compile-job-run-ledger.test.ts', 'nextjs/lib/compile-job-run-ledger.ts', 'nextjs/lib/compile-job-v35-invariants.test.ts', 'nextjs/lib/compile-job-v35-invariants.ts', 'nextjs/lib/compile-job-v35-state.test.ts', 'nextjs/lib/compile-job-v35-state.ts', 'nextjs/lib/compile-job-v35.test.ts', 'nextjs/lib/compile-job-v35.ts', 'nextjs/lib/compile-job-worker-base.fixture.ts', 'nextjs/lib/compile-job-worker.differential.test.ts']);
+export const V35_COMPILE_JOB_LEDGER_AFFECTED_UNIT_FILES = Object.freeze(['lib/compile-job-approval.test.ts', 'lib/compile-job-run-ledger-routes.test.ts', 'lib/compile-job-run-ledger-wiring.test.ts', 'lib/compile-job-run-ledger.test.ts', 'lib/compile-job-v35-invariants.test.ts', 'lib/compile-job-v35-state.test.ts', 'lib/compile-job-v35.test.ts', 'lib/compile-job-worker.differential.test.ts']);
 // Train 2026-11-26 (WO-TRAIN-5): the CDR's native office reader (WO-E-TBL-1), its geometry table reader (WO-E-TBL-P2) and the CJK font guard
 // (WO-KO-1), with the Core files vendored beside them (vendor/MANIFEST.json pins each to one Core commit; test_native_reader.py checks every
 // byte and refuses an unlisted module) and the shared contract the child reads (shared/nativeReadContract.ts, read by test_native_reader.py).
@@ -3962,6 +3970,12 @@ export const AFFECTED_GROUPS = Object.freeze([
   // large-source-intake-copy (ADR-0006): the 4 exact paths above select 4 direct suites and no browser suite.
   affectedGroup('large-source-intake-copy', new RegExp(`^(?:${exactPathAlternation(LARGE_SOURCE_INTAKE_COPY_AFFECTED_PATHS)})$`),
     { unitFiles: LARGE_SOURCE_INTAKE_COPY_AFFECTED_UNIT_FILES }),
+  // v35-library-eval: the 15 exact paths above select 7 direct suites and no browser suite.
+  affectedGroup('v35-library-eval', new RegExp(`^(?:${exactPathAlternation(V35_LIBRARY_EVAL_AFFECTED_PATHS)})$`),
+    { unitFiles: V35_LIBRARY_EVAL_AFFECTED_UNIT_FILES }),
+  // v35-compile-job-ledger: the 15 exact paths above select 8 direct suites and no browser suite.
+  affectedGroup('v35-compile-job-ledger', new RegExp(`^(?:${exactPathAlternation(V35_COMPILE_JOB_LEDGER_AFFECTED_PATHS)})$`),
+    { unitFiles: V35_COMPILE_JOB_LEDGER_AFFECTED_UNIT_FILES }),
   ...Object.entries({ ...V34_PROGRAM_AFFECTED_OWNERS, ...V34_PROGRAM_PENDING_OWNERS }).map(([group, { paths, boundPaths = [], unitFiles, browserFiles, externalChecks }]) =>
     affectedGroup(group, new RegExp(`^nextjs/(?:${exactPathAlternation([...paths, ...boundPaths])})$`), { unitFiles, browserFiles, externalChecks, requireExecutedCheck: true })),
 ]);const regularModes = ['100644', '100755'];

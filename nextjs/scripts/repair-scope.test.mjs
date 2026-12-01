@@ -9799,3 +9799,32 @@ test('affected held pairs at this head: the hosted refusals of 77d68786 are exac
   ];
   assert.deepEqual([...heldBrowserProjects(files, nextjs)], expected);
 });
+
+// V35 Foundation owners (INTEGRATION-FND): one finite owner per step of the stack, restated independently of the exported constants.
+const v35OwnerCase = (group, paths, suites, adjacents, names) => {
+  assert.deepEqual(names, [[...paths], [...suites]], group);
+  const owners = AFFECTED_GROUPS.filter(o => o.group === group);
+  assert.equal(owners.length, 1, group);
+  assert.ok(!owners[0].browserFiles.length && !owners[0].databaseTests.length && !owners[0].nativeReuse, group);
+  for (const path of paths) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(o => o.match.test(path)).map(o => o.group), [group], path);
+    const map = affectedMap([affectedRecord('M', [path])]);
+    assert.deepEqual([map.failures, map.groups, map.unmappedPaths, map.unitFiles, map.browserFiles, map.databaseTests], [[], [group], [], suites, [], []], path);
+  }
+  for (const adjacent of adjacents) {
+    const unknown = affectedMap([affectedRecord('A', [adjacent], '000000')]);
+    assert.deepEqual([unknown.failures, unknown.unmappedPaths], [[`unmapped changed endpoint: ${adjacent}`], [adjacent]], adjacent);
+  }
+};
+import { V35_LIBRARY_EVAL_AFFECTED_PATHS, V35_LIBRARY_EVAL_AFFECTED_UNIT_FILES } from './repair-scope.mjs';
+test('affected v35-library-eval owner: 15 exact paths select 7 direct suites and no browser suite; neighbours stay unmapped', () => {
+  const paths = ['nextjs/lib/library-eval-gate-core.ts', 'nextjs/lib/library-eval-gate.ts', 'nextjs/lib/library-eval-manifest.test.ts', 'nextjs/lib/library-eval-manifest.ts', 'nextjs/lib/library-eval-shipped.test.ts', 'nextjs/lib/library-eval-synthetic.test.ts', 'nextjs/lib/library-eval-synthetic.ts', 'nextjs/lib/library-eval-trusted-keys.ts', 'nextjs/lib/library-eval.test.ts', 'nextjs/lib/library-eval.ts', 'nextjs/lib/library-partition-cohort.test.ts', 'nextjs/lib/library-partition-review.test.ts', 'nextjs/lib/library-partition-review.ts', 'nextjs/lib/library-partition.test.ts', 'nextjs/lib/library-partition.ts'];
+  const suites = ['lib/library-eval-manifest.test.ts', 'lib/library-eval-shipped.test.ts', 'lib/library-eval-synthetic.test.ts', 'lib/library-eval.test.ts', 'lib/library-partition-cohort.test.ts', 'lib/library-partition-review.test.ts', 'lib/library-partition.test.ts'];
+  v35OwnerCase('v35-library-eval', paths, suites, ['nextjs/lib/library-eval-v2.ts', 'nextjs/lib/library-partition-review.spec.ts', 'nextjs/lib/library-partition-extra.ts'], [V35_LIBRARY_EVAL_AFFECTED_PATHS, V35_LIBRARY_EVAL_AFFECTED_UNIT_FILES]);
+});
+import { V35_COMPILE_JOB_LEDGER_AFFECTED_PATHS, V35_COMPILE_JOB_LEDGER_AFFECTED_UNIT_FILES } from './repair-scope.mjs';
+test('affected v35-compile-job-ledger owner: 15 exact paths select 8 direct suites and no browser suite; neighbours stay unmapped', () => {
+  const paths = ['nextjs/lib/compile-job-approval.test.ts', 'nextjs/lib/compile-job-approval.ts', 'nextjs/lib/compile-job-run-ledger-routes.test.ts', 'nextjs/lib/compile-job-run-ledger-wiring.test.ts', 'nextjs/lib/compile-job-run-ledger-wiring.ts', 'nextjs/lib/compile-job-run-ledger.test.ts', 'nextjs/lib/compile-job-run-ledger.ts', 'nextjs/lib/compile-job-v35-invariants.test.ts', 'nextjs/lib/compile-job-v35-invariants.ts', 'nextjs/lib/compile-job-v35-state.test.ts', 'nextjs/lib/compile-job-v35-state.ts', 'nextjs/lib/compile-job-v35.test.ts', 'nextjs/lib/compile-job-v35.ts', 'nextjs/lib/compile-job-worker-base.fixture.ts', 'nextjs/lib/compile-job-worker.differential.test.ts'];
+  const suites = ['lib/compile-job-approval.test.ts', 'lib/compile-job-run-ledger-routes.test.ts', 'lib/compile-job-run-ledger-wiring.test.ts', 'lib/compile-job-run-ledger.test.ts', 'lib/compile-job-v35-invariants.test.ts', 'lib/compile-job-v35-state.test.ts', 'lib/compile-job-v35.test.ts', 'lib/compile-job-worker.differential.test.ts'];
+  v35OwnerCase('v35-compile-job-ledger', paths, suites, ['nextjs/lib/compile-job-approval.test-v2.ts', 'nextjs/lib/compile-job-approval.test.spec.ts'], [V35_COMPILE_JOB_LEDGER_AFFECTED_PATHS, V35_COMPILE_JOB_LEDGER_AFFECTED_UNIT_FILES]);
+});
