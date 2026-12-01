@@ -3069,6 +3069,10 @@ export const V35_COMPILE_JOB_LEDGER_SQL_AFFECTED_UNIT_FILES = Object.freeze(['li
 // The migration is owned by database-contract. Product code, so never nativeReuse. No browser lane.
 export const V35_WORKSPACE_POLICY_EPOCH_AFFECTED_PATHS = Object.freeze(['nextjs/lib/compile-job-assembled.e2e.test.ts', 'nextjs/lib/compile-job-ledger-production.test.ts', 'nextjs/lib/compile-job-ledger-production.ts', 'nextjs/lib/workspace-policy-epoch-testkit.ts', 'nextjs/lib/workspace-policy-epoch.realpg.test.ts', 'nextjs/lib/workspace-policy-epoch.sql.test.ts', 'nextjs/lib/workspace-policy-epoch.test.ts', 'nextjs/lib/workspace-policy-epoch.ts']);
 export const V35_WORKSPACE_POLICY_EPOCH_AFFECTED_UNIT_FILES = Object.freeze(['lib/compile-job-assembled.e2e.test.ts', 'lib/compile-job-ledger-production.test.ts', 'lib/workspace-policy-epoch.realpg.test.ts', 'lib/workspace-policy-epoch.sql.test.ts', 'lib/workspace-policy-epoch.test.ts']);
+// V35 W35-03 (INTEGRATION-FND step 05): the Workflow Control MCP at /api/mcp-workflow (separate from the read-only /api/mcp), flag off: its two routes, the module, store, tools, jobs, OAuth and runtime, with their suites.
+// The suites that walk app/ or read the route classification (route classification, CSRF matrix, route surface, agent MCP isolation) ride along, as for the other MCP owners. Product code, so never nativeReuse. No browser lane.
+export const V35_WORKFLOW_MCP_AFFECTED_PATHS = Object.freeze(['nextjs/app/api/mcp-workflow/metadata/route.ts', 'nextjs/app/api/mcp-workflow/route.ts', 'nextjs/lib/workflow-mcp-jobs.test.ts', 'nextjs/lib/workflow-mcp-jobs.ts', 'nextjs/lib/workflow-mcp-oauth.test.ts', 'nextjs/lib/workflow-mcp-oauth.ts', 'nextjs/lib/workflow-mcp-route.test.ts', 'nextjs/lib/workflow-mcp-runtime.ts', 'nextjs/lib/workflow-mcp-store.test.ts', 'nextjs/lib/workflow-mcp-store.ts', 'nextjs/lib/workflow-mcp-testkit.ts', 'nextjs/lib/workflow-mcp-tools.test.ts', 'nextjs/lib/workflow-mcp-tools.ts', 'nextjs/lib/workflow-mcp.test.ts', 'nextjs/lib/workflow-mcp.ts']);
+export const V35_WORKFLOW_MCP_AFFECTED_UNIT_FILES = Object.freeze(['lib/agent-mcp-isolation.test.ts', 'lib/csrf-shape-matrix.test.ts', 'lib/production-route-surface.test.ts', 'lib/route-classification.test.ts', 'lib/workflow-mcp-jobs.test.ts', 'lib/workflow-mcp-oauth.test.ts', 'lib/workflow-mcp-route.test.ts', 'lib/workflow-mcp-store.test.ts', 'lib/workflow-mcp-tools.test.ts', 'lib/workflow-mcp.test.ts']);
 // Train 2026-11-26 (WO-TRAIN-5): the CDR's native office reader (WO-E-TBL-1), its geometry table reader (WO-E-TBL-P2) and the CJK font guard
 // (WO-KO-1), with the Core files vendored beside them (vendor/MANIFEST.json pins each to one Core commit; test_native_reader.py checks every
 // byte and refuses an unlisted module) and the shared contract the child reads (shared/nativeReadContract.ts, read by test_native_reader.py).
@@ -3993,6 +3997,9 @@ export const AFFECTED_GROUPS = Object.freeze([
   // v35-workspace-policy-epoch: the 8 exact paths above select 5 direct suites and no browser suite.
   affectedGroup('v35-workspace-policy-epoch', new RegExp(`^(?:${exactPathAlternation(V35_WORKSPACE_POLICY_EPOCH_AFFECTED_PATHS)})$`),
     { unitFiles: V35_WORKSPACE_POLICY_EPOCH_AFFECTED_UNIT_FILES }),
+  // v35-workflow-mcp: the 15 exact paths above select 10 direct suites and no browser suite.
+  affectedGroup('v35-workflow-mcp', new RegExp(`^(?:${exactPathAlternation(V35_WORKFLOW_MCP_AFFECTED_PATHS)})$`),
+    { unitFiles: V35_WORKFLOW_MCP_AFFECTED_UNIT_FILES }),
   ...Object.entries({ ...V34_PROGRAM_AFFECTED_OWNERS, ...V34_PROGRAM_PENDING_OWNERS }).map(([group, { paths, boundPaths = [], unitFiles, browserFiles, externalChecks }]) =>
     affectedGroup(group, new RegExp(`^nextjs/(?:${exactPathAlternation([...paths, ...boundPaths])})$`), { unitFiles, browserFiles, externalChecks, requireExecutedCheck: true })),
 ]);const regularModes = ['100644', '100755'];
