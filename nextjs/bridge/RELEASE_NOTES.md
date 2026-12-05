@@ -2,11 +2,14 @@
 
 Start the Bridge as `python -I tavonel-bridge.py serve`. Python 3.12 or newer. Windows (NTFS, ReFS) and Linux (a local disk) only.
 
+This is a cohort 0 version for people with a developer API key. Trial and free accounts have no such key, and the approval is recorded on this computer only.
+
 ## What it does and where it stops
 - Scan, classify and plan run on this computer and send nothing. The AI assistant sees counts and totals unless you allow more.
 - A quote sends TAVONEL a neutral name that keeps only the file extension, the type, the size, a fingerprint of the contents and, for an image, one page. No file content and no real name.
 - Files leave this computer only after you type `approve` in a terminal, only for the files covered by the credit ceiling you typed, and only on the routes you agreed to. A file that changed after the scan is not sent; the others continue.
-- The assistant cannot approve, raise the ceiling, add a folder or widen what it sees. Those need you at the keyboard.
+- The Bridge gives the assistant no command to approve, raise the ceiling, add a folder or widen what it sees; those need you at the keyboard. This holds for an assistant that has only the Bridge's tools. A host that also gives the assistant a shell or a terminal can run the same commands itself, can type into a pseudo-terminal, and can read the stored key, so the typed step is not a barrier there. Do not give such a host this Bridge.
+- You can cancel with `python tavonel-bridge.py cancel <planId>` from another terminal while files are being sent. The run stops before its next file and between chunks of the file in flight, which is then not completed and its credit hold is released. Files already sent stay sent; the command lists them and says how to have them deleted.
 - Bridge-lite uses an API key you create for the Bridge (documents:intake only) and keep in the operating system credential store. The key is never printed or returned by a tool. The approval is recorded on this computer; a server-held approval arrives with the device login.
 
 ## What it does not catch (measured, uncalibrated)
@@ -21,3 +24,11 @@ Start the Bridge as `python -I tavonel-bridge.py serve`. Python 3.12 or newer. W
 - On Windows the inspection worker has a time limit but no memory limit.
 - A scan stops at 5,000 entries and says so (scanComplete false). Continuation plans are not built yet.
 - One approval covers at most 128 files. Files over the quote's ceiling stay held until you approve again.
+
+## Limits of this version (read before you use it)
+- The first thing that leaves this computer is a quote. The assistant can ask for one without you: it sends TAVONEL the neutral names (file-001.pdf), types, sizes, a fingerprint of each file's contents and, for an image, one page. No file content, no real name. A fingerprint can tell someone who already has the same file that it is the same file. A quote reserves nothing and charges nothing.
+- The Bridge cannot see what an API key is allowed to do and accepts any `tvnl_live_` key. Create a key with `documents:intake` only. A key with more scope is a bigger loss if it is stolen.
+- The approval screen shows the number of files, the count by type, the total size, the pages and credits, the ceiling you type and the routes you agree to. It does not list the files. The assistant chooses what is selected before you approve, so check the count and the types.
+- A proxy variable (HTTPS_PROXY, HTTP_PROXY, ALL_PROXY) makes the Bridge refuse to send, with a message. A proxy set in the system settings instead of the environment is still used as a tunnel: TLS and the certificate check stay between this computer and tavonel.com.
+- A run that is killed leaves a lock file that names its process. The next run takes it over at once when that process is gone, and after 15 minutes without a heartbeat even if a process with that number exists.
+- A file whose name is a Windows hidden stream (`name:stream`), a short 8.3 name, a device name (CON, NUL, COM1), ends in a dot or a space, is a network path, or differs from another file only by case is left out of the quote, and the quote result says why.
