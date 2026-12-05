@@ -35,11 +35,18 @@ const mocks = vi.hoisted(() => ({
   expired: new Set<string>(),
   truncated: false,
   openProposals: vi.fn(),
+  audit: vi.fn(),
+  auditRows: [] as Array<Record<string, unknown>>,
   keyOutlivesGrant: new Set<string>(),
   createKey: vi.fn(),
   revokeKey: vi.fn(),
 }));
 
+vi.mock("@/lib/agent-audit", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./agent-audit")>()),
+  recordAgentAudit: mocks.audit,
+  recordAgentAuditLimited: mocks.audit,
+}));
 vi.mock("@/lib/developer-auth", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./developer-auth")>()),
   requireFoundationSession: mocks.session,
@@ -169,6 +176,8 @@ beforeEach(() => {
   mocks.truncated = false;
   mocks.keyOutlivesGrant.clear();
   mocks.openProposals.mockResolvedValue({ ok: true, open: false });
+  mocks.auditRows.length = 0;
+  mocks.audit.mockImplementation(async (event: Record<string, unknown>) => { mocks.auditRows.push(event); return { ok: true }; });
   vi.stubEnv("TAVONEL_REMOTE_MCP_ENABLED", "true");
   vi.stubEnv("TAVONEL_REMOTE_MCP_SIGNING_SECRET", "agent-oauth-unit-test-sealing-secret-value");
   vi.stubEnv("TAVONEL_REMOTE_MCP_COHORT", WS);
@@ -633,5 +642,171 @@ describe("WO-AGENT-OAUTH-1: transport", () => {
     expect((await refused.json()).error.message).toBe("MCP_ORIGIN_REFUSED");
     expect(mocks.authenticate).not.toHaveBeenCalled();
     expect((await agentRpc(LIST, undefined, { origin: ORIGIN })).status).toBe(401);
+  });
+});
+
+/*
+  WO-AGENT-OAUTH-2 B2: the consent audit is a durable row (lib/agent-audit.ts -> foundation_developer_audit_events,
+  migration 20261130010000). The store is the recorder in `mocks.audit`; lib/agent-audit.test.ts proves what the row looks like
+  against the store's own answers.
+*/
+describe("WO-AGENT-OAUTH-2 B2: the consent audit is a durable row", () => {
+  const past = (ms: number) => new Date(Date.now() - ms).toISOString();
+
+  it("approve writes one agent_consent_approved row BEFORE the code exists: scopes, origin, client hash, and nothing secret", async () => {
+    const clientId = await registeredClient();
+    const code = await approvedCode(clientId, { allowPropose: true }, { scope: "agent:read agent:propose" });
+    expect(mocks.auditRows).toHaveLength(1);
+    const row = mocks.auditRows[0]! as { workspaceKey: string; action: string; targetId: string; actorUserId: string; details: Record<string, unknown> };
+    expect([row.workspaceKey, row.action, row.actorUserId]).toEqual([WS, "agent_consent_approved", USER]);
+    expect(row.details).toMatchObject({ requested: ["agent:propose", "agent:read"], granted: ["agent:propose", "agent:read"], redirectOrigin: new URL(REDIRECT).origin });
+    expect(String(row.details.clientIdSha256)).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    const text = JSON.stringify(row);
+    for (const secret of [code, clientId, "tvagt_", "tvnl_", "owner@example.com", VERIFIER]) expect(text).not.toContain(secret);
+    // The row's target is the code's id: the grant's label carries it once the code is redeemed, so a consent row and its grant can be joined.
+    expect((await exchange(codeGrant(clientId, code))).status).toBe(200);
+    expect(mocks.grants[0]!.clientLabel.endsWith(` #${row.targetId.slice(0, 12)}`)).toBe(true);
+  });
+
+  it("a person who did not tick agent:propose is recorded as requested-and-granted differently", async () => {
+    const clientId = await registeredClient();
+    await approvedCode(clientId, { allowPropose: false }, { scope: "agent:read agent:propose" });
+    expect(mocks.auditRows[0]!.details).toMatchObject({ requested: ["agent:propose", "agent:read"], granted: ["agent:read"] });
+  });
+
+  it("no row, no code: a ledger that cannot record the approval refuses it with 503 and issues nothing", async () => {
+    const clientId = await registeredClient();
+    mocks.audit.mockResolvedValueOnce({ ok: false, code: "AGENT_AUDIT_NOT_RECORDED" });
+    mocks.session.mockResolvedValueOnce(sessionPrincipal());
+    const answer = await consent("approve", authRequest(clientId), {}, "supabase-session");
+    expect([answer.status, answer.body]).toEqual([503, { code: "AGENT_CONSENT_AUDIT_NOT_RECORDED" }]);
+    expect(JSON.stringify(answer.body)).not.toContain("redirectTo");
+    expect(mocks.grants).toHaveLength(0);
+  });
+
+  it("deny by a signed-in person writes agent_consent_denied; an anonymous deny writes nothing; a ledger that is down never blocks a deny", async () => {
+    const clientId = await registeredClient();
+    mocks.session.mockResolvedValueOnce(sessionPrincipal());
+    expect((await consent("deny", authRequest(clientId), {}, "supabase-session")).body.code).toBe("AUTHORIZATION_DENIED");
+    expect(mocks.auditRows.map((row) => [row.action, row.actorUserId])).toEqual([["agent_consent_denied", USER]]);
+    mocks.auditRows.length = 0;
+    mocks.session.mockResolvedValueOnce({ ok: false, code: "SESSION_REQUIRED", status: 401 });
+    expect((await consent("deny", authRequest(clientId))).body.code).toBe("AUTHORIZATION_DENIED");
+    expect(mocks.auditRows).toHaveLength(0);
+    mocks.session.mockResolvedValueOnce(sessionPrincipal());
+    mocks.audit.mockResolvedValueOnce({ ok: false, code: "AGENT_AUDIT_NOT_RECORDED" });
+    expect((await consent("deny", authRequest(clientId), {}, "supabase-session")).body.code).toBe("AUTHORIZATION_DENIED");
+  });
+
+  it("N2: deny writes a row only for an owner or admin; a plain member's or observer's deny is still answered and writes nothing", async () => {
+    const clientId = await registeredClient();
+    for (const workspaceRole of ["member", "observer"]) {
+      mocks.session.mockResolvedValueOnce(sessionPrincipal({ workspaceRole }));
+      expect((await consent("deny", authRequest(clientId), {}, "supabase-session")).body.code, workspaceRole).toBe("AUTHORIZATION_DENIED");
+    }
+    expect(mocks.auditRows).toHaveLength(0);
+  });
+
+  it("the sweep and a replayed code each leave an agent_grant_disconnected row naming how", async () => {
+    const seed = mocks.grants.push({ grantId: "10000000-0000-4000-8000-000000000001", clientLabel: "ChatGPT #AAAAAAAAAAAA", scopes: ["agent:read"],
+      token: `tvnl_agt_seed00000000_${"s".repeat(43)}`, expiresAt: past(10 * 60_000), revokedAt: null });
+    expect(seed).toBe(1);
+    const clientId = await registeredClient();
+    const code = await approvedCode(clientId);
+    expect((await exchange(codeGrant(clientId, code))).status).toBe(200);
+    expect((await exchange(codeGrant(clientId, code))).status).toBe(400);
+    const rows = mocks.auditRows.filter((row) => row.action === "agent_grant_disconnected") as Array<{ targetId: string; details: Record<string, unknown> }>;
+    expect(rows.map((row) => row.details.via).sort()).toEqual(["code_replay", "sweep"]);
+    expect(rows.find((row) => row.details.via === "sweep")!.targetId).toBe("10000000-0000-4000-8000-000000000001");
+    expect(rows.every((row) => row.details.keysRevoked === 1 && row.details.proposalsWithdrawn === 0)).toBe(true);
+  });
+});
+
+/*
+  WO-AGENT-OAUTH-2: the agent MCP surface as a whole -- off by default, switched off at request time without a redeploy,
+  scoped, and unable to widen itself. Each case goes through the real route handlers; the stores are the mocks above.
+*/
+describe("WO-AGENT-OAUTH-2: kill switch, scope and tenant negatives", () => {
+  it("the flag is read on every request: off answers 404 on the next call with the same bearer, on again answers 200, nothing cached or redeployed", async () => {
+    const clientId = await registeredClient();
+    const { access_token: bearer } = await agentToken(clientId);
+    expect((await agentRpc(LIST, bearer)).status).toBe(200);
+    vi.stubEnv("TAVONEL_AGENT_PROPOSALS_ENABLED", "");
+    expect((await agentRpc(LIST, bearer)).status).toBe(404);
+    expect((await agentRpc(INITIALIZE, bearer)).status).toBe(404);
+    expect((await consent("describe", authRequest(clientId))).body).toMatchObject({ error: "invalid_target" });
+    const prm = await protectedResource(new Request(`${ORIGIN}/.well-known/oauth-protected-resource/api/agent-mcp`), { params: Promise.resolve({ resource: ["api", "agent-mcp"] }) });
+    expect(prm.status).toBe(404);
+    // A code approved before the switch cannot be redeemed after it: the token step no longer routes agent codes.
+    vi.stubEnv("TAVONEL_AGENT_PROPOSALS_ENABLED", "true");
+    const code = await approvedCode(clientId);
+    vi.stubEnv("TAVONEL_AGENT_PROPOSALS_ENABLED", "");
+    const grantsBefore = mocks.grants.length;
+    expect((await (await exchange(codeGrant(clientId, code))).json() as TokenAnswer).error).toBe("invalid_grant");
+    expect(mocks.grants).toHaveLength(grantsBefore);
+    // Back on: the same bearer works again (the switch is reversible; the grant was never touched).
+    vi.stubEnv("TAVONEL_AGENT_PROPOSALS_ENABLED", "true");
+    expect((await agentRpc(LIST, bearer)).status).toBe(200);
+  });
+
+  it("a workspace taken out of the cohort stops answering at the next request, and cannot approve a new connection", async () => {
+    const clientId = await registeredClient();
+    const { access_token: bearer } = await agentToken(clientId);
+    vi.stubEnv("TAVONEL_AGENT_PROPOSALS_COHORT", "pilot-someoneelse");
+    expect((await agentRpc(LIST, bearer)).status).toBe(404);
+    mocks.session.mockResolvedValueOnce(sessionPrincipal());
+    mocks.auditRows.length = 0;
+    const answer = await consent("approve", authRequest(clientId), {}, "supabase-session");
+    expect([answer.status, answer.body.code]).toEqual([404, "NOT_FOUND"]);
+    expect(mocks.auditRows).toHaveLength(0);
+  });
+
+  it("scope escalation: a request for a scope outside the two agent scopes is invalid_scope; ticking propose never exceeds what the request named", async () => {
+    const clientId = await registeredClient();
+    for (const scope of ["agent:read developer:read", "agent:read collections:compile", "agent:admin", "agent:read agent:propose agent:admin"]) {
+      const described = await consent("describe", authRequest(clientId, { scope }));
+      expect(described.body, scope).toMatchObject({ code: "AUTHORIZATION_REQUEST_REJECTED" });
+      expect(new URL(described.body.redirectTo!).searchParams.get("error"), scope).toBe("invalid_scope");
+    }
+    // The request named agent:read only; allowPropose: true cannot add the other scope.
+    const token = await agentToken(clientId, { allowPropose: true });
+    expect(token.scope).toBe("agent:propose agent:read");
+    mocks.createGrant.mockClear();
+    const readOnlyRequest = await exchange(codeGrant(clientId, await approvedCode(clientId, { allowPropose: true }, { scope: "agent:read" })));
+    expect((await readOnlyRequest.json() as TokenAnswer).scope).toBe("agent:read");
+    const bearer = (mocks.grants.at(-1)!).token;
+    const propose = await agentRpc(PROPOSE, bearer);
+    expect([propose.status, (await propose.json()).error.message]).toEqual([403, "API_SCOPE_REQUIRED"]);
+  });
+
+  it("cross-tenant: a code is bound to the workspace and person that approved it; a tampered, foreign or truncated code is invalid_grant and mints nothing", async () => {
+    const clientId = await registeredClient();
+    mocks.session.mockResolvedValueOnce(sessionPrincipal({ workspaceKey: "pilot-a1a1a1a1a1a1" }));
+    vi.stubEnv("TAVONEL_AGENT_PROPOSALS_COHORT", `${WS},pilot-a1a1a1a1a1a1`);
+    const { body } = await consent("approve", authRequest(clientId), {}, "supabase-session");
+    const code = new URL(body.redirectTo!).searchParams.get("code")!;
+    // The token step has no session: the grant is made for the workspace the code names, whoever redeems it.
+    mocks.session.mockResolvedValue(sessionPrincipal({ workspaceKey: WS }));
+    expect((await exchange(codeGrant(clientId, code))).status).toBe(200);
+    expect(mocks.createGrant).toHaveBeenCalledWith(expect.objectContaining({ workspaceKey: "pilot-a1a1a1a1a1a1", userId: USER }));
+    const fresh = await approvedCode(clientId);
+    const middle = Math.floor(fresh.length / 2);
+    const flipped = `${fresh.slice(0, middle)}${fresh[middle] === "A" ? "B" : "A"}${fresh.slice(middle + 1)}`;
+    for (const bad of [flipped, fresh.slice(0, 40), fresh.replace("tvagt_code_", "tvmcp_code_")]) {
+      const before = mocks.createGrant.mock.calls.length;
+      const answered = await exchange(codeGrant(clientId, bad));
+      expect([answered.status, (await answered.json() as TokenAnswer).error]).toEqual([400, "invalid_grant"]);
+      expect(mocks.createGrant.mock.calls.length).toBe(before);
+    }
+  });
+
+  it("a person who approved as owner is refused as a plain member, and a free evaluation never holds an agent credential: no code, no audit row", async () => {
+    const clientId = await registeredClient();
+    mocks.auditRows.length = 0;
+    mocks.session.mockResolvedValueOnce(sessionPrincipal({ workspaceRole: "member" }));
+    expect((await consent("approve", authRequest(clientId), {}, "supabase-session")).body.code).toBe("AGENT_MCP_MEMBER_UNAVAILABLE");
+    mocks.session.mockResolvedValueOnce(sessionPrincipal({ accessSource: "trial" }));
+    expect((await consent("approve", authRequest(clientId), {}, "supabase-session")).body.code).toBe("TRIAL_FEATURE_NOT_INCLUDED");
+    expect(mocks.auditRows).toHaveLength(0);
   });
 });

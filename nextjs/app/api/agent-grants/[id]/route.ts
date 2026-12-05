@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { recordAgentAudit } from "@/lib/agent-audit";
 import { AGENT_GRANT_STATUS, revokeAgentGrant } from "@/lib/agent-grants";
 import { requireFoundationRevokeSession } from "@/lib/developer-auth";
 
@@ -21,6 +22,9 @@ export async function DELETE(request: Request, context: { params: Promise<{ id: 
   const { id } = await context.params;
   const result = await revokeAgentGrant(auth.principal.workspaceKey, auth.principal.userId, id);
   if (!result.ok) return NextResponse.json({ code: result.code }, { status: AGENT_GRANT_STATUS[result.code], headers: NO_STORE });
+  // WO-AGENT-OAUTH-2 B2: the person's disconnect as a durable row. The revoke has already committed; a missing row never undoes or delays it.
+  await recordAgentAudit({ workspaceKey: auth.principal.workspaceKey, action: "agent_grant_disconnected", targetId: id, actorUserId: auth.principal.userId,
+    details: { via: "person", keysRevoked: result.keysRevoked, proposalsWithdrawn: result.proposalsWithdrawn } });
   return NextResponse.json({
     code: "REVOKED",
     revokedAt: result.revokedAt,

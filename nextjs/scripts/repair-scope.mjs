@@ -3112,24 +3112,25 @@ export const REVOKE_NOT_PLAN_GATED_AFFECTED_UNIT_FILES = Object.freeze(['lib/con
 // buildAffectedMap reads those files at head and refuses a claim whose job/step does not run the file, and two owners naming
 // different runners for one file fail the map. Product code, so never nativeReuse.
 // The Launch QA Product QA step at this head: no file filter, no grep, so each project runs every spec playwright.config.ts admits to it.
-const LAUNCH_QA_PRODUCT_STEP = 'pnpm exec playwright test --project=1440 --project=390 --project=360 --project=reduced-motion --project=audit --project=audit-768 --project=audit-1280';
+// WO-CI-PAR: the step is one leg of six, `--shard=${{matrix.shard}}/6`, in the job product-qa-shard; claimFailures reads the matrix and the shard token together.
+const LAUNCH_QA_PRODUCT_STEP = 'pnpm exec playwright test --project=1440 --project=390 --project=360 --project=reduced-motion --project=audit --project=audit-768 --project=audit-1280 --shard=${{matrix.shard}}/6';
 // Round 5: a claim names the whole environment its step runs with, the workflow's, the job's and the step's env merged. Product QA sets
 // three keys at job level (the server timeout and the live-commerce posture) and none on the step.
-const LAUNCH_QA_PRODUCT_ENV = Object.freeze({ PLAYWRIGHT_WEB_SERVER_TIMEOUT: '480000', COMMERCIAL_MODE: 'live', TAVONEL_BILLING_LAUNCH_APPROVED: 'true' });
-const productQaClaim = project => Object.freeze({ kind: 'playwright', workflow: '.github/workflows/launch-qa.yml', job: 'product-qa', run: LAUNCH_QA_PRODUCT_STEP, env: LAUNCH_QA_PRODUCT_ENV, project });
+const LAUNCH_QA_PRODUCT_ENV = Object.freeze({ PLAYWRIGHT_WEB_SERVER_TIMEOUT: '480000', PWTEST_SHARD_WEIGHTS: '580:462:1103:1256:979:111', COMMERCIAL_MODE: 'live', TAVONEL_BILLING_LAUNCH_APPROVED: 'true' });
+const productQaClaim = project => Object.freeze({ kind: 'playwright', workflow: '.github/workflows/launch-qa.yml', job: 'product-qa-shard', run: LAUNCH_QA_PRODUCT_STEP, env: LAUNCH_QA_PRODUCT_ENV, project });
 // ci.yml's nextjs job: `pnpm test` is `vitest run && pnpm test:scripts`, so it runs every file the shared Vitest include admits.
 const CI_NEXTJS_VITEST_CLAIM = Object.freeze({ kind: 'vitest', workflow: '.github/workflows/ci.yml', job: 'nextjs', run: 'pnpm test' });
 // Product QA runs e2e/change-proposals.spec.ts on every width project and reduced-motion; WO-AN-6 asked for 390, 360, 1440 and
 // reduced-motion, so the claim names those four and each is read at head (the spec has no project skip).
-const CHANGE_PROPOSALS_CLAIM = Object.freeze({ kind: 'playwright', workflow: '.github/workflows/launch-qa.yml', job: 'product-qa', run: LAUNCH_QA_PRODUCT_STEP, env: LAUNCH_QA_PRODUCT_ENV, projects: Object.freeze(['1440', '390', '360', 'reduced-motion']) });
+const CHANGE_PROPOSALS_CLAIM = Object.freeze({ kind: 'playwright', workflow: '.github/workflows/launch-qa.yml', job: 'product-qa-shard', run: LAUNCH_QA_PRODUCT_STEP, env: LAUNCH_QA_PRODUCT_ENV, projects: Object.freeze(['1440', '390', '360', 'reduced-motion']) });
 // Launch QA's v34-matrix job (WO-CI-9): the whole matrix over the live registry rows and the harness self-test, in one step whose
 // environment is part of the claim (the QA server, live rows, the three widths). The Repair browser stage runs only the matrix's
 // SEO and held passes and the self-test without its WebKit case, so this claim names what only that job runs.
-const LAUNCH_QA_V34_STEP = 'pnpm exec playwright test --project=v34-selftest --project=v34-chromium --retries=0';
+const LAUNCH_QA_V34_STEP = 'pnpm exec playwright test --project=v34-selftest --project=v34-chromium --retries=0 --shard=${{matrix.shard}}/3';
 // The job's env (the webServer environment for the build and both servers), then the step's own.
-const LAUNCH_QA_V34_ENV = Object.freeze({ NEXT_PUBLIC_SUPABASE_URL: 'https://test.supabase.co', NEXT_PUBLIC_SUPABASE_ANON_KEY: 'foundation-browser-e2e-anon-key', PLAYWRIGHT_LOCAL_HTTP: '1',
+const LAUNCH_QA_V34_ENV = Object.freeze({ NEXT_PUBLIC_SUPABASE_URL: 'https://test.supabase.co', NEXT_PUBLIC_SUPABASE_ANON_KEY: 'foundation-browser-e2e-anon-key', PLAYWRIGHT_LOCAL_HTTP: '1', PWTEST_SHARD_WEIGHTS: '124:124:216',
   PLAYWRIGHT_EXTERNAL_SERVER: '1', PLAYWRIGHT_BASE_URL: 'http://127.0.0.1:3117', V34_RELEASE: 'live', V34_WIDTHS: '390,412,1440', V34_QA_OUT: 'v34-qa-out/qa' });
-const v34MatrixJobClaim = project => Object.freeze({ kind: 'playwright', workflow: '.github/workflows/launch-qa.yml', job: 'v34-matrix', run: LAUNCH_QA_V34_STEP, env: LAUNCH_QA_V34_ENV, project });
+const v34MatrixJobClaim = project => Object.freeze({ kind: 'playwright', workflow: '.github/workflows/launch-qa.yml', job: 'v34-matrix-shard', run: LAUNCH_QA_V34_STEP, env: LAUNCH_QA_V34_ENV, project });
 // Program paths no owner takes, so each fails the map as unmapped with its reason: a red gate with a true reason, not a green one that
 // runs nothing (lead decision K3). Empty at this head: the V34 QA harness and the local database harness are run by the Repair job
 // (WO-CI-7 round 3, L5/L6), so they have owners below.
@@ -3231,9 +3232,10 @@ export const V34_PROGRAM_AFFECTED_OWNERS = Object.freeze({
   }),
   // developer-surface: D18-3 and D19: the remote MCP facade, readiness, refresh and its matrices, and the signed answer receipt parity suite.
   // WO-MCP-LISTING-2: the OpenAI domain-verification route and its suite join (10 -> 12 paths, 8 -> 9 Node suites).
+  // WO-MCP-STAGES: the stage-2 read tools and output-schema layer, and the CIMD / loopback / CORS OAuth work, with their suites join developer-surface (12 -> 16 paths, 9 -> 11 Node suites); the csrf shape matrix joins for its two-route OPTIONS allowlist (16 -> 17 paths, 11 -> 12 suites).
   'developer-surface': Object.freeze({
-    paths: Object.freeze(['app/.well-known/openai-apps-challenge/route.ts', 'lib/d18-receipt-parity.test.ts', 'lib/openai-apps-challenge.test.ts', 'lib/remote-mcp-auth-matrix.test.ts', 'lib/remote-mcp-facade.test.ts', 'lib/remote-mcp-facade.ts', 'lib/remote-mcp-injection.test.ts', 'lib/remote-mcp-output-limit.test.ts', 'lib/remote-mcp-protocol.test.ts', 'lib/remote-mcp-readiness.test.ts', 'lib/remote-mcp-readiness.ts', 'lib/remote-mcp-refresh.test.ts']),
-    unitFiles: Object.freeze(['lib/d18-receipt-parity.test.ts', 'lib/openai-apps-challenge.test.ts', 'lib/remote-mcp-auth-matrix.test.ts', 'lib/remote-mcp-facade.test.ts', 'lib/remote-mcp-injection.test.ts', 'lib/remote-mcp-output-limit.test.ts', 'lib/remote-mcp-protocol.test.ts', 'lib/remote-mcp-readiness.test.ts', 'lib/remote-mcp-refresh.test.ts']),
+    paths: Object.freeze(['app/.well-known/openai-apps-challenge/route.ts', 'lib/csrf-shape-matrix.test.ts', 'lib/d18-receipt-parity.test.ts', 'lib/openai-apps-challenge.test.ts', 'lib/remote-mcp-auth-matrix.test.ts', 'lib/remote-mcp-cimd.ts', 'lib/remote-mcp-facade.test.ts', 'lib/remote-mcp-facade.ts', 'lib/remote-mcp-injection.test.ts', 'lib/remote-mcp-oauth-stages.test.ts', 'lib/remote-mcp-output-limit.test.ts', 'lib/remote-mcp-protocol.test.ts', 'lib/remote-mcp-readiness.test.ts', 'lib/remote-mcp-readiness.ts', 'lib/remote-mcp-refresh.test.ts', 'lib/remote-mcp-stages.test.ts', 'lib/remote-mcp-stages.ts']),
+    unitFiles: Object.freeze(['lib/csrf-shape-matrix.test.ts', 'lib/d18-receipt-parity.test.ts', 'lib/openai-apps-challenge.test.ts', 'lib/remote-mcp-auth-matrix.test.ts', 'lib/remote-mcp-facade.test.ts', 'lib/remote-mcp-injection.test.ts', 'lib/remote-mcp-oauth-stages.test.ts', 'lib/remote-mcp-output-limit.test.ts', 'lib/remote-mcp-protocol.test.ts', 'lib/remote-mcp-readiness.test.ts', 'lib/remote-mcp-refresh.test.ts', 'lib/remote-mcp-stages.test.ts']),
     browserFiles: Object.freeze([]),
     externalChecks: Object.freeze({}),
   }),
@@ -3360,9 +3362,10 @@ export const V34_PROGRAM_AFFECTED_OWNERS = Object.freeze({
   }),
   // agent-mcp-route (WO-AN-5, merged): the agent MCP route, its nine tools, the agent proposal DTO and the security suite, with the route
   // matrices every new API route enters. WO-AGENT-OAUTH-1: the agent resource's OAuth module and its dance suite join (6 -> 8 paths, 7 -> 8 suites).
+  // WO-AGENT-OAUTH-2: the refresh suite joins (8 -> 9 paths, 8 -> 9 suites); the consent audit writer and its suite join (9 -> 11 paths, 9 -> 10 suites).
   'agent-mcp-route': Object.freeze({
-    paths: Object.freeze(['app/api/agent-mcp/route.ts', 'lib/agent-mcp-tools.test.ts', 'lib/agent-mcp-tools.ts', 'lib/agent-oauth.test.ts', 'lib/agent-oauth.ts', 'lib/agent-proposal-view.test.ts', 'lib/agent-proposal-view.ts', 'lib/agent-proposals-security.test.ts']),
-    unitFiles: Object.freeze(['lib/agent-mcp-tools.test.ts', 'lib/agent-oauth.test.ts', 'lib/agent-proposal-view.test.ts', 'lib/agent-proposals-security.test.ts', 'lib/csrf-shape-matrix.test.ts', 'lib/output-escaping.test.ts', 'lib/production-route-surface.test.ts', 'lib/route-classification.test.ts']),
+    paths: Object.freeze(['app/api/agent-mcp/route.ts', 'lib/agent-audit.test.ts', 'lib/agent-audit.ts', 'lib/agent-mcp-tools.test.ts', 'lib/agent-mcp-tools.ts', 'lib/agent-oauth-refresh.test.ts', 'lib/agent-oauth.test.ts', 'lib/agent-oauth.ts', 'lib/agent-proposal-view.test.ts', 'lib/agent-proposal-view.ts', 'lib/agent-proposals-security.test.ts']),
+    unitFiles: Object.freeze(['lib/agent-audit.test.ts', 'lib/agent-mcp-tools.test.ts', 'lib/agent-oauth-refresh.test.ts', 'lib/agent-oauth.test.ts', 'lib/agent-proposal-view.test.ts', 'lib/agent-proposals-security.test.ts', 'lib/csrf-shape-matrix.test.ts', 'lib/output-escaping.test.ts', 'lib/production-route-surface.test.ts', 'lib/route-classification.test.ts']),
     browserFiles: Object.freeze([]),
     externalChecks: Object.freeze({}),
   }),
@@ -3402,7 +3405,7 @@ export const V34_PROGRAM_AFFECTED_OWNERS = Object.freeze({
     unitFiles: Object.freeze([]),
     browserFiles: Object.freeze(['e2e/billing-lifecycle.spec.ts', 'e2e/connection-sync-status.spec.ts', 'e2e/contrast-zoom-audit.spec.ts', 'e2e/dialog-focus-audit.spec.ts', 'e2e/failure-states-audit.spec.ts', 'e2e/launch-qa-remote-mcp.spec.ts', 'e2e/recipe-continuation.spec.ts', 'e2e/self-serve-journey.spec.ts', 'e2e/upload-entry.spec.ts', 'e2e/workspace-intake-triage.spec.ts', 'e2e/workspace-source-observation.spec.ts']),
     externalChecks: Object.freeze({
-      'e2e/one-path.spec.ts': Object.freeze({ kind: 'playwright', workflow: '.github/workflows/launch-qa.yml', job: 'product-qa', run: LAUNCH_QA_PRODUCT_STEP, env: LAUNCH_QA_PRODUCT_ENV, projects: Object.freeze(['1440', '390', '360', 'reduced-motion']) }),
+      'e2e/one-path.spec.ts': Object.freeze({ kind: 'playwright', workflow: '.github/workflows/launch-qa.yml', job: 'product-qa-shard', run: LAUNCH_QA_PRODUCT_STEP, env: LAUNCH_QA_PRODUCT_ENV, projects: Object.freeze(['1440', '390', '360', 'reduced-motion']) }),
     }),
   }),
   // page-meter-cohort (WO-REL-2): the page meter behind a workspace cohort. page-meter-cohort.test.ts imports it; the settle route and
@@ -3596,10 +3599,13 @@ export const V34_PROGRAM_AFFECTED_OWNERS = Object.freeze({
   }),
   // router-shadow (WO-RTR-1, WO-RTR-2): the evidence table as data, the page classifier and the internal trace store. router-shadow-trace.test.ts
   // reads the JSON table and imports the classifier; router-shadow-store.test.ts imports the store and the classifier; the hook suite
-  // drives the compile hook over both.
+  // drives the compile hook over both. WO-RTR-GAPS-1: the RTR-4 report (lib/router-shadow-report.ts, its suite) and its operator CLI
+  // (scripts/router/shadow-report.mjs; its vitest file runs in the full suite through the scripts/router include). WO-RTR-FND-2: the candidate
+  // policies (lib/router-candidate-policies.ts), the page-router activation gate (lib/page-router-activation-gate.ts, default refuses, no importer)
+  // and the dry-run-by-default evidence runner (scripts/router/evidence-run.mjs, its vitest file through the scripts/router include).
   'router-shadow': Object.freeze({
-    paths: Object.freeze(['lib/router-evidence-table.v1.json', 'lib/router-shadow-hook.test.ts', 'lib/router-shadow-store.test.ts', 'lib/router-shadow-store.ts', 'lib/router-shadow-trace.test.ts', 'lib/router-shadow-trace.ts']),
-    unitFiles: Object.freeze(['lib/router-shadow-hook.test.ts', 'lib/router-shadow-store.test.ts', 'lib/router-shadow-trace.test.ts']),
+    paths: Object.freeze(['lib/page-router-activation-gate.test.ts', 'lib/page-router-activation-gate.ts', 'lib/router-candidate-policies.test.ts', 'lib/router-candidate-policies.ts', 'lib/router-evidence-table.v1.json', 'lib/router-shadow-hook.test.ts', 'lib/router-shadow-report.test.ts', 'lib/router-shadow-report.ts', 'lib/router-shadow-store.test.ts', 'lib/router-shadow-store.ts', 'lib/router-shadow-trace.test.ts', 'lib/router-shadow-trace.ts', 'scripts/router/evidence-run.mjs', 'scripts/router/evidence-run.test.mjs', 'scripts/router/shadow-report.mjs', 'scripts/router/shadow-report.test.mjs']),
+    unitFiles: Object.freeze(['lib/page-router-activation-gate.test.ts', 'lib/router-candidate-policies.test.ts', 'lib/router-shadow-hook.test.ts', 'lib/router-shadow-report.test.ts', 'lib/router-shadow-store.test.ts', 'lib/router-shadow-trace.test.ts']),
     browserFiles: Object.freeze([]),
     externalChecks: Object.freeze({}),
   }),
@@ -3940,7 +3946,7 @@ export const AFFECTED_GROUPS = Object.freeze([
   // hero-compile-tabs-20261110: 29 exact paths select 5 direct suites and 4 browser suites.
   affectedGroup('hero-compile-tabs-20261110', new RegExp(`^nextjs/(?:${exactPathAlternation(HERO_COMPILE_TABS_AFFECTED_PATHS)})$`),
     { unitFiles: HERO_COMPILE_TABS_AFFECTED_UNIT_FILES, browserFiles: HERO_COMPILE_TABS_AFFECTED_BROWSER_FILES }),
-  affectedGroup('ci-selector', /^(?:\.github\/workflows\/[A-Za-z0-9_.-]+\.ya?ml|nextjs\/scripts\/(?:repair-[a-z-]+(?:\.test)?\.mjs|run-repair-check\.mjs|verify-repair-workflows\.mjs|db\/(?:native-world-race(?:-ci)?|dropbox-source-stream-race)(?:\.test)?\.mjs|fixtures\/[A-Za-z0-9_.-]+\.json)|nextjs\/vitest\.repair-scope(?:\.async)?\.config\.ts)$/,
+  affectedGroup('ci-selector', /^(?:\.github\/workflows\/[A-Za-z0-9_.-]+\.ya?ml|nextjs\/scripts\/(?:repair-[a-z-]+(?:\.test)?\.mjs|run-repair-check\.mjs|verify-repair-workflows\.mjs|launch-qa\/shard-count\.mjs|db\/(?:native-world-race(?:-ci)?|dropbox-source-stream-race)(?:\.test)?\.mjs|fixtures\/[A-Za-z0-9_.-]+\.json)|nextjs\/vitest\.repair-scope(?:\.async)?\.config\.ts)$/,
     { selector: true, unitFiles: [REPAIR_NODE_EVIDENCE_CONTRACT_FILE, REPAIR_NODE_GATE_RECEIPT_CONTRACT_FILE] }),
   affectedGroup('ci-selector', /^nextjs\/lib\/repair-node-evidence\.test\.mjs$/, { selector: true, unitFiles: [REPAIR_NODE_EVIDENCE_CONTRACT_FILE, REPAIR_NODE_GATE_RECEIPT_CONTRACT_FILE] }),
   affectedGroup('ci-selector', /^nextjs\/lib\/repair-node-gate-receipt\.test\.ts$/, { selector: true, unitFiles: [REPAIR_NODE_EVIDENCE_CONTRACT_FILE, REPAIR_NODE_GATE_RECEIPT_CONTRACT_FILE] }),
@@ -4186,7 +4192,15 @@ function readEnvLevel(container, path, notes) {
 }
 // Keys this reader has reviewed: anything else at the workflow, the job or the claimed step's level refuses the claim.
 const REVIEWED_WORKFLOW_KEYS = new Set(['name', 'run-name', 'on', 'permissions', 'concurrency', 'env', 'defaults', 'jobs']);
-const REVIEWED_JOB_KEYS = new Set(['name', 'needs', 'runs-on', 'timeout-minutes', 'defaults', 'env', 'steps', 'if', 'continue-on-error']);
+const REVIEWED_JOB_KEYS = new Set(['name', 'needs', 'runs-on', 'timeout-minutes', 'defaults', 'env', 'steps', 'if', 'continue-on-error', 'strategy']);
+// The one strategy this reader has reviewed (WO-CI-PAR): `fail-fast: false` and a matrix of one key, `shard`, listing 1..N in order, so a
+// job claimed through it runs every leg and every leg reports. The shard count N, or 0 for any other strategy.
+function readShardStrategy(strategy) {
+  if (!isYamlMap(strategy) || Object.keys(strategy).sort().join() !== 'fail-fast,matrix' || strategy['fail-fast'] !== 'false') return 0;
+  const matrix = strategy.matrix;
+  if (!isYamlMap(matrix) || Object.keys(matrix).join() !== 'shard' || !Array.isArray(matrix.shard)) return 0;
+  return matrix.shard.length >= 2 && matrix.shard.length <= 64 && matrix.shard.every((leg, index) => leg === String(index + 1)) ? matrix.shard.length : 0;
+}
 const REVIEWED_STEP_KEYS = new Set(['name', 'id', 'run', 'env', 'timeout-minutes', 'if', 'continue-on-error', 'working-directory', 'shell']);
 // Where a claim reads (the workflow head and the claimed job) a block scalar is read only as a step's run or one of its with inputs, and a
 // flow mapping only as a step's with: the line and path of the first other one, or null.
@@ -4218,6 +4232,7 @@ function workflowJob(workflow, name) {
     && Object.keys(defaults.run).join() === 'working-directory' && defaults.run['working-directory'] === 'nextjs';
   return { steps, conditional: Object.hasOwn(job, 'if') || Object.hasOwn(job, 'continue-on-error'), nextjsDefault, needs, env: readEnvLevel(job, path, workflow.notes),
     unreviewed: Object.keys(job).some(key => !REVIEWED_JOB_KEYS.has(key)) || stepList.length !== (Array.isArray(job.steps) ? job.steps.length : -1),
+    shards: Object.hasOwn(job, 'strategy') ? readShardStrategy(job.strategy) : null,
     writesEnvironment: /GITHUB_(?:ENV|PATH)\b/.test(JSON.stringify(job)) };
 }
 const globSource = glob => '^' + glob.split('**/').map(part => part.split('*').map(text => text.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('[^/]*')).join('(?:[^/]+/)*') + '$';
@@ -4320,7 +4335,8 @@ function claimFailures(file, claim, read) {
   const job = workflowJob(parsed, claim.job);
   if (!job) return refuse(`${claim.workflow} has no job ${claim.job}`);
   if (job.conditional || !job.nextjsDefault) return refuse(`job ${claim.job} is conditional or does not run in nextjs/`);
-  if (job.unreviewed) return refuse(`job ${claim.job} has a key this check has not reviewed (a container, a matrix, a step that is not a mapping or another shape)`);
+  // A strategy is reviewed only as fail-fast: false over a matrix of shard: 1..N (readShardStrategy); any other matrix is refused here.
+  if (job.unreviewed || job.shards === 0) return refuse(`job ${claim.job} has a key this check has not reviewed (a container, a matrix other than fail-fast: false over shard: 1..N, a step that is not a mapping or another shape)`);
   if (job.needs === null) return refuse(`job ${claim.job} has a needs list this check cannot read`);
   // ponytail: one level of needs is read; a needed job's own needs are not followed.
   for (const need of job.needs) { const needed = workflowJob(parsed, need); if (!needed || needed.conditional || needed.unreviewed) return refuse(`job ${claim.job} needs ${need}, which is absent or conditional, or has a key this check has not reviewed`); }
@@ -4337,13 +4353,18 @@ function claimFailures(file, claim, read) {
   const environment = { ...workflowEnv, ...job.env, ...steps[0].env };
   if (canonicalClaim(environment) !== canonicalClaim(claim.env ?? {})) return refuse(`the step running ${claim.run} sets its own directory, shell or environment (an environment the claim does not name exactly)`);
   const tokens = claim.run.split(/\s+/);
+  // A shard token is read only as the reviewed `--shard=${{matrix.shard}}/N`, and only when the job's matrix is exactly legs 1..N; a job with a
+  // strategy this reader has not reviewed, a token without the matrix and a matrix whose count differs from the token's are each refused.
+  const shardTokens = tokens.filter(token => /^--shard(?:=|$)/.test(token)), shardRead = shardTokens.length === 1 ? /^--shard=\$\{\{matrix\.shard\}\}\/([0-9]{1,2})$/.exec(shardTokens[0]) : null;
+  if (shardTokens.length && (!shardRead || claim.kind !== 'playwright')) return refuse('the step filters its specs');
+  if ((shardRead ? Number(shardRead[1]) : null) !== job.shards) return refuse(`the step's shard count (${shardRead ? shardRead[1] : 'none'}) is not the job's matrix of ${job.shards ?? 'no'} legs`);
   if (claim.kind === 'playwright') {
     // One project (`project`) or several (`projects`), never both; each is read below.
     const projects = claim.projects === undefined ? [claim.project] : claim.projects;
     if ((claim.projects !== undefined && claim.project !== undefined) || !Array.isArray(projects) || !projects.length || projects.some(project => typeof project !== 'string' || !project) || new Set(projects).size !== projects.length)
       return refuse('the claim must name one project or a list of distinct projects');
     for (const project of projects) if (tokens.slice(0, 4).join(' ') !== 'pnpm exec playwright test' || !tokens.includes(`--project=${project}`)) return refuse(`the step does not run Playwright project ${project}`);
-    if (tokens.some(token => /^(?:-g|--grep|--grep-invert|--last-failed|--only-changed|--shard|--list|--test-list|--test-list-invert)(?:=|$)/.test(token) || (/\.spec\.ts$/.test(token) && token !== file))) return refuse('the step filters its specs');
+    if (tokens.some(token => /^(?:-g|--grep|--grep-invert|--last-failed|--only-changed|--list|--test-list|--test-list-invert)(?:=|$)/.test(token) || (/\.spec\.ts$/.test(token) && token !== file))) return refuse('the step filters its specs');
     const source = read('nextjs/playwright.config.ts');
     if (typeof source !== 'string') return refuse('nextjs/playwright.config.ts is absent or unreadable at head');
     const config = source.replace(/\r\n/g, '\n'), name = file.split('/').at(-1);
