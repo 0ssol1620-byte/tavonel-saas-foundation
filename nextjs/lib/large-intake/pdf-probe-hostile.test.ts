@@ -78,7 +78,10 @@ describe("probePdf runs in linear time on hostile bytes", () => {
     const result = await probePdf(bufferSource(data), { upperBoundPages: UPPER, budget });
     return { ms: performance.now() - t0, result };
   };
-  const LIMIT_MS = 1000;
+  // 1 s was the quiet-machine bound (466 ms locally for the slowest family); a loaded hosted runner reads the same bytes in 1.02-1.06 s while
+  // 500+ other files run beside it (train 1207, Repair scope and CI, 2 of 2 runs). The defect this guards is quadratic (13.5 s at 0.5 MiB, an
+  // hour at 8 MiB), so 4 s, the bound the step-counter block below already pairs with its machine-independent check, still catches it.
+  const LIMIT_MS = 4000;
 
   const attacks: Array<[string, string]> = [
     ["the old quadratic /Kids pattern", "1 0 obj << /Type /Pages /Count 1 /Kids [ /Kids [ /Kids [ "],
@@ -100,7 +103,7 @@ describe("probePdf runs in linear time on hostile bytes", () => {
     ["comments", "% obj obj obj\n"],
   ];
   for (const [name, middle] of attacks) {
-    it(`reads 8 MiB of ${name} in under a second`, async () => {
+    it(`reads 8 MiB of ${name} within the time bound`, async () => {
       const { ms, result } = await timed(hostile(middle));
       expect(["counted", "unknown", "refused"]).toContain(result.status);
       expect(ms).toBeLessThan(LIMIT_MS);
