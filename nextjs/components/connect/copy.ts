@@ -260,7 +260,7 @@ const EN: UiCopy = {
   },
   device: {
     title: "Connect a computer",
-    lead: "A computer is asking to connect to your TAVONEL account. Enter the code it shows, check its name, and choose what it may use.",
+    lead: "Enter the code the computer shows, check the name it gives itself, and choose what it may use.",
     codeLabel: "Code shown on the computer",
     codeHelp: "Letters and digits, with a hyphen.",
     check: "Check code",
@@ -436,7 +436,7 @@ const KO: UiCopy = {
   },
   device: {
     title: "컴퓨터 연결하기",
-    lead: "어떤 컴퓨터가 회원님의 TAVONEL 계정에 연결하려고 합니다. 그 컴퓨터에 표시된 코드를 입력하고, 이름을 확인한 뒤, 쓸 수 있는 양을 정하세요.",
+    lead: "컴퓨터에 표시된 코드를 입력하고, 그 컴퓨터가 스스로 붙인 이름을 확인한 뒤, 쓸 수 있는 양을 정하세요.",
     codeLabel: "컴퓨터에 표시된 코드",
     codeHelp: "영문자와 숫자, 하이픈으로 되어 있습니다.",
     check: "코드 확인",

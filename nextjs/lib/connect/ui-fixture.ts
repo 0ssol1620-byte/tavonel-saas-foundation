@@ -8,7 +8,7 @@
   the screens' failure paths are exercised against realistic answers, not only the happy path.
 */
 
-import type { IngestPlan, RouteSummary, SourceGrant } from "./contracts";
+import type { IngestPlan, RouteSummary, Sha256Digest, SourceGrant } from "./contracts";
 import type { PlanQuote } from "./plan-quote";
 import type {
   ConnectUiPort,
@@ -32,7 +32,7 @@ export function parseFixtureScenario(value: unknown): FixtureScenario {
 export const FIXTURE_DEVICE_CODES = { ok: "ABCD-EFGH", used: "USED-0001", expired: "OLD0-0001" } as const;
 
 const DAY = 86_400_000;
-const hex = (seed: string) => `sha256:${seed.repeat(64).slice(0, 64)}`;
+const hex = (seed: string): Sha256Digest => `sha256:${seed.repeat(64).slice(0, 64)}`;
 
 function zeroRoute(kind: "cloud_native" | "cloud_ocr") {
   return {

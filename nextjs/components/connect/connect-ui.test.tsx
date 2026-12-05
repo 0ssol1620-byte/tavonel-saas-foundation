@@ -24,7 +24,10 @@ describe("copy parity and fixed strings", () => {
       : [prefix];
 
   it("English and Korean have the same keys", () => {
-    expect(keys(UI_COPY.ko)).toEqual(keys(UI_COPY.en));
+    // `errors` is the Korean table for the failure codes; English reads the one table in error-codes.ts, so it is empty here by design.
+    const { errors: _ko, ...ko } = UI_COPY.ko;
+    const { errors: _en, ...en } = UI_COPY.en;
+    expect(keys(ko)).toEqual(keys(en));
   });
 
   it("no fixed string carries a digit: every figure on a screen is filled from the quote or the grant", () => {

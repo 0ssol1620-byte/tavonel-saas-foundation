@@ -50,7 +50,7 @@ export default async function Page({ searchParams }: { searchParams: Search }) {
   const locale = parseConnectLocale(query.lang);
   const fixture = connectUiFixtureEnabled();
   return (
-    <V34Page path="/connect/agent" surface="paper">
+    <V34Page path={"/connect/agent"} surface="paper">
       <ConnectAgentBody
         locale={locale}
         remoteOpen={remoteMcpEnabled()}
