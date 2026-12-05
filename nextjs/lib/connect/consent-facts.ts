@@ -57,8 +57,11 @@ export const CONSENT_FACTS: Readonly<Record<string, readonly ConsentFactBinding[
     { kind: "built", file: "nextjs/lib/intake-approval.ts", line: 97, contains: "typeof entry.byteLength !== \"number\"" },
     { kind: "built", file: "nextjs/lib/intake-approval.ts", line: 98, contains: "typeof entry.mimeType !== \"string\"" },
     { kind: "built", file: "nextjs/lib/intake-approval.ts", line: 99, contains: "(claimedPages !== null && (typeof claimedPages" },
+    { kind: "built", file: "nextjs/bridge/quote.py", line: 133, contains: "\"originalFilename\": neutral_name(number" },
   ],
   "QUOTE_CONSENT.names": [
+    { kind: "built", file: "nextjs/bridge/quote.py", line: 133, contains: "\"originalFilename\": neutral_name(number" },
+    { kind: "built", file: "nextjs/bridge/transfer.py", line: 373, contains: "return real if 0 < len(real)" },
     { kind: "committed", file: "docs/adr/0013-connect-world-lifecycle.md", line: 73, contains: "The quote step sends a neutral name, never the real one." },
     { kind: "committed", file: "docs/adr/0013-connect-world-lifecycle.md", line: 75, contains: "approves the plan and only if they chose to share names" },
   ],
@@ -224,16 +227,9 @@ export const OPEN_FACTS: readonly OpenFact[] = [
     owner: "lead / privacy owner",
   },
   {
-    id: "bridge-quote-sends-neutral-names",
-    question:
-      "The Bridge quote step (a later lane) must send PlanItemName.quoteName and never the real name, and send displayName only after approval and only if names are shared. Nothing implements this yet, so the sentence is a commitment until it does.",
-    affects: ["QUOTE_CONSENT.sends", "QUOTE_CONSENT.names"],
-    owner: "WO-CN-03 / WO-CN-04",
-  },
-  {
     id: "stored-document-name-when-names-not-shared",
     question:
-      "When the person does not share names, which name does the stored document carry? The upload and approval routes store originalFilename and were not checked here. The quote route needs no change: it accepts a neutral name.",
+      "When the person does not share names, which name does the stored document carry? Bridge-lite (WO-CN-24) sends the neutral name as originalFilename at the upload capability unless names are shared, but where the server persists that field, and which name the Library then shows, was not verified. The quote route needs no change: it accepts a neutral name.",
     affects: ["QUOTE_CONSENT.names"],
     owner: "WO-CN-06 / WO-CN-07",
   },

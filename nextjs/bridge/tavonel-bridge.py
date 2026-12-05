@@ -179,6 +179,17 @@ CODE_INFO: dict[str, tuple[str, str]] = {
 }
 
 
+# Plain wording for a folder the Bridge will not take, per reason (THREAT T-26). The reason code is a constant; the person gets the sentence.
+ROOT_REFUSALS = {
+    "macos": "This is a Mac, and the Bridge cannot read folders on macOS yet. Use the web uploader for these files, or run the Bridge on Windows or Linux.",
+    "network_path": "That folder is on a network drive or share, and the Bridge cannot read those safely. Copy the files to a folder on this computer's own drive, or use the web uploader.",
+    "wsl_windows_mount": "That folder is a Windows drive seen from WSL (a path that starts with /mnt/). Run the Bridge on Windows itself, or put the files inside the Linux file system.",
+    "not_a_directory": "That path is not a folder. Choose one ordinary folder.",
+    "unsupported_or_refused_root": ("That folder cannot be read safely. It may be a whole drive, your home folder, a system folder, a link, a NAS or other network location, "
+                                    "or on a file system the Bridge does not support. Choose one ordinary folder on this computer's own drive."),
+}
+
+
 class BridgeError(Exception):
     """A refusal with a stable code. The message and next step come from CODE_INFO only."""
 
@@ -834,6 +845,8 @@ def _sheet_cells(raw: bytes, ods: bool) -> str:
     def start(name: str, attrs: dict[str, str]) -> None:
         nonlocal depth
         local = name.rsplit(":", 1)[-1]
+        if ods and local == "table" and isinstance(attrs.get("table:name"), str):
+            lines.append(re.sub(r"\s+", " ", attrs["table:name"]).strip()[:200])  # a sheet name is a line of its own, like a cell (WO-CN-03B, review r6 R3)
         if not ods and local == "c":
             state["str_cell"] = attrs.get("t") in ("str", "e")
         if not ods and local == "v" and not state["str_cell"]:
@@ -1082,6 +1095,47 @@ def inspect(suffix: str, data: bytes, want_text: bool = False) -> dict[str, Any]
     return out
 
 
+MAX_SHEETS = 60
+
+
+def _xlsx_parts(by_name: dict[str, Any]) -> list[str]:
+    """Shared strings first (Excel writes them after the sheets), then every sheet in numeric order, then the workbook (sheet names).
+
+    A workbook with more than MAX_SHEETS sheets is not read in part: it is `expansion_limit` (held back, never approvable), because a
+    credential word on the 61st sheet or in the shared strings would otherwise be missed (WO-CN-03B, review r6 N5).
+    """
+    sheets = sorted((n for n in by_name if re.match(r"xl/worksheets/sheet[0-9]+\.xml$", n)), key=lambda n: int(re.findall(r"[0-9]+", n)[0]))
+    if len(sheets) > MAX_SHEETS:
+        raise Limit("expansion_limit")
+    return [n for n in ("xl/sharedStrings.xml",) if n in by_name] + sheets + [n for n in ("xl/workbook.xml",) if n in by_name]
+
+
+def _sheet_names(raw: bytes) -> str:
+    """The sheet names of workbook.xml, one per line, so the stem pass sees a sheet called Passwords (WO-CN-03B, review r6 R3).
+
+    Same safe parser as the cells: no DOCTYPE, no entity declaration; anything else that is malformed is `parse_failed`."""
+    from xml.parsers import expat
+
+    names: list[str] = []
+
+    def refuse(*_a: object) -> None:
+        raise Limit("parse_failed")
+
+    def start(name: str, attrs: dict[str, str]) -> None:
+        if name.rsplit(":", 1)[-1] == "sheet" and isinstance(attrs.get("name"), str) and len(names) < 1000:
+            names.append(re.sub(r"\s+", " ", attrs["name"]).strip())
+
+    parser = expat.ParserCreate()
+    parser.StartDoctypeDeclHandler = refuse
+    parser.EntityDeclHandler = refuse
+    parser.StartElementHandler = start
+    try:
+        parser.Parse(raw, True)
+    except expat.ExpatError as error:
+        raise Limit("parse_failed") from error
+    return "\n".join(n for n in names if n)
+
+
 def _inspect_zip(suffix: str, data: bytes, out: dict[str, Any]) -> str:
     archive, infos, encrypted = _open_zip(data)
     with archive:
@@ -1114,7 +1168,7 @@ def _inspect_zip(suffix: str, data: bytes, out: dict[str, Any]) -> str:
             return ""
         wanted = {
             ".docx": [n for n in by_name if re.match(r"word/(?:document|header[0-9]*|footer[0-9]*|footnotes)\.xml$", n)],
-            ".xlsx": [n for n in by_name if n == "xl/sharedStrings.xml" or re.match(r"xl/worksheets/sheet[0-9]+\.xml$", n)][:60],
+            ".xlsx": _xlsx_parts(by_name),
             ".pptx": sorted((n for n in by_name if re.match(r"ppt/slides/slide[0-9]+\.xml$", n)), key=lambda n: int(re.findall(r"[0-9]+", n)[0]))[:500],
         }[suffix]
         if suffix == ".pptx":
@@ -1126,7 +1180,7 @@ def _inspect_zip(suffix: str, data: bytes, out: dict[str, Any]) -> str:
         collected, total = [], 0
         for name in wanted:
             part = _read_part(archive, by_name[name])
-            piece = _sheet_cells(part, False) if suffix == ".xlsx" else _strip_xml(part)
+            piece = (_sheet_names(part) if name == "xl/workbook.xml" else _sheet_cells(part, False)) if suffix == ".xlsx" else _strip_xml(part)
             total += len(piece)
             if total > MAX_TEXT_CHARS:
                 raise Limit("expansion_limit")
@@ -1426,6 +1480,8 @@ def save_plan(plan: dict[str, Any]) -> None:
 def add_root(path_text: str) -> dict[str, Any]:
     """The person adds a folder. Refuses a volume, home or system folder, a network path and unsupported systems."""
     agent = load_agent()
+    if sys.platform == "darwin":
+        raise ValueError("macos")
     if os.name == "nt" and path_text.startswith("\\\\") and not path_text.startswith("\\\\?\\"):
         raise ValueError("network_path")
     if sys.platform.startswith("linux") and re.match(r"^/mnt/[a-zA-Z](/|$)", path_text):
@@ -2247,6 +2303,15 @@ def call_tool(name: str, arguments: Any) -> dict[str, Any]:
 # --------------------------------------------------------------------------- doctor
 
 
+def platform_fix() -> str:
+    """What to do on a computer the Bridge cannot read folders on, named for the computer it is."""
+    if sys.platform == "darwin":
+        return ROOT_REFUSALS["macos"]
+    if sys.platform.startswith("linux") and "microsoft" in os.uname().release.lower():
+        return "This looks like WSL. Keep the folders inside the Linux file system, not under /mnt/, or run the Bridge on Windows itself."
+    return "Folders are read only on Windows (NTFS or ReFS) and Linux (a local disk). Network drives, NAS shares and macOS are not supported yet."
+
+
 def doctor_checks() -> list[dict[str, Any]]:
     checks = [{"check": "python_version", "ok": sys.version_info >= MIN_PYTHON,
                "fix": f"Install Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or newer from python.org."}]
@@ -2255,9 +2320,9 @@ def doctor_checks() -> list[dict[str, Any]]:
     try:
         backend = load_agent()._traversal_backend() if digest_ok else None
         fs_ok = backend is not None
-        fix = "Folders are read only on Windows (NTFS or ReFS) and Linux (local disk). Unsupported here: macOS, network drives, WSL mounts."
+        fix = platform_fix()
     except Exception:  # noqa: BLE001
-        fs_ok, fix = False, "Folders are read only on Windows (NTFS or ReFS) and Linux (local disk). Unsupported here: macOS, network drives, WSL mounts."
+        fs_ok, fix = False, platform_fix()
     checks.append({"check": "folder_reading_supported", "ok": fs_ok, "fix": fix})
     try:
         state_dir().mkdir(parents=True, exist_ok=True)
@@ -2474,7 +2539,7 @@ def main(argv: list[str] | None = None) -> int:
             try:
                 root = add_root(args.path)
             except ValueError as error:
-                print(f"That folder cannot be added ({error}). Choose one ordinary folder on a local disk, not a whole drive, your home folder, a system folder or a network location.")
+                print(ROOT_REFUSALS.get(str(error), ROOT_REFUSALS["unsupported_or_refused_root"]))
                 return 1
             print(f"Added {root['alias']} ({root['rootId']}). Nothing was read.")
             return 0
