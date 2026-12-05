@@ -7,7 +7,7 @@ Before enabling automatic deletion, the owner must record retention days for qua
 ## Verified deletion
 
 1. Freeze the deletion scope and record request time, subject and workspace.
-2. Delete tenant-scoped object keys and database rows through normal service operations.
+2. Delete tenant-scoped object keys and database rows through normal service operations. For the remote MCP also call `public.delete_mcp_audit_for_workspace(workspace_key)` (service role): it removes the workspace's audit events (`foundation_mcp_audit_events`); the anonymous rollup holds no workspace. The scheduled purge (`docs/runbooks/REMOTE_MCP_OPERATIONS.md`) is a retention bound, not a deletion.
 3. Independently list the storage prefix and query tenant-scoped database records.
 4. Record when replicas/backups expire; immediate primary deletion is not backup deletion.
 5. Hash the immutable audit record.

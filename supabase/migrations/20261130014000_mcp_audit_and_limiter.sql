@@ -16,7 +16,7 @@
 --                                HTTP status, the outcome from the closed set, the constant code. It never holds a token,
 --                                an argument, a query, a document or a result: every text column is a closed set or a
 --                                pattern that cannot carry free text, and there is no jsonb column to put one in.
---   foundation_mcp_audit_rollup  the same fields, counted per hour, for a call that never had a verified workspace
+--   foundation_mcp_audit_rollup  the same fields, counted per five minutes, for a call that never had a verified workspace
 --                                (unauthenticated, bad token, foreign origin, malformed request). An anonymous caller can
 --                                send as many of those as it likes, so they are counted, never stored one by one.
 --   foundation_mcp_rate_windows  fixed-window counters keyed by an opaque hash (the caller hashes a workspace or a client
@@ -54,7 +54,7 @@ create index if not exists foundation_mcp_audit_events_workspace_idx on public.f
 create index if not exists foundation_mcp_audit_events_created_idx on public.foundation_mcp_audit_events (created_at);
 
 create table if not exists public.foundation_mcp_audit_rollup (
-  bucket_hour timestamptz not null,
+  bucket_start timestamptz not null,
   method text not null check (method ~ '^[a-z/]{1,40}$'),
   tool text not null check (tool = '' or tool ~ '^[a-z_]{1,64}$'),
   outcome text not null check (outcome in (
@@ -63,7 +63,7 @@ create table if not exists public.foundation_mcp_audit_rollup (
   )),
   code text not null check (code = '' or code ~ '^[A-Z][A-Z0-9_]{2,63}$'),
   calls bigint not null check (calls > 0),
-  primary key (bucket_hour, method, tool, outcome, code)
+  primary key (bucket_start, method, tool, outcome, code)
 );
 
 create table if not exists public.foundation_mcp_rate_windows (
@@ -92,9 +92,9 @@ set search_path = ''
 as $$
 begin
   if p_workspace_key is null then
-    insert into public.foundation_mcp_audit_rollup as r (bucket_hour, method, tool, outcome, code, calls)
-    values (pg_catalog.date_trunc('hour', pg_catalog.now()), p_method, coalesce(p_tool, ''), p_outcome, coalesce(p_code, ''), 1)
-    on conflict (bucket_hour, method, tool, outcome, code) do update set calls = r.calls + 1;
+    insert into public.foundation_mcp_audit_rollup as r (bucket_start, method, tool, outcome, code, calls)
+    values (pg_catalog.to_timestamp(pg_catalog.floor(pg_catalog.date_part('epoch', pg_catalog.now()) / 300) * 300), p_method, coalesce(p_tool, ''), p_outcome, coalesce(p_code, ''), 1)
+    on conflict (bucket_start, method, tool, outcome, code) do update set calls = r.calls + 1;
   else
     insert into public.foundation_mcp_audit_events (request_id, workspace_key, workspace_ref, method, tool, status, outcome, code, upstream_status)
     values (p_request_id, p_workspace_key, p_workspace_ref, p_method, p_tool, p_status, p_outcome, p_code, p_upstream_status)
@@ -153,7 +153,7 @@ begin
   end if;
   delete from public.foundation_mcp_audit_events where created_at < p_audit_before;
   get diagnostics v_audit = row_count;
-  delete from public.foundation_mcp_audit_rollup where bucket_hour < p_rollup_before;
+  delete from public.foundation_mcp_audit_rollup where bucket_start < p_rollup_before;
   get diagnostics v_rollup = row_count;
   delete from public.foundation_mcp_rate_windows where window_start < pg_catalog.now() - interval '1 day';
   get diagnostics v_windows = row_count;
@@ -181,6 +181,8 @@ end;
 $$;
 
 -- What the alert evaluator reads: calls per outcome and tool over a window of at most seven days, events and rollup together.
+-- The rollup is in five-minute buckets and only buckets that START inside the window are read, so an anonymous count never exceeds
+-- the window (it can miss the up to five minutes before the first whole bucket, never over-count: an alert is late, not false).
 create or replace function public.summarize_mcp_audit(p_since timestamptz, p_until timestamptz)
 returns table (outcome text, tool text, calls bigint)
 language plpgsql
@@ -198,7 +200,7 @@ begin
           from public.foundation_mcp_audit_events e where e.created_at >= p_since and e.created_at < p_until
         union all
         select r.outcome, r.tool, r.calls
-          from public.foundation_mcp_audit_rollup r where r.bucket_hour >= pg_catalog.date_trunc('hour', p_since) and r.bucket_hour < p_until
+          from public.foundation_mcp_audit_rollup r where r.bucket_start >= p_since and r.bucket_start < p_until
       ) s
      group by s.outcome, s.tool
      order by s.outcome, s.tool;

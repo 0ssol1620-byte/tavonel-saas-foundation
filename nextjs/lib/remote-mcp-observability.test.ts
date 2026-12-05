@@ -58,6 +58,13 @@ describe("the rules", () => {
   });
 });
 
+describe("the audit window semantics", () => {
+  it("is documented where the rules are, and every audit rule's window is a whole number of five-minute buckets", () => {
+    for (const rule of REMOTE_MCP_ALERT_RULES) if (rule.kind !== "log_count") expect(rule.windowMinutes % 5).toBe(0);
+    expect(readFileSync(resolve(import.meta.dirname, "remote-mcp-observability.ts"), "utf8")).toContain("a count never exceeds its window");
+  });
+});
+
 describe("the error budget", () => {
   it("is arithmetic over the objective, never a measurement of an empty window", () => {
     expect(remoteMcpErrorBudget(10_000, 20)).toEqual({ calls: 10_000, failures: 20, allowedFailures: 50, remainingFailures: 30, failureRatio: 0.002, burn: 0.4 });

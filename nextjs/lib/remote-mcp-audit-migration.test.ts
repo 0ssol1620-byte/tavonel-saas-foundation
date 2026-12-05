@@ -78,6 +78,14 @@ describe("the migration", () => {
     }
   });
 
+  it("counts the anonymous rollup in five-minute buckets and reads only buckets that start inside the window", () => {
+    expect(migration).toContain("bucket_start timestamptz not null");
+    expect(migration).not.toContain("bucket_hour");
+    expect(migration).toContain("pg_catalog.floor(pg_catalog.date_part('epoch', pg_catalog.now()) / 300) * 300");
+    expect(migration).toContain("where r.bucket_start >= p_since and r.bucket_start < p_until");
+    expect(pgtap).toContain("a bucket that started twenty minutes ago is not in a fifteen-minute window");
+  });
+
   it("holds a retention floor of thirty days that refuses rather than clamps", () => {
     expect(migration).toContain("interval '30 days'");
     expect(migration).toMatch(/raise exception 'mcp_retention_floor'/);

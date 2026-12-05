@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /*
@@ -16,7 +17,7 @@ const ORIGIN = "https://tavonel.test";
 const READ_SCOPES = ["ask:read", "collections:download", "collections:read", "documents:read", "worlds:read"];
 
 const hoisted = vi.hoisted(() => ({
-  store: { mode: "ok" as "ok" | "down" | "status" | "shape", counts: new Map<string, number>(), requests: [] as Array<{ path: string; body: Record<string, unknown> }> },
+  store: { mode: "ok" as "ok" | "down" | "status" | "shape" | "slow", counts: new Map<string, number>(), requests: [] as Array<{ path: string; body: Record<string, unknown> }> },
   config: { url: "https://store.test", serviceRoleKey: "k".repeat(40) } as { url: string; serviceRoleKey: string } | null,
 }));
 const mocks = vi.hoisted(() => ({ authenticateKey: vi.fn(), toolCall: vi.fn(async () => null), timing: vi.fn(async () => "not_recorded") }));
@@ -28,6 +29,10 @@ vi.mock("./supabase-admin", async (importOriginal) => ({
     const body = JSON.parse(String(init.body ?? "{}")) as Record<string, unknown>;
     hoisted.store.requests.push({ path, body });
     if (hoisted.store.mode === "down") throw new Error("connect ECONNREFUSED");
+    if (hoisted.store.mode === "slow") {
+      // A store that never answers: only the caller's own timeout ends the wait, as fetch does with an AbortSignal.
+      await new Promise((_, reject) => init.signal?.addEventListener("abort", () => reject(Object.assign(new Error("aborted"), { name: "TimeoutError" }))));
+    }
     if (hoisted.store.mode === "status") return new Response("{}", { status: 503 });
     if (hoisted.store.mode === "shape") return Response.json([{ nope: true }]);
     if (!path.endsWith("/consume_mcp_rate_limit")) return Response.json(null);
@@ -47,7 +52,7 @@ import { POST as register } from "../app/api/mcp/oauth/register/route";
 import { prefetchCimdClient } from "./remote-mcp";
 import { resetCimdCache } from "./remote-mcp-cimd";
 import {
-  REMOTE_MCP_PUBLIC_LIMITS, REMOTE_MCP_TOOL_LIMITS, REMOTE_MCP_TOOL_LIMIT_DEFAULT, REMOTE_MCP_WORKSPACE_LIMIT,
+  REMOTE_MCP_LIMITER_BREAKER_MS, REMOTE_MCP_LIMITER_STORE_TIMEOUT_MS, REMOTE_MCP_PUBLIC_LIMITS, REMOTE_MCP_TOOL_LIMITS, REMOTE_MCP_TOOL_LIMIT_DEFAULT, REMOTE_MCP_WORKSPACE_LIMIT,
   checkAuthenticatedLimit, checkPublicSurfaceLimit, limiterBucket, limiterSource, remoteMcpDurableLimiterEnabled, remoteMcpToolLimitsEnabled, resetRemoteMcpLimits,
 } from "./remote-mcp-limits";
 import { REMOTE_MCP_STAGE2_TOOL_SCOPES, REMOTE_MCP_STAGE3_TOOL_SCOPES, REMOTE_MCP_TOOL_SCOPES, REMOTE_MCP_CANONICAL_TOOL_SCOPES } from "./remote-mcp";
@@ -116,6 +121,18 @@ describe("the bucket", () => {
     expect(limiterBucket("public:register", "203.0.113.9")).toMatch(/^[0-9a-f]{32}$/);
   });
 
+  it("is keyed by the signing secret: not the unsalted hash, different under another secret, and absent without one", () => {
+    const identity = "203.0.113.9";
+    const unsalted = createHash("sha256").update(`mcp-limit\0public:register\0${identity}`).digest("hex").slice(0, 32);
+    const mine = limiterBucket("public:register", identity);
+    expect(mine).not.toBe(unsalted);
+    expect(limiterBucket("public:register", identity)).toBe(mine);
+    expect(limiterBucket("public:register", identity, { TAVONEL_REMOTE_MCP_SIGNING_SECRET: "another-signing-secret-of-32-chars-or-more" })).not.toBe(mine);
+    // Anyone who can read the table can rebuild every address's unsalted hash; they cannot rebuild a keyed one.
+    expect(() => limiterBucket("public:register", identity, { TAVONEL_REMOTE_MCP_SIGNING_SECRET: "x".repeat(31) })).toThrow();
+    expect(() => limiterBucket("public:register", identity, {})).toThrow();
+  });
+
   it("takes the first forwarded address, and one shared word when the edge sent none", () => {
     expect(limiterSource(new Request(ORIGIN, { headers: { "x-forwarded-for": "203.0.113.9, 10.0.0.1" } }))).toBe("203.0.113.9");
     expect(limiterSource(new Request(ORIGIN))).toBe("unknown");
@@ -182,7 +199,7 @@ describe("authenticated limits", () => {
     expect((await checkAuthenticatedLimit({ workspaceKey: A, tool: "download_package" })).allowed).toBe(false);
   });
 
-  it.each(["down", "status", "shape"] as const)("run open with an alarm when the store is %s: the call is allowed and one degraded line is written", async (mode) => {
+  it.each(["down", "status", "shape"] as const)("fall back to the per-instance limiter with an alarm when the store is %s: the call is allowed and one degraded line is written", async (mode) => {
     vi.stubEnv("TAVONEL_REMOTE_MCP_TOOL_LIMITS", "true");
     vi.stubEnv("TAVONEL_MCP_DURABLE_LIMITER", "true");
     hoisted.store.mode = mode;
@@ -194,7 +211,45 @@ describe("authenticated limits", () => {
     expect(degraded[0]).not.toContain("k".repeat(40));
   });
 
-  it("run open when the store is not configured at all", async () => {
+  it("keep the limits per instance while the store is down: the seventh download is refused, not waved through", async () => {
+    vi.stubEnv("TAVONEL_REMOTE_MCP_TOOL_LIMITS", "true");
+    vi.stubEnv("TAVONEL_MCP_DURABLE_LIMITER", "true");
+    hoisted.store.mode = "down";
+    logs();
+    const at = 3_000_000_000_000;
+    for (let index = 0; index < REMOTE_MCP_TOOL_LIMITS.download_package!; index += 1) expect(await checkAuthenticatedLimit({ workspaceKey: A, tool: "download_package", now: at })).toEqual({ allowed: true, degraded: true });
+    expect(await checkAuthenticatedLimit({ workspaceKey: A, tool: "download_package", now: at })).toMatchObject({ allowed: false, reason: "limited" });
+    expect(await checkAuthenticatedLimit({ workspaceKey: B, tool: "download_package", now: at })).toEqual({ allowed: true, degraded: true });
+  });
+
+  it("bound a slow store: the store is asked with a 400 ms timeout, a call that waits is answered in about that time, and the next ones do not wait at all", async () => {
+    vi.stubEnv("TAVONEL_REMOTE_MCP_TOOL_LIMITS", "true");
+    vi.stubEnv("TAVONEL_MCP_DURABLE_LIMITER", "true");
+    hoisted.store.mode = "slow";
+    const lines = logs();
+    expect(REMOTE_MCP_LIMITER_STORE_TIMEOUT_MS).toBeLessThanOrEqual(500);
+    const started = Date.now();
+    expect(await checkAuthenticatedLimit({ workspaceKey: A, tool: "get_world" })).toEqual({ allowed: true, degraded: true });
+    const first = Date.now() - started;
+    expect(first).toBeGreaterThanOrEqual(REMOTE_MCP_LIMITER_STORE_TIMEOUT_MS - 50);
+    expect(first).toBeLessThan(2_000);
+    expect(consumes()).toHaveLength(1);
+    // The breaker is open: no further store call, no further wait, no further alarm line.
+    const second = Date.now();
+    for (let index = 0; index < 5; index += 1) expect((await checkAuthenticatedLimit({ workspaceKey: A, tool: "get_world" })).allowed).toBe(true);
+    expect(Date.now() - second).toBeLessThan(200);
+    expect(consumes()).toHaveLength(1);
+    expect(lines.filter((line) => line.includes("remote_mcp_limiter_degraded"))).toHaveLength(1);
+    expect(lines.find((line) => line.includes("remote_mcp_limiter_degraded"))).toContain("timeout");
+    // After the breaker window the store is asked again; a store that has recovered is used again.
+    hoisted.store.mode = "ok";
+    const later = Date.now() + REMOTE_MCP_LIMITER_BREAKER_MS + 1;
+    vi.spyOn(Date, "now").mockReturnValue(later);
+    expect(await checkAuthenticatedLimit({ workspaceKey: A, tool: "get_world", now: later })).toEqual({ allowed: true });
+    expect(consumes().length).toBeGreaterThan(1);
+  });
+
+  it("fall back to the per-instance limiter when the store is not configured at all", async () => {
     vi.stubEnv("TAVONEL_REMOTE_MCP_TOOL_LIMITS", "true");
     vi.stubEnv("TAVONEL_MCP_DURABLE_LIMITER", "true");
     hoisted.config = null;
@@ -279,22 +334,36 @@ describe("unauthenticated surfaces (fail closed)", () => {
     expect(refused).toBe(10);
   });
 
-  it.each(["down", "status", "shape"] as const)("refuse registration with 503 and a wait when the store is %s, and say so in one line", async (mode) => {
+  it.each(["down", "status", "shape", "slow"] as const)("keep registration available, per instance, with an alarm when the store is %s", async (mode) => {
     vi.stubEnv("TAVONEL_MCP_DURABLE_LIMITER", "true");
     hoisted.store.mode = mode;
     const lines = logs();
-    const response = await registration({ "x-forwarded-for": "203.0.113.9" });
-    expect(response.status).toBe(503);
-    expect(response.headers.get("retry-after")).toBe("30");
-    expect(await response.json()).toMatchObject({ error: "temporarily_unavailable" });
-    expect(lines.filter((line) => line.includes("remote_mcp_limiter_unavailable"))).toHaveLength(1);
-  });
+    const perSource = REMOTE_MCP_PUBLIC_LIMITS.register.perSource;
+    for (let index = 0; index < perSource; index += 1) expect((await registration({ "x-forwarded-for": "203.0.113.9" })).status).toBe(201);
+    // Still bounded: the per-instance count refuses the next one, with a wait.
+    const refused = await registration({ "x-forwarded-for": "203.0.113.9" });
+    expect(refused.status).toBe(429);
+    expect(Number(refused.headers.get("retry-after"))).toBeGreaterThanOrEqual(1);
+    expect((await registration({ "x-forwarded-for": "203.0.113.10" })).status).toBe(201);
+    expect(lines.filter((line) => line.includes("remote_mcp_limiter_degraded")).length).toBeGreaterThanOrEqual(1);
+    expect(lines.some((line) => line.includes("remote_mcp_limiter_unavailable"))).toBe(false);
+  }, 15_000);
 
-  it("refuse registration when the store is not configured", async () => {
+  it("keep registration available when the store is not configured", async () => {
     vi.stubEnv("TAVONEL_MCP_DURABLE_LIMITER", "true");
     hoisted.config = null;
     logs();
-    expect((await registration()).status).toBe(503);
+    expect((await registration()).status).toBe(201);
+  });
+
+  it("count per instance, and never in the shared store, when there is no signing secret to key a bucket with", async () => {
+    vi.stubEnv("TAVONEL_MCP_DURABLE_LIMITER", "true");
+    vi.stubEnv("TAVONEL_REMOTE_MCP_SIGNING_SECRET", "");
+    logs();
+    expect(await checkPublicSurfaceLimit({ surface: "register", source: "203.0.113.9" })).toEqual({ allowed: true, degraded: true });
+    expect(hoisted.store.requests).toHaveLength(0);
+    // The CIMD fetch has no per-instance fallback by policy: it is refused.
+    expect(await checkPublicSurfaceLimit({ surface: "cimd", source: "203.0.113.9" })).toMatchObject({ allowed: false, reason: "unavailable" });
   });
 
   it("refuse a CIMD fetch before any network is touched: limited is rate limited, a store that cannot count is unavailable", async () => {
@@ -306,8 +375,18 @@ describe("unauthenticated surfaces (fail closed)", () => {
     for (let index = 0; index < perSource; index += 1) await checkPublicSurfaceLimit({ surface: "cimd", source: "src1" });
     expect(await prefetchCimdClient(client, process.env, "src1")).toBe("CIMD_RATE_LIMITED");
     hoisted.store.mode = "down";
-    logs();
+    const lines = logs();
     expect(await prefetchCimdClient(client, process.env, "src2")).toBe("CIMD_LIMITER_UNAVAILABLE");
+    expect(lines.filter((line) => line.includes("remote_mcp_limiter_unavailable"))).toHaveLength(1);
+    // The breaker is open: the next caller is refused at once and without another store call or another line.
+    const before = consumes().length;
+    expect(await prefetchCimdClient(client, process.env, "src3")).toBe("CIMD_LIMITER_UNAVAILABLE");
+    expect(consumes().length).toBe(before);
+    // Not configured is refused the same way.
+    resetRemoteMcpLimits();
+    hoisted.store.mode = "ok";
+    hoisted.config = null;
+    expect(await prefetchCimdClient(client, process.env, "src4")).toBe("CIMD_LIMITER_UNAVAILABLE");
   });
 
   it("leave the CIMD path exactly as it was while the durable flag is off", async () => {

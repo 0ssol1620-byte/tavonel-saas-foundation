@@ -3,7 +3,7 @@
 -- What it proves: the three tables exist, have row level security on and hold no privilege for anon, authenticated or
 -- service_role (RPC only); the five functions are security definer with an empty search_path and executable by
 -- service_role alone; an authenticated audit write is one row and a retry of the same request id is not a second; a call
--- with no workspace is counted in the hourly rollup and stored nowhere else; every closed set and pattern refuses a
+-- with no workspace is counted in the five-minute rollup and stored nowhere else; every closed set and pattern refuses a
 -- near-miss (outcome, code, workspace key, workspace ref); the limiter counts per bucket, refuses past the limit, reports a
 -- wait inside the window and rejects a malformed bucket, window or limit; retention refuses a cutoff inside its 30-day
 -- floor and deletes what is older; deleting a workspace removes its rows and only its rows; the summary adds events and
@@ -12,7 +12,7 @@
 -- Rolled back; it writes no key, no grant and no token. The window of the limiter is one transaction's now(), so every call
 -- below lands in one fixed window by construction.
 begin;
-select plan(40);
+select plan(42);
 
 -- 1-3: the tables, 4-6: row level security
 select has_table('public', 'foundation_mcp_audit_events', 'the audit event table exists');
@@ -69,7 +69,7 @@ select lives_ok($$select public.record_mcp_audit_event('a0000000-0000-4000-8000-
   'an anonymous call is counted');
 select lives_ok($$select public.record_mcp_audit_event('a0000000-0000-4000-8000-000000000003', null, null, 'tools/call', 'unknown', 401, 'unauthenticated', 'AUTH_REQUIRED', null)$$,
   'a second anonymous call is counted');
-select is((select calls from public.foundation_mcp_audit_rollup where outcome = 'unauthenticated' and tool = 'unknown' and code = 'AUTH_REQUIRED'), 2::bigint,
+select is((select sum(calls) from public.foundation_mcp_audit_rollup where outcome = 'unauthenticated' and tool = 'unknown' and code = 'AUTH_REQUIRED'), 2::bigint,
   'in one rollup row of two calls, and no event row was written for either');
 
 -- 23-26: the closed sets and patterns refuse a near miss
@@ -88,7 +88,15 @@ select is(
   'ok:get_world:1,unauthenticated:unknown:2', 'the summary counts the event and the rollup together');
 select throws_ok($$select * from public.summarize_mcp_audit(now() - interval '8 days', now())$$, '22023', null, 'a window over seven days is refused');
 
--- 29-35: the limiter
+-- 29-30: the rollup is read by whole five-minute buckets that start inside the window: never over-counted
+insert into public.foundation_mcp_audit_rollup (bucket_start, method, tool, outcome, code, calls)
+values (pg_catalog.to_timestamp(pg_catalog.floor(pg_catalog.date_part('epoch', now() - interval '20 minutes') / 300) * 300), 'tools/call', '', 'origin_refused', 'MCP_ORIGIN_REFUSED', 7);
+select is((select count(*) from public.summarize_mcp_audit(now() - interval '15 minutes', now() + interval '1 minute') where outcome = 'origin_refused'), 0::bigint,
+  'a bucket that started twenty minutes ago is not in a fifteen-minute window');
+select is((select calls from public.summarize_mcp_audit(now() - interval '30 minutes', now() + interval '1 minute') where outcome = 'origin_refused'), 7::bigint,
+  'but it is in a thirty-minute window');
+
+-- 31-37: the limiter
 select is((select allowed from public.consume_mcp_rate_limit(repeat('a', 32), 60, 2)), true, 'the first hit is allowed');
 select is((select allowed from public.consume_mcp_rate_limit(repeat('a', 32), 60, 2)), true, 'the second hit is allowed (the limit is two)');
 select is((select allowed from public.consume_mcp_rate_limit(repeat('a', 32), 60, 2)), false, 'the third hit is refused');
@@ -97,14 +105,14 @@ select is((select used from public.consume_mcp_rate_limit(repeat('a', 32), 60, 2
 select is((select allowed from public.consume_mcp_rate_limit(repeat('b', 32), 60, 2)), true, 'another bucket is counted on its own');
 select throws_ok($$select * from public.consume_mcp_rate_limit('not-a-hash', 60, 2)$$, '22023', null, 'a bucket that is not 32 hex is refused');
 
--- 36-38: retention
+-- 38-40: retention
 select throws_ok($$select public.purge_mcp_operational_rows(now() - interval '1 day', now() - interval '40 days')$$, '22023', null, 'a cutoff inside the 30-day floor is refused');
 insert into public.foundation_mcp_audit_events (request_id, created_at, workspace_key, workspace_ref, method, tool, status, outcome)
 values ('a0000000-0000-4000-8000-000000000004', now() - interval '100 days', 'pilot-mcpaud1', 'abcdef012345', 'tools/call', 'get_world', 200, 'ok');
 select is((select (public.purge_mcp_operational_rows(now() - interval '60 days', now() - interval '60 days')->>'audit')::integer), 1, 'retention deletes the row older than the cutoff');
 select is((select count(*) from public.foundation_mcp_audit_events where workspace_key = 'pilot-mcpaud1'), 1::bigint, 'and keeps the recent one');
 
--- 39-40: deleting a workspace
+-- 41-42: deleting a workspace
 select public.record_mcp_audit_event('a0000000-0000-4000-8000-000000000005', 'pilot-mcpaud2', '0123456789ab', 'tools/call', 'get_world', 200, 'ok', null, null);
 select is(public.delete_mcp_audit_for_workspace('pilot-mcpaud2'), 1, 'deleting a workspace returns its row count');
 select is((select count(*) from public.foundation_mcp_audit_events where workspace_key = 'pilot-mcpaud1'), 1::bigint, 'and leaves every other workspace alone');

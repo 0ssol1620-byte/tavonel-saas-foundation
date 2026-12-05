@@ -7,7 +7,7 @@ import { readSupabaseAdminConfig, supabaseAdminRequest } from "./supabase-admin"
   The log line (lib/remote-mcp.ts `recordRemoteMcpAudit`) is always written and is unchanged; this module writes the
   same record to public.foundation_mcp_audit_events (migration 20261130014000), through public.record_mcp_audit_event.
   A call with no verified workspace -- unauthenticated, a bad token, a foreign origin, a malformed request -- is not
-  stored one by one (an anonymous caller could fill the table): the function counts it in an hourly rollup instead.
+  stored one by one (an anonymous caller could fill the table): the function counts it in a five-minute rollup instead.
 
   What a row holds: the request id, the workspace key and its 12-hex ref (the one the log line carries), the JSON-RPC
   method, the tool's name from the closed tables, the HTTP status, the outcome from the closed set, the constant code and
@@ -49,5 +49,33 @@ export async function persistRemoteMcpAudit(input: { record: RemoteMcpAuditRecor
     return response.ok ? { ok: true, stored: workspaceKey === null ? "rollup" : "event" } : failed("AUDIT_STORE_WRITE_FAILED", `store_status_${response.status}`);
   } catch {
     return failed("AUDIT_STORE_WRITE_FAILED", "store_unreachable");
+  }
+}
+
+/* ---------------------------------------------------------------- retention */
+
+/** Exactly "true" lets the purge route delete anything. Off (the default) the route is an authenticated no-op. */
+export const remoteMcpAuditPurgeEnabled = (env: Readonly<Record<string, string | undefined>> = process.env): boolean => env.TAVONEL_MCP_AUDIT_PURGE_ENABLED === "true";
+/** How long audit events and anonymous rollup counts are kept. A start value (the database floor is 30 days and refuses less); the owner records the real number. */
+export const REMOTE_MCP_AUDIT_RETENTION_DAYS = 90;
+
+export type RemoteMcpPurgeResult = { ok: true; audit: number; rollup: number; windows: number } | { ok: false; code: "AUDIT_PURGE_NOT_CONFIGURED" | "AUDIT_PURGE_FAILED" };
+
+/** public.purge_mcp_operational_rows with the documented cutoff, plus expired limiter windows. Counts only; never throws. */
+export async function purgeRemoteMcpOperationalRows(now = Date.now()): Promise<RemoteMcpPurgeResult> {
+  const config = readSupabaseAdminConfig();
+  if (!config) return { ok: false, code: "AUDIT_PURGE_NOT_CONFIGURED" };
+  const cutoff = new Date(now - REMOTE_MCP_AUDIT_RETENTION_DAYS * 86_400_000).toISOString();
+  try {
+    const response = await supabaseAdminRequest(config, "/rest/v1/rpc/purge_mcp_operational_rows", {
+      method: "POST",
+      body: JSON.stringify({ p_audit_before: cutoff, p_rollup_before: cutoff }),
+    });
+    const body = response.ok ? await response.json().catch(() => null) as { audit?: unknown; rollup?: unknown; windows?: unknown } | null : null;
+    const count = (value: unknown) => (typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null);
+    const [audit, rollup, windows] = [count(body?.audit), count(body?.rollup), count(body?.windows)];
+    return audit === null || rollup === null || windows === null ? { ok: false, code: "AUDIT_PURGE_FAILED" } : { ok: true, audit, rollup, windows };
+  } catch {
+    return { ok: false, code: "AUDIT_PURGE_FAILED" };
   }
 }

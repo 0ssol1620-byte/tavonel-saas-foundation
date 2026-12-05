@@ -325,6 +325,15 @@
       "credential": "bearer:shared-secret",
       "note": "FOUNDATION_WORKER_SECRET / CRON_SECRET, constant-time compare, closed when unset. Reads bounded synthetic probe history and writes append-only operational SLI evaluation receipts; reads no tenant data."
     },
+    "app/api/internal/remote-mcp/purge/route.ts": {
+      "type": "A-bearer",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "credential": "bearer:shared-secret",
+      "note": "FOUNDATION_WORKER_SECRET / CRON_SECRET, constant-time compare, closed when unset. An authenticated no-op unless TAVONEL_MCP_AUDIT_PURGE_ENABLED is exactly \"true\"; then deletes remote MCP audit events and anonymous rollup counts older than the documented retention window (the database refuses less than 30 days) and expired limiter windows. Replies with counts only. Not scheduled in vercel.json."
+    },
     "app/api/internal/remote-mcp/revoke-all/route.ts": {
       "type": "A-bearer",
       "methods": [
@@ -868,6 +877,7 @@
       "app/api/internal/model-provider/reconcile/route.ts": "Signed internal service route; no user principal and no response content for a member.",
       "app/api/internal/oauth-secrets/v1/secrets/[operation]/route.ts": "Signed internal service route; no user principal and no response content for a member.",
       "app/api/internal/probe/route.ts": "Signed internal service route; no user principal and no response content for a member.",
+      "app/api/internal/remote-mcp/purge/route.ts": "Signed internal service route; no user principal and no response content for a member.",
       "app/api/internal/remote-mcp/revoke-all/route.ts": "Signed internal service route; no user principal and no response content for a member.",
       "app/api/internal/sli-alerts/route.ts": "Signed internal service route; no user principal and no response content for a member.",
       "app/api/internal/sli/route.ts": "Signed internal service route; no user principal and no response content for a member.",

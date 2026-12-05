@@ -57,14 +57,17 @@ export type AlertRule =
   | { id: string; severity: "page" | "warn"; title: string; windowMinutes: number; kind: "log_count"; event: RemoteMcpLogEvent; threshold: number; runbook: string };
 
 const RUNBOOK = "docs/runbooks/REMOTE_MCP_OPERATIONS.md";
+// Windows. Audit outcomes come from public.summarize_mcp_audit: per-call rows by their timestamp, and anonymous calls from the
+// rollup in five-minute buckets read only when the bucket STARTS inside the window. So a count never exceeds its window; an
+// anonymous count can miss up to the first five minutes of a fifteen-minute window (an alert is late, never false).
 const RULES: AlertRule[] = [
   { id: "server_error_ratio", severity: "page", title: "Server-side failures above 5% of calls", windowMinutes: 15, kind: "ratio", numerator: ["upstream_error"], threshold: 0.05, minCalls: REMOTE_MCP_SLO.minCallsForRatio, runbook: `${RUNBOOK}#server-errors` },
   { id: "not_configured", severity: "page", title: "The endpoint answered not_configured (a signing secret, cohort or store is missing)", windowMinutes: 15, kind: "outcome_count", outcomes: ["not_configured"], threshold: 1, runbook: `${RUNBOOK}#not-configured` },
   { id: "rate_limited_spike", severity: "warn", title: "Rate-limited calls spiking", windowMinutes: 15, kind: "outcome_count", outcomes: ["rate_limited"], threshold: 100, runbook: `${RUNBOOK}#rate-limits` },
   { id: "auth_failure_spike", severity: "warn", title: "Unauthenticated or invalid-token calls spiking", windowMinutes: 15, kind: "outcome_count", outcomes: ["unauthenticated", "token_invalid", "token_expired"], threshold: 300, runbook: `${RUNBOOK}#auth-failures` },
   { id: "origin_refused_spike", severity: "warn", title: "Foreign-origin calls refused in bulk (DNS-rebinding probe?)", windowMinutes: 15, kind: "outcome_count", outcomes: ["origin_refused"], threshold: 50, runbook: `${RUNBOOK}#origin-refused` },
-  { id: "limiter_degraded", severity: "page", title: "The limiter store failed and authenticated reads ran unlimited", windowMinutes: 5, kind: "log_count", event: "remote_mcp_limiter_degraded", threshold: 1, runbook: `${RUNBOOK}#limiter-store` },
-  { id: "limiter_unavailable", severity: "page", title: "The limiter store failed and an unauthenticated surface refused callers", windowMinutes: 5, kind: "log_count", event: "remote_mcp_limiter_unavailable", threshold: 1, runbook: `${RUNBOOK}#limiter-store` },
+  { id: "limiter_degraded", severity: "page", title: "The limiter store failed and calls were counted per instance only (authenticated reads, registration)", windowMinutes: 5, kind: "log_count", event: "remote_mcp_limiter_degraded", threshold: 1, runbook: `${RUNBOOK}#limiter-store` },
+  { id: "limiter_unavailable", severity: "page", title: "The limiter store failed and the CIMD fetch refused callers", windowMinutes: 5, kind: "log_count", event: "remote_mcp_limiter_unavailable", threshold: 1, runbook: `${RUNBOOK}#limiter-store` },
   { id: "audit_store_failed", severity: "page", title: "Audit rows are not being written", windowMinutes: 15, kind: "log_count", event: "remote_mcp_audit_store_failed", threshold: 5, runbook: `${RUNBOOK}#audit-store` },
   { id: "dispatch_threw", severity: "warn", title: "A tool's route handler threw", windowMinutes: 15, kind: "log_count", event: "remote_mcp_dispatch_threw", threshold: 3, runbook: `${RUNBOOK}#server-errors` },
 ];

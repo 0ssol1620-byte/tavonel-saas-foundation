@@ -24,6 +24,7 @@ vi.mock("./supabase-admin", async (importOriginal) => ({
   readSupabaseAdminConfig: () => hoisted.config,
   supabaseAdminRequest: async (_config: unknown, path: string, init: RequestInit = {}) => {
     hoisted.requests.push({ path, body: JSON.parse(String(init.body ?? "{}")) as Record<string, unknown> });
+    if (path.endsWith("/purge_mcp_operational_rows") && hoisted.mode === "ok") return Response.json({ audit: 3, rollup: 2, windows: 9 });
     if (hoisted.mode === "down") throw new Error("connect ECONNREFUSED https://store.test");
     return hoisted.mode === "status" ? new Response("{}", { status: 500 }) : Response.json(null);
   },
@@ -34,7 +35,8 @@ vi.mock("@/lib/developer-store", async (importOriginal) => ({ ...(await importOr
 vi.mock("../app/api/v1/collections/route", () => ({ GET: async () => Response.json({ code: "COLLECTIONS_LISTED", collections: [], page: {} }) }));
 
 import { POST as mcp } from "../app/api/mcp/route";
-import { persistRemoteMcpAudit } from "./remote-mcp-audit-store";
+import { GET as purgeGet, POST as purgePost } from "../app/api/internal/remote-mcp/purge/route";
+import { REMOTE_MCP_AUDIT_RETENTION_DAYS, persistRemoteMcpAudit, purgeRemoteMcpOperationalRows, remoteMcpAuditPurgeEnabled } from "./remote-mcp-audit-store";
 import { REMOTE_MCP_AUDIT_SCHEMA, remoteMcpAuditTableEnabled, remoteMcpWorkspaceRef, type RemoteMcpAuditRecord } from "./remote-mcp";
 
 const rpc = (body: unknown, headers: Record<string, string> = {}) => mcp(new Request(`${ORIGIN}/api/mcp`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) }));
@@ -160,5 +162,65 @@ describe("persistRemoteMcpAudit", () => {
     await persistRemoteMcpAudit({ record: record(), workspaceKey: A, upstreamStatus: 99_999 });
     await persistRemoteMcpAudit({ record: record({ requestId: "a0000000-0000-4000-8000-000000000002" }), workspaceKey: A, upstreamStatus: 1.5 });
     expect(audits().map((entry) => entry.body.p_upstream_status)).toEqual([null, null]);
+  });
+});
+
+describe("the purge route", () => {
+  const SECRET = "cron-secret-of-at-least-thirty-two-chars";
+  const call = (method: "GET" | "POST", auth: string | null = `Bearer ${SECRET}`) => (method === "GET" ? purgeGet : purgePost)(
+    new Request(`${ORIGIN}/api/internal/remote-mcp/purge`, { method, headers: auth ? { authorization: auth } : {} }));
+  const purges = () => hoisted.requests.filter((entry) => entry.path.endsWith("/purge_mcp_operational_rows"));
+  beforeEach(() => vi.stubEnv("CRON_SECRET", SECRET));
+
+  it("reads its flag as on only when exactly \"true\"", () => {
+    for (const value of ["TRUE", "1", "yes", " true", ""]) expect(remoteMcpAuditPurgeEnabled({ TAVONEL_MCP_AUDIT_PURGE_ENABLED: value })).toBe(false);
+    expect(remoteMcpAuditPurgeEnabled({ TAVONEL_MCP_AUDIT_PURGE_ENABLED: "true" })).toBe(true);
+  });
+
+  it("refuses without the secret, with a wrong one, and while no secret is configured", async () => {
+    vi.stubEnv("TAVONEL_MCP_AUDIT_PURGE_ENABLED", "true");
+    expect((await call("GET", null)).status).toBe(401);
+    expect((await call("POST", "Bearer wrong-secret-wrong-secret-wrong-secret")).status).toBe(401);
+    vi.stubEnv("CRON_SECRET", "");
+    vi.stubEnv("FOUNDATION_WORKER_SECRET", "");
+    expect((await call("GET")).status).toBe(401);
+    expect(purges()).toHaveLength(0);
+  });
+
+  it("is an authenticated no-op, and says so, unless the flag is exactly true", async () => {
+    for (const method of ["GET", "POST"] as const) {
+      const response = await call(method);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ code: "REMOTE_MCP_PURGE_NOT_ENABLED", purged: false });
+    }
+    vi.stubEnv("TAVONEL_MCP_AUDIT_PURGE_ENABLED", "TRUE");
+    expect(await (await call("GET")).json()).toMatchObject({ purged: false });
+    expect(purges()).toHaveLength(0);
+  });
+
+  it("deletes through the database function with the documented cutoff and replies with counts only", async () => {
+    vi.stubEnv("TAVONEL_MCP_AUDIT_PURGE_ENABLED", "true");
+    const before = Date.now();
+    const response = await call("GET");
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ code: "OK", purged: true, retentionDays: REMOTE_MCP_AUDIT_RETENTION_DAYS, audit: 3, rollup: 2, windows: 9 });
+    expect(purges()).toHaveLength(1);
+    const { p_audit_before, p_rollup_before } = purges()[0]!.body as { p_audit_before: string; p_rollup_before: string };
+    expect(p_audit_before).toBe(p_rollup_before);
+    const age = (before - Date.parse(p_audit_before)) / 86_400_000;
+    expect(age).toBeGreaterThan(REMOTE_MCP_AUDIT_RETENTION_DAYS - 0.01);
+    expect(age).toBeLessThan(REMOTE_MCP_AUDIT_RETENTION_DAYS + 0.01);
+    expect(REMOTE_MCP_AUDIT_RETENTION_DAYS).toBeGreaterThanOrEqual(30);
+  });
+
+  it("answers 503 and deletes nothing it cannot confirm when the store fails, answers wrongly or is not configured", async () => {
+    vi.stubEnv("TAVONEL_MCP_AUDIT_PURGE_ENABLED", "true");
+    for (const setup of [() => { hoisted.mode = "down"; }, () => { hoisted.mode = "status"; }, () => { hoisted.mode = "ok"; hoisted.config = null; }]) {
+      setup();
+      const response = await call("POST");
+      expect(response.status).toBe(503);
+      expect(await response.json()).toMatchObject({ purged: false });
+    }
+    expect(await purgeRemoteMcpOperationalRows()).toEqual({ ok: false, code: "AUDIT_PURGE_NOT_CONFIGURED" });
   });
 });

@@ -1,18 +1,24 @@
-import { createHash } from "node:crypto";
+import { createHmac } from "node:crypto";
 import { readSupabaseAdminConfig, supabaseAdminRequest } from "./supabase-admin";
 
 /*
   WO-MCP-3H (R15, R16): the remote MCP's limits, in one place, and the limiter that enforces them.
 
-  Two kinds of caller, two failure policies, both stated and both tested:
+  Failure policies, per surface, each stated and each tested. The shared store is asked with a hard timeout
+  (REMOTE_MCP_LIMITER_STORE_TIMEOUT_MS, 400 ms), and after one failure the store is not asked again for 10 s
+  (an in-process breaker), so a slow or dead store costs a call at most one timeout per ten seconds, never the
+  four seconds of the default admin request.
 
     authenticated reads (a tool call, a resource read, by a verified workspace)
-        FAIL OPEN WITH AN ALARM. The caller is a paying workspace whose own routes already rate-limit it; a limiter
-        store that is down must not take its reads down with it. A store error allows the call and writes one
-        `remote_mcp_limiter_degraded` line, which the alert rules (lib/remote-mcp-observability.ts) page on.
-    unauthenticated surfaces (client registration, the CIMD metadata fetch)
-        FAIL CLOSED. The caller is anyone; the surface writes nothing or fetches a URL on their behalf. A limiter
-        that cannot count refuses (`unavailable`), and the route answers 503 with Retry-After.
+        FAIL OPEN TO THE PER-INSTANCE LIMITER, WITH AN ALARM. The caller is a verified workspace whose own routes already
+        rate-limit it; a store that is down must not take its reads down. On a store failure the same limits are counted
+        in this process instead (looser across instances, never unlimited) and one `remote_mcp_limiter_degraded` line
+        is written, which the alert rules (lib/remote-mcp-observability.ts) page on.
+    client registration (unauthenticated, but DB-independent before this layer existed)
+        FALLS BACK TO THE PER-INSTANCE LIMITER, WITH THE SAME ALARM. Registration must not become unavailable because a
+        counter is; it is still bounded, per instance.
+    the CIMD metadata fetch (unauthenticated, fetches a URL on the caller's behalf)
+        FAIL CLOSED. A limiter that cannot count refuses (`unavailable`), and the route answers 503 with Retry-After.
 
   Where the counter lives. Flag off (`TAVONEL_MCP_DURABLE_LIMITER` not exactly "true"): in this process, bounded,
   per instance -- exactly the guarantee the CIMD limiter had, and registration has no limiter at all (unchanged).
@@ -20,9 +26,12 @@ import { readSupabaseAdminConfig, supabaseAdminRequest } from "./supabase-admin"
   instance, so the bound holds across a deploy's instances and across cold starts.
 
   What a bucket is made of. A caller never reaches the store by name: the bucket is the first 32 hex of
-  sha256(surface | identity), where identity is the verified workspace key or the first forwarded address. The
-  database sees neither. Where the edge sets no forwarded address the identity is the fixed word "unknown", one
-  shared bucket: stricter, never looser.
+  HMAC-SHA256(key, surface | identity), where identity is the verified workspace key or the first forwarded address
+  and key is HMAC(TAVONEL_REMOTE_MCP_SIGNING_SECRET, "tavonel/mcp-limiter-bucket/v1") (no new variable; a label of its
+  own, so the sealing and cursor keys cannot be confused with it). An address is a guessable 32-bit space: unsalted, a
+  database reader could reverse every bucket; keyed, they cannot. With no signing secret the shared store is not used
+  at all (the per-instance limiter is). The database sees neither identity. Where the edge sets no forwarded address
+  the identity is the fixed word "unknown", one shared bucket: stricter, never looser.
 
   Every number below is an uncalibrated start value (no corpus, no measured traffic). They are published as the
   limits in docs/runbooks/REMOTE_MCP_OPERATIONS.md and returned to a refused caller as Retry-After.
@@ -35,6 +44,10 @@ export const remoteMcpToolLimitsEnabled = (env: Env = process.env): boolean => e
 export const remoteMcpDurableLimiterEnabled = (env: Env = process.env): boolean => env.TAVONEL_MCP_DURABLE_LIMITER === "true";
 
 export const REMOTE_MCP_LIMIT_WINDOW_SECONDS = 60;
+/** The most a call waits for the shared store. The default admin request waits four seconds. */
+export const REMOTE_MCP_LIMITER_STORE_TIMEOUT_MS = 400;
+/** After a store failure the store is not asked again for this long; the per-instance limiter answers meanwhile. */
+export const REMOTE_MCP_LIMITER_BREAKER_MS = 10_000;
 
 /** Calls per workspace per minute, per tool. A tool not named here takes DEFAULT. Start values. */
 export const REMOTE_MCP_TOOL_LIMITS: Readonly<Record<string, number>> = Object.freeze({
@@ -49,9 +62,9 @@ export const REMOTE_MCP_TOOL_LIMIT_DEFAULT = 30;
 export const REMOTE_MCP_WORKSPACE_LIMIT = 300;
 
 /** Per client address per minute, per unauthenticated surface, and all callers together. Start values. */
-export const REMOTE_MCP_PUBLIC_LIMITS: Readonly<Record<"register" | "cimd", { perSource: number; global: number }>> = Object.freeze({
-  register: { perSource: 20, global: 600 },
-  cimd: { perSource: 6, global: 60 },
+export const REMOTE_MCP_PUBLIC_LIMITS: Readonly<Record<"register" | "cimd", { perSource: number; global: number; onStoreFailure: "memory" | "refuse" }>> = Object.freeze({
+  register: { perSource: 20, global: 600, onStoreFailure: "memory" },
+  cimd: { perSource: 6, global: 60, onStoreFailure: "refuse" },
 });
 export type PublicSurface = keyof typeof REMOTE_MCP_PUBLIC_LIMITS;
 
@@ -63,8 +76,15 @@ type Hit = { allowed: boolean; retryAfterSeconds: number };
 
 /* ------------------------------------------------------------------- buckets */
 
-export const limiterBucket = (surface: string, identity: string) =>
-  createHash("sha256").update(`mcp-limit\0${surface}\0${identity}`).digest("hex").slice(0, 32);
+class StoreUnavailable extends Error {}
+
+/** The opaque, keyed bucket of one caller on one surface. Throws (a store failure) when no signing secret is configured. */
+export function limiterBucket(surface: string, identity: string, env: Env = process.env): string {
+  const secret = env.TAVONEL_REMOTE_MCP_SIGNING_SECRET?.trim() ?? "";
+  if (secret.length < 32) throw new StoreUnavailable("no_key");
+  const key = createHmac("sha256", secret).update("tavonel/mcp-limiter-bucket/v1").digest();
+  return createHmac("sha256", key).update(`${surface}\0${identity}`).digest("hex").slice(0, 32);
+}
 
 /** The caller identity of an unauthenticated request: the first forwarded address, or the fixed word "unknown". Hashed into the bucket, never stored. */
 export const limiterSource = (request: Request) => {
@@ -76,7 +96,8 @@ export const limiterSource = (request: Request) => {
 
 const MEMORY_MAX = 5_000;
 const memory = new Map<string, { start: number; hits: number }>();
-export const resetRemoteMcpLimits = () => memory.clear();
+let storeOpenUntil = 0;
+export const resetRemoteMcpLimits = () => { memory.clear(); storeOpenUntil = 0; };
 
 function hitMemory(bucket: string, windowSeconds: number, limit: number, at: number): Hit {
   const windowMs = windowSeconds * 1000;
@@ -92,8 +113,6 @@ function hitMemory(bucket: string, windowSeconds: number, limit: number, at: num
 
 /* ------------------------------------------------------------ durable window */
 
-class StoreUnavailable extends Error {}
-
 async function hitStore(bucket: string, windowSeconds: number, limit: number): Promise<Hit> {
   const config = readSupabaseAdminConfig();
   if (!config) throw new StoreUnavailable("not_configured");
@@ -102,9 +121,10 @@ async function hitStore(bucket: string, windowSeconds: number, limit: number): P
     response = await supabaseAdminRequest(config, "/rest/v1/rpc/consume_mcp_rate_limit", {
       method: "POST",
       body: JSON.stringify({ p_bucket: bucket, p_window_seconds: windowSeconds, p_limit: limit }),
+      signal: AbortSignal.timeout(REMOTE_MCP_LIMITER_STORE_TIMEOUT_MS),
     });
-  } catch {
-    throw new StoreUnavailable("unreachable");
+  } catch (error) {
+    throw new StoreUnavailable((error as { name?: string } | null)?.name === "TimeoutError" ? "timeout" : "unreachable");
   }
   if (!response.ok) throw new StoreUnavailable(`status_${response.status}`);
   const rows = await response.json().catch(() => null) as unknown;
@@ -117,9 +137,36 @@ const log = (event: string, fields: Record<string, string>) => {
   try { console.warn(JSON.stringify({ event, ...fields })); } catch { /* telemetry never breaks an answer */ }
 };
 
-/** One counted hit, in the store the flag names. A store error is a throw here; the two policies below decide what it means. */
-async function hit(bucket: string, windowSeconds: number, limit: number, at: number, env: Readonly<Record<string, string | undefined>>): Promise<Hit> {
-  return remoteMcpDurableLimiterEnabled(env) ? hitStore(bucket, windowSeconds, limit) : hitMemory(bucket, windowSeconds, limit, at);
+/**
+ * One counted hit. Durable flag off, or `forceMemory`: this process's window. Otherwise the shared store, which throws
+ * StoreUnavailable (and opens the breaker) when it cannot answer within the timeout; the callers below decide what that means.
+ */
+async function hit(surface: string, identity: string, windowSeconds: number, limit: number, at: number, env: Env, forceMemory: boolean): Promise<Hit> {
+  if (forceMemory || !remoteMcpDurableLimiterEnabled(env)) return hitMemory(`${surface}\0${identity}`, windowSeconds, limit, at);
+  if (Date.now() < storeOpenUntil) throw new StoreUnavailable("breaker_open");
+  try {
+    return await hitStore(limiterBucket(surface, identity, env), windowSeconds, limit);
+  } catch (error) {
+    storeOpenUntil = Date.now() + REMOTE_MCP_LIMITER_BREAKER_MS;
+    throw error;
+  }
+}
+
+type Counted = { surface: string; identity: string; limit: number };
+async function checkAll(counted: readonly Counted[], at: number, env: Env, forceMemory: boolean): Promise<LimitVerdict> {
+  for (const entry of counted) {
+    const mine = await hit(entry.surface, entry.identity, REMOTE_MCP_LIMIT_WINDOW_SECONDS, entry.limit, at, env, forceMemory);
+    if (!mine.allowed) return { allowed: false, retryAfterSeconds: mine.retryAfterSeconds, reason: "limited" };
+  }
+  return { allowed: true };
+}
+const reasonOf = (error: unknown) => (error instanceof StoreUnavailable ? error.message : "error");
+/** The same limits counted in this process, after a store failure: allowed is marked degraded, a refusal stays a refusal. */
+async function fallback(counted: readonly Counted[], at: number, env: Env, surface: string, error: unknown): Promise<LimitVerdict> {
+  // The breaker's own refusals are not logged again: the failure that opened it was.
+  if (reasonOf(error) !== "breaker_open") log("remote_mcp_limiter_degraded", { surface, reason: reasonOf(error) });
+  const verdict = await checkAll(counted, at, env, true);
+  return verdict.allowed ? { allowed: true, degraded: true } : verdict;
 }
 
 /* ---------------------------------------------------------- authenticated reads */
@@ -137,15 +184,11 @@ export async function checkAuthenticatedLimit(
   const at = input.now ?? Date.now();
   const tool = Object.hasOwn(REMOTE_MCP_TOOL_LIMITS, input.tool) ? input.tool : "unknown";
   const toolLimit = Object.hasOwn(REMOTE_MCP_TOOL_LIMITS, tool) ? REMOTE_MCP_TOOL_LIMITS[tool]! : REMOTE_MCP_TOOL_LIMIT_DEFAULT;
+  const counted = [{ surface: `tool:${tool}`, identity: input.workspaceKey, limit: toolLimit }, { surface: "workspace", identity: input.workspaceKey, limit: REMOTE_MCP_WORKSPACE_LIMIT }];
   try {
-    const mine = await hit(limiterBucket(`tool:${tool}`, input.workspaceKey), REMOTE_MCP_LIMIT_WINDOW_SECONDS, toolLimit, at, env);
-    if (!mine.allowed) return { allowed: false, retryAfterSeconds: mine.retryAfterSeconds, reason: "limited" };
-    const all = await hit(limiterBucket("workspace", input.workspaceKey), REMOTE_MCP_LIMIT_WINDOW_SECONDS, REMOTE_MCP_WORKSPACE_LIMIT, at, env);
-    return all.allowed ? { allowed: true } : { allowed: false, retryAfterSeconds: all.retryAfterSeconds, reason: "limited" };
+    return await checkAll(counted, at, env, false);
   } catch (error) {
-    // Open with an alarm: the line is what the alert rule counts. Nothing that names a workspace is in it.
-    log("remote_mcp_limiter_degraded", { surface: "authenticated", reason: error instanceof StoreUnavailable ? error.message : "error" });
-    return { allowed: true, degraded: true };
+    return fallback(counted, at, env, "authenticated", error);
   }
 }
 
@@ -154,7 +197,8 @@ export async function checkAuthenticatedLimit(
 /**
  * The limit of one unauthenticated surface, per caller and for all callers. Enforced only while
  * TAVONEL_MCP_DURABLE_LIMITER is exactly "true" (flag off, registration is unlimited as it has always been, and the
- * CIMD fetch keeps its own in-process bound). Fail closed: a store that cannot count is a refusal.
+ * CIMD fetch keeps its own in-process bound). A store that cannot count: the CIMD fetch is refused; registration is counted
+ * per instance instead (see the header).
  */
 export async function checkPublicSurfaceLimit(
   input: { surface: PublicSurface; source: string; now?: number },
@@ -163,13 +207,12 @@ export async function checkPublicSurfaceLimit(
   if (!remoteMcpDurableLimiterEnabled(env)) return { allowed: true };
   const limits = REMOTE_MCP_PUBLIC_LIMITS[input.surface];
   const at = input.now ?? Date.now();
+  const counted = [{ surface: `public:${input.surface}`, identity: input.source, limit: limits.perSource }, { surface: `public:${input.surface}:all`, identity: "all", limit: limits.global }];
   try {
-    const mine = await hit(limiterBucket(`public:${input.surface}`, input.source), REMOTE_MCP_LIMIT_WINDOW_SECONDS, limits.perSource, at, env);
-    if (!mine.allowed) return { allowed: false, retryAfterSeconds: mine.retryAfterSeconds, reason: "limited" };
-    const all = await hit(limiterBucket(`public:${input.surface}:all`, "all"), REMOTE_MCP_LIMIT_WINDOW_SECONDS, limits.global, at, env);
-    return all.allowed ? { allowed: true } : { allowed: false, retryAfterSeconds: all.retryAfterSeconds, reason: "limited" };
+    return await checkAll(counted, at, env, false);
   } catch (error) {
-    log("remote_mcp_limiter_unavailable", { surface: input.surface, reason: error instanceof StoreUnavailable ? error.message : "error" });
+    if (limits.onStoreFailure === "memory") return fallback(counted, at, env, input.surface, error);
+    if (reasonOf(error) !== "breaker_open") log("remote_mcp_limiter_unavailable", { surface: input.surface, reason: reasonOf(error) });
     return { allowed: false, retryAfterSeconds: 30, reason: "unavailable" };
   }
 }
