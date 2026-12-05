@@ -5818,10 +5818,10 @@ test('affected customer lifecycle admission: lookalikes, route, deletion, retent
     'nextjs/lib/customer-source-lifecycles.ts','nextjs/lib/customer-sources-lifecycle.ts','nextjs/lib/customer-source.ts','nextjs/lib/customer-source-lifecycle-v2.ts','nextjs/lib/customer-source-lifecycle/index.ts',
     'nextjs/lib/Customer-Source-Lifecycle.ts','nextjs/lib/customer-source-lifecycle-server.ts','nextjs/lib/customer-source-lifecycle.d.ts',
     'nextjs/lib/customer-source-lifecycle.spec.ts','nextjs/lib/customer-source-lifecycle.test.tsx','nextjs/lib/customer-source-lifecycleXtest.ts','nextjs/lib/customer-source-lifecycle-copy.test.ts',
-    'nextjs/lib/customer-source-lifecycle-route.test.ts','nextjs/lib/customer-source-lifecycle-route.ts','nextjs/lib/__snapshots__/customer-source-lifecycle.test.ts.snap',
+    'nextjs/lib/customer-source-lifecycle-route.ts','nextjs/lib/__snapshots__/customer-source-lifecycle.test.ts.snap',
     'nextjs/lib/source-deletion.ts','nextjs/lib/source-deletion.test.ts','nextjs/lib/source-deletion-worker.ts','nextjs/lib/customer-source-deletion.ts',
     'nextjs/lib/customer-source-retention.ts','nextjs/lib/customer-source-backup.ts','nextjs/lib/r2-source-deletion.ts',
-    'nextjs/app/api/documents/[id]/lifecycle/route.ts','nextjs/app/api/v1/sources/[id]/lifecycle/route.ts','nextjs/components/customer-source-lifecycle.tsx','nextjs/e2e/customer-source-lifecycle.spec.ts',
+    'nextjs/app/api/v1/sources/[id]/lifecycle/route.ts','nextjs/components/customer-source-lifecycle.tsx','nextjs/e2e/customer-source-lifecycle.spec.ts',
     'nextjs/nextjs/lib/customer-source-lifecycle.ts','lib/customer-source-lifecycle.ts','lib/customer-source-lifecycle.test.ts','customer-source-lifecycle.ts']) {
     assert.deepEqual(AFFECTED_GROUPS.filter(o=>o.match.test(path)).map(o=>o.group),[],path);
     const map=affectedMap([affectedRecord('M',[path])]);
@@ -5861,7 +5861,7 @@ test('affected customer lifecycle admission: known plus unknown or an unowned re
   assert.deepEqual([mixed.failures,mixed.unmappedPaths],[['unmapped changed endpoint: nextjs/lib/customer-source-lifecycle-v2.ts'],['nextjs/lib/customer-source-lifecycle-v2.ts']]);
   assert.deepEqual([mixed.groups,mixed.unitFiles],[[AFFECTED_LIFECYCLE_GROUP],AFFECTED_LIFECYCLE_SUITES],'diagnostic selection is retained beside the failure');
   assert.throws(()=>affectedAskPlan(mixed),/clean fail-closed map/);
-  for (const paths of [[AFFECTED_LIFECYCLE_MODEL,'nextjs/lib/customer-source-lifecycle-v2.ts'],['nextjs/lib/customer-source-lifecycle-route.test.ts',AFFECTED_LIFECYCLE_MODEL],
+  for (const paths of [[AFFECTED_LIFECYCLE_MODEL,'nextjs/lib/customer-source-lifecycle-v2.ts'],['nextjs/lib/customer-source-lifecycle-route.ts',AFFECTED_LIFECYCLE_MODEL],
     [AFFECTED_LIFECYCLE_TEST,'nextjs/lib/customer-source-lifecycle.spec.ts'],['nextjs/lib/source-deletion.ts',AFFECTED_LIFECYCLE_TEST]]) {
     const unknown=paths.find(path=>!AFFECTED_LIFECYCLE_PATHS.includes(path)),map=affectedMap([affectedRecord('R090',paths)]);
     assert.deepEqual([map.failures,map.unmappedPaths],[[`unmapped changed endpoint: ${unknown}`],[unknown]],paths.join(' -> '));
