@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { POST as compile } from "../app/api/collections/compile/route";
 import { POST as contact } from "../app/api/contact/route";
+import { OPTIONS as registerPreflight } from "../app/api/mcp/oauth/register/route";
+import { OPTIONS as tokenPreflight } from "../app/api/mcp/oauth/token/route";
 
 /*
   Blueprint 2026-09-08 §34's test matrix, run against the two shapes this surface actually has.
@@ -117,6 +119,12 @@ describe("public contact form under the same shapes", () => {
   client can), the actual request is still refused and still carries nothing a browser would be
   allowed to read.
 
+  One exception, and it is an exact allowlist rather than a loosened rule: the two PUBLIC OAuth
+  endpoints of the remote MCP (dynamic client registration and the token endpoint) answer a
+  CORS preflight when TAVONEL_REMOTE_MCP_CORS is on, because a browser-based MCP client cannot
+  reach them otherwise. Both are credential-less by design (PKCE, no cookie), the header is `*`,
+  and Access-Control-Allow-Credentials is never sent. Every other route still exports none.
+
   The distinction matters for what is claimed. "We answer the preflight with a narrow allowlist"
   is a policy that can drift; "there is no preflight to answer" is a shape, and the assertion
   below fails the day somebody adds one.
@@ -135,11 +143,46 @@ describe("the CORS preflight rows of the §34 matrix", () => {
     return found;
   }
 
-  it("exports no OPTIONS handler anywhere, so no preflight is ever answered affirmatively", () => {
+  // CORS preflight for public OAuth endpoints, flag TAVONEL_REMOTE_MCP_CORS, no credentials.
+  const PREFLIGHT_ALLOWLIST = ["app/api/mcp/oauth/register/route.ts", "app/api/mcp/oauth/token/route.ts"];
+
+  it("exports no OPTIONS handler anywhere except the exact allowlist of two public OAuth routes", () => {
     const withOptions = apiRoutes(join(nextjsRoot, "app/api"))
       .filter((path) => OPTIONS_EXPORT.test(readFileSync(path, "utf8")))
-      .map((path) => relative(nextjsRoot, path).split(sep).join("/"));
-    expect(withOptions).toEqual([]);
+      .map((path) => relative(nextjsRoot, path).split(sep).join("/"))
+      .sort();
+    expect(withOptions).toEqual(PREFLIGHT_ALLOWLIST);
+  });
+
+  describe("the two allowlisted preflight handlers", () => {
+    afterEach(() => { vi.unstubAllEnvs(); });
+    const handlers = [["register", registerPreflight], ["token", tokenPreflight]] as const;
+
+    for (const [name, handler] of handlers) {
+      it(`${name}: 404 while the remote MCP is off`, () => {
+        vi.stubEnv("TAVONEL_REMOTE_MCP_ENABLED", "false");
+        vi.stubEnv("TAVONEL_REMOTE_MCP_CORS", "true");
+        const response = handler();
+        expect(response.status).toBe(404);
+        expect(response.headers.get("access-control-allow-origin")).toBeNull();
+      });
+      it(`${name}: 204 with no allow-origin while the CORS flag is off`, () => {
+        vi.stubEnv("TAVONEL_REMOTE_MCP_ENABLED", "true");
+        vi.stubEnv("TAVONEL_REMOTE_MCP_CORS", "false");
+        const response = handler();
+        expect(response.status).toBe(204);
+        expect(response.headers.get("access-control-allow-origin")).toBeNull();
+        expect(response.headers.get("access-control-allow-credentials")).toBeNull();
+      });
+      it(`${name}: 204 with a wildcard origin and never a credentials header while the CORS flag is on`, () => {
+        vi.stubEnv("TAVONEL_REMOTE_MCP_ENABLED", "true");
+        vi.stubEnv("TAVONEL_REMOTE_MCP_CORS", "true");
+        const response = handler();
+        expect(response.status).toBe(204);
+        expect(response.headers.get("access-control-allow-origin")).toBe("*");
+        expect(response.headers.get("access-control-allow-credentials")).toBeNull();
+      });
+    }
   });
 
   it("refuses the actual request even when a client skips the preflight it would have failed", async () => {
