@@ -554,7 +554,7 @@ export function createStage3Tools(input: Stage3Input) {
       const job = obj(payload?.job);
       if (payload?.code !== "OK" || !job || typeof job.jobId !== "string" || typeof job.state !== "string" || !STATE.test(job.state)
         || !Number.isInteger(job.documentsTotal) || !Number.isInteger(job.documentsReady) || typeof job.createdAt !== "string" || typeof job.updatedAt !== "string") {
-        refuse("API_SUCCESS_SCHEMA_INVALID: get_compile_status");
+        return refuse("API_SUCCESS_SCHEMA_INVALID: get_compile_status");
       }
       const text = (value: unknown): string | null => (typeof value === "string" && value.length <= 128 ? value : null);
       const code = typeof job.errorCode === "string" && /^[A-Z][A-Z0-9_]{2,63}$/.test(job.errorCode) ? job.errorCode : null;
