@@ -94,8 +94,10 @@ import ChangeProposalsPanel from "@/components/change-proposals-panel";
 import LibraryPanel from "@/components/library-panel";
 import OperationsUltimate from "@/components/operations-ultimate";
 import type { WorldReadModel } from "@/lib/world-read-model";
-import { compileLimitsNotice, judgeCompileSet } from "@/lib/compile-limits";
-import { describeCorpusStart, judgeCorpusSet, type CorpusProgress } from "@/lib/corpus-batching";
+import { APPROVAL_FILE_COUNT_REFUSAL, PAGE_CEILING_ADJECTIVE, compileLimitsNotice, judgeCompileSet } from "@/lib/compile-limits";
+import { buildIntakeInventory, inventoryHoldSentence as holdSentenceFor, resolveUploadMime, uploadHoldReason, type SkippedFile } from "@/lib/intake/inventory";
+import { countsInOrder, unmeasured } from "@/lib/intake/measured-counts";
+import { CORPUS_MAX_DOCUMENTS, describeCorpusStart, judgeCorpusSet, type CorpusProgress } from "@/lib/corpus-batching";
 import { CompileJobPanel, type CompileJobView } from "@/components/compile-job-panel";
 import { compileJobRestingNotice, earlierReviewPackages, isCompileJobResting, isCompileJobTerminal, observeCompileJob, olderReviewOpened, pickResumableCompileJob, type EarlierReviewPackage } from "@/lib/compile-job-client";
 import { measureSelection, refusablePageCount, type PageCountResult } from "@/lib/page-count";
@@ -455,11 +457,23 @@ export default function WorkspacePage() {
   /*
     Real page counts for the staged selection, measured before anything is uploaded.
 
-    Null while the measurement is in flight -- and the quote falls back to the byte bound in
-    the meantime, which is what it always was. Nothing here can make the preflight worse; it
-    can only make it exact.
+    Kept against the File itself, never against a position: removing or skipping a row shifts every
+    row after it, and a count left at its old index would describe another file. `stagedPageCounts`
+    (below) is the list derived from the files as they stand, and is null while any file has no
+    count -- and the quote falls back to the byte bound in the meantime, which is what it always was.
+    Nothing here can make the preflight worse; it can only make it exact.
   */
-  const [stagedPageCounts, setStagedPageCounts] = useState<PageCountResult[] | null>(null);
+  const [measuredByFile, setMeasuredByFile] = useState<ReadonlyMap<File, PageCountResult>>(() => new Map());
+  const stagedPageCounts: PageCountResult[] | null = stagedSelection
+    ? countsInOrder(stagedSelection.files.map((entry) => entry.file), measuredByFile)
+    : null;
+  // After Remove / Skip the focused button is gone; focus goes to the next row, or the list heading.
+  const inventoryListRef = useRef<HTMLUListElement>(null);
+  const inventoryHeadingRef = useRef<HTMLHeadingElement>(null);
+  const focusAfterTakeRef = useRef<{ index: number | null } | null>(null);
+  const [inventoryAnnouncement, setInventoryAnnouncement] = useState("");
+  // INTAKE-1: files the person chose to skip from the inventory. They are not uploaded and stay listed, never dropped silently.
+  const [skippedFiles, setSkippedFiles] = useState<SkippedFile[]>([]);
   /*
     Archive expansion, moved off the main thread.
 
@@ -2163,7 +2177,7 @@ export default function WorkspacePage() {
     setBusy(true);
     clearSelection();
     try {
-      if (files.length > 128) { setNotice("This approval supports at most 128 files. Reduce the selected set and review its new maximum."); return; }
+      if (files.length > CORPUS_MAX_DOCUMENTS) { setNotice(APPROVAL_FILE_COUNT_REFUSAL); return; }
       const client = getSupabaseBrowserClient();
       const { data } = client ? await client.auth.getSession() : { data: { session: null } };
       const token = data.session?.access_token;
@@ -2444,9 +2458,11 @@ export default function WorkspacePage() {
     if (!intakeOpen) { setNotice(intakeClosedCopy); return; }
     // Invalidate triage state as soon as a new selection starts preparing.
     setStagedSelection(null);
+    setSkippedFiles([]);
     setStagedSelectionRevision(crypto.randomUUID());
     // A prior selection's measurements cannot price this newly chosen file set.
-    setStagedPageCounts(null);
+    setMeasuredByFile(new Map());
+    setInventoryAnnouncement("");
     expanderRef.current ??= createArchiveExpander();
     stagingAbortRef.current?.abort();
     const controller = new AbortController();
@@ -2543,6 +2559,47 @@ export default function WorkspacePage() {
     })) ?? [],
   );
   /*
+    INTAKE-1: one plain verdict per chosen file, decided before any byte is sent.
+
+    Built from what this page already holds -- size, the type the upload will declare, and the page
+    count the browser read out of the file (`stagedPageCounts`) -- through the same planner the
+    splitter will use. A file the planner refuses HOLDS the upload: it is not sent and not dropped,
+    the person removes it or skips it, and a skipped file stays on the list. Pages are counted here
+    only where the format states them; the rest say they are checked after upload.
+  */
+  const stagedInventory = buildIntakeInventory(
+    stagedSelection?.files.map((entry) => ({
+      id: entry.relativePath,
+      name: entry.relativePath,
+      mime: resolveUploadMime(entry.file.name, entry.file.type),
+      bytes: entry.file.size,
+      // Per file, by identity: a file not yet measured says "checking", never another file's count.
+      measured: measuredByFile.get(entry.file),
+    })) ?? [],
+    { skipped: skippedFiles, excluded: stagedSelection?.unsupported ?? [] },
+  );
+  const inventoryHoldSentence = holdSentenceFor(stagedInventory.summary);
+  // Held while any file has no page count yet, as well as while a file needs a decision.
+  const uploadHold = uploadHoldReason(stagedPageCounts, stagedInventory.summary);
+  /** Take chosen files out of the upload by position. `skip` keeps them listed as skipped; otherwise they are removed. */
+  const takeOutOfSelection = (positions: ReadonlySet<number>, skip: boolean) => {
+    if (!stagedSelection || positions.size === 0) return;
+    if (skip) {
+      setSkippedFiles((current) => [
+        ...current,
+        ...stagedInventory.rows.filter((_, index) => positions.has(index)).map(({ id, name, sentence }) => ({ id, name, sentence })),
+      ]);
+    }
+    const remaining = stagedSelection.files.filter((_, index) => !positions.has(index));
+    focusAfterTakeRef.current = { index: skip ? null : Math.min(...positions) };
+    const left = `${remaining.length} file${remaining.length === 1 ? "" : "s"} left in the list.`;
+    setInventoryAnnouncement(skip
+      ? `${positions.size} file${positions.size === 1 ? "" : "s"} skipped, not uploaded. ${left}`
+      : `${stagedInventory.rows[Math.min(...positions)]?.name ?? "File"} removed. ${left}`);
+    setStagedSelection({ ...stagedSelection, files: remaining });
+    setStagedSelectionRevision(crypto.randomUUID());
+  };
+  /*
     The counted set is as strong as its weakest counted file. One Word file drags the label to
     "declared", because the total the customer authorises against is then partly a number Word
     wrote rather than one anything counted. Files with no count at all are not in this set: they
@@ -2576,20 +2633,39 @@ export default function WorkspacePage() {
     at, and nothing downstream fills the gap in.
   */
   useEffect(() => {
-    if (!stagedSelection || stagedSelection.files.length === 0) {
-      setStagedPageCounts(null);
+    if (!stagedSelection) {
+      if (measuredByFile.size > 0) setMeasuredByFile(new Map());
       return;
     }
+    // Only files with no count yet: a removal re-reads nothing.
+    const pending = unmeasured(stagedSelection.files.map((entry) => entry.file), measuredByFile);
+    if (pending.length === 0) return;
+    const entries = stagedSelection.files.filter((entry) => pending.includes(entry.file));
     let current = true;
     void (async () => {
-      const measured = await measureSelection(stagedSelection.files.map((entry) => ({
+      const measured = await measureSelection(entries.map((entry) => ({
         mimeType: entry.file.type,
         name: entry.relativePath,
+        size: entry.file.size,
         bytes: async () => new Uint8Array(await entry.file.arrayBuffer()),
       })));
-      if (current) setStagedPageCounts(measured);
+      if (!current) return;
+      setMeasuredByFile((previous) => {
+        const next = new Map(previous);
+        entries.forEach((entry, index) => next.set(entry.file, measured[index] as PageCountResult));
+        return next;
+      });
     })();
     return () => { current = false; };
+  }, [stagedSelection, measuredByFile]);
+
+  useEffect(() => {
+    const request = focusAfterTakeRef.current;
+    if (!request) return;
+    focusAfterTakeRef.current = null;
+    const rows = inventoryListRef.current?.querySelectorAll<HTMLLIElement>("li");
+    const row = request.index !== null && rows && rows.length > 0 ? rows[Math.min(request.index, rows.length - 1)] : undefined;
+    (row?.querySelector<HTMLElement>("button") ?? row ?? inventoryHeadingRef.current)?.focus();
   }, [stagedSelection]);
 
   /*
@@ -2627,10 +2703,12 @@ export default function WorkspacePage() {
 
   const corpusVerdict = judgeCorpusSet(stagedSelection?.files.length ?? 0);
   // WO-FIRST5-P1 (#6): a free evaluation is also judged against its own allowance, before a byte is uploaded.
-  const trialRefusal = accessSource === "trial" && trialLimits
+  const trialSelectionRefusal = accessSource === "trial" && trialLimits
     ? judgeTrialSelection(trialLimits, stagedSelection?.files.length ?? 0, stagedPages)
     : null;
-  const stagedVerdict = corpusVerdict.ok && trialRefusal ? { ok: false as const, message: trialRefusal } : corpusVerdict;
+  // INTAKE-1: a file the inventory refused holds the upload as firmly as the evaluation's allowance does.
+  const selectionRefusal = trialSelectionRefusal ?? inventoryHoldSentence;
+  const stagedVerdict = corpusVerdict.ok && selectionRefusal ? { ok: false as const, message: selectionRefusal } : corpusVerdict;
   // For a free evaluation the drop and the preflight state its allowance, not the corpus ceiling it can never use.
   const intakeLimits = accessSource === "trial" && trialLimits ? trialAllowanceLine(trialLimits) : compileLimits;
 
@@ -2643,7 +2721,9 @@ export default function WorkspacePage() {
     const verdict = judgeCorpusSet(stagedSelection.files.length);
     if (!verdict.ok) { setNotice(verdict.message); return; }
     // WO-FIRST5-P1 (#6): nor a set past a free evaluation's allowance, which the upload would refuse file by file.
-    if (trialRefusal) { setNotice(trialRefusal); return; }
+    if (selectionRefusal) { setNotice(selectionRefusal); return; }
+    // A page count that is not in yet is not assumed: nothing uploads until every file has its own.
+    if (uploadHold) { setNotice(uploadHold); return; }
     const files = stagedSelection.files.map((entry) => entry.file);
     // The counts the accepted quote was formed from. Clearing the selection resets the state.
     const counts = stagedPageCounts;
@@ -2669,6 +2749,7 @@ export default function WorkspacePage() {
 
   const startTriageCompile = async (quote: TriageProcessingQuote): Promise<"completed" | "stale" | "uncertain" | "blocked"> => {
     if (!stagedSelection?.files.length || quote.triageReceiptId === "") return "blocked";
+    if (uploadHold) { setNotice(uploadHold); return "blocked"; }
     const files = stagedSelection.files.map((entry) => entry.file);
     const completed = await uploadDocuments(files, null, { quote });
     if (completed === true) {
@@ -3543,6 +3624,40 @@ export default function WorkspacePage() {
                       Nothing has been uploaded yet. Review the estimate, then upload and compile.
                     </>}
                   </p>
+                  <h3 ref={inventoryHeadingRef} tabIndex={-1}>Before anything is uploaded</h3>
+                  <p className="fine" role="status" data-testid="intake-inventory-headline">{stagedInventory.summary.headline}</p>
+                  <p className="sr-only" role="status" aria-live="polite" data-testid="intake-inventory-announcement">{inventoryAnnouncement}</p>
+                  {stagedInventory.summary.batchSentence ? <p className="fine" data-testid="intake-inventory-batches">{stagedInventory.summary.batchSentence}</p> : null}
+                  {stagedInventory.rows.length > 0 ? (
+                    <ul ref={inventoryListRef} className="workspace-inventory-files" aria-label="What will happen to each chosen file" data-testid="intake-inventory">
+                      {stagedInventory.rows.map((row, index) => (
+                        <li key={`${row.id}-${index}`} tabIndex={-1} data-status={row.verdict} data-holds={row.holds ? "true" : "false"}>
+                          <strong>{row.name}</strong>
+                          <span>{row.sentence}</span>
+                          <span>{row.pagesNote}</span>
+                          {row.holds ? <button type="button" disabled={busy} onClick={() => takeOutOfSelection(new Set([index]), false)}>Remove</button> : null}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                  {stagedInventory.summary.needDecision > 0 ? (
+                    <div className="workspace-inventory-actions">
+                      <button type="button" disabled={busy} onClick={() => takeOutOfSelection(new Set(stagedInventory.rows.flatMap((row, index) => row.holds ? [index] : [])), true)}>Skip these files</button>
+                    </div>
+                  ) : null}
+                  {stagedInventory.skipped.length > 0 ? (
+                    <>
+                      <h3>Skipped, not uploaded</h3>
+                      <ul className="workspace-inventory-files" aria-label="Files you skipped" data-testid="intake-skipped">
+                        {stagedInventory.skipped.map((file, index) => (
+                          <li key={`${file.id}-${index}`} data-status="skipped"><strong>{file.name}</strong><span>{file.sentence}</span></li>
+                        ))}
+                      </ul>
+                    </>
+                  ) : null}
+                  {stagedInventory.excluded.length > 0 ? (
+                    <p className="fine" data-testid="intake-excluded">Not a format we read, so not uploaded: {stagedInventory.excluded.join(", ")}.</p>
+                  ) : null}
                   <dl>
                     <div><dt>Files</dt><dd>{stagedSelection.files.length}</dd></div>
                     <div>
@@ -3561,7 +3676,9 @@ export default function WorkspacePage() {
                     </>}
                   </dl>
                   <p className="fine" aria-live="polite">
-                    {!stagedPageCounts
+                    {stagedSelection.files.length === 0
+                      ? "Every chosen file was skipped, so nothing will be uploaded. Choose other files, or clear this selection."
+                      : !stagedPageCounts
                       ? INTAKE_APPROVAL_ROLLOUT_ENABLED ? "Counting pages in this browser. This page-count step does not upload file bytes." : "Counting the pages in these files. Nothing has been uploaded."
                       : stagedCounted.length === 0
                         ? "None of these files states a page count before it is read. Pages are counted while the documents are processed, and the estimate appears once there is a number to show."
@@ -3587,7 +3704,7 @@ export default function WorkspacePage() {
                         ? "One other file states no page count"
                         : `${stagedUncounted - stagedSpreadsheets} other files state no page count`} before being read,
                       {INTAKE_APPROVAL_ROLLOUT_ENABLED
-                        ? " each is included in the approved maximum at the full 80-page processing ceiling."
+                        ? ` each is included in the approved maximum at the full ${PAGE_CEILING_ADJECTIVE} processing ceiling.`
                         : " so they are not in the total either. Their pages are counted while the documents are processed."}
                     </p>
                   ) : null}

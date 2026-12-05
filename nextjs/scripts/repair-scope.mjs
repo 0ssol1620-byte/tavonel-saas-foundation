@@ -3120,7 +3120,7 @@ export const REVOKE_NOT_PLAN_GATED_AFFECTED_UNIT_FILES = Object.freeze(['lib/con
 const LAUNCH_QA_PRODUCT_STEP = 'pnpm exec playwright test --project=1440 --project=390 --project=360 --project=reduced-motion --project=audit --project=audit-768 --project=audit-1280 --shard=${{matrix.shard}}/6';
 // Round 5: a claim names the whole environment its step runs with, the workflow's, the job's and the step's env merged. Product QA sets
 // three keys at job level (the server timeout and the live-commerce posture) and none on the step.
-const LAUNCH_QA_PRODUCT_ENV = Object.freeze({ PLAYWRIGHT_WEB_SERVER_TIMEOUT: '480000', PWTEST_SHARD_WEIGHTS: '580:462:1103:1256:979:111', COMMERCIAL_MODE: 'live', TAVONEL_BILLING_LAUNCH_APPROVED: 'true' });
+const LAUNCH_QA_PRODUCT_ENV = Object.freeze({ PLAYWRIGHT_WEB_SERVER_TIMEOUT: '480000', PWTEST_SHARD_WEIGHTS: '582:464:1106:1259:981:111', COMMERCIAL_MODE: 'live', TAVONEL_BILLING_LAUNCH_APPROVED: 'true' });
 const productQaClaim = project => Object.freeze({ kind: 'playwright', workflow: '.github/workflows/launch-qa.yml', job: 'product-qa-shard', run: LAUNCH_QA_PRODUCT_STEP, env: LAUNCH_QA_PRODUCT_ENV, project });
 // ci.yml's nextjs job: `pnpm test` is `vitest run && pnpm test:scripts`, so it runs every file the shared Vitest include admits.
 const CI_NEXTJS_VITEST_CLAIM = Object.freeze({ kind: 'vitest', workflow: '.github/workflows/ci.yml', job: 'nextjs', run: 'pnpm test' });
@@ -3725,6 +3725,14 @@ export const AFFECTED_GROUPS = Object.freeze([
     { unitFiles: ['lib/world-package/failure-codes.test.ts', 'lib/world-package/manifest.test.ts', 'lib/world-package/validate.test.ts'] }),
   affectedGroup('file-intake', /^nextjs\/(?:lib\/workspace-intake(?:\.test)?\.ts|e2e\/upload-entry\.spec\.ts)$/,
     { unitFiles: ['lib/workspace-intake.test.ts'], browserFiles: ['e2e/upload-entry.spec.ts'] }),
+  // INTAKE-LIMITS: the pure split planner (what happens to each selected file, with part lineage and original-page offsets). Wired to no screen,
+  // route or worker yet, so unit-only. Its test imports operations-p0 and the intake ceiling to hold the client's restated policy to the server's.
+  affectedGroup('intake-split-plan', /^nextjs\/lib\/intake\/split-plan(?:\.test)?\.ts$/,
+    { unitFiles: ['lib/intake/split-plan.test.ts', 'lib/operations-p0.test.ts', 'lib/intake-ceiling-cross-tree.test.ts'] }),
+  // INTAKE-1: the pre-upload inventory view model, the one limits-wording scan, and the inventory e2e. The workspace page, compile-limits and
+  // workspace-onboarding are mapped by their own groups; this one owns only the files INTAKE-1 added, and selects the suites that read them.
+  affectedGroup('intake-inventory', /^nextjs\/(?:lib\/intake\/(?:inventory|limits-wording|measured-counts)(?:\.test)?\.ts|e2e\/intake-inventory\.spec\.ts)$/,
+    { unitFiles: ['lib/intake/inventory.test.ts', 'lib/intake/limits-wording.test.ts', 'lib/intake/measured-counts.test.ts', 'lib/intake/split-plan.test.ts', 'lib/compile-limits.test.ts', 'lib/workspace-onboarding.test.ts'], browserFiles: ['e2e/intake-inventory.spec.ts'] }),
   // Ordinary Home landing: the thirty exact paths above select ten direct suites and one browser suite, which runs only in
   // projects 1440, 390, 360 and reduced-motion of the shared map.
   affectedGroup('home-landing', new RegExp(`^nextjs/(?:${HOME_AFFECTED_PATHS.map(path => path.replaceAll('.', '\\.')).join('|')})$`),

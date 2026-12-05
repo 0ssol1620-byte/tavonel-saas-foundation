@@ -140,7 +140,7 @@ jobs:
       - name: Require every Product QA shard
         run: test "${{ needs.product-qa-shard.result }}" = "success"
       # A sharded Playwright run that selects zero tests exits 0 on 1.62.0, so green legs alone cannot show the tests still exist.
-      # Each leg wrote the count it lists; the sum must be exactly the pinned total (4,491 on main ef8e2ccc) and every leg 1..6 present.
+      # Each leg wrote the count it lists; the sum must be exactly the pinned total (4,503 on codex/v34-intake-1: 4,491 on main ef8e2ccc plus the 12 listed by intake-inventory.spec.ts) and every leg 1..6 present.
       - uses: actions/checkout@v4
         with:
           sparse-checkout: nextjs/scripts/launch-qa
@@ -150,9 +150,9 @@ jobs:
           merge-multiple: true
           path: shard-counts
       - name: Require the pinned Product QA test count across all six shards
-        run: node nextjs/scripts/launch-qa/shard-count.mjs sum shard-counts 6 4491
+        run: node nextjs/scripts/launch-qa/shard-count.mjs sum shard-counts 6 4503
 
-  # The Playwright run that was one 39-minute step, split into six `--shard=i/6` legs (measured on main ef8e2ccc: 4,491 tests,
+  # The Playwright run that was one 39-minute step, split into six `--shard=i/6` legs (measured on main ef8e2ccc: 4,491 tests, 4,503 with the INTAKE-1 spec;
   # 66.9 minutes of test time on two workers). Each leg builds its own production bundle in parallel, so the build is not on the
   # critical path twice. The shard list is a complete partition: repair-scope.mjs refuses an external check claim unless the
   # matrix is exactly 1..N and the step's `--shard=${{matrix.shard}}/N` names the same N, so dropping a leg is a red check.
@@ -175,9 +175,9 @@ jobs:
       PLAYWRIGHT_WEB_SERVER_TIMEOUT: "480000"
       # Shard sizes, in tests, for the six legs (Playwright reads PWTEST_SHARD_WEIGHTS, colon separated, one weight per leg, and gives leg i
       # weight_i / sum(weights) of the tests, in list order). Equal weights split by count, which left the 89 audit tests, 15 minutes, in
-      # one leg. These sizes equalise the measured test time per leg (run 46338658485: 4,491 tests; about 11 minutes each). Any weights cover
+      # one leg. These sizes equalise the measured test time per leg (run 46338658485: 4,491 tests, re-derived to the six legs listed on run 47561014156 with 4,503 tests; about 11 minutes each). Any weights cover
       # every test exactly once; wrong ones only unbalance the legs. Re-derive them from a run log when specs move.
-      PWTEST_SHARD_WEIGHTS: "580:462:1103:1256:979:111"
+      PWTEST_SHARD_WEIGHTS: "582:464:1106:1259:981:111"
       # Live-commerce posture, for this job only.
       #
       # The width projects exist to catch layout defects in the header a customer actually sees,

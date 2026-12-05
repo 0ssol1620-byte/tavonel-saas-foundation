@@ -29,6 +29,7 @@
   `GROUNDED_ANSWER`, `COMPILE_JOB_ACCEPTED` -- are results, not errors, and they are listed
   separately in `API_RESULT_CODES` so the scan can tell them apart without either list guessing.
 */
+import { PROCESSING_CEILING_MIB } from "../../shared/intakeCeiling";
 
 export type ApiErrorCode = {
   readonly code: string;
@@ -385,7 +386,7 @@ export const API_ERROR_GROUPS: readonly ApiErrorGroup[] = [
       {
         code: "SOURCE_EXCEEDS_PROCESSING_CEILING",
         status: 413,
-        meaning: "`requestedBytes` is above what every processor in the chain can read. The body carries `maxBytes`, `maxPages` and a `limit` sentence. This is the refusal the 5 MB per-source ceiling produces.",
+        meaning: `\`requestedBytes\` is above what every processor in the chain can read. The body carries \`maxBytes\`, \`maxPages\` and a \`limit\` sentence. This is the refusal the ${PROCESSING_CEILING_MIB} MB per-source ceiling produces.`,
         whatToDo: "Split the document and upload the parts. Admitting a larger file would only move the refusal somewhere you cannot see it.",
       },
       {

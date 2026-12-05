@@ -85,6 +85,62 @@ export function judgeCompileSet(count: number): CompileSetVerdict {
 export const PER_FILE_LIMIT_SENTENCE = `Each file up to ${PROCESSING_CEILING_MIB} MB and ${PROCESSING_CEILING.maxSourcePages} pages; ` +
   "a longer file is refused, never cut short.";
 
+/*
+  INTAKE-1: the other places a limit is spoken, in this module so a number cannot be typed twice.
+
+  Every sentence below is built from the constants above or from `shared/intakeCeiling`, and
+  `lib/intake/limits-wording.test.ts` fails when product source states one of these numbers as a
+  literal outside this file (the known exceptions are pinned there, not skipped).
+*/
+
+/** "5 MB and 80 pages": the per-file ceiling as a noun phrase. */
+export const PER_FILE_CEILING_PHRASE = `${PROCESSING_CEILING_MIB} MB and ${PROCESSING_CEILING.maxSourcePages} pages`;
+
+/** The page ceiling as an adjective, for "included in the approved maximum at the full ... processing ceiling". */
+export const PAGE_CEILING_ADJECTIVE = `${PROCESSING_CEILING.maxSourcePages}-page`;
+
+/** Why one approval cannot carry this many files. The approval route enforces the same count (`CORPUS_MAX_DOCUMENTS`). */
+export const APPROVAL_FILE_COUNT_REFUSAL =
+  `This approval supports at most ${CORPUS_MAX_DOCUMENTS} files. Reduce the selected set and review its new maximum.`;
+
+/** A file's size for the person, two decimals of the same MB the limit is stated in. */
+export function fileSizeLabel(bytes: number): string {
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+/**
+ * The size of a file that is over the byte ceiling. Two decimals say it when the excess is visible
+ * (6.00 MB); a file just over the line would round to the limit itself ("5.00 MB; up to 5 MB"), so
+ * there the exact bytes are stated against the exact limit.
+ */
+function oversizeLabel(bytes: number): string {
+  const label = fileSizeLabel(bytes);
+  if (Number.parseFloat(label) > PROCESSING_CEILING_MIB) return label;
+  return `${bytes.toLocaleString("en-US")} bytes, over the ${PROCESSING_CEILING.maxSourceBytes.toLocaleString("en-US")}-byte limit`;
+}
+
+/** A file past the per-file ceiling, before anything is uploaded. Says which limit it missed and what to do. */
+export function overPerFileCeilingSentence(name: string, size: { bytes: number; pages: number | null }): string {
+  const over: string[] = [];
+  if (size.bytes > PROCESSING_CEILING.maxSourceBytes) over.push(oversizeLabel(size.bytes));
+  if (size.pages !== null && size.pages > PROCESSING_CEILING.maxSourcePages) over.push(`${size.pages} pages`);
+  return `${name} is too long for now (${over.join(" and ")}; each file can be up to ${PER_FILE_CEILING_PHRASE}). ` +
+    "Split it into shorter files first, or use another route.";
+}
+
+/**
+ * What a run of this many processable files turns into. Null when one compile carries them all.
+ *
+ * "Compiled as separate Worlds" is the truth today: the parts are not merged (`corpus-batching.ts`,
+ * `/pricing`). It is not softened into "results merge into one World", and it is not hidden.
+ */
+export function corpusPartsSentence(sources: number): string | null {
+  if (!Number.isSafeInteger(sources) || sources <= COMPILE_MAX_DOCUMENTS) return null;
+  const parts = Math.ceil(sources / COMPILE_MAX_DOCUMENTS);
+  return `${sources} files, processed in ${parts} batches of up to ${COMPILE_MAX_DOCUMENTS}. ` +
+    `Compiled as ${parts} separate Worlds: the parts are not merged.`;
+}
+
 export function compileLimitsNotice(archiveMb: number) {
   return `${PER_FILE_LIMIT_SENTENCE} ` +
     `Up to ${CORPUS_MAX_DOCUMENTS} sources per run, compiled in parts of ${COMPILE_MAX_DOCUMENTS}. ` +

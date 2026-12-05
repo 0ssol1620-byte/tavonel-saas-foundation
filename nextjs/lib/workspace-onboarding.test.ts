@@ -392,7 +392,9 @@ describe("first five minutes, P1", () => {
     const line = trialAllowanceLine(limits);
     expect(line).toContain("Your free evaluation covers 3 files and 50 pages in total, compiled into 1 World.");
     expect(line).toContain(PER_FILE_LIMIT_SENTENCE);
-    expect(line).not.toMatch(/128|sources per run|ZIP|Connect a source/);
+    expect(line).not.toMatch(/128|sources per run|Connect a source/);
+    expect(line.startsWith("Your free evaluation covers 3 files and 50 pages")).toBe(true);
+    expect(line).toContain("A ZIP archive is not part of the evaluation.");
     expect(trialAllowanceLine({ files: 1, pages: 1, worlds: 2 })).toContain("1 file and 1 page in total, compiled into 2 Worlds.");
   });
 
@@ -407,13 +409,13 @@ describe("first five minutes, P1", () => {
     expect(shell).toContain("{ limits: body.access.limits ?? null, failure: null }");
     expect(page).toContain('setTrialLimits(source === "trial" ? detail?.limits ?? null : null);');
     expect(page).toContain("judgeTrialSelection(trialLimits, stagedSelection?.files.length ?? 0, stagedPages)");
-    expect(page).toContain("const stagedVerdict = corpusVerdict.ok && trialRefusal ? { ok: false as const, message: trialRefusal } : corpusVerdict;");
+    expect(page).toContain("const stagedVerdict = corpusVerdict.ok && selectionRefusal ? { ok: false as const, message: selectionRefusal } : corpusVerdict;");
     expect(page).toContain('const intakeLimits = accessSource === "trial" && trialLimits ? trialAllowanceLine(trialLimits) : compileLimits;');
     expect(page).toContain('<small className="workspace-intake-limits">{intakeLimits}');
     expect(page).toContain('<p className="fine">{intakeLimits}</p>');
     // The upload handler refuses it too, from the same judgement, so the contract does not depend on the disabled prop.
     const guard = page.slice(page.indexOf("const startStagedCompile = async"));
-    expect(guard.slice(0, 900)).toContain("if (trialRefusal) { setNotice(trialRefusal); return; }");
+    expect(guard.slice(0, 900)).toContain("if (selectionRefusal) { setNotice(selectionRefusal); return; }");
   });
 
   it("says what a refused access check was and offers a person instead of a refresh", () => {
