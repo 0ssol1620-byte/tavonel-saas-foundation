@@ -3708,6 +3708,11 @@ export const AFFECTED_GROUPS = Object.freeze([
   // quote name is checked against. A change to any of them re-runs the guard that reads the cited lines. Unit-only, never nativeReuse.
   affectedGroup('connect-consent-sources', /^(?:docs\/adr\/0013-connect-world-lifecycle\.md|shared\/qualifiedDocumentInputs\.ts|nextjs\/(?:app\/(?:privacy|subprocessors)\/page\.tsx|app\/api\/v1\/uploads\/quote\/route\.ts|lib\/intake-approval\.ts|public\/policy\/TAVONEL_PROCESSING_ADDENDUM_2026-09-30\.md))$/,
     { unitFiles: ['lib/connect/consent.test.ts', 'lib/connect/contracts.test.ts'] }),
+  // WO-CN-01 (World Package v1): the pure validator (shape, paths, zip container, signature, status rules), its failure codes, the JSON Schema
+  // and the committed golden manifests, with the three suites that hold them. The superset suite runs the published verifiers as child
+  // processes on a real compiled export. Unit-only: no browser, database, worker or build lane. Never nativeReuse.
+  affectedGroup('world-package', /^nextjs\/lib\/world-package\/(?:(?:failure-codes|manifest|paths|types|validate|zip)(?:\.test)?\.ts|manifest\.v1\.schema\.json|fixtures\/(?:build\.ts|world-package\.(?:full|catalog|local)\.example\.json))$/,
+    { unitFiles: ['lib/world-package/failure-codes.test.ts', 'lib/world-package/manifest.test.ts', 'lib/world-package/validate.test.ts'] }),
   affectedGroup('file-intake', /^nextjs\/(?:lib\/workspace-intake(?:\.test)?\.ts|e2e\/upload-entry\.spec\.ts)$/,
     { unitFiles: ['lib/workspace-intake.test.ts'], browserFiles: ['e2e/upload-entry.spec.ts'] }),
   // Ordinary Home landing: the thirty exact paths above select ten direct suites and one browser suite, which runs only in
