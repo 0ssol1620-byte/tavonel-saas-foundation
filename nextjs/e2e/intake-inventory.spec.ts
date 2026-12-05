@@ -93,3 +93,38 @@ test("a run of more than one compile says it becomes separate Worlds, never one 
   await expect(batches).toContainText("not merged");
   await expect(page.locator(".workspace-preflight")).not.toContainText(/merge into one World/i);
 });
+
+test("removing an earlier file never gives the later PDF another file's page count, and Compile waits for counts", async ({ page, baseURL }, testInfo) => {
+  test.skip(testInfo.project.name !== "1440", "once");
+  if (!baseURL || !["localhost", "127.0.0.1"].includes(new URL(baseURL).hostname)) throw Error("Workspace fixtures require a loopback-only test server.");
+  await page.route("https://test.supabase.co/**", (route) => route.fulfill({ json: USER }));
+  await installFixtureSession(page);
+  await installWorkspaceRoutes(page, { documents: [fixtureDocument("returning-source-0", "a")] });
+  const uploadCalls: string[] = [];
+  page.on("request", (request) => { if (/\/api\/uploads\//.test(request.url())) uploadCalls.push(request.url()); });
+  await page.goto("/workspace");
+  await expect(page.locator(".workspace-intake")).toBeVisible({ timeout: 20_000 });
+
+  // First: over the byte ceiling, 2 pages. Second: within bytes, over the page ceiling. Both are held.
+  const tooLong = PROCESSING_CEILING.maxSourcePages + 20;
+  const padding = `% ${"x".repeat(PROCESSING_CEILING.maxSourceBytes + 1024)}\n`;
+  await dropFiles(page, ".workspace-intake", [
+    { name: "aaa-heavy.pdf", body: pdfWithPages(2) + padding },
+    { name: "bbb-long.pdf", body: pdfWithPages(tooLong) },
+  ]);
+  const inventory = page.getByTestId("intake-inventory");
+  await expect(inventory.locator("li[data-status='too_large']")).toHaveCount(2, { timeout: 20_000 });
+
+  // Remove the first row only. From this moment the second row must never read "Fits", and Compile must not be enabled.
+  const compile = page.getByRole("button", { name: "Upload & compile", exact: true });
+  await inventory.locator("li").first().getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(inventory.locator("li")).toHaveCount(1);
+  await expect(inventory.locator("li[data-status='fits']")).toHaveCount(0);
+  await expect(inventory.locator("li").first()).toContainText("bbb-long.pdf");
+  await expect(inventory.locator("li").first()).toContainText(`${tooLong} pages`);
+  await expect(compile).toBeDisabled();
+  await expect(page.getByTestId("intake-inventory-announcement")).toContainText("aaa-heavy.pdf removed");
+  // Focus went to the next row's own button, not to the page body.
+  await expect(inventory.locator("li").first().getByRole("button", { name: "Remove", exact: true })).toBeFocused();
+  expect(uploadCalls, "nothing uploads while a file is held").toEqual([]);
+});

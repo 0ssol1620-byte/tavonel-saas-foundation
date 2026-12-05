@@ -4,6 +4,7 @@ import {
   COMPILE_MAX_DOCUMENTS,
   CORPUS_MAX_DOCUMENTS,
   corpusPartsSentence,
+  fileSizeLabel,
   overPerFileCeilingSentence,
 } from "../compile-limits";
 import type { PageCountResult } from "../page-count";
@@ -25,8 +26,12 @@ import { planIntake, type FileVerdict, type IntakeFileInput } from "./split-plan
 
   What it does not claim:
     - "unreadable" is a PDF whose page tree this browser could not open. A password or a damaged
-      file look the same here, so the sentence says both. It does not hold the upload: the server
-      decides, and today's flow already lets such a file through.
+      file look the same here, so the sentence says both. It HOLDS the upload: without a page count
+      the file cannot be checked against the page ceiling or declared to the server, so the person
+      removes it or skips it rather than have it sent on a guess.
+    - "reader_unavailable" is the same hold for a different cause: the page reader itself could not
+      load, so no PDF was counted. That is not the file's fault, so the sentence says so and the
+      page offers a retry.
     - "possible duplicate" is the same name and size under another path. Nothing is hashed before
       upload, so it is a flag, not a verdict, and it does not hold anything.
     - a page count exists only for a PDF (its page tree) or an image. A Word, slide or sheet file
@@ -40,6 +45,7 @@ export type InventoryVerdict =
   | "too_large"
   | "unsupported"
   | "unreadable"
+  | "reader_unavailable"
   | "duplicate";
 
 export type InventoryFileInput = {
@@ -110,7 +116,27 @@ export type InventoryOptions = {
 };
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
-const mb = (bytes: number) => `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+const mb = fileSizeLabel;
+
+/** The sentence that holds the upload while any file needs a decision, or null. One source for the button, the guards and the notice. */
+export function inventoryHoldSentence(summary: Pick<InventorySummary, "needDecision">): string | null {
+  const count = summary.needDecision;
+  return count > 0
+    ? `${count} file${count === 1 ? " needs" : "s need"} a decision before anything is uploaded. Remove ${count === 1 ? "it" : "them"}, or choose Skip these files.`
+    : null;
+}
+
+/**
+ * Why the upload cannot start yet, or null. Page counts that are not all in hold it exactly as a
+ * refused file does: a count that is not measured is never assumed, so Compile waits for it.
+ */
+export function uploadHoldReason(
+  counts: readonly unknown[] | null,
+  summary: Pick<InventorySummary, "needDecision">,
+): string | null {
+  if (counts === null) return "Still checking page counts in this browser. Upload and compile unlocks when every file is checked.";
+  return inventoryHoldSentence(summary);
+}
 
 /**
  * The type the upload will declare for a file: its own when intake accepts it, else the one its
@@ -123,12 +149,13 @@ export function resolveUploadMime(name: string, declared: string | null | undefi
 }
 
 function pagesOf(measured: PageCountResult | null | undefined): { pages: number | null; pagesNote: string } {
-  if (measured === undefined) return { pages: null, pagesNote: "Counting pages in this browser." };
+  if (measured === undefined) return { pages: null, pagesNote: "Checking its page count in this browser." };
   if (measured === null) return { pages: null, pagesNote: "Pages are checked after upload." };
   if (measured.pages === null) {
-    return measured.reason === "FILE_UNREADABLE"
-      ? { pages: null, pagesNote: "Could not be opened here to count its pages." }
-      : { pages: null, pagesNote: "Pages are checked after upload." };
+    if (measured.reason === "FILE_UNREADABLE") return { pages: null, pagesNote: "Could not be opened here to count its pages." };
+    if (measured.reason === "PAGE_READER_UNAVAILABLE") return { pages: null, pagesNote: "Its pages could not be counted: the page reader did not load." };
+    if (measured.reason === "NOT_READ_OVER_SIZE_LIMIT") return { pages: null, pagesNote: "Not opened: the size alone decides it." };
+    return { pages: null, pagesNote: "Pages are checked after upload." };
   }
   if (measured.basis === "pdf_page_tree") return { pages: measured.pages, pagesNote: `${plural(measured.pages, "page")}, counted in this browser.` };
   if (measured.basis === "image") return { pages: 1, pagesNote: "1 page." };
@@ -177,18 +204,23 @@ function planRow(input: InventoryFileInput, allowSplit: boolean): Omit<Inventory
   const common = { id: input.id, name: input.name, bytes: input.bytes, ...base };
 
   if (isPdf(input.mime) && input.measured === undefined) {
-    return { ...common, verdict: "counting", holds: false, parts: null, sentence: "Counting pages in this browser." };
+    return { ...common, verdict: "counting", holds: false, parts: null, sentence: "Checking its page count in this browser." };
   }
-  // A PDF whose page tree did not open: size still decides, pages cannot. The planner would refuse it as
-  // "pages unknown"; here the byte ceiling is judged and an unopened PDF is flagged, not held, because the
-  // server judges it and today's flow already lets it through.
+  // A PDF whose page tree did not open: size still decides, pages cannot. Without a count nothing can be
+  // declared to the server or checked against the page ceiling, so an unopened PDF HOLDS the upload.
   if (isPdf(input.mime) && Number.isSafeInteger(input.bytes) && input.bytes > 0 && (input.measured == null || input.measured.pages === null)) {
     if (Number.isSafeInteger(input.bytes) && input.bytes > PROCESSING_CEILING.maxSourceBytes) {
       return { ...common, verdict: "too_large", holds: true, parts: null, sentence: overPerFileCeilingSentence(input.name, { bytes: input.bytes, pages: null }) };
     }
+    if (input.measured?.pages === null && input.measured.reason === "PAGE_READER_UNAVAILABLE") {
+      return {
+        ...common, verdict: "reader_unavailable", holds: true, parts: null,
+        sentence: `${input.name}: the page reader did not load in this browser, so its pages could not be counted and it is not uploaded. Try again, or remove it.`,
+      };
+    }
     return {
-      ...common, verdict: "unreadable", holds: false, parts: null,
-      sentence: `${input.name} could not be opened here to count its pages. It may be password-protected or damaged; it is checked after upload.`,
+      ...common, verdict: "unreadable", holds: true, parts: null,
+      sentence: `${input.name}: could not read its page count here (it may be password-protected or damaged), so it is not uploaded. Remove it, or skip it.`,
     };
   }
   // Only a PDF's page tree decides anything about pages (`refusablePageCount` makes the same call).

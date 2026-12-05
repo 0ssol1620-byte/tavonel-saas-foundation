@@ -70,10 +70,33 @@ describe("pre-upload inventory", () => {
     expect(inventory.summary.needDecision).toBe(3);
   });
 
-  it("flags a PDF this browser could not open, but leaves the decision to the server", () => {
-    const row = buildIntakeInventory([{ id: "p.pdf", name: "p.pdf", mime: PDF, bytes: MB, measured: { pages: null, reason: "FILE_UNREADABLE" } }]).rows[0];
-    expect(row).toMatchObject({ verdict: "unreadable", holds: false });
+  it("holds a PDF this browser could not open: with no page count it cannot be declared or checked", () => {
+    const inventory = buildIntakeInventory([{ id: "p.pdf", name: "p.pdf", mime: PDF, bytes: MB, measured: { pages: null, reason: "FILE_UNREADABLE" } }]);
+    const row = inventory.rows[0];
+    expect(row).toMatchObject({ verdict: "unreadable", holds: true });
+    expect(row?.sentence).toMatch(/could not read its page count/);
     expect(row?.sentence).toMatch(/password-protected or damaged/);
+    expect(row?.sentence).toMatch(/Remove it, or skip it/);
+    expect(inventory.summary).toMatchObject({ processed: 0, needDecision: 1, held: true });
+    expect(buildIntakeInventory([{ id: "q.pdf", name: "q.pdf", mime: PDF, bytes: MB, measured: null }]).rows[0]).toMatchObject({ verdict: "unreadable", holds: true });
+  });
+
+  it("says a page reader that did not load is not the file's fault, and holds", () => {
+    const row = buildIntakeInventory([{ id: "p.pdf", name: "p.pdf", mime: PDF, bytes: MB, measured: { pages: null, reason: "PAGE_READER_UNAVAILABLE" } }]).rows[0];
+    expect(row).toMatchObject({ verdict: "reader_unavailable", holds: true });
+    expect(row?.sentence).toMatch(/page reader did not load/);
+    expect(row?.sentence).not.toMatch(/password|damaged/);
+    expect(row?.pagesNote).toMatch(/page reader did not load/);
+  });
+
+  it("states a size at the exact boundary unambiguously, and a clear excess in MB", () => {
+    const max = PROCESSING_CEILING.maxSourceBytes;
+    const edge = buildIntakeInventory([pdf("edge.pdf", 10, max + 1)]).rows[0];
+    expect(edge?.verdict).toBe("too_large");
+    expect(edge?.sentence).toContain(`${(max + 1).toLocaleString("en-US")} bytes, over the ${max.toLocaleString("en-US")}-byte limit`);
+    expect(edge?.sentence).not.toMatch(/\b5\.0+ MB;/);
+    expect(buildIntakeInventory([pdf("fit.pdf", 10, max)]).rows[0]?.sentence).toContain("5.00 MB");
+    expect(buildIntakeInventory([pdf("big.pdf", 10, 6 * MB)]).rows[0]?.sentence).toContain("6.00 MB");
   });
 
   it("still refuses an unopened PDF that is over the byte ceiling, which needs no page count", () => {
@@ -81,9 +104,10 @@ describe("pre-upload inventory", () => {
     expect(row).toMatchObject({ verdict: "too_large", holds: true });
   });
 
-  it("says counting while pages are not yet read, and holds nothing for it", () => {
+  it("says it is checking while pages are not yet read (the page keeps Compile held until they are)", () => {
     const inventory = buildIntakeInventory([{ id: "p.pdf", name: "p.pdf", mime: PDF, bytes: MB }]);
     expect(inventory.rows[0]).toMatchObject({ verdict: "counting", holds: false });
+    expect(inventory.rows[0]?.sentence).toMatch(/Checking its page count/);
     expect(inventory.summary.stillCounting).toBe(1);
     expect(inventory.summary.pagesCounted).toBe(0);
   });
