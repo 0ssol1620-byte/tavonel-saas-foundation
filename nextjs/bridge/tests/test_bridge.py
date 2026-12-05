@@ -842,7 +842,8 @@ class SchemaTests(unittest.TestCase):
         for tool in bridge.TOOLS:
             self.assertTrue(tool["title"] and tool["description"])
             ann = tool["annotations"]
-            self.assertIs(ann["openWorldHint"], False)
+            # Only the two bridge-lite tools reach the network (quote with neutral names, upload after a typed approval).
+            self.assertIs(ann["openWorldHint"], tool["name"] in ("quote_plan", "run_ingest"), tool["name"])
             if tool["name"] == "forget_root":
                 self.assertTrue(ann["destructiveHint"])
             elif ann["readOnlyHint"] is False:

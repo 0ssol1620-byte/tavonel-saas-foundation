@@ -1,0 +1,49 @@
+name: Connect bridge
+
+# WO-CN-03B: the bridge's Python suite on the two operating systems it supports and the two Python versions it claims
+# (3.12 is the floor in tavonel-bridge.py MIN_PYTHON). Stdlib unittest, no dependency, no secret, no network beyond a loopback fake.
+# The real credential store is touched only on the Windows leg, under a random target that the test deletes again.
+
+on:
+  pull_request:
+    paths:
+      - "nextjs/bridge/**"
+      - "nextjs/public/developer/tavonel-source-agent.py"
+      - "nextjs/public/developer/channel.json"
+      - ".github/workflows/connect-bridge.yml"
+  push:
+    branches: [main]
+    paths:
+      - "nextjs/bridge/**"
+      - "nextjs/public/developer/tavonel-source-agent.py"
+      - "nextjs/public/developer/channel.json"
+      - ".github/workflows/connect-bridge.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: connect-bridge-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bridge:
+    name: Bridge (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.12", "3.13"]
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Bridge suites
+        run: python -I -X utf8 -m unittest discover -s nextjs/bridge/tests -v
