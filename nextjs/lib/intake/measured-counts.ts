@@ -24,10 +24,3 @@ export function countsInOrder<K>(files: readonly K[], measured: MeasuredCounts<K
 export function unmeasured<K>(files: readonly K[], measured: MeasuredCounts<K>): K[] {
   return files.filter((file) => !measured.has(file));
 }
-
-/** The map without the files whose reader failed, so measuring them again is a retry. */
-export function withoutReaderFailures<K>(measured: MeasuredCounts<K>): Map<K, PageCountResult> {
-  const next = new Map(measured);
-  for (const [file, count] of measured) if (count.pages === null && count.reason === "PAGE_READER_UNAVAILABLE") next.delete(file);
-  return next;
-}

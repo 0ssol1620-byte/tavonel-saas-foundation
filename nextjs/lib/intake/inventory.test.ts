@@ -70,23 +70,26 @@ describe("pre-upload inventory", () => {
     expect(inventory.summary.needDecision).toBe(3);
   });
 
-  it("holds a PDF this browser could not open: with no page count it cannot be declared or checked", () => {
+  it("leaves a PDF this browser could not count as unknown: not held, no page number invented", () => {
     const inventory = buildIntakeInventory([{ id: "p.pdf", name: "p.pdf", mime: PDF, bytes: MB, measured: { pages: null, reason: "FILE_UNREADABLE" } }]);
     const row = inventory.rows[0];
-    expect(row).toMatchObject({ verdict: "unreadable", holds: true });
-    expect(row?.sentence).toMatch(/could not read its page count/);
+    expect(row).toMatchObject({ verdict: "unknown", holds: false, pages: null });
+    expect(row?.sentence).toMatch(/page count unavailable here/);
     expect(row?.sentence).toMatch(/password-protected or damaged/);
-    expect(row?.sentence).toMatch(/Remove it, or skip it/);
-    expect(inventory.summary).toMatchObject({ processed: 0, needDecision: 1, held: true });
-    expect(buildIntakeInventory([{ id: "q.pdf", name: "q.pdf", mime: PDF, bytes: MB, measured: null }]).rows[0]).toMatchObject({ verdict: "unreadable", holds: true });
+    expect(row?.sentence).toMatch(/server counts its pages after upload/);
+    expect(inventory.summary).toMatchObject({ processed: 1, needDecision: 0, held: false, pagesCounted: 0, filesWithoutPageCount: 1 });
+    expect(buildIntakeInventory([{ id: "q.pdf", name: "q.pdf", mime: PDF, bytes: MB, measured: null }]).rows[0]).toMatchObject({ verdict: "unknown", holds: false });
   });
 
-  it("says a page reader that did not load is not the file's fault, and holds", () => {
-    const row = buildIntakeInventory([{ id: "p.pdf", name: "p.pdf", mime: PDF, bytes: MB, measured: { pages: null, reason: "PAGE_READER_UNAVAILABLE" } }]).rows[0];
-    expect(row).toMatchObject({ verdict: "reader_unavailable", holds: true });
-    expect(row?.sentence).toMatch(/page reader did not load/);
-    expect(row?.sentence).not.toMatch(/password|damaged/);
-    expect(row?.pagesNote).toMatch(/page reader did not load/);
+  it("names the cause: a reader that did not load or a count that timed out is not called a damaged file", () => {
+    const reader = buildIntakeInventory([{ id: "p.pdf", name: "p.pdf", mime: PDF, bytes: MB, measured: { pages: null, reason: "PAGE_READER_UNAVAILABLE" } }]).rows[0];
+    expect(reader).toMatchObject({ verdict: "unknown", holds: false });
+    expect(reader?.sentence).toMatch(/page reader did not load/);
+    expect(reader?.sentence).not.toMatch(/password|damaged/);
+    expect(reader?.pagesNote).toMatch(/page reader did not load/);
+    const slow = buildIntakeInventory([{ id: "s.pdf", name: "s.pdf", mime: PDF, bytes: MB, measured: { pages: null, reason: "MEASUREMENT_TIMED_OUT" } }]).rows[0];
+    expect(slow).toMatchObject({ verdict: "unknown", holds: false });
+    expect(slow?.sentence).toMatch(/counting took too long/);
   });
 
   it("states a size at the exact boundary unambiguously, and a clear excess in MB", () => {

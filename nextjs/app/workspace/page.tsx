@@ -96,7 +96,7 @@ import OperationsUltimate from "@/components/operations-ultimate";
 import type { WorldReadModel } from "@/lib/world-read-model";
 import { APPROVAL_FILE_COUNT_REFUSAL, PAGE_CEILING_ADJECTIVE, compileLimitsNotice, judgeCompileSet } from "@/lib/compile-limits";
 import { buildIntakeInventory, inventoryHoldSentence as holdSentenceFor, resolveUploadMime, uploadHoldReason, type SkippedFile } from "@/lib/intake/inventory";
-import { countsInOrder, unmeasured, withoutReaderFailures } from "@/lib/intake/measured-counts";
+import { countsInOrder, unmeasured } from "@/lib/intake/measured-counts";
 import { CORPUS_MAX_DOCUMENTS, describeCorpusStart, judgeCorpusSet, type CorpusProgress } from "@/lib/corpus-batching";
 import { CompileJobPanel, type CompileJobView } from "@/components/compile-job-panel";
 import { compileJobRestingNotice, earlierReviewPackages, isCompileJobResting, isCompileJobTerminal, observeCompileJob, olderReviewOpened, pickResumableCompileJob, type EarlierReviewPackage } from "@/lib/compile-job-client";
@@ -464,8 +464,6 @@ export default function WorkspacePage() {
     Nothing here can make the preflight worse; it can only make it exact.
   */
   const [measuredByFile, setMeasuredByFile] = useState<ReadonlyMap<File, PageCountResult>>(() => new Map());
-  // Bumped by "Try again" so the effect measures the files whose page reader failed.
-  const [measureAttempt, setMeasureAttempt] = useState(0);
   const stagedPageCounts: PageCountResult[] | null = stagedSelection
     ? countsInOrder(stagedSelection.files.map((entry) => entry.file), measuredByFile)
     : null;
@@ -2659,7 +2657,7 @@ export default function WorkspacePage() {
       });
     })();
     return () => { current = false; };
-  }, [stagedSelection, measuredByFile, measureAttempt]);
+  }, [stagedSelection, measuredByFile]);
 
   useEffect(() => {
     const request = focusAfterTakeRef.current;
@@ -3645,9 +3643,6 @@ export default function WorkspacePage() {
                   {stagedInventory.summary.needDecision > 0 ? (
                     <div className="workspace-inventory-actions">
                       <button type="button" disabled={busy} onClick={() => takeOutOfSelection(new Set(stagedInventory.rows.flatMap((row, index) => row.holds ? [index] : [])), true)}>Skip these files</button>
-                      {stagedInventory.rows.some((row) => row.verdict === "reader_unavailable") ? (
-                        <button type="button" disabled={busy} onClick={() => { setMeasuredByFile((previous) => withoutReaderFailures(previous)); setMeasureAttempt((attempt) => attempt + 1); }}>Try counting again</button>
-                      ) : null}
                     </div>
                   ) : null}
                   {stagedInventory.skipped.length > 0 ? (

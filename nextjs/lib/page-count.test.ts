@@ -108,6 +108,22 @@ describe("measuring one file", () => {
     await expect(measurePages(input, async () => { throw new Error("boom"); })).rejects.toThrow("boom");
   });
 
+  it("turns a count that never finishes into an unknown one, so a held upload is released", async () => {
+    const never = () => new Promise<number | null>(() => {});
+    const results = await measureSelection(
+      [{ mimeType: "application/pdf", name: "slow.pdf", bytes: bytesOf(encode("%PDF")) }, { mimeType: "image/png", name: "a.png", bytes: bytesOf(encode("x")) }],
+      { readPdf: never, perFileMs: 20 },
+    );
+    expect(results).toEqual([{ pages: null, reason: "MEASUREMENT_TIMED_OUT" }, { pages: 1, basis: "image" }]);
+    // The whole-batch cap: once spent, files not yet started are unknown at once.
+    const capped = await measureSelection(
+      [{ mimeType: "application/pdf", name: "a.pdf", bytes: bytesOf(encode("%PDF")) }, { mimeType: "application/pdf", name: "b.pdf", bytes: bytesOf(encode("%PDF")) }],
+      { readPdf: never, perFileMs: 10_000, batchMs: 20, concurrency: 1 },
+    );
+    expect(capped.map((result) => result.pages)).toEqual([null, null]);
+    expect(capped.every((result) => result.pages === null && result.reason === "MEASUREMENT_TIMED_OUT")).toBe(true);
+  });
+
   it("routes by extension when the browser reported no MIME type", async () => {
     const result = await measurePages({ mimeType: "", name: "deck.pptx", bytes: bytesOf(pptx(3)) });
     expect(result).toEqual({ pages: 3, basis: "pptx_slides" });

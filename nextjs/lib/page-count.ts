@@ -31,7 +31,9 @@ export type UnmeasuredPages = {
     /** Not opened at all: the file is already over the byte ceiling, which decides it without a page count. */
     | "NOT_READ_OVER_SIZE_LIMIT"
     /** The page reader (pdf.js) could not be loaded. A fault of this browser session, not of the file. */
-    | "PAGE_READER_UNAVAILABLE";
+    | "PAGE_READER_UNAVAILABLE"
+    /** Counting did not finish in time (per file, or for the whole batch). The count is unknown, not zero. */
+    | "MEASUREMENT_TIMED_OUT";
 };
 
 export type PageCountResult = MeasuredPages | UnmeasuredPages;
@@ -219,6 +221,10 @@ export async function measurePages(
   return { pages: null, reason: "FORMAT_DOES_NOT_STATE_PAGES" };
 }
 
+/** Counting a file may hold Compile only while it runs: 10 s per file, 60 s for the whole selection. */
+export const MEASURE_PER_FILE_MS = 10_000;
+export const MEASURE_BATCH_MS = 60_000;
+
 /**
  * Measure a whole selection without freezing the tab.
  *
@@ -229,9 +235,11 @@ export async function measurePages(
  */
 export async function measureSelection(
   inputs: readonly PageCountInput[],
-  options: { concurrency?: number; readPdf?: PdfPageReader; onProgress?: (done: number) => void } = {},
+  options: { concurrency?: number; readPdf?: PdfPageReader; onProgress?: (done: number) => void; perFileMs?: number; batchMs?: number } = {},
 ): Promise<PageCountResult[]> {
   const concurrency = Math.max(1, options.concurrency ?? 4);
+  const perFileMs = options.perFileMs ?? MEASURE_PER_FILE_MS;
+  const deadline = Date.now() + (options.batchMs ?? MEASURE_BATCH_MS);
   const results = new Array<PageCountResult>(inputs.length);
   let cursor = 0;
   let done = 0;
@@ -241,10 +249,18 @@ export async function measureSelection(
       const index = cursor;
       cursor += 1;
       if (index >= inputs.length) return;
+      // A count that is still not in by its deadline is `unknown`, so a held-while-counting upload is always released.
+      const budget = Math.min(perFileMs, deadline - Date.now());
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const timedOut = new Promise<PageCountResult>((resolve) => {
+        timer = setTimeout(() => resolve({ pages: null, reason: "MEASUREMENT_TIMED_OUT" }), Math.max(0, budget));
+      });
       try {
-        results[index] = await measurePages(inputs[index], options.readPdf ?? readPdfPageCount);
+        results[index] = await Promise.race([measurePages(inputs[index], options.readPdf ?? readPdfPageCount), timedOut]);
       } catch {
         results[index] = { pages: null, reason: "FILE_UNREADABLE" };
+      } finally {
+        clearTimeout(timer);
       }
       done += 1;
       options.onProgress?.(done);

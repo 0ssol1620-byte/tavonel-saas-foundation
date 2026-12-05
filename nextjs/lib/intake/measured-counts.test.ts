@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { PROCESSING_CEILING } from "../../../shared/intakeCeiling";
 import type { PageCountResult } from "../page-count";
 import { buildIntakeInventory, uploadHoldReason, type InventoryFileInput } from "./inventory";
-import { countsInOrder, unmeasured, withoutReaderFailures } from "./measured-counts";
+import { countsInOrder, unmeasured } from "./measured-counts";
 
 const PDF = "application/pdf";
 const MB = 1024 * 1024;
@@ -52,12 +52,30 @@ describe("page counts are kept against the file, not its position", () => {
     expect(countsInOrder([], new Map())).toEqual([]);
   });
 
-  it("a retry forgets only the files whose page reader failed", () => {
-    const failed = { file: {}, name: "f.pdf", bytes: MB };
-    const all = new Map<object, PageCountResult>([[a.file, pages(2)], [failed.file, { pages: null, reason: "PAGE_READER_UNAVAILABLE" }], [b.file, { pages: null, reason: "FILE_UNREADABLE" }]]);
-    const next = withoutReaderFailures(all);
-    expect([...next.keys()]).toEqual([a.file, b.file]);
-    expect(unmeasured([a.file, failed.file, b.file], next)).toEqual([failed.file]);
+  it("keeps the four states apart: checking holds only while it runs, counted decides, unknown uploads, refused holds", () => {
+    const small = { file: {}, name: "small.pdf", bytes: MB };
+    const unreadable = { file: {}, name: "scan.pdf", bytes: MB };
+    const files = [small, unreadable, b, a];
+    const all = new Map<object, PageCountResult>([
+      [small.file, pages(3)],
+      [unreadable.file, { pages: null, reason: "FILE_UNREADABLE" }],
+      [b.file, pages(tooLong)],
+    ]);
+    // a.pdf has no count yet: checking. The upload is held, and the row says so.
+    const checking = inventoryFor(files, all);
+    expect(checking.rows.map((row) => row.verdict)).toEqual(["fits", "unknown", "too_large", "counting"]);
+    expect(uploadHoldReason(countsInOrder(files.map((f) => f.file), all), checking.summary)).toMatch(/Still checking/);
+    // The count comes in (or the timeout makes it unknown): the hold is the refused files only, never the unknown one.
+    all.set(a.file, { pages: null, reason: "MEASUREMENT_TIMED_OUT" });
+    const settled = inventoryFor(files, all);
+    expect(settled.rows.map((row) => [row.verdict, row.holds])).toEqual([["fits", false], ["unknown", false], ["too_large", true], ["too_large", true]]);
+    expect(uploadHoldReason(countsInOrder(files.map((f) => f.file), all), settled.summary)).toMatch(/2 files need a decision/);
+    // Only the refused files left: nothing holds, and the unknown file uploads with no declared page count.
+    const rest = inventoryFor([small, unreadable], all);
+    expect(rest.rows[1]).toMatchObject({ verdict: "unknown", holds: false, pages: null });
+    expect(rest.rows[1]?.sentence).toMatch(/page count unavailable here/);
+    expect(rest.rows[1]?.sentence).toMatch(/server counts its pages/);
+    expect(uploadHoldReason(countsInOrder([small.file, unreadable.file], all), rest.summary)).toBeNull();
   });
 });
 
