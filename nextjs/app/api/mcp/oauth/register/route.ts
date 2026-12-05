@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { registerClient, remoteMcpEnabled, remoteMcpSealingKey } from "@/lib/remote-mcp";
+import { registerClient, remoteMcpCorsHeaders, remoteMcpEnabled, remoteMcpSealingKey } from "@/lib/remote-mcp";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -14,6 +14,18 @@ const NO_STORE = { "Cache-Control": "no-store" };
   table. Registration grants nothing; a person still consents in a browser before any code exists.
 */
 export async function POST(request: Request) {
+  const response = await register(request);
+  // TAVONEL_REMOTE_MCP_CORS: headers are empty while the flag is off. Never a credentials header.
+  for (const [name, value] of Object.entries(remoteMcpCorsHeaders("oauth"))) response.headers.set(name, value);
+  return response;
+}
+
+export function OPTIONS() {
+  if (!remoteMcpEnabled()) return new NextResponse(null, { status: 404 });
+  return new NextResponse(null, { status: 204, headers: { Allow: "POST, OPTIONS", ...remoteMcpCorsHeaders("oauth") } });
+}
+
+async function register(request: Request) {
   if (!remoteMcpEnabled()) return new NextResponse(null, { status: 404 });
   const key = remoteMcpSealingKey();
   if (!key) return NextResponse.json({ error: "temporarily_unavailable", error_description: "REMOTE_MCP_NOT_CONFIGURED" }, { status: 503, headers: NO_STORE });

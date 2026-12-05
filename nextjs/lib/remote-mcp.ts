@@ -1,6 +1,7 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { DeveloperScope } from "./developer-contracts";
 import { REMOTE_MCP_REFRESH_TTL_SECONDS, authenticateDeveloperApiKey, remoteMcpRefreshEnabled } from "./developer-store";
+import { cachedCimdClient, parseCimdClientId, remoteMcpCimdEnabled, resolveCimdClient, type CimdFailure } from "./remote-mcp-cimd";
 
 export { REMOTE_MCP_REFRESH_TTL_SECONDS, remoteMcpRefreshEnabled };
 
@@ -59,9 +60,53 @@ export const REMOTE_MCP_TOOL_SCOPES: Readonly<Record<string, DeveloperScope>> = 
 export const REMOTE_MCP_CANONICAL_TOOL_SCOPES: Readonly<Record<string, DeveloperScope>> = { search: "ask:read", fetch: "worlds:read" };
 export const remoteMcpCanonicalToolsEnabled = (env: Env = process.env): boolean => env.TAVONEL_REMOTE_MCP_CANONICAL_TOOLS === "true";
 
-/** The scope a listed tool needs, or undefined for a name in neither table (a canonical name counts only while canonical tools are on). */
-export const remoteMcpToolScope = (name: string, canonical: boolean): DeveloperScope | undefined =>
-  REMOTE_MCP_TOOL_SCOPES[name] ?? (canonical && Object.hasOwn(REMOTE_MCP_CANONICAL_TOOL_SCOPES, name) ? REMOTE_MCP_CANONICAL_TOOL_SCOPES[name] : undefined);
+/**
+ * WO-MCP-STAGES: the stage-2 read tools (lib/remote-mcp-stages.ts), served only while
+ * TAVONEL_REMOTE_MCP_STAGE2_TOOLS is exactly "true". Every one reads through GET /api/v1/world/{id},
+ * so each needs the scope that route already demands, and a token's allowed scopes do not change.
+ */
+export const REMOTE_MCP_STAGE2_TOOL_SCOPES: Readonly<Record<string, DeveloperScope>> = {
+  get_world_context: "worlds:read",
+  get_revision_diff: "worlds:read",
+  compare_vintages: "worlds:read",
+  explore_graph: "worlds:read",
+  query_facts: "worlds:read",
+};
+export const remoteMcpStage2ToolsEnabled = (env: Env = process.env): boolean => env.TAVONEL_REMOTE_MCP_STAGE2_TOOLS === "true";
+/** WO-MCP-STAGES: exactly "true" adds an outputSchema (and the matching structuredContent) to the nine bridge tools. Any other value is off. */
+export const remoteMcpOutputSchemasEnabled = (env: Env = process.env): boolean => env.TAVONEL_REMOTE_MCP_OUTPUT_SCHEMAS === "true";
+
+/**
+ * WO-MCP-STAGES: CORS for browser-based MCP clients (an in-browser inspector discovers and registers
+ * from a page on another origin). Exactly "true" turns it on; any other value is off and no header
+ * is added. Two kinds, the narrowest that works:
+ *   metadata  the two .well-known documents (public GETs): any origin may read them.
+ *   oauth     registration and token (public-client POSTs, no cookie, no ambient credential): any
+ *             origin may call and read the answer, with no credentials mode, so a browser never
+ *             attaches a cookie or an Authorization it was not given.
+ * /api/mcp itself is NOT opened: its Origin check (a foreign Origin is 403 MCP_ORIGIN_REFUSED) is the
+ * transport's DNS-rebinding defence, and both directory hosts connect server to server. The
+ * authorization endpoint is a page plus a session-bearer POST of this origin's own page, not a
+ * cross-origin API, and gets none.
+ */
+export const remoteMcpCorsEnabled = (env: Env = process.env): boolean => env.TAVONEL_REMOTE_MCP_CORS === "true";
+export function remoteMcpCorsHeaders(kind: "metadata" | "oauth", env: Env = process.env): Record<string, string> {
+  if (!remoteMcpCorsEnabled(env)) return {};
+  return kind === "metadata"
+    ? { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, OPTIONS", "Access-Control-Allow-Headers": "mcp-protocol-version, content-type", "Access-Control-Max-Age": "600" }
+    : { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Allow-Headers": "content-type", "Access-Control-Max-Age": "600" };
+}
+
+/**
+ * The scope a listed tool needs, or undefined for a name in no enabled table (a canonical or stage-2
+ * name counts only while its flag is on). Own-property lookups only: a client-chosen name such as
+ * "constructor" or "__proto__" is inherited from Object.prototype and is not a tool.
+ */
+export const remoteMcpToolScope = (name: string, canonical: boolean, stage2 = false): DeveloperScope | undefined =>
+  Object.hasOwn(REMOTE_MCP_TOOL_SCOPES, name) ? REMOTE_MCP_TOOL_SCOPES[name]
+    : canonical && Object.hasOwn(REMOTE_MCP_CANONICAL_TOOL_SCOPES, name) ? REMOTE_MCP_CANONICAL_TOOL_SCOPES[name]
+    : stage2 && Object.hasOwn(REMOTE_MCP_STAGE2_TOOL_SCOPES, name) ? REMOTE_MCP_STAGE2_TOOL_SCOPES[name]
+    : undefined;
 
 /**
  * WO-MCP-LIST-AUTH: while exactly "true", tools/list with no bearer is a 401 with the RFC 9728
@@ -154,8 +199,11 @@ export type RemoteMcpAuthorizationServerMetadata = {
   grant_types_supported: ["authorization_code"] | ["authorization_code", "refresh_token"];
   code_challenge_methods_supported: ["S256"];
   token_endpoint_auth_methods_supported: ["none"];
-  scopes_supported: DeveloperScope[];
+  /** offline_access is listed only while the refresh flag is on, the one case where it means anything (P1). */
+  scopes_supported: Array<DeveloperScope | "offline_access">;
   authorization_response_iss_parameter_supported: true;
+  /** Only while TAVONEL_REMOTE_MCP_CIMD_ENABLED is on (P2). */
+  client_id_metadata_document_supported?: true;
 };
 
 /** RFC 7591 response. Public: holds only what the client itself sent. */
@@ -209,8 +257,9 @@ export function authorizationServerMetadata(origin: string, env: Env = process.e
     grant_types_supported: remoteMcpRefreshEnabled(env) ? ["authorization_code", "refresh_token"] : ["authorization_code"],
     code_challenge_methods_supported: ["S256"],
     token_endpoint_auth_methods_supported: ["none"],
-    scopes_supported: [...REMOTE_MCP_SCOPES],
+    scopes_supported: remoteMcpRefreshEnabled(env) ? [...REMOTE_MCP_SCOPES, OFFLINE_ACCESS] : [...REMOTE_MCP_SCOPES],
     authorization_response_iss_parameter_supported: true,
+    ...(remoteMcpCimdEnabled(env) ? { client_id_metadata_document_supported: true as const } : {}),
   };
 }
 
@@ -337,7 +386,45 @@ export function registerClient(
   };
 }
 
+/** Not a scope that is granted: a client asking for it is asking for a refresh token, which the token endpoint issues on the refresh flag alone. */
+export const OFFLINE_ACCESS = "offline_access" as const;
+
+/**
+ * P3 (RFC 8252 section 7.3): a native client's loopback redirect carries a port chosen at run time, so a
+ * registered `http://127.0.0.1/cb` (or with any port) admits `http://127.0.0.1:<any port>/cb`. Scheme,
+ * host, path and query still match exactly, `127.0.0.1` never stands in for `localhost`, and every
+ * other redirect URI -- https or not -- is an exact match. The requested URI must itself be acceptable.
+ */
+export function redirectMatches(registered: readonly string[], requested: string): boolean {
+  if (!acceptableRedirectUri(requested)) return false;
+  if (registered.includes(requested)) return true;
+  const want = new URL(requested);
+  if (want.protocol !== "http:" || !LOOPBACK.has(want.hostname)) return false;
+  return registered.some((entry) => {
+    const have = new URL(entry);
+    return have.protocol === "http:" && have.hostname === want.hostname && have.pathname === want.pathname && have.search === want.search;
+  });
+}
+
+/**
+ * P2: before the synchronous checks below, fetch (or reuse) the metadata document of an https client
+ * id, so openClient can read it from the cache. A no-op for a sealed client id, and for every client id
+ * while TAVONEL_REMOTE_MCP_CIMD_ENABLED is off. Returns the refusal code, or null.
+ */
+/** The caller bucket for the CIMD fetch limiter: a hash of the first forwarded address (the edge sets it), never the address itself. */
+export const cimdSource = (request: Request) => createHash("sha256").update(`cimd-${(request.headers.get("x-forwarded-for") ?? "").split(",")[0]!.trim()}`).digest("hex").slice(0, 16);
+
+export async function prefetchCimdClient(clientId: unknown, env: Env = process.env, source?: string): Promise<CimdFailure | null> {
+  if (!remoteMcpCimdEnabled(env) || parseCimdClientId(clientId) === null) return null;
+  const resolved = await resolveCimdClient(clientId as string, { acceptable: acceptableRedirectUri, clean: clientName, source });
+  return resolved.ok ? null : resolved.code;
+}
+
 export function openClient(clientId: unknown, key: Buffer): ClientClaims | null {
+  if (typeof clientId === "string" && remoteMcpCimdEnabled() && parseCimdClientId(clientId) !== null) {
+    const cimd = cachedCimdClient(clientId);
+    return cimd ? { v: 1, n: cimd.name, r: cimd.redirectUris, iat: 0 } : null;
+  }
   if (typeof clientId !== "string" || !clientId.startsWith(CLIENT_PREFIX)) return null;
   const claims = unseal("client", clientId.slice(CLIENT_PREFIX.length), key);
   if (!claims || claims.v !== 1 || typeof claims.n !== "string" || !Array.isArray(claims.r) || !claims.r.every(acceptableRedirectUri)) return null;
@@ -383,7 +470,7 @@ export function checkAuthorizationRequest(params: AuthorizationParameters, key: 
   const client = openClient(params.client_id, key);
   if (!client) return { ok: false, redirectTo: null, error: "invalid_client", description: "This client is not registered with this server." };
   const redirectUri = params.redirect_uri ?? "";
-  if (!client.r.includes(redirectUri)) {
+  if (!redirectMatches(client.r, redirectUri)) {
     return { ok: false, redirectTo: null, error: "invalid_request", description: "The redirect URI is not one this client registered." };
   }
   const state = typeof params.state === "string" && params.state.length > 0 ? params.state : null;
@@ -406,7 +493,8 @@ export function checkAuthorizationRequest(params: AuthorizationParameters, key: 
   if (params.resource !== undefined && !sameResource(params.resource, origin)) {
     return refuse("invalid_target", "The resource is not this server's MCP endpoint.");
   }
-  const requested = (params.scope ?? "").split(" ").filter(Boolean);
+  // P1: offline_access is accepted and ignored here -- it grants no read scope; asking for it alone asks for the default set.
+  const requested = (params.scope ?? "").split(" ").filter((scope) => scope !== "" && scope !== OFFLINE_ACCESS);
   if (requested.some((scope) => !(REMOTE_MCP_SCOPES as readonly string[]).includes(scope))) {
     return refuse("invalid_scope", "Only the read-only MCP scopes can be granted.");
   }
@@ -517,7 +605,8 @@ export function checkRefreshRequest(form: URLSearchParams, key: Buffer, now = Da
   const sealed = (claims.s as unknown[]).filter((scope): scope is DeveloperScope => (REMOTE_MCP_SCOPES as readonly unknown[]).includes(scope));
   if (sealed.length !== claims.s.length || sealed.length === 0) return bad("invalid_grant", "The refresh token carries a scope this server does not grant.");
   const requested = form.get("scope");
-  const scopes = requested === null ? sealed : requested.split(" ").filter(Boolean) as DeveloperScope[];
+  const asked = requested === null ? [] : requested.split(" ").filter((scope) => scope !== "" && scope !== OFFLINE_ACCESS);
+  const scopes = requested === null || (asked.length === 0 && requested.trim() === OFFLINE_ACCESS) ? sealed : asked as DeveloperScope[];
   if (scopes.length === 0 || !scopes.every((scope) => sealed.includes(scope))) return bad("invalid_scope", "The requested scope exceeds the granted scope.");
   return {
     ok: true,
@@ -573,7 +662,7 @@ export async function checkBearer(authorization: string | null): Promise<BearerC
 /* ------------------------------------------------------------------- telemetry */
 
 /** The tool's name when it is one of the nine (or the two canonical ones), else "unknown": a client-chosen string never reaches a log. */
-export const remoteMcpToolLabel = (name: string | null) => (name !== null && (Object.hasOwn(REMOTE_MCP_TOOL_SCOPES, name) || Object.hasOwn(REMOTE_MCP_CANONICAL_TOOL_SCOPES, name)) ? name : "unknown");
+export const remoteMcpToolLabel = (name: string | null) => (name !== null && (Object.hasOwn(REMOTE_MCP_TOOL_SCOPES, name) || Object.hasOwn(REMOTE_MCP_CANONICAL_TOOL_SCOPES, name) || Object.hasOwn(REMOTE_MCP_STAGE2_TOOL_SCOPES, name)) ? name : "unknown");
 
 const CODE = /^[A-Z][A-Z0-9_]{2,63}/;
 /**
@@ -609,6 +698,79 @@ export function recordRemoteMcpSli(input: { method: string | null; tool: string 
     durationMs: Math.round(input.durationMs * 10) / 10,
   };
   try { console.info(JSON.stringify(record)); } catch { /* telemetry never breaks an answer */ }
+}
+
+/*
+  WO-MCP-STAGES: one audit line per /api/mcp POST (blueprint section 2.2 item 3 and the V21.6 gateway
+  contract: distinguish unauthenticated, forbidden, non-existent, revoked and rate-limited in the
+  server log, with redacted ids, and no prompt, document or secret content).
+
+  What a line holds: the schema, a request id minted here, the JSON-RPC method, the tool's name from
+  the closed tables (else "unknown"), the HTTP status, an outcome from the closed set below, the
+  constant code, and `workspaceRef` -- the first 12 hex characters of sha256(workspace key), so two
+  lines of one workspace correlate and the key itself never reaches a log. It never holds a token, a
+  collection or evidence id, a query, an argument or a result.
+*/
+export const REMOTE_MCP_AUDIT_SCHEMA = "tavonel.remote_mcp_audit.v1" as const;
+export type RemoteMcpAuditOutcome =
+  | "ok" | "tool_error" | "unauthenticated" | "token_expired" | "token_invalid" | "forbidden_scope" | "forbidden_cohort"
+  | "origin_refused" | "not_found" | "rate_limited" | "invalid_request" | "too_large" | "upstream_error" | "not_configured";
+
+/**
+ * `rpcCode` is the constant code of a JSON-RPC error (the route's refusals); `toolText` is the first
+ * text of a failed tool result (the bridge's `API_ERROR_<status>: CODE`, `INPUT_INVALID: ...`).
+ * A tool result that is not an error is "ok" whatever it says.
+ */
+export function remoteMcpAuditOutcome(input: { status: number; rpcCode?: string | null; tokenExpired?: boolean; toolFailed?: boolean; toolText?: unknown }): RemoteMcpAuditOutcome {
+  const { status, rpcCode } = input;
+  if (rpcCode) {
+    if (rpcCode === "AUTH_REQUIRED") return "unauthenticated";
+    if (rpcCode === "AUTH_INVALID") return input.tokenExpired ? "token_expired" : "token_invalid";
+    if (rpcCode === "API_SCOPE_REQUIRED") return "forbidden_scope";
+    if (rpcCode === "REMOTE_MCP_COHORT_EXCLUDED") return "forbidden_cohort";
+    if (rpcCode === "REMOTE_MCP_COHORT_CONFIG_INVALID" || rpcCode === "REMOTE_MCP_NOT_CONFIGURED") return "not_configured";
+    if (rpcCode === "MCP_ORIGIN_REFUSED") return "origin_refused";
+    if (rpcCode === "REQUEST_TOO_LARGE" || status === 413) return "too_large";
+    // Any other JSON-RPC error (an unknown method, a parse error) is the caller's malformed request, even inside a 200.
+    if (status < 400) return "invalid_request";
+  }
+  if (status === 413) return "too_large";
+  if (status >= 500) return "upstream_error";
+  if (status >= 400) return status === 401 ? "unauthenticated" : status === 403 ? "forbidden_scope" : "invalid_request";
+  if (!input.toolFailed) return "ok";
+  const text = typeof input.toolText === "string" ? input.toolText : "";
+  const upstream = /^API_ERROR_([0-9]{3})/.exec(text)?.[1];
+  if (upstream === "429") return "rate_limited";
+  if (upstream === "404") return "not_found";
+  if (upstream === "401") return "unauthenticated";
+  if (upstream === "403") return "forbidden_scope";
+  if (upstream !== undefined && Number(upstream) >= 500) return "upstream_error";
+  if (/^NOT_FOUND\b/.test(text)) return "not_found";
+  return "tool_error";
+}
+
+export type RemoteMcpAuditRecord = {
+  audit: typeof REMOTE_MCP_AUDIT_SCHEMA; requestId: string; method: string; tool: string | null; status: number;
+  outcome: RemoteMcpAuditOutcome; code: string | null; workspaceRef: string | null;
+};
+
+/** Redacted, correlatable workspace reference; null for a caller with no verified workspace. */
+export const remoteMcpWorkspaceRef = (workspaceKey: string | null) => (workspaceKey === null ? null : createHash("sha256").update(`audit\0${workspaceKey}`).digest("hex").slice(0, 12));
+
+export function recordRemoteMcpAudit(input: { requestId: string; method: string | null; tool: string | null; status: number; outcome: RemoteMcpAuditOutcome; code: string | null; workspaceKey: string | null }) {
+  const method = input.method !== null && /^[a-z/]{1,40}$/.test(input.method) ? input.method : "unknown";
+  const record: RemoteMcpAuditRecord = {
+    audit: REMOTE_MCP_AUDIT_SCHEMA,
+    requestId: input.requestId,
+    method,
+    tool: method === "tools/call" ? remoteMcpToolLabel(input.tool) : null,
+    status: input.status,
+    outcome: input.outcome,
+    // Only [A-Z0-9_]: no message text, id or question can ride along.
+    code: input.code !== null && /^[A-Z][A-Z0-9_]{2,63}$/.test(input.code) ? input.code : null,
+    workspaceRef: remoteMcpWorkspaceRef(input.workspaceKey),
+  };
+  try { console.info(JSON.stringify(record)); } catch { /* an audit line never breaks an answer */ }
 }
 
 /**

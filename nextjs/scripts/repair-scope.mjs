@@ -3231,9 +3231,10 @@ export const V34_PROGRAM_AFFECTED_OWNERS = Object.freeze({
   }),
   // developer-surface: D18-3 and D19: the remote MCP facade, readiness, refresh and its matrices, and the signed answer receipt parity suite.
   // WO-MCP-LISTING-2: the OpenAI domain-verification route and its suite join (10 -> 12 paths, 8 -> 9 Node suites).
+  // WO-MCP-STAGES: the stage-2 read tools and output-schema layer, and the CIMD / loopback / CORS OAuth work, with their suites join developer-surface (12 -> 16 paths, 9 -> 11 Node suites); the csrf shape matrix joins for its two-route OPTIONS allowlist (16 -> 17 paths, 11 -> 12 suites).
   'developer-surface': Object.freeze({
-    paths: Object.freeze(['app/.well-known/openai-apps-challenge/route.ts', 'lib/d18-receipt-parity.test.ts', 'lib/openai-apps-challenge.test.ts', 'lib/remote-mcp-auth-matrix.test.ts', 'lib/remote-mcp-facade.test.ts', 'lib/remote-mcp-facade.ts', 'lib/remote-mcp-injection.test.ts', 'lib/remote-mcp-output-limit.test.ts', 'lib/remote-mcp-protocol.test.ts', 'lib/remote-mcp-readiness.test.ts', 'lib/remote-mcp-readiness.ts', 'lib/remote-mcp-refresh.test.ts']),
-    unitFiles: Object.freeze(['lib/d18-receipt-parity.test.ts', 'lib/openai-apps-challenge.test.ts', 'lib/remote-mcp-auth-matrix.test.ts', 'lib/remote-mcp-facade.test.ts', 'lib/remote-mcp-injection.test.ts', 'lib/remote-mcp-output-limit.test.ts', 'lib/remote-mcp-protocol.test.ts', 'lib/remote-mcp-readiness.test.ts', 'lib/remote-mcp-refresh.test.ts']),
+    paths: Object.freeze(['app/.well-known/openai-apps-challenge/route.ts', 'lib/csrf-shape-matrix.test.ts', 'lib/d18-receipt-parity.test.ts', 'lib/openai-apps-challenge.test.ts', 'lib/remote-mcp-auth-matrix.test.ts', 'lib/remote-mcp-cimd.ts', 'lib/remote-mcp-facade.test.ts', 'lib/remote-mcp-facade.ts', 'lib/remote-mcp-injection.test.ts', 'lib/remote-mcp-oauth-stages.test.ts', 'lib/remote-mcp-output-limit.test.ts', 'lib/remote-mcp-protocol.test.ts', 'lib/remote-mcp-readiness.test.ts', 'lib/remote-mcp-readiness.ts', 'lib/remote-mcp-refresh.test.ts', 'lib/remote-mcp-stages.test.ts', 'lib/remote-mcp-stages.ts']),
+    unitFiles: Object.freeze(['lib/csrf-shape-matrix.test.ts', 'lib/d18-receipt-parity.test.ts', 'lib/openai-apps-challenge.test.ts', 'lib/remote-mcp-auth-matrix.test.ts', 'lib/remote-mcp-facade.test.ts', 'lib/remote-mcp-injection.test.ts', 'lib/remote-mcp-oauth-stages.test.ts', 'lib/remote-mcp-output-limit.test.ts', 'lib/remote-mcp-protocol.test.ts', 'lib/remote-mcp-readiness.test.ts', 'lib/remote-mcp-refresh.test.ts', 'lib/remote-mcp-stages.test.ts']),
     browserFiles: Object.freeze([]),
     externalChecks: Object.freeze({}),
   }),
@@ -3360,9 +3361,10 @@ export const V34_PROGRAM_AFFECTED_OWNERS = Object.freeze({
   }),
   // agent-mcp-route (WO-AN-5, merged): the agent MCP route, its nine tools, the agent proposal DTO and the security suite, with the route
   // matrices every new API route enters. WO-AGENT-OAUTH-1: the agent resource's OAuth module and its dance suite join (6 -> 8 paths, 7 -> 8 suites).
+  // WO-AGENT-OAUTH-2: the refresh suite joins (8 -> 9 paths, 8 -> 9 suites); the consent audit writer and its suite join (9 -> 11 paths, 9 -> 10 suites).
   'agent-mcp-route': Object.freeze({
-    paths: Object.freeze(['app/api/agent-mcp/route.ts', 'lib/agent-mcp-tools.test.ts', 'lib/agent-mcp-tools.ts', 'lib/agent-oauth.test.ts', 'lib/agent-oauth.ts', 'lib/agent-proposal-view.test.ts', 'lib/agent-proposal-view.ts', 'lib/agent-proposals-security.test.ts']),
-    unitFiles: Object.freeze(['lib/agent-mcp-tools.test.ts', 'lib/agent-oauth.test.ts', 'lib/agent-proposal-view.test.ts', 'lib/agent-proposals-security.test.ts', 'lib/csrf-shape-matrix.test.ts', 'lib/output-escaping.test.ts', 'lib/production-route-surface.test.ts', 'lib/route-classification.test.ts']),
+    paths: Object.freeze(['app/api/agent-mcp/route.ts', 'lib/agent-audit.test.ts', 'lib/agent-audit.ts', 'lib/agent-mcp-tools.test.ts', 'lib/agent-mcp-tools.ts', 'lib/agent-oauth-refresh.test.ts', 'lib/agent-oauth.test.ts', 'lib/agent-oauth.ts', 'lib/agent-proposal-view.test.ts', 'lib/agent-proposal-view.ts', 'lib/agent-proposals-security.test.ts']),
+    unitFiles: Object.freeze(['lib/agent-audit.test.ts', 'lib/agent-mcp-tools.test.ts', 'lib/agent-oauth-refresh.test.ts', 'lib/agent-oauth.test.ts', 'lib/agent-proposal-view.test.ts', 'lib/agent-proposals-security.test.ts', 'lib/csrf-shape-matrix.test.ts', 'lib/output-escaping.test.ts', 'lib/production-route-surface.test.ts', 'lib/route-classification.test.ts']),
     browserFiles: Object.freeze([]),
     externalChecks: Object.freeze({}),
   }),
@@ -3596,10 +3598,13 @@ export const V34_PROGRAM_AFFECTED_OWNERS = Object.freeze({
   }),
   // router-shadow (WO-RTR-1, WO-RTR-2): the evidence table as data, the page classifier and the internal trace store. router-shadow-trace.test.ts
   // reads the JSON table and imports the classifier; router-shadow-store.test.ts imports the store and the classifier; the hook suite
-  // drives the compile hook over both.
+  // drives the compile hook over both. WO-RTR-GAPS-1: the RTR-4 report (lib/router-shadow-report.ts, its suite) and its operator CLI
+  // (scripts/router/shadow-report.mjs; its vitest file runs in the full suite through the scripts/router include). WO-RTR-FND-2: the candidate
+  // policies (lib/router-candidate-policies.ts), the page-router activation gate (lib/page-router-activation-gate.ts, default refuses, no importer)
+  // and the dry-run-by-default evidence runner (scripts/router/evidence-run.mjs, its vitest file through the scripts/router include).
   'router-shadow': Object.freeze({
-    paths: Object.freeze(['lib/router-evidence-table.v1.json', 'lib/router-shadow-hook.test.ts', 'lib/router-shadow-store.test.ts', 'lib/router-shadow-store.ts', 'lib/router-shadow-trace.test.ts', 'lib/router-shadow-trace.ts']),
-    unitFiles: Object.freeze(['lib/router-shadow-hook.test.ts', 'lib/router-shadow-store.test.ts', 'lib/router-shadow-trace.test.ts']),
+    paths: Object.freeze(['lib/page-router-activation-gate.test.ts', 'lib/page-router-activation-gate.ts', 'lib/router-candidate-policies.test.ts', 'lib/router-candidate-policies.ts', 'lib/router-evidence-table.v1.json', 'lib/router-shadow-hook.test.ts', 'lib/router-shadow-report.test.ts', 'lib/router-shadow-report.ts', 'lib/router-shadow-store.test.ts', 'lib/router-shadow-store.ts', 'lib/router-shadow-trace.test.ts', 'lib/router-shadow-trace.ts', 'scripts/router/evidence-run.mjs', 'scripts/router/evidence-run.test.mjs', 'scripts/router/shadow-report.mjs', 'scripts/router/shadow-report.test.mjs']),
+    unitFiles: Object.freeze(['lib/page-router-activation-gate.test.ts', 'lib/router-candidate-policies.test.ts', 'lib/router-shadow-hook.test.ts', 'lib/router-shadow-report.test.ts', 'lib/router-shadow-store.test.ts', 'lib/router-shadow-trace.test.ts']),
     browserFiles: Object.freeze([]),
     externalChecks: Object.freeze({}),
   }),

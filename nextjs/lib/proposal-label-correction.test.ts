@@ -17,9 +17,14 @@ const loadModel = vi.fn<(workspaceKey: string, collectionId: string, digest?: st
 const loadCandidate = vi.fn<(signer: unknown, workspaceKey: string, collectionId: string, digest?: string) => Promise<unknown>>();
 const putCandidate = vi.fn<(signer: unknown, workspaceKey: string, key: string, value: unknown) => Promise<unknown>>();
 const readSigner = vi.fn<() => unknown>();
+const getActive = vi.fn<(workspaceKey: string, collectionId: string) => Promise<unknown>>();
 const revalidate = vi.fn<(request: Request, principal: unknown) => Promise<unknown>>();
 let store: StoreCall[];
 let decisions: Decision[];
+let rejects: Array<Record<string, unknown>>;
+let rejectWriteFails = false;
+let accepts: string[] = [];
+let decisionReadsDown = false;
 let candidates: unknown[] | "down";
 let registerAnswers: Array<{ status: number; body: unknown }>;
 let onRecord: () => void;
@@ -32,6 +37,7 @@ vi.mock("@/lib/world-read-model", () => ({ loadWorldReadModel: loadModel }));
 vi.mock("@/lib/collection-storage", () => ({ loadPreferredCollectionCandidate: loadCandidate }));
 vi.mock("@/lib/r2-objects", () => ({ putWorkspaceCollectionCandidate: putCandidate, listImmutableWorkspaceObjects: vi.fn() }));
 vi.mock("@/lib/r2-synthetic-canary", () => ({ readR2SignerEnv: readSigner }));
+vi.mock("@/lib/world-store", () => ({ getFoundationActiveWorld: getActive }));
 vi.mock("@/lib/developer-auth", () => ({ requireFoundationSession: vi.fn(), revalidateFoundationSession: revalidate }));
 vi.mock("@/lib/supabase-admin", () => ({
   readSupabaseAdminConfig: () => ({}),
@@ -42,6 +48,24 @@ vi.mock("@/lib/supabase-admin", () => ({
     const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
     if (path.startsWith("/rest/v1/foundation_review_decisions?")) {
       const query = new URLSearchParams(path.split("?")[1]);
+      if (init.method === "POST") {
+        if (rejectWriteFails) return json({ message: "down" }, 500);
+        // The partial unique index of 20261130010000: one withdrawal (a reject with the Undo's reason) per candidate.
+        if (body!.reason === patch.LABEL_CORRECTION_WITHDRAWN_REASON && rejects.some((seen) => seen.manifest_digest === body!.manifest_digest && seen.reason === body!.reason)) return json({ code: "23505", message: "duplicate key" }, 409);
+        const row = { decision_id: `r-${rejects.length + 1}`, action: body!.action, created_at: "2026-11-30T00:00:00Z", manifest_digest: body!.manifest_digest,
+          actor_user_id: body!.actor_user_id, reason: body!.reason, evidence_id: body!.evidence_id, collection_id: body!.collection_id };
+        rejects.push(row);
+        return json([row]);
+      }
+      if (query.get("action")?.startsWith("in.")) {
+        if (decisionReadsDown) return json({ message: "down" }, 500);
+        const base = query.get("manifest_digest")?.replace(/^eq./, "");
+        return json([...accepts.filter((digest) => digest === base).map(() => ({ action: "accept" })), ...rejects.filter((row) => row.manifest_digest === base).map(() => ({ action: "reject" }))]);
+      }
+      if (query.has("order")) {
+        return json([...decisions.map((d) => ({ decision_id: "d", collection_id: COLLECTION, manifest_digest: d.manifest_digest, evidence_id: "ev-1", action: "edit",
+          reason: d.reason, created_at: "2026-11-17T00:00:00Z", resulting_manifest_digest: d.resulting_manifest_digest })), ...rejects]);
+      }
       const base = query.get("manifest_digest")?.replace(/^eq\./, "");
       return json(decisions.filter((row) => row.manifest_digest === base).slice(0, 1).map(() => ({ decision_id: "d" })));
     }
@@ -134,6 +158,11 @@ beforeEach(() => {
   store = [];
   storeThrows = null;
   decisions = [];
+  rejects = [];
+  rejectWriteFails = false;
+  accepts = [];
+  decisionReadsDown = false;
+  getActive.mockResolvedValue({ ok: false, code: "ACTIVE_WORLD_NOT_FOUND" });
   rows = new Map();
   registerAnswers = [];
   onRecord = () => {};
@@ -353,8 +382,8 @@ describe("run: register → record-if-leaf → PUT", () => {
     expect(putCandidate).not.toHaveBeenCalled();
   });
 
-  it("no undo: the candidate is immutable and Active is unchanged", () => {
-    expect(patch.labelCorrectionExecutor.undo).toBeUndefined();
+  it("undo exists: it withdraws the correction by a reject decision, never by deleting the candidate (WO-AGENT-OAUTH-2 B1)", () => {
+    expect(typeof patch.labelCorrectionExecutor.undo).toBe("function");
   });
 });
 
@@ -385,6 +414,127 @@ describe("decision path with the real executor (I-6)", () => {
     expect(answer.ok && answer.proposal.state).toBe("stale");
     expect(count("register_collection_artifact_provenance")).toBe(0);
     expect(putCandidate).not.toHaveBeenCalled();
+  });
+
+  describe("undo (WO-AGENT-OAUTH-2 B1): withdraw the correction", () => {
+    type Row = Parameters<typeof proposals.decideProposal>[2];
+    const stored = (id: string) => rows.get(id) as unknown as Row;
+    const undo = (id: string) => proposals.undoProposal(new Request("https://tavonel.com/x"), principal, stored(id));
+    async function executed() {
+      const row = await proposed();
+      const answer = await confirm(row);
+      expect(answer.ok && answer.proposal.state).toBe("executed");
+      const candidate = (stored(row.proposal_id).receipt as { result: { candidateManifestDigest: string } }).result.candidateManifestDigest;
+      return { id: row.proposal_id, candidate };
+    }
+
+    it("records one reject on the corrected candidate, as the undoing person; the candidate is not deleted or rewritten; state undone", async () => {
+      const { id, candidate } = await executed();
+      const answer = await undo(id);
+      expect(answer.ok && answer.proposal.state).toBe("undone");
+      expect(rejects).toHaveLength(1);
+      expect(rejects[0]).toMatchObject({ action: "reject", manifest_digest: candidate, actor_user_id: CONFIRMER, evidence_id: EVIDENCE.id, reason: patch.LABEL_CORRECTION_WITHDRAWN_REASON });
+      expect(putCandidate).toHaveBeenCalledTimes(1);
+      expect(count("record_foundation_review_patch_if_leaf")).toBe(1);
+      expect(rows.get(id)?.receipt).toMatchObject({ undoneBy: CONFIRMER, result: { ok: true, candidateManifestDigest: candidate } });
+    });
+
+    it("a second run of the same undo replays: no second reject row", async () => {
+      const { id } = await executed();
+      const ctx = { request: new Request("https://tavonel.com/x"), actor: proposals.sessionActor(principal), row: stored(id),
+        input: patch.parseLabelPatchInput(stored(id).input)! };
+      expect(await patch.labelCorrectionExecutor.undo!(ctx)).toMatchObject({ ok: true, replayed: false });
+      expect(await patch.labelCorrectionExecutor.undo!(ctx)).toMatchObject({ ok: true, replayed: true });
+      expect(rejects).toHaveLength(1);
+    });
+
+    it("N4: two simultaneous undos append one reject row; the loser gets the same result, not a failure", async () => {
+      const { id } = await executed();
+      const ctx = { request: new Request("https://tavonel.com/x"), actor: proposals.sessionActor(principal), row: stored(id),
+        input: patch.parseLabelPatchInput(stored(id).input)! };
+      const [first, second] = await Promise.all([patch.labelCorrectionExecutor.undo!(ctx), patch.labelCorrectionExecutor.undo!(ctx)]);
+      expect([first.ok, second.ok]).toEqual([true, true]);
+      const fields = [first, second] as unknown as Array<{ replayed: boolean; candidateManifestDigest: string }>;
+      expect(fields.map((result) => result.replayed).sort()).toEqual([false, true]);
+      expect(fields[0]!.candidateManifestDigest).toBe(fields[1]!.candidateManifestDigest);
+      expect(rejects).toHaveLength(1);
+    });
+
+    it("N4: the replay does not depend on how many decisions the World has: the read is filtered to this candidate", async () => {
+      const { id, candidate } = await executed();
+      const ctx = { request: new Request("https://tavonel.com/x"), actor: proposals.sessionActor(principal), row: stored(id),
+        input: patch.parseLabelPatchInput(stored(id).input)! };
+      await patch.labelCorrectionExecutor.undo!(ctx);
+      const read = store.filter((call) => call.method === "GET" && call.path.includes("action=in.")).map((call) => new URLSearchParams(call.path.split("?")[1]));
+      expect(read.length).toBeGreaterThan(0);
+      expect(read[0]!.get("manifest_digest")).toBe(`eq.${candidate}`);
+      expect(read[0]!.get("action")).toBe("in.(accept,reject)");
+      expect(read[0]!.has("order")).toBe(false);
+    });
+
+    it("N4: a candidate someone already accepted in review is refused 409 PROPOSAL_UNDO_IRREVERSIBLE, nothing written", async () => {
+      const { id, candidate } = await executed();
+      accepts.push(candidate);
+      expect(await undo(id)).toEqual({ ok: false, code: "PROPOSAL_UNDO_IRREVERSIBLE", status: 409 });
+      expect(rejects).toHaveLength(0);
+      expect(rows.get(id)?.state).toBe("executed");
+    });
+
+    it("N4: a candidate that is the active World (applied) is refused 409; another active World does not block", async () => {
+      const { id, candidate } = await executed();
+      getActive.mockResolvedValue({ ok: true, world: { manifestDigest: candidate } });
+      expect(await undo(id)).toEqual({ ok: false, code: "PROPOSAL_UNDO_IRREVERSIBLE", status: 409 });
+      getActive.mockResolvedValue({ ok: true, world: { manifestDigest: BASE } });
+      expect((await undo(id)).ok).toBe(true);
+    });
+
+    it("N4: an active World that cannot be read is 503, never a guess, and writes nothing", async () => {
+      const { id } = await executed();
+      getActive.mockResolvedValue({ ok: false, code: "WORLD_STORE_READ_FAILED" });
+      expect(await undo(id)).toEqual({ ok: false, code: "PROPOSAL_PRECONDITION_UNAVAILABLE", status: 503 });
+      expect(rejects).toHaveLength(0);
+    });
+
+    it("N4: a decision ledger that cannot be read refuses (503), and writes nothing", async () => {
+      const { id } = await executed();
+      decisionReadsDown = true;
+      expect(await undo(id)).toEqual({ ok: false, code: "PROPOSAL_PRECONDITION_UNAVAILABLE", status: 503 });
+      expect(rejects).toHaveLength(0);
+    });
+
+    it("a later correction was built on the candidate: irreversible, 409, nothing recorded, the row stays executed", async () => {
+      const { id, candidate } = await executed();
+      decisions.push({ manifest_digest: candidate, resulting_manifest_digest: `sha256:${"e".repeat(64)}`, actor_user_id: PERSON, reason: "later" });
+      expect(await undo(id)).toEqual({ ok: false, code: "PROPOSAL_UNDO_IRREVERSIBLE", status: 409 });
+      expect(rejects).toHaveLength(0);
+      expect(rows.get(id)?.state).toBe("executed");
+    });
+
+    it("a receipt that names no candidate is irreversible, not guessed", async () => {
+      const { id } = await executed();
+      rows.get(id)!.receipt = { result: { ok: true } };
+      expect(await undo(id)).toEqual({ ok: false, code: "PROPOSAL_UNDO_IRREVERSIBLE", status: 409 });
+      expect(rejects).toHaveLength(0);
+    });
+
+    it.each([
+      ["the evidence is gone from the candidate", () => loadModel.mockResolvedValue({ ok: true, model: { evidence: [] } }), 422, "PATCH_EVIDENCE_NOT_FOUND"],
+      ["the candidate cannot be read as the person (403)", () => loadModel.mockResolvedValue({ ok: false, code: "FORBIDDEN", status: 403 }), 404, "PROPOSAL_TARGET_NOT_FOUND"],
+      ["the ledger write fails", () => { rejectWriteFails = true; }, 503, "REVIEW_STORE_WRITE_FAILED"],
+    ])("%s: refused, the row stays executed", async (_name, arrange, status, code) => {
+      const { id } = await executed();
+      arrange();
+      expect(await undo(id)).toEqual({ ok: false, code, status });
+      expect(rows.get(id)?.state).toBe("executed");
+      expect(rejects).toHaveLength(0);
+    });
+
+    it("access to the documents lost since: refused before anything is written", async () => {
+      const { id } = await executed();
+      checkAccess.mockResolvedValue({ ok: false, code: "CONNECTOR_SOURCE_ACCESS_DENIED" });
+      expect(await undo(id)).toEqual({ ok: false, code: "CONNECTOR_SOURCE_ACCESS_DENIED", status: 403 });
+      expect(rejects).toHaveLength(0);
+    });
   });
 
   it("no R2 signer at confirmation: 503 before anything is decided", async () => {
