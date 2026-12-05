@@ -178,7 +178,8 @@ export type UnknownReason =
   | "MULTIPLE_REVISIONS"
   | "OBJECT_UNPARSEABLE"
   | "XREF_MISMATCH"
-  | "PAGE_TREE_INVALID";
+  | "PAGE_TREE_INVALID"
+  | "HEADER_OFFSET";
 
 export type ProbeRefusalCode = "EMPTY_SOURCE" | "NOT_A_PDF" | "ENCRYPTED_SOURCE" | "PAGES_EXCEED_BOUND";
 
@@ -447,6 +448,10 @@ async function probeWith(source: ByteSource, options: ProbeOptions, work: Work):
   const tail = await read(tailStart, size);
   if (!tail) return { status: "read_failed", scannedBytes };
   const blockers: UnknownReason[] = [];
+  // Every offset in the file (xref entries, startxref, object starts) is measured by some readers from the `%PDF-`
+  // header, not from byte 0 (qpdf, pdfium; review LI-1 r5): with junk in front the scan and a reader would follow
+  // different tables. Only a header at byte 0 gives one meaning; this is unknown, not "not a PDF".
+  if (magic !== 0) blockers.push("HEADER_OFFSET");
   const lastEof = tail.lastIndexOf("%%EOF");
   if (lastEof < 0 || tail.length - lastEof > 1024 + 5) blockers.push("TRUNCATED_FILE");
   else if (skipBlank(tail, lastEof + 5) < tail.length) blockers.push("MULTIPLE_REVISIONS"); // bytes after the final %%EOF: an appended update or junk

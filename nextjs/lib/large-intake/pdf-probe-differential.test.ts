@@ -350,6 +350,16 @@ add("orphan Page objects that no node reaches", classicBase(3, 4).build(), [3], 
   }
 }
 
+// ---- review LI-1 r5: every offset is measured from the `%PDF-` header by some readers, so the header must be at byte 0 ----------
+{
+  // The reviewer's file (receipts/review-LI-1/r5/recipe/junkattack_450.pdf): 450 bytes of "J", then a file whose table at
+  // absolute S says 1 page, and a second table at S + 450 (what qpdf and pdfium follow, measuring from the header) says 3.
+  const junkAttack = Buffer.from("SkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKJVBERi0xLjcKJeLjz9MKMSAwIG9iago8PC9UeXBlL0NhdGFsb2cvUGFnZXMgMiAwIFI+PgplbmRvYmoKMiAwIG9iago8PC9UeXBlL1BhZ2VzL0tpZHNbMyAwIFJdL0NvdW50IDE+PgplbmRvYmoKMyAwIG9iago8PC9UeXBlL1BhZ2UvUGFyZW50IDIgMCBSL01lZGlhQm94WzAgMCAxMCAxMF0+PgplbmRvYmoKeHJlZgowIDUKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwNDY1IDAwMDAwIG4gCjAwMDAwMDA1MTAgMDAwMDAgbiAKMDAwMDAwMDU2MSAwMDAwMCBuIAowMDAwMDAwNzY3IDAwMDAwIG4gCnRyYWlsZXIKPDwgL1NpemUgNSAvUm9vdCAxIDAgUiA+Pgo0IDAgb2JqCjw8IC9MZW5ndGggMDAwNzUxID4+CnN0cmVhbQogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgeHJlZgowIDcKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwODA3IDAwMDAwIG4gCjAwMDAwMDA4NTIgMDAwMDAgbiAKMDAwMDAwMDkxNSAwMDAwMCBuIAowMDAwMDAwMDAwIDAwMDAwIGYgCjAwMDAwMDA5NzggMDAwMDAgbiAKMDAwMDAwMTA0MSAwMDAwMCBuIAp0cmFpbGVyCjw8IC9TaXplIDcgL1Jvb3QgMSAwIFIgPj4KMSAwIG9iago8PC9UeXBlL0NhdGFsb2cvUGFnZXMgMiAwIFI+PgplbmRvYmoKMiAwIG9iago8PC9UeXBlL1BhZ2VzL0tpZHNbMyAwIFIgNSAwIFIgNiAwIFJdL0NvdW50IDM+PgplbmRvYmoKMyAwIG9iago8PC9UeXBlL1BhZ2UvUGFyZW50IDIgMCBSL01lZGlhQm94WzAgMCAxMCAxMF0+PgplbmRvYmoKNSAwIG9iago8PC9UeXBlL1BhZ2UvUGFyZW50IDIgMCBSL01lZGlhQm94WzAgMCAxMCAxMF0+PgplbmRvYmoKNiAwIG9iago8PC9UeXBlL1BhZ2UvUGFyZW50IDIgMCBSL01lZGlhQm94WzAgMCAxMCAxMF0+PgplbmRvYmoKCmVuZHN0cmVhbQplbmRvYmoKc3RhcnR4cmVmCjYyNAolJUVPRgo=", "base64");
+  add("r5 header: 450 bytes of junk before %PDF-, a second table at header-relative offsets (probe 1, qpdf and pdfium 3)", junkAttack, [3], "unknown", "HEADER_OFFSET");
+  add("r5 header: any bytes in front of an otherwise ordinary file", Buffer.concat([Buffer.from("J".repeat(100), "latin1"), classicBase(3).build()]), [3], "unknown", "HEADER_OFFSET");
+  add("r5 header: a single byte in front", Buffer.concat([Buffer.from("\n", "latin1"), classicBase(3).build()]), [3], "unknown", "HEADER_OFFSET");
+}
+
 const allowed = (result: PdfProbe, testCase: Case) => {
   if (result.status === "counted") return result.pages === Math.max(...testCase.truths);
   return result.status === "unknown" || result.status === "refused";
@@ -370,9 +380,16 @@ describe("the page count is never lower than what a reader would show", () => {
     });
   }
 
+  it("answers unknown, never refused, for a file whose header is not at byte 0 (a reader opens it)", async () => {
+    const junk = cases.find((c) => c.name.startsWith("r5 header: 450"))!;
+    expect(await probePdf(bufferSource(junk.bytes), { upperBoundPages: 80 })).toMatchObject({ status: "unknown", reason: "HEADER_OFFSET", upperBound: 80 });
+    // No %PDF- in the first KiB at all is still not a PDF.
+    expect(await probePdf(bufferSource(Buffer.from("J".repeat(2000), "latin1")), { upperBoundPages: 80 })).toMatchObject({ status: "refused", code: "NOT_A_PDF" });
+  });
+
   it("covers every shape the review named", () => {
     const text = cases.map((c) => c.name).join("\n");
-    for (const word of ["adds", "removes", "reorders", "object stream", "DecodeParms", "escaped", "/Kids", "linearized", "hybrid", "encrypted", "orphan", "shared", "comment", "hidden in a stream", "hidden in a literal string", "r4 root", "r4 xref"]) {
+    for (const word of ["adds", "removes", "reorders", "object stream", "DecodeParms", "escaped", "/Kids", "linearized", "hybrid", "encrypted", "orphan", "shared", "comment", "hidden in a stream", "hidden in a literal string", "r4 root", "r4 xref", "r5 header"]) {
       expect(text, word).toContain(word);
     }
     expect(cases.filter((c) => c.expect === "counted").length).toBeGreaterThanOrEqual(5);

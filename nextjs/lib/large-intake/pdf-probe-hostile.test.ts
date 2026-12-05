@@ -235,6 +235,29 @@ describe("probePdf runs in linear time on hostile bytes", () => {
     expect(capped).toMatchObject({ status: "counted", pages: 1 });
     expect(read).toBeLessThanOrEqual(probeReadCeiling({ maxTrailerBytes: 1000, maxScanBytes: 64 * MIB }));
   });
+
+  // The trailer-search cap path (restored coverage, review LI-1 r5): a table longer than the tail whose trailer cannot be read
+  // inside `maxTrailerBytes`. The tail's own trailer may tell the probe a file is encrypted; it is never believed for /Root.
+  const longTable = (trailerExtra: string) => {
+    const head = "%PDF-1.5\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [10 0 R] /Count 1 >>\nendobj\n10 0 obj\n<< /Type /Page /Parent 2 0 R >>\nendobj\n";
+    const at = (n: number) => head.indexOf(`${n} 0 obj`);
+    const entry = (n: number) => `${String(at(n)).padStart(10, "0")} 00000 n \n`;
+    const free = "0000000000 65535 f \n";
+    const table = free + entry(1) + entry(2) + free.repeat(7) + entry(10) + free.repeat(39_989);
+    return bytes(`${head}xref\n0 40000\n${table}trailer\n<< /Size 40000 /Root 1 0 R${trailerExtra} >>\nstartxref\n${head.length}\n%%EOF\n`);
+  };
+
+  it("with the trailer search capped, a trailer that cannot be read where the table ends is never counted", async () => {
+    const data = longTable("");
+    expect(await probePdf(bufferSource(data), { upperBoundPages: UPPER, budget: { maxTrailerBytes: 10 } })).toMatchObject({ status: "unknown", reason: "XREF_MISMATCH" });
+    expect(await probePdf(bufferSource(data), { upperBoundPages: UPPER })).toMatchObject({ status: "counted", pages: 1 });
+  });
+
+  it("with the trailer search capped, the tail's trailer still shows /Encrypt: refused, not counted", async () => {
+    const data = longTable(" /Encrypt 9 0 R");
+    expect(await probePdf(bufferSource(data), { upperBoundPages: UPPER, budget: { maxTrailerBytes: 10 } })).toMatchObject({ status: "refused", code: "ENCRYPTED_SOURCE" });
+    expect(await probePdf(bufferSource(data), { upperBoundPages: UPPER })).toMatchObject({ status: "refused", code: "ENCRYPTED_SOURCE" });
+  });
 });
 
 describe("the work budget is enforced (review r3 N1) and covers inflating (r3 N2)", () => {
