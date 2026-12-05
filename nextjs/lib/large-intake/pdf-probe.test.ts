@@ -137,7 +137,7 @@ describe("probePdf refuses what it must", () => {
     let read = 0;
     const source: ByteSource = { size: whole.length, read: async (s, e) => { const out = whole.subarray(s, e); read += out.length; return out; } };
     await probePdf(source, { upperBoundPages: UPPER, budget: { maxScanBytes: 200, chunkBytes: 64 } });
-    expect(read).toBeLessThanOrEqual(200 + 1024 + 4096 + 32);
+    expect(read).toBeLessThanOrEqual(200 + 1024 + 16 + 4096 + 32);
   });
 });
 

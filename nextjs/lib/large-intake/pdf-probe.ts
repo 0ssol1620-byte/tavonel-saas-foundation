@@ -145,7 +145,9 @@ export const DEFAULT_PROBE_BUDGET: ProbeBudget = {
 export const WORK_STEPS_PER_BYTE = 24;
 /** The deadline is read in the scan loop each time the step counter has moved this far. */
 export const TIME_CHECK_STEPS = 64 * 1024;
+/** The header may begin anywhere in the first HEAD_BYTES bytes (where readers look); HEAD_READ also holds the digit after `%PDF-`. */
 const HEAD_BYTES = 1024;
+const HEAD_READ = HEAD_BYTES + 16;
 const TAIL_BYTES = 4096;
 const XREF_PROBE_BYTES = 32;
 const TRAILER_WINDOW = 16 * 1024;
@@ -154,7 +156,7 @@ const TRAILER_CHUNK = 64 * 1024;
 /** The most a probe reads, in total: the scan plus the fixed head, tail, xref and trailer reads. */
 export const probeReadCeiling = (budget: Partial<ProbeBudget> = {}) => {
   const merged = { ...DEFAULT_PROBE_BUDGET, ...budget };
-  return merged.maxScanBytes + HEAD_BYTES + TAIL_BYTES + XREF_PROBE_BYTES + merged.maxTrailerBytes;
+  return merged.maxScanBytes + HEAD_READ + TAIL_BYTES + XREF_PROBE_BYTES + merged.maxTrailerBytes;
 };
 
 export type UnknownReason =
@@ -437,10 +439,13 @@ async function probeWith(source: ByteSource, options: ProbeOptions, work: Work):
     }
   };
 
-  const head = await read(0, HEAD_BYTES);
+  const head = await read(0, HEAD_READ);
   if (!head) return { status: "read_failed", scannedBytes };
   const magic = head.indexOf("%PDF-");
-  if (magic < 0 || magic + 5 >= head.length || head[magic + 5]! < 48 || head[magic + 5]! > 57) return { status: "refused", code: "NOT_A_PDF", scannedBytes };
+  // Decided on the bytes that are there: no `%PDF-` beginning inside the window is not a PDF; one at byte 0 needs its version
+  // digit; one later is a PDF some readers open (HEADER_OFFSET below), whatever follows it, so it is never "not a PDF".
+  if (magic < 0 || magic >= HEAD_BYTES) return { status: "refused", code: "NOT_A_PDF", scannedBytes };
+  if (magic === 0 && (5 >= head.length || head[5]! < 48 || head[5]! > 57)) return { status: "refused", code: "NOT_A_PDF", scannedBytes };
 
   // The tail says where the cross-reference starts and whether the file was cut short. It is read
   // first so a file larger than the scan budget is still checked for an /Encrypt entry in its trailer.

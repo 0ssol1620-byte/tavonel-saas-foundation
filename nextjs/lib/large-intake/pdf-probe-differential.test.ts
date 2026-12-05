@@ -387,6 +387,21 @@ describe("the page count is never lower than what a reader would show", () => {
     expect(await probePdf(bufferSource(Buffer.from("J".repeat(2000), "latin1")), { upperBoundPages: 80 })).toMatchObject({ status: "refused", code: "NOT_A_PDF" });
   });
 
+  it("a header at any offset from 1 to 1023 is unknown HEADER_OFFSET, never refused; with none in the first 1024 bytes it is refused NOT_A_PDF (review r6)", async () => {
+    const body = classicBase(3).build();
+    for (const k of [1, 5, 450, 1019, 1020, 1021, 1022, 1023]) {
+      const data = Buffer.concat([Buffer.from("J".repeat(k), "latin1"), body]);
+      expect(await probePdf(bufferSource(data), { upperBoundPages: 80 }), `header at ${k}`).toMatchObject({ status: "unknown", reason: "HEADER_OFFSET" });
+    }
+    // At 1024 and beyond the header is outside the window readers search: not a PDF as far as this probe can see.
+    for (const k of [1024, 1025]) {
+      const data = Buffer.concat([Buffer.from("J".repeat(k), "latin1"), body]);
+      expect(await probePdf(bufferSource(data), { upperBoundPages: 80 }), `header at ${k}`).toMatchObject({ status: "refused", code: "NOT_A_PDF" });
+    }
+    // Only `%PDF-` fits at the end of the window (file ends there): still a header past byte 0.
+    expect(await probePdf(bufferSource(Buffer.from("J".repeat(1019) + "%PDF-", "latin1")), { upperBoundPages: 80 })).toMatchObject({ status: "unknown", reason: "HEADER_OFFSET" });
+  });
+
   it("covers every shape the review named", () => {
     const text = cases.map((c) => c.name).join("\n");
     for (const word of ["adds", "removes", "reorders", "object stream", "DecodeParms", "escaped", "/Kids", "linearized", "hybrid", "encrypted", "orphan", "shared", "comment", "hidden in a stream", "hidden in a literal string", "r4 root", "r4 xref", "r5 header"]) {
