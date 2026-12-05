@@ -27,6 +27,8 @@ export const AGENT_GRANT_CODES = [
   "AGENT_GRANT_CREATE_FAILED",
   "AGENT_GRANT_NOT_FOUND",
   "AGENT_GRANT_REVOKE_FAILED",
+  "AGENT_REFRESH_INVALID",
+  "AGENT_GRANT_ROTATE_FAILED",
 ] as const;
 export type AgentGrantCode = (typeof AGENT_GRANT_CODES)[number];
 /** The HTTP status each code answers with. Exhaustive: a new code fails to compile until it has one. */
@@ -41,6 +43,8 @@ export const AGENT_GRANT_STATUS: Readonly<Record<AgentGrantCode, number>> = {
   AGENT_GRANT_CREATE_FAILED: 503,
   AGENT_GRANT_NOT_FOUND: 404,
   AGENT_GRANT_REVOKE_FAILED: 503,
+  AGENT_REFRESH_INVALID: 400,
+  AGENT_GRANT_ROTATE_FAILED: 503,
 };
 type Failure = { ok: false; code: AgentGrantCode };
 const fail = (code: AgentGrantCode): Failure => ({ ok: false, code });
@@ -53,6 +57,8 @@ export type AgentGrant = {
   expiresAt: string | null;
   revokedAt: string | null;
   lastUsedAt: string | null;
+  /** The store's own answer (migration 20261130000000): the grant is unrevoked and holds an unrevoked, unexpired credential. Absent from an older store. */
+  live?: boolean;
 };
 
 /** Liveness of one grant, for lib/developer-auth.ts authorizeAgentRequest. */
@@ -96,7 +102,9 @@ function parseGrant(value: unknown): AgentGrant | null {
   if (!isRecord(value) || !isId(value.grantId) || typeof value.clientLabel !== "string" || !isTime(value.createdAt)) return null;
   const expiresAt = optionalTime(value.expiresAt), revokedAt = optionalTime(value.revokedAt), lastUsedAt = optionalTime(value.lastUsedAt);
   if (expiresAt === undefined || revokedAt === undefined || lastUsedAt === undefined) return null;
-  return { grantId: value.grantId, clientLabel: value.clientLabel, createdAt: value.createdAt, expiresAt, revokedAt, lastUsedAt };
+  if (value.live !== undefined && typeof value.live !== "boolean") return null;
+  return { grantId: value.grantId, clientLabel: value.clientLabel, createdAt: value.createdAt, expiresAt, revokedAt, lastUsedAt,
+    ...(value.live === undefined ? {} : { live: value.live }) };
 }
 
 type RpcAnswer = { ok: true; body: unknown } | { ok: false; message: string };
@@ -147,7 +155,7 @@ export async function createAgentGrant(input: {
   scopes?: readonly AgentScope[];
   ttlSeconds?: number;
   now?: Date;
-}): Promise<{ ok: true; grant: AgentGrant; token: string } | Failure> {
+}): Promise<{ ok: true; grant: AgentGrant; token: string; keyId: string } | Failure> {
   const clientLabel = normalizeClientLabel(input.clientLabel);
   const now = input.now ?? new Date();
   const scopes: readonly AgentScope[] = input.scopes ?? AGENT_SCOPES;
@@ -190,8 +198,77 @@ export async function createAgentGrant(input: {
   return {
     ok: true,
     token: minted.token,
+    keyId: body.keyId,
     grant: { grantId: body.grantId, clientLabel, createdAt: body.createdAt, expiresAt: body.expiresAt, revokedAt: null, lastUsedAt: null },
   };
+}
+
+/** What one refresh did. `reuse`: a rotated-out key was presented again; the grant's keys are revoked (the family ended). */
+export type AgentKeyRotation =
+  | { ok: true; rotated: true; token: string; keyId: string; scopes: AgentScope[]; expiresAt: string }
+  | { ok: true; rotated: false; reason: "reuse"; keysRevoked: number }
+  | { ok: true; rotated: false; reason: "superseded" };
+
+/**
+ * WO-AGENT-OAUTH-2: the refresh step's rotation (rotate_foundation_agent_grant_key, migration 20261130000000). The presented
+ * key of a live grant is revoked and a new key of the SAME grant is minted with `scopes` (equal or narrower), so proposals made
+ * under the grant stay its own. The RPC re-checks the grant, the membership (active, owner or admin, at `authorizationRevision`)
+ * and the key's place in the grant; a key rotated out within `reuseGraceSeconds` while its successor is live is `superseded`
+ * (nothing revoked), any other rotated-out key is `reuse` (every key of the grant revoked, the grant row kept).
+ */
+export async function rotateAgentGrantKey(input: {
+  workspaceKey: string;
+  userId: string;
+  grantId: string;
+  authorizationRevision: number;
+  presentedKeyId: string;
+  scopes: readonly AgentScope[];
+  ttlSeconds: number;
+  reuseGraceSeconds: number;
+  now?: Date;
+}): Promise<AgentKeyRotation | Failure> {
+  const now = input.now ?? new Date();
+  const scopes = input.scopes;
+  if (!WORKSPACE_KEY.test(String(input.workspaceKey)) || !isId(input.userId) || !isId(input.grantId) || !isId(input.presentedKeyId)
+    || !Number.isSafeInteger(input.authorizationRevision) || input.authorizationRevision < 1 || !Number.isFinite(now.getTime())
+    || !Array.isArray(scopes) || scopes.length === 0 || new Set(scopes).size !== scopes.length || !scopes.includes("agent:read")
+    || !scopes.every((scope) => (AGENT_SCOPES as readonly unknown[]).includes(scope))
+    || !Number.isSafeInteger(input.ttlSeconds) || input.ttlSeconds <= 0
+    || !Number.isSafeInteger(input.reuseGraceSeconds) || input.reuseGraceSeconds < 0 || input.reuseGraceSeconds > 300) {
+    return fail("AGENT_GRANT_INPUT_INVALID");
+  }
+  let minted: Awaited<ReturnType<typeof mintApiKeyToken>>;
+  try { minted = await mintApiKeyToken("agt"); } catch { return fail("AGENT_GRANT_ROTATE_FAILED"); }
+  const answer = await rpc("rotate_foundation_agent_grant_key", {
+    p_workspace_key: input.workspaceKey,
+    p_actor_user_id: input.userId,
+    p_grant_id: input.grantId,
+    p_authorization_revision: input.authorizationRevision,
+    p_presented_key_id: input.presentedKeyId,
+    p_key_prefix: minted.prefix,
+    p_token_sha256: minted.sha256,
+    p_scopes: [...scopes],
+    p_expires_at: new Date(now.getTime() + input.ttlSeconds * 1000).toISOString(),
+    p_reuse_grace_seconds: input.reuseGraceSeconds,
+  });
+  if (answer === null) return fail("DEVELOPER_STORE_NOT_CONFIGURED");
+  if (!answer.ok) {
+    if (lockTimedOut(answer.message)) return fail("AGENT_GRANTS_BUSY_RETRY");
+    if (answer.message.includes("agent_refresh_superseded")) return { ok: true, rotated: false, reason: "superseded" };
+    if (answer.message.includes("agent_grant_not_found")) return fail("AGENT_GRANT_NOT_FOUND");
+    if (answer.message.includes("api_key_authorization_changed")) return fail("AUTHORIZATION_CHANGED_RETRY");
+    if (answer.message.includes("agent_refresh_invalid") || answer.message.includes("agent_refresh_scope_invalid")) return fail("AGENT_REFRESH_INVALID");
+    if (answer.message.includes("foundation_active_api_key_limit")) return fail("AGENT_GRANT_LIMIT_REACHED");
+    return fail("AGENT_GRANT_ROTATE_FAILED");
+  }
+  const body = answer.body;
+  if (!isRecord(body) || body.grantId !== input.grantId) return fail("DEVELOPER_STORE_BINDING_INVALID");
+  if (body.reuse === true) return isCount(body.keysRevoked) ? { ok: true, rotated: false, reason: "reuse", keysRevoked: body.keysRevoked } : fail("DEVELOPER_STORE_BINDING_INVALID");
+  if (body.reuse !== false || !isId(body.keyId) || body.keyId === input.presentedKeyId || body.keyPrefix !== minted.prefix || !isTime(body.expiresAt)
+    || !Array.isArray(body.scopes) || body.scopes.length !== scopes.length || !scopes.every((scope) => (body.scopes as unknown[]).includes(scope))) {
+    return fail("DEVELOPER_STORE_BINDING_INVALID");
+  }
+  return { ok: true, rotated: true, token: minted.token, keyId: body.keyId, scopes: [...scopes], expiresAt: body.expiresAt };
 }
 
 /** The grants `userId` made in `workspaceKey`, live first, newest first. Another person's are never listed. */

@@ -56,7 +56,11 @@ export async function recordFoundationReviewDecision(input: ReviewDecisionInput)
   } catch {
     return { ok: false as const, code: "REVIEW_STORE_WRITE_FAILED" };
   }
-  if (!response.ok) return { ok: false as const, code: "REVIEW_STORE_WRITE_FAILED" };
+  if (!response.ok) {
+    // 23505: a partial unique index refused a second copy of a row that may exist only once (migration 20261130010000: one withdrawal per candidate).
+    const refusal = response.status === 409 ? await response.json().catch(() => null) as { code?: unknown } | null : null;
+    return { ok: false as const, code: refusal?.code === "23505" ? "REVIEW_DECISION_DUPLICATE" : "REVIEW_STORE_WRITE_FAILED" };
+  }
   const rows = await response.json().catch(() => null) as Array<Record<string, unknown>> | null;
   const row = rows?.[0];
   if (!row || typeof row.decision_id !== "string" || typeof row.created_at !== "string" || row.action !== input.action) {
@@ -126,6 +130,28 @@ export async function hasCorrectionChild(workspaceKey: string, collectionId: str
     if (!response.ok) return { ok: false, code: "REVIEW_STORE_READ_FAILED" };
     const rows = await response.json().catch(() => null) as unknown;
     return Array.isArray(rows) ? { ok: true, child: rows.length > 0 } : { ok: false, code: "REVIEW_STORE_READ_FAILED" };
+  } catch {
+    return { ok: false, code: "REVIEW_STORE_READ_FAILED" };
+  }
+}
+
+/**
+ * Which of `actions` are recorded on this candidate, by any person: a filtered read of the whole ledger for it, not the newest page of the World's
+ * decisions (listFoundationReviewDecisions is capped at 200 and says nothing about an older row).
+ */
+export async function findReviewDecisionActions(workspaceKey: string, collectionId: string, manifestDigest: string, actions: readonly ("accept" | "edit" | "reject")[]):
+  Promise<{ ok: true; found: ReadonlySet<string> } | { ok: false; code: string }> {
+  const config = readSupabaseAdminConfig();
+  if (!config) return { ok: false, code: "REVIEW_STORE_NOT_CONFIGURED" };
+  const query = new URLSearchParams({
+    workspace_key: `eq.${workspaceKey}`, collection_id: `eq.${collectionId}`, manifest_digest: `eq.${manifestDigest}`,
+    action: `in.(${actions.join(",")})`, select: "action", limit: "50",
+  });
+  try {
+    const response = await supabaseAdminRequest(config, `/rest/v1/foundation_review_decisions?${query}`);
+    if (!response.ok) return { ok: false, code: "REVIEW_STORE_READ_FAILED" };
+    const rows = await response.json().catch(() => null) as Array<{ action?: unknown }> | null;
+    return Array.isArray(rows) ? { ok: true, found: new Set(rows.flatMap((row) => typeof row?.action === "string" ? [row.action] : [])) } : { ok: false, code: "REVIEW_STORE_READ_FAILED" };
   } catch {
     return { ok: false, code: "REVIEW_STORE_READ_FAILED" };
   }

@@ -8,7 +8,7 @@ import styles from "./change-proposals-panel.module.css";
 /*
   Proposals in Changes (WO-D30-3, WO-AN-6): requests for a change to the World, waiting for a confirmation.
   Creating a proposal changed nothing; the preview is the change it would make. Confirm and Reject
-  exist only while a proposal is Proposed, Undo only once a label change is Done, Finish only on a row
+  exist only while a proposal is Proposed, Undo only once a change is Done (the server refuses it where the effect cannot be reversed), Finish only on a row
   this person confirmed that never completed. Every control is chosen from the state the server last
   returned. A click never assumes its own outcome: the list is read again afterwards, and a lost
   response says it could not be confirmed instead of announcing success.
@@ -28,12 +28,14 @@ const REFUSED: Record<number, string> = {
   409: "This proposal can no longer be changed. The list now shows the latest.",
 };
 const PREVIEW_CHANGED = "This suggestion changed since it was shown. Review it again.";
+export const UNDO_IRREVERSIBLE = "This change can no longer be undone: it has already finished, or something was built on it.";
 const NOT_AVAILABLE = "This suggestion is not available.";
 
 export function decisionProblem(status: number, code?: string | null): string | null {
   if (status === 200) return null;
   if (status === 0 || status >= 500) return "The response could not be confirmed. The list below was read again and shows what was recorded.";
   if (status === 409 && code === "PROPOSAL_PREVIEW_CHANGED") return PREVIEW_CHANGED;
+  if (status === 409 && code === "PROPOSAL_UNDO_IRREVERSIBLE") return UNDO_IRREVERSIBLE;
   return REFUSED[status] ?? "The decision was not saved. Try again.";
 }
 
@@ -51,8 +53,8 @@ export function actionBody(proposal: PublicProposal, action: Action): Record<str
 export function rowActions(proposal: PublicProposal): Action[] {
   if (proposal.state === "proposed") return actionBody(proposal, "confirm") ? ["confirm", "reject"] : ["reject"];
   if (proposal.state === "confirmed") return proposal.resumable ? ["finish"] : [];
-  // Only a label change has an undo; the other types are not offered one the server would refuse.
-  if (proposal.state === "executed") return proposal.actionType === "library_label" ? ["undo"] : [];
+  // Every type has an undo; the server answers PROPOSAL_UNDO_IRREVERSIBLE where the effect can no longer be reversed.
+  if (proposal.state === "executed") return ["undo"];
   return [];
 }
 
@@ -345,7 +347,7 @@ export default function ChangeProposalsPanel(_props: Props) {
     <section className={styles.surface} aria-labelledby="change-proposals-title">
       <div className={styles.intro}>
         <h2 id="change-proposals-title">Proposals</h2>
-        <p>A proposal changes nothing until it is confirmed in a signed-in session. Confirm or reject each one; a confirmed label change can be undone.</p>
+        <p>A proposal changes nothing until it is confirmed in a signed-in session. Confirm or reject each one; a confirmed change can be undone while it can still be reversed.</p>
       </div>
       {problem ? <p className={styles.problem} role="status">{problem}</p> : null}
       {batch.length > 1 ? (
