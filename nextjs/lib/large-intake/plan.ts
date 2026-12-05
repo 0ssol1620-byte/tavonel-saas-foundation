@@ -46,6 +46,7 @@ export type PlanSource = {
   bytes: number;
   /** What the customer's browser said. Compared, never believed. */
   claimedPages: number | null;
+  /** `sha256:<64 hex>` of the file's bytes, from the stored document record. A worker's count is applied only to a file that has one. */
   sha256?: string | null;
   /** The PDF probe, or null for anything that is not a PDF. */
   probe: ProbeResult | null;
@@ -71,6 +72,8 @@ export type PlannedFile = {
   nameHash: string | null;
   mime: string | null;
   bytes: number;
+  /** The content the plan was made for (`sha256:<hex>`), or null when the document record carried none; with `bytes`, what a trusted count must name. */
+  sha256: string | null;
   disposition: Disposition;
   /** Null when the source was refused before any page fact existed (not a PDF, encrypted, unsupported type). */
   pages: PageFact | null;
@@ -107,6 +110,10 @@ const CLAIM_BASIS: ReadonlyArray<readonly [(mime: string) => boolean, PageEstima
   [(mime) => mime === "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "docx_declared"],
 ];
 
+/** A page count the processing worker made of one specific file: bound to that file's content hash and size, never to an id alone. */
+export type TrustedCount = { pages: number; sha256: string; bytes: number };
+const SHA256_REF = /^sha256:[0-9a-f]{64}$/;
+
 const isCount = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 
 /** The most pages a source of this size may be quoted at when nothing could be counted. Never derived from bytes. */
@@ -127,6 +134,8 @@ const UNKNOWN_TEXT: Record<UnknownReason, string> = {
   TRUNCATED_FILE: "looks cut short",
   XREF_MISSING: "has no cross-reference pointer",
   XREF_OFFSET_INVALID: "has a cross-reference pointer that points nowhere",
+  XREF_MISMATCH: "has a cross-reference table that does not match the objects actually in the file",
+  PAGE_TREE_INVALID: "has a page tree whose root or links are not the ones a PDF reader would follow",
   ROOT_NOT_VERIFIED: "does not name its page-tree root where a PDF reader would look",
   OBJECTS_INSIDE_STREAM: "carries what looks like another document inside it, so its own pages cannot be told apart",
   STREAM_LENGTH_INVALID: "has a data block whose stated length does not match the file",
@@ -145,7 +154,7 @@ const UNKNOWN_TEXT: Record<UnknownReason, string> = {
 
 function refused(source: PlanSource, code: string, message: string, extra: Partial<PlannedFile> = {}): PlannedFile {
   return {
-    id: source.id, name: source.name, nameHash: source.nameHash ?? null, mime: source.mime, bytes: source.bytes, disposition: "refused", pages: null,
+    id: source.id, name: source.name, nameHash: source.nameHash ?? null, mime: source.mime, bytes: source.bytes, sha256: source.sha256 ?? null, disposition: "refused", pages: null,
     claimMatchesServer: null, quoteClaim: { claimedPages: null, claimedBasis: null }, verdictKind: null,
     refusal: { code, message }, notice: null, split: null, ...extra,
   };
@@ -160,7 +169,7 @@ function refusedBy(source: PlanSource, verdict: FileVerdict, extra: Partial<Plan
 
 function planSource(source: PlanSource, splitterAvailable: boolean): PlannedFile {
   const mime = source.mime === null ? "" : normalizeDocumentMimeType(source.mime);
-  const base = { id: source.id, name: source.name, nameHash: source.nameHash ?? null, mime: source.mime, bytes: source.bytes };
+  const base = { id: source.id, name: source.name, nameHash: source.nameHash ?? null, mime: source.mime, bytes: source.bytes, sha256: source.sha256 ?? null };
   const claimed = isCount(source.claimedPages) ? source.claimedPages : null;
   const input = { id: source.id, name: source.name, mime: source.mime, bytes: source.bytes, sha256: source.sha256 ?? null };
 
@@ -195,7 +204,7 @@ function planSource(source: PlanSource, splitterAvailable: boolean): PlannedFile
 
 /** A PDF with a trusted page count (the probe's own, or the worker's): the shared planner decides with that number, never the client's. */
 function planCounted(source: PlanSource, counted: number, basis: "server_counted" | "worker_counted", splitterAvailable: boolean, claimed: number | null): PlannedFile {
-  const base = { id: source.id, name: source.name, nameHash: source.nameHash ?? null, mime: source.mime, bytes: source.bytes, notice: null };
+  const base = { id: source.id, name: source.name, nameHash: source.nameHash ?? null, mime: source.mime, bytes: source.bytes, sha256: source.sha256 ?? null, notice: null };
   const input = { id: source.id, name: source.name, mime: source.mime, bytes: source.bytes, sha256: source.sha256 ?? null };
   const verdict = planIntake([{ ...input, pages: counted }], { splitting: splitterAvailable }).files[0]!;
   const pages: PageFact = { basis, pages: counted };
@@ -252,12 +261,15 @@ export function planLargeIntake(sources: readonly PlanSource[], options: { split
  * The plan has a new digest, so a quote made from it is a new quote and the customer approves it afresh; nothing
  * about the old quote carries over. Nothing persists here: WO-LI-2 owns the worker and the row update.
  */
-export function applyTrustedCounts(plan: LargeIntakePlan, counts: Readonly<Record<string, number>>): LargeIntakePlan {
+export function applyTrustedCounts(plan: LargeIntakePlan, counts: Readonly<Record<string, TrustedCount>>): LargeIntakePlan {
   const files = plan.files.map((file) => {
-    const counted = Object.hasOwn(counts, file.id) ? counts[file.id] : undefined;
-    if (file.disposition !== "needs_worker_count" || !isCount(counted)) return file;
-    const source: PlanSource = { id: file.id, name: file.name, nameHash: file.nameHash, mime: file.mime, bytes: file.bytes, claimedPages: null, probe: null };
-    return planCounted(source, counted, "worker_counted", plan.splitterAvailable, null);
+    const claim = Object.hasOwn(counts, file.id) ? counts[file.id] : undefined;
+    if (file.disposition !== "needs_worker_count" || !claim || !isCount(claim.pages)) return file;
+    // The count names the file it was made from. A plan item with no recorded content hash cannot be matched, so it
+    // keeps waiting rather than take a count on the strength of an id alone (review LI-1 r4, for LI-2).
+    if (file.sha256 === null || !SHA256_REF.test(file.sha256) || claim.sha256 !== file.sha256 || claim.bytes !== file.bytes) return file;
+    const source: PlanSource = { id: file.id, name: file.name, nameHash: file.nameHash, mime: file.mime, bytes: file.bytes, sha256: file.sha256, claimedPages: null, probe: null };
+    return planCounted(source, claim.pages, "worker_counted", plan.splitterAvailable, null);
   });
   return assemble(files, plan.splitterAvailable);
 }

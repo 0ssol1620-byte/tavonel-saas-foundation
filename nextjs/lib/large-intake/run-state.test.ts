@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { planLargeIntake, type PlanSource } from "./plan";
+import { planLargeIntake, type PlanSource, type TrustedCount } from "./plan";
 import { LARGE_QUOTE_TTL_MS, quoteLargeIntake, verifyLargeApproval } from "./quote";
 import {
   RUN_STATES, TERMINAL_STATES, TRANSITIONS, advanceApproved, applyTransition, canTransition, deriveRunId, failureClassOf,
@@ -13,6 +13,9 @@ const MIGRATION = readFileSync(resolve(import.meta.dirname, "../../../supabase/m
 const PDF = "application/pdf";
 const MIB = 1024 * 1024;
 const FP = `sha256:${"f".repeat(64)}`;
+const HASH_U = `sha256:${"u".charCodeAt(0).toString(16).repeat(32)}`;
+/** The worker's answer for the waiting file `u` of `waitingSources()`. */
+const countU = (pages: number, patch: Partial<TrustedCount> = {}): TrustedCount => ({ pages, sha256: HASH_U, bytes: 3 * MIB, ...patch });
 const RUN = "11111111-1111-4111-8111-111111111111";
 
 function record(state: RunState, patch: Partial<RunRecord> = {}, sources: PlanSource[] = []): RunRecord {
@@ -173,7 +176,7 @@ describe("runStatusView", () => {
 describe("a run with a PDF nobody could count: it waits for the worker's count, and is complete once it has it", () => {
   const waitingSources = (): PlanSource[] => [
     { id: "a", name: "a", mime: PDF, bytes: MIB, claimedPages: null, probe: { status: "counted", pages: 5, basis: "page_tree_walked", scannedBytes: 1 } },
-    { id: "u", name: "u", mime: PDF, bytes: 3 * MIB, claimedPages: null, probe: { status: "unknown", reason: "AMBIGUOUS_STRUCTURE", lowerBound: 2, upperBound: 80, scannedBytes: 1 } },
+    { id: "u", name: "u", mime: PDF, bytes: 3 * MIB, sha256: HASH_U, claimedPages: null, probe: { status: "unknown", reason: "AMBIGUOUS_STRUCTURE", lowerBound: 2, upperBound: 80, scannedBytes: 1 } },
   ];
   const approveAll = (run: RunRecord, nowMs = 1000) => verifyLargeApproval({
     quote: run.quote, issuedAtMs: 0, nowMs, presentedDigest: run.quote.digest, currentPricingFingerprint: FP, current: run.quote.allowance, approve: { mode: "all" },
@@ -190,7 +193,7 @@ describe("a run with a PDF nobody could count: it waits for the worker's count, 
 
   it("is complete when the worker's count arrives: a new plan and a new quote, approvable, priced from the count", () => {
     const run = record("quoted", {}, waitingSources());
-    const counted = withWorkerCounts(run, { u: 12 });
+    const counted = withWorkerCounts(run, { u: countU(12) });
     if (!counted.ok) throw new Error("setup");
     expect(counted.stillWaiting).toBe(0);
     expect(counted.plan.digest).not.toBe(run.plan.digest);
@@ -217,13 +220,24 @@ describe("a run with a PDF nobody could count: it waits for the worker's count, 
 
   it("does not touch a run that is no longer quoted: an approved run's quote is what was approved", () => {
     for (const state of RUN_STATES.filter((value) => value !== "quoted")) {
-      expect(withWorkerCounts(record(state, {}, waitingSources()), { u: 12 }), state).toEqual({ ok: false, code: "RUN_NOT_QUOTED" });
+      expect(withWorkerCounts(record(state, {}, waitingSources()), { u: countU(12) }), state).toEqual({ ok: false, code: "RUN_NOT_QUOTED" });
+    }
+  });
+
+  it("does not take a count made for another file: the id alone binds nothing (review LI-1 r4, LI-2 gate)", () => {
+    const run = record("quoted", {}, waitingSources());
+    for (const claim of [countU(12, { sha256: `sha256:${"0".repeat(64)}` }), countU(12, { bytes: 3 * MIB - 1 })]) {
+      const result = withWorkerCounts(run, { u: claim });
+      if (!result.ok) throw new Error("setup");
+      expect(result.stillWaiting).toBe(1);
+      expect(result.quote.refused).toEqual([{ id: "u", code: "NEEDS_WORKER_COUNT" }]);
+      expect(result.plan.files.find((file) => file.id === "u")).toMatchObject({ disposition: "needs_worker_count" });
     }
   });
 
   it("applies the ceilings to the worker's number as to any other", () => {
     const run = record("quoted", {}, waitingSources());
-    const huge = withWorkerCounts(run, { u: 5_000_000 });
+    const huge = withWorkerCounts(run, { u: countU(5_000_000) });
     if (!huge.ok) throw new Error("setup");
     expect(huge.plan.files.find((file) => file.id === "u")).toMatchObject({ disposition: "refused" });
     expect(approveAll({ ...run, plan: huge.plan, quote: huge.quote })).toMatchObject({ ok: false, code: "PLAN_HAS_REFUSED_ITEM" });

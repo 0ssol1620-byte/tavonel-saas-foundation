@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PROCESSING_CEILING } from "../../../shared/intakeCeiling";
 import { SPLIT_POLICY } from "../intake/split-plan";
-import { applyTrustedCounts, planLargeIntake, probeUpperBound, type PlanSource, type ProbeResult } from "./plan";
+import { applyTrustedCounts, planLargeIntake, probeUpperBound, type PlanSource, type ProbeResult, type TrustedCount } from "./plan";
 
 const PDF = "application/pdf";
 const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
@@ -146,15 +146,19 @@ describe("planLargeIntake: totals and digest", () => {
 });
 
 describe("applyTrustedCounts: the path a worker's count takes into a plan", () => {
+  const hash = (c: string) => `sha256:${c.repeat(64)}`;
   const waiting = () => plan([
-    source("a", { probe: counted(10) }),
-    source("b", { bytes: 2 * MIB, probe: unknown(2 * MIB) }),
-    source("c", { bytes: 40 * MIB, probe: unknown(40 * MIB, "SCAN_BUDGET_EXHAUSTED") }),
+    source("a", { probe: counted(10), sha256: hash("a") }),
+    source("b", { bytes: 2 * MIB, probe: unknown(2 * MIB), sha256: hash("b") }),
+    source("c", { bytes: 40 * MIB, probe: unknown(40 * MIB, "SCAN_BUDGET_EXHAUSTED"), sha256: hash("c") }),
   ]);
+  /** The worker's answer for file `id` of the plan above: pages, and the hash and size of the bytes it counted. */
+  const count = (id: "a" | "b" | "c", pages: number, patch: Partial<TrustedCount> = {}): TrustedCount =>
+    ({ pages, sha256: hash(id), bytes: id === "b" ? 2 * MIB : id === "c" ? 40 * MIB : MIB, ...patch });
 
   it("turns a waiting file into a counted one, decided by the shared planner, and leaves every other file alone", () => {
     const before = waiting();
-    const after = applyTrustedCounts(before, { b: 12, a: 99 });
+    const after = applyTrustedCounts(before, { b: count("b", 12), a: count("a", 99) });
     expect(after.files[0]).toEqual(before.files[0]);
     expect(after.files[1]).toMatchObject({
       disposition: "ready", pages: { basis: "worker_counted", pages: 12 }, quoteClaim: { claimedPages: 12, claimedBasis: "pdf_page_tree" }, notice: null,
@@ -166,22 +170,40 @@ describe("applyTrustedCounts: the path a worker's count takes into a plan", () =
   });
 
   it("keeps waiting for a count that is not a positive safe integer, and for an id it does not have", () => {
-    const bad = applyTrustedCounts(waiting(), { b: 0, c: -3, d: 5 });
+    const bad = applyTrustedCounts(waiting(), { b: count("b", 0), c: count("c", -3), d: count("a", 5) });
     expect(bad.files.map((file) => file.disposition)).toEqual(["ready", "needs_worker_count", "needs_worker_count"]);
     for (const value of [Number.NaN, 1.5, Number.MAX_SAFE_INTEGER + 2, Infinity]) {
-      expect(applyTrustedCounts(waiting(), { b: value }).files[1]!.disposition).toBe("needs_worker_count");
+      expect(applyTrustedCounts(waiting(), { b: count("b", value) }).files[1]!.disposition).toBe("needs_worker_count");
     }
-    expect(applyTrustedCounts(waiting(), JSON.parse('{"__proto__": 5, "b": 4}') as Record<string, number>).files[1]).toMatchObject({ pages: { basis: "worker_counted", pages: 4 } });
+    expect(applyTrustedCounts(waiting(), JSON.parse(`{"__proto__": {"pages": 5, "sha256": "${hash("b")}", "bytes": ${2 * MIB}}, "b": {"pages": 4, "sha256": "${hash("b")}", "bytes": ${2 * MIB}}}`) as Record<string, TrustedCount>).files[1]).toMatchObject({ pages: { basis: "worker_counted", pages: 4 } });
   });
 
   it("applies the ceilings to the worker's number as to any other: too many pages is refused with the ceiling it missed", () => {
-    const huge = applyTrustedCounts(waiting(), { c: SPLIT_POLICY.splitSourceMaxPages + 1 });
+    const huge = applyTrustedCounts(waiting(), { c: count("c", SPLIT_POLICY.splitSourceMaxPages + 1) });
     expect(huge.files[2]).toMatchObject({ disposition: "refused", pages: { basis: "worker_counted" } });
+  });
+
+  it("takes a count only for the file it was made from: another file's hash, another size, a missing or malformed hash all leave it waiting", () => {
+    const stays = (claim: TrustedCount, id = "b") => applyTrustedCounts(waiting(), { [id]: claim }).files.find((file) => file.id === id)!.disposition === "needs_worker_count";
+    expect(stays(count("b", 12, { sha256: hash("c") }))).toBe(true);
+    expect(stays(count("b", 12, { sha256: hash("B") }))).toBe(true);
+    expect(stays(count("b", 12, { sha256: "b".repeat(64) }))).toBe(true);
+    expect(stays(count("b", 12, { bytes: 2 * MIB + 1 }))).toBe(true);
+    expect(stays(count("b", 12, { sha256: "" }))).toBe(true);
+    // The same count made for file c, offered under b's id: refused. Offered under its own id: taken.
+    expect(stays(count("c", 12), "b")).toBe(true);
+    expect(stays(count("c", 12), "c")).toBe(false);
+    // A plan item that was made without a recorded content hash cannot be matched at all.
+    const unbound = plan([source("u", { bytes: 2 * MIB, probe: unknown(2 * MIB) })]);
+    expect(unbound.files[0]!.sha256).toBeNull();
+    expect(applyTrustedCounts(unbound, { u: { pages: 12, sha256: hash("b"), bytes: 2 * MIB } }).files[0]!.disposition).toBe("needs_worker_count");
+    // The binding survives the count: the counted item still names the content it was counted from.
+    expect(applyTrustedCounts(waiting(), { b: count("b", 12) }).files[1]!.sha256).toBe(hash("b"));
   });
 
   it("is done when every waiting file has its count: nothing is blocked any more", () => {
     expect(waiting().blocked).toBe(true);
-    const done = applyTrustedCounts(waiting(), { b: 12, c: 30 });
+    const done = applyTrustedCounts(waiting(), { b: count("b", 12), c: count("c", 30) });
     expect(done.totals.needsWorkerCount).toBe(0);
     expect(done.blocked).toBe(done.totals.refused > 0);
   });

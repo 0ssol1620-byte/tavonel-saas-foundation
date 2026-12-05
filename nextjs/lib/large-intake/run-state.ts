@@ -1,5 +1,5 @@
 import { sha256Hex } from "./digest";
-import { applyTrustedCounts, type LargeIntakePlan } from "./plan";
+import { applyTrustedCounts, type LargeIntakePlan, type TrustedCount } from "./plan";
 import { quoteLargeIntake, type LargeIntakeQuote } from "./quote";
 
 /*
@@ -255,7 +255,7 @@ export function runStatusView(run: RunRecord): RunStatusView {
  * is of the new quote only; a run that is not `quoted` is not touched (an approved run's quote is what was
  * approved). Pure: persisting the new plan and quote (and the receipt) is the worker's work order.
  */
-export function withWorkerCounts(run: RunRecord, counts: Readonly<Record<string, number>>):
+export function withWorkerCounts(run: RunRecord, counts: Readonly<Record<string, TrustedCount>>):
   { ok: true; plan: LargeIntakePlan; quote: LargeIntakeQuote; stillWaiting: number } | { ok: false; code: "RUN_NOT_QUOTED" | "QUOTE_UNAVAILABLE" } {
   if (run.state !== "quoted") return { ok: false, code: "RUN_NOT_QUOTED" };
   const plan = applyTrustedCounts(run.plan, counts);

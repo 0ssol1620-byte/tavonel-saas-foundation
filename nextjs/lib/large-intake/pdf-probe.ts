@@ -36,9 +36,9 @@ import {
   not be told apart there. The page-tree root is the /Root of the trailer the last `startxref` leads
   to, never "the last /Root anywhere" and never "the only catalog".
 
-  This is a structural scan, not a PDF reader: it does not parse the cross-reference table, it
-  inflates only /FlateDecode object streams (to find page-tree objects stored in them), and it never
-  interprets page content. The page count the pipeline settles on is still the one its reader
+  This is a structural scan, not a PDF reader: it reads the cross-reference only to hold the scan against it
+  (pdf-xref.ts), it inflates only /FlateDecode object streams (to find page-tree objects stored in them), and it
+  never interprets page content. The page count the pipeline settles on is still the one its reader
   observes, capped at what the customer approved; this module only decides what may be quoted and
   planned before any spend. What it does NOT claim: that the file opens in a given viewer, that a
   tree it counted is the tree a reader would choose after an incremental update it could not see
@@ -65,10 +65,24 @@ import {
     - The tree reachable from the trailer's /Root has no cycle and no shared node, every /Count that is
       present is an integer equal to the leaves below it, and the count is the number of reachable leaves.
     - An object marker inside a `%` comment, or inside a string a failed parse swallowed, is ambiguous.
-  A `counted` page number is therefore the reachable leaf count of a single self-consistent revision. It is
-  still not proof that a reader opens the file (the scan does not parse the cross-reference table, so a file
-  whose single definitions are consistent and wrong is counted as it says), which is why settlement
-  (WO-LI-6) must cap at the approved maximum and hold a run whose reader count exceeds it.
+    - The cross-reference is AUTHORITATIVE (review LI-1 r4; pdf-xref.ts has the grammar). The file's one table
+      (classic, or the one xref stream, found where the last `startxref` points) is read in full and the scan
+      is held to it as a BIJECTION: every in-use entry points at the first digit of an `N G obj` the scan found
+      at top level, with that number and that generation; every top-level object the scan found has an entry
+      (the xref stream object itself may omit one); every type-2 entry names an object stream the scan found
+      and inflated, at the index where that stream's own header lists the object, and every member of that
+      stream is listed; no number is listed twice; /Size is one more than the highest number the table covers;
+      a classic table is followed directly by the one `trailer`, whose /Root is the one believed. Anything
+      else is XREF_MISMATCH. This is what "provably simple" means for hidden objects: a decoy `2 0 obj` at top
+      level with the real one inside a stream body or a string (where the table points) has an entry that
+      lands on no scanned object, and a decoy the table does not list has no entry, so neither can be counted.
+    - The page tree has one valid root: the Catalog's /Pages names a node with /Kids and NO /Parent (a leaf
+      Page or a subtree is a different tree to a reader that repairs the file), and every other node's /Parent
+      is the node that lists it. Anything else is PAGE_TREE_INVALID.
+  A `counted` page number is therefore the reachable leaf count of a single self-consistent revision whose
+  cross-reference and page tree agree with what the scan saw. It is still not proof that a reader opens the
+  file (a file whose single definitions are consistent and wrong is counted as it says), which is why
+  settlement (WO-LI-6) must cap at the approved maximum and hold a run whose reader count exceeds it.
 
   Time. No regular expression touches the bytes (see pdf-syntax.ts). The scan is single-pass over the
   bytes it keeps: a parse that fails resumes past every string, hex string and comment it read (never at
