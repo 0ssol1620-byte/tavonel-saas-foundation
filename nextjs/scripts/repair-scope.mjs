@@ -3699,6 +3699,15 @@ export const AFFECTED_GROUPS = Object.freeze([
   // database, worker or build lane. Product UI, so never nativeReuse.
   affectedGroup('blueprint-art', /^nextjs\/(?:public\/art\/(?:MANIFEST\.json|(?:personal|creators|realestate|research|trading)(?:-960)?\.webp)|components\/v34\/ui\/photo-section\.(?:tsx|module\.css)|lib\/v34\/blueprint-art\.test\.ts)$/,
     { unitFiles: ['lib/v34/blueprint-art.test.ts'] }),
+  // WO-CN-00 (Connect contracts): the three import-free modules every later Connect work order imports (types and the tool table,
+  // error codes with a message and a next action, fixed consent sentences) and the three suites that hold them. Unit-only: no browser,
+  // database, worker or build lane. Tier A copy (consent), so never nativeReuse.
+  affectedGroup('connect-contracts', /^nextjs\/lib\/connect\/(?:contracts|error-codes|consent|consent-facts)(?:\.test)?\.ts$/,
+    { unitFiles: ['lib/connect/contracts.test.ts', 'lib/connect/error-codes.test.ts', 'lib/connect/consent.test.ts'] }),
+  // The files a consent sentence is bound to (lib/connect/consent-facts.ts cites each by file and line) and the validator the neutral
+  // quote name is checked against. A change to any of them re-runs the guard that reads the cited lines. Unit-only, never nativeReuse.
+  affectedGroup('connect-consent-sources', /^(?:docs\/adr\/0013-connect-world-lifecycle\.md|shared\/qualifiedDocumentInputs\.ts|nextjs\/(?:app\/(?:privacy|subprocessors)\/page\.tsx|app\/api\/v1\/uploads\/quote\/route\.ts|lib\/intake-approval\.ts|public\/policy\/TAVONEL_PROCESSING_ADDENDUM_2026-09-30\.md))$/,
+    { unitFiles: ['lib/connect/consent.test.ts', 'lib/connect/contracts.test.ts'] }),
   affectedGroup('file-intake', /^nextjs\/(?:lib\/workspace-intake(?:\.test)?\.ts|e2e\/upload-entry\.spec\.ts)$/,
     { unitFiles: ['lib/workspace-intake.test.ts'], browserFiles: ['e2e/upload-entry.spec.ts'] }),
   // Ordinary Home landing: the thirty exact paths above select ten direct suites and one browser suite, which runs only in
