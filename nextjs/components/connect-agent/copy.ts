@@ -1,7 +1,7 @@
 /*
   WO-CN-12A/B — the words of /connect/agent, in English and Korean, as data. The page renders; nothing is written at a call site.
 
-  Rules the copy keeps (components/connect-agent/agent-page.test.tsx holds them):
+  Rules the copy keeps (lib/connect/ui/agent-page.test.ts holds them):
    - primary text has no protocol or transport word; those live in the "Advanced" disclosure only;
    - no host is called better than another, and no quality, speed or price claim is made;
    - the host's own plan statements are quoted in the host's language with the date they were read, never reworded;

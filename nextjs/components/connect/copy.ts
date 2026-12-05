@@ -5,7 +5,7 @@
   figure (every number on a screen is filled from the quote or the grant by the screen). What is here is labels, headings, status
   words and the plain-language form of the failure codes a port can return.
 
-  connect-ui.test.tsx holds: the same keys in both locales (the type does it at compile time, the test at run time), a Korean
+  lib/connect/ui/connect-ui.test.ts holds: the same keys in both locales (the type does it at compile time, the test at run time), a Korean
   line for every error code the sample port can return, and no digit in any fixed string.
 */
 

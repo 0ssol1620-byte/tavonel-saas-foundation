@@ -1,15 +1,16 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ConnectAgentBody, type ConnectAgentPageProps } from "./agent-page";
-import { AGENT_COPY } from "./copy";
-import { ARTIFACT_KO, CAPABILITY_NOTES_KO } from "./host-copy-ko";
+import { ConnectAgentBody, type ConnectAgentPageProps } from "@/components/connect-agent/agent-page";
+import { AGENT_COPY } from "@/components/connect-agent/copy";
+import { ARTIFACT_KO, CAPABILITY_NOTES_KO } from "@/components/connect-agent/host-copy-ko";
 import { bridgeReleaseFromChannel } from "@/lib/connect/bridge-release";
 import { buildConnectPageModel, HOST_IDS, TAVONEL_MCP_URL } from "@/lib/connect/host-setup";
 import channel from "@/public/developer/channel.json";
 
-const root = resolve(import.meta.dirname, "../..");
+const root = resolve(import.meta.dirname, "../../..");
 const base: ConnectAgentPageProps = {
   locale: "en",
   remoteOpen: true,
@@ -19,7 +20,7 @@ const base: ConnectAgentPageProps = {
 };
 const SHA = `sha256:${"b".repeat(64)}`;
 const released = bridgeReleaseFromChannel({ version: "2026.12.1", minimumPython: "3.12", assets: { bridge: { url: "https://tavonel.com/developer/tavonel-bridge.py", sha256: SHA } } });
-const render = (props: Partial<ConnectAgentPageProps> = {}) => renderToStaticMarkup(<ConnectAgentBody {...base} {...props} />);
+const render = (props: Partial<ConnectAgentPageProps> = {}) => renderToStaticMarkup(createElement(ConnectAgentBody, { ...base, ...props }));
 const text = (html: string) => html.replace(/<[^>]*>/g, " ").replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
 
 describe("part A: one card per AI app, from the builder", () => {

@@ -1,19 +1,20 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { UI_COPY, errorText } from "./copy";
-import { ConnectSurface } from "./connect-surface";
-import { DeviceApproval } from "./device-approval";
-import { ErrorBox, Meter, ConsentText } from "./parts";
-import { PlanView } from "./plan-view";
-import { ThisComputerPanel } from "./this-computer-panel";
-import { formatBytes, formatDate, formatNumber, formatUsdCents } from "./format";
+import { UI_COPY, errorText } from "@/components/connect/copy";
+import { ConnectSurface } from "@/components/connect/connect-surface";
+import { DeviceApproval } from "@/components/connect/device-approval";
+import { ErrorBox, Meter, ConsentText } from "@/components/connect/parts";
+import { PlanView } from "@/components/connect/plan-view";
+import { ThisComputerPanel } from "@/components/connect/this-computer-panel";
+import { formatBytes, formatDate, formatNumber, formatUsdCents } from "@/components/connect/format";
 import { connectConsentEntriesFor, consentSentence } from "@/lib/connect/consent-locale";
 import { CONNECT_ERROR_CODES } from "@/lib/connect/error-codes";
 import { createFixturePort } from "@/lib/connect/ui-fixture";
 
-const root = resolve(import.meta.dirname, "../..");
+const root = resolve(import.meta.dirname, "../../..");
 const read = (path: string) => readFileSync(resolve(root, path), "utf8");
 const port = createFixturePort("ready");
 
@@ -50,7 +51,7 @@ describe("copy parity and fixed strings", () => {
   });
 
   it("a code with no Korean line still shows a Korean sentence and the code under technical details", () => {
-    const html = renderToStaticMarkup(<ErrorBox code="WORLD_NOT_ACTIVE" locale="ko" />);
+    const html = renderToStaticMarkup(createElement(ErrorBox, { code: "WORLD_NOT_ACTIVE", locale: "ko" }));
     expect(html).toContain(UI_COPY.ko.genericError.message);
     expect(html).toContain("WORLD_NOT_ACTIVE");
     expect(html).toContain('role="alert"');
@@ -79,7 +80,7 @@ describe("copy parity and fixed strings", () => {
 describe("the screens before any data has arrived", () => {
   it("the page with no server behind it shows no consent sentence and a way back", () => {
     for (const locale of ["en", "ko"] as const) {
-      const html = renderToStaticMarkup(<ConnectSurface mode="unavailable" scenario="ready" locale={locale} view="device" />);
+      const html = renderToStaticMarkup(createElement(ConnectSurface, { mode: "unavailable", scenario: "ready", locale, view: "device" }));
       expect(html).toContain(UI_COPY[locale].unavailable.title);
       expect(html).toContain('href="/connect/agent"');
       for (const [, sentence] of connectConsentEntriesFor(locale)) expect(html).not.toContain(sentence.slice(0, 30));
@@ -87,17 +88,17 @@ describe("the screens before any data has arrived", () => {
   });
 
   it("the sample build says Sample before anything else and loads without data", () => {
-    const html = renderToStaticMarkup(<ConnectSurface mode="fixture" scenario="ready" locale="en" view="computer" />);
+    const html = renderToStaticMarkup(createElement(ConnectSurface, { mode: "fixture", scenario: "ready", locale: "en", view: "computer" }));
     expect(html).not.toContain("Sample data");
     // the port loads in an effect; until then there is only the loading line, so no sentence can flash
     expect(html).toContain('role="status"');
-    const panel = renderToStaticMarkup(<ThisComputerPanel port={port} locale="ko" />);
+    const panel = renderToStaticMarkup(createElement(ThisComputerPanel, { port, locale: "ko" }));
     expect(panel).toContain(UI_COPY.ko.computer.title);
     expect(panel).toContain(UI_COPY.ko.computer.loading);
   });
 
   it("the sign-in page starts at the code field and shows none of the sign-in sentences until a code is checked", () => {
-    const html = renderToStaticMarkup(<DeviceApproval port={port} locale="en" initialCode="ABCD-EFGH" />);
+    const html = renderToStaticMarkup(createElement(DeviceApproval, { port, locale: "en", initialCode: "ABCD-EFGH" }));
     expect(html).toContain('value="ABCD-EFGH"');
     expect(html).not.toContain("is asking to connect");
     expect(html).not.toContain("Allow this computer");
@@ -106,12 +107,12 @@ describe("the screens before any data has arrived", () => {
     expect(html).toContain(`for="${id}"`);
     expect(html).toContain('autoComplete="off"');
     expect(html).toContain(`aria-describedby="${id.replace("-code", "-help")}"`);
-    const ko = renderToStaticMarkup(<DeviceApproval port={port} locale="ko" />);
+    const ko = renderToStaticMarkup(createElement(DeviceApproval, { port, locale: "ko" }));
     expect(ko).toContain(UI_COPY.ko.device.codeLabel);
   });
 
   it("a plan opens on a loading line, not on a button that could approve something", () => {
-    const html = renderToStaticMarkup(<PlanView port={port} planId="sample-plan-1" computer={{ grant: {} as never, bridge: { version: null, lastSeenAt: null }, roots: [], used: { files: 0, bytes: 0, credits: 0 } }} locale="en" />);
+    const html = renderToStaticMarkup(createElement(PlanView, { port, planId: "sample-plan-1", computer: { grant: {} as never, bridge: { version: null, lastSeenAt: null }, roots: [], used: { files: 0, bytes: 0, credits: 0 } }, locale: "en" }));
     expect(html).toContain(UI_COPY.en.computer.loading);
     expect(html).not.toContain("Approve plan");
   });
@@ -119,18 +120,18 @@ describe("the screens before any data has arrived", () => {
 
 describe("pieces", () => {
   it("the bar carries its numbers in text and is hidden from assistive technology", () => {
-    const html = renderToStaticMarkup(<Meter label="Files" text="1 of 4" fraction={0.25} />);
+    const html = renderToStaticMarkup(createElement(Meter, { label: "Files", text: "1 of 4", fraction: 0.25 }));
     expect(html).toContain("1 of 4");
     expect(html).toContain('aria-hidden="true"');
     expect(html).toContain("width:25%");
   });
 
   it("fixed sentences render as text, with the pages that say more beside the cloud ones", () => {
-    const html = renderToStaticMarkup(<ConsentText ids={["ROUTE_CONSENT.cloud.stored", "QUOTE_CONSENT.advisory"]} locale="ko" />);
+    const html = renderToStaticMarkup(createElement(ConsentText, { ids: ["ROUTE_CONSENT.cloud.stored", "QUOTE_CONSENT.advisory"], locale: "ko" }));
     expect(html).toContain(consentSentence("ko", "ROUTE_CONSENT.cloud.stored"));
     expect(html).toContain('href="/subprocessors"');
     expect(html).toContain("하위 처리자");
-    expect(renderToStaticMarkup(<ConsentText ids={["QUOTE_CONSENT.advisory"]} locale="en" />)).not.toContain("<a ");
+    expect(renderToStaticMarkup(createElement(ConsentText, { ids: ["QUOTE_CONSENT.advisory"], locale: "en" }))).not.toContain("<a ");
   });
 
   it("formats numbers, sizes and dates in the person's language and never throws on a bad date", () => {
