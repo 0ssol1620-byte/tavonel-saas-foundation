@@ -1,11 +1,25 @@
 import { expect, test, type Page } from "@playwright/test";
 import { ROUTE_TEMPLATES } from "../lib/v34/route-templates";
 import { v34Route, type V34RouteKey } from "../lib/v34/routes";
+import { measureOverlap } from "./support/overlap";
 
 for (const route of ["/docs/quickstart", "/docs/ask", "/docs/cli", "/docs/mcp"]) {
   test(`${route} places the title above a readable article instead of an empty middle column`, async ({ page }) => {
     await page.goto(route);
     await expect(page.locator(".docs-body")).toBeVisible();
+    /*
+      WO-UI-G: the page's own index is a native disclosure, closed, wherever its summary shows (below 1280px). It is
+      opened the way a reader opens it, so the geometry below is the open state; from 1280px the summary is hidden and
+      the same links are the sticky side rail, which needs no click.
+    */
+    const localIndex = page.locator(".docs-body > .stack > details, .docs-body > details").first();
+    if (await localIndex.count()) {
+      const summary = localIndex.locator(":scope > summary");
+      if (await summary.isVisible()) {
+        await summary.click();
+        await expect(localIndex).toHaveAttribute("open", "");
+      }
+    }
     const result = await page.evaluate(() => {
       const title = document.querySelector("h1")!;
       const summary = document.querySelector(".docs-body > .lede")!;
@@ -436,5 +450,79 @@ test.describe("T5 openings: a retained body sets its H1 where the V34 T5 templat
     await page.locator("main h1").first().evaluate((h1) => { (h1 as HTMLElement).style.marginTop = "24px"; });
     const m = await page.evaluate(openingDistance);
     expect(Math.abs(m.distance - template)).toBeGreaterThan(1);
+  });
+});
+
+/*
+  WO-UI-G (founder 2026-11-30, with two screenshots of /api and /docs/mcp: "some layout overlaps, it is the old
+  template"). On /api the 52px H1 and its "On this page" card were a sticky title column (`.body > .stack:first-child`,
+  app/tavonel.css, from 1321px) that stayed on screen while the operations scrolled under it -- text over text from
+  the first scroll on, which a load-time audit (overlap-audit.spec.ts measures at scroll 0) cannot see.
+
+  So this reads the page the way it is read: at the top, at 40% and at 80% of its height, with the existing overlap
+  measurement (support/overlap.ts) at each stop, at the desktop and phone widths, on the two pages the report named.
+  The sticky header covering the text that scrolls under it is how a sticky header works and is not a finding; any
+  other sticky or fixed element covering text is. Nothing but the contents rail may stick inside the page, and
+  nothing may widen the document. Driven from the 1440 project at both widths, like the specs above.
+*/
+const REFERENCE_PAGES = ["/api", "/docs/mcp"] as const;
+const READ_STOPS = [0, 0.4, 0.8] as const;
+
+async function readingFindings(page: Page, fraction: number) {
+  await page.evaluate((at) => window.scrollTo(0, (document.documentElement.scrollHeight - innerHeight) * at), fraction);
+  await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+  const findings = await page.evaluate(measureOverlap);
+  // Text scrolling under the sticky header is how a sticky header works, whatever kind the measurement files it under
+  // (text-overlap, text-on-edge, fixed-covers): a pair with the header on either side is not a finding.
+  // The skip link is parked just above the viewport until focused and the measurement has no viewport, so a line scrolled
+  // past the top edge can sit on its border without anything being drawn there.
+  return findings.filter((finding) => !/site-header|v34-header|\ba\.skip\b/.test(`${finding.a} ${finding.b}`));
+}
+
+test.describe("WO-UI-G: the reference pages are read without anything drawn over anything", () => {
+  test.beforeEach(async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "1440", "drives 1440 and 390 from the 1440 project");
+    // Not a consent spec: a stored refusal keeps the optional-analytics card out of the reading.
+    await page.addInitScript(() =>
+      localStorage.setItem("tavonel.analytics-consent.v1", JSON.stringify({ allowed: false, expires: Date.now() + 86_400_000 })),
+    );
+  });
+
+  for (const width of [1440, 390] as const) {
+    for (const route of REFERENCE_PAGES) {
+      test(`${route} at ${width}: no overlap at the top, 40% and 80%, no sideways scroll, only the rail sticks`, async ({ page }) => {
+        await page.setViewportSize({ width, height: width <= 390 ? 844 : 900 });
+        const response = await page.goto(route);
+        expect(response?.status(), `${route} answers`).toBeLessThan(400);
+        await page.evaluate(() => document.fonts.ready);
+        for (const fraction of READ_STOPS) {
+          const findings = await readingFindings(page, fraction);
+          expect(findings.map((f) => `${f.kind}: ${f.a} | ${f.b} ${f.text}`), `${route} @${width}, scrolled to ${fraction * 100}%`).toEqual([]);
+        }
+        const document_ = await page.evaluate(() => ({
+          overflow: document.documentElement.scrollWidth - innerWidth,
+          // The contents rails say so themselves (data-sticky-allowed, components/docs/docs-toc.tsx and the two pages), not by a class name.
+          sticky: [...document.querySelectorAll<HTMLElement>("main *")]
+            .filter((el) => ["sticky", "fixed"].includes(getComputedStyle(el).position) && el.getBoundingClientRect().width > 1)
+            .filter((el) => !el.hasAttribute("data-sticky-allowed"))
+            .map((el) => `${el.tagName.toLowerCase()}.${String(el.className)}`),
+        }));
+        expect(document_.overflow, `${route} @${width} scrolls sideways`).toBeLessThanOrEqual(1);
+        expect(document_.sticky, `${route} @${width}: a sticky element that is not the contents rail`).toEqual([]);
+      });
+    }
+  }
+
+  test("the reading measurement catches a title that stays on screen over the content", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/api");
+    await page.evaluate(() => document.fonts.ready);
+    // The old defect, written back: the H1 fixed over the reference while it scrolls.
+    await page.locator("main h1").first().evaluate((h1) => {
+      const el = h1 as HTMLElement;
+      for (const [property, value] of [["position", "fixed"], ["top", "140px"], ["left", "420px"], ["z-index", "5"]]) el.style.setProperty(property, value);
+    });
+    const findings = await readingFindings(page, 0.4);
+    expect(findings.length, "a title fixed over the reference is reported").toBeGreaterThan(0);
   });
 });
