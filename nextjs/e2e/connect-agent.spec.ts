@@ -124,6 +124,7 @@ test("a plan the allowance cannot cover offers the covered part as a separate ch
 
 test("device sign-in: a code is checked first, the sentences follow, a used code is explained", async ({ page }) => {
   await page.goto("/connect/device");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
   await expect(page.getByText("is asking to connect")).toHaveCount(0);
   await page.getByLabel("Code shown on the computer").fill("USED-0001");
   await page.getByRole("button", { name: "Check code" }).click();
@@ -133,7 +134,12 @@ test("device sign-in: a code is checked first, the sentences follow, a used code
   await expect(page.getByText("is asking to connect to your TAVONEL account")).toBeVisible();
   await expect(page.getByText("TAVONEL has not verified it", { exact: false })).toBeVisible();
   await noHorizontalScroll(page);
-  await page.getByRole("button", { name: "Allow this computer" }).click();
+  const allow = page.getByRole("button", { name: "Allow this computer" });
+  await expect(allow).toBeDisabled();
+  await expect(page.getByText("Choose where files can go before you allow this computer.")).toBeVisible();
+  await page.getByRole("radio", { name: /Keep every file on this computer/ }).check();
+  await expect(allow).toBeEnabled();
+  await allow.click();
   await expect(page.getByText("This computer is connected.")).toBeVisible();
 });
 

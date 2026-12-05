@@ -3,7 +3,7 @@
 import Link from "next/link";
 import type { Route } from "next";
 import { useId, useState, type FormEvent } from "react";
-import { DEFAULT_ROUTE_POLICY, DEFAULT_SHARE_WITH_AGENT, ROUTE_POLICIES, SHARE_WITH_AGENT_LEVELS, type RoutePolicy, type ShareWithAgent } from "@/lib/connect/contracts";
+import { DEFAULT_SHARE_WITH_AGENT, ROUTE_POLICIES, SHARE_WITH_AGENT_LEVELS, type RoutePolicy, type ShareWithAgent } from "@/lib/connect/contracts";
 import { consentSentence, consentTextVersionFor, type ConnectLocale } from "@/lib/connect/consent-locale";
 import type { ConnectErrorCode } from "@/lib/connect/error-codes";
 import type { ConnectUiPort, DeviceRequest } from "@/lib/connect/ui-port";
@@ -42,7 +42,8 @@ export function DeviceApproval({ port, locale, initialCode = "" }: { port: Conne
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<ConnectErrorCode | null>(null);
   const [share, setShare] = useState<ShareWithAgent>(DEFAULT_SHARE_WITH_AGENT);
-  const [policy, setPolicy] = useState<RoutePolicy>(DEFAULT_ROUTE_POLICY);
+  // No route policy is pre-selected: where files may go is the person's choice, and Allow stays off until it is made.
+  const [policy, setPolicy] = useState<RoutePolicy | null>(null);
 
   async function check(event: FormEvent) {
     event.preventDefault();
@@ -69,8 +70,7 @@ export function DeviceApproval({ port, locale, initialCode = "" }: { port: Conne
 
   if (stage.kind === "done") {
     return (
-      <section className={s.root} aria-labelledby={`${id}-title`}>
-        <h2 id={`${id}-title`} className={s.title}>{copy.title}</h2>
+      <section className={s.root} aria-label={copy.title}>
         <p className={stage.allowed ? s.ok : s.alert} role="status">{stage.allowed ? copy.allowed : copy.denied}</p>
         <Link className={s.link} href={WORKSPACE} prefetch={false}>{copy.backToWorkspace}</Link>
       </section>
@@ -80,8 +80,7 @@ export function DeviceApproval({ port, locale, initialCode = "" }: { port: Conne
   if (stage.kind === "decide") {
     const request = stage.request;
     return (
-      <section className={s.root} aria-labelledby={`${id}-title`}>
-        <h2 id={`${id}-title`} className={s.title}>{copy.title}</h2>
+      <section className={s.root} aria-label={copy.title}>
         <div className={s.card}>
           <p><strong>{consentSentence(locale, "BRIDGE_LOGIN_CONSENT.device", request.deviceLabel)}</strong></p>
           <p className={s.muted}>{copy.unverified}</p>
@@ -112,10 +111,10 @@ export function DeviceApproval({ port, locale, initialCode = "" }: { port: Conne
           ))}
         </fieldset>
 
-        <h3 className={s.h3}>{copy.chooseTitle}</h3>
+        <h2 className={s.h3}>{copy.chooseTitle}</h2>
         <EnvelopeEditor
-          values={request.suggested} locale={locale} submitLabel={copy.allow} busyLabel={copy.working}
-          onSubmit={(envelope) => decide(request, { decision: "approve", envelope, shareWithAgent: share, routePolicy: policy, textVersion: consentTextVersionFor(locale) })}
+          values={request.suggested} locale={locale} submitLabel={copy.allow} busyLabel={copy.working} blockedReason={policy === null ? copy.policyFirst : undefined}
+          onSubmit={(envelope) => policy === null ? Promise.resolve({ ok: false as const, code: "INPUT_INVALID" as const }) : decide(request, { decision: "approve", envelope, shareWithAgent: share, routePolicy: policy, textVersion: consentTextVersionFor(locale) })}
         />
         <div className={s.actions}>
           <button type="button" className={s.buttonQuiet} disabled={busy} onClick={() => { void decide(request, { decision: "deny" }); }}>{copy.deny}</button>
@@ -126,9 +125,7 @@ export function DeviceApproval({ port, locale, initialCode = "" }: { port: Conne
   }
 
   return (
-    <section className={s.root} aria-labelledby={`${id}-title`}>
-      <h2 id={`${id}-title`} className={s.title}>{copy.title}</h2>
-      <p>{copy.lead}</p>
+    <section className={s.root} aria-label={copy.title}>
       <form className={s.form} onSubmit={check} noValidate>
         <div className={s.field}>
           <label htmlFor={`${id}-code`}>{copy.codeLabel}</label>

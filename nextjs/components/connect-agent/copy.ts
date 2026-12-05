@@ -92,8 +92,8 @@ const EN: AgentCopy = {
   },
   start: {
     title: "Not sure where to start?",
-    lead: "If you have no preference, Claude asks the least of your account: a Free account can add one connector.",
-    pick: "Jump to Claude",
+    lead: "If you have no preference, a Free Claude account can add one connector.",
+    pick: "Jump to Claude's steps",
   },
   hosts: {
     title: "Add TAVONEL to your AI app.",
@@ -116,7 +116,7 @@ const EN: AgentCopy = {
     moreWays: "Other ways to add it",
     fileHint: "File",
     remoteOff: "TAVONEL's remote connection is not switched on yet, so there is nothing to add to these apps today. You can read a World with the local server on the Connect page, or upload files in your workspace.",
-    chatgptPlans: "Custom servers can be added today on Business and Enterprise/Edu workspaces; Pro accounts can add one with read and fetch only. The app's page does not say whether Free or Plus accounts can.",
+    chatgptPlans: "Custom servers can be added on Business and Enterprise/Edu workspaces; Pro accounts can add custom servers with read and fetch only. The app's page does not say whether Free or Plus accounts can.",
     chatgptFiles: "ChatGPT cannot start a program on your computer, so it cannot add your files itself. Upload them in your workspace instead.",
     webUploader: "Open your workspace",
     firstQuestionLabel: "After you sign in, try asking",
@@ -203,8 +203,8 @@ const KO: AgentCopy = {
   },
   start: {
     title: "어디서 시작할지 모르겠다면",
-    lead: "특별히 정한 앱이 없다면 Claude가 계정에 요구하는 것이 가장 적습니다. Free 계정도 커넥터를 하나 추가할 수 있습니다.",
-    pick: "Claude로 이동",
+    lead: "특별히 정한 앱이 없다면, Claude의 Free 계정에서도 커넥터를 하나 추가할 수 있습니다.",
+    pick: "Claude 순서로 이동",
   },
   hosts: {
     title: "내 AI 앱에 TAVONEL 추가하기.",
@@ -227,12 +227,12 @@ const KO: AgentCopy = {
     moreWays: "다른 추가 방법",
     fileHint: "파일",
     remoteOff: "TAVONEL의 원격 연결이 아직 켜져 있지 않아서 지금은 이 앱들에 추가할 것이 없습니다. Connect 페이지의 로컬 서버로 World를 읽거나, 워크스페이스에서 파일을 올릴 수 있습니다.",
-    chatgptPlans: "사용자 지정 서버는 지금 Business, Enterprise/Edu 워크스페이스에서 추가할 수 있고, Pro 계정은 읽기와 가져오기만 되는 서버 하나를 추가할 수 있습니다. Free나 Plus 계정이 추가할 수 있는지는 앱 페이지에 나와 있지 않습니다.",
+    chatgptPlans: "사용자 지정 서버는 Business, Enterprise/Edu 워크스페이스에서 추가할 수 있고, Pro 계정은 읽기와 가져오기만 되는 사용자 지정 서버를 추가할 수 있습니다. Free나 Plus 계정이 추가할 수 있는지는 앱 페이지에 나와 있지 않습니다.",
     chatgptFiles: "ChatGPT는 컴퓨터에서 프로그램을 실행할 수 없어서 파일을 직접 추가하지 못합니다. 대신 워크스페이스에서 파일을 올리세요.",
     webUploader: "워크스페이스 열기",
     firstQuestionLabel: "로그인한 뒤 이렇게 물어보세요",
-    firstQuestion: "TAVONEL에 내 World가 어떤 것들이 있어?",
-    afterSignIn: "TAVONEL이 로그인을 한 번 요청합니다. 그 뒤에는 앱이 활성화한 World를 읽을 수 있습니다.",
+    firstQuestion: "TAVONEL에 내 World는 어떤 것이 있나요?",
+    afterSignIn: "TAVONEL이 로그인을 한 번 요청합니다. 그 뒤에는 회원님이 활성화한 World를 앱이 읽을 수 있습니다.",
   },
   bridge: {
     title: "이 컴퓨터의 파일 추가하기.",
@@ -268,7 +268,7 @@ const KO: AgentCopy = {
       },
       signIn: {
         title: "이 컴퓨터 로그인",
-        textClosed: "컴퓨터 로그인은 브리지가 공개될 때 함께 열립니다. 브라우저에서 승인하고 이 컴퓨터가 쓸 수 있는 양을 정하게 됩니다.",
+        textClosed: "컴퓨터 로그인은 브리지가 공개된 뒤에 열립니다. 브라우저에서 승인하고 이 컴퓨터가 쓸 수 있는 양을 정하게 됩니다.",
         textOpen: "브리지가 짧은 코드를 보여 줍니다. 승인 페이지를 열어 컴퓨터 이름을 확인하고 쓸 수 있는 양을 정하세요.",
         link: "승인 페이지 열기",
       },

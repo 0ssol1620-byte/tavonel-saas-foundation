@@ -184,12 +184,7 @@ export function PlanView({ port, planId, computer, locale, onChanged }: { port: 
                 <h5 className={s.h3}>{consentSentence(locale, ROUTE_HEADING[key])}</h5>
                 <ConsentText ids={ROUTE_SENTENCES[key]} locale={locale} />
                 {key === "local_only_items" && quote.routes.skipped.items > 0 ? <ConsentText ids={["ROUTE_CONSENT.local_only.skipped"]} locale={locale} /> : null}
-                {key !== "local_only_items" ? (
-                  <details className={s.details}>
-                    <summary className={s.summary}>{copy.readMore}</summary>
-                    <ConsentText ids={CLOUD_SENTENCES} locale={locale} />
-                  </details>
-                ) : null}
+                {key !== "local_only_items" ? <ConsentText ids={CLOUD_SENTENCES} locale={locale} /> : null}
                 <label className={s.check}>
                   <input type="checkbox" checked={draft.ticked[key]} onChange={(event) => setDraft({ ...draft, ticked: { ...draft.ticked, [key]: event.target.checked } })} />
                   <span>{copy.consentCheck(routeLabel(key))}</span>

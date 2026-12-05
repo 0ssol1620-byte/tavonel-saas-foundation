@@ -39,12 +39,12 @@ export const BRIDGE_LOGIN_CONSENT_KO: ConsentMirror<typeof BRIDGE_LOGIN_CONSENT>
   agentSees: "브리지와 함께 쓰는 AI 어시스턴트는 회원님이 더 허용하지 않는 한 개수와 합계만 봅니다.",
   limits:
     "이 컴퓨터가 쓸 수 있는 파일 수, 데이터 양, 처리량과 기한은 회원님이 정합니다. 이 한도는 브리지가 아니라 TAVONEL이 적용합니다.",
-  disconnect: "워크스페이스에서 언제든 이 컴퓨터의 연결을 끊을 수 있으며, 끊는 즉시 이 컴퓨터는 동작하지 않습니다.",
+  disconnect: "워크스페이스에서 언제든 이 컴퓨터의 연결을 끊을 수 있으며, 끊는 즉시 이 컴퓨터의 브리지는 동작하지 않습니다.",
 };
 
 export const QUOTE_CONSENT_KO: ConsentMirror<typeof QUOTE_CONSENT> = {
   sends:
-    "계획의 가격을 계산하려고 브리지는 먼저 각 파일에 대한 설명을 TAVONEL에 보냅니다. 파일 확장자만 남긴 중립적인 이름, 파일 형식, 크기, 내용의 지문, 페이지 수 또는 추정치입니다.",
+    "계획의 가격을 계산하려고 브리지는 먼저 각 파일에 대한 설명을 TAVONEL에 보냅니다. 파일 확장자만 남긴 중립적인 이름, 파일 형식, 크기, 내용의 해시값(지문), 페이지 수 또는 추정치입니다.",
   names: "실제 파일 이름은 회원님이 계획을 승인한 뒤에, 그리고 이름 공유를 선택한 경우에만 전송됩니다.",
   noContent: "견적에는 파일 내용이 전혀 포함되지 않습니다. 파일 내용은 회원님이 계획을 승인한 뒤에만 전송됩니다.",
   advisory: "견적은 아무것도 예약하거나 청구하지 않습니다.",
@@ -63,7 +63,7 @@ export const ROUTE_CONSENT_KO: ConsentMirror<typeof ROUTE_CONSENT> = {
   },
   /* Shown with either cloud route: where the bytes go, how long they stay, how to remove them. */
   cloud: {
-    stored: "파일 내용은 Cloudflare에 저장되며, 무언가가 읽기 전에 서울에 있는 Google Cloud 서버에서 검사됩니다.",
+    stored: "파일 내용은 Cloudflare에 저장되며, 읽히기 전에 서울에 있는 Google Cloud 서버에서 검사됩니다.",
     search: "역시 RunPod GPU 서버에서 실행되는 TAVONEL의 검색 모델은 컴파일된 문서의 일부 구절과 회원님이 하는 질문을 읽습니다.",
     region: "TAVONEL은 RunPod 서버의 지역을 정하지 않으므로, 그 처리는 한국 밖에서 이루어질 수 있습니다.",
     kept: "TAVONEL은 회원님이 소스나 워크스페이스를 삭제할 때까지, 또는 법적 의무가 달리 요구할 때까지 파일을 보관합니다.",
@@ -104,7 +104,7 @@ export const SHARE_WITH_AGENT_CONSENT_KO: ConsentMirror<typeof SHARE_WITH_AGENT_
   names:
     "AI 어시스턴트는 회원님이 선택한 파일의 이름도 봅니다. AI 제공업체는 그 이름을 대화의 일부로 받습니다.",
   redacted_content:
-    "AI 어시스턴트는 한 번에 한 파일의 짧은 발췌문도 읽을 수 있으며, 비밀 정보와 신원 번호는 먼저 이 컴퓨터에서 가려집니다. AI 제공업체는 각 발췌문을 대화의 일부로 받습니다.",
+    "AI 어시스턴트는 한 번에 한 파일의 짧은 발췌문도 읽을 수 있습니다. 비밀번호나 키처럼 보이는 글과 신원 번호는 먼저 이 컴퓨터에서 가려지지만, 최선의 노력으로 하는 것이어서 일부는 놓칠 수 있습니다. AI 제공업체는 각 발췌문을 대화의 일부로 받습니다.",
   change: "이 설정은 여기에서 언제든 바꿀 수 있습니다. 바꾼 내용은 어시스턴트가 다음에 보는 것부터 적용됩니다.",
 };
 

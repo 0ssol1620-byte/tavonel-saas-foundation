@@ -6,7 +6,7 @@
   Not translated, on purpose: commands, JSON, TOML and links (language-neutral), and the host's own plan statements
   (PREREQUISITES), which are quotes and are shown in the host's language with the date they were read.
 
-  host-copy-ko.test.ts fails when the builder gains an artifact, a step or a note this table does not cover, or when a step
+  lib/connect/ui/agent-page.test.ts (the Korean parity test) fails when the builder gains an artifact, a step or a note this table does not cover, or when a step
   loses the address placeholder its English sentence carries, so the two cannot drift apart silently.
 */
 

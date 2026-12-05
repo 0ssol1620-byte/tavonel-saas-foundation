@@ -134,7 +134,7 @@ describe("plan approval gating", () => {
     expect(built.ok).toBe(true);
     if (!built.ok) return;
     expect(built.request.approve).toEqual({ mode: "all" });
-    expect(built.request.consents).toEqual({ textVersion: "connect-consent-v3.ko-1", cloud_native: true, cloud_ocr: true, local_only_items: true });
+    expect(built.request.consents).toEqual({ textVersion: "connect-consent-v4.ko-1", cloud_native: true, cloud_ocr: true, local_only_items: true });
     expect(built.request.quoteDigest).toBe(requoted.value.quote!.digest);
     const approved = await port.approvePlan(built.request);
     expect(approved.ok && approved.value.plan.state).toBe("approved");
@@ -150,7 +150,7 @@ describe("plan approval gating", () => {
     expect(planFitsAsWhole(detail.quote!)).toBe(false);
     expect(approvalBlockers(detail, allTicked, fixedNow)).toEqual([{ kind: "choose_scope" }]);
     expect(approvalBlockers(detail, { ...allTicked, scope: "all" }, fixedNow)).toEqual([{ kind: "scope_not_allowed" }]);
-    const built = buildApprovalRequest(detail, { ...allTicked, scope: "covered_now" }, fixedNow, "connect-consent-v3");
+    const built = buildApprovalRequest(detail, { ...allTicked, scope: "covered_now" }, fixedNow, "connect-consent-v4");
     expect(built.ok && built.request.approve).toEqual({ mode: "subset", itemIds: detail.quote!.fit.coveredNow.itemIds });
     // the server refuses a whole approval past the allowance too
     const forced = await port.approvePlan({ planId: "sample-plan-1", quoteDigest: detail.quote!.digest, approve: { mode: "all" }, consents: { textVersion: "t", cloud_native: true, cloud_ocr: true, local_only_items: true } });
@@ -162,7 +162,7 @@ describe("plan approval gating", () => {
   it("an expired quote cannot be approved, by the screen or by the server", async () => {
     const detail = await fresh("stale");
     expect(approvalBlockers(detail, allTicked, fixedNow)).toContainEqual({ kind: "quote_expired" });
-    const built = buildApprovalRequest(detail, allTicked, fixedNow, "connect-consent-v3");
+    const built = buildApprovalRequest(detail, allTicked, fixedNow, "connect-consent-v4");
     expect(built.ok).toBe(false);
     const port = createFixturePort("stale", () => fixedNow);
     const refused = await port.approvePlan({ planId: "sample-plan-1", quoteDigest: detail.quote!.digest, approve: { mode: "all" }, consents: { textVersion: "t", cloud_native: true, cloud_ocr: true, local_only_items: true } });
@@ -173,7 +173,7 @@ describe("plan approval gating", () => {
     const detail = await fresh("ready");
     const blockers = approvalBlockers(detail, EMPTY_APPROVAL_DRAFT, fixedNow);
     expect(blockers.filter((b) => b.kind === "consent_missing")).toHaveLength(3);
-    const built = buildApprovalRequest(detail, EMPTY_APPROVAL_DRAFT, fixedNow, "connect-consent-v3");
+    const built = buildApprovalRequest(detail, EMPTY_APPROVAL_DRAFT, fixedNow, "connect-consent-v4");
     expect(built.ok).toBe(false);
   });
 

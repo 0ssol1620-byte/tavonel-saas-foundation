@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import V34Page from "@/components/v34/shell/v34-page";
 import { ConnectSurface } from "@/components/connect/connect-surface";
 import { UI_COPY } from "@/components/connect/copy";
+import { Hero } from "@/components/v34/ui/hero";
 import { Section } from "@/components/v34/ui/section";
 import { connectDevicePageEnabled, connectUiFixtureEnabled } from "@/lib/connect/agent-page-flag";
 import { parseConnectLocale } from "@/lib/connect/consent-locale";
@@ -52,11 +53,12 @@ export default async function Page({ searchParams }: { searchParams: Search }) {
   const fixture = connectUiFixtureEnabled();
   return (
     <V34Page path={"/connect/device"} surface="paper">
-      <Section surface="paper">
-        <div lang={locale}>
+      <div lang={locale}>
+        <Hero variant="sub" title={UI_COPY[locale].device.title} lead={fixture ? UI_COPY[locale].device.lead : undefined} />
+        <Section surface="paper">
           <ConnectSurface mode={fixture ? "fixture" : "unavailable"} scenario={parseFixtureScenario(query.scenario)} locale={locale} view="device" initialCode={initialCode} />
-        </div>
-      </Section>
+        </Section>
+      </div>
     </V34Page>
   );
 }

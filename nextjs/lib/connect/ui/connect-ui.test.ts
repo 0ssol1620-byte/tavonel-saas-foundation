@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { UI_COPY, errorText } from "@/components/connect/copy";
@@ -13,6 +13,9 @@ import { formatBytes, formatDate, formatNumber, formatUsdCents } from "@/compone
 import { connectConsentEntriesFor, consentSentence } from "@/lib/connect/consent-locale";
 import { CONNECT_ERROR_CODES } from "@/lib/connect/error-codes";
 import { createFixturePort } from "@/lib/connect/ui-fixture";
+
+vi.mock("next/server", () => ({ connection: async () => undefined }));
+vi.mock("@/components/v34/shell/v34-page", () => ({ default: ({ children }: { children: unknown }) => createElement("main", null, children as never) }));
 
 const root = resolve(import.meta.dirname, "../../..");
 const read = (path: string) => readFileSync(resolve(root, path), "utf8");
@@ -169,5 +172,75 @@ describe("what moves, and what can be reached", () => {
     expect(css).toMatch(/min-width:\s*0/);
     expect(css).not.toMatch(/white-space:\s*nowrap/);
     expect(css).not.toMatch(/(?:^|[;{\s])width:\s*\d{3,}px/);
+  });
+});
+
+/*
+  The two pages, called as Next calls them (the request scope and the shell are stubbed; the flag, the 404, the metadata and
+  the heading are the real code). The reviewer's note N8: the flag-off proof used to be a source-text match.
+*/
+describe("the device page, behaviourally", { timeout: 60_000 }, () => {
+  afterEach(() => { vi.unstubAllEnvs(); });
+  const search = (value: Record<string, string> = {}) => Promise.resolve(value);
+
+  it("answers 404 and a not-found, noindex title when its flag is not exactly true, whatever else is set", async () => {
+    const { default: Page, generateMetadata } = await import("@/app/connect/device/page");
+    for (const value of [undefined, "", "1", "TRUE", "yes", "false"]) {
+      vi.stubEnv("TAVONEL_CONNECT_DEVICE_PAGE_ENABLED", value as string);
+      await expect(Page({ searchParams: search() })).rejects.toMatchObject({ digest: expect.stringContaining("404") });
+      const meta = await generateMetadata({ searchParams: search() });
+      expect(String(meta.title)).toMatch(/^Not found/);
+      expect(meta.robots).toMatchObject({ index: false });
+    }
+  });
+
+  it("answers 404 for the agent page too when its flag is off", async () => {
+    const { default: Page } = await import("@/app/connect/agent/page");
+    vi.stubEnv("TAVONEL_CONNECT_AGENT_PAGE_ENABLED", "false");
+    await expect(Page({ searchParams: search() })).rejects.toMatchObject({ digest: expect.stringContaining("404") });
+  });
+
+  it("has exactly one h1, the page title, in both languages and with or without the sample adapter", async () => {
+    const { default: Page } = await import("@/app/connect/device/page");
+    vi.stubEnv("TAVONEL_CONNECT_DEVICE_PAGE_ENABLED", "true");
+    for (const fixture of [undefined, "true"]) {
+      vi.stubEnv("TAVONEL_CONNECT_UI_FIXTURE", fixture as string);
+      for (const locale of ["en", "ko"] as const) {
+        const html = renderToStaticMarkup(await Page({ searchParams: search(locale === "ko" ? { lang: "ko" } : {}) }));
+        expect((html.match(/<h1[ >]/g) ?? []).length, `${locale} fixture=${fixture}`).toBe(1);
+        expect(html).toContain(`<h1`);
+        expect(html).toContain(UI_COPY[locale].device.title);
+        expect(html).toContain(`lang="${locale}"`);
+      }
+    }
+  });
+
+  it("without the sample adapter the page shows its title and the not-open notice and no sign-in sentence", async () => {
+    const { default: Page } = await import("@/app/connect/device/page");
+    vi.stubEnv("TAVONEL_CONNECT_DEVICE_PAGE_ENABLED", "true");
+    const html = renderToStaticMarkup(await Page({ searchParams: search() }));
+    expect(html).toContain(UI_COPY.en.unavailable.title);
+    expect(html).not.toContain(UI_COPY.en.device.lead);
+    for (const [id] of connectConsentEntriesFor("en")) expect(html, id).not.toContain(consentSentence("en", id, "x").slice(0, 40));
+  });
+});
+
+describe("no route policy is pre-selected on the sign-in screen", () => {
+  it("starts neither policy chosen, with Allow off and the reason said where the person reads it", () => {
+    const src = read("components/connect/device-approval.tsx");
+    expect(src).toContain("useState<RoutePolicy | null>(null)");
+    expect(src).not.toContain("DEFAULT_ROUTE_POLICY");
+    expect(src).toContain("blockedReason={policy === null ? copy.policyFirst : undefined}");
+    const editor = read("components/connect/envelope-editor.tsx");
+    expect(editor).toContain("disabled={busy || Boolean(blockedReason)}");
+    expect(editor).toContain("aria-describedby={blockedReason ? ");
+    expect(UI_COPY.en.device.policyFirst.length).toBeGreaterThan(10);
+    expect(UI_COPY.ko.device.policyFirst.length).toBeGreaterThan(10);
+  });
+
+  it("the cloud storage, region and retention sentences are on the page beside the tick box, not in a closed disclosure", () => {
+    const src = read("components/connect/plan-view.tsx");
+    expect(src).not.toContain("<details");
+    expect(src).toContain("<ConsentText ids={CLOUD_SENTENCES}");
   });
 });

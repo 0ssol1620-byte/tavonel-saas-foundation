@@ -103,7 +103,6 @@ export type UiCopy = {
     optionRaise: string;
     optionSkip: (n: string) => string;
     blocker: (blocker: Blocker, routeLabel: (route: string) => string) => string;
-    readMore: string;
   };
   device: {
     title: string;
@@ -123,6 +122,7 @@ export type UiCopy = {
     denied: string;
     backToWorkspace: string;
     codeShape: string;
+    policyFirst: string;
   };
   errors: Partial<Record<ConnectErrorCode, { message: string; next: string }>>;
   genericError: { message: string; next: string };
@@ -159,7 +159,7 @@ const EN: UiCopy = {
     saved: "Limits saved.",
     cancel: "Cancel",
     assistantTitle: "What your AI assistant sees",
-    shareLevel: { aggregates: "Counts and totals only", names: "Names of the files I selected", redacted_content: "Short excerpts, with secrets masked" },
+    shareLevel: { aggregates: "Counts and totals only", names: "Names of the files I selected", redacted_content: "Short excerpts, with password-like text masked" },
     policyTitle: "Where files can go",
     policy: { cloud_allowed: "TAVONEL cloud route, after I approve a plan", local_only: "Keep every file on this computer" },
     disconnect: "Disconnect this computer",
@@ -256,7 +256,6 @@ const EN: UiCopy = {
         case "plan_not_open": return "This plan is not waiting for approval.";
       }
     },
-    readMore: "Read more",
   },
   device: {
     title: "Connect a computer",
@@ -276,8 +275,10 @@ const EN: UiCopy = {
     denied: "You declined. The computer was not connected.",
     backToWorkspace: "Open your workspace",
     codeShape: "Enter the code exactly as the computer shows it.",
+    policyFirst: "Choose where files can go before you allow this computer.",
   },
-  errors: {},
+  // Everything else reads the one English table (error-codes.ts); this line is written for a person editing limits, not for a tool.
+  errors: { INPUT_INVALID: { message: "TAVONEL could not accept one of the values.", next: "Check the fields above and try again. Nothing was changed." } },
   genericError: { message: "TAVONEL could not finish that.", next: "Wait a moment and try again. Nothing was changed." },
   technical: "Technical details",
 };
@@ -335,7 +336,7 @@ const KO: UiCopy = {
     saved: "한도를 저장했습니다.",
     cancel: "취소",
     assistantTitle: "AI 어시스턴트가 보는 것",
-    shareLevel: { aggregates: "개수와 합계만", names: "내가 선택한 파일의 이름", redacted_content: "비밀 정보를 가린 짧은 발췌문" },
+    shareLevel: { aggregates: "개수와 합계만", names: "내가 선택한 파일의 이름", redacted_content: "비밀번호·키처럼 보이는 글을 가린 짧은 발췌문" },
     policyTitle: "파일이 갈 수 있는 곳",
     policy: { cloud_allowed: "계획을 승인한 뒤 TAVONEL 클라우드 경로", local_only: "모든 파일을 이 컴퓨터에만 두기" },
     disconnect: "이 컴퓨터 연결 끊기",
@@ -356,7 +357,7 @@ const KO: UiCopy = {
   problems: {
     required: "값을 입력하세요.",
     not_whole: "숫자만 입력하세요.",
-    too_small: "영보다 커야 합니다.",
+    too_small: "양수여야 합니다.",
     per_plan_over_total: "계획 하나가 전체보다 많이 쓸 수는 없습니다.",
     date_invalid: "실제 있는 날짜를 고르세요.",
     date_past: "지나지 않은 날짜를 고르세요.",
@@ -384,7 +385,7 @@ const KO: UiCopy = {
     noCost: "크레딧 없음",
     skipReason: {
       encrypted: "암호로 잠겨 있음",
-      secret: "비밀 정보나 키로 보임",
+      secret: "비밀번호나 키로 보임",
       oversize: "너무 큼",
       empty: "비어 있음",
       duplicate: "다른 파일의 사본",
@@ -432,7 +433,6 @@ const KO: UiCopy = {
         case "plan_not_open": return "이 계획은 승인을 기다리고 있지 않습니다.";
       }
     },
-    readMore: "더 읽기",
   },
   device: {
     title: "컴퓨터 연결하기",
@@ -452,6 +452,7 @@ const KO: UiCopy = {
     denied: "거절했습니다. 컴퓨터는 연결되지 않았습니다.",
     backToWorkspace: "워크스페이스 열기",
     codeShape: "컴퓨터에 표시된 그대로 코드를 입력하세요.",
+    policyFirst: "이 컴퓨터를 허용하기 전에 파일이 갈 수 있는 곳을 먼저 고르세요.",
   },
   errors: KO_ERRORS,
   genericError: { message: "TAVONEL이 처리를 마치지 못했습니다.", next: "잠시 뒤에 다시 시도하세요. 바뀐 것은 없습니다." },
@@ -462,6 +463,6 @@ export const UI_COPY: Readonly<Record<ConnectLocale, UiCopy>> = { en: EN, ko: KO
 
 /** The sentence and the next step for a failure code, in the person's language. English comes from the one table in error-codes.ts. */
 export function errorText(locale: ConnectLocale, code: ConnectErrorCode): { message: string; next: string } {
-  if (locale === "en") return CONNECT_ERRORS[code];
+  if (locale === "en") return UI_COPY.en.errors[code] ?? CONNECT_ERRORS[code];
   return KO.errors[code] ?? KO.genericError;
 }

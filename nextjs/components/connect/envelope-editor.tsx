@@ -16,11 +16,13 @@ const ORDER: readonly EnvelopeField[] = ["maxFiles", "gigabytes", "maxCredits", 
   moves focus to the first one, and shows the server's own refusal if it still refuses. It never fills a value the person did not
   see: the starting point is the limits already in force, or the server's suggestion on the sign-in screen.
 */
-export function EnvelopeEditor({ values, locale, submitLabel, busyLabel, onSubmit, onCancel }: {
+export function EnvelopeEditor({ values, locale, submitLabel, busyLabel, blockedReason, onSubmit, onCancel }: {
   values: EnvelopeValues;
   locale: ConnectLocale;
   submitLabel: string;
   busyLabel: string;
+  /** When set, the primary button is off and this sentence, visible and described to the button, says what must be chosen first. */
+  blockedReason?: string;
   onSubmit: (values: EnvelopeValues) => Promise<{ ok: true } | { ok: false; code: ConnectErrorCode }>;
   onCancel?: () => void;
 }) {
@@ -85,8 +87,9 @@ export function EnvelopeEditor({ values, locale, submitLabel, busyLabel, onSubmi
         {field("validUntil", undefined, "date")}
       </div>
       {failure ? <ErrorBox code={failure} locale={locale} /> : null}
+      {blockedReason ? <p id={`${id}-blocked`} className={s.muted}>{blockedReason}</p> : null}
       <div className={s.actions}>
-        <button type="submit" className={s.button} disabled={busy}>{busy ? busyLabel : submitLabel}</button>
+        <button type="submit" className={s.button} disabled={busy || Boolean(blockedReason)} aria-describedby={blockedReason ? `${id}-blocked` : undefined}>{busy ? busyLabel : submitLabel}</button>
         {onCancel ? <button type="button" className={s.buttonQuiet} onClick={onCancel} disabled={busy}>{copy.computer.cancel}</button> : null}
       </div>
     </form>

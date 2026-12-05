@@ -113,8 +113,8 @@ describe("consent locale: selection and version", () => {
 
   it("the Korean text has its own recorded version and the English version is not touched", () => {
     expect(consentTextVersionFor("en")).toBe(CONNECT_CONSENT_TEXT_VERSION);
-    expect(consentTextVersionFor("en")).toBe("connect-consent-v3");
+    expect(consentTextVersionFor("en")).toBe("connect-consent-v4");
     expect(consentTextVersionFor("ko")).not.toBe(consentTextVersionFor("en"));
-    expect(consentTextVersionFor("ko").startsWith("connect-consent-v3")).toBe(true);
+    expect(consentTextVersionFor("ko").startsWith("connect-consent-v4")).toBe(true);
   });
 });
