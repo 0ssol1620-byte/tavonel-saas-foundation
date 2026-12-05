@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { PROCESSING_CEILING } from "../../../shared/intakeCeiling";
 import { quoteCompilePages } from "../usage-pricing";
 import { planLargeIntake, type PlanSource, type ProbeResult } from "./plan";
 import {
