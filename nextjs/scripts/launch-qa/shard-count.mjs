@@ -5,7 +5,7 @@
 //   leg  <out.json> <shard> <legs>   reads `playwright test --list --reporter=json --shard=i/N` on stdin; exits 1 when the leg
 //                                    lists no tests or the report carries errors; writes {shard, of, tests}.
 //   sum  <dir> <legs> <total>        the aggregate: exactly one count file per leg 1..legs, every leg > 0, sum === total.
-// The totals are pinned in the workflow (4,503 Product QA, 464 V34) and move only with a reviewed change to the spec set.
+// The totals are pinned in the workflow (4,523 Product QA, 464 V34) and move only with a reviewed change to the spec set.
 import { readFileSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
