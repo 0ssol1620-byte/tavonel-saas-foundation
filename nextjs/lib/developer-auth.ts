@@ -28,6 +28,9 @@ export type FoundationPrincipal = {
 };
 
 const BEARER_FORM = /^tvnl_(live|mcp|agt)_/;
+// WO-CN-05: a Bridge credential belongs to the ingest routes alone (lib/bridge-auth.ts). It is a token form this file knows only to refuse,
+// by name, so it is never mistaken for "not a token, so try the browser session".
+const BRIDGE_FORM = "tvnl_brg_";
 /**
  * The audience a bearer's token form names, or null when it is no TAVONEL key. Authentication accepts
  * a token only when its row's stored kind is its form's, so this is the authenticated key's audience.
@@ -157,7 +160,7 @@ async function resolveFoundationAuthorization(
 ) {
   const authorization = request.headers.get("authorization") ?? "";
   const bearer = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
-
+  if (bearer.startsWith(BRIDGE_FORM)) return { ok: false as const, code: "API_KEY_AUDIENCE_INVALID", status: 401 };
   const audience = bearerAudience(bearer);
   if (audience !== null) {
     // API keys remain a paid/owner Developer capability. A free evaluation may exercise the
@@ -307,7 +310,7 @@ export async function authorizeAgentRequest(request: Request, scope: AgentScope)
   const bearer = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
   if (!bearer) return { ok: false as const, code: "AUTH_REQUIRED", status: 401 };
   const form = bearerAudience(bearer);
-  if (form !== "agent") return { ok: false as const, code: form === null ? "API_KEY_INVALID" : "API_KEY_AUDIENCE_INVALID", status: 401 };
+  if (form !== "agent") return { ok: false as const, code: form === null && !bearer.startsWith(BRIDGE_FORM) ? "API_KEY_INVALID" : "API_KEY_AUDIENCE_INVALID", status: 401 };
   const authenticated = await withinAgentMcpDispatch(() => authenticateDeveloperApiKey(bearer));
   if (!authenticated.ok) return { ok: false as const, code: authenticated.code, status: 401 };
   const { principal } = authenticated;
