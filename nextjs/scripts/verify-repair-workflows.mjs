@@ -101,13 +101,15 @@ assertFullEvents(launch, 'Launch QA');
 // cancels that PR's older run; any other event is grouped by its own run id, so a main, release-gate or dispatched evidence run is
 // never cancelled, and never replaced while pending (a shared `github.ref` group did both: Launch QA on main 42830308895 and
 // 42811449081 were cancelled by the next main push).
+// Review r1 N3: only a first attempt cancels (`github.run_attempt == 1`). A re-run of an older head's run (attempt 2 and up) joins the
+// group as pending instead of cancelling the current head's in-flight run; the next push still cancels it.
 {
   const block = "\nconcurrency:\n"
     + "  # A newer push to the same pull request supersedes its older run. Every other event (a push to main or an\n"
     + "  # integration branch, a manual or scheduled run) gets a group of its own run id, so no main, release-gate or\n"
     + "  # dispatched evidence run is ever cancelled or replaced while pending (WO-CI-PARALLEL-1).\n"
     + "  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}\n"
-    + "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}\n";
+    + "  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 }}\n";
   const read = file => readFileSync(resolve(repo, '.github/workflows', file), 'utf8').replace(/\r\n/g, '\n');
   for (const [file, text] of [['ci.yml', ci], ['launch-qa.yml', launch], ['db-rehearsal.yml', dbRehearsal], ...['malware-scan-qualification.yml', 'codeql.yml', 'foundation-ocr-cpu-raster.yml'].map(f => [f, read(f)])]) {
     assert(text.split(block).length === 2 && (text.match(/^concurrency:/gm) ?? []).length === 1, `${file}: concurrency must be exactly the PR-only-cancel block`);
@@ -172,13 +174,34 @@ for (const full of [
     return end < 0 ? rest : rest.slice(0, end + 1);
   };
   assert(!/continue-on-error/.test(launch), 'Launch QA must not continue on error in any job or step');
-  for (const [aggregate, shard, total, display] of [['product-qa', 'product-qa-shard', 6, 'Product QA (widths + reduced motion + audit)'], ['v34-matrix', 'v34-matrix-shard', 3, 'V34 matrix (chromium, drawer pass)']]) {
+  // [aggregate, leg job, legs, display name, pinned total of listed tests]. 4,491 and 464 are `playwright test --list` on main ef8e2ccc for the
+  // Product QA project set and the two V34 projects; they move only with a reviewed change to the spec set, here and in the workflow together.
+  for (const [aggregate, shard, total, display, tests] of [['product-qa', 'product-qa-shard', 6, 'Product QA (widths + reduced motion + audit)', 4491], ['v34-matrix', 'v34-matrix-shard', 3, 'V34 matrix (chromium, drawer pass)', 464]]) {
     const gateText = jobText(aggregate), legText = jobText(shard), legs = Array.from({ length: total }, (_, index) => index + 1).join(', ');
     assert(gateText.includes('\n    name: ' + display + '\n') && gateText.includes('\n    if: always()\n') && gateText.includes('\n    needs: [' + shard + ']\n')
-      && gateText.includes('\n        run: test "\${{ needs.' + shard + '.result }}" = "success"\n') && (gateText.match(/\n\s+run:/g) ?? []).length === 1 && !/\n\s+uses:/.test(gateText),
-    'Launch QA ' + aggregate + ' must stay the aggregate of ' + shard + ': its name, if: always(), needs and the one success test');
+      && gateText.includes('\n        run: test "\${{ needs.' + shard + '.result }}" = "success"\n') && (gateText.match(/\n\s+run:/g) ?? []).length === 2 && !/continue-on-error/.test(gateText),
+    'Launch QA ' + aggregate + ' must stay the aggregate of ' + shard + ': its name, if: always(), needs and the success test');
+    // Playwright 1.62 exits 0 for a shard that selected zero tests, so the aggregate also sums the legs' listed-test counts (review r1 N1).
+    assert(gateText.indexOf('Require every') < gateText.indexOf('shard-count.mjs sum') && (gateText.match(/shard-count\.mjs sum/g) ?? []).length === 1
+      && gateText.includes('\n        run: node nextjs/scripts/launch-qa/shard-count.mjs sum shard-counts ' + total + ' ' + tests + '\n')
+      && gateText.includes('\n          pattern: ' + aggregate + '-count-*\n') && gateText.includes('\n          merge-multiple: true\n') && gateText.includes('\n          path: shard-counts\n')
+      && gateText.includes('\n          sparse-checkout: nextjs/scripts/launch-qa\n') && (gateText.match(/\n\s+- uses:/g) ?? []).length === 2,
+    'Launch QA ' + aggregate + " must sum the legs' test counts and fail unless every one of " + total + ' legs counted and the sum is the pinned ' + tests);
+    // Each leg lists the tests it is about to run (the run step's own projects and shard token) and uploads the count the aggregate sums.
+    const projectsOf = command => [...command.matchAll(/--project=([A-Za-z0-9_-]+)/g)].map(match => match[1]).sort().join(',');
+    const listStep = legText.match(/\n {10}((?:[A-Z0-9_]+=[^ \n]+ )*)pnpm exec playwright test --list --reporter=json( [^\n]*) --shard=\${{matrix\.shard}}\/(\d+) > \/tmp\/leg-list\.json\n {10}node scripts\/launch-qa\/shard-count\.mjs leg shard-counts\/([a-z0-9-]+)-\${{matrix\.shard}}\.json \${{matrix\.shard}} (\d+) < \/tmp\/leg-list\.json\n/);
+    const runStep = legText.match(/\n {8}run: (?:>-\n {10})?(pnpm exec playwright test(?![^\n]*--list)(?:[^\n]|\n {10})*)\n/);
+    // The V34 row set depends on two variables, so the list step carries exactly the run step's values inline (and the run step still has them).
+    assert(listStep && runStep && listStep[3] === String(total) && listStep[5] === String(total) && listStep[4] === aggregate
+      && listStep[1] === (aggregate === 'v34-matrix' ? 'V34_RELEASE=live V34_WIDTHS=390,412,1440 ' : '')
+      && (aggregate !== 'v34-matrix' || (legText.includes('\n          V34_RELEASE: live\n') && legText.includes('\n          V34_WIDTHS: 390,412,1440\n')))
+      && projectsOf(listStep[2]) === projectsOf(runStep[1]) && projectsOf(runStep[1]) !== '' && (legText.match(/playwright test --list/g) ?? []).length === 1
+      && legText.indexOf('playwright test --list') < legText.indexOf(runStep[1]),
+    'Launch QA ' + shard + " must list its own tests (the run step's projects, the same shard count) before running them, and refuse an empty leg");
+    assert(legText.includes('\n          name: ' + aggregate + '-count-${{ matrix.shard }}\n          path: nextjs/shard-counts/' + aggregate + '-${{ matrix.shard }}.json\n          if-no-files-found: error\n'),
+      'Launch QA ' + shard + ' must upload its test count and fail when the file is missing');
     assert(legText.includes('\n    strategy:\n      fail-fast: false\n      matrix:\n        shard: [' + legs + ']\n') && legText.includes('\n    name: ' + (aggregate === 'product-qa' ? 'Product QA' : 'V34 matrix') + ' shard \${{ matrix.shard }}/' + total + '\n')
-      && legText.includes('--shard=\${{matrix.shard}}/' + total) && (legText.match(/--shard=/g) ?? []).length === 1 && !legText.includes('\n    if:'),
+      && legText.includes('--shard=\${{matrix.shard}}/' + total) && (legText.match(/--shard=/g) ?? []).length === 2 && !legText.includes('\n    if:'),
     'Launch QA ' + shard + ' must be the complete shard list 1..' + total + ' (fail-fast false), its step must name the same count, and the leg must not be conditional');
     // Shard sizes (PWTEST_SHARD_WEIGHTS, one positive whole number per leg): any list covers every test once, but a list of the wrong length makes
     // Playwright throw and a zero leaves a leg with nothing, so the count is pinned here and the sizes themselves are a tuning knob.

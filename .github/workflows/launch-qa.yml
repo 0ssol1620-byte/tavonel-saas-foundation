@@ -24,7 +24,7 @@ concurrency:
   # integration branch, a manual or scheduled run) gets a group of its own run id, so no main, release-gate or
   # dispatched evidence run is ever cancelled or replaced while pending (WO-CI-PARALLEL-1).
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 }}
 
 # WO-CI-PAR-1: `preflight` (frozen install, secret scan, pnpm check) no longer gates the four jobs below. They used
 # `needs: preflight`, so one lint or type error left every browser, product, Lighthouse and V34 result unreported for
@@ -139,6 +139,18 @@ jobs:
     steps:
       - name: Require every Product QA shard
         run: test "${{ needs.product-qa-shard.result }}" = "success"
+      # A sharded Playwright run that selects zero tests exits 0 on 1.62.0, so green legs alone cannot show the tests still exist.
+      # Each leg wrote the count it lists; the sum must be exactly the pinned total (4,491 on main ef8e2ccc) and every leg 1..6 present.
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: nextjs/scripts/launch-qa
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: product-qa-count-*
+          merge-multiple: true
+          path: shard-counts
+      - name: Require the pinned Product QA test count across all six shards
+        run: node nextjs/scripts/launch-qa/shard-count.mjs sum shard-counts 6 4491
 
   # The Playwright run that was one 39-minute step, split into six `--shard=i/6` legs (measured on main ef8e2ccc: 4,491 tests,
   # 66.9 minutes of test time on two workers). Each leg builds its own production bundle in parallel, so the build is not on the
@@ -243,6 +255,17 @@ jobs:
       # contrast-zoom-audit builds a 640px/2x context for 200% zoom), while `audit-768` and
       # `audit-1280` add the tablet edge and the small laptop -- the two viewports this job has
       # never covered -- for the specs where the viewport is the variable.
+      - name: List this leg's tests and refuse an empty leg
+        run: |
+          pnpm exec playwright test --list --reporter=json --project=1440 --project=390 --project=360 --project=reduced-motion --project=audit --project=audit-768 --project=audit-1280 --shard=${{matrix.shard}}/6 > /tmp/leg-list.json
+          node scripts/launch-qa/shard-count.mjs leg shard-counts/product-qa-${{matrix.shard}}.json ${{matrix.shard}} 6 < /tmp/leg-list.json
+      - name: Upload this leg's test count
+        uses: actions/upload-artifact@v4
+        with:
+          name: product-qa-count-${{ matrix.shard }}
+          path: nextjs/shard-counts/product-qa-${{ matrix.shard }}.json
+          if-no-files-found: error
+          retention-days: 14
       - name: Run the product width, reduced-motion and competitive-audit projects
         run: >-
           pnpm exec playwright test
@@ -366,7 +389,7 @@ jobs:
   # up. It is not a budget to grow into: a run past it is a regression to find, not a number to raise.
   #
   # Sharded in three (WO-CI-PAR): the single invocation was 465 tests and about 18 minutes on two workers, the longest job after
-  # Product QA. Each leg builds and serves for itself and runs a third of the tests; the receipt is therefore three partial
+  # Product QA. Each leg builds and serves for itself and runs one block of the list (124, 124 and 216 tests: Playwright cuts the 370-test matrix spec into three chunks of the shard count, and the 94 self-test cases follow); the receipt is therefore three partial
   # receipt.json files, one per leg (artifacts v34-matrix-1..3), whose entries together are the one the whole run used to write.
   # The held-route check (a single test) runs in every leg. The aggregate below keeps this job's id and display name.
   v34-matrix:
@@ -377,11 +400,22 @@ jobs:
     steps:
       - name: Require every V34 matrix shard
         run: test "${{ needs.v34-matrix-shard.result }}" = "success"
+      # Same guard as Product QA: an empty sharded run exits 0. 464 is `playwright test --list` for the two projects below.
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: nextjs/scripts/launch-qa
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: v34-matrix-count-*
+          merge-multiple: true
+          path: shard-counts
+      - name: Require the pinned V34 test count across all three shards
+        run: node nextjs/scripts/launch-qa/shard-count.mjs sum shard-counts 3 464
 
   v34-matrix-shard:
     name: V34 matrix shard ${{ matrix.shard }}/3
     runs-on: ubuntu-latest
-    # 50 before sharding (one job running every test); a leg is a third of the tests plus the build and two servers. 35 is headroom, not a budget.
+    # 50 before sharding (one job running every test); a leg is a block of tests plus the build and two servers. 35 is headroom, not a budget.
     timeout-minutes: 35
     strategy:
       fail-fast: false
@@ -395,8 +429,8 @@ jobs:
       NEXT_PUBLIC_SUPABASE_URL: https://test.supabase.co
       NEXT_PUBLIC_SUPABASE_ANON_KEY: foundation-browser-e2e-anon-key
       PLAYWRIGHT_LOCAL_HTTP: "1"
-      # Shard sizes in tests for the three legs, from run 46338658485 (465 tests, about 11 minutes each); see product-qa-shard.
-      PWTEST_SHARD_WEIGHTS: "136:63:266"
+      # Block sizes for the three legs, from listing the real spec set at 3 shards (review r1 N2): the matrix spec is cut into three 124/124/122-test chunks and the 94 self-test cases follow, so 124:124:216 gives every leg work (an earlier 136:63:266 left leg 2 empty, 248/0/216). The size of the chunks depends on the shard count, and the count guard below fails a leg that lists nothing.
+      PWTEST_SHARD_WEIGHTS: "124:124:216"
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -444,6 +478,19 @@ jobs:
           pnpm start --hostname 127.0.0.1 --port 3118 > /tmp/v34-production-server.log 2>&1 &
           QA_HEALTH_URL=http://127.0.0.1:3117/api/healthz node scripts/launch-qa/wait-for-health.mjs
           QA_HEALTH_URL=http://127.0.0.1:3118/api/healthz node scripts/launch-qa/wait-for-health.mjs
+      # The two variables that decide which rows exist (the run step below sets the same two) are inline here, not an env block: the claim
+      # reader reads the run step's environment, and a second identical block would be a place an edit could hide.
+      - name: List this leg's tests and refuse an empty leg
+        run: |
+          V34_RELEASE=live V34_WIDTHS=390,412,1440 pnpm exec playwright test --list --reporter=json --project=v34-selftest --project=v34-chromium --retries=0 --shard=${{matrix.shard}}/3 > /tmp/leg-list.json
+          node scripts/launch-qa/shard-count.mjs leg shard-counts/v34-matrix-${{matrix.shard}}.json ${{matrix.shard}} 3 < /tmp/leg-list.json
+      - name: Upload this leg's test count
+        uses: actions/upload-artifact@v4
+        with:
+          name: v34-matrix-count-${{ matrix.shard }}
+          path: nextjs/shard-counts/v34-matrix-${{ matrix.shard }}.json
+          if-no-files-found: error
+          retention-days: 14
       - name: Run the V34 harness self-test and the matrix over the live registry rows
         env:
           PLAYWRIGHT_EXTERNAL_SERVER: "1"

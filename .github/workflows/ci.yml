@@ -21,7 +21,7 @@ concurrency:
   # integration branch, a manual or scheduled run) gets a group of its own run id, so no main, release-gate or
   # dispatched evidence run is ever cancelled or replaced while pending (WO-CI-PARALLEL-1).
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 }}
 # WO-CI-PAR-1: one round must show every independent failure. The old `root` and `nextjs` jobs ran
 # check, test and build as serial steps, so the first red step hid the rest. Each independent gate is
 # now its own job, all started together, each with its own frozen install (the pnpm store is restored
