@@ -125,7 +125,12 @@ function* walk(dir: string): Generator<string> {
   longer matches anything fails the test too, so this list cannot outlive what it excuses. Whole files
   are never excused: a key is one sentence.
 */
-const ALLOWED: Record<string, string> = {};
+const ALLOWED: Record<string, string> = {
+  "lib/connect/host-setup.ts :: Pro accounts can connect custom MCP servers with read and fetch permissions only.":
+    "the AI host's own plan statement (ChatGPT Pro), quoted from the host's documentation page; the module says it carries no TAVONEL plan name",
+  "lib/connect/host-setup.ts :: Custom connectors are available on the Free, Pro, Max, Ultra, Team and Enterprise plans.":
+    "the AI host's own plan statement (Claude plans), quoted from the host's documentation page; the module says it carries no TAVONEL plan name",
+};
 
 /*
   Quoted third-party source text, not TAVONEL sentences: the Explore sample's input files hold the
@@ -352,6 +357,8 @@ const RENDERED_OFF: Record<string, () => Promise<string>> = {
   key that matches nothing fails. The sweep and the reason for each are in receipts/WO-REL-4.
 */
 const CLAIMS_LEFT: Record<string, string> = {
+  "lib/connect/host-setup.ts :: https://tavonel.com/api/mcp":
+    "TAVONEL_MCP_URL, the default server URL of the pure host-setup builders (WO-CN-02); no page or route imports them yet, so nothing public prints it, and the page that consumes them must gate it on the remote switch before it renders",
   "lib/api-error-codes.ts :: The token is a remote MCP connection's (`tvnl_mcp_`): it works only through the MCP endpoint, /api/mcp, never against the REST API directly.":
     "the meaning of an error code (/docs/errors) that only a remote MCP token can produce; it explains a refusal and offers nothing",
   "lib/docs-content.ts (switched off) :: The token is a remote MCP connection's (`tvnl_mcp_`): it works only through the MCP endpoint, /api/mcp, never against the REST API directly.":

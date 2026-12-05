@@ -1791,6 +1791,10 @@ export const WORLD_EXPLORER_NAVIGATION_AFFECTED_UNIT_FILES = Object.freeze(['lib
 // suite and every deletion, retention, backup, worker, SQL and UI neighbour stay outside this owner.
 export const CUSTOMER_SOURCE_LIFECYCLE_AFFECTED_PATHS = Object.freeze(['lib/customer-source-lifecycle.ts', 'lib/customer-source-lifecycle.test.ts']);
 export const CUSTOMER_SOURCE_LIFECYCLE_AFFECTED_UNIT_FILES = Object.freeze(['lib/customer-source-lifecycle.test.ts']);
+// Connect host setup (WO-CN-02): exactly the host setup builders and their direct suite. Pure customer-facing setup data, no browser,
+// database, worker or build lane. Ownership only: no blob is pinned, so later edits to these two paths keep this one owner.
+export const CONNECT_HOST_SETUP_AFFECTED_PATHS = Object.freeze(['lib/connect/host-setup.ts', 'lib/connect/host-setup.test.ts']);
+export const CONNECT_HOST_SETUP_AFFECTED_UNIT_FILES = Object.freeze(['lib/connect/host-setup.test.ts']);
 // Preflight report: exactly the per-file preflight report model and its direct suite. Product intake code, so never nativeReuse.
 // Ownership only: no blob is pinned, so later edits to these two paths keep this one owner. The triage client and copy, the
 // operations view, the workspace page, the upload API routes and the shared manifest/ceiling backend stay outside this owner.
@@ -3705,6 +3709,20 @@ export const AFFECTED_GROUPS = Object.freeze([
   // database, worker or build lane. Product UI, so never nativeReuse.
   affectedGroup('blueprint-art', /^nextjs\/(?:public\/art\/(?:MANIFEST\.json|(?:personal|creators|realestate|research|trading)(?:-960)?\.webp)|components\/v34\/ui\/photo-section\.(?:tsx|module\.css)|lib\/v34\/blueprint-art\.test\.ts)$/,
     { unitFiles: ['lib/v34/blueprint-art.test.ts'] }),
+  // WO-CN-00 (Connect contracts): the three import-free modules every later Connect work order imports (types and the tool table,
+  // error codes with a message and a next action, fixed consent sentences) and the three suites that hold them. Unit-only: no browser,
+  // database, worker or build lane. Tier A copy (consent), so never nativeReuse.
+  affectedGroup('connect-contracts', /^nextjs\/lib\/connect\/(?:contracts|error-codes|consent|consent-facts)(?:\.test)?\.ts$/,
+    { unitFiles: ['lib/connect/contracts.test.ts', 'lib/connect/error-codes.test.ts', 'lib/connect/consent.test.ts'] }),
+  // The files a consent sentence is bound to (lib/connect/consent-facts.ts cites each by file and line) and the validator the neutral
+  // quote name is checked against. A change to any of them re-runs the guard that reads the cited lines. Unit-only, never nativeReuse.
+  affectedGroup('connect-consent-sources', /^(?:docs\/adr\/0013-connect-world-lifecycle\.md|shared\/qualifiedDocumentInputs\.ts|nextjs\/(?:app\/(?:privacy|subprocessors)\/page\.tsx|app\/api\/v1\/uploads\/quote\/route\.ts|lib\/intake-approval\.ts|public\/policy\/TAVONEL_PROCESSING_ADDENDUM_2026-09-30\.md))$/,
+    { unitFiles: ['lib/connect/consent.test.ts', 'lib/connect/contracts.test.ts'] }),
+  // WO-CN-01 (World Package v1): the pure validator (shape, paths, zip container, signature, status rules), its failure codes, the JSON Schema
+  // and the committed golden manifests, with the three suites that hold them. The superset suite runs the published verifiers as child
+  // processes on a real compiled export. Unit-only: no browser, database, worker or build lane. Never nativeReuse.
+  affectedGroup('world-package', /^nextjs\/lib\/world-package\/(?:(?:failure-codes|manifest|paths|types|validate|zip)(?:\.test)?\.ts|manifest\.v1\.schema\.json|fixtures\/(?:build\.ts|world-package\.(?:full|catalog|local)\.example\.json))$/,
+    { unitFiles: ['lib/world-package/failure-codes.test.ts', 'lib/world-package/manifest.test.ts', 'lib/world-package/validate.test.ts'] }),
   affectedGroup('file-intake', /^nextjs\/(?:lib\/workspace-intake(?:\.test)?\.ts|e2e\/upload-entry\.spec\.ts)$/,
     { unitFiles: ['lib/workspace-intake.test.ts'], browserFiles: ['e2e/upload-entry.spec.ts'] }),
   // Ordinary Home landing: the thirty exact paths above select ten direct suites and one browser suite, which runs only in
@@ -3720,6 +3738,10 @@ export const AFFECTED_GROUPS = Object.freeze([
   // Source agent: the six exact paths above select two direct suites only; no browser, database, worker or build lane.
   affectedGroup('source-agent', new RegExp(`^nextjs/(?:${exactPathAlternation(SOURCE_AGENT_AFFECTED_PATHS)})$`),
     { unitFiles: SOURCE_AGENT_AFFECTED_UNIT_FILES }),
+  // Connect bridge local engine (WO-CN-03) and bridge-lite (WO-CN-24: quote.py and transfer.py, pinned by sha256 inside tavonel-bridge.py): the
+  // Python files and their Python suites. No Vitest, browser, database, worker or build lane;
+  // the suite is stdlib unittest (py -3.13 -m unittest discover -s nextjs/bridge/tests). Product code, so never nativeReuse.
+  affectedGroup('connect-bridge', /^nextjs\/bridge\/(?:tavonel-bridge\.py|quote\.py|transfer\.py|tests\/test_bridge\.py|tests\/test_bridge_lite\.py|tests\/test_bridge_cancel\.py|tests\/test_bridge_hardening\.py|RELEASE_NOTES\.md)$/, { unitFiles: [] }),
   // Connector sync progress: the four exact paths above select two direct suites only; no browser, database, worker or build lane.
   affectedGroup('connector-progress', new RegExp(`^nextjs/(?:${exactPathAlternation(CONNECTOR_PROGRESS_AFFECTED_PATHS)})$`),
     { unitFiles: CONNECTOR_PROGRESS_AFFECTED_UNIT_FILES }),
@@ -3745,6 +3767,9 @@ export const AFFECTED_GROUPS = Object.freeze([
   // Customer source lifecycle: the two exact paths above select the one direct suite only; no browser, database, worker or build lane.
   affectedGroup('customer-source-lifecycle', new RegExp(`^nextjs/(?:${exactPathAlternation(CUSTOMER_SOURCE_LIFECYCLE_AFFECTED_PATHS)})$`),
     { unitFiles: CUSTOMER_SOURCE_LIFECYCLE_AFFECTED_UNIT_FILES }),
+  // Connect host setup: the two exact paths above select the one direct suite only; no browser, database, worker or build lane.
+  affectedGroup('connect-host-setup', new RegExp(`^nextjs/(?:${exactPathAlternation(CONNECT_HOST_SETUP_AFFECTED_PATHS)})$`),
+    { unitFiles: CONNECT_HOST_SETUP_AFFECTED_UNIT_FILES }),
   // Preflight report: the two exact paths above select the one direct suite only; no browser, database, worker or build lane.
   affectedGroup('preflight-report', new RegExp(`^nextjs/(?:${exactPathAlternation(PREFLIGHT_REPORT_AFFECTED_PATHS)})$`),
     { unitFiles: PREFLIGHT_REPORT_AFFECTED_UNIT_FILES }),
@@ -3954,6 +3979,11 @@ export const AFFECTED_GROUPS = Object.freeze([
   // vitestDiscoveryConfigFailures at head or the map fails closed.
   affectedGroup('shared-test-discovery', /^nextjs\/vitest\.config\.ts$/, { selector: true }),
   affectedGroup('database-contract', /^supabase\/(?:migrations|tests|drafts)\/[A-Za-z0-9_./-]+\.sql$/, { unitFiles: ['lib/pgtap-fixtures.test.ts'], database: true, databaseTests: DATABASE_CONTRACT_DATABASE_TESTS }),
+  // WO-CN-04 (Connect route table and plan quote): two pure modules and their suites. route-table is pinned to the capability manifest
+  // by its own test; plan-quote reuses the existing intake quote functions and computes no price. Unit-only: no browser, database, worker or
+  // build lane. Tier A copy (the quote's plain-language lines are a price statement), so never nativeReuse.
+  affectedGroup('connect-route-quote', /^nextjs\/lib\/connect\/(?:route-table|plan-quote)(?:\.test)?\.ts$/,
+    { unitFiles: ['lib/connect/route-table.test.ts', 'lib/connect/plan-quote.test.ts'] }),
   affectedGroup('native-harness-docs', /^docs\/integration\/NATIVE_WORLD_[A-Z_]+\.md$/),
   affectedGroup('repository-docs', /^(?:docs\/(?!integration\/NATIVE_WORLD_)[A-Za-z0-9_./-]+\.md|[A-Za-z0-9_.-]+\.md)$/, { nativeReuse: true }),
   // ask-answerability-e2: the 10 exact paths above select 2 direct suites and no browser suite.
