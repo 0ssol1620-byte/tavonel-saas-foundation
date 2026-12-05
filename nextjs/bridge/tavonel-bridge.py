@@ -69,6 +69,7 @@ import collections
 import csv
 import hashlib
 import fnmatch
+import html
 import io
 import json
 import math
@@ -475,14 +476,105 @@ def _label_like(cell: str) -> bool:
     return 0 < len(cell) <= 40 and len(cell.split()) <= 4
 
 
+# r5: the credential test never depends on a header-shape decision. For every structured-looking file (a structured suffix, a
+# spreadsheet, or text that looks like a table, key-value list, JSON or SQL) the WHOLE text is searched for a credential stem,
+# whatever the cell length, quoting, markup or position. A false positive costs an excluded file (no override in this
+# version); a false negative is the bug. A file the pass cannot finish in time, or that is over the cap, is held back too.
+STEM_CAP_CHARS = MAX_TEXT_CHARS
+STEM_BUDGET_SECONDS = 8.0
+_UNI_ESC = re.compile(r"\\u([0-9a-fA-F]{4})")
+_ACCENTED = re.compile("[À-ɏḀ-ỿ]+")
+_NOT_ALNUM = re.compile(r"[\W_]+")
+_SQL_DDL = re.compile(r"(?i)\b(?:create\s+(?:temp\w*\s+)?table|insert\s+into|alter\s+table)\b")
+_DELIMS = (",", ";", "\t", "|")
+_LOOSE_KV = re.compile(r"""^[ \t]*(?:export[ \t]+|[-*][ \t]+)?["']?[^\s:=：][^:=：\n]{0,300}["']?[ \t]*(?:=>|[:=：])""")  # a key of any length
+
+
+def _structured_looking(text: str, kind: str, suffix: str) -> bool:
+    """Table, key-value list, JSON, SQL or spreadsheet. Deliberately generous; plain prose is not structured."""
+    if kind in ("xlsx", "ods") or suffix in STRUCTURED_SUFFIXES:
+        return True
+    head = text[:1_048_576]
+    stripped = head.lstrip()
+    if stripped[:1] in ("{", "[") and _JSON_KEY.search(stripped[:20000]):
+        return True
+    if _SQL_DDL.search(head):
+        return True
+    shapes: collections.Counter[tuple[str, int]] = collections.Counter()
+    pairs = seen = 0
+    for line in head.split("\n"):
+        if not line.strip():
+            continue
+        seen += 1
+        if seen > 200:
+            break
+        if len(line) > _WIDE_LINE:
+            return True
+        if len(line) <= 400:
+            for delim in _DELIMS:
+                if delim in line:
+                    shapes[(delim, line.count(delim))] += 1
+        pairs += bool(_LOOSE_KV.match(line))
+    return pairs >= 2 or any(n >= 2 for n in shapes.values())
+
+
+def _stem_view(text: str) -> str:
+    """The text as a reader would see it: unicode and HTML/XML character references decoded, NFKC, zero-width removed, accents
+    and case dropped, everything but letters and digits squeezed out. Look-alike letters are handled by the caller."""
+    if "\\u" in text:
+        text = _UNI_ESC.sub(lambda m: chr(int(m.group(1), 16)), text)
+    if "&" in text:
+        text = html.unescape(text)
+    if not text.isascii():
+        if not unicodedata.is_normalized("NFKC", text):
+            text = unicodedata.normalize("NFKC", text)
+        text = _ACCENTED.sub(lambda m: "".join(c for c in unicodedata.normalize("NFD", m.group()) if unicodedata.category(c) != "Mn"), text.translate(_INVISIBLE))
+    return _NOT_ALNUM.sub("", text.casefold().translate(_LATIN_EXTRA))
+
+
+def _stem_pass(text: str, kind: str, suffix: str) -> bool:
+    if not _structured_looking(text, kind, suffix):
+        return False
+    if len(text) > STEM_CAP_CHARS:
+        return True  # cannot be searched in full: fail closed
+    deadline = time.monotonic() + STEM_BUDGET_SECONDS
+    squeezed = _stem_view(text)
+    for variant in (squeezed, squeezed.translate(_LOOKALIKE)):
+        if any(stem in variant for stem in _CRED_STEMS):
+            return True
+        if time.monotonic() > deadline:
+            return True  # out of time: fail closed
+    return False
+
+
+def _first_record_has_credential_cell(text: str, kind: str, suffix: str) -> bool:
+    """Every cell of the first record (its short-word credential names too: pin, otp, login), whatever its length or
+    quoting, is tested on its own. A header cell that is long prose does not hide the credential column next to it."""
+    if not _structured_looking(text, kind, suffix):
+        return False
+    lines = [ln for ln in text.split("\n", 400)[:400] if ln.strip()]
+    for delim in _DELIMS:
+        try:
+            rows = list(csv.reader(lines[:200], delimiter=delim))
+        except csv.Error:
+            return True  # a quoted cell the reader cannot bound: fail closed
+        if rows and (len(rows[0]) >= 2 or suffix in (".csv", ".tsv")) and any(credential_name(cell) for cell in rows[0]):
+            return True
+    return False
+
+
 def credential_structure(text: str, kind: str = "text", suffix: str = "") -> bool:
     """True when a credential word appears as a header cell or key anywhere in the structured part of a file, or when the
     file cannot be judged (a line over the cap). Scans the first 1 MiB and 200 non-empty lines, not only the first line,
     so prose before the table, a late header, a spreadsheet and a wide line cannot hide it. Such a file is classified
     `secret_suspected`."""
+    if _stem_pass(text, kind, suffix):
+        return True
     text = fold(text[:1_048_576])
     if kind in ("xlsx", "ods") or suffix in (".xlsx", ".ods"):
         return any(len(c) <= 200 and _label_like(c) and credential_name(c) for c in text.split("\n"))
+    if _first_record_has_credential_cell(text, kind, suffix):
+        return True
     for match in _JSON_KEY.finditer(text):
         if credential_name(_json_text(match.group(1))):
             return True
@@ -615,7 +707,7 @@ LIMITATIONS_SHAPE = ("Only recognised generic column labels are shown; no cell v
                      "Names that are not on that list, or that carry a credential word, are replaced by a placeholder.")
 LIMITATIONS_TEXT = ("Best-effort masking of free text, not a guarantee. It can miss a password written in prose (for example 'The password is ...'), "
                     "a table inside a Word, OpenDocument or PowerPoint file, a whitespace-aligned table, a header-less list, keys such as key:, "
-                    "psk= or bearer=, key bodies wrapped under 5 characters, and structured data the scanner did not recognise as such "
+                    "psk= or bearer=, key bodies wrapped under 5 characters, a JSON array of plain strings saved as .txt or .md, and structured data the scanner did not recognise as such "
                     "(a SQL dump, a YAML block scalar, ragged or one-column rows saved as .txt, a csv block inside Markdown, very long key names). "
                     "Use names or aggregates for folders that may hold passwords.")
 
@@ -695,6 +787,75 @@ class Limit(Exception):
     def __init__(self, reason: str) -> None:
         super().__init__(reason)
         self.reason = reason
+
+
+def _sheet_cells(raw: bytes, ods: bool) -> str:
+    """One line per spreadsheet cell, read by a real XML parser (expat, no DOCTYPE, no entity declarations, no external
+    reference). Rich-text runs, phonetic runs, inline strings, CDATA, character references and several paragraphs of one
+    cell are joined into the cell before anything is tested. A DOCTYPE, an undefined entity or malformed XML is `parse_failed`."""
+    from xml.parsers import expat
+
+    cell_names = ("table-cell", "covered-table-cell") if ods else ("si", "is", "f", "v")
+    value_attrs = ("office:string-value", "table:formula") if ods else ()
+    lines: list[str] = []
+    depth, size, parts = 0, 0, []
+    state = {"str_cell": False, "skip_v": False}
+
+    def refuse(*_a: object) -> None:
+        raise Limit("parse_failed")
+
+    def start(name: str, attrs: dict[str, str]) -> None:
+        nonlocal depth
+        local = name.rsplit(":", 1)[-1]
+        if not ods and local == "c":
+            state["str_cell"] = attrs.get("t") in ("str", "e")
+        if not ods and local == "v" and not state["str_cell"]:
+            state["skip_v"] = True  # a number or a shared-string index, not text
+            return
+        if local in cell_names:
+            depth += 1
+        for attr in value_attrs:
+            if attr in attrs:
+                parts.append(" " + attrs[attr] + " ")
+
+    def end(name: str) -> None:
+        nonlocal depth, size
+        local = name.rsplit(":", 1)[-1]
+        if local == "v" and state["skip_v"]:
+            state["skip_v"] = False
+            return
+        if local in cell_names and depth:
+            depth -= 1
+            if depth == 0:
+                line = re.sub(r"\s+", " ", "".join(parts)).strip()
+                parts.clear()
+                if line:
+                    size += len(line)
+                    if size > MAX_TEXT_CHARS:
+                        raise Limit("expansion_limit")
+                    lines.append(line)
+
+    def data(chunk: str) -> None:
+        if depth:
+            parts.append(chunk)
+
+    parser = expat.ParserCreate()
+    parser.buffer_text = True
+    parser.StartDoctypeDeclHandler = refuse
+    parser.EntityDeclHandler = refuse
+    parser.StartElementHandler = start
+    parser.EndElementHandler = end
+    parser.CharacterDataHandler = data
+    deadline = time.monotonic() + STEM_BUDGET_SECONDS
+    try:
+        for offset in range(0, len(raw), 1 << 20):
+            parser.Parse(raw[offset:offset + (1 << 20)], False)
+            if time.monotonic() > deadline:
+                raise Limit("parse_failed")
+        parser.Parse(b"", True)
+    except expat.ExpatError as error:
+        raise Limit("parse_failed") from error
+    return "\n".join(lines)
 
 
 def _strip_xml(raw: bytes, cells: bool = False) -> str:
@@ -919,7 +1080,7 @@ def _inspect_zip(suffix: str, data: bytes, out: dict[str, Any]) -> str:
                 found = re.search(rb'meta:page-count="([0-9]{1,6})"', _read_part(archive, meta))
                 if found:
                     out["pages"], out["pagesBasis"] = int(found.group(1)), "declared"
-            return _strip_xml(raw, cells=True)
+            return _sheet_cells(raw, True) if suffix == ".ods" else _strip_xml(raw, cells=True)
         marker = _ZIP_KINDS[suffix][0]
         if marker not in by_name:
             out["typeOk"] = False
@@ -937,7 +1098,8 @@ def _inspect_zip(suffix: str, data: bytes, out: dict[str, Any]) -> str:
                 out["pages"], out["pagesBasis"] = int(found.group(1)), "declared"
         collected, total = [], 0
         for name in wanted:
-            piece = _strip_xml(_read_part(archive, by_name[name]), cells=suffix == ".xlsx")
+            part = _read_part(archive, by_name[name])
+            piece = _sheet_cells(part, False) if suffix == ".xlsx" else _strip_xml(part)
             total += len(piece)
             if total > MAX_TEXT_CHARS:
                 raise Limit("expansion_limit")
