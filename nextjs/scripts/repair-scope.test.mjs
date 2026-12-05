@@ -7,6 +7,7 @@ import { copyFile, mkdir, writeFile } from 'node:fs/promises';
 import { resolve, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { countListedTests, legRecord, sumRecords } from './launch-qa/shard-count.mjs';
 import {
   buildRepairPlan,
   collectChangedPaths,
@@ -8562,7 +8563,7 @@ const V34_CI_VITEST = { kind: 'vitest', workflow: '.github/workflows/ci.yml', jo
 // WO-AN-6 asked for these four projects; Product QA runs every one of them.
 const V34_CHANGE_PROPOSALS_CLAIM = { kind: 'playwright', workflow: '.github/workflows/launch-qa.yml', job: 'product-qa-shard', run: V34_PRODUCT_QA_RUN, env: V34_PRODUCT_QA_ENV, projects: ['1440', '390', '360', 'reduced-motion'] };
 // Launch QA's v34-matrix job (WO-CI-9), read as written: its one step, the job's environment and the step's own.
-const V34_MATRIX_JOB_ENV = { NEXT_PUBLIC_SUPABASE_URL: 'https://test.supabase.co', NEXT_PUBLIC_SUPABASE_ANON_KEY: 'foundation-browser-e2e-anon-key', PLAYWRIGHT_LOCAL_HTTP: '1', PWTEST_SHARD_WEIGHTS: '136:63:266',
+const V34_MATRIX_JOB_ENV = { NEXT_PUBLIC_SUPABASE_URL: 'https://test.supabase.co', NEXT_PUBLIC_SUPABASE_ANON_KEY: 'foundation-browser-e2e-anon-key', PLAYWRIGHT_LOCAL_HTTP: '1', PWTEST_SHARD_WEIGHTS: '124:124:216',
   PLAYWRIGHT_EXTERNAL_SERVER: '1', PLAYWRIGHT_BASE_URL: 'http://127.0.0.1:3117', V34_RELEASE: 'live', V34_WIDTHS: '390,412,1440', V34_QA_OUT: 'v34-qa-out/qa' };
 const V34_MATRIX_RUN = 'pnpm exec playwright test --project=v34-selftest --project=v34-chromium --retries=0 --shard=${{matrix.shard}}/3';
 const v34MatrixJob = project => ({ kind: 'playwright', workflow: '.github/workflows/launch-qa.yml', job: 'v34-matrix-shard', run: V34_MATRIX_RUN, env: V34_MATRIX_JOB_ENV, project });
@@ -9131,7 +9132,7 @@ test('affected v34 claim environment: every level of the step environment is rea
   const text = v34ReadHead(launch).replace(/\r\n/g, '\n');
   const edit = (from, to) => { assert.ok(text.includes(from), from); const t = text.replace(from, to); return p => p === launch ? t : v34ReadHead(p); };
   const held = read => externalCheckClaimFailures(matrix, claim, read);
-  const stepEnvLast = '          V34_QA_OUT: v34-qa-out/qa\n', jobEnvLast = '      PWTEST_SHARD_WEIGHTS: "136:63:266"\n', run = `        run: ${V34_MATRIX_RUN}\n`;
+  const stepEnvLast = '          V34_QA_OUT: v34-qa-out/qa\n', jobEnvLast = '      PWTEST_SHARD_WEIGHTS: "124:124:216"\n', run = `        run: ${V34_MATRIX_RUN}\n`;
   const matrixStep = '      - name: Run the V34 harness self-test and the matrix over the live registry rows\n';
   const extra = '          V34_SERVER_MODE: production\n', jobExtra = '      V34_SERVER_MODE: production\n';
   const cases = [
@@ -9197,6 +9198,31 @@ test('affected v34 claim environment: every level of the step environment is rea
 });
 // WO-CI-PAR: Product QA and the V34 matrix run as legs of --shard=i/N. A claim through a sharded job holds only when the job's strategy is exactly
 // fail-fast false and a matrix of one key listing legs 1..N in order, and the step's token is the reviewed --shard=${{matrix.shard}}/N for the same N.
+// Review r1 N1: Playwright 1.62.0 exits 0 for a shard that selected zero tests, so total test loss would pass green. Each leg writes the count it
+// lists and the aggregate sums them against a pinned total (launch-qa/shard-count.mjs, pinned again in verify-repair-workflows.mjs).
+test('affected v34 shard count guard: an empty leg, a missing leg, a duplicate leg or a changed total all fail; the full set passes', () => {
+  const report = tests => ({ suites: [{ specs: Array.from({ length: tests }, () => ({ tests: [{}] })), suites: [] }] });
+  assert.equal(countListedTests({ suites: [{ specs: [{ tests: [{}, {}] }], suites: [{ specs: [{ tests: [{}] }] }] }] }), 3);
+  assert.deepEqual(legRecord(report(5), 2, 6), { shard: 2, of: 6, tests: 5 });
+  assert.throws(() => legRecord(report(0), 3, 6), /lists no tests/);
+  assert.throws(() => legRecord({ suites: [] }, 1, 6), /lists no tests/);
+  assert.throws(() => legRecord({ suites: [{ specs: [{ tests: [{}] }] }], errors: [{ message: 'x' }] }, 1, 6), /reported 1 error/);
+  assert.throws(() => legRecord({}, 1, 6), /no suites/);
+  assert.throws(() => legRecord(report(3), 7, 6), /Shard must be/);
+  const legs = (...sizes) => sizes.map((tests, index) => ({ shard: index + 1, of: sizes.length, tests }));
+  assert.equal(sumRecords(legs(580, 462, 1103, 1256, 979, 111), 6, 4491), 4491);
+  assert.equal(sumRecords(legs(124, 124, 216), 3, 464), 464);
+  assert.throws(() => sumRecords(legs(580, 462, 1103, 1256, 979, 111).slice(0, 5), 6, 4491), /Missing shard count\(s\): 6/);
+  assert.throws(() => sumRecords(legs(580, 462, 1103, 1256, 979, 111).filter(record => record.shard !== 3), 6, 4491), /Missing shard count\(s\): 3/);
+  assert.throws(() => sumRecords(legs(580, 462, 0, 1256, 979, 111), 6, 4491), /Malformed or empty shard count/);
+  assert.throws(() => sumRecords(legs(580, 462, 1103, 1256, 979, 111), 6, 4492), /expected exactly 4492/);
+  assert.throws(() => sumRecords(legs(580, 462, 1103, 1256, 979, 111), 6, 4490), /expected exactly 4490/);
+  assert.throws(() => sumRecords([...legs(124, 124, 216), { shard: 1, of: 3, tests: 5 }], 3, 469), /counted twice/);
+  assert.throws(() => sumRecords(legs(124, 124, 216), 6, 464), /Malformed or empty shard count/);
+  assert.throws(() => sumRecords([], 3, 464), /Missing shard count/);
+  assert.throws(() => sumRecords(legs(124, 124, 216), 3, 0), /positive integers/);
+});
+
 test('affected v34 external claims: a sharded step is held only when the job runs every leg 1..N and the token names the same N', () => {
   const launch = '.github/workflows/launch-qa.yml', file = 'e2e/world-lens.spec.ts', claim = v34ProductQa('1440');
   const edit = (from, to) => p => { const text = v34ReadHead(p); if (p !== launch) return text; const lf = text.replace(/\r\n/g, '\n'); assert.ok(lf.includes(from) && lf.split(from).length === 2, from); return lf.replace(from, to); };
