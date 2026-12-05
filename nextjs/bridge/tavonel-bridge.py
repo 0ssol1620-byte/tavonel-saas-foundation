@@ -72,6 +72,7 @@ if __name__ == "__main__":
 
 import argparse
 import collections
+import contextlib
 import csv
 import hashlib
 import fnmatch
@@ -1354,8 +1355,44 @@ def load_agent() -> Any:
     except BaseException:
         sys.modules.pop("tavonel_source_agent", None)
         raise
+    _guard_hostile_names(module)
     _AGENT = module
     return module
+
+
+def _escape_unencodable(name: str) -> str | None:
+    """None when the name encodes as UTF-8; otherwise the name with each lone surrogate spelled as a backslash-u escape."""
+    try:
+        name.encode("utf-8")
+    except UnicodeEncodeError:
+        return "".join(f"\\u{ord(c):04x}" if 0xD800 <= ord(c) <= 0xDFFF else c for c in name)
+    return None
+
+
+def _guard_hostile_names(agent: Any) -> None:
+    """A file name that is not valid Unicode (invalid UTF-8 bytes on Linux, a lone surrogate on NTFS) reaches the agent as a lone surrogate,
+    and the agent's manifest hash and size accounting cannot encode it, so the whole scan raised. The pinned agent bytes stay untouched: the
+    listing it reads is wrapped so such a name arrives escaped and its metadata unreadable. The plan then holds an `inaccessible`
+    entry for it (never a file the bridge could open, never hashed, never sent) and says the scan is incomplete."""
+    original = agent._traversal_backend
+
+    class SafeNames:
+        def __init__(self, backend: Any) -> None:
+            self._backend = backend
+
+        def __getattr__(self, attribute: str) -> Any:
+            return getattr(self._backend, attribute)
+
+        @contextlib.contextmanager
+        def children(self, handle: int):
+            def unreadable() -> Any:
+                raise OSError("name is not valid Unicode")
+
+            with self._backend.children(handle) as listing:
+                yield (agent._Child(escaped, unreadable) if (escaped := _escape_unencodable(child.name)) is not None else child
+                       for child in listing)
+
+    agent._traversal_backend = lambda: SafeNames(original())
 
 
 # --------------------------------------------------------------------------- bridge-lite modules (digest-pinned by this file)

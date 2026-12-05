@@ -523,7 +523,7 @@ class LockTests(CancelBase):
         plan_id = self.approved_plan()
         beats = []
         original = self.t.Lock.beat
-        with mock.patch.object(self.t.Lock, "beat", lambda lock: (beats.append(1), original(lock))[1]), mock.patch.object(self.t, "BEAT_SECONDS", 0):
+        with mock.patch.object(self.t.Lock, "beat", lambda lock: (beats.append(1), original(lock))[1]), mock.patch.object(self.t, "BEAT_SECONDS", -1):  # transfer.py beats when elapsed > BEAT_SECONDS; with 0 a coarse clock (Windows 3.12) reads elapsed == 0 and never beats
             self.run_ingest(plan_id)
         self.assertGreaterEqual(len(beats), 3)
 
