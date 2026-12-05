@@ -12,6 +12,7 @@ import sys
 import threading
 import time
 import unittest
+import zipfile
 from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
@@ -66,7 +67,7 @@ class CancelTests(CancelBase):
         self.assertEqual(self.journal(plan_id)["state"], "cancelled")  # not overwritten by `done`
         self.assertEqual(len(self.fake.puts), 1)
         self.assertEqual(self.fake.capabilities, 1)
-        self.assertIn("2 file(s) were not sent", shown[0])
+        self.assertIn("Cancelling: a file is being sent right now", shown[0])  # the run is still alive when the person's command looks
         self.assertIn("1 file(s) of this plan were already sent and stay sent", shown[0])
         self.assertIn(self.q.SENTENCES["ROUTE_CONSENT.cloud.delete"], shown[0])
         self.assertTrue(any(name in shown[0] for name in ("a/Salary-Plan-2026.docx", "b/Board-Minutes.pdf", "b/Site-Photo.png")))
@@ -75,8 +76,7 @@ class CancelTests(CancelBase):
     def test_cancel_during_a_file_aborts_the_upload_and_gives_the_hold_back(self):
         plan_id = self.approved_plan()
         self.fake.on_capability = lambda n: self.t.cancel(plan_id) if n == 1 else None  # the cancel arrives while the first file is being asked for
-        with mock.patch.object(self.t.Watch, "INTERVAL", 0):
-            result = self.run_ingest(plan_id)
+        result = self.run_ingest(plan_id)  # the default check: no time throttle to hide behind
         self.assertEqual((result["state"], result["uploaded"]), ("cancelled", 0))
         self.assertEqual(self.fake.capabilities, 1)  # the second file was never asked for
         self.assertEqual(len(self.fake.released), 1)  # the first file's hold was released
@@ -87,18 +87,18 @@ class CancelTests(CancelBase):
     def test_the_reader_checks_between_chunks(self):
         plan_id = self.approved_plan()
         big = self.tmp / "big.bin"
-        big.write_bytes(b"x" * 100_000)
+        big.write_bytes(b"x" * 600_000)
         lock = mock.Mock()
         watch = self.t.Watch(plan_id, lock)
-        watch.INTERVAL = 0
         path = self.t.WatchedPath(big)
         path.watch = watch
         with path.open("rb") as handle:
             self.assertEqual(len(handle.read(8192)), 8192)
+            self.assertEqual(len(handle.read()), self.t.CHUNK_BYTES)  # a read for everything is one chunk
             self.t.cancel(plan_id)
             with self.assertRaises(self.t.Cancelled):
-                handle.read(8192)
-        self.assertTrue(lock.beat.called)  # every check keeps the lock alive
+                handle.read(8192)  # the very next read, however soon after the cancel returned
+        self.assertTrue(lock.beat.called)
 
     def test_cancel_after_completion_is_a_no_op_with_its_own_message(self):
         plan_id = self.approved_plan()
@@ -156,6 +156,85 @@ class CancelTests(CancelBase):
         self.assertEqual(self.journal(plan_id)["state"], "cancelled")
 
 
+class BoundTests(CancelBase):
+    """The default check, no test-only interval: after `cancel` returns, no further chunk of the file in flight is read, and none is started."""
+
+    def big_plan(self):
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(io.BytesIO(T.make_docx("Quarterly plan for the Seoul office")), "r") as source, zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as target:
+            for member in source.infolist():
+                target.writestr(member, source.read(member.filename))
+            target.writestr(zipfile.ZipInfo("word/media/scan.bin"), os.urandom(4_700_000), zipfile.ZIP_STORED)  # a large part that does not compress
+        self.put("big.docx", buffer.getvalue())
+        plan_id = self.plan()
+        self.approve(plan_id)
+        return plan_id
+
+    def test_cancel_in_the_middle_of_a_large_body_stops_within_one_chunk(self):
+        plan_id = self.big_plan()
+        seen = {"at_cancel": None}
+        original = self.t._WatchedFile.read
+
+        reads, per_handle = [], {}
+
+        def tracking(handle, size=-1):
+            data = original(handle, size)
+            reads.append(len(data))
+            per_handle[id(handle)] = per_handle.get(id(handle), 0) + len(data)
+            if per_handle[id(handle)] >= 1_500_000 and seen["at_cancel"] is None:
+                seen["at_cancel"] = (id(handle), per_handle[id(handle)])
+                self.t.cancel(plan_id)  # the person's second terminal, mid body
+            return data
+        with mock.patch.object(self.t._WatchedFile, "read", tracking):
+            result = self.run_ingest(plan_id)
+        self.assertIsNotNone(seen["at_cancel"])
+        self.assertEqual(result["state"], "cancelled")
+        self.assertEqual(per_handle[seen["at_cancel"][0]], seen["at_cancel"][1])  # the very next read raised: not one more byte left the disk
+        self.assertLessEqual(max(reads), self.t.CHUNK_BYTES)
+        self.assertEqual(len(self.fake.released), 1)
+        for _ in range(60):
+            if self.fake.puts:
+                break
+            time.sleep(0.05)
+        for body in self.fake.puts.values():
+            self.assertLess(len(body), 4_700_000)  # the server never got the whole file
+        self.assertFalse([r for r in self.fake.requests if r[1].endswith("/confirm") and r[3].get("documentId") in self.fake.released])
+
+    def test_cancel_right_before_the_put_sends_no_byte(self):
+        plan_id = self.big_plan()
+        forced, original = [], self.t.Watch.check
+
+        def check(watch, force=False):
+            if force:
+                forced.append(1)
+                if len(forced) == 3:  # the loop's, the one before the capability request, and this one: right before the PUT
+                    self.t.cancel(plan_id)
+            return original(watch, force)
+        with mock.patch.object(self.t.Watch, "check", check):
+            result = self.run_ingest(plan_id)
+        self.assertEqual((result["state"], result["uploaded"]), ("cancelled", 0))
+        self.assertFalse([r for r in self.fake.requests if r[0] == "PUT"])
+        self.assertEqual(len(self.fake.released), 1)
+        self.assertEqual(self.fake.capabilities, 1)
+
+    def test_cancel_during_the_capability_request_sends_no_byte(self):
+        plan_id = self.big_plan()
+        self.fake.on_capability = lambda n: self.t.cancel(plan_id) if n == 1 else None
+        result = self.run_ingest(plan_id)
+        self.assertEqual((result["state"], result["uploaded"]), ("cancelled", 0))
+        self.assertFalse([r for r in self.fake.requests if r[0] == "PUT"])
+        self.assertEqual(len(self.fake.released), 1)
+
+    def test_cancel_after_the_last_byte_keeps_that_file_and_starts_no_other(self):
+        plan_id = self.big_plan()
+        self.fake.on_put_done = lambda: self.t.cancel(plan_id)  # its bytes are all there; only the confirm is left
+        result = self.run_ingest(plan_id)
+        self.assertEqual((result["state"], result["uploaded"]), ("cancelled", 1))
+        self.assertEqual(self.fake.capabilities, 1)
+        self.assertEqual(len([r for r in self.fake.requests if r[1].endswith("/confirm")]), 1)
+        self.assertEqual(len(self.t.sent_keys(plan_id)), 1)
+
+
 class LockTests(CancelBase):
     def lock_file(self, plan_id, content, age=0.0):
         path = self.t._file(plan_id, "lock")
@@ -205,13 +284,112 @@ class LockTests(CancelBase):
         self.lock_file(plan_id, "", age=120)
         self.assertEqual(self.run_ingest(plan_id)["state"], "done")
 
+    def test_a_takeover_that_judged_an_old_lock_never_removes_a_newer_one(self):
+        plan_id = self.approved_plan()
+        self.lock_file(plan_id, json.dumps({"pid": self.dead_pid(), "nonce": "old"}))
+        slow = self.t.Lock(plan_id)
+        stale, judged = slow._judge()
+        self.assertTrue(stale)
+        fast = self.t.Lock(plan_id)
+        fast.__enter__()  # another run took the dead lock over and now holds a live one
+        try:
+            self.assertFalse(slow._take(judged))  # the slow contender looks again under the marker and finds a different lock
+            self.assertEqual(json.loads(self.t._file(plan_id, "lock").read_text())["nonce"], fast.nonce)
+            with self.assertRaises(bridge.BridgeError):
+                self.t.Lock(plan_id).__enter__()
+        finally:
+            fast.__exit__()
+        self.assertFalse(self.t._file(plan_id, "lock").exists())
+
+    def test_an_owner_never_removes_a_lock_that_is_not_its_own(self):
+        plan_id = self.approved_plan()
+        first = self.t.Lock(plan_id)
+        first.__enter__()
+        self.t._file(plan_id, "lock").write_text(json.dumps({"pid": os.getpid(), "nonce": "someone-else"}))
+        first.__exit__()
+        self.assertTrue(self.t._file(plan_id, "lock").exists())
+
+    def test_two_contenders_for_a_dead_lock_never_both_hold_it(self):
+        plan_id = self.approved_plan()
+        for round_ in range(40):
+            self.lock_file(plan_id, json.dumps({"pid": self.dead_pid() if round_ == 0 else 0x7ffffff0, "nonce": f"dead-{round_}"}))
+            holders, barrier = [], threading.Barrier(4)
+
+            def contend():
+                lock = self.t.Lock(plan_id)
+                barrier.wait()
+                try:
+                    lock.__enter__()
+                except bridge.BridgeError:
+                    return
+                holders.append(lock)
+            threads = [threading.Thread(target=contend) for _ in range(4)]
+            [t.start() for t in threads]
+            [t.join() for t in threads]
+            self.assertEqual(len(holders), 1, round_)
+            holders[0].__exit__()
+
     def test_a_run_keeps_its_lock_alive(self):
         plan_id = self.approved_plan()
         beats = []
         original = self.t.Lock.beat
-        with mock.patch.object(self.t.Lock, "beat", lambda lock: (beats.append(1), original(lock))[1]):
+        with mock.patch.object(self.t.Lock, "beat", lambda lock: (beats.append(1), original(lock))[1]), mock.patch.object(self.t, "BEAT_SECONDS", 0):
             self.run_ingest(plan_id)
         self.assertGreaterEqual(len(beats), 3)
+
+
+class FileRaceTests(CancelBase):
+    def test_a_reader_and_a_writer_on_the_same_record_never_raise(self):
+        plan_id = self.approved_plan()
+        errors, stop, reads = [], threading.Event(), [0]
+
+        def writer():
+            n = 0
+            while not stop.is_set():
+                n += 1
+                try:
+                    self.t.update_journal(plan_id, {"pausedFor": f"x{n}"})
+                except Exception as error:  # noqa: BLE001
+                    errors.append(repr(error))
+                time.sleep(0.0005)
+
+        def reader():
+            while not stop.is_set():
+                try:
+                    self.assertIsNotNone(self.t.read_record(plan_id, "journal", self.t.JOURNAL_SCHEMA))
+                    reads[0] += 1
+                except Exception as error:  # noqa: BLE001
+                    errors.append(repr(error))
+                time.sleep(0.0002)
+        threads = [threading.Thread(target=writer)] + [threading.Thread(target=reader) for _ in range(2)]
+        [t.start() for t in threads]
+        time.sleep(2.0)
+        stop.set()
+        [t.join() for t in threads]
+        self.assertEqual(errors, [])
+        self.assertGreater(reads[0], 100)
+
+    def test_cancel_survives_a_replace_that_is_refused_a_few_times(self):
+        plan_id = self.approved_plan()
+        real, refusals = os.replace, [3]
+
+        def flaky(src, dst):
+            if refusals[0] and str(dst).endswith(".journal.json"):
+                refusals[0] -= 1
+                raise PermissionError(5, "Access is denied")
+            return real(src, dst)
+        with mock.patch("os.replace", flaky):
+            self.assertEqual(self.t.cancel(plan_id)["result"], "cancelled")
+        self.assertEqual(refusals[0], 0)
+        self.assertEqual(self.journal(plan_id)["state"], "cancelled")
+
+    def test_a_replace_that_never_succeeds_is_a_refusal_not_a_traceback(self):
+        plan_id = self.approved_plan()
+        with mock.patch("os.replace", side_effect=PermissionError(5, "Access is denied")):
+            with self.assertRaises(bridge.BridgeError) as caught:
+                self.t.cancel(plan_id)
+        self.assertEqual(caught.exception.code, "UNAVAILABLE")
+        self.assertEqual(self.journal(plan_id)["state"], "approved")  # and nothing was claimed
 
 
 class ApprovalScreenTests(CancelBase):
@@ -228,6 +406,23 @@ class ApprovalScreenTests(CancelBase):
         self.assertIn(self.q.APPROVAL_NOTE, text)
         for secret in ("Salary", "Board-Minutes", "Site-Photo"):
             self.assertNotIn(secret, text)  # real names are not on the screen either
+
+    def test_a_ceiling_below_the_quote_shows_exactly_what_is_covered_and_what_is_left_out(self):
+        plan_id = self.plan()
+        record = self.t.build(plan_id, "smaller_first", self.base)
+        smallest = min(record["files"], key=lambda f: f["bytes"])
+        say = []
+        self.t.approve(plan_id, "smaller_first", self.smart(str(smallest["maximumCredits"])), say.append, self.base)
+        text = "\n".join(say)
+        exact = text[text.index("If you approve, exactly this is sent:"):]
+        self.assertIn("Files: 1\n", exact + "\n")
+        self.assertIn(f"Total size: {smallest['bytes']:,} bytes", exact)
+        self.assertIn(f"Files by type: {smallest['suffix']} 1", exact)
+        self.assertIn("Left out of this approval: 2 quoted file(s) above your credit ceiling.", exact)
+        self.assertIn(self.q.LEFT_OUT_WHY["held_back"], exact)  # why the files that were never quoted are not in it
+        self.assertIn(self.q.LEFT_OUT_WHY["local_only_route"], exact)
+        self.assertIn("Quoted (every file that could go, before your credit ceiling):", text)
+        self.assertNotIn("USD", exact)  # a dollar figure per subset is not derivable from the quote, so none is shown
 
     def test_the_note_is_not_a_consent_sentence_and_claims_no_more_than_the_bridge_does(self):
         self.assertNotIn(self.q.APPROVAL_NOTE, self.q.SENTENCES.values())
@@ -247,6 +442,15 @@ class ProxyTests(CancelBase):
             for name in self.t.PROXY_VARIABLES:
                 os.environ.pop(name, None)
             self.assertIsNotNone(self.t.client(agent, "https://tavonel.com"))
+
+    def test_every_spelling_of_the_variable_is_seen_as_a_case_sensitive_environment_would_hold_it(self):
+        agent = bridge.load_agent()
+        for name in ("Https_Proxy", "hTTp_PrOxY", "all_proxy", "ALL_PROXY", "https_proxy"):
+            with mock.patch.object(os, "environ", {name: "http://proxy.invalid:3128"}):  # a plain dict: names compare exactly, as on Linux
+                with self.assertRaises(bridge.BridgeError, msg=name):
+                    self.t.client(agent, "https://tavonel.com")
+        with mock.patch.object(os, "environ", {"Https_Proxy": ""}):
+            self.assertIsNotNone(self.t.client(agent, "https://tavonel.com"))  # set but empty is no proxy
 
     def test_the_refusal_names_the_variables_and_a_fix(self):
         text, fix = bridge.CODE_INFO["PROXY_NOT_SUPPORTED"]
@@ -276,7 +480,10 @@ class PathTests(CancelBase):
             "a/report.docx.": "path_trailing_dot_or_space", "a/report.docx ": "path_trailing_dot_or_space", "a /x.docx": "path_trailing_dot_or_space",
             "\\\\server\\share\\x.docx": "path_not_relative", "//server/share/x.docx": "path_not_relative", "C:/Users/x.docx": "path_not_relative",
             "a/../../x.docx": "path_not_relative", "../x.docx": "path_not_relative", "a\\b.docx": "path_not_relative", "/etc/x.docx": "path_not_relative",
-            "a/what?.docx": "path_characters",
+            "a/what?.docx": "path_characters", "a/x\u009b31m.docx": "path_characters", "a/x\x7f.docx": "path_characters", "a/x\u202egpj.docx": "path_characters",
+            "a/x\u200b.docx": "path_characters", "a/x\u2028y.docx": "path_characters",
+            "COM\u00b9.docx": "path_device_name", "a/com\u00b2": "path_device_name", "LPT\u00b3.pdf": "path_device_name", "CONIN$": "path_device_name",
+            "a/conout$.txt": "path_device_name",
         }
         for number, path in enumerate(cases, start=1):
             self.forge(path, number)
@@ -297,7 +504,8 @@ class PathTests(CancelBase):
             result = self.call("quote_plan", planId=self._plan_id)
         self.assertTrue(result["ok"], result)
         self.assertEqual(result["leftOut"].get("path_stream_name"), 1)
-        self.assertEqual(result["leftOutWhy"], {"path_stream_name": self.q.LEFT_OUT_WHY["path_stream_name"]})
+        self.assertEqual(result["leftOutWhy"]["path_stream_name"], self.q.LEFT_OUT_WHY["path_stream_name"])
+        self.assertTrue(set(result["leftOutWhy"]) <= set(result["leftOut"]))
 
     def test_odd_paths_are_never_sent_even_when_everything_else_is_approved(self):
         for number, path in enumerate(("notes.md:stream", "CON", "a/SALARY~1.DOC", "a/report.docx.", "//server/share/x.docx"), start=1):
@@ -332,6 +540,28 @@ class PathTests(CancelBase):
     def test_a_plain_name_with_a_tilde_or_a_dot_inside_is_still_sent(self):
         for ok in ("a/notes~final.docx", "a/v1.2.final.docx", "a/confidential console.docx", "한글/보고서.docx"):
             self.assertIsNone(self.q.path_problem(ok), ok)
+
+
+class TerminalTests(CancelBase):
+    def test_nothing_that_moves_the_cursor_or_flips_the_text_reaches_the_screen(self):
+        evil = "a\x1b[31mred\x9b2J\x7f\u202egpj.exe\u2066\u200b\u2028\u2029\x00\ud800 ok 한글.docx"
+        clean = bridge.terminal_safe(evil)
+        for ch in clean:
+            self.assertTrue(ch == "?" or ch.isprintable(), repr(ch))
+        self.assertIn("한글.docx", clean)
+        self.assertNotIn("\x1b", clean)
+
+    def test_cancel_prints_sent_names_through_it(self):
+        plan_id = self.approved_plan()
+        self.run_ingest(plan_id)
+        evil = ["x\x1b[2Jy.docx", "fdp\u202e.exe", "c1\x9b.txt"]
+        out = io.StringIO()
+        with mock.patch.object(self.t, "sent_names", lambda p: evil), redirect_stdout(out):
+            bridge.main(["cancel", plan_id])
+        text = out.getvalue()
+        for bad in ("\x1b", "\u202e", "\x9b"):
+            self.assertNotIn(bad, text)
+        self.assertIn("x?[2Jy.docx", text)
 
 
 if __name__ == "__main__":

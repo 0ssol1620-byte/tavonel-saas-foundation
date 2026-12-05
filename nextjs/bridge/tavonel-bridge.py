@@ -1362,7 +1362,7 @@ def load_agent() -> Any:
 
 # sha256 of quote.py and transfer.py beside this file. This file is the root of trust for them (CN-INT-0 pins this file in
 # channel.json); an edit to either module is not loaded until the pin below is updated, and tests fail until it is.
-MODULE_PINS = {"quote.py": "sha256:d3fe9c916eebf8d6d98f0e5cdf458c53b46d83183663dddf8a596700b8d01bc3", "transfer.py": "sha256:55b89a70fa8bc50ab6628aefe7d4f0cfa8bea1008d6ec3ec4e03deb64c699f1c"}
+MODULE_PINS = {"quote.py": "sha256:3cababf615581646f9005146c2579b50365cacc66449556b1c67ead4271bb5bb", "transfer.py": "sha256:5b23e8eec1852e11fb8863948c0c64930bb4419a906289fd959ad8e2be8d4896"}
 _LITE: tuple[Any, Any] | None = None
 
 
@@ -2457,28 +2457,44 @@ def report(plan_id: str) -> int:
     return 0
 
 
+def terminal_safe(text: str) -> str:
+    """Text for a terminal: any control, format (bidi overrides and isolates, zero-width), line or paragraph separator, surrogate or unassigned
+    character becomes '?', so a file name cannot move the cursor, recolour the screen or display itself reversed."""
+    return "".join("?" if unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp", "Cs", "Co", "Cn") else c for c in text)
+
+
+def shown(*parts: Any) -> None:
+    print(*(terminal_safe(str(part)) for part in parts))
+
+
 def cancel_command(plan_id: str) -> int:
     """Says only what the journal on disk says after the cancel: what was already sent stays sent, and how to have it deleted."""
     q, t = load_lite()
     outcome = t.cancel(plan_id)
-    result, sent = outcome["result"], outcome.get("uploaded", 0)
+    result = outcome["result"]
     if result == "no_approval":
-        print("There is no approval for this plan, so there is nothing to cancel.")
+        shown("There is no approval for this plan, so there is nothing to cancel.")
         return 0
     if result == "already_cancelled":
-        print("This approval was already cancelled.")
+        shown("This approval was already cancelled.")
     elif result == "cancelled":
-        print(f"Cancelled. {outcome['notSentYet']} file(s) were not sent and stay on this computer. A file being sent at this moment is stopped before it completes.")
+        stopped = not outcome["running"] or t.wait_runner(plan_id, 5.0)
+        left = (t.status(plan_id)["transfer"] or outcome)["notSentYet"]
+        if stopped:
+            shown(f"Cancelled. {left} file(s) were not sent and stay on this computer.")
+        else:
+            shown(f"Cancelling: a file is being sent right now. It stops within one chunk (at most {t.CHUNK_BYTES // 1024} KiB more) if its upload has not finished, "
+                  "and no further file is started. A file whose bytes were all sent before the cancel is kept. Run this command again to see the final list.")
     elif result == "already_done":
-        print("Nothing to cancel: every covered file was already sent.")
+        shown("Nothing to cancel: every covered file was already sent.")
     else:
-        print("Nothing to cancel: this approval had already ended (" + str(outcome["state"]) + ").")
+        shown("Nothing to cancel: this approval had already ended (" + str(outcome["state"]) + ").")
     names = t.sent_names(plan_id)
     if names:
-        print(f"{len(names)} file(s) of this plan were already sent and stay sent:")
+        shown(f"{len(names)} file(s) of this plan were already sent and stay sent:")
         for name in names:
-            print("  " + name)
-        print(q.SENTENCES["ROUTE_CONSENT.cloud.delete"])
+            shown("  " + name)
+        shown(q.SENTENCES["ROUTE_CONSENT.cloud.delete"])
     return 0
 
 
@@ -2519,30 +2535,30 @@ def main(argv: list[str] | None = None) -> int:
     args = cli.parse_args(argv)
     try:
         if args.command == "version":
-            print(f"tavonel-bridge {BRIDGE_VERSION}")
+            shown(f"tavonel-bridge {BRIDGE_VERSION}")
             return 0
         if args.command == "sync":
-            print("Not available in this version: sync arrives with a later release.")
+            shown("Not available in this version: sync arrives with a later release.")
             return 2
         if args.command in ("login", "approve") and not (sys.stdin.isatty() and sys.stdout.isatty()):
             raise BridgeError("TERMINAL_REQUIRED")  # a tool or a pipe cannot type for the person
         if args.command == "login":
-            print("Saved in: " + load_lite()[1].login())
+            shown("Saved in: " + load_lite()[1].login())
             return 0
         if args.command == "logout":
             load_lite()[1].logout()
-            print("The API key was removed from this computer.")
+            shown("The API key was removed from this computer.")
             return 0
         if args.command == "cancel":
             return cancel_command(args.plan_id)
         if args.command == "approve":
-            approval = load_lite()[1].approve(args.plan_id, args.order, input, print)
-            print(f"Approved: {len(approval['covered'])} files, up to {approval['coveredMaximumCredits']:,} credits. Ask the assistant to run run_ingest.")
+            approval = load_lite()[1].approve(args.plan_id, args.order, input, shown)
+            shown(f"Approved: {len(approval['covered'])} files, up to {approval['coveredMaximumCredits']:,} credits. Ask the assistant to run run_ingest.")
             return 0
         if args.command == "doctor":
             checks = doctor_checks()
             for row in checks:
-                print(("PASS " if row["ok"] else "FAIL ") + row["check"] + ("" if row["ok"] else "  -> " + row["fix"]))
+                shown(("PASS " if row["ok"] else "FAIL ") + row["check"] + ("" if row["ok"] else "  -> " + row["fix"]))
             return 0 if all(r["ok"] for r in checks) else 1
         if args.command == "serve":
             return serve()
@@ -2556,30 +2572,30 @@ def main(argv: list[str] | None = None) -> int:
             if args.read_content:
                 current["readContentLocal"] = args.read_content == "on"
             if widens(before, current) and not confirm_in_terminal("allow"):
-                print(CONFIRM_REFUSAL)
+                shown(CONFIRM_REFUSAL)
                 return 1
             if current != before:
                 _write_private(state_dir() / "settings.json", current)
-            print(json.dumps(current, sort_keys=True))
+            shown(json.dumps(current, sort_keys=True))
             return 0
         if args.command == "add-root":
             if not confirm_in_terminal("yes"):
-                print(CONFIRM_REFUSAL)
+                shown(CONFIRM_REFUSAL)
                 return 1
             try:
                 root = add_root(args.path)
             except ValueError as error:
-                print(ROOT_REFUSALS.get(str(error), ROOT_REFUSALS["unsupported_or_refused_root"]))
+                shown(ROOT_REFUSALS.get(str(error), ROOT_REFUSALS["unsupported_or_refused_root"]))
                 return 1
-            print(f"Added {root['alias']} ({root['rootId']}). Nothing was read.")
+            shown(f"Added {root['alias']} ({root['rootId']}). Nothing was read.")
             return 0
         if args.command == "report":
             return report(args.plan_id)
         if args.command == "call":
-            print(json.dumps(call_tool(args.tool, json.loads(args.arguments)), ensure_ascii=False))
+            shown(json.dumps(call_tool(args.tool, json.loads(args.arguments)), ensure_ascii=False))
             return 0
     except BridgeError as error:
-        print(f"{error.code}: {CODE_INFO[error.code][0]} {CODE_INFO[error.code][1]}")
+        shown(f"{error.code}: {CODE_INFO[error.code][0]} {CODE_INFO[error.code][1]}")
         return 3
     return 0
 

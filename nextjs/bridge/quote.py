@@ -23,6 +23,7 @@ Status IMPLEMENTED_NOT_PROVEN. Authored by Claude Sonnet 5.5 under the 2026-11-3
 from __future__ import annotations
 
 import re
+import unicodedata
 from typing import Any
 
 SCHEMA_QUOTE = "tavonel.bridge-quote.v1"
@@ -85,7 +86,8 @@ def route_of(item: dict[str, Any], settings: dict[str, Any]) -> str:
     return B.effective_route(item, settings["routePolicy"])[0]
 
 
-DEVICE_NAMES = frozenset({"CON", "PRN", "AUX", "NUL", *(f"COM{n}" for n in range(1, 10)), *(f"LPT{n}" for n in range(1, 10))})
+DEVICE_NAMES = frozenset({"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$", *(f"COM{n}" for n in range(1, 10)), *(f"LPT{n}" for n in range(1, 10)),
+                          "COM\u00b9", "COM\u00b2", "COM\u00b3", "LPT\u00b9", "LPT\u00b2", "LPT\u00b3"})
 SHORT_NAME = re.compile(r"^[^.~]{1,8}~[0-9]+(\.[^.]{0,3})?$")
 # Why a file is left out of a quote, in the words the person reads (the keys are what quote_plan returns under leftOut).
 LEFT_OUT_WHY = {
@@ -95,6 +97,13 @@ LEFT_OUT_WHY = {
     "path_device_name": "The name is a reserved Windows device name (CON, NUL, COM1 and similar).",
     "path_short_name": "The name looks like a Windows short (8.3) name, which can stand for a different, longer name.",
     "path_characters": "The name contains a character that cannot be part of a file name on every system.",
+    "held_back": "Held back on this computer: it looks like it holds a credential or could not be read safely.",
+    "not_selected": "It is not selected in the plan, so it is not part of this approval.",
+    "local_only_route": "Its route is local only, so it stays on this computer.",
+    "type_not_accepted": "TAVONEL does not accept this type of file in an upload.",
+    "not_classified": "It has not been classified yet, so nothing is known about it that could be sent.",
+    "size_not_accepted": "It is empty or larger than the 5 MiB a single file may be.",
+    "already_sent": "It was already sent earlier and is not sent again.",
     "case_duplicate": "Another file in this plan has the same name apart from upper and lower case, so it is not clear which one is meant. Rename one.",
 }
 
@@ -115,7 +124,7 @@ def path_problem(path: Any) -> str | None:
             return "path_device_name"
         if SHORT_NAME.match(part):
             return "path_short_name"
-        if any(ord(c) < 32 or c in '*?"<>|' for c in part):
+        if any(unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp") or c in '*?"<>|' for c in part):
             return "path_characters"
     return None
 
@@ -236,18 +245,24 @@ def consent_sentences(routes: list[str]) -> list[str]:
     return [SENTENCES[k] for k in keys]
 
 
-def figures(record: dict[str, Any]) -> list[tuple[str, str]]:
+def figures(record: dict[str, Any], subset: list[dict[str, Any]] | None = None) -> list[tuple[str, str]]:
+    """The quote's figures; with `subset`, the figures of exactly those files (what a ceiling covers), summed from their own rows."""
+    files = record["files"] if subset is None else subset
     t = record["totals"]
-    unknown = sum(1 for f in record["files"] if f["pageBasis"] == "unknown")
+    if subset is not None:
+        t = {"files": len(files), "maximumPages": sum(f["approvedMaxPages"] for f in files), "reservedCredits": sum(f["reservedCredits"] for f in files),
+             "maximumCredits": sum(f["maximumCredits"] for f in files), "estimatedUsd": None, "maximumUsd": None}
+    unknown = sum(1 for f in files if f["pageBasis"] == "unknown")
     kinds: dict[str, int] = {}
-    for f in record["files"]:
+    for f in files:
         kinds[f.get("suffix") or "other"] = kinds.get(f.get("suffix") or "other", 0) + 1
     rows = [("Files", _fig(t["files"])), ("Files by type", ", ".join(f"{k} {v}" for k, v in sorted(kinds.items())) or "-"),
-            ("Total size", f"{sum(f['bytes'] for f in record['files']):,} bytes"), ("Pages (up to)", _fig(t["maximumPages"])),
-            ("Most pages counted for one file", _fig(max((f["approvedMaxPages"] for f in record["files"]), default=None))), ("Credits reserved", _fig(t["reservedCredits"])),
-            ("Credits (up to)", _fig(t["maximumCredits"])), ("USD estimate", _fig(t["estimatedUsd"])), ("USD (up to)", _fig(t["maximumUsd"])),
-            ("Files quoted at their maximum", _fig(unknown))]
-    return rows
+            ("Total size", f"{sum(f['bytes'] for f in files):,} bytes"), ("Pages (up to)", _fig(t["maximumPages"])),
+            ("Most pages counted for one file", _fig(max((f["approvedMaxPages"] for f in files), default=None))), ("Credits reserved", _fig(t["reservedCredits"])),
+            ("Credits (up to)", _fig(t["maximumCredits"]))]
+    if subset is None:
+        rows += [("USD estimate", _fig(t["estimatedUsd"])), ("USD (up to)", _fig(t["maximumUsd"]))]
+    return rows + [("Files quoted at their maximum", _fig(unknown))]
 
 
 def parse_ceiling(text: str) -> int:

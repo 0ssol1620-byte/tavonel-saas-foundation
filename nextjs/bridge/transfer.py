@@ -35,7 +35,9 @@ CRED_TARGET = "TAVONEL Bridge API key"
 SERVER_CODE = re.compile(r"\(([A-Z0-9_]{3,80})\)")
 ATTEMPT_PREFIX = "att_"
 LOCK_STALE_SECONDS = 900  # a lock whose process still exists but has not beaten for this long is not trusted (a reused pid)
-PROXY_VARIABLES = ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy")
+PROXY_VARIABLES = frozenset({"https_proxy", "http_proxy", "all_proxy"})  # compared in lower case against every environment name
+CHUNK_BYTES = 256 * 1024  # the most the upload reader hands over per read, so a cancel is seen within one chunk (the HTTP client asks for 8 KiB)
+BEAT_SECONDS = 5.0
 TIMEOUT_SECONDS = 30.0
 JOURNAL_SCHEMA = "tavonel.bridge-journal.v1"
 SENT_SCHEMA = "tavonel.bridge-sent.v1"
@@ -182,7 +184,7 @@ def client(agent: Any, base_url: str | None = None) -> Any:
     key = read_key()
     if key is None or not KEY_PATTERN.match(key):
         raise Q.Refused("NOT_LOGGED_IN")
-    if (base_url or agent.DEFAULT_BASE_URL).startswith("https://") and any(os.environ.get(name) for name in PROXY_VARIABLES):
+    if (base_url or agent.DEFAULT_BASE_URL).startswith("https://") and any(name.lower() in PROXY_VARIABLES and value for name, value in os.environ.items()):
         raise Q.Refused("PROXY_NOT_SUPPORTED")  # the key and the files go only where the person pointed the Bridge, not through a proxy set in the environment
     return agent.FoundationClient(base_url or agent.DEFAULT_BASE_URL, key, TIMEOUT_SECONDS)
 
@@ -217,13 +219,32 @@ def _file(plan_id: str, kind: str) -> Path:
     return _dir() / f"{plan_id}.{kind}.json"
 
 
+def _retry(operation: Callable[[], Any]) -> Any:
+    """Windows refuses a read or a replace while the other side has the file open for a moment: wait a few milliseconds, a bounded number of times."""
+    for attempt in range(60):
+        try:
+            return operation()
+        except PermissionError:
+            time.sleep(min(0.002 * (attempt + 1), 0.02))
+    raise Q.Refused("UNAVAILABLE")
+
+
 def read_record(plan_id: str, kind: str, schema: str) -> dict[str, Any] | None:
-    value = B._read_json(_file(plan_id, kind), None)
+    path = _file(plan_id, kind)
+
+    def load() -> Any:
+        try:
+            return json.loads(path.read_text(encoding="utf-8"))
+        except PermissionError:
+            raise
+        except (OSError, ValueError):
+            return None
+    value = _retry(load)
     return value if isinstance(value, dict) and value.get("schema") == schema and value.get("planId") == plan_id else None
 
 
 def write_record(plan_id: str, kind: str, value: dict[str, Any]) -> None:
-    B._write_private(_file(plan_id, kind), value)
+    _retry(lambda: B._write_private(_file(plan_id, kind), value))
 
 
 def sent_keys(plan_id: str) -> dict[str, str]:
@@ -271,10 +292,11 @@ def _create_exclusive(path: Path) -> int | None:
 
 
 class Lock:
-    """One run per plan. The file names the process that holds it and is touched while it works, so a crash frees it at once."""
+    """One run per plan. The file names the process (and a nonce) that holds it and is touched while it works, so a crash frees it at once."""
 
     def __init__(self, plan_id: str) -> None:
         self.path = _file(plan_id, "lock")
+        self.nonce = B.secrets.token_hex(8)
 
     def beat(self) -> None:
         try:
@@ -282,15 +304,54 @@ class Lock:
         except OSError:
             pass
 
-    def _stale(self) -> bool | None:
+    @staticmethod
+    def holder(plan_id: str) -> int | None:
+        """The pid of a live run for this plan, or None."""
+        lock = Lock(plan_id)
+        stale, raw = lock._judge()
+        if stale is None or stale:
+            return None
+        pid = json.loads(raw).get("pid") if raw.startswith("{") else None
+        return pid if type(pid) is int else None
+
+    def _judge(self) -> tuple[bool | None, str]:
+        """(is it stale, the text judged). None when the lock went away while we looked. The text is the identity of what was judged."""
         try:
             age = time.time() - self.path.stat().st_mtime
-            pid = B._read_json(self.path, {}).get("pid")
+            raw = self.path.read_text(encoding="utf-8")
         except OSError:
-            return None  # it went away while we looked
+            return None, ""
+        try:
+            pid = json.loads(raw).get("pid")
+        except (ValueError, AttributeError):
+            pid = None
         if type(pid) is int:
-            return age > LOCK_STALE_SECONDS or not pid_alive(pid)
-        return age > 30  # created, but its owner never wrote a pid
+            return age > LOCK_STALE_SECONDS or not pid_alive(pid), raw
+        return age > 30, raw  # created, but its owner never wrote a pid
+
+    def _take(self, judged: str) -> bool:
+        """Remove the stale lock that was judged, and only that one. One contender at a time holds the takeover marker, and it looks again
+        under the marker: a lock that is no longer the judged text (another run took over meanwhile) is left alone."""
+        marker = self.path.with_name(self.path.name + ".takeover")
+        fd = _create_exclusive(marker)
+        if fd is None:
+            try:
+                if time.time() - marker.stat().st_mtime > 10:
+                    marker.unlink(missing_ok=True)  # its holder died inside a few milliseconds
+            except OSError:
+                pass
+            return False
+        os.close(fd)
+        try:
+            stale, raw = self._judge()
+            if stale is None:
+                return True  # already gone
+            if not stale or raw != judged:
+                return False
+            self.path.unlink(missing_ok=True)
+            return True
+        finally:
+            marker.unlink(missing_ok=True)
 
     def __enter__(self) -> "Lock":
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -298,21 +359,21 @@ class Lock:
             fd = _create_exclusive(self.path)
             if fd is not None:
                 with os.fdopen(fd, "w") as handle:
-                    handle.write(json.dumps({"pid": os.getpid()}))
+                    handle.write(json.dumps({"pid": os.getpid(), "nonce": self.nonce}))
                 return self
-            stale = self._stale()
-            if stale is False:
+            stale, raw = self._judge()
+            if stale is None:
+                continue
+            if not stale or not self._take(raw):
                 raise Q.Refused("UNAVAILABLE")
-            if stale:
-                taken = self.path.with_name(f"{self.path.name}.stale-{os.getpid()}")
-                try:
-                    os.replace(self.path, taken)  # only one contender wins the rename
-                    taken.unlink(missing_ok=True)
-                except OSError:
-                    pass
         raise Q.Refused("UNAVAILABLE")
 
     def __exit__(self, *_: object) -> None:
+        try:
+            if json.loads(self.path.read_text(encoding="utf-8")).get("nonce") != self.nonce:
+                return  # not ours any more: leave whoever holds it alone
+        except (OSError, ValueError, AttributeError):
+            pass
         self.path.unlink(missing_ok=True)
 
 
@@ -323,14 +384,14 @@ def journal_guard(plan_id: str) -> Any:
     path.parent.mkdir(parents=True, exist_ok=True)
     deadline = time.monotonic() + 5
     while _create_exclusive_close(path) is False:
+        if time.monotonic() > deadline:
+            raise Q.Refused("UNAVAILABLE")
         try:
             if time.time() - path.stat().st_mtime > 10:
                 path.unlink(missing_ok=True)  # a holder that died inside its few milliseconds
                 continue
         except OSError:
-            continue
-        if time.monotonic() > deadline:
-            raise Q.Refused("UNAVAILABLE")
+            pass
         time.sleep(0.01)
     try:
         yield
@@ -373,19 +434,27 @@ class Cancelled(Exception):
 
 
 class Watch:
-    """Looks for a cancel before each file, and while a file is read for upload; and keeps the lock alive."""
-    INTERVAL = 0.25
+    """Looks for a cancel, with no time throttle: `check()` costs one stat of the journal file and reads it only when it changed since the last look;
+    `check(True)` always reads it. It is called before each file, before the capability request, right before the PUT and before every read of
+    the file being sent. It also keeps the lock alive."""
 
     def __init__(self, plan_id: str, lock: Lock) -> None:
-        self.plan_id, self.lock, self.last = plan_id, lock, None
+        self.plan_id, self.lock, self.seen, self.beaten = plan_id, lock, None, 0.0
 
     def check(self, force: bool = False) -> None:
         now = time.monotonic()
-        if not force and self.last is not None and now - self.last < self.INTERVAL:
+        if now - self.beaten > BEAT_SECONDS:
+            self.beaten = now
+            self.lock.beat()
+        try:
+            stat = _file(self.plan_id, "journal").stat()
+            stamp: tuple[int, int] | None = (stat.st_mtime_ns, stat.st_size)
+        except OSError:
+            stamp = None
+        if not force and stamp is not None and stamp == self.seen:
             return
-        self.last = now
-        self.lock.beat()
         journal = read_record(self.plan_id, "journal", JOURNAL_SCHEMA)
+        self.seen = stamp
         if journal is not None and journal["state"] == "cancelled":
             raise Cancelled()
 
@@ -394,9 +463,9 @@ class _WatchedFile:
     def __init__(self, handle: Any, watch: Watch) -> None:
         self.handle, self.watch = handle, watch
 
-    def read(self, size: int = -1) -> bytes:
+    def read(self, size: int | None = -1) -> bytes:
         self.watch.check()
-        return self.handle.read(size)
+        return self.handle.read(CHUNK_BYTES if size is None or size < 0 else min(size, CHUNK_BYTES))
 
     def __enter__(self) -> "_WatchedFile":
         return self
@@ -462,6 +531,7 @@ def approve(plan_id: str, order: str, ask: Callable[[str], str], say: Callable[[
     for key in Q.QUOTE_SENTENCES:
         say(Q.SENTENCES[key])
     say("")
+    say("Quoted (every file that could go, before your credit ceiling):")
     for label, value in Q.figures(record):
         say(f"  {label}: {value}")
     say("")
@@ -485,7 +555,10 @@ def approve(plan_id: str, order: str, ask: Callable[[str], str], say: Callable[[
             say(sentence)
         for key in ("ROUTE_CONSENT.approve.sends", "ROUTE_CONSENT.approve.stays", "ROUTE_CONSENT.approve.stop"):
             say(Q.SENTENCES[key])
-        say(f"  Covered now: {len(covered):,} files, up to {sum(f['maximumCredits'] for f in covered):,} credits. Held: {len(held):,} files.")
+        say("If you approve, exactly this is sent:")
+        for label, value in Q.figures(record, covered):
+            say(f"  {label}: {value}")
+        say(f"Left out of this approval: {len(held):,} quoted file(s) above your credit ceiling." + "".join(f" {n:,} file(s) not quoted: {Q.LEFT_OUT_WHY[k]}" for k, n in record["leftOut"].items() if n and k in Q.LEFT_OUT_WHY and k != "already_sent"))
         if ask('Type "approve" to send the covered files: ').strip().lower() != "approve":
             raise Q.Refused("NOT_APPROVED")
     except (EOFError, KeyboardInterrupt):
@@ -518,8 +591,21 @@ def cancel(plan_id: str) -> dict[str, Any]:
             approval["consumed"] = True
             write_record(plan_id, "approval", approval)
         journal = read_record(plan_id, "journal", JOURNAL_SCHEMA) or journal
+    live = Lock.holder(plan_id)
     result = {"done": "already_done", "cancelled": "already_cancelled", "stopped": "already_ended", "needs_allowance": "already_ended"}.get(was, "cancelled")
-    return {"result": result, **counts(journal, approval)}
+    return {"result": result, "running": live is not None, **counts(journal, approval)}
+
+
+def wait_runner(plan_id: str, seconds: float) -> bool:
+    """After a cancel: whether the run that was live has ended. A run in this very process cannot be waited for."""
+    deadline = time.monotonic() + seconds
+    while True:
+        pid = Lock.holder(plan_id)
+        if pid is None:
+            return True
+        if pid == os.getpid() or time.monotonic() > deadline:
+            return False
+        time.sleep(0.05)
 
 
 def sent_names(plan_id: str) -> list[str]:
@@ -580,6 +666,7 @@ def upload_per_file(agent: Any, api: Any, path: Path, entry: dict[str, Any], sou
         api._exchange("POST", "/api/v1/uploads/release", {"documentId": document_id})
         raise agent.ReviewRequiredError("the hold is larger than the quote (INTAKE_PRICE_STALE)")
     try:
+        watch.check(True)  # after the capability reply, right before the first byte moves
         refused = api._put(path, upload_url, entry["mimeType"], size)
     except Cancelled:
         api._exchange("POST", "/api/v1/uploads/release", {"documentId": document_id})  # the file was not completed: its hold is given back
@@ -695,6 +782,7 @@ def run(plan_id: str, base_url: str | None = None, now: int | None = None) -> di
                     shown = {**entry, "originalFilename": display_name(item, entry["originalFilename"], bool(approval["namesShared"]))}
                     try:
                         if journal["mode"] == "approval":
+                            watch.check(True)
                             doc = api.upload(watched, {**shown, "documentId": held_rows[key]["documentId"], "approvedMaximumCredits": held_rows[key]["approvedMaximumCredits"]},
                                              {"attemptKey": approval["attemptKey"], "scopeDigest": approved["scopeDigest"], "pricingFingerprint": approved["pricingFingerprint"]})
                         else:

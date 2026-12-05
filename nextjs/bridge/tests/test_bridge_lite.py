@@ -59,6 +59,7 @@ class Fake:
         self.hold_credits = None  # override reservedCredits in a legacy capability
         self.drop_after_capability = False
         self.released = []
+        self.on_put_done = None  # called after a PUT body was received in full
         self.on_capability = None  # called with the 1-based count when a capability is asked for
 
     def per_file(self, entry):
@@ -105,6 +106,8 @@ def handler_for(fake, port_box):
             raw = self._body()
             fake.requests.append(("PUT", self.path, "authorization" in {k.lower() for k in self.headers}, raw))
             fake.puts[self.path.rsplit("/", 1)[1]] = raw
+            if fake.on_put_done:
+                fake.on_put_done()
             self.send_response(200)
             self.send_header("Content-Length", "0")
             self.end_headers()
