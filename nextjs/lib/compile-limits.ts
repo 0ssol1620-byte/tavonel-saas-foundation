@@ -103,11 +103,26 @@ export const PAGE_CEILING_ADJECTIVE = `${PROCESSING_CEILING.maxSourcePages}-page
 export const APPROVAL_FILE_COUNT_REFUSAL =
   `This approval supports at most ${CORPUS_MAX_DOCUMENTS} files. Reduce the selected set and review its new maximum.`;
 
+/** A file's size for the person, two decimals of the same MB the limit is stated in. */
+export function fileSizeLabel(bytes: number): string {
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+/**
+ * The size of a file that is over the byte ceiling. Two decimals say it when the excess is visible
+ * (6.00 MB); a file just over the line would round to the limit itself ("5.00 MB; up to 5 MB"), so
+ * there the exact bytes are stated against the exact limit.
+ */
+function oversizeLabel(bytes: number): string {
+  const label = fileSizeLabel(bytes);
+  if (Number.parseFloat(label) > PROCESSING_CEILING_MIB) return label;
+  return `${bytes.toLocaleString("en-US")} bytes, over the ${PROCESSING_CEILING.maxSourceBytes.toLocaleString("en-US")}-byte limit`;
+}
+
 /** A file past the per-file ceiling, before anything is uploaded. Says which limit it missed and what to do. */
 export function overPerFileCeilingSentence(name: string, size: { bytes: number; pages: number | null }): string {
-  const mb = (size.bytes / (1024 * 1024)).toFixed(1);
   const over: string[] = [];
-  if (size.bytes > PROCESSING_CEILING.maxSourceBytes) over.push(`${mb} MB`);
+  if (size.bytes > PROCESSING_CEILING.maxSourceBytes) over.push(oversizeLabel(size.bytes));
   if (size.pages !== null && size.pages > PROCESSING_CEILING.maxSourcePages) over.push(`${size.pages} pages`);
   return `${name} is too long for now (${over.join(" and ")}; each file can be up to ${PER_FILE_CEILING_PHRASE}). ` +
     "Split it into shorter files first, or use another route.";
