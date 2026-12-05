@@ -3740,6 +3740,12 @@ export const AFFECTED_GROUPS = Object.freeze([
   // Connect bridge local engine (WO-CN-03): the one Python file and its Python suite. No Vitest, browser, database, worker or build lane;
   // the suite is stdlib unittest (py -3.13 -m unittest discover -s nextjs/bridge/tests). Product code, so never nativeReuse.
   affectedGroup('connect-bridge', /^nextjs\/bridge\/(?:tavonel-bridge\.py|tests\/test_bridge\.py)$/, { unitFiles: [] }),
+  // WO-CN-05 / WO-CN-06 (source grant, Bridge credential, device login, ingest plan, quote, single-use approval): the libraries, the proposal
+  // executor (built to the registry contract, not registered), the in-memory store the suites run against, the thirteen routes and the
+  // suites that hold them. The route-surface suites read every app/api route, so they run with it. The SQL is the database-contract
+  // owner's. Unit-only: no browser, worker or build lane. Money, auth and consent code, so never nativeReuse.
+  affectedGroup('connect-source-ingest', /^nextjs\/(?:lib\/(?:source-grants|bridge-auth|ingest-plans|connect-ingest-routes)(?:\.test)?\.ts|lib\/ingest-plans-fake-store\.ts|lib\/connect\/(?:connect-flags|connect-http)\.ts|lib\/connect\/executors\/source-ingest-plan(?:\.test)?\.ts|app\/api\/(?:v1\/ingest\/(?:device\/(?:start|poll|approve)|plans|plans\/\[id\]|quote)|source-grants|source-grants\/\[id\]|internal\/source-grants\/revoke-all|ingest-plans|ingest-plans\/\[id\]|ingest-plans\/\[id\]\/(?:quote|approve))\/route\.ts|app\/api\/(?:source-grants|ingest-plans)\/route\.ts)$/,
+    { unitFiles: ['lib/bridge-auth.test.ts', 'lib/connect-ingest-routes.test.ts', 'lib/connect/executors/source-ingest-plan.test.ts', 'lib/csrf-shape-matrix.test.ts', 'lib/ingest-plans.test.ts', 'lib/route-classification.test.ts', 'lib/source-grants.test.ts'] }),
   // Connector sync progress: the four exact paths above select two direct suites only; no browser, database, worker or build lane.
   affectedGroup('connector-progress', new RegExp(`^nextjs/(?:${exactPathAlternation(CONNECTOR_PROGRESS_AFFECTED_PATHS)})$`),
     { unitFiles: CONNECTOR_PROGRESS_AFFECTED_UNIT_FILES }),
