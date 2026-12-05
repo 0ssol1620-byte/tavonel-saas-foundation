@@ -222,6 +222,31 @@
       ],
       "credential": "bearer:supabase-jwt"
     },
+    "app/api/intake/plan/route.ts": {
+      "type": "A-bearer",
+      "methods": [
+        "POST"
+      ],
+      "credential": "bearer:api-key-or-supabase-jwt",
+      "note": "WO-LI-1, 404 unless TAVONEL_LARGE_INTAKE_PLAN_ENABLED is true. Reads the caller's own staged source by ranged GET under byte and time budgets, writes nothing. Bounded by MAX_REQUEST_BYTES."
+    },
+    "app/api/intake/runs/route.ts": {
+      "type": "A-bearer",
+      "methods": [
+        "POST"
+      ],
+      "credential": "bearer:api-key-or-supabase-jwt",
+      "note": "WO-LI-1, 404 unless TAVONEL_LARGE_INTAKE_PLAN_ENABLED is true. Persists a plan and quote as a run row scoped to the caller's workspace; idempotent on clientRequestId; reserves and spends nothing."
+    },
+    "app/api/intake/runs/[id]/route.ts": {
+      "type": "A-bearer",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "credential": "bearer:api-key-or-supabase-jwt",
+      "note": "WO-LI-1, 404 unless TAVONEL_LARGE_INTAKE_PLAN_ENABLED is true. GET is the owner status view; POST approves, cancels or retries a run of the caller's own workspace, each keyed so a repeat is a no-op. A run of another workspace or another member is not found."
+    },
     "app/api/internal/billing/settle/route.ts": {
       "type": "C-webhook",
       "methods": [
@@ -855,6 +880,9 @@
       "app/api/enterprise/policies/route.ts": "Enterprise console (its own membership path, WO-C-B1); no workspace source content.",
       "app/api/export/trust/route.ts": "The public export-signing trust record; no tenant data.",
       "app/api/healthz/route.ts": "Liveness; no tenant data.",
+      "app/api/intake/plan/route.ts": "Intake of the caller's own files (plans, quotes and runs bound to the caller's workspace); returns no other person's source content.",
+      "app/api/intake/runs/[id]/route.ts": "Intake of the caller's own files (plans, quotes and runs bound to the caller's workspace); returns no other person's source content.",
+      "app/api/intake/runs/route.ts": "Intake of the caller's own files (plans, quotes and runs bound to the caller's workspace); returns no other person's source content.",
       "app/api/internal/agent-grants/revoke-all/route.ts": "Signed internal service route; no user principal and no response content for a member.",
       "app/api/internal/billing/gate-enforce/route.ts": "Signed internal service route; no user principal and no response content for a member.",
       "app/api/internal/billing/settle/route.ts": "Signed internal service route; no user principal and no response content for a member.",
