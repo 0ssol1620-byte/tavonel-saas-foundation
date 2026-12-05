@@ -1,5 +1,6 @@
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
+import { deflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { bufferSource, probePdf, type PdfProbe } from "./pdf-probe";
 import { PAGE, Pdf, pagesNode } from "./pdf-craft";
@@ -210,6 +211,145 @@ add("orphan Page objects that no node reaches", classicBase(3, 4).build(), [3], 
   add("a fake object in a comment", pdf.build(), [3], "unknown", "AMBIGUOUS_STRUCTURE");
 }
 
+// ---- review LI-1 r4: the cross-reference decides which objects exist, and the tree has one valid root ---------------------
+{
+  // B1: a decoy `2 0 obj` (1 page) at top level, the real one (3 pages) hidden where the table points: inside a stream body,
+  // inside a literal string, or as a whole object stream inside a stream. A scan that ignores the table counts the decoy.
+  const real = pagesNode([3, 5, 6]);
+  const decoy = pagesNode([3], 1);
+  const inner = `2 0 obj\n${real}\nendobj\n`;
+  const base = () => new Pdf().obj(1, catalog).obj(2, decoy).obj(3, PAGE).obj(5, PAGE).obj(6, PAGE);
+  {
+    const pdf = base();
+    const body = `q Q\n${inner} `;
+    const at = pdf.length;
+    pdf.stream(4, "", Buffer.from(body, "latin1"));
+    pdf.offsets.set(2, at + `4 0 obj\n<<  /Length ${body.length} >>\nstream\n`.length + body.indexOf("2 0 obj"));
+    pdf.classicEnd(1);
+    add("r4 B1: the table points object 2 at a copy hidden in a stream body (decoy says 1, readers 3)", pdf.build(), [3], "unknown", "XREF_MISMATCH");
+  }
+  {
+    const pdf = base();
+    const text = `q Q ${inner} `;
+    const at = pdf.length;
+    pdf.obj(4, `(${text})`);
+    pdf.offsets.set(2, at + "4 0 obj\n(".length + text.indexOf("2 0 obj"));
+    pdf.classicEnd(1);
+    add("r4 B1: the table points object 2 at a copy hidden in a literal string", pdf.build(), [3], "unknown", "XREF_MISMATCH");
+  }
+  {
+    // The real tree is an object stream (7) hidden in a stream body; the table lists object 2 as a member of it.
+    const pdf = base();
+    const head = "2 0 ";
+    const packed = deflateSync(Buffer.from(`${head}${real}\n`, "latin1"));
+    const hiddenStream = Buffer.concat([
+      Buffer.from(`7 0 obj\n<< /Type /ObjStm /N 1 /First ${head.length} /Filter /FlateDecode /Length ${packed.length} >>\nstream\n`, "latin1"),
+      packed,
+      Buffer.from("\nendstream\nendobj\n", "latin1"),
+    ]);
+    const body = Buffer.concat([Buffer.from("q Q\n", "latin1"), hiddenStream, Buffer.from(" ", "latin1")]);
+    const at = pdf.length;
+    pdf.stream(4, "", body);
+    pdf.offsets.set(7, at + `4 0 obj\n<<  /Length ${body.length} >>\nstream\n`.length + 4);
+    pdf.offsets.delete(2);
+    pdf.inStream.set(2, [7, 0]);
+    pdf.xrefStreamEnd(8, 1);
+    add("r4 B1: the table lists the tree as members of an object stream hidden in a stream body", pdf.build(), [3], "unknown", "XREF_MISMATCH");
+  }
+}
+{
+  // The table and the scan must be the same set of objects, entry for entry.
+  const flat = (tweak: (pdf: Pdf) => void = () => undefined) => {
+    const pdf = new Pdf().obj(1, catalog).obj(2, pagesNode(leaves(3)));
+    for (const k of leaves(3)) pdf.obj(k, PAGE);
+    tweak(pdf);
+    pdf.classicEnd(1);
+    return pdf.build();
+  };
+  const edited = (from: string, to: string) => Buffer.from(flat().toString("latin1").replace(from, to), "latin1");
+  add("r4 xref: an entry points one byte before its object", flat((pdf) => pdf.offsets.set(11, pdf.offsets.get(11)! - 1)), [3], "unknown", "XREF_MISMATCH");
+  add("r4 xref: an entry points inside its object", flat((pdf) => pdf.offsets.set(11, pdf.offsets.get(11)! + 1)), [3], "unknown", "XREF_MISMATCH");
+  add("r4 xref: an entry points at another object's number", flat((pdf) => pdf.offsets.set(11, pdf.offsets.get(12)!)), [3], "unknown", "XREF_MISMATCH");
+  add("r4 xref: an object the scan found has only a free entry", flat((pdf) => pdf.offsets.delete(12)), [3], "unknown", "XREF_MISMATCH");
+  add("r4 xref: an object the table never mentions", flat((pdf) => { pdf.obj(40, "<< /A 1 >>"); pdf.offsets.delete(40); }), [3], "unknown", "XREF_MISMATCH");
+  {
+    const text = flat().toString("latin1");
+    const entry = text.match(/\d{10} 00000 n \n/g)![3]!;
+    add("r4 xref: an entry whose generation differs from its object's", Buffer.from(text.replace(entry, entry.replace("00000", "00001")), "latin1"), [3], "unknown", "XREF_MISMATCH");
+  }
+  add("r4 xref: /Size smaller than the table", edited("/Size 13", "/Size 12"), [3], "unknown", "XREF_MISMATCH");
+  add("r4 xref: /Size larger than the table", edited("/Size 13", "/Size 14"), [3], "unknown", "XREF_MISMATCH");
+  add("r4 xref: an entry that is not 20 bytes", edited("00000 n \n", "00000 n\n"), [3], "unknown", "XREF_MISMATCH");
+  // Object streams: the table must list each member of each stream, at the index the stream's own header gives.
+  const packed = (tweak: (pdf: Pdf) => void) => {
+    const pdf = new Pdf().obj(1, catalog);
+    pdf.objStm(5, [[2, pagesNode(leaves(3))], ...leaves(3).map((k): [number, string] => [k, PAGE])]);
+    tweak(pdf);
+    pdf.xrefStreamEnd(6, 1);
+    return pdf.build();
+  };
+  add("r4 xref: the same object stream, listed in order (counted)", packed(() => undefined), [3], "counted");
+  add("r4 xref: two members listed at each other's index", packed((pdf) => { pdf.inStream.set(10, [5, 2]); pdf.inStream.set(11, [5, 1]); }), [3], "unknown", "XREF_MISMATCH");
+  add("r4 xref: a member the table leaves out", packed((pdf) => pdf.inStream.delete(12)), [3], "unknown", "XREF_MISMATCH");
+  add("r4 xref: a member listed in a stream the file does not have", packed((pdf) => pdf.inStream.set(12, [9, 0])), [3], "unknown", "XREF_MISMATCH");
+  add("r4 xref: a member listed twice", packed((pdf) => pdf.inStream.set(12, [5, 1])), [3], "unknown", "XREF_MISMATCH");
+}
+{
+  // An xref stream with /FlateDecode and a PNG predictor, which is what most writers produce: counted exactly.
+  const n = 5;
+  const pdf = new Pdf().obj(1, catalog).obj(2, pagesNode(leaves(n)));
+  for (const k of leaves(n)) pdf.obj(k, PAGE);
+  const at = pdf.length;
+  const top = 10 + n;
+  pdf.offsets.set(top, at);
+  let previous = Buffer.alloc(7);
+  const rows: Buffer[] = [];
+  for (let k = 0; k <= top; k += 1) {
+    const offset = pdf.offsets.get(k);
+    const row = offset === undefined ? Buffer.alloc(7) : Buffer.from([1, (offset >>> 24) & 255, (offset >>> 16) & 255, (offset >>> 8) & 255, offset & 255, 0, 0]);
+    rows.push(Buffer.concat([Buffer.from([2]), Buffer.from(row.map((value, i) => (value - previous[i]! + 256) & 255))]));
+    previous = row;
+  }
+  const data = deflateSync(Buffer.concat(rows));
+  pdf.raw(`${top} 0 obj\n<< /Type /XRef /Size ${top + 1} /W [1 4 2] /Root 1 0 R /Filter /FlateDecode /DecodeParms << /Predictor 12 /Columns 7 >> /Length ${data.length} >>\nstream\n`)
+    .raw(data).raw(`\nendstream\nendobj\nstartxref\n${at}\n%%EOF\n`);
+  add("r4 xref: an xref stream with /FlateDecode and a PNG predictor (counted)", pdf.build(), [n], "counted");
+}
+{
+  // B2: the Catalog's /Pages must be a Pages node with no /Parent, and every node must hang from the node that lists it.
+  const flat7 = (pagesTarget: number) => {
+    const pdf = new Pdf().obj(1, `<< /Type /Catalog /Pages ${pagesTarget} 0 R >>`).obj(2, pagesNode([3, 4, 5, 6, 7, 8, 9]));
+    for (let k = 3; k <= 9; k += 1) pdf.obj(k, PAGE);
+    pdf.classicEnd(1);
+    return pdf.build();
+  };
+  add("r4 root: a flat tree of 7 (counted)", flat7(2), [7], "counted");
+  add("r4 root: the Catalog's /Pages names a leaf Page (qpdf 7, pypdf 1)", flat7(7), [7, 1], "unknown", "PAGE_TREE_INVALID");
+  {
+    // The Catalog names a subtree that has a /Parent: the real root is its parent, which also reaches orphans 5 and 6.
+    const pdf = new Pdf().obj(1, "<< /Type /Catalog /Pages 3 0 R >>").obj(2, pagesNode([3, 5, 6], 3));
+    pdf.obj(3, "<< /Type /Pages /Parent 2 0 R /Kids [4 0 R] /Count 1 >>").obj(4, PAGE.replace("/Parent 2 0 R", "/Parent 3 0 R")).obj(5, PAGE).obj(6, PAGE);
+    pdf.classicEnd(1);
+    add("r4 root: the Catalog's /Pages names a Pages node that has a /Parent (1 or 3)", pdf.build(), [3, 1], "unknown", "PAGE_TREE_INVALID");
+  }
+  {
+    const pdf = new Pdf().obj(1, catalog).obj(2, pagesNode(leaves(3))).obj(10, PAGE).obj(11, PAGE.replace("/Parent 2 0 R", "/Parent 99 0 R")).obj(12, PAGE);
+    pdf.classicEnd(1);
+    add("r4 root: a page whose /Parent is not the node that lists it", pdf.build(), [3], "unknown", "PAGE_TREE_INVALID");
+  }
+  {
+    const pdf = new Pdf().obj(1, catalog).obj(2, pagesNode(leaves(3))).obj(10, PAGE).obj(11, "<< /Type /Page >>").obj(12, PAGE);
+    pdf.classicEnd(1);
+    add("r4 root: a page with no /Parent", pdf.build(), [3], "unknown", "PAGE_TREE_INVALID");
+  }
+  {
+    const pdf = new Pdf().obj(1, catalog).obj(2, pagesNode([3, 4], 3)).obj(3, "<< /Type /Pages /Kids [10 0 R 11 0 R] /Count 2 >>").obj(4, PAGE);
+    pdf.obj(10, PAGE.replace("/Parent 2 0 R", "/Parent 3 0 R")).obj(11, PAGE.replace("/Parent 2 0 R", "/Parent 3 0 R"));
+    pdf.classicEnd(1);
+    add("r4 root: an inner Pages node with no /Parent", pdf.build(), [3], "unknown", "PAGE_TREE_INVALID");
+  }
+}
+
 const allowed = (result: PdfProbe, testCase: Case) => {
   if (result.status === "counted") return result.pages === Math.max(...testCase.truths);
   return result.status === "unknown" || result.status === "refused";
@@ -232,7 +372,7 @@ describe("the page count is never lower than what a reader would show", () => {
 
   it("covers every shape the review named", () => {
     const text = cases.map((c) => c.name).join("\n");
-    for (const word of ["adds", "removes", "reorders", "object stream", "DecodeParms", "escaped", "/Kids", "linearized", "hybrid", "encrypted", "orphan", "shared", "comment"]) {
+    for (const word of ["adds", "removes", "reorders", "object stream", "DecodeParms", "escaped", "/Kids", "linearized", "hybrid", "encrypted", "orphan", "shared", "comment", "hidden in a stream", "hidden in a literal string", "r4 root", "r4 xref"]) {
       expect(text, word).toContain(word);
     }
     expect(cases.filter((c) => c.expect === "counted").length).toBeGreaterThanOrEqual(5);
