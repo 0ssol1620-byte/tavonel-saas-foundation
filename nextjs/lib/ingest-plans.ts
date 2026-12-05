@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { getFoundationBillingAccount } from "./billing-store";
 import type { BridgePrincipal } from "./bridge-auth";
 import { CONNECT_CONSENT_TEXT_VERSION } from "./connect/consent";
+import { isAcceptedConsentTextVersion } from "./connect/consent-versions";
 import type { ConsentRecord, PartialApprovalOrder, RouteKind, SkipReason } from "./connect/contracts";
 import { ROUTE_KINDS, SKIP_REASONS } from "./connect/contracts";
 import {
@@ -327,7 +328,7 @@ const sameConsents = (a: PlanConsents, b: PlanConsents) => canonical(a) === cano
 /** A person's agreement per route, exactly the three route kinds and the version of the text they were shown. Null for anything else. */
 export function parseConsents(raw: unknown): PlanConsents | null {
   if (!isRecord(raw) || !sameKeys(raw, ["textVersion", "cloud_native", "cloud_ocr", "local_only_items"], ["textVersion", "cloud_native", "cloud_ocr", "local_only_items"])) return null;
-  if (raw.textVersion !== CONNECT_CONSENT_TEXT_VERSION || typeof raw.cloud_native !== "boolean" || typeof raw.cloud_ocr !== "boolean" || typeof raw.local_only_items !== "boolean") return null;
+  if (!isAcceptedConsentTextVersion(raw.textVersion) || typeof raw.cloud_native !== "boolean" || typeof raw.cloud_ocr !== "boolean" || typeof raw.local_only_items !== "boolean") return null;
   return { textVersion: raw.textVersion, cloud_native: raw.cloud_native, cloud_ocr: raw.cloud_ocr, local_only_items: raw.local_only_items };
 }
 

@@ -101,7 +101,7 @@ select throws_ok($$select public.approve_foundation_device_login('pilot-a3000001
     pg_temp.h('usr-a1'), 'allow', false, array['list_metadata'], array['root_1'], array['credentials'], 100, 1073741824, 0, 0,
     now() + interval '30 days', 'local_only', 'aggregates', true, '{"textVersion":"connect-consent-v3"}'::jsonb)$$,
   'P0001', 'source_grant_request_invalid', 'a plan that approves itself is refused without the recorded consent to it');
-select throws_ok($select pg_temp.allow('pilot-a300000100004000', 'a3000001-0000-4000-8000-0000000000a1', 1, 'a1', p_route => 'local_only')$,
+select throws_ok($$select pg_temp.allow('pilot-a300000100004000', 'a3000001-0000-4000-8000-0000000000a1', 1, 'a1', p_route => 'local_only')$$,
   '23514', null, 'a local-only grant that still carries the upload action is refused by the store itself');
 select throws_ok($$select pg_temp.allow('pilot-a300000100004000', 'a3000001-0000-4000-8000-0000000000a1', 1, 'a1', p_credits => 100, p_per_plan => 200)$$,
   '23514', null, 'a per-plan limit above the total limit is refused by the store itself');

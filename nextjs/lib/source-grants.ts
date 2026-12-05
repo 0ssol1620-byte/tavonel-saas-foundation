@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { normalizeClientLabel } from "./agent-grants";
-import { CONNECT_CONSENT_TEXT_VERSION } from "./connect/consent";
+import { isAcceptedConsentTextVersion } from "./connect/consent-versions";
 import {
   ROUTE_POLICIES, SHARE_WITH_AGENT_LEVELS, SOURCE_GRANT_ACTIONS,
   type RoutePolicy, type ShareWithAgent, type SourceGrantAction,
@@ -271,14 +271,15 @@ export function parseEnvelope(input: EnvelopeInput, trial: boolean, now: Date): 
   // Cloud routes need the action that sends content; a cloud-allowed grant without it could never use its route.
   if (routePolicy === "cloud_allowed" && !sendsFiles && maxCredits !== 0) return null;
   // Consent: the current fixed text, and a separate yes whenever the assistant may see more than counts (design 4.4; T-13).
-  if (input.consentTextVersion !== CONNECT_CONSENT_TEXT_VERSION) return null;
+  if (!isAcceptedConsentTextVersion(input.consentTextVersion)) return null;
+  const textVersion = input.consentTextVersion;
   if (shareWithAgent !== "aggregates" && input.shareConsent !== true) return null;
   const recordedAt = now.toISOString();
-  const records: Record<string, unknown>[] = [{ kind: "bridge_login", textVersion: CONNECT_CONSENT_TEXT_VERSION, shareLevel: null, recordedAt }];
-  if (shareWithAgent !== "aggregates") records.push({ kind: "share_with_agent", textVersion: CONNECT_CONSENT_TEXT_VERSION, shareLevel: shareWithAgent, recordedAt });
+  const records: Record<string, unknown>[] = [{ kind: "bridge_login", textVersion, shareLevel: null, recordedAt }];
+  if (shareWithAgent !== "aggregates") records.push({ kind: "share_with_agent", textVersion, shareLevel: shareWithAgent, recordedAt });
   return {
     actions, roots, excludeProfiles, maxFiles, maxTotalBytes, maxCredits, maxCreditsPerPlan, validUntil: new Date(validUntilMs).toISOString(),
-    routePolicy, shareWithAgent, autoApprovePlans: input.autoApprovePlans, consent: { textVersion: CONNECT_CONSENT_TEXT_VERSION, records },
+    routePolicy, shareWithAgent, autoApprovePlans: input.autoApprovePlans, consent: { textVersion, records },
   };
 }
 

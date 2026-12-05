@@ -74,6 +74,28 @@ describe("what it refuses", () => {
     expect(lexStatements(sql).statements).toHaveLength(4);
   });
 
+  it("a quote tag with one of its dollar signs eaten (the defect of 2026-12-06, in its exact shape)", () => {
+    const good = "select plan(1);\nselect throws_ok($$select pg_temp.allow('a', 1)$$,\n  'P0001', 'x', 'the file parses');\n";
+    expect(rules(good, "pgtap")).toEqual([]);
+    expect(rules(good.replace(")$$,", () => ")$,"), "pgtap")).toContain("unbalanced_dollar_quote"); // the opened quote never closes
+    expect(rules(good.replace("($$select", () => "($select"), "pgtap").length).toBeGreaterThan(0);
+    expect(rules(good.replace("($$select", () => "($select").replace(")$$,", () => ")$,"), "pgtap")).toContain("stray_dollar");
+    // The same damage inside a function body is found too.
+    expect(rules("begin;\ncreate function f() returns int language sql as $$ select 1 $ ; $$;\ncommit;\n", "migration")).toContain("stray_dollar");
+  });
+
+  it("a dollar sign that is legal is not flagged: a parameter, a name, a string, a comment, a tagged quote", () => {
+    const sql = [
+      "begin;",
+      "create function f(int) returns int language sql as 'select $1';",
+      "create function g(int) returns text language sql as $tag$ select '$2a$10$x' || $1::text -- costs $5\n$tag$;",
+      "comment on function f(int) is 'price $ 5 and $$';",
+      "/* a $ in a comment */ select a$b from t;",
+      "commit;",
+    ].join("\n");
+    expect(rules(sql, "migration")).toEqual([]);
+  });
+
   it("two identical create statements", () => {
     expect(rules("begin;\ncreate table t (a int);\ncreate table t (a int);\ncommit;\n", "migration")).toContain("duplicate_create");
   });

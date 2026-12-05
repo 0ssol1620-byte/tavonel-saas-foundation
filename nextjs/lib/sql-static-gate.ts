@@ -3,6 +3,7 @@
   run, and a heredoc that ate `$'` and pasted a tail four times went unseen. This reads a file the way a lexer would (line and block
   comments, single-quoted strings, dollar quotes) and refuses the defects that make a file unappliable or doubled:
   - an unterminated string, block comment or dollar quote, and a dollar quote closed by a different tag;
+  - a stray dollar sign: one that is not part of a quote tag, a $1 parameter or a name (a quote tag with one of its two dollar signs eaten);
   - a transaction wrapper that is not exactly one top-level `begin;` first and one `commit;` last, nothing after it;
   - two top-level `create` statements with identical text (a pasted tail);
   - in a pgTAP file, `plan(N)` that is not the number of assertion calls at the top level.
@@ -75,6 +76,14 @@ export function lexStatements(sql: string): { statements: Statement[]; problems:
         advance(chunk);
         i = close + tag[0].length;
         continue;
+      }
+    }
+    if (ch === "$") {
+      // Reached only when no dollar-quote tag opened here. A dollar sign outside a string and a comment is legal as a parameter ($1) or inside an
+      // identifier (a$b); anything else is damage: a quote tag with one of its two dollar signs eaten (the 2026-12-06 defect shape).
+      const before = sql[i - 1] ?? "";
+      if (!/^[0-9]/.test(sql.slice(i + 1, i + 2)) && !/[A-Za-z0-9_]/.test(before)) {
+        problems.push({ rule: "stray_dollar", detail: `a lone dollar sign at line ${line} is neither a quote tag, a parameter nor part of a name` });
       }
     }
     if (ch === ";") {
