@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { CONNECT_ERRORS, isConnectErrorCode } from "./error-codes";
 
@@ -24,13 +25,19 @@ export function connectStoreRefusal(code: string, status: number, extra: Record<
   return connectRefusal(code, status, extra, status === 429 || status === 503 ? { "Retry-After": status === 429 ? "5" : "2" } : {});
 }
 
-/** At most `max` hits per `windowMs` per key, in this instance's memory. The pilot's other public bounds are the same; the stores bound the rest. */
-export function makeKeyLimiter(max: number, windowMs: number) {
+/**
+ * At most `max` hits per `windowMs` per key, in this instance's memory. The pilot's other public bounds are the same; the stores bound the rest.
+ * Fails closed: when the table is full of live windows a new key is refused rather than the table cleared (a flood of keys must not lift the bound).
+ */
+export function makeKeyLimiter(max: number, windowMs: number, capacity = 5_000) {
   const seen = new Map<string, { start: number; count: number }>();
   return (key: string, now = Date.now()): boolean => {
     const entry = seen.get(key);
     if (!entry || now - entry.start >= windowMs) {
-      if (seen.size > 5_000) seen.clear();
+      if (!entry && seen.size >= capacity) {
+        for (const [k, v] of seen) if (now - v.start >= windowMs) seen.delete(k);
+        if (seen.size >= capacity) return false;
+      }
       seen.set(key, { start: now, count: 1 });
       return true;
     }
@@ -41,6 +48,9 @@ export function makeKeyLimiter(max: number, windowMs: number) {
 
 /** The first hop of the forwarded address, or one shared key: a missing header must not become an unlimited path. */
 export const clientKey = (request: Request) => request.headers.get("x-forwarded-for")?.split(",")[0]?.trim().slice(0, 64) || "unknown";
+
+/** The same key, hashed: the limiter's memory holds no address. */
+export const hashedClientKey = (request: Request) => createHash("sha256").update(clientKey(request), "utf8").digest("hex").slice(0, 32);
 
 /** A failure from lib/ingest-plans.ts: its own status, a retry hint when the store was busy, and the reason a quote went stale (a machine word, never a value). */
 export function connectIngestRefusal(f: { code: string; status: number; reason?: string }) {

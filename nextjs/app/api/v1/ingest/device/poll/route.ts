@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { connectBridgeEnabled } from "@/lib/connect/connect-flags";
-import { NO_STORE, connectNotFound, connectRefusal, connectStoreRefusal } from "@/lib/connect/connect-http";
+import { NO_STORE, connectNotFound, connectRefusal, connectStoreRefusal, hashedClientKey, makeKeyLimiter } from "@/lib/connect/connect-http";
 import { readBoundedJson } from "@/lib/enterprise-http";
 import { SOURCE_GRANT_STATUS, pollDeviceLogin } from "@/lib/source-grants";
 
@@ -8,6 +8,9 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 const MAX_BODY_BYTES = 1_024;
+// The store enforces the interval per code (slow_down); this bounds one address across codes: the Bridge polls every 5 s (12 a minute), so 30 leaves room
+// for a few computers behind one office address and refuses a script that tries codes. Per instance, hashed key, fails closed when its table is full.
+const allowPoll = makeKeyLimiter(30, 60_000);
 
 /*
   POST /api/v1/ingest/device/poll (WO-CN-05). The Bridge asks whether its login was allowed: `{ deviceCode }`. While the person has
@@ -17,6 +20,7 @@ const MAX_BODY_BYTES = 1_024;
 */
 export async function POST(request: Request) {
   if (!connectBridgeEnabled()) return connectNotFound();
+  if (!allowPoll(hashedClientKey(request))) return connectStoreRefusal("RATE_LIMITED", 429);
   const body = await readBoundedJson(request, MAX_BODY_BYTES);
   if (!body.ok) return connectRefusal(body.code, body.status);
   const value = body.value;

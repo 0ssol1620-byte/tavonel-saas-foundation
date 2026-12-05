@@ -257,8 +257,10 @@ export function parseEnvelope(input: EnvelopeInput, trial: boolean, now: Date): 
   const shareWithAgent = (SHARE_WITH_AGENT_LEVELS as readonly unknown[]).includes(input.shareWithAgent) ? (input.shareWithAgent as ShareWithAgent) : null;
   const validUntilMs = typeof input.validUntil === "string" ? Date.parse(input.validUntil) : NaN;
   if (!actions || !roots || !excludeProfiles || maxFiles === null || maxTotalBytes === null || maxCredits === null || maxCreditsPerPlan === null
-    || !routePolicy || !shareWithAgent || typeof input.autoApprovePlans !== "boolean" || !Number.isFinite(validUntilMs)
+    || !routePolicy || !shareWithAgent || input.autoApprovePlans !== false || !Number.isFinite(validUntilMs)
     || typeof input.validUntil !== "string" || !/(?:Z|[+-]\d{2}:\d{2})$/.test(input.validUntil)) return null;
+  // A plan that approves itself needs the person's recorded yes to exactly that, and the fixed consent text has no sentence for it yet (CN-08 adds it):
+  // until then true is refused here and by the store (CHECK and approve function), so no caller can store it.
   const nowMs = now.getTime();
   if (validUntilMs <= nowMs + 60_000 || validUntilMs > nowMs + SOURCE_GRANT_MAX_DAYS * 86_400_000) return null;
   if (maxCreditsPerPlan > maxCredits) return null;

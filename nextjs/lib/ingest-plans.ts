@@ -278,19 +278,33 @@ export type Deps = {
 
 /*
   The default reader derives pages from the workspace's credit balance (lib/billing-store.ts): one credit is one processing unit and a
-  page is STANDARD_UNITS_PER_PAGE units (lib/usage-pricing.ts). It does NOT read a plan's included-page meter, which has no reader in
-  this codebase yet; a billing hold or an inactive subscription reads as zero. Where this reads high the meter refuses at the
-  reservation (CN-07 pauses with NEEDS_ALLOWANCE); where it reads low a plan shows "needs more" it could have covered. The approval
-  re-reads it and a change since the quote is QUOTE_STALE. A reviewer decides whether this is the allowance (NOTES: reviewed hot spot).
+  page is STANDARD_UNITS_PER_PAGE units (lib/usage-pricing.ts), MINUS what plans already approved have promised and nothing has reserved yet
+  (foundation_ingest_plan_commitments), so the allowance shown and used for a new quote can never be overstated by an earlier approval.
+  It does NOT read a plan's included-page meter, which has no reader in this codebase yet; a billing hold or an inactive subscription reads
+  as zero, and a commitment count that cannot be read stops the quote (UNAVAILABLE) rather than guessing zero.
+  Caveat, kept as a number: the page is priced at the STANDARD 4 units, and a complex page costs up to MAX_UNITS_PER_PAGE (6), up to 1.5x as
+  much. A quote that fits "pages left" by this arithmetic can therefore still need up to 1.5x the credits for those pages; that is
+  caught where it spends: the approval charges the envelope the quote's MAXIMUM credits and the meter refuses a reservation the balance
+  cannot cover (CN-07 pauses with NEEDS_ALLOWANCE). It is a display bound, not a reservation.
+  The approval re-reads it and a change since the quote is QUOTE_STALE. A reviewer decides whether this is the allowance (NOTES).
 */
+export function allowanceFrom(
+  account: { creditBalance: number; subscriptionStatus: unknown; billingHold: boolean; planCode?: unknown; accessPlan?: unknown },
+  committedCredits: number,
+): { pagesLeft: number; revision: string } {
+  const blocked = account.billingHold || account.subscriptionStatus === "inactive";
+  const spendable = Math.max(0, account.creditBalance - Math.max(0, committedCredits));
+  const pagesLeft = blocked ? 0 : Math.floor(spendable / STANDARD_UNITS_PER_PAGE);
+  const revision = sha256(canonical({ balance: account.creditBalance, committed: committedCredits, status: account.subscriptionStatus, hold: account.billingHold, plan: account.planCode ?? account.accessPlan })).slice(7, 31);
+  return { pagesLeft, revision };
+}
+
 async function defaultAllowance(workspaceKey: string, userId: string) {
   const billing = await getFoundationBillingAccount(workspaceKey, userId);
   if (!billing.ok) return UNAVAILABLE;
-  const a = billing.account;
-  const blocked = a.billingHold || a.subscriptionStatus === "inactive";
-  const pagesLeft = blocked ? 0 : Math.floor(Math.max(0, a.creditBalance) / STANDARD_UNITS_PER_PAGE);
-  const revision = sha256(canonical({ balance: a.creditBalance, status: a.subscriptionStatus, hold: a.billingHold, plan: a.planCode ?? a.accessPlan })).slice(7, 31);
-  return { ok: true as const, pagesLeft, revision };
+  const answered = await rpc("foundation_ingest_plan_commitments", { p_workspace_key: workspaceKey });
+  if (!answered || !answered.ok || !isRecord(answered.body) || !isCount(answered.body.credits)) return UNAVAILABLE;
+  return { ok: true as const, ...allowanceFrom(billing.account, answered.body.credits) };
 }
 
 export const DEFAULT_DEPS: Deps = { now: () => new Date(), pricingFingerprint: () => intakePricingFingerprint(), allowance: defaultAllowance };

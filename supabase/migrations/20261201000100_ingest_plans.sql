@@ -320,6 +320,23 @@ begin
   return pg_catalog.jsonb_build_object('withdrawn', v_n);
 end; $$;
 
+-- What approved plans have already promised out of the workspace's allowance and nothing has reserved yet. The allowance a quote is made against
+-- is the balance minus this, so a second plan cannot be shown credits the first one has been approved for (review r1). Plans that are
+-- transferring or paused are counted too: counting a credit twice understates the allowance, which is the safe direction.
+create function public.foundation_ingest_plan_commitments(p_workspace_key text)
+returns jsonb language plpgsql stable security definer set search_path = '' set statement_timeout = '5s' as $$
+declare
+  v_credits bigint;
+  v_plans integer;
+begin
+  if p_workspace_key is null or p_workspace_key !~ '^pilot-[A-Za-z0-9]{1,16}$' then
+    raise exception 'ingest_plan_request_invalid';
+  end if;
+  select coalesce(sum(approved_credits), 0)::bigint, count(*)::integer into v_credits, v_plans
+    from public.foundation_ingest_plans where workspace_key = p_workspace_key and state in ('approved', 'transferring', 'paused');
+  return pg_catalog.jsonb_build_object('credits', v_credits, 'plans', v_plans);
+end; $$;
+
 do $$
 declare
   v_fn text;
@@ -331,7 +348,8 @@ begin
     'public.store_foundation_ingest_quote(text, uuid, jsonb, text, text, bigint, text, jsonb)',
     'public.consume_foundation_ingest_quote(text, uuid, text, uuid, bigint, jsonb, integer, bigint, integer)',
     'public.withdraw_foundation_ingest_plans_of_grant(text, uuid)',
-    'public.withdraw_all_foundation_ingest_plans()'
+    'public.withdraw_all_foundation_ingest_plans()',
+    'public.foundation_ingest_plan_commitments(text)'
   ] loop
     execute 'revoke all on function ' || v_fn || ' from public, anon, authenticated, service_role';
     execute 'grant execute on function ' || v_fn || ' to service_role';

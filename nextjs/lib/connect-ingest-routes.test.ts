@@ -215,6 +215,74 @@ describe("device login", () => {
   });
 });
 
+describe("device approve: the person's choices are required and exact (review r1 f)", () => {
+  const envelope = (over: Record<string, unknown> = {}) => ({
+    userCode: "BCDF-GHJK", decision: "allow", actions: ["list_metadata", "upload_for_processing"], roots: ["r1"], excludeProfiles: [], maxFiles: 10, maxTotalBytes: 100,
+    maxCredits: 10, maxCreditsPerPlan: 10, validUntil: new Date(Date.now() + 5 * 86_400_000).toISOString(), routePolicy: "cloud_allowed", shareWithAgent: "aggregates",
+    autoApprovePlans: false, consentTextVersion: CONNECT_CONSENT_TEXT_VERSION, ...over,
+  });
+  const approveCalls = () => vi.mocked(fetch).mock.calls.filter(([input]) => String(input).includes("approve_foundation_device_login")).length;
+
+  it("refuses a missing or unknown route policy, a missing share level and a consent text of another release, before the store is asked", async () => {
+    const { POST } = await import("../app/api/v1/ingest/device/approve/route");
+    rpcAnswers.approve_foundation_device_login = { status: "approved", grantId: GRANT, validUntil: "2026-12-11T12:00:00+00:00" };
+    const refused: Array<[string, Record<string, unknown>]> = [
+      ["no route policy", { routePolicy: undefined }], ["a null route policy", { routePolicy: null }], ["an unknown route policy", { routePolicy: "ask_each_time" }],
+      ["no share level", { shareWithAgent: undefined }], ["an unknown share level", { shareWithAgent: "everything" }],
+      ["no consent text", { consentTextVersion: undefined }], ["a consent text of another release", { consentTextVersion: `${CONNECT_CONSENT_TEXT_VERSION}-other` }],
+      ["the first release's text", { consentTextVersion: "connect-consent-v1" }],
+      ["a plan that approves itself", { autoApprovePlans: true }],
+    ];
+    for (const [name, over] of refused) {
+      const response = await POST(person("/api/v1/ingest/device/approve", "POST", envelope(over)));
+      expect(response.status, name).toBe(400);
+      expect(await response.json(), name).toMatchObject({ code: "INPUT_INVALID" });
+    }
+    expect(approveCalls()).toBe(0);
+    expect((await POST(person("/api/v1/ingest/device/approve", "POST", envelope()))).status).toBe(201);
+    expect(approveCalls()).toBe(1);
+  });
+});
+
+describe("the poll and start routes bound one address (review r1 b)", () => {
+  const code = "A".repeat(43);
+  const pollFrom = (address: string) => jsonRequest("/api/v1/ingest/device/poll", "POST", { deviceCode: code }, { "x-forwarded-for": address });
+
+  it("poll: the 31st request of a minute from one address is 429 with a retry hint, and another address is unaffected", async () => {
+    const { POST } = await import("../app/api/v1/ingest/device/poll/route");
+    rpcAnswers.poll_foundation_device_login = { status: "pending" };
+    for (let i = 0; i < 30; i += 1) expect((await POST(pollFrom("203.0.113.7"))).status, String(i)).toBe(200);
+    const limited = await POST(pollFrom("203.0.113.7"));
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get("retry-after")).toBe("5");
+    expect(await limited.json()).toMatchObject({ code: "RATE_LIMITED" });
+    expect((await POST(pollFrom("203.0.113.8"))).status).toBe(200);
+    // The refused request never reached the store: the bound sits in front of it.
+    const polls = vi.mocked(fetch).mock.calls.filter(([input]) => String(input).includes("poll_foundation_device_login")).length;
+    expect(polls).toBe(31); // the thirty allowed ones and the other address; the refused one is not among them
+  });
+
+  it("the limiter's key is a hash: no address is kept, and a request with no address shares one bucket", async () => {
+    const { hashedClientKey, clientKey } = await import("@/lib/connect/connect-http");
+    const key = hashedClientKey(pollFrom("203.0.113.9"));
+    expect(key).toMatch(/^[a-f0-9]{32}$/);
+    expect(key).not.toContain("203");
+    expect(clientKey(jsonRequest("/x", "POST", {}))).toBe("unknown");
+    expect(hashedClientKey(jsonRequest("/x", "POST", {}))).toBe(hashedClientKey(jsonRequest("/y", "POST", {})));
+  });
+
+  it("the limiter fails closed: a table full of live windows refuses a new key instead of being cleared, and expired windows make room", async () => {
+    const { makeKeyLimiter } = await import("@/lib/connect/connect-http");
+    const allow = makeKeyLimiter(2, 1_000, 3);
+    const t = 10_000;
+    expect([allow("a", t), allow("b", t), allow("c", t)]).toEqual([true, true, true]);
+    expect(allow("d", t + 10)).toBe(false);
+    expect(allow("a", t + 20)).toBe(true);
+    expect(allow("a", t + 30)).toBe(false);
+    expect(allow("d", t + 1_500)).toBe(true);
+  });
+});
+
 describe("the Bridge's plan routes", () => {
   it("no bearer is 401, a live key is refused by name, a revoked credential is 401 at the very next call", async () => {
     const { POST } = await import("../app/api/v1/ingest/plans/route");

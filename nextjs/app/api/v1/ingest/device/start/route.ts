@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { connectBridgeEnabled } from "@/lib/connect/connect-flags";
-import { NO_STORE, clientKey, connectNotFound, connectRefusal, connectStoreRefusal, makeKeyLimiter } from "@/lib/connect/connect-http";
+import { NO_STORE, hashedClientKey, connectNotFound, connectRefusal, connectStoreRefusal, makeKeyLimiter } from "@/lib/connect/connect-http";
 import { readBoundedJson } from "@/lib/enterprise-http";
 import { SOURCE_GRANT_STATUS, startDeviceLogin } from "@/lib/source-grants";
 
@@ -19,7 +19,7 @@ const allowStart = makeKeyLimiter(10, 60_000);
 */
 export async function POST(request: Request) {
   if (!connectBridgeEnabled()) return connectNotFound();
-  if (!allowStart(clientKey(request))) return connectStoreRefusal("RATE_LIMITED", 429);
+  if (!allowStart(hashedClientKey(request))) return connectStoreRefusal("RATE_LIMITED", 429);
   const body = await readBoundedJson(request, MAX_BODY_BYTES);
   if (!body.ok) return connectRefusal(body.code, body.status);
   const value = body.value;

@@ -12,7 +12,7 @@
 -- (revoke: for update; poll: for share; the CN-06 approval step: for update), asserted by reading the function bodies below; the
 -- two-session scenario is receipts/WO-CN-05/NOTES.md "unbuilt".
 begin;
-select plan(73);
+select plan(74);
 
 create temp table keep (k text primary key, v jsonb);
 
@@ -97,7 +97,11 @@ select throws_ok($$select public.approve_foundation_device_login('pilot-a3000001
     pg_temp.h('usr-a1'), 'allow', false, array['list_metadata'], array['not a root!'], array['credentials'], 100, 1073741824, 0, 0,
     now() + interval '30 days', 'local_only', 'aggregates', false, '{"textVersion":"connect-consent-v3"}'::jsonb)$$,
   'P0001', 'source_grant_request_invalid', 'a root id is opaque: anything that is not an id is refused');
-select throws_ok($$select pg_temp.allow('pilot-a300000100004000', 'a3000001-0000-4000-8000-0000000000a1', 1, 'a1', p_route => 'local_only')$$,
+select throws_ok($$select public.approve_foundation_device_login('pilot-a300000100004000', 'a3000001-0000-4000-8000-0000000000a1', 1,
+    pg_temp.h('usr-a1'), 'allow', false, array['list_metadata'], array['root_1'], array['credentials'], 100, 1073741824, 0, 0,
+    now() + interval '30 days', 'local_only', 'aggregates', true, '{"textVersion":"connect-consent-v3"}'::jsonb)$$,
+  'P0001', 'source_grant_request_invalid', 'a plan that approves itself is refused without the recorded consent to it');
+select throws_ok($select pg_temp.allow('pilot-a300000100004000', 'a3000001-0000-4000-8000-0000000000a1', 1, 'a1', p_route => 'local_only')$,
   '23514', null, 'a local-only grant that still carries the upload action is refused by the store itself');
 select throws_ok($$select pg_temp.allow('pilot-a300000100004000', 'a3000001-0000-4000-8000-0000000000a1', 1, 'a1', p_credits => 100, p_per_plan => 200)$$,
   '23514', null, 'a per-plan limit above the total limit is refused by the store itself');

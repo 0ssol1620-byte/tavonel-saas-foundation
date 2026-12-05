@@ -13,7 +13,7 @@
 -- serialise on the grant row `for update` (consume, revoke) and `for share` (create, store), asserted by function body below; the
 -- two-session scenario is receipts/WO-CN-06/NOTES.md "unbuilt".
 begin;
-select plan(50);
+select plan(53);
 
 create temp table keep (k text primary key, v jsonb);
 
@@ -139,6 +139,10 @@ select throws_ok($$insert into public.foundation_ingest_quote_consumptions (dige
   'the digest is a primary key: a second consumption row is impossible whatever writes it');
 select throws_ok($$select pg_temp.mkquote((select (v->>'planId')::uuid from keep where k = 'p1'), 'q3')$$, 'P0001', 'ingest_plan_not_open',
   'an approved plan takes no new quote');
+select is(public.foundation_ingest_plan_commitments('pilot-a400000100004000')->>'credits', '20',
+  'an approved plan counts against the allowance until something reserves it');
+select is(public.foundation_ingest_plan_commitments('pilot-b400000200004000')->>'credits', '0', 'another workspace has promised nothing');
+select ok(not has_function_privilege('authenticated', 'public.foundation_ingest_plan_commitments(text)', 'execute'), 'a signed-in client cannot read the commitments');
 select ok(exists (select 1 from public.foundation_source_grant_events where event = 'plan_approved' and details::text not like '%i1%'), 'the approval left a receipt with counts and no item');
 
 -- A second plan against the same grant: the envelope is cumulative.

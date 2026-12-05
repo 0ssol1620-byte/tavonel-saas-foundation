@@ -1,7 +1,7 @@
 -- ---------------------------------------------------------------------------------------------
 -- Rollback for migration 20261201000100_ingest_plans (WO-CN-06).
 --
--- Not a migration: run by hand, as one transaction, against the database where 20261201000100 was applied. Drops the seven functions,
+-- Not a migration: run by hand, as one transaction, against the database where 20261201000100 was applied. Drops the eight functions,
 -- then foundation_ingest_quote_consumptions and foundation_ingest_plans. It does not touch foundation_source_grants (its used_*
 -- counters keep what approvals raised; they are the envelope's own record and are not rolled back by this file).
 --
@@ -28,6 +28,7 @@ begin
 end
 $guard$;
 
+drop function public.foundation_ingest_plan_commitments(text);
 drop function public.withdraw_all_foundation_ingest_plans();
 drop function public.withdraw_foundation_ingest_plans_of_grant(text, uuid);
 drop function public.consume_foundation_ingest_quote(text, uuid, text, uuid, bigint, jsonb, integer, bigint, integer);

@@ -21,13 +21,19 @@ export type FakeIngestStore = {
   beforeConsume: (() => void) | null;
   answer: (name: string, args: Record<string, unknown>) => Response;
   reset: () => void;
+  /** How many digests have been spent. */
+  consumed: () => number;
 };
 
 const pgError = (message: string, status = 400) => Response.json({ code: "P0001", message }, { status });
 const OPEN = ["draft", "proposed"];
 const DONE = ["approved", "transferring", "paused", "complete"];
 
-export function makeFakeIngestStore(who: { workspaceKey: string; grantId: string; userId: string }): FakeIngestStore {
+/** The three independent guards of consume-once, named so a suite can remove one and see a test fail (the mutants of lib/ingest-plans-consume-once.test.ts). */
+export type ConsumeGuard = "consumed_state" | "open_state" | "digest_key";
+
+export function makeFakeIngestStore(who: { workspaceKey: string; grantId: string; userId: string }, options: { disable?: readonly ConsumeGuard[] } = {}): FakeIngestStore {
+  const off = new Set(options.disable ?? []);
   const freshGrant = (): FakeGrant => ({
     live: true, routePolicy: "cloud_allowed", actions: ["list_metadata", "upload_for_processing"], maxFiles: 100, usedFiles: 0, maxCredits: 100_000,
     maxCreditsPerPlan: 50_000, usedCredits: 0, usedBytes: 0, maxBytes: 10 ** 9, shareWithAgent: "aggregates",
@@ -36,6 +42,7 @@ export function makeFakeIngestStore(who: { workspaceKey: string; grantId: string
   const consumed = new Set<string>();
   const store: FakeIngestStore = {
     grant: freshGrant(), rows: new Map(), rpcs: [], beforeConsume: null,
+    consumed: () => consumed.size,
     reset() { store.grant = freshGrant(); store.rows.clear(); consumed.clear(); store.rpcs.length = 0; seq = 0; },
     answer(name, a) {
       store.rpcs.push({ name, body: a });
@@ -83,16 +90,20 @@ export function makeFakeIngestStore(who: { workspaceKey: string; grantId: string
           if (!g.live) return pgError("source_grant_not_live");
           if (a.p_actor_user_id !== who.userId) return pgError("api_key_authorization_changed");
           if (g.routePolicy !== "cloud_allowed") return pgError("source_grant_not_cloud");
-          if (DONE.includes(row.state)) return pgError("ingest_quote_consumed");
-          if (row.state !== "proposed" || row.expired) return pgError("ingest_plan_not_open");
+          if (!off.has("consumed_state") && DONE.includes(row.state)) return pgError("ingest_quote_consumed");
+          if (!off.has("open_state") && (row.state !== "proposed" || row.expired)) return pgError("ingest_plan_not_open");
           if (row.issuedDigest !== a.p_expected_digest) return pgError("ingest_quote_stale");
-          if (consumed.has(String(a.p_expected_digest))) return pgError("ingest_quote_consumed");
+          if (!off.has("digest_key") && consumed.has(String(a.p_expected_digest))) return pgError("ingest_quote_consumed");
           const files = a.p_files as number, bytes = a.p_bytes as number, credits = a.p_credits as number;
           if (credits > g.maxCreditsPerPlan || g.usedFiles + files > g.maxFiles || g.usedBytes + bytes > g.maxBytes || g.usedCredits + credits > g.maxCredits) return pgError("envelope_exceeded");
           consumed.add(String(a.p_expected_digest));
           g.usedFiles += files; g.usedBytes += bytes; g.usedCredits += credits;
           Object.assign(row, { state: "approved", approval: a.p_approval, approvedFiles: files, approvedBytes: bytes, approvedCredits: credits });
           return Response.json({ planId: row.planId, state: "approved", approvedFiles: files, approvedBytes: bytes, approvedCredits: credits });
+        }
+        case "foundation_ingest_plan_commitments": {
+          const open = [...store.rows.values()].filter((r) => r.workspaceKey === a.p_workspace_key && ["approved", "transferring", "paused"].includes(r.state));
+          return Response.json({ credits: open.reduce((n, r) => n + r.approvedCredits, 0), plans: open.length });
         }
         case "withdraw_foundation_ingest_plans_of_grant": {
           let n = 0;
