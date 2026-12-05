@@ -61,7 +61,7 @@ export const CONSENT_FACTS: Readonly<Record<string, readonly ConsentFactBinding[
   ],
   "QUOTE_CONSENT.names": [
     { kind: "built", file: "nextjs/bridge/quote.py", line: 187, contains: "\"originalFilename\": neutral_name(number" },
-    { kind: "built", file: "nextjs/bridge/transfer.py", line: 660, contains: "return real if 0 < len(real)" },
+    { kind: "built", file: "nextjs/bridge/transfer.py", line: 661, contains: "return real if 0 < len(real)" },
     { kind: "committed", file: "docs/adr/0013-connect-world-lifecycle.md", line: 73, contains: "The quote step sends a neutral name, never the real one." },
     { kind: "committed", file: "docs/adr/0013-connect-world-lifecycle.md", line: 75, contains: "approves the plan and only if they chose to share names" },
   ],

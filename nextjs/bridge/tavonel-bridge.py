@@ -1362,7 +1362,7 @@ def load_agent() -> Any:
 
 # sha256 of quote.py and transfer.py beside this file. This file is the root of trust for them (CN-INT-0 pins this file in
 # channel.json); an edit to either module is not loaded until the pin below is updated, and tests fail until it is.
-MODULE_PINS = {"quote.py": "sha256:3cababf615581646f9005146c2579b50365cacc66449556b1c67ead4271bb5bb", "transfer.py": "sha256:1c3b610b22316d8e8cd6e3dab4658482092fa602542eb8538fb2f8e48318a992"}
+MODULE_PINS = {"quote.py": "sha256:3cababf615581646f9005146c2579b50365cacc66449556b1c67ead4271bb5bb", "transfer.py": "sha256:c583d4be4c103e7fe5bf2ea1c98d7b967d973be83c58a15047be6388748f2deb"}
 _LITE: tuple[Any, Any] | None = None
 
 
@@ -2452,8 +2452,8 @@ def report(plan_id: str) -> int:
     policy = settings["routePolicy"]
     for item in plan["items"]:
         route, reason = effective_route(item, policy)
-        sys.stdout.write(f"{'x' if is_selected(item) and route != 'skipped' else ' '} {route:<12} {item['class']:<16} {item['bytes']:>9}  {item['path']}"
-                         + (f"  [{reason}]" if reason else "") + "\n")
+        shown(f"{'x' if is_selected(item) and route != 'skipped' else ' '} {route:<12} {item['class']:<16} {item['bytes']:>9}  {item['path']}"
+              + (f"  [{reason}]" if reason else ""))  # the one print point: neutralised, and safe for the console's encoding
     return 0
 
 
@@ -2480,6 +2480,8 @@ def cancel_command(plan_id: str) -> int:
         return 0
     if result == "already_cancelled":
         shown("This approval was already cancelled.")
+        if not outcome["approvalUpdated"]:
+            shown("The approval record is still not updated (it could not be written just now). No file will be started because the cancel is recorded; run this command again later to finish.")
     elif result == "cancelled":
         if not outcome["approvalUpdated"]:
             shown("The cancel is recorded: no further file will be started. The approval record could not be updated just now, so run this command again to finish.")
@@ -2488,7 +2490,7 @@ def cancel_command(plan_id: str) -> int:
         if stopped:
             shown(f"Cancelled. {left} file(s) were not sent and stay on this computer.")
         else:
-            shown(f"Cancelling: a file is being sent right now. It stops within one chunk (at most {t.CHUNK_BYTES // 1024} KiB more) if its upload has not finished, "
+            shown(f"Cancelling: a file is being sent right now. If its upload has not finished it stops within a few reads (at most {t.WORST_CASE_READS} more reads of 8 KiB, {t.WORST_CASE_READS * 8192:,} bytes), "
                   "and no further file is started. A file whose bytes were all sent before the cancel is kept. Run this command again to see the final list.")
     elif result == "already_done":
         shown("Nothing to cancel: every covered file was already sent.")

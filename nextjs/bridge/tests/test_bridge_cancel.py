@@ -68,6 +68,8 @@ class CancelTests(CancelBase):
         self.assertEqual(len(self.fake.puts), 1)
         self.assertEqual(self.fake.capabilities, 1)
         self.assertIn("Cancelling: a file is being sent right now", shown[0])  # the run is still alive when the person's command looks
+        self.assertIn("at most 7 more reads of 8 KiB, 57,344 bytes", shown[0])  # the honest worst case, not "one chunk"
+        self.assertIn("57,344 bytes", (Path(bridge.__file__).parent / "RELEASE_NOTES.md").read_text(encoding="utf-8"))
         self.assertIn("1 file(s) of this plan were already sent and stay sent", shown[0])
         self.assertIn(self.q.SENTENCES["ROUTE_CONSENT.cloud.delete"], shown[0])
         self.assertTrue(any(name in shown[0] for name in ("a/Salary-Plan-2026.docx", "b/Board-Minutes.pdf", "b/Site-Photo.png")))
@@ -383,6 +385,44 @@ class ConsoleEncodingTests(CancelBase):
             stream.flush()
         self.assertEqual(self.journal(plan_id)["state"], "cancelled")
         self.assertIn(b"stay sent", raw.getvalue())
+
+
+class ReportAndSecondCancelTests(CancelBase):
+    def test_report_goes_through_the_one_print_point(self):
+        plan_id = self.plan()
+        plan = bridge.load_plan(plan_id)
+        evil = "a" + chr(0x202e) + "gpj.exe " + chr(0x9b) + "2J " + chr(0xd800) + " " + chr(0xd55c) + chr(0xae00) + ".docx"
+        plan["items"][0]["path"] = evil
+        raw = io.BytesIO()
+        stream = io.TextIOWrapper(raw, encoding="cp1252", errors="strict")
+        with mock.patch.object(bridge, "load_plan", lambda p: plan), mock.patch("sys.stdout", stream):
+            self.assertEqual(bridge.report(plan_id), 0)  # no UnicodeEncodeError on a cp1252 console
+            stream.flush()
+        text = raw.getvalue().decode("cp1252")
+        for bad in (chr(0x202e), chr(0x9b), chr(0xd800)):
+            self.assertNotIn(bad, text)
+        self.assertIn("a?gpj.exe", text)
+        self.assertEqual(len(text.splitlines()), len(plan["items"]))
+
+    def test_a_second_cancel_whose_approval_write_fails_again_says_so(self):
+        plan_id = self.approved_plan()
+        real = self.t.write_record
+
+        def failing(pid, kind, value):
+            if kind == "approval":
+                raise self.q.Refused("UNAVAILABLE")
+            return real(pid, kind, value)
+        with mock.patch.object(self.t, "write_record", failing):
+            first, second = io.StringIO(), io.StringIO()
+            with redirect_stdout(first):
+                bridge.main(["cancel", plan_id])
+            with redirect_stdout(second):
+                bridge.main(["cancel", plan_id])
+        self.assertIn("already cancelled", second.getvalue())
+        self.assertIn("approval record is still not updated", second.getvalue())
+        self.assertIn("run this command again", second.getvalue())
+        self.assertFalse(self.t.read_record(plan_id, "approval", self.q.SCHEMA_APPROVAL)["consumed"])
+        self.assertNotIn("still not updated", self.cli_cancel(plan_id))  # and when the write works, the message goes away
 
 
 class LockTests(CancelBase):

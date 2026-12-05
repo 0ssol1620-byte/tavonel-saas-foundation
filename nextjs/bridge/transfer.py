@@ -39,6 +39,7 @@ PROXY_VARIABLES = frozenset({"https_proxy", "http_proxy", "all_proxy"})  # compa
 CHUNK_BYTES = 256 * 1024  # the most the upload reader hands over per read, so a cancel is seen within one chunk (the HTTP client asks for 8 KiB)
 BEAT_SECONDS = 5.0
 LIVE_STATES = ("approved", "running", "paused")
+WORST_CASE_READS = 7  # REREAD_EVERY - 1: the most reads that can follow a cancel whose journal stamp looks unchanged
 REREAD_EVERY = 8  # every Nth look reads the journal even if its file looks unchanged (equal mtime and size after two quick replaces)
 TIMEOUT_SECONDS = 30.0
 JOURNAL_SCHEMA = "tavonel.bridge-journal.v1"
