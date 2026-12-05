@@ -79,7 +79,8 @@ describe("openWorkspaceSource", () => {
     expect(probe).toMatchObject({ status: "counted", pages: 20 });
     // Every request carried a Range; nothing was served whole beyond the object's own bytes once.
     expect(r2.log.every((entry) => entry.range !== null)).toBe(true);
-    expect(opened.source.stats.bytes).toBeLessThanOrEqual(pdf.length + 1024 + 4096 + 64);
+    // The scan, plus the cross-reference read once more before it (review LI-1 r4: the table is the authority on which objects exist).
+    expect(opened.source.stats.bytes).toBeLessThanOrEqual(pdf.length + (pdf.length - pdf.indexOf("\nxref\n")) + 1024 + 4096 + 64 + 256);
   });
 
   it("refuses a key outside the caller's workspace before any request", async () => {

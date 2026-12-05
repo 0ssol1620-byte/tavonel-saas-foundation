@@ -246,7 +246,7 @@ function parseDict(b: Uint8Array, start: number, depth: number, budget: ValueBud
 
 const OBJ = Buffer.from("obj", "latin1");
 
-export type ObjMarker = { start: number; num: number; bodyStart: number };
+export type ObjMarker = { start: number; num: number; gen: number; bodyStart: number };
 
 /**
   The next "N G obj" at or after `from` whose `obj` begins before `limitO` (default: the buffer's end).
@@ -268,6 +268,7 @@ export function findObjMarker(b: Buffer, from: number, final: boolean, limitO = 
     while (q > from && isWs(b[q - 1]!) && space <= MAX_MARKER_SPACE) { q -= 1; space += 1; }
     if (space < 1 || space > MAX_MARKER_SPACE) { if (work) work.steps += o - q; continue; }
     let gen = 0;
+    const genEnd = q;
     while (q > from && isDigit(b[q - 1]!) && gen <= 5) { q -= 1; gen += 1; }
     if (gen < 1 || gen > 5) { if (work) work.steps += o - q; continue; }
     space = 0;
@@ -278,6 +279,6 @@ export function findObjMarker(b: Buffer, from: number, final: boolean, limitO = 
     if (work) work.steps += o - q;
     if (width < 1 || width > 10) continue;
     if (q > 0 && (isDigit(b[q - 1]!) || isLetter(b[q - 1]!))) continue;
-    return { start: q, num: Number(text(b, q, q + width)), bodyStart: o + 3 };
+    return { start: q, num: Number(text(b, q, q + width)), gen: Number(text(b, genEnd - gen, genEnd)), bodyStart: o + 3 };
   }
 }

@@ -35,7 +35,9 @@ export function buildPdf(spec: PdfSpec): Buffer {
   const pagesDict = `<< /Type /Pages /Kids [${kids.join(" ")}] /Count ${count} >>`;
   const pageDict = "<< /Type /Page /Parent 2 0 R >>";
   const at = () => parts.join("").length;
-  const obj = (n: number, dict: string) => { parts.push(`${n} 0 obj\n${dict}\nendobj\n`); };
+  // Where each object starts: the cross-reference the probe checks (review LI-1 r4) lists real offsets.
+  const offsets = new Map<number, number>();
+  const obj = (n: number, dict: string) => { offsets.set(n, at()); parts.push(`${n} 0 obj\n${dict}\nendobj\n`); };
   obj(1, "<< /Type /Catalog /Pages 2 0 R >>");
 
   if (spec.depth) {
@@ -43,9 +45,9 @@ export function buildPdf(spec: PdfSpec): Buffer {
     for (let level = 0; level < spec.depth; level += 1) {
       const self = 2 + level;
       const child = level === spec.depth - 1 ? "1000 0 R" : `${self + 1} 0 R`;
-      obj(self, `<< /Type /Pages /Kids [${child}] /Count 1 >>`);
+      obj(self, `<< /Type /Pages${level === 0 ? "" : ` /Parent ${self - 1} 0 R`} /Kids [${child}] /Count 1 >>`);
     }
-    obj(1000, pageDict);
+    obj(1000, `<< /Type /Page /Parent ${1 + spec.depth} 0 R >>`);
   } else if (spec.objectStream) {
     const members = [[2, pagesDict], ...pageNums.map((n) => [n, pageDict] as [number, string])] as Array<[number, string]>;
     let header = "";
@@ -54,6 +56,7 @@ export function buildPdf(spec: PdfSpec): Buffer {
     const plain = Buffer.from(header + content, "latin1");
     const packed = spec.objectStream === "corrupt" ? Buffer.from("not a zlib stream at all") : spec.objectStream === "bomb" ? deflateSync(Buffer.alloc(2_000_000)) : deflateSync(plain);
     const first = spec.objectStream === "bomb" ? 5 : header.length;
+    offsets.set(5, at());
     parts.push(`5 0 obj\n<< /Type /ObjStm /N ${members.length} /First ${first} /Filter /FlateDecode /Length ${packed.length} >>\nstream\n`);
     parts.push(packed.toString("latin1"));
     parts.push("\nendstream\nendobj\n");
@@ -65,6 +68,7 @@ export function buildPdf(spec: PdfSpec): Buffer {
   if (spec.stream) {
     const { body, length } = spec.stream;
     const written = length === "direct" ? String(body.length) : length === "indirect" ? "21 0 R" : length === "short" ? String(Math.max(0, body.length - 5)) : String(body.length + 500);
+    offsets.set(20, at());
     parts.push(`20 0 obj
 << /Length ${written} >>
 stream
@@ -72,6 +76,7 @@ ${body}
 endstream
 endobj
 `);
+    if (length === "indirect") offsets.set(21, at());
     if (length === "indirect") parts.push(`21 0 obj
 ${body.length}
 endobj
@@ -81,9 +86,31 @@ endobj
   const xrefAt = at();
   const encrypt = spec.encrypt ? " /Encrypt 7 0 R" : "";
   if (spec.objectStream) {
-    parts.push(`6 0 obj\n<< /Type /XRef /Root 1 0 R /Size 7 /W [1 2 1] /Length 0${spec.encrypt === "xrefstream" ? " /Encrypt 7 0 R" : ""} >>\nstream\n\nendstream\nendobj\n`);
+    // The xref stream (object 6) lists every object: type 1 at its offset, type 2 inside object stream 5 at its index.
+    const inStream = spec.depth ? new Map<number, number>() : new Map([2, ...pageNums].map((n, index) => [n, index] as [number, number]));
+    for (const n of inStream.keys()) offsets.delete(n);
+    offsets.set(6, xrefAt);
+    const top = Math.max(...offsets.keys(), ...inStream.keys());
+    const rows: number[] = [0, 0, 0, 0, 0, 0, 0];
+    for (let n = 1; n <= top; n += 1) {
+      const offset = offsets.get(n);
+      const index = inStream.get(n);
+      if (offset !== undefined) rows.push(1, (offset >>> 24) & 255, (offset >>> 16) & 255, (offset >>> 8) & 255, offset & 255, 0, 0);
+      else if (index !== undefined) rows.push(2, 0, 0, 0, 5, (index >>> 8) & 255, index & 255);
+      else rows.push(0, 0, 0, 0, 0, 0, 0);
+    }
+    const data = Buffer.from(rows);
+    parts.push(`6 0 obj\n<< /Type /XRef /Root 1 0 R /Size ${top + 1} /W [1 4 2] /Length ${data.length}${spec.encrypt === "xrefstream" ? " /Encrypt 7 0 R" : ""} >>\nstream\n`);
+    parts.push(data.toString("latin1"));
+    parts.push("\nendstream\nendobj\n");
   } else {
-    parts.push(`xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 3${spec.noRoot ? "" : " /Root 1 0 R"}${spec.encrypt === "trailer" ? encrypt : ""} >>\n`);
+    const top = Math.max(...offsets.keys());
+    let table = `xref\n0 ${top + 1}\n0000000000 65535 f \n`;
+    for (let n = 1; n <= top; n += 1) {
+      const offset = offsets.get(n);
+      table += offset === undefined ? "0000000000 65535 f \n" : `${String(offset).padStart(10, "0")} 00000 n \n`;
+    }
+    parts.push(`${table}trailer\n<< /Size ${top + 1}${spec.noRoot ? "" : " /Root 1 0 R"}${spec.encrypt === "trailer" ? encrypt : ""} >>\n`);
   }
   const pointer = spec.startxref === "bad" ? 3 : xrefAt;
   if (spec.startxref !== "missing") parts.push(`startxref\n${pointer}\n`);

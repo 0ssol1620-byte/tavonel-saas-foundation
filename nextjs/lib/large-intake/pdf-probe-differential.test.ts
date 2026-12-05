@@ -63,7 +63,8 @@ add("orphan Page objects that no node reaches", classicBase(3, 4).build(), [3], 
 {
   const pdf = new Pdf().obj(1, catalog).obj(2, pagesNode([3, 4], 3));
   pdf.obj(3, `<< /Type /Pages /Parent 2 0 R /Kids [10 0 R 11 0 R] /Count 2 >>`).obj(4, `<< /Type /Pages /Parent 2 0 R /Kids [12 0 R] /Count 1 >>`);
-  for (const k of [10, 11, 12]) pdf.obj(k, PAGE);
+  for (const k of [10, 11]) pdf.obj(k, PAGE.replace("/Parent 2 0 R", "/Parent 3 0 R"));
+  pdf.obj(12, PAGE.replace("/Parent 2 0 R", "/Parent 4 0 R"));
   pdf.classicEnd(1);
   add("a two-level tree", pdf.build(), [3], "counted");
 }

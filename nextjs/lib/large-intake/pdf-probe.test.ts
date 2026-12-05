@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { bufferSource, probePdf, type ByteSource } from "./pdf-probe";
 import { buildPdf, type PdfSpec as Spec } from "./pdf-fixtures";
+import { PAGE, Pdf, pagesNode } from "./pdf-craft";
 
 const bytes = (text: string) => Buffer.from(text, "latin1");
 
@@ -194,7 +195,10 @@ describe("probePdf never counts below what a reader would see when the structure
       }
     });
     it("still counts a comment that holds no object marker, and an object right after a comment line", async () => {
-      expect(await run(edit("xref\n0 1", "% a comment about 5 obj things\n30 0 obj\n<< /A 1 >>\nendobj\nxref\n0 1"))).toMatchObject({ status: "counted", pages: 3 });
+      const pdf = new Pdf().obj(1, "<< /Type /Catalog /Pages 2 0 R >>").obj(2, pagesNode([10, 11, 12]));
+      for (const n of [10, 11, 12]) pdf.obj(n, PAGE);
+      pdf.raw("% a comment about 5 obj things\n").obj(30, "<< /A 1 >>").classicEnd(1);
+      expect(await run(pdf.build().toString("latin1"))).toMatchObject({ status: "counted", pages: 3 });
     });
   });
 
@@ -220,7 +224,10 @@ describe("probePdf never counts below what a reader would see when the structure
       expect(result).toMatchObject({ status: "unknown", reason: "ROOT_NOT_VERIFIED" });
     });
     it("a repeated key in an object that is no part of the page tree changes nothing", async () => {
-      expect(await run(edit("xref\n0 1", "30 0 obj\n<< /A 1 /A 2 >>\nendobj\nxref\n0 1"))).toMatchObject({ status: "counted", pages: 3 });
+      const pdf = new Pdf().obj(1, "<< /Type /Catalog /Pages 2 0 R >>").obj(2, pagesNode([10, 11, 12]));
+      for (const n of [10, 11, 12]) pdf.obj(n, PAGE);
+      pdf.obj(30, "<< /A 1 /A 2 >>").classicEnd(1);
+      expect(await run(pdf.build().toString("latin1"))).toMatchObject({ status: "counted", pages: 3 });
     });
   });
 

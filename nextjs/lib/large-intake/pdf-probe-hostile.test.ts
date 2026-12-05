@@ -221,15 +221,17 @@ describe("probePdf runs in linear time on hostile bytes", () => {
   });
 
   it("finds the trailer of a table longer than the tail by search, and stays inside its own byte cap", async () => {
-    const table = "0000000000 65535 f \n".repeat(40_000);
-    const head = "%PDF-1.5\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [10 0 R] /Count 1 >>\nendobj\n10 0 obj\n<< /Type /Page >>\nendobj\n";
-    const text = `${head}xref\n0 40000\n${table}trailer\n<< /Size 3 /Root 1 0 R >>\nstartxref\n${head.length}\n%%EOF\n`;
+    const head = "%PDF-1.5\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [10 0 R] /Count 1 >>\nendobj\n10 0 obj\n<< /Type /Page /Parent 2 0 R >>\nendobj\n";
+    const at = (n: number) => head.indexOf(`${n} 0 obj`);
+    const entry = (n: number) => `${String(at(n)).padStart(10, "0")} 00000 n \n`;
+    const table = "0000000000 65535 f \n" + entry(1) + entry(2) + "0000000000 65535 f \n".repeat(7) + entry(10) + "0000000000 65535 f \n".repeat(39_989);
+    const text = `${head}xref\n0 40000\n${table}trailer\n<< /Size 40000 /Root 1 0 R >>\nstartxref\n${head.length}\n%%EOF\n`;
     expect(await probePdf(bufferSource(bytes(text)), { upperBoundPages: UPPER })).toMatchObject({ status: "counted", pages: 1 });
     let read = 0;
     const data = bytes(text);
     const source: ByteSource = { size: data.length, read: async (s, e) => { const out = data.subarray(s, e); read += out.length; return out; } };
     const capped = await probePdf(source, { upperBoundPages: UPPER, budget: { maxTrailerBytes: 1000 } });
-    // Past the cap the last trailer in the tail is read instead: still counted, from the file's own last trailer.
+    // The trailer is read where the table ends, so the search cap no longer matters to a table that parses.
     expect(capped).toMatchObject({ status: "counted", pages: 1 });
     expect(read).toBeLessThanOrEqual(probeReadCeiling({ maxTrailerBytes: 1000, maxScanBytes: 64 * MIB }));
   });

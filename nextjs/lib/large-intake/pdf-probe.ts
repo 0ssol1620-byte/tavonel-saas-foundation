@@ -3,6 +3,9 @@ import {
   MARKER_HOLD, findObjMarker, parseValue, skipBlank, startsWithAt, valueBudget,
   type PdfValue, type ValueBudget, type Work,
 } from "./pdf-syntax";
+import {
+  MAX_OBJECT_NUMBER, readClassicXref, readXrefStream, xrefComplete, xrefMembers, xrefSeen, type Xref,
+} from "./pdf-xref";
 
 /*
   WO-LI-1: a bounded, hostile-input-safe page counter for a PDF that is already in object storage.
@@ -98,6 +101,10 @@ export type ProbeBudget = {
   maxTreeDepth: number;
   /** The most bytes the trailer search may read in total, beyond the scan. */
   maxTrailerBytes: number;
+  /** The cross-reference table (or the body of an xref stream) is read up to this many bytes, out of the scan budget. */
+  maxXrefBytes: number;
+  /** The most entries a cross-reference may list (one million is far past a 64 MiB file's page tree and its fonts). */
+  maxXrefEntries: number;
   /** The most scanner steps (bytes passed over, retries and inflated bytes included); null = `WORK_STEPS_PER_BYTE` per scannable byte. */
   maxWorkSteps: number | null;
 };
@@ -115,6 +122,8 @@ export const DEFAULT_PROBE_BUDGET: ProbeBudget = {
   maxObjectsPerStream: 100_000,
   maxTreeDepth: 64,
   maxTrailerBytes: 512 * 1024,
+  maxXrefBytes: 16 * MIB,
+  maxXrefEntries: 1_000_000,
   maxWorkSteps: null,
 };
 
@@ -153,7 +162,9 @@ export type UnknownReason =
   | "WORK_BUDGET_EXHAUSTED"
   | "AMBIGUOUS_STRUCTURE"
   | "MULTIPLE_REVISIONS"
-  | "OBJECT_UNPARSEABLE";
+  | "OBJECT_UNPARSEABLE"
+  | "XREF_MISMATCH"
+  | "PAGE_TREE_INVALID";
 
 export type ProbeRefusalCode = "EMPTY_SOURCE" | "NOT_A_PDF" | "ENCRYPTED_SOURCE" | "PAGES_EXCEED_BOUND";
 
@@ -163,13 +174,13 @@ export type PdfProbe =
   | { status: "refused"; code: ProbeRefusalCode; scannedBytes: number }
   | { status: "read_failed"; scannedBytes: number };
 
+/** /Parent as written: null when absent, the object number when it is a reference, -1 when it is anything else. */
+type ParentLink = number | null;
+
 type Node =
   | { kind: "catalog"; pages: number | null }
-  | { kind: "pages"; count: number | null; countPresent: boolean; kids: number[] | null }
-  | { kind: "page" };
-
-/** Object numbers above this are not tracked (a 64 MiB file cannot hold that many objects): unknown, not a guess. */
-const MAX_OBJECT_NUMBER = (1 << 25) - 1;
+  | { kind: "pages"; count: number | null; countPresent: boolean; kids: number[] | null; parent: ParentLink }
+  | { kind: "page"; parent: ParentLink };
 
 type Scan = {
   nodes: Map<number, Node>;
@@ -197,6 +208,10 @@ type Scan = {
   /** An object larger than `maxSegmentBytes`, left unread. */
   oversizedObject: boolean;
   inflatedTotal: number;
+  /** The cross-reference the scan is checked against, as it goes (pdf-xref.ts). */
+  xref: Xref | null;
+  /** The scan and the cross-reference disagree about which objects exist. */
+  xrefMismatch: boolean;
 };
 
 const dictOf = (value: PdfValue | undefined) => (value?.t === "dict" ? value.map : null);
@@ -219,6 +234,8 @@ function note(scan: Scan, budget: ProbeBudget, num: number, value: Extract<PdfVa
   const type = nameOf(dict.get("Type"));
   if (type !== null && type.includes("#")) scan.ambiguous = true;
   const hasKids = dict.has("Kids");
+  const parentValue = dict.get("Parent");
+  const parent: ParentLink = parentValue === undefined ? null : parentValue.t === "ref" ? parentValue.n : -1;
   if (!hasKids && type !== "Page" && type !== "Pages" && type !== "Catalog") {
     if (value.dups?.has("Type") || value.dups?.has("Kids") || value.dups?.has("Count")) scan.ambiguous = true;
     return;
@@ -231,7 +248,7 @@ function note(scan: Scan, budget: ProbeBudget, num: number, value: Extract<PdfVa
     scan.nodes.set(num, { kind: "catalog", pages: pages?.t === "ref" ? pages.n : null });
     return;
   }
-  if (!hasKids && type === "Page") { scan.nodes.set(num, { kind: "page" }); return; }
+  if (!hasKids && type === "Page") { scan.nodes.set(num, { kind: "page", parent }); return; }
   // One rule: a dictionary with /Kids (or /Type /Pages without) is an interior node, whatever else it says.
   const kidsValue = dict.get("Kids");
   let kids: number[] | null = null;
@@ -243,7 +260,7 @@ function note(scan: Scan, budget: ProbeBudget, num: number, value: Extract<PdfVa
       kids.push(item.n);
     }
   }
-  scan.nodes.set(num, { kind: "pages", count: intOf(dict.get("Count")), countPresent: dict.has("Count"), kids });
+  scan.nodes.set(num, { kind: "pages", count: intOf(dict.get("Count")), countPresent: dict.has("Count"), kids, parent });
 }
 
 /** Reads `count` (object number, offset) pairs from the head of a decoded object stream, one token at a time. */
@@ -267,7 +284,7 @@ function readObjectStreamHeader(decoded: Buffer, first: number, count: number): 
   return numbers;
 }
 
-function readObjectStream(scan: Scan, budget: ProbeBudget, work: Work, dict: Map<string, PdfValue>, body: Buffer) {
+function readObjectStream(scan: Scan, budget: ProbeBudget, work: Work, streamNum: number, dict: Map<string, PdfValue>, body: Buffer) {
   const first = intOf(dict.get("First"));
   const count = intOf(dict.get("N"));
   const filter = dict.get("Filter");
@@ -294,6 +311,8 @@ function readObjectStream(scan: Scan, budget: ProbeBudget, work: Work, dict: Map
   if (first > decoded.length) { scan.unreadableObjectStream = true; return; }
   const header = readObjectStreamHeader(decoded, first, count);
   if (!header) { scan.unreadableObjectStream = true; return; }
+  // The cross-reference must list exactly these members, at these positions, in this stream.
+  if (scan.xref && !xrefMembers(scan.xref, streamNum, header, count)) scan.xrefMismatch = true;
   for (let i = 0; i < count; i += 1) {
     const num = header[i * 2]!;
     const start = first + header[i * 2 + 1]!;
@@ -316,24 +335,29 @@ function walkTree(scan: Scan, budget: ProbeBudget, root: number | null): Walk {
   if (!catalog || catalog.kind !== "catalog" || catalog.pages === null) return { ok: false, reason: "PAGE_TREE_NOT_FOUND" };
 
   const seen = new Set<number>();
-  const visit = (num: number, depth: number): Walk => {
+  // `parent` is the object number the caller reached this node from: null for the root the catalog names.
+  const visit = (num: number, depth: number, parent: number | null): Walk => {
     if (depth > budget.maxTreeDepth) return { ok: false, reason: "PAGE_TREE_TOO_DEEP" };
     if (seen.has(num)) return { ok: false, reason: "PAGE_TREE_CYCLIC" };
     seen.add(num);
     const node = scan.nodes.get(num);
     if (!node || node.kind === "catalog") return { ok: false, reason: scan.unreadableObjectStream ? "OBJECT_STREAM_UNSUPPORTED" : "PAGE_TREE_INCOMPLETE" };
+    // The root is a Pages node with no /Parent, and every other node names the node it hangs from: a reader that
+    // takes the tree from a different place (or repairs a broken one by collecting every /Type /Page) counts more.
+    if (parent === null && node.kind !== "pages") return { ok: false, reason: "PAGE_TREE_INVALID" };
+    if (node.parent !== parent) return { ok: false, reason: "PAGE_TREE_INVALID" };
     if (node.kind === "page") return { ok: true, leaves: 1 };
     if (node.kids === null || (node.countPresent && node.count === null)) return { ok: false, reason: "PAGE_TREE_INCOMPLETE" };
     let leaves = 0;
     for (const kid of node.kids) {
-      const below = visit(kid, depth + 1);
+      const below = visit(kid, depth + 1, num);
       if (!below.ok) return below;
       leaves += below.leaves;
     }
     // /Count, when it is there, must say what the leaves below say.
     return !node.countPresent || leaves === node.count ? { ok: true, leaves } : { ok: false, reason: "COUNT_MISMATCH" };
   };
-  return visit(catalog.pages, 0);
+  return visit(catalog.pages, 0, null);
 }
 
 export type ProbeOptions = {
@@ -348,7 +372,7 @@ export type ProbeOptions = {
   stats?: { steps: number };
 };
 
-type Outer = { root: number | null; encrypted: boolean; /** /Prev or /XRefStm: another revision or a hybrid. */ chained: boolean };
+type Outer = { root: number | null; encrypted: boolean; /** /Prev or /XRefStm: another revision or a hybrid. */ chained: boolean; /** /Size, when it is one integer. */ size: number | null };
 
 const outerOf = (value: PdfValue | undefined): Outer | null => {
   const dict = dictOf(value);
@@ -356,7 +380,7 @@ const outerOf = (value: PdfValue | undefined): Outer | null => {
   const root = dict.get("Root");
   // Two /Root keys: readers differ on which one counts, so no root is believed.
   const twice = value?.t === "dict" && value.dups?.has("Root");
-  return { root: root?.t === "ref" && !twice ? root.n : null, encrypted: dict.has("Encrypt"), chained: dict.has("Prev") || dict.has("XRefStm") };
+  return { root: root?.t === "ref" && !twice ? root.n : null, encrypted: dict.has("Encrypt"), chained: dict.has("Prev") || dict.has("XRefStm"), size: value?.t === "dict" && value.dups?.has("Size") ? null : intOf(dict.get("Size")) };
 };
 
 const trailerBudget = (): ValueBudget => valueBudget(50_000);
@@ -490,13 +514,42 @@ async function probeWith(source: ByteSource, options: ProbeOptions, work: Work):
   const fallback = tailTrailer >= 0 ? trailerAt(tail, tailTrailer) : null;
   if (outer === null && (xrefOffset === null || trailerCapped) && fallback !== null) {
     outer = fallback;
-    if (xrefOffset === null) outer = { root: null, encrypted: fallback.encrypted, chained: fallback.chained };
+    if (xrefOffset === null) outer = { root: null, encrypted: fallback.encrypted, chained: fallback.chained, size: null };
   }
+
+  // The cross-reference is the authority on which objects exist (review LI-1 r4, pdf-xref.ts). It is read before
+  // the scan so the scan can be held against it as it goes; any failure to read it exactly is XREF_MISMATCH.
+  let xref: Xref | null = null;
+  let xrefBad = false;
+  if (blockers.length === 0 && xrefOffset !== null && xrefHead !== null && size <= budget.maxScanBytes && size < 2 ** 31) {
+    const lead = skipBlank(xrefHead, 0);
+    const isClassic = startsWithAt(xrefHead, lead, "xref");
+    const limits = { maxBytes: Math.max(0, Math.min(budget.maxXrefBytes, budget.maxScanBytes - size)), maxEntries: budget.maxXrefEntries };
+    const result = isClassic
+      ? await readClassicXref(read, size, xrefOffset + lead, limits, work)
+      : await readXrefStream(read, size, xrefOffset + lead, limits, work);
+    if (result.status === "read_failed") return { status: "read_failed", scannedBytes };
+    if (result.status === "bad") xrefBad = true;
+    else {
+      xref = result.xref;
+      if (isClassic) {
+        // The trailer follows the table directly: it is the one trailer this file has, and its /Root is believed.
+        const window = xref.trailerAt === null ? null : await trailerRead(xref.trailerAt, TRAILER_WINDOW);
+        if (window === "budget") trailerCapped = true;
+        else if (window === null && xref.trailerAt !== null) return { status: "read_failed", scannedBytes };
+        const verified = window && window !== "budget" ? trailerAt(window, 0) : null;
+        if (verified) outer = verified;
+        else xrefBad = true;
+      }
+      if (outer === null || outer.size !== xref.top) xrefBad = true;
+    }
+  } else xrefBad = true;
 
   const scan: Scan = {
     nodes: new Map(), defined: new Uint8Array((MAX_OBJECT_NUMBER + 1) >> 3), revisions: false, unparsed: false,
     startxrefs: 0, eofs: 0, trailers: 0, xrefStreams: 0, ambiguous: false, timedOut: false, workExhausted: false, encrypted: (outer?.encrypted ?? false) || (fallback?.encrypted ?? false),
     unreadableObjectStream: false, tooManyObjects: false, foreignObjects: false, streamTrouble: false, oversizedObject: false, inflatedTotal: 0,
+    xref, xrefMismatch: false,
   };
 
   // The scan, in chunks. `b` is the unconsumed window; `pos` is where scanning resumes inside it.
@@ -585,6 +638,7 @@ async function probeWith(source: ByteSource, options: ProbeOptions, work: Work):
         if (bBase + hit.start <= recordedUpTo) return;
         recordedUpTo = bBase + hit.start;
         define(scan, hit.num);
+        if (scan.xref && !xrefSeen(scan.xref, recordedUpTo, hit.num, hit.gen)) scan.xrefMismatch = true;
       };
       if (!parsed.ok) {
         if (!(parsed.why === "more" && !tooBig())) { claim(); scan.unparsed = true; }
@@ -649,7 +703,7 @@ async function probeWith(source: ByteSource, options: ProbeOptions, work: Work):
           mode = { kind: "until_end" };
           continue;
         }
-        readObjectStream(scan, budget, work, dict, b.subarray(streamBody, bodyEnd));
+        readObjectStream(scan, budget, work, hit.num, dict, b.subarray(streamBody, bodyEnd));
         work.steps += bodyEnd - streamBody;
         jump(resume);
         continue;
@@ -708,6 +762,8 @@ async function probeWith(source: ByteSource, options: ProbeOptions, work: Work):
   if (scan.unparsed) return unknown("OBJECT_UNPARSEABLE");
   if (scan.unreadableObjectStream) return unknown("OBJECT_STREAM_UNSUPPORTED");
   if (scan.ambiguous) return unknown("AMBIGUOUS_STRUCTURE");
+  // The scan and the cross-reference name the same objects, or the scan is not believed.
+  if (xrefBad || xref === null || scan.xrefMismatch || !xrefComplete(xref)) return unknown("XREF_MISMATCH");
   if (outer === null || outer.root === null) return unknown("ROOT_NOT_VERIFIED");
   const walked = walkTree(scan, budget, outer.root);
   if (!walked.ok) return unknown(walked.reason);
