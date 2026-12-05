@@ -1,4 +1,5 @@
 import { unzipSync } from "fflate";
+import { PROCESSING_CEILING } from "../../shared/intakeCeiling";
 
 /*
   How many pages this file really has, before anyone is quoted for it.
@@ -26,7 +27,11 @@ export type UnmeasuredPages = {
     | "DOCX_PAGE_COUNT_NOT_DECLARED"
     | "SPREADSHEET_COUNTED_AFTER_CONVERSION"
     | "FORMAT_DOES_NOT_STATE_PAGES"
-    | "FILE_UNREADABLE";
+    | "FILE_UNREADABLE"
+    /** Not opened at all: the file is already over the byte ceiling, which decides it without a page count. */
+    | "NOT_READ_OVER_SIZE_LIMIT"
+    /** The page reader (pdf.js) could not be loaded. A fault of this browser session, not of the file. */
+    | "PAGE_READER_UNAVAILABLE";
 };
 
 export type PageCountResult = MeasuredPages | UnmeasuredPages;
@@ -108,6 +113,17 @@ export function countDocxPages(bytes: Uint8Array): PageCountResult {
 
 export type PdfPageReader = (bytes: Uint8Array) => Promise<number | null>;
 
+/** Thrown by a PdfPageReader that could not start, as opposed to returning null for a file it could not open. */
+export class PdfReaderUnavailableError extends Error {
+  constructor(cause?: unknown) {
+    super("The PDF page reader could not be loaded.", { cause });
+    this.name = "PdfReaderUnavailableError";
+  }
+}
+
+/** pdf.js exceptions that are about the file, not about the reader. */
+const PER_FILE_PDF_ERRORS = new Set(["PasswordException", "InvalidPDFException", "MissingPDFException", "FormatError"]);
+
 /**
  * pdf.js, loaded only when a PDF is actually present.
  *
@@ -117,15 +133,23 @@ export type PdfPageReader = (bytes: Uint8Array) => Promise<number | null>;
  * folder becomes a tab crash.
  */
 export const readPdfPageCount: PdfPageReader = async (bytes) => {
+  let pdfjs: typeof import("pdfjs-dist");
   try {
-    const pdfjs = await import("pdfjs-dist");
+    pdfjs = await import("pdfjs-dist");
     pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
+  } catch (error) {
+    throw new PdfReaderUnavailableError(error);
+  }
+  try {
     const task = pdfjs.getDocument({ data: bytes, disableAutoFetch: true, disableStream: true });
     const document = await task.promise;
     const pages = document.numPages;
     await task.destroy();
     return Number.isSafeInteger(pages) && pages >= 1 ? pages : null;
-  } catch {
+  } catch (error) {
+    // The worker failing to start is the reader's fault; anything else is this file.
+    const name = error instanceof Error ? error.name : "";
+    if (!PER_FILE_PDF_ERRORS.has(name) && error instanceof Error && /worker/i.test(error.message)) throw new PdfReaderUnavailableError(error);
     return null;
   }
 };
@@ -143,6 +167,11 @@ const SPREADSHEET_NAME = /\.(?:xlsx|ods|csv)$/;
 export type PageCountInput = {
   mimeType: string;
   name: string;
+  /**
+   * The file's size, when known. A PDF or OOXML file over the byte ceiling is refused on size alone,
+   * so it is not read just to count pages.
+   */
+  size?: number;
   bytes: () => Promise<Uint8Array>;
 };
 
@@ -163,9 +192,16 @@ export async function measurePages(
   // so every answer comes from one place.
   if (mime.startsWith("image/")) return { pages: 1, basis: "image" };
 
+  const overCeiling = input.size !== undefined && input.size > PROCESSING_CEILING.maxSourceBytes;
   if (mime === "application/pdf" || name.endsWith(".pdf")) {
-    const pages = await readPdf(await input.bytes());
-    return pages === null ? { pages: null, reason: "FILE_UNREADABLE" } : { pages, basis: "pdf_page_tree" };
+    if (overCeiling) return { pages: null, reason: "NOT_READ_OVER_SIZE_LIMIT" };
+    try {
+      const pages = await readPdf(await input.bytes());
+      return pages === null ? { pages: null, reason: "FILE_UNREADABLE" } : { pages, basis: "pdf_page_tree" };
+    } catch (error) {
+      if (error instanceof PdfReaderUnavailableError) return { pages: null, reason: "PAGE_READER_UNAVAILABLE" };
+      throw error;
+    }
   }
 
   const kind = OOXML[mime as keyof typeof OOXML]
@@ -173,6 +209,7 @@ export async function measurePages(
       : name.endsWith(".docx") ? "docx"
         : SPREADSHEET_NAME.test(name) ? "spreadsheet" : null);
   if (kind === "spreadsheet") return countSpreadsheetPages();
+  if (overCeiling && (kind === "pptx" || kind === "docx")) return { pages: null, reason: "NOT_READ_OVER_SIZE_LIMIT" };
   if (kind === "pptx") return countPptxSlides(await input.bytes());
   if (kind === "docx") return countDocxPages(await input.bytes());
 
