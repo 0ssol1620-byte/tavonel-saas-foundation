@@ -119,7 +119,7 @@ function build(options: { splitter?: boolean } = {}) {
   const now = { ms: 1_000_000 };
   const files = new Map<string, Buffer>();
   const opened: string[] = [];
-  const state = { creditsLeft: 1_000_000, billingHold: false, fingerprint: FP, splitter: options.splitter ?? false, readFails: false };
+  const state = { creditsLeft: 1_000_000, billingHold: false, fingerprint: FP, splitter: options.splitter ?? false, readFails: false, advisoryOk: true };
   const memory = memoryStore(() => now.ms);
   const authorized: string[] = [];
   const deps: RouteDeps = {
@@ -140,6 +140,7 @@ function build(options: { splitter?: boolean } = {}) {
     readAllowance: async () => ({ ok: true, creditsLeft: state.creditsLeft, billingHold: state.billingHold, upgradeUrl: "/pricing" }),
     pricingFingerprint: async () => state.fingerprint,
     splitterAvailable: () => state.splitter,
+    advisoryQuoteOk: () => state.advisoryOk,
     now: () => now.ms,
   };
   const put = (who: string, documentId: string, spec: PdfSpec | Buffer, area = "staging") => {
@@ -194,7 +195,7 @@ describe("POST /api/intake/plan", () => {
     const body = await json(response);
     expect(response.status).toBe(200);
     expect(body.code).toBe("LARGE_INTAKE_PLAN");
-    expect(body.plan.files[0]).toMatchObject({ name: "file-001.pdf", disposition: "ready", pages: { basis: "server_counted", pages: 12 }, claimMatchesServer: false });
+    expect(body.plan.files[0]).toMatchObject({ name: "file-001.pdf", disposition: "ready", pages: { basis: "server_probe_advisory", pages: 12 }, claimMatchesServer: false });
     expect(body.quote.items[0]).toMatchObject({ reservedPages: 12, maximumCredits: maxCredits(12), state: "covered" });
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(world.memory.hooks.calls.create).toBe(0);
@@ -241,7 +242,7 @@ describe("POST /api/intake/plan", () => {
     expect(off.plan.files[0]).toMatchObject({ disposition: "refused", refusal: { code: "SPLIT_NOT_AVAILABLE" }, split: { parts: 3, available: false } });
     world.state.splitter = true;
     const on = await json(await handlePlan(call("/api/intake/plan", "u1", { sources: [source("doc-aaaa0001")] }), world.deps));
-    expect(on.plan.files[0]).toMatchObject({ disposition: "needs_splitter", pages: { basis: "server_counted", pages: 200 }, split: { available: true } });
+    expect(on.plan.files[0]).toMatchObject({ disposition: "needs_splitter", pages: { basis: "server_probe_advisory", pages: 200 }, split: { available: true } });
     expect(on.quote.items[0]).toMatchObject({ disposition: "needs_splitter", reservedPages: 200, maximumCredits: maxCredits(200) });
   });
 
@@ -302,7 +303,7 @@ describe("POST /api/intake/plan", () => {
     const sources = Array.from({ length: 4 }, (_, i) => source(`doc-aaaa000${i}`));
     const body = await json(await handlePlan(call("/api/intake/plan", "u1", { sources }), world.deps));
     const bases = body.plan.files.map((file: Json) => file.pages.basis);
-    expect(bases[0]).toBe("server_counted");
+    expect(bases[0]).toBe("server_probe_advisory");
     expect(bases[3]).toBe("unknown");
     expect(body.plan.files[3].pages).toMatchObject({ reason: "SCAN_BUDGET_EXHAUSTED", upperBound: PROCESSING_CEILING.maxSourcePages });
     expect(body.plan.files[3].disposition).toBe("needs_worker_count");
@@ -429,6 +430,20 @@ describe("approve, cancel and retry", () => {
     expect((await act({ action: "approve", quoteDigest: run.quoteDigest, mode: "subset", itemIds: ["doc-aaaa0002"] })).status).toBe(402);
     expect(await json(await act({ action: "approve", quoteDigest: run.quoteDigest, mode: "subset", itemIds: ["doc-aaaa0001"] }))).toMatchObject({ run: { state: "approved" } });
     expect(world.memory.runs.get(run.runId)!.approvedMaximumCredits).toBeLessThanOrEqual(world.state.creditsLeft);
+  });
+
+  it("does not approve a plan priced from the server's own advisory page count unless the second switch is on (review LI-1 r5)", async () => {
+    const { world, run, act, digest } = await quoted();
+    expect(run.plan.files.every((file) => file.pages?.basis === "server_probe_advisory")).toBe(true);
+    world.state.advisoryOk = false;
+    const refused = await act("u1", { action: "approve", quoteDigest: digest, mode: "all" });
+    expect(refused.status).toBe(409);
+    expect(await json(refused)).toMatchObject({ code: "ADVISORY_COUNT_NOT_APPROVABLE" });
+    const subset = await act("u1", { action: "approve", quoteDigest: digest, mode: "subset", itemIds: ["doc-aaaa0001"] });
+    expect(await json(subset)).toMatchObject({ code: "ADVISORY_COUNT_NOT_APPROVABLE" });
+    expect(world.memory.runs.get(run.runId)!.state).toBe("quoted");
+    world.state.advisoryOk = true;
+    expect(await json(await act("u1", { action: "approve", quoteDigest: digest, mode: "all" }))).toMatchObject({ run: { state: "approved" } });
   });
 
   it("refuses an allowance that shrank, a billing hold, a changed price, a wrong digest and an expired quote", async () => {

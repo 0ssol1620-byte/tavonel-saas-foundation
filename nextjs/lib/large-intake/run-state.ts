@@ -202,7 +202,7 @@ export function runStatusView(run: RunRecord): RunStatusView {
       approved: approved.has(file.id),
       disposition: file.disposition,
       pages: facts === null ? { basis: "none", value: null, upperBound: null }
-        : facts.basis === "server_counted" ? { basis: facts.basis, value: facts.pages, upperBound: facts.pages }
+        : facts.basis === "server_probe_advisory" ? { basis: facts.basis, value: facts.pages, upperBound: facts.pages }
         : facts.basis === "worker_counted" ? { basis: facts.basis, value: facts.pages, upperBound: facts.pages }
         : facts.basis === "claimed" ? { basis: facts.basis, value: facts.pages, upperBound: facts.upperBound }
         : facts.basis === "unknown" ? { basis: facts.basis, value: null, upperBound: facts.upperBound }

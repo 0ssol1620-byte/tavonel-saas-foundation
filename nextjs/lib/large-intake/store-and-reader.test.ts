@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { assertWorkspaceLargeIntakeSourceKey, presignWorkspaceLargeIntakeSourceGet } from "../r2-presign";
 import { FOUNDATION_R2_BUCKET, type R2SignerEnv } from "../r2-synthetic-canary";
-import { LARGE_INTAKE_PLAN_FLAG, LARGE_INTAKE_SPLIT_FLAG, SPLITTER_IMPLEMENTED, largeIntakePlanEnabled, splitterAvailable } from "./flags";
+import { LARGE_INTAKE_ADVISORY_QUOTE_FLAG, LARGE_INTAKE_PLAN_FLAG, LARGE_INTAKE_SPLIT_FLAG, SPLITTER_IMPLEMENTED, largeIntakeAdvisoryQuoteOk, largeIntakePlanEnabled, splitterAvailable } from "./flags";
 import { probePdf } from "./pdf-probe";
 import { buildPdf } from "./pdf-fixtures";
 import { openWorkspaceSource } from "./range-reader";
@@ -14,6 +14,17 @@ describe("flags", () => {
     }
     expect(largeIntakePlanEnabled({ [LARGE_INTAKE_PLAN_FLAG]: "true" })).toBe(true);
     expect(largeIntakePlanEnabled({})).toBe(false);
+  });
+
+  it("keep the advisory-quote switch separate from the plan flag: each is off without its own exact string true", () => {
+    for (const value of [undefined, "", "1", "TRUE", " true", "yes"]) {
+      expect(largeIntakeAdvisoryQuoteOk({ [LARGE_INTAKE_ADVISORY_QUOTE_FLAG]: value }), String(value)).toBe(false);
+    }
+    // The plan flag alone does not turn it on, and it alone does not turn the plan on.
+    expect(largeIntakeAdvisoryQuoteOk({ [LARGE_INTAKE_PLAN_FLAG]: "true" })).toBe(false);
+    expect(largeIntakePlanEnabled({ [LARGE_INTAKE_ADVISORY_QUOTE_FLAG]: "true" })).toBe(false);
+    expect(largeIntakeAdvisoryQuoteOk({ [LARGE_INTAKE_ADVISORY_QUOTE_FLAG]: "true" })).toBe(true);
+    expect(largeIntakeAdvisoryQuoteOk({})).toBe(false);
   });
 
   it("report no splitter until one is implemented, whatever the environment says", () => {

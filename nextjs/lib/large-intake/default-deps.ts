@@ -2,7 +2,7 @@ import { authorizeFoundationRequest } from "../developer-auth";
 import { getFoundationBillingAccount } from "../billing-store";
 import { readR2SignerEnv } from "../r2-synthetic-canary";
 import { intakePricingFingerprint } from "../usage-pricing";
-import { splitterAvailable } from "./flags";
+import { largeIntakeAdvisoryQuoteOk, splitterAvailable } from "./flags";
 import type { RouteDeps } from "./handlers";
 import { openWorkspaceSource } from "./range-reader";
 import { supabaseRunStore } from "./run-store";
@@ -36,6 +36,7 @@ export function defaultRouteDeps(): RouteDeps {
     },
     pricingFingerprint: () => intakePricingFingerprint(),
     splitterAvailable: () => splitterAvailable(),
+    advisoryQuoteOk: () => largeIntakeAdvisoryQuoteOk(),
     now: () => Date.now(),
   };
 }

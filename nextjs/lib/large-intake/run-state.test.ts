@@ -149,7 +149,7 @@ describe("runStatusView", () => {
     const view = runStatusView(record("quoted"));
     expect(view).toMatchObject({ phase: "waiting_for_you", canApprove: true, canCancel: true, canRetry: false, failure: null, counts: { items: 2, covered: 1, held: 0, refused: 1, approved: 0 } });
     expect(view.items.map((item) => [item.id, item.state, item.refusalCode])).toEqual([["a", "covered", null], ["b", "refused", "ENCRYPTED_SOURCE"]]);
-    expect(view.items[0]!.pages).toEqual({ basis: "server_counted", value: 5, upperBound: 5 });
+    expect(view.items[0]!.pages).toEqual({ basis: "server_probe_advisory", value: 5, upperBound: 5 });
   });
 
   it("says plainly that splitting is not available, that nothing was charged, and that a retry is possible", () => {

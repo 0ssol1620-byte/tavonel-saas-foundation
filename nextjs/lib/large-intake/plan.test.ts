@@ -17,14 +17,14 @@ const only = (sources: PlanSource[], splitterAvailable = false) => plan(sources,
 describe("planLargeIntake: pages and their basis", () => {
   it("plans a counted PDF that fits, with the server's count and a comparison with the claim", () => {
     expect(only([source("a", { claimedPages: 10 })])).toMatchObject({
-      disposition: "ready", pages: { basis: "server_counted", pages: 10 }, claimMatchesServer: true,
+      disposition: "ready", pages: { basis: "server_probe_advisory", pages: 10 }, claimMatchesServer: true,
       quoteClaim: { claimedPages: 10, claimedBasis: "pdf_page_tree" },
     });
   });
 
   it("uses the server's count when the claim is wrong, and reports that it was wrong", () => {
     const planned = only([source("a", { claimedPages: 3, probe: counted(60) })]);
-    expect(planned).toMatchObject({ disposition: "ready", pages: { basis: "server_counted", pages: 60 }, claimMatchesServer: false });
+    expect(planned).toMatchObject({ disposition: "ready", pages: { basis: "server_probe_advisory", pages: 60 }, claimMatchesServer: false });
     expect(planned.quoteClaim.claimedPages).toBe(60);
   });
 

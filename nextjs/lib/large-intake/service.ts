@@ -2,7 +2,7 @@ import { PROCESSING_CEILING } from "../../../shared/intakeCeiling";
 import { DOCUMENT_ID_PATTERN } from "../immutable-keys";
 import { sha256Hex } from "./digest";
 import { DEFAULT_PROBE_BUDGET, probePdf, probeReadCeiling, type ByteSource, type PdfProbe } from "./pdf-probe";
-import { planLargeIntake, probeUpperBound, type LargeIntakePlan, type PlanSource, type ProbeResult } from "./plan";
+import { advisoryPageIds, planLargeIntake, probeUpperBound, type LargeIntakePlan, type PlanSource, type ProbeResult } from "./plan";
 import { quoteLargeIntake, verifyLargeApproval, QUOTE_ORDERS, type Allowance, type ApprovalMode, type LargeIntakeQuote, type QuoteOrder } from "./quote";
 import { advanceApproved, deriveRunId, planNeedsSplitter, runStatusView, transitionKey, type RunRecord, type RunStatusView } from "./run-state";
 import type { RunStore, StoreFailure } from "./run-store";
@@ -58,6 +58,8 @@ export type Deps = {
   readAllowance: (principal: Principal) => Promise<{ ok: true; creditsLeft: number; billingHold: boolean; upgradeUrl: string | null } | Failure>;
   pricingFingerprint: () => Promise<string>;
   splitterAvailable: () => boolean;
+  /** The second switch (flags.ts): approval of a plan priced from the server's own advisory probe count. */
+  advisoryQuoteOk: () => boolean;
   now: () => number;
 };
 
@@ -292,6 +294,9 @@ export async function actOnRun(principal: Principal, runId: string, action: RunA
     currentPricingFingerprint: fingerprint, current, approve: action.approve,
   });
   if (!verdict.ok) return fail(verdict.code, verdict.code === "NEEDS_ALLOWANCE" ? 402 : verdict.code === "BILLING_HOLD" ? 402 : verdict.code === "INPUT_INVALID" ? 400 : 409, { reason: verdict.reason });
+  // The approved maximum is what the customer approves; a page count this server's parser made is advisory and does not
+  // set it unless the second switch says so (review LI-1 r5). Settlement (WO-LI-6) still caps at the approved maximum.
+  if (advisoryPageIds(run.plan, verdict.approvedIds).length > 0 && !deps.advisoryQuoteOk()) return fail("ADVISORY_COUNT_NOT_APPROVABLE", 409);
   const approved = await deps.store.approve({
     workspaceKey: run.workspaceKey, runId, key, quoteDigest: run.quoteDigest, priceFingerprint: fingerprint,
     itemIds: verdict.approvedIds, maximumCredits: verdict.approvedMaximumCredits, creditsLeft: allowance.creditsLeft,

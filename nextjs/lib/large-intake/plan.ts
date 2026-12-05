@@ -24,8 +24,11 @@ import type { PdfProbe, UnknownReason } from "./pdf-probe";
     refused         with a code and one sentence. With no splitter this is every source above the
                     ceiling, and the sentence says which ceiling it missed.
 
-  The page count has a basis and the basis is never upgraded: `server_counted` only when the probe
-  walked the tree and it agreed with itself; `claimed` is a non-PDF's own declaration (a Word file's
+  The page count has a basis and the basis is never upgraded: `server_probe_advisory` only when the probe
+  walked the tree and it agreed with itself. It is ADVISORY (review LI-1 r5): a triage and a lower bound from a
+  parser that cannot be shown equivalent to a real PDF reader, shown and quoted as a maximum, never the final
+  count. Approving a plan that holds one needs the second switch (flags.ts), and settlement uses the worker's
+  count (`worker_counted`, bound to the file's sha256 and size), capped at the approved maximum; `claimed` is a non-PDF's own declaration (a Word file's
   stored page count), never verified; `unknown` carries the bounds and the reason; `not_counted`
   is a non-PDF with nothing declared. A client's claim about a PDF is compared with the server's
   count and reported, never used in its place.
@@ -53,7 +56,7 @@ export type PlanSource = {
 };
 
 export type PageFact =
-  | { basis: "server_counted"; pages: number }
+  | { basis: "server_probe_advisory"; pages: number }
   /** Counted exactly by the processing worker (WO-LI-2) and set through `applyTrustedCounts`. */
   | { basis: "worker_counted"; pages: number }
   | { basis: "claimed"; pages: number; upperBound: number }
@@ -110,6 +113,12 @@ const CLAIM_BASIS: ReadonlyArray<readonly [(mime: string) => boolean, PageEstima
   [(mime) => mime === "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "docx_declared"],
 ];
 
+/** The ids, among `ids`, of PDFs whose page count is only this server's own probe: advisory, never final (review LI-1 r5). */
+export function advisoryPageIds(plan: LargeIntakePlan, ids: readonly string[]): string[] {
+  const wanted = new Set(ids);
+  return plan.files.filter((file) => wanted.has(file.id) && file.pages?.basis === "server_probe_advisory").map((file) => file.id);
+}
+
 /** A page count the processing worker made of one specific file: bound to that file's content hash and size, never to an id alone. */
 export type TrustedCount = { pages: number; sha256: string; bytes: number };
 const SHA256_REF = /^sha256:[0-9a-f]{64}$/;
@@ -134,6 +143,7 @@ const UNKNOWN_TEXT: Record<UnknownReason, string> = {
   TRUNCATED_FILE: "looks cut short",
   XREF_MISSING: "has no cross-reference pointer",
   XREF_OFFSET_INVALID: "has a cross-reference pointer that points nowhere",
+  HEADER_OFFSET: "has extra bytes in front of its PDF header, which different readers measure from different places",
   XREF_MISMATCH: "has a cross-reference table that does not match the objects actually in the file",
   PAGE_TREE_INVALID: "has a page tree whose root or links are not the ones a PDF reader would follow",
   ROOT_NOT_VERIFIED: "does not name its page-tree root where a PDF reader would look",
@@ -199,11 +209,11 @@ function planSource(source: PlanSource, splitterAvailable: boolean): PlannedFile
     };
   }
 
-  return planCounted(source, probe.pages, "server_counted", splitterAvailable, claimed);
+  return planCounted(source, probe.pages, "server_probe_advisory", splitterAvailable, claimed);
 }
 
 /** A PDF with a trusted page count (the probe's own, or the worker's): the shared planner decides with that number, never the client's. */
-function planCounted(source: PlanSource, counted: number, basis: "server_counted" | "worker_counted", splitterAvailable: boolean, claimed: number | null): PlannedFile {
+function planCounted(source: PlanSource, counted: number, basis: "server_probe_advisory" | "worker_counted", splitterAvailable: boolean, claimed: number | null): PlannedFile {
   const base = { id: source.id, name: source.name, nameHash: source.nameHash ?? null, mime: source.mime, bytes: source.bytes, sha256: source.sha256 ?? null, notice: null };
   const input = { id: source.id, name: source.name, mime: source.mime, bytes: source.bytes, sha256: source.sha256 ?? null };
   const verdict = planIntake([{ ...input, pages: counted }], { splitting: splitterAvailable }).files[0]!;
@@ -233,7 +243,7 @@ function assemble(files: PlannedFile[], splitterAvailable: boolean): LargeIntake
       needsWorkerCount: count("needs_worker_count"),
       refused: count("refused"),
       pagesServerCounted: files.reduce((sum, file) => sum + ((file.disposition === "ready" || file.disposition === "needs_splitter")
-        && (file.pages?.basis === "server_counted" || file.pages?.basis === "worker_counted") ? file.pages.pages : 0), 0),
+        && (file.pages?.basis === "server_probe_advisory" || file.pages?.basis === "worker_counted") ? file.pages.pages : 0), 0),
       unknownPageFiles: files.filter((file) => file.pages?.basis === "unknown").length,
     },
     blocked: count("refused") > 0 || count("needs_worker_count") > 0,

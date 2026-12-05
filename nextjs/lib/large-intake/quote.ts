@@ -101,7 +101,7 @@ function price(file: PlannedFile): { ok: true; priced: Priced } | { ok: false; c
   // A PDF nobody could count exactly gets no price: not from its size, not from a ceiling. The worker counts it first.
   if (file.disposition === "needs_worker_count") return { ok: false, code: "NEEDS_WORKER_COUNT" };
   if (file.disposition === "needs_splitter") {
-    const pages = file.pages?.basis === "server_counted" ? file.pages.pages : null;
+    const pages = file.pages?.basis === "server_probe_advisory" ? file.pages.pages : null;
     const quote = pages === null ? null : quoteCompilePages(pages);
     if (!quote || pages === null) return { ok: false, code: "INTAKE_QUOTE_INVALID" };
     return {
