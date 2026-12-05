@@ -36,23 +36,23 @@ import type { WorldReadModel } from "./world-read-model";
   does not fit one tool result is refused with the delivery budget's own code.
 */
 
-const CURSOR_PURPOSE = "mcp-stage2-cursor";
-const CURSOR_TTL_MS = 15 * 60 * 1000;
-const PAGE_DEFAULT = 20;
-const PAGE_MAX = 50;
-const SHA256 = /^sha256:[a-f0-9]{64}$/;
-const STABLE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/;
-const EVIDENCE_IDS_MAX = 8;
+export const CURSOR_PURPOSE = "mcp-stage2-cursor";
+export const CURSOR_TTL_MS = 15 * 60 * 1000;
+export const PAGE_DEFAULT = 20;
+export const PAGE_MAX = 50;
+export const SHA256 = /^sha256:[a-f0-9]{64}$/;
+export const STABLE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/;
+export const EVIDENCE_IDS_MAX = 8;
 const TEXT_MAX = 200;
 
-const worldProperty = { type: "string", pattern: "^collection-[a-f0-9]{32}$", description: "The Compiled World to read; list_worlds names them." } as const;
-const revisionProperty = { type: "string", pattern: "^sha256:[a-f0-9]{64}$", description: "Optional manifest digest. Pins every read of this call to that World revision." } as const;
-const limitProperty = { type: "integer", minimum: 1, maximum: PAGE_MAX } as const;
-const cursorProperty = { type: "string", maxLength: 4200, description: "The next_cursor of the previous page, with the same other arguments." } as const;
+export const worldProperty = { type: "string", pattern: "^collection-[a-f0-9]{32}$", description: "The Compiled World to read; list_worlds names them." } as const;
+export const revisionProperty = { type: "string", pattern: "^sha256:[a-f0-9]{64}$", description: "Optional manifest digest. Pins every read of this call to that World revision." } as const;
+export const limitProperty = { type: "integer", minimum: 1, maximum: PAGE_MAX } as const;
+export const cursorProperty = { type: "string", maxLength: 4200, description: "The next_cursor of the previous page, with the same other arguments." } as const;
 
-const STRING_LIST = { type: "array", items: { type: "string" } } as const;
-const DIGEST_SCHEMA = { type: "string", pattern: "^sha256:[a-f0-9]{64}$" } as const;
-const COUNTS = {
+export const STRING_LIST = { type: "array", items: { type: "string" } } as const;
+export const DIGEST_SCHEMA = { type: "string", pattern: "^sha256:[a-f0-9]{64}$" } as const;
+export const COUNTS = {
   type: "object",
   properties: { added: { type: "integer", minimum: 0 }, removed: { type: "integer", minimum: 0 }, changed: { type: "integer", minimum: 0 } },
   required: ["added", "removed", "changed"],
@@ -131,7 +131,7 @@ const RELATION_ROW = {
   additionalProperties: false,
 } as const;
 const NODE_ROW = objectRef({ status: { type: "string", enum: ["active", "candidate"] } });
-const NEXT_CURSOR = { type: ["string", "null"], description: "Pass as cursor, with the same other arguments, for the next page; null on the last page." } as const;
+export const NEXT_CURSOR = { type: ["string", "null"], description: "Pass as cursor, with the same other arguments, for the next page; null on the last page." } as const;
 const REVISION = { world_id: worldProperty, resolved_revision: DIGEST_SCHEMA } as const;
 
 const OUTPUT_SCHEMAS = {
@@ -357,11 +357,11 @@ export const BRIDGE_OUTPUT_SCHEMAS: Readonly<Record<string, Record<string, unkno
   },
 };
 
-type Json = Record<string, unknown>;
-type Handle = (message: unknown) => Promise<unknown>;
-type Call = (request: { method: string; path: string; body?: unknown }) => Promise<unknown>;
-type Principal = { workspaceKey: string; authorizationRevision: number };
-const obj = (value: unknown): Json | null => (value && typeof value === "object" && !Array.isArray(value) ? value as Json : null);
+export type Json = Record<string, unknown>;
+export type Handle = (message: unknown) => Promise<unknown>;
+export type Call = (request: { method: string; path: string; body?: unknown }) => Promise<unknown>;
+export type Principal = { workspaceKey: string; authorizationRevision: number };
+export const obj = (value: unknown): Json | null => (value && typeof value === "object" && !Array.isArray(value) ? value as Json : null);
 
 /**
  * Wraps the handler so the nine bridge tools list an outputSchema and a success carries its
@@ -394,29 +394,29 @@ export function withBridgeOutputSchemas(handle: Handle): Handle {
 
 /* ----------------------------------------------------------------- stage-2 tools */
 
-class StageError extends Error {}
-const refuse = (text: string): never => { throw new StageError(text); };
+export class StageError extends Error {}
+export const refuse = (text: string): never => { throw new StageError(text); };
 const getWorldTool = TOOLS.find((entry: { name: string }) => entry.name === "get_world")!;
 
-const content = (result: Json) => ({ content: [{ type: "text", text: JSON.stringify(result) }], structuredContent: result, isError: false });
+export const content = (result: Json) => ({ content: [{ type: "text", text: JSON.stringify(result) }], structuredContent: result, isError: false });
 
-function strictArgs(raw: unknown, tool: string, allowed: readonly string[]): Json {
+export function strictArgs(raw: unknown, tool: string, allowed: readonly string[]): Json {
   const input = obj(raw) ?? {};
   if (Object.hasOwn(input, "as_of")) refuse("INPUT_INVALID: AS_OF_AMBIGUOUS use known_at (when this workspace had the World) or valid_at");
   for (const key of Object.keys(input)) if (!allowed.includes(key)) refuse(`INPUT_INVALID: ${tool} has no argument "${key}"`);
   return input;
 }
-const worldArg = (input: Json): string => {
+export const worldArg = (input: Json): string => {
   if (typeof input.world_id !== "string" || !COLLECTION_ID_PATTERN.test(input.world_id)) refuse("INPUT_INVALID: world_id is not a collection id");
   return input.world_id as string;
 };
-const digestArg = (input: Json, name: string, required: boolean): string | null => {
+export const digestArg = (input: Json, name: string, required: boolean): string | null => {
   const value = input[name];
   if (value === undefined) return required ? refuse(`INPUT_INVALID: ${name} is required`) : null;
   if (typeof value !== "string" || !SHA256.test(value)) refuse(`INPUT_INVALID: ${name} is not a manifest digest`);
   return value as string;
 };
-const limitArg = (input: Json): number => {
+export const limitArg = (input: Json): number => {
   const value = input.limit;
   if (value === undefined) return PAGE_DEFAULT;
   if (!Number.isInteger(value) || (value as number) < 1 || (value as number) > PAGE_MAX) refuse(`INPUT_INVALID: limit must be an integer from 1 to ${PAGE_MAX}`);

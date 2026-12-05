@@ -14,16 +14,24 @@ import {
   remoteMcpCanonicalToolsEnabled,
   recordRemoteMcpAudit,
   remoteMcpAuditOutcome,
+  remoteMcpAuditTableEnabled,
   remoteMcpEnabled,
   remoteMcpListAuthRequired,
   remoteMcpOutputSchemasEnabled,
+  remoteMcpResourcesEnabled,
   remoteMcpStage2ToolsEnabled,
+  remoteMcpStage3ToolsEnabled,
   remoteMcpToolScope,
   remoteMcpSealingKey,
   requestOrigin,
 } from "@/lib/remote-mcp";
 import { createCanonicalFacade } from "@/lib/remote-mcp-facade";
 import { createStage2Facade, withBridgeOutputSchemas } from "@/lib/remote-mcp-stages";
+import { createStage3Facade } from "@/lib/remote-mcp-stage3";
+import { createResourcesHandler, isResourceMethod, remoteMcpResourceScope, withResourcesCapability } from "@/lib/remote-mcp-resources";
+import { parseRetryAfter, withToolFailureMeta } from "@/lib/remote-mcp-errors";
+import { checkAuthenticatedLimit } from "@/lib/remote-mcp-limits";
+import { persistRemoteMcpAudit } from "@/lib/remote-mcp-audit-store";
 import { recordMcpToolCall } from "@/lib/operations-alert-triggers";
 import { recordFirstMcpAnswerTiming } from "@/lib/operations-e2e-timing";
 import { withinRemoteMcpDispatch } from "@/lib/remote-mcp-dispatch";
@@ -31,6 +39,7 @@ import { GET as listSources } from "../v1/documents/route";
 import { GET as listWorlds } from "../v1/collections/route";
 import { GET as getWorld } from "../v1/world/[id]/route";
 import { GET as getLens } from "../v1/world/[id]/[lens]/route";
+import { GET as getCompileJob } from "../compile-jobs/[jobId]/route";
 import { POST as searchWorld } from "../v1/collections/[id]/search/route";
 import { POST as askWorld } from "../v1/collections/[id]/ask/route";
 import { GET as downloadPackage } from "../v1/collections/[id]/download/route";
@@ -54,7 +63,8 @@ const params = <T,>(value: T) => ({ params: Promise.resolve(value) });
 /**
  * The bridge's HTTP client, pointed at the route handlers in this process instead of the network.
  *
- * Closed set: exactly the seven requests the bridge's table makes. Anything else is refused, so
+ * Closed set: the seven requests the bridge's table makes, plus the one read of a compile job that
+ * get_compile_status (TAVONEL_REMOTE_MCP_STAGE3_TOOLS) makes. Anything else is refused, so
  * the dispatcher is a second read-only gate behind `assertReadOnly`.
  *
  * Runs inside the remote MCP dispatch context, the only place a `tvnl_mcp_` token authenticates
@@ -82,6 +92,7 @@ async function route(url: string, init: RequestInit): Promise<Response> {
   if (method === "GET" && (match = /^\/api\/v1\/world\/([^/]+)\/(objects|relations|evidence)$/.exec(pathname))) {
     return getLens(request, params({ id: match[1]!, lens: match[2]! }));
   }
+  if (method === "GET" && (match = /^\/api\/compile-jobs\/([^/]+)$/.exec(pathname))) return getCompileJob(request, params({ jobId: match[1]! }));
   if (method === "POST" && (match = /^\/api\/v1\/collections\/([^/]+)\/search$/.exec(pathname))) return searchWorld(request, params({ id: match[1]! }));
   if (method === "POST" && (match = /^\/api\/v1\/collections\/([^/]+)\/ask$/.exec(pathname))) return askWorld(request, params({ id: match[1]! }));
   if (method === "GET" && (match = /^\/api\/v1\/collections\/([^/]+)\/download$/.exec(pathname))) return downloadPackage(request, params({ id: match[1]! }));
@@ -111,20 +122,21 @@ function rpcError(status: number, id: unknown, code: number, message: string, he
   the /api/v1 routes the call reached (`reached`, the same record W1-A3 reads): a route's 5xx --
   a thrown handler, an unreadable body -- counts as a 5xx whatever the result text says.
 */
-type Seen = { method: string | null; tool: string | null; reached: { pathname: string; status: number }[]; workspaceKey: string | null; tokenExpired: boolean };
+type Seen = { method: string | null; tool: string | null; reached: { pathname: string; status: number }[]; workspaceKey: string | null; tokenExpired: boolean; retryAfter: number | null };
 const worstReached = (seen: Seen) => (seen.reached.length === 0 ? null : Math.max(...seen.reached.map((entry) => entry.status)));
 
 export async function POST(request: Request) {
   if (!remoteMcpEnabled()) return new NextResponse(null, { status: 404 });
   const started = performance.now();
-  const seen: Seen = { method: null, tool: null, reached: [], workspaceKey: null, tokenExpired: false };
+  const seen: Seen = { method: null, tool: null, reached: [], workspaceKey: null, tokenExpired: false, retryAfter: null };
   const requestId = randomUUID();
   let response: Response;
   try {
     response = await answer(request, seen);
   } catch (error) {
     recordRemoteMcpSli({ method: seen.method, tool: seen.tool, status: 500, upstreamStatus: worstReached(seen), durationMs: performance.now() - started });
-    recordRemoteMcpAudit({ requestId, method: seen.method, tool: seen.tool, status: 500, outcome: "upstream_error", code: null, workspaceKey: seen.workspaceKey });
+    const record = recordRemoteMcpAudit({ requestId, method: seen.method, tool: seen.tool, status: 500, outcome: "upstream_error", code: null, workspaceKey: seen.workspaceKey });
+    persistAudit(record, seen);
     throw error;
   }
   const durationMs = performance.now() - started;
@@ -145,6 +157,14 @@ export async function POST(request: Request) {
   return response;
 }
 
+/** WO-MCP-3H: with TAVONEL_REMOTE_MCP_AUDIT_TABLE on, the same record is also a durable row, written after the response so the call never waits on it. */
+function persistAudit(record: ReturnType<typeof recordRemoteMcpAudit>, seen: Seen) {
+  if (!remoteMcpAuditTableEnabled()) return;
+  const task = () => persistRemoteMcpAudit({ record, workspaceKey: seen.workspaceKey, upstreamStatus: worstReached(seen) });
+  // ponytail: outside a request scope (unit tests) after() throws; the task then just starts now.
+  try { after(task); } catch { void task().catch(() => undefined); }
+}
+
 /** One audit line per POST, read from the response the client gets: the status, the refusal's constant code or the failed tool's text. Never content. */
 async function audit(requestId: string, seen: Seen, response: Response) {
   const body = await response.clone().json().catch(() => null) as
@@ -152,12 +172,13 @@ async function audit(requestId: string, seen: Seen, response: Response) {
   const rpcCode = typeof body?.error?.data?.code === "string" ? body.error.data.code : null;
   const toolFailed = body?.result?.isError === true;
   const toolText = toolFailed ? body?.result?.content?.[0]?.text : undefined;
-  recordRemoteMcpAudit({
+  const record = recordRemoteMcpAudit({
     requestId, method: seen.method, tool: seen.tool, status: response.status,
     outcome: remoteMcpAuditOutcome({ status: response.status, rpcCode, tokenExpired: seen.tokenExpired, toolFailed, toolText }),
     code: rpcCode ?? (toolFailed ? toolFailureCode(toolText) : null),
     workspaceKey: seen.workspaceKey,
   });
+  persistAudit(record, seen);
 }
 
 async function answer(request: Request, seen: Seen) {
@@ -205,18 +226,35 @@ async function answer(request: Request, seen: Seen) {
 
   const canonical = remoteMcpCanonicalToolsEnabled();
   const stage2 = remoteMcpStage2ToolsEnabled();
+  const stage3 = remoteMcpStage3ToolsEnabled();
+  const resourcesOn = remoteMcpResourcesEnabled() && isResourceMethod(method);
   if (method === "tools/list" && bearer.kind === "anonymous" && remoteMcpListAuthRequired()) {
     return rpcError(401, id, -32001, "AUTH_REQUIRED", { "WWW-Authenticate": bearerChallenge(origin) });
   }
   if (method === "tools/call") {
     if (bearer.kind === "anonymous") return rpcError(401, id, -32001, "AUTH_REQUIRED", { "WWW-Authenticate": bearerChallenge(origin) });
     const name = typeof rpcParams?.name === "string" ? rpcParams.name : undefined;
-    const scope = name === undefined ? undefined : remoteMcpToolScope(name, canonical, stage2);
+    const scope = name === undefined ? undefined : remoteMcpToolScope(name, canonical, stage2, stage3);
     if (scope && !bearer.scopes.includes(scope)) {
       return rpcError(403, id, -32001, "API_SCOPE_REQUIRED", {
         "WWW-Authenticate": bearerChallenge(origin, { error: "insufficient_scope", description: `This tool needs ${scope}.`, scope }),
       });
     }
+  }
+  // WO-MCP-3F: resources are read with a token like a tool call, and need the scope of the route they read through.
+  if (resourcesOn) {
+    if (bearer.kind === "anonymous") return rpcError(401, id, -32001, "AUTH_REQUIRED", { "WWW-Authenticate": bearerChallenge(origin) });
+    const scope = remoteMcpResourceScope(method as string);
+    if (scope && !bearer.scopes.includes(scope)) {
+      return rpcError(403, id, -32001, "API_SCOPE_REQUIRED", {
+        "WWW-Authenticate": bearerChallenge(origin, { error: "insufficient_scope", description: `This resource needs ${scope}.`, scope }),
+      });
+    }
+  }
+  // WO-MCP-3H: per-tool and per-workspace limits (TAVONEL_REMOTE_MCP_TOOL_LIMITS). A verified caller whose limiter store is down is let through with an alarm line.
+  if (bearer.kind === "principal" && (method === "tools/call" || resourcesOn)) {
+    const verdict = await checkAuthenticatedLimit({ workspaceKey: bearer.workspaceKey, tool: method === "tools/call" ? remoteMcpToolLabel(typeof rpcParams?.name === "string" ? rpcParams.name : null) : (method as string) });
+    if (!verdict.allowed) return rpcError(429, id, -32003, "RATE_LIMIT", { "Retry-After": String(verdict.retryAfterSeconds) });
   }
 
   // W1-A3 telemetry runs after the response, so the alert webhook and the timing reads never sit in
@@ -228,6 +266,8 @@ async function answer(request: Request, seen: Seen) {
   const tracked = async (url: string, init: RequestInit) => {
     const response = await dispatch(url, init);
     seen.reached.push({ pathname: new URL(url).pathname, status: response.status });
+    // WO-MCP-3F (R15): the wait a route asked for is what the caller is told; the bridge's own error text carries no header.
+    if (response.status === 429) seen.retryAfter = parseRetryAfter(response.headers.get("retry-after")) ?? seen.retryAfter;
     return response;
   };
   const call = createClient({ baseUrl: origin, apiKey: bearer.kind === "principal" ? bearer.token : "", fetcher: tracked as typeof fetch });
@@ -239,10 +279,13 @@ async function answer(request: Request, seen: Seen) {
     : bridge;
   // WO-MCP-STAGES: each layer is built only while its own flag is exactly "true"; both off, the handler is the one above.
   const staged = stage2 ? createStage2Facade({ handle: canonicalHandle, call, principal, key: remoteMcpSealingKey() }) : canonicalHandle;
-  const handle = remoteMcpOutputSchemasEnabled() ? withBridgeOutputSchemas(staged) : staged;
+  // WO-MCP-3F: the third layer, built only while TAVONEL_REMOTE_MCP_STAGE3_TOOLS is exactly "true".
+  const staged3 = stage3 ? createStage3Facade({ handle: staged, call, principal, key: remoteMcpSealingKey() }) : staged;
+  const handle = remoteMcpOutputSchemasEnabled() ? withBridgeOutputSchemas(staged3) : staged3;
+  const resources = resourcesOn ? createResourcesHandler({ call, principal, key: remoteMcpSealingKey() }) : null;
   let answered: unknown;
   try {
-    answered = await handle(message);
+    answered = (resources ? await resources(message) : null) ?? await handle(message);
   } catch (error) {
     if (method === "tools/call") later(() => recordMcpToolCall(true));
     throw error;
@@ -258,8 +301,17 @@ async function answer(request: Request, seen: Seen) {
       later(() => recordFirstMcpAnswerTiming(workspaceKey, world));
     }
   }
-  if (method === "tools/list" && bearer.kind === "principal") answered = listedFor(answered, bearer.scopes, canonical, stage2);
-  return NextResponse.json(withErrorCode(constantToolErrors(method === "initialize" ? negotiated(answered, rpcParams) : answered)), { headers: NO_STORE });
+  if (method === "tools/list" && bearer.kind === "principal") answered = listedFor(answered, bearer.scopes, canonical, stage2, stage3);
+  let payload = withErrorCode(constantToolErrors(method === "initialize" ? negotiated(answered, rpcParams) : answered));
+  if (method === "initialize" && remoteMcpResourcesEnabled()) payload = withResourcesCapability(payload);
+  const headers: Record<string, string> = { ...NO_STORE };
+  // WO-MCP-3F (R11, R15): a failed tool result names its machine code and, for a rate limit, the wait the route asked for (also as Retry-After).
+  if (stage3 && method === "tools/call") {
+    const annotated = withToolFailureMeta(payload, seen.retryAfter);
+    payload = annotated.answered;
+    if (annotated.retryAfter !== null) headers["Retry-After"] = String(annotated.retryAfter);
+  }
+  return NextResponse.json(payload, { headers });
 }
 
 /**
@@ -267,11 +319,11 @@ async function answer(request: Request, seen: Seen) {
  * is dropped (fail closed). The list depends on the scopes alone, never on the workspace, so it
  * names no customer object. With no token the list is the static one, the same for every caller.
  */
-function listedFor(answered: unknown, scopes: readonly string[], canonical: boolean, stage2: boolean) {
+function listedFor(answered: unknown, scopes: readonly string[], canonical: boolean, stage2: boolean, stage3: boolean) {
   const reply = answered as { result?: { tools?: Array<{ name?: unknown }> } } | null;
   if (!reply?.result?.tools) return answered;
   const tools = reply.result.tools.filter((tool) => {
-    const scope = typeof tool.name === "string" ? remoteMcpToolScope(tool.name, canonical, stage2) : undefined;
+    const scope = typeof tool.name === "string" ? remoteMcpToolScope(tool.name, canonical, stage2, stage3) : undefined;
     return scope !== undefined && scopes.includes(scope);
   });
   return { ...reply, result: { ...reply.result, tools } };
