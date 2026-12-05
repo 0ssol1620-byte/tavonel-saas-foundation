@@ -1,6 +1,6 @@
 import { sha256Hex } from "./digest";
-import type { LargeIntakePlan } from "./plan";
-import type { LargeIntakeQuote } from "./quote";
+import { applyTrustedCounts, type LargeIntakePlan } from "./plan";
+import { quoteLargeIntake, type LargeIntakeQuote } from "./quote";
 
 /*
   WO-LI-1: the durable "large intake run" as a state machine, and what its owner sees of it.
@@ -144,12 +144,14 @@ const GENERIC_FAILURE = {
 
 export type RunItemView = {
   id: string;
-  state: "covered" | "held" | "refused";
+  state: "covered" | "held" | "refused" | "needs_worker_count";
   approved: boolean;
-  disposition: "ready" | "needs_splitter" | "refused";
+  disposition: "ready" | "needs_splitter" | "needs_worker_count" | "refused";
   pages: { basis: string; value: number | null; upperBound: number | null };
   maximumCredits: number | null;
   refusalCode: string | null;
+  /** For a file waiting for a worker count: why, and what happens next. */
+  notice: string | null;
 };
 
 export type RunStatusView = {
@@ -162,7 +164,7 @@ export type RunStatusView = {
   canCancel: boolean;
   canRetry: boolean;
   failure: { class: "operational" | "semantic"; code: string; message: string; retryable: boolean } | null;
-  counts: { items: number; covered: number; held: number; refused: number; approved: number };
+  counts: { items: number; covered: number; held: number; refused: number; needsWorkerCount: number; approved: number };
   totals: { pages: number; maximumCredits: number; maximumUsdCents: number } | null;
   items: RunItemView[];
   options: LargeIntakeQuote["options"];
@@ -186,6 +188,8 @@ const SUMMARY: Readonly<Record<RunState, string>> = {
   cancelled: "Cancelled.",
 };
 
+const WAITING_FOR_COUNT = "Some pages could not be counted here. Our processing step counts them exactly, nothing is charged before that, and you approve the exact quote first.";
+
 export function runStatusView(run: RunRecord): RunStatusView {
   const quoted = new Map(run.quote.items.map((item) => [item.id, item]));
   const approved = new Set(run.approvedItemIds ?? []);
@@ -194,16 +198,18 @@ export function runStatusView(run: RunRecord): RunStatusView {
     const facts = file.pages;
     return {
       id: file.id,
-      state: !price ? "refused" : price.state,
+      state: file.disposition === "needs_worker_count" ? "needs_worker_count" : !price ? "refused" : price.state,
       approved: approved.has(file.id),
       disposition: file.disposition,
       pages: facts === null ? { basis: "none", value: null, upperBound: null }
         : facts.basis === "server_counted" ? { basis: facts.basis, value: facts.pages, upperBound: facts.pages }
+        : facts.basis === "worker_counted" ? { basis: facts.basis, value: facts.pages, upperBound: facts.pages }
         : facts.basis === "claimed" ? { basis: facts.basis, value: facts.pages, upperBound: facts.upperBound }
         : facts.basis === "unknown" ? { basis: facts.basis, value: null, upperBound: facts.upperBound }
         : { basis: facts.basis, value: null, upperBound: facts.upperBound },
       maximumCredits: price?.maximumCredits ?? null,
       refusalCode: file.refusal?.code ?? null,
+      notice: file.notice,
     };
   });
   const failure = run.failureClass && run.failureCode
@@ -215,8 +221,11 @@ export function runStatusView(run: RunRecord): RunStatusView {
     state: run.state,
     version: run.version,
     phase: PHASE[run.state],
-    summary: failure ? failure.message : SUMMARY[run.state],
-    canApprove: run.state === "quoted",
+    summary: failure ? failure.message
+      : run.state === "quoted" && items.some((item) => item.state === "needs_worker_count") ? WAITING_FOR_COUNT
+      : SUMMARY[run.state],
+    // Not while any file still waits for its exact count: there is no exact quote to approve yet.
+    canApprove: run.state === "quoted" && !items.some((item) => item.state === "needs_worker_count"),
     canCancel: live,
     canRetry: run.state === "failed_operational" && (failure?.retryable ?? false),
     failure,
@@ -225,6 +234,7 @@ export function runStatusView(run: RunRecord): RunStatusView {
       covered: items.filter((item) => item.state === "covered").length,
       held: items.filter((item) => item.state === "held").length,
       refused: items.filter((item) => item.state === "refused").length,
+      needsWorkerCount: items.filter((item) => item.state === "needs_worker_count").length,
       approved: items.filter((item) => item.approved).length,
     },
     totals: run.quote.items.length === 0 ? null
@@ -234,4 +244,22 @@ export function runStatusView(run: RunRecord): RunStatusView {
     createdAt: run.createdAt,
     updatedAt: run.updatedAt,
   };
+}
+
+// ---- the worker's count reaches a run ----------------------------------------------------------------------------
+
+/**
+ * The stub of the path WO-LI-2's worker will take: it counted the pages of the files that were waiting, and the
+ * run's plan and quote are made again from those counts, with the SAME allowance, envelope, order and price
+ * fingerprint the run was quoted with. The result has a new plan digest and a new quote digest, so approval
+ * is of the new quote only; a run that is not `quoted` is not touched (an approved run's quote is what was
+ * approved). Pure: persisting the new plan and quote (and the receipt) is the worker's work order.
+ */
+export function withWorkerCounts(run: RunRecord, counts: Readonly<Record<string, number>>):
+  { ok: true; plan: LargeIntakePlan; quote: LargeIntakeQuote; stillWaiting: number } | { ok: false; code: "RUN_NOT_QUOTED" | "QUOTE_UNAVAILABLE" } {
+  if (run.state !== "quoted") return { ok: false, code: "RUN_NOT_QUOTED" };
+  const plan = applyTrustedCounts(run.plan, counts);
+  const quoted = quoteLargeIntake({ plan, allowance: run.quote.allowance, pricingFingerprint: run.quote.pricingFingerprint, order: run.quote.order });
+  if (!quoted.ok) return { ok: false, code: "QUOTE_UNAVAILABLE" };
+  return { ok: true, plan, quote: quoted.quote, stillWaiting: plan.totals.needsWorkerCount };
 }

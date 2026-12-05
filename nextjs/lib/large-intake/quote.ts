@@ -10,9 +10,10 @@ import type { LargeIntakePlan, PlannedFile } from "./plan";
   price, rate or constant is typed here (`PROCESSING_UNIT_USD` is only read, to show cents). Nothing here touches the price book.
 
   What it promises, and no more:
-  - Pages that were counted are quoted at the count. Pages that were not are quoted at their upper
-    bound (the processing ceiling), and the item says so; the customer approves the most the read
-    could cost, never less (quoteIntakeFile's own rule for an unknown member).
+  - Pages that were counted are quoted at the count. A PDF whose pages nobody could count exactly is not
+    quoted at all (review LI-1 r3): it is listed under `refused` with code NEEDS_WORKER_COUNT, and
+    `verifyLargeApproval` refuses the whole plan until a trusted count has made a new plan and a new quote.
+    (A non-PDF with no declared count is still quoted at the processing ceiling, quoteIntakeFile's own rule.)
   - The amount held for an item is its MAXIMUM credits. The customer's spend is bounded by what they
     approve; settlement (existing, unchanged) charges observed pages at the standard or maximum rate.
   - Never auto-overage. Items are covered in order while their maximum credits fit the credits the
@@ -60,7 +61,7 @@ export type PartialOption =
   | { readonly kind: "raise_limits" }
   | { readonly kind: "skip"; readonly heldItems: number };
 
-export type QuoteRefusalCode = "INTAKE_QUOTE_INVALID" | "SOURCE_EXCEEDS_PROCESSING_CEILING" | "PAGES_NOT_QUOTABLE";
+export type QuoteRefusalCode = "INTAKE_QUOTE_INVALID" | "SOURCE_EXCEEDS_PROCESSING_CEILING" | "PAGES_NOT_QUOTABLE" | "NEEDS_WORKER_COUNT";
 
 export type LargeIntakeQuote = {
   readonly schema: typeof LARGE_QUOTE_SCHEMA;
@@ -69,7 +70,7 @@ export type LargeIntakeQuote = {
   readonly order: QuoteOrder;
   readonly allowance: Allowance;
   readonly items: readonly QuoteItem[];
-  /** Planned-but-not-priced items: the plan refused them, or pricing did. */
+  /** Planned-but-not-priced items: the plan refused them, pricing did, or they wait for a worker count (code NEEDS_WORKER_COUNT). */
   readonly refused: readonly { readonly id: string; readonly code: string }[];
   readonly totals: {
     readonly pages: number;
@@ -97,6 +98,8 @@ type Priced = { file: PlannedFile; item: Omit<QuoteItem, "state"> };
 
 function price(file: PlannedFile): { ok: true; priced: Priced } | { ok: false; code: QuoteRefusalCode } {
   if (file.disposition === "refused") return { ok: false, code: "PAGES_NOT_QUOTABLE" };
+  // A PDF nobody could count exactly gets no price: not from its size, not from a ceiling. The worker counts it first.
+  if (file.disposition === "needs_worker_count") return { ok: false, code: "NEEDS_WORKER_COUNT" };
   if (file.disposition === "needs_splitter") {
     const pages = file.pages?.basis === "server_counted" ? file.pages.pages : null;
     const quote = pages === null ? null : quoteCompilePages(pages);
@@ -223,6 +226,7 @@ export type ApprovalRefusalCode =
   | "NEEDS_ALLOWANCE"
   | "ENVELOPE_EXCEEDED"
   | "PLAN_HAS_REFUSED_ITEM"
+  | "PLAN_HAS_UNCOUNTED_ITEM"
   | "ITEM_NOT_IN_QUOTE"
   | "ITEM_REFUSED";
 
@@ -251,6 +255,10 @@ export function verifyLargeApproval(input: {
   if (input.presentedDigest !== quote.digest) return fail("QUOTE_DIGEST_MISMATCH", "digest_mismatch");
   if (input.currentPricingFingerprint !== quote.pricingFingerprint) return fail("QUOTE_STALE", "pricing_changed");
   if (input.current.billingHold) return fail("BILLING_HOLD", "billing_hold");
+
+  // Nothing in a plan that holds a PDF nobody has counted exactly can be approved, the rest included: the customer
+  // approves one exact quote for the whole plan, and that quote does not exist until the worker's count does.
+  if (quote.refused.some((entry) => entry.code === "NEEDS_WORKER_COUNT")) return fail("PLAN_HAS_UNCOUNTED_ITEM", "plan_has_uncounted_item");
 
   const covered = new Set(quote.fit.coveredIds);
   const known = new Set(quote.items.map((item) => item.id));

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PROCESSING_CEILING } from "../../../shared/intakeCeiling";
 import { SPLIT_POLICY } from "../intake/split-plan";
-import { planLargeIntake, probeUpperBound, type PlanSource, type ProbeResult } from "./plan";
+import { applyTrustedCounts, planLargeIntake, probeUpperBound, type PlanSource, type ProbeResult } from "./plan";
 
 const PDF = "application/pdf";
 const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
@@ -28,26 +28,28 @@ describe("planLargeIntake: pages and their basis", () => {
     expect(planned.quoteClaim.claimedPages).toBe(60);
   });
 
-  it("quotes an unknown count within the byte ceiling at the processing ceiling's pages, and says it is unknown", () => {
+  it("does not price or refuse a PDF it could not count: it waits for the worker's exact count, with a sentence that says so", () => {
     const planned = only([source("a", { bytes: 2 * MIB, probe: unknown(2 * MIB) })]);
     expect(planned).toMatchObject({
-      disposition: "ready", pages: { basis: "unknown", reason: "COUNT_MISMATCH", lowerBound: 3, upperBound: PROCESSING_CEILING.maxSourcePages },
-      quoteClaim: { claimedPages: null, claimedBasis: null },
+      disposition: "needs_worker_count", pages: { basis: "unknown", reason: "COUNT_MISMATCH", lowerBound: 3, upperBound: PROCESSING_CEILING.maxSourcePages },
+      quoteClaim: { claimedPages: null, claimedBasis: null }, refusal: null, split: null, verdictKind: null,
     });
+    expect(planned.notice).toContain("We could not count this document's pages here. Our processing step counts them exactly before any charge, and you approve the exact quote first.");
   });
 
-  it("never takes a page count from a file's size", () => {
-    const small = only([source("a", { bytes: 100, probe: unknown(100) })]);
-    const large = only([source("b", { bytes: 4 * MIB, probe: unknown(4 * MIB) })]);
-    expect(small.pages).toMatchObject({ upperBound: PROCESSING_CEILING.maxSourcePages });
-    expect(large.pages).toMatchObject({ upperBound: PROCESSING_CEILING.maxSourcePages });
+  it("never takes a page count from a file's size, whatever the size", () => {
+    for (const bytes of [100, 4 * MIB, 40 * MIB, 3000 * MIB]) {
+      const planned = only([source("a", { bytes, probe: unknown(bytes, "SCAN_BUDGET_EXHAUSTED") })]);
+      expect(planned).toMatchObject({ disposition: "needs_worker_count", quoteClaim: { claimedPages: null, claimedBasis: null }, refusal: null });
+      expect(planned.pages).toMatchObject({ basis: "unknown", upperBound: probeUpperBound(bytes) });
+    }
   });
 
-  it("refuses an unknown count on a source too large to read in one piece, rather than reserve on a guess", () => {
+  it("does not stop the run for a PDF too large to read in one piece: it waits, it is not refused", () => {
     const bytes = 40 * MIB;
     const planned = only([source("a", { bytes, probe: unknown(bytes, "SCAN_BUDGET_EXHAUSTED") })]);
-    expect(planned).toMatchObject({ disposition: "refused", refusal: { code: "PAGE_COUNT_UNKNOWN" }, pages: { basis: "unknown", upperBound: SPLIT_POLICY.splitSourceMaxPages } });
-    expect(planned.refusal?.message).toContain("Nothing is reserved on a guess");
+    expect(planned).toMatchObject({ disposition: "needs_worker_count", pages: { basis: "unknown", upperBound: SPLIT_POLICY.splitSourceMaxPages } });
+    expect(planned.notice).toContain("exact quote");
   });
 
   it("carries a non-PDF's own claim as a claim, and a missing one as not counted", () => {
@@ -113,11 +115,12 @@ describe("planLargeIntake: totals and digest", () => {
     source("d", { probe: { status: "refused", code: "ENCRYPTED_SOURCE", scannedBytes: 1 } }),
   ]);
 
-  it("counts dispositions, server-counted pages and unknown-page files, and blocks while anything is refused", () => {
+  it("counts dispositions, server-counted pages and unknown-page files, and blocks while anything is refused or waits for a count", () => {
     expect(mixed()).toMatchObject({
       blocked: true,
-      totals: { files: 4, ready: 2, needsSplitter: 0, refused: 2, pagesServerCounted: 10, unknownPageFiles: 1 },
+      totals: { files: 4, ready: 1, needsSplitter: 0, needsWorkerCount: 1, refused: 2, pagesServerCounted: 10, unknownPageFiles: 1 },
     });
+    expect(plan([source("a", { probe: unknown(MIB) })]).blocked).toBe(true);
     expect(plan([source("a", {})]).blocked).toBe(false);
   });
 
@@ -139,5 +142,47 @@ describe("planLargeIntake: totals and digest", () => {
     expect(probeUpperBound(1)).toBe(PROCESSING_CEILING.maxSourcePages);
     expect(probeUpperBound(PROCESSING_CEILING.maxSourceBytes)).toBe(PROCESSING_CEILING.maxSourcePages);
     expect(probeUpperBound(PROCESSING_CEILING.maxSourceBytes + 1)).toBe(SPLIT_POLICY.splitSourceMaxPages);
+  });
+});
+
+describe("applyTrustedCounts: the path a worker's count takes into a plan", () => {
+  const waiting = () => plan([
+    source("a", { probe: counted(10) }),
+    source("b", { bytes: 2 * MIB, probe: unknown(2 * MIB) }),
+    source("c", { bytes: 40 * MIB, probe: unknown(40 * MIB, "SCAN_BUDGET_EXHAUSTED") }),
+  ]);
+
+  it("turns a waiting file into a counted one, decided by the shared planner, and leaves every other file alone", () => {
+    const before = waiting();
+    const after = applyTrustedCounts(before, { b: 12, a: 99 });
+    expect(after.files[0]).toEqual(before.files[0]);
+    expect(after.files[1]).toMatchObject({
+      disposition: "ready", pages: { basis: "worker_counted", pages: 12 }, quoteClaim: { claimedPages: 12, claimedBasis: "pdf_page_tree" }, notice: null,
+    });
+    expect(after.files[2]).toEqual(before.files[2]);
+    expect(after.totals).toMatchObject({ needsWorkerCount: 1, unknownPageFiles: 1, pagesServerCounted: 22 });
+    expect(after.digest).not.toBe(before.digest);
+    expect(before.files[1]!.disposition).toBe("needs_worker_count");
+  });
+
+  it("keeps waiting for a count that is not a positive safe integer, and for an id it does not have", () => {
+    const bad = applyTrustedCounts(waiting(), { b: 0, c: -3, d: 5 });
+    expect(bad.files.map((file) => file.disposition)).toEqual(["ready", "needs_worker_count", "needs_worker_count"]);
+    for (const value of [Number.NaN, 1.5, Number.MAX_SAFE_INTEGER + 2, Infinity]) {
+      expect(applyTrustedCounts(waiting(), { b: value }).files[1]!.disposition).toBe("needs_worker_count");
+    }
+    expect(applyTrustedCounts(waiting(), JSON.parse('{"__proto__": 5, "b": 4}') as Record<string, number>).files[1]).toMatchObject({ pages: { basis: "worker_counted", pages: 4 } });
+  });
+
+  it("applies the ceilings to the worker's number as to any other: too many pages is refused with the ceiling it missed", () => {
+    const huge = applyTrustedCounts(waiting(), { c: SPLIT_POLICY.splitSourceMaxPages + 1 });
+    expect(huge.files[2]).toMatchObject({ disposition: "refused", pages: { basis: "worker_counted" } });
+  });
+
+  it("is done when every waiting file has its count: nothing is blocked any more", () => {
+    expect(waiting().blocked).toBe(true);
+    const done = applyTrustedCounts(waiting(), { b: 12, c: 30 });
+    expect(done.totals.needsWorkerCount).toBe(0);
+    expect(done.blocked).toBe(done.totals.refused > 0);
   });
 });

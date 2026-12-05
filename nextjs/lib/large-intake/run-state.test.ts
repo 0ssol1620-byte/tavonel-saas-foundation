@@ -3,10 +3,10 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { planLargeIntake, type PlanSource } from "./plan";
-import { LARGE_QUOTE_TTL_MS, quoteLargeIntake } from "./quote";
+import { LARGE_QUOTE_TTL_MS, quoteLargeIntake, verifyLargeApproval } from "./quote";
 import {
   RUN_STATES, TERMINAL_STATES, TRANSITIONS, advanceApproved, applyTransition, canTransition, deriveRunId, failureClassOf,
-  planNeedsSplitter, runStatusView, transitionKey, type RunReceipt, type RunRecord, type RunState,
+  planNeedsSplitter, runStatusView, transitionKey, withWorkerCounts, type RunReceipt, type RunRecord, type RunState,
 } from "./run-state";
 
 const MIGRATION = readFileSync(resolve(import.meta.dirname, "../../../supabase/migrations/20261130013000_large_intake_runs.sql"), "utf8");
@@ -167,5 +167,65 @@ describe("runStatusView", () => {
     expect(view.items[0]).toMatchObject({ id: "a", approved: true });
     expect(Object.keys(view).sort()).toEqual(["canApprove", "canCancel", "canRetry", "counts", "createdAt", "failure", "items", "options", "phase", "runId", "state", "summary", "totals", "updatedAt", "version"]);
     expect(JSON.stringify(view)).not.toMatch(/workspace|userId|priceFingerprint|digest/i);
+  });
+});
+
+describe("a run with a PDF nobody could count: it waits for the worker's count, and is complete once it has it", () => {
+  const waitingSources = (): PlanSource[] => [
+    { id: "a", name: "a", mime: PDF, bytes: MIB, claimedPages: null, probe: { status: "counted", pages: 5, basis: "page_tree_walked", scannedBytes: 1 } },
+    { id: "u", name: "u", mime: PDF, bytes: 3 * MIB, claimedPages: null, probe: { status: "unknown", reason: "AMBIGUOUS_STRUCTURE", lowerBound: 2, upperBound: 80, scannedBytes: 1 } },
+  ];
+  const approveAll = (run: RunRecord, nowMs = 1000) => verifyLargeApproval({
+    quote: run.quote, issuedAtMs: 0, nowMs, presentedDigest: run.quote.digest, currentPricingFingerprint: FP, current: run.quote.allowance, approve: { mode: "all" },
+  });
+
+  it("shows the waiting file honestly, offers no approval, and prices nothing for it", () => {
+    const run = record("quoted", {}, waitingSources());
+    const view = runStatusView(run);
+    expect(view).toMatchObject({ state: "quoted", phase: "waiting_for_you", canApprove: false, canCancel: true, counts: { covered: 1, needsWorkerCount: 1, refused: 0 } });
+    expect(view.summary).toContain("approve the exact quote first");
+    expect(view.items.find((item) => item.id === "u")).toMatchObject({ state: "needs_worker_count", maximumCredits: null, refusalCode: null });
+    expect(approveAll(run)).toMatchObject({ ok: false, code: "PLAN_HAS_UNCOUNTED_ITEM" });
+  });
+
+  it("is complete when the worker's count arrives: a new plan and a new quote, approvable, priced from the count", () => {
+    const run = record("quoted", {}, waitingSources());
+    const counted = withWorkerCounts(run, { u: 12 });
+    if (!counted.ok) throw new Error("setup");
+    expect(counted.stillWaiting).toBe(0);
+    expect(counted.plan.digest).not.toBe(run.plan.digest);
+    expect(counted.quote.digest).not.toBe(run.quote.digest);
+    expect(counted.quote.items.find((item) => item.id === "u")).toMatchObject({ pageBasis: "measured", reservedPages: 12, state: "covered" });
+    expect(counted.quote.allowance).toEqual(run.quote.allowance);
+    expect(counted.quote.pricingFingerprint).toBe(run.quote.pricingFingerprint);
+    const next = record("quoted", { plan: counted.plan, quote: counted.quote, planDigest: counted.plan.digest, quoteDigest: counted.quote.digest }, waitingSources());
+    expect(next.quote.digest).toBe(counted.quote.digest);
+    expect(approveAll(next)).toMatchObject({ ok: true, approvedIds: expect.arrayContaining(["a", "u"]) });
+    expect(runStatusView(next)).toMatchObject({ canApprove: true, counts: { needsWorkerCount: 0 } });
+    // The old quote's digest does not approve the new plan, and the new one does not approve the old.
+    expect(verifyLargeApproval({ quote: counted.quote, issuedAtMs: 0, nowMs: 1000, presentedDigest: run.quote.digest, currentPricingFingerprint: FP, current: run.quote.allowance, approve: { mode: "all" } }))
+      .toMatchObject({ ok: false, code: "QUOTE_DIGEST_MISMATCH" });
+  });
+
+  it("keeps waiting for a file the worker did not count, and still refuses to approve", () => {
+    const run = record("quoted", {}, waitingSources());
+    const partial = withWorkerCounts(run, {});
+    if (!partial.ok) throw new Error("setup");
+    expect(partial.stillWaiting).toBe(1);
+    expect(partial.quote.refused).toEqual([{ id: "u", code: "NEEDS_WORKER_COUNT" }]);
+  });
+
+  it("does not touch a run that is no longer quoted: an approved run's quote is what was approved", () => {
+    for (const state of RUN_STATES.filter((value) => value !== "quoted")) {
+      expect(withWorkerCounts(record(state, {}, waitingSources()), { u: 12 }), state).toEqual({ ok: false, code: "RUN_NOT_QUOTED" });
+    }
+  });
+
+  it("applies the ceilings to the worker's number as to any other", () => {
+    const run = record("quoted", {}, waitingSources());
+    const huge = withWorkerCounts(run, { u: 5_000_000 });
+    if (!huge.ok) throw new Error("setup");
+    expect(huge.plan.files.find((file) => file.id === "u")).toMatchObject({ disposition: "refused" });
+    expect(approveAll({ ...run, plan: huge.plan, quote: huge.quote })).toMatchObject({ ok: false, code: "PLAN_HAS_REFUSED_ITEM" });
   });
 });

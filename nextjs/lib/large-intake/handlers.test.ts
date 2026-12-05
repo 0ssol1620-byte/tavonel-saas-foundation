@@ -5,7 +5,7 @@ import { handleCreateRun, handleGetRun, handlePlan, handleRunAction, type RouteD
 import { bufferSource, type ByteSource } from "./pdf-probe";
 import { buildPdf, type PdfSpec } from "./pdf-fixtures";
 import { LARGE_QUOTE_TTL_MS } from "./quote";
-import { applyTransition, deriveRunId, type RunReceipt, type RunRecord } from "./run-state";
+import { applyTransition, deriveRunId, runStatusView, type RunReceipt, type RunRecord } from "./run-state";
 import type { RunStore, StoreResult } from "./run-store";
 import { createHash } from "node:crypto";
 import { MAX_OPEN_RUNS_PER_WORKSPACE, MAX_PLAN_SOURCES, MAX_PLAN_TOTAL_SCAN_BYTES, MAX_SOURCE_SCAN_BYTES, PLAN_DEADLINE_MS, PLAN_RATE_LIMIT_PER_MINUTE, type Principal } from "./service";
@@ -213,12 +213,15 @@ describe("POST /api/intake/plan", () => {
     }
   });
 
-  it("reports a lying /Count as unknown with the ceiling as the upper bound, and quotes it there", async () => {
+  it("reports a lying /Count as unknown and gives it no price: it waits for the worker's exact count", async () => {
     const world = build();
     world.put("u1", "doc-aaaa0001", { pages: 3, count: 10_000_000 });
     const body = await json(await handlePlan(call("/api/intake/plan", "u1", { sources: [source("doc-aaaa0001", { claimedPages: 3 })] }), world.deps));
-    expect(body.plan.files[0]).toMatchObject({ disposition: "ready", pages: { basis: "unknown", reason: "COUNT_MISMATCH", lowerBound: 3, upperBound: PROCESSING_CEILING.maxSourcePages } });
-    expect(body.quote.items[0]).toMatchObject({ pageBasis: "unknown", reservedPages: PROCESSING_CEILING.maxSourcePages });
+    expect(body.plan.files[0]).toMatchObject({ disposition: "needs_worker_count", pages: { basis: "unknown", reason: "COUNT_MISMATCH", lowerBound: 3, upperBound: PROCESSING_CEILING.maxSourcePages } });
+    expect(body.plan.files[0].notice).toContain("exact quote");
+    expect(body.quote.items).toEqual([]);
+    expect(body.quote.refused).toEqual([{ id: "doc-aaaa0001", code: "NEEDS_WORKER_COUNT" }]);
+    expect(body.plan.blocked).toBe(true);
   });
 
   it("refuses an encrypted PDF and a file that is not a PDF, before any quote", async () => {
@@ -242,11 +245,11 @@ describe("POST /api/intake/plan", () => {
     expect(on.quote.items[0]).toMatchObject({ disposition: "needs_splitter", reservedPages: 200, maximumCredits: maxCredits(200) });
   });
 
-  it("states a source it could not count and cannot read whole as refused, not quoted", async () => {
+  it("a source it could not count and cannot read whole waits for the worker too, with no price", async () => {
     const world = build();
     world.put("u1", "doc-aaaa0001", { pages: 5, count: 99, padding: 6 * MIB });
     const body = await json(await handlePlan(call("/api/intake/plan", "u1", { sources: [source("doc-aaaa0001")] }), world.deps));
-    expect(body.plan.files[0]).toMatchObject({ disposition: "refused", refusal: { code: "PAGE_COUNT_UNKNOWN" }, pages: { basis: "unknown" } });
+    expect(body.plan.files[0]).toMatchObject({ disposition: "needs_worker_count", refusal: null, pages: { basis: "unknown" } });
     expect(body.quote.items).toEqual([]);
   });
 
@@ -302,7 +305,8 @@ describe("POST /api/intake/plan", () => {
     expect(bases[0]).toBe("server_counted");
     expect(bases[3]).toBe("unknown");
     expect(body.plan.files[3].pages).toMatchObject({ reason: "SCAN_BUDGET_EXHAUSTED", upperBound: PROCESSING_CEILING.maxSourcePages });
-    expect(body.plan.files[3].disposition).toBe("ready");
+    expect(body.plan.files[3].disposition).toBe("needs_worker_count");
+    expect(body.quote.items.map((item: Json) => item.id)).not.toContain("doc-aaaa0003");
   });
 });
 
@@ -375,6 +379,27 @@ describe("approve, cancel and retry", () => {
     const second = await json(await act("u1", { action: "approve", quoteDigest: digest, mode: "all" }));
     expect(second).toMatchObject({ replayed: true, run: { state: "approved", version: 3 } });
     expect(world.memory.receipts.get(id)).toHaveLength(1);
+  });
+
+  it("does not stop a run for a PDF it could not count: the run is created and waits, with no price for that file and no way to approve it", async () => {
+    const { world, act, digest, run } = await quoted({ pages: [{ pages: 5 }, { pages: 5, count: 99 }] });
+    const view = runStatusView(run);
+    expect(view).toMatchObject({
+      state: "quoted", canApprove: false, canCancel: true, counts: { items: 2, covered: 1, needsWorkerCount: 1 },
+      items: [{ state: "covered", disposition: "ready", notice: null }, { state: "needs_worker_count", disposition: "needs_worker_count", maximumCredits: null, pages: { basis: "unknown", value: null } }],
+    });
+    expect(view.summary).toContain("exact quote");
+    expect(view.items[1]!.notice).toContain("We could not count this document's pages here.");
+    expect(run.quote.items.map((item) => item.id)).toEqual(["doc-aaaa0001"]);
+    expect(run.quote.refused).toEqual([{ id: "doc-aaaa0002", code: "NEEDS_WORKER_COUNT" }]);
+    for (const body of [{ mode: "all" }, { mode: "subset", itemIds: ["doc-aaaa0001"] }, { mode: "subset", itemIds: ["doc-aaaa0002"] }]) {
+      const response = await act("u1", { action: "approve", quoteDigest: digest, ...body });
+      expect(response.status).toBe(409);
+      expect(await json(response)).toMatchObject({ code: "PLAN_HAS_UNCOUNTED_ITEM" });
+    }
+    expect(world.memory.runs.get(run.runId)!.state).toBe("quoted");
+    // Not a dead end: the customer can still leave it.
+    expect(await json(await act("u1", { action: "cancel" }))).toMatchObject({ run: { state: "cancelled" } });
   });
 
   it("handles two approvals racing: one lands, the other replays", async () => {

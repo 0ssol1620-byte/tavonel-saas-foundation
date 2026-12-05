@@ -32,9 +32,17 @@ describe("quoteLargeIntake: what is priced and at what", () => {
     expect(q.totals.maximumUsdCents).toBe(Math.round(quoteCompilePages(10)!.maximumUsd * 100));
   });
 
-  it("reserves the processing ceiling for an unknown count, labelled unknown", () => {
-    const q = quote([src("a", "unknown")]);
-    expect(q.items[0]).toMatchObject({ pageBasis: "unknown", reservedPages: PROCESSING_CEILING.maxSourcePages, maximumCredits: maxCredits(PROCESSING_CEILING.maxSourcePages) });
+  it("gives a PDF nobody could count no price at all, and names it as waiting for the worker's count", () => {
+    const q = quote([src("a", "unknown"), src("b", 10)]);
+    expect(q.items.map((item) => item.id)).toEqual(["b"]);
+    expect(q.refused).toEqual([{ id: "a", code: "NEEDS_WORKER_COUNT" }]);
+    // Not from its size either: the same unknown file at any size has no item and adds nothing to the totals.
+    for (const bytes of [1, 4 * MIB, 3000 * MIB]) {
+      const big = quote([src("a", "unknown", { bytes })]);
+      expect(big.items).toEqual([]);
+      expect(big.totals).toMatchObject({ pages: 0, reservedCredits: 0, maximumCredits: 0, estimatedUsdCents: 0, maximumUsdCents: 0 });
+      expect(big.refused).toEqual([{ id: "a", code: "NEEDS_WORKER_COUNT" }]);
+    }
   });
 
   it("prices a source that needs the splitter at its counted pages, as measured", () => {
@@ -114,7 +122,8 @@ describe("quoteLargeIntake: never past the allowance", () => {
       for (const order of ["smaller_first", "listed"] as const) {
         const q = quote(sources, allowance({ creditsLeft }), order);
         expect(q.fit.coveredMaximumCredits, `${order}/${creditsLeft}`).toBeLessThanOrEqual(creditsLeft);
-        expect(new Set([...q.fit.coveredIds, ...q.fit.heldIds]).size).toBe(sources.length);
+        // "d" is not priced (it waits for a worker count), so it is in neither list.
+        expect(new Set([...q.fit.coveredIds, ...q.fit.heldIds]).size).toBe(sources.length - 1);
       }
     }
   });
@@ -176,5 +185,31 @@ describe("verifyLargeApproval", () => {
     expect(verify({}, { mode: "subset", itemIds: ["zzz"] })).toMatchObject({ ok: false, code: "ITEM_NOT_IN_QUOTE" });
     expect(verify({ nowMs: Number.NaN })).toMatchObject({ ok: false, code: "INPUT_INVALID" });
     expect(verify({ current: allowance({ creditsLeft: -1 }) })).toMatchObject({ ok: false, code: "INPUT_INVALID" });
+  });
+});
+
+describe("verifyLargeApproval: a plan with a PDF that has not been counted exactly cannot be approved", () => {
+  const withUnknown = quote([src("a", 5), src("u", "unknown")]);
+  const ISSUED = 1_000_000;
+  const verify = (approve: ApprovalMode) => verifyLargeApproval({
+    quote: withUnknown, issuedAtMs: ISSUED, nowMs: ISSUED + 1000, presentedDigest: withUnknown.digest, currentPricingFingerprint: FP, current: allowance(), approve,
+  });
+
+  it("refuses 'all', and refuses the counted files by name too: there is no exact quote for the plan yet", () => {
+    expect(verify({ mode: "all" })).toMatchObject({ ok: false, code: "PLAN_HAS_UNCOUNTED_ITEM" });
+    expect(verify({ mode: "subset", itemIds: ["a"] })).toMatchObject({ ok: false, code: "PLAN_HAS_UNCOUNTED_ITEM" });
+    expect(verify({ mode: "subset", itemIds: ["u"] })).toMatchObject({ ok: false, code: "PLAN_HAS_UNCOUNTED_ITEM" });
+  });
+
+  it("is not the same refusal as a refused file, and the quote it came from has the file listed once", () => {
+    expect(withUnknown.refused).toEqual([{ id: "u", code: "NEEDS_WORKER_COUNT" }]);
+    const refusedToo = quote([src("a", 5), src("big", 200, { bytes: 3 * MIB })]);
+    expect(verifyLargeApproval({ quote: refusedToo, issuedAtMs: ISSUED, nowMs: ISSUED, presentedDigest: refusedToo.digest, currentPricingFingerprint: FP, current: allowance(), approve: { mode: "all" } }))
+      .toMatchObject({ ok: false, code: "PLAN_HAS_REFUSED_ITEM" });
+  });
+
+  it("is judged after the quote's own freshness and digest, so an old or forged quote is still reported as that", () => {
+    expect(verifyLargeApproval({ quote: withUnknown, issuedAtMs: ISSUED, nowMs: ISSUED + LARGE_QUOTE_TTL_MS, presentedDigest: withUnknown.digest, currentPricingFingerprint: FP, current: allowance(), approve: { mode: "all" } }))
+      .toMatchObject({ ok: false, code: "QUOTE_STALE" });
   });
 });

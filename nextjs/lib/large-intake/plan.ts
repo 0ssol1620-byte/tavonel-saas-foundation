@@ -9,10 +9,15 @@ import type { PdfProbe, UnknownReason } from "./pdf-probe";
   WO-LI-1: the server's plan for sources that are already in object storage.
 
   Pure. It takes what the server learned (a byte size from the object, a probe result for a PDF, and
-  the customer's claim) and decides, per source, one of three dispositions:
+  the customer's claim) and decides, per source, one of four dispositions:
 
-    ready           fits the processing ceiling as it is. Quoted at the counted pages, or at the
-                    ceiling when the count is unknown.
+    ready           fits the processing ceiling as it is, with a count the server made itself.
+    needs_worker_count
+                    a PDF whose pages the probe could not count with certainty (review LI-1 r3: `counted`
+                    is only for a provably simple file). It carries NO price and approval is impossible
+                    for a plan that holds one, until a trusted count exists: the processing worker (WO-LI-2)
+                    sets it through `applyTrustedCounts`, and the plan is quoted again. Nothing is priced
+                    from the file's size, and the run is not stopped: it waits, with a sentence that says so.
     needs_splitter  larger than one processor request can read, within the split policy, and a
                     splitter exists to cut it. Only reachable when `splitterAvailable` is true; the
                     caller passes `splitterAvailable()` from flags.ts, which is false until WO-LI-2.
@@ -25,9 +30,8 @@ import type { PdfProbe, UnknownReason } from "./pdf-probe";
   is a non-PDF with nothing declared. A client's claim about a PDF is compared with the server's
   count and reported, never used in its place.
 
-  Nothing here is derived from a file's size: an unknown PDF within the ceiling is quoted at the
-  ceiling's page limit (what the processors enforce), and one above it is refused rather than
-  quoted on a guess (DESIGN section 3.1: "a 2 GiB source of unknown pages is never reserved").
+  Nothing here is derived from a file's size: a PDF that could not be counted is neither priced nor
+  refused, whatever its size (DESIGN section 3.1: "a 2 GiB source of unknown pages is never reserved").
 */
 
 export type ProbeResult = Exclude<PdfProbe, { status: "read_failed" }>;
@@ -49,11 +53,17 @@ export type PlanSource = {
 
 export type PageFact =
   | { basis: "server_counted"; pages: number }
+  /** Counted exactly by the processing worker (WO-LI-2) and set through `applyTrustedCounts`. */
+  | { basis: "worker_counted"; pages: number }
   | { basis: "claimed"; pages: number; upperBound: number }
   | { basis: "not_counted"; upperBound: number }
   | { basis: "unknown"; reason: UnknownReason; lowerBound: number; upperBound: number };
 
-export type Disposition = "ready" | "needs_splitter" | "refused";
+export type Disposition = "ready" | "needs_splitter" | "needs_worker_count" | "refused";
+
+/** What the customer is told about a PDF that has to be counted by the worker. */
+export const NEEDS_WORKER_COUNT_NOTICE =
+  "We could not count this document's pages here. Our processing step counts them exactly before any charge, and you approve the exact quote first.";
 
 export type PlannedFile = {
   id: string;
@@ -71,6 +81,8 @@ export type PlannedFile = {
   /** Which verdict the shared planner reached (fits, split, too_large, unsupported); null when the probe decided first. */
   verdictKind: FileVerdict["kind"] | null;
   refusal: { code: string; message: string } | null;
+  /** For `needs_worker_count`: why, in a sentence the customer can read. Null otherwise. */
+  notice: string | null;
   /**
    * Counts only, never the parts (a 256-part list per source would not fit a stored run). `available` is
    * whether a splitter can do it now; with none, this is what the policy would do, so the customer sees the way forward.
@@ -82,8 +94,8 @@ export type LargeIntakePlan = {
   schema: "tavonel.large_intake.plan.v1";
   splitterAvailable: boolean;
   files: PlannedFile[];
-  totals: { files: number; ready: number; needsSplitter: number; refused: number; pagesServerCounted: number; unknownPageFiles: number };
-  /** True when anything is refused, so a caller can hold the approve button without re-deriving it. */
+  totals: { files: number; ready: number; needsSplitter: number; needsWorkerCount: number; refused: number; pagesServerCounted: number; unknownPageFiles: number };
+  /** True when anything is refused or waits for a worker count, so a caller can hold the approve button without re-deriving it. */
   blocked: boolean;
   digest: string;
 };
@@ -127,13 +139,15 @@ const UNKNOWN_TEXT: Record<UnknownReason, string> = {
   TOO_MANY_OBJECTS: "has more page objects than we read",
   WORK_BUDGET_EXHAUSTED: "took more reading than we allow for one file",
   AMBIGUOUS_STRUCTURE: "has a structure that different PDF readers could read as different page counts",
+  MULTIPLE_REVISIONS: "has been saved more than once or in a way that keeps older versions inside it",
+  OBJECT_UNPARSEABLE: "has a part we could not read",
 };
 
 function refused(source: PlanSource, code: string, message: string, extra: Partial<PlannedFile> = {}): PlannedFile {
   return {
     id: source.id, name: source.name, nameHash: source.nameHash ?? null, mime: source.mime, bytes: source.bytes, disposition: "refused", pages: null,
     claimMatchesServer: null, quoteClaim: { claimedPages: null, claimedBasis: null }, verdictKind: null,
-    refusal: { code, message }, split: null, ...extra,
+    refusal: { code, message }, notice: null, split: null, ...extra,
   };
 }
 
@@ -155,7 +169,7 @@ function planSource(source: PlanSource, splitterAvailable: boolean): PlannedFile
     if (verdict.kind !== "fits") return refusedBy(source, verdict, {});
     const basis = CLAIM_BASIS.find(([fits]) => fits(mime))?.[1] ?? null;
     return {
-      ...base, disposition: "ready", verdictKind: verdict.kind, refusal: null, split: null, claimMatchesServer: null,
+      ...base, disposition: "ready", verdictKind: verdict.kind, refusal: null, notice: null, split: null, claimMatchesServer: null,
       pages: claimed !== null && basis ? { basis: "claimed", pages: claimed, upperBound: PROCESSING_CEILING.maxSourcePages }
         : { basis: "not_counted", upperBound: PROCESSING_CEILING.maxSourcePages },
       quoteClaim: { claimedPages: basis ? claimed : null, claimedBasis: basis },
@@ -167,26 +181,24 @@ function planSource(source: PlanSource, splitterAvailable: boolean): PlannedFile
   if (probe.status === "refused") return refused(source, probe.code, `${source.name} ${PROBE_REFUSALS[probe.code]}`);
 
   if (probe.status === "unknown") {
+    // Not priced and not refused: the worker counts it exactly before any charge. No amount is derived from bytes.
     const pages: PageFact = { basis: "unknown", reason: probe.reason, lowerBound: probe.lowerBound, upperBound: probe.upperBound };
-    if (source.bytes > PROCESSING_CEILING.maxSourceBytes) {
-      // A source we cannot count and cannot read whole is neither quoted nor split on a guess.
-      return refused(source, "PAGE_COUNT_UNKNOWN",
-        `${source.name} ${UNKNOWN_TEXT[probe.reason]}, and it is larger than we read in one piece, so we cannot say how many pages it would use. `
-        + `It can have at most ${probe.upperBound.toLocaleString("en-US")}. Nothing is reserved on a guess.`, { pages });
-    }
-    // Within the byte ceiling the processors enforce the page ceiling themselves; ask the planner as if it were full.
-    const checked = planIntake([{ ...input, pages: PROCESSING_CEILING.maxSourcePages }], { splitting: false }).files[0]!;
-    if (checked.kind !== "fits") return refusedBy(source, checked, { pages });
     return {
-      ...base, disposition: "ready", pages, verdictKind: checked.kind, refusal: null, split: null,
-      claimMatchesServer: null, quoteClaim: { claimedPages: null, claimedBasis: null },
+      ...base, disposition: "needs_worker_count", pages, verdictKind: null, refusal: null, split: null, claimMatchesServer: null,
+      quoteClaim: { claimedPages: null, claimedBasis: null },
+      notice: `${source.name} ${UNKNOWN_TEXT[probe.reason]}. ${NEEDS_WORKER_COUNT_NOTICE}`,
     };
   }
 
-  // Counted: the planner decides with the server's number, never the client's.
-  const counted = probe.pages;
+  return planCounted(source, probe.pages, "server_counted", splitterAvailable, claimed);
+}
+
+/** A PDF with a trusted page count (the probe's own, or the worker's): the shared planner decides with that number, never the client's. */
+function planCounted(source: PlanSource, counted: number, basis: "server_counted" | "worker_counted", splitterAvailable: boolean, claimed: number | null): PlannedFile {
+  const base = { id: source.id, name: source.name, nameHash: source.nameHash ?? null, mime: source.mime, bytes: source.bytes, notice: null };
+  const input = { id: source.id, name: source.name, mime: source.mime, bytes: source.bytes, sha256: source.sha256 ?? null };
   const verdict = planIntake([{ ...input, pages: counted }], { splitting: splitterAvailable }).files[0]!;
-  const pages: PageFact = { basis: "server_counted", pages: counted };
+  const pages: PageFact = { basis, pages: counted };
   const claimMatchesServer = claimed === null ? null : claimed === counted;
   const quoteClaim = { claimedPages: counted, claimedBasis: "pdf_page_tree" as const };
   if (verdict.kind === "fits") return { ...base, disposition: "ready", pages, verdictKind: "fits", refusal: null, split: null, claimMatchesServer, quoteClaim };
@@ -199,6 +211,27 @@ function planSource(source: PlanSource, splitterAvailable: boolean): PlannedFile
   return refused(source, verdict.code, verdict.message, { pages, verdictKind: verdict.kind, claimMatchesServer, split });
 }
 
+function assemble(files: PlannedFile[], splitterAvailable: boolean): LargeIntakePlan {
+  const count = (disposition: Disposition) => files.filter((file) => file.disposition === disposition).length;
+  const plan = {
+    schema: "tavonel.large_intake.plan.v1" as const,
+    splitterAvailable,
+    files,
+    totals: {
+      files: files.length,
+      ready: count("ready"),
+      needsSplitter: count("needs_splitter"),
+      needsWorkerCount: count("needs_worker_count"),
+      refused: count("refused"),
+      pagesServerCounted: files.reduce((sum, file) => sum + ((file.disposition === "ready" || file.disposition === "needs_splitter")
+        && (file.pages?.basis === "server_counted" || file.pages?.basis === "worker_counted") ? file.pages.pages : 0), 0),
+      unknownPageFiles: files.filter((file) => file.pages?.basis === "unknown").length,
+    },
+    blocked: count("refused") > 0 || count("needs_worker_count") > 0,
+  };
+  return { ...plan, digest: digestOf(plan) };
+}
+
 export function planLargeIntake(sources: readonly PlanSource[], options: { splitterAvailable: boolean }): LargeIntakePlan {
   const seen = new Set<string>();
   const files = sources.map((source) => {
@@ -208,20 +241,23 @@ export function planLargeIntake(sources: readonly PlanSource[], options: { split
     seen.add(source.id);
     return planSource(source, options.splitterAvailable);
   });
-  const count = (disposition: Disposition) => files.filter((file) => file.disposition === disposition).length;
-  const plan = {
-    schema: "tavonel.large_intake.plan.v1" as const,
-    splitterAvailable: options.splitterAvailable,
-    files,
-    totals: {
-      files: files.length,
-      ready: count("ready"),
-      needsSplitter: count("needs_splitter"),
-      refused: count("refused"),
-      pagesServerCounted: files.reduce((sum, file) => sum + (file.disposition !== "refused" && file.pages?.basis === "server_counted" ? file.pages.pages : 0), 0),
-      unknownPageFiles: files.filter((file) => file.pages?.basis === "unknown").length,
-    },
-    blocked: count("refused") > 0,
-  };
-  return { ...plan, digest: digestOf(plan) };
+  return assemble(files, options.splitterAvailable);
+}
+
+/**
+ * The path by which a trusted count reaches a plan. `counts` maps a source id to a page count the processing worker
+ * (WO-LI-2) made itself; only a file that is waiting for one (`needs_worker_count`) takes it, every other file is
+ * returned as it was, and a count that is not a positive safe integer is ignored (the file keeps waiting). The
+ * shared planner then decides with that number exactly as it does for the probe's own: fits, split or too large.
+ * The plan has a new digest, so a quote made from it is a new quote and the customer approves it afresh; nothing
+ * about the old quote carries over. Nothing persists here: WO-LI-2 owns the worker and the row update.
+ */
+export function applyTrustedCounts(plan: LargeIntakePlan, counts: Readonly<Record<string, number>>): LargeIntakePlan {
+  const files = plan.files.map((file) => {
+    const counted = Object.hasOwn(counts, file.id) ? counts[file.id] : undefined;
+    if (file.disposition !== "needs_worker_count" || !isCount(counted)) return file;
+    const source: PlanSource = { id: file.id, name: file.name, nameHash: file.nameHash, mime: file.mime, bytes: file.bytes, claimedPages: null, probe: null };
+    return planCounted(source, counted, "worker_counted", plan.splitterAvailable, null);
+  });
+  return assemble(files, plan.splitterAvailable);
 }
