@@ -256,6 +256,16 @@ describe("db-rehearsal model-provider spend proof", () => {
       .toBeGreaterThan(loop.indexOf("supabase/migrations/20261002110000_*.sql"));
   });
 
+  it("replays the agent consent audit LAST, after the 2026-09-11 file that re-creates the audit action CHECK with its old values", () => {
+    const loop = replay.slice(0, replay.indexOf("supabase test db"));
+    const audit = loop.indexOf("supabase/migrations/20261130010000_*.sql");
+    expect(audit).toBeGreaterThan(-1);
+    expect(audit).toBeGreaterThan(loop.indexOf("supabase/migrations/2026091112*_*.sql"));
+    expect(audit).toBeGreaterThan(loop.indexOf("supabase/migrations/20261002130000_*.sql"));
+    expect(readFileSync("../supabase/migrations/20260911120100_oauth_reauthorization_audit_action.sql", "utf8"))
+      .toContain("foundation_developer_audit_events_action_check");
+  });
+
   it("races only after every pgTAP pass, against a marker written into the fresh stack", () => {
     expect(raceStep).not.toBe("");
     expect(body.lastIndexOf("supabase test db")).toBeLessThan(body.indexOf("- name: Race model-provider settlement"));

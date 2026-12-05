@@ -3,6 +3,7 @@ import {
   AGENT_ACL_SCAN_PAGES, AGENT_LABEL_BATCH_MAX, AGENT_OPEN_PROPOSALS_PER_PERSON, PROPOSAL_RESUME_AFTER_MS,
   agentProposalsCohortRefusal, agentProposalsEnabled, deriveAgentIdempotencyKey,
 } from "./agent-access";
+import { recordAgentAudit, type AgentAuditAction } from "./agent-audit";
 import { readAgentGrant } from "./agent-grants";
 import { ACTION_RECEIPT_SCHEMA, readActionReceiptSigner, signActionReceipt } from "./action-receipt-signing";
 import { canonicalJson } from "./change-notify";
@@ -667,6 +668,14 @@ async function executeAndRecord(request: Request, actor: ProposalActor, resolved
   return failure("PROPOSAL_OUTCOME_NOT_RECORDED", 503);
 }
 
+/**
+ * WO-AGENT-OAUTH-2 B2: the durable audit row of a person's decision on an AGENT-origin proposal (a person's own proposal is
+ * not the agent's surface). Once per (workspace, action, proposal): a resume or a retry finds the row already there.
+ */
+const auditDecision = (action: AgentAuditAction, principal: Principal, row: ProposalRow) =>
+  recordAgentAudit({ workspaceKey: principal.workspaceKey, action, targetId: row.proposal_id, actorUserId: principal.userId,
+    details: { actionType: row.action_type, grantId: row.agent_grant_id, collectionId: row.collection_id } });
+
 export type DecisionRequest = Readonly<{ decision: "confirm" | "reject"; previewDigest?: unknown }>;
 
 /**
@@ -700,6 +709,8 @@ export async function decideProposal(request: Request, principal: Principal, row
     const current = await revalidateFoundationSession(request, principal);
     if (!current.ok) return failure(current.code, current.status);
     const decided = await decide(mayPreview);
+    // A rejection only removes what the agent could get: its row is never blocked by the audit row, which is best effort and logged.
+    if (decided.ok && row.principal_kind === "agent" && decided.resolved.row.state === "rejected") await auditDecision("agent_proposal_rejected", principal, row);
     return decided.ok ? { ok: true, proposal: publicOf(decided.resolved, viewer, mayPreview) } : decided;
   }
 
@@ -722,10 +733,16 @@ export async function decideProposal(request: Request, principal: Principal, row
   if (agentOrigin && !signer) return failure("PROPOSAL_RECEIPT_SIGNER_NOT_CONFIGURED", 503);
   const blocked = await executor.preconditions(actor, row, input);
   if (blocked) return blocked;
-  if (resuming) return executeAndRecord(request, actor, resolved, signer, viewer);
+  // An agent-origin confirmation is an effect the agent asked for: no audit row, no execution. The row stays `confirmed` and its
+  // confirmer can finish it (the resume path) once the ledger answers.
+  if (resuming) {
+    if (agentOrigin && !(await auditDecision("agent_proposal_confirmed", principal, row)).ok) return failure("PROPOSAL_AUDIT_NOT_RECORDED", 503);
+    return executeAndRecord(request, actor, resolved, signer, viewer);
+  }
   const decided = await decide(true);
   if (!decided.ok) return decided;
   if (decided.resolved.row.state !== "confirmed") return { ok: true, proposal: publicOf(decided.resolved, viewer, true) };
+  if (agentOrigin && !(await auditDecision("agent_proposal_confirmed", principal, row)).ok) return failure("PROPOSAL_AUDIT_NOT_RECORDED", 503);
   return executeAndRecord(request, actor, decided.resolved, signer, viewer);
 }
 
@@ -748,5 +765,6 @@ export async function undoProposal(request: Request, principal: Principal, row: 
   const recorded = await record(row, "undone", {
     proposalId: row.proposal_id, undoneAt: new Date().toISOString(), undoneBy: principal.userId, result: { ok: true, ...executor.resultRef(undone) },
   });
+  if (recorded.ok && row.principal_kind === "agent") await auditDecision("agent_proposal_undone", principal, row);
   return recorded.ok ? { ok: true, proposal: publicOf({ ...resolved, row: withGrantOf(recorded.row, row) }, { userId: principal.userId, now }, true) } : recorded;
 }
