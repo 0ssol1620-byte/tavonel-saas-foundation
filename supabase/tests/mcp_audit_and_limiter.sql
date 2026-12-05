@@ -69,7 +69,7 @@ select lives_ok($$select public.record_mcp_audit_event('a0000000-0000-4000-8000-
   'an anonymous call is counted');
 select lives_ok($$select public.record_mcp_audit_event('a0000000-0000-4000-8000-000000000003', null, null, 'tools/call', 'unknown', 401, 'unauthenticated', 'AUTH_REQUIRED', null)$$,
   'a second anonymous call is counted');
-select is((select sum(calls) from public.foundation_mcp_audit_rollup where outcome = 'unauthenticated' and tool = 'unknown' and code = 'AUTH_REQUIRED'), 2::bigint,
+select is((select sum(calls)::bigint from public.foundation_mcp_audit_rollup where outcome = 'unauthenticated' and tool = 'unknown' and code = 'AUTH_REQUIRED'), 2::bigint,
   'in one rollup row of two calls, and no event row was written for either');
 
 -- 23-26: the closed sets and patterns refuse a near miss
