@@ -7773,9 +7773,13 @@ test('affected consent-poster owner: 16 exact paths select 5 direct suites and 2
   assert.deepEqual([[...CONSENT_POSTER_AFFECTED_PATHS], [...CONSENT_POSTER_AFFECTED_UNIT_FILES], [...CONSENT_POSTER_AFFECTED_BROWSER_FILES]], [['app/privacy/page.tsx', 'app/subprocessors/page.tsx', 'lib/legal-terms-consistency.test.ts', 'lib/operations.ts', 'public/film/poster-1-t8.16-2x.avif', 'public/film/poster-1-t8.16-2x.webp', 'public/film/poster-1-t8.16.avif', 'public/film/poster-1-t8.16.webp', 'public/film/poster-2-t9.28-2x.avif', 'public/film/poster-2-t9.28-2x.webp', 'public/film/poster-2-t9.28.avif', 'public/film/poster-2-t9.28.webp', 'public/film/poster-3-t17.96-2x.avif', 'public/film/poster-3-t17.96.avif', 'public/film/poster-4-t17.96-2x.avif', 'public/film/poster-4-t17.96.avif'], suites, browsers]);
   // lib/operations.ts is also a g1-copy-truth path (PR #165): both owners select it, with the union of their suites.
   const shared = path => path === 'lib/operations.ts';
+  // app/privacy/page.tsx and app/subprocessors/page.tsx are also connect-consent-sources paths (WO-CN-00, the files a consent sentence is bound to):
+  // both owners select them, with the union of their suites. The two connect suites are the only addition.
+  const connectConsent = path => path === 'app/privacy/page.tsx' || path === 'app/subprocessors/page.tsx';
+  const connectConsentSuites = ['lib/connect/consent.test.ts', 'lib/connect/contracts.test.ts'];
   for (const path of CONSENT_POSTER_AFFECTED_PATHS) {
-    const groups = shared(path) ? ['consent-poster', 'g1-copy-truth'] : ['consent-poster'];
-    const units = shared(path) ? affectedUnion(suites, G1_COPY_TRUTH_AFFECTED_UNIT_FILES) : [...suites].sort();
+    const groups = shared(path) ? ['consent-poster', 'g1-copy-truth'] : connectConsent(path) ? ['connect-consent-sources', 'consent-poster'] : ['consent-poster'];
+    const units = shared(path) ? affectedUnion(suites, G1_COPY_TRUTH_AFFECTED_UNIT_FILES) : connectConsent(path) ? affectedUnion(suites, connectConsentSuites) : [...suites].sort();
     const rows = shared(path) ? affectedUnion(browsers, G1_COPY_TRUTH_AFFECTED_BROWSER_FILES) : [...browsers].sort();
     assert.deepEqual(AFFECTED_GROUPS.filter(o => o.match.test('nextjs/' + path)).map(o => o.group).sort(), groups, path);
     const map = affectedMap([affectedRecord('M', ['nextjs/' + path])]);
@@ -7783,7 +7787,7 @@ test('affected consent-poster owner: 16 exact paths select 5 direct suites and 2
     assert.deepEqual([map.runCdrWorkerChecks, map.runSelectorContracts, map.databaseChanged, map.nativeEvidence.disposition], [false, false, false, 'fresh-seven-case-native-run-required'], path);
   }
   const plan = affectedAskPlan(affectedMap(CONSENT_POSTER_AFFECTED_PATHS.map(path => affectedRecord('M', ['nextjs/' + path]))));
-  assert.deepEqual([plan.unitFiles, plan.browserFiles, plan.runDetailIntegrity, plan.runCdrWorkerChecks], [affectedUnion(suites, G1_COPY_TRUTH_AFFECTED_UNIT_FILES), affectedUnion(browsers, G1_COPY_TRUTH_AFFECTED_BROWSER_FILES), false, false]);
+  assert.deepEqual([plan.unitFiles, plan.browserFiles, plan.runDetailIntegrity, plan.runCdrWorkerChecks], [affectedUnion(suites, G1_COPY_TRUTH_AFFECTED_UNIT_FILES, connectConsentSuites), affectedUnion(browsers, G1_COPY_TRUTH_AFFECTED_BROWSER_FILES), false, false]);
   assert.deepEqual([...new Set(planBrowserRuns(plan.browserFiles, false).map(run => run.project))].sort(), ['1440', '390', 'reduced-motion']);
   for (const adjacent of ['nextjs/app/privacy/opengraph-image.tsx', 'nextjs/app/subprocessors/layout.tsx', 'nextjs/lib/operations.test.ts', 'nextjs/lib/operations-copy.ts', 'nextjs/public/film/poster-1-t8.16-3x.avif', 'nextjs/public/film/poster-5-t1.00.avif', 'nextjs/public/film/compile-cut.mp4', 'app/privacy/page.tsx.bak']) {
     const unknown = affectedMap([affectedRecord('A', [adjacent], '000000')]);
