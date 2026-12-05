@@ -11,12 +11,14 @@
 -- against a direct write; a run of another workspace is not found; the per-minute rate window counts
 -- and refuses; a NEW run is refused past the open-run and daily caps while a retry of an existing run
 -- is answered; and approvals are counted against each other, so one balance cannot be approved twice
--- (sections 8-10).
+-- (sections 8-10, and 11 for every state that holds a commitment); the advisory lock that serialises
+-- create and approve per workspace is seen in pg_locks (section 11; a single session cannot RACE it, so
+-- the two-session property itself is argued, not exercised); another workspace cannot read or move a run.
 --
 -- Written with ok/is only, and safe to run a second time on the same database (everything is in one
 -- transaction that rolls back).
 begin;
-select plan(96);
+select plan(122);
 
 create function pg_temp.li_try(p_sql text) returns text language plpgsql as $$
 begin
@@ -75,6 +77,17 @@ $$;
 create function pg_temp.li_mv(p_ws text, p_run uuid, p_to text, p_code text default null)
 returns jsonb language sql as $$
   select public.transition_foundation_intake_run(p_ws, p_run, public.foundation_intake_run_receipt_key(p_run, p_to, 'x'), p_to, p_code);
+$$;
+
+-- Is the per-workspace advisory lock (the one create and approve take) held by this transaction? pg_locks
+-- splits the 64-bit key into classid (high 32 bits) and objid (low 32 bits). The test is one transaction, so
+-- a lock taken by any earlier call stays held: use a workspace nobody has called yet for each question.
+create function pg_temp.li_locked(p_ws text) returns boolean language sql as $$
+  select exists (
+    select 1 from pg_locks l
+     where l.locktype = 'advisory' and l.pid = pg_backend_pid() and l.granted and l.objsubid = 1
+       and l.classid::bigint = ((hashtextextended('foundation_intake_run:' || p_ws, 0) >> 32) & 4294967295)
+       and l.objid::bigint = (hashtextextended('foundation_intake_run:' || p_ws, 0) & 4294967295));
 $$;
 
 -- 1. Access.
@@ -211,6 +224,40 @@ select is((select coalesce(sum(approved_maximum_credits), 0)::integer from publi
             where workspace_key = 'pilot-li5' and state in ('approved', 'splitting', 'running', 'failed_operational')), 60, 'what is held is exactly the unfinished approvals');
 select is((pg_temp.li_run('pilot-li9', 'c0000000-0000-4000-8000-00000000000d') ->> 'created'), 'true', 'a run in another workspace');
 select is((pg_temp.li_ok('pilot-li9', 'c0000000-0000-4000-8000-00000000000d', '["a","b"]'::jsonb, 180, 180, 'q') ->> 'replayed'), 'false', 'its approval is not counted against pilot-li5');
+
+-- 11. What the lock, the workspace filter and every committing state are worth.
+-- The lock: a workspace nobody has called holds none; create and approve each take it, in their own transaction.
+select ok(not pg_temp.li_locked('pilot-lk1'), 'no lock is held for a workspace nobody has called');
+select is((pg_temp.li_run('pilot-lk1', 'e0000000-0000-4000-8000-000000000001') ->> 'created'), 'true', 'a NEW run is created in a fresh workspace');
+select ok(pg_temp.li_locked('pilot-lk1'), 'create took the workspace lock');
+insert into public.foundation_intake_runs (run_id, workspace_key, user_id, state, plan_digest, quote_digest, price_fingerprint, plan, quote)
+values ('e0000000-0000-4000-8000-000000000002', 'pilot-lk2', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'quoted',
+        'sha256:' || repeat('a', 64), 'sha256:' || repeat('b', 64), 'fp-1', jsonb_build_object('files', jsonb_build_array()), pg_temp.li_quote());
+select ok(not pg_temp.li_locked('pilot-lk2'), 'a quoted run written directly holds no lock');
+select is((pg_temp.li_ok('pilot-lk2', 'e0000000-0000-4000-8000-000000000002', '["a"]'::jsonb, 60, 200, 'q') ->> 'replayed'), 'false', 'a run is approved in that workspace');
+select ok(pg_temp.li_locked('pilot-lk2'), 'approve took the workspace lock');
+-- The workspace filter: another workspace neither reads nor moves a run that exists.
+select ok(public.read_foundation_intake_run('pilot-li9', 'b0000000-0000-4000-8000-00000000000c') is null, 'another workspace cannot read an approved run');
+select ok(pg_temp.li_try($$select pg_temp.li_mv('pilot-li9', 'b0000000-0000-4000-8000-00000000000c', 'cancelled')$$) like '%not_found%', 'another workspace cannot move a run');
+select is((select state from public.foundation_intake_runs where run_id = 'b0000000-0000-4000-8000-00000000000c'), 'approved', 'and the run did not move');
+-- Every state that holds a commitment holds it: approved, splitting, running, failed_operational; cancelled and done release it.
+select is((pg_temp.li_run('pilot-lc1', 'f0000000-0000-4000-8000-000000000001') ->> 'created'), 'true', 'R1 is created');
+select is((pg_temp.li_run('pilot-lc1', 'f0000000-0000-4000-8000-000000000002') ->> 'created'), 'true', 'R2 is created');
+select is((pg_temp.li_ok('pilot-lc1', 'f0000000-0000-4000-8000-000000000001', '["a"]'::jsonb, 60, 200, 'q') ->> 'replayed'), 'false', 'R1 is approved for 60 of 200');
+select is((pg_temp.li_mv('pilot-lc1', 'f0000000-0000-4000-8000-000000000001', 'splitting') ->> 'replayed'), 'false', 'R1 is splitting');
+select ok(pg_temp.li_try($$select pg_temp.li_ok('pilot-lc1', 'f0000000-0000-4000-8000-000000000002', '["a","b"]'::jsonb, 180, 200, 'q')$$) like '%foundation_intake_run_allowance_committed%', 'a splitting run still holds its 60');
+select is((pg_temp.li_mv('pilot-lc1', 'f0000000-0000-4000-8000-000000000001', 'running') ->> 'replayed'), 'false', 'R1 is running');
+select ok(pg_temp.li_try($$select pg_temp.li_ok('pilot-lc1', 'f0000000-0000-4000-8000-000000000002', '["a","b"]'::jsonb, 180, 200, 'q')$$) like '%foundation_intake_run_allowance_committed%', 'a running run still holds its 60');
+select is((pg_temp.li_mv('pilot-lc1', 'f0000000-0000-4000-8000-000000000001', 'failed_operational', 'SPLITTER_UNAVAILABLE') ->> 'replayed'), 'false', 'R1 fails operationally');
+select ok(pg_temp.li_try($$select pg_temp.li_ok('pilot-lc1', 'f0000000-0000-4000-8000-000000000002', '["a","b"]'::jsonb, 180, 200, 'q')$$) like '%foundation_intake_run_allowance_committed%', 'a failed-but-retryable run still holds its 60 (180 + 60 > 200)');
+select is((pg_temp.li_mv('pilot-lc1', 'f0000000-0000-4000-8000-000000000001', 'cancelled') ->> 'replayed'), 'false', 'R1 is cancelled');
+select is((pg_temp.li_ok('pilot-lc1', 'f0000000-0000-4000-8000-000000000002', '["a","b"]'::jsonb, 180, 200, 'q') ->> 'replayed'), 'false', 'cancelling released it: R2 is approved for 180 of 200');
+select is((pg_temp.li_run('pilot-lc2', 'f0000000-0000-4000-8000-000000000003') ->> 'created'), 'true', 'R3 is created in another workspace');
+select is((pg_temp.li_run('pilot-lc2', 'f0000000-0000-4000-8000-000000000004') ->> 'created'), 'true', 'R4 is created there');
+select is((pg_temp.li_ok('pilot-lc2', 'f0000000-0000-4000-8000-000000000003', '["a"]'::jsonb, 60, 200, 'q') ->> 'replayed'), 'false', 'R3 is approved for 60 of 200');
+select is((pg_temp.li_mv('pilot-lc2', 'f0000000-0000-4000-8000-000000000003', 'running') ->> 'replayed'), 'false', 'R3 runs');
+select is((pg_temp.li_mv('pilot-lc2', 'f0000000-0000-4000-8000-000000000003', 'done') ->> 'replayed'), 'false', 'R3 is done');
+select is((pg_temp.li_ok('pilot-lc2', 'f0000000-0000-4000-8000-000000000004', '["a","b"]'::jsonb, 180, 200, 'q') ->> 'replayed'), 'false', 'a finished run released its 60: R4 is approved for 180 of 200');
 
 select * from finish();
 rollback;
