@@ -474,7 +474,9 @@ async function readingFindings(page: Page, fraction: number) {
   const findings = await page.evaluate(measureOverlap);
   // Text scrolling under the sticky header is how a sticky header works, whatever kind the measurement files it under
   // (text-overlap, text-on-edge, fixed-covers): a pair with the header on either side is not a finding.
-  return findings.filter((finding) => !/site-header|v34-header/.test(`${finding.a} ${finding.b}`));
+  // The skip link is parked just above the viewport until focused and the measurement has no viewport, so a line scrolled
+  // past the top edge can sit on its border without anything being drawn there.
+  return findings.filter((finding) => !/site-header|v34-header|\ba\.skip\b/.test(`${finding.a} ${finding.b}`));
 }
 
 test.describe("WO-UI-G: the reference pages are read without anything drawn over anything", () => {

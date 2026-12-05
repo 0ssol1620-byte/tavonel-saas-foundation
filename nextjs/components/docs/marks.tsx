@@ -28,7 +28,8 @@ export function withMarks(text: string): ReactNode[] {
  * the path exactly as written; the line may only end at a slash.
  */
 export function pathWithBreaks(path: string): ReactNode[] {
-  const parts = path.split(/(?<=\/)/);
+  // No lookbehind: it is a SyntaxError on Safari before 16.4 and takes the client chunk down (walkthrough.test.ts).
+  const parts = path.match(/[^/]+\/?|\//g) ?? [path];
   return parts.map((part, index) => (
     <span key={index}>{part}{index < parts.length - 1 ? <wbr /> : null}</span>
   ));
