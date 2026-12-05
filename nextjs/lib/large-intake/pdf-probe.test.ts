@@ -22,20 +22,20 @@ describe("probePdf counting", () => {
     }
   });
 
-  it("counts a real incremental update that redefines a page-tree object with the same content", async () => {
+  it("does not count an incremental update at all: a second revision is unknown, whatever it redefines", async () => {
     const base = buildPdf({ pages: 3 }).toString("latin1");
     const update = "1 0 obj\n<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [] >> >>\nendobj\n12 0 obj\n<< /Type /Page /Parent 2 0 R /Rotate 90 >>\nendobj\n";
     const body = base + update;
     const patched = `${body}xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 13 /Root 1 0 R /Prev 1 >>\nstartxref\n${body.length}\n%%EOF\n`;
-    expect(await probePdf(bufferSource(bytes(patched)), { upperBoundPages: UPPER })).toMatchObject({ status: "counted", pages: 3 });
+    expect(await probePdf(bufferSource(bytes(patched)), { upperBoundPages: UPPER })).toMatchObject({ status: "unknown", reason: "MULTIPLE_REVISIONS", lowerBound: 3 });
   });
 
-  it("does not choose between two different definitions of a page-tree object: that is the table's decision, not the scan's", async () => {
+  it("does not choose between two different definitions of a page-tree object", async () => {
     const base = buildPdf({ pages: 2 }).toString("latin1");
     const update = "2 0 obj\n<< /Type /Pages /Kids [10 0 R 11 0 R 12 0 R] /Count 3 >>\nendobj\n12 0 obj\n<< /Type /Page /Parent 2 0 R >>\nendobj\n";
     const body = base + update;
     const patched = `${body}xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 13 /Root 1 0 R /Prev 1 >>\nstartxref\n${body.length}\n%%EOF\n`;
-    expect(await probePdf(bufferSource(bytes(patched)), { upperBoundPages: UPPER })).toMatchObject({ status: "unknown", reason: "AMBIGUOUS_STRUCTURE", lowerBound: 3, upperBound: UPPER });
+    expect(await probePdf(bufferSource(bytes(patched)), { upperBoundPages: UPPER })).toMatchObject({ status: "unknown", reason: "MULTIPLE_REVISIONS", lowerBound: 3, upperBound: UPPER });
   });
 });
 
@@ -94,10 +94,15 @@ describe("probePdf says unknown rather than guess", () => {
     expect(result).toMatchObject({ status: "unknown", reason: "TIME_BUDGET_EXHAUSTED" });
   });
 
-  it("refuses when even the lower bound is over the upper bound", async () => {
+  it("never refuses on the number of page objects it saw: that number includes orphans and superseded pages", async () => {
     expect(await probe({ pages: 5, count: 99 }, {})).toMatchObject({ status: "unknown" });
     const over = await probePdf(bufferSource(buildPdf({ pages: 5, count: 99 })), { upperBoundPages: 4 });
-    expect(over).toMatchObject({ status: "refused", code: "PAGES_EXCEED_BOUND" });
+    expect(over).toMatchObject({ status: "unknown", reason: "COUNT_MISMATCH", lowerBound: 5 });
+  });
+
+  it("counts a tree larger than the bound as counted: the plan, not the probe, decides what to do with it", async () => {
+    const big = await probePdf(bufferSource(buildPdf({ pages: 5 })), { upperBoundPages: 4 });
+    expect(big).toMatchObject({ status: "counted", pages: 5 });
   });
 
   it("does not track an unbounded number of objects", async () => {
@@ -155,9 +160,9 @@ describe("probePdf never counts below what a reader would see when the structure
     else if (result.status === "unknown") expect(result.upperBound).toBe(UPPER);
     else expect.fail(`unexpected ${result.status}`);
   };
-  const expectAmbiguous = async (text: string) => {
+  const expectAmbiguous = async (text: string, reason = "AMBIGUOUS_STRUCTURE") => {
     const result = await run(text);
-    expect(result).toMatchObject({ status: "unknown", reason: "AMBIGUOUS_STRUCTURE", lowerBound: 3, upperBound: UPPER });
+    expect(result).toMatchObject({ status: "unknown", reason, lowerBound: 3, upperBound: UPPER });
     expectNotBelow(result);
   };
 
@@ -180,7 +185,7 @@ describe("probePdf never counts below what a reader would see when the structure
     });
     it("appended after the last %%EOF, with its own startxref", async () => {
       const text = real();
-      await expectAmbiguous(`${text}% ${FAKE}\nstartxref\n${text.indexOf("xref\n0 1")}\n%%EOF\n`);
+      await expectAmbiguous(`${text}% ${FAKE}\nstartxref\n${text.indexOf("xref\n0 1")}\n%%EOF\n`, "MULTIPLE_REVISIONS");
     });
     it("at every chunk size", async () => {
       for (const chunkBytes of [5, 13, 64, 1000]) {
@@ -222,19 +227,19 @@ describe("probePdf never counts below what a reader would see when the structure
   describe("(c) an object defined again where the table does not look", () => {
     const xrefAt = () => real().indexOf("xref\n0 1");
     it("appended after the real table and %%EOF, with a fresh startxref at the same offset", async () => {
-      await expectAmbiguous(`${real()}${FAKE}\nstartxref\n${xrefAt()}\n%%EOF\n`);
+      await expectAmbiguous(`${real()}${FAKE}\nstartxref\n${xrefAt()}\n%%EOF\n`, "MULTIPLE_REVISIONS");
     });
     it("the same, with no new startxref at all", async () => {
-      await expectAmbiguous(`${real()}${FAKE}\n`);
+      await expectAmbiguous(`${real()}${FAKE}\n`, "MULTIPLE_REVISIONS");
     });
     it("the Catalog redefined to point at a short tree after the table", async () => {
-      await expectAmbiguous(`${real()}1 0 obj << /Type /Catalog /Pages 50 0 R >> endobj\n50 0 obj << /Type /Pages /Kids [10 0 R] /Count 1 >> endobj\nstartxref\n${xrefAt()}\n%%EOF\n`);
+      await expectAmbiguous(`${real()}1 0 obj << /Type /Catalog /Pages 50 0 R >> endobj\n50 0 obj << /Type /Pages /Kids [10 0 R] /Count 1 >> endobj\nstartxref\n${xrefAt()}\n%%EOF\n`, "MULTIPLE_REVISIONS");
     });
     it("defined twice in the body with no %%EOF between", async () => {
       await expectAmbiguous(edit("xref\n0 1", `${FAKE}\nxref\n0 1`));
     });
     it("defined again after a forged %%EOF and startxref written before the table", async () => {
-      await expectAmbiguous(edit("xref\n0 1", `%%EOF\n${FAKE}\nstartxref\n0\n%%EOF\nxref\n0 1`));
+      await expectAmbiguous(edit("xref\n0 1", `%%EOF\n${FAKE}\nstartxref\n0\n%%EOF\nxref\n0 1`), "MULTIPLE_REVISIONS");
     });
     it("a longer page tree defined again is just as ambiguous as a shorter one (never the smaller by choice)", async () => {
       const result = await run(edit("xref\n0 1", "2 0 obj << /Type /Pages /Kids [10 0 R 11 0 R 12 0 R 13 0 R] /Count 4 >> endobj\n13 0 obj << /Type /Page >> endobj\nxref\n0 1"));

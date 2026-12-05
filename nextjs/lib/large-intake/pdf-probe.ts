@@ -44,16 +44,28 @@ import {
   approved and settlement uses what the reader observes), or anything about a file larger than the
   scan budget (that ends as unknown, with the budget as the reason).
 
-  Ambiguity is never resolved towards a smaller number. A structure that two readers could read
-  differently ends `unknown` (AMBIGUOUS_STRUCTURE), and `unknown` is quoted at the upper bound, never at a
-  lower count: an object marker written inside a `%` comment or swallowed by a string a failed parse was
-  reading; a key written twice in a Catalog, Pages or Page dictionary (or in the trailer, for /Root); an
-  page-tree object number defined twice with different content (which definition a reader takes is
-  decided by a cross-reference table this scan does not read, and a file's author controls that table;
-  a redefinition that says the same thing, such as a Catalog that only gains an /AcroForm, is harmless).
-  What this still cannot see is a self-consistent file whose single definition of every object is a lie
-  the table agrees with, which is why settlement (WO-LI-6) must cap at the approved maximum and hold a
-  run whose reader count exceeds it.
+  `counted` is returned ONLY for a provably simple file (review LI-1 r3: patching one ambiguity at a time
+  is the wrong design; the answer is safe by construction). Every one of these must hold, and a file that
+  fails any of them, or that the scan cannot decide, is `unknown` with a reason:
+    - ONE revision: exactly one `startxref`, one `%%EOF` and nothing but white space after it, no /Prev or
+      /XRefStm, no appended update, no linearized first-page section. One classic table with exactly one
+      `trailer`, OR exactly one xref stream and no `trailer`.
+    - No object number defined twice anywhere (top-level, or inside an object stream), whatever the
+      content, and no key written twice in a page-tree dictionary (or /Type, /Kids, /Count in any).
+    - Every top-level object parsed cleanly. Anything the parser cannot read could be part of the tree.
+      No key of a top-level dictionary, and no /Type value, is written with a `#xx` name escape.
+    - Every object stream fully inflated (a supported single /FlateDecode, no /DecodeParms, no /Extends,
+      inside the inflate budget) and every member parsed. An object stream the scan cannot read may hold
+      any definition, so the answer is unknown, never "the tree it could see".
+    - One rule decides what a node is: a dictionary with /Kids is a Pages node whatever its /Type says; a
+      /Type /Page that also has /Kids is ambiguous (readers differ); without /Kids only /Type /Page is a leaf.
+    - The tree reachable from the trailer's /Root has no cycle and no shared node, every /Count that is
+      present is an integer equal to the leaves below it, and the count is the number of reachable leaves.
+    - An object marker inside a `%` comment, or inside a string a failed parse swallowed, is ambiguous.
+  A `counted` page number is therefore the reachable leaf count of a single self-consistent revision. It is
+  still not proof that a reader opens the file (the scan does not parse the cross-reference table, so a file
+  whose single definitions are consistent and wrong is counted as it says), which is why settlement
+  (WO-LI-6) must cap at the approved maximum and hold a run whose reader count exceeds it.
 
   Time. No regular expression touches the bytes (see pdf-syntax.ts). The scan is single-pass over the
   bytes it keeps: a parse that fails resumes past every string, hex string and comment it read (never at
@@ -86,6 +98,8 @@ export type ProbeBudget = {
   maxTreeDepth: number;
   /** The most bytes the trailer search may read in total, beyond the scan. */
   maxTrailerBytes: number;
+  /** The most scanner steps (bytes passed over, retries and inflated bytes included); null = `WORK_STEPS_PER_BYTE` per scannable byte. */
+  maxWorkSteps: number | null;
 };
 
 const MIB = 1024 * 1024;
@@ -101,6 +115,7 @@ export const DEFAULT_PROBE_BUDGET: ProbeBudget = {
   maxObjectsPerStream: 100_000,
   maxTreeDepth: 64,
   maxTrailerBytes: 512 * 1024,
+  maxWorkSteps: null,
 };
 
 /** Scanner steps (bytes passed over, retries included) allowed per scannable byte. Uncalibrated start value. */
@@ -136,7 +151,9 @@ export type UnknownReason =
   | "OBJECT_STREAM_UNSUPPORTED"
   | "TOO_MANY_OBJECTS"
   | "WORK_BUDGET_EXHAUSTED"
-  | "AMBIGUOUS_STRUCTURE";
+  | "AMBIGUOUS_STRUCTURE"
+  | "MULTIPLE_REVISIONS"
+  | "OBJECT_UNPARSEABLE";
 
 export type ProbeRefusalCode = "EMPTY_SOURCE" | "NOT_A_PDF" | "ENCRYPTED_SOURCE" | "PAGES_EXCEED_BOUND";
 
@@ -148,11 +165,24 @@ export type PdfProbe =
 
 type Node =
   | { kind: "catalog"; pages: number | null }
-  | { kind: "pages"; count: number | null; kids: number[] | null }
+  | { kind: "pages"; count: number | null; countPresent: boolean; kids: number[] | null }
   | { kind: "page" };
+
+/** Object numbers above this are not tracked (a 64 MiB file cannot hold that many objects): unknown, not a guess. */
+const MAX_OBJECT_NUMBER = (1 << 25) - 1;
 
 type Scan = {
   nodes: Map<number, Node>;
+  /** One bit per object number defined so far (top level and inside object streams). */
+  defined: Uint8Array;
+  /** The scan met something that can only be a sign of an update chain, a hybrid or a linearized section. */
+  revisions: boolean;
+  /** An object whose body the parser could not read: it could be a page-tree node. */
+  unparsed: boolean;
+  startxrefs: number;
+  eofs: number;
+  trailers: number;
+  xrefStreams: number;
   /** Something two readers could read differently (see the header). */
   ambiguous: boolean;
   timedOut: boolean;
@@ -173,27 +203,36 @@ const dictOf = (value: PdfValue | undefined) => (value?.t === "dict" ? value.map
 const nameOf = (value: PdfValue | undefined) => (value?.t === "name" ? value.v : null);
 const intOf = (value: PdfValue | undefined) => (value?.t === "int" && value.v >= 0 ? value.v : null);
 
+/** Marks object number `num` as defined; a second definition anywhere in the file is ambiguous. */
+function define(scan: Scan, num: number) {
+  if (!Number.isSafeInteger(num) || num < 0 || num > MAX_OBJECT_NUMBER) { scan.tooManyObjects = true; return; }
+  const byte = num >> 3;
+  const bit = 1 << (num & 7);
+  if (scan.defined[byte]! & bit) scan.ambiguous = true;
+  scan.defined[byte]! |= bit;
+}
+
 function note(scan: Scan, budget: ProbeBudget, num: number, value: Extract<PdfValue, { t: "dict" }>) {
   const dict = value.map;
+  // A key or a /Type value written with a #xx escape could be /Type, /Kids or /ObjStm in disguise.
+  for (const key of dict.keys()) if (key.includes("#")) { scan.ambiguous = true; break; }
   const type = nameOf(dict.get("Type"));
-  if (type !== "Page" && type !== "Pages" && type !== "Catalog") {
-    if (value.dups?.has("Type")) scan.ambiguous = true;
+  if (type !== null && type.includes("#")) scan.ambiguous = true;
+  const hasKids = dict.has("Kids");
+  if (!hasKids && type !== "Page" && type !== "Pages" && type !== "Catalog") {
+    if (value.dups?.has("Type") || value.dups?.has("Kids") || value.dups?.has("Count")) scan.ambiguous = true;
     return;
   }
   if (value.dups) scan.ambiguous = true;
-  const prior = scan.nodes.get(num);
-  if (!prior && scan.nodes.size >= budget.maxTrackedObjects) { scan.tooManyObjects = true; return; }
-  // The later definition is kept for the walk, but a definition that differs from an earlier one makes the answer ambiguous.
-  const keep = (node: Node) => {
-    if (prior && JSON.stringify(prior) !== JSON.stringify(node)) scan.ambiguous = true;
-    scan.nodes.set(num, node);
-  };
-  if (type === "Page") { keep({ kind: "page" }); return; }
+  if (type === "Page" && hasKids) { scan.ambiguous = true; return; }
+  if (!scan.nodes.has(num) && scan.nodes.size >= budget.maxTrackedObjects) { scan.tooManyObjects = true; return; }
   if (type === "Catalog") {
     const pages = dict.get("Pages");
-    keep({ kind: "catalog", pages: pages?.t === "ref" ? pages.n : null });
+    scan.nodes.set(num, { kind: "catalog", pages: pages?.t === "ref" ? pages.n : null });
     return;
   }
+  if (!hasKids && type === "Page") { scan.nodes.set(num, { kind: "page" }); return; }
+  // One rule: a dictionary with /Kids (or /Type /Pages without) is an interior node, whatever else it says.
   const kidsValue = dict.get("Kids");
   let kids: number[] | null = null;
   if (kidsValue?.t === "arr") {
@@ -204,7 +243,7 @@ function note(scan: Scan, budget: ProbeBudget, num: number, value: Extract<PdfVa
       kids.push(item.n);
     }
   }
-  keep({ kind: "pages", count: intOf(dict.get("Count")), kids });
+  scan.nodes.set(num, { kind: "pages", count: intOf(dict.get("Count")), countPresent: dict.has("Count"), kids });
 }
 
 /** Reads `count` (object number, offset) pairs from the head of a decoded object stream, one token at a time. */
@@ -228,12 +267,12 @@ function readObjectStreamHeader(decoded: Buffer, first: number, count: number): 
   return numbers;
 }
 
-function readObjectStream(scan: Scan, budget: ProbeBudget, dict: Map<string, PdfValue>, body: Buffer) {
+function readObjectStream(scan: Scan, budget: ProbeBudget, work: Work, dict: Map<string, PdfValue>, body: Buffer) {
   const first = intOf(dict.get("First"));
   const count = intOf(dict.get("N"));
   const filter = dict.get("Filter");
   const flate = nameOf(filter) === "FlateDecode" || (filter?.t === "arr" && filter.items.length === 1 && nameOf(filter.items[0]) === "FlateDecode");
-  const ok = flate && !dict.has("DecodeParms") && first !== null && count !== null && count >= 1 && count <= budget.maxObjectsPerStream;
+  const ok = flate && !dict.has("DecodeParms") && !dict.has("Extends") && first !== null && count !== null && count >= 1 && count <= budget.maxObjectsPerStream;
   if (!ok) { scan.unreadableObjectStream = true; return; }
   const room = Math.min(budget.maxInflatedPerStream, budget.maxInflatedTotal - scan.inflatedTotal);
   if (room <= 0) { scan.unreadableObjectStream = true; return; }
@@ -241,11 +280,17 @@ function readObjectStream(scan: Scan, budget: ProbeBudget, dict: Map<string, Pdf
   try {
     decoded = inflateSync(body, { maxOutputLength: room });
   } catch {
-    // Encrypted, corrupt or larger than the bound: its objects stay unseen.
+    // Encrypted, corrupt or larger than the bound: its objects stay unseen. What the attempt may have
+    // produced is charged in full: a file of bombs must not get a fresh allowance for each of them.
     scan.unreadableObjectStream = true;
+    // Deflate cannot expand more than ~1032:1, so a stream this short cannot have cost more than that.
+    const spent = Math.min(room, body.length * 1032);
+    scan.inflatedTotal += spent;
+    work.steps += spent;
     return;
   }
   scan.inflatedTotal += decoded.length;
+  work.steps += decoded.length;
   if (first > decoded.length) { scan.unreadableObjectStream = true; return; }
   const header = readObjectStreamHeader(decoded, first, count);
   if (!header) { scan.unreadableObjectStream = true; return; }
@@ -254,8 +299,13 @@ function readObjectStream(scan: Scan, budget: ProbeBudget, dict: Map<string, Pdf
     const start = first + header[i * 2 + 1]!;
     const stop = i + 1 < count ? first + header[(i + 1) * 2 + 1]! : decoded.length;
     if (start < first || stop < start || stop > decoded.length) { scan.unreadableObjectStream = true; return; }
-    const member = parseValue(decoded.subarray(start, stop), 0, 0, valueBudget(budget.maxTrackedObjects * 2 + 1_000), true);
-    if (member.ok && member.value.t === "dict") note(scan, budget, num, member.value);
+    const vb = valueBudget(budget.maxTrackedObjects * 2 + 1_000);
+    const member = parseValue(decoded.subarray(start, stop), 0, 0, vb, true);
+    work.steps += vb.steps;
+    // Every member is defined once and read whole, or the stream is one the scan cannot vouch for.
+    if (!member.ok) { scan.unreadableObjectStream = true; return; }
+    define(scan, num);
+    if (member.value.t === "dict") note(scan, budget, num, member.value);
   }
 }
 
@@ -273,14 +323,15 @@ function walkTree(scan: Scan, budget: ProbeBudget, root: number | null): Walk {
     const node = scan.nodes.get(num);
     if (!node || node.kind === "catalog") return { ok: false, reason: scan.unreadableObjectStream ? "OBJECT_STREAM_UNSUPPORTED" : "PAGE_TREE_INCOMPLETE" };
     if (node.kind === "page") return { ok: true, leaves: 1 };
-    if (node.count === null || node.kids === null) return { ok: false, reason: "PAGE_TREE_INCOMPLETE" };
+    if (node.kids === null || (node.countPresent && node.count === null)) return { ok: false, reason: "PAGE_TREE_INCOMPLETE" };
     let leaves = 0;
     for (const kid of node.kids) {
       const below = visit(kid, depth + 1);
       if (!below.ok) return below;
       leaves += below.leaves;
     }
-    return leaves === node.count ? { ok: true, leaves } : { ok: false, reason: "COUNT_MISMATCH" };
+    // /Count, when it is there, must say what the leaves below say.
+    return !node.countPresent || leaves === node.count ? { ok: true, leaves } : { ok: false, reason: "COUNT_MISMATCH" };
   };
   return visit(catalog.pages, 0);
 }
@@ -297,7 +348,7 @@ export type ProbeOptions = {
   stats?: { steps: number };
 };
 
-type Outer = { root: number | null; encrypted: boolean };
+type Outer = { root: number | null; encrypted: boolean; /** /Prev or /XRefStm: another revision or a hybrid. */ chained: boolean };
 
 const outerOf = (value: PdfValue | undefined): Outer | null => {
   const dict = dictOf(value);
@@ -305,7 +356,7 @@ const outerOf = (value: PdfValue | undefined): Outer | null => {
   const root = dict.get("Root");
   // Two /Root keys: readers differ on which one counts, so no root is believed.
   const twice = value?.t === "dict" && value.dups?.has("Root");
-  return { root: root?.t === "ref" && !twice ? root.n : null, encrypted: dict.has("Encrypt") };
+  return { root: root?.t === "ref" && !twice ? root.n : null, encrypted: dict.has("Encrypt"), chained: dict.has("Prev") || dict.has("XRefStm") };
 };
 
 const trailerBudget = (): ValueBudget => valueBudget(50_000);
@@ -358,7 +409,9 @@ async function probeWith(source: ByteSource, options: ProbeOptions, work: Work):
   const tail = await read(tailStart, size);
   if (!tail) return { status: "read_failed", scannedBytes };
   const blockers: UnknownReason[] = [];
-  if (tail.subarray(Math.max(0, tail.length - 1024)).indexOf("%%EOF") < 0) blockers.push("TRUNCATED_FILE");
+  const lastEof = tail.lastIndexOf("%%EOF");
+  if (lastEof < 0 || tail.length - lastEof > 1024 + 5) blockers.push("TRUNCATED_FILE");
+  else if (skipBlank(tail, lastEof + 5) < tail.length) blockers.push("MULTIPLE_REVISIONS"); // bytes after the final %%EOF: an appended update or junk
 
   let xrefOffset: number | null = null;
   let xrefHead: Buffer | null = null;
@@ -437,11 +490,12 @@ async function probeWith(source: ByteSource, options: ProbeOptions, work: Work):
   const fallback = tailTrailer >= 0 ? trailerAt(tail, tailTrailer) : null;
   if (outer === null && (xrefOffset === null || trailerCapped) && fallback !== null) {
     outer = fallback;
-    if (xrefOffset === null) outer = { root: null, encrypted: fallback.encrypted };
+    if (xrefOffset === null) outer = { root: null, encrypted: fallback.encrypted, chained: fallback.chained };
   }
 
   const scan: Scan = {
-    nodes: new Map(), ambiguous: false, timedOut: false, workExhausted: false, encrypted: (outer?.encrypted ?? false) || (fallback?.encrypted ?? false),
+    nodes: new Map(), defined: new Uint8Array((MAX_OBJECT_NUMBER + 1) >> 3), revisions: false, unparsed: false,
+    startxrefs: 0, eofs: 0, trailers: 0, xrefStreams: 0, ambiguous: false, timedOut: false, workExhausted: false, encrypted: (outer?.encrypted ?? false) || (fallback?.encrypted ?? false),
     unreadableObjectStream: false, tooManyObjects: false, foreignObjects: false, streamTrouble: false, oversizedObject: false, inflatedTotal: 0,
   };
 
@@ -455,7 +509,12 @@ async function probeWith(source: ByteSource, options: ProbeOptions, work: Work):
   /** True while `pos` is inside a `%` comment that began between objects. */
   let commentOpen = false;
   const scanEnd = Math.min(size, budget.maxScanBytes);
-  const workLimit = WORK_STEPS_PER_BYTE * scanEnd + 1_000_000;
+  // Inflated bytes count as steps, and are capped on their own (`maxInflatedTotal`, charged even when an inflate fails),
+  // so the allowance for them is added here: a small file whose object stream expands a lot is not penalised twice.
+  const workLimit = budget.maxWorkSteps ?? WORK_STEPS_PER_BYTE * scanEnd + 1_000_000 + budget.maxInflatedTotal;
+  /** The file offset of `b[0]`, and the offset of the last object marker whose number was recorded. */
+  let bBase = 0;
+  let recordedUpTo = -1;
   let nextTimeCheck = TIME_CHECK_STEPS;
 
   /** Moves past top-level bytes between objects. Only a comment can hide an object marker there. */
@@ -464,7 +523,9 @@ async function probeWith(source: ByteSource, options: ProbeOptions, work: Work):
     for (let i = pos; i < to; i += 1) {
       const d = b[i]!;
       if (c) { if (d === 10 || d === 13) c = false; }
-      else if (d === 37) c = true;
+      else if (d === 37) { c = true; if (startsWithAt(b, i, "%%EOF")) scan.eofs += 1; }
+      else if (d === 115 && startsWithAt(b, i, "startxref")) scan.startxrefs += 1;
+      else if (d === 116 && startsWithAt(b, i, "trailer")) scan.trailers += 1;
     }
     work.steps += to - pos;
     commentOpen = c;
@@ -519,7 +580,14 @@ async function probeWith(source: ByteSource, options: ProbeOptions, work: Work):
       const vb = valueBudget(budget.maxTrackedObjects * 2 + 1_000);
       const parsed = parseValue(b, hit.bodyStart, 0, vb, final);
       work.steps += vb.steps;
+      // Record the object number once, however many times a wait makes the scan come back to this marker.
+      const claim = () => {
+        if (bBase + hit.start <= recordedUpTo) return;
+        recordedUpTo = bBase + hit.start;
+        define(scan, hit.num);
+      };
       if (!parsed.ok) {
+        if (!(parsed.why === "more" && !tooBig())) { claim(); scan.unparsed = true; }
         if (parsed.why === "more" && !tooBig()) { wait(); return; }
         if (parsed.why === "more") scan.oversizedObject = true;
         // Resume past every string, hex string and comment the failed parse read, never at a marker inside
@@ -532,6 +600,7 @@ async function probeWith(source: ByteSource, options: ProbeOptions, work: Work):
         continue;
       }
       const value = parsed.value;
+      claim();
       jump(parsed.end);
       if (value.t !== "dict") continue;
       const dict = value.map;
@@ -549,7 +618,11 @@ async function probeWith(source: ByteSource, options: ProbeOptions, work: Work):
       } else if (keyword >= b.length && !final) { wait(); return; }
 
       const type = nameOf(dict.get("Type"));
-      if (type === "XRef" && dict.has("Encrypt")) scan.encrypted = true;
+      if (type === "XRef") {
+        scan.xrefStreams += 1;
+        if (dict.has("Encrypt")) scan.encrypted = true;
+        if (dict.has("Prev") || dict.has("XRefStm")) scan.revisions = true;
+      }
       if (type !== "ObjStm") note(scan, budget, hit.num, value);
       if (streamBody < 0) continue;
 
@@ -576,7 +649,7 @@ async function probeWith(source: ByteSource, options: ProbeOptions, work: Work):
           mode = { kind: "until_end" };
           continue;
         }
-        readObjectStream(scan, budget, dict, b.subarray(streamBody, bodyEnd));
+        readObjectStream(scan, budget, work, dict, b.subarray(streamBody, bodyEnd));
         work.steps += bodyEnd - streamBody;
         jump(resume);
         continue;
@@ -601,6 +674,7 @@ async function probeWith(source: ByteSource, options: ProbeOptions, work: Work):
     const keep = Math.max(0, pos - 1);
     b = Buffer.concat([b.subarray(keep), bytes]);
     pos -= keep;
+    bBase += keep;
     consume(false);
     if (scan.tooManyObjects) break;
     reason = stopped();
@@ -616,18 +690,24 @@ async function probeWith(source: ByteSource, options: ProbeOptions, work: Work):
   if (scan.encrypted) return { status: "refused", code: "ENCRYPTED_SOURCE", scannedBytes };
 
   const leaves = [...scan.nodes.values()].filter((node) => node.kind === "page").length;
+  // Never a refusal here: the page objects found include orphans and superseded ones, so their number says nothing
+  // about the file's own page count. It is only the lower bound the tree walk would not have gone below.
   const unknown = (why: UnknownReason): PdfProbe =>
-    leaves > options.upperBoundPages
-      ? { status: "refused", code: "PAGES_EXCEED_BOUND", scannedBytes }
-      : { status: "unknown", reason: why, lowerBound: leaves, upperBound: options.upperBoundPages, scannedBytes };
+    ({ status: "unknown", reason: why, lowerBound: leaves, upperBound: Math.max(options.upperBoundPages, leaves), scannedBytes });
 
   if (scan.tooManyObjects) return unknown("TOO_MANY_OBJECTS");
   if (reason !== null) return unknown(reason);
   if (blockers.length > 0) return unknown(blockers[0]!);
-  if (scan.ambiguous) return unknown("AMBIGUOUS_STRUCTURE");
   if (scan.foreignObjects) return unknown("OBJECTS_INSIDE_STREAM");
   if (scan.streamTrouble) return unknown("STREAM_LENGTH_INVALID");
   if (scan.oversizedObject) return unknown("PAGE_TREE_INCOMPLETE");
+  // One revision, one classic table or one xref stream, nothing else.
+  const classic = xrefHead !== null && startsWithAt(xrefHead, skipBlank(xrefHead, 0), "xref");
+  if (scan.revisions || outer?.chained || scan.startxrefs !== 1 || scan.eofs !== 1
+      || (classic ? scan.trailers !== 1 || scan.xrefStreams !== 0 : scan.trailers !== 0 || scan.xrefStreams !== 1)) return unknown("MULTIPLE_REVISIONS");
+  if (scan.unparsed) return unknown("OBJECT_UNPARSEABLE");
+  if (scan.unreadableObjectStream) return unknown("OBJECT_STREAM_UNSUPPORTED");
+  if (scan.ambiguous) return unknown("AMBIGUOUS_STRUCTURE");
   if (outer === null || outer.root === null) return unknown("ROOT_NOT_VERIFIED");
   const walked = walkTree(scan, budget, outer.root);
   if (!walked.ok) return unknown(walked.reason);

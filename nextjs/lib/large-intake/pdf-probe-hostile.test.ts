@@ -1,6 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { deflateSync } from "node:zlib";
+import { describe, expect, it, vi } from "vitest";
 import { bufferSource, probePdf, probeReadCeiling, type ByteSource } from "./pdf-probe";
 import { buildPdf, type PdfSpec as Spec } from "./pdf-fixtures";
+
+// Counts inflate calls without changing what they do (review LI-1 r3 N2).
+const inflateCalls = vi.hoisted(() => ({ count: 0 }));
+vi.mock("node:zlib", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:zlib")>();
+  return { ...actual, inflateSync: ((...args: Parameters<typeof actual.inflateSync>) => { inflateCalls.count += 1; return actual.inflateSync(...args); }) as typeof actual.inflateSync };
+});
 
 const bytes = (text: string) => Buffer.from(text, "latin1");
 const UPPER = 80;
@@ -224,5 +232,51 @@ describe("probePdf runs in linear time on hostile bytes", () => {
     // Past the cap the last trailer in the tail is read instead: still counted, from the file's own last trailer.
     expect(capped).toMatchObject({ status: "counted", pages: 1 });
     expect(read).toBeLessThanOrEqual(probeReadCeiling({ maxTrailerBytes: 1000, maxScanBytes: 64 * MIB }));
+  });
+});
+
+describe("the work budget is enforced (review r3 N1) and covers inflating (r3 N2)", () => {
+  const MIB = 1024 * 1024;
+  it("stops with WORK_BUDGET_EXHAUSTED, never counted, when the step budget is spent", async () => {
+    const data = buildPdf({ pages: 40 });
+    const stats = { steps: 0 };
+    const tiny = await probePdf(bufferSource(data), { upperBoundPages: UPPER, budget: { maxWorkSteps: 50 }, stats });
+    expect(tiny).toMatchObject({ status: "unknown", reason: "WORK_BUDGET_EXHAUSTED" });
+    // It stopped early: fewer steps than the file takes, and the same file is counted under the default budget.
+    const full = { steps: 0 };
+    expect(await probePdf(bufferSource(data), { upperBoundPages: UPPER, stats: full })).toMatchObject({ status: "counted", pages: 40 });
+    expect(stats.steps).toBeLessThan(full.steps);
+  });
+
+  it("stops a hostile family at a budget of one step per byte, which a scan of this kind exceeds", async () => {
+    const room = MIB - 40;
+    const unit = "1 0 obj << /Type /Page >> endobj\n";
+    const data = Buffer.from("%PDF-1.5\n" + unit.repeat(Math.ceil(room / unit.length)).slice(0, room) + "\nstartxref\n0\n%%EOF\n", "latin1");
+    const result = await probePdf(bufferSource(data), { upperBoundPages: 10_000_000, budget: { maxWorkSteps: MIB } });
+    expect(result).toMatchObject({ status: "unknown", reason: "WORK_BUDGET_EXHAUSTED" });
+  });
+
+  it("a file of 9 MiB-of-spaces object streams is inflated a handful of times, not once per stream", async () => {
+    const bomb = deflateSync(Buffer.alloc(9 * MIB, 32));
+    const unit = (n: number) => Buffer.concat([
+      Buffer.from(`${n} 0 obj\n<< /Type /ObjStm /N 1 /First 5 /Filter /FlateDecode /Length ${bomb.length} >>\nstream\n`, "latin1"),
+      bomb,
+      Buffer.from("\nendstream\nendobj\n", "latin1"),
+    ]);
+    const parts: Buffer[] = [Buffer.from("%PDF-1.5\n", "latin1")];
+    for (let n = 1, total = 0; total < 8 * MIB; n += 1) { const u = unit(n); parts.push(u); total += u.length; }
+    parts.push(Buffer.from("startxref\n0\n%%EOF\n", "latin1"));
+    const data = Buffer.concat(parts);
+    expect(data.length).toBeGreaterThan(8 * MIB);
+    inflateCalls.count = 0;
+    const stats = { steps: 0 };
+    const t0 = performance.now();
+    const result = await probePdf(bufferSource(data), { upperBoundPages: UPPER, stats });
+    const ms = performance.now() - t0;
+    expect(result.status).toBe("unknown");
+    // maxInflatedTotal (32 MiB) over the 8 MiB each failed attempt is charged: four attempts, then no further inflate is started.
+    expect(inflateCalls.count).toBeLessThanOrEqual(5);
+    expect(stats.steps).toBeLessThanOrEqual(32 * MIB + 12 * data.length);
+    expect(ms).toBeLessThan(4000);
   });
 });

@@ -3710,7 +3710,7 @@ export const AFFECTED_GROUPS = Object.freeze([
   // dependencies; route-classification pins each route file; the split-plan and operations-p0 suites hold the shared planner to the policy.
   // lib/r2-presign.ts gained two read-only exports for the ranged reader (additive: no existing export changed), so its own suite runs with the group.
   affectedGroup('large-intake', /^nextjs\/(?:lib\/r2-presign\.ts|lib\/large-intake\/[a-z-]+(?:\.test)?\.ts|app\/api\/intake\/(?:plan|runs|runs\/\[id\])\/route\.ts)$/,
-    { unitFiles: ['lib/large-intake/handlers.test.ts', 'lib/large-intake/pdf-probe.test.ts', 'lib/large-intake/pdf-probe-hostile.test.ts', 'lib/large-intake/plan.test.ts', 'lib/large-intake/quote.test.ts',
+    { unitFiles: ['lib/large-intake/handlers.test.ts', 'lib/large-intake/pdf-probe.test.ts', 'lib/large-intake/pdf-probe-hostile.test.ts', 'lib/large-intake/pdf-probe-differential.test.ts', 'lib/large-intake/plan.test.ts', 'lib/large-intake/quote.test.ts',
       'lib/large-intake/run-state.test.ts', 'lib/large-intake/store-and-reader.test.ts', 'lib/large-intake/sql-files.test.ts', 'lib/large-intake/upload-limits.test.ts',
       'lib/route-classification.test.ts', 'lib/intake/split-plan.test.ts', 'lib/r2-presign.test.ts'] }),
   // Ordinary Home landing: the thirty exact paths above select ten direct suites and one browser suite, which runs only in
