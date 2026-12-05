@@ -8557,7 +8557,7 @@ function v34Map(records, overrides = {}) {
 }
 const V34_PRODUCT_QA_RUN = 'pnpm exec playwright test --project=1440 --project=390 --project=360 --project=reduced-motion --project=audit --project=audit-768 --project=audit-1280 --shard=${{matrix.shard}}/6';
 // Round 5: a claim names the whole environment the step runs with (workflow, job and step env merged, the step's winning).
-const V34_PRODUCT_QA_ENV = { PLAYWRIGHT_WEB_SERVER_TIMEOUT: '480000', PWTEST_SHARD_WEIGHTS: '580:462:1103:1256:979:111', COMMERCIAL_MODE: 'live', TAVONEL_BILLING_LAUNCH_APPROVED: 'true' };
+const V34_PRODUCT_QA_ENV = { PLAYWRIGHT_WEB_SERVER_TIMEOUT: '480000', PWTEST_SHARD_WEIGHTS: '582:464:1106:1259:981:111', COMMERCIAL_MODE: 'live', TAVONEL_BILLING_LAUNCH_APPROVED: 'true' };
 const v34ProductQa = project => ({ kind: 'playwright', workflow: '.github/workflows/launch-qa.yml', job: 'product-qa-shard', run: V34_PRODUCT_QA_RUN, env: V34_PRODUCT_QA_ENV, project });
 const V34_CI_VITEST = { kind: 'vitest', workflow: '.github/workflows/ci.yml', job: 'nextjs', run: 'pnpm test' };
 // WO-AN-6 asked for these four projects; Product QA runs every one of them.
@@ -9210,13 +9210,13 @@ test('affected v34 shard count guard: an empty leg, a missing leg, a duplicate l
   assert.throws(() => legRecord({}, 1, 6), /no suites/);
   assert.throws(() => legRecord(report(3), 7, 6), /Shard must be/);
   const legs = (...sizes) => sizes.map((tests, index) => ({ shard: index + 1, of: sizes.length, tests }));
-  assert.equal(sumRecords(legs(580, 462, 1103, 1256, 979, 111), 6, 4491), 4491);
+  assert.equal(sumRecords(legs(582, 464, 1106, 1259, 981, 111), 6, 4503), 4503);
   assert.equal(sumRecords(legs(124, 124, 216), 3, 464), 464);
-  assert.throws(() => sumRecords(legs(580, 462, 1103, 1256, 979, 111).slice(0, 5), 6, 4491), /Missing shard count\(s\): 6/);
-  assert.throws(() => sumRecords(legs(580, 462, 1103, 1256, 979, 111).filter(record => record.shard !== 3), 6, 4491), /Missing shard count\(s\): 3/);
-  assert.throws(() => sumRecords(legs(580, 462, 0, 1256, 979, 111), 6, 4491), /Malformed or empty shard count/);
-  assert.throws(() => sumRecords(legs(580, 462, 1103, 1256, 979, 111), 6, 4492), /expected exactly 4492/);
-  assert.throws(() => sumRecords(legs(580, 462, 1103, 1256, 979, 111), 6, 4490), /expected exactly 4490/);
+  assert.throws(() => sumRecords(legs(582, 464, 1106, 1259, 981, 111).slice(0, 5), 6, 4503), /Missing shard count\(s\): 6/);
+  assert.throws(() => sumRecords(legs(582, 464, 1106, 1259, 981, 111).filter(record => record.shard !== 3), 6, 4503), /Missing shard count\(s\): 3/);
+  assert.throws(() => sumRecords(legs(580, 462, 0, 1256, 979, 111), 6, 4503), /Malformed or empty shard count/);
+  assert.throws(() => sumRecords(legs(582, 464, 1106, 1259, 981, 111), 6, 4504), /expected exactly 4504/);
+  assert.throws(() => sumRecords(legs(582, 464, 1106, 1259, 981, 111), 6, 4502), /expected exactly 4502/);
   assert.throws(() => sumRecords([...legs(124, 124, 216), { shard: 1, of: 3, tests: 5 }], 3, 469), /counted twice/);
   assert.throws(() => sumRecords(legs(124, 124, 216), 6, 464), /Malformed or empty shard count/);
   assert.throws(() => sumRecords([], 3, 464), /Missing shard count/);

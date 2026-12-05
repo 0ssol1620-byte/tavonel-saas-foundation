@@ -174,9 +174,9 @@ for (const full of [
     return end < 0 ? rest : rest.slice(0, end + 1);
   };
   assert(!/continue-on-error/.test(launch), 'Launch QA must not continue on error in any job or step');
-  // [aggregate, leg job, legs, display name, pinned total of listed tests]. 4,491 and 464 are `playwright test --list` on main ef8e2ccc for the
+  // [aggregate, leg job, legs, display name, pinned total of listed tests]. 4,503 (4,491 on main ef8e2ccc plus the 12 INTAKE-1 tests) and 464 are `playwright test --list` on main ef8e2ccc for the
   // Product QA project set and the two V34 projects; they move only with a reviewed change to the spec set, here and in the workflow together.
-  for (const [aggregate, shard, total, display, tests] of [['product-qa', 'product-qa-shard', 6, 'Product QA (widths + reduced motion + audit)', 4491], ['v34-matrix', 'v34-matrix-shard', 3, 'V34 matrix (chromium, drawer pass)', 464]]) {
+  for (const [aggregate, shard, total, display, tests] of [['product-qa', 'product-qa-shard', 6, 'Product QA (widths + reduced motion + audit)', 4503], ['v34-matrix', 'v34-matrix-shard', 3, 'V34 matrix (chromium, drawer pass)', 464]]) {
     const gateText = jobText(aggregate), legText = jobText(shard), legs = Array.from({ length: total }, (_, index) => index + 1).join(', ');
     assert(gateText.includes('\n    name: ' + display + '\n') && gateText.includes('\n    if: always()\n') && gateText.includes('\n    needs: [' + shard + ']\n')
       && gateText.includes('\n        run: test "\${{ needs.' + shard + '.result }}" = "success"\n') && (gateText.match(/\n\s+run:/g) ?? []).length === 2 && !/continue-on-error/.test(gateText),
