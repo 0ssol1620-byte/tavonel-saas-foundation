@@ -93,6 +93,8 @@ grant select on public.source_deletion_inventory_scans, public.source_deletion_i
 -- function already has (service_role only) and are restated below.
 -- ---------------------------------------------------------------------------------------------
 
+-- predecessor: public.source_deletion_inventory_candidate 20260930013000
+-- predecessor-hash: public.source_deletion_inventory_candidate 61fc685e58a3313d7e8375043b5e9deda42210e13fad896a6d8cc47f1c2be948
 create or replace function public.source_deletion_inventory_candidate()
 returns jsonb
 language plpgsql
