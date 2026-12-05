@@ -38,6 +38,8 @@ LOCK_STALE_SECONDS = 900  # a lock whose process still exists but has not beaten
 PROXY_VARIABLES = frozenset({"https_proxy", "http_proxy", "all_proxy"})  # compared in lower case against every environment name
 CHUNK_BYTES = 256 * 1024  # the most the upload reader hands over per read, so a cancel is seen within one chunk (the HTTP client asks for 8 KiB)
 BEAT_SECONDS = 5.0
+LIVE_STATES = ("approved", "running", "paused")
+REREAD_EVERY = 8  # every Nth look reads the journal even if its file looks unchanged (equal mtime and size after two quick replaces)
 TIMEOUT_SECONDS = 30.0
 JOURNAL_SCHEMA = "tavonel.bridge-journal.v1"
 SENT_SCHEMA = "tavonel.bridge-sent.v1"
@@ -348,7 +350,10 @@ class Lock:
                 return True  # already gone
             if not stale or raw != judged:
                 return False
-            self.path.unlink(missing_ok=True)
+            try:
+                self.path.unlink(missing_ok=True)
+            except OSError:
+                return False  # still open in another process: leave it, the caller reports UNAVAILABLE
             return True
         finally:
             marker.unlink(missing_ok=True)
@@ -439,7 +444,7 @@ class Watch:
     the file being sent. It also keeps the lock alive."""
 
     def __init__(self, plan_id: str, lock: Lock) -> None:
-        self.plan_id, self.lock, self.seen, self.beaten = plan_id, lock, None, 0.0
+        self.plan_id, self.lock, self.seen, self.beaten, self.looks = plan_id, lock, None, 0.0, 0
 
     def check(self, force: bool = False) -> None:
         now = time.monotonic()
@@ -448,10 +453,11 @@ class Watch:
             self.lock.beat()
         try:
             stat = _file(self.plan_id, "journal").stat()
-            stamp: tuple[int, int] | None = (stat.st_mtime_ns, stat.st_size)
+            stamp: tuple[int, ...] | None = (stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size, stat.st_ino)
         except OSError:
             stamp = None
-        if not force and stamp is not None and stamp == self.seen:
+        self.looks += 1
+        if not force and stamp is not None and stamp == self.seen and self.looks % REREAD_EVERY:
             return
         journal = read_record(self.plan_id, "journal", JOURNAL_SCHEMA)
         self.seen = stamp
@@ -461,11 +467,15 @@ class Watch:
 
 class _WatchedFile:
     def __init__(self, handle: Any, watch: Watch) -> None:
-        self.handle, self.watch = handle, watch
+        self.handle, self.watch, self.sent = handle, watch, 0
+        self.total = os.fstat(handle.fileno()).st_size
 
     def read(self, size: int | None = -1) -> bytes:
-        self.watch.check()
-        return self.handle.read(CHUNK_BYTES if size is None or size < 0 else min(size, CHUNK_BYTES))
+        if self.sent < self.total:  # once every declared byte is with the transport, the end-of-file read is not a place to cancel: the file is stored
+            self.watch.check()
+        data = self.handle.read(CHUNK_BYTES if size is None or size < 0 else min(size, CHUNK_BYTES))
+        self.sent += len(data)
+        return data
 
     def __enter__(self) -> "_WatchedFile":
         return self
@@ -584,16 +594,20 @@ def cancel(plan_id: str) -> dict[str, Any]:
         journal = read_record(plan_id, "journal", JOURNAL_SCHEMA)
         if approval is None or journal is None:
             return {"result": "no_approval"}
-        was = journal["state"]
+        was, approval_written = journal["state"], True
         if was not in ("done", "cancelled", "stopped", "needs_allowance"):
             journal["state"] = "cancelled"
             write_record(plan_id, "journal", journal)
+        if was in ("cancelled", *LIVE_STATES) and not approval["consumed"]:  # also finishes a cancel whose approval write failed the first time
             approval["consumed"] = True
-            write_record(plan_id, "approval", approval)
+            try:
+                write_record(plan_id, "approval", approval)
+            except Q.Refused:
+                approval_written = False  # the journal says cancelled, which is what stops a run; the approval record could not be updated
         journal = read_record(plan_id, "journal", JOURNAL_SCHEMA) or journal
     live = Lock.holder(plan_id)
     result = {"done": "already_done", "cancelled": "already_cancelled", "stopped": "already_ended", "needs_allowance": "already_ended"}.get(was, "cancelled")
-    return {"result": result, "running": live is not None, **counts(journal, approval)}
+    return {"result": result, "running": live is not None, "approvalUpdated": approval_written, **counts(journal, approval)}
 
 
 def wait_runner(plan_id: str, seconds: float) -> bool:

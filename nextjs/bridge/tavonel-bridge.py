@@ -1362,7 +1362,7 @@ def load_agent() -> Any:
 
 # sha256 of quote.py and transfer.py beside this file. This file is the root of trust for them (CN-INT-0 pins this file in
 # channel.json); an edit to either module is not loaded until the pin below is updated, and tests fail until it is.
-MODULE_PINS = {"quote.py": "sha256:3cababf615581646f9005146c2579b50365cacc66449556b1c67ead4271bb5bb", "transfer.py": "sha256:5b23e8eec1852e11fb8863948c0c64930bb4419a906289fd959ad8e2be8d4896"}
+MODULE_PINS = {"quote.py": "sha256:3cababf615581646f9005146c2579b50365cacc66449556b1c67ead4271bb5bb", "transfer.py": "sha256:1c3b610b22316d8e8cd6e3dab4658482092fa602542eb8538fb2f8e48318a992"}
 _LITE: tuple[Any, Any] | None = None
 
 
@@ -2464,7 +2464,10 @@ def terminal_safe(text: str) -> str:
 
 
 def shown(*parts: Any) -> None:
-    print(*(terminal_safe(str(part)) for part in parts))
+    """The one place the CLI prints: neutralised for the terminal, and never a traceback for a name the console's encoding cannot show."""
+    text = " ".join(terminal_safe(str(part)) for part in parts)
+    encoding = getattr(sys.stdout, "encoding", None) or "utf-8"
+    print(text.encode(encoding, errors="replace").decode(encoding, errors="replace"))
 
 
 def cancel_command(plan_id: str) -> int:
@@ -2478,6 +2481,8 @@ def cancel_command(plan_id: str) -> int:
     if result == "already_cancelled":
         shown("This approval was already cancelled.")
     elif result == "cancelled":
+        if not outcome["approvalUpdated"]:
+            shown("The cancel is recorded: no further file will be started. The approval record could not be updated just now, so run this command again to finish.")
         stopped = not outcome["running"] or t.wait_runner(plan_id, 5.0)
         left = (t.status(plan_id)["transfer"] or outcome)["notSentYet"]
         if stopped:

@@ -234,6 +234,156 @@ class BoundTests(CancelBase):
         self.assertEqual(len([r for r in self.fake.requests if r[1].endswith("/confirm")]), 1)
         self.assertEqual(len(self.t.sent_keys(plan_id)), 1)
 
+    def end_of_file_cancel(self, threshold):
+        """Cancel exactly between the last data block of the first file at least `threshold` bytes long and the end-of-file read that follows it."""
+        plan_id = self.big_plan()
+        fired, original = [], self.t._WatchedFile.read
+
+        def tracking(handle, size=-1):
+            data = original(handle, size)
+            if not fired and handle.total >= threshold and handle.sent >= handle.total:
+                fired.append(handle.total)
+                self.t.cancel(plan_id)  # every declared byte is with the transport; the next read is the end-of-file one
+            return data
+        with mock.patch.object(self.t._WatchedFile, "read", tracking):
+            result = self.run_ingest(plan_id)
+        self.assertEqual(len(fired), 1)
+        confirms = [r for r in self.fake.requests if r[1].endswith("/confirm")]
+        uploaded = result["uploaded"]
+        self.assertGreaterEqual(uploaded, 1)
+        self.assertEqual(self.fake.released, [])  # the stored file is not released
+        # the server's stored set == the confirmed set == the files listed as sent
+        self.assertEqual((len(self.fake.puts), len(confirms), len(self.t.sent_keys(plan_id)), len(self.t.sent_names(plan_id)), self.fake.capabilities),
+                         (uploaded,) * 5)
+        self.assertEqual(max(len(v) for v in self.fake.puts.values()), fired[0])  # the cancelled-at-the-end file is whole on the server
+        self.assertEqual(result["state"], "cancelled")
+        self.assertEqual(self.t.read_record(plan_id, "journal", self.t.JOURNAL_SCHEMA)["state"], "cancelled")
+
+    def test_a_cancel_between_the_last_data_block_and_the_end_of_file_read_keeps_a_one_block_file(self):
+        self.end_of_file_cancel(1)
+
+    def test_a_cancel_between_the_last_data_block_and_the_end_of_file_read_keeps_a_multi_chunk_file(self):
+        self.end_of_file_cancel(3 * self.t.CHUNK_BYTES)
+
+    def test_the_end_of_file_read_alone_is_exempt_and_the_last_data_block_is_not(self):
+        class Flag:
+            cancelled = False
+
+            def check(flag, force=False):  # noqa: N805
+                if flag.cancelled:
+                    raise self.t.Cancelled()
+        for size in (self.t.CHUNK_BYTES, 3 * self.t.CHUNK_BYTES + 5):
+            big = self.tmp / f"edge{size}.bin"
+            big.write_bytes(b"y" * size)
+            flag = Flag()
+            path = self.t.WatchedPath(big)
+            path.watch = flag
+            with path.open("rb") as handle:
+                got = 0
+                while got < size:
+                    got += len(handle.read(self.t.CHUNK_BYTES))
+                flag.cancelled = True  # the cancel lands after the last data block
+                self.assertEqual(handle.read(8192), b"")  # the end-of-file read is not a place to cancel
+            flag = Flag()
+            path = self.t.WatchedPath(big)
+            path.watch = flag
+            with path.open("rb") as handle:
+                got = len(handle.read(self.t.CHUNK_BYTES))
+                flag.cancelled = True
+                if got < size:
+                    with self.assertRaises(self.t.Cancelled):
+                        handle.read(self.t.CHUNK_BYTES)  # with bytes still to hand over, a cancel stops it
+
+
+class DetectionTests(CancelBase):
+    def pinned_stat(self, **changes):
+        real = Path.stat
+        fixed = mock.Mock(st_mtime_ns=1, st_ctime_ns=1, st_size=1, st_ino=1)
+        fixed.configure_mock(**changes)
+
+        def stat(path, *a, **k):
+            return fixed if str(path).endswith(".journal.json") else real(path, *a, **k)
+        return mock.patch.object(Path, "stat", stat), fixed
+
+    def test_a_cancel_that_leaves_mtime_and_size_equal_is_still_seen_within_a_few_looks(self):
+        plan_id = self.approved_plan()
+        patch, _ = self.pinned_stat()
+        watch = self.t.Watch(plan_id, mock.Mock())
+        with patch:
+            watch.check()  # first look reads
+            self.t.cancel(plan_id)  # the file changed, but every stamp the Bridge compares is identical
+            for look in range(1, self.t.REREAD_EVERY + 1):
+                try:
+                    watch.check()
+                except self.t.Cancelled:
+                    self.assertLessEqual(look, self.t.REREAD_EVERY)
+                    return
+        self.fail("a cancel stayed hidden for more than REREAD_EVERY looks")
+
+    def test_a_changed_inode_or_ctime_is_seen_at_once(self):
+        for change in ({"st_ino": 2}, {"st_ctime_ns": 2}):
+            plan_id = self.approved_plan()
+            patch, fixed = self.pinned_stat()
+            watch = self.t.Watch(plan_id, mock.Mock())
+            with patch:
+                watch.check()
+                self.t.cancel(plan_id)
+                fixed.configure_mock(**change)
+                with self.assertRaises(self.t.Cancelled):
+                    watch.check()
+            self.t.update_journal  # noqa: B018
+            for name in ("journal", "approval", "quote", "sent"):
+                self.t._file(plan_id, name).unlink(missing_ok=True)
+
+    def test_a_cancel_where_only_the_approval_write_fails_says_so(self):
+        plan_id = self.approved_plan()
+        real = self.t.write_record
+
+        def failing(pid, kind, value):
+            if kind == "approval":
+                raise self.q.Refused("UNAVAILABLE")
+            return real(pid, kind, value)
+        out = io.StringIO()
+        with mock.patch.object(self.t, "write_record", failing), redirect_stdout(out):
+            self.assertEqual(bridge.main(["cancel", plan_id]), 0)
+        text = out.getvalue()
+        self.assertEqual(self.journal(plan_id)["state"], "cancelled")
+        self.assertIn("The cancel is recorded", text)
+        self.assertIn("approval record could not be updated", text)
+        self.assertNotIn("Nothing was changed", text)
+        self.assertFalse(self.t.read_record(plan_id, "approval", self.q.SCHEMA_APPROVAL)["consumed"])
+        again = self.cli_cancel(plan_id)  # the second try finishes it
+        self.assertIn("already cancelled", again)
+        self.assertTrue(self.t.read_record(plan_id, "approval", self.q.SCHEMA_APPROVAL)["consumed"])
+
+    def test_a_failing_journal_write_changes_nothing_and_says_the_catalogue_text(self):
+        plan_id = self.approved_plan()
+        with mock.patch.object(self.t, "write_record", side_effect=self.q.Refused("UNAVAILABLE")), mock.patch("sys.stdout", io.StringIO()) as out:
+            self.assertEqual(bridge.main(["cancel", plan_id]), 3)
+        self.assertIn("UNAVAILABLE", out.getvalue())
+        self.assertEqual(self.journal(plan_id)["state"], "approved")
+
+
+class ConsoleEncodingTests(CancelBase):
+    def test_a_name_the_console_cannot_show_never_makes_a_traceback(self):
+        for encoding, name in (("cp1252", "보고서-final.docx"), ("cp949", "emoji-\U0001f600.docx"), ("ascii", "café.docx")):
+            raw = io.BytesIO()
+            stream = io.TextIOWrapper(raw, encoding=encoding, errors="strict")
+            with mock.patch("sys.stdout", stream):
+                bridge.shown("  " + name)
+                stream.flush()
+            self.assertIn(b"?", raw.getvalue(), encoding) if encoding != "ascii" else self.assertTrue(raw.getvalue())
+
+    def test_cancel_after_the_record_is_made_survives_an_unencodable_sent_name(self):
+        plan_id = self.approved_plan()
+        raw = io.BytesIO()
+        stream = io.TextIOWrapper(raw, encoding="cp1252", errors="strict")
+        with mock.patch.object(self.t, "sent_names", lambda p: ["보고서.docx"]), mock.patch("sys.stdout", stream):
+            self.assertEqual(bridge.main(["cancel", plan_id]), 0)
+            stream.flush()
+        self.assertEqual(self.journal(plan_id)["state"], "cancelled")
+        self.assertIn(b"stay sent", raw.getvalue())
+
 
 class LockTests(CancelBase):
     def lock_file(self, plan_id, content, age=0.0):
