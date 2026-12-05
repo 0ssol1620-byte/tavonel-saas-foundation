@@ -3707,8 +3707,8 @@ export const AFFECTED_GROUPS = Object.freeze([
     { unitFiles: ['lib/intake/split-plan.test.ts', 'lib/operations-p0.test.ts', 'lib/intake-ceiling-cross-tree.test.ts'] }),
   // INTAKE-1: the pre-upload inventory view model, the one limits-wording scan, and the inventory e2e. The workspace page, compile-limits and
   // workspace-onboarding are mapped by their own groups; this one owns only the files INTAKE-1 added, and selects the suites that read them.
-  affectedGroup('intake-inventory', /^nextjs\/(?:lib\/intake\/(?:inventory|limits-wording)(?:\.test)?\.ts|e2e\/intake-inventory\.spec\.ts)$/,
-    { unitFiles: ['lib/intake/inventory.test.ts', 'lib/intake/limits-wording.test.ts', 'lib/intake/split-plan.test.ts', 'lib/compile-limits.test.ts', 'lib/workspace-onboarding.test.ts'], browserFiles: ['e2e/intake-inventory.spec.ts'] }),
+  affectedGroup('intake-inventory', /^nextjs\/(?:lib\/intake\/(?:inventory|limits-wording|measured-counts)(?:\.test)?\.ts|e2e\/intake-inventory\.spec\.ts)$/,
+    { unitFiles: ['lib/intake/inventory.test.ts', 'lib/intake/limits-wording.test.ts', 'lib/intake/measured-counts.test.ts', 'lib/intake/split-plan.test.ts', 'lib/compile-limits.test.ts', 'lib/workspace-onboarding.test.ts'], browserFiles: ['e2e/intake-inventory.spec.ts'] }),
   // Ordinary Home landing: the thirty exact paths above select ten direct suites and one browser suite, which runs only in
   // projects 1440, 390, 360 and reduced-motion of the shared map.
   affectedGroup('home-landing', new RegExp(`^nextjs/(?:${HOME_AFFECTED_PATHS.map(path => path.replaceAll('.', '\\.')).join('|')})$`),

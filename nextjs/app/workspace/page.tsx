@@ -2570,7 +2570,7 @@ export default function WorkspacePage() {
     only where the format states them; the rest say they are checked after upload.
   */
   const stagedInventory = buildIntakeInventory(
-    stagedSelection?.files.map((entry, index) => ({
+    stagedSelection?.files.map((entry) => ({
       id: entry.relativePath,
       name: entry.relativePath,
       mime: resolveUploadMime(entry.file.name, entry.file.type),
