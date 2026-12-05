@@ -42,10 +42,10 @@ export function buildPdf(spec: PdfSpec): Buffer {
     // 2 -> 3 -> ... each Pages node has one kid; the deepest holds the leaves.
     for (let level = 0; level < spec.depth; level += 1) {
       const self = 2 + level;
-      const child = level === spec.depth - 1 ? "10 0 R" : `${self + 1} 0 R`;
+      const child = level === spec.depth - 1 ? "1000 0 R" : `${self + 1} 0 R`;
       obj(self, `<< /Type /Pages /Kids [${child}] /Count 1 >>`);
     }
-    obj(10, pageDict);
+    obj(1000, pageDict);
   } else if (spec.objectStream) {
     const members = [[2, pagesDict], ...pageNums.map((n) => [n, pageDict] as [number, string])] as Array<[number, string]>;
     let header = "";
