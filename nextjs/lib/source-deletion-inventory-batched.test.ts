@@ -818,14 +818,160 @@ describe("rotation and restart wiring (WO-LI-3)", () => {
     expect(d.list).not.toHaveBeenCalled(); // the single attestation was not retried
   });
 
-  it("an exhausted deletion is recorded as a failure every rotation, never sealed", async () => {
+  it("an exhausted deletion is reported every rotation but appends no failure row, and is never sealed", async () => {
     const source = splitSource(4);
     const store = fakeStore();
     store.state.generation = 5;
     const d = deps(store, source, Number.MAX_SAFE_INTEGER);
-    const run = await runSourceDeletionInventoryAttestation(d);
-    expect(run).toEqual({ ok: false, code: "SOURCE_INVENTORY_RESCAN_EXHAUSTED", processed: 0, deletionId, failureRecorded: true });
+    for (let rotation = 0; rotation < 5; rotation += 1) {
+      const run = await runSourceDeletionInventoryAttestation(d);
+      expect(run).toEqual({ ok: false, code: "SOURCE_INVENTORY_RESCAN_EXHAUSTED", processed: 0, deletionId, failureRecorded: false });
+    }
+    // State change or nothing: an unchanged terminal state writes no row, does no R2 work, seals nothing.
+    expect(d.recordFailure).not.toHaveBeenCalled();
+    expect(store.deps.recordBatch).not.toHaveBeenCalled();
+    expect(store.state.restartCalls).toEqual([]);
     expect(store.state.finalizeCalls).toBe(0);
+  });
+
+  it("a structural refusal appends exactly one failure row (the state change); later rotations append none", async () => {
+    const store = fakeStore();
+    const d = deps(store, new Map(), Number.MAX_SAFE_INTEGER);
+    d.list.mockResolvedValue({ ok: false, code: "SOURCE_INVENTORY_OBJECT_LIMIT" } as never);
+    d.batched = runnerDeps(new Map(), store, { budgetMs: Number.MAX_SAFE_INTEGER, list: bigListing(() => BATCHED_MAX_OBJECTS + 1) });
+    const codes: string[] = [];
+    for (let rotation = 0; rotation < 5; rotation += 1) {
+      const run = await runSourceDeletionInventoryAttestation(d);
+      expect(run.ok).toBe(false);
+      codes.push((run as { code: string }).code);
+    }
+    expect(codes).toEqual([
+      "SOURCE_INVENTORY_OBJECT_LIMIT",
+      ...Array<string>(4).fill("SOURCE_INVENTORY_RESCAN_EXHAUSTED"),
+    ]);
+    expect(d.recordFailure).toHaveBeenCalledOnce();
+    expect(d.recordFailure).toHaveBeenCalledWith(deletionId, "SOURCE_INVENTORY_OBJECT_LIMIT");
+    expect(store.state.restartArgs).toEqual([[0, "SOURCE_INVENTORY_OBJECT_LIMIT", true]]);
+  });
+});
+
+/**
+ * A listing of `count` objects without R2: pages of the requested size, keys that sort as they
+ * count, the cursor the real lister would hand back. Deterministic, so it is also the "second
+ * listing" the verify pass reads.
+ */
+function bigListing(count: () => number): BatchedInventoryDependencies["list"] {
+  const key = (index: number) => q(`o-${String(index).padStart(6, "0")}`);
+  return async (_env, _workspace, _documents, _worlds, cursor, limits) => {
+    const total = count();
+    const start = cursor?.after ? Number(cursor.after.slice(-6)) + 1 : 0;
+    const end = Math.min(total, start + (limits?.maxObjects ?? INVENTORY_BATCH_MAX_OBJECTS));
+    const objects = Array.from({ length: end - start }, (_, i) => ({ key: key(start + i), sizeBytes: 1 }));
+    return { ok: true, objects, nextCursor: { scan: 0, after: objects.at(-1)?.key ?? cursor?.after ?? null }, done: end >= total };
+  };
+}
+
+describe("a source at the object cap (WO-LI-3)", () => {
+  const FULL = Number.MAX_SAFE_INTEGER;
+  const hashed = () => {
+    const hash = vi.fn(async (_s: unknown, _w: string, object: { key: string; sizeBytes: number }) => ({
+      ok: true as const, object: { ...object, sha256: sha(object.key) },
+    }));
+    return hash as unknown as BatchedInventoryDependencies["hash"] & typeof hash;
+  };
+
+  it("exactly 20,000 objects is sealed in one run: the bound is strict, not off by one", async () => {
+    const store = fakeStore();
+    const hash = hashed();
+    const result = await runBatchedInventory(candidate, signer,
+      runnerDeps(new Map(), store, { budgetMs: FULL, list: bigListing(() => BATCHED_MAX_OBJECTS), hash, now: store.clock }));
+    expect(result).toEqual({ ok: true, code: "ATTESTED", processed: 1, artifactCount: BATCHED_MAX_OBJECTS, status: "recorded" });
+    expect(store.batches.reduce((sum, batch) => sum + batch.objects.length, 0)).toBe(BATCHED_MAX_OBJECTS);
+    expect(hash).toHaveBeenCalledTimes(BATCHED_MAX_OBJECTS);
+    expect(store.state.finalizeCalls).toBe(1);
+    expect(store.state.restartArgs).toEqual([]);
+    expect(store.state.generation).toBe(0);
+  });
+
+  it("exactly 20,000 objects is sealed across budgeted runs on the injected clock", async () => {
+    const store = fakeStore();
+    let tick = 0;
+    const deps = runnerDeps(new Map(), store, { list: bigListing(() => BATCHED_MAX_OBJECTS), now: () => (tick += 1_000), budgetMs: BATCH_RUN_BUDGET_MS });
+    let result = await runBatchedInventory(candidate, signer, deps);
+    let runs = 1;
+    while (result.ok && result.code === "BATCH_PROGRESS" && runs < 200) {
+      result = await runBatchedInventory(candidate, signer, deps);
+      runs += 1;
+    }
+    expect(runs).toBeGreaterThan(1);
+    expect(result).toMatchObject({ ok: true, code: "ATTESTED", artifactCount: BATCHED_MAX_OBJECTS });
+    expect(store.state.generation).toBe(0);
+  });
+
+  it("20,001 objects is a terminal needs_operator refusal on the first run: no rescans, nothing sealed", async () => {
+    const store = fakeStore();
+    const list = bigListing(() => BATCHED_MAX_OBJECTS + 1);
+    const result = await runBatchedInventory(candidate, signer,
+      runnerDeps(new Map(), store, { budgetMs: FULL, list, now: store.clock }));
+    expect(result).toEqual({ ok: false, code: "SOURCE_INVENTORY_OBJECT_LIMIT", processed: 0 });
+    expect(store.state.restartArgs).toEqual([[0, "SOURCE_INVENTORY_OBJECT_LIMIT", true]]);
+    expect(store.state.generation).toBe(5); // the exhausted marker, not a backoff generation
+    expect(store.state.finalizeCalls).toBe(0);
+    expect(store.state.attested).toBe(false);
+    // The 20,001st object was never recorded: the page that crosses the cap is refused whole.
+    expect(store.batches.reduce((sum, batch) => sum + batch.objects.length, 0)).toBeLessThanOrEqual(BATCHED_MAX_OBJECTS);
+    // And it stays refused without more work.
+    const listed = vi.fn(list);
+    expect(await runBatchedInventory(candidate, signer,
+      runnerDeps(new Map(), store, { budgetMs: FULL, list: listed, now: store.clock })))
+      .toEqual({ ok: false, code: "SOURCE_INVENTORY_RESCAN_EXHAUSTED", processed: 0 });
+    expect(listed).not.toHaveBeenCalled();
+  });
+
+  it("a source that grows from 20,000 to 20,001 while it is being verified is terminal at once, not 'listing changing'", async () => {
+    const store = fakeStore();
+    let total = BATCHED_MAX_OBJECTS;
+    const list = bigListing(() => total);
+    const growing: BatchedInventoryDependencies["list"] = async (env, ws, docs, worlds, cursor, limits) => {
+      if (limits !== undefined && limits.maxObjects > INVENTORY_BATCH_MAX_OBJECTS) total = BATCHED_MAX_OBJECTS + 1;
+      return list(env, ws, docs, worlds, cursor, limits);
+    };
+    const result = await runBatchedInventory(candidate, signer,
+      runnerDeps(new Map(), store, { budgetMs: FULL, list: growing, now: store.clock }));
+    expect(result).toEqual({ ok: false, code: "SOURCE_INVENTORY_OBJECT_LIMIT", processed: 0 });
+    expect(store.state.restartArgs).toEqual([[0, "SOURCE_INVENTORY_OBJECT_LIMIT", true]]);
+    expect(store.state.finalizeCalls).toBe(0);
+  });
+
+  it("a seal the client gave up on (the 15 s abort) leaves every batch durable; the next run seals without re-hashing", async () => {
+    const store = fakeStore();
+    const hash = hashed();
+    const list = bigListing(() => BATCHED_MAX_OBJECTS);
+    // What the client reports when the finalize RPC is aborted: the store failed, nothing is known.
+    const aborted = { ok: false as const, code: "SOURCE_INVENTORY_STORE_FAILED" };
+    const first = await runBatchedInventory(candidate, signer, {
+      ...runnerDeps(new Map(), store, { budgetMs: FULL, list, hash, now: store.clock }),
+      finalize: vi.fn(async () => aborted),
+    });
+    expect(first).toEqual({ ok: false, code: "SOURCE_INVENTORY_STORE_FAILED", processed: 0 });
+    // Transient: no restart, no new generation, no exhausted marker, not attested -- not wedged.
+    expect(store.state.restartArgs).toEqual([]);
+    expect(store.state.generation).toBe(0);
+    expect(store.state.attested).toBe(false);
+    expect(hash).toHaveBeenCalledTimes(BATCHED_MAX_OBJECTS);
+
+    // The next rotation: nothing re-recorded or re-hashed; the listing is re-verified and sealed.
+    const second = await runBatchedInventory(candidate, signer,
+      runnerDeps(new Map(), store, { budgetMs: FULL, list, hash, now: store.clock }));
+    expect(second).toMatchObject({ ok: true, code: "ATTESTED", artifactCount: BATCHED_MAX_OBJECTS });
+    expect(hash).toHaveBeenCalledTimes(BATCHED_MAX_OBJECTS);
+    expect(store.batches).toHaveLength(Math.ceil(BATCHED_MAX_OBJECTS / INVENTORY_BATCH_MAX_OBJECTS));
+
+    // If the database did commit the seal behind the abort, a later finalize is a replay, and the
+    // worker never even gets that far: the candidate list excludes an attested deletion.
+    const third = await runBatchedInventory(candidate, signer,
+      runnerDeps(new Map(), store, { budgetMs: FULL, list, hash, now: store.clock }));
+    expect(third).toEqual({ ok: false, code: "SOURCE_INVENTORY_ALREADY_ATTESTED", processed: 0 });
   });
 });
 

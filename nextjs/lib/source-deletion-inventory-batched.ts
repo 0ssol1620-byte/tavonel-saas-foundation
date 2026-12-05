@@ -90,6 +90,17 @@ export const RESTART_SCAN_CODES: ReadonlySet<string> = new Set([
   "SOURCE_INVENTORY_LIST_CHANGED",
   "SOURCE_INVENTORY_CURSOR_INVALID",
 ]);
+/**
+ * Refusals that restate a terminal state already durable: the scan was ended earlier (or the
+ * deletion is sealed), and this run changed nothing. They are reported to the caller but never
+ * appended to the failure record: every rotation would add a row with no state change. The
+ * transition itself is durable in the generation-5 marker (with its cause); a structural refusal is
+ * also recorded once, under its own cause code, when it ends the scan. State change, or nothing.
+ */
+export const UNCHANGED_TERMINAL_CODES: ReadonlySet<string> = new Set([
+  "SOURCE_INVENTORY_RESCAN_EXHAUSTED",
+  "SOURCE_INVENTORY_ALREADY_ATTESTED",
+]);
 export function classifyScanFailure(code: string): "terminal" | "restart" | "transient" {
   return TERMINAL_SCAN_CODES.has(code) ? "terminal" : RESTART_SCAN_CODES.has(code) ? "restart" : "transient";
 }

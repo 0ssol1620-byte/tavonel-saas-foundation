@@ -25,6 +25,7 @@ import {
   batchedInventoryEnabled,
   runBatchedInventory,
   SIZE_REFUSALS,
+  UNCHANGED_TERMINAL_CODES,
   type BatchedInventoryDependencies,
 } from "./source-deletion-inventory-batched";
 
@@ -89,7 +90,10 @@ export async function runSourceDeletionInventoryAttestation(
     // Every failure after a candidate was chosen is recorded against that tombstone, which moves it
     // behind every other candidate: one deletion that cannot be attested no longer stalls the rest,
     // and it is retried on the next rotation rather than skipped. Batch progress is already durable.
-    const recorded = await recordFailure(candidate.deletionId, result.code);
+    // An unchanged terminal state (exhausted, already attested) appends nothing: no state change, no row.
+    const recorded = UNCHANGED_TERMINAL_CODES.has(result.code)
+      ? { ok: false as const }
+      : await recordFailure(candidate.deletionId, result.code);
     return { ok: false as const, code: result.code, processed: 0 as const, deletionId: candidate.deletionId, failureRecorded: recorded.ok };
   };
   // A batched run that stopped at its budget is not a failure, but it must not keep first place
