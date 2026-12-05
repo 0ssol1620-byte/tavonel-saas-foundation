@@ -1,7 +1,7 @@
 import { inflateSync } from "node:zlib";
 import {
-  MARKER_HOLD, findObjMarker, parseValue, skipBlank, startsWithAt,
-  type PdfValue, type ValueBudget,
+  MARKER_HOLD, findObjMarker, parseValue, skipBlank, startsWithAt, valueBudget,
+  type PdfValue, type ValueBudget, type Work,
 } from "./pdf-syntax";
 
 /*
@@ -44,10 +44,26 @@ import {
   approved and settlement uses what the reader observes), or anything about a file larger than the
   scan budget (that ends as unknown, with the budget as the reason).
 
-  Time. No regular expression touches the bytes (see pdf-syntax.ts); one chunk is processed in time
-  linear in its size, and the deadline is checked between chunks, so no input holds the event loop for
-  more than one chunk's worth of work. Memory is bounded by chunk + one object (`maxSegmentBytes`) +
-  the tracked page-tree objects.
+  Ambiguity is never resolved towards a smaller number. A structure that two readers could read
+  differently ends `unknown` (AMBIGUOUS_STRUCTURE), and `unknown` is quoted at the upper bound, never at a
+  lower count: an object marker written inside a `%` comment or swallowed by a string a failed parse was
+  reading; a key written twice in a Catalog, Pages or Page dictionary (or in the trailer, for /Root); an
+  page-tree object number defined twice with different content (which definition a reader takes is
+  decided by a cross-reference table this scan does not read, and a file's author controls that table;
+  a redefinition that says the same thing, such as a Catalog that only gains an /AcroForm, is harmless).
+  What this still cannot see is a self-consistent file whose single definition of every object is a lie
+  the table agrees with, which is why settlement (WO-LI-6) must cap at the approved maximum and hold a
+  run whose reader count exceeds it.
+
+  Time. No regular expression touches the bytes (see pdf-syntax.ts). The scan is single-pass over the
+  bytes it keeps: a parse that fails resumes past every string, hex string and comment it read (never at
+  a marker inside one), a parse that is waiting for more bytes of one large object reads as much again
+  (so the re-reads of that object are a geometric series, at most about twice its size), and every
+  byte any scanner passes over is counted in `Work.steps`. The call stops when the steps pass
+  `WORK_STEPS_PER_BYTE` per scannable byte (WORK_BUDGET_EXHAUSTED), and the deadline is read inside the
+  scan loop every `TIME_CHECK_STEPS` steps as well as between chunks, so no input holds the event loop
+  for more than one such interval plus one window's parse (a window is at most about two segments).
+  Memory is bounded by chunk + one object (`maxSegmentBytes`) + the tracked page-tree objects.
 */
 
 export type ByteSource = {
@@ -87,6 +103,10 @@ export const DEFAULT_PROBE_BUDGET: ProbeBudget = {
   maxTrailerBytes: 512 * 1024,
 };
 
+/** Scanner steps (bytes passed over, retries included) allowed per scannable byte. Uncalibrated start value. */
+export const WORK_STEPS_PER_BYTE = 24;
+/** The deadline is read in the scan loop each time the step counter has moved this far. */
+export const TIME_CHECK_STEPS = 64 * 1024;
 const HEAD_BYTES = 1024;
 const TAIL_BYTES = 4096;
 const XREF_PROBE_BYTES = 32;
@@ -114,7 +134,9 @@ export type UnknownReason =
   | "PAGE_TREE_TOO_DEEP"
   | "COUNT_MISMATCH"
   | "OBJECT_STREAM_UNSUPPORTED"
-  | "TOO_MANY_OBJECTS";
+  | "TOO_MANY_OBJECTS"
+  | "WORK_BUDGET_EXHAUSTED"
+  | "AMBIGUOUS_STRUCTURE";
 
 export type ProbeRefusalCode = "EMPTY_SOURCE" | "NOT_A_PDF" | "ENCRYPTED_SOURCE" | "PAGES_EXCEED_BOUND";
 
@@ -131,6 +153,10 @@ type Node =
 
 type Scan = {
   nodes: Map<number, Node>;
+  /** Something two readers could read differently (see the header). */
+  ambiguous: boolean;
+  timedOut: boolean;
+  workExhausted: boolean;
   encrypted: boolean;
   unreadableObjectStream: boolean;
   tooManyObjects: boolean;
@@ -147,14 +173,25 @@ const dictOf = (value: PdfValue | undefined) => (value?.t === "dict" ? value.map
 const nameOf = (value: PdfValue | undefined) => (value?.t === "name" ? value.v : null);
 const intOf = (value: PdfValue | undefined) => (value?.t === "int" && value.v >= 0 ? value.v : null);
 
-function note(scan: Scan, budget: ProbeBudget, num: number, dict: Map<string, PdfValue>) {
+function note(scan: Scan, budget: ProbeBudget, num: number, value: Extract<PdfValue, { t: "dict" }>) {
+  const dict = value.map;
   const type = nameOf(dict.get("Type"));
-  if (type !== "Page" && type !== "Pages" && type !== "Catalog") return;
-  if (!scan.nodes.has(num) && scan.nodes.size >= budget.maxTrackedObjects) { scan.tooManyObjects = true; return; }
-  if (type === "Page") { scan.nodes.set(num, { kind: "page" }); return; }
+  if (type !== "Page" && type !== "Pages" && type !== "Catalog") {
+    if (value.dups?.has("Type")) scan.ambiguous = true;
+    return;
+  }
+  if (value.dups) scan.ambiguous = true;
+  const prior = scan.nodes.get(num);
+  if (!prior && scan.nodes.size >= budget.maxTrackedObjects) { scan.tooManyObjects = true; return; }
+  // The later definition is kept for the walk, but a definition that differs from an earlier one makes the answer ambiguous.
+  const keep = (node: Node) => {
+    if (prior && JSON.stringify(prior) !== JSON.stringify(node)) scan.ambiguous = true;
+    scan.nodes.set(num, node);
+  };
+  if (type === "Page") { keep({ kind: "page" }); return; }
   if (type === "Catalog") {
     const pages = dict.get("Pages");
-    scan.nodes.set(num, { kind: "catalog", pages: pages?.t === "ref" ? pages.n : null });
+    keep({ kind: "catalog", pages: pages?.t === "ref" ? pages.n : null });
     return;
   }
   const kidsValue = dict.get("Kids");
@@ -167,7 +204,7 @@ function note(scan: Scan, budget: ProbeBudget, num: number, dict: Map<string, Pd
       kids.push(item.n);
     }
   }
-  scan.nodes.set(num, { kind: "pages", count: intOf(dict.get("Count")), kids });
+  keep({ kind: "pages", count: intOf(dict.get("Count")), kids });
 }
 
 /** Reads `count` (object number, offset) pairs from the head of a decoded object stream, one token at a time. */
@@ -217,9 +254,8 @@ function readObjectStream(scan: Scan, budget: ProbeBudget, dict: Map<string, Pdf
     const start = first + header[i * 2 + 1]!;
     const stop = i + 1 < count ? first + header[(i + 1) * 2 + 1]! : decoded.length;
     if (start < first || stop < start || stop > decoded.length) { scan.unreadableObjectStream = true; return; }
-    const member = parseValue(decoded.subarray(start, stop), 0, 0, { values: budget.maxTrackedObjects * 2 + 1_000 }, true);
-    const memberDict = member.ok ? dictOf(member.value) : null;
-    if (memberDict) note(scan, budget, num, memberDict);
+    const member = parseValue(decoded.subarray(start, stop), 0, 0, valueBudget(budget.maxTrackedObjects * 2 + 1_000), true);
+    if (member.ok && member.value.t === "dict") note(scan, budget, num, member.value);
   }
 }
 
@@ -257,6 +293,8 @@ export type ProbeOptions = {
   deadlineAt?: number;
   /** Injected for tests. */
   now?: () => number;
+  /** Receives the scanner's step count (bytes passed over, retries included) whatever the outcome. */
+  stats?: { steps: number };
 };
 
 type Outer = { root: number | null; encrypted: boolean };
@@ -265,10 +303,12 @@ const outerOf = (value: PdfValue | undefined): Outer | null => {
   const dict = dictOf(value);
   if (!dict) return null;
   const root = dict.get("Root");
-  return { root: root?.t === "ref" ? root.n : null, encrypted: dict.has("Encrypt") };
+  // Two /Root keys: readers differ on which one counts, so no root is believed.
+  const twice = value?.t === "dict" && value.dups?.has("Root");
+  return { root: root?.t === "ref" && !twice ? root.n : null, encrypted: dict.has("Encrypt") };
 };
 
-const trailerBudget = (): ValueBudget => ({ values: 50_000 });
+const trailerBudget = (): ValueBudget => valueBudget(50_000);
 
 /** The dictionary after the keyword `trailer` found at `at` in `bytes`. */
 function trailerAt(bytes: Buffer, at: number): Outer | null {
@@ -277,6 +317,15 @@ function trailerAt(bytes: Buffer, at: number): Outer | null {
 }
 
 export async function probePdf(source: ByteSource, options: ProbeOptions): Promise<PdfProbe> {
+  const work: Work = { steps: 0 };
+  try {
+    return await probeWith(source, options, work);
+  } finally {
+    if (options.stats) options.stats.steps = work.steps;
+  }
+}
+
+async function probeWith(source: ByteSource, options: ProbeOptions, work: Work): Promise<PdfProbe> {
   const budget: ProbeBudget = { ...DEFAULT_PROBE_BUDGET, ...options.budget };
   const now = options.now ?? Date.now;
   const startedAt = now();
@@ -392,7 +441,7 @@ export async function probePdf(source: ByteSource, options: ProbeOptions): Promi
   }
 
   const scan: Scan = {
-    nodes: new Map(), encrypted: (outer?.encrypted ?? false) || (fallback?.encrypted ?? false),
+    nodes: new Map(), ambiguous: false, timedOut: false, workExhausted: false, encrypted: (outer?.encrypted ?? false) || (fallback?.encrypted ?? false),
     unreadableObjectStream: false, tooManyObjects: false, foreignObjects: false, streamTrouble: false, oversizedObject: false, inflatedTotal: 0,
   };
 
@@ -403,46 +452,89 @@ export async function probePdf(source: ByteSource, options: ProbeOptions): Promi
   let mode = { kind: "normal" } as Mode;
   let verifyEnd = false;
   let waiting = false;
+  /** True while `pos` is inside a `%` comment that began between objects. */
+  let commentOpen = false;
+  const scanEnd = Math.min(size, budget.maxScanBytes);
+  const workLimit = WORK_STEPS_PER_BYTE * scanEnd + 1_000_000;
+  let nextTimeCheck = TIME_CHECK_STEPS;
+
+  /** Moves past top-level bytes between objects. Only a comment can hide an object marker there. */
+  const crossJunk = (to: number) => {
+    let c = commentOpen;
+    for (let i = pos; i < to; i += 1) {
+      const d = b[i]!;
+      if (c) { if (d === 10 || d === 13) c = false; }
+      else if (d === 37) c = true;
+    }
+    work.steps += to - pos;
+    commentOpen = c;
+    pos = to;
+  };
+  /** Moves to the end of something the scan read as an object part: back at the top level, outside any comment. */
+  const jump = (to: number) => { pos = to; commentOpen = false; };
 
   const consume = (final: boolean) => {
     waiting = false;
     for (;;) {
+      if (work.steps > workLimit) { scan.workExhausted = true; return; }
+      if (work.steps >= nextTimeCheck) {
+        nextTimeCheck = work.steps + TIME_CHECK_STEPS;
+        if (timeUp()) { scan.timedOut = true; return; }
+      }
       if (mode.kind === "skip") {
         const room = b.length - pos;
         if (room < mode.remaining) { mode.remaining -= room; pos = b.length; return; }
-        pos += mode.remaining;
+        jump(pos + mode.remaining);
         mode = { kind: "normal" };
         verifyEnd = true;
       }
       if (verifyEnd) {
         const p = skipBlank(b, pos);
         if (!final && b.length - p < 9) { pos = Math.max(pos, b.length - 16); return; }
-        if (startsWithAt(b, p, "endstream")) pos = p + 9;
+        if (startsWithAt(b, p, "endstream")) jump(p + 9);
         else scan.streamTrouble = true;
         verifyEnd = false;
       }
       if (mode.kind === "until_end") {
         const end = b.indexOf("endstream", pos);
-        if (findObjMarker(b, pos, final, end < 0 ? b.length : end)) scan.foreignObjects = true;
+        work.steps += (end < 0 ? b.length : end) - pos;
+        if (findObjMarker(b, pos, final, end < 0 ? b.length : end, work)) scan.foreignObjects = true;
         if (end < 0) { pos = final ? b.length : Math.max(pos, b.length - MARKER_HOLD); return; }
-        pos = end + 9;
+        jump(end + 9);
         mode = { kind: "normal" };
         continue;
       }
-      const hit = findObjMarker(b, pos, final);
-      if (!hit) { pos = final ? b.length : Math.max(pos, b.length - MARKER_HOLD); return; }
-      const wait = () => { pos = hit.start; waiting = true; };
-      const tooBig = () => b.length - hit.start >= budget.maxSegmentBytes;
-      const parsed = parseValue(b, hit.bodyStart, 0, { values: budget.maxTrackedObjects * 2 + 1_000 }, final);
-      if (!parsed.ok) {
-        if (parsed.why === "more" && !tooBig()) { wait(); return; }
-        if (parsed.why === "more") scan.oversizedObject = true;
+      const hit = findObjMarker(b, pos, final, b.length, work);
+      if (!hit) { crossJunk(final ? b.length : Math.max(pos, b.length - MARKER_HOLD)); return; }
+      crossJunk(hit.start);
+      if (commentOpen) {
+        // Written inside a comment, this is not an object to a reader that follows the cross-reference, and
+        // is one to a scan that does not: a count taken either way could be the smaller one.
+        scan.ambiguous = true;
         pos = hit.bodyStart;
         continue;
       }
-      const dict = dictOf(parsed.value);
-      pos = parsed.end;
-      if (!dict) continue;
+      const wait = () => { pos = hit.start; waiting = true; };
+      const tooBig = () => b.length - hit.start >= budget.maxSegmentBytes;
+      const vb = valueBudget(budget.maxTrackedObjects * 2 + 1_000);
+      const parsed = parseValue(b, hit.bodyStart, 0, vb, final);
+      work.steps += vb.steps;
+      if (!parsed.ok) {
+        if (parsed.why === "more" && !tooBig()) { wait(); return; }
+        if (parsed.why === "more") scan.oversizedObject = true;
+        // Resume past every string, hex string and comment the failed parse read, never at a marker inside
+        // one: re-parsing from each of those markers is what made the scan quadratic. A marker found inside
+        // what is skipped cannot be told from a hidden object, so the answer becomes ambiguous.
+        const limit = final ? b.length : Math.max(hit.bodyStart, b.length - MARKER_HOLD);
+        const resume = Math.max(hit.bodyStart, Math.min(vb.reach, limit));
+        if (resume > hit.bodyStart && findObjMarker(b, hit.bodyStart, final, resume, work)) scan.ambiguous = true;
+        jump(resume);
+        continue;
+      }
+      const value = parsed.value;
+      jump(parsed.end);
+      if (value.t !== "dict") continue;
+      const dict = value.map;
 
       // Is a stream attached?
       const keyword = skipBlank(b, parsed.end);
@@ -458,7 +550,7 @@ export async function probePdf(source: ByteSource, options: ProbeOptions): Promi
 
       const type = nameOf(dict.get("Type"));
       if (type === "XRef" && dict.has("Encrypt")) scan.encrypted = true;
-      if (type !== "ObjStm") note(scan, budget, hit.num, dict);
+      if (type !== "ObjStm") note(scan, budget, hit.num, value);
       if (streamBody < 0) continue;
 
       const declared = intOf(dict.get("Length"));
@@ -473,6 +565,7 @@ export async function probePdf(source: ByteSource, options: ProbeOptions): Promi
         }
         if (bodyEnd < 0) {
           const end = b.indexOf("endstream", streamBody);
+          work.steps += (end < 0 ? b.length : end) - streamBody;
           if (end < 0 && !final && b.length - streamBody <= budget.maxSegmentBytes) { wait(); return; }
           if (end >= 0 && end - streamBody <= budget.maxSegmentBytes) { bodyEnd = end; resume = end + 9; }
         }
@@ -484,7 +577,8 @@ export async function probePdf(source: ByteSource, options: ProbeOptions): Promi
           continue;
         }
         readObjectStream(scan, budget, dict, b.subarray(streamBody, bodyEnd));
-        pos = resume;
+        work.steps += bodyEnd - streamBody;
+        jump(resume);
         continue;
       }
       pos = streamBody;
@@ -494,8 +588,8 @@ export async function probePdf(source: ByteSource, options: ProbeOptions): Promi
 
   let reason: UnknownReason | null = null;
   let truncatedRead = false;
-  const scanEnd = Math.min(size, budget.maxScanBytes);
   let filePos = 0;
+  const stopped = () => (scan.timedOut ? "TIME_BUDGET_EXHAUSTED" : scan.workExhausted ? "WORK_BUDGET_EXHAUSTED" : null);
   if (timeUp()) reason = "TIME_BUDGET_EXHAUSTED";
   while (reason === null && filePos < scanEnd) {
     if (timeUp()) { reason = "TIME_BUDGET_EXHAUSTED"; break; }
@@ -509,10 +603,12 @@ export async function probePdf(source: ByteSource, options: ProbeOptions): Promi
     pos -= keep;
     consume(false);
     if (scan.tooManyObjects) break;
+    reason = stopped();
   }
   if (reason === null && size > scanEnd) reason = "SCAN_BUDGET_EXHAUSTED";
   if (reason === null || reason === "SCAN_BUDGET_EXHAUSTED") {
     consume(true);
+    reason = stopped() ?? reason;
     if (mode.kind === "skip" && mode.remaining > 0) truncatedRead = true;
   }
   if (truncatedRead && reason === null) scan.streamTrouble = true;
@@ -528,6 +624,7 @@ export async function probePdf(source: ByteSource, options: ProbeOptions): Promi
   if (scan.tooManyObjects) return unknown("TOO_MANY_OBJECTS");
   if (reason !== null) return unknown(reason);
   if (blockers.length > 0) return unknown(blockers[0]!);
+  if (scan.ambiguous) return unknown("AMBIGUOUS_STRUCTURE");
   if (scan.foreignObjects) return unknown("OBJECTS_INSIDE_STREAM");
   if (scan.streamTrouble) return unknown("STREAM_LENGTH_INVALID");
   if (scan.oversizedObject) return unknown("PAGE_TREE_INCOMPLETE");

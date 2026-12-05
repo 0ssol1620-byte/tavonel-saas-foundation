@@ -17,6 +17,12 @@
 
   A parse that runs out of bytes says "more" (the caller reads on); one that meets something that is
   not PDF syntax says "bad" (the caller moves past it). Neither guesses.
+
+  Work is counted, not trusted. Every byte a scanner passes over adds to `ValueBudget.steps` (and to
+  the caller's shared `Work`), and every string, hex string and comment a parse swallows moves
+  `ValueBudget.reach` to its end. A caller that gives up on a parse resumes at `reach`, never at the next
+  object marker inside a token the failed parse already read: that restart is what made an unclosed
+  `(`, `<` or `%` after a marker, repeated, cost time quadratic in the input (review LI-1 r2 B1).
 */
 
 export const isWs = (c: number) => c === 0 || c === 9 || c === 10 || c === 12 || c === 13 || c === 32;
@@ -32,11 +38,18 @@ export type PdfValue =
   | { t: "ref"; n: number }
   | { t: "str" }
   | { t: "arr"; items: PdfValue[] }
-  | { t: "dict"; map: Map<string, PdfValue> }
+  | { t: "dict"; map: Map<string, PdfValue>; dups?: Set<string> }
   | { t: "kw"; v: string };
 
 export type Parsed<T> = { ok: true; value: T; end: number } | { ok: false; why: "more" | "bad" };
-export type ValueBudget = { values: number };
+/** Bytes passed over by the scanners, summed by the caller over a whole probe. */
+export type Work = { steps: number };
+/**
+  `values` caps the values one parse may make; `steps` counts the bytes it passed over; `reach` is the end of
+  the furthest string, hex string or comment it swallowed (what a failed parse's caller must resume past).
+*/
+export type ValueBudget = { values: number; steps: number; reach: number };
+export const valueBudget = (values: number): ValueBudget => ({ values, steps: 0, reach: 0 });
 
 export const MAX_NESTING = 32;
 /** The longest white-space run a marker may have between its tokens. */
@@ -45,7 +58,7 @@ const MAX_MARKER_SPACE = 32;
 export const MARKER_HOLD = 96;
 
 /** White space and `%` comments. Returns the index of the next other byte, or `b.length`. */
-export function skipSpace(b: Uint8Array, from: number): number {
+export function skipSpace(b: Uint8Array, from: number, budget?: ValueBudget): number {
   let p = from;
   while (p < b.length) {
     const c = b[p]!;
@@ -53,8 +66,10 @@ export function skipSpace(b: Uint8Array, from: number): number {
     else if (c === 37) {
       p += 1;
       while (p < b.length && b[p] !== 10 && b[p] !== 13) p += 1;
+      if (budget && p > budget.reach) budget.reach = p;
     } else break;
   }
+  if (budget) budget.steps += p - from;
   return p;
 }
 
@@ -91,12 +106,13 @@ export function parseValue(b: Uint8Array, start: number, depth: number, budget: 
   if (depth > MAX_NESTING) return bad;
   budget.values -= 1;
   if (budget.values < 0) return bad;
-  const p = skipSpace(b, start);
+  const p = skipSpace(b, start, budget);
   if (p >= b.length) return more;
   const c = b[p]!;
 
   if (c === 47) {
     const q = regularEnd(b, p + 1);
+    budget.steps += q - p;
     if (q >= b.length && !final) return more;
     return { ok: true, value: { t: "name", v: text(b, p + 1, Math.min(q, p + 1 + 128)) }, end: q };
   }
@@ -105,7 +121,9 @@ export function parseValue(b: Uint8Array, start: number, depth: number, budget: 
     if (p + 1 >= b.length) return more;
     if (b[p + 1] === 60) return parseDict(b, p + 2, depth, budget, final);
     const close = b.indexOf(62, p + 1);
-    if (close < 0) return more;
+    if (close < 0) { budget.steps += b.length - p; budget.reach = b.length; return more; }
+    budget.steps += close + 1 - p;
+    if (close + 1 > budget.reach) budget.reach = close + 1;
     return { ok: true, value: { t: "str" }, end: close + 1 };
   }
 
@@ -117,10 +135,19 @@ export function parseValue(b: Uint8Array, start: number, depth: number, budget: 
       if (d === 92) q += 2;
       else {
         if (d === 40) level += 1;
-        else if (d === 41) { level -= 1; if (level === 0) return { ok: true, value: { t: "str" }, end: q + 1 }; }
+        else if (d === 41) {
+          level -= 1;
+          if (level === 0) {
+            budget.steps += q + 1 - p;
+            if (q + 1 > budget.reach) budget.reach = q + 1;
+            return { ok: true, value: { t: "str" }, end: q + 1 };
+          }
+        }
         q += 1;
       }
     }
+    budget.steps += b.length - p;
+    budget.reach = b.length;
     return more;
   }
 
@@ -128,7 +155,7 @@ export function parseValue(b: Uint8Array, start: number, depth: number, budget: 
     const items: PdfValue[] = [];
     let q = p + 1;
     for (;;) {
-      q = skipSpace(b, q);
+      q = skipSpace(b, q, budget);
       if (q >= b.length) return more;
       if (b[q] === 93) return { ok: true, value: { t: "arr", items }, end: q + 1 };
       const item = parseValue(b, q, depth + 1, budget, final);
@@ -143,6 +170,7 @@ export function parseValue(b: Uint8Array, start: number, depth: number, budget: 
 
   // A number, a reference ("N G R"), or a keyword.
   const q = regularEnd(b, p);
+  budget.steps += q - p;
   if (q >= b.length && !final) return more;
   if (q === p) return bad;
   let numeric = true;
@@ -162,13 +190,14 @@ export function parseValue(b: Uint8Array, start: number, depth: number, budget: 
     const value = Number(text(b, p, q));
     if (plain && digits <= 10) {
       // "N G R": two more tokens, the second of which is the letter R.
-      const g0 = skipSpace(b, q);
+      const g0 = skipSpace(b, q, budget);
       if (g0 >= b.length && !final) return more;
       if (g0 < b.length && isDigit(b[g0]!)) {
         const g1 = regularEnd(b, g0);
+        budget.steps += g1 - g0;
         if (g1 >= b.length && !final) return more;
         if (g1 - g0 <= 5 && allDigits(b, g0, g1)) {
-          const r0 = skipSpace(b, g1);
+          const r0 = skipSpace(b, g1, budget);
           if (r0 >= b.length && !final) return more;
           if (r0 < b.length && b[r0] === 82) {
             const r1 = r0 + 1;
@@ -192,13 +221,15 @@ const SIMPLE_KEYWORDS = new Set(["true", "false", "null"]);
 
 function parseDict(b: Uint8Array, start: number, depth: number, budget: ValueBudget, final: boolean): Parsed<PdfValue> {
   const map = new Map<string, PdfValue>();
+  let dups: Set<string> | undefined;
   let q = start;
   for (;;) {
-    q = skipSpace(b, q);
+    q = skipSpace(b, q, budget);
     if (q >= b.length) return { ok: false, why: final ? "bad" : "more" };
     if (b[q] === 62) {
       if (q + 1 >= b.length) return { ok: false, why: final ? "bad" : "more" };
-      return b[q + 1] === 62 ? { ok: true, value: { t: "dict", map }, end: q + 2 } : { ok: false, why: "bad" };
+      if (b[q + 1] !== 62) return { ok: false, why: "bad" };
+      return { ok: true, value: dups ? { t: "dict", map, dups } : { t: "dict", map }, end: q + 2 };
     }
     const key = parseValue(b, q, depth + 1, budget, final);
     if (!key.ok) return key;
@@ -206,6 +237,8 @@ function parseDict(b: Uint8Array, start: number, depth: number, budget: ValueBud
     const value = parseValue(b, key.end, depth + 1, budget, final);
     if (!value.ok) return value;
     if (value.value.t === "kw" && !SIMPLE_KEYWORDS.has(value.value.v)) return { ok: false, why: "bad" };
+    // A key written twice is not read the same way by every reader: the caller decides what that means.
+    if (map.has(key.value.v)) (dups ??= new Set()).add(key.value.v);
     map.set(key.value.v, value.value);
     q = value.end;
   }
@@ -221,25 +254,28 @@ export type ObjMarker = { start: number; num: number; bodyStart: number };
   a digit or a letter. With `final` false, a hit too close to the buffer's end to be decided (the byte
   after `obj` is not here yet) ends the search: the caller keeps `MARKER_HOLD` bytes and asks again.
 */
-export function findObjMarker(b: Buffer, from: number, final: boolean, limitO = b.length): ObjMarker | null {
+export function findObjMarker(b: Buffer, from: number, final: boolean, limitO = b.length, work?: Work): ObjMarker | null {
   let i = from;
   for (;;) {
     const o = b.indexOf(OBJ, i);
-    if (o < 0 || o >= limitO) return null;
+    if (o < 0 || o >= limitO) { if (work) work.steps += Math.max(0, Math.min(o < 0 ? b.length : o, limitO) - i); return null; }
+    // The native search passed `o + 3 - i` bytes; the walk back below is counted where it stops.
+    if (work) work.steps += o + 3 - i;
     i = o + 3;
     if (o + 3 >= b.length) { if (!final) return null; } else if (isLetter(b[o + 3]!)) continue;
     let q = o;
     let space = 0;
     while (q > from && isWs(b[q - 1]!) && space <= MAX_MARKER_SPACE) { q -= 1; space += 1; }
-    if (space < 1 || space > MAX_MARKER_SPACE) continue;
+    if (space < 1 || space > MAX_MARKER_SPACE) { if (work) work.steps += o - q; continue; }
     let gen = 0;
     while (q > from && isDigit(b[q - 1]!) && gen <= 5) { q -= 1; gen += 1; }
-    if (gen < 1 || gen > 5) continue;
+    if (gen < 1 || gen > 5) { if (work) work.steps += o - q; continue; }
     space = 0;
     while (q > from && isWs(b[q - 1]!) && space <= MAX_MARKER_SPACE) { q -= 1; space += 1; }
-    if (space < 1 || space > MAX_MARKER_SPACE) continue;
+    if (space < 1 || space > MAX_MARKER_SPACE) { if (work) work.steps += o - q; continue; }
     let width = 0;
     while (q > from && isDigit(b[q - 1]!) && width <= 10) { q -= 1; width += 1; }
+    if (work) work.steps += o - q;
     if (width < 1 || width > 10) continue;
     if (q > 0 && (isDigit(b[q - 1]!) || isLetter(b[q - 1]!))) continue;
     return { start: q, num: Number(text(b, q, q + width)), bodyStart: o + 3 };

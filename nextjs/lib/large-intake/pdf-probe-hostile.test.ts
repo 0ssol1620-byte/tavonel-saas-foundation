@@ -99,6 +99,84 @@ describe("probePdf runs in linear time on hostile bytes", () => {
     });
   }
 
+  /*
+    Review LI-1 r2 B1: an object marker followed by an unclosed string, hex string or comment, repeated, made the
+    scan quadratic (13.5 s at 0.5 MiB, >20 s at 1 MiB, an hour at 8 MiB). Each family below is read at four
+    sizes with a generous time bound AND a machine-independent bound on the scanner's own step counter.
+  */
+  describe("repeated markers over an unclosed token (review r2 B1)", () => {
+    const SIZES = [0.25, 0.5, 1, 8].map((m) => Math.round(m * MIB));
+    const STEP_FACTOR = 12;
+    const TIME_MS = 4000;
+    const families: Array<[string, string]> = [
+      ["1 0 obj (", "1 0 obj ("],
+      ["1 0 obj <", "1 0 obj <"],
+      ["1 0 obj % (no newline)", "1 0 obj %"],
+      ["1 0 obj << /A (", "1 0 obj << /A ("],
+      ["1 0 obj << /A <", "1 0 obj << /A <"],
+      ["1 0 obj [ (", "1 0 obj [ ("],
+      ["1 0 obj [ <", "1 0 obj [ <"],
+      ["1 0 obj [ %", "1 0 obj [ %"],
+      ["1 0 obj << /A [ (", "1 0 obj << /A [ ("],
+      ["a string that closes: nested ( then 1 0 obj [ (", "1 0 obj ["],
+    ];
+    for (const [name, unit] of families) {
+      for (const size of SIZES) {
+        it(`${name} at ${size / MIB} MiB: bounded time and steps`, async () => {
+          const stats = { steps: 0 };
+          const t0 = performance.now();
+          const result = await probePdf(bufferSource(hostile(unit, size)), { upperBoundPages: UPPER, stats });
+          const ms = performance.now() - t0;
+          expect(["unknown", "refused", "counted"]).toContain(result.status);
+          expect(stats.steps).toBeLessThanOrEqual(STEP_FACTOR * size);
+          expect(ms).toBeLessThan(TIME_MS);
+        });
+      }
+    }
+
+    it("balanced parentheses that swallow every later marker are read once, not once per marker", async () => {
+      const k = 20_000;
+      const unit = "1 0 obj [ (";
+      for (const scale of [1, 4, 16]) {
+        const n = k * scale;
+        const data = bytes(`${PREFIX}${unit.repeat(n)}${")".repeat(n)}${SUFFIX}`);
+        const stats = { steps: 0 };
+        const result = await probePdf(bufferSource(data), { upperBoundPages: UPPER, stats });
+        expect(["unknown", "refused"]).toContain(result.status);
+        expect(stats.steps).toBeLessThanOrEqual(STEP_FACTOR * data.length);
+      }
+    });
+
+    it("steps grow linearly with the input: doubling the size does not quadruple them", async () => {
+      const steps = async (size: number) => {
+        const stats = { steps: 0 };
+        await probePdf(bufferSource(hostile("1 0 obj (", size)), { upperBoundPages: UPPER, stats });
+        return stats.steps;
+      };
+      const [a, b, c] = [await steps(MIB), await steps(2 * MIB), await steps(4 * MIB)];
+      expect(b / a).toBeLessThan(3);
+      expect(c / b).toBeLessThan(3);
+    });
+
+    it("says why: a token that swallowed an object marker is ambiguous or oversized, never counted", async () => {
+      const result = await probePdf(bufferSource(hostile("1 0 obj (", MIB)), { upperBoundPages: UPPER });
+      expect(result.status).toBe("unknown");
+    });
+
+    it("checks the deadline inside one large chunk, not only between chunks", async () => {
+      let clock = 0;
+      const stats = { steps: 0 };
+      const data = hostile("1 0 obj << /Type /Page >> endobj\n", 8 * MIB);
+      const full = { steps: 0 };
+      await probePdf(bufferSource(data), { upperBoundPages: 10_000_000, budget: { chunkBytes: 8 * MIB }, stats: full });
+      const result = await probePdf(bufferSource(data), {
+        upperBoundPages: 10_000_000, budget: { chunkBytes: 8 * MIB, maxMillis: 30 }, now: () => (clock += 1), stats,
+      });
+      expect(result).toMatchObject({ status: "unknown", reason: "TIME_BUDGET_EXHAUSTED" });
+      expect(stats.steps).toBeLessThan(full.steps / 2);
+    });
+  });
+
   it("reads the input that took 22 s per 512 KiB before in milliseconds", async () => {
     const pattern = "1 0 obj << /Type /Pages /Count 1 /Kids [ /Kids [ ";
     expect((await timed(hostile(pattern, 256 * 1024))).ms).toBeLessThan(100);

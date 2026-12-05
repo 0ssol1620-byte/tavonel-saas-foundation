@@ -125,6 +125,8 @@ const UNKNOWN_TEXT: Record<UnknownReason, string> = {
   COUNT_MISMATCH: "states a page count that its pages do not support",
   OBJECT_STREAM_UNSUPPORTED: "keeps its page tree where we could not read it",
   TOO_MANY_OBJECTS: "has more page objects than we read",
+  WORK_BUDGET_EXHAUSTED: "took more reading than we allow for one file",
+  AMBIGUOUS_STRUCTURE: "has a structure that different PDF readers could read as different page counts",
 };
 
 function refused(source: PlanSource, code: string, message: string, extra: Partial<PlannedFile> = {}): PlannedFile {
