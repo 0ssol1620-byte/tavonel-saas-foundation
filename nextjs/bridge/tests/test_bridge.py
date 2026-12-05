@@ -1749,5 +1749,239 @@ class HeaderlessAndHoldTests(Base):
             self.assertFalse(bridge.inspect(".txt", text.encode())["findings"].get("credential_structure"), text)
 
 
+def make_ods(cells_xml: str) -> bytes:
+    body = f"<office:document-content><office:body><office:spreadsheet><table:table><table:table-row>{cells_xml}</table:table-row></table:table></office:spreadsheet></office:body></office:document-content>"
+    return zip_bytes({"mimetype": "application/vnd.oasis.opendocument.spreadsheet", "content.xml": body, "META-INF/manifest.xml": "<manifest:manifest/>"}, stored_first="mimetype")
+
+
+def make_xlsx_xml(shared: str = "", sheet: str = "") -> bytes:
+    entries = {"[Content_Types].xml": "<Types/>", "xl/workbook.xml": "<workbook/>"}
+    if shared:
+        entries["xl/sharedStrings.xml"] = f"<sst>{shared}</sst>"
+    if sheet:
+        entries["xl/worksheets/sheet1.xml"] = f"<worksheet><sheetData><row>{sheet}</row></sheetData></worksheet>"
+    return zip_bytes(entries)
+
+
+class LongCellCredentialTests(Base):
+    """r6: a credential word in any cell or key, of any length, in any position, quoting or markup, in any structured format,
+    holds the file back. The 'is this a header' decision never vetoes the credential test."""
+
+    LONG = "Description of the incident and the actions taken"
+
+    def variants(self) -> dict:
+        long_junk = "x" * 25_000
+        csv_rows = "".join(f"{i},row{i},plain\n" for i in range(300))
+        big = "".join(f"{i},name{i},city{i}\n" for i in range(60_000))  # > 1 MiB
+        out = {
+            # ---- csv: one long cell next to the credential column (the r5 blocker)
+            "csv long cell": (".csv", f"id,{self.LONG},password\n1,a,b\n"),
+            "csv five-word credential cell": (".csv", "Employee ID,Full name,Date of birth,Temporary password for first login,Department\n1,a,b,c,d\n"),
+            "csv question cell": (".csv", "ID,How satisfied were you with our service overall?,Login password\n1,a,b\n"),
+            "csv url cell": (".csv", "id,https://example.com/a/b/c,password\n1,a,b\n"),
+            "csv 41-char cell": (".csv", "id," + "a" * 41 + ",password\n1,a,b\n"),
+            "csv credential cell is the long one": (".csv", "id,name,the user login password hash for the account\n1,a,b\n"),
+            "csv semicolon": (".csv", f"id;{self.LONG};password\n1;a;b\n"),
+            "csv pipe": (".csv", f"id|{self.LONG}|password\n1|a|b\n"),
+            "csv tab": (".csv", f"id\t{self.LONG}\tpassword\n1\ta\tb\n"),
+            "csv quoted": (".csv", f'"id","{self.LONG}","password"\n"1","a","b"\n'),
+            "csv crlf": (".csv", f"id,{self.LONG},password\r\n1,a,b\r\n"),
+            "csv bom": (".csv", f"﻿id,{self.LONG},password\n1,a,b\n"),
+            "csv short token word": (".csv", f"id,{self.LONG},PIN\n1,a,b\n"),
+            "csv otp": (".csv", f"id,{self.LONG},OTP\n1,a,b\n"),
+            "csv only a long cell": (".csv", "Please type the temporary password that was sent to you by e-mail here\nabc\n"),
+            # ---- languages
+            "csv german": (".csv", "id,Bitte geben Sie hier die Beschreibung des Vorfalls und der ergriffenen Maßnahmen ein,Passwort\n1,a,b\n"),
+            "csv german long": (".csv", "id,Name,Ihr Passwort für die erste Anmeldung am System bitte hier eintragen\n1,a,b\n"),
+            "csv korean": (".csv", "번호,사고의 경과와 조치한 내용을 자세히 적어 주세요,최초 로그인 시 사용하는 임시 비밀번호를 입력해 주십시오\n1,a,b\n"),
+            "csv japanese": (".csv", "番号,事故の経緯と対応内容を詳しくご記入ください,初回ログイン時に使用する仮のパスワードをご入力ください\n1,a,b\n"),
+            "csv chinese": (".csv", "编号,请详细描述事件经过以及已经采取的措施,首次登录时使用的临时密码\n1,a,b\n"),
+            "csv spanish": (".csv", "id,Descripción del incidente y de las medidas adoptadas,contraseña temporal para el primer acceso\n1,a,b\n"),
+            "csv french": (".csv", "id,Description de l'incident et des mesures prises,mot de passe temporaire pour la première connexion\n1,a,b\n"),
+            "csv russian": (".csv", "id,Описание инцидента и принятых мер подробно,Временный пароль для первого входа в систему\n1,a,b\n"),
+            "csv portuguese": (".csv", "id,Descrição do incidente e das medidas tomadas,senha temporária para o primeiro acesso\n1,a,b\n"),
+            "csv dutch": (".csv", "id,Beschrijving van het incident en de genomen maatregelen,tijdelijk wachtwoord voor eerste aanmelding\n1,a,b\n"),
+            # ---- spelling tricks inside a long cell
+            "csv fullwidth": (".csv", f"id,{self.LONG},ｐａｓｓｗｏｒｄ\n1,a,b\n"),
+            "csv zero width": (".csv", f"id,{self.LONG},pass​word\n1,a,b\n"),
+            "csv cyrillic lookalike": (".csv", f"id,{self.LONG},раssword\n1,a,b\n"),
+            "csv accents": (".csv", f"id,{self.LONG},PASSWÖRD\n1,a,b\n"),
+            "csv html numeric entity": (".csv", f"id,{self.LONG},&#x70;assword\n1,a,b\n"),
+            "csv html decimal entity": (".csv", f"id,{self.LONG},&#112;&#97;ssword\n1,a,b\n"),
+            "csv cdata": (".csv", f"id,{self.LONG},<![CDATA[password]]>\n1,a,b\n"),
+            "csv split by spaces": (".csv", f"id,{self.LONG},p a s s w o r d\n1,a,b\n"),
+            "csv backslash u": (".csv", f"id,{self.LONG},\\u0070assword\n1,a,b\n"),
+            # ---- position
+            "csv position 1": (".csv", "password," + ",".join(f"c{i}" for i in range(1, 50)) + "\n1\n"),
+            "csv position 50": (".csv", ",".join(f"c{i}" for i in range(1, 50)) + ",password\n1\n"),
+            "csv position 5000": (".csv", ",".join("c" for _ in range(4999)) + ",password\n1\n"),
+            "csv multi-line quoted header cell": (".csv", f'id,"first line\nof the {self.LONG}\nthird line",password\n1,a,b\n'),
+            "csv stem split by newline in cell": (".csv", 'id,"Temporary pass\nword for login",note\n1,a,b\n'),
+            "csv header on line 150": (".csv", "# c\n" * 149 + f"id,{self.LONG},password\n1,a,b\n"),
+            "csv header past line 200": (".csv", csv_rows + f"id,{self.LONG},password\n1,a,b\n"),
+            "csv header past 1 MiB": (".csv", big + f"id,{self.LONG},password\n1,a,b\n"),
+            "csv near the cap": (".csv", "a,b,c\n" * 800_000 + "x,secret,z\n"),
+            "csv very long cell": (".csv", f"id,{long_junk} password,note\n1,a,b\n"),
+            "csv very long cell with trailing credential": (".csv", f"id,{long_junk},password\n1,a,b\n"),
+            "csv data cell": (".csv", "id,name,note\n1,alice,the new password is on the sticky note\n"),
+            # ---- other structured formats saved as .txt (the readable suffixes are md, txt, csv)
+            "json top key": (".txt", json.dumps({"id": 1, self.LONG: "x", "password": "y"})),
+            "json nested depth 5": (".txt", json.dumps({"a": {"b": {"c": {"d": {"e": 1, "user_password": "y"}}}}})),
+            "json array of objects": (".txt", json.dumps([{"id": 1, "note": "x" * 100, "Passwort": "y"}] * 2, indent=2)),
+            "json long key": (".txt", json.dumps({"id": 1, "the temporary password issued at the first login of the new user account": "y"})),
+            "json unicode escape key": (".txt", '{"id": 1, "\\u0070assword": "y", "name": "z"}'),
+            "json unicode escape long key": (".txt", '{"id": 1, "the account \\u0070assword issued to the new user at the first login of the day": "y"}'),
+            "jsonl": (".txt", '{"id": 1, "note": "a"}\n{"id": 2, "password": "b"}\n'),
+            "yaml": (".txt", f"id: 1\ndescription: {self.LONG}\nsecret_token: abc\n"),
+            "yaml long key": (".txt", "id: 1\nthe temporary credential handed to the user when the account was created: abc\n"),
+            "toml": (".txt", f'id = 1\ndescription = "{self.LONG}"\n[db]\npassword = "x"\n'),
+            "ini": (".txt", f"[db]\nuser = a\ndescription = {self.LONG}\npasswd = x\n"),
+            "env": (".txt", f"USER=a\nDESCRIPTION={self.LONG}\nDB_PASSWORD=x\n"),
+            "sql columns": (".txt", f"CREATE TABLE users (id int, description text, \"{self.LONG}\" text, password text);\n"),
+            "sql insert": (".txt", "INSERT INTO users (id, name, password_hash) VALUES (1, 'a', 'x');\n"),
+            "sql long column": (".txt", "CREATE TABLE t (id int, the_temporary_password_for_first_login_of_the_user varchar(20));\n"),
+            "txt table pipe": (".txt", f"id|{self.LONG}|password\n1|a|b\n2|c|d\n"),
+            "txt table semicolon": (".txt", f"id;{self.LONG};Passwort\n1;a;b\n2;c;d\n"),
+            "md csv block": (".md", f"# Export\n\nSome prose.\n\n```csv\nid,{self.LONG},password\n1,a,b\n```\n"),
+            "txt prose then keys": (".txt", f"Config notes\n\nuser: alice\n{self.LONG}: x\npassword: abc\n"),
+            # ---- xlsx
+            "xlsx long cell": (".xlsx", make_xlsx(["id", self.LONG, "password"])),
+            "xlsx long credential cell": (".xlsx", make_xlsx(["id", "the user login password hash", "x"])),
+            "xlsx five-word credential cell": (".xlsx", make_xlsx(["Employee", "Temporary password for first login", "Department"])),
+            "xlsx credential cell over 200 chars": (".xlsx", make_xlsx(["id", "Please enter the temporary " + "very " * 60 + "long password here"])),
+            "xlsx rich text split": (".xlsx", make_xlsx_xml("<si><t>id</t></si><si><r><t>Pas</t></r><r><t>sword</t></r></si>")),
+            "xlsx rich text long cell": (".xlsx", make_xlsx_xml(f"<si><t>{self.LONG}</t></si><si><r><rPr><b/></rPr><t>Temporary pass</t></r><r><t>word for login</t></r></si>")),
+            "xlsx numeric entity": (".xlsx", make_xlsx_xml("<si><t>id</t></si><si><t>Secr&#101;t</t></si>")),
+            "xlsx hex entity": (".xlsx", make_xlsx_xml("<si><t>&#x70;assword</t></si>")),
+            "xlsx korean entity": (".xlsx", make_xlsx_xml("<si><t>&#48708;&#48128;&#48264;&#54840;</t></si>")),
+            "xlsx cdata": (".xlsx", make_xlsx_xml("<si><t><![CDATA[password]]></t></si>")),
+            "xlsx cdata split": (".xlsx", make_xlsx_xml("<si><t><![CDATA[pass]]></t><t>word</t></si>")),
+            "xlsx inline string": (".xlsx", make_xlsx_xml(sheet='<c t="inlineStr"><is><t>id</t></is></c><c t="inlineStr"><is><r><t>Pass</t></r><r><t>word</t></r></is></c>')),
+            "xlsx formula string": (".xlsx", make_xlsx_xml(sheet='<c t="str"><f>CONCATENATE("pass","word")</f><v>password</v></c>')),
+            "xlsx formula text": (".xlsx", make_xlsx_xml(sheet='<c><f>"pass"&amp;"word"</f><v>0</v></c>')),
+            "xlsx namespaced": (".xlsx", make_xlsx_xml("<x:si><x:t>password</x:t></x:si>")),
+            "xlsx many strings": (".xlsx", make_xlsx([f"c{i}" for i in range(5000)] + ["password"])),
+            # ---- ods
+            "ods cell": (".ods", make_ods("<table:table-cell><text:p>id</text:p></table:table-cell><table:table-cell><text:p>password</text:p></table:table-cell>")),
+            "ods long cell": (".ods", make_ods(f"<table:table-cell><text:p>{self.LONG}</text:p></table:table-cell><table:table-cell><text:p>Temporary password for first login</text:p></table:table-cell>")),
+            "ods two paragraphs": (".ods", make_ods("<table:table-cell><text:p>pass</text:p><text:p>word</text:p></table:table-cell>")),
+            "ods spans": (".ods", make_ods("<table:table-cell><text:p><text:span>Pass</text:span><text:span>word</text:span></text:p></table:table-cell>")),
+            "ods numeric entity": (".ods", make_ods("<table:table-cell><text:p>&#x70;assword</text:p></table:table-cell>")),
+            "ods cdata": (".ods", make_ods("<table:table-cell><text:p><![CDATA[password]]></text:p></table:table-cell>")),
+            "ods string-value attribute": (".ods", make_ods('<table:table-cell office:value-type="string" office:string-value="password"><text:p>x</text:p></table:table-cell>')),
+            "ods formula attribute": (".ods", make_ods('<table:table-cell table:formula="of:=&quot;pass&quot;&amp;&quot;word&quot;"><text:p>x</text:p></table:table-cell>')),
+            "ods covered cell": (".ods", make_ods("<table:covered-table-cell><text:p>password</text:p></table:covered-table-cell>")),
+        }
+        return out
+
+    def facts(self, suffix, data):
+        return bridge.inspect(suffix, data if isinstance(data, bytes) else data.encode("utf-8"))
+
+    def test_there_are_enough_variants(self):
+        self.assertGreaterEqual(len(self.variants()), 90)
+
+    def test_every_variant_is_flagged_by_inspect(self):
+        for label, (suffix, data) in self.variants().items():
+            facts = self.facts(suffix, data)
+            self.assertTrue(facts["findings"].get("credential_structure"), (label, facts["limit"], facts["findings"]))
+
+    def test_every_variant_is_secret_suspected_excluded_skipped_with_no_override(self):
+        for index, (label, (suffix, data)) in enumerate(self.variants().items()):
+            self.put(f"v/f{index:03d}{suffix}", data)  # neutral names: the file-name gate must not be what holds them back
+        plan_id = self.plan()
+        rows = {r["itemId"]: r for r in self.call("list_plan_items", planId=plan_id)["items"]}
+        seen = 0
+        for item in bridge.load_plan(plan_id)["items"]:
+            row = rows[item["itemId"]]
+            seen += 1
+            self.assertEqual(row["class"], "secret_suspected", item["path"])
+            self.assertFalse(row["selected"], item["path"])
+            self.assertEqual((row["route"], row["routeReason"]), ("skipped", "secret_suspected"), item["path"])
+            self.assertEqual(self.call("set_selection", planId=plan_id, include={"itemIds": [row["itemId"]]})["code"], "DEFAULT_DENY_CLASS", item["path"])
+            for route in ("local", "cloud"):
+                self.assertFalse(self.call("set_route", planId=plan_id, itemIds=[row["itemId"]], route=route).get("ok"), (item["path"], route))
+            after = {r["itemId"]: r for r in self.call("list_plan_items", planId=plan_id)["items"]}[item["itemId"]]
+            self.assertEqual((after["route"], after["selected"]), ("skipped", False), item["path"])
+        self.assertEqual(seen, len(self.variants()))
+        self.assertEqual(self.call("set_selection", planId=plan_id, include={"classes": ["secret_suspected"]})["code"], "DEFAULT_DENY_CLASS")
+        self.assertEqual(self.call("get_plan", planId=plan_id)["selection"]["items"], 0)
+
+    def test_no_value_reaches_a_response_for_a_long_header_file(self):
+        self.put("a.csv", f"id,{self.LONG},password\n1,sentinelvalueaaaq,hunteraaaq\n")
+        self.settings(shareWithAgent="redacted_content")
+        plan_id = self.plan()
+        row = self.call("list_plan_items", planId=plan_id)["items"][0]
+        blob = json.dumps([self.call("get_plan", planId=plan_id), self.call("list_plan_items", planId=plan_id), self.call("preview_redaction", planId=plan_id, itemId=row["itemId"], maxChars=600)])
+        for value in ("hunteraaaq", "sentinelvalueaaaq", "incident"):
+            self.assertNotIn(value, blob)
+
+    # ---- controls: ordinary files stay ordinary
+    def test_ordinary_files_are_not_flagged(self):
+        cases = {
+            "long header cell, no credential word": (".csv", f"id,{self.LONG},department\n1,a,b\n"),
+            "plain table": (".csv", "name,city\nalice,seoul\n"),
+            "prose with a password word": (".txt", "The password policy is reviewed yearly.\nPlease reset your password at the portal.\n"),
+            "prose with a token word and no structure": (".md", "# Notes\n\nThe token ring network was replaced last year.\n"),
+            "xlsx without a stem": (".xlsx", make_xlsx(["id", self.LONG, "department"])),
+            "xlsx numbers and rich text": (".xlsx", make_xlsx_xml("<si><r><t>Depart</t></r><r><t>ment</t></r></si>", '<c><v>12</v></c><c t="s"><v>0</v></c>')),
+            "ods without a stem": (".ods", make_ods(f"<table:table-cell><text:p>{self.LONG}</text:p></table:table-cell>")),
+            "big csv, no stem": (".csv", "".join(f"{i},name{i},city{i}\n" for i in range(60_000))),
+        }
+        for label, (suffix, data) in cases.items():
+            facts = self.facts(suffix, data)
+            self.assertIsNone(facts["limit"], label)
+            self.assertFalse(facts["findings"].get("credential_structure"), label)
+
+    # ---- bounds: fail closed, never silent
+    def test_a_five_megabyte_structured_file_is_judged_within_the_budget(self):
+        data = ("a,b,c\n" * 800_000).encode()  # 4.8 MB
+        started = time.monotonic()
+        facts = self.facts(".csv", data)
+        self.assertLess(time.monotonic() - started, 15)
+        self.assertFalse(facts["findings"].get("credential_structure"))
+        started = time.monotonic()
+        facts = self.facts(".csv", ("名,b,c\n" * 450_000).encode())  # non-ASCII, ~4.5 MB
+        self.assertLess(time.monotonic() - started, 20)
+        self.assertFalse(facts["findings"].get("credential_structure"))
+
+    def test_text_over_the_cap_or_out_of_time_is_held_back_when_structured(self):
+        big = "a,b\n" * (bridge.STEM_CAP_CHARS // 4 + 1)
+        self.assertGreater(len(big), bridge.STEM_CAP_CHARS)
+        self.assertTrue(bridge.credential_structure(big, "text", ".csv"))
+        self.assertFalse(bridge.credential_structure("hello world\n" * (bridge.STEM_CAP_CHARS // 12 + 1), "text", ".txt"))
+        with mock.patch.object(bridge, "STEM_BUDGET_SECONDS", -1.0):
+            self.assertTrue(bridge.credential_structure("a,b\n1,2\n", "text", ".csv"))
+            self.assertFalse(bridge.credential_structure("Just a sentence.\n", "text", ".txt"))
+
+    def test_a_file_over_the_byte_cap_is_denied_not_read(self):
+        facts = self.facts(".csv", b"a,b\n" * (bridge.MAX_FILE_BYTES // 4 + 10))
+        self.assertEqual(facts["limit"], "expansion_limit")
+        self.put("big.csv", b"a,b\n" * (bridge.MAX_FILE_BYTES // 4 + 10))
+        plan_id = self.plan()
+        row = self.call("list_plan_items", planId=plan_id)["items"][0]
+        self.assertIn(row["class"], bridge.DENY_CLASSES)
+        self.assertFalse(row["selected"])
+
+    def test_spreadsheet_xml_is_parsed_safely(self):
+        bomb = ('<!DOCTYPE lolz [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;">'
+                '<!ENTITY c "&b;&b;&b;&b;&b;&b;&b;&b;&b;&b;">]>')
+        cases = {
+            "doctype": zip_bytes({"[Content_Types].xml": "<Types/>", "xl/workbook.xml": "<workbook/>", "xl/sharedStrings.xml": bomb + "<sst><si><t>&c;</t></si></sst>"}),
+            "bare doctype": zip_bytes({"[Content_Types].xml": "<Types/>", "xl/workbook.xml": "<workbook/>", "xl/sharedStrings.xml": "<!DOCTYPE sst><sst><si><t>a</t></si></sst>"}),
+            "external entity": zip_bytes({"[Content_Types].xml": "<Types/>", "xl/workbook.xml": "<workbook/>",
+                                          "xl/sharedStrings.xml": '<!DOCTYPE sst [<!ENTITY x SYSTEM "file:///etc/passwd">]><sst><si><t>&x;</t></si></sst>'}),
+            "undefined entity": make_xlsx_xml("<si><t>&nope;</t></si>"),
+            "malformed": zip_bytes({"[Content_Types].xml": "<Types/>", "xl/workbook.xml": "<workbook/>", "xl/sharedStrings.xml": "<sst><si><t>a</si></sst>"}),
+        }
+        for label, data in cases.items():
+            started = time.monotonic()
+            facts = self.facts(".xlsx", data)
+            self.assertLess(time.monotonic() - started, 5, label)
+            self.assertEqual(facts["limit"], "parse_failed", label)
+
+    def test_residual_a_json_array_of_plain_strings_in_prose_is_documented_not_flagged(self):
+        self.assertIn("a JSON array of plain strings", bridge.LIMITATIONS_TEXT)
+
+
 if __name__ == "__main__":
     unittest.main()
