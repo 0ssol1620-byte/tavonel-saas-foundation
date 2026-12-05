@@ -154,7 +154,8 @@ export function assertServerUrl(url: string): string {
   return href;
 }
 
-const UNPAIRED_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+// No lookbehind (a SyntaxError on Safari before 16.4): drop the well-formed pairs, then any surrogate left is unpaired.
+const UNPAIRED_SURROGATE = { test: (value: string) => /[\uD800-\uDFFF]/.test(value.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, "")) };
 // Controls and line separators, the quote lookalikes PowerShell reads as quotes (U+2018-201F), and the two characters cmd expands or toggles on.
 const UNQUOTABLE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u2018-\u201f'"%]/;
 

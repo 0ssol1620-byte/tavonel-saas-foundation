@@ -224,7 +224,7 @@ export type ConnectToolSpec = {
 const A_FLAG = ["FLAG_OFF", "UNAVAILABLE", "RATE_LIMITED"] as const;
 
 /*
-  Surface A is /api/agent-mcp (remote, proposes). Surface B is the local Bridge over stdio. The ontology rows
+  Surface A is the remote agent MCP route (proposes). Surface B is the local Bridge over stdio. The ontology rows
   (get_ontology ... get_ontology_history) are listed for the tool count, but CN-10 builds them: they depend on
   the Steward, and the PATCH_* codes that preview_ontology_patch also returns belong to the Steward module.
 */
