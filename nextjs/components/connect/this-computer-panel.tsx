@@ -12,7 +12,7 @@ import { UI_COPY } from "./copy";
 import { EnvelopeEditor } from "./envelope-editor";
 import { formatBytes, formatDate, formatDateTime, formatNumber } from "./format";
 import { PlansPanel } from "./plans-panel";
-import { ConsentText, ErrorBox, Meter } from "./parts";
+import { ErrorBox, Meter } from "./parts";
 import s from "./connect.module.css";
 
 const CONNECT_AGENT = "/connect/agent" as Route;
