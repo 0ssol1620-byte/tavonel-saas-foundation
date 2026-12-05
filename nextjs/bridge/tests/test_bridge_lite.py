@@ -59,6 +59,7 @@ class Fake:
         self.hold_credits = None  # override reservedCredits in a legacy capability
         self.drop_after_capability = False
         self.released = []
+        self.on_capability = None  # called with the 1-based count when a capability is asked for
 
     def per_file(self, entry):
         image = entry["mimeType"].startswith("image/")
@@ -130,6 +131,8 @@ def handler_for(fake, port_box):
                 return self._send(200, {"code": "INTAKE_APPROVED", "approval": approval, "quote": {}})
             if path == "/api/v1/uploads/capability":
                 fake.capabilities += 1
+                if fake.on_capability:
+                    fake.on_capability(fake.capabilities)
                 if fake.capabilities in fake.fail_capability:
                     status, code = fake.fail_capability[fake.capabilities]
                     return self._send(status, {"code": code})
@@ -248,7 +251,7 @@ class PinAndWordingTests(unittest.TestCase):
 
     def test_error_messages_are_the_connect_catalogue_verbatim(self):
         text = (NEXTJS / "lib/connect/error-codes.ts").read_text(encoding="utf-8")
-        own = {"NOTHING_TO_SEND", "PLAN_TOO_LARGE", "TERMINAL_REQUIRED"}
+        own = {"NOTHING_TO_SEND", "PLAN_TOO_LARGE", "TERMINAL_REQUIRED", "PROXY_NOT_SUPPORTED"}
         for code in ("NOT_LOGGED_IN", "NETWORK_UNAVAILABLE", "UNAVAILABLE", "ROUTE_CONSENT_MISSING", "CONSENT_ROUTE_MISSING", "QUOTE_STALE", "INTAKE_PRICE_STALE",
                      "SOURCE_EXCEEDS_PROCESSING_CEILING", "PROPOSAL_PREVIEW_CHANGED", "ENVELOPE_EXCEEDED", "NOT_APPROVED", "PLAN_APPROVAL_EXPIRED", "NEEDS_ALLOWANCE",
                      "UPLOAD_REFUSED", "TRIAL_FILE_TOO_LARGE", "TRIAL_ARCHIVE_NOT_INCLUDED"):

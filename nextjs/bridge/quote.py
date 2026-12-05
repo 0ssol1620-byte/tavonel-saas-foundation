@@ -64,6 +64,9 @@ SENTENCES = {
 # Deliberately NOT used in bridge-lite, because they are not true of it yet: approve.person ("in your signed-in workspace":
 # the approval here is typed in a terminal) and approve.limits (no server-enforced envelope until CN-05/06).
 
+# Not a consent sentence (consent.ts has none for it): what the Bridge itself does, shown once on the approval screen.
+APPROVAL_NOTE = "You are typing this approval yourself, in this terminal. The Bridge gives the assistant no command that approves."
+
 QUOTE_SENTENCES = ("QUOTE_CONSENT.sends", "QUOTE_CONSENT.names", "QUOTE_CONSENT.noContent", "QUOTE_CONSENT.advisory")
 CLOUD_SENTENCES = ("ROUTE_CONSENT.cloud.stored", "ROUTE_CONSENT.cloud.search", "ROUTE_CONSENT.cloud.region", "ROUTE_CONSENT.cloud.kept",
                    "ROUTE_CONSENT.cloud.protected", "ROUTE_CONSENT.cloud.delete", "ROUTE_CONSENT.cloud.training", "ROUTE_CONSENT.cloud.providers")
@@ -80,6 +83,41 @@ class Refused(B.BridgeError):
 
 def route_of(item: dict[str, Any], settings: dict[str, Any]) -> str:
     return B.effective_route(item, settings["routePolicy"])[0]
+
+
+DEVICE_NAMES = frozenset({"CON", "PRN", "AUX", "NUL", *(f"COM{n}" for n in range(1, 10)), *(f"LPT{n}" for n in range(1, 10))})
+SHORT_NAME = re.compile(r"^[^.~]{1,8}~[0-9]+(\.[^.]{0,3})?$")
+# Why a file is left out of a quote, in the words the person reads (the keys are what quote_plan returns under leftOut).
+LEFT_OUT_WHY = {
+    "path_not_relative": "The path is absolute, a network (UNC) path, a drive path, or leaves the folder with '..'.",
+    "path_stream_name": "The name contains ':', which Windows reads as a hidden data stream of another file.",
+    "path_trailing_dot_or_space": "A name ends in a dot or a space, which Windows silently drops, so it could mean a different file.",
+    "path_device_name": "The name is a reserved Windows device name (CON, NUL, COM1 and similar).",
+    "path_short_name": "The name looks like a Windows short (8.3) name, which can stand for a different, longer name.",
+    "path_characters": "The name contains a character that cannot be part of a file name on every system.",
+    "case_duplicate": "Another file in this plan has the same name apart from upper and lower case, so it is not clear which one is meant. Rename one.",
+}
+
+
+def path_problem(path: Any) -> str | None:
+    """The reason a plan path is not sent, or None. Defence in depth: the scan never produces these, a hand-edited plan could, and
+    the held-handle walk would refuse most of them again when the file is opened."""
+    if not isinstance(path, str) or not path or "\\" in path or path.startswith("/") or re.match(r"^[A-Za-z]:", path):
+        return "path_not_relative"
+    for part in path.split("/"):
+        if part in ("", ".", ".."):
+            return "path_not_relative"
+        if ":" in part:
+            return "path_stream_name"
+        if part != part.rstrip(" ."):
+            return "path_trailing_dot_or_space"
+        if part.split(".")[0].rstrip().upper() in DEVICE_NAMES:
+            return "path_device_name"
+        if SHORT_NAME.match(part):
+            return "path_short_name"
+        if any(ord(c) < 32 or c in '*?"<>|' for c in part):
+            return "path_characters"
+    return None
 
 
 def eligible(plan: dict[str, Any], settings: dict[str, Any], agent: Any) -> tuple[list[dict[str, Any]], dict[str, int]]:
@@ -107,9 +145,16 @@ def eligible(plan: dict[str, Any], settings: dict[str, Any], agent: Any) -> tupl
             skip("not_classified")
         elif not 1 <= item["bytes"] <= agent.FOUNDATION_MAX_SOURCE_BYTES:
             skip("size_not_accepted")
+        elif (problem := path_problem(item["path"])) is not None:
+            skip(problem)
         else:
             chosen.append(item)
-    return chosen, left_out
+    names: dict[str, int] = {}
+    for item in chosen:
+        names[item["path"].casefold()] = names.get(item["path"].casefold(), 0) + 1
+    for _ in range(sum(1 for item in chosen if names[item["path"].casefold()] > 1)):
+        skip("case_duplicate")
+    return [i for i in chosen if names[i["path"].casefold()] == 1], left_out
 
 
 def neutral_name(index: int, suffix: str) -> str:
@@ -145,7 +190,7 @@ def issue(plan_id: str, plan_digest: str, entries: list[dict[str, Any]], items: 
     files = []
     for entry, item in zip(entries, items):
         row = by_key[entry["fileKey"]]
-        files.append({"fileKey": entry["fileKey"], "itemId": item["itemId"], "bytes": entry["byteLength"], "mimeType": entry["mimeType"],
+        files.append({"fileKey": entry["fileKey"], "itemId": item["itemId"], "bytes": entry["byteLength"], "mimeType": entry["mimeType"], "suffix": item["suffix"],
                       "pageBasis": row["pageBasis"], "approvedMaxPages": row["approvedMaxPages"],
                       "reservedCredits": row["reservedCredits"], "maximumCredits": row["maximumCredits"], "route": route_for_item(item)})
     q = server["quote"]
@@ -194,7 +239,12 @@ def consent_sentences(routes: list[str]) -> list[str]:
 def figures(record: dict[str, Any]) -> list[tuple[str, str]]:
     t = record["totals"]
     unknown = sum(1 for f in record["files"] if f["pageBasis"] == "unknown")
-    rows = [("Files", _fig(t["files"])), ("Pages (up to)", _fig(t["maximumPages"])), ("Credits reserved", _fig(t["reservedCredits"])),
+    kinds: dict[str, int] = {}
+    for f in record["files"]:
+        kinds[f.get("suffix") or "other"] = kinds.get(f.get("suffix") or "other", 0) + 1
+    rows = [("Files", _fig(t["files"])), ("Files by type", ", ".join(f"{k} {v}" for k, v in sorted(kinds.items())) or "-"),
+            ("Total size", f"{sum(f['bytes'] for f in record['files']):,} bytes"), ("Pages (up to)", _fig(t["maximumPages"])),
+            ("Most pages counted for one file", _fig(max((f["approvedMaxPages"] for f in record["files"]), default=None))), ("Credits reserved", _fig(t["reservedCredits"])),
             ("Credits (up to)", _fig(t["maximumCredits"])), ("USD estimate", _fig(t["estimatedUsd"])), ("USD (up to)", _fig(t["maximumUsd"])),
             ("Files quoted at their maximum", _fig(unknown))]
     return rows

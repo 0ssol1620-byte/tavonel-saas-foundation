@@ -175,6 +175,7 @@ CODE_INFO: dict[str, tuple[str, str]] = {
     "TRIAL_ARCHIVE_NOT_INCLUDED": ("Your current account cannot send archive files.", "Send the files inside the archive one at a time, or upgrade from the billing page."),
     "NOTHING_TO_SEND": ("No file in this plan is selected for the cloud route, or all of them were already sent.", "Change the selection or route, or scan again; then ask for a quote."),
     "PLAN_TOO_LARGE": ("One approval covers at most 128 files.", "Select fewer files, send them, then quote the rest."),
+    "PROXY_NOT_SUPPORTED": ("A proxy is set in this computer's environment (HTTPS_PROXY, HTTP_PROXY or ALL_PROXY), and the Bridge will not send your API key or files through one.", "Start the Bridge without those variables, or ask your administrator to allow direct access to tavonel.com."),
     "TERMINAL_REQUIRED": ("This sends files and uses credits, so it needs you at the keyboard.", "Run the same command yourself in a terminal. It is refused when input is piped or the terminal is not interactive."),
 }
 
@@ -1361,7 +1362,7 @@ def load_agent() -> Any:
 
 # sha256 of quote.py and transfer.py beside this file. This file is the root of trust for them (CN-INT-0 pins this file in
 # channel.json); an edit to either module is not loaded until the pin below is updated, and tests fail until it is.
-MODULE_PINS = {"quote.py": "sha256:fd02469bd3fbbdcc3fe3cace76b19569300add5d479f627652c58229c9c08eac", "transfer.py": "sha256:be6f5942677b30d5bce9e282ff6c34f29162d100f14be135f9ed1cb2fddf2161"}
+MODULE_PINS = {"quote.py": "sha256:d3fe9c916eebf8d6d98f0e5cdf458c53b46d83183663dddf8a596700b8d01bc3", "transfer.py": "sha256:55b89a70fa8bc50ab6628aefe7d4f0cfa8bea1008d6ec3ec4e03deb64c699f1c"}
 _LITE: tuple[Any, Any] | None = None
 
 
@@ -2190,7 +2191,7 @@ def tool_quote_plan(args: dict[str, Any]) -> dict[str, Any]:
     return ok(planId=record["planId"], quote={"files": totals["files"], "maximumPages": totals["maximumPages"], "reservedCredits": totals["reservedCredits"],
                                               "maximumCredits": totals["maximumCredits"], "estimatedUsd": totals["estimatedUsd"], "maximumUsd": totals["maximumUsd"],
                                               "filesQuotedAtTheirMaximum": sum(1 for f in files if f["pageBasis"] == "unknown")},
-              routes={r: sum(1 for f in files if f["route"] == r) for r in q.CLOUD_ROUTES}, leftOut=record["leftOut"], order=record["order"],
+              routes={r: sum(1 for f in files if f["route"] == r) for r in q.CLOUD_ROUTES}, leftOut=record["leftOut"], leftOutWhy={k: q.LEFT_OUT_WHY[k] for k in record["leftOut"] if k in q.LEFT_OUT_WHY and record["leftOut"][k]}, order=record["order"],
               consent=[q.SENTENCES[k] for k in q.QUOTE_SENTENCES], consentTextVersion=q.CONSENT_TEXT_VERSION,
               approval="Only the person can approve, in a terminal: tavonel-bridge approve " + record["planId"] + ". Nothing is sent before that.",
               **plan_status(load_plan(record["planId"])))
@@ -2456,6 +2457,37 @@ def report(plan_id: str) -> int:
     return 0
 
 
+def cancel_command(plan_id: str) -> int:
+    """Says only what the journal on disk says after the cancel: what was already sent stays sent, and how to have it deleted."""
+    q, t = load_lite()
+    outcome = t.cancel(plan_id)
+    result, sent = outcome["result"], outcome.get("uploaded", 0)
+    if result == "no_approval":
+        print("There is no approval for this plan, so there is nothing to cancel.")
+        return 0
+    if result == "already_cancelled":
+        print("This approval was already cancelled.")
+    elif result == "cancelled":
+        print(f"Cancelled. {outcome['notSentYet']} file(s) were not sent and stay on this computer. A file being sent at this moment is stopped before it completes.")
+    elif result == "already_done":
+        print("Nothing to cancel: every covered file was already sent.")
+    else:
+        print("Nothing to cancel: this approval had already ended (" + str(outcome["state"]) + ").")
+    names = t.sent_names(plan_id)
+    if names:
+        print(f"{len(names)} file(s) of this plan were already sent and stay sent:")
+        for name in names:
+            print("  " + name)
+        print(q.SENTENCES["ROUTE_CONSENT.cloud.delete"])
+    return 0
+
+
+def _plan_id_arg(text: str) -> str:
+    if not re.fullmatch(_ID["planId"], text):
+        raise argparse.ArgumentTypeError("a plan id looks like plan-0123456789abcdef")
+    return text
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["--inspect-worker"]:
@@ -2468,10 +2500,10 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("logout", help="remove the stored API key")
     sub.add_parser("sync", help="not in this version")
     approve_cmd = sub.add_parser("approve", help="the person approves a plan: fresh quote, typed credit ceiling, agreement per route")
-    approve_cmd.add_argument("plan_id")
+    approve_cmd.add_argument("plan_id", type=_plan_id_arg)
     approve_cmd.add_argument("--order", choices=("smaller_first", "folder_order"), default="folder_order")
     cancel_cmd = sub.add_parser("cancel", help="cancel what has not been sent")
-    cancel_cmd.add_argument("plan_id")
+    cancel_cmd.add_argument("plan_id", type=_plan_id_arg)
     sub.add_parser("version")
     root_cmd = sub.add_parser("add-root", help="add a folder the AI may plan")
     root_cmd.add_argument("path")
@@ -2502,9 +2534,7 @@ def main(argv: list[str] | None = None) -> int:
             print("The API key was removed from this computer.")
             return 0
         if args.command == "cancel":
-            load_lite()[1].cancel(args.plan_id)
-            print("Cancelled. Files not yet sent stay on this computer.")
-            return 0
+            return cancel_command(args.plan_id)
         if args.command == "approve":
             approval = load_lite()[1].approve(args.plan_id, args.order, input, print)
             print(f"Approved: {len(approval['covered'])} files, up to {approval['coveredMaximumCredits']:,} credits. Ask the assistant to run run_ingest.")

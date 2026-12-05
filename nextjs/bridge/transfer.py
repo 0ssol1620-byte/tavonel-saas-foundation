@@ -19,11 +19,14 @@ from __future__ import annotations
 
 import ctypes
 import getpass
+import json
 import os
 import re
 import shutil
 import subprocess
+import sys
 import time
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Callable
 
@@ -31,7 +34,8 @@ KEY_PATTERN = re.compile(r"^tvnl_live_[A-Za-z0-9_-]{16,200}$")
 CRED_TARGET = "TAVONEL Bridge API key"
 SERVER_CODE = re.compile(r"\(([A-Z0-9_]{3,80})\)")
 ATTEMPT_PREFIX = "att_"
-LOCK_STALE_SECONDS = 3600
+LOCK_STALE_SECONDS = 900  # a lock whose process still exists but has not beaten for this long is not trusted (a reused pid)
+PROXY_VARIABLES = ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy")
 TIMEOUT_SECONDS = 30.0
 JOURNAL_SCHEMA = "tavonel.bridge-journal.v1"
 SENT_SCHEMA = "tavonel.bridge-sent.v1"
@@ -178,6 +182,8 @@ def client(agent: Any, base_url: str | None = None) -> Any:
     key = read_key()
     if key is None or not KEY_PATTERN.match(key):
         raise Q.Refused("NOT_LOGGED_IN")
+    if (base_url or agent.DEFAULT_BASE_URL).startswith("https://") and any(os.environ.get(name) for name in PROXY_VARIABLES):
+        raise Q.Refused("PROXY_NOT_SUPPORTED")  # the key and the files go only where the person pointed the Bridge, not through a proxy set in the environment
     return agent.FoundationClient(base_url or agent.DEFAULT_BASE_URL, key, TIMEOUT_SECONDS)
 
 
@@ -231,24 +237,184 @@ def mark_sent(plan_id: str, file_key: str, document_id: str) -> None:
     write_record(plan_id, "sent", {"schema": SENT_SCHEMA, "planId": plan_id, "confirmed": confirmed})
 
 
+def pid_alive(pid: int) -> bool:
+    """Whether a process with this id exists. os.kill(pid, 0) would TERMINATE it on Windows, so that platform asks the OS."""
+    if pid <= 0:
+        return False
+    if sys.platform == "win32":
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.OpenProcess.restype = ctypes.c_void_p
+        kernel.OpenProcess.argtypes = [ctypes.c_ulong, ctypes.c_int, ctypes.c_ulong]
+        kernel.GetExitCodeProcess.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong)]
+        kernel.CloseHandle.argtypes = [ctypes.c_void_p]
+        handle = kernel.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            return ctypes.get_last_error() == 5  # access denied: it exists, it is just not ours
+        code = ctypes.c_ulong()
+        ok = kernel.GetExitCodeProcess(handle, ctypes.byref(code))
+        kernel.CloseHandle(handle)
+        return bool(ok) and code.value == 259  # STILL_ACTIVE
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def _create_exclusive(path: Path) -> int | None:
+    try:
+        return os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    except (FileExistsError, PermissionError):  # Windows answers PermissionError while a just-deleted file is closing
+        return None
+
+
 class Lock:
+    """One run per plan. The file names the process that holds it and is touched while it works, so a crash frees it at once."""
+
     def __init__(self, plan_id: str) -> None:
         self.path = _file(plan_id, "lock")
 
+    def beat(self) -> None:
+        try:
+            os.utime(self.path)
+        except OSError:
+            pass
+
+    def _stale(self) -> bool | None:
+        try:
+            age = time.time() - self.path.stat().st_mtime
+            pid = B._read_json(self.path, {}).get("pid")
+        except OSError:
+            return None  # it went away while we looked
+        if type(pid) is int:
+            return age > LOCK_STALE_SECONDS or not pid_alive(pid)
+        return age > 30  # created, but its owner never wrote a pid
+
     def __enter__(self) -> "Lock":
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        for _ in range(2):
-            try:
-                os.close(os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+        for _ in range(4):
+            fd = _create_exclusive(self.path)
+            if fd is not None:
+                with os.fdopen(fd, "w") as handle:
+                    handle.write(json.dumps({"pid": os.getpid()}))
                 return self
-            except FileExistsError:
-                if time.time() - self.path.stat().st_mtime < LOCK_STALE_SECONDS:
-                    raise Q.Refused("UNAVAILABLE") from None
-                self.path.unlink(missing_ok=True)  # a run that died long ago; ponytail: age-based, no pid check
+            stale = self._stale()
+            if stale is False:
+                raise Q.Refused("UNAVAILABLE")
+            if stale:
+                taken = self.path.with_name(f"{self.path.name}.stale-{os.getpid()}")
+                try:
+                    os.replace(self.path, taken)  # only one contender wins the rename
+                    taken.unlink(missing_ok=True)
+                except OSError:
+                    pass
         raise Q.Refused("UNAVAILABLE")
 
     def __exit__(self, *_: object) -> None:
         self.path.unlink(missing_ok=True)
+
+
+@contextmanager
+def journal_guard(plan_id: str) -> Any:
+    """A short critical section (milliseconds) around every journal and approval write, so a cancel and a save never overwrite each other."""
+    path = _file(plan_id, "journal-guard")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    deadline = time.monotonic() + 5
+    while _create_exclusive_close(path) is False:
+        try:
+            if time.time() - path.stat().st_mtime > 10:
+                path.unlink(missing_ok=True)  # a holder that died inside its few milliseconds
+                continue
+        except OSError:
+            continue
+        if time.monotonic() > deadline:
+            raise Q.Refused("UNAVAILABLE")
+        time.sleep(0.01)
+    try:
+        yield
+    finally:
+        path.unlink(missing_ok=True)
+
+
+def _create_exclusive_close(path: Path) -> bool:
+    fd = _create_exclusive(path)
+    if fd is None:
+        return False
+    os.close(fd)
+    return True
+
+
+def update_journal(plan_id: str, fields: dict[str, Any] | None = None, rows: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Merge into the journal on disk. `cancelled` is terminal: a later `running`, `paused`, `stopped` or `done` never replaces it."""
+    with journal_guard(plan_id):
+        disk = read_record(plan_id, "journal", JOURNAL_SCHEMA)
+        if disk is None:
+            raise Q.Refused("NOT_APPROVED")
+        if rows:
+            disk["items"].update(rows)
+        if fields and disk["state"] != "cancelled":
+            disk.update(fields)
+        write_record(plan_id, "journal", disk)
+        return disk
+
+
+def save_approval(plan_id: str, approval: dict[str, Any], consumed: bool) -> None:
+    """Write the approval; a consumed one (a cancel, an end) is never made usable again."""
+    with journal_guard(plan_id):
+        disk = read_record(plan_id, "approval", Q.SCHEMA_APPROVAL)
+        approval["consumed"] = bool(consumed or (disk is not None and disk["consumed"]))
+        write_record(plan_id, "approval", approval)
+
+
+class Cancelled(Exception):
+    """The person cancelled while a file was being read or sent."""
+
+
+class Watch:
+    """Looks for a cancel before each file, and while a file is read for upload; and keeps the lock alive."""
+    INTERVAL = 0.25
+
+    def __init__(self, plan_id: str, lock: Lock) -> None:
+        self.plan_id, self.lock, self.last = plan_id, lock, None
+
+    def check(self, force: bool = False) -> None:
+        now = time.monotonic()
+        if not force and self.last is not None and now - self.last < self.INTERVAL:
+            return
+        self.last = now
+        self.lock.beat()
+        journal = read_record(self.plan_id, "journal", JOURNAL_SCHEMA)
+        if journal is not None and journal["state"] == "cancelled":
+            raise Cancelled()
+
+
+class _WatchedFile:
+    def __init__(self, handle: Any, watch: Watch) -> None:
+        self.handle, self.watch = handle, watch
+
+    def read(self, size: int = -1) -> bytes:
+        self.watch.check()
+        return self.handle.read(size)
+
+    def __enter__(self) -> "_WatchedFile":
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.handle.close()
+
+    def close(self) -> None:
+        self.handle.close()
+
+
+class WatchedPath(type(Path())):  # type: ignore[misc]
+    """The sealed copy, opened for upload through a reader that looks for a cancel between chunks (the agent's PUT reads it block by block)."""
+    watch: Watch | None = None
+
+    def open(self, mode: str = "r", *args: Any, **kwargs: Any) -> Any:
+        handle = Path.open(self, mode, *args, **kwargs)
+        return _WatchedFile(handle, self.watch) if self.watch is not None and mode == "rb" else handle
 
 
 # --------------------------------------------------------------------------- quote
@@ -298,6 +464,8 @@ def approve(plan_id: str, order: str, ask: Callable[[str], str], say: Callable[[
     say("")
     for label, value in Q.figures(record):
         say(f"  {label}: {value}")
+    say("")
+    say(Q.APPROVAL_NOTE)
     try:
         ceiling = Q.parse_ceiling(ask(f"Type the most credits you accept ({record['totals']['maximumCredits']:,} covers everything quoted): "))
         covered, held = Q.cover(record["files"], order, ceiling)
@@ -335,16 +503,35 @@ def approve(plan_id: str, order: str, ask: Callable[[str], str], say: Callable[[
     return approval
 
 
-def cancel(plan_id: str) -> None:
-    """The person cancels the rest: the approval is consumed and what was not sent stays on this computer."""
-    approval = read_record(plan_id, "approval", Q.SCHEMA_APPROVAL)
-    if approval is not None and not approval["consumed"]:
-        approval["consumed"] = True
-        write_record(plan_id, "approval", approval)
+def cancel(plan_id: str) -> dict[str, Any]:
+    """The person cancels the rest. The journal is read back, so the answer is what is on disk: a run in flight sees it before its next file
+    and before its next chunk. Files already sent stay sent; a finished or ended approval is left as it was."""
+    with journal_guard(plan_id):
+        approval = read_record(plan_id, "approval", Q.SCHEMA_APPROVAL)
         journal = read_record(plan_id, "journal", JOURNAL_SCHEMA)
-        if journal is not None and journal["state"] != "done":
-            journal.update(state="cancelled")
+        if approval is None or journal is None:
+            return {"result": "no_approval"}
+        was = journal["state"]
+        if was not in ("done", "cancelled", "stopped", "needs_allowance"):
+            journal["state"] = "cancelled"
             write_record(plan_id, "journal", journal)
+            approval["consumed"] = True
+            write_record(plan_id, "approval", approval)
+        journal = read_record(plan_id, "journal", JOURNAL_SCHEMA) or journal
+    result = {"done": "already_done", "cancelled": "already_cancelled", "stopped": "already_ended", "needs_allowance": "already_ended"}.get(was, "cancelled")
+    return {"result": result, **counts(journal, approval)}
+
+
+def sent_names(plan_id: str) -> list[str]:
+    """Where the files already sent are on this computer (the person's own terminal shows them; a tool never does)."""
+    done = sent_keys(plan_id)
+    names: dict[str, str] = {}
+    try:
+        agent = B.load_agent()
+        names = {Q.file_key(i, agent): i["path"] for i in B.load_plan(plan_id)["items"] if i.get("suffix") in agent.MIME_BY_SUFFIX and isinstance(i.get("sha256"), str)}
+    except (B.BridgeError, OSError, KeyError, ValueError):
+        pass
+    return sorted(names.get(key, "(a file no longer in the plan)") for key in done)
 
 
 # --------------------------------------------------------------------------- upload
@@ -373,9 +560,10 @@ def display_name(item: dict[str, Any], neutral: str, shared: bool) -> str:
     return real if 0 < len(real) <= 255 and not any(ord(c) < 32 or c in '/\\' for c in real) and real.lower().endswith(item["suffix"]) else neutral
 
 
-def upload_per_file(agent: Any, api: Any, path: Path, entry: dict[str, Any], source_key: str, quoted_max_credits: int) -> str:
+def upload_per_file(agent: Any, api: Any, path: Path, entry: dict[str, Any], source_key: str, quoted_max_credits: int, watch: Watch) -> str:
     """The per-file path (INTAKE_APPROVAL_DISABLED), with the one check the agent's version lacks: a hold larger than the quote is released before any byte moves."""
     size = path.stat().st_size
+    watch.check(True)  # a cancel typed since the last file: nothing is asked of the server for this one
     status, value = api._exchange("POST", "/api/v1/uploads/capability",
                                   {"originalFilename": entry["originalFilename"], "declaredMimeType": entry["mimeType"], "requestedBytes": size},
                                   {"x-tavonel-source-idempotency-key": source_key})
@@ -391,7 +579,11 @@ def upload_per_file(agent: Any, api: Any, path: Path, entry: dict[str, Any], sou
     if type(held) is not int or held > quoted_max_credits:
         api._exchange("POST", "/api/v1/uploads/release", {"documentId": document_id})
         raise agent.ReviewRequiredError("the hold is larger than the quote (INTAKE_PRICE_STALE)")
-    refused = api._put(path, upload_url, entry["mimeType"], size)
+    try:
+        refused = api._put(path, upload_url, entry["mimeType"], size)
+    except Cancelled:
+        api._exchange("POST", "/api/v1/uploads/release", {"documentId": document_id})  # the file was not completed: its hold is given back
+        raise
     if refused is not None:
         raise agent.AgentError(f"direct upload returned HTTP {refused}")
     status, value = api._exchange("POST", "/api/v1/uploads/confirm", {"documentId": document_id, "sourceSha256": entry["contentSha256"]})
@@ -404,10 +596,12 @@ def upload_per_file(agent: Any, api: Any, path: Path, entry: dict[str, Any], sou
 
 
 def counts(journal: dict[str, Any], approval: dict[str, Any] | None) -> dict[str, Any]:
-    phases = [row["phase"] for row in journal["items"].values()]
-    covered = len(approval["covered"]) if approval else len(phases)
-    return {"state": journal["state"], "covered": covered, "uploaded": phases.count("confirmed"), "changedSinceScan": phases.count("changed"),
-            "refused": phases.count("refused"), "notSentYet": covered - phases.count("confirmed") - phases.count("changed") - phases.count("refused"),
+    rows = journal["items"]
+    covered = set(approval["covered"]) if approval else set(rows)
+    sent = {k for k, r in rows.items() if r["phase"] == "confirmed"} | (covered & set(sent_keys(journal["planId"])))  # a file confirmed a moment ago may not be in the journal yet
+    over = {k for k, r in rows.items() if r["phase"] in ("changed", "refused")} - sent
+    return {"state": journal["state"], "covered": len(covered), "uploaded": len(sent), "changedSinceScan": sum(1 for k in over if rows[k]["phase"] == "changed"),
+            "refused": sum(1 for k in over if rows[k]["phase"] == "refused"), "notSentYet": len(covered) - len(sent) - len(over),
             "pausedFor": journal.get("pausedFor"), "transport": journal.get("mode")}
 
 
@@ -447,16 +641,19 @@ def run(plan_id: str, base_url: str | None = None, now: int | None = None) -> di
     Q.verify(record, approval, B.plan_digest(plan, settings["routePolicy"]), fresh["pricingFingerprint"], fresh["quote"]["maximumCredits"], now)
     fresh_by_key = {f["fileKey"]: f for f in fresh["files"]}
 
-    with Lock(plan_id):
+    with Lock(plan_id) as lock:
         journal = read_record(plan_id, "journal", JOURNAL_SCHEMA) or journal
-        rows = journal["items"]
+        if journal["state"] == "cancelled":
+            raise Q.Refused("NOT_APPROVED")
+        rows = dict(journal["items"])
+        watch = Watch(plan_id, lock)
         root = next((r for r in B.load_roots() if r["rootId"] == plan["rootId"]), None)
         if root is None:
             raise B.BridgeError("ROOT_NOT_APPROVED")
 
         def save(**fields: Any) -> None:
-            journal.update(fields)
-            write_record(plan_id, "journal", journal)
+            nonlocal journal
+            journal = update_journal(plan_id, fields, rows)  # merged with what is on disk: a cancel is never overwritten
 
         save(state="running")
         pending = [e for e in entries if rows.get(e["fileKey"], {}).get("phase") not in ("confirmed", "changed", "refused")]
@@ -476,8 +673,7 @@ def run(plan_id: str, base_url: str | None = None, now: int | None = None) -> di
             except agent.AgentError as error:
                 code = refusal_code(error, agent)
                 save(state="stopped" if code != "NETWORK_UNAVAILABLE" else "paused", pausedFor=code)
-                approval["consumed"] = code != "NETWORK_UNAVAILABLE"
-                write_record(plan_id, "approval", approval)
+                save_approval(plan_id, approval, code != "NETWORK_UNAVAILABLE")
                 return counts(journal, approval)
         try:
             with agent._anchored_root(Path(root["path"])) as held:
@@ -486,6 +682,7 @@ def run(plan_id: str, base_url: str | None = None, now: int | None = None) -> di
                     key = entry["fileKey"]
                     if rows.get(key, {}).get("phase") in ("confirmed", "changed", "refused"):
                         continue
+                    watch.check(True)  # before each file: the journal on disk, not the copy in memory
                     item = by_key[key]
                     try:
                         source, cleanup = seal(agent, held, ignore, item, entry["originalFilename"])
@@ -493,20 +690,21 @@ def run(plan_id: str, base_url: str | None = None, now: int | None = None) -> di
                         rows[key] = {"phase": "changed", "code": "ITEM_CHANGED"}
                         save()
                         continue
+                    watched = WatchedPath(source)
+                    watched.watch = watch
                     shown = {**entry, "originalFilename": display_name(item, entry["originalFilename"], bool(approval["namesShared"]))}
                     try:
                         if journal["mode"] == "approval":
-                            doc = api.upload(source, {**shown, "documentId": held_rows[key]["documentId"], "approvedMaximumCredits": held_rows[key]["approvedMaximumCredits"]},
+                            doc = api.upload(watched, {**shown, "documentId": held_rows[key]["documentId"], "approvedMaximumCredits": held_rows[key]["approvedMaximumCredits"]},
                                              {"attemptKey": approval["attemptKey"], "scopeDigest": approved["scopeDigest"], "pricingFingerprint": approved["pricingFingerprint"]})
                         else:
                             source_key = agent.sha256("\x1f".join(("tavonel-bridge-lite-v1", approval["attemptKey"], key)))
-                            doc = upload_per_file(agent, api, source, shown, source_key, fresh_by_key[key]["maximumCredits"])
+                            doc = upload_per_file(agent, api, watched, shown, source_key, fresh_by_key[key]["maximumCredits"], watch)
                     except (agent.AgentError, OSError) as error:
                         code = refusal_code(error, agent)
                         if code == "NEEDS_ALLOWANCE":
                             save(state="needs_allowance", pausedFor=code)
-                            approval["consumed"] = True
-                            write_record(plan_id, "approval", approval)
+                            save_approval(plan_id, approval, True)
                             return counts(journal, approval)
                         if code == "NETWORK_UNAVAILABLE":
                             save(state="paused", pausedFor=code)  # the same approval resumes; the same keys reach the same documents
@@ -515,8 +713,7 @@ def run(plan_id: str, base_url: str | None = None, now: int | None = None) -> di
                         save()
                         if journal["mode"] == "approval" or isinstance(error, agent.ReviewRequiredError):
                             save(state="stopped", pausedFor=code)  # a failed member cancels a whole-set approval
-                            approval["consumed"] = True
-                            write_record(plan_id, "approval", approval)
+                            save_approval(plan_id, approval, True)
                             return counts(journal, approval)
                         continue
                     finally:
@@ -524,12 +721,14 @@ def run(plan_id: str, base_url: str | None = None, now: int | None = None) -> di
                     rows[key] = {"phase": "confirmed", "code": None}
                     mark_sent(plan_id, key, doc)
                     save()
+        except Cancelled:
+            save()  # nothing to add: the journal already says cancelled; this reads it back
+            return counts(journal, approval)
         except agent.AgentError:
             save(state="paused", pausedFor="UNAVAILABLE")
             return counts(journal, approval)
         save(state="done", pausedFor=None)
-        approval["consumed"] = True
-        write_record(plan_id, "approval", approval)
+        save_approval(plan_id, approval, True)
         return counts(journal, approval)
 
 

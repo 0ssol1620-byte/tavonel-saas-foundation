@@ -3735,7 +3735,7 @@ export const AFFECTED_GROUPS = Object.freeze([
   // Connect bridge local engine (WO-CN-03) and bridge-lite (WO-CN-24: quote.py and transfer.py, pinned by sha256 inside tavonel-bridge.py): the
   // Python files and their Python suites. No Vitest, browser, database, worker or build lane;
   // the suite is stdlib unittest (py -3.13 -m unittest discover -s nextjs/bridge/tests). Product code, so never nativeReuse.
-  affectedGroup('connect-bridge', /^nextjs\/bridge\/(?:tavonel-bridge\.py|quote\.py|transfer\.py|tests\/test_bridge\.py|tests\/test_bridge_lite\.py|tests\/test_bridge_hardening\.py|RELEASE_NOTES\.md)$/, { unitFiles: [] }),
+  affectedGroup('connect-bridge', /^nextjs\/bridge\/(?:tavonel-bridge\.py|quote\.py|transfer\.py|tests\/test_bridge\.py|tests\/test_bridge_lite\.py|tests\/test_bridge_cancel\.py|tests\/test_bridge_hardening\.py|RELEASE_NOTES\.md)$/, { unitFiles: [] }),
   // Connector sync progress: the four exact paths above select two direct suites only; no browser, database, worker or build lane.
   affectedGroup('connector-progress', new RegExp(`^nextjs/(?:${exactPathAlternation(CONNECTOR_PROGRESS_AFFECTED_PATHS)})$`),
     { unitFiles: CONNECTOR_PROGRESS_AFFECTED_UNIT_FILES }),
