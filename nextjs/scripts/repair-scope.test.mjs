@@ -7,6 +7,7 @@ import { copyFile, mkdir, writeFile } from 'node:fs/promises';
 import { resolve, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { countListedTests, legRecord, sumRecords } from './launch-qa/shard-count.mjs';
 import {
   buildRepairPlan,
   collectChangedPaths,
@@ -8069,7 +8070,7 @@ test('affected p4 follow-ups owner: four exact paths select four direct suites a
   }
   // The Launch QA step that runs the probe, in the product-qa job after its Playwright build.
   const launch = readFileSync(resolve(affectedRepoRoot, '.github/workflows/launch-qa.yml'), 'utf8').replace(/\r\n/g, '\n');
-  const productQa = launch.slice(launch.indexOf('\n  product-qa:\n'), launch.indexOf('\n  lighthouse:\n'));
+  const productQa = launch.slice(launch.indexOf('\n  product-qa-shard:\n'), launch.indexOf('\n  lighthouse:\n'));
   assert.ok(productQa.includes('run: node scripts/launch-qa/rsc-leak-probe.mjs --reuse-build'));
   assert.ok(productQa.indexOf('rsc-leak-probe.mjs') > productQa.indexOf('pnpm exec playwright test'));
 });
@@ -8554,18 +8555,18 @@ function v34ReadHead(path) { return existsSync(v34RepoPath(path)) ? readFileSync
 function v34Map(records, overrides = {}) {
   return buildAffectedMap({ headSha: affectedHeadSha, records, headHasFile: path => existsSync(v34RepoPath(path)), readHeadFile: v34ReadHead, ...overrides });
 }
-const V34_PRODUCT_QA_RUN = 'pnpm exec playwright test --project=1440 --project=390 --project=360 --project=reduced-motion --project=audit --project=audit-768 --project=audit-1280';
+const V34_PRODUCT_QA_RUN = 'pnpm exec playwright test --project=1440 --project=390 --project=360 --project=reduced-motion --project=audit --project=audit-768 --project=audit-1280 --shard=${{matrix.shard}}/6';
 // Round 5: a claim names the whole environment the step runs with (workflow, job and step env merged, the step's winning).
-const V34_PRODUCT_QA_ENV = { PLAYWRIGHT_WEB_SERVER_TIMEOUT: '480000', COMMERCIAL_MODE: 'live', TAVONEL_BILLING_LAUNCH_APPROVED: 'true' };
-const v34ProductQa = project => ({ kind: 'playwright', workflow: '.github/workflows/launch-qa.yml', job: 'product-qa', run: V34_PRODUCT_QA_RUN, env: V34_PRODUCT_QA_ENV, project });
+const V34_PRODUCT_QA_ENV = { PLAYWRIGHT_WEB_SERVER_TIMEOUT: '480000', PWTEST_SHARD_WEIGHTS: '580:462:1103:1256:979:111', COMMERCIAL_MODE: 'live', TAVONEL_BILLING_LAUNCH_APPROVED: 'true' };
+const v34ProductQa = project => ({ kind: 'playwright', workflow: '.github/workflows/launch-qa.yml', job: 'product-qa-shard', run: V34_PRODUCT_QA_RUN, env: V34_PRODUCT_QA_ENV, project });
 const V34_CI_VITEST = { kind: 'vitest', workflow: '.github/workflows/ci.yml', job: 'nextjs', run: 'pnpm test' };
 // WO-AN-6 asked for these four projects; Product QA runs every one of them.
-const V34_CHANGE_PROPOSALS_CLAIM = { kind: 'playwright', workflow: '.github/workflows/launch-qa.yml', job: 'product-qa', run: V34_PRODUCT_QA_RUN, env: V34_PRODUCT_QA_ENV, projects: ['1440', '390', '360', 'reduced-motion'] };
+const V34_CHANGE_PROPOSALS_CLAIM = { kind: 'playwright', workflow: '.github/workflows/launch-qa.yml', job: 'product-qa-shard', run: V34_PRODUCT_QA_RUN, env: V34_PRODUCT_QA_ENV, projects: ['1440', '390', '360', 'reduced-motion'] };
 // Launch QA's v34-matrix job (WO-CI-9), read as written: its one step, the job's environment and the step's own.
-const V34_MATRIX_JOB_ENV = { NEXT_PUBLIC_SUPABASE_URL: 'https://test.supabase.co', NEXT_PUBLIC_SUPABASE_ANON_KEY: 'foundation-browser-e2e-anon-key', PLAYWRIGHT_LOCAL_HTTP: '1',
+const V34_MATRIX_JOB_ENV = { NEXT_PUBLIC_SUPABASE_URL: 'https://test.supabase.co', NEXT_PUBLIC_SUPABASE_ANON_KEY: 'foundation-browser-e2e-anon-key', PLAYWRIGHT_LOCAL_HTTP: '1', PWTEST_SHARD_WEIGHTS: '124:124:216',
   PLAYWRIGHT_EXTERNAL_SERVER: '1', PLAYWRIGHT_BASE_URL: 'http://127.0.0.1:3117', V34_RELEASE: 'live', V34_WIDTHS: '390,412,1440', V34_QA_OUT: 'v34-qa-out/qa' };
-const V34_MATRIX_RUN = 'pnpm exec playwright test --project=v34-selftest --project=v34-chromium --retries=0';
-const v34MatrixJob = project => ({ kind: 'playwright', workflow: '.github/workflows/launch-qa.yml', job: 'v34-matrix', run: V34_MATRIX_RUN, env: V34_MATRIX_JOB_ENV, project });
+const V34_MATRIX_RUN = 'pnpm exec playwright test --project=v34-selftest --project=v34-chromium --retries=0 --shard=${{matrix.shard}}/3';
+const v34MatrixJob = project => ({ kind: 'playwright', workflow: '.github/workflows/launch-qa.yml', job: 'v34-matrix-shard', run: V34_MATRIX_RUN, env: V34_MATRIX_JOB_ENV, project });
 // A file Repair runs only part of (a grep or grep-invert on every planned run) may also carry the claim for the rest.
 const v34RepairRunsPart = file => { const runs = planBrowserRuns([file], false); return runs.length > 0 && runs.every(run => run.grep || run.grepInvert); };
 const V34_OWNER_PINS = Object.freeze([
@@ -8722,7 +8723,7 @@ test('affected v34 external claims: each holds at head, and a claim on a runner 
   const refused = (file, claim, read = v34ReadHead) => { const failures = externalCheckClaimFailures(file, claim, read); assert.equal(failures.length, 1, `${file} ${JSON.stringify(claim)}`); return failures[0]; };
   const swap = (path, from, to) => p => { const text = v34ReadHead(p); if (p !== path) return text; const lf = text.replace(/\r\n/g, '\n'); assert.ok(lf.includes(from), from); return lf.replace(from, to); };
   // Round 1's runners: a step the v34-matrix job (added by WO-CI-9 since) does not have, and a config file that is not a workflow.
-  assert.match(refused('e2e/v34-matrix.spec.ts', { kind: 'playwright', workflow: '.github/workflows/launch-qa.yml', job: 'v34-matrix', run: 'pnpm exec playwright test --project=v34-chromium', project: 'v34-chromium' }), /has no single unconditional step running/);
+  assert.match(refused('e2e/v34-matrix.spec.ts', { kind: 'playwright', workflow: '.github/workflows/launch-qa.yml', job: 'v34-matrix-shard', run: 'pnpm exec playwright test --project=v34-chromium', project: 'v34-chromium' }), /has no single unconditional step running/);
   assert.match(refused('e2e/v34-matrix.spec.ts', { kind: 'playwright', workflow: '.github/workflows/launch-qa.yml', job: 'v34-matrix-old', run: 'pnpm exec playwright test --project=v34-chromium', project: 'v34-chromium' }), /has no job v34-matrix-old/);
   assert.match(refused('e2e/v34-support.selftest.spec.ts', { kind: 'playwright', workflow: 'nextjs/playwright.config.ts', job: 'v34-selftest', run: 'pnpm exec playwright test --project=v34-selftest', project: 'v34-selftest' }), /not a structured workflow claim/);
   for (const claim of ['.github/workflows/launch-qa.yml v34-chromium project (WO-CI-9)', null, 7, [], {}, { ...v34ProductQa('1440'), kind: 'shell' }, { ...v34ProductQa('1440'), run: '' }])
@@ -8737,7 +8738,7 @@ test('affected v34 external claims: each holds at head, and a claim on a runner 
   assert.match(refused('e2e/world-lens.spec.ts', v34ProductQa('1440'), swap(launch, '          --project=1440 --project=390', '          --project=390')), /no single unconditional step/);
   assert.match(refused('e2e/world-lens.spec.ts', v34ProductQa('1440'), swap(launch, step, step + '        if: false\n')), /no single unconditional step/);
   assert.match(refused('e2e/world-lens.spec.ts', v34ProductQa('1440'), swap(launch, step, step + '        continue-on-error: true\n')), /no single unconditional step/);
-  assert.match(refused('e2e/world-lens.spec.ts', v34ProductQa('1440'), swap(launch, '    name: Product QA (widths + reduced motion + audit)\n', '    name: Product QA (widths + reduced motion + audit)\n    if: false\n')), /conditional/);
+  assert.match(refused('e2e/world-lens.spec.ts', v34ProductQa('1440'), swap(launch, '    name: Product QA shard ${{ matrix.shard }}/6\n', '    name: Product QA shard ${{ matrix.shard }}/6\n    if: false\n')), /conditional/);
   assert.match(refused('e2e/world-lens.spec.ts', v34ProductQa('1440'), swap(launch, '  pull_request:\n', '  pull_request_target:\n')), /does not run on pull_request/);
   assert.match(refused('e2e/world-lens.spec.ts', v34ProductQa('1440'), swap('nextjs/playwright.config.ts', '|self-serve-journey)', '|self-serve-journey|world-lens)')), /project 1440 ignores it/);
   assert.match(refused('e2e/world-lens.spec.ts', v34ProductQa('1440'), swap('nextjs/playwright.config.ts', 'testIgnore: [/launch-qa.*\\.spec\\.ts/, auditSpecs, v34Specs],', 'testIgnore: [/launch-qa.*\\.spec\\.ts/, auditSpecs, v34Specs, /world/],')), /reviewed testIgnore/);
@@ -8745,13 +8746,13 @@ test('affected v34 external claims: each holds at head, and a claim on a runner 
   assert.match(refused(paddle, V34_CI_VITEST, swap('nextjs/vitest.config.ts', '"scripts/billing/*.test.mjs"', '"scripts/billing/*.test.ts"')), /Vitest include does not admit it/);
   assert.match(refused(paddle, V34_CI_VITEST, swap('nextjs/package.json', '"test": "vitest run && pnpm test:scripts"', '"test": "vitest run lib && pnpm test:scripts"')), /bare `vitest run`/);
   assert.match(refused(paddle, { ...V34_CI_VITEST, job: 'root' }), /conditional or does not run in nextjs/);
-  assert.match(refused(paddle, { ...V34_CI_VITEST, run: 'pnpm check' }), /a Vitest claim must name the step `pnpm test`/);
+  assert.match(refused(paddle, { ...V34_CI_VITEST, run: 'pnpm install --frozen-lockfile' }), /a Vitest claim must name the step `pnpm test`/);
   assert.match(refused(paddle, { ...V34_CI_VITEST, run: 'pnpm vitest run' }), /no single unconditional step/);
 });
 test('affected v34 external claims: fuzzed claims and mutated workflow text never throw, and are held only while the exact step survives', () => {
   let seed = 7349;
   const random = n => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
-  const values = [null, undefined, 0, 1, '', 'x', true, [], {}, ['a'], { kind: 'playwright' }, '.github/workflows/launch-qa.yml', 'product-qa', V34_PRODUCT_QA_RUN, '1440', 'audit', 'pnpm test', 'vitest'];
+  const values = [null, undefined, 0, 1, '', 'x', true, [], {}, ['a'], { kind: 'playwright' }, '.github/workflows/launch-qa.yml', 'product-qa-shard', V34_PRODUCT_QA_RUN, '1440', 'audit', 'pnpm test', 'vitest'];
   const keys = ['kind', 'workflow', 'job', 'run', 'project'];
   for (let i = 0; i < 3000; i++) {
     const claim = random(5) === 0 ? values[random(values.length)] : Object.fromEntries(keys.filter(() => random(4)).map(key => [key, values[random(values.length)]]));
@@ -8871,10 +8872,10 @@ test('affected v34 external claims: filters, rebinding and unreadable config are
     [lens, swap(launch, step, step + '        working-directory: .\n'), /sets its own directory, shell or environment/],
     [lens, swap(launch, step, step + '        env:\n          PWTEST_SKIP_TEST_OUTPUT: "1"\n'), /sets its own directory, shell or environment/],
     [lens, swap(launch, step, step + '        shell: sh\n'), /sets its own directory, shell or environment/],
-    [lens, swap(launch, '  product-qa:\n    needs: preflight\n', '  product-qa:\n    needs: [preflight, never]\n'), /needs never, which is absent or conditional/],
+    [lens, swap(launch, '  product-qa-shard:\n    name: Product QA shard ${{ matrix.shard }}/6\n', '  product-qa-shard:\n    needs: [preflight, never]\n    name: Product QA shard ${{ matrix.shard }}/6\n'), /needs never, which is absent or conditional/],
     // Round 6: a block list is read as the list it is (the grammar reads it whole), so an absent job in it refuses like one inline.
-    [lens, swap(launch, '  product-qa:\n    needs: preflight\n', '  product-qa:\n    needs:\n      - preflight\n      - never\n'), /needs never, which is absent or conditional/],
-    [lens, swap(launch, '  product-qa:\n    needs: preflight\n', '  product-qa:\n    needs: [preflight, "a b"]\n'), /a needs list this check cannot read/],
+    [lens, swap(launch, '  product-qa-shard:\n    name: Product QA shard ${{ matrix.shard }}/6\n', '  product-qa-shard:\n    needs:\n      - preflight\n      - never\n    name: Product QA shard ${{ matrix.shard }}/6\n'), /needs never, which is absent or conditional/],
+    [lens, swap(launch, '  product-qa-shard:\n    name: Product QA shard ${{ matrix.shard }}/6\n', '  product-qa-shard:\n    needs: [preflight, "a b"]\n    name: Product QA shard ${{ matrix.shard }}/6\n'), /a needs list this check cannot read/],
     [lens, swap(config, 'testIgnore: [/launch-qa.*\\.spec\\.ts/, auditSpecs, v34Specs],', 'testIgnore: [/launch-qa.*\\.spec\\.ts/, auditSpecs, v34Specs], grepInvert: /./,'), /filters tests by grep or shard/],
     [lens, swap(config, '  retries: 1,\n', '  retries: 1,\n  grep: /nothing/,\n'), /filters tests by grep or shard/],
     [lens, swap(config, '  retries: 1,\n', '  retries: 1,\n  shard: { total: 2, current: 1 },\n'), /filters tests by grep or shard/],
@@ -9095,7 +9096,7 @@ test('affected v34 launch gate: the v34-matrix job claim holds at head as writte
     [matrix, v34MatrixJob('v34-chromium'), swap(launch, envLine, envLine + '          V34_NESTED:\n            A: b\n'), /environment this check cannot read/],
     // The step, the job and the project.
     [matrix, v34MatrixJob('v34-chromium'), swap(launch, `        run: ${V34_MATRIX_RUN}\n`, `        run: ${V34_MATRIX_RUN} --grep "@pass:seo"\n`), /no single unconditional step/],
-    [matrix, v34MatrixJob('v34-chromium'), swap(launch, '    name: V34 matrix (chromium, drawer pass)\n', '    name: V34 matrix (chromium, drawer pass)\n    if: false\n'), /conditional/],
+    [matrix, v34MatrixJob('v34-chromium'), swap(launch, '    name: V34 matrix shard ${{ matrix.shard }}/3\n', '    name: V34 matrix shard ${{ matrix.shard }}/3\n    if: false\n'), /conditional/],
     [matrix, { ...v34MatrixJob('v34-chromium'), project: 'v34-firefox' }, v34ReadHead, /does not run Playwright project v34-firefox/],
     [matrix, { ...v34MatrixJob('v34-chromium'), run: 'pnpm exec playwright test --project=v34-firefox' }, v34ReadHead, /no single unconditional step/],
     [selftest, v34MatrixJob('v34-chromium'), v34ReadHead, /project v34-chromium does not match it/],
@@ -9128,7 +9129,7 @@ test('affected v34 claim environment: every level of the step environment is rea
   const text = v34ReadHead(launch).replace(/\r\n/g, '\n');
   const edit = (from, to) => { assert.ok(text.includes(from), from); const t = text.replace(from, to); return p => p === launch ? t : v34ReadHead(p); };
   const held = read => externalCheckClaimFailures(matrix, claim, read);
-  const stepEnvLast = '          V34_QA_OUT: v34-qa-out/qa\n', jobEnvLast = '      PLAYWRIGHT_LOCAL_HTTP: "1"\n', run = `        run: ${V34_MATRIX_RUN}\n`;
+  const stepEnvLast = '          V34_QA_OUT: v34-qa-out/qa\n', jobEnvLast = '      PWTEST_SHARD_WEIGHTS: "124:124:216"\n', run = `        run: ${V34_MATRIX_RUN}\n`;
   const matrixStep = '      - name: Run the V34 harness self-test and the matrix over the live registry rows\n';
   const extra = '          V34_SERVER_MODE: production\n', jobExtra = '      V34_SERVER_MODE: production\n';
   const cases = [
@@ -9145,7 +9146,7 @@ test('affected v34 claim environment: every level of the step environment is rea
     // The job's env is part of the step's environment, read under the same rule.
     ['a job env key', edit(jobEnvLast, jobEnvLast + jobExtra), /environment the claim does not name exactly/],
     ['a job env key after a blank and a comment line', edit(jobEnvLast, jobEnvLast + '\n  # note\n' + jobExtra), /environment the claim does not name exactly/],
-    ['a job env value changed', edit(jobEnvLast, '      PLAYWRIGHT_LOCAL_HTTP: "0"\n'), /environment the claim does not name exactly/],
+    ['a job env value changed', edit('      PLAYWRIGHT_LOCAL_HTTP: "1"\n', '      PLAYWRIGHT_LOCAL_HTTP: "0"\n'), /environment the claim does not name exactly/],
     ['a step env overriding a job env key', edit(stepEnvLast, stepEnvLast + '          PLAYWRIGHT_LOCAL_HTTP: "0"\n'), /environment the claim does not name exactly/],
     ['a nested job env', edit(jobEnvLast, jobEnvLast + '      V34_NESTED:\n        A: b\n'), /environment this check cannot read/],
     ['a flow-mapping job env', edit('    env:\n      # The playwright.config.ts', '    env: { V34_SERVER_MODE: production }\n    env2:\n      # The playwright.config.ts'), /environment this check cannot read|not reviewed/],
@@ -9166,8 +9167,8 @@ test('affected v34 claim environment: every level of the step environment is rea
     ['a step if after a column-0 comment', edit(run, run + '# note\n        if: false\n'), /no single unconditional step/],
     ['a step if after a blank line', edit(run, run + '\n        if: false\n'), /no single unconditional step/],
     ['a step shell', edit(run, run + '        shell: bash\n'), /directory or shell/],
-    ['a quoted job if', edit('    timeout-minutes: 50\n', '    timeout-minutes: 50\n    "if": false\n'), /is not a workflow this check can read \(line \d+: a line that is not a plain `key:`/],
-    ['a job if after a comment', edit('    timeout-minutes: 50\n', '    timeout-minutes: 50\n# note\n    if: false\n'), /conditional/],
+    ['a quoted job if', edit('    timeout-minutes: 35\n', '    timeout-minutes: 35\n    "if": false\n'), /is not a workflow this check can read \(line \d+: a line that is not a plain `key:`/],
+    ['a job if after a comment', edit('    timeout-minutes: 35\n', '    timeout-minutes: 35\n# note\n    if: false\n'), /conditional/],
     // A run is read whole: a plain continuation line belongs to it.
     ['a run continued on the next line', edit(run, run + '          --grep "@pass:seo"\n'), /is not a workflow this check can read \(line \d+: a line indented deeper than the mapping it is in/],
     ['a run continued after a blank line', edit(run, run + '\n          --grep "@pass:seo"\n'), /is not a workflow this check can read \(line \d+: a line indented deeper than the mapping it is in/],
@@ -9190,12 +9191,72 @@ test('affected v34 claim environment: every level of the step environment is rea
   assert.deepEqual(externalCheckClaimFailures('e2e/world-lens.spec.ts', v34ProductQa('1440'), v34ReadHead), []);
   assert.match(externalCheckClaimFailures('e2e/world-lens.spec.ts', { ...v34ProductQa('1440'), env: undefined }, v34ReadHead).join(), /environment the claim does not name exactly/);
   assert.match(externalCheckClaimFailures('e2e/world-lens.spec.ts', v34ProductQa('1440'), edit(productRun, '  ' + productRun)).join(), /no single unconditional step/);
-  assert.match(externalCheckClaimFailures('e2e/world-lens.spec.ts', { ...v34ProductQa('1440'), run: `${V34_PRODUCT_QA_RUN} --shard=1/2` }, edit('          --project=audit --project=audit-768 --project=audit-1280\n', '          --project=audit --project=audit-768 --project=audit-1280 --shard=1/2\n')).join(), /filters its specs/);
+  assert.match(externalCheckClaimFailures('e2e/world-lens.spec.ts', { ...v34ProductQa('1440'), run: V34_PRODUCT_QA_RUN.replace('--shard=${{matrix.shard}}/6', '--shard=1/2') }, edit('          --shard=${{matrix.shard}}/6\n', '          --shard=1/2\n')).join(), /filters its specs/);
+});
+// WO-CI-PAR: Product QA and the V34 matrix run as legs of --shard=i/N. A claim through a sharded job holds only when the job's strategy is exactly
+// fail-fast false and a matrix of one key listing legs 1..N in order, and the step's token is the reviewed --shard=${{matrix.shard}}/N for the same N.
+// Review r1 N1: Playwright 1.62.0 exits 0 for a shard that selected zero tests, so total test loss would pass green. Each leg writes the count it
+// lists and the aggregate sums them against a pinned total (launch-qa/shard-count.mjs, pinned again in verify-repair-workflows.mjs).
+test('affected v34 shard count guard: an empty leg, a missing leg, a duplicate leg or a changed total all fail; the full set passes', () => {
+  const report = tests => ({ suites: [{ specs: Array.from({ length: tests }, () => ({ tests: [{}] })), suites: [] }] });
+  assert.equal(countListedTests({ suites: [{ specs: [{ tests: [{}, {}] }], suites: [{ specs: [{ tests: [{}] }] }] }] }), 3);
+  assert.deepEqual(legRecord(report(5), 2, 6), { shard: 2, of: 6, tests: 5 });
+  assert.throws(() => legRecord(report(0), 3, 6), /lists no tests/);
+  assert.throws(() => legRecord({ suites: [] }, 1, 6), /lists no tests/);
+  assert.throws(() => legRecord({ suites: [{ specs: [{ tests: [{}] }] }], errors: [{ message: 'x' }] }, 1, 6), /reported 1 error/);
+  assert.throws(() => legRecord({}, 1, 6), /no suites/);
+  assert.throws(() => legRecord(report(3), 7, 6), /Shard must be/);
+  const legs = (...sizes) => sizes.map((tests, index) => ({ shard: index + 1, of: sizes.length, tests }));
+  assert.equal(sumRecords(legs(580, 462, 1103, 1256, 979, 111), 6, 4491), 4491);
+  assert.equal(sumRecords(legs(124, 124, 216), 3, 464), 464);
+  assert.throws(() => sumRecords(legs(580, 462, 1103, 1256, 979, 111).slice(0, 5), 6, 4491), /Missing shard count\(s\): 6/);
+  assert.throws(() => sumRecords(legs(580, 462, 1103, 1256, 979, 111).filter(record => record.shard !== 3), 6, 4491), /Missing shard count\(s\): 3/);
+  assert.throws(() => sumRecords(legs(580, 462, 0, 1256, 979, 111), 6, 4491), /Malformed or empty shard count/);
+  assert.throws(() => sumRecords(legs(580, 462, 1103, 1256, 979, 111), 6, 4492), /expected exactly 4492/);
+  assert.throws(() => sumRecords(legs(580, 462, 1103, 1256, 979, 111), 6, 4490), /expected exactly 4490/);
+  assert.throws(() => sumRecords([...legs(124, 124, 216), { shard: 1, of: 3, tests: 5 }], 3, 469), /counted twice/);
+  assert.throws(() => sumRecords(legs(124, 124, 216), 6, 464), /Malformed or empty shard count/);
+  assert.throws(() => sumRecords([], 3, 464), /Missing shard count/);
+  assert.throws(() => sumRecords(legs(124, 124, 216), 3, 0), /positive integers/);
+});
+
+test('affected v34 external claims: a sharded step is held only when the job runs every leg 1..N and the token names the same N', () => {
+  const launch = '.github/workflows/launch-qa.yml', file = 'e2e/world-lens.spec.ts', claim = v34ProductQa('1440');
+  const edit = (from, to) => p => { const text = v34ReadHead(p); if (p !== launch) return text; const lf = text.replace(/\r\n/g, '\n'); assert.ok(lf.includes(from) && lf.split(from).length === 2, from); return lf.replace(from, to); };
+  const strategy = '    strategy:\n      fail-fast: false\n      matrix:\n        shard: [1, 2, 3, 4, 5, 6]\n', legs = '        shard: [1, 2, 3, 4, 5, 6]\n';
+  const refusal = (read, withClaim = claim) => { const failures = externalCheckClaimFailures(file, withClaim, read); assert.equal(failures.length, 1, JSON.stringify(failures)); return failures[0]; };
+  assert.deepEqual(externalCheckClaimFailures(file, claim, v34ReadHead), []);
+  assert.deepEqual(externalCheckClaimFailures('e2e/v34-matrix.spec.ts', v34MatrixJob('v34-chromium'), v34ReadHead), []);
+  // A leg dropped, repeated, reordered or renamed is a different matrix; a shorter but valid list disagrees with the token's count.
+  assert.match(refusal(edit(legs, '        shard: [1, 2, 3, 4, 5]\n')), /the step's shard count \(6\) is not the job's matrix of 5 legs/);
+  for (const list of ['[1, 2, 3, 4, 6]', '[1, 2, 3, 4, 5, 5]', '[6, 5, 4, 3, 2, 1]', '[1]', '[0, 1, 2, 3, 4, 5]', '[a, b, c, d, e, f]', '[1, 2, 3, 4, 5, 6, 7]'.replace('7', '8')])
+    assert.match(refusal(edit(legs, `        shard: ${list}\n`)), /has a key this check has not reviewed/, list);
+  // fail-fast must be false, the matrix has one key and the strategy has two: no include, no second axis, no max-parallel.
+  assert.match(refusal(edit(strategy, strategy.replace('fail-fast: false', 'fail-fast: true'))), /has a key this check has not reviewed/);
+  assert.match(refusal(edit(strategy, strategy.replace('      fail-fast: false\n', ''))), /has a key this check has not reviewed/);
+  assert.match(refusal(edit(strategy, strategy + '        browser: [chromium]\n')), /has a key this check has not reviewed/);
+  assert.match(refusal(edit(strategy, strategy + '      max-parallel: 1\n')), /has a key this check has not reviewed/);
+  assert.match(refusal(edit(strategy, strategy.replace('      matrix:\n', '      matrix:\n        include:\n          - shard: 7\n'))), /has a key this check has not reviewed|is not a workflow this check can read/);
+  // The token needs the matrix, and the matrix needs the token: a strategy removed leaves a shard of nothing; the same count is required.
+  assert.match(refusal(edit(strategy, '')), /the step's shard count \(6\) is not the job's matrix of no legs/);
+  assert.match(refusal(edit('          --shard=${{matrix.shard}}/6\n', '          --shard=${{matrix.shard}}/7\n'), { ...claim, run: V34_PRODUCT_QA_RUN.replace('/6', '/7') }), /the step's shard count \(7\) is not the job's matrix of 6 legs/);
+  assert.match(refusal(edit('          --shard=${{matrix.shard}}/6\n', '          --shard=${{matrix.shard}}/6 --shard=${{matrix.shard}}/6\n'), { ...claim, run: V34_PRODUCT_QA_RUN + ' --shard=${{matrix.shard}}/6' }), /filters its specs/);
+  assert.match(refusal(edit('          --shard=${{matrix.shard}}/6\n', '          --shard=${{ matrix.shard }}/6\n'), { ...claim, run: V34_PRODUCT_QA_RUN.replace('${{matrix.shard}}', '${{ matrix.shard }}') }), /filters its specs|no single unconditional step/);
+  // A claim whose run names no shard cannot be held by a sharded job, and a sharded run cannot be claimed against an unsharded job.
+  assert.match(refusal(v34ReadHead, { ...claim, run: V34_PRODUCT_QA_RUN.replace(' --shard=${{matrix.shard}}/6', '') }), /no single unconditional step running/);
+  assert.match(refusal(v34ReadHead, { ...claim, job: 'lighthouse' }), /conditional or does not run in nextjs|no single unconditional step|has no job/);
+  // The V34 job reads the same way with three legs.
+  const v34Strategy = '    strategy:\n      fail-fast: false\n      matrix:\n        shard: [1, 2, 3]\n';
+  const v34Refusal = (read, withClaim = v34MatrixJob('v34-chromium')) => { const failures = externalCheckClaimFailures('e2e/v34-matrix.spec.ts', withClaim, read); assert.equal(failures.length, 1, JSON.stringify(failures)); return failures[0]; };
+  assert.match(v34Refusal(edit(v34Strategy, v34Strategy.replace('[1, 2, 3]', '[1, 2]'))), /the step's shard count \(3\) is not the job's matrix of 2 legs/);
+  assert.match(v34Refusal(edit(v34Strategy, v34Strategy.replace('[1, 2, 3]', '[1, 3]'))), /has a key this check has not reviewed/);
+  // Product QA's Playwright step carries no extra retries or filters of its own.
+  assert.match(refusal(edit('          --shard=${{matrix.shard}}/6\n', '          --shard=${{matrix.shard}}/6 --last-failed\n'), { ...claim, run: V34_PRODUCT_QA_RUN + ' --last-failed' }), /filters its specs/);
 });
 test('affected v34 claim environment: noise lines anywhere in the claimed job never change the answer, and a key behind them is always seen', () => {
   const launch = '.github/workflows/launch-qa.yml', matrix = 'e2e/v34-matrix.spec.ts', claim = v34MatrixJob('v34-chromium');
   const lines = v34ReadHead(launch).replace(/\r\n/g, '\n').split('\n');
-  const jobStart = lines.indexOf('  v34-matrix:'), jobEnd = lines.indexOf('  launch-gate:');
+  const jobStart = lines.indexOf('  v34-matrix-shard:'), jobEnd = lines.indexOf('  launch-gate:');
   assert.ok(lines.indexOf('jobs:') > 0 && jobStart > lines.indexOf('jobs:') && jobEnd > jobStart);
   // Inside a block scalar (`run: |`, `path: |`) a less-indented comment ends the scalar, so noise goes only between YAML nodes.
   const inScalar = new Set();
@@ -9238,7 +9299,7 @@ test('affected v34 claim grammar: no scalar hides a step or a key, a trigger fil
   const edits = (...pairs) => { let t = text; for (const [from, to] of pairs) { assert.ok(t.includes(from), from); t = t.replace(from, to); } return p => p === launch ? t : v34ReadHead(p); };
   const env = '        env:\n          PLAYWRIGHT_EXTERNAL_SERVER: "1"\n          PLAYWRIGHT_BASE_URL: http://127.0.0.1:3117\n          V34_RELEASE: live\n          V34_WIDTHS: 390,412,1440\n          V34_QA_OUT: v34-qa-out/qa\n';
   const stepName = '      - name: Run the V34 harness self-test and the matrix over the live registry rows\n', step = `${stepName}${env}        run: ${V34_MATRIX_RUN}\n`;
-  const jobName = '    name: V34 matrix (chromium, drawer pass)\n', fakeStep = `    name: |\n      V34 matrix\n      - name: fake\n${env}        run: ${V34_MATRIX_RUN}\n`;
+  const jobName = '    name: V34 matrix shard ${{ matrix.shard }}/3\n', fakeStep = `    name: |\n      V34 matrix\n      - name: fake\n${env}        run: ${V34_MATRIX_RUN}\n`;
   const quotedName = quote => `      - name: ${quote}Run the V34\n        run: ${V34_MATRIX_RUN}\n        id: x${quote}\n`;
   const filter = (between, line) => edits(['  pull_request:\n  push:\n', `  pull_request:\n${between}${line}  push:\n`]);
   // Round 8: the line a refusal names is read from the workflow at head (WO-CI-17 added steps above the V34 step: 320 -> 346).
@@ -9249,12 +9310,12 @@ test('affected v34 claim grammar: no scalar hides a step or a key, a trigger fil
     // whole step in a literal job name; js-yaml reads no step running the claim (A, B, D) or one in production mode (F).
     ['A: a double-quoted name hides a run; the real run sets V34_SERVER_MODE', edits([step, `${quotedName('"')}${env}        run: V34_SERVER_MODE=production ${V34_MATRIX_RUN}\n`]), new RegExp(`\\(line ${stepLine}: a quoted scalar that does not close on its line\\)`)],
     ['B: a single-quoted name hides a run; the real run greps nothing', edits([step, `${quotedName("'")}${env}        run: ${V34_MATRIX_RUN} --grep @nothing\n`]), new RegExp(`\\(line ${stepLine}: a quoted scalar that does not close on its line\\)`)],
-    ['D: a literal job name holds a step; the real step is removed', edits([jobName, fakeStep], [step, '']), new RegExp(`line ${jobLine}: a block scalar at jobs\\.v34-matrix\\.name,`)],
-    ['F: a literal job name holds a step; the real step (a quoted run) runs in production mode', edits([jobName, fakeStep], [step, `${stepName}${env.replace('          V34_QA_OUT', '          V34_SERVER_MODE: production\n          V34_QA_OUT')}        run: "${V34_MATRIX_RUN}"\n`]), new RegExp(`line ${jobLine}: a block scalar at jobs\\.v34-matrix\\.name,`)],
+    ['D: a literal job name holds a step; the real step is removed', edits([jobName, fakeStep], [step, '']), new RegExp(`line ${jobLine}: a block scalar at jobs\\.v34-matrix-shard\\.name,`)],
+    ['F: a literal job name holds a step; the real step (a quoted run) runs in production mode', edits([jobName, fakeStep], [step, `${stepName}${env.replace('          V34_QA_OUT', '          V34_SERVER_MODE: production\n          V34_QA_OUT')}        run: "${V34_MATRIX_RUN}"\n`]), new RegExp(`line ${jobLine}: a block scalar at jobs\\.v34-matrix-shard\\.name,`)],
     // The same class on other keys and levels: a block scalar anywhere a claim reads but a step's run or with input, a quote left open anywhere.
-    ['a folded step name', edits([stepName, '      - name: >-\n          Run the V34 matrix\n']), /a block scalar at jobs\.v34-matrix\.steps\[\d+\]\.name,/],
+    ['a folded step name', edits([stepName, '      - name: >-\n          Run the V34 matrix\n']), /a block scalar at jobs\.v34-matrix-shard\.steps\[\d+\]\.name,/],
     ['a literal workflow name', edits(['name: Launch QA\n', 'name: |\n  Launch QA\n']), /line 1: a block scalar at name,/],
-    ['a literal env value', edits(['          V34_RELEASE: live\n', '          V34_RELEASE: |\n            live\n']), /a block scalar at jobs\.v34-matrix\.steps\[\d+\]\.env\.V34_RELEASE,/],
+    ['a literal env value', edits(['          V34_RELEASE: live\n', '          V34_RELEASE: |\n            live\n']), /a block scalar at jobs\.v34-matrix-shard\.steps\[\d+\]\.env\.V34_RELEASE,/],
     ['a quoted name left open in another job', edits(['    name: Lighthouse budgets\n', '    name: "Lighthouse\n      budgets"\n']), /a quoted scalar that does not close on its line/],
     // Review blocker 2 (r20/r5/adv-probe3): a filter behind a blank, whitespace-only or comment line is still under pull_request.
     ['a blank line, then a paths filter', filter('\n', '    paths: [docs/**]\n'), /narrows its pull_request trigger/],
@@ -9264,12 +9325,12 @@ test('affected v34 claim grammar: no scalar hides a step or a key, a trigger fil
     ['the filter directly under pull_request (as before)', filter('', '    paths: [docs/**]\n'), /narrows its pull_request trigger/],
     // A key repeated at one level, an anchor, alias, tag or merge key, a flow mapping where a claim reads, a document marker, a tab.
     ['a step key repeated', edits([`        run: ${V34_MATRIX_RUN}\n`, `        run: ${V34_MATRIX_RUN}\n        run: echo x\n`]), /the key run repeated in one mapping/],
-    ['a job key repeated after a comment', edits(['    timeout-minutes: 50\n', '    timeout-minutes: 50\n    # again\n    timeout-minutes: 5\n']), /the key timeout-minutes repeated in one mapping/],
+    ['a job key repeated after a comment', edits(['    timeout-minutes: 35\n', '    timeout-minutes: 35\n    # again\n    timeout-minutes: 5\n']), /the key timeout-minutes repeated in one mapping/],
     ['an anchor', edits(['          V34_RELEASE: live\n', '          V34_RELEASE: &release live\n']), /starts with an indicator/],
     ['an alias', edits(['          V34_RELEASE: live\n', '          V34_RELEASE: *release\n']), /starts with an indicator/],
     ['a tag', edits(['          V34_RELEASE: live\n', '          V34_RELEASE: !!str live\n']), /starts with an indicator/],
     ['a merge key', edits(['          V34_RELEASE: live\n', '          <<: *base\n']), /a line that is not a plain `key:`/],
-    ['a flow mapping in the claimed step', edits(['          V34_RELEASE: live\n', '          V34_EXTRA: { a: b }\n']), /a flow mapping at jobs\.v34-matrix\.steps\[\d+\]\.env\.V34_EXTRA,/],
+    ['a flow mapping in the claimed step', edits(['          V34_RELEASE: live\n', '          V34_EXTRA: { a: b }\n']), /a flow mapping at jobs\.v34-matrix-shard\.steps\[\d+\]\.env\.V34_EXTRA,/],
     ['a document marker', edits(['permissions:\n', '---\npermissions:\n']), /a line that is not a plain `key:`/],
     ['a tab', edits(['          V34_RELEASE: live\n', '\t  V34_RELEASE: live\n']), /\(line \d+: a tab\)/],
     // Round 7 (receipts/review-WO-CI-7/r20/r6/unicode-ws-probe, ls-probe): js-yaml reads each of these as a run or an env value that differs
@@ -9456,7 +9517,7 @@ test('affected v34 workflow grammar: mutants of every real workflow are refused 
       if (!changed.length) same++;
       else { insideBlock++; assert.ok(changed.every(diff => blocks.some(block => under(diff, block))), `${label}: ${JSON.stringify(changed)}`); }
       // Launch QA's claimed job held before every mutant; one the grammar accepts with the claimed job unchanged still holds.
-      if (path === launch && !changed.some(diff => under(diff, ['jobs', 'v34-matrix']) || diff[0] !== 'jobs'))
+      if (path === launch && !changed.some(diff => under(diff, ['jobs', 'v34-matrix-shard']) || diff[0] !== 'jobs'))
         assert.deepEqual(externalCheckClaimFailures('e2e/v34-matrix.spec.ts', claim, p => p === launch ? mutant : v34ReadHead(p)), [], label);
     }
   }
