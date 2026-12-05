@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PROCESSING_CEILING } from "../../../shared/intakeCeiling";
 import { quoteCompilePages } from "../usage-pricing";
+import { defaultRouteDeps } from "./default-deps";
 import { handleCreateRun, handleGetRun, handlePlan, handleRunAction, type RouteDeps } from "./handlers";
+import { applyTrustedCounts, planLargeIntake } from "./plan";
 import { bufferSource, type ByteSource } from "./pdf-probe";
 import { buildPdf, type PdfSpec } from "./pdf-fixtures";
-import { LARGE_QUOTE_TTL_MS } from "./quote";
+import { LARGE_QUOTE_TTL_MS, quoteLargeIntake } from "./quote";
 import { applyTransition, deriveRunId, runStatusView, type RunReceipt, type RunRecord } from "./run-state";
 import type { RunStore, StoreResult } from "./run-store";
 import { createHash } from "node:crypto";
@@ -12,6 +14,8 @@ import { MAX_OPEN_RUNS_PER_WORKSPACE, MAX_PLAN_SOURCES, MAX_PLAN_TOTAL_SCAN_BYTE
 import { probeReadCeiling } from "./pdf-probe";
 
 const FLAG = "TAVONEL_LARGE_INTAKE_PLAN_ENABLED";
+const ADVISORY_FLAG = "TAVONEL_LARGE_INTAKE_ADVISORY_QUOTE_OK";
+const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const FP = `sha256:${"f".repeat(64)}`;
 const MIB = 1024 * 1024;
 const maxCredits = (pages: number) => quoteCompilePages(pages)!.maximumUnits;
@@ -444,6 +448,77 @@ describe("approve, cancel and retry", () => {
     expect(world.memory.runs.get(run.runId)!.state).toBe("quoted");
     world.state.advisoryOk = true;
     expect(await json(await act("u1", { action: "approve", quoteDigest: digest, mode: "all" }))).toMatchObject({ run: { state: "approved" } });
+  });
+
+  it("reads the second switch from the real environment through the production wiring: exactly true approves, everything else is 409 (review r6)", async () => {
+    const { world, run, digest } = await quoted();
+    // The REAL `advisoryQuoteOk` of defaultRouteDeps() (not an injected one): only the store, source, billing and auth are the test's.
+    const deps = { ...world.deps, advisoryQuoteOk: defaultRouteDeps().advisoryQuoteOk };
+    const approve = () => handleRunAction(call(`/api/intake/runs/${run.runId}`, "u1", { action: "approve", quoteDigest: digest, mode: "all" }), run.runId, deps);
+    for (const value of [undefined, "", "false", "TRUE", "True", "1", "yes", " true", "true "]) {
+      vi.unstubAllEnvs();
+      vi.stubEnv(FLAG, "true");
+      if (value !== undefined) vi.stubEnv(ADVISORY_FLAG, value);
+      const response = await approve();
+      expect(response.status, String(value)).toBe(409);
+      expect(await json(response), String(value)).toEqual({ code: "ADVISORY_COUNT_NOT_APPROVABLE" });
+      expect(world.memory.runs.get(run.runId)!.state).toBe("quoted");
+    }
+    vi.stubEnv(ADVISORY_FLAG, "true");
+    expect(await json(await approve())).toMatchObject({ run: { state: "approved" } });
+  });
+
+  describe("the gate is about priced advisory items, and nothing wider (switch off throughout, review r6)", () => {
+    const approveWith = (world: World, runId: string, body: Record<string, unknown>) =>
+      handleRunAction(call(`/api/intake/runs/${runId}`, "u1", { action: "approve", mode: "all", ...body }), runId, world.deps);
+    const create = async (world: World, sources: Array<Record<string, unknown>>) => {
+      const created = await json(await handleCreateRun(call("/api/intake/runs", "u1", { sources, clientRequestId: "req-00000001" }), world.deps));
+      return world.memory.runs.get(created.run.runId)!;
+    };
+
+    it("approves a plan with no PDF in it (a Word file priced from its own declared pages) with the switch off", async () => {
+      const world = build();
+      world.state.advisoryOk = false;
+      world.put("u1", "doc-aaaa0001", Buffer.from("PK word file"));
+      const run = await create(world, [source("doc-aaaa0001", { mime: DOCX, claimedPages: 4 })]);
+      expect(run.plan.files[0]!.pages?.basis).not.toBe("server_probe_advisory");
+      expect(await json(await approveWith(world, run.runId, { quoteDigest: run.quoteDigest }))).toMatchObject({ run: { state: "approved" } });
+    });
+
+    it("approves a plan whose counts are the worker's (worker_counted, bound to sha256 and size) with the switch off", async () => {
+      const world = build();
+      world.state.advisoryOk = false;
+      world.put("u1", "doc-aaaa0001", { pages: 3 });
+      const run = await create(world, [source("doc-aaaa0001")]);
+      const hash = `sha256:${"a".repeat(64)}`;
+      const bytes = 3 * MIB;
+      const waiting = planLargeIntake([{
+        id: "doc-aaaa0001", name: "file-001.pdf", mime: "application/pdf", bytes, sha256: hash, claimedPages: null,
+        probe: { status: "unknown", reason: "AMBIGUOUS_STRUCTURE", lowerBound: 1, upperBound: 80, scannedBytes: 1 },
+      }], { splitterAvailable: false });
+      const plan = applyTrustedCounts(waiting, { "doc-aaaa0001": { pages: 7, sha256: hash, bytes } });
+      expect(plan.files[0]!.pages?.basis).toBe("worker_counted");
+      const quote = quoteLargeIntake({ plan, allowance: run.quote.allowance, pricingFingerprint: FP, order: run.quote.order });
+      if (!quote.ok) throw new Error("setup");
+      world.memory.runs.set(run.runId, { ...run, plan, quote: quote.quote, planDigest: plan.digest, quoteDigest: quote.quote.digest });
+      expect(await json(await approveWith(world, run.runId, { quoteDigest: quote.quote.digest }))).toMatchObject({ run: { state: "approved" } });
+    });
+
+    it("INTENDED: a partial approval that leaves the advisory PDF out is allowed, and one that includes it (or approves all) is not", async () => {
+      const world = build();
+      world.state.advisoryOk = false;
+      world.put("u1", "doc-aaaa0001", { pages: 3 });
+      world.put("u1", "doc-aaaa0002", Buffer.from("PK word file"));
+      const run = await create(world, [source("doc-aaaa0001"), source("doc-aaaa0002", { mime: DOCX, claimedPages: 4 })]);
+      expect(run.plan.files.map((file) => file.pages?.basis)).toEqual(["server_probe_advisory", "claimed"]);
+      for (const body of [{ mode: "all" }, { mode: "subset", itemIds: ["doc-aaaa0001"] }, { mode: "subset", itemIds: ["doc-aaaa0001", "doc-aaaa0002"] }]) {
+        const response = await approveWith(world, run.runId, { quoteDigest: run.quoteDigest, ...body });
+        expect(response.status, JSON.stringify(body)).toBe(409);
+        expect(await json(response)).toEqual({ code: "ADVISORY_COUNT_NOT_APPROVABLE" });
+      }
+      expect(world.memory.runs.get(run.runId)!.state).toBe("quoted");
+      expect(await json(await approveWith(world, run.runId, { quoteDigest: run.quoteDigest, mode: "subset", itemIds: ["doc-aaaa0002"] }))).toMatchObject({ run: { state: "approved" } });
+    });
   });
 
   it("refuses an allowance that shrank, a billing hold, a changed price, a wrong digest and an expired quote", async () => {
