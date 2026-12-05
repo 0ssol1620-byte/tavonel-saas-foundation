@@ -666,7 +666,7 @@ describe("A1.0: the processing cohort gates every token and every call", () => {
     vi.stubEnv("TAVONEL_REMOTE_MCP_COHORT", "pilot-beta");
     const response = await call("get_world", args, "tvnl_live_mine");
     expect(response.status).toBe(403);
-    expect((await response.json()).error).toEqual({ code: -32001, message: "REMOTE_MCP_COHORT_EXCLUDED" });
+    expect((await response.json()).error).toEqual({ code: -32001, message: "REMOTE_MCP_COHORT_EXCLUDED", data: { code: "REMOTE_MCP_COHORT_EXCLUDED" } });
     expect(mocks.authorize).not.toHaveBeenCalled();
     // Discovery without a token names no workspace, so it stays open.
     expect((await rpc({ jsonrpc: "2.0", id: 1, method: "tools/list" })).status).toBe(200);

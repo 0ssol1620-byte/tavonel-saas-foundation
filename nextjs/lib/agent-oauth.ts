@@ -1,13 +1,19 @@
 import { randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import {
+  AGENT_OAUTH_REFRESH_IDLE_SECONDS,
+  AGENT_OAUTH_REFRESH_MAX_SECONDS,
+  AGENT_OAUTH_REFRESH_REUSE_GRACE_SECONDS,
   AGENT_OAUTH_TOKEN_TTL_SECONDS,
   AGENT_SCOPES,
   agentProposalsCohortRefusal,
   agentProposalsEnabled,
   type AgentScope,
 } from "./agent-access";
-import { AGENT_GRANT_STATUS, createAgentGrant, listAgentGrants, normalizeClientLabel, revokeAgentGrant, type AgentGrant } from "./agent-grants";
+import {
+  AGENT_GRANT_STATUS, createAgentGrant, listAgentGrants, normalizeClientLabel, revokeAgentGrant, rotateAgentGrantKey, type AgentGrant,
+} from "./agent-grants";
+import { recordAgentAudit, recordAgentAuditLimited } from "./agent-audit";
 import { grantHasOpenProposals } from "./change-proposals";
 import { requireFoundationSession } from "./developer-auth";
 import {
@@ -16,6 +22,7 @@ import {
   checkAuthorizationRequest,
   openClient,
   redirectWith,
+  remoteMcpRefreshEnabled,
   remoteMcpUrls,
   sameText,
   seal,
@@ -46,9 +53,15 @@ import { authorizeFoundationSessionProduct } from "./self-service-trial";
   Whole feature behind TAVONEL_AGENT_PROPOSALS_ENABLED and its cohort (and the issuer behind
   TAVONEL_REMOTE_MCP_ENABLED): off, a request naming the agent resource is the read-only MCP's `invalid_target`.
 
-  Not here (NOTES.md, WO-AGENT-OAUTH-1): refresh. A grant has one credential and no RPC rotates it, so no refresh
-  token is issued for this resource whatever TAVONEL_REMOTE_MCP_REFRESH_ENABLED says; the connector re-authorizes
-  when the token expires.
+  Refresh (WO-AGENT-OAUTH-2) only with agentOAuthRefreshEnabled(): the code exchange then also returns a sealed
+  `tvagt_refresh_` token bound to the grant and the key it was issued with, and grant_type=refresh_token with such a token
+  rotates the key inside the SAME grant (rotate_foundation_agent_grant_key, migration 20261130000000), so the proposals the
+  agent made stay its own. Every refresh re-checks the cohort, the plan, and in the RPC the grant, the membership (active,
+  owner or admin, same authorization revision) and the key; scopes can only narrow. A rotated-out refresh token presented
+  again is reuse and ends the family (every key of the grant), except within AGENT_OAUTH_REFRESH_REUSE_GRACE_SECONDS of the
+  rotation while the successor is live, which is a concurrent duplicate and revokes nothing. Off (the default), nothing here
+  differs from WO-AGENT-OAUTH-1: no refresh token is issued, and one presented falls through to the read-only token step,
+  which cannot open it.
 */
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -56,6 +69,23 @@ type Env = Readonly<Record<string, string | undefined>>;
 /** The flag on and a cohort that can admit someone: the agent route's own first check. */
 export function agentOAuthEnabled(env: Env = process.env): boolean {
   return agentProposalsEnabled(env) && agentProposalsCohortRefusal("", env) !== "AGENT_COHORT_CONFIG_INVALID";
+}
+
+/**
+ * Agent refresh: exactly "true", AND the issuer's own refresh flag (TAVONEL_REMOTE_MCP_REFRESH_ENABLED), because the shared
+ * issuer's metadata and registration answers advertise refresh_token only under that flag (GPT OA06: what discovery says must
+ * match what the token step does). Anything else is off.
+ */
+export function agentOAuthRefreshEnabled(env: Env = process.env): boolean {
+  return agentOAuthEnabled(env) && remoteMcpRefreshEnabled(env) && env.TAVONEL_AGENT_OAUTH_REFRESH_ENABLED === "true";
+}
+
+/** The consent page's lifetime line for the agent endpoint with refresh on; off, the page keeps its 15-minute sentence. */
+export function agentConsentLifetime(env: Env = process.env): string | undefined {
+  if (!agentOAuthRefreshEnabled(env)) return undefined;
+  return `The connection is bound to this workspace. Each access token expires after ${AGENT_OAUTH_TOKEN_TTL_SECONDS / 60} minutes and is renewed `
+    + `automatically while the connection is in use; the connection ends after ${AGENT_OAUTH_REFRESH_IDLE_SECONDS / 86_400} days without use, and at the latest `
+    + `${AGENT_OAUTH_REFRESH_MAX_SECONDS / 86_400} days after you allow it. Disconnect it at any time under Workspace › Developers › Agent access.`;
 }
 
 export function agentMcpUrls(origin: string) {
@@ -92,7 +122,8 @@ export function agentBearerChallenge(origin: string, error?: { error: string; de
 /* --------------------------------------------------------- authorization step */
 
 type AgentRequest = { clientId: string; clientName: string; redirectUri: string; codeChallenge: string; scopes: AgentScope[]; state: string | null };
-export type AgentConsentView = { client: { name: string; redirectOrigin: string }; scopes: AgentScope[]; resource: "agent-mcp" };
+/** `lifetime` only with refresh on, so the describe answer is byte-identical to WO-AGENT-OAUTH-1's with it off. */
+export type AgentConsentView = { client: { name: string; redirectOrigin: string }; scopes: AgentScope[]; resource: "agent-mcp"; lifetime?: string };
 type AgentCheck =
   | { ok: true; request: AgentRequest; view: AgentConsentView }
   | { ok: false; redirectTo: string | null; error: string; description: string };
@@ -117,10 +148,11 @@ export function checkAgentAuthorizationRequest(params: AuthorizationParameters, 
   const scopes = (requested.length > 0 ? [...new Set(requested)] : [...AGENT_SCOPES]).sort();
   // Every agent request, initialize included, is authorized with agent:read: a token without it could do nothing.
   if (!scopes.includes("agent:read")) return refuse("invalid_scope", "The agent endpoint needs agent:read.");
+  const lifetime = agentConsentLifetime();
   return {
     ok: true,
     request: { clientId, clientName: client.n, redirectUri, codeChallenge, scopes, state },
-    view: { client: base.view.client, scopes, resource: "agent-mcp" },
+    view: { client: base.view.client, scopes, resource: "agent-mcp", ...(lifetime === undefined ? {} : { lifetime }) },
   };
 }
 
@@ -141,12 +173,13 @@ function issueAgentCode(
   principal: { userId: string; workspaceKey: string; authorizationRevision: number; email?: string },
   key: Buffer,
   origin: string,
+  codeId: string,
   now = Date.now(),
 ) {
   const claims: AgentCodeClaims = {
     v: 1, c: sha256(request.clientId), r: request.redirectUri, ch: request.codeChallenge, s: scopes,
     u: principal.userId, w: principal.workspaceKey, a: principal.authorizationRevision, e: principal.email ?? null,
-    exp: Math.floor(now / 1000) + REMOTE_MCP_CODE_TTL_SECONDS, j: randomBytes(16).toString("base64url"),
+    exp: Math.floor(now / 1000) + REMOTE_MCP_CODE_TTL_SECONDS, j: codeId,
   };
   return redirectWith(request.redirectUri, origin, { code: `${AGENT_CODE_PREFIX}${seal(AGENT_CODE_PURPOSE, claims, key)}`, state: request.state });
 }
@@ -154,7 +187,7 @@ function issueAgentCode(
 const NO_STORE = { "Cache-Control": "no-store" };
 
 /** One structured line per consent decision and per token issued: the event, the scopes, nothing that names a person. */
-function audit(event: "agent_oauth_consent" | "agent_oauth_token_issued", fields: Record<string, unknown>) {
+function audit(event: "agent_oauth_consent" | "agent_oauth_token_issued" | "agent_oauth_token_refreshed" | "agent_oauth_refresh_refused", fields: Record<string, unknown>) {
   try { console.info(JSON.stringify({ event, ...fields })); } catch { /* telemetry never breaks an answer */ }
 }
 
@@ -180,6 +213,15 @@ export async function answerAgentAuthorization(
   if (body.decision === "describe") return NextResponse.json({ code: "AUTHORIZATION_REQUEST_VALID", ...checked.view }, { headers: NO_STORE });
   if (body.decision === "deny") {
     audit("agent_oauth_consent", { decision: "deny", requested: checked.request.scopes, redirectOrigin: checked.view.client.redirectOrigin });
+    // WO-AGENT-OAUTH-2 B2: a durable row, only for a signed-in person (an anonymous POST must not write the ledger). A refusal is never blocked by it.
+    try {
+      const person = await requireFoundationSession(request, "observer");
+      // Owner or admin only (as approve is), and capped per person: see AGENT_DENY_AUDIT_PER_HOUR.
+      if (person?.ok && (person.principal.workspaceRole === "owner" || person.principal.workspaceRole === "admin")) {
+        await recordAgentAuditLimited({ workspaceKey: person.principal.workspaceKey, action: "agent_consent_denied", targetId: randomBytes(16).toString("base64url"),
+          actorUserId: person.principal.userId, details: { requested: checked.request.scopes, redirectOrigin: checked.view.client.redirectOrigin, clientIdSha256: sha256(checked.request.clientId) } });
+      }
+    } catch { /* a refusal is never blocked by the session lookup or the ledger */ }
     const redirectTo = redirectWith(checked.request.redirectUri, origin, { error: "access_denied", error_description: "The workspace member declined.", state: checked.request.state });
     return NextResponse.json({ code: "AUTHORIZATION_DENIED", redirectTo }, { headers: NO_STORE });
   }
@@ -196,20 +238,89 @@ export async function answerAgentAuthorization(
   if (agentProposalsCohortRefusal(auth.principal.workspaceKey) !== null) return NextResponse.json({ code: "NOT_FOUND" }, { status: 404, headers: NO_STORE });
   const scopes = body.allowPropose === true ? checked.request.scopes : checked.request.scopes.filter((scope) => scope !== "agent:propose");
   audit("agent_oauth_consent", { decision: "approve", requested: checked.request.scopes, granted: scopes, redirectOrigin: checked.view.client.redirectOrigin });
+  // WO-AGENT-OAUTH-2 B2: no row, no code. The target is the code's id, which the grant's label carries (#<first 12>) once the code is redeemed.
+  const codeId = randomBytes(16).toString("base64url");
+  const recorded = await recordAgentAudit({
+    workspaceKey: auth.principal.workspaceKey, action: "agent_consent_approved", targetId: codeId, actorUserId: auth.principal.userId,
+    details: { requested: checked.request.scopes, granted: scopes, redirectOrigin: checked.view.client.redirectOrigin, clientIdSha256: sha256(checked.request.clientId) },
+  });
+  if (!recorded.ok) return NextResponse.json({ code: "AGENT_CONSENT_AUDIT_NOT_RECORDED" }, { status: 503, headers: NO_STORE });
   return NextResponse.json({
     code: "AUTHORIZATION_GRANTED",
-    redirectTo: issueAgentCode(checked.request, scopes, auth.principal, key, origin),
+    redirectTo: issueAgentCode(checked.request, scopes, auth.principal, key, origin, codeId),
   }, { headers: NO_STORE });
 }
 
 /* ----------------------------------------------------------------- token step */
 
-/** Whether the token request is an agent code exchange (the route answers it here). Flag off: never. */
+const AGENT_REFRESH_PREFIX = "tvagt_refresh_";
+const AGENT_REFRESH_PURPOSE = "agent-refresh";
+
+/**
+ * Whether the token request is an agent code exchange, or (refresh on) an agent refresh (the route answers both here).
+ * Flags off: never, so every such request takes the read-only step, as before.
+ */
 export function isAgentTokenRequest(form: URLSearchParams, env: Env = process.env): boolean {
-  return agentOAuthEnabled(env) && form.get("grant_type") === "authorization_code" && (form.get("code") ?? "").startsWith(AGENT_CODE_PREFIX);
+  if (!agentOAuthEnabled(env)) return false;
+  if (form.get("grant_type") === "authorization_code") return (form.get("code") ?? "").startsWith(AGENT_CODE_PREFIX);
+  return agentOAuthRefreshEnabled(env) && form.get("grant_type") === "refresh_token" && (form.get("refresh_token") ?? "").startsWith(AGENT_REFRESH_PREFIX);
 }
 
-type AgentGrantClaims = { userId: string; workspaceKey: string; authorizationRevision: number; scopes: AgentScope[]; clientName: string; email: string | null; codeId: string };
+/** Internal. Sealed into the agent refresh token: the grant and the key it rotates, and the family's absolute end `fx`. */
+type AgentRefreshClaims = { v: 1; c: string; s: AgentScope[]; u: string; w: string; a: number; g: string; k: string; exp: number; fx: number };
+export type AgentRefreshGrant = {
+  userId: string; workspaceKey: string; authorizationRevision: number; grantId: string; keyId: string;
+  /** The scopes the new key gets: the sealed ones, or the narrower set the request named. */
+  scopes: AgentScope[]; clientId: string; familyExpiresAt: number;
+};
+
+export function issueAgentRefreshToken(grant: AgentRefreshGrant, key: Buffer, now = Date.now()): string {
+  const claims: AgentRefreshClaims = {
+    v: 1, c: sha256(grant.clientId), s: grant.scopes, u: grant.userId, w: grant.workspaceKey, a: grant.authorizationRevision,
+    g: grant.grantId, k: grant.keyId, exp: Math.min(Math.floor(now / 1000) + AGENT_OAUTH_REFRESH_IDLE_SECONDS, grant.familyExpiresAt), fx: grant.familyExpiresAt,
+  };
+  return `${AGENT_REFRESH_PREFIX}${seal(AGENT_REFRESH_PURPOSE, claims, key)}`;
+}
+
+type AgentRefreshCheck = { ok: true; grant: AgentRefreshGrant } | { ok: false; status: 400 | 401; error: string; error_description: string };
+
+/** grant_type=refresh_token for the agent resource: the client, the sealed token, its idle and absolute expiry, resource, scope. */
+export function checkAgentRefreshRequest(form: URLSearchParams, key: Buffer, origin: string, now = Date.now()): AgentRefreshCheck {
+  const bad = (error: string, error_description: string, status: 400 | 401 = 400): AgentRefreshCheck => ({ ok: false, status, error, error_description });
+  const clientId = form.get("client_id") ?? "";
+  if (!openClient(clientId, key)) return bad("invalid_client", "The client is not registered with this server.", 401);
+  const token = form.get("refresh_token") ?? "";
+  const claims = token.startsWith(AGENT_REFRESH_PREFIX) ? unseal(AGENT_REFRESH_PURPOSE, token.slice(AGENT_REFRESH_PREFIX.length), key) : null;
+  if (!claims || claims.v !== 1 || typeof claims.exp !== "number" || typeof claims.fx !== "number" || typeof claims.c !== "string"
+    || typeof claims.u !== "string" || typeof claims.w !== "string" || typeof claims.g !== "string" || typeof claims.k !== "string"
+    || !Number.isSafeInteger(claims.a) || !Array.isArray(claims.s)) {
+    return bad("invalid_grant", "The refresh token is not valid.");
+  }
+  const seconds = Math.floor(now / 1000);
+  if (claims.exp <= seconds || claims.fx <= seconds) return bad("invalid_grant", "The refresh token has expired.");
+  if (!sameText(claims.c, sha256(clientId))) return bad("invalid_grant", "The refresh token was issued to another client.");
+  const resource = form.get("resource");
+  if (resource !== null && !isAgentResource(resource, origin)) return bad("invalid_target", "The resource is not this server's agent MCP endpoint.");
+  const sealed = (claims.s as unknown[]).filter((scope): scope is AgentScope => typeof scope === "string" && isAgentScope(scope));
+  if (sealed.length !== claims.s.length || !sealed.includes("agent:read")) return bad("invalid_grant", "The refresh token carries a scope this server does not grant.");
+  const requested = form.get("scope");
+  const scopes = requested === null ? sealed : [...new Set(requested.split(" ").filter(Boolean))];
+  if (!scopes.includes("agent:read") || !scopes.every((scope) => (sealed as string[]).includes(scope))) {
+    return bad("invalid_scope", "The requested scope exceeds the granted scope.");
+  }
+  return {
+    ok: true,
+    grant: {
+      userId: claims.u, workspaceKey: claims.w, authorizationRevision: Number(claims.a), grantId: claims.g, keyId: claims.k,
+      scopes: (scopes as AgentScope[]).sort(), clientId, familyExpiresAt: claims.fx,
+    },
+  };
+}
+
+type AgentGrantClaims = {
+  userId: string; workspaceKey: string; authorizationRevision: number; scopes: AgentScope[]; clientName: string; email: string | null; codeId: string;
+  clientId: string;
+};
 type AgentTokenCheck = { ok: true; grant: AgentGrantClaims } | { ok: false; status: 400 | 401; error: string; error_description: string };
 
 export function checkAgentTokenRequest(form: URLSearchParams, key: Buffer, origin: string, now = Date.now()): AgentTokenCheck {
@@ -239,7 +350,7 @@ export function checkAgentTokenRequest(form: URLSearchParams, key: Buffer, origi
     ok: true,
     grant: {
       userId: claims.u, workspaceKey: claims.w, authorizationRevision: Number(claims.a), scopes,
-      clientName: client.n, email: claims.e as string | null, codeId: claims.j,
+      clientName: client.n, email: claims.e as string | null, codeId: claims.j, clientId,
     },
   };
 }
@@ -265,15 +376,27 @@ export const AGENT_OAUTH_SWEEP_MAX = 10;
 /** What one sweep did. Identity: candidates = swept + keptOpen + unknown + deferred (deferred = past the per-issuance cap). */
 export type AgentOAuthSweep = { candidates: number; swept: number; keptOpen: number; unknown: number; deferred: number };
 
+/** A server-initiated disconnect (the sweep, a replayed code): the revoke, then its durable row (never blocks the revoke). */
+async function revokeAndAudit(grant: AgentGrantClaims, grantId: string, via: "sweep" | "code_replay") {
+  const revoked = await revokeAgentGrant(grant.workspaceKey, grant.userId, grantId);
+  if (revoked.ok) {
+    await recordAgentAudit({ workspaceKey: grant.workspaceKey, action: "agent_grant_disconnected", targetId: grantId, actorUserId: grant.userId,
+      details: { via, keysRevoked: revoked.keysRevoked, proposalsWithdrawn: revoked.proposalsWithdrawn } });
+  }
+  return revoked;
+}
+
 async function sweepEndedOAuthGrants(grant: AgentGrantClaims, grants: readonly AgentGrant[], now = Date.now()): Promise<AgentOAuthSweep> {
+  // WO-AGENT-OAUTH-2: with refresh on, a grant whose access token ended may still be renewed for the idle window; only past it is it ended.
+  const grace = AGENT_OAUTH_SWEEP_GRACE_MS + (agentOAuthRefreshEnabled() ? AGENT_OAUTH_REFRESH_IDLE_SECONDS * 1000 : 0);
   const ended = grants.filter((entry) => entry.revokedAt === null && entry.expiresAt !== null && OAUTH_LABEL.test(entry.clientLabel)
-    && Date.parse(entry.expiresAt) + AGENT_OAUTH_SWEEP_GRACE_MS <= now);
+    && Date.parse(entry.expiresAt) + grace <= now);
   const result: AgentOAuthSweep = { candidates: ended.length, swept: 0, keptOpen: 0, unknown: 0, deferred: Math.max(0, ended.length - AGENT_OAUTH_SWEEP_MAX) };
   for (const entry of ended.slice(0, AGENT_OAUTH_SWEEP_MAX)) {
     const open = await grantHasOpenProposals(grant.workspaceKey, entry.grantId);
     if (!open.ok) result.unknown += 1;
     else if (open.open) result.keptOpen += 1;
-    else if ((await revokeAgentGrant(grant.workspaceKey, grant.userId, entry.grantId)).ok) result.swept += 1;
+    else if ((await revokeAndAudit(grant, entry.grantId, "sweep")).ok) result.swept += 1;
     else result.unknown += 1;
   }
   return result;
@@ -294,6 +417,7 @@ const oauthError = (status: number, error: string, error_description: string, co
  * audit row; Workspace > Developers > Agent access lists and revokes it like any other grant.
  */
 export async function answerAgentToken(form: URLSearchParams, key: Buffer, origin: string): Promise<Response> {
+  if (form.get("grant_type") === "refresh_token") return answerAgentRefresh(form, key, origin);
   const checked = checkAgentTokenRequest(form, key, origin);
   if (!checked.ok) return oauthError(checked.status, checked.error, checked.error_description);
   const { grant } = checked;
@@ -313,7 +437,7 @@ export async function answerAgentToken(form: URLSearchParams, key: Buffer, origi
   const marker = codeMarker(grant.codeId);
   const replayed = listed.grants.filter((entry) => entry.clientLabel.endsWith(marker));
   if (replayed.length > 0) {
-    for (const entry of replayed) if (entry.revokedAt === null) await revokeAgentGrant(grant.workspaceKey, grant.userId, entry.grantId);
+    for (const entry of replayed) if (entry.revokedAt === null) await revokeAndAudit(grant, entry.grantId, "code_replay");
     return oauthError(400, "invalid_grant", "The authorization code was already used.");
   }
 
@@ -337,6 +461,52 @@ export async function answerAgentToken(form: URLSearchParams, key: Buffer, origi
     token_type: "Bearer",
     expires_in: AGENT_OAUTH_TOKEN_TTL_SECONDS,
     scope: grant.scopes.join(" "),
+    ...(agentOAuthRefreshEnabled() ? { refresh_token: issueAgentRefreshToken({
+      userId: grant.userId, workspaceKey: grant.workspaceKey, authorizationRevision: grant.authorizationRevision, grantId: created.grant.grantId,
+      keyId: created.keyId, scopes: grant.scopes, clientId: grant.clientId, familyExpiresAt: Math.floor(Date.now() / 1000) + AGENT_OAUTH_REFRESH_MAX_SECONDS,
+    }, key) } : {}),
+  };
+  return NextResponse.json(response, { headers: TOKEN_NO_STORE });
+}
+
+/** What ended a refresh that the connector must answer by connecting again: the grant, the membership or the key moved. */
+const REFRESH_ENDED = new Set(["AGENT_GRANT_NOT_FOUND", "AUTHORIZATION_CHANGED_RETRY", "AGENT_REFRESH_INVALID"]);
+
+/**
+ * POST /api/mcp/oauth/token, grant_type=refresh_token with an agent refresh token (refresh on only). The token's own checks,
+ * then the cohort and the plan as at issue, then one rotation in the store, which re-checks the grant, the membership and the
+ * key under their locks. Answers: a new access token and a new refresh token (same family end, possibly narrower scopes), or
+ * invalid_grant (reused, superseded, revoked, membership or role moved: connect again), invalid_target (outside the cohort),
+ * or 503 (store). A refused refresh never mints.
+ */
+async function answerAgentRefresh(form: URLSearchParams, key: Buffer, origin: string): Promise<Response> {
+  const checked = checkAgentRefreshRequest(form, key, origin);
+  if (!checked.ok) return oauthError(checked.status, checked.error, checked.error_description);
+  const { grant } = checked;
+  if (agentProposalsCohortRefusal(grant.workspaceKey)) return oauthError(400, "invalid_target", "The resource is not this server's agent MCP endpoint.");
+  const product = await authorizeFoundationSessionProduct(grant.workspaceKey, grant.userId, "observer");
+  if (!product.ok) return oauthError(product.status, product.status >= 500 ? "temporarily_unavailable" : "access_denied", product.code, product.code);
+  if (product.access.source === "trial") return oauthError(402, "access_denied", "TRIAL_FEATURE_NOT_INCLUDED", "TRIAL_FEATURE_NOT_INCLUDED");
+  const rotated = await rotateAgentGrantKey({
+    workspaceKey: grant.workspaceKey, userId: grant.userId, grantId: grant.grantId, authorizationRevision: grant.authorizationRevision,
+    presentedKeyId: grant.keyId, scopes: grant.scopes, ttlSeconds: AGENT_OAUTH_TOKEN_TTL_SECONDS, reuseGraceSeconds: AGENT_OAUTH_REFRESH_REUSE_GRACE_SECONDS,
+  });
+  if (!rotated.ok) {
+    if (REFRESH_ENDED.has(rotated.code)) return oauthError(400, "invalid_grant", "The connection was disconnected or the workspace access changed. Connect again.");
+    const status = AGENT_GRANT_STATUS[rotated.code];
+    return oauthError(status, status >= 500 ? "temporarily_unavailable" : "access_denied", rotated.code, rotated.code);
+  }
+  if (!rotated.rotated) {
+    audit("agent_oauth_refresh_refused", { reason: rotated.reason, keysRevoked: rotated.reason === "reuse" ? rotated.keysRevoked : 0 });
+    return oauthError(400, "invalid_grant", "The refresh token was already used.");
+  }
+  audit("agent_oauth_token_refreshed", { scopes: rotated.scopes });
+  const response: RemoteMcpTokenResponse = {
+    access_token: rotated.token,
+    token_type: "Bearer",
+    expires_in: AGENT_OAUTH_TOKEN_TTL_SECONDS,
+    scope: rotated.scopes.join(" "),
+    refresh_token: issueAgentRefreshToken({ ...grant, keyId: rotated.keyId, scopes: rotated.scopes }, key),
   };
   return NextResponse.json(response, { headers: TOKEN_NO_STORE });
 }

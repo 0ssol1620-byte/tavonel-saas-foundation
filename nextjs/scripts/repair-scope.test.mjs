@@ -8586,7 +8586,8 @@ const V34_OWNER_PINS = Object.freeze([
   ['world-temporal-lens', 13, 'fdef27c6e8765cd3', 6, '2c6da671f58ed78b', [], { 'e2e/world-graph-scale.spec.ts': v34ProductQa('1440'), 'e2e/world-lens.spec.ts': v34ProductQa('1440') }],
   ['control-plane', 5, '69fb7d773a115e09', 3, '0252f55e061df2fc', [], {}],
   // WO-MCP-LISTING-2: the OpenAI domain-verification route and its suite join developer-surface (10 -> 12 paths, 8 -> 9 Node suites).
-  ['developer-surface', 12, 'c601bfc1d28ecda0', 9, 'd88396fa5a66c2e3', [], {}],
+  // WO-MCP-STAGES: the stage-2 tools, the output-schema layer, CIMD and their suites join developer-surface (12 -> 16 paths, 9 -> 11 Node suites); csrf-shape-matrix joins for its two-route OPTIONS allowlist (16 -> 17, 11 -> 12).
+  ['developer-surface', 17, 'b27e161697aa475c', 12, '5f82906ad58568ce', [], {}],
   ['tenant-isolation', 6, 'd41829069c62cb31', 5, '26b862fea9f1ef7b', [], {}],
   ['billing-reconciliation', 12, 'd98a2e522659cc4b', 7, '00d0f2f362aa3ea7', [], { 'scripts/billing/paddle-reconcile.test.mjs': V34_CI_VITEST }],
   ['v34-home', 2, '15569343b96c4a82', 1, '70918323898e7ed4', ['e2e/home-v34.spec.ts', 'e2e/upload-entry.spec.ts'], {}],
@@ -8607,7 +8608,9 @@ const V34_OWNER_PINS = Object.freeze([
   ['agent-access-panel', 3, '4f48a3d2fbf28eb5', 1, '1cf09607117c4dbb', [], { 'e2e/change-proposals.spec.ts': V34_CHANGE_PROPOSALS_CLAIM }],
   // Round 5: WO-AN-5 and WO-CI-6B merged, so their owners left the pending list unchanged.
   // WO-AGENT-OAUTH-1: lib/agent-oauth.ts and its suite join agent-mcp-route (6 -> 8 paths, 7 -> 8 suites).
-  ['agent-mcp-route', 8, '8c9e27796cb09e22', 8, '2224fb7d162374ce', [], {}],
+  // WO-AGENT-OAUTH-2: lib/agent-oauth-refresh.test.ts joins agent-mcp-route (8 -> 9 paths, 8 -> 9 suites).
+  // WO-AGENT-OAUTH-2: lib/agent-audit.ts and its suite join agent-mcp-route (9 -> 11 paths, 9 -> 10 suites).
+  ['agent-mcp-route', 11, '8af30a4bf48f10a9', 10, '60a3571ce28ae17b', [], {}],
   // Round 6: WO-CI-6C merged; its key guard spec joined WO-CI-6B's group as Product QA's claim at 1440 (the only project its skip allows).
   ['v34-retained-shell', 2, '923aa0f0cdd019c2', 1, '96c34fcc763756a6', [], { 'e2e/explore-shell-keys.spec.ts': v34ProductQa('1440') }],
   // Round 8: the release head's 28 unowned paths (e9364899), in eight owners; one-path.spec.ts is Product QA's claim on its four width
@@ -8646,7 +8649,7 @@ const V34_OWNER_PINS = Object.freeze([
   ['compile-source-stages', 3, 'bc386d90f7452d1b', 1, '55811b7cc38fcba2', [], {}],
   ['knowledge-steward-patch', 5, 'a443daa6a639c031', 5, '861d433bcec282a1', [], {}],
   ['global-collection-compile', 2, '0e20772dabd0e2bb', 1, '70e2a40866673d99', [], {}],
-  ['router-shadow', 6, '04047a0f3e9e6c00', 3, '34ce1c2f3d70e5dd', [], {}],
+  ['router-shadow', 16, 'bac5896b55ca70a1', 6, '2ab03a27475ed998', [], {}],
   ['workspace-payer-entitlement', 1, 'fa1ec06bdaef5790', 1, 'fa1ec06bdaef5790', [], {}],
   ['agent-u37-matrix', 3, '1f8805f3cee8877d', 2, 'f01b1f3aeedd2c5f', [], {}],
   // WO-WS-5: the workspace's World picture (adapter, component, sheet and the one suite that reads them).

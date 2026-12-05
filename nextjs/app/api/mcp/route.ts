@@ -12,13 +12,18 @@ import {
   remoteMcpToolLabel,
   toolFailureCode,
   remoteMcpCanonicalToolsEnabled,
+  recordRemoteMcpAudit,
+  remoteMcpAuditOutcome,
   remoteMcpEnabled,
   remoteMcpListAuthRequired,
+  remoteMcpOutputSchemasEnabled,
+  remoteMcpStage2ToolsEnabled,
   remoteMcpToolScope,
   remoteMcpSealingKey,
   requestOrigin,
 } from "@/lib/remote-mcp";
 import { createCanonicalFacade } from "@/lib/remote-mcp-facade";
+import { createStage2Facade, withBridgeOutputSchemas } from "@/lib/remote-mcp-stages";
 import { recordMcpToolCall } from "@/lib/operations-alert-triggers";
 import { recordFirstMcpAnswerTiming } from "@/lib/operations-e2e-timing";
 import { withinRemoteMcpDispatch } from "@/lib/remote-mcp-dispatch";
@@ -83,8 +88,16 @@ async function route(url: string, init: RequestInit): Promise<Response> {
   return NextResponse.json({ code: "REMOTE_MCP_REQUEST_REFUSED" }, { status: 500 });
 }
 
+/**
+ * WO-MCP-STAGES: the same machine code the HTTP API puts in `{ code }`, as `error.data.code`. The message of a
+ * refusal is already that constant code; the two standard JSON-RPC texts get one too.
+ */
+const ERROR_CODE = /^[A-Z][A-Z0-9_]{2,63}$/;
+const errorCode = (message: string) =>
+  ERROR_CODE.test(message) ? message : message === "Parse error" ? "PARSE_ERROR" : message === "Invalid Request" ? "INVALID_REQUEST" : "REQUEST_REFUSED";
+
 function rpcError(status: number, id: unknown, code: number, message: string, headers: Record<string, string> = {}) {
-  return NextResponse.json({ jsonrpc: "2.0", id: id ?? null, error: { code, message } }, { status, headers: { ...NO_STORE, ...headers } });
+  return NextResponse.json({ jsonrpc: "2.0", id: id ?? null, error: { code, message, data: { code: errorCode(message) } } }, { status, headers: { ...NO_STORE, ...headers } });
 }
 
 /*
@@ -98,21 +111,24 @@ function rpcError(status: number, id: unknown, code: number, message: string, he
   the /api/v1 routes the call reached (`reached`, the same record W1-A3 reads): a route's 5xx --
   a thrown handler, an unreadable body -- counts as a 5xx whatever the result text says.
 */
-type Seen = { method: string | null; tool: string | null; reached: { pathname: string; status: number }[] };
+type Seen = { method: string | null; tool: string | null; reached: { pathname: string; status: number }[]; workspaceKey: string | null; tokenExpired: boolean };
 const worstReached = (seen: Seen) => (seen.reached.length === 0 ? null : Math.max(...seen.reached.map((entry) => entry.status)));
 
 export async function POST(request: Request) {
   if (!remoteMcpEnabled()) return new NextResponse(null, { status: 404 });
   const started = performance.now();
-  const seen: Seen = { method: null, tool: null, reached: [] };
+  const seen: Seen = { method: null, tool: null, reached: [], workspaceKey: null, tokenExpired: false };
+  const requestId = randomUUID();
   let response: Response;
   try {
     response = await answer(request, seen);
   } catch (error) {
     recordRemoteMcpSli({ method: seen.method, tool: seen.tool, status: 500, upstreamStatus: worstReached(seen), durationMs: performance.now() - started });
+    recordRemoteMcpAudit({ requestId, method: seen.method, tool: seen.tool, status: 500, outcome: "upstream_error", code: null, workspaceKey: seen.workspaceKey });
     throw error;
   }
   const durationMs = performance.now() - started;
+  await audit(requestId, seen, response);
   if (seen.method !== "tools/call") {
     recordRemoteMcpSli({ method: seen.method, tool: seen.tool, status: response.status, durationMs });
   } else {
@@ -127,6 +143,21 @@ export async function POST(request: Request) {
     if (failure) recordServerFunnel("mcp_tool_failed", { tool, code: failure });
   }
   return response;
+}
+
+/** One audit line per POST, read from the response the client gets: the status, the refusal's constant code or the failed tool's text. Never content. */
+async function audit(requestId: string, seen: Seen, response: Response) {
+  const body = await response.clone().json().catch(() => null) as
+    { error?: { data?: { code?: unknown } }; result?: { isError?: unknown; content?: Array<{ text?: unknown }> } } | null;
+  const rpcCode = typeof body?.error?.data?.code === "string" ? body.error.data.code : null;
+  const toolFailed = body?.result?.isError === true;
+  const toolText = toolFailed ? body?.result?.content?.[0]?.text : undefined;
+  recordRemoteMcpAudit({
+    requestId, method: seen.method, tool: seen.tool, status: response.status,
+    outcome: remoteMcpAuditOutcome({ status: response.status, rpcCode, tokenExpired: seen.tokenExpired, toolFailed, toolText }),
+    code: rpcCode ?? (toolFailed ? toolFailureCode(toolText) : null),
+    workspaceKey: seen.workspaceKey,
+  });
 }
 
 async function answer(request: Request, seen: Seen) {
@@ -156,7 +187,9 @@ async function answer(request: Request, seen: Seen) {
   seen.tool = typeof rpcParams?.name === "string" ? rpcParams.name : null;
 
   const bearer = await checkBearer(request.headers.get("authorization"));
+  if (bearer.kind === "principal") seen.workspaceKey = bearer.workspaceKey;
   if (bearer.kind === "rejected") {
+    seen.tokenExpired = /expired/.test(bearer.description);
     return rpcError(401, id, -32001, "AUTH_INVALID", {
       "WWW-Authenticate": bearerChallenge(origin, { error: "invalid_token", description: bearer.description }),
     });
@@ -171,13 +204,14 @@ async function answer(request: Request, seen: Seen) {
   if (typeof method !== "string" || id === undefined || id === null) return new NextResponse(null, { status: 202 });
 
   const canonical = remoteMcpCanonicalToolsEnabled();
+  const stage2 = remoteMcpStage2ToolsEnabled();
   if (method === "tools/list" && bearer.kind === "anonymous" && remoteMcpListAuthRequired()) {
     return rpcError(401, id, -32001, "AUTH_REQUIRED", { "WWW-Authenticate": bearerChallenge(origin) });
   }
   if (method === "tools/call") {
     if (bearer.kind === "anonymous") return rpcError(401, id, -32001, "AUTH_REQUIRED", { "WWW-Authenticate": bearerChallenge(origin) });
     const name = typeof rpcParams?.name === "string" ? rpcParams.name : undefined;
-    const scope = name === undefined ? undefined : remoteMcpToolScope(name, canonical);
+    const scope = name === undefined ? undefined : remoteMcpToolScope(name, canonical, stage2);
     if (scope && !bearer.scopes.includes(scope)) {
       return rpcError(403, id, -32001, "API_SCOPE_REQUIRED", {
         "WWW-Authenticate": bearerChallenge(origin, { error: "insufficient_scope", description: `This tool needs ${scope}.`, scope }),
@@ -199,15 +233,13 @@ async function answer(request: Request, seen: Seen) {
   const call = createClient({ baseUrl: origin, apiKey: bearer.kind === "principal" ? bearer.token : "", fetcher: tracked as typeof fetch });
   const bridge = createServer({ call });
   // WO-D19-1: flag off, the bridge answers alone and the facade is never built.
-  const handle = canonical
-    ? createCanonicalFacade({
-      handle: bridge,
-      call,
-      origin,
-      principal: bearer.kind === "principal" ? { workspaceKey: bearer.workspaceKey, authorizationRevision: bearer.authorizationRevision } : null,
-      key: remoteMcpSealingKey(),
-    })
+  const principal = bearer.kind === "principal" ? { workspaceKey: bearer.workspaceKey, authorizationRevision: bearer.authorizationRevision } : null;
+  const canonicalHandle = canonical
+    ? createCanonicalFacade({ handle: bridge, call, origin, principal, key: remoteMcpSealingKey() })
     : bridge;
+  // WO-MCP-STAGES: each layer is built only while its own flag is exactly "true"; both off, the handler is the one above.
+  const staged = stage2 ? createStage2Facade({ handle: canonicalHandle, call, principal, key: remoteMcpSealingKey() }) : canonicalHandle;
+  const handle = remoteMcpOutputSchemasEnabled() ? withBridgeOutputSchemas(staged) : staged;
   let answered: unknown;
   try {
     answered = await handle(message);
@@ -226,8 +258,8 @@ async function answer(request: Request, seen: Seen) {
       later(() => recordFirstMcpAnswerTiming(workspaceKey, world));
     }
   }
-  if (method === "tools/list" && bearer.kind === "principal") answered = listedFor(answered, bearer.scopes, canonical);
-  return NextResponse.json(constantToolErrors(method === "initialize" ? negotiated(answered, rpcParams) : answered), { headers: NO_STORE });
+  if (method === "tools/list" && bearer.kind === "principal") answered = listedFor(answered, bearer.scopes, canonical, stage2);
+  return NextResponse.json(withErrorCode(constantToolErrors(method === "initialize" ? negotiated(answered, rpcParams) : answered)), { headers: NO_STORE });
 }
 
 /**
@@ -235,11 +267,11 @@ async function answer(request: Request, seen: Seen) {
  * is dropped (fail closed). The list depends on the scopes alone, never on the workspace, so it
  * names no customer object. With no token the list is the static one, the same for every caller.
  */
-function listedFor(answered: unknown, scopes: readonly string[], canonical: boolean) {
+function listedFor(answered: unknown, scopes: readonly string[], canonical: boolean, stage2: boolean) {
   const reply = answered as { result?: { tools?: Array<{ name?: unknown }> } } | null;
   if (!reply?.result?.tools) return answered;
   const tools = reply.result.tools.filter((tool) => {
-    const scope = typeof tool.name === "string" ? remoteMcpToolScope(tool.name, canonical) : undefined;
+    const scope = typeof tool.name === "string" ? remoteMcpToolScope(tool.name, canonical, stage2) : undefined;
     return scope !== undefined && scopes.includes(scope);
   });
   return { ...reply, result: { ...reply.result, tools } };
@@ -269,6 +301,13 @@ function constantToolErrors(answered: unknown) {
   if (typeof text === "string" && /^[A-Z][A-Z0-9_]{2,}(?::|$)/.test(text)) return answered;
   console.error(JSON.stringify({ event: "remote_mcp_tool_error_redacted" }));
   return { ...(answered as object), result: { ...result, content: [{ type: "text", text: "REMOTE_MCP_INTERNAL_ERROR" }] } };
+}
+
+/** The bridge's own JSON-RPC errors (an unknown method) get the same `error.data.code` the route's refusals carry; the message is unchanged. */
+function withErrorCode(answered: unknown) {
+  const error = (answered as { error?: { code?: unknown; message?: unknown } } | null)?.error;
+  if (!error || typeof error !== "object" || (error as { data?: unknown }).data !== undefined) return answered;
+  return { ...(answered as object), error: { ...error, data: { code: error.code === -32601 ? "METHOD_NOT_FOUND" : "REQUEST_REFUSED" } } };
 }
 
 /* The JSON response form only: no server-initiated SSE stream (Streamable HTTP allows 405). */

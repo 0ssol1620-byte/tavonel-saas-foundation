@@ -121,10 +121,15 @@ describe("proposal rows (WO-AN-6)", () => {
     expect(src).toContain("until it is confirmed in a signed-in session");
     expect(src).not.toContain("until a person confirms");
   });
-  it("Undo is for an executed label change; a compile or a correction is not offered one", () => {
+  it("Undo is offered on an executed row of every type (WO-AGENT-OAUTH-2 B1); the server refuses it where the effect is irreversible", () => {
     expect(rowActions(label({ state: "executed", previewDigest: null }))).toEqual(["undo"]);
-    expect(rowActions(compile({ rechargeCredits: 1, overageCredits: 0 }, { state: "executed", previewDigest: null }))).toEqual([]);
-    expect(rowActions(patch({ state: "executed", previewDigest: null }))).toEqual([]);
+    expect(rowActions(compile({ rechargeCredits: 1, overageCredits: 0 }, { state: "executed", previewDigest: null }))).toEqual(["undo"]);
+    expect(rowActions(patch({ state: "executed", previewDigest: null }))).toEqual(["undo"]);
+    expect(rowActions(compile({ rechargeCredits: 1, overageCredits: 0 }, { state: "undone", previewDigest: null }))).toEqual([]);
+  });
+  it("an irreversible undo is said in words, not as the generic 'can no longer be changed'", () => {
+    expect(decisionProblem(409, "PROPOSAL_UNDO_IRREVERSIBLE")).toBe("This change can no longer be undone: it has already finished, or something was built on it.");
+    expect(decisionProblem(409, "PROPOSAL_NOT_UNDOABLE")).toBe("This proposal can no longer be changed. The list now shows the latest.");
   });
   it("every person-visible preview value and the client name sit in a <bdi>, so a bidi control cannot reorder what is confirmed (WO-AN-6B)", () => {
     const rlo = "\u202Egnp.exe";
