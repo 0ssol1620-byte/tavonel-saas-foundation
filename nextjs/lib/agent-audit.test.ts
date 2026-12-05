@@ -195,8 +195,11 @@ describe("the migration and the code name the same actions", () => {
   it("is expand-only and sorts after the newest migration on main and after its sibling", () => {
     expect(withoutComments(MIGRATION)).not.toMatch(/\b(drop table|drop column|drop function|truncate|delete from)\b/i);
     const migrations = readdirSync(resolve(import.meta.dirname, "../../supabase/migrations")).filter((name) => name.endsWith(".sql")).sort();
-    expect(migrations.at(-1)).toBe("20261130010000_agent_consent_audit.sql");
-    expect(migrations.at(-2)).toBe("20261130000000_agent_grant_live_first_and_rotation.sql");
+    // Train: later lanes append migrations after these two, so the pin is their position, not the end of the list.
+    const at = migrations.indexOf("20261130010000_agent_consent_audit.sql");
+    expect(at).toBeGreaterThan(1);
+    expect(migrations[at - 1]).toBe("20261130000000_agent_grant_live_first_and_rotation.sql");
+    expect(migrations[at - 2]).toBe("20261127110000_local_folder_source_bindings.sql");
     for (const version of ["20261130000000", "20261130010000"]) expect(migrations.filter((name) => name.startsWith(version)), version).toHaveLength(1);
   });
 
