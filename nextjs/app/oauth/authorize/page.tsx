@@ -30,6 +30,8 @@ import { failureSentence } from "@/lib/workspace-failure-copy";
 
 // The server states how long the connection lasts (it knows the refresh flag); this is only for a response that predates the field.
 const ONE_HOUR = "The token is bound to this workspace and expires after an hour. Revoke it under Workspace › Developers.";
+// WO-AGENT-OAUTH-2: the agent endpoint's line without refresh (the server then sends no lifetime); with refresh the server's line replaces it.
+const AGENT_NO_REFRESH = "The token is bound to this workspace and expires after 15 minutes. Disconnect it under Workspace › Developers › Agent access.";
 /*
   WO-AGENT-OAUTH-1: the same page serves the agent endpoint (`resource: "agent-mcp"` in the server's describe answer).
   Then there is no readiness precheck (that is the read-only MCP's cohort), the copy is the Agent access consent copy,
@@ -103,7 +105,7 @@ export default function OAuthAuthorizePage() {
         });
         return;
       }
-      setPhase({ kind: "consent", view: { client: body.client, scopes: body.scopes, lifetime: typeof body.lifetime === "string" ? body.lifetime : ONE_HOUR, ...(body.resource === "agent-mcp" ? { resource: "agent-mcp" } : {}) } as View });
+      setPhase({ kind: "consent", view: { client: body.client, scopes: body.scopes, lifetime: typeof body.lifetime === "string" ? body.lifetime : body.resource === "agent-mcp" ? AGENT_NO_REFRESH : ONE_HOUR, ...(body.resource === "agent-mcp" ? { resource: "agent-mcp" } : {}) } as View });
     } catch {
       setPhase({ kind: "invalid", description: failureSentence(null, 503), back: null });
     }
@@ -236,7 +238,7 @@ export default function OAuthAuthorizePage() {
               <ul className="auth-facts">
                 <li><b>What it sees.</b> {AGENT_PROPOSAL_CONSENT.sees(view.client.name)}</li>
                 <li><b>Suggestions only.</b> {AGENT_PROPOSAL_CONSENT.cannotChange} {AGENT_PROPOSAL_CONSENT.cannotReach}</li>
-                <li><b>One workspace.</b> The token is bound to this workspace and expires after 15 minutes. Disconnect it under Workspace › Developers › Agent access.</li>
+                <li><b>One workspace.</b> {view.lifetime}</li>
                 <li><b>Name not verified.</b> The client chose its own name. Check the address above before you allow it.</li>
                 <li><b>Scopes.</b> {allowPropose && view.scopes.includes("agent:propose") ? "agent:read, agent:propose" : "agent:read"}</li>
               </ul>

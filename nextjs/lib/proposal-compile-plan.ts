@@ -1,7 +1,9 @@
 import { createHash } from "node:crypto";
+import { POST as postCancelJob } from "@/app/api/compile-jobs/[jobId]/cancel/route";
 import { POST as postCompileJob } from "@/app/api/compile-jobs/route";
+import { ACTING_WORKSPACE_COOKIE, readActingWorkspaceCookie } from "./acting-workspace";
 import { canonicalJson } from "./change-notify";
-import type { Failure, ProposalExecutor } from "./change-proposals";
+import type { Failure, ProposalExecutor, ProposalRow } from "./change-proposals";
 import { compileIdempotencyKey } from "./compile-job-store";
 import { COMPILE_MAX_DOCUMENTS } from "./compile-limits";
 import { assertFoundationIntakeCompileSet } from "./compute-reservation";
@@ -51,10 +53,22 @@ export const READ_FAILED: Failure = Object.assign(failure("PROPOSAL_TARGET_NOT_F
 export const decidingRead = (agent: boolean) => async <T>(read: () => Promise<T>): Promise<T | null> => {
   try { return await read(); } catch (error) { if (agent) return null; throw error; }
 };
+/**
+ * The effect cannot be reversed any more (or never could): what an Undo answers for a type that is reversible only while
+ * something still holds. A response contract, not an error to retry: 409, nothing recorded, the row stays `executed`.
+ */
+export const UNDO_IRREVERSIBLE: Failure = failure("PROPOSAL_UNDO_IRREVERSIBLE", 409);
 const isObject = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 const sameKeys = (value: Record<string, unknown>, keys: readonly string[]) => Object.keys(value).sort().join(",") === [...keys].sort().join(",");
 const credits = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 const sha256 = (value: unknown) => `sha256:${createHash("sha256").update(canonicalJson(value)).digest("hex")}`;
+
+/** The `result` of the stored execution receipt of an `executed` row, or null: what an Undo reads to find its effect. */
+export function executedResultOf(row: ProposalRow): Record<string, unknown> | null {
+  const receipt = row.receipt;
+  const result = isObject(receipt) && isObject(receipt.result) ? receipt.result : null;
+  return result && result.ok === true ? result : null;
+}
 
 /** The set as the compile route will receive it: what the 4,096-byte bound is measured on. */
 const bodyOf = (documentIds: readonly string[]) => JSON.stringify({ documentIds });
@@ -171,11 +185,23 @@ const bindingOf = async (documentIds: readonly string[], versions: ReadonlyMap<s
 // Execution: the existing web compile, in process, as the confirming person.
 // ---------------------------------------------------------------------------------------------------------
 
-async function runCompile(request: Request, input: CompilePlanInput) {
+/**
+ * The headers an in-process call to the compile routes carries: the confirming person's credential only (the proposer never reaches the compile),
+ * and the acting-workspace choice (`tavonel_ws`) when it is a well-formed one. Without it a person acting in a SHARED workspace would be resolved to
+ * their own workspace by the compile routes (a 404 for a job that lives in the shared one, or a job enqueued in the wrong workspace). The cookie
+ * is re-validated by the route as for any request; no other cookie is forwarded.
+ */
+export function forwardedHeaders(request: Request): Headers {
   const headers = new Headers({ "content-type": "application/json" });
-  // The confirming person's credential only; the proposer never reaches the compile.
   const authorization = request.headers.get("authorization");
   if (authorization !== null) headers.set("authorization", authorization);
+  const workspace = readActingWorkspaceCookie(request);
+  if (workspace !== null) headers.set("cookie", `${ACTING_WORKSPACE_COOKIE}=${workspace}`);
+  return headers;
+}
+
+async function runCompile(request: Request, input: CompilePlanInput) {
+  const headers = forwardedHeaders(request);
   const response = await postCompileJob(new Request(new URL("/api/compile-jobs", request.url), {
     method: "POST", headers, body: bodyOf(input.documentIds),
   }));
@@ -192,6 +218,24 @@ async function runCompile(request: Request, input: CompilePlanInput) {
     return { ok: true as const, corpusId: body.corpusId, incompleteReason: body.incompleteReason };
   }
   return failure("PROPOSAL_EXECUTOR_RESPONSE_INVALID", 502);
+}
+
+/*
+  Undo of a compile = cancel the one job it enqueued, through the existing cancel route as the confirming person.
+  Cancellation is a state the worker meets at its next checkpoint (that route's own contract), so it is reversible only
+  while the job has not settled. A settled job, a corpus compile (several jobs, no corpus-level cancel) and a receipt
+  that names no job are UNDO_IRREVERSIBLE. Not claimed: that page credits are refunded; the receipt says "cancelled".
+*/
+async function cancelCompile(request: Request, row: ProposalRow) {
+  const jobId = executedResultOf(row)?.jobId;
+  if (typeof jobId !== "string" || !JOB_ID.test(jobId)) return UNDO_IRREVERSIBLE;
+  const headers = forwardedHeaders(request);
+  const response = await postCancelJob(new Request(new URL(`/api/compile-jobs/${jobId}/cancel`, request.url), { method: "POST", headers }),
+    { params: Promise.resolve({ jobId }) });
+  const body = await response.json().catch(() => null) as Record<string, unknown> | null;
+  if (response.status === 409 && body?.code === "COMPILE_JOB_ALREADY_SETTLED") return UNDO_IRREVERSIBLE;
+  if (response.status !== 200) return failure(typeof body?.code === "string" ? body.code : "PROPOSAL_EXECUTOR_FAILED", response.status >= 400 ? response.status : 502);
+  return body?.code === "OK" && body.cancelled === true ? { ok: true as const, jobId } : UNDO_IRREVERSIBLE;
 }
 
 /**
@@ -286,6 +330,7 @@ export const compilePlanExecutor: ProposalExecutor<CompilePlanInput> = failClose
     return null;
   },
   run: ({ request, input }) => runCompile(request, input),
+  undo: ({ request, row }) => cancelCompile(request, row),
   resultRef: (result) => typeof result.jobId === "string"
     ? { jobId: result.jobId }
     : { corpusId: result.corpusId, incompleteReason: result.incompleteReason },
