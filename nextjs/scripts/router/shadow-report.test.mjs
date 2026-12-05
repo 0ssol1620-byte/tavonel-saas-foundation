@@ -1,121 +1,59 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import {
-  buildShadowReport,
-  renderShadowReportMarkdown,
-  SHADOW_REPORT_SCHEMA,
-} from "./shadow-report.mjs";
+import { parseShadowReportArgs, readShadowTraces, renderShadowReport } from "./shadow-report.mjs";
 
-const NOW = new Date("2026-09-21T12:00:00.000Z");
-const SINCE = new Date("2026-09-20T12:00:00.000Z");
-const POLICY = "fe95f7ce-c997-4dd7-8dc9-771982d292ce";
-const CONTROL = `sha256:${"c".repeat(64)}`;
-const CHALLENGER = `sha256:${"d".repeat(64)}`;
+/* WO-RTR-GAPS-1: the operator CLI half of the RTR-4 report (the aggregation is tested in lib/router-shadow-report.test.ts). */
 
-function decision(id, at, overrides = {}) {
-  return {
-    attempt_id: id, admitted_at: at, endpoint: "search", attempted_role: "embedder",
-    control_id: CONTROL, chosen_id: CONTROL, shadow_id: CHALLENGER, policy_id: POLICY,
-    ...overrides,
-  };
-}
+const NOW = new Date("2026-11-27T12:00:00.000Z");
+const SINCE = new Date(0);
+const row = (index) => ({ run_kind: "compile_job", run_ref: `cjob-${"1".repeat(32)}`, document_id: "0c0c0c0c-0000-4000-8000-00000000000a",
+  version_key: "a".repeat(64), page_index0: index, page_class: "native_text", incumbent_route: "native_text", evidence_row_id: "RT-1",
+  candidate_route: "native_text", agrees_with_incumbent: true, cost_usd: null, cost_reason: "COST_UNMEASURED", outcome_class: "ok",
+  reason_code: null, table_sha256: `sha256:${"b".repeat(64)}`, trace_version: 2, pre_page_count: 3, pre_source_bytes: 3000,
+  run_outcome_class: "ok", run_reason_code: null, created_at: "2026-11-27T10:00:00.000Z" });
 
-function fixtures(overrides = {}) {
-  return {
-    heads: [{
-      policy_id: POLICY, state: "shadow", rollout_revision: 1, policy_revision: 1,
-      scope_digest: `sha256:${"a".repeat(64)}`,
-      valid_from: "2026-09-20T00:00:00.000Z", valid_until: "2026-10-20T00:00:00.000Z",
-    }],
-    policies: [{ policy_id: POLICY, policy_revision: 1, candidate_basis_points: 0 }],
-    receipts: [{
-      receipt_id: "972319cd-36aa-4ebc-8cce-1386c91e5b8b",
-      evidence_digest: `sha256:${"b".repeat(64)}`,
-      measured_at: "2026-09-20T00:00:00.000Z",
-      receipt: { stage: "shadow_entry", measurement: "none" },
-    }],
-    events: [{
-      policy_id: POLICY, from_state: "none", to_state: "shadow", rollout_revision: 1,
-      receipt_digest: `sha256:${"e".repeat(64)}`, recorded_at: "2026-09-20T00:00:01.000Z",
-    }],
-    assignments: [
-      { assignment_id: "1", policy_id: POLICY, variant: "control", assigned_at: "2026-09-20T13:00:00.000Z" },
-      { assignment_id: "2", policy_id: POLICY, variant: "control", assigned_at: "2026-09-21T11:00:00.000Z" },
-      { assignment_id: "3", policy_id: POLICY, variant: "control", assigned_at: "2026-09-19T11:00:00.000Z" },
-    ],
-    decisions: [
-      decision("a1", "2026-09-21T10:00:00.000Z"),
-      decision("a2", "2026-09-21T10:05:00.000Z", { shadow_id: null }),
-      decision("a3", "2026-09-19T10:00:00.000Z"),
-    ],
-    outcomes: [
-      { attempt_id: "a1", outcome: "succeeded", failure_class: "none", completed_at: "2026-09-21T10:00:01.000Z" },
-      { attempt_id: "a2", outcome: "failed", failure_class: "provider_unavailable", completed_at: "2026-09-21T10:05:01.000Z" },
-    ],
-    ...overrides,
-  };
-}
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
-function report(overrides = {}) {
-  return buildShadowReport({ ...fixtures(overrides), now: NOW, since: SINCE, hours: 24 });
-}
+describe("the CLI half", () => {
+  const CONFIG = { url: "https://db.example", serviceRoleKey: "k".repeat(40) };
 
-describe("router shadow evidence report", () => {
-  it("counts rollout state, assignments and attempts inside the window only", () => {
-    const value = report();
-    expect(value.schemaVersion).toBe(SHADOW_REPORT_SCHEMA);
-    expect(value.rollout.headsByState).toEqual({ shadow: 1 });
-    expect(value.assignments).toMatchObject({
-      total: 3, inWindow: 2, byVariantInWindow: { control: 2 },
-    });
-    expect(value.attempts).toMatchObject({
-      inWindow: 2, executedControl: 2, withShadowProposal: 1, succeeded: 1,
-    });
+  it("reads through the RPC with the window and the bound, and says when the read was cut", async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify([row(0), row(1), row(2)]), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const read = await readShadowTraces(CONFIG, SINCE, 2);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://db.example/rest/v1/rpc/read_router_shadow_traces");
+    expect(JSON.parse(init.body)).toEqual({ p_since: "1970-01-01T00:00:00.000Z", p_limit: 2 });
+    expect(read.rows).toHaveLength(2);
+    expect(read.truncated).toBe(true);
   });
 
-  it("carries a denominator with every rate and refuses a rate over zero rows", () => {
-    expect(report().attempts).toMatchObject({
-      shadowProposalRate: 0.5, successRate: 0.5, executedControlRate: 1,
-    });
-    const empty = report({ decisions: [], outcomes: [] }).attempts;
-    expect(empty).toMatchObject({
-      inWindow: 0, shadowProposalRate: null, successRate: null, executedControlRate: null,
-    });
+  it("a store error fails the report and echoes no body", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ message: "secret detail" }), { status: 500 })));
+    await expect(readShadowTraces(CONFIG, SINCE)).rejects.toThrow(/^read_router_shadow_traces -> HTTP 500$/);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
+    await expect(readShadowTraces(CONFIG, SINCE)).rejects.toThrow("not a row list");
   });
 
-  it("names an attempt with no outcome row rather than counting it as a success", () => {
-    expect(report({ outcomes: [] }).attempts.failureClasses).toEqual({ no_outcome_row: 2 });
+  it("parses the window and the output", () => {
+    expect(parseShadowReportArgs([], NOW)).toEqual({ since: new Date(0), output: "json" });
+    expect(parseShadowReportArgs(["--hours", "24", "--markdown"], NOW)).toEqual({ since: new Date("2026-11-26T12:00:00.000Z"), output: "markdown" });
+    expect(parseShadowReportArgs(["--public"], NOW).output).toBe("public");
+    expect(() => parseShadowReportArgs(["--hours", "-1"], NOW)).toThrow("--hours");
   });
+});
 
-  it("blocks canary while the only evidence is the shadow-entry receipt", () => {
-    const readiness = report().canaryReadiness;
-    expect(readiness.ready).toBe(false);
-    expect(readiness.blockers.join(" ")).toMatch(/shadow-entry receipt, which measures nothing/);
-    expect(readiness.controlPlanePreconditions.join(" ")).toMatch(/p_expected_state='shadow'/);
-  });
-
-  it("blocks canary when shadow never produced a proposal or a rollout head", () => {
-    expect(report({ decisions: [] }).canaryReadiness.blockers.join(" "))
-      .toMatch(/no model attempt decision was admitted/);
-    expect(report({ heads: [] }).canaryReadiness.blockers.join(" "))
-      .toMatch(/no rollout head is in state shadow/);
-  });
-
-  it("clears every control-plane blocker once measured evidence and traffic exist", () => {
-    const measured = report({
-      receipts: [{
-        receipt_id: "r2", evidence_digest: `sha256:${"f".repeat(64)}`,
-        measured_at: "2026-09-21T09:00:00.000Z",
-        receipt: { stage: "shadow_comparison", thresholdResults: { availability: "passed" } },
-      }],
-    }).canaryReadiness;
-    expect(measured).toMatchObject({ ready: true, blockers: [] });
-  });
-
-  it("renders markdown that states the challenger was never dispatched", () => {
-    const markdown = renderShadowReportMarkdown(report());
-    expect(markdown).toMatch(/carried a shadow proposal: 1 \/ 2/);
-    expect(markdown).toMatch(/never dispatched/);
-    expect(markdown).toMatch(/BLOCKED:/);
+describe("output", () => {
+  it("--public prints the public summary type only; the default is the internal report", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify([row(0), row(1)]), { status: 200 })));
+    const read = await readShadowTraces({ url: "https://db.example", serviceRoleKey: "k".repeat(40) }, SINCE);
+    const { buildRouterShadowReport } = await import("../../lib/router-shadow-report.ts");
+    const report = buildRouterShadowReport({ ...read, since: SINCE, now: NOW });
+    const publicText = renderShadowReport(report, "public").replace(/"schemaVersion": "[^"]*"/, "");
+    expect(JSON.parse(renderShadowReport(report, "public"))).toMatchObject({ tracedCompiles: 1, tracedPages: 2, authority: "none" });
+    expect(publicText).not.toMatch(/native_text|RT-\d|sha256|cost|candidate|route|class|reason|pre_/i);
+    expect(JSON.parse(renderShadowReport(report, "json")).candidatePath.byCandidateRoute).toEqual({ native_text: 2 });
   });
 });

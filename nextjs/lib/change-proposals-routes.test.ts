@@ -112,10 +112,23 @@ const rpc = (name: string, body: Record<string, unknown>): RpcAnswer => {
   return { status: 404, body: { message: "unknown rpc" } };
 };
 let storeDown = false;
+/** The audit ledger (foundation_developer_audit_events) as 20261130010000 holds it: once per (workspace, action, target) for the agent actions. */
+let auditRows: Array<Record<string, unknown>> = [];
+let auditDown = false;
+function auditAnswer(raw: string): Response {
+  if (auditDown) return new Response(JSON.stringify({ message: "ledger down" }), { status: 503 });
+  const row = JSON.parse(raw) as Record<string, unknown>;
+  if (auditRows.some((seen) => seen.workspace_key === row.workspace_key && seen.action === row.action && seen.target_id === row.target_id)) {
+    return new Response(JSON.stringify({ code: "23505" }), { status: 409 });
+  }
+  auditRows.push(row);
+  return new Response(null, { status: 201 });
+}
 vi.mock("@/lib/supabase-admin", () => ({
   readSupabaseAdminConfig: () => ({}),
   supabaseAdminRequest: async (_config: unknown, path: string, init: { body: string }) => {
     if (storeDown) throw new Error("network down");
+    if (path === "/rest/v1/foundation_developer_audit_events") return auditAnswer(init.body);
     const answer = rpc(path.replace("/rest/v1/rpc/", ""), JSON.parse(init.body) as Record<string, unknown>);
     return new Response(JSON.stringify(answer.body), { status: answer.status });
   },
@@ -245,6 +258,8 @@ beforeEach(() => {
   failCreateAfter = null;
   recordDown = false;
   storeDown = false;
+  auditRows = [];
+  auditDown = false;
   delete registry.compile_plan;
   vi.useRealTimers();
   requireFoundationSession.mockResolvedValue(session);
@@ -1331,5 +1346,94 @@ describe("WO-AN-10: the audit people see", () => {
       expect([query, answer.status]).toEqual([query, 400]);
     }
     expect(calls).not.toContain("list_world_change_proposals_page");
+  });
+});
+
+/*
+  WO-AGENT-OAUTH-2 B2: a person's decision on an AGENT-origin proposal is a durable audit row (lib/agent-audit.ts,
+  migration 20261130010000). Confirm is written before the effect and is fail-closed; reject and undo are never blocked by it.
+*/
+describe("WO-AGENT-OAUTH-2 B2: agent-origin decisions leave a durable audit row", () => {
+  const ledger = () => auditRows.map((row) => [row.action, row.target_id, row.actor_user_id]);
+
+  it("confirm writes agent_proposal_confirmed before the effect runs, naming the proposal and the person, no preview, no secret", async () => {
+    agentOn();
+    const id = await agentRow();
+    let ledgerAtExecution: unknown[] = [];
+    decideLibraryLabel.mockImplementationOnce(async () => { ledgerAtExecution = ledger(); return { ok: true, replayed: false }; });
+    expect((await confirm(id)).status).toBe(200);
+    expect(ledgerAtExecution).toEqual([["agent_proposal_confirmed", id, USER]]);
+    expect(auditRows[0]).toMatchObject({ workspace_key: WS, action: "agent_proposal_confirmed", actor_key_id: null,
+      details: { actionType: "library_label", grantId: GRANT, collectionId: COLLECTION } });
+    const text = JSON.stringify(auditRows);
+    for (const secret of [DIGEST, digestOf(id), "pricing", rows[0]!.idempotency_key as string, "owner@example.com"]) expect(text).not.toContain(secret);
+  });
+
+  it("a ledger that cannot record the confirmation: 503 PROPOSAL_AUDIT_NOT_RECORDED, no effect, the row stays confirmed; a retry resumes it once the ledger answers", async () => {
+    agentOn();
+    const id = await agentRow();
+    auditDown = true;
+    const refused = await confirm(id);
+    expect([refused.status, await refused.json()]).toEqual([503, { code: "PROPOSAL_AUDIT_NOT_RECORDED" }]);
+    expect(decideLibraryLabel).not.toHaveBeenCalled();
+    expect(stateOf(id)).toBe("confirmed");
+    auditDown = false;
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + PROPOSAL_RESUME_AFTER_MS + 1_000);
+    expect((await confirm(id)).status).toBe(200);
+    expect(stateOf(id)).toBe("executed");
+    expect(decideLibraryLabel).toHaveBeenCalledTimes(1);
+    expect(ledger()).toEqual([["agent_proposal_confirmed", id, USER]]);
+  });
+
+  it("a resume of a confirmed row finds its row already there (23505 is recorded, not a failure): one row, one effect", async () => {
+    agentOn();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-16T12:00:00.000Z"));
+    const id = await agentRow();
+    recordDown = true;
+    expect((await confirm(id)).status).toBe(503);
+    recordDown = false;
+    expect(stateOf(id)).toBe("confirmed");
+    expect(auditRows).toHaveLength(1);
+    vi.setSystemTime(Date.now() + PROPOSAL_RESUME_AFTER_MS);
+    const resumed = await decide(id, { collectionId: COLLECTION, decision: "confirm" });
+    expect(resumed.status).toBe(200);
+    expect(stateOf(id)).toBe("executed");
+    expect(auditRows).toHaveLength(1);
+  });
+
+  it("reject writes agent_proposal_rejected; a ledger that is down never blocks the rejection", async () => {
+    const first = await agentRow();
+    expect((await decide(first, { collectionId: COLLECTION, decision: "reject" })).status).toBe(200);
+    expect(ledger()).toEqual([["agent_proposal_rejected", first, USER]]);
+    const second = (await agentLabel(GRANT, "client-key-0002", { labelKey: "terms" })) as { ok: true; row: { proposal_id: string } };
+    auditDown = true;
+    expect((await decide(second.row.proposal_id, { collectionId: COLLECTION, decision: "reject" })).status).toBe(200);
+    expect(stateOf(second.row.proposal_id)).toBe("rejected");
+  });
+
+  it("undo of an executed agent row writes agent_proposal_undone after the undone state is recorded; a down ledger never blocks it", async () => {
+    agentOn();
+    const id = await agentRow();
+    expect((await confirm(id)).status).toBe(200);
+    auditDown = true;
+    expect((await undoIt(id)).status).toBe(200);
+    expect(stateOf(id)).toBe("undone");
+    expect(ledger()).toEqual([["agent_proposal_confirmed", id, USER]]);
+    auditDown = false;
+    const other = await agentRow(GRANT_2);
+    expect((await confirm(other)).status).toBe(200);
+    expect((await undoIt(other)).status).toBe(200);
+    expect(ledger().map((row) => row[0])).toEqual(["agent_proposal_confirmed", "agent_proposal_confirmed", "agent_proposal_undone"]);
+  });
+
+  it("a person's own proposal is not the agent's surface: no audit row for confirm, reject or undo", async () => {
+    const id = await idOf(await create(proposalBody()));
+    expect((await confirm(id)).status).toBe(200);
+    expect((await undoIt(id)).status).toBe(200);
+    const second = await idOf(await create(proposalBody(topic), "proposal-key-0002"));
+    expect((await decide(second, { collectionId: COLLECTION, decision: "reject" })).status).toBe(200);
+    expect(auditRows).toHaveLength(0);
   });
 });

@@ -78,6 +78,8 @@ function compileFixture(options = {}) {
     "./library-shadow": { organizeLibraryAtIntake: async () => undefined },
     // Router shadow (RTR-2) as it behaves with TAVONEL_ROUTER_SHADOW_ENABLED unset: the hook records nothing.
     "./router-shadow-store": { recordRouterShadowTrace: async () => undefined, routerShadowRun: () => null },
+    // Pre-read features the compile hook attaches to each listed document (shadow only; the store above is mocked).
+    "./router-candidate-policies": { preReadFeatures: () => ({}) },
   };
   return { ...load("lib/collection-compile-run.ts", mocks), audit, activity };
 }
