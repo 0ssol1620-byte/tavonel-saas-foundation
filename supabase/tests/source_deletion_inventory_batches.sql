@@ -10,7 +10,7 @@
 -- Runs inside one rolled-back transaction, so the suite passes unchanged when it is run again after
 -- the repair migrations are replayed (nothing it creates survives either pass).
 begin;
-select plan(53);
+select plan(57);
 
 insert into auth.users (
   instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -588,9 +588,25 @@ select is(
   'the exhausted deletion has no attestation'
 );
 
+-- An exhausted deletion is terminal: the candidate read no longer offers it, so the worker's
+-- rotation does not return to it and append a failure row with no state change.
+select isnt(
+  public.source_deletion_inventory_candidate() ->> 'deletionId',
+  (select deletion_id from public.source_deletion_tombstones where workspace_key = 'pilot-bat3'),
+  'an exhausted deletion is not offered as a candidate again'
+);
+
 -- =============================================================================================
 -- pilot-bat4: a structural refusal ends the scan at once, with its cause
 -- =============================================================================================
+
+-- bat1 is attested, bat2 waits on an open publication and bat3 is exhausted: bat4 is the only
+-- candidate until its scan is ended, so the exclusion below is not a vacuous null.
+select is(
+  public.source_deletion_inventory_candidate() ->> 'deletionId',
+  (select deletion_id from public.source_deletion_tombstones where workspace_key = 'pilot-bat4'),
+  'a deletion whose scan has not ended is still offered as a candidate'
+);
 
 select is(
   public.restart_source_deletion_inventory(
@@ -625,6 +641,35 @@ select throws_ok(
        '{"scan":0,"after":"x"}'::jsonb) $$,
   'SOURCE_DELETION_INVENTORY_GENERATION_STALE',
   'nothing is recorded for it afterwards'
+);
+
+-- Ended by a structural refusal, bat4 is excluded too, and with nothing else to offer the read is null.
+select is(
+  public.source_deletion_inventory_candidate(),
+  null::jsonb,
+  'a deletion ended by a structural refusal is not offered either'
+);
+
+-- Repeated sweeps of terminal deletions change nothing: state change or nothing. Every worker
+-- rotation is a candidate read, a progress read, and (from a stale worker) a restart call.
+create temp table li3_rows_before as
+select (select pg_catalog.count(*) from public.source_deletion_worker_failures) as failures,
+       (select pg_catalog.count(*) from public.source_deletion_inventory_scans) as scans,
+       (select pg_catalog.count(*) from public.source_deletion_inventory_batches) as batches;
+
+select public.source_deletion_inventory_candidate(),
+       public.source_deletion_inventory_progress(d.deletion_id),
+       public.restart_source_deletion_inventory(d.deletion_id, 5, 'SOURCE_INVENTORY_RESCAN_EXHAUSTED')
+  from public.source_deletion_tombstones d, generate_series(1, 5) as sweep
+ where d.workspace_key in ('pilot-bat3', 'pilot-bat4');
+
+select is(
+  (select row(
+     (select pg_catalog.count(*) from public.source_deletion_worker_failures),
+     (select pg_catalog.count(*) from public.source_deletion_inventory_scans),
+     (select pg_catalog.count(*) from public.source_deletion_inventory_batches))::text),
+  (select row(b.failures, b.scans, b.batches)::text from li3_rows_before b),
+  'ten repeated sweeps of two exhausted deletions add no failure, scan or batch row'
 );
 
 select * from finish();

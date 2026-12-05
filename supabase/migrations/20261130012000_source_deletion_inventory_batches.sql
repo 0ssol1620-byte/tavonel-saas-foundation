@@ -7,7 +7,8 @@
 -- Customers' ability to delete is a stop-the-line surface; this removes the count cap without
 -- removing any check.
 --
--- Expand-only. Nothing existing is altered or replaced:
+-- Expand-only, with one deliberate exception (source_deletion_inventory_candidate, below, gains an
+-- exclusion for a deletion whose scan was ended). Nothing else existing is altered or replaced:
 --   * attest_source_deletion_inventory, claim_source_deletion_sweep, the per-object purge, its
 --     receipts, the derived closure and customer_source_deletion_status are untouched. A source
 --     that fits one attestation still takes exactly that path and keeps its v1 manifest.
@@ -85,6 +86,79 @@ revoke all on public.source_deletion_inventory_scans, public.source_deletion_inv
 grant select on public.source_deletion_inventory_scans, public.source_deletion_inventory_batches,
   public.source_deletion_inventory_batch_objects
   to service_role;
+
+-- ---------------------------------------------------------------------------------------------
+-- The candidate read: 20260930013000's body plus one exclusion, the exhausted marker. Create or
+-- replace, so applying this file's function part twice changes nothing; the grants are those the
+-- function already has (service_role only) and are restated below.
+-- ---------------------------------------------------------------------------------------------
+
+create or replace function public.source_deletion_inventory_candidate()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_tombstone public.source_deletion_tombstones%rowtype;
+  v_document_ids uuid[];
+  v_document_keys text[];
+begin
+  for v_tombstone in
+    select t.*
+      from public.source_deletion_tombstones t
+     where t.eligible_at <= pg_catalog.clock_timestamp()
+       and public.source_legal_hold_state(t.workspace_key) = 'inactive'
+       and not exists (
+         select 1 from public.source_deletion_inventory_attestations a
+          where a.deletion_id = t.deletion_id
+       )
+       -- A deletion whose scan was ended (the generation-5 marker: too large, out of scope, or five
+       -- refused seals) is terminal: nothing the worker can do changes it, so it is not offered
+       -- again. Without this it stayed first-in-rotation forever and every pass appended a failure row
+       -- with no state change. The owner still sees needs_operator (source_deletion_inventory_state).
+       and not exists (
+         select 1 from public.source_deletion_inventory_scans x
+          where x.deletion_id = t.deletion_id and x.exhausted
+       )
+     order by (select pg_catalog.max(f.recorded_at) from public.source_deletion_worker_failures f
+                where f.deletion_id = t.deletion_id and f.stage = 'inventory') nulls first,
+              t.requested_at, t.deletion_id
+  loop
+    v_document_ids := public.source_deletion_document_ids(v_tombstone.deletion_id);
+    v_document_keys := array(select d::text from pg_catalog.unnest(v_document_ids) d);
+
+    continue when exists (
+      select 1 from public.foundation_compute_reservations r
+       where r.workspace_key = v_tombstone.workspace_key
+         and r.document_id = any(v_document_ids)
+         and r.state::text in ('reserved', 'dispatched')
+    ) or exists (
+      select 1 from public.foundation_compile_jobs j
+       where j.workspace_key = v_tombstone.workspace_key
+         and j.document_ids && v_document_keys
+         and j.state::text not in ('review_required', 'ready', 'failed', 'cancelled')
+    ) or exists (
+      select 1 from public.foundation_jobs j
+       where j.workspace_key = v_tombstone.workspace_key
+         and j.job_type::text = 'source_import'
+         and j.state::text in ('queued', 'leased')
+    ) or public.source_deletion_publication_open(v_tombstone.workspace_key, v_document_ids);
+
+    return pg_catalog.jsonb_build_object(
+      'deletionId', v_tombstone.deletion_id,
+      'workspaceKey', v_tombstone.workspace_key,
+      'sourceId', v_tombstone.source_id,
+      'documentIds', pg_catalog.to_jsonb(v_document_ids),
+      'worldObjectKeys', pg_catalog.to_jsonb(array(
+        select w.object_key from public.source_deletion_affected_worlds(v_tombstone.deletion_id) w
+         order by w.object_key limit 65))
+    );
+  end loop;
+  return null;
+end;
+$$;
 
 -- ---------------------------------------------------------------------------------------------
 -- The gate every batch and the finalize pass through: the checks the current
@@ -654,6 +728,8 @@ begin
 end;
 $$;
 
+revoke all on function public.source_deletion_inventory_candidate() from public, anon, authenticated;
+grant execute on function public.source_deletion_inventory_candidate() to service_role;
 revoke all on function public.source_deletion_inventory_batch_gate(text),
   public.source_deletion_inventory_progress(text),
   public.record_source_deletion_inventory_batch(text, integer, integer, jsonb, text, text, text, jsonb),

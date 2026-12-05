@@ -128,8 +128,10 @@ const sql = readFileSync("../supabase/migrations/20261130012000_source_deletion_
   .replace(/\r\n/g, "\n").replace(/^\s*--.*$/gm, "");
 
 describe("batched inventory migration (WO-LI-3)", () => {
-  it("is expand-only: it replaces and alters nothing that already exists", () => {
-    expect(sql).not.toMatch(/create or replace/i);
+  it("is expand-only: it replaces and alters nothing that already exists, but the candidate read", () => {
+    // The one deliberate replacement: the candidate read gains the exhausted-scan exclusion.
+    expect(sql.match(/create or replace/gi)).toHaveLength(1);
+    expect(sql).toMatch(/create or replace function public\.source_deletion_inventory_candidate\(\)/);
     expect(sql).not.toMatch(/\balter table\b[^;]*source_deletion_(tombstones|objects|receipts|inventory_attestations|worker_failures)/i);
     expect(sql).not.toMatch(/\bdrop (function|table|trigger|constraint)\b/i);
     expect(sql).not.toMatch(/claim_source_deletion_sweep|finalize_source_deletion_object|begin_source_deletion_object/);
@@ -138,7 +140,9 @@ describe("batched inventory migration (WO-LI-3)", () => {
   it("writes only through service-role-only security-definer functions", () => {
     expect(sql).toMatch(/revoke all on public\.source_deletion_inventory_scans,\s+public\.source_deletion_inventory_batches,\s+public\.source_deletion_inventory_batch_objects\s+from public, anon, authenticated, service_role/);
     expect(sql).toMatch(/grant select on public\.source_deletion_inventory_scans,\s+public\.source_deletion_inventory_batches,\s+public\.source_deletion_inventory_batch_objects\s+to service_role/);
-    expect(sql.match(/security definer\s+set search_path = ''/g)?.length).toBe(6);
+    expect(sql.match(/security definer\s+set search_path = ''/g)?.length).toBe(7);
+    // The candidate read keeps its service-role-only grants, restated in this file.
+    expect(sql).toMatch(/revoke all on function public\.source_deletion_inventory_candidate\(\) from public, anon, authenticated;\ngrant execute on function public\.source_deletion_inventory_candidate\(\) to service_role;/);
     expect(sql).toMatch(/revoke all on function public\.source_deletion_inventory_batch_gate\(text\)/);
     expect(sql).toMatch(/grant execute on function[^;]+to service_role/);
     expect(sql).not.toMatch(/grant execute on function public\.source_deletion_inventory_batch_gate/);
@@ -173,6 +177,21 @@ describe("batched inventory migration (WO-LI-3)", () => {
     const gate = sql.match(/create function public\.source_deletion_inventory_batch_gate[\s\S]+?\n\$\$;/)![0];
     expect(predicate).toContain("source_deletion_publication_open(v_tombstone.workspace_key, v_document_ids)");
     expect(flat(gate)).toContain(flat(predicate));
+  });
+
+  it("offers every deletion the previous candidate read did, except one whose scan was ended", () => {
+    const body = (text: string) => text.replace(/\r\n/g, "\n").replace(/^\s*--.*$/gm, "")
+      .match(/create or replace function public\.source_deletion_inventory_candidate\(\)[\s\S]+?\n\$\$;/)![0];
+    const previous = body(readFileSync("../supabase/migrations/20260930013000_compile_artifact_provenance.sql", "utf8"));
+    const current = body(sql);
+    const exclusion = `       and not exists (
+         select 1 from public.source_deletion_inventory_scans x
+          where x.deletion_id = t.deletion_id and x.exhausted
+       )
+`;
+    expect(current).toContain(exclusion);
+    // Nothing else moved: with the exclusion taken out it is the previous body, byte for byte.
+    expect(current.replace(exclusion, "").replace(/\n+/g, "\n")).toBe(previous.replace(/\n+/g, "\n"));
   });
 
   it("restarts under a new generation, bounded, without deleting what was recorded", () => {
