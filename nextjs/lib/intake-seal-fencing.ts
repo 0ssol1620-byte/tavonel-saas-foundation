@@ -1,3 +1,4 @@
+import { PROCESSING_CEILING } from "../../shared/intakeCeiling";
 import { DOCUMENT_ID_PATTERN, WORKSPACE_ID_PATTERN } from "./immutable-keys";
 
 export type FoundationSealClaim = {
@@ -46,7 +47,7 @@ export function validateFoundationTriageSealClaim(value: {
     || typeof claim.declaredMimeType !== "string"
     || !/^[A-Za-z0-9][A-Za-z0-9!#&^_.+-]{0,78}\/[A-Za-z0-9][A-Za-z0-9!#&^_.+-]{0,78}$/.test(claim.declaredMimeType)
     || !Number.isSafeInteger(claim.requestedBytes) || (claim.requestedBytes ?? 0) < 1
-    || (claim.requestedBytes ?? 0) > 5 * 1024 * 1024
+    || (claim.requestedBytes ?? 0) > PROCESSING_CEILING.maxSourceBytes
     || Date.parse(claim.sealLeaseUntil) <= (value.now ?? Date.now())) return null;
   return claim as FoundationSealClaim;
 }

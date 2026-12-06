@@ -1,4 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { PROCESSING_CEILING } from "../../shared/intakeCeiling";
 import { failureClasses } from "../../shared/uskcEnums";
 import { isKeyInsideWorkspacePrefix, PROBE_WORKSPACE_PATTERN, WORKSPACE_ID_PATTERN } from "./immutable-keys";
 
@@ -266,8 +267,14 @@ async function signedS3Request(
   }
 }
 
-/** Direct uploads use a different prefix from the server-sealed source key. */
-export const FOUNDATION_TRIAGE_MAX_SOURCE_BYTES = 5 * 1024 * 1024;
+/**
+ * Direct uploads use a different prefix from the server-sealed source key. The cap is the intake
+ * ceiling, not a number of its own: a triage cap below it is the accepted-then-refused failure
+ * intakeCeiling.ts exists to prevent. Triage reads the object through a function, so enabling it
+ * at a ceiling above 5 MiB first needs that function's memory measured
+ * (docs/runbooks/CEILING_STAGE_1B_MEASUREMENT.md).
+ */
+export const FOUNDATION_TRIAGE_MAX_SOURCE_BYTES = PROCESSING_CEILING.maxSourceBytes;
 const TRIAGE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const TRIAGE_MIME = /^[A-Za-z0-9][A-Za-z0-9!#&^_.+-]{0,78}\/[A-Za-z0-9][A-Za-z0-9!#&^_.+-]{0,78}$/;
 
@@ -332,7 +339,7 @@ async function readBoundedQuarantineObject(
   };
 }
 
-/** Read the mutable upload once, cap it at the processor's 5 MiB ceiling, and hash those bytes. */
+/** Read the mutable upload once, cap it at the processor ceiling (stage 0: 5 MiB), and hash those bytes. */
 export async function readFoundationTriageStagingObject(
   env: R2SignerEnv,
   input: { workspaceKey: string; stageId: string; expectedBytes: number; mimeType: string },
@@ -500,7 +507,7 @@ export async function readFoundationQuarantineRange(
  * The first bytes of a quarantine object, and nothing else (blueprint §36, S-66).
  *
  * `readFoundationQuarantineObject` was removed from this file for a good reason -- it pulled a
- * whole customer source back through the application server behind a 5 MiB cap, which refused
+ * whole customer source back through the application server behind the active ceiling (stage 0: 5 MiB), which refused
  * every trial upload between 5 and 50 MiB. That reason does not apply to 512 bytes, and the
  * signature check §36 asks for cannot be done without them: a file's declared type is the
  * client's claim, and Content-Type on the stored object is the same claim echoed back by the
@@ -541,7 +548,7 @@ export async function headFoundationQuarantineSignature(
  * `readFoundationQuarantineObject` was here, and its absence is the change.
  *
  * Confirmation used it to fingerprint a free-evaluation source by downloading the object back
- * through the application server: a full GET, capped at 5 MiB, of an object intake admitted at
+ * through the application server: a full GET, capped at the active ceiling (stage 0: 5 MiB), of an object intake admitted at
  * fifty. Every trial upload in between was stored in R2 and then failed confirmation with a 503
  * the workspace reported as "needs review". The digest now comes from the browser that sent the
  * bytes and from the CDR worker that read them, so no route reads a quarantine object body and

@@ -83,6 +83,8 @@ const WIDE_ALLOWED = new Map<string, string>([
   ["supabase/migrations/20261124000100_workspace_payer_for_members.sql", "intake admission body replaced whole, {1,32} since the intake admission contract"],
   // WO-TRIAL-RELEASE-1: replaces the same body again (the re-arm also clears a refusal); width unchanged.
   ["supabase/migrations/20261127060000_trial_intake_release_on_refusal.sql", "intake admission body replaced whole, {1,32} since the intake admission contract"],
+  // WO-CEILING-2: the same body with its two byte guards moved to 25 MiB; the key check is the previous body's, unchanged.
+  ["supabase/migrations/20261206010000_intake_ceiling_stage_1b.sql", "intake admission body replaced whole, {1,32} since the intake admission contract"],
 ]);
 
 const tsSites = sites(sourceFiles("lib").concat(sourceFiles("app")), TS_PATTERN);

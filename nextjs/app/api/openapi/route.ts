@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { API_VERSION } from "@/lib/api-version";
+import { PROCESSING_CEILING_LIMITATIONS } from "../../../../shared/intakeCeiling";
 import { API_ERROR_CODES, apiErrorCode } from "@/lib/api-error-codes";
 import { DEVELOPER_SCOPES } from "../../../lib/developer-contracts";
 import { resolveOpenApiOrigin } from "../../../lib/openapi-origin";
@@ -259,7 +260,7 @@ export async function GET(request: Request) {
                   extensions: ["pdf"],
                   status: "BEST_EFFORT",
                   preserved: ["page", "paragraph_text", "bbox1000"],
-                  knownLimitations: ["read_through_cdr_sanitized_pdf_and_ocr", "no_table_or_formula_extraction", "at_most_5_mib_per_source", "at_most_80_pages_per_source"],
+                  knownLimitations: ["read_through_cdr_sanitized_pdf_and_ocr", "no_table_or_formula_extraction", ...PROCESSING_CEILING_LIMITATIONS],
                   qualifiedAt: null,
                   qualificationReceipt: null,
                 }],

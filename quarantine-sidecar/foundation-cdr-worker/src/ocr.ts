@@ -115,7 +115,7 @@ export type OcrDispatchEnv = {
    * seconds-per-page figure, and `wrangler.jsonc` says which measurement chose its value.
    */
   FOUNDATION_OCR_PAGE_RANGE_SIZE?: string;
-  /** D1 intake ceiling stage, "0" (unset) or "1": selects the OCR result bounds below. */
+  /** D1 intake ceiling stage, "0" (unset), "1" or "1b": selects the OCR result bounds below. */
   TAVONEL_INTAKE_CEILING_STAGE?: string;
 };
 
@@ -136,7 +136,8 @@ const MAX_PERSISTED_OCR_BYTES = STAGE_0_OCR_BOUNDS.persistedBytes;
 /** A stage this worker cannot name refuses the read (retryable): a guessed bound is a hidden limit. */
 export function ocrBounds(env: Pick<OcrDispatchEnv, "TAVONEL_INTAKE_CEILING_STAGE">): OcrBounds {
   const stage = intakeCeilingStage(env);
-  if (!stage) throw new OcrEvidenceRetryableError("TAVONEL_INTAKE_CEILING_STAGE must be 0 or 1");
+  if (!stage) throw new OcrEvidenceRetryableError("TAVONEL_INTAKE_CEILING_STAGE must be 0, 1 or 1b");
+  // "1b" is 80 pages: the stage-0 bounds, whatever the source bytes.
   return stage === "1" ? STAGE_1_OCR_BOUNDS : STAGE_0_OCR_BOUNDS;
 }
 
