@@ -1054,6 +1054,8 @@ test('unit runner preserves empty-selection failure and live browser env strips 
   assert.equal(Object.hasOwn(env, 'VERCEL_ENV'), false);
   assert.equal(env.COMMERCIAL_MODE, 'live');
   assert.equal(env.PATH, 'test-path');
+  // The external Repair server gives the connect pages the same three switches the config's own server has (e2e/connect-agent.spec.ts).
+  for (const key of ['TAVONEL_CONNECT_AGENT_PAGE_ENABLED', 'TAVONEL_CONNECT_DEVICE_PAGE_ENABLED', 'TAVONEL_CONNECT_UI_FIXTURE']) assert.equal(env[key], 'true', key);
 });
 
 // PR #151: Playwright's default CI git-info plugin read pull_request.base.sha from GITHUB_EVENT_PATH and ran

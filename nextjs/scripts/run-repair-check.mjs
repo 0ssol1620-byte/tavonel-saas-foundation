@@ -75,6 +75,11 @@ export function liveBrowserEnv(sourceEnv = process.env) {
     PLAYWRIGHT_LOCAL_HTTP: '1',
     NEXT_PUBLIC_SUPABASE_URL: 'https://test.supabase.co',
     NEXT_PUBLIC_SUPABASE_ANON_KEY: 'foundation-browser-e2e-anon-key',
+    // WO-CN-12A: the same three switches playwright.config.ts gives its own webServer; this server is external to it, and e2e/connect-agent.spec.ts
+    // needs the connect pages on, with sample data, to run. All are read per request and refuse VERCEL_ENV=production, which is deleted above only for the browser.
+    TAVONEL_CONNECT_AGENT_PAGE_ENABLED: 'true',
+    TAVONEL_CONNECT_DEVICE_PAGE_ENABLED: 'true',
+    TAVONEL_CONNECT_UI_FIXTURE: 'true',
   });
   return env;
 }
