@@ -30,6 +30,13 @@ NEXTJS = Path(__file__).resolve().parents[2]
 KEY = "tvnl_live_" + "Zq8x7Lm9" * 4  # made up
 
 
+def consent_text_version() -> str:
+    """CONNECT_CONSENT_TEXT_VERSION as lib/connect/consent.ts declares it: the one source, so a bump there fails here, not in production."""
+    found = re.search(r'CONNECT_CONSENT_TEXT_VERSION = "(connect-consent-v[^"]+)"', (NEXTJS / "lib/connect/consent.ts").read_text(encoding="utf-8"))
+    assert found, "consent.ts has no CONNECT_CONSENT_TEXT_VERSION"
+    return found.group(1)
+
+
 class MemoryStore:
     def __init__(self, value=None):
         self.value = value
@@ -242,9 +249,10 @@ class PinAndWordingTests(unittest.TestCase):
                 bridge.load_lite()
         self.assertEqual(caught.exception.code, "CHANNEL_DIGEST_MISMATCH")
 
-    def test_every_sentence_is_consent_v3_verbatim(self):
+    def test_every_sentence_is_consent_v4_verbatim(self):
         text = (NEXTJS / "lib/connect/consent.ts").read_text(encoding="utf-8")
         q = bridge.load_lite()[0]
+        self.assertEqual(q.CONSENT_TEXT_VERSION, consent_text_version())  # the version is read from consent.ts, never typed here
         self.assertIn('CONNECT_CONSENT_TEXT_VERSION = "' + q.CONSENT_TEXT_VERSION + '"', text)
         for key, sentence in q.SENTENCES.items():
             self.assertIn('"' + sentence + '"', text, key)
@@ -377,7 +385,7 @@ class ApprovalTests(LiteBase):
         self.assertNotIn("signed-in workspace", text)
         for real in ("Salary", "Board", "Photo"):
             self.assertNotIn(real, text)
-        self.assertEqual(approval["consents"], {"textVersion": "connect-consent-v3", "cloud_native": True, "cloud_ocr": True, "local_only_items": False})
+        self.assertEqual(approval["consents"], {"textVersion": consent_text_version(), "cloud_native": True, "cloud_ocr": True, "local_only_items": False})
         self.assertEqual(len(approval["covered"]), 3)
 
     def test_refusals_at_each_prompt_write_nothing(self):
