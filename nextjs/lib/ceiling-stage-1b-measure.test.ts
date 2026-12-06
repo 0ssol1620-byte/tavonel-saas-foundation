@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MATRIX, THRESHOLDS, cells, evaluate, percentile, planText, runCount } from "../scripts/ceiling-stage-1b-measure.mjs";
+import { MATRIX, THRESHOLDS, WORKER_CDR_ABORT_SECONDS, cells, evaluate, percentile, planText, runCount } from "../scripts/ceiling-stage-1b-measure.mjs";
 
 /*
   The evaluator of the stage-1b measurement plan (docs/runbooks/CEILING_STAGE_1B_MEASUREMENT.md).
@@ -31,6 +31,8 @@ function fullRun(over: (cell: { id: string }, run: number) => Record<string, unk
   const observations = {
     cdrPeakMemoryUtilization: Object.fromEntries(cells().map((cell) => [cell.id, 0.5])),
     workerMemoryExceeded: Object.fromEntries(cells().map((cell) => [cell.id, 0])),
+    workerCdrAborts: Object.fromEntries(cells().map((cell) => [cell.id, 0])),
+    workerTextLayerFirst: "off",
     boundary: { exactAccepted: true, plusOneRefused413: true },
   };
   return { report: { documents: docs }, manifest, observations };
@@ -70,7 +72,7 @@ describe("stage 1b evaluation", () => {
     const result = evaluate({ report, manifest });
     expect(result.overall).toBe("incomplete");
     const missing = result.verdicts.filter((v: { status: string }) => v.status === "not_measured").map((v: { id: string }) => v.id);
-    expect(missing).toEqual(["cdrPeakMemoryUtilization", "workerMemoryExceededRuns", "boundaryProbe"]);
+    expect(missing).toEqual(["cdrPeakMemoryUtilization", "workerCdrAbortRuns", "workerMemoryExceededRuns", "boundaryProbe"]);
   });
 
   it("fails a CDR output above the 18 MiB bound, and names the threshold", () => {
@@ -84,6 +86,41 @@ describe("stage 1b evaluation", () => {
     expect(refused.verdicts.find((v: { id: string }) => v.id === "cdrSuccessRate")?.status).toBe("fail");
     const slow = evaluate(fullRun((cell) => (cell.id === "25MiB-80p" ? { cdr: { httpStatus: 200, seconds: 121, outputBytes: MIB } } : {})));
     expect(slow.verdicts.find((v: { id: string }) => v.id === "cdrSecondsMax")?.status).toBe("fail");
+  });
+
+  it("bounds the CDR render by the worker's 60 s abort, not the CDR's 120 s: a 61 s render cannot pass", () => {
+    expect(WORKER_CDR_ABORT_SECONDS).toBe(60);
+    expect(THRESHOLDS.cdrSecondsMax.limit).toBeLessThan(WORKER_CDR_ABORT_SECONDS);
+    expect(THRESHOLDS.cdrSecondsP95.limit).toBeLessThan(THRESHOLDS.cdrSecondsMax.limit);
+    // 84 s p95 / 120 s max were the thresholds before: a 61 s render passed them and was DLQ'd in production.
+    const sixtyOne = evaluate(fullRun((cell) => (cell.id === "25MiB-80p" ? { cdr: { httpStatus: 200, seconds: 61, outputBytes: MIB } } : {})));
+    expect(sixtyOne.verdicts.find((v: { id: string }) => v.id === "cdrSecondsMax")?.status).toBe("fail");
+    expect(sixtyOne.overall).toBe("fail");
+    const base = fullRun();
+    const aborted = evaluate({ ...base, observations: { ...base.observations, workerCdrAborts: { ...base.observations.workerCdrAborts, "25MiB-80p": 1 } } });
+    expect(aborted.verdicts.find((v: { id: string }) => v.id === "workerCdrAbortRuns")?.status).toBe("fail");
+  });
+
+  it("fails, not passes, when a per-cell observation covers only some cells or the shadow flag is unstated", () => {
+    const base = fullRun();
+    const partial = { ...base.observations.cdrPeakMemoryUtilization } as Record<string, number>;
+    delete partial["25MiB-80p"];
+    const one = evaluate({ ...base, observations: { ...base.observations, cdrPeakMemoryUtilization: partial } });
+    const peak = one.verdicts.find((v: { id: string }) => v.id === "cdrPeakMemoryUtilization");
+    expect(peak?.status).toBe("fail");
+    expect(peak?.detail).toContain("25MiB-80p");
+    expect(one.overall).toBe("fail");
+    const single = evaluate({ ...base, observations: { ...base.observations, workerMemoryExceeded: { "25MiB-80p": 0 } } });
+    expect(single.verdicts.find((v: { id: string }) => v.id === "workerMemoryExceededRuns")?.status).toBe("fail");
+    const noFlag = evaluate({ ...base, observations: { ...base.observations, workerTextLayerFirst: undefined } });
+    expect(noFlag.verdicts.find((v: { id: string }) => v.id === "workerMemoryExceededRuns")?.status).toBe("fail");
+    expect(noFlag.overall).toBe("fail");
+  });
+
+  it("fails a run that has no complete OCR read, so the matrix is observed end to end", () => {
+    const result = evaluate(fullRun((cell, run) => (cell.id === "15MiB-50p" && run === 2 ? { ocr: undefined } : {})));
+    expect(result.verdicts.find((v: { id: string }) => v.id === "everyRunObserved")?.status).toBe("fail");
+    expect(result.overall).toBe("fail");
   });
 
   it("fails the boundary probe, a worker memory error and a cost over the line", () => {

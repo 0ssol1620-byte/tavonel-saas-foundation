@@ -53,8 +53,11 @@ const CDR_STAGE_1_MAX_PAGES = 200;
   `CDR_MAX_PAGES`. Every bound downstream of the ceiling (the 18 MiB sanitized PDF, the reader's
   input, the OCR text, region and `ocr.json` bounds) stays the stage-0 bound, because the pages
   did not move. That is NOT a measurement that a 25 MiB image-heavy source renders under 18 MiB:
-  the CDR re-renders pages to an image-only PDF whose size follows the page content, so the output
-  bound is the first gate to measure and, if it does not hold, the first number to revisit. It is
+  the CDR re-renders pages to an image-only PDF whose size follows the page content. What follows
+  from the code is only a ceiling on the raw bytes: the 80,000,000 px render budget is at most
+  240,000,000 B of RGB, 12.7 times 18 MiB, so 18 MiB holds only if Flate compresses the document
+  better than 12.7:1 and is a refusal bound, not a guarantee. Gate T2 of the runbook is the arbiter
+  and, if it does not hold, the first number to revisit. It is
   named "1b" so stages 0 and 1 keep their numbers. Inactive until measured:
   docs/runbooks/CEILING_STAGE_1B_MEASUREMENT.md.
 */

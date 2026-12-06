@@ -9,8 +9,20 @@
 -- Why. Intake's stage "1b" (shared/intakeCeiling.ts: 25 MiB, 80 pages) and stage 1 (25 MiB, 200 pages) are both 25 MiB
 -- per source. The application route admits the ACTIVE stage's number, and the active stage stays 0 (5 MiB): this
 -- migration changes no customer-visible behaviour on its own. It only stops the database from refusing, by name, a
--- source the code has already decided to admit. It is safe to apply before the processors move: until the constant
--- flips, the route refuses above 5 MiB before any database call (nextjs/lib/processing-ceiling-stage1b.test.ts).
+-- source the code has already decided to admit.
+--
+-- APPLY IT LAST: after the measurement passes and the Worker and CDR run stage "1b", immediately before the constant
+-- flip (docs/runbooks/CEILING_STAGE_1B_MEASUREMENT.md, release order). Not "early, to get it out of the way". Today the
+-- database is a second fence at 5 MiB behind the application route; once this is applied the database admits 25 MiB
+-- while the route still refuses above 5 MiB, so a future service-role caller, or an application regression, is no longer
+-- caught at 5 MiB by the database. That gap is the price of a stage-independent database bound, and it is acceptable only
+-- for the short interval between this migration and the flip. Until the constant flips the route refuses above 5 MiB
+-- before any database call (nextjs/lib/processing-ceiling-stage1b.test.ts), the only caller of the RPC is the route, and
+-- the RPC is service_role-only.
+--
+-- Atomic: the file is one transaction (begin/commit below, as every migration that redefines this function). The
+-- constraint is dropped and re-added inside it, so there is no moment without a byte CHECK and a failure after the drop
+-- leaves the old CHECK in place.
 --
 -- What changes (two statements, nothing else):
 --   1. The CHECK on public.foundation_intake_admissions.requested_bytes (0051, named foundation_intake_within_processing_ceiling)
@@ -28,6 +40,7 @@
 -- larger than 5 MiB exists, because the old CHECK could not be re-added over such a row.
 -- predecessor-hash: public.reserve_foundation_intake_admission_unchecked 060e27f20ee0b739de458cc65a950db01664b65a7721a50a474eaf42ebac2b6d
 -- predecessor: public.reserve_foundation_intake_admission_unchecked 20261127060000
+begin;
 
 alter table public.foundation_intake_admissions
   drop constraint if exists foundation_intake_within_processing_ceiling;
@@ -203,3 +216,5 @@ begin
     'intakeClass', case when v_is_trial then 'trial' when v_owner then 'owner' else 'paid' end);
 end;
 $$;
+
+commit;

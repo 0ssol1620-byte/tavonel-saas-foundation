@@ -124,6 +124,23 @@ describe("stage 1b migration (20261206010000)", () => {
     expect(PROCESSING_CEILING.maxSourceBytes).toBeLessThanOrEqual(largest);
   });
 
+  it("is one transaction, so the CHECK is never absent and a failure after the drop keeps the old one", () => {
+    const lines = stage1b.split("\n").filter((line) => line.trim() !== "" && !line.trimStart().startsWith("--"));
+    expect(lines[0]).toBe("begin;");
+    expect(lines.at(-1)).toBe("commit;");
+    expect(stage1b.match(/^begin;$/gm)).toHaveLength(1);
+    expect(stage1b.match(/^commit;$/gm)).toHaveLength(1);
+    expect(stage1b.indexOf("drop constraint")).toBeGreaterThan(stage1b.indexOf("begin;"));
+    expect(stage1b.indexOf("add constraint")).toBeLessThan(stage1b.lastIndexOf("commit;"));
+  });
+
+  it("says in its own header that it is applied last, just before the flip, because the DB stops being a fence at 5 MiB", () => {
+    const header = stage1b.split("\n").filter((line) => line.startsWith("--")).join("\n");
+    expect(header).toContain("APPLY IT LAST");
+    expect(header).toContain("immediately before the constant");
+    expect(header).not.toContain("safe to apply before the processors");
+  });
+
   it("replaces only the unchecked function, never the wrapper that carries the tombstone guard", () => {
     const definitions = [...stage1b.matchAll(/^create or replace function (public\.[a-z_]+)\(/gm)].map(([, name]) => name);
     expect(definitions).toEqual(["public.reserve_foundation_intake_admission_unchecked"]);

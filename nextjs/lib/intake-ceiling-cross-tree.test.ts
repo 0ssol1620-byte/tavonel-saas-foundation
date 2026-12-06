@@ -21,11 +21,13 @@ import {
   INTAKE_CEILING_STAGES,
   OCR_JSON_MAX_BYTES,
   PROCESSING_CEILING,
+  PROCESSING_CEILING_MIB,
   intakeCeilingFor,
 } from "../../shared/intakeCeiling";
 import { MAX_DERIVED_JSON_BYTES } from "./r2-objects";
 import { INTAKE_APPROVAL_ROLLOUT_ENABLED } from "./intake-approval-rollout";
 import { LARGE_DOCUMENT_POLICY } from "./operations-p0";
+import { WORKER_CDR_ABORT_SECONDS } from "../scripts/ceiling-stage-1b-measure.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..");
 const WORKER_KEYS = "quarantine-sidecar/foundation-cdr-worker/src/keys.ts";
@@ -38,10 +40,13 @@ const WORKER_SANITIZE = "quarantine-sidecar/foundation-cdr-worker/src/sanitize.t
 const WORKER_TEXT_LAYER = "quarantine-sidecar/foundation-cdr-worker/src/text-layer-shadow.ts";
 // A public download pinned by sha256 in channel.json: read here, never edited by a ceiling change.
 const SOURCE_AGENT = "nextjs/public/developer/tavonel-source-agent.py";
+// The local bridge refuses a larger file before upload, with the same "5 MiB a single file may be" sentence.
+const BRIDGE = "nextjs/bridge/tavonel-bridge.py";
+const BRIDGE_QUOTE = "nextjs/bridge/quote.py";
 
 // A Windows checkout is CRLF (core.autocrlf) and CI is LF; the line anchors must see the same text.
 const read = (path: string) => readFileSync(resolve(ROOT, path), "utf8").replace(/\r\n/g, "\n");
-const tree = new Map([WORKER_KEYS, WORKER_OCR, CDR, GPU, CEILING, READER, WORKER_SANITIZE, WORKER_TEXT_LAYER, SOURCE_AGENT].map((path) => [path, read(path)]));
+const tree = new Map([WORKER_KEYS, WORKER_OCR, CDR, GPU, CEILING, READER, WORKER_SANITIZE, WORKER_TEXT_LAYER, SOURCE_AGENT, BRIDGE, BRIDGE_QUOTE].map((path) => [path, read(path)]));
 const fromTree = (path: string) => tree.get(path) ?? "";
 
 /** `80`, `4_000_000`, `5 * 1024 * 1024`. A name, a call or anything else is NaN and never matches. */
@@ -132,6 +137,21 @@ const SITES: readonly Site[] = [
     // republish the agent (and its channel.json hash) fails here, not in a customer's folder scan.
     file: SOURCE_AGENT, name: "FOUNDATION_MAX_SOURCE_BYTES", pattern: /^FOUNDATION_MAX_SOURCE_BYTES = (.+)$/gm,
     expected: PROCESSING_CEILING.maxSourceBytes, source: "PROCESSING_CEILING.maxSourceBytes (the active stage)",
+  },
+  {
+    // Same reason as the agent: the bridge's local refusal is the customer-visible "5 MiB" until it is republished.
+    file: BRIDGE, name: "MAX_FILE_BYTES", pattern: /^MAX_FILE_BYTES = (.+)$/gm,
+    expected: PROCESSING_CEILING.maxSourceBytes, source: "PROCESSING_CEILING.maxSourceBytes (the active stage)",
+  },
+  {
+    // The production call path bounds a CDR render at the worker's abort, not the CDR's own request
+    // timeout; the measurement thresholds (scripts/ceiling-stage-1b-measure.mjs) derive from this number.
+    file: WORKER_SANITIZE, name: "CDR request abort ms", pattern: /^ {6}signal: AbortSignal\.timeout\((.+)\),$/gm,
+    expected: WORKER_CDR_ABORT_SECONDS * 1000, source: "ceiling-stage-1b-measure.mjs WORKER_CDR_ABORT_SECONDS",
+  },
+  {
+    file: WORKER_TEXT_LAYER, name: "CDR request abort ms", pattern: /^ {6}signal: AbortSignal\.timeout\((.+)\),$/gm,
+    expected: WORKER_CDR_ABORT_SECONDS * 1000, source: "ceiling-stage-1b-measure.mjs WORKER_CDR_ABORT_SECONDS",
   },
   {
     file: SOURCE_AGENT, name: "FOUNDATION_MAX_SOURCE_PAGES", pattern: /^FOUNDATION_MAX_SOURCE_PAGES = (.+)$/gm,
@@ -337,8 +357,12 @@ describe("hidden copies of the intake ceiling", () => {
       expect(keys).toMatch(/raw === "1b"/);
       expect(keys).toMatch(/export type IntakeCeilingStage = "0" \| "1" \| "1b";/);
       expect(cdr).toMatch(cdrRow);
-      expect(sanitize).toMatch(/const maxSourceBytes = stage === "0" \? MAX_SOURCE_BYTES : STAGE_1_MAX_SOURCE_BYTES;/);
-      expect(sanitize).toMatch(/const maxSanitizedBytes = stage === "1" \? STAGE_1_MAX_SANITIZED_BYTES : MAX_SANITIZED_BYTES;/);
+      // One row per stage in a Record keyed by IntakeCeilingStage: a stage added later does not compile until it names its bounds.
+      expect(sanitize).toMatch(/const STAGE_BOUNDS: Record<IntakeCeilingStage, { maxSourceBytes: number; maxSanitizedBytes: number }> = {/);
+      expect(sanitize).toMatch(/"0": { maxSourceBytes: MAX_SOURCE_BYTES, maxSanitizedBytes: MAX_SANITIZED_BYTES },/);
+      expect(sanitize).toMatch(/"1": { maxSourceBytes: STAGE_1_MAX_SOURCE_BYTES, maxSanitizedBytes: STAGE_1_MAX_SANITIZED_BYTES },/);
+      expect(sanitize).toMatch(/"1b": { maxSourceBytes: STAGE_1_MAX_SOURCE_BYTES, maxSanitizedBytes: MAX_SANITIZED_BYTES },/);
+      expect(sanitize).toMatch(/const { maxSourceBytes, maxSanitizedBytes } = STAGE_BOUNDS\[stage\];/);
       expect(ocr).toMatch(/return stage === "1" \? STAGE_1_OCR_BOUNDS : STAGE_0_OCR_BOUNDS;/);
     });
 
@@ -367,6 +391,10 @@ describe("hidden copies of the intake ceiling", () => {
       expect(asStage1).not.toBe(cdr);
       expect(asStage1).not.toMatch(cdrRow);
     });
+  });
+
+  it("states the bridge's refusal sentence with the active ceiling", () => {
+    expect(fromTree(BRIDGE_QUOTE)).toContain(`larger than the ${PROCESSING_CEILING_MIB} MiB a single file may be`);
   });
 
   it("keeps the large-document policy's direct and part numbers equal to the active ceiling", () => {

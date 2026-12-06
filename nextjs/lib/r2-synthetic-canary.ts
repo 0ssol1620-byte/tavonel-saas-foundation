@@ -339,7 +339,7 @@ async function readBoundedQuarantineObject(
   };
 }
 
-/** Read the mutable upload once, cap it at the processor's 5 MiB ceiling, and hash those bytes. */
+/** Read the mutable upload once, cap it at the processor ceiling (stage 0: 5 MiB), and hash those bytes. */
 export async function readFoundationTriageStagingObject(
   env: R2SignerEnv,
   input: { workspaceKey: string; stageId: string; expectedBytes: number; mimeType: string },
@@ -507,7 +507,7 @@ export async function readFoundationQuarantineRange(
  * The first bytes of a quarantine object, and nothing else (blueprint §36, S-66).
  *
  * `readFoundationQuarantineObject` was removed from this file for a good reason -- it pulled a
- * whole customer source back through the application server behind a 5 MiB cap, which refused
+ * whole customer source back through the application server behind the active ceiling (stage 0: 5 MiB), which refused
  * every trial upload between 5 and 50 MiB. That reason does not apply to 512 bytes, and the
  * signature check §36 asks for cannot be done without them: a file's declared type is the
  * client's claim, and Content-Type on the stored object is the same claim echoed back by the
@@ -548,7 +548,7 @@ export async function headFoundationQuarantineSignature(
  * `readFoundationQuarantineObject` was here, and its absence is the change.
  *
  * Confirmation used it to fingerprint a free-evaluation source by downloading the object back
- * through the application server: a full GET, capped at 5 MiB, of an object intake admitted at
+ * through the application server: a full GET, capped at the active ceiling (stage 0: 5 MiB), of an object intake admitted at
  * fifty. Every trial upload in between was stored in R2 and then failed confirmation with a 503
  * the workspace reported as "needs review". The digest now comes from the browser that sent the
  * bytes and from the CDR worker that read them, so no route reads a quarantine object body and

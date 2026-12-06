@@ -108,11 +108,15 @@ INTAKE_CEILING_STAGE_ENV: Final = "TAVONEL_INTAKE_CEILING_STAGE"
 # Stage "1b" (WO-CEILING-2): the bytes-only stage, 25 MiB / 80 pages. It adds no number of its own:
 # input bytes are STAGE_1_MAX_INPUT_BYTES, and pages, output bytes and the single render range are
 # the stage-0 literals. The output is an image-only PDF re-rendered at RENDER_SCALE, so its size
-# follows the rendered page content, not the bytes that came in, and 18 MiB for 80 pages is a bound
-# this stage has NOT shown an image-heavy 25 MiB source stays under. A render that exceeds it is
-# refused by name, never truncated. Keeping 18 MiB keeps the GPU reader's input bound and the Cloud
-# Run 32 MiB response cap unchanged; whether it is enough is the first gate in
-# docs/runbooks/CEILING_STAGE_1B_MEASUREMENT.md. Inactive until measured.
+# follows the rendered page content, not the bytes that came in. 18 MiB is a REFUSAL bound (what the
+# GPU reader accepts), not a guarantee, and it is not derived from the input. What can be derived:
+# the raster budget (MAX_RENDER_PIXELS_TOTAL, 80,000,000 px) is at most 80,000,000 x 3 bytes =
+# 240,000,000 B of RGB, 12.7 times 18 MiB (18,874,368 B), so an 80-page render fits only if Flate
+# averages better than 12.7:1 over the whole document; incompressible pages would not (worst case
+# about 1:1, i.e. the raw size). A render that exceeds the bound is refused by name, never truncated.
+# Whether real 25 MiB image-heavy sources fit is a measurement, not an analysis: gate T2 in
+# docs/runbooks/CEILING_STAGE_1B_MEASUREMENT.md is the arbiter. Keeping 18 MiB keeps the reader's
+# input bound and the Cloud Run 32 MiB response cap unchanged. Inactive until measured.
 
 # Segmented sources (docs/adr/0006-segmented-large-sources.md). A worker that reads a long source
 # asks for one page range per request, by ending its signed request id in `_p<start0>_<end0>`

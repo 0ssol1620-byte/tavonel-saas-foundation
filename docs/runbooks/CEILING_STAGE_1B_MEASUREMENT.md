@@ -38,22 +38,35 @@ keep deploying stage 0 until someone sets the var in a reviewed release.
   non-streaming cap is most likely to count. **Unproven**, and moot for 1b if the output stays 18 MiB: 18 < 32.
   It matters again the moment anyone raises the output bound past about 30 MiB.
 - **GPU reader `MAX_INPUT_BYTES`.** 18 MiB, equal to the CDR's output bound (pinned). Unchanged at 1b.
-- **CDR output for a 25 MiB, 80-page input: worst case.** There is no analytic bound below 18 MiB. The CDR
-  renders each page and embeds the bitmap in an image-only PDF (`page_image.set_bitmap`), so output size follows
-  the rendered content. The only hard limits are the pixel budgets (`MAX_RENDER_PIXELS_TOTAL` = 80 M pixels, so
-  at most 240 MB of raw RGB before compression) and the 18 MiB refusal. A photographic 80-page document can
-  render far over 18 MiB; a text-sparse scan renders far under. **The 18 MiB bound at 80 pages is a refusal, not a
-  guarantee, and the 80-page / 18 MiB pair was sized against 5 MiB inputs.** This is the first thing to
-  measure (T2 below). If it fails, the options are: accept the named refusal (fail closed, but paid and exactly
+- **CDR output for a 25 MiB, 80-page input: worst case, derived.** The CDR renders each page and embeds the bitmap in
+  an image-only PDF (`page_image.set_bitmap`, Flate), so output size follows the rendered content, not the input
+  bytes. The derivation: the raster budget `MAX_RENDER_PIXELS_TOTAL` is 80,000,000 px, which is at most
+  80,000,000 x 3 = 240,000,000 B of raw RGB (about 229 MiB). The 18 MiB refusal is 18,874,368 B, so a document that
+  uses the whole budget fits only if Flate averages better than 240,000,000 / 18,874,368 = **12.7 : 1**
+  (about 236 KB of output per page over 80 pages). Incompressible pages compress about 1 : 1 and would be refused
+  after the CDR was paid; text-sparse scans compress far better than 12.7 : 1. Smaller render areas lower the raw
+  figure in proportion. So **18 MiB is a refusal bound, not an analytic guarantee**, and the 80-page / 18 MiB pair
+  was sized against 5 MiB inputs. Gate T2 (below) is the arbiter, not this arithmetic; T2 is also the gate most
+  likely to fail, so do not schedule the flip before it is read. If it fails, the options are: accept the named refusal (fail closed, but paid and exactly
   the customers the stage is for), raise the output bound together in the CDR, the worker and the reader to at
   most about 30 MiB (below the 32 MiB response cap; a reader release), or change how pages are encoded (a
   Protected-Core change: compatibility contract, shadow, benchmark, ADR). None is chosen here.
-- **Worker isolate (128 MB).** Held at once for one source: the source `ArrayBuffer` (25 MiB), the `Blob` copy
-  inside the CDR `FormData` (25 MiB), then the sanitized response buffered up to its bound (18 MiB, plus the
-  chunk list while `boundedResponseBytes` assembles it, up to 2 x 18 MiB). Arithmetic gives roughly 25 + 25 + 36 =
-  86 MiB before the JS heap and parsed OCR JSON, against a 128 MB limit that includes the heap. **Unmeasured and
-  tight.** Cheap mitigation if it fails (a code change, not made here): drop the source reference before reading the
-  response, and build the `FormData` blob without keeping `bytes` alive.
+- **Worker isolate (128 MB).** Held at once for one source, in the order the code takes them:
+  1. the source `ArrayBuffer` (`ctx.bytes`, 25 MiB), which stays referenced for the whole `sanitizeObject`
+     (through `finishWholeDocument` and OCR), not only until the CDR request;
+  2. the `Blob` copy inside the CDR `FormData` (25 MiB);
+  3. whatever workerd buffers when it turns that `FormData` into a request body (a possible third 25 MiB;
+     **unverified**, not counted below);
+  4. the sanitized response buffered up to its bound (18 MiB, plus the chunk list while `boundedResponseBytes`
+     assembles it, up to 2 x 18 MiB);
+  5. with the text-layer shadow on (`text-layer-shadow.ts`), a second 25 MiB `Blob` and `FormData` for its own
+     CDR request while `ctx.bytes` is still alive (+25 MiB at its peak);
+  6. the R2 object handle and the JS heap with the parsed OCR JSON (not sized).
+  Counting 1, 2 and 4 gives 25 + 25 + 36 = 86 MiB; with 5 it is up to 111 MiB, against a 128 MB limit that includes
+  the heap, items 3 and 6 still excluded. **Unmeasured and tight.** T8 is the gate, and it must run with the shadow
+  flag in the state production will have at the flip (the evaluator refuses a memory observation without
+  `workerTextLayerFirst`). Cheap mitigation if it fails (a code change, not made here): drop the source reference
+  before reading the response, and build the `FormData` blob without keeping `bytes` alive.
 - **clamd.** The scanner's documented `StreamMaxLength` is 100 MB (`cdr-cloudrun/README.md`), above 25 MiB; the
   README's own empirical check was a 4.9 MiB scan. A clean scan of a 25 MiB fixture is part of T1.
 - **Cloud Run request.** HTTP/1 request cap 32 MiB; 25 MiB plus multipart framing fits.
@@ -91,17 +104,31 @@ under $2 (calc, not a receipt); it needs the founder-delegated spend step, not a
 |---|---|---|---|
 | T1 CDR success | all 50 runs | 100% HTTP 200 | a refusal inside the ceiling is accepted-then-dropped |
 | T2 CDR output bytes | measurement CDR | max <= 18 MiB, p95 <= 14 MiB | the pinned handoff bound, and headroom under it |
-| T3 CDR wall time | measurement CDR | p95 <= 84 s, max < 120 s | 70% of the request timeout |
+| T3 CDR wall time | measurement CDR, called directly | p95 <= 42 s, max <= 54 s | 70% and 90% of the **worker's 60 s abort** (below), not of the CDR's 120 s timeout |
+| T3b worker CDR aborts | measurement Worker, once per cell | 0 runs whose CDR request was aborted | the production call path itself; the arbiter for T3 |
 | T4 CDR peak memory | Cloud Monitoring, per cell | <= 80% of 4 GiB | concurrency 1 |
 | T5 OCR per range | measurement reader | p95 <= 60 s, max <= 85 s per 8-page range | `wrangler.jsonc` sizing, `ocr.ts` bound |
 | T6 OCR answer bytes | summed range answers (proxy for `ocr.json`; replace with the stored object) | >= 95% of runs <= 4.5 MB | the Core request bound |
 | T7 cost per page | CDR + GPU seconds x ledger rates ($0.00016/s, $0.00031/s) | <= $0.002 | 5% of the $0.04 standard page price; a calc, not a receipt |
-| T8 worker memory | measurement Worker, 3 runs per cell | 0 memory-limit errors | 128 MB isolate |
+| T8 worker memory | measurement Worker, 3 runs per cell, every cell, text-layer shadow flag in its production state | 0 memory-limit errors | 128 MB isolate |
 | T9 boundary | measurement CDR | 25 MiB accepted; 25 MiB + 1 refused 413 by name | the number written down is the number enforced |
+
+**Why T3 is bounded by 60 s and not 120 s.** The production call path is worker -> CDR, and the worker aborts that
+request after 60 s (`sanitize.ts` and `text-layer-shadow.ts`, `AbortSignal.timeout(60_000)`; pinned to
+`WORKER_CDR_ABORT_SECONDS` in `ceiling-stage-1b-measure.mjs` by `intake-ceiling-cross-tree.test.ts`). An abort is a
+`RetryableError`; the queue redelivers (`max_retries` 10 in `wrangler.jsonc`), each retry re-posting the whole
+source, then the message goes to the dead-letter queue: accepted, paid, dropped. A render of 61-120 s therefore
+passes a direct CDR timing against the CDR's 120 s timeout and still ends in the DLQ, which is why 84 s / 120 s was
+the wrong bound. T3 states the direct-call proxy with a 10% margin for the 25 MiB upload and the response that a
+direct call does not pay (the margin is proposed, not measured); T3b is the arbiter, observed by running the same
+cells through the measurement Worker, and a single abort fails it. Both are UNCALIBRATED.
 
 p50 and p95 are reported per cell; with 5 repeats a p95 is the maximum, so a cell's p95 is not a stable estimate
 and the proposal is to read it as "worst of five". `ceiling-stage-1b-measure.mjs evaluate` returns pass, fail or
-`not_measured` per row and "pass" overall only if every row was measured and held.
+`not_measured` per row and "pass" overall only if every row was measured and held. A per-cell observation (CDR peak
+memory, worker memory, worker CDR aborts) counts only when **every** cell has one: an observation for some cells fails
+that row and names the cells that are missing. Every run must also have a CDR answer and, on a 200, a complete OCR
+read, or `everyRunObserved` fails.
 
 ## Release order, with rollback for each step
 
@@ -117,21 +144,39 @@ A step that fails stops the sequence.
 3. **GPU reader.** No release and no env change. Verify, once, that the live endpoint still reads one 18 MiB
    sanitized PDF; do **not** set `TAVONEL_INTAKE_CEILING_STAGE` on it (it refuses `1b` at boot by design).
    If T2 fails and the output bound is raised, this step becomes a real release with its own rollback.
-4. **Migration** `20261206010000_intake_ceiling_stage_1b.sql`: independent review, rebuild the `_unchecked` body from
-   `pg_get_functiondef` on production and stop on any difference from the file, hosted `db-rehearsal` green, then
-   apply through the Supabase connector. It is behaviour-neutral until step 6. Rollback:
+4. **Migration** `20261206010000_intake_ceiling_stage_1b.sql`, **applied as late as possible: after steps 0-3 and
+   immediately before step 6, never "early to get it out of the way".** Independent review, rebuild the `_unchecked`
+   body from `pg_get_functiondef` on production and stop on any difference from the file, hosted `db-rehearsal`
+   green, then apply through the Supabase connector. The file is one transaction (`begin;` ... `commit;`), so
+   the byte CHECK is never absent. It is behaviour-neutral until step 6, but not harmless in the meantime: before it,
+   the database is a second fence at 5 MiB behind the application route; after it, the database admits 25 MiB while
+   the route still refuses above 5 MiB, so a future service-role caller or an application regression is no longer
+   caught at 5 MiB. Today the route is the RPC's only caller, and the RPC is `service_role`-only. Rollback:
    `supabase/drafts/rollback-20261206010000-intake-ceiling-stage-1b.sql` (refuses while an admission above 5 MiB
-   exists), and record the removed schema version.
+   exists), and record the removed schema version. If the migration body bytes ever change, regenerate and re-verify
+   the pgTAP md5 pins (`dd766bf3...` for the new body, `968fafde...` for the old one) and the rollback draft.
 5. **Fresh-account check at stage 0** (nothing should have changed): 5 MiB + 1 still refused with the 413 and its
    named limit.
 6. **Constant flip**, last and alone: `INTAKE_CEILING_STAGE = "1b"`, the assertions in
    `intake-ceiling-cross-tree.test.ts` that pin 0, the source-agent literals
    (`nextjs/public/developer/tavonel-source-agent.py` and its `channel.json` hash, a published asset), and
-   `source-agent-operations.md`. One Foundation build (billable: batch). Rollback: constant back to 0 first, then
-   the processors only if needed. This is the opposite order from RELEASE_ORDER.md's stage-1 rollback, on purpose:
+   `source-agent-operations.md`, **and the local bridge's own copies of the 5 MiB**: `nextjs/bridge/tavonel-bridge.py`
+   `MAX_FILE_BYTES` (read and skip at the sites that use it), the sentence "larger than the 5 MiB a single file may
+   be" in `nextjs/bridge/quote.py`, `nextjs/bridge/RELEASE_NOTES.md`, and `quarantine-sidecar/cdr-cloudrun/README.md`.
+   The bridge is a published, independently versioned tool that cannot import `shared/intakeCeiling.ts`; it keeps
+   refusing 5-25 MiB files locally, with the old sentence, until it is republished (fail closed, but the visible "5
+   MiB" the stage exists to remove). `MAX_FILE_BYTES` is pinned to the active stage by
+   `intake-ceiling-cross-tree.test.ts`, and so is the quote sentence, so the flip build fails until both move.
+   One Foundation build (billable: batch). Rollback: constant back to 0 first, then the processors only if needed, then
+   the migration (see the rollback order below). This is the opposite order from RELEASE_ORDER.md's stage-1 rollback, on purpose:
    at stage 1 a processor ahead of intake processes 81-200 pages under an "80 pages" notice, but at 1b the pages
    did not move, so "processors 1b, intake 0" only means processors that would admit more than intake ever sends.
    The other mixed state ("intake 1b, processors 0") is the accepted-then-refused one.
+
+**Rollback order is the reverse: constant, then processors, then migration**, with the stage-0 check (5 MiB + 1 refused
+with the same 413 and named limit, 80 pages the same) repeated after **each** step. The migration goes last only if no
+admission above 5 MiB exists; its rollback draft refuses otherwise.
+
 7. Post-flip proof on a fresh account: a 25 MiB image-heavy PDF end to end; watch the DLQ, CDR 5xx, RunPod spend and
    the compile 413 rate for the first day.
 

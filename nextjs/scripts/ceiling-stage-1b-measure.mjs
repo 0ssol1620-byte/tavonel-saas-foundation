@@ -6,6 +6,10 @@
  *   node scripts/ceiling-stage-1b-measure.mjs evaluate --report r.json --manifest m.json [--observations o.json]
  *       [--cdr-usd-per-second 0.00016] [--gpu-usd-per-second 0.00031]
  *
+ * observations.json: { cdrPeakMemoryUtilization: {cell: fraction}, workerMemoryExceeded: {cell: runs},
+ *   workerCdrAborts: {cell: runs}, workerTextLayerFirst: "on"|"off", boundary: {exactAccepted, plusOneRefused413} }.
+ * Each per-cell map needs every cell: a partial map fails and names the missing cells.
+ *
  * This file measures nothing and calls no network. `plan` prints the matrix a person runs against a
  * ZERO-TRAFFIC measurement revision and measurement reader (never a production endpoint), with
  * quarantine-sidecar/cdr-cloudrun/measure_limits.py. `evaluate` reads that tool's report, a manifest
@@ -23,6 +27,17 @@ import { fileURLToPath } from "node:url";
 
 const MIB = 1024 * 1024;
 
+/**
+ * The production call path bounds the CDR render, not the CDR's own 120 s request timeout: the worker
+ * aborts its POST to the CDR after 60 s (foundation-cdr-worker src/sanitize.ts and
+ * src/text-layer-shadow.ts, `AbortSignal.timeout(60_000)`; intake-ceiling-cross-tree.test.ts pins both
+ * to this number). An abort is a RetryableError: the queue redelivers (max_retries 10 in wrangler.jsonc),
+ * each retry re-posting the whole source, then the message goes to the dead-letter queue. A render that
+ * takes 61-120 s therefore passes a direct CDR timing and still ends accepted-then-dropped, paid.
+ * The timing thresholds below are derived from this number, not from service.yaml's 120 s.
+ */
+export const WORKER_CDR_ABORT_SECONDS = 60;
+
 export const MATRIX = Object.freeze({
   sizesMiB: Object.freeze([10, 15, 25]),
   pages: Object.freeze([20, 50, 80]),
@@ -37,14 +52,15 @@ export const THRESHOLDS = Object.freeze({
   cdrSuccessRate: { limit: 1, unit: "fraction of runs, HTTP 200", why: "a refusal inside the ceiling is the accepted-then-dropped failure" },
   cdrOutputBytesMax: { limit: 18 * MIB, unit: "bytes", why: "the CDR MAX_OUTPUT_BYTES, the reader's MAX_INPUT_BYTES and the worker's MAX_SANITIZED_BYTES are 18 MiB; over it the run is refused by name after it was paid for" },
   cdrOutputBytesP95: { limit: 14 * MIB, unit: "bytes", why: "about 75 percent of the bound, so the bound is not the typical case" },
-  cdrSecondsP95: { limit: 84, unit: "seconds", why: "70 percent of the 120 s request timeout in service.yaml" },
-  cdrSecondsMax: { limit: 120, unit: "seconds", why: "the request timeout itself" },
+  cdrSecondsP95: { limit: WORKER_CDR_ABORT_SECONDS * 0.7, unit: "seconds, CDR called directly", why: "70 percent of the worker's 60 s abort of its CDR request: the production call path, not service.yaml's 120 s" },
+  cdrSecondsMax: { limit: WORKER_CDR_ABORT_SECONDS * 0.9, unit: "seconds, CDR called directly", why: "the 60 s abort minus a 10 percent margin for the 25 MiB upload and the response that a direct call does not pay; proposed, the margin is a guess" },
+  workerCdrAbortRuns: { limit: 0, unit: "runs through the measurement Worker whose CDR request was aborted", why: "the production path itself: the direct timings above are a proxy, this is the arbiter, and it is observed once per cell" },
   cdrPeakMemoryUtilization: { limit: 0.8, unit: "fraction of 4 GiB, from Cloud Monitoring", why: "headroom under the container limit, concurrency 1" },
   ocrRangeSecondsP95: { limit: 60, unit: "seconds per 8-page range", why: "the wrangler.jsonc sizing keeps a range plus a 30 s cold start under 60 s" },
   ocrRangeSecondsMax: { limit: 85, unit: "seconds per range", why: "the per-range request bound in src/ocr.ts" },
   ocrAnswerBytesWithinCoreRequest: { limit: 0.95, unit: "fraction of runs with summed range answers <= 4.5 MB", why: "a proxy for ocr.json against the 4.5 MB Core request bound (core-runtime-v2.ts); the stored ocr.json is the real figure and should replace the proxy" },
   costPerPageUsdMax: { limit: 0.002, unit: "USD per page, CDR plus GPU seconds at the ledger rates", why: "5 percent of the 4 units x $0.01 standard page price" },
-  workerMemoryExceededRuns: { limit: 0, unit: "runs reporting a Worker memory-limit error", why: "the 128 MB isolate holds the source, a copy for the CDR request, and the sanitized PDF at once" },
+  workerMemoryExceededRuns: { limit: 0, unit: "runs reporting a Worker memory-limit error, observed once per cell, with the text-layer shadow flag in its production state", why: "the 128 MB isolate holds the source for the whole run, a Blob copy for the CDR request, the sanitized response and, with the shadow on, a second 25 MiB Blob and FormData (runbook arithmetic)" },
   boundaryProbe: { limit: true, unit: "25 MiB accepted and 25 MiB + 1 refused 413 by name, on the measurement CDR", why: "the ceiling is exactly the number written down" },
 });
 
@@ -64,6 +80,20 @@ export function percentile(values, q) {
   return sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil(q * sorted.length) - 1))];
 }
 
+/**
+ * A per-cell observation counts only when every matrix cell has one: an observation for some cells is a
+ * failure that names the missing ones, never a pass on the cells that were looked at.
+ */
+function perCell(map, test) {
+  const values = map && typeof map === "object" ? map : {};
+  const missing = cells().map((cell) => cell.id).filter((id) => !Number.isFinite(values[id]));
+  const seen = Object.keys(values).length;
+  if (seen === 0) return { status: "not_measured", detail: "no observation" };
+  if (missing.length > 0) return { status: "fail", detail: `not observed for: ${missing.join(", ")}` };
+  return { status: Object.values(values).every(test) ? "pass" : "fail", detail: JSON.stringify(values) };
+}
+const perCellVerdict = (id, map, test) => ({ id, ...perCell(map, test) });
+
 const verdict = (id, measured, passed, detail) => ({ id, status: measured ? (passed ? "pass" : "fail") : "not_measured", detail });
 
 /**
@@ -76,6 +106,7 @@ export function evaluate({ report, manifest, observations = {}, rates = { cdr: 0
   const knownCells = new Set(cells().map((cell) => cell.id));
   const runs = report.documents.map((doc) => ({ doc, cell: cellOf.get(doc.sourceSha256) ?? null }));
   const unmapped = runs.filter((run) => run.cell === null || !knownCells.has(run.cell)).length;
+  const T = THRESHOLDS;
   const mapped = runs.filter((run) => run.cell !== null && knownCells.has(run.cell));
   const have = (cell) => mapped.filter((run) => run.cell === cell.id).length;
   const missingRuns = cells().filter((cell) => have(cell) < MATRIX.repeats).map((cell) => `${cell.id}: ${have(cell)}/${MATRIX.repeats}`);
@@ -90,10 +121,13 @@ export function evaluate({ report, manifest, observations = {}, rates = { cdr: 0
   const costs = withOcr.filter((run) => Number.isInteger(run.doc.pages) && run.doc.pages > 0)
     .map((run) => (run.doc.cdr.seconds * rates.cdr + run.doc.ocr.seconds * rates.gpu) / run.doc.pages);
 
-  const peaks = Object.values(observations.cdrPeakMemoryUtilization ?? {});
-  const workerRuns = Object.values(observations.workerMemoryExceeded ?? {});
   const boundary = observations.boundary;
-  const T = THRESHOLDS;
+  const flag = observations.workerTextLayerFirst;
+  const shadowStated = flag === "on" || flag === "off";
+  // Every run must have been observed end to end: a CDR answer, and for a 200 a complete OCR read.
+  const unobserved = mapped.filter((run) => !Number.isFinite(run.doc.cdr?.httpStatus)
+    || (run.doc.cdr.httpStatus === 200 && !(run.doc.ocr?.complete === true && Array.isArray(run.doc.ocr.ranges) && run.doc.ocr.ranges.length > 0 && Number.isInteger(run.doc.pages)))).length;
+  const memory = perCell(observations.workerMemoryExceeded, (n) => n <= T.workerMemoryExceededRuns.limit);
   const complete = missingRuns.length === 0 && unmapped === 0;
 
   const verdicts = [
@@ -103,14 +137,17 @@ export function evaluate({ report, manifest, observations = {}, rates = { cdr: 0
     verdict("cdrOutputBytesP95", outputs.length > 0, percentile(outputs, 0.95) <= T.cdrOutputBytesP95.limit, `p95 ${percentile(outputs, 0.95)} of ${outputs.length} outputs`),
     verdict("cdrSecondsP95", cdrSeconds.length > 0, percentile(cdrSeconds, 0.95) <= T.cdrSecondsP95.limit, `p50 ${percentile(cdrSeconds, 0.5)} p95 ${percentile(cdrSeconds, 0.95)} of ${cdrSeconds.length} runs`),
     verdict("cdrSecondsMax", cdrSeconds.length > 0, Math.max(...cdrSeconds) <= T.cdrSecondsMax.limit, `max ${Math.max(...cdrSeconds)}`),
-    verdict("cdrPeakMemoryUtilization", peaks.length > 0, Math.max(...peaks) <= T.cdrPeakMemoryUtilization.limit, `max ${Math.max(...peaks)} over ${peaks.length} cells`),
+    verdict("everyRunObserved", true, unobserved === 0, `${unobserved} of ${mapped.length} runs lack a CDR answer or, on a 200, a complete OCR read`),
+    perCellVerdict("cdrPeakMemoryUtilization", observations.cdrPeakMemoryUtilization, (v) => v <= T.cdrPeakMemoryUtilization.limit),
+    perCellVerdict("workerCdrAbortRuns", observations.workerCdrAborts, (n) => n <= T.workerCdrAbortRuns.limit),
     verdict("ocrRangeSecondsP95", rangeSeconds.length > 0, percentile(rangeSeconds, 0.95) <= T.ocrRangeSecondsP95.limit, `p50 ${percentile(rangeSeconds, 0.5)} p95 ${percentile(rangeSeconds, 0.95)} of ${rangeSeconds.length} ranges`),
     verdict("ocrRangeSecondsMax", rangeSeconds.length > 0, Math.max(...rangeSeconds) <= T.ocrRangeSecondsMax.limit, `max ${Math.max(...rangeSeconds)}`),
     verdict("ocrAnswerBytesWithinCoreRequest", withOcr.length > 0,
       withOcr.filter((run) => answerSum(run) <= 4.5e6).length / Math.max(1, withOcr.length) >= T.ocrAnswerBytesWithinCoreRequest.limit,
       `${withOcr.filter((run) => answerSum(run) <= 4.5e6).length}/${withOcr.length} runs`),
     verdict("costPerPageUsdMax", costs.length > 0, Math.max(...costs) <= T.costPerPageUsdMax.limit, `max ${Math.max(...costs)} over ${costs.length} runs, rates cdr ${rates.cdr}/s gpu ${rates.gpu}/s (ledger calc, not a receipt)`),
-    verdict("workerMemoryExceededRuns", workerRuns.length > 0, workerRuns.reduce((a, b) => a + b, 0) <= T.workerMemoryExceededRuns.limit, `${workerRuns.reduce((a, b) => a + b, 0)} over ${workerRuns.length} cells`),
+    { id: "workerMemoryExceededRuns", ...(memory.status !== "not_measured" && !shadowStated
+      ? { status: "fail", detail: `observations.workerTextLayerFirst must be "on" or "off" (the shadow's production state); ${memory.detail}` } : memory) },
     verdict("boundaryProbe", boundary !== undefined, boundary?.exactAccepted === true && boundary?.plusOneRefused413 === true, JSON.stringify(boundary ?? null)),
   ];
   const overall = verdicts.some((v) => v.status === "fail") ? "fail" : verdicts.every((v) => v.status === "pass") ? "pass" : "incomplete";
