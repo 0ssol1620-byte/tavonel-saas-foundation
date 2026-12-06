@@ -19,6 +19,7 @@ every flag is the same: unset it and redeploy.
 | `TAVONEL_REMOTE_MCP_TOOL_LIMITS` | the per-tool and per-workspace limits below | off |
 | `TAVONEL_MCP_AUDIT_PURGE_ENABLED` | the purge route deletes audit events and rollup counts older than the retention window (otherwise it is an authenticated no-op) | off |
 | `TAVONEL_MCP_DURABLE_LIMITER` | the shared database counter, and the limit on client registration and the CIMD fetch | off |
+| `TAVONEL_REMOTE_MCP_WORLD_GRANTS` | World-granular grants (WO-MCP-3G): the consent page lets a person pick the Worlds a connection may read, the token endpoint writes a grant row per key, and `/api/mcp` reads that row on every call. A connection that names no World is unchanged. Needs migration `20261206085000`. **Rollback is not only unsetting it, see World grants below.** | off |
 | `TAVONEL_REMOTE_MCP_CIMD_ENABLED` | client ID metadata documents. Stays off until the durable limiter above is on (or a Vercel Firewall rate rule covers `/api/mcp/oauth/*`) | off |
 
 Order of enabling, each after a preview run of the preflight and the tool-list pin tests: audit table, then the durable
@@ -175,3 +176,16 @@ not applied). Authenticated reads and registration are counted per instance only
 rollback is unsetting `TAVONEL_REMOTE_MCP_AUDIT_TABLE`. Dropping the tables is
 `supabase/drafts/rollback-20261130014000-mcp-audit-and-limiter.sql`, which refuses while an audit event exists: export the
 rows, record the backup in the campaign ledger, delete them, then run it.
+
+## World grants
+
+`TAVONEL_REMOTE_MCP_WORLD_GRANTS` needs migration `20261206085000` applied first (table `foundation_mcp_world_grants`, functions `create_foundation_mcp_world_grant` and
+`read_foundation_mcp_world_grant`). Flag on, a key a person limited to Worlds is named `MCP: <client> [Worlds] ~<tag> #<code>` and has one grant row; the route
+reads the row on every call (no cache), so a revoke, an end or a narrowing binds the next call. Calls the route refuses: `WORLD_GRANT_UNAVAILABLE` (503, the store did
+not answer), `ACCESS_DENIED` (403, the key carries the mark and has no row), `AUTH_INVALID` (401, the grant has ended; the client authorizes again). A World the grant
+does not name answers as a World that does not exist. Sources and compile jobs belong to no World and answer `ACCESS_DENIED` to a limited token.
+
+Rollback. Unsetting the flag stops new grants and ends every code or refresh token that names Worlds, but a still-live limited key would then read the whole workspace
+until it expires. So revoke those keys first: the operator's revoke-all for remote MCP keys (`app/api/internal/remote-mcp/revoke-all`), then unset the flag and redeploy.
+Dropping the objects is `supabase/drafts/rollback-20261206085000-mcp-world-grants.sql`, which refuses while any grant row exists: export the rows, record the backup in
+the campaign ledger, delete them, then run it.

@@ -37,13 +37,20 @@ const AGENT_NO_REFRESH = "The token is bound to this workspace and expires after
   Then there is no readiness precheck (that is the read-only MCP's cohort), the copy is the Agent access consent copy,
   and agent:propose has its own unticked line: Allow grants it only when the person ticked it.
 */
-type View = { client: { name: string; redirectOrigin: string }; scopes: string[]; lifetime: string; resource?: "agent-mcp" };
+type View = { client: { name: string; redirectOrigin: string }; scopes: string[]; lifetime: string; resource?: "agent-mcp"; worldGrants?: true };
+/*
+  WO-MCP-3G: with TAVONEL_REMOTE_MCP_WORLD_GRANTS on, the server says so in its describe answer and Allow becomes two steps: Choose Worlds
+  (the signed-in list, purposes and retention) and then Allow for the ones ticked. The server's words are shown as sent; this page adds none.
+*/
+type WorldChoice = { worldId: string; revision: number; updatedAt: string };
+type WorldsData = { worlds: WorldChoice[]; truncated: boolean; scopes: string[]; purposes: string[]; retention: string[]; maxDays: number };
 type Check = { id: string; ok?: boolean; code: string; action?: { href: string } };
 type Phase =
   | { kind: "checking" }
   | { kind: "invalid"; description: string; back: { href: string; origin: string } | null }
   | { kind: "signed-out"; view: View }
   | { kind: "consent"; view: View }
+  | { kind: "worlds"; view: View; data: WorldsData }
   | { kind: "working"; view: View }
   | { kind: "not-ready"; view: View; failed: Check[] }
   | { kind: "no-world"; view: View; check: Check }
@@ -70,12 +77,12 @@ async function sessionToken() {
   return data.session?.access_token ?? null;
 }
 
-async function decide(decision: "describe" | "precheck" | "approve" | "deny", token: string | null, allowPropose?: boolean) {
+async function decide(decision: "describe" | "precheck" | "worlds" | "approve" | "deny", token: string | null, allowPropose?: boolean, worldIds?: string[]) {
   const response = await fetch("/api/mcp/oauth/authorize", {
     method: "POST",
     cache: "no-store",
     headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
-    body: JSON.stringify({ decision, request: requestFromQuery(), ...(allowPropose === undefined ? {} : { allowPropose }) }),
+    body: JSON.stringify({ decision, request: requestFromQuery(), ...(allowPropose === undefined ? {} : { allowPropose }), ...(worldIds === undefined ? {} : { worldIds }) }),
   });
   const body = (await response.json().catch(() => ({}))) as Record<string, unknown>;
   return { status: response.status, body };
@@ -84,6 +91,8 @@ async function decide(decision: "describe" | "precheck" | "approve" | "deny", to
 export default function OAuthAuthorizePage() {
   const [phase, setPhase] = useState<Phase>({ kind: "checking" });
   const [allowPropose, setAllowPropose] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [allWorlds, setAllWorlds] = useState(false);
 
   const leave = useCallback((redirectTo: unknown) => {
     if (typeof redirectTo !== "string") return false;
@@ -105,7 +114,7 @@ export default function OAuthAuthorizePage() {
         });
         return;
       }
-      setPhase({ kind: "consent", view: { client: body.client, scopes: body.scopes, lifetime: typeof body.lifetime === "string" ? body.lifetime : body.resource === "agent-mcp" ? AGENT_NO_REFRESH : ONE_HOUR, ...(body.resource === "agent-mcp" ? { resource: "agent-mcp" } : {}) } as View });
+      setPhase({ kind: "consent", view: { client: body.client, scopes: body.scopes, lifetime: typeof body.lifetime === "string" ? body.lifetime : body.resource === "agent-mcp" ? AGENT_NO_REFRESH : ONE_HOUR, ...(body.resource === "agent-mcp" ? { resource: "agent-mcp" } : {}), ...(body.worldGrants === true ? { worldGrants: true } : {}) } as View });
     } catch {
       setPhase({ kind: "invalid", description: failureSentence(null, 503), back: null });
     }
@@ -116,7 +125,7 @@ export default function OAuthAuthorizePage() {
   // Allow runs the readiness precheck first (F30-10): entitlement and cohort refuse before any grant,
   // and a workspace with no active World is told so and must click a second time. Nothing navigates
   // on its own.
-  const submit = async (decision: "allow" | "connect" | "deny", view: View) => {
+  const submit = async (decision: "allow" | "connect" | "worlds" | "deny", view: View) => {
     setPhase({ kind: "working", view });
     try {
       const token = decision === "deny" ? null : await sessionToken();
@@ -124,7 +133,7 @@ export default function OAuthAuthorizePage() {
         setPhase({ kind: "signed-out", view });
         return;
       }
-      if (decision === "allow" && view.resource !== "agent-mcp") {
+      if ((decision === "allow") && view.resource !== "agent-mcp") {
         const { status, body } = await decide("precheck", token);
         if (status === 401) {
           setPhase({ kind: "signed-out", view });
@@ -147,8 +156,26 @@ export default function OAuthAuthorizePage() {
           return;
         }
       }
+      // WO-MCP-3G: Worlds are chosen before anything is granted; "connect anyway" (no active World) and an agent grant go on as before.
+      if (decision === "allow" && view.worldGrants && view.resource !== "agent-mcp") {
+        const { status, body } = await decide("worlds", token);
+        if (status === 401) {
+          setPhase({ kind: "signed-out", view });
+          return;
+        }
+        if (body.code !== "AUTHORIZATION_WORLDS" || !Array.isArray(body.worlds)) {
+          setPhase({ kind: "unavailable", code: String(body.code ?? ""), status });
+          return;
+        }
+        const data = body as unknown as WorldsData;
+        setPicked(data.worlds.length === 1 ? [data.worlds[0]!.worldId] : []);
+        setAllWorlds(false);
+        setPhase({ kind: "worlds", view, data });
+        return;
+      }
       const { status, body } = await decide(decision === "deny" ? "deny" : "approve", token,
-        view.resource === "agent-mcp" && decision !== "deny" ? allowPropose : undefined);
+        view.resource === "agent-mcp" && decision !== "deny" ? allowPropose : undefined,
+        decision === "worlds" && !allWorlds ? picked : undefined);
       if (leave(body.redirectTo)) return;
       if (status === 401) setPhase({ kind: "signed-out", view });
       else setPhase({ kind: "unavailable", code: String(body.code ?? ""), status });
@@ -256,12 +283,46 @@ export default function OAuthAuthorizePage() {
                 goes to <b style={WRAP}>{view.client.redirectOrigin}</b>.
               </p>
               <ul className="auth-facts">
-                <li><b>Read only.</b> It can list sources and active Worlds, search, ask and read evidence. It cannot upload, compile, activate, roll back or change billing.</li>
+                {phase.kind === "worlds" && !allWorlds ? (
+                  <li><b>Read only.</b> It can list, search, ask and read evidence in the Worlds you pick, and nothing else in the workspace. It cannot upload, compile, activate, roll back or change billing.</li>
+                ) : (
+                  <li><b>Read only.</b> It can list sources and active Worlds, search, ask and read evidence. It cannot upload, compile, activate, roll back or change billing.</li>
+                )}
                 <li><b>One workspace.</b> {view.lifetime}</li>
                 <li><b>Name not verified.</b> The client chose its own name. Check the address above before you allow it.</li>
-                <li><b>Scopes.</b> {view.scopes.join(", ")}</li>
+                <li><b>Scopes.</b> {(phase.kind === "worlds" && !allWorlds ? phase.data.scopes : view.scopes).join(", ")}</li>
               </ul>
             </>
+          ) : null}
+
+          {phase.kind === "worlds" ? (
+            <div className="auth-facts" style={WRAP}>
+              <p><b>Which Worlds may it read?</b></p>
+              <ul>
+                {phase.data.worlds.map((world) => (
+                  <li key={world.worldId}>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={allWorlds || picked.includes(world.worldId)}
+                        disabled={allWorlds}
+                        onChange={(event) => setPicked((now) => (event.target.checked ? [...now, world.worldId] : now.filter((id) => id !== world.worldId)))}
+                      />{" "}
+                      World …{world.worldId.slice(-8)} · revision {world.revision} · updated {world.updatedAt.slice(0, 10)}
+                    </label>
+                  </li>
+                ))}
+              </ul>
+              {phase.data.truncated ? <p>Only the first {phase.data.worlds.length} Worlds are listed. Choose all Worlds to include the rest.</p> : null}
+              <label>
+                <input type="checkbox" checked={allWorlds} onChange={(event) => setAllWorlds(event.target.checked)} />{" "}
+                <b>All Worlds in this workspace</b>, including Worlds added later.
+              </label>
+              <p><b>What it may do</b></p>
+              <ul>{phase.data.purposes.map((sentence) => <li key={sentence}>{sentence}</li>)}</ul>
+              <p><b>Keeping and ending</b></p>
+              <ul>{phase.data.retention.map((sentence) => <li key={sentence}>{sentence}</li>)}</ul>
+            </div>
           ) : null}
 
           {view ? (
@@ -276,8 +337,12 @@ export default function OAuthAuthorizePage() {
                   <>
                     {phase.kind === "no-world" ? (
                       <button className="btn" type="button" onClick={() => void submit("connect", view)}>Connect anyway</button>
+                    ) : phase.kind === "worlds" ? (
+                      <button className="btn" type="button" disabled={!allWorlds && picked.length === 0} onClick={() => void submit("worlds", view)}>
+                        {allWorlds ? "Allow read-only access to all Worlds" : `Allow read-only access to ${picked.length} World${picked.length === 1 ? "" : "s"}`}
+                      </button>
                     ) : (
-                      <button className="btn" type="button" disabled={phase.kind === "working"} onClick={() => void submit("allow", view)}>{view.resource === "agent-mcp" ? "Allow agent access" : "Allow read-only access"}</button>
+                      <button className="btn" type="button" disabled={phase.kind === "working"} onClick={() => void submit("allow", view)}>{view.resource === "agent-mcp" ? "Allow agent access" : view.worldGrants ? "Choose Worlds" : "Allow read-only access"}</button>
                     )}
                     <button className="btn ghost" type="button" disabled={phase.kind === "working"} onClick={() => void submit("deny", view)}>Deny</button>
                   </>
