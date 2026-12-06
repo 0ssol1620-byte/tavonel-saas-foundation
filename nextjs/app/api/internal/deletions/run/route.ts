@@ -7,7 +7,8 @@ import {
   readR2SignerEnv,
 } from "@/lib/r2-synthetic-canary";
 import { closeSourceDeletionDerived, createSourceDeletionSweepStore } from "@/lib/source-deletion-store";
-import { runSourceDeletionSweep } from "@/lib/source-deletion-sweeper";
+import { batchedInventoryEnabled } from "@/lib/source-deletion-inventory-batched";
+import { runSourceDeletionSweep, runSourceDeletionSweepBurst } from "@/lib/source-deletion-sweeper";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -36,7 +37,11 @@ async function runOneDeletion(request: Request) {
     return NextResponse.json({ code: "SOURCE_DELETE_NOT_CONFIGURED", processed: 0, derived },
       { status: 503, headers: HEADERS });
   }
-  const deletions = await runSourceDeletionSweep({
+  // Off by default: one object per run, as ever. TAVONEL_SOURCE_DELETION_BATCHED=1 repeats that same
+  // single-object sweep within the run's budget, so a source split into many parts is not a
+  // days-long queue at one object per cron tick.
+  const sweep = batchedInventoryEnabled() ? runSourceDeletionSweepBurst : runSourceDeletionSweep;
+  const deletions = await sweep({
     limit: 1,
     store: createSourceDeletionSweepStore(),
     inspectObject: candidate => inspectFoundationSourceObject(

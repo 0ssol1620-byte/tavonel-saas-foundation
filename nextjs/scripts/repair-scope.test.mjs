@@ -5818,10 +5818,10 @@ test('affected customer lifecycle admission: lookalikes, route, deletion, retent
     'nextjs/lib/customer-source-lifecycles.ts','nextjs/lib/customer-sources-lifecycle.ts','nextjs/lib/customer-source.ts','nextjs/lib/customer-source-lifecycle-v2.ts','nextjs/lib/customer-source-lifecycle/index.ts',
     'nextjs/lib/Customer-Source-Lifecycle.ts','nextjs/lib/customer-source-lifecycle-server.ts','nextjs/lib/customer-source-lifecycle.d.ts',
     'nextjs/lib/customer-source-lifecycle.spec.ts','nextjs/lib/customer-source-lifecycle.test.tsx','nextjs/lib/customer-source-lifecycleXtest.ts','nextjs/lib/customer-source-lifecycle-copy.test.ts',
-    'nextjs/lib/customer-source-lifecycle-route.test.ts','nextjs/lib/customer-source-lifecycle-route.ts','nextjs/lib/__snapshots__/customer-source-lifecycle.test.ts.snap',
+    'nextjs/lib/customer-source-lifecycle-route.ts','nextjs/lib/__snapshots__/customer-source-lifecycle.test.ts.snap',
     'nextjs/lib/source-deletion.ts','nextjs/lib/source-deletion.test.ts','nextjs/lib/source-deletion-worker.ts','nextjs/lib/customer-source-deletion.ts',
     'nextjs/lib/customer-source-retention.ts','nextjs/lib/customer-source-backup.ts','nextjs/lib/r2-source-deletion.ts',
-    'nextjs/app/api/documents/[id]/lifecycle/route.ts','nextjs/app/api/v1/sources/[id]/lifecycle/route.ts','nextjs/components/customer-source-lifecycle.tsx','nextjs/e2e/customer-source-lifecycle.spec.ts',
+    'nextjs/app/api/v1/sources/[id]/lifecycle/route.ts','nextjs/components/customer-source-lifecycle.tsx','nextjs/e2e/customer-source-lifecycle.spec.ts',
     'nextjs/nextjs/lib/customer-source-lifecycle.ts','lib/customer-source-lifecycle.ts','lib/customer-source-lifecycle.test.ts','customer-source-lifecycle.ts']) {
     assert.deepEqual(AFFECTED_GROUPS.filter(o=>o.match.test(path)).map(o=>o.group),[],path);
     const map=affectedMap([affectedRecord('M',[path])]);
@@ -5861,7 +5861,7 @@ test('affected customer lifecycle admission: known plus unknown or an unowned re
   assert.deepEqual([mixed.failures,mixed.unmappedPaths],[['unmapped changed endpoint: nextjs/lib/customer-source-lifecycle-v2.ts'],['nextjs/lib/customer-source-lifecycle-v2.ts']]);
   assert.deepEqual([mixed.groups,mixed.unitFiles],[[AFFECTED_LIFECYCLE_GROUP],AFFECTED_LIFECYCLE_SUITES],'diagnostic selection is retained beside the failure');
   assert.throws(()=>affectedAskPlan(mixed),/clean fail-closed map/);
-  for (const paths of [[AFFECTED_LIFECYCLE_MODEL,'nextjs/lib/customer-source-lifecycle-v2.ts'],['nextjs/lib/customer-source-lifecycle-route.test.ts',AFFECTED_LIFECYCLE_MODEL],
+  for (const paths of [[AFFECTED_LIFECYCLE_MODEL,'nextjs/lib/customer-source-lifecycle-v2.ts'],['nextjs/lib/customer-source-lifecycle-route.ts',AFFECTED_LIFECYCLE_MODEL],
     [AFFECTED_LIFECYCLE_TEST,'nextjs/lib/customer-source-lifecycle.spec.ts'],['nextjs/lib/source-deletion.ts',AFFECTED_LIFECYCLE_TEST]]) {
     const unknown=paths.find(path=>!AFFECTED_LIFECYCLE_PATHS.includes(path)),map=affectedMap([affectedRecord('R090',paths)]);
     assert.deepEqual([map.failures,map.unmappedPaths],[[`unmapped changed endpoint: ${unknown}`],[unknown]],paths.join(' -> '));
@@ -6027,7 +6027,7 @@ test('affected preflight report admission: lookalikes, operations, pipeline, API
     'nextjs/lib/__snapshots__/preflight-report.test.ts.snap','nextjs/lib/pipeline.tsx','nextjs/lib/pipeline-v2.test.ts',
     'nextjs/components/operations-ultimate.tsx','nextjs/components/preflight-report.tsx','nextjs/e2e/preflight-report.spec.ts',
     'nextjs/app/api/v1/preflight-report/route.ts','nextjs/app/api/preflight-report/route.ts',
-    'shared/capabilityManifest.ts','shared/intakeCeiling.ts','shared/qualifiedDocumentInputs.ts',
+    'shared/capabilityManifest.ts','shared/intakeCeiling.ts',
     'nextjs/nextjs/lib/preflight-report.ts','lib/preflight-report.ts','lib/preflight-report.test.ts','preflight-report.ts']) {
     if (assertUxProgramEndpoint(path)) continue;
     assert.deepEqual(AFFECTED_GROUPS.filter(o=>o.match.test(path)).map(o=>o.group),[],path);
@@ -7774,9 +7774,13 @@ test('affected consent-poster owner: 16 exact paths select 5 direct suites and 2
   assert.deepEqual([[...CONSENT_POSTER_AFFECTED_PATHS], [...CONSENT_POSTER_AFFECTED_UNIT_FILES], [...CONSENT_POSTER_AFFECTED_BROWSER_FILES]], [['app/privacy/page.tsx', 'app/subprocessors/page.tsx', 'lib/legal-terms-consistency.test.ts', 'lib/operations.ts', 'public/film/poster-1-t8.16-2x.avif', 'public/film/poster-1-t8.16-2x.webp', 'public/film/poster-1-t8.16.avif', 'public/film/poster-1-t8.16.webp', 'public/film/poster-2-t9.28-2x.avif', 'public/film/poster-2-t9.28-2x.webp', 'public/film/poster-2-t9.28.avif', 'public/film/poster-2-t9.28.webp', 'public/film/poster-3-t17.96-2x.avif', 'public/film/poster-3-t17.96.avif', 'public/film/poster-4-t17.96-2x.avif', 'public/film/poster-4-t17.96.avif'], suites, browsers]);
   // lib/operations.ts is also a g1-copy-truth path (PR #165): both owners select it, with the union of their suites.
   const shared = path => path === 'lib/operations.ts';
+  // app/privacy/page.tsx and app/subprocessors/page.tsx are also connect-consent-sources paths (WO-CN-00, the files a consent sentence is bound to):
+  // both owners select them, with the union of their suites. The two connect suites are the only addition.
+  const connectConsent = path => path === 'app/privacy/page.tsx' || path === 'app/subprocessors/page.tsx';
+  const connectConsentSuites = ['lib/connect/consent.test.ts', 'lib/connect/contracts.test.ts'];
   for (const path of CONSENT_POSTER_AFFECTED_PATHS) {
-    const groups = shared(path) ? ['consent-poster', 'g1-copy-truth'] : ['consent-poster'];
-    const units = shared(path) ? affectedUnion(suites, G1_COPY_TRUTH_AFFECTED_UNIT_FILES) : [...suites].sort();
+    const groups = shared(path) ? ['consent-poster', 'g1-copy-truth'] : connectConsent(path) ? ['connect-consent-sources', 'consent-poster'] : ['consent-poster'];
+    const units = shared(path) ? affectedUnion(suites, G1_COPY_TRUTH_AFFECTED_UNIT_FILES) : connectConsent(path) ? affectedUnion(suites, connectConsentSuites) : [...suites].sort();
     const rows = shared(path) ? affectedUnion(browsers, G1_COPY_TRUTH_AFFECTED_BROWSER_FILES) : [...browsers].sort();
     assert.deepEqual(AFFECTED_GROUPS.filter(o => o.match.test('nextjs/' + path)).map(o => o.group).sort(), groups, path);
     const map = affectedMap([affectedRecord('M', ['nextjs/' + path])]);
@@ -7784,7 +7788,7 @@ test('affected consent-poster owner: 16 exact paths select 5 direct suites and 2
     assert.deepEqual([map.runCdrWorkerChecks, map.runSelectorContracts, map.databaseChanged, map.nativeEvidence.disposition], [false, false, false, 'fresh-seven-case-native-run-required'], path);
   }
   const plan = affectedAskPlan(affectedMap(CONSENT_POSTER_AFFECTED_PATHS.map(path => affectedRecord('M', ['nextjs/' + path]))));
-  assert.deepEqual([plan.unitFiles, plan.browserFiles, plan.runDetailIntegrity, plan.runCdrWorkerChecks], [affectedUnion(suites, G1_COPY_TRUTH_AFFECTED_UNIT_FILES), affectedUnion(browsers, G1_COPY_TRUTH_AFFECTED_BROWSER_FILES), false, false]);
+  assert.deepEqual([plan.unitFiles, plan.browserFiles, plan.runDetailIntegrity, plan.runCdrWorkerChecks], [affectedUnion(suites, G1_COPY_TRUTH_AFFECTED_UNIT_FILES, connectConsentSuites), affectedUnion(browsers, G1_COPY_TRUTH_AFFECTED_BROWSER_FILES), false, false]);
   assert.deepEqual([...new Set(planBrowserRuns(plan.browserFiles, false).map(run => run.project))].sort(), ['1440', '390', 'reduced-motion']);
   for (const adjacent of ['nextjs/app/privacy/opengraph-image.tsx', 'nextjs/app/subprocessors/layout.tsx', 'nextjs/lib/operations.test.ts', 'nextjs/lib/operations-copy.ts', 'nextjs/public/film/poster-1-t8.16-3x.avif', 'nextjs/public/film/poster-5-t1.00.avif', 'nextjs/public/film/compile-cut.mp4', 'app/privacy/page.tsx.bak']) {
     const unknown = affectedMap([affectedRecord('A', [adjacent], '000000')]);
@@ -8557,7 +8561,7 @@ function v34Map(records, overrides = {}) {
 }
 const V34_PRODUCT_QA_RUN = 'pnpm exec playwright test --project=1440 --project=390 --project=360 --project=reduced-motion --project=audit --project=audit-768 --project=audit-1280 --shard=${{matrix.shard}}/6';
 // Round 5: a claim names the whole environment the step runs with (workflow, job and step env merged, the step's winning).
-const V34_PRODUCT_QA_ENV = { PLAYWRIGHT_WEB_SERVER_TIMEOUT: '480000', PWTEST_SHARD_WEIGHTS: '580:462:1103:1256:979:111', COMMERCIAL_MODE: 'live', TAVONEL_BILLING_LAUNCH_APPROVED: 'true' };
+const V34_PRODUCT_QA_ENV = { PLAYWRIGHT_WEB_SERVER_TIMEOUT: '480000', PWTEST_SHARD_WEIGHTS: '585:467:1111:1264:985:111', COMMERCIAL_MODE: 'live', TAVONEL_BILLING_LAUNCH_APPROVED: 'true' };
 const v34ProductQa = project => ({ kind: 'playwright', workflow: '.github/workflows/launch-qa.yml', job: 'product-qa-shard', run: V34_PRODUCT_QA_RUN, env: V34_PRODUCT_QA_ENV, project });
 const V34_CI_VITEST = { kind: 'vitest', workflow: '.github/workflows/ci.yml', job: 'nextjs', run: 'pnpm test' };
 // WO-AN-6 asked for these four projects; Product QA runs every one of them.
@@ -9210,13 +9214,13 @@ test('affected v34 shard count guard: an empty leg, a missing leg, a duplicate l
   assert.throws(() => legRecord({}, 1, 6), /no suites/);
   assert.throws(() => legRecord(report(3), 7, 6), /Shard must be/);
   const legs = (...sizes) => sizes.map((tests, index) => ({ shard: index + 1, of: sizes.length, tests }));
-  assert.equal(sumRecords(legs(580, 462, 1103, 1256, 979, 111), 6, 4491), 4491);
+  assert.equal(sumRecords(legs(585, 467, 1111, 1264, 985, 111), 6, 4523), 4523);
   assert.equal(sumRecords(legs(124, 124, 216), 3, 464), 464);
-  assert.throws(() => sumRecords(legs(580, 462, 1103, 1256, 979, 111).slice(0, 5), 6, 4491), /Missing shard count\(s\): 6/);
-  assert.throws(() => sumRecords(legs(580, 462, 1103, 1256, 979, 111).filter(record => record.shard !== 3), 6, 4491), /Missing shard count\(s\): 3/);
-  assert.throws(() => sumRecords(legs(580, 462, 0, 1256, 979, 111), 6, 4491), /Malformed or empty shard count/);
-  assert.throws(() => sumRecords(legs(580, 462, 1103, 1256, 979, 111), 6, 4492), /expected exactly 4492/);
-  assert.throws(() => sumRecords(legs(580, 462, 1103, 1256, 979, 111), 6, 4490), /expected exactly 4490/);
+  assert.throws(() => sumRecords(legs(585, 467, 1111, 1264, 985, 111).slice(0, 5), 6, 4523), /Missing shard count\(s\): 6/);
+  assert.throws(() => sumRecords(legs(585, 467, 1111, 1264, 985, 111).filter(record => record.shard !== 3), 6, 4523), /Missing shard count\(s\): 3/);
+  assert.throws(() => sumRecords(legs(585, 467, 0, 1264, 985, 111), 6, 4523), /Malformed or empty shard count/);
+  assert.throws(() => sumRecords(legs(585, 467, 1111, 1264, 985, 111), 6, 4524), /expected exactly 4524/);
+  assert.throws(() => sumRecords(legs(585, 467, 1111, 1264, 985, 111), 6, 4522), /expected exactly 4522/);
   assert.throws(() => sumRecords([...legs(124, 124, 216), { shard: 1, of: 3, tests: 5 }], 3, 469), /counted twice/);
   assert.throws(() => sumRecords(legs(124, 124, 216), 6, 464), /Malformed or empty shard count/);
   assert.throws(() => sumRecords([], 3, 464), /Missing shard count/);

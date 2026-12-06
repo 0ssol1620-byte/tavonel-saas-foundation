@@ -8,7 +8,7 @@ import { PublicPageShell } from "@/components/public-page-shell";
 import BreadcrumbJsonLd, { DocBreadcrumb } from "@/components/breadcrumb-json-ld";
 import { DocsCopyButton } from "@/components/docs-copy-button";
 import { DocsSnippet } from "@/components/docs-snippet";
-import { withMarks } from "@/components/docs/marks";
+import { pathWithBreaks, withMarks } from "@/components/docs/marks";
 import { CodeTokens } from "@/components/docs/code-tokens";
 import {
   DOCS_REVIEWED,
@@ -70,7 +70,7 @@ function Endpoint({ endpoint, id }: { endpoint: DocsEndpoint; id?: string }) {
     <article className="docs-endpoint" id={id}>
       <header>
         <b data-method={endpoint.method}>{endpoint.method}</b>
-        <code>{endpoint.path}</code>
+        <code>{pathWithBreaks(endpoint.path)}</code>
         {/*
           BA-216. The scope used to render as a bare em after the path -- `collections:read`
           with nothing saying what it was, which a reader either already knew or could not guess.
@@ -243,10 +243,13 @@ export default async function DocsSectionPage({ params }: { params: Promise<{ se
           <div className="stack">
             <div className={`stack docs-body ${layout.readingLayout}`}>
               <p className="lede">{entry.summary}</p>
+              {/* WO-UI-G. A native disclosure, closed: on a phone the page opens on its first paragraph rather than
+                  on a card of links, and from 1280px the same list is the sticky side rail (docs-toc.module.css). */}
               {toc.length >= 3 ? (
-                <aside className={layout.localIndex}>
+                <details className={layout.localIndex} data-sticky-allowed="">
+                  <summary className={layout.localSummary}>On this page</summary>
                   <PageToc entries={toc} />
-                </aside>
+                </details>
               ) : null}
               <div className={`stack ${layout.articleContent}`}>
                 {/*
