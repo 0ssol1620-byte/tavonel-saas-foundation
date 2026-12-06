@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 /*
   WO-MCP-3H: the migration and its drafts, read as text (the hosted DB rehearsal is what executes them). This holds the
-  properties a review would otherwise check by eye: single head, expand-only, RLS on, no API-role privilege, every
+  properties a review would otherwise check by eye: unique ordered version, expand-only, RLS on, no API-role privilege, every
   function security definer with an empty search_path and service_role-only execute, the closed sets of the audit table
   equal to the TypeScript outcome set, a rollback draft that refuses to destroy audit rows, and a pgTAP plan equal to
   its assertions.
@@ -21,11 +21,14 @@ const TABLES = ["foundation_mcp_audit_events", "foundation_mcp_audit_rollup", "f
 const FUNCTIONS = ["record_mcp_audit_event", "consume_mcp_rate_limit", "purge_mcp_operational_rows", "delete_mcp_audit_for_workspace", "summarize_mcp_audit"];
 
 describe("the migration", () => {
-  it("is the single head and no one's duplicate version", () => {
-    expect(migrations.at(-1)).toBe(`${VERSION}_mcp_audit_and_limiter.sql`);
+  it("is no one's duplicate version and sorts after the migration before it", () => {
+    // Train 1212 puts later migrations (source grants, ingest plans) above this one, so it is no longer the last file; what has to
+    // hold is that its version is unique and strictly above its predecessor, exactly as before.
+    const index = migrations.indexOf(`${VERSION}_mcp_audit_and_limiter.sql`);
+    expect(index).toBeGreaterThan(0);
     const versions = migrations.map((name) => name.split("_")[0]);
     expect(new Set(versions).size).toBe(versions.length);
-    expect(VERSION > migrations.at(-2)!.split("_")[0]!).toBe(true);
+    expect(VERSION > migrations[index - 1]!.split("_")[0]!).toBe(true);
   });
 
   it("is expand-only: nothing dropped, altered or widened, every create guarded", () => {
