@@ -86,16 +86,68 @@ const mountedExpected = ['review-1440x900', 'review-390x844', 'receipt-1440x900'
 assert(JSON.stringify(mountedPaths.sort()) === JSON.stringify(mountedExpected.sort()), 'upload must include only the four explicit mounted PNG/geometry pairs; no isolated images or reports');
 assert(repair.includes('WORKSPACE_INTAKE_CAPTURE_RESULT: ${{ steps.workspace-intake-captures.outcome }}'), 'mounted capture gate must consume the actual step outcome without a success fallback');
 const assertFullEvents = (workflow, name) => {
-  // main's event set: every PR event (no types filter) and pushes to main and agent/**.
+  // main's event set: every PR event (no types filter), pushes to main and the named integration branches, and manual runs.
+  // WO-CI-PARALLEL-1: no push trigger for agent/** or codex/** globs. A lane branch with a PR ran every job twice on one head
+  // (push + pull_request), and release evidence cites the pull_request run only, so the push run was pure duplicate.
   assert(/\n  pull_request:\n  push:\n/.test(workflow) && !/pull_request:\n\s+types:/.test(workflow), `${name}: full PR run must run on every PR event, not a narrowed types list`);
-  assert(workflow.includes('- "agent/**"'), `${name}: push to agent/** must run the full suite`);
+  assert(!/^\s*-\s*["']?(?:agent|codex)\/\*\*["']?\s*$/m.test(workflow), `${name}: a lane-branch push glob duplicates the pull_request run`);
   assert(workflow.includes('workflow_dispatch:'), `${name}: manual full run is missing`);
   for (const branch of branches) assert(workflow.includes(`- ${branch}`), `${name}: missing actual integration branch ${branch}`);
 };
 
 assertFullEvents(ci, 'CI');
 assertFullEvents(launch, 'Launch QA');
+// WO-CI-PARALLEL-1: one concurrency rule for every workflow that runs on both pull_request and push to main. A newer push to a PR
+// cancels that PR's older run; any other event is grouped by its own run id, so a main, release-gate or dispatched evidence run is
+// never cancelled, and never replaced while pending (a shared `github.ref` group did both: Launch QA on main 42830308895 and
+// 42811449081 were cancelled by the next main push).
+// Review r1 N3: only a first attempt cancels (`github.run_attempt == 1`). A re-run of an older head's run (attempt 2 and up) joins the
+// group as pending instead of cancelling the current head's in-flight run; the next push still cancels it.
+{
+  const block = "\nconcurrency:\n"
+    + "  # A newer push to the same pull request supersedes its older run. Every other event (a push to main or an\n"
+    + "  # integration branch, a manual or scheduled run) gets a group of its own run id, so no main, release-gate or\n"
+    + "  # dispatched evidence run is ever cancelled or replaced while pending (WO-CI-PARALLEL-1).\n"
+    + "  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}\n"
+    + "  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 }}\n";
+  const read = file => readFileSync(resolve(repo, '.github/workflows', file), 'utf8').replace(/\r\n/g, '\n');
+  for (const [file, text] of [['ci.yml', ci], ['launch-qa.yml', launch], ['db-rehearsal.yml', dbRehearsal], ...['malware-scan-qualification.yml', 'codeql.yml', 'foundation-ocr-cpu-raster.yml'].map(f => [f, read(f)])]) {
+    assert(text.split(block).length === 2 && (text.match(/^concurrency:/gm) ?? []).length === 1, `${file}: concurrency must be exactly the PR-only-cancel block`);
+    assert(!/^\s*-\s*["']?(?:agent|codex)\/\*\*["']?\s*$/m.test(text) && !/branches: \[[^\]]*(?:agent|codex)\/\*\*/.test(text), `${file}: a lane-branch push glob duplicates the pull_request run`);
+  }
+}
 for (const job of ['  root:', '  nextjs:']) assert(ci.includes(job), `CI full job context changed: ${job.trim()}`);
+// WO-CI-PAR-1: CI's independent gates run as parallel jobs, and the two required status names `root` and `nextjs` are the final
+// aggregate jobs, so a failure anywhere still fails them. Reviewed shape: no job may hide a failure, and the split commands together
+// must remain exactly `pnpm check`.
+{
+  const jobsAt = ci.indexOf('\njobs:\n'), jobsText = ci.slice(jobsAt);
+  assert(jobsAt > 0, 'CI has no jobs key');
+  const jobIds = [...jobsText.matchAll(/^  ([a-z][a-z0-9-]*):\n/gm)].map(match => match[1]);
+  const block = id => { const at = jobsText.indexOf(`\n  ${id}:\n`); assert(at >= 0, `CI job ${id} is missing`); const next = jobsText.slice(at + 1).search(/\n  [a-z][a-z0-9-]*:\n/); return jobsText.slice(at, next < 0 ? undefined : at + 2 + next); };
+  assert(jobIds.join() === 'root-types,root-tests,root-cdr-worker,root,nextjs-secrets,nextjs-types,nextjs-lint,nextjs,nextjs-build,nextjs-gate', `CI job set changed: ${jobIds.join()}`);
+  assert(!/continue-on-error/.test(ci.replace(/^\s*#.*$/gm, '')), 'CI must never use continue-on-error');
+  // The aggregates: `root` keeps its id and name, `nextjs-gate` takes the display name `nextjs`; each needs every gate of its tree and requires `success`.
+  const gateDefinitions = [['root', null, ['root-types', 'root-tests', 'root-cdr-worker']], ['nextjs-gate', 'nextjs', ['nextjs-secrets', 'nextjs-types', 'nextjs-lint', 'nextjs', 'nextjs-build']]];
+  for (const [id, name, needs] of gateDefinitions) {
+    const gate = block(id);
+    assert(gate.includes(`\n    if: always()\n    needs: [${needs.join(', ')}]\n`), `CI aggregate ${id} must run always and need exactly ${needs.join(', ')}`);
+    assert(name === null ? !gate.includes('\n    name:') : gate.includes(`\n    name: ${name}\n`), `CI aggregate ${id} changed its required status name`);
+    for (const need of needs) assert(gate.includes(`\n          test "\${{ needs.${need}.result }}" = "success"\n`), `CI aggregate ${id} no longer requires ${need} to be success`);
+    assert((gate.match(/test "/g) ?? []).length === needs.length, `CI aggregate ${id} checks a job it does not need`);
+  }
+  // Only the two aggregates are named root or nextjs; the test job that holds `pnpm test` keeps the id `nextjs` the Repair claim reads.
+  assert(block('nextjs').includes('\n    name: nextjs-tests\n') && /\n      - run: pnpm test\n/.test(block('nextjs')), 'the nextjs-tests job (id nextjs) must run pnpm test');
+  for (const id of jobIds.filter(id => !['root', 'nextjs-gate'].includes(id))) assert(!/\n    (?:if|needs):/.test(block(id)), `CI job ${id} must start immediately and unconditionally`);
+  assert(/\n      - run: pnpm check\n/.test(block('root-types')) && /\n      - run: pnpm test\n/.test(block('root-tests')) && block('root-cdr-worker').includes('npm test\n          node node_modules/typescript/bin/tsc --noEmit'), 'root gates changed');
+  // The nextjs commands together are exactly `pnpm check`: package.json's script is the sum of the split steps.
+  const nextPackage = JSON.parse(readFileSync(resolve(repo, 'nextjs/package.json'), 'utf8'));
+  assert(nextPackage.scripts.check === 'pnpm brand:verify && node scripts/check-type-floor.mjs && tsc --noEmit && eslint app components lib' && nextPackage.scripts.lint === 'eslint app components lib',
+    'nextjs `pnpm check` changed: update the split CI jobs (nextjs-types, nextjs-lint) in the same change');
+  assert(/\n      - run: pnpm brand:verify\n      - run: node scripts\/check-type-floor\.mjs\n      - run: pnpm exec tsc --noEmit\n/.test(block('nextjs-types')) && /\n      - run: pnpm lint\n/.test(block('nextjs-lint')) && /\n      - run: pnpm scan:secrets\n/.test(block('nextjs-secrets')) && /\n      - run: pnpm exec next build\n/.test(block('nextjs-build')), 'nextjs split gates changed');
+  // Launch QA: the install and check job no longer gates the browser, product, Lighthouse and V34 jobs, and the Launch gate still needs all five.
+  assert(!/\n    needs: preflight\n/.test(launch), 'Launch QA jobs must not wait for preflight: a red check would hide every later result');
+}
 for (const full of [
   'Browser QA (${{ matrix.browser }})', 'Product QA (widths + reduced motion + audit)',
   'Lighthouse budgets', 'V34 matrix (chromium, drawer pass)', 'Launch gate',
@@ -109,6 +161,55 @@ for (const full of [
     assert(gate.includes(`\n          test "\${{ needs.${job}.result }}" = "success"\n`), `Launch gate no longer checks needs.${job}.result`);
   }
 }
+// WO-CI-PAR: Product QA (six legs) and the V34 matrix (three) run as \`--shard=i/N\` legs. The job ids and display names the Launch gate, the
+// runbooks and the release row cite stay on the aggregate jobs, which fail unless every leg succeeded (\`if: always()\` and an explicit
+// success test: a cancelled, skipped or missing leg is not success). The shard list is the complete partition 1..N and the step's
+// \`--shard=\${{matrix.shard}}/N\` names the same N; repair-scope.mjs reads both together before it accepts an external check claim.
+// No leg may continue on error, and no step adds retries beyond the config's own.
+{
+  const jobText = id => {
+    const start = launch.indexOf('\n  ' + id + ':\n');
+    assert(start >= 0 && launch.indexOf('\n  ' + id + ':\n', start + 1) < 0, 'Launch QA job ' + id + ' must appear exactly once');
+    const rest = launch.slice(start + 1), end = rest.slice(1).search(/\n  [A-Za-z0-9_-]+:\n/);
+    return end < 0 ? rest : rest.slice(0, end + 1);
+  };
+  assert(!/continue-on-error/.test(launch), 'Launch QA must not continue on error in any job or step');
+  // [aggregate, leg job, legs, display name, pinned total of listed tests]. 4,523 (4,503 on main b00bae2a plus the 20 tests the docs UI train #267 lists; 4,491 on main ef8e2ccc before INTAKE-1's 12) and 464 are `playwright test --list` on main ef8e2ccc for the
+  // Product QA project set and the two V34 projects; they move only with a reviewed change to the spec set, here and in the workflow together.
+  for (const [aggregate, shard, total, display, tests] of [['product-qa', 'product-qa-shard', 6, 'Product QA (widths + reduced motion + audit)', 4523], ['v34-matrix', 'v34-matrix-shard', 3, 'V34 matrix (chromium, drawer pass)', 464]]) {
+    const gateText = jobText(aggregate), legText = jobText(shard), legs = Array.from({ length: total }, (_, index) => index + 1).join(', ');
+    assert(gateText.includes('\n    name: ' + display + '\n') && gateText.includes('\n    if: always()\n') && gateText.includes('\n    needs: [' + shard + ']\n')
+      && gateText.includes('\n        run: test "\${{ needs.' + shard + '.result }}" = "success"\n') && (gateText.match(/\n\s+run:/g) ?? []).length === 2 && !/continue-on-error/.test(gateText),
+    'Launch QA ' + aggregate + ' must stay the aggregate of ' + shard + ': its name, if: always(), needs and the success test');
+    // Playwright 1.62 exits 0 for a shard that selected zero tests, so the aggregate also sums the legs' listed-test counts (review r1 N1).
+    assert(gateText.indexOf('Require every') < gateText.indexOf('shard-count.mjs sum') && (gateText.match(/shard-count\.mjs sum/g) ?? []).length === 1
+      && gateText.includes('\n        run: node nextjs/scripts/launch-qa/shard-count.mjs sum shard-counts ' + total + ' ' + tests + '\n')
+      && gateText.includes('\n          pattern: ' + aggregate + '-count-*\n') && gateText.includes('\n          merge-multiple: true\n') && gateText.includes('\n          path: shard-counts\n')
+      && gateText.includes('\n          sparse-checkout: nextjs/scripts/launch-qa\n') && (gateText.match(/\n\s+- uses:/g) ?? []).length === 2,
+    'Launch QA ' + aggregate + " must sum the legs' test counts and fail unless every one of " + total + ' legs counted and the sum is the pinned ' + tests);
+    // Each leg lists the tests it is about to run (the run step's own projects and shard token) and uploads the count the aggregate sums.
+    const projectsOf = command => [...command.matchAll(/--project=([A-Za-z0-9_-]+)/g)].map(match => match[1]).sort().join(',');
+    const listStep = legText.match(/\n {10}((?:[A-Z0-9_]+=[^ \n]+ )*)pnpm exec playwright test --list --reporter=json( [^\n]*) --shard=\${{matrix\.shard}}\/(\d+) > \/tmp\/leg-list\.json\n {10}node scripts\/launch-qa\/shard-count\.mjs leg shard-counts\/([a-z0-9-]+)-\${{matrix\.shard}}\.json \${{matrix\.shard}} (\d+) < \/tmp\/leg-list\.json\n/);
+    const runStep = legText.match(/\n {8}run: (?:>-\n {10})?(pnpm exec playwright test(?![^\n]*--list)(?:[^\n]|\n {10})*)\n/);
+    // The V34 row set depends on two variables, so the list step carries exactly the run step's values inline (and the run step still has them).
+    assert(listStep && runStep && listStep[3] === String(total) && listStep[5] === String(total) && listStep[4] === aggregate
+      && listStep[1] === (aggregate === 'v34-matrix' ? 'V34_RELEASE=live V34_WIDTHS=390,412,1440 ' : '')
+      && (aggregate !== 'v34-matrix' || (legText.includes('\n          V34_RELEASE: live\n') && legText.includes('\n          V34_WIDTHS: 390,412,1440\n')))
+      && projectsOf(listStep[2]) === projectsOf(runStep[1]) && projectsOf(runStep[1]) !== '' && (legText.match(/playwright test --list/g) ?? []).length === 1
+      && legText.indexOf('playwright test --list') < legText.indexOf(runStep[1]),
+    'Launch QA ' + shard + " must list its own tests (the run step's projects, the same shard count) before running them, and refuse an empty leg");
+    assert(legText.includes('\n          name: ' + aggregate + '-count-${{ matrix.shard }}\n          path: nextjs/shard-counts/' + aggregate + '-${{ matrix.shard }}.json\n          if-no-files-found: error\n'),
+      'Launch QA ' + shard + ' must upload its test count and fail when the file is missing');
+    assert(legText.includes('\n    strategy:\n      fail-fast: false\n      matrix:\n        shard: [' + legs + ']\n') && legText.includes('\n    name: ' + (aggregate === 'product-qa' ? 'Product QA' : 'V34 matrix') + ' shard \${{ matrix.shard }}/' + total + '\n')
+      && legText.includes('--shard=\${{matrix.shard}}/' + total) && (legText.match(/--shard=/g) ?? []).length === 2 && !legText.includes('\n    if:'),
+    'Launch QA ' + shard + ' must be the complete shard list 1..' + total + ' (fail-fast false), its step must name the same count, and the leg must not be conditional');
+    // Shard sizes (PWTEST_SHARD_WEIGHTS, one positive whole number per leg): any list covers every test once, but a list of the wrong length makes
+    // Playwright throw and a zero leaves a leg with nothing, so the count is pinned here and the sizes themselves are a tuning knob.
+    const weights = /\n {6}PWTEST_SHARD_WEIGHTS: "([0-9:]+)"\n/.exec(legText)?.[1].split(':') ?? [];
+    assert(weights.length === total && weights.every(weight => /^[1-9][0-9]*$/.test(weight)) && (legText.match(/^ *PWTEST_SHARD_WEIGHTS:/gm) ?? []).length === 1,
+      'Launch QA ' + shard + ' must carry one positive shard weight per leg (' + total + ')');
+  }
+}
 // WO-CI-39: every Playwright install in Launch QA restores the browsers and apt's archives first and keeps apt's downloads in the
 // cached directory. browser-qa and lighthouse installed uncached until this pin. On run 44245837641, webkit's uncached apt download
 // ran until the 20-minute job timeout cancelled the job, and the job had to be re-run.
@@ -116,7 +217,7 @@ for (const full of [
   const jobs = launch.slice(launch.indexOf('\njobs:\n') + 1).split(/\n(?=  [A-Za-z0-9_-]+:\n)/).slice(1).map(text => ({ name: text.slice(2, text.indexOf(':')), text }));
   // Any line outside a comment that runs `playwright install`, however it is spelled (pnpm exec, npx, a `- run:` line).
   const install = /\n[ -]*(?:run: )?[^\n#]*\bplaywright install\b/g, installing = jobs.filter(job => job.text.match(install));
-  for (const name of ['browser-qa', 'product-qa', 'lighthouse', 'v34-matrix']) assert(installing.some(job => job.name === name), `Launch QA ${name} no longer installs Playwright browsers where this pin reads it`);
+  for (const name of ['browser-qa', 'product-qa-shard', 'lighthouse', 'v34-matrix-shard']) assert(installing.some(job => job.name === name), `Launch QA ${name} no longer installs Playwright browsers where this pin reads it`);
   for (const { name, text } of installing) {
     const restore = text.indexOf('\n        uses: actions/cache@v4\n'), keep = text.indexOf('APT::Keep-Downloaded-Packages "true"');
     const cached = restore >= 0 ? text.slice(restore, text.indexOf('\n      - ', restore + 1)) : '';

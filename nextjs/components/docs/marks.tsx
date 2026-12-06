@@ -19,3 +19,18 @@ export function withMarks(text: string): ReactNode[] {
     return <span key={index}>{part}</span>;
   });
 }
+
+/**
+ * A route path with a deliberate break opportunity after each "/" and nowhere else (WO-UI-G).
+ *
+ * A path is read whole: `overflow-wrap: anywhere` split `/compile-jobs` mid-word on a phone, and `nowrap`
+ * pushed the row wider than the screen. `<wbr>` carries no text, so the text content, copy and search are
+ * the path exactly as written; the line may only end at a slash.
+ */
+export function pathWithBreaks(path: string): ReactNode[] {
+  // No lookbehind: it is a SyntaxError on Safari before 16.4 and takes the client chunk down (walkthrough.test.ts).
+  const parts = path.match(/[^/]+\/?|\//g) ?? [path];
+  return parts.map((part, index) => (
+    <span key={index}>{part}{index < parts.length - 1 ? <wbr /> : null}</span>
+  ));
+}

@@ -1,0 +1,95 @@
+{
+  "schema": "tavonel.world-package.v1",
+  "worldId": "example-catalog-world",
+  "title": "Example catalog World",
+  "language": [
+    "en"
+  ],
+  "createdAt": "2026-11-29T00:00:00.000Z",
+  "asOf": "2026-11-01T00:00:00.000Z",
+  "collectionId": "collection-a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "manifestDigest": "sha256:b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+  "ontology": {
+    "version": "generic-mixed-corpus@1.0.0",
+    "model": "akc.canonical-knowledge-model.v1"
+  },
+  "compatibility": {
+    "minReader": "1.0.0",
+    "maxReaderMajor": null
+  },
+  "evidenceIndex": {
+    "path": "rag/chunks.jsonl",
+    "sha256": "sha256:35f8673c8b04c717461686056c4f6e59a19032d560e5528a974d934226c4498c",
+    "count": 3,
+    "coordinates": "bbox1000-page1"
+  },
+  "limits": {
+    "entries": 64,
+    "uncompressedBytes": 16777216
+  },
+  "compiler": {
+    "release": "core-v2-2026.11",
+    "digest": "sha256:aa13c1e79f5657f30c9ecf25d1619f4617b90dd195c27f0caced511a0ad98cd0",
+    "mode": "core-v2",
+    "ocr": "cloud-gpu"
+  },
+  "provenance": {
+    "origin": "tavonel-compiled",
+    "workspaceRef": "ws-example-0001",
+    "bridgeVersion": null,
+    "tools": [],
+    "receipts": [
+      {
+        "kind": "compile",
+        "id": "compile-example-0001",
+        "sha256": "sha256:e499da28ecd828d3f5d4a9d064d20fd644652dd4be5168b0d7340a40b640c26b"
+      }
+    ]
+  },
+  "trust": {
+    "level": "TAVONEL_COMPILED",
+    "verified": true,
+    "gates": [
+      {
+        "name": "schema-valid",
+        "status": "passed",
+        "calibrated": false
+      }
+    ]
+  },
+  "kind": "catalog",
+  "releaseId": "example-release-1",
+  "snapshotHash": "sha256:7a8c10fa61aeac5423592bcb437e26875238614c16ef9a0b8c056b6100f5aefe",
+  "lifecycle": {
+    "state": "active",
+    "supersedes": null
+  },
+  "licence": {
+    "licenceId": "example-licence-1",
+    "termsUrl": "https://example.test/terms/example-licence-1",
+    "termsSha256": "sha256:b6f68c41280571c698b99904191b72883384a4df3f3e12bb55a5eeb0cd86b79f",
+    "permittedUse": [
+      "read",
+      "search",
+      "ask",
+      "internal-copy"
+    ],
+    "redistribution": "internal",
+    "noTrainingUse": true,
+    "attribution": "Example publisher"
+  },
+  "rights": [
+    {
+      "sourceRef": "source-example-0001",
+      "rightsClass": "example-class",
+      "snapshotSha256": "sha256:63c68664bc6f93e6602bdd95b256a8af8e4eeb0e2444e575cf1d6420dc0ac003",
+      "publication": "cleared"
+    }
+  ],
+  "mounting": {
+    "mountable": true,
+    "readOnly": true,
+    "updatePolicy": "pinned",
+    "exportable": false
+  }
+}

@@ -236,6 +236,8 @@ const ORIGIN_OWNERS: ReadonlyArray<readonly [suffix: string, owner: string]> = [
   ["dropbox.com", "Dropbox"],
   ["graph.microsoft.com", "Microsoft OneDrive and SharePoint"],
   ["login.microsoftonline.com", "Microsoft OneDrive and SharePoint"],
+  // Documentation links the Connect host-setup builders print as sources: a person opens them, no customer data is sent to them.
+  ...["cursor.com", "claude.com", "claude.ai", "help.openai.com", "learn.chatgpt.com"].map((host) => [host, NOT_A_PROCESSOR] as const),
   ...["tavonel.com", "schema.org", "w3.org", "rfc-editor.org", "csrc.nist.gov", "arxiv.org", "doi.org", "github.com",
     "huggingface.co", "modelcontextprotocol.io", "developers.openai.com", "gutenberg.org", "sec.gov", "census.gov",
     "eia.gov", "fhfa.gov"].map((suffix) => [suffix, NOT_A_PROCESSOR] as const),

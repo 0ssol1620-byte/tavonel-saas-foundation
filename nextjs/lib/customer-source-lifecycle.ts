@@ -377,3 +377,47 @@ export function customerDeletionReceipt(status: CustomerSourceDeletionStatus) {
     },
   };
 }
+
+export type CustomerSourceInventoryState = {
+  /** needs_operator: too large to delete automatically (or rescans exhausted): contact support. */
+  state: "inventorying" | "rescanning" | "needs_operator";
+  /** Why it needs an operator: too_large (one object over 64 MiB, or over the object/byte bound), listing_changing, other. */
+  reason: "too_large" | "listing_changing" | "other" | null;
+  rescans: number;
+  batches: number;
+  objects: number;
+};
+
+/**
+ * What the owner may be told before the inventory is sealed (20261130012000). Any failure to read it
+ * is null: it only adds information to a response that is complete without it.
+ */
+export async function readCustomerSourceInventoryState(workspaceKey: string, documentId: string):
+  Promise<CustomerSourceInventoryState | null> {
+  if (!UPLOAD_DOCUMENT_ID.test(documentId)) return null;
+  const result = await rpc("source_deletion_inventory_state", { p_workspace_key: workspaceKey, p_document_id: documentId });
+  if (!result.ok || !result.value || typeof result.value !== "object") return null;
+  const row = result.value as Record<string, unknown>;
+  return (row.state === "inventorying" || row.state === "rescanning" || row.state === "needs_operator")
+    && (row.reason === null || row.reason === "too_large" || row.reason === "listing_changing" || row.reason === "other")
+    && (row.reason !== null) === (row.state === "needs_operator")
+    && validCount(row.rescans) && validCount(row.batches) && validCount(row.objects)
+    ? { state: row.state, reason: row.reason, rescans: row.rescans, batches: row.batches, objects: row.objects }
+    : null;
+}
+
+/**
+ * "Deleting N of M" for the owner: attested objects with a purge receipt over all attested objects.
+ * Null before the inventory is attested, where no honest M exists yet. It is read from the same
+ * rows the receipt is built from and is not part of the signed payload, so a source that was
+ * never batched produces the receipt it always did.
+ */
+export function deletionProgress(status: CustomerSourceDeletionStatus): { purged: number; total: number } | null {
+  if (status.inventoryManifestSha256 === null || status.artifactCount === null || !validCount(status.artifactCount)) {
+    return null;
+  }
+  return {
+    purged: status.objects.filter(object => object.receiptId !== null && validTimestamp(object.purgedAt)).length,
+    total: status.artifactCount,
+  };
+}

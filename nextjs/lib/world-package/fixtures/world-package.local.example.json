@@ -1,0 +1,72 @@
+{
+  "schema": "tavonel.world-package.v1",
+  "worldId": "example-local-world",
+  "title": "Example local World",
+  "language": [
+    "en"
+  ],
+  "createdAt": "2026-11-29T00:00:00.000Z",
+  "asOf": "2026-11-01T00:00:00.000Z",
+  "collectionId": "collection-a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "manifestDigest": "sha256:b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+  "ontology": {
+    "version": "generic-mixed-corpus@1.0.0",
+    "model": "akc.canonical-knowledge-model.v1"
+  },
+  "compatibility": {
+    "minReader": "1.0.0",
+    "maxReaderMajor": null
+  },
+  "evidenceIndex": {
+    "path": "rag/chunks.jsonl",
+    "sha256": "sha256:35f8673c8b04c717461686056c4f6e59a19032d560e5528a974d934226c4498c",
+    "count": 3,
+    "coordinates": "bbox1000-page1"
+  },
+  "limits": {
+    "entries": 64,
+    "uncompressedBytes": 16777216
+  },
+  "kind": "local",
+  "releaseId": null,
+  "snapshotHash": null,
+  "compiler": {
+    "release": "local-v0.1",
+    "digest": null,
+    "mode": "local-v0",
+    "ocr": "none"
+  },
+  "provenance": {
+    "origin": "local-compiled",
+    "workspaceRef": null,
+    "bridgeVersion": "0.1.0",
+    "tools": [
+      {
+        "name": "tavonel-bridge",
+        "version": "0.1.0"
+      },
+      {
+        "name": "native-parsers",
+        "version": "0.1.0"
+      }
+    ],
+    "receipts": []
+  },
+  "trust": {
+    "level": "LOCAL_UNVERIFIED",
+    "verified": false,
+    "gates": []
+  },
+  "lifecycle": {
+    "state": "candidate",
+    "supersedes": null
+  },
+  "licence": null,
+  "rights": [],
+  "mounting": {
+    "mountable": false,
+    "readOnly": true,
+    "updatePolicy": "pinned",
+    "exportable": false
+  }
+}

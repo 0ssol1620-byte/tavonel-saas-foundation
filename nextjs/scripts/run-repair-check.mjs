@@ -244,6 +244,7 @@ const browserProjectsByFile = new Map([
   ['e2e/sources.spec.ts', ['1440']],
   ['e2e/recipe-continuation.spec.ts', ['1440', '390', '360', 'reduced-motion']],
   ['e2e/login-capability.spec.ts', ['1440']],
+  ['e2e/intake-inventory.spec.ts', ['1440', '390']],
   ['e2e/home-measures.spec.ts', ['1440']],
   ['e2e/overflow-audit.spec.ts', ['audit']],
   ['e2e/overlap-audit.spec.ts', ['audit']],

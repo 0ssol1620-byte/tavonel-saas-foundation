@@ -64,7 +64,7 @@ test("the preflight rows say what each staged file loses, before anything is upl
   page.on("request", (request) => { if (new URL(request.url()).pathname.startsWith("/api/uploads")) uploads.push(request.url()); });
   const preflight = await stage(page);
 
-  const rows = preflight.locator(".workspace-preflight-files li");
+  const rows = preflight.locator('ul[aria-label="What each staged file will carry"] li');
   await expect(rows).toHaveCount(1);
 
   const spreadsheet = rows.first();
@@ -92,6 +92,8 @@ test("a file the intake cannot read is reported, as a skip rather than a row", a
   // so it is counted and named in a sentence instead of shown as a refused row.
   await expect(preflight.locator(".workspace-preflight-files li")).toHaveCount(1);
   await expect(preflight.locator(".workspace-preflight-files")).not.toContainText("site-plan");
+  // The inventory lists chosen files only; the skipped .dwg is a sentence there too, never a row.
+  await expect(preflight.getByTestId("intake-inventory").locator("li")).toHaveCount(1);
   await expect(preflight).toContainText("1 unsupported file will be skipped.");
 });
 

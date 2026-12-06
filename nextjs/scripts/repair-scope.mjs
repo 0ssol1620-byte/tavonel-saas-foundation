@@ -1791,6 +1791,10 @@ export const WORLD_EXPLORER_NAVIGATION_AFFECTED_UNIT_FILES = Object.freeze(['lib
 // suite and every deletion, retention, backup, worker, SQL and UI neighbour stay outside this owner.
 export const CUSTOMER_SOURCE_LIFECYCLE_AFFECTED_PATHS = Object.freeze(['lib/customer-source-lifecycle.ts', 'lib/customer-source-lifecycle.test.ts']);
 export const CUSTOMER_SOURCE_LIFECYCLE_AFFECTED_UNIT_FILES = Object.freeze(['lib/customer-source-lifecycle.test.ts']);
+// Connect host setup (WO-CN-02): exactly the host setup builders and their direct suite. Pure customer-facing setup data, no browser,
+// database, worker or build lane. Ownership only: no blob is pinned, so later edits to these two paths keep this one owner.
+export const CONNECT_HOST_SETUP_AFFECTED_PATHS = Object.freeze(['lib/connect/host-setup.ts', 'lib/connect/host-setup.test.ts']);
+export const CONNECT_HOST_SETUP_AFFECTED_UNIT_FILES = Object.freeze(['lib/connect/host-setup.test.ts']);
 // Preflight report: exactly the per-file preflight report model and its direct suite. Product intake code, so never nativeReuse.
 // Ownership only: no blob is pinned, so later edits to these two paths keep this one owner. The triage client and copy, the
 // operations view, the workspace page, the upload API routes and the shared manifest/ceiling backend stay outside this owner.
@@ -3112,24 +3116,25 @@ export const REVOKE_NOT_PLAN_GATED_AFFECTED_UNIT_FILES = Object.freeze(['lib/con
 // buildAffectedMap reads those files at head and refuses a claim whose job/step does not run the file, and two owners naming
 // different runners for one file fail the map. Product code, so never nativeReuse.
 // The Launch QA Product QA step at this head: no file filter, no grep, so each project runs every spec playwright.config.ts admits to it.
-const LAUNCH_QA_PRODUCT_STEP = 'pnpm exec playwright test --project=1440 --project=390 --project=360 --project=reduced-motion --project=audit --project=audit-768 --project=audit-1280';
+// WO-CI-PAR: the step is one leg of six, `--shard=${{matrix.shard}}/6`, in the job product-qa-shard; claimFailures reads the matrix and the shard token together.
+const LAUNCH_QA_PRODUCT_STEP = 'pnpm exec playwright test --project=1440 --project=390 --project=360 --project=reduced-motion --project=audit --project=audit-768 --project=audit-1280 --shard=${{matrix.shard}}/6';
 // Round 5: a claim names the whole environment its step runs with, the workflow's, the job's and the step's env merged. Product QA sets
 // three keys at job level (the server timeout and the live-commerce posture) and none on the step.
-const LAUNCH_QA_PRODUCT_ENV = Object.freeze({ PLAYWRIGHT_WEB_SERVER_TIMEOUT: '480000', COMMERCIAL_MODE: 'live', TAVONEL_BILLING_LAUNCH_APPROVED: 'true' });
-const productQaClaim = project => Object.freeze({ kind: 'playwright', workflow: '.github/workflows/launch-qa.yml', job: 'product-qa', run: LAUNCH_QA_PRODUCT_STEP, env: LAUNCH_QA_PRODUCT_ENV, project });
+const LAUNCH_QA_PRODUCT_ENV = Object.freeze({ PLAYWRIGHT_WEB_SERVER_TIMEOUT: '480000', PWTEST_SHARD_WEIGHTS: '585:467:1111:1264:985:111', COMMERCIAL_MODE: 'live', TAVONEL_BILLING_LAUNCH_APPROVED: 'true' });
+const productQaClaim = project => Object.freeze({ kind: 'playwright', workflow: '.github/workflows/launch-qa.yml', job: 'product-qa-shard', run: LAUNCH_QA_PRODUCT_STEP, env: LAUNCH_QA_PRODUCT_ENV, project });
 // ci.yml's nextjs job: `pnpm test` is `vitest run && pnpm test:scripts`, so it runs every file the shared Vitest include admits.
 const CI_NEXTJS_VITEST_CLAIM = Object.freeze({ kind: 'vitest', workflow: '.github/workflows/ci.yml', job: 'nextjs', run: 'pnpm test' });
 // Product QA runs e2e/change-proposals.spec.ts on every width project and reduced-motion; WO-AN-6 asked for 390, 360, 1440 and
 // reduced-motion, so the claim names those four and each is read at head (the spec has no project skip).
-const CHANGE_PROPOSALS_CLAIM = Object.freeze({ kind: 'playwright', workflow: '.github/workflows/launch-qa.yml', job: 'product-qa', run: LAUNCH_QA_PRODUCT_STEP, env: LAUNCH_QA_PRODUCT_ENV, projects: Object.freeze(['1440', '390', '360', 'reduced-motion']) });
+const CHANGE_PROPOSALS_CLAIM = Object.freeze({ kind: 'playwright', workflow: '.github/workflows/launch-qa.yml', job: 'product-qa-shard', run: LAUNCH_QA_PRODUCT_STEP, env: LAUNCH_QA_PRODUCT_ENV, projects: Object.freeze(['1440', '390', '360', 'reduced-motion']) });
 // Launch QA's v34-matrix job (WO-CI-9): the whole matrix over the live registry rows and the harness self-test, in one step whose
 // environment is part of the claim (the QA server, live rows, the three widths). The Repair browser stage runs only the matrix's
 // SEO and held passes and the self-test without its WebKit case, so this claim names what only that job runs.
-const LAUNCH_QA_V34_STEP = 'pnpm exec playwright test --project=v34-selftest --project=v34-chromium --retries=0';
+const LAUNCH_QA_V34_STEP = 'pnpm exec playwright test --project=v34-selftest --project=v34-chromium --retries=0 --shard=${{matrix.shard}}/3';
 // The job's env (the webServer environment for the build and both servers), then the step's own.
-const LAUNCH_QA_V34_ENV = Object.freeze({ NEXT_PUBLIC_SUPABASE_URL: 'https://test.supabase.co', NEXT_PUBLIC_SUPABASE_ANON_KEY: 'foundation-browser-e2e-anon-key', PLAYWRIGHT_LOCAL_HTTP: '1',
+const LAUNCH_QA_V34_ENV = Object.freeze({ NEXT_PUBLIC_SUPABASE_URL: 'https://test.supabase.co', NEXT_PUBLIC_SUPABASE_ANON_KEY: 'foundation-browser-e2e-anon-key', PLAYWRIGHT_LOCAL_HTTP: '1', PWTEST_SHARD_WEIGHTS: '124:124:216',
   PLAYWRIGHT_EXTERNAL_SERVER: '1', PLAYWRIGHT_BASE_URL: 'http://127.0.0.1:3117', V34_RELEASE: 'live', V34_WIDTHS: '390,412,1440', V34_QA_OUT: 'v34-qa-out/qa' });
-const v34MatrixJobClaim = project => Object.freeze({ kind: 'playwright', workflow: '.github/workflows/launch-qa.yml', job: 'v34-matrix', run: LAUNCH_QA_V34_STEP, env: LAUNCH_QA_V34_ENV, project });
+const v34MatrixJobClaim = project => Object.freeze({ kind: 'playwright', workflow: '.github/workflows/launch-qa.yml', job: 'v34-matrix-shard', run: LAUNCH_QA_V34_STEP, env: LAUNCH_QA_V34_ENV, project });
 // Program paths no owner takes, so each fails the map as unmapped with its reason: a red gate with a true reason, not a green one that
 // runs nothing (lead decision K3). Empty at this head: the V34 QA harness and the local database harness are run by the Repair job
 // (WO-CI-7 round 3, L5/L6), so they have owners below.
@@ -3405,7 +3410,7 @@ export const V34_PROGRAM_AFFECTED_OWNERS = Object.freeze({
     unitFiles: Object.freeze([]),
     browserFiles: Object.freeze(['e2e/billing-lifecycle.spec.ts', 'e2e/connection-sync-status.spec.ts', 'e2e/contrast-zoom-audit.spec.ts', 'e2e/dialog-focus-audit.spec.ts', 'e2e/failure-states-audit.spec.ts', 'e2e/launch-qa-remote-mcp.spec.ts', 'e2e/recipe-continuation.spec.ts', 'e2e/self-serve-journey.spec.ts', 'e2e/upload-entry.spec.ts', 'e2e/workspace-intake-triage.spec.ts', 'e2e/workspace-source-observation.spec.ts']),
     externalChecks: Object.freeze({
-      'e2e/one-path.spec.ts': Object.freeze({ kind: 'playwright', workflow: '.github/workflows/launch-qa.yml', job: 'product-qa', run: LAUNCH_QA_PRODUCT_STEP, env: LAUNCH_QA_PRODUCT_ENV, projects: Object.freeze(['1440', '390', '360', 'reduced-motion']) }),
+      'e2e/one-path.spec.ts': Object.freeze({ kind: 'playwright', workflow: '.github/workflows/launch-qa.yml', job: 'product-qa-shard', run: LAUNCH_QA_PRODUCT_STEP, env: LAUNCH_QA_PRODUCT_ENV, projects: Object.freeze(['1440', '390', '360', 'reduced-motion']) }),
     }),
   }),
   // page-meter-cohort (WO-REL-2): the page meter behind a workspace cohort. page-meter-cohort.test.ts imports it; the settle route and
@@ -3705,8 +3710,38 @@ export const AFFECTED_GROUPS = Object.freeze([
   // database, worker or build lane. Product UI, so never nativeReuse.
   affectedGroup('blueprint-art', /^nextjs\/(?:public\/art\/(?:MANIFEST\.json|(?:personal|creators|realestate|research|trading)(?:-960)?\.webp)|components\/v34\/ui\/photo-section\.(?:tsx|module\.css)|lib\/v34\/blueprint-art\.test\.ts)$/,
     { unitFiles: ['lib/v34/blueprint-art.test.ts'] }),
+  // WO-CN-00 (Connect contracts): the three import-free modules every later Connect work order imports (types and the tool table,
+  // error codes with a message and a next action, fixed consent sentences) and the three suites that hold them. Unit-only: no browser,
+  // database, worker or build lane. Tier A copy (consent), so never nativeReuse.
+  affectedGroup('connect-contracts', /^nextjs\/lib\/connect\/(?:contracts|error-codes|consent|consent-facts)(?:\.test)?\.ts$/,
+    { unitFiles: ['lib/connect/contracts.test.ts', 'lib/connect/error-codes.test.ts', 'lib/connect/consent.test.ts'] }),
+  // The files a consent sentence is bound to (lib/connect/consent-facts.ts cites each by file and line) and the validator the neutral
+  // quote name is checked against. A change to any of them re-runs the guard that reads the cited lines. Unit-only, never nativeReuse.
+  affectedGroup('connect-consent-sources', /^(?:docs\/adr\/0013-connect-world-lifecycle\.md|shared\/qualifiedDocumentInputs\.ts|nextjs\/(?:app\/(?:privacy|subprocessors)\/page\.tsx|app\/api\/v1\/uploads\/quote\/route\.ts|lib\/intake-approval\.ts|public\/policy\/TAVONEL_PROCESSING_ADDENDUM_2026-09-30\.md))$/,
+    { unitFiles: ['lib/connect/consent.test.ts', 'lib/connect/contracts.test.ts'] }),
+  // WO-CN-01 (World Package v1): the pure validator (shape, paths, zip container, signature, status rules), its failure codes, the JSON Schema
+  // and the committed golden manifests, with the three suites that hold them. The superset suite runs the published verifiers as child
+  // processes on a real compiled export. Unit-only: no browser, database, worker or build lane. Never nativeReuse.
+  affectedGroup('world-package', /^nextjs\/lib\/world-package\/(?:(?:failure-codes|manifest|paths|types|validate|zip)(?:\.test)?\.ts|manifest\.v1\.schema\.json|fixtures\/(?:build\.ts|world-package\.(?:full|catalog|local)\.example\.json))$/,
+    { unitFiles: ['lib/world-package/failure-codes.test.ts', 'lib/world-package/manifest.test.ts', 'lib/world-package/validate.test.ts'] }),
   affectedGroup('file-intake', /^nextjs\/(?:lib\/workspace-intake(?:\.test)?\.ts|e2e\/upload-entry\.spec\.ts)$/,
     { unitFiles: ['lib/workspace-intake.test.ts'], browserFiles: ['e2e/upload-entry.spec.ts'] }),
+  // INTAKE-LIMITS: the pure split planner (what happens to each selected file, with part lineage and original-page offsets). Wired to no screen,
+  // route or worker yet, so unit-only. Its test imports operations-p0 and the intake ceiling to hold the client's restated policy to the server's.
+  affectedGroup('intake-split-plan', /^nextjs\/lib\/intake\/split-plan(?:\.test)?\.ts$/,
+    { unitFiles: ['lib/intake/split-plan.test.ts', 'lib/operations-p0.test.ts', 'lib/intake-ceiling-cross-tree.test.ts'] }),
+  // INTAKE-1: the pre-upload inventory view model, the one limits-wording scan, and the inventory e2e. The workspace page, compile-limits and
+  // workspace-onboarding are mapped by their own groups; this one owns only the files INTAKE-1 added, and selects the suites that read them.
+  affectedGroup('intake-inventory', /^nextjs\/(?:lib\/intake\/(?:inventory|limits-wording|measured-counts)(?:\.test)?\.ts|e2e\/intake-inventory\.spec\.ts)$/,
+    { unitFiles: ['lib/intake/inventory.test.ts', 'lib/intake/limits-wording.test.ts', 'lib/intake/measured-counts.test.ts', 'lib/intake/split-plan.test.ts', 'lib/compile-limits.test.ts', 'lib/workspace-onboarding.test.ts'], browserFiles: ['e2e/intake-inventory.spec.ts'] }),
+  // WO-LI-1 (large intake, phase 1): server-side page counting, plan, quote and the run skeleton, all behind TAVONEL_LARGE_INTAKE_PLAN_ENABLED
+  // (default OFF). Unit-only: the three /api/intake routes are thin wrappers over handlers.ts, which the suites below drive with injected
+  // dependencies; route-classification pins each route file; the split-plan and operations-p0 suites hold the shared planner to the policy.
+  // lib/r2-presign.ts gained two read-only exports for the ranged reader (additive: no existing export changed), so its own suite runs with the group.
+  affectedGroup('large-intake', /^nextjs\/(?:lib\/r2-presign\.ts|lib\/large-intake\/[a-z-]+(?:\.test)?\.ts|app\/api\/intake\/(?:plan|runs|runs\/\[id\])\/route\.ts)$/,
+    { unitFiles: ['lib/large-intake/handlers.test.ts', 'lib/large-intake/pdf-probe.test.ts', 'lib/large-intake/pdf-probe-hostile.test.ts', 'lib/large-intake/pdf-probe-differential.test.ts', 'lib/large-intake/plan.test.ts', 'lib/large-intake/quote.test.ts',
+      'lib/large-intake/run-state.test.ts', 'lib/large-intake/store-and-reader.test.ts', 'lib/large-intake/sql-files.test.ts', 'lib/large-intake/upload-limits.test.ts',
+      'lib/route-classification.test.ts', 'lib/intake/split-plan.test.ts', 'lib/r2-presign.test.ts'] }),
   // Ordinary Home landing: the thirty exact paths above select ten direct suites and one browser suite, which runs only in
   // projects 1440, 390, 360 and reduced-motion of the shared map.
   affectedGroup('home-landing', new RegExp(`^nextjs/(?:${HOME_AFFECTED_PATHS.map(path => path.replaceAll('.', '\\.')).join('|')})$`),
@@ -3720,6 +3755,10 @@ export const AFFECTED_GROUPS = Object.freeze([
   // Source agent: the six exact paths above select two direct suites only; no browser, database, worker or build lane.
   affectedGroup('source-agent', new RegExp(`^nextjs/(?:${exactPathAlternation(SOURCE_AGENT_AFFECTED_PATHS)})$`),
     { unitFiles: SOURCE_AGENT_AFFECTED_UNIT_FILES }),
+  // Connect bridge local engine (WO-CN-03) and bridge-lite (WO-CN-24: quote.py and transfer.py, pinned by sha256 inside tavonel-bridge.py): the
+  // Python files and their Python suites. No Vitest, browser, database, worker or build lane;
+  // the suite is stdlib unittest (py -3.13 -m unittest discover -s nextjs/bridge/tests). Product code, so never nativeReuse.
+  affectedGroup('connect-bridge', /^nextjs\/bridge\/(?:tavonel-bridge\.py|quote\.py|transfer\.py|tests\/test_bridge\.py|tests\/test_bridge_lite\.py|tests\/test_bridge_cancel\.py|tests\/test_bridge_hardening\.py|RELEASE_NOTES\.md)$/, { unitFiles: [] }),
   // Connector sync progress: the four exact paths above select two direct suites only; no browser, database, worker or build lane.
   affectedGroup('connector-progress', new RegExp(`^nextjs/(?:${exactPathAlternation(CONNECTOR_PROGRESS_AFFECTED_PATHS)})$`),
     { unitFiles: CONNECTOR_PROGRESS_AFFECTED_UNIT_FILES }),
@@ -3745,6 +3784,16 @@ export const AFFECTED_GROUPS = Object.freeze([
   // Customer source lifecycle: the two exact paths above select the one direct suite only; no browser, database, worker or build lane.
   affectedGroup('customer-source-lifecycle', new RegExp(`^nextjs/(?:${exactPathAlternation(CUSTOMER_SOURCE_LIFECYCLE_AFFECTED_PATHS)})$`),
     { unitFiles: CUSTOMER_SOURCE_LIFECYCLE_AFFECTED_UNIT_FILES }),
+  // Connect host setup: the two exact paths above select the one direct suite only; no browser, database, worker or build lane.
+  affectedGroup('connect-host-setup', new RegExp(`^nextjs/(?:${exactPathAlternation(CONNECT_HOST_SETUP_AFFECTED_PATHS)})$`),
+    { unitFiles: CONNECT_HOST_SETUP_AFFECTED_UNIT_FILES }),
+  // WO-LI-3 (deletion of a source split into many parts): the paged R2 lister, the batched runner and its store calls, the worker, the sweep
+  // burst, the three routes that carry the batched flag and the owner's "deleting N of M", with the two suites written for them. They select
+  // the eight deletion and lifecycle suites that read them; unit-only here because the migration's pgTAP file is selected by the database
+  // change itself (supabase/tests/source_deletion_inventory_batches.sql) and there is no browser, worker or build lane. Never nativeReuse:
+  // customer deletion is a stop-the-line surface.
+  affectedGroup('source-deletion-batched', /^nextjs\/(?:app\/api\/(?:documents\/\[id\]\/lifecycle|internal\/deletions\/(?:attest|run))\/route\.ts|lib\/source-deletion-(?:inventory(?:-batched|-batches-store|-pages-r2|-r2|-store)?|sweeper)(?:\.test)?\.ts|lib\/customer-source-lifecycle-route\.test\.ts)$/,
+    { unitFiles: ['lib/source-deletion-inventory-batched.test.ts', 'lib/source-deletion-inventory-batches-store.test.ts', 'lib/source-deletion-inventory.test.ts', 'lib/source-deletion-sweeper.test.ts', 'lib/source-deletion-store.test.ts', 'lib/source-deletion-route.test.ts', 'lib/customer-source-lifecycle-route.test.ts', 'lib/customer-source-lifecycle.test.ts'] }),
   // Preflight report: the two exact paths above select the one direct suite only; no browser, database, worker or build lane.
   affectedGroup('preflight-report', new RegExp(`^nextjs/(?:${exactPathAlternation(PREFLIGHT_REPORT_AFFECTED_PATHS)})$`),
     { unitFiles: PREFLIGHT_REPORT_AFFECTED_UNIT_FILES }),
@@ -3946,7 +3995,7 @@ export const AFFECTED_GROUPS = Object.freeze([
   // hero-compile-tabs-20261110: 29 exact paths select 5 direct suites and 4 browser suites.
   affectedGroup('hero-compile-tabs-20261110', new RegExp(`^nextjs/(?:${exactPathAlternation(HERO_COMPILE_TABS_AFFECTED_PATHS)})$`),
     { unitFiles: HERO_COMPILE_TABS_AFFECTED_UNIT_FILES, browserFiles: HERO_COMPILE_TABS_AFFECTED_BROWSER_FILES }),
-  affectedGroup('ci-selector', /^(?:\.github\/workflows\/[A-Za-z0-9_.-]+\.ya?ml|nextjs\/scripts\/(?:repair-[a-z-]+(?:\.test)?\.mjs|run-repair-check\.mjs|verify-repair-workflows\.mjs|db\/(?:native-world-race(?:-ci)?|dropbox-source-stream-race)(?:\.test)?\.mjs|fixtures\/[A-Za-z0-9_.-]+\.json)|nextjs\/vitest\.repair-scope(?:\.async)?\.config\.ts)$/,
+  affectedGroup('ci-selector', /^(?:\.github\/workflows\/[A-Za-z0-9_.-]+\.ya?ml|nextjs\/scripts\/(?:repair-[a-z-]+(?:\.test)?\.mjs|run-repair-check\.mjs|verify-repair-workflows\.mjs|launch-qa\/shard-count\.mjs|db\/(?:native-world-race(?:-ci)?|dropbox-source-stream-race)(?:\.test)?\.mjs|fixtures\/[A-Za-z0-9_.-]+\.json)|nextjs\/vitest\.repair-scope(?:\.async)?\.config\.ts)$/,
     { selector: true, unitFiles: [REPAIR_NODE_EVIDENCE_CONTRACT_FILE, REPAIR_NODE_GATE_RECEIPT_CONTRACT_FILE] }),
   affectedGroup('ci-selector', /^nextjs\/lib\/repair-node-evidence\.test\.mjs$/, { selector: true, unitFiles: [REPAIR_NODE_EVIDENCE_CONTRACT_FILE, REPAIR_NODE_GATE_RECEIPT_CONTRACT_FILE] }),
   affectedGroup('ci-selector', /^nextjs\/lib\/repair-node-gate-receipt\.test\.ts$/, { selector: true, unitFiles: [REPAIR_NODE_EVIDENCE_CONTRACT_FILE, REPAIR_NODE_GATE_RECEIPT_CONTRACT_FILE] }),
@@ -3954,6 +4003,11 @@ export const AFFECTED_GROUPS = Object.freeze([
   // vitestDiscoveryConfigFailures at head or the map fails closed.
   affectedGroup('shared-test-discovery', /^nextjs\/vitest\.config\.ts$/, { selector: true }),
   affectedGroup('database-contract', /^supabase\/(?:migrations|tests|drafts)\/[A-Za-z0-9_./-]+\.sql$/, { unitFiles: ['lib/pgtap-fixtures.test.ts'], database: true, databaseTests: DATABASE_CONTRACT_DATABASE_TESTS }),
+  // WO-CN-04 (Connect route table and plan quote): two pure modules and their suites. route-table is pinned to the capability manifest
+  // by its own test; plan-quote reuses the existing intake quote functions and computes no price. Unit-only: no browser, database, worker or
+  // build lane. Tier A copy (the quote's plain-language lines are a price statement), so never nativeReuse.
+  affectedGroup('connect-route-quote', /^nextjs\/lib\/connect\/(?:route-table|plan-quote)(?:\.test)?\.ts$/,
+    { unitFiles: ['lib/connect/route-table.test.ts', 'lib/connect/plan-quote.test.ts'] }),
   affectedGroup('native-harness-docs', /^docs\/integration\/NATIVE_WORLD_[A-Z_]+\.md$/),
   affectedGroup('repository-docs', /^(?:docs\/(?!integration\/NATIVE_WORLD_)[A-Za-z0-9_./-]+\.md|[A-Za-z0-9_.-]+\.md)$/, { nativeReuse: true }),
   // ask-answerability-e2: the 10 exact paths above select 2 direct suites and no browser suite.
@@ -4192,7 +4246,15 @@ function readEnvLevel(container, path, notes) {
 }
 // Keys this reader has reviewed: anything else at the workflow, the job or the claimed step's level refuses the claim.
 const REVIEWED_WORKFLOW_KEYS = new Set(['name', 'run-name', 'on', 'permissions', 'concurrency', 'env', 'defaults', 'jobs']);
-const REVIEWED_JOB_KEYS = new Set(['name', 'needs', 'runs-on', 'timeout-minutes', 'defaults', 'env', 'steps', 'if', 'continue-on-error']);
+const REVIEWED_JOB_KEYS = new Set(['name', 'needs', 'runs-on', 'timeout-minutes', 'defaults', 'env', 'steps', 'if', 'continue-on-error', 'strategy']);
+// The one strategy this reader has reviewed (WO-CI-PAR): `fail-fast: false` and a matrix of one key, `shard`, listing 1..N in order, so a
+// job claimed through it runs every leg and every leg reports. The shard count N, or 0 for any other strategy.
+function readShardStrategy(strategy) {
+  if (!isYamlMap(strategy) || Object.keys(strategy).sort().join() !== 'fail-fast,matrix' || strategy['fail-fast'] !== 'false') return 0;
+  const matrix = strategy.matrix;
+  if (!isYamlMap(matrix) || Object.keys(matrix).join() !== 'shard' || !Array.isArray(matrix.shard)) return 0;
+  return matrix.shard.length >= 2 && matrix.shard.length <= 64 && matrix.shard.every((leg, index) => leg === String(index + 1)) ? matrix.shard.length : 0;
+}
 const REVIEWED_STEP_KEYS = new Set(['name', 'id', 'run', 'env', 'timeout-minutes', 'if', 'continue-on-error', 'working-directory', 'shell']);
 // Where a claim reads (the workflow head and the claimed job) a block scalar is read only as a step's run or one of its with inputs, and a
 // flow mapping only as a step's with: the line and path of the first other one, or null.
@@ -4224,6 +4286,7 @@ function workflowJob(workflow, name) {
     && Object.keys(defaults.run).join() === 'working-directory' && defaults.run['working-directory'] === 'nextjs';
   return { steps, conditional: Object.hasOwn(job, 'if') || Object.hasOwn(job, 'continue-on-error'), nextjsDefault, needs, env: readEnvLevel(job, path, workflow.notes),
     unreviewed: Object.keys(job).some(key => !REVIEWED_JOB_KEYS.has(key)) || stepList.length !== (Array.isArray(job.steps) ? job.steps.length : -1),
+    shards: Object.hasOwn(job, 'strategy') ? readShardStrategy(job.strategy) : null,
     writesEnvironment: /GITHUB_(?:ENV|PATH)\b/.test(JSON.stringify(job)) };
 }
 const globSource = glob => '^' + glob.split('**/').map(part => part.split('*').map(text => text.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('[^/]*')).join('(?:[^/]+/)*') + '$';
@@ -4326,7 +4389,8 @@ function claimFailures(file, claim, read) {
   const job = workflowJob(parsed, claim.job);
   if (!job) return refuse(`${claim.workflow} has no job ${claim.job}`);
   if (job.conditional || !job.nextjsDefault) return refuse(`job ${claim.job} is conditional or does not run in nextjs/`);
-  if (job.unreviewed) return refuse(`job ${claim.job} has a key this check has not reviewed (a container, a matrix, a step that is not a mapping or another shape)`);
+  // A strategy is reviewed only as fail-fast: false over a matrix of shard: 1..N (readShardStrategy); any other matrix is refused here.
+  if (job.unreviewed || job.shards === 0) return refuse(`job ${claim.job} has a key this check has not reviewed (a container, a matrix other than fail-fast: false over shard: 1..N, a step that is not a mapping or another shape)`);
   if (job.needs === null) return refuse(`job ${claim.job} has a needs list this check cannot read`);
   // ponytail: one level of needs is read; a needed job's own needs are not followed.
   for (const need of job.needs) { const needed = workflowJob(parsed, need); if (!needed || needed.conditional || needed.unreviewed) return refuse(`job ${claim.job} needs ${need}, which is absent or conditional, or has a key this check has not reviewed`); }
@@ -4343,13 +4407,18 @@ function claimFailures(file, claim, read) {
   const environment = { ...workflowEnv, ...job.env, ...steps[0].env };
   if (canonicalClaim(environment) !== canonicalClaim(claim.env ?? {})) return refuse(`the step running ${claim.run} sets its own directory, shell or environment (an environment the claim does not name exactly)`);
   const tokens = claim.run.split(/\s+/);
+  // A shard token is read only as the reviewed `--shard=${{matrix.shard}}/N`, and only when the job's matrix is exactly legs 1..N; a job with a
+  // strategy this reader has not reviewed, a token without the matrix and a matrix whose count differs from the token's are each refused.
+  const shardTokens = tokens.filter(token => /^--shard(?:=|$)/.test(token)), shardRead = shardTokens.length === 1 ? /^--shard=\$\{\{matrix\.shard\}\}\/([0-9]{1,2})$/.exec(shardTokens[0]) : null;
+  if (shardTokens.length && (!shardRead || claim.kind !== 'playwright')) return refuse('the step filters its specs');
+  if ((shardRead ? Number(shardRead[1]) : null) !== job.shards) return refuse(`the step's shard count (${shardRead ? shardRead[1] : 'none'}) is not the job's matrix of ${job.shards ?? 'no'} legs`);
   if (claim.kind === 'playwright') {
     // One project (`project`) or several (`projects`), never both; each is read below.
     const projects = claim.projects === undefined ? [claim.project] : claim.projects;
     if ((claim.projects !== undefined && claim.project !== undefined) || !Array.isArray(projects) || !projects.length || projects.some(project => typeof project !== 'string' || !project) || new Set(projects).size !== projects.length)
       return refuse('the claim must name one project or a list of distinct projects');
     for (const project of projects) if (tokens.slice(0, 4).join(' ') !== 'pnpm exec playwright test' || !tokens.includes(`--project=${project}`)) return refuse(`the step does not run Playwright project ${project}`);
-    if (tokens.some(token => /^(?:-g|--grep|--grep-invert|--last-failed|--only-changed|--shard|--list|--test-list|--test-list-invert)(?:=|$)/.test(token) || (/\.spec\.ts$/.test(token) && token !== file))) return refuse('the step filters its specs');
+    if (tokens.some(token => /^(?:-g|--grep|--grep-invert|--last-failed|--only-changed|--list|--test-list|--test-list-invert)(?:=|$)/.test(token) || (/\.spec\.ts$/.test(token) && token !== file))) return refuse('the step filters its specs');
     const source = read('nextjs/playwright.config.ts');
     if (typeof source !== 'string') return refuse('nextjs/playwright.config.ts is absent or unreadable at head');
     const config = source.replace(/\r\n/g, '\n'), name = file.split('/').at(-1);
