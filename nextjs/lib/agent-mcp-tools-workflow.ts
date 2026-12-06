@@ -1,0 +1,145 @@
+import { AGENT_PAGE } from "./agent-access";
+import { LINKS, INPUT_INVALID, JOB_ID, NOT_FOUND, READ, READ_FAILED, UNAVAILABLE, UUID, access, accessCache, deciding, exact, object, text, type AgentTool, type AgentToolContext, type AgentToolResult } from "./agent-mcp-tools";
+import { guarded } from "./agent-mcp-tools-guard";
+import { toAgentProposalView, type AgentProposalView } from "./agent-proposal-view";
+import { listProposalsPage } from "./change-proposals";
+import { isRestingCompileState, isTerminalCompileState, listWorkspaceCompileJobs, readCompileJob } from "./compile-job-store";
+import { connectBridgeEnabled, connectCohortRefusal, connectPlansEnabled } from "./connect/connect-flags";
+import { listIngestPlans } from "./ingest-plans";
+import { listSourceGrants } from "./source-grants";
+import { listFoundationActiveWorlds } from "./world-store";
+
+/*
+  WO-CN-09 (the AN05.2 tools decision L-5 keeps), behind TAVONEL_AGENT_WORKFLOW_TOOLS_ENABLED (exactly "true"):
+  get_pending_decisions, get_knowledge_status, request_disconnect, cancel_compile.
+
+  Every one is read-only; none decides, spends, revokes, cancels or activates. `request_disconnect` and `cancel_compile`
+  are REQUESTS: each checks that the id is this person's to act on and answers where the person does it, with
+  `performed: false`. The act is the person's, in the signed-in web app (AN05.2: activation and spend stay a person's act).
+  They are not proposals: a proposal needs an action type, an executor and a database CHECK, which is a migration this
+  work order does not make (deferred, see the PR). `start_knowledge_build` is deliberately not a tool at all: a compile starts
+  by a person confirming the propose_compile proposal.
+
+  request_disconnect needs the Connect bridge stage and cohort (a computer exists only there); the pending plans in
+  get_pending_decisions need the Connect plan stage; the rest need the flag alone. A tool a workspace may not have is not
+  listed and answers as an unknown tool. Same DTO rules as lib/agent-mcp-tools-connect.ts: built field by field, counts with
+  their denominators, nothing a person could not read themselves.
+*/
+
+type Env = Readonly<Record<string, string | undefined>>;
+export const AGENT_WORKFLOW_TOOLS_FLAG = "TAVONEL_AGENT_WORKFLOW_TOOLS_ENABLED";
+/** Exactly "true" turns the four tools on; anything else, unset included, is off. */
+export const agentWorkflowToolsEnabled = (env: Env = process.env): boolean => env[AGENT_WORKFLOW_TOOLS_FLAG] === "true";
+const connectStage = (workspaceKey: string, env: Env) => connectBridgeEnabled(env) && connectCohortRefusal(workspaceKey, env) === null;
+const planStage = (workspaceKey: string, env: Env) => connectPlansEnabled(env) && connectCohortRefusal(workspaceKey, env) === null;
+
+const PENDING_PAGE = 20;
+const JOB_SCAN = 50;
+const WORLD_SCAN = 25;
+
+// ---- get_pending_decisions ---------------------------------------------------------------------------------------------------
+
+async function getPendingDecisions({ principal }: AgentToolContext, args: unknown): Promise<AgentToolResult> {
+  if (!exact(args, [])) return INPUT_INVALID;
+  // This connection's own open proposals, access-filtered before the page is cut (listProposalsPage), as get_workflow_status does.
+  const listed = await listProposalsPage(principal, { cursor: null, grantId: principal.grantId });
+  if (!listed.ok) return UNAVAILABLE;
+  const now = Date.now();
+  const open = listed.rows.filter((row) => row.agent_grant_id === principal.grantId && row.state === "proposed" && Date.parse(row.expires_at) > now)
+    .map((row) => toAgentProposalView(row, true)).filter((view): view is AgentProposalView => view !== null);
+  let plans: { available: boolean; waiting: number | null; ids: string[]; truncated: boolean } = { available: false, waiting: null, ids: [], truncated: false };
+  if (planStage(principal.workspaceKey, process.env)) {
+    const grants = await deciding(() => listSourceGrants(principal.workspaceKey, principal.userId));
+    const all = await deciding(() => listIngestPlans(principal.workspaceKey));
+    if (!grants?.ok || !all?.ok) return UNAVAILABLE;
+    const own = new Set(grants.grants.map((g) => g.grantId));
+    const waiting = all.plans.filter((p) => own.has(p.grantId) && p.state === "proposed" && !p.expired);
+    plans = { available: true, waiting: waiting.length, ids: waiting.slice(0, PENDING_PAGE).map((p) => p.planId), truncated: all.truncated || waiting.length > PENDING_PAGE };
+  }
+  return {
+    ok: true,
+    output: {
+      proposals: { open: open.length, shown: Math.min(open.length, PENDING_PAGE), truncated: open.length > PENDING_PAGE, items: open.slice(0, PENDING_PAGE) },
+      plans,
+      // The decision is made in the signed-in app, never here.
+      links: { changes: LINKS.inbox, connections: LINKS.connectSource },
+    },
+  };
+}
+
+// ---- get_knowledge_status ----------------------------------------------------------------------------------------------------
+
+async function getKnowledgeStatus({ principal }: AgentToolContext, args: unknown): Promise<AgentToolResult> {
+  if (!exact(args, [])) return INPUT_INVALID;
+  const worlds = await listFoundationActiveWorlds(principal.workspaceKey, { limit: WORLD_SCAN });
+  if (!worlds.ok) return UNAVAILABLE;
+  const jobs = await listWorkspaceCompileJobs(principal.workspaceKey, JOB_SCAN);
+  if (!jobs.ok) return UNAVAILABLE;
+  const check = accessCache(principal);
+  // A job naming a document the person cannot read is dropped before the cut and not counted: its existence is not told.
+  const verdicts = await Promise.all(jobs.value.map((job) => check(job.documentIds)));
+  if (verdicts.includes("unavailable")) return UNAVAILABLE;
+  const readable = jobs.value.filter((_, index) => verdicts[index] === "readable");
+  const counted = readable.slice(0, AGENT_PAGE.jobs);
+  return {
+    ok: true,
+    output: {
+      worlds: { active: worlds.worlds.length, truncated: worlds.worlds.length >= WORLD_SCAN,
+        items: worlds.worlds.map((world) => ({ collectionId: world.collectionId, revision: world.revision, manifestDigest: world.manifestDigest })) },
+      jobs: { counted: counted.length, truncated: readable.length > counted.length, running: counted.filter((job) => !isTerminalCompileState(job.state) && !isRestingCompileState(job.state)).length,
+        waitingForYou: counted.filter((job) => isRestingCompileState(job.state)).length, settled: counted.filter((job) => isTerminalCompileState(job.state)).length, withBlockers: counted.filter((job) => job.blocked.length > 0).length },
+      links: { addFiles: LINKS.addFiles, changes: LINKS.inbox },
+    },
+  };
+}
+
+// ---- request_disconnect / cancel_compile: requests, not acts -------------------------------------------------------------------
+
+async function requestDisconnect({ principal }: AgentToolContext, args: unknown): Promise<AgentToolResult> {
+  const input = exact(args, ["grantId"]);
+  if (!input || !text(input.grantId, UUID)) return INPUT_INVALID;
+  const { grantId } = input;
+  // Absent, another person's, another workspace's, already ended and a store that cannot answer are one answer.
+  const grants = await deciding(() => listSourceGrants(principal.workspaceKey, principal.userId));
+  if (!grants?.ok) return READ_FAILED;
+  const grant = grants.grants.find((g) => g.grantId === grantId && g.live);
+  if (!grant) return NOT_FOUND;
+  return { ok: true, output: { grantId: grant.grantId, performed: false, requiresPerson: true, where: LINKS.connectSource } };
+}
+
+async function cancelCompile({ principal }: AgentToolContext, args: unknown): Promise<AgentToolResult> {
+  const input = exact(args, ["jobId"]);
+  if (!input || !text(input.jobId, JOB_ID)) return INPUT_INVALID;
+  const { jobId } = input;
+  // The same deciding reads as get_compile_job: the job and the person's access to every document it names.
+  const read = await deciding(() => readCompileJob(principal.workspaceKey, jobId));
+  if (!read?.ok) return read?.code === "COMPILE_JOB_NOT_FOUND" ? NOT_FOUND : READ_FAILED;
+  const job = read.value;
+  if (job.workspaceKey !== principal.workspaceKey) return NOT_FOUND;
+  const readable = await access(principal, job.documentIds);
+  if (readable !== "readable") return readable === "denied" ? NOT_FOUND : READ_FAILED;
+  return { ok: true, output: { jobId: job.jobId, state: job.state, cancellable: !isTerminalCompileState(job.state), performed: false, requiresPerson: true, where: LINKS.addFiles } };
+}
+
+// ---- the table ----------------------------------------------------------------------------------------------------------------
+
+type Stage = (workspaceKey: string, env: Env) => boolean;
+const flagOnly: Stage = () => true;
+const tool = (name: string, stage: Stage, description: string, inputSchema: AgentTool["inputSchema"], handler: AgentTool["handler"]): AgentTool & { stage: Stage } => ({
+  name, mode: "read", scope: "agent:read", annotations: READ, description, inputSchema, stage,
+  handler: guarded(name, (workspaceKey) => agentWorkflowToolsEnabled() && stage(workspaceKey, process.env), handler),
+});
+
+const WORKFLOW_TOOLS = [
+  tool("get_pending_decisions", flagOnly, "What waits for you: this connection's open proposals and the ingest plans waiting for your approval. Deciding is done in the TAVONEL app. Nothing is changed.", object({}), getPendingDecisions),
+  tool("get_knowledge_status", flagOnly, "Active Worlds and a count of readable compile jobs: running, waiting for you, settled. Nothing is changed.", object({}), getKnowledgeStatus),
+  tool("request_disconnect", connectStage, "Checks that one of your computers can be disconnected and says where you do it. It disconnects nothing: only you do that, in the TAVONEL app.",
+    object({ grantId: { type: "string", pattern: UUID.source } }, ["grantId"]), requestDisconnect),
+  tool("cancel_compile", flagOnly, "Checks whether one compile job can still be cancelled and says where you do it. It cancels nothing: only you do that, in the TAVONEL app.",
+    object({ jobId: { type: "string", pattern: JOB_ID.source } }, ["jobId"]), cancelCompile),
+] as const;
+
+/** The tools this workspace has right now: none unless the flag holds, and each only at its own stage. */
+export const workflowAgentToolsFor = (workspaceKey: string, env: Env = process.env): readonly AgentTool[] =>
+  (agentWorkflowToolsEnabled(env) ? WORKFLOW_TOOLS.filter((entry) => entry.stage(workspaceKey, env)) : []);
+export const WORKFLOW_AGENT_TOOLS: readonly AgentTool[] = WORKFLOW_TOOLS;
