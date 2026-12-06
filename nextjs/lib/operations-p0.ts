@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { PROCESSING_CEILING } from "../../shared/intakeCeiling";
 
 const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -17,14 +16,20 @@ const WORKSPACE_KEY = /^(?:ws_[a-z0-9]{8,64}|pilot-[A-Za-z0-9]{1,16})$/;
 const SHA256 = /^sha256:[a-f0-9]{64}$/;
 const REASON_CODE = /^[A-Z0-9_]{3,80}$/;
 
+/*
+  The direct-upload and part numbers restate shared/intakeCeiling.ts as literals on purpose: the
+  database drill scripts import this file under plain Node (scripts/db/*.mjs), which cannot resolve
+  the extensionless import a derivation needs. intake-ceiling-cross-tree.test.ts pins them to the
+  active stage, so a ceiling change fails there rather than here.
+*/
 export const LARGE_DOCUMENT_POLICY = {
   schemaVersion: "tavonel.large_document_policy.v1",
-  directUploadMaxBytes: PROCESSING_CEILING.maxSourceBytes,
-  directUploadMaxPages: PROCESSING_CEILING.maxSourcePages,
+  directUploadMaxBytes: 5 * 1024 * 1024,
+  directUploadMaxPages: 80,
   splitSourceMaxBytes: 2 * 1024 * 1024 * 1024,
   splitSourceMaxPages: 10_000,
-  splitPartMaxBytes: PROCESSING_CEILING.maxSourceBytes,
-  splitPartMaxPages: PROCESSING_CEILING.maxSourcePages,
+  splitPartMaxBytes: 5 * 1024 * 1024,
+  splitPartMaxPages: 80,
   splitPartLimit: 256,
   acceptedMimeTypes: [
     "application/pdf",

@@ -25,6 +25,7 @@ import {
 } from "../../shared/intakeCeiling";
 import { MAX_DERIVED_JSON_BYTES } from "./r2-objects";
 import { INTAKE_APPROVAL_ROLLOUT_ENABLED } from "./intake-approval-rollout";
+import { LARGE_DOCUMENT_POLICY } from "./operations-p0";
 
 const ROOT = resolve(import.meta.dirname, "..", "..");
 const WORKER_KEYS = "quarantine-sidecar/foundation-cdr-worker/src/keys.ts";
@@ -366,6 +367,14 @@ describe("hidden copies of the intake ceiling", () => {
       expect(asStage1).not.toBe(cdr);
       expect(asStage1).not.toMatch(cdrRow);
     });
+  });
+
+  it("keeps the large-document policy's direct and part numbers equal to the active ceiling", () => {
+    // operations-p0.ts states them as literals (plain-Node scripts import it); this is the pin.
+    expect(LARGE_DOCUMENT_POLICY.directUploadMaxBytes).toBe(PROCESSING_CEILING.maxSourceBytes);
+    expect(LARGE_DOCUMENT_POLICY.splitPartMaxBytes).toBe(PROCESSING_CEILING.maxSourceBytes);
+    expect(LARGE_DOCUMENT_POLICY.directUploadMaxPages).toBe(PROCESSING_CEILING.maxSourcePages);
+    expect(LARGE_DOCUMENT_POLICY.splitPartMaxPages).toBe(PROCESSING_CEILING.maxSourcePages);
   });
 
   it("fail when intakeCeiling.ts stops stating a processor copy as a literal", () => {
