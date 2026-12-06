@@ -1054,6 +1054,8 @@ test('unit runner preserves empty-selection failure and live browser env strips 
   assert.equal(Object.hasOwn(env, 'VERCEL_ENV'), false);
   assert.equal(env.COMMERCIAL_MODE, 'live');
   assert.equal(env.PATH, 'test-path');
+  // The external Repair server gives the connect pages the same three switches the config's own server has (e2e/connect-agent.spec.ts).
+  for (const key of ['TAVONEL_CONNECT_AGENT_PAGE_ENABLED', 'TAVONEL_CONNECT_DEVICE_PAGE_ENABLED', 'TAVONEL_CONNECT_UI_FIXTURE']) assert.equal(env[key], 'true', key);
 });
 
 // PR #151: Playwright's default CI git-info plugin read pull_request.base.sha from GITHUB_EVENT_PATH and ran
@@ -8561,7 +8563,7 @@ function v34Map(records, overrides = {}) {
 }
 const V34_PRODUCT_QA_RUN = 'pnpm exec playwright test --project=1440 --project=390 --project=360 --project=reduced-motion --project=audit --project=audit-768 --project=audit-1280 --shard=${{matrix.shard}}/6';
 // Round 5: a claim names the whole environment the step runs with (workflow, job and step env merged, the step's winning).
-const V34_PRODUCT_QA_ENV = { PLAYWRIGHT_WEB_SERVER_TIMEOUT: '480000', PWTEST_SHARD_WEIGHTS: '585:467:1111:1264:985:111', COMMERCIAL_MODE: 'live', TAVONEL_BILLING_LAUNCH_APPROVED: 'true' };
+const V34_PRODUCT_QA_ENV = { PLAYWRIGHT_WEB_SERVER_TIMEOUT: '480000', PWTEST_SHARD_WEIGHTS: '590:471:1119:1273:991:111', COMMERCIAL_MODE: 'live', TAVONEL_BILLING_LAUNCH_APPROVED: 'true' };
 const v34ProductQa = project => ({ kind: 'playwright', workflow: '.github/workflows/launch-qa.yml', job: 'product-qa-shard', run: V34_PRODUCT_QA_RUN, env: V34_PRODUCT_QA_ENV, project });
 const V34_CI_VITEST = { kind: 'vitest', workflow: '.github/workflows/ci.yml', job: 'nextjs', run: 'pnpm test' };
 // WO-AN-6 asked for these four projects; Product QA runs every one of them.

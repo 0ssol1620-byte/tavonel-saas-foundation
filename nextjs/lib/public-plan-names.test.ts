@@ -126,6 +126,10 @@ function* walk(dir: string): Generator<string> {
   are never excused: a key is one sentence.
 */
 const ALLOWED: Record<string, string> = {
+  "components/connect-agent/copy.ts :: Custom servers can be added on Business and Enterprise/Edu workspaces; Pro accounts can add custom servers with read and fetch only.":
+    "the AI host's own plan statement (ChatGPT Pro), quoted from the host's documentation page, the same statement lib/connect/host-setup.ts carries",
+  "components/connect-agent/copy.ts :: 사용자 지정 서버는 Business, Enterprise/Edu 워크스페이스에서 추가할 수 있고, Pro 계정은 읽기와 가져오기만 되는 사용자 지정 서버를 추가할 수 있습니다.":
+    "the same host plan statement, in Korean",
   "lib/connect/host-setup.ts :: Pro accounts can connect custom MCP servers with read and fetch permissions only.":
     "the AI host's own plan statement (ChatGPT Pro), quoted from the host's documentation page; the module says it carries no TAVONEL plan name",
   "lib/connect/host-setup.ts :: Custom connectors are available on the Free, Pro, Max, Ultra, Team and Enterprise plans.":
@@ -330,6 +334,18 @@ async function switchedOff<T>(load: () => Promise<T>): Promise<T> {
   the workspace layout provides that value to the Connect AI panel, and the panel without a provider is
   what a page that forgets the layout gets. The keys must be exactly the switched files the scan finds.
 */
+async function connectAgentBodyOff(): Promise<string> {
+  const [{ ConnectAgentBody }, { bridgeReleaseFromChannel }, { MCP_TOOLS, MCP_TOOL_COUNT_WORD }, { default: channel }] = await Promise.all([
+    import("@/components/connect-agent/agent-page"),
+    import("@/lib/connect/bridge-release"),
+    import("@/lib/mcp-tools"),
+    import("@/public/developer/channel.json"),
+  ]);
+  return renderedText(renderToStaticMarkup(createElement(ConnectAgentBody, {
+    locale: "en", remoteOpen: false, release: bridgeReleaseFromChannel(channel), deviceLoginOpen: false, toolCount: { word: MCP_TOOL_COUNT_WORD, count: MCP_TOOLS.length },
+  })));
+}
+
 const RENDERED_OFF: Record<string, () => Promise<string>> = {
   "lib/docs-content.ts": () => switchedOff(async () => {
     const { DOCS_SECTIONS } = await import("./docs-content");
@@ -346,6 +362,9 @@ const RENDERED_OFF: Record<string, () => Promise<string>> = {
     ]);
     return renderedText(renderToStaticMarkup(createElement(WorkspaceLayout, null, createElement(ConnectAiPanel))));
   }),
+  // The connect-agent page forwards remoteMcpEnabled() into its body; every sentence it prints comes from that body, so both keys render it off.
+  "app/connect/agent/page.tsx": () => switchedOff(connectAgentBodyOff),
+  "components/connect-agent/agent-page.tsx": () => switchedOff(connectAgentBodyOff),
   "components/workspace/connect-ai-panel.tsx": () => switchedOff(async () => {
     const { default: ConnectAiPanel } = await import("@/components/workspace/connect-ai-panel");
     return renderedText(renderToStaticMarkup(createElement(ConnectAiPanel)));

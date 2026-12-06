@@ -42,7 +42,7 @@ import {
 } from "../usage-pricing";
 import type { ConnectErrorCode } from "./error-codes";
 import type { PartialApprovalOrder, RouteKind, Sha256Digest, SkipReason } from "./contracts";
-import { CONNECT_CONSENT_TEXT_VERSION } from "./consent";
+import { isAcceptedConsentTextVersion } from "./consent-versions";
 import { CLOUD_NOT_AVAILABLE_NOTE, routeIsOpen, routesForMime, cloudNotAvailableYet } from "./route-table";
 
 export const PLAN_QUOTE_SCHEMA = "tavonel.connect.plan_quote.v1" as const;
@@ -221,7 +221,7 @@ function validInput(input: QuoteInput): string | null {
   if (c.cloud_native !== true && c.cloud_native !== false) return "consents_not_boolean";
   if (c.cloud_ocr !== true && c.cloud_ocr !== false) return "consents_not_boolean";
   if (c.local_only_items !== true && c.local_only_items !== false) return "consents_not_boolean";
-  if (c.textVersion !== CONNECT_CONSENT_TEXT_VERSION) return "consent_text_version";
+  if (!isAcceptedConsentTextVersion(c.textVersion)) return "consent_text_version";
   if (typeof plan.localEngineInstalled !== "boolean") return "plan_invalid";
   if (!Array.isArray(plan.items) || plan.items.length < 1) return "plan_empty";
   if (plan.items.length > PLAN_MAX_ITEMS) return "plan_too_large";
