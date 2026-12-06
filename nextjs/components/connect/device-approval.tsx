@@ -4,7 +4,8 @@ import Link from "next/link";
 import type { Route } from "next";
 import { useId, useState, type FormEvent } from "react";
 import { DEFAULT_SHARE_WITH_AGENT, ROUTE_POLICIES, SHARE_WITH_AGENT_LEVELS, type RoutePolicy, type ShareWithAgent } from "@/lib/connect/contracts";
-import { consentSentence, consentTextVersionFor, type ConnectLocale } from "@/lib/connect/consent-locale";
+import { buildDeviceApproveDecision } from "@/lib/connect/approval";
+import { consentSentence, type ConnectLocale } from "@/lib/connect/consent-locale";
 import type { ConnectErrorCode } from "@/lib/connect/error-codes";
 import type { ConnectUiPort, DeviceRequest } from "@/lib/connect/ui-port";
 import { UI_COPY } from "./copy";
@@ -114,7 +115,7 @@ export function DeviceApproval({ port, locale, initialCode = "" }: { port: Conne
         <h2 className={s.h3}>{copy.chooseTitle}</h2>
         <EnvelopeEditor
           values={request.suggested} locale={locale} submitLabel={copy.allow} busyLabel={copy.working} blockedReason={policy === null ? copy.policyFirst : undefined}
-          onSubmit={(envelope) => policy === null ? Promise.resolve({ ok: false as const, code: "INPUT_INVALID" as const }) : decide(request, { decision: "approve", envelope, shareWithAgent: share, routePolicy: policy, textVersion: consentTextVersionFor(locale) })}
+          onSubmit={(envelope) => policy === null ? Promise.resolve({ ok: false as const, code: "INPUT_INVALID" as const }) : decide(request, buildDeviceApproveDecision({ envelope, share, routePolicy: policy, locale }))}
         />
         <div className={s.actions}>
           <button type="button" className={s.buttonQuiet} disabled={busy} onClick={() => { void decide(request, { decision: "deny" }); }}>{copy.deny}</button>

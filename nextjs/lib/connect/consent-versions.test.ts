@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parseConsents } from "../ingest-plans";
 import { parseEnvelope, type EnvelopeInput } from "../source-grants";
 import { CONNECT_CONSENT_TEXT_VERSION } from "./consent";
-import { ACCEPTED_CONSENT_TEXT_VERSIONS, CONSENT_TEXT_LOCALE_SUFFIXES, isAcceptedConsentTextVersion } from "./consent-versions";
+import { ACCEPTED_CONSENT_TEXT_VERSIONS, isAcceptedConsentTextVersion } from "./consent-versions";
 
 /*
   WO-CN-05 review r2 (S1): the current text version and the same version with one exact locale suffix are accepted, by the grant, by the plan consents
@@ -18,8 +18,7 @@ const envelope = (consentTextVersion: unknown): EnvelopeInput => ({
 
 describe("the accepted consent text versions", () => {
   it("are the constant and the constant with each listed suffix, in one list", () => {
-    expect(ACCEPTED_CONSENT_TEXT_VERSIONS).toEqual([V, ...CONSENT_TEXT_LOCALE_SUFFIXES.map((s) => `${V}${s}`)]);
-    expect(CONSENT_TEXT_LOCALE_SUFFIXES).toContain(".ko-1");
+    expect(ACCEPTED_CONSENT_TEXT_VERSIONS).toEqual([V, `${V}.ko-1`]);
     expect(isAcceptedConsentTextVersion(V)).toBe(true);
     expect(isAcceptedConsentTextVersion(`${V}.ko-1`)).toBe(true);
   });

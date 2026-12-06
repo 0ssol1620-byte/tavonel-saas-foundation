@@ -197,6 +197,8 @@ export function createFixturePort(scenario: FixtureScenario = "ready", clock: ()
       if (userCode.trim().toUpperCase() !== FIXTURE_DEVICE_CODES.ok) return { ok: false, code: "NOT_FOUND" };
       if (decision.decision === "deny") return { ok: false, code: "DEVICE_LOGIN_DENIED" };
       if (decision.envelope.maxCreditsPerPlan > decision.envelope.maxCredits) return { ok: false, code: "INPUT_INVALID" };
+      // The server's rule (parseEnvelope): a level wider than counts needs the person's separate yes.
+      if (decision.shareWithAgent !== "aggregates" && decision.shareConsent !== true) return { ok: false, code: "INPUT_INVALID" };
       return ok({ grantId: grant.grantId });
     },
   };

@@ -85,6 +85,8 @@ export type DeviceDecision =
       readonly routePolicy: RoutePolicy;
       /** The version of the sentences the person was shown (consentTextVersionFor). */
       readonly textVersion: string;
+      /** The person's separate yes to the sentence beside a sharing level wider than counts; true only then (buildDeviceApproveDecision). */
+      readonly shareConsent: boolean;
     };
 
 export type GrantSettings = { readonly shareWithAgent?: ShareWithAgent; readonly routePolicy?: RoutePolicy };

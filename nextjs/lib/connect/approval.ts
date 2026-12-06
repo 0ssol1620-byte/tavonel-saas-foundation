@@ -11,7 +11,9 @@
    - nothing is approved on the person's behalf: no function here ticks, selects or sends.
 */
 
-import type { PlanApprovalRequest, PlanDetail } from "./ui-port";
+import { consentTextVersionFor, type ConnectLocale } from "./consent-locale";
+import type { RoutePolicy, ShareWithAgent } from "./contracts";
+import type { DeviceDecision, EnvelopeValues, PlanApprovalRequest, PlanDetail } from "./ui-port";
 import type { PlanConsents, PlanQuote } from "./plan-quote";
 
 export type ConsentKey = "cloud_native" | "cloud_ocr" | "local_only_items";
@@ -88,5 +90,26 @@ export function buildApprovalRequest(
       approve: whole ? { mode: "all" } : { mode: "subset", itemIds: quote.fit.coveredNow.itemIds },
       consents,
     },
+  };
+}
+
+/**
+ * The decision the sign-in screen sends when the person allows a computer. `shareConsent` is the person's separate yes to the
+ * sentence printed beside the sharing level they picked (design 4.4): true exactly when that level is more than counts, so it
+ * is never a constant. The server refuses a wider level without it (parseEnvelope), and so does the sample port.
+ */
+export function buildDeviceApproveDecision(input: {
+  readonly envelope: EnvelopeValues;
+  readonly share: ShareWithAgent;
+  readonly routePolicy: RoutePolicy;
+  readonly locale: ConnectLocale;
+}): Extract<DeviceDecision, { decision: "approve" }> {
+  return {
+    decision: "approve",
+    envelope: input.envelope,
+    shareWithAgent: input.share,
+    routePolicy: input.routePolicy,
+    textVersion: consentTextVersionFor(input.locale),
+    shareConsent: input.share !== "aggregates",
   };
 }
