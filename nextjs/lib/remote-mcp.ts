@@ -694,8 +694,9 @@ export async function checkBearer(authorization: string | null): Promise<BearerC
 
 /* ------------------------------------------------------------------- telemetry */
 
-/** The tool's name when it is one of the nine (or the two canonical ones), else "unknown": a client-chosen string never reaches a log. */
-export const remoteMcpToolLabel = (name: string | null) => (name !== null && (Object.hasOwn(REMOTE_MCP_TOOL_SCOPES, name) || Object.hasOwn(REMOTE_MCP_CANONICAL_TOOL_SCOPES, name) || Object.hasOwn(REMOTE_MCP_STAGE2_TOOL_SCOPES, name) || Object.hasOwn(REMOTE_MCP_STAGE3_TOOL_SCOPES, name)) ? name : "unknown");
+/** The tool's name when a tool is served under the current flags (the nine, plus the canonical, stage-2 and stage-3 names only while their flag is on), else "unknown": a client-chosen string never reaches a log, and the limiter buckets a name the server does not list with every other unknown name. */
+export const remoteMcpToolLabel = (name: string | null, env: Env = process.env) =>
+  (name !== null && remoteMcpToolScope(name, remoteMcpCanonicalToolsEnabled(env), remoteMcpStage2ToolsEnabled(env), remoteMcpStage3ToolsEnabled(env)) !== undefined ? name : "unknown");
 
 const CODE = /^[A-Z][A-Z0-9_]{2,63}/;
 /**
