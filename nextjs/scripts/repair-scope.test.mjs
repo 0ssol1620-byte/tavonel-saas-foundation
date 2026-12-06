@@ -8451,6 +8451,21 @@ test('affected w2-d-intake-stage1 owner: 3 exact paths select 2 direct suites an
     assert.deepEqual([unknown.failures, unknown.unmappedPaths], [[`unmapped changed endpoint: ${adjacent}`], [adjacent]], adjacent);
   }
 });
+// Ceiling stage 1b (WO-CEILING-2): one finite owner, restated independently.
+import { CEILING_STAGE_1B_AFFECTED_PATHS, CEILING_STAGE_1B_AFFECTED_UNIT_FILES } from './repair-scope.mjs';
+test('affected ceiling-stage-1b owner: 5 exact paths select 4 direct suites and no browser suite; neighbours keep their owners', () => {
+  const paths = ['nextjs/lib/ceiling-stage-1b-measure.test.ts', 'nextjs/lib/processing-ceiling-stage1b.test.ts', 'nextjs/lib/upload-transfer.ts', 'nextjs/scripts/ceiling-stage-1b-measure.mjs', 'server/foundation/intakeCeilingMigration.test.ts'];
+  const suites = ['lib/ceiling-stage-1b-measure.test.ts', 'lib/intake-ceiling-cross-tree.test.ts', 'lib/processing-ceiling-stage1b.test.ts', 'lib/upload-transfer.test.ts'];
+  assert.deepEqual([[...CEILING_STAGE_1B_AFFECTED_PATHS], [...CEILING_STAGE_1B_AFFECTED_UNIT_FILES]], [paths, suites]);
+  for (const path of paths) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(o => o.match.test(path)).map(o => o.group), ['ceiling-stage-1b'], path);
+    const map = affectedMap([affectedRecord('M', [path])]);
+    assert.deepEqual([map.failures, map.groups, map.unmappedPaths, map.unitFiles, map.browserFiles, map.databaseTests], [[], ['ceiling-stage-1b'], [], suites, [], []], path);
+  }
+  for (const [neighbour, group] of [['shared/intakeCeiling.ts', 'table-read-intake-ceiling'], ['quarantine-sidecar/cdr-cloudrun/app.py', 'cdr-cloudrun-service'], ['nextjs/lib/processing-ceiling-stage1.test.ts', 'w2-d-intake-stage1']]) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(o => o.match.test(neighbour)).map(o => o.group), [group], neighbour);
+  }
+});
 // large-source-intake-copy (ADR-0006): one finite owner, restated independently.
 import { LARGE_SOURCE_INTAKE_COPY_AFFECTED_PATHS, LARGE_SOURCE_INTAKE_COPY_AFFECTED_UNIT_FILES } from './repair-scope.mjs';
 test('affected large-source-intake-copy owner: 4 exact paths select 4 direct suites and no browser suite; neighbours stay unmapped', () => {

@@ -3049,6 +3049,21 @@ export const W2_D_INTAKE_STAGE1_AFFECTED_PATHS = Object.freeze([
   'quarantine-sidecar/cdr-cloudrun/tests/test_table_dpi_arena.py',
 ]);
 export const W2_D_INTAKE_STAGE1_AFFECTED_UNIT_FILES = Object.freeze(['lib/intake-ceiling-cross-tree.test.ts', 'lib/processing-ceiling-stage1.test.ts']);
+// Ceiling stage 1b (WO-CEILING-2, 25 MiB / 80 pages, inactive until measured): the route and selection-time suite, the measurement
+// evaluator and its suite, the browser upload timeout that now scales with the ceiling, and the root migration contract suite. The
+// shared ceiling, worker, rasterizer and SQL files keep their owners (table-read-intake-ceiling, ocr-worker, cdr-cloudrun-service,
+// database-contract). server/foundation/intakeCeilingMigration.test.ts runs under the root vitest (`vitest run` at the repository
+// root), not this directory's, so it names no unit suite here. No browser, database or worker lane. Never nativeReuse.
+export const CEILING_STAGE_1B_AFFECTED_PATHS = Object.freeze([
+  'nextjs/lib/ceiling-stage-1b-measure.test.ts',
+  'nextjs/lib/processing-ceiling-stage1b.test.ts',
+  'nextjs/lib/upload-transfer.ts',
+  'nextjs/scripts/ceiling-stage-1b-measure.mjs',
+  'server/foundation/intakeCeilingMigration.test.ts',
+]);
+export const CEILING_STAGE_1B_AFFECTED_UNIT_FILES = Object.freeze([
+  'lib/ceiling-stage-1b-measure.test.ts', 'lib/intake-ceiling-cross-tree.test.ts', 'lib/processing-ceiling-stage1b.test.ts', 'lib/upload-transfer.test.ts',
+]);
 // Large-source intake copy (codex/large-source-segmentation-20261110, ADR-0006): the drop box's limits notice, which now states
 // the per-source ceiling, and its suite. The notice is rendered by the workspace, whose suite pins the call. Product copy, so
 // never nativeReuse. No browser, database or worker lane.
@@ -4018,6 +4033,8 @@ export const AFFECTED_GROUPS = Object.freeze([
   // w2-d-intake-stage1 (W2-D): the 3 exact repo-relative paths above select 2 direct suites and no browser suite.
   affectedGroup('w2-d-intake-stage1', new RegExp(`^(?:${exactPathAlternation(W2_D_INTAKE_STAGE1_AFFECTED_PATHS)})$`),
     { unitFiles: W2_D_INTAKE_STAGE1_AFFECTED_UNIT_FILES }),
+  affectedGroup('ceiling-stage-1b', new RegExp(`^(?:${exactPathAlternation(CEILING_STAGE_1B_AFFECTED_PATHS)})$`),
+    { unitFiles: CEILING_STAGE_1B_AFFECTED_UNIT_FILES }),
   // large-source-intake-copy (ADR-0006): the 4 exact paths above select 4 direct suites and no browser suite.
   affectedGroup('large-source-intake-copy', new RegExp(`^(?:${exactPathAlternation(LARGE_SOURCE_INTAKE_COPY_AFFECTED_PATHS)})$`),
     { unitFiles: LARGE_SOURCE_INTAKE_COPY_AFFECTED_UNIT_FILES }),
