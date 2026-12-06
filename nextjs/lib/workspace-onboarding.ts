@@ -37,7 +37,9 @@ export function aiLastRequestSentence(read: AiLastRequest, format: (iso: string)
 
 /** The drop-zone line for a free evaluation, in place of the corpus and archive line. */
 export function trialAllowanceLine(limits: TrialLimits): string {
-  return `${PER_FILE_LIMIT_SENTENCE} Your free evaluation covers ${plural(limits.files, "file")} and ${plural(limits.pages, "page")} in total, compiled into ${plural(limits.worlds, "World")}.`;
+  // INTAKE-1: the allowance leads. The per-file ceiling used to come first, so an 80-page file read as welcome and was then
+  // refused by the page total; and a ZIP, which the evaluation does not include, was only refused after it was chosen.
+  return `Your free evaluation covers ${plural(limits.files, "file")} and ${plural(limits.pages, "page")} in total, compiled into ${plural(limits.worlds, "World")}. ${PER_FILE_LIMIT_SENTENCE} A ZIP archive is not part of the evaluation.`;
 }
 
 /** Why a staged selection is past the free evaluation's allowance, or null when it is not. `countedPages` holds counted files only. */

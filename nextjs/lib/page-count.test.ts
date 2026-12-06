@@ -1,6 +1,8 @@
 import { zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
+import { PROCESSING_CEILING } from "../../shared/intakeCeiling";
 import {
+  PdfReaderUnavailableError,
   countDocxPages,
   countPptxSlides,
   countSpreadsheetPages,
@@ -85,6 +87,41 @@ describe("measuring one file", () => {
       async () => null,
     );
     expect(result).toEqual({ pages: null, reason: "FILE_UNREADABLE" });
+  });
+
+  it("does not read a file the byte ceiling already refuses", async () => {
+    let read = false;
+    const bytes = async () => { read = true; return encode("x"); };
+    const size = PROCESSING_CEILING.maxSourceBytes + 1;
+    const reader = async () => 5;
+    expect(await measurePages({ mimeType: "application/pdf", name: "huge.pdf", size, bytes }, reader)).toEqual({ pages: null, reason: "NOT_READ_OVER_SIZE_LIMIT" });
+    expect(await measurePages({ mimeType: "", name: "huge.docx", size, bytes }, reader)).toEqual({ pages: null, reason: "NOT_READ_OVER_SIZE_LIMIT" });
+    expect(read).toBe(false);
+    expect(await measurePages({ mimeType: "application/pdf", name: "ok.pdf", size: PROCESSING_CEILING.maxSourceBytes, bytes }, reader)).toEqual({ pages: 5, basis: "pdf_page_tree" });
+  });
+
+  it("tells a page reader that could not load from a file it could not open", async () => {
+    const input = { mimeType: "application/pdf", name: "a.pdf", bytes: bytesOf(encode("%PDF")) };
+    expect(await measurePages(input, async () => { throw new PdfReaderUnavailableError(); })).toEqual({ pages: null, reason: "PAGE_READER_UNAVAILABLE" });
+    expect(await measurePages(input, async () => null)).toEqual({ pages: null, reason: "FILE_UNREADABLE" });
+    // Any other failure is not guessed at; measureSelection turns it into a per-file result.
+    await expect(measurePages(input, async () => { throw new Error("boom"); })).rejects.toThrow("boom");
+  });
+
+  it("turns a count that never finishes into an unknown one, so a held upload is released", async () => {
+    const never = () => new Promise<number | null>(() => {});
+    const results = await measureSelection(
+      [{ mimeType: "application/pdf", name: "slow.pdf", bytes: bytesOf(encode("%PDF")) }, { mimeType: "image/png", name: "a.png", bytes: bytesOf(encode("x")) }],
+      { readPdf: never, perFileMs: 20 },
+    );
+    expect(results).toEqual([{ pages: null, reason: "MEASUREMENT_TIMED_OUT" }, { pages: 1, basis: "image" }]);
+    // The whole-batch cap: once spent, files not yet started are unknown at once.
+    const capped = await measureSelection(
+      [{ mimeType: "application/pdf", name: "a.pdf", bytes: bytesOf(encode("%PDF")) }, { mimeType: "application/pdf", name: "b.pdf", bytes: bytesOf(encode("%PDF")) }],
+      { readPdf: never, perFileMs: 10_000, batchMs: 20, concurrency: 1 },
+    );
+    expect(capped.map((result) => result.pages)).toEqual([null, null]);
+    expect(capped.every((result) => result.pages === null && result.reason === "MEASUREMENT_TIMED_OUT")).toBe(true);
   });
 
   it("routes by extension when the browser reported no MIME type", async () => {
