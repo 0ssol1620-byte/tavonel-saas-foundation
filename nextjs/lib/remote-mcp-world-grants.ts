@@ -1,6 +1,7 @@
 import type { DeveloperScope } from "./developer-contracts";
 import { COLLECTION_ID_PATTERN } from "./immutable-keys";
 import { readSupabaseAdminConfig, supabaseAdminRequest } from "./supabase-admin";
+import { WORLD_GRANT_MAX_WORLDS, parseWorldIds } from "./remote-mcp-world-ids";
 import { listFoundationActiveWorlds } from "./world-store";
 
 /*
@@ -29,7 +30,7 @@ type Env = Readonly<Record<string, string | undefined>>;
 /** Exactly "true" turns World-granular grants on. Any other value, or none, leaves the read MCP as it was. */
 export const remoteMcpWorldGrantsEnabled = (env: Env = process.env): boolean => env.TAVONEL_REMOTE_MCP_WORLD_GRANTS === "true";
 
-export const WORLD_GRANT_MAX_WORLDS = 50;
+export { WORLD_GRANT_MAX_WORLDS, parseWorldIds };
 /** A grant ends this many days after it was given at the latest, refresh or not. A start value, uncalibrated. */
 export const WORLD_GRANT_MAX_DAYS = 90;
 /** The scan of a workspace's active Worlds is bounded: a page is 50, so 200 Worlds. Past that it refuses rather than guess. */
@@ -111,14 +112,6 @@ export async function checkActiveWorlds(workspaceKey: string, picked: readonly s
     cursor = listed.nextCursor;
   }
   return wanted.size === 0 ? "ok" : "unavailable";
-}
-
-/** The World ids a request named, validated: 1..50, each a collection id, no repeat, sorted. Null for anything else. */
-export function parseWorldIds(value: unknown): string[] | null {
-  if (!Array.isArray(value) || value.length < 1 || value.length > WORLD_GRANT_MAX_WORLDS) return null;
-  if (!value.every((id) => typeof id === "string" && COLLECTION_ID_PATTERN.test(id))) return null;
-  const unique = [...new Set(value as string[])].sort();
-  return unique.length === value.length ? unique : null;
 }
 
 /* ---------------------------------------------------------------- key naming */

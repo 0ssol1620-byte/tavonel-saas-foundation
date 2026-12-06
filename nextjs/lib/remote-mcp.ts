@@ -3,7 +3,7 @@ import type { DeveloperScope } from "./developer-contracts";
 import { REMOTE_MCP_REFRESH_TTL_SECONDS, authenticateDeveloperApiKey, remoteMcpRefreshEnabled } from "./developer-store";
 import { cachedCimdClient, parseCimdClientId, remoteMcpCimdEnabled, resolveCimdClient, type CimdFailure } from "./remote-mcp-cimd";
 import { checkPublicSurfaceLimit, remoteMcpDurableLimiterEnabled } from "./remote-mcp-limits";
-import { parseWorldIds } from "./remote-mcp-world-grants";
+import { parseWorldIds } from "./remote-mcp-world-ids";
 
 export { REMOTE_MCP_REFRESH_TTL_SECONDS, remoteMcpRefreshEnabled };
 
