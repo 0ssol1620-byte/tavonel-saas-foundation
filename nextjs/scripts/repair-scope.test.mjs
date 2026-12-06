@@ -8588,7 +8588,7 @@ const V34_OWNER_PINS = Object.freeze([
   ['control-plane', 5, '69fb7d773a115e09', 3, '0252f55e061df2fc', [], {}],
   // WO-MCP-LISTING-2: the OpenAI domain-verification route and its suite join developer-surface (10 -> 12 paths, 8 -> 9 Node suites).
   // WO-MCP-STAGES: the stage-2 tools, the output-schema layer, CIMD and their suites join developer-surface (12 -> 16 paths, 9 -> 11 Node suites); csrf-shape-matrix joins for its two-route OPTIONS allowlist (16 -> 17, 11 -> 12).
-  ['developer-surface', 17, 'b27e161697aa475c', 12, '5f82906ad58568ce', [], {}],
+  ['developer-surface', 30, '8564233309ad37bb', 18, 'a69c8ccc94cac803', [], {}],
   ['tenant-isolation', 6, 'd41829069c62cb31', 5, '26b862fea9f1ef7b', [], {}],
   ['billing-reconciliation', 12, 'd98a2e522659cc4b', 7, '00d0f2f362aa3ea7', [], { 'scripts/billing/paddle-reconcile.test.mjs': V34_CI_VITEST }],
   ['v34-home', 2, '15569343b96c4a82', 1, '70918323898e7ed4', ['e2e/home-v34.spec.ts', 'e2e/upload-entry.spec.ts'], {}],
