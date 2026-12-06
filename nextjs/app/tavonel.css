@@ -2391,6 +2391,27 @@
   .workspace-preflight-files strong { color: var(--text-hi); font-size: 13px; overflow-wrap: anywhere; }
   .workspace-preflight-files span { color: var(--text-lo); font: var(--t-1)/1.5 var(--f-sans); overflow-wrap: anywhere; }
   .workspace-preflight-files li[data-status="refused"] strong { color: var(--changed); }
+  /* INTAKE-1: the pre-upload inventory. Its own class, so the format-support list above keeps its own rows, and the same single-column
+     rules: no width floor, long names wrap inside the track. Buttons are 48px tall, the phone tap-target size used by the intake actions. */
+  .workspace-inventory-files { list-style: none; display: grid; gap: 1px; margin: 0 0 15px; padding: 0; background: var(--seam); }
+  .workspace-inventory-files li { display: grid; gap: 4px; min-width: 0; padding: 12px; background: var(--g1); }
+  .workspace-inventory-files strong { color: var(--text-hi); font-size: 13px; overflow-wrap: anywhere; }
+  .workspace-inventory-files span { color: var(--text-lo); font: var(--t-1)/1.5 var(--f-sans); overflow-wrap: anywhere; }
+  .workspace-inventory-files li[data-holds="true"] strong { color: var(--changed); }
+  .workspace-inventory-files button,
+  .workspace-inventory-actions button {
+    min-height: 48px;
+    min-width: 0;
+    padding: 12px 15px;
+    border: 1px solid var(--hairline-hi);
+    color: var(--text-hi);
+    background: var(--g1);
+    font-size: var(--t-1);
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+  .workspace-inventory-files button { justify-self: start; }
+  .workspace-inventory-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 0 0 15px; }
 
   /*
     The durable compile panel.

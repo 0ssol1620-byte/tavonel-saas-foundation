@@ -4,6 +4,7 @@ import { TRIAL_ALLOWANCE } from "../site-navigation";
 import { intakePricingFingerprint, quoteIntakeManifest } from "../usage-pricing";
 import { PROCESSING_CEILING } from "../../../shared/intakeCeiling";
 import { CONNECT_CONSENT_TEXT_VERSION } from "./consent";
+import { ACCEPTED_CONSENT_TEXT_VERSIONS } from "./consent-versions";
 import {
   PLAN_MAX_ITEM_BYTES,
   PLAN_MAX_ITEMS,
@@ -421,6 +422,12 @@ describe("consents are checked against the consent contract (D4)", () => {
   it("refuses consent recorded against a different version of the text", async () => {
     for (const textVersion of ["connect-consent-v1", "", undefined, 3]) {
       expect(await withConsents({ ...consents, textVersion }), String(textVersion)).toMatchObject({ ok: false, code: "CONSENT_ROUTE_MISSING", reason: "consent_text_version" });
+    }
+  });
+  it("accepts the current version and its listed locale suffix, and refuses an unlisted one (review r2 S1)", async () => {
+    for (const textVersion of ACCEPTED_CONSENT_TEXT_VERSIONS) expect(await withConsents({ ...consents, textVersion }), textVersion).toMatchObject({ ok: true });
+    for (const textVersion of [`${CONNECT_CONSENT_TEXT_VERSION}.xx-1`, `${CONNECT_CONSENT_TEXT_VERSION}.`, `${CONNECT_CONSENT_TEXT_VERSION}.KO-1`]) {
+      expect(await withConsents({ ...consents, textVersion }), textVersion).toMatchObject({ ok: false, reason: "consent_text_version" });
     }
   });
   it("a route that is used needs true: false leaves its files out, local included", async () => {

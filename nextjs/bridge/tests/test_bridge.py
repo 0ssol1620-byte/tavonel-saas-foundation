@@ -393,6 +393,38 @@ class ScanTests(Base):
             self.assertNotIn(name, blob)
         self.assertNotIn("ignore previous", blob.lower())
 
+    def test_a_name_that_is_not_valid_unicode_never_raises_the_scan(self):
+        # Invalid UTF-8 bytes in a Linux file name (or a lone surrogate on NTFS) reach the agent as a lone surrogate, which its manifest hash
+        # cannot encode. Injected below the guard so it runs on every OS: the scan must succeed, hold the name escaped and never open it.
+        agent = bridge.load_agent()
+        self.put("fine.docx", make_docx("fine"))
+        inner = agent._traversal_backend
+
+        class Injecting:
+            def __init__(self):
+                self.inner = inner()
+
+            def __getattr__(self, attribute):
+                return getattr(self.inner, attribute)
+
+            @contextlib.contextmanager
+            def children(self, handle):
+                with self.inner.children(handle) as listing:
+                    bad = agent._Child("bad-\udcff\udcfe.docx", lambda: agent._ChildMetadata(None, False, True, 10, 1))
+                    yield iter([*listing, bad])
+
+        with mock.patch.object(agent, "_traversal_backend", lambda: Injecting()):
+            bridge._guard_hostile_names(agent)  # wraps the injecting backend exactly as load_agent wrapped the real one
+            plan_id = self.plan()
+        listing = self.call("list_plan_items", planId=plan_id)
+        summary = self.call("get_plan", planId=plan_id)
+        blob = json.dumps([summary, listing], ensure_ascii=False)
+        blob.encode("utf-8")  # no lone surrogate survives into anything the bridge returns
+        self.assertEqual([row["ext"] for row in listing["items"]], [".docx"])
+        self.assertNotIn("bad-", blob)
+        self.assertFalse(summary["scanComplete"])
+        self.assertTrue(bridge._escape_unencodable("bad-\udcff.docx") == "bad-\\udcff.docx" and bridge._escape_unencodable("ok") is None)
+
     def test_changed_since_scan(self):
         target = self.put("c.txt", "one")
         plan_id = self.plan(level=None)
@@ -842,7 +874,8 @@ class SchemaTests(unittest.TestCase):
         for tool in bridge.TOOLS:
             self.assertTrue(tool["title"] and tool["description"])
             ann = tool["annotations"]
-            self.assertIs(ann["openWorldHint"], False)
+            # Only the two bridge-lite tools reach the network (quote with neutral names, upload after a typed approval).
+            self.assertIs(ann["openWorldHint"], tool["name"] in ("quote_plan", "run_ingest"), tool["name"])
             if tool["name"] == "forget_root":
                 self.assertTrue(ann["destructiveHint"])
             elif ann["readOnlyHint"] is False:

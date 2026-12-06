@@ -30,6 +30,9 @@ async function runInventory(request: Request) {
           code: result.code,
           processed: result.processed,
           ...("artifactCount" in result ? { artifactCount: result.artifactCount } : {}),
+          ...("batchesRecorded" in result
+            ? { batchesRecorded: result.batchesRecorded, objectsRecorded: result.objectsRecorded }
+            : {}),
         }
       : {
           code: result.code,

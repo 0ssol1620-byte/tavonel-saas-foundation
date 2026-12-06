@@ -33,6 +33,7 @@ export const CONNECT_ERRORS = {
   DEVICE_CODE_EXPIRED: { message: "The approval code ran out of time before it was used.", next: "Start the login again to get a new code." },
   DEVICE_CODE_USED: { message: "This approval code was already used.", next: "Start the login again to get a new code." },
   TRIAL_LOCAL_ONLY: { message: "Your current account can scan and build on this computer but cannot send files to TAVONEL.", next: "Upgrade from the billing page to send files, or keep working on this computer." },
+  GRANT_LIMIT_REACHED: { message: "This account already has as many connected computers as TAVONEL allows.", next: "Disconnect a computer you no longer use from your workspace, then connect this one again." },
 
   // Roots, scan, selection
   ROOT_NOT_APPROVED: { message: "That folder has not been added to the Bridge by you.", next: "Add it yourself with the add-root command, then ask again." },
@@ -41,6 +42,7 @@ export const CONNECT_ERRORS = {
   SCAN_FAIL_CLOSED: { message: "The scan stopped because something looked unsafe, and nothing was recorded.", next: "Run the doctor command, fix what it reports, then scan again." },
   PLAN_NOT_FOUND: { message: "That plan is not on this computer any more.", next: "Scan the folder again to make a new plan." },
   PLAN_STALE: { message: "The folder changed since this plan was made.", next: "Scan again so the plan matches what is on disk now." },
+  PLAN_LIMIT_REACHED: { message: "You already have as many plans waiting for your decision as TAVONEL allows.", next: "Approve a waiting plan in your workspace, or disconnect the computer that sent it; a plan nobody approves ends on its own after a day. Then send this one again." },
   ITEM_NOT_FOUND: { message: "That file is not part of this plan.", next: "List the plan's files again and pick one from the list." },
   ITEM_CHANGED: { message: "That file changed after it was scanned, so it was not sent.", next: "Scan again and review the file; other files in the plan are not affected." },
   READ_NOT_ALLOWED: { message: "This computer's connection is not set up to read file contents.", next: "Turn on content reading for this computer in your workspace, or continue with file types and sizes only." },

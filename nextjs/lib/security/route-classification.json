@@ -222,6 +222,31 @@
       ],
       "credential": "bearer:supabase-jwt"
     },
+    "app/api/intake/plan/route.ts": {
+      "type": "A-bearer",
+      "methods": [
+        "POST"
+      ],
+      "credential": "bearer:api-key-or-supabase-jwt",
+      "note": "WO-LI-1, 404 unless TAVONEL_LARGE_INTAKE_PLAN_ENABLED is true. Reads the caller's own staged source by ranged GET under byte and time budgets, writes nothing. Bounded by MAX_REQUEST_BYTES."
+    },
+    "app/api/intake/runs/route.ts": {
+      "type": "A-bearer",
+      "methods": [
+        "POST"
+      ],
+      "credential": "bearer:api-key-or-supabase-jwt",
+      "note": "WO-LI-1, 404 unless TAVONEL_LARGE_INTAKE_PLAN_ENABLED is true. Persists a plan and quote as a run row scoped to the caller's workspace; idempotent on clientRequestId; reserves and spends nothing."
+    },
+    "app/api/intake/runs/[id]/route.ts": {
+      "type": "A-bearer",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "credential": "bearer:api-key-or-supabase-jwt",
+      "note": "WO-LI-1, 404 unless TAVONEL_LARGE_INTAKE_PLAN_ENABLED is true. GET is the owner status view; POST approves, cancels or retries a run of the caller's own workspace, each keyed so a repeat is a no-op. A run of another workspace or another member is not found."
+    },
     "app/api/internal/billing/settle/route.ts": {
       "type": "C-webhook",
       "methods": [
@@ -779,6 +804,110 @@
       ],
       "credential": "oauth:authorization-code+pkce",
       "note": "Remote MCP token endpoint (G11), 404 while off. Mints a developer key holding only the granted read scopes, expiring with the token, through the authorization-revision-checked key RPC."
+    },
+    "app/api/v1/ingest/device/start/route.ts": {
+      "type": "P-public",
+      "methods": [
+        "POST"
+      ],
+      "credential": "none",
+      "note": "WO-CN-05 device login, step 1. Unauthenticated by design and 404 with the Bridge flag off or outside the cohort: it creates a pending login (a hashed device code and a hashed user code, 10 minutes, one use) and grants nothing until a signed-in owner or administrator approves it. 1 KB body cap, per-IP bound, at most 500 pending logins workspace-wide."
+    },
+    "app/api/v1/ingest/device/poll/route.ts": {
+      "type": "P-public",
+      "methods": [
+        "POST"
+      ],
+      "credential": "secret:device-code-in-body",
+      "note": "WO-CN-05 device login, step 3. The 256-bit device code in the body is the only secret and is single use: the poll that finds the login approved receives the tvnl_brg_ credential once, no-store, and every later poll of that code is DEVICE_CODE_USED. It grants nothing before a person approved. 404 with the flag off; 5 s interval with slow_down."
+    },
+    "app/api/v1/ingest/device/approve/route.ts": {
+      "type": "A-bearer",
+      "methods": [
+        "POST"
+      ],
+      "credential": "bearer:supabase-jwt",
+      "note": "WO-CN-05 device login, step 2. Session only (a Bridge, agent or developer credential is not a JWT), owner or administrator, strict body keys, the current consent text version; creates the source grant and its envelope in one transaction that re-checks the membership revision. 404 with the flag off or outside the cohort; a free evaluation can approve a local-only grant only."
+    },
+    "app/api/v1/ingest/plans/route.ts": {
+      "type": "A-bearer",
+      "methods": [
+        "POST"
+      ],
+      "credential": "bearer:bridge-credential",
+      "note": "WO-CN-06 ingest plan. A tvnl_brg_ credential on a live grant, flags on, workspace in the cohort (else 404). The Bridge submits opaque item ids with type, size, a page claim and a route, never a name, a path, content or consent; idempotent by (grant, clientKey). A plan with cloud items needs a grant that may send files and an active product."
+    },
+    "app/api/v1/ingest/plans/[id]/route.ts": {
+      "type": "A-bearer",
+      "methods": [
+        "GET"
+      ],
+      "credential": "bearer:bridge-credential",
+      "note": "WO-CN-06. A Bridge reads one plan of its own grant: state, counts, the quote and (once approved) the opaque item ids it may send. Another grant's or workspace's plan is the same 404."
+    },
+    "app/api/v1/ingest/quote/route.ts": {
+      "type": "A-bearer",
+      "methods": [
+        "POST"
+      ],
+      "credential": "bearer:bridge-credential",
+      "note": "WO-CN-06. Issues and stores a preliminary quote with every route treated as not yet agreed to. Reserves and charges nothing; approval is the person's, in a session."
+    },
+    "app/api/source-grants/route.ts": {
+      "type": "A-bearer",
+      "methods": [
+        "GET"
+      ],
+      "credential": "bearer:supabase-jwt",
+      "note": "WO-CN-05 Connected computers. GET lists the caller's own source grants (limits, use, end date; no token, hash or prefix), flag off included, never plan-gated."
+    },
+    "app/api/source-grants/[id]/route.ts": {
+      "type": "A-bearer",
+      "methods": [
+        "DELETE"
+      ],
+      "credential": "bearer:supabase-jwt",
+      "note": "WO-CN-05 Disconnect. Session only; never behind the flag, never plan-gated. Revokes the caller's own grant, its credential and its open plans in one step; any other id is the same 404."
+    },
+    "app/api/internal/source-grants/revoke-all/route.ts": {
+      "type": "A-bearer",
+      "methods": [
+        "POST"
+      ],
+      "credential": "bearer:shared-secret",
+      "note": "FOUNDATION_WORKER_SECRET / CRON_SECRET, constant-time compare, closed when unset. WO-CN-05 kill switch: revokes every source grant, Bridge credential and pending device login and withdraws every open ingest plan; returns counts, no key material."
+    },
+    "app/api/ingest-plans/route.ts": {
+      "type": "A-bearer",
+      "methods": [
+        "GET"
+      ],
+      "credential": "bearer:supabase-jwt",
+      "note": "WO-CN-06. Session only, owner or administrator; 404 with the flags off or outside the cohort. Lists the workspace's ingest plans as summaries: state, counts, times. No item, name or digest."
+    },
+    "app/api/ingest-plans/[id]/route.ts": {
+      "type": "A-bearer",
+      "methods": [
+        "GET"
+      ],
+      "credential": "bearer:supabase-jwt",
+      "note": "WO-CN-06. Session only, owner or administrator; one plan of the caller's workspace for review. Another workspace's, an absent or a malformed id is the same 404."
+    },
+    "app/api/ingest-plans/[id]/quote/route.ts": {
+      "type": "A-bearer",
+      "methods": [
+        "POST"
+      ],
+      "credential": "bearer:supabase-jwt",
+      "note": "WO-CN-06. Session only, owner or administrator. The person asks for the quote they will approve, with the routes they agree to under the current consent text. Issues and stores it; reserves and charges nothing."
+    },
+    "app/api/ingest-plans/[id]/approve/route.ts": {
+      "type": "A-bearer",
+      "methods": [
+        "POST"
+      ],
+      "credential": "bearer:supabase-jwt",
+      "note": "WO-CN-06 partial approval, money and consent. Session only (no Bridge or agent credential can approve), owner or administrator. The issued quote is consumed once inside the transaction that raises the grant's counters; the digest, the consents, the price and the allowance must still be those of the quote. A second approval of the same quote is 409."
     }
   },
   "memberScope": {
@@ -855,6 +984,9 @@
       "app/api/enterprise/policies/route.ts": "Enterprise console (its own membership path, WO-C-B1); no workspace source content.",
       "app/api/export/trust/route.ts": "The public export-signing trust record; no tenant data.",
       "app/api/healthz/route.ts": "Liveness; no tenant data.",
+      "app/api/intake/plan/route.ts": "Intake of the caller's own files (plans, quotes and runs bound to the caller's workspace); returns no other person's source content.",
+      "app/api/intake/runs/[id]/route.ts": "Intake of the caller's own files (plans, quotes and runs bound to the caller's workspace); returns no other person's source content.",
+      "app/api/intake/runs/route.ts": "Intake of the caller's own files (plans, quotes and runs bound to the caller's workspace); returns no other person's source content.",
       "app/api/internal/agent-grants/revoke-all/route.ts": "Signed internal service route; no user principal and no response content for a member.",
       "app/api/internal/billing/gate-enforce/route.ts": "Signed internal service route; no user principal and no response content for a member.",
       "app/api/internal/billing/settle/route.ts": "Signed internal service route; no user principal and no response content for a member.",
@@ -921,7 +1053,20 @@
       "app/api/workspaces/[workspaceKey]/members/[userId]/sources/route.ts": "Membership, invites and source scopes themselves (owner/admin manage); no source content.",
       "app/api/workspaces/[workspaceKey]/members/route.ts": "Membership, invites and source scopes themselves (owner/admin manage); no source content.",
       "app/api/workspaces/mine/route.ts": "The caller's own active memberships, owner names and plan labels; no source content.",
-      "app/api/workspaces/select/route.ts": "Chooses the caller's acting workspace among their own active memberships; no source content."
+      "app/api/workspaces/select/route.ts": "Chooses the caller's acting workspace among their own active memberships; no source content.",
+      "app/api/v1/ingest/device/start/route.ts": "Device login start; creates a pending login of hashes, no source content.",
+      "app/api/v1/ingest/device/poll/route.ts": "Device login poll; answers a state and, once, the Bridge credential; no source content.",
+      "app/api/v1/ingest/device/approve/route.ts": "Source grant creation by an owner or administrator; no source content.",
+      "app/api/v1/ingest/plans/route.ts": "Ingest plan of opaque item ids and counts; holds no name, path or content.",
+      "app/api/v1/ingest/plans/[id]/route.ts": "Ingest plan status of opaque item ids and counts; holds no name, path or content.",
+      "app/api/v1/ingest/quote/route.ts": "Ingest quote of counts and credits; holds no name, path or content.",
+      "app/api/source-grants/route.ts": "The caller's own source grants; no source content.",
+      "app/api/source-grants/[id]/route.ts": "The caller's own source grants; no source content.",
+      "app/api/internal/source-grants/revoke-all/route.ts": "Signed internal service route; no user principal and no response content for a member.",
+      "app/api/ingest-plans/route.ts": "Ingest plan summaries of counts and states; holds no name, path or content.",
+      "app/api/ingest-plans/[id]/route.ts": "Ingest plan of opaque item ids and counts; holds no name, path or content.",
+      "app/api/ingest-plans/[id]/quote/route.ts": "Ingest quote of counts and credits; holds no name, path or content.",
+      "app/api/ingest-plans/[id]/approve/route.ts": "Ingest plan approval of counts and credits; holds no name, path or content."
     }
   }
 }

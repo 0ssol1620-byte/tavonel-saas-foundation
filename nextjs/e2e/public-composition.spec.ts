@@ -112,9 +112,10 @@ test("desktop editorial pages reserve enough width for their primary claim", asy
     await page.goto(route);
     const result = await page.evaluate(() => {
       const v34Title = document.querySelector<HTMLElement>("main #v34-title, main article h1");
-      const body = document.querySelector<HTMLElement>("main .body, main .product-overview .shell > div:first-child")
-        ?? v34Title?.parentElement?.parentElement ?? null;
       const title = document.querySelector<HTMLElement>("main .document-title") ?? v34Title;
+      /* A V34 page or the reference layout (/api: header > h1, in the shell) has no `.body`: the claim's grandparent is the row. */
+      const body = document.querySelector<HTMLElement>("main .body, main .product-overview .shell > div:first-child")
+        ?? title?.parentElement?.parentElement ?? null;
       if (!body || !title) return null;
       const first = body.firstElementChild?.getBoundingClientRect();
       const titleRange = document.createRange();

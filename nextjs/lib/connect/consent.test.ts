@@ -246,7 +246,6 @@ describe("open facts and where to read more", () => {
   it("the facts the text cannot yet rest on are listed and pinned, so they cannot be forgotten", () => {
     expect(OPEN_FACTS.map((fact) => fact.id)).toEqual([
       "cloud-native-compile-location",
-      "bridge-quote-sends-neutral-names",
       "stored-document-name-when-names-not-shared",
     ]);
     for (const fact of OPEN_FACTS) {

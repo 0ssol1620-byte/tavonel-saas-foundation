@@ -23,7 +23,7 @@ export type SourceInventoryHashedObject = SourceInventoryObject & {
 const MAX_DOCUMENTS = 128;
 const MAX_OBJECTS = 512;
 export const MAX_WORLD_OBJECTS = 64;
-const MAX_OBJECT_BYTES = 64 * 1024 * 1024;
+export const MAX_OBJECT_BYTES = 64 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 1024 * 1024 * 1024;
 
 function hmac(key: Buffer | string, data: string) {
@@ -39,12 +39,12 @@ function amzDate(now: Date) {
   return { amzDate: iso, dateStamp: iso.slice(0, 8) };
 }
 
-function decodeXml(value: string) {
+export function decodeXml(value: string) {
   return value.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"')
     .replace(/&apos;/g, "'").replace(/&amp;/g, "&");
 }
 
-async function signedRequest(
+export async function signedRequest(
   env: R2SignerEnv,
   method: "GET",
   canonicalUri: string,
@@ -91,14 +91,14 @@ async function signedRequest(
   }
 }
 
-function documentPrefixes(workspaceKey: string, documentId: string) {
+export function documentPrefixes(workspaceKey: string, documentId: string) {
   return [
     `quarantine/${workspaceKey}/${documentId}/`,
     `${immutableWorkspacePrefix(workspaceKey)}${documentId}/`,
   ];
 }
 
-function validScope(workspaceKey: string, documentIds: readonly string[], worldObjectKeys: readonly string[]) {
+export function validScope(workspaceKey: string, documentIds: readonly string[], worldObjectKeys: readonly string[]) {
   return WORKSPACE_ID_PATTERN.test(workspaceKey)
     && documentIds.length <= MAX_DOCUMENTS
     && documentIds.every((id) => DOCUMENT_ID_PATTERN.test(id))

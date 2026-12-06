@@ -29,6 +29,7 @@
   `GROUNDED_ANSWER`, `COMPILE_JOB_ACCEPTED` -- are results, not errors, and they are listed
   separately in `API_RESULT_CODES` so the scan can tell them apart without either list guessing.
 */
+import { PROCESSING_CEILING_MIB } from "../../shared/intakeCeiling";
 
 export type ApiErrorCode = {
   readonly code: string;
@@ -385,7 +386,7 @@ export const API_ERROR_GROUPS: readonly ApiErrorGroup[] = [
       {
         code: "SOURCE_EXCEEDS_PROCESSING_CEILING",
         status: 413,
-        meaning: "`requestedBytes` is above what every processor in the chain can read. The body carries `maxBytes`, `maxPages` and a `limit` sentence. This is the refusal the 5 MB per-source ceiling produces.",
+        meaning: `\`requestedBytes\` is above what every processor in the chain can read. The body carries \`maxBytes\`, \`maxPages\` and a \`limit\` sentence. This is the refusal the ${PROCESSING_CEILING_MIB} MB per-source ceiling produces.`,
         whatToDo: "Split the document and upload the parts. Admitting a larger file would only move the refusal somewhere you cannot see it.",
       },
       {
@@ -689,6 +690,8 @@ export const API_ERROR_GROUPS: readonly ApiErrorGroup[] = [
       { code: "IDEMPOTENCY_IN_PROGRESS", status: 409, meaning: "A request with this key is still running.", whatToDo: "Poll rather than resubmit." },
       { code: "COMPUTE_IDEMPOTENCY_CONFLICT", status: 409, meaning: "The processing reservation ledger already holds a different reservation under this request's idempotency key.", whatToDo: "Use a fresh source idempotency key, or re-send the original request unchanged. Nothing was charged twice." },
       { code: "CONTENT_LENGTH_INVALID", status: 400, meaning: "`content-length` was absent or unparseable where the route requires it.", whatToDo: "Send an accurate `content-length`." },
+      { code: "INPUT_INVALID", status: 400, meaning: "The request body was not exactly the shape the route takes: a missing, extra or malformed field, a value outside its limits, or a code or consent text that is not the current one.", whatToDo: "Send exactly the documented fields with values inside their limits; nothing in the request was stored." },
+      { code: "RATE_LIMITED", status: 429, meaning: "This address or credential asked faster than TAVONEL allows right now, or the table of waiting logins is full.", whatToDo: "Wait the number of seconds in `Retry-After` (a few seconds) and send the request again; a Bridge keeps to the interval the login answer names." },
       { code: "CONTENT_LENGTH_MISMATCH", status: 400, meaning: "The body length did not match the declared `content-length`.", whatToDo: "Send an accurate `content-length`." },
     ],
   },
@@ -761,6 +764,14 @@ export const API_RESULT_CODES: readonly string[] = [
   "INTAKE_SET_CANCELLED",
   "INTAKE_SET_CANCELLED_RECONCILIATION_REQUIRED",
   "UPLOAD_CREDITS_RELEASED",
+  "DEVICE_LOGIN_STARTED",
+  "DEVICE_LOGIN_PENDING",
+  "DEVICE_LOGIN_APPROVED",
+  "DEVICE_LOGIN_ALLOWED",
+  "DEVICE_LOGIN_DENIED_BY_PERSON",
+  "PLAN_CREATED",
+  "PLAN_EXISTS",
+  "QUOTE_ISSUED",
 ];
 
 /**

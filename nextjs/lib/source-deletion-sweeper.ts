@@ -116,3 +116,33 @@ export async function runSourceDeletionSweep(input: {
   }
   return { ok: true, receipts };
 }
+
+/**
+ * One run stops starting new objects after this. A single sweep is claim + inspect + delete + inspect
+ * + finalize (three R2 calls at up to 8 s each), so the budget leaves that worst case inside the
+ * route's 60 s maxDuration.
+ */
+export const SWEEP_BURST_BUDGET_MS = 20_000;
+
+/**
+ * WO-LI-3: a source split into hundreds of parts has hundreds of objects, and one object per cron
+ * run (every 15 minutes) would take days. This repeats the exact single-object sweep above -- the
+ * same claim, lease, inspect, delete, verify and receipt for every object -- until nothing is left
+ * to claim, one fails, or the budget is spent. Nothing here widens what one sweep does; a failure
+ * or an empty claim ends the run the way it ends a single sweep. Off unless the caller opts in.
+ */
+export async function runSourceDeletionSweepBurst(
+  input: Parameters<typeof runSourceDeletionSweep>[0],
+  options: { budgetMs?: number; now?: () => number } = {},
+): ReturnType<typeof runSourceDeletionSweep> {
+  const now = options.now ?? Date.now;
+  const budgetMs = options.budgetMs ?? SWEEP_BURST_BUDGET_MS;
+  const started = now();
+  const receipts: DeletionReceipt[] = [];
+  for (;;) {
+    const result = await runSourceDeletionSweep(input);
+    receipts.push(...result.receipts);
+    if (!result.ok) return { ...result, receipts };
+    if (result.receipts.length === 0 || now() - started > budgetMs) return { ok: true, receipts };
+  }
+}
