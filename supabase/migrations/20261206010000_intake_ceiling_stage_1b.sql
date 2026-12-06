@@ -1,47 +1,39 @@
--- Rollback for migration 20261206120000_intake_ceiling_stage_1b (WO-CEILING-2).
+-- WO-CEILING-2: the database admits a source up to the largest per-source ceiling any stage defines, 25 MiB.
 --
--- Not a migration: run by hand, as one transaction, against the database where 20261206120000 was applied. It
--- undoes exactly that change and refuses to run over anything else, including itself: a second run finds the
--- restored body, not the one it guards on, and stops.
+-- DRAFT. Not applied by its author; it is applied later through the reviewed route (independent reviewer, then the
+-- Supabase connector), after the hosted db-rehearsal has run supabase/tests/foundation_intake_ceiling.sql against it.
+-- Ordering: after 20261130013000, the last migration in the repository when this was written; production's head and
+-- whether 20261127060000 is applied there are UNKNOWN to the author, so the operator rebuilds the body below from
+-- pg_get_functiondef on production before applying (docs/runbooks/RELEASE_ORDER.md, W2-D) and stops on any other difference.
 --
---   1. Asserts reserve_foundation_intake_admission_unchecked is the body 20261206120000 installed, by the line only
---      that body carries ("largest per-source ceiling any stage defines").
---   2. Refuses while any admission larger than 5 MiB exists: the 0051 CHECK cannot be re-added over such a row, and
---      deleting an admission is not this file's call. Release or refuse those admissions first, or leave the CHECK.
---   3. Restores the CHECK foundation_intake_within_processing_ceiling to "between 1 and 5242880" and, with
---      create or replace (owner, grants and comments kept), the body 20261127060000 installed.
+-- Why. Intake's stage "1b" (shared/intakeCeiling.ts: 25 MiB, 80 pages) and stage 1 (25 MiB, 200 pages) are both 25 MiB
+-- per source. The application route admits the ACTIVE stage's number, and the active stage stays 0 (5 MiB): this
+-- migration changes no customer-visible behaviour on its own. It only stops the database from refusing, by name, a
+-- source the code has already decided to admit. It is safe to apply before the processors move: until the constant
+-- flips, the route refuses above 5 MiB before any database call (nextjs/lib/processing-ceiling-stage1b.test.ts).
 --
--- Roll the processors back FIRST (RELEASE_ORDER.md, W2-D: rasterizer traffic to the previous revision, then the worker,
--- then the constant), so no source above 5 MiB is admitted while this runs. Rows admitted above 5 MiB while stage 1b
--- was active are the reason step 2 can stop this file; they are counted in the message it raises.
+-- What changes (two statements, nothing else):
+--   1. The CHECK on public.foundation_intake_admissions.requested_bytes (0051, named foundation_intake_within_processing_ceiling)
+--      moves from "between 1 and 5242880" to "between 1 and 26214400".
+--   2. reserve_foundation_intake_admission_unchecked: its two "> 5242880" refusals (the general one and the free
+--      evaluation's) become "> 26214400". Every other line is the body 20261127060000 installed.
+-- The wrapper reserve_foundation_intake_admission is NOT replaced: it carries the tombstone guard (RELEASE_ORDER.md,
+-- W2-D) and calls this function by name. The approval-lineage functions (20261003120000) are not touched: that
+-- lineage is off in production, and its byteLength pattern admits seven digits (see intake-ceiling-cross-tree.test.ts,
+-- which fails if a ceiling above 9,999,999 bytes meets an enabled lineage).
 --
--- Recording it: this file does not edit supabase_migrations.schema_migrations. After it commits, the operator runs
---   delete from supabase_migrations.schema_migrations where version = '20261206120000';
--- using the version production actually recorded for this file if the apply path stamped another one, in the same
--- session, and writes the version, the time and who ran it into the campaign ledger.
-\set ON_ERROR_STOP on
-begin;
-
-do $guard$
-declare
-  v_over bigint;
-begin
-  if position('largest per-source ceiling any stage defines' in pg_get_functiondef(
-        to_regprocedure('public.reserve_foundation_intake_admission_unchecked(text,uuid,uuid,text,integer,text)'))) = 0 then
-    raise exception 'rollback-20261206120000 refused: reserve_foundation_intake_admission_unchecked is not the body 20261206120000 installed';
-  end if;
-  select count(*) into v_over from public.foundation_intake_admissions where requested_bytes > 5242880;
-  if v_over > 0 then
-    raise exception 'rollback-20261206120000 refused: % admission(s) above 5 MiB exist; the 0051 CHECK cannot be re-added over them', v_over;
-  end if;
-end
-$guard$;
+-- Page ceilings are not a database concern: intake never decodes a document (intakeCeiling.ts rule 2).
+-- Expand-type and idempotent: create or replace on an existing signature (owner, grants and comments kept).
+-- Rollback: supabase/drafts/rollback-20261206010000-intake-ceiling-stage-1b.sql. It refuses to run while any admission
+-- larger than 5 MiB exists, because the old CHECK could not be re-added over such a row.
+-- predecessor-hash: public.reserve_foundation_intake_admission_unchecked 060e27f20ee0b739de458cc65a950db01664b65a7721a50a474eaf42ebac2b6d
+-- predecessor: public.reserve_foundation_intake_admission_unchecked 20261127060000
 
 alter table public.foundation_intake_admissions
   drop constraint if exists foundation_intake_within_processing_ceiling;
 alter table public.foundation_intake_admissions
   add constraint foundation_intake_within_processing_ceiling
-  check (requested_bytes between 1 and 5242880);
+  check (requested_bytes between 1 and 26214400);
 
 create or replace function public.reserve_foundation_intake_admission_unchecked(
   p_workspace_key text,
@@ -84,7 +76,9 @@ begin
   end if;
   -- The processing ceiling, not an application preference. Admitting more than the CDR worker and
   -- the rasterizer will read is not a larger limit, it is a refusal the customer cannot see.
-  if p_requested_bytes > 5242880 then -- 5 MiB
+  -- 25 MiB: the largest per-source ceiling any stage defines (shared/intakeCeiling.ts, stages 1 and 1b). The
+  -- application route enforces the ACTIVE stage; this is the database's backstop, not a second opinion on it.
+  if p_requested_bytes > 26214400 then -- 25 MiB
     raise exception 'foundation_intake_file_too_large';
   end if;
 
@@ -149,7 +143,7 @@ begin
       -- Free evaluation is bounded independently, and never above the processing ceiling. The
       -- guard above already refuses everything this one would; it stays so the trial bound is
       -- still stated here if the two numbers ever diverge again.
-      if p_requested_bytes > 5242880 then -- min(50 MiB trial bound, 5 MiB processing ceiling)
+      if p_requested_bytes > 26214400 then -- min(50 MiB trial bound, 25 MiB largest processing ceiling)
         raise exception 'foundation_trial_file_too_large';
       end if;
       select * into v_policy from public.foundation_trial_policy where policy_key = 'default';
@@ -209,5 +203,3 @@ begin
     'intakeClass', case when v_is_trial then 'trial' when v_owner then 'owner' else 'paid' end);
 end;
 $$;
-
-commit;

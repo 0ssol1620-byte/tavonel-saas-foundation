@@ -24,7 +24,7 @@ The key you set on a processor is `TAVONEL_INTAKE_CEILING_STAGE=1b`. Stages `0` 
 | Worker `foundation-cdr-worker` `keys.ts`, `sanitize.ts`, `ocr.ts` | source bytes 25 MiB (stage 1's), sanitized PDF 18 MiB, OCR bounds stage 0's (80 pages) | worker version upload, var `TAVONEL_INTAKE_CEILING_STAGE=1b` |
 | CDR `cdr-cloudrun/app.py` | input 25 MiB, pages 80, output 18 MiB, one render range; `/health` shows `intakeCeilingStage: "1b"` | new Cloud Run revision, same env |
 | GPU reader `workers/foundation-ocr-gpu` | **unchanged.** Its input is the sanitized PDF (18 MiB, 80 pages): both stage-0 numbers. It does not accept `"1b"` as a stage value and must not be given it | none, if the output gate below holds |
-| DB `20261206120000_intake_ceiling_stage_1b.sql` | CHECK and `_unchecked` guards at 26,214,400 (the largest stage) | reviewed production apply |
+| DB `20261206010000_intake_ceiling_stage_1b.sql` | CHECK and `_unchecked` guards at 26,214,400 (the largest stage) | reviewed production apply |
 
 **Processor files changed by this PR (they need a separate deploy; this PR deploys nothing):**
 `quarantine-sidecar/foundation-cdr-worker/src/keys.ts`, `.../src/sanitize.ts`, `.../src/ocr.ts`,
@@ -117,10 +117,10 @@ A step that fails stops the sequence.
 3. **GPU reader.** No release and no env change. Verify, once, that the live endpoint still reads one 18 MiB
    sanitized PDF; do **not** set `TAVONEL_INTAKE_CEILING_STAGE` on it (it refuses `1b` at boot by design).
    If T2 fails and the output bound is raised, this step becomes a real release with its own rollback.
-4. **Migration** `20261206120000_intake_ceiling_stage_1b.sql`: independent review, rebuild the `_unchecked` body from
+4. **Migration** `20261206010000_intake_ceiling_stage_1b.sql`: independent review, rebuild the `_unchecked` body from
    `pg_get_functiondef` on production and stop on any difference from the file, hosted `db-rehearsal` green, then
    apply through the Supabase connector. It is behaviour-neutral until step 6. Rollback:
-   `supabase/drafts/rollback-20261206120000-intake-ceiling-stage-1b.sql` (refuses while an admission above 5 MiB
+   `supabase/drafts/rollback-20261206010000-intake-ceiling-stage-1b.sql` (refuses while an admission above 5 MiB
    exists), and record the removed schema version.
 5. **Fresh-account check at stage 0** (nothing should have changed): 5 MiB + 1 still refused with the 413 and its
    named limit.

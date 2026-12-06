@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
   refused with the typed 413 before any database call, the page ceiling and the compile's ocr.json
   read bound are still the stage-0 numbers, and the browser says so before anything is uploaded.
   The database is stubbed: the admission CHECK still says 5 MiB until migration
-  20261206120000, which is a precondition of the flip, not of this file.
+  20261206010000, which is a precondition of the flip, not of this file.
 */
 
 vi.mock("../../shared/intakeCeiling", async (importOriginal) => {

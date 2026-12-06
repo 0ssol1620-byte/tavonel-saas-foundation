@@ -109,9 +109,9 @@ describe("migration 0051", () => {
   WO-CEILING-2: the database bound moves to the largest stage, 25 MiB, ahead of any flip. The active
   stage is still 0, so the application route (not the database) is what refuses 5 MiB + 1.
 */
-describe("stage 1b migration (20261206120000)", () => {
-  const stage1b = read(join("supabase", "migrations", "20261206120000_intake_ceiling_stage_1b.sql")).replace(/\r\n/g, "\n");
-  const rollback = read(join("supabase", "drafts", "rollback-20261206120000-intake-ceiling-stage-1b.sql")).replace(/\r\n/g, "\n");
+describe("stage 1b migration (20261206010000)", () => {
+  const stage1b = read(join("supabase", "migrations", "20261206010000_intake_ceiling_stage_1b.sql")).replace(/\r\n/g, "\n");
+  const rollback = read(join("supabase", "drafts", "rollback-20261206010000-intake-ceiling-stage-1b.sql")).replace(/\r\n/g, "\n");
   const largest = Math.max(...Object.values(INTAKE_CEILING_STAGES).map((stage) => stage.maxSourceBytes));
 
   it("bounds the CHECK and both guards of the admission function at the largest stage, and no stage exceeds it", () => {

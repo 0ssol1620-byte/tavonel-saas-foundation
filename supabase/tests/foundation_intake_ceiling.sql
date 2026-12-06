@@ -1,5 +1,5 @@
 -- Executed assertions for 0051_intake_ceiling_and_gate_evidence.sql, as moved to 25 MiB by
--- 20261206120000_intake_ceiling_stage_1b.sql (WO-CEILING-2): the database admits the largest per-source
+-- 20261206010000_intake_ceiling_stage_1b.sql (WO-CEILING-2): the database admits the largest per-source
 -- ceiling any stage defines; the application route enforces the active stage.
 -- Run with Supabase CLI `db test` after every migration is applied.
 --
