@@ -10,6 +10,9 @@ on:
       - "nextjs/bridge/**"
       - "nextjs/public/developer/tavonel-source-agent.py"
       - "nextjs/public/developer/channel.json"
+      - "nextjs/lib/connect/consent.ts"
+      - "nextjs/lib/connect/consent-versions.ts"
+      - "nextjs/lib/connect/error-codes.ts"
       - ".github/workflows/connect-bridge.yml"
   push:
     branches: [main]
@@ -17,6 +20,9 @@ on:
       - "nextjs/bridge/**"
       - "nextjs/public/developer/tavonel-source-agent.py"
       - "nextjs/public/developer/channel.json"
+      - "nextjs/lib/connect/consent.ts"
+      - "nextjs/lib/connect/consent-versions.ts"
+      - "nextjs/lib/connect/error-codes.ts"
       - ".github/workflows/connect-bridge.yml"
 
 permissions:

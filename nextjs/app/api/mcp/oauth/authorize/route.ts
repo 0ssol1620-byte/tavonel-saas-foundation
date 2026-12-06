@@ -18,6 +18,17 @@ import {
   requestOrigin,
   type AuthorizationParameters,
 } from "@/lib/remote-mcp";
+import {
+  checkActiveWorlds,
+  listWorldChoices,
+  parseWorldIds,
+  remoteMcpWorldGrantsEnabled,
+  worldGrantPurposes,
+  worldGrantRetention,
+  worldGrantScopes,
+  WORLD_GRANT_MAX_DAYS,
+  type RemoteMcpWorldChoices,
+} from "@/lib/remote-mcp-world-grants";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -41,7 +52,7 @@ export async function POST(request: Request) {
   const origin = requestOrigin(request);
   const text = await request.text();
   if (text.length > 16_384) return NextResponse.json({ code: "REQUEST_TOO_LARGE" }, { status: 413, headers: NO_STORE });
-  let body: { decision?: unknown; allowPropose?: unknown; request?: Record<string, unknown> };
+  let body: { decision?: unknown; allowPropose?: unknown; worldIds?: unknown; request?: Record<string, unknown> };
   try {
     body = JSON.parse(text) as typeof body;
   } catch {
@@ -68,12 +79,24 @@ export async function POST(request: Request) {
       ? NextResponse.json({ code: "AUTHORIZATION_REQUEST_INVALID", error: checked.error, description: checked.description }, { status: 400, headers: NO_STORE })
       : NextResponse.json({ code: "AUTHORIZATION_REQUEST_REJECTED", error: checked.error, description: checked.description, redirectTo: checked.redirectTo }, { headers: NO_STORE });
   }
-  if (body.decision === "describe") return NextResponse.json({ code: "AUTHORIZATION_REQUEST_VALID", ...checked.view }, { headers: NO_STORE });
+  // WO-MCP-3G: flag on, the page is told it may offer the choice of Worlds; flag off, the answer is byte for byte what it was.
+  const worldGrants = remoteMcpWorldGrantsEnabled();
+  if (body.decision === "describe") return NextResponse.json({ code: "AUTHORIZATION_REQUEST_VALID", ...checked.view, ...(worldGrants ? { worldGrants: true } : {}) }, { headers: NO_STORE });
   if (body.decision === "deny") return NextResponse.json({ code: "AUTHORIZATION_DENIED", redirectTo: denialRedirect(checked.request, origin) }, { headers: NO_STORE });
   if (body.decision === "precheck") {
     const session = await requireFoundationSession(request, "observer");
     if (!session.ok) return NextResponse.json({ code: session.code }, { status: session.status, headers: NO_STORE });
     return NextResponse.json(await remoteMcpReadiness(session.principal), { headers: NO_STORE });
+  }
+  if (worldGrants && body.decision === "worlds") {
+    // The Worlds the person may pick, read for the signed-in workspace only: a public shape (id, revision, date), never a digest or a source.
+    const session = await requireFoundationSession(request, "observer");
+    if (!session.ok) return NextResponse.json({ code: session.code }, { status: session.status, headers: NO_STORE });
+    const listed = await listWorldChoices(session.principal.workspaceKey);
+    if (!listed) return NextResponse.json({ code: "WORLD_GRANT_UNAVAILABLE" }, { status: 503, headers: NO_STORE });
+    const scopes = worldGrantScopes(checked.request.scopes);
+    const view: RemoteMcpWorldChoices = { ...listed, scopes, purposes: worldGrantPurposes(scopes).sentences, retention: worldGrantRetention(), maxDays: WORLD_GRANT_MAX_DAYS };
+    return NextResponse.json({ code: "AUTHORIZATION_WORLDS", ...view }, { headers: NO_STORE });
   }
   if (body.decision !== "approve") return NextResponse.json({ code: "AUTHORIZATION_DECISION_INVALID" }, { status: 400, headers: NO_STORE });
 
@@ -87,6 +110,20 @@ export async function POST(request: Request) {
   // A1.0: the same cohort the token endpoint checks, said here so a person is told before consenting.
   const cohort = remoteMcpCohortRefusal(auth.principal.workspaceKey);
   if (cohort) return NextResponse.json({ code: cohort }, { status: cohortRefusalStatus(cohort), headers: NO_STORE });
+  // WO-MCP-3G: a request that names Worlds (flag on only) is checked against this workspace's active Worlds and carries them in the code.
+  // One that names none is today's grant, unchanged.
+  if (worldGrants && body.worldIds !== undefined) {
+    const worldIds = parseWorldIds(body.worldIds);
+    if (!worldIds) return NextResponse.json({ code: "WORLD_SELECTION_INVALID" }, { status: 400, headers: NO_STORE });
+    const scopes = worldGrantScopes(checked.request.scopes);
+    if (scopes.length === 0) return NextResponse.json({ code: "WORLD_GRANT_SCOPE_EMPTY" }, { status: 400, headers: NO_STORE });
+    const active = await checkActiveWorlds(auth.principal.workspaceKey, worldIds);
+    if (active !== "ok") return NextResponse.json({ code: active === "not_active" ? "WORLD_SELECTION_INVALID" : "WORLD_GRANT_UNAVAILABLE" }, { status: active === "not_active" ? 400 : 503, headers: NO_STORE });
+    return NextResponse.json({
+      code: "AUTHORIZATION_GRANTED",
+      redirectTo: issueAuthorizationCode({ ...checked.request, scopes }, auth.principal, key, origin, Date.now(), worldIds),
+    }, { headers: NO_STORE });
+  }
   return NextResponse.json({
     code: "AUTHORIZATION_GRANTED",
     redirectTo: issueAuthorizationCode(checked.request, auth.principal, key, origin),

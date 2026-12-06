@@ -160,6 +160,11 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotIn("secrets.", text)
         self.assertEqual(bridge.MIN_PYTHON, (3, 12))
 
+    def test_every_file_the_suite_reads_outside_the_bridge_folder_triggers_the_workflow(self):
+        text = (REPO / ".github/workflows/connect-bridge.yml").read_text(encoding="utf-8")
+        for path in ("nextjs/lib/connect/consent.ts", "nextjs/lib/connect/consent-versions.ts", "nextjs/lib/connect/error-codes.ts", ".github/workflows/connect-bridge.yml"):
+            self.assertEqual(text.count(f'      - "{path}"'), 2, path)  # once under pull_request, once under push
+
 
 if __name__ == "__main__":
     unittest.main()

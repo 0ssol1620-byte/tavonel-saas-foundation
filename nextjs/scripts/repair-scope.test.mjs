@@ -8605,7 +8605,8 @@ const V34_OWNER_PINS = Object.freeze([
   ['control-plane', 5, '69fb7d773a115e09', 3, '0252f55e061df2fc', [], {}],
   // WO-MCP-LISTING-2: the OpenAI domain-verification route and its suite join developer-surface (10 -> 12 paths, 8 -> 9 Node suites).
   // WO-MCP-STAGES: the stage-2 tools, the output-schema layer, CIMD and their suites join developer-surface (12 -> 16 paths, 9 -> 11 Node suites); csrf-shape-matrix joins for its two-route OPTIONS allowlist (16 -> 17, 11 -> 12).
-  ['developer-surface', 30, '8564233309ad37bb', 18, 'a69c8ccc94cac803', [], {}],
+  // WO-MCP-3G: the world-grant module and its two suites join developer-surface (30 -> 34 paths, 18 -> 20 Node suites).
+  ['developer-surface', 34, '4e80ed09bde2af5f', 20, 'ab56407af61774b0', [], {}],
   ['tenant-isolation', 6, 'd41829069c62cb31', 5, '26b862fea9f1ef7b', [], {}],
   ['billing-reconciliation', 12, 'd98a2e522659cc4b', 7, '00d0f2f362aa3ea7', [], { 'scripts/billing/paddle-reconcile.test.mjs': V34_CI_VITEST }],
   ['v34-home', 2, '15569343b96c4a82', 1, '70918323898e7ed4', ['e2e/home-v34.spec.ts', 'e2e/upload-entry.spec.ts'], {}],
@@ -8628,7 +8629,7 @@ const V34_OWNER_PINS = Object.freeze([
   // WO-AGENT-OAUTH-1: lib/agent-oauth.ts and its suite join agent-mcp-route (6 -> 8 paths, 7 -> 8 suites).
   // WO-AGENT-OAUTH-2: lib/agent-oauth-refresh.test.ts joins agent-mcp-route (8 -> 9 paths, 8 -> 9 suites).
   // WO-AGENT-OAUTH-2: lib/agent-audit.ts and its suite join agent-mcp-route (9 -> 11 paths, 9 -> 10 suites).
-  ['agent-mcp-route', 11, '8af30a4bf48f10a9', 10, '60a3571ce28ae17b', [], {}],
+  ['agent-mcp-route', 16, 'edca906cf374b953', 11, '8e34130b00d867d3', [], {}],
   // Round 6: WO-CI-6C merged; its key guard spec joined WO-CI-6B's group as Product QA's claim at 1440 (the only project its skip allows).
   ['v34-retained-shell', 2, '923aa0f0cdd019c2', 1, '96c34fcc763756a6', [], { 'e2e/explore-shell-keys.spec.ts': v34ProductQa('1440') }],
   // Round 8: the release head's 28 unowned paths (e9364899), in eight owners; one-path.spec.ts is Product QA's claim on its four width

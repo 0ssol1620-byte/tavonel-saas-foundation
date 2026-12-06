@@ -32,6 +32,7 @@ import { createResourcesHandler, isResourceMethod, remoteMcpResourceScope, withR
 import { parseRetryAfter, withToolFailureMeta } from "@/lib/remote-mcp-errors";
 import { checkAuthenticatedLimit } from "@/lib/remote-mcp-limits";
 import { persistRemoteMcpAudit } from "@/lib/remote-mcp-audit-store";
+import { guardWorldDispatch, readWorldGrant, remoteMcpWorldGrantsEnabled } from "@/lib/remote-mcp-world-grants";
 import { recordMcpToolCall } from "@/lib/operations-alert-triggers";
 import { recordFirstMcpAnswerTiming } from "@/lib/operations-e2e-timing";
 import { withinRemoteMcpDispatch } from "@/lib/remote-mcp-dispatch";
@@ -257,6 +258,27 @@ async function answer(request: Request, seen: Seen) {
     if (!verdict.allowed) return rpcError(429, id, -32003, "RATE_LIMIT", { "Retry-After": String(verdict.retryAfterSeconds) });
   }
 
+  // WO-MCP-3G (TAVONEL_REMOTE_MCP_WORLD_GRANTS): the key's grant row is read on every call, never cached, so a change binds the next call. No row
+  // and no mark on the key is a grant that names no World: the dispatcher below is the one it always was. A mark without a row, an ended grant or a
+  // store that cannot answer is refused, never read as "the whole workspace".
+  let reach = dispatch;
+  // A key limited to Worlds is never read as unrestricted: flag off (a rollback, a typo in the value) refuses it, in the same words as a mark with no row.
+  if (bearer.kind === "principal" && bearer.worldLimited && !remoteMcpWorldGrantsEnabled() && (method === "tools/call" || resourcesOn)) {
+    return rpcError(403, id, -32001, "ACCESS_DENIED");
+  }
+  if (bearer.kind === "principal" && remoteMcpWorldGrantsEnabled() && (method === "tools/call" || resourcesOn)) {
+    const grant = await readWorldGrant(bearer.workspaceKey, bearer.keyId);
+    if (!grant.ok) return rpcError(503, id, -32000, "WORLD_GRANT_UNAVAILABLE");
+    if (grant.state === "missing") return rpcError(403, id, -32001, "ACCESS_DENIED");
+    if (grant.state === "expired") {
+      seen.tokenExpired = true;
+      return rpcError(401, id, -32001, "AUTH_INVALID", { "WWW-Authenticate": bearerChallenge(origin, { error: "invalid_token", description: "The access token has expired." }) });
+    }
+    // A key that says it was limited must have a row; "none" for it is as wrong as "missing".
+    if (grant.state === "none" && bearer.worldLimited) return rpcError(403, id, -32001, "ACCESS_DENIED");
+    if (grant.state === "active") reach = guardWorldDispatch(grant.grant.worldIds, dispatch);
+  }
+
   // W1-A3 telemetry runs after the response, so the alert webhook and the timing reads never sit in
   // the tool call's latency. Each of them carries its own 5 s timeout and never throws.
   const later = (task: () => Promise<unknown>) => {
@@ -264,7 +286,7 @@ async function answer(request: Request, seen: Seen) {
     try { after(task); } catch { void task().catch(() => undefined); }
   };
   const tracked = async (url: string, init: RequestInit) => {
-    const response = await dispatch(url, init);
+    const response = await reach(url, init);
     seen.reached.push({ pathname: new URL(url).pathname, status: response.status });
     // WO-MCP-3F (R15): the wait a route asked for is what the caller is told; the bridge's own error text carries no header.
     if (response.status === 429) seen.retryAfter = parseRetryAfter(response.headers.get("retry-after")) ?? seen.retryAfter;

@@ -225,8 +225,20 @@ describe("flag on: the tool list", () => {
   it("keeps the bridge scope table equal to the bridge and adds the two canonical scopes apart", () => {
     expect(Object.keys(REMOTE_MCP_TOOL_SCOPES)).toEqual(BRIDGE_TOOLS);
     expect(REMOTE_MCP_CANONICAL_TOOL_SCOPES).toEqual({ search: "ask:read", fetch: "worlds:read" });
-    expect(remoteMcpToolLabel("search")).toBe("search");
+    expect(remoteMcpToolLabel("search", { TAVONEL_REMOTE_MCP_CANONICAL_TOOLS: "true" })).toBe("search");
     expect(remoteMcpToolLabel("nope")).toBe("unknown");
+  });
+
+  it("labels a flagged tool by its name only while its flag is on (N6: the limiter and the logs agree with tools/list)", () => {
+    const cases: Array<[string, string]> = [["search", "TAVONEL_REMOTE_MCP_CANONICAL_TOOLS"], ["get_world_context", "TAVONEL_REMOTE_MCP_STAGE2_TOOLS"], ["get_changes", "TAVONEL_REMOTE_MCP_STAGE3_TOOLS"]];
+    for (const [name, flag] of cases) {
+      expect(remoteMcpToolLabel(name, {}), `${name} off`).toBe("unknown");
+      expect(remoteMcpToolLabel(name, { [flag]: "true" }), `${name} on`).toBe(name);
+      expect(remoteMcpToolLabel(name, { [flag]: "1" }), `${name} not exactly true`).toBe("unknown");
+    }
+    expect(remoteMcpToolLabel("list_worlds", {})).toBe("list_worlds");
+    expect(remoteMcpToolLabel("constructor", { TAVONEL_REMOTE_MCP_STAGE3_TOOLS: "true" })).toBe("unknown");
+    expect(remoteMcpToolLabel(null)).toBe("unknown");
   });
 
   it("still answers a bridge tool through the bridge", async () => {

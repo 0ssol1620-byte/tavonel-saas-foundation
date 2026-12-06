@@ -76,23 +76,23 @@ export function agentCodeOf(internal: string): AgentErrorCode {
 
 /** `decidingReadFailed` is for the server log only (WO-AN-8); the route never puts it in the answer. */
 export type AgentToolResult = { ok: true; output: unknown } | Refusal;
-type Refusal = { ok: false; code: AgentErrorCode; decidingReadFailed?: true };
-const refuse = (code: AgentErrorCode, decidingReadFailed = false): Refusal =>
+export type Refusal = { ok: false; code: AgentErrorCode; decidingReadFailed?: true };
+export const refuse = (code: AgentErrorCode, decidingReadFailed = false): Refusal =>
   (decidingReadFailed ? { ok: false, code, decidingReadFailed: true } : { ok: false, code });
 /** True only when a reused function said so in exactly that form; anything else is not a failed deciding read. */
 const readFailedIn = (failure: object) => (failure as { decidingReadFailed?: unknown }).decidingReadFailed === true;
-const NOT_FOUND = refuse("NOT_FOUND");
+export const NOT_FOUND = refuse("NOT_FOUND");
 /** The same answer as NOT_FOUND: a read that decides existence could not answer (refused, unavailable or thrown). */
-const READ_FAILED = refuse("NOT_FOUND", true);
-const INPUT_INVALID = refuse("INPUT_INVALID");
-const UNAVAILABLE = refuse("UNAVAILABLE");
+export const READ_FAILED = refuse("NOT_FOUND", true);
+export const INPUT_INVALID = refuse("INPUT_INVALID");
+export const UNAVAILABLE = refuse("UNAVAILABLE");
 
 // -------------------------------------------------------------------------------------------------------------
 // Input validation: exact keys, bounded strings. No bytes, paths, URLs, SQL, workspace or user fields.
 // -------------------------------------------------------------------------------------------------------------
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const JOB_ID = /^cjob-[a-f0-9]{32}$/;
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+export const JOB_ID = /^cjob-[a-f0-9]{32}$/;
 const SHA256 = /^sha256:[a-f0-9]{64}$/;
 const OBJECT_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/;
 const DOCUMENT_CURSOR = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
@@ -103,11 +103,11 @@ const KINDS = ["Topic", "Entity", "Claim"] as const;
 type Kind = (typeof KINDS)[number];
 
 const isObject = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === "object" && !Array.isArray(value);
-const text = (value: unknown, pattern: RegExp): value is string => typeof value === "string" && pattern.test(value);
+export const text = (value: unknown, pattern: RegExp): value is string => typeof value === "string" && pattern.test(value);
 const label = (value: unknown): value is string => typeof value === "string" && value.length >= 1 && value.length <= MAX_LABEL && !CONTROL.test(value);
 
 /** The arguments object when it has every required key and nothing but required and optional keys; else null. */
-function exact(args: unknown, required: readonly string[], optional: readonly string[] = []): Record<string, unknown> | null {
+export function exact(args: unknown, required: readonly string[], optional: readonly string[] = []): Record<string, unknown> | null {
   const value = args === undefined ? {} : args;
   if (!isObject(value)) return null;
   const keys = Object.keys(value);
@@ -127,20 +127,20 @@ const actorOf = (principal: AgentPrincipal): ProposalActor => ({
 });
 
 /** A read that decides whether an id names something this person can read: a throw is a failure like any other (null). */
-async function deciding<T>(read: () => Promise<T>): Promise<T | null> {
+export async function deciding<T>(read: () => Promise<T>): Promise<T | null> {
   try { return await read(); } catch { return null; }
 }
 
-type Access = "readable" | "denied" | "unavailable";
+export type Access = "readable" | "denied" | "unavailable";
 /** One access call for a set of documents, as the grant's person. A checker that throws cannot answer. */
-async function access(principal: AgentPrincipal, documentIds: readonly string[]): Promise<Access> {
+export async function access(principal: AgentPrincipal, documentIds: readonly string[]): Promise<Access> {
   if (documentIds.length === 0) return "denied";
   const checked = await deciding(() => checkConnectorSourceAccessForViewer(principal.workspaceKey, [...documentIds], principal.userId));
   return checked?.ok ? "readable" : checked?.code === "CONNECTOR_SOURCE_ACCESS_DENIED" ? "denied" : "unavailable";
 }
 
 /** Access per document set, one call per distinct sorted set. */
-function accessCache(principal: AgentPrincipal) {
+export function accessCache(principal: AgentPrincipal) {
   const cache = new Map<string, Promise<Access>>();
   return (documentIds: readonly string[]) => {
     const key = [...new Set(documentIds)].sort().join("\n");
@@ -158,7 +158,7 @@ function view(row: ProposalRow, readable: boolean): AgentProposalView | null {
 // R1 get_workflow_status
 // -------------------------------------------------------------------------------------------------------------
 
-const LINKS = { addFiles: "/workspace/sources", connectSource: "/workspace/connections", inbox: "/workspace/changes", agentAccess: "/workspace/developer" } as const;
+export const LINKS = { addFiles: "/workspace/sources", connectSource: "/workspace/connections", inbox: "/workspace/changes", agentAccess: "/workspace/developer" } as const;
 const JOB_SCAN = 50;
 
 const jobSummary = (job: CompileJob) => ({
@@ -524,8 +524,8 @@ async function proposeLabelCorrection({ principal }: AgentToolContext, args: unk
 // The table
 // -------------------------------------------------------------------------------------------------------------
 
-type Schema = Readonly<Record<string, unknown>>;
-const object = (properties: Record<string, Schema>, required: readonly string[] = []): Schema =>
+export type Schema = Readonly<Record<string, unknown>>;
+export const object = (properties: Record<string, Schema>, required: readonly string[] = []): Schema =>
   ({ type: "object", properties, required: [...required], additionalProperties: false });
 const uuid: Schema = { type: "string", pattern: UUID.source };
 const digest: Schema = { type: "string", pattern: SHA256.source };
@@ -533,7 +533,7 @@ const collection: Schema = { type: "string", pattern: COLLECTION_ID_PATTERN.sour
 const clientKeySchema: Schema = { type: "string", pattern: AGENT_CLIENT_KEY.source };
 const labelText: Schema = { type: "string", minLength: 1, maxLength: MAX_LABEL };
 
-const READ = { readOnlyHint: true, openWorldHint: false } as const;
+export const READ = { readOnlyHint: true, openWorldHint: false } as const;
 const PROPOSE = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
 
 export type AgentTool = Readonly<{
@@ -608,7 +608,7 @@ const BY_NAME = new Map(AGENT_MCP_TOOLS.map((tool) => [tool.name, tool]));
 export const agentTool = (name: unknown): AgentTool | null => (typeof name === "string" ? BY_NAME.get(name) ?? null : null);
 
 /** tools/list: what an MCP client sees of each tool. */
-export const agentToolList = () => AGENT_MCP_TOOLS.map((tool) => ({
+export const agentToolList = (tools: readonly AgentTool[] = AGENT_MCP_TOOLS) => tools.map((tool) => ({
   name: tool.name, description: tool.description, inputSchema: tool.inputSchema, annotations: { ...tool.annotations },
 }));
 
