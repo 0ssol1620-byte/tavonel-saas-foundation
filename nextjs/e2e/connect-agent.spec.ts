@@ -24,7 +24,7 @@ test("the agent page: one h1, a card per app, no sideways scroll, and the bridge
   await noHorizontalScroll(page);
 
   // The bridge is not in the download channel today: the page says so and offers what works.
-  await expect(page.getByText("Not in the download channel yet")).toBeVisible();
+  await expect(page.getByText("Not in the download channel yet", { exact: true })).toBeVisible();
   await expect(page.getByText("Windows only for now.")).toBeVisible();
   await expect(page.getByRole("link", { name: "Upload files in your workspace" })).toBeVisible();
   await expect(page.locator('a[href$="tavonel-bridge.py"]')).toHaveCount(0);
@@ -128,7 +128,7 @@ test("device sign-in: a code is checked first, the sentences follow, a used code
   await expect(page.getByText("is asking to connect")).toHaveCount(0);
   await page.getByLabel("Code shown on the computer").fill("USED-0001");
   await page.getByRole("button", { name: "Check code" }).click();
-  await expect(page.getByRole("alert")).toContainText("already used");
+  await expect(page.getByRole("alert").filter({ hasText: "already used" })).toBeVisible();
   await page.getByLabel("Code shown on the computer").fill("ABCD-EFGH");
   await page.getByRole("button", { name: "Check code" }).click();
   await expect(page.getByText("is asking to connect to your TAVONEL account")).toBeVisible();
@@ -146,7 +146,7 @@ test("device sign-in: a code is checked first, the sentences follow, a used code
 test("device sign-in in Korean: the same steps, in Korean", async ({ page }) => {
   await page.goto("/connect/device?lang=ko&code=ABCD-EFGH");
   await page.getByRole("button", { name: "코드 확인" }).click();
-  await expect(page.getByText("컴퓨터가 스스로 붙인 이름").or(page.getByText("이 이름은 컴퓨터가 정한 것이며"))).toBeVisible();
+  await expect(page.getByText("이 이름은 컴퓨터가 정한 것이며")).toBeVisible();
   await page.getByRole("button", { name: "허용하지 않음" }).click();
   await expect(page.getByText("거절했습니다")).toBeVisible();
 });

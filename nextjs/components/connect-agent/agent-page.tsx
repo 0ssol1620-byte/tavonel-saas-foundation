@@ -319,9 +319,12 @@ export function ConnectAgentBody({ locale, remoteOpen, release, deviceLoginOpen,
         <details className={s.details}>
           <summary className={s.summary}>{copy.advanced.summary}</summary>
           <div className={s.detailsBody}>
-            <dl className={s.dl}>
-              <div><dt>{copy.advanced.urlLabel}</dt><dd><Mono>{model.serverUrl}</Mono></dd></div>
-            </dl>
+            {/* The address of a switched-off endpoint is a way in that does not work: it is printed only while the remote switch is on. */}
+            {remoteOpen ? (
+              <dl className={s.dl}>
+                <div><dt>{copy.advanced.urlLabel}</dt><dd><Mono>{model.serverUrl}</Mono></dd></div>
+              </dl>
+            ) : null}
             <p className={s.note}>{copy.advanced.what}</p>
             <p className={s.note}>{copy.advanced.readOnly(toolCount.word, toolCount.count)}</p>
             <p className={s.note}>{copy.advanced.local}</p>

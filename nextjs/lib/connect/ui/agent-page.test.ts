@@ -95,6 +95,9 @@ describe("part A: one card per AI app, from the builder", () => {
     expect(off).toContain("remote connection is not switched on yet");
     expect(off).not.toContain("claude mcp add");
     expect(off).not.toContain("cursor://");
+    // The address of a switched-off endpoint is not printed anywhere (the Advanced block shows it only while the switch is on).
+    expect(off).not.toContain("/api/mcp");
+    expect(render({ remoteOpen: true })).toContain("/api/mcp");
     for (const host of HOST_IDS) expect(off).toContain(`id="host-${host}"`);
   });
 });
