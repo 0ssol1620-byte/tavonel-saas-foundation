@@ -200,7 +200,8 @@ describe("D1 intake ceiling stage (PROGRAM-2026-11-04 §4.D)", () => {
     assert.equal(intakeCeilingStage({ TAVONEL_INTAKE_CEILING_STAGE: " " }), "0");
     assert.equal(intakeCeilingStage({ TAVONEL_INTAKE_CEILING_STAGE: "0" }), "0");
     assert.equal(intakeCeilingStage({ TAVONEL_INTAKE_CEILING_STAGE: "1" }), "1");
-    for (const value of ["2", "01", "true", "one", "-1"]) {
+    assert.equal(intakeCeilingStage({ TAVONEL_INTAKE_CEILING_STAGE: " 1b " }), "1b");
+    for (const value of ["2", "01", "true", "one", "-1", "1B", "1c", "b1"]) {
       assert.equal(intakeCeilingStage({ TAVONEL_INTAKE_CEILING_STAGE: value }), null, value);
     }
   });

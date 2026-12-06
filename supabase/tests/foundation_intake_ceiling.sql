@@ -1,4 +1,6 @@
--- Executed assertions for 0051_intake_ceiling_and_gate_evidence.sql.
+-- Executed assertions for 0051_intake_ceiling_and_gate_evidence.sql, as moved to 25 MiB by
+-- 20261206120000_intake_ceiling_stage_1b.sql (WO-CEILING-2): the database admits the largest per-source
+-- ceiling any stage defines; the application route enforces the active stage.
 -- Run with Supabase CLI `db test` after every migration is applied.
 --
 -- Grepping SQL text is how the 0048 defect survived review: the migration was right about itself
@@ -6,7 +8,7 @@
 -- instead, so a guard that contradicts a constraint fails here rather than in production as a
 -- bare 503.
 begin;
-select plan(15);
+select plan(16);
 
 -- ---------------------------------------------------------------------------------------------
 -- One ceiling (D4-04, D1-01)
@@ -27,6 +29,12 @@ select ok(
       and conname = 'foundation_intake_within_processing_ceiling'
   ),
   'the replacement byte CHECK exists under a name a later migration can find'
+);
+select ok(
+  (select pg_get_constraintdef(oid) from pg_constraint
+   where conrelid = 'public.foundation_intake_admissions'::regclass
+     and conname = 'foundation_intake_within_processing_ceiling') like '%26214400%',
+  'the byte CHECK bounds requested_bytes at 25 MiB, the largest stage'
 );
 select has_column('public', 'foundation_intake_admissions', 'source_sha256', 'admissions carry the source digest');
 
@@ -58,10 +66,10 @@ select throws_ok(
     'pilot-ceiling000000', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbc',
     '55555555-5555-4555-8555-555555555555',
     'quarantine/pilot-ceiling000000/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbc/source',
-    5242881, 'application/pdf'
+    26214401, 'application/pdf'
   )$$,
   'foundation_intake_file_too_large',
-  'one byte over the ceiling is refused by name'
+  'one byte over 25 MiB is refused by name'
 );
 
 select is(
@@ -69,10 +77,10 @@ select is(
     'pilot-ceiling000000', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
     '55555555-5555-4555-8555-555555555555',
     'quarantine/pilot-ceiling000000/cccccccc-cccc-4ccc-8ccc-cccccccccccc/source',
-    5242880, 'application/pdf'
+    26214400, 'application/pdf'
   )->>'confirmed',
   'false',
-  'exactly the ceiling is admitted'
+  'exactly 25 MiB is admitted'
 );
 
 -- ---------------------------------------------------------------------------------------------
@@ -83,7 +91,7 @@ select throws_ok(
   $$select public.confirm_foundation_intake_admission(
     'pilot-ceiling000000', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
     '55555555-5555-4555-8555-555555555555',
-    null, 5242879, 'application/pdf'
+    null, 26214399, 'application/pdf'
   )$$,
   'foundation_intake_content_length_mismatch',
   'a stored object shorter than the reservation is refused'
@@ -93,7 +101,7 @@ select throws_ok(
   $$select public.confirm_foundation_intake_admission(
     'pilot-ceiling000000', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
     '55555555-5555-4555-8555-555555555555',
-    null, 5242880, 'image/png'
+    null, 26214400, 'image/png'
   )$$,
   'foundation_intake_observed_mime_mismatch',
   'a stored object of another type is refused'
@@ -103,7 +111,7 @@ select throws_ok(
   $$select public.confirm_foundation_intake_admission(
     'pilot-ceiling000000', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
     '55555555-5555-4555-8555-555555555555',
-    'not-a-digest', 5242880, 'application/pdf'
+    'not-a-digest', 26214400, 'application/pdf'
   )$$,
   'foundation_intake_source_digest_invalid',
   'a digest that is not one is refused rather than stored'
@@ -113,7 +121,7 @@ select is(
   public.confirm_foundation_intake_admission(
     'pilot-ceiling000000', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
     '55555555-5555-4555-8555-555555555555',
-    'sha256:' || repeat('a', 64), 5242880, 'application/pdf'
+    'sha256:' || repeat('a', 64), 26214400, 'application/pdf'
   )->>'status',
   'confirmed',
   'a matching object confirms and records its digest'
@@ -123,7 +131,7 @@ select throws_ok(
   $$select public.confirm_foundation_intake_admission(
     'pilot-ceiling000000', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
     '55555555-5555-4555-8555-555555555555',
-    'sha256:' || repeat('b', 64), 5242880, 'application/pdf'
+    'sha256:' || repeat('b', 64), 26214400, 'application/pdf'
   )$$,
   'foundation_intake_source_digest_conflict',
   'a second, different digest under the same capability is a conflict, not an update'

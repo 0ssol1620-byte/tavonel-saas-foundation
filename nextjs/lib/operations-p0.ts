@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { PROCESSING_CEILING } from "../../shared/intakeCeiling";
 
 const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -18,12 +19,12 @@ const REASON_CODE = /^[A-Z0-9_]{3,80}$/;
 
 export const LARGE_DOCUMENT_POLICY = {
   schemaVersion: "tavonel.large_document_policy.v1",
-  directUploadMaxBytes: 5 * 1024 * 1024,
-  directUploadMaxPages: 80,
+  directUploadMaxBytes: PROCESSING_CEILING.maxSourceBytes,
+  directUploadMaxPages: PROCESSING_CEILING.maxSourcePages,
   splitSourceMaxBytes: 2 * 1024 * 1024 * 1024,
   splitSourceMaxPages: 10_000,
-  splitPartMaxBytes: 5 * 1024 * 1024,
-  splitPartMaxPages: 80,
+  splitPartMaxBytes: PROCESSING_CEILING.maxSourceBytes,
+  splitPartMaxPages: PROCESSING_CEILING.maxSourcePages,
   splitPartLimit: 256,
   acceptedMimeTypes: [
     "application/pdf",

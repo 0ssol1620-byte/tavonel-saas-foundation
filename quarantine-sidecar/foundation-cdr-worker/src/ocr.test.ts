@@ -1337,8 +1337,15 @@ describe("OCR result bounds per intake ceiling stage (D1, PROGRAM-2026-11-04 §4
       { pages: 200, textChars: 10_000_000, regions: 125_000, persistedBytes: 60 * 1024 * 1024 });
   });
 
+  it("keeps the 80-page bounds at stage 1b, the bytes-only stage", () => {
+    assert.deepEqual(ocrBounds({ TAVONEL_INTAKE_CEILING_STAGE: "1b" }), ocrBounds({}));
+    const stage1b = ocrBounds({ TAVONEL_INTAKE_CEILING_STAGE: "1b" });
+    assert.ok(qualifyOcrResult(withPages(80), digest, "response", stage1b));
+    assert.equal(qualifyOcrResult(withPages(81), digest, "response", stage1b), null);
+  });
+
   it("refuses a stage it cannot name, retryably, instead of guessing a bound", () => {
-    for (const value of ["2", "yes", "1.0"]) {
+    for (const value of ["2", "yes", "1.0", "1B"]) {
       assert.throws(() => ocrBounds({ TAVONEL_INTAKE_CEILING_STAGE: value }), OcrEvidenceRetryableError, value);
     }
   });

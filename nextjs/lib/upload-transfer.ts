@@ -1,5 +1,7 @@
 "use client";
 
+import { PROCESSING_CEILING } from "../../shared/intakeCeiling";
+
 /**
  * The upload, with the bytes visible.
  *
@@ -57,9 +59,10 @@ export async function sourceDigest(file: Blob): Promise<string | null> {
  * `shared/intakeCeiling.ts`, because the worker and the rasterizer both cap there); two minutes
  * carries that at about 43 KiB/s, a conservative bound for a slow link. Without a bound, a transfer
  * that stalls outright never settles and the progress bar waits forever. This is a ceiling, not a
- * measured value.
+ * measured value. It scales with the ceiling (5 MiB: 120 s, 25 MiB: 600 s) so the same 43 KiB/s link
+ * floor holds when the ceiling moves; the presigned URL's 300 s is the time to *start* the PUT.
  */
-export const UPLOAD_TIMEOUT_MS = 120 * 1000;
+export const UPLOAD_TIMEOUT_MS = 120 * 1000 * (PROCESSING_CEILING.maxSourceBytes / (5 * 1024 * 1024));
 
 export type TransferHandle = {
   /** Resolves once the transfer settles, in every outcome. It never rejects. */

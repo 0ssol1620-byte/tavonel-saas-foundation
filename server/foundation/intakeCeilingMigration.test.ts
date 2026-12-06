@@ -18,7 +18,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { PROCESSING_CEILING, PROCESSING_CEILING_LIMITATIONS } from "../../shared/intakeCeiling";
+import { INTAKE_CEILING_STAGES, PROCESSING_CEILING, PROCESSING_CEILING_LIMITATIONS } from "../../shared/intakeCeiling";
 import { CAPABILITY_MANIFEST } from "../../shared/capabilityManifest";
 
 const root = join(import.meta.dirname, "..", "..");
@@ -102,5 +102,51 @@ describe("migration 0051", () => {
     expect(migration).toContain("revoke all on function public.refuse_foundation_intake_admission");
     expect(migration).toContain("grant execute on function public.refuse_foundation_intake_admission");
     expect(migration).toContain("revoke all on function public.confirm_foundation_intake_admission");
+  });
+});
+
+/*
+  WO-CEILING-2: the database bound moves to the largest stage, 25 MiB, ahead of any flip. The active
+  stage is still 0, so the application route (not the database) is what refuses 5 MiB + 1.
+*/
+describe("stage 1b migration (20261206120000)", () => {
+  const stage1b = read(join("supabase", "migrations", "20261206120000_intake_ceiling_stage_1b.sql")).replace(/\r\n/g, "\n");
+  const rollback = read(join("supabase", "drafts", "rollback-20261206120000-intake-ceiling-stage-1b.sql")).replace(/\r\n/g, "\n");
+  const largest = Math.max(...Object.values(INTAKE_CEILING_STAGES).map((stage) => stage.maxSourceBytes));
+
+  it("bounds the CHECK and both guards of the admission function at the largest stage, and no stage exceeds it", () => {
+    expect(largest).toBe(26_214_400);
+    expect(stage1b).toContain(`check (requested_bytes between 1 and ${largest})`);
+    expect(stage1b.match(new RegExp(`if p_requested_bytes > ${largest} then`, "g"))).toHaveLength(2);
+    // In statements, not in the comments that say what moved.
+    const statements = stage1b.split("\n").filter((line) => !line.trimStart().startsWith("--")).join("\n");
+    expect(statements).not.toMatch(/\b5242880\b/);
+    expect(PROCESSING_CEILING.maxSourceBytes).toBeLessThanOrEqual(largest);
+  });
+
+  it("replaces only the unchecked function, never the wrapper that carries the tombstone guard", () => {
+    const definitions = [...stage1b.matchAll(/^create or replace function (public\.[a-z_]+)\(/gm)].map(([, name]) => name);
+    expect(definitions).toEqual(["public.reserve_foundation_intake_admission_unchecked"]);
+    expect(stage1b).toMatch(/^-- predecessor-hash: public\.reserve_foundation_intake_admission_unchecked [0-9a-f]{64}$/m);
+    expect(stage1b).toMatch(/^-- predecessor: public\.reserve_foundation_intake_admission_unchecked 20261127060000$/m);
+  });
+
+  it("changes exactly the two guards of the body it replaces and nothing else", () => {
+    const previous = read(join("supabase", "migrations", "20261127060000_trial_intake_release_on_refusal.sql")).replace(/\r\n/g, "\n");
+    const body = (sql: string) => {
+      const start = sql.indexOf("create or replace function public.reserve_foundation_intake_admission_unchecked(");
+      return sql.slice(start, sql.indexOf("\n$$;", start) + 4);
+    };
+    // The two guards, and the two comment lines this migration adds above the first one.
+    const own = /p_requested_bytes > \d+ then|^ {2}-- 25 MiB: the largest per-source|^ {2}-- application route enforces the ACTIVE/;
+    const rest = (sql: string) => body(sql).split("\n").filter((line) => !own.test(line));
+    expect(rest(stage1b)).toEqual(rest(previous));
+  });
+
+  it("has a rollback that refuses over a row the old CHECK cannot hold, and restores the 5 MiB bound and the old body", () => {
+    expect(rollback).toContain("requested_bytes > 5242880");
+    expect(rollback).toContain("check (requested_bytes between 1 and 5242880)");
+    expect(rollback).toContain("largest per-source ceiling any stage defines");
+    expect(rollback.match(/if p_requested_bytes > 5242880 then/g)).toHaveLength(2);
   });
 });

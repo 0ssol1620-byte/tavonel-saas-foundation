@@ -105,6 +105,15 @@ STAGE_1_MAX_OUTPUT_BYTES: Final = 45 * 1024 * 1024
 STAGE_1_RASTER_RANGE_PAGES: Final = 8
 INTAKE_CEILING_STAGE_ENV: Final = "TAVONEL_INTAKE_CEILING_STAGE"
 
+# Stage "1b" (WO-CEILING-2): the bytes-only stage, 25 MiB / 80 pages. It adds no number of its own:
+# input bytes are STAGE_1_MAX_INPUT_BYTES, and pages, output bytes and the single render range are
+# the stage-0 literals. The output is an image-only PDF re-rendered at RENDER_SCALE, so its size
+# follows the rendered page content, not the bytes that came in, and 18 MiB for 80 pages is a bound
+# this stage has NOT shown an image-heavy 25 MiB source stays under. A render that exceeds it is
+# refused by name, never truncated. Keeping 18 MiB keeps the GPU reader's input bound and the Cloud
+# Run 32 MiB response cap unchanged; whether it is enough is the first gate in
+# docs/runbooks/CEILING_STAGE_1B_MEASUREMENT.md. Inactive until measured.
+
 # Segmented sources (docs/adr/0006-segmented-large-sources.md). A worker that reads a long source
 # asks for one page range per request, by ending its signed request id in `_p<start0>_<end0>`
 # (0-based, end-exclusive). The range is part of the signed id, so it cannot be changed or replayed
@@ -135,14 +144,15 @@ PRODUCTION_LIMITS: Final = Limits(MAX_INPUT_BYTES, MAX_PAGES, MAX_OUTPUT_BYTES, 
 STAGE_LIMITS: Final = {
     "0": PRODUCTION_LIMITS,
     "1": Limits(STAGE_1_MAX_INPUT_BYTES, STAGE_1_MAX_PAGES, STAGE_1_MAX_OUTPUT_BYTES, STAGE_1_RASTER_RANGE_PAGES),
+    "1b": Limits(STAGE_1_MAX_INPUT_BYTES, MAX_PAGES, MAX_OUTPUT_BYTES, 0),
 }
 
 
 def read_stage(env: Mapping[str, str]) -> str:
-    """Unset is stage 0. Anything but "0" or "1" refuses the boot rather than guessing a ceiling."""
+    """Unset is stage 0. Anything but "0", "1" or "1b" refuses the boot rather than guessing a ceiling."""
     raw = env.get(INTAKE_CEILING_STAGE_ENV, "").strip() or "0"
     if raw not in STAGE_LIMITS:
-        raise RuntimeError(f"{INTAKE_CEILING_STAGE_ENV} must be 0 or 1")
+        raise RuntimeError(f"{INTAKE_CEILING_STAGE_ENV} must be 0, 1 or 1b")
     return raw
 
 
@@ -941,6 +951,8 @@ def healthz() -> JSONResponse:
     if LIMITS == STAGE_LIMITS["1"]:
         # Stage 0 answers exactly as before; a stage-1 revision names its stage.
         content["intakeCeilingStage"] = 1
+    elif LIMITS == STAGE_LIMITS["1b"]:
+        content["intakeCeilingStage"] = "1b"
     if not LIMITS.is_production:
         # Only a measurement revision says so; the production answer is unchanged.
         content["measurementLimits"] = {

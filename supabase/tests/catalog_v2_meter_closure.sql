@@ -146,9 +146,9 @@ select is(pg_temp.store(7, 7, 1, 2048, '{"personal": 2048}'), 'paid', 'storage: 
 select is(pg_temp.store(7, 6, 2, 1, '{"personal": 2048}'), 'foundation_storage_allowance_exhausted',
   'storage: an operator uploading into the full customer workspace is refused like anyone else');
 select is(pg_temp.store(5, 5, 3, 4096, '{"personal": 1}'), 'owner', 'storage: the operator''s own account is uncapped');
-select is(pg_temp.store(7, 7, 4, 5242881, '{"personal": 2048}'), 'foundation_intake_file_too_large',
+select is(pg_temp.store(7, 7, 4, 26214401, '{"personal": 2048}'), 'foundation_intake_file_too_large',
   'storage: an over-size file into a full workspace is refused as too large, as in a workspace with room');
-select is(pg_temp.store(8, 8, 5, 5242881, '{"personal": 999999999}'), 'foundation_intake_file_too_large',
+select is(pg_temp.store(8, 8, 5, 26214401, '{"personal": 999999999}'), 'foundation_intake_file_too_large',
   'storage: the same file into a workspace with room');
 reset role;
 select is((select count(*)::integer from public.foundation_intake_admissions where workspace_key = pg_temp.ws(7)), 1,

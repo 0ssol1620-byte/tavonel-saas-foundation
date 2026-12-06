@@ -73,7 +73,7 @@ export type SanitizeEnv = {
   FOUNDATION_R2_BUCKET: string;
   FOUNDATION_OCR_URL?: string;
   TAVONEL_OCR_HMAC?: string;
-  /** D1 intake ceiling stage (keys.ts intakeCeilingStage): "0" or unset, or "1". */
+  /** D1 intake ceiling stage (keys.ts intakeCeilingStage): "0" or unset, "1" or "1b". */
   TAVONEL_INTAKE_CEILING_STAGE?: string;
   /** D2 text-layer shadow (text-layer-shadow.ts): "1" on, unset or "0" off. */
   FOUNDATION_CDR_TEXT_LAYER_FIRST?: string;
@@ -546,8 +546,9 @@ export async function sanitizeObject(
   }
   const declaredBytes = declaredBytesOf(object);
   const stage = intakeCeilingStage(env);
-  if (!stage) throw new RetryableError("TAVONEL_INTAKE_CEILING_STAGE must be 0 or 1");
-  const maxSourceBytes = stage === "1" ? STAGE_1_MAX_SOURCE_BYTES : MAX_SOURCE_BYTES;
+  if (!stage) throw new RetryableError("TAVONEL_INTAKE_CEILING_STAGE must be 0, 1 or 1b");
+  // 1b raises the source bytes only; the sanitized bound stays 18 MiB (80 pages), the CDR's output bound at 1b. A render over it is refused by name.
+  const maxSourceBytes = stage === "0" ? MAX_SOURCE_BYTES : STAGE_1_MAX_SOURCE_BYTES;
   const maxSanitizedBytes = stage === "1" ? STAGE_1_MAX_SANITIZED_BYTES : MAX_SANITIZED_BYTES;
   const cap = `quarantine source exceeds the ${maxSourceBytes / (1024 * 1024)} MiB Foundation CDR cap`;
   if (object.size > maxSourceBytes) {

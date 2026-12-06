@@ -1,4 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { PROCESSING_CEILING } from "../../shared/intakeCeiling";
 import { failureClasses } from "../../shared/uskcEnums";
 import { isKeyInsideWorkspacePrefix, PROBE_WORKSPACE_PATTERN, WORKSPACE_ID_PATTERN } from "./immutable-keys";
 
@@ -266,8 +267,14 @@ async function signedS3Request(
   }
 }
 
-/** Direct uploads use a different prefix from the server-sealed source key. */
-export const FOUNDATION_TRIAGE_MAX_SOURCE_BYTES = 5 * 1024 * 1024;
+/**
+ * Direct uploads use a different prefix from the server-sealed source key. The cap is the intake
+ * ceiling, not a number of its own: a triage cap below it is the accepted-then-refused failure
+ * intakeCeiling.ts exists to prevent. Triage reads the object through a function, so enabling it
+ * at a ceiling above 5 MiB first needs that function's memory measured
+ * (docs/runbooks/CEILING_STAGE_1B_MEASUREMENT.md).
+ */
+export const FOUNDATION_TRIAGE_MAX_SOURCE_BYTES = PROCESSING_CEILING.maxSourceBytes;
 const TRIAGE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const TRIAGE_MIME = /^[A-Za-z0-9][A-Za-z0-9!#&^_.+-]{0,78}\/[A-Za-z0-9][A-Za-z0-9!#&^_.+-]{0,78}$/;
 
