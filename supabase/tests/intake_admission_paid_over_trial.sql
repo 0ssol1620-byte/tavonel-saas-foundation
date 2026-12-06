@@ -104,7 +104,7 @@ reset role;
 -- restores c6ad2d27d175e27f3f43439b608a8e05, the 20261110040000 body that
 -- supabase/drafts/rollback-20261110040000-*.sql guards on.
 select is(md5(pg_get_functiondef('public.reserve_foundation_intake_admission_unchecked(text, uuid, uuid, text, integer, text)'::regprocedure)),
-  '968fafded557158da2e898281a35527b', 'the installed function is exactly the 20261127060000 body its rollback expects');
+  'dd766bf314bc50434a02fc897fdfc17d', 'the installed function is exactly the 20261206010000 body (WO-CEILING-2) its rollback expects');
 
 -- 14-15: the client boundary is unchanged.
 select ok(not has_function_privilege('authenticated', 'public.reserve_foundation_intake_admission(text, uuid, uuid, text, integer, text)', 'EXECUTE'),
