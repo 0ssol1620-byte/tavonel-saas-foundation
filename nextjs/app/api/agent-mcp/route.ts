@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { AGENT_MCP_MAX_BODY_BYTES, agentProposalsCohortRefusal, agentProposalsEnabled } from "@/lib/agent-access";
-import { agentTool, agentToolList, callAgentTool } from "@/lib/agent-mcp-tools";
+import { agentTool, callAgentTool } from "@/lib/agent-mcp-tools";
+import { agentToolFor, agentToolListFor } from "@/lib/agent-mcp-registry";
 import { authorizeAgentRequest } from "@/lib/developer-auth";
 import { agentBearerChallenge } from "@/lib/agent-oauth";
 import { REMOTE_MCP_PROTOCOL_VERSIONS, remoteMcpEnabled, requestOrigin } from "@/lib/remote-mcp";
@@ -134,6 +135,8 @@ async function answer(request: Request): Promise<Response> {
     if (calling) telemetry(toolLabel, "AGENT_MCP_MEMBER_UNAVAILABLE");
     return rpcError(403, id, -32001, "AGENT_MCP_MEMBER_UNAVAILABLE");
   }
+  // WO-CN-09: a tool added behind its own flag is looked up only now, for this workspace (stage and cohort); all are agent:read, the scope asked above.
+  const resolved = tool ?? (calling ? agentToolFor(rpcParams.name, auth.principal.workspaceKey) : null);
   // A notification or a response: accepted, nothing to answer.
   if (typeof method !== "string" || id === undefined || id === null) return new NextResponse(null, { status: 202, headers: NO_STORE });
 
@@ -146,14 +149,14 @@ async function answer(request: Request): Promise<Response> {
     case "ping":
       return rpcResult(id, {});
     case "tools/list":
-      return rpcResult(id, { tools: agentToolList() });
+      return rpcResult(id, { tools: agentToolListFor(auth.principal.workspaceKey) });
     case "tools/call": {
-      if (!tool) {
+      if (!resolved) {
         telemetry(toolLabel, "UNKNOWN_TOOL");
         return rpcError(200, id, -32602, "Unknown tool");
       }
-      const result = await callAgentTool(tool, { principal: auth.principal, request }, rpcParams.arguments);
-      telemetry(tool.name, result.ok ? "OK" : result.code, !result.ok && result.decidingReadFailed === true);
+      const result = await callAgentTool(resolved, { principal: auth.principal, request }, rpcParams.arguments);
+      telemetry(resolved.name, result.ok ? "OK" : result.code, !result.ok && result.decidingReadFailed === true);
       return rpcResult(id, result.ok
         ? { content: [{ type: "text", text: JSON.stringify(result.output) }] }
         : { content: [{ type: "text", text: result.code }], isError: true });

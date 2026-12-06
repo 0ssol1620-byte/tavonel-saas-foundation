@@ -177,13 +177,15 @@ async function fallback(counted: readonly Counted[], at: number, env: Env, surfa
  * "resources/list"; anything else is counted under "unknown" against the default.
  */
 export async function checkAuthenticatedLimit(
-  input: { workspaceKey: string; tool: string; now?: number },
+  input: { workspaceKey: string; tool: string; now?: number; limits?: Readonly<Record<string, number>> },
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): Promise<LimitVerdict> {
   if (!remoteMcpToolLimitsEnabled(env)) return { allowed: true };
   const at = input.now ?? Date.now();
-  const tool = Object.hasOwn(REMOTE_MCP_TOOL_LIMITS, input.tool) ? input.tool : "unknown";
-  const toolLimit = Object.hasOwn(REMOTE_MCP_TOOL_LIMITS, tool) ? REMOTE_MCP_TOOL_LIMITS[tool]! : REMOTE_MCP_TOOL_LIMIT_DEFAULT;
+  // `limits` lets another surface (the agent connect tools) name its own tools; omitted, it is the remote MCP's table, unchanged.
+  const table = input.limits ?? REMOTE_MCP_TOOL_LIMITS;
+  const tool = Object.hasOwn(table, input.tool) ? input.tool : "unknown";
+  const toolLimit = Object.hasOwn(table, tool) ? table[tool]! : REMOTE_MCP_TOOL_LIMIT_DEFAULT;
   const counted = [{ surface: `tool:${tool}`, identity: input.workspaceKey, limit: toolLimit }, { surface: "workspace", identity: input.workspaceKey, limit: REMOTE_MCP_WORKSPACE_LIMIT }];
   try {
     return await checkAll(counted, at, env, false);
