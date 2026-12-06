@@ -1551,6 +1551,30 @@ describe("source byte cap per intake ceiling stage (D1, PROGRAM-2026-11-04 §4.D
     assert.equal(fetched > 0, true, "a source at the stage-1 cap is not refused for size");
   });
 
+  it("refuses 25 MiB + 1 at stage 1b before calling CDR, and reaches CDR at exactly 25 MiB", async () => {
+    let fetched = 0;
+    const fetcher = async () => { fetched += 1; return new Response("unavailable", { status: 503 }); };
+    await assert.rejects(
+      () => sanitizeObject(envFor(sized(25 * 1024 * 1024 + 1), { TAVONEL_INTAKE_CEILING_STAGE: "1b" }), SOURCE_KEY, fetcher),
+      (error: unknown) => error instanceof PermanentReject && /exceeds the 25 MiB Foundation CDR cap/.test(error.message),
+    );
+    assert.equal(fetched, 0);
+    await sanitizeObject(envFor(sized(25 * 1024 * 1024), { TAVONEL_INTAKE_CEILING_STAGE: "1b" }), SOURCE_KEY, fetcher).catch(() => undefined);
+    assert.equal(fetched > 0, true, "a source at the stage-1b cap is not refused for size");
+  });
+
+  // index.ts answers a PermanentReject with 413 when its message includes "5 MiB", else 400. "25 MiB" includes it by
+  // substring, so the size refusal is a 413 at every stage; this pins that coincidence rather than relying on it.
+  it("words the source-size refusal so index.ts classifies it as 413 at every stage", async () => {
+    for (const [stage, bytes] of [["0", 5 * 1024 * 1024], ["1", 25 * 1024 * 1024], ["1b", 25 * 1024 * 1024]] as const) {
+      await assert.rejects(
+        () => sanitizeObject(envFor(sized(bytes + 1), { TAVONEL_INTAKE_CEILING_STAGE: stage }), SOURCE_KEY, async () => new Response("no")),
+        (error: unknown) => error instanceof PermanentReject && error.message.includes("5 MiB"),
+        stage,
+      );
+    }
+  });
+
   it("keeps the 5 MiB cap at stage 0 for a source stage 1 would admit", async () => {
     let fetched = 0;
     await assert.rejects(
@@ -1598,6 +1622,16 @@ describe("source byte cap per intake ceiling stage (D1, PROGRAM-2026-11-04 §4.D
       () => sanitizeObject(envFor(stageZero), SOURCE_KEY, cdrReturning(between)),
       (error: unknown) => asSourceRefusal(error)?.failureClass === "PARSER_OOM"
         && /sanitized PDF exceeds the 18 MiB stage-0 bound/.test((error as Error).message),
+    );
+  });
+
+  it("keeps the 18 MiB sanitized bound at stage 1b: 1b moves the source bytes, not the sanitized bound", async () => {
+    const r2 = new FakeR2();
+    r2.objects.set(SOURCE_KEY, { bytes: SOURCE_BYTES, contentType: "application/pdf" });
+    await assert.rejects(
+      () => sanitizeObject(envFor(r2, { TAVONEL_INTAKE_CEILING_STAGE: "1b" }), SOURCE_KEY, cdrReturning(pdfOf(18 * 1024 * 1024 + 1))),
+      (error: unknown) => asSourceRefusal(error)?.failureClass === "PARSER_OOM"
+        && /sanitized PDF exceeds the 18 MiB stage-1b bound/.test((error as Error).message),
     );
   });
 

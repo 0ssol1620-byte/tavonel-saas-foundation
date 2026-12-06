@@ -174,9 +174,9 @@ for (const full of [
     return end < 0 ? rest : rest.slice(0, end + 1);
   };
   assert(!/continue-on-error/.test(launch), 'Launch QA must not continue on error in any job or step');
-  // [aggregate, leg job, legs, display name, pinned total of listed tests]. 4,523 (4,503 on main b00bae2a plus the 20 tests the docs UI train #267 lists; 4,491 on main ef8e2ccc before INTAKE-1's 12) and 464 are `playwright test --list` on main ef8e2ccc for the
+  // [aggregate, leg job, legs, display name, pinned total of listed tests]. 4,555 (4,523 on main aee8e2ed plus the 32 the connect-agent spec lists, as the six legs reported on run 47606107977; before that 4,503 on main b00bae2a plus the 20 tests the docs UI train #267 lists; 4,491 on main ef8e2ccc before INTAKE-1's 12) and 464 are `playwright test --list` on main ef8e2ccc for the
   // Product QA project set and the two V34 projects; they move only with a reviewed change to the spec set, here and in the workflow together.
-  for (const [aggregate, shard, total, display, tests] of [['product-qa', 'product-qa-shard', 6, 'Product QA (widths + reduced motion + audit)', 4523], ['v34-matrix', 'v34-matrix-shard', 3, 'V34 matrix (chromium, drawer pass)', 464]]) {
+  for (const [aggregate, shard, total, display, tests] of [['product-qa', 'product-qa-shard', 6, 'Product QA (widths + reduced motion + audit)', 4555], ['v34-matrix', 'v34-matrix-shard', 3, 'V34 matrix (chromium, drawer pass)', 464]]) {
     const gateText = jobText(aggregate), legText = jobText(shard), legs = Array.from({ length: total }, (_, index) => index + 1).join(', ');
     assert(gateText.includes('\n    name: ' + display + '\n') && gateText.includes('\n    if: always()\n') && gateText.includes('\n    needs: [' + shard + ']\n')
       && gateText.includes('\n        run: test "\${{ needs.' + shard + '.result }}" = "success"\n') && (gateText.match(/\n\s+run:/g) ?? []).length === 2 && !/continue-on-error/.test(gateText),
@@ -1285,7 +1285,7 @@ assert(collectorVerifier.includes("Symbol('native race final-gate generated plan
   const pins = [['v34-shell', 47, 23, 3, 0], ['v34-route-registry', 6, 55, 2, 0], ['v34-world', 18, 22, 2, 0], ['v34-route-bodies', 258, 60, 3, 0],
     ['v34-guard-suites', 15, 16, 1, 0], ['korean-surface-removal', 7, 7, 1, 0], ['proposals-library', 18, 11, 0, 1],
     ['workspace-journey', 8, 3, 0, 1], ['compile-pipeline', 15, 12, 0, 2], ['world-temporal-lens', 13, 6, 0, 2], ['control-plane', 5, 3, 0, 0],
-    ['developer-surface', 17, 12, 0, 0], ['tenant-isolation', 6, 5, 0, 0], ['billing-reconciliation', 12, 7, 0, 1],
+    ['developer-surface', 30, 18, 0, 0], ['tenant-isolation', 6, 5, 0, 0], ['billing-reconciliation', 12, 7, 0, 1],
     ['v34-home', 2, 1, 2, 0], ['v34-changes-contract', 1, 1, 1, 0], ['v34-catalog', 6, 12, 1, 0], ['v34-repointed-specs', 2, 0, 2, 0],
     // WO-MIG-GUARD-1: db-harness takes the migration redefinition guard, allowlist and suite (19 -> 22 paths, 9 -> 10 Node suites).
     // WO-TRAIN-2: db-harness takes the member-scope race script and its suite (17 -> 19 paths, 8 -> 9 Node suites).

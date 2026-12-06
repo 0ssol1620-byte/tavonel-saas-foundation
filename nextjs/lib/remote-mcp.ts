@@ -2,6 +2,7 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEq
 import type { DeveloperScope } from "./developer-contracts";
 import { REMOTE_MCP_REFRESH_TTL_SECONDS, authenticateDeveloperApiKey, remoteMcpRefreshEnabled } from "./developer-store";
 import { cachedCimdClient, parseCimdClientId, remoteMcpCimdEnabled, resolveCimdClient, type CimdFailure } from "./remote-mcp-cimd";
+import { checkPublicSurfaceLimit, remoteMcpDurableLimiterEnabled } from "./remote-mcp-limits";
 
 export { REMOTE_MCP_REFRESH_TTL_SECONDS, remoteMcpRefreshEnabled };
 
@@ -73,6 +74,29 @@ export const REMOTE_MCP_STAGE2_TOOL_SCOPES: Readonly<Record<string, DeveloperSco
   query_facts: "worlds:read",
 };
 export const remoteMcpStage2ToolsEnabled = (env: Env = process.env): boolean => env.TAVONEL_REMOTE_MCP_STAGE2_TOOLS === "true";
+
+/**
+ * WO-MCP-3F: the remaining read tools (lib/remote-mcp-stage3.ts), served only while
+ * TAVONEL_REMOTE_MCP_STAGE3_TOOLS is exactly "true". Each reads through a route a token's scopes already
+ * reach (worlds:read for the World reads, collections:read for the compile-job read), so a token's allowed
+ * scopes do not change. The same flag turns on the uniform error surface (`_meta` code, Retry-After
+ * forwarding) and `snapshot_id` on search_world; off, none of it exists.
+ */
+export const REMOTE_MCP_STAGE3_TOOL_SCOPES: Readonly<Record<string, DeveloperScope>> = {
+  get_changes: "worlds:read",
+  trace_relationship: "worlds:read",
+  get_source_span: "worlds:read",
+  get_compile_status: "collections:read",
+  list_recent_changes: "worlds:read",
+  get_knowledge_freshness: "worlds:read",
+  explain_answer: "worlds:read",
+};
+export const remoteMcpStage3ToolsEnabled = (env: Env = process.env): boolean => env.TAVONEL_REMOTE_MCP_STAGE3_TOOLS === "true";
+/** WO-MCP-3F: MCP Resources (active-world, compile-status, recent-changes). Exactly "true" turns resources/list, resources/templates/list and resources/read on. */
+export const remoteMcpResourcesEnabled = (env: Env = process.env): boolean => env.TAVONEL_REMOTE_MCP_RESOURCES === "true";
+/** WO-MCP-3H: exactly "true" persists one audit row per /api/mcp POST (lib/remote-mcp-audit-store.ts). The log line is always written. */
+export const remoteMcpAuditTableEnabled = (env: Env = process.env): boolean => env.TAVONEL_REMOTE_MCP_AUDIT_TABLE === "true";
+
 /** WO-MCP-STAGES: exactly "true" adds an outputSchema (and the matching structuredContent) to the nine bridge tools. Any other value is off. */
 export const remoteMcpOutputSchemasEnabled = (env: Env = process.env): boolean => env.TAVONEL_REMOTE_MCP_OUTPUT_SCHEMAS === "true";
 
@@ -102,10 +126,11 @@ export function remoteMcpCorsHeaders(kind: "metadata" | "oauth", env: Env = proc
  * name counts only while its flag is on). Own-property lookups only: a client-chosen name such as
  * "constructor" or "__proto__" is inherited from Object.prototype and is not a tool.
  */
-export const remoteMcpToolScope = (name: string, canonical: boolean, stage2 = false): DeveloperScope | undefined =>
+export const remoteMcpToolScope = (name: string, canonical: boolean, stage2 = false, stage3 = false): DeveloperScope | undefined =>
   Object.hasOwn(REMOTE_MCP_TOOL_SCOPES, name) ? REMOTE_MCP_TOOL_SCOPES[name]
     : canonical && Object.hasOwn(REMOTE_MCP_CANONICAL_TOOL_SCOPES, name) ? REMOTE_MCP_CANONICAL_TOOL_SCOPES[name]
     : stage2 && Object.hasOwn(REMOTE_MCP_STAGE2_TOOL_SCOPES, name) ? REMOTE_MCP_STAGE2_TOOL_SCOPES[name]
+    : stage3 && Object.hasOwn(REMOTE_MCP_STAGE3_TOOL_SCOPES, name) ? REMOTE_MCP_STAGE3_TOOL_SCOPES[name]
     : undefined;
 
 /**
@@ -412,10 +437,18 @@ export function redirectMatches(registered: readonly string[], requested: string
  * while TAVONEL_REMOTE_MCP_CIMD_ENABLED is off. Returns the refusal code, or null.
  */
 /** The caller bucket for the CIMD fetch limiter: a hash of the first forwarded address (the edge sets it), never the address itself. */
+/** What a client may be told to wait after a CIMD refusal: the limiter window is a minute, an unavailable limiter is retried sooner. */
+export const cimdRetryAfterSeconds = (code: CimdFailure) => (code === "CIMD_LIMITER_UNAVAILABLE" ? 30 : 60);
 export const cimdSource = (request: Request) => createHash("sha256").update(`cimd-${(request.headers.get("x-forwarded-for") ?? "").split(",")[0]!.trim()}`).digest("hex").slice(0, 16);
 
 export async function prefetchCimdClient(clientId: unknown, env: Env = process.env, source?: string): Promise<CimdFailure | null> {
   if (!remoteMcpCimdEnabled(env) || parseCimdClientId(clientId) === null) return null;
+  // WO-MCP-3H: with the durable limiter on, a document that has to be fetched is counted in the shared store first (a cached one costs nothing).
+  // A store that cannot count refuses: this is the one unauthenticated outbound request, so the limiter fails closed.
+  if (remoteMcpDurableLimiterEnabled(env) && cachedCimdClient(clientId as string) === null) {
+    const verdict = await checkPublicSurfaceLimit({ surface: "cimd", source: source ?? "unknown" }, env);
+    if (!verdict.allowed) return verdict.reason === "unavailable" ? "CIMD_LIMITER_UNAVAILABLE" : "CIMD_RATE_LIMITED";
+  }
   const resolved = await resolveCimdClient(clientId as string, { acceptable: acceptableRedirectUri, clean: clientName, source });
   return resolved.ok ? null : resolved.code;
 }
@@ -662,7 +695,7 @@ export async function checkBearer(authorization: string | null): Promise<BearerC
 /* ------------------------------------------------------------------- telemetry */
 
 /** The tool's name when it is one of the nine (or the two canonical ones), else "unknown": a client-chosen string never reaches a log. */
-export const remoteMcpToolLabel = (name: string | null) => (name !== null && (Object.hasOwn(REMOTE_MCP_TOOL_SCOPES, name) || Object.hasOwn(REMOTE_MCP_CANONICAL_TOOL_SCOPES, name) || Object.hasOwn(REMOTE_MCP_STAGE2_TOOL_SCOPES, name)) ? name : "unknown");
+export const remoteMcpToolLabel = (name: string | null) => (name !== null && (Object.hasOwn(REMOTE_MCP_TOOL_SCOPES, name) || Object.hasOwn(REMOTE_MCP_CANONICAL_TOOL_SCOPES, name) || Object.hasOwn(REMOTE_MCP_STAGE2_TOOL_SCOPES, name) || Object.hasOwn(REMOTE_MCP_STAGE3_TOOL_SCOPES, name)) ? name : "unknown");
 
 const CODE = /^[A-Z][A-Z0-9_]{2,63}/;
 /**
@@ -730,6 +763,9 @@ export function remoteMcpAuditOutcome(input: { status: number; rpcCode?: string 
     if (rpcCode === "REMOTE_MCP_COHORT_EXCLUDED") return "forbidden_cohort";
     if (rpcCode === "REMOTE_MCP_COHORT_CONFIG_INVALID" || rpcCode === "REMOTE_MCP_NOT_CONFIGURED") return "not_configured";
     if (rpcCode === "MCP_ORIGIN_REFUSED") return "origin_refused";
+    if (rpcCode === "RATE_LIMIT") return "rate_limited";
+    if (rpcCode === "NOT_FOUND") return "not_found";
+    if (rpcCode === "RETRYABLE") return "upstream_error";
     if (rpcCode === "REQUEST_TOO_LARGE" || status === 413) return "too_large";
     // Any other JSON-RPC error (an unknown method, a parse error) is the caller's malformed request, even inside a 200.
     if (status < 400) return "invalid_request";
@@ -757,7 +793,7 @@ export type RemoteMcpAuditRecord = {
 /** Redacted, correlatable workspace reference; null for a caller with no verified workspace. */
 export const remoteMcpWorkspaceRef = (workspaceKey: string | null) => (workspaceKey === null ? null : createHash("sha256").update(`audit\0${workspaceKey}`).digest("hex").slice(0, 12));
 
-export function recordRemoteMcpAudit(input: { requestId: string; method: string | null; tool: string | null; status: number; outcome: RemoteMcpAuditOutcome; code: string | null; workspaceKey: string | null }) {
+export function recordRemoteMcpAudit(input: { requestId: string; method: string | null; tool: string | null; status: number; outcome: RemoteMcpAuditOutcome; code: string | null; workspaceKey: string | null }): RemoteMcpAuditRecord {
   const method = input.method !== null && /^[a-z/]{1,40}$/.test(input.method) ? input.method : "unknown";
   const record: RemoteMcpAuditRecord = {
     audit: REMOTE_MCP_AUDIT_SCHEMA,
@@ -771,6 +807,7 @@ export function recordRemoteMcpAudit(input: { requestId: string; method: string 
     workspaceRef: remoteMcpWorkspaceRef(input.workspaceKey),
   };
   try { console.info(JSON.stringify(record)); } catch { /* an audit line never breaks an answer */ }
+  return record;
 }
 
 /**

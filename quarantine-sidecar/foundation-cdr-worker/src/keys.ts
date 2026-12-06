@@ -8,12 +8,13 @@ export const MAX_SOURCE_BYTES = 5 * 1024 * 1024;
  */
 export const STAGE_1_MAX_SOURCE_BYTES = 25 * 1024 * 1024;
 
-export type IntakeCeilingStage = "0" | "1";
+/** "1b" is the bytes-only stage (25 MiB, 80 pages): stage 1's source bytes with every stage-0 bound after them. */
+export type IntakeCeilingStage = "0" | "1" | "1b";
 
 /** Unset is stage 0. Any other value is null: the caller refuses rather than guessing a ceiling. */
 export function intakeCeilingStage(env: { TAVONEL_INTAKE_CEILING_STAGE?: string }): IntakeCeilingStage | null {
   const raw = (env.TAVONEL_INTAKE_CEILING_STAGE ?? "").trim() || "0";
-  return raw === "0" || raw === "1" ? raw : null;
+  return raw === "0" || raw === "1" || raw === "1b" ? raw : null;
 }
 
 /**

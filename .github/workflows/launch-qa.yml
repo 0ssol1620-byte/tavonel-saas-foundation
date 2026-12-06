@@ -140,7 +140,7 @@ jobs:
       - name: Require every Product QA shard
         run: test "${{ needs.product-qa-shard.result }}" = "success"
       # A sharded Playwright run that selects zero tests exits 0 on 1.62.0, so green legs alone cannot show the tests still exist.
-      # Each leg wrote the count it lists; the sum must be exactly the pinned total (4,523 on codex/v34-train-1207: 4,503 on main b00bae2a plus the 20 listed by the docs UI train, #267) and every leg 1..6 present.
+      # Each leg wrote the count it lists; the sum must be exactly the pinned total (4,555 on codex/v34-cn-12a: 4,523 on main aee8e2ed plus the 32 listed by e2e/connect-agent.spec.ts, 8 tests in 4 projects, as the six legs reported on run 47606107977) and every leg 1..6 present.
       - uses: actions/checkout@v4
         with:
           sparse-checkout: nextjs/scripts/launch-qa
@@ -150,7 +150,7 @@ jobs:
           merge-multiple: true
           path: shard-counts
       - name: Require the pinned Product QA test count across all six shards
-        run: node nextjs/scripts/launch-qa/shard-count.mjs sum shard-counts 6 4523
+        run: node nextjs/scripts/launch-qa/shard-count.mjs sum shard-counts 6 4555
 
   # The Playwright run that was one 39-minute step, split into six `--shard=i/6` legs (measured on main ef8e2ccc: 4,491 tests, 4,503 with the INTAKE-1 spec, 4,523 with the docs UI specs of #267 on train 1207;
   # 66.9 minutes of test time on two workers). Each leg builds its own production bundle in parallel, so the build is not on the
@@ -177,7 +177,7 @@ jobs:
       # weight_i / sum(weights) of the tests, in list order). Equal weights split by count, which left the 89 audit tests, 15 minutes, in
       # one leg. These sizes equalise the measured test time per leg (run 46338658485: 4,491 tests, re-derived to the six legs listed on run 47561014156 with 4,503 tests, then to the counts the six legs listed on run 47581210333 with 4,523 tests; about 11 minutes each). Any weights cover
       # every test exactly once; wrong ones only unbalance the legs. Re-derive them from a run log when specs move.
-      PWTEST_SHARD_WEIGHTS: "585:467:1111:1264:985:111"
+      PWTEST_SHARD_WEIGHTS: "590:471:1119:1273:991:111"
       # Live-commerce posture, for this job only.
       #
       # The width projects exist to catch layout defects in the header a customer actually sees,

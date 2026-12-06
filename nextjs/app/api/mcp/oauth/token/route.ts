@@ -15,6 +15,7 @@ import {
   issueRefreshToken,
   cohortRefusalStatus,
   keyNameFor,
+  cimdRetryAfterSeconds,
   cimdSource,
   prefetchCimdClient,
   remoteMcpCorsHeaders,
@@ -32,8 +33,8 @@ export const runtime = "nodejs";
 // OAuth 2.1 §3.2.3: token responses are never cached.
 const NO_STORE = { "Cache-Control": "no-store", Pragma: "no-cache" };
 
-const oauthError = (status: number, error: string, error_description: string) =>
-  NextResponse.json({ error, error_description }, { status, headers: NO_STORE });
+const oauthError = (status: number, error: string, error_description: string, retryAfter?: number) =>
+  NextResponse.json({ error, error_description }, { status, headers: retryAfter === undefined ? NO_STORE : { ...NO_STORE, "Retry-After": String(retryAfter) } });
 
 /*
   POST /api/mcp/oauth/token -- authorization code + PKCE verifier in, read-only access token out.
@@ -77,7 +78,9 @@ async function exchange(request: Request): Promise<Response> {
   if (isAgentTokenRequest(form)) return answerAgentToken(form, key, requestOrigin(request));
   // P2: an https client id is read from its metadata document first (a no-op unless TAVONEL_REMOTE_MCP_CIMD_ENABLED); a client the document cannot vouch for is invalid_client, like an unregistered one.
   const cimdRefusal = await prefetchCimdClient(form.get("client_id"), process.env, cimdSource(request));
-  if (cimdRefusal === "CIMD_RATE_LIMITED" || cimdRefusal === "CIMD_BUSY") return oauthError(429, "temporarily_unavailable", "Too many client metadata lookups; retry shortly.");
+  if (cimdRefusal === "CIMD_RATE_LIMITED" || cimdRefusal === "CIMD_BUSY") return oauthError(429, "temporarily_unavailable", "Too many client metadata lookups; retry shortly.", cimdRetryAfterSeconds(cimdRefusal));
+  // WO-MCP-3H: the durable limiter could not count, and an unauthenticated fetch is refused rather than let through uncounted.
+  if (cimdRefusal === "CIMD_LIMITER_UNAVAILABLE") return oauthError(503, "temporarily_unavailable", "Client metadata lookups are paused; retry shortly.", cimdRetryAfterSeconds(cimdRefusal));
   if (cimdRefusal) return oauthError(401, "invalid_client", "The client metadata document could not be used.");
   const refreshing = remoteMcpRefreshEnabled() && form.get("grant_type") === "refresh_token";
   const checked = refreshing ? checkRefreshRequest(form, key) : checkTokenRequest(form, key, requestOrigin(request));

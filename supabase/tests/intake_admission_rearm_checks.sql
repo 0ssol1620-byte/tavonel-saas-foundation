@@ -171,8 +171,8 @@ reset role;
 -- 20261127070000 body (76e0d93f...) supabase/drafts/rollback-20261127070000-*.sql guards on.
 select is(md5(pg_get_functiondef('public.reserve_foundation_intake_admission_unchecked(text, uuid, uuid, text, integer, text)'::regprocedure))
     || ' ' || md5(pg_get_functiondef('public.reserve_foundation_intake_admission(text, uuid, uuid, text, integer, text, jsonb)'::regprocedure)),
-  '968fafded557158da2e898281a35527b 76e0d93f04a8338a8d74d927a1298f5e',
-  'the inner function is the 20261127060000 body its rollback draft expects; the wrapper is 20261127070000''s');
+  'dd766bf314bc50434a02fc897fdfc17d 76e0d93f04a8338a8d74d927a1298f5e',
+  'the inner function is the 20261206010000 body (WO-CEILING-2) its rollback draft expects; the wrapper is 20261127070000''s');
 select ok(not has_function_privilege('service_role', 'public.reserve_foundation_intake_admission_unchecked(text, uuid, uuid, text, integer, text)', 'EXECUTE')
     and not has_function_privilege('authenticated', 'public.reserve_foundation_intake_admission_unchecked(text, uuid, uuid, text, integer, text)', 'EXECUTE')
     and has_function_privilege('service_role', 'public.reserve_foundation_intake_admission(text, uuid, uuid, text, integer, text, jsonb)', 'EXECUTE')

@@ -1054,6 +1054,8 @@ test('unit runner preserves empty-selection failure and live browser env strips 
   assert.equal(Object.hasOwn(env, 'VERCEL_ENV'), false);
   assert.equal(env.COMMERCIAL_MODE, 'live');
   assert.equal(env.PATH, 'test-path');
+  // The external Repair server gives the connect pages the same three switches the config's own server has (e2e/connect-agent.spec.ts).
+  for (const key of ['TAVONEL_CONNECT_AGENT_PAGE_ENABLED', 'TAVONEL_CONNECT_DEVICE_PAGE_ENABLED', 'TAVONEL_CONNECT_UI_FIXTURE']) assert.equal(env[key], 'true', key);
 });
 
 // PR #151: Playwright's default CI git-info plugin read pull_request.base.sha from GITHUB_EVENT_PATH and ran
@@ -8451,6 +8453,21 @@ test('affected w2-d-intake-stage1 owner: 3 exact paths select 2 direct suites an
     assert.deepEqual([unknown.failures, unknown.unmappedPaths], [[`unmapped changed endpoint: ${adjacent}`], [adjacent]], adjacent);
   }
 });
+// Ceiling stage 1b (WO-CEILING-2): one finite owner, restated independently.
+import { CEILING_STAGE_1B_AFFECTED_PATHS, CEILING_STAGE_1B_AFFECTED_UNIT_FILES } from './repair-scope.mjs';
+test('affected ceiling-stage-1b owner: 5 exact paths select 4 direct suites and no browser suite; neighbours keep their owners', () => {
+  const paths = ['nextjs/lib/ceiling-stage-1b-measure.test.ts', 'nextjs/lib/processing-ceiling-stage1b.test.ts', 'nextjs/lib/upload-transfer.ts', 'nextjs/scripts/ceiling-stage-1b-measure.mjs', 'server/foundation/intakeCeilingMigration.test.ts'];
+  const suites = ['lib/ceiling-stage-1b-measure.test.ts', 'lib/intake-ceiling-cross-tree.test.ts', 'lib/processing-ceiling-stage1b.test.ts', 'lib/upload-transfer.test.ts'];
+  assert.deepEqual([[...CEILING_STAGE_1B_AFFECTED_PATHS], [...CEILING_STAGE_1B_AFFECTED_UNIT_FILES]], [paths, suites]);
+  for (const path of paths) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(o => o.match.test(path)).map(o => o.group), ['ceiling-stage-1b'], path);
+    const map = affectedMap([affectedRecord('M', [path])]);
+    assert.deepEqual([map.failures, map.groups, map.unmappedPaths, map.unitFiles, map.browserFiles, map.databaseTests], [[], ['ceiling-stage-1b'], [], suites, [], []], path);
+  }
+  for (const [neighbour, group] of [['shared/intakeCeiling.ts', 'table-read-intake-ceiling'], ['quarantine-sidecar/cdr-cloudrun/app.py', 'cdr-cloudrun-service'], ['nextjs/lib/processing-ceiling-stage1.test.ts', 'w2-d-intake-stage1']]) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(o => o.match.test(neighbour)).map(o => o.group), [group], neighbour);
+  }
+});
 // large-source-intake-copy (ADR-0006): one finite owner, restated independently.
 import { LARGE_SOURCE_INTAKE_COPY_AFFECTED_PATHS, LARGE_SOURCE_INTAKE_COPY_AFFECTED_UNIT_FILES } from './repair-scope.mjs';
 test('affected large-source-intake-copy owner: 4 exact paths select 4 direct suites and no browser suite; neighbours stay unmapped', () => {
@@ -8561,7 +8578,7 @@ function v34Map(records, overrides = {}) {
 }
 const V34_PRODUCT_QA_RUN = 'pnpm exec playwright test --project=1440 --project=390 --project=360 --project=reduced-motion --project=audit --project=audit-768 --project=audit-1280 --shard=${{matrix.shard}}/6';
 // Round 5: a claim names the whole environment the step runs with (workflow, job and step env merged, the step's winning).
-const V34_PRODUCT_QA_ENV = { PLAYWRIGHT_WEB_SERVER_TIMEOUT: '480000', PWTEST_SHARD_WEIGHTS: '585:467:1111:1264:985:111', COMMERCIAL_MODE: 'live', TAVONEL_BILLING_LAUNCH_APPROVED: 'true' };
+const V34_PRODUCT_QA_ENV = { PLAYWRIGHT_WEB_SERVER_TIMEOUT: '480000', PWTEST_SHARD_WEIGHTS: '590:471:1119:1273:991:111', COMMERCIAL_MODE: 'live', TAVONEL_BILLING_LAUNCH_APPROVED: 'true' };
 const v34ProductQa = project => ({ kind: 'playwright', workflow: '.github/workflows/launch-qa.yml', job: 'product-qa-shard', run: V34_PRODUCT_QA_RUN, env: V34_PRODUCT_QA_ENV, project });
 const V34_CI_VITEST = { kind: 'vitest', workflow: '.github/workflows/ci.yml', job: 'nextjs', run: 'pnpm test' };
 // WO-AN-6 asked for these four projects; Product QA runs every one of them.
@@ -8588,7 +8605,7 @@ const V34_OWNER_PINS = Object.freeze([
   ['control-plane', 5, '69fb7d773a115e09', 3, '0252f55e061df2fc', [], {}],
   // WO-MCP-LISTING-2: the OpenAI domain-verification route and its suite join developer-surface (10 -> 12 paths, 8 -> 9 Node suites).
   // WO-MCP-STAGES: the stage-2 tools, the output-schema layer, CIMD and their suites join developer-surface (12 -> 16 paths, 9 -> 11 Node suites); csrf-shape-matrix joins for its two-route OPTIONS allowlist (16 -> 17, 11 -> 12).
-  ['developer-surface', 17, 'b27e161697aa475c', 12, '5f82906ad58568ce', [], {}],
+  ['developer-surface', 30, '8564233309ad37bb', 18, 'a69c8ccc94cac803', [], {}],
   ['tenant-isolation', 6, 'd41829069c62cb31', 5, '26b862fea9f1ef7b', [], {}],
   ['billing-reconciliation', 12, 'd98a2e522659cc4b', 7, '00d0f2f362aa3ea7', [], { 'scripts/billing/paddle-reconcile.test.mjs': V34_CI_VITEST }],
   ['v34-home', 2, '15569343b96c4a82', 1, '70918323898e7ed4', ['e2e/home-v34.spec.ts', 'e2e/upload-entry.spec.ts'], {}],

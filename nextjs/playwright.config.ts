@@ -165,6 +165,10 @@ export default defineConfig({
       NEXT_PUBLIC_SUPABASE_URL: "https://test.supabase.co",
       NEXT_PUBLIC_SUPABASE_ANON_KEY: "foundation-browser-e2e-anon-key",
       PLAYWRIGHT_LOCAL_HTTP: "1",
+      // WO-CN-12A / WO-CN-08: the connect pages are off by default; the fixture build turns them on with sample data.
+      TAVONEL_CONNECT_AGENT_PAGE_ENABLED: "true",
+      TAVONEL_CONNECT_DEVICE_PAGE_ENABLED: "true",
+      TAVONEL_CONNECT_UI_FIXTURE: "true",
     },
   },
 });

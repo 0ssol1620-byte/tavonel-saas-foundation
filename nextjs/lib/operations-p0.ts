@@ -16,6 +16,12 @@ const WORKSPACE_KEY = /^(?:ws_[a-z0-9]{8,64}|pilot-[A-Za-z0-9]{1,16})$/;
 const SHA256 = /^sha256:[a-f0-9]{64}$/;
 const REASON_CODE = /^[A-Z0-9_]{3,80}$/;
 
+/*
+  The direct-upload and part numbers restate shared/intakeCeiling.ts as literals on purpose: the
+  database drill scripts import this file under plain Node (scripts/db/*.mjs), which cannot resolve
+  the extensionless import a derivation needs. intake-ceiling-cross-tree.test.ts pins them to the
+  active stage, so a ceiling change fails there rather than here.
+*/
 export const LARGE_DOCUMENT_POLICY = {
   schemaVersion: "tavonel.large_document_policy.v1",
   directUploadMaxBytes: 5 * 1024 * 1024,

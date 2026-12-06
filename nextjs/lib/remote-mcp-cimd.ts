@@ -38,7 +38,7 @@ const CLIENT_ID_MAX = 512;
 export const remoteMcpCimdEnabled = (env: Readonly<Record<string, string | undefined>> = process.env): boolean => env.TAVONEL_REMOTE_MCP_CIMD_ENABLED === "true";
 
 export type CimdClient = { name: string; redirectUris: string[] };
-export type CimdFailure = "CIMD_RATE_LIMITED" | "CIMD_BUSY" | "CIMD_CLIENT_ID_INVALID" | "CIMD_TARGET_NOT_PUBLIC" | "CIMD_FETCH_FAILED" | "CIMD_REDIRECT_REFUSED" | "CIMD_TOO_LARGE" | "CIMD_TIMEOUT" | "CIMD_DOCUMENT_INVALID";
+export type CimdFailure = "CIMD_RATE_LIMITED" | "CIMD_BUSY" | "CIMD_LIMITER_UNAVAILABLE" | "CIMD_CLIENT_ID_INVALID" | "CIMD_TARGET_NOT_PUBLIC" | "CIMD_FETCH_FAILED" | "CIMD_REDIRECT_REFUSED" | "CIMD_TOO_LARGE" | "CIMD_TIMEOUT" | "CIMD_DOCUMENT_INVALID";
 export type CimdFetch = (url: URL) => Promise<{ status: number; contentType: string | null; body: string }>;
 
 /* ----------------------------------------------------------------- addresses */

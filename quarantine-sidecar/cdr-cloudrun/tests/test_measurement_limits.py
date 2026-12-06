@@ -257,7 +257,7 @@ class IntakeCeilingStageTest(unittest.TestCase):
             [sys.executable, "-c", "import app"], cwd=APP_DIR, env=env, capture_output=True, text=True, timeout=120, check=False,
         )
         self.assertNotEqual(completed.returncode, 0)
-        self.assertIn("TAVONEL_INTAKE_CEILING_STAGE must be 0 or 1", completed.stderr)
+        self.assertIn("TAVONEL_INTAKE_CEILING_STAGE must be 0, 1 or 1b", completed.stderr)
 
     def test_measurement_overrides_still_apply_on_top_and_still_say_so(self) -> None:
         limits = read_limits({"TAVONEL_INTAKE_CEILING_STAGE": "1", "TAVONEL_CDR_MAX_PAGES": "300"})
@@ -302,6 +302,60 @@ class IntakeCeilingStageTest(unittest.TestCase):
         service = (APP_DIR / "service.yaml").read_text(encoding="utf-8")
         self.assertRegex(service, r'name: TAVONEL_INTAKE_CEILING_STAGE\s*\n\s*value: "0"')
         self.assertEqual(len(re.findall(r"TAVONEL_INTAKE_CEILING_STAGE", service)), 1)
+
+
+class IntakeCeilingStage1bTest(unittest.TestCase):
+    """WO-CEILING-2: the bytes-only stage, 25 MiB / 80 pages, chosen by TAVONEL_INTAKE_CEILING_STAGE=1b."""
+
+    STAGE_1B = Limits(25 * 1024 * 1024, 80, 18 * 1024 * 1024, 0)
+
+    def test_1b_is_stage_one_bytes_with_every_stage_zero_bound_after_them(self) -> None:
+        stage_1b = read_limits({"TAVONEL_INTAKE_CEILING_STAGE": "1b"})
+        self.assertEqual(stage_1b, self.STAGE_1B)
+        self.assertTrue(stage_1b.is_production, "stage 1b is a production limit set, not a measurement")
+        self.assertEqual(stage_1b.input_bytes, app_module.STAGE_1_MAX_INPUT_BYTES)
+        self.assertEqual((stage_1b.pages, stage_1b.output_bytes), (MAX_PAGES, MAX_OUTPUT_BYTES))
+        # Stage 0 is untouched: it still admits 5 MiB, not 25.
+        self.assertEqual(read_limits({}).input_bytes, 5 * 1024 * 1024)
+
+    def test_a_source_at_the_25_mib_ceiling_passes_and_one_byte_more_is_refused(self) -> None:
+        ceiling = self.STAGE_1B.input_bytes
+        with tempfile.TemporaryDirectory() as work, patch.object(app_module, "LIMITS", self.STAGE_1B):
+            target = Path(work) / "source.bin"
+            self.assertEqual(copy_and_digest(Upload(b"x" * ceiling), target)[1], ceiling)  # type: ignore[arg-type]
+            with self.assertRaises(HTTPException) as refused:
+                copy_and_digest(Upload(b"x" * (ceiling + 1)), target)  # type: ignore[arg-type]
+            self.assertEqual((refused.exception.status_code, refused.exception.detail),
+                             (413, "CDR source exceeds the controlled-beta size limit"))
+
+    def test_a_stage_zero_revision_still_refuses_five_mib_plus_one(self) -> None:
+        ceiling = PRODUCTION_LIMITS.input_bytes
+        with tempfile.TemporaryDirectory() as work, patch.object(app_module, "LIMITS", PRODUCTION_LIMITS):
+            target = Path(work) / "source.bin"
+            with self.assertRaises(HTTPException) as refused:
+                copy_and_digest(Upload(b"x" * (ceiling + 1)), target)  # type: ignore[arg-type]
+            self.assertEqual(refused.exception.status_code, 413)
+
+    def test_80_pages_render_and_the_81st_is_refused_by_name(self) -> None:
+        _, joined = raster(blank_pdf(80), self.STAGE_1B)
+        output = pdfium.PdfDocument(joined)
+        try:
+            self.assertEqual(len(output), 80)
+        finally:
+            output.close()
+        with self.assertRaises(HTTPException) as refused:
+            raster(blank_pdf(81), self.STAGE_1B)
+        self.assertEqual((refused.exception.status_code, refused.exception.detail),
+                         (422, "CDR source page count is not qualified"))
+
+    def test_health_names_1b(self) -> None:
+        stage_1b = HealthTest().health(self.STAGE_1B)
+        self.assertEqual(stage_1b.get("intakeCeilingStage"), "1b")
+        self.assertNotIn("measurementLimits", stage_1b)
+
+    def test_an_override_on_top_of_1b_is_still_a_measurement(self) -> None:
+        limits = read_limits({"TAVONEL_INTAKE_CEILING_STAGE": "1b", "TAVONEL_CDR_MAX_OUTPUT_BYTES": "30000000"})
+        self.assertFalse(limits.is_production)
 
 
 if __name__ == "__main__":

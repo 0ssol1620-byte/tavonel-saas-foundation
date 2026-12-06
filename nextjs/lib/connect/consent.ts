@@ -24,7 +24,7 @@
 */
 
 /** Recorded on every ConsentRecord. Bump when any sentence below changes. */
-export const CONNECT_CONSENT_TEXT_VERSION = "connect-consent-v3";
+export const CONNECT_CONSENT_TEXT_VERSION = "connect-consent-v4";
 
 /** The device name is supplied by the computer being connected and is shown as unverified. */
 export const CONNECT_DEVICE_LABEL_UNVERIFIED = "(name not verified)";
@@ -110,7 +110,7 @@ export const SHARE_WITH_AGENT_CONSENT = {
   names:
     "Your AI assistant also sees the names of the files you selected. Your AI provider receives those names as part of the conversation.",
   redacted_content:
-    "Your AI assistant can also read a short excerpt of one file at a time, with secrets and identity numbers masked on this computer first. Your AI provider receives each excerpt as part of the conversation.",
+    "Your AI assistant can also read a short excerpt of one file at a time. Text that looks like passwords or keys, and identity numbers, is masked on this computer first, on a best-effort basis, so some can be missed. Your AI provider receives each excerpt as part of the conversation.",
   change: "You can change this here at any time. The change applies to what the assistant sees next.",
 } as const;
 

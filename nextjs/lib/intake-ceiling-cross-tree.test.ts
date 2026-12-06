@@ -21,9 +21,13 @@ import {
   INTAKE_CEILING_STAGES,
   OCR_JSON_MAX_BYTES,
   PROCESSING_CEILING,
+  PROCESSING_CEILING_MIB,
   intakeCeilingFor,
 } from "../../shared/intakeCeiling";
 import { MAX_DERIVED_JSON_BYTES } from "./r2-objects";
+import { INTAKE_APPROVAL_ROLLOUT_ENABLED } from "./intake-approval-rollout";
+import { LARGE_DOCUMENT_POLICY } from "./operations-p0";
+import { WORKER_CDR_ABORT_SECONDS } from "../scripts/ceiling-stage-1b-measure.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..");
 const WORKER_KEYS = "quarantine-sidecar/foundation-cdr-worker/src/keys.ts";
@@ -34,10 +38,15 @@ const CEILING = "shared/intakeCeiling.ts";
 const READER = "nextjs/lib/r2-objects.ts";
 const WORKER_SANITIZE = "quarantine-sidecar/foundation-cdr-worker/src/sanitize.ts";
 const WORKER_TEXT_LAYER = "quarantine-sidecar/foundation-cdr-worker/src/text-layer-shadow.ts";
+// A public download pinned by sha256 in channel.json: read here, never edited by a ceiling change.
+const SOURCE_AGENT = "nextjs/public/developer/tavonel-source-agent.py";
+// The local bridge refuses a larger file before upload, with the same "5 MiB a single file may be" sentence.
+const BRIDGE = "nextjs/bridge/tavonel-bridge.py";
+const BRIDGE_QUOTE = "nextjs/bridge/quote.py";
 
 // A Windows checkout is CRLF (core.autocrlf) and CI is LF; the line anchors must see the same text.
 const read = (path: string) => readFileSync(resolve(ROOT, path), "utf8").replace(/\r\n/g, "\n");
-const tree = new Map([WORKER_KEYS, WORKER_OCR, CDR, GPU, CEILING, READER, WORKER_SANITIZE, WORKER_TEXT_LAYER].map((path) => [path, read(path)]));
+const tree = new Map([WORKER_KEYS, WORKER_OCR, CDR, GPU, CEILING, READER, WORKER_SANITIZE, WORKER_TEXT_LAYER, SOURCE_AGENT, BRIDGE, BRIDGE_QUOTE].map((path) => [path, read(path)]));
 const fromTree = (path: string) => tree.get(path) ?? "";
 
 /** `80`, `4_000_000`, `5 * 1024 * 1024`. A name, a call or anything else is NaN and never matches. */
@@ -121,6 +130,32 @@ const SITES: readonly Site[] = [
   {
     file: WORKER_OCR, name: "STAGE_0_OCR_BOUNDS regions", pattern: ocrBounds(0, "regions"),
     expected: 50_000, source: "pinned: OCR regions for an 80-page source",
+  },
+  {
+    // The agent skips a larger file locally, so a stale copy is the "refused before upload" half of
+    // the accepted-then-dropped failure. It is the ACTIVE stage's number: a flip that does not
+    // republish the agent (and its channel.json hash) fails here, not in a customer's folder scan.
+    file: SOURCE_AGENT, name: "FOUNDATION_MAX_SOURCE_BYTES", pattern: /^FOUNDATION_MAX_SOURCE_BYTES = (.+)$/gm,
+    expected: PROCESSING_CEILING.maxSourceBytes, source: "PROCESSING_CEILING.maxSourceBytes (the active stage)",
+  },
+  {
+    // Same reason as the agent: the bridge's local refusal is the customer-visible "5 MiB" until it is republished.
+    file: BRIDGE, name: "MAX_FILE_BYTES", pattern: /^MAX_FILE_BYTES = (.+)$/gm,
+    expected: PROCESSING_CEILING.maxSourceBytes, source: "PROCESSING_CEILING.maxSourceBytes (the active stage)",
+  },
+  {
+    // The production call path bounds a CDR render at the worker's abort, not the CDR's own request
+    // timeout; the measurement thresholds (scripts/ceiling-stage-1b-measure.mjs) derive from this number.
+    file: WORKER_SANITIZE, name: "CDR request abort ms", pattern: /^ {6}signal: AbortSignal\.timeout\((.+)\),$/gm,
+    expected: WORKER_CDR_ABORT_SECONDS * 1000, source: "ceiling-stage-1b-measure.mjs WORKER_CDR_ABORT_SECONDS",
+  },
+  {
+    file: WORKER_TEXT_LAYER, name: "CDR request abort ms", pattern: /^ {6}signal: AbortSignal\.timeout\((.+)\),$/gm,
+    expected: WORKER_CDR_ABORT_SECONDS * 1000, source: "ceiling-stage-1b-measure.mjs WORKER_CDR_ABORT_SECONDS",
+  },
+  {
+    file: SOURCE_AGENT, name: "FOUNDATION_MAX_SOURCE_PAGES", pattern: /^FOUNDATION_MAX_SOURCE_PAGES = (.+)$/gm,
+    expected: PROCESSING_CEILING.maxSourcePages, source: "PROCESSING_CEILING.maxSourcePages (the active stage)",
   },
   // D1 stage 1 (PROGRAM-2026-11-04 §4.D, 25 MiB / 200 pages): the copies a processor reads when it
   // runs with TAVONEL_INTAKE_CEILING_STAGE=1. Bytes and pages are §4.D's; the rest is derived.
@@ -294,7 +329,80 @@ describe("hidden copies of the intake ceiling", () => {
     expect(INTAKE_CEILING_STAGES).toEqual({
       0: { maxSourceBytes: 5 * MIB, maxSourcePages: 80 },
       1: { maxSourceBytes: 25 * MIB, maxSourcePages: 200 },
+      "1b": { maxSourceBytes: 25 * MIB, maxSourcePages: 80 },
     });
+  });
+
+  /*
+    WO-CEILING-2, stage "1b": 25 MiB / 80 pages. It has no copies of its own to compare: bytes are
+    the stage-1 copies (compared above), pages and every downstream bound are stage 0's (compared
+    above). What this pins is that each processor reads 1b as exactly that, so a processor that
+    reads "1b" as stage 1 (200 pages, 45 MiB output) or as stage 0 (5 MiB) is a failure here.
+  */
+  describe("stage 1b, the bytes-only stage", () => {
+    const keys = fromTree(WORKER_KEYS);
+    const sanitize = fromTree(WORKER_SANITIZE);
+    const ocr = fromTree(WORKER_OCR);
+    const cdr = fromTree(CDR);
+    const cdrRow = /^ {4}"1b": Limits\(STAGE_1_MAX_INPUT_BYTES, MAX_PAGES, MAX_OUTPUT_BYTES, 0\),$/m;
+
+    it("is stage 1's bytes with stage 0's pages, and stage 0's ocr.json bound", () => {
+      expect(INTAKE_CEILING_STAGES["1b"]).toEqual({ maxSourceBytes: INTAKE_CEILING_STAGES[1].maxSourceBytes, maxSourcePages: PAGES });
+      expect(INTAKE_CEILING_STAGES["1b"].maxSourceBytes).toBe(25 * MIB);
+      expect(intakeCeilingFor("1b").OCR_JSON_MAX_BYTES).toBe(intakeCeilingFor(0).OCR_JSON_MAX_BYTES);
+      expect(intakeCeilingFor("1b").PROCESSING_CEILING_LIMITATIONS).toEqual(["at_most_25_mib_per_source", "at_most_80_pages_per_source"]);
+    });
+
+    it("is named by the worker and the rasterizer, and read as stage 1's bytes with stage 0's everything else", () => {
+      expect(keys).toMatch(/raw === "1b"/);
+      expect(keys).toMatch(/export type IntakeCeilingStage = "0" \| "1" \| "1b";/);
+      expect(cdr).toMatch(cdrRow);
+      // One row per stage in a Record keyed by IntakeCeilingStage: a stage added later does not compile until it names its bounds.
+      expect(sanitize).toMatch(/const STAGE_BOUNDS: Record<IntakeCeilingStage, { maxSourceBytes: number; maxSanitizedBytes: number }> = {/);
+      expect(sanitize).toMatch(/"0": { maxSourceBytes: MAX_SOURCE_BYTES, maxSanitizedBytes: MAX_SANITIZED_BYTES },/);
+      expect(sanitize).toMatch(/"1": { maxSourceBytes: STAGE_1_MAX_SOURCE_BYTES, maxSanitizedBytes: STAGE_1_MAX_SANITIZED_BYTES },/);
+      expect(sanitize).toMatch(/"1b": { maxSourceBytes: STAGE_1_MAX_SOURCE_BYTES, maxSanitizedBytes: MAX_SANITIZED_BYTES },/);
+      expect(sanitize).toMatch(/const { maxSourceBytes, maxSanitizedBytes } = STAGE_BOUNDS\[stage\];/);
+      expect(ocr).toMatch(/return stage === "1" \? STAGE_1_OCR_BOUNDS : STAGE_0_OCR_BOUNDS;/);
+    });
+
+    it("moves no handoff bound: the reader needs no 1b release, if 18 MiB holds (measured, not shown here)", () => {
+      // The reader's input bound is the rasterizer's output bound, and the output bound did not move.
+      // 18 MiB is also under Cloud Run's 32 MiB non-streaming response cap.
+      const handoff = SITES.filter((site) => site.expected === RASTER_HANDOFF_BYTES).map((site) => `${site.file}:${site.name}`).sort();
+      expect(handoff).toEqual([`${CDR}:MAX_OUTPUT_BYTES`, `${GPU}:MAX_INPUT_BYTES`, `${WORKER_SANITIZE}:MAX_SANITIZED_BYTES`].sort());
+      expect(RASTER_HANDOFF_BYTES).toBeLessThan(32 * MIB);
+    });
+
+    it("keeps the approval lineage off while its SQL pattern admits only seven-digit byte lengths", () => {
+      // supabase/migrations/20261003120000 checks byteLength with ^[0-9]{1,7}$, so a 25 MiB (8-digit) approval entry
+      // fails foundation_intake_approval_invalid. The lineage is off in production; a ceiling above 9,999,999 bytes
+      // with the lineage on needs that function rebuilt first (with its predecessor hash), not a flipped constant.
+      const lineageSql = read("supabase/migrations/20261003120000_intake_approval_budget_invariants.sql");
+      expect(lineageSql).toContain("'^[0-9]{1,7}$'");
+      if (PROCESSING_CEILING.maxSourceBytes > 9_999_999) expect(INTAKE_APPROVAL_ROLLOUT_ENABLED).toBe(false);
+    });
+
+    it("fails when the rasterizer reads 1b as stage 1", () => {
+      const asStage1 = cdr.replace(
+        'Limits(STAGE_1_MAX_INPUT_BYTES, MAX_PAGES, MAX_OUTPUT_BYTES, 0)',
+        'Limits(STAGE_1_MAX_INPUT_BYTES, STAGE_1_MAX_PAGES, STAGE_1_MAX_OUTPUT_BYTES, STAGE_1_RASTER_RANGE_PAGES)',
+      );
+      expect(asStage1).not.toBe(cdr);
+      expect(asStage1).not.toMatch(cdrRow);
+    });
+  });
+
+  it("states the bridge's refusal sentence with the active ceiling", () => {
+    expect(fromTree(BRIDGE_QUOTE)).toContain(`larger than the ${PROCESSING_CEILING_MIB} MiB a single file may be`);
+  });
+
+  it("keeps the large-document policy's direct and part numbers equal to the active ceiling", () => {
+    // operations-p0.ts states them as literals (plain-Node scripts import it); this is the pin.
+    expect(LARGE_DOCUMENT_POLICY.directUploadMaxBytes).toBe(PROCESSING_CEILING.maxSourceBytes);
+    expect(LARGE_DOCUMENT_POLICY.splitPartMaxBytes).toBe(PROCESSING_CEILING.maxSourceBytes);
+    expect(LARGE_DOCUMENT_POLICY.directUploadMaxPages).toBe(PROCESSING_CEILING.maxSourcePages);
+    expect(LARGE_DOCUMENT_POLICY.splitPartMaxPages).toBe(PROCESSING_CEILING.maxSourcePages);
   });
 
   it("fail when intakeCeiling.ts stops stating a processor copy as a literal", () => {

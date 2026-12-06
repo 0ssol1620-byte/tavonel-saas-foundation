@@ -40,8 +40,8 @@ import { normalizeDocumentMimeType, qualifiedDocumentInputs } from "../../../sha
 export const SPLIT_POLICY = {
   splitSourceMaxBytes: 2 * 1024 * 1024 * 1024,
   splitSourceMaxPages: 10_000,
-  splitPartMaxBytes: 5 * 1024 * 1024,
-  splitPartMaxPages: 80,
+  splitPartMaxBytes: PROCESSING_CEILING.maxSourceBytes,
+  splitPartMaxPages: PROCESSING_CEILING.maxSourcePages,
   splitPartLimit: 256,
 } as const;
 

@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { describe, expect, it } from "vitest";
-import { PROCESSING_CEILING, PROCESSING_CEILING_MIB } from "../../../shared/intakeCeiling";
+import { INTAKE_CEILING_STAGES, PROCESSING_CEILING, PROCESSING_CEILING_MIB } from "../../../shared/intakeCeiling";
 import {
   APPROVAL_FILE_COUNT_REFUSAL,
   COMPILE_LIMITS_NOTICE,
@@ -35,11 +35,13 @@ const SCANNED = ["app", "components", "lib", "content"];
 const EXTENSIONS = /\.(?:ts|tsx|mjs|md|mdx)$/;
 const SKIP_FILE = /\.(?:test|spec)\.|\.d\.ts$/;
 
-/** Digits followed by the limit's own unit. */
-const LIMIT_LITERAL = new RegExp(
+type StageCeiling = { maxSourceBytes: number; maxSourcePages: number };
+
+/** Digits followed by the limit's own unit, for one stage's per-file numbers (the active stage by default). */
+const limitLiteral = (ceiling: StageCeiling = PROCESSING_CEILING) => new RegExp(
   [
-    String.raw`\b${PROCESSING_CEILING_MIB} ?(?:MB|MiB)\b`,
-    String.raw`\b${PROCESSING_CEILING.maxSourcePages}[- ]pages?\b`,
+    String.raw`\b${ceiling.maxSourceBytes / (1024 * 1024)} ?(?:MB|MiB)\b`,
+    String.raw`\b${ceiling.maxSourcePages}[- ]pages?\b`,
     String.raw`\b${CORPUS_MAX_DOCUMENTS} (?:files|sources|documents|entries)\b`,
     String.raw`\b${COMPILE_MAX_DOCUMENTS} (?:sources|documents|files)\b`,
     String.raw`\bparts of ${COMPILE_MAX_DOCUMENTS}\b`,
@@ -64,12 +66,12 @@ function withoutComments(source: string, file: string): string {
   return source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/[^\n]*/g, "$1");
 }
 
-function literalsByFile(): Map<string, string[]> {
+function literalsByFile(limit: RegExp): Map<string, string[]> {
   const found = new Map<string, string[]>();
   for (const directory of SCANNED) {
     for (const file of walk(join(ROOT, directory))) {
       const rel = relative(ROOT, file).split(sep).join("/");
-      const hits = withoutComments(readFileSync(file, "utf8"), rel).match(LIMIT_LITERAL);
+      const hits = withoutComments(readFileSync(file, "utf8"), rel).match(limit);
       if (hits) found.set(rel, hits);
     }
   }
@@ -88,8 +90,10 @@ const PINNED: Record<string, { literals: string[]; why: string }> = {
 };
 
 describe("one limits wording", () => {
-  it("states no per-file, per-run or per-compile limit as a literal outside the modules that own it", () => {
-    const found = literalsByFile();
+  // Every stage, not only the active one: a flip to "1b" must need no edit to product copy, so the copy
+  // is scanned for that stage's numbers before the flip, while the active stage is still 0.
+  it.each(Object.entries(INTAKE_CEILING_STAGES))("states no per-file, per-run or per-compile limit as a literal outside the modules that own it (stage %s)", (_stage, ceiling) => {
+    const found = literalsByFile(limitLiteral(ceiling));
     // These two own the numbers. They are allowed to state them (they derive them from the constants).
     found.delete("lib/compile-limits.ts");
     const unexpected: string[] = [];
@@ -103,10 +107,12 @@ describe("one limits wording", () => {
       if (rest.length > 0) unexpected.push(`${file}: ${rest.join(" | ")}`);
     }
     expect(unexpected).toEqual([]);
-  });
+  }, 30_000);
 
   it("has no stale pin: every pinned literal is still in its file", () => {
-    const found = literalsByFile();
+    // The pins are historical (stage 0's numbers), so they are looked for with stage 0's expression
+    // whichever stage is active: a flip must not read as a stale pin.
+    const found = literalsByFile(limitLiteral(INTAKE_CEILING_STAGES[0]));
     for (const [file, pin] of Object.entries(PINNED)) {
       for (const literal of pin.literals) expect(found.get(file) ?? [], `${file} no longer contains ${literal}`).toContain(literal);
       expect(pin.why.length).toBeGreaterThan(10);

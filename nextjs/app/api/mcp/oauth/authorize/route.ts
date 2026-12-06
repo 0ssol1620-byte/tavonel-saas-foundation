@@ -9,6 +9,7 @@ import {
   cohortRefusalStatus,
   denialRedirect,
   issueAuthorizationCode,
+  cimdRetryAfterSeconds,
   cimdSource,
   prefetchCimdClient,
   remoteMcpCohortRefusal,
@@ -56,7 +57,11 @@ export async function POST(request: Request) {
   // Flag off, it is not this server's resource and the check below refuses it (invalid_target), as before.
   if (agentOAuthEnabled() && isAgentResource(parameters.resource, origin)) return answerAgentAuthorization(request, body, parameters, key, origin);
   // P2: an https client id is read from its metadata document first (a no-op unless TAVONEL_REMOTE_MCP_CIMD_ENABLED).
-  await prefetchCimdClient(parameters.client_id, process.env, cimdSource(request));
+  const cimdRefusal = await prefetchCimdClient(parameters.client_id, process.env, cimdSource(request));
+  // WO-MCP-3H: a lookup the limiter refused is said as such (429, or 503 when the durable limiter could not count), not as an unknown client.
+  if (cimdRefusal === "CIMD_RATE_LIMITED" || cimdRefusal === "CIMD_BUSY" || cimdRefusal === "CIMD_LIMITER_UNAVAILABLE") {
+    return NextResponse.json({ code: cimdRefusal }, { status: cimdRefusal === "CIMD_LIMITER_UNAVAILABLE" ? 503 : 429, headers: { ...NO_STORE, "Retry-After": String(cimdRetryAfterSeconds(cimdRefusal)) } });
+  }
   const checked = checkAuthorizationRequest(parameters, key, origin);
   if (!checked.ok) {
     return checked.redirectTo === null
