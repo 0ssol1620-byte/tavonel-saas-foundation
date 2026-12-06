@@ -3,6 +3,7 @@ import type { DeveloperScope } from "./developer-contracts";
 import { REMOTE_MCP_REFRESH_TTL_SECONDS, authenticateDeveloperApiKey, remoteMcpRefreshEnabled } from "./developer-store";
 import { cachedCimdClient, parseCimdClientId, remoteMcpCimdEnabled, resolveCimdClient, type CimdFailure } from "./remote-mcp-cimd";
 import { checkPublicSurfaceLimit, remoteMcpDurableLimiterEnabled } from "./remote-mcp-limits";
+import { parseWorldIds } from "./remote-mcp-world-ids";
 
 export { REMOTE_MCP_REFRESH_TTL_SECONDS, remoteMcpRefreshEnabled };
 
@@ -307,6 +308,8 @@ type CodeClaims = {
   a: number;
   exp: number;
   j: string;
+  /** WO-MCP-3G: the World ids the person picked, sorted. Absent for a grant that names no World (today's behaviour). */
+  wl?: string[];
 };
 
 /** Internal. Sealed into the refresh token; `k` is the live key it rotates. */
@@ -549,6 +552,7 @@ export function issueAuthorizationCode(
   key: Buffer,
   origin: string,
   now = Date.now(),
+  worldIds?: string[],
 ) {
   const claims: CodeClaims = {
     v: 1,
@@ -561,6 +565,7 @@ export function issueAuthorizationCode(
     a: principal.authorizationRevision,
     exp: Math.floor(now / 1000) + REMOTE_MCP_CODE_TTL_SECONDS,
     j: randomBytes(16).toString("base64url"),
+    ...(worldIds ? { wl: worldIds } : {}),
   };
   return redirectWith(request.redirectUri, origin, { code: `${CODE_PREFIX}${seal("code", claims, key)}`, state: request.state });
 }
@@ -578,6 +583,8 @@ export type TokenGrant = {
   clientId: string;
   /** The code's single-use marker, written into the key name. */
   codeId: string;
+  /** WO-MCP-3G: the Worlds this grant names. Absent: the grant names none and the token reads the whole workspace, as before. */
+  worldIds?: string[];
 };
 
 export type TokenCheck = { ok: true; grant: TokenGrant; refreshKeyId?: string } | { ok: false; status: 400 | 401; error: string; error_description: string };
@@ -605,9 +612,11 @@ export function checkTokenRequest(form: URLSearchParams, key: Buffer, origin: st
   if (!PKCE_VERIFIER.test(verifier) || !sameText(sha256(verifier), claims.ch)) return bad("invalid_grant", "The PKCE verifier does not match.");
   const scopes = (claims.s as unknown[]).filter((scope): scope is DeveloperScope => (REMOTE_MCP_SCOPES as readonly unknown[]).includes(scope));
   if (scopes.length !== claims.s.length || scopes.length === 0) return bad("invalid_grant", "The authorization code carries a scope this server does not grant.");
+  const worldIds = claims.wl === undefined ? undefined : parseWorldIds(claims.wl);
+  if (worldIds === null) return bad("invalid_grant", "The authorization code carries an invalid World set.");
   return {
     ok: true,
-    grant: { userId: claims.u, workspaceKey: claims.w, authorizationRevision: Number(claims.a), scopes, clientName: client.n, clientId, codeId: claims.j },
+    grant: { userId: claims.u, workspaceKey: claims.w, authorizationRevision: Number(claims.a), scopes, clientName: client.n, clientId, codeId: claims.j, ...(worldIds ? { worldIds } : {}) },
   };
 }
 
@@ -616,6 +625,7 @@ export function issueRefreshToken(grant: TokenGrant, keyId: string, key: Buffer,
   const claims: RefreshClaims = {
     v: 1, c: sha256(grant.clientId), s: grant.scopes, u: grant.userId, w: grant.workspaceKey,
     a: grant.authorizationRevision, exp: Math.floor(now / 1000) + REMOTE_MCP_REFRESH_TTL_SECONDS, j: grant.codeId, k: keyId,
+    ...(grant.worldIds ? { wl: grant.worldIds } : {}),
   };
   return `${REFRESH_PREFIX}${seal("refresh", claims, key)}`;
 }
@@ -641,10 +651,12 @@ export function checkRefreshRequest(form: URLSearchParams, key: Buffer, now = Da
   const asked = requested === null ? [] : requested.split(" ").filter((scope) => scope !== "" && scope !== OFFLINE_ACCESS);
   const scopes = requested === null || (asked.length === 0 && requested.trim() === OFFLINE_ACCESS) ? sealed : asked as DeveloperScope[];
   if (scopes.length === 0 || !scopes.every((scope) => sealed.includes(scope))) return bad("invalid_scope", "The requested scope exceeds the granted scope.");
+  const worldIds = claims.wl === undefined ? undefined : parseWorldIds(claims.wl);
+  if (worldIds === null) return bad("invalid_grant", "The refresh token carries an invalid World set.");
   return {
     ok: true,
     refreshKeyId: claims.k,
-    grant: { userId: claims.u, workspaceKey: claims.w, authorizationRevision: Number(claims.a), scopes: [...new Set(scopes)], clientName: client.n, clientId, codeId: claims.j },
+    grant: { userId: claims.u, workspaceKey: claims.w, authorizationRevision: Number(claims.a), scopes: [...new Set(scopes)], clientName: client.n, clientId, codeId: claims.j, ...(worldIds ? { worldIds } : {}) },
   };
 }
 
@@ -666,7 +678,7 @@ export const codeIdMarker = (codeId: string) => ` #${codeId}`;
 
 export type BearerCheck =
   | { kind: "anonymous" }
-  | { kind: "principal"; token: string; scopes: readonly DeveloperScope[]; workspaceKey: string; authorizationRevision: number }
+  | { kind: "principal"; token: string; scopes: readonly DeveloperScope[]; workspaceKey: string; authorizationRevision: number; keyId: string; worldLimited: boolean }
   | { kind: "rejected"; description: string };
 
 /**
@@ -689,7 +701,7 @@ export async function checkBearer(authorization: string | null): Promise<BearerC
   if (scopes.some((scope) => !(REMOTE_MCP_SCOPES as readonly string[]).includes(scope))) {
     return { kind: "rejected", description: "The access token holds a scope outside the read-only MCP scopes, and the remote MCP endpoint accepts only those." };
   }
-  return { kind: "principal", token, scopes, workspaceKey: authenticated.principal.workspaceKey, authorizationRevision: authenticated.principal.authorizationRevision };
+  return { kind: "principal", token, scopes, workspaceKey: authenticated.principal.workspaceKey, authorizationRevision: authenticated.principal.authorizationRevision, keyId: authenticated.principal.keyId, worldLimited: "worldLimited" in authenticated.principal && authenticated.principal.worldLimited === true };
 }
 
 /* ------------------------------------------------------------------- telemetry */

@@ -26,6 +26,13 @@ import {
   requestOrigin,
   type RemoteMcpTokenResponse,
 } from "@/lib/remote-mcp";
+import {
+  WORLD_GRANT_MAX_DAYS,
+  createWorldGrant,
+  readWorldGrant,
+  remoteMcpWorldGrantsEnabled,
+  worldGrantKeyName,
+} from "@/lib/remote-mcp-world-grants";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -178,11 +185,30 @@ async function exchange(request: Request): Promise<Response> {
     if (!capped.ok) return refuse(capped.code, capped.status);
   }
 
+  /*
+    WO-MCP-3G: a grant that names Worlds (its code or refresh token carries the set) is minted only while TAVONEL_REMOTE_MCP_WORLD_GRANTS is on:
+    flag off, such a code can no longer be redeemed, so a rollback never turns a narrow consent into a broad key. A refresh copies the live
+    row of the key it rotates (the row, not the sealed set, is the authority) and never extends its end; a refresh whose row is gone, ended or
+    unreadable is refused. A grant that names no World takes none of this and is minted exactly as before.
+  */
+  let worldGrant: { worldIds: string[]; expiresAt: string } | null = null;
+  if (grant.worldIds) {
+    if (!remoteMcpWorldGrantsEnabled()) return oauthError(400, "invalid_grant", "This grant names Worlds, which this server is not issuing now.");
+    if (refreshKeyId !== undefined) {
+      const current = await readWorldGrant(grant.workspaceKey, refreshKeyId);
+      if (!current.ok) return oauthError(503, "temporarily_unavailable", current.code);
+      if (current.state !== "active") return oauthError(400, "invalid_grant", "The refresh token is not valid.");
+      worldGrant = { worldIds: current.grant.worldIds, expiresAt: current.grant.expiresAt };
+    } else {
+      worldGrant = { worldIds: grant.worldIds, expiresAt: new Date(Date.now() + WORLD_GRANT_MAX_DAYS * 86_400_000).toISOString() };
+    }
+  }
+
   const minted = await createDeveloperApiKey({
     workspaceKey: grant.workspaceKey,
     userId: grant.userId,
     authorizationRevision: grant.authorizationRevision,
-    name: keyNameFor(grant),
+    name: worldGrant ? worldGrantKeyName(grant.clientName, clientTag(grant.clientId), grant.codeId) : keyNameFor(grant),
     scopes: grant.scopes,
     expiresAt: new Date(Date.now() + REMOTE_MCP_TOKEN_TTL_SECONDS * 1000).toISOString(),
     audience: "mcp",
@@ -191,6 +217,18 @@ async function exchange(request: Request): Promise<Response> {
     return minted.code === "AUTHORIZATION_CHANGED_RETRY"
       ? oauthError(400, "invalid_grant", "The workspace authorization changed since consent.")
       : oauthError(503, "temporarily_unavailable", minted.code);
+  }
+  if (worldGrant) {
+    const written = await createWorldGrant({
+      workspaceKey: grant.workspaceKey, keyId: minted.key.keyId, userId: grant.userId, clientTag: clientTag(grant.clientId), clientName: grant.clientName,
+      worldIds: worldGrant.worldIds, scopes: grant.scopes, authorizationRevision: grant.authorizationRevision, entitlement: product.access.source, expiresAt: worldGrant.expiresAt,
+    });
+    if (!written.ok) {
+      // No key without its row. If this revoke fails too, the mark in the key's name makes /api/mcp refuse it (the row it needs does not exist).
+      const ended = await revokeDeveloperApiKey(grant.workspaceKey, grant.userId, grant.authorizationRevision, minted.key.keyId);
+      console.error(JSON.stringify({ event: "mcp_world_grant_write_failed", code: written.code, keyRevoked: ended.ok }));
+      return oauthError(503, "temporarily_unavailable", written.code);
+    }
   }
   // The new key first, then the old ones: a failed revoke leaves an old key to its expiry (≤ 1 h), said in the log.
   let unrevoked = 0;
