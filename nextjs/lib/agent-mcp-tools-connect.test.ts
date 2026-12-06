@@ -182,6 +182,7 @@ async function callTool(name: string, args?: unknown) {
   const answered = await rpc({ method: "tools/call", params: { name, arguments: args } });
   const body = JSON.parse(answered.text) as { result?: { content: { text: string }[]; isError?: boolean }; error?: { message: string } };
   const text = body.result?.content[0]?.text;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a parsed tool answer is read by path in the assertions
   return { raw: answered.text, error: body.error?.message, isError: body.result?.isError === true, code: body.result?.isError ? text : undefined, output: body.result && !body.result.isError ? JSON.parse(text!) as Record<string, any> : undefined };
 }
 const listed = async () => (JSON.parse((await rpc({ method: "tools/list" })).text) as { result: { tools: { name: string }[] } }).result.tools.map((t) => t.name);
