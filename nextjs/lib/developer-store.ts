@@ -449,6 +449,9 @@ const isAgentScope = (scope: unknown): scope is AgentScope => (AGENT_SCOPES as r
  * principal holds no developer scope at all (`scopes` is empty) and carries its grant and agent
  * scopes in `agent`, so a REST scope check can never pass for it either.
  */
+/** The mark lib/remote-mcp-world-grants.ts puts in the name of a key limited to Worlds (WORLD_GRANT_NAME_MARK plus the tag separator); a test holds the two equal. */
+export const WORLD_LIMITED_KEY_MARK = " [Worlds] ~";
+
 export async function authenticateDeveloperApiKey(token: string) {
   const match = typeof token === "string" ? API_KEY_PATTERN.exec(token) : null;
   const config = readSupabaseAdminConfig();
@@ -457,7 +460,7 @@ export async function authenticateDeveloperApiKey(token: string) {
   if (form.audience === "agent" && !insideAgentMcpDispatch()) return { ok: false as const, code: "API_KEY_AUDIENCE_INVALID" };
   try {
     const query = new URLSearchParams({
-      select: "key_id,workspace_key,created_by,scopes,expires_at,revoked_at,authorization_revision,token_kind,agent_grant_id",
+      select: "key_id,workspace_key,created_by,scopes,expires_at,revoked_at,authorization_revision,token_kind,agent_grant_id,name",
       key_prefix: `eq.${match[2]}`,
       token_sha256: `eq.${await tokenSha256(token)}`,
       limit: "1",
@@ -482,6 +485,8 @@ export async function authenticateDeveloperApiKey(token: string) {
         scopes: form.audience === "agent" ? [] as DeveloperScope[] : row.scopes as DeveloperScope[],
         agent: typeof agent === "string" ? { grantId: agent, scopes: row.scopes as AgentScope[] } : null,
         authorizationRevision: Number(row.authorization_revision),
+        // WO-MCP-3G: a remote-MCP key minted for a grant that names Worlds carries this mark in its name. Present only then, so every other key's principal is unchanged.
+        ...(form.audience === "mcp" && typeof row.name === "string" && row.name.includes(WORLD_LIMITED_KEY_MARK) ? { worldLimited: true as const } : {}),
       },
     };
   } catch {

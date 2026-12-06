@@ -19,7 +19,7 @@ every flag is the same: unset it and redeploy.
 | `TAVONEL_REMOTE_MCP_TOOL_LIMITS` | the per-tool and per-workspace limits below | off |
 | `TAVONEL_MCP_AUDIT_PURGE_ENABLED` | the purge route deletes audit events and rollup counts older than the retention window (otherwise it is an authenticated no-op) | off |
 | `TAVONEL_MCP_DURABLE_LIMITER` | the shared database counter, and the limit on client registration and the CIMD fetch | off |
-| `TAVONEL_REMOTE_MCP_WORLD_GRANTS` | World-granular grants (WO-MCP-3G): the consent page lets a person pick the Worlds a connection may read, the token endpoint writes a grant row per key, and `/api/mcp` reads that row on every call. A connection that names no World is unchanged. Needs migration `20261206085000`. **Rollback is not only unsetting it, see World grants below.** | off |
+| `TAVONEL_REMOTE_MCP_WORLD_GRANTS` | World-granular grants (WO-MCP-3G): the consent page lets a person pick the Worlds a connection may read, the token endpoint writes a grant row per key, and `/api/mcp` reads that row on every call. A connection that names no World is unchanged. Needs migration `20261206085000`. Flag off refuses limited keys (fail closed), see World grants below. | off |
 | `TAVONEL_REMOTE_MCP_CIMD_ENABLED` | client ID metadata documents. Stays off until the durable limiter above is on (or a Vercel Firewall rate rule covers `/api/mcp/oauth/*`) | off |
 
 Order of enabling, each after a preview run of the preflight and the tool-list pin tests: audit table, then the durable
@@ -185,7 +185,9 @@ reads the row on every call (no cache), so a revoke, an end or a narrowing binds
 not answer), `ACCESS_DENIED` (403, the key carries the mark and has no row), `AUTH_INVALID` (401, the grant has ended; the client authorizes again). A World the grant
 does not name answers as a World that does not exist. Sources and compile jobs belong to no World and answer `ACCESS_DENIED` to a limited token.
 
-Rollback. Unsetting the flag stops new grants and ends every code or refresh token that names Worlds, but a still-live limited key would then read the whole workspace
-until it expires. So revoke those keys first: the operator's revoke-all for remote MCP keys (`app/api/internal/remote-mcp/revoke-all`), then unset the flag and redeploy.
+Rollback. Unsetting the flag, or any spelling that is not exactly `true`, never widens a grant: a key limited to Worlds (its name carries the mark) is refused at
+`/api/mcp` with `ACCESS_DENIED` (403) while the flag is off, and a code or refresh token that names Worlds is refused at the token endpoint (`invalid_grant`). Keys that were
+never limited are unchanged. Limited connections therefore stop until the flag is on again; to restore service for a person without the flag, they connect again with a request that
+names no World, or the operator revokes the limited keys (the revoke-all for remote MCP keys, `app/api/internal/remote-mcp/revoke-all`) so clients re-authorize.
 Dropping the objects is `supabase/drafts/rollback-20261206085000-mcp-world-grants.sql`, which refuses while any grant row exists: export the rows, record the backup in
 the campaign ledger, delete them, then run it.

@@ -2,11 +2,11 @@
 --
 -- Not a migration: run by hand, as one transaction, against the database where the migration was applied.
 -- The ordinary rollback of World-granular grants is NOT this file: it is unsetting TAVONEL_REMOTE_MCP_WORLD_GRANTS and
--- redeploying, which stops every call to the two functions and keeps the rows. BEFORE unsetting it, end the keys the grants
--- narrow (the operator's revoke-all for remote MCP keys, app/api/internal/remote-mcp/revoke-all): with the flag off the route
--- no longer reads a grant, so a still-live key that was narrowed would read the whole workspace until it expires. Run this file
--- only after the site is on a build that sets the flag nowhere (a build that still calls the functions would refuse every
--- token request that names Worlds and every call of a key that carries the mark).
+-- redeploying, which stops every call to the two functions and keeps the rows. Keys limited to Worlds are then refused (ACCESS_DENIED at
+-- /api/mcp, fail closed), never read as the whole workspace; to restore service the operator revokes them (revoke-all for remote MCP keys,
+-- app/api/internal/remote-mcp/revoke-all) so clients connect again. Run this file only after the site is on a build that sets the flag
+-- nowhere (a build that still calls the functions would refuse every token request that names Worlds and every call of a key that carries
+-- the mark).
 --
 -- It refuses, and changes nothing, while foundation_mcp_world_grants holds any row: those rows are the record of what each
 -- person was shown and agreed to, and deleting them is a destructive action that needs a recorded backup first. The operator

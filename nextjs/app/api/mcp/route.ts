@@ -262,6 +262,10 @@ async function answer(request: Request, seen: Seen) {
   // and no mark on the key is a grant that names no World: the dispatcher below is the one it always was. A mark without a row, an ended grant or a
   // store that cannot answer is refused, never read as "the whole workspace".
   let reach = dispatch;
+  // A key limited to Worlds is never read as unrestricted: flag off (a rollback, a typo in the value) refuses it, in the same words as a mark with no row.
+  if (bearer.kind === "principal" && bearer.worldLimited && !remoteMcpWorldGrantsEnabled() && (method === "tools/call" || resourcesOn)) {
+    return rpcError(403, id, -32001, "ACCESS_DENIED");
+  }
   if (bearer.kind === "principal" && remoteMcpWorldGrantsEnabled() && (method === "tools/call" || resourcesOn)) {
     const grant = await readWorldGrant(bearer.workspaceKey, bearer.keyId);
     if (!grant.ok) return rpcError(503, id, -32000, "WORLD_GRANT_UNAVAILABLE");
@@ -270,6 +274,8 @@ async function answer(request: Request, seen: Seen) {
       seen.tokenExpired = true;
       return rpcError(401, id, -32001, "AUTH_INVALID", { "WWW-Authenticate": bearerChallenge(origin, { error: "invalid_token", description: "The access token has expired." }) });
     }
+    // A key that says it was limited must have a row; "none" for it is as wrong as "missing".
+    if (grant.state === "none" && bearer.worldLimited) return rpcError(403, id, -32001, "ACCESS_DENIED");
     if (grant.state === "active") reach = guardWorldDispatch(grant.grant.worldIds, dispatch);
   }
 

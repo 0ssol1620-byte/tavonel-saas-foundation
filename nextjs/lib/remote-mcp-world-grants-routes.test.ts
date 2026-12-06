@@ -342,6 +342,60 @@ describe("the token endpoint with the flag on", () => {
 
 /* ====================================================================== /api/mcp */
 
+describe("a key limited to Worlds is never read as unrestricted (fail closed on flag or store)", () => {
+  const principal = (limited: boolean) => ({ ok: true, principal: { kind: "api-key", audience: "mcp", keyId: KEY_ID, workspaceKey: MINE, userId: USER, scopes: ALL, authorizationRevision: 4, ...(limited ? { worldLimited: true } : {}) } });
+  const callList = async () => {
+    const response = await mcp(new Request(`${ORIGIN}/api/mcp`, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer tvnl_mcp_x" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "list_worlds", arguments: {} } }) }));
+    return { status: response.status, body: JSON.stringify(await response.json()) };
+  };
+  it("refuses a limited key whenever the flag is not exactly true, and reads nothing", async () => {
+    mocks.authenticate.mockResolvedValue(principal(true));
+    for (const value of [undefined, "", "TRUE", "1", "false", "yes"]) {
+      vi.stubEnv("TAVONEL_REMOTE_MCP_WORLD_GRANTS", value as string);
+      const answer = await callList();
+      expect(answer.status, String(value)).toBe(403);
+      expect(answer.body).toContain("ACCESS_DENIED");
+      for (const id of [A, B, C]) expect(answer.body).not.toContain(id);
+    }
+    expect(mocks.seen).toEqual([]);
+  });
+  it("leaves a key that was never limited exactly as it was, flag off", async () => {
+    mocks.authenticate.mockResolvedValue(principal(false));
+    const answer = await callList();
+    expect(answer.status).toBe(200);
+    for (const id of [A, B, C]) expect(answer.body).toContain(id);
+    expect(mocks.readGrant).not.toHaveBeenCalled();
+  });
+  it("refuses a limited key when the store errors or has no row, flag on, never answering with the whole workspace", async () => {
+    on();
+    mocks.authenticate.mockResolvedValue(principal(true));
+    mocks.readGrant.mockResolvedValue({ ok: false, code: "WORLD_GRANT_UNAVAILABLE" });
+    expect((await callList()).status).toBe(503);
+    mocks.readGrant.mockResolvedValue({ ok: true, state: "none" });
+    expect((await callList()).status).toBe(403);
+    mocks.readGrant.mockResolvedValue({ ok: true, state: "missing" });
+    expect((await callList()).status).toBe(403);
+    expect(mocks.seen).toEqual([]);
+  });
+  it("refuses the refresh of a limited grant when the flag is off or the store errors", async () => {
+    on();
+    const id = await client();
+    const refreshToken = (await redeem(id, codeOf(await approve(id, { worldIds: [A] })))).body.refresh_token as string;
+    vi.stubEnv("TAVONEL_REMOTE_MCP_WORLD_GRANTS", "");
+    expect(await refresh(id, refreshToken)).toMatchObject({ status: 400, body: { error: "invalid_grant" } });
+    on();
+    mocks.readGrant.mockResolvedValue({ ok: false, code: "WORLD_GRANT_UNAVAILABLE" });
+    expect((await refresh(id, refreshToken)).status).toBe(503);
+    expect(rows).toHaveLength(1);
+  });
+  it("keeps the developer store's mark equal to the one the grant module writes into key names", async () => {
+    const { WORLD_LIMITED_KEY_MARK } = await vi.importActual<typeof import("./developer-store")>("./developer-store");
+    const { WORLD_GRANT_NAME_MARK, worldGrantKeyName } = await import("./remote-mcp-world-grants");
+    expect(WORLD_LIMITED_KEY_MARK).toBe(`${WORLD_GRANT_NAME_MARK} ~`);
+    expect(worldGrantKeyName("Claude", "0123456789ab", "A".repeat(22))).toContain(WORLD_LIMITED_KEY_MARK);
+  });
+});
+
 describe("/api/mcp with a token limited to Worlds", () => {
   beforeEach(() => {
     on();

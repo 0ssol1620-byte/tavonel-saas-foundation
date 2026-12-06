@@ -678,7 +678,7 @@ export const codeIdMarker = (codeId: string) => ` #${codeId}`;
 
 export type BearerCheck =
   | { kind: "anonymous" }
-  | { kind: "principal"; token: string; scopes: readonly DeveloperScope[]; workspaceKey: string; authorizationRevision: number; keyId: string }
+  | { kind: "principal"; token: string; scopes: readonly DeveloperScope[]; workspaceKey: string; authorizationRevision: number; keyId: string; worldLimited: boolean }
   | { kind: "rejected"; description: string };
 
 /**
@@ -701,7 +701,7 @@ export async function checkBearer(authorization: string | null): Promise<BearerC
   if (scopes.some((scope) => !(REMOTE_MCP_SCOPES as readonly string[]).includes(scope))) {
     return { kind: "rejected", description: "The access token holds a scope outside the read-only MCP scopes, and the remote MCP endpoint accepts only those." };
   }
-  return { kind: "principal", token, scopes, workspaceKey: authenticated.principal.workspaceKey, authorizationRevision: authenticated.principal.authorizationRevision, keyId: authenticated.principal.keyId };
+  return { kind: "principal", token, scopes, workspaceKey: authenticated.principal.workspaceKey, authorizationRevision: authenticated.principal.authorizationRevision, keyId: authenticated.principal.keyId, worldLimited: "worldLimited" in authenticated.principal && authenticated.principal.worldLimited === true };
 }
 
 /* ------------------------------------------------------------------- telemetry */
