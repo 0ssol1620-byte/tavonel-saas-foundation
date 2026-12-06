@@ -16,7 +16,7 @@ What this half decides, from the plan the person already reviewed:
     set, later items are held), in smaller_first or folder_order, as CN-04 and LI-1 do.
 
 Every sentence the person is shown comes from SENTENCES, which is lib/connect/consent.ts word for word
-(connect-consent-v3); tests compare each one with that file. Figures come from the server quote, never typed here.
+(connect-consent-v4); tests compare each one with that file. Figures come from the server quote, never typed here.
 Status IMPLEMENTED_NOT_PROVEN. Authored by Claude Sonnet 5.5 under the 2026-11-30 Connect design (CN-24).
 """
 
@@ -28,7 +28,7 @@ from typing import Any
 
 SCHEMA_QUOTE = "tavonel.bridge-quote.v1"
 SCHEMA_APPROVAL = "tavonel.bridge-approval.v1"
-CONSENT_TEXT_VERSION = "connect-consent-v3"  # lib/connect/consent.ts CONNECT_CONSENT_TEXT_VERSION
+CONSENT_TEXT_VERSION = "connect-consent-v4"  # lib/connect/consent.ts CONNECT_CONSENT_TEXT_VERSION
 QUOTE_TTL_SECONDS = 15 * 60  # plan-quote.ts PLAN_QUOTE_TTL_MS
 CLOCK_SKEW_SECONDS = 30  # plan-quote.ts PLAN_QUOTE_CLOCK_SKEW_MS
 APPROVAL_VALID_SECONDS = 60 * 60  # start value, uncalibrated: how long a typed approval may be acted on

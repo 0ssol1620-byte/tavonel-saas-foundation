@@ -1399,7 +1399,7 @@ def _guard_hostile_names(agent: Any) -> None:
 
 # sha256 of quote.py and transfer.py beside this file. This file is the root of trust for them (CN-INT-0 pins this file in
 # channel.json); an edit to either module is not loaded until the pin below is updated, and tests fail until it is.
-MODULE_PINS = {"quote.py": "sha256:3cababf615581646f9005146c2579b50365cacc66449556b1c67ead4271bb5bb", "transfer.py": "sha256:c583d4be4c103e7fe5bf2ea1c98d7b967d973be83c58a15047be6388748f2deb"}
+MODULE_PINS = {"quote.py": "sha256:f841ec67abdae78b0c3d40d697cdcc33a4116deb8d6efce59e8ffbc137b66990", "transfer.py": "sha256:c583d4be4c103e7fe5bf2ea1c98d7b967d973be83c58a15047be6388748f2deb"}
 _LITE: tuple[Any, Any] | None = None
 
 
