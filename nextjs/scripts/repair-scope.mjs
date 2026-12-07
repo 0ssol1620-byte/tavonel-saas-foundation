@@ -3654,6 +3654,15 @@ export const V34_PROGRAM_AFFECTED_OWNERS = Object.freeze({
     browserFiles: Object.freeze([]),
     externalChecks: Object.freeze({}),
   }),
+  // router-arena-receipt (WO-RTR-17): the Foundation consumer of the arena-receipt.v1 benchmark receipt: the pinned schema copy, its sha256 pin
+  // suite, the fixture builder and the gate with its suite. lib/page-router-activation-gate.ts (owned by router-shadow) is its only importer, so
+  // that gate's suite also runs when this module changes (it holds the "no non-test importer" pin and the receipt-bound ladder cases).
+  'router-arena-receipt': Object.freeze({
+    paths: Object.freeze(['lib/arena-receipt-fixtures.ts', 'lib/arena-receipt-gate.test.ts', 'lib/arena-receipt-gate.ts', 'lib/arena-receipt-schema-pin.test.ts', 'lib/contracts/arena-receipt.v1.schema.json']),
+    unitFiles: Object.freeze(['lib/arena-receipt-gate.test.ts', 'lib/arena-receipt-schema-pin.test.ts', 'lib/page-router-activation-gate.test.ts']),
+    browserFiles: Object.freeze([]),
+    externalChecks: Object.freeze({}),
+  }),
 });
 // Owners for paths lanes still in flight add, fixed by their work orders: each its own group, selected only by a change to its own paths,
 // so a suite it names that is absent today can only be selected by the change that adds it.

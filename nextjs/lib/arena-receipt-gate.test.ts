@@ -81,8 +81,8 @@ describe("a tampered or malformed receipt", () => {
     const built = buildArena();
     const arm = { ...built.evidence.arms[0], results: { ...built.evidence.arms[0]?.results, pages_with_output: 199 } };
     expect(code(evaluateArenaReceipt(built.binding, { benchmark: built.evidence.benchmark, arms: [arm, built.evidence.arms[1]] }))).toBe("ARENA_DIGEST_MISMATCH");
-    const benchmark = { ...built.evidence.benchmark, decision: { activation_eligible: true, reasons: ["edited"], adr_required: false } };
-    expect(code(evaluateArenaReceipt({ ...built.binding, benchmarkReceiptDigest: benchmark.receipt_digest as string }, { benchmark, arms: built.evidence.arms })))
+    const benchmark: Doc = { ...built.evidence.benchmark, decision: { activation_eligible: true, reasons: ["edited"], adr_required: false } };
+    expect(code(evaluateArenaReceipt({ ...built.binding, benchmarkReceiptDigest: benchmark.receipt_digest }, { benchmark, arms: built.evidence.arms })))
       .toBe("ARENA_DIGEST_MISMATCH");
     // An arm resealed by someone else no longer matches the digest the benchmark recorded for it.
     const resealed = sealReceipt({ ...built.evidence.arms[0], results: { ...built.evidence.arms[0]?.results, pages_with_output: 199 } });

@@ -8673,6 +8673,8 @@ const V34_OWNER_PINS = Object.freeze([
   ['agent-u37-matrix', 3, '1f8805f3cee8877d', 2, 'f01b1f3aeedd2c5f', [], {}],
   // WO-WS-5: the workspace's World picture (adapter, component, sheet and the one suite that reads them).
   ['workspace-world-picture', 4, '6451582d9235f6c0', 1, '23c7aa5fe8fa1e5f', [], {}],
+  // WO-RTR-17: the arena-receipt.v1 consumer (5 paths; its two suites plus the activation gate's, its only importer).
+  ['router-arena-receipt', 5, 'bebd652c947444d7', 3, 'b21e2235ad35f73d', [], {}],
 ]);
 // Paths another owner keeps that also select a program owner's suite.
 const V34_BOUND_PATHS = { 'v34-retained-shell': [['app/explore/page.tsx', 'public-marketing-surface'], ['components/explore/explore-stage.module.css', 'public-marketing-surface'], ['components/explore/explore-stage.tsx', 'paper-product-route-css']] };
