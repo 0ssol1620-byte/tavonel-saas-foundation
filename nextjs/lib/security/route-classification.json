@@ -862,6 +862,38 @@
       "credential": "bearer:bridge-credential",
       "note": "WO-CN-06. Issues and stores a preliminary quote with every route treated as not yet agreed to. Reserves and charges nothing; approval is the person's, in a session."
     },
+    "app/api/v1/ingest/upload/capability/route.ts": {
+      "type": "A-bearer",
+      "methods": [
+        "POST"
+      ],
+      "credential": "bearer:bridge-credential",
+      "note": "WO-CN-07. One-use upload URL of one item the person approved. A tvnl_brg_ credential on a live grant that may send files, flags on, workspace in the cohort (else 404). Metadata only (plan id, item id, measured size); no capability for an item the approval does not list, a route the person did not agree to, a changed size, a moved price or past the envelope the approval charged; the grant is read again before a URL is signed."
+    },
+    "app/api/v1/ingest/upload/confirm/route.ts": {
+      "type": "A-bearer",
+      "methods": [
+        "POST"
+      ],
+      "credential": "bearer:bridge-credential",
+      "note": "WO-CN-07. Confirms an approved item whose stored object matches the plan (size, type, signature) with the digest the Bridge computed. Same gate as the capability; 404 with the flags off."
+    },
+    "app/api/v1/ingest/upload/release/route.ts": {
+      "type": "A-bearer",
+      "methods": [
+        "POST"
+      ],
+      "credential": "bearer:bridge-credential",
+      "note": "WO-CN-07. Gives back the hold of an approved item whose transfer failed. Never removes a stored object (UPLOAD_ALREADY_STORED); same gate as the capability; 404 with the flags off."
+    },
+    "app/api/v1/ingest/sync/route.ts": {
+      "type": "A-bearer",
+      "methods": [
+        "POST"
+      ],
+      "credential": "bearer:bridge-credential",
+      "note": "WO-CN-07. Read-only check a Bridge makes before sending after a pause or reconnect: grant liveness, what is left of its limit, plan state and whether the price moved. Reserves and charges nothing; 404 with the flags off."
+    },
     "app/api/source-grants/route.ts": {
       "type": "A-bearer",
       "methods": [
@@ -1087,6 +1119,10 @@
       "app/api/v1/ingest/plans/route.ts": "Ingest plan of opaque item ids and counts; holds no name, path or content.",
       "app/api/v1/ingest/plans/[id]/route.ts": "Ingest plan status of opaque item ids and counts; holds no name, path or content.",
       "app/api/v1/ingest/quote/route.ts": "Ingest quote of counts and credits; holds no name, path or content.",
+      "app/api/v1/ingest/upload/capability/route.ts": "Upload URL of an approved item by opaque id; returns no name, path or content.",
+      "app/api/v1/ingest/upload/confirm/route.ts": "Confirmation of an approved item by opaque id; returns no name, path or content.",
+      "app/api/v1/ingest/upload/release/route.ts": "Release of the hold of an approved item by opaque id; returns no name, path or content.",
+      "app/api/v1/ingest/sync/route.ts": "Grant and plan status of counts and states; holds no name, path or content.",
       "app/api/source-grants/route.ts": "The caller's own source grants; no source content.",
       "app/api/source-grants/[id]/route.ts": "The caller's own source grants; no source content.",
       "app/api/internal/source-grants/revoke-all/route.ts": "Signed internal service route; no user principal and no response content for a member.",
