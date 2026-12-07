@@ -164,9 +164,10 @@ export function checkGrantReplay(obs) {
   return v;
 }
 
-/** obs = {mount, read, otherMountRows} */
+/** obs = {mount, read, otherMountRows, reached} (reached: the other workspace's mount waited on this workspace's locked row) */
 export function checkCrossTenant(obs) {
   const v = refusalViolations([obs.mount]);
+  if (obs.reached) v.push({ invariant: "CROSS_TENANT", detail: "another workspace's mount waited on this workspace's entitlement row: it reached a row that is not its own" });
   if (obs.mount.ok || obs.mount.error !== "world_mount_not_found") v.push({ invariant: "CROSS_TENANT", detail: `another workspace's mount answered ${obs.mount.ok ? "ok" : obs.mount.error}` });
   if (!obs.read.ok || obs.read.value?.state !== "none") v.push({ invariant: "CROSS_TENANT", detail: `another workspace's read answered ${obs.read.ok ? obs.read.value?.state : obs.read.error}` });
   if (obs.otherMountRows !== 0) v.push({ invariant: "CROSS_TENANT", detail: `${obs.otherMountRows} mount row(s) appeared in the other workspace` });
@@ -349,13 +350,19 @@ async function scenario(kind, plan, s, ctx, ids) {
   }
   if (kind === "CROSS_TENANT") {
     const e = await seeded(obs, ctx, ids, { mount: true });
-    const revoke = a.run(`begin; ${revokeSql(e.ws, e.id, firstReason)}`);
-    const mount = parseOutcome(await b.run(mountSql(ctx.ws2, e.id)));
-    const read = parseOutcome(await b.run(readSql(ctx.ws2, e.ref)));
-    await revoke;
+    await a.run(`begin; ${revokeSql(e.ws, e.id, firstReason)}`);
+    // The revoke now holds the entitlement in an open transaction. Another workspace's mount must be answered without touching that row;
+    // one that waits on it reached a row that is not its own (a mutant must fail here, not hang the harness).
+    const mountPending = b.run(mountSql(ctx.ws2, e.id));
+    const early = await Promise.race([mountPending, sleep(3000).then(() => null)]);
+    const reached = early === null;
+    let read = null;
+    if (!reached) read = parseOutcome(await b.run(readSql(ctx.ws2, e.ref)));
     failOn("revoke commit", await a.run("commit;"));
+    const mount = parseOutcome(reached ? await mountPending : early);
+    if (reached) read = parseOutcome(await b.run(readSql(ctx.ws2, e.ref)));
     const otherMountRows = Number(failOn("other rows", await obs.run(`select count(*) from public.foundation_world_mounts where workspace_key = ${q(ctx.ws2)} and entitlement_id = ${q(e.id)}::uuid;`)));
-    return { blocked: false, violations: checkCrossTenant({ mount, read, otherMountRows }) };
+    return { blocked: false, violations: checkCrossTenant({ mount, read, otherMountRows, reached }) };
   }
   // TAKEDOWN: one listing held by both workspaces, both mounted.
   const listing = `r${hex(ids, 12)}`;
