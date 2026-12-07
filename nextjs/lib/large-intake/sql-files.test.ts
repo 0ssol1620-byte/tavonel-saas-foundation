@@ -174,7 +174,7 @@ describe("the SQL files of WO-LI-6", () => {
 
   it("states a pgTAP plan equal to the assertions it contains", () => {
     const planned = Number(/select plan\((\d+)\);/.exec(WORKER_PGTAP)![1]);
-    const asserted = (WORKER_PGTAP.match(/^select (ok|is|has_table|pg_temp\.w_like)\(/gm) ?? []).length;
+    const asserted = (WORKER_PGTAP.match(/^select (ok|is|has_table)\(/gm) ?? []).length;
     expect(asserted).toBe(planned);
   });
 
