@@ -21,7 +21,7 @@ class NoNetworkTestCase(unittest.TestCase):
     point here is that a unit test can never reach an object store or the internet by accident."""
 
     def setUp(self) -> None:
-        self.work = tempfile.TemporaryDirectory(prefix="split-test-")
+        self.work = tempfile.TemporaryDirectory(prefix="split-test-", ignore_cleanup_errors=True)  # a killed child can hold its cwd for a moment on Windows
         self.addCleanup(self.work.cleanup)
         self.dir = Path(self.work.name)
         original = socket.socket.connect
