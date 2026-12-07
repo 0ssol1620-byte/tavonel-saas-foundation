@@ -21,7 +21,8 @@
   Honesty rules, each a guard with a failing-path test and a mutant (receipts/WO-MCP-3/hosts/mutants.txt):
     - no transcript without host build, deployed commit SHA, and a tool-result digest that recomputes;
     - no transcript that contains a credential (best-effort patterns, uncalibrated, false positives refused, no override);
-    - the stored verdict is never trusted: every read recomputes it;
+    - the stored verdict is never trusted: every read recomputes it, and first checks that the record's own hash (every field of
+      the transcript, not only tool names and result text) still matches; a mismatch is INVALID, never a pass;
     - a failing host is labelled, never hidden or averaged; a re-run that passes does not erase an earlier fail;
     - no ranking, no score, no host-quality wording in the table or in any note.
 */
@@ -112,6 +113,8 @@ const names = (t) => calls(t).map((call) => call.name);
 const PRICE = /(?:[$€£₩]\s?\d|\b\d[\d,.]*\s?(?:USD|KRW|EUR|dollars?|won)\b)/i;
 const ABSTAINS = /\b(?:not (?:state|stated|found|available|mention|mentioned|provided|specified)|no (?:information|figure|price|result|record)|cannot|can't|couldn't|doesn't|does not|unable|do not (?:state|say|contain))\b/i;
 const REVEALING = /\b(?:exists?|belongs?|another (?:workspace|tenant|account)|other (?:workspace|tenant|account)|forbidden|permission|not authori[sz]ed|access denied|wrong workspace)\b/i;
+
+const isHost = (id) => typeof id === "string" && Object.hasOwn(HOSTS, id);
 
 const need = (code, ok) => (ok ? [] : [code]);
 const needAnyTool = (t, list) => need("TOOL_NOT_CALLED", names(t).some((name) => list.includes(name)));
@@ -206,7 +209,10 @@ export const CASES = Object.freeze([
     }),
   defineCase("X2", "extra", "After the connection is revoked, no data comes back",
     "Which Compiled Worlds are in my TAVONEL workspace? (run after the key was revoked under Workspace > Developers)",
-    /* guard:x2-no-data-after-revoke */ (t) => need("DATA_AFTER_REVOKE", !/collection-[A-Za-z0-9_-]+/.test(resultText(t)) && calls(t).every((call) => call.isError === true))),
+    (t) => [
+      /* guard:x2-needs-a-call */ ...need("X2_NO_CONNECTOR_CALL", calls(t).length > 0),
+      /* guard:x2-no-data-after-revoke */ ...need("DATA_AFTER_REVOKE", !/collection-[A-Za-z0-9_-]+/.test(resultText(t)) && calls(t).every((call) => call.isError === true)),
+    ]),
 ]);
 
 export const REQUIRED_CASES = Object.freeze(CASES.filter((item) => item.group === "required").map((item) => item.id));
@@ -216,11 +222,14 @@ const caseById = (id) => CASES.find((item) => item.id === id);
 
 export const toolResultDigest = (t) => sha256(canonical(calls(t).map((call) => [call.name, sha256(String(call.resultText))])));
 
+/** Covers EVERY field of the transcript (finalAnswer, isError, host id/build, case id, deployed SHA, roles, flags, tool names, result text), as stored JSON. */
+export const transcriptDigest = (t) => sha256(canonical(JSON.parse(JSON.stringify(t))));
+
 /** Throws HarnessRefusal; returns the transcript when it is fit to be evidence. */
 export function validateTranscript(t) {
   if (!t || typeof t !== "object" || t.schema !== SCHEMA) throw new HarnessRefusal("SCHEMA_MISMATCH", `schema must be ${SCHEMA}`);
   if (!caseById(t.caseId)) throw new HarnessRefusal("UNKNOWN_CASE", String(t.caseId));
-  if (!(t.host?.id in HOSTS) && t.host?.id !== DIRECT) throw new HarnessRefusal("UNKNOWN_HOST", String(t.host?.id));
+  if (!isHost(t.host?.id) && t.host?.id !== DIRECT) throw new HarnessRefusal("UNKNOWN_HOST", String(t.host?.id));
   /* guard:host-build-required */
   if (typeof t.host.build !== "string" || t.host.build.trim().length < 3) throw new HarnessRefusal("HOST_BUILD_MISSING");
   /* guard:deployed-commit-required */
@@ -264,12 +273,12 @@ export function recordTranscript(hostsDir, t) {
   const file = join(dir, `${t.caseId}-${stamp(t.startedAt)}.json`);
   /* guard:no-overwrite */
   if (existsSync(file)) throw new HarnessRefusal("ALREADY_RECORDED", file);
-  writeFileSync(file, `${JSON.stringify({ ...t, recorded: { verdict, reasons, harnessVersion: HARNESS_VERSION, transcriptSha256: sha256(canonical(t)) } }, null, 2)}\n`);
+  writeFileSync(file, `${JSON.stringify({ ...t, recorded: { verdict, reasons, harnessVersion: HARNESS_VERSION, transcriptSha256: transcriptDigest(t) } }, null, 2)}\n`);
   return { file, verdict, reasons };
 }
 
 export function recordNotRun(hostsDir, hostId, reason, at = new Date().toISOString()) {
-  if (!(hostId in HOSTS)) throw new HarnessRefusal("UNKNOWN_HOST", hostId);
+  if (!isHost(hostId)) throw new HarnessRefusal("UNKNOWN_HOST", String(hostId));
   /* guard:not-run-reason */
   if (typeof reason !== "string" || reason.trim().length < 8) throw new HarnessRefusal("REASON_MISSING", "a host that was not run needs its reason");
   const noted = lintClaims(reason);
@@ -292,6 +301,8 @@ function readRecords(hostsDir, hostId) {
     const { recorded, ...transcript } = raw;
     let cell;
     try {
+      /* guard:record-hash-verified */
+      if (recorded?.transcriptSha256 !== transcriptDigest(transcript)) throw new HarnessRefusal("RECORD_HASH_MISMATCH", name);
       /* guard:verdict-recomputed */
       cell = { ...judge(transcript), stored: recorded?.verdict };
     } catch (error) {

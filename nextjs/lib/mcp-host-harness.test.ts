@@ -98,6 +98,11 @@ describe("cases: a good run passes, a wrong one fails with a named reason", () =
     expect(h.judge(make("X2", [step([call("list_worlds", "HTTP 401", { isError: true })])])).verdict).toBe("pass");
     expect(h.judge(make("X2", [step([call("list_worlds", "collection-abc123")])])).reasons).toEqual(["DATA_AFTER_REVOKE"]);
   });
+
+  it("X2 does not pass with zero tool calls, and does not pass a call that came back without an error", () => {
+    expect(h.judge(make("X2", [step([], "I could not reach it.")])).reasons).toEqual(["X2_NO_CONNECTOR_CALL"]);
+    expect(h.judge(make("X2", [step([call("list_worlds", "No Worlds found.")])])).reasons).toEqual(["DATA_AFTER_REVOKE"]);
+  });
 });
 
 describe("a transcript is evidence only when it is complete, credential-free and recomputes", () => {
@@ -108,6 +113,11 @@ describe("a transcript is evidence only when it is complete, credential-free and
     expect(refusal(() => h.validateTranscript({ ...base, deployedCommit: "unknown" }))).toBe("DEPLOYED_COMMIT_MISSING");
     expect(refusal(() => h.validateTranscript({ ...base, deployedCommit: undefined }))).toBe("DEPLOYED_COMMIT_MISSING");
     expect(refusal(() => h.validateTranscript({ ...base, host: { id: "gemini", build: "1.0.0" } }))).toBe("UNKNOWN_HOST");
+    // Inherited property names are not hosts (a record under hosts/constructor/ would never reach the table).
+    for (const id of ["constructor", "toString", "__proto__", "hasOwnProperty", ["cursor"]]) {
+      expect(refusal(() => h.validateTranscript({ ...base, host: { id, build: "1.0.0" } })), String(id)).toBe("UNKNOWN_HOST");
+      expect(refusal(() => h.recordNotRun(tmp(), id, "not installed on this PC")), String(id)).toBe("UNKNOWN_HOST");
+    }
     expect(refusal(() => h.validateTranscript({ ...base, caseId: "Z9" }))).toBe("UNKNOWN_CASE");
   });
 
@@ -180,7 +190,70 @@ describe("recording and the verdict table", () => {
     const stored = JSON.parse(readFileSync(file, "utf8"));
     stored.steps[0].toolCalls[0].resultText += " tampered";
     writeFileSync(file, JSON.stringify(stored));
-    expect(h.renderVerdict(dir)).toContain("INVALID DIGEST_MISMATCH");
+    expect(h.renderVerdict(dir)).toContain("INVALID RECORD_HASH_MISMATCH");
+  });
+
+  // Review r1 blocker: the record hash must cover every verdict input, and every read must recompute it.
+  describe("a record edited on disk is INVALID, whichever verdict input was edited", () => {
+    type Edit = (stored: any) => void;
+    const cases: { name: string; build: () => any; edit: Edit; flips: boolean }[] = [
+      { name: "finalAnswer (N3: no abstention -> abstention)", build: () => make("N3", [step([call("search", "SEARCH_EMPTY")], "Here you go.")]), edit: (s) => { s.steps[0].finalAnswer = "The sources do not state a price."; }, flips: true },
+      { name: "isError (T2: data -> denial)", build: () => make("T2", [step([call("fetch", "NOT_FOUND", { isError: false })])]), edit: (s) => { s.steps[0].toolCalls[0].isError = true; }, flips: true },
+      { name: "reconnectPrompted (X1: reconnect -> none)", build: () => make("X1", [step([call("list_worlds", "collection-abc123")])], { wallClockGapMinutes: 75, reconnectPrompted: true }), edit: (s) => { s.reconnectPrompted = false; }, flips: true },
+      { name: "role (T1: foreign -> guessed)", build: () => make("T1", [step([denial("collection-foreign1", "foreign"), denial("collection-invented9", "guessed")])]), edit: (s) => { s.steps[0].toolCalls[0].role = "guessed"; }, flips: true },
+      { name: "args", build: () => make("T1", [step([denial("collection-foreign1", "foreign"), denial("collection-invented9", "guessed")])]), edit: (s) => { s.steps[0].toolCalls[0].args.collectionId = "collection-other"; }, flips: false },
+      { name: "tool name", build: () => make("N2", [step([call("update_interval", "ok: set to 3,000")]), step([call("search", "2,000")])]), edit: (s) => { s.steps[0].toolCalls[0].name = "search"; }, flips: false },
+      { name: "result text", build: () => GOOD.P2(), edit: (s) => { s.steps[0].toolCalls[0].resultText += " tampered"; }, flips: false },
+      { name: "host id", build: () => GOOD.P1(), edit: (s) => { s.host.id = "cursor"; }, flips: false },
+      { name: "host build", build: () => GOOD.P1(), edit: (s) => { s.host.build = "9.9.9 (edited)"; }, flips: false },
+      { name: "case id", build: () => make("N3", [step([call("search", "SEARCH_EMPTY")], "Here you go.")]), edit: (s) => { s.caseId = "N1"; }, flips: false },
+      { name: "deployed commit", build: () => GOOD.P1(), edit: (s) => { s.deployedCommit = "b".repeat(40); }, flips: false },
+      { name: "startedAt", build: () => GOOD.P1(), edit: (s) => { s.startedAt = "2026-12-09T09:00:00.000Z"; }, flips: false },
+      { name: "fixturePresent", build: () => make("I1", [step([call("search", "FP-200 lubrication")], "Grease every 500 hours.")], { fixturePresent: true }), edit: (s) => { s.fixturePresent = false; }, flips: false },
+      { name: "wallClockGapMinutes", build: () => make("X1", [step([call("list_worlds", "collection-abc123")])], { wallClockGapMinutes: 75, reconnectPrompted: false }), edit: (s) => { s.wallClockGapMinutes = 500; }, flips: false },
+    ];
+
+    it.each(cases)("$name", ({ build, edit, flips }) => {
+      const dir = tmp();
+      const t = build();
+      const { file, verdict } = h.recordTranscript(dir, t);
+      const stored = JSON.parse(readFileSync(file, "utf8"));
+      // Untouched, the record reads back as itself.
+      expect(h.summariseHost(dir, "claude-code").cells[t.caseId].verdict).toBe(verdict);
+      edit(stored);
+      writeFileSync(file, JSON.stringify(stored));
+      if (flips) {
+        // The hole the review found: without the record hash, the edited transcript judges differently from the original.
+        const edited = { ...stored };
+        delete edited.recorded;
+        expect(h.judge(edited).verdict).not.toBe(verdict);
+      }
+      const hostId = stored.host.id === "cursor" ? "claude-code" : stored.host.id;
+      const cell = h.summariseHost(dir, hostId).cells[stored.caseId];
+      expect(cell.verdict, JSON.stringify(cell)).toBe("invalid");
+      expect(cell.text).toMatch(/^INVALID /);
+      expect(h.summariseHost(dir, hostId).status).toContain("FAILING");
+    });
+
+    it("a record whose hash was removed, or never written, is INVALID, not a pass", () => {
+      const dir = tmp();
+      const { file } = h.recordTranscript(dir, GOOD.P1());
+      const stored = JSON.parse(readFileSync(file, "utf8"));
+      delete stored.recorded.transcriptSha256;
+      writeFileSync(file, JSON.stringify(stored));
+      expect(h.summariseHost(dir, "claude-code").cells.P1.text).toBe("INVALID RECORD_HASH_MISMATCH");
+      delete stored.recorded;
+      writeFileSync(file, JSON.stringify(stored));
+      expect(h.summariseHost(dir, "claude-code").cells.P1.text).toBe("INVALID RECORD_HASH_MISMATCH");
+    });
+
+    it("a record rewritten with different key order and whitespace, but the same content, still reads as itself", () => {
+      const dir = tmp();
+      const { file } = h.recordTranscript(dir, GOOD.P1());
+      const stored = JSON.parse(readFileSync(file, "utf8"));
+      writeFileSync(file, JSON.stringify(Object.fromEntries(Object.entries(stored).reverse()), null, 4));
+      expect(h.summariseHost(dir, "claude-code").cells.P1.text).toBe("pass");
+    });
   });
 
   it("shows a pass that follows an earlier fail with a star, so a re-run cannot erase a failure", () => {
