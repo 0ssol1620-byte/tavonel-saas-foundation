@@ -110,6 +110,11 @@ Direct competition means overlapping jobs, not total product parity. Unknown = n
 | Zep/Graphiti | Temporal graph, custom types, experimental MCP | Compare temporal/identity behavior and persistent evidence, not just memory |
 | LlamaIndex | Hosted parsing/extraction, local LiteParse, framework | Evaluate as candidate component and benchmark baseline |
 | OpenRouter | Model and provider routing, fallback | Potential provider gateway; differentiate task/region-level accepted knowledge economics |
+| Cognee | Local knowledge graph extraction, embeddings, ontology store and MCP memory engine | Direct local technical benchmark: test ontology negotiation, anchored claims, lifecycle and rights parity |
+| Unstructured | Connector-driven partition, enrichment, chunking, embedding and structured extraction jobs | Evaluate document processing as component or alternative; benchmark region evidence and accepted quality |
+| Databricks | Unity-governed managed MCP for search, SQL, functions and external agents | Enterprise integration partner/competitor; evaluate access boundaries and structured-data support |
+| Snowflake | Cortex structured/unstructured search agents, MCP and marketplace listings | Compare governed publication and consumer entitlements; distinguish portable offline packages from platform-specific listings |
+| AnythingLLM | Desktop local RAG and agents, MCP client integrations | Benchmark setup friction and offline experience; distinguish an MCP client from an independent knowledge service |
 Sources:
 - https://www.palantir.com/docs/foundry/dev-toolchain
 - https://www.palantir.com/docs/foundry/ontology-mcp
@@ -124,7 +129,17 @@ Sources:
 - https://developers.llamaindex.ai/llamaparse/extract/
 - https://openrouter.ai/blog/insights/model-routing/
 - https://blog.modelcontextprotocol.io/posts/2026-07-28/
-Next research gate: Cognee, Unstructured, Databricks, Snowflake, AnythingLLM, enterprise connector vendors, local model runners and document extraction vendors; verify official current docs, license, real paid/free limits, benchmarks and hands-on workflows before ranking. Do not assume a competitor lacks portability, local deployment or security simply because it is not in these sources. Run matched five-user tasks on same licensed corpus: first world, ambiguous ontology, source change, ACL revoke, export/import; document time, cost, evidence and failure. Market entry hypothesis: personal/prosumer + research/developer first, team pilots after security; broad product architecture, evidence-based narrow launch sequencing. Adoption flywheel: trusted first answer → revision → reusable pack → additional agent/team → lawful marketplace. No exclusive vendor dependence.
+Additional official sources:
+- https://github.com/topoteretes/cognee
+- https://github.com/topoteretes/cognee/blob/main/cognee-mcp/README.md
+- https://www.unstructured.io/blog/introducing-extract
+- https://docs.databricks.com/aws/en/agents/agent-framework/agent-tool
+- https://docs.snowflake.com/en/collaboration/provider-listings-ai-ready
+- https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-agents
+- https://docs.anythingllm.com/installation-desktop/overview
+- https://docs.anythingllm.com/mcp-compatibility/desktop
+
+Next research gate: verify licenses, real paid/free limits, benchmarks, hands-on workflows and enterprise connector/local model/document extraction alternatives before ranking. Do not assume a competitor lacks portability, local deployment or security simply because it is not in these sources. Run matched five-user tasks on same licensed corpus: first world, ambiguous ontology, source change, ACL revoke, export/import; document time, cost, evidence and failure. Market entry hypothesis: personal/prosumer + research/developer first, team pilots after security; broad product architecture, evidence-based narrow launch sequencing. Adoption flywheel: trusted first answer → revision → reusable pack → additional agent/team → lawful marketplace. No exclusive vendor dependence.
 
 ## 13. Business model and metrics
 Local personal tier: explore free local setup and paid support/advanced features; Cloud personal/developer subscription plus metered accepted processing; Team per-seat/usage with shared permissions; enterprise negotiated isolation/retention/SSO and support; Exchange take-rate only after legal and economic gates. Existing price hypotheses are not approved launch rates. Unit economics: cost of acquisition, onboarding support time, cost per verified claim/page, gross margin after inference/egress/storage/support, retention, paid conversion, cohort workload and failed-job costs. Quote range and cap before execution; no hidden bill after model escalation. Allow export and cancel; avoid dark patterns. Validate willingness to pay across at least four persona cohorts, not one employer or industry. Define North Star: monthly workspaces that complete verified knowledge action and retrieve evidence on active revision; supporting time to first trusted answer, approved scope coverage, abstention calibration, repeat use, change-to-freshness, revocation lag, retention, support burden. Split synthetic, internal pilot, customer acceptance and production telemetry. Never present demo numbers as live.
