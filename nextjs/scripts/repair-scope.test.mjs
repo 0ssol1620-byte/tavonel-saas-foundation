@@ -8674,6 +8674,8 @@ const V34_OWNER_PINS = Object.freeze([
   ['agent-u37-matrix', 3, '1f8805f3cee8877d', 2, 'f01b1f3aeedd2c5f', [], {}],
   // WO-WS-5: the workspace's World picture (adapter, component, sheet and the one suite that reads them).
   ['workspace-world-picture', 4, '6451582d9235f6c0', 1, '23c7aa5fe8fa1e5f', [], {}],
+  // WO-MCP-3C: the real-host proof harness and its suite (a new owner; 2 paths, 1 suite, digests derived from the two exact lists).
+  ['mcp-host-proof', 2, 'f37c38c91c426a84', 1, '4e4b1e99aad35a25', [], {}],
 ]);
 // Paths another owner keeps that also select a program owner's suite.
 const V34_BOUND_PATHS = { 'v34-retained-shell': [['app/explore/page.tsx', 'public-marketing-surface'], ['components/explore/explore-stage.module.css', 'public-marketing-surface'], ['components/explore/explore-stage.tsx', 'paper-product-route-css']] };

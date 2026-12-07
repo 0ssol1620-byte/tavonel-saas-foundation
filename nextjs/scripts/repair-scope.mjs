@@ -3666,6 +3666,14 @@ export const V34_PROGRAM_AFFECTED_OWNERS = Object.freeze({
     browserFiles: Object.freeze([]),
     externalChecks: Object.freeze({}),
   }),
+  // mcp-host-proof (WO-MCP-3C): the real-host proof harness (recording, judging, verdict table, direct-http probe) and the one suite that drives
+  // it with an in-process server. The suite also runs against mutated copies of the script (MCP_HOST_HARNESS_UNDER_TEST) for the mutant proof.
+  'mcp-host-proof': Object.freeze({
+    paths: Object.freeze(['lib/mcp-host-harness.test.ts', 'scripts/mcp-host-harness.mjs']),
+    unitFiles: Object.freeze(['lib/mcp-host-harness.test.ts']),
+    browserFiles: Object.freeze([]),
+    externalChecks: Object.freeze({}),
+  }),
 });
 // Owners for paths lanes still in flight add, fixed by their work orders: each its own group, selected only by a change to its own paths,
 // so a suite it names that is absent today can only be selected by the change that adds it.
