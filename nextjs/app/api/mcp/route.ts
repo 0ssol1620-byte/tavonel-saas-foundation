@@ -34,7 +34,8 @@ import { createResourcesHandler, isResourceMethod, remoteMcpResourceScope, withR
 import { parseRetryAfter, withToolFailureMeta } from "@/lib/remote-mcp-errors";
 import { checkAuthenticatedLimit } from "@/lib/remote-mcp-limits";
 import { persistRemoteMcpAudit } from "@/lib/remote-mcp-audit-store";
-import { guardWorldDispatch, readWorldGrant, remoteMcpWorldGrantsEnabled } from "@/lib/remote-mcp-world-grants";
+import { guardWorldDispatch, readWorldGrant, remoteMcpWorldGrantsEnabled, worldGrantGateScopes } from "@/lib/remote-mcp-world-grants";
+import { collectionSourceGroups } from "@/lib/member-source-scope";
 import { recordMcpToolCall } from "@/lib/operations-alert-triggers";
 import { recordFirstMcpAnswerTiming } from "@/lib/operations-e2e-timing";
 import { withinRemoteMcpDispatch } from "@/lib/remote-mcp-dispatch";
@@ -238,7 +239,9 @@ async function answer(request: Request, seen: Seen) {
     if (bearer.kind === "anonymous") return rpcError(401, id, -32001, "AUTH_REQUIRED", { "WWW-Authenticate": bearerChallenge(origin) });
     const name = typeof rpcParams?.name === "string" ? rpcParams.name : undefined;
     const scope = name === undefined ? undefined : remoteMcpToolScope(name, canonical, stage2, stage3);
-    if (scope && !bearer.scopes.includes(scope)) {
+    // WO-E2E-10: a key limited to Worlds (flag on) is let through to the grant's dispatcher for list_sources when it holds worlds:read; the dispatcher answers from the Worlds' sources.
+    const heldScopes = bearer.kind === "principal" && bearer.worldLimited && remoteMcpWorldGrantsEnabled() ? worldGrantGateScopes(bearer.scopes) : bearer.scopes;
+    if (scope && !heldScopes.includes(scope)) {
       return rpcError(403, id, -32001, "API_SCOPE_REQUIRED", {
         "WWW-Authenticate": bearerChallenge(origin, { error: "insufficient_scope", description: `This tool needs ${scope}.`, scope }),
       });
@@ -278,7 +281,7 @@ async function answer(request: Request, seen: Seen) {
     }
     // A key that says it was limited must have a row; "none" for it is as wrong as "missing".
     if (grant.state === "none" && bearer.worldLimited) return rpcError(403, id, -32001, "ACCESS_DENIED");
-    if (grant.state === "active") reach = guardWorldDispatch(grant.grant.worldIds, dispatch);
+    if (grant.state === "active") reach = guardWorldDispatch(grant.grant.worldIds, dispatch, { workspaceKey: bearer.workspaceKey, groups: collectionSourceGroups });
   }
 
   // W1-A3 telemetry runs after the response, so the alert webhook and the timing reads never sit in
@@ -327,7 +330,7 @@ async function answer(request: Request, seen: Seen) {
       later(() => recordFirstMcpAnswerTiming(workspaceKey, world));
     }
   }
-  if (method === "tools/list" && bearer.kind === "principal") answered = listedFor(answered, bearer.scopes, canonical, stage2, stage3);
+  if (method === "tools/list" && bearer.kind === "principal") answered = listedFor(answered, bearer.worldLimited && remoteMcpWorldGrantsEnabled() ? worldGrantGateScopes(bearer.scopes) : bearer.scopes, canonical, stage2, stage3);
   let payload = withErrorCode(constantToolErrors(method === "initialize" ? negotiated(answered, rpcParams) : answered));
   if (method === "initialize" && remoteMcpResourcesEnabled()) payload = withResourcesCapability(payload);
   const headers: Record<string, string> = { ...NO_STORE };

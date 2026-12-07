@@ -19,8 +19,10 @@ vi.mock("./world-store", () => ({ listFoundationActiveWorlds: mocks.worlds }));
 import {
   ABSENT_WORLD_ID, WORLD_GRANT_MAX_DAYS, WORLD_GRANT_NAME_MARK, WORLD_SCAN_PAGES,
   checkActiveWorlds, createWorldGrant, guardWorldDispatch, listWorldChoices, parseWorldIds, readWorldGrant, remoteMcpWorldGrantsEnabled,
-  worldGrantKeyName, worldGrantPurposes, worldGrantRetention, worldGrantScopes,
+  worldGrantGateScopes, worldGrantKeyName, worldGrantPurposes, worldGrantRetention, worldGrantScopes,
 } from "./remote-mcp-world-grants";
+import type { GrantedSources } from "./remote-mcp-world-grants";
+import { insideWorldSourceListing } from "./remote-mcp-dispatch";
 
 const id = (digit: string) => `collection-${digit.repeat(32)}`;
 const A = id("a"), B = id("b"), C = id("c"), D = id("d");
@@ -298,6 +300,156 @@ describe("the dispatcher of a token limited to Worlds", () => {
       if (named !== undefined) expect([A, C, ABSENT_WORLD_ID]).toContain(named);
     }
     expect(seen.some((entry) => entry.path.includes(ABSENT_WORLD_ID))).toBe(true);
+  });
+});
+
+/* ----------------------------------------------- WO-E2E-10: the source list */
+
+const doc = (n: number) => `0000000${n}-0000-4000-8000-00000000000${n}`;
+const [D1, D2, D3, D4, D5] = [1, 2, 3, 4, 5].map(doc) as [string, string, string, string, string];
+const row = (documentId: string) => ({ documentId, versionKey: `v-${documentId.slice(7, 8)}`, processingState: "ready" });
+/** World A holds D1, B holds D2 and D3 (two carriers), C holds D4; D5 is in no World. Case differs on purpose in C. */
+const HELD: Record<string, string[][] | null> = { [A]: [[D1]], [B]: [[D2], [D3]], [C]: [[D4.toUpperCase()]], [D]: null };
+const groups = vi.fn<GrantedSources["groups"]>(async (_workspace, worldId) => HELD[worldId] ?? null);
+
+/** The source list route as the workspace has it: five sources, a partial naming three, and a field the allowlist must not carry over. */
+function sourceRoute(extra: Record<string, unknown> = {}) {
+  const inside: boolean[] = [];
+  const send = vi.fn(async (_url: string, _init: RequestInit) => {
+    inside.push(insideWorldSourceListing());
+    return Response.json({ code: "OK", workspaceId: WS, documents: [D1, D2, D3, D4, D5].map(row), total: 5, partial: { documentIds: [D1, D4, D5], truncated: false }, ...extra });
+  });
+  return { send, inside };
+}
+const listWith = (granted: string[], send: (url: string, init: RequestInit) => Promise<Response>, resolver: GrantedSources["groups"] = groups) =>
+  guardWorldDispatch(granted, send, { workspaceKey: WS, groups: resolver })(...get("/api/v1/documents"));
+
+describe("the source list of a token limited to Worlds", () => {
+  beforeEach(() => groups.mockClear());
+
+  it("is the route's own list cut to the sources of the granted Worlds, read inside the grant's source-list context only", async () => {
+    const { send, inside } = sourceRoute();
+    const answer = await listWith([B], send);
+    expect(answer.status).toBe(200);
+    const body = await answer.json() as { code: string; workspaceId: string; documents: Array<{ documentId: string }>; partial?: unknown };
+    expect(body.documents.map((entry) => entry.documentId)).toEqual([D2, D3]);
+    expect(body.code).toBe("OK");
+    expect(body.workspaceId).toBe(WS);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(inside).toEqual([true]);
+    // The context ends with the call.
+    expect(insideWorldSourceListing()).toBe(false);
+  });
+
+  it("answers a source of another World as it answers an id nobody has: absent, with no count, total or foreign id anywhere", async () => {
+    const { send } = sourceRoute();
+    const text = await (await listWith([A], send)).text();
+    for (const foreign of [D2, D3, D4, D5, D4.toUpperCase()]) expect(text).not.toContain(foreign);
+    expect(text).not.toContain("total");
+    expect(text).not.toContain("\"5\"");
+    // A route that never had D4 and D5 gives the same bytes: the answer does not say they exist.
+    const lean = vi.fn(async () => Response.json({ code: "OK", workspaceId: WS, documents: [row(D1)], partial: { documentIds: [D1], truncated: false } }));
+    expect(await (await listWith([A], lean)).text()).toBe(await (await listWith([A], send)).text());
+  });
+
+  it("matches ids case-insensitively, and unions every granted World's carriers", async () => {
+    const { send } = sourceRoute();
+    const body = await (await listWith([A, C, B], send)).json() as { documents: Array<{ documentId: string }> };
+    expect(body.documents.map((entry) => entry.documentId)).toEqual([D1, D2, D3, D4]);
+  });
+
+  it("keeps only granted ids in partial, drops it when none remain, and keeps the truncation flag so a short list is not passed off as whole", async () => {
+    const { send } = sourceRoute();
+    expect((await (await listWith([A], send)).json() as { partial: unknown }).partial).toEqual({ documentIds: [D1], truncated: false });
+    expect((await (await listWith([B], send)).json() as { partial?: unknown }).partial).toBeUndefined();
+    const truncated = sourceRoute({ partial: { documentIds: [D5], truncated: true } });
+    expect((await (await listWith([B], truncated.send)).json() as { partial: unknown }).partial).toEqual({ documentIds: [], truncated: true });
+  });
+
+  it("lists nothing for a World with no readable package, and nothing for a grant whose Worlds hold no source", async () => {
+    const { send } = sourceRoute();
+    const body = await (await listWith([D], send)).json() as { documents: unknown[] };
+    expect(body.documents).toEqual([]);
+  });
+
+  it("refuses, and never reaches the route, when a World's sources cannot be read (store down, or a throw)", async () => {
+    const { send } = sourceRoute();
+    for (const resolver of [async () => "unavailable" as const, async (): Promise<never> => { throw new Error("boom"); }]) {
+      const refused = await listWith([A, B], send, resolver);
+      expect(refused.status).toBe(503);
+      expect(await refused.json()).toEqual({ code: "WORLD_GRANT_UNAVAILABLE" });
+    }
+    // One World unreadable among readable ones is still a refusal: never a short list.
+    const mixed = await listWith([A, B], send, async (_w, worldId) => (worldId === B ? "unavailable" as const : HELD[worldId] ?? null));
+    expect(mixed.status).toBe(503);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("hands the route's own refusals through, and refuses an answer that is not a source list", async () => {
+    const down = vi.fn(async () => Response.json({ code: "SIGNER_NOT_CONFIGURED" }, { status: 503 }));
+    const refused = await listWith([A], down);
+    expect([refused.status, await refused.json()]).toEqual([503, { code: "SIGNER_NOT_CONFIGURED" }]);
+    for (const odd of [Response.json({ code: "OK" }), Response.json({ code: "OK", documents: "x" }), Response.json({ documents: [] }), new Response("not json")]) {
+      const answer = await listWith([A], vi.fn(async () => odd.clone()));
+      expect(answer.status).toBe(503);
+      expect(await answer.json()).toEqual({ code: "WORLD_GRANT_UNAVAILABLE" });
+    }
+  });
+
+  it("reads the Worlds' sources on every call and caches nothing", async () => {
+    const { send } = sourceRoute();
+    await listWith([A], send);
+    await listWith([A], send);
+    expect(groups).toHaveBeenCalledTimes(2);
+    expect(groups).toHaveBeenCalledWith(WS, A);
+  });
+
+  it("is today's refusal when no source reader is given: the guard alone never lists sources", async () => {
+    const { send } = sourceRoute();
+    const refused = await guardWorldDispatch([A], send)(...get("/api/v1/documents"));
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toEqual({ code: "ACCESS_DENIED" });
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("still sends every other path as before, source reader or not", async () => {
+    const { send, seen } = routes();
+    const guard = guardWorldDispatch([A], send, { workspaceKey: WS, groups });
+    await guard(...get(`/api/v1/world/${C}`));
+    expect(seen[0]!.path).toContain(ABSENT_WORLD_ID);
+    const job = await guard(...get("/api/compile-jobs/job-1"));
+    expect(job.status).toBe(403);
+    // A write method on the source path is not a list.
+    const post = await guard(`${ORIGIN}/api/v1/documents`, { method: "POST" });
+    expect(post.status).toBe(403);
+    expect(groups).not.toHaveBeenCalled();
+  });
+
+  it("never lists a source outside the granted Worlds: 500 random grants against the same workspace", async () => {
+    const { send } = sourceRoute();
+    let seed = 20261207;
+    const next = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32; };
+    for (let n = 0; n < 500; n++) {
+      const granted = [A, B, C, D].filter(() => next() < 0.5);
+      if (granted.length === 0) continue;
+      const allowed = new Set(granted.flatMap((worldId) => (HELD[worldId] ?? []).flat().map((documentId) => documentId.toLowerCase())));
+      const body = await (await listWith(granted, send)).json() as { documents: Array<{ documentId: string }>; partial?: { documentIds: string[] } };
+      for (const entry of body.documents) expect(allowed.has(entry.documentId.toLowerCase())).toBe(true);
+      for (const documentId of body.partial?.documentIds ?? []) expect(allowed.has(documentId.toLowerCase())).toBe(true);
+      expect(body.documents.length).toBe([D1, D2, D3, D4, D5].filter((documentId) => allowed.has(documentId)).length);
+    }
+  });
+});
+
+describe("the gate scopes of a key limited to Worlds", () => {
+  it("adds documents:read to what the tool gate reads only for a key that holds worlds:read and not documents:read, and changes nothing else", () => {
+    const scopes = ["ask:read", "worlds:read"] as const;
+    expect(worldGrantGateScopes(scopes)).toEqual(["ask:read", "worlds:read", "documents:read"]);
+    expect(scopes).toEqual(["ask:read", "worlds:read"]);
+    expect(worldGrantGateScopes(["ask:read", "collections:read"])).toEqual(["ask:read", "collections:read"]);
+    expect(worldGrantGateScopes([])).toEqual([]);
+    const both = ["documents:read", "worlds:read"] as const;
+    expect(worldGrantGateScopes(both)).toBe(both);
   });
 });
 
