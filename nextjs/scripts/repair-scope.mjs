@@ -3791,6 +3791,10 @@ export const AFFECTED_GROUPS = Object.freeze([
   // Sample analytics admission: the four exact paths above select the two direct suites only; no browser, database, worker or build lane.
   affectedGroup('sample-analytics-admission', new RegExp(`^nextjs/(?:${exactPathAlternation(SAMPLE_ANALYTICS_AFFECTED_PATHS)})$`),
     { unitFiles: SAMPLE_ANALYTICS_AFFECTED_UNIT_FILES }),
+  // WO-CATL-2 (free first-party catalog registry): the registry module, the release builder script and the suites that hold them. Pure
+  // library and offline script: no route, browser, database, worker or build lane. Rights and signing code, so never nativeReuse.
+  affectedGroup('catalog-registry', /^nextjs\/(?:lib\/(?:catalog-listings|catalog-release-script)\.test\.ts|lib\/catalog-listings\.ts|scripts\/build-catalog-release\.mjs)$/,
+    { unitFiles: ['lib/catalog-listings.test.ts', 'lib/catalog-release-script.test.ts'] }),
   // Consumer verification: the four exact paths above select the one direct suite only; no browser, database, worker or build lane.
   affectedGroup('consumer-verification', new RegExp(`^nextjs/(?:${exactPathAlternation(CONSUMER_VERIFICATION_AFFECTED_PATHS)})$`),
     { unitFiles: CONSUMER_VERIFICATION_AFFECTED_UNIT_FILES }),
