@@ -335,6 +335,30 @@ describe("the Arena receipt (WO-RTR-17): every candidate policy needs one, and t
     expect(await decide(falseContract.contract, falseContract.expected, { arenaEvidence: claimFalse.evidence })).toMatchObject({ active: true });
   });
 
+  it("an Arena receipt whose created_at is not a real instant is refused by name, never waved through the ladder check", async () => {
+    for (const created of ["2026-99-99T99:99:99Z", "2026-02-30T10:00:00Z"]) {
+      const bad = buildArena({ benchmark: (d) => { d.created_at = created; } });
+      const badContract = withArena(bad);
+      expect(await decide(badContract.contract, badContract.expected, { arenaEvidence: bad.evidence }), created).toMatchObject({ active: false, reason: "ARENA_TIMESTAMP_INVALID" });
+    }
+  });
+
+  it("the summary receipts' instants are strict too: a date-only or impossible date is a missing receipt, not a parsed one", async () => {
+    for (const completedAt of ["2026-11-28", "2026-02-30T00:00:00.000Z", "Nov 28 2026"]) {
+      const benchmark = sealed({ benchmark: { ...payload().benchmark, completedAt } });
+      expect(await decide(benchmark.contract, benchmark.expected), completedAt).toMatchObject({ active: false, reason: "BENCHMARK_RECEIPT_MISSING" });
+      const canary = sealed({ canary: { ...payload().canary, completedAt } });
+      expect(await decide(canary.contract, canary.expected), completedAt).toMatchObject({ active: false, reason: "CANARY_RECEIPT_MISSING" });
+    }
+  });
+
+  it("a candidate attempted on fewer pages than the incumbent is refused end to end", async () => {
+    const tiny = buildArena({ candidate: (d) => { d.results.pages_attempted = 1; d.results.pages_with_output = 1;
+      d.results.failures = { operational: { count: 0, reasons: {} }, semantic: { count: 0, reasons: {} } }; } });
+    const tinyContract = withArena(tiny);
+    expect(await decide(tinyContract.contract, tinyContract.expected, { arenaEvidence: tiny.evidence })).toMatchObject({ active: false, reason: "ARENA_DENOMINATOR_MISMATCH" });
+  });
+
   it("the summary receipt must be this receipt's: id, digest, run id and every pin field", async () => {
     const bench = payload().benchmark;
     const cases: [string, Partial<typeof bench>][] = [

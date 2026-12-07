@@ -62,13 +62,14 @@ export function armBody(role: "candidate" | "incumbent"): Doc {
     results: {
       pages_attempted: 200,
       pages_with_output: 195,
-      // candidate: 20 semantic of 200 pages (10%), false accept 10 of 900 accepted; incumbent: 30 of 200 (15%), 20 of 950.
+      // Both arms attempted all 200 pages. candidate: 20 semantic of 200 pages (10%), 5 operational (2.5%), false accept 10 of 950 accepted,
+      // 940 of 1000 fields accepted exact; incumbent: 30 semantic of 200 (15%), 5 operational (2.5%), 20 of 950, 930 of 1000.
       trusted: candidate
-        ? { fields_total: 1000, accepted_total: 900, accepted_exact: 890, false_accept: 10, held: 50, pages_trusted: 150 }
+        ? { fields_total: 1000, accepted_total: 950, accepted_exact: 940, false_accept: 10, held: 30, pages_trusted: 150 }
         : { fields_total: 1000, accepted_total: 950, accepted_exact: 930, false_accept: 20, held: 20, pages_trusted: 140 },
       failures: candidate
         ? { operational: { count: 5, reasons: { http_5xx: 5 } }, semantic: { count: 20, reasons: { refused: 12, empty_output: 8 } } }
-        : { operational: { count: 0, reasons: {} }, semantic: { count: 30, reasons: { wrong_output: 30 } } },
+        : { operational: { count: 5, reasons: { timeout: 5 } }, semantic: { count: 30, reasons: { wrong_output: 30 } } },
       cost: candidate
         ? { usd_billed: null, usd_derived: 9, usd_per_trusted_page: 0.06, denominator: "pages_trusted", basis: "derived_lower_bound" }
         : { usd_billed: null, usd_derived: 0, usd_per_trusted_page: 0, denominator: "pages_trusted", basis: "derived_lower_bound" },

@@ -24,7 +24,7 @@ describe("a sound receipt", () => {
     if (!verdict.ok) return;
     expect(verdict.candidate.semanticFailure).toEqual({ numerator: 20, denominator: 200, rate: 0.1 });
     expect(verdict.incumbent.semanticFailure).toEqual({ numerator: 30, denominator: 200, rate: 0.15 });
-    expect(verdict.candidate.falseAccept).toEqual({ numerator: 10, denominator: 900, rate: 10 / 900 });
+    expect(verdict.candidate.falseAccept).toEqual({ numerator: 10, denominator: 950, rate: 10 / 950 });
     // Operational failures are their own rate; they never enter the semantic one.
     expect(verdict.candidate.operationalFailure).toEqual({ numerator: 5, denominator: 200, rate: 0.025 });
     expect(verdict.candidatePin).toEqual({ modelId: "vendor/model-x", modelRevision: "2026-11-01", inputMode: "page_image_png",
@@ -36,7 +36,7 @@ describe("a sound receipt", () => {
     expect(code(refusal(equal))).toBe("OK");
     const worse = buildArena({ candidate: (d) => { d.results.failures.semantic = { count: 31, reasons: { wrong_output: 31 } }; } });
     expectRefusal(worse, "ARENA_CANDIDATE_WORSE");
-    const falseAccept = buildArena({ candidate: (d) => { d.results.trusted = { ...d.results.trusted, accepted_exact: 870, false_accept: 30 }; } });
+    const falseAccept = buildArena({ candidate: (d) => { d.results.trusted = { ...d.results.trusted, accepted_exact: 920, false_accept: 30 }; } });
     expectRefusal(falseAccept, "ARENA_CANDIDATE_WORSE");
     // Compared on counts: 1 of 20 (5%) is worse than 20 of 950 (about 2.1%) even though 1 < 20.
     const smallDenominator = buildArena({ candidate: (d) => { d.results.trusted = { ...d.results.trusted, accepted_total: 20, accepted_exact: 19, false_accept: 1, held: 0 }; } });
@@ -132,6 +132,52 @@ describe("one benchmark, one condition, frozen first", () => {
     expectRefusal(buildArena({ candidate: (d) => { d.run_status = "REPLAY_OF_FROZEN"; d.legacy_unpinned = []; } }), "ARENA_REPLAY_ARM");
     expectRefusal(buildArena({ candidate: (d) => { d.candidate.provider_kind = "subscription"; d.conditions.price_snapshot.basis = "unpriced_subscription";
       d.results.cost.usd_per_trusted_page = null; } }), "ARENA_MIXED_TRANSPORT");
+  });
+});
+
+describe("a timestamp must be a real calendar instant (an unparseable one is a refusal, never a skipped comparison)", () => {
+  it("refuses a created_at, frozen_at or captured_at that passes the schema pattern but is not a date-time", () => {
+    const bad = ["2026-99-99T99:99:99Z", "2026-02-30T10:00:00Z", "2026-11-26T24:00:00Z", "2026-11-26T00:60:00Z", "2026-13-01T00:00:00Z"];
+    for (const value of bad) {
+      expectRefusal(buildArena({ benchmark: (d) => { d.created_at = value; } }), "ARENA_TIMESTAMP_INVALID");
+      expectRefusal(buildArena({ benchmark: (d) => { d.preregistration.frozen_at = value; } }), "ARENA_TIMESTAMP_INVALID");
+      expectRefusal(buildArena({ candidate: (d) => { d.created_at = value; } }), "ARENA_TIMESTAMP_INVALID");
+      expectRefusal(buildArena({ incumbent: (d) => { d.created_at = value; } }), "ARENA_TIMESTAMP_INVALID");
+      expectRefusal(buildArena({ incumbent: (d) => { d.conditions.price_snapshot.captured_at = value; } }), "ARENA_TIMESTAMP_INVALID");
+    }
+    // Passing twins: a real instant, with and without a fraction, is accepted.
+    expect(code(refusal(buildArena({ benchmark: (d) => { d.created_at = "2026-11-26T00:00:00.123Z"; } })))).toBe("OK");
+    expect(code(refusal(buildArena({ benchmark: (d) => { d.created_at = "2024-02-29T23:59:59Z"; } })))).toBe("OK");
+  });
+});
+
+describe("the two arms are compared over the SAME pages (equal denominators); operational and coverage are never merged into semantic", () => {
+  it("refuses an arm that attempted fewer pages than the corpus has, whatever its (tiny) failure rate", () => {
+    const tiny = (d: Doc) => { d.results.pages_attempted = 1; d.results.pages_with_output = 1;
+      d.results.failures = { operational: { count: 0, reasons: {} }, semantic: { count: 0, reasons: {} } }; };
+    expectRefusal(buildArena({ candidate: tiny }), "ARENA_DENOMINATOR_MISMATCH");
+    expectRefusal(buildArena({ incumbent: (d) => { d.results.pages_attempted = 100; d.results.pages_with_output = 95;
+      d.results.failures = { operational: { count: 2, reasons: { timeout: 2 } }, semantic: { count: 15, reasons: { wrong_output: 15 } } }; } }), "ARENA_DENOMINATOR_MISMATCH");
+  });
+
+  it("refuses arms that disagree on the size of the corpus they say they measured", () => {
+    expectRefusal(buildArena({ candidate: (d) => { d.corpus.n_pages = 100; d.results.pages_attempted = 100; d.results.pages_with_output = 95;
+      d.results.failures = { operational: { count: 2, reasons: { http_5xx: 2 } }, semantic: { count: 10, reasons: { refused: 10 } } }; } }), "ARENA_DENOMINATOR_MISMATCH");
+    expectRefusal(buildArena({ candidate: (d) => { d.corpus.n_fields = 2000; d.results.trusted.fields_total = 2000; } }), "ARENA_DENOMINATOR_MISMATCH");
+  });
+
+  it("refuses a candidate whose operational failure rate is above the incumbent's, even with a better semantic rate", () => {
+    expectRefusal(buildArena({ candidate: (d) => { d.results.failures.operational = { count: 190, reasons: { http_5xx: 190 } }; } }), "ARENA_OPERATIONAL_WORSE");
+    expectRefusal(buildArena({ candidate: (d) => { d.results.failures.operational = { count: 6, reasons: { http_5xx: 6 } }; } }), "ARENA_OPERATIONAL_WORSE");
+    expect(code(refusal(buildArena({ candidate: (d) => { d.results.failures.operational = { count: 4, reasons: { http_5xx: 4 } }; } })))).toBe("OK");
+  });
+
+  it("refuses a candidate that covers fewer fields exactly than the incumbent, even with fewer false accepts", () => {
+    const narrow = (d: Doc) => { d.results.trusted = { ...d.results.trusted, accepted_total: 900, accepted_exact: 900, false_accept: 0, held: 50 }; };
+    expectRefusal(buildArena({ candidate: narrow }), "ARENA_COVERAGE_WORSE");
+    // Equal coverage (930 of 1000, as the incumbent) is not worse: zero margin on point estimates.
+    const equal = (d: Doc) => { d.results.trusted = { ...d.results.trusted, accepted_total: 930, accepted_exact: 930, false_accept: 0, held: 70 }; };
+    expect(code(refusal(buildArena({ candidate: equal })))).toBe("OK");
   });
 });
 

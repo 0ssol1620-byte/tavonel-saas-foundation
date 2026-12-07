@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import { evaluateArenaReceipt, type ArenaRefusal } from "./arena-receipt-gate";
+import { evaluateArenaReceipt, strictInstant, type ArenaRefusal } from "./arena-receipt-gate";
 import { CANDIDATE_POLICIES } from "./router-candidate-policies";
 
 /*
@@ -129,7 +129,8 @@ export const envSignals = (env: Env = process.env): PageRouterSignalReader => ()
 });
 
 const isObj = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
-const instant = (value: unknown): value is string => typeof value === "string" && Number.isFinite(Date.parse(value));
+// Strict (a real UTC calendar instant): Date.parse is lenient, and a NaN would make an ordering comparison silently false.
+const instant = (value: unknown): value is string => strictInstant(value) !== null;
 const idText = (value: unknown): value is string => typeof value === "string" && ID.test(value);
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 
@@ -220,7 +221,10 @@ export function evaluatePageRouterContract(value: unknown, expected: { contractS
       || benchmark.arenaRunId !== arena.benchmarkId || Object.entries(arena.candidatePin).some(([key, pinned]) => pin[key] !== pinned)) {
     return refused("ARENA_BINDING_MISMATCH", value);
   }
-  if (Date.parse(arena.createdAt) > Date.parse(canary.completedAt)) return refused("LADDER_ORDER_INVALID", value);
+  // Written so that an unreadable instant fails (NaN <= x is false): the order must be PROVEN, not merely not contradicted.
+  const arenaAt = strictInstant(arena.createdAt);
+  const canaryAt = strictInstant(canary.completedAt);
+  if (arenaAt === null || canaryAt === null || !(arenaAt <= canaryAt)) return refused("LADDER_ORDER_INVALID", value);
   return { active: true, reason: "ACTIVE", activationId: value.activationId, policyId: value.policyId };
 }
 

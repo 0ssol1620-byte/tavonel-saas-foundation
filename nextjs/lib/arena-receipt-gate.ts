@@ -17,7 +17,9 @@ import rawSchema from "./contracts/arena-receipt.v1.schema.json";
       (reasons must add up to each bucket's own count; a merged or extra bucket does not satisfy the schema);
     - the arms must come from ONE benchmark (same benchmark_id, same condition tuple, frozen before they ran), cover exactly the
       one stratum the contract names (a pooled arm has no per-stratum rate), and the candidate may not be worse than the incumbent on
-      the semantic-failure rate or the false-accept rate.
+      the semantic-failure rate or the false-accept rate, nor have a higher operational-failure rate, nor cover fewer fields exactly. All of
+  these compare counts over the SAME denominators (both arms attempted every page of one corpus); each has its own refusal code and none
+  offsets another.
   UNCALIBRATED: the "not worse" comparison is the ladder's rule ("a benchmark says the new path is not worse", CLAUDE.md) with a
   margin of exactly zero on point estimates. No margin, interval or threshold here is calibrated; the preregistered H1-H5 margins
   (RTR-11b) are not read, and nothing here lets a receipt authorise anything the rollback bound and the canary do not also allow.
@@ -37,6 +39,7 @@ export type ArenaRefusal =
   | "ARENA_ARM_NOT_IN_BENCHMARK"
   | "ARENA_CROSS_BENCHMARK"
   | "ARENA_NOT_SAME_CONDITION"
+  | "ARENA_TIMESTAMP_INVALID"
   | "ARENA_NOT_FROZEN_BEFORE_RUN"
   | "ARENA_REPLAY_ARM"
   | "ARENA_MIXED_TRANSPORT"
@@ -48,7 +51,10 @@ export type ArenaRefusal =
   | "ARENA_NOT_ELIGIBLE"
   | "ARENA_CLAIM_UNSUPPORTED"
   | "ARENA_RATE_UNDEFINED"
-  | "ARENA_CANDIDATE_WORSE";
+  | "ARENA_DENOMINATOR_MISMATCH"
+  | "ARENA_CANDIDATE_WORSE"
+  | "ARENA_OPERATIONAL_WORSE"
+  | "ARENA_COVERAGE_WORSE";
 
 /** What the contract names: ONE benchmark receipt (by id and digest), ONE candidate arm, ONE incumbent arm and ONE stratum. */
 export type ArenaBinding = {
@@ -191,7 +197,7 @@ type Arm = {
   candidate: { provider_kind: string; model_id: string; revision: string; api_version?: string | null;
     runtime: { image_digest: string | null }; licences: Record<string, { verdict: string }> };
   conditions: { input_mode: string; render?: { spec_sha256?: string }; prompt: { sha256: string }; schema: { sha256: string };
-    normaliser: { sha256: string }; evaluator: { sha256: string }; price_snapshot: { sha256: string; basis: string } };
+    normaliser: { sha256: string }; evaluator: { sha256: string }; price_snapshot: { sha256: string; basis: string; captured_at: string } };
   corpus: { manifest_sha256: string; split: string; holdout_state: string; strata: string[]; n_pages: number; n_fields: number };
   results: {
     pages_attempted: number; pages_with_output: number;
@@ -263,6 +269,22 @@ function sameConditionKey(arms: readonly Arm[]): string | null {
   return tuples.size === 1 ? sha256([...tuples][0] as string) : null;
 }
 
+/**
+ * A real calendar instant in UTC, as epoch ms, or null. Date.parse alone is not enough: it is lenient ("2026-11-28", "Nov 28 2026") and
+ * the schema's own pattern admits "2026-99-99T99:99:99Z"; a NaN then makes every comparison false, which reads as "in order". So the
+ * text must be YYYY-MM-DDTHH:MM:SS[.f]Z and must survive a round trip through the calendar (no 02-30, no 24:00, no 60 seconds).
+ */
+export function strictInstant(value: unknown): number | null {
+  const match = typeof value === "string" ? /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?Z$/.exec(value) : null;
+  if (match === null) return null;
+  const [year, month, day, hour, minute, second] = match.slice(1, 7).map(Number) as [number, number, number, number, number, number];
+  const millis = Number((match[7] ?? "").slice(0, 3).padEnd(3, "0"));
+  const at = new Date(Date.UTC(year, month - 1, day, hour, minute, second, millis));
+  const roundTrips = at.getUTCFullYear() === year && at.getUTCMonth() === month - 1 && at.getUTCDate() === day
+    && at.getUTCHours() === hour && at.getUTCMinutes() === minute && at.getUTCSeconds() === second;
+  return roundTrips ? at.getTime() : null;
+}
+
 const rate = (numerator: number, denominator: number): ArenaRate => ({ numerator, denominator, rate: denominator > 0 ? numerator / denominator : null });
 function ratesOf(arm: Arm): ArenaArmRates {
   const { results: r } = arm;
@@ -328,8 +350,12 @@ export function evaluateArenaReceipt(bindingInput: unknown, evidenceInput: unkno
 
     if (arms.some((arm) => arm.benchmark_id !== bench.benchmark_id)) return refuse("ARENA_CROSS_BENCHMARK");
     if (arms.some((arm) => arm.run_status === "REPLAY_OF_FROZEN")) return refuse("ARENA_REPLAY_ARM");
-    const frozenAt = Date.parse((bench.preregistration as { frozen_at: string }).frozen_at);
-    if (!Number.isFinite(frozenAt) || arms.some((arm) => !(Date.parse(arm.created_at) > frozenAt))) return refuse("ARENA_NOT_FROZEN_BEFORE_RUN");
+    // Every instant the gate reads or orders must be real BEFORE any comparison: NaN compares false, which would read as "in order".
+    const frozenAt = strictInstant((bench.preregistration as { frozen_at: string }).frozen_at);
+    const instants = [strictInstant(bench.created_at), ...arms.map((arm) => strictInstant(arm.created_at)),
+      ...arms.map((arm) => strictInstant(arm.conditions.price_snapshot.captured_at))];
+    if (frozenAt === null || instants.some((at) => at === null)) return refuse("ARENA_TIMESTAMP_INVALID");
+    if (arms.some((arm) => !((strictInstant(arm.created_at) as number) > frozenAt))) return refuse("ARENA_NOT_FROZEN_BEFORE_RUN");
     if (new Set(arms.map((arm) => arm.candidate.provider_kind === "subscription")).size > 1) return refuse("ARENA_MIXED_TRANSPORT");
     if (sameConditionKey(arms) !== bench.same_condition_key) return refuse("ARENA_NOT_SAME_CONDITION");
     if (arms.some(pinInvalid)) return refuse("ARENA_PIN_INVALID");
@@ -351,9 +377,18 @@ export function evaluateArenaReceipt(bindingInput: unknown, evidenceInput: unkno
     const incumbentRates = ratesOf(incumbent);
     const compared = [candidateRates.semanticFailure, incumbentRates.semanticFailure, candidateRates.falseAccept, incumbentRates.falseAccept];
     if (compared.some((entry) => entry.denominator === 0)) return refuse("ARENA_RATE_UNDEFINED");
+    // Same pages: a rate is only comparable over the same denominator set. Both arms must have attempted EVERY page of one corpus (a
+    // stated minimum coverage would be a new receipt field; the contract has none, so the minimum is the whole corpus). 0 of 1 is not 30 of 200.
+    if (candidate.corpus.n_pages !== incumbent.corpus.n_pages || candidate.corpus.n_fields !== incumbent.corpus.n_fields
+        || candidate.results.pages_attempted !== candidate.corpus.n_pages || incumbent.results.pages_attempted !== incumbent.corpus.n_pages) {
+      return refuse("ARENA_DENOMINATOR_MISMATCH");
+    }
+    // Four separate questions, each its own code, none offsetting another: semantic, then operational, then coverage.
     if (rateAbove(candidateRates.semanticFailure, incumbentRates.semanticFailure) || rateAbove(candidateRates.falseAccept, incumbentRates.falseAccept)) {
       return refuse("ARENA_CANDIDATE_WORSE");
     }
+    if (rateAbove(candidateRates.operationalFailure, incumbentRates.operationalFailure)) return refuse("ARENA_OPERATIONAL_WORSE");
+    if (rateAbove(incumbentRates.acceptedExact, candidateRates.acceptedExact)) return refuse("ARENA_COVERAGE_WORSE");
     return {
       ok: true,
       benchmarkId: bench.benchmark_id as string,
