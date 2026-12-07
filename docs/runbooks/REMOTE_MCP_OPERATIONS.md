@@ -183,7 +183,7 @@ rows, record the backup in the campaign ledger, delete them, then run it.
 `read_foundation_mcp_world_grant`). Flag on, a key a person limited to Worlds is named `MCP: <client> [Worlds] ~<tag> #<code>` and has one grant row; the route
 reads the row on every call (no cache), so a revoke, an end or a narrowing binds the next call. Calls the route refuses: `WORLD_GRANT_UNAVAILABLE` (503, the store did
 not answer), `ACCESS_DENIED` (403, the key carries the mark and has no row), `AUTH_INVALID` (401, the grant has ended; the client authorizes again). A World the grant
-does not name answers as a World that does not exist. Sources and compile jobs belong to no World and answer `ACCESS_DENIED` to a limited token.
+does not name answers as a World that does not exist. Compile jobs belong to no World and answer `ACCESS_DENIED` to a limited token. `list_sources` (WO-E2E-10) is answered from the granted Worlds' own sources only: the token keeps its stored scopes (no `documents:read`; it needs `worlds:read`), the sources of each granted World's served package are read on every call, the route's list is cut to them, and any source outside the Worlds is simply absent (no count or total of the workspace). If a World's sources cannot be read the call is `WORLD_GRANT_UNAVAILABLE` (503), never a short list.
 
 Rollback. Unsetting the flag, or any spelling that is not exactly `true`, never widens a grant: a key limited to Worlds (its name carries the mark) is refused at
 `/api/mcp` with `ACCESS_DENIED` (403) while the flag is off, and a code or refresh token that names Worlds is refused at the token endpoint (`invalid_grant`). Keys that were

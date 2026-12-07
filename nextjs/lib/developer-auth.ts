@@ -12,7 +12,7 @@ import {
   type SessionAccessSource,
 } from "./self-service-trial";
 import { trialAiKeyAccess } from "./trial-ai-access";
-import { insideRemoteMcpDispatch } from "./remote-mcp-dispatch";
+import { insideRemoteMcpDispatch, insideWorldSourceListing } from "./remote-mcp-dispatch";
 import { getWorkspaceMembership, type WorkspaceRole } from "./workspace-membership";
 
 export type FoundationPrincipal = {
@@ -190,7 +190,10 @@ async function resolveFoundationAuthorization(
         return { ok: false as const, code: "API_KEY_INVALID", status: 401 };
       }
     }
-    if (!authenticated.principal.scopes.includes(scope)) {
+    // WO-E2E-10: the one stand-in. Inside the World grant's own source-list read, a `tvnl_mcp_` key that holds worlds:read passes the
+    // documents:read check; its stored scopes are not changed, and the grant's dispatcher keeps only the granted Worlds' sources.
+    const standsIn = audience === "mcp" && scope === "documents:read" && insideWorldSourceListing() && authenticated.principal.scopes.includes("worlds:read");
+    if (!authenticated.principal.scopes.includes(scope) && !standsIn) {
       return { ok: false as const, code: "API_SCOPE_REQUIRED", status: 403 };
     }
     // WO-C-T1: a key is bound to the workspace it was created in, which may be one the person is a

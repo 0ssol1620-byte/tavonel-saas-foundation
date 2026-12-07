@@ -43,6 +43,7 @@ vi.mock("./agent-grants", () => ({ readAgentGrant }));
 
 import { insideAgentMcpDispatch, withinAgentMcpDispatch } from "./agent-mcp-dispatch";
 import { authorizeAgentRequest, authorizeFoundationRequest, revalidateFoundationAuthorization } from "./developer-auth";
+import { withinRemoteMcpDispatch, withinWorldSourceListing } from "./remote-mcp-dispatch";
 
 describe("developer request authorization", () => {
   beforeEach(() => {
@@ -473,3 +474,65 @@ describe("authorizeAgentRequest (workorders/agent-native.md §2.3)", () => {
   });
 });
 
+
+/* WO-E2E-10: the one stand-in for documents:read, inside the World grant's own source-list read. */
+describe("documents:read for a key limited to Worlds", () => {
+  const WS = "pilot-1234567890abcdef";
+  const mcpToken = `tvnl_mcp_abcdefghijkl_${"a".repeat(43)}`;
+  const liveToken = `tvnl_live_abcdefghijkl_${"a".repeat(43)}`;
+  const request = (token = mcpToken) => new Request("https://tavonel.com/api/v1/documents", { headers: { authorization: `Bearer ${token}` } });
+  const key = (scopes: string[], audience: "mcp" | "api" = "mcp") => authenticateDeveloperApiKey.mockResolvedValue({
+    ok: true, principal: { kind: "api-key", audience, keyId: "49d42924-a3cc-4a09-b92d-9c86b58901a1", workspaceKey: WS, userId: "59d42924-a3cc-4a09-b92d-9c86b58901a1", scopes, authorizationRevision: 7 },
+  });
+  const listing = (token = mcpToken) => withinRemoteMcpDispatch(() => withinWorldSourceListing(() => authorizeFoundationRequest(request(token), "documents:read")));
+  beforeEach(() => {
+    vi.clearAllMocks();
+    authorizeFoundationProduct.mockResolvedValue({ ok: true, source: "paid", billingExempt: false });
+    consumeDeveloperApiRateLimit.mockResolvedValue({ ok: true });
+    getWorkspaceMembership.mockResolvedValue({ ok: true, membership: { state: "active", role: "owner", authorizationRevision: 7 } });
+    foundationPilotAccess.mockReturnValue({ membership: { workspaceId: WS } });
+  });
+
+  it("passes a key that holds worlds:read inside the grant's source-list read, and leaves the principal's scopes as stored", async () => {
+    key(["ask:read", "worlds:read"]);
+    const result = await listing();
+    expect(result.ok).toBe(true);
+    expect(result.ok && result.principal.scopes).toEqual(["ask:read", "worlds:read"]);
+    // The same key outside that read, and inside the dispatch only, is refused as it always was.
+    expect(await withinRemoteMcpDispatch(() => authorizeFoundationRequest(request(), "documents:read"))).toEqual({ ok: false, code: "API_SCOPE_REQUIRED", status: 403 });
+  });
+
+  it("revalidates inside the same read without a second stand-in being needed", async () => {
+    key(["worlds:read"]);
+    const result = await listing();
+    if (!result.ok) throw new Error("expected ok");
+    const again = await withinRemoteMcpDispatch(() => withinWorldSourceListing(() => revalidateFoundationAuthorization(request(), result.principal, "documents:read")));
+    expect(again.ok).toBe(true);
+  });
+
+  it("is only the documents:read check: no other scope is stood in for", async () => {
+    key(["worlds:read"]);
+    for (const scope of ["collections:compile", "documents:intake", "connections:write", "ask:read"] as const) {
+      const refused = await withinRemoteMcpDispatch(() => withinWorldSourceListing(() => authorizeFoundationRequest(request(), scope)));
+      expect(refused, scope).toEqual({ ok: false, code: "API_SCOPE_REQUIRED", status: 403 });
+    }
+  });
+
+  it("gives nothing to a key without worlds:read, to an API-audience key, or outside the dispatch", async () => {
+    key(["ask:read", "collections:read"]);
+    expect(await listing()).toEqual({ ok: false, code: "API_SCOPE_REQUIRED", status: 403 });
+    key(["worlds:read"], "api");
+    expect(await listing(liveToken)).toEqual({ ok: false, code: "API_SCOPE_REQUIRED", status: 403 });
+    // The marker alone, without the remote MCP dispatch around it, is not an audience: the mcp token is refused before its scopes are read.
+    key(["worlds:read"]);
+    expect(await withinWorldSourceListing(() => authorizeFoundationRequest(request(), "documents:read"))).toEqual({ ok: false, code: "API_KEY_AUDIENCE_INVALID", status: 401 });
+  });
+
+  it("keeps the pilot, membership and role gates in front of the stand-in", async () => {
+    key(["worlds:read"]);
+    getWorkspaceMembership.mockResolvedValue({ ok: true, membership: { state: "active", role: "editor", authorizationRevision: 7 } });
+    expect(await listing()).toEqual({ ok: false, code: "REMOTE_MCP_MEMBER_UNAVAILABLE", status: 403 });
+    getWorkspaceMembership.mockResolvedValue({ ok: true, membership: { state: "active", role: "owner", authorizationRevision: 8 } });
+    expect(await listing()).toEqual({ ok: false, code: "API_KEY_AUTHORIZATION_REVOKED", status: 403 });
+  });
+});
