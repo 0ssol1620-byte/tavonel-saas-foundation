@@ -1,0 +1,37 @@
+{
+  "@context": {},
+  "@graph": [
+    {
+      "@id": "urn:tavonel:document-d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+      "label": "example-handbook.txt"
+    },
+    {
+      "@id": "urn:tavonel:topic-a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
+      "label": "Refunds"
+    },
+    {
+      "@id": "urn:tavonel:entity-e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1",
+      "label": "Refund policy"
+    },
+    {
+      "@id": "urn:tavonel:claim-c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+      "label": "Refunds within 30 days"
+    },
+    {
+      "@id": "urn:tavonel:claim-c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2",
+      "label": "환불 기간 30일"
+    },
+    {
+      "@id": "urn:tavonel:evidence-c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3",
+      "label": "Example paragraph one"
+    },
+    {
+      "@id": "urn:tavonel:evidence-c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4",
+      "label": "Example paragraph two"
+    },
+    {
+      "@id": "urn:tavonel:evidence-c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5",
+      "label": "Example paragraph three"
+    }
+  ]
+}

@@ -1,0 +1,91 @@
+{
+  "schemaVersion": "akc.canonical-knowledge-model.v1",
+  "collectionId": "collection-a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "blueprint": {
+    "id": "generic-mixed-corpus",
+    "version": "1.0.0",
+    "ontologyRelations": [
+      "mentions",
+      "supports"
+    ]
+  },
+  "inputBinding": [
+    {
+      "documentId": "document-d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+      "versionKey": "abababababababababababababababababababababababababababababababab",
+      "inputSha256": "sha256:6eaa0e53e6624489f67e32a98aacc75216257db0ddc5116bcf28ef39ca8dbda7"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "document-d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+      "kind": "Document",
+      "label": "example-handbook.txt"
+    },
+    {
+      "id": "topic-a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
+      "kind": "Topic",
+      "label": "Refunds",
+      "documentId": "document-d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1"
+    },
+    {
+      "id": "entity-e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1",
+      "kind": "Entity",
+      "label": "Refund policy",
+      "documentId": "document-d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+      "evidenceIds": [
+        "evidence-c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3"
+      ]
+    },
+    {
+      "id": "claim-c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+      "kind": "Claim",
+      "label": "Refunds within 30 days",
+      "documentId": "document-d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+      "evidenceIds": [
+        "evidence-c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3"
+      ]
+    },
+    {
+      "id": "claim-c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2",
+      "kind": "Claim",
+      "label": "환불 기간 30일",
+      "documentId": "document-d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+      "evidenceIds": [
+        "evidence-c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4"
+      ]
+    },
+    {
+      "id": "evidence-c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3",
+      "kind": "Evidence",
+      "label": "Example paragraph one",
+      "documentId": "document-d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1"
+    },
+    {
+      "id": "evidence-c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4",
+      "kind": "Evidence",
+      "label": "Example paragraph two",
+      "documentId": "document-d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1"
+    },
+    {
+      "id": "evidence-c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5",
+      "kind": "Evidence",
+      "label": "Example paragraph three",
+      "documentId": "document-d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1"
+    }
+  ],
+  "edges": [
+    {
+      "id": "relation-f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1",
+      "from": "claim-c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+      "to": "entity-e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1",
+      "type": "mentions"
+    },
+    {
+      "id": "relation-f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2",
+      "from": "claim-c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2",
+      "to": "entity-e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1",
+      "type": "mentions"
+    }
+  ]
+}

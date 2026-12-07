@@ -1,0 +1,9 @@
+id,kind,label,document_id
+document-d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1,Document,"example-handbook.txt",
+topic-a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7,Topic,"Refunds",document-d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1
+entity-e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1,Entity,"Refund policy",document-d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1
+claim-c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1,Claim,"Refunds within 30 days",document-d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1
+claim-c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2,Claim,"환불 기간 30일",document-d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1
+evidence-c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3,Evidence,"Example paragraph one",document-d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1
+evidence-c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4c4,Evidence,"Example paragraph two",document-d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1
+evidence-c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5,Evidence,"Example paragraph three",document-d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1

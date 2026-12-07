@@ -3776,6 +3776,9 @@ export const AFFECTED_GROUPS = Object.freeze([
   // Python files and their Python suites. No Vitest, browser, database, worker or build lane;
   // the suite is stdlib unittest (py -3.13 -m unittest discover -s nextjs/bridge/tests). Product code, so never nativeReuse.
   affectedGroup('connect-bridge', /^nextjs\/bridge\/(?:tavonel-bridge\.py|quote\.py|transfer\.py|tests\/test_bridge\.py|tests\/test_bridge_lite\.py|tests\/test_bridge_cancel\.py|tests\/test_bridge_hardening\.py|RELEASE_NOTES\.md)$/, { unitFiles: [] }),
+  // WO-CN-11 local World MCP server (surface L): serve.py, its Python suite and the one committed signed fixture (and the node script that made it).
+  // Python only: stdlib unittest, no Vitest, browser, database, worker or build lane. Not part of the bridge's pinned modules; the bridge does not load it.
+  affectedGroup('connect-bridge-serve', /^nextjs\/bridge\/(?:serve\.py|tests\/test_serve\.py|tests\/fixtures\/serve\/(?:\.gitattributes|generate\.mjs|local-signed\/(?:AGENTS\.md|README\.md|[a-z]+\/[A-Za-z0-9._-]+)))$/, { unitFiles: [] }),
   // WO-CN-05 / WO-CN-06 (source grant, Bridge credential, device login, ingest plan, quote, single-use approval): the libraries, the proposal
   // executor (built to the registry contract, not registered), the in-memory store the suites run against, the thirteen routes and the
   // suites that hold them. The route-surface suites read every app/api route, so they run with it. The SQL is the database-contract
