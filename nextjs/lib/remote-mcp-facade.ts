@@ -9,6 +9,8 @@ import {
 import { COLLECTION_ID_PATTERN } from "./immutable-keys";
 import { sealClaims, unsealClaims } from "./sealed-claims";
 import { parseTemporal } from "./world-activation-history";
+import { LAYOUT_META_KEY, LAYOUT_PAGES_MAX, fitLayout } from "./remote-mcp-table-layout";
+import { LAYOUT_SCHEMA, layoutCells, type PageLayout } from "./table-layout";
 
 /*
   Canonical `search` / `fetch` for the remote MCP endpoint (WO-D19-1), behind
@@ -224,9 +226,13 @@ export function createCanonicalFacade(input: {
   principal: Principal | null;
   key: Buffer | null;
   now?: () => number;
+  /** WO-E2E-1: TAVONEL_REMOTE_MCP_TABLE_LAYOUT. Off (the default), fetch is exactly what it was. */
+  tableLayout?: boolean;
 }): Handle {
   const { handle, call, origin, principal, key } = input;
   const now = input.now ?? Date.now;
+  // The layout of a fetch, kept beside the result object it was built for, so fetchResult keeps returning the same object.
+  const layoutOf = new WeakMap<Json, { text: string; pages: PageLayout[]; notExpanded: number }>();
 
   async function search(raw: unknown): Promise<Json> {
     const { query, worldId, knownAt, limit } = validatedSearchInput(raw);
@@ -351,7 +357,7 @@ export function createCanonicalFacade(input: {
       refuse(`FETCH_OVER_BUDGET: ${regions.length} regions${page !== null ? ` on page ${page}` : ""} are ${tokens} estimated tokens, over the ${DELIVERY_PART_BUDGET_TOKENS} a single tool result is held to`);
     }
     const first = regions[0]!;
-    return {
+    const result: Json = {
       id,
       title: sourceTitle(first.sourceVersionId, first.page),
       text: files.map((file: { text: string }) => file.text).join("\n"),
@@ -372,6 +378,23 @@ export function createCanonicalFacade(input: {
         } : {}),
       },
     };
+    if (input.tableLayout === true) {
+      // The layout is an addition: whatever fails here, the fetch is what it was.
+      try {
+        // The whole printed page of each cited page, from the lens already read and digest-checked above (not just the cited family),
+        // so a heading the search did not cite is in view and "page_read" says what was read.
+        const keyOf = (entry: Json) => JSON.stringify([entry.sourceVersionId, entry.page]);
+        const cited = new Set(regions.map(keyOf));
+        const cells = lens.flatMap((entry) => (cited.has(keyOf(entry)) && typeof entry.id === "string" && typeof entry.sourceVersionId === "string" && typeof entry.excerpt === "string" && Number.isSafeInteger(entry.page) && isBbox(entry.bbox)
+          ? [{ id: entry.id, sourceVersionId: entry.sourceVersionId, page: entry.page as number, bbox: entry.bbox as [number, number, number, number], text: entry.excerpt }]
+          : []));
+        const all = layoutCells(cells);
+        // The same budget the delivery was held to: a layout that would push the result over it is not added.
+        const fit = fitLayout(all.slice(0, LAYOUT_PAGES_MAX), tokens);
+        if (fit !== null) layoutOf.set(result, { ...fit, notExpanded: Math.max(0, all.length - LAYOUT_PAGES_MAX) });
+      } catch { /* no layout */ }
+    }
+    return result;
   }
 
   return async function facade(message: unknown) {
@@ -384,7 +407,15 @@ export function createCanonicalFacade(input: {
     try {
       if (!key) refuse("REMOTE_MCP_NOT_CONFIGURED: the result-id sealing key is not set on this server");
       if (!principal) refuse("AUTH_REQUIRED: this tool needs a token");
-      return { jsonrpc: "2.0", id, result: content(params.name === "search" ? await search(params.arguments) : await fetchResult(params.arguments)) };
+      if (params.name === "search") return { jsonrpc: "2.0", id, result: content(await search(params.arguments)) };
+      const fetched = await fetchResult(params.arguments);
+      const layout = layoutOf.get(fetched);
+      const answer = content(fetched);
+      return { jsonrpc: "2.0", id, result: layout === undefined ? answer : {
+        ...answer,
+        content: [...answer.content, { type: "text", text: layout.text }],
+        _meta: { [LAYOUT_META_KEY]: { schema: LAYOUT_SCHEMA, status: "page_read", ...(layout.notExpanded > 0 ? { pages_not_expanded: layout.notExpanded } : {}), pages: layout.pages } },
+      } };
     } catch (error) {
       // Like the bridge: a failed tool is a result the agent can read, not a protocol error.
       return { jsonrpc: "2.0", id, result: { content: [{ type: "text", text: error instanceof Error ? error.message : "TOOL_FAILED" }], isError: true } };
