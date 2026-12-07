@@ -881,10 +881,11 @@
     "app/api/v1/entitlements/mounts/route.ts": {
       "type": "A-bearer",
       "methods": [
+        "GET",
         "POST"
       ],
       "credential": "bearer:supabase-jwt",
-      "note": "WO-CN-17. Session only, owner or administrator; 404 with TAVONEL_CATALOG_MOUNTS_ENABLED off. Mounts one of the workspace's own active catalog entitlements as a read-only collection; another workspace's id and a missing id are the same 404. A developer key, MCP token or Bridge credential is not accepted."
+      "note": "WO-CN-17. Session only; 404 with TAVONEL_CATALOG_MOUNTS_ENABLED off. GET lists the workspace's readable mounts; POST (owner or administrator) mounts one of the workspace's own active catalog entitlements as a read-only collection; another workspace's id and a missing id are the same 404. A developer key, MCP token or Bridge credential is not accepted."
     },
     "app/api/v1/entitlements/mounts/[id]/route.ts": {
       "type": "A-bearer",
