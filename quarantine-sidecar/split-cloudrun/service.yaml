@@ -1,0 +1,77 @@
+# TAVONEL PDF splitter (WO-LI-2) - declarative Cloud Run service definition.
+#
+# NOT APPLIED. Nothing in this work order deploys, calls or measures this service. Applying it is a
+# production deploy, a new egress path and (for a standing service) recurring spend: a decision for the
+# lead, recorded in the ledger, and G-S1/G-S2 (docs: receipts/WO-LARGE-INTAKE/DESIGN.md 2.6) are run on a
+# zero-traffic revision of it first.
+#
+# Placeholders that must be replaced before it is applied, and nothing else:
+#   PROJECT_ID                           the Foundation project
+#   REPLACE_WITH_BUILT_SPLIT_DIGEST      the digest of the image built from this directory
+#   REPLACE_WITH_DOT_PREFIXED_R2_HOST_SUFFIX
+#                                        the object-store host suffix, starting with a dot. Until it is
+#                                        replaced the service answers SPLIT_UNAVAILABLE: it fails closed.
+# No secret value appears here. TAVONEL_SPLIT_HMAC is a Secret Manager reference the founder creates.
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: tavonel-split
+  labels:
+    cloud.googleapis.com/location: asia-northeast3
+  annotations:
+    run.googleapis.com/ingress: internal
+    run.googleapis.com/ingress-status: internal
+spec:
+  template:
+    metadata:
+      annotations:
+        autoscaling.knative.dev/minScale: "0"
+        # Start value 2 (DESIGN 2.3 (d)). One hostile document per instance, as for the CDR.
+        autoscaling.knative.dev/maxScale: "2"
+        run.googleapis.com/execution-environment: gen1
+        # Egress: the service reaches the object store through the two presigned URLs a request names,
+        # and nothing else. The CDR has no internet path (ADR-2026-11-02 3.1), so a route to R2 does not
+        # exist today: creating one (a destination-restricted path on this network) is decision 1 of
+        # DESIGN section 6 and is not made here.
+        run.googleapis.com/network-interfaces: '[{"network":"tavonel-split","subnetwork":"tavonel-split-asia-northeast3"}]'
+        run.googleapis.com/vpc-access-egress: all-traffic
+    spec:
+      containerConcurrency: 1
+      # UNCALIBRATED start value: the time to fetch a 2 GiB source and write its parts is what G-S1/G-S2 measure.
+      timeoutSeconds: 300
+      serviceAccountName: tavonel-split-runtime@PROJECT_ID.iam.gserviceaccount.com
+      containers:
+        - name: split
+          image: asia-northeast3-docker.pkg.dev/PROJECT_ID/tavonel-split/tavonel-split@sha256:REPLACE_WITH_BUILT_SPLIT_DIGEST
+          ports:
+            - name: http1
+              containerPort: 8080
+          env:
+            - name: TAVONEL_SPLIT_ALLOWED_HOST_SUFFIXES
+              value: "REPLACE_WITH_DOT_PREFIXED_R2_HOST_SUFFIX"
+            - name: TAVONEL_SPLIT_HMAC
+              valueFrom:
+                secretKeyRef:
+                  name: tavonel-split-hmac
+                  key: latest
+          # Cloud Run allocates by limits; the v1 API does not honour resources.requests. The writable
+          # filesystem of a Cloud Run instance is in memory, so a 2 GiB source costs 2 GiB of this limit
+          # before pdfium opens it. 6Gi is derived, not measured (tests/test_service_definition.py): 2 GiB source
+          # + 3 GiB child address-space cap + 25 MiB part + 512 MiB parent reserve = 5.52 GiB, rounded up to whole GiB.
+          # Review r1 found the earlier 4Gi below that sum (a 2 GiB source plus a 3 GiB child could OOM into a bare 5xx).
+          # UNCALIBRATED: G-S1 replaces each term with a measurement and sets the final number.
+          resources:
+            limits:
+              cpu: "2"
+              memory: 6Gi
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 3
+            periodSeconds: 5
+            failureThreshold: 12
+            timeoutSeconds: 5
+  traffic:
+    - percent: 100
+      latestRevision: true

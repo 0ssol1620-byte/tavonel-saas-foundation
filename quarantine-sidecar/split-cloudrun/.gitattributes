@@ -1,0 +1,2 @@
+# The encrypted fixtures are hashed by their tests: never normalise their line endings.
+tests/fixtures/*.pdf binary

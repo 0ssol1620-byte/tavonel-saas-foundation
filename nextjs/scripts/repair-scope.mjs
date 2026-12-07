@@ -2699,6 +2699,18 @@ export const P4_FOLLOWUPS_AFFECTED_BROWSER_FILES = Object.freeze(['e2e/p4-follow
 // Exact literal alternation: every regular-expression metacharacter is escaped, not only '.', because the cookbook route
 // carries a literal [slug] segment that would otherwise be read as a character class.
 const exactPathAlternation = paths => paths.map(path => path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+// WO-LI-2 phase A (large-intake-split): the isolated PDF splitter service and its part rule. Exact repo-root paths, no wildcard, no default
+// owner: a new file in the service directory is unmapped until it is added here. The service lives at the repository root
+// (quarantine-sidecar/, not nextjs/quarantine-sidecar/), so it needs root ownership like the CDR does. Nothing in this group is deployed, wired,
+// or reads an environment; its Python suite is run by no hosted workflow yet (the CDR's is the same), so the group selects only the vitest files.
+export const LARGE_INTAKE_SPLIT_SERVICE_PATHS = Object.freeze([
+  '.dockerignore', '.gitattributes', 'Dockerfile', 'NOTICE', 'README.md', 'app.py', 'request_boundary.py', 'requirements.txt', 'runner.py', 'service.yaml', 'split_core.py', 'split_limits.py',
+  'measure/gs3_part_inflation.py', 'measure/gs4_hostile.py',
+  'tests/pdf_fixtures.py', 'tests/support.py', 'tests/test_app.py', 'tests/test_core.py', 'tests/test_runner.py', 'tests/test_service_definition.py',
+  'tests/fixtures/encrypted_empty_user_password.pdf', 'tests/fixtures/encrypted_user_password.pdf',
+].map(path => `quarantine-sidecar/split-cloudrun/${path}`));
+export const LARGE_INTAKE_SPLIT_NEXTJS_PATHS = Object.freeze(['lib/large-intake/parts.ts', 'lib/large-intake/parts.test.ts', 'lib/large-intake/parts-cross-tree.test.ts'].map(path => `nextjs/${path}`));
+export const LARGE_INTAKE_SPLIT_UNIT_FILES = Object.freeze(['lib/large-intake/parts.test.ts', 'lib/large-intake/parts-cross-tree.test.ts', 'lib/intake-ceiling-cross-tree.test.ts', 'lib/intake/split-plan.test.ts']);
 // Exact public marketing endpoints observed at published024. No wildcard or default owner.
 // Source, styles, SEO, media and their changed browser/unit contracts stay checked together.
 // This adds no inherited PASS and always invalidates historical native reuse.
@@ -3766,6 +3778,10 @@ export const AFFECTED_GROUPS = Object.freeze([
   affectedGroup('large-intake-run', /^nextjs\/(?:lib\/large-intake\/(?:run-worker[a-z-]*|run-progress-copy|run-progress-panel)(?:\.test)?\.ts|components\/large-intake\/run-progress-panel\.(?:tsx|module\.css))$/,
     { unitFiles: ['lib/large-intake/run-worker.test.ts', 'lib/large-intake/run-worker-handlers.test.ts', 'lib/large-intake/run-progress-panel.test.ts', 'lib/large-intake/handlers.test.ts',
       'lib/large-intake/run-state.test.ts', 'lib/large-intake/sql-files.test.ts', 'lib/route-classification.test.ts'] }),
+  // WO-LI-2 phase A: the splitter service skeleton and parts.ts. The three nextjs paths are also matched by the wide `large-intake` owner above
+  // (its [a-z-]+ pattern), so each carries both groups; this owner adds the suites that hold the service's constants to the TypeScript trees.
+  affectedGroup('large-intake-split', new RegExp(`^(?:${exactPathAlternation([...LARGE_INTAKE_SPLIT_SERVICE_PATHS, ...LARGE_INTAKE_SPLIT_NEXTJS_PATHS])})$`),
+    { unitFiles: [...LARGE_INTAKE_SPLIT_UNIT_FILES] }),
   // Ordinary Home landing: the thirty exact paths above select ten direct suites and one browser suite, which runs only in
   // projects 1440, 390, 360 and reduced-motion of the shared map.
   affectedGroup('home-landing', new RegExp(`^nextjs/(?:${HOME_AFFECTED_PATHS.map(path => path.replaceAll('.', '\\.')).join('|')})$`),
