@@ -9961,3 +9961,22 @@ test('affected connect-bridge-serve: every file of the work order has one owner,
   const delta = affectedMap([...paths.map((path) => affectedRecord('A', [path], '000000', '100644'))]);
   assert.deepEqual([delta.failures, delta.groups, delta.unitFiles, delta.browserFiles], [[], ['connect-bridge-serve'], [], []]);
 });
+
+test('affected catalog-registry (WO-CATL-2): four exact paths, one owner, exactly its two suites and no other lane', () => {
+  const paths=['nextjs/lib/catalog-listings.ts','nextjs/lib/catalog-listings.test.ts','nextjs/lib/catalog-release-script.test.ts','nextjs/scripts/build-catalog-release.mjs'];
+  const suites=['lib/catalog-listings.test.ts','lib/catalog-release-script.test.ts'];
+  const owners=AFFECTED_GROUPS.filter(owner=>owner.group==='catalog-registry');
+  assert.equal(owners.length,1);const [owner]=owners;
+  assert.deepEqual([[...owner.unitFiles].sort(),[...owner.browserFiles],owner.databaseTests,Boolean(owner.worker),Boolean(owner.selector),Boolean(owner.database),owner.nativeReuse],[suites,[],[],false,false,false,false]);
+  for (const path of paths) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(o=>o.match.test(path)).map(o=>o.group),['catalog-registry'],path);
+    for (const [status,oldMode,newMode] of [['A','000000','100644'],['M','100644','100644'],['D','100644','000000']]) {
+      const map=affectedMap([affectedRecord(status,[path],oldMode,newMode)]),label=`${status} ${path}`;
+      assert.deepEqual([map.failures,map.groups,map.unitFiles,map.browserFiles,map.databaseChanged,map.unmappedPaths],[[],['catalog-registry'],suites,[],false,[]],label);
+    }
+  }
+  // Neighbours take no default owner: a sibling file, the page and the route components fail closed as unmapped.
+  for (const path of ['nextjs/lib/catalog-listings-extra.ts','nextjs/lib/catalog-listings.json','nextjs/scripts/build-catalog-release.sh','nextjs/components/v34/routes/catalog/catalog.tsx']) {
+    assert.ok(!owner.match.test(path),path);
+  }
+});
