@@ -20,12 +20,13 @@ const D_HIDDEN = doc(6); // listed, but this person may not read it
 const D_DELETED = doc(7); // tombstoned
 const D_ABSENT = doc(8); // never uploaded here (another workspace's id looks exactly like this)
 const TOKEN = `tvnl_agt_${"p".repeat(12)}_${"s".repeat(43)}`;
+const REPROCESS_ON = { TAVONEL_SOURCE_REPROCESS_ENABLED: "true" };
 const FLAGS = { TAVONEL_AGENT_PROPOSALS_ENABLED: "true", TAVONEL_AGENT_PROPOSALS_COHORT: WS, TAVONEL_AGENT_WORKFLOW_TOOLS_ENABLED: "true" };
 const SOURCE_FOUR = ["get_source_status", "request_reprocess_source", "request_recover_source", "request_cleanup_source"];
 const REQUESTS = [["request_reprocess_source", "reprocess"], ["request_recover_source", "recover"], ["request_cleanup_source", "cleanup"]] as const;
 
 const mocks = vi.hoisted(() => ({
-  authorize: vi.fn(), access: vi.fn(), persistAudit: vi.fn(), listObjects: vi.fn(), tombstoned: vi.fn(), quarantine: vi.fn(),
+  authorize: vi.fn(), access: vi.fn(), persistAudit: vi.fn(), listObjects: vi.fn(), tombstoned: vi.fn(), quarantine: vi.fn(), listJobs: vi.fn(),
   // Everything that could write near a source: never called.
   requestDeletion: vi.fn(), createProposal: vi.fn(), createProposalBatch: vi.fn(), advanceCompileJob: vi.fn(), putObject: vi.fn(),
 }));
@@ -43,7 +44,7 @@ vi.mock("@/lib/customer-source-lifecycle", async (original) => ({
 vi.mock("@/lib/change-proposals", async (original) => ({
   ...(await original<Record<string, unknown>>()), createProposal: mocks.createProposal, createProposalBatch: mocks.createProposalBatch,
 }));
-vi.mock("@/lib/compile-job-store", async (original) => ({ ...(await original<Record<string, unknown>>()), advanceCompileJob: mocks.advanceCompileJob }));
+vi.mock("@/lib/compile-job-store", async (original) => ({ ...(await original<Record<string, unknown>>()), advanceCompileJob: mocks.advanceCompileJob, listWorkspaceCompileJobs: mocks.listJobs }));
 
 const registry = await import("./agent-mcp-registry");
 const tools = await import("./agent-mcp-tools");
@@ -56,6 +57,9 @@ const principal = { kind: "agent", workspaceKey: WS, userId: PERSON, keyId: "k",
 
 const obj = (id: string, file: string) => ({ key: `immutable/${WS}/${WS}/${id}/${"a".repeat(64)}/${file}`, size: 10, lastModified: "2026-12-05T10:00:00.000Z" });
 
+const job = (documentId: string, state: string, n = 1) => ({ jobId: `cjob-${n.toString(16).padStart(32, "0")}`, workspaceKey: WS, documentIds: [documentId], state, corpusId: null, compilationMode: "document_batch" });
+let jobs: unknown[];
+let jobsDown: boolean;
 let unreadable: Set<string>;
 let listingDown: "no" | "refused" | "throws";
 let accessDown: boolean;
@@ -64,6 +68,9 @@ beforeEach(() => {
   vi.clearAllMocks();
   limits.resetRemoteMcpLimits();
   unreadable = new Set([D_HIDDEN]);
+  jobs = [job(D_READY, "ready")];
+  jobsDown = false;
+  mocks.listJobs.mockImplementation(async () => (jobsDown ? { ok: false, code: "COMPILE_JOB_STORE_READ_FAILED" } : { ok: true, value: jobs }));
   listingDown = "no";
   accessDown = false;
   mocks.authorize.mockImplementation(async () => ({ ok: true, principal }));
@@ -167,19 +174,66 @@ describe("flag on", () => {
     expect(workflow.WORKFLOW_AGENT_TOOLS.filter((t) => SOURCE_FOUR.includes(t.name)).map((t) => t.mode)).toEqual(["read", "read", "read", "read"]);
   });
 
-  // [state, document, fits reprocess, fits recover, fits cleanup]
+  beforeEach(() => setFlags(REPROCESS_ON));
+
+  // [state, document, fits reprocess, fits recover, fits cleanup]. Only a read source with a settled last run fits re-running or recovering;
+  // the person's route accepts exactly these (lib/source-reprocess.ts reprocessFit), and a source the app cannot read again is replaced.
   const STATES = [
-    ["sanitized", D_SANITIZED, true, false, true],
+    ["sanitized", D_SANITIZED, false, false, true],
     ["ocr_ready", D_READY, true, false, true],
-    ["operator_review", D_REVIEW, true, true, true],
-    ["refused", D_REFUSED, false, true, true],
-    ["stored", D_STORED, false, true, true],
+    ["operator_review", D_REVIEW, false, false, true],
+    ["refused", D_REFUSED, false, false, true],
+    ["stored", D_STORED, false, false, true],
   ] as const;
 
-  it.each(STATES)("get_source_status of a %s source says the state and which request fits", async (state, id, reprocess, recover, cleanup) => {
+  it.each(STATES)("get_source_status of a %s source says the state, its last run and which request fits", async (state, id, reprocess, recover, cleanup) => {
     const { output } = await callTool("get_source_status", { documentId: id });
-    expect(output).toEqual({ documentId: id, state, addedAt: id === D_REFUSED || id === D_STORED ? null : "2026-12-05T10:00:00.000Z", canRequest: { reprocess, recover, cleanup }, links: { sources: "/workspace/sources" } });
+    expect(output).toEqual({
+      documentId: id, state, addedAt: id === D_REFUSED || id === D_STORED ? null : "2026-12-05T10:00:00.000Z", lastRun: id === D_READY ? "ready" : "none",
+      canRequest: { reprocess, recover, cleanup }, links: { sources: `/workspace/sources?source=${id}` },
+    });
     expectNoWrites();
+  });
+
+  // The loop the person closes in the app, read here: what the last run is decides what fits, and a run that has started fits nothing until it settles.
+  it.each([
+    ["ready", true, false], ["failed", false, true], ["cancelled", false, true],
+    ["preflight", false, false], ["reading", false, false], ["structuring", false, false], ["review_required", false, false],
+  ] as const)("a read source whose last run is %s fits reprocess=%s recover=%s", async (runState, reprocess, recover) => {
+    jobs = [job(D_READY, runState)];
+    const { output } = await callTool("get_source_status", { documentId: D_READY });
+    expect([output!.lastRun, output!.canRequest]).toEqual([runState, { reprocess, recover, cleanup: true }]);
+    for (const [name, request, fit] of [["request_reprocess_source", "reprocess", reprocess], ["request_recover_source", "recover", recover]] as const) {
+      expect((await callTool(name, { documentId: D_READY })).output, name).toEqual({ documentId: D_READY, request, state: "ocr_ready", eligible: fit, performed: false, requiresPerson: true, where: `/workspace/sources?source=${D_READY}` });
+    }
+  });
+
+  it("shows the result after the person acts: the newest run decides, not an older one", async () => {
+    jobs = [job(D_READY, "failed", 2), job(D_READY, "ready", 1)];
+    expect((await callTool("get_source_status", { documentId: D_READY })).output!.lastRun).toBe("failed");
+    jobs = [job(D_READY, "reading", 3), ...jobs];
+    expect((await callTool("get_source_status", { documentId: D_READY })).output!.lastRun).toBe("reading");
+    jobs = [job(D_READY, "ready", 4), ...jobs];
+    const after = (await callTool("get_source_status", { documentId: D_READY })).output!;
+    expect([after.lastRun, after.canRequest]).toEqual(["ready", { reprocess: true, recover: false, cleanup: true }]);
+  });
+
+  it("a run that names other sources only is not this source's run", async () => {
+    jobs = [job(D_STORED, "failed"), job(D_READY, "ready", 2)];
+    expect((await callTool("get_source_status", { documentId: D_READY })).output!.lastRun).toBe("ready");
+  });
+
+  it("with the person's route off, nothing fits re-running or recovering, whatever the last run was", async () => {
+    vi.stubEnv("TAVONEL_SOURCE_REPROCESS_ENABLED", "false");
+    for (const runState of ["ready", "failed"]) {
+      jobs = [job(D_READY, runState)];
+      expect((await callTool("get_source_status", { documentId: D_READY })).output!.canRequest).toEqual({ reprocess: false, recover: false, cleanup: true });
+    }
+  });
+
+  it("a run list that cannot be read is the not-found answer, never a guess", async () => {
+    jobsDown = true;
+    expect((await callTool("get_source_status", { documentId: D_READY })).code).toBe("NOT_FOUND");
   });
 
   it.each(REQUESTS)("%s answers performed:false and where the person does it, in every state, and writes nothing", async (name, request) => {
@@ -187,7 +241,7 @@ describe("flag on", () => {
       const { output } = await callTool(name, { documentId: id });
       const eligible = fit[["reprocess", "recover", "cleanup"].indexOf(request)];
       // The whole answer, so a new field (a score, a route, a price) fails here.
-      expect(output, `${name} ${state}`).toEqual({ documentId: id, request, state, eligible, performed: false, requiresPerson: true, where: "/workspace/sources" });
+      expect(output, `${name} ${state}`).toEqual({ documentId: id, request, state, eligible, performed: false, requiresPerson: true, where: `/workspace/sources?source=${id}` });
     }
     expectNoWrites();
   });

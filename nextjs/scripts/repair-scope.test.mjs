@@ -8675,6 +8675,8 @@ const V34_OWNER_PINS = Object.freeze([
   ['workspace-world-picture', 4, '6451582d9235f6c0', 1, '23c7aa5fe8fa1e5f', [], {}],
   // W-E2E-7: the source-request tools' suite (one path, one suite).
   ['agent-source-requests', 1, '97bb92eaa0af11d1', 1, '97bb92eaa0af11d1', [], {}],
+  // W-E2E-11: the person's re-run and recovery of a source (decision, readers, route, row control; four suites).
+  ['source-reprocess', 8, '9a63074ee00cb423', 4, 'e45fb66dcdc92ea5', [], {}],
 ]);
 // Paths another owner keeps that also select a program owner's suite.
 const V34_BOUND_PATHS = { 'v34-retained-shell': [['app/explore/page.tsx', 'public-marketing-surface'], ['components/explore/explore-stage.module.css', 'public-marketing-surface'], ['components/explore/explore-stage.tsx', 'paper-product-route-css']] };

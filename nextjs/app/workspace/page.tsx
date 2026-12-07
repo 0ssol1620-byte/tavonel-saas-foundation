@@ -424,6 +424,12 @@ export default function WorkspacePage() {
   const [busy, setBusy] = useState(false);
   const corpusFollowRef = useRef<AbortController | null>(null);
   const [compileJob, setCompileJob] = useState<CompileJobView | null>(null);
+  /* /workspace/sources?source=<id>: the link an agent's source tools give. Read after mount, so the server and first client render agree. */
+  const [focusSourceId, setFocusSourceId] = useState<string | null>(null);
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("source");
+    if (id && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) setFocusSourceId(id.toLowerCase());
+  }, []);
   const [purpose, setPurpose] = useStoredPurpose();
   /*
     A corpus is several compiles, followed as one run.
@@ -2006,6 +2012,22 @@ export default function WorkspacePage() {
     } finally {
       setBusy(false);
     }
+  };
+
+  /*
+    W-E2E-11: the person approved a re-run or a recovery of one source (components/source-reprocess-control.tsx) and the server queued one
+    new compile job. It is followed exactly as a job from the Compile button is: same panel, same stream, same URL, so a reload resumes it.
+  */
+  const onSourceRunStarted = (started: { jobId: string; state: string; sources: number }) => {
+    setCompileJob({
+      jobId: started.jobId, state: started.state as CompileJobView["state"], documentsTotal: started.sources, documentsReady: 0,
+      blocked: [], blockedResolution: null, errorCode: null, collectionId: null,
+    });
+    const url = new URL(window.location.href);
+    url.searchParams.set("job", started.jobId);
+    window.history.replaceState(null, "", url);
+    setNotice(`Compiling ${started.sources} source${started.sources === 1 ? "" : "s"} again. This runs on our servers; you can close this page.`);
+    void followCompileJob(started.jobId);
   };
 
   const recompileWithCore = async () => {
@@ -3998,6 +4020,8 @@ export default function WorkspacePage() {
               compiledWorldActive={Boolean(activeWorld && collectionResult && activeWorld.manifestDigest === collectionResult.manifestDigest)}
               blocked={compileJob?.blocked}
               blockedResolution={compileJob?.blockedResolution ?? null}
+              sourceAction={intakeOpen ? { token: sessionToken, onStarted: onSourceRunStarted } : undefined}
+              focusId={focusSourceId}
               noComputeAccess={accessSource === "unentitled"}
               selectableIds={intakeOpen ? compilableDocumentIds : []}
               selectedIds={selectedDocumentIds}

@@ -206,6 +206,15 @@
       "credential": "bearer:supabase-jwt",
       "note": "POST refuses API keys (session only) and non owner/admin roles. Execute must echo the dry-run manifest digest; the tombstone RPC repeats membership, ownership and legal-hold checks under the hold lock. Workspace is the principal's, never a request field."
     },
+    "app/api/documents/[id]/reprocess/route.ts": {
+      "type": "A-bearer",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "credential": "bearer:supabase-jwt",
+      "note": "Behind TAVONEL_SOURCE_REPROCESS_ENABLED (off: empty 404 before any credential is read). Session only: an API key is refused. POST needs a JSON body with approve exactly true; the one enqueue is the Compile button's, under a key that follows the settled run, after existence, access, deletion, legal-hold, state and the compile's own pre-spend checks. Workspace is the principal's, never a request field."
+    },
     "app/api/enterprise/identity/route.ts": {
       "type": "A-bearer",
       "methods": [
@@ -940,6 +949,7 @@
       "app/api/documents/[id]/candidates/route.ts": "chokepoint: the document through checkConnectorSourceAccessForViewer",
       "app/api/documents/[id]/lifecycle/route.ts": "chokepoint: the document through checkConnectorSourceAccessForViewer",
       "app/api/documents/[id]/progress/route.ts": "chokepoint: the document through checkConnectorSourceAccessForViewer",
+      "app/api/documents/[id]/reprocess/route.ts": "chokepoint-via:realReprocessDeps: the document, then every source of the run it re-runs, through checkConnectorSourceAccessForViewer; out of scope is the same 404 as absent",
       "app/api/documents/[id]/source/route.ts": "chokepoint: the document through checkConnectorSourceAccessForViewer",
       "app/api/documents/route.ts": "filter: rows outside the member's scope are dropped (filterMemberReadableDocumentIds), never counted; then the chokepoint",
       "app/api/library/decisions/route.ts": "chokepoint: the document through checkConnectorSourceAccessForViewer",

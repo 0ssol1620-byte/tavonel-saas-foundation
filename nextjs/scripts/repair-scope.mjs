@@ -3663,6 +3663,30 @@ export const V34_PROGRAM_AFFECTED_OWNERS = Object.freeze({
     browserFiles: Object.freeze([]),
     externalChecks: Object.freeze({}),
   }),
+  // source-reprocess (W-E2E-11): a signed-in person re-runs or recovers a source from the Sources board, behind TAVONEL_SOURCE_REPROCESS_ENABLED. The decision
+  // (lib/source-reprocess.ts), its real readers (-deps), the route, the row control and the four suites that fake the readers, test them, drive the route and render the
+  // control. A change to any of them selects those suites and nothing else: the suites fail if a refusal reaches the enqueue, a flag value other than "true"
+  // turns the route on, an API key or an agent starts a run, the approval is implied, or a second click makes a second job.
+  'source-reprocess': Object.freeze({
+    paths: Object.freeze([
+      'app/api/documents/[id]/reprocess/route.ts',
+      'components/source-reprocess-control.tsx',
+      'lib/source-reprocess-control.test.ts',
+      'lib/source-reprocess-deps.test.ts',
+      'lib/source-reprocess-deps.ts',
+      'lib/source-reprocess-route.test.ts',
+      'lib/source-reprocess.test.ts',
+      'lib/source-reprocess.ts',
+    ]),
+    unitFiles: Object.freeze([
+      'lib/source-reprocess-control.test.ts',
+      'lib/source-reprocess-deps.test.ts',
+      'lib/source-reprocess-route.test.ts',
+      'lib/source-reprocess.test.ts',
+    ]),
+    browserFiles: Object.freeze([]),
+    externalChecks: Object.freeze({}),
+  }),
 });
 // Owners for paths lanes still in flight add, fixed by their work orders: each its own group, selected only by a change to its own paths,
 // so a suite it names that is absent today can only be selected by the change that adds it.
