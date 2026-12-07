@@ -9914,3 +9914,50 @@ test('affected large-intake-split: every service file is mapped by exact path, n
   // The CDR keeps its own owner: the splitter's files never reach it and its files never reach this one.
   assert.deepEqual(AFFECTED_GROUPS.filter(o => o.match.test('quarantine-sidecar/cdr-cloudrun/request_boundary.py')).map(o => o.group), ['cdr-cloudrun-service']);
 });
+
+// ---- WO-CN-11: the local World MCP server (nextjs/bridge/serve.py) is its own owner group, `connect-bridge-serve` ----
+const CN11_FIXTURE_ROOT = new URL('../bridge/tests/fixtures/serve/local-signed/', import.meta.url);
+const cn11FixturePaths = () => {
+  const found = [];
+  const walk = (directory, prefix) => {
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      if (entry.isDirectory()) walk(new URL(`${entry.name}/`, directory), `${prefix}${entry.name}/`);
+      else found.push(`${prefix}${entry.name}`);
+    }
+  };
+  walk(CN11_FIXTURE_ROOT, '');
+  return found.sort().map((path) => `nextjs/bridge/tests/fixtures/serve/local-signed/${path}`);
+};
+const CN11_PATHS = () => Object.freeze([
+  'nextjs/bridge/serve.py', 'nextjs/bridge/tests/test_serve.py', 'nextjs/bridge/tests/fixtures/serve/.gitattributes',
+  'nextjs/bridge/tests/fixtures/serve/generate.mjs', ...cn11FixturePaths(),
+]);
+test('affected connect-bridge-serve: every file of the work order has one owner, runs no Vitest, browser, database or build lane, and fails closed beside it', () => {
+  const paths = CN11_PATHS();
+  assert.equal(paths.length, 19, 'serve.py, its suite, the fixture attributes and generator, and the fifteen files of the signed fixture');
+  const owners = AFFECTED_GROUPS.filter((owner) => owner.group === 'connect-bridge-serve');
+  assert.equal(owners.length, 1);
+  const [owner] = owners;
+  assert.deepEqual([owner.unitFiles, owner.browserFiles, owner.databaseTests, Boolean(owner.worker), Boolean(owner.selector), Boolean(owner.database), owner.nativeReuse],
+    [[], [], [], false, false, false, false]);
+  for (const path of paths) {
+    assert.deepEqual(AFFECTED_GROUPS.filter((o) => o.match.test(path)).map((o) => o.group), ['connect-bridge-serve'], path);
+    for (const [status, oldMode, newMode] of [['A', '000000', '100644'], ['M', '100644', '100644'], ['D', '100644', '000000']]) {
+      const map = affectedMap([affectedRecord(status, [path], oldMode, newMode)]);
+      assert.deepEqual([map.failures, map.groups, map.unitFiles, map.browserFiles], [[], ['connect-bridge-serve'], [], []], `${status} ${path}`);
+    }
+  }
+  // The bridge's own files keep their owner and are not widened: serve.py is not one of the pinned modules.
+  for (const path of ['nextjs/bridge/tavonel-bridge.py', 'nextjs/bridge/quote.py', 'nextjs/bridge/transfer.py', 'nextjs/bridge/RELEASE_NOTES.md']) {
+    assert.deepEqual(AFFECTED_GROUPS.filter((o) => o.match.test(path)).map((o) => o.group), ['connect-bridge'], path);
+  }
+  // A sibling the group does not name is unmapped, and an unmapped endpoint fails the whole map closed.
+  for (const sibling of ['nextjs/bridge/serve2.py', 'nextjs/bridge/tests/test_serve_extra.py', 'nextjs/bridge/tests/fixtures/serve/other/x.json',
+    'nextjs/bridge/tests/fixtures/serve/local-signed/rag/deeper/x.json', 'nextjs/bridge/tests/fixtures/serve/generate.py']) {
+    assert.deepEqual(AFFECTED_GROUPS.filter((o) => o.match.test(sibling)).map((o) => o.group), [], sibling);
+    assert.notDeepEqual(affectedMap([affectedRecord('M', [sibling])]).failures, [], sibling);
+  }
+  // The whole work order, and the shared-file edits it makes, map without failure.
+  const delta = affectedMap([...paths.map((path) => affectedRecord('A', [path], '000000', '100644'))]);
+  assert.deepEqual([delta.failures, delta.groups, delta.unitFiles, delta.browserFiles], [[], ['connect-bridge-serve'], [], []]);
+});

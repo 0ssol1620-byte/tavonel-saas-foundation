@@ -1,0 +1,97 @@
+{
+  "schemaVersion": "tavonel.signed_export_manifest.v1",
+  "collectionId": "collection-a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+  "manifestDigest": "sha256:b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+  "lifecycle": "candidate",
+  "candidatePromotion": false,
+  "core": {
+    "runtime": "local-v0",
+    "requestId": "example-request",
+    "outputSha256": "sha256:b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
+  },
+  "formats": [
+    "application/json",
+    "application/x-ndjson",
+    "text/plain"
+  ],
+  "files": [
+    {
+      "path": "AGENTS.md",
+      "mediaType": "text/plain; charset=utf-8",
+      "sizeBytes": 75,
+      "sha256": "sha256:ecb45302bf5739c27be59269a4f3bee094bf0a11511d697552f9c11bf0f6aa13"
+    },
+    {
+      "path": "README.md",
+      "mediaType": "text/plain; charset=utf-8",
+      "sizeBytes": 87,
+      "sha256": "sha256:e7839ebb3a64a9fc57bc199a7b3098be8695b927c2701aaacaf18c653c79e316"
+    },
+    {
+      "path": "canonical/model.json",
+      "mediaType": "application/json",
+      "sizeBytes": 2745,
+      "sha256": "sha256:946660095cccd29a9a5635e84b0f4541a10d48461ea478aef556ad19db2ee19c"
+    },
+    {
+      "path": "graph/nodes.csv",
+      "mediaType": "text/plain; charset=utf-8",
+      "sizeBytes": 877,
+      "sha256": "sha256:3a97aab46c20e810074b80e163fbb1280c67f0787f567c64dcd2253ca70282a8"
+    },
+    {
+      "path": "graph/relationships.csv",
+      "mediaType": "text/plain; charset=utf-8",
+      "sizeBytes": 309,
+      "sha256": "sha256:7d73a2d699d17bbaf5abd1a4c048ee0af7153ad66a6c0eae8a487e3193db5d35"
+    },
+    {
+      "path": "manifest/world-package.json",
+      "mediaType": "application/json",
+      "sizeBytes": 1658,
+      "sha256": "sha256:def6ae3d8c8b2fff853c0dc89b6ec16a8690f777f3928a516bed2fd80195ebc4"
+    },
+    {
+      "path": "ontology/knowledge.jsonld",
+      "mediaType": "text/plain; charset=utf-8",
+      "sizeBytes": 982,
+      "sha256": "sha256:8b7bf0a13d46f6d1121a59f7ca01ef875ae5d81aee2f21f0f66a4c5bd77f25ad"
+    },
+    {
+      "path": "ontology/knowledge.ttl",
+      "mediaType": "text/plain; charset=utf-8",
+      "sizeBytes": 809,
+      "sha256": "sha256:ded2ac4d798549a95d085220a0caf370d5ff71bd1c7915855a4afce0c2ac7847"
+    },
+    {
+      "path": "provenance/activities.jsonl",
+      "mediaType": "text/plain; charset=utf-8",
+      "sizeBytes": 91,
+      "sha256": "sha256:1e52ff992765f97ceb5aa64790134ce89b7294d73e071959594a82fe8d37b566"
+    },
+    {
+      "path": "rag/chunks.jsonl",
+      "mediaType": "text/plain; charset=utf-8",
+      "sizeBytes": 1041,
+      "sha256": "sha256:261c8b3fc8f4cd533d9fa91eecf3032cd967e7c82836c9b912b81fa2fb874c56"
+    },
+    {
+      "path": "rag/documents.jsonl",
+      "mediaType": "text/plain; charset=utf-8",
+      "sizeBytes": 99,
+      "sha256": "sha256:099ad75c9aed4b3892d7ff3cbaa425473121af962f1a4a6493f013e53d00a91a"
+    },
+    {
+      "path": "source/collection-files.json",
+      "mediaType": "application/json",
+      "sizeBytes": 110,
+      "sha256": "sha256:4475721fd5524c130a2bcb482c2dbc0cfad0aa154bfdc7d8ceb2eec58f12fa2d"
+    },
+    {
+      "path": "validation/report.json",
+      "mediaType": "application/json",
+      "sizeBytes": 133,
+      "sha256": "sha256:9e54cc5444917aa59b020cf19db673733a1dc79eb12b52ab8dbc8686f1a8a96f"
+    }
+  ]
+}

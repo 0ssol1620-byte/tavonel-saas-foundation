@@ -3804,6 +3804,9 @@ export const AFFECTED_GROUPS = Object.freeze([
   // database-contract owner's. Unit-only: no browser, worker or build lane. Tenant and commercial-right code, so never nativeReuse.
   affectedGroup('world-entitlements', /^nextjs\/(?:lib\/(?:world-entitlements|world-mounts)(?:\.test)?\.ts|lib\/world-entitlements-(?:http\.ts|routes\.test\.ts)|app\/api\/v1\/entitlements\/(?:mounts\/(?:\[id\]\/)?)?route\.ts|scripts\/db\/world-entitlement-race\.mjs)$/,
     { unitFiles: ['lib/world-entitlements-routes.test.ts', 'lib/world-entitlements.test.ts', 'lib/world-mounts.test.ts'] }),
+  // WO-CN-11 local World MCP server (surface L): serve.py, its Python suite and the one committed signed fixture (and the node script that made it).
+  // Python only: stdlib unittest, no Vitest, browser, database, worker or build lane. Not part of the bridge's pinned modules; the bridge does not load it.
+  affectedGroup('connect-bridge-serve', /^nextjs\/bridge\/(?:serve\.py|tests\/test_serve\.py|tests\/fixtures\/serve\/(?:\.gitattributes|generate\.mjs|local-signed\/(?:AGENTS\.md|README\.md|[a-z]+\/[A-Za-z0-9._-]+)))$/, { unitFiles: [] }),
   // WO-CN-05 / WO-CN-06 (source grant, Bridge credential, device login, ingest plan, quote, single-use approval): the libraries, the proposal
   // executor (built to the registry contract, not registered), the in-memory store the suites run against, the thirteen routes and the
   // suites that hold them. The route-surface suites read every app/api route, so they run with it. The SQL is the database-contract
