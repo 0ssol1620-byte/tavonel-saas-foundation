@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
+import { activationPolicy } from "./activation-policy";
 import { authorizeFoundationProduct } from "./billing-product-access";
 import { authorizeBridgeRequest, requireBridgeAction, type BridgePrincipal } from "./bridge-auth";
 import { connectPlansEnabled } from "./connect/connect-flags";
@@ -312,6 +313,7 @@ export async function confirmUpload(principal: BridgePrincipal, input: ConfirmIn
   const gated = await gate(principal, input.planId, input.itemId);
   if (!gated.ok) return gated;
   const { item, mime } = gated;
+  // No trial free-evaluation reuse gate (assessTrialSourceReuse) here: the gate admits paid and owner workspaces only, so a trial workspace never reaches confirm.
   if (!await canAdmitCustomerSource(principal.workspaceKey, "direct_upload")) return refuse("CUSTOMER_DATA_NOT_ENABLED_FOR_WORKSPACE", 403);
   const signer = readR2SignerEnv();
   if (!signer) return refuse("SIGNER_NOT_CONFIGURED", 503);
@@ -404,6 +406,11 @@ const respond = (f: Refusal) => connectStoreRefusal(f.code, f.status, { ...(f.re
  */
 export async function handleBridgeUpload(request: Request, op: UploadOp, deps: UploadDeps = DEFAULT_DEPS): Promise<Response> {
   if (!connectPlansEnabled()) return connectNotFound();
+  // The incident lever the /uploads routes read (capability, quote, triage), in the same place: before auth, 503 with Retry-After. Capability reserves and signs;
+  // confirm commits an admission. Release (gives a hold back) and sync (reads) stay open, as the sibling release route does.
+  if ((op === "capability" || op === "confirm") && !activationPolicy.customerIntake.enabled) {
+    return connectRefusal("INTAKE_DISABLED", 503, { reason: activationPolicy.customerIntake.reason }, { "Retry-After": "60" });
+  }
   const auth = await authorizeBridgeRequest(request);
   // Outside the cohort is the answer a route that does not exist gives, to the byte, not a refusal with a sentence.
   if (!auth.ok) return auth.code === "NOT_FOUND" ? connectNotFound() : connectRefusal(auth.code, auth.status);

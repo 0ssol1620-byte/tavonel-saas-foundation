@@ -39,7 +39,12 @@ const m = vi.hoisted(() => ({
   readSigner: vi.fn<() => unknown>(),
   headObject: vi.fn<(...a: unknown[]) => Promise<unknown>>(),
   headSignature: vi.fn<(...a: unknown[]) => Promise<unknown>>(),
+  intake: { open: true },
 }));
+vi.mock("./activation-policy", async () => {
+  const actual = await vi.importActual<typeof import("./activation-policy")>("./activation-policy");
+  return { ...actual, activationPolicy: { ...actual.activationPolicy, customerIntake: { reason: "closed for the test", get enabled() { return m.intake.open; } } } };
+});
 vi.mock("./customer-data-admission", async () => ({ ...(await vi.importActual<object>("./customer-data-admission")), canAdmitCustomerSource: m.canAdmit }));
 vi.mock("./billing-product-access", async () => ({ ...(await vi.importActual<object>("./billing-product-access")), authorizeFoundationProduct: m.authorizeProduct }));
 vi.mock("./intake-admission", async () => ({ ...(await vi.importActual<object>("./intake-admission")), reserveFoundationIntake: m.reserveIntake, releaseFoundationIntake: m.releaseIntake }));
@@ -126,7 +131,8 @@ beforeEach(() => {
   logged = [];
   spent = 0;
   for (const level of ["log", "info", "warn", "error"] as const) vi.spyOn(console, level).mockImplementation((...args: unknown[]) => { logged.push(args.map(String).join(" ")); });
-  for (const fn of Object.values(m)) fn.mockReset();
+  m.intake.open = true;
+  for (const fn of Object.values(m)) if (typeof fn === "function") fn.mockReset();
   m.canAdmit.mockResolvedValue(true);
   m.authorizeProduct.mockResolvedValue({ ok: true, source: "paid", billingExempt: false });
   m.readSigner.mockReturnValue({ bucket: "b", accountId: "a", accessKeyId: "k", secretAccessKey: "s" });
@@ -223,6 +229,51 @@ describe("flags, cohort and credential", () => {
   it("the library takes no session and sets no cookie: a Bridge call never needs one", () => {
     const source = readFileSync(join(__dirname, "ingest-upload.ts"), "utf8");
     expect(source).not.toMatch(/requireFoundationSession|authorizeFoundationRequest|cookies\(|Set-Cookie/i);
+  });
+});
+
+describe("the customer-intake kill switch (activationPolicy.customerIntake.enabled), as the /uploads routes read it", () => {
+  const rpcCalls = () => (fetch as unknown as { mock: { calls: Array<[unknown]> } }).mock.calls.filter((c) => String(c[0]).includes("/rest/v1/rpc/"));
+  for (const op of ["capability", "confirm"] as const) {
+    it(`${op}: switch off is INTAKE_DISABLED 503 with Retry-After, before auth: no reservation, no signed URL, no admission or ledger write, nothing read`, async () => {
+      const planId = await approvedPlan();
+      fake.rpcs.length = 0;
+      (fetch as unknown as { mockClear: () => void }).mockClear();
+      m.intake.open = false;
+      const out = await call(op, goodBody(op, planId));
+      expect(out.status).toBe(503);
+      expect(out.headers.get("retry-after")).toBe("60");
+      expect(out.headers.get("cache-control")).toContain("no-store");
+      expect(out.body).toEqual({ code: "INTAKE_DISABLED", reason: "closed for the test" });
+      noSpend();
+      expect(m.releaseIntake).not.toHaveBeenCalled();
+      expect(m.settleCompute).not.toHaveBeenCalled();
+      expect(m.headObject).not.toHaveBeenCalled();
+      expect(m.headSignature).not.toHaveBeenCalled();
+      expect(fake.rpcs).toEqual([]);
+      expect(rpcCalls()).toEqual([]);
+    });
+    it(`${op}: switch off answers a caller with no credential the same (the siblings check it before auth), and the bridge flag off still wins as a 404`, async () => {
+      const planId = await approvedPlan();
+      m.intake.open = false;
+      expect((await call(op, goodBody(op, planId), { auth: null })).status).toBe(503);
+      vi.stubEnv("TAVONEL_CONNECT_BRIDGE_ENABLED", "");
+      expect((await call(op, goodBody(op, planId))).status).toBe(404);
+    });
+  }
+  it("switch on: capability and confirm behave as before (a reservation, a URL, a confirmation)", async () => {
+    const planId = await approvedPlan();
+    expect(await call("capability", goodBody("capability", planId))).toMatchObject({ status: 200, body: { code: "QUALIFIED" } });
+    expect(m.reserveIntake).toHaveBeenCalledTimes(1);
+    expect(m.presign).toHaveBeenCalledTimes(1);
+    expect(await call("confirm", goodBody("confirm", planId))).toMatchObject({ status: 200, body: { code: "UPLOAD_CONFIRMED" } });
+  });
+  it("release and sync stay open with the switch off, as the sibling release route and a read-only sync do: a hold can be given back, a pause can be read", async () => {
+    const planId = await approvedPlan();
+    expect((await call("capability", goodBody("capability", planId))).status).toBe(200);
+    m.intake.open = false;
+    expect((await call("release", goodBody("release", planId))).status).not.toBe(503);
+    expect((await call("sync", goodBody("sync", planId))).status).toBe(200);
   });
 });
 
