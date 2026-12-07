@@ -137,3 +137,5 @@ nextjs/public/evaluation/*.md text eol=lf
 # -text means no end-of-line conversion on any platform, so a Windows autocrlf checkout reproduces the receipt's digests.
 nextjs/public/catalog/* -text
 **/catalog-data-receipt*.json -text
+# Digest-bearing contract copy (byte-identical to Core docs/contracts/arena-receipt.v1.schema.json); pinned by sha256 in lib/arena-receipt-schema-pin.test.ts.
+nextjs/lib/contracts/arena-receipt.v1.schema.json -text
