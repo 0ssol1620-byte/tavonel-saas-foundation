@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -26,6 +27,9 @@ from split_limits import (
 CORE: Final = Path(__file__).resolve().parent / "split_core.py"
 _INSPECT_OK_KEYS: Final = frozenset({"ok", "pages", "bytes", "sha256", "basis"})
 _PART_OK_KEYS: Final = frozenset({"ok", "first0", "end0", "pages", "bytes", "sha256"})
+_REFUSAL_NUMBERS: Final = frozenset({"bytes", "pages", "first_page", "claimed_pages", "failed_at_page"})
+_REASON: Final = re.compile(r"^[a-z_]{1,32}$")
+_SHA256: Final = re.compile(r"^[a-f0-9]{64}$")
 
 
 def _child_environment() -> dict[str, str]:
@@ -77,6 +81,36 @@ def run_child(args: list[str], timeout: float) -> dict[str, object]:
     return _checked(data)
 
 
+def _plain_refusal(answer: dict[str, object]) -> bool:
+    """A refusal carries its code and at most a few numbers (and one short reason word): whatever else a child says is not passed on,
+    because the caller returns this object to a service that must not echo free text from a process that parsed attacker bytes."""
+    for key, value in answer.items():
+        if key in ("ok", "code"):
+            continue
+        if key == "reason":
+            if not (isinstance(value, str) and _REASON.fullmatch(value)):
+                return False
+        elif key not in _REFUSAL_NUMBERS or isinstance(value, bool) or not isinstance(value, int) or not 0 <= value < 2**53:
+            return False
+    return True
+
+
+def _plain_success(answer: dict[str, object]) -> bool:
+    """Numbers are plain non-negative integers, the digest is 64 lowercase hex, `basis` is the one word the service defines."""
+    for key, value in answer.items():
+        if key == "ok":
+            continue
+        if key == "sha256":
+            if not (isinstance(value, str) and _SHA256.fullmatch(value)):
+                return False
+        elif key == "basis":
+            if value != "server_counted":
+                return False
+        elif isinstance(value, bool) or not isinstance(value, int) or not 0 <= value < 2**53:
+            return False
+    return True
+
+
 def _checked(data: bytes) -> dict[str, object]:
     try:
         answer = json.loads(data.decode("utf-8"))
@@ -86,9 +120,9 @@ def _checked(data: bytes) -> dict[str, object]:
         return _refused("SPLIT_CHILD_FAILED")
     if answer.get("ok") is False:
         code = answer.get("code")
-        return answer if isinstance(code, str) and code in REFUSAL_CODES else _refused("SPLIT_CHILD_FAILED")
+        return answer if isinstance(code, str) and code in REFUSAL_CODES and _plain_refusal(answer) else _refused("SPLIT_CHILD_FAILED")
     keys = set(answer)
-    if answer.get("ok") is True and keys in (_INSPECT_OK_KEYS, _PART_OK_KEYS):
+    if answer.get("ok") is True and keys in (_INSPECT_OK_KEYS, _PART_OK_KEYS) and _plain_success(answer):
         return answer
     return _refused("SPLIT_CHILD_FAILED")
 

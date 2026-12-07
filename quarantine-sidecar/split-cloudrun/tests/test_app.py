@@ -111,9 +111,10 @@ class AppTest(NoNetworkTestCase):
             answer = self.post(client, "/v1/inspect", inspect_body(), when=datetime.now(UTC) + delta)
             self.assertEqual((answer.status_code, answer.json()["code"]), (401, "REQUEST_EXPIRED"), delta)
 
-    def test_a_timestamp_without_a_zone_is_refused(self) -> None:
-        answer = self.post(self.client(), "/v1/inspect", inspect_body(), when=datetime.now())
-        self.assertEqual(answer.status_code, 401)
+    def test_a_timestamp_without_a_zone_is_refused_not_assumed_to_be_utc(self) -> None:
+        naive_utc = datetime.now(UTC).replace(tzinfo=None)  # the right instant, no zone: only the missing zone can refuse it
+        answer = self.post(self.client(Store(build_pdf(2))), "/v1/inspect", inspect_body(), when=naive_utc)
+        self.assertEqual((answer.status_code, answer.json()["code"]), (401, "REQUEST_AUTH_INVALID"))
 
     def test_a_replayed_request_id_is_refused_inside_the_window(self) -> None:
         client = self.client(Store(build_pdf(2)))
@@ -128,6 +129,26 @@ class AppTest(NoNetworkTestCase):
         _, headers = signed(None, raw=b"{}")
         headers["content-length"] = str(REQUEST_BODY_MAX_BYTES + 1)
         self.assertEqual(client.post("/v1/inspect", content=b"{}", headers=headers).status_code, 413)
+
+    def test_a_body_with_no_declared_length_is_cut_off_at_the_cap_as_it_streams(self) -> None:
+        import asyncio
+
+        sent: list[dict[str, object]] = []
+        chunks = [b"x" * 3000] * 4  # 12,000 bytes against an 8,192-byte cap, in pieces, with no content-length header
+        data, headers = signed(None, raw=b"{}")
+        scope = {"type": "http", "method": "POST", "path": "/v1/inspect", "headers": [(k.encode(), v.encode()) for k, v in headers.items()]}
+        pending = list(chunks)
+
+        async def receive() -> dict[str, object]:
+            piece = pending.pop(0)
+            return {"type": "http.request", "body": piece, "more_body": bool(pending)}
+
+        async def send(message: dict[str, object]) -> None:
+            sent.append(message)
+
+        asyncio.run(split_app.create_app(Store(), ENV)(scope, receive, send))  # type: ignore[arg-type]
+        self.assertEqual(sent[0]["status"], 413)
+        self.assertEqual(pending, [b"x" * 3000], "the boundary must stop reading once the cap is passed")
 
     def test_only_json_is_read(self) -> None:
         client = self.client()
@@ -157,6 +178,11 @@ class AppTest(NoNetworkTestCase):
         for url in bad:
             answer = self.post(client, "/v1/inspect", inspect_body(url), request_id=f"req-{abs(hash(str(url))):020d}")
             self.assertEqual((answer.status_code, answer.json()["code"]), (400, "REQUEST_URL_NOT_ALLOWED"), url)
+
+    def test_an_ip_literal_is_refused_even_if_an_operator_mistake_lets_the_suffix_match_it(self) -> None:
+        env = {split_app.HMAC_ENV: SECRET, split_app.HOSTS_ENV: ".0.0.1"}
+        answer = self.post(self.client(env=env), "/v1/inspect", inspect_body("https://127.0.0.1/x"))
+        self.assertEqual((answer.status_code, answer.json()["code"]), (400, "REQUEST_URL_NOT_ALLOWED"))
 
     def test_a_request_with_the_same_url_for_read_and_write_is_refused(self) -> None:
         source = build_pdf(3)

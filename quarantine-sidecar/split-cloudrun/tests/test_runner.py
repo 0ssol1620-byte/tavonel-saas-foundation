@@ -63,6 +63,47 @@ class RunnerTest(NoNetworkTestCase):
             with self.child(f"import json\nprint(json.dumps({answer!r}))\n"):
                 self.assertEqual(runner.run_child(["inspect", "x"], timeout=10), {"ok": False, "code": "SPLIT_CHILD_FAILED"}, label)
 
+    def test_a_refusal_may_carry_numbers_and_one_reason_word_and_nothing_else(self) -> None:
+        for answer in ({"ok": False, "code": "PART_OVERSIZE", "bytes": 9, "pages": 2, "first_page": 3},
+                       {"ok": False, "code": "SOURCE_MALFORMED", "reason": "xref_pointer"},
+                       {"ok": False, "code": "SOURCE_PAGE_COUNT_EXCEEDED", "claimed_pages": 10_000_000}):
+            with self.child(f"import json\nprint(json.dumps({answer!r}))\n"):
+                self.assertEqual(runner.run_child(["inspect", "x"], timeout=10), answer)
+        for label, bad in {"free text": {"ok": False, "code": "SOURCE_MALFORMED", "message": "see /etc/passwd"},
+                           "text in a number field": {"ok": False, "code": "PART_OVERSIZE", "bytes": "9"},
+                           "a boolean as a number": {"ok": False, "code": "PART_OVERSIZE", "bytes": True},
+                           "a negative number": {"ok": False, "code": "PART_OVERSIZE", "bytes": -1},
+                           "a reason with spaces": {"ok": False, "code": "SOURCE_MALFORMED", "reason": "read /etc/passwd"}}.items():
+            with self.child(f"import json\nprint(json.dumps({bad!r}))\n"):
+                self.assertEqual(runner.run_child(["inspect", "x"], timeout=10), {"ok": False, "code": "SPLIT_CHILD_FAILED"}, label)
+
+    def test_a_well_formed_answer_over_the_size_cap_is_not_believed(self) -> None:
+        # Valid JSON, a valid code, padded past the cap: only the read cap and the length check refuse it.
+        body = f"import json\nprint(json.dumps({{'ok': False, 'code': 'SOURCE_EMPTY', 'reason': 'x' * {CHILD_STDOUT_MAX_BYTES * 4}}}))\n"
+        with self.child(body):
+            self.assertEqual(runner.run_child(["inspect", "x"], timeout=10), {"ok": False, "code": "SPLIT_CHILD_FAILED"})
+
+    def test_a_good_answer_from_a_child_that_then_exits_nonzero_is_not_believed(self) -> None:
+        with self.child("import json, os, sys\nsys.stdout.write(json.dumps({'ok': False, 'code': 'SOURCE_EMPTY'}))\nsys.stdout.flush()\nos._exit(3)\n"):
+            self.assertEqual(runner.run_child(["inspect", "x"], timeout=10), {"ok": False, "code": "SPLIT_CHILD_FAILED"})
+
+    def test_a_success_answer_with_a_value_that_is_not_what_the_service_defines_is_not_believed(self) -> None:
+        good = {"ok": True, "pages": 3, "bytes": 10, "sha256": "a" * 64, "basis": "server_counted"}
+        for label, answer in {"text pages": {**good, "pages": "3"}, "negative bytes": {**good, "bytes": -1}, "bool pages": {**good, "pages": True},
+                              "short digest": {**good, "sha256": "abc"}, "upper-case digest": {**good, "sha256": "A" * 64},
+                              "another basis": {**good, "basis": "claimed"}, "a huge digest string": {**good, "sha256": "a" * 300_000}}.items():
+            with self.child(f"import json\nprint(json.dumps({answer!r}))\n"):
+                self.assertEqual(runner.run_child(["inspect", "x"], timeout=10), {"ok": False, "code": "SPLIT_CHILD_FAILED"}, label)
+        with self.child(f"import json\nprint(json.dumps({good!r}))\n"):
+            self.assertEqual(runner.run_child(["inspect", "x"], timeout=10), good)
+
+    def test_an_endless_writer_is_cut_off_at_the_read_cap_long_before_the_wall_clock_bound(self) -> None:
+        started = time.monotonic()
+        with self.child("import sys\nwhile True:\n    sys.stdout.write('x' * 65536)\n    sys.stdout.flush()\n"):
+            result = runner.run_child(["inspect", "x"], timeout=40)
+        self.assertEqual(result, {"ok": False, "code": "SPLIT_CHILD_FAILED"}, "a flood is a failed child, not a timeout")
+        self.assertLess(time.monotonic() - started, 15)
+
     def test_a_named_refusal_passes_through_unchanged(self) -> None:
         with self.child("import json\nprint(json.dumps({'ok': False, 'code': 'SOURCE_ENCRYPTED'}))\n"):
             self.assertEqual(runner.run_child(["inspect", "x"], timeout=10), {"ok": False, "code": "SOURCE_ENCRYPTED"})

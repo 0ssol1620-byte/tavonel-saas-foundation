@@ -144,6 +144,14 @@ class ExtractTest(NoNetworkTestCase):
             self.assertFalse(split_core.extract_part(path, self.dir / "p.pdf", 0, 2, "0")["ok"], path.name)
         self.assertFalse((self.dir / "p.pdf").exists())
 
+    def test_a_range_over_the_stages_page_limit_is_refused_even_when_the_source_has_the_pages(self) -> None:
+        source = self.write("s.pdf", build_pdf(100))
+        too_many = split_core.extract_part(source, self.dir / "a.pdf", 0, 81, "0")
+        self.assertEqual((too_many["ok"], too_many["code"]), (False, "RANGE_INVALID"))
+        self.assertTrue(split_core.extract_part(source, self.dir / "b.pdf", 0, 80, "0")["ok"])
+        self.assertTrue(split_core.extract_part(source, self.dir / "c.pdf", 0, 81, "1")["ok"], "stage 1 allows 200 pages")
+        self.assertFalse(split_core.extract_part(source, self.dir / "d.pdf", 0, 81, "1b")["ok"], "stage 1b is 80 pages")
+
     def test_stage_one_allows_the_larger_part_and_stage_zero_does_not(self) -> None:
         source = self.write("s.pdf", build_pdf(2, own_blob_bytes=3 * 1024 * 1024))
         self.assertFalse(split_core.extract_part(source, self.dir / "a.pdf", 0, 2, "0")["ok"])
