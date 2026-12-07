@@ -8679,6 +8679,8 @@ const V34_OWNER_PINS = Object.freeze([
   ['mcp-host-proof', 2, 'f37c38c91c426a84', 1, '4e4b1e99aad35a25', [], {}],
   // WO-RTR-17: the arena-receipt.v1 consumer (5 paths; its two suites plus the activation gate's, its only importer).
   ['router-arena-receipt', 5, 'bebd652c947444d7', 3, 'b21e2235ad35f73d', [], {}],
+  // W-E2E-7: the source-request tools' suite (one path, one suite).
+  ['agent-source-requests', 1, '97bb92eaa0af11d1', 1, '97bb92eaa0af11d1', [], {}],
 ]);
 // Paths another owner keeps that also select a program owner's suite.
 const V34_BOUND_PATHS = { 'v34-retained-shell': [['app/explore/page.tsx', 'public-marketing-surface'], ['components/explore/explore-stage.module.css', 'public-marketing-surface'], ['components/explore/explore-stage.tsx', 'paper-product-route-css']] };
