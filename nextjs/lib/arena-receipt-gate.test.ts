@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { arenaSchemaCheck, ARENA_SCHEMA_CANONICAL_SHA256, arenaReceiptDigest, evaluateArenaReceipt, type ArenaRefusal } from "./arena-receipt-gate";
 import { buildArena, H, sealReceipt, type Doc } from "./arena-receipt-fixtures";
@@ -210,6 +210,26 @@ describe("eligibility is recomputed; activation_eligible is a claim", () => {
     expect(code(refusal(buildArena()))).toBe("OK");
     expectRefusal(buildArena({ benchmark: (d) => { d.decision.activation_eligible = false; }, candidate: (d) => {
       d.candidate.licences.hosted.verdict = "blocked"; } }), "ARENA_NOT_ELIGIBLE");
+  });
+});
+
+describe("the schema pin", () => {
+  it("refuses every receipt when the imported schema is not the pinned one (a different schema is a different contract)", async () => {
+    const built = buildArena();
+    vi.resetModules();
+    vi.doMock("./contracts/arena-receipt.v1.schema.json", async (importOriginal) => {
+      const original = (await importOriginal()) as { default: Record<string, unknown> };
+      return { default: { ...original.default, title: "not the pinned schema" } };
+    });
+    try {
+      const drifted = await import("./arena-receipt-gate");
+      expect(drifted.evaluateArenaReceipt(built.binding, built.evidence)).toEqual({ ok: false, code: "ARENA_SCHEMA_PIN_MISMATCH" });
+    } finally {
+      vi.doUnmock("./contracts/arena-receipt.v1.schema.json");
+      vi.resetModules();
+    }
+    // The untouched module still accepts the same evidence: the refusal above is the pin, not the fixture.
+    expect(code(refusal(built))).toBe("OK");
   });
 });
 
