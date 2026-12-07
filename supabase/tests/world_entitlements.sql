@@ -52,8 +52,8 @@ select has_table('public', 'foundation_world_entitlements', 'the entitlements ta
 select has_table('public', 'foundation_world_mounts', 'the mounts table exists');
 select ok((select relrowsecurity from pg_class where oid = 'public.foundation_world_entitlements'::regclass), 'row level security is on for entitlements');
 select ok((select relrowsecurity from pg_class where oid = 'public.foundation_world_mounts'::regclass), 'row level security is on for mounts');
-select table_privs_are('public', 'foundation_world_entitlements', 'service_role', array[]::text[], 'service_role holds nothing on the entitlements table (RPC only)');
-select table_privs_are('public', 'foundation_world_mounts', 'authenticated', array[]::text[], 'authenticated holds nothing on the mounts table');
+select ok(not (select bool_or(has_table_privilege('service_role', 'public.foundation_world_entitlements', p)) from unnest(array['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER']) p), 'service_role holds nothing on the entitlements table (RPC only)');
+select ok(not (select bool_or(has_table_privilege('authenticated', 'public.foundation_world_mounts', p)) from unnest(array['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER']) p), 'authenticated holds nothing on the mounts table');
 select is(
   (select string_agg(p.proname, ',' order by p.proname) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.proname in ('grant_foundation_world_entitlement', 'revoke_foundation_world_entitlement', 'takedown_foundation_world_listing',
