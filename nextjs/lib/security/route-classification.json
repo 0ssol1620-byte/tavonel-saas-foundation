@@ -878,6 +878,23 @@
       "credential": "bearer:supabase-jwt",
       "note": "WO-CN-05 Disconnect. Session only; never behind the flag, never plan-gated. Revokes the caller's own grant, its credential and its open plans in one step; any other id is the same 404."
     },
+    "app/api/v1/entitlements/mounts/route.ts": {
+      "type": "A-bearer",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "credential": "bearer:supabase-jwt",
+      "note": "WO-CN-17. Session only; 404 with TAVONEL_CATALOG_MOUNTS_ENABLED off. GET lists the workspace's readable mounts; POST (owner or administrator) mounts one of the workspace's own active catalog entitlements as a read-only collection; another workspace's id and a missing id are the same 404. A developer key, MCP token or Bridge credential is not accepted."
+    },
+    "app/api/v1/entitlements/mounts/[id]/route.ts": {
+      "type": "A-bearer",
+      "methods": [
+        "DELETE"
+      ],
+      "credential": "bearer:supabase-jwt",
+      "note": "WO-CN-17. Session only, owner or administrator; 404 with TAVONEL_CATALOG_MOUNTS_ENABLED off. Unmounts the workspace's own mount; the entitlement stays. Another workspace's mount, a malformed id and a missing one are the same 404."
+    },
     "app/api/internal/source-grants/revoke-all/route.ts": {
       "type": "A-bearer",
       "methods": [
@@ -1073,6 +1090,9 @@
       "app/api/source-grants/route.ts": "The caller's own source grants; no source content.",
       "app/api/source-grants/[id]/route.ts": "The caller's own source grants; no source content.",
       "app/api/internal/source-grants/revoke-all/route.ts": "Signed internal service route; no user principal and no response content for a member.",
+      "app/api/v1/entitlements/route.ts": "The workspace's own catalog entitlements (listing, release, licence, terms, state); no source content and no order reference.",
+      "app/api/v1/entitlements/mounts/route.ts": "The workspace's own catalog mounts and the act of mounting an entitled release; no source content.",
+      "app/api/v1/entitlements/mounts/[id]/route.ts": "Unmounting the workspace's own mount; no source content.",
       "app/api/ingest-plans/route.ts": "Ingest plan summaries of counts and states; holds no name, path or content.",
       "app/api/ingest-plans/[id]/route.ts": "Ingest plan of opaque item ids and counts; holds no name, path or content.",
       "app/api/ingest-plans/[id]/quote/route.ts": "Ingest quote of counts and credits; holds no name, path or content.",
