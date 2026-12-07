@@ -1,0 +1,53 @@
+TAVONEL Cloud Run PDF splitter - third-party notices
+====================================================
+
+Scope: the container built by `quarantine-sidecar/split-cloudrun/Dockerfile`. TAVONEL's own source in
+this directory is proprietary and is not covered by any licence below.
+
+Provenance of this table. Every row below is copied from `quarantine-sidecar/cdr-cloudrun/NOTICE`,
+where the licence string was read on 2026-09-08 from the installed distribution's own metadata at the
+SAME pinned version. This work order did not re-read package metadata (no install, no network), so the
+rows are inherited, not re-verified. That is a licence statement about copyright only: an OSS licence is
+not patent freedom to operate, and docs/ip/TECHNOLOGY_INTAKE_REGISTER.yaml has no row that names
+pypdfium2 as a PDF WRITER (receipts/WO-LARGE-INTAKE/DESIGN.md 2.3 (d)): a register row for that use
+is open and nothing here clears it.
+
+
+Direct Python dependencies (pinned in requirements.txt, the same pins as the CDR)
+---------------------------------------------------------------------------------
+
+| Distribution     | Version | Licence (from the CDR NOTICE)                  | Source                                        |
+|------------------|---------|------------------------------------------------|-----------------------------------------------|
+| fastapi          | 0.116.1 | MIT (OSI classifier; no License field)          | https://github.com/fastapi/fastapi            |
+| httpx            | 0.28.1  | BSD-3-Clause                                    | https://github.com/encode/httpx               |
+| uvicorn[standard]| 0.35.0  | BSD-3-Clause                                    | https://www.uvicorn.org/                      |
+| pypdfium2        | 5.13.0  | "BSD-3-Clause, Apache-2.0, dependency licenses" | https://github.com/pypdfium2-team/pypdfium2   |
+
+`pypdfium2` bundles a prebuilt PDFium. PDFium is BSD-3-Clause and carries its own bundled dependency
+notices; the wheel ships them under `.../site-packages/pypdfium2_raw/` and
+`pypdfium2*.dist-info/licenses/`. Those files must stay present in the image: do not strip licence
+files from site-packages.
+
+PyMuPDF / MuPDF (import name `fitz`) is **not** used and must not be introduced: it is AGPL-3.0 unless
+separately licensed, which is incompatible with this proprietary hosted service.
+`tests/test_service_definition.py` fails if it appears in requirements.txt, a source or the Dockerfile.
+`qpdf`, `pdf-lib` and any other PDF writer are new components and need a register row first.
+
+
+Base image
+----------
+
+| Component                   | Pin                                                                            | Licence                                    |
+|-----------------------------|--------------------------------------------------------------------------------|--------------------------------------------|
+| python:3.13-slim-bookworm   | sha256:b6bd71b0dd3811ddbcbc523ec2965fd1e1bcfdf7a20ab24679273d3bee726129 (same as the CDR) | Python-2.0 (CPython) over Debian bookworm; per-package licences in /usr/share/doc/*/copyright |
+
+No apt package is installed on top of it.
+
+
+Known limits of this NOTICE
+---------------------------
+
+- Transitive dependencies (starlette, pydantic, anyio, h11, click, httptools, uvloop, websockets,
+  watchfiles, python-dotenv, PyYAML, certifi, idna, typing-extensions, ...) are resolved at
+  `pip install` time and are not pinned or enumerated, exactly as in the CDR NOTICE.
+- No SBOM exists for a built image of this service, because no image has been built.

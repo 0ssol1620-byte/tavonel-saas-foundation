@@ -95,6 +95,7 @@ import {
   BENCHMARKS_PATH_MASK_AFFECTED_PATHS,
   BENCHMARKS_PATH_MASK_AFFECTED_UNIT_FILES,
   W1_REMOTE_MCP_A1_A5_AFFECTED_PATHS, W1_REMOTE_MCP_A1_A5_AFFECTED_UNIT_FILES,
+  LARGE_INTAKE_SPLIT_SERVICE_PATHS, LARGE_INTAKE_SPLIT_NEXTJS_PATHS, LARGE_INTAKE_SPLIT_UNIT_FILES,
 } from './repair-scope.mjs';
 import { buildRepairReceipt, requireCompletedReadRehearsal } from './repair-scope-gate.mjs';
 import { V34_SELFTEST_WEBKIT_CASE, auditBrowserFiles, browserRunOutputDir, buildNodeTestArgs, buildUnitArgs, collectWorkspaceIntakeCaptures, WORKSPACE_INTAKE_CAPTURE_NAMES, MAX_MOUNTED_PNG_BYTES, validateMountedPngMetadata, isInsideWorkspace, liveBrowserEnv, heldBrowserProjects, planBrowserRuns, requireUnitFiles, runBrowserGroups, validateNodeTapReport, validateSelectedPath } from './run-repair-check.mjs';
@@ -9884,4 +9885,32 @@ test('affected held pairs at this head: the hosted refusals of 77d68786 are exac
     ...(intakeHeld ? [['e2e/workspace-intake-triage.spec.ts', ['audit']]] : []),
   ];
   assert.deepEqual([...heldBrowserProjects(files, nextjs)], expected);
+});
+
+// ---- WO-LI-2 phase A: the large-intake-split owner (own block; no other group is touched) ----
+test('affected large-intake-split: every service file is mapped by exact path, neighbours and unlisted files stay unmapped, the pins are the recorded ones', () => {
+  const owners = AFFECTED_GROUPS.filter(owner => owner.group === 'large-intake-split');
+  assert.equal(owners.length, 1);
+  const [owner] = owners;
+  assert.deepEqual([[...owner.unitFiles], owner.browserFiles, owner.databaseTests, Boolean(owner.worker), Boolean(owner.selector), Boolean(owner.database), owner.nativeReuse],
+    [[...LARGE_INTAKE_SPLIT_UNIT_FILES], [], [], false, false, false, false]);
+  // The pins: 22 service paths and 3 nextjs paths, counted from the files this work order wrote (receipts/WO-LI-2/NOTES.md), not from the regexp.
+  assert.deepEqual([LARGE_INTAKE_SPLIT_SERVICE_PATHS.length, LARGE_INTAKE_SPLIT_NEXTJS_PATHS.length, LARGE_INTAKE_SPLIT_UNIT_FILES.length], [22, 3, 4]);
+  for (const path of LARGE_INTAKE_SPLIT_SERVICE_PATHS) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(o => o.match.test(path)).map(o => o.group), ['large-intake-split'], path);
+    const map = affectedMap([affectedRecord('M', [path])]);
+    assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles, map.databaseTests], [[], [], ['large-intake-split'], [...LARGE_INTAKE_SPLIT_UNIT_FILES].sort(), [], []], path);
+  }
+  for (const path of LARGE_INTAKE_SPLIT_NEXTJS_PATHS) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(o => o.match.test(path)).map(o => o.group).sort(), ['large-intake', 'large-intake-split'], path);
+  }
+  // No wildcard: a file nobody listed is unmapped (fails closed), and so is the sibling service's directory content this group does not own.
+  for (const stray of ['quarantine-sidecar/split-cloudrun/extra.py', 'quarantine-sidecar/split-cloudrun/tests/test_new.py', 'quarantine-sidecar/split-cloudrun/measure/other.py',
+    'quarantine-sidecar/split-cloudrun/tests/__pycache__/x.pyc', 'quarantine-sidecar/split-cloudrun-copy/app.py', 'nextjs/quarantine-sidecar/split-cloudrun/app.py']) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(o => o.match.test(stray)).map(o => o.group), [], stray);
+    const map = affectedMap([affectedRecord('A', [stray], '000000', '100644')]);
+    assert.deepEqual([map.unmappedPaths, map.failures.length > 0], [[stray], true], stray);
+  }
+  // The CDR keeps its own owner: the splitter's files never reach it and its files never reach this one.
+  assert.deepEqual(AFFECTED_GROUPS.filter(o => o.match.test('quarantine-sidecar/cdr-cloudrun/request_boundary.py')).map(o => o.group), ['cdr-cloudrun-service']);
 });
