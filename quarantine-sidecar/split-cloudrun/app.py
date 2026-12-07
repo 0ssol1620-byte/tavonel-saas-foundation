@@ -56,6 +56,7 @@ HOSTS_ENV: Final = "TAVONEL_SPLIT_ALLOWED_HOST_SUFFIXES"
 REQUEST_ID: Final = re.compile(r"^[A-Za-z0-9_-]{16,160}$")
 SIGNATURE: Final = re.compile(r"^[A-Za-z0-9_-]{43}$")
 SHA256_HEX: Final = re.compile(r"^[a-f0-9]{64}$")
+DNS_NAME: Final = re.compile(r"^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$")
 MAX_URL_LENGTH: Final = 4096
 INSPECT_KEYS: Final = frozenset({"op", "source_url", "claimed_sha256"})
 PART_KEYS: Final = frozenset({"op", "source_url", "part_put_url", "source_sha256", "first0", "end0", "stage"})
@@ -99,7 +100,7 @@ class HttpxTransfer:
                         if total > max_bytes:
                             raise TransferTooLarge
                         out.write(chunk)
-        except (httpx.HTTPError, OSError) as exc:
+        except (httpx.HTTPError, httpx.InvalidURL, OSError, ValueError) as exc:  # ValueError covers UnicodeError (a host httpx cannot encode)
             raise TransferFailed from exc
 
     def put(self, url: str, source: Path) -> None:
@@ -107,7 +108,7 @@ class HttpxTransfer:
         try:
             with self._client() as client:
                 response = client.put(url, content=source.read_bytes())
-        except (httpx.HTTPError, OSError) as exc:
+        except (httpx.HTTPError, httpx.InvalidURL, OSError, ValueError) as exc:  # ValueError covers UnicodeError (a host httpx cannot encode)
             raise TransferFailed from exc
         if response.status_code not in (200, 201, 204):
             raise TransferFailed
@@ -162,6 +163,8 @@ def validate_url(value: object, suffixes: tuple[str, ...]) -> str:
     except ValueError as exc:
         raise HTTPException(400, "REQUEST_URL_NOT_ALLOWED") from exc
     host = (parts.hostname or "").lower()
+    if not DNS_NAME.fullmatch(host):  # plain LDH labels of 1-63 characters: nothing httpx cannot encode, nothing odd
+        raise HTTPException(400, "REQUEST_URL_NOT_ALLOWED")
     try:
         ipaddress.ip_address(host)
         literal = True
@@ -182,7 +185,7 @@ def _integer(value: object) -> int:
 def parse_request(path: str, body: bytes, suffixes: tuple[str, ...]) -> dict[str, object]:
     try:
         data = json.loads(body.decode("utf-8"))
-    except (UnicodeDecodeError, ValueError) as exc:
+    except (UnicodeDecodeError, ValueError, RecursionError) as exc:  # RecursionError: 4,000 nested "[" fit the body cap
         raise HTTPException(400, "REQUEST_NOT_JSON") from exc
     if not isinstance(data, dict):
         raise HTTPException(400, "REQUEST_NOT_JSON")
@@ -196,14 +199,16 @@ def parse_request(path: str, body: bytes, suffixes: tuple[str, ...]) -> dict[str
     if data.get("op") != "part" or set(data) != PART_KEYS:
         raise HTTPException(400, "REQUEST_SHAPE_INVALID")
     digest = data["source_sha256"]
-    if not (isinstance(digest, str) and SHA256_HEX.fullmatch(digest)) or data["stage"] not in STAGE_PART_LIMITS:
+    stage = data["stage"]
+    # isinstance first: `[] in dict` is an unhashable TypeError, an unnamed 500 for a signed request.
+    if not (isinstance(digest, str) and SHA256_HEX.fullmatch(digest)) or not isinstance(stage, str) or stage not in STAGE_PART_LIMITS:
         raise HTTPException(400, "REQUEST_SHAPE_INVALID")
     source_url = validate_url(data["source_url"], suffixes)
     put_url = validate_url(data["part_put_url"], suffixes)
     if source_url == put_url:
         raise HTTPException(400, "REQUEST_URL_NOT_ALLOWED")
     return {"source_url": source_url, "part_put_url": put_url, "source_sha256": digest,
-            "first0": _integer(data["first0"]), "end0": _integer(data["end0"]), "stage": data["stage"]}
+            "first0": _integer(data["first0"]), "end0": _integer(data["end0"]), "stage": stage}
 
 
 def _answer(result: Mapping[str, object]) -> JSONResponse:

@@ -93,6 +93,22 @@ class InspectTest(NoNetworkTestCase):
         for data in (build_pdf(3, count_claim=10_000_000), build_pdf(3, cyclic=True)):
             self.assertEqual(split_core.inspect_pdf(self.write("w.pdf", data))["pages"], 3)
 
+    def test_a_count_below_the_real_page_count_is_accepted_by_the_splitter_alone_so_phase_b_must_reconcile(self) -> None:
+        # Review r1 note 1: 5 real pages under /Count 2, 0 or -1 come back ok with the LOWER number (2, or the real count),
+        # and pages 3..5 would be silently absent from every part. Only the TypeScript probe (reconcilePageCounts ->
+        # COUNT_MISMATCH) can see it. parts-cross-tree.test.ts fails if a consumer of the splitter skips that call.
+        low = split_core.inspect_pdf(self.write("low.pdf", build_pdf(5, count_claim=2)))
+        self.assertEqual((low["ok"], low["pages"]), (True, 2))
+        for claim in (0, -1):
+            self.assertTrue(split_core.inspect_pdf(self.write(f"c{claim}.pdf", build_pdf(3, count_claim=claim)))["ok"], claim)
+
+    def test_the_module_docstring_does_not_promise_a_refusal_the_code_does_not_give(self) -> None:
+        text = split_core.__doc__ or ""
+        self.assertNotIn("is a refusal, not a number that gets quoted", text)
+        self.assertIn("does NOT catch", text, "the docstring must name what the splitter alone accepts")
+        for lie in ("cyclic", "10,000,000", "/Count below"):
+            self.assertIn(lie, text)
+
 
 class ExtractTest(NoNetworkTestCase):
     def test_a_range_becomes_a_part_whose_bytes_are_measured_after_writing(self) -> None:

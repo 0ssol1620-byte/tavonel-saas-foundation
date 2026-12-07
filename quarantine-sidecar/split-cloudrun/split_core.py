@@ -9,8 +9,12 @@ parent is already watching, and the parent answers with a named code.
 
 Each prints exactly one JSON line: {"ok": true, ...} or {"ok": false, "code": <REFUSAL_CODES>}.
 Rules (docs: receipts/WO-LARGE-INTAKE/DESIGN.md 2.3 (b), (d)):
-  - the page count is pdfium's, then PROVED: every page up to the count must load, so a claimed
-    10,000,000 pages over a three-page file is a refusal, not a number that gets quoted;
+  - the page count is pdfium's, then PROVED as far as pdfium can be: every page up to the count must load,
+    so a /Count that pdfium takes at face value and the file cannot back up is SOURCE_PAGE_COUNT_UNVERIFIED;
+  - this module alone does NOT catch a page tree pdfium repairs or recomputes: a cyclic Kids, a claimed
+    10,000,000 over three pages (both come back as 3) and a /Count below the real leaf count (5 real pages
+    under /Count 2 come back as 2, pages 3-5 silently absent). Only the independent TypeScript probe
+    (nextjs/lib/large-intake/parts.ts reconcilePageCounts) refuses those, and phase B must call it;
   - an encrypted source is refused, even one whose user password is empty: writing a part would
     strip the encryption, and stripping a password is not ours to do;
   - part bytes are MEASURED after writing and an oversize part is deleted, never returned;

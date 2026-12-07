@@ -204,6 +204,29 @@ class AppTest(NoNetworkTestCase):
         answer = self.post(client, "/v1/inspect", None, raw=b"[1]")
         self.assertEqual((answer.status_code, answer.json()["code"]), (400, "REQUEST_NOT_JSON"))
 
+    # --- review r1 note 2: a signed request that is malformed gets a NAMED refusal, never a bare 500 --------
+    def test_a_stage_that_is_not_a_string_is_a_named_400_not_an_unhashable_500(self) -> None:
+        client, source = self.client(), build_pdf(3)
+        for index, bad in enumerate(([], {}, [1], {"a": 1}, 0, 1, None, True, 1.5)):
+            answer = self.post(client, "/v1/split-part", part_body(source, stage=bad), request_id=f"req-stage-{index:012d}")
+            self.assertEqual((answer.status_code, answer.json()["code"]), (400, "REQUEST_SHAPE_INVALID"), bad)
+
+    def test_a_body_nested_past_the_json_recursion_limit_is_a_named_400_not_a_500(self) -> None:
+        raw = b"[" * 4000 + b"]" * 4000
+        self.assertLess(len(raw), REQUEST_BODY_MAX_BYTES, "the probe must fit the body cap, or it tests the cap")
+        answer = self.post(self.client(), "/v1/inspect", None, raw=raw)
+        self.assertEqual((answer.status_code, answer.json()["code"]), (400, "REQUEST_NOT_JSON"))
+
+    def test_a_host_httpx_cannot_encode_or_that_is_not_a_plain_dns_name_is_refused_by_name(self) -> None:
+        bad_hosts = ["a" * 64 + SUFFIX, "x;" + SUFFIX, "x%2f" + SUFFIX, "evil.com\\" + SUFFIX, "a_b" + SUFFIX, "a.." + SUFFIX.lstrip("."),
+                     "bücher" + SUFFIX, "-a" + SUFFIX, "a-" + SUFFIX, ".".join(["a" * 60] * 5) + SUFFIX]
+        client = self.client(Store(build_pdf(3)))
+        for index, host in enumerate(bad_hosts):
+            answer = self.post(client, "/v1/inspect", inspect_body(f"https://{host}/x"), request_id=f"req-host-{index:012d}")
+            self.assertEqual((answer.status_code, answer.json()["code"]), (400, "REQUEST_URL_NOT_ALLOWED"), host)
+        self.assertEqual(self.post(client, "/v1/inspect", inspect_body(f"https://{'a' * 63}{SUFFIX}/x"), request_id="req-host-ok-0000000000").status_code, 200,
+                         "a 63-character label is legal and stays accepted")
+
     # --- inspect --------------------------------------------------------------------------------
     def test_inspect_counts_a_staged_pdf_and_reads_exactly_the_one_url_it_was_given(self) -> None:
         source = build_pdf(9)
@@ -291,6 +314,17 @@ class HttpxTransferTest(NoNetworkTestCase):
         with self.assertRaises(split_app.TransferFailed):
             self.transfer(redirect).fetch(SRC, self.dir / "r.pdf", 100)
         self.assertEqual(len(calls), 1, "a redirect must not be followed")
+
+    def test_an_address_httpx_cannot_encode_is_a_failed_transfer_not_an_escaping_exception(self) -> None:
+        # Defence in depth behind validate_url: whatever reaches the transfer, the answer is TRANSFER_FAILED.
+        part = self.dir / "p.pdf"
+        part.write_bytes(b"pdf")
+        url = "https://" + "a" * 70 + ".example/x"
+        # The real transport, not a MockTransport: the encoding error is raised before any socket is opened (the tripwire would say so).
+        with self.assertRaises(split_app.TransferFailed):
+            split_app.HttpxTransfer().fetch(url, self.dir / "e", 100)
+        with self.assertRaises(split_app.TransferFailed):
+            split_app.HttpxTransfer().put(url, part)
 
     def test_the_byte_bound_is_enforced_on_the_stream_and_on_a_lying_length(self) -> None:
         with self.assertRaises(split_app.TransferTooLarge):

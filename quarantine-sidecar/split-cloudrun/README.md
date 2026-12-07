@@ -40,12 +40,16 @@ in `x-tavonel-split-timestamp`, `-request-id`, `-signature`. Window 300 s; the n
 
 - **Memory.** A Cloud Run instance's writable filesystem is in memory, so a 2 GiB source costs 2 GiB of
   the instance limit before pdfium opens it; each `split-part` request re-fetches the source. Both are what
-  G-S1/G-S2 measure; the numbers in `service.yaml` are uncalibrated start values.
-- **Page count lies.** pdfium recomputes a page count it does not trust, so a cyclic tree or a `/Count` of
-  ten million over three pages is *accepted with the true count* by the splitter alone. The plan refuses
-  it by requiring the independent TypeScript page-tree probe (`pdf-probe.ts`) to agree
-  (`parts.ts reconcilePageCounts`); when that probe cannot decide (a source over its scan budget) the
-  disagreement is not detectable here.
+  G-S1/G-S2 measure; the numbers in `service.yaml` are uncalibrated start values. The 6Gi limit is derived
+  (2 GiB source + 3 GiB child address-space cap + 25 MiB part + 512 MiB parent reserve = 5.52 GiB) and pinned by
+  `tests/test_service_definition.py`; review r1 found the earlier 4Gi below that sum. No source ceiling was lowered or raised.
+- **Page count lies.** pdfium recomputes a page count it does not trust, so a cyclic tree, a `/Count` of
+  ten million over three pages and a `/Count` *below* the real leaf count (5 real pages under `/Count 2` answer `ok`, 2 pages;
+  pages 3-5 are silently absent) are all *accepted* by the splitter alone. The plan refuses
+  them by requiring the independent TypeScript page-tree probe (`pdf-probe.ts`) to agree
+  (`parts.ts reconcilePageCounts`); phase B must call it, and `parts-cross-tree.test.ts` fails when a file that cuts a source
+  or names a splitter route does not. When that probe cannot decide (`probe_undecided`: a source over its scan budget, an
+  object-stream-packed tree) the disagreement is not detectable here, and phase B must decide in the open what that admits.
 - **SSRF.** URL checks are lexical (scheme, host suffix, no credentials, no IP literal, no redirect). DNS
   resolution to a private address is not checked in-process; the egress path (not created here) is the control.
 - **Page content is not decoded.** A decompression-heavy content stream is copied as the compressed

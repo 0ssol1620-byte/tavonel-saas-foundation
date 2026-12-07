@@ -56,11 +56,14 @@ spec:
                   key: latest
           # Cloud Run allocates by limits; the v1 API does not honour resources.requests. The writable
           # filesystem of a Cloud Run instance is in memory, so a 2 GiB source costs 2 GiB of this limit
-          # before pdfium opens it. UNCALIBRATED: G-S1 is what sets this number.
+          # before pdfium opens it. 6Gi is derived, not measured (tests/test_service_definition.py): 2 GiB source
+          # + 3 GiB child address-space cap + 25 MiB part + 512 MiB parent reserve = 5.52 GiB, rounded up to whole GiB.
+          # Review r1 found the earlier 4Gi below that sum (a 2 GiB source plus a 3 GiB child could OOM into a bare 5xx).
+          # UNCALIBRATED: G-S1 replaces each term with a measurement and sets the final number.
           resources:
             limits:
               cpu: "2"
-              memory: 4Gi
+              memory: 6Gi
           startupProbe:
             httpGet:
               path: /health

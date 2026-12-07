@@ -63,6 +63,48 @@ describe("split_limits.py equals the TypeScript it restates", () => {
   });
 });
 
+/**
+ * Review r1 note 1. The splitter alone ACCEPTS a cyclic page tree, a claimed 10,000,000 over three pages and a /Count below the real
+ * leaf count (see test_core.py). The only thing that refuses them is `reconcilePageCounts` against the TypeScript probe, so phase B
+ * cannot consume a splitter answer without it. A file that cuts a source, assembles a part manifest or names a splitter route must
+ * also name `reconcilePageCounts` and the `probe_undecided` basis (so what a probe that cannot decide may admit is decided in the
+ * open, not by default). This returns the paths that do not.
+ */
+const CONSUMER_NEEDLES = ["cutSource", "assemblePartManifest", "/v1/inspect", "/v1/split-part"];
+function consumersThatSkipReconciliation(files: Record<string, string>): string[] {
+  return Object.entries(files)
+    .filter(([path]) => !/\.test\.ts$/.test(path) && !/large-intake\/parts\.ts$/.test(path))
+    .filter(([, text]) => CONSUMER_NEEDLES.some((needle) => text.includes(needle)))
+    .filter(([, text]) => !(text.includes("reconcilePageCounts") && text.includes("probe_undecided")))
+    .map(([path]) => path);
+}
+
+describe("phase B cannot consume the splitter without reconciling its page count", () => {
+  it("flags a consumer that skips the call, or that never says what probe_undecided admits", () => {
+    expect(consumersThatSkipReconciliation({ "worker/split.ts": "await cutSource(facts, cut)" })).toEqual(["worker/split.ts"]);
+    expect(consumersThatSkipReconciliation({ "worker/split.ts": "fetch(`${base}/v1/inspect`)" })).toEqual(["worker/split.ts"]);
+    expect(consumersThatSkipReconciliation({ "worker/split.ts": "assemblePartManifest(s, p); reconcilePageCounts(n, probe)" })).toEqual(["worker/split.ts"]);
+    expect(consumersThatSkipReconciliation({ "worker/split.ts": "cutSource(); reconcilePageCounts(n, probe); basis === 'probe_undecided'" })).toEqual([]);
+    expect(consumersThatSkipReconciliation({ "worker/split.test.ts": "cutSource()", "lib/large-intake/parts.ts": "export function cutSource" })).toEqual([]);
+    expect(consumersThatSkipReconciliation({ "lib/unrelated.ts": "export const x = 1" })).toEqual([]);
+  });
+
+  it("no file in the places a call would be written consumes the splitter without it (vacuous in phase A: nothing is wired)", () => {
+    const files: Record<string, string> = {};
+    const walk = (directory: string) => {
+      for (const entry of readdirSync(resolve(ROOT, directory), { withFileTypes: true })) {
+        const path = `${directory}/${entry.name}`;
+        if (entry.isDirectory()) { if (entry.name !== "node_modules" && entry.name !== ".next") walk(path); continue; }
+        if (/\.(ts|tsx|mjs|js)$/.test(entry.name)) files[path] = read(path);
+      }
+    };
+    ["quarantine-sidecar/foundation-cdr-worker/src", "nextjs/lib/large-intake"].forEach(walk);
+    expect(consumersThatSkipReconciliation(files)).toEqual([]);
+    expect(Object.keys(files).some((path) => /large-intake\/parts\.ts$/.test(path)), "the scan must really reach parts.ts").toBe(true);
+    expect(files["nextjs/lib/large-intake/parts.ts"]).toContain("export function reconcilePageCounts");
+  }, 30_000);
+});
+
 describe("phase A wired nothing and raised nothing", () => {
   it("the intake ceiling stage in force is still 0", () => {
     expect(INTAKE_CEILING_STAGE).toBe(0);

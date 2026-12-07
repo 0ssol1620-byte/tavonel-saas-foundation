@@ -2,6 +2,7 @@
 a quiet loosening, and keeps them equal to the code and to the CDR they were copied from."""
 from __future__ import annotations
 
+import math
 import re
 import unittest
 from pathlib import Path
@@ -50,9 +51,20 @@ class ServiceDefinitionTest(unittest.TestCase):
         self.assertLess(split_limits.SPLIT_TIMEOUT_SECONDS, timeout, "a hung parse must be SPLIT_TIMEOUT, not a platform timeout")
         self.assertLess(split_limits.INSPECT_TIMEOUT_SECONDS, timeout)
 
-    def test_the_memory_limit_covers_the_child_address_space_cap(self) -> None:
+    def test_the_memory_limit_is_the_worst_case_sum_not_a_number_accepted_by_accident(self) -> None:
+        # Review r1 note 3. Worst case at the moment the child parses (Cloud Run's writable filesystem is memory):
+        #   the fetched source on that filesystem            MAX_SOURCE_BYTES              2 GiB
+        # + the child's address space, capped (Linux)        CHILD_ADDRESS_SPACE_BYTES     3 GiB
+        # + the part being written beside the source        largest stage part limit      25 MiB
+        # + the parent (python, fastapi, httpx, threadpool)  PARENT_RESERVE_BYTES          512 MiB (a stated reserve, UNCALIBRATED)
+        # The child's cap may include pages of the source it maps, so the sum is deliberately an upper bound.
+        # = 5.52 GiB, so the smallest whole-GiB limit is 6. G-S1 replaces every UNCALIBRATED term with a measurement.
+        parent_reserve = 512 * 1024**2
+        largest_part = max(limit[0] for limit in split_limits.STAGE_PART_LIMITS.values())
+        needed = split_limits.MAX_SOURCE_BYTES + split_limits.CHILD_ADDRESS_SPACE_BYTES + largest_part + parent_reserve
         gib = int(re.search(r"memory: ([0-9]+)Gi", SERVICE).group(1))  # type: ignore[union-attr]
-        self.assertGreaterEqual(gib * 1024 * 1024 * 1024, split_limits.CHILD_ADDRESS_SPACE_BYTES)
+        self.assertGreaterEqual(gib * 1024**3, needed, "the limit is below source + child cap + part + parent: an OOM kill is a bare 5xx")
+        self.assertEqual(gib, math.ceil(needed / 1024**3), "the limit is the derived minimum, not a rounder number")
 
     def test_the_request_boundary_budget_is_small_by_construction(self) -> None:
         self.assertLessEqual(split_limits.REQUEST_BODY_MAX_BYTES, 16 * 1024)
