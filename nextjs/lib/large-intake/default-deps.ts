@@ -6,6 +6,7 @@ import { largeIntakeAdvisoryQuoteOk, splitterAvailable } from "./flags";
 import type { RouteDeps } from "./handlers";
 import { openWorkspaceSource } from "./range-reader";
 import { supabaseRunStore } from "./run-store";
+import { supabaseWorkerStore } from "./run-worker-store";
 
 /*
   The production wiring for the three /api/intake routes. Kept out of handlers.ts so the handlers (and
@@ -33,6 +34,18 @@ export function defaultRouteDeps(): RouteDeps {
       const account = await getFoundationBillingAccount(principal.workspaceKey, principal.userId);
       if (!account.ok) return { ok: false, code: "LARGE_INTAKE_ALLOWANCE_UNAVAILABLE", status: 503 };
       return { ok: true, creditsLeft: Math.max(0, Math.floor(account.account.creditBalance)), billingHold: account.account.billingHold, upgradeUrl: "/pricing" };
+    },
+    // WO-LI-6. No executor is bound: a worker turn answers EXECUTOR_UNAVAILABLE until a processor binding exists. The lease
+    // holder is new per request; a crashed holder's lease lapses by itself (TURN_LEASE_SECONDS).
+    worker: {
+      store: supabaseWorkerStore(),
+      executor: null,
+      readCredits: async (workspaceKey, userId) => {
+        const account = await getFoundationBillingAccount(workspaceKey, userId);
+        if (!account.ok) return { ok: false, code: "LARGE_INTAKE_ALLOWANCE_UNAVAILABLE", status: 503 };
+        return { ok: true, creditsLeft: Math.max(0, Math.floor(account.account.creditBalance)), billingHold: account.account.billingHold };
+      },
+      holder: `w-${crypto.randomUUID()}`,
     },
     pricingFingerprint: () => intakePricingFingerprint(),
     splitterAvailable: () => splitterAvailable(),
