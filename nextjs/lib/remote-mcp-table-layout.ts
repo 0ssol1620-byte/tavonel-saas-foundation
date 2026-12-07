@@ -65,13 +65,26 @@ function foundIn(tool: string, payload: Json): Found | null {
   return { hits, own, digest: d };
 }
 
-type Appended = { layouts: PageLayout[]; status: "page_read" | "cited_regions_only"; reason?: string };
+type Appended = { layouts: PageLayout[]; status: "page_read" | "cited_regions_only"; reason?: string; notExpanded: number };
 
-async function expand(call: Call, world: string, found: Found): Promise<Appended> {
+/** How long the layer waits for its one extra evidence-lens read before returning the base result as it was. */
+export const LAYOUT_LENS_TIMEOUT_MS = 8000;
+
+async function withDeadline<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([work, new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("LENS_TIMEOUT")), ms); })]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function expand(tool: string, call: Call, world: string, found: Found, timeoutMs: number): Promise<Appended> {
   const wanted = found.hits.slice(0, LAYOUT_PAGES_MAX);
+  const notExpanded = found.hits.length - wanted.length;
   let reason = "";
   try {
-    const lens = obj(await call({ method: "GET", path: `/api/v1/world/${world}/evidence` }));
+    const lens = obj(await withDeadline(call({ method: "GET", path: `/api/v1/world/${world}/evidence` }), timeoutMs));
     if (lens?.code !== "OK" || !Array.isArray(lens.evidence)) throw new Error("LENS_SHAPE");
     if (found.digest === null || obj(lens.world)?.manifestDigest !== found.digest) throw new Error("WORLD_MOVED");
     const cells: LayoutCell[] = [];
@@ -84,17 +97,36 @@ async function expand(call: Call, world: string, found: Found): Promise<Appended
     }
     // A page the lens no longer holds is not a page this layout can vouch for.
     if (wanted.every((hit) => cells.some((cell) => cell.sourceVersionId === hit.sourceVersionId && cell.page === hit.page))) {
-      return { layouts: layoutCells(cells), status: "page_read" };
+      return { layouts: layoutCells(cells), status: "page_read", notExpanded };
     }
     throw new Error("PAGE_NOT_IN_LENS");
   } catch (error) {
     reason = error instanceof Error && /^[A-Z_]+$/.test(error.message) ? error.message : "LENS_UNREADABLE";
   }
-  return { layouts: layoutCells(found.own.filter((cell) => wanted.some((hit) => hit.sourceVersionId === cell.sourceVersionId && hit.page === cell.page))), status: "cited_regions_only", reason };
+  // Only the cited cells are visible: rows, and no heading for any of them. A neighbouring column's heading
+  // must never be given to the only column in view.
+  const own = found.own.filter((cell) => wanted.some((hit) => hit.sourceVersionId === cell.sourceVersionId && hit.page === cell.page));
+  return { layouts: layoutCells(own, { bind: false }), status: "cited_regions_only", reason, notExpanded };
+}
+
+/**
+ * Fits the layout under the tool-result budget: text AND the structured pages that ride in `_meta` are
+ * counted, and both are cut to the same number of rows per page until they fit. Null when none fits.
+ */
+export function fitLayout(layouts: readonly PageLayout[], spentTokens: number): { text: string; pages: PageLayout[] } | null {
+  if (layouts.length === 0) return null;
+  for (const rows of ROW_STEPS) {
+    const text = renderLayoutText(layouts, rows);
+    const pages = layouts.map((layout) => (layout.rows.length > rows ? { ...layout, rows: layout.rows.slice(0, rows), rows_not_shown: layout.rows.length - rows } : layout));
+    if (spentTokens + estimateTokens(text) + estimateTokens(JSON.stringify(pages)) <= DELIVERY_PART_BUDGET_TOKENS) return { text, pages };
+  }
+  return null;
 }
 
 /** Adds the layout to one successful tool result, or says in `_meta` why it did not. */
-export async function withPageLayout(tool: "search_world" | "ask_world", args: unknown, result: Json, call: Call): Promise<Json> {
+export async function withPageLayout(
+  tool: "search_world" | "ask_world", args: unknown, result: Json, call: Call, options: { lensTimeoutMs?: number } = {},
+): Promise<Json> {
   const meta = (status: string, extra: Json = {}): Json => ({ ...result, _meta: { ...(obj(result._meta) ?? {}), [LAYOUT_META_KEY]: { schema: LAYOUT_SCHEMA, status, ...extra } } });
   const world = obj(args)?.collectionId;
   if (typeof world !== "string" || !COLLECTION_ID_PATTERN.test(world)) return meta("unavailable", { reason: "NO_WORLD" });
@@ -108,22 +140,24 @@ export async function withPageLayout(tool: "search_world" | "ask_world", args: u
   const found = payload === null ? null : foundIn(tool, payload);
   if (found === null || found.hits.length === 0) return meta("unavailable", { reason: "NO_CITED_PAGE" });
 
-  const appended = await expand(call, world, found);
+  const appended = await expand(tool, call, world, found, options.lensTimeoutMs ?? LAYOUT_LENS_TIMEOUT_MS);
   if (appended.layouts.length === 0) return meta("unavailable", { reason: appended.reason ?? "NO_CELLS" });
-  const spent = blocks.reduce<number>((sum, block) => sum + estimateTokens(String(obj(block)?.text ?? "")), 0);
-  for (const rows of ROW_STEPS) {
-    const text = renderLayoutText(appended.layouts, rows);
-    if (spent + estimateTokens(text) > DELIVERY_PART_BUDGET_TOKENS) continue;
-    return {
-      ...result,
-      content: [...blocks, { type: "text", text }],
-      _meta: {
-        ...(obj(result._meta) ?? {}),
-        [LAYOUT_META_KEY]: { schema: LAYOUT_SCHEMA, status: appended.status, ...(appended.reason ? { reason: appended.reason } : {}), pages: appended.layouts },
+  const fit = fitLayout(appended.layouts, blocks.reduce<number>((sum, block) => sum + estimateTokens(String(obj(block)?.text ?? "")), 0));
+  if (fit === null) return meta("unavailable", { reason: "OVER_TOOL_RESULT_BUDGET" });
+  return {
+    ...result,
+    content: [...blocks, { type: "text", text: fit.text }],
+    _meta: {
+      ...(obj(result._meta) ?? {}),
+      [LAYOUT_META_KEY]: {
+        schema: LAYOUT_SCHEMA, status: appended.status, ...(appended.reason ? { reason: appended.reason } : {}),
+        // A search_world row is a retrieval unit, not an evidence row: say so when the ids are the units'.
+        ...(appended.status === "cited_regions_only" && tool === "search_world" ? { id_kind: "retrieval_unit" } : {}),
+        ...(appended.notExpanded > 0 ? { pages_not_expanded: appended.notExpanded } : {}),
+        pages: fit.pages,
       },
-    };
-  }
-  return meta("unavailable", { reason: "OVER_TOOL_RESULT_BUDGET" });
+    },
+  };
 }
 
 export function createTableLayoutFacade(input: { handle: Handle; call: Call }): Handle {
@@ -131,8 +165,13 @@ export function createTableLayoutFacade(input: { handle: Handle; call: Call }): 
     const { id, method, params } = (obj(message) ?? {}) as { id?: unknown; method?: unknown; params?: { name?: unknown; arguments?: unknown } };
     const answered = await input.handle(message);
     if (method !== "tools/call" || (params?.name !== "search_world" && params?.name !== "ask_world")) return answered;
-    const result = obj(obj(answered)?.result);
-    if (!result || result.isError !== false) return answered;
-    return { jsonrpc: "2.0", id, result: await withPageLayout(params.name, params.arguments, result, input.call) };
+    // This layer is an addition: whatever goes wrong inside it, the base result is what the caller gets.
+    try {
+      const result = obj(obj(answered)?.result);
+      if (!result || result.isError !== false) return answered;
+      return { jsonrpc: "2.0", id, result: await withPageLayout(params.name, params.arguments, result, input.call) };
+    } catch {
+      return answered;
+    }
   };
 }

@@ -9,8 +9,8 @@ import {
 import { COLLECTION_ID_PATTERN } from "./immutable-keys";
 import { sealClaims, unsealClaims } from "./sealed-claims";
 import { parseTemporal } from "./world-activation-history";
-import { LAYOUT_META_KEY, LAYOUT_PAGES_MAX } from "./remote-mcp-table-layout";
-import { LAYOUT_SCHEMA, layoutCells, renderLayoutText, type PageLayout } from "./table-layout";
+import { LAYOUT_META_KEY, LAYOUT_PAGES_MAX, fitLayout } from "./remote-mcp-table-layout";
+import { LAYOUT_SCHEMA, layoutCells, type PageLayout } from "./table-layout";
 
 /*
   Canonical `search` / `fetch` for the remote MCP endpoint (WO-D19-1), behind
@@ -232,7 +232,7 @@ export function createCanonicalFacade(input: {
   const { handle, call, origin, principal, key } = input;
   const now = input.now ?? Date.now;
   // The layout of a fetch, kept beside the result object it was built for, so fetchResult keeps returning the same object.
-  const layoutOf = new WeakMap<Json, { text: string; pages: PageLayout[] }>();
+  const layoutOf = new WeakMap<Json, { text: string; pages: PageLayout[]; notExpanded: number }>();
 
   async function search(raw: unknown): Promise<Json> {
     const { query, worldId, knownAt, limit } = validatedSearchInput(raw);
@@ -379,15 +379,20 @@ export function createCanonicalFacade(input: {
       },
     };
     if (input.tableLayout === true) {
-      const cells = regions.flatMap((entry) => (typeof entry.id === "string" && typeof entry.sourceVersionId === "string" && typeof entry.excerpt === "string" && Number.isSafeInteger(entry.page) && isBbox(entry.bbox)
-        ? [{ id: entry.id, sourceVersionId: entry.sourceVersionId, page: entry.page as number, bbox: entry.bbox as [number, number, number, number], text: entry.excerpt }]
-        : []));
-      const layouts = layoutCells(cells).slice(0, LAYOUT_PAGES_MAX);
-      // The same budget the delivery was held to: a layout that would push the result over it is not added.
-      for (const rows of [150, 80, 40, 20]) {
-        const text = renderLayoutText(layouts, rows);
-        if (layouts.length > 0 && tokens + estimateTokens(text) <= DELIVERY_PART_BUDGET_TOKENS) { layoutOf.set(result, { text, pages: layouts }); break; }
-      }
+      // The layout is an addition: whatever fails here, the fetch is what it was.
+      try {
+        // The whole printed page of each cited page, from the lens already read and digest-checked above (not just the cited family),
+        // so a heading the search did not cite is in view and "page_read" says what was read.
+        const keyOf = (entry: Json) => JSON.stringify([entry.sourceVersionId, entry.page]);
+        const cited = new Set(regions.map(keyOf));
+        const cells = lens.flatMap((entry) => (cited.has(keyOf(entry)) && typeof entry.id === "string" && typeof entry.sourceVersionId === "string" && typeof entry.excerpt === "string" && Number.isSafeInteger(entry.page) && isBbox(entry.bbox)
+          ? [{ id: entry.id, sourceVersionId: entry.sourceVersionId, page: entry.page as number, bbox: entry.bbox as [number, number, number, number], text: entry.excerpt }]
+          : []));
+        const all = layoutCells(cells);
+        // The same budget the delivery was held to: a layout that would push the result over it is not added.
+        const fit = fitLayout(all.slice(0, LAYOUT_PAGES_MAX), tokens);
+        if (fit !== null) layoutOf.set(result, { ...fit, notExpanded: Math.max(0, all.length - LAYOUT_PAGES_MAX) });
+      } catch { /* no layout */ }
     }
     return result;
   }
@@ -409,7 +414,7 @@ export function createCanonicalFacade(input: {
       return { jsonrpc: "2.0", id, result: layout === undefined ? answer : {
         ...answer,
         content: [...answer.content, { type: "text", text: layout.text }],
-        _meta: { [LAYOUT_META_KEY]: { schema: LAYOUT_SCHEMA, status: "page_read", pages: layout.pages } },
+        _meta: { [LAYOUT_META_KEY]: { schema: LAYOUT_SCHEMA, status: "page_read", ...(layout.notExpanded > 0 ? { pages_not_expanded: layout.notExpanded } : {}), pages: layout.pages } },
       } };
     } catch (error) {
       // Like the bridge: a failed tool is a result the agent can read, not a protocol error.
