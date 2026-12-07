@@ -3656,7 +3656,7 @@ export const V34_PROGRAM_AFFECTED_OWNERS = Object.freeze({
   }),
   // agent-source-requests (W-E2E-7): get_source_status and the three request_* source tools, behind TAVONEL_AGENT_WORKFLOW_TOOLS_ENABLED. The tools live in
   // lib/agent-mcp-tools-workflow.ts (agent-mcp-route's path); this suite is the new file, so it is its own group: it fakes the document listing and the
-  // access check, drives POST /api/agent-mcp, and fails if a write function is called or named, an id leaks, or a state fits a request it should not.
+  // access check, drives the agent MCP route, and fails if a write function is called or named, an id leaks, or a state fits a request it should not.
   'agent-source-requests': Object.freeze({
     paths: Object.freeze(['lib/agent-mcp-tools-source.test.ts']),
     unitFiles: Object.freeze(['lib/agent-mcp-tools-source.test.ts']),
