@@ -71,6 +71,9 @@ OCR_ENGINE_RELEASE: Final = "rapidocr-3.9.2-ko-pass-nocls-v3-selftest"
 # This must be paired with the CDR's v3-required binding. Off preserves clean v2,
 # but refuses a discovered disagreement rather than laundering it into v2.
 OCR_CONFLICT_V3_ENABLED: Final = os.getenv("TAVONEL_OCR_CONFLICT_V3_ENABLED") == "true"
+# Off by default: it renumbers regions (regionId and `order` follow the sort), so it changes identities
+# and the `sourceRegionsSha256` an approved table profile binds. Turn it on only with a recompile plan.
+OCR_ROW_MAJOR_ORDER_ENABLED: Final = os.getenv("TAVONEL_OCR_ROW_MAJOR_ORDER_ENABLED") == "true"
 # Page-range reading (`x-tavonel-ocr-page-range: start0-end0`) is off unless this is set, so an
 # image built from this source answers every request exactly as before until it is switched on.
 OCR_PAGE_RANGES_ENABLED: Final = os.getenv("TAVONEL_OCR_PAGE_RANGES_ENABLED") == "true"
@@ -373,7 +376,29 @@ def merge_korean_lines(general: list[RasterLine], korean: list[RasterLine]) -> l
         counts = _script_counts(korean_line["text"])
         if index not in matched_korean and counts["hangul"] >= 2 and korean_line["confidence"] >= 0.65:
             merged.append(korean_line)
-    return sorted(merged, key=lambda line: (_bounds(line)[1], _bounds(line)[0]))
+    ordered = sorted(merged, key=lambda line: (_bounds(line)[1], _bounds(line)[0]))
+    return row_major_lines(ordered) if OCR_ROW_MAJOR_ORDER_ENABLED else ordered
+
+
+def row_major_lines(lines: list[RasterLine]) -> list[RasterLine]:
+    """Lines already in (top, left) order, except lines of one printed row are read left to right.
+
+    Float tops of cells on one row differ by a pixel or two, so a plain (top, left) sort emits some
+    rows right to left (headings 2024, 2023, 2025 over values 643, 607, 1,334). A line joins the last
+    row when its vertical centre lies inside that row's first line and the reverse; the anchor never
+    drifts, so stacked rows do not chain.
+    """
+    rows: list[list[RasterLine]] = []
+    for line in lines:
+        _, top, _, bottom = _bounds(line)
+        if rows:
+            _, anchor_top, _, anchor_bottom = _bounds(rows[-1][0])
+            if (2 * anchor_top <= top + bottom <= 2 * anchor_bottom
+                    and 2 * top <= anchor_top + anchor_bottom <= 2 * bottom):
+                rows[-1].append(line)
+                continue
+        rows.append([line])
+    return [line for row in rows for line in sorted(row, key=lambda item: _bounds(item)[0])]
 
 
 def normalized_bbox(
