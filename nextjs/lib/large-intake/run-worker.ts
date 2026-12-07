@@ -313,14 +313,28 @@ export async function advanceRun(workspaceKey: string, runId: string, deps: Work
   if (TERMINAL_STATES.includes(run.state)) {
     const progress = await settledOrOpen();
     if (!progress.ok) return storeError(progress);
-    if (progress.value && items) {
-      const closed = await closeOpenBatches(run, progress.value, items, deps);
-      if (closed) return closed;
+    if (progress.value && items && progress.value.batches.some((batch) => batch.state === "reserved")) {
+      // The same lease an advancing turn holds: a batch another worker is executing is not ours to release, or its spend lands unrecorded.
+      const claim = await deps.store.claimTurn({ workspaceKey, runId, holder: deps.holder, ttlSeconds: TURN_LEASE_SECONDS });
+      if (!claim.ok) return storeError(claim);
+      if (!claim.value.granted) return { kind: "busy" };
+      try {
+        // Read again under the lease: what a turn settled while we waited is no longer open.
+        const current = await settledOrOpen();
+        if (!current.ok) return storeError(current);
+        const closed = current.value ? await closeOpenBatches(run, current.value, items, deps) : null;
+        if (closed) return closed;
+      } finally {
+        await deps.store.claimTurn({ workspaceKey, runId, holder: deps.holder, ttlSeconds: 0 }).catch(() => undefined);
+      }
     }
     return { kind: "idle", code: "RUN_TERMINAL" };
   }
   if (run.state === "approved") {
     if (planNeedsSplitter(run)) return { kind: "blocked", code: "SPLITTER_UNAVAILABLE" };
+    // Nothing starts, charges or is recorded for a run that cannot be executed: the checks come before the transition.
+    if (!items) return { kind: "blocked", code: "RUN_ITEM_UNKNOWN" };
+    if (!deps.executor) return { kind: "blocked", code: "EXECUTOR_UNAVAILABLE" };
     // Keyed by the version it starts from: a retry (failed_operational -> approved) is a new start, not a replay of the first.
     const started = await deps.runs.transition({ workspaceKey, runId, key: transitionKey(runId, "running", `start-${run.version}`), to: "running" });
     if (!started.ok) return storeError(started);

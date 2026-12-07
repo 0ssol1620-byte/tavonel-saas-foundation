@@ -170,6 +170,18 @@ describe("with the worker switch on", () => {
     expect(world.log).toEqual([]);
   });
 
+  it("answers 503 for an approved run with no executor and leaves it approved, uncharged and unrecorded", async () => {
+    vi.stubEnv(PLAN_FLAG, "true");
+    vi.stubEnv(RUN_WORKER_FLAG, "true");
+    const { world, deps } = setup({ executor: false, run: fixtureRun(40, "approved") });
+    const response = await handleRunAction(post({ action: "advance" }), RUN, deps);
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ code: "EXECUTOR_UNAVAILABLE", run: { state: "approved" } });
+    expect(world.run.state).toBe("approved");
+    expect(world.batches.size).toBe(0);
+    expect(world.log).toEqual([]);
+  });
+
   it("does not show or move a run to another workspace or another member who is not an admin", async () => {
     vi.stubEnv(RUN_WORKER_FLAG, "true");
     for (const principal of [OUTSIDER, STRANGER]) {

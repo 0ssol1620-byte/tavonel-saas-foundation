@@ -1,10 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { planLargeIntake } from "./plan";
 import { LARGE_QUOTE_SCHEMA, quoteLargeIntake } from "./quote";
 import type { RunRecord, RunState } from "./run-state";
 import {
   DEFAULT_BATCH_FILES, MAX_BATCH_FILES, MAX_BATCH_PAGES, RUN_WORKER_FLAG, advanceRun, allSettled, approvedItems, batchKey, controlKey, creditsInUse,
-  envelopeLeft, nextBatch, pauseRun, progressView, readProgress, resumeRun, runWorkerEnabled, type BatchRecord, type TurnOutcome,
+  envelopeLeft, nextBatch, pauseRun, progressView, readProgress, resumeRun, runWorkerEnabled, type BatchExecutor, type BatchRecord, type TurnOutcome,
 } from "./run-worker";
 import { memoryWorld, type World } from "./run-worker-fake";
 
@@ -166,6 +166,19 @@ describe("a run advances batch by batch inside its envelope", () => {
     const run = fixtureRun(3);
     const odd = memoryWorld({ ...run, approvedItemIds: [...run.approvedItemIds!, "ghost"] });
     expect(await advanceRun(WS, RUN, odd.deps({ executor: odd.executor().impl }))).toEqual({ kind: "blocked", code: "RUN_ITEM_UNKNOWN" });
+    expect(odd.log).toEqual([]);
+  });
+
+  it("does not start an approved run it cannot execute: no executor, or an approved item the plan does not know", async () => {
+    const world = memoryWorld(fixtureRun(3, { state: "approved" }));
+    expect(await advanceRun(WS, RUN, world.deps())).toEqual({ kind: "blocked", code: "EXECUTOR_UNAVAILABLE" });
+    expect(world.run.state).toBe("approved");
+    expect(world.run.version).toBe(5);
+    expect(world.log).toEqual([]);
+    const run = fixtureRun(3, { state: "approved" });
+    const odd = memoryWorld({ ...run, approvedItemIds: [...run.approvedItemIds!, "ghost"] });
+    expect(await advanceRun(WS, RUN, odd.deps({ executor: odd.executor().impl }))).toEqual({ kind: "blocked", code: "RUN_ITEM_UNKNOWN" });
+    expect(odd.run.state).toBe("approved");
     expect(odd.log).toEqual([]);
   });
 
@@ -365,6 +378,31 @@ describe("a run that ends mid-batch has its open batch closed from what the exec
     expect(await advanceRun(WS, RUN, freshWorld.deps({ executor: fresh.impl }))).toEqual({ kind: "idle", code: "RUN_TERMINAL" });
     expect(freshWorld.batches.get(1)!.state).toBe("released");
     expect(fresh.calls).toHaveLength(1);
+  });
+
+  it("leaves a cancelled run's batch alone while another worker's turn is in flight, so a spend that lands is still recorded", async () => {
+    const world = memoryWorld(fixtureRun(10));
+    let finish!: () => void;
+    const gate = new Promise<void>((resolve) => { finish = resolve; });
+    const spent = new Map<string, { pages: number; credits: number }>();
+    const slow: BatchExecutor = {
+      async run(work) {
+        await gate;
+        const done = { pages: work.items.reduce((sum, item) => sum + item.maxPages, 0), credits: work.items.reduce((sum, item) => sum + item.maxCredits, 0) };
+        spent.set(work.key, done);
+        return { ok: true, ...done };
+      },
+      async outcome(work) { const found = spent.get(work.key); return found ? { state: "spent", ...found } : { state: "unspent" }; },
+    };
+    const turn = advanceRun(WS, RUN, world.deps({ executor: slow }));
+    await vi.waitFor(() => expect(world.batches.get(1)?.state).toBe("reserved"));
+    await world.runs.transition({ workspaceKey: WS, runId: RUN, key: `tk-${"f".repeat(64)}`, to: "cancelled" });
+    expect(await advanceRun(WS, RUN, world.deps({ executor: slow, holder: "cancel-bbbb" }))).toEqual({ kind: "busy" });
+    expect(world.batches.get(1)!.state).toBe("reserved");
+    finish();
+    expect((await turn).kind).toBe("advanced");
+    expect(world.batches.get(1)!.state).toBe("settled");
+    expect(world.log.some((entry) => entry.startsWith("release:"))).toBe(false);
   });
 
   it("does not close a batch it cannot ask about", async () => {
