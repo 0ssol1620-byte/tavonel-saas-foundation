@@ -383,7 +383,7 @@ type ListedDocument = Readonly<{ documentId: string; state: string; addedAt: str
  * The listing a signed-in person sees (app/api/documents/route.ts), from the same primitives, narrowed to id,
  * state and the time the current sanitized version became durable. Sorted by id.
  */
-async function workspaceDocuments(workspaceKey: string): Promise<{ ok: true; documents: ListedDocument[] } | Refusal> {
+export async function workspaceDocuments(workspaceKey: string): Promise<{ ok: true; documents: ListedDocument[] } | Refusal> {
   const signer = readR2SignerEnv();
   if (!signer) return UNAVAILABLE;
   const listed = await listImmutableWorkspaceObjects(signer, workspaceKey);

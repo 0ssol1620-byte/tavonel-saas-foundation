@@ -1,0 +1,13 @@
+{
+  "schemaVersion": "tavonel.export_signature.v2",
+  "signatureScope": "local-device.v1",
+  "keyVersion": 1,
+  "issuedAt": "2026-11-29T00:00:01.000Z",
+  "expiresAt": "2100-01-01T00:00:00.000Z",
+  "algorithm": "Ed25519",
+  "keyId": "device-fixture-0001",
+  "publicKeySpkiDerBase64": "MCowBQYDK2VwAyEAF8t5+ytBIPKx7GXkGY1uCLKOgT/rAeSkAIObheGAgM4=",
+  "publicKeySpkiSha256": "sha256:3532fb2b134488a2a18f2a07cd6db85b4c1b808ddb10972f0ad5526856177bd4",
+  "signedPayloadSha256": "sha256:4b66b30870d8c41abc8ffc96fd0196d2ddff4206ce098cde0fcb6dc45433ed6f",
+  "signatureBase64": "gMp7o40487NyILIeEn99eMjnoBDWDh3CpmwtnFgvpPeoUOAWXRynxwDsqppTMs2q2WOrOxrqfriVkyM5oPuYAA=="
+}

@@ -679,6 +679,27 @@ export const API_ERROR_GROUPS: readonly ApiErrorGroup[] = [
     ],
   },
   {
+    title: "Source re-run and recovery",
+    summary: "`/api/documents/{id}/reprocess`: a signed-in person re-runs the compile of a source they already have, or recovers one whose compile failed. It starts one compile job through the same checks as Compile; it does not read the file again.",
+    codes: [
+      { code: "SOURCE_REPROCESS_INPUT_INVALID", status: 400, meaning: "The source id, the JSON body or its keys were not valid (only `action` and `approve` are accepted).", whatToDo: "Send `{ \"action\": \"reprocess\" | \"recover\", \"approve\": true }` with `content-type: application/json`." },
+      { code: "SOURCE_REPROCESS_APPROVAL_REQUIRED", status: 400, meaning: "`approve` was not exactly `true`. Nothing was started.", whatToDo: "Show the person the plan and send `approve: true` only after they approve it." },
+      { code: "SOURCE_REPROCESS_SESSION_REQUIRED", status: 403, meaning: "Re-running a source needs a signed-in person; an API key or an agent cannot start it.", whatToDo: "Sign in and do it from the workspace's Sources page." },
+      { code: "SOURCE_REPROCESS_NOT_FOUND", status: 404, meaning: "There is no such source for you: absent, another workspace's, outside your scope, or removed. These are deliberately one answer.", whatToDo: "Check the id on the Sources page." },
+      { code: "SOURCE_REPROCESS_DELETION_PENDING", status: 409, meaning: "A deletion is recorded for this source, so it is not re-run.", whatToDo: "Nothing; the source is being removed." },
+      { code: "SOURCE_REPROCESS_LEGAL_HOLD", status: 409, meaning: "A legal hold covers this workspace, so no source is re-run.", whatToDo: "The hold has to be released first; contact your administrator or TAVONEL." },
+      { code: "SOURCE_REPROCESS_HOLD_UNKNOWN", status: 503, meaning: "The workspace's legal-hold state could not be read, so nothing is started rather than assumed safe.", whatToDo: "Retry shortly; if it persists, contact TAVONEL." },
+      { code: "SOURCE_REPROCESS_NOT_READ_YET", status: 409, meaning: "The source is stored or sanitized but its text has not been read, so there is nothing to compile again.", whatToDo: "Wait for it to be read; it appears as ready on the Sources page." },
+      { code: "SOURCE_REPROCESS_REPLACE_REQUIRED", status: 409, meaning: "The source was refused at intake, or its reading stopped and needs a person. The app cannot read it again; the file is replaced.", whatToDo: "Remove the source and add the corrected file." },
+      { code: "SOURCE_REPROCESS_NO_PRIOR_RUN", status: 409, meaning: "No compile of the last 50 includes this source, so there is nothing to re-run.", whatToDo: "Tick the source on the Sources page and use Compile." },
+      { code: "SOURCE_REPROCESS_RUN_IN_FLIGHT", status: 409, meaning: "The last run that includes this source is still going or waiting for your decision.", whatToDo: "Let it finish, answer it, or cancel it, then retry." },
+      { code: "SOURCE_REPROCESS_ACTION_NOT_FITTING", status: 409, meaning: "Re-process fits a source whose last run succeeded; recover fits one whose last run failed or was cancelled.", whatToDo: "Choose the other action, or none." },
+      { code: "SOURCE_REPROCESS_CORPUS_RUN", status: 409, meaning: "The last run is part of a larger corpus compile, or too large to run again as one job.", whatToDo: "Select the sources on the Sources page and use Compile." },
+      { code: "SOURCE_REPROCESS_SET_NOT_PERMITTED", status: 403, meaning: "The run also covers sources you may not read, so you cannot re-run it.", whatToDo: "Ask an owner or admin to re-run it." },
+      { code: "SOURCE_REPROCESS_UNAVAILABLE", status: 503, meaning: "A store this decision reads could not answer. Nothing was started.", whatToDo: "Retry shortly." },
+    ],
+  },
+  {
     title: "Generic",
     summary: "Codes that are deliberately vague, and what that vagueness means.",
     codes: [
@@ -693,6 +714,17 @@ export const API_ERROR_GROUPS: readonly ApiErrorGroup[] = [
       { code: "INPUT_INVALID", status: 400, meaning: "The request body was not exactly the shape the route takes: a missing, extra or malformed field, a value outside its limits, or a code or consent text that is not the current one.", whatToDo: "Send exactly the documented fields with values inside their limits; nothing in the request was stored." },
       { code: "RATE_LIMITED", status: 429, meaning: "This address or credential asked faster than TAVONEL allows right now, or the table of waiting logins is full.", whatToDo: "Wait the number of seconds in `Retry-After` (a few seconds) and send the request again; a Bridge keeps to the interval the login answer names." },
       { code: "CONTENT_LENGTH_MISMATCH", status: 400, meaning: "The body length did not match the declared `content-length`.", whatToDo: "Send an accurate `content-length`." },
+      // WO-CN-07: what a Bridge holding a grant is told when it sends the files a person approved (POST /v1/ingest/upload/*, /v1/ingest/sync).
+      { code: "ROUTE_POLICY_LOCAL_ONLY", status: 403, meaning: "The grant keeps files on the computer, so it has no action that uploads one.", whatToDo: "Nothing is sent. The person can grant a cloud route in the dashboard; this grant stays local." },
+      { code: "GRANT_REVOKED", status: 401, meaning: "The grant behind the credential was revoked or has run out, now or while the request was being handled.", whatToDo: "Stop sending. Nothing further is accepted; a held reservation was given back." },
+      { code: "NOT_APPROVED", status: 409, meaning: "The plan is not approved, or its approval cannot be read.", whatToDo: "Ask the person to approve the plan in the dashboard, then ask again." },
+      { code: "PLAN_APPROVAL_EXPIRED", status: 409, meaning: "The plan was withdrawn or its approval ran out before the item was sent.", whatToDo: "Submit a new plan; the person decides again." },
+      { code: "ITEM_NOT_FOUND", status: 404, meaning: "The item is not one the person approved for the cloud, or the plan is not this grant's.", whatToDo: "Send only items the approval lists." },
+      { code: "ROUTE_CONSENT_MISSING", status: 403, meaning: "The person has not agreed to this item's cloud route on a current text, so no upload URL is given.", whatToDo: "The person agrees to the route when approving the plan; nothing was sent." },
+      { code: "ENVELOPE_EXCEEDED", status: 409, meaning: "Sending this item would pass the files, bytes or credits the approval charged, or the grant's own limits.", whatToDo: "Submit a smaller plan; the limits are not raised by a retry." },
+      { code: "ITEM_CHANGED", status: 409, meaning: "The file is not the size or type the person approved.", whatToDo: "Submit a new plan from the file as it is now." },
+      { code: "NEEDS_ALLOWANCE", status: 402, meaning: "The included pages or credits are used up, so the item cannot start. The plan pauses; nothing is charged beyond the allowance.", whatToDo: "The person adds an allowance; then submit a new plan, which is quoted again." },
+      { code: "WATCH_NOT_ALLOWED", status: 403, meaning: "The grant has no watch action.", whatToDo: "Sync without `watch`, or ask the person for a grant that watches." },
     ],
   },
 ] as const;
@@ -727,6 +759,7 @@ export const API_RESULT_CODES: readonly string[] = [
   "OK",
   "CREATED",
   "QUALIFIED",
+  "SYNC_OK",
   "RECORDED",
   "ROTATED",
   "UPDATED",
@@ -772,6 +805,11 @@ export const API_RESULT_CODES: readonly string[] = [
   "PLAN_CREATED",
   "PLAN_EXISTS",
   "QUOTE_ISSUED",
+  // WO-CN-17 (entitlements and read-only mounts; flag TAVONEL_CATALOG_MOUNTS_ENABLED, off by default).
+  "WORLD_MOUNTED",
+  "WORLD_UNMOUNTED",
+  "SOURCE_REPROCESS_STARTED",
+  "SOURCE_REPROCESS_ALREADY_STARTED",
 ];
 
 /**

@@ -206,6 +206,15 @@
       "credential": "bearer:supabase-jwt",
       "note": "POST refuses API keys (session only) and non owner/admin roles. Execute must echo the dry-run manifest digest; the tombstone RPC repeats membership, ownership and legal-hold checks under the hold lock. Workspace is the principal's, never a request field."
     },
+    "app/api/documents/[id]/reprocess/route.ts": {
+      "type": "A-bearer",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "credential": "bearer:supabase-jwt",
+      "note": "Behind TAVONEL_SOURCE_REPROCESS_ENABLED (off: empty 404 before any credential is read). Session only: an API key is refused. POST needs a JSON body with approve exactly true; the one enqueue is the Compile button's, under a key that follows the settled run, after existence, access, deletion, legal-hold, state and the compile's own pre-spend checks. Workspace is the principal's, never a request field."
+    },
     "app/api/enterprise/identity/route.ts": {
       "type": "A-bearer",
       "methods": [
@@ -245,7 +254,7 @@
         "POST"
       ],
       "credential": "bearer:api-key-or-supabase-jwt",
-      "note": "WO-LI-1, 404 unless TAVONEL_LARGE_INTAKE_PLAN_ENABLED is true. GET is the owner status view; POST approves, cancels or retries a run of the caller's own workspace, each keyed so a repeat is a no-op. A run of another workspace or another member is not found."
+      "note": "WO-LI-1, 404 unless TAVONEL_LARGE_INTAKE_PLAN_ENABLED is true. GET is the owner status view; POST approves, cancels or retries a run of the caller's own workspace, each keyed so a repeat is a no-op. A run of another workspace or another member is not found. WO-LI-6: with TAVONEL_LARGE_INTAKE_RUN_WORKER also true, GET gains a progress block and POST also pauses, resumes or advances one batch (its spend is reserved in the database inside the approved envelope first); with it off both are exactly as before."
     },
     "app/api/internal/billing/settle/route.ts": {
       "type": "C-webhook",
@@ -862,6 +871,38 @@
       "credential": "bearer:bridge-credential",
       "note": "WO-CN-06. Issues and stores a preliminary quote with every route treated as not yet agreed to. Reserves and charges nothing; approval is the person's, in a session."
     },
+    "app/api/v1/ingest/upload/capability/route.ts": {
+      "type": "A-bearer",
+      "methods": [
+        "POST"
+      ],
+      "credential": "bearer:bridge-credential",
+      "note": "WO-CN-07. One-use upload URL of one item the person approved. A tvnl_brg_ credential on a live grant that may send files, flags on, workspace in the cohort (else 404). Metadata only (plan id, item id, measured size); no capability for an item the approval does not list, a route the person did not agree to, a changed size, a moved price or past the envelope the approval charged; the grant is read again before a URL is signed."
+    },
+    "app/api/v1/ingest/upload/confirm/route.ts": {
+      "type": "A-bearer",
+      "methods": [
+        "POST"
+      ],
+      "credential": "bearer:bridge-credential",
+      "note": "WO-CN-07. Confirms an approved item whose stored object matches the plan (size, type, signature) with the digest the Bridge computed. Same gate as the capability; 404 with the flags off."
+    },
+    "app/api/v1/ingest/upload/release/route.ts": {
+      "type": "A-bearer",
+      "methods": [
+        "POST"
+      ],
+      "credential": "bearer:bridge-credential",
+      "note": "WO-CN-07. Gives back the hold of an approved item whose transfer failed. Never removes a stored object (UPLOAD_ALREADY_STORED); same gate as the capability; 404 with the flags off."
+    },
+    "app/api/v1/ingest/sync/route.ts": {
+      "type": "A-bearer",
+      "methods": [
+        "POST"
+      ],
+      "credential": "bearer:bridge-credential",
+      "note": "WO-CN-07. Read-only check a Bridge makes before sending after a pause or reconnect: grant liveness, what is left of its limit, plan state and whether the price moved. Reserves and charges nothing; 404 with the flags off."
+    },
     "app/api/source-grants/route.ts": {
       "type": "A-bearer",
       "methods": [
@@ -877,6 +918,23 @@
       ],
       "credential": "bearer:supabase-jwt",
       "note": "WO-CN-05 Disconnect. Session only; never behind the flag, never plan-gated. Revokes the caller's own grant, its credential and its open plans in one step; any other id is the same 404."
+    },
+    "app/api/v1/entitlements/mounts/route.ts": {
+      "type": "A-bearer",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "credential": "bearer:supabase-jwt",
+      "note": "WO-CN-17. Session only; 404 with TAVONEL_CATALOG_MOUNTS_ENABLED off. GET lists the workspace's readable mounts; POST (owner or administrator) mounts one of the workspace's own active catalog entitlements as a read-only collection; another workspace's id and a missing id are the same 404. A developer key, MCP token or Bridge credential is not accepted."
+    },
+    "app/api/v1/entitlements/mounts/[id]/route.ts": {
+      "type": "A-bearer",
+      "methods": [
+        "DELETE"
+      ],
+      "credential": "bearer:supabase-jwt",
+      "note": "WO-CN-17. Session only, owner or administrator; 404 with TAVONEL_CATALOG_MOUNTS_ENABLED off. Unmounts the workspace's own mount; the entitlement stays. Another workspace's mount, a malformed id and a missing one are the same 404."
     },
     "app/api/internal/source-grants/revoke-all/route.ts": {
       "type": "A-bearer",
@@ -940,6 +998,7 @@
       "app/api/documents/[id]/candidates/route.ts": "chokepoint: the document through checkConnectorSourceAccessForViewer",
       "app/api/documents/[id]/lifecycle/route.ts": "chokepoint: the document through checkConnectorSourceAccessForViewer",
       "app/api/documents/[id]/progress/route.ts": "chokepoint: the document through checkConnectorSourceAccessForViewer",
+      "app/api/documents/[id]/reprocess/route.ts": "chokepoint-via:realReprocessDeps: the document, then every source of the run it re-runs, through checkConnectorSourceAccessForViewer; out of scope is the same 404 as absent",
       "app/api/documents/[id]/source/route.ts": "chokepoint: the document through checkConnectorSourceAccessForViewer",
       "app/api/documents/route.ts": "filter: rows outside the member's scope are dropped (filterMemberReadableDocumentIds), never counted; then the chokepoint",
       "app/api/library/decisions/route.ts": "chokepoint: the document through checkConnectorSourceAccessForViewer",
@@ -1070,9 +1129,16 @@
       "app/api/v1/ingest/plans/route.ts": "Ingest plan of opaque item ids and counts; holds no name, path or content.",
       "app/api/v1/ingest/plans/[id]/route.ts": "Ingest plan status of opaque item ids and counts; holds no name, path or content.",
       "app/api/v1/ingest/quote/route.ts": "Ingest quote of counts and credits; holds no name, path or content.",
+      "app/api/v1/ingest/upload/capability/route.ts": "Upload URL of an approved item by opaque id; returns no name, path or content.",
+      "app/api/v1/ingest/upload/confirm/route.ts": "Confirmation of an approved item by opaque id; returns no name, path or content.",
+      "app/api/v1/ingest/upload/release/route.ts": "Release of the hold of an approved item by opaque id; returns no name, path or content.",
+      "app/api/v1/ingest/sync/route.ts": "Grant and plan status of counts and states; holds no name, path or content.",
       "app/api/source-grants/route.ts": "The caller's own source grants; no source content.",
       "app/api/source-grants/[id]/route.ts": "The caller's own source grants; no source content.",
       "app/api/internal/source-grants/revoke-all/route.ts": "Signed internal service route; no user principal and no response content for a member.",
+      "app/api/v1/entitlements/route.ts": "The workspace's own catalog entitlements (listing, release, licence, terms, state); no source content and no order reference.",
+      "app/api/v1/entitlements/mounts/route.ts": "The workspace's own catalog mounts and the act of mounting an entitled release; no source content.",
+      "app/api/v1/entitlements/mounts/[id]/route.ts": "Unmounting the workspace's own mount; no source content.",
       "app/api/ingest-plans/route.ts": "Ingest plan summaries of counts and states; holds no name, path or content.",
       "app/api/ingest-plans/[id]/route.ts": "Ingest plan of opaque item ids and counts; holds no name, path or content.",
       "app/api/ingest-plans/[id]/quote/route.ts": "Ingest quote of counts and credits; holds no name, path or content.",

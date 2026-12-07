@@ -1,6 +1,7 @@
 import type { DeveloperScope } from "./developer-contracts";
 import { COLLECTION_ID_PATTERN } from "./immutable-keys";
 import { readSupabaseAdminConfig, supabaseAdminRequest } from "./supabase-admin";
+import { withinWorldSourceListing } from "./remote-mcp-dispatch";
 import { WORLD_GRANT_MAX_WORLDS, parseWorldIds } from "./remote-mcp-world-ids";
 import { listFoundationActiveWorlds } from "./world-store";
 
@@ -49,7 +50,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> => value !==
 
 /* ------------------------------------------------------------------- consent */
 
-/** A grant that names Worlds never carries the source list: sources are not bound to a World, so the scope is dropped, not promised. */
+/** A grant that names Worlds never carries documents:read, which is the whole workspace's source list; its sources are listed from the Worlds (WO-E2E-10). */
 export const worldGrantScopes = (scopes: readonly DeveloperScope[]): DeveloperScope[] => scopes.filter((scope) => scope !== "documents:read");
 
 const PURPOSE_BY_SCOPE: Readonly<Partial<Record<DeveloperScope, readonly [string, string]>>> = {
@@ -75,6 +76,14 @@ export const worldGrantRetention = (): string[] => [
   `It ends on its own within ${WORLD_GRANT_MAX_DAYS} days, or at once when you revoke it under Workspace › Developers. Anything the AI client already received stays with that client under its own terms; TAVONEL cannot take it back.`,
   "No writing: it cannot upload, compile, activate, roll back or change billing.",
 ];
+
+/**
+ * WO-E2E-10: the scopes the tool gate of /api/mcp and tools/list read for a key limited to Worlds, flag on. The key's own scopes are not changed
+ * (nothing is stored or minted): list_sources, which needs documents:read, is let through to the grant's dispatcher when the key holds worlds:read,
+ * because there it is answered from the granted Worlds' sources alone. A key without worlds:read gets no stand-in and keeps API_SCOPE_REQUIRED.
+ */
+export const worldGrantGateScopes = (scopes: readonly DeveloperScope[]): readonly DeveloperScope[] =>
+  scopes.includes("worlds:read") && !scopes.includes("documents:read") ? [...scopes, "documents:read"] : scopes;
 
 /* ------------------------------------------------------- public DTO (consent) */
 
@@ -221,15 +230,17 @@ const COLLECTION_PATH = /^\/api\/v1\/collections\/([^/]+)\/(?:search|ask|downloa
  *    ABSENT_WORLD_ID, so the route's own handler gives the answer it gives for a World that does not exist (the same bytes for
  *    "not yours" and "not there", so a denial never says the id exists); a malformed id goes through and gets its own 400.
  *  - the World list: rebuilt from the set (see `listGrantedWorlds`).
- *  - the source list and a compile job are not bound to a World: ACCESS_DENIED, said as a category and naming no id.
+ *  - the source list (only when `sources` is given, WO-E2E-10): see `listGrantedSources`. Without it, and for a compile job, which is bound to no
+ *    World: ACCESS_DENIED, said as a category and naming no id.
  */
-export function guardWorldDispatch(worldIds: readonly string[], send: Dispatch): Dispatch {
+export function guardWorldDispatch(worldIds: readonly string[], send: Dispatch, sources?: GrantedSources): Dispatch {
   const granted = new Set(worldIds);
   return async (url, init) => {
     const target = new URL(url);
     const method = (init.method ?? "GET").toUpperCase();
     const path = target.pathname;
     if (method === "GET" && path === "/api/v1/collections") return listGrantedWorlds(granted, target, init, send);
+    if (method === "GET" && path === "/api/v1/documents" && sources) return listGrantedSources(worldIds, sources, url, init, send);
     const id = (WORLD_PATH.exec(path) ?? COLLECTION_PATH.exec(path))?.[1];
     if (id === undefined) return refused("ACCESS_DENIED", 403);
     if (!COLLECTION_ID_PATTERN.test(id) || granted.has(id)) return send(url, init);
@@ -272,6 +283,47 @@ async function listGrantedWorlds(granted: ReadonlySet<string>, target: URL, init
   const slice = rest.slice(0, limit);
   return Response.json(
     { code: "COLLECTIONS_LISTED", collections: slice, page: { limit, cursor, nextCursor: rest.length > limit ? (slice[slice.length - 1]!.collectionId as string) : null } },
+    { headers: NO_STORE },
+  );
+}
+
+/* ------------------------------------------------------------ the source list */
+
+/**
+ * What the dispatcher needs to answer the source list: the workspace and how to read the sources a World's served package is made of
+ * (member-source-scope's collectionSourceGroups). Null is "no readable package" (that World contributes no source); "unavailable" refuses.
+ */
+export type GrantedSources = {
+  workspaceKey: string;
+  groups: (workspaceKey: string, worldId: string) => Promise<string[][] | null | "unavailable">;
+};
+
+/**
+ * GET /api/v1/documents for a World-limited token (WO-E2E-10). The allowed sources are derived, per call, from the granted World ids alone: the
+ * sources of each granted World's served package. The route's own listing is read once, with the one documents:read stand-in of
+ * developer-auth (so its tenant, plan, member-scope and tombstone rules still apply), and the answer is rebuilt from an allowlist of fields:
+ *  - a source outside the granted Worlds is absent, the same as an id nobody has (there is no per-source read to compare);
+ *  - the rows are the granted ones only, `partial` keeps only granted ids, and no count or total of the workspace is carried over;
+ *  - a store that cannot say which sources a World has, or an answer that is not a source list, is a refusal, never a short list passed off as whole.
+ */
+async function listGrantedSources(worldIds: readonly string[], sources: GrantedSources, url: string, init: RequestInit, send: Dispatch): Promise<Response> {
+  const allowed = new Set<string>();
+  const packages = await Promise.all(worldIds.map((worldId) => sources.groups(sources.workspaceKey, worldId).catch((): "unavailable" => "unavailable")));
+  for (const groups of packages) {
+    if (groups === "unavailable") return refused("WORLD_GRANT_UNAVAILABLE", 503);
+    for (const group of groups ?? []) for (const documentId of group) allowed.add(documentId.toLowerCase());
+  }
+  const response = await withinWorldSourceListing(() => send(url, init));
+  if (!response.ok) return response;
+  const body: unknown = await response.json().catch(() => null);
+  if (!isRecord(body) || body.code !== "OK" || !Array.isArray(body.documents)) return refused("WORLD_GRANT_UNAVAILABLE", 503);
+  const granted = (value: unknown) => typeof value === "string" && allowed.has(value.toLowerCase());
+  const documents = body.documents.filter((row) => isRecord(row) && granted(row.documentId));
+  const partial = isRecord(body.partial) ? body.partial : {};
+  const partialIds: unknown[] = Array.isArray(partial.documentIds) ? partial.documentIds.filter(granted) : [];
+  const truncated = partial.truncated === true;
+  return Response.json(
+    { code: "OK", workspaceId: body.workspaceId, documents, ...(truncated || partialIds.length > 0 ? { partial: { documentIds: partialIds, truncated } } : {}) },
     { headers: NO_STORE },
   );
 }

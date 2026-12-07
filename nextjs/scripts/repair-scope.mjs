@@ -2699,6 +2699,18 @@ export const P4_FOLLOWUPS_AFFECTED_BROWSER_FILES = Object.freeze(['e2e/p4-follow
 // Exact literal alternation: every regular-expression metacharacter is escaped, not only '.', because the cookbook route
 // carries a literal [slug] segment that would otherwise be read as a character class.
 const exactPathAlternation = paths => paths.map(path => path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+// WO-LI-2 phase A (large-intake-split): the isolated PDF splitter service and its part rule. Exact repo-root paths, no wildcard, no default
+// owner: a new file in the service directory is unmapped until it is added here. The service lives at the repository root
+// (quarantine-sidecar/, not nextjs/quarantine-sidecar/), so it needs root ownership like the CDR does. Nothing in this group is deployed, wired,
+// or reads an environment; its Python suite is run by no hosted workflow yet (the CDR's is the same), so the group selects only the vitest files.
+export const LARGE_INTAKE_SPLIT_SERVICE_PATHS = Object.freeze([
+  '.dockerignore', '.gitattributes', 'Dockerfile', 'NOTICE', 'README.md', 'app.py', 'request_boundary.py', 'requirements.txt', 'runner.py', 'service.yaml', 'split_core.py', 'split_limits.py',
+  'measure/gs3_part_inflation.py', 'measure/gs4_hostile.py',
+  'tests/pdf_fixtures.py', 'tests/support.py', 'tests/test_app.py', 'tests/test_core.py', 'tests/test_runner.py', 'tests/test_service_definition.py',
+  'tests/fixtures/encrypted_empty_user_password.pdf', 'tests/fixtures/encrypted_user_password.pdf',
+].map(path => `quarantine-sidecar/split-cloudrun/${path}`));
+export const LARGE_INTAKE_SPLIT_NEXTJS_PATHS = Object.freeze(['lib/large-intake/parts.ts', 'lib/large-intake/parts.test.ts', 'lib/large-intake/parts-cross-tree.test.ts'].map(path => `nextjs/${path}`));
+export const LARGE_INTAKE_SPLIT_UNIT_FILES = Object.freeze(['lib/large-intake/parts.test.ts', 'lib/large-intake/parts-cross-tree.test.ts', 'lib/intake-ceiling-cross-tree.test.ts', 'lib/intake/split-plan.test.ts']);
 // Exact public marketing endpoints observed at published024. No wildcard or default owner.
 // Source, styles, SEO, media and their changed browser/unit contracts stay checked together.
 // This adds no inherited PASS and always invalidates historical native reuse.
@@ -3254,9 +3266,10 @@ export const V34_PROGRAM_AFFECTED_OWNERS = Object.freeze({
   // WO-MCP-STAGES: the stage-2 read tools and output-schema layer, and the CIMD / loopback / CORS OAuth work, with their suites join developer-surface (12 -> 16 paths, 9 -> 11 Node suites); the csrf shape matrix joins for its two-route OPTIONS allowlist (16 -> 17 paths, 11 -> 12 suites).
   // WO-MCP-3F/3H: the stage-3 read tools, resources, error surface, limiter, audit store and observability rules, with their suites (+13 paths incl. the audit purge route, +6 Node suites).
   // WO-MCP-3G: World-granular grants (the dispatcher guard, store and consent texts) and their two suites join (+4 paths, +2 Node suites); the migration, rollback draft and pgTAP file are owned by the database group.
+  // WO-E2E-1: the page layout (rows and column headings rebuilt from stored boxes, flag OFF) and its two suites join (+4 paths, +2 Node suites).
   'developer-surface': Object.freeze({
-    paths: Object.freeze(['app/.well-known/openai-apps-challenge/route.ts', 'app/api/internal/remote-mcp/purge/route.ts', 'lib/csrf-shape-matrix.test.ts', 'lib/d18-receipt-parity.test.ts', 'lib/openai-apps-challenge.test.ts', 'lib/remote-mcp-audit-migration.test.ts', 'lib/remote-mcp-audit-store.test.ts', 'lib/remote-mcp-audit-store.ts', 'lib/remote-mcp-auth-matrix.test.ts', 'lib/remote-mcp-cimd.ts', 'lib/remote-mcp-errors.test.ts', 'lib/remote-mcp-errors.ts', 'lib/remote-mcp-facade.test.ts', 'lib/remote-mcp-facade.ts', 'lib/remote-mcp-injection.test.ts', 'lib/remote-mcp-limits.test.ts', 'lib/remote-mcp-limits.ts', 'lib/remote-mcp-oauth-stages.test.ts', 'lib/remote-mcp-observability.test.ts', 'lib/remote-mcp-observability.ts', 'lib/remote-mcp-output-limit.test.ts', 'lib/remote-mcp-protocol.test.ts', 'lib/remote-mcp-readiness.test.ts', 'lib/remote-mcp-readiness.ts', 'lib/remote-mcp-refresh.test.ts', 'lib/remote-mcp-resources.ts', 'lib/remote-mcp-stage3.test.ts', 'lib/remote-mcp-stage3.ts', 'lib/remote-mcp-stages.test.ts', 'lib/remote-mcp-stages.ts', 'lib/remote-mcp-world-grants-routes.test.ts', 'lib/remote-mcp-world-grants.test.ts', 'lib/remote-mcp-world-grants.ts', 'lib/remote-mcp-world-ids.ts']),
-    unitFiles: Object.freeze(['lib/csrf-shape-matrix.test.ts', 'lib/d18-receipt-parity.test.ts', 'lib/openai-apps-challenge.test.ts', 'lib/remote-mcp-audit-migration.test.ts', 'lib/remote-mcp-audit-store.test.ts', 'lib/remote-mcp-auth-matrix.test.ts', 'lib/remote-mcp-errors.test.ts', 'lib/remote-mcp-facade.test.ts', 'lib/remote-mcp-injection.test.ts', 'lib/remote-mcp-limits.test.ts', 'lib/remote-mcp-oauth-stages.test.ts', 'lib/remote-mcp-observability.test.ts', 'lib/remote-mcp-output-limit.test.ts', 'lib/remote-mcp-protocol.test.ts', 'lib/remote-mcp-readiness.test.ts', 'lib/remote-mcp-refresh.test.ts', 'lib/remote-mcp-stage3.test.ts', 'lib/remote-mcp-stages.test.ts', 'lib/remote-mcp-world-grants-routes.test.ts', 'lib/remote-mcp-world-grants.test.ts']),
+    paths: Object.freeze(['app/.well-known/openai-apps-challenge/route.ts', 'app/api/internal/remote-mcp/purge/route.ts', 'lib/csrf-shape-matrix.test.ts', 'lib/d18-receipt-parity.test.ts', 'lib/openai-apps-challenge.test.ts', 'lib/remote-mcp-audit-migration.test.ts', 'lib/remote-mcp-audit-store.test.ts', 'lib/remote-mcp-audit-store.ts', 'lib/remote-mcp-auth-matrix.test.ts', 'lib/remote-mcp-cimd.ts', 'lib/remote-mcp-errors.test.ts', 'lib/remote-mcp-errors.ts', 'lib/remote-mcp-facade.test.ts', 'lib/remote-mcp-facade.ts', 'lib/remote-mcp-injection.test.ts', 'lib/remote-mcp-limits.test.ts', 'lib/remote-mcp-limits.ts', 'lib/remote-mcp-oauth-stages.test.ts', 'lib/remote-mcp-observability.test.ts', 'lib/remote-mcp-observability.ts', 'lib/remote-mcp-output-limit.test.ts', 'lib/remote-mcp-protocol.test.ts', 'lib/remote-mcp-readiness.test.ts', 'lib/remote-mcp-readiness.ts', 'lib/remote-mcp-refresh.test.ts', 'lib/remote-mcp-resources.ts', 'lib/remote-mcp-stage3.test.ts', 'lib/remote-mcp-stage3.ts', 'lib/remote-mcp-stages.test.ts', 'lib/remote-mcp-stages.ts', 'lib/remote-mcp-table-layout.test.ts', 'lib/remote-mcp-table-layout.ts', 'lib/remote-mcp-world-grants-routes.test.ts', 'lib/remote-mcp-world-grants.test.ts', 'lib/remote-mcp-world-grants.ts', 'lib/remote-mcp-world-ids.ts', 'lib/table-layout.test.ts', 'lib/table-layout.ts']),
+    unitFiles: Object.freeze(['lib/csrf-shape-matrix.test.ts', 'lib/d18-receipt-parity.test.ts', 'lib/openai-apps-challenge.test.ts', 'lib/remote-mcp-audit-migration.test.ts', 'lib/remote-mcp-audit-store.test.ts', 'lib/remote-mcp-auth-matrix.test.ts', 'lib/remote-mcp-errors.test.ts', 'lib/remote-mcp-facade.test.ts', 'lib/remote-mcp-injection.test.ts', 'lib/remote-mcp-limits.test.ts', 'lib/remote-mcp-oauth-stages.test.ts', 'lib/remote-mcp-observability.test.ts', 'lib/remote-mcp-output-limit.test.ts', 'lib/remote-mcp-protocol.test.ts', 'lib/remote-mcp-readiness.test.ts', 'lib/remote-mcp-refresh.test.ts', 'lib/remote-mcp-stage3.test.ts', 'lib/remote-mcp-stages.test.ts', 'lib/remote-mcp-table-layout.test.ts', 'lib/remote-mcp-world-grants-routes.test.ts', 'lib/remote-mcp-world-grants.test.ts', 'lib/table-layout.test.ts']),
     browserFiles: Object.freeze([]),
     externalChecks: Object.freeze({}),
   }),
@@ -3654,6 +3667,56 @@ export const V34_PROGRAM_AFFECTED_OWNERS = Object.freeze({
     browserFiles: Object.freeze([]),
     externalChecks: Object.freeze({}),
   }),
+  // mcp-host-proof (WO-MCP-3C): the real-host proof harness (recording, judging, verdict table, direct-http probe) and the one suite that drives
+  // it with an in-process server. The suite also runs against mutated copies of the script (MCP_HOST_HARNESS_UNDER_TEST) for the mutant proof.
+  'mcp-host-proof': Object.freeze({
+    paths: Object.freeze(['lib/mcp-host-harness.test.ts', 'scripts/mcp-host-harness.mjs']),
+    unitFiles: Object.freeze(['lib/mcp-host-harness.test.ts']),
+    browserFiles: Object.freeze([]),
+    externalChecks: Object.freeze({}),
+  }),
+  // router-arena-receipt (WO-RTR-17): the Foundation consumer of the arena-receipt.v1 benchmark receipt: the pinned schema copy, its sha256 pin
+  // suite, the fixture builder and the gate with its suite. lib/page-router-activation-gate.ts (owned by router-shadow) is its only importer, so
+  // that gate's suite also runs when this module changes (it holds the "no non-test importer" pin and the receipt-bound ladder cases).
+  'router-arena-receipt': Object.freeze({
+    paths: Object.freeze(['lib/arena-receipt-fixtures.ts', 'lib/arena-receipt-gate.test.ts', 'lib/arena-receipt-gate.ts', 'lib/arena-receipt-schema-pin.test.ts', 'lib/contracts/arena-receipt.v1.schema.json']),
+    unitFiles: Object.freeze(['lib/arena-receipt-gate.test.ts', 'lib/arena-receipt-schema-pin.test.ts', 'lib/page-router-activation-gate.test.ts']),
+    browserFiles: Object.freeze([]),
+    externalChecks: Object.freeze({}),
+  }),
+  // agent-source-requests (W-E2E-7): get_source_status and the three request_* source tools, behind TAVONEL_AGENT_WORKFLOW_TOOLS_ENABLED. The tools live in
+  // lib/agent-mcp-tools-workflow.ts (agent-mcp-route's path); this suite is the new file, so it is its own group: it fakes the document listing and the
+  // access check, drives the agent MCP route, and fails if a write function is called or named, an id leaks, or a state fits a request it should not.
+  'agent-source-requests': Object.freeze({
+    paths: Object.freeze(['lib/agent-mcp-tools-source.test.ts']),
+    unitFiles: Object.freeze(['lib/agent-mcp-tools-source.test.ts']),
+    browserFiles: Object.freeze([]),
+    externalChecks: Object.freeze({}),
+  }),
+  // source-reprocess (W-E2E-11): a signed-in person re-runs or recovers a source from the Sources board, behind TAVONEL_SOURCE_REPROCESS_ENABLED. The decision
+  // (lib/source-reprocess.ts), its real readers (-deps), the route, the row control and the four suites that fake the readers, test them, drive the route and render the
+  // control. A change to any of them selects those suites and nothing else: the suites fail if a refusal reaches the enqueue, a flag value other than "true"
+  // turns the route on, an API key or an agent starts a run, the approval is implied, or a second click makes a second job.
+  'source-reprocess': Object.freeze({
+    paths: Object.freeze([
+      'app/api/documents/[id]/reprocess/route.ts',
+      'components/source-reprocess-control.tsx',
+      'lib/source-reprocess-control.test.ts',
+      'lib/source-reprocess-deps.test.ts',
+      'lib/source-reprocess-deps.ts',
+      'lib/source-reprocess-route.test.ts',
+      'lib/source-reprocess.test.ts',
+      'lib/source-reprocess.ts',
+    ]),
+    unitFiles: Object.freeze([
+      'lib/source-reprocess-control.test.ts',
+      'lib/source-reprocess-deps.test.ts',
+      'lib/source-reprocess-route.test.ts',
+      'lib/source-reprocess.test.ts',
+    ]),
+    browserFiles: Object.freeze([]),
+    externalChecks: Object.freeze({}),
+  }),
 });
 // Owners for paths lanes still in flight add, fixed by their work orders: each its own group, selected only by a change to its own paths,
 // so a suite it names that is absent today can only be selected by the change that adds it.
@@ -3759,6 +3822,17 @@ export const AFFECTED_GROUPS = Object.freeze([
     { unitFiles: ['lib/large-intake/handlers.test.ts', 'lib/large-intake/pdf-probe.test.ts', 'lib/large-intake/pdf-probe-hostile.test.ts', 'lib/large-intake/pdf-probe-differential.test.ts', 'lib/large-intake/plan.test.ts', 'lib/large-intake/quote.test.ts',
       'lib/large-intake/run-state.test.ts', 'lib/large-intake/store-and-reader.test.ts', 'lib/large-intake/sql-files.test.ts', 'lib/large-intake/upload-limits.test.ts',
       'lib/route-classification.test.ts', 'lib/intake/split-plan.test.ts', 'lib/r2-presign.test.ts'] }),
+  // WO-LI-6 (large intake, durable corpus run): the batch worker, its HTTP side (pause, resume, advance, the progress block on the two LI-1 run routes),
+  // the progress copy and panel, behind TAVONEL_LARGE_INTAKE_RUN_WORKER (default OFF). Unit-only here: the migration's proof is its pgTAP file, run by the
+  // hosted DB rehearsal, and no browser spec is added (the panel is not mounted on a page yet). handlers.test.ts and run-state.test.ts hold LI-1's side of the
+  // same files; sql-files.test.ts lexes the new SQL; route-classification pins the note on the run route.
+  affectedGroup('large-intake-run', /^nextjs\/(?:lib\/large-intake\/(?:run-worker[a-z-]*|run-progress-copy|run-progress-panel)(?:\.test)?\.ts|components\/large-intake\/run-progress-panel\.(?:tsx|module\.css))$/,
+    { unitFiles: ['lib/large-intake/run-worker.test.ts', 'lib/large-intake/run-worker-handlers.test.ts', 'lib/large-intake/run-progress-panel.test.ts', 'lib/large-intake/handlers.test.ts',
+      'lib/large-intake/run-state.test.ts', 'lib/large-intake/sql-files.test.ts', 'lib/route-classification.test.ts'] }),
+  // WO-LI-2 phase A: the splitter service skeleton and parts.ts. The three nextjs paths are also matched by the wide `large-intake` owner above
+  // (its [a-z-]+ pattern), so each carries both groups; this owner adds the suites that hold the service's constants to the TypeScript trees.
+  affectedGroup('large-intake-split', new RegExp(`^(?:${exactPathAlternation([...LARGE_INTAKE_SPLIT_SERVICE_PATHS, ...LARGE_INTAKE_SPLIT_NEXTJS_PATHS])})$`),
+    { unitFiles: [...LARGE_INTAKE_SPLIT_UNIT_FILES] }),
   // Ordinary Home landing: the thirty exact paths above select ten direct suites and one browser suite, which runs only in
   // projects 1440, 390, 360 and reduced-motion of the shared map.
   affectedGroup('home-landing', new RegExp(`^nextjs/(?:${HOME_AFFECTED_PATHS.map(path => path.replaceAll('.', '\\.')).join('|')})$`),
@@ -3776,12 +3850,25 @@ export const AFFECTED_GROUPS = Object.freeze([
   // Python files and their Python suites. No Vitest, browser, database, worker or build lane;
   // the suite is stdlib unittest (py -3.13 -m unittest discover -s nextjs/bridge/tests). Product code, so never nativeReuse.
   affectedGroup('connect-bridge', /^nextjs\/bridge\/(?:tavonel-bridge\.py|quote\.py|transfer\.py|tests\/test_bridge\.py|tests\/test_bridge_lite\.py|tests\/test_bridge_cancel\.py|tests\/test_bridge_hardening\.py|RELEASE_NOTES\.md)$/, { unitFiles: [] }),
+  // WO-CN-17 (catalog entitlements and read-only mounts, flag TAVONEL_CATALOG_MOUNTS_ENABLED off by default): the two libraries, the shared
+  // route helper, the three routes, the race harness and the two suites. The SQL (migration, reset extension, rollback drafts, pgTAP) is the
+  // database-contract owner's. Unit-only: no browser, worker or build lane. Tenant and commercial-right code, so never nativeReuse.
+  affectedGroup('world-entitlements', /^nextjs\/(?:lib\/(?:world-entitlements|world-mounts)(?:\.test)?\.ts|lib\/world-entitlements-(?:http\.ts|routes\.test\.ts)|app\/api\/v1\/entitlements\/(?:mounts\/(?:\[id\]\/)?)?route\.ts|scripts\/db\/world-entitlement-race\.mjs)$/,
+    { unitFiles: ['lib/world-entitlements-routes.test.ts', 'lib/world-entitlements.test.ts', 'lib/world-mounts.test.ts'] }),
+  // WO-CN-11 local World MCP server (surface L): serve.py, its Python suite and the one committed signed fixture (and the node script that made it).
+  // Python only: stdlib unittest, no Vitest, browser, database, worker or build lane. Not part of the bridge's pinned modules; the bridge does not load it.
+  affectedGroup('connect-bridge-serve', /^nextjs\/bridge\/(?:serve\.py|tests\/test_serve\.py|tests\/fixtures\/serve\/(?:\.gitattributes|generate\.mjs|local-signed\/(?:AGENTS\.md|README\.md|[a-z]+\/[A-Za-z0-9._-]+)))$/, { unitFiles: [] }),
   // WO-CN-05 / WO-CN-06 (source grant, Bridge credential, device login, ingest plan, quote, single-use approval): the libraries, the proposal
   // executor (built to the registry contract, not registered), the in-memory store the suites run against, the thirteen routes and the
   // suites that hold them. The route-surface suites read every app/api route, so they run with it. The SQL is the database-contract
   // owner's. Unit-only: no browser, worker or build lane. Money, auth and consent code, so never nativeReuse.
   affectedGroup('connect-source-ingest', /^(?:nextjs\/(?:lib\/(?:source-grants|bridge-auth|ingest-plans|connect-ingest-routes|sql-static-gate)(?:\.test)?\.ts|lib\/ingest-plans-(?:fake-store\.ts|allowance\.test\.ts|consume-once\.test\.ts)|lib\/connect\/(?:connect-flags|connect-http|consent-versions)\.ts|lib\/connect\/consent-versions\.test\.ts|lib\/connect\/executors\/source-ingest-plan(?:\.test)?\.ts|app\/api\/(?:v1\/ingest\/(?:device\/(?:start|poll|approve)|plans|plans\/\[id\]|quote)|source-grants|source-grants\/\[id\]|internal\/source-grants\/revoke-all|ingest-plans|ingest-plans\/\[id\]|ingest-plans\/\[id\]\/(?:quote|approve))\/route\.ts)|supabase\/(?:migrations\/20261201000(?:000_source_grants|100_ingest_plans)\.sql|drafts\/rollback-20261201000(?:000-source-grants|100-ingest-plans)\.sql|tests\/(?:source_grants|ingest_plans)\.sql))$/,
     { unitFiles: ['lib/bridge-auth.test.ts', 'lib/connect-ingest-routes.test.ts', 'lib/connect/consent-versions.test.ts', 'lib/connect/executors/source-ingest-plan.test.ts', 'lib/csrf-shape-matrix.test.ts', 'lib/ingest-plans-allowance.test.ts', 'lib/ingest-plans-consume-once.test.ts', 'lib/ingest-plans.test.ts', 'lib/route-classification.test.ts', 'lib/source-grants.test.ts', 'lib/sql-static-gate.test.ts'] }),
+  // WO-CN-07 (server half: what a Bridge calls to send the files a person approved and to ask whether it may go on): the library, the four
+  // routes and the suites that hold them. The route-surface suites read every app/api route, so they run with it. No migration, no browser,
+  // worker or build lane. Money, auth and consent code, so never nativeReuse.
+  affectedGroup('connect-ingest-upload', /^nextjs\/(?:lib\/(?:ingest-upload|connect-ingest-upload-routes)(?:\.test)?\.ts|app\/api\/v1\/ingest\/(?:upload\/(?:capability|confirm|release)|sync)\/route\.ts)$/,
+    { unitFiles: ['lib/connect-ingest-upload-routes.test.ts', 'lib/csrf-shape-matrix.test.ts', 'lib/ingest-upload.test.ts', 'lib/route-classification.test.ts'] }),
   // Connector sync progress: the four exact paths above select two direct suites only; no browser, database, worker or build lane.
   affectedGroup('connector-progress', new RegExp(`^nextjs/(?:${exactPathAlternation(CONNECTOR_PROGRESS_AFFECTED_PATHS)})$`),
     { unitFiles: CONNECTOR_PROGRESS_AFFECTED_UNIT_FILES }),
@@ -3791,6 +3878,10 @@ export const AFFECTED_GROUPS = Object.freeze([
   // Sample analytics admission: the four exact paths above select the two direct suites only; no browser, database, worker or build lane.
   affectedGroup('sample-analytics-admission', new RegExp(`^nextjs/(?:${exactPathAlternation(SAMPLE_ANALYTICS_AFFECTED_PATHS)})$`),
     { unitFiles: SAMPLE_ANALYTICS_AFFECTED_UNIT_FILES }),
+  // WO-CATL-2 (free first-party catalog registry): the registry module, the release builder script and the suites that hold them. Pure
+  // library and offline script: no route, browser, database, worker or build lane. Rights and signing code, so never nativeReuse.
+  affectedGroup('catalog-registry', /^nextjs\/(?:lib\/(?:catalog-listings|catalog-release-script)\.test\.ts|lib\/catalog-listings\.ts|scripts\/build-catalog-release\.mjs)$/,
+    { unitFiles: ['lib/catalog-listings.test.ts', 'lib/catalog-release-script.test.ts'] }),
   // Consumer verification: the four exact paths above select the one direct suite only; no browser, database, worker or build lane.
   affectedGroup('consumer-verification', new RegExp(`^nextjs/(?:${exactPathAlternation(CONSUMER_VERIFICATION_AFFECTED_PATHS)})$`),
     { unitFiles: CONSUMER_VERIFICATION_AFFECTED_UNIT_FILES }),

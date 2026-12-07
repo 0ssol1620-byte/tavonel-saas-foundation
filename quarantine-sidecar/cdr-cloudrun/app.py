@@ -118,6 +118,60 @@ INTAKE_CEILING_STAGE_ENV: Final = "TAVONEL_INTAKE_CEILING_STAGE"
 # docs/runbooks/CEILING_STAGE_1B_MEASUREMENT.md is the arbiter. Keeping 18 MiB keeps the reader's
 # input bound and the Cloud Run 32 MiB response cap unchanged. Inactive until measured.
 
+# Output byte budget (WO-CEILING-4 design: receipts/WO-CEILING-4/DESIGN.md). INACTIVE unless
+# TAVONEL_CDR_OUTPUT_BUDGET=1. Today every page is a lossless Flate RGB bitmap, so the output follows
+# pixels x entropy and a photographic 80-page source measured 213 MiB (WO-CEILING-3): refused at the
+# 18 MiB handoff bound, or, above Cloud Run's 32 MiB non-streaming response cap, a platform HTTP 500 the
+# worker retries to the dead-letter queue. With the budget on, a page keeps today's encoding whenever it
+# fits its share of the request's byte budget and otherwise steps down RASTER_LADDER: still an image-only
+# PDF rebuilt from pixels, never a truncation. A document that does not fit even at the last rung is
+# refused by the same named 422 as before. The budget is the handoff bound the three trees already pin
+# (LIMITS.output_bytes: this file, the GPU reader's MAX_INPUT_BYTES, the worker's MAX_SANITIZED_BYTES),
+# clamped to what one Cloud Run response can carry. Nothing here is a new customer-visible limit.
+#   CLOUD_RUN_RESPONSE_CAP_BYTES  documented HTTP/1 non-streaming response cap (cloud.google.com/run/quotas)
+#   response margin               1 MiB for headers and framing; the largest response measured to pass is
+#                                 28.9 MiB (WO-CEILING-3), so the 28.9-31 MiB band is unmeasured
+#   reserve                       3 percent of the budget; each page is costed as a whole one-page PDF, which
+#                                 over-counts the structure the joined document shares, so this is slack
+# UNCALIBRATED: the ladder's rungs are chosen from a 40-page OCR comparison, not a calibration corpus.
+OUTPUT_BUDGET_ENV: Final = "TAVONEL_CDR_OUTPUT_BUDGET"
+CLOUD_RUN_RESPONSE_CAP_BYTES: Final = 32 * 1024 * 1024
+CLOUD_RUN_RESPONSE_MARGIN_BYTES: Final = 1024 * 1024
+RESPONSE_BUDGET_BYTES: Final = CLOUD_RUN_RESPONSE_CAP_BYTES - CLOUD_RUN_RESPONSE_MARGIN_BYTES
+BUDGET_RESERVE_PERCENT: Final = 3
+BUDGET_RECEIPT_SCHEMA: Final = "tavonel.cdr_raster_budget.v1"
+
+
+@dataclass(frozen=True)
+class RasterRung:
+    """One way to encode a rendered page. `flate` is today's encoding, `jpeg` re-encodes the same pixels."""
+
+    name: str
+    codec: str  # "flate" | "jpeg"
+    gray: bool
+    quality: int  # JPEG quality; 0 for flate
+
+
+# Highest fidelity first. Rung 0 is exactly today's output, so a document whose pages all fit is unchanged.
+RASTER_LADDER: Final = (
+    RasterRung("flate-rgb", "flate", False, 0),
+    RasterRung("jpeg-rgb-q85", "jpeg", False, 85),
+    RasterRung("jpeg-rgb-q70", "jpeg", False, 70),
+    RasterRung("jpeg-rgb-q60", "jpeg", False, 60),
+    RasterRung("jpeg-gray-q60", "jpeg", True, 60),
+)
+
+
+def read_output_budget(env: Mapping[str, str]) -> bool:
+    """Unset or "0" is off, "1" is on. Anything else refuses the boot rather than guessing."""
+    raw = env.get(OUTPUT_BUDGET_ENV, "").strip() or "0"
+    if raw not in {"0", "1"}:
+        raise RuntimeError(f"{OUTPUT_BUDGET_ENV} must be 0 or 1")
+    return raw == "1"
+
+
+OUTPUT_BUDGET_ENABLED: bool = read_output_budget(os.environ)
+
 # Segmented sources (docs/adr/0006-segmented-large-sources.md). A worker that reads a long source
 # asks for one page range per request, by ending its signed request id in `_p<start0>_<end0>`
 # (0-based, end-exclusive). The range is part of the signed id, so it cannot be changed or replayed
@@ -772,16 +826,64 @@ def requested_page_range(request_id: str | None) -> tuple[int, int] | None:
     return start, end
 
 
+def output_budget_bytes() -> int:
+    """The bytes one request's output may take: the handoff bound, clamped to one Cloud Run response."""
+    return min(LIMITS.output_bytes, RESPONSE_BUDGET_BYTES)
+
+
+def _one_page_pdf(page_width: float, page_height: float, bitmap: pdfium.PdfBitmap, rung: RasterRung) -> bytes:
+    """A one-page image-only PDF holding `bitmap`, encoded as `rung` says. Its length is the page's exact cost.
+
+    The JPEG is made here, by Pillow, from the CDR's own bitmap: no byte of the source reaches the PDF.
+    """
+    document = _new_pdf_document()
+    try:
+        page = document.new_page(page_width, page_height)
+        image = pdfium.PdfImage.new(document)
+        if rung.codec == "flate":
+            image.set_bitmap(bitmap)
+        else:
+            frame = bitmap.to_pil().convert("L" if rung.gray else "RGB")
+            encoded = io.BytesIO()
+            frame.save(encoded, "JPEG", quality=rung.quality, optimize=True)
+            encoded.seek(0)
+            image.load_jpeg(encoded, inline=False, autoclose=False)
+        image.set_matrix(pdfium.PdfMatrix().scale(page_width, page_height))
+        page.insert_obj(image)
+        page.gen_content()
+        page.close()
+        stream = io.BytesIO()
+        document.save(stream)
+        return stream.getvalue()
+    finally:
+        document.close()
+
+
+def _budgeted_page(
+    page_width: float, page_height: float, bitmap: pdfium.PdfBitmap, share: int,
+) -> tuple[bytes, RasterRung]:
+    """The first rung whose page fits `share` bytes; the last rung if none does (the caller then refuses)."""
+    for index, rung in enumerate(RASTER_LADDER):
+        encoded = _one_page_pdf(page_width, page_height, bitmap, rung)
+        if len(encoded) <= share or index == len(RASTER_LADDER) - 1:
+            return encoded, rung
+    raise AssertionError("RASTER_LADDER is empty")
+
+
 def rasterize_to_pdf(source: Path, target: Path) -> int:
     return rasterize_pages(source, target, None)[0]
 
 
-def rasterize_pages(source: Path, target: Path, page_range: tuple[int, int] | None) -> tuple[int, int, int]:
+def rasterize_pages(
+    source: Path, target: Path, page_range: tuple[int, int] | None, report: dict[str, object] | None = None,
+) -> tuple[int, int, int]:
     """Render the whole document, or one page range of it, into a new image-only PDF.
 
     Returns the output size, the source's page count and the end of the range actually rendered
     (the last range of a document stops at its last page). A page that cannot be rendered refuses
     the whole request: no range is ever returned with a page missing.
+
+    With the output budget on, `report` (if given) receives the page count per rung that was used.
     """
     source_doc: pdfium.PdfDocument | None = None
     output_doc: pdfium.PdfDocument | None = None
@@ -816,6 +918,9 @@ def rasterize_pages(source: Path, target: Path, page_range: tuple[int, int] | No
         ranges = raster_ranges(len(selected))
         parts: list[Path] = []
         written = 0
+        budget = output_budget_bytes() * (100 - BUDGET_RESERVE_PERCENT) // 100 if OUTPUT_BUDGET_ENABLED else 0
+        budget_spent = 0
+        rung_pages: dict[str, int] = {}
         for range_index, pages in enumerate(ranges):
             output_doc = _new_pdf_document()
             rendered_pixels = 0
@@ -838,13 +943,29 @@ def rasterize_pages(source: Path, target: Path, page_range: tuple[int, int] | No
                         raise HTTPException(422, "CDR source rendering budget is not qualified")
                     rendered_pixels += pixel_count
 
-                    output_page = output_doc.new_page(page_width, page_height)
-                    page_image = pdfium.PdfImage.new(output_doc)
-                    page_image.set_bitmap(bitmap)
-                    page_image.set_matrix(pdfium.PdfMatrix().scale(page_width, page_height))
-                    output_page.insert_obj(page_image)
-                    output_page.gen_content()
-                    output_page.close()
+                    if OUTPUT_BUDGET_ENABLED:
+                        # This page's share of what is left, over the pages not yet written. A page below its
+                        # share leaves its slack to the pages after it.
+                        share = (budget - budget_spent) // (len(selected) - page_index)
+                        encoded, rung = _budgeted_page(page_width, page_height, bitmap, max(share, 0))
+                        budget_spent += len(encoded)
+                        if budget_spent > budget:
+                            # Even the last rung cannot bring the pages written so far under the budget.
+                            raise HTTPException(422, "CDR sanitized output is outside the controlled-beta size limit")
+                        rung_pages[rung.name] = rung_pages.get(rung.name, 0) + 1
+                        one_page = pdfium.PdfDocument(encoded)
+                        try:
+                            output_doc.import_pages(one_page, [0], index=len(output_doc))
+                        finally:
+                            one_page.close()
+                    else:
+                        output_page = output_doc.new_page(page_width, page_height)
+                        page_image = pdfium.PdfImage.new(output_doc)
+                        page_image.set_bitmap(bitmap)
+                        page_image.set_matrix(pdfium.PdfMatrix().scale(page_width, page_height))
+                        output_page.insert_obj(page_image)
+                        output_page.gen_content()
+                        output_page.close()
                 finally:
                     if bitmap is not None:
                         bitmap.close()
@@ -871,8 +992,10 @@ def rasterize_pages(source: Path, target: Path, page_range: tuple[int, int] | No
         if output_doc is not None:
             output_doc.close()
     size = target.stat().st_size if target.is_file() else 0
-    if size < 1 or size > LIMITS.output_bytes:
+    if size < 1 or size > LIMITS.output_bytes or (OUTPUT_BUDGET_ENABLED and size > output_budget_bytes()):
         raise HTTPException(422, "CDR sanitized output is outside the controlled-beta size limit")
+    if OUTPUT_BUDGET_ENABLED and report is not None:
+        report.update(schema=BUDGET_RECEIPT_SCHEMA, budgetBytes=output_budget_bytes(), outputBytes=size, pagesPerRung=rung_pages)
     return size, page_count, selected.stop
 
 
@@ -957,6 +1080,8 @@ def healthz() -> JSONResponse:
         content["intakeCeilingStage"] = 1
     elif LIMITS == STAGE_LIMITS["1b"]:
         content["intakeCeilingStage"] = "1b"
+    if OUTPUT_BUDGET_ENABLED:
+        content["outputBudgetBytes"] = output_budget_bytes()
     if not LIMITS.is_production:
         # Only a measurement revision says so; the production answer is unchanged.
         content["measurementLimits"] = {
@@ -993,7 +1118,8 @@ def disarm(
         reject_active_html(input_path, mime_type)
         pdf_source = convert_to_pdf(input_path, mime_type, work_dir)
         output_path = work_dir / "sanitized.pdf"
-        byte_size, source_pages, rendered_end = rasterize_pages(pdf_source, output_path, page_range)
+        budget_report: dict[str, object] = {}
+        byte_size, source_pages, rendered_end = rasterize_pages(pdf_source, output_path, page_range, budget_report)
         with output_path.open("rb") as sanitized:
             output_digest = f"sha256:{hashlib.file_digest(sanitized, 'sha256').hexdigest()}"
     except Exception:
@@ -1014,6 +1140,8 @@ def disarm(
             "x-tavonel-cdr-output-mime": "application/pdf",
             "x-tavonel-cdr-output-sha256": output_digest,
             "x-tavonel-malware-scan": json.dumps(malware_scan, separators=(",", ":")),
+            # Only a revision with the output budget on says which encodings it used.
+            **({"x-tavonel-cdr-raster-budget": json.dumps(budget_report, separators=(",", ":"), sort_keys=True)} if budget_report else {}),
             # Only a ranged request is answered with its range; an unranged answer is unchanged.
             **({
                 "x-tavonel-cdr-source-pages": str(source_pages),

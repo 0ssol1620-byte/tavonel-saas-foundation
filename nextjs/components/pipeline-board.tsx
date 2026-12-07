@@ -1,9 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { PipelineRow } from "@/lib/pipeline";
 import type { OcrProgress } from "@/lib/ocr-progress";
 import ReadingView from "./reading-view";
+import SourceReprocessControl, { type ReprocessStartedBody } from "./source-reprocess-control";
 import { displayName, documentReference, type DocumentNames } from "@/lib/document-names";
 import { trackFunnel } from "@/lib/funnel-events";
 // The rejection sentence names the formats the server actually accepts, so it cannot fall
@@ -74,7 +75,7 @@ function failureCopy(detail: string) {
   name. The board does not decide which rows are eligible -- the page passes the ids it read
   from the document list, so eligibility and the compile call cannot drift apart.
 */
-export default function PipelineBoard({ rows, reading = {}, names = {}, onDismiss, selectableIds, selectedIds, onToggleSelected, customerDataAccess, noComputeAccess = false, compiledWorldActive = false, blocked, blockedResolution }: {
+export default function PipelineBoard({ rows, reading = {}, names = {}, onDismiss, selectableIds, selectedIds, onToggleSelected, customerDataAccess, noComputeAccess = false, compiledWorldActive = false, blocked, blockedResolution, sourceAction, focusId }: {
   rows: PipelineRow[];
   reading?: Record<string, OcrProgress>;
   names?: DocumentNames;
@@ -87,6 +88,10 @@ export default function PipelineBoard({ rows, reading = {}, names = {}, onDismis
   compiledWorldActive?: boolean;
   blocked?: CompileBlocker[];
   blockedResolution?: BlockerResolution | null;
+  /* W-E2E-11: the person's re-run and recovery of an open source. Absent, the row shows no such control. */
+  sourceAction?: { token: () => Promise<string | null>; onStarted: (started: ReprocessStartedBody) => void };
+  /* A source the page was opened for (/workspace/sources?source=<id>, the link an agent gives): its row is shown open. */
+  focusId?: string | null;
 }) {
   const firstFailed = rows.find((row) => statusOf(row) === "failed") ?? null;
   const selectable = new Set(selectableIds ?? []);
@@ -108,6 +113,18 @@ export default function PipelineBoard({ rows, reading = {}, names = {}, onDismis
     }
     return null;
   }, [rows, compiledWorldActive, blocked, blockedResolution]);
+  useEffect(() => {
+    if (!focusId) return;
+    const index = rows.findIndex((row) => row.id.toLowerCase() === focusId.toLowerCase());
+    if (index < 0) return;
+    setFilter("all");
+    setExpandedId(rows[index]!.id);
+    setVisibleCount((count) => Math.max(count, index + 1));
+    // After the open row is in the document; no animation, so reduced motion has nothing to disable.
+    window.requestAnimationFrame(() => document.querySelector(`[data-document-id="${rows[index]!.id}"]`)?.scrollIntoView({ block: "center" }));
+  // The row is opened when the id or the set of rows it can be found in changes, not on every poll of the same rows.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusId, rows.map((row) => row.id).join(",")]);
   if (rows.length === 0) return null;
   const effectiveFilter: Filter = filter === "attention" && counts.attention === 0 ? (counts.failed > 0 ? "failed" : "all") : filter;
   const normalizedQuery = query.trim().toLowerCase();
@@ -152,6 +169,7 @@ export default function PipelineBoard({ rows, reading = {}, names = {}, onDismis
               {NEXT_ACTION_WORD[fileStates?.byId.get(row.id)?.nextAction ?? "none"] ? <p className="fine board-row-next" data-next-action={fileStates?.byId.get(row.id)?.nextAction}>Next: {NEXT_ACTION_WORD[fileStates?.byId.get(row.id)?.nextAction ?? "none"]}</p> : null}
               {row.observedAt ? <p className="fine board-row-observed">Source ready <time dateTime={row.observedAt}>{formatTimestamp(row.observedAt)}</time></p> : null}
               {progress && row.stages[2].state === "active" ? <ReadingView progress={progress} /> : null}
+              {sourceAction && expanded ? <SourceReprocessControl documentId={row.id} token={sourceAction.token} onStarted={sourceAction.onStarted} /> : null}
               <div className="board-stages board-stages-detail">{row.stages.map((stageItem) => <div className="board-stage" key={stageItem.key} data-s={stageItem.state}><span className="board-stage-k"><i aria-hidden="true" />{stageItem.label}</span><span className="board-stage-d">{stageItem.key === "compile" && stageItem.state === "active" && customerDataAccess !== "open" ? customerDataAccess === "closed" ? noComputeAccess ? "Reading complete · no active compute access" : "Reading complete · compilation requires a scoped pilot" : customerDataAccess === "checking" ? "Reading complete · checking access" : "Reading complete · source access unavailable" : stageItem.state === "failed" ? failureCopy(stageItem.detail) : stageItem.detail || "Not started"}</span></div>)}</div>
             </div>
           </li>

@@ -100,6 +100,13 @@ export const remoteMcpAuditTableEnabled = (env: Env = process.env): boolean => e
 
 /** WO-MCP-STAGES: exactly "true" adds an outputSchema (and the matching structuredContent) to the nine bridge tools. Any other value is off. */
 export const remoteMcpOutputSchemasEnabled = (env: Env = process.env): boolean => env.TAVONEL_REMOTE_MCP_OUTPUT_SCHEMAS === "true";
+/**
+ * WO-E2E-1: exactly "true" appends a page layout (rows and column headings rebuilt from each region's
+ * bounding box, lib/table-layout.ts) to search_world, ask_world and fetch results. Any other value is off
+ * and the three results are byte-identical to what they were. Read-only: it adds one evidence-lens read to
+ * search_world and ask_world, through the route the bridge already uses.
+ */
+export const remoteMcpTableLayoutEnabled = (env: Env = process.env): boolean => env.TAVONEL_REMOTE_MCP_TABLE_LAYOUT === "true";
 
 /**
  * WO-MCP-STAGES: CORS for browser-based MCP clients (an in-browser inspector discovers and registers

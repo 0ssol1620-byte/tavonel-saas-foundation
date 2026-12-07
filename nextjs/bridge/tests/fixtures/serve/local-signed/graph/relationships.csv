@@ -1,0 +1,3 @@
+id,subject_id,predicate,object_id,evidence_ids
+relation-f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1,claim-c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1,mentions,entity-e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1,
+relation-f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2,claim-c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2,mentions,entity-e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1,

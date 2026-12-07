@@ -224,6 +224,21 @@ export function compileIdempotencyKey(
   return createHash("sha256").update(`compile-identity/2\n${identity}`).digest("hex");
 }
 
+/**
+ * The identity of a person-approved re-run of a document set (W-E2E-11).
+ *
+ * The standalone key above is the document set, so a set whose compile settled -- failed or ready --
+ * answers every later enqueue with that same settled job and a re-run can never start. A re-run is
+ * therefore its own namespace, keyed by the job it follows: two clicks on the same settled run are one
+ * new job (same key, the database answers the first), and once that new job exists the next re-run
+ * follows it, so a later explicit approval is a later run. It cannot collide with a standalone or a
+ * corpus-part key: the identity string differs before it is hashed.
+ */
+export function compileRerunIdempotencyKey(workspaceKey: string, documentIds: readonly string[], followsJobId: string) {
+  const canonical = [...new Set(documentIds)].sort().join("\n");
+  return createHash("sha256").update(`compile-identity/2\nrerun\n${workspaceKey}\n${followsJobId}\n${canonical}`).digest("hex");
+}
+
 function fail(code: CompileJobFailure) {
   return { ok: false as const, code };
 }
@@ -384,6 +399,8 @@ export async function enqueueCompileJob(input: {
   /* Present when this job is one part of a corpus compile. */
   corpus?: { corpusId: string; batchIndex: number; batchCount: number };
   globalCollection?: boolean;
+  /* A person-approved re-run of the set, following this settled job (compileRerunIdempotencyKey). Never with a corpus. */
+  rerunOfJobId?: string;
 }): Promise<CompileJobResult<{ jobId: string; state: CompileState; created: boolean }>> {
   if (!WORKSPACE_KEY.test(input.workspaceKey)) return fail("COMPILE_JOB_SCOPE_INVALID");
   if (!UUID.test(input.createdByUserId)) return fail("COMPILE_JOB_SCOPE_INVALID");
@@ -399,7 +416,10 @@ export async function enqueueCompileJob(input: {
     ? { corpusId: input.corpus.corpusId, batchIndex: input.corpus.batchIndex }
     : undefined;
 
-  const idempotencyKey = compileIdempotencyKey(input.workspaceKey, documentIds, slot);
+  if (input.rerunOfJobId !== undefined && (input.corpus || input.globalCollection || !COMPILE_JOB_ID.test(input.rerunOfJobId))) return fail("COMPILE_JOB_SCOPE_INVALID");
+  const idempotencyKey = input.rerunOfJobId !== undefined
+    ? compileRerunIdempotencyKey(input.workspaceKey, documentIds, input.rerunOfJobId)
+    : compileIdempotencyKey(input.workspaceKey, documentIds, slot);
 
   const capacity = await workspaceCompileCapacity(input.workspaceKey, idempotencyKey);
   if (!capacity.ok) return capacity;

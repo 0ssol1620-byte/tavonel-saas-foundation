@@ -1,5 +1,6 @@
 import { readBoundedJson } from "../enterprise-http";
 import { largeIntakePlanEnabled } from "./flags";
+import { afterCancel, handleControl, parseControlRequest, progressFor, type WorkerRouteDeps } from "./run-worker-handlers";
 import { PLAN_LIMITS, actOnRun, createRun, dryRun, getRun, parseAction, type Deps, type Failure, type Principal } from "./service";
 
 /*
@@ -14,7 +15,7 @@ import { PLAN_LIMITS, actOnRun, createRun, dryRun, getRun, parseAction, type Dep
 */
 
 export type Authorize = (request: Request) => Promise<{ ok: true; principal: Principal } | { ok: false; code: string; status: number }>;
-export type RouteDeps = Deps & { authorize: Authorize };
+export type RouteDeps = Deps & { authorize: Authorize; /** WO-LI-6: the batch worker. Read only when TAVONEL_LARGE_INTAKE_RUN_WORKER is "true". */ worker?: WorkerRouteDeps };
 
 const NO_STORE = { "Cache-Control": "no-store" };
 /** The plan request is metadata only: document ids, a type, an optional claimed page count. */
@@ -76,7 +77,11 @@ export async function handleGetRun(request: Request, runId: string, deps: RouteD
   if (!gated.ok) return gated.response;
   if (!RUN_ID.test(runId)) return respond({ code: "RUN_NOT_FOUND" }, 404);
   const found = await getRun(gated.principal, runId, deps);
-  return found.ok ? respond({ code: "LARGE_INTAKE_RUN", run: found.view }) : failed(found);
+  if (!found.ok) return failed(found);
+  // WO-LI-6: with the worker switch off there is no `progress` member and the answer is LI-1's, unchanged.
+  const progress = await progressFor(gated.principal, runId, deps);
+  if (!progress.ok) return failed(progress);
+  return respond({ code: "LARGE_INTAKE_RUN", run: found.view, ...(progress.progress ? { progress: progress.progress } : {}) });
 }
 
 /** POST /api/intake/runs/{id}: approve, cancel or retry. Each is idempotent: the same request twice is the same result. */
@@ -86,8 +91,14 @@ export async function handleRunAction(request: Request, runId: string, deps: Rou
   if (!RUN_ID.test(runId)) return respond({ code: "RUN_NOT_FOUND" }, 404);
   const body = await readBody(request);
   if (!body.ok) return body.response;
+  const control = parseControlRequest(body.body);
+  if (control) {
+    const controlled = await handleControl(gated.principal, runId, control, deps);
+    return respond(controlled.body, controlled.status, controlled.retryAfterSeconds);
+  }
   const action = parseAction(body.body);
   if (!action) return respond({ code: "LARGE_INTAKE_REQUEST_INVALID" }, 400);
   const done = await actOnRun(gated.principal, runId, action, deps);
+  if (done.ok && action.action === "cancel") await afterCancel(gated.principal, runId, deps);
   return done.ok ? respond({ code: "LARGE_INTAKE_RUN", replayed: done.replayed, run: done.view }) : failed(done);
 }

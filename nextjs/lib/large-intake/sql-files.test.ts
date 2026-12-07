@@ -150,3 +150,50 @@ describe("the SQL files of WO-LI-1", () => {
     expect(MIGRATION).not.toMatch(/^create type |^alter type |^drop /im);
   });
 });
+
+// WO-LI-6: the batch ledger migration, its rollback draft and its pgTAP file get the same guard.
+const WORKER_MIGRATION = read("supabase/migrations/20261207020000_large_intake_run_worker.sql");
+const WORKER_ROLLBACK = read("supabase/drafts/rollback-20261207020000-large-intake-run-worker.sql");
+const WORKER_PGTAP = read("supabase/tests/large_intake_run_worker.sql");
+
+describe("the SQL files of WO-LI-6", () => {
+  it("lex clean: every quote, body and parenthesis closes and every statement ends", () => {
+    for (const [name, sql] of [["migration", WORKER_MIGRATION], ["rollback", WORKER_ROLLBACK], ["pgTAP", WORKER_PGTAP]] as const) {
+      expect(lexSql(sql), name).toMatchObject({ problems: [] });
+    }
+    expect(lexSql(WORKER_MIGRATION).statements).toBeGreaterThan(15);
+  });
+
+  it("opens and closes every function body with the same $$, and runs every function with an empty search_path", () => {
+    expect((WORKER_MIGRATION.match(/\$\$/g) ?? []).length % 2).toBe(0);
+    const functions = WORKER_MIGRATION.split(/create or replace function /).slice(1);
+    expect(functions.length).toBe(7);
+    for (const body of functions) expect(body.slice(0, body.indexOf("$$")), body.slice(0, 60)).toContain("set search_path = ''");
+    expect(WORKER_MIGRATION).not.toMatch(/pg_catalog\.(extract|substring|overlay|position|trim|collation|normalize|xmlelement)\s*\(/i);
+  });
+
+  it("states a pgTAP plan equal to the assertions it contains", () => {
+    const planned = Number(/select plan\((\d+)\);/.exec(WORKER_PGTAP)![1]);
+    const asserted = (WORKER_PGTAP.match(/^select (ok|is|has_table)\(/gm) ?? []).length;
+    expect(asserted).toBe(planned);
+  });
+
+  it("is safe to apply twice, takes the workspace lock in every writer, and grants nothing to a client role", () => {
+    expect(WORKER_MIGRATION).not.toMatch(/^create (unique )?(table|index) (?!if not exists)/im);
+    expect(WORKER_MIGRATION).not.toMatch(/^create function |^create type |^alter type |^drop /im);
+    for (const writer of ["reserve", "settle", "release", "control"]) {
+      const at = WORKER_MIGRATION.indexOf(`function public.${writer}_foundation_intake_`) >= 0
+        ? WORKER_MIGRATION.indexOf(`function public.${writer}_foundation_intake_`)
+        : WORKER_MIGRATION.indexOf(`function public.${writer}_foundation_intake_run`);
+      expect(at, writer).toBeGreaterThan(0);
+      expect(WORKER_MIGRATION.slice(at, WORKER_MIGRATION.indexOf("$$;", at + 40)), writer).toContain("pg_advisory_xact_lock");
+    }
+    expect(WORKER_MIGRATION).not.toMatch(/grant [^;]*\bto (anon|authenticated|public)\b/i);
+    expect(WORKER_MIGRATION).toMatch(/revoke all on public\.foundation_intake_run_batches from public, anon, authenticated, service_role/);
+  });
+
+  it("refuses a rollback while a batch is reserved", () => {
+    expect(WORKER_ROLLBACK).toMatch(/state = 'reserved'/);
+    expect(WORKER_ROLLBACK).toMatch(/raise exception 'large_intake_run_worker_rollback_open_batches/);
+  });
+});

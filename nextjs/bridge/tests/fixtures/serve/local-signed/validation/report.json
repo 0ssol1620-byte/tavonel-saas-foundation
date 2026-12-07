@@ -1,0 +1,10 @@
+{
+  "counts": {
+    "documents": 1,
+    "topics": 1,
+    "entities": 1,
+    "claims": 2,
+    "evidence": 3,
+    "relations": 2
+  }
+}

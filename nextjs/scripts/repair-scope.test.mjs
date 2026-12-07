@@ -95,6 +95,7 @@ import {
   BENCHMARKS_PATH_MASK_AFFECTED_PATHS,
   BENCHMARKS_PATH_MASK_AFFECTED_UNIT_FILES,
   W1_REMOTE_MCP_A1_A5_AFFECTED_PATHS, W1_REMOTE_MCP_A1_A5_AFFECTED_UNIT_FILES,
+  LARGE_INTAKE_SPLIT_SERVICE_PATHS, LARGE_INTAKE_SPLIT_NEXTJS_PATHS, LARGE_INTAKE_SPLIT_UNIT_FILES,
 } from './repair-scope.mjs';
 import { buildRepairReceipt, requireCompletedReadRehearsal } from './repair-scope-gate.mjs';
 import { V34_SELFTEST_WEBKIT_CASE, auditBrowserFiles, browserRunOutputDir, buildNodeTestArgs, buildUnitArgs, collectWorkspaceIntakeCaptures, WORKSPACE_INTAKE_CAPTURE_NAMES, MAX_MOUNTED_PNG_BYTES, validateMountedPngMetadata, isInsideWorkspace, liveBrowserEnv, heldBrowserProjects, planBrowserRuns, requireUnitFiles, runBrowserGroups, validateNodeTapReport, validateSelectedPath } from './run-repair-check.mjs';
@@ -8606,7 +8607,8 @@ const V34_OWNER_PINS = Object.freeze([
   // WO-MCP-LISTING-2: the OpenAI domain-verification route and its suite join developer-surface (10 -> 12 paths, 8 -> 9 Node suites).
   // WO-MCP-STAGES: the stage-2 tools, the output-schema layer, CIMD and their suites join developer-surface (12 -> 16 paths, 9 -> 11 Node suites); csrf-shape-matrix joins for its two-route OPTIONS allowlist (16 -> 17, 11 -> 12).
   // WO-MCP-3G: the world-grant module and its two suites join developer-surface (30 -> 34 paths, 18 -> 20 Node suites).
-  ['developer-surface', 34, '4e80ed09bde2af5f', 20, 'ab56407af61774b0', [], {}],
+  // WO-E2E-1: the page layout module and its two suites join developer-surface (34 -> 38 paths, 20 -> 22 Node suites).
+  ['developer-surface', 38, 'f07771fb4f814463', 22, '89fb07c0c3c92bd2', [], {}],
   ['tenant-isolation', 6, 'd41829069c62cb31', 5, '26b862fea9f1ef7b', [], {}],
   ['billing-reconciliation', 12, 'd98a2e522659cc4b', 7, '00d0f2f362aa3ea7', [], { 'scripts/billing/paddle-reconcile.test.mjs': V34_CI_VITEST }],
   ['v34-home', 2, '15569343b96c4a82', 1, '70918323898e7ed4', ['e2e/home-v34.spec.ts', 'e2e/upload-entry.spec.ts'], {}],
@@ -8673,6 +8675,14 @@ const V34_OWNER_PINS = Object.freeze([
   ['agent-u37-matrix', 3, '1f8805f3cee8877d', 2, 'f01b1f3aeedd2c5f', [], {}],
   // WO-WS-5: the workspace's World picture (adapter, component, sheet and the one suite that reads them).
   ['workspace-world-picture', 4, '6451582d9235f6c0', 1, '23c7aa5fe8fa1e5f', [], {}],
+  // WO-MCP-3C: the real-host proof harness and its suite (a new owner; 2 paths, 1 suite, digests derived from the two exact lists).
+  ['mcp-host-proof', 2, 'f37c38c91c426a84', 1, '4e4b1e99aad35a25', [], {}],
+  // WO-RTR-17: the arena-receipt.v1 consumer (5 paths; its two suites plus the activation gate's, its only importer).
+  ['router-arena-receipt', 5, 'bebd652c947444d7', 3, 'b21e2235ad35f73d', [], {}],
+  // W-E2E-7: the source-request tools' suite (one path, one suite).
+  ['agent-source-requests', 1, '97bb92eaa0af11d1', 1, '97bb92eaa0af11d1', [], {}],
+  // W-E2E-11: the person's re-run and recovery of a source (decision, readers, route, row control; four suites).
+  ['source-reprocess', 8, '9a63074ee00cb423', 4, 'e45fb66dcdc92ea5', [], {}],
 ]);
 // Paths another owner keeps that also select a program owner's suite.
 const V34_BOUND_PATHS = { 'v34-retained-shell': [['app/explore/page.tsx', 'public-marketing-surface'], ['components/explore/explore-stage.module.css', 'public-marketing-surface'], ['components/explore/explore-stage.tsx', 'paper-product-route-css']] };
@@ -9884,4 +9894,98 @@ test('affected held pairs at this head: the hosted refusals of 77d68786 are exac
     ...(intakeHeld ? [['e2e/workspace-intake-triage.spec.ts', ['audit']]] : []),
   ];
   assert.deepEqual([...heldBrowserProjects(files, nextjs)], expected);
+});
+
+// ---- WO-LI-2 phase A: the large-intake-split owner (own block; no other group is touched) ----
+test('affected large-intake-split: every service file is mapped by exact path, neighbours and unlisted files stay unmapped, the pins are the recorded ones', () => {
+  const owners = AFFECTED_GROUPS.filter(owner => owner.group === 'large-intake-split');
+  assert.equal(owners.length, 1);
+  const [owner] = owners;
+  assert.deepEqual([[...owner.unitFiles], owner.browserFiles, owner.databaseTests, Boolean(owner.worker), Boolean(owner.selector), Boolean(owner.database), owner.nativeReuse],
+    [[...LARGE_INTAKE_SPLIT_UNIT_FILES], [], [], false, false, false, false]);
+  // The pins: 22 service paths and 3 nextjs paths, counted from the files this work order wrote (receipts/WO-LI-2/NOTES.md), not from the regexp.
+  assert.deepEqual([LARGE_INTAKE_SPLIT_SERVICE_PATHS.length, LARGE_INTAKE_SPLIT_NEXTJS_PATHS.length, LARGE_INTAKE_SPLIT_UNIT_FILES.length], [22, 3, 4]);
+  for (const path of LARGE_INTAKE_SPLIT_SERVICE_PATHS) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(o => o.match.test(path)).map(o => o.group), ['large-intake-split'], path);
+    const map = affectedMap([affectedRecord('M', [path])]);
+    assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles, map.databaseTests], [[], [], ['large-intake-split'], [...LARGE_INTAKE_SPLIT_UNIT_FILES].sort(), [], []], path);
+  }
+  for (const path of LARGE_INTAKE_SPLIT_NEXTJS_PATHS) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(o => o.match.test(path)).map(o => o.group).sort(), ['large-intake', 'large-intake-split'], path);
+  }
+  // No wildcard: a file nobody listed is unmapped (fails closed), and so is the sibling service's directory content this group does not own.
+  for (const stray of ['quarantine-sidecar/split-cloudrun/extra.py', 'quarantine-sidecar/split-cloudrun/tests/test_new.py', 'quarantine-sidecar/split-cloudrun/measure/other.py',
+    'quarantine-sidecar/split-cloudrun/tests/__pycache__/x.pyc', 'quarantine-sidecar/split-cloudrun-copy/app.py', 'nextjs/quarantine-sidecar/split-cloudrun/app.py']) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(o => o.match.test(stray)).map(o => o.group), [], stray);
+    const map = affectedMap([affectedRecord('A', [stray], '000000', '100644')]);
+    assert.deepEqual([map.unmappedPaths, map.failures.length > 0], [[stray], true], stray);
+  }
+  // The CDR keeps its own owner: the splitter's files never reach it and its files never reach this one.
+  assert.deepEqual(AFFECTED_GROUPS.filter(o => o.match.test('quarantine-sidecar/cdr-cloudrun/request_boundary.py')).map(o => o.group), ['cdr-cloudrun-service']);
+});
+
+// ---- WO-CN-11: the local World MCP server (nextjs/bridge/serve.py) is its own owner group, `connect-bridge-serve` ----
+const CN11_FIXTURE_ROOT = new URL('../bridge/tests/fixtures/serve/local-signed/', import.meta.url);
+const cn11FixturePaths = () => {
+  const found = [];
+  const walk = (directory, prefix) => {
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      if (entry.isDirectory()) walk(new URL(`${entry.name}/`, directory), `${prefix}${entry.name}/`);
+      else found.push(`${prefix}${entry.name}`);
+    }
+  };
+  walk(CN11_FIXTURE_ROOT, '');
+  return found.sort().map((path) => `nextjs/bridge/tests/fixtures/serve/local-signed/${path}`);
+};
+const CN11_PATHS = () => Object.freeze([
+  'nextjs/bridge/serve.py', 'nextjs/bridge/tests/test_serve.py', 'nextjs/bridge/tests/fixtures/serve/.gitattributes',
+  'nextjs/bridge/tests/fixtures/serve/generate.mjs', ...cn11FixturePaths(),
+]);
+test('affected connect-bridge-serve: every file of the work order has one owner, runs no Vitest, browser, database or build lane, and fails closed beside it', () => {
+  const paths = CN11_PATHS();
+  assert.equal(paths.length, 19, 'serve.py, its suite, the fixture attributes and generator, and the fifteen files of the signed fixture');
+  const owners = AFFECTED_GROUPS.filter((owner) => owner.group === 'connect-bridge-serve');
+  assert.equal(owners.length, 1);
+  const [owner] = owners;
+  assert.deepEqual([owner.unitFiles, owner.browserFiles, owner.databaseTests, Boolean(owner.worker), Boolean(owner.selector), Boolean(owner.database), owner.nativeReuse],
+    [[], [], [], false, false, false, false]);
+  for (const path of paths) {
+    assert.deepEqual(AFFECTED_GROUPS.filter((o) => o.match.test(path)).map((o) => o.group), ['connect-bridge-serve'], path);
+    for (const [status, oldMode, newMode] of [['A', '000000', '100644'], ['M', '100644', '100644'], ['D', '100644', '000000']]) {
+      const map = affectedMap([affectedRecord(status, [path], oldMode, newMode)]);
+      assert.deepEqual([map.failures, map.groups, map.unitFiles, map.browserFiles], [[], ['connect-bridge-serve'], [], []], `${status} ${path}`);
+    }
+  }
+  // The bridge's own files keep their owner and are not widened: serve.py is not one of the pinned modules.
+  for (const path of ['nextjs/bridge/tavonel-bridge.py', 'nextjs/bridge/quote.py', 'nextjs/bridge/transfer.py', 'nextjs/bridge/RELEASE_NOTES.md']) {
+    assert.deepEqual(AFFECTED_GROUPS.filter((o) => o.match.test(path)).map((o) => o.group), ['connect-bridge'], path);
+  }
+  // A sibling the group does not name is unmapped, and an unmapped endpoint fails the whole map closed.
+  for (const sibling of ['nextjs/bridge/serve2.py', 'nextjs/bridge/tests/test_serve_extra.py', 'nextjs/bridge/tests/fixtures/serve/other/x.json',
+    'nextjs/bridge/tests/fixtures/serve/local-signed/rag/deeper/x.json', 'nextjs/bridge/tests/fixtures/serve/generate.py']) {
+    assert.deepEqual(AFFECTED_GROUPS.filter((o) => o.match.test(sibling)).map((o) => o.group), [], sibling);
+    assert.notDeepEqual(affectedMap([affectedRecord('M', [sibling])]).failures, [], sibling);
+  }
+  // The whole work order, and the shared-file edits it makes, map without failure.
+  const delta = affectedMap([...paths.map((path) => affectedRecord('A', [path], '000000', '100644'))]);
+  assert.deepEqual([delta.failures, delta.groups, delta.unitFiles, delta.browserFiles], [[], ['connect-bridge-serve'], [], []]);
+});
+
+test('affected catalog-registry (WO-CATL-2): four exact paths, one owner, exactly its two suites and no other lane', () => {
+  const paths=['nextjs/lib/catalog-listings.ts','nextjs/lib/catalog-listings.test.ts','nextjs/lib/catalog-release-script.test.ts','nextjs/scripts/build-catalog-release.mjs'];
+  const suites=['lib/catalog-listings.test.ts','lib/catalog-release-script.test.ts'];
+  const owners=AFFECTED_GROUPS.filter(owner=>owner.group==='catalog-registry');
+  assert.equal(owners.length,1);const [owner]=owners;
+  assert.deepEqual([[...owner.unitFiles].sort(),[...owner.browserFiles],owner.databaseTests,Boolean(owner.worker),Boolean(owner.selector),Boolean(owner.database),owner.nativeReuse],[suites,[],[],false,false,false,false]);
+  for (const path of paths) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(o=>o.match.test(path)).map(o=>o.group),['catalog-registry'],path);
+    for (const [status,oldMode,newMode] of [['A','000000','100644'],['M','100644','100644'],['D','100644','000000']]) {
+      const map=affectedMap([affectedRecord(status,[path],oldMode,newMode)]),label=`${status} ${path}`;
+      assert.deepEqual([map.failures,map.groups,map.unitFiles,map.browserFiles,map.databaseChanged,map.unmappedPaths],[[],['catalog-registry'],suites,[],false,[]],label);
+    }
+  }
+  // Neighbours take no default owner: a sibling file, the page and the route components fail closed as unmapped.
+  for (const path of ['nextjs/lib/catalog-listings-extra.ts','nextjs/lib/catalog-listings.json','nextjs/scripts/build-catalog-release.sh','nextjs/components/v34/routes/catalog/catalog.tsx']) {
+    assert.ok(!owner.match.test(path),path);
+  }
 });

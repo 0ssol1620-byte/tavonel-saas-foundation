@@ -22,7 +22,7 @@ type Row = { keyId: string; name: string; prefix: string; scopes: string[]; crea
 const mocks = vi.hoisted(() => ({
   createKey: vi.fn(), listKeys: vi.fn(), getKey: vi.fn(), revokeKey: vi.fn(), authenticate: vi.fn(),
   session: vi.fn(), sessionProduct: vi.fn(),
-  readGrant: vi.fn(), createGrant: vi.fn(), worlds: vi.fn(),
+  readGrant: vi.fn(), createGrant: vi.fn(), worlds: vi.fn(), groups: vi.fn(),
   toolCall: vi.fn(async () => null), timing: vi.fn(async () => "not_recorded"),
   seen: [] as Array<{ kind: string; url: string }>,
   owned: [] as string[],
@@ -39,6 +39,7 @@ vi.mock("@/lib/developer-store", async (importOriginal) => ({
 vi.mock("@/lib/self-service-trial", async (importOriginal) => ({ ...(await importOriginal<typeof import("./self-service-trial")>()), authorizeFoundationSessionProduct: mocks.sessionProduct }));
 vi.mock("@/lib/developer-auth", async (importOriginal) => ({ ...(await importOriginal<typeof import("./developer-auth")>()), requireFoundationSession: mocks.session }));
 vi.mock("@/lib/world-store", () => ({ listFoundationActiveWorlds: mocks.worlds }));
+vi.mock("@/lib/member-source-scope", async (importOriginal) => ({ ...(await importOriginal<typeof import("./member-source-scope")>()), collectionSourceGroups: mocks.groups }));
 vi.mock("@/lib/remote-mcp-world-grants", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./remote-mcp-world-grants")>()), readWorldGrant: mocks.readGrant, createWorldGrant: mocks.createGrant,
 }));
@@ -54,6 +55,16 @@ vi.mock("../app/api/v1/collections/route", () => ({
     const after = [...mocks.owned].sort().filter((id) => cursor === null || id > cursor);
     const page = after.slice(0, limit);
     return Response.json({ code: "COLLECTIONS_LISTED", collections: page.map((collectionId) => ({ collectionId, manifestDigest: `sha256:${"1".repeat(64)}`, revision: 1, updatedAt: "2026-12-01T00:00:00.000Z" })), page: { limit, cursor, nextCursor: after.length > limit ? page[page.length - 1] : null } });
+  },
+}));
+// WO-E2E-10: the source list route, as the workspace holds it: four sources, one of them in no World, and a `partial` that names two. It answers only
+// inside the grant's source-list read (the one place developer-auth lets a World-limited key past documents:read), as the real route would.
+const SOURCE_ROWS = ["d1", "d2", "d3", "d4"].map((n) => ({ documentId: `0000000${n.slice(1)}-0000-4000-8000-00000000000${n.slice(1)}`, versionKey: `v-${n}`, processingState: "ready" }));
+vi.mock("../app/api/v1/documents/route", () => ({
+  GET: async (request: Request) => {
+    const { insideWorldSourceListing } = await import("./remote-mcp-dispatch");
+    mocks.seen.push({ kind: insideWorldSourceListing() ? "sources-in-grant" : "sources", url: request.url });
+    return Response.json({ code: "OK", workspaceId: MINE, documents: SOURCE_ROWS, total: SOURCE_ROWS.length, partial: { documentIds: [SOURCE_ROWS[2]!.documentId, SOURCE_ROWS[3]!.documentId], truncated: false } });
   },
 }));
 vi.mock("../app/api/v1/world/[id]/route", () => ({
@@ -441,10 +452,12 @@ describe("/api/mcp with a token limited to Worlds", () => {
     expect(mocks.seen.some((entry) => entry.url.includes(A) || entry.url.includes(C))).toBe(false);
   });
 
-  it("does not list sources or compile jobs, which belong to no World (scope escalation by tool)", async () => {
+  it("keeps the compile job read out of a grant (it belongs to no World), flag on", async () => {
     active([B]);
-    const sources = await call("list_sources");
-    expect(text(sources)).toMatch(/^API_ERROR_403: ACCESS_DENIED/);
+    const { guardWorldDispatch } = await import("./remote-mcp-world-grants");
+    const refused = await guardWorldDispatch([B], async () => Response.json({}), { workspaceKey: MINE, groups: mocks.groups })(`${ORIGIN}/api/compile-jobs/job-1`, { method: "GET" });
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toEqual({ code: "ACCESS_DENIED" });
     expect(mocks.seen).toEqual([]);
   });
 
@@ -487,5 +500,134 @@ describe("/api/mcp with a token limited to Worlds", () => {
     expect((await send("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "x", version: "1" } })).status).toBe(200);
     expect((await send("tools/list")).status).toBe(200);
     expect(mocks.readGrant).not.toHaveBeenCalled();
+  });
+});
+
+/* ------------------------------------------------------------------ WO-E2E-10 */
+
+describe("list_sources for a token limited to Worlds (the source list the grant's own Worlds hold)", () => {
+  const [D1, D2, D3, D4] = SOURCE_ROWS.map((row) => row.documentId) as [string, string, string, string];
+  const GRANT_SCOPES = ["ask:read", "collections:download", "collections:read", "worlds:read"];
+  const key = (scopes: string[], limited = true) => ({ ok: true, principal: { kind: "api-key", audience: "mcp", keyId: KEY_ID, workspaceKey: MINE, userId: USER, scopes, authorizationRevision: 4, ...(limited ? { worldLimited: true } : {}) } });
+  const send = (method: string, params?: Record<string, unknown>) => mcp(new Request(`${ORIGIN}/api/mcp`, {
+    method: "POST", headers: { "content-type": "application/json", authorization: "Bearer tvnl_mcp_x" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, ...(params ? { params } : {}) }),
+  }));
+  const sources = async () => {
+    const response = await send("tools/call", { name: "list_sources", arguments: {} });
+    const body = await response.json() as { result?: { isError?: boolean; content: Array<{ text: string }>; structuredContent?: { documents?: Array<{ documentId: string }>; partial?: { documentIds: string[]; truncated: boolean } } }; error?: { data?: { code: string } } };
+    return { status: response.status, body, text: body.result?.content[0]?.text ?? "", ids: (JSON.parse(body.result?.content[0]?.text.startsWith("{") ? body.result.content[0].text : "{}") as { documents?: Array<{ documentId: string }> }).documents?.map((row) => row.documentId) };
+  };
+  const active = (worldIds: string[]) => mocks.readGrant.mockResolvedValue({ ok: true, state: "active", grant: { worldIds, expiresAt: new Date(Date.now() + 86_400_000).toISOString(), grantRevision: 1 } });
+  beforeEach(() => {
+    on();
+    mocks.authenticate.mockResolvedValue(key(GRANT_SCOPES));
+    // World A holds source 1, World B source 2 and 3 (one carrier each), World C none; source 4 is in no World.
+    const held: Record<string, string[][] | null> = { [A]: [[D1]], [B]: [[D2], [D3]], [C]: null };
+    mocks.groups.mockImplementation(async (_workspace: string, worldId: string) => held[worldId] ?? null);
+  });
+
+  it("answers from the granted Worlds' sources only, through a key that does not hold documents:read", async () => {
+    active([A]);
+    const answer = await sources();
+    expect(answer.status).toBe(200);
+    expect(answer.ids).toEqual([D1]);
+    for (const other of [D2, D3, D4]) expect(answer.text).not.toContain(other);
+    // The route was read once, inside the grant's own source-list read, and nowhere else.
+    expect(mocks.seen).toEqual([{ kind: "sources-in-grant", url: expect.stringContaining("/api/v1/documents") }]);
+    expect(mocks.groups).toHaveBeenCalledTimes(1);
+    expect(mocks.groups).toHaveBeenCalledWith(MINE, A);
+  });
+
+  it("carries no total, no count and no id of another World: the partial keeps only the granted ids", async () => {
+    active([B]);
+    const answer = await sources();
+    expect(answer.ids).toEqual([D2, D3]);
+    expect(answer.text).not.toContain(D1);
+    expect(answer.text).not.toContain(D4);
+    expect(answer.text).not.toContain("total");
+    expect(JSON.parse(answer.text).partial).toEqual({ documentIds: [D3], truncated: false });
+  });
+
+  it("answers a World with no readable package, and a source in no World, with nothing, as an id nobody has", async () => {
+    active([C]);
+    const none = await sources();
+    expect(none.status).toBe(200);
+    expect(none.ids).toEqual([]);
+    expect(none.text).not.toContain(D4);
+    expect(JSON.parse(none.text).partial).toBeUndefined();
+  });
+
+  it("reads the grant and the Worlds' sources on every call: a narrowed grant lists less on the very next call", async () => {
+    active([A, B]);
+    expect((await sources()).ids).toEqual([D1, D2, D3]);
+    active([B]);
+    expect((await sources()).ids).toEqual([D2, D3]);
+    expect(mocks.groups).toHaveBeenCalledTimes(3);
+  });
+
+  it("refuses, never lists short, when the Worlds' sources cannot be read", async () => {
+    active([A, B]);
+    mocks.groups.mockImplementation(async (_workspace: string, worldId: string) => (worldId === B ? "unavailable" : [[D1]]));
+    const answer = await sources();
+    expect(answer.body.result?.isError).toBe(true);
+    expect(answer.text).toMatch(/^API_ERROR_503: WORLD_GRANT_UNAVAILABLE/);
+    expect(mocks.seen).toEqual([]);
+  });
+
+  it("fails closed on an ended grant, a missing row and a store that cannot answer, and never reaches the source list", async () => {
+    mocks.readGrant.mockResolvedValue({ ok: true, state: "expired" });
+    expect((await send("tools/call", { name: "list_sources", arguments: {} })).status).toBe(401);
+    mocks.readGrant.mockResolvedValue({ ok: true, state: "missing" });
+    expect((await send("tools/call", { name: "list_sources", arguments: {} })).status).toBe(403);
+    mocks.readGrant.mockResolvedValue({ ok: true, state: "none" });
+    expect((await send("tools/call", { name: "list_sources", arguments: {} })).status).toBe(403);
+    mocks.readGrant.mockResolvedValue({ ok: false, code: "WORLD_GRANT_UNAVAILABLE" });
+    expect((await send("tools/call", { name: "list_sources", arguments: {} })).status).toBe(503);
+    expect(mocks.seen).toEqual([]);
+    expect(mocks.groups).not.toHaveBeenCalled();
+  });
+
+  it("gives a key that holds no worlds:read nothing: API_SCOPE_REQUIRED, as before", async () => {
+    active([A]);
+    mocks.authenticate.mockResolvedValue(key(["ask:read", "collections:read"]));
+    const answer = await send("tools/call", { name: "list_sources", arguments: {} });
+    expect(answer.status).toBe(403);
+    expect((await answer.json() as { error: { data: { code: string } } }).error.data.code).toBe("API_SCOPE_REQUIRED");
+    expect(mocks.seen).toEqual([]);
+  });
+
+  it("flag off: a limited key is refused and the source list is not reached; the scope table is the one it was", async () => {
+    for (const value of [undefined, "", "TRUE", "false"]) {
+      vi.stubEnv("TAVONEL_REMOTE_MCP_WORLD_GRANTS", value as string);
+      const answer = await send("tools/call", { name: "list_sources", arguments: {} });
+      expect(answer.status, String(value)).toBe(403);
+      // Today's answer, not the later ACCESS_DENIED of a limited key: the gate is the one it was.
+      expect((await answer.json() as { error: { data: { code: string } } }).error.data.code, String(value)).toBe("API_SCOPE_REQUIRED");
+      const listed = await (await send("tools/list")).json() as { result: { tools: Array<{ name: string }> } };
+      expect(listed.result.tools.map((tool) => tool.name), String(value)).not.toContain("list_sources");
+    }
+    expect(mocks.seen).toEqual([]);
+    expect(mocks.groups).not.toHaveBeenCalled();
+  });
+
+  it("offers list_sources in tools/list to a limited key that holds worlds:read, and to no one else who lacks documents:read", async () => {
+    const names = async () => ((await (await send("tools/list")).json()) as { result: { tools: Array<{ name: string }> } }).result.tools.map((tool) => tool.name);
+    expect(await names()).toContain("list_sources");
+    mocks.authenticate.mockResolvedValue(key(GRANT_SCOPES, false));
+    expect(await names()).not.toContain("list_sources");
+    mocks.authenticate.mockResolvedValue(key(["ask:read", "collections:read"]));
+    expect(await names()).not.toContain("list_sources");
+  });
+
+  it("leaves a token minted before the flag exactly as it was: no mark, no grant row, the whole workspace's list from the route", async () => {
+    mocks.authenticate.mockResolvedValue(key(ALL, false));
+    mocks.readGrant.mockResolvedValue({ ok: true, state: "none" });
+    const answer = await sources();
+    expect(answer.ids).toEqual([D1, D2, D3, D4]);
+    expect(mocks.seen).toEqual([{ kind: "sources", url: expect.stringContaining("/api/v1/documents") }]);
+    expect(mocks.groups).not.toHaveBeenCalled();
+    // Without the scope it still has no source list.
+    mocks.authenticate.mockResolvedValue(key(GRANT_SCOPES, false));
+    expect((await send("tools/call", { name: "list_sources", arguments: {} })).status).toBe(403);
   });
 });
