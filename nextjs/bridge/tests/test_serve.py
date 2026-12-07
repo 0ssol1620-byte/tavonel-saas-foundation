@@ -235,6 +235,19 @@ class HostileContainerTests(Temp):
             found = codes_of(self.zip_with(entries))
         self.assertIn("DECOMPRESSION_RATIO_EXCEEDED", found)
 
+    def test_one_entry_over_the_per_entry_ratio_is_refused_by_name_even_when_the_archive_as_a_whole_looks_ordinary(self):
+        # 2 MiB of zeros beside 3 MiB of incompressible bytes: the archive ratio stays under its own ceiling, so only the per-entry check can refuse.
+        entries = dict(fixture_files())
+        entries["rag/bomb.bin"] = b"\0" * (2 * 1024 * 1024)
+        entries["rag/noise.bin"] = bytes((index * 2654435761 >> 7) & 255 for index in range(3 * 1024 * 1024))
+        archive = write_zip(entries, self.tmp / "bomb-in-noise.zip")
+        with zipfile.ZipFile(archive) as opened:
+            total = sum(info.file_size for info in opened.infolist())
+        self.assertLessEqual(total / Path(archive).stat().st_size, serve.MAX_ARCHIVE_RATIO)
+        with self.assertRaises(serve.PackageRefused) as raised:
+            serve.load_world(archive, now=NOW)
+        self.assertIn(("DECOMPRESSION_RATIO_EXCEEDED", "rag/bomb.bin"), [(f.code, f.path) for f in raised.exception.failures])
+
     def patch_central(self, archive, name, offset, fmt, value):
         """Rewrites one field of one central-directory header in place: the way a hostile archive lies about itself."""
         raw = bytearray(Path(archive).read_bytes())
@@ -355,6 +368,14 @@ class HostileContainerTests(Temp):
         link = self.tmp / "alias"
         self.make_link(link, real)
         self.assertEqual(codes_of(link), {"PACKAGE_NOT_FOUND"})
+
+    def test_a_directory_carrying_the_reparse_point_attribute_is_never_scanned(self):
+        # A Windows junction reports as a directory with FILE_ATTRIBUTE_REPARSE_POINT; the check must not depend on this machine being able to make one.
+        real = self.tmp / "real-dir"
+        write_dir(fixture_files(), real)
+        fake = mock.Mock(st_mode=stat.S_IFDIR | 0o755, st_size=0, st_file_attributes=0x400)
+        with mock.patch.object(serve.os, "lstat", return_value=fake), mock.patch.object(serve, "_scan_directory", side_effect=AssertionError("a reparse point was scanned")):
+            self.assertEqual(codes_of(real), {"PACKAGE_NOT_FOUND"})
 
     @unittest.skipUnless(hasattr(os, "mkfifo"), "needs a POSIX file system")
     def test_a_fifo_in_a_folder_package_is_refused_and_not_opened(self):
@@ -820,6 +841,12 @@ class ToolTests(Temp):
         self.assertEqual(json.dumps(first, sort_keys=True), json.dumps(second, sort_keys=True))
         message = {"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": "get_object", "arguments": {"collectionId": COLLECTION}}}
         self.assertEqual(serve.handle(self.world, message), serve.handle(self.world, message))
+
+    def test_tool_text_is_byte_for_byte_the_key_sorted_compact_form(self):
+        # Independent of serve._dump: re-serialise the parsed answer the canonical way and require the exact same text.
+        for name in ("get_world", "get_evidence", "get_object"):
+            text = self.rpc("tools/call", {"name": name, "arguments": {"collectionId": COLLECTION}})["result"]["content"][0]["text"]
+            self.assertEqual(text, json.dumps(json.loads(text), sort_keys=True, ensure_ascii=False, separators=(",", ":")), name)
 
 
 class ProtocolTests(unittest.TestCase):
