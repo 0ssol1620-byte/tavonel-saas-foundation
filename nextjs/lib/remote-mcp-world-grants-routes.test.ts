@@ -601,6 +601,8 @@ describe("list_sources for a token limited to Worlds (the source list the grant'
       vi.stubEnv("TAVONEL_REMOTE_MCP_WORLD_GRANTS", value as string);
       const answer = await send("tools/call", { name: "list_sources", arguments: {} });
       expect(answer.status, String(value)).toBe(403);
+      // Today's answer, not the later ACCESS_DENIED of a limited key: the gate is the one it was.
+      expect((await answer.json() as { error: { data: { code: string } } }).error.data.code, String(value)).toBe("API_SCOPE_REQUIRED");
       const listed = await (await send("tools/list")).json() as { result: { tools: Array<{ name: string }> } };
       expect(listed.result.tools.map((tool) => tool.name), String(value)).not.toContain("list_sources");
     }

@@ -305,7 +305,8 @@ describe("the dispatcher of a token limited to Worlds", () => {
 
 /* ----------------------------------------------- WO-E2E-10: the source list */
 
-const doc = (n: number) => `0000000${n}-0000-4000-8000-00000000000${n}`;
+// Hex letters in the id, so that an upper-case spelling is a different string.
+const doc = (n: number) => `abcdef0${n}-0000-4000-8000-00000000000${n}`;
 const [D1, D2, D3, D4, D5] = [1, 2, 3, 4, 5].map(doc) as [string, string, string, string, string];
 const row = (documentId: string) => ({ documentId, versionKey: `v-${documentId.slice(7, 8)}`, processingState: "ready" });
 /** World A holds D1, B holds D2 and D3 (two carriers), C holds D4; D5 is in no World. Case differs on purpose in C. */
