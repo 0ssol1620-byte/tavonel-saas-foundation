@@ -6,6 +6,8 @@ import { listProposalsPage } from "./change-proposals";
 import { isRestingCompileState, isTerminalCompileState, listWorkspaceCompileJobs, readCompileJob } from "./compile-job-store";
 import { connectBridgeEnabled, connectCohortRefusal, connectPlansEnabled } from "./connect/connect-flags";
 import { listIngestPlans } from "./ingest-plans";
+import { readCustomerSourceDeletionStatus, readSourceLegalHoldState } from "./customer-source-lifecycle";
+import { lastRunOf, sourceReprocessEnabled, sourceRefusal, type LastRun, type RunView, type SourceAct } from "./source-reprocess";
 import { listSourceGrants } from "./source-grants";
 import { listFoundationActiveWorlds } from "./world-store";
 
@@ -125,27 +127,31 @@ async function cancelCompile({ principal }: AgentToolContext, args: unknown): Pr
 // ---- get_source_status / request_reprocess_source / request_recover_source / request_cleanup_source --------------------------------
 /*
   W-E2E-7. A source is an uploaded document. get_source_status reads one source's state; the three request_* tools are REQUESTS like
-  request_disconnect: each checks the source is this person's, says whether the request fits the state, and answers performed:false and
-  where the person does it. Nothing is written, queued or started here: no OCR run, no recovery, no deletion, so no spend. The act is the
+  request_disconnect: each checks the source is this person's, says whether the request fits, and answers performed:false and
+  where the person does it. Nothing is written, queued or started here: no re-run, no recovery, no deletion, so no spend. The act is the
   person's, in the signed-in app, through its own credit and envelope checks. No table holds the request: a proposal needs an executor and a
   database CHECK (a migration this work order does not make), so the answer is the whole outcome.
+
+  W-E2E-11 closes the loop on the person's side. Re-running or recovering a source is now a signed-in person's approved POST
+  (app/api/documents/{id}/reprocess, behind TAVONEL_SOURCE_REPROCESS_ENABLED), which starts one new compile job. So every "can" here is
+  lib/source-reprocess.ts sourceRefusal, the one function the route calls too: the route being on, a deletion in flight, a legal hold, the source's
+  state, its last run (a corpus part or global collection is refused, a run still going is refused), and the viewer's access to every source in
+  that run. get_source_status carries `lastRun`, the state of the newest compile job that includes the source, so after the person acts the agent
+  reads the result there. A source that is refused or held for review, or not yet read, fits neither: cleanup (remove, add the corrected file) is the way.
 
   The states are list_documents': stored and refused (never sanitized), sanitized (waiting for OCR), ocr_ready, operator_review (OCR needs a person).
   An absent, deleted (tombstoned), unreadable, another person's or another workspace's id is one answer, NOT_FOUND.
 */
 
-const SOURCE_FITS = {
-  // OCR can be read again over the sanitized copy; a source that never got one is recovered, not re-read.
-  reprocess: ["sanitized", "ocr_ready", "operator_review"],
-  // Stuck before or after OCR: waiting for a person, never sanitized, or refused.
-  recover: ["stored", "refused", "operator_review"],
-  // Remove (or replace: remove, then add the file again) any listed source; legal hold is the lifecycle route's check, at the person's act.
-  cleanup: ["stored", "refused", "sanitized", "ocr_ready", "operator_review"],
-} as const;
-type SourceRequest = keyof typeof SOURCE_FITS;
-const fits = (request: SourceRequest, state: string) => (SOURCE_FITS[request] as readonly string[]).includes(state);
+type Own = { documentId: string; state: string; addedAt: string | null; lastRun: LastRun; run: RunView | null; hold: "inactive" | "active" | "unknown"; deletion: "none" | "pending" | "unavailable" };
+/** The person's page for this source: the Sources board opens its row. */
+const sourceLink = (documentId: string) => `${LINKS.addFiles}?source=${documentId}`;
+/** Whether one request fits: the route's own rule over the facts read, with anything unreadable meaning no. */
+const fits = async (principal: AgentToolContext["principal"], request: SourceAct, source: Own) =>
+  await sourceRefusal({ enabled: sourceReprocessEnabled(), state: source.state, run: source.run, hold: source.hold, deletion: source.deletion }, request,
+    async (ids) => { const read = await access(principal, ids); return read === "readable" ? "ok" : read; }) === null;
 
-async function ownSource({ principal }: AgentToolContext, args: unknown): Promise<{ ok: true; documentId: string; state: string; addedAt: string | null } | Extract<AgentToolResult, { ok: false }>> {
+async function ownSource({ principal }: AgentToolContext, args: unknown): Promise<({ ok: true } & Own) | Extract<AgentToolResult, { ok: false }>> {
   const input = exact(args, ["documentId"]);
   if (!input || !text(input.documentId, UUID)) return INPUT_INVALID;
   const id = input.documentId;
@@ -156,7 +162,15 @@ async function ownSource({ principal }: AgentToolContext, args: unknown): Promis
   if (!found) return NOT_FOUND;
   const readable = await access(principal, [found.documentId]);
   if (readable !== "readable") return readable === "denied" ? NOT_FOUND : READ_FAILED;
-  return { ok: true, documentId: found.documentId, state: found.state, addedAt: found.addedAt };
+  // The newest compile job that includes this source, read the way get_compile_job reads one: the person's own access to it is the access just checked.
+  const jobs = await deciding(() => listWorkspaceCompileJobs(principal.workspaceKey, JOB_SCAN));
+  if (!jobs?.ok) return READ_FAILED;
+  const run = lastRunOf(jobs.value, found.documentId);
+  // The two reads the route also makes. A read that fails is "unknown"/"unavailable", which the rule turns into "not eligible", never into a guess.
+  const hold = await deciding(() => readSourceLegalHoldState(principal.workspaceKey)) ?? "unknown";
+  const status = await deciding(() => readCustomerSourceDeletionStatus(principal.workspaceKey, found.documentId));
+  const deletion = !status?.ok ? "unavailable" : status.status ? "pending" : "none";
+  return { ok: true, documentId: found.documentId, state: found.state, addedAt: found.addedAt, lastRun: run ? run.state : "none", run, hold, deletion };
 }
 
 async function getSourceStatus(context: AgentToolContext, args: unknown): Promise<AgentToolResult> {
@@ -165,19 +179,19 @@ async function getSourceStatus(context: AgentToolContext, args: unknown): Promis
   return {
     ok: true,
     output: {
-      documentId: source.documentId, state: source.state, addedAt: source.addedAt,
-      canRequest: { reprocess: fits("reprocess", source.state), recover: fits("recover", source.state), cleanup: fits("cleanup", source.state) },
-      links: { sources: LINKS.addFiles },
+      documentId: source.documentId, state: source.state, addedAt: source.addedAt, lastRun: source.lastRun,
+      canRequest: { reprocess: await fits(context.principal, "reprocess", source), recover: await fits(context.principal, "recover", source), cleanup: await fits(context.principal, "cleanup", source) },
+      links: { sources: sourceLink(source.documentId) },
     },
   };
 }
 
-const sourceRequest = (request: SourceRequest) => async (context: AgentToolContext, args: unknown): Promise<AgentToolResult> => {
+const sourceRequest = (request: SourceAct) => async (context: AgentToolContext, args: unknown): Promise<AgentToolResult> => {
   const source = await ownSource(context, args);
   if (!source.ok) return source;
   return {
     ok: true,
-    output: { documentId: source.documentId, request, state: source.state, eligible: fits(request, source.state), performed: false, requiresPerson: true, where: LINKS.addFiles },
+    output: { documentId: source.documentId, request, state: source.state, eligible: await fits(context.principal, request, source), performed: false, requiresPerson: true, where: sourceLink(source.documentId) },
   };
 };
 
@@ -199,10 +213,10 @@ const WORKFLOW_TOOLS = [
     object({ grantId: { type: "string", pattern: UUID.source } }, ["grantId"]), requestDisconnect),
   tool("cancel_compile", flagOnly, "Checks whether one compile job can still be cancelled and says where you do it. It cancels nothing: only you do that, in the TAVONEL app.",
     object({ jobId: { type: "string", pattern: JOB_ID.source } }, ["jobId"]), cancelCompile),
-  tool("get_source_status", flagOnly, "One of your sources: its processing state and which of re-reading, recovering or removing it fits. Nothing is changed.", object({ documentId: SOURCE_ID }, ["documentId"]), getSourceStatus),
-  tool("request_reprocess_source", flagOnly, "Checks that one of your sources can have its text read again and says where you do it. It starts nothing and spends nothing: only you do that, in the TAVONEL app.",
+  tool("get_source_status", flagOnly, "One of your sources: its processing state, the state of the newest compile that includes it, and which of re-running, recovering or removing it fits. Nothing is changed.", object({ documentId: SOURCE_ID }, ["documentId"]), getSourceStatus),
+  tool("request_reprocess_source", flagOnly, "Checks that one of your read sources can be compiled again (its last compile succeeded) and says where you do it. It starts nothing and spends nothing: only you do that, in the TAVONEL app.",
     object({ documentId: SOURCE_ID }, ["documentId"]), sourceRequest("reprocess")),
-  tool("request_recover_source", flagOnly, "Checks that one of your stuck or refused sources can be recovered and says where you do it. It recovers nothing: only you do that, in the TAVONEL app.",
+  tool("request_recover_source", flagOnly, "Checks that one of your read sources whose last compile failed or was cancelled can be recovered, and says where you do it. It recovers nothing: only you do that, in the TAVONEL app.",
     object({ documentId: SOURCE_ID }, ["documentId"]), sourceRequest("recover")),
   tool("request_cleanup_source", flagOnly, "Checks that one of your sources can be removed, to be replaced by a corrected file, and says where you do it. It removes nothing: only you do that, in the TAVONEL app.",
     object({ documentId: SOURCE_ID }, ["documentId"]), sourceRequest("cleanup")),

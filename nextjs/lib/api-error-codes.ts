@@ -679,6 +679,27 @@ export const API_ERROR_GROUPS: readonly ApiErrorGroup[] = [
     ],
   },
   {
+    title: "Source re-run and recovery",
+    summary: "`/api/documents/{id}/reprocess`: a signed-in person re-runs the compile of a source they already have, or recovers one whose compile failed. It starts one compile job through the same checks as Compile; it does not read the file again.",
+    codes: [
+      { code: "SOURCE_REPROCESS_INPUT_INVALID", status: 400, meaning: "The source id, the JSON body or its keys were not valid (only `action` and `approve` are accepted).", whatToDo: "Send `{ \"action\": \"reprocess\" | \"recover\", \"approve\": true }` with `content-type: application/json`." },
+      { code: "SOURCE_REPROCESS_APPROVAL_REQUIRED", status: 400, meaning: "`approve` was not exactly `true`. Nothing was started.", whatToDo: "Show the person the plan and send `approve: true` only after they approve it." },
+      { code: "SOURCE_REPROCESS_SESSION_REQUIRED", status: 403, meaning: "Re-running a source needs a signed-in person; an API key or an agent cannot start it.", whatToDo: "Sign in and do it from the workspace's Sources page." },
+      { code: "SOURCE_REPROCESS_NOT_FOUND", status: 404, meaning: "There is no such source for you: absent, another workspace's, outside your scope, or removed. These are deliberately one answer.", whatToDo: "Check the id on the Sources page." },
+      { code: "SOURCE_REPROCESS_DELETION_PENDING", status: 409, meaning: "A deletion is recorded for this source, so it is not re-run.", whatToDo: "Nothing; the source is being removed." },
+      { code: "SOURCE_REPROCESS_LEGAL_HOLD", status: 409, meaning: "A legal hold covers this workspace, so no source is re-run.", whatToDo: "The hold has to be released first; contact your administrator or TAVONEL." },
+      { code: "SOURCE_REPROCESS_HOLD_UNKNOWN", status: 503, meaning: "The workspace's legal-hold state could not be read, so nothing is started rather than assumed safe.", whatToDo: "Retry shortly; if it persists, contact TAVONEL." },
+      { code: "SOURCE_REPROCESS_NOT_READ_YET", status: 409, meaning: "The source is stored or sanitized but its text has not been read, so there is nothing to compile again.", whatToDo: "Wait for it to be read; it appears as ready on the Sources page." },
+      { code: "SOURCE_REPROCESS_REPLACE_REQUIRED", status: 409, meaning: "The source was refused at intake, or its reading stopped and needs a person. The app cannot read it again; the file is replaced.", whatToDo: "Remove the source and add the corrected file." },
+      { code: "SOURCE_REPROCESS_NO_PRIOR_RUN", status: 409, meaning: "No compile of the last 50 includes this source, so there is nothing to re-run.", whatToDo: "Tick the source on the Sources page and use Compile." },
+      { code: "SOURCE_REPROCESS_RUN_IN_FLIGHT", status: 409, meaning: "The last run that includes this source is still going or waiting for your decision.", whatToDo: "Let it finish, answer it, or cancel it, then retry." },
+      { code: "SOURCE_REPROCESS_ACTION_NOT_FITTING", status: 409, meaning: "Re-process fits a source whose last run succeeded; recover fits one whose last run failed or was cancelled.", whatToDo: "Choose the other action, or none." },
+      { code: "SOURCE_REPROCESS_CORPUS_RUN", status: 409, meaning: "The last run is part of a larger corpus compile, or too large to run again as one job.", whatToDo: "Select the sources on the Sources page and use Compile." },
+      { code: "SOURCE_REPROCESS_SET_NOT_PERMITTED", status: 403, meaning: "The run also covers sources you may not read, so you cannot re-run it.", whatToDo: "Ask an owner or admin to re-run it." },
+      { code: "SOURCE_REPROCESS_UNAVAILABLE", status: 503, meaning: "A store this decision reads could not answer. Nothing was started.", whatToDo: "Retry shortly." },
+    ],
+  },
+  {
     title: "Generic",
     summary: "Codes that are deliberately vague, and what that vagueness means.",
     codes: [
@@ -787,6 +808,8 @@ export const API_RESULT_CODES: readonly string[] = [
   // WO-CN-17 (entitlements and read-only mounts; flag TAVONEL_CATALOG_MOUNTS_ENABLED, off by default).
   "WORLD_MOUNTED",
   "WORLD_UNMOUNTED",
+  "SOURCE_REPROCESS_STARTED",
+  "SOURCE_REPROCESS_ALREADY_STARTED",
 ];
 
 /**
