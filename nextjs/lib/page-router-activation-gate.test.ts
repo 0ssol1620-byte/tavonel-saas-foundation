@@ -3,6 +3,8 @@ import { resolve } from "node:path";
 
 import { describe, expect, it, vi } from "vitest";
 
+import { buildArena, H } from "./arena-receipt-fixtures";
+import { CANDIDATE_POLICIES } from "./router-candidate-policies";
 import {
   decidePageRouterActivation,
   envSignals,
@@ -27,6 +29,12 @@ import {
 
 const NOW = new Date("2026-11-30T12:00:00.000Z");
 const COHORT = ["pilot-alpha", "pilot-beta"];
+/** WO-RTR-17: FIXTURE Arena receipts (no real one exists before RTR-14). The contract below names this benchmark receipt and its two arms. */
+const ARENA = buildArena();
+const arenaFields = (built = ARENA) => ({
+  arenaBenchmarkReceiptId: built.binding.benchmarkReceiptId, arenaBenchmarkReceiptDigest: built.binding.benchmarkReceiptDigest,
+  arenaCandidateArmReceiptId: built.binding.candidateArmReceiptId, arenaIncumbentArmReceiptId: built.binding.incumbentArmReceiptId, arenaStratum: built.binding.stratum,
+});
 const BOUND: PageRouterRollbackBound = { windowMinutes: 60, minPages: 50, maxSemanticFailureIncrease: 0.01, maxCostRatio: 1.2 };
 
 function payload(over: Partial<PageRouterContractPayload> = {}): PageRouterContractPayload {
@@ -36,11 +44,12 @@ function payload(over: Partial<PageRouterContractPayload> = {}): PageRouterContr
     policyId: "pre_raster_all_v1",
     cohort: [...COHORT],
     benchmark: {
-      receiptId: "arena-receipt-001", arenaRunId: "arena-run-001", artifactSha256: `sha256:${"1".repeat(64)}`, sameCondition: true,
+      receiptId: ARENA.binding.benchmarkReceiptId, arenaRunId: "bench-fixture-h2", artifactSha256: ARENA.binding.benchmarkReceiptDigest, sameCondition: true,
       completedAt: "2026-11-28T00:00:00.000Z",
-      pin: { modelId: "vendor/model-x", modelRevision: "rev-0123abcd", inputMode: "image", promptSha256: `sha256:${"2".repeat(64)}`,
-        schemaSha256: `sha256:${"3".repeat(64)}`, priceSnapshotSha256: `sha256:${"4".repeat(64)}` },
+      pin: { modelId: "vendor/model-x", modelRevision: "2026-11-01", inputMode: "page_image_png", promptSha256: H("2"),
+        schemaSha256: H("3"), priceSnapshotSha256: H("4") },
     },
+    ...arenaFields(),
     canary: {
       receiptId: "canary-receipt-001", artifactSha256: `sha256:${"5".repeat(64)}`, status: "passed", policyId: "pre_raster_all_v1",
       cohort: [...COHORT], completedAt: "2026-11-29T00:00:00.000Z", expiresAt: "2026-12-06T00:00:00.000Z",
@@ -57,7 +66,7 @@ function sealed(over: Partial<PageRouterContractPayload> = {}) {
 }
 const alive = () => ({ killSwitch: false, rolledBack: false });
 const decide = (contract: unknown, expected: string | undefined, over: Record<string, unknown> = {}) =>
-  decidePageRouterActivation({ contract, expectedContractSha256: expected, workspaceKey: "pilot-alpha", now: NOW, readSignals: alive, ...over });
+  decidePageRouterActivation({ contract, expectedContractSha256: expected, workspaceKey: "pilot-alpha", now: NOW, readSignals: alive, arenaEvidence: ARENA.evidence, ...over });
 
 describe("the gate refuses by default", () => {
   it("with no contract, and with the env defaults", async () => {
@@ -65,7 +74,7 @@ describe("the gate refuses by default", () => {
     const { contract, expected } = sealed();
     // The default signal reader is the env: unset kill switch is a killed router.
     expect(await decidePageRouterActivation({ contract, expectedContractSha256: expected, workspaceKey: "pilot-alpha", now: NOW,
-      readSignals: envSignals({}) })).toMatchObject({ active: false, reason: "KILL_SWITCH_ON" });
+      readSignals: envSignals({}), arenaEvidence: ARENA.evidence })).toMatchObject({ active: false, reason: "KILL_SWITCH_ON" });
   });
 
   it("activates only with a complete sealed contract, a live router and a cohort workspace", async () => {
@@ -152,14 +161,14 @@ describe("the gate refuses by default", () => {
   it("a workspace outside the cohort is refused, and the contract half is pure", async () => {
     const { contract, expected } = sealed();
     expect(await decide(contract, expected, { workspaceKey: "pilot-gamma" })).toMatchObject({ active: false, reason: "WORKSPACE_NOT_IN_COHORT" });
-    expect(evaluatePageRouterContract(contract, { contractSha256: expected }, NOW)).toMatchObject({ active: true });
+    expect(evaluatePageRouterContract(contract, { contractSha256: expected }, NOW, ARENA.evidence)).toMatchObject({ active: true });
   });
 });
 
 describe("the canary execution path", () => {
   const base = () => {
     const { contract, expected } = sealed();
-    return { contract, expectedContractSha256: expected, workspaceKey: "pilot-alpha", now: NOW, readSignals: alive };
+    return { contract, expectedContractSha256: expected, workspaceKey: "pilot-alpha", now: NOW, readSignals: alive, arenaEvidence: ARENA.evidence };
   };
 
   it("routes the candidate for an active cohort workspace", async () => {
@@ -206,7 +215,7 @@ describe("the canary execution path", () => {
 describe("the validated canary path: a malformed candidate output is never served", () => {
   const base = () => {
     const { contract, expected } = sealed();
-    return { contract, expectedContractSha256: expected, workspaceKey: "pilot-alpha", now: NOW, readSignals: alive };
+    return { contract, expectedContractSha256: expected, workspaceKey: "pilot-alpha", now: NOW, readSignals: alive, arenaEvidence: ARENA.evidence };
   };
   const isRegions = (value: { regions?: unknown }) => Array.isArray(value.regions);
 
@@ -267,6 +276,108 @@ describe("the auto-rollback predicate", () => {
   it("a free incumbent admits only a free candidate", () => {
     expect(evaluatePageRouterRollback(BOUND, stats({ candidate: { costUsd: 0 }, incumbent: { costUsd: 0 } })).rollback).toBe(false);
     expect(evaluatePageRouterRollback(BOUND, stats({ candidate: { costUsd: 0.01 }, incumbent: { costUsd: 0 } })).rollback).toBe(true);
+  });
+});
+
+describe("the Arena receipt (WO-RTR-17): every candidate policy needs one, and the gate recomputes it", () => {
+  const withArena = (built: ReturnType<typeof buildArena>, over: Partial<PageRouterContractPayload> = {}) => sealed({
+    ...arenaFields(built),
+    benchmark: { ...payload().benchmark, receiptId: built.binding.benchmarkReceiptId, artifactSha256: built.binding.benchmarkReceiptDigest },
+    ...over,
+  } as Partial<PageRouterContractPayload>);
+
+  it("the fixture contract is active with its evidence, and refused without it (the default)", async () => {
+    const { contract, expected } = sealed();
+    expect(await decide(contract, expected)).toMatchObject({ active: true, reason: "ACTIVE" });
+    for (const arenaEvidence of [undefined, null, {}, { benchmark: ARENA.evidence.benchmark }]) {
+      expect(await decide(contract, expected, { arenaEvidence }), JSON.stringify(arenaEvidence)).toMatchObject({ active: false, reason: "ARENA_RECEIPT_MISSING" });
+    }
+  });
+
+  it("every known candidate policy is refused without an Arena receipt (none is exempt)", async () => {
+    expect(CANDIDATE_POLICIES.length).toBeGreaterThan(0);
+    for (const policy of CANDIDATE_POLICIES) {
+      const { contract, expected } = sealed({ policyId: policy.id, canary: { ...payload().canary, policyId: policy.id } });
+      expect(await decide(contract, expected, { arenaEvidence: undefined }), policy.id).toMatchObject({ active: false, reason: "ARENA_RECEIPT_MISSING" });
+      expect(await decide(contract, expected), policy.id).toMatchObject({ active: true });
+    }
+  });
+
+  it("a contract that does not name the receipt, the two arms and the stratum is refused", async () => {
+    for (const field of ["arenaBenchmarkReceiptId", "arenaBenchmarkReceiptDigest", "arenaCandidateArmReceiptId", "arenaIncumbentArmReceiptId", "arenaStratum"]) {
+      const bare = seal({ ...payload(), [field]: undefined } as unknown as PageRouterContractPayload);
+      expect(await decide(bare, bare.contractSha256), field).toMatchObject({ active: false, reason: "ARENA_BINDING_INVALID" });
+    }
+  });
+
+  it("refuses evidence that is not the receipt the contract names: another digest, another stratum, a tampered arm", async () => {
+    const wrongDigest = sealed({ arenaBenchmarkReceiptDigest: H("e") });
+    expect(await decide(wrongDigest.contract, wrongDigest.expected)).toMatchObject({ reason: "ARENA_DIGEST_MISMATCH" });
+    const wrongStratum = sealed({ arenaStratum: "H" });
+    expect(await decide(wrongStratum.contract, wrongStratum.expected)).toMatchObject({ reason: "ARENA_WRONG_STRATUM" });
+    const { contract, expected } = sealed();
+    const arms = [{ ...ARENA.evidence.arms[0], results: { ...ARENA.evidence.arms[0]?.results, pages_with_output: 199 } }, ARENA.evidence.arms[1]];
+    expect(await decide(contract, expected, { arenaEvidence: { benchmark: ARENA.evidence.benchmark, arms } })).toMatchObject({ reason: "ARENA_DIGEST_MISMATCH" });
+  });
+
+  it("the Arena refusal is the receipt's, not the summary's: a candidate worse than the incumbent, an unsupported eligibility claim", async () => {
+    const worse = buildArena({ candidate: (d) => { d.results.failures.semantic = { count: 31, reasons: { wrong_output: 31 } }; } });
+    const worseContract = withArena(worse);
+    expect(await decide(worseContract.contract, worseContract.expected, { arenaEvidence: worse.evidence })).toMatchObject({ active: false, reason: "ARENA_CANDIDATE_WORSE" });
+    // activation_eligible says true; the arms say the holdout is spent. The claim does not open the gate.
+    const spent = buildArena({ candidate: (d) => { d.corpus.holdout_state = "spent"; } });
+    expect(spent.evidence.benchmark.decision.activation_eligible).toBe(true);
+    const spentContract = withArena(spent);
+    expect(await decide(spentContract.contract, spentContract.expected, { arenaEvidence: spent.evidence })).toMatchObject({ reason: "ARENA_CLAIM_UNSUPPORTED" });
+    // And the claim being false does not close it: eligibility is recomputed from the arms.
+    const claimFalse = buildArena({ benchmark: (d) => { d.decision.activation_eligible = false; } });
+    const falseContract = withArena(claimFalse);
+    expect(await decide(falseContract.contract, falseContract.expected, { arenaEvidence: claimFalse.evidence })).toMatchObject({ active: true });
+  });
+
+  it("the summary receipt must be this receipt's: id, digest, run id and every pin field", async () => {
+    const bench = payload().benchmark;
+    const cases: [string, Partial<typeof bench>][] = [
+      ["receipt id", { receiptId: "arena-bench-00000000000000b2" }],
+      ["digest", { artifactSha256: H("e") }],
+      ["run id", { arenaRunId: "bench-other" }],
+      ["model id", { pin: { ...bench.pin, modelId: "vendor/model-y" } }],
+      ["revision", { pin: { ...bench.pin, modelRevision: "2026-10-01" } }],
+      ["input mode", { pin: { ...bench.pin, inputMode: "text_layer" } }],
+      ["prompt", { pin: { ...bench.pin, promptSha256: H("e") } }],
+      ["schema", { pin: { ...bench.pin, schemaSha256: H("e") } }],
+      ["price snapshot", { pin: { ...bench.pin, priceSnapshotSha256: H("e") } }],
+    ];
+    for (const [name, change] of cases) {
+      const { contract, expected } = sealed({ benchmark: { ...bench, ...change } });
+      expect(await decide(contract, expected), name).toMatchObject({ active: false, reason: "ARENA_BINDING_MISMATCH" });
+    }
+  });
+
+  it("an Arena receipt created after the canary completed is a wrong ladder order", async () => {
+    const late = buildArena({ benchmark: (d) => { d.created_at = "2026-11-29T01:00:00Z"; } });
+    const { contract, expected } = withArena(late);
+    expect(await decide(contract, expected, { arenaEvidence: late.evidence })).toMatchObject({ active: false, reason: "LADDER_ORDER_INVALID" });
+    const onTime = buildArena({ benchmark: (d) => { d.created_at = "2026-11-29T00:00:00Z"; } });
+    const ok = withArena(onTime);
+    expect(await decide(ok.contract, ok.expected, { arenaEvidence: onTime.evidence })).toMatchObject({ active: true });
+  });
+
+  it("the canary path never starts the candidate when the Arena evidence is missing", async () => {
+    const { contract, expected } = sealed();
+    const candidate = vi.fn(async () => "candidate");
+    const result = await routePageThroughCanary({ contract, expectedContractSha256: expected, workspaceKey: "pilot-alpha", now: NOW, readSignals: alive,
+      incumbent: async () => "incumbent", candidate });
+    expect(result).toEqual({ value: "incumbent", event: { path: "incumbent", reason: "ARENA_RECEIPT_MISSING" } });
+    expect(candidate).not.toHaveBeenCalled();
+  });
+
+  it("a refusal names a code only: no receipt field, rate, cost or margin reaches the decision", async () => {
+    const worse = buildArena({ candidate: (d) => { d.results.failures.semantic = { count: 31, reasons: { wrong_output: 31 } }; } });
+    const { contract, expected } = withArena(worse);
+    const decision = await decide(contract, expected, { arenaEvidence: worse.evidence });
+    expect(Object.keys(decision).sort()).toEqual(["activationId", "active", "policyId", "reason"]);
+    expect(JSON.stringify(decision)).not.toMatch(/rate|cost|margin|semantic|false_accept|numerator|usd/i);
   });
 });
 

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 
+import { evaluateArenaReceipt, type ArenaRefusal } from "./arena-receipt-gate";
 import { CANDIDATE_POLICIES } from "./router-candidate-policies";
 
 /*
@@ -14,7 +15,11 @@ import { CANDIDATE_POLICIES } from "./router-candidate-policies";
     1. a sealed contract (digest the deployment expects) names a known candidate policy and a cohort of workspace keys;
     2. a recorded canary receipt: status passed, not expired, naming the same policy and the same cohort;
     3. a benchmark receipt from the Arena, same-condition, pinned by exact model id, revision, input mode, prompt, schema and
-       price snapshot (a floating revision such as "latest" is not a pin) and completed before the canary;
+       price snapshot (a floating revision such as "latest" is not a pin) and completed before the canary; AND (WO-RTR-17) the
+       arena-receipt.v1 receipt itself, named by id and digest in the contract and supplied beside it with the two arm receipts it
+       binds: lib/arena-receipt-gate.ts validates it against the pinned schema, recomputes its digest, eligibility and rates from
+       counts, and refuses a stratum it did not measure. Every known policy is a candidate (the incumbent is not a policy here), so
+       none is exempt. The receipt's own decision.activation_eligible is a claim and is never read to allow anything;
     4. a stated auto-rollback bound (window, minimum sample, semantic-failure increase, cost ratio);
     5. the kill switch, read NOW (every call), says the router may run: TAVONEL_PAGE_ROUTER_KILL must be exactly "0" -- unset,
        "1", "true" or anything else is killed, so a forgotten or mistyped value fails closed;
@@ -76,6 +81,12 @@ export type PageRouterContractPayload = {
   policyId: string;
   cohort: string[];
   benchmark: PageRouterBenchmarkReceipt;
+  /** WO-RTR-17: the arena-receipt.v1 benchmark receipt (id and digest), the candidate and incumbent arm receipts it binds, and the ONE stratum measured. */
+  arenaBenchmarkReceiptId: string;
+  arenaBenchmarkReceiptDigest: string;
+  arenaCandidateArmReceiptId: string;
+  arenaIncumbentArmReceiptId: string;
+  arenaStratum: string;
   canary: PageRouterCanaryReceipt;
   rollback: PageRouterRollbackBound;
 };
@@ -94,6 +105,8 @@ export type PageRouterRefusal =
   | "BENCHMARK_RECEIPT_MISSING"
   | "BENCHMARK_PIN_INCOMPLETE"
   | "BENCHMARK_NOT_SAME_CONDITION"
+  | "ARENA_BINDING_MISMATCH"
+  | ArenaRefusal
   | "LADDER_ORDER_INVALID"
   | "ROLLBACK_BOUND_INVALID"
   | "KILL_SWITCH_ON"
@@ -160,7 +173,7 @@ function pinComplete(pin: unknown): boolean {
  * The contract half: every check that does not depend on the request. Pure. Order is the ladder's: contract, canary
  * receipt, benchmark receipt, rollback bound. `expected` is what the deployment was configured to trust.
  */
-export function evaluatePageRouterContract(value: unknown, expected: { contractSha256: string | undefined }, now: Date): PageRouterDecision {
+export function evaluatePageRouterContract(value: unknown, expected: { contractSha256: string | undefined }, now: Date, arenaEvidence?: unknown): PageRouterDecision {
   if (value === null || value === undefined || value === "") return refused("CONTRACT_NOT_CONFIGURED");
   if (!isObj(value) || value.schemaVersion !== PAGE_ROUTER_ACTIVATION_SCHEMA || !idText(value.activationId) || !idText(value.policyId)
       || typeof value.contractSha256 !== "string" || !SHA256.test(value.contractSha256) || !Number.isFinite(now.getTime())) {
@@ -194,6 +207,20 @@ export function evaluatePageRouterContract(value: unknown, expected: { contractS
     return refused("LADDER_ORDER_INVALID", value);
   }
   if (!validBound(value.rollback)) return refused("ROLLBACK_BOUND_INVALID", value);
+
+  // WO-RTR-17: the Arena receipt itself. Last, so every earlier refusal keeps its reason; absent evidence is a refusal, never a pass.
+  const arena = evaluateArenaReceipt({
+    benchmarkReceiptId: value.arenaBenchmarkReceiptId, benchmarkReceiptDigest: value.arenaBenchmarkReceiptDigest,
+    candidateArmReceiptId: value.arenaCandidateArmReceiptId, incumbentArmReceiptId: value.arenaIncumbentArmReceiptId, stratum: value.arenaStratum,
+  }, arenaEvidence);
+  if (!arena.ok) return refused(arena.code, value);
+  // The summary receipt above must be this receipt's summary, not another run's: same id, same digest, same run, same candidate pin.
+  const pin = benchmark.pin as Record<string, unknown>;
+  if (benchmark.receiptId !== value.arenaBenchmarkReceiptId || benchmark.artifactSha256 !== value.arenaBenchmarkReceiptDigest
+      || benchmark.arenaRunId !== arena.benchmarkId || Object.entries(arena.candidatePin).some(([key, pinned]) => pin[key] !== pinned)) {
+    return refused("ARENA_BINDING_MISMATCH", value);
+  }
+  if (Date.parse(arena.createdAt) > Date.parse(canary.completedAt)) return refused("LADDER_ORDER_INVALID", value);
   return { active: true, reason: "ACTIVE", activationId: value.activationId, policyId: value.policyId };
 }
 
@@ -207,9 +234,11 @@ export async function decidePageRouterActivation(input: {
   workspaceKey: string;
   now: Date;
   readSignals?: PageRouterSignalReader;
+  /** The arena-receipt.v1 benchmark receipt and its arm receipts, as stored (WO-RTR-17). Absent = refused. */
+  arenaEvidence?: unknown;
 }): Promise<PageRouterDecision> {
   try {
-    const decision = evaluatePageRouterContract(input.contract, { contractSha256: input.expectedContractSha256 }, input.now);
+    const decision = evaluatePageRouterContract(input.contract, { contractSha256: input.expectedContractSha256 }, input.now, input.arenaEvidence);
     if (!decision.active) return decision;
     let signals: PageRouterSignals;
     try {
@@ -283,6 +312,7 @@ export async function routePageThroughCanary<T>(input: {
   workspaceKey: string;
   now: Date;
   readSignals?: PageRouterSignalReader;
+  arenaEvidence?: unknown;
   incumbent: () => Promise<T>;
   candidate: () => Promise<T>;
   /** The candidate's bound. Past it the page is routed to the incumbent. */

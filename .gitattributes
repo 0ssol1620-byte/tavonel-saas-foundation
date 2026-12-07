@@ -132,3 +132,6 @@ nextjs/eval/ask-quality/**/*.mjs text eol=lf
 
 # The pilot worksheet is downloaded verbatim; lib/pilot-evaluation-worksheet.test.ts reads it line by line.
 nextjs/public/evaluation/*.md text eol=lf
+
+# Digest-bearing contract copy (byte-identical to Core docs/contracts/arena-receipt.v1.schema.json); pinned by sha256 in lib/arena-receipt-schema-pin.test.ts.
+nextjs/lib/contracts/arena-receipt.v1.schema.json -text
