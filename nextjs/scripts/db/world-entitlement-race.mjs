@@ -20,8 +20,11 @@
  *                     acknowledged answers none, and no read answers active after one has answered none (no resurrection).
  *   GRANT_REPLAY      a grant by order holds its transaction open; the same order's grant blocks on the advisory lock; the first commits:
  *                     the second answers the same entitlement with created false, never a unique violation, and one row exists.
- *   CROSS_TENANT      another workspace's session tries to mount, and to read the mount of, this workspace's entitlement while its own
- *                     revoke is in flight: world_mount_not_found and none, and no mount row appears in the other workspace.
+ *   CROSS_TENANT      the other workspace (which holds a mounted entitlement of its own, on the same order reference) first lists, tries to
+ *                     unmount this workspace's mount, revokes this workspace's entitlement by id (world_entitlement_not_found) and revokes by
+ *                     the shared order (its own entitlement only): it sees none of this workspace's rows, changes none of them. Then it tries
+ *                     to mount, and to read the mount of, this workspace's entitlement while its own revoke is in flight:
+ *                     world_mount_not_found and none, and no mount row appears in the other workspace.
  *   TAKEDOWN          a listing takedown holds its transaction open; a mount of one of its entitlements blocks; the takedown commits:
  *                     both workspaces' entitlements are takedown, the mount is refused, no mount of the listing remains.
  * After every scenario the observer asserts the three standing invariants on this run's workspaces: no mount stands on a non-active
@@ -52,7 +55,7 @@ export const INVARIANTS = {
   TWO_REVOKES: "of two concurrent revokes exactly one changes the entitlement (revoked 1) and the other is a replay (revoked 0); the first reason stays; no mount remains",
   READ_AFTER_COMMIT: "every read that started after the revoke's commit was acknowledged answers none; no read answers active after one answered none",
   GRANT_REPLAY: "two concurrent grants of one order give one entitlement: one created, one replay of the same id, never an unknown error; one row",
-  CROSS_TENANT: "another workspace cannot mount or read this workspace's entitlement (world_mount_not_found, none) and gains no mount row",
+  CROSS_TENANT: "another workspace cannot list, unmount, revoke (by id or by a shared order reference), mount or read this workspace's entitlement or mount (not found, none, removed 0) and gains no mount row; its own entitlement of the shared order is still revoked",
   TAKEDOWN: "a takedown flips every active entitlement of the listing in every workspace (revoked 2) and leaves no mount of it; a mount that waited on it is refused",
   STANDING: "no mount on a non-active entitlement; no mount in another workspace or listing than its entitlement's; at most one active entitlement per workspace and listing",
   ERR: "every refusal is exactly one known error token",
@@ -164,9 +167,34 @@ export function checkGrantReplay(obs) {
   return v;
 }
 
-/** obs = {mount, read, otherMountRows, reached} (reached: the other workspace's mount waited on this workspace's locked row) */
+/**
+ * obs = {mount, read, otherMountRows, reached, probes} (reached: the other workspace's mount waited on this workspace's locked row)
+ * probes = {unmount, mountRowsAfter, lists: {mounts, entitlements}, ownIds: {entitlementId, mountId}, foreign: {entitlementId, mountId},
+ *           revokeById, revokeByOrder, foreignState, ownState}
+ */
 export function checkCrossTenant(obs) {
-  const v = refusalViolations([obs.mount]);
+  const v = refusalViolations([obs.mount, ...(obs.probes ? [obs.probes.revokeById] : [])]);
+  const p = obs.probes;
+  if (p) {
+    const X = (detail) => v.push({ invariant: "CROSS_TENANT", detail });
+    if (!p.unmount.ok || p.unmount.value?.removed !== 0) X(`another workspace's unmount answered ${p.unmount.ok ? `removed ${p.unmount.value?.removed}` : p.unmount.error}`);
+    if (p.mountRowsAfter !== 1) X(`${p.mountRowsAfter} mount row(s) of this workspace's entitlement stand after another workspace's unmount, expected 1`);
+    const listed = (r, key, id) => (r.ok && Array.isArray(r.value) ? r.value.some((x) => x?.[key] === id) : null);
+    for (const [name, r, key, own, foreign] of [
+      ["mounts", p.lists.mounts, "mountId", p.ownIds.mountId, p.foreign.mountId],
+      ["entitlements", p.lists.entitlements, "entitlementId", p.ownIds.entitlementId, p.foreign.entitlementId],
+    ]) {
+      if (listed(r, key, own) === null) X(`another workspace's ${name} list failed: ${r.error ?? "not an array"}`);
+      else {
+        if (listed(r, key, foreign)) X(`another workspace's ${name} list shows this workspace's row`);
+        if (!listed(r, key, own)) X(`another workspace's ${name} list does not show its own row: the probe proved nothing`);
+      }
+    }
+    if (p.revokeById.ok || p.revokeById.error !== "world_entitlement_not_found") X(`another workspace's revoke by id answered ${p.revokeById.ok ? "ok" : p.revokeById.error}`);
+    if (!p.revokeByOrder.ok || p.revokeByOrder.value?.revoked !== 1) X(`another workspace's revoke by the shared order answered ${p.revokeByOrder.ok ? `revoked ${p.revokeByOrder.value?.revoked}` : p.revokeByOrder.error}, expected its own entitlement only (revoked 1)`);
+    if (p.foreignState !== "active") X(`this workspace's entitlement is ${p.foreignState} after another workspace's revokes, expected active`);
+    if (p.ownState !== "revoked") X(`the other workspace's own entitlement is ${p.ownState} after its revoke by order, expected revoked`);
+  }
   if (obs.reached) v.push({ invariant: "CROSS_TENANT", detail: "another workspace's mount waited on this workspace's entitlement row: it reached a row that is not its own" });
   if (obs.mount.ok || obs.mount.error !== "world_mount_not_found") v.push({ invariant: "CROSS_TENANT", detail: `another workspace's mount answered ${obs.mount.ok ? "ok" : obs.mount.error}` });
   if (!obs.read.ok || obs.read.value?.state !== "none") v.push({ invariant: "CROSS_TENANT", detail: `another workspace's read answered ${obs.read.ok ? obs.read.value?.state : obs.read.error}` });
@@ -349,7 +377,24 @@ async function scenario(kind, plan, s, ctx, ids) {
     return { blocked, violations: checkGrantReplay({ first, second, blocked, rows }) };
   }
   if (kind === "CROSS_TENANT") {
-    const e = await seeded(obs, ctx, ids, { mount: true });
+    const order = `order-${hex(ids, 14)}`;
+    const e = await seeded(obs, ctx, ids, { mount: true, source: "purchase", order });
+    // The other workspace holds a mounted entitlement of its own, on the same order reference (a different listing: one order, one listing).
+    const own = await seeded(obs, ctx, ids, { ws: ctx.ws2, mount: true, source: "purchase", order });
+    const probes = {
+      unmount: parseOutcome(await b.run(`select public.unmount_foundation_world(${q(ctx.ws2)}, ${q(e.mountId)}::uuid);`)),
+      mountRowsAfter: await mountRowsOf(obs, e.id),
+      lists: {
+        mounts: parseOutcome(await b.run(`select public.list_foundation_world_mounts(${q(ctx.ws2)});`)),
+        entitlements: parseOutcome(await b.run(`select public.list_foundation_world_entitlements(${q(ctx.ws2)});`)),
+      },
+      ownIds: { entitlementId: own.id, mountId: own.mountId },
+      foreign: { entitlementId: e.id, mountId: e.mountId },
+      revokeById: parseOutcome(await b.run(revokeSql(ctx.ws2, e.id, "revoked"))),
+      revokeByOrder: parseOutcome(await b.run(`select public.revoke_foundation_world_entitlement(${q(ctx.ws2)}, null, ${q(order)}, 'revoked');`)),
+    };
+    probes.foreignState = await stateOf(obs, e.id);
+    probes.ownState = await stateOf(obs, own.id);
     await a.run(`begin; ${revokeSql(e.ws, e.id, firstReason)}`);
     // The revoke now holds the entitlement in an open transaction. Another workspace's mount must be answered without touching that row;
     // one that waits on it reached a row that is not its own (a mutant must fail here, not hang the harness).
@@ -362,7 +407,7 @@ async function scenario(kind, plan, s, ctx, ids) {
     const mount = parseOutcome(reached ? await mountPending : early);
     if (reached) read = parseOutcome(await b.run(readSql(ctx.ws2, e.ref)));
     const otherMountRows = Number(failOn("other rows", await obs.run(`select count(*) from public.foundation_world_mounts where workspace_key = ${q(ctx.ws2)} and entitlement_id = ${q(e.id)}::uuid;`)));
-    return { blocked: false, violations: checkCrossTenant({ mount, read, otherMountRows, reached }) };
+    return { blocked: false, violations: checkCrossTenant({ mount, read, otherMountRows, reached, probes }) };
   }
   // TAKEDOWN: one listing held by both workspaces, both mounted.
   const listing = `r${hex(ids, 12)}`;

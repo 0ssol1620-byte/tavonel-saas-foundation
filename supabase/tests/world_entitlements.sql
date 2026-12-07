@@ -12,7 +12,7 @@
 -- against a local cluster and on the hosted rehearsal), and the application's gate over the routes (lib/world-entitlements*.test.ts).
 -- Rolled back; it writes no token.
 begin;
-select plan(50);
+select plan(63);
 
 insert into auth.users (
   instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -46,6 +46,13 @@ create function pg_temp.ref(p_ws text, p_listing text) returns text language sql
   select mounted_collection_ref from public.foundation_world_mounts where workspace_key = p_ws and listing_id = p_listing;
 $$;
 create function pg_temp.mounts(p_ws text) returns bigint language sql as $$ select count(*) from public.foundation_world_mounts where workspace_key = p_ws; $$;
+create function pg_temp.mid(p_ws text, p_listing text) returns uuid language sql as $$
+  select mount_id from public.foundation_world_mounts where workspace_key = p_ws and listing_id = p_listing;
+$$;
+create function pg_temp.lapse(p_ws text, p_listing text) returns void language sql as $$
+  update public.foundation_world_entitlements set started_at = now() - interval '2 hours', ends_at = clock_timestamp() - interval '1 second'
+    where workspace_key = p_ws and listing_id = p_listing and state = 'active';
+$$;
 
 -- 1-9: shape and the client boundary.
 select has_table('public', 'foundation_world_entitlements', 'the entitlements table exists');
@@ -99,7 +106,15 @@ select is(public.read_foundation_world_mount(pg_temp.ws1(), pg_temp.ref(pg_temp.
 select is(public.read_foundation_world_mount(pg_temp.ws2(), pg_temp.ref(pg_temp.ws1(), 'nist-800-53')) ->> 'state', 'none', 'another workspace asking about the ref learns nothing');
 select is(public.read_foundation_world_mount(pg_temp.ws1(), 'collection-' || repeat('0', 32)) ->> 'state', 'none', 'a ref that was never mounted reads as none');
 select throws_ok($$select public.read_foundation_world_mount(pg_temp.ws1(), 'collection-short')$$, '22023', 'world_mount_request_invalid', 'a malformed ref is refused');
+-- The other workspace holds a mounted entitlement of its own before the lists are read, so a list that forgot its workspace filter
+-- (or an unmount that forgot it) shows up as rows that are not the caller's.
+select pg_temp.give(pg_temp.ws2(), 'ws2-pack');
+select public.mount_foundation_world(pg_temp.ws2(), pg_temp.eid(pg_temp.ws2(), 'ws2-pack'));
 select is(jsonb_array_length(public.list_foundation_world_mounts(pg_temp.ws1())) || '/' || jsonb_array_length(public.list_foundation_world_entitlements(pg_temp.ws1())), '1/2', 'the lists show one mount and two entitlements');
+select is(jsonb_array_length(public.list_foundation_world_mounts(pg_temp.ws2())) || '/' || jsonb_array_length(public.list_foundation_world_entitlements(pg_temp.ws2())), '1/1', 'another workspace''s lists show only its own mount and entitlement');
+select is(public.unmount_foundation_world(pg_temp.ws2(), pg_temp.mid(pg_temp.ws1(), 'nist-800-53')) ->> 'removed', '0', 'another workspace cannot unmount this mount');
+select is(pg_temp.mounts(pg_temp.ws1()), 1::bigint, 'and the mount still stands');
+select is(public.unmount_foundation_world(pg_temp.ws2(), pg_temp.mid(pg_temp.ws2(), 'ws2-pack')) ->> 'removed', '1', 'a workspace unmounts its own mount');
 
 -- 32-35: an entitlement that has run out stops reading without anyone revoking it.
 select lives_ok($$select public.mount_foundation_world(pg_temp.ws1(), pg_temp.eid(pg_temp.ws1(), 'paid-pack'))$$, 'the paid entitlement is mounted too');
@@ -108,6 +123,15 @@ update public.foundation_world_entitlements set started_at = now() - interval '2
 select is(public.read_foundation_world_mount(pg_temp.ws1(), pg_temp.ref(pg_temp.ws1(), 'paid-pack')) ->> 'state', 'ended', 'a mount whose entitlement has ended reads as ended');
 select is(jsonb_array_length(public.list_foundation_world_mounts(pg_temp.ws1())), 1, 'and drops out of the mount list');
 select throws_ok($$select public.mount_foundation_world(pg_temp.ws1(), pg_temp.eid(pg_temp.ws1(), 'paid-pack'))$$, '42501', 'world_entitlement_inactive', 'an ended entitlement is not mounted again');
+
+-- A revoke by order reference names the revoking workspace's own entitlements only: an order only the other workspace holds is
+-- not found, and an order both hold (on different listings) revokes the caller's own and leaves the other's.
+select pg_temp.give(pg_temp.ws1(), 'solo-pack', 'purchase', 'order-0004');
+select pg_temp.give(pg_temp.ws2(), 'ws2-order-pack', 'purchase', 'order-0002');
+select throws_ok($$select public.revoke_foundation_world_entitlement(pg_temp.ws2(), null, 'order-0004', 'revoked')$$, 'P0002', 'world_entitlement_not_found', 'another workspace cannot revoke by this order reference (and cannot tell it exists)');
+select is((select state from public.foundation_world_entitlements where workspace_key = pg_temp.ws1() and listing_id = 'solo-pack'), 'active', 'and the entitlement stands');
+select is(public.revoke_foundation_world_entitlement(pg_temp.ws2(), null, 'order-0002', 'revoked') ->> 'revoked', '1', 'an order held in two workspaces revokes the caller''s own entitlement');
+select is((select state from public.foundation_world_entitlements where workspace_key = pg_temp.ws1() and listing_id = 'paid-pack'), 'active', 'and the other workspace''s entitlement of the same order is untouched');
 
 -- 36-42: revocation takes the mount with it, in the same transaction.
 select is(public.revoke_foundation_world_entitlement(pg_temp.ws1(), pg_temp.eid(pg_temp.ws1(), 'nist-800-53'), null, 'refunded') ->> 'mountsRemoved', '1', 'a refund removes the mount in the same call');
@@ -128,8 +152,22 @@ select is((select count(*) from public.foundation_world_mounts where listing_id 
 select is((public.takedown_foundation_world_listing('td-pack') ->> 'replayed')::boolean, true, 'a second takedown is a replay');
 select is((select count(*) from public.foundation_world_entitlements where listing_id = 'td-pack' and state = 'takedown'), 2::bigint, 'the entitlements stay as the record, in state takedown');
 
+-- An entitlement whose ends_at has passed never changes state by itself; the next grant of the listing ends it (revoked, mount removed)
+-- in the same transaction, so a free claim or a purchase after it is not refused as already active.
+select pg_temp.give(pg_temp.ws1(), 'lapse-free', p_ends => clock_timestamp() + interval '1 hour');
+select public.mount_foundation_world(pg_temp.ws1(), pg_temp.eid(pg_temp.ws1(), 'lapse-free'));
+select pg_temp.give(pg_temp.ws1(), 'lapse-pack', p_ends => clock_timestamp() + interval '1 hour');
+select public.mount_foundation_world(pg_temp.ws1(), pg_temp.eid(pg_temp.ws1(), 'lapse-pack'));
+select pg_temp.lapse(pg_temp.ws1(), 'lapse-free');
+select pg_temp.lapse(pg_temp.ws1(), 'lapse-pack');
+select is((pg_temp.give(pg_temp.ws1(), 'lapse-free') ->> 'created')::boolean, true, 'a free claim after the entitlement ran out makes a new one');
+select is((select string_agg(state, ',' order by state) from public.foundation_world_entitlements where workspace_key = pg_temp.ws1() and listing_id = 'lapse-free'), 'active,revoked', 'and the lapsed one is ended, not left active');
+select is((select count(*) from public.foundation_world_mounts where workspace_key = pg_temp.ws1() and listing_id = 'lapse-free'), 0::bigint, 'and it lost its mount');
+select is((pg_temp.give(pg_temp.ws1(), 'lapse-pack', 'purchase', 'order-0005') ->> 'created')::boolean, true, 'a purchase after the entitlement ran out is granted, not refused as already active');
+
 -- 47-50: what a revoke is refused for, and the invariant.
 select throws_ok($$select public.revoke_foundation_world_entitlement(pg_temp.ws1(), null, null, 'revoked')$$, '22023', 'world_entitlement_request_invalid', 'a revoke with no selector is refused');
+select throws_ok($$select public.revoke_foundation_world_entitlement(pg_temp.ws1(), pg_temp.eid(pg_temp.ws1(), 'solo-pack'), 'order-0004', 'revoked')$$, '22023', 'world_entitlement_request_invalid', 'a revoke with both selectors is refused');
 select throws_ok($$select public.revoke_foundation_world_entitlement(pg_temp.ws2(), pg_temp.eid(pg_temp.ws1(), 'nist-800-53'), null, 'revoked')$$, 'P0002', 'world_entitlement_not_found', 'another workspace cannot revoke it (and cannot tell it exists)');
 select is((select count(*) from public.foundation_world_mounts m join public.foundation_world_entitlements e on e.entitlement_id = m.entitlement_id where e.state <> 'active' and m.workspace_key in (pg_temp.ws1(), pg_temp.ws2())), 0::bigint, 'no mount of these workspaces stands on a non-active entitlement');
 select throws_ok($$insert into public.foundation_world_mounts (workspace_key, entitlement_id, listing_id, release_id, mounted_collection_ref)

@@ -131,6 +131,16 @@ begin
 
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('world-entitlement:' || p_workspace_key || ':' || p_listing_id, 0));
 
+  -- An entitlement whose ends_at has passed is ended here, in this transaction (flip to revoked, mounts removed: the two steps a revoke
+  -- makes), so the listing can be held again instead of answering already_active for ever. Nothing else changes state on expiry.
+  with lapsed as (
+    update public.foundation_world_entitlements set state = 'revoked', revoked_at = pg_catalog.clock_timestamp()
+      where workspace_key = p_workspace_key and listing_id = p_listing_id and state = 'active'
+        and ends_at is not null and ends_at <= pg_catalog.clock_timestamp()
+      returning entitlement_id
+  )
+  delete from public.foundation_world_mounts m using lapsed where m.entitlement_id = lapsed.entitlement_id;
+
   if p_order_ref is not null then
     select * into v_row from public.foundation_world_entitlements where order_ref = p_order_ref and listing_id = p_listing_id;
     if found then
