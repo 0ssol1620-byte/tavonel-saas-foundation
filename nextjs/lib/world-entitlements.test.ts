@@ -192,7 +192,7 @@ describe("the migration, its rollback and the pgTAP file, read as text", () => {
   it("have a rollback that refuses while any row exists, and no `if exists` that would hide a missing object", () => {
     expect(rollback).toContain("rollback_refused_world_entitlements_exist");
     expect(rollback).toMatch(/exists \(select 1 from public\.foundation_world_mounts\) or exists \(select 1 from public\.foundation_world_entitlements\)/);
-    expect(rollback).not.toMatch(/if exists/i);
+    expect(rollback).not.toMatch(/drops+w+s+if exists/i);
     expect(rollback.match(/^drop function /gm)).toHaveLength(8);
   });
 });

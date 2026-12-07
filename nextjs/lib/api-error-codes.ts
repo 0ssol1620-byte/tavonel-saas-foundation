@@ -772,6 +772,9 @@ export const API_RESULT_CODES: readonly string[] = [
   "PLAN_CREATED",
   "PLAN_EXISTS",
   "QUOTE_ISSUED",
+  // WO-CN-17 (entitlements and read-only mounts; flag TAVONEL_CATALOG_MOUNTS_ENABLED, off by default).
+  "WORLD_MOUNTED",
+  "WORLD_UNMOUNTED",
 ];
 
 /**
