@@ -16,7 +16,7 @@
 --
 -- Written with ok/is only, and safe to run a second time on the same database (one transaction that rolls back).
 begin;
-select plan(84);
+select plan(87);
 
 create function pg_temp.w_try(p_sql text) returns text language plpgsql as $$
 begin
@@ -199,6 +199,14 @@ select ok(pg_temp.w_try($q$insert into public.foundation_intake_run_batches (run
   values ('22222222-2222-4222-8222-222222222222', 7, '["a"]', 1, 1, 1, 10, 'reserved', 5, 1)$q$) like '23514:%', 'a reserved batch carries no settlement');
 select ok(pg_temp.w_try($q$update public.foundation_intake_runs set pause_reason = 'whenever' where run_id = '22222222-2222-4222-8222-222222222222'$q$) like '23514:%', 'a pause reason is one of the four');
 select ok(pg_temp.w_try($q$insert into public.foundation_intake_run_controls (run_id, control_key, action) values ('22222222-2222-4222-8222-222222222222', 'not-a-key', 'pause')$q$) like '23514:%', 'a control key has its own shape');
+
+-- 10b. An item the quote lists but the customer did not approve cannot be reserved (the quote holds a, b and c; the approval is narrowed below).
+select pg_temp.w_raw('pilot-w3', 'bbbbbbb1-0000-4000-8000-000000000001', false);
+update public.foundation_intake_runs set approved_item_ids = '["a","b"]'::jsonb where run_id = 'bbbbbbb1-0000-4000-8000-000000000001';
+select ok(pg_temp.w_try($q$select pg_temp.w_reserve('pilot-w3', 'bbbbbbb1-0000-4000-8000-000000000001', 1, '["c"]'::jsonb)$q$) like 'P0001:%foundation_intake_run_item_not_approved%', 'an item the quote lists but the customer did not approve is refused');
+select ok(pg_temp.w_try($q$select pg_temp.w_reserve('pilot-w3', 'bbbbbbb1-0000-4000-8000-000000000001', 1, '["a","c"]'::jsonb)$q$) like 'P0001:%foundation_intake_run_item_not_approved%', 'and so is a batch that holds one such item among approved ones');
+update public.foundation_intake_runs set approved_item_ids = null, approved_maximum_credits = null where run_id = 'bbbbbbb1-0000-4000-8000-000000000001';
+select ok(pg_temp.w_try($q$select pg_temp.w_reserve('pilot-w3', 'bbbbbbb1-0000-4000-8000-000000000001', 1, '["a"]'::jsonb)$q$) like 'P0001:%foundation_intake_run_item_not_approved%', 'a run with no approval reserves nothing');
 
 -- 11. Each writer takes the workspace advisory lock (a fresh workspace each, so no earlier call holds it).
 select pg_temp.w_raw('pilot-lk1', 'aaaaaaa1-0000-4000-8000-000000000001', false);

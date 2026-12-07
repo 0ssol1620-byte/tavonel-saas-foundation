@@ -186,6 +186,8 @@ describe("a run never goes past what the customer approved", () => {
     expect(executor.calls).toHaveLength(0);
     expect(world.batches.size).toBe(0);
     expect(world.pauseReason).toBe("envelope");
+    // Before it reserves: the database is not even asked (the worker's own check, ahead of the database's).
+    expect(world.log.some((entry) => entry.startsWith("reserve:"))).toBe(false);
   });
 
   it("treats the database's own envelope refusal as a pause, never as a retry", async () => {
@@ -237,7 +239,10 @@ describe("a run never goes past what the customer approved", () => {
     expect(await advanceRun(WS, RUN, world.deps({ executor: executor.impl }))).toEqual({ kind: "paused", reason: "count_exceeds" });
     expect(world.batches.get(1)).toMatchObject({ state: "settled", exceeded: true });
     expect(world.pauseReason).toBe("count_exceeds");
-    expect(await resumeRun(WS, RUN, null, world.deps())).toMatchObject({ ok: false, code: "RUN_HELD", status: 409 });
+    const asked: string[] = [];
+    const spying = { ...world.store, control: async (input: Parameters<typeof world.store.control>[0]) => { asked.push(input.action); return world.store.control(input); } };
+    expect(await resumeRun(WS, RUN, null, world.deps({ store: spying }))).toMatchObject({ ok: false, code: "RUN_HELD", status: 409 });
+    expect(asked).toEqual([]); // refused before the store is asked: a hold is not the customer's to lift
     const again = await pauseRun(WS, RUN, null, world.deps());
     expect(again.ok && again.progress.pauseReason).toBe("count_exceeds");
     expect(await advanceRun(WS, RUN, world.deps({ executor: executor.impl }))).toEqual({ kind: "paused", reason: "count_exceeds" });
