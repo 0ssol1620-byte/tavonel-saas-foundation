@@ -3776,6 +3776,11 @@ export const AFFECTED_GROUPS = Object.freeze([
   // Python files and their Python suites. No Vitest, browser, database, worker or build lane;
   // the suite is stdlib unittest (py -3.13 -m unittest discover -s nextjs/bridge/tests). Product code, so never nativeReuse.
   affectedGroup('connect-bridge', /^nextjs\/bridge\/(?:tavonel-bridge\.py|quote\.py|transfer\.py|tests\/test_bridge\.py|tests\/test_bridge_lite\.py|tests\/test_bridge_cancel\.py|tests\/test_bridge_hardening\.py|RELEASE_NOTES\.md)$/, { unitFiles: [] }),
+  // WO-CN-17 (catalog entitlements and read-only mounts, flag TAVONEL_CATALOG_MOUNTS_ENABLED off by default): the two libraries, the shared
+  // route helper, the three routes, the race harness and the two suites. The SQL (migration, reset extension, rollback drafts, pgTAP) is the
+  // database-contract owner's. Unit-only: no browser, worker or build lane. Tenant and commercial-right code, so never nativeReuse.
+  affectedGroup('world-entitlements', /^nextjs\/(?:lib\/(?:world-entitlements|world-mounts)(?:\.test)?\.ts|lib\/world-entitlements-http\.ts|app\/api\/v1\/entitlements\/(?:mounts\/(?:\[id\]\/)?)?route\.ts|scripts\/db\/world-entitlement-race\.mjs)$/,
+    { unitFiles: ['lib/world-entitlements.test.ts', 'lib/world-mounts.test.ts'] }),
   // WO-CN-05 / WO-CN-06 (source grant, Bridge credential, device login, ingest plan, quote, single-use approval): the libraries, the proposal
   // executor (built to the registry contract, not registered), the in-memory store the suites run against, the thirteen routes and the
   // suites that hold them. The route-surface suites read every app/api route, so they run with it. The SQL is the database-contract
