@@ -21,6 +21,7 @@ import {
   remoteMcpResourcesEnabled,
   remoteMcpStage2ToolsEnabled,
   remoteMcpStage3ToolsEnabled,
+  remoteMcpTableLayoutEnabled,
   remoteMcpToolScope,
   remoteMcpSealingKey,
   requestOrigin,
@@ -28,6 +29,7 @@ import {
 import { createCanonicalFacade } from "@/lib/remote-mcp-facade";
 import { createStage2Facade, withBridgeOutputSchemas } from "@/lib/remote-mcp-stages";
 import { createStage3Facade } from "@/lib/remote-mcp-stage3";
+import { createTableLayoutFacade } from "@/lib/remote-mcp-table-layout";
 import { createResourcesHandler, isResourceMethod, remoteMcpResourceScope, withResourcesCapability } from "@/lib/remote-mcp-resources";
 import { parseRetryAfter, withToolFailureMeta } from "@/lib/remote-mcp-errors";
 import { checkAuthenticatedLimit } from "@/lib/remote-mcp-limits";
@@ -297,13 +299,15 @@ async function answer(request: Request, seen: Seen) {
   // WO-D19-1: flag off, the bridge answers alone and the facade is never built.
   const principal = bearer.kind === "principal" ? { workspaceKey: bearer.workspaceKey, authorizationRevision: bearer.authorizationRevision } : null;
   const canonicalHandle = canonical
-    ? createCanonicalFacade({ handle: bridge, call, origin, principal, key: remoteMcpSealingKey() })
+    ? createCanonicalFacade({ handle: bridge, call, origin, principal, key: remoteMcpSealingKey(), tableLayout: remoteMcpTableLayoutEnabled() })
     : bridge;
   // WO-MCP-STAGES: each layer is built only while its own flag is exactly "true"; both off, the handler is the one above.
   const staged = stage2 ? createStage2Facade({ handle: canonicalHandle, call, principal, key: remoteMcpSealingKey() }) : canonicalHandle;
   // WO-MCP-3F: the third layer, built only while TAVONEL_REMOTE_MCP_STAGE3_TOOLS is exactly "true".
   const staged3 = stage3 ? createStage3Facade({ handle: staged, call, principal, key: remoteMcpSealingKey() }) : staged;
-  const handle = remoteMcpOutputSchemasEnabled() ? withBridgeOutputSchemas(staged3) : staged3;
+  const schemed = remoteMcpOutputSchemasEnabled() ? withBridgeOutputSchemas(staged3) : staged3;
+  // WO-E2E-1: the page layout on search_world and ask_world, only while TAVONEL_REMOTE_MCP_TABLE_LAYOUT is exactly "true".
+  const handle = remoteMcpTableLayoutEnabled() ? createTableLayoutFacade({ handle: schemed, call }) : schemed;
   const resources = resourcesOn ? createResourcesHandler({ call, principal, key: remoteMcpSealingKey() }) : null;
   let answered: unknown;
   try {
