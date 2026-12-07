@@ -329,7 +329,7 @@ async function scenario(kind, plan, s, ctx, ids) {
     failOn("revoke commit", await a.run(revoke.ok ? "commit;" : "rollback;"));
     const committedAt = performance.now();
     // Give the reader time to issue reads after the acknowledged commit (a loaded machine is slow); proving nothing is a violation.
-    while (reads.filter((r) => r.startedAt > committedAt).length < 3 && performance.now() - committedAt < 3000) await sleep(2);
+    while (reads.filter((r) => r.startedAt > committedAt).length < 3 && performance.now() - committedAt < 15000) await sleep(2);
     stop = true;
     await reader;
     const violations = revoke.ok ? checkReadAfterCommit({ reads, committedAt }) : [{ invariant: "READ_AFTER_COMMIT", detail: `the revoke failed ${revoke.error}` }];
