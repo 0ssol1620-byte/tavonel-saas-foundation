@@ -69,6 +69,42 @@ function stateRefusal(state: string) {
   return refuse("SOURCE_REPROCESS_REPLACE_REQUIRED", 409);
 }
 
+export type HoldRead = "inactive" | "active" | "unknown";
+export type DeletionRead = "none" | "pending" | "unavailable";
+export type SetAccess = "ok" | "denied" | "unavailable";
+/** The acts a source can be asked for. Cleanup (remove, then add the corrected file) is the lifecycle route's act; it shares the hold and deletion rules. */
+export type SourceAct = ReprocessAction | "cleanup";
+const CLEANUP_STATES: readonly string[] = ["stored", "refused", "sanitized", "ocr_ready", "operator_review"];
+
+/** Everything the decision reads, and nothing else: the person's route and the agent's read-only tools each gather these and ask the one function below. */
+export type SourceFacts = Readonly<{ enabled: boolean; state: string; run: RunView | null; hold: HoldRead; deletion: DeletionRead }>;
+
+/**
+ * THE rule for whether a source can be re-run, recovered or cleaned up, as a refusal or null. The person's route (planSourceReprocess,
+ * startSourceReprocess) and the agent's get_source_status / request_* tools all call this and nothing else, so the agent cannot say "can" about
+ * what the route refuses. Order is the route's: the route being on, deletion, hold, state, run history, corpus, in flight, fit, then the one
+ * read that costs a call: the viewer's access to every source in the run (read last, and only when everything before it passed).
+ */
+export async function sourceRefusal(facts: SourceFacts, act: SourceAct, readSetAccess: (documentIds: readonly string[]) => Promise<SetAccess>): Promise<Refusal | null> {
+  if (act !== "cleanup" && !facts.enabled) return refuse("SOURCE_REPROCESS_DISABLED", 404);
+  if (facts.deletion === "unavailable") return UNAVAILABLE;
+  if (facts.deletion === "pending") return refuse("SOURCE_REPROCESS_DELETION_PENDING", 409);
+  if (facts.hold === "active") return refuse("SOURCE_REPROCESS_LEGAL_HOLD", 409);
+  if (facts.hold !== "inactive") return refuse("SOURCE_REPROCESS_HOLD_UNKNOWN", 503);
+  if (act === "cleanup") return CLEANUP_STATES.includes(facts.state) ? null : refuse("SOURCE_CLEANUP_STATE_UNKNOWN", 409);
+  const stateRefused = stateRefusal(facts.state);
+  if (stateRefused) return stateRefused;
+  const run = facts.run;
+  if (!run) return refuse("SOURCE_REPROCESS_NO_PRIOR_RUN", 409);
+  if (run.corpusId !== null || run.compilationMode === "global_collection") return refuse("SOURCE_REPROCESS_CORPUS_RUN", 409);
+  if (!isTerminalCompileState(run.state)) return refuse("SOURCE_REPROCESS_RUN_IN_FLIGHT", 409);
+  if (!reprocessFit(facts.state, run.state, true)[act]) return refuse("SOURCE_REPROCESS_ACTION_NOT_FITTING", 409);
+  // The viewer must read every source the run covers: a member's scope may include this one and not its neighbours.
+  const everyone = await readSetAccess(run.documentIds);
+  if (everyone === "unavailable") return UNAVAILABLE;
+  return everyone === "denied" ? refuse("SOURCE_REPROCESS_SET_NOT_PERMITTED", 403) : null;
+}
+
 export type ReprocessDeps = Readonly<{
   /** The workspace's current sources and their states (the listing the Sources board and list_documents read). */
   listDocuments: (workspaceKey: string) => Promise<{ ok: true; documents: readonly { documentId: string; state: string }[] } | { ok: false }>;
@@ -87,7 +123,7 @@ export type ReprocessDeps = Readonly<{
 
 export type Who = Readonly<{ workspaceKey: string; userId: string; authorizationRevision: number; trial: boolean }>;
 
-type Resolved = { ok: true; documentId: string; state: string; runs: readonly RunView[] };
+type Resolved = { ok: true; documentId: string; state: string; deletion: DeletionRead; runs: readonly RunView[] };
 
 /** Existence first, and one answer for absent, another workspace's, deleted and unreadable. */
 async function resolveSource(deps: ReprocessDeps, who: Who, documentId: string): Promise<Resolved | ({ ok: false } & Refusal)> {
@@ -99,11 +135,9 @@ async function resolveSource(deps: ReprocessDeps, who: Who, documentId: string):
   if (access === "denied") return NOT_FOUND;
   if (access === "unavailable") return UNAVAILABLE;
   const deletion = await deps.deletion(who.workspaceKey, found.documentId);
-  if (deletion === "unavailable") return UNAVAILABLE;
-  if (deletion === "pending") return refuse("SOURCE_REPROCESS_DELETION_PENDING", 409);
   const runs = await deps.runs(who.workspaceKey);
   if (!runs.ok) return UNAVAILABLE;
-  return { ok: true, documentId: found.documentId, state: found.state, runs: runs.runs };
+  return { ok: true, documentId: found.documentId, state: found.state, deletion, runs: runs.runs };
 }
 
 export type ReprocessPlan = Readonly<{
@@ -122,9 +156,10 @@ export async function planSourceReprocess(deps: ReprocessDeps, who: Who, documen
   const run = lastRunOf(source.runs, source.documentId);
   const lastRun: LastRun = run ? run.state : "none";
   const hold = await deps.legalHold(who.workspaceKey);
-  // A hold (or one that cannot be read) closes both acts: the control is shown as unavailable, never offered and then refused.
-  const actions = hold === "inactive" && run && run.corpusId === null && run.compilationMode !== "global_collection"
-    ? reprocessFit(source.state, lastRun, true) : { reprocess: false, recover: false };
+  // The same rule the act uses: an act the route would refuse is shown as unavailable, never offered and then refused.
+  const facts: SourceFacts = { enabled: true, state: source.state, run, hold, deletion: source.deletion };
+  const readSet = (ids: readonly string[]) => deps.access(who.workspaceKey, ids, who.userId);
+  const actions = { reprocess: await sourceRefusal(facts, "reprocess", readSet) === null, recover: await sourceRefusal(facts, "recover", readSet) === null };
   return { ok: true, plan: { documentId: source.documentId, state: source.state, lastRun, sources: run?.documentIds.length ?? 0, actions } };
 }
 
@@ -138,25 +173,17 @@ export type ReprocessStarted = Readonly<{ documentId: string; action: ReprocessA
 export async function startSourceReprocess(deps: ReprocessDeps, who: Who, documentId: string, action: ReprocessAction): Promise<{ ok: true; started: ReprocessStarted } | ({ ok: false } & Refusal)> {
   const source = await resolveSource(deps, who, documentId);
   if (!source.ok) return source;
-  const hold = await deps.legalHold(who.workspaceKey);
-  if (hold === "active") return refuse("SOURCE_REPROCESS_LEGAL_HOLD", 409);
-  if (hold !== "inactive") return refuse("SOURCE_REPROCESS_HOLD_UNKNOWN", 503);
-  const stateRefused = stateRefusal(source.state);
-  if (stateRefused) return stateRefused;
   const run = lastRunOf(source.runs, source.documentId);
-  if (!run) return refuse("SOURCE_REPROCESS_NO_PRIOR_RUN", 409);
-  if (run.corpusId !== null || run.compilationMode === "global_collection") return refuse("SOURCE_REPROCESS_CORPUS_RUN", 409);
-  if (!isTerminalCompileState(run.state)) return refuse("SOURCE_REPROCESS_RUN_IN_FLIGHT", 409);
-  if (!reprocessFit(source.state, run.state, true)[action]) return refuse("SOURCE_REPROCESS_ACTION_NOT_FITTING", 409);
-  // The viewer must read every source the run covers: a member's scope may include this one and not its neighbours.
-  const everyone = await deps.access(who.workspaceKey, run.documentIds, who.userId);
-  if (everyone === "unavailable") return UNAVAILABLE;
-  if (everyone === "denied") return refuse("SOURCE_REPROCESS_SET_NOT_PERMITTED", 403);
+  const hold = await deps.legalHold(who.workspaceKey);
+  const refusal = await sourceRefusal({ enabled: true, state: source.state, run, hold, deletion: source.deletion }, action, (ids) => deps.access(who.workspaceKey, ids, who.userId));
+  if (refusal) return refuse(refusal.code, refusal.status);
+  // sourceRefusal passes only with a run to follow.
+  const followed = run!;
   const current = await deps.stillAuthorized();
   if (!current.ok) return refuse(current.code, current.status);
-  const pre = await deps.preflight({ workspaceKey: who.workspaceKey, userId: who.userId, documentIds: run.documentIds, followsJobId: run.jobId, trial: who.trial });
+  const pre = await deps.preflight({ workspaceKey: who.workspaceKey, userId: who.userId, documentIds: followed.documentIds, followsJobId: followed.jobId, trial: who.trial });
   if (!pre.ok) return refuse(pre.code, pre.status);
-  const enqueued = await deps.enqueue({ workspaceKey: who.workspaceKey, userId: who.userId, authorizationRevision: who.authorizationRevision, documentIds: run.documentIds, followsJobId: run.jobId });
+  const enqueued = await deps.enqueue({ workspaceKey: who.workspaceKey, userId: who.userId, authorizationRevision: who.authorizationRevision, documentIds: followed.documentIds, followsJobId: followed.jobId });
   if (!enqueued.ok) return refuse(enqueued.code, enqueued.status);
-  return { ok: true, started: { documentId: source.documentId, action, jobId: enqueued.jobId, state: enqueued.state, created: enqueued.created, sources: run.documentIds.length } };
+  return { ok: true, started: { documentId: source.documentId, action, jobId: enqueued.jobId, state: enqueued.state, created: enqueued.created, sources: followed.documentIds.length } };
 }

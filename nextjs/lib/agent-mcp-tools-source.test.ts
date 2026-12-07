@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ReprocessDeps, RunView } from "./source-reprocess";
 
 /*
   W-E2E-7: get_source_status and the three source requests (request_reprocess_source, request_recover_source, request_cleanup_source) in
@@ -26,7 +27,7 @@ const SOURCE_FOUR = ["get_source_status", "request_reprocess_source", "request_r
 const REQUESTS = [["request_reprocess_source", "reprocess"], ["request_recover_source", "recover"], ["request_cleanup_source", "cleanup"]] as const;
 
 const mocks = vi.hoisted(() => ({
-  authorize: vi.fn(), access: vi.fn(), persistAudit: vi.fn(), listObjects: vi.fn(), tombstoned: vi.fn(), quarantine: vi.fn(), listJobs: vi.fn(),
+  hold: vi.fn(), deletionStatus: vi.fn(), authorize: vi.fn(), access: vi.fn(), persistAudit: vi.fn(), listObjects: vi.fn(), tombstoned: vi.fn(), quarantine: vi.fn(), listJobs: vi.fn(),
   // Everything that could write near a source: never called.
   requestDeletion: vi.fn(), createProposal: vi.fn(), createProposalBatch: vi.fn(), advanceCompileJob: vi.fn(), putObject: vi.fn(),
 }));
@@ -40,6 +41,7 @@ vi.mock("@/lib/r2-synthetic-canary", async (original) => ({
 }));
 vi.mock("@/lib/customer-source-lifecycle", async (original) => ({
   ...(await original<Record<string, unknown>>()), readTombstonedUploadDocumentIds: mocks.tombstoned, requestCustomerSourceDeletion: mocks.requestDeletion,
+  readSourceLegalHoldState: mocks.hold, readCustomerSourceDeletionStatus: mocks.deletionStatus,
 }));
 vi.mock("@/lib/change-proposals", async (original) => ({
   ...(await original<Record<string, unknown>>()), createProposal: mocks.createProposal, createProposalBatch: mocks.createProposalBatch,
@@ -49,6 +51,7 @@ vi.mock("@/lib/compile-job-store", async (original) => ({ ...(await original<Rec
 const registry = await import("./agent-mcp-registry");
 const tools = await import("./agent-mcp-tools");
 const workflow = await import("./agent-mcp-tools-workflow");
+const { startSourceReprocess } = await import("./source-reprocess");
 const guard = await import("./agent-mcp-tools-guard");
 const limits = await import("./remote-mcp-limits");
 const { POST } = await import("@/app/api/agent-mcp/route");
@@ -57,7 +60,7 @@ const principal = { kind: "agent", workspaceKey: WS, userId: PERSON, keyId: "k",
 
 const obj = (id: string, file: string) => ({ key: `immutable/${WS}/${WS}/${id}/${"a".repeat(64)}/${file}`, size: 10, lastModified: "2026-12-05T10:00:00.000Z" });
 
-const job = (documentId: string, state: string, n = 1) => ({ jobId: `cjob-${n.toString(16).padStart(32, "0")}`, workspaceKey: WS, documentIds: [documentId], state, corpusId: null, compilationMode: "document_batch" });
+const job = (documentId: string, state: string, n = 1, over: Record<string, unknown> = {}) => ({ jobId: `cjob-${n.toString(16).padStart(32, "0")}`, workspaceKey: WS, documentIds: [documentId], state, corpusId: null, compilationMode: "document_batch", ...over });
 let jobs: unknown[];
 let jobsDown: boolean;
 let unreadable: Set<string>;
@@ -66,6 +69,8 @@ let accessDown: boolean;
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.hold.mockResolvedValue("inactive");
+  mocks.deletionStatus.mockResolvedValue({ ok: true, status: null });
   limits.resetRemoteMcpLimits();
   unreadable = new Set([D_HIDDEN]);
   jobs = [job(D_READY, "ready")];
@@ -297,6 +302,92 @@ describe("an id that is not this person's, or is gone, is one answer", () => {
   ])("%j is INPUT_INVALID and reads nothing", async (args) => {
     for (const name of SOURCE_FOUR) expect((await callTool(name, args)).code, name).toBe("INPUT_INVALID");
     expect(mocks.listObjects).not.toHaveBeenCalled();
+  });
+});
+
+// ---- parity with the person's route ----------------------------------------------------------------------------------------------
+/*
+  W-E2E-11 review r1 B1. What the agent says is eligible must be exactly what the person's route (startSourceReprocess) starts. Each scenario sets
+  the facts both read (the listing, the runs, the hold, the deletion, the viewer's access), and the answers are compared one against the other.
+*/
+describe("agent eligibility equals the person's route, refusal by refusal", () => {
+  beforeEach(() => { setFlags(FLAGS); setFlags(REPROCESS_ON); });
+
+  const who = { workspaceKey: WS, userId: PERSON, authorizationRevision: 3, trial: false };
+  const routeDeps = (): ReprocessDeps => ({
+    listDocuments: async (workspaceKey) => { const listed = await tools.workspaceDocuments(workspaceKey); return listed.ok ? { ok: true, documents: listed.documents } : { ok: false }; },
+    access: async (workspaceKey, ids, userId) => { const checked = await mocks.access(workspaceKey, [...ids], userId) as { ok: boolean; code?: string }; return checked.ok ? "ok" : checked.code === "CONNECTOR_SOURCE_ACCESS_DENIED" ? "denied" : "unavailable"; },
+    deletion: async (workspaceKey, id) => { const status = await mocks.deletionStatus(workspaceKey, id) as { ok: boolean; status: unknown }; return !status.ok ? "unavailable" : status.status ? "pending" : "none"; },
+    stillAuthorized: async () => ({ ok: true }),
+    legalHold: async (workspaceKey) => mocks.hold(workspaceKey) as Promise<"inactive" | "active" | "unknown">,
+    runs: async () => ({ ok: true, runs: jobs as RunView[] }),
+    preflight: async () => ({ ok: true }),
+    enqueue: async () => ({ ok: true, jobId: "cjob-x", state: "preflight", created: true }),
+  });
+
+  // [reason, route code it is refused with (null = eligible), document, setup]
+  const SCENARIOS: [string, string | null, string, () => void][] = [
+    ["a settled run, nothing in the way (reprocess)", null, D_READY, () => undefined],
+    ["a failed run (recover)", null, D_READY, () => { jobs = [job(D_READY, "failed")]; }],
+    ["a cancelled run (recover)", null, D_READY, () => { jobs = [job(D_READY, "cancelled")]; }],
+    ["a corpus part", "SOURCE_REPROCESS_CORPUS_RUN", D_READY, () => { jobs = [job(D_READY, "ready", 1, { corpusId: "corpus-1" })]; }],
+    ["a failed corpus part", "SOURCE_REPROCESS_CORPUS_RUN", D_READY, () => { jobs = [job(D_READY, "failed", 1, { corpusId: "corpus-1" })]; }],
+    ["a global collection", "SOURCE_REPROCESS_CORPUS_RUN", D_READY, () => { jobs = [job(D_READY, "ready", 1, { compilationMode: "global_collection" })]; }],
+    ["an active legal hold", "SOURCE_REPROCESS_LEGAL_HOLD", D_READY, () => mocks.hold.mockResolvedValue("active")],
+    ["a hold that cannot be read", "SOURCE_REPROCESS_HOLD_UNKNOWN", D_READY, () => mocks.hold.mockResolvedValue("unknown")],
+    ["a deletion in flight", "SOURCE_REPROCESS_DELETION_PENDING", D_READY, () => mocks.deletionStatus.mockResolvedValue({ ok: true, status: { deletionId: "d" } })],
+    ["a deletion state that cannot be read", "SOURCE_REPROCESS_UNAVAILABLE", D_READY, () => mocks.deletionStatus.mockResolvedValue({ ok: false, code: "X" })],
+    ["a run that also covers a source the person may not read", "SOURCE_REPROCESS_SET_NOT_PERMITTED", D_READY, () => { jobs = [job(D_READY, "ready", 1, { documentIds: [D_READY, D_HIDDEN] })]; }],
+    ["a run still going", "SOURCE_REPROCESS_RUN_IN_FLIGHT", D_READY, () => { jobs = [job(D_READY, "reading")]; }],
+    ["no run yet", "SOURCE_REPROCESS_NO_PRIOR_RUN", D_READY, () => { jobs = []; }],
+    ["a source that is not read yet", "SOURCE_REPROCESS_NOT_READ_YET", D_SANITIZED, () => { jobs = [job(D_SANITIZED, "ready")]; }],
+    ["a source held for review", "SOURCE_REPROCESS_REPLACE_REQUIRED", D_REVIEW, () => { jobs = [job(D_REVIEW, "failed")]; }],
+    ["a refused source", "SOURCE_REPROCESS_REPLACE_REQUIRED", D_REFUSED, () => { jobs = [job(D_REFUSED, "failed")]; }],
+  ];
+
+  it.each(SCENARIOS)("%s", async (_reason, code, id, setup) => {
+    setup();
+    for (const [name, action] of [["request_reprocess_source", "reprocess"], ["request_recover_source", "recover"]] as const) {
+      const route = await startSourceReprocess(routeDeps(), who, id, action);
+      const agent = (await callTool(name, { documentId: id })).output!.eligible;
+      expect(agent, `${name}: the route says ${route.ok ? "yes" : route.code}`).toBe(route.ok);
+      if (code === null) continue;
+      expect(route.ok ? null : route.code === "SOURCE_REPROCESS_ACTION_NOT_FITTING" ? code : route.code, name).toBe(code);
+    }
+    // get_source_status says the same as the two requests.
+    const status = (await callTool("get_source_status", { documentId: id })).output!;
+    const asked = [(await callTool("request_reprocess_source", { documentId: id })).output!.eligible, (await callTool("request_recover_source", { documentId: id })).output!.eligible];
+    expect([status.canRequest.reprocess, status.canRequest.recover]).toEqual(asked);
+  });
+
+  it("the table reaches every refusal the route can give before it spends, and at least one open act of each kind", () => {
+    const codes = new Set(SCENARIOS.map(([, code]) => code));
+    for (const code of ["SOURCE_REPROCESS_CORPUS_RUN", "SOURCE_REPROCESS_LEGAL_HOLD", "SOURCE_REPROCESS_HOLD_UNKNOWN", "SOURCE_REPROCESS_DELETION_PENDING", "SOURCE_REPROCESS_UNAVAILABLE", "SOURCE_REPROCESS_SET_NOT_PERMITTED",
+      "SOURCE_REPROCESS_RUN_IN_FLIGHT", "SOURCE_REPROCESS_NO_PRIOR_RUN", "SOURCE_REPROCESS_NOT_READ_YET", "SOURCE_REPROCESS_REPLACE_REQUIRED", null]) expect(codes.has(code), String(code)).toBe(true);
+  });
+
+  it("cleanup is not offered under a legal hold or for a source being removed, and is offered otherwise", async () => {
+    expect((await callTool("request_cleanup_source", { documentId: D_READY })).output!.eligible).toBe(true);
+    mocks.hold.mockResolvedValue("active");
+    expect((await callTool("request_cleanup_source", { documentId: D_READY })).output!.eligible).toBe(false);
+    expect((await callTool("get_source_status", { documentId: D_READY })).output!.canRequest).toEqual({ reprocess: false, recover: false, cleanup: false });
+    mocks.hold.mockResolvedValue("inactive");
+    mocks.deletionStatus.mockResolvedValue({ ok: true, status: { deletionId: "d" } });
+    expect((await callTool("request_cleanup_source", { documentId: D_READY })).output!.eligible).toBe(false);
+  });
+
+  it("a hold or deletion read that throws or fails is never read as clear: nothing is offered", async () => {
+    mocks.hold.mockRejectedValue(new Error("rpc down"));
+    expect((await callTool("get_source_status", { documentId: D_READY })).output!.canRequest).toEqual({ reprocess: false, recover: false, cleanup: false });
+    mocks.hold.mockResolvedValue("inactive");
+    mocks.deletionStatus.mockRejectedValue(new Error("rpc down"));
+    expect((await callTool("get_source_status", { documentId: D_READY })).output!.canRequest).toEqual({ reprocess: false, recover: false, cleanup: false });
+  });
+
+  it("no write: the hold and deletion are read, nothing is started", async () => {
+    await callTool("request_reprocess_source", { documentId: D_READY });
+    expect(mocks.hold).toHaveBeenCalled();
+    expectNoWrites();
   });
 });
 
