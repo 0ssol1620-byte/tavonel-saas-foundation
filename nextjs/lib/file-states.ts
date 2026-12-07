@@ -180,3 +180,23 @@ export function reconciles(census: Census): boolean {
     (census.removed ?? 0);
   return census.discovered === sum;
 }
+
+/** One reason sources are held, with how many and what the person can do. */
+export type HeldReason = { reason: string; count: number; nextAction: NextAction };
+
+/**
+ * V36 "no unexplained omission": the census says how many sources are held; this says why, grouped
+ * by the reason each row already carries (verbatim, never reworded). Sums to `census.held`.
+ * Largest group first; ties by reason text so the order is stable between polls.
+ */
+export function heldReasons(rows: FileStateRow[]): HeldReason[] {
+  const groups = new Map<string, HeldReason>();
+  for (const row of rows) {
+    if (row.bucket !== "held") continue;
+    const key = `${row.nextAction}\u0000${row.reason}`;
+    const group = groups.get(key);
+    if (group) group.count += 1;
+    else groups.set(key, { reason: row.reason, count: 1, nextAction: row.nextAction });
+  }
+  return [...groups.values()].sort((a, b) => b.count - a.count || a.reason.localeCompare(b.reason));
+}

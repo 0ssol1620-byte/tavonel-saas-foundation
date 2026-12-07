@@ -41,7 +41,7 @@ held 경로(autopilot, creators, teams, governance, federation, catalog, marketp
 | V36 화면 | 기존 경로 | 판정 | 갭 |
 |---|---|---|---|
 | connect | `/connect`, `/workspace/ask` | partial | 호스트 능력 매트릭스(verified/limited/unsupported/untested) |
-| discovery (grants+census) | `/workspace/sources`, `/workspace/connections` | partial | 발견된 모든 단위를 eligible/held/excluded 로 설명하는 census 영수증 |
+| discovery (grants+census) | `/workspace/sources`, `/workspace/connections` | partial | 업로드 census 는 합계 검증이 이미 있고(`lib/file-states.ts`) 배치 2 에서 held 사유 집계를 추가. 남은 갭: 커넥터 grant 범위를 census 옆에 표시, 커넥터 항목은 census 에 없음 |
 | organize | `/workspace/sources` | gap | 가상 컬렉션·중복·판본 후보 제안 |
 | ontology (질문) | `/workspace/world` | partial | 귀속되는 질문·답변(accept/defer) |
 | preflight | `/workspace`, `/pricing` | partial | plan digest·provider/region·만료를 하나의 승인 계획으로 |
@@ -66,9 +66,10 @@ held 경로(autopilot, creators, teams, governance, federation, catalog, marketp
 - `components/v36/truth-label.tsx`: 실시간 진실 라벨(글자 + 도형, 색 단독 의존 없음, UNKNOWN 은 pass 아님).
 - 이 문서.
 
-**배치 2** — workspace 안에서 보이게 하기 (persona-neutral onboarding · grants · census)
-- `/workspace` home 의 신규 상태에 5단계 여정(연결 → grant → census → 질문 → 검토/활성화)을 표시하고 각 단계에 TruthLabel 부착. 현재 `workspaceState.mode`(new/source_pending/…)에서 단계를 도출하는 순수 함수로 두고 테스트.
-- census 영수증 컴포넌트: 기존 문서 목록의 상태 집계(accepted/held/failed/excluded/pending)만 사용. 합이 발견 수와 같지 않으면 "설명되지 않은 항목" 을 표시(누락 침묵 금지).
+**배치 2 (완료)** — census 의 held 사유
+- 정정: 처음 계획한 "5단계 여정"과 "census 영수증"은 이미 있다. 9단계 location rail(`lib/workspace-journey.ts`, 목적 선택이 persona 대신 쓰임)과 합계가 맞아야만 출력되는 census(`lib/file-states.ts`, `components/pipeline-board.tsx`). 중복 구현하지 않음.
+- 실제 갭이던 "missing reasons": `heldReasons()` 로 held 를 사유별로 묶어(verbatim, 합 = census.held) 보드의 census 줄 아래에 표시. 테스트 추가.
+- 남음: 여정 rail 에 grants/census/질문 단계 반영 여부는 제품 결정이 필요해 배치 3 에서 다룸.
 
 **배치 3** — ontology 질문 · 검토/활성화 · 증거 뷰어
 - `/workspace/world` 에 질문 카드(accept/defer, 귀속 actor 표시). 서버 계약이 없으면 DESIGN 라벨로 비활성 표시하고 호출하지 않음.

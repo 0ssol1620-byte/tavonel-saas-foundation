@@ -31,7 +31,7 @@ export const V36_SCREENS: readonly V36Screen[] = [
   { id: "connect", title: "Connect your AI", routes: ["/connect", "/workspace/ask"], coverage: "partial", evidence: "CODE",
     gap: "No host capability matrix (verified / limited / unsupported / untested per transport, auth, polling, citation)." },
   { id: "discovery", title: "Grants and census", routes: ["/workspace/sources", "/workspace/connections"], coverage: "partial", evidence: "CODE",
-    gap: "Grants exist per source; there is no census receipt that accounts for every discovered unit as eligible, held or excluded." },
+    gap: "Upload census adds up (lib/file-states.ts) and now says why sources are held; a connector grant's scope is not shown beside it and connector items are not in that census." },
   { id: "organize", title: "Organize without moving originals", routes: ["/workspace/sources"], coverage: "gap", evidence: "DESIGN",
     gap: "No virtual-collection, duplicate or edition-candidate proposal view." },
   { id: "ontology", title: "Ontology questions", routes: ["/workspace/world"], coverage: "partial", evidence: "CODE",

@@ -167,3 +167,25 @@ describe("Home and Knowledge read one tally", () => {
     expect(board).toContain("censusLine(fileStates.census)");
   });
 });
+
+describe("heldReasons", () => {
+  it("groups held sources by their own reason and sums to the census held count", async () => {
+    const { heldReasons } = await import("./file-states");
+    const rows = buildPipeline(
+      [up({ localId: "a", phase: "failed", reason: "network dropped" }), up({ localId: "b", phase: "failed", reason: "network dropped" }), up({ localId: "c", phase: "uncertain", reason: "check the attempt" })],
+      [doc({ documentId: "ok", hasOcrJson: true })],
+    );
+    const states = deriveFileStates(rows, live);
+    const reasons = heldReasons(states);
+    expect(reasons).toEqual([
+      { reason: "network dropped", count: 2, nextAction: "re-upload" },
+      { reason: "check the attempt", count: 1, nextAction: "reconnect" },
+    ]);
+    expect(reasons.reduce((n, r) => n + r.count, 0)).toBe(censusOf(states).held);
+  });
+
+  it("says nothing when nothing is held", async () => {
+    const { heldReasons } = await import("./file-states");
+    expect(heldReasons(deriveFileStates(buildPipeline([], [doc({ hasOcrJson: true })]), live))).toEqual([]);
+  });
+});
