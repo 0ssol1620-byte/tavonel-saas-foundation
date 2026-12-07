@@ -10,18 +10,23 @@ without relaxing any per-range ceiling.
 from __future__ import annotations
 
 import io
+import json
 import os
+import random
 import re
+import secrets
 import subprocess
 import sys
 import tempfile
 import unittest
+from collections.abc import Callable
 from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
 
 import pypdfium2 as pdfium
 from fastapi import HTTPException
+from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -33,6 +38,7 @@ for _name, _value in FakeClamd("clean").start().env().items():
     os.environ.setdefault(_name, _value)
 
 import app as app_module  # noqa: E402
+from test_page_ranges import post  # noqa: E402  (the page-range suite's signed request: one fixture secret for both)
 from app import (  # noqa: E402
     MAX_INPUT_BYTES,
     MAX_OUTPUT_BYTES,
@@ -356,6 +362,390 @@ class IntakeCeilingStage1bTest(unittest.TestCase):
     def test_an_override_on_top_of_1b_is_still_a_measurement(self) -> None:
         limits = read_limits({"TAVONEL_INTAKE_CEILING_STAGE": "1b", "TAVONEL_CDR_MAX_OUTPUT_BYTES": "30000000"})
         self.assertFalse(limits.is_production)
+
+
+def noise_pdf(pages: int, seed: int = 1) -> bytes:
+    """Pages of uniformly random pixels: the incompressible end of what a rasterizer can be handed (stdlib only)."""
+    rng = random.Random(seed)
+    document = pdfium.PdfDocument.new()
+    try:
+        for _ in range(pages):
+            bitmap = pdfium.PdfBitmap.from_pil(Image.frombytes("RGB", (320, 448), rng.randbytes(320 * 448 * 3)))
+            page = document.new_page(*LETTER)
+            image = pdfium.PdfImage.new(document)
+            image.set_bitmap(bitmap)
+            image.set_matrix(pdfium.PdfMatrix().scale(*LETTER))
+            page.insert_obj(image)
+            page.gen_content()
+            page.close()
+            bitmap.close()
+        stream = BytesIO()
+        document.save(stream)
+        return stream.getvalue()
+    finally:
+        document.close()
+
+
+def page_images(pdf: bytes) -> list[tuple[tuple[str, ...], int]]:
+    """(filters, raw stream bytes) of the one image on every page."""
+    document = pdfium.PdfDocument(pdf)
+    try:
+        found: list[tuple[tuple[str, ...], int]] = []
+        for index in range(len(document)):
+            page = document[index]
+            try:
+                images = [obj for obj in page.get_objects() if isinstance(obj, pdfium.PdfImage)]
+                found.extend((tuple(image.get_filters()), len(image.get_data())) for image in images)
+            finally:
+                page.close()
+        return found
+    finally:
+        document.close()
+
+
+class OutputBudgetTest(unittest.TestCase):
+    """WO-CEILING-4: the output byte budget. Off by default; on, a page steps down RASTER_LADDER until it fits."""
+
+    def raster_with_budget(self, pdf: bytes, limits: Limits, *, enabled: bool = True) -> tuple[int, bytes, dict[str, object]]:
+        report: dict[str, object] = {}
+        with tempfile.TemporaryDirectory() as work, patch.object(app_module, "LIMITS", limits), \
+                patch.object(app_module, "OUTPUT_BUDGET_ENABLED", enabled):
+            source, target = Path(work) / "source.pdf", Path(work) / "sanitized.pdf"
+            source.write_bytes(pdf)
+            size = app_module.rasterize_pages(source, target, None, report)[0]
+            return size, target.read_bytes(), report
+
+    def test_the_switch_is_off_unless_it_is_exactly_one(self) -> None:
+        self.assertIs(app_module.OUTPUT_BUDGET_ENABLED, False, "the suite runs with the production behaviour")
+        self.assertIs(app_module.read_output_budget({}), False)
+        self.assertIs(app_module.read_output_budget({"TAVONEL_CDR_OUTPUT_BUDGET": " 0 "}), False)
+        self.assertIs(app_module.read_output_budget({"TAVONEL_CDR_OUTPUT_BUDGET": "1"}), True)
+        for value in ("2", "true", "on", "01", "-1"):
+            with self.subTest(value=value), self.assertRaises(RuntimeError):
+                app_module.read_output_budget({"TAVONEL_CDR_OUTPUT_BUDGET": value})
+
+    def test_a_bad_switch_value_does_not_boot(self) -> None:
+        completed = subprocess.run(
+            [sys.executable, "-c", "import app"], cwd=APP_DIR, env={**os.environ, "TAVONEL_CDR_OUTPUT_BUDGET": "yes"},
+            capture_output=True, text=True, timeout=120, check=False,
+        )
+        self.assertNotEqual(completed.returncode, 0)
+        self.assertIn("TAVONEL_CDR_OUTPUT_BUDGET must be 0 or 1", completed.stderr)
+
+    def test_the_budget_is_the_handoff_bound_clamped_to_one_cloud_run_response(self) -> None:
+        self.assertEqual(app_module.RESPONSE_BUDGET_BYTES, 31 * 1024 * 1024)
+        self.assertLess(app_module.RESPONSE_BUDGET_BYTES, app_module.CLOUD_RUN_RESPONSE_CAP_BYTES)
+        for limits, expected in ((PRODUCTION_LIMITS, 18 * 1024 * 1024),
+                                 (app_module.STAGE_LIMITS["1b"], 18 * 1024 * 1024),
+                                 (app_module.STAGE_LIMITS["1"], 31 * 1024 * 1024)):
+            with self.subTest(output_bytes=limits.output_bytes), patch.object(app_module, "LIMITS", limits):
+                self.assertEqual(app_module.output_budget_bytes(), expected)
+
+    def test_off_a_pile_of_incompressible_pages_is_refused_as_before(self) -> None:
+        pdf = noise_pdf(8)
+        with self.assertRaises(HTTPException) as refused:
+            self.raster_with_budget(pdf, PRODUCTION_LIMITS, enabled=False)
+        self.assertEqual((refused.exception.status_code, refused.exception.detail),
+                         (422, "CDR sanitized output is outside the controlled-beta size limit"))
+
+    def test_on_the_same_pages_fit_by_stepping_down_and_no_page_is_lost(self) -> None:
+        pdf = noise_pdf(8)
+        size, output, report = self.raster_with_budget(pdf, PRODUCTION_LIMITS)
+        self.assertLessEqual(size, 18 * 1024 * 1024)
+        images = page_images(output)
+        self.assertEqual(len(images), 8)
+        # A page takes the highest rung that fits its share of what is left, so slack a lossy page leaves goes to
+        # the pages after it: both encodings appear, and the document as a whole fits.
+        self.assertIn(("DCTDecode",), [filters for filters, _ in images])
+        self.assertLess(sum(count for rung, count in report["pagesPerRung"].items() if rung == "flate-rgb"), 8)  # type: ignore[union-attr]
+        self.assertEqual(report["schema"], "tavonel.cdr_raster_budget.v1")
+        self.assertEqual(report["budgetBytes"], 18 * 1024 * 1024)
+        self.assertEqual(report["outputBytes"], size)
+        self.assertEqual(sum(report["pagesPerRung"].values()), 8)  # type: ignore[union-attr]
+
+    def test_on_a_page_that_fits_keeps_todays_lossless_encoding(self) -> None:
+        # Blank pages compress to almost nothing: every one stays on rung 0, so the budget changes nothing there.
+        _, output, report = self.raster_with_budget(blank_pdf(5), PRODUCTION_LIMITS)
+        self.assertEqual(report["pagesPerRung"], {"flate-rgb": 5})
+        self.assertEqual([filters for filters, _ in page_images(output)], [("FlateDecode",)] * 5)
+
+    def test_page_count_order_and_sizes_survive_the_import(self) -> None:
+        def widths(pdf: bytes) -> list[float]:
+            document = pdfium.PdfDocument(pdf)
+            try:
+                return [round(document[index].get_size()[0], 2) for index in range(len(document))]
+            finally:
+                document.close()
+
+        source = blank_pdf(5, (500.0, 700.0))
+        document = pdfium.PdfDocument(source)
+        try:
+            for index in range(5):  # a different width on every page, so a page out of place shows
+                document[index].set_mediabox(0, 0, 500.0 + 11 * index, 700.0)
+            stream = BytesIO()
+            document.save(stream)
+        finally:
+            document.close()
+        expected = widths(stream.getvalue())
+        self.assertEqual(len(set(expected)), 5)
+        for enabled in (False, True):
+            with self.subTest(budget=enabled):
+                self.assertEqual(widths(self.raster_with_budget(stream.getvalue(), PRODUCTION_LIMITS, enabled=enabled)[1]), expected)
+
+    def test_the_page_images_are_identical_run_to_run(self) -> None:
+        pdf = noise_pdf(4)
+        first = page_images(self.raster_with_budget(pdf, PRODUCTION_LIMITS)[1])
+        second = page_images(self.raster_with_budget(pdf, PRODUCTION_LIMITS)[1])
+        self.assertEqual(first, second)
+
+    def test_a_budget_no_rung_can_meet_is_a_named_refusal_not_a_truncation(self) -> None:
+        pdf = noise_pdf(4)
+        tiny = Limits(MAX_INPUT_BYTES, MAX_PAGES, 200 * 1024, 0)  # 4 pages cannot be 200 KiB at any rung
+        with self.assertRaises(HTTPException) as refused:
+            self.raster_with_budget(pdf, tiny)
+        self.assertEqual((refused.exception.status_code, refused.exception.detail),
+                         (422, "CDR sanitized output is outside the controlled-beta size limit"))
+
+    def test_the_budget_holds_per_range_request_too(self) -> None:
+        pdf = noise_pdf(8)
+        for range_pages in (0, 3):
+            with self.subTest(range_pages=range_pages):
+                size, output, report = self.raster_with_budget(pdf, Limits(MAX_INPUT_BYTES, MAX_PAGES, 18 * 1024 * 1024, range_pages))
+                self.assertLessEqual(size, 18 * 1024 * 1024)
+                self.assertEqual(len(page_images(output)), 8)
+                self.assertEqual(sum(report["pagesPerRung"].values()), 8)  # type: ignore[union-attr]
+
+    def test_the_disarm_response_names_its_encodings_only_when_the_budget_is_on(self) -> None:
+        pdf = noise_pdf(8)
+        with patch.object(app_module, "OUTPUT_BUDGET_ENABLED", True):
+            on = post(pdf, secrets.token_hex(12))
+        self.assertEqual(on.status_code, 200, on.text)
+        header = json.loads(on.headers["x-tavonel-cdr-raster-budget"])
+        self.assertEqual((header["schema"], header["budgetBytes"]), ("tavonel.cdr_raster_budget.v1", 18 * 1024 * 1024))
+        self.assertEqual(sum(header["pagesPerRung"].values()), 8)
+        self.assertEqual(len(page_images(on.content)), 8)
+        off = post(pdf, secrets.token_hex(12))  # production behaviour: 8 incompressible pages are over 18 MiB
+        self.assertEqual((off.status_code, off.json()["detail"]), (422, "CDR sanitized output is outside the controlled-beta size limit"))
+        self.assertNotIn("x-tavonel-cdr-raster-budget", off.headers)
+        small = post(blank_pdf(2), secrets.token_hex(12))
+        self.assertEqual(small.status_code, 200)
+        self.assertNotIn("x-tavonel-cdr-raster-budget", small.headers)
+
+    def test_health_says_so_only_when_the_budget_is_on(self) -> None:
+        self.assertNotIn("outputBudgetBytes", HealthTest().health(PRODUCTION_LIMITS))
+        with patch.object(app_module, "OUTPUT_BUDGET_ENABLED", True):
+            self.assertEqual(HealthTest().health(PRODUCTION_LIMITS)["outputBudgetBytes"], 18 * 1024 * 1024)
+
+
+# WO-CEILING-4 review notes (review-CEILING-4 r1, N3): the budget arithmetic, one rule per test.
+# OutputBudgetTest above proves the budget end to end; these pin the numbers it leaves unguarded, each so
+# that deleting the rule it names turns a test red: the 3 percent reserve and the exact edge (budget - 1,
+# budget, budget + 1 bytes); the share as the remainder over the pages not yet written (slack carries
+# forward); the share counting the pages of the requested range; the 31 MiB response clamp at a stage whose
+# handoff bound (45 MiB) is above it. The page encoder is replaced by a stand-in returning a valid one-page
+# PDF of an exact length, so the arithmetic is tested on exact bytes and no JPEG codec is needed.
+MIB = 1024 * 1024
+REFUSED = (422, "CDR sanitized output is outside the controlled-beta size limit")
+HANDOFF = Limits(MAX_INPUT_BYTES, MAX_PAGES, 18 * MIB, 0)
+BUDGET = 18 * MIB * 97 // 100  # the 3 percent reserve, written out here on purpose
+
+
+def padded_pdf(total: int) -> bytes:
+    """A valid one-page PDF of exactly `total` bytes (the page's content stream is one long comment)."""
+
+    def build(pad: int) -> bytes:
+        objects = [
+            b"<< /Type /Catalog /Pages 2 0 R >>",
+            b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R >>",
+            b"<< /Length %010d >>\nstream\n" % pad + b"%" + b"x" * (pad - 1) + b"\nendstream",
+        ]
+        out = bytearray(b"%PDF-1.4\n")
+        offsets = []
+        for number, body in enumerate(objects, 1):
+            offsets.append(len(out))
+            out += b"%d 0 obj\n" % number + body + b"\nendobj\n"
+        xref = len(out)
+        out += b"xref\n0 5\n0000000000 65535 f \n" + b"".join(b"%010d 00000 n \n" % offset for offset in offsets)
+        out += b"trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % xref
+        return bytes(out)
+
+    pad = max(1, total - len(build(1)) + 1)
+    for _ in range(4):  # the startxref offset's digit count is the only thing that moves the length
+        gap = total - len(build(pad))
+        if gap == 0:
+            return build(pad)
+        pad += gap
+    raise AssertionError(f"cannot build a {total} byte PDF")
+
+
+class Run:
+    """One rasterize_pages call with the encoder replaced; `shares` is what each page was offered."""
+
+    def __init__(self) -> None:
+        self.shares: list[int] = []
+        self.size = 0
+        self.report: dict[str, object] = {}
+
+    @classmethod
+    def of(
+        cls, pdf: bytes, limits: Limits, lengths: list[int], page_range: tuple[int, int] | None = None, *, enabled: bool = True,
+    ) -> Run:
+        run = cls()
+
+        def stand_in(_width: float, _height: float, _bitmap: object, share: int) -> tuple[bytes, object]:
+            run.shares.append(share)
+            return padded_pdf(lengths[len(run.shares) - 1]), app_module.RASTER_LADDER[0]
+
+        with tempfile.TemporaryDirectory() as work, patch.object(app_module, "LIMITS", limits), \
+                patch.object(app_module, "OUTPUT_BUDGET_ENABLED", enabled), patch.object(app_module, "_budgeted_page", stand_in):
+            source, target = Path(work) / "source.pdf", Path(work) / "sanitized.pdf"
+            source.write_bytes(pdf)
+            run.size = app_module.rasterize_pages(source, target, page_range, run.report)[0]
+        return run
+
+
+def refused_by(call: Callable[[], object]) -> tuple[int, object]:
+    try:
+        call()
+    except HTTPException as refused:
+        return refused.status_code, refused.detail
+    raise AssertionError("the request was not refused")
+
+
+class PaddedPdfTest(unittest.TestCase):
+    def test_the_stand_in_is_a_real_pdf_of_the_exact_length(self) -> None:
+        for total in (1_000, 99_999, 100_000, 5 * MIB):
+            with self.subTest(total=total):
+                data = padded_pdf(total)
+                self.assertEqual(len(data), total)
+                document = pdfium.PdfDocument(data)
+                try:
+                    self.assertEqual(len(document), 1)
+                finally:
+                    document.close()
+
+
+class ReserveAndEdgeTest(unittest.TestCase):
+    def test_the_reserve_is_three_percent_of_the_budget(self) -> None:
+        self.assertEqual(app_module.BUDGET_RESERVE_PERCENT, 3)
+        self.assertEqual(BUDGET, 18_308_136)  # not 18 MiB: the 3 percent is held back
+        self.assertLess(BUDGET, 18 * MIB)
+        # A one-page request is offered the whole of what is left after the reserve, no more.
+        self.assertEqual(Run.of(blank_pdf(1), HANDOFF, [2_000]).shares, [BUDGET])
+
+    def test_a_page_of_budget_minus_one_and_of_budget_bytes_is_accepted(self) -> None:
+        for length in (BUDGET - 1, BUDGET):
+            with self.subTest(length=length):
+                run = Run.of(blank_pdf(1), HANDOFF, [length])
+                self.assertEqual(run.shares, [BUDGET])
+                self.assertEqual(run.report["pagesPerRung"], {"flate-rgb": 1})
+                self.assertLessEqual(run.size, 18 * MIB)
+
+    def test_a_page_of_budget_plus_one_byte_is_refused_by_the_named_422(self) -> None:
+        self.assertEqual(refused_by(lambda: Run.of(blank_pdf(1), HANDOFF, [BUDGET + 1])), REFUSED)
+
+    def test_the_edge_is_the_reserve_not_the_handoff_bound(self) -> None:
+        # Between the reserved budget and the full 18 MiB: over for the budget, under the handoff bound.
+        self.assertEqual(refused_by(lambda: Run.of(blank_pdf(1), HANDOFF, [BUDGET + 1_000_000])), REFUSED)
+
+    def test_the_edge_applies_to_the_running_total_of_several_pages(self) -> None:
+        first = 4 * MIB
+        self.assertEqual(Run.of(blank_pdf(2), HANDOFF, [first, BUDGET - first]).report["pagesPerRung"], {"flate-rgb": 2})
+        self.assertEqual(refused_by(lambda: Run.of(blank_pdf(2), HANDOFF, [first, BUDGET - first + 1])), REFUSED)
+
+    def test_off_nothing_is_offered_and_nothing_is_counted(self) -> None:
+        run = Run.of(blank_pdf(2), HANDOFF, [], enabled=False)
+        self.assertEqual((run.shares, run.report), ([], {}))
+
+
+class CarryForwardTest(unittest.TestCase):
+    def test_slack_a_small_page_leaves_goes_to_the_pages_after_it(self) -> None:
+        lengths = [1_000_000, 4_000_000, 500_000, 2_000]
+        run = Run.of(blank_pdf(4), HANDOFF, lengths)
+        left = BUDGET
+        expected = []
+        for index, length in enumerate(lengths):
+            expected.append(left // (4 - index))
+            left -= length
+        self.assertEqual(run.shares, expected)
+        self.assertGreater(run.shares[1], BUDGET // 4, "a fixed budget / pages split would not carry the slack forward")
+        self.assertGreater(run.shares[3], run.shares[2])
+
+    def test_an_overspend_shrinks_the_shares_after_it(self) -> None:
+        heavy = BUDGET // 4 + 2 * MIB
+        run = Run.of(blank_pdf(4), HANDOFF, [heavy, 1_000, 1_000, 1_000])
+        self.assertEqual(run.shares[0], BUDGET // 4)
+        self.assertEqual(run.shares[1], (BUDGET - heavy) // 3)
+        self.assertLess(run.shares[1], BUDGET // 4)
+
+    def test_the_last_page_is_offered_exactly_what_is_left(self) -> None:
+        run = Run.of(blank_pdf(3), HANDOFF, [3_000_000, 2_000_000, 1_000_000])
+        self.assertEqual(run.shares[2], BUDGET - 5_000_000)
+
+
+class PageRangeShareTest(unittest.TestCase):
+    def test_the_share_divides_over_the_pages_of_the_range_not_of_the_document(self) -> None:
+        pdf = blank_pdf(8)
+        for page_range, count in (((2, 5), 3), ((0, 1), 1), ((6, 20), 2)):  # the last range stops at the last page
+            with self.subTest(page_range=page_range):
+                run = Run.of(pdf, HANDOFF, [100_000] * count, page_range)
+                self.assertEqual(len(run.shares), count)
+                self.assertEqual(run.shares[0], BUDGET // count)
+                self.assertEqual(run.shares[-1], BUDGET - 100_000 * (count - 1))
+
+    def test_a_range_is_refused_at_the_same_edge(self) -> None:
+        pdf = blank_pdf(8)
+        self.assertEqual(Run.of(pdf, HANDOFF, [BUDGET - 200_000, 100_000, 100_000], (2, 5)).report["pagesPerRung"], {"flate-rgb": 3})
+        self.assertEqual(refused_by(lambda: Run.of(pdf, HANDOFF, [BUDGET - 200_000, 100_000, 100_001], (2, 5))), REFUSED)
+
+    def test_a_signed_range_request_with_the_switch_on_returns_its_pages_and_names_its_encodings(self) -> None:
+        pdf = noise_pdf(8)
+        with patch.object(app_module, "OUTPUT_BUDGET_ENABLED", True):
+            ranged = post(pdf, f"{secrets.token_hex(12)}_p2_6")
+        self.assertEqual(ranged.status_code, 200, ranged.text)
+        header = json.loads(ranged.headers["x-tavonel-cdr-raster-budget"])
+        self.assertEqual(sum(header["pagesPerRung"].values()), 4)
+        self.assertEqual(header["budgetBytes"], 18 * MIB)
+        self.assertEqual(len(page_images(ranged.content)), 4)
+        off = post(pdf, f"{secrets.token_hex(12)}_p2_6")
+        self.assertEqual(off.status_code, 200, off.text)
+        self.assertNotIn("x-tavonel-cdr-raster-budget", off.headers)
+
+
+class ResponseClampTest(unittest.TestCase):
+    """At the stage whose handoff bound is 45 MiB, the budget is still one Cloud Run response: 31 MiB."""
+
+    STAGE_1 = app_module.STAGE_LIMITS["1"]
+
+    def raster_of_size(self, size: int, *, enabled: bool) -> tuple[int, dict[str, object]]:
+        """A real rasterize_pages run whose saved file is made `size` bytes long (zero padded)."""
+        save = app_module._save_pdf
+
+        def save_padded(document: object, target: Path) -> None:
+            save(document, target)  # type: ignore[arg-type]
+            with target.open("r+b") as stream:
+                stream.truncate(size)
+
+        report: dict[str, object] = {}
+        with tempfile.TemporaryDirectory() as work, patch.object(app_module, "LIMITS", self.STAGE_1), \
+                patch.object(app_module, "OUTPUT_BUDGET_ENABLED", enabled), patch.object(app_module, "_save_pdf", save_padded):
+            source, target = Path(work) / "source.pdf", Path(work) / "sanitized.pdf"
+            source.write_bytes(blank_pdf(1))
+            return app_module.rasterize_pages(source, target, None, report)[0], report
+
+    def test_the_stage_one_handoff_bound_is_above_the_response_clamp(self) -> None:
+        self.assertEqual(self.STAGE_1.output_bytes, 45 * MIB)
+        with patch.object(app_module, "LIMITS", self.STAGE_1):
+            self.assertEqual(app_module.output_budget_bytes(), 31 * MIB)
+
+    def test_31_mib_is_accepted_and_31_mib_plus_one_is_refused_with_the_switch_on(self) -> None:
+        size, report = self.raster_of_size(31 * MIB, enabled=True)
+        self.assertEqual((size, report["budgetBytes"]), (31 * MIB, 31 * MIB))
+        self.assertEqual(refused_by(lambda: self.raster_of_size(31 * MIB + 1, enabled=True)), REFUSED)
+
+    def test_the_same_output_is_not_clamped_with_the_switch_off(self) -> None:
+        self.assertEqual(self.raster_of_size(31 * MIB + 1, enabled=False)[0], 31 * MIB + 1)
 
 
 if __name__ == "__main__":
