@@ -164,7 +164,8 @@ describe("with the worker switch on", () => {
     vi.stubEnv(RUN_WORKER_FLAG, "true");
     const { world, deps } = setup({ executor: false });
     const response = await handleRunAction(post({ action: "advance" }), RUN, deps);
-    expect([response.status, await response.json()]).toEqual([503, { code: "EXECUTOR_UNAVAILABLE" }]);
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ code: "EXECUTOR_UNAVAILABLE", run: { state: "running" } });
     expect(world.batches.size).toBe(0);
     expect(world.log).toEqual([]);
   });

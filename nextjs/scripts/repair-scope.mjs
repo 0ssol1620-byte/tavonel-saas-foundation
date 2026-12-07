@@ -3759,6 +3759,13 @@ export const AFFECTED_GROUPS = Object.freeze([
     { unitFiles: ['lib/large-intake/handlers.test.ts', 'lib/large-intake/pdf-probe.test.ts', 'lib/large-intake/pdf-probe-hostile.test.ts', 'lib/large-intake/pdf-probe-differential.test.ts', 'lib/large-intake/plan.test.ts', 'lib/large-intake/quote.test.ts',
       'lib/large-intake/run-state.test.ts', 'lib/large-intake/store-and-reader.test.ts', 'lib/large-intake/sql-files.test.ts', 'lib/large-intake/upload-limits.test.ts',
       'lib/route-classification.test.ts', 'lib/intake/split-plan.test.ts', 'lib/r2-presign.test.ts'] }),
+  // WO-LI-6 (large intake, durable corpus run): the batch worker, its HTTP side (pause, resume, advance, the progress block on the two LI-1 run routes),
+  // the progress copy and panel, behind TAVONEL_LARGE_INTAKE_RUN_WORKER (default OFF). Unit-only here: the migration's proof is its pgTAP file, run by the
+  // hosted DB rehearsal, and no browser spec is added (the panel is not mounted on a page yet). handlers.test.ts and run-state.test.ts hold LI-1's side of the
+  // same files; sql-files.test.ts lexes the new SQL; route-classification pins the note on the run route.
+  affectedGroup('large-intake-run', /^nextjs\/(?:lib\/large-intake\/(?:run-worker[a-z-]*|run-progress-copy|run-progress-panel)(?:\.test)?\.ts|components\/large-intake\/run-progress-panel\.(?:tsx|module\.css))$/,
+    { unitFiles: ['lib/large-intake/run-worker.test.ts', 'lib/large-intake/run-worker-handlers.test.ts', 'lib/large-intake/run-progress-panel.test.ts', 'lib/large-intake/handlers.test.ts',
+      'lib/large-intake/run-state.test.ts', 'lib/large-intake/sql-files.test.ts', 'lib/route-classification.test.ts'] }),
   // Ordinary Home landing: the thirty exact paths above select ten direct suites and one browser suite, which runs only in
   // projects 1440, 390, 360 and reduced-motion of the shared map.
   affectedGroup('home-landing', new RegExp(`^nextjs/(?:${HOME_AFFECTED_PATHS.map(path => path.replaceAll('.', '\\.')).join('|')})$`),

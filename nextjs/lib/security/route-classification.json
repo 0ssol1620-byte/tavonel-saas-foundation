@@ -245,7 +245,7 @@
         "POST"
       ],
       "credential": "bearer:api-key-or-supabase-jwt",
-      "note": "WO-LI-1, 404 unless TAVONEL_LARGE_INTAKE_PLAN_ENABLED is true. GET is the owner status view; POST approves, cancels or retries a run of the caller's own workspace, each keyed so a repeat is a no-op. A run of another workspace or another member is not found."
+      "note": "WO-LI-1, 404 unless TAVONEL_LARGE_INTAKE_PLAN_ENABLED is true. GET is the owner status view; POST approves, cancels or retries a run of the caller's own workspace, each keyed so a repeat is a no-op. A run of another workspace or another member is not found. WO-LI-6: with TAVONEL_LARGE_INTAKE_RUN_WORKER also true, GET gains a progress block and POST also pauses, resumes or advances one batch (its spend is reserved in the database inside the approved envelope first); with it off both are exactly as before."
     },
     "app/api/internal/billing/settle/route.ts": {
       "type": "C-webhook",
