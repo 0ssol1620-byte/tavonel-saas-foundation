@@ -19,7 +19,8 @@ The format is docs/world-package-v1.md; this is a second, stdlib-only reader of 
 nextjs/lib/world-package/validate.ts. It accepts only kind "local": a TAVONEL signature cannot be checked here (no trust
 store is bundled), so a package that claims one is refused rather than shown under a label it cannot back.
 
-Stdlib only, Python 3.12 or newer. Output is deterministic: no clock, no random value, sorted keys.
+Stdlib only, Python 3.12 or newer. Output is deterministic: no random value, sorted keys; the clock is read only to judge a signature's
+validity window. An error result (isError true) carries a code and a fixed short detail, never World data, so it carries no origin or trust label.
 """
 from __future__ import annotations
 
@@ -114,6 +115,9 @@ WINDOWS_FORBIDDEN = re.compile(r'[\\:*?"<>|]')
 SHORT_NAME = re.compile(r"~\d")
 DEVICE_STEM = re.compile(r"^(?:con|prn|aux|nul|clock\$|conin\$|conout\$|com[0-9]|lpt[0-9])$", re.IGNORECASE)
 CLOCK_SKEW_SECONDS = 5 * 60
+# A page cursor is `<12 hex>.<key>` and must stay inside CURSOR (256 characters), so the keys it carries are bounded where a package is read.
+CHUNK_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
+DOCUMENT_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$")
 
 # Every refusal this module can make, by name. tests/test_serve.py proves each one is reachable and nothing else is emitted.
 PACKAGE_CODES = (
@@ -131,13 +135,27 @@ PACKAGE_CODES = (
     "EVIDENCE_INDEX_MISMATCH", "PACKAGE_FILE_MISSING", "CONTENT_INVALID",
 )
 SERVE_CODES = ("SERVE_WRITE_TOOL_REFUSED",)
-TOOL_CODES = ("INPUT_INVALID", "NOT_FOUND", "TOOL_NOT_FOUND", "RESULT_OVER_BUDGET")
+TOOL_CODES = ("INPUT_INVALID", "NOT_FOUND", "TOOL_NOT_FOUND", "RESULT_OVER_BUDGET", "CURSOR_FOREIGN", "STRING_INVALID", "INTERNAL_ERROR")
+
+
+_SURROGATE = re.compile("[\ud800-\udfff]")
+
+
+def _safe(text: str) -> str:
+    """A string that can always be written as UTF-8: a lone surrogate becomes the visible escape `\\udXXX`, the same way every time."""
+    return text.encode("utf-8", "backslashreplace").decode("utf-8")
+
+
+def _size(value: Any) -> int:
+    """Bytes of the compact JSON text of a value; a lone surrogate is counted (3 bytes) instead of crashing the count."""
+    return len(_dump(value).encode("utf-8", "surrogatepass"))
 
 
 class ServeError(Exception):
     """A refusal with a stable code. The message never carries a file-system path or document text."""
 
     def __init__(self, code: str, detail: str = "") -> None:
+        detail = _safe(detail)
         super().__init__(f"{code}: {detail}" if detail else code)
         self.code = code
         self.detail = detail
@@ -436,8 +454,30 @@ def _reject_constant(name: str) -> Any:
     raise ValueError(name)
 
 
+class SurrogateError(ValueError):
+    """A string that holds a lone UTF-16 surrogate: it cannot be written as UTF-8, so it is refused where it enters."""
+
+
+def _has_surrogate(value: Any) -> bool:
+    stack = [value]
+    while stack:
+        item = stack.pop()
+        if isinstance(item, str):
+            if _SURROGATE.search(item):
+                return True
+        elif isinstance(item, dict):
+            stack.extend(item.keys())
+            stack.extend(item.values())
+        elif isinstance(item, list):
+            stack.extend(item)
+    return False
+
+
 def parse_json(text: str) -> Any:
-    return json.loads(text, object_pairs_hook=_object_pairs, parse_constant=_reject_constant)
+    value = json.loads(text, object_pairs_hook=_object_pairs, parse_constant=_reject_constant)
+    if _has_surrogate(value):
+        raise SurrogateError("lone surrogate")
+    return value
 
 
 def canonical_text(value: Any) -> str:
@@ -464,7 +504,7 @@ def read_canonical(data: bytes, path: str) -> Any:
 
 def _instant(value: Any) -> int | None:
     """Seconds since the epoch of a canonical `YYYY-MM-DDTHH:mm:ss.sssZ`, or None."""
-    if not isinstance(value, str) or not INSTANT.match(value):
+    if not isinstance(value, str) or not INSTANT.fullmatch(value):
         return None
     try:
         return calendar.timegm(time.strptime(value[:19], "%Y-%m-%dT%H:%M:%S"))
@@ -864,7 +904,7 @@ def check_content(files: dict[str, bytes]) -> Content:
     for chunk in chunks:
         label = chunk.get("chunkId")
         box, page = chunk.get("bbox1000"), chunk.get("pageNumber1")
-        if not isinstance(label, str) or label == "" or label in seen_chunks or not isinstance(chunk.get("text"), str):
+        if not isinstance(label, str) or not CHUNK_ID.fullmatch(label) or label in seen_chunks or not isinstance(chunk.get("text"), str):
             bad("rag/chunks.jsonl: chunk id or text")
             continue
         seen_chunks.add(label)
@@ -882,8 +922,9 @@ def check_content(files: dict[str, bytes]) -> Content:
             chunk["claimIds"] = []
         if chunk.get("entityIds") is None:
             chunk["entityIds"] = []
-    names = [item for item in sources if isinstance(item.get("documentId"), str) and isinstance(item.get("name"), str)]
-    if len(names) != len(sources):
+    names = [item for item in sources if isinstance(item.get("documentId"), str) and DOCUMENT_ID.fullmatch(item["documentId"])
+             and isinstance(item.get("name"), str)]
+    if len(names) != len(sources) or len({item["documentId"] for item in names}) != len(names):
         bad("source/collection-files.json: row")
     return sources, nodes, edges, chunks, binding, failures
 
@@ -972,7 +1013,7 @@ def load_world(location: str, *, now: int, require_signature: bool = False, pinn
     summary = {"kind": "local", "worldId": manifest["worldId"], "collectionId": manifest["collectionId"], "entries": len(files),
                "uncompressedBytes": total, **signer, "origin": ORIGIN, "trust": TRUST, "tavonelSigned": False,
                "contentChecked": "partial"}
-    return World(manifest["collectionId"], manifest, summary, tuple(sources), tuple(sorted(nodes, key=lambda n: n["id"])),
+    return World(manifest["collectionId"], manifest, summary, tuple(sorted(sources, key=lambda s: s["documentId"])), tuple(sorted(nodes, key=lambda n: n["id"])),
                  tuple(sorted(edges, key=lambda e: e["id"])),
                  tuple(sorted(chunks, key=lambda c: (c["evidenceId"], c["chunkId"]))),
                  tuple(entry for entry in binding if isinstance(entry, dict)), counts)
@@ -1018,19 +1059,30 @@ def _envelope(world: World, body: dict[str, Any]) -> dict[str, Any]:
     return {"origin": ORIGIN, "trust": TRUST, "worldId": world.manifest["worldId"], **body}
 
 
+def _cursor_tag(world: World, tool: str) -> str:
+    """Binds a cursor to the tool that issued it and to this World's description, so it cannot be replayed against another."""
+    return sha256_of(f"{tool}\n{_dump(world.manifest)}".encode("utf-8"))[7:19]
+
+
 def _paged(rows: list[Any], key: Callable[[Any], str], limit: int | None, cursor: str | None, render: Callable[[Any], Any],
-           collection: str, world: World, extra: dict[str, Any] | None = None) -> dict[str, Any]:
-    """One keyset page, shrunk until the result fits one tool result. Nothing is cut silently: `nextCursor` says where it resumes."""
+           collection: str, world: World, tool: str, extra: dict[str, Any] | None = None) -> dict[str, Any]:
+    """One keyset page, shrunk until the result fits one tool result. Nothing is cut silently: `nextCursor` says where it resumes.
+    The last page has no `nextCursor`; a cursor issued by another tool or for another World is refused as CURSOR_FOREIGN."""
+    tag = _cursor_tag(world, tool)
+    if cursor is not None:
+        head, _, cursor = cursor.partition(".")
+        if head != tag or cursor == "":
+            raise ServeError("CURSOR_FOREIGN", "this cursor was not issued by this tool for this World")
     keys = [key(row) for row in rows]
     start = bisect_right(keys, cursor) if cursor is not None else 0
     size = PAGE_DEFAULT if limit is None else limit
     while True:
         window = rows[start:start + size]
         more = start + size < len(rows)
-        body = {collection: [render(row) for row in window], "nextCursor": key(window[-1]) if window and more else None,
+        body = {collection: [render(row) for row in window], "nextCursor": f"{tag}.{key(window[-1])}" if window and more else None,
                 "total": len(rows), **(extra or {})}
         result = _envelope(world, body)
-        if len(_dump(result).encode("utf-8")) <= RESULT_BUDGET_BYTES:
+        if _size(result) <= RESULT_BUDGET_BYTES:
             return result
         if size <= 1:
             raise ServeError("RESULT_OVER_BUDGET", "one item alone is larger than a single tool result may be")
@@ -1048,17 +1100,17 @@ def _require_world(world: World, args: dict[str, Any]) -> None:
 
 def _t_list_sources(world: World, args: dict[str, Any]) -> dict[str, Any]:
     versions = {entry.get("documentId"): entry for entry in world.binding}
-    return _paged(list(world.sources), lambda row: row["documentId"], None, None,
+    return _paged(list(world.sources), lambda row: row["documentId"], args.get("limit"), args.get("cursor"),
                   lambda row: {"documentId": row["documentId"], "name": row["name"],
                                "versionKey": versions.get(row["documentId"], {}).get("versionKey"),
-                               "inputSha256": versions.get(row["documentId"], {}).get("inputSha256")}, "documents", world)
+                               "inputSha256": versions.get(row["documentId"], {}).get("inputSha256")}, "documents", world, "list_sources")
 
 
 def _t_list_worlds(world: World, args: dict[str, Any]) -> dict[str, Any]:
     return _paged([world], lambda row: row.collection_id, args.get("limit"), args.get("cursor"),
                   lambda row: {"collectionId": row.collection_id, "worldId": row.manifest["worldId"], "title": row.manifest["title"],
                                "manifestDigest": row.manifest["manifestDigest"], "lifecycle": row.manifest["lifecycle"]["state"]},
-                  "collections", world)
+                  "collections", world, "list_worlds")
 
 
 def _t_get_world(world: World, args: dict[str, Any]) -> dict[str, Any]:
@@ -1089,7 +1141,7 @@ def _fit(world: World, body: dict[str, Any], key: str) -> dict[str, Any]:
     rows = list(body[key])
     while True:
         result = _envelope(world, {**body, key: rows, "omitted": len(body[key]) - len(rows)})
-        if len(_dump(result).encode("utf-8")) <= RESULT_BUDGET_BYTES:
+        if _size(result) <= RESULT_BUDGET_BYTES:
             return result
         if len(rows) <= 1:
             raise ServeError("RESULT_OVER_BUDGET", "one passage alone is larger than a single tool result may be")
@@ -1117,7 +1169,7 @@ def _t_get_object(world: World, args: dict[str, Any]) -> dict[str, Any]:
         rows = [row for row in rows if row["id"] == args["objectId"]]
         if not rows:
             raise ServeError("NOT_FOUND", "no such object in this World")
-    return _paged(rows, lambda row: row["id"], args.get("limit"), args.get("cursor"), lambda row: row, "objects", world)
+    return _paged(rows, lambda row: row["id"], args.get("limit"), args.get("cursor"), lambda row: row, "objects", world, "get_object")
 
 
 def _t_get_relation(world: World, args: dict[str, Any]) -> dict[str, Any]:
@@ -1127,7 +1179,7 @@ def _t_get_relation(world: World, args: dict[str, Any]) -> dict[str, Any]:
         rows = [row for row in rows if row["id"] == args["relationId"]]
         if not rows:
             raise ServeError("NOT_FOUND", "no such relation in this World")
-    return _paged(rows, lambda row: row["id"], args.get("limit"), args.get("cursor"), lambda row: row, "relations", world)
+    return _paged(rows, lambda row: row["id"], args.get("limit"), args.get("cursor"), lambda row: row, "relations", world, "get_relation")
 
 
 def _t_get_evidence(world: World, args: dict[str, Any]) -> dict[str, Any]:
@@ -1138,7 +1190,7 @@ def _t_get_evidence(world: World, args: dict[str, Any]) -> dict[str, Any]:
         if not rows:
             raise ServeError("NOT_FOUND", "no such evidence in this World")
     return _paged(rows, lambda row: f"{row['evidenceId']}:{row['chunkId']}", args.get("limit"), args.get("cursor"), _passage, "evidence",
-                  world, {"untrusted_content": True, "coordinates": "bbox1000-page1"})
+                  world, "get_evidence", {"untrusted_content": True, "coordinates": "bbox1000-page1"})
 
 
 def _t_search(world: World, args: dict[str, Any]) -> dict[str, Any]:
@@ -1155,7 +1207,7 @@ def _t_fetch(world: World, args: dict[str, Any]) -> dict[str, Any]:
     rows = [chunk for chunk in world.chunks if chunk["evidenceId"] == args["id"]]
     if not rows:
         raise ServeError("NOT_FOUND", "no such evidence in this World")
-    return _fit(world, {
+    result = _fit(world, {
         "id": args["id"], "title": f"{world.manifest['title']}, page {rows[0]['pageNumber1']}",
         "url": f"tavonel-local://{world.collection_id}/evidence/{args['id']}", "passages": [_passage(chunk) for chunk in rows],
         "metadata": {"world_id": world.collection_id, "manifest_digest": world.manifest["manifestDigest"],
@@ -1163,6 +1215,9 @@ def _t_fetch(world: World, args: dict[str, Any]) -> dict[str, Any]:
                      "bboxes": [chunk["bbox1000"] for chunk in rows], "evidence_ids": [args["id"]], "known_at": world.manifest["asOf"],
                      "untrusted_content": True},
     }, "passages")
+    if result["omitted"]:  # the passages that did not fit are not lost: get_evidence pages through them
+        result["remainder"] = {"tool": "get_evidence", "evidenceId": args["id"]}
+    return result
 
 
 _COLLECTION = {"type": "string", "pattern": COLLECTION_ID.pattern, "description": "The collection id from list_worlds."}
@@ -1188,7 +1243,8 @@ class Tool:
 
 
 TOOLS: tuple[Tool, ...] = (
-    Tool("list_sources", "List sources", "Lists the documents the local World was built from. Read-only.", {}, (), _t_list_sources),
+    Tool("list_sources", "List sources", "Lists the documents the local World was built from, a page at a time. Read-only.",
+         {"limit": _LIMIT, "cursor": _CURSOR}, (), _t_list_sources),
     Tool("list_worlds", "List Worlds", "Lists the World this server holds, with its collection id. Read-only.",
          {"limit": _LIMIT, "cursor": _CURSOR}, (), _t_list_worlds),
     Tool("get_world", "Get the World", "Reads the World's summary: counts, builder, signature facts and limits. Read-only.",
@@ -1252,11 +1308,9 @@ def validate_input(tool: Tool, value: Any) -> dict[str, Any]:
         if type(value["limit"]) is not int or not 1 <= value["limit"] <= maximum:
             raise ServeError("INPUT_INVALID", f"limit must be an integer from 1 to {maximum}")
     if "cursor" in value:
-        if not isinstance(value["cursor"], str) or not CURSOR.match(value["cursor"]):
+        if not isinstance(value["cursor"], str) or not CURSOR.fullmatch(value["cursor"]):
             raise ServeError("INPUT_INVALID", "cursor is not a page cursor")
-        if "limit" not in value:
-            raise ServeError("INPUT_INVALID", "cursor requires limit")
-    for key in ("objectId", "relationId", "evidenceId"):
+    for key in ("objectId", "relationId"):  # one evidence id can hold many passages, so it alone may be paged
         if key in value and ("limit" in value or "cursor" in value):
             raise ServeError("INPUT_INVALID", f"{key} cannot be combined with limit or cursor")
     return value
@@ -1300,6 +1354,8 @@ def handle(world: World, message: Any) -> dict[str, Any] | None:
                 raise ServeError("TOOL_NOT_FOUND", params["name"][:60])
             result = tool.run(world, validate_input(tool, params.get("arguments")))
             text = _dump(result)
+            if _SURROGATE.search(text):
+                raise ServeError("STRING_INVALID", "a result string holds a lone UTF-16 surrogate")
             if len(text.encode("utf-8")) > RESULT_BUDGET_BYTES:
                 raise ServeError("RESULT_OVER_BUDGET", "the result is larger than a single tool result may be")
             return reply({"content": [{"type": "text", "text": text}], "isError": False})
@@ -1309,7 +1365,8 @@ def handle(world: World, message: Any) -> dict[str, Any] | None:
 
 
 def _write_line(stream: Any, value: dict[str, Any]) -> None:
-    stream.write((json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8"))
+    # backslashreplace: a lone surrogate that got this far is written as a visible escape, never as an encode error that ends the process
+    stream.write((json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8", "backslashreplace"))
     stream.flush()
 
 
@@ -1330,10 +1387,18 @@ def serve(world: World, stdin: Any, stdout: Any) -> None:
             continue
         try:
             message = parse_json(line.decode("utf-8"))
+        except SurrogateError:
+            _write_line(stdout, {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error", "data": {"code": "STRING_INVALID"}}})
+            continue
         except (UnicodeDecodeError, ValueError, RecursionError):
             _write_line(stdout, {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}})
             continue
-        response = handle(world, message)
+        try:
+            response = handle(world, message)
+        except Exception:  # one bad request is answered and the session goes on; the message never carries request or document text
+            mid = message.get("id") if isinstance(message, dict) else None
+            response = {"jsonrpc": "2.0", "id": mid if isinstance(mid, (str, int)) and not isinstance(mid, bool) else None,
+                        "error": {"code": -32603, "message": "Internal error", "data": {"code": "INTERNAL_ERROR"}}}
         if response is not None:
             _write_line(stdout, response)
 
@@ -1347,7 +1412,7 @@ def main(argv: list[str] | None = None, *, now: int | None = None) -> int:
     parser = argparse.ArgumentParser(prog="serve.py", description="Read-only stdio MCP server over one local World Package v1.")
     parser.add_argument("--package", help="a World Package folder or .zip")
     parser.add_argument("--require-signature", action="store_true", help="refuse an unsigned package")
-    parser.add_argument("--pin-device-fingerprint", action="append", default=[], metavar="sha256:HEX", help="a device key you trust")
+    parser.add_argument("--pin-device-fingerprint", action="append", default=[], metavar="sha256:HEX", help="report whether the package was signed by this device key (a package signed by another key is still served, as not pinned)")
     parser.add_argument("--check", action="store_true", help="verify the package, print the verdict as JSON, serve nothing")
     parser.add_argument("--version", action="store_true")
     options = parser.parse_args(argv)

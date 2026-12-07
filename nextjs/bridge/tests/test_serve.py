@@ -714,7 +714,9 @@ class ToolTests(Temp):
             if cursor is None:
                 break
         self.assertEqual(seen, [(EV1, "chunk-1"), (EV2, "chunk-2"), (EV3, "chunk-3")])
-        self.assertEqual(self.ok("get_evidence", {"collectionId": COLLECTION, "limit": 10, "cursor": f"{EV1}:zzz"})["evidence"][0]["evidenceId"], EV2)
+        first = self.ok("get_evidence", {"collectionId": COLLECTION, "limit": 1})
+        self.assertEqual(self.ok("get_evidence", {"collectionId": COLLECTION, "limit": 10, "cursor": first["nextCursor"]})["evidence"][0]["evidenceId"], EV2)
+        self.assertEqual(self.ok("get_evidence", {"collectionId": COLLECTION, "cursor": first["nextCursor"]})["evidence"][0]["evidenceId"], EV2)
         nodes = self.ok("get_object", {"collectionId": COLLECTION, "limit": 3})
         self.assertEqual((len(nodes["objects"]), nodes["total"], nodes["nextCursor"] is not None), (3, 8, True))
 
@@ -788,9 +790,12 @@ class ToolTests(Temp):
             ("get_world", {"collectionId": c, "extra": 1}, "INPUT_INVALID"), ("get_world", {"collectionId": 7}, "INPUT_INVALID"),
             ("get_evidence", {"collectionId": c, "limit": 0}, "INPUT_INVALID"), ("get_evidence", {"collectionId": c, "limit": True}, "INPUT_INVALID"),
             ("get_evidence", {"collectionId": c, "limit": 51}, "INPUT_INVALID"), ("get_evidence", {"collectionId": c, "limit": "5"}, "INPUT_INVALID"),
-            ("get_evidence", {"collectionId": c, "cursor": "abc"}, "INPUT_INVALID"),
+            ("get_evidence", {"collectionId": c, "cursor": "abc"}, "CURSOR_FOREIGN"),
+            ("get_evidence", {"collectionId": c, "limit": 1, "cursor": f"{EV1}:zzz"}, "CURSOR_FOREIGN"),
+            ("list_sources", {"limit": 1, "cursor": "x" * 300}, "INPUT_INVALID"), ("list_sources", {"limit": 51}, "INPUT_INVALID"),
             ("get_evidence", {"collectionId": c, "limit": 1, "cursor": "../etc"}, "INPUT_INVALID"),
-            ("get_evidence", {"collectionId": c, "evidenceId": EV1, "limit": 1}, "INPUT_INVALID"),
+            ("get_object", {"collectionId": c, "objectId": "entity-" + "0" * 32, "limit": 1}, "INPUT_INVALID"),
+            ("get_relation", {"collectionId": c, "relationId": "relation-" + "0" * 32, "cursor": "abc"}, "INPUT_INVALID"),
             ("get_evidence", {"collectionId": c, "evidenceId": "not-a-stable-id"}, "INPUT_INVALID"),
             ("get_object", {"collectionId": c, "objectId": 3}, "INPUT_INVALID"),
             ("search_world", {"collectionId": c, "query": "ab"}, "INPUT_INVALID"),
@@ -1022,6 +1027,283 @@ class ProcessTests(Temp):
         self.assertEqual(self.run_serve("--package", str(FIXTURE), "--check", "--pin-device-fingerprint", DEVICE_FINGERPRINT).returncode, 0)
         refused = self.run_serve("--package", self.dir_of(build()), "--require-signature", "--check")
         self.assertEqual((refused.returncode, json.loads(refused.stdout)["errors"][0]["code"]), (2, "SIGNATURE_MISSING"))
+
+
+def source_rows(count, name="doc"):
+    """`count` document rows in a deliberately scrambled file order."""
+    ids = [f"document-{index:032x}" for index in range(count)]
+    return [{"documentId": ids[(index * 7) % count], "name": f"{name}-{index}.txt"} for index in range(count)]  # 7 is coprime to 31
+
+
+def with_sources(rows):
+    def apply(files):
+        files["source/collection-files.json"] = canonical(rows)
+    return apply
+
+
+class PagingTests(Temp):
+    """Review r1, blocker 1: every list-shaped tool can be walked to its end, and a cursor means one tool of one World."""
+    maxDiff = None
+    rpc, call, ok, refused = ToolTests.rpc, ToolTests.call, ToolTests.ok, ToolTests.refused
+
+    def setUp(self):
+        super().setUp()
+        self.world = serve.load_world(str(FIXTURE), now=NOW)
+
+    def world_of(self, mutate, name="w", **kwargs):
+        return serve.load_world(self.dir_of(build(mutate, **kwargs), name), now=NOW)
+
+    def walk(self, name, arguments, world, key, step=None):
+        rows, cursor, pages = [], None, 0
+        while True:
+            page = self.ok(name, {**arguments, **({"cursor": cursor} if cursor else {}), **({"limit": step} if step else {})}, world)
+            self.assertLessEqual(len(json.dumps(page, ensure_ascii=False).encode()), serve.RESULT_BUDGET_BYTES)
+            rows += page[key]
+            pages += 1
+            cursor = page["nextCursor"]
+            if cursor is None:
+                return rows, pages
+            self.assertLess(pages, 200)
+
+    def test_list_sources_pages_through_every_document_in_a_fixed_order(self):
+        rows = source_rows(31)
+        self.assertEqual(len(rows), 31)
+        world = self.world_of(with_sources(rows))
+        wanted = sorted(row["documentId"] for row in rows)
+        first = self.ok("list_sources", {}, world)
+        self.assertEqual((len(first["documents"]), first["total"]), (20, 31))
+        self.assertIsNotNone(first["nextCursor"])
+        rest = self.ok("list_sources", {"cursor": first["nextCursor"]}, world)
+        self.assertEqual(len(rest["documents"]), 11)
+        self.assertIsNone(rest["nextCursor"])
+        self.assertEqual([row["documentId"] for row in first["documents"] + rest["documents"]], wanted)
+        for step in (1, 5, 50):
+            walked, _ = self.walk("list_sources", {}, world, "documents", step)
+            self.assertEqual([row["documentId"] for row in walked], wanted, step)
+
+    def test_list_sources_pages_shrink_to_the_result_budget_and_still_reach_the_end(self):
+        rows = [{**row, "name": row["name"] + "x" * 1500} for row in source_rows(31)]
+        world = self.world_of(with_sources(rows), "wide")
+        walked, pages = self.walk("list_sources", {}, world, "documents")
+        self.assertEqual(len(walked), 31)
+        self.assertGreater(pages, 2)
+        self.assertEqual(len({row["documentId"] for row in walked}), 31)
+
+    def test_a_cursor_belongs_to_one_tool_of_one_world(self):
+        world = self.world
+        objects = self.ok("get_object", {"collectionId": COLLECTION, "limit": 1}, world)["nextCursor"]
+        relations = self.ok("get_relation", {"collectionId": COLLECTION, "limit": 1}, world)["nextCursor"]
+        evidence = self.ok("get_evidence", {"collectionId": COLLECTION, "limit": 1}, world)["nextCursor"]
+        self.assertEqual(len({objects, relations, evidence}), 3)
+        for tool, foreign in (("get_relation", objects), ("get_object", relations), ("get_evidence", objects), ("get_object", evidence)):
+            self.refused(tool, {"collectionId": COLLECTION, "limit": 1, "cursor": foreign}, "CURSOR_FOREIGN")
+        self.refused("list_sources", {"limit": 1, "cursor": objects}, "CURSOR_FOREIGN")
+        self.refused("list_worlds", {"limit": 1, "cursor": objects}, "CURSOR_FOREIGN")
+        self.refused("get_object", {"collectionId": COLLECTION, "limit": 1, "cursor": objects.partition(".")[2]}, "CURSOR_FOREIGN")
+        self.refused("get_object", {"collectionId": COLLECTION, "limit": 1, "cursor": objects.partition(".")[0] + "."}, "CURSOR_FOREIGN")
+        # The same tool, another package: the description differs, so the cursor does not carry over.
+        other = self.world_of(lambda files: None, "other", mutate_world=lambda manifest: manifest.update(title="A different World"))
+        mine = self.ok("get_object", {"collectionId": COLLECTION, "limit": 1}, world)["nextCursor"]
+        self.assertTrue(self.ok("get_object", {"collectionId": COLLECTION, "limit": 1, "cursor": mine}, world)["objects"])
+        self.refused_in(other, "get_object", {"collectionId": COLLECTION, "limit": 1, "cursor": mine}, "CURSOR_FOREIGN")
+
+    def refused_in(self, world, name, arguments, code):
+        failed, value = self.call(name, arguments, world)
+        self.assertTrue(failed, value)
+        self.assertTrue(str(value).startswith(code), value)
+
+    def test_one_evidence_id_with_many_passages_can_be_paged(self):
+        def one_evidence(files):
+            rows = [json.loads(line) for line in files["rag/chunks.jsonl"].decode().splitlines() if line.strip()]
+            for row in rows:
+                row["evidenceId"] = EV1
+            files["rag/chunks.jsonl"] = ("\n".join(json.dumps(row, ensure_ascii=False) for row in rows) + "\n").encode()
+        world = self.world_of(one_evidence, "one")
+        walked, pages = self.walk("get_evidence", {"collectionId": COLLECTION, "evidenceId": EV1}, world, "evidence", 1)
+        self.assertEqual(([row["chunkId"] for row in walked], pages), (["chunk-1", "chunk-2", "chunk-3"], 3))
+        self.refused_in(world, "get_object", {"collectionId": COLLECTION, "objectId": "entity-" + "0" * 32, "cursor": "abc"}, "INPUT_INVALID")
+
+    def test_fetch_points_at_the_rest_when_passages_do_not_fit(self):
+        def big_one(files):
+            rows = [json.loads(line) for line in files["rag/chunks.jsonl"].decode().splitlines() if line.strip()]
+            for row in rows:
+                row["evidenceId"], row["text"] = EV1, "word " * 3000
+            files["rag/chunks.jsonl"] = ("\n".join(json.dumps(row) for row in rows) + "\n").encode()
+        world = self.world_of(big_one, "big")
+        fetched = self.ok("fetch", {"id": EV1}, world)
+        self.assertGreater(fetched["omitted"], 0)
+        self.assertEqual(fetched["remainder"], {"tool": "get_evidence", "evidenceId": EV1})
+        self.assertNotIn("remainder", self.ok("fetch", {"id": EV1}))
+
+    def test_a_cursor_with_a_trailing_newline_is_not_a_cursor(self):
+        cursor = self.ok("get_object", {"collectionId": COLLECTION, "limit": 1})["nextCursor"]
+        self.refused("get_object", {"collectionId": COLLECTION, "limit": 1, "cursor": cursor + "\n"}, "INPUT_INVALID")
+
+    def test_ids_that_could_not_be_a_cursor_are_refused_when_the_package_is_read(self):
+        def chunk_id(value):
+            def apply(files):
+                rows = [json.loads(line) for line in files["rag/chunks.jsonl"].decode().splitlines() if line.strip()]
+                rows[0]["chunkId"] = value
+                files["rag/chunks.jsonl"] = ("\n".join(json.dumps(row, ensure_ascii=False) for row in rows) + "\n").encode()
+            return apply
+        for index, bad in enumerate(("has space", "a/b", "x" * 101, "-lead", "")):
+            self.assertIn("CONTENT_INVALID", codes_of(self.dir_of(build(chunk_id(bad)), f"c{index}")), bad)
+        row = {"documentId": "document-" + "d1" * 16, "name": "same.txt"}
+        for index, rows in enumerate(([row, dict(row)], [{**row, "documentId": "a/b"}], [{**row, "documentId": "x" * 121}])):
+            self.assertIn("CONTENT_INVALID", codes_of(self.dir_of(build(with_sources(rows)), f"s{index}")), rows)
+
+
+class StringSafetyTests(Temp):
+    """Review r1, blocker 2: a lone UTF-16 surrogate cannot be written as UTF-8, so it is refused where it enters, and one bad request
+    never ends the session."""
+    maxDiff = None
+    rpc, call, ok = ToolTests.rpc, ToolTests.call, ToolTests.ok
+
+    def setUp(self):
+        super().setUp()
+        self.world = serve.load_world(str(FIXTURE), now=NOW)
+
+    def session(self, raw, world=None):
+        out = io.BytesIO()
+        serve.serve(world or self.world, io.BytesIO(raw), out)
+        return [json.loads(line) for line in out.getvalue().decode("utf-8").splitlines()]
+
+    def test_a_package_string_with_a_lone_surrogate_is_refused_wherever_it_sits(self):
+        def chunks(mutate):
+            def apply(files):
+                rows = [json.loads(line) for line in files["rag/chunks.jsonl"].decode().splitlines() if line.strip()]
+                mutate(rows)
+                files["rag/chunks.jsonl"] = ("\n".join(json.dumps(row) for row in rows) + "\n").encode()  # ASCII-escaped on purpose
+            return apply
+        def sources(mutate):
+            def apply(files):
+                rows = json.loads(files["source/collection-files.json"])
+                mutate(rows)
+                files["source/collection-files.json"] = json.dumps(rows).encode()
+            return apply
+        cases = {
+            "chunk text": chunks(lambda rows: rows[0].update(text="before \ud800 after")),
+            "in a list": chunks(lambda rows: rows[0].update(entityIds=["\udfff"])),
+            "source name": sources(lambda rows: rows[0].update(name="\udc00")),
+            "an object key": sources(lambda rows: rows[0].update({"\ud800": 1})),
+        }
+        for index, (label, mutate) in enumerate(cases.items()):
+            with self.subTest(label):
+                self.assertIn("FILE_NOT_PARSEABLE", codes_of(self.dir_of(build(mutate), f"p{index}")), label)
+        pair = chunks(lambda rows: rows[0].update(text="a valid pair \ud83d\ude00 is fine"))
+        self.assertEqual(codes_of(self.dir_of(build(pair), "pair")), set())
+
+    def test_a_request_with_a_lone_surrogate_is_answered_and_the_next_request_still_works(self):
+        raw = (b'{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"\\ud800"}}\n'
+               b'{"jsonrpc":"2.0","id":"\\udfff","method":"ping"}\n'
+               b'{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_world","arguments":{"\\ud800":1}}}\n'
+               b'{"jsonrpc":"2.0","id":3,"method":"ping"}\n'
+               b'{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"\\ud83d\\ude00"}}\n')
+        replies = self.session(raw)
+        self.assertEqual([reply["id"] for reply in replies], [None, None, None, 3, 4])
+        for reply in replies[:3]:
+            self.assertEqual((reply["error"]["code"], reply["error"]["data"]), (-32700, {"code": "STRING_INVALID"}))
+        self.assertEqual(replies[3]["result"], {})
+        self.assertTrue(replies[4]["result"]["content"][0]["text"].startswith("TOOL_NOT_FOUND"))
+
+    def test_an_echoed_string_is_always_writable(self):
+        message = {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "bad\ud800name", "arguments": {}}}
+        reply = serve.handle(self.world, message)
+        text = reply["result"]["content"][0]["text"]
+        self.assertEqual(text, "TOOL_NOT_FOUND: bad\\ud800name")
+        json.dumps(reply, ensure_ascii=False).encode("utf-8")
+        self.assertEqual(str(serve.ServeError("INPUT_INVALID", "k\udfff")), "INPUT_INVALID: k\\udfff")
+        reply = serve.handle(self.world, {**message, "params": {"name": "get_world", "arguments": {"extra\ud800": 1}}})
+        json.dumps(reply, ensure_ascii=False).encode("utf-8")
+        self.assertIn("extra\\ud800", reply["result"]["content"][0]["text"])
+
+    def test_a_result_that_would_hold_a_lone_surrogate_is_refused_not_a_crash(self):
+        poisoned = serve.World(**{**self.world.__dict__, "chunks": tuple({**chunk, "text": chunk["text"] + " \ud800"} for chunk in self.world.chunks)})
+        for name, arguments in (("search_world", {"collectionId": COLLECTION, "query": "refunds within days"}), ("search", {"query": "refunds"}),
+                                ("ask_world", {"collectionId": COLLECTION, "question": "refunds accepted within 30 days"}),
+                                ("get_evidence", {"collectionId": COLLECTION}), ("fetch", {"id": EV1})):
+            with self.subTest(name):
+                reply = serve.handle(poisoned, {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}})
+                self.assertTrue(reply["result"]["isError"])
+                self.assertEqual(reply["result"]["content"][0]["text"], "STRING_INVALID: a result string holds a lone UTF-16 surrogate")
+        replies = self.session(b'{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"search","arguments":{"query":"refunds"}}}\n'
+                               b'{"jsonrpc":"2.0","id":2,"method":"ping"}\n', poisoned)
+        self.assertEqual([reply["id"] for reply in replies], [1, 2])
+
+    def test_a_line_is_written_as_utf_8_even_if_a_surrogate_reaches_it(self):
+        out = io.BytesIO()
+        serve._write_line(out, {"jsonrpc": "2.0", "id": 1, "result": {"x": "a\ud800b", "y": "한국어"}})
+        self.assertEqual(out.getvalue(), '{"id":1,"jsonrpc":"2.0","result":{"x":"a\\ud800b","y":"한국어"}}\n'.encode("utf-8"))
+
+    def test_any_exception_in_one_request_is_answered_and_the_session_goes_on(self):
+        real = serve.handle
+
+        def flaky(world, message):
+            if isinstance(message, dict) and message.get("id") in (1, "two"):
+                raise KeyError("document text that must not be echoed")
+            if isinstance(message, list):
+                raise RuntimeError("boom")
+            return real(world, message)
+
+        with mock.patch.object(serve, "handle", flaky):
+            replies = self.session(b'{"jsonrpc":"2.0","id":1,"method":"ping"}\n{"jsonrpc":"2.0","id":"two","method":"ping"}\n[1]\n'
+                                   b'{"jsonrpc":"2.0","id":3,"method":"ping"}\n')
+        self.assertEqual([reply["id"] for reply in replies], [1, "two", None, 3])
+        for reply in replies[:3]:
+            self.assertEqual(reply["error"], {"code": -32603, "message": "Internal error", "data": {"code": "INTERNAL_ERROR"}})
+        self.assertEqual(replies[3]["result"], {})
+        self.assertNotIn("document text", json.dumps(replies))
+
+    def test_a_tool_that_raises_does_not_end_the_process(self):
+        with mock.patch.dict(serve.TOOL_BY_NAME, {"get_world": serve.Tool("get_world", "t", "d", {}, (), mock.Mock(side_effect=ZeroDivisionError("x")))}):
+            replies = self.session(b'{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_world","arguments":{}}}\n'
+                                   b'{"jsonrpc":"2.0","id":2,"method":"ping"}\n')
+        self.assertEqual((replies[0]["error"]["code"], replies[1]["result"]), (-32603, {}))
+
+    def test_a_real_process_survives_a_surrogate_request(self):
+        raw = (b'{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"\\ud800"}}\n'
+               b'{"jsonrpc":"2.0","id":2,"method":"ping"}\n')
+        done = subprocess.run([sys.executable, "-I", "-X", "utf8", str(SERVE), "--package", str(FIXTURE)], input=raw, capture_output=True, timeout=60)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        lines = [json.loads(line) for line in done.stdout.decode("utf-8").splitlines()]
+        self.assertEqual([line["id"] for line in lines], [None, 2])
+
+
+class ReviewNoteTests(Temp):
+    """Review r1 notes N3 and N5: three guards the first mutant run found untested, and a canonical instant."""
+
+    def test_an_instant_with_a_trailing_newline_is_not_canonical(self):
+        self.assertIsNotNone(serve._instant("2026-11-01T00:00:00.000Z"))
+        self.assertIsNone(serve._instant("2026-11-01T00:00:00.000Z\n"))
+
+    def test_a_decomposed_name_is_refused(self):
+        entries = dict(fixture_files())
+        entries["rag/cafe\u0301.txt"] = b"x"
+        archive = write_zip(entries, self.tmp / "nfd.zip")
+        with self.assertRaises(serve.PackageRefused) as raised:
+            serve.load_world(archive, now=NOW)
+        self.assertIn("PATH_UNSAFE", {failure.code for failure in raised.exception.failures})
+        self.assertEqual(serve.path_problem("rag/cafe\u0301.txt"), "PATH_UNSAFE")
+        self.assertIsNone(serve.path_problem("rag/caf\u00e9.txt"))
+
+    def test_many_small_compressible_entries_trip_the_archive_ratio_alone(self):
+        entries = dict(fixture_files())
+        for index in range(8):
+            entries[f"rag/zero-{index}.bin"] = b"\0" * (512 * 1024)  # each under the per-entry floor
+        archive = write_zip(entries, self.tmp / "many.zip")
+        with zipfile.ZipFile(archive) as opened:
+            self.assertTrue(all(info.file_size < serve.RATIO_FLOOR_BYTES for info in opened.infolist()))
+        with self.assertRaises(serve.PackageRefused) as raised:
+            serve.load_world(archive, now=NOW)
+        self.assertEqual([(f.code, f.path) for f in raised.exception.failures], [("DECOMPRESSION_RATIO_EXCEEDED", None)])
+
+    def test_a_result_over_the_budget_that_no_tool_trimmed_is_refused_by_the_last_check(self):
+        world = serve.load_world(str(FIXTURE), now=NOW)
+        wide = serve.World(**{**world.__dict__, "manifest": {**world.manifest, "title": "t" * (serve.RESULT_BUDGET_BYTES + 100)}})
+        reply = serve.handle(wide, {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                                    "params": {"name": "get_world", "arguments": {"collectionId": COLLECTION}}})
+        self.assertTrue(reply["result"]["isError"])
+        self.assertTrue(reply["result"]["content"][0]["text"].startswith("RESULT_OVER_BUDGET"))
 
 
 class RepositoryRuleTests(unittest.TestCase):
