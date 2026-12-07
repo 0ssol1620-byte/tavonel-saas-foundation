@@ -1,5 +1,5 @@
 import { AGENT_PAGE } from "./agent-access";
-import { LINKS, INPUT_INVALID, JOB_ID, NOT_FOUND, READ, READ_FAILED, UNAVAILABLE, UUID, access, accessCache, deciding, exact, object, text, type AgentTool, type AgentToolContext, type AgentToolResult } from "./agent-mcp-tools";
+import { LINKS, INPUT_INVALID, JOB_ID, NOT_FOUND, READ, READ_FAILED, UNAVAILABLE, UUID, access, accessCache, deciding, exact, object, text, workspaceDocuments, type AgentTool, type AgentToolContext, type AgentToolResult } from "./agent-mcp-tools";
 import { guarded } from "./agent-mcp-tools-guard";
 import { toAgentProposalView, type AgentProposalView } from "./agent-proposal-view";
 import { listProposalsPage } from "./change-proposals";
@@ -11,7 +11,8 @@ import { listFoundationActiveWorlds } from "./world-store";
 
 /*
   WO-CN-09 (the AN05.2 tools decision L-5 keeps), behind TAVONEL_AGENT_WORKFLOW_TOOLS_ENABLED (exactly "true"):
-  get_pending_decisions, get_knowledge_status, request_disconnect, cancel_compile.
+  get_pending_decisions, get_knowledge_status, request_disconnect, cancel_compile; and (W-E2E-7, same flag) get_source_status,
+  request_reprocess_source, request_recover_source, request_cleanup_source.
 
   Every one is read-only; none decides, spends, revokes, cancels or activates. `request_disconnect` and `cancel_compile`
   are REQUESTS: each checks that the id is this person's to act on and answers where the person does it, with
@@ -121,6 +122,65 @@ async function cancelCompile({ principal }: AgentToolContext, args: unknown): Pr
   return { ok: true, output: { jobId: job.jobId, state: job.state, cancellable: !isTerminalCompileState(job.state), performed: false, requiresPerson: true, where: LINKS.addFiles } };
 }
 
+// ---- get_source_status / request_reprocess_source / request_recover_source / request_cleanup_source --------------------------------
+/*
+  W-E2E-7. A source is an uploaded document. get_source_status reads one source's state; the three request_* tools are REQUESTS like
+  request_disconnect: each checks the source is this person's, says whether the request fits the state, and answers performed:false and
+  where the person does it. Nothing is written, queued or started here: no OCR run, no recovery, no deletion, so no spend. The act is the
+  person's, in the signed-in app, through its own credit and envelope checks. No table holds the request: a proposal needs an executor and a
+  database CHECK (a migration this work order does not make), so the answer is the whole outcome.
+
+  The states are list_documents': stored and refused (never sanitized), sanitized (waiting for OCR), ocr_ready, operator_review (OCR needs a person).
+  An absent, deleted (tombstoned), unreadable, another person's or another workspace's id is one answer, NOT_FOUND.
+*/
+
+const SOURCE_FITS = {
+  // OCR can be read again over the sanitized copy; a source that never got one is recovered, not re-read.
+  reprocess: ["sanitized", "ocr_ready", "operator_review"],
+  // Stuck before or after OCR: waiting for a person, never sanitized, or refused.
+  recover: ["stored", "refused", "operator_review"],
+  // Remove (or replace: remove, then add the file again) any listed source; legal hold is the lifecycle route's check, at the person's act.
+  cleanup: ["stored", "refused", "sanitized", "ocr_ready", "operator_review"],
+} as const;
+type SourceRequest = keyof typeof SOURCE_FITS;
+const fits = (request: SourceRequest, state: string) => (SOURCE_FITS[request] as readonly string[]).includes(state);
+
+async function ownSource({ principal }: AgentToolContext, args: unknown): Promise<{ ok: true; documentId: string; state: string; addedAt: string | null } | Extract<AgentToolResult, { ok: false }>> {
+  const input = exact(args, ["documentId"]);
+  if (!input || !text(input.documentId, UUID)) return INPUT_INVALID;
+  const id = input.documentId;
+  // The listing is the existence decision (deleted sources are not in it); the access check then keeps another person's source out.
+  const listed = await deciding(() => workspaceDocuments(principal.workspaceKey));
+  if (!listed?.ok) return READ_FAILED;
+  const found = listed.documents.find((document) => document.documentId.toLowerCase() === id);
+  if (!found) return NOT_FOUND;
+  const readable = await access(principal, [found.documentId]);
+  if (readable !== "readable") return readable === "denied" ? NOT_FOUND : READ_FAILED;
+  return { ok: true, documentId: found.documentId, state: found.state, addedAt: found.addedAt };
+}
+
+async function getSourceStatus(context: AgentToolContext, args: unknown): Promise<AgentToolResult> {
+  const source = await ownSource(context, args);
+  if (!source.ok) return source;
+  return {
+    ok: true,
+    output: {
+      documentId: source.documentId, state: source.state, addedAt: source.addedAt,
+      canRequest: { reprocess: fits("reprocess", source.state), recover: fits("recover", source.state), cleanup: fits("cleanup", source.state) },
+      links: { sources: LINKS.addFiles },
+    },
+  };
+}
+
+const sourceRequest = (request: SourceRequest) => async (context: AgentToolContext, args: unknown): Promise<AgentToolResult> => {
+  const source = await ownSource(context, args);
+  if (!source.ok) return source;
+  return {
+    ok: true,
+    output: { documentId: source.documentId, request, state: source.state, eligible: fits(request, source.state), performed: false, requiresPerson: true, where: LINKS.addFiles },
+  };
+};
+
 // ---- the table ----------------------------------------------------------------------------------------------------------------
 
 type Stage = (workspaceKey: string, env: Env) => boolean;
@@ -130,6 +190,8 @@ const tool = (name: string, stage: Stage, description: string, inputSchema: Agen
   handler: guarded(name, (workspaceKey) => agentWorkflowToolsEnabled() && stage(workspaceKey, process.env), handler),
 });
 
+const SOURCE_ID = { type: "string", pattern: UUID.source } as const;
+
 const WORKFLOW_TOOLS = [
   tool("get_pending_decisions", flagOnly, "What waits for you: this connection's open proposals and the ingest plans waiting for your approval. Deciding is done in the TAVONEL app. Nothing is changed.", object({}), getPendingDecisions),
   tool("get_knowledge_status", flagOnly, "Active Worlds and a count of readable compile jobs: running, waiting for you, settled. Nothing is changed.", object({}), getKnowledgeStatus),
@@ -137,6 +199,13 @@ const WORKFLOW_TOOLS = [
     object({ grantId: { type: "string", pattern: UUID.source } }, ["grantId"]), requestDisconnect),
   tool("cancel_compile", flagOnly, "Checks whether one compile job can still be cancelled and says where you do it. It cancels nothing: only you do that, in the TAVONEL app.",
     object({ jobId: { type: "string", pattern: JOB_ID.source } }, ["jobId"]), cancelCompile),
+  tool("get_source_status", flagOnly, "One of your sources: its processing state and which of re-reading, recovering or removing it fits. Nothing is changed.", object({ documentId: SOURCE_ID }, ["documentId"]), getSourceStatus),
+  tool("request_reprocess_source", flagOnly, "Checks that one of your sources can have its text read again and says where you do it. It starts nothing and spends nothing: only you do that, in the TAVONEL app.",
+    object({ documentId: SOURCE_ID }, ["documentId"]), sourceRequest("reprocess")),
+  tool("request_recover_source", flagOnly, "Checks that one of your stuck or refused sources can be recovered and says where you do it. It recovers nothing: only you do that, in the TAVONEL app.",
+    object({ documentId: SOURCE_ID }, ["documentId"]), sourceRequest("recover")),
+  tool("request_cleanup_source", flagOnly, "Checks that one of your sources can be removed, to be replaced by a corrected file, and says where you do it. It removes nothing: only you do that, in the TAVONEL app.",
+    object({ documentId: SOURCE_ID }, ["documentId"]), sourceRequest("cleanup")),
 ] as const;
 
 /** The tools this workspace has right now: none unless the flag holds, and each only at its own stage. */

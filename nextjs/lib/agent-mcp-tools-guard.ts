@@ -24,6 +24,7 @@ import { checkAuthenticatedLimit } from "./remote-mcp-limits";
 export const AGENT_ADDED_TOOL_LIMITS: Readonly<Record<string, number>> = Object.freeze({
   get_connect_status: 30, list_ingest_plans: 30, get_ingest_plan: 60, get_ingest_progress: 60, get_allowance: 30,
   get_pending_decisions: 30, get_knowledge_status: 30, request_disconnect: 10, cancel_compile: 10,
+  get_source_status: 30, request_reprocess_source: 10, request_recover_source: 10, request_cleanup_source: 10,
 });
 
 const OUTCOME_OF_CODE: Readonly<Record<string, RemoteMcpAuditOutcome>> = {

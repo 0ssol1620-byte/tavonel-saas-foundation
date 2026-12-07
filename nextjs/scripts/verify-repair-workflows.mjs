@@ -1322,7 +1322,9 @@ assert(collectorVerifier.includes("Symbol('native race final-gate generated plan
     ['workspace-payer-entitlement', 1, 1, 0, 0],
     ['agent-u37-matrix', 3, 2, 0, 0],
     // WO-WS-5: the workspace draws its active World (one owner, one suite).
-    ['workspace-world-picture', 4, 1, 0, 0]];
+    ['workspace-world-picture', 4, 1, 0, 0],
+    // W-E2E-7: the source-request tools' suite.
+    ['agent-source-requests', 1, 1, 0, 0]];
   // Train 2026-11-24 (WO-TRAIN-1): codex/v34-an-8's two routes were pending; WO-TRAIN-2: that lane merged, so none is pending.
   const pendingPins = [];
   // Paths another owner keeps that also select a program owner's suite (round 5: WO-CI-6B's shell suite for the /explore page and stage).
