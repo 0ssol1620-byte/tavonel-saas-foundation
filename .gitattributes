@@ -132,3 +132,8 @@ nextjs/eval/ask-quality/**/*.mjs text eol=lf
 
 # The pilot worksheet is downloaded verbatim; lib/pilot-evaluation-worksheet.test.ts reads it line by line.
 nextjs/public/evaluation/*.md text eol=lf
+
+# WO-CATL-2: the catalog release files and their data receipt are pinned by sha256 and served verbatim (the zip is binary).
+# -text means no end-of-line conversion on any platform, so a Windows autocrlf checkout reproduces the receipt's digests.
+nextjs/public/catalog/* -text
+**/catalog-data-receipt*.json -text

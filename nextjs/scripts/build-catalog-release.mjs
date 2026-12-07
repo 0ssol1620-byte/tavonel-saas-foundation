@@ -23,6 +23,7 @@ export const CATALOG_RECEIPT_SCHEMA = "tavonel.catalog_data_receipt.v1";
 export const RECEIPT_OK_NAME = "catalog-data-receipt.json";
 export const RECEIPT_REFUSED_NAME = "catalog-data-receipt.refused.json";
 const COMMIT = /^[a-f0-9]{40}$/;
+const SHA256_DIGEST = /^sha256:[a-f0-9]{64}$/;
 
 const sha256 = (bytes) => `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
 const sorted = (value) => Array.isArray(value) ? value.map(sorted)
@@ -39,7 +40,7 @@ function refusedReceipt(refusals, foundationSha) {
  * `signer` is an ExportSigner, or null (then the run can only refuse or emit the payload).
  * @returns {{ ok: boolean, refusals: Array<{ code: string, detail?: string }>, receipt: any, files: Array<{ path: string, bytes: Buffer }>, payload?: string, listing?: any }}
  */
-export function buildCatalogRelease({ candidate, clearance, packageBytes, validate, signer, foundationSha, taken = undefined }) {
+export function buildCatalogRelease({ candidate, clearance, packageBytes, validate, signer, foundationSha, trustFileSha256, taken = undefined }) {
   /** @type {Array<{ code: string, detail?: string }>} */
   const refusals = [];
   if (!candidate) refusals.push({ code: "INPUT_MISSING", detail: "candidate" });
@@ -47,8 +48,9 @@ export function buildCatalogRelease({ candidate, clearance, packageBytes, valida
   if (!validate?.trust) refusals.push({ code: "INPUT_MISSING", detail: "trust" });
   if (!(validate?.now instanceof Date) || Number.isNaN(validate.now.getTime())) refusals.push({ code: "INPUT_MISSING", detail: "now" });
   if (!COMMIT.test(foundationSha ?? "")) refusals.push({ code: "INPUT_MISSING", detail: "foundation-sha" });
+  if (!SHA256_DIGEST.test(trustFileSha256 ?? "")) refusals.push({ code: "INPUT_MISSING", detail: "trust-file-sha256" });
   if (!clearance) refusals.push({ code: "CLEARANCE_MISSING" });
-  if (!candidate || !packageBytes || !validate?.trust || refusals.some((r) => r.detail === "now" || r.detail === "foundation-sha")) {
+  if (refusals.some((r) => r.code === "INPUT_MISSING")) {
     return { ok: false, refusals, receipt: refusedReceipt(refusals, foundationSha), files: [] };
   }
 
@@ -110,7 +112,9 @@ export function buildCatalogRelease({ candidate, clearance, packageBytes, valida
       sha256: sha256(packageBytes), bytes: packageBytes.byteLength, worldPackageSha256: listing.packageRef.manifestSha256,
       collectionId: listing.packageRef.collectionId, manifestDigest: listing.packageRef.manifestDigest,
       validator: "tavonel.world-package.v1", verdict: "pass", kind: "catalog", signer: "tavonel", contentChecked: true,
+      trustStoreFileSha256: trustFileSha256,
     },
+    licenceSummary: { text: listing.licenceSummary, sha256: listing.licenceSummarySha256 },
     release: { payloadSha256: sha256(Buffer.from(payload)), file: files[0].path },
     signature: {
       keyId: built.signature.keyId, keyVersion: built.signature.keyVersion, scope: WORLD_RELEASE_SIGNATURE_SCOPE,
@@ -166,7 +170,9 @@ export async function main(argv, { contentValidator } = {}) {
   const get = (name) => argValue(argv, name);
   const optionalJson = (name) => (get(name) ? readJson(resolve(get(name))) : null);
   const { validateCompiledWorldPackage } = contentValidator ? {} : await import("./compiled-world/validate.mjs");
-  const trust = optionalJson("trust");
+  const trustPath = get("trust") ? resolve(get("trust")) : null;
+  const trustBytes = trustPath ? readFileSync(trustPath) : null;
+  const trust = trustBytes ? JSON.parse(trustBytes.toString("utf8")) : null;
   const signature = optionalJson("signature");
   const now = get("now") ? new Date(get("now")) : null;
   const packageBytes = get("package") ? readFileSync(resolve(get("package"))) : null;
@@ -177,6 +183,7 @@ export async function main(argv, { contentValidator } = {}) {
       contentValidator: contentValidator ?? ((files) => { const checked = validateCompiledWorldPackage(files); return { ok: checked.ok, errors: checked.errors }; }),
     },
     signer: signature ? signerFromSignature(signature) : null, foundationSha: get("foundation-sha"),
+    trustFileSha256: trustBytes ? sha256(trustBytes) : null,
   });
   const receiptDir = resolve(get("receipt-dir") ?? ".");
   if (get("emit-payload") && result.payload) writeFileSync(resolve(get("emit-payload")), result.payload);

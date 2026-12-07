@@ -28,7 +28,16 @@ export const CATALOG_PUBLISHER = "TAVONEL" as const;
 */
 export const CLEARED_MEDIA_TYPES = ["application/json"] as const;
 const SHA256 = /^sha256:[a-f0-9]{64}$/;
-const PRICE_KEY = /price|pricing|amount|currency|\bfee\b|cost|cents|usd|offer|plan|sku|checkout|payout/i;
+const PRICE_KEY = /price|pricing|amount|currency|\bfee\b|cost|cents|usd|offer|plan|sku|checkout|payout|tier|subscri|trial|billing/i;
+/*
+  licenceSummary is public copy. A closed character set (letters, digits, plain punctuation: no $, /, <, newline) and a price-word
+  scan, and the text is pinned by a digest in the D-7 clearance row, so the lead cannot write it freely.
+*/
+export const LICENCE_SUMMARY_MAX = 240;
+const SUMMARY_CHARS = /^[\p{L}\p{N}][\p{L}\p{N} .,;:'()\-–]*$/u;
+const PRICE_WORDS = /\b(?:usd|eur|gbp|krw|dollars?|euros?|won|price[sd]?|pricing|fees?|costs?|cents?|paid|pay|payments?|purchase[sd]?|discounts?|billing|checkout|subscriptions?|subscribe[sd]?|trials?|tiers?|plans?|credits?|monthly|yearly|annual(?:ly)?|month|year|per\s+(?:seat|user|call|page))\b/i;
+const validSummary = (value: unknown): value is string =>
+  typeof value === "string" && value.length <= LICENCE_SUMMARY_MAX && value === value.trim() && SUMMARY_CHARS.test(value) && !PRICE_WORDS.test(value);
 
 export const CATALOG_REFUSALS = [
   "LISTING_ID_INVALID", "DUPLICATE_LISTING", "PRICE_FIELD_PRESENT", "SOURCE_MANIFEST_HASH_INVALID",
@@ -37,6 +46,7 @@ export const CATALOG_REFUSALS = [
   "LICENCE_MISSING", "LICENCE_AXIS_MISSING", "LICENCE_AXIS_NOT_CLEARED",
   "RIGHTS_ROW_MISSING", "RIGHTS_NOT_CLEARED", "SOURCE_COVERAGE_MISMATCH",
   "PDF_NOT_CLEARED", "SOURCE_FORMAT_NOT_CLEARED", "UPDATE_POLICY_NOT_PINNED",
+  "LICENCE_SUMMARY_INVALID", "LICENCE_SUMMARY_UNBOUND",
 ] as const;
 export type CatalogRefusalCode = (typeof CATALOG_REFUSALS)[number];
 export type CatalogRefusal = { code: CatalogRefusalCode; detail?: string };
@@ -63,6 +73,10 @@ export type CatalogClearance = {
   decision: "D-7";
   ledgerRow: string;
   listingId: string;
+  /** The package licence's `termsSha256`: the digest of the cleared licence text. */
+  termsSha256: string;
+  /** sha256 of the exact `licenceSummary` the page will show. */
+  licenceSummarySha256: string;
   sources: Array<{ sourceRef: string; snapshotSha256: string; mediaType: string }>;
 };
 
@@ -78,6 +92,7 @@ export type CatalogListing = {
   snapshotHash: string;
   sourceManifestHash: string;
   licenceSummary: string;
+  licenceSummarySha256: string;
   licence: WorldPackageLicence;
   entitlementTerms: { permittedUse: string[]; redistribution: string; noTrainingUse: boolean; updatePolicy: "pinned"; exportable: boolean; mountable: boolean; readOnly: true };
   rights: RightsRow[];
@@ -123,6 +138,9 @@ function priceKeys(value: unknown, path = "", out: string[] = []): string[] {
   return out;
 }
 
+/** A PDF by name, or by its magic number anywhere in the first KiB (the PDF header may follow a few bytes of junk). */
+const looksPdf = (entry: PackageEntry) => /\.pdf$/i.test(entry.path) || Buffer.from(entry.bytes.subarray(0, 1024)).includes("%PDF-");
+
 const isPdf = (source: { sourceRef: string; mediaType: string; uri: string }) =>
   /pdf/i.test(source.mediaType) || /\.pdf(?:$|[?#])/i.test(source.uri) || /\.pdf$/i.test(source.sourceRef);
 
@@ -153,6 +171,12 @@ export function registerCatalogListing(input: RegisterInput): RegisterResult {
   }
   if (!manifest) return { ok: false, refusals };
 
+  // The signed package itself: the lead's `sources[]` is a claim, the files are the fact. No PDF anywhere; `source/` holds JSON only.
+  for (const entry of entries) {
+    if (looksPdf(entry)) refuse("PDF_NOT_CLEARED", entry.path);
+    else if (entry.path.startsWith("source/") && !/\.json$/i.test(entry.path)) refuse("SOURCE_FORMAT_NOT_CLEARED", entry.path);
+  }
+
   priceKeys(manifest.extensions ?? {}).forEach((key) => refuse("PRICE_FIELD_PRESENT", `extensions${key}`));
   if (taken?.releaseIds.has(manifest.releaseId ?? "")) refuse("DUPLICATE_LISTING", "releaseId");
 
@@ -170,7 +194,7 @@ export function registerCatalogListing(input: RegisterInput): RegisterResult {
   // 3. What each rights row covers: every package row has exactly one source, and no source is unlisted.
   const sources = Array.isArray(candidate.sources) ? candidate.sources : [];
   const refs = new Set(manifest.rights.map((row) => row.sourceRef));
-  if (sources.length !== refs.size || sources.some((source) => !refs.has(source.sourceRef)) || new Set(sources.map((source) => source.sourceRef)).size !== sources.length) {
+  if (refs.size !== manifest.rights.length || sources.length !== refs.size || sources.some((source) => !refs.has(source.sourceRef)) || new Set(sources.map((source) => source.sourceRef)).size !== sources.length) {
     refuse("SOURCE_COVERAGE_MISMATCH");
   }
   for (const source of sources) {
@@ -186,11 +210,16 @@ export function registerCatalogListing(input: RegisterInput): RegisterResult {
     if (axes[axis] !== undefined && axes[axis] !== "not_applicable") refuse("LICENCE_AXIS_NOT_CLEARED", axis);
   }
 
-  // 5. The clearance row (D-7).
+  // 5. The public summary, then the clearance row (D-7) that must name it.
+  const summaryOk = validSummary(candidate.licenceSummary);
+  if (!summaryOk) refuse("LICENCE_SUMMARY_INVALID");
+  const summarySha = summaryOk ? sha256(Buffer.from(candidate.licenceSummary)) : "";
   if (!clearance) refuse("CLEARANCE_MISSING");
   else {
+    if (summaryOk && clearance.licenceSummarySha256 !== summarySha) refuse("LICENCE_SUMMARY_UNBOUND");
     const cleared = new Map(clearance.sources.map((source) => [source.sourceRef, source]));
     const same = clearance.decision === "D-7" && clearance.listingId === candidate.listingId && typeof clearance.ledgerRow === "string" && clearance.ledgerRow.length > 0
+      && licence !== null && licence !== undefined && clearance.termsSha256 === licence.termsSha256
       && cleared.size === clearance.sources.length && cleared.size === manifest.rights.length
       && manifest.rights.every((row) => {
         const entry = cleared.get(row.sourceRef);
@@ -214,6 +243,7 @@ export function registerCatalogListing(input: RegisterInput): RegisterResult {
       snapshotHash: manifest.snapshotHash as string,
       sourceManifestHash: candidate.sourceManifestHash,
       licenceSummary: candidate.licenceSummary,
+      licenceSummarySha256: summarySha,
       licence,
       entitlementTerms: {
         permittedUse: [...licence.permittedUse], redistribution: licence.redistribution, noTrainingUse: licence.noTrainingUse,
@@ -223,7 +253,7 @@ export function registerCatalogListing(input: RegisterInput): RegisterResult {
         sourceRef: row.sourceRef, rightsClass: row.rightsClass, snapshotSha256: row.snapshotSha256,
         mediaType: mediaOf.get(row.sourceRef) as string, publication: "cleared" as const,
       })),
-      licenceAxes: candidate.licenceAxes,
+      licenceAxes: Object.fromEntries(AXES.map((axis) => [axis, axes[axis]])) as LicenceAxes,
       clearance: { decision: clearance.decision, ledgerRow: clearance.ledgerRow },
       packageRef: { manifestSha256: sha256(manifestEntry?.bytes ?? new Uint8Array()), collectionId: manifest.collectionId, manifestDigest: manifest.manifestDigest },
     },

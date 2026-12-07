@@ -6,6 +6,7 @@ import {
 import { buildTestPackage, fixtureSha256, replaceEntry, textBytes, type BuildOptions } from "./world-package/fixtures/build";
 
 const SOURCE = "source-example-0001";
+const SUMMARY = "Free to read and search; redistribution as the publisher states.";
 const passContent = () => ({ ok: true, errors: [] });
 const seen = new Set<CatalogRefusalCode>();
 
@@ -15,13 +16,13 @@ function setup(build: BuildOptions = { kind: "catalog" }, over: { candidate?: Pa
   const candidate: CatalogCandidate = {
     listingId: "example-catalog-world",
     sourceManifestHash: fixtureSha256("source-manifest"),
-    licenceSummary: "Free to read and search; redistribution as the publisher states.",
+    licenceSummary: SUMMARY,
     sources: [{ sourceRef: row?.sourceRef ?? SOURCE, mediaType: "application/json", uri: "https://example.test/catalog.json" }],
     licenceAxes: { dataset: "cleared", code: "not_applicable", modelWeights: "not_applicable", hostedApi: "not_applicable" },
     ...over.candidate,
   };
   const clearance: CatalogClearance | null = over.clearance === undefined
-    ? { decision: "D-7", ledgerRow: "L-example", listingId: candidate.listingId, sources: [{ sourceRef: row?.sourceRef ?? SOURCE, snapshotSha256: row?.snapshotSha256 ?? "", mediaType: "application/json" }] }
+    ? { decision: "D-7", ledgerRow: "L-example", listingId: candidate.listingId, termsSha256: built.manifest.licence?.termsSha256 ?? "", licenceSummarySha256: fixtureSha256(SUMMARY), sources: [{ sourceRef: row?.sourceRef ?? SOURCE, snapshotSha256: row?.snapshotSha256 ?? "", mediaType: "application/json" }] }
     : over.clearance;
   const validate = over.noContent ? built.options : { ...built.options, contentValidator: passContent };
   return { built, candidate, clearance, run: (entries = built.entries): RegisterResult => registerCatalogListing({ candidate, entries, validate, clearance, taken: over.taken }) };
@@ -119,6 +120,57 @@ describe("refusals, one code each", () => {
     refused(setup(undefined, { candidate: { sources: [{ ...source, mediaType: "application/pdf" }] } }).run(), "PDF_NOT_CLEARED");
     refused(setup(undefined, { candidate: { sources: [{ ...source, uri: "https://example.test/NIST.SP.800-53r5.PDF?download=1" }] } }).run(), "PDF_NOT_CLEARED");
     refused(setup(undefined, { candidate: { sources: [{ ...source, sourceRef: SOURCE, mediaType: "text/csv" }] } }).run(), "SOURCE_FORMAT_NOT_CLEARED");
+  });
+
+  it("refuses a package that carries a PDF or any non-JSON source file, however it is named (the 5.2.0 PDF is not cleared)", () => {
+    const withFile = (path: string, text: string) => setup({ kind: "catalog", mutateFiles: (files) => { files.set(path, text); } }).run();
+    const pdf = "%PDF-1.7\n1 0 obj\n<<>>\nendobj\n";
+    refused(withFile("source/nist-sp-800-53r5.2.0.pdf", pdf), "PDF_NOT_CLEARED");
+    refused(withFile("source/UPPER.PDF", pdf), "PDF_NOT_CLEARED");
+    refused(withFile("source/renamed.json", pdf), "PDF_NOT_CLEARED");
+    refused(withFile("obsidian/notes.pdf", pdf), "PDF_NOT_CLEARED");
+    refused(withFile("source/table.csv", "a,b\n1,2\n"), "SOURCE_FORMAT_NOT_CLEARED");
+    refused(withFile("source/page.html", "<p>x</p>"), "SOURCE_FORMAT_NOT_CLEARED");
+  });
+
+  it("refuses a licence summary that is not a short, price-free sentence", () => {
+    for (const bad of [undefined, null, 7, "", "   ", " leading space.", "x".repeat(241), "Free, then $9/month", "Free trial for 14 days", "Pro subscription included.", "Read it per user per month.", "Line one\nline two", "<b>Free</b>"]) {
+      refused(setup(undefined, { candidate: { licenceSummary: bad as unknown as string } }).run(), "LICENCE_SUMMARY_INVALID");
+    }
+    // 240 characters is inside the bound: the only thing left to refuse is that the clearance row does not name this text.
+    const atBound = setup(undefined, { candidate: { licenceSummary: "x".repeat(240) } }).run();
+    expect(atBound.ok === false && atBound.refusals.map((r) => r.code)).not.toContain("LICENCE_SUMMARY_INVALID");
+  });
+
+  it("binds the summary to the clearance row: a different text, or a row that does not name it, is refused", () => {
+    refused(setup(undefined, { candidate: { licenceSummary: "Free to read, search and ask." } }).run(), "LICENCE_SUMMARY_UNBOUND");
+    const base = setup().clearance!;
+    const { licenceSummarySha256: _dropped, ...withoutDigest } = base;
+    refused(setup(undefined, { clearance: withoutDigest as unknown as CatalogClearance }).run(), "LICENCE_SUMMARY_UNBOUND");
+    refused(setup(undefined, { clearance: { ...base, termsSha256: fixtureSha256("other terms") } }).run(), "CLEARANCE_MISMATCH");
+    const ok = setup().run();
+    expect(ok).toMatchObject({ ok: true });
+    if (ok.ok) expect(ok.listing.licenceSummarySha256).toBe(fixtureSha256(SUMMARY));
+  });
+
+  it("refuses duplicate sourceRef rows in the package, even when the clearance row pads the count", () => {
+    const dup = setup({ kind: "catalog", mutateManifest: (m) => { m.rights = [m.rights[0], m.rights[0]]; } });
+    const row = dup.clearance!.sources[0]!;
+    const padded = setup({ kind: "catalog", mutateManifest: (m) => { m.rights = [m.rights[0], m.rights[0]]; } }, { clearance: { ...dup.clearance!, sources: [row, { ...row, sourceRef: "source-unlisted-b" }] } });
+    refused(padded.run(), "SOURCE_COVERAGE_MISMATCH");
+  });
+
+  it("names SOURCE_COVERAGE_MISMATCH for a swapped sourceRef with the same count", () => {
+    const first = setup().candidate.sources[0]!;
+    refused(setup(undefined, { candidate: { sources: [{ ...first, sourceRef: "source-swapped" }] } }).run(), "SOURCE_COVERAGE_MISMATCH");
+  });
+
+  it("refuses tier, subscription and trial keys, and copies only the four licence axes", () => {
+    for (const key of ["tier", "subscription", "freeTrial", "billing"]) refused(setup(undefined, { candidate: { [key]: "pro" } as Partial<CatalogCandidate> }).run(), "PRICE_FIELD_PRESENT");
+    const base = setup().candidate.licenceAxes;
+    const result = setup(undefined, { candidate: { licenceAxes: { ...base, note: "x" } as typeof base } }).run();
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(Object.keys(result.listing.licenceAxes).sort()).toEqual(["code", "dataset", "hostedApi", "modelWeights"]);
   });
 
   it("refuses an update policy that is not pinned", () => {

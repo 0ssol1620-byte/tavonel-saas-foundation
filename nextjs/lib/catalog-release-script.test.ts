@@ -10,7 +10,7 @@ import type { CatalogCandidate, CatalogClearance } from "./catalog-listings";
 import { WORLD_RELEASE_SIGNATURE_SCOPE, createExportSigner, type SignatureScope } from "./export-signing";
 import { verifyWorldRelease, type WorldRelease } from "./world-release";
 import {
-  FIXTURE_NOW, OTHER_TEST_KEY, TAVONEL_TEST_KEY, buildTestPackage, fixtureSha256, replaceEntry, textBytes, trustStoreFor,
+  FIXTURE_NOW, OTHER_TEST_KEY, TAVONEL_TEST_KEY, buildTestPackage, fixtureSha256, replaceEntry, textBytes, trustStoreFor, type BuildOptions,
 } from "./world-package/fixtures/build";
 
 // Same values as the fixture builder's private constants: a key valid for the fixture clock.
@@ -34,8 +34,10 @@ function signer(scope: SignatureScope = WORLD_RELEASE_SIGNATURE_SCOPE, key = TAV
   return made;
 }
 
-function inputs(over: { candidate?: Partial<CatalogCandidate>; mutateBytes?: (entries: ReturnType<typeof buildTestPackage>["entries"]) => ReturnType<typeof buildTestPackage>["entries"] } = {}) {
-  const built = buildTestPackage({ kind: "catalog" });
+const TRUST_FILE_SHA = sha("the trust store file as the operator passed it");
+
+function inputs(over: { build?: Partial<BuildOptions>; candidate?: Partial<CatalogCandidate>; mutateBytes?: (entries: ReturnType<typeof buildTestPackage>["entries"]) => ReturnType<typeof buildTestPackage>["entries"] } = {}) {
+  const built = buildTestPackage({ kind: "catalog", ...over.build });
   const entries = over.mutateBytes ? over.mutateBytes(built.entries) : built.entries;
   const packageBytes = zipSync(Object.fromEntries(entries.map((entry) => [entry.path, entry.bytes])), { level: 6 });
   const row = built.manifest.rights[0]!;
@@ -46,10 +48,11 @@ function inputs(over: { candidate?: Partial<CatalogCandidate>; mutateBytes?: (en
   };
   const clearance: CatalogClearance = {
     decision: "D-7", ledgerRow: "L-example", listingId: candidate.listingId,
+    termsSha256: built.manifest.licence?.termsSha256 ?? "", licenceSummarySha256: sha("Free to read and search."),
     sources: [{ sourceRef: row.sourceRef, snapshotSha256: row.snapshotSha256, mediaType: "application/json" }],
   };
   const validate = { now: FIXTURE_NOW, trust: trustStoreFor(), container: "archive" as const, contentValidator: pass };
-  return { candidate, clearance, packageBytes, validate, signer: signer(), foundationSha: FOUNDATION_SHA };
+  return { candidate, clearance, packageBytes, validate, signer: signer(), foundationSha: FOUNDATION_SHA, trustFileSha256: TRUST_FILE_SHA };
 }
 
 const codes = (result: { refusals: Array<{ code: string }> }) => result.refusals.map((refusal) => refusal.code);
@@ -62,7 +65,8 @@ describe("a release that builds", () => {
     expect(result.receipt).toMatchObject({
       schema: "tavonel.catalog_data_receipt.v1", status: "ok", foundationSha: FOUNDATION_SHA, releaseId: "example-release-1",
       signature: { keyId: "fixture-tavonel-2026", scope: WORLD_RELEASE_SIGNATURE_SCOPE },
-      package: { verdict: "pass", kind: "catalog", signer: "tavonel", contentChecked: true },
+      package: { verdict: "pass", kind: "catalog", signer: "tavonel", contentChecked: true, trustStoreFileSha256: TRUST_FILE_SHA },
+      licenceSummary: { text: "Free to read and search.", sha256: sha("Free to read and search.") },
       clearance: { decision: "D-7", ledgerRow: "L-example" },
     });
     const listed = (result.receipt as { files: Array<{ path: string; sha256: string; bytes: number }> }).files;
@@ -100,8 +104,8 @@ describe("a release that is refused writes nothing and says why", () => {
   };
 
   it("names every missing input, and a missing clearance row", () => {
-    const none = buildCatalogRelease({ candidate: null, clearance: null, packageBytes: null, validate: null, signer: null, foundationSha: null });
-    expect(none.refusals.filter((refusal) => refusal.code === "INPUT_MISSING").map((refusal) => refusal.detail).sort()).toEqual(["candidate", "foundation-sha", "now", "package", "trust"]);
+    const none = buildCatalogRelease({ candidate: null, clearance: null, packageBytes: null, validate: null, signer: null, foundationSha: null, trustFileSha256: null });
+    expect(none.refusals.filter((refusal) => refusal.code === "INPUT_MISSING").map((refusal) => refusal.detail).sort()).toEqual(["candidate", "foundation-sha", "now", "package", "trust", "trust-file-sha256"]);
     refusedWith(none, "CLEARANCE_MISSING");
     refusedWith(buildCatalogRelease({ ...inputs(), clearance: null }), "CLEARANCE_MISSING");
   });
@@ -121,6 +125,16 @@ describe("a release that is refused writes nothing and says why", () => {
   it("refuses a package with a changed byte, and an archive that is not a zip", () => {
     refusedWith(buildCatalogRelease(inputs({ mutateBytes: (entries) => replaceEntry(entries, "rag/chunks.jsonl", textBytes("{}\n")) })), "PACKAGE_NOT_VERIFIED");
     refusedWith(buildCatalogRelease({ ...inputs(), packageBytes: textBytes("not a zip") }), "PACKAGE_NOT_VERIFIED");
+  });
+
+  it("refuses a PDF inside the signed package, and a licence summary that quotes a price", () => {
+    const withPdf = inputs({ build: { mutateFiles: (files) => { files.set("source/nist-sp-800-53r5.2.0.pdf", "%PDF-1.7\n"); } } });
+    refusedWith(buildCatalogRelease(withPdf), "PDF_NOT_CLEARED");
+    refusedWith(buildCatalogRelease(inputs({ candidate: { licenceSummary: "Free, then $9/month" } })), "LICENCE_SUMMARY_INVALID");
+  });
+
+  it("refuses a run that does not say which trust file it used", () => {
+    refusedWith(buildCatalogRelease({ ...inputs(), trustFileSha256: null }), "INPUT_MISSING");
   });
 
   it("refuses the PDF", () => {
@@ -170,6 +184,8 @@ describe("what reaches the disk", () => {
     const snapshot = () => ["receipts/catalog-data-receipt.json", "public/catalog/example-release-1.json", "public/catalog/example-release-1.sig", "public/catalog/example-release-1.package.zip"]
       .map((name) => sha(readFileSync(join(dir, name))));
     const first = snapshot();
+    const receipt = JSON.parse(readFileSync(join(dir, "receipts", "catalog-data-receipt.json"), "utf8"));
+    expect(receipt.package.trustStoreFileSha256).toBe(sha(readFileSync(join(dir, "trust.json"))));
     expect(await main(full, options)).toBe(0);
     expect(snapshot()).toEqual(first);
 
