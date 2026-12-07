@@ -1,6 +1,9 @@
 """Fictional recognition rows only: no PDF render, model, GPU, service or external call."""
 import importlib.util
+import itertools
+import os
 import pathlib
+import random
 import unittest
 from unittest.mock import patch
 
@@ -127,6 +130,132 @@ class CpuV3Contract(unittest.TestCase):
         with patch.object(self.mod, "OCR_CONFLICT_V3_ENABLED", True):  # noqa: SIM117
             with self.assertRaisesRegex(self.mod.HTTPException, "count exceeds"):
                 self.mod.ocr_result_body("", 1, rows, SOURCE_SHA)
+
+
+class RowMajorOrder(unittest.TestCase):
+    """Same-row cells are read left to right when TAVONEL_OCR_ROW_MAJOR_ORDER_ENABLED is exactly "true".
+
+    Fictional geometry only. The Apple-like fixture has the layout of a statement of operations (a label
+    column and three value columns) with the 1-3 px top jitter that made the (top, left) sort emit
+    right-to-left rows; the values are invented.
+    """
+
+    COLUMNS = (40.0, 600.0, 730.0, 860.0)
+
+    @staticmethod
+    def cell(text, x, top, width=80.0, height=22.0):
+        return {"polygon": [[x, top], [x + width, top], [x + width, top + height], [x, top + height]],
+                "text": text, "confidence": 0.99}
+
+    def load(self, env_value=None, name="rm"):
+        env = {} if env_value is None else {"TAVONEL_OCR_ROW_MAJOR_ORDER_ENABLED": env_value}
+        with patch.dict(os.environ, env, clear=False):
+            if env_value is None:
+                os.environ.pop("TAVONEL_OCR_ROW_MAJOR_ORDER_ENABLED", None)
+            return load(f"cpu_{name}_{self._testMethodName}", ROOT / "app.py")
+
+    def jittered_rows(self, jitters):
+        lines = []
+        for row in range(4):
+            for column, x in enumerate(self.COLUMNS):
+                lines.append(self.cell(f"r{row}c{column}", x, 100.0 + 40 * row + jitters(row, column)))
+        return lines
+
+    @staticmethod
+    def texts(lines):
+        return [item["text"] for item in lines]
+
+    EXPECTED = tuple(f"r{row}c{column}" for row in range(4) for column in range(4))
+
+    def test_default_and_only_the_exact_string_true_turn_the_switch_on(self):
+        self.assertFalse(self.load().OCR_ROW_MAJOR_ORDER_ENABLED)
+        for value in ("", "True", "TRUE", "1", "yes", "true "):
+            self.assertFalse(self.load(value).OCR_ROW_MAJOR_ORDER_ENABLED, repr(value))
+        self.assertTrue(self.load("true").OCR_ROW_MAJOR_ORDER_ENABLED)
+
+    def test_switch_on_from_the_environment_reads_each_row_left_to_right(self):
+        # Failing path on origin/main: the environment variable did not exist, so every row came out right to left.
+        mod = self.load("true")
+        lines = self.jittered_rows(lambda row, column: (3.0, 2.0, 1.0, 0.0)[column])
+        random.Random(7).shuffle(lines)  # engine output order is arbitrary; the sort decides
+        self.assertEqual(self.texts(mod.merge_korean_lines(lines, [])), list(self.EXPECTED))
+
+    def test_switch_off_keeps_the_legacy_sort_which_reverses_these_rows(self):
+        mod = self.load()
+        merged = mod.merge_korean_lines(self.jittered_rows(lambda row, column: (3.0, 2.0, 1.0, 0.0)[column]), [])
+        self.assertEqual(self.texts(merged)[:4], ["r0c3", "r0c2", "r0c1", "r0c0"])
+
+    def test_seeded_jitter_rows_are_inverted_off_and_clean_on(self):
+        rng = random.Random(31)
+        jitter = {(row, column): float(rng.randint(0, 3)) for row in range(4) for column in range(4)}
+        lines = self.jittered_rows(lambda row, column: jitter[(row, column)])
+        rng.shuffle(lines)
+        order = {text: index for index, text in enumerate(self.EXPECTED)}
+
+        def inversions(texts):
+            return sum(1 for a, b in itertools.pairwise(texts) if order[a] > order[b] and a[:2] == b[:2])
+
+        self.assertGreater(inversions(self.texts(self.load().merge_korean_lines(lines, []))), 0)
+        self.assertEqual(self.texts(self.load("true").merge_korean_lines(lines, [])), list(self.EXPECTED))
+
+    def test_two_column_prose_is_unchanged_by_the_switch(self):
+        # Staggered columns (right column half a pitch lower, no vertical overlap) and aligned columns (equal tops).
+        for offset in (13.0, 0.0):
+            prose = []
+            for index in range(8):
+                prose.append(self.cell(f"L{index}", 40.0, 100.0 + 26 * index, 400.0, 12.0))
+                prose.append(self.cell(f"R{index}", 560.0, 100.0 + 26 * index + offset, 400.0, 12.0))
+            off = self.texts(self.load().merge_korean_lines(prose, []))
+            on = self.texts(self.load("true").merge_korean_lines(prose, []))
+            self.assertEqual(on, off, offset)
+
+    def test_a_tall_cell_beside_a_small_label_is_not_one_row(self):
+        # The small box centre lies inside the tall box, the tall centre does not lie inside the small box.
+        tall = self.cell("tall", 500.0, 100.0, 80.0, 100.0)
+        small = self.cell("small", 0.0, 190.0, 80.0, 8.0)
+        mod = self.load("true")
+        self.assertEqual(self.texts(mod.row_major_lines([tall, small])), ["tall", "small"])
+        # And the other way round: the small box is the row anchor and the tall box starts just below it.
+        small_first = self.cell("small", 500.0, 100.0, 80.0, 20.0)
+        tall_after = self.cell("tall", 0.0, 102.0, 80.0, 48.0)
+        self.assertEqual(self.texts(mod.row_major_lines([small_first, tall_after])), ["small", "tall"])
+
+    def test_the_row_anchor_does_not_drift_so_stacked_lines_do_not_chain(self):
+        stairs = [self.cell(f"k{k}", 1000.0 - 100.0 * k, 6.0 * k, 50.0, 14.0) for k in range(6)]
+        mod = self.load("true")
+        self.assertEqual(self.texts(mod.row_major_lines(stairs)), ["k1", "k0", "k3", "k2", "k5", "k4"])
+
+    def test_empty_and_single_inputs_are_returned_unchanged(self):
+        mod = self.load("true")
+        self.assertEqual(mod.row_major_lines([]), [])
+        one = [self.cell("only", 5.0, 5.0)]
+        self.assertEqual(mod.row_major_lines(one), one)
+
+    def test_switch_off_is_the_legacy_sort_on_4000_random_layouts(self):
+        mod = self.load()
+        on = self.load("true", "on")
+        rng = random.Random(20261208)
+        for layout in range(4000):
+            general = [
+                self.cell(f"g{layout}-{i}", rng.uniform(0, 900), rng.uniform(0, 1500), rng.uniform(5, 300), rng.uniform(6, 60))
+                for i in range(rng.randint(0, 40))
+            ]
+            # Far below the general lines, so geometry matching never pairs them; every hangul line is kept unmatched.
+            korean = [
+                {**self.cell("한국어", rng.uniform(0, 900), 5000.0 + rng.uniform(0, 1500), 60.0, 20.0), "confidence": 0.9}
+                for _ in range(rng.randint(0, 5))
+            ]
+            legacy = sorted(general + korean, key=lambda line: (min(p[1] for p in line["polygon"]), min(p[0] for p in line["polygon"])))
+            self.assertEqual(mod.merge_korean_lines(general, korean), legacy, layout)
+            merged_on = on.merge_korean_lines(general, korean)
+            self.assertEqual(merged_on, on.row_major_lines(legacy), layout)  # sort first, then row-major
+            # On: a permutation of the same lines, and equal to the legacy order wherever no two lines share a row.
+            self.assertEqual(sorted(map(id, merged_on)), sorted(map(id, legacy)), layout)
+            if on.row_major_lines(legacy) == legacy:
+                continue
+            self.assertTrue(any(
+                mod._bounds(a)[1] + mod._bounds(a)[3] >= 2 * mod._bounds(b)[1] and mod._bounds(b)[1] + mod._bounds(b)[3] >= 2 * mod._bounds(a)[1]
+                for index, a in enumerate(legacy) for b in legacy[index + 1:]), layout)
 
 
 if __name__ == "__main__":
