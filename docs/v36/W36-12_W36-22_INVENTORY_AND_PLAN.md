@@ -85,4 +85,4 @@ held 경로(autopilot, creators, teams, governance, federation, catalog, marketp
 - `pnpm exec vitest run lib/v36 components/v36` — 6 tests pass.
 - `pnpm run check` (brand verify · type floor · tsc · eslint) — pass.
 - `pnpm run build` — 결과는 PROGRESS 참조.
-- 미실행: 브라우저 렌더·접근성·성능. DEPLOYED / CUSTOMER_VERIFIED 근거 없음.
+- 브라우저 렌더 일부는 배치 4 에서 실행(PROGRESS 참조); axe·성능·스크린리더는 미실행. DEPLOYED / CUSTOMER_VERIFIED 근거 없음.
