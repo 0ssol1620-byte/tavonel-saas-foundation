@@ -2877,6 +2877,19 @@ export const PUBLIC_MARKETING_AFFECTED_PATHS = Object.freeze([
   "nextjs/public/film/source-inspection/mobile.webm",
   "nextjs/public/film/source-inspection/mobile.webp",
   "nextjs/public/llms.txt",
+  // 2026-12-08, the `/` LCP lane after #299: app/tavonel.css was split into one sheet per surface.
+  // The sheets and their guard are public-surface CSS, so they are owned by this group exactly.
+  "nextjs/app/tavonel-public.css",
+  "nextjs/app/tavonel-docs.css",
+  "nextjs/app/tavonel-workspace.css",
+  "nextjs/app/tavonel-connect.css",
+  "nextjs/app/tavonel-pricing.css",
+  "nextjs/app/tavonel-trust.css",
+  "nextjs/app/tavonel-solutions.css",
+  "nextjs/app/tavonel-product.css",
+  "nextjs/app/tavonel-stories.css",
+  "nextjs/lib/tavonel-css-scope.test.ts",
+  "nextjs/scripts/launch-qa/css-scope-coverage.mjs",
 ]);
 // lib/g1-copy-truth.test.ts pins public/llms.txt's quickstart and integrations lines since the G1-COPY fix round (COPY re-review R2-N2).
 export const PUBLIC_MARKETING_AFFECTED_UNIT_FILES = Object.freeze([
