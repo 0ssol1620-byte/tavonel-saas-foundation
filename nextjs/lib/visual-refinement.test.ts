@@ -35,7 +35,14 @@ describe("2026-09-20 visual refinement", () => {
     for (const url of urls) expect(existsSync(resolve(process.cwd(), "public" + url)), url).toBe(true);
     expect(fonts).toMatch(/unicode-range:\s*U\+d/i);
     expect(fonts).not.toMatch(/https?:\/\//);
-    expect(read("app/globals.css")).toContain('@import "./wanted-sans-korean.css"');
+    // 2026-12-08: the sheet is route-scoped, so the guard reads the routes that draw Hangul
+    // instead of the global cascade. Both halves matter: the sheet must not creep back into
+    // every route's render-blocking CSS, and the routes that render a Hangul glyph must not
+    // lose the faces that draw it.
+    expect(read("app/globals.css")).not.toContain('@import "./wanted-sans-korean.css"');
+    for (const route of ["app/changelog/page.tsx", "app/evidence/page.tsx", "app/product/document-understanding/page.tsx", "app/workspace/layout.tsx"]) {
+      expect(read(route)).toContain('import "@/app/wanted-sans-korean.css"');
+    }
     expect(read("public/fonts/OFL.txt")).toContain("SIL OPEN FONT LICENSE");
   });
   it("makes the scrollable lifecycle diagram keyboard reachable and named", () => {

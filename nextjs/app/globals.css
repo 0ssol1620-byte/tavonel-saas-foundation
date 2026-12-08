@@ -23,7 +23,17 @@
 @layer reset, tokens, base, components, utilities, overrides;
 
 @import "./tavonel.css";
-@import "./wanted-sans-korean.css";
+/*
+  wanted-sans-korean.css is route-scoped (2026-12-08, launch-qa `/` LCP lane). Its 92 @font-face
+  blocks are the Hangul splits of Wanted Sans Variable, 55,147 of its 58,673 bytes, and no public
+  page but two draws a Hangul glyph: every one of the 85 public routes was served from a production
+  build and read for U+AC00-U+D7A3, and only /changelog and /evidence answered with one (the
+  workspace, which is the app's own surface, has Hangul copy and imports the sheet in its layout).
+  On `/` at 412x823 the sheet was the fourth of eight render-blocking stylesheets, 16,783 bytes on
+  the wire, and 1,241 bytes of its 8,092 bytes of style rules matched an element. The routes that
+  draw Hangul import it themselves, as LandingPage already did; no face, subset or unicode-range
+  changed, so nothing that renders now renders differently.
+*/
 /*
   product-polish.css is not imported here either (WO-PERF-4). No rule of it matched an element on / (0 of 148
   and 0 of 137 rules at 390 and 1440, WO-CI-16d), and it was a render-blocking sheet before the first paint of
