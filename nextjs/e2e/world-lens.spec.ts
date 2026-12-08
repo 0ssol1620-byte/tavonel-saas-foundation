@@ -159,13 +159,14 @@ test.describe("World lens", () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test("the ontology question card is a disabled design preview that fits the viewport", async ({ page }) => {
+  test("the ontology question card is a disabled code preview that fits the viewport", async ({ page }) => {
     await serveWorld(page, { current: SMALL });
     await page.goto(WORLD_URL);
     await page.getByRole("tab", { name: "Ontology", exact: true }).click();
     const card = page.getByTestId("ontology-question-card");
     await expect(card).toBeVisible();
-    await expect(card).toContainText("Design");
+    // W36-11: routes record questions and answers, so the card says Code; its controls still call nothing.
+    await expect(card).toContainText("Code");
     await expect(card.getByRole("button", { name: "Accept" })).toBeDisabled();
     await expect(card.getByRole("button", { name: "Defer" })).toBeDisabled();
     expect(await bodyOverflow(page)).toBeLessThanOrEqual(0);
