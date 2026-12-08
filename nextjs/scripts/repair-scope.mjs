@@ -4150,6 +4150,13 @@ export const AFFECTED_GROUPS = Object.freeze([
     { unitFiles: W2_D_INTAKE_STAGE1_AFFECTED_UNIT_FILES }),
   affectedGroup('ceiling-stage-1b', new RegExp(`^(?:${exactPathAlternation(CEILING_STAGE_1B_AFFECTED_PATHS)})$`),
     { unitFiles: CEILING_STAGE_1B_AFFECTED_UNIT_FILES }),
+  // Intake UX (feat/ux-intake-improvements, 2026-12-08): the two client modules that retry one broken transfer and hand the files
+  // that did not arrive back to the uploader, with their two suites. lib/upload-transfer.ts keeps its ceiling-stage-1b owner by exact
+  // path; lib/workspace-failure-copy.ts, app/workspace/page.tsx and components/pipeline-board.tsx keep their existing owners. Unit-only:
+  // the workspace browser suite these screens sit in is already selected by workspace-lifecycle, and pipeline-board has no reviewed
+  // Repair project row. Product intake behaviour, so never nativeReuse.
+  affectedGroup('ux-intake', /^nextjs\/lib\/upload-(?:retry(?:\.test)?|transfer\.test)\.ts$/,
+    { unitFiles: ['lib/upload-retry.test.ts', 'lib/upload-transfer.test.ts'] }),
   // large-source-intake-copy (ADR-0006): the 4 exact paths above select 4 direct suites and no browser suite.
   affectedGroup('large-source-intake-copy', new RegExp(`^(?:${exactPathAlternation(LARGE_SOURCE_INTAKE_COPY_AFFECTED_PATHS)})$`),
     { unitFiles: LARGE_SOURCE_INTAKE_COPY_AFFECTED_UNIT_FILES }),

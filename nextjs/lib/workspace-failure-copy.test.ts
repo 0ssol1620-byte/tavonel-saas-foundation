@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import AuthCallbackPage from "../app/auth/callback/page";
 import { CompileJobPanel } from "../components/compile-job-panel";
 import { askAbstentionCopy, askSourceCopy, EVIDENCE_EXCEEDS_ANSWER_LIMIT } from "./workspace-ask-copy";
+import { PER_FILE_CEILING_PHRASE } from "./compile-limits";
 import { blockedPanelCopy, compiledWorldReadyNotice, FAILURE_COPY_CODES, failureSentence, isSizeLimitFailure, NO_ENTITIES_NOTE, noEntitiesNote, offersUpgrade, pageLocale, REVIEW_REQUIRED_ACTIVATION_NOTE, reviewPackageNotice, reviewReasonCopy, SIZE_LIMIT_FAILURE_CODES, sizeLimitFailureCopy } from "./workspace-failure-copy";
 
 const workspace = readFileSync(new URL("../app/workspace/page.tsx", import.meta.url), "utf8");
@@ -24,6 +25,19 @@ describe("workspace failure copy", () => {
     const sentence = failureSentence("SOME_NEW_CODE", 500);
     expect(sentence.startsWith("Our servers could not complete this.")).toBe(true);
     expect(sentence).toContain("Reference SOME_NEW_CODE.");
+  });
+
+  /*
+    WO-CEILING: the refusal a source over the per-file ceiling actually meets. It used to have no
+    row, so the most ordinary refusal in intake read as "This request was refused. (Reference
+    SOURCE_EXCEEDS_PROCESSING_CEILING.)" -- a reference number where a limit and a next step belong.
+  */
+  it("answers a source over the per-file ceiling with that ceiling's numbers and a next step", () => {
+    const sentence = failureSentence("SOURCE_EXCEEDS_PROCESSING_CEILING", 413);
+    expect(sentence).toContain(PER_FILE_CEILING_PHRASE);
+    expect(sentence).not.toContain("Reference");
+    expect(sentence).not.toContain("SOURCE_EXCEEDS_PROCESSING_CEILING");
+    expect(sentence).toMatch(/Split it into shorter files first/);
   });
 
   it("says the daily spend stop is a safety pause for today, that queued work continues and nothing was charged, with no reset time", () => {

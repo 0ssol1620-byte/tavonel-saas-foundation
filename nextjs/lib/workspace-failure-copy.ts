@@ -11,6 +11,8 @@
   worse than a reference number. Add a row when a code turns out to be one customers meet.
 */
 
+import { PER_FILE_CEILING_PHRASE } from "./compile-limits";
+
 const FAILURE_COPY: Record<string, string> = {
   AUTH_REQUIRED: "Your session has expired. Sign in again.",
   SESSION_EXPIRED: "Your session has expired. Sign in again.",
@@ -85,6 +87,13 @@ const FAILURE_COPY: Record<string, string> = {
   TRIAL_FILE_LIMIT_EXCEEDED: "Your free evaluation has used all of its files, so this file was not uploaded.",
   TRIAL_PAGE_LIMIT_EXCEEDED: "This goes past the pages left in your free evaluation, so it was not uploaded.",
   TRIAL_FILE_TOO_LARGE: "This file is larger than the free evaluation accepts, so it was not uploaded.",
+  /*
+    The per-file ceiling, as the capability route names it (413 `SOURCE_EXCEEDS_PROCESSING_CEILING`,
+    carrying `limit`). It had no row here, so the most ordinary refusal in intake -- a manual larger
+    than the deployment processes -- was answered "This request was refused. (Reference
+    SOURCE_EXCEEDS_PROCESSING_CEILING.)" with no next step. The numbers are the ceiling's own.
+  */
+  SOURCE_EXCEEDS_PROCESSING_CEILING: `This file is larger than TAVONEL processes (each file can be up to ${PER_FILE_CEILING_PHRASE}). Split it into shorter files first, or connect the source system instead of uploading it directly.`,
   TRIAL_ARCHIVE_NOT_INCLUDED: "ZIP archives are not part of the free evaluation. Choose the files inside it instead.",
   TRIAL_FEATURE_NOT_INCLUDED: "This is not part of the free evaluation.",
   TRIAL_WORLD_LIMIT_REACHED: "Your free evaluation has already used its one World.",

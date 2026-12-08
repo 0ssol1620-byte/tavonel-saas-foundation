@@ -164,12 +164,19 @@ test("a refused intake says why", async ({ page }) => {
   await expect(page.locator("p.notice")).toContainText("INTAKE_FILE_TOO_LARGE", { timeout: 10_000 });
 });
 
-test("a processing-ceiling refusal names the code and the limit", async ({ page }) => {
+test("a processing-ceiling refusal names the limit and the next step", async ({ page }) => {
   const limit = "TAVONEL processes sources up to 50 MB and 80 pages.";
   const calls = await refuseIntake(page, "SOURCE_EXCEEDS_PROCESSING_CEILING", 413, { maxBytes: 52_428_800, maxPages: 80, limit });
   const notice = page.locator("p.notice");
   await expect(notice).toContainText("0 of 1 files uploaded", { timeout: 10_000 });
-  await expect(notice).toContainText("SOURCE_EXCEEDS_PROCESSING_CEILING");
+  /*
+    WO-CEILING: this refusal used to reach the notice as a bare "(Reference
+    SOURCE_EXCEEDS_PROCESSING_CEILING.)". It now carries the ceiling's own numbers and the next step,
+    and the rule that holds for every mapped refusal sentence applies here too: the sentence never
+    repeats its own code, while the route's own limit sentence is still shown beside it.
+  */
+  await expect(notice).toContainText("Split it into shorter files first");
+  await expect(notice).not.toContainText("SOURCE_EXCEEDS_PROCESSING_CEILING");
   await expect(notice).toContainText(limit);
   expect(calls()).toEqual({ capability: 1, approval: 0 });
   await expect(page.getByRole("button", { name: "Choose files", exact: true })).toBeEnabled();
