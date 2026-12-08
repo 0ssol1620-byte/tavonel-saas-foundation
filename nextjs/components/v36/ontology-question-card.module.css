@@ -1,0 +1,6 @@
+.card { margin-top: 1.5rem; padding: 1rem; border: 1px dashed currentColor; border-radius: 4px; }
+.card h3 { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 0 0 0.5rem; }
+.sample { opacity: 0.85; }
+.actions { display: flex; gap: 0.5rem; margin-top: 0.5rem; }
+.actions button { min-height: 44px; min-width: 44px; padding: 0 1rem; }
+.actions button:disabled { cursor: not-allowed; }

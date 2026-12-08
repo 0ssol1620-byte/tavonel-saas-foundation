@@ -159,6 +159,18 @@ test.describe("World lens", () => {
     expect(pageErrors).toEqual([]);
   });
 
+  test("the ontology question card is a disabled design preview that fits the viewport", async ({ page }) => {
+    await serveWorld(page, { current: SMALL });
+    await page.goto(WORLD_URL);
+    await page.getByRole("tab", { name: "Ontology", exact: true }).click();
+    const card = page.getByTestId("ontology-question-card");
+    await expect(card).toBeVisible();
+    await expect(card).toContainText("Design");
+    await expect(card.getByRole("button", { name: "Accept" })).toBeDisabled();
+    await expect(card.getByRole("button", { name: "Defer" })).toBeDisabled();
+    expect(await bodyOverflow(page)).toBeLessThanOrEqual(0);
+  });
+
   test("a reload keeps the lens and the selected object", async ({ page }) => {
     await serveWorld(page, { current: SMALL });
     await page.goto(WORLD_URL);

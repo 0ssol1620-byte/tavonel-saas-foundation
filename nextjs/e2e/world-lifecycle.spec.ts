@@ -1213,6 +1213,10 @@ test("renders governed promotion, retained rollback and region-grounded Ask", as
   await page.goto(`/workspace/review?collection=${collectionId}`);
 
   await expect(page.getByText("ACTIVE · REVISION 2")).toBeVisible();
+  const split = page.getByTestId("review-activation-split");
+  await expect(split).toContainText("Review of this candidate");
+  await expect(split).toContainText("Activation (separate approval)");
+  await expect(split).toContainText("Recording a review does not activate");
   await expect(page.locator(".binding-list span", { hasText: "Sources" })).toContainText("2");
   await expect(page.locator(".binding-list span", { hasText: "Validation" })).toContainText("Passed");
   await expect(page.locator("body")).not.toContainText(candidateManifest);

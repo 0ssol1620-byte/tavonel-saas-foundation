@@ -12,6 +12,8 @@ import { displayName, documentReference, type DocumentNames } from "@/lib/docume
 import { shortReference } from "@/lib/plain-language";
 import { readWorldLensParams, writeWorldLensParams } from "@/lib/world-lens-url";
 import { datesRecorded, filterBySourceRevision, listedVersion, sourceRevisions, versionOptions } from "@/lib/world-temporal-view";
+import { OntologyQuestionCard } from "@/components/v36/ontology-question-card";
+import { PREVIEW_FAILURE_COPY, previewFailureFor, type PreviewFailure } from "@/lib/v36/world-gaps";
 import styles from "./world-studio-ultimate.module.css";
 
 export type WorldStudioLens = "overview" | "graph" | "directory" | "ontology" | "evidence" | "versions" | "files";
@@ -19,7 +21,7 @@ export type WorldStudioLens = "overview" | "graph" | "directory" | "ontology" | 
 type SourcePreview = { sourceId: string; versionId: string } & (
   | { state: "ready"; bytes: Uint8Array }
   | { state: "loading"; retry?: boolean }
-  | { state: "unavailable" }
+  | { state: "unavailable"; reason: PreviewFailure }
 );
 
 type Props = {
@@ -169,13 +171,14 @@ export default function WorldStudioUltimate({ names = {}, model: currentModel, i
       const { data } = client ? await client.auth.getSession() : { data: { session: null } };
       const token = data.session?.access_token;
       if (cancelled) return;
-      if (!token) { setSourcePreview({ ...identity, state: "unavailable" }); return; }
+      if (!token) { setSourcePreview({ ...identity, state: "unavailable", reason: previewFailureFor({ signedIn: false }) }); return; }
       const response = await fetch(`/api/documents/${encodeURIComponent(selectedSourceId)}/source?version=${encodeURIComponent(selectedSourceVersionId)}&format=pdf`, { headers: { authorization: `Bearer ${token}` }, cache: "no-store", signal: controller.signal });
-      if (!response.ok || !response.headers.get("content-type")?.startsWith("application/pdf")) throw new Error("SOURCE_PREVIEW_UNAVAILABLE");
+      const contentType = response.headers.get("content-type");
+      if (!response.ok || !contentType?.startsWith("application/pdf")) { setSourcePreview({ ...identity, state: "unavailable", reason: previewFailureFor({ signedIn: true, status: response.status, contentType }) }); return; }
       const bytes = new Uint8Array(await response.arrayBuffer());
       if (cancelled) return;
       setSourcePreview({ ...identity, bytes, state: "ready" });
-    })().catch(() => { if (!cancelled) setSourcePreview({ ...identity, state: "unavailable" }); });
+    })().catch(() => { if (!cancelled) setSourcePreview({ ...identity, state: "unavailable", reason: previewFailureFor({ signedIn: true, threw: true }) }); });
     return () => { cancelled = true; controller.abort(); };
   }, [selectedSourceId, selectedSourceVersionId, previewAttempt]);
 
@@ -263,7 +266,7 @@ export default function WorldStudioUltimate({ names = {}, model: currentModel, i
 
           {lens === "graph" && <WorldGraphCanvas model={model} selectedObjectId={selectedObjectId} onObjectSelect={selectObject} onEvidenceSelect={(evidenceId) => { const evidence = model?.evidence.find((item) => item.id === evidenceId); if (evidence) selectEvidence(evidence); }} />}
           {lens === "directory" && <WorldDirectoryTree entries={model?.directory ?? []} objects={model?.objects ?? []} selectedObjectId={selectedObjectId} onObjectSelect={selectObject} />}
-          {lens === "ontology" && <WorldOntologyViewer ontology={model?.ontology ?? null} />}
+          {lens === "ontology" && <><WorldOntologyViewer ontology={model?.ontology ?? null} /><OntologyQuestionCard /></>}
           {lens === "evidence" && (!model || model.evidence.length === 0 ? <EmptyState title="No evidence yet">Compile a World to inspect the exact page and region behind its objects.</EmptyState> : <div className={styles.evidenceGrid}>{model.evidence.map((evidence) => <EvidenceCard key={evidence.id} evidence={evidence} selected={selection?.id === evidence.id} onSelect={selectEvidence} names={names} />)}</div>)}
           {lens === "versions" && <WorldVersionDiffPanel model={viewed} onRollback={viewingPast ? undefined : onRollback} rollbackBusy={rollbackBusy} />}
           {lens === "files" && (!model || model.files.length === 0 ? <EmptyState title="No package files yet">A compiled package appears here after a World is available.</EmptyState> : <ul className={styles.fileList} data-sensitive="content">{model.files.map((file) => <li key={file.path}><strong>{file.path}</strong><span>{file.mediaType}</span><small>{file.sizeBytes.toLocaleString()} B</small><code>{file.sha256}</code></li>)}</ul>)}
@@ -271,7 +274,7 @@ export default function WorldStudioUltimate({ names = {}, model: currentModel, i
 
         <aside className={styles.inspector} aria-label="World selection inspector">
           {selection ? (
-            <><div className={styles.inspectorTitle}><span ref={evidenceHeadingRef} role="heading" aria-level={3} tabIndex={-1}>Selected evidence</span><button type="button" onClick={clearEvidence}>Clear</button></div><strong title={documentReference(selection.sourceId, names)}>{displayName(selection.sourceId, names)}</strong><dl><div><dt>Version</dt><dd title={selection.sourceVersionId}>ending {shortReference(selection.sourceVersionId)}</dd></div><div><dt>Page</dt><dd>{selection.page}</dd></div><div><dt>Region</dt><dd>[{selection.bbox.join(", ")}]</dd></div></dl><blockquote className={styles.excerpt} data-sensitive="content">{selection.excerpt}</blockquote><div className={styles.pagePreview} aria-label={`Actual source page ${selection.page} with evidence bounding box`}>{currentPreview?.state === "ready" ? <PdfEvidenceViewer key={JSON.stringify([selection.sourceId, selection.sourceVersionId, selection.page])} data={currentPreview.bytes} page={selection.page} bbox={selection.bbox} label={`${displayName(selection.sourceId, names)}, page ${selection.page}, exact evidence region`} /> : <span><span role="status" aria-busy={previewBusy}>{previewBusy ? "Opening source page…" : `Preview unavailable · page ${selection.page}`}</span>{previewRetryable && <button type="button" aria-disabled={previewBusy} onClick={retryPreview}>Retry</button>}</span>}</div></>
+            <><div className={styles.inspectorTitle}><span ref={evidenceHeadingRef} role="heading" aria-level={3} tabIndex={-1}>Selected evidence</span><button type="button" onClick={clearEvidence}>Clear</button></div><strong title={documentReference(selection.sourceId, names)}>{displayName(selection.sourceId, names)}</strong><dl><div><dt>Version</dt><dd title={selection.sourceVersionId}>ending {shortReference(selection.sourceVersionId)}</dd></div><div><dt>Page</dt><dd>{selection.page}</dd></div><div><dt>Region</dt><dd>[{selection.bbox.join(", ")}]</dd></div></dl><blockquote className={styles.excerpt} data-sensitive="content">{selection.excerpt}</blockquote><div className={styles.pagePreview} aria-label={`Actual source page ${selection.page} with evidence bounding box`}>{currentPreview?.state === "ready" ? <PdfEvidenceViewer key={JSON.stringify([selection.sourceId, selection.sourceVersionId, selection.page])} data={currentPreview.bytes} page={selection.page} bbox={selection.bbox} label={`${displayName(selection.sourceId, names)}, page ${selection.page}, exact evidence region`} /> : <span><span role="status" aria-busy={previewBusy}>{previewBusy ? "Opening source page…" : `Preview unavailable · page ${selection.page}`}</span>{currentPreview?.state === "unavailable" && <small>{PREVIEW_FAILURE_COPY[currentPreview.reason]}</small>}{previewRetryable && <button type="button" aria-disabled={previewBusy} onClick={retryPreview}>Retry</button>}</span>}</div></>
           ) : activeEvidenceId && model ? (
             <><div className={styles.inspectorTitle}><span>Selected evidence</span><button type="button" onClick={clearEvidence}>Clear</button></div><EmptyState title="Evidence not in this revision">{`${activeEvidenceId} is not part of ${revision ? "this source revision" : "this compiled World"}, so no source page is shown.`}</EmptyState></>
           ) : selectedObject ? (

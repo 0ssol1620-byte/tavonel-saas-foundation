@@ -13,7 +13,7 @@ import { acceptedFormatSentence } from "@/lib/qualified-input";
 import { PIPELINE_STAGES } from "@/lib/pipeline-vocabulary";
 import { countNoun } from "@/lib/plural";
 import type { BlockerResolution, CompileBlocker } from "@/lib/compile-job-store";
-import { censusLine, censusOf, deriveFileStates, reconciles, type CensusBucket, type NextAction } from "@/lib/file-states";
+import { censusLine, censusOf, deriveFileStates, heldReasons, reconciles, type CensusBucket, type NextAction } from "@/lib/file-states";
 // One UTC face for every device, so the time in a support conversation is the time on the screen.
 import { formatTimestamp } from "@/lib/format";
 
@@ -106,7 +106,7 @@ export default function PipelineBoard({ rows, reading = {}, names = {}, onDismis
     try {
       const derived = deriveFileStates(rows, { compiledWorldActive, blocked, blockedResolution });
       const census = censusOf(derived);
-      if (reconciles(census)) return { byId: new Map(derived.map((item) => [item.id, item])), census };
+      if (reconciles(census)) return { byId: new Map(derived.map((item) => [item.id, item])), census, held: heldReasons(derived) };
       console.error("PipelineBoard: file-state census does not reconcile; line not shown.");
     } catch (error) {
       console.error("PipelineBoard: file states unavailable; line not shown.", error);
@@ -146,6 +146,11 @@ export default function PipelineBoard({ rows, reading = {}, names = {}, onDismis
       ) : null}
 
       {fileStates ? <p className="fine board-census" data-census data-discovered={fileStates.census.discovered} {...Object.fromEntries(CENSUS_PARTS.map(([bucket]) => [`data-${bucket.replaceAll("_", "-")}`, fileStates.census[bucket]]))}>{censusLine(fileStates.census)}</p> : null}
+      {fileStates && fileStates.held.length > 0 ? (
+        <ul className="fine board-held-reasons" aria-label="Why sources are held">
+          {fileStates.held.map((item) => <li key={`${item.nextAction}:${item.reason}`}>{countNoun(item.count, "source")}: {failureCopy(item.reason)}{NEXT_ACTION_WORD[item.nextAction] ? ` Next: ${NEXT_ACTION_WORD[item.nextAction]}.` : ""}</li>)}
+        </ul>
+      ) : null}
       {/* The counts live in the filter chips below; four big-number tiles said the same thing with zeroes. */}
       <div className="board-toolbar"><div className="board-filters" role="group" aria-label="Filter sources"><button type="button" data-active={effectiveFilter === "all"} aria-pressed={effectiveFilter === "all"} onClick={() => selectFilter("all")}>All {counts.all}</button><button type="button" data-active={effectiveFilter === "attention"} aria-pressed={effectiveFilter === "attention"} onClick={() => selectFilter("attention")}>Review {counts.attention}</button><button type="button" data-active={effectiveFilter === "processing"} aria-pressed={effectiveFilter === "processing"} onClick={() => selectFilter("processing")}>Processing {counts.processing}</button><button type="button" data-active={effectiveFilter === "ready"} aria-pressed={effectiveFilter === "ready"} onClick={() => selectFilter("ready")}>Ready {counts.ready}</button>{counts.failed > 0 ? <button type="button" data-active={effectiveFilter === "failed"} aria-pressed={effectiveFilter === "failed"} onClick={() => selectFilter("failed")}>Failed {counts.failed}</button> : null}</div><label className="board-search"><span className="sr-only">Search sources</span><input value={query} onChange={(event) => { setQuery(event.target.value); setVisibleCount(12); }} placeholder="Search sources…" /></label></div>
       <div className="board-list-wrap"><ol className="board-list board-rows" aria-label={countNoun(filtered.length, "matching source")}>
