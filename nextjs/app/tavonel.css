@@ -472,6 +472,14 @@
   }
 
 
+  /* Under reduced motion --tv-t-move is 0ms: that lives in the site's one reduced-motion block below. */
+  
+  /* The bar is real here, and only here. */
+
+  .workspace-body,
+  body:has(.workspace-body) { --bar: 46px; }
+
+
   /*
   BA-254 -- the native UI has to know which world it is in.
   
@@ -687,6 +695,8 @@
     columns -- below this the scene is one column and there is nothing to pin it against. */
 
     .body > .stack:first-child { position: sticky; top: 104px; }
+
+    .body > .trust-next { grid-column: 2; }
   }
 }
 
@@ -768,6 +778,10 @@
 
   .lede { margin: 0; font-size: clamp(15px, 1.15vw, 16px); color: var(--text-mid); max-width: 62ch; }
 
+  .lede b { color: var(--text-hi); font-weight: 500; }
+
+  .lede i { font-style: italic; }
+
 
   /*
   BA-235 -- `.fine` was 11px monospace, and it was carrying body prose in 17 places.
@@ -786,6 +800,10 @@
     color: var(--text-mid);
     max-width: 72ch;
   }
+
+  .fine code, .fine samp, .fine kbd, .fine time { font-family: var(--f-mono); font-size: 13px; }
+
+  .fine b { color: var(--text-lo); font-weight: 500; }
 
 
   /*
@@ -816,7 +834,53 @@
 
 @layer base {
 
+
+  /*
+  One kicker, one state label. Emitted by `components/kicker.tsx`.
+  
+  There were four of these -- `.eyebrow`, `.slate`, `.kicker` and one-path's `.one-path-eyebrow`
+  -- at four sizes in two typefaces with two separator syntaxes, sitting above 108 headings. Four
+  spellings of the same small line above a heading is the clearest template tell the site has.
+  
+  `.eyebrow` is the kicker: sans, at the floor, sentence case, no dot, no rule line. `.slate` and
+  `.kicker` are aliases so existing markup renders the one face while the call sites are swapped
+  over to <Kicker>. `.state-label` is the other thing these classes were being used for -- a
+  machine state, READY · 3 -- and it is the one that stays monospace.
+  
+  A kicker that restates the heading under it is deleted, not restyled.
+  */
+
+  .eyebrow,
+  .slate,
+  .kicker {
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-family: var(--f-sans);
+    font-size: var(--t-1);
+    font-weight: 500;
+    letter-spacing: 0.06em;
+    text-transform: none;
+    color: var(--text-mid);
+  }
+
   .eyebrow b, .slate b, .kicker b { color: var(--text-hi); font-weight: 500; }
+
+
+  /* The 34px rule beside every kicker was an ornament, and 108 of them is a pattern, not a detail. */
+
+  .state-label {
+    margin: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--f-mono);
+    font-size: var(--t-1);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-lo);
+  }
 }
 
 @layer components {
@@ -863,7 +927,7 @@
   @media (hover: hover) and (pointer: fine) {
 
     .nav > nav button:hover,
-        .nav > nav a:hover { color: var(--text-hi); }
+    .nav > nav a:hover { color: var(--text-hi); }
   }
 }
 
@@ -970,7 +1034,7 @@
   */
 
   .btn,
-    .btn-primary {
+  .btn-primary {
     display: inline-flex;
     align-items: center;
     gap: 8px;
@@ -1045,7 +1109,7 @@
   */
 
   .tab,
-    [role="tab"] {
+  [role="tab"] {
     min-height: 44px;
     display: inline-flex;
     align-items: center;
@@ -1060,7 +1124,7 @@
   }
 
   .tab[aria-selected="true"],
-    [role="tab"][aria-selected="true"] { color: var(--text-hi); box-shadow: inset 0 -2px 0 var(--verified); }
+  [role="tab"][aria-selected="true"] { color: var(--text-hi); box-shadow: inset 0 -2px 0 var(--verified); }
 }
 
 @layer components {
@@ -1354,8 +1418,12 @@
     overflow: hidden;
   }
 
+
+  /* A blocked preflight is not a warning among warnings: it is the reason the Compile button
+  will not move, so it reads in the changed-state colour rather than the muted fine print. */
+
   .compile-film-video,
-    .compile-film-still {
+  .compile-film-still {
     grid-area: 1 / 1;
     display: block;
     width: 100%;
@@ -1509,6 +1577,15 @@
 @layer components {
 
 
+  /*
+  Four groups, laid out as four groups.
+  
+  The footer was one flat row of fourteen links that wrapped into an unreadable block on a
+  phone. These collapse to two columns, keeping their headings and avoiding a full screen of
+  vertical link rows at the narrowest width.
+  */
+
+
   /* BQ-060. A link in the header row is still a control: 44px of height and the same 14px face as
   the action beside it, rather than 13px of bare text with no box at all. Below 520px it is
   hidden where the access action is present, so the width this costs is width the row has. */
@@ -1528,13 +1605,13 @@
   @media (max-width: 480px) {
 
     .site-footer-groups nav a:is(
-          [href="/integrations"],
-          [href="/sources"],
-          [href="/knowledge-compiler"],
-          [href="/developers"],
-          [href="/changelog"],
-          [href="/subprocessors"]
-        ) { grid-column: 1 / -1; }
+      [href="/integrations"],
+      [href="/sources"],
+      [href="/knowledge-compiler"],
+      [href="/developers"],
+      [href="/changelog"],
+      [href="/subprocessors"]
+    ) { grid-column: 1 / -1; }
 
 
     /*
@@ -1572,6 +1649,17 @@
   }
 
   .artifact p { margin: 0; font-size: 13px; line-height: 1.62; color: var(--text-lo); }
+
+
+  /*
+  A disclosure, styled as an instrument control rather than a browser default.
+  
+  The marker is replaced because the native triangle is the one piece of unstyled chrome on the
+  page, and its position differs per engine.
+  */
+
+
+  /* Seventeen stacked folds read as one list only if the last is closed off the way the others are. */
 
 
   /*
@@ -1636,7 +1724,74 @@
 
   .scene.doc .stack > .slate { margin-top: 14px; }
 
+
+  /* D32. `.body`'s `align-items: start` is a grid instruction; inherited by this flex column it
+  became a cross-axis rule and every block shrink-wrapped -- the /enterprise card grid measured
+  1,183px inside a 1,380px column, a third measure on a page that should have one. */
+
+  .policy-copy { display: flex; flex-direction: column; align-items: stretch; gap: 14px; }
+
+
+  /*
+  UI-SWEEP 2026-09-22. The leading is stated because nothing else stated it: the inherited
+  value resolved to 20.16px on 18px -- 1.12 -- which is display leading applied to a heading
+  that wraps to two and three lines on a phone. The measured case is "Your statutory rights,
+  which this rule does not touch" on /refunds at 360px. 1.3 is the ratio the 24/32 step of the
+  type scale already uses, carried down to this size.
+  */
+
+  .policy-copy h2 { margin: 20px 0 0; font-size: 18px; line-height: 1.3; letter-spacing: -0.01em; }
+
+
+  /*
+  pages-23. `/status` now renders this document inside the public chrome, and its five sections
+  are real `<h2>`s rather than `<h3>`s under an `<h1>` -- which exposed that the 18px above is
+  smaller than the site's own `h3` (20px), so promoting a heading made it shrink. On the public
+  variant the h2 takes the h2 step and the page reads 56 / 30 / 20. The four legal documents
+  keep their dense 18px: they are read as contracts, not scanned as product pages, and changing
+  them is not this finding.
+  */
+
+  .public-page .policy-copy h2 { font-size: var(--t-h2-sm); }
+
+  .policy-copy p { margin: 0; color: var(--text-lo); line-height: 1.72; }
+
+
+  /* `:not(.btn)`: the closing CTA rows on /trust, /enterprise and /research sit inside this
+  block, and the link colour (0,1,1) outranked `.btn`'s `color: var(--ground)` (0,1,0) -- three
+  primary buttons rendered cream on cream, 1.00:1, with no readable label. */
+
+  .policy-copy a:not(.btn) { color: var(--text-hi); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+
+
+  /* pages-07. The odd last card keeps the span -- an unfilled cell in a seam grid paints as a
+  hairline block -- but not the second layout. Deciding a card's inner shape by whether the
+  list length happens to be even is what made the final item on /status, /resources,
+  /evidence, /research and /developers the one card that matched none of its siblings. */
+
+
+  /* Long export filenames must wrap inside their table cell, including WebKit on phones. */
+
+
+  /* `.status-list h3` was missing, so /status rendered its row names unstyled while /security,
+  which uses h2 in the same grid, did not. */
+  /* BA-156 -- `text-transform: capitalize` turned sentence-shaped source strings into "Content
+  Disarm And Reconstruction" and "Candidate Promotion Into A Live World". Capitalised articles
+  and prepositions on a security page are the clearest possible signal that nobody read it. The
+  strings are written in sentence case; they are rendered that way. */
+
   .chain .link h2 { font-size: 17px; letter-spacing: -0.012em; font-variation-settings: "wght" 560; }
+
+
+  /* A held-open decision reads as changed; an absent configuration reads as absent. `closed` and
+  `disabled` replaced the single `restricted`, which covered both (RESOLVED A-6). */
+
+
+  /* A failed probe is a result, not a configuration state, and it was borrowing `closed` -- so a
+  request that came back wrong looked exactly like a capability deliberately switched off. The
+  colour stays --changed, because `failed` is --changed everywhere else in this stylesheet and
+  this design has four state colours on purpose; what separates it is the boxed treatment the
+  blocked-run notice already uses, so the failure carries weight without a fifth hue. */
 
   .contact-address {
     display: flex;
@@ -1683,6 +1838,16 @@
 
 
   /*
+  The qualification block. A fieldset legend and a label span carry the same weight here, so
+  `.contact-field > legend` matches the `> span` rule rather than restating it.
+  */
+  /* Per-connector facts on /integrations: a definition list inside a chain link. */
+
+
+  /* Changelog: a filter row, entry headers that carry their own metadata, and grouped bullets. */
+
+
+  /*
   BA-241 -- the same control, three designs.
   
   A filter chip row is 9.5px uppercase mono here, sentence-case text type at 11.5px on
@@ -1704,6 +1869,24 @@
     letter-spacing: 0;
     text-transform: none;
   }
+
+
+  /*
+  pages-11. The requirement marker, distinguishable from the label it qualifies.
+  
+  The label is 12px tracked caps; the marker inherited every one of those properties, so
+  "Name Required" was one string in one face and the field read as being called that. It keeps
+  its word -- the sentence above the form says the fields are marked Required, and a screen
+  reader needs it inside the label -- and gains a separator, sentence case and the eyebrow tone
+  against the label's dimmer caps.
+  */
+
+
+  /* The separator is generated so the accessible name stays "Name Required" -- the space before
+  it is a real one in the markup, not this. */
+
+
+  /* The same 46px pill as the V34 ButtonLink the rest of the page uses. */
 
   .scene.hero .shell { display: flex; flex-direction: column; gap: 18px; }
 
@@ -1818,6 +2001,16 @@
   .pl { background: var(--g1); overflow: hidden; }
 
 
+  /* ---------------------------------------------------------- 04 work that stops */
+  
+  /* Fourteen cells, so the track count must divide 14 -- see the .chaos note.
+  
+  `minmax(0, 1fr)` and not `1fr` here and in every sibling grid below: a bare `1fr` is
+  `minmax(auto, 1fr)`, so a single child that will not wrap widens its track past the container.
+  The plans grid was doing exactly that -- the third card ran 149px beyond its own border at
+  1280 and the button inside it was clipped by the overflow. */
+
+
   /* The strike sweeps. Fourteen rows crossing out on the same frame, in the same grey as the text
   they cross, read as a rendering fault rather than a claim -- the line and the words became one
   flat smudge and the section looked broken. So: a per-row delay, the line in the resolved tone
@@ -1878,6 +2071,9 @@
   .diff .add { color: var(--changed); }
 
   .diff .add::before { content: "+"; position: absolute; left: 2px; color: var(--changed-dim); }
+
+
+  /* Four cells -- see the .chaos note. */
 
   .lg { background: var(--g1); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 
@@ -1946,6 +2142,11 @@
   .mb i[data-tone="verified"] { background: var(--verified); }
 
   .mb i[data-tone="held"] { background: var(--unresolved); }
+
+
+  /* ---------------------------------------------------------- 08 checks + record */
+  
+  /* Six cells -- see the .chaos note. */
 
   .check { background: var(--g1); padding: 12px 14px; display: flex; align-items: center; gap: 10px; font-size: var(--t-2); color: var(--text-mid); }
 
@@ -2033,6 +2234,14 @@
   .source-route > p { margin: 0; max-width: 62ch; color: var(--text-lo); font-size: 13px; line-height: 1.68; }
 }
 
+@layer components {
+
+
+  /* The card named `.link` is always a child of `.chain` -- all eight call sites render it inside
+  one. Scoping the card there frees the bare class for the standalone action link D34 names,
+  at the foot of this layer. */
+}
+
 @layer detail-completion {
 
   @media (max-width: 1120px) {
@@ -2073,14 +2282,51 @@
 
   .tile { background: var(--g1); padding: 16px 18px; display: flex; flex-direction: column; gap: 9px; }
 
+
+  /* A card heading is a card heading at any level. The landing tiles are h2 because they are the
+  first sections under the hero and an h3 there jumped the document outline; the size is the h3
+  treatment, exactly as `.chain .link h2` does it. */
+
+
+  /*
+  BA-111 -- a research claim's status is not a document's change state.
+  
+  These three read `--verified` / `--changed` / `--unresolved`, which mean "this source is
+  verified", "this source changed" and "this needs review" everywhere else in the product. Amber
+  on a failed hypothesis and blue on an unproven one borrow meanings a reader has learned for
+  something else, and `--unresolved` appears on no other public page at all, so there is nothing
+  to learn it from. Two values: measured, and not yet. Colour means one thing per system.
+  */
+
   .tile[data-state="unsupported"] .n,
-    .tile[data-state="unproven"] .n { color: var(--text-lo); }
+  .tile[data-state="unproven"] .n { color: var(--text-lo); }
 
   .tile p { margin: 0; font-size: var(--t-2); color: var(--text-lo); }
+
+
+  /* ---------------------------------------------------------- 12 access */
 
   .tag { font-family: var(--f-sans); font-size: var(--t-1); letter-spacing: 0.06em; color: var(--verified); }
 
   .pack .tag { color: var(--text-lo); }
+
+
+  /*
+  Gap #5. The corpus shape, and how it meets the ceilings, in the calculator that prices it.
+  
+  Two controls where there was one, side by side until the column is too narrow for both, and
+  the fit rows spanning the whole widget under them -- they belong to the selection, not to the
+  money column, and reading them beside the totals would suggest the plan sets them.
+  */
+
+
+  /* A plan card is a third of a column, and at 1280 that is about 190px of content box. The
+  labels here are full sentences -- "Choose this plan -> sign in" says what happens next, which
+  is worth more than the one line it costs -- so the button wraps instead of running past the
+  card. `nowrap` on `.btn` is right everywhere it stands alone; inside a fixed track it is not. */
+
+
+  /* Nine cells -- see the .chaos note. */
 
 
   /* The one line that connects the grid to the price. It is not a warning colour: these rows are
@@ -2179,7 +2425,17 @@
   footer.site .shell { max-width: var(--shell-wide); }
 
   footer.site .shell,
-    footer.site .one-path-wrap { display: flex; flex-direction: column; gap: 14px; }
+  footer.site .one-path-wrap { display: flex; flex-direction: column; gap: 14px; }
+
+
+  /*
+  landing-09: the tagline is the footer's positioning line, not a sixth link.
+  
+  It inherited the link columns' left edge and their 29px rhythm, so it read as one more item of
+  the Product list, and at 412 its gap to the copyright row equalled its own leading, so the two
+  read as one paragraph. Its own air above and below, and the body tone rather than the link
+  tone, separate it from both.
+  */
 
 
   /* landing-14: a separator never ends a line -- it travels with the link it introduces. */
@@ -2246,7 +2502,7 @@
   @media (hover: hover) and (pointer: fine) {
 
     .side nav button:hover,
-        .side nav a:hover { color: var(--text-hi); background: var(--g2); }
+    .side nav a:hover { color: var(--text-hi); background: var(--g2); }
   }
 }
 
@@ -2269,8 +2525,8 @@
   */
 
   .workspace-body button:where(:not(.notice button):not([role="tab"]):not([role="menuitem"]):not(.tab)),
-    .proof-actions button,
-    .billing-actions button {
+  .proof-actions button,
+  .billing-actions button {
     display: inline-flex;
     align-items: center;
     gap: 8px;
@@ -2304,16 +2560,159 @@
 
 @layer components {
 
+
+  /* A disabled control is a colour pair, not 45% of a colour pair. */
+
   .workspace-intake-copy > p:not(.eyebrow) { margin: 0 auto; max-width: 520px; color: var(--text-lo); }
+
+
+  /* Only on screen while an archive is being opened, which is now a state that can be drawn
+  at all: expansion moved to a worker, so there are frames in which to paint it. */
+
+
+  /* Per-file preservation (audit D10). One column at every width on purpose: the omitted list is
+  the longest string on the panel and a second column would either clip it or push the page
+  sideways at 360px. No fixed widths anywhere here -- `min-width: 0` is what lets a long
+  filename wrap inside the grid track instead of setting the row's floor. */
+
+
+  /* INTAKE-1: the pre-upload inventory. Its own class, so the format-support list above keeps its own rows, and the same single-column
+  rules: no width floor, long names wrap inside the track. Buttons are 48px tall, the phone tap-target size used by the intake actions. */
+
+
+  /*
+  The durable compile panel.
+  
+  Sized like the other workspace cards rather than like an alert, because it is not one: it is
+  present for the whole run and its ordinary state is "this is going fine, you may leave".
+  Only the blocked group is allowed to raise its voice.
+  */
+
+
+  /*
+  The documentation hub.
+  
+  Reuses the `.scene.doc` shell every policy and product page already uses, so a reader moving
+  between /security and /docs does not cross a visual boundary that means nothing. What is new
+  here is only what documentation needs and nothing else has: an index of sections, code with a
+  copy control, endpoint headers and a table that is readable at a phone width.
+  */
+
+
+  /*
+  The snippet body is the scroller, not the figure. A `<pre>` with `white-space: pre` reports its
+  longest line as its min-content width, and a grid or flex item inherits that as `min-width: auto`,
+  so a 500px curl line widened /docs/search to 543px at 360 while the figure's `overflow: hidden`
+  clipped nothing. `overflow-x: auto` on the `<pre>` is the supported wide-code pattern the
+  overflow audit exempts, and `min-width: 0` on the endpoint article stops the propagation.
+  */
 
 
   /* Running docs text carries paths, URLs and identifiers with no break opportunity; at 360px one of them widened /docs/mcp by 38px. */
 
   .docs-body :is(p, li, dd, td, th, h2, h3, figcaption) { overflow-wrap: anywhere; min-width: 0; }
 
+
+  /* The caption names the block -- "Request body", "Example response", the language tabs. Those
+  are words, not identifiers, and they were set in tracked monospace capitals. The code inside
+  the figure is still the mono voice; its label is not. */
+
+
+  /* Language tabs sit in the code block's caption, where the single label used to be. */
+
   .docs-langs button { padding: 3px 8px; border: 1px solid transparent; color: var(--text-lo); font: var(--t-1) var(--f-sans); letter-spacing: 0.06em; }
 
+
+  /*
+  pages-14. A code line cut dead at the panel border reads as truncated sample code, not as a
+  block that scrolls: "…collections:compile + collection" stopped mid-identifier with no
+  ellipsis, no fade and no scrollbar on the page whose whole job is copy-pasteable commands.
+  A thin, always-drawn scrollbar is the affordance -- it appears only when a block actually
+  overflows, so the blocks that fit are unchanged, and unlike a mask it never dims the last
+  characters of a line that was never cut.
+  
+  Both spellings, and both are needed. `scrollbar-width`/`scrollbar-color` is the standard one
+  and the only one Firefox reads; on Blink it leaves the overlay scrollbar in place, which is
+  transparent until you touch it -- invisible in exactly the static view the finding is about.
+  Styling `::-webkit-scrollbar` opts that block out of overlay scrollbars into a classic one
+  that is painted whenever the content overflows, which is the whole point here.
+  */
+
   .docs-copy[data-state="copied"] { color: var(--verified); border-color: var(--verified); }
+
+
+  /* BA-215 -- the GET badge was a filled accent, the most saturated thing on the page, and it is
+  not interactive. A filled accent is for buttons; a label gets a neutral tint and coloured
+  text. */
+
+
+  /* `<em>Scope <code>collections:read</code></em>`: the word is prose and the scope is an
+  identifier, so only the inner code keeps the header's mono voice. */
+
+
+  /*
+  A table stays a table.
+  
+  `display: block` was here to give a wide table a horizontal scroll, and it takes the element's
+  table semantics with it: assistive tech stops announcing rows, columns and headers and reads a
+  stack of unrelated text instead. The scroll belongs to a wrapper -- `.table-scroll` -- and the
+  table keeps its own display type. Cells wrap rather than overflow, so a table that has not been
+  wrapped yet still fits its column instead of pushing the page sideways.
+  */
+  /* `scrollbar-gutter: stable` is the affordance. The site paints its own always-visible
+  scrollbar, so a table that scrolls says so rather than looking like a table that is cut off. */
+}
+
+@layer components {
+
+  @media (max-width: 620px) {
+
+
+    /*
+    Below 620px a table with column labels on its cells stops being a table and becomes a stack.
+    
+    The pattern lived in `components/docs/docs-table.module.css` as a `.stacked` class applied on
+    three routes and forgotten on the rest, which is how /integrations ended up as four columns
+    scrolled sideways on a phone with two of them off screen -- the same as not publishing them.
+    Keying it on `:has(td[data-label])` is what makes it a default rather than a decision: a table
+    whose cells carry their column name stacks, and one whose cells do not is left alone instead
+    of being stacked into a list of unlabelled values.
+    */
+
+
+    /* An empty cell with only its label reads as a bug. */
+  }
+}
+
+@layer components {
+
+
+  /* A column head is a label, not a machine identifier: sans, at the floor, not 9px mono caps. */
+
+
+  /* Gap #14. A plan cell says which of the three states it is in; the tick is the one that is
+  coloured, so a scan down the column does not read an absence as a quieter yes. */
+
+
+  /*
+  The parts of a corpus, as a row of numbered controls.
+  
+  One per part rather than a single averaged bar: eleven parts averaged into one percentage
+  hides the only thing worth knowing when a run stops, which is which part stopped. The colour
+  is the part's own state, so a stuck part is visible without opening it.
+  */
+
+
+  /* A settled run has nothing left to advance, so a bar creeping toward full would be a lie. */
+
+
+  /* The connector tiles (`.workspace-source-choices`) are drawn by app/workspace-no1.css alone; the
+  seam-grid version that lived here painted a filled empty cell behind the seven tiles and clipped
+  their availability text. */
+
+
+  /* The correction fields. Same weight as the reason box, because the correction is the point
+  of the form and the reason explains it, not the other way round. */
 
   .card.canvas { background: var(--g2); }
 
@@ -2324,6 +2723,13 @@
     font-size: var(--t-1);
     color: var(--text-lo);
   }
+
+
+  /* strong + small were inline, so an id and a 60-character object key ran together into one
+  unreadable string. Each part gets its own line; the keys wrap rather than widening the card. */
+
+
+  /* The document is now named, so the name takes the weight and the id steps back to a caption. */
 
   .compile-source-choice {
     display: flex;
@@ -2343,6 +2749,14 @@
   .gates { gap: 9px; }
 
   .gates .fine { display: flex; align-items: center; gap: 8px; max-width: none; }
+
+
+  /* Billing reads out as an instrument panel: one row per figure, hairline-separated, with the
+  numbers right-aligned on tabular figures so a changing balance does not shift the column. */
+
+
+  /* The guardrail line is a paragraph, not a toast: it stays in flow and its lead-in stays
+  inline, so "Guardrail active." does not break onto a column of its own. */
 
 
   /* The candidate canvas placeholder: five cells waiting for a world, in the lattice idiom. */
@@ -2375,6 +2789,47 @@
   .board { gap: 14px; }
 
 
+  /* Finished and stopped panels are four short cells; they pack tighter and do not need the width
+  a page and a column of text do. */
+
+
+  /* A floor, not a list. The work is concurrent between documents, and a single column made it
+  read as a queue -- one thing happening, the rest waiting their turn. Panels wrap to as many
+  columns as the width allows and each one carries its own live body.
+  
+  `min(100%, 460px)` rather than a bare 460px: at a narrow width a bare minimum would make the
+  track wider than the container and push the page sideways. */
+
+
+  /* A reading panel deliberately does NOT span the floor. Spanning made the one document under the
+  reader the whole screen again, which is the single-column view this replaced. It keeps its
+  track and stacks its own two halves instead, so three documents can be read side by side. */
+  /* A held document is the one thing on this board that wants a person, so it is the one thing
+  marked. It is marked in the "changed" tone, not a failure tone: nothing is broken. */
+
+
+  /*
+  Neutral, not coral. This dot marked the stage that is running, which is not a state coral is
+  allowed to mean any more -- coral is "held for review" now -- and the stage beside it marks a
+  failure in --failed, a coral of the same hue. Two coral dots in one strip, one meaning "this
+  is working" and one meaning "this did not", is worse than no colour at all, so running gets
+  luminance instead: a stage in progress is not a state of the knowledge.
+  */
+}
+
+@layer components {
+
+  @container (max-width: 430px) {
+
+
+    /* Four stage cells need about this much panel to hold their labels without breaking words. The
+    query is on the panel, because a narrow panel on a wide screen has the same problem. */
+  }
+}
+
+@layer components {
+
+
   /* ---------------------------------------------------------- reading view */
   
   /* Two halves of one fact: the page the reader is on, and what it got out of it. They share a
@@ -2385,6 +2840,20 @@
   .reading { border: 1px solid var(--hairline); border-radius: var(--r-inst); overflow: hidden; background: var(--seam); display: grid; gap: 1px; }
 
 
+  /* An instrument strip, not a caption: the numbers sit on one baseline and never reflow as they
+  change, which is why they are tabular. */
+
+
+  /* D28. `.reading-facsimile` and `.rf-*` drew a fake contract inside that mount -- Georgia on
+  cream at 5 to 7.5px, with invented amounts and a RECEIVED stamp -- and they were the only
+  reason lib/type-floor-exceptions.json carried selector exceptions at all. The markup went
+  with components/reading-view.tsx; the mount above stays, and holds a real page raster or
+  nothing at all. */
+
+
+  /* The same mark as the line on the other side, small enough to be a tick rather than a label. */
+
+
   /* The reader's own uncertainty, shown rather than smoothed away. */
 
   .rb.low { border-color: var(--changed-dim); background: rgba(242, 166, 90, 0.13); }
@@ -2392,6 +2861,17 @@
   .rb.low::after { color: var(--changed); }
 
   @keyframes rb-in { from { opacity: 0; transform: scale(0.985); } to { opacity: 1; transform: none; } }
+
+
+  /* The output column. It scrolls to its newest line rather than growing the page, because the
+  board around it has other documents on it and they must not be pushed off screen.
+  
+  The padded mask is what keeps that from looking broken: a line half-cut by the top edge reads
+  as a rendering fault, and a line fading under an edge reads as a column that continues. The
+  padding is what lets the first and last lines sit clear of the fade at either end. */
+
+
+  /* The line the reader found is the evidence, so it is set in the reading face. */
 
   .rl-t.none { font-family: var(--f-sans); font-size: var(--t-1); color: var(--text-lo); letter-spacing: 0.06em; }
 
@@ -2402,6 +2882,25 @@
   .rl.low .rl-c { color: var(--changed); }
 
   @keyframes rl-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+}
+
+@layer components {
+
+  @container (max-width: 700px) {
+
+
+    /* Stacked, and the page goes first: narrow or not, the question is still which page is read.
+    Keyed to the panel rather than the viewport, because two panels on a wide screen are each
+    narrow and only the panel knows that. The viewport query stays as the floor for browsers
+    without container queries. */
+
+
+    /* Stacked, the page has the full panel width to sit in, so it is drawn larger rather than
+    floating as a small rectangle in a wide empty band. */
+  }
+}
+
+@layer components {
 
 
   /* ---------------------------------------------------------- knowledge architecture */
@@ -2416,6 +2915,11 @@
   .pass[data-empty="1"] .pass-v { color: var(--text-lo); }
 
   .tree { display: grid; gap: 1px; background: var(--seam); border: 1px solid var(--hairline); border-radius: var(--r-inst); overflow: hidden; }
+
+
+  /* The roots arrive in the order the compiler built them. This is not a loading state -- the whole
+  tree is in the DOM within a second and nothing waits on it -- so it never hides content for
+  long, and reduced motion skips it entirely (see the block at the end of this file). */
 
   .tree-root li.more { color: var(--text-lo); grid-template-columns: 1fr; }
 
@@ -2447,6 +2951,10 @@
 
   .world-status.active { border-color: var(--verified-dim); background: var(--verified-deep); color: var(--verified); }
 
+
+  /* The panel is 320px and a digest is 64 characters, so the row stacks rather than fighting a
+  rollback control for width -- a wrapped digest beside a button is unreadable at this size. */
+
   .ask-result { display: flex; flex-direction: column; gap: 9px; padding: 14px; border: 1px solid var(--hairline); border-left-width: 2px; border-radius: var(--r-inst); background: var(--g2); }
 
   .ask-result.grounded { border-left-color: var(--verified); }
@@ -2469,6 +2977,12 @@
   .ask-result q { font-family: var(--f-sans); font-size: 13px; color: var(--text-mid); }
 
   .ask-result > small { font-family: var(--f-sans); font-size: var(--t-1); color: var(--text-lo); overflow-wrap: anywhere; }
+
+
+  /* ============================================================ connections and developer access */
+
+
+  /* ============================================================ sign in */
 }
 
 @layer components {
@@ -2622,6 +3136,16 @@
     */
 
     .nav .nav-actions .btn.small { padding-left: 6px; padding-right: 6px; letter-spacing: 0; }
+
+
+    /*
+    Raising the row to the 16px floor cost it four pixels at each end, and on the pages whose
+    header also carries `Sign in` the action group then ran past it -- a 10px right gutter on /ko
+    and /solutions at 360, against 16 on the landing page. Two pixels off each side of the action
+    above and four off this gap give that back with room left over, so the row ends up narrower
+    than the state the 194..352 measurement was taken in and the floor holds on every page rather
+    than on most of them.
+    */
   }
 }
 
@@ -2717,6 +3241,39 @@
     .page .bar-ticks .bt.on::before { background: var(--verified); transform: scale(1.35); }
 
 
+    /*
+    chrome-12 / landing-14: a wrapped label may not re-centre its row partner.
+    
+    `align-items: center` inside a grid row sized by a two-line sibling printed "Enterprise"
+    between "Knowledge" and "Compiler", and "Changelog" between "MCP and" and "agents". The
+    boxes were already aligned; the text inside them was not. The first lines share a baseline
+    now, and the 44px target is kept by padding rather than by centring.
+    */
+  }
+}
+
+@layer components {
+
+  @media (pointer: coarse), (max-width: 1079px) {
+
+    @media (max-width: 380px) {
+
+
+      /* At 360 the four effective columns are 75px and two single words do not fit them at 13px:
+      "Methodology" (78px) ran into "Research" with no gap and "Subprocessors" (83px) spilled 8px
+      into the gutter. No arrangement of two group columns holds a 69px + 83px pair inside 328px,
+      and `hyphens: auto` is a dictionary the browser may not have. Below 380 the links take the
+      12px step of the scale: 72px and 77px, and the one word still 1px over sits in the outer
+      gutter where nothing follows it. */
+    }
+  }
+}
+
+@layer components {
+
+  @media (pointer: coarse), (max-width: 1079px) {
+
+
     /* "Sign in" is a two-word text link in a header row that is already full at 360px: the
     wordmark, MENU and the access action measure 322px of a 360px viewport before it. It takes
     the 44px height and as much width as the row can spare. */
@@ -2777,6 +3334,12 @@
          motion they were pacing is gone. */
       transition-delay: 0ms !important;
     }
+
+
+    /* Content is never withheld -- only the transition is removed. */
+
+
+    /* Regions and lines still appear as they are found; only the fade is removed. */
 
 
     /*
@@ -2862,6 +3425,15 @@
 
 @layer components {
 
+
+  /* ============================================================ identity resolve
+  The evidence tether that stood beside it -- .tether, .tether-edges, .tether-node and its
+  data-id/data-hot/data-tone variants, .tether-k, .tether-d, .tether-edge, the SVG edge-draw
+  animation and .tether-cite -- is deleted with BQ-018: components/evidence-tether.tsx and
+  world-visual/provenance-tether.tsx are gone and nothing emits any of those class names. The
+  relationship between a source and its region is drawn as a shared --verified ring and a
+  matching locator label at both ends instead, which needs no curve. */
+
   .resolve-row {
     display: grid;
     grid-template-columns: minmax(0, 1.2fr) 48px minmax(0, 1fr);
@@ -2945,7 +3517,7 @@
   .resolve-row[data-on="1"] .resolve-join { opacity: 1; }
 
   .resolve-row[data-on="1"] .resolve-join::before,
-    .resolve-row[data-on="1"] .resolve-join::after { background: var(--verified-dim); }
+  .resolve-row[data-on="1"] .resolve-join::after { background: var(--verified-dim); }
 
   .resolve-canon {
     border: 1px solid var(--hairline);
@@ -2997,6 +3569,25 @@
 
 @layer components {
 
+
+  /*
+  /sources — the capability matrix.
+  
+  An instrument table, not a feature grid: hairlines, one weight of type, and colour only where
+  it carries state. The six support tiers map onto the four status tokens declared at the top of
+  this file rather than introducing a fifth hue; the rule and its reason are in
+  `components/source-capability-table.tsx`, beside the mapping it applies.
+  
+  Below 760px the table stops being a table. Six columns of tokens on a 360px phone is a
+  horizontal scroll nobody finds, so each row becomes a stacked card and each cell prints its
+  column name from the `data-label` the component already writes for accessibility.
+  */
+  /* The -2px keeps a focus ring clear of the scroll clip; the matching padding keeps the table on the
+  container edge (UX-L2, R1: it sat 2px left of the H1). */
+
+
+  /* The tier chip. One border, one dot of colour; the tier's name is the label. */
+
   .src-refusal {
     margin: 0;
     font-family: var(--f-sans);
@@ -3005,6 +3596,57 @@
     text-transform: uppercase;
     color: var(--text-lo);
   }
+
+
+  /*
+  The four denominators over the tier chips (/sources, gap #4 of the 2026-09-22 audit).
+  
+  Counted from the manifest at render time by `capabilityCensus`, so there is no written
+  number here to drift. It is a row of figures rather than a fifth table column because none of
+  them is per-format: they are what the twelve rows below add up to.
+  */
+
+
+  /*
+  The Provided / Roadmap / Not provided table (/trust, /security, /enterprise).
+  
+  It reuses `.docs-table` and the `.src-tier` chip rather than growing a third table style:
+  the chip already encodes the four status colours and prints its state as a word, which is the
+  property that matters -- a glyph-only cell reads as a score. A seam between the state groups
+  is the only rule this adds, so a reader can see where "in place" ends.
+  */
+
+
+  /* `.policy-copy a` covers /trust and /enterprise; /security has no policy wrapper, and the
+  global reset is `color: inherit; text-decoration: none`, so the source link would render as
+  prose on exactly the page a reviewer checks the sources on. */
+
+
+  /*
+  The public sample, framed (/enterprise, gap #15).
+  
+  The label is positioned inside the border rather than placed above it: the thing being
+  guarded against is the frame travelling into a deck without the words "SYNTHETIC DATA", and a
+  caption above the artifact is the first thing a crop loses.
+  */
+
+
+  /* US Letter, 612 x 792pt. The proxy is the page's proportion and nothing else is drawn on it. */
+
+
+  /* The one rectangle: the bbox the compile request carries, at its own coordinates. */
+}
+
+@layer components {
+
+  @media (max-width: 620px) {
+
+
+    /* A 148px page proxy beside a column of prose is two unreadable columns on a phone. */
+  }
+}
+
+@layer components {
 
 
   /*
@@ -3018,6 +3660,10 @@
   .pricing-page .scene.doc > .shell > .document-title { margin-bottom: 18px; }
 
   .pricing-page .scene.doc > .shell > .lede + .lede { margin-top: 18px; }
+
+
+  /* Pricing is an editorial choice surface, not a wall of equal technical cards.
+  The same catalog remains the sole source of amounts, entitlements and actions. */
 
   .pricing-page .plan .tag { min-height: 16px; color: var(--text-mid); font-size: var(--t-1); }
 
@@ -3079,8 +3725,8 @@
   */
 
   main :is(p, li, dd, td) a:not([class]):not(nav a),
-    a.link:not(.trust-link),
-    a.link-verify {
+  a.link:not(.trust-link),
+  a.link-verify {
     color: var(--text-hi);
     text-decoration: underline;
     text-decoration-thickness: 1px;
@@ -3091,7 +3737,7 @@
   }
 
   a.link:not(.trust-link),
-    a.link-verify {
+  a.link-verify {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
@@ -3109,10 +3755,40 @@
     /* Hover is gated, as everywhere: on a touch screen an un-gated hover state sticks after a tap. */
 
     main :is(p, li, dd, td) a:not([class]):not(nav a):hover,
-        a.link:not(.trust-link):hover,
-        a.link-verify:hover {
+    a.link:not(.trust-link):hover,
+    a.link-verify:hover {
       text-decoration-color: currentColor;
     }
+  }
+}
+
+@layer utilities {
+
+
+  /*
+  D25 -- the accessible-name utility, defined once.
+  
+  Nothing in this repository defined `.sr-only`, so every use of it rendered as visible text: the
+  board's search label sat beside its own placeholder, each row checkbox printed a full sentence
+  next to it, and the compile stage's `role="status"` readout -- which exists so a screen reader
+  is told what the film is showing -- was drawn over the film. A lane defined a copy scoped to
+  `.one-path-workspace` as a stopgap; this is the unscoped one it is dropped for.
+  
+  `clip-path: inset(50%)` rather than the old `clip: rect(...)`, and `white-space: nowrap` so a
+  long name is not wrapped into a 1px column, which is what makes some engines announce it one
+  character per line.
+  */
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
   }
 }
 
@@ -3228,8 +3904,8 @@
     are safe on. */
 
     :is(.fine, .lede, .policy-copy, .site-footer, .faq, .tile, .link, .docs-pager, .src-matrix, .src-para, .doc-breadcrumb, .notice) a:not(.tile, .link),
-        a[href^="mailto:"],
-        a[href^="tel:"] {
+    a[href^="mailto:"],
+    a[href^="tel:"] {
       display: inline-block;
       padding-block: 12.5px;
       margin-block: -12.5px;
@@ -3270,27 +3946,27 @@
     <select> are on the list because each of them was measured under it. */
 
     .btn,
-        .btn-primary,
-        .tab,
-        [role="tab"],
-        .nav a,
-        .nav button,
-        .wordmark,
-        .nav-signin,
-        .site-footer a,
-        /* UI-SWEEP 2026-09-22. `.site-links` is the *other* footer -- the legal nav that
-           `components/policy-layout.tsx` renders on /privacy, /terms, /refunds and /subprocessors.
-           It is not `.site-footer`, so the line above never reached it and all seven links measured
-           22px tall at 360. The underline moves from `border-bottom` to `text-decoration` below, so
-           it keeps hugging the words once the box is 44px. */
-        .site-links a,
-        .docs-langs button,
-        .changelog-filter button,
-        .tag,
-        summary,
-        select,
-        input[type="search"],
-        .skip {
+    .btn-primary,
+    .tab,
+    [role="tab"],
+    .nav a,
+    .nav button,
+    .wordmark,
+    .nav-signin,
+    .site-footer a,
+    /* UI-SWEEP 2026-09-22. `.site-links` is the *other* footer -- the legal nav that
+       `components/policy-layout.tsx` renders on /privacy, /terms, /refunds and /subprocessors.
+       It is not `.site-footer`, so the line above never reached it and all seven links measured
+       22px tall at 360. The underline moves from `border-bottom` to `text-decoration` below, so
+       it keeps hugging the words once the box is 44px. */
+    .site-links a,
+    .docs-langs button,
+    .changelog-filter button,
+    .tag,
+    summary,
+    select,
+    input[type="search"],
+    .skip {
       min-height: 44px;
     }
 
@@ -3320,6 +3996,11 @@
       min-width: 44px;
       justify-content: center;
     }
+
+
+    /* The changelog permalink wraps a `<time>` and measured 26px. Its header is a baseline flex
+    row, so a 44px box would push the row and drop the date off the baseline it shares with
+    the surface tag; it takes the prose pattern instead and the row does not move. */
 
 
     /* The legal footer's underline, restated so it does not sink to the bottom of the taller
@@ -3357,6 +4038,24 @@
   .solution-hero > .stack:first-child { position: static; }
 
   .solution-hero-copy { width: 100%; max-width: 680px; justify-self: end; align-self: center; }
+
+
+  /* BA-041/G1-016/G1-037. The `.solution-proof-*` rules that framed this block are deleted: the
+  proof renders components/solution-proof-sample.module.css's hashed classes now, so the frame,
+  the head row, the claim with its cream ground and left border, the counts, the digest, the
+  provenance sizing and the framing note were all styling nothing. The 44px-target assertion
+  that read the head link moved to the module in lib/solution-proof-sample.test.ts. */
+
+
+  /*
+  G1-038. The eyebrow held a 360px left column and the heading began after it, so the page's only
+  two H2s were the only headings on the site that did not start at the text edge -- they read as
+  centred against an H1, a lede, a proof panel and two grids that all start at the left. The
+  eyebrow sits above the heading now and both begin where everything else does.
+  */
+
+
+  /* G1-049's sibling. Same reason: five steps of one kind, and colour here reports state. */
 
   .solution-outcomes {
     display: grid;
@@ -3401,7 +4100,7 @@
   }
 
   .compile-film-motion-control[data-control="play"],
-    .compile-film-motion-control:focus-visible { opacity: 1; }
+  .compile-film-motion-control:focus-visible { opacity: 1; }
 }
 
 @layer overrides {
@@ -3432,9 +4131,27 @@
 
   .compile-film-progress { color: var(--text-lo); font: var(--t-1) var(--f-mono); letter-spacing: 0.08em; white-space: nowrap; }
 
+
+  /* --------------------------------------------------------------------------
+  Workspace: empty space must communicate state, never look like a missing component.
+  -------------------------------------------------------------------------- */
+
+
+  /* Once a source exists, intake becomes a toolbar instead of permanently occupying half a screen. */
+
   .workspace-intake[data-existing-documents="1"] .workspace-intake-copy > p:not(.eyebrow) { grid-column: 1; margin: 0; max-width: none; font-size: var(--t-1); }
 
+
+  /* D6: the connector tiles stay inside the box on a returning workspace (workspace-no1.css owns
+  that layout); only the limits line yields to the compact row. */
+
+
+  /* The old two-column card read as a grey placeholder whenever there was no world. */
+
   .card.canvas { background: var(--ground); }
+
+
+  /* First-use help is pull-based: one compact progress row, expanded only when useful. */
 
   .workspace-getting-started-copy > p:not(.eyebrow) { margin: 0; color: var(--text-lo); font-size: var(--t-1); line-height: 1.6; }
 
@@ -3446,7 +4163,27 @@
 
   .workspace-attention p:not(.eyebrow) { margin: 3px 0 0; color: var(--text-lo); font-size: var(--t-1); line-height: 1.55; }
 
+
+  /* Large source sets stay inside the source surface instead of making the entire page enormous. */
+
+
+  /* Processing becomes a compact exception queue. */
+
+
+  /* Nothing here suppresses the outline. The global :focus-visible ring is the one focus style on
+  the site, and a search field that turns it off is a keyboard reader with no cursor. The border
+  tint below is the resting affordance, not the indicator. */
+
+
+  /* Four children -- name, stage, status, chevron -- so four tracks. The three-track version
+  that was here only ever looked right because `.one-path-workspace`'s four-track rule in
+  app/workspace-no1.css wins on specificity; anywhere that class is absent the chevron fell
+  into an implicit track this file never sized. */
+
   .board-transfer.compact { height: 2px; margin: 0; }
+
+
+  /* The live compile canvas grows only as data appears inside it, rather than painting four empty boxes. */
 
 
   /* Common empty states: quiet, explicit, actionable-looking rather than blank white/grey rectangles. */
@@ -3467,6 +4204,51 @@
   @media (max-width: 820px) {
 
     .solution-outcomes { grid-template-columns: minmax(0, 1fr); }
+  }
+}
+
+@layer overrides {
+
+  @media (max-width: 560px) {
+
+
+    /* workspace-04: the 112px cap that used to sit here cut "Ready to compile" to "Ready to comp…"
+    with 280px of the row still free. workspace-no1.css:398 already drops the status onto its own
+    row below 768px, so the state is read in full rather than ellipsed. */
+  }
+}
+
+@layer overrides {
+
+
+  /*
+  film-01 -- this block used to be `.compile-film-motion-control { display: none }`.
+  
+  Under reduced motion the frame is a still, and hiding the control left a poster of a film
+  with no way to watch it. The control stays; it reads Play there, and a click is the visitor's
+  own request, which is what WCAG 2.2.2 permits.
+  */
+  
+  /*
+  /sources quick navigator — §14.3.
+  
+  The capability matrix is taller than a phone screen and, on a phone, each row stacks into a
+  six-line block, so a reader looking for "can it read a spreadsheet" scrolls past every other
+  family to find out. The filter narrows the table to one family; it is sticky because the
+  control that narrows a long table is useless once it has scrolled off the top of it.
+  
+  `top` clears the fixed site header rather than pinning to 0, which would have parked the
+  buttons underneath it. Nothing here animates: this is a control, and the §9 rule is that
+  motion carries meaning.
+  */
+}
+
+@layer overrides {
+
+  @media (max-width: 720px) {
+
+
+    /* A phone's tap target floor, and room for the header the sticky row sits under. */
   }
 }
 
@@ -3573,6 +4355,22 @@
 
 @layer overrides {
 
+  @media (min-width: 1101px) {
+
+
+    /*
+    /pricing — the six §12.1 answers, three across on a wide screen.
+    
+    `.tiles` is a two-column grid, which put these in three rows and pushed the plan cards off a
+    900px-tall first screen: the page would have answered "what do I pay" above the fold and hidden
+    what the plans are. Three columns is two rows, and the cards come back up into view. Below
+    1100px it inherits `.tiles` again, where two columns and then one is the right answer.
+    */
+  }
+}
+
+@layer overrides {
+
   @media (pointer: coarse) {
 
 
@@ -3606,6 +4404,30 @@
   */
 
   .dev-paths > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+
+
+  /*
+  G2-040 / G2-041 -- the document index that fills the template's empty left column.
+  
+  Sticky at the width where the two columns exist, because that is the whole point of a pinned
+  title column: the map stays on screen while the document scrolls past it. Below 1320px the
+  template is one column and the index becomes what a phone needs instead -- a short list at the
+  top of the document, before the first section rather than beside it.
+  */
+  /* pages-13: the policy jump index renders `PageTocList` now, so these rules describe nothing.
+  Its 1321px `max-height` moved to `.toc ul` in components/docs/page-toc.module.css. */
+  
+  /*
+  G1-019 -- the change surface on /product/compiled-world, filling a column that held nothing.
+  Figures come from two frozen compiles; this file only frames them.
+  */
+
+
+  /*
+  Gap #10 -- the same panel, carrying every version of the sample World instead of one arrival.
+  It reuses the rules above and adds only the step list. The figures come from five frozen
+  compiles; this file frames them and computes nothing.
+  */
 
 
   /*
@@ -3658,6 +4480,25 @@
 @layer overrides {
 
 
+  /*
+  Cross-lane from `truth` -- the closing scene states what is open today, in
+  `activationPolicy.customerData.reason`'s own words. Quiet: it is a standing fact beside the
+  action, not a warning, and the header carries the same string.
+  */
+  /* BQ-129. The coloured-left-border callout that `.one-path-state` used to be -- a 2px bar that
+  turned green when the gate opened, a state colour spent on a sentence that is not a state --
+  is not carried forward from ux-polish.css. `app/one-path.css` draws it as a hairline panel on
+  its one emitter (components/home-page-client.tsx, inside `.one-path-home`). */
+  
+  /* ---------------------------------------------------------------- folded from responsive-polish.css */
+  
+  /* Cross-surface finishing pass: density, performance and touch ergonomics. */
+  
+  /* Skip expensive layout/paint for long off-screen collections. `contain-intrinsic-size` is what
+  keeps this from being a layout-shift generator: without a reserved size the browser measures
+  the section as zero-height until it enters the viewport and then jumps the page. */
+
+
   /* `.product-surface` used to be in that list. A size-contained element contributes no row to its
   parent grid, which silently disabled the subgrid those cards now use, and the reserved size it
   kept afterwards did nothing on its own -- `contain-intrinsic-size` applies only while size
@@ -3669,9 +4510,9 @@
   in one place and a scale in another. */
 
   .workspace button,
-    .solution-flow li,
-    .solution-outcomes article,
-    .card {
+  .solution-flow li,
+  .solution-outcomes article,
+  .card {
     transition-property: background-color, border-color, color, opacity, transform;
     transition-duration: var(--dur-2);
     transition-timing-function: var(--ease-out);
@@ -3683,7 +4524,16 @@
   /* Utility text stays readable; mono is metadata, not a body typeface. */
 
   .workspace p, .workspace li, .workspace label, .workspace input,
-    .scene.doc p, .solution-page p, .product-overview p { text-wrap: pretty; }
+  .scene.doc p, .solution-page p, .product-overview p { text-wrap: pretty; }
+}
+
+@layer overrides {
+
+  @media (min-width: 641px) and (max-width: 1023px) {
+
+
+    /* Tablet: dense multi-pane surfaces become one task at a time rather than four crushed columns. */
+  }
 }
 
 @layer overrides {
@@ -3733,8 +4583,8 @@
   .page .shell { max-width: var(--shell-wide); }
 
   .landing-page .lede,
-    .public-page .lede,
-    .public-page .body p { max-width: 68ch; }
+  .public-page .lede,
+  .public-page .body p { max-width: 68ch; }
 
   .landing-page .compile-film-sequence {
     --compile-film-width: min(94vw, 1580px);
@@ -3796,7 +4646,7 @@
   the dead vertical oceans visible on Integrations and other buyer pages. */
 
   .public-page .scene,
-    .public-page .scene.doc {
+  .public-page .scene.doc {
     min-height: auto;
     justify-content: flex-start;
     padding: var(--doc-section-padding-top, clamp(112px, 11vw, 156px)) 0 var(--doc-section-padding-bottom, clamp(72px, 8vw, 112px));
@@ -3805,6 +4655,33 @@
   .public-page .scene.doc .body { gap: var(--content-gap); }
 
   .public-page .scene.doc .body + .body { margin-top: var(--section-gap); }
+
+
+  /* pages-08. The index column emptied out after its first block and stayed empty for the rest of
+  the page -- 3,500px of it on /developers, with the closing CTA row orphaned beside 520px of
+  nothing. `.body > .stack:first-child` is sticky above 1321px for exactly that reason, and a
+  blanket `position: static` on every public route cancelled it.
+  
+  It stays static on the two shapes that are not two columns: `.body.policy-copy`, which
+  `.policy-copy { display: flex; flex-direction: column }` (below) turns into a flex column, so
+  pinning its first child lays the heading over the sections under it -- /enterprise, /research
+  and /trust, the three routes that put the class on `.body` itself; and the one-column D32
+  routes, which the BQ-100 block in product-polish.css pins static with more specificity.
+  
+  Blast radius of narrowing the old blanket rule to that selector, recorded because it reaches
+  past the finding's own routes: the two-track routes are pinned again above 1321px, which is
+  the fix on /docs /developers /changelog /integrations /api /contact, and ALSO turns the four
+  PolicyLayout documents (/privacy /terms /refunds /subprocessors) sticky -- their `.body` is a
+  normal two-track body and only an inner `<div>` carries `.policy-copy`. Verified at 1440: the
+  H1 and effective-date block ride with the reader instead of leaving the rail dead. Their "On
+  this page" box is still rendered inside the reading column by components/policy-layout.tsx,
+  not in the rail (pages-13's remaining half; that file belongs to no lane in this pass). */
+
+  .public-page .body.policy-copy > .stack:first-child { position: static; top: auto; }
+
+
+  /* Integration cards: three real connectors means three real columns. Never paint a fourth empty
+  cell. Security-review details stay available without dominating the buyer-facing surface. */
 
 
   /* The live canvas replaces compressed MP4 as the normal film path. Exactly one canvas is mounted,
@@ -3835,14 +4712,21 @@
 
 @layer overrides {
 
+
+  /* Workspace information density: failures win attention, inventories remain bounded and rows are
+  scan-able at 1/12/55/128+ source counts. */
+
   @keyframes detail-in { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
+
+
+  /* Empty states are content, not slabs of grey. */
 
 
   /* Reduce the wireframe effect: top-level instruments keep borders; nested informational surfaces
   use separators instead of boxes inside boxes. */
 
   .public-page .chain .link .integration-facts,
-    .public-page .integration-facts div { border-color: var(--hairline); }
+  .public-page .integration-facts div { border-color: var(--hairline); }
 }
 
 @layer overrides {
@@ -3904,14 +4788,19 @@
     .workspace .workspace-body > header > div:first-child { display: none; }
 
     .workspace-intake,
-        .workspace-grid,
-        .workspace-intake-copy,
-        .workspace-preflight,
-        .workspace-compile-job,
-        .workspace .card {
+    .workspace-grid,
+    .workspace-intake-copy,
+    .workspace-preflight,
+    .workspace-compile-job,
+    .workspace .card {
       min-width: 0;
       max-width: 100%;
     }
+
+
+    /* workspace-03: the 14ch cap that used to open this rule broke "Add files, folders or ZIP"
+    over two lines inside a 700px box. A measure belongs to prose, not to a five-word heading
+    -- the same reason workspace-no1.css's BQ-133 dropped its own 16ch cap. */
 
     .workspace-intake-copy > p:not(.eyebrow) {
       max-width: 31ch;

@@ -33,12 +33,12 @@
   .pricing-faq { border-bottom: 1px solid var(--hairline); }
 
   .usage-estimator input[type="number"],
-    .workspace input[type="number"] { appearance: textfield; -moz-appearance: textfield; }
+  .workspace input[type="number"] { appearance: textfield; -moz-appearance: textfield; }
 
   .usage-estimator input[type="number"]::-webkit-inner-spin-button,
-    .usage-estimator input[type="number"]::-webkit-outer-spin-button,
-    .workspace input[type="number"]::-webkit-inner-spin-button,
-    .workspace input[type="number"]::-webkit-outer-spin-button { appearance: none; margin: 0; }
+  .usage-estimator input[type="number"]::-webkit-outer-spin-button,
+  .workspace input[type="number"]::-webkit-inner-spin-button,
+  .workspace input[type="number"]::-webkit-outer-spin-button { appearance: none; margin: 0; }
 
 
   /* ---------------------------------------------------------- 04 work that stops */

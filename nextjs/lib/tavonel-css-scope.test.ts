@@ -43,7 +43,7 @@ const ENTRIES: Array<[string, string[]]> = [
   ["knowledge-compiler/page.tsx", ["tavonel-public.css"]],
   ["login/page.tsx", ["tavonel-workspace.css"]],
   ["pricing/page.tsx", ["tavonel-public.css", "tavonel-pricing.css"]],
-  ["privacy/page.tsx", ["tavonel-public.css", "tavonel-trust.css"]],
+  ["privacy/page.tsx", ["tavonel-public.css"]],
   ["product/page.tsx", ["tavonel-public.css"]],
   ["product/compiled-world/page.tsx", ["tavonel-public.css", "tavonel-product.css"]],
   ["product/continuous-knowledge/page.tsx", ["tavonel-public.css", "tavonel-product.css"]],
@@ -58,7 +58,7 @@ const ENTRIES: Array<[string, string[]]> = [
   ["sources/page.tsx", ["tavonel-public.css", "tavonel-connect.css"]],
   ["status/page.tsx", ["tavonel-public.css", "tavonel-trust.css"]],
   ["subprocessors/page.tsx", ["tavonel-public.css", "tavonel-trust.css"]],
-  ["terms/page.tsx", ["tavonel-public.css", "tavonel-trust.css"]],
+  ["terms/page.tsx", ["tavonel-public.css"]],
   ["trust/page.tsx", ["tavonel-public.css", "tavonel-trust.css"]],
   ["workspace/page.tsx", ["tavonel-workspace.css"]],
   ["workspace/[surface]/page.tsx", ["tavonel-workspace.css"]],
@@ -95,8 +95,9 @@ describe("tavonel.css route scope", () => {
     ];
     const base = read("app/tavonel.css");
     for (const [sheet, selector] of scoped) {
-      expect(read(`app/${sheet}`)).toContain(selector);
-      expect(base).not.toContain(selector);
+      expect(read(`app/${sheet}`)).toContain(`${selector} {`);
+      /* The prose in the base sheet names selectors it explains; a rule is the selector and its brace. */
+      expect(base, `${selector} is in the base sheet again`).not.toContain(`${selector} {`);
     }
   });
 

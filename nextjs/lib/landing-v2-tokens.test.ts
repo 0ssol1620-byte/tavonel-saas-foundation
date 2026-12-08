@@ -261,6 +261,8 @@ describe("app/landing-v2.css", () => {
   on every route; a user that loses its import renders unstyled.
 */
 describe("route-scoped global sheets", () => {
+  /* 2026-12-08: the sheets `app/tavonel.css` was split into, one per surface (lib/tavonel-css-scope.test.ts). */
+  const TAVONEL_SURFACE_SHEET = /^@\/app\/tavonel-(public|docs|workspace|connect|pricing|trust|solutions|product|stories)\.css$/;
   const code = (path: string) => read(path).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
   it("the root layout imports neither landing-v2.css nor one-path.css", () => {
     expect(code("app/layout.tsx")).not.toMatch(/import\s+["'][^"']*(landing-v2|one-path)\.css["']/);
@@ -281,7 +283,14 @@ describe("route-scoped global sheets", () => {
     ["app/workspace/layout.tsx", ["@/app/one-path.css", "@/app/product-polish.css", "@/app/workspace-final-polish.css", "@/app/workspace-no1.css"]],
     ["app/dev/compile-stage/page.tsx", ["@/app/workspace-final-polish.css", "@/app/workspace-no1.css"]],
   ])("%s imports the sheets that style its classes, ahead of every other import", (path, sheets) => {
-    const imports = [...code(path).matchAll(/^import\s+(?:[^"';]+\s+from\s+)?["']([^"']+)["'];?$/gm)].map((match) => match[1]);
+    /*
+      2026-12-08, the `/` LCP lane after #299: `app/tavonel.css` was split into one sheet per
+      surface. Those sheets are the part of the old global sheet this route draws, so they sit
+      ahead of the sheets below exactly as `tavonel.css` did and the layer order is unchanged.
+    */
+    const imports = [...code(path).matchAll(/^import\s+(?:[^"';]+\s+from\s+)?["']([^"']+)["'];?$/gm)]
+      .map((match) => match[1])
+      .filter((specifier) => !TAVONEL_SURFACE_SHEET.test(specifier));
     expect(imports.slice(0, sheets.length)).toEqual(sheets);
   });
   /*
@@ -307,9 +316,12 @@ describe("route-scoped global sheets", () => {
     expect(code("app/globals.css")).not.toContain("product-polish.css");
     expect(code("app/page.tsx")).not.toContain("product-polish.css");
   });
-  it.each(POLISH_ENTRIES)("app/%s imports product-polish.css before anything else", (entry) => {
+  it.each(POLISH_ENTRIES)("app/%s imports its tavonel surface sheets, then product-polish.css, before anything else", (entry) => {
     const imports = [...code(`app/${entry}`).matchAll(/^import\s+(?:[^"';]+\s+from\s+)?["']([^"']+)["'];?$/gm)].map((match) => match[1]);
-    expect(imports[0]).toBe("@/app/product-polish.css");
+    /* The split sheets are the part of `tavonel.css` this route draws; they load where it did. */
+    const surface = imports.filter((specifier) => TAVONEL_SURFACE_SHEET.test(specifier));
+    expect(imports.slice(0, surface.length)).toEqual(surface);
+    expect(imports[surface.length]).toBe("@/app/product-polish.css");
   });
 });
 

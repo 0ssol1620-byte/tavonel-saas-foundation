@@ -2,45 +2,6 @@
 
 @layer components {
 
-
-  /* D32. `.body`'s `align-items: start` is a grid instruction; inherited by this flex column it
-  became a cross-axis rule and every block shrink-wrapped -- the /enterprise card grid measured
-  1,183px inside a 1,380px column, a third measure on a page that should have one. */
-
-  .policy-copy { display: flex; flex-direction: column; align-items: stretch; gap: 14px; }
-
-
-  /*
-  UI-SWEEP 2026-09-22. The leading is stated because nothing else stated it: the inherited
-  value resolved to 20.16px on 18px -- 1.12 -- which is display leading applied to a heading
-  that wraps to two and three lines on a phone. The measured case is "Your statutory rights,
-  which this rule does not touch" on /refunds at 360px. 1.3 is the ratio the 24/32 step of the
-  type scale already uses, carried down to this size.
-  */
-
-  .policy-copy h2 { margin: 20px 0 0; font-size: 18px; line-height: 1.3; letter-spacing: -0.01em; }
-
-
-  /*
-  pages-23. `/status` now renders this document inside the public chrome, and its five sections
-  are real `<h2>`s rather than `<h3>`s under an `<h1>` -- which exposed that the 18px above is
-  smaller than the site's own `h3` (20px), so promoting a heading made it shrink. On the public
-  variant the h2 takes the h2 step and the page reads 56 / 30 / 20. The four legal documents
-  keep their dense 18px: they are read as contracts, not scanned as product pages, and changing
-  them is not this finding.
-  */
-
-  .public-page .policy-copy h2 { font-size: var(--t-h2-sm); }
-
-  .policy-copy p { margin: 0; color: var(--text-lo); line-height: 1.72; }
-
-
-  /* `:not(.btn)`: the closing CTA rows on /trust, /enterprise and /research sit inside this
-  block, and the link colour (0,1,1) outranked `.btn`'s `color: var(--ground)` (0,1,0) -- three
-  primary buttons rendered cream on cream, 1.00:1, with no readable label. */
-
-  .policy-copy a:not(.btn) { color: var(--text-hi); text-decoration-thickness: 1px; text-underline-offset: 3px; }
-
   .processor-list, .status-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; margin: 8px 0 18px; background: var(--seam); border: 1px solid var(--hairline); }
 
 
@@ -50,7 +11,7 @@
   /evidence, /research and /developers the one card that matched none of its siblings. */
 
   .processor-list > :last-child:nth-child(odd),
-    .status-list > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .status-list > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 
   .processor-list article, .status-list article { padding: 20px; background: var(--ground); }
 
@@ -75,12 +36,12 @@
   `disabled` replaced the single `restricted`, which covered both (RESOLVED A-6). */
 
   .status-list article[data-state="test_only"] > span,
-    .status-list article[data-state="restricted"] > span,
-    .status-list article[data-state="closed"] > span,
-    .status-list article[data-state="disabled"] > span { color: var(--changed); }
+  .status-list article[data-state="restricted"] > span,
+  .status-list article[data-state="closed"] > span,
+  .status-list article[data-state="disabled"] > span { color: var(--changed); }
 
   .status-list article[data-state="not_configured"] > span,
-    .status-list article[data-state="not_qualified"] > span { color: var(--text-lo); }
+  .status-list article[data-state="not_qualified"] > span { color: var(--text-lo); }
 
 
   /* A failed probe is a result, not a configuration state, and it was borrowing `closed` -- so a
@@ -185,30 +146,4 @@
 
     .changelog-entry header a { display: inline-flex; align-items: center; min-height: 44px; padding-block: 10px; margin-block: -10px; }
   }
-}
-
-@layer overrides {
-
-
-  /* pages-08. The index column emptied out after its first block and stayed empty for the rest of
-  the page -- 3,500px of it on /developers, with the closing CTA row orphaned beside 520px of
-  nothing. `.body > .stack:first-child` is sticky above 1321px for exactly that reason, and a
-  blanket `position: static` on every public route cancelled it.
-  
-  It stays static on the two shapes that are not two columns: `.body.policy-copy`, which
-  `.policy-copy { display: flex; flex-direction: column }` (below) turns into a flex column, so
-  pinning its first child lays the heading over the sections under it -- /enterprise, /research
-  and /trust, the three routes that put the class on `.body` itself; and the one-column D32
-  routes, which the BQ-100 block in product-polish.css pins static with more specificity.
-  
-  Blast radius of narrowing the old blanket rule to that selector, recorded because it reaches
-  past the finding's own routes: the two-track routes are pinned again above 1321px, which is
-  the fix on /docs /developers /changelog /integrations /api /contact, and ALSO turns the four
-  PolicyLayout documents (/privacy /terms /refunds /subprocessors) sticky -- their `.body` is a
-  normal two-track body and only an inner `<div>` carries `.policy-copy`. Verified at 1440: the
-  H1 and effective-date block ride with the reader instead of leaving the rail dead. Their "On
-  this page" box is still rendered inside the reading column by components/policy-layout.tsx,
-  not in the rail (pages-13's remaining half; that file belongs to no lane in this pass). */
-
-  .public-page .body.policy-copy > .stack:first-child { position: static; top: auto; }
 }

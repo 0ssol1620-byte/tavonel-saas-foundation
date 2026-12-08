@@ -1,17 +1,9 @@
 @layer reset, tokens, base, components, utilities, overrides;
 
-@layer base {
-
-  @media (min-width: 1321px) {
-
-    .body > .trust-next { grid-column: 2; }
-  }
-}
-
 @layer components {
 
   .contact-address span,
-    .contact-field > span {
+  .contact-field > span {
     font-family: var(--f-sans);
     font-size: var(--t-1);
     letter-spacing: 0.08em;
@@ -26,8 +18,8 @@
   .contact-field { display: grid; gap: 7px; }
 
   .contact-field input,
-    .contact-field select,
-    .contact-field textarea {
+  .contact-field select,
+  .contact-field textarea {
     width: 100%;
     min-height: 46px;
     padding: 11px 12px;
@@ -41,7 +33,7 @@
   }
 
   .contact-field select,
-    .workspace select {
+  .workspace select {
     appearance: none;
     padding-right: 36px;
     background-image:
@@ -129,11 +121,11 @@
 @layer components {
 
   .contact-field input::placeholder,
-    .contact-field textarea::placeholder { color: var(--text-lo); }
+  .contact-field textarea::placeholder { color: var(--text-lo); }
 
   .contact-field input:focus,
-    .contact-field select:focus,
-    .contact-field textarea:focus { border-color: var(--verified-dim); background: var(--g2); }
+  .contact-field select:focus,
+  .contact-field textarea:focus { border-color: var(--verified-dim); background: var(--g2); }
 
   .contact-trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
 
@@ -145,7 +137,7 @@
   .contact-submit .btn { min-height: 46px; }
 
   .contact-submit p,
-    .contact-status p { margin: 0; font-family: var(--f-sans); font-size: var(--t-1); color: var(--text-lo); }
+  .contact-status p { margin: 0; font-family: var(--f-sans); font-size: var(--t-1); color: var(--text-lo); }
 
   .contact-status { min-height: 22px; }
 
