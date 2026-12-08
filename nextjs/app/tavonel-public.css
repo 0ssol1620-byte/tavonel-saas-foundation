@@ -1,0 +1,386 @@
+/*
+  The public reading surface: the legacy `.page` shell, its navigation and footer, and the rules a
+  public page shares with other public pages. It left `app/tavonel.css` (2026-12-08, `/` LCP lane)
+  because the front door does not draw any of it; `/` renders the V34 shell, whose own styles are
+  module sheets. Every public route that used these rules imports this sheet.
+
+  Cascade: every rule here is still inside the layer it was written for, and this sheet loads after
+  `tavonel.css`, so a rule in `overrides` still beats a rule in `components`.
+*/
+
+@layer reset, tokens, base, components, utilities, overrides;
+
+@layer components {
+
+  .btn-secondary { background: var(--g2); border-color: var(--hairline-hi); color: var(--text-hi); }
+}
+
+@layer components {
+
+  @media (hover: hover) and (pointer: fine) {
+
+    .btn-secondary:hover:not(:disabled) { background: var(--g3); border-color: var(--text-lo); }
+  }
+}
+
+@layer components {
+
+  .actions { display: flex; gap: 12px; flex-wrap: wrap; }
+
+
+  /*
+  Four groups, laid out as four groups.
+  
+  The footer was one flat row of fourteen links that wrapped into an unreadable block on a
+  phone. These collapse to two columns, keeping their headings and avoiding a full screen of
+  vertical link rows at the narrowest width.
+  */
+
+  .site-footer-groups {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 28px 24px;
+    width: 100%;
+    margin: 20px 0 8px;
+  }
+
+  .site-footer-groups nav { display: flex; flex-direction: column; gap: 8px; }
+
+  .site-footer-title {
+    margin: 0 0 2px;
+    color: var(--text-hi);
+    font-size: var(--t-1);
+    font-weight: 700;
+    letter-spacing: 0.08em;
+  }
+
+  .site-footer-groups a { color: var(--text-lo); font-size: 13px; text-decoration: none; }
+}
+
+@layer components {
+
+  @media (hover: hover) and (pointer: fine) {
+
+    .site-footer-groups a:hover { color: var(--text-hi); }
+  }
+}
+
+@layer components {
+
+  .nav-actions { display: inline-flex; align-items: center; gap: 14px; }
+}
+
+@layer components {
+
+  @media (hover: hover) and (pointer: fine) {
+
+    .nav-signin:hover { color: var(--text-hi); }
+  }
+}
+
+@layer components {
+
+  @media (max-width: 860px) {
+
+    .site-footer-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+}
+
+@layer components {
+
+  @media (max-width: 480px) {
+
+    .site-footer-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 14px; margin: 8px 0 4px; }
+
+    .site-footer-groups nav {
+      display: grid;
+      /*
+        The outer grid supplies two group columns and each group keeps two short-link columns so
+        the footer stays below one phone screen. Labels that cannot read cleanly in roughly 75px
+        span the group below; this keeps the compact layout without painting words into a
+        neighbouring group.
+      */
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-content: start;
+      gap: 0 10px;
+    }
+
+    .site-footer-groups nav:last-child {
+      grid-column: 1 / -1;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .site-footer-title { grid-column: 1 / -1; margin-bottom: 0; }
+
+    .chrome-v2-footer .chrome-v2-wrap { gap: 8px; }
+  }
+}
+
+@layer components {
+
+
+  /*
+  A disclosure, styled as an instrument control rather than a browser default.
+  
+  The marker is replaced because the native triangle is the one piece of unstyled chrome on the
+  page, and its position differs per engine.
+  */
+
+  .status-fold { margin-top: 16px; border-top: 1px solid var(--hairline); }
+
+  .status-fold > summary {
+    list-style: none;
+    cursor: pointer;
+    padding: 14px 0;
+    font: 500 var(--t-2)/1.4 var(--f-sans);
+    letter-spacing: 0;
+    color: var(--text-mid);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+  }
+
+  .status-fold > summary::-webkit-details-marker { display: none; }
+
+  .status-fold > summary::before {
+    content: "+";
+    font-size: 14px;
+    color: var(--text-mid);
+  }
+
+  .status-fold[open] > summary::before { content: "−"; }
+}
+
+@layer components {
+
+  @media (hover: hover) and (pointer: fine) {
+
+    .status-fold > summary:hover { color: var(--text-hi); }
+  }
+}
+
+@layer components {
+
+  .status-fold .caps { margin-bottom: 12px; }
+
+  .contact-page .document-title { max-width: 11ch; }
+
+
+  /*
+  landing-09: the tagline is the footer's positioning line, not a sixth link.
+  
+  It inherited the link columns' left edge and their 29px rhythm, so it read as one more item of
+  the Product list, and at 412 its gap to the copyright row equalled its own leading, so the two
+  read as one paragraph. Its own air above and below, and the body tone rather than the link
+  tone, separate it from both.
+  */
+
+  .site-footer-tagline { margin-top: 10px; color: var(--text-mid); }
+
+  .site-footer-legal { margin-top: 6px; }
+
+
+  /*
+  A table stays a table.
+  
+  `display: block` was here to give a wide table a horizontal scroll, and it takes the element's
+  table semantics with it: assistive tech stops announcing rows, columns and headers and reads a
+  stack of unrelated text instead. The scroll belongs to a wrapper -- `.table-scroll` -- and the
+  table keeps its own display type. Cells wrap rather than overflow, so a table that has not been
+  wrapped yet still fits its column instead of pushing the page sideways.
+  */
+  /* `scrollbar-gutter: stable` is the affordance. The site paints its own always-visible
+  scrollbar, so a table that scrolls says so rather than looking like a table that is cut off. */
+
+  .table-scroll {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-gutter: stable;
+  }
+
+  .docs-table { width: 100%; max-width: 100%; min-width: 0; border-collapse: collapse; font-size: var(--t-1); overflow-wrap: anywhere; }
+}
+
+@layer components {
+
+  @media (max-width: 620px) {
+
+
+    /*
+    Below 620px a table with column labels on its cells stops being a table and becomes a stack.
+    
+    The pattern lived in `components/docs/docs-table.module.css` as a `.stacked` class applied on
+    three routes and forgotten on the rest, which is how /integrations ended up as four columns
+    scrolled sideways on a phone with two of them off screen -- the same as not publishing them.
+    Keying it on `:has(td[data-label])` is what makes it a default rather than a decision: a table
+    whose cells carry their column name stacks, and one whose cells do not is left alone instead
+    of being stacked into a list of unlabelled values.
+    */
+
+    .docs-table:has(td[data-label]) { display: block; }
+
+    .docs-table:has(td[data-label]) thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    .docs-table:has(td[data-label]) tr { display: block; padding: 14px 0; border-bottom: 1px solid var(--hairline-hi); }
+
+    .docs-table:has(td[data-label]) td { display: block; max-width: 100%; padding: 0; border: 0; }
+
+    .docs-table:has(td[data-label]) td + td { margin-top: 10px; }
+
+    .docs-table:has(td[data-label]) td::before {
+      content: attr(data-label);
+      display: block;
+      margin-bottom: 4px;
+      font-size: var(--t-1);
+      letter-spacing: 0.06em;
+      color: var(--text-lo);
+    }
+
+
+    /* An empty cell with only its label reads as a bug. */
+
+    .docs-table:has(td[data-label]) td:empty::after { content: "—"; color: var(--text-lo); }
+  }
+}
+
+@layer components {
+
+  .scene.doc pre { width: 100%; max-width: 100%; min-width: 0; margin-inline: 0; overflow-x: auto; }
+
+  .scene.doc pre code { display: block; width: max-content; min-width: 100%; }
+
+  .scene.doc code { overflow-wrap: anywhere; }
+
+  .docs-table th, .docs-table td { padding: 9px 10px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--hairline); }
+
+
+  /* A column head is a label, not a machine identifier: sans, at the floor, not 9px mono caps. */
+
+  .docs-table th { color: var(--text-lo); font: 500 var(--t-1) / 1.4 var(--f-sans); letter-spacing: 0.02em; }
+
+  .docs-table td { color: var(--text-lo); }
+}
+
+@layer components {
+
+  @media (max-width: 400px) {
+
+    .nav-actions { gap: 8px; }
+
+
+    /*
+    Raising the row to the 16px floor cost it four pixels at each end, and on the pages whose
+    header also carries `Sign in` the action group then ran past it -- a 10px right gutter on /ko
+    and /solutions at 360, against 16 on the landing page. Two pixels off each side of the action
+    above and four off this gap give that back with room left over, so the row ends up narrower
+    than the state the 194..352 measurement was taken in and the floor holds on every page rather
+    than on most of them.
+    */
+
+    .nav-actions { gap: 4px; }
+  }
+}
+
+@layer components {
+
+  @media (pointer: coarse), (max-width: 1079px) {
+
+
+    /*
+    chrome-12 / landing-14: a wrapped label may not re-centre its row partner.
+    
+    `align-items: center` inside a grid row sized by a two-line sibling printed "Enterprise"
+    between "Knowledge" and "Compiler", and "Changelog" between "MCP and" and "agents". The
+    boxes were already aligned; the text inside them was not. The first lines share a baseline
+    now, and the 44px target is kept by padding rather than by centring.
+    */
+
+    .site-footer-groups a {
+      min-height: 44px;
+      display: flex;
+      align-items: flex-start;
+      /*
+        One row height, wrapped or not. `padding-block: 12px` over a 21px line made a 45px row and
+        a 66px row wherever "Supported files", "Knowledge Compiler" or "MCP and agents" wrapped in
+        its 86px cell at 390 -- three of them, 63px, and the phone footer over its 90%-of-viewport
+        budget. Top padding only and a 1.25 line: one line is 10 + 16 in a 44px row, two lines are
+        10 + 33 in the same 44px row, and the first lines still share a baseline (chrome-12).
+      */
+      padding: 10px 0 0;
+      line-height: 1.25;
+    }
+
+    .site-footer-groups nav { gap: 0; }
+  }
+}
+
+@layer components {
+
+  @media (pointer: coarse), (max-width: 1079px) {
+
+    @media (max-width: 380px) {
+
+
+      /* At 360 the four effective columns are 75px and two single words do not fit them at 13px:
+      "Methodology" (78px) ran into "Research" with no gap and "Subprocessors" (83px) spilled 8px
+      into the gutter. No arrangement of two group columns holds a 69px + 83px pair inside 328px,
+      and `hyphens: auto` is a dictionary the browser may not have. Below 380 the links take the
+      12px step of the scale: 72px and 77px, and the one word still 1px over sits in the outer
+      gutter where nothing follows it. */
+
+      .site-footer-groups a { font-size: var(--t-1); }
+    }
+  }
+}
+
+@layer components {
+
+
+  /* The tier chip. One border, one dot of colour; the tier's name is the label. */
+
+  .src-tier {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 3px 8px;
+    border: 1px solid var(--hairline-hi);
+    border-radius: var(--r-paper);
+    background: var(--g1);
+    font-family: var(--f-sans);
+    font-size: var(--t-1);
+    letter-spacing: 0.1em;
+    color: var(--text-mid);
+    white-space: nowrap;
+  }
+
+  .src-tier::before {
+    content: "";
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--reused);
+    flex: none;
+  }
+
+  .src-tier[data-token="verified"]::before { background: var(--verified); }
+
+  .src-tier[data-token="changed"]::before { background: var(--changed); }
+
+  .src-tier[data-token="reused"]::before { background: var(--reused); }
+}
+
+@layer overrides {
+
+  .scene.doc .actions { margin-top: clamp(40px, 5vw, 72px); }
+
+  .public-page .scene.doc .actions { margin-top: clamp(56px, 6vw, 88px); }
+}

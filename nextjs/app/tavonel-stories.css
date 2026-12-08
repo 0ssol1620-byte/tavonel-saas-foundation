@@ -1,0 +1,185 @@
+@layer reset, tokens, base, components, utilities, overrides;
+
+@layer components {
+
+  .contact-address span,
+  .contact-field > span {
+    font-family: var(--f-sans);
+    font-size: var(--t-1);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-lo);
+  }
+
+  .contact-form { display: grid; gap: 16px; }
+
+  .contact-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+
+  .contact-field { display: grid; gap: 7px; }
+
+  .contact-field input,
+  .contact-field select,
+  .contact-field textarea {
+    width: 100%;
+    min-height: 46px;
+    padding: 11px 12px;
+    border: 1px solid var(--hairline-hi);
+    border-radius: var(--r-inst);
+    background: var(--g1);
+    color: var(--text-hi);
+    font: inherit;
+    font-size: 14px;
+    transition: border-color var(--dur-2) var(--ease-out), background var(--dur-2) var(--ease-out);
+  }
+
+  .contact-field select,
+  .workspace select {
+    appearance: none;
+    padding-right: 36px;
+    background-image:
+      linear-gradient(45deg, transparent 50%, var(--text-lo) 50%),
+      linear-gradient(135deg, var(--text-lo) 50%, transparent 50%);
+    background-position:
+      calc(100% - 16px) calc(50% - 2px),
+      calc(100% - 11px) calc(50% - 2px);
+    background-size: 5px 5px, 5px 5px;
+    background-repeat: no-repeat;
+  }
+
+  .contact-field textarea { min-height: 176px; resize: vertical; line-height: 1.6; }
+
+  .contact-qualify { display: grid; gap: 16px; padding: 18px 0 0; border: 0; border-top: 1px solid var(--hairline); }
+
+  .contact-qualification-fold { border-top: 1px solid var(--hairline); }
+
+  .contact-qualification-fold > summary {
+    min-height: 46px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    color: var(--text-lo);
+    font: 500 var(--t-1) var(--f-sans);
+    letter-spacing: .04em;
+    cursor: pointer;
+    list-style: none;
+  }
+
+  .contact-qualification-fold > summary::-webkit-details-marker { display: none; }
+
+  .contact-qualification-fold > summary::before { content: "+"; color: var(--verified); }
+
+  .contact-qualification-fold[open] > summary::before { content: "−"; }
+
+  .contact-qualification-fold > summary span { margin-left: auto; color: var(--text-lo); font-size: var(--t-1); text-transform: uppercase; letter-spacing: .1em; }
+
+  .contact-qualify > legend { padding: 0 0 4px; color: var(--text-lo); font: var(--t-1) var(--f-sans); letter-spacing: 0.06em; }
+
+  .contact-field > legend, .contact-field > small { padding: 0; color: var(--text-lo); font: var(--t-1) var(--f-sans); letter-spacing: 0.06em; }
+
+
+  /*
+  pages-11. The requirement marker, distinguishable from the label it qualifies.
+  
+  The label is 12px tracked caps; the marker inherited every one of those properties, so
+  "Name Required" was one string in one face and the field read as being called that. It keeps
+  its word -- the sentence above the form says the fields are marked Required, and a screen
+  reader needs it inside the label -- and gains a separator, sentence case and the eyebrow tone
+  against the label's dimmer caps.
+  */
+
+  .contact-field > span > .contact-required {
+    color: var(--text-lo);
+    font: var(--t-1) var(--f-sans);
+    letter-spacing: 0.02em;
+    text-transform: none;
+  }
+
+
+  /* The separator is generated so the accessible name stays "Name Required" -- the space before
+  it is a real one in the markup, not this. */
+
+  .contact-field > span > .contact-required::before { content: "·"; margin-right: 0.4em; }
+
+  .contact-field > small { text-transform: none; letter-spacing: .02em; }
+
+  .contact-checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px 16px; }
+
+  .contact-checks label { display: flex; align-items: center; gap: 9px; color: var(--text-lo); font-size: 13px; }
+
+  .contact-checks input { width: 15px; height: 15px; min-height: 0; accent-color: var(--verified); }
+}
+
+@layer components {
+
+  @media (max-width: 640px) {
+
+    .contact-checks { grid-template-columns: 1fr; }
+  }
+}
+
+@layer components {
+
+  .contact-field input::placeholder,
+  .contact-field textarea::placeholder { color: var(--text-lo); }
+
+  .contact-field input:focus,
+  .contact-field select:focus,
+  .contact-field textarea:focus { border-color: var(--verified-dim); background: var(--g2); }
+
+  .contact-trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+
+  .contact-submit { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+
+
+  /* The same 46px pill as the V34 ButtonLink the rest of the page uses. */
+
+  .contact-submit .btn { min-height: 46px; }
+
+  .contact-submit p,
+  .contact-status p { margin: 0; font-family: var(--f-sans); font-size: var(--t-1); color: var(--text-lo); }
+
+  .contact-status { min-height: 22px; }
+
+  .contact-status p[data-state="sent"] { color: var(--verified); }
+
+  .contact-status p[data-state="error"] { color: var(--changed); }
+
+
+  /* The card named `.link` is always a child of `.chain` -- all eight call sites render it inside
+  one. Scoping the card there frees the bare class for the standalone action link D34 names,
+  at the foot of this layer. */
+
+  .chain .link { background: var(--g1); padding: 16px 18px; display: flex; flex-direction: column; gap: 9px; align-items: flex-start; }
+
+  .chain .link .st { font-family: var(--f-sans); font-size: var(--t-1); font-weight: 500; letter-spacing: 0.06em; color: var(--text-mid); }
+
+  .chain .link p { margin: 0; font-size: var(--t-2); color: var(--text-lo); }
+
+  .tile .n { font-family: var(--f-sans); font-size: var(--t-1); font-weight: 500; letter-spacing: 0.06em; color: var(--text-mid); }
+
+
+  /*
+  BA-111 -- a research claim's status is not a document's change state.
+  
+  These three read `--verified` / `--changed` / `--unresolved`, which mean "this source is
+  verified", "this source changed" and "this needs review" everywhere else in the product. Amber
+  on a failed hypothesis and blue on an unproven one borrow meanings a reader has learned for
+  something else, and `--unresolved` appears on no other public page at all, so there is nothing
+  to learn it from. Two values: measured, and not yet. Colour means one thing per system.
+  */
+
+  .tile[data-state="measured"] .n { color: var(--verified); }
+}
+
+@layer components {
+
+  @media (max-width: 620px) {
+
+    .contact-pair { grid-template-columns: minmax(0, 1fr); }
+
+    .contact-submit { align-items: stretch; flex-direction: column; }
+
+    .contact-submit .btn { justify-content: center; }
+  }
+}

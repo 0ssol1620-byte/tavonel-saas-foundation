@@ -1,0 +1,149 @@
+@layer reset, tokens, base, components, utilities, overrides;
+
+@layer components {
+
+  .processor-list, .status-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; margin: 8px 0 18px; background: var(--seam); border: 1px solid var(--hairline); }
+
+
+  /* pages-07. The odd last card keeps the span -- an unfilled cell in a seam grid paints as a
+  hairline block -- but not the second layout. Deciding a card's inner shape by whether the
+  list length happens to be even is what made the final item on /status, /resources,
+  /evidence, /research and /developers the one card that matched none of its siblings. */
+
+  .processor-list > :last-child:nth-child(odd),
+  .status-list > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+
+  .processor-list article, .status-list article { padding: 20px; background: var(--ground); }
+
+
+  /* `.status-list h3` was missing, so /status rendered its row names unstyled while /security,
+  which uses h2 in the same grid, did not. */
+  /* BA-156 -- `text-transform: capitalize` turned sentence-shaped source strings into "Content
+  Disarm And Reconstruction" and "Candidate Promotion Into A Live World". Capitalised articles
+  and prepositions on a security page are the clearest possible signal that nobody read it. The
+  strings are written in sentence case; they are rendered that way. */
+
+  .processor-list h3, .status-list h2, .status-list h3 { margin: 0 0 8px; font-size: 17px; letter-spacing: -0.012em; }
+
+  .processor-list p, .status-list p { margin: 4px 0; }
+
+  .status-list article > span { display: inline-block; margin-bottom: 18px; font: 600 var(--t-1)/1 var(--f-sans); letter-spacing: 0.06em; color: var(--verified); }
+
+  .status-list article[data-state="configured"] > span { color: var(--text-mid); }
+
+
+  /* A held-open decision reads as changed; an absent configuration reads as absent. `closed` and
+  `disabled` replaced the single `restricted`, which covered both (RESOLVED A-6). */
+
+  .status-list article[data-state="test_only"] > span,
+  .status-list article[data-state="restricted"] > span,
+  .status-list article[data-state="closed"] > span,
+  .status-list article[data-state="disabled"] > span { color: var(--changed); }
+
+  .status-list article[data-state="not_configured"] > span,
+  .status-list article[data-state="not_qualified"] > span { color: var(--text-lo); }
+
+
+  /* A failed probe is a result, not a configuration state, and it was borrowing `closed` -- so a
+  request that came back wrong looked exactly like a capability deliberately switched off. The
+  colour stays --changed, because `failed` is --changed everywhere else in this stylesheet and
+  this design has four state colours on purpose; what separates it is the boxed treatment the
+  blocked-run notice already uses, so the failure carries weight without a fifth hue. */
+
+  .status-list article[data-state="failed"] > span {
+    color: var(--changed);
+    padding: 4px 7px;
+    border: 1px solid var(--changed-dim);
+    background: var(--changed-deep);
+  }
+
+
+  /* Changelog: a filter row, entry headers that carry their own metadata, and grouped bullets. */
+
+  .changelog-filter { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 0 6px; }
+
+  .changelog-filter button[aria-pressed="true"] { border-color: var(--text-mid); color: var(--text-hi); }
+
+  .changelog-entry header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; margin-bottom: 10px; }
+
+  .changelog-entry header time { color: var(--text-lo); font: var(--t-1) var(--f-mono); letter-spacing: .09em; }
+
+  .changelog-entry header b { color: var(--verified); font: var(--t-1) var(--f-mono); letter-spacing: .09em; }
+
+  .changelog-entry header a { margin-left: auto; color: var(--text-lo); font: 12px var(--f-mono); }
+
+  .changelog-breaking { display: grid; gap: 6px; margin: 12px 0; padding: 12px 14px; border-left: 2px solid var(--changed); background: var(--g1); }
+
+  .changelog-breaking b { color: var(--changed); font: var(--t-1) var(--f-mono); letter-spacing: 0.08em; text-transform: uppercase; }
+
+  .changelog-breaking span { color: var(--text-lo); font-size: 12px; line-height: 1.7; }
+
+  .changelog-group { margin-top: 14px; }
+
+  .changelog-group > p { margin: 0 0 6px; color: var(--text-mid); font: 500 var(--t-1) var(--f-sans); letter-spacing: 0.06em; }
+
+  .changelog-group ul { margin: 0; padding-left: 18px; color: var(--text-lo); font-size: 13px; line-height: 1.75; }
+
+  .cap { background: var(--g1); padding: 13px 15px; display: flex; flex-direction: column; gap: 6px; }
+}
+
+@layer components {
+
+  @media (max-width: 900px) {
+
+    .processor-list, .status-list { grid-template-columns: minmax(0, 1fr); }
+  }
+}
+
+@layer components {
+
+
+  /*
+  The Provided / Roadmap / Not provided table (/trust, /security, /enterprise).
+  
+  It reuses `.docs-table` and the `.src-tier` chip rather than growing a third table style:
+  the chip already encodes the four status colours and prints its state as a word, which is the
+  property that matters -- a glyph-only cell reads as a score. A seam between the state groups
+  is the only rule this adds, so a reader can see where "in place" ends.
+  */
+
+  .trust-provisions tbody + tbody > tr:first-child > * { border-top: 1px solid var(--hairline-hi); }
+
+  .trust-provisions td, .trust-provisions th { vertical-align: top; }
+
+  .trust-provisions tbody th { font-weight: 400; color: var(--text-hi); min-width: 16ch; }
+
+
+  /* `.policy-copy a` covers /trust and /enterprise; /security has no policy wrapper, and the
+  global reset is `color: inherit; text-decoration: none`, so the source link would render as
+  prose on exactly the page a reviewer checks the sources on. */
+
+  .provision-source {
+    color: var(--text-lo);
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+    white-space: nowrap;
+  }
+}
+
+@layer components {
+
+  @media (hover: hover) and (pointer: fine) {
+
+    .provision-source:hover { color: var(--text-hi); }
+  }
+}
+
+@layer overrides {
+
+  @media (pointer: coarse), (max-width: 1079px) {
+
+
+    /* The changelog permalink wraps a `<time>` and measured 26px. Its header is a baseline flex
+    row, so a 44px box would push the row and drop the date off the baseline it shares with
+    the surface tag; it takes the prose pattern instead and the row does not move. */
+
+    .changelog-entry header a { display: inline-flex; align-items: center; min-height: 44px; padding-block: 10px; margin-block: -10px; }
+  }
+}

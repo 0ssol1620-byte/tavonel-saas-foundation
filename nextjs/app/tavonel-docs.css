@@ -1,0 +1,163 @@
+@layer reset, tokens, base, components, utilities, overrides;
+
+@layer components {
+
+
+  /* Long export filenames must wrap inside their table cell, including WebKit on phones. */
+
+  .docs-table code { overflow-wrap: anywhere; }
+
+
+  /* A card heading is a card heading at any level. The landing tiles are h2 because they are the
+  first sections under the hero and an h3 there jumped the document outline; the size is the h3
+  treatment, exactly as `.chain .link h2` does it. */
+
+  .tiles .tile h2 { font-size: 17px; letter-spacing: -0.012em; font-variation-settings: "wght" 560; }
+
+
+  /*
+  The documentation hub.
+  
+  Reuses the `.scene.doc` shell every policy and product page already uses, so a reader moving
+  between /security and /docs does not cross a visual boundary that means nothing. What is new
+  here is only what documentation needs and nothing else has: an index of sections, code with a
+  copy control, endpoint headers and a table that is readable at a phone width.
+  */
+
+  .docs-index { display: grid; gap: 1px; margin: 0; padding: 0; list-style: none; background: var(--seam); border: 1px solid var(--hairline); }
+
+  .docs-index a { display: grid; gap: 4px; padding: 14px 16px; background: var(--ground); }
+}
+
+@layer components {
+
+  @media (hover: hover) and (pointer: fine) {
+
+    .docs-index a:hover { background: var(--g1); }
+  }
+}
+
+@layer components {
+
+  .docs-index strong { font-size: 14px; font-weight: 500; color: var(--text-hi); }
+
+  .docs-index span { font-size: 12px; color: var(--text-lo); }
+
+  .docs-groups { display: grid; gap: 30px; }
+
+  .docs-search { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 10px; }
+
+  .docs-search-field { display: flex; min-width: 0; max-width: 100%; align-items: center; gap: 9px; padding: 10px 12px; border: 1px solid var(--hairline-hi); color: var(--text-lo); }
+
+  .docs-search-field input { flex: 1; min-width: 0; color: var(--text-hi); background: none; border: 0; font: inherit; font-size: 13px; }
+
+  .docs-search-results ul { display: grid; gap: 1px; margin: 0; padding: 0; list-style: none; background: var(--seam); border: 1px solid var(--hairline); }
+
+  .docs-search-results a { display: grid; gap: 3px; padding: 10px 12px; background: var(--ground); }
+
+  .docs-search-results strong { font-size: 13px; font-weight: 500; color: var(--text-hi); }
+
+  .docs-search-results span { font-size: var(--t-1); color: var(--text-lo); }
+
+  .docs-body { width: 100%; max-width: min(76ch, 100%); min-width: 0; }
+
+  .docs-body p { margin: 0; color: var(--text-lo); font-size: 15px; line-height: 1.7; }
+
+  .docs-body strong { color: var(--text-hi); font-weight: 500; }
+
+  .docs-note { padding: 12px 14px; border-left: 2px solid var(--verified); background: var(--g1); font-size: 13px !important; }
+
+  .docs-code { width: 100%; max-width: 100%; min-width: 0; margin: 0; border: 1px solid var(--hairline-hi); overflow: hidden; }
+
+
+  /*
+  The snippet body is the scroller, not the figure. A `<pre>` with `white-space: pre` reports its
+  longest line as its min-content width, and a grid or flex item inherits that as `min-width: auto`,
+  so a 500px curl line widened /docs/search to 543px at 360 while the figure's `overflow: hidden`
+  clipped nothing. `overflow-x: auto` on the `<pre>` is the supported wide-code pattern the
+  overflow audit exempts, and `min-width: 0` on the endpoint article stops the propagation.
+  */
+
+  .docs-code pre { overflow-x: auto; max-width: 100%; min-width: 0; }
+
+  .docs-endpoint, .docs-body > * { min-width: 0; }
+
+
+  /* The caption names the block -- "Request body", "Example response", the language tabs. Those
+  are words, not identifiers, and they were set in tracked monospace capitals. The code inside
+  the figure is still the mono voice; its label is not. */
+
+  .docs-code figcaption { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 8px 12px; border-bottom: 1px solid var(--hairline); color: var(--text-lo); font: var(--t-1) var(--f-sans); letter-spacing: .06em; }
+
+
+  /* Language tabs sit in the code block's caption, where the single label used to be. */
+
+  .docs-langs { display: flex; flex-wrap: wrap; gap: 2px; min-width: 0; }
+
+  .docs-langs button[aria-selected="true"] { border-color: var(--hairline-hi); color: var(--text-hi); }
+
+
+  /*
+  pages-14. A code line cut dead at the panel border reads as truncated sample code, not as a
+  block that scrolls: "…collections:compile + collection" stopped mid-identifier with no
+  ellipsis, no fade and no scrollbar on the page whose whole job is copy-pasteable commands.
+  A thin, always-drawn scrollbar is the affordance -- it appears only when a block actually
+  overflows, so the blocks that fit are unchanged, and unlike a mask it never dims the last
+  characters of a line that was never cut.
+  
+  Both spellings, and both are needed. `scrollbar-width`/`scrollbar-color` is the standard one
+  and the only one Firefox reads; on Blink it leaves the overlay scrollbar in place, which is
+  transparent until you touch it -- invisible in exactly the static view the finding is about.
+  Styling `::-webkit-scrollbar` opts that block out of overlay scrollbars into a classic one
+  that is painted whenever the content overflows, which is the whole point here.
+  */
+
+  .docs-code pre { width: 100%; max-width: 100%; min-width: 0; margin: 0; padding: 14px 12px; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--hairline-hi) transparent; color: var(--text-hi); font: 12px/1.65 var(--f-mono); }
+
+  .docs-code pre::-webkit-scrollbar { height: 8px; }
+
+  .docs-code pre::-webkit-scrollbar-track { background: transparent; }
+
+  .docs-code pre::-webkit-scrollbar-thumb { background: var(--hairline-hi); }
+
+  .docs-copy { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 44px; min-height: 44px; padding: 8px 12px; color: var(--text-mid); border: 1px solid var(--hairline-hi); background: var(--g1); font: 12px var(--f-sans); letter-spacing: 0; }
+
+  .docs-endpoint { width: 100%; max-width: 100%; min-width: 0; display: grid; gap: 12px; padding: 16px; border: 1px solid var(--hairline-hi); background: var(--g1); }
+
+  .docs-endpoint header { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 9px; font: var(--t-1) var(--f-mono); }
+
+
+  /* BA-215 -- the GET badge was a filled accent, the most saturated thing on the page, and it is
+  not interactive. A filled accent is for buttons; a label gets a neutral tint and coloured
+  text. */
+
+  .docs-endpoint header b { padding: 4px 7px; border: 1px solid var(--hairline-hi); background: var(--g2); color: var(--text-hi); letter-spacing: .08em; }
+
+  .docs-endpoint header b[data-method="GET"] { color: var(--verified); }
+
+  .docs-endpoint header b[data-method="POST"] { color: var(--changed); }
+
+  .docs-endpoint header code { min-width: 0; max-width: 100%; color: var(--text-hi); overflow-wrap: anywhere; white-space: normal; }
+
+
+  /* `<em>Scope <code>collections:read</code></em>`: the word is prose and the scope is an
+  identifier, so only the inner code keeps the header's mono voice. */
+
+  .docs-endpoint header em { color: var(--text-lo); font-style: normal; font-family: var(--f-sans); }
+
+  .docs-endpoint header em code { font-family: var(--f-mono); }
+
+  .docs-table code { color: var(--text-hi); font: var(--t-2) var(--f-mono); }
+
+  .docs-pager { display: flex; justify-content: space-between; gap: 16px; padding-top: 18px; border-top: 1px solid var(--hairline); font: var(--t-1) var(--f-sans); }
+
+  .docs-pager a { color: var(--text-lo); }
+}
+
+@layer components {
+
+  @media (hover: hover) and (pointer: fine) {
+
+    .docs-pager a:hover { color: var(--text-hi); }
+  }
+}

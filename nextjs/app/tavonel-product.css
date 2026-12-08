@@ -1,0 +1,211 @@
+@layer reset, tokens, base, components, utilities, overrides;
+
+@layer components {
+
+
+  /*
+  The public sample, framed (/enterprise, gap #15).
+  
+  The label is positioned inside the border rather than placed above it: the thing being
+  guarded against is the frame travelling into a deck without the words "SYNTHETIC DATA", and a
+  caption above the artifact is the first thing a crop loses.
+  */
+
+  .sample-frame { margin: 0; display: grid; gap: 12px; }
+
+  .sample-frame-art {
+    position: relative;
+    padding: 44px 20px 20px;
+    border: 1px solid var(--hairline-hi);
+    background: var(--g1);
+  }
+
+  .sample-frame-label {
+    position: absolute;
+    top: 14px;
+    left: 20px;
+    font: 400 var(--t-1)/1 var(--f-sans);
+    letter-spacing: 0.14em;
+    color: var(--text-lo);
+  }
+
+  .sample-frame-grid { display: grid; grid-template-columns: 148px minmax(0, 1fr); gap: 22px; align-items: start; }
+
+
+  /* US Letter, 612 x 792pt. The proxy is the page's proportion and nothing else is drawn on it. */
+
+  .sample-frame-page {
+    position: relative;
+    aspect-ratio: 612 / 792;
+    border: 1px solid var(--hairline-hi);
+    background: var(--ground);
+  }
+
+  .sample-frame-page > i {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -20px;
+    font: 400 var(--t-1)/1 var(--f-mono);
+    font-style: normal;
+    letter-spacing: 0.08em;
+    color: var(--text-lo);
+    text-align: center;
+  }
+
+
+  /* The one rectangle: the bbox the compile request carries, at its own coordinates. */
+
+  .sample-frame-region {
+    position: absolute;
+    border: 1px solid var(--verified);
+    background: var(--verified-deep);
+  }
+
+  .sample-frame-read { display: grid; gap: 12px; min-width: 0; }
+
+  .sample-frame-q { margin: 0; color: var(--text-hi); font-size: 15px; line-height: 1.5; }
+
+  .sample-frame-excerpt {
+    margin: 0;
+    padding: 12px 14px;
+    border-left: 1px solid var(--verified-dim);
+    background: var(--ground);
+    font-size: 13.5px;
+    line-height: 1.66;
+    color: var(--text-mid);
+    overflow-wrap: anywhere;
+  }
+
+  .sample-frame-meta { margin: 0; display: grid; gap: 7px; }
+
+  .sample-frame-meta > div { display: grid; grid-template-columns: 13ch minmax(0, 1fr); gap: 12px; }
+
+  .sample-frame-meta dt {
+    margin: 0;
+    font-family: var(--f-sans);
+    font-size: var(--t-1);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-lo);
+  }
+
+  .sample-frame-meta dd { margin: 0; font-size: 13px; color: var(--text-mid); overflow-wrap: anywhere; }
+}
+
+@layer components {
+
+  @media (max-width: 620px) {
+
+
+    /* A 148px page proxy beside a column of prose is two unreadable columns on a phone. */
+
+    .sample-frame-grid { grid-template-columns: minmax(0, 1fr); gap: 34px; }
+
+    .sample-frame-page { max-width: 148px; }
+
+    .sample-frame-meta > div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  }
+}
+
+@layer overrides {
+
+
+  /*
+  G2-040 / G2-041 -- the document index that fills the template's empty left column.
+  
+  Sticky at the width where the two columns exist, because that is the whole point of a pinned
+  title column: the map stays on screen while the document scrolls past it. Below 1320px the
+  template is one column and the index becomes what a phone needs instead -- a short list at the
+  top of the document, before the first section rather than beside it.
+  */
+  /* pages-13: the policy jump index renders `PageTocList` now, so these rules describe nothing.
+  Its 1321px `max-height` moved to `.toc ul` in components/docs/page-toc.module.css. */
+  
+  /*
+  G1-019 -- the change surface on /product/compiled-world, filling a column that held nothing.
+  Figures come from two frozen compiles; this file only frames them.
+  */
+
+  .world-diff-sample {
+    margin: 28px 0 0;
+    border: 1px solid var(--hairline-hi);
+    border-radius: var(--r-inst-lg);
+    overflow: hidden;
+    background: var(--ground);
+  }
+
+  .world-diff-sample-head {
+    min-height: 44px;
+    padding: 10px 16px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 18px;
+    border-bottom: 1px solid var(--hairline);
+    color: var(--text-lo);
+    font-size: 12px;
+  }
+
+  .world-diff-sample-head a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--verified);
+    font-size: 12px;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .world-diff-sample-arrival { margin: 0; padding: 14px 16px; display: grid; gap: 5px; border-bottom: 1px solid var(--hairline); background: var(--g1); }
+
+  .world-diff-sample-arrival b { color: var(--text-hi); font-size: 14px; font-weight: 540; }
+
+  .world-diff-sample-arrival span { color: var(--text-lo); font: var(--t-1)/1.6 var(--f-mono); overflow-wrap: anywhere; }
+
+  .world-diff-sample-rows { margin: 0; padding: 0; background: var(--g1); }
+
+  .world-diff-sample-rows > div { display: grid; grid-template-columns: minmax(118px, 40%) minmax(0, 1fr); gap: 12px; padding: 11px 16px; border-bottom: 1px solid var(--hairline); }
+
+  .world-diff-sample-rows dt { color: var(--text-lo); font-size: 12px; }
+
+  .world-diff-sample-rows dd { margin: 0; color: var(--text-hi); font: 12px/1.55 var(--f-mono); overflow-wrap: anywhere; }
+
+  .world-diff-sample-digests { margin: 0; padding: 11px 16px; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: baseline; border-bottom: 1px solid var(--hairline); color: var(--text-lo); font: var(--t-1)/1.6 var(--f-mono); background: var(--g1); }
+
+  .world-diff-sample-fine { margin: 0; padding: 12px 16px; color: var(--text-lo); font-size: 12px; line-height: 1.6; }
+
+  .world-diff-sample-fine a { color: var(--text-mid); text-decoration: underline; text-underline-offset: 3px; }
+
+
+  /*
+  Gap #10 -- the same panel, carrying every version of the sample World instead of one arrival.
+  It reuses the rules above and adds only the step list. The figures come from five frozen
+  compiles; this file frames them and computes nothing.
+  */
+
+  .world-recompile-steps { margin: 0; padding: 0; list-style: none; }
+
+  .world-recompile-steps > li { border-bottom: 1px solid var(--hairline); }
+
+  .world-recompile-steps > li:last-child { border-bottom: 0; }
+
+  .world-recompile-steps .world-diff-sample-rows > div:last-child { border-bottom: 0; }
+
+  .world-recompile-steps .world-diff-sample-digests { border-bottom: 0; }
+
+  .world-recompile-step-head {
+    margin: 0;
+    padding: 12px 16px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 12px;
+    background: var(--ground);
+  }
+
+  .world-recompile-step-head b { color: var(--text-hi); font-size: 13px; font-weight: 540; }
+
+  .world-recompile-step-head span { color: var(--text-lo); font: var(--t-1)/1.6 var(--f-mono); overflow-wrap: anywhere; }
+}

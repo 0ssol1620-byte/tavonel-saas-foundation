@@ -10,6 +10,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { NOT_RUN, buildProbeSection } from "./status-probe";
 import { PROBE_RUN_SCHEMA, type ProbeCheck, type ProbeRun } from "./synthetic-probe";
+import { readTavonelSheets } from "./tavonel-sheets";
 
 const HISTORY_SCHEMA = "tavonel.synthetic_probe_history.v1" as const;
 
@@ -155,7 +156,7 @@ describe("the /status synthetic probe section", () => {
     const page = read("app/status/page.tsx");
     expect(page, "the page passes the state through").toContain('row.state === "failed" ? "failed"');
     expect(page, "a failure no longer renders as closed").not.toContain('row.state === "failed" ? "closed"');
-    expect(read("app/tavonel.css"), "and the stylesheet has a rule for it")
+    expect(readTavonelSheets(), "and the stylesheet has a rule for it")
       .toContain('.status-list article[data-state="failed"] > span');
   });
 });

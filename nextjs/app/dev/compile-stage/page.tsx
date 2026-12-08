@@ -1,5 +1,12 @@
 "use client";
 
+
+
+
+
+
+
+import "@/app/tavonel-workspace.css";
 /**
  * A harness for the workspace compile stage, built from the real `buildPipeline` output.
  *
