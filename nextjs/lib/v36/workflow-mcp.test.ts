@@ -193,11 +193,15 @@ describe("the operation registry says what exists and what does not", () => {
     for (const readTool of ["list_worlds", "search_world", "ask_world", "get_evidence"]) expect(served).not.toContain(readTool);
   });
 
-  it("leaves preflight unanswered rather than approximating it", () => {
+  it("names the W36-11 tool that answers each Compile operation, and keeps what it lacks", () => {
+    // Before the W36-11 tools existed, preflight was DESIGN and request_compile was propose_compile. Both rows now
+    // name the tool that answers them, and neither claims to be deployed: the flags are off and the cost is unmeasured.
     const preflightRow = WORKFLOW_OPERATIONS.find((row) => row.operation === "preflight_compile");
-    expect(preflightRow?.state).toBe("DESIGN");
-    expect(preflightRow?.servedBy).toEqual({ kind: "none", name: null });
+    expect(preflightRow?.servedBy).toEqual({ kind: "tool", name: "preflight_compile" });
+    expect(preflightRow?.gap).toContain("route card");
     const requestCompile = WORKFLOW_OPERATIONS.find((row) => row.operation === "request_compile");
-    expect(requestCompile?.servedBy.name).toBe("propose_compile");
+    expect(requestCompile?.servedBy).toEqual({ kind: "tool", name: "request_compile" });
+    expect(requestCompile?.gap).toContain("approval receipt");
+    for (const row of [preflightRow, requestCompile]) expect(row?.state).not.toBe("TESTED");
   });
 });

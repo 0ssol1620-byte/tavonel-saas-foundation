@@ -3736,7 +3736,7 @@ export const V34_PROGRAM_PENDING_OWNERS = Object.freeze({});
 // D-4 and WO-AN-1: the program's pgTAP files run in the affected SQL fixture job whenever any SQL changes, not only in the full
 // rehearsal (round 7: WO-CAT-3's catalog_v2_offer_codes.sql joins the four). Fixtures that build a SQL-bearing head take this list, never
 // a copy of it.
-export const DATABASE_CONTRACT_DATABASE_TESTS = Object.freeze(['supabase/tests/agent_proposals.sql', 'supabase/tests/catalog_v2_offer_codes.sql', 'supabase/tests/foundation_page_meter.sql', 'supabase/tests/library_label_decisions.sql', 'supabase/tests/world_change_proposals.sql']);
+export const DATABASE_CONTRACT_DATABASE_TESTS = Object.freeze(['supabase/tests/agent_proposals.sql', 'supabase/tests/catalog_v2_offer_codes.sql', 'supabase/tests/foundation_page_meter.sql', 'supabase/tests/library_label_decisions.sql', 'supabase/tests/v36_workflow_plans.sql', 'supabase/tests/world_change_proposals.sql']);
 export const AFFECTED_GROUPS = Object.freeze([
   // 2026-12-08, the `/` LCP lane after #299: `app/tavonel.css` was split into one sheet per surface.
   // The new paths are sheet-only (the base sheet keeps its existing owner), so this group runs the
@@ -3772,14 +3772,16 @@ export const AFFECTED_GROUPS = Object.freeze([
   // worker or build lane. Product UI on existing surfaces, so nativeReuse stays on and no fresh native run is claimed.
   affectedGroup('v36-ui', /^nextjs\/(?:components|lib)\/v36\/.+$/,
     { unitFiles: ['lib/v36/route-map.test.ts', 'lib/v36/truth-label.test.ts', 'lib/v36/world-gaps.test.ts'], nativeReuse: true }),
-  // W36-11 server side (PR #301): the three compile-plan routes, the two ontology question routes, the agent-facing
-  // request_activation tool and the schema draft. The contract modules under lib/v36 stay owned by v36-ui; this owner
-  // adds only the paths that group does not match, plus the suites that exercise the new routes (they live in lib/v36
-  // so the shared Vitest include admits them, and they import the route handlers by their app path). No browser,
-  // database, worker or build lane: the draft SQL is not applied, and none of these routes is reachable while its
-  // flag is off. Product API behavior, so never nativeReuse.
+  // W36-11 server side (PR #301): the three compile-plan routes, the two ontology question routes and the agent-facing
+  // workflow tools. The contract modules under lib/v36 stay owned by v36-ui; this owner adds only the paths that group
+  // does not match, plus the suites that exercise the new routes and tools (they live in lib/v36 so the shared Vitest
+  // include admits them, and they import the route handlers by their app path). No browser, database, worker or build
+  // lane here: none of these routes or tools is reachable while its flag is off. The schema moved from the docs draft
+  // to supabase/migrations/20261209010000_v36_workflow_plans_and_ontology.sql (W36-11 activation), so it and its pgTAP
+  // file belong to the database-contract group and run in the affected SQL fixture job and the full rehearsal.
+  // Product API behavior, so never nativeReuse.
   affectedGroup('w36-11-workflow-server',
-    /^(?:nextjs\/app\/api\/v1\/(?:compile-plans|ontology\/questions)(?:\/[^/]+)*\/route(?:\.test)?\.ts|nextjs\/lib\/agent-mcp-tools-workflow-v36(?:\.test)?\.ts|docs\/v36\/sql\/W36-11_schema_draft\.sql)$/,
+    /^(?:nextjs\/app\/api\/v1\/(?:compile-plans|ontology\/questions)(?:\/[^/]+)*\/route(?:\.test)?\.ts|nextjs\/lib\/agent-mcp-tools-workflow-v36(?:\.test)?\.ts)$/,
     { unitFiles: ['lib/v36/compile-plan.test.ts', 'lib/v36/compile-plan-receipt.test.ts', 'lib/v36/compile-routes.test.ts',
       'lib/v36/compile-plan-store.test.ts', 'lib/v36/compile-plan-route.test.ts', 'lib/v36/compile-plan-approve-route.test.ts',
       'lib/v36/compile-plan-compile-route.test.ts', 'lib/v36/ontology-question-route.test.ts', 'lib/v36/ontology-answer-route.test.ts',

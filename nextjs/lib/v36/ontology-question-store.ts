@@ -7,8 +7,9 @@
   transition, and a failed insert puts the state back, so a question is never answered without its answer row
   and never takes two.
 
-  The schema draft is docs/v36/sql/W36-11_schema_draft.sql (not applied). Without it every
-  function here answers ONTOLOGY_STORE_NOT_CONFIGURED and the routes refuse with 503.
+  The tables are created by supabase/migrations/20261209010000_v36_workflow_plans_and_ontology.sql (rehearsed
+  in CI, not yet applied to the hosted project). Without them every function here answers
+  ONTOLOGY_STORE_NOT_CONFIGURED and the routes refuse with 503.
 */
 
 import { randomUUID } from "node:crypto";
