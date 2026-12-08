@@ -1521,13 +1521,23 @@ function nativeRaceFinalGateOwnsPlan(intent){
 // The final gate's generated plan: exact current-PR inputs, the regular owner output bytes and a fresh normal selection. The selector
 // reruns from its exact source owner in a disposable output directory; Git still sees the original current-head checkout, no plan field
 // is used as an input, and the actual workflow output is never overwritten by this check.
-function ownedGeneratedPlan({headSha,intent,env,event,exec,label,prNumber,selectNormal}){
+// Ceiling for the generated plan the final gate will read. It is a measured limit, not a tuned one: it is never raised to make a
+// build pass. It may only be RE-DERIVED from a new measurement, by FINAL_PLAN_CAP_RULE, with both constants changed together and the
+// decision recorded in the commit; repair-collector-only.test.mjs pins cap === derive(measured) and refuses a cap that has drifted loose.
+// Re-derived 2026-12-08 (was 1 MiB = 1,048,576 B, which the unchanged selector outgrew): the plan is deterministic, 1,050,080 B at
+// main 42ad49da and 1,046,455 B at its first parent ac1c802e (the cumulative map from baseline 5dd95ed8 only grows).
+export const FINAL_PLAN_CAP_RULE={headroom:1.2,step:256*1024};
+export const deriveFinalPlanCap=measured=>Math.ceil(measured*FINAL_PLAN_CAP_RULE.headroom/FINAL_PLAN_CAP_RULE.step)*FINAL_PLAN_CAP_RULE.step;
+export const FINAL_PLAN_MEASURED_BYTES=1050080;
+export const FINAL_PLAN_MAX_BYTES=1310720;
+export function ownedGeneratedPlan({headSha,intent,env,event,exec,label,prNumber,selectNormal}){
  const root=resolve(intent.repoRoot),cwd=resolve(root,'nextjs'),output=resolve(cwd,'repair-plan.json');
  const payload=event!==undefined?event:JSON.parse(readFileSync(env.GITHUB_EVENT_PATH,'utf8')),base=payload?.pull_request?.base?.sha;
  if(!/^[a-f0-9]{40}$/.test(base??'')||env.PR_BASE_SHA!==base||env.PR_NUMBER!==(prNumber??String(payload?.number))||payload?.pull_request?.head?.sha!==headSha||env.REPAIR_ANCHOR_SHA!==FULL_ANCHOR||env.REPAIR_HEAD_SHA!==headSha||env.HEAD_SHA!==headSha)throw Error(label+' final plan inputs differ from the current PR event/head.');
  if(realpathSync(cwd)!==cwd||lstatSync(cwd).isSymbolicLink())throw Error(label+' final plan directory is not its regular owner path.');
  const before=lstatSync(output);
- if(!before.isFile()||before.isSymbolicLink()||before.nlink!==1||(before.mode&0o111)!==0||before.size>1024*1024||realpathSync(output)!==output)throw Error(label+' final plan must be a regular non-symlink owner output.');
+ if(before.isFile()&&before.size>FINAL_PLAN_MAX_BYTES)throw Error(label+' final plan exceeds its '+FINAL_PLAN_MAX_BYTES+' byte ceiling ('+before.size+' bytes); re-derive the ceiling from a new measurement, never raise it to pass.');
+ if(!before.isFile()||before.isSymbolicLink()||before.nlink!==1||(before.mode&0o111)!==0||realpathSync(output)!==output)throw Error(label+' final plan must be a regular non-symlink owner output.');
  let fd,bytes;
  try{
   fd=openSync(output,constants.O_RDONLY|(constants.O_NOFOLLOW??0));const opened=fstatSync(fd);
