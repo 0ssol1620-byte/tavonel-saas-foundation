@@ -6,6 +6,9 @@ import "@/app/product-polish.css";
 // The workspace sheets (`@layer overrides`), from globals.css to the routes that render them (WO-CI-16d).
 import "@/app/workspace-final-polish.css";
 import "@/app/workspace-no1.css";
+// The Hangul splits of Wanted Sans Variable are route-scoped since 2026-12-08: this route draws a
+// Hangul glyph, so it imports the sheet globals.css no longer does.
+import "@/app/wanted-sans-korean.css";
 import type { Metadata, Viewport } from "next";
 import { OAuthProviderAvailability } from "@/components/connections-panel";
 import { RemoteMcpAvailability } from "@/components/workspace/connect-ai-panel";

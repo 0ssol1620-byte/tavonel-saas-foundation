@@ -16,6 +16,15 @@ export function WorldInstrument({ variant = "hero" }: { variant?: "hero" | "full
   const stats = PUBLIC_CORPUS_STATS(corpus);
   return (
     <section className={styles.instrument} aria-label="Public reference corpus" data-world-instrument="" data-variant={variant}>
+      {/*
+        The hero image is the home LCP element, and `priority` on an `unoptimized` source emits no
+        preload: the served HTML carried `as="image"` zero times (2026-12-08) and the browser found
+        the file only when the parser reached the `<img>` at byte 15,322 of a 103,393-byte document,
+        which is the 526 ms of Load Delay the hosted Lighthouse run reported. This one line starts
+        the fetch beside the stylesheets instead of behind them. WebGL, Canvas2D and the static image
+        are the same file, so a second request is never made.
+      */}
+      <link rel="preload" as="image" href="/v34/world-layers.svg" fetchPriority="high" />
       <p className={styles.caption}>
         Public reference corpus · {count(stats.records)} records · {count(stats.relations)} relationships
       </p>
