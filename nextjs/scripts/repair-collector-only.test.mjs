@@ -1,7 +1,7 @@
 import { gunzipSync } from 'node:zlib';
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, writeFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, writeFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -1632,4 +1632,44 @@ test('affected routing is pull_request-only: push and workflow_dispatch eligibil
     const revalidate=run(docs,undefined,'revalidate',{REQUIRE_NATIVE_DB_SCOPE:'1'});
     assert.equal(revalidate.status,0,revalidate.stderr);assert.match(revalidate.output,/^affected=true$/m);
   }finally{process.chdir(previous);fixture?.cleanup();if(support)rmSync(support,{recursive:true,force:true});}
+});
+
+// ---- Final-gate plan size ceiling: re-derived from a measurement, never raised to pass ----
+const planCapFixture=size=>{
+  const dir=realpathSync(mkdtempSync(resolve(tmpdir(),'plan-cap-')));mkdirSync(resolve(dir,'nextjs'));
+  const planPath=resolve(dir,'nextjs/repair-plan.json');writeFileSync(planPath,Buffer.alloc(size,0x20));
+  const base='b'.repeat(40),headSha='c'.repeat(40),event={number:7,pull_request:{base:{sha:base},head:{sha:headSha}}};
+  const env={PR_BASE_SHA:base,PR_NUMBER:'7',REPAIR_ANCHOR_SHA:world.FULL_ANCHOR,REPAIR_HEAD_SHA:headSha,HEAD_SHA:headSha};
+  return{dir,run:()=>world.ownedGeneratedPlan({headSha,intent:{repoRoot:dir},env,event,label:'Affected integration',selectNormal:()=>({selected:true})})};
+};
+test('final plan size ceiling: the plan at the ceiling is read, one byte over fails closed with the named error',()=>{
+  for(const[size,over]of[[world.FINAL_PLAN_MAX_BYTES,false],[world.FINAL_PLAN_MAX_BYTES+1,true]]){
+    const f=planCapFixture(size);
+    try{
+      if(over)assert.throws(f.run,{message:`Affected integration final plan exceeds its ${world.FINAL_PLAN_MAX_BYTES} byte ceiling (${size} bytes); re-derive the ceiling from a new measurement, never raise it to pass.`});
+      else assert.equal(f.run().bytes.length,size);
+    }finally{rmSync(f.dir,{recursive:true,force:true});}
+  }
+});
+test('final plan size ceiling: a non-regular plan keeps its own refusal and the old 1 MiB value is gone',()=>{
+  const f=planCapFixture(0);
+  try{rmSync(resolve(f.dir,'nextjs/repair-plan.json'));mkdirSync(resolve(f.dir,'nextjs/repair-plan.json'));assert.throws(f.run,/regular non-symlink owner output/);}finally{rmSync(f.dir,{recursive:true,force:true});}
+  assert.ok(!/before\.size>1024\*1024/.test(readFileSync(new URL('./repair-collector-only.mjs',import.meta.url),'utf8')),'the hard-coded 1 MiB comparison must stay deleted');
+});
+test('final plan size ceiling is the pinned derivation of its measurement and cannot drift loose',()=>{
+  const{FINAL_PLAN_MEASURED_BYTES:measured,FINAL_PLAN_MAX_BYTES:cap,FINAL_PLAN_CAP_RULE:rule,deriveFinalPlanCap:derive}=world;
+  assert.equal(cap,derive(measured),'change the measurement and the ceiling together, or neither');
+  assert.ok(cap>=measured*rule.headroom,'the ceiling keeps the stated headroom over the measurement');
+  assert.ok(cap<measured*rule.headroom+rule.step,'no more than one rounding step of slack: a looser ceiling is a loosening, not a re-derivation');
+  assert.ok(measured>1024*1024,'the measurement exceeded the retired 1 MiB limit, which is why it was re-derived');
+  // The hosted job runs this after the plan step, in nextjs/. An affected plan that is far under the ceiling means the ceiling is stale.
+  const planPath=resolve(process.cwd(),'repair-plan.json');
+  if(existsSync(planPath)){
+    const bytes=readFileSync(planPath),plan=JSON.parse(bytes);
+    if(plan.selector==='affected-integration-v1'){
+      assert.ok(bytes.length<=cap,'an affected plan over the ceiling fails the final gate');
+      assert.ok(measured<=bytes.length,'the recorded measurement cannot exceed a real plan: the plan only grows, so an inflated measurement is a loosening');
+      assert.ok(bytes.length>=cap*0.6,'the affected plan is under 60% of the ceiling: re-derive it downward from a new measurement');
+    }
+  }
 });
