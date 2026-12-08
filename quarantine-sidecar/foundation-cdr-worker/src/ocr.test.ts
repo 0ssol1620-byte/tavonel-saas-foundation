@@ -1253,7 +1253,7 @@ describe("OCR request logs", () => {
     }));
     assert.equal(result.status, "written");
     const prefix = digest.slice("sha256:".length, "sha256:".length + 12);
-    assert.deepEqual(lines[0], { log: "ocr_dispatch", mode: "ranges", rangeSize: 8, pageCountKnown: false,
+    assert.deepEqual(lines[0], { log: "ocr_dispatch", provider: "reader", mode: "ranges", rangeSize: 8, pageCountKnown: false,
       readOnly: false, inputSha256: prefix, bytes: PDF_BYTES.byteLength });
     const { ms, ...post } = lines[1];
     assert.equal(typeof ms, "number");

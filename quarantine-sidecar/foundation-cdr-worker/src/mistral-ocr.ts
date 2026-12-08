@@ -1,0 +1,420 @@
+import { RetryableError } from "./errors";
+import { sha256DigestHeader } from "./hmac";
+
+/**
+ * Mistral OCR 4 as the Foundation reader, selected by `TAVONEL_OCR_PROVIDER=mistral`.
+ *
+ * W36-08 (`ai-knowledge-compiler`, `docs/audit/ARENA_W36_08_ROUTER_DECISION_20261208.md`) made
+ * `Mistral OCR 4` the only paid OCR reader after RTR-12: on the degraded stratum it scored
+ * 0.8997 against RapidOCR's 0.1113, and at $0.00703 per trusted page it was the cheapest reader
+ * that holds that stratum. The Foundation worker never shared that router; its OCR call is a
+ * single hard-coded RunPod contract (`ocr.ts`). This module is the seam: when the provider is
+ * `mistral`, `dispatchOcrAfterSanitize` hands `postToReader` a fetcher that speaks the same
+ * contract (`tavonel.ocr_page_range.v1` / `tavonel.ocr_result.v2`) but is answered by Mistral.
+ * Unset (`reader`, the default) leaves the RunPod path byte-for-byte as it was.
+ *
+ * Why the whole document is read once and sliced, not once per range: Mistral answered an 18 MiB
+ * / 80-page raster PDF in **6.1 s** (measured 2026-12-09, synthetic halftone, PC egress), while
+ * the RunPod load balancer gave the same document a 502 at 34 s per range. One upload and one OCR
+ * call per dispatch is both cheaper (one pass = $0.001/page at most) and shorter than ten range
+ * calls. The answer is held only in this closure, which `dispatchOcrAfterSanitize` creates per
+ * document, so no document text outlives its dispatch in the isolate.
+ *
+ * Page geometry: Mistral returns paragraph-level blocks (`include_blocks`) with pixel corners and
+ * a per-block confidence. Each block becomes one region, scaled into the `bbox1000` the OCR schema
+ * requires. A block with no confidence score gets the page's average score, and a page with no
+ * score at all gets 0 — the schema needs a number, and an unscored region is not a trusted one.
+ */
+
+export type OcrReaderProvider = "reader" | "mistral";
+
+export type MistralOcrEnv = {
+  /** Unset or `reader` keeps the RunPod reader; `mistral` routes the same contract to Mistral. */
+  TAVONEL_OCR_PROVIDER?: string;
+  /** Dashboard-only secret. Required when the provider is `mistral`. */
+  MISTRAL_API_KEY?: string;
+  /** Defaults to `mistral-ocr-4`; the model W36-08 admitted. */
+  MISTRAL_OCR_MODEL?: string;
+  /** Defaults to `https://api.mistral.ai/v1`. */
+  MISTRAL_OCR_API_BASE?: string;
+  /** One upload or OCR call. Defaults to the worker's 85 s reader budget. */
+  MISTRAL_OCR_TIMEOUT_MS?: string;
+};
+
+/** A configuration that cannot be guessed. Retryable so the document is not parked on it. */
+export class MistralOcrConfigError extends RetryableError {
+  constructor(message: string) {
+    super(message);
+    this.name = "MistralOcrConfigError";
+  }
+}
+
+/** Unknown values are refused, never treated as the default: a typo must not look switched on. */
+export function ocrReaderProvider(env: Pick<MistralOcrEnv, "TAVONEL_OCR_PROVIDER">): OcrReaderProvider {
+  const raw = (env.TAVONEL_OCR_PROVIDER ?? "").trim().toLowerCase() || "reader";
+  if (raw === "reader" || raw === "mistral") return raw;
+  throw new MistralOcrConfigError("TAVONEL_OCR_PROVIDER must be reader or mistral");
+}
+
+export const MISTRAL_OCR_MODEL_DEFAULT = "mistral-ocr-4";
+export const MISTRAL_OCR_API_BASE_DEFAULT = "https://api.mistral.ai/v1";
+export const MISTRAL_OCR_TIMEOUT_MS_DEFAULT = 85_000;
+/** The worker plans reads up to this many pages (`ocr.ts` MAX_RANGE_DOCUMENT_PAGES). */
+const MAX_DOCUMENT_PAGES = 500;
+/** One region's text bound in `qualifyOcrResult`; a single longer block is not a qualified answer. */
+const MAX_REGION_TEXT_CHARS = 200_000;
+
+export type MistralReaderBlock = {
+  type: string;
+  text: string;
+  bbox1000: [number, number, number, number];
+  confidence: number;
+};
+
+export type MistralReaderPage = {
+  index0: number;
+  markdown: string;
+  /** The page's own average confidence, used for a page-level fallback region. */
+  confidence: number;
+  blocks: MistralReaderBlock[];
+};
+
+export type MistralReaderDocument = { pages: MistralReaderPage[] };
+
+type OcrRegion = {
+  regionId: string;
+  pageIndex0: number;
+  pageNumber1: number;
+  order: number;
+  blockType: string;
+  text: string;
+  bbox1000: [number, number, number, number];
+  confidence: number;
+  authority: string;
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  Boolean(value) && typeof value === "object" && !Array.isArray(value);
+
+const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+
+const score = (value: unknown, fallback: number): number => {
+  if (!isRecord(value)) return fallback;
+  const average = value.average_content_confidence_score;
+  if (finite(average) && average >= 0 && average <= 1) return average;
+  return fallback;
+};
+
+const pageScore = (value: unknown): number => {
+  if (!isRecord(value)) return 0;
+  const average = value.average_page_confidence_score;
+  return finite(average) && average >= 0 && average <= 1 ? average : 0;
+};
+
+/** A pixel coordinate as the schema's integer 0..1000, keeping a non-degenerate box. */
+function toThousand(value: number, extent: number): number {
+  if (!(extent > 0)) return 0;
+  return Math.min(1000, Math.max(0, Math.round((value / extent) * 1000)));
+}
+
+function box1000(block: Record<string, unknown>, width: number, height: number): [number, number, number, number] | null {
+  const left = block.top_left_x;
+  const top = block.top_left_y;
+  const right = block.bottom_right_x;
+  const bottom = block.bottom_right_y;
+  if (!finite(left) || !finite(top) || !finite(right) || !finite(bottom)) return null;
+  let x0 = Math.min(999, toThousand(left, width));
+  let y0 = Math.min(999, toThousand(top, height));
+  let x1 = toThousand(right, width);
+  let y1 = toThousand(bottom, height);
+  if (x1 <= x0) x1 = x0 + 1;
+  if (y1 <= y0) y1 = y0 + 1;
+  return [x0, y0, x1, y1];
+}
+
+/**
+ * The reader's document as the schema can hold it, or null.
+ *
+ * Page indexes must be the document's own (0..n-1, no gaps): a reader whose page numbers do not
+ * identify the page cannot be trusted to answer a range about it. Blocks are optional — a page
+ * whose blocks are missing falls back to its markdown as one whole-page region.
+ */
+export function qualifyMistralOcrResponse(payload: unknown): MistralReaderDocument | null {
+  if (!isRecord(payload) || !Array.isArray(payload.pages)) return null;
+  if (payload.pages.length < 1 || payload.pages.length > MAX_DOCUMENT_PAGES) return null;
+  const pages: MistralReaderPage[] = [];
+  for (const [position, raw] of payload.pages.entries()) {
+    if (!isRecord(raw) || !Number.isInteger(raw.index) || raw.index !== position) return null;
+    if (typeof raw.markdown !== "string") return null;
+    const dimensions = raw.dimensions;
+    if (!isRecord(dimensions) || !finite(dimensions.width) || !finite(dimensions.height)
+      || dimensions.width <= 0 || dimensions.height <= 0) return null;
+    const confidence = pageScore(raw.confidence_scores);
+    const blocks: MistralReaderBlock[] = [];
+    const rawBlocks = Array.isArray(raw.blocks) ? raw.blocks : [];
+    for (const entry of rawBlocks) {
+      if (!isRecord(entry) || typeof entry.content !== "string") continue;
+      const text = entry.content.trim();
+      if (!text) continue;
+      if (text.length > MAX_REGION_TEXT_CHARS) return null;
+      const box = box1000(entry, dimensions.width, dimensions.height);
+      if (!box) continue;
+      blocks.push({
+        type: typeof entry.type === "string" && entry.type.trim() ? entry.type.trim().slice(0, 64) : "unknown",
+        text,
+        bbox1000: box,
+        confidence: score(entry.confidence_scores, confidence),
+      });
+    }
+    pages.push({ index0: position, markdown: raw.markdown, confidence, blocks });
+  }
+  return { pages };
+}
+
+/**
+ * The regions of pages [start0, end0), in reading order.
+ *
+ * A page with blocks yields one region per block. A page with markdown but no blocks yields one
+ * whole-page region, because the markdown is real text even when the geometry is not. A page with
+ * neither is `no_text`.
+ */
+function pageRegions(document: MistralReaderDocument, start0: number, end0: number): OcrRegion[] {
+  const regions: OcrRegion[] = [];
+  for (let index = start0; index < end0; index += 1) {
+    const page = document.pages[index];
+    if (!page) continue;
+    const pageNumber1 = index + 1;
+    if (page.blocks.length > 0) {
+      for (const [position, block] of page.blocks.entries()) {
+        regions.push({
+          regionId: `mistral-p${pageNumber1}-b${position}`,
+          pageIndex0: index,
+          pageNumber1,
+          order: 0,
+          blockType: block.type,
+          text: block.text,
+          bbox1000: block.bbox1000,
+          confidence: block.confidence,
+          authority: "unknown",
+        });
+      }
+      continue;
+    }
+    const markdown = page.markdown.trim();
+    if (!markdown) continue;
+    if (markdown.length > MAX_REGION_TEXT_CHARS) continue;
+    regions.push({
+      regionId: `mistral-p${pageNumber1}-markdown`,
+      pageIndex0: index,
+      pageNumber1,
+      order: 0,
+      blockType: "markdown",
+      text: markdown,
+      bbox1000: [0, 0, 1000, 1000],
+      confidence: page.confidence,
+      authority: "unknown",
+    });
+  }
+  return regions.map((region, order) => ({ ...region, order }));
+}
+
+export type MistralPageRangeBody = {
+  schemaVersion: "tavonel.ocr_page_range.v1";
+  status: "ok";
+  resultSchemaVersion: "tavonel.ocr_result.v2";
+  inputSha256: string;
+  pageCount: number;
+  pageRange: { start0: number; end0: number };
+  pages: Array<{ pageNumber1: number; pageStatus: "ok" | "no_text" }>;
+  regions: OcrRegion[];
+};
+
+/** One range exactly as `qualifyOcrPageRange` reads it, or null when it cannot be one. */
+export function mistralPageRangeBody(
+  document: MistralReaderDocument, start0: number, size: number, inputSha256: string,
+): MistralPageRangeBody | null {
+  const pageCount = document.pages.length;
+  if (!Number.isInteger(start0) || start0 < 0 || start0 >= pageCount) return null;
+  if (!Number.isInteger(size) || size < 1) return null;
+  const end0 = Math.min(start0 + size, pageCount);
+  const regions = pageRegions(document, start0, end0);
+  const read = new Set(regions.map((region) => region.pageIndex0));
+  return {
+    schemaVersion: "tavonel.ocr_page_range.v1",
+    status: "ok",
+    resultSchemaVersion: "tavonel.ocr_result.v2",
+    inputSha256,
+    pageCount,
+    pageRange: { start0, end0 },
+    pages: Array.from({ length: end0 - start0 }, (_unused, offset) => ({
+      pageNumber1: start0 + offset + 1,
+      pageStatus: read.has(start0 + offset) ? "ok" : "no_text",
+    })),
+    regions,
+  };
+}
+
+/** The whole document as `qualifyOcrResult` reads it, or null when no page carries text. */
+export function mistralWholeDocumentBody(
+  document: MistralReaderDocument, inputSha256: string,
+): Record<string, unknown> | null {
+  const regions = pageRegions(document, 0, document.pages.length);
+  if (regions.length === 0) return null;
+  return {
+    schemaVersion: "tavonel.ocr_result.v2",
+    status: "ok",
+    text: regions.map((region) => region.text).join("\n").trim(),
+    pageCount: document.pages.length,
+    inputSha256,
+    regions,
+  };
+}
+
+const refusal = (status: number, message: string): Response =>
+  new Response(JSON.stringify({ status: "refused", message }), {
+    status,
+    headers: { "content-type": "application/json", "cache-control": "no-store" },
+  });
+
+const jsonResponse = (body: unknown): Response =>
+  new Response(JSON.stringify(body), {
+    status: 200,
+    headers: { "content-type": "application/json", "cache-control": "no-store" },
+  });
+
+type MistralFetch = typeof fetch;
+
+type MistralRun = {
+  document: MistralReaderDocument;
+  inputSha256: string;
+};
+
+async function readJson(response: Response): Promise<unknown> {
+  try {
+    return await response.json();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Uploads once and reads once; the caller gets the qualified document.
+ *
+ * A failure is classified the way the worker classifies a reader: a Mistral answer about the
+ * document (4xx other than auth/throttle) is a refusal, while auth, throttling and 5xx are the
+ * provider being unavailable and stay retryable.
+ */
+async function readWholeDocument(
+  env: MistralOcrEnv, fetcher: MistralFetch, source: Blob, declaredDigest: string, signal?: AbortSignal,
+): Promise<MistralRun | Response> {
+  const key = (env.MISTRAL_API_KEY ?? "").trim();
+  if (!key) return refusal(502, "MISTRAL_API_KEY is not configured for the mistral OCR provider");
+  const base = ((env.MISTRAL_OCR_API_BASE ?? "").trim() || MISTRAL_OCR_API_BASE_DEFAULT).replace(/\/+$/u, "");
+  const model = (env.MISTRAL_OCR_MODEL ?? "").trim() || MISTRAL_OCR_MODEL_DEFAULT;
+  const configured = Number((env.MISTRAL_OCR_TIMEOUT_MS ?? "").trim() || MISTRAL_OCR_TIMEOUT_MS_DEFAULT);
+  const timeoutMs = Number.isFinite(configured) && configured >= 1 ? configured : MISTRAL_OCR_TIMEOUT_MS_DEFAULT;
+  const scope = signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs);
+  const headers = { Authorization: `Bearer ${key}` };
+
+  const bytes = new Uint8Array(await source.arrayBuffer());
+  const digest = await sha256DigestHeader(bytes);
+  if (digest !== declaredDigest) return refusal(422, "OCR source digest does not match the uploaded body");
+
+  const upload = new FormData();
+  upload.set("purpose", "ocr");
+  upload.set("file", new Blob([bytes], { type: "application/pdf" }), "sanitized.pdf");
+  let uploaded: Response;
+  try {
+    uploaded = await fetcher(`${base}/files`, { method: "POST", headers, body: upload, signal: scope });
+  } catch {
+    return refusal(502, "Mistral file upload did not answer");
+  }
+  const uploadBody = await readJson(uploaded);
+  if (!uploaded.ok) {
+    const retryable = uploaded.status === 401 || uploaded.status === 403 || uploaded.status === 429 || uploaded.status >= 500;
+    return refusal(retryable ? 502 : 422, `Mistral file upload returned HTTP ${uploaded.status}`);
+  }
+  const fileId = isRecord(uploadBody) && typeof uploadBody.id === "string" ? uploadBody.id : "";
+  if (!fileId) return refusal(502, "Mistral file upload did not name a file");
+
+  let answer: Response;
+  try {
+    answer = await fetcher(`${base}/ocr`, {
+      method: "POST",
+      headers: { ...headers, "content-type": "application/json" },
+      body: JSON.stringify({
+        model,
+        document: { type: "file", file_id: fileId },
+        include_blocks: true,
+        confidence_scores_granularity: "block",
+        table_format: "markdown",
+      }),
+      signal: scope,
+    });
+  } catch {
+    return refusal(502, "Mistral OCR did not answer");
+  } finally {
+    // The file has been handed to the OCR call; the text is what this worker needs to keep.
+    try {
+      await fetcher(`${base}/files/${encodeURIComponent(fileId)}`, { method: "DELETE", headers });
+    } catch {
+      // A file left behind is a retention defect, not a reason to lose the read.
+    }
+  }
+  if (!answer.ok) {
+    const retryable = answer.status === 401 || answer.status === 403 || answer.status === 429 || answer.status >= 500;
+    return refusal(retryable ? 502 : 422, `Mistral OCR returned HTTP ${answer.status}`);
+  }
+  const document = qualifyMistralOcrResponse(await readJson(answer));
+  if (!document) return refusal(502, "Mistral OCR response does not hold the reader contract");
+  if (document.pages.every((page) => page.blocks.length === 0 && !page.markdown.trim())) {
+    // Same answer the RunPod reader gives a document with no text at all: refused, not empty.
+    return refusal(422, "OCR found no text on any page");
+  }
+  return { document, inputSha256: declaredDigest };
+}
+
+/**
+ * A `fetcher` for `postToReader` that answers the Foundation OCR contract from Mistral.
+ *
+ * It is created per dispatch and keeps one qualified document for its lifetime, so the ten range
+ * requests of an 80-page source cost one upload and one OCR call. The request's own headers are
+ * never forwarded: `RUNPOD_API_KEY` and the RunPod HMAC are for the RunPod reader and must not
+ * reach another provider.
+ */
+export function createMistralOcrTransport(env: MistralOcrEnv, fetcher: MistralFetch): MistralFetch {
+  let pending: Promise<MistralRun | Response> | null = null;
+  let pendingDigest = "";
+
+  return (async (_input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const form = init?.body instanceof FormData ? init.body : null;
+    const source = form?.get("source");
+    if (!(source instanceof Blob)) return refusal(422, "OCR request carries no source document");
+    const requestHeaders = new Headers(init?.headers);
+    const digest = (requestHeaders.get("x-tavonel-input-sha256") ?? "").trim();
+    if (!/^sha256:[a-f0-9]{64}$/u.test(digest)) return refusal(422, "OCR request carries no qualified source digest");
+    const rangeHeader = requestHeaders.get("x-tavonel-ocr-page-range");
+    const range = rangeHeader === null ? null : /^(\d{1,6})-(\d{1,6})$/u.exec(rangeHeader.trim());
+
+    if (!pending || pendingDigest !== digest) {
+      pendingDigest = digest;
+      pending = readWholeDocument(env, fetcher, source, digest, init?.signal ?? undefined);
+    }
+    const run = await pending;
+    if (run instanceof Response) {
+      // A refusal that is this document's answer must be answered again for this call; the
+      // cached promise would otherwise hand a stale status to a later range.
+      pending = null;
+      return run;
+    }
+    if (range === null) {
+      const body = mistralWholeDocumentBody(run.document, run.inputSha256);
+      return body ? jsonResponse(body) : refusal(422, "OCR found no text on any page");
+    }
+    const start0 = Number(range[1]);
+    const end0 = Number(range[2]);
+    if (!(end0 > start0)) return refusal(422, "OCR page range is invalid");
+    const body = mistralPageRangeBody(run.document, start0, end0 - start0, run.inputSha256);
+    return body ? jsonResponse(body) : refusal(422, "OCR page range is outside the document");
+  }) as MistralFetch;
+}

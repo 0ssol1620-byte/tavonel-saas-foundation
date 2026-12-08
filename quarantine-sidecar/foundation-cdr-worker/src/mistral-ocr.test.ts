@@ -1,0 +1,324 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { sha256DigestHeader } from "./hmac";
+import {
+  createMistralOcrTransport,
+  MistralOcrConfigError,
+  mistralPageRangeBody,
+  mistralWholeDocumentBody,
+  ocrReaderProvider,
+  qualifyMistralOcrResponse,
+} from "./mistral-ocr";
+import { dispatchOcrAfterSanitize, OcrEvidenceRetryableError, type OcrDispatchEnv } from "./ocr";
+
+const IMMUTABLE = "immutable/ws_pilot/ws_pilot/doc_1/abcdabcdabcdabcdabcdabcdabcdabcd/sanitized.pdf";
+const OCR_JSON = "immutable/ws_pilot/ws_pilot/doc_1/abcdabcdabcdabcdabcdabcdabcdabcd/ocr.json";
+const RANGES_PREFIX = "immutable/ws_pilot/ws_pilot/doc_1/abcdabcdabcdabcdabcdabcdabcdabcd/ocr-pages/";
+const PDF_BYTES = new TextEncoder().encode("%PDF-1.4 synthetic mistral fixture");
+const API_KEY = "SYNTHETIC-MISTRAL-KEY-not-a-secret";
+/** The page image Mistral reports for an A4 raster page (measured 2026-12-09). */
+const PAGE = { width: 719, height: 1018 };
+
+/** One measured Mistral page: title, list, caption, table and footer blocks, in pixel corners. */
+function measuredPage(index: number, { empty = false, blocks = true } = {}) {
+  const markdown = empty ? "" : `# Quarterly Operations Review - Page ${index + 1}\n\n1.1 SYNTHETIC line`;
+  const rows = empty || !blocks ? [] : [
+    { type: "title", top_left_x: 49, top_left_y: 53, bottom_right_x: 610, bottom_right_y: 90,
+      confidence_scores: { average_content_confidence_score: 0.9711472118390532 },
+      content: `# Quarterly Operations Review - Page ${index + 1}` },
+    { type: "list", top_left_x: 49, top_left_y: 115, bottom_right_x: 718, bottom_right_y: 591,
+      confidence_scores: { average_content_confidence_score: 0.9998294331601087 },
+      content: `1.1 SYNTHETIC line on page ${index + 1}` },
+    { type: "table", top_left_x: 49, top_left_y: 646, bottom_right_x: 584, bottom_right_y: 744,
+      confidence_scores: { average_content_confidence_score: 0.9998129676711948 },
+      content: "| Measure | Threshold |\n| --- | --- |\n| Range seconds p95 | 60 s |" },
+    { type: "footer", top_left_x: 49, top_left_y: 947, bottom_right_x: 301, bottom_right_y: 965,
+      confidence_scores: {},
+      content: `SYNTHETIC fixture - page ${index + 1}` },
+  ];
+  return { index, markdown, images: [], tables: [], hyperlinks: [], header: null, footer: null,
+    dimensions: { dpi: 87, ...PAGE },
+    confidence_scores: { word_confidence_scores: [], average_page_confidence_score: 0.8812, minimum_page_confidence_score: 0.3098 },
+    blocks: rows };
+}
+
+const answer = (pageCount: number, options: { emptyPages?: Set<number>; noBlocks?: boolean } = {}) => ({
+  pages: Array.from({ length: pageCount }, (_unused, index) => measuredPage(index, {
+    empty: options.emptyPages?.has(index) ?? false, blocks: !options.noBlocks,
+  })),
+  model: "mistral-ocr-4",
+  usage_info: { pages_processed: pageCount, doc_size_bytes: PDF_BYTES.byteLength },
+});
+
+class FakeR2 {
+  readonly objects = new Map<string, Uint8Array>();
+  readonly puts: string[] = [];
+
+  constructor(initial?: Record<string, Uint8Array>) {
+    for (const [key, bytes] of Object.entries(initial || {})) this.objects.set(key, bytes);
+  }
+
+  async get(key: string) {
+    const bytes = this.objects.get(key);
+    if (!bytes) return null;
+    return { size: bytes.byteLength, arrayBuffer: async () => bytes.slice().buffer as ArrayBuffer };
+  }
+
+  async put(key: string, value: ArrayBuffer | Uint8Array, options?: { onlyIf?: { etagDoesNotMatch: string } }) {
+    if (options?.onlyIf && this.objects.has(key)) throw new Error("precondition failed");
+    this.puts.push(key);
+    this.objects.set(key, value instanceof Uint8Array ? value : new Uint8Array(value));
+    return { etag: "new" };
+  }
+}
+
+function envFor(r2: FakeR2, overrides: Partial<OcrDispatchEnv> = {}): OcrDispatchEnv {
+  return {
+    FOUNDATION_QUARANTINE: r2 as unknown as OcrDispatchEnv["FOUNDATION_QUARANTINE"],
+    FOUNDATION_R2_BUCKET: "tavonel-saas-foundation-quarantine",
+    FOUNDATION_OCR_URL: "",
+    TAVONEL_OCR_PROVIDER: "mistral",
+    MISTRAL_API_KEY: API_KEY,
+    ...overrides,
+  };
+}
+
+type MistralCalls = {
+  uploads: number;
+  ocr: number;
+  deletes: number;
+  headers: Headers[];
+  bodies: Array<Record<string, unknown>>;
+};
+
+/**
+ * A stand-in for api.mistral.ai: `POST /files` names a file, `POST /ocr` answers `pageCount`
+ * pages, `DELETE /files/{id}` forgets it. It records every header it was sent.
+ */
+function mistralApi(pageCount: number, options: { emptyPages?: Set<number>; noBlocks?: boolean; status?: number; calls?: MistralCalls } = {}) {
+  const calls = options.calls ?? { uploads: 0, ocr: 0, deletes: 0, headers: [], bodies: [] };
+  const fetcher = (async (url: string | URL | Request, init?: RequestInit) => {
+    calls.headers.push(new Headers(init?.headers));
+    const href = String(url);
+    if (href.endsWith("/files") && init?.method === "POST") {
+      calls.uploads += 1;
+      return Response.json({ id: "synthetic-file-1", purpose: "ocr", bytes: PDF_BYTES.byteLength });
+    }
+    if (href.includes("/files/") && init?.method === "DELETE") {
+      calls.deletes += 1;
+      return Response.json({ id: "synthetic-file-1", deleted: true });
+    }
+    if (href.endsWith("/ocr")) {
+      calls.ocr += 1;
+      if (options.status && options.status !== 200) {
+        return new Response(JSON.stringify({ detail: "synthetic refusal" }), { status: options.status });
+      }
+      calls.bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      return Response.json(answer(pageCount, options));
+    }
+    return new Response("not found", { status: 404 });
+  }) as typeof fetch;
+  return { fetcher, calls };
+}
+
+const decode = (bytes: Uint8Array | undefined) => JSON.parse(new TextDecoder().decode(bytes));
+
+describe("OCR reader provider switch", () => {
+  it("defaults to the RunPod reader and accepts only reader or mistral", () => {
+    assert.equal(ocrReaderProvider({}), "reader");
+    assert.equal(ocrReaderProvider({ TAVONEL_OCR_PROVIDER: "  " }), "reader");
+    assert.equal(ocrReaderProvider({ TAVONEL_OCR_PROVIDER: " Mistral " }), "mistral");
+    for (const value of ["rapidocr", "runpod", "mistral-ocr-4", "1"]) {
+      assert.throws(() => ocrReaderProvider({ TAVONEL_OCR_PROVIDER: value }), MistralOcrConfigError, value);
+    }
+  });
+});
+
+describe("Mistral OCR 4 answer qualification", () => {
+  it("keeps the measured page, block geometry and confidence", () => {
+    const document = qualifyMistralOcrResponse(answer(3));
+    assert.ok(document);
+    assert.equal(document.pages.length, 3);
+    const [title, list, table, footer] = document.pages[0].blocks;
+    assert.equal(title.type, "title");
+    assert.deepEqual(title.bbox1000, [68, 52, 848, 88]);
+    assert.equal(list.bbox1000[2], 999);
+    assert.equal(table.confidence, 0.9998129676711948);
+    // An unscored block takes the page's average score, not a made-up 1.
+    assert.equal(footer.confidence, 0.8812);
+    assert.equal(document.pages[0].confidence, 0.8812);
+  });
+
+  it("refuses an answer whose page indexes are not the document's own", () => {
+    const gapped = answer(3);
+    gapped.pages[1].index = 2;
+    assert.equal(qualifyMistralOcrResponse(gapped), null);
+    const noDimensions = answer(1);
+    Reflect.set(noDimensions.pages[0], "dimensions", null);
+    assert.equal(qualifyMistralOcrResponse(noDimensions), null);
+    assert.equal(qualifyMistralOcrResponse({ pages: [] }), null);
+    assert.equal(qualifyMistralOcrResponse({ pages: "three" }), null);
+  });
+
+  it("builds one range with every page listed exactly once, and clamps the last range", () => {
+    const document = qualifyMistralOcrResponse(answer(3, { emptyPages: new Set([1]) }));
+    assert.ok(document);
+    const last = mistralPageRangeBody(document, 2, 8, `sha256:${"a".repeat(64)}`);
+    assert.ok(last);
+    assert.deepEqual(last.pageRange, { start0: 2, end0: 3 });
+    assert.deepEqual(last.pages, [{ pageNumber1: 3, pageStatus: "ok" }]);
+    assert.deepEqual(last.regions.map((region) => region.order), [0, 1, 2, 3]);
+
+    const middle = mistralPageRangeBody(document, 0, 2, `sha256:${"a".repeat(64)}`);
+    assert.ok(middle);
+    assert.deepEqual(middle.pages.map((page) => page.pageStatus), ["ok", "no_text"]);
+    assert.equal(mistralPageRangeBody(document, 3, 8, `sha256:${"a".repeat(64)}`), null);
+  });
+
+  it("falls back to page markdown when the reader returned no blocks", () => {
+    const document = qualifyMistralOcrResponse(answer(2, { noBlocks: true }));
+    assert.ok(document);
+    const body = mistralPageRangeBody(document, 0, 2, `sha256:${"a".repeat(64)}`);
+    assert.ok(body);
+    assert.deepEqual(body.regions.map((region) => region.blockType), ["markdown", "markdown"]);
+    assert.deepEqual(body.regions[0].bbox1000, [0, 0, 1000, 1000]);
+    const whole = mistralWholeDocumentBody(document, `sha256:${"a".repeat(64)}`);
+    assert.ok(whole);
+    assert.equal(whole.text, body.regions.map((region) => region.text).join("\n").trim());
+  });
+
+  it("answers null for a document with no text at all", () => {
+    const document = qualifyMistralOcrResponse(answer(2, { emptyPages: new Set([0, 1]) }));
+    assert.ok(document);
+    assert.equal(mistralWholeDocumentBody(document, `sha256:${"a".repeat(64)}`), null);
+  });
+});
+
+describe("Mistral reader through the Foundation OCR dispatch", () => {
+  it("uploads once, reads once, and assembles the same ocr.json ranges produce", async () => {
+    const ranged = new FakeR2({ [IMMUTABLE]: PDF_BYTES });
+    const reader = mistralApi(20);
+    const assembled = await dispatchOcrAfterSanitize(envFor(ranged, { FOUNDATION_OCR_PAGE_RANGE_SIZE: "8" }), IMMUTABLE, reader.fetcher);
+    assert.equal(assembled.status, "written");
+    assert.equal(reader.calls.uploads, 1);
+    assert.equal(reader.calls.ocr, 1);
+    assert.equal(reader.calls.deletes, 1);
+    assert.equal(reader.calls.bodies[0].model, "mistral-ocr-4");
+    assert.equal(reader.calls.bodies[0].include_blocks, true);
+    assert.deepEqual(assembled.pageRanges?.map((range) => [range.start0, range.end0]),
+      [[0, 8], [8, 16], [16, 20]]);
+
+    const whole = new FakeR2({ [IMMUTABLE]: PDF_BYTES });
+    const single = await dispatchOcrAfterSanitize(envFor(whole), IMMUTABLE, mistralApi(20).fetcher);
+    assert.equal(single.status, "written");
+    assert.deepEqual(ranged.objects.get(OCR_JSON), whole.objects.get(OCR_JSON));
+
+    const stored = decode(ranged.objects.get(OCR_JSON));
+    assert.equal(stored.schemaVersion, "tavonel.ocr_result.v2");
+    assert.equal(stored.pageCount, 20);
+    assert.equal(stored.inputSha256, await sha256DigestHeader(PDF_BYTES));
+    assert.equal(stored.text, stored.regions.map((region: { text: string }) => region.text).join("\n").trim());
+    assert.equal(stored.regions[0].authority, "unknown");
+  });
+
+  it("never forwards the RunPod key, the RunPod HMAC or a RunPod header to Mistral", async () => {
+    const r2 = new FakeR2({ [IMMUTABLE]: PDF_BYTES });
+    const reader = mistralApi(4);
+    await dispatchOcrAfterSanitize(envFor(r2, {
+      FOUNDATION_OCR_PAGE_RANGE_SIZE: "4", RUNPOD_API_KEY: "SYNTHETIC-RUNPOD", TAVONEL_OCR_HMAC: "SYNTHETIC-HMAC",
+      FOUNDATION_OCR_URL: "https://tavonel-foundation-ocr.example/v1/ocr",
+    }), IMMUTABLE, reader.fetcher);
+    for (const headers of reader.calls.headers) {
+      assert.equal(headers.get("authorization"), `Bearer ${API_KEY}`);
+      assert.equal(headers.get("x-tavonel-ocr-signature"), null);
+      assert.equal(headers.get("x-tavonel-ocr-page-range"), null);
+    }
+  });
+
+  it("refuses a document with no text instead of writing an empty ocr.json", async () => {
+    const r2 = new FakeR2({ [IMMUTABLE]: PDF_BYTES });
+    const result = await dispatchOcrAfterSanitize(envFor(r2, { FOUNDATION_OCR_PAGE_RANGE_SIZE: "8" }), IMMUTABLE,
+      mistralApi(3, { emptyPages: new Set([0, 1, 2]) }).fetcher);
+    assert.equal(result.status, "failed");
+    assert.equal(result.reasonCode, "OCR_HTTP_REJECTED");
+    assert.equal(r2.objects.has(OCR_JSON), false);
+  });
+
+  it("keeps a provider refusal retryable only when the provider was unavailable", async () => {
+    const unavailable = new FakeR2({ [IMMUTABLE]: PDF_BYTES });
+    const retryable = await dispatchOcrAfterSanitize(envFor(unavailable), IMMUTABLE, mistralApi(2, { status: 503 }).fetcher);
+    assert.equal(retryable.reasonCode, "OCR_HTTP_UNAVAILABLE");
+    assert.equal(retryable.computeCredits, 0);
+
+    const rejected = new FakeR2({ [IMMUTABLE]: PDF_BYTES });
+    const semantic = await dispatchOcrAfterSanitize(envFor(rejected), IMMUTABLE, mistralApi(2, { status: 400 }).fetcher);
+    assert.equal(semantic.reasonCode, "OCR_HTTP_REJECTED");
+    assert.equal(semantic.computeCredits, 2);
+  });
+
+  it("refuses to run without its key, without touching the document", async () => {
+    const r2 = new FakeR2({ [IMMUTABLE]: PDF_BYTES });
+    const reader = mistralApi(2);
+    await assert.rejects(
+      dispatchOcrAfterSanitize(envFor(r2, { MISTRAL_API_KEY: " " }), IMMUTABLE, reader.fetcher),
+      OcrEvidenceRetryableError,
+    );
+    await assert.rejects(
+      dispatchOcrAfterSanitize(envFor(r2, { TAVONEL_OCR_PROVIDER: "rapidocr" }), IMMUTABLE, reader.fetcher),
+      MistralOcrConfigError,
+    );
+    assert.equal(reader.calls.uploads, 0);
+    assert.deepEqual(r2.puts, []);
+  });
+});
+
+describe("Mistral transport contract", () => {
+  const sourceForm = async () => {
+    const form = new FormData();
+    form.set("source", new Blob([PDF_BYTES], { type: "application/pdf" }), "sanitized.pdf");
+    return form;
+  };
+
+  it("answers a digest that does not match the uploaded bytes with a refusal, not a read", async () => {
+    const reader = mistralApi(2);
+    const transport = createMistralOcrTransport({ MISTRAL_API_KEY: API_KEY }, reader.fetcher);
+    const response = await transport("https://mistral.invalid/v1/ocr", {
+      method: "POST",
+      headers: { "x-tavonel-input-sha256": `sha256:${"0".repeat(64)}` },
+      body: await sourceForm(),
+    });
+    assert.equal(response.status, 422);
+    assert.equal(reader.calls.uploads, 0);
+  });
+
+  it("answers the whole-document contract when no range is asked", async () => {
+    const reader = mistralApi(3);
+    const transport = createMistralOcrTransport({ MISTRAL_API_KEY: API_KEY }, reader.fetcher);
+    const digest = await sha256DigestHeader(PDF_BYTES);
+    const response = await transport("https://mistral.invalid/v1/ocr", {
+      method: "POST", headers: { "x-tavonel-input-sha256": digest }, body: await sourceForm(),
+    });
+    assert.equal(response.status, 200);
+    const body = await response.json() as Record<string, unknown>;
+    assert.equal(body.schemaVersion, "tavonel.ocr_result.v2");
+    assert.equal(body.pageCount, 3);
+    assert.equal(body.inputSha256, digest);
+  });
+
+  it("reuses one read for every range and re-reads only after a refusal", async () => {
+    const reader = mistralApi(10);
+    const transport = createMistralOcrTransport({ MISTRAL_API_KEY: API_KEY }, reader.fetcher);
+    const digest = await sha256DigestHeader(PDF_BYTES);
+    const ask = async (range: string) => transport("https://mistral.invalid/v1/ocr", {
+      method: "POST", headers: { "x-tavonel-input-sha256": digest, "x-tavonel-ocr-page-range": range }, body: await sourceForm(),
+    });
+    const first = await ask("0-8");
+    assert.equal(first.status, 200);
+    assert.equal((await ask("8-16")).status, 200);
+    assert.equal((await ask("8-16")).status, 200);
+    assert.equal(reader.calls.uploads, 1);
+    assert.equal(reader.calls.ocr, 1);
+    // A range past the last page is a refusal about this call, not a cached empty answer.
+    assert.equal((await ask("16-24")).status, 422);
+  });
+});
