@@ -1,3 +1,5 @@
+
+import "@/app/tavonel-public.css";
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { Route } from "next";

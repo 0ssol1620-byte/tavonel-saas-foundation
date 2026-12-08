@@ -46,3 +46,20 @@
   in this file they were 6.7 KB gzip of render-blocking CSS before every first paint, Home included.
   Those two import them; they still load after this file, so their place in `overrides` is unchanged.
 */
+
+/*
+  tavonel.css is split, and the split is by surface (2026-12-08, the `/` LCP lane after #299). It
+  used to be one sheet for the whole site: 1,295 style rules, 132,554 bytes as the chunk `next build`
+  emitted, of which the front door matched 37. The base sheet keeps the system — tokens, reset,
+  base, utilities, the chrome every route draws — and what `/` itself renders; every other surface
+  imports its own sheet: `tavonel-public.css` (the legacy `.page` shell that a public reading page
+  shares with the next one), and `tavonel-{docs,workspace,connect,pricing,trust,solutions,product,stories}.css`.
+  Each is still inside the layers declared above and loads after this file, so a rule in `overrides`
+  still beats a rule in `components`.
+
+  The routes that import each sheet are pinned in `lib/tavonel-css-scope.test.ts`, which also fails
+  if a surface's selector creeps back into the base sheet or `/` starts importing one it does not
+  draw. A class no page matched and no module was found writing stays in the base sheet on purpose:
+  it is a state (a drawer open, a row expanded) rather than copy, and guessing its surface would
+  put a rule on a page that never imported it.
+*/

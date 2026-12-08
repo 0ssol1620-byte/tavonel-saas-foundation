@@ -1,0 +1,272 @@
+@layer reset, tokens, base, components, utilities, overrides;
+
+@layer components {
+
+  .tick {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--f-sans);
+    font-size: var(--t-1);
+    letter-spacing: 0.1em;
+    color: var(--text-lo);
+    opacity: 0.5;
+    transition: color var(--dur-4) var(--ease-out), opacity var(--dur-4) var(--ease-out);
+  }
+
+  .tick i { width: 12px; height: 1px; background: currentColor; transition: width 300ms var(--ease); }
+}
+
+@layer components {
+
+  @media (hover: hover) and (pointer: fine) {
+
+    .tick:hover { opacity: 1; }
+  }
+}
+
+@layer components {
+
+
+  /* Seventeen stacked folds read as one list only if the last is closed off the way the others are. */
+
+  .pricing-faq { border-bottom: 1px solid var(--hairline); }
+
+  .usage-estimator input[type="number"],
+    .workspace input[type="number"] { appearance: textfield; -moz-appearance: textfield; }
+
+  .usage-estimator input[type="number"]::-webkit-inner-spin-button,
+    .usage-estimator input[type="number"]::-webkit-outer-spin-button,
+    .workspace input[type="number"]::-webkit-inner-spin-button,
+    .workspace input[type="number"]::-webkit-outer-spin-button { appearance: none; margin: 0; }
+
+
+  /* ---------------------------------------------------------- 04 work that stops */
+  
+  /* Fourteen cells, so the track count must divide 14 -- see the .chaos note.
+  
+  `minmax(0, 1fr)` and not `1fr` here and in every sibling grid below: a bare `1fr` is
+  `minmax(auto, 1fr)`, so a single child that will not wrap widens its track past the container.
+  The plans grid was doing exactly that -- the third card ran 149px beyond its own border at
+  1280 and the button inside it was clipped by the overflow. */
+
+  .stops { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--seam); border: 1px solid var(--hairline); border-radius: var(--r-paper-lg); overflow: hidden; }
+
+
+  /* Four cells -- see the .chaos note. */
+
+  .legend { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--seam); border: 1px solid var(--hairline); border-radius: var(--r-paper-lg); overflow: hidden; }
+
+
+  /* ---------------------------------------------------------- 08 checks + record */
+  
+  /* Six cells -- see the .chaos note. */
+
+  .checks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--seam); border: 1px solid var(--hairline); border-radius: var(--r-paper-lg); overflow: hidden; }
+
+
+  /* ---------------------------------------------------------- 12 access */
+
+  .plans { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; margin-top: 28px; background: var(--seam); border: 1px solid var(--hairline); border-radius: var(--r-paper-lg); overflow: hidden; }
+
+  .packs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--seam); border: 1px solid var(--hairline); border-radius: var(--r-paper-lg); overflow: hidden; }
+
+  .plan, .pack { background: var(--g1); padding: 18px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+
+  .plan[data-featured="1"] { background: var(--g2); }
+
+  .price { font-size: 30px; color: var(--text-hi); letter-spacing: -0.025em; font-variation-settings: "wght" 560; }
+
+  .price small { font-size: var(--t-1); font-family: var(--f-sans); color: var(--text-lo); letter-spacing: 0.06em; }
+
+  .plan p { margin: 0; font-size: var(--t-2); color: var(--text-lo); flex: 1; }
+
+  .plan ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 7px; color: var(--text-mid); font-size: var(--t-1); }
+
+  .plan li { display: grid; grid-template-columns: 10px minmax(0, 1fr); gap: 6px; }
+
+  .plan li::before { content: ""; width: 5px; height: 5px; margin-top: 0.55em; background: var(--verified); border-radius: 50%; }
+
+  .usage-estimator {
+    margin: 32px 0;
+    border-block: 1px solid var(--hairline);
+    padding: clamp(22px, 4vw, 42px) 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 0.8fr);
+    gap: clamp(28px, 6vw, 80px);
+    align-items: end;
+  }
+
+  .usage-estimator h3 { margin: 6px 0 22px; font-size: clamp(25px, 3vw, 42px); font-weight: 500; }
+
+  .usage-estimator label { display: block; margin-bottom: 7px; font-family: var(--f-sans); font-size: var(--t-1); letter-spacing: 0.06em; color: var(--text-lo); }
+
+  .usage-estimator input { width: min(100%, 300px); border: 0; border-bottom: 1px solid var(--hairline-hi); background: transparent; color: var(--text-hi); font: 500 34px/1 var(--f-sans); padding: 7px 0 10px; }
+
+  .usage-estimator dl { margin: 0; display: grid; gap: 1px; background: var(--seam); border: 1px solid var(--hairline); }
+
+  .usage-estimator dl div { display: flex; justify-content: space-between; gap: 20px; align-items: baseline; padding: 12px 14px; background: var(--g1); }
+
+  .usage-estimator dt { font-family: var(--f-sans); font-size: var(--t-1); letter-spacing: 0.06em; color: var(--text-lo); }
+
+  .usage-estimator dd { margin: 0; color: var(--text-hi); font-variant-numeric: tabular-nums; }
+
+
+  /*
+  Gap #5. The corpus shape, and how it meets the ceilings, in the calculator that prices it.
+  
+  Two controls where there was one, side by side until the column is too narrow for both, and
+  the fit rows spanning the whole widget under them -- they belong to the selection, not to the
+  money column, and reading them beside the totals would suggest the plan sets them.
+  */
+
+  .usage-estimator-inputs { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 16px clamp(16px, 3vw, 34px); }
+
+  .usage-estimator-inputs p { margin: 0; }
+
+  .usage-estimator-inputs input { width: 100%; }
+
+  .usage-estimator-fit { grid-column: 1 / -1; }
+
+  .usage-estimator-fit dt { display: grid; grid-template-columns: 1.2em auto; column-gap: 9px; align-items: baseline; color: var(--text-hi); }
+
+  .usage-estimator-fit dt > span { font-family: var(--f-mono); color: var(--text-lo); }
+
+  .usage-estimator-fit dt small { grid-column: 2; margin-top: 3px; font-size: 12px; letter-spacing: 0; color: var(--text-lo); }
+
+  .usage-estimator-fit dd { text-align: right; }
+
+  .usage-estimator-fit dd small { display: block; margin-top: 3px; font-size: 12px; letter-spacing: 0; color: var(--text-lo); }
+
+  .usage-estimator-fit div[data-fit="within"] dt > span { color: var(--verified); }
+
+  .usage-estimator-fit div[data-fit="refused"] dt > span { color: var(--changed); }
+
+
+  /* A plan card is a third of a column, and at 1280 that is about 190px of content box. The
+  labels here are full sentences -- "Choose this plan -> sign in" says what happens next, which
+  is worth more than the one line it costs -- so the button wraps instead of running past the
+  card. `nowrap` on `.btn` is right everywhere it stands alone; inside a fixed track it is not. */
+
+  .plan .btn, .pack .btn {
+    margin-top: 4px;
+    /* Full width, so three cards read as three equal choices rather than three different-length
+       labels. The card sets `align-items: flex-start` for everything above it. */
+    align-self: stretch;
+    white-space: normal;
+    text-align: center;
+    justify-content: center;
+    line-height: 1.45;
+    padding-inline: 14px;
+  }
+
+
+  /* Nine cells -- see the .chaos note. */
+
+  .caps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--seam); border: 1px solid var(--hairline); border-radius: var(--r-paper-lg); overflow: hidden; }
+
+
+  /* Gap #14. A plan cell says which of the three states it is in; the tick is the one that is
+  coloured, so a scan down the column does not read an absence as a quieter yes. */
+
+  .docs-table td[data-state] { white-space: nowrap; font-family: var(--f-sans); font-size: var(--t-1); letter-spacing: 0.06em; }
+
+  .docs-table td[data-state="provided"] { color: var(--verified); font-size: 14px; letter-spacing: 0; }
+
+  .docs-table td[data-state="planned"] { color: var(--changed); }
+
+  .docs-table td[data-state="not_sold"] { color: var(--text-lo); }
+}
+
+@layer components {
+
+  @media (max-width: 1320px) {
+
+    .caps, .checks, .plans, .packs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+}
+
+@layer components {
+
+  @media (max-width: 760px) {
+
+    .usage-estimator { grid-template-columns: minmax(0, 1fr); }
+  }
+}
+
+@layer components {
+
+  @media (max-width: 620px) {
+
+    .caps, .checks, .plans, .packs, .stops, .legend { grid-template-columns: minmax(0, 1fr); }
+  }
+}
+
+@layer components {
+
+  .pricing-page .scene.doc { padding-top: 76px; }
+
+
+  /* Pricing is an editorial choice surface, not a wall of equal technical cards.
+  The same catalog remains the sole source of amounts, entitlements and actions. */
+
+  .pricing-page .plans { margin-top: 26px; gap: 16px; border: 0; background: transparent; overflow: visible; }
+
+  .pricing-page .plan { padding: clamp(22px, 2vw, 30px); gap: 16px; border: 1px solid var(--hairline-hi); border-radius: var(--r-inst-lg); min-width: 0; background: var(--g1); }
+
+  .pricing-page .plan[data-featured="1"] { background: var(--g2); border-color: var(--text-lo); }
+
+  .pricing-page .plan h2 { font-size: 21px; margin: 0; }
+
+  .pricing-page .price { font-size: clamp(38px, 3.5vw, 48px); letter-spacing: -0.05em; line-height: 1.12; font-variant-numeric: tabular-nums; }
+
+  .pricing-page .price small { font: 12px var(--f-sans); letter-spacing: 0; }
+
+  .pricing-page .plan p { font-size: 14px; line-height: 1.6; color: var(--text-mid); }
+
+  .pricing-page .plan ul { font-size: 13px; line-height: 1.55; gap: 10px; }
+
+  .pricing-page .plan .btn { min-height: 46px; margin-top: 8px; }
+
+  .pricing-page .pricing-details { border-top: 1px solid var(--hairline-hi); padding-top: 28px; margin-top: 44px; }
+
+  .pricing-page .pricing-details h2 { font-size: 24px; letter-spacing: -0.025em; margin-bottom: 20px; }
+
+  .pricing-page .pricing-glance { border: 0; background: transparent; gap: 24px; border-radius: 0; }
+
+  .pricing-page .pricing-glance .tile { padding: 0 0 20px; background: transparent; border-bottom: 1px solid var(--hairline); }
+
+  .pricing-page .pricing-glance h3 { font-size: 15px; color: var(--text-hi); }
+
+  .pricing-page .pricing-glance p { font-size: 14px; line-height: 1.7; }
+}
+
+@layer components {
+
+  @media (max-width: 620px) {
+
+    .pricing-page .plans { gap: 14px; margin-top: 20px; }
+
+    .pricing-page .plan { padding: 24px; }
+
+    .pricing-page .pricing-glance { gap: 20px; }
+  }
+}
+
+@layer overrides {
+
+  @media (min-width: 1101px) {
+
+
+    /*
+    /pricing — the six §12.1 answers, three across on a wide screen.
+    
+    `.tiles` is a two-column grid, which put these in three rows and pushed the plan cards off a
+    900px-tall first screen: the page would have answered "what do I pay" above the fold and hidden
+    what the plans are. Three columns is two rows, and the cards come back up into view. Below
+    1100px it inherits `.tiles` again, where two columns and then one is the right answer.
+    */
+
+    .pricing-glance { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+}

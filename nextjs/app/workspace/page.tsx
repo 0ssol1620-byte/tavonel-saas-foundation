@@ -1,5 +1,7 @@
 "use client";
 
+
+import "@/app/tavonel-workspace.css";
 import Link from "next/link";
 import Logomark from "@/components/logomark";
 import WorldExplorer from "@/components/world-explorer";

@@ -1,3 +1,5 @@
+
+import "@/app/tavonel-public.css";
 import type { Metadata, Route } from "next";
 import KnowledgeCompilerDiagram from "@/components/knowledge-compiler-diagram";
 import PublicProofRegistry from "@/components/public-proof-registry";

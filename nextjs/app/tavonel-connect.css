@@ -1,0 +1,352 @@
+@layer reset, tokens, base, components, utilities, overrides;
+
+@layer components {
+
+
+  /*
+  The qualification block. A fieldset legend and a label span carry the same weight here, so
+  `.contact-field > legend` matches the `> span` rule rather than restating it.
+  */
+  /* Per-connector facts on /integrations: a definition list inside a chain link. */
+
+  .integration-facts { display: grid; gap: 8px; margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--hairline); }
+
+  .integration-facts > div { display: grid; gap: 3px; }
+
+  .integration-facts dt { color: var(--text-lo); font: var(--t-1) var(--f-sans); letter-spacing: 0.06em; }
+
+  .integration-facts dd { margin: 0; color: var(--text-lo); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+
+  .integration-facts code { color: var(--text-hi); font: var(--t-1) var(--f-mono); }
+
+
+  /*
+  /sources — the capability matrix.
+  
+  An instrument table, not a feature grid: hairlines, one weight of type, and colour only where
+  it carries state. The six support tiers map onto the four status tokens declared at the top of
+  this file rather than introducing a fifth hue; the rule and its reason are in
+  `components/source-capability-table.tsx`, beside the mapping it applies.
+  
+  Below 760px the table stops being a table. Six columns of tokens on a 360px phone is a
+  horizontal scroll nobody finds, so each row becomes a stacked card and each cell prints its
+  column name from the `data-label` the component already writes for accessibility.
+  */
+  /* The -2px keeps a focus ring clear of the scroll clip; the matching padding keeps the table on the
+  container edge (UX-L2, R1: it sat 2px left of the H1). */
+
+  .src-scroll { overflow-x: auto; margin: 0 -2px; padding: 0 2px; }
+
+  .src-matrix {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--t-2);
+    line-height: 1.55;
+  }
+
+  .src-matrix caption {
+    caption-side: bottom;
+    padding-top: 12px;
+    text-align: left;
+    font-family: var(--f-sans);
+    font-size: var(--t-1);
+    letter-spacing: 0;
+    color: var(--text-lo);
+    word-break: break-word;
+  }
+
+  .src-matrix th, .src-matrix td {
+    padding: 12px 14px 12px 0;
+    text-align: left;
+    vertical-align: top;
+    border-bottom: 1px solid var(--hairline);
+  }
+
+  .src-matrix thead th {
+    border-bottom-color: var(--hairline-hi);
+    font-family: var(--f-sans);
+    font-size: var(--t-1);
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-lo);
+    white-space: nowrap;
+  }
+
+  .src-matrix tbody th { font-weight: 400; min-width: 15ch; }
+
+  .src-matrix tbody th b {
+    display: block;
+    font-family: var(--f-sans);
+    font-size: var(--t-2);
+    font-weight: 500;
+    color: var(--text-hi);
+  }
+
+  .src-matrix tbody th i, .src-matrix td > i {
+    display: block;
+    margin-top: 3px;
+    font-style: normal;
+    font-family: var(--f-sans);
+    font-size: var(--t-1);
+    letter-spacing: 0.06em;
+    color: var(--text-lo);
+    word-break: break-word;
+  }
+
+  .src-tier[data-token="unresolved"]::before { background: var(--unresolved); }
+
+  .src-tokens { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+
+  .src-tokens li { color: var(--text-mid); }
+
+  .src-none { color: var(--text-lo); font-family: var(--f-sans); font-size: var(--t-1); letter-spacing: 0.06em; }
+
+  .src-legend { margin: 0; display: grid; gap: 10px; max-width: 78ch; }
+
+  .src-legend > div { display: grid; grid-template-columns: 20ch minmax(0, 1fr); gap: 14px; align-items: baseline; }
+
+  .src-legend dt { margin: 0; }
+
+  .src-legend dd { margin: 0; font-size: 13px; line-height: 1.65; color: var(--text-mid); }
+
+  .src-para { margin: 0; max-width: 72ch; font-size: 13.5px; line-height: 1.66; color: var(--text-mid); }
+
+  .src-para b { color: var(--text-hi); font-weight: 500; }
+
+
+  /*
+  The four denominators over the tier chips (/sources, gap #4 of the 2026-09-22 audit).
+  
+  Counted from the manifest at render time by `capabilityCensus`, so there is no written
+  number here to drift. It is a row of figures rather than a fifth table column because none of
+  them is per-format: they are what the twelve rows below add up to.
+  */
+
+  .src-census {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1px;
+    margin: 0;
+    background: var(--seam);
+    border: 1px solid var(--hairline);
+  }
+
+  .src-census > div { padding: 14px 16px; background: var(--ground); }
+
+  .src-census dt {
+    margin: 0 0 6px;
+    font-family: var(--f-sans);
+    font-size: var(--t-1);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-lo);
+  }
+
+  .src-census dd { margin: 0; font-size: 13px; line-height: 1.55; color: var(--text-mid); }
+
+  .src-census dd b { display: block; font: 400 24px/1 var(--f-mono); color: var(--text-hi); }
+}
+
+@layer components {
+
+  @media (max-width: 620px) {
+
+    .src-census { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+}
+
+@layer components {
+
+  @media (max-width: 760px) {
+
+    .src-matrix thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+    .src-matrix tr {
+      display: block;
+      padding: 14px 0;
+      border-bottom: 1px solid var(--hairline-hi);
+    }
+
+    .src-matrix th, .src-matrix td { display: block; padding: 0; border: 0; }
+
+    .src-matrix tbody th { min-width: 0; }
+
+    .src-matrix td { margin-top: 10px; }
+
+    .src-matrix td::before {
+      content: attr(data-label);
+      display: block;
+      margin-bottom: 4px;
+      font-family: var(--f-sans);
+      font-size: var(--t-1);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-lo);
+    }
+
+    .src-legend > div { grid-template-columns: minmax(0, 1fr); gap: 5px; }
+  }
+}
+
+@layer overrides {
+
+
+  /*
+  film-01 -- this block used to be `.compile-film-motion-control { display: none }`.
+  
+  Under reduced motion the frame is a still, and hiding the control left a poster of a film
+  with no way to watch it. The control stays; it reads Play there, and a click is the visitor's
+  own request, which is what WCAG 2.2.2 permits.
+  */
+  
+  /*
+  /sources quick navigator — §14.3.
+  
+  The capability matrix is taller than a phone screen and, on a phone, each row stacks into a
+  six-line block, so a reader looking for "can it read a spreadsheet" scrolls past every other
+  family to find out. The filter narrows the table to one family; it is sticky because the
+  control that narrows a long table is useless once it has scrolled off the top of it.
+  
+  `top` clears the fixed site header rather than pinning to 0, which would have parked the
+  buttons underneath it. Nothing here animates: this is a control, and the §9 rule is that
+  motion carries meaning.
+  */
+
+  .src-filter {
+    position: sticky;
+    top: 62px;
+    z-index: 3;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0 0 4px;
+    padding: 8px 0;
+    background: var(--ground);
+  }
+
+  .src-filter button {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 34px;
+    padding: 6px 12px;
+    border: 1px solid var(--hairline-hi);
+    border-radius: var(--r-inst);
+    background: transparent;
+    color: var(--text-mid);
+    font: 500 12px/1 var(--f-sans);
+    cursor: pointer;
+  }
+
+  .src-filter button i {
+    font-family: var(--f-sans);
+    font-style: normal;
+    font-size: var(--t-1);
+    letter-spacing: 0.06em;
+    color: var(--text-lo);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@layer overrides {
+
+  @media (hover: hover) and (pointer: fine) {
+
+    .src-filter button:hover { color: var(--text-hi); }
+  }
+}
+
+@layer overrides {
+
+  .src-filter button[data-on="1"] { border-color: var(--verified); color: var(--text-hi); }
+
+  .src-filter button[data-on="1"] i { color: var(--text-mid); }
+}
+
+@layer overrides {
+
+  @media (max-width: 720px) {
+
+
+    /* A phone's tap target floor, and room for the header the sticky row sits under. */
+
+    .src-filter { top: 56px; }
+
+    .src-filter button { min-height: 44px; }
+  }
+}
+
+@layer overrides {
+
+  @media (pointer: coarse) {
+
+    .src-filter button { min-height: 44px; }
+  }
+}
+
+@layer overrides {
+
+
+  /* Integration cards: three real connectors means three real columns. Never paint a fourth empty
+  cell. Security-review details stay available without dominating the buyer-facing surface. */
+
+  .connector-public-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    border: 1px solid var(--hairline-hi);
+  }
+
+  .connector-public-grid > article {
+    min-width: 0;
+    padding: clamp(20px, 2vw, 30px);
+    border-right: 1px solid var(--hairline);
+  }
+
+  .connector-public-grid > article:last-child { border-right: 0; }
+
+  .connector-public-grid h3 { margin-top: 5px; }
+
+  .connector-public-grid .integration-summary { margin: 8px 0 0; color: var(--text-mid); }
+
+  .integration-technical {
+    margin-top: 18px;
+    border-top: 1px solid var(--hairline);
+    padding-top: 12px;
+  }
+
+  .integration-technical > summary {
+    list-style: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    color: var(--text-mid);
+    font-family: var(--f-sans);
+    font-size: var(--t-2);
+    font-weight: 500;
+    letter-spacing: 0;
+  }
+
+  .integration-technical > summary::-webkit-details-marker { display: none; }
+
+  .integration-technical > summary::after { content: "+"; color: var(--text-mid); }
+
+  .integration-technical[open] > summary::after { content: "−"; }
+
+  .integration-technical .integration-facts { margin-top: 14px; }
+
+  .integration-footnote { max-width: 80ch; margin-top: 20px; }
+}
+
+@layer overrides {
+
+  @media (max-width: 1100px) {
+
+    .connector-public-grid { grid-template-columns: 1fr; }
+
+    .connector-public-grid > article { border-right: 0; border-bottom: 1px solid var(--hairline); }
+
+    .connector-public-grid > article:last-child { border-bottom: 0; }
+  }
+}

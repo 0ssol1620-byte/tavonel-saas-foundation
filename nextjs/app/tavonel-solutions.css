@@ -1,0 +1,163 @@
+@layer reset, tokens, base, components, utilities, overrides;
+
+@layer components {
+
+  .card {
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-paper-lg);
+    background: var(--g1);
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    min-width: 0;
+  }
+}
+
+@layer overrides {
+
+  .solution-page { min-height: auto; justify-content: flex-start; padding-top: clamp(104px, 11vw, 158px); }
+
+  .solution-hero {
+    grid-template-columns: minmax(460px, .94fr) minmax(480px, 1.06fr);
+    align-items: center;
+    padding-bottom: clamp(56px, 7vw, 96px);
+    border-bottom: 1px solid var(--hairline);
+  }
+
+  .solution-hero .document-title { width: 100%; max-width: 17ch; }
+
+
+  /* BA-041/G1-016/G1-037. The `.solution-proof-*` rules that framed this block are deleted: the
+  proof renders components/solution-proof-sample.module.css's hashed classes now, so the frame,
+  the head row, the claim with its cream ground and left border, the counts, the digest, the
+  provenance sizing and the framing note were all styling nothing. The 44px-target assertion
+  that read the head link moved to the module in lib/solution-proof-sample.test.ts. */
+
+  .solution-section {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: clamp(28px, 3vw, 42px);
+    align-items: start;
+    margin-top: var(--space-section);
+  }
+
+
+  /*
+  G1-038. The eyebrow held a 360px left column and the heading began after it, so the page's only
+  two H2s were the only headings on the site that did not start at the text edge -- they read as
+  centred against an H1, a lede, a proof panel and two grids that all start at the left. The
+  eyebrow sits above the heading now and both begin where everything else does.
+  */
+
+  .solution-section-heading { position: static; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: start; }
+
+  .solution-section-heading h2 { margin: 0; max-width: 26ch; }
+
+  .solution-flow {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    border: 1px solid var(--hairline-hi);
+    border-radius: var(--r-inst-lg);
+    overflow: hidden;
+    background: var(--seam);
+    gap: 1px;
+  }
+
+  .solution-flow li {
+    min-height: 190px;
+    padding: 22px 20px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    background: var(--g1);
+  }
+
+
+  /* G1-049's sibling. Same reason: five steps of one kind, and colour here reports state. */
+
+  .solution-flow li > span { color: var(--text-lo); font: var(--t-1) var(--f-sans); letter-spacing: 0.06em; }
+
+  .solution-flow h3 { margin: 0; color: var(--text-hi); font-size: clamp(14px, 1.4vw, 18px); line-height: 1.35; }
+
+  .solution-outcomes article { min-height: 136px; padding: 24px; display: flex; align-items: flex-end; background: var(--g1); }
+
+  .solution-notes {
+    margin: clamp(64px, 7vw, 96px) 0 0;
+    border-top: 1px solid var(--hairline-hi);
+    border-bottom: 1px solid var(--hairline);
+  }
+
+  .solution-notes summary {
+    min-height: 58px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+    color: var(--text-mid);
+    font-size: 13px;
+  }
+
+  .solution-notes summary::after { content: "+"; color: var(--text-lo); font: 15px var(--f-sans); }
+
+  .solution-notes[open] summary::after { content: "−"; }
+
+  .solution-notes > div { display: grid; gap: 0; padding-bottom: 18px; }
+
+  .solution-notes p { margin: 0; padding: 14px 0; border-top: 1px solid var(--hairline); color: var(--text-lo); font-size: 12px; }
+
+  .solution-actions { margin-left: 0; }
+}
+
+@layer overrides {
+
+  @media (max-width: 1100px) {
+
+    .solution-section { grid-template-columns: minmax(0, 1fr); }
+
+    .solution-section-heading { position: static; }
+
+    .solution-section-heading h2 { max-width: 14ch; }
+
+    .solution-notes, .solution-actions { margin-left: 0; }
+
+    .solution-flow { grid-template-columns: repeat(5, minmax(150px, 1fr)); overflow-x: auto; }
+  }
+}
+
+@layer overrides {
+
+  @media (max-width: 1180px) {
+
+    .solution-hero { grid-template-columns: minmax(0, 1fr); align-items: start; }
+
+    .solution-section-heading { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  }
+}
+
+@layer overrides {
+
+  @media (max-width: 820px) {
+
+    .solution-hero { grid-template-columns: minmax(0, 1fr); align-items: start; }
+  }
+}
+
+@layer overrides {
+
+  @media (max-width: 560px) {
+
+    .solution-page { padding-top: 84px; }
+
+    .solution-flow { grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible; scroll-snap-type: none; }
+
+    .solution-flow li { min-height: 132px; }
+
+    .solution-flow li:last-child { grid-column: 1 / -1; }
+
+    .solution-notes { margin-top: 54px; }
+  }
+}

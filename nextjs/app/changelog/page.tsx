@@ -1,3 +1,6 @@
+
+import "@/app/tavonel-public.css";
+import "@/app/tavonel-trust.css";
 // WO-PERF-4: product-polish.css is route-scoped (it left globals.css); keep it the first import so it loads before this route's other sheets.
 import "@/app/product-polish.css";
 // The Hangul splits of Wanted Sans Variable are route-scoped since 2026-12-08: this route draws a
