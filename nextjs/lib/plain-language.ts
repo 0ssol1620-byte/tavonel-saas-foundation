@@ -112,7 +112,7 @@ const REASONS: Record<string, Row> = {
   OCR_SOURCE_EMPTY: {
     headline: "This document is empty.",
     meaning: "The stored PDF for this document is empty.",
-    source: [`${OCR}:609`],
+    source: [`${OCR}:638`],
   },
   OCR_PAGES_INCOMPLETE: {
     headline: "Reading this document did not finish.",
