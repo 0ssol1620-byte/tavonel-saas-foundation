@@ -83,34 +83,34 @@ export const CONSENT_FACTS: Readonly<Record<string, readonly ConsentFactBinding[
   ],
   "ROUTE_CONSENT.cloud_native.what": [
     { kind: "committed", file: "docs/adr/0013-connect-world-lifecycle.md", line: 30, contains: "compile → review → active" },
-    { kind: "built", file: "nextjs/app/subprocessors/page.tsx", line: 56, contains: "[\"Cloudflare\", \"DNS, R2 object storage" },
+    { kind: "built", file: "nextjs/app/subprocessors/page.tsx", line: 64, contains: "[\"Cloudflare\", \"DNS, R2 object storage" },
   ],
   "ROUTE_CONSENT.cloud_ocr.what": [
-    { kind: "built", file: "nextjs/app/subprocessors/page.tsx", line: 56, contains: "[\"Cloudflare\", \"DNS, R2 object storage" },
-    { kind: "built", file: "nextjs/app/subprocessors/page.tsx", line: 58, contains: "[\"RunPod\", \"Scale-to-zero GPU OCR" },
+    { kind: "built", file: "nextjs/app/subprocessors/page.tsx", line: 64, contains: "[\"Cloudflare\", \"DNS, R2 object storage" },
+    { kind: "built", file: "nextjs/app/subprocessors/page.tsx", line: 66, contains: "[\"RunPod\", \"Scale-to-zero GPU OCR" },
   ],
   "ROUTE_CONSENT.cloud.stored": [
-    { kind: "built", file: "nextjs/app/subprocessors/page.tsx", line: 56, contains: "[\"Cloudflare\", \"DNS, R2 object storage" },
-    { kind: "built", file: "nextjs/app/subprocessors/page.tsx", line: 57, contains: "[\"Google Cloud\", \"Content disarm and reconstruction" },
-    { kind: "built", file: "nextjs/app/subprocessors/page.tsx", line: 57, contains: "\"Seoul (asia-northeast3), set in the service configuration\"" },
+    { kind: "built", file: "nextjs/app/subprocessors/page.tsx", line: 64, contains: "[\"Cloudflare\", \"DNS, R2 object storage" },
+    { kind: "built", file: "nextjs/app/subprocessors/page.tsx", line: 65, contains: "[\"Google Cloud\", \"Content disarm and reconstruction" },
+    { kind: "built", file: "nextjs/app/subprocessors/page.tsx", line: 65, contains: "\"Seoul (asia-northeast3), set in the service configuration\"" },
   ],
   "ROUTE_CONSENT.cloud.search": [
-    { kind: "built", file: "nextjs/app/subprocessors/page.tsx", line: 58, contains: "[\"RunPod\", \"Scale-to-zero GPU OCR" },
+    { kind: "built", file: "nextjs/app/subprocessors/page.tsx", line: 66, contains: "[\"RunPod\", \"Scale-to-zero GPU OCR" },
   ],
   "ROUTE_CONSENT.cloud.region": [
-    { kind: "built", file: "nextjs/app/subprocessors/page.tsx", line: 58, contains: "[\"RunPod\", \"Scale-to-zero GPU OCR" },
-    { kind: "built", file: "nextjs/app/subprocessors/page.tsx", line: 58, contains: "Not pinned. The endpoints are addressed by id and TAVONEL sets no region for them" },
+    { kind: "built", file: "nextjs/app/subprocessors/page.tsx", line: 66, contains: "[\"RunPod\", \"Scale-to-zero GPU OCR" },
+    { kind: "built", file: "nextjs/app/subprocessors/page.tsx", line: 66, contains: "Not pinned. The endpoints are addressed by id and TAVONEL sets no region for them" },
     { kind: "built", file: "nextjs/public/policy/TAVONEL_PROCESSING_ADDENDUM_2026-09-30.md", line: 19, contains: "The service does not guarantee that all document processing remains in Korea." },
   ],
   "ROUTE_CONSENT.cloud.kept": [
-    { kind: "built", file: "nextjs/app/privacy/page.tsx", line: 142, contains: "Data remains until workspace deletion, a verified deletion request, or a legal retention duty applies." },
+    { kind: "built", file: "nextjs/app/privacy/page.tsx", line: 149, contains: "Data remains until workspace deletion, a verified deletion request, or a legal retention duty applies." },
   ],
   "ROUTE_CONSENT.cloud.protected": [
-    { kind: "built", file: "nextjs/app/privacy/page.tsx", line: 142, contains: "A source is written once under a content hash" },
+    { kind: "built", file: "nextjs/app/privacy/page.tsx", line: 149, contains: "A source is written once under a content hash" },
     { kind: "built", file: "nextjs/public/policy/TAVONEL_PROCESSING_ADDENDUM_2026-09-30.md", line: 39, contains: "during which the storage provider refuses their removal" },
   ],
   "ROUTE_CONSENT.cloud.delete": [
-    { kind: "built", file: "nextjs/app/privacy/page.tsx", line: 164, contains: "A workspace owner or administrator can request" },
+    { kind: "built", file: "nextjs/app/privacy/page.tsx", line: 171, contains: "A workspace owner or administrator can request" },
     { kind: "built", file: "nextjs/public/policy/TAVONEL_PROCESSING_ADDENDUM_2026-09-30.md", line: 39, contains: "makes affected material eligible for physical purge" },
   ],
   "ROUTE_CONSENT.cloud.training": [
