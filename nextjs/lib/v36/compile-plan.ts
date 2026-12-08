@@ -102,8 +102,9 @@ const routeOf = (value: unknown): CompileRoute | null => {
  */
 export function createCompilePlan(input: unknown): { ok: true; plan: CompilePlan } | CompilePlanRefusal {
   if (!isRecord(input)) return refuse();
+  // `schemaVersion` is accepted when reading a stored plan back; it is not a field a caller chooses.
   const keys = [
-    "workspaceKey", "collectionId", "documentIds", "scopeHandle", "snapshotId", "policyEpoch",
+    "schemaVersion", "workspaceKey", "collectionId", "documentIds", "scopeHandle", "snapshotId", "policyEpoch",
     "routes", "costInterval", "budgetCap", "expiresAt", "nonce", "createdAt",
   ] as const;
   if (Object.keys(input).some((key) => !(keys as readonly string[]).includes(key))) return refuse();

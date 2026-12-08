@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { requireSession, readPlan, bindPlan, enqueue, driveViewer } = vi.hoisted(() => ({
-  requireSession: vi.fn(), readPlan: vi.fn(), bindPlan: vi.fn(), enqueue: vi.fn(), driveViewer: vi.fn(),
+const { requireSession, readPlan, bindPlan, enqueue, driveViewer, memberScope } = vi.hoisted(() => ({
+  requireSession: vi.fn(), readPlan: vi.fn(), bindPlan: vi.fn(), enqueue: vi.fn(), driveViewer: vi.fn(), memberScope: vi.fn(),
 }));
 
 vi.mock("@/lib/developer-auth", () => ({ requireFoundationSession: requireSession }));
+vi.mock("@/lib/member-source-scope", () => ({ memberSourcesRefusal: memberScope }));
 vi.mock("@/lib/v36/compile-plan-store", () => ({ readCompilePlan: readPlan, bindCompilePlanJob: bindPlan }));
 vi.mock("@/lib/compile-job-store", () => ({ enqueueCompileJob: enqueue }));
 vi.mock("@/lib/connector-oauth", () => ({ googleDriveViewerLinkEnabled: driveViewer }));
@@ -67,6 +68,7 @@ beforeEach(() => {
   process.env.TAVONEL_WORKFLOW_PLAN_ROUTES_ENABLED = "true";
   process.env.TAVONEL_PLAN_APPROVAL_SECRET = SECRET;
   process.env.TAVONEL_POLICY_EPOCH = "p7";
+  memberScope.mockResolvedValue(null);
   requireSession.mockResolvedValue({ ok: true, principal: {
     kind: "session", workspaceKey: WORKSPACE, userId: USER, scopes: [], authorizationRevision: 4, workspaceRole: "owner",
   } });

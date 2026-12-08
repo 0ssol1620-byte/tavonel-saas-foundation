@@ -3,6 +3,7 @@ import { enqueueCompileJob, type CompileJobFailure } from "@/lib/compile-job-sto
 import { googleDriveViewerLinkEnabled } from "@/lib/connector-oauth";
 import { requireFoundationSession } from "@/lib/developer-auth";
 import { readBoundedJson } from "@/lib/enterprise-http";
+import { memberSourcesRefusal } from "@/lib/member-source-scope";
 import { compilePlanRefusal, policyEpochRefusal } from "@/lib/v36/compile-plan";
 import { bindCompilePlanJob, readCompilePlan } from "@/lib/v36/compile-plan-store";
 import { readPlanApprovalSecret, verifyPlanApproval } from "@/lib/v36/compile-plan-receipt";
@@ -31,7 +32,7 @@ export const maxDuration = 60;
 const NO_STORE = { "Cache-Control": "no-store" } as const;
 const DIGEST = /^sha256:[a-f0-9]{64}$/;
 const IDEMPOTENCY = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/;
-const RECEIPT = /^[A-Za-z0-9._~+=/-]{16,4_096}$/;
+const RECEIPT = /^[A-Za-z0-9._~+=/-]{16,4096}$/;
 
 const refuse = (code: string, status: number, extra: Record<string, unknown> = {}) =>
   NextResponse.json({ ok: false, code, ...extra }, { status, headers: NO_STORE });
@@ -87,6 +88,9 @@ export async function POST(request: Request, context: { params: Promise<{ digest
       { status: 200, headers: NO_STORE });
   }
   if (current.value.state !== "approved") return refuse("CONFLICT", 409);
+  // Re-checked at the queue, not only where the plan was cut: a member whose scope moved since loses the request.
+  const scopeRefusal = await memberSourcesRefusal(auth.principal, current.value.plan.documentIds);
+  if (scopeRefusal) return refuse(scopeRefusal.code, scopeRefusal.status);
 
   const enqueued = await enqueueCompileJob({
     workspaceKey: auth.principal.workspaceKey,

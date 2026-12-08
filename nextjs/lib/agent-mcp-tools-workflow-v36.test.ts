@@ -1,35 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { guard, scopeRefusal, activeWorld } = vi.hoisted(() => ({
-  guard: vi.fn(), scopeRefusal: vi.fn(), activeWorld: vi.fn(),
+const { guard, scopeRefusal, activeWorld, readJob, readSequence, accessCheck } = vi.hoisted(() => ({
+  guard: vi.fn(), scopeRefusal: vi.fn(), activeWorld: vi.fn(), readJob: vi.fn(), readSequence: vi.fn(), accessCheck: vi.fn(),
 }));
 
-vi.mock("@/lib/agent-mcp-tools-guard", () => ({
-  guarded: (_name: string, _available: (workspaceKey: string) => boolean, handler: unknown) => {
-    guard();
-    return handler;
-  },
-}));
 vi.mock("@/lib/member-source-scope", () => ({
   memberCollectionScopeRefusal: scopeRefusal,
   SCOPE_DENIED: { code: "MEMBER_SOURCE_SCOPE_DENIED", status: 403 },
 }));
 vi.mock("@/lib/world-store", () => ({ getFoundationActiveWorld: activeWorld }));
-vi.mock("@/lib/agent-mcp-tools", () => ({
-
-    READ: { readOnlyHint: true, openWorldHint: false },
-    exact: (args: unknown, required: readonly string[]) => {
-      if (!args || typeof args !== "object" || Array.isArray(args)) return null;
-      const record = args as Record<string, unknown>;
-      if (Object.keys(record).some((key) => !required.includes(key))) return null;
-      return required.every((key) => Object.hasOwn(record, key)) ? record : null;
-    },
-    object: (properties: Record<string, unknown>, required: readonly string[] = []) => ({ type: "object", properties, required }),
-    refuse: (code: string) => ({ ok: false, code }),
-    UNAVAILABLE: { ok: false, code: "UNAVAILABLE" },
-    READ_FAILED: { ok: false, code: "NOT_FOUND", decidingReadFailed: true },
-  }));
-
+vi.mock("@/lib/agent-mcp-tools-guard", () => ({
+  guarded: (_name: string, _available: (workspaceKey: string) => boolean, handler: unknown) => { guard(); return handler; },
+}));
+vi.mock("@/lib/connector-source-access", () => ({ checkConnectorSourceAccessForViewer: accessCheck }));
+vi.mock("@/lib/compile-job-store", () => ({
+  readCompileJob: readJob, readLatestCompileJobSequence: readSequence, isRestingCompileState: (state: string) => state === "review_required",
+}));
 import { WORKFLOW_V36_AGENT_TOOLS, workflowV36AgentToolsFor } from "@/lib/agent-mcp-tools-workflow-v36";
 
 /* request_activation reads the revision a request must name, and answers where the person acts. It activates nothing. */
@@ -41,24 +27,33 @@ const PRINCIPAL = {
   keyId: "key-1", grantId: "grant-1", scopes: [] as const, authorizationRevision: 2, workspaceRole: "owner" as const,
 };
 const context = { principal: PRINCIPAL, request: new Request("https://tavonel.test/api/agent-mcp", { method: "POST" }) };
-const tool = WORKFLOW_V36_AGENT_TOOLS[0]!;
-const call = (args: unknown) => tool.handler(context, args);
+const activation = WORKFLOW_V36_AGENT_TOOLS.find((entry) => entry.name === "request_activation")!;
+const getJobTool = WORKFLOW_V36_AGENT_TOOLS.find((entry) => entry.name === "get_job")!;
+const call = (args: unknown) => activation.handler(context, args);
+
+const JOB = `cjob-${"a".repeat(32)}`;
 
 beforeEach(() => {
-  process.env.TAVONEL_AGENT_WORKFLOW_TOOLS_ENABLED = "true";
+  process.env.TAVONEL_AGENT_WORKFLOW_V36_TOOLS_ENABLED = "true";
   scopeRefusal.mockResolvedValue(null);
+  accessCheck.mockResolvedValue({ ok: true });
+  readJob.mockResolvedValue({ ok: true, value: {
+    jobId: JOB, workspaceKey: WORKSPACE, state: "running", collectionId: COLLECTION, documentsTotal: 3, documentsReady: 1,
+    documentIds: ["11111111-1111-4111-8111-111111111111"], blocked: [], blockedResolution: null,
+  } });
+  readSequence.mockResolvedValue({ ok: true, value: 42 });
   activeWorld.mockResolvedValue({ ok: true, world: { workspaceKey: WORKSPACE, collectionId: COLLECTION, manifestDigest: `sha256:${"a".repeat(64)}`, revision: 3, updatedAt: "2026-12-08T09:00:00.000Z", candidateObjectKey: "k", worldStateId: "w", coreOutputSha256: `sha256:${"b".repeat(64)}` } });
 });
 
 afterEach(() => {
-  delete process.env.TAVONEL_AGENT_WORKFLOW_TOOLS_ENABLED;
+  delete process.env.TAVONEL_AGENT_WORKFLOW_V36_TOOLS_ENABLED;
   vi.clearAllMocks();
 });
 
 describe("request_activation", () => {
-  it("is listed only while the workflow flag holds", () => {
-    expect(workflowV36AgentToolsFor(WORKSPACE).map((entry) => entry.name)).toEqual(["request_activation"]);
-    delete process.env.TAVONEL_AGENT_WORKFLOW_TOOLS_ENABLED;
+  it("is listed only while its own flag holds", () => {
+    expect(workflowV36AgentToolsFor(WORKSPACE).map((entry) => entry.name)).toEqual(["get_job", "request_activation"]);
+    delete process.env.TAVONEL_AGENT_WORKFLOW_V36_TOOLS_ENABLED;
     expect(workflowV36AgentToolsFor(WORKSPACE)).toEqual([]);
   });
 
@@ -99,5 +94,29 @@ describe("request_activation", () => {
     // The only store readers are the scope check and the active pointer; neither writes.
     expect(activeWorld).toHaveBeenCalledWith(WORKSPACE, COLLECTION);
     expect(scopeRefusal).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("get_job", () => {
+  it("answers the durable sequence the events stream resumes from", async () => {
+    const result = await getJobTool.handler(context, { jobId: JOB });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.output).toMatchObject({ jobId: JOB, sequence: 42, events: `/api/compile-jobs/${JOB}/events`, documentsTotal: 3 });
+  });
+
+  it("is UNAVAILABLE when the ledger cannot be read, rather than a job with no progress", async () => {
+    readSequence.mockResolvedValue({ ok: false, code: "COMPILE_JOB_STORE_READ_FAILED" });
+    expect(await getJobTool.handler(context, { jobId: JOB })).toMatchObject({ ok: false, code: "UNAVAILABLE" });
+  });
+
+  it("refuses a malformed job id before reading anything", async () => {
+    expect(await getJobTool.handler(context, { jobId: "job-1" })).toMatchObject({ ok: false, code: "INPUT_INVALID" });
+    expect(readJob).not.toHaveBeenCalled();
+  });
+
+  it("answers NOT_FOUND for a job that is not this workspace's", async () => {
+    readJob.mockResolvedValue({ ok: false, code: "COMPILE_JOB_NOT_FOUND" });
+    expect(await getJobTool.handler(context, { jobId: JOB })).toMatchObject({ ok: false, code: "NOT_FOUND" });
   });
 });

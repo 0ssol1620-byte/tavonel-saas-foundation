@@ -10,6 +10,7 @@ vi.mock("@/lib/developer-auth", () => ({ requireFoundationSession: requireSessio
 vi.mock("@/lib/member-source-scope", () => ({ memberSourcesRefusal: memberScope }));
 vi.mock("@/lib/v36/compile-plan-store", () => ({ insertCompilePlan: insertPlan }));
 
+import { compilePlanDigest, type CompilePlan } from "@/lib/v36/compile-plan";
 import { POST } from "@/app/api/v1/compile-plans/route";
 
 /* The preflight route: a person's POST that cuts a plan from the route card, holds an over-budget one, and returns no document. */
@@ -36,12 +37,12 @@ beforeEach(() => {
     scopes: [], authorizationRevision: 4, workspaceRole: "owner",
   } });
   memberScope.mockResolvedValue(null);
-  insertPlan.mockImplementation(async (plan: { documentIds: readonly string[] }) => ({
+  insertPlan.mockImplementation(async (plan: CompilePlan) => ({
     ok: true,
     value: {
       created: true,
       record: {
-        workspaceKey: WORKSPACE, planDigest: "computed", plan, state: "preflighted", collectionId: plan.documentIds.length ? "collection-cccc" : "",
+        workspaceKey: WORKSPACE, planDigest: compilePlanDigest(plan), plan, state: "preflighted", collectionId: plan.documentIds.length ? "collection-cccc" : "",
         jobId: null, approvedAt: null, approvedByUserId: null, expiresAt: plan.documentIds.length ? "2030-01-01T00:00:00.000Z" : "", createdAt: "2030-01-01T00:00:00.000Z",
       },
     },

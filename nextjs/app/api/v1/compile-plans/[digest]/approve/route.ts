@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { randomBytes } from "node:crypto";
 import { requireFoundationSession } from "@/lib/developer-auth";
+import { memberSourcesRefusal } from "@/lib/member-source-scope";
 import { compilePlanRefusal } from "@/lib/v36/compile-plan";
 import { approveCompilePlan, readCompilePlan } from "@/lib/v36/compile-plan-store";
 import { PLAN_APPROVAL_MAX_AGE_MS, PLAN_APPROVAL_RECEIPT_SCHEMA, readPlanApprovalSecret, signPlanApproval } from "@/lib/v36/compile-plan-receipt";
@@ -40,6 +41,9 @@ export async function POST(request: Request, context: { params: Promise<{ digest
   if (!current.ok) {
     return refuse(current.code, current.code === "PLAN_NOT_FOUND" ? 404 : current.code === "PLAN_STORE_NOT_CONFIGURED" ? 503 : 500);
   }
+  // Approving is a person's act on a scope: every source the plan covers is in their scope now, or nothing is approved.
+  const scopeRefusal = await memberSourcesRefusal(auth.principal, current.value.plan.documentIds);
+  if (scopeRefusal) return refuse(scopeRefusal.code, scopeRefusal.status);
   const now = new Date();
   const refusal = compilePlanRefusal(current.value.plan, { digest, workspaceKey: auth.principal.workspaceKey, now });
   if (refusal !== null) return refuse(refusal, refusal === "CONFLICT" ? 409 : 409);

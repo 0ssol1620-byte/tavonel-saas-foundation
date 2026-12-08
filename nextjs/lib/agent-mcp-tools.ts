@@ -2,7 +2,7 @@ import { AGENT_ACL_SCAN_PAGES, AGENT_CLIENT_KEY, AGENT_LABEL_BATCH_MAX, AGENT_PA
 import { agentProposalDocuments, toAgentProposalView, type AgentProposalView } from "./agent-proposal-view";
 import { CAPABILITY_MANIFEST_SCHEMA, parseCapabilityManifest } from "./capability-manifest";
 import { createProposal, createProposalBatch, getProposal, listProposalsPage, type ProposalActor, type ProposalRow } from "./change-proposals";
-import { isRestingCompileState, listWorkspaceCompileJobs, readCompileJob, readLatestCompileJobSequence, type CompileJob } from "./compile-job-store";
+import { isRestingCompileState, listWorkspaceCompileJobs, readCompileJob, type CompileJob } from "./compile-job-store";
 import { checkConnectorSourceAccessForViewer } from "./connector-source-access";
 import { readTombstonedUploadDocumentIds } from "./customer-source-lifecycle";
 import { admitsDerivedCustomerData } from "./derived-data-admission";
@@ -228,20 +228,12 @@ async function getCompileJobTool({ principal }: AgentToolContext, args: unknown)
   if (job.workspaceKey !== principal.workspaceKey) return NOT_FOUND;
   const readable = await access(principal, job.documentIds);
   if (readable !== "readable") return readable === "denied" ? NOT_FOUND : READ_FAILED;
-  /*
-    W36-11: the durable sequence, read from the same ledger the events route resumes from. A job whose ledger
-    cannot be read is UNAVAILABLE here, not a job reported with no progress: a caller resuming from a number
-    this reader made up would skip frames. Existence was already decided above, so this is not a not-found.
-  */
-  const sequence = await readLatestCompileJobSequence(principal.workspaceKey, job.jobId);
-  if (!sequence.ok) return UNAVAILABLE;
   return {
     ok: true,
     output: {
       jobId: job.jobId, state: job.state, collectionId: job.collectionId, documentsTotal: job.documentsTotal, documentsReady: job.documentsReady,
       blocked: job.blocked.map((blocker) => ({ documentId: blocker.documentId, kind: blocker.kind, reason: blocker.reason })),
       blockedResolution: job.blockedResolution, resting: isRestingCompileState(job.state),
-      sequence: sequence.value, events: `/api/compile-jobs/${job.jobId}/events`,
     },
   };
 }

@@ -79,7 +79,8 @@ export async function POST(request: Request) {
     scopeHandle: scopeHandleFor(auth.principal.workspaceKey, collectionId, documentIds),
     snapshotId: scopeSnapshotId(auth.principal.workspaceKey, collectionId, documentIds, auth.principal.authorizationRevision),
     policyEpoch: readPolicyEpoch(),
-    routes: estimate.routes,
+    // The card carries a per-document price; a plan names the route, not its price.
+    routes: estimate.routes.map((route) => ({ routeId: route.routeId, provider: route.provider, region: route.region })),
     costInterval: estimate.costInterval,
     budgetCap: { currency: budget.currency, units: budget.units as number },
     expiresAt: new Date(now.getTime() + Math.min(PLAN_APPROVAL_WINDOW_MS, COMPILE_PLAN_MAX_TTL_MS)).toISOString(),

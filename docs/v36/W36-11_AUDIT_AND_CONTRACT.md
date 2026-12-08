@@ -130,7 +130,7 @@ schema is a draft under `docs/v36/sql/`, not a migration — so the deployed sur
 | `preflight_compile` | `POST /api/v1/compile-plans` | CODE, TESTED (`route.test.ts`) | Cut a plan, hold it if over budget, store it; dispatches nothing |
 | Person's approval | `POST /api/v1/compile-plans/{digest}/approve` | CODE, TESTED | The only place a receipt is minted; one approval per row |
 | `request_compile` | `POST /api/v1/compile-plans/{digest}/compile` | CODE, TESTED | Enqueues a job only against an approved plan and a verified receipt; single use is the row |
-| `get_job` sequence | `lib/compile-job-store.ts` `readLatestCompileJobSequence` + `get_compile_job` | CODE, TESTED | The tool now returns `sequence` (and the events path) from the same ledger the stream reads |
+| `get_job` | `lib/agent-mcp-tools-workflow-v36.ts`, `lib/compile-job-store.ts` `readLatestCompileJobSequence` | CODE, TESTED | A Workflow MCP `get_job` with the durable `sequence` and events path from the same ledger the stream reads. `get_compile_job` on the nine-tool surface is unchanged |
 | `request_activation` | `lib/agent-mcp-tools-workflow-v36.ts` | CODE, TESTED | A request tool: reads the revision, says `matches`, answers `performed: false`. The CAS itself stays in `POST /api/collections/{id}/promote` |
 | Ontology question routes | `POST /api/v1/ontology/questions`, `POST /api/v1/ontology/questions/{id}/answers` | CODE, TESTED with a mocked store | Asker and attribution come from the session; no UI calls them yet |
 | Ontology card | `components/v36/ontology-question-card.tsx`, `lib/v36/world-gaps.ts` | CODE | Label moves DESIGN → CODE; the buttons stay disabled because the screen still does not post |
@@ -142,10 +142,11 @@ Flags, all off unless exactly `"true"`:
 - `TAVONEL_PLAN_APPROVAL_SECRET` (>= 32 chars) — mints and verifies approval receipts; unset, approval answers 503.
 - `TAVONEL_COMPILE_ROUTE_CARD` — JSON array of qualified routes. Unset means `ROUTE_UNAVAILABLE`.
 - `TAVONEL_POLICY_EPOCH` — the epoch a plan is cut under; default `p0`.
-- `TAVONEL_AGENT_WORKFLOW_TOOLS_ENABLED` — `request_activation` is in this existing table.
+- `TAVONEL_AGENT_WORKFLOW_V36_TOOLS_ENABLED` — the two W36-11 tools, `get_job` and `request_activation`,
+  behind their own gate. The existing workflow table and its 22-tool pin are untouched.
 
 Still not done, and not claimed: a host capability reader; an agent tool for `preflight_compile` or
-`request_compile` (the routes exist, the tool surface does not name them); an applied migration and its
+`request_compile` (the routes exist, the tool surface names only `get_job` and `request_activation`); an applied migration and its
 rehearsal; a UI that posts to any of the five routes; and any measurement behind the route card.
 
 ### How to run the new suites

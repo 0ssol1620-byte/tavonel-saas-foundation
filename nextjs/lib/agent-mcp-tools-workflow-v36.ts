@@ -1,11 +1,13 @@
 import { COLLECTION_ID_PATTERN } from "./immutable-keys";
 import { memberCollectionScopeRefusal, SCOPE_DENIED } from "./member-source-scope";
 import { getFoundationActiveWorld } from "./world-store";
+import { isRestingCompileState, readCompileJob, readLatestCompileJobSequence } from "./compile-job-store";
 import {
-  READ, READ_FAILED, UNAVAILABLE, exact, object, refuse, type AgentTool, type AgentToolContext, type AgentToolResult,
+  JOB_ID, NOT_FOUND, READ, READ_FAILED, UNAVAILABLE, access, deciding, exact, object, refuse, text,
+  type AgentTool, type AgentToolContext, type AgentToolResult,
 } from "./agent-mcp-tools";
 import { guarded } from "./agent-mcp-tools-guard";
-import { agentWorkflowToolsEnabled } from "./agent-mcp-tools-workflow";
+
 
 /*
   W36-11 — `request_activation`: the agent-facing half of the Governance operation, and nothing more.
@@ -20,8 +22,14 @@ import { agentWorkflowToolsEnabled } from "./agent-mcp-tools-workflow";
   not retried: `matches: false` says the request is stale, which is exactly the CAS the person's route will
   refuse. No tool in this surface activates, and this one does not either.
 
-  Behind TAVONEL_AGENT_WORKFLOW_TOOLS_ENABLED, as the workflow table is: off, the name is an unknown tool.
+  Behind its own flag, TAVONEL_AGENT_WORKFLOW_V36_TOOLS_ENABLED (exactly "true"): a workspace can have the
+  existing workflow table without this operation, and the table's own 22-tool pin stays exactly as it was.
+  Off, the name is an unknown tool.
 */
+
+export const AGENT_WORKFLOW_V36_TOOLS_FLAG = "TAVONEL_AGENT_WORKFLOW_V36_TOOLS_ENABLED";
+export const agentWorkflowV36ToolsEnabled = (env: Readonly<Record<string, string | undefined>> = process.env): boolean =>
+  env[AGENT_WORKFLOW_V36_TOOLS_FLAG] === "true";
 
 const SCHEMA = object({
   collectionId: { type: "string", pattern: COLLECTION_ID_PATTERN.source },
@@ -78,6 +86,52 @@ async function requestActivation({ principal }: AgentToolContext, args: unknown)
   };
 }
 
+// ---- get_job ---------------------------------------------------------------------------------------------------
+
+const GET_JOB_SCHEMA = object({ jobId: { type: "string", pattern: JOB_ID.source } }, ["jobId"]);
+
+/**
+ * `get_job`: one compile job, with the durable monotonic sequence the contract's result envelope names.
+ *
+ * `get_compile_job` on the nine-tool surface answers state, counts and blockers; the ledger's sequence is not in
+ * it, and adding a field there would change a shipped answer that other suites pin byte for byte. This tool is the
+ * Workflow MCP's own `get_job`, behind its own flag: the same job read, the same access decision, plus the highest
+ * `event_sequence` the events route would resume from. A job whose ledger cannot be read is UNAVAILABLE, never a
+ * job reported with no progress: a caller resuming from an invented number would skip frames.
+ */
+async function getJob({ principal }: AgentToolContext, args: unknown): Promise<AgentToolResult> {
+  const input = exact(args, ["jobId"]);
+  if (!input || !text(input.jobId, JOB_ID)) return refuse("INPUT_INVALID");
+  const { jobId } = input;
+  const read = await deciding(() => readCompileJob(principal.workspaceKey, jobId));
+  if (!read?.ok) return read?.code === "COMPILE_JOB_NOT_FOUND" ? NOT_FOUND : READ_FAILED;
+  const job = read.value;
+  if (job.workspaceKey !== principal.workspaceKey) return NOT_FOUND;
+  const readable = await access(principal, job.documentIds);
+  if (readable !== "readable") return readable === "denied" ? NOT_FOUND : READ_FAILED;
+  const sequence = await readLatestCompileJobSequence(principal.workspaceKey, job.jobId);
+  if (!sequence.ok) return UNAVAILABLE;
+  return {
+    ok: true,
+    output: {
+      jobId: job.jobId, state: job.state, sequence: sequence.value, events: `/api/compile-jobs/${job.jobId}/events`,
+      collectionId: job.collectionId, documentsTotal: job.documentsTotal, documentsReady: job.documentsReady,
+      blocked: job.blocked.map((blocker) => ({ documentId: blocker.documentId, kind: blocker.kind, reason: blocker.reason })),
+      blockedResolution: job.blockedResolution, resting: isRestingCompileState(job.state),
+    },
+  };
+}
+
+const GET_JOB: AgentTool = {
+  name: "get_job",
+  mode: "read",
+  scope: "agent:read",
+  annotations: READ,
+  description: "One compile job: state, exact counts, blockers, and the durable sequence its progress stream resumes from.",
+  inputSchema: GET_JOB_SCHEMA,
+  handler: guarded("get_job", () => agentWorkflowV36ToolsEnabled(), getJob),
+};
+
 const REQUEST_ACTIVATION: AgentTool & { stage: () => boolean } = {
   name: "request_activation",
   mode: "read",
@@ -86,11 +140,11 @@ const REQUEST_ACTIVATION: AgentTool & { stage: () => boolean } = {
   description: "Checks the revision one World activation must name and whether it is still current, and says where the person activates. It activates nothing: only the person does that, in the TAVONEL app.",
   inputSchema: SCHEMA,
   stage: () => true,
-  handler: guarded("request_activation", () => agentWorkflowToolsEnabled(), requestActivation),
+  handler: guarded("request_activation", () => agentWorkflowV36ToolsEnabled(), requestActivation),
 };
 
-export const WORKFLOW_V36_AGENT_TOOLS: readonly AgentTool[] = [REQUEST_ACTIVATION];
+export const WORKFLOW_V36_AGENT_TOOLS: readonly AgentTool[] = [GET_JOB, REQUEST_ACTIVATION];
 
-/** The W36-11 workflow tools this workspace has right now: none unless the workflow flag holds. */
+/** The W36-11 workflow tools this workspace has right now: none unless this surface's own flag holds. */
 export const workflowV36AgentToolsFor = (workspaceKey: string, env: Readonly<Record<string, string | undefined>> = process.env): readonly AgentTool[] =>
-  (agentWorkflowToolsEnabled(env) && workspaceKey.length > 0 ? WORKFLOW_V36_AGENT_TOOLS : []);
+  (agentWorkflowV36ToolsEnabled(env) && workspaceKey.length > 0 ? WORKFLOW_V36_AGENT_TOOLS : []);

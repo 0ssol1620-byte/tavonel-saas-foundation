@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { requireSession, readPlan, approvePlan } = vi.hoisted(() => ({
-  requireSession: vi.fn(), readPlan: vi.fn(), approvePlan: vi.fn(),
+const { requireSession, readPlan, approvePlan, memberScope } = vi.hoisted(() => ({
+  requireSession: vi.fn(), readPlan: vi.fn(), approvePlan: vi.fn(), memberScope: vi.fn(),
 }));
 
 vi.mock("@/lib/developer-auth", () => ({ requireFoundationSession: requireSession }));
+vi.mock("@/lib/member-source-scope", () => ({ memberSourcesRefusal: memberScope }));
 vi.mock("@/lib/v36/compile-plan-store", () => ({ readCompilePlan: readPlan, approveCompilePlan: approvePlan }));
 
 import { compilePlanDigest, createCompilePlan } from "@/lib/v36/compile-plan";
@@ -38,6 +39,7 @@ beforeEach(() => {
   vi.setSystemTime(NOW);
   process.env.TAVONEL_WORKFLOW_PLAN_ROUTES_ENABLED = "true";
   process.env.TAVONEL_PLAN_APPROVAL_SECRET = "test-plan-approval-secret-0123456789abcdef";
+  memberScope.mockResolvedValue(null);
   requireSession.mockResolvedValue({ ok: true, principal: {
     kind: "session", workspaceKey: WORKSPACE, userId: USER, scopes: [], authorizationRevision: 4, workspaceRole: "owner",
   } });
