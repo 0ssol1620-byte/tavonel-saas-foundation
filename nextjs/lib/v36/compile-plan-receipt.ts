@@ -57,9 +57,6 @@ export type PlanApprovalPayload = Readonly<{
   nonce: string;
 }>;
 
-export type PlanApprovalRefusal = Readonly<{ ok: false; code: "PLAN_APPROVAL_INVALID" }>;
-const refuse = (): PlanApprovalRefusal => ({ ok: false, code: "PLAN_APPROVAL_INVALID" });
-
 const canonical = (payload: PlanApprovalPayload): string => JSON.stringify({
   schemaVersion: PLAN_APPROVAL_RECEIPT_SCHEMA,
   planDigest: payload.planDigest,
