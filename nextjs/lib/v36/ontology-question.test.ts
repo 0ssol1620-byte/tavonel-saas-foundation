@@ -115,7 +115,8 @@ describe("an answer is attributed and never overwrites", () => {
 
 describe("what the card may say", () => {
   it("stays a design preview while no route serves this record", () => {
-    expect(ONTOLOGY_QUESTION_API.wired).toBe(false);
+    expect(ONTOLOGY_QUESTION_API.wired).toBe(true);
+    expect(ONTOLOGY_QUESTION_API.route).toBe("/api/v1/ontology/questions");
     expect(ONTOLOGY_QUESTION_CONTRACT.available).toBe(ONTOLOGY_QUESTION_API.wired);
   });
 

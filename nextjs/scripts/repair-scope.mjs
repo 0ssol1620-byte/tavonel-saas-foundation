@@ -3772,6 +3772,18 @@ export const AFFECTED_GROUPS = Object.freeze([
   // worker or build lane. Product UI on existing surfaces, so nativeReuse stays on and no fresh native run is claimed.
   affectedGroup('v36-ui', /^nextjs\/(?:components|lib)\/v36\/.+$/,
     { unitFiles: ['lib/v36/route-map.test.ts', 'lib/v36/truth-label.test.ts', 'lib/v36/world-gaps.test.ts'], nativeReuse: true }),
+  // W36-11 server side (PR #301): the three compile-plan routes, the two ontology question routes, the agent-facing
+  // request_activation tool and the schema draft. The contract modules under lib/v36 stay owned by v36-ui; this owner
+  // adds only the paths that group does not match, plus the suites that exercise the new routes (they live in lib/v36
+  // so the shared Vitest include admits them, and they import the route handlers by their app path). No browser,
+  // database, worker or build lane: the draft SQL is not applied, and none of these routes is reachable while its
+  // flag is off. Product API behavior, so never nativeReuse.
+  affectedGroup('w36-11-workflow-server',
+    /^(?:nextjs\/app\/api\/v1\/(?:compile-plans|ontology\/questions)(?:\/[^/]+)*\/route(?:\.test)?\.ts|nextjs\/lib\/agent-mcp-tools-workflow-v36(?:\.test)?\.ts|docs\/v36\/sql\/W36-11_schema_draft\.sql)$/,
+    { unitFiles: ['lib/v36/compile-plan.test.ts', 'lib/v36/compile-plan-receipt.test.ts', 'lib/v36/compile-routes.test.ts',
+      'lib/v36/compile-plan-store.test.ts', 'lib/v36/compile-plan-route.test.ts', 'lib/v36/compile-plan-approve-route.test.ts',
+      'lib/v36/compile-plan-compile-route.test.ts', 'lib/v36/ontology-question-route.test.ts', 'lib/v36/ontology-answer-route.test.ts',
+      'lib/agent-mcp-tools-workflow-v36.test.ts'] }),
   // Grounded Ask: exactly eight paths. Overlaps acl on ask-route-limits.test.ts and workspace-lifecycle on app/workspace/page.tsx;
   // both keep their own selections. Product Ask behavior, so never nativeReuse: any match requires the fresh native run.
   affectedGroup('grounded-ask', /^nextjs\/(?:app\/workspace\/page\.tsx|lib\/(?:grounded-ask(?:-packet)?\.test|grounded-ask|workspace-ask-copy(?:\.test)?|context-packet\.test|ask-route-limits\.test)\.ts)$/,

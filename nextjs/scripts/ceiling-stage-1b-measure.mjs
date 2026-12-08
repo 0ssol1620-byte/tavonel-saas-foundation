@@ -21,11 +21,16 @@
  * Every threshold below is PROPOSED and UNCALIBRATED. None was derived from a corpus; they are
  * starting values for a reviewer to accept or change, written next to the reason for each.
  * Procedure and deploy order: docs/runbooks/CEILING_STAGE_1B_MEASUREMENT.md.
+ *
+ * T2 was amended on 2026-12-08 by the founder's delegation: it is `max <= 18 MiB` (exactly
+ * `CDR_OUTPUT_BUDGET_BYTES`) together with T1's 50/50 HTTP 200, and the `p95 <= 14 MiB` clause
+ * that stood beside it is withdrawn. The output budget exists to spend the bound page by page, so
+ * a p95 under the bound contradicts its design; the re-measurement that showed it (max 18,273,822 B,
+ * 50/50 runs 200, p95 17.43 MiB) is the evidence for the amendment. The evaluator reports the p50
+ * of the outputs as context and gates only the maximum.
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-
-const MIB = 1024 * 1024;
 
 /**
  * The production call path bounds the CDR render, not the CDR's own 120 s request timeout: the worker
@@ -46,12 +51,25 @@ export const MATRIX = Object.freeze({
   controls: Object.freeze([{ mib: 5, pages: 80 }]),
 });
 
+/**
+ * The CDR's output budget in bytes (18 MiB). It is the same number as `MAX_OUTPUT_BYTES` in
+ * `quarantine-sidecar/cdr-cloudrun/app.py`, the reader's `MAX_INPUT_BYTES` and the worker's
+ * `MAX_SANITIZED_BYTES`, and it is what `/health` reports as `outputBudgetBytes` on a revision with
+ * `TAVONEL_CDR_OUTPUT_BUDGET=1`. T2 is stated against it exactly, not against an approximation of it.
+ */
+export const CDR_OUTPUT_BUDGET_BYTES = 18_874_368;
+
 /** Proposed, uncalibrated. `limit` is in the unit named by `unit`. */
 export const THRESHOLDS = Object.freeze({
   uncalibrated: true,
-  cdrSuccessRate: { limit: 1, unit: "fraction of runs, HTTP 200", why: "a refusal inside the ceiling is the accepted-then-dropped failure" },
-  cdrOutputBytesMax: { limit: 18 * MIB, unit: "bytes", why: "the CDR MAX_OUTPUT_BYTES, the reader's MAX_INPUT_BYTES and the worker's MAX_SANITIZED_BYTES are 18 MiB; over it the run is refused by name after it was paid for" },
-  cdrOutputBytesP95: { limit: 14 * MIB, unit: "bytes", why: "about 75 percent of the bound, so the bound is not the typical case" },
+  // T1 and the byte clause below are one pair, as the founder delegated on 2026-12-08: 50/50 HTTP 200 and a
+  // maximum at the output budget. There is no p95 byte clause any more, and `cdrOutputBytesP95` must not come
+  // back: the output budget chooses, page by page, the most faithful encoding that fits "the remaining budget
+  // divided by the pages remaining", so a document that can fill the bound does exactly that. On the
+  // 2026-12-08 re-measurement (51 fixtures, budget on) 47 of 50 runs landed between 16.4 and 17.43 MiB and a
+  // p95 of 14 MiB failed by construction, not because anything was wrong. See the runbook's T2 note.
+  cdrSuccessRate: { limit: 1, unit: "fraction of runs, HTTP 200 (T1: 50 of 50)", why: "a refusal inside the ceiling is the accepted-then-dropped failure; the matrix is complete or this cannot pass, so 1 means every run" },
+  cdrOutputBytesMax: { limit: CDR_OUTPUT_BUDGET_BYTES, unit: "bytes (T2: max at outputBudgetBytes)", why: "the CDR's output budget, the reader's MAX_INPUT_BYTES and the worker's MAX_SANITIZED_BYTES are 18 MiB = 18,874,368 B; over it the run is refused by name after it was paid for, and the budget spends up to it on purpose" },
   cdrSecondsP95: { limit: WORKER_CDR_ABORT_SECONDS * 0.7, unit: "seconds, CDR called directly", why: "70 percent of the worker's 60 s abort of its CDR request: the production call path, not service.yaml's 120 s" },
   cdrSecondsMax: { limit: WORKER_CDR_ABORT_SECONDS * 0.9, unit: "seconds, CDR called directly", why: "the 60 s abort minus a 10 percent margin for the 25 MiB upload and the response that a direct call does not pay; proposed, the margin is a guess" },
   workerCdrAbortRuns: { limit: 0, unit: "runs through the measurement Worker whose CDR request was aborted", why: "the production path itself: the direct timings above are a proxy, this is the arbiter, and it is observed once per cell" },
@@ -133,8 +151,7 @@ export function evaluate({ report, manifest, observations = {}, rates = { cdr: 0
   const verdicts = [
     verdict("matrixComplete", true, complete, complete ? `${mapped.length} runs` : `unmapped ${unmapped}; short: ${missingRuns.join(", ")}`),
     verdict("cdrSuccessRate", mapped.length > 0, ok.length / Math.max(1, mapped.length) >= T.cdrSuccessRate.limit, `${ok.length}/${mapped.length} runs`),
-    verdict("cdrOutputBytesMax", outputs.length > 0, Math.max(...outputs) <= T.cdrOutputBytesMax.limit, `max ${Math.max(...outputs)} of ${outputs.length} outputs`),
-    verdict("cdrOutputBytesP95", outputs.length > 0, percentile(outputs, 0.95) <= T.cdrOutputBytesP95.limit, `p95 ${percentile(outputs, 0.95)} of ${outputs.length} outputs`),
+    verdict("cdrOutputBytesMax", outputs.length > 0, Math.max(...outputs) <= T.cdrOutputBytesMax.limit, `max ${Math.max(...outputs)} of ${outputs.length} outputs, p50 ${percentile(outputs, 0.5)} (reported, not gated: the budget fills to the bound by design)`),
     verdict("cdrSecondsP95", cdrSeconds.length > 0, percentile(cdrSeconds, 0.95) <= T.cdrSecondsP95.limit, `p50 ${percentile(cdrSeconds, 0.5)} p95 ${percentile(cdrSeconds, 0.95)} of ${cdrSeconds.length} runs`),
     verdict("cdrSecondsMax", cdrSeconds.length > 0, Math.max(...cdrSeconds) <= T.cdrSecondsMax.limit, `max ${Math.max(...cdrSeconds)}`),
     verdict("everyRunObserved", true, unobserved === 0, `${unobserved} of ${mapped.length} runs lack a CDR answer or, on a 200, a complete OCR read`),
