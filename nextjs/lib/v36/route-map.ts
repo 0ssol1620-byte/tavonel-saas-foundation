@@ -35,7 +35,7 @@ export const V36_SCREENS: readonly V36Screen[] = [
   { id: "organize", title: "Organize without moving originals", routes: ["/workspace/sources"], coverage: "gap", evidence: "DESIGN",
     gap: "No virtual-collection, duplicate or edition-candidate proposal view." },
   { id: "ontology", title: "Ontology questions", routes: ["/workspace/world"], coverage: "partial", evidence: "CODE",
-    gap: "Ontology viewer and rename preview exist; attributable clarifying questions with accept / defer do not." },
+    gap: "Ontology viewer and rename preview exist. The question card is a disabled DESIGN preview: no server contract records an attributable accept / defer yet." },
   { id: "preflight", title: "Processing plan", routes: ["/workspace", "/pricing"], coverage: "partial", evidence: "CODE",
     gap: "Intake approval and quote exist; plan digest, provider region and expiry are not shown as one binding plan." },
   { id: "compile", title: "Compile and validate", routes: ["/workspace/runs"], coverage: "present", evidence: "CODE",

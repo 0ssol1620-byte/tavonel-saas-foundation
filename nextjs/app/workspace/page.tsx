@@ -89,6 +89,7 @@ import {
 import { deriveJourney } from "@/lib/workspace-journey";
 import { useStoredPurpose } from "@/components/workspace-purpose-picker";
 import WorldStudioUltimate from "@/components/world-studio-ultimate";
+import { reviewActivationRows } from "@/lib/v36/world-gaps";
 import ChangeInbox from "@/components/change-inbox";
 import ChangeProposalsPanel from "@/components/change-proposals-panel";
 import LibraryPanel from "@/components/library-panel";
@@ -4342,6 +4343,11 @@ export default function WorkspacePage() {
                         <span><b>Validation</b>{collectionResult.validation.status === "passed" ? "Passed" : "Needs review"}</span>
                         <span><b>Current active</b>{activeWorld ? `Revision ${activeWorld.revision}` : "None"}</span>
                       </div>
+                      <dl className="binding-list" aria-label="Review and activation are separate" data-testid="review-activation-split">
+                        {reviewActivationRows({ closed: activationClosed, candidateActive: activeWorld?.manifestDigest === collectionResult.manifestDigest, activeRevision: activeWorld?.revision ?? null }).map((row) => (
+                          <div key={row.key}><dt>{row.label}</dt><dd>{row.value}</dd></div>
+                        ))}
+                      </dl>
                       {noEntitiesNote(collectionResult.validation.counts) ? <p className="fine" data-testid="no-entities-note-review">{noEntitiesNote(collectionResult.validation.counts)}</p> : null}
                       {activationClosed ? (
                         /*

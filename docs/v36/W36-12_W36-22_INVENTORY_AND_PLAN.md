@@ -71,10 +71,11 @@ held 경로(autopilot, creators, teams, governance, federation, catalog, marketp
 - 실제 갭이던 "missing reasons": `heldReasons()` 로 held 를 사유별로 묶어(verbatim, 합 = census.held) 보드의 census 줄 아래에 표시. 테스트 추가.
 - 남음: 여정 rail 에 grants/census/질문 단계 반영 여부는 제품 결정이 필요해 배치 3 에서 다룸.
 
-**배치 3** — ontology 질문 · 검토/활성화 · 증거 뷰어
+**배치 3 (완료)** — ontology 질문 · 검토/활성화 · 증거 뷰어
 - `/workspace/world` 에 질문 카드(accept/defer, 귀속 actor 표시). 서버 계약이 없으면 DESIGN 라벨로 비활성 표시하고 호출하지 않음.
 - review→activation: 후보와 활성화를 별도 승인으로 분리 표시(기존 activation-policy 재사용).
 - 증거 뷰어: 정확한 locator 가 없으면 이웃 hit 로 대체하지 않고 unavailable 이유를 표시.
+- 구현(`lib/v36/world-gaps.ts`, `components/v36/ontology-question-card.tsx`): 질문 카드는 서버 계약(질문 기록 API)이 저장소에 없음을 확인하고 DESIGN 라벨 + 비활성 버튼만(호출 없음). Activate 화면에 검토/활성화 2행 분리(기존 `activationClosed` 조건 재사용, 규칙 추가 없음). 증거 preview 실패를 4가지 사유(로그아웃·소스 거부·PDF 아님·요청 실패)로 구분 표시. 대상 locator 가 이미 없는 경우의 기존 문구("Not in this compiled World; no source is shown")는 유지.
 
 **배치 4** — 반응형·접근성 검증
 - Playwright(`qa:launch`) 로 모바일 폭·키보드·reduced-motion, axe 점검. 이 환경에서 실행한 것만 결과로 기록(QA.md 의 "NOT RUN" 구분 유지).
