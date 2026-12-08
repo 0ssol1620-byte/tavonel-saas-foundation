@@ -2879,17 +2879,6 @@ export const PUBLIC_MARKETING_AFFECTED_PATHS = Object.freeze([
   "nextjs/public/llms.txt",
   // 2026-12-08, the `/` LCP lane after #299: app/tavonel.css was split into one sheet per surface.
   // The sheets and their guard are public-surface CSS, so they are owned by this group exactly.
-  "nextjs/app/tavonel-public.css",
-  "nextjs/app/tavonel-docs.css",
-  "nextjs/app/tavonel-workspace.css",
-  "nextjs/app/tavonel-connect.css",
-  "nextjs/app/tavonel-pricing.css",
-  "nextjs/app/tavonel-trust.css",
-  "nextjs/app/tavonel-solutions.css",
-  "nextjs/app/tavonel-product.css",
-  "nextjs/app/tavonel-stories.css",
-  "nextjs/lib/tavonel-css-scope.test.ts",
-  "nextjs/scripts/launch-qa/css-scope-coverage.mjs",
 ]);
 // lib/g1-copy-truth.test.ts pins public/llms.txt's quickstart and integrations lines since the G1-COPY fix round (COPY re-review R2-N2).
 export const PUBLIC_MARKETING_AFFECTED_UNIT_FILES = Object.freeze([
@@ -3749,6 +3738,11 @@ export const V34_PROGRAM_PENDING_OWNERS = Object.freeze({});
 // a copy of it.
 export const DATABASE_CONTRACT_DATABASE_TESTS = Object.freeze(['supabase/tests/agent_proposals.sql', 'supabase/tests/catalog_v2_offer_codes.sql', 'supabase/tests/foundation_page_meter.sql', 'supabase/tests/library_label_decisions.sql', 'supabase/tests/world_change_proposals.sql']);
 export const AFFECTED_GROUPS = Object.freeze([
+  // 2026-12-08, the `/` LCP lane after #299: `app/tavonel.css` was split into one sheet per surface.
+  // The new paths are sheet-only (the base sheet keeps its existing owner), so this group runs the
+  // guard that pins which routes import which sheet and reuses the unchanged native passes.
+  affectedGroup('tavonel-css-scope', /^nextjs\/(?:app\/tavonel-(?:public|docs|workspace|connect|pricing|trust|solutions|product|stories)\.css|lib\/tavonel-css-scope\.test\.ts|scripts\/launch-qa\/css-scope-coverage\.mjs)$/,
+    { unitFiles: ['lib/tavonel-css-scope.test.ts'], nativeReuse: true }),
   affectedGroup('public-marketing-surface', new RegExp(`^(?:${exactPathAlternation(PUBLIC_MARKETING_AFFECTED_PATHS)})$`),
     { unitFiles: PUBLIC_MARKETING_AFFECTED_UNIT_FILES, browserFiles: PUBLIC_MARKETING_AFFECTED_BROWSER_FILES }),
   affectedGroup('marketing-tooling-lock', new RegExp(`^(?:${exactPathAlternation(Object.keys(MARKETING_TOOLING_POSTIMAGES))})$`),
