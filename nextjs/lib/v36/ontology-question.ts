@@ -121,7 +121,6 @@ export function createOntologyQuestion(value: unknown): { ok: true; question: On
       askedByRef,
       askedAt,
       evidenceIds: (evidence as string[]).slice(),
-      evidenceIds: [...evidence as string[]],
       state: "open",
     },
   };

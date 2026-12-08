@@ -131,7 +131,6 @@ export const WORKFLOW_REQUEST_RULES: Readonly<Record<WorkflowOperationName, Requ
   request_revoke: { requires: ["idempotency_key"], forbidden: ["plan_digest", "approval_receipt", "budget_limit"] },
 };
 
-const CONTROL = /[\u0000-\u001f\u007f]/;
 const IDEMPOTENCY = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/;
 const DIGEST = /^sha256:[a-f0-9]{64}$/;
 const CURRENCY = /^[A-Z]{3}$/;
