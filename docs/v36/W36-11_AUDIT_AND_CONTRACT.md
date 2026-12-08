@@ -130,7 +130,7 @@ schema is a draft under `docs/v36/sql/`, not a migration — so the deployed sur
 | `preflight_compile` | `POST /api/v1/compile-plans` | CODE, TESTED (`route.test.ts`) | Cut a plan, hold it if over budget, store it; dispatches nothing |
 | Person's approval | `POST /api/v1/compile-plans/{digest}/approve` | CODE, TESTED | The only place a receipt is minted; one approval per row |
 | `request_compile` | `POST /api/v1/compile-plans/{digest}/compile` | CODE, TESTED | Enqueues a job only against an approved plan and a verified receipt; single use is the row |
-| `get_job` | `lib/agent-mcp-tools-workflow-v36.ts`, `lib/compile-job-store.ts` `readLatestCompileJobSequence` | CODE, TESTED | A Workflow MCP `get_job` with the durable `sequence` and events path from the same ledger the stream reads. `get_compile_job` on the nine-tool surface is unchanged |
+| `get_job` | `lib/agent-mcp-tools-workflow-v36.ts`, `lib/v36/compile-job-sequence.ts` | CODE, TESTED | A Workflow MCP `get_job` with the durable `sequence` and events path from the same ledger the stream reads. `get_compile_job` on the nine-tool surface is unchanged |
 | `request_activation` | `lib/agent-mcp-tools-workflow-v36.ts` | CODE, TESTED | A request tool: reads the revision, says `matches`, answers `performed: false`. The CAS itself stays in `POST /api/collections/{id}/promote` |
 | Ontology question routes | `POST /api/v1/ontology/questions`, `POST /api/v1/ontology/questions/{id}/answers` | CODE, TESTED with a mocked store | Asker and attribution come from the session; no UI calls them yet |
 | Ontology card | `components/v36/ontology-question-card.tsx`, `lib/v36/world-gaps.ts` | CODE | Label moves DESIGN → CODE; the buttons stay disabled because the screen still does not post |

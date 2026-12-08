@@ -561,39 +561,6 @@ export async function readCompileJobEvents(
   return { ok: true, value: events };
 }
 
-/**
- * The highest durable event sequence for one job, or 0 when the ledger has no row yet.
- *
- * The sequence is the monotonic counter the events route resumes from (`Last-Event-ID`). A workflow answer that
- * reports a job without it leaves a caller unable to tell "nothing new" from "never read"; this read is what
- * `get_compile_job` adds to its answer (W36-11). It is the same table the stream reads, so the two cannot
- * disagree about how far the job has got.
- */
-export async function readLatestCompileJobSequence(
-  workspaceKey: string,
-  jobId: string,
-): Promise<CompileJobResult<number>> {
-  if (!WORKSPACE_KEY.test(workspaceKey) || !COMPILE_JOB_ID.test(jobId)) {
-    return fail("COMPILE_JOB_SCOPE_INVALID");
-  }
-  const query = new URLSearchParams({
-    job_id: `eq.${jobId}`,
-    workspace_key: `eq.${workspaceKey}`,
-    order: "event_sequence.desc",
-    limit: "1",
-    select: "event_sequence",
-  });
-  const response = await admin(`/rest/v1/foundation_compile_job_events?${query}`);
-  if (!response) return fail("COMPILE_JOB_STORE_NOT_CONFIGURED");
-  if (!response.ok) return fail("COMPILE_JOB_STORE_READ_FAILED");
-  const rows = await response.json().catch(() => null) as Array<Record<string, unknown>> | null;
-  if (!Array.isArray(rows)) return fail("COMPILE_JOB_STORE_READ_FAILED");
-  const highest = rows[0]?.event_sequence;
-  if (highest === undefined) return { ok: true, value: 0 };
-  if (typeof highest !== "number" || !Number.isSafeInteger(highest) || highest < 0) return fail("COMPILE_JOB_STORE_READ_FAILED");
-  return { ok: true, value: highest };
-}
-
 /*
   A turn that ended where it started, written down.
 

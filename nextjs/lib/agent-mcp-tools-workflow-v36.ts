@@ -1,7 +1,8 @@
 import { COLLECTION_ID_PATTERN } from "./immutable-keys";
 import { memberCollectionScopeRefusal, SCOPE_DENIED } from "./member-source-scope";
 import { getFoundationActiveWorld } from "./world-store";
-import { isRestingCompileState, readCompileJob, readLatestCompileJobSequence } from "./compile-job-store";
+import { isRestingCompileState, readCompileJob } from "./compile-job-store";
+import { readLatestCompileJobSequence } from "./v36/compile-job-sequence";
 import {
   JOB_ID, NOT_FOUND, READ, READ_FAILED, UNAVAILABLE, access, deciding, exact, object, refuse, text,
   type AgentTool, type AgentToolContext, type AgentToolResult,
@@ -114,7 +115,7 @@ async function getJob({ principal }: AgentToolContext, args: unknown): Promise<A
   return {
     ok: true,
     output: {
-      jobId: job.jobId, state: job.state, sequence: sequence.value, events: `/api/compile-jobs/${job.jobId}/events`,
+      jobId: job.jobId, state: job.state, sequence: sequence.sequence, events: `/api/compile-jobs/${job.jobId}/events`,
       collectionId: job.collectionId, documentsTotal: job.documentsTotal, documentsReady: job.documentsReady,
       blocked: job.blocked.map((blocker) => ({ documentId: blocker.documentId, kind: blocker.kind, reason: blocker.reason })),
       blockedResolution: job.blockedResolution, resting: isRestingCompileState(job.state),

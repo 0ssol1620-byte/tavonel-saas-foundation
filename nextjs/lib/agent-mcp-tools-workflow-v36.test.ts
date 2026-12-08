@@ -17,7 +17,10 @@ vi.mock("@/lib/agent-mcp-tools-guard", () => ({
 vi.mock("@/lib/connector-source-access", () => ({ checkConnectorSourceAccessForViewer: accessCheck }));
 vi.mock("@/lib/compile-job-store", async (importOriginal) => ({
   ...(await importOriginal() as Record<string, unknown>),
-  readCompileJob: readJob, readLatestCompileJobSequence: readSequence, isRestingCompileState: (state: string) => state === "review_required",
+  readCompileJob: readJob, isRestingCompileState: (state: string) => state === "review_required",
+}));
+vi.mock("@/lib/v36/compile-job-sequence", () => ({
+  readLatestCompileJobSequence: readSequence,
 }));
 import { WORKFLOW_V36_AGENT_TOOLS, workflowV36AgentToolsFor } from "@/lib/agent-mcp-tools-workflow-v36";
 
@@ -44,7 +47,7 @@ beforeEach(() => {
     jobId: JOB, workspaceKey: WORKSPACE, state: "running", collectionId: COLLECTION, documentsTotal: 3, documentsReady: 1,
     documentIds: ["11111111-1111-4111-8111-111111111111"], blocked: [], blockedResolution: null,
   } });
-  readSequence.mockResolvedValue({ ok: true, value: 42 });
+  readSequence.mockResolvedValue({ ok: true, sequence: 42 });
   activeWorld.mockResolvedValue({ ok: true, world: { workspaceKey: WORKSPACE, collectionId: COLLECTION, manifestDigest: `sha256:${"a".repeat(64)}`, revision: 3, updatedAt: "2026-12-08T09:00:00.000Z", candidateObjectKey: "k", worldStateId: "w", coreOutputSha256: `sha256:${"b".repeat(64)}` } });
 });
 
@@ -109,7 +112,7 @@ describe("get_job", () => {
   });
 
   it("is UNAVAILABLE when the ledger cannot be read, rather than a job with no progress", async () => {
-    readSequence.mockResolvedValue({ ok: false, code: "COMPILE_JOB_STORE_READ_FAILED" });
+    readSequence.mockResolvedValue({ ok: false, code: "UNREADABLE" });
     expect(await getJobTool.handler(context, { jobId: JOB })).toMatchObject({ ok: false, code: "UNAVAILABLE" });
   });
 
