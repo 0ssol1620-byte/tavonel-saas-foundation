@@ -3759,6 +3759,12 @@ export const AFFECTED_GROUPS = Object.freeze([
   // lib/workspace-failure-copy.ts (WO-ENT-UX-1). It stays in the large-source-intake-copy unitFiles too.
   affectedGroup('workspace-lifecycle',/^nextjs\/(?:app\/workspace\/.+|app\/workspace-no1\.css|components\/(?:world-studio-ultimate|world-directory-tree|world-ontology-viewer|world-graph-canvas|workspace-ultimate-shell)(?:\.module\.css|\.tsx)|components\/world-visual\/.+|lib\/(?:visual-world-model|world-graph-layout|workspace-failure-copy|world-directory-and-ontology)(?:\.test)?\.ts|lib\/workspace-existing-compile\.test\.ts|lib\/world-explorer-navigation\.ts|e2e\/world-lifecycle\.spec\.ts)$/,
     { unitFiles: ['lib/world-directory-and-ontology.test.ts', 'lib/visual-world-model.test.ts', 'lib/world-graph-layout.test.ts', 'lib/workspace-failure-copy.test.ts', 'lib/workspace-existing-compile.test.ts'], browserFiles: ['e2e/world-lifecycle.spec.ts'], nativeReuse: true }),
+  // V36 UI (W36-12 / W36-22, PR #294): the imported screens keep their own group under components/v36 and lib/v36 — the route map
+  // and truth labels, the ontology question card, the evidence preview reasons. Unit-only: the World Studio browser suite these
+  // components sit in is already selected by workspace-lifecycle on the same change, so this owner adds no browser, database,
+  // worker or build lane. Product UI on existing surfaces, so nativeReuse stays on and no fresh native run is claimed.
+  affectedGroup('v36-ui', /^nextjs\/(?:components|lib)\/v36\/.+$/,
+    { unitFiles: ['lib/v36/route-map.test.ts', 'lib/v36/truth-label.test.ts', 'lib/v36/world-gaps.test.ts'], nativeReuse: true }),
   // Grounded Ask: exactly eight paths. Overlaps acl on ask-route-limits.test.ts and workspace-lifecycle on app/workspace/page.tsx;
   // both keep their own selections. Product Ask behavior, so never nativeReuse: any match requires the fresh native run.
   affectedGroup('grounded-ask', /^nextjs\/(?:app\/workspace\/page\.tsx|lib\/(?:grounded-ask(?:-packet)?\.test|grounded-ask|workspace-ask-copy(?:\.test)?|context-packet\.test|ask-route-limits\.test)\.ts)$/,
