@@ -18,7 +18,7 @@ export const runtime = "nodejs";
   question about anything.
 
   Behind TAVONEL_ONTOLOGY_QUESTION_RECORDING_ENABLED (exactly "true"); off, the route is 404 and the card in
-  the app stays as inert as it was. The schema draft is supabase/drafts/draft-20261208-v36-workflow-plans.sql,
+  the app stays as inert as it was. The schema draft is docs/v36/sql/W36-11_schema_draft.sql,
   not applied: without the table this answers 503 and records nothing.
 */
 

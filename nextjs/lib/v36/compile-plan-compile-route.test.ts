@@ -11,7 +11,7 @@ vi.mock("@/lib/connector-oauth", () => ({ googleDriveViewerLinkEnabled: driveVie
 
 import { compilePlanDigest, createCompilePlan, type CompilePlan } from "@/lib/v36/compile-plan";
 import { PLAN_APPROVAL_RECEIPT_SCHEMA, signPlanApproval } from "@/lib/v36/compile-plan-receipt";
-import { POST } from "./route";
+import { POST } from "@/app/api/v1/compile-plans/[digest]/compile/route";
 
 /*
   request_compile: the body is the narrow request (digest, receipt, idempotency key), the plan row decides

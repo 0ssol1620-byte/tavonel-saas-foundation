@@ -8,7 +8,7 @@ vi.mock("@/lib/developer-auth", () => ({ requireFoundationSession: requireSessio
 vi.mock("@/lib/member-source-scope", () => ({ memberCollectionScopeRefusal: memberScope }));
 vi.mock("@/lib/v36/ontology-question-store", () => ({ readOntologyQuestion: readQuestion, recordStoredAnswer: recordAnswer }));
 
-import { POST } from "./route";
+import { POST } from "@/app/api/v1/ontology/questions/[id]/answers/route";
 
 /* Answering: the attribution is the principal, defer carries a time and no words, unknown stays unknown. */
 

@@ -8,7 +8,7 @@ vi.mock("@/lib/developer-auth", () => ({ requireFoundationSession: requireSessio
 vi.mock("@/lib/member-source-scope", () => ({ memberCollectionScopeRefusal: memberScope }));
 vi.mock("@/lib/v36/ontology-question-store", () => ({ insertOntologyQuestion: insertQuestion }));
 
-import { POST } from "./route";
+import { POST } from "@/app/api/v1/ontology/questions/route";
 
 /* Recording a question: the asker is the session, the basis is required, and a body that names a person is refused. */
 

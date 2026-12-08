@@ -8,7 +8,7 @@
 
     preflighted --approve--> approved --request--> requested
 
-  No migration in this branch creates the table (supabase/drafts/draft-20261208-v36-workflow-plans.sql is the
+  No migration in this branch creates the table (docs/v36/sql/W36-11_schema_draft.sql is the
   schema draft, not applied). A database without it answers PLAN_STORE_NOT_CONFIGURED and every route that
   reads this module refuses with 503 rather than pretending a plan exists.
 */

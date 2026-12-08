@@ -10,7 +10,7 @@ vi.mock("@/lib/developer-auth", () => ({ requireFoundationSession: requireSessio
 vi.mock("@/lib/member-source-scope", () => ({ memberSourcesRefusal: memberScope }));
 vi.mock("@/lib/v36/compile-plan-store", () => ({ insertCompilePlan: insertPlan }));
 
-import { POST } from "./route";
+import { POST } from "@/app/api/v1/compile-plans/route";
 
 /* The preflight route: a person's POST that cuts a plan from the route card, holds an over-budget one, and returns no document. */
 

@@ -8,7 +8,7 @@ vi.mock("@/lib/developer-auth", () => ({ requireFoundationSession: requireSessio
 vi.mock("@/lib/v36/compile-plan-store", () => ({ readCompilePlan: readPlan, approveCompilePlan: approvePlan }));
 
 import { compilePlanDigest, createCompilePlan } from "@/lib/v36/compile-plan";
-import { POST } from "./route";
+import { POST } from "@/app/api/v1/compile-plans/[digest]/approve/route";
 
 /* The person's approval: one CAS on the plan row, one receipt bound to that plan, this workspace and this principal. */
 

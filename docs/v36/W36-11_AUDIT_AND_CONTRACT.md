@@ -119,7 +119,7 @@ result nobody ran.
 
 The section above describes the first PR (#300): two pure modules, no wiring. This pass adds the routes and
 the store the modules were written for. Everything new is behind a flag that is off by default, and the
-schema is a draft under `supabase/drafts/`, not a migration — so the deployed surface is unchanged.
+schema is a draft under `docs/v36/sql/`, not a migration — so the deployed surface is unchanged.
 
 | Piece | Where | State | What it does not do |
 |---|---|---|---|
@@ -153,12 +153,13 @@ rehearsal; a UI that posts to any of the five routes; and any measurement behind
     cd nextjs
     pnpm exec vitest run lib/v36/compile-plan.test.ts lib/v36/compile-plan-receipt.test.ts \
       lib/v36/compile-routes.test.ts lib/v36/compile-plan-store.test.ts \
-      lib/v36/agent-mcp-tools-workflow-v36.test.ts \
-      "app/api/v1/compile-plans/route.test.ts" \
-      "app/api/v1/compile-plans/[digest]/approve/route.test.ts" \
-      "app/api/v1/compile-plans/[digest]/compile/route.test.ts" \
-      "app/api/v1/ontology/questions/route.test.ts" \
-      "app/api/v1/ontology/questions/[id]/answers/route.test.ts"
+      lib/v36/compile-plan-route.test.ts lib/v36/compile-plan-approve-route.test.ts \
+      lib/v36/compile-plan-compile-route.test.ts lib/v36/ontology-question-route.test.ts \
+      lib/v36/ontology-answer-route.test.ts lib/agent-mcp-tools-workflow-v36.test.ts
+
+The five route suites live under `lib/v36` and import the handlers by their `app/api/v1/...` path: the shared
+Vitest include admits `lib/**/*.test.ts` and does not admit new `app/api` test paths without a config change,
+and `scripts/repair-scope.mjs` owns those handlers under `w36-11-workflow-server`.
 
 This authoring environment has a Node runtime but not the repository's dependency tree, so the suites are
 written and type-checked here and executed by CI. The PR body records the CI result rather than a local one.
