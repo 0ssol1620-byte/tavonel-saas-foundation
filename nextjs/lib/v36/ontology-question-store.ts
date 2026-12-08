@@ -1,0 +1,193 @@
+/*
+  W36-11 — the ontology question record, stored.
+
+  The contract is lib/v36/ontology-question.ts: who may ask, how the answer is attributed and what defer
+  means. This module only carries a question and its answer to two tables, and keeps the one rule the tables
+  have to hold themselves: a question leaves `open` exactly once. The answer is inserted after the state
+  transition, and a failed insert puts the state back, so a question is never answered without its answer row
+  and never takes two.
+
+  The schema draft is docs/v36/sql/W36-11_schema_draft.sql (not applied). Without it every
+  function here answers ONTOLOGY_STORE_NOT_CONFIGURED and the routes refuse with 503.
+*/
+
+import { randomUUID } from "node:crypto";
+
+import { readSupabaseAdminConfig, supabaseAdminRequest } from "../supabase-admin";
+import {
+  createOntologyQuestion, recordOntologyAnswer, stateAfterAnswer,
+  type OntologyAnswer, type OntologyQuestion, type OntologyQuestionError, type OntologyQuestionState,
+} from "./ontology-question";
+
+export type OntologyStoreError =
+  | "ONTOLOGY_STORE_NOT_CONFIGURED" | "ONTOLOGY_STORE_READ_FAILED" | "ONTOLOGY_STORE_WRITE_FAILED"
+  | "ONTOLOGY_QUESTION_NOT_FOUND" | "ONTOLOGY_QUESTION_NOT_OPEN";
+
+export type OntologyStoreResult<T> = { ok: true; value: T } | { ok: false; code: OntologyStoreError };
+
+export type StoredQuestion = Readonly<{ id: string; workspaceKey: string; question: OntologyQuestion; state: OntologyQuestionState }>;
+
+const QUESTIONS = "/rest/v1/v36_ontology_questions";
+const ANSWERS = "/rest/v1/v36_ontology_answers";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const QUESTIONS_STATES: readonly string[] = ["open", "answered", "deferred", "unknown", "rejected"];
+
+const fail = <T>(code: OntologyStoreError): OntologyStoreResult<T> => ({ ok: false, code });
+
+type Row = Record<string, unknown>;
+
+const readRows = async (response: Response): Promise<Row[] | null> => {
+  const body = await response.json().catch(() => null);
+  return Array.isArray(body) ? body as Row[] : null;
+};
+
+/**
+ * The question row as the contract sees it. `asked_at` and `state` come from the row, not from the body that
+ * asked: a stored question that reads differently from what it recorded is not read at all.
+ */
+function toQuestion(row: Row): { id: string; workspaceKey: string; state: OntologyQuestionState; question: OntologyQuestion } | null {
+  const id = row.id;
+  const workspaceKey = row.workspace_key;
+  const state = row.state;
+  if (typeof id !== "string" || !UUID.test(id)) return null;
+  if (typeof workspaceKey !== "string") return null;
+  if (typeof state !== "string" || !QUESTIONS_STATES.includes(state)) return null;
+  const built = createOntologyQuestion({
+    collectionId: row.collection_id,
+    basisDigest: row.basis_digest,
+    question: row.question,
+    askedBy: row.asked_by,
+    askedByRef: row.asked_by_ref,
+    askedAt: row.asked_at,
+    evidenceIds: row.evidence_ids,
+  });
+  if (!built.ok) return null;
+  return { id, workspaceKey, state: state as OntologyQuestionState, question: built.question };
+}
+
+export async function insertOntologyQuestion(input: Readonly<{
+  workspaceKey: string; question: OntologyQuestion;
+}>): Promise<OntologyStoreResult<StoredQuestion>> {
+  const config = readSupabaseAdminConfig();
+  if (!config) return fail("ONTOLOGY_STORE_NOT_CONFIGURED");
+  const id = randomUUID();
+  const question = input.question;
+  let response: Response;
+  try {
+    response = await supabaseAdminRequest(config, QUESTIONS, {
+      method: "POST",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify({
+        id,
+        workspace_key: input.workspaceKey,
+        collection_id: question.collectionId,
+        basis_digest: question.basisDigest,
+        question: question.question,
+        asked_by: question.askedBy,
+        asked_by_ref: question.askedByRef,
+        asked_at: question.askedAt,
+        evidence_ids: question.evidenceIds,
+        state: question.state,
+      }),
+    });
+  } catch {
+    return fail("ONTOLOGY_STORE_WRITE_FAILED");
+  }
+  if (!response.ok) return fail("ONTOLOGY_STORE_WRITE_FAILED");
+  const rows = await readRows(response);
+  if (rows === null || rows.length !== 1) return fail("ONTOLOGY_STORE_WRITE_FAILED");
+  const stored = toQuestion(rows[0]!);
+  return stored === null ? fail("ONTOLOGY_STORE_WRITE_FAILED") : { ok: true, value: stored };
+}
+
+export async function readOntologyQuestion(workspaceKey: string, questionId: string): Promise<OntologyStoreResult<StoredQuestion>> {
+  if (!UUID.test(questionId)) return fail("ONTOLOGY_QUESTION_NOT_FOUND");
+  const config = readSupabaseAdminConfig();
+  if (!config) return fail("ONTOLOGY_STORE_NOT_CONFIGURED");
+  const query = new URLSearchParams({ id: `eq.${questionId}`, workspace_key: `eq.${workspaceKey}`, select: "*", limit: "1" });
+  let response: Response;
+  try {
+    response = await supabaseAdminRequest(config, `${QUESTIONS}?${query}`);
+  } catch {
+    return fail("ONTOLOGY_STORE_READ_FAILED");
+  }
+  if (!response.ok) return fail("ONTOLOGY_STORE_READ_FAILED");
+  const rows = await readRows(response);
+  if (rows === null) return fail("ONTOLOGY_STORE_READ_FAILED");
+  if (rows.length === 0) return fail("ONTOLOGY_QUESTION_NOT_FOUND");
+  const stored = toQuestion(rows[0]!);
+  return stored === null ? fail("ONTOLOGY_STORE_READ_FAILED") : { ok: true, value: stored };
+}
+
+/** The question row's own state, after an answer. Used to put `open` back when the answer row could not be written. */
+async function setQuestionState(workspaceKey: string, questionId: string, state: OntologyQuestionState, from: OntologyQuestionState): Promise<boolean> {
+  const config = readSupabaseAdminConfig();
+  if (!config) return false;
+  const query = new URLSearchParams({ id: `eq.${questionId}`, workspace_key: `eq.${workspaceKey}`, state: `eq.${from}`, select: "id" });
+  try {
+    const response = await supabaseAdminRequest(config, `${QUESTIONS}?${query}`, {
+      method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ state }),
+    });
+    if (!response.ok) return false;
+    const rows = await readRows(response);
+    return rows !== null && rows.length === 1;
+  } catch {
+    return false;
+  }
+}
+
+export type RecordedAnswer = Readonly<{ id: string; answer: OntologyAnswer; questionState: OntologyQuestionState }>;
+
+/**
+ * One answer to one open question.
+ *
+ * The transition is the compare-and-swap: `state=open -> the answer's state`. An answer that does not win
+ * that row is ONTOLOGY_QUESTION_NOT_OPEN, so two tabs cannot both answer. The answer row is written after;
+ * if that write fails the state is put back, because a question marked answered with no record of who
+ * answered it is worse than the answer being refused.
+ */
+export async function recordStoredAnswer(input: Readonly<{
+  workspaceKey: string; questionId: string; answer: OntologyAnswer;
+}>): Promise<OntologyStoreResult<RecordedAnswer> | { ok: false; code: OntologyQuestionError }> {
+  const config = readSupabaseAdminConfig();
+  if (!config) return fail("ONTOLOGY_STORE_NOT_CONFIGURED");
+  const next = stateAfterAnswer(input.answer);
+  const moved = await setQuestionState(input.workspaceKey, input.questionId, next, "open");
+  if (!moved) {
+    const current = await readOntologyQuestion(input.workspaceKey, input.questionId);
+    if (!current.ok) return current;
+    return fail("ONTOLOGY_QUESTION_NOT_OPEN");
+  }
+  const id = randomUUID();
+  let response: Response;
+  try {
+    response = await supabaseAdminRequest(config, ANSWERS, {
+      method: "POST",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify({
+        id,
+        question_id: input.questionId,
+        workspace_key: input.workspaceKey,
+        state: input.answer.state,
+        text: input.answer.text,
+        person_id: input.answer.attribution.personId,
+        display_name: input.answer.attribution.displayName,
+        recorded_at: input.answer.attribution.recordedAt,
+        defer_until: input.answer.deferUntil,
+        supersedes: input.answer.supersedes,
+      }),
+    });
+  } catch {
+    await setQuestionState(input.workspaceKey, input.questionId, "open", next);
+    return fail("ONTOLOGY_STORE_WRITE_FAILED");
+  }
+  if (!response.ok) {
+    await setQuestionState(input.workspaceKey, input.questionId, "open", next);
+    return fail("ONTOLOGY_STORE_WRITE_FAILED");
+  }
+  return { ok: true, value: { id, answer: input.answer, questionState: next } };
+}
+
+/** Re-exported so a route can build an answer without importing the contract module twice. */
+export { recordOntologyAnswer };
+export type { OntologyQuestionError };

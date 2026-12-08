@@ -1,6 +1,7 @@
 import { AGENT_MCP_TOOLS, agentTool, agentToolList, type AgentTool } from "./agent-mcp-tools";
 import { connectAgentToolsFor } from "./agent-mcp-tools-connect";
 import { workflowAgentToolsFor } from "./agent-mcp-tools-workflow";
+import { workflowV36AgentToolsFor } from "./agent-mcp-tools-workflow-v36";
 
 /*
   WO-CN-09 -- the one place the agent tool table and the flag-gated additions meet. Both lib/agent-mcp-tools-connect.ts and
@@ -13,7 +14,7 @@ import { workflowAgentToolsFor } from "./agent-mcp-tools-workflow";
 type Env = Readonly<Record<string, string | undefined>>;
 
 export function agentToolsFor(workspaceKey: string, env: Env = process.env): readonly AgentTool[] {
-  const added = [...connectAgentToolsFor(workspaceKey, env), ...workflowAgentToolsFor(workspaceKey, env)];
+  const added = [...connectAgentToolsFor(workspaceKey, env), ...workflowAgentToolsFor(workspaceKey, env), ...workflowV36AgentToolsFor(workspaceKey, env)];
   return added.length === 0 ? AGENT_MCP_TOOLS : [...AGENT_MCP_TOOLS, ...added];
 }
 
