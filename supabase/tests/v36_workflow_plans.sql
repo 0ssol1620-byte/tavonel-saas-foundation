@@ -1,4 +1,4 @@
--- W36-11 (migration 20261209010000): compile plans, ontology questions and their answers.
+-- W36-11 (migration 20261208090000): compile plans, ontology questions and their answers.
 --
 -- What it proves: the three tables exist, each with row level security on and no privilege for anon or
 -- authenticated (service_role is the only reader, and it cannot rewrite an answer); the schema refuses the

@@ -8,7 +8,7 @@
 
     preflighted --approve--> approved --request--> requested
 
-  The table is created by supabase/migrations/20261209010000_v36_workflow_plans_and_ontology.sql, which the
+  The table is created by supabase/migrations/20261208090000_v36_workflow_plans_and_ontology.sql, which the
   DB rehearsal applies to a throwaway Postgres and which the hosted project has not been given yet. A database
   without it answers PLAN_STORE_NOT_CONFIGURED and every route that reads this module refuses with 503 rather
   than pretending a plan exists.

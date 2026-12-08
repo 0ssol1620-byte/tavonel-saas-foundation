@@ -180,7 +180,7 @@ errors these files can make but is not the repository's own type check.
 ### The migration and its rehearsal
 
 `docs/v36/sql/W36-11_schema_draft.sql` is gone; the same three tables are now
-`supabase/migrations/20261209010000_v36_workflow_plans_and_ontology.sql`, numbered above the head the repository
+`supabase/migrations/20261208090000_v36_workflow_plans_and_ontology.sql`, numbered above the head the repository
 had (`20261207020000`). The body is the reviewed draft, with three changes: the header says what applies it, the
 `revoke all` names `public` as well as `anon` and `authenticated` (as 0038 does), and every `create` stays
 `if not exists`, so the rehearsal's second pass replays it.

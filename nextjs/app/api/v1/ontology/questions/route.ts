@@ -19,7 +19,7 @@ export const runtime = "nodejs";
 
   Behind TAVONEL_ONTOLOGY_QUESTION_RECORDING_ENABLED (exactly "true"); off, the route is 404 and the card in
   the app stays as inert as it was. The tables come from
-  supabase/migrations/20261209010000_v36_workflow_plans_and_ontology.sql, which the rehearsal applies and the
+  supabase/migrations/20261208090000_v36_workflow_plans_and_ontology.sql, which the rehearsal applies and the
   hosted project has not been given yet: without them this answers 503 and records nothing.
 */
 

@@ -107,7 +107,7 @@ select table_privs_are('public', 'sources', 'service_role', array['SELECT', 'INS
 select table_privs_are('public', 'workspace_entitlements', 'service_role', array[]::text[]);
 select table_privs_are('public', 'workspace_memberships', 'service_role', array[]::text[]);
 select table_privs_are('public', 'workspaces', 'service_role', array[]::text[]);
--- W36-11 (20261209010000): the compile plan and ontology record tables are written by the two stores
+-- W36-11 (20261208090000): the compile plan and ontology record tables are written by the two stores
 -- through the service role; answers are append-only for it, so UPDATE is not in its row.
 select table_privs_are('public', 'v36_compile_plans', 'service_role', array['SELECT', 'INSERT', 'UPDATE']::text[]);
 select table_privs_are('public', 'v36_ontology_questions', 'service_role', array['SELECT', 'INSERT', 'UPDATE']::text[]);
