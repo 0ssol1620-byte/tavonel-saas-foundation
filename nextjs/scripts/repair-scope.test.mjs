@@ -7143,6 +7143,16 @@ test('affected directory pagination shared helper retains its original owner and
   assert.deepEqual(missing.failures, ['selected owner check is absent at head: lib/world-directory-and-ontology.test.ts']);
 });
 // END CUSTOMER PAGINATION DEPENDENCY CONTRACT
+test('affected CPU OCR health shape: the app suite that pins /health maps only to ocr-cpu-worker; its neighbours stay unmapped', () => {
+  const path = 'workers/foundation-ocr-cpu-raster/tests/test_cpu_raster_app.py';
+  const map = affectedMap([affectedRecord('M', [path])]);
+  assert.deepEqual([map.failures, map.unmappedPaths, map.groups], [[], [], ['ocr-cpu-worker']]);
+  assert.deepEqual([map.unitFiles, map.browserFiles, map.databaseTests], [[], [], []]);
+  for (const adjacent of ['workers/foundation-ocr-cpu-raster/tests/test_cpu_raster_app_extra.py', 'workers/foundation-ocr-cpu-raster/tests/test_cpu_raster_qualification.py',
+    'workers/foundation-ocr-cpu-raster/tests/conftest.py']) {
+    assert.deepEqual(affectedMap([affectedRecord('A', [adjacent], '000000')]).failures, [`unmapped changed endpoint: ${adjacent}`], adjacent);
+  }
+});
 test('affected CPU OCR synthetic binding owns exactly four paths and defers its exact-head worker workflow', () => {
   const paths = [
     'workers/foundation-ocr-cpu-raster/app.py',

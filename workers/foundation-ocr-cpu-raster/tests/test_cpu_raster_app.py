@@ -659,6 +659,7 @@ def test_ping_is_204_and_health_not_ready_while_pending(client: TestClient) -> N
         "engineRelease": cpu.OCR_ENGINE_RELEASE,
         "modelSha256": cpu.OCR_MODEL_SHA256,
         "adaptiveKorean": True,
+        "rowMajorOrder": False,
         "executionProvider": None,
         "cpuSessionsSelected": False,
         "ready": False,
