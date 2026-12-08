@@ -233,3 +233,38 @@ vars and secrets, the RunPod release, production's migration head, Cloud Run's s
 upload on a slow link, whether processing stops when claimed pages differ from actual pages before OCR (the page
 count at intake is the browser's claim), and the hosted `db-rehearsal` result of the migration and the edited
 pgTAP files.
+
+## Reader choice for the slow documents: Mistral OCR 4 (`TAVONEL_OCR_PROVIDER=mistral`)
+
+The measurements above decided the reader, not only the ceiling. On the 18 MB / 80-page refined PDF the RunPod
+reader answered 9 of 10 ranges in 7.4-31.2 s and then returned **502 at 34.0 s**; on the halftone/photo document
+**every** range was 502 and the endpoint stopped answering `/ping` (Part 3 receipt, §4). Waiting longer is not a
+fix: the load balancer cuts the request before the 85 s reader budget, and a wedged worker answers nothing at all.
+W36-08 had already made `Mistral OCR 4` the only admitted paid reader on the degraded stratum that these documents
+are (RTR-12: degraded recall 0.8997 against RapidOCR's 0.1113, $0.00703 per trusted page).
+
+`quarantine-sidecar/foundation-cdr-worker/src/mistral-ocr.ts` answers the same `/v1/ocr` contract from Mistral when
+`TAVONEL_OCR_PROVIDER=mistral` and a dashboard-only `MISTRAL_API_KEY` are set; unset/`reader` leaves the RunPod path
+unchanged. It uploads the sanitized PDF once, reads the document once with `include_blocks`, deletes the file, and
+serves every range of that dispatch from the one answer, so an 80-page source is one page charge instead of ten.
+Each block becomes one region (pixel corners to `bbox1000`, the block's own confidence, `authority: "unknown"`);
+markdown without blocks becomes one whole-page region; a page with neither is `no_text`.
+
+Measured 2026-12-09 through that adapter deployed as a measurement-only Worker (deleted after measuring) with the
+same request the foundation worker sends, on synthetic image-only fixtures that are the CDR-output shape:
+
+| request (18,874,368 B, 80 pages, text rendered) | HTTP | Worker total | answer |
+|---|---|---|---|
+| range `0-8` | 200 | 9.56 s | pageCount 80, 8/8 pages `ok`, 40 regions, 27 KB |
+| range `72-80` | 200 | 12.30 s | clamped at the document, 40 regions |
+| whole document | 200 | 9.34 s | pageCount 80, 505 regions, 178,252 chars, 454 KB |
+| halftone noise, range `0-8` | 422 | 12.69 s | `OCR found no text on any page` (refused, not written empty) |
+
+A 422 here is the worker's own `OCR_HTTP_REJECTED` semantics: a document nobody can read is parked for a person,
+not billed as a read.
+
+**Not proven by this:** OCR quality on real customer scans (the fixtures are synthetic), a 25 MiB source through
+the CDR and the reader together (the reader's input is the 18 MiB CDR output, which is what was measured), the
+Mistral-to-Cloudflare egress time from the production region on a slow link, and any compile-side threshold. The
+provider also sends sanitized page images to a third party, which is a customer-data decision this runbook does
+not make; the switch stays off until that decision exists.
