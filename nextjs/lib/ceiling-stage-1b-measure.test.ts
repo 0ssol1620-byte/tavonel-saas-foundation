@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MATRIX, THRESHOLDS, WORKER_CDR_ABORT_SECONDS, cells, evaluate, percentile, planText, runCount } from "../scripts/ceiling-stage-1b-measure.mjs";
+import { CDR_OUTPUT_BUDGET_BYTES, MATRIX, THRESHOLDS, WORKER_CDR_ABORT_SECONDS, cells, evaluate, percentile, planText, runCount } from "../scripts/ceiling-stage-1b-measure.mjs";
 
 /*
   The evaluator of the stage-1b measurement plan (docs/runbooks/CEILING_STAGE_1B_MEASUREMENT.md).
@@ -79,6 +79,35 @@ describe("stage 1b evaluation", () => {
     const result = evaluate(fullRun((cell, run) => (cell.id === "25MiB-80p" && run === 0 ? { cdr: { httpStatus: 200, seconds: 30, outputBytes: 18 * MIB + 1 } } : {})));
     expect(result.overall).toBe("fail");
     expect(result.verdicts.find((v: { id: string }) => v.id === "cdrOutputBytesMax")?.status).toBe("fail");
+  });
+
+  it("states T2 as max at the output budget together with T1 50/50, and no p95 byte clause", () => {
+    // The founder delegated this on 2026-12-08: the output budget spends up to its bound page by page, so a
+    // p95 under the bound contradicts the design and the withdrawn clause must not return.
+    expect(CDR_OUTPUT_BUDGET_BYTES).toBe(18 * MIB);
+    expect(CDR_OUTPUT_BUDGET_BYTES).toBe(18_874_368);
+    expect(THRESHOLDS.cdrOutputBytesMax.limit).toBe(CDR_OUTPUT_BUDGET_BYTES);
+    expect(THRESHOLDS).not.toHaveProperty("cdrOutputBytesP95");
+    const ids = evaluate(fullRun()).verdicts.map((v: { id: string }) => v.id);
+    expect(ids).not.toContain("cdrOutputBytesP95");
+  });
+
+  it("passes the re-measured worst output (18,273,822 B) and fails one byte over the budget", () => {
+    // 18,273,822 B = 17.43 MiB, the maximum of the 2026-12-08 re-measurement (50/50 runs 200).
+    const remeasured = evaluate(fullRun((cell) => (cell.id === "25MiB-80p" ? { cdr: { httpStatus: 200, seconds: 25, outputBytes: 18_273_822 } } : {})));
+    expect(remeasured.verdicts.find((v: { id: string }) => v.id === "cdrOutputBytesMax")?.status).toBe("pass");
+    expect(remeasured.overall).toBe("pass");
+    const over = evaluate(fullRun((cell) => (cell.id === "25MiB-80p" ? { cdr: { httpStatus: 200, seconds: 25, outputBytes: CDR_OUTPUT_BUDGET_BYTES + 1 } } : {})));
+    expect(over.verdicts.find((v: { id: string }) => v.id === "cdrOutputBytesMax")?.status).toBe("fail");
+    expect(over.overall).toBe("fail");
+  });
+
+  it("fails T1 on a single refusal, so 49 of 50 is not the 50/50 the amendment asks for", () => {
+    const one = evaluate(fullRun((cell, run) => (cell.id === "25MiB-80p" && run === 4 ? { cdr: { httpStatus: 422, seconds: 21 } } : {})));
+    const t1 = one.verdicts.find((v: { id: string }) => v.id === "cdrSuccessRate");
+    expect(t1?.status).toBe("fail");
+    expect(t1?.detail).toBe("49/50 runs");
+    expect(one.overall).toBe("fail");
   });
 
   it("fails a CDR refusal inside the ceiling and a slow run", () => {
