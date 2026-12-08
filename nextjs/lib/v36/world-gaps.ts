@@ -42,5 +42,9 @@ export function reviewActivationRows(input: { closed: boolean; candidateActive: 
   ];
 }
 
-/** No server route accepts or defers an ontology question, so the card is a design preview only. */
-export const ONTOLOGY_QUESTION_CONTRACT = { available: false, reason: "No server contract exists to record an answer against a named person, so nothing here can be accepted or deferred yet." } as const;
+/**
+ * A server route records a question and its answer (app/api/v1/ontology/questions). It is dark until
+ * TAVONEL_ONTOLOGY_QUESTION_RECORDING_ENABLED is exactly "true", and this card still calls nothing: the
+ * preview's controls stay disabled until the screen posts to it.
+ */
+export const ONTOLOGY_QUESTION_CONTRACT = { available: true, reason: "Questions and answers are recorded by a server route that is off until its flag is set. This preview still does not call it." } as const;

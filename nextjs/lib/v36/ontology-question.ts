@@ -13,9 +13,9 @@
   and never filled in later by a guess, and a later answer does not edit an earlier one — it supersedes it, so
   both stay readable.
 
-  No route serves this yet, so ONTOLOGY_QUESTION_API.wired is false and the card stays inert. A test holds the
-  card's own constant to that flag: wiring a route means changing both, and the DESIGN label cannot outlive the
-  gap it describes without a failing test.
+  Two routes now serve it (app/api/v1/ontology/questions and its /[id]/answers sibling), dark behind their
+  flag; ONTOLOGY_QUESTION_API.wired says so. The card reads its own constant and moves with this flag, and a
+  test holds the two together, so the label cannot outlive the gap it describes.
 */
 
 export const ONTOLOGY_QUESTION_SCHEMA_VERSION = "tavonel-ontology-question-v1";
@@ -232,15 +232,15 @@ export function stateAfterAnswer(answer: OntologyAnswer): OntologyQuestionState 
 /* ---------------------------------------------------------------------------------------------------------
    What the product may say, and what it must not.
 
-   `wired` is false because no route serves this module. The card in components/v36 reads its own constant in
-   lib/v36/world-gaps.ts; the suite beside this file holds the two together, so the DESIGN label is a statement
-   about this flag and not a claim that ages in place.
+   `wired` is true because a route serves this module: app/api/v1/ontology/questions and its /[id]/answers
+   sibling. The card in components/v36 reads its own constant in lib/v36/world-gaps.ts; the suite beside this
+   file holds the two together, so the label is a statement about this flag and not a claim that ages in place.
 ---------------------------------------------------------------------------------------------------------- */
 
 export const ONTOLOGY_QUESTION_API = {
-  wired: false,
-  route: null,
-  reason: "No route records a question or an answer against a named person yet, so the card is inert by design.",
+  wired: true,
+  route: "/api/v1/ontology/questions",
+  reason: "A person's session records a question and its attributed answer. The route is dark until TAVONEL_ONTOLOGY_QUESTION_RECORDING_ENABLED is exactly \"true\" and the schema draft is applied.",
 } as const;
 
 /** A question the person answered with care, as one line: who, when, and what. Never "the system decided". */

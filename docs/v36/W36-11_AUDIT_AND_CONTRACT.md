@@ -114,3 +114,59 @@ constant in `lib/v36/world-gaps.ts`, so wiring a route means changing both and t
 At the time this document was written the branch's authoring environment had no Node runtime, so **neither file
 was executed locally**. CI is the first execution; the PR body records that plainly rather than reporting a
 result nobody ran.
+
+## 7. Second pass: the server side of the same contract
+
+The section above describes the first PR (#300): two pure modules, no wiring. This pass adds the routes and
+the store the modules were written for. Everything new is behind a flag that is off by default, and the
+schema is a draft under `supabase/drafts/`, not a migration — so the deployed surface is unchanged.
+
+| Piece | Where | State | What it does not do |
+|---|---|---|---|
+| Plan model and digest | `nextjs/lib/v36/compile-plan.ts` | CODE, TESTED (`compile-plan.test.ts`) | No measured price, no benchmarked route; both come from the route card |
+| Approval receipt | `nextjs/lib/v36/compile-plan-receipt.ts` | CODE, TESTED | HMAC under a dedicated server secret, opaque to the caller; not an Ed25519 trust-store receipt |
+| Route card and cost interval | `nextjs/lib/v36/compile-routes.ts` | CODE, TESTED | Unset card means no eligible route, never a default one |
+| Plan store and its CAS | `nextjs/lib/v36/compile-plan-store.ts` | CODE, TESTED with a mocked Supabase | Reads `v36_compile_plans`, which no applied migration creates |
+| `preflight_compile` | `POST /api/v1/compile-plans` | CODE, TESTED (`route.test.ts`) | Cut a plan, hold it if over budget, store it; dispatches nothing |
+| Person's approval | `POST /api/v1/compile-plans/{digest}/approve` | CODE, TESTED | The only place a receipt is minted; one approval per row |
+| `request_compile` | `POST /api/v1/compile-plans/{digest}/compile` | CODE, TESTED | Enqueues a job only against an approved plan and a verified receipt; single use is the row |
+| `get_job` sequence | `lib/compile-job-store.ts` `readLatestCompileJobSequence` + `get_compile_job` | CODE, TESTED | The tool now returns `sequence` (and the events path) from the same ledger the stream reads |
+| `request_activation` | `lib/agent-mcp-tools-workflow-v36.ts` | CODE, TESTED | A request tool: reads the revision, says `matches`, answers `performed: false`. The CAS itself stays in `POST /api/collections/{id}/promote` |
+| Ontology question routes | `POST /api/v1/ontology/questions`, `POST /api/v1/ontology/questions/{id}/answers` | CODE, TESTED with a mocked store | Asker and attribution come from the session; no UI calls them yet |
+| Ontology card | `components/v36/ontology-question-card.tsx`, `lib/v36/world-gaps.ts` | CODE | Label moves DESIGN → CODE; the buttons stay disabled because the screen still does not post |
+
+Flags, all off unless exactly `"true"`:
+
+- `TAVONEL_WORKFLOW_PLAN_ROUTES_ENABLED` — the three compile-plan routes.
+- `TAVONEL_ONTOLOGY_QUESTION_RECORDING_ENABLED` — the two ontology routes.
+- `TAVONEL_PLAN_APPROVAL_SECRET` (>= 32 chars) — mints and verifies approval receipts; unset, approval answers 503.
+- `TAVONEL_COMPILE_ROUTE_CARD` — JSON array of qualified routes. Unset means `ROUTE_UNAVAILABLE`.
+- `TAVONEL_POLICY_EPOCH` — the epoch a plan is cut under; default `p0`.
+- `TAVONEL_AGENT_WORKFLOW_TOOLS_ENABLED` — `request_activation` is in this existing table.
+
+Still not done, and not claimed: a host capability reader; an agent tool for `preflight_compile` or
+`request_compile` (the routes exist, the tool surface does not name them); an applied migration and its
+rehearsal; a UI that posts to any of the five routes; and any measurement behind the route card.
+
+### How to run the new suites
+
+    cd nextjs
+    pnpm exec vitest run lib/v36/compile-plan.test.ts lib/v36/compile-plan-receipt.test.ts \
+      lib/v36/compile-routes.test.ts lib/v36/compile-plan-store.test.ts \
+      lib/v36/agent-mcp-tools-workflow-v36.test.ts \
+      "app/api/v1/compile-plans/route.test.ts" \
+      "app/api/v1/compile-plans/[digest]/approve/route.test.ts" \
+      "app/api/v1/compile-plans/[digest]/compile/route.test.ts" \
+      "app/api/v1/ontology/questions/route.test.ts" \
+      "app/api/v1/ontology/questions/[id]/answers/route.test.ts"
+
+This authoring environment has a Node runtime but not the repository's dependency tree, so the suites are
+written and type-checked here and executed by CI. The PR body records the CI result rather than a local one.
+
+## 8. Environment note for the next pass
+
+The repository is 368 MB; a plain `git clone` fails with HTTP 413. The checkout here was made with a partial
+clone plus a codeload tarball, and `pnpm install --frozen-lockfile` was started but not completed inside the
+session's time budget. The first PR's CI run is the reason to be careful with types locally: `tsc` was run
+against the new files with ambient shims for the modules the dependency tree would provide, which catches the
+errors these files can make but is not the repository's own type check.
