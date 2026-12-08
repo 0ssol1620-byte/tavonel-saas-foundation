@@ -1,9 +1,11 @@
 # Ceiling stage "1b" (25 MiB / 80 pages): measurement plan and release order
 
-WO-CEILING-2. **Nothing here has been run.** The code ships with `INTAKE_CEILING_STAGE = 0`; production
-still refuses above 5 MiB. Flipping to `"1b"` is a separate, independently reviewed change made after the
-measurement below. Every threshold in this file is **proposed and uncalibrated**: it was not derived from a
-corpus, and a pass is evidence for a decision, not the decision.
+WO-CEILING-2. **The CDR half has been measured; the rest has not.** The code ships with `INTAKE_CEILING_STAGE = 0`;
+production still refuses above 5 MiB. Flipping to `"1b"` is a separate, independently reviewed change made after the
+measurement below. T1, T2, T3, T4 and T9 were measured on 2026-12-08 against a zero-traffic measurement service
+(`RECEIPT-1b-v2.md`); T3b, T5, T6, T7 and T8 are open, so **no threshold in this file has passed as a whole**. Every
+threshold is **proposed and uncalibrated**: it was not derived from a corpus, and a pass is evidence for a decision,
+not the decision.
 
 ## Why this stage exists
 
@@ -46,8 +48,10 @@ keep deploying stage 0 until someone sets the var in a reviewed release.
   (about 236 KB of output per page over 80 pages). Incompressible pages compress about 1 : 1 and would be refused
   after the CDR was paid; text-sparse scans compress far better than 12.7 : 1. Smaller render areas lower the raw
   figure in proportion. So **18 MiB is a refusal bound, not an analytic guarantee**, and the 80-page / 18 MiB pair
-  was sized against 5 MiB inputs. Gate T2 (below) is the arbiter, not this arithmetic; T2 is also the gate most
-  likely to fail, so do not schedule the flip before it is read. If it fails, the options are: accept the named refusal (fail closed, but paid and exactly
+  was sized against 5 MiB inputs. Gate T2 (below) was the arbiter, and it has since been measured and held with the
+  output budget on (max 18,273,822 B, 50/50 runs 200). Without the budget the answer changes: the same fixtures
+  rendered lossless Flate came out 31-128+ MiB, which is why the CDR revision in the release order carries
+  `TAVONEL_CDR_OUTPUT_BUDGET=1`. Had T2 failed, the options were: accept the named refusal (fail closed, but paid and exactly
   the customers the stage is for), raise the output bound together in the CDR, the worker and the reader to at
   most about 30 MiB (below the 32 MiB response cap; a reader release), or change how pages are encoded (a
   Protected-Core change: compatibility contract, shadow, benchmark, ADR). None is chosen here.
@@ -103,7 +107,7 @@ under $2 (calc, not a receipt); it needs the founder-delegated spend step, not a
 | Id | Measured on | Proposed threshold (UNCALIBRATED) | Reason |
 |---|---|---|---|
 | T1 CDR success | all 50 runs | 100% HTTP 200 | a refusal inside the ceiling is accepted-then-dropped |
-| T2 CDR output bytes | measurement CDR | max <= 18 MiB, p95 <= 14 MiB | the pinned handoff bound, and headroom under it. **Re-measured 2026-12-08 with the output budget on (51 fixtures): max 17.43 MiB, 50/50 runs 200, but p95 is 17.43 by construction — the budget spends up to the bound, so the p95 clause still needs a decision.** |
+| T2 CDR output bytes | measurement CDR with the output budget on (`TAVONEL_CDR_OUTPUT_BUDGET=1`), **max only** | max <= 18 MiB (`outputBudgetBytes` 18,874,368), **with T1 at 50/50** | the pinned handoff bound, now the whole byte clause **and the founder-delegated pair with T1** (amended 2026-12-08, see the note below). A p95 under the bound cannot hold beside a budget that spends it |
 | T3 CDR wall time | measurement CDR, called directly | p95 <= 42 s, max <= 54 s | 70% and 90% of the **worker's 60 s abort** (below), not of the CDR's 120 s timeout |
 | T3b worker CDR aborts | measurement Worker, once per cell | 0 runs whose CDR request was aborted | the production call path itself; the arbiter for T3 |
 | T4 CDR peak memory | Cloud Monitoring, per cell | <= 80% of 4 GiB | concurrency 1 |
@@ -112,6 +116,28 @@ under $2 (calc, not a receipt); it needs the founder-delegated spend step, not a
 | T7 cost per page | CDR + GPU seconds x ledger rates ($0.00016/s, $0.00031/s) | <= $0.002 | 5% of the $0.04 standard page price; a calc, not a receipt |
 | T8 worker memory | measurement Worker, 3 runs per cell, every cell, text-layer shadow flag in its production state | 0 memory-limit errors | 128 MB isolate |
 | T9 boundary | measurement CDR | 25 MiB accepted; 25 MiB + 1 refused 413 by name | the number written down is the number enforced |
+
+**T2's `p95 <= 14 MiB` clause is withdrawn (amended 2026-12-08, on the founder's delegation).** T2 is now
+`max <= 18 MiB` — exactly `outputBudgetBytes` = 18,874,368 B — **together with T1 at 50/50 HTTP 200**, and the
+evaluator gates nothing else on output size.
+
+- What was measured (`quarantine-sidecar/cdr-cloudrun` measurement service, 51 synthetic fixtures, 50 runs, one
+  call per document, read-only, production untouched): with the 7-rung output budget (`PR #298` / `fed6fc75` on
+  `main`) **T1 was 50/50 HTTP 200**, the maximum output was **18,273,822 B (17.43 MiB)**, and the p50 was 17.31 MiB.
+  The first pass, with 5 rungs, was 46/50: four 80-page halftone and noise documents were refused with the named
+  422 after the budget ran out.
+- Why the p95 could not hold: the budget gives each page "the remaining budget divided by the pages remaining"
+  and picks the most faithful encoding that fits, so a document that can fill 18 MiB fills it. 47 of the 50 runs
+  landed between 16.4 and 17.43 MiB and only 3 were under 14 MiB. `p95 <= 14 MiB` was proposed before the budget
+  existed (as "the bound is not the typical case"); beside this encoder it fails by construction, and satisfying
+  it would mean spending the budget less purposefully, not making anything better.
+- What the amendment does not say: that the output is readable. Grey q45 (105 pages) and grey q60 (217 pages) and
+  RGB q60 (229 pages) were encoded but never OCR'd. T5, T6 and T7 — which need a measurement reader — are still
+  the gates for that, and `everyRunObserved` still refuses a matrix without a complete OCR read per 200.
+- Where the evidence lives: `RECEIPT-1b-v2.md` §4 (per-gate verdicts) and §6.1 (the p95 conflict), §5 (per-cell
+  table), §9 (artifacts) in the campaign workspace; the raw `report-v2.json` / `report-v3.json` beside it. The
+  amendment is a change to this runbook and to `ceiling-stage-1b-measure.mjs` and its test; it changes no
+  threshold that was measured and held.
 
 **Why T3 is bounded by 60 s and not 120 s.** The production call path is worker -> CDR, and the worker aborts that
 request after 60 s (`sanitize.ts` and `text-layer-shadow.ts`, `AbortSignal.timeout(60_000)`; pinned to
@@ -124,7 +150,9 @@ direct call does not pay (the margin is proposed, not measured); T3b is the arbi
 cells through the measurement Worker, and a single abort fails it. Both are UNCALIBRATED.
 
 p50 and p95 are reported per cell; with 5 repeats a p95 is the maximum, so a cell's p95 is not a stable estimate
-and the proposal is to read it as "worst of five". `ceiling-stage-1b-measure.mjs evaluate` returns pass, fail or
+and the proposal is to read it as "worst of five". That rule is why the output size is gated only at its maximum and
+its p50 is printed beside it as context: the output budget fills the bound on purpose, and the five repeats of a
+cell are five fixtures, not five samples of one distribution. `ceiling-stage-1b-measure.mjs evaluate` returns pass, fail or
 `not_measured` per row and "pass" overall only if every row was measured and held. A per-cell observation (CDR peak
 memory, worker memory, worker CDR aborts) counts only when **every** cell has one: an observation for some cells fails
 that row and names the cells that are missing. Every run must also have a CDR answer and, on a 200, a complete OCR
@@ -135,7 +163,16 @@ read, or `everyRunObserved` fails.
 Record every rollback id in the campaign ledger **before** the step. Receiving side first where the chain has one.
 A step that fails stops the sequence.
 
-0. Measure (above); independent review of the receipts and of the flip PR. The constant stays 0 until step 6.
+0. Measure (above); independent review of the receipts and of the flip PR. The constant stays 0 until step 6. **Done
+   for the CDR half only** (2026-12-08: T1 50/50, T2 max 17.43 MiB, T3 p95 23.7 s, T4 sampled, T9 413 by name —
+   `RECEIPT-1b-v2.md`). **Open before step 1:** T3b and T8 (a measurement Worker over the same cells, the shadow
+   flag in its production state), and T5-T7 (a measurement reader: paid GPU seconds). The receiver side and the
+   credential check are ready — Cloudflare is reachable through the operator PC's logged-in `wrangler` OAuth
+   session (account `b74ca1a71497588b939c11b7614ff39d`, scopes include `workers_scripts:write`), and that session
+   lists the Worker `tavonel-foundation-cdr` (version `6a5c38ef`), the bucket `tavonel-saas-foundation-quarantine`
+   and the queues `foundation-quarantine-created` / `-dead-letter`; a measurement Worker needs its own name and its
+   own bucket. Call time is spent only with the founder's spend step: the OCR half is under $2 (calc), the
+   measurement CDR about $0.5 per campaign (calc).
 1. **Worker.** `wrangler versions upload` with var `TAVONEL_INTAKE_CEILING_STAGE=1b`, check bindings, promote.
    Until the CDR moves, a 5-25 MiB source is refused by the CDR with a named 413 (fail closed).
    Rollback: `wrangler versions deploy <previous>@100%`.
@@ -185,8 +222,14 @@ admission above 5 MiB exists; its rollback draft refuses otherwise.
 
 ## Not verified here
 
-Live CDR revision and settings, live worker version and vars, the RunPod release, production's migration head,
-Cloud Run's streaming classification of `FileResponse`, every number in the matrix, peak memory anywhere, the
-target-corpus distribution, Vercel function memory at 25 MiB, upload on a slow link, whether processing stops when
-claimed pages differ from actual pages before OCR (the page count at intake is the browser's claim), and the hosted
-`db-rehearsal` result of the migration and the edited pgTAP files.
+T3b (worker CDR aborts), T5, T6, T7 (a measurement reader: paid GPU seconds) and T8 (worker memory; it needs the
+measurement Worker running the whole path, OCR included, with the shadow flag in its production state). Live
+production settings have since been read: the Cloud Run service `tavonel-cdr-validation-0909` serves
+`00004-qsb` at 100% with no `TAVONEL_INTAKE_CEILING_STAGE` and no `TAVONEL_CDR_OUTPUT_BUDGET` in its container
+env, and `/health` answers without `intakeCeilingStage`/`outputBudgetBytes` — stage 0, budget off. The Cloudflare
+Worker `tavonel-foundation-cdr` stands at version `6a5c38ef` (2026-11-23). Still unverified: the Worker's live
+vars and secrets, the RunPod release, production's migration head, Cloud Run's streaming classification of
+`FileResponse`, peak memory anywhere, the target-corpus distribution (G1), Vercel function memory at 25 MiB,
+upload on a slow link, whether processing stops when claimed pages differ from actual pages before OCR (the page
+count at intake is the browser's claim), and the hosted `db-rehearsal` result of the migration and the edited
+pgTAP files.
