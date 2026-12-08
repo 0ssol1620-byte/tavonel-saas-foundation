@@ -613,6 +613,12 @@ def refused_by(call: Callable[[], object]) -> tuple[int, object]:
     raise AssertionError("the request was not refused")
 
 
+def noise_image(width: int, height: int) -> Image.Image:
+    """A page no codec likes: white noise, the worst case the ladder has to reach down for."""
+    rng = random.Random(4)
+    return Image.frombytes("RGB", (width, height), bytes(rng.randrange(256) for _ in range(width * height * 3)))
+
+
 class PaddedPdfTest(unittest.TestCase):
     def test_the_stand_in_is_a_real_pdf_of_the_exact_length(self) -> None:
         for total in (1_000, 99_999, 100_000, 5 * MIB):
@@ -746,6 +752,54 @@ class ResponseClampTest(unittest.TestCase):
 
     def test_the_same_output_is_not_clamped_with_the_switch_off(self) -> None:
         self.assertEqual(self.raster_of_size(31 * MIB + 1, enabled=False)[0], 31 * MIB + 1)
+
+
+class LadderTest(unittest.TestCase):
+    """WO-CEILING-4 re-measurement: the ladder has to reach pages no codec likes.
+
+    With five rungs, four 80-page high-entropy cells still overspent the 18 MiB budget (RECEIPT-1b-v2).
+    These pin the two rungs added for them: their order (each later rung smaller than the one before) and
+    the margin the last one leaves, so deleting either turns a test red.
+    """
+
+    def test_the_ladder_names_its_rungs_in_order(self) -> None:
+        self.assertEqual(
+            [rung.name for rung in app_module.RASTER_LADDER],
+            [
+                "flate-rgb",
+                "jpeg-rgb-q85",
+                "jpeg-rgb-q70",
+                "jpeg-rgb-q60",
+                "jpeg-gray-q60",
+                "jpeg-gray-q45",
+                "jpeg-gray-q60-s75",
+            ],
+        )
+
+    def test_a_noise_page_gets_smaller_at_every_later_rung(self) -> None:
+        bitmap = pdfium.PdfBitmap.from_pil(noise_image(300, 400))
+        try:
+            sizes = [len(app_module._one_page_pdf(300.0, 400.0, bitmap, rung)) for rung in app_module.RASTER_LADDER]
+        finally:
+            bitmap.close()
+        for earlier, later in zip(sizes, sizes[1:]):
+            self.assertLess(later, earlier, f"sizes {sizes}")
+        # The last rung is the margin of last resort: at most 40 percent of rung 0 on noise.
+        self.assertLess(sizes[-1], sizes[0] * 2 // 5, f"sizes {sizes}")
+
+    def test_the_downscaled_rung_keeps_the_page_box(self) -> None:
+        bitmap = pdfium.PdfBitmap.from_pil(noise_image(300, 400))
+        try:
+            encoded = app_module._one_page_pdf(300.0, 400.0, bitmap, app_module.RASTER_LADDER[-1])
+        finally:
+            bitmap.close()
+        document = pdfium.PdfDocument(encoded)
+        try:
+            width, height = document[0].get_size()
+        finally:
+            document.close()
+        self.assertAlmostEqual(float(width), 300.0, places=1)
+        self.assertAlmostEqual(float(height), 400.0, places=1)
 
 
 if __name__ == "__main__":
