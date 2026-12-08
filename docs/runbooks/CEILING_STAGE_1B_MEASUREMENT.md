@@ -22,7 +22,7 @@ The key you set on a processor is `TAVONEL_INTAKE_CEILING_STAGE=1b`. Stages `0` 
 |---|---|---|
 | `shared/intakeCeiling.ts` (intake, UI, manifest) | 25 MiB / 80 pages; `OCR_JSON_MAX_BYTES` stays 24 MiB | Foundation build, at the flip only |
 | Worker `foundation-cdr-worker` `keys.ts`, `sanitize.ts`, `ocr.ts` | source bytes 25 MiB (stage 1's), sanitized PDF 18 MiB, OCR bounds stage 0's (80 pages) | worker version upload, var `TAVONEL_INTAKE_CEILING_STAGE=1b` |
-| CDR `cdr-cloudrun/app.py` | input 25 MiB, pages 80, output 18 MiB, one render range; `/health` shows `intakeCeilingStage: "1b"` | new Cloud Run revision, same env |
+| CDR `cdr-cloudrun/app.py` | input 25 MiB, pages 80, output 18 MiB, one render range; `/health` shows `intakeCeilingStage: "1b"` and `outputBudgetBytes: 18874368` | new Cloud Run revision, same env **plus `TAVONEL_CDR_OUTPUT_BUDGET=1`** |
 | GPU reader `workers/foundation-ocr-gpu` | **unchanged.** Its input is the sanitized PDF (18 MiB, 80 pages): both stage-0 numbers. It does not accept `"1b"` as a stage value and must not be given it | none, if the output gate below holds |
 | DB `20261206010000_intake_ceiling_stage_1b.sql` | CHECK and `_unchecked` guards at 26,214,400 (the largest stage) | reviewed production apply |
 
@@ -103,7 +103,7 @@ under $2 (calc, not a receipt); it needs the founder-delegated spend step, not a
 | Id | Measured on | Proposed threshold (UNCALIBRATED) | Reason |
 |---|---|---|---|
 | T1 CDR success | all 50 runs | 100% HTTP 200 | a refusal inside the ceiling is accepted-then-dropped |
-| T2 CDR output bytes | measurement CDR | max <= 18 MiB, p95 <= 14 MiB | the pinned handoff bound, and headroom under it |
+| T2 CDR output bytes | measurement CDR | max <= 18 MiB, p95 <= 14 MiB | the pinned handoff bound, and headroom under it. **Re-measured 2026-12-08 with the output budget on (51 fixtures): max 17.43 MiB, 50/50 runs 200, but p95 is 17.43 by construction — the budget spends up to the bound, so the p95 clause still needs a decision.** |
 | T3 CDR wall time | measurement CDR, called directly | p95 <= 42 s, max <= 54 s | 70% and 90% of the **worker's 60 s abort** (below), not of the CDR's 120 s timeout |
 | T3b worker CDR aborts | measurement Worker, once per cell | 0 runs whose CDR request was aborted | the production call path itself; the arbiter for T3 |
 | T4 CDR peak memory | Cloud Monitoring, per cell | <= 80% of 4 GiB | concurrency 1 |
@@ -139,8 +139,11 @@ A step that fails stops the sequence.
 1. **Worker.** `wrangler versions upload` with var `TAVONEL_INTAKE_CEILING_STAGE=1b`, check bindings, promote.
    Until the CDR moves, a 5-25 MiB source is refused by the CDR with a named 413 (fail closed).
    Rollback: `wrangler versions deploy <previous>@100%`.
-2. **CDR.** New Cloud Run revision from `quarantine-sidecar/cdr-cloudrun` with the same env; verify `/health` shows
-   `intakeCeilingStage: "1b"`, and run the T9 boundary pair. Rollback: send traffic to the previous revision.
+2. **CDR.** New Cloud Run revision from `quarantine-sidecar/cdr-cloudrun` with the same env **and
+   `TAVONEL_CDR_OUTPUT_BUDGET=1`**; verify `/health` shows `intakeCeilingStage: "1b"` and
+   `outputBudgetBytes: 18874368`, and run the T9 boundary pair. Without the switch the revision renders the same
+   lossless Flate output T2 was measured to fail (31-128+ MiB); the 2026-12-08 re-measurement passed only with it.
+   Rollback: send traffic to the previous revision.
 3. **GPU reader.** No release and no env change. Verify, once, that the live endpoint still reads one 18 MiB
    sanitized PDF; do **not** set `TAVONEL_INTAKE_CEILING_STAGE` on it (it refuses `1b` at boot by design).
    If T2 fails and the output bound is raised, this step becomes a real release with its own rollback.
