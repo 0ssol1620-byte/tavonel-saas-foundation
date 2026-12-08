@@ -727,6 +727,30 @@ export const API_ERROR_GROUPS: readonly ApiErrorGroup[] = [
       { code: "WATCH_NOT_ALLOWED", status: 403, meaning: "The grant has no watch action.", whatToDo: "Sync without `watch`, or ask the person for a grant that watches." },
     ],
   },
+  {
+    title: "Workflow plans and ontology questions",
+    summary: "W36-11: the compile plan a person approves, the receipt that carries the approval to a request, and the attributed ontology answer. Every route here is dark behind its own flag.",
+    codes: [
+      { code: "COMPILE_PLAN_REQUEST_INVALID", status: 400, meaning: "The preflight body did not match the plan schema.", whatToDo: "Send `collectionId`, 1–5000 distinct document UUIDs and `budgetLimit` as `{currency, units}`." },
+      { code: "ROUTE_UNAVAILABLE", status: 409, meaning: "No qualified compile route is configured, so there is nothing to estimate or run.", whatToDo: "An operator sets `TAVONEL_COMPILE_ROUTE_CARD`; until then no plan can be cut and nothing was dispatched." },
+      { code: "BUDGET_EXCEEDED", status: 409, meaning: "The cheapest eligible route already costs more than the budget cap on the plan.", whatToDo: "Raise the cap or narrow the document set, then preflight again. Nothing was stored." },
+      { code: "STALE_PLAN", status: 409, meaning: "The plan expired, its policy epoch moved, or the digest no longer matches the plan it names.", whatToDo: "Run preflight again and approve the new plan." },
+      { code: "INVALID_REQUEST", status: 400, meaning: "The request was not in the envelope this operation accepts.", whatToDo: "Send exactly the keys the operation names. Authority, scope and budget are read from the plan, never from the body." },
+      { code: "COMPILE_PLAN_NOT_FOUND", status: 404, meaning: "No plan with that digest exists for this workspace.", whatToDo: "Preflight the scope again. A digest is not transferable between workspaces." },
+      { code: "PLAN_APPROVAL_NOT_CONFIGURED", status: 503, meaning: "Approval receipts cannot be minted because the deployment holds no approval secret.", whatToDo: "An operator sets `TAVONEL_PLAN_APPROVAL_SECRET` (32 characters or more). Nothing was approved." },
+      { code: "PLAN_STORE_NOT_CONFIGURED", status: 503, meaning: "The plan store is not configured, so no plan can be read or written.", whatToDo: "Apply the schema draft in `docs/v36/sql/` and configure the service role. The request changed nothing." },
+      { code: "PLAN_NOT_FOUND", status: 404, meaning: "The plan named by the request does not exist.", whatToDo: "Preflight the scope again." },
+      { code: "PLAN_NOT_PENDING", status: 409, meaning: "The plan is no longer waiting for approval.", whatToDo: "Read the plan: an approved or requested plan already carries the person's decision." },
+      { code: "PLAN_CONFLICT", status: 409, meaning: "Another request moved the plan's state first.", whatToDo: "Read the plan and the job it names before trying again." },
+      { code: "BASIS_INVALID", status: 400, meaning: "The question named no usable basis digest.", whatToDo: "Send `basisDigest` as `sha256:<64 hex>` for the candidate or ontology the question is about." },
+      { code: "EVIDENCE_LIMIT", status: 400, meaning: "The evidence list was longer than 20 entries or named a malformed id.", whatToDo: "Send at most 20 ids exactly as the evidence reported them." },
+      { code: "ANSWER_INVALID", status: 400, meaning: "The answer body did not match the ontology answer contract.", whatToDo: "Send `state` plus only the fields that state allows; who answered is the session, never the body." },
+      { code: "TRANSITION_INVALID", status: 409, meaning: "The question is no longer open, so it takes no answer.", whatToDo: "Read the question. An amendment is a new answer naming the one it supersedes." },
+      { code: "ONTOLOGY_QUESTION_NOT_FOUND", status: 404, meaning: "No question with that id exists for this workspace.", whatToDo: "Use the id returned when the question was recorded." },
+      { code: "ONTOLOGY_QUESTION_NOT_OPEN", status: 409, meaning: "Another answer moved the question first.", whatToDo: "Read the question; it carries the answer that won." },
+      { code: "ONTOLOGY_STORE_NOT_CONFIGURED", status: 503, meaning: "The ontology question store is not configured.", whatToDo: "Apply the schema draft in `docs/v36/sql/` and configure the service role. Nothing was recorded." },
+    ],
+  },
 ] as const;
 
 /** The catalogue, flat. The page renders the groups; the spec and the tests want the list. */
@@ -810,30 +834,6 @@ export const API_RESULT_CODES: readonly string[] = [
   "WORLD_UNMOUNTED",
   "SOURCE_REPROCESS_STARTED",
   "SOURCE_REPROCESS_ALREADY_STARTED",
-  {
-    title: "Workflow plans and ontology questions",
-    summary: "W36-11: the compile plan a person approves, the receipt that carries the approval to a request, and the attributed ontology answer. Every route here is dark behind its own flag.",
-    codes: [
-      { code: "COMPILE_PLAN_REQUEST_INVALID", status: 400, meaning: "The preflight body did not match the plan schema.", whatToDo: "Send `collectionId`, 1–5000 distinct document UUIDs and `budgetLimit` as `{currency, units}`." },
-      { code: "ROUTE_UNAVAILABLE", status: 409, meaning: "No qualified compile route is configured, so there is nothing to estimate or run.", whatToDo: "An operator sets `TAVONEL_COMPILE_ROUTE_CARD`; until then no plan can be cut and nothing was dispatched." },
-      { code: "BUDGET_EXCEEDED", status: 409, meaning: "The cheapest eligible route already costs more than the budget cap on the plan.", whatToDo: "Raise the cap or narrow the document set, then preflight again. Nothing was stored." },
-      { code: "STALE_PLAN", status: 409, meaning: "The plan expired, its policy epoch moved, or the digest no longer matches the plan it names.", whatToDo: "Run preflight again and approve the new plan." },
-      { code: "INVALID_REQUEST", status: 400, meaning: "The request was not in the envelope this operation accepts.", whatToDo: "Send exactly the keys the operation names. Authority, scope and budget are read from the plan, never from the body." },
-      { code: "COMPILE_PLAN_NOT_FOUND", status: 404, meaning: "No plan with that digest exists for this workspace.", whatToDo: "Preflight the scope again. A digest is not transferable between workspaces." },
-      { code: "PLAN_APPROVAL_NOT_CONFIGURED", status: 503, meaning: "Approval receipts cannot be minted because the deployment holds no approval secret.", whatToDo: "An operator sets `TAVONEL_PLAN_APPROVAL_SECRET` (32 characters or more). Nothing was approved." },
-      { code: "PLAN_STORE_NOT_CONFIGURED", status: 503, meaning: "The plan store is not configured, so no plan can be read or written.", whatToDo: "Apply the schema draft in `docs/v36/sql/` and configure the service role. The request changed nothing." },
-      { code: "PLAN_NOT_FOUND", status: 404, meaning: "The plan named by the request does not exist.", whatToDo: "Preflight the scope again." },
-      { code: "PLAN_NOT_PENDING", status: 409, meaning: "The plan is no longer waiting for approval.", whatToDo: "Read the plan: an approved or requested plan already carries the person's decision." },
-      { code: "PLAN_CONFLICT", status: 409, meaning: "Another request moved the plan's state first.", whatToDo: "Read the plan and the job it names before trying again." },
-      { code: "BASIS_INVALID", status: 400, meaning: "The question named no usable basis digest.", whatToDo: "Send `basisDigest` as `sha256:<64 hex>` for the candidate or ontology the question is about." },
-      { code: "EVIDENCE_LIMIT", status: 400, meaning: "The evidence list was longer than 20 entries or named a malformed id.", whatToDo: "Send at most 20 ids exactly as the evidence reported them." },
-      { code: "ANSWER_INVALID", status: 400, meaning: "The answer body did not match the ontology answer contract.", whatToDo: "Send `state` plus only the fields that state allows; who answered is the session, never the body." },
-      { code: "TRANSITION_INVALID", status: 409, meaning: "The question is no longer open, so it takes no answer.", whatToDo: "Read the question. An amendment is a new answer naming the one it supersedes." },
-      { code: "ONTOLOGY_QUESTION_NOT_FOUND", status: 404, meaning: "No question with that id exists for this workspace.", whatToDo: "Use the id returned when the question was recorded." },
-      { code: "ONTOLOGY_QUESTION_NOT_OPEN", status: 409, meaning: "Another answer moved the question first.", whatToDo: "Read the question; it carries the answer that won." },
-      { code: "ONTOLOGY_STORE_NOT_CONFIGURED", status: 503, meaning: "The ontology question store is not configured.", whatToDo: "Apply the schema draft in `docs/v36/sql/` and configure the service role. Nothing was recorded." },
-    ],
-  },
 ];
 
 /**
