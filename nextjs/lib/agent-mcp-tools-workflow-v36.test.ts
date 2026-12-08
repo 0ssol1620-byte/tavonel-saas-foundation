@@ -8,12 +8,15 @@ vi.mock("@/lib/member-source-scope", () => ({
   memberCollectionScopeRefusal: scopeRefusal,
   SCOPE_DENIED: { code: "MEMBER_SOURCE_SCOPE_DENIED", status: 403 },
 }));
-vi.mock("@/lib/world-store", () => ({ getFoundationActiveWorld: activeWorld }));
+vi.mock("@/lib/world-store", async (importOriginal) => ({
+  ...(await importOriginal() as Record<string, unknown>), getFoundationActiveWorld: activeWorld,
+}));
 vi.mock("@/lib/agent-mcp-tools-guard", () => ({
   guarded: (_name: string, _available: (workspaceKey: string) => boolean, handler: unknown) => { guard(); return handler; },
 }));
 vi.mock("@/lib/connector-source-access", () => ({ checkConnectorSourceAccessForViewer: accessCheck }));
-vi.mock("@/lib/compile-job-store", () => ({
+vi.mock("@/lib/compile-job-store", async (importOriginal) => ({
+  ...(await importOriginal() as Record<string, unknown>),
   readCompileJob: readJob, readLatestCompileJobSequence: readSequence, isRestingCompileState: (state: string) => state === "review_required",
 }));
 import { WORKFLOW_V36_AGENT_TOOLS, workflowV36AgentToolsFor } from "@/lib/agent-mcp-tools-workflow-v36";
