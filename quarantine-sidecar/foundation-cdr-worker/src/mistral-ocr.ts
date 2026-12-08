@@ -313,7 +313,8 @@ async function readWholeDocument(
   const model = (env.MISTRAL_OCR_MODEL ?? "").trim() || MISTRAL_OCR_MODEL_DEFAULT;
   const configured = Number((env.MISTRAL_OCR_TIMEOUT_MS ?? "").trim() || MISTRAL_OCR_TIMEOUT_MS_DEFAULT);
   const timeoutMs = Number.isFinite(configured) && configured >= 1 ? configured : MISTRAL_OCR_TIMEOUT_MS_DEFAULT;
-  const scope = signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs);
+  /** One budget per call: a slow upload must not eat the OCR call's own ceiling. */
+  const withTimeout = (ms: number) => signal ? AbortSignal.any([signal, AbortSignal.timeout(ms)]) : AbortSignal.timeout(ms);
   const headers = { Authorization: `Bearer ${key}` };
 
   const bytes = new Uint8Array(await source.arrayBuffer());
@@ -322,10 +323,12 @@ async function readWholeDocument(
 
   const upload = new FormData();
   upload.set("purpose", "ocr");
-  upload.set("file", new Blob([bytes], { type: "application/pdf" }), "sanitized.pdf");
+  // The request's own blob is uploaded, not a copy: an 18 MiB source is already held twice by the
+  // caller and the upload is where a third copy would cost the most memory.
+  upload.set("file", source, "sanitized.pdf");
   let uploaded: Response;
   try {
-    uploaded = await fetcher(`${base}/files`, { method: "POST", headers, body: upload, signal: scope });
+    uploaded = await fetcher(`${base}/files`, { method: "POST", headers, body: upload, signal: withTimeout(timeoutMs) });
   } catch {
     return refusal(502, "Mistral file upload did not answer");
   }
@@ -349,14 +352,17 @@ async function readWholeDocument(
         confidence_scores_granularity: "block",
         table_format: "markdown",
       }),
-      signal: scope,
+      signal: withTimeout(timeoutMs),
     });
   } catch {
     return refusal(502, "Mistral OCR did not answer");
   } finally {
-    // The file has been handed to the OCR call; the text is what this worker needs to keep.
+    // The file has been handed to the OCR call; the text is what this worker needs to keep. A
+    // hanging delete is bounded so it cannot hold the dispatch past the reader budget.
     try {
-      await fetcher(`${base}/files/${encodeURIComponent(fileId)}`, { method: "DELETE", headers });
+      await fetcher(`${base}/files/${encodeURIComponent(fileId)}`, {
+        method: "DELETE", headers, signal: AbortSignal.timeout(10_000),
+      });
     } catch {
       // A file left behind is a retention defect, not a reason to lose the read.
     }
