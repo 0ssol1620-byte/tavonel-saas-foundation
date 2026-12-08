@@ -23,9 +23,18 @@ export type TransferProgress = {
   total: number;
 };
 
-export type TransferResult =
+export type TransferOutcome =
   | { ok: true; status: number; sourceSha256: string | null }
   | { ok: false; status: number; reason: "http" | "network" | "aborted" };
+
+/**
+ * The settled transfer, and how many attempts it took to settle.
+ *
+ * `attempts` is what lets the batch summary state what actually happened: a refusal settled on its
+ * first attempt, a dropped transfer that was retried and failed again says two. The notice then
+ * reports the fact instead of promising a policy.
+ */
+export type TransferResult = TransferOutcome & { attempts: number };
 
 /**
  * The digest of what was sent, computed where the bytes already are.
@@ -150,7 +159,7 @@ export function putWithProgress(
   let attempts = 0;
   let finished = false;
   /** Set by the promise's own scope below, so `abort` can end a transfer that has no request in flight. */
-  let settleFromOutside: (result: TransferResult) => void = () => undefined;
+  let settleFromOutside: (result: TransferOutcome) => void = () => undefined;
 
   const done = new Promise<TransferResult>((resolve) => {
     let settled = false;
@@ -160,12 +169,12 @@ export function putWithProgress(
         retryTimer = null;
       }
     };
-    const settle = (result: TransferResult) => {
+    const settle = (result: TransferOutcome) => {
       if (settled) return;
       settled = true;
       finished = true;
       clearRetry();
-      resolve(result);
+      resolve({ ...result, attempts } as TransferResult);
     };
     settleFromOutside = settle;
 

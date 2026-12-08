@@ -119,7 +119,11 @@ describe("putWithProgress", () => {
     second.fire("load");
     const result = await handle.done;
     expect(result.ok).toBe(true);
-    if (result.ok) expect(result.status).toBe(200);
+    if (result.ok) {
+      expect(result.status).toBe(200);
+      // Two attempts, and the result says so: the batch summary reports what happened, not a policy.
+      expect(result.attempts).toBe(2);
+    }
   });
 
   it("a stalled PUT is abandoned at its timeout and retried once; the second stall ends the transfer", async () => {
@@ -134,7 +138,7 @@ describe("putWithProgress", () => {
     // No third attempt: the ceiling is two.
     await vi.advanceTimersByTimeAsync(UPLOAD_RETRY_DELAY_MS * 4);
     expect(FakeXhr.all).toHaveLength(2);
-    expect(await handle.done).toStrictEqual({ ok: false, status: 0, reason: "network" });
+    expect(await handle.done).toStrictEqual({ ok: false, status: 0, reason: "network", attempts: 2 });
   });
 
   it("does not retry a refusal: a status is an answer about this request", async () => {
@@ -144,7 +148,7 @@ describe("putWithProgress", () => {
     request.status = 403;
     request.fire("load");
 
-    expect(await handle.done).toStrictEqual({ ok: false, status: 403, reason: "http" });
+    expect(await handle.done).toStrictEqual({ ok: false, status: 403, reason: "http", attempts: 1 });
     await vi.advanceTimersByTimeAsync(UPLOAD_RETRY_DELAY_MS * 4);
     expect(FakeXhr.all).toHaveLength(1);
   });
@@ -155,7 +159,7 @@ describe("putWithProgress", () => {
     sentRequest().fire("error");
     handle.abort();
 
-    expect(await handle.done).toStrictEqual({ ok: false, status: 0, reason: "aborted" });
+    expect(await handle.done).toStrictEqual({ ok: false, status: 0, reason: "aborted", attempts: 1 });
     await vi.advanceTimersByTimeAsync(UPLOAD_RETRY_DELAY_MS * 4);
     expect(FakeXhr.all).toHaveLength(1);
   });
@@ -165,7 +169,7 @@ describe("putWithProgress", () => {
     expect(sentRequest()).toBeInstanceOf(FakeXhr);
     handle.abort();
 
-    expect(await handle.done).toStrictEqual({ ok: false, status: 0, reason: "aborted" });
+    expect(await handle.done).toStrictEqual({ ok: false, status: 0, reason: "aborted", attempts: 1 });
     expect(FakeXhr.all).toHaveLength(1);
   });
 

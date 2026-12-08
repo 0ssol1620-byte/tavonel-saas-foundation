@@ -1555,7 +1555,7 @@ export default function WorkspacePage() {
     no approval exists to reference.
   */
   const uploadLegacyDocument = async (
-    file: File, manageBusy = true, onRefusal?: (reason: string) => void, measured?: PageCountResult | null,
+    file: File, manageBusy = true, onRefusal?: (reason: string, retried?: boolean) => void, measured?: PageCountResult | null,
   ): Promise<string | null> => {
     if (!intakeOpen) { setNotice(intakeClosedCopy); onRefusal?.(intakeClosedCopy); return null; }
     const sourceLabel = (file as WorkspaceUploadFile).tavonelRelativePath || file.name;
@@ -1571,9 +1571,9 @@ export default function WorkspacePage() {
       was told one file did not upload and never told it was too large, which is the only fact that
       says what to do next.
     */
-    const refuse = (reason: string) => {
+    const refuse = (reason: string, retried = false) => {
       patchUpload(localId, { phase: "failed", reason });
-      onRefusal?.(reason);
+      onRefusal?.(reason, retried);
     };
     setUploads((current) => [
       ...current,
@@ -1655,7 +1655,9 @@ export default function WorkspacePage() {
             }).catch(() => undefined);
           }
         }
-        refuse(reason);
+        // The transport says whether a second attempt actually started, so the batch summary can
+        // report the fact instead of guessing it from the reason.
+        refuse(reason, result.attempts > 1);
         setNotice(`${reason}. The file never entered the app server.`);
         return null;
       }
@@ -2171,11 +2173,11 @@ export default function WorkspacePage() {
     setRetryable(null);
     try {
       setNotice(`Uploading ${files.length} file(s) securely, ${UPLOAD_CEILING} at a time.`);
-      const refusals: string[] = [];
+      const refusals: { reason: string; retried: boolean }[] = [];
       // The counts were measured on this same selection, in order; a stale set is not used.
       const counts = measured?.length === files.length ? measured : null;
       const settled = await runBounded(files, UPLOAD_CEILING, (file) =>
-        uploadLegacyDocument(file, false, (reason) => { refusals.push(reason); }, counts?.[files.indexOf(file)] ?? null));
+        uploadLegacyDocument(file, false, (reason, retried) => { refusals.push({ reason, retried: Boolean(retried) }); }, counts?.[files.indexOf(file)] ?? null));
       const ids = settled.flatMap((result) => (result.ok && result.value ? [result.value] : []));
       /*
         A file that ends without a document id is offered again from this screen.
@@ -2188,8 +2190,18 @@ export default function WorkspacePage() {
       const retry = pendingRetries(files, settled, counts);
       setRetryable(retry);
       if (retry) {
-        const why = [...new Set(refusals)].join("; ");
-        setNotice(`${ids.length} of ${files.length} files uploaded. ${retrySentence(retry)}${why ? ` Why: ${why.replace(/\.$/, "")}.` : ""}`);
+        const why = [...new Set(refusals.map((entry) => entry.reason))].join("; ");
+        /*
+          What actually happened, in the summary's own words.
+
+          A refusal settles on its first attempt; a dropped transfer is retried once, in the open, and
+          the transfer reports how many attempts it took. Claiming "nothing was retried automatically"
+          for a batch that was would be false, and claiming a retry for a refusal would be worse: the
+          reader would wait for an attempt that never comes.
+        */
+        const retried = refusals.some((entry) => entry.retried);
+        const tail = retried ? ", and a dropped transfer is retried once automatically" : ", and nothing was retried automatically";
+        setNotice(`${ids.length} of ${files.length} files uploaded. ${retrySentence(retry).replace(/\.$/, "")}${tail}.${why ? ` Why: ${why.replace(/\.$/, "")}.` : ""}`);
       }
       /*
         One uploaded file is a compile.
