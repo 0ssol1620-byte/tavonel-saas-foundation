@@ -150,15 +150,24 @@ class RasterRung:
     codec: str  # "flate" | "jpeg"
     gray: bool
     quality: int  # JPEG quality; 0 for flate
+    scale: float = 1.0  # fraction of the rendered pixels kept; the image is still drawn over the page box
 
 
 # Highest fidelity first. Rung 0 is exactly today's output, so a document whose pages all fit is unchanged.
+# The last two rungs were added after the 1b re-measurement (2026-12-08, 51 fixtures, RECEIPT-1b-v2): with
+# five rungs, four 80-page high-entropy cells (dither "halftone" and noise "photo-sharp") still overspent the
+# 18 MiB budget and were refused, because one gray q60 page of dither or noise measured 214-245 KiB against a
+# 235 KiB share. Gray q45 keeps every pixel and measured 178-191 KiB; the 0.75 scale keeps the page box and
+# drops pixels, 114-129 KiB, so it is the margin of last resort. They come last because a rung costs a page
+# encode: it is only tried after the rungs above it did not fit.
 RASTER_LADDER: Final = (
     RasterRung("flate-rgb", "flate", False, 0),
     RasterRung("jpeg-rgb-q85", "jpeg", False, 85),
     RasterRung("jpeg-rgb-q70", "jpeg", False, 70),
     RasterRung("jpeg-rgb-q60", "jpeg", False, 60),
     RasterRung("jpeg-gray-q60", "jpeg", True, 60),
+    RasterRung("jpeg-gray-q45", "jpeg", True, 45),
+    RasterRung("jpeg-gray-q60-s75", "jpeg", True, 60, 0.75),
 )
 
 
@@ -844,6 +853,13 @@ def _one_page_pdf(page_width: float, page_height: float, bitmap: pdfium.PdfBitma
             image.set_bitmap(bitmap)
         else:
             frame = bitmap.to_pil().convert("L" if rung.gray else "RGB")
+            if rung.scale != 1.0:
+                # Fewer pixels over the same page box: the image is drawn to the page's size below either
+                # way, so this trades effective DPI for bytes and never changes a page's size or order.
+                frame = frame.resize(
+                    (max(1, round(frame.width * rung.scale)), max(1, round(frame.height * rung.scale))),
+                    Image.LANCZOS,
+                )
             encoded = io.BytesIO()
             frame.save(encoded, "JPEG", quality=rung.quality, optimize=True)
             encoded.seek(0)
