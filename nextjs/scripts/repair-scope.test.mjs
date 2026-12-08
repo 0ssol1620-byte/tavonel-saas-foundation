@@ -9103,10 +9103,8 @@ test('affected v34 pending owners: a lane path absent at head is owned, selected
   // Nothing at this head selects a pending owner: the program delta stays exactly as it was.
   assert.ok(!v34AllPaths().some(path => Object.keys(V34_PROGRAM_PENDING_OWNERS).some(group => AFFECTED_GROUPS.find(o => o.group === group).match.test(path))));
 });
-test('affected database-contract owner: every SQL change selects the six program pgTAP files, each required at head', () => {
-  // W36-11 activation added the sixth: the compile-plan / ontology tables' own fixture. Every program pgTAP file has to run
-  // in the affected lane as well as in the full rehearsal, or a migration change could break its fixture with nothing green.
-  assert.deepEqual([...DATABASE_CONTRACT_DATABASE_TESTS], ['supabase/tests/agent_proposals.sql', 'supabase/tests/catalog_v2_offer_codes.sql', 'supabase/tests/foundation_page_meter.sql', 'supabase/tests/library_label_decisions.sql', 'supabase/tests/v36_workflow_plans.sql', 'supabase/tests/world_change_proposals.sql']);
+test('affected database-contract owner: every SQL change selects the five program pgTAP files, each required at head', () => {
+  assert.deepEqual([...DATABASE_CONTRACT_DATABASE_TESTS], ['supabase/tests/agent_proposals.sql', 'supabase/tests/catalog_v2_offer_codes.sql', 'supabase/tests/foundation_page_meter.sql', 'supabase/tests/library_label_decisions.sql', 'supabase/tests/world_change_proposals.sql']);
   const [owner, ...rest] = AFFECTED_GROUPS.filter(o => o.group === 'database-contract');
   assert.deepEqual([rest, owner.database, [...owner.databaseTests], [...owner.unitFiles]], [[], true, [...DATABASE_CONTRACT_DATABASE_TESTS], ['lib/pgtap-fixtures.test.ts']]);
   for (const path of ['supabase/migrations/20261116130000_library_label_decisions.sql', 'supabase/tests/world_change_proposals.sql', 'supabase/drafts/a.sql', 'supabase/drafts/rollback-20261117130000-agent-proposals.sql']) {

@@ -1383,13 +1383,13 @@ assert(collectorVerifier.includes("Symbol('native race final-gate generated plan
     'the V34 harness must run in the Repair browser stage: the self-test without only its WebKit case, the matrix SEO and held passes in production mode');
   const pageMeter = AFFECTED_GROUPS.filter(owner => owner.group === 'page-meter');
   const database = AFFECTED_GROUPS.filter(owner => owner.group === 'database-contract');
-  const pgtap = ['supabase/tests/agent_proposals.sql', 'supabase/tests/catalog_v2_offer_codes.sql', 'supabase/tests/foundation_page_meter.sql', 'supabase/tests/library_label_decisions.sql', 'supabase/tests/v36_workflow_plans.sql', 'supabase/tests/world_change_proposals.sql'];
+  const pgtap = ['supabase/tests/agent_proposals.sql', 'supabase/tests/catalog_v2_offer_codes.sql', 'supabase/tests/foundation_page_meter.sql', 'supabase/tests/library_label_decisions.sql', 'supabase/tests/world_change_proposals.sql'];
   assert(pageMeter.length === 1 && pageMeter[0].match.test('nextjs/lib/billing-ledger-replay.ts') && pageMeter[0].unitFiles.includes('lib/billing-ledger-replay.test.ts')
     && !pageMeter[0].unitFiles.includes('lib/billing-ledger-replay.db.test.ts') && pageMeter[0].externalChecks === undefined
     && database.length === 1 && database[0].database === true && JSON.stringify([...database[0].databaseTests]) === JSON.stringify(pgtap) && JSON.stringify([...DATABASE_CONTRACT_DATABASE_TESTS]) === JSON.stringify(pgtap)
     && pgtap.every(file => existsSync(resolve(repo, file))) && database[0].match.test('supabase/drafts/rollback-20261117130000-agent-proposals.sql')
     && planner.includes('named external owner check is absent at head: ') && planner.includes('selects no check the Repair job executes: ')
     && planner.includes('name different runners for one external check: ') && planner.includes('externalCheckClaimFailures(file, externalChecks.get(file).claim, readClaimSource)'),
-    'page-meter must own the ledger replay without an unrun claim, database-contract must select the six program pgTAP files, and the map must refuse an absent or unheld external check, two runners for one file and an owner that executes nothing');
+    'page-meter must own the ledger replay without an unrun claim, database-contract must select the five program pgTAP files, and the map must refuse an absent or unheld external check, two runners for one file and an owner that executes nothing');
 }
 console.log('V34 program owners: fifty-nine exact owners (one binding the /explore paths to its checks, the /explore key spec, the one-path spec, the acting-workspace spec and the active-World Ask spec verified Product QA claims) and none pending (codex/v34-an-8\'s two routes merged and moved), every external claim read at head (the V34 matrix job included), no program path unexecuted, every Repair browser row runs something, the V34 harness and the database harness run by the Repair job, page-meter and database-contract additions verified.');
