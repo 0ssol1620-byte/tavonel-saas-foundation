@@ -24,7 +24,7 @@ import { WORKFLOW_V36_AGENT_TOOLS, workflowV36AgentToolsFor } from "@/lib/agent-
 /* request_activation reads the revision a request must name, and answers where the person acts. It activates nothing. */
 
 const WORKSPACE = "pilot-969dc192daa24119";
-const COLLECTION = "collection-cccc";
+const COLLECTION = `collection-${"c".repeat(32)}`;
 const PRINCIPAL = {
   kind: "agent" as const, workspaceKey: WORKSPACE, userId: "7a7a7a7a-7a7a-4a7a-8a7a-7a7a7a7a7a7a",
   keyId: "key-1", grantId: "grant-1", scopes: [] as const, authorizationRevision: 2, workspaceRole: "owner" as const,
