@@ -34,7 +34,7 @@ const COLLECTION = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const CURRENCY = /^[A-Z]{3}$/;
 const MAX_PLAN_DOCUMENTS = 5_000;
 /** How long a preflight waits for approval. A person who comes back later preflights again. */
-export const PLAN_APPROVAL_WINDOW_MS = 15 * 60 * 1_000;
+const PLAN_APPROVAL_WINDOW_MS = 15 * 60 * 1_000;
 
 const refuse = (code: string, status: number) => NextResponse.json({ ok: false, code }, { status, headers: NO_STORE });
 
