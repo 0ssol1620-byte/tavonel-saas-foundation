@@ -11,6 +11,7 @@ import { trackFunnel } from "@/lib/funnel-events";
 // behind the whitelist that produced the rejection. Both come from the Capability Manifest.
 import { acceptedFormatSentence } from "@/lib/qualified-input";
 import { PIPELINE_STAGES } from "@/lib/pipeline-vocabulary";
+import { failureSentence } from "@/lib/workspace-failure-copy";
 import { countNoun } from "@/lib/plural";
 import type { BlockerResolution, CompileBlocker } from "@/lib/compile-job-store";
 import { censusLine, censusOf, deriveFileStates, heldReasons, reconciles, type CensusBucket, type NextAction } from "@/lib/file-states";
@@ -58,8 +59,17 @@ const CENSUS_PARTS: ReadonlyArray<readonly [CensusBucket, string]> = [
 const NEXT_ACTION_WORD: Record<NextAction, string> = { retry: "Retry", reconnect: "Reconnect", "re-upload": "Re-upload", review: "Review", exclude: "Exclude", compile: "Compile", none: "" };
 
 function failureCopy(detail: string) {
-  if (detail.includes("TRIAL_FILE_TOO_LARGE")) return "Free Evaluation accepts files up to 50 MB. Use a smaller source or upgrade for larger manuals.";
-  if (detail.includes("FILE_TOO_LARGE") || detail.includes("INTAKE_FILE_TOO_LARGE")) return "This file exceeds the 250 MB direct-upload limit. Connect the source system instead of uploading it directly.";
+  /*
+    The size refusals are the sentences `lib/workspace-failure-copy` already owns.
+
+    The board printed its own copy of them, and both numbers in it had gone stale: "250 MB
+    direct-upload limit" is a limit the route stopped issuing (it admits the deployment's ceiling
+    now, and names it), and "files up to 50 MB" for a free evaluation is bounded by that same
+    ceiling, ten times lower. One module, one sentence, and the number cannot disagree with what
+    the upload refused.
+  */
+  if (detail.includes("TRIAL_FILE_TOO_LARGE")) return failureSentence("TRIAL_FILE_TOO_LARGE", 413);
+  if (detail.includes("SOURCE_EXCEEDS_PROCESSING_CEILING") || detail.includes("FILE_TOO_LARGE")) return failureSentence("SOURCE_EXCEEDS_PROCESSING_CEILING", 413);
   if (detail.includes("UNQUALIFIED_MIME")) return `This file type is not supported yet. Use ${acceptedFormatSentence}.`;
   if (detail.includes("FILENAME_MIME_MISMATCH")) return "The file extension and detected browser type disagree. Export the source again with its correct format and retry.";
   if (detail.includes("TRIAL_ARCHIVE_NOT_INCLUDED")) return "ZIP archives are not included in Free Evaluation. Upload the files directly or use a paid plan.";

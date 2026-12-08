@@ -19,6 +19,7 @@ import { decideCheckoutResume, heldOfferSentence, readOfferParam, rememberChecko
 import { BILLING_OFFERS, LOCAL_FOLDER_AGENT_SENTENCE, type BillingOfferCode } from "@/lib/billing-catalog";
 import { parsePublicStatusV2 } from "@/lib/public-status-contract";
 import { putWithProgress } from "@/lib/upload-transfer";
+import { pendingRetries, retryPromptSentence, retrySentence, type RetrySet } from "@/lib/upload-retry";
 import {
   estimateBillablePages,
   formatUsd,
@@ -741,6 +742,14 @@ export default function WorkspacePage() {
    * upload is a blank screen.
    */
   const [uploads, setUploads] = useState<LocalUpload[]>([]);
+  /**
+   * The files of the last batch that ended without a source, held so they can be sent again.
+   *
+   * The board reports a file that did not arrive and the browser still holds it; the only control
+   * that re-sent one was the file picker, which asks a person to find the same file on disk again.
+   * `lib/upload-retry.ts` decides which files those are; this is the state that offers them back.
+   */
+  const [retryable, setRetryable] = useState<RetrySet | null>(null);
   /**
    * What this browser calls each document.
    *
@@ -2153,11 +2162,13 @@ export default function WorkspacePage() {
    * still being read, so the report now names the failure and keeps going.
    */
   // main's batch over the per-file upload above, for when the approval lineage is off.
-  const uploadLegacyDocuments = async (files: File[], measured?: PageCountResult[] | null) => {
+  const uploadLegacyDocuments = async (files: File[], measured?: (PageCountResult | null)[] | null) => {
     if (files.length === 0) return;
     if (!intakeOpen) { setNotice(intakeClosedCopy); return; }
     setBusy(true);
     clearSelection();
+    // A retry set describes the batch before this one, and this batch's own result replaces it.
+    setRetryable(null);
     try {
       setNotice(`Uploading ${files.length} file(s) securely, ${UPLOAD_CEILING} at a time.`);
       const refusals: string[] = [];
@@ -2166,11 +2177,19 @@ export default function WorkspacePage() {
       const settled = await runBounded(files, UPLOAD_CEILING, (file) =>
         uploadLegacyDocument(file, false, (reason) => { refusals.push(reason); }, counts?.[files.indexOf(file)] ?? null));
       const ids = settled.flatMap((result) => (result.ok && result.value ? [result.value] : []));
-      const lost = files.length - ids.length;
-      if (lost > 0) {
-        // Deduplicated: twenty files over the same ceiling is one fact, not twenty sentences.
+      /*
+        A file that ends without a document id is offered again from this screen.
+
+        The reason is reported below, deduplicated (twenty files over one ceiling is one fact);
+        the files themselves are the half the summary never carried, and the browser still holds
+        every one of them. `pendingRetries` returns null when the batch uploaded completely, which
+        is also what clears a previous batch's offer.
+      */
+      const retry = pendingRetries(files, settled, counts);
+      setRetryable(retry);
+      if (retry) {
         const why = [...new Set(refusals)].join("; ");
-        setNotice(`${ids.length} of ${files.length} files uploaded. ${lost} did not, and nothing was retried automatically.${why ? ` Why: ${why.replace(/\.$/, "")}.` : ""}`);
+        setNotice(`${ids.length} of ${files.length} files uploaded. ${retrySentence(retry)}${why ? ` Why: ${why.replace(/\.$/, "")}.` : ""}`);
       }
       /*
         One uploaded file is a compile.
@@ -2185,6 +2204,21 @@ export default function WorkspacePage() {
     } finally {
       setBusy(false);
     }
+  };
+
+  /*
+    Send the files that did not arrive, and only those.
+
+    Nothing is re-read from disk and nothing already stored is touched: `pendingRetries` keeps the
+    files without a document id, and this hands exactly those back to the same per-file path. A
+    refusal that cannot change (a file over the ceiling) is refused in the same words rather than
+    silently retried into a success it cannot have.
+  */
+  const retryFailedUploads = () => {
+    const pending = retryable;
+    if (!pending || pending.files.length === 0 || busy) return;
+    setRetryable(null);
+    void uploadLegacyDocuments(pending.files, pending.measured);
   };
 
   const uploadDocuments = async (
@@ -2485,6 +2519,8 @@ export default function WorkspacePage() {
     setStagedSelectionRevision(crypto.randomUUID());
     // A prior selection's measurements cannot price this newly chosen file set.
     setMeasuredByFile(new Map());
+    // Nor can its failures be retried: the person chose a different set.
+    setRetryable(null);
     setInventoryAnnouncement("");
     expanderRef.current ??= createArchiveExpander();
     stagingAbortRef.current?.abort();
@@ -3611,6 +3647,22 @@ export default function WorkspacePage() {
                   losing a batch.
                 */}
                 <small className="workspace-intake-limits">{intakeLimits}{intakeLimits === compileLimits ? null : <> <Link href="/pricing">See plans</Link></>}</small>
+                {/*
+                  A batch that ended with files missing is answered where the files were chosen:
+                  the notice above says what happened and why, and this offers the same files back
+                  as one action. It sits under the picker because that is the control it replaces.
+                */}
+                {retryable ? (
+                  <div role="group" aria-label="Files that did not upload">
+                    <p className="fine">{retryPromptSentence(retryable)}</p>
+                    <div className="workspace-intake-actions">
+                      <button type="button" disabled={busy} onClick={retryFailedUploads}>
+                        {busy ? "Uploading…" : retryable.files.length === 1 ? "Retry this file" : `Retry these ${retryable.files.length} files`}
+                      </button>
+                      <button type="button" disabled={busy} onClick={() => setRetryable(null)}>Dismiss</button>
+                    </div>
+                  </div>
+                ) : null}
                 {/*
                   The availability line under each name is WORKSPACE_SOURCE_CHOICES verbatim.
                   Nothing here states a support level the capability manifest does not; the
