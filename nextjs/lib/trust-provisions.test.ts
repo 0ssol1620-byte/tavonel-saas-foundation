@@ -14,6 +14,7 @@ import {
   trustProvisionsByState,
 } from "../content/trust/provisions";
 import { signedProductDemo } from "./signed-product-demo";
+import { readTavonelSheets } from "./tavonel-sheets";
 
 /*
   Gaps #6 and #15 of the 2026-09-22 competitor visual audit.
@@ -263,7 +264,7 @@ describe("the public sample frame on /enterprise", () => {
   the markup rather than by measuring a rendered width, which needs a browser and a build.
 */
 describe("the new tables sit in a horizontal-scroll frame at 360px", () => {
-  const css = read("app/tavonel.css");
+  const css = readTavonelSheets();
 
   it("wraps the provisions table in the scroll frame, not the table itself", () => {
     const wrapper = html.indexOf(`class="table-scroll"`);
@@ -286,11 +287,13 @@ describe("the new tables sit in a horizontal-scroll frame at 360px", () => {
   it("keeps the scroll on the wrapper and the table semantics on the table", () => {
     expect(css).toMatch(/\.table-scroll\s*\{[^}]*overflow-x:\s*auto/);
     expect(css).toMatch(/\.docs-table\s*\{[^}]*max-width:\s*100%/);
-    expect(css).toMatch(/@media \(max-width: 620px\)[\s\S]{0,400}\.docs-table:has\(td\[data-label\]\) \{ display: block; \}/);
+    /* 2026-12-08: the phone-stacking block is one block across the whole cascade, and the base sheet
+       now carries several surfaces' rules around it, so the window spans the block, not 400 characters. */
+    expect(css).toMatch(/@media \(max-width: 620px\)[\s\S]{0,4000}\.docs-table:has\(td\[data-label\]\) \{ display: block; \}/);
   });
 
   it("stacks the sample frame's two columns rather than scrolling them", () => {
     // 148px of page proxy beside a column of prose is two unreadable columns at 360px.
-    expect(css).toMatch(/@media \(max-width: 620px\)[\s\S]{0,300}\.sample-frame-grid \{ grid-template-columns: minmax\(0, 1fr\)/);
+    expect(css).toMatch(/@media \(max-width: 620px\)[\s\S]{0,4000}\.sample-frame-grid \{ grid-template-columns: minmax\(0, 1fr\)/);
   });
 });

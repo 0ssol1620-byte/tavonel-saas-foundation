@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { readTavonelSheets } from "./tavonel-sheets";
 
 const root = resolve(import.meta.dirname, "..");
 const read = (path: string) => readFileSync(resolve(root, path), "utf8");
@@ -111,7 +112,7 @@ describe("2026-09-05 production hardening", () => {
   });
 
   it("prevents empty grid cells and document-wide mobile code overflow", () => {
-    const css = read("app/tavonel.css");
+    const css = readTavonelSheets();
     expect(css).toContain(".input-formats > :last-child:nth-child(odd)");
     expect(css).toContain(".tiles > :last-child:nth-child(odd)");
     expect(css).toContain(".source-routes {");
@@ -149,7 +150,7 @@ describe("2026-09-05 production hardening", () => {
     is the difference between a phone having a menu and a phone having none.
   */
   it("keeps a reachable mobile primary navigation instead of removing the information architecture", () => {
-    const css = read("app/tavonel.css");
+    const css = readTavonelSheets();
     const nav = read("components/mobile-primary-nav.tsx");
     expect(css).toContain(".mobile-primary-nav { display: block; }");
     // NAV PANELS 2026-11-09: the rows are the bar's own, rendered by the header into the sheet.
@@ -227,14 +228,14 @@ describe("2026-09-05 production hardening", () => {
   });
 
   it("removes the full-viewport floor from short landing scenes but keeps the film immersive", () => {
-    const css = read("app/tavonel.css");
+    const css = readTavonelSheets();
     expect(css).toContain(".landing-page .scene:not(.film)");
     expect(css).toContain("min-height: auto");
     expect(css).toContain(".landing-page .scene.film { min-height: 100svh");
   });
 
   it("centres the wide compile film instead of pushing it beyond the viewport", () => {
-    const css = read("app/tavonel.css");
+    const css = readTavonelSheets();
     expect(css).toContain("--compile-film-width: min(94vw, 1580px)");
     expect(css).toContain("calc((100% - var(--compile-film-width)) / 2)");
     expect(css).not.toContain("min(94vw, 1580px)) / 2 * -1");

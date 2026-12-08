@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { readTavonelSheets } from "./tavonel-sheets";
 
 /*
   The five declarations the 2026-09-22 live sweep of tavonel.com put back, pinned where they can
@@ -17,7 +18,7 @@ import { describe, expect, it } from "vitest";
   Newlines are normalised: this repository checks CSS out with CRLF on Windows and LF in CI.
 */
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8").replace(/\r\n/g, "\n");
-const tavonel = read("../app/tavonel.css");
+const tavonel = readTavonelSheets();
 const demo = read("../components/signed-product-demo.module.css");
 
 /*

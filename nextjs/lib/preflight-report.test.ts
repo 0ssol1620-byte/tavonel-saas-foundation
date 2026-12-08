@@ -16,6 +16,7 @@ import {
   words,
 } from "./preflight-report";
 import { validateIntakeAdmission, type IntakeAdmission } from "./intake-admission";
+import { readTavonelSheets } from "./tavonel-sheets";
 
 const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
@@ -284,7 +285,7 @@ describe("the staged-selection block in the workspace", () => {
   });
 
   it("stacks the rows at phone width instead of scrolling the page sideways", () => {
-    const css = read("app/tavonel.css");
+    const css = readTavonelSheets();
     const list = css.slice(css.indexOf(".workspace-preflight-files {"));
     const outer = list.slice(0, list.indexOf(".workspace-preflight-files li"));
     expect(outer).toContain("display: grid");

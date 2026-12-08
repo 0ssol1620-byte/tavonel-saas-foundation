@@ -10,6 +10,7 @@ import {
 import { BILLING_OFFERS, type BillingOfferCode } from "./billing-catalog";
 import { billingProductDecision, type ProductAccessLevel } from "./billing-product-access";
 import type { FoundationBillingAccount } from "./billing-store";
+import { readTavonelSheets } from "./tavonel-sheets";
 
 /*
   Gap #14 of the 2026-09-22 competitor visual audit: three states, and a tick for exactly one.
@@ -154,7 +155,7 @@ describe("the /pricing comparison matrix has three states, not a column of ticks
 
 describe("the matrix keeps its horizontal-scroll frame at 360px", () => {
   const client = readFileSync(resolve(root, "components/pricing-page-client.tsx"), "utf8");
-  const css = readFileSync(resolve(root, "app/tavonel.css"), "utf8");
+  const css = readTavonelSheets(root);
 
   it("wraps both /pricing tables rather than making the tables scroll", () => {
     // `display: block` on a table to give it a scrollbar takes its row and column semantics

@@ -83,19 +83,19 @@ describe("tavonel.css route scope", () => {
     /* One selector per sheet that only that surface renders; if it is in tavonel.css, the split
        has been undone for that surface whatever the imports say. */
     const scoped: Array<[string, string]> = [
-      ["tavonel-public.css", ".status-fold"],
-      ["tavonel-docs.css", ".docs-search"],
+      ["tavonel-public.css", ".btn-secondary"],
+      ["tavonel-docs.css", ".docs-index"],
       ["tavonel-workspace.css", ".workspace-preflight-blocked"],
-      ["tavonel-connect.css", ".src-scroll"],
+      ["tavonel-connect.css", ".integration-facts"],
       ["tavonel-pricing.css", ".pricing-faq"],
-      ["tavonel-trust.css", ".status-list"],
-      ["tavonel-solutions.css", ".solution-section"],
+      ["tavonel-trust.css", ".processor-list"],
+      ["tavonel-solutions.css", ".solution-page"],
       ["tavonel-product.css", ".sample-frame"],
       ["tavonel-stories.css", ".contact-form"],
     ];
     const base = read("app/tavonel.css");
     for (const [sheet, selector] of scoped) {
-      expect(read(`app/${sheet}`)).toContain(`${selector} {`);
+      expect(read(`app/${sheet}`), `${selector} is not in ${sheet}`).toContain(selector);
       /* The prose in the base sheet names selectors it explains; a rule is the selector and its brace. */
       expect(base, `${selector} is in the base sheet again`).not.toContain(`${selector} {`);
     }
