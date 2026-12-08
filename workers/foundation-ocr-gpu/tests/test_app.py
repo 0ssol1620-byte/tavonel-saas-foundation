@@ -80,6 +80,25 @@ def test_health_reports_ok_port_and_no_ssh(client: TestClient) -> None:
     assert "22" not in response.text
 
 
+@pytest.mark.parametrize("enabled", [False, True])
+def test_health_reports_the_row_major_switch_variable_and_does_not_reread_the_environment(
+    monkeypatch: pytest.MonkeyPatch, client: TestClient, enabled: bool
+) -> None:
+    # N1 of the independent review: an operator must see which replica runs with the switch. The import-time
+    # parsing (only the exact string "true" is on) is pinned in test_gpu_ocr_v3_contract.py; /health must report
+    # that same variable, so a changed environment after import must not change the answer.
+    worker = importlib.import_module("app")
+    monkeypatch.setattr(worker, "OCR_ROW_MAJOR_ORDER_ENABLED", enabled)
+    monkeypatch.setenv("TAVONEL_OCR_ROW_MAJOR_ORDER_ENABLED", "false" if enabled else "true")
+    body = client.get("/health").json()
+    assert body["rowMajorOrder"] is enabled
+
+
+def test_health_row_major_is_false_when_the_switch_is_not_set(client: TestClient) -> None:
+    assert os.environ.get("TAVONEL_OCR_ROW_MAJOR_ORDER_ENABLED") is None
+    assert client.get("/health").json()["rowMajorOrder"] is False
+
+
 def install_fake_rapidocr(
     monkeypatch: pytest.MonkeyPatch,
     read: dict[str, list[tuple[str, float]]] | None = None,

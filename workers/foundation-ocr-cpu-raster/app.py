@@ -874,6 +874,8 @@ def healthz() -> JSONResponse:
             "engineRelease": OCR_ENGINE_RELEASE,
             "modelSha256": OCR_MODEL_SHA256,
             "adaptiveKorean": True,
+            # The value the same-row sort used at import time, so an operator can tell which replica runs with it.
+            "rowMajorOrder": OCR_ROW_MAJOR_ORDER_ENABLED,
             "executionProvider": CPU_PROVIDER if passed else None,
             "cpuSessionsSelected": passed,
             "ready": passed,

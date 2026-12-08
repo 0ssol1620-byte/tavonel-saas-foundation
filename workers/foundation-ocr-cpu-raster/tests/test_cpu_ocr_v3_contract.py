@@ -1,6 +1,7 @@
 """Fictional recognition rows only: no PDF render, model, GPU, service or external call."""
 import importlib.util
 import itertools
+import json
 import os
 import pathlib
 import random
@@ -172,6 +173,26 @@ class RowMajorOrder(unittest.TestCase):
         for value in ("", "True", "TRUE", "1", "yes", "true "):
             self.assertFalse(self.load(value).OCR_ROW_MAJOR_ORDER_ENABLED, repr(value))
         self.assertTrue(self.load("true").OCR_ROW_MAJOR_ORDER_ENABLED)
+
+    def test_health_reports_the_import_time_switch_value_and_only_exactly_true_is_true(self):
+        # N1 of the independent review: an operator must be able to tell which replica runs with the switch.
+        def reported(env_value):
+            mod = self.load(env_value)
+            body = json.loads(mod.healthz().body)
+            self.assertIs(body["rowMajorOrder"], mod.OCR_ROW_MAJOR_ORDER_ENABLED)  # the shared variable, not a second read
+            return body["rowMajorOrder"]
+
+        self.assertIs(reported(None), False)
+        self.assertIs(reported("true"), True)
+        for value in ("TRUE", "True", "1", " true", "true ", "yes", ""):
+            self.assertIs(reported(value), False, repr(value))
+        # The value is read once: changing the environment after import does not change what /health says.
+        mod = self.load("true")
+        with patch.dict(os.environ, {"TAVONEL_OCR_ROW_MAJOR_ORDER_ENABLED": "false"}):
+            self.assertIs(json.loads(mod.healthz().body)["rowMajorOrder"], True)
+        mod = self.load()
+        with patch.dict(os.environ, {"TAVONEL_OCR_ROW_MAJOR_ORDER_ENABLED": "true"}):
+            self.assertIs(json.loads(mod.healthz().body)["rowMajorOrder"], False)
 
     def test_switch_on_from_the_environment_reads_each_row_left_to_right(self):
         # Failing path on origin/main: the environment variable did not exist, so every row came out right to left.
