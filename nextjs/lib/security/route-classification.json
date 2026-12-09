@@ -627,6 +627,14 @@
       "credential": "bearer:supabase-jwt",
       "note": "preflight_compile: cuts and stores a plan for the session's own workspace; dispatches nothing. Behind TAVONEL_WORKFLOW_PLAN_ROUTES_ENABLED (exactly \"true\"), off by default; a signed-in person's session only. The documents' scope is checked with memberSourcesRefusal before a plan exists."
     },
+    "app/api/v1/compile-plans/[digest]/route.ts": {
+      "type": "A-bearer",
+      "methods": [
+        "GET"
+      ],
+      "credential": "bearer:supabase-jwt",
+      "note": "Reads one plan of the session's own workspace for the approval screen: digest, collection, document count, cost interval, budget cap, expiry and state, never a document list. The plan's documents are checked in the person's scope (memberSourcesRefusal) before anything is shown. Behind TAVONEL_WORKFLOW_PLAN_ROUTES_ENABLED (exactly \"true\"), off by default."
+    },
     "app/api/v1/compile-plans/[digest]/approve/route.ts": {
       "type": "A-bearer",
       "methods": [
@@ -646,10 +654,11 @@
     "app/api/v1/ontology/questions/route.ts": {
       "type": "A-bearer",
       "methods": [
+        "GET",
         "POST"
       ],
       "credential": "bearer:supabase-jwt",
-      "note": "Records an ontology question asked by the signed-in person; the asker and time come from the session, never the body. Behind TAVONEL_ONTOLOGY_QUESTION_RECORDING_ENABLED (exactly \"true\")."
+      "note": "GET lists the questions one collection holds (newest first, `state` and `basisDigest` narrowing, at most 100); POST records an ontology question asked by the signed-in person with the asker and time from the session, never the body. Behind TAVONEL_ONTOLOGY_QUESTION_RECORDING_ENABLED (exactly \"true\")."
     },
     "app/api/v1/ontology/questions/[id]/answers/route.ts": {
       "type": "A-bearer",
@@ -1058,6 +1067,7 @@
       "app/api/v1/collections/route.ts": "world-gate: a member's page keeps only Worlds whose every source is in scope (memberCollectionScopeRefusal); the cursor is always a returned id",
       "app/api/v1/documents/route.ts": "delegates:../../documents/route",
       "app/api/v1/compile-plans/route.ts": "sources-gate: the documents the plan covers (memberSourcesRefusal)",
+      "app/api/v1/compile-plans/[digest]/route.ts": "sources-gate: the plan's documents before its scope, cost or expiry is shown (memberSourcesRefusal)",
       "app/api/v1/compile-plans/[digest]/approve/route.ts": "sources-gate: the plan's documents before the approval moves the row (memberSourcesRefusal)",
       "app/api/v1/compile-plans/[digest]/compile/route.ts": "sources-gate: the plan's documents re-checked at the queue (memberSourcesRefusal)",
       "app/api/v1/ontology/questions/route.ts": "world-gate: the collection the question is about (memberCollectionScopeRefusal)",

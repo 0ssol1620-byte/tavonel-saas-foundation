@@ -159,17 +159,59 @@ test.describe("World lens", () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test("the ontology question card is a disabled code preview that fits the viewport", async ({ page }) => {
+  test("the ontology question card says recording is off and stays inert when the route answers 404", async ({ page }) => {
     await serveWorld(page, { current: SMALL });
     await page.goto(WORLD_URL);
     await page.getByRole("tab", { name: "Ontology", exact: true }).click();
     const card = page.getByTestId("ontology-question-card");
     await expect(card).toBeVisible();
-    // W36-11: routes record questions and answers, so the card says Code; its controls still call nothing.
+    // W36-11: the card reads /api/v1/ontology/questions, which is 404 while its flag is off -- the state a
+    // install without TAVONEL_ONTOLOGY_QUESTION_RECORDING_ENABLED is in. It says so instead of asking.
     await expect(card).toContainText("Code");
+    await expect(card.getByTestId("ontology-question-off")).toContainText("Question recording is not switched on");
     await expect(card.getByRole("button", { name: "Accept" })).toBeDisabled();
     await expect(card.getByRole("button", { name: "Defer" })).toBeDisabled();
     expect(await bodyOverflow(page)).toBeLessThanOrEqual(0);
+  });
+
+  test("an open question is listed and the person's answer is posted with their session", async ({ page }) => {
+    await serveWorld(page, { current: SMALL });
+    const questionId = "9b9b9b9b-9b9b-4b9b-8b9b-9b9b9b9b9b9b";
+    const posted: Array<{ path: string; body: Record<string, unknown> }> = [];
+    await page.route("**/api/v1/ontology/questions**", async (route) => {
+      const request = route.request();
+      const path = new URL(request.url()).pathname;
+      if (request.method() === "POST") {
+        posted.push({ path, body: (request.postDataJSON() ?? {}) as Record<string, unknown> });
+        return path.endsWith("/answers")
+          ? route.fulfill({ status: 201, json: { ok: true, id: "aaaa", question_id: questionId, state: "unknown", recorded_at: "2026-12-09T09:05:00.000Z", defer_until: null } })
+          : route.fulfill({ status: 201, json: { ok: true, id: questionId, state: "open", asked_by: "person", asked_at: "2026-12-09T09:04:00.000Z" } });
+      }
+      return route.fulfill({ json: { ok: true, questions: [{
+        id: questionId, collection_id: LENS_COLLECTION_ID, basis_digest: LENS_CURRENT_MANIFEST,
+        question: "Is a Supplier the same class as a Vendor?", asked_by: "agent",
+        asked_at: "2026-12-09T09:04:00.000Z", evidence_ids: [], state: "open",
+      }] } });
+    });
+    await page.goto(WORLD_URL);
+    await page.getByRole("tab", { name: "Ontology", exact: true }).click();
+    const card = page.getByTestId("ontology-question-card");
+    await expect(card.getByTestId("ontology-question-row")).toHaveCount(1);
+    await expect(card).toContainText("Is a Supplier the same class as a Vendor?");
+    await expect(card).toContainText("Asked by your AI");
+
+    await card.getByRole("button", { name: "Unknown", exact: true }).click();
+    await expect.poll(() => posted.length).toBe(1);
+    expect(posted[0]!.path).toBe(`/api/v1/ontology/questions/${questionId}/answers`);
+    expect(posted[0]!.body).toEqual({ state: "unknown" });
+    await expect(card.getByText("Answer recorded.")).toBeVisible();
+
+    // And the person's own question goes to the collection and basis the World is showing.
+    await card.getByLabel("Ask about this World's ontology").fill("Should a Vendor be a subclass of Organization?");
+    await card.getByRole("button", { name: "Ask", exact: true }).click();
+    await expect.poll(() => posted.length).toBe(2);
+    expect(posted[1]!.path).toBe("/api/v1/ontology/questions");
+    expect(posted[1]!.body).toEqual({ collectionId: LENS_COLLECTION_ID, basisDigest: LENS_CURRENT_MANIFEST, question: "Should a Vendor be a subclass of Organization?" });
   });
 
   test("a reload keeps the lens and the selected object", async ({ page }) => {

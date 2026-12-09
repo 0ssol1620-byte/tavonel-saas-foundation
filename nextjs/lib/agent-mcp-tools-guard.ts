@@ -28,6 +28,8 @@ export const AGENT_ADDED_TOOL_LIMITS: Readonly<Record<string, number>> = Object.
   get_job: 30, request_activation: 10,
   // W36-11: a plan is cut and approved far less often than a job is polled; the request is the rarer of the two.
   preflight_compile: 10, request_compile: 5,
+  // W36-11: a question is a deliberate act on the person's screen; reading them back is an ordinary read.
+  ask_ontology_question: 10, list_ontology_questions: 60,
 });
 
 const OUTCOME_OF_CODE: Readonly<Record<string, RemoteMcpAuditOutcome>> = {

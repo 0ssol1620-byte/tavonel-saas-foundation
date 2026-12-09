@@ -43,8 +43,9 @@ export function reviewActivationRows(input: { closed: boolean; candidateActive: 
 }
 
 /**
- * A server route records a question and its answer (app/api/v1/ontology/questions). It is dark until
- * TAVONEL_ONTOLOGY_QUESTION_RECORDING_ENABLED is exactly "true", and this card still calls nothing: the
- * preview's controls stay disabled until the screen posts to it.
+ * A server route records a question and its answer (app/api/v1/ontology/questions and its /[id]/answers
+ * sibling), and the card reads the open ones back. It is dark until
+ * TAVONEL_ONTOLOGY_QUESTION_RECORDING_ENABLED is exactly "true": off, the card says so and stays inert, which is
+ * the state the static render shows and world-gaps.test.ts holds.
  */
-export const ONTOLOGY_QUESTION_CONTRACT = { available: true, reason: "Questions and answers are recorded by a server route that is off until its flag is set. This preview still does not call it." } as const;
+export const ONTOLOGY_QUESTION_CONTRACT = { available: true, reason: "Questions and answers are recorded by two server routes that are off until TAVONEL_ONTOLOGY_QUESTION_RECORDING_ENABLED is set. While they are off, this card records nothing and says so." } as const;

@@ -12,9 +12,12 @@ import {
 import { bindCompilePlanJob, insertCompilePlan, readCompilePlan } from "./v36/compile-plan-store";
 import { readPlanApprovalSecret, verifyPlanApproval } from "./v36/compile-plan-receipt";
 import { estimateRoutes, readPolicyEpoch, readRouteCard, scopeHandleFor, scopeSnapshotId } from "./v36/compile-routes";
+import { createOntologyQuestion, ONTOLOGY_QUESTION_STATES, type OntologyQuestionState } from "./v36/ontology-question";
+import { insertOntologyQuestion, listOntologyQuestions, ONTOLOGY_LIST_MAX } from "./v36/ontology-question-store";
+import { ontologyRecordingEnabled } from "./v36/ontology-recording-flag";
 import { planRoutesEnabled } from "./v36/plan-routes-flag";
 import {
-  JOB_ID, NOT_FOUND, READ, READ_FAILED, UNAVAILABLE, UUID, access, deciding, exact, object, refuse, text,
+  JOB_ID, NOT_FOUND, READ, READ_FAILED, RECORD, UNAVAILABLE, UUID, access, deciding, exact, object, refuse, text,
   type AgentTool, type AgentToolContext, type AgentToolResult,
 } from "./agent-mcp-tools";
 import { guarded } from "./agent-mcp-tools-guard";
@@ -372,7 +375,153 @@ const REQUEST_COMPILE: AgentTool = {
   handler: guarded("request_compile", planSurfaceEnabled, requestCompile),
 };
 
-export const WORKFLOW_V36_AGENT_TOOLS: readonly AgentTool[] = [GET_JOB, REQUEST_ACTIVATION, PREFLIGHT_COMPILE, REQUEST_COMPILE];
+// ---- ask_ontology_question and list_ontology_questions -----------------------------------------------------
+
+/*
+  W36-11 — the agent's half of the ontology question loop.
+
+  The contract (lib/v36/ontology-question.ts) has always allowed two askers: a person in their own session and an
+  agent through one of the person's grants. Only the person's routes existed, so an agent reading a World could see
+  a gap -- two labels it cannot tell apart -- and had no way to ask about it, and nothing to read an answer back from.
+
+    ask_ontology_question   records the agent's question against a basis digest, through the grant it was asked
+                            through (askedByRef is the grant, never a user id). It answers no question and decides
+                            nothing; the person answers in the app.
+    list_ontology_questions the questions one collection holds, newest first, so an agent can read the answer the
+                            person recorded instead of asking the same question again.
+
+  Both need this surface's flag AND TAVONEL_ONTOLOGY_QUESTION_RECORDING_ENABLED: the rows live in the table the
+  recording routes write, and an agent's question is useless where the person has no screen to answer it on.
+*/
+
+const ONTOLOGY_GRANT = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
+const ONTOLOGY_EVIDENCE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/;
+const MAX_QUESTION = 500;
+const MAX_EVIDENCE = 20;
+
+const ontologySurfaceEnabled = (): boolean => agentWorkflowV36ToolsEnabled() && ontologyRecordingEnabled();
+
+/** Where the person answers: the World lens that carries the ontology question card. */
+function ontologyLink(collectionId: string): string {
+  return `/workspace/world?collection=${encodeURIComponent(collectionId)}`;
+}
+
+const ASK_ONTOLOGY_SCHEMA = object({
+  collectionId: { type: "string", pattern: COLLECTION_ID_PATTERN.source },
+  basisDigest: { type: "string", pattern: PLAN_DIGEST.source },
+  question: { type: "string", minLength: 1, maxLength: MAX_QUESTION },
+  evidenceIds: { type: "array", maxItems: MAX_EVIDENCE, uniqueItems: true, items: { type: "string", pattern: ONTOLOGY_EVIDENCE_ID.source } },
+}, ["collectionId", "basisDigest", "question"]);
+
+async function askOntologyQuestion({ principal }: AgentToolContext, args: unknown): Promise<AgentToolResult> {
+  const input = exact(args, ["collectionId", "basisDigest", "question"], ["evidenceIds"]);
+  if (!input) return refuse("INPUT_INVALID");
+  const { collectionId, basisDigest, question } = input;
+  if (!text(collectionId, COLLECTION_ID_PATTERN) || !text(basisDigest, PLAN_DIGEST)) return refuse("INPUT_INVALID");
+  if (typeof question !== "string" || question.trim().length < 1 || question.length > MAX_QUESTION) return refuse("INPUT_INVALID");
+  // An agent's question is attributed to the grant it asked through; a grant this call cannot name is not a question.
+  if (!text(principal.grantId, ONTOLOGY_GRANT)) return refuse("INPUT_INVALID");
+  const evidence = input.evidenceIds ?? [];
+  if (!Array.isArray(evidence) || evidence.length > MAX_EVIDENCE) return refuse("INPUT_INVALID");
+  if (!evidence.every((id) => text(id, ONTOLOGY_EVIDENCE_ID))) return refuse("INPUT_INVALID");
+
+  const scopeRefusal = await memberCollectionScopeRefusal(principal, collectionId);
+  if (scopeRefusal) return scopeRefusal.code === SCOPE_DENIED.code ? NOT_FOUND : UNAVAILABLE;
+
+  const built = createOntologyQuestion({
+    collectionId,
+    basisDigest,
+    question,
+    askedBy: "agent",
+    askedByRef: principal.grantId,
+    askedAt: new Date().toISOString(),
+    evidenceIds: evidence as string[],
+  });
+  if (!built.ok) return refuse("INPUT_INVALID");
+
+  const stored = await insertOntologyQuestion({ workspaceKey: principal.workspaceKey, question: built.question });
+  if (!stored.ok) return UNAVAILABLE;
+  return {
+    ok: true,
+    output: {
+      questionId: stored.value.id,
+      collectionId,
+      basisDigest,
+      askedBy: "agent",
+      state: stored.value.state,
+      // A question is a request for the person's answer, never an inferred one: nothing here answers it.
+      requiresPerson: true,
+      where: ontologyLink(collectionId),
+    },
+  };
+}
+
+const LIST_ONTOLOGY_SCHEMA = object({
+  collectionId: { type: "string", pattern: COLLECTION_ID_PATTERN.source },
+  state: { type: "string", enum: [...ONTOLOGY_QUESTION_STATES] },
+  limit: { type: "integer", minimum: 1, maximum: ONTOLOGY_LIST_MAX },
+}, ["collectionId"]);
+
+async function listOntologyQuestionsTool({ principal }: AgentToolContext, args: unknown): Promise<AgentToolResult> {
+  const input = exact(args, ["collectionId"], ["state", "limit"]);
+  if (!input) return refuse("INPUT_INVALID");
+  const { collectionId, state, limit } = input;
+  if (!text(collectionId, COLLECTION_ID_PATTERN)) return refuse("INPUT_INVALID");
+  if (state !== undefined && (typeof state !== "string" || !(ONTOLOGY_QUESTION_STATES as readonly string[]).includes(state))) return refuse("INPUT_INVALID");
+  if (limit !== undefined && (!Number.isSafeInteger(limit) || (limit as number) < 1 || (limit as number) > ONTOLOGY_LIST_MAX)) return refuse("INPUT_INVALID");
+
+  const scopeRefusal = await memberCollectionScopeRefusal(principal, collectionId);
+  if (scopeRefusal) return scopeRefusal.code === SCOPE_DENIED.code ? NOT_FOUND : UNAVAILABLE;
+
+  const listed = await listOntologyQuestions({
+    workspaceKey: principal.workspaceKey,
+    collectionId,
+    ...(state === undefined ? {} : { state: state as OntologyQuestionState }),
+    ...(limit === undefined ? {} : { limit: limit as number }),
+  });
+  if (!listed.ok) return UNAVAILABLE;
+  return {
+    ok: true,
+    output: {
+      collectionId,
+      questions: listed.value.map((stored) => ({
+        id: stored.id,
+        question: stored.question.question,
+        basisDigest: stored.question.basisDigest,
+        askedBy: stored.question.askedBy,
+        askedAt: stored.question.askedAt,
+        evidenceIds: [...stored.question.evidenceIds],
+        state: stored.state,
+      })),
+    },
+  };
+}
+
+const ASK_ONTOLOGY_QUESTION: AgentTool = {
+  name: "ask_ontology_question",
+  mode: "read",
+  // Recording a question puts what the person is asked on their screen; it starts nothing and spends nothing, and
+  // two identical asks are two questions, so it carries the record shape rather than the propose one.
+  scope: "agent:propose",
+  annotations: RECORD,
+  description: "Ask the person one question about this World's ontology, against a basis digest. It records the question and answers nothing: the person answers it in the TAVONEL app.",
+  inputSchema: ASK_ONTOLOGY_SCHEMA,
+  handler: guarded("ask_ontology_question", ontologySurfaceEnabled, askOntologyQuestion),
+};
+
+const LIST_ONTOLOGY_QUESTIONS: AgentTool = {
+  name: "list_ontology_questions",
+  mode: "read",
+  scope: "agent:read",
+  annotations: READ,
+  description: "The ontology questions one collection holds, newest first, with the person's state and answer, so a question is not asked twice.",
+  inputSchema: LIST_ONTOLOGY_SCHEMA,
+  handler: guarded("list_ontology_questions", ontologySurfaceEnabled, listOntologyQuestionsTool),
+};
+
+export const WORKFLOW_V36_AGENT_TOOLS: readonly AgentTool[] = [
+  GET_JOB, REQUEST_ACTIVATION, PREFLIGHT_COMPILE, REQUEST_COMPILE, ASK_ONTOLOGY_QUESTION, LIST_ONTOLOGY_QUESTIONS,
+];
 
 /** The W36-11 workflow tools this workspace has right now: none unless this surface's own flag holds. */
 export const workflowV36AgentToolsFor = (workspaceKey: string, env: Readonly<Record<string, string | undefined>> = process.env): readonly AgentTool[] =>
