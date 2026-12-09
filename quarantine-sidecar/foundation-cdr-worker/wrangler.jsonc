@@ -45,6 +45,12 @@
     // endpoint, from an image built at or after 09499fd1. With the flag off a range answers 501
     // (transport, 0 credits); an older image answers the whole document, which is refused as an
     // invalid range answer (semantic, 2 credits). Check one signed range request before deploying.
+    // The stage the processor admits: "1b" is 25 MiB / 80 pages (shared/intakeCeiling.ts,
+    // docs/runbooks/CEILING_STAGE_1B_MEASUREMENT.md). It was deployed as an upload-time var first and
+    // pinned here so that a later deploy cannot quietly put the worker back at stage 0's 5 MiB while
+    // intake admits 25 MiB -- the accepted-then-dropped failure the ceiling exists to remove. The
+    // R2 bucket, the queues and every secret are unchanged by the stage.
+    "TAVONEL_INTAKE_CEILING_STAGE": "1b",
     "FOUNDATION_OCR_PAGE_RANGE_SIZE": "8"
   },
   "queues": {
