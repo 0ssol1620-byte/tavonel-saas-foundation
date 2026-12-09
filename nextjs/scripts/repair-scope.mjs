@@ -3787,6 +3787,14 @@ export const AFFECTED_GROUPS = Object.freeze([
       'lib/v36/compile-plan-store.test.ts', 'lib/v36/compile-plan-route.test.ts', 'lib/v36/compile-plan-approve-route.test.ts',
       'lib/v36/compile-plan-compile-route.test.ts', 'lib/v36/ontology-question-route.test.ts', 'lib/v36/ontology-answer-route.test.ts',
       'lib/agent-mcp-tools-workflow-v36.test.ts'] }),
+  // W36-12 approval screen (PR #307): the one screen that reads a plan back before a person approves it, and the browser spec that
+  // drives it. The route it calls (app/api/v1/compile-plans/[digest]/route.ts) is owned by w36-11-workflow-server, the page under
+  // app/workspace by workspace-lifecycle, and the ontology card by v36-ui on the same change; this owner adds only the three paths
+  // none of them matches, plus the two suites that hold the screen's own reads. Product UI, so never nativeReuse.
+  affectedGroup('w36-12-approval-ui',
+    /^nextjs\/(?:components\/compile-plan-approval(?:\.module\.css|\.tsx)|e2e\/compile-plan-approval\.spec\.ts)$/,
+    { unitFiles: ['lib/v36/compile-plan-read-route.test.ts', 'lib/v36/compile-plan-approve-route.test.ts'],
+      browserFiles: ['e2e/compile-plan-approval.spec.ts'] }),
   // Grounded Ask: exactly eight paths. Overlaps acl on ask-route-limits.test.ts and workspace-lifecycle on app/workspace/page.tsx;
   // both keep their own selections. Product Ask behavior, so never nativeReuse: any match requires the fresh native run.
   affectedGroup('grounded-ask', /^nextjs\/(?:app\/workspace\/page\.tsx|lib\/(?:grounded-ask(?:-packet)?\.test|grounded-ask|workspace-ask-copy(?:\.test)?|context-packet\.test|ask-route-limits\.test)\.ts)$/,
