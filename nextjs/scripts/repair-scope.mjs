@@ -3795,9 +3795,9 @@ export const AFFECTED_GROUPS = Object.freeze([
   // Guided Proof Journey (2026-12-09, the 3-minute no-account path in §8-7): exactly the rail's
   // component, its stylesheet, the copy and recorded-exchange module, and the two suites written
   // with them. Ordinary public UI, so never nativeReuse. The rail adds no act of its own -- each
-  // step calls the opener the stage already had -- so its browser evidence is e2e/explore.spec.ts,
-  // which explore-answer and paper-product-route-css already select; this owner takes no browser
-  // row and no reviewed project width.
+  // step calls the opener the stage already had -- so its browser evidence is `e2e/explore.spec.ts`,
+  // which the two Explore owners above already select; this owner takes no browser row and no
+  // reviewed project width.
   affectedGroup('explore-proof-journey', /^nextjs\/(?:components\/explore\/proof-journey(?:\.module\.css|\.test\.tsx|\.tsx)|lib\/explore-proof-journey(?:\.test)?\.ts)$/,
     { unitFiles: ['lib/explore-proof-journey.test.ts', 'components/explore/proof-journey.test.tsx'] }),
   // File intake (founder ask 2026-10-27): the shared drop reader and the first-screen upload entries' end-to-end spec.

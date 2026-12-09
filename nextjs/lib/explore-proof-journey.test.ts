@@ -33,10 +33,11 @@ describe("the four steps a visitor is given", () => {
     expect(EXPLORE_PROOF_STEPS.map((step) => step.ordinal)).toEqual(["01", "02", "03", "04"]);
   });
 
-  it("adds up to the three minutes the label promises, and says 'about' because it is a target", () => {
+  it("adds up to the three minutes the eyebrow promises, and says 'about' because it is a target", () => {
     const seconds = EXPLORE_PROOF_STEPS.reduce((total, step) => total + step.seconds, 0);
     expect(seconds).toBe(180);
-    expect(EXPLORE_PROOF_COPY.progress(0, 4)).toBe("0 of 4 walked · about three minutes");
+    expect(EXPLORE_PROOF_COPY.eyebrow).toContain("THREE-MINUTE");
+    expect(EXPLORE_PROOF_COPY.progress(0, 4)).toBe("0 of 4 walked");
   });
 
   it("gives every step an action and a body long enough to say what it opens", () => {

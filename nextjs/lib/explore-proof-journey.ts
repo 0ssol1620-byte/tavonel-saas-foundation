@@ -43,10 +43,10 @@ export type ExploreProofStep = {
 /*
   The four steps, in the order §8-7 gives them: evidence, relations, change, MCP consumption.
 
-  The seconds are a UX target, not a measurement, and the copy says "about three minutes" rather
-  than "three minutes" for that reason. Each body states what the reader will be able to check
-  afterwards -- a page region, a relation, an object-level difference, a protocol reply -- because
-  a tour that promises a feeling instead of an artefact is the shape of the thing this page is
+  The seconds are a UX target, not a measurement -- the eyebrow says "THE THREE-MINUTE PROOF" and
+  the progress line counts steps, not minutes -- and each body states what the reader will be able
+  to check afterwards: a page region, a relation, an object-level difference, a protocol reply.
+  A tour that promises a feeling instead of an artefact is the shape of the thing this page is
   trying not to be.
 */
 export const EXPLORE_PROOF_STEPS: readonly ExploreProofStep[] = Object.freeze([
@@ -96,7 +96,7 @@ export const EXPLORE_PROOF_COPY = {
     "One prepared answer, followed all the way: to the page region it was read from, to the objects it became, to what four later filings changed, and to the reply a connected client receives.",
   progressLabel: "Journey progress",
   /** `walked` is a count of distinct steps visited in this page session. */
-  progress: (walked: number, total: number) => `${walked} of ${total} walked · about three minutes`,
+  progress: (walked: number, total: number) => `${walked} of ${total} walked`,
   walkedMark: "WALKED",
   explainSummary: "What each step shows",
   opens: "Opens",

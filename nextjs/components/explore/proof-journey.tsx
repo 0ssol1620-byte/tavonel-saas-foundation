@@ -90,7 +90,6 @@ export default function ProofJourney({
           <span className={styles.progressLabel}>{EXPLORE_PROOF_COPY.progressLabel}</span>{" "}
           {EXPLORE_PROOF_COPY.progress(walked.length, EXPLORE_PROOF_STEPS.length)}
         </p>
-        <p className={styles.lede}>{EXPLORE_PROOF_COPY.lede}</p>
       </header>
 
       <ol className={styles.steps}>
@@ -122,6 +121,7 @@ export default function ProofJourney({
 
       <details className={styles.explain}>
         <summary>{EXPLORE_PROOF_COPY.explainSummary}</summary>
+        <p className={styles.lede}>{EXPLORE_PROOF_COPY.lede}</p>
         <dl>
           {EXPLORE_PROOF_STEPS.map((step) => {
             const label = opens(step);

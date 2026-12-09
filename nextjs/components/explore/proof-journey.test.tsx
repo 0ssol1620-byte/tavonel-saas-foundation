@@ -41,7 +41,7 @@ describe("the proof journey's first paint", () => {
     expect(markup).toContain("THE THREE-MINUTE PROOF");
     expect(markup).toContain("Four steps, no account.");
     expect(markup).toContain("Journey progress");
-    expect(markup).toContain("0 of 4 walked · about three minutes");
+    expect(markup).toContain("0 of 4 walked");
   });
 
   it("is an ordered list of the four steps, in order", () => {
