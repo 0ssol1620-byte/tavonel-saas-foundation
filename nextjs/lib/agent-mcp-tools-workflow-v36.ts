@@ -17,7 +17,7 @@ import { insertOntologyQuestion, listOntologyQuestions, ONTOLOGY_LIST_MAX } from
 import { ontologyRecordingEnabled } from "./v36/ontology-recording-flag";
 import { planRoutesEnabled } from "./v36/plan-routes-flag";
 import {
-  JOB_ID, NOT_FOUND, READ, READ_FAILED, UNAVAILABLE, UUID, access, deciding, exact, object, refuse, text,
+  JOB_ID, NOT_FOUND, READ, READ_FAILED, RECORD, UNAVAILABLE, UUID, access, deciding, exact, object, refuse, text,
   type AgentTool, type AgentToolContext, type AgentToolResult,
 } from "./agent-mcp-tools";
 import { guarded } from "./agent-mcp-tools-guard";
@@ -500,9 +500,10 @@ async function listOntologyQuestionsTool({ principal }: AgentToolContext, args: 
 const ASK_ONTOLOGY_QUESTION: AgentTool = {
   name: "ask_ontology_question",
   mode: "read",
-  // Recording a question puts what the person is asked on their screen; it starts nothing and spends nothing.
+  // Recording a question puts what the person is asked on their screen; it starts nothing and spends nothing, and
+  // two identical asks are two questions, so it carries the record shape rather than the propose one.
   scope: "agent:propose",
-  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  annotations: RECORD,
   description: "Ask the person one question about this World's ontology, against a basis digest. It records the question and answers nothing: the person answers it in the TAVONEL app.",
   inputSchema: ASK_ONTOLOGY_SCHEMA,
   handler: guarded("ask_ontology_question", ontologySurfaceEnabled, askOntologyQuestion),

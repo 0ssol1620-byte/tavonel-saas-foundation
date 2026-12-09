@@ -539,6 +539,13 @@ const labelText: Schema = { type: "string", minLength: 1, maxLength: MAX_LABEL }
 
 export const READ = { readOnlyHint: true, openWorldHint: false } as const;
 const PROPOSE = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
+/*
+  W36-11: a write that is neither a proposal nor repeatable. `ask_ontology_question` records one new question per
+  call -- the same words asked twice are two questions, because a person may have answered the first one in
+  between -- so it cannot carry the propose shape's `idempotentHint: true` without telling a client something
+  false. It starts nothing and spends nothing; it is simply not idempotent.
+*/
+export const RECORD = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false } as const;
 
 export type AgentTool = Readonly<{
   name: string;
@@ -547,7 +554,7 @@ export type AgentTool = Readonly<{
   proposalActionType?: string;
   description: string;
   inputSchema: Schema;
-  annotations: typeof READ | typeof PROPOSE;
+  annotations: typeof READ | typeof PROPOSE | typeof RECORD;
   handler: (context: AgentToolContext, args: unknown) => Promise<AgentToolResult>;
 }>;
 
