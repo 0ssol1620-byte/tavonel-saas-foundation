@@ -10,6 +10,7 @@ import "@/app/product-polish.css";
 import LoginClient, { type LoginAvailability } from "./login-client";
 import { BILLING_OFFERS, planAvailability, readConfiguredBillingOffers, type BillingOfferCode } from "@/lib/billing-catalog";
 import { servedAvailability } from "@/lib/checkout-intent";
+import { emailSignInOffered } from "@/lib/email-sign-in";
 
 /*
   Sign in (the body is `./login-client.tsx`).
@@ -28,5 +29,10 @@ export default function LoginPage() {
   const availability = Object.fromEntries(
     (Object.keys(BILLING_OFFERS) as BillingOfferCode[]).map((code) => [code, servedAvailability(planAvailability(code, configured))]),
   ) as LoginAvailability;
-  return <LoginClient availability={availability} />;
+  /*
+    The second door, read here because it is an operator setting and this page is rendered per
+    request. Off unless somebody has opened it after proving a link reaches a reader who is not on
+    the project's team (`docs/runbooks/EMAIL_SIGN_IN.md`), which is a fact this process cannot see.
+  */
+  return <LoginClient availability={availability} emailSignIn={emailSignInOffered()} />;
 }

@@ -981,6 +981,23 @@
 
   .auth-actions .btn { justify-content: center; }
 
+  /* The second door (docs/runbooks/EMAIL_SIGN_IN.md): a divider, one field, one button. Nothing
+     here is a new pattern -- the card already stacks a primary button, a ghost button and a
+     notice in this column, and the field takes the hairline/ground pair the workspace forms use. */
+  .auth-divider { display: flex; align-items: center; gap: 10px; margin: 2px 0; color: var(--text-lo); font: 600 12px var(--f-sans); letter-spacing: 0.06em; text-transform: uppercase; }
+
+  .auth-divider::before, .auth-divider::after { content: ""; flex: 1; height: 1px; background: var(--hairline); }
+
+  .auth-email, .auth-email-sent { display: flex; flex-direction: column; gap: 8px; }
+
+  .auth-email label { color: var(--text-lo); font: var(--t-1) var(--f-sans); }
+
+  .auth-email input { width: 100%; min-width: 0; min-height: 44px; padding: 11px 12px; border: 1px solid var(--hairline); border-radius: var(--r-inst); background: var(--ground); color: var(--text-hi); font: 14px/1.4 var(--f-sans); }
+
+  .auth-email input:focus-visible { outline: 2px solid var(--verified); outline-offset: 2px; }
+
+  .auth-email input:disabled { opacity: 0.6; }
+
   .auth-facts { list-style: none; margin: 6px 0 0; padding: 14px 0 0; border-top: 1px solid var(--hairline); display: grid; gap: 8px; }
 
   .auth-facts li { font-family: var(--f-sans); font-size: var(--t-1); line-height: 1.65; color: var(--text-lo); }

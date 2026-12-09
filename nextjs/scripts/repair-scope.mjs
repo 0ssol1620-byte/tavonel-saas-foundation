@@ -3889,6 +3889,10 @@ export const AFFECTED_GROUPS = Object.freeze([
   // runs in 1440, 390, 360 and reduced-motion and login-capability only in 1440 of the shared map.
   affectedGroup('recipe-continuation', new RegExp(`^nextjs/(?:${exactPathAlternation(RECIPE_CONTINUATION_AFFECTED_PATHS)})$`),
     { unitFiles: RECIPE_CONTINUATION_AFFECTED_UNIT_FILES, browserFiles: RECIPE_CONTINUATION_AFFECTED_BROWSER_FILES }),
+  // The email door on /login (TAVONEL_EMAIL_SIGN_IN, default off): the switch and the three sentences the form can say, with the
+  // one suite that holds both. Unit-only -- the sign-in capability spec that asserts the control is absent while the switch is
+  // closed belongs to the recipe-continuation owner, which owns the page the control renders on; this owner adds no browser lane.
+  affectedGroup('email-sign-in', /^nextjs\/lib\/email-sign-in(?:\.test)?\.ts$/, { unitFiles: ['lib/email-sign-in.test.ts'] }),
   // Source agent: the six exact paths above select two direct suites only; no browser, database, worker or build lane.
   affectedGroup('source-agent', new RegExp(`^nextjs/(?:${exactPathAlternation(SOURCE_AGENT_AFFECTED_PATHS)})$`),
     { unitFiles: SOURCE_AGENT_AFFECTED_UNIT_FILES }),

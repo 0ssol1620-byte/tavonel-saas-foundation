@@ -50,6 +50,14 @@ test("sign-in presents evaluation only when the customer processing gate is enab
   await expect(evaluation).toContainText("your workspace shows whether it is open. Once it is open, a free evaluation");
   await expect(page.getByText("Start with a free evaluation.")).toHaveCount(0);
   await expect(page.getByText("Customer file processing is not open yet.")).toHaveCount(0);
+  /*
+    The email door (`lib/email-sign-in.ts`) is an operator switch this deployment has not opened, so the
+    control is absent rather than disabled: a field a reader cannot use reads as a broken product on the
+    page that converts. Kept in this test rather than one of its own so the pinned Product QA test count
+    the workflow asserts stays the number the count means -- one page state, one test.
+  */
+  await expect(page.getByLabel("Email address")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Email me a sign-in link" })).toHaveCount(0);
 });
 
 test("a partial v2 contract fails closed instead of enabling sign-in or customer processing", async ({ page }) => {
