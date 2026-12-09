@@ -225,6 +225,7 @@ const ORIGIN_OWNERS: ReadonlyArray<readonly [suffix: string, owner: string]> = [
   ["iamcredentials.googleapis.com", "Google Cloud"],
   ["api.runpod.ai", "RunPod"],
   ["api.runpod.io", "RunPod"],
+  ["api.mistral.ai", "Mistral AI"],
   ["paddle.com", "Paddle"],
   ["api.resend.com", "Resend"],
   ["accounts.google.com", "Google"],

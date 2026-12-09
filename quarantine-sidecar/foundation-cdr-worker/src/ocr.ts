@@ -1,5 +1,6 @@
 import { cdrRequestSignature, hmacSecretIsConfigured, sha256DigestHeader } from "./hmac";
 import { intakeCeilingStage, ocrPageRangeSiblingKey, ocrProgressSiblingKey, ocrSiblingKey } from "./keys";
+import { createMistralOcrTransport, ocrReaderProvider, type MistralOcrEnv } from "./mistral-ocr";
 import { RetryableError } from "./errors";
 import { parseReaderBinding, readerBindingSha256 } from "../../../shared/completedReadReceipt";
 
@@ -115,6 +116,13 @@ export type OcrDispatchEnv = {
    * seconds-per-page figure, and `wrangler.jsonc` says which measurement chose its value.
    */
   FOUNDATION_OCR_PAGE_RANGE_SIZE?: string;
+  /** The reader behind the OCR contract: unset/`reader` is RunPod, `mistral` is Mistral OCR 4. */
+  TAVONEL_OCR_PROVIDER?: MistralOcrEnv["TAVONEL_OCR_PROVIDER"];
+  /** Dashboard-only secret for the Mistral reader; never a var, never logged. */
+  MISTRAL_API_KEY?: MistralOcrEnv["MISTRAL_API_KEY"];
+  MISTRAL_OCR_MODEL?: MistralOcrEnv["MISTRAL_OCR_MODEL"];
+  MISTRAL_OCR_API_BASE?: MistralOcrEnv["MISTRAL_OCR_API_BASE"];
+  MISTRAL_OCR_TIMEOUT_MS?: MistralOcrEnv["MISTRAL_OCR_TIMEOUT_MS"];
   /** D1 intake ceiling stage, "0" (unset), "1" or "1b": selects the OCR result bounds below. */
   TAVONEL_INTAKE_CEILING_STAGE?: string;
 };
@@ -574,16 +582,36 @@ export async function dispatchOcrAfterSanitize(
   newRequestId: () => string = () => crypto.randomUUID(),
   timeoutMs = OCR_REQUEST_TIMEOUT_MS,
 ): Promise<OcrDispatchResult> {
+  const provider = ocrReaderProvider(env);
   const url = (env.FOUNDATION_OCR_URL || "").trim();
-  if (!url) {
-    return { status: "skipped", reason: "FOUNDATION_OCR_URL is unset", computeCredits: 0 };
+  // The prod-bucket refusal holds for every reader: this worker never writes a prod bucket.
+  if ((env.FOUNDATION_R2_BUCKET || "").includes("tavonel-prod")) {
+    return { status: "skipped", reason: "OCR bucket is not a Foundation target", computeCredits: 0 };
   }
-  if (isForbiddenOcrUrl(url) || (env.FOUNDATION_R2_BUCKET || "").includes("tavonel-prod")) {
-    return { status: "skipped", reason: "OCR URL or bucket is not a Foundation target", computeCredits: 0 };
+  if (provider === "mistral") {
+    // The Mistral reader needs a key and no URL; the RunPod URL, RunPod HMAC and completed-read
+    // binding are attributes of the other reader and are neither read nor sent on this path.
+    if (!(env.MISTRAL_API_KEY || "").trim()) {
+      throw new OcrEvidenceRetryableError("TAVONEL_OCR_PROVIDER=mistral requires MISTRAL_API_KEY");
+    }
+    if (env.FOUNDATION_COMPLETED_READ_ENABLED === "true") {
+      throw new OcrEvidenceRetryableError("completed-read reader binding cannot attest a Mistral answer");
+    }
+    if (env.FOUNDATION_OCR_CONFLICT_V3_REQUIRED === "true") {
+      throw new OcrEvidenceRetryableError("v3 recognition conflicts are not produced by the Mistral reader");
+    }
+  } else {
+    if (!url) {
+      return { status: "skipped", reason: "FOUNDATION_OCR_URL is unset", computeCredits: 0 };
+    }
+    if (isForbiddenOcrUrl(url)) {
+      return { status: "skipped", reason: "OCR URL is not a Foundation target", computeCredits: 0 };
+    }
+    if (!looksLikeFoundationOcrUrl(url)) {
+      return { status: "skipped", reason: "OCR URL is not a Foundation target", computeCredits: 0 };
+    }
   }
-  if (!looksLikeFoundationOcrUrl(url)) {
-    return { status: "skipped", reason: "OCR URL is not a Foundation target", computeCredits: 0 };
-  }
+  const transport = provider === "mistral" ? createMistralOcrTransport(env, fetcher) : fetcher;
   const rangeSize = ocrPageRangeSize(env);
   const bounds = ocrBounds(env);
 
@@ -627,9 +655,9 @@ export async function dispatchOcrAfterSanitize(
   if (env.FOUNDATION_COMPLETED_READ_ENABLED === "true" && !binding) {
     throw new OcrEvidenceRetryableError("qualified immutable OCR reader binding is missing");
   }
-  const reader: ReaderPost = { env, url, ocrKey, bytes, inputSha256, binding, fetcher, now, newRequestId, timeoutMs };
+  const reader: ReaderPost = { env, url, ocrKey, bytes, inputSha256, binding, fetcher: transport, now, newRequestId, timeoutMs };
   // The worker learns the page count only from the reader's first answer, never before it asks.
-  ocrLog({ log: "ocr_dispatch", mode: rangeSize === null ? "single" : "ranges", rangeSize, pageCountKnown: false,
+  ocrLog({ log: "ocr_dispatch", provider, mode: rangeSize === null ? "single" : "ranges", rangeSize, pageCountKnown: false,
     readOnly: rangeReadOnly, inputSha256: digestPrefix(inputSha256), bytes: bytes.byteLength });
   if (rangeSize !== null) {
     return dispatchOcrRanges({ ...reader, immutablePdfKey, size: rangeSize, readOnly: rangeReadOnly,
