@@ -658,10 +658,12 @@ const currentOwnerBindings = [
   { group: 'benchmarks-path-mask', paths: ['app/arena/opengraph-image.tsx', 'app/benchmarks/page.tsx', 'app/research/notes/opengraph-image.tsx', 'content/benchmarks/model-arena-20260903.json', 'lib/benchmarks-page.test.ts', 'lib/model-arena-artifact-builder.test.ts', 'lib/model-arena-page-data.test.ts', 'lib/model-arena-page-data.ts', 'scripts/benchmarks/build-model-arena-artifact.mjs'],
     exportedPaths: BENCHMARKS_PATH_MASK_AFFECTED_PATHS, suites: ['lib/benchmark-registry.test.ts', 'lib/benchmarks-page.test.ts', 'lib/brand-copy.test.ts', 'lib/copy-trust-guard.test.ts', 'lib/og-card-frame.test.ts', 'lib/public-copy-purge.test.ts', 'lib/seo-surface.test.ts', 'lib/trust-page-answers.test.ts'], exportedSuites: BENCHMARKS_PATH_MASK_AFFECTED_UNIT_FILES,
     neighbors: ['app/benchmarks/page.ts', 'app/benchmarks/gdp-pdf/page.tsx', 'lib/model-arena-page-data.tsx', 'components/benchmarks/arena-chart.tsx', 'content/benchmarks/model-arena-20260904.json', 'app/research/opengraph-image.tsx', 'lib/public-copy-purge.ts'] },
-  // OCR_PAGES_INCOMPLETE: four exact paths selecting three direct suites, no browser suite.
-  { group: 'ocr-pages-incomplete-code', paths: ['lib/operations-p0.test.ts', 'lib/operations-p0.ts', 'lib/processing-receipts.test.ts', 'lib/processing-receipts.ts'],
+  // OCR_PAGES_INCOMPLETE: five exact paths selecting three direct suites, no browser suite.
+  // e2e/operations-p0.spec.ts joined on 2026-12-09 (WO-CEILING-2): it asserts the live splitPartMaxBytes, so the
+  // ceiling flip moves it with lib/operations-p0.ts. Path only — the Product QA lane runs the spec, not this one.
+  { group: 'ocr-pages-incomplete-code', paths: ['lib/operations-p0.test.ts', 'lib/operations-p0.ts', 'lib/processing-receipts.test.ts', 'lib/processing-receipts.ts', 'e2e/operations-p0.spec.ts'],
     exportedPaths: OCR_PAGES_INCOMPLETE_AFFECTED_PATHS, suites: ['lib/documents-route.test.ts', 'lib/operations-p0.test.ts', 'lib/processing-receipts.test.ts'], exportedSuites: OCR_PAGES_INCOMPLETE_AFFECTED_UNIT_FILES,
-    neighbors: ['lib/operations-p0.tsx', 'lib/processing-receipts-v2.ts', 'app/api/operations/p0/credits/release/route.ts', 'e2e/operations-p0.spec.ts'] },
+    neighbors: ['lib/operations-p0.tsx', 'lib/processing-receipts-v2.ts', 'app/api/operations/p0/credits/release/route.ts', 'e2e/operations-p0-alt.spec.ts'] },
   // PR #151 service truth: nine exact paths selecting six direct suites, no browser suite.
   { group: 'pr151-service-truth', paths: ['app/api/documents/route.ts', 'lib/documents-route.test.ts', 'lib/openapi-handler-contract.test.ts', 'lib/pipeline.test.ts', 'lib/pipeline.ts', 'lib/r2-synthetic-canary.test.ts', 'lib/r2-synthetic-canary.ts', 'lib/workspace-onboarding.test.ts', 'lib/workspace-onboarding.ts'],
     exportedPaths: PR151_SERVICE_TRUTH_AFFECTED_PATHS, suites: ['lib/api-error-codes.test.ts', 'lib/documents-route.test.ts', 'lib/openapi-handler-contract.test.ts', 'lib/pipeline.test.ts', 'lib/r2-synthetic-canary.test.ts', 'lib/workspace-onboarding.test.ts'], exportedSuites: PR151_SERVICE_TRUTH_AFFECTED_UNIT_FILES,
