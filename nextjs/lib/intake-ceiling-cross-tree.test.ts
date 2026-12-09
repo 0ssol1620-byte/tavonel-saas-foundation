@@ -246,8 +246,13 @@ function withSite(site: Site, rewrite: (declaration: string, value: string) => s
 
 describe("hidden copies of the intake ceiling", () => {
   it("parses the same copies intakeCeiling.ts computes its ceiling from", () => {
-    expect(Number.isInteger(WORKER_SOURCE_BYTES) && Number.isInteger(CDR_INPUT_BYTES)).toBe(true);
-    expect(PROCESSING_CEILING.maxSourceBytes).toBe(Math.min(WORKER_SOURCE_BYTES, CDR_INPUT_BYTES));
+    // "1b" is stage 1's bytes with stage 0's pages, and takes stage 1's copies: min(worker, rasterizer)
+    // is computed from the literals that stage reads, not from the stage-0 defaults beside them.
+    const stageOne = INTAKE_CEILING_STAGES[INTAKE_CEILING_STAGE].maxSourceBytes > INTAKE_CEILING_STAGES[0].maxSourceBytes;
+    const workerBytes = declaredInCeiling(stageOne ? "WORKER_STAGE_1_MAX_SOURCE_BYTES" : "WORKER_MAX_SOURCE_BYTES");
+    const cdrBytes = declaredInCeiling(stageOne ? "CDR_STAGE_1_MAX_INPUT_BYTES" : "CDR_MAX_INPUT_BYTES");
+    expect(Number.isInteger(workerBytes) && Number.isInteger(cdrBytes)).toBe(true);
+    expect(PROCESSING_CEILING.maxSourceBytes).toBe(Math.min(workerBytes, cdrBytes));
     expect(PROCESSING_CEILING.maxSourcePages).toBe(declaredInCeiling("CDR_MAX_PAGES"));
   });
 
@@ -318,14 +323,14 @@ describe("hidden copies of the intake ceiling", () => {
   });
 
   /*
-    The stage intake admits ships as 0. §4.D's stage-1 numbers are measurements to be taken, not
-    targets, and the processors must run stage 1 before intake does (RELEASE_ORDER.md, "W2-D").
-    Flipping it is therefore an edit to this assertion, made in the reviewed change that records
-    the measurement.
+    WO-CEILING-2: the stage intake admits is "1b" (25 MiB / 80 pages) from 2026-12-09, the flip
+    this suite's stage-0 assertion used to demand. §4.D's stage-1 numbers are still measurements
+    to be taken, not targets, and the processors run ahead of intake (RELEASE_ORDER.md, "W2-D");
+    this assertion moves only in the reviewed change that records those measurements.
   */
-  it("ship intake at stage 0, with stage 1 at the section 4.D numbers", () => {
-    expect(INTAKE_CEILING_STAGE).toBe(0);
-    expect(PROCESSING_CEILING).toEqual(INTAKE_CEILING_STAGES[0]);
+  it("ship intake at stage 1b, with stage 1 at the section 4.D numbers", () => {
+    expect(INTAKE_CEILING_STAGE).toBe("1b");
+    expect(PROCESSING_CEILING).toEqual(INTAKE_CEILING_STAGES["1b"]);
     expect(INTAKE_CEILING_STAGES).toEqual({
       0: { maxSourceBytes: 5 * MIB, maxSourcePages: 80 },
       1: { maxSourceBytes: 25 * MIB, maxSourcePages: 200 },

@@ -850,7 +850,7 @@ class PlanTests(SyncFixture, unittest.TestCase):
 
     def test_plan_service_byte_ceiling_is_authoritative_and_page_count_stays_unknown(self):
         ceiling=agent.FOUNDATION_MAX_SOURCE_BYTES
-        self.assertEqual(ceiling,5*1024*1024);self.assertEqual(ceiling,5_242_880)
+        self.assertEqual(ceiling,25*1024*1024);self.assertEqual(ceiling,26_214_400)
         self.assertEqual(agent.FOUNDATION_MAX_SOURCE_PAGES,80)
         for name,size in (('exact.pdf',ceiling),('over.pdf',ceiling+1)):
             with (self.root/name).open('wb') as handle: handle.truncate(size)
@@ -870,10 +870,10 @@ class PlanTests(SyncFixture, unittest.TestCase):
         self.assertTrue(plan['scanComplete'])
         self.assertFalse(plan['pageCountInspected']);self.assertFalse(plan['serviceAdmissionDetermined'])
         service=plan['policy']['serviceCeiling']
-        self.assertEqual((service['maxSourceBytes'],service['maxSourcePages']),(5_242_880,80))
+        self.assertEqual((service['maxSourceBytes'],service['maxSourcePages']),(26_214_400,80))
         self.assertEqual(service['pageCeilingCheck'],'disclosed_not_enforced_at_intake')
-        self.assertEqual(service['authorityCommit'],'5347af4d5f76ba971927105b0a3d5cf20e13224e')
-        self.assertEqual(service['authorityBlob'],'48d5a5ba040138011c69ce11df415035d8fc1e02')
+        self.assertEqual(service['authorityCommit'],'63df5e7')
+        self.assertEqual(service['authorityBlob'],'3f2b6e6435bf7c38c5b007af7a2cfff189ef8033')
         # Scan budgets are not service admission, and the invented 100 MiB per-file limit is gone.
         self.assertNotIn('fileBytes',plan['policy']['scanBudgets']);self.assertNotIn('limits',plan['policy'])
         self.assertNotIn('104857600',agent.canonical(plan))

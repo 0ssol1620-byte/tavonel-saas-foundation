@@ -54,7 +54,7 @@ describe("pre-upload inventory", () => {
   });
 
   it("holds a non-PDF over the byte ceiling without saying 'pages'", () => {
-    const row = buildIntakeInventory([{ id: "big.docx", name: "big.docx", mime: DOCX, bytes: 6 * MB, measured: { pages: 900, basis: "docx_declared" } }]).rows[0];
+    const row = buildIntakeInventory([{ id: "big.docx", name: "big.docx", mime: DOCX, bytes: PROCESSING_CEILING.maxSourceBytes + 1, measured: { pages: 900, basis: "docx_declared" } }]).rows[0];
     expect(row).toMatchObject({ verdict: "too_large", holds: true });
     expect(row?.sentence).not.toContain("900");
   });
@@ -103,7 +103,7 @@ describe("pre-upload inventory", () => {
   });
 
   it("still refuses an unopened PDF that is over the byte ceiling, which needs no page count", () => {
-    const row = buildIntakeInventory([{ id: "p.pdf", name: "p.pdf", mime: PDF, bytes: 9 * MB, measured: null }]).rows[0];
+    const row = buildIntakeInventory([{ id: "p.pdf", name: "p.pdf", mime: PDF, bytes: PROCESSING_CEILING.maxSourceBytes + 1, measured: null }]).rows[0];
     expect(row).toMatchObject({ verdict: "too_large", holds: true });
   });
 

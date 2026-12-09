@@ -51,7 +51,7 @@ Schema `tavonel.source-intake-plan.v2` (policy version 3) reports its version, t
 
 The service ceiling comes from `PROCESSING_CEILING` in the Foundation's `shared/intakeCeiling.ts` at PR head `5347af4d5f76ba971927105b0a3d5cf20e13224e` (Git blob `48d5a5ba040138011c69ce11df415035d8fc1e02`):
 
-- `maxSourceBytes` is the smaller of the worker and rasterizer maximums. Both are 5 MiB, so the ceiling is 5,242,880 bytes.
+- `maxSourceBytes` is the smaller of the worker and rasterizer maximums. Both are 25 MiB at stage `1b` (WO-CEILING-2, the stage the Foundation serves), so the ceiling is 26,214,400 bytes.
 - `maxSourcePages` is 80. Intake does not decode documents, so page count can't be checked at intake. The page ceiling is disclosed, not enforced at admission.
 
 The plan copies these values into `policy.serviceCeiling`. It checks only the byte ceiling, using the file size reported by file-system metadata:
@@ -341,7 +341,7 @@ The current source upload key includes source revision, so a connector edit crea
 The initial draft of the agent, its tests, and this guide was authored by Codex. That draft introduced the metadata-only intake plan as schema `tavonel.source-intake-plan.v1`, policy version 1. A later revision by Claude Opus 5.5 (`claude-opus-5-5`) changed the intake plan, its tests, and this guide, so these files are now of mixed authorship. The revision didn't change normal sync, S3, or upload code. The original Codex draft is preserved unchanged in the frozen draft. This section records what v2 replaces, so the earlier statements stay visible rather than being silently removed.
 
 1. **Junctions and reparse points.** v1 checked only `S_ISLNK`, so it followed a Windows junction at the root or inside it and could list metadata from outside the root. v2 rejects every reparse point and re-checks the root and each directory before and after each listing.
-2. **Service ceiling.** v1 claimed a 100 MiB per-candidate-file limit (`limits.fileBytes = 104857600`). The Foundation contract doesn't support that figure, and it is withdrawn; under it, a PDF of 5 MiB + 1 byte was marked eligible. v2 uses the authoritative 5 MiB `maxSourceBytes` from `shared/intakeCeiling.ts`, keeps it separate from the scan budgets (`limits` is renamed `scanBudgets`), and reports page count as unknown.
+2. **Service ceiling.** v1 claimed a 100 MiB per-candidate-file limit (`limits.fileBytes = 104857600`). The Foundation contract doesn't support that figure, and it is withdrawn; under it, a PDF of 5 MiB + 1 byte was marked eligible. v2 uses the authoritative `maxSourceBytes` from `shared/intakeCeiling.ts` (5 MiB at the stage it shipped under, 25 MiB since stage `1b`), keeps it separate from the scan budgets (`limits` is renamed `scanBudgets`), and reports page count as unknown.
 3. **File-count boundary.** v1 added a child before checking the count, so `fileCount = 1` reported two entries. v2 checks the count before keeping the next child.
 4. **Ordering.** v1 sorted by case-folded name only, so `A.pdf`/`a.pdf` ties followed the file system's listing order and changed the manifest hash. v2 adds a case-sensitive tie-break.
 

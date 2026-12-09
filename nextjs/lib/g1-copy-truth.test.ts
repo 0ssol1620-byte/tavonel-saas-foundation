@@ -93,7 +93,9 @@ describe("G1-COPY: developer docs and files", () => {
 
   it("5. documents the capability fields the upload route returns: uploadUrl and expiresInSeconds", () => {
     const route = read("app/api/uploads/capability/route.ts");
-    expect(route).toContain("uploadUrl: signed.uploadUrl, expiresInSeconds: 300");
+    // The number comes from shared/intakeCeiling.ts with the ceiling, not from this route: the
+    // literal that used to sit here was the 5 MiB stage's 300 s, and a 25 MiB upload needs longer.
+    expect(route).toContain("uploadUrl: signed.uploadUrl, expiresInSeconds: PRESIGNED_PUT_WINDOW_SECONDS");
     const upload = docsText("upload");
     for (const absent of ["url, method, headers and expiresAt", "capability.url", "capability.headers", "capability.method", "capability[\"url\"]", "capability[\"headers\"]", "expiresAt in the capability response"]) {
       expect(upload, absent).not.toContain(absent);

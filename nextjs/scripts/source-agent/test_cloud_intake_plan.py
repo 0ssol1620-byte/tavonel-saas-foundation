@@ -181,8 +181,8 @@ class CloudPlanListingTests(CloudPlanTestCase):
     def test_finite_complete_single_page_classifies_by_suffix_and_size_only(self):
         rows = [
             ('docs/a.pdf', 100),
-            ('docs/sub/b.docx', 5242880),
-            ('docs/big.pdf', 5242881),
+            ('docs/sub/b.docx', 26214400),
+            ('docs/big.pdf', 26214401),
             ('docs/notes.txt', 10),
             ('docs/Scan.TIF', 20),
             ('docs/folder/', 0),
@@ -228,13 +228,13 @@ class CloudPlanListingTests(CloudPlanTestCase):
             self.assertIsNone(entries[key]['pageCount'])
         self.assertEqual(entries['docs/folder/']['itemType'], 'directory_marker')
         self.assertEqual(entries['docs/.cache/']['itemType'], 'directory_marker')
-        self.assertEqual(plan['candidateBytes'], 100 + 5242880 + 20)
+        self.assertEqual(plan['candidateBytes'], 100 + 26214400 + 20)
         self.assertEqual(plan['visitedEntries'], len(rows))
         self.assertEqual(plan['counts'], {'eligible': 3, 'oversized': 1, 'unsupported': 1, 'needs_review': 1, 'excluded_by_policy': 7})
         # Same policy, fingerprint and service ceiling meaning as the mounted plan.
         self.assertEqual(plan['policy'], json.loads(agent.canonical(agent.PLAN_POLICY)))
         self.assertEqual(plan['policyFingerprint'], agent.sha256(agent.canonical(agent.PLAN_POLICY)))
-        self.assertEqual(plan['policy']['serviceCeiling']['maxSourceBytes'], 5242880)
+        self.assertEqual(plan['policy']['serviceCeiling']['maxSourceBytes'], 26214400)
 
     def test_empty_complete_listing(self):
         fake = FakeS3({'IsTruncated': False, 'KeyCount': 0, 'Name': BUCKET, 'Prefix': PREFIX})

@@ -88,7 +88,7 @@ describe("production posture @ 4c80bb30", () => {
       "no_native_structure_reader_yet",
       "no_table_or_formula_extraction",
       "no_visual_native_reconciliation",
-      "at_most_5_mib_per_source",
+      "at_most_25_mib_per_source",
       "at_most_80_pages_per_source",
     ];
     const converted = { status: "BEST_EFFORT", knownLimitations: ["converted_to_pdf_before_reading", ...live] };

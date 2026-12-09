@@ -4,7 +4,7 @@
  *
  *   node scripts/ceiling-stage-1b-measure.mjs plan
  *   node scripts/ceiling-stage-1b-measure.mjs evaluate --report r.json --manifest m.json [--observations o.json]
- *       [--cdr-usd-per-second 0.00016] [--gpu-usd-per-second 0.00031]
+ *       [--cdr-usd-per-second 0.00016] [--gpu-usd-per-second 0.00031] [--ocr-usd-per-page 0.004]
  *
  * observations.json: { cdrPeakMemoryUtilization: {cell: fraction}, workerMemoryExceeded: {cell: runs},
  *   workerCdrAborts: {cell: runs}, workerTextLayerFirst: "on"|"off", boundary: {exactAccepted, plusOneRefused413} }.
@@ -28,6 +28,16 @@
  * a p95 under the bound contradicts its design; the re-measurement that showed it (max 18,273,822 B,
  * 50/50 runs 200, p95 17.43 MiB) is the evidence for the amendment. The evaluator reports the p50
  * of the outputs as context and gates only the maximum.
+ *
+ * T7 was amended on 2026-12-09 by the founder's delegation, when production's reader became Mistral
+ * OCR 4 (`TAVONEL_OCR_PROVIDER=mistral`). A GPU reader billed per second could be priced from
+ * `ocr.seconds`; Mistral bills per page — $4 per 1,000 pages with `include_blocks` (RTR-12, plan and
+ * billed) — so the cost clause is stated at $0.004 per page and the evaluator takes
+ * `--ocr-usd-per-page` in place of the GPU seconds. $0.004 is the reader's page; the clause is
+ * $0.0045 with $0.0005 left for the CDR (a 60 s render over the 20-page cell is $0.00048/page), i.e. 11.25
+ * percent of the $0.04 standard page price. The old $0.002 was 5 percent of a per-second reader and
+ * no Mistral page could ever meet it.
+ * Without the flag the old per-second model is unchanged, which is how the RunPod receipts are read.
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -77,7 +87,7 @@ export const THRESHOLDS = Object.freeze({
   ocrRangeSecondsP95: { limit: 60, unit: "seconds per 8-page range", why: "the wrangler.jsonc sizing keeps a range plus a 30 s cold start under 60 s" },
   ocrRangeSecondsMax: { limit: 85, unit: "seconds per range", why: "the per-range request bound in src/ocr.ts" },
   ocrAnswerBytesWithinCoreRequest: { limit: 0.95, unit: "fraction of runs with summed range answers <= 4.5 MB", why: "a proxy for ocr.json against the 4.5 MB Core request bound (core-runtime-v2.ts); the stored ocr.json is the real figure and should replace the proxy" },
-  costPerPageUsdMax: { limit: 0.002, unit: "USD per page, CDR plus GPU seconds at the ledger rates", why: "5 percent of the 4 units x $0.01 standard page price" },
+  costPerPageUsdMax: { limit: 0.0045, unit: "USD per page, CDR seconds plus the reader's billed page (Mistral OCR 4: $0.004/page)", why: "amended 2026-12-09 with the founder's delegation: the mistral reader bills per page, not per GPU second, and $0.004 is the rate RTR-12 measured (plan and billed); the remaining $0.0005 is the CDR share (a 60 s render over the 20-page cell at $0.00016/s is $0.00048/page), so the clause is 11.25 percent of the 4 units x $0.01 standard page price" },
   workerMemoryExceededRuns: { limit: 0, unit: "runs reporting a Worker memory-limit error, observed once per cell, with the text-layer shadow flag in its production state", why: "the 128 MB isolate holds the source for the whole run, a Blob copy for the CDR request, the sanitized response and, with the shadow on, a second 25 MiB Blob and FormData (runbook arithmetic)" },
   boundaryProbe: { limit: true, unit: "25 MiB accepted and 25 MiB + 1 refused 413 by name, on the measurement CDR", why: "the ceiling is exactly the number written down" },
 });
@@ -119,7 +129,10 @@ const verdict = (id, measured, passed, detail) => ({ id, status: measured ? (pas
  * observations: { cdrPeakMemoryUtilization?: { [cell]: fraction }, workerMemoryExceeded?: { [cell]: runs },
  *                 boundary?: { exactAccepted: boolean, plusOneRefused413: boolean } }.
  */
-export function evaluate({ report, manifest, observations = {}, rates = { cdr: 0.00016, gpu: 0.00031 } }) {
+/** @type {{ cdr: number, gpu: number, ocrPerPage?: number | null }} */
+const DEFAULT_RATES = { cdr: 0.00016, gpu: 0.00031, ocrPerPage: null };
+
+export function evaluate({ report, manifest, observations = {}, rates = DEFAULT_RATES }) {
   const cellOf = new Map(manifest.map((entry) => [entry.sha256, entry.cell]));
   const knownCells = new Set(cells().map((cell) => cell.id));
   const runs = report.documents.map((doc) => ({ doc, cell: cellOf.get(doc.sourceSha256) ?? null }));
@@ -136,8 +149,12 @@ export function evaluate({ report, manifest, observations = {}, rates = { cdr: 0
   const rangeSeconds = ranges.map((range) => range.seconds).filter(Number.isFinite);
   const withOcr = ok.filter((run) => run.doc.ocr?.complete === true);
   const answerSum = (run) => run.doc.ocr.ranges.reduce((total, range) => total + (range.answerBytes ?? 0), 0);
+  // T7's reader term: a per-page reader (Mistral OCR 4) is priced per page; a per-second reader
+  // (the RunPod GPU endpoint) keeps the ledger's GPU second rate. Never both.
+  const perPage = Number.isFinite(rates.ocrPerPage) && rates.ocrPerPage > 0;
+  const readerCost = (run) => perPage ? run.doc.pages * rates.ocrPerPage : run.doc.ocr.seconds * rates.gpu;
   const costs = withOcr.filter((run) => Number.isInteger(run.doc.pages) && run.doc.pages > 0)
-    .map((run) => (run.doc.cdr.seconds * rates.cdr + run.doc.ocr.seconds * rates.gpu) / run.doc.pages);
+    .map((run) => (run.doc.cdr.seconds * rates.cdr + readerCost(run)) / run.doc.pages);
 
   const boundary = observations.boundary;
   const flag = observations.workerTextLayerFirst;
@@ -162,7 +179,7 @@ export function evaluate({ report, manifest, observations = {}, rates = { cdr: 0
     verdict("ocrAnswerBytesWithinCoreRequest", withOcr.length > 0,
       withOcr.filter((run) => answerSum(run) <= 4.5e6).length / Math.max(1, withOcr.length) >= T.ocrAnswerBytesWithinCoreRequest.limit,
       `${withOcr.filter((run) => answerSum(run) <= 4.5e6).length}/${withOcr.length} runs`),
-    verdict("costPerPageUsdMax", costs.length > 0, Math.max(...costs) <= T.costPerPageUsdMax.limit, `max ${Math.max(...costs)} over ${costs.length} runs, rates cdr ${rates.cdr}/s gpu ${rates.gpu}/s (ledger calc, not a receipt)`),
+    verdict("costPerPageUsdMax", costs.length > 0, Math.max(...costs) <= T.costPerPageUsdMax.limit, `max ${Math.max(...costs)} over ${costs.length} runs, ${perPage ? `cdr ${rates.cdr}/s + reader ${rates.ocrPerPage}/page` : `cdr ${rates.cdr}/s gpu ${rates.gpu}/s`} (calc, not a receipt)`),
     { id: "workerMemoryExceededRuns", ...(memory.status !== "not_measured" && !shadowStated
       ? { status: "fail", detail: `observations.workerTextLayerFirst must be "on" or "off" (the shadow's production state); ${memory.detail}` } : memory) },
     verdict("boundaryProbe", boundary !== undefined, boundary?.exactAccepted === true && boundary?.plusOneRefused413 === true, JSON.stringify(boundary ?? null)),
@@ -208,7 +225,11 @@ export function main(argv) {
     const result = evaluate({
       report: read("--report"), manifest: read("--manifest"),
       observations: optional ? JSON.parse(readFileSync(optional, "utf8")) : {},
-      rates: { cdr: Number(arg(argv, "--cdr-usd-per-second") ?? 0.00016), gpu: Number(arg(argv, "--gpu-usd-per-second") ?? 0.00031) },
+      rates: {
+        cdr: Number(arg(argv, "--cdr-usd-per-second") ?? 0.00016),
+        gpu: Number(arg(argv, "--gpu-usd-per-second") ?? 0.00031),
+        ocrPerPage: arg(argv, "--ocr-usd-per-page") === undefined ? null : Number(arg(argv, "--ocr-usd-per-page")),
+      },
     });
     console.log(JSON.stringify(result, null, 2));
     return result.overall === "pass" ? 0 : 1;

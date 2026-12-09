@@ -1921,9 +1921,13 @@ export const PR151_SERVICE_TRUTH_AFFECTED_UNIT_FILES = Object.freeze([
 ]);
 // OCR_PAGES_INCOMPLETE: the CDR page-range code (PR #152) joins the OCR review receipt codes and the credit release reasons.
 // The four endpoints no owner listed select their two direct suites, plus documents-route, which runs the receipt validator
-// through the documents listing. No browser suite of its own. Product code, so never nativeReuse.
+// through the documents listing. The P0 contract spec is owned here by path only (no browser file): the ceiling flip moves
+// its number, and Product QA is where it runs. Product code, so never nativeReuse.
 export const OCR_PAGES_INCOMPLETE_AFFECTED_PATHS = Object.freeze([
   'lib/operations-p0.test.ts', 'lib/operations-p0.ts', 'lib/processing-receipts.test.ts', 'lib/processing-receipts.ts',
+  // The P0 operating-contract spec asserts the live splitPartMaxBytes, so a ceiling flip moves it with
+  // lib/operations-p0.ts (WO-CEILING-2, stage 1b). Path-only: the Product QA lane runs it, not this one.
+  'e2e/operations-p0.spec.ts',
 ]);
 export const OCR_PAGES_INCOMPLETE_AFFECTED_UNIT_FILES = Object.freeze([
   'lib/documents-route.test.ts', 'lib/operations-p0.test.ts', 'lib/processing-receipts.test.ts',

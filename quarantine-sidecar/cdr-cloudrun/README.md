@@ -30,6 +30,8 @@ A format reaches this service *before* it reaches the site, never the other way 
 
 The service accepts at most **5 MiB original input**, **80 pages**, **30 million rendered pixels per page**, **80 million rendered pixels total**, and **18 MiB reconstructed output**. The Cloudflare sidecar enforces the same 5 MiB ceiling and format allowlist before it can mint a browser-to-R2 upload URL for this provider. Any failure leaves the original in quarantine and creates no immutable approval.
 
+Those are the literals a deployment gets by default. A revision deployed with `TAVONEL_INTAKE_CEILING_STAGE=1b` (WO-CEILING-2, the stage the Foundation serves from 2026-12-09) and `TAVONEL_CDR_OUTPUT_BUDGET=1` accepts **25 MiB original input** and still **80 pages / 18 MiB output**; `/health` states both (`intakeCeilingStage`, `outputBudgetBytes`). The literals in `app.py` stay at 5 MiB so a revision that does not name the stage is the stage-0 processor, and `nextjs/lib/intake-ceiling-cross-tree.test.ts` fails if one of them moves.
+
 ### Renderer licensing
 
 The renderer path intentionally uses permissive dependencies only. `pypdfium2==5.13.0` is distributed under Apache-2.0 or BSD-3-Clause and bundles PDFium, which uses a BSD-style licence plus dependency notices. Those wheel-provided PDFium/dependency licence files must remain present in the container distribution. `Pillow==12.3.0` uses the MIT-CMU licence. PyMuPDF/MuPDF is not used by this proprietary service.

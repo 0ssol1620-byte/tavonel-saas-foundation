@@ -1,7 +1,7 @@
 import { createHash, createHmac } from "node:crypto";
 import { PROCESSING_CEILING } from "../../shared/intakeCeiling";
 /** Re-exported so a route reads one intake module instead of two. */
-export { PROCESSING_CEILING, PROCESSING_CEILING_SENTENCE } from "../../shared/intakeCeiling";
+export { PROCESSING_CEILING, PROCESSING_CEILING_SENTENCE, PRESIGNED_PUT_WINDOW_SECONDS } from "../../shared/intakeCeiling";
 import {
   FOUNDATION_R2_BUCKET,
   FOUNDATION_TRIAGE_MAX_SOURCE_BYTES,

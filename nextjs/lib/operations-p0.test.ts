@@ -88,10 +88,12 @@ describe("P0 operational contracts", () => {
         ...base,
         fileName: "scan.tiff",
         mimeType: "image/tiff",
-        byteSize: 6 * 1024 * 1024,
+        byteSize: LARGE_DOCUMENT_POLICY.directUploadMaxBytes + 1,
         pageCount: 2,
       })
     ).toEqual({ ok: false, code: "NON_PDF_SPLIT_UNSUPPORTED" });
+    // The largest source one may send is 125 parts at these caps, so the 256-part refusal is a
+    // guard rather than something a customer meets; the boundary itself still plans.
     expect(
       planLargeDocumentAdmission({
         ...base,
@@ -100,7 +102,7 @@ describe("P0 operational contracts", () => {
         byteSize: 2 * 1024 * 1024 * 1024,
         pageCount: 10_000,
       })
-    ).toEqual({ ok: false, code: "SPLIT_PART_LIMIT_EXCEEDED" });
+    ).toMatchObject({ ok: true, decision: "split" });
   });
 
   it("releases all reserved credit for terminal failure and operator review", () => {

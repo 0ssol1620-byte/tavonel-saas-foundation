@@ -1,6 +1,6 @@
 "use client";
 
-import { PROCESSING_CEILING } from "../../shared/intakeCeiling";
+import { PRESIGNED_PUT_WINDOW_SECONDS, PROCESSING_CEILING } from "../../shared/intakeCeiling";
 
 /**
  * The upload, with the bytes visible.
@@ -64,12 +64,14 @@ export async function sourceDigest(file: Blob): Promise<string | null> {
 /**
  * How long one PUT may take, first byte to response, before it is abandoned as a network failure.
  *
- * Intake admits a source of up to 5 MiB (`PROCESSING_CEILING.maxSourceBytes` in
+ * Intake admits a source of up to the processing ceiling (`PROCESSING_CEILING.maxSourceBytes` in
  * `shared/intakeCeiling.ts`, because the worker and the rasterizer both cap there); two minutes
- * carries that at about 43 KiB/s, a conservative bound for a slow link. Without a bound, a transfer
- * that stalls outright never settles and the progress bar waits forever. This is a ceiling, not a
- * measured value. It scales with the ceiling (5 MiB: 120 s, 25 MiB: 600 s) so the same 43 KiB/s link
- * floor holds when the ceiling moves; the presigned URL's 300 s is the time to *start* the PUT.
+ * carried 5 MiB at about 43 KiB/s, a conservative bound for a slow link. Without a bound, a
+ * transfer that stalls outright never settles and the progress bar waits forever. This is a
+ * ceiling, not a measured value. It scales with the ceiling (5 MiB: 120 s, 25 MiB: 600 s) so the
+ * same 43 KiB/s link floor holds when the ceiling moves; the presigned URL's window
+ * (`PRESIGNED_PUT_WINDOW_SECONDS`, 300 s at 5 MiB and 1,500 s at 25 MiB) is what two attempts at
+ * that floor have to fit inside.
  */
 export const UPLOAD_TIMEOUT_MS = 120 * 1000 * (PROCESSING_CEILING.maxSourceBytes / (5 * 1024 * 1024));
 
@@ -98,12 +100,12 @@ export const UPLOAD_RETRY_DELAY_MS = 1500;
 /**
  * How long a presigned PUT URL stays valid.
  *
- * `expiresInSeconds: 300` in `app/api/uploads/capability/route.ts`, which signs the URL a moment
- * before this function receives it. Nothing here can read that number out of the signature, so it
- * is restated with the route named; `upload-transfer.test.ts` reads the route and fails when the
- * two disagree.
+ * `expiresInSeconds: PRESIGNED_PUT_WINDOW_SECONDS` in `app/api/uploads/capability/route.ts`, which
+ * signs the URL a moment before this function receives it. Nothing here can read that number out of
+ * the signature, so both sides read it from `shared/intakeCeiling.ts`; `upload-transfer.test.ts`
+ * reads the route and fails when the two disagree.
  */
-export const PRESIGNED_PUT_WINDOW_MS = 300 * 1000;
+export const PRESIGNED_PUT_WINDOW_MS = PRESIGNED_PUT_WINDOW_SECONDS * 1000;
 
 /** Below this much window left, a retry could only collect the URL's own expiry, so it is not started. */
 export const UPLOAD_RETRY_MIN_WINDOW_MS = 10 * 1000;

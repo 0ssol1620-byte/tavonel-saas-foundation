@@ -15,6 +15,8 @@ import {
   UPLOAD_TIMEOUT_MS,
 } from "./upload-transfer";
 
+import { PRESIGNED_PUT_WINDOW_SECONDS, PROCESSING_CEILING } from "../../shared/intakeCeiling";
+
 type Listener = () => void;
 
 class FakeXhr {
@@ -82,13 +84,15 @@ describe("putWithProgress", () => {
     else Reflect.deleteProperty(globalThis, "XMLHttpRequest");
   });
 
-  it("the PUT carries the 120-second timeout, set before it is sent, and nothing else new", () => {
+  it("the PUT carries the 43 KiB/s timeout, set before it is sent, and nothing else new", () => {
     putWithProgress(PUT_URL, source(), "application/pdf");
     const request = sentRequest();
-    expect(UPLOAD_TIMEOUT_MS).toBe(120 * 1000);
-    // The documented bound: a 5 MiB source in that window is about 43 KiB/s.
-    expect(Math.round((5 * 1024) / (UPLOAD_TIMEOUT_MS / 1000))).toBe(43);
-    expect(request.timeoutAtSend).toBe(120 * 1000);
+    // The bound scales with the ceiling: two minutes for 5 MiB, ten for 25 MiB.
+    const expectedSeconds = 120 * (PROCESSING_CEILING.maxSourceBytes / (5 * 1024 * 1024));
+    expect(UPLOAD_TIMEOUT_MS).toBe(expectedSeconds * 1000);
+    // The documented bound: the ceiling's size in that window is about 43 KiB/s.
+    expect(Math.round((PROCESSING_CEILING.maxSourceBytes / 1024) / (UPLOAD_TIMEOUT_MS / 1000))).toBe(43);
+    expect(request.timeoutAtSend).toBe(UPLOAD_TIMEOUT_MS);
     expect(request.headers).toStrictEqual([["content-type", "application/pdf"]]);
     expect(request.withCredentials).toBe(false);
   });
@@ -175,12 +179,12 @@ describe("putWithProgress", () => {
 
   it("a retry can never outlive the presigned URL it is sent to", () => {
     expect(attemptTimeoutMs(0, 0)).toBe(UPLOAD_TIMEOUT_MS);
-    // Stage 0: two 120 s attempts fit inside the 300 s window.
+    // Two attempts at the ceiling's own timeout fit inside the window at every stage.
     expect(attemptTimeoutMs(1, 0)).toBe(UPLOAD_TIMEOUT_MS);
     expect(UPLOAD_MAX_ATTEMPTS * UPLOAD_TIMEOUT_MS).toBeLessThan(PRESIGNED_PUT_WINDOW_MS);
     // A retry started late gets only what is left of the window, so it times out honestly.
-    expect(attemptTimeoutMs(1, 280_000)).toBe(20_000);
-    expect(attemptTimeoutMs(1, 295_000)).toBeNull();
+    expect(attemptTimeoutMs(1, PRESIGNED_PUT_WINDOW_MS - 20_000)).toBe(20_000);
+    expect(attemptTimeoutMs(1, PRESIGNED_PUT_WINDOW_MS - 5_000)).toBeNull();
     expect(attemptTimeoutMs(UPLOAD_MAX_ATTEMPTS, 0)).toBeNull();
     expect(attemptTimeoutMs(1, Number.NaN)).toBeNull();
     expect(attemptTimeoutMs(-1, 0)).toBeNull();
@@ -188,6 +192,8 @@ describe("putWithProgress", () => {
 
   it("states the presigned window the capability route signs", () => {
     const route = readFileSync(new URL("../app/api/uploads/capability/route.ts", import.meta.url), "utf8");
-    expect(route).toContain(`expiresInSeconds: ${PRESIGNED_PUT_WINDOW_MS / 1000}`);
+    // Both read the one number in shared/intakeCeiling.ts, so a stage change moves both together.
+    expect(route).toContain("expiresInSeconds: PRESIGNED_PUT_WINDOW_SECONDS");
+    expect(PRESIGNED_PUT_WINDOW_SECONDS).toBe(300 * (PROCESSING_CEILING.maxSourceBytes / (5 * 1024 * 1024)));
   });
 });

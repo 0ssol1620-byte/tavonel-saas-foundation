@@ -100,8 +100,10 @@ KNOWN_PROTOCOLS = ("2024-11-05", "2025-03-26", "2025-06-18")
 PLAN_SCHEMA = "tavonel.bridge-plan.v1"
 MIN_PYTHON = (3, 12)
 
-# Bounds on the inspection of one hostile file (T-4). The agent already refuses > 5 MiB files.
-MAX_FILE_BYTES = 5 * 1024 * 1024
+# Bounds on the inspection of one hostile file (T-4). The agent already refuses > 25 MiB files
+# (stage "1b", the active ceiling; this bridge cannot import shared/intakeCeiling.ts, so the number
+# is restated and pinned by nextjs/lib/intake-ceiling-cross-tree.test.ts).
+MAX_FILE_BYTES = 25 * 1024 * 1024
 MAX_ZIP_ENTRIES = 5000
 MAX_ZIP_DECLARED_BYTES = 256 * 1024 * 1024
 MAX_PART_BYTES = 4 * 1024 * 1024
@@ -1399,7 +1401,7 @@ def _guard_hostile_names(agent: Any) -> None:
 
 # sha256 of quote.py and transfer.py beside this file. This file is the root of trust for them (CN-INT-0 pins this file in
 # channel.json); an edit to either module is not loaded until the pin below is updated, and tests fail until it is.
-MODULE_PINS = {"quote.py": "sha256:ebf85215a629a0dc266e903c13cde7429ea132360dcae55202146dd790d742a5", "transfer.py": "sha256:c583d4be4c103e7fe5bf2ea1c98d7b967d973be83c58a15047be6388748f2deb"}
+MODULE_PINS = {"quote.py": "sha256:a71cb9c31620e53ca06243d78a528bbc6723e8d74bd2def2790e4f8aabe4c25e", "transfer.py": "sha256:c583d4be4c103e7fe5bf2ea1c98d7b967d973be83c58a15047be6388748f2deb"}
 _LITE: tuple[Any, Any] | None = None
 
 

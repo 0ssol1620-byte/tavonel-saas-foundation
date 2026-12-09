@@ -18,7 +18,7 @@ This is a cohort 0 version for people with a developer API key. Trial and free a
 - Short words such as PIN, OTP and CVV are recognised in short header cells only. Words outside the built-in vocabulary, leetspeak and encoded values are not recognised. GBK, Shift-JIS, Big5 and cp1251 files are read as other encodings, so only their Latin stems match.
 - Sheet comments, document properties, headers and footers are not checked. Only the first 1 MiB or 200 lines of a .txt or .md table-like file are judged for structure.
 - A file with a very large number of random ids can be held back as a suspected credential file.
-- Files above about 4 MiB that are mostly non-Latin text may be held back as unreadable. Files over 5 MiB are not read or sent.
+- Files above about 4 MiB that are mostly non-Latin text may be held back as unreadable. Files over 25 MiB are not read or sent.
 - A workbook with more than 60 sheets is held back whole.
 - Classification stops after about 120 seconds plus one worker slice and says so; items not reached stay denied.
 - On Windows the inspection worker has a time limit but no memory limit.

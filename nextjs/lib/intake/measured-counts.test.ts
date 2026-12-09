@@ -17,7 +17,7 @@ function inventoryFor(files: { file: object; name: string; bytes: number }[], me
 
 describe("page counts are kept against the file, not its position", () => {
   const tooLong = PROCESSING_CEILING.maxSourcePages + 20;
-  const a = { file: {}, name: "a.pdf", bytes: 6 * MB };
+  const a = { file: {}, name: "a.pdf", bytes: PROCESSING_CEILING.maxSourceBytes + 1 };
   const b = { file: {}, name: "b.pdf", bytes: MB };
   const measured = new Map<object, PageCountResult>([[a.file, pages(2)], [b.file, pages(tooLong)]]);
 
