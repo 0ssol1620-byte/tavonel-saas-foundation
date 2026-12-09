@@ -6,13 +6,15 @@ import s from "./page.module.css";
 /*
   W36-11 — the screen a person approves a compile plan on.
 
-  The route is static in shape and reads its one parameter: the plan digest a preflight returned to their AI.
-  Everything about the plan, the approval and the receipt is read and written by /api/v1/compile-plans/** in
-  the person's own session, so this page holds no plan and needs no server-side credential. A digest that is
-  not a digest is a 404 here rather than a screen that asks the API about a string that cannot name a plan.
+  The route carries the plan's digest as its 64 hex characters, not as `sha256:<hex>`: a colon in a path segment
+  is legal but awkward everywhere it is handled (copied, encoded, matched), and the plan's own name for the
+  digest is restored here, in one place, before anything reads or posts it. A segment that is not 64 hex
+  characters is a 404 rather than a screen that asks the API about a string that cannot name a plan.
 
-  It sits under /workspace so the workspace shell's chrome and `noindex` apply; nothing links to it yet except
-  the `where` a preflight answers with, which is what makes it reachable at all.
+  Everything else about the plan -- the read, the approval, the receipt -- is /api/v1/compile-plans/** in the
+  person's own session, so this page holds no plan and needs no server-side credential. It sits under
+  /workspace so the workspace shell's chrome and `noindex` apply; nothing links to it yet, which is why the
+  screen is reachable only from a preflight's `where`.
 */
 
 export const metadata: Metadata = {
@@ -20,14 +22,16 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-const DIGEST = /^sha256:[a-f0-9]{64}$/;
+const HEX = /^[a-f0-9]{64}$/;
 
 export default async function CompilePlanApprovalPage({ params }: { params: Promise<{ digest: string }> }) {
   const { digest } = await params;
-  if (!DIGEST.test(digest)) notFound();
+  // A link copied in either spelling opens the same plan; the API is asked about `sha256:<hex>` only.
+  const hex = digest.startsWith("sha256:") ? digest.slice("sha256:".length) : digest;
+  if (!HEX.test(hex)) notFound();
   return (
     <main className={s.page}>
-      <CompilePlanApproval digest={digest} />
+      <CompilePlanApproval digest={`sha256:${hex}`} />
     </main>
   );
 }

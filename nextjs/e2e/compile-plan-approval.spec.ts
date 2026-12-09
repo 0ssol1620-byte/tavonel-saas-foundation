@@ -17,7 +17,9 @@ import { installFixtureSession } from "./fixtures/workspace-fixture";
   cannot work.
 */
 
-const DIGEST = `sha256:${"c".repeat(64)}`;
+const HEX = "c".repeat(64);
+const DIGEST = `sha256:${HEX}`;
+const PLAN_URL = `/workspace/compile-plan/${HEX}`;
 const RECEIPT = "eyJzY2hlbWFWZXJzaW9uIjoidGF2b25lbC5wbGFuX2FwcHJvdmFsX3JlY2VpcHQudjEifQ.c2lnbmF0dXJl";
 
 type Stub = {
@@ -63,7 +65,7 @@ const PLAN = {
 test.describe("Compile plan approval", () => {
   test("shows what the plan covers and what it may cost, and hands back the receipt the approval returned", async ({ page }) => {
     const served = await servePlan(page, { plan: PLAN, afterApprove: { ...PLAN, state: "approved", approved_at: "2026-12-09T09:05:00.000Z" } });
-    await page.goto(`/workspace/compile-plan/${DIGEST}`);
+    await page.goto(PLAN_URL);
 
     const screen = page.getByTestId("compile-plan-approval");
     await expect(screen.getByTestId("compile-plan-digest")).toHaveText(DIGEST);
@@ -87,7 +89,7 @@ test.describe("Compile plan approval", () => {
 
   test("an expired plan says so and offers no approval", async ({ page }) => {
     await servePlan(page, { plan: { ...PLAN, expires_at: "2026-12-09T08:00:00.000Z", expired: true } });
-    await page.goto(`/workspace/compile-plan/${DIGEST}`);
+    await page.goto(PLAN_URL);
     const screen = page.getByTestId("compile-plan-approval");
     await expect(screen.getByText("This plan has expired. Ask your AI to prepare the plan again.")).toBeVisible();
     await expect(screen.getByRole("button", { name: "Approve this plan" })).toHaveCount(0);
@@ -95,7 +97,7 @@ test.describe("Compile plan approval", () => {
 
   test("a plan TAVONEL does not hold is named, with nothing to approve", async ({ page }) => {
     await servePlan(page, { planStatus: 404 });
-    await page.goto(`/workspace/compile-plan/${DIGEST}`);
+    await page.goto(PLAN_URL);
     await expect(page.getByText("This plan is not in this workspace, or plan approval is not switched on yet.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Approve this plan" })).toHaveCount(0);
   });

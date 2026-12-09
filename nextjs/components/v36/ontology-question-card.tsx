@@ -36,6 +36,22 @@ type Question = {
   state: string;
 };
 
+/** What the route answers, field for field: snake_case on the wire, so the screen never guesses at an id. */
+type WireQuestion = Record<string, unknown>;
+
+/**
+ * One answer row as the card reads it. A field that is not the type it must be makes the row unreadable
+ * rather than renderable: an `asked_at` that is not a string would put `undefined` where a date goes, and
+ * that is how the first version of this card crashed the World screen.
+ */
+function toQuestion(row: WireQuestion): Question | null {
+  const { id, question, basis_digest: basis, asked_by: askedBy, asked_at: askedAt, state } = row;
+  if (typeof id !== "string" || typeof question !== "string" || typeof basis !== "string") return null;
+  if (typeof askedAt !== "string" || typeof state !== "string") return null;
+  const evidence = Array.isArray(row.evidence_ids) ? row.evidence_ids.filter((value): value is string => typeof value === "string") : [];
+  return { id, question, basisDigest: basis, askedBy: askedBy === "agent" ? "agent" : "person", askedAt, evidenceIds: evidence, state };
+}
+
 type Phase = "preview" | "checking" | "off" | "unreachable" | "live";
 
 /** The person's own session, as the routes read it. Missing is not a failure here: the route answers 401. */
@@ -46,7 +62,7 @@ async function authToken(): Promise<string | null> {
 }
 
 const stateWord = (state: string): string => state.charAt(0).toUpperCase() + state.slice(1);
-const askedWhen = (askedAt: string): string => (askedAt.length >= 10 ? askedAt.slice(0, 10) : askedAt);
+const askedWhen = (askedAt: string): string => (askedAt.length >= 10 ? askedAt.slice(0, 10) : askedAt || "not recorded");
 
 function QuestionRow({ item, disabled, onAnswer }: {
   item: Question;
@@ -119,9 +135,10 @@ export function OntologyQuestionCard({ collectionId, basisDigest }: { collection
       setPhase("unreachable");
       return;
     }
-    const body = await response.json().catch(() => null) as { questions?: Question[] } | null;
+    const body = await response.json().catch(() => null) as { questions?: WireQuestion[] } | null;
     if (signal?.cancelled) return;
-    setQuestions(Array.isArray(body?.questions) ? body.questions : []);
+    const rows = Array.isArray(body?.questions) ? body.questions : [];
+    setQuestions(rows.map(toQuestion).filter((value): value is Question => value !== null));
     setPhase("live");
   }, [collectionId]);
 
