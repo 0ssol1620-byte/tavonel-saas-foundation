@@ -270,3 +270,48 @@
     .pricing-glance { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   }
 }
+
+@layer components {
+
+  /*
+    Masterplan §0-2 #2, the pre-payment file check.
+
+    One panel between the limits and "what makes a page complex". It is deliberately plain: a
+    sentence, two buttons and a list of the reader's own files. The picker itself is hidden rather
+    than styled, because every browser draws it differently and the label is what a reader reads;
+    the input stays in the accessibility tree and is reachable by keyboard through the button.
+  */
+
+  .source-fit {
+    display: grid;
+    gap: 10px;
+    margin: 18px 0 8px;
+    padding: 18px 20px;
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-2, 10px);
+  }
+
+  .source-fit > p:first-child { margin: 0; color: var(--text-hi); }
+
+  .source-fit-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+
+  /* Present for a screen reader and for the file chooser the button opens; never laid out. */
+  .source-fit-input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .source-fit .auth-facts { margin-top: 4px; }
+
+  @media (max-width: 620px) {
+
+    .source-fit { padding: 16px; }
+  }
+}

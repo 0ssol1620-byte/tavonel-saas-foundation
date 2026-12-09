@@ -3817,6 +3817,14 @@ export const AFFECTED_GROUPS = Object.freeze([
   // owners above already select; this owner takes no browser row and no reviewed project width.
   affectedGroup('explore-proof-journey', /^nextjs\/(?:components\/explore\/proof-journey(?:\.module\.css|\.tsx)|lib\/explore-proof-journey(?:\.test)?\.ts)$/,
     { unitFiles: ['lib/explore-proof-journey.test.ts'] }),
+  // Masterplan v2 §0-2 #2 and #4 (2026-12-10): the pre-payment file check on /pricing and the
+  // cohort report behind the activation numbers. Public product UI plus one read-only operator
+  // CLI, so never nativeReuse. The check adds no route and reuses the workspace preflight's
+  // planner (`lib/intake/split-plan.ts`) and reader (`lib/page-count.ts`), whose own owners keep
+  // their suites; this owner takes the new files and the suites that hold them.
+  affectedGroup('launch-v2-fit-and-cohorts',
+    /^nextjs\/(?:components\/source-fit-check\.tsx|lib\/(?:source-fit(?:\.test)?\.ts|activation-cohorts-(?:source|report)(?:\.test)?\.ts)|scripts\/activation-cohort-report\.mjs)$/,
+    { unitFiles: ['lib/source-fit.test.ts', 'lib/activation-cohorts-source.test.ts', 'lib/activation-cohorts-report.test.ts', 'lib/activation-cohorts.test.ts', 'lib/intake/measured-counts.test.ts', 'lib/funnel-events.test.ts', 'lib/plan-limit-fit.test.ts'] }),
   // File intake (founder ask 2026-10-27): the shared drop reader and the first-screen upload entries' end-to-end spec.
   // Product intake behaviour, so never nativeReuse; the spec runs in 1440 and 390 (run-repair-check).
   // Workspace first use (design C round 3, PR #194): the empty-workspace and first-review spec owns itself, with the onboarding

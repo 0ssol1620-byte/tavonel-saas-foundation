@@ -12,6 +12,7 @@ import tableStyles from "@/components/docs/docs-table.module.css";
 import { useCheckout, type CheckoutHandlers, type NoticeLink, type NoticeTone } from "@/lib/use-checkout";
 import { loginUrlForOffer, readOfferParam } from "@/lib/checkout-intent";
 import { ProcessingTermsDialog } from "@/components/processing-consent-panel";
+import SourceFitCheck from "@/components/source-fit-check";
 import { ENTITLEMENT_PENDING_SENTENCE, type EntitlementWaitResult } from "@/lib/entitlement-wait";
 import {
   BILLING_OFFERS,
@@ -688,9 +689,16 @@ export default function PricingPageClient({
   gates,
   planCapabilities,
   availability,
+  sourceFitAccept,
 }: {
   initialLiveCheckout: boolean;
   initialSelfService: boolean;
+  /**
+   * The extensions the file picker offers, from `deriveUploadAccept(CAPABILITY_MANIFEST)` on the
+   * server. Passed rather than imported so the manifest's internal identifiers do not travel to
+   * every browser that reads the price list (the same reason `/sources` hands the table rows).
+   */
+  sourceFitAccept: readonly string[];
   /**
    * Whether each plan is bought here or requested, decided on the server by `planAvailability` and passed in.
    * Nothing in this module reads the environment, so hydration cannot differ from the markup that was sent.
@@ -1299,6 +1307,21 @@ export default function PricingPageClient({
               at you. The last three are absences: where this page says a limit is not set, nothing
               has established one, and that is not a promise of an unlimited allowance.
             </p>
+            {/*
+              Masterplan §0-2 #2. The ceiling above is a sentence until a reader can measure
+              their own file against it, and the first place that used to happen was after they
+              paid, in the workspace. This panel answers the question on the page where the money
+              decision is made: the file is read in the browser (pdf.js page tree), nothing is
+              uploaded, and a refusal says which ceiling it missed. The two funnel events it
+              fires are what make the rejection rate countable.
+            */}
+            <h4 id="pricing-file-fit-title">Check your own files before you pay</h4>
+            <p>
+              Choose the files you intend to compile. Each one is measured against the ceiling
+              above in this browser — the PDF&apos;s page tree is read locally, no byte of the
+              file is uploaded and no account is needed.
+            </p>
+            <SourceFitCheck accept={sourceFitAccept} />
             {/*
               G2-010. Standard and complex, defined rather than assumed.
 

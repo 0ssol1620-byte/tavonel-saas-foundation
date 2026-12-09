@@ -60,6 +60,15 @@ export type FunnelEvent =
   | "hero_start_clicked"
   | "pricing_plan_viewed"
   | "pricing_start_clicked"
+  /*
+    Masterplan §0-2 #2: the pre-payment file check on /pricing, one name per outcome. It fires
+    from `components/source-fit-check.tsx` once every chosen file has been read in the browser,
+    and carries only the ceiling the first refusal missed (`code`: size, pages, format, other)
+    and how many files are in that group (`sources`). A reader who checks nothing fires neither,
+    so the pair reads as "buyers do check" rather than "buyers do not miss the ceiling".
+  */
+  | "preflight_confirmed"
+  | "preflight_rejected"
   | "source_category_viewed"
   | "developer_mcp_started"
   | "developer_api_started"
