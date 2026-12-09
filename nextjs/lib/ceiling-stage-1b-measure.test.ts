@@ -162,6 +162,23 @@ describe("stage 1b evaluation", () => {
     expect(dear.verdicts.find((v: { id: string }) => v.id === "costPerPageUsdMax")?.status).toBe("fail");
   });
 
+  it("prices a per-page reader at its own rate, and keeps the per-second model when no page rate is given", () => {
+    // Mistral OCR 4 bills per page ($0.004, RTR-12): a 1,000 s read costs the same as a 10 s one, so the
+    // GPU seconds below must not be priced. The clause carries $0.0005 for the CDR on top.
+    const rates = { cdr: 0.00016, gpu: 0.00031, ocrPerPage: 0.004 };
+    const slowRead = { ocr: { complete: true, seconds: 1000, ranges: [{ range: "0-8", httpStatus: 200, seconds: 20, answerBytes: 200_000 }] } };
+    const perPage = evaluate({ ...fullRun(() => slowRead), rates });
+    expect(perPage.verdicts.find((v: { id: string }) => v.id === "costPerPageUsdMax")?.status).toBe("pass");
+    expect(perPage.verdicts.find((v: { id: string }) => v.id === "costPerPageUsdMax")?.detail).toContain("reader 0.004/page");
+    // The same 1,000 s read on the per-second (RunPod) model is over the line, as before.
+    const perSecond = evaluate({ ...fullRun(() => slowRead), rates: { cdr: 0.00016, gpu: 0.00031 } });
+    expect(perSecond.verdicts.find((v: { id: string }) => v.id === "costPerPageUsdMax")?.status).toBe("fail");
+    // 120 s of CDR over the 20-page cell is $0.00096/page on top of $0.004: over $0.0045.
+    const dearCdr = evaluate({ ...fullRun((cell) => (cell.id === "10MiB-20p" ? { cdr: { httpStatus: 200, seconds: 120, outputBytes: 9 * MIB } } : {})), rates });
+    expect(dearCdr.verdicts.find((v: { id: string }) => v.id === "costPerPageUsdMax")?.status).toBe("fail");
+    expect(THRESHOLDS.costPerPageUsdMax.limit).toBe(0.0045);
+  });
+
   it("does not count a short matrix or an unmapped document as a pass", () => {
     const { report, manifest, observations } = fullRun();
     const short = evaluate({ report: { documents: report.documents.slice(1) }, manifest, observations });

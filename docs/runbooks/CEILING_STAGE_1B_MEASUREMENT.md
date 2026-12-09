@@ -6,8 +6,9 @@ production still refuses above 5 MiB until that change is deployed, because its 
 have not moved yet. T1, T2, T3, T4 and T9 were measured on 2026-12-08 against a zero-traffic measurement service
 (`RECEIPT-1b-v2.md`); T3b passed on 2026-12-09 (50 runs, 0 aborted CDR requests) and T5/T6 are measured on the
 reader production uses from 2026-12-09, Mistral OCR 4. **Open:** T8 (worker memory on the OCR path), a complete
-50-run T5-T7 matrix, T7's cost per page (Mistral bills $0.004/page, twice the $0.002 threshold) and G1 (the
-founder's corpus census, which has no corpus in this environment). Every threshold is **proposed and uncalibrated**:
+50-run T5-T7 matrix, and G1 (the founder's corpus census, which has no corpus in this environment). T7 is amended to
+$0.0045 per page, the reader's billed $0.004 plus the CDR share (`--ocr-usd-per-page`), on the same 2026-12-09
+delegation that moved the reader to Mistral. Every threshold is **proposed and uncalibrated**:
 it was not derived from a corpus, and a pass is evidence for a decision, not the decision.
 
 ## Why this stage exists
@@ -116,7 +117,7 @@ under $2 (calc, not a receipt); it needs the founder-delegated spend step, not a
 | T4 CDR peak memory | Cloud Monitoring, per cell | <= 80% of 4 GiB | concurrency 1 |
 | T5 OCR per range | measurement reader | p95 <= 60 s, max <= 85 s per 8-page range | `wrangler.jsonc` sizing, `ocr.ts` bound |
 | T6 OCR answer bytes | summed range answers (proxy for `ocr.json`; replace with the stored object) | >= 95% of runs <= 4.5 MB | the Core request bound |
-| T7 cost per page | CDR + GPU seconds x ledger rates ($0.00016/s, $0.00031/s) | <= $0.002 | 5% of the $0.04 standard page price; a calc, not a receipt |
+| T7 cost per page | CDR seconds x $0.00016/s + the reader's billed page ($0.004 on Mistral OCR 4) | <= $0.0045 | the reader bills per page, not per GPU second (amended 2026-12-09); $0.0005 above the reader's $0.004 is the CDR share (a 60 s render over the 20-page cell is $0.00048/page); 11.25% of the $0.04 standard page price; a calc, not a receipt |
 | T8 worker memory | measurement Worker, 3 runs per cell, every cell, text-layer shadow flag in its production state | 0 memory-limit errors | 128 MB isolate |
 | T9 boundary | measurement CDR | 25 MiB accepted; 25 MiB + 1 refused 413 by name | the number written down is the number enforced |
 
@@ -141,6 +142,16 @@ evaluator gates nothing else on output size.
   table), §9 (artifacts) in the campaign workspace; the raw `report-v2.json` / `report-v3.json` beside it. The
   amendment is a change to this runbook and to `ceiling-stage-1b-measure.mjs` and its test; it changes no
   threshold that was measured and held.
+
+**T7 is amended to `<= $0.0045` per page (amended 2026-12-09, on the founder's delegation).** Production's reader
+became Mistral OCR 4 on 2026-12-09 (`TAVONEL_OCR_PROVIDER=mistral`, worker version `6f14502d`), and it bills per page:
+**$4 per 1,000 pages** with `include_blocks` — RTR-12's measured "plan and billed" rate — not per GPU second. The old
+`$0.002` clause was 5% of the $0.04 standard page price for a per-second reader and no Mistral page can meet it; the
+amended clause accepts the reader's $0.004 and leaves $0.0005 for the CDR's measured share. The evaluator takes
+`--ocr-usd-per-page 0.004` in place of `--gpu-usd-per-second`; without the flag the per-second model is unchanged, so the
+RunPod receipts still read as they were. What this does not say: that $0.004 is a good price for the product (it is 10%
+of a standard page, against 5% before) — that is a pricing decision beside the gate, noted here so it is not hidden in a
+number.
 
 **Why T3 is bounded by 60 s and not 120 s.** The production call path is worker -> CDR, and the worker aborts that
 request after 60 s (`sanitize.ts` and `text-layer-shadow.ts`, `AbortSignal.timeout(60_000)`; pinned to
@@ -171,8 +182,8 @@ A step that fails stops the sequence.
    `RECEIPT-1b-v2.md`). **Measured since:** T3b (50 runs, 0 aborted CDR requests, 2026-12-09) and T5/T6 on Mistral
    OCR 4 (one 18 MiB / 80-page document: whole read 9.34 s, 454 KB; ranges 9.56 s / 12.30 s, against 60 s / 85 s and
    4.5 MB). **Open before step 1:** T8 (a measurement Worker running the whole path, OCR included, with the
-   text-layer shadow flag in its production state), a complete 50-run T5-T7 matrix, T7's cost per page ($0.004
-   billed per Mistral page against a $0.002 threshold — a founder decision, not an agent's), and G1. The receiver side and the
+   text-layer shadow flag in its production state), a complete 50-run T5-T7 matrix, and G1. T7 is amended to $0.0045
+   (the reader's billed $0.004 plus the CDR share) and is measured by the same campaign. The receiver side and the
    credential check are ready — Cloudflare is reachable through the operator PC's logged-in `wrangler` OAuth
    session (account `b74ca1a71497588b939c11b7614ff39d`, scopes include `workers_scripts:write`), and that session
    lists the Worker `tavonel-foundation-cdr` (version `6a5c38ef`), the bucket `tavonel-saas-foundation-quarantine`
@@ -232,7 +243,7 @@ admission above 5 MiB exists; its rollback draft refuses otherwise.
 ## Not verified here
 
 T8 (worker memory; it needs the measurement Worker running the whole path, OCR included, with the shadow flag in
-its production state), the complete 50-run matrix behind T5-T7, and T7's cost clause. T3b has since been measured
+its production state), the complete 50-run matrix behind T5-T7, and the T7 cost clause as amended. T3b has since been measured
 (50 runs, 0 aborted CDR requests) and T5/T6 on the live reader, Mistral OCR 4. Live
 production settings have since been read: the Cloud Run service `tavonel-cdr-validation-0909` serves
 `00004-qsb` at 100% with no `TAVONEL_INTAKE_CEILING_STAGE` and no `TAVONEL_CDR_OUTPUT_BUDGET` in its container
