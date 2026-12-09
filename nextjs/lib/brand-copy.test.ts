@@ -139,6 +139,14 @@ const COPY_SURFACES = [
   "components/explore/evidence-act.tsx",
   "components/explore/change-act.tsx",
   "components/explore/ask-overlay.tsx",
+  /*
+    The Guided Proof Journey (2026-12-09). Its four step sentences and the recorded MCP reply's
+    frame are public copy on the page a visitor meets first, and none of it is in an act
+    component above: the step list lives in the lib module and the panel's labels in the
+    component, so both take a row here.
+  */
+  "lib/explore-proof-journey.ts",
+  "components/explore/proof-journey.tsx",
   "components/explore/technical-details.tsx",
   /*
     The workspace Change Inbox. `app/workspace/page.tsx` has been on this list since it was
