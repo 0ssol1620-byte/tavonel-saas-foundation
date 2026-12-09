@@ -62,7 +62,7 @@ export default function SourceFitCheck({ accept }: { accept: readonly string[] }
     } catch {
       // A reader that will not start is a fact about this browser, not about the files; the
       // verdicts below say "checked when read" for those files and nothing is claimed here.
-      measured = staged.map(() => null);
+      measured = staged.map((): PageCountResult => ({ pages: null, reason: "PAGE_READER_UNAVAILABLE" }));
     }
     if (runRef.current !== run) return;
     const settled = staged.map((file, index) => ({ ...file, measured: measured[index] }));

@@ -38,7 +38,7 @@ describe("the activation cohort report", () => {
 
   it("says how many rows it read, so a zero cohort is explainable", () => {
     // Three candidate rows were read; one is excluded afterwards as an operator grant.
-    expect(report.rowsRead).toMatchObject({ candidate_created: "3", grounded_answer: "1", external_consumption: "1" });
+    expect(report.rowsRead).toMatchObject({ candidate_created: 3, grounded_answer: 1, external_consumption: 1 });
   });
 
   it("prints recorded spend per workspace, with the contribution over recorded cost only", () => {

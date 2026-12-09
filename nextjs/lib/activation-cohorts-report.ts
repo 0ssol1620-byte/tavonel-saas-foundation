@@ -90,8 +90,7 @@ export function buildActivationCohortReport(input: CohortSourceRows & {
   const reading = activationRecordsFromRows(input);
   const cohortReading = activationCohorts(reading.records);
   const counts = cohortCounts(cohortReading);
-  const costs = processingCostByWorkspace(input.spend ?? []);
-  const perWorkspace: WorkspaceContributionRow[] = [...costs.entries()]
+  const costs = processingCostByWorkspace(input.spend ?? []);  const perWorkspace: WorkspaceContributionRow[] = [...costs.entries()]
     .map(([workspaceKey, cost]) => {
       const monthlyUsd = input.revenueUsdByWorkspace?.get(workspaceKey) ?? null;
       const spentUsd = toUsd(cost.spentMicrousd);
@@ -109,8 +108,8 @@ export function buildActivationCohortReport(input: CohortSourceRows & {
     schema: ACTIVATION_COHORT_REPORT_SCHEMA,
     cohorts: counts,
     excluded: cohortReading.excluded,
-    unattributed: Object.fromEntries(Object.entries(reading.unattributed).map(([step, count]) => [step, String(count)])),
-    rowsRead: Object.fromEntries(Object.entries(reading.rowsRead).map(([step, count]) => [step, String(count)])),
+    unattributed: Object.fromEntries(Object.entries(reading.unattributed).map(([step, count]) => [step, count ?? 0])),
+    rowsRead: Object.fromEntries(Object.entries(reading.rowsRead).map(([step, count]) => [step, count ?? 0])),
     cost: {
       workspacesWithRecordedSpend: perWorkspace.length,
       totalSpentUsd: round6(perWorkspace.reduce((total, row) => total + row.spentUsd, 0)),
