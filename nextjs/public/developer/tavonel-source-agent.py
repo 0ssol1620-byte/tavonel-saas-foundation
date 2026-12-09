@@ -69,10 +69,11 @@ DEFAULT_BASE_URL = "https://tavonel.com"
 MAX_RESPONSE_BYTES = 2 * 1024 * 1024
 PLAN_SCHEMA = "tavonel.source-intake-plan.v2"
 # Mirrors PROCESSING_CEILING in shared/intakeCeiling.ts at Foundation PR head
-# 5347af4d5f76ba971927105b0a3d5cf20e13224e (Git blob 48d5a5ba040138011c69ce11df415035d8fc1e02).
-# maxSourceBytes is min(worker max, rasterizer max), each 5 MiB. Intake does not
+# 5347af4d5f76ba971927105b0a3d5cf20e13224e (Git blob 48d5a5ba040138011c69ce11df415035d8fc1e02),
+# moved to stage "1b" (WO-CEILING-2, 2026-12-09): 25 MiB / 80 pages.
+# maxSourceBytes is min(worker max, rasterizer max), each 25 MiB at stage 1b. Intake does not
 # decode documents, so the page ceiling is disclosed there but never enforced.
-FOUNDATION_MAX_SOURCE_BYTES = 5 * 1024 * 1024
+FOUNDATION_MAX_SOURCE_BYTES = 25 * 1024 * 1024
 FOUNDATION_MAX_SOURCE_PAGES = 80
 MIME_BY_SUFFIX = {
     ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",

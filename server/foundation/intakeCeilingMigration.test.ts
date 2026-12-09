@@ -18,22 +18,33 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { INTAKE_CEILING_STAGES, PROCESSING_CEILING, PROCESSING_CEILING_LIMITATIONS } from "../../shared/intakeCeiling";
+import { INTAKE_CEILING_STAGE, INTAKE_CEILING_STAGES, PROCESSING_CEILING, PROCESSING_CEILING_LIMITATIONS } from "../../shared/intakeCeiling";
 import { CAPABILITY_MANIFEST } from "../../shared/capabilityManifest";
 
 const root = join(import.meta.dirname, "..", "..");
 const read = (path: string) => readFileSync(join(root, path), "utf8");
 
 const migration = read(join("supabase", "migrations", "0051_intake_ceiling_and_gate_evidence.sql"));
+/*
+  WO-CEILING-2: at stage "1b" the bound the database enforces is the one the migration applied
+  immediately before the flip writes (20261206010000), not 0051's 5 MiB. The file, not the live
+  database, is what this lane can read; the rehearsal lane applies it.
+*/
+const stage1bMigration = read(join("supabase", "migrations", "20261206010000_intake_ceiling_stage_1b.sql")).replace(/\r\n/g, "\n");
+const admissionSql = PROCESSING_CEILING.maxSourceBytes > 5 * 1024 * 1024 ? stage1bMigration : migration;
 
 describe("intake ceiling", () => {
   it("is the smallest thing downstream will actually read", () => {
     const worker = read(join("quarantine-sidecar", "foundation-cdr-worker", "src", "keys.ts"));
     const rasterizer = read(join("quarantine-sidecar", "cdr-cloudrun", "app.py"));
 
-    const workerMax = /MAX_SOURCE_BYTES = (\d+) \* 1024 \* 1024/.exec(worker)?.[1];
-    const cdrMax = /MAX_INPUT_BYTES: Final = (\d+) \* 1024 \* 1024/.exec(rasterizer)?.[1];
-    const cdrPages = /MAX_PAGES: Final = (\d+)/.exec(rasterizer)?.[1];
+    // The copies a processor deployed at the active stage reads: "1b" takes stage 1's bytes and
+    // stage 0's pages (keys.ts STAGE_BOUNDS, app.py's "1b" Limits row), so the literals to compare
+    // are stage 1's, not the stage-0 defaults beside them.
+    const stageOne = INTAKE_CEILING_STAGES[INTAKE_CEILING_STAGE].maxSourceBytes > INTAKE_CEILING_STAGES[0].maxSourceBytes;
+    const workerMax = new RegExp(`^export const ${stageOne ? "STAGE_1_MAX_SOURCE_BYTES" : "MAX_SOURCE_BYTES"} = (\\d+) \\* 1024 \\* 1024;$`, "m").exec(worker)?.[1];
+    const cdrMax = new RegExp(`^${stageOne ? "STAGE_1_MAX_INPUT_BYTES" : "MAX_INPUT_BYTES"}: Final = (\\d+) \\* 1024 \\* 1024$`, "m").exec(rasterizer)?.[1];
+    const cdrPages = /^MAX_PAGES: Final = (\d+)$/m.exec(rasterizer)?.[1];
     expect(workerMax, "the worker no longer states a source ceiling").toBeDefined();
     expect(cdrMax, "the rasterizer no longer states an input ceiling").toBeDefined();
     expect(cdrPages, "the rasterizer no longer states a page ceiling").toBeDefined();
@@ -46,8 +57,8 @@ describe("intake ceiling", () => {
 
   it("is the same number the admission table and its function enforce", () => {
     const ceiling = String(PROCESSING_CEILING.maxSourceBytes);
-    expect(migration).toContain(`check (requested_bytes between 1 and ${ceiling})`);
-    expect(migration).toContain(`if p_requested_bytes > ${ceiling} then`);
+    expect(admissionSql).toContain(`check (requested_bytes between 1 and ${ceiling})`);
+    expect(admissionSql).toContain(`if p_requested_bytes > ${ceiling} then`);
     // The 0008 CHECK is dropped by name; leaving it in place is how 0048 broke production.
     expect(migration).toContain("drop constraint if exists foundation_intake_admissions_requested_bytes_check");
     // And the number 0048 guarded at is gone from the function this migration replaces.
@@ -56,8 +67,8 @@ describe("intake ceiling", () => {
 
   it("is stated on the capability surface a customer reads before uploading", () => {
     expect(PROCESSING_CEILING_LIMITATIONS).toEqual([
-      "at_most_5_mib_per_source",
-      "at_most_80_pages_per_source",
+      `at_most_${PROCESSING_CEILING.maxSourceBytes / (1024 * 1024)}_mib_per_source`,
+      `at_most_${PROCESSING_CEILING.maxSourcePages}_pages_per_source`,
     ]);
     const pdf = CAPABILITY_MANIFEST.entries.find((entry) => entry.mime === "application/pdf");
     for (const limitation of PROCESSING_CEILING_LIMITATIONS) {
@@ -110,7 +121,7 @@ describe("migration 0051", () => {
   stage is still 0, so the application route (not the database) is what refuses 5 MiB + 1.
 */
 describe("stage 1b migration (20261206010000)", () => {
-  const stage1b = read(join("supabase", "migrations", "20261206010000_intake_ceiling_stage_1b.sql")).replace(/\r\n/g, "\n");
+  const stage1b = stage1bMigration;
   const rollback = read(join("supabase", "drafts", "rollback-20261206010000-intake-ceiling-stage-1b.sql")).replace(/\r\n/g, "\n");
   const largest = Math.max(...Object.values(INTAKE_CEILING_STAGES).map((stage) => stage.maxSourceBytes));
 

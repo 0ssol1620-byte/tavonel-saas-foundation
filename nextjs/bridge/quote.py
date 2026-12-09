@@ -102,7 +102,7 @@ LEFT_OUT_WHY = {
     "local_only_route": "Its route is local only, so it stays on this computer.",
     "type_not_accepted": "TAVONEL does not accept this type of file in an upload.",
     "not_classified": "It has not been classified yet, so nothing is known about it that could be sent.",
-    "size_not_accepted": "It is empty or larger than the 5 MiB a single file may be.",
+    "size_not_accepted": "It is empty or larger than the 25 MiB a single file may be.",
     "already_sent": "It was already sent earlier and is not sent again.",
     "case_duplicate": "Another file in this plan has the same name apart from upper and lower case, so it is not clear which one is meant. Rename one.",
 }

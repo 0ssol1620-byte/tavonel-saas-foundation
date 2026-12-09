@@ -389,7 +389,7 @@ describe("preflight known size admission: unknown size stays a format lookup and
   });
 
   it("refuses one byte over the ceiling with the reason it already gave", () => {
-    expect(PROCESSING_CEILING.maxSourceBytes).toBe(5 * 1024 * 1024);
+    expect(PROCESSING_CEILING.maxSourceBytes).toBe(25 * 1024 * 1024);
     const report = sized(PROCESSING_CEILING.maxSourceBytes + 1);
     expect(report.status).toBe("refused");
     expect(report.reasons).toEqual([OVER_CEILING]);
@@ -465,7 +465,7 @@ describe("preflight known size admission: mixed sizes are counted honestly and c
   it("gives each refusal one plain reason a customer can read", () => {
     expect(summary.files[0].reasons.map(words)).toEqual(["empty or invalid file size"]);
     expect(summary.files[4].reasons.map(words)).toEqual(["empty or invalid file size"]);
-    expect(summary.files[3].reasons.map(words)).toEqual(["over the 5 MB per-file limit"]);
+    expect(summary.files[3].reasons.map(words)).toEqual(["over the 25 MB per-file limit"]);
     for (const file of summary.files.filter((each) => each.status === "refused")) {
       for (const reason of file.reasons.map(words)) {
         expect(reason).not.toMatch(/_|intake|admission|requested|integer|rpc/i);

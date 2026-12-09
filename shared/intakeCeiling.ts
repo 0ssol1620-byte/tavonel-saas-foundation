@@ -82,12 +82,24 @@ export type IntakeCeilingStage = keyof typeof INTAKE_CEILING_STAGES;
  * page and the refusal a customer reads are one build's numbers on server and client alike
  * (§4.D: "한도는 flag가 아니라 코드 상수(측정값)다").
  *
- * Stays 0 until every stage-1 precondition holds (docs/runbooks/RELEASE_ORDER.md, "W2-D"): the
- * §4.D gates measured, the rasterizer, reader and worker deployed with
- * TAVONEL_INTAKE_CEILING_STAGE=1, and the admission CHECKs migrated. Raising it before the
- * processors is the accepted-then-dropped failure this file exists to prevent.
+ * Flips only after the processors and the admission CHECKs are ahead of it (RELEASE_ORDER.md,
+ * "W2-D"): raising it before them is the accepted-then-dropped failure this file exists to prevent.
+ *
+ * WO-CEILING-2, 2026-12-09: `"1b"` (25 MiB, 80 pages), the bytes-only stage. What is measured and
+ * held (docs/runbooks/CEILING_STAGE_1B_MEASUREMENT.md, PR #303): T1 50/50 HTTP 200, T2 max
+ * 18,273,822 B with the CDR output budget on, T3 p95 23.7 s, T3b 0 aborted CDR requests in 50
+ * runs, T9 25 MiB accepted and +1 B refused by name. T5/T6 are measured on the reader production
+ * now uses, Mistral OCR 4: one 18 MiB / 80-page document read in 9.34 s as a 454 KB answer, and
+ * 8-page ranges in 9.56 s / 12.30 s, against 60 s / 85 s and 4.5 MB. Still open, and why this
+ * change is merged only after them: T8 (worker memory with OCR, text-layer shadow in its
+ * production state), a full 50-run T5-T7 matrix, T7's cost per page (Mistral bills $0.004/page,
+ * twice the $0.002 threshold), and G1 (what share of the founder's 10-50 MB PDFs fits in
+ * 25 MiB / 80 pages; the corpus has not been supplied). The migration
+ * `20261206010000_intake_ceiling_stage_1b.sql` is applied immediately before this constant moves,
+ * never earlier: between the two, the database admits 25 MiB while the route still refuses above
+ * 5 MiB, so a service-role caller is no longer fenced at 5 MiB.
  */
-export const INTAKE_CEILING_STAGE: IntakeCeilingStage = 0;
+export const INTAKE_CEILING_STAGE: IntakeCeilingStage = "1b";
 
 /** Everything a stage decides, under the names this module exports for the active stage. */
 export function intakeCeilingFor(stage: IntakeCeilingStage) {

@@ -1,11 +1,14 @@
 # Ceiling stage "1b" (25 MiB / 80 pages): measurement plan and release order
 
-WO-CEILING-2. **The CDR half has been measured; the rest has not.** The code ships with `INTAKE_CEILING_STAGE = 0`;
-production still refuses above 5 MiB. Flipping to `"1b"` is a separate, independently reviewed change made after the
-measurement below. T1, T2, T3, T4 and T9 were measured on 2026-12-08 against a zero-traffic measurement service
-(`RECEIPT-1b-v2.md`); T3b, T5, T6, T7 and T8 are open, so **no threshold in this file has passed as a whole**. Every
-threshold is **proposed and uncalibrated**: it was not derived from a corpus, and a pass is evidence for a decision,
-not the decision.
+WO-CEILING-2. **The CDR half and the reader half are measured; the worker's own memory and the cost clause are not.**
+The code ships with `INTAKE_CEILING_STAGE = "1b"` in the flip change only (2026-12-09, the release order below);
+production still refuses above 5 MiB until that change is deployed, because its processors and its admission CHECK
+have not moved yet. T1, T2, T3, T4 and T9 were measured on 2026-12-08 against a zero-traffic measurement service
+(`RECEIPT-1b-v2.md`); T3b passed on 2026-12-09 (50 runs, 0 aborted CDR requests) and T5/T6 are measured on the
+reader production uses from 2026-12-09, Mistral OCR 4. **Open:** T8 (worker memory on the OCR path), a complete
+50-run T5-T7 matrix, T7's cost per page (Mistral bills $0.004/page, twice the $0.002 threshold) and G1 (the
+founder's corpus census, which has no corpus in this environment). Every threshold is **proposed and uncalibrated**:
+it was not derived from a corpus, and a pass is evidence for a decision, not the decision.
 
 ## Why this stage exists
 
@@ -165,8 +168,11 @@ A step that fails stops the sequence.
 
 0. Measure (above); independent review of the receipts and of the flip PR. The constant stays 0 until step 6. **Done
    for the CDR half only** (2026-12-08: T1 50/50, T2 max 17.43 MiB, T3 p95 23.7 s, T4 sampled, T9 413 by name —
-   `RECEIPT-1b-v2.md`). **Open before step 1:** T3b and T8 (a measurement Worker over the same cells, the shadow
-   flag in its production state), and T5-T7 (a measurement reader: paid GPU seconds). The receiver side and the
+   `RECEIPT-1b-v2.md`). **Measured since:** T3b (50 runs, 0 aborted CDR requests, 2026-12-09) and T5/T6 on Mistral
+   OCR 4 (one 18 MiB / 80-page document: whole read 9.34 s, 454 KB; ranges 9.56 s / 12.30 s, against 60 s / 85 s and
+   4.5 MB). **Open before step 1:** T8 (a measurement Worker running the whole path, OCR included, with the
+   text-layer shadow flag in its production state), a complete 50-run T5-T7 matrix, T7's cost per page ($0.004
+   billed per Mistral page against a $0.002 threshold — a founder decision, not an agent's), and G1. The receiver side and the
    credential check are ready — Cloudflare is reachable through the operator PC's logged-in `wrangler` OAuth
    session (account `b74ca1a71497588b939c11b7614ff39d`, scopes include `workers_scripts:write`), and that session
    lists the Worker `tavonel-foundation-cdr` (version `6a5c38ef`), the bucket `tavonel-saas-foundation-quarantine`
@@ -181,9 +187,12 @@ A step that fails stops the sequence.
    `outputBudgetBytes: 18874368`, and run the T9 boundary pair. Without the switch the revision renders the same
    lossless Flate output T2 was measured to fail (31-128+ MiB); the 2026-12-08 re-measurement passed only with it.
    Rollback: send traffic to the previous revision.
-3. **GPU reader.** No release and no env change. Verify, once, that the live endpoint still reads one 18 MiB
-   sanitized PDF; do **not** set `TAVONEL_INTAKE_CEILING_STAGE` on it (it refuses `1b` at boot by design).
-   If T2 fails and the output bound is raised, this step becomes a real release with its own rollback.
+3. **Reader.** Since 2026-12-09 the Foundation worker reads through Mistral OCR 4 (`TAVONEL_OCR_PROVIDER=mistral`,
+   worker version `6f14502d` at 100%, rollback `590158df`), so the RunPod GPU reader below is no longer on the live
+   path; it stays deployed and unchanged as the fallback and still refuses `1b` at boot by design. Verify, once, that
+   one 18 MiB sanitized PDF still reads end to end (measured 2026-12-09: whole document 9.34 s, 454 KB answer; 8-page
+   ranges 9.56 s / 12.30 s). If T2 fails and the output bound is raised, the reader's input bound moves with it and
+   the RunPod endpoint becomes a real release with its own rollback.
 4. **Migration** `20261206010000_intake_ceiling_stage_1b.sql`, **applied as late as possible: after steps 0-3 and
    immediately before step 6, never "early to get it out of the way".** Independent review, rebuild the `_unchecked`
    body from `pg_get_functiondef` on production and stop on any difference from the file, hosted `db-rehearsal`
@@ -222,12 +231,14 @@ admission above 5 MiB exists; its rollback draft refuses otherwise.
 
 ## Not verified here
 
-T3b (worker CDR aborts), T5, T6, T7 (a measurement reader: paid GPU seconds) and T8 (worker memory; it needs the
-measurement Worker running the whole path, OCR included, with the shadow flag in its production state). Live
+T8 (worker memory; it needs the measurement Worker running the whole path, OCR included, with the shadow flag in
+its production state), the complete 50-run matrix behind T5-T7, and T7's cost clause. T3b has since been measured
+(50 runs, 0 aborted CDR requests) and T5/T6 on the live reader, Mistral OCR 4. Live
 production settings have since been read: the Cloud Run service `tavonel-cdr-validation-0909` serves
 `00004-qsb` at 100% with no `TAVONEL_INTAKE_CEILING_STAGE` and no `TAVONEL_CDR_OUTPUT_BUDGET` in its container
 env, and `/health` answers without `intakeCeilingStage`/`outputBudgetBytes` — stage 0, budget off. The Cloudflare
-Worker `tavonel-foundation-cdr` stands at version `6a5c38ef` (2026-11-23). Still unverified: the Worker's live
+Worker `tavonel-foundation-cdr` serves version `6f14502d` (2026-12-09, `TAVONEL_OCR_PROVIDER=mistral`; rollback
+`590158df`) with no `TAVONEL_INTAKE_CEILING_STAGE` binding — stage 0. Still unverified: the Worker's live
 vars and secrets, the RunPod release, production's migration head, Cloud Run's streaming classification of
 `FileResponse`, peak memory anywhere, the target-corpus distribution (G1), Vercel function memory at 25 MiB,
 upload on a slow link, whether processing stops when claimed pages differ from actual pages before OCR (the page
