@@ -104,6 +104,7 @@ import { POST as token } from "../app/api/mcp/oauth/token/route";
 import { POST as agentMcp } from "../app/api/agent-mcp/route";
 import { DELETE as revokeGrant } from "../app/api/agent-grants/[id]/route";
 import { GET as authorizationServer } from "../app/.well-known/oauth-authorization-server/route";
+import { GET as protectedResource } from "../app/.well-known/oauth-protected-resource/[[...resource]]/route";
 
 const VERIFIER = "agent-oauth-pkce-verifier-0123456789-abcdefghij";
 const CHALLENGE = createHash("sha256").update(VERIFIER).digest("base64url");
@@ -282,6 +283,18 @@ describe("WO-AGENT-OAUTH-2: refresh rotates inside the grant", () => {
     expect(console.info).toHaveBeenCalledWith(JSON.stringify({ event: "agent_oauth_refresh_refused", reason: "superseded", keysRevoked: 0 }));
   });
 
+  it("accepts offline_access on refresh and ignores it (P0, MCP E2E 2026-12-09)", async () => {
+    const client = await registeredClient();
+    const first = await connect(client);
+    const narrowed = await refresh(client, first.refresh_token!, { scope: "agent:read offline_access" });
+    expect(narrowed).toMatchObject({ status: 200, body: { scope: "agent:read" } });
+    const alone = await refresh(client, narrowed.body.refresh_token!, { scope: "offline_access" });
+    expect(alone).toMatchObject({ status: 200, body: { scope: "agent:read" } });
+    // The scope it is not granted still cannot be reached through it.
+    const widen = await refresh(client, alone.body.refresh_token!, { scope: "agent:read agent:propose offline_access" });
+    expect(widen).toMatchObject({ status: 400, body: { error: "invalid_scope" } });
+  });
+
   it("scope narrowing sticks: agent:read only, then a request to widen back is invalid_scope and mints nothing", async () => {
     const client = await registeredClient();
     const first = await connect(client);
@@ -412,6 +425,10 @@ describe("OA06: discovery, registration, consent copy and the token step agree w
     expect(described.body.lifetime).toBe("The connection is bound to this workspace. Each access token expires after 15 minutes and is renewed automatically "
       + "while the connection is in use; the connection ends after 7 days without use, and at the latest 30 days after you allow it. "
       + "Disconnect it at any time under Workspace › Developers › Agent access.");
+    // P0 (MCP E2E 2026-12-09): refresh on, the agent resource document names offline_access too, as the read-only one does.
+    const prm = await (await protectedResource(new Request(`${ORIGIN}/.well-known/oauth-protected-resource/api/agent-mcp`),
+      { params: Promise.resolve({ resource: ["api", "agent-mcp"] }) })).json() as { scopes_supported: string[] };
+    expect(prm.scopes_supported).toEqual(["agent:read", "agent:propose", "offline_access"]);
   });
 
   it("the sweep leaves a refreshable grant alone: an ended access token within the idle window is not swept", async () => {

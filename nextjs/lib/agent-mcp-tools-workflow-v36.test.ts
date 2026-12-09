@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
-  guard, scopeRefusal, sourcesRefusal, activeWorld, readJob, readSequence, accessCheck,
+  guard, scopeRefusal, sourcesRefusal, activeWorld, freshness, readJob, readSequence, accessCheck,
   insertPlan, readPlan, bindPlan, enqueueJob, insertQuestion, listQuestions,
 } = vi.hoisted(() => ({
-  guard: vi.fn(), scopeRefusal: vi.fn(), sourcesRefusal: vi.fn(), activeWorld: vi.fn(), readJob: vi.fn(), readSequence: vi.fn(),
+  guard: vi.fn(), scopeRefusal: vi.fn(), sourcesRefusal: vi.fn(), activeWorld: vi.fn(), freshness: vi.fn(), readJob: vi.fn(), readSequence: vi.fn(),
   accessCheck: vi.fn(), insertPlan: vi.fn(), readPlan: vi.fn(), bindPlan: vi.fn(), enqueueJob: vi.fn(),
   insertQuestion: vi.fn(), listQuestions: vi.fn(),
 }));
@@ -15,7 +15,7 @@ vi.mock("@/lib/member-source-scope", () => ({
   SCOPE_DENIED: { code: "MEMBER_SOURCE_SCOPE_DENIED", status: 403 },
 }));
 vi.mock("@/lib/world-store", async (importOriginal) => ({
-  ...(await importOriginal() as Record<string, unknown>), getFoundationActiveWorld: activeWorld,
+  ...(await importOriginal() as Record<string, unknown>), getFoundationActiveWorld: activeWorld, getWorldFreshness: freshness,
 }));
 vi.mock("@/lib/agent-mcp-tools-guard", () => ({
   guarded: (_name: string, _available: (workspaceKey: string) => boolean, handler: unknown) => { guard(); return handler; },
@@ -72,6 +72,7 @@ beforeEach(() => {
   } });
   readSequence.mockResolvedValue({ ok: true, sequence: 42 });
   activeWorld.mockResolvedValue({ ok: true, world: { workspaceKey: WORKSPACE, collectionId: COLLECTION, manifestDigest: `sha256:${"a".repeat(64)}`, revision: 3, updatedAt: "2026-12-08T09:00:00.000Z", candidateObjectKey: "k", worldStateId: "w", coreOutputSha256: `sha256:${"b".repeat(64)}` } });
+  freshness.mockResolvedValue({ observedAt: null, processedAt: null, reviewedAt: null, activatedAt: null, activeManifestDigest: null, candidateAwaitingActivation: false, candidateManifestDigest: null });
 });
 
 afterEach(() => {
@@ -95,7 +96,27 @@ describe("request_activation", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.output).toMatchObject({ collectionId: COLLECTION, expectedRevision: 3, currentRevision: 3, matches: true, performed: false, requiresPerson: true });
-    expect(String((result.output as Record<string, unknown>).where)).toContain(COLLECTION);
+    // P1 (MCP E2E 2026-12-09): the link opens the review surface that activates, not the workspace home.
+    expect(String((result.output as Record<string, unknown>).where)).toBe(`/workspace/review?collection=${COLLECTION}`);
+  });
+
+  it("names the candidate the newest compile recorded, so the person lands on the revision this request is about", async () => {
+    const candidate = `sha256:${"d".repeat(64)}`;
+    freshness.mockResolvedValue({ observedAt: null, processedAt: null, reviewedAt: null, activatedAt: null,
+      activeManifestDigest: null, candidateAwaitingActivation: true, candidateManifestDigest: candidate });
+    const result = await call({ collectionId: COLLECTION, expectedRevision: 3 });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(String((result.output as Record<string, unknown>).where)).toBe(`/workspace/review?collection=${COLLECTION}&manifest=${encodeURIComponent(candidate)}`);
+  });
+
+  it("a freshness read that cannot answer still links to the review surface", async () => {
+    freshness.mockResolvedValue({ observedAt: null, processedAt: null, reviewedAt: null, activatedAt: null,
+      activeManifestDigest: null, candidateAwaitingActivation: false, candidateManifestDigest: null });
+    const result = await call({ collectionId: COLLECTION, expectedRevision: 3 });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(String((result.output as Record<string, unknown>).where)).toBe(`/workspace/review?collection=${COLLECTION}`);
   });
 
   it("says a stale revision is stale, without retrying or activating", async () => {
@@ -208,7 +229,9 @@ describe("preflight_compile", () => {
     expect(output.budgetCap).toEqual({ currency: "USD", units: 100 });
     expect(output.eligibleRoutes).toEqual([{ routeId: "r-standard", provider: "gpu-a", region: "kr-1" }]);
     expect(output.requiresPerson).toBe(true);
-    expect(String(output.where)).toContain(COLLECTION);
+    // P1 (MCP E2E 2026-12-09): the approval screen's route, carrying the digest without its `sha256:` prefix.
+    expect(String(output.where)).toBe(`/workspace/compile-plan/${String(output.planDigest).replace("sha256:", "")}`);
+    expect(String(output.where)).toMatch(/\/workspace\/compile-plan\/[a-f0-9]{64}$/);
     expect(insertPlan).toHaveBeenCalledTimes(1);
     expect(insertPlan.mock.calls[0]![1]).toBe(output.planDigest);
   });
@@ -291,6 +314,8 @@ describe("request_compile", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.output).toMatchObject({ performed: false, requiresPerson: true, state: "preflighted" });
+    // The same approval screen: a plan still waiting for its person sends them there, not to the workspace home.
+    expect(String((result.output as Record<string, unknown>).where)).toBe(`/workspace/compile-plan/${stored.planDigest.replace("sha256:", "")}`);
     expect(enqueueJob).not.toHaveBeenCalled();
   });
 
