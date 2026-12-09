@@ -3,7 +3,12 @@
  * Read-only activation cohort report: §15.3's A1/A2/A3/R1 over the rows this deployment keeps,
  * with §15.4's decision table and the per-workspace processing spend beside it.
  *
- *   pnpm ops:cohorts -- [--since 2026-09-01] [--limit 25] [--json]
+ *   pnpm exec node --experimental-transform-types --import ./scripts/router/register-ts-loader.mjs \
+ *     scripts/activation-cohort-report.mjs -- [--since 2026-09-01] [--limit 25] [--json]
+ *
+ * (Run from `nextjs/`. There is no `package.json` script for it on purpose: that file is a
+ * reviewed marketing-tooling surface in `scripts/repair-scope.mjs`, and an operator command does
+ * not need to move it.)
  *
  * It never writes, never mints a token, never calls a model provider and never prints a document,
  * a filename or a question. Every column it reads is named in `lib/activation-cohorts-source.ts`;

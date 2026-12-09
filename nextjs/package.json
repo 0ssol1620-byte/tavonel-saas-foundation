@@ -36,8 +36,7 @@
     "brand:verify": "node scripts/build-brand-assets.mjs --check",
     "billing:rejections": "node --experimental-strip-types scripts/billing/rejections-report.mjs",
     "router:seed:shadow": "node --experimental-transform-types --import ./scripts/router/register-ts-loader.mjs scripts/router/seed-shadow-rollout.mjs",
-    "router:shadow:report": "node --experimental-transform-types --import ./scripts/router/register-ts-loader.mjs scripts/router/shadow-report.mjs",
-    "ops:cohorts": "node --experimental-transform-types --import ./scripts/router/register-ts-loader.mjs scripts/activation-cohort-report.mjs"
+    "router:shadow:report": "node --experimental-transform-types --import ./scripts/router/register-ts-loader.mjs scripts/router/shadow-report.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.112.4",
