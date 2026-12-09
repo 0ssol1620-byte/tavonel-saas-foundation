@@ -11,7 +11,7 @@
   Drafted by the lead under the 2026-11-09 founder delegation (no counsel wait, FTO-1 answer 2026-11-18). The English source sits
   beside each Korean sentence in receipts/WO-CN-12A/NOTES.md, generated from this file and consent.ts.
 
-  Kept as in English because the product or the provider names them so: TAVONEL, World, RunPod, Cloudflare, Google Cloud,
+  Kept as in English because the product or the provider names them so: TAVONEL, World, RunPod, Mistral AI, Cloudflare, Google Cloud,
   tavonel.com/subprocessors. The Bridge is "브리지" ("TAVONEL 브리지" where the English says "the TAVONEL Bridge").
 */
 
@@ -58,7 +58,7 @@ export const ROUTE_CONSENT_KO: ConsentMirror<typeof ROUTE_CONSENT> = {
   },
   cloud_ocr: {
     heading: "스캔한 이 파일들을 TAVONEL로 보내기",
-    what: "이 스캔 파일과 이미지로만 된 파일은 파일 내용으로 TAVONEL에 전송되고, RunPod가 TAVONEL을 위해 운영하는 GPU 서버에서 실행되는 문자 인식으로 읽힌 다음 컴파일됩니다.",
+    what: "이 스캔 파일과 이미지로만 된 파일은 파일 내용으로 TAVONEL에 전송되고, TAVONEL이 Mistral AI의 OCR 서비스에서 실행하는 문자 인식으로 읽힌 다음 컴파일됩니다.",
     when: "파일 내용은 회원님이 계획을 승인한 뒤에만 전송되며, 계획에는 이 작업이 쓰는 페이지와 크레딧이 먼저 표시됩니다.",
   },
   /* Shown with either cloud route: where the bytes go, how long they stay, how to remove them. */

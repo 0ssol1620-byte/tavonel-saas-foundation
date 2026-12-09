@@ -2,13 +2,15 @@
 
 Foundation-only Cloudflare Worker that loads `quarantine/{workspaceId}/{documentId}/source` from R2 and sanitizes it through the IAM-protected PDFium/ClamAV Cloud Run CDR. The Worker obtains a short-lived Google identity token through the bounded Vercel identity broker at the canonical project origin; file bytes travel directly from the Worker to the private CDR service and never through Vercel.
 
-After a successful create-once `sanitized.pdf` write, if `FOUNDATION_OCR_URL` is set to a Foundation OCR target (not `tavonel-pdf-cdr` / prod), the Worker GETs the immutable PDF from R2, POSTs `/v1/ocr`, and writes sibling `ocr.json` create-once. If the URL is empty, OCR is skipped and CDR still returns clean.
+After a successful create-once `sanitized.pdf` write, if an OCR reader is configured — `FOUNDATION_OCR_URL` set to a Foundation OCR target (not `tavonel-pdf-cdr` / prod) for the RunPod reader, or `TAVONEL_OCR_PROVIDER=mistral` — the Worker GETs the immutable PDF from R2, POSTs `/v1/ocr`, and writes sibling `ocr.json` create-once. If neither is configured, OCR is skipped and CDR still returns clean.
 
 ### Mistral OCR 4 reader (`TAVONEL_OCR_PROVIDER=mistral`)
 
-`TAVONEL_OCR_PROVIDER` selects the reader behind that same `/v1/ocr` contract. Unset or `reader`
-is the RunPod GPU reader described above and is unchanged. `mistral` routes the call to Mistral
-OCR 4 (`src/mistral-ocr.ts`): the Worker uploads the sanitized PDF once with the Mistral Files API,
+`TAVONEL_OCR_PROVIDER` selects the reader behind that same `/v1/ocr` contract. `mistral` is what
+production runs and is pinned in `wrangler.jsonc` `vars`, so a deploy that omits `--keep-vars`
+keeps Mistral instead of silently reverting to RunPod. Unset or `reader` is the RunPod GPU reader
+described above and is unchanged; that value is now only for a deployment that sets it on purpose.
+`mistral` routes the call to Mistral OCR 4 (`src/mistral-ocr.ts`): the Worker uploads the sanitized PDF once with the Mistral Files API,
 reads the whole document once with `include_blocks`, deletes the uploaded file, and answers the
 Worker's range requests from the one qualified answer held in that dispatch only. Each paragraph
 block becomes one `tavonel.ocr_page_range.v1` region (pixel corners scaled to `bbox1000`, the
@@ -17,13 +19,14 @@ whole-page region, and a page with neither is `no_text`.
 
 Why one whole-document read instead of one per range: an 18 MiB / 80-page raster PDF answered in
 **6.1 s** at Mistral (measured 2026-12-09) while the RunPod load balancer returned 502 at 34 s per
-range on the same document. The reader is off unless both `TAVONEL_OCR_PROVIDER=mistral` and the
-dashboard-only `MISTRAL_API_KEY` are set; a missing key is retryable, never a silent fallback to
-RunPod. `FOUNDATION_OCR_URL`, `TAVONEL_OCR_HMAC` and `RUNPOD_API_KEY` are not read or sent on this
-path, and neither a completed-read binding nor v3 recognition conflicts are available from it.
-Mistral is a third party that receives the sanitized page images, so this provider needs the same
-customer-data decision any external reader needs; it is a measurement and fallback path, not an
-enabled production default.
+range on the same document. The mistral path is live only when the deployed value is `mistral`
+(pinned in `wrangler.jsonc`) and the dashboard-only `MISTRAL_API_KEY` is set; a missing key is
+retryable, never a silent fallback to RunPod. `FOUNDATION_OCR_URL`, `TAVONEL_OCR_HMAC` and
+`RUNPOD_API_KEY` are not read or sent on this path, and neither a completed-read binding nor v3
+recognition conflicts are available from it. Mistral is a third party that receives the sanitized
+page images, so this provider needs the same customer-data decision any external reader needs; it
+is declared on `/subprocessors` and named in the cloud OCR consent sentence
+(`nextjs/lib/connect/consent.ts`, `ROUTE_CONSENT.cloud_ocr.what`, text version v5).
 
 The Worker also writes a create-once `cdr-receipt.json`. OCR requests have a hard 25-second client timeout. Any missing source, timeout, HTTP failure, invalid response, or result-write failure produces a create-once `ocr-review.json` with `retryPolicy=explicit_operator_only`. Before every OCR call, the Worker checks for existing `ocr.json` and `ocr-review.json` siblings, so an R2 redelivery or a transient settlement failure retries only the idempotent billing callback and never repeats paid GPU work. The Product UI derives `sanitized`, `ocr_ready`, or `operator_review` from these immutable siblings and stops batch compilation immediately on operator review.
 

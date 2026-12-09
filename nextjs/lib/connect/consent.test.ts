@@ -53,7 +53,7 @@ describe("fixed wording", () => {
       },
       cloud_ocr: {
         heading: "Send these scanned files to TAVONEL",
-        what: "These scans and image-only files are sent to TAVONEL as file contents, read by text recognition that runs on GPU servers RunPod operates for TAVONEL, and then compiled.",
+        what: "These scans and image-only files are sent to TAVONEL as file contents, read by text recognition that TAVONEL runs on Mistral AI's OCR service, and then compiled.",
         when: "File contents are sent only after you approve the plan, and the plan shows the pages and credits this uses first.",
       },
       cloud: {
@@ -133,7 +133,7 @@ describe("fixed wording", () => {
   });
 
   it("the text version is named, so a record says which wording the person saw", () => {
-    expect(CONNECT_CONSENT_TEXT_VERSION).toBe("connect-consent-v4");
+    expect(CONNECT_CONSENT_TEXT_VERSION).toBe("connect-consent-v5");
   });
 });
 

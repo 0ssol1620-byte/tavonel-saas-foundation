@@ -12,7 +12,8 @@
   - file contents are sent only after a plan is approved (T-12), and approval is made by a person in the web app; the quote
     step before it does send a description of each file, and QUOTE_CONSENT says exactly what;
   - a sentence about the cloud route says what leaves, where it is processed, how long it stays and how to delete it,
-    and only what the repository documents say (no region is named for RunPod, because none is pinned);
+    and only what the repository documents say (no region is named for RunPod, because none is pinned; the OCR sentence names
+    the reader production runs, Mistral AI, because it receives the sanitized page images);
   - local-only says what the Bridge does, not what the AI app the person uses may do (it may send what it reads);
   - private contribution and catalog publication are two separate acts with two separate texts (D8).
 
@@ -24,7 +25,7 @@
 */
 
 /** Recorded on every ConsentRecord. Bump when any sentence below changes. */
-export const CONNECT_CONSENT_TEXT_VERSION = "connect-consent-v4";
+export const CONNECT_CONSENT_TEXT_VERSION = "connect-consent-v5";
 
 /** The device name is supplied by the computer being connected and is shown as unverified. */
 export const CONNECT_DEVICE_LABEL_UNVERIFIED = "(name not verified)";
@@ -63,7 +64,7 @@ export const ROUTE_CONSENT = {
   },
   cloud_ocr: {
     heading: "Send these scanned files to TAVONEL",
-    what: "These scans and image-only files are sent to TAVONEL as file contents, read by text recognition that runs on GPU servers RunPod operates for TAVONEL, and then compiled.",
+    what: "These scans and image-only files are sent to TAVONEL as file contents, read by text recognition that TAVONEL runs on Mistral AI's OCR service, and then compiled.",
     when: "File contents are sent only after you approve the plan, and the plan shows the pages and credits this uses first.",
   },
   /* Shown with either cloud route: where the bytes go, how long they stay, how to remove them. */

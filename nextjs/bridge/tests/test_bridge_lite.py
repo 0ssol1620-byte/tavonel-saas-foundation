@@ -249,7 +249,7 @@ class PinAndWordingTests(unittest.TestCase):
                 bridge.load_lite()
         self.assertEqual(caught.exception.code, "CHANNEL_DIGEST_MISMATCH")
 
-    def test_every_sentence_is_consent_v4_verbatim(self):
+    def test_every_sentence_is_consent_v5_verbatim(self):
         text = (NEXTJS / "lib/connect/consent.ts").read_text(encoding="utf-8")
         q = bridge.load_lite()[0]
         self.assertEqual(q.CONSENT_TEXT_VERSION, consent_text_version())  # the version is read from consent.ts, never typed here
