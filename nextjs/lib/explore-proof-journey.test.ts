@@ -1,31 +1,52 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import {
   EXPLORE_PROOF_COPY,
   EXPLORE_PROOF_STEPS,
   buildExploreProofJourney,
   type ExploreProofExchange,
+  type ExploreProofStepId,
 } from "./explore-proof-journey";
-import { buildExploreAnswerViews } from "./explore-story";
+import ProofJourney from "@/components/explore/proof-journey";
+import { buildExploreAnswerViews, type ExploreAnswerView } from "./explore-story";
 import { exploreSampleAnswers, exploreSampleDocuments, exploreSampleWorld } from "./explore-sample";
 import { toVisualWorldModel } from "./visual-world-model";
 
 /*
-  The Guided Proof Journey's two promises, held to the artifact rather than to a fixture:
+  The Guided Proof Journey's promises, held to the artifact rather than to a fixture:
 
-  1. Every step has a control, and the control is the stage's own opener -- so a step visited
-     from the rail fires the funnel event its act already fires and not a second name beside it.
-  2. The MCP reply in step 04 is the sample's own text about the sample's own region. Nothing in
-     it is written here: the page, the id, the version and the words all come out of the region
-     the answer pane cites, which is why this suite compiles the real sample instead of a stub.
+  1. Every step has a control, and the control is the stage's own opener -- so a step visited from
+     the rail fires the funnel event its act already fires and not a second name beside it.
+  2. The MCP reply in step 04 is the sample's own text about the sample's own region. Nothing in it
+     is written here: the page, the id, the version and the words all come out of the region the
+     answer pane cites, which is why this suite compiles the real sample instead of a stub.
+  3. The first paint -- the markup a keyboard and a screen reader meet before any JavaScript runs --
+     is four ordered targets, a progress line and step 04's panel announced closed.
 */
 
 const model = toVisualWorldModel(exploreSampleWorld, exploreSampleDocuments);
 const answers = buildExploreAnswerViews(exploreSampleAnswers, model.evidence);
-const worldId = exploreSampleWorld.worldId;
-const journey = () => buildExploreProofJourney({ worldId, answers, model });
+const worldId = model.worldId;
 const cited = answers[0].regions[0];
+const journey = () => buildExploreProofJourney({ worldId, answers, model });
+
+const markup = (list: ExploreAnswerView[] = answers, walked: ExploreProofStepId[] = []) =>
+  renderToStaticMarkup(
+    createElement(ProofJourney, {
+      model,
+      answers: list,
+      worldId,
+      walked,
+      onEvidence: () => {},
+      onWorld: () => {},
+      onChange: () => {},
+      onWalk: () => {},
+    }),
+  );
+const disabledButtons = (html: string) => (html.match(/<button[^>]*disabled/g) ?? []).length;
 
 describe("the four steps a visitor is given", () => {
   it("is the order §8-7 asks for: evidence, relations, change, MCP", () => {
@@ -33,7 +54,7 @@ describe("the four steps a visitor is given", () => {
     expect(EXPLORE_PROOF_STEPS.map((step) => step.ordinal)).toEqual(["01", "02", "03", "04"]);
   });
 
-  it("adds up to the three minutes the eyebrow promises, and says 'about' because it is a target", () => {
+  it("adds up to the three minutes the eyebrow promises", () => {
     const seconds = EXPLORE_PROOF_STEPS.reduce((total, step) => total + step.seconds, 0);
     expect(seconds).toBe(180);
     expect(EXPLORE_PROOF_COPY.eyebrow).toContain("THREE-MINUTE");
@@ -49,9 +70,9 @@ describe("the four steps a visitor is given", () => {
 });
 
 /*
-  The stage is a client component and cannot be imported here without a DOM, so the wiring is read
-  as source, the way `funnel-events.test.ts` reads its own call sites: the fact worth pinning is
-  that each step's callback reaches an opener that already existed, in the shipped file.
+  The stage is a client component and cannot be imported here without a DOM, so the wiring is read as
+  source, the way `funnel-events.test.ts` reads its own call sites: the fact worth pinning is that
+  each step's callback reaches an opener that already existed, in the shipped file.
 */
 describe("the stage hands each step its existing opener", () => {
   const stage = readFileSync(join(import.meta.dirname, "../components/explore/explore-stage.tsx"), "utf8");
@@ -147,5 +168,74 @@ describe("the recorded MCP reply is the sample's own text", () => {
     expect(EXPLORE_PROOF_COPY.exchangeRecordedNote).toContain("Opening it sends nothing");
     expect(EXPLORE_PROOF_COPY.isNotText).toContain("approved workspaces only");
     expect(EXPLORE_PROOF_COPY.exchangeUnavailable).toContain("Nothing is invented");
+  });
+});
+
+describe("the journey's first paint", () => {
+  it("introduces four steps and says how far the reader has got", () => {
+    const html = markup();
+    expect(html).toContain("THE THREE-MINUTE PROOF");
+    expect(html).toContain("Four steps, no account.");
+    expect(html).toContain("Journey progress");
+    expect(html).toContain("0 of 4 walked");
+  });
+
+  it("is an ordered list of the four steps, in order", () => {
+    const html = markup();
+    expect(html).toContain("<ol");
+    expect(html.match(/<li/g)?.length).toBe(EXPLORE_PROOF_STEPS.length);
+    const positions = EXPLORE_PROOF_STEPS.map((step) => html.indexOf(`data-proof-step="${step.id}"`));
+    expect(positions.every((position) => position >= 0)).toBe(true);
+    expect([...positions].sort((a, b) => a - b)).toEqual(positions);
+  });
+
+  it("gives each step a target named for what it does, and every target is pressable", () => {
+    const html = markup();
+    for (const step of EXPLORE_PROOF_STEPS) expect(html).toContain(step.action);
+    expect(disabledButtons(html)).toBe(0);
+  });
+
+  it("opens step 01 on the passage the answer cites, named by its file and page", () => {
+    const html = markup();
+    expect(html).toContain(cited.filename);
+    expect(html).toContain(`page ${cited.page}`);
+  });
+
+  it("keeps the sentences one press away rather than open on the first screen", () => {
+    const html = markup();
+    expect(html).toContain("<details");
+    expect(html).toContain("What each step shows");
+    for (const step of EXPLORE_PROOF_STEPS) expect(html).toContain(step.body);
+  });
+
+  it("announces step 04's panel as collapsed and does not render it", () => {
+    const html = markup();
+    expect(html).toContain('aria-controls="proof-journey-exchange"');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).not.toContain('data-proof-exchange="recorded"');
+    expect(html).not.toContain("One read-only call, answered from this sample");
+  });
+
+  it("shows the steps already walked, and says which of them", () => {
+    const html = markup(answers, ["evidence", "world"]);
+    expect(html).toContain("2 of 4 walked");
+    expect(html).toContain('data-proof-step="evidence" data-walked="1"');
+    expect(html).toContain('data-proof-step="change" data-walked="0"');
+    expect(html).toContain("WALKED");
+  });
+
+  it("leaves a step unpressed only while the sample has nothing behind it", () => {
+    const empty = markup([]);
+    expect(empty).toContain("This sample has no prepared answer to replay, so no exchange is shown.");
+    // The passage, the object and the recorded reply all come out of a prepared answer, so with none
+    // the three of them are disabled. The comparison is the two compiles' own, and stays.
+    expect(disabledButtons(empty)).toBe(3);
+  });
+
+  it("keeps the machinery off the entry: no digest, no coordinates label, no absolute promise", () => {
+    const html = markup();
+    expect(html).not.toMatch(/sha256/i);
+    expect(html).not.toMatch(/bbox/i);
+    expect(html).not.toMatch(/100%|unlimited|free forever/i);
   });
 });
