@@ -76,7 +76,7 @@ describe("planLargeIntake: what is refused, and why", () => {
   it("refuses by the split policy's own limits", () => {
     expect(only([source("a", { bytes: 3 * MIB, probe: counted(SPLIT_POLICY.splitSourceMaxPages + 1) })], true)).toMatchObject({ refusal: { code: "SOURCE_TOO_MANY_PAGES" } });
     expect(only([source("b", { bytes: SPLIT_POLICY.splitSourceMaxBytes + 1, probe: counted(50) })], true)).toMatchObject({ refusal: { code: "SOURCE_TOO_LARGE" } });
-    expect(only([source("c", { bytes: 40 * MIB, probe: counted(2) })], true)).toMatchObject({ refusal: { code: "PAGE_EXCEEDS_PART_BYTE_LIMIT" } });
+    expect(only([source("c", { bytes: 60 * MIB, probe: counted(2) })], true)).toMatchObject({ refusal: { code: "PAGE_EXCEEDS_PART_BYTE_LIMIT" } });
   });
 
   it("refuses what the probe refused, in plain words", () => {

@@ -102,10 +102,12 @@ describe("a long PDF is split into parts that keep the original page numbers", (
   });
 
   it("is a size-driven split when the pages are few but heavy", () => {
-    // 40 pages, 20 MiB: 512 KiB a page, so ten pages fill a 5 MiB part.
-    const heavy = asSplit(one(pdf("scan", 20 * MIB, 40)));
-    expect(heavy.pagesPerPart).toBe(10);
-    expect(heavy.parts).toHaveLength(4);
+    // 40 pages, 26 MiB: over the byte ceiling with pages to spare, so the byte cap -- not the page cap -- decides the part size.
+    const bytes = 26 * MIB;
+    const heavy = asSplit(one(pdf("scan", bytes, 40)));
+    expect(heavy.pagesPerPart).toBe(Math.floor(SPLIT_POLICY.splitPartMaxBytes / Math.ceil(bytes / 40)));
+    expect(heavy.pagesPerPart).toBeLessThan(PROCESSING_CEILING.maxSourcePages);
+    expect(heavy.parts).toHaveLength(2);
     expect(heavy.parts.every((part) => part.bytesEstimate <= part.maxBytes && part.requiresByteVerification)).toBe(true);
     expect(heavy.parts.every((part) => part.bytesBasis === "average_page_estimate")).toBe(true);
   });
@@ -204,10 +206,13 @@ describe("what is refused, and why", () => {
     }
   });
 
-  it("refuses a file that would need more parts than one source may have", () => {
-    // 10,000 pages in 2 GiB is ~215 KB a page: 24 pages a part, 417 parts.
-    expect(refusal(pdf("many", SPLIT_POLICY.splitSourceMaxBytes, SPLIT_POLICY.splitSourceMaxPages)))
-      .toMatchObject({ kind: "too_large", code: "SPLIT_PART_LIMIT_EXCEEDED" });
+  it("the largest source one may send still fits the part limit at this stage's caps", () => {
+    // 2 GiB in 25 MiB parts is 81 and 10,000 pages in 80-page parts is 125, so at this stage's caps
+    // the part limit (256) is not reachable and the refusal below it is a guard, not a verdict a
+    // customer can meet. `parts.test.ts` still holds that guard refused at stage 0's 5 MiB parts.
+    const largest = asSplit(one(pdf("many", SPLIT_POLICY.splitSourceMaxBytes, SPLIT_POLICY.splitSourceMaxPages)));
+    expect(largest.parts).toHaveLength(125);
+    expect(SPLIT_POLICY.splitPartLimit).toBeGreaterThan(largest.parts.length);
   });
 
   it("refuses past the largest source and the most pages, at the boundary", () => {
@@ -217,8 +222,8 @@ describe("what is refused, and why", () => {
   });
 
   it("refuses a page that is itself heavier than a part", () => {
-    expect(refusal(pdf("fat", 12 * MIB, 2))).toMatchObject({ kind: "too_large", code: "PAGE_EXCEEDS_PART_BYTE_LIMIT" });
-    expect(refusal(pdf("fat1", 6 * MIB, 1))).toMatchObject({ kind: "too_large", code: "PAGE_EXCEEDS_PART_BYTE_LIMIT" });
+    expect(refusal(pdf("fat", 60 * MIB, 2))).toMatchObject({ kind: "too_large", code: "PAGE_EXCEEDS_PART_BYTE_LIMIT" });
+    expect(refusal(pdf("fat1", 26 * MIB, 1))).toMatchObject({ kind: "too_large", code: "PAGE_EXCEEDS_PART_BYTE_LIMIT" });
   });
 
   it("refuses an encrypted source, even a small one", () => {
@@ -266,7 +271,7 @@ describe("what is refused, and why", () => {
 
 describe("before a splitter ships", () => {
   it("refuses a file past the ceiling with the ceiling it missed, and leaves a fitting one alone", () => {
-    const plan = planIntake([pdf("long", 4 * MIB, 120), pdf("heavy", 20 * MIB, 40), pdf("ok", 1 * MIB, 10)], { splitting: false });
+    const plan = planIntake([pdf("long", 4 * MIB, 120), pdf("heavy", 26 * MIB, 40), pdf("ok", 1 * MIB, 10)], { splitting: false });
     expect(plan.files.map((file) => file.kind)).toEqual(["too_large", "too_large", "fits"]);
     expect(plan.files[0]).toMatchObject({ code: "SPLIT_NOT_AVAILABLE" });
     expect((plan.files[0] as { message: string }).message).toContain(`${PROCESSING_CEILING.maxSourcePages} pages`);
@@ -300,7 +305,7 @@ describe("a whole selection", () => {
   });
 
   it("is blocked as soon as one file is refused, and says how many of each", () => {
-    const mixed = planIntake([...manuals.slice(0, 2), pdf("bad", 1000, null), { id: "w", name: "w.docx", mime: DOCX, bytes: 10 * MIB }]);
+    const mixed = planIntake([...manuals.slice(0, 2), pdf("bad", 1000, null), { id: "w", name: "w.docx", mime: DOCX, bytes: PROCESSING_CEILING.maxSourceBytes + 1 }]);
     expect(mixed.blocked).toBe(true);
     expect(mixed.totals).toMatchObject({ fits: 2, unsupported: 1, tooLarge: 1, logicalSources: 2, uploads: 2 });
   });

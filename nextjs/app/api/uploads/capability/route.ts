@@ -12,6 +12,7 @@ import {
   FOUNDATION_TRIAL_INTAKE_MAX_BYTES,
   PROCESSING_CEILING,
   PROCESSING_CEILING_SENTENCE,
+  PRESIGNED_PUT_WINDOW_SECONDS,
   presignFoundationQuarantinePut,
 } from "@/lib/r2-presign";
 import { headFoundationQuarantineObject, readR2SignerEnv } from "@/lib/r2-synthetic-canary";
@@ -196,11 +197,11 @@ export async function POST(request: Request) {
   if (!compute.ok) return NextResponse.json({ code: compute.code }, { status: compute.status, headers: NO_STORE });
   if (!INTAKE_TRIAGE_ROLLOUT_ENABLED) {
     const signed = presignFoundationQuarantinePut(signer, {
-      key: objectKey, contentType: qualified.normalizedMimeType, contentLength: requestedBytes, expiresInSeconds: 300,
+      key: objectKey, contentType: qualified.normalizedMimeType, contentLength: requestedBytes, expiresInSeconds: PRESIGNED_PUT_WINDOW_SECONDS,
     });
     if (!signed.ok) return NextResponse.json({ code: signed.code }, { status: 503, headers: NO_STORE });
     return NextResponse.json({
-      code: "QUALIFIED", documentId, objectKey, uploadUrl: signed.uploadUrl, expiresInSeconds: 300,
+      code: "QUALIFIED", documentId, objectKey, uploadUrl: signed.uploadUrl, expiresInSeconds: PRESIGNED_PUT_WINDOW_SECONDS,
       contentLength: requestedBytes, originalFilename: qualified.originalFilename,
       declaredMimeType: qualified.normalizedMimeType, sanitization: "pending_cdr", sourceIdempotency: "stable",
       admissionExpiresAt: admission.result.expiresAt,
@@ -367,7 +368,7 @@ async function legacyCapability(request: Request, input: {
     key: objectKey,
     contentType: input.normalizedMimeType,
     contentLength: requestedBytes,
-    expiresInSeconds: 300,
+    expiresInSeconds: PRESIGNED_PUT_WINDOW_SECONDS,
   });
   if (!signed.ok) {
     return NextResponse.json({ code: signed.code }, { status: 503, headers: NO_STORE });
@@ -378,7 +379,7 @@ async function legacyCapability(request: Request, input: {
     documentId,
     objectKey,
     uploadUrl: signed.uploadUrl,
-    expiresInSeconds: 300,
+    expiresInSeconds: PRESIGNED_PUT_WINDOW_SECONDS,
     contentLength: requestedBytes,
     originalFilename: input.originalFilename,
     declaredMimeType: input.normalizedMimeType,

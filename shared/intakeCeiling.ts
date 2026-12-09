@@ -86,18 +86,16 @@ export type IntakeCeilingStage = keyof typeof INTAKE_CEILING_STAGES;
  * "W2-D"): raising it before them is the accepted-then-dropped failure this file exists to prevent.
  *
  * WO-CEILING-2, 2026-12-09: `"1b"` (25 MiB, 80 pages), the bytes-only stage. What is measured and
- * held (docs/runbooks/CEILING_STAGE_1B_MEASUREMENT.md, PR #303): T1 50/50 HTTP 200, T2 max
- * 18,273,822 B with the CDR output budget on, T3 p95 23.7 s, T3b 0 aborted CDR requests in 50
- * runs, T9 25 MiB accepted and +1 B refused by name. T5/T6 are measured on the reader production
- * now uses, Mistral OCR 4: one 18 MiB / 80-page document read in 9.34 s as a 454 KB answer, and
- * 8-page ranges in 9.56 s / 12.30 s, against 60 s / 85 s and 4.5 MB. Still open, and why this
- * change is merged only after them: T8 (worker memory with OCR, text-layer shadow in its
- * production state), a full 50-run T5-T7 matrix, T7's cost per page (Mistral bills $0.004/page,
- * twice the $0.002 threshold), and G1 (what share of the founder's 10-50 MB PDFs fits in
- * 25 MiB / 80 pages; the corpus has not been supplied). The migration
- * `20261206010000_intake_ceiling_stage_1b.sql` is applied immediately before this constant moves,
- * never earlier: between the two, the database admits 25 MiB while the route still refuses above
- * 5 MiB, so a service-role caller is no longer fenced at 5 MiB.
+ * held (docs/runbooks/CEILING_STAGE_1B_MEASUREMENT.md, PR #303, `RECEIPT-1b-campaign-2026-12-09.md`):
+ * T1 50/50 HTTP 200, T2 max 18,274,816 B with the CDR output budget on, T3 p95 15.43 s, T3b 0 aborted
+ * CDR requests over 50 runs, T4 17.3% of 4 GiB, T5 p95 20.78 s / max 60.15 s against 60 s / 85 s, T6
+ * 50/50 answers within 4.5 MB, T7 max $0.004047 a page against the amended $0.0045, T8 0 memory-limit
+ * errors in 5 runs per cell, T9 25 MiB accepted and +1 B refused by name — a 10-cell x 5-variant matrix
+ * of 50 synthetic documents through the worker (Mistral OCR 4), 70 direct CDR calls. What is still open,
+ * and does not block the flip: G1 (what share of the founder's 10-50 MB PDFs fits in 25 MiB / 80 pages;
+ * the corpus has not been supplied). The migration `20261206010000_intake_ceiling_stage_1b.sql` is applied
+ * immediately before this constant moves, never earlier: between the two, the database admits 25 MiB while
+ * the route still refuses above 5 MiB, so a service-role caller is no longer fenced at 5 MiB.
  */
 export const INTAKE_CEILING_STAGE: IntakeCeilingStage = "1b";
 
@@ -120,6 +118,15 @@ export function intakeCeilingFor(stage: IntakeCeilingStage) {
     /** One sentence a customer can act on. Used by the refusal copy and the typed 413. */
     PROCESSING_CEILING_SENTENCE:
       `TAVONEL processes sources up to ${mib} MB and ${ceiling.maxSourcePages} pages.`,
+    /*
+      How long the capability route's presigned PUT stays valid, in seconds: 300 s at 5 MiB, and
+      the same 43 KiB/s upload floor scaled with the ceiling (1,500 s at 25 MiB). It is derived
+      here for the same reason the byte ceiling is: the browser's own transfer budget
+      (`UPLOAD_TIMEOUT_MS` in `nextjs/lib/upload-transfer.ts`) is two attempts at that floor, and a
+      window shorter than the budget would start the retry against an already-expired URL. The
+      capability route signs with this number and the browser restates it, so both move together.
+    */
+    PRESIGNED_PUT_WINDOW_SECONDS: (ceiling.maxSourceBytes / (5 * 1024 * 1024)) * 300,
     /** The largest `ocr.json` the worker stores for this stage, and so the compile's read bound. */
     OCR_JSON_MAX_BYTES: (OCR_JSON_BYTES_FOR_80_PAGES / 80) * ceiling.maxSourcePages,
   };
@@ -132,3 +139,4 @@ export const PROCESSING_CEILING_MIB = ACTIVE.PROCESSING_CEILING_MIB;
 export const PROCESSING_CEILING_LIMITATIONS = ACTIVE.PROCESSING_CEILING_LIMITATIONS;
 export const PROCESSING_CEILING_SENTENCE = ACTIVE.PROCESSING_CEILING_SENTENCE;
 export const OCR_JSON_MAX_BYTES = ACTIVE.OCR_JSON_MAX_BYTES;
+export const PRESIGNED_PUT_WINDOW_SECONDS = ACTIVE.PRESIGNED_PUT_WINDOW_SECONDS;

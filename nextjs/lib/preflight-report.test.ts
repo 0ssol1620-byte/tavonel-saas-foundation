@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import OperationsUltimate from "../components/operations-ultimate";
 import { buildPipeline } from "./pipeline";
-import { PROCESSING_CEILING } from "../../shared/intakeCeiling";
+import { PROCESSING_CEILING, PROCESSING_CEILING_MIB } from "../../shared/intakeCeiling";
 import { CAPABILITY_MANIFEST, isAcceptedAtUpload } from "../../shared/capabilityManifest";
 import {
   buildPreflightFileReport,
@@ -88,7 +88,7 @@ describe("the per-file preflight report", () => {
       bytes: PROCESSING_CEILING.maxSourceBytes + 1,
     });
     expect(report.status).toBe("refused");
-    expect(report.reasons).toEqual(["over_the_5_mib_processing_ceiling"]);
+    expect(report.reasons).toEqual([`over_the_${PROCESSING_CEILING_MIB}_mib_processing_ceiling`]);
     // The byte exactly on the ceiling is accepted, because that is what the processors do.
     expect(buildPreflightFileReport({
       fileName: "manual.pdf",
@@ -309,7 +309,7 @@ describe("the staged-selection block in the workspace", () => {
   format lookup it always was: unknown is not zero.
 */
 const INVALID_SIZE = "empty_or_invalid_file_size";
-const OVER_CEILING = "over_the_5_mib_processing_ceiling";
+const OVER_CEILING = `over_the_${PROCESSING_CEILING_MIB}_mib_processing_ceiling`;
 const sized = (bytes: unknown, fileName = "manual.pdf", mime: string | null = "application/pdf") =>
   buildPreflightFileReport({ fileName, mime, bytes: bytes as number | null });
 

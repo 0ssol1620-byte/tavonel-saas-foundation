@@ -69,8 +69,9 @@ DEFAULT_BASE_URL = "https://tavonel.com"
 MAX_RESPONSE_BYTES = 2 * 1024 * 1024
 PLAN_SCHEMA = "tavonel.source-intake-plan.v2"
 # Mirrors PROCESSING_CEILING in shared/intakeCeiling.ts at Foundation PR head
-# 5347af4d5f76ba971927105b0a3d5cf20e13224e (Git blob 48d5a5ba040138011c69ce11df415035d8fc1e02),
-# moved to stage "1b" (WO-CEILING-2, 2026-12-09): 25 MiB / 80 pages.
+# 63df5e7 (Git blob 3f2b6e6435bf7c38c5b007af7a2cfff189ef8033), moved to stage "1b"
+# (WO-CEILING-2, 2026-12-09): 25 MiB / 80 pages. Later commits add exports to that file without
+# moving these two numbers, so the pointer stays on the commit that moved them.
 # maxSourceBytes is min(worker max, rasterizer max), each 25 MiB at stage 1b. Intake does not
 # decode documents, so the page ceiling is disclosed there but never enforced.
 FOUNDATION_MAX_SOURCE_BYTES = 25 * 1024 * 1024
@@ -121,8 +122,8 @@ PLAN_POLICY = {
     # metadata; the Foundation, not this plan, decides service admission.
     "serviceCeiling": {
         "authority": "shared/intakeCeiling.ts#PROCESSING_CEILING",
-        "authorityCommit": "5347af4d5f76ba971927105b0a3d5cf20e13224e",
-        "authorityBlob": "48d5a5ba040138011c69ce11df415035d8fc1e02",
+        "authorityCommit": "63df5e7",
+        "authorityBlob": "3f2b6e6435bf7c38c5b007af7a2cfff189ef8033",
         "maxSourceBytes": FOUNDATION_MAX_SOURCE_BYTES,
         "maxSourcePages": FOUNDATION_MAX_SOURCE_PAGES,
         "byteCeilingCheck": "local_metadata_size_only",

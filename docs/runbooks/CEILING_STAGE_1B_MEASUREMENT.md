@@ -1,15 +1,17 @@
 # Ceiling stage "1b" (25 MiB / 80 pages): measurement plan and release order
 
-WO-CEILING-2. **The CDR half and the reader half are measured; the worker's own memory and the cost clause are not.**
+WO-CEILING-2. **Every gate that can be measured in this environment is measured; G1 cannot be.**
 The code ships with `INTAKE_CEILING_STAGE = "1b"` in the flip change only (2026-12-09, the release order below);
 production still refuses above 5 MiB until that change is deployed, because its processors and its admission CHECK
 have not moved yet. T1, T2, T3, T4 and T9 were measured on 2026-12-08 against a zero-traffic measurement service
-(`RECEIPT-1b-v2.md`); T3b passed on 2026-12-09 (50 runs, 0 aborted CDR requests) and T5/T6 are measured on the
-reader production uses from 2026-12-09, Mistral OCR 4. **Open:** T8 (worker memory on the OCR path), a complete
-50-run T5-T7 matrix, and G1 (the founder's corpus census, which has no corpus in this environment). T7 is amended to
-$0.0045 per page, the reader's billed $0.004 plus the CDR share (`--ocr-usd-per-page`), on the same 2026-12-09
-delegation that moved the reader to Mistral. Every threshold is **proposed and uncalibrated**:
-it was not derived from a corpus, and a pass is evidence for a decision, not the decision.
+(`RECEIPT-1b-v2.md`); T3b passed on 2026-12-09 (50 runs, 0 aborted CDR requests). T5-T8 and the 50-run matrix
+closed on 2026-12-09 in one campaign (`RECEIPT-1b-campaign-2026-12-09.md`): 10 cells x 5 variants of synthetic
+documents, CDR called 70 times and OCR read 50 documents through a measurement Worker on Mistral OCR 4. T5 p95
+20.78 s / max 60.15 s against 60 s / 85 s, T6 50/50 answers within 4.5 MB, T7 max $0.004047 a page against the
+amended $0.0045, T8 0 memory-limit errors in 5 runs per cell. **Open:** G1 (the founder's corpus census, which has
+no corpus in this environment) — it decides whether 1b is worth selling, not whether it stands. Every threshold is
+**proposed and uncalibrated**: it was not derived from a corpus, and a pass is evidence for a decision, not the
+decision.
 
 ## Why this stage exists
 
@@ -71,8 +73,9 @@ keep deploying stage 0 until someone sets the var in a reviewed release.
      CDR request while `ctx.bytes` is still alive (+25 MiB at its peak);
   6. the R2 object handle and the JS heap with the parsed OCR JSON (not sized).
   Counting 1, 2 and 4 gives 25 + 25 + 36 = 86 MiB; with 5 it is up to 111 MiB, against a 128 MB limit that includes
-  the heap, items 3 and 6 still excluded. **Unmeasured and tight.** T8 is the gate, and it must run with the shadow
-  flag in the state production will have at the flip (the evaluator refuses a memory observation without
+  the heap, items 3 and 6 still excluded. **Tight, and measured on 2026-12-09:** T8 ran the whole path with the shadow
+  flag in its production state, 5 runs per cell across 10 cells, and saw 0 memory-limit errors
+  (`RECEIPT-1b-campaign-2026-12-09.md`). The evaluator refuses a memory observation without
   `workerTextLayerFirst`). Cheap mitigation if it fails (a code change, not made here): drop the source reference
   before reading the response, and build the `FormData` blob without keeping `bytes` alive.
 - **clamd.** The scanner's documented `StreamMaxLength` is 100 MB (`cdr-cloudrun/README.md`), above 25 MiB; the
@@ -136,8 +139,9 @@ evaluator gates nothing else on output size.
   existed (as "the bound is not the typical case"); beside this encoder it fails by construction, and satisfying
   it would mean spending the budget less purposefully, not making anything better.
 - What the amendment does not say: that the output is readable. Grey q45 (105 pages) and grey q60 (217 pages) and
-  RGB q60 (229 pages) were encoded but never OCR'd. T5, T6 and T7 — which need a measurement reader — are still
-  the gates for that, and `everyRunObserved` still refuses a matrix without a complete OCR read per 200.
+  RGB q60 (229 pages) were encoded but never OCR'd. T5, T6 and T7 — which need a measurement reader — were the gates
+  for that, and the 2026-12-09 campaign measured them on Mistral OCR 4 (T5 p95 20.78 s / max 60.15 s, T6 50/50 within
+  4.5 MB, T7 max $0.004047 a page; `RECEIPT-1b-campaign-2026-12-09.md`).
 - Where the evidence lives: `RECEIPT-1b-v2.md` §4 (per-gate verdicts) and §6.1 (the p95 conflict), §5 (per-cell
   table), §9 (artifacts) in the campaign workspace; the raw `report-v2.json` / `report-v3.json` beside it. The
   amendment is a change to this runbook and to `ceiling-stage-1b-measure.mjs` and its test; it changes no
@@ -178,12 +182,11 @@ Record every rollback id in the campaign ledger **before** the step. Receiving s
 A step that fails stops the sequence.
 
 0. Measure (above); independent review of the receipts and of the flip PR. The constant stays 0 until step 6. **Done
-   for the CDR half only** (2026-12-08: T1 50/50, T2 max 17.43 MiB, T3 p95 23.7 s, T4 sampled, T9 413 by name —
-   `RECEIPT-1b-v2.md`). **Measured since:** T3b (50 runs, 0 aborted CDR requests, 2026-12-09) and T5/T6 on Mistral
-   OCR 4 (one 18 MiB / 80-page document: whole read 9.34 s, 454 KB; ranges 9.56 s / 12.30 s, against 60 s / 85 s and
-   4.5 MB). **Open before step 1:** T8 (a measurement Worker running the whole path, OCR included, with the
-   text-layer shadow flag in its production state), a complete 50-run T5-T7 matrix, and G1. T7 is amended to $0.0045
-   (the reader's billed $0.004 plus the CDR share) and is measured by the same campaign. The receiver side and the
+   for the CDR half** (2026-12-08: T1 50/50, T2 max 17.43 MiB, T3 p95 23.7 s, T4 sampled, T9 413 by name —
+   `RECEIPT-1b-v2.md`). **Measured since:** T3b (50 runs, 0 aborted CDR requests), and on 2026-12-09 one campaign
+   closed T5-T8 and the 50-run matrix (`RECEIPT-1b-campaign-2026-12-09.md`): T4 17.3% of 4 GiB, T5 p95 20.78 s /
+   max 60.15 s, T6 50/50 within 4.5 MB, T7 max $0.004047 a page against the amended $0.0045, T8 0 memory-limit
+   errors in 5 runs per cell, T9 25 MiB accepted and +1 B refused by name. **Still open:** G1 (the founder's corpus). The receiver side and the
    credential check are ready — Cloudflare is reachable through the operator PC's logged-in `wrangler` OAuth
    session (account `b74ca1a71497588b939c11b7614ff39d`, scopes include `workers_scripts:write`), and that session
    lists the Worker `tavonel-foundation-cdr` (version `6a5c38ef`), the bucket `tavonel-saas-foundation-quarantine`
@@ -242,9 +245,10 @@ admission above 5 MiB exists; its rollback draft refuses otherwise.
 
 ## Not verified here
 
-T8 (worker memory; it needs the measurement Worker running the whole path, OCR included, with the shadow flag in
-its production state), the complete 50-run matrix behind T5-T7, and the T7 cost clause as amended. T3b has since been measured
-(50 runs, 0 aborted CDR requests) and T5/T6 on the live reader, Mistral OCR 4. Live
+T5-T8 and the 50-run matrix behind them, measured on 2026-12-09 (`RECEIPT-1b-campaign-2026-12-09.md`): the
+campaign ran its own measurement CDR and its own measurement Worker (OCR included, text-layer shadow in its
+production state, 5 runs per cell) over 50 synthetic documents in 10 cells x 5 variants, and G1, which needs a
+corpus this environment does not have. T3b has since been measured (50 runs, 0 aborted CDR requests). Live
 production settings have since been read: the Cloud Run service `tavonel-cdr-validation-0909` serves
 `00004-qsb` at 100% with no `TAVONEL_INTAKE_CEILING_STAGE` and no `TAVONEL_CDR_OUTPUT_BUDGET` in its container
 env, and `/health` answers without `intakeCeilingStage`/`outputBudgetBytes` — stage 0, budget off. The Cloudflare

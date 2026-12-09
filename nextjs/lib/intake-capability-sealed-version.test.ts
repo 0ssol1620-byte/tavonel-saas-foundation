@@ -26,6 +26,7 @@ vi.mock("@/lib/r2-presign", () => ({
   FOUNDATION_TRIAL_INTAKE_MAX_BYTES: 10_000_000,
   PROCESSING_CEILING: { maxSourcePages: 80 },
   PROCESSING_CEILING_SENTENCE: "bounded",
+  PRESIGNED_PUT_WINDOW_SECONDS: 300,
   presignFoundationQuarantinePut: vi.fn(),
 }));
 vi.mock("@/lib/r2-synthetic-canary", () => ({
