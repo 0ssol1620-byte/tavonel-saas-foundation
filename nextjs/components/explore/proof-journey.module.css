@@ -78,7 +78,9 @@
   padding: 8px 12px;
   color: #171c20;
   background: #fff;
-  border: 1px solid #d8ddd9;
+  /* The workbench's own control border (#53606a), not the panel hairline: a UI boundary needs
+     3:1 against what surrounds it, and #d8ddd9 on white is 1.38:1 (v34-matrix control-contrast). */
+  border: 1px solid #53606a;
   border-radius: 6px;
   font: 500 13px/1.35 var(--f-sans);
   text-align: left;
@@ -115,7 +117,6 @@
   color: #8b949c;
   border-style: dashed;
 }
-
 .explain {
   margin: 12px 0 0;
   color: #53606a;
