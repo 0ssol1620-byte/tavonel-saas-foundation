@@ -175,12 +175,24 @@ describe("Mistral OCR 4 answer qualification", () => {
     assert.equal(mistralPageRangeBody(document, 3, 8, `sha256:${"a".repeat(64)}`), null);
   });
 
+  it("writes the schema's one block type for every region, block-derived or not", () => {
+    const measured = qualifyMistralOcrResponse(answer(1));
+    assert.ok(measured);
+    const blocks = mistralPageRangeBody(measured, 0, 1, `sha256:${"a".repeat(64)}`);
+    assert.ok(blocks);
+    // The reader keeps the kind it measured ...
+    assert.deepEqual(measured.pages[0].blocks.map((block) => block.type), ["title", "list", "table", "footer"]);
+    // ... and the region the compiler reads carries only the type it accepts.
+    assert.deepEqual(blocks.regions.map((region) => region.blockType),
+      ["paragraph", "paragraph", "paragraph", "paragraph"]);
+  });
+
   it("falls back to page markdown when the reader returned no blocks", () => {
     const document = qualifyMistralOcrResponse(answer(2, { noBlocks: true }));
     assert.ok(document);
     const body = mistralPageRangeBody(document, 0, 2, `sha256:${"a".repeat(64)}`);
     assert.ok(body);
-    assert.deepEqual(body.regions.map((region) => region.blockType), ["markdown", "markdown"]);
+    assert.deepEqual(body.regions.map((region) => region.blockType), ["paragraph", "paragraph"]);
     assert.deepEqual(body.regions[0].bbox1000, [0, 0, 1000, 1000]);
     const whole = mistralWholeDocumentBody(document, `sha256:${"a".repeat(64)}`);
     assert.ok(whole);

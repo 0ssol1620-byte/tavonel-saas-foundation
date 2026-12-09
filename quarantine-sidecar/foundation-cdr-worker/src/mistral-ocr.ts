@@ -172,11 +172,28 @@ export function qualifyMistralOcrResponse(payload: unknown): MistralReaderDocume
 }
 
 /**
+ * The only block type the OCR region schema carries.
+ *
+ * `tavonel.ocr_result.v2`'s region has a `blockType` field, but the downstream contract admits one
+ * value: the compiler's `CollectionOcrRegion.blockType` is literally `"paragraph"`
+ * (`nextjs/lib/collection-compiler.ts`) and the RunPod raster readers emit the same value. It is
+ * not decoration — `validateCollectionOcrInput` refuses any other string, so `POST
+ * /api/v1/collections/compile` answered `422 OCR_BINDING_INVALID` for every document a reader
+ * wrote another value for. Mistral's own block kinds (`title`, `text`, `list`, `table`, `footer`)
+ * are reader detail the region schema has no field for; this reader records them on the reader's
+ * document (`MistralReaderBlock.type`) and emits the schema's one type into the region. The
+ * 2026-12-09 `TAVONEL_OCR_PROVIDER=mistral` flip shipped the raw kind here and blocked every new
+ * upload at compile.
+ */
+const REGION_BLOCK_TYPE = "paragraph";
+
+/**
  * The regions of pages [start0, end0), in reading order.
  *
  * A page with blocks yields one region per block. A page with markdown but no blocks yields one
  * whole-page region, because the markdown is real text even when the geometry is not. A page with
- * neither is `no_text`.
+ * neither is `no_text`. Every region carries `REGION_BLOCK_TYPE`, block-derived or markdown-derived
+ * alike: a region the compiler cannot read is a document that cannot be compiled.
  */
 function pageRegions(document: MistralReaderDocument, start0: number, end0: number): OcrRegion[] {
   const regions: OcrRegion[] = [];
@@ -191,7 +208,7 @@ function pageRegions(document: MistralReaderDocument, start0: number, end0: numb
           pageIndex0: index,
           pageNumber1,
           order: 0,
-          blockType: block.type,
+          blockType: REGION_BLOCK_TYPE,
           text: block.text,
           bbox1000: block.bbox1000,
           confidence: block.confidence,
@@ -208,7 +225,7 @@ function pageRegions(document: MistralReaderDocument, start0: number, end0: numb
       pageIndex0: index,
       pageNumber1,
       order: 0,
-      blockType: "markdown",
+      blockType: REGION_BLOCK_TYPE,
       text: markdown,
       bbox1000: [0, 0, 1000, 1000],
       confidence: page.confidence,
