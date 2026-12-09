@@ -122,10 +122,13 @@
   font-size: 13px;
 }
 
+/*
+  A summary keeps its native disclosure marker (UX-L7): `display: flex` here would drop the
+  ::marker and turn the control into a bare line the reader cannot tell opens anything.
+*/
 .explain summary {
-  display: flex;
-  align-items: center;
   min-height: 44px;
+  padding: 11px 0;
   color: #171c20;
   cursor: pointer;
   font-weight: 600;
