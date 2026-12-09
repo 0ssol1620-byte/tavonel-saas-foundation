@@ -10,6 +10,8 @@ import { RetryableError } from "./errors";
 
 export interface Env {
   FOUNDATION_QUARANTINE: R2Bucket;
+  /** MEASUREMENT BUILD ONLY: no billing settlement call on a zero-traffic measurement worker. */
+  MEASUREMENT_NO_SETTLEMENT?: string;
   TAVONEL_CDR_URL: string;
   TAVONEL_CDR_HEALTH_URL: string;
   TAVONEL_CDR_PROVIDER: string;
@@ -64,6 +66,7 @@ async function settleRefusal(
   error: PermanentReject,
   fetcher: typeof fetch,
 ): Promise<"recorded" | "retry"> {
+  if (env.MEASUREMENT_NO_SETTLEMENT === "1") return "recorded";
   const refusal = asSourceRefusal(error);
   if (!refusal) return "retry";
   const receipt = await writeCdrRejectReceipt(env, objectKey, refusal);
@@ -80,6 +83,7 @@ async function settleRefusal(
 }
 
 async function settleSanitized(env: Env, objectKey: string, result: SanitizeResult, fetcher: typeof fetch) {
+  if (env.MEASUREMENT_NO_SETTLEMENT === "1") return;
   const pages = Number.isSafeInteger(result.ocr.observedPageCount) && result.ocr.observedPageCount! >= 1
     ? result.ocr.observedPageCount!
     : null;
