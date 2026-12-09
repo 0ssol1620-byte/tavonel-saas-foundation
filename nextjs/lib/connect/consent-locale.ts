@@ -36,7 +36,7 @@ export function parseConnectLocale(value: unknown): ConnectLocale {
 }
 
 /**
- * Recorded on a ConsentRecord as the text the person was shown. English is unchanged (`connect-consent-v4`); the Korean
+ * Recorded on a ConsentRecord as the text the person was shown. English is unchanged (`connect-consent-v5`); the Korean
  * text is a different string with its own version, so a record never claims English wording for a Korean screen.
  */
 export function consentTextVersionFor(locale: ConnectLocale): string {

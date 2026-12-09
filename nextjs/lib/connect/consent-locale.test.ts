@@ -58,7 +58,7 @@ describe("consent locale: the translation adds nothing", () => {
 
   it("the only Latin words are product, provider and address names the English sentence also has (no invented plan or vendor name)", () => {
     const latin = (text: string) => new Set(text.match(/[A-Za-z][A-Za-z.]*(?:\/[A-Za-z]+)?/g) ?? []);
-    const allowed = new Set(["AI", "GPU", "World", "TAVONEL", "RunPod", "Cloudflare", "Google", "Cloud", "tavonel.com/subprocessors", "Desk", "Laptop"]);
+    const allowed = new Set(["AI", "GPU", "OCR", "World", "TAVONEL", "RunPod", "Mistral", "Cloudflare", "Google", "Cloud", "tavonel.com/subprocessors", "Desk", "Laptop"]);
     for (const [id, sentence] of ko) {
       const english = byId.get(id)!;
       for (const word of latin(sentence)) {
@@ -71,7 +71,7 @@ describe("consent locale: the translation adds nothing", () => {
   it("every provider and address the English sentence names is named in the Korean one", () => {
     for (const [id, english] of en) {
       const korean = consentSentence("ko", id, "Desk Laptop");
-      for (const name of ["RunPod", "Cloudflare", "Google Cloud", "tavonel.com/subprocessors", "TAVONEL"]) {
+      for (const name of ["RunPod", "Mistral AI", "Cloudflare", "Google Cloud", "tavonel.com/subprocessors", "TAVONEL"]) {
         if (english.includes(name)) expect(korean, `${id}: ${name}`).toContain(name);
       }
       // the sentence about the Seoul check keeps its place name; the region sentence keeps its claim that the region is not fixed
@@ -113,8 +113,8 @@ describe("consent locale: selection and version", () => {
 
   it("the Korean text has its own recorded version and the English version is not touched", () => {
     expect(consentTextVersionFor("en")).toBe(CONNECT_CONSENT_TEXT_VERSION);
-    expect(consentTextVersionFor("en")).toBe("connect-consent-v4");
+    expect(consentTextVersionFor("en")).toBe("connect-consent-v5");
     expect(consentTextVersionFor("ko")).not.toBe(consentTextVersionFor("en"));
-    expect(consentTextVersionFor("ko").startsWith("connect-consent-v4")).toBe(true);
+    expect(consentTextVersionFor("ko").startsWith("connect-consent-v5")).toBe(true);
   });
 });

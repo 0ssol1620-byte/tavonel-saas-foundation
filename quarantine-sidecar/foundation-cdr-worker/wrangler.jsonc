@@ -22,11 +22,14 @@
     "TAVONEL_CDR_PROVIDER": "tavonel_pdfium_clamav_v1",
     "FOUNDATION_R2_BUCKET": "tavonel-saas-foundation-quarantine",
     "FOUNDATION_BILLING_SETTLEMENT_URL": "https://tavonel-saas-foundation.vercel.app/api/internal/billing/settle",
-    // Dashboard sets FOUNDATION_OCR_URL after the GHCR image / endpoint exists.
-    // Leave empty so OCR is skipped. Do not point at production.
     // TAVONEL_OCR_PROVIDER selects the reader: unset/reader keeps this RunPod endpoint, and
     // mistral reads the same contract from Mistral OCR 4 with the dashboard-only MISTRAL_API_KEY
     // (src/mistral-ocr.ts). The URL is not used on the mistral path.
+    // Production OCR is Mistral, so the value is pinned here rather than left to the dashboard:
+    // a deploy that misses --keep-vars then keeps Mistral instead of quietly reverting to RunPod.
+    // The dashboard still holds MISTRAL_API_KEY; without it the mistral path is retryable, never a
+    // fallback to the RunPod reader.
+    "TAVONEL_OCR_PROVIDER": "mistral",
     "FOUNDATION_OCR_URL": "https://cohlugjzf0dk9i.api.runpod.ai/v1/ocr",
     // Pages per OCR request (src/ocr.ts ocrPageRangeSize). One request is cut at 85 s, and 9 of
     // the 62 GDP v3 documents took longer than that read whole (research pod, 900 s timeout).

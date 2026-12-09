@@ -87,7 +87,7 @@ export const CONSENT_FACTS: Readonly<Record<string, readonly ConsentFactBinding[
   ],
   "ROUTE_CONSENT.cloud_ocr.what": [
     { kind: "built", file: "nextjs/app/subprocessors/page.tsx", line: 64, contains: "[\"Cloudflare\", \"DNS, R2 object storage" },
-    { kind: "built", file: "nextjs/app/subprocessors/page.tsx", line: 66, contains: "[\"RunPod\", \"Scale-to-zero GPU OCR" },
+    { kind: "built", file: "nextjs/app/subprocessors/page.tsx", line: 67, contains: "[\"Mistral AI\", \"OCR: reads the sanitized page images" },
   ],
   "ROUTE_CONSENT.cloud.stored": [
     { kind: "built", file: "nextjs/app/subprocessors/page.tsx", line: 64, contains: "[\"Cloudflare\", \"DNS, R2 object storage" },
