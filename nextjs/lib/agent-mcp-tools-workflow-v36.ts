@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { COLLECTION_ID_PATTERN } from "./immutable-keys";
 import { memberCollectionScopeRefusal, memberSourcesRefusal, SCOPE_DENIED } from "./member-source-scope";
-import { getFoundationActiveWorld } from "./world-store";
+import { getFoundationActiveWorld, getWorldFreshness } from "./world-store";
 import { enqueueCompileJob, isRestingCompileState, readCompileJob, type CompileJobFailure } from "./compile-job-store";
 import { googleDriveViewerLinkEnabled } from "./connector-oauth";
 import { readLatestCompileJobSequence } from "./v36/compile-job-sequence";
@@ -50,8 +50,22 @@ const SCHEMA = object({
   expectedRevision: { type: "integer", minimum: 0 },
 }, ["collectionId", "expectedRevision"]);
 
-function activationLink(collectionId: string): string {
-  return `/workspace/collections/${encodeURIComponent(collectionId)}?review=activation`;
+/*
+  P1 (MCP E2E 2026-12-09): the link an agent hands its person has to open the screen where they can act. The
+  workspace home is reachable at any path under /workspace, so a link that looked right rendered the home with no
+  activation or approval control on it. Both links name the real surfaces:
+
+    approval   /workspace/compile-plan/{64 hex}   app/workspace/compile-plan/[digest]/page.tsx
+    activation /workspace/review?collection=…&manifest=…   app/workspace/[surface]/page.tsx, surface "review"
+
+  The activation link carries the candidate's manifest when the newest compile recorded one, so the person lands
+  on the revision this request was about rather than whichever candidate is newest later; without it the page
+  resolves the latest candidate itself, which is why the manifest is optional rather than required.
+*/
+function activationLink(collectionId: string, manifestDigest: string | null): string {
+  const query = new URLSearchParams({ collection: collectionId });
+  if (manifestDigest !== null) query.set("manifest", manifestDigest);
+  return `/workspace/review?${query.toString()}`;
 }
 
 async function requestActivation({ principal }: AgentToolContext, args: unknown): Promise<AgentToolResult> {
@@ -82,6 +96,13 @@ async function requestActivation({ principal }: AgentToolContext, args: unknown)
   const currentRevision = active.ok ? active.world.revision : active.code === "ACTIVE_WORLD_NOT_FOUND" ? 0 : null;
   if (currentRevision === null) return UNAVAILABLE;
 
+  // Which candidate the person is being sent to. A freshness read that cannot answer leaves the link without a
+  // manifest rather than failing the request: the review page resolves the latest candidate from the collection.
+  let candidateManifestDigest: string | null = null;
+  try {
+    candidateManifestDigest = (await getWorldFreshness(principal.workspaceKey, collectionId)).candidateManifestDigest;
+  } catch { /* the link below is still the right screen */ }
+
   return {
     ok: true,
     output: {
@@ -95,7 +116,7 @@ async function requestActivation({ principal }: AgentToolContext, args: unknown)
         : "stale_request",
       performed: false,
       requiresPerson: true,
-      where: activationLink(collectionId),
+      where: activationLink(collectionId, candidateManifestDigest),
     },
   };
 }
@@ -190,8 +211,9 @@ const PLAN_APPROVAL_WINDOW_MS = 15 * 60 * 1_000;
 
 const planSurfaceEnabled = (): boolean => agentWorkflowV36ToolsEnabled() && planRoutesEnabled();
 
-function approvalLink(collectionId: string): string {
-  return `/workspace/collections/${encodeURIComponent(collectionId)}`;
+function approvalLink(planDigest: string): string {
+  // The route carries the digest's 64 hex characters, not `sha256:<hex>` (app/workspace/compile-plan/[digest]).
+  return `/workspace/compile-plan/${planDigest.replace(/^sha256:/, "")}`;
 }
 
 /** Why an enqueue failed, in the codes this surface answers with. A slot conflict is retryable work, not a mistake. */
@@ -273,7 +295,7 @@ async function preflightCompile({ principal }: AgentToolContext, args: unknown):
       created: stored.value.created,
       // A preflight is a promise about cost, not a permission: the person approves it in the app.
       requiresPerson: true,
-      where: approvalLink(collectionId),
+      where: approvalLink(digest),
     },
   };
 }
@@ -321,7 +343,7 @@ async function requestCompile({ principal }: AgentToolContext, args: unknown): P
       ok: true,
       output: {
         planDigest, state: current.value.state, performed: false, requiresPerson: true,
-        expiresAt: current.value.expiresAt, where: approvalLink(current.value.plan.collectionId),
+        expiresAt: current.value.expiresAt, where: approvalLink(planDigest),
       },
     };
   }

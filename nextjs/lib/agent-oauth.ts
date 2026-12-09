@@ -17,6 +17,7 @@ import { recordAgentAudit, recordAgentAuditLimited } from "./agent-audit";
 import { grantHasOpenProposals } from "./change-proposals";
 import { requireFoundationSession } from "./developer-auth";
 import {
+  OFFLINE_ACCESS,
   PKCE_VERIFIER,
   REMOTE_MCP_CODE_TTL_SECONDS,
   checkAuthorizationRequest,
@@ -103,7 +104,11 @@ export function agentResourceMetadata(origin: string) {
   return {
     resource: agentMcpUrls(origin).resource,
     authorization_servers: [remoteMcpUrls(origin).issuer],
-    scopes_supported: [...AGENT_SCOPES],
+    // P0 (MCP E2E 2026-12-09): refresh on, the issuer's metadata advertises refresh_token, so a standard client
+    // asks for offline_access here too; naming it in the resource's own scopes_supported keeps discovery honest
+    // and matches the read-only resource document (remote-mcp.ts). Off, it is not listed, because granting it
+    // would mean nothing.
+    scopes_supported: agentOAuthRefreshEnabled() ? [...AGENT_SCOPES, OFFLINE_ACCESS] : [...AGENT_SCOPES],
     bearer_methods_supported: ["header"] as const,
     resource_name: "TAVONEL agent proposals (each one reviewed by a person)",
   };
@@ -143,7 +148,14 @@ export function checkAgentAuthorizationRequest(params: AuthorizationParameters, 
     ok: false, redirectTo: redirectWith(redirectUri, origin, { error, error_description: description, state }), error, description,
   });
   if (!isAgentResource(resource, origin)) return refuse("invalid_target", "The resource is not this server's agent MCP endpoint.");
-  const requested = (scope ?? "").split(" ").filter(Boolean);
+  /*
+    P0 (MCP E2E 2026-12-09): offline_access is accepted and ignored here, exactly as the read-only surface does
+    (remote-mcp.ts, checkAuthorizationRequest). It grants no agent scope; it only says the client would like a
+    refresh token, and whether one is issued is agentOAuthRefreshEnabled()'s call. The issuer advertises
+    refresh_token, so every standard client (Claude Code, ChatGPT) asks for it, and refusing it kept all of them
+    off this endpoint. Asking for it alone asks for the default set, as on the read-only surface.
+  */
+  const requested = (scope ?? "").split(" ").filter((entry) => entry !== "" && entry !== OFFLINE_ACCESS);
   if (!requested.every(isAgentScope)) return refuse("invalid_scope", "Only agent:read and agent:propose can be granted for the agent endpoint.");
   const scopes = (requested.length > 0 ? [...new Set(requested)] : [...AGENT_SCOPES]).sort();
   // Every agent request, initialize included, is authorized with agent:read: a token without it could do nothing.
@@ -303,8 +315,11 @@ export function checkAgentRefreshRequest(form: URLSearchParams, key: Buffer, ori
   if (resource !== null && !isAgentResource(resource, origin)) return bad("invalid_target", "The resource is not this server's agent MCP endpoint.");
   const sealed = (claims.s as unknown[]).filter((scope): scope is AgentScope => typeof scope === "string" && isAgentScope(scope));
   if (sealed.length !== claims.s.length || !sealed.includes("agent:read")) return bad("invalid_grant", "The refresh token carries a scope this server does not grant.");
+  // The same acceptance of offline_access as at the authorization step: a client may repeat it on refresh, and it
+  // names no agent scope. Asking for it alone is asking for the sealed set, as on the read-only refresh path.
   const requested = form.get("scope");
-  const scopes = requested === null ? sealed : [...new Set(requested.split(" ").filter(Boolean))];
+  const asked = requested === null ? [] : requested.split(" ").filter((entry) => entry !== "" && entry !== OFFLINE_ACCESS);
+  const scopes = requested === null || (asked.length === 0 && requested.trim() === OFFLINE_ACCESS) ? sealed : asked;
   if (!scopes.includes("agent:read") || !scopes.every((scope) => (sealed as string[]).includes(scope))) {
     return bad("invalid_scope", "The requested scope exceeds the granted scope.");
   }

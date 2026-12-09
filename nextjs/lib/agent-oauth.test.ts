@@ -358,6 +358,34 @@ describe("WO-AGENT-OAUTH-1: scope and consent refusals", () => {
     expect(body).toMatchObject({ code: "AUTHORIZATION_REQUEST_REJECTED", error: "invalid_scope" });
   });
 
+  /*
+    P0 (MCP E2E 2026-12-09): the issuer advertises refresh_token, so a standard client (Claude Code, ChatGPT) always
+    asks for offline_access. It names no agent scope and is accepted and ignored, exactly as the read-only surface
+    accepts it; refusing it kept every standard client off /api/agent-mcp.
+  */
+  it("accepts offline_access and grants no scope for it, as the read-only surface does", async () => {
+    const clientId = await registeredClient();
+    const withRead = await consent("describe", authRequest(clientId, { scope: "agent:read offline_access" }));
+    expect(withRead.body).toMatchObject({ code: "AUTHORIZATION_REQUEST_VALID", resource: "agent-mcp", scopes: ["agent:read"] });
+    const both = await consent("describe", authRequest(clientId, { scope: "agent:read agent:propose offline_access" }));
+    expect(both.body).toMatchObject({ code: "AUTHORIZATION_REQUEST_VALID", scopes: ["agent:propose", "agent:read"] });
+    // Asking for it alone asks for the default set, and it is never carried as a granted scope.
+    const alone = await consent("describe", authRequest(clientId, { scope: "offline_access" }));
+    expect(alone.body).toMatchObject({ code: "AUTHORIZATION_REQUEST_VALID", scopes: ["agent:propose", "agent:read"] });
+    // It is not a way past the scope check: a scope this endpoint does not grant is still invalid_scope.
+    const smuggled = await consent("describe", authRequest(clientId, { scope: "agent:read worlds:read offline_access" }));
+    expect(smuggled.body).toMatchObject({ code: "AUTHORIZATION_REQUEST_REJECTED", error: "invalid_scope" });
+  });
+
+  it("a connection asked for with offline_access issues the same token, carrying only the agent scopes", async () => {
+    const clientId = await registeredClient();
+    const code = await approvedCode(clientId, {}, { scope: "agent:read offline_access" });
+    const response = await exchange(codeGrant(clientId, code));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ access_token: expect.stringMatching(/^tvnl_agt_/), token_type: "Bearer", expires_in: 900, scope: "agent:read" });
+    expect(mocks.createGrant).toHaveBeenLastCalledWith(expect.objectContaining({ scopes: ["agent:read"] }));
+  });
+
   it.each([
     ["a member", sessionPrincipal({ workspaceRole: "member" }), 403, "AGENT_MCP_MEMBER_UNAVAILABLE"],
     ["a free evaluation", sessionPrincipal({ accessSource: "trial" }), 402, "TRIAL_FEATURE_NOT_INCLUDED"],
