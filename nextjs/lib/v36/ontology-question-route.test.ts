@@ -82,12 +82,15 @@ describe("recording an ontology question", () => {
 });
 
 describe("listing the questions one collection holds", () => {
-  it("is 404 while its flag is off, and asks for the collection before it asks the session", async () => {
+  it("is 404 while its flag is off, and refuses a request with no collection before it reads a store", async () => {
     delete process.env.TAVONEL_ONTOLOGY_QUESTION_RECORDING_ENABLED;
     expect((await list("?collectionId=collection-cccc")).status).toBe(404);
-    process.env.TAVONEL_ONTOLOGY_QUESTION_RECORDING_ENABLED = "true";
-    expect((await list()).status).toBe(400);
     expect(requireSession).not.toHaveBeenCalled();
+    process.env.TAVONEL_ONTOLOGY_QUESTION_RECORDING_ENABLED = "true";
+    // The session is checked before the query is read, as on the POST beside it, so a signed-out caller is told
+    // to sign in rather than told its collection is missing; nothing is read from the store either way.
+    expect((await list()).status).toBe(400);
+    expect(requireSession).toHaveBeenCalledTimes(1);
     expect(listQuestions).not.toHaveBeenCalled();
   });
 

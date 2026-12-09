@@ -166,9 +166,9 @@ test.describe("World lens", () => {
     const card = page.getByTestId("ontology-question-card");
     await expect(card).toBeVisible();
     // W36-11: the card reads /api/v1/ontology/questions, which is 404 while its flag is off -- the state a
-    // deployment without TAVONEL_ONTOLOGY_QUESTION_RECORDING_ENABLED is in. It says so instead of asking.
+    // install without TAVONEL_ONTOLOGY_QUESTION_RECORDING_ENABLED is in. It says so instead of asking.
     await expect(card).toContainText("Code");
-    await expect(card.getByTestId("ontology-question-off")).toContainText("Question recording is off");
+    await expect(card.getByTestId("ontology-question-off")).toContainText("Question recording is not switched on");
     await expect(card.getByRole("button", { name: "Accept" })).toBeDisabled();
     await expect(card.getByRole("button", { name: "Defer" })).toBeDisabled();
     expect(await bodyOverflow(page)).toBeLessThanOrEqual(0);

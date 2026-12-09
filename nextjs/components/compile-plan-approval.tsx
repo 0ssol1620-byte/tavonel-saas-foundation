@@ -106,7 +106,7 @@ export default function CompilePlanApproval({ digest }: { digest: string }) {
         await read();
         return;
       }
-      if (response.status === 503) { setRefusal("This deployment cannot sign an approval right now."); return; }
+      if (response.status === 503) { setRefusal("An approval cannot be signed right now."); return; }
       if (response.status === 401) { setPhase("signed-out"); return; }
       setRefusal("The approval did not complete. Nothing was approved.");
     } catch {
@@ -137,8 +137,8 @@ export default function CompilePlanApproval({ digest }: { digest: string }) {
 
       {phase === "reading" ? <p role="status">Reading the plan…</p> : null}
       {phase === "signed-out" ? <p role="status">Sign in to read this plan. An approval is bound to your account.</p> : null}
-      {phase === "missing" ? <p role="status">This plan is not in this workspace, or plan approval is off in this deployment.</p> : null}
-      {phase === "unconfigured" ? <p role="status">This deployment has no plan store configured, so there is nothing to approve.</p> : null}
+      {phase === "missing" ? <p role="status">This plan is not in this workspace, or plan approval is not switched on yet.</p> : null}
+      {phase === "unconfigured" ? <p role="status">Approvals are not stored here yet, so there is nothing to approve.</p> : null}
       {phase === "unreachable" ? <p role="status">The plan could not be read. Nothing was approved.</p> : null}
 
       {plan ? (

@@ -93,10 +93,10 @@ test.describe("Compile plan approval", () => {
     await expect(screen.getByRole("button", { name: "Approve this plan" })).toHaveCount(0);
   });
 
-  test("a plan this deployment does not hold is named, with nothing to approve", async ({ page }) => {
+  test("a plan TAVONEL does not hold is named, with nothing to approve", async ({ page }) => {
     await servePlan(page, { planStatus: 404 });
     await page.goto(`/workspace/compile-plan/${DIGEST}`);
-    await expect(page.getByText("This plan is not in this workspace, or plan approval is off in this deployment.")).toBeVisible();
+    await expect(page.getByText("This plan is not in this workspace, or plan approval is not switched on yet.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Approve this plan" })).toHaveCount(0);
   });
 });

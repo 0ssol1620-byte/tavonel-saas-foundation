@@ -144,7 +144,7 @@ export function OntologyQuestionCard({ collectionId, basisDigest }: { collection
         body: JSON.stringify({ collectionId, basisDigest, question: draft.trim() }),
       });
       setNotice(response.status === 201 ? "Question recorded. It is answered here, not by your AI."
-        : response.status === 404 ? "Recording is off in this deployment."
+        : response.status === 404 ? "Recording is not switched on here."
           : "That question was not recorded.");
       if (response.status === 201) {
         setDraft("");
@@ -169,7 +169,7 @@ export function OntologyQuestionCard({ collectionId, basisDigest }: { collection
         return "Answer recorded.";
       }
       if (response.status === 409) return "That question was already answered.";
-      if (response.status === 404) return "Recording is off in this deployment.";
+      if (response.status === 404) return "Recording is not switched on here.";
       return "That answer was not recorded.";
     } catch {
       return "The answer did not reach the server.";
@@ -187,7 +187,7 @@ export function OntologyQuestionCard({ collectionId, basisDigest }: { collection
         <p className={s.meta} data-testid="ontology-question-preview">Open a compiled World to ask about its ontology.</p>
       ) : null}
       {phase === "off" ? (
-        <p className={s.meta} data-testid="ontology-question-off">Question recording is off in this deployment. Nothing is recorded here.</p>
+        <p className={s.meta} data-testid="ontology-question-off">Question recording is not switched on here yet. Nothing is recorded.</p>
       ) : null}
       {phase === "unreachable" ? (
         <p className={s.meta} role="status" data-testid="ontology-question-unreachable">The questions could not be read. The World is shown; no question is answered here.</p>
