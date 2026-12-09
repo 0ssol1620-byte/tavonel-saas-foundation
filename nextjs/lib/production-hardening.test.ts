@@ -272,15 +272,24 @@ describe("2026-09-05 production hardening", () => {
     compile this deployment refuses. What replaces it is the deployment-state sentence the header,
     /pricing, /security and /status all render, so the file a model reads and the page a person
     reads say the same thing.
+
+    2026-12-09: the gate those sentences were written against is open. `/api/status/v2` reports
+    `compileCustomerDocuments` and `purchasePlan` enabled, `/pricing` renders its buy controls, and
+    a workspace opens on a free 7-day evaluation -- so "arranged with us rather than opened by a
+    checkout" described a deployment that no longer exists, and a model reading it was told the
+    opposite of what a visitor is. What is pinned now is the state both are told: an account, the
+    evaluation with its bounds, and the pricing page answering per plan. `self-service evaluation`
+    stays out for the reason it went in -- it is a name no page uses.
   */
   it("does not tell language models that the live service is a private pilot", () => {
     const llms = read("public/llms.txt");
     expect(llms).not.toContain("TAVONEL is a private pilot");
     expect(llms).not.toContain("https://tavonel.com/film");
-    expect(llms, "the gate is stated to models in the same words it is stated to readers")
-      .toContain("arranged with us rather than opened by a checkout");
-    expect(llms, "and no self-service compile is offered while it is closed")
-      .not.toContain("self-service evaluation");
+    expect(llms, "the deployment state a model is told is the one a visitor is told")
+      .toContain("whether it is bought online or requested");
+    expect(llms, "and the evaluation is stated with the bounds the page states")
+      .toContain("3 files and 50 standard pages");
+    expect(llms, "and no name is used that no page uses").not.toContain("self-service evaluation");
   });
 });
 

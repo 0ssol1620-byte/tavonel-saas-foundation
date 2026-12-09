@@ -8,7 +8,7 @@ Role of this file: a reading map for tools. It asks no search engine for anythin
 
 Crawler policy, as robots.txt states it: search, answer-engine and AI crawlers may read every public marketing page — Googlebot, OAI-SearchBot, PerplexityBot, ClaudeBot, Claude-SearchBot, anthropic-ai, GPTBot, Google-Extended, CCBot, Applebot-Extended and Meta-ExternalAgent. Bytespider is disallowed everywhere. Authenticated, API-internal and workspace surfaces are excluded from every group. robots.txt is a request an operator chooses to honour, not access control. No crawler of any kind reaches a customer document, and that is authorization rather than this policy.
 
-Deployment state: a completed public Compiled World is open to read in full, and intake for your own sources is arranged with us rather than opened by a checkout. Product and research claims should be read from the public pages below; measured evidence and methodology are published separately from product descriptions, and no number is published here without a receipt behind it.
+Deployment state: a completed public Compiled World is open to read in full. An account can be created at /login, and a workspace opens with a free 7-day evaluation of up to 3 files and 50 standard pages, with no card. The pricing page states, for each plan, whether it is bought online or requested. One source file may hold at most 80 pages and 5 MB. Product and research claims should be read from the public pages below; measured evidence and methodology are published separately from product descriptions, and no number is published here without a receipt behind it.
 
 Indexing: public product, documentation, research and trust pages are indexable. Authenticated, API-internal and workspace surfaces are excluded from search indexing.
 
@@ -24,6 +24,7 @@ Indexing: public product, documentation, research and trust pages are indexable.
 - [Methods](https://tavonel.com/methods): Follow the method from source file to evidence region, record and relationship, including how supported formats are read and how each step is checked.
 - [Capabilities](https://tavonel.com/capabilities): Every capability listed with its current state, from the compiler contract clauses to supported formats.
 - [Reference walkthrough](https://tavonel.com/studio): Step through compiling a small sample into a World, from source file to evidence region to a cited answer.
+- [Product guide](https://tavonel.com/guide): The product screen by screen, with three recorded walkthroughs — explore, MCP and API — each filmed on desktop and on phone, and each ending where the open product stops.
 - [Connect](https://tavonel.com/connect): Configuration steps for reading a World from an MCP client through a local stdio server or the HTTP API, with an API key and read-only tools.
 - [Developers](https://tavonel.com/developers): API, MCP, retrieval packages and signed exports.
 - [Solutions](https://tavonel.com/solutions): The five documented uses, each linking to its own page: who it is for, the path from source to World, what the workflow leaves behind, and where it stops. A described use, not a completed customer case.

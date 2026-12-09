@@ -1,0 +1,64 @@
+import { describe, expect, it } from "vitest";
+import {
+  EMAIL_SIGN_IN_ENV,
+  emailSignInFailure,
+  emailSignInOffered,
+  emailSignInSentSentence,
+} from "./email-sign-in";
+
+describe("the email sign-in switch", () => {
+  it("is closed on an unset, blank or misspelled value", () => {
+    for (const env of [
+      {},
+      { [EMAIL_SIGN_IN_ENV]: "" },
+      { [EMAIL_SIGN_IN_ENV]: "   " },
+      { [EMAIL_SIGN_IN_ENV]: "true" },
+      { [EMAIL_SIGN_IN_ENV]: "1" },
+      { [EMAIL_SIGN_IN_ENV]: "yes" },
+      { [EMAIL_SIGN_IN_ENV]: "off" },
+      { [EMAIL_SIGN_IN_ENV]: "onn" },
+    ]) expect(emailSignInOffered(env), JSON.stringify(env)).toBe(false);
+  });
+
+  it("opens on the literal on, whatever the case or surrounding space", () => {
+    for (const value of ["on", "ON", " On "]) {
+      expect(emailSignInOffered({ [EMAIL_SIGN_IN_ENV]: value })).toBe(true);
+    }
+  });
+
+  it("reports a deployment's own answer, not the process default", () => {
+    // The page passes its env explicitly; a reader of this module must not be able to open the
+    // control by setting a variable this process happens to hold. Both answers come from the map.
+    expect(emailSignInOffered({ [EMAIL_SIGN_IN_ENV]: "on" })).toBe(true);
+    expect(emailSignInOffered({ [EMAIL_SIGN_IN_ENV]: "off" })).toBe(false);
+  });
+});
+
+describe("what the reader is told", () => {
+  it("asks a rate-limited reader to wait rather than showing the provider's sentence", () => {
+    for (const message of [
+      "Email rate limit exceeded",
+      "For security purposes, you can only request this after 42 seconds.",
+      "Too many requests",
+    ]) {
+      const copy = emailSignInFailure(message);
+      expect(copy).toContain("Wait a minute");
+      expect(copy).not.toBe(message);
+    }
+  });
+
+  it("asks for a corrected address when the address itself is refused", () => {
+    expect(emailSignInFailure("Unable to validate email address: invalid format")).toContain("not a valid email address");
+  });
+
+  it("offers the other door for anything it cannot name", () => {
+    expect(emailSignInFailure("Unexpected failure")).toContain("continue with Google");
+  });
+
+  it("names the address that was sent to, and claims only what an OTP link does", () => {
+    const copy = emailSignInSentSentence("reader@example.com");
+    expect(copy).toContain("reader@example.com");
+    expect(copy).toContain("works once");
+    expect(copy).not.toMatch(/expire|minute|hour/i);
+  });
+});

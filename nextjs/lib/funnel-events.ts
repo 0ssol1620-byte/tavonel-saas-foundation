@@ -36,6 +36,15 @@ export type FunnelEvent =
     which happens for every failure phase too.
   */
   | "signed_in"
+  /*
+    The email door, once the auth service has accepted the address. It is a hop of its own because
+    the two doors fail differently: a Google round trip that never returns is `signed_in`'s
+    absence, while an email that never arrives is a link the reader was told to expect. Counting
+    both with one name would hide the second, which is the one this deployment cannot see. The name
+    carries no address and no identity: `lib/recipe-intent.test.ts` refuses account detail in any
+    `trackFunnel` call, and this one is a hop, not a person.
+  */
+  | "login_link_sent"
   | "checkout_opened"
   | "checkout_completed"
   | "cta_clicked"

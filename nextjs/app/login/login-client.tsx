@@ -22,6 +22,7 @@ import { RecipeContinuation, RecipePreflight } from "@/components/recipe-preflig
 import bar from "@/components/v34/shell/site-header.module.css";
 import tokens from "@/components/v34/tokens.module.css";
 import { checkoutSellable, readOfferParam, rememberCheckoutIntent, takeCheckoutIntent, type ServedAvailability } from "@/lib/checkout-intent";
+import { emailSignInFailure, emailSignInSentSentence } from "@/lib/email-sign-in";
 import { trackFunnel } from "@/lib/funnel-events";
 import {
   readRecipeParams,
@@ -62,10 +63,18 @@ export function loginHeading({ intent, availability, purchaseOpen, signedIn, rec
       : "Sign in to TAVONEL.";
 }
 
-export default function LoginClient({ availability }: { availability: LoginAvailability }) {
+export default function LoginClient({ availability, emailSignIn = false }: { availability: LoginAvailability; emailSignIn?: boolean }) {
   const [authState, setAuthState] = useState<AuthState>("checking");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /*
+    The second door's own state. `sent` replaces the form rather than sitting beside it: a reader
+    who filled it once and still sees it has no way to tell whether the first press took, and a
+    second press is a second email against the provider's limit.
+  */
+  const [emailPhase, setEmailPhase] = useState<"idle" | "sending" | "sent">("idle");
+  const [email, setEmail] = useState("");
+  const [emailError, setEmailError] = useState<string | null>(null);
   /*
     Audit M05. This was initialised to "pilot", and the PRIVATE PILOT badge renders on
     `commercialMode === "pilot"` from the first paint -- so a commercially live deployment served
@@ -202,6 +211,37 @@ export default function LoginClient({ availability }: { availability: LoginAvail
     }
   };
 
+  /*
+    The email link. Supabase accepts the address and returns before any mail exists, so `sent` is
+    the accepted-address state and nothing on this page claims delivery: the sentence under it
+    says a link is on its way to the address the reader typed, which is what the call established.
+
+    The redirect is the callback the Google button already returns to, so the checkout and recipe
+    intents this page holds in sessionStorage are consumed by the one page that resumes them.
+  */
+  const sendEmailLink = async () => {
+    setEmailError(null);
+    setEmailPhase("sending");
+    const { getSupabaseBrowserClient } = await import("@/lib/supabase-browser");
+    const client = getSupabaseBrowserClient();
+    if (!client) {
+      setEmailPhase("idle");
+      setEmailError("Sign-in is not available right now.");
+      return;
+    }
+    const { error: linkError } = await client.auth.signInWithOtp({
+      email: email.trim(),
+      options: { emailRedirectTo: `${window.location.origin}/auth/callback`, shouldCreateUser: true },
+    });
+    if (linkError) {
+      setEmailPhase("idle");
+      setEmailError(emailSignInFailure(linkError.message));
+      return;
+    }
+    trackFunnel("login_link_sent");
+    setEmailPhase("sent");
+  };
+
   return (
     <main id="main" className="auth" tabIndex={-1}>
       {/*
@@ -326,6 +366,64 @@ export default function LoginClient({ availability }: { availability: LoginAvail
             {authState === "ready" && !customerProcessingEnabled ? (
               <Link className="btn ghost" href={EXPLORE_CTA.href as Route}>{EXPLORE_CTA.label}</Link>
             ) : null}
+            {/*
+              The second door (launch master plan §1-4, §8-5 Q6). It renders only where the
+              operator has opened it: a Google account managed by an organisation that blocks
+              third-party OAuth is the one class of reader with no way in today, and an email
+              control that cannot deliver would be worse than no control at all.
+            */}
+            {emailSignIn && authState === "ready" ? (
+              emailPhase === "sent" ? (
+                <div className="auth-email-sent">
+                  <p className="notice static" role="status">
+                    <strong>Check your inbox.</strong> {emailSignInSentSentence(email.trim())}
+                  </p>
+                  <button
+                    className="btn ghost"
+                    type="button"
+                    onClick={() => { setEmailPhase("idle"); setEmail(""); setEmailError(null); }}
+                  >
+                    Use a different address
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <p className="auth-divider"><span>or</span></p>
+                  <form
+                    className="auth-email"
+                    onSubmit={(event) => { event.preventDefault(); void sendEmailLink(); }}
+                  >
+                    <label htmlFor="signin-email">Email address</label>
+                    <input
+                      id="signin-email"
+                      name="email"
+                      type="email"
+                      autoComplete="email"
+                      inputMode="email"
+                      maxLength={254}
+                      required
+                      value={email}
+                      disabled={emailPhase === "sending"}
+                      aria-describedby={emailError ? "signin-email-error" : undefined}
+                      onChange={(event) => setEmail(event.target.value)}
+                    />
+                    <button
+                      className="btn ghost"
+                      type="submit"
+                      disabled={emailPhase === "sending"}
+                      aria-busy={emailPhase === "sending"}
+                    >
+                      {emailPhase === "sending" ? "Sending the link…" : "Email me a sign-in link"}
+                    </button>
+                  </form>
+                  {emailError ? (
+                    <p className="notice static" id="signin-email-error" role="alert">
+                      <strong>The link was not sent.</strong> {emailError}
+                    </p>
+                  ) : null}
+                </>
+              )
+            ) : null}
           </div>
 
           {authState === "unconfigured" ? (
@@ -337,7 +435,7 @@ export default function LoginClient({ availability }: { availability: LoginAvail
           {error ? <p className="notice static" role="alert"><strong>Sign-in did not start.</strong> {error}</p> : null}
 
           <ul className="auth-facts">
-            <li><b>Google sign-in.</b> No separate TAVONEL password is created or stored.</li>
+            <li><b>{emailSignIn ? "Google or an email link." : "Google sign-in."}</b> No separate TAVONEL password is created or stored.</li>
             <li><b>Tenant scoped.</b> Workspace access and source processing remain bound to your account.</li>
             <li><b>Human review.</b> Review gates remain visible before a candidate World is activated.</li>
             {selfService && customerProcessingEnabled ? <li><b>Bounded evaluation.</b> Free compute is limited before processing begins, so paid workloads remain protected.</li> : null}
