@@ -39,7 +39,10 @@ const TRUST_FILE_SHA = sha("the trust store file as the operator passed it");
 function inputs(over: { build?: Partial<BuildOptions>; candidate?: Partial<CatalogCandidate>; mutateBytes?: (entries: ReturnType<typeof buildTestPackage>["entries"]) => ReturnType<typeof buildTestPackage>["entries"] } = {}) {
   const built = buildTestPackage({ kind: "catalog", ...over.build });
   const entries = over.mutateBytes ? over.mutateBytes(built.entries) : built.entries;
-  const packageBytes = zipSync(Object.fromEntries(entries.map((entry) => [entry.path, entry.bytes])), { level: 6 });
+  // fflate stamps every entry with the wall clock unless it is told otherwise, so two builds a
+  // second apart produced different archives and the byte-reproducibility check measured the
+  // clock rather than the builder. The fixture clock is the only instant this input may carry.
+  const packageBytes = zipSync(Object.fromEntries(entries.map((entry) => [entry.path, entry.bytes])), { level: 6, mtime: FIXTURE_NOW });
   const row = built.manifest.rights[0]!;
   const candidate: CatalogCandidate = {
     listingId: "example-catalog-world", sourceManifestHash: fixtureSha256("source-manifest"), licenceSummary: "Free to read and search.",
