@@ -52,6 +52,10 @@ export const AGENT_ERROR_CODES = [
   // after the access check: lineage, admission, trial, patch
   "CORPUS_TOO_LARGE", "INTAKE_APPROVAL_COMPILE_SET_INVALID", "INTAKE_PRICE_STALE", "CUSTOMER_DATA_NOT_ENABLED_FOR_WORKSPACE",
   "TRIAL_WORLD_LIMIT_REACHED", "TRIAL_COMPILE_ATTEMPTS_EXHAUSTED", "PATCH_TARGET_NOT_FOUND", "PATCH_NO_CHANGE", "PATCH_EVIDENCE_NOT_FOUND",
+  // W36-11: the four answers a compile plan can give (lib/v36/workflow-mcp.ts WORKFLOW_ERROR_CODES). They are the
+  // contract's own codes, not new ones: STALE_PLAN and BUDGET_EXCEEDED say "prepare a new plan", ROUTE_UNAVAILABLE
+  // says no qualified route exists right now, and INVALID_SIGNATURE says the approval was not for this plan.
+  "STALE_PLAN", "BUDGET_EXCEEDED", "ROUTE_UNAVAILABLE", "INVALID_SIGNATURE",
 ] as const;
 export type AgentErrorCode = (typeof AGENT_ERROR_CODES)[number];
 

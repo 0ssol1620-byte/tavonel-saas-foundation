@@ -1,10 +1,20 @@
+import { randomBytes } from "node:crypto";
 import { COLLECTION_ID_PATTERN } from "./immutable-keys";
-import { memberCollectionScopeRefusal, SCOPE_DENIED } from "./member-source-scope";
+import { memberCollectionScopeRefusal, memberSourcesRefusal, SCOPE_DENIED } from "./member-source-scope";
 import { getFoundationActiveWorld } from "./world-store";
-import { isRestingCompileState, readCompileJob } from "./compile-job-store";
+import { enqueueCompileJob, isRestingCompileState, readCompileJob, type CompileJobFailure } from "./compile-job-store";
+import { googleDriveViewerLinkEnabled } from "./connector-oauth";
 import { readLatestCompileJobSequence } from "./v36/compile-job-sequence";
 import {
-  JOB_ID, NOT_FOUND, READ, READ_FAILED, UNAVAILABLE, access, deciding, exact, object, refuse, text,
+  COMPILE_PLAN_MAX_DOCUMENTS, COMPILE_PLAN_MAX_TTL_MS, compilePlanDigest, compilePlanRefusal, compileScopeHash,
+  createCompilePlan, policyEpochRefusal,
+} from "./v36/compile-plan";
+import { bindCompilePlanJob, insertCompilePlan, readCompilePlan } from "./v36/compile-plan-store";
+import { readPlanApprovalSecret, verifyPlanApproval } from "./v36/compile-plan-receipt";
+import { estimateRoutes, readPolicyEpoch, readRouteCard, scopeHandleFor, scopeSnapshotId } from "./v36/compile-routes";
+import { planRoutesEnabled } from "./v36/plan-routes-flag";
+import {
+  JOB_ID, NOT_FOUND, READ, READ_FAILED, UNAVAILABLE, UUID, access, deciding, exact, object, refuse, text,
   type AgentTool, type AgentToolContext, type AgentToolResult,
 } from "./agent-mcp-tools";
 import { guarded } from "./agent-mcp-tools-guard";
@@ -144,7 +154,225 @@ const REQUEST_ACTIVATION: AgentTool & { stage: () => boolean } = {
   handler: guarded("request_activation", () => agentWorkflowV36ToolsEnabled(), requestActivation),
 };
 
-export const WORKFLOW_V36_AGENT_TOOLS: readonly AgentTool[] = [GET_JOB, REQUEST_ACTIVATION];
+// ---- preflight_compile and request_compile ---------------------------------------------------------------
+
+/*
+  The two Compile operations the contract names, as agent tools.
+
+  Until now they existed only as a signed-in person's routes (app/api/v1/compile-plans/**), so an agent could
+  propose a compile (`propose_compile`) but could not take part in the plan the person is asked to approve. These
+  two tools are that part, and they keep the contract's split of authority:
+
+    preflight_compile  cuts a plan from the route card and stores it. It dispatches nothing, returns no document
+                       list, and refuses an over-budget plan instead of storing one the person cannot pay for.
+    request_compile    points at an approved plan: the plan digest, the approval receipt the person's approval
+                       returned, and an idempotency key. It may not restate the scope, the budget or the
+                       revision. Without a valid receipt nothing starts, so the agent cannot spend by itself.
+
+  Both are listed only while TAVONEL_AGENT_WORKFLOW_V36_TOOLS_ENABLED is exactly "true", and both also require
+  TAVONEL_WORKFLOW_PLAN_ROUTES_ENABLED: a plan whose approval route is dark is a plan the person cannot approve,
+  and handing an agent one would be a dead end.
+
+  The workflow contract names these fields in snake_case (`plan_digest`, `approval_receipt`, `idempotency_key`,
+  `budget_limit`); this surface's own style is camelCase, and every answer here is the camelCase of the same
+  field, so the two are one contract with two spellings rather than two contracts.
+*/
+
+const CURRENCY = /^[A-Z]{3}$/;
+const IDEMPOTENCY = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/;
+const OPAQUE_RECEIPT = /^[A-Za-z0-9._~+=/-]{16,2048}$/;
+const PLAN_DIGEST = /^sha256:[a-f0-9]{64}$/;
+/** How long a plan waits for its approval. A person who comes back later preflights again. */
+const PLAN_APPROVAL_WINDOW_MS = 15 * 60 * 1_000;
+
+const planSurfaceEnabled = (): boolean => agentWorkflowV36ToolsEnabled() && planRoutesEnabled();
+
+function approvalLink(collectionId: string): string {
+  return `/workspace/collections/${encodeURIComponent(collectionId)}`;
+}
+
+/** Why an enqueue failed, in the codes this surface answers with. A slot conflict is retryable work, not a mistake. */
+function enqueueRefusal(code: CompileJobFailure) {
+  return code === "COMPILE_JOB_WORKSPACE_LIMIT_REACHED" ? refuse("RATE_LIMITED") : UNAVAILABLE;
+}
+
+const PREFLIGHT_SCHEMA = object({
+  collectionId: { type: "string", pattern: COLLECTION_ID_PATTERN.source },
+  documentIds: {
+    type: "array", minItems: 1, maxItems: COMPILE_PLAN_MAX_DOCUMENTS, uniqueItems: true,
+    items: { type: "string", pattern: UUID.source },
+  },
+  budgetLimit: object({ currency: { type: "string", pattern: CURRENCY.source }, units: { type: "integer", minimum: 1 } }, [
+    "currency", "units",
+  ]),
+}, ["collectionId", "documentIds", "budgetLimit"]);
+
+async function preflightCompile({ principal }: AgentToolContext, args: unknown): Promise<AgentToolResult> {
+  const input = exact(args, ["collectionId", "documentIds", "budgetLimit"]);
+  if (!input) return refuse("INPUT_INVALID");
+  const collectionId = input.collectionId;
+  const documents = input.documentIds;
+  const budget = input.budgetLimit;
+  if (!text(collectionId, COLLECTION_ID_PATTERN)) return refuse("INPUT_INVALID");
+  if (!Array.isArray(documents) || documents.length < 1 || documents.length > COMPILE_PLAN_MAX_DOCUMENTS) return refuse("INPUT_INVALID");
+  if (!documents.every((id) => text(id, UUID))) return refuse("INPUT_INVALID");
+  if (typeof budget !== "object" || budget === null || Array.isArray(budget)) return refuse("INPUT_INVALID");
+  if (Object.keys(budget).some((key) => key !== "currency" && key !== "units")) return refuse("INPUT_INVALID");
+  const { currency, units } = budget as Record<string, unknown>;
+  if (!text(currency, CURRENCY) || !Number.isSafeInteger(units) || (units as number) < 1) return refuse("INPUT_INVALID");
+  const documentIds = [...new Set(documents as string[])].sort();
+  if (documentIds.length !== documents.length) return refuse("INPUT_INVALID");
+
+  // The plan names the sources it covers, so the person's access to every one of them is checked before it is cut.
+  const scopeRefusal = await memberSourcesRefusal(principal, documentIds);
+  if (scopeRefusal) return scopeRefusal.code === SCOPE_DENIED.code ? NOT_FOUND : UNAVAILABLE;
+
+  const estimate = estimateRoutes(readRouteCard(), documentIds.length);
+  if (estimate === null) return refuse("ROUTE_UNAVAILABLE");
+
+  const now = new Date();
+  const built = createCompilePlan({
+    workspaceKey: principal.workspaceKey,
+    collectionId,
+    documentIds,
+    scopeHandle: scopeHandleFor(principal.workspaceKey, collectionId, documentIds),
+    snapshotId: scopeSnapshotId(principal.workspaceKey, collectionId, documentIds, principal.authorizationRevision),
+    policyEpoch: readPolicyEpoch(),
+    routes: estimate.routes.map((route) => ({ routeId: route.routeId, provider: route.provider, region: route.region })),
+    costInterval: estimate.costInterval,
+    budgetCap: { currency, units: units as number },
+    expiresAt: new Date(now.getTime() + Math.min(PLAN_APPROVAL_WINDOW_MS, COMPILE_PLAN_MAX_TTL_MS)).toISOString(),
+    nonce: randomBytes(16).toString("hex"),
+    createdAt: now.toISOString(),
+  });
+  if (!built.ok) return refuse("INPUT_INVALID");
+  const digest = compilePlanDigest(built.plan);
+  // The cheapest eligible route already costs more than the cap: held here, before a row is written.
+  if (compilePlanRefusal(built.plan, { digest, workspaceKey: principal.workspaceKey, now }) === "BUDGET_EXCEEDED") {
+    return refuse("BUDGET_EXCEEDED");
+  }
+
+  const stored = await insertCompilePlan(built.plan, digest, principal.userId);
+  if (!stored.ok) return UNAVAILABLE;
+  const plan = stored.value.record.plan;
+  return {
+    ok: true,
+    output: {
+      planDigest: digest,
+      // The contract's `scope_hash`: an identifier for the scope, not a signature. The receipt is the signature.
+      scopeHash: compileScopeHash(plan),
+      collectionId,
+      policyEpoch: plan.policyEpoch,
+      eligibleRoutes: plan.routes.map((route) => ({ ...route })),
+      costInterval: { ...plan.costInterval },
+      budgetCap: { ...plan.budgetCap },
+      expiresAt: plan.expiresAt,
+      created: stored.value.created,
+      // A preflight is a promise about cost, not a permission: the person approves it in the app.
+      requiresPerson: true,
+      where: approvalLink(collectionId),
+    },
+  };
+}
+
+const REQUEST_COMPILE_SCHEMA = object({
+  planDigest: { type: "string", pattern: PLAN_DIGEST.source },
+  approvalReceipt: { type: "string", pattern: OPAQUE_RECEIPT.source },
+  idempotencyKey: { type: "string", pattern: IDEMPOTENCY.source },
+}, ["planDigest", "approvalReceipt", "idempotencyKey"]);
+
+async function requestCompile({ principal }: AgentToolContext, args: unknown): Promise<AgentToolResult> {
+  const input = exact(args, ["planDigest", "approvalReceipt", "idempotencyKey"]);
+  if (!input || !text(input.planDigest, PLAN_DIGEST) || !text(input.approvalReceipt, OPAQUE_RECEIPT)
+    || !text(input.idempotencyKey, IDEMPOTENCY)) return refuse("INPUT_INVALID");
+  const planDigest = input.planDigest;
+
+  const current = await readCompilePlan(principal.workspaceKey, planDigest);
+  if (!current.ok) return current.code === "PLAN_NOT_FOUND" ? NOT_FOUND : UNAVAILABLE;
+
+  const now = new Date();
+  // A server without the signing secret cannot verify any approval: that is our state, not the caller's mistake.
+  const secret = readPlanApprovalSecret();
+  if (secret === null) return UNAVAILABLE;
+  // The receipt first: a request without a valid approval learns nothing about the plan beyond its own 404.
+  const verified = verifyPlanApproval(secret, input.approvalReceipt, {
+    planDigest, workspaceKey: principal.workspaceKey, principalRef: principal.userId, now,
+  });
+  if (!verified.ok) return refuse(verified.code);
+
+  const refusal = compilePlanRefusal(current.value.plan, { digest: planDigest, workspaceKey: principal.workspaceKey, now })
+    ?? policyEpochRefusal(current.value.plan, readPolicyEpoch());
+  if (refusal !== null) {
+    // CONFLICT is the plan having been cut for another workspace, which this read cannot return; anything else
+    // is one of the contract's own dispositions, so it is answered as itself.
+    return refusal === "CONFLICT" ? NOT_FOUND : refuse(refusal);
+  }
+  // A row that already carries a job is the same approval arriving again: answer that job, do not start another.
+  if (current.value.state === "requested" && current.value.jobId !== null) {
+    return { ok: true, output: { jobId: current.value.jobId, planDigest, created: false } };
+  }
+  // Approved is the person's act, so a plan that is still preflighted is answered, not refused: the agent has
+  // nothing to retry, and its person is the one who can move it.
+  if (current.value.state !== "approved") {
+    return {
+      ok: true,
+      output: {
+        planDigest, state: current.value.state, performed: false, requiresPerson: true,
+        expiresAt: current.value.expiresAt, where: approvalLink(current.value.plan.collectionId),
+      },
+    };
+  }
+  // Re-checked at the queue, not only where the plan was cut: a member whose scope moved since loses the request.
+  const scopeRefusal = await memberSourcesRefusal(principal, current.value.plan.documentIds);
+  if (scopeRefusal) return scopeRefusal.code === SCOPE_DENIED.code ? NOT_FOUND : UNAVAILABLE;
+
+  const enqueued = await enqueueCompileJob({
+    workspaceKey: principal.workspaceKey,
+    createdByUserId: principal.userId,
+    authorizationRevision: principal.authorizationRevision,
+    connectorViewerEnabled: googleDriveViewerLinkEnabled(),
+    documentIds: current.value.plan.documentIds,
+  });
+  if (!enqueued.ok) return enqueueRefusal(enqueued.code);
+
+  const bound = await bindCompilePlanJob({ workspaceKey: principal.workspaceKey, planDigest, jobId: enqueued.value.jobId, now });
+  if (!bound.ok) {
+    // The job exists and is idempotent for this document set: report it, so the caller reads the job it started
+    // rather than starting a second one.
+    return { ok: true, output: { jobId: enqueued.value.jobId, planDigest, created: false } };
+  }
+  return {
+    ok: true,
+    output: {
+      jobId: enqueued.value.jobId, planDigest, created: enqueued.value.created,
+      documentCount: current.value.plan.documentIds.length,
+    },
+  };
+}
+
+const PREFLIGHT_COMPILE: AgentTool = {
+  name: "preflight_compile",
+  // Not a proposal: no proposal row and no proposal action type. It stores a plan and returns what it could cost.
+  mode: "read",
+  // Propose scope, because the plan it cuts is the one a person is then asked to pay for.
+  scope: "agent:propose",
+  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  description: "Prepare a compile of these documents: the eligible routes, the cost interval, the budget cap, the plan digest and when it expires. It starts nothing and returns no document list; the person approves the plan in the TAVONEL app.",
+  inputSchema: PREFLIGHT_SCHEMA,
+  handler: guarded("preflight_compile", planSurfaceEnabled, preflightCompile),
+};
+
+const REQUEST_COMPILE: AgentTool = {
+  name: "request_compile",
+  mode: "read",
+  scope: "agent:propose",
+  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  description: "Start the compile of a plan the person already approved, naming the plan digest, the approval receipt and an idempotency key. It cannot name the documents, the budget or the revision: those are in the approved plan.",
+  inputSchema: REQUEST_COMPILE_SCHEMA,
+  handler: guarded("request_compile", planSurfaceEnabled, requestCompile),
+};
+
+export const WORKFLOW_V36_AGENT_TOOLS: readonly AgentTool[] = [GET_JOB, REQUEST_ACTIVATION, PREFLIGHT_COMPILE, REQUEST_COMPILE];
 
 /** The W36-11 workflow tools this workspace has right now: none unless this surface's own flag holds. */
 export const workflowV36AgentToolsFor = (workspaceKey: string, env: Readonly<Record<string, string | undefined>> = process.env): readonly AgentTool[] =>

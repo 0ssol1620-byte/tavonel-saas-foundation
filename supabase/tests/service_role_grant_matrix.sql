@@ -19,7 +19,7 @@
 -- source_fingerprints and document_relations (20261104090500).
 
 begin;
-select plan(81);
+select plan(84);
 
 -- ---------------------------------------------------------------------------
 -- 1. Every table in public, in catalog order.
@@ -107,6 +107,11 @@ select table_privs_are('public', 'sources', 'service_role', array['SELECT', 'INS
 select table_privs_are('public', 'workspace_entitlements', 'service_role', array[]::text[]);
 select table_privs_are('public', 'workspace_memberships', 'service_role', array[]::text[]);
 select table_privs_are('public', 'workspaces', 'service_role', array[]::text[]);
+-- W36-11 (20261208090000): the compile plan and ontology record tables are written by the two stores
+-- through the service role; answers are append-only for it, so UPDATE is not in its row.
+select table_privs_are('public', 'v36_compile_plans', 'service_role', array['SELECT', 'INSERT', 'UPDATE']::text[]);
+select table_privs_are('public', 'v36_ontology_questions', 'service_role', array['SELECT', 'INSERT', 'UPDATE']::text[]);
+select table_privs_are('public', 'v36_ontology_answers', 'service_role', array['SELECT', 'INSERT']::text[]);
 
 -- ---------------------------------------------------------------------------
 -- 2. The two ways the matrix above can be true and still leak.

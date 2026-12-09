@@ -1,18 +1,15 @@
--- W36-11 — DRAFT SCHEMA. NOT APPLIED, NOT IN supabase/migrations BY DESIGN.
+-- W36-11 — the three tables the compile-plan and ontology-question routes store into.
 --
--- (It sits under docs/v36/sql rather than supabase/drafts because the repository's repair-scope gate treats every
--- supabase/**/*.sql change as a database change that needs staged pgTAP evidence. This file is not applied and has
--- none; keeping it out of that tree is the honest classification. Promote it to supabase/migrations, renumbered,
--- when the migration is reviewed.)
+-- Promoted from docs/v36/sql/W36-11_schema_draft.sql (PR #301's reviewed draft) unchanged in substance, and
+-- numbered above the repository head (20261207020000). This file is what `supabase db reset` applies to a
+-- throwaway Postgres in the DB rehearsal job, and its proof is supabase/tests/v36_workflow_plans.sql. It is
+-- NOT yet applied to the hosted production project: that is a separate reviewed release step, and applying
+-- it alone turns nothing on, because every route that reads these tables is behind a flag that is off.
 --
--- The code that reads these tables is in this branch (nextjs/lib/v36/compile-plan-store.ts,
--- nextjs/lib/v36/ontology-question-store.ts, and the five routes under nextjs/app/api/v1/). The routes are
--- dark unless TAVONEL_WORKFLOW_PLAN_ROUTES_ENABLED / TAVONEL_ONTOLOGY_QUESTION_RECORDING_ENABLED is exactly
--- "true", and without these tables they answer 503 rather than inventing a row.
---
--- Why a draft and not a migration: the work order asked for code, tests and a safe schema draft, with no
--- production migration executed. Moving this file into supabase/migrations (renumbered above the head) is the
--- reviewed step; the migration's own rehearsal test belongs to that step too.
+-- The code that reads these tables is the five routes under nextjs/app/api/v1/ (compile-plans x3,
+-- ontology/questions x2) through nextjs/lib/v36/compile-plan-store.ts and ontology-question-store.ts. Those
+-- routes are dark unless TAVONEL_WORKFLOW_PLAN_ROUTES_ENABLED / TAVONEL_ONTOLOGY_QUESTION_RECORDING_ENABLED
+-- is exactly "true", and without these tables they answer 503 rather than inventing a row.
 --
 -- Three tables, one door each:
 --
@@ -28,9 +25,10 @@
 --                          answer instead of editing it, and unknown/rejected carry no text.
 --
 -- Append-only: answers get select and insert, never update or delete. Questions get update only for the one
--- state transition the route makes. No API role reads any of these tables directly; every read goes through
+-- state transition the routes make. No API role reads any of these tables directly; every read goes through
 -- the service role in the routes that already decide scope.
 --
+-- Expand-only and re-runnable: every create is `if not exists`, so the rehearsal's second pass replays it.
 -- Rollback: drop the three tables in the reverse order (answers, questions, plans). Nothing else references
 -- them.
 
@@ -100,9 +98,9 @@ alter table public.v36_ontology_answers enable row level security;
 
 -- No policy is created: nothing in the API roles reads these tables. Only the service role, in the routes,
 -- reads and writes them; RLS with no policy is the denial of everything else.
-revoke all on public.v36_compile_plans from anon, authenticated;
-revoke all on public.v36_ontology_questions from anon, authenticated;
-revoke all on public.v36_ontology_answers from anon, authenticated;
+revoke all on public.v36_compile_plans from public, anon, authenticated;
+revoke all on public.v36_ontology_questions from public, anon, authenticated;
+revoke all on public.v36_ontology_answers from public, anon, authenticated;
 
 grant select, insert, update on public.v36_compile_plans to service_role;
 grant select, insert, update on public.v36_ontology_questions to service_role;

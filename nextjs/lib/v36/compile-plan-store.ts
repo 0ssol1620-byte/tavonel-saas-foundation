@@ -8,9 +8,10 @@
 
     preflighted --approve--> approved --request--> requested
 
-  No migration in this branch creates the table (docs/v36/sql/W36-11_schema_draft.sql is the
-  schema draft, not applied). A database without it answers PLAN_STORE_NOT_CONFIGURED and every route that
-  reads this module refuses with 503 rather than pretending a plan exists.
+  The table is created by supabase/migrations/20261208090000_v36_workflow_plans_and_ontology.sql, which the
+  DB rehearsal applies to a throwaway Postgres and which the hosted project has not been given yet. A database
+  without it answers PLAN_STORE_NOT_CONFIGURED and every route that reads this module refuses with 503 rather
+  than pretending a plan exists.
 */
 
 import { readSupabaseAdminConfig, supabaseAdminRequest } from "../supabase-admin";

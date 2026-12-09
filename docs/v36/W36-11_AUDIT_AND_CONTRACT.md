@@ -172,3 +172,70 @@ clone plus a codeload tarball, and `pnpm install --frozen-lockfile` was started 
 session's time budget. The first PR's CI run is the reason to be careful with types locally: `tsc` was run
 against the new files with ambient shims for the modules the dependency tree would provide, which catches the
 errors these files can make but is not the repository's own type check.
+
+## 9. Third pass: the schema becomes a migration, and the agent gets the two Compile tools
+
+2026-12-09. What changed, and what is still not claimed.
+
+### The migration and its rehearsal
+
+`docs/v36/sql/W36-11_schema_draft.sql` is gone; the same three tables are now
+`supabase/migrations/20261208090000_v36_workflow_plans_and_ontology.sql`, numbered above the head the repository
+had (`20261207020000`). The body is the reviewed draft, with three changes: the header says what applies it, the
+`revoke all` names `public` as well as `anon` and `authenticated` (as 0038 does), and every `create` stays
+`if not exists`, so the rehearsal's second pass replays it.
+
+`supabase/tests/v36_workflow_plans.sql` is the proof, and it is written to run rather than to look thorough: the
+three tables exist; RLS is on for each; no verb is held by `anon` or `authenticated`; the service role's grant is
+exactly `SELECT, INSERT, UPDATE` on plans and questions and `SELECT, INSERT` on answers, and an UPDATE of an
+answer is refused as `42501` when the server role itself tries it. The constraint cases are the states the
+contract calls unrepresentable — a plan approved with no approval time, requested with no job, expiring before it
+was cut, a duplicate plan digest, a non-digest; an agent's question with no grant, a person's with one, a blank
+question, an unknown question state, a basis that is not a digest; an answer for a question that does not exist,
+an `answered` with no words, a `deferred` with words or with an earlier time, `unknown` with words, and a second
+answer to the same question (the unique violation, not an overwrite). 29 assertions.
+
+`supabase/tests/service_role_grant_matrix.sql` gains the three tables as three more rows (81 → 84), because that
+file is the whole matrix by design: a table missing from it is a table whose grant nobody checked.
+
+Neither file has been run against the hosted project. The DB rehearsal applies them to a throwaway Postgres; the
+production apply is a separate reviewed release step.
+
+### The two Compile tools on the agent surface
+
+`lib/agent-mcp-tools-workflow-v36.ts` now carries four tools, all behind `TAVONEL_AGENT_WORKFLOW_V36_TOOLS_ENABLED`:
+
+| Tool | What it does | What it refuses to do |
+|---|---|---|
+| `preflight_compile` | Cuts a plan from the route card, stores it, and answers the digest, scope hash, policy epoch, eligible routes, cost interval, budget cap and expiry | Dispatch anything, return a document list, or store a plan whose cheapest route already exceeds the cap (`BUDGET_EXCEEDED`) |
+| `request_compile` | Enqueues the compile of a plan **the person approved**, from its digest, the approval receipt and an idempotency key | Restate the scope, the budget or the revision; start anything without a valid receipt; start a second job for a plan that already carries one |
+| `get_job` | The job, with the durable sequence the events stream resumes from | — |
+| `request_activation` | Reads the revision, says whether the request still matches, and where the person activates | Activate |
+
+Both Compile tools also require `TAVONEL_WORKFLOW_PLAN_ROUTES_ENABLED`: a plan whose approval route is dark is a
+plan the person cannot approve, so an agent is not handed one.
+
+The authority split is unchanged in substance: the agent picks the documents and the budget it would accept and
+asks for a plan; a person approves that plan in the app, which mints the receipt; the agent carries the receipt
+back and the job starts. The agent cannot mint a receipt (the secret is server-side only) and cannot approve.
+`request_compile` on a plan that is still `preflighted` answers `performed: false, requiresPerson: true` with
+where the person acts, rather than an error the agent would retry.
+
+Four codes join `AGENT_ERROR_CODES` (`lib/agent-mcp-tools.ts`): `STALE_PLAN`, `BUDGET_EXCEEDED`,
+`ROUTE_UNAVAILABLE`, `INVALID_SIGNATURE`. They are not new: they are the workflow contract's own codes in
+`lib/v36/workflow-mcp.ts`, and before this pass a compile-plan failure would have reached an agent as
+`UNAVAILABLE`, which says nothing about what to do next.
+
+`lib/v36/workflow-mcp.ts`'s operation registry was corrected to the head it describes: `preflight_compile` and
+`request_compile` now name the tools that answer them (still `CODE`, still gapped), and the `get_job` and
+`request_activation` rows no longer claim those tools do not exist.
+
+### Still not done, and not claimed
+
+- **The person's approval screen.** The approve route exists; nothing in the app calls it. Until a screen shows
+  the plan digest, cost interval and expiry and posts the approval, a person can approve only by API call.
+- **The ontology half of the workflow.** Questions can be recorded by a person's route; no route lists them, no
+  agent tool asks or reads one, and `components/v36/ontology-question-card.tsx` still renders a disabled preview.
+  An agent cannot ask an ontology question yet, and the card cannot show one.
+- **Host capability negotiation**, measured route prices, and any deployment: every flag above is off, and no
+  workspace has preflighted or requested a compile through MCP.
