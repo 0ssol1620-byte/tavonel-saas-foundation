@@ -4,3 +4,11 @@
 .actions { display: flex; gap: 0.5rem; margin-top: 0.5rem; }
 .actions button { min-height: 44px; min-width: 44px; padding: 0 1rem; }
 .actions button:disabled { cursor: not-allowed; }
+.meta { opacity: 0.85; font-size: 0.9rem; }
+.ask { margin-bottom: 0.75rem; }
+.answerLabel { display: flex; flex-direction: column; gap: 0.25rem; }
+.answerLabel textarea { min-height: 44px; padding: 0.5rem; font: inherit; }
+.answer { display: grid; gap: 0.5rem; margin-top: 0.5rem; }
+.questions { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; }
+.question { border-top: 1px solid currentColor; padding-top: 0.75rem; }
+.questionText { margin: 0 0 0.25rem; font-weight: 600; }

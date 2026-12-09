@@ -556,8 +556,8 @@ describe("rate limit and audit through the MCP-3H paths", () => {
 
   it("every added tool has its own limit, a positive whole number", () => {
     // W36-11 adds four tools of its own (get_job, request_activation, preflight_compile, request_compile) behind their
-    // own flag; each has a limit too.
-    const names = [...CONNECT_FIVE, ...WORKFLOW_FOUR, ...SOURCE_FOUR, "get_job", "request_activation", "preflight_compile", "request_compile"];
+    // own flag, and the ontology pair (ask_ontology_question, list_ontology_questions); each has a limit too.
+    const names = [...CONNECT_FIVE, ...WORKFLOW_FOUR, ...SOURCE_FOUR, "get_job", "request_activation", "preflight_compile", "request_compile", "ask_ontology_question", "list_ontology_questions"];
     expect(Object.keys(guard.AGENT_ADDED_TOOL_LIMITS).sort()).toEqual([...names].sort());
     for (const value of Object.values(guard.AGENT_ADDED_TOOL_LIMITS)) expect(Number.isInteger(value) && value > 0).toBe(true);
     expect(Object.isFrozen(guard.AGENT_ADDED_TOOL_LIMITS)).toBe(true);

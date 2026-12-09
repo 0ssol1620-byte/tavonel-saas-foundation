@@ -5,9 +5,11 @@ import { OntologyQuestionCard } from "@/components/v36/ontology-question-card";
 import { PREVIEW_FAILURE_COPY, previewFailureFor, reviewActivationRows } from "@/lib/v36/world-gaps";
 
 describe("ontology question card", () => {
-  it("is a CODE preview whose accept/defer controls are disabled and carry no handler", () => {
+  it("with no World open is an inert CODE preview whose accept/defer controls are disabled and carry no handler", () => {
     const html = renderToStaticMarkup(createElement(OntologyQuestionCard));
     expect(html).toContain("Code");
+    // W36-11: the card calls /api/v1/ontology/questions once a World is open; with none it is the preview it was.
+    expect(html).toContain("Open a compiled World");
     expect(html).toMatch(/<button[^>]*disabled[^>]*>Accept<\/button>/);
     expect(html).toMatch(/<button[^>]*disabled[^>]*>Defer<\/button>/);
     expect(html).not.toMatch(/<button(?![^>]*disabled)/);

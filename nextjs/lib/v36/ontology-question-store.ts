@@ -120,6 +120,53 @@ export async function readOntologyQuestion(workspaceKey: string, questionId: str
   return stored === null ? fail("ONTOLOGY_STORE_READ_FAILED") : { ok: true, value: stored };
 }
 
+/** The most questions one read returns: a screen shows a page of them, and a caller cannot ask for the table. */
+export const ONTOLOGY_LIST_MAX = 100;
+export const ONTOLOGY_LIST_DEFAULT = 50;
+
+/**
+ * The questions this workspace holds for one collection, newest first.
+ *
+ * The list is always asked for a collection, never for the workspace: a question is about a basis, and a
+ * caller that could list across collections would be handed titles of Worlds it never opened. `state` and
+ * `basisDigest` narrow the same table and are checked by the caller against the contract's closed sets. One
+ * row that does not read as a question fails the whole read (ONTOLOGY_STORE_READ_FAILED) rather than being
+ * dropped: a list that silently omits a question looks exactly like a question nobody asked.
+ */
+export async function listOntologyQuestions(input: Readonly<{
+  workspaceKey: string; collectionId: string; state?: OntologyQuestionState; basisDigest?: string; limit?: number;
+}>): Promise<OntologyStoreResult<StoredQuestion[]>> {
+  const config = readSupabaseAdminConfig();
+  if (!config) return fail("ONTOLOGY_STORE_NOT_CONFIGURED");
+  const asked = input.limit === undefined ? ONTOLOGY_LIST_DEFAULT : input.limit;
+  const limit = Math.min(Math.max(1, Math.trunc(asked)), ONTOLOGY_LIST_MAX);
+  const query = new URLSearchParams({
+    workspace_key: `eq.${input.workspaceKey}`,
+    collection_id: `eq.${input.collectionId}`,
+    select: "*",
+    order: "asked_at.desc",
+    limit: String(limit),
+  });
+  if (input.state !== undefined) query.set("state", `eq.${input.state}`);
+  if (input.basisDigest !== undefined) query.set("basis_digest", `eq.${input.basisDigest}`);
+  let response: Response;
+  try {
+    response = await supabaseAdminRequest(config, `${QUESTIONS}?${query}`);
+  } catch {
+    return fail("ONTOLOGY_STORE_READ_FAILED");
+  }
+  if (!response.ok) return fail("ONTOLOGY_STORE_READ_FAILED");
+  const rows = await readRows(response);
+  if (rows === null) return fail("ONTOLOGY_STORE_READ_FAILED");
+  const questions: StoredQuestion[] = [];
+  for (const row of rows) {
+    const stored = toQuestion(row);
+    if (stored === null) return fail("ONTOLOGY_STORE_READ_FAILED");
+    questions.push(stored);
+  }
+  return { ok: true, value: questions };
+}
+
 /** The question row's own state, after an answer. Used to put `open` back when the answer row could not be written. */
 async function setQuestionState(workspaceKey: string, questionId: string, state: OntologyQuestionState, from: OntologyQuestionState): Promise<boolean> {
   const config = readSupabaseAdminConfig();

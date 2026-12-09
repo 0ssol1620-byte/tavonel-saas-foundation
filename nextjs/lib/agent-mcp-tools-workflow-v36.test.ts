@@ -2,10 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
   guard, scopeRefusal, sourcesRefusal, activeWorld, readJob, readSequence, accessCheck,
-  insertPlan, readPlan, bindPlan, enqueueJob,
+  insertPlan, readPlan, bindPlan, enqueueJob, insertQuestion, listQuestions,
 } = vi.hoisted(() => ({
   guard: vi.fn(), scopeRefusal: vi.fn(), sourcesRefusal: vi.fn(), activeWorld: vi.fn(), readJob: vi.fn(), readSequence: vi.fn(),
   accessCheck: vi.fn(), insertPlan: vi.fn(), readPlan: vi.fn(), bindPlan: vi.fn(), enqueueJob: vi.fn(),
+  insertQuestion: vi.fn(), listQuestions: vi.fn(),
 }));
 
 vi.mock("@/lib/member-source-scope", () => ({
@@ -31,6 +32,9 @@ vi.mock("@/lib/v36/compile-plan-store", () => ({
 }));
 vi.mock("@/lib/v36/compile-job-sequence", () => ({
   readLatestCompileJobSequence: readSequence,
+}));
+vi.mock("@/lib/v36/ontology-question-store", () => ({
+  insertOntologyQuestion: insertQuestion, listOntologyQuestions: listQuestions, ONTOLOGY_LIST_MAX: 100,
 }));
 import { WORKFLOW_V36_AGENT_TOOLS, workflowV36AgentToolsFor } from "@/lib/agent-mcp-tools-workflow-v36";
 import { compilePlanDigest, createCompilePlan } from "@/lib/v36/compile-plan";
@@ -81,7 +85,7 @@ afterEach(() => {
 describe("request_activation", () => {
   it("is listed only while its own flag holds", () => {
     expect(workflowV36AgentToolsFor(WORKSPACE).map((entry) => entry.name))
-      .toEqual(["get_job", "request_activation", "preflight_compile", "request_compile"]);
+      .toEqual(["get_job", "request_activation", "preflight_compile", "request_compile", "ask_ontology_question", "list_ontology_questions"]);
     delete process.env.TAVONEL_AGENT_WORKFLOW_V36_TOOLS_ENABLED;
     expect(workflowV36AgentToolsFor(WORKSPACE)).toEqual([]);
   });
@@ -328,5 +332,110 @@ describe("request_compile", () => {
       { planDigest: digest, approvalReceipt: receiptFor(digest), idempotencyKey: "client-key-0009", documentIds: [DOC_A] },
       { planDigest: "not-a-digest", approvalReceipt: receiptFor(digest), idempotencyKey: "client-key-0010" },
     ]) expect(await requestTool.handler(context, args)).toMatchObject({ ok: false, code: "INPUT_INVALID" });
+  });
+});
+
+/* ask_ontology_question and list_ontology_questions: the agent's half of the ontology loop, stores mocked. */
+
+const askTool = WORKFLOW_V36_AGENT_TOOLS.find((entry) => entry.name === "ask_ontology_question")!;
+const listTool = WORKFLOW_V36_AGENT_TOOLS.find((entry) => entry.name === "list_ontology_questions")!;
+const BASIS = `sha256:${"e".repeat(64)}`;
+const QUESTION_ID = "9b9b9b9b-9b9b-4b9b-8b9b-9b9b9b9b9b9b";
+
+describe("ask_ontology_question", () => {
+  beforeEach(() => {
+    process.env.TAVONEL_ONTOLOGY_QUESTION_RECORDING_ENABLED = "true";
+    insertQuestion.mockImplementation(async ({ question }: { question: Record<string, unknown> }) => ({
+      ok: true, value: { id: QUESTION_ID, workspaceKey: WORKSPACE, question, state: "open" },
+    }));
+  });
+
+  afterEach(() => {
+    delete process.env.TAVONEL_ONTOLOGY_QUESTION_RECORDING_ENABLED;
+  });
+
+  it("records the agent's question through its grant, and answers nothing", async () => {
+    const result = await askTool.handler(context, { collectionId: COLLECTION, basisDigest: BASIS, question: "Is a Supplier the same class as a Vendor?" });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.output).toMatchObject({ questionId: QUESTION_ID, collectionId: COLLECTION, askedBy: "agent", state: "open", requiresPerson: true });
+    expect(String((result.output as Record<string, unknown>).where)).toContain(COLLECTION);
+    expect(insertQuestion).toHaveBeenCalledWith(expect.objectContaining({
+      workspaceKey: WORKSPACE,
+      question: expect.objectContaining({ askedBy: "agent", askedByRef: PRINCIPAL.grantId, askedAt: expect.any(String) }),
+    }));
+  });
+
+  it("refuses a collection outside the person's scope as not found, before anything is recorded", async () => {
+    scopeRefusal.mockResolvedValue({ code: "MEMBER_SOURCE_SCOPE_DENIED", status: 403 });
+    expect(await askTool.handler(context, { collectionId: COLLECTION, basisDigest: BASIS, question: "Who owns this?" }))
+      .toMatchObject({ ok: false, code: "NOT_FOUND" });
+    expect(insertQuestion).not.toHaveBeenCalled();
+  });
+
+  it("refuses an unknown key, a basis that is not a digest, no words and too much evidence", async () => {
+    const ok = { collectionId: COLLECTION, basisDigest: BASIS, question: "Who owns this?" };
+    for (const args of [
+      { ...ok, askedBy: "agent" },
+      { ...ok, basisDigest: "sha256:short" },
+      { ...ok, question: "   " },
+      { ...ok, evidenceIds: Array.from({ length: 21 }, (_, i) => `ev-${i}`) },
+    ]) expect(await askTool.handler(context, args)).toMatchObject({ ok: false, code: "INPUT_INVALID" });
+    expect(insertQuestion).not.toHaveBeenCalled();
+  });
+
+  it("answers UNAVAILABLE when the store cannot take the row, rather than a question id", async () => {
+    insertQuestion.mockResolvedValue({ ok: false, code: "ONTOLOGY_STORE_NOT_CONFIGURED" });
+    expect(await askTool.handler(context, { collectionId: COLLECTION, basisDigest: BASIS, question: "Who owns this?" }))
+      .toMatchObject({ ok: false, code: "UNAVAILABLE" });
+  });
+});
+
+describe("list_ontology_questions", () => {
+  beforeEach(() => {
+    process.env.TAVONEL_ONTOLOGY_QUESTION_RECORDING_ENABLED = "true";
+    listQuestions.mockResolvedValue({ ok: true, value: [{
+      id: QUESTION_ID, workspaceKey: WORKSPACE, state: "answered",
+      question: { collectionId: COLLECTION, basisDigest: BASIS, question: "Who owns this?", askedBy: "agent",
+        askedByRef: PRINCIPAL.grantId, askedAt: "2026-12-08T09:03:00.000Z", evidenceIds: ["ev-1"] },
+    }] });
+  });
+
+  afterEach(() => {
+    delete process.env.TAVONEL_ONTOLOGY_QUESTION_RECORDING_ENABLED;
+  });
+
+  it("answers the questions of one collection, newest first, with the person's state", async () => {
+    const result = await listTool.handler(context, { collectionId: COLLECTION, state: "answered" });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.output).toEqual({
+      collectionId: COLLECTION,
+      questions: [{
+        id: QUESTION_ID, question: "Who owns this?", basisDigest: BASIS, askedBy: "agent",
+        askedAt: "2026-12-08T09:03:00.000Z", evidenceIds: ["ev-1"], state: "answered",
+      }],
+    });
+    expect(listQuestions).toHaveBeenCalledWith(expect.objectContaining({ workspaceKey: WORKSPACE, collectionId: COLLECTION, state: "answered" }));
+  });
+
+  it("refuses a state outside the contract's set, a limit past the page, and an unknown key", async () => {
+    for (const args of [
+      { collectionId: COLLECTION, state: "archived" },
+      { collectionId: COLLECTION, limit: 101 },
+      { collectionId: COLLECTION, limit: 0 },
+      { collectionId: COLLECTION, basisDigest: BASIS },
+    ]) expect(await listTool.handler(context, args)).toMatchObject({ ok: false, code: "INPUT_INVALID" });
+    expect(listQuestions).not.toHaveBeenCalled();
+  });
+
+  it("refuses a collection outside the person's scope, and a store that cannot be read", async () => {
+    scopeRefusal.mockResolvedValue({ code: "MEMBER_SOURCE_SCOPE_DENIED", status: 403 });
+    expect(await listTool.handler(context, { collectionId: COLLECTION })).toMatchObject({ ok: false, code: "NOT_FOUND" });
+    expect(listQuestions).not.toHaveBeenCalled();
+
+    scopeRefusal.mockResolvedValue(null);
+    listQuestions.mockResolvedValue({ ok: false, code: "ONTOLOGY_STORE_READ_FAILED" });
+    expect(await listTool.handler(context, { collectionId: COLLECTION })).toMatchObject({ ok: false, code: "UNAVAILABLE" });
   });
 });
