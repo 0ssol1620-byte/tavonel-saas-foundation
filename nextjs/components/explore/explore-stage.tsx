@@ -37,6 +37,7 @@ import EvidenceWorkbench from "./evidence-workbench";
 import EvidenceAct from "./evidence-act";
 import ChangeAct from "./change-act";
 import AskOverlay from "./ask-overlay";
+import ProofJourney from "./proof-journey";
 import type { TechnicalSelection } from "./technical-details";
 import styles from "./explore-stage.module.css";
 import { useNarrowStage, useReducedMotion } from "@/components/world-visual/use-stage-media";
@@ -51,6 +52,7 @@ import {
   type ExploreChangeView,
   type ExploreTechnicalRecord,
 } from "@/lib/explore-story";
+import { EXPLORE_PROOF_STEPS, type ExploreProofStepId } from "@/lib/explore-proof-journey";
 import type { VisualLayout, VisualState, VisualWorldModel } from "@/lib/visual-world-model";
 
 const TechnicalDetails = dynamic(() => import("./technical-details"), { ssr: false });
@@ -130,6 +132,14 @@ export default function ExploreStage({ access, model, layout, change, answers, t
   const [askIndex, setAskIndex] = useState(0);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const returnAct = useRef<ExploreAct>("world");
+  /*
+    §8-7's Guided Proof Journey: which of its four steps this reader has walked in this page
+    session. Presentation state, not the funnel's -- the hops themselves are already counted by
+    the openers below (`explore_evidence_opened`, `explore_object_selected`,
+    `explore_change_opened`), and this array exists only to say WALKED beside a step and to fire
+    the one outcome none of those names can: all four reached without an account.
+  */
+  const [walkedProofSteps, setWalkedProofSteps] = useState<ExploreProofStepId[]>([]);
 
   const enter = useCallback((next: ExploreAct) => {
     // Every act change goes through here -- the rail, the entry CTA, the deep link and the
@@ -187,6 +197,41 @@ export default function ExploreStage({ access, model, layout, change, answers, t
     },
     [enter, ownerOf],
   );
+
+  /*
+    Step 02 of the Guided Proof Journey.
+
+    The reader has opened the passage and wants the object it supports, so the World opens on that
+    object: `selectNode` (the same funnel event the graph fires on a click, carrying the kind and
+    never the id) and then `enter("world")`, which is where the rail's own WORLD button goes. Not
+    `openNode`, which opens the Evidence act -- this step's destination is the relations around
+    the object, not the page again.
+  */
+  const followIntoWorld = useCallback(
+    (nodeId: string) => {
+      selectNode(nodeId);
+      enter("world");
+    },
+    [enter, selectNode],
+  );
+
+  const walkProofStep = useCallback((step: ExploreProofStepId) => {
+    setWalkedProofSteps((current) => (current.includes(step) ? current : [...current, step]));
+  }, []);
+
+  useEffect(() => {
+    /*
+      The journey's outcome: a reader who reached all four steps without signing in.
+
+      One event, fired once per page session (`trackFunnelOnce`'s scope, the same one
+      `world_explore_60s` uses), and it replaces nothing -- each step's own hop stays with the
+      opener that already counted it, so the funnel does not gain four columns and lose one.
+      No detail: which passage was opened, which object was followed and which question was
+      asked are the reader's business, and this module's promise is that nothing typed or
+      opened leaves through it.
+    */
+    if (walkedProofSteps.length === EXPLORE_PROOF_STEPS.length) trackFunnelOnce("explore_proof_completed");
+  }, [walkedProofSteps.length]);
 
   // Reading a URL must not call the click openers: their pushState would discard the browser's
   // forward entries when an evidence page is re-mounted after Back. Use the same restoration
@@ -512,7 +557,36 @@ export default function ExploreStage({ access, model, layout, change, answers, t
           ) : null}
         </div>
 
-        {act === "entry" ? <EvidenceWorkbench model={model} answers={answers} technical={technical} capturedOn={capturedOn} onOpenRegion={openRegion} onRelations={() => enter("world")} onChanges={() => enter("change_compare")} /> : null}
+        {/*
+          The entry act, in the order a first visitor reads it: the artefact (§8-7's result and its
+          source), then the four steps that lead on from it.
+
+          The rail is AFTER the workbench on purpose. The page's own first screen is a design the
+          entry keeps: the H1, its scope line, the two tabs and the sample-question filter all sit
+          above the fold at 390 (e2e/masterplan-workbench.spec.ts holds the filter to a 755px first
+          screen), and a four-step rail above them pushed that filter to 948 at 390. Below the
+          workbench it costs the first screen nothing and reads as what it is: having seen one
+          answer, here is the whole path.
+
+          One wrapper rather than a second grid item beside the workbench, so the entry's rows --
+          and the composition the stage's own stylesheet lays out -- are unchanged; the wrapper
+          draws no box of its own.
+        */}
+        {act === "entry" ? (
+          <div>
+            <EvidenceWorkbench model={model} answers={answers} technical={technical} capturedOn={capturedOn} onOpenRegion={openRegion} onRelations={() => enter("world")} onChanges={() => enter("change_compare")} />
+            <ProofJourney
+              model={model}
+              answers={answers}
+              worldId={technical.worldId}
+              walked={walkedProofSteps}
+              onEvidence={openRegion}
+              onWorld={followIntoWorld}
+              onChange={() => enter("change_compare")}
+              onWalk={walkProofStep}
+            />
+          </div>
+        ) : null}
 
         {act === "ask" ? (
           <AskOverlay

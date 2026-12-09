@@ -71,6 +71,15 @@ export type FunnelEvent =
   | "explore_change_opened"
   | "explore_ask_used"
   | "explore_to_signup"
+  /*
+    §8-7's outcome for the Guided Proof Journey: the fourth of its four steps was reached in this
+    page session, without an account. It fires from `components/explore/explore-stage.tsx` once
+    the stage has marked all four, and carries nothing -- the four hops it is made of are already
+    counted by the openers they share with the rail, so this is a completion, never a fifth copy
+    of a step. A journey left at step three is the absence of this event, which is what makes the
+    column readable at all.
+  */
+  | "explore_proof_completed"
   | "workspace_first_source_added"
   | "workspace_compile_started"
   /*

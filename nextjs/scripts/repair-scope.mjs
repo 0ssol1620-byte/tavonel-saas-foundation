@@ -3803,6 +3803,16 @@ export const AFFECTED_GROUPS = Object.freeze([
   // of the shared map. Separate from the historical 424 Explore repair report, which keeps its own planExploreRepairBrowserRuns.
   affectedGroup('explore-answer', /^nextjs\/(?:lib\/explore-(?:(?:sample|story)(?:\.test)?|entry-proof\.test)\.ts|components\/explore\/(?:ask-overlay|evidence-workbench(?:\.test)?)\.tsx|e2e\/explore\.spec\.ts)$/,
     { unitFiles: ['lib/explore-entry-proof.test.ts', 'lib/explore-sample.test.ts', 'lib/explore-story.test.ts', 'lib/visual-world-model.test.ts', 'components/explore/evidence-workbench.test.tsx'], browserFiles: ['e2e/explore.spec.ts'] }),
+  // Guided Proof Journey (2026-12-09, the 3-minute no-account path in §8-7): exactly the rail's
+  // component, its stylesheet, the copy and recorded-exchange module, and the one suite written with
+  // them. That suite is `lib/*.test.ts` on purpose -- it renders the rail with `createElement` rather
+  // than JSX, so the Repair selector's own unit rule (`lib/**/*.test.ts`, or a path registered by
+  // hand in run-repair-check.mjs) admits it without widening that hand-kept list. Ordinary public
+  // UI, so never nativeReuse. The rail adds no act of its own -- each step calls the opener the
+  // stage already had -- so its browser evidence is `e2e/explore.spec.ts`, which the two Explore
+  // owners above already select; this owner takes no browser row and no reviewed project width.
+  affectedGroup('explore-proof-journey', /^nextjs\/(?:components\/explore\/proof-journey(?:\.module\.css|\.tsx)|lib\/explore-proof-journey(?:\.test)?\.ts)$/,
+    { unitFiles: ['lib/explore-proof-journey.test.ts'] }),
   // File intake (founder ask 2026-10-27): the shared drop reader and the first-screen upload entries' end-to-end spec.
   // Product intake behaviour, so never nativeReuse; the spec runs in 1440 and 390 (run-repair-check).
   // Workspace first use (design C round 3, PR #194): the empty-workspace and first-review spec owns itself, with the onboarding

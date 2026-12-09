@@ -44,6 +44,9 @@ async function enterWorld(page: Page) {
 }
 
 test("the entry offers source evidence before graph navigation", async ({ page }) => {
+  // Release 2: the consent card appears 8 s after mount and could cover a target mid-test; this
+  // case also walks the proof journey below, so it starts with a stored refusal.
+  await page.addInitScript(() => localStorage.setItem("tavonel.analytics-consent.v1", JSON.stringify({ allowed: false, expires: Date.now() + 86_400_000 })));
   await page.goto("/explore");
   await expect(page.getByRole("heading", { name: /Follow it to the source/ })).toBeVisible();
   await expect(
@@ -55,6 +58,60 @@ test("the entry offers source evidence before graph navigation", async ({ page }
   await expect(page.locator("body")).not.toContainText(/sha256:/);
   await expect(page.locator("body")).not.toContainText(/BBOX|not_yet/i);
   await expect(page.locator("body")).not.toContainText(/trusted by|customer success|certified/i);
+
+  /*
+    §8-7's Guided Proof Journey (2026-12-09): the four steps, walked in order, with no account.
+
+    Walked in this case rather than a new one because it is the same story -- what the entry offers
+    and where each offer goes -- and because the Product QA shards are sized by a pinned total of
+    listed tests (`.github/workflows/launch-qa.yml`), which a new case cannot move from here.
+
+    The unit suite owns the data: `lib/explore-proof-journey.test.ts` proves every step's callback
+    is an opener the stage already had, and that the recorded reply is the sample's own text about
+    the sample's own region. What only a browser can answer is whether a reader can get from step
+    01 to step 04 without signing in, whether returning to the tour keeps the step marked, and
+    whether the MCP panel says it is a recording where it is read.
+  */
+  const journey = page.locator("[data-proof-journey]");
+  const step = (id: string) => page.locator(`[data-proof-step="${id}"]`);
+  const toTour = () => page.locator(`${STAGE} nav[aria-label="Acts"] button`).first().click();
+  await expect(journey.getByRole("heading", { name: "Four steps, no account." })).toBeVisible();
+  await expect(journey).toContainText("0 of 4 walked");
+
+  // 01: the passage opens in the Evidence act, on the region the answer cites.
+  await step("evidence").getByRole("button", { name: "Open the source passage" }).click();
+  await expect(page.locator(STAGE)).toHaveAttribute("data-world-act", "evidence");
+  await expect(page.locator(`${STAGE} [data-source-locator]`).first()).toBeVisible();
+
+  // Back to the tour through the rail's own entry button: the step stays marked walked.
+  await toTour();
+  await expect(step("evidence")).toHaveAttribute("data-walked", "1");
+
+  // 02: the World opens on the object that passage supports.
+  await step("world").getByRole("button", { name: "Follow it into the World" }).click();
+  await expect(page.locator(STAGE)).toHaveAttribute("data-world-act", "world");
+
+  // 03: the comparison of two complete compiles, with its measured counts.
+  await toTour();
+  await step("change").getByRole("button", { name: "See what four filings changed" }).click();
+  await expect(page.locator(STAGE)).toHaveAttribute("data-world-act", "change_compare");
+  await expect(page.getByText("Objects reached", { exact: true })).toBeVisible();
+
+  // 04: the recorded MCP reply, opened in place and announced as collapsed first.
+  await toTour();
+  const mcp = step("mcp").getByRole("button", { name: "Read the recorded MCP reply" });
+  await expect(mcp).toHaveAttribute("aria-expanded", "false");
+  await mcp.click();
+  await expect(mcp).toHaveAttribute("aria-expanded", "true");
+  const exchange = page.locator('[data-proof-exchange="recorded"]');
+  await expect(exchange).toBeVisible();
+  await expect(exchange).toContainText("RECORDED RESPONSE");
+  await expect(exchange).toContainText('"name": "search_world"');
+  await expect(exchange).toContainText("isError");
+  // The boundary travels with the panel, not two clicks away.
+  await expect(exchange).toContainText("Opening it sends nothing to TAVONEL");
+  await expect(exchange).toContainText("approved workspaces only");
+  await expect(journey).toContainText("4 of 4 walked");
 });
 
 test("Act 1 draws a curated composition of compiled objects", async ({ page }) => {
