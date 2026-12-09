@@ -558,13 +558,23 @@ export default function ExploreStage({ access, model, layout, change, answers, t
         </div>
 
         {/*
-          The entry act, in the order a first visitor reads it: what to do (§8-7's four steps),
-          then the artefact those steps open. The rail is inside this one wrapper rather than a
-          second grid item beside the workbench, so the entry's rows -- and the composition the
-          stage's own stylesheet lays out -- are unchanged; the wrapper draws no box of its own.
+          The entry act, in the order a first visitor reads it: the artefact (§8-7's result and its
+          source), then the four steps that lead on from it.
+
+          The rail is AFTER the workbench on purpose. The page's own first screen is a design the
+          entry keeps: the H1, its scope line, the two tabs and the sample-question filter all sit
+          above the fold at 390 (e2e/masterplan-workbench.spec.ts holds the filter to a 755px first
+          screen), and a four-step rail above them pushed that filter to 948 at 390. Below the
+          workbench it costs the first screen nothing and reads as what it is: having seen one
+          answer, here is the whole path.
+
+          One wrapper rather than a second grid item beside the workbench, so the entry's rows --
+          and the composition the stage's own stylesheet lays out -- are unchanged; the wrapper
+          draws no box of its own.
         */}
         {act === "entry" ? (
           <div>
+            <EvidenceWorkbench model={model} answers={answers} technical={technical} capturedOn={capturedOn} onOpenRegion={openRegion} onRelations={() => enter("world")} onChanges={() => enter("change_compare")} />
             <ProofJourney
               model={model}
               answers={answers}
@@ -575,7 +585,6 @@ export default function ExploreStage({ access, model, layout, change, answers, t
               onChange={() => enter("change_compare")}
               onWalk={walkProofStep}
             />
-            <EvidenceWorkbench model={model} answers={answers} technical={technical} capturedOn={capturedOn} onOpenRegion={openRegion} onRelations={() => enter("world")} onChanges={() => enter("change_compare")} />
           </div>
         ) : null}
 

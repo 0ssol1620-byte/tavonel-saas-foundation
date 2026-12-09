@@ -3,11 +3,14 @@
 /*
   Step rail for the Guided Proof Journey (§8-7).
 
-  It sits above the workbench's result pane because that is where a first-time reader decides
-  whether the page is worth three minutes: the H1 says what the sample proves, and this says what
-  to do about it. Nothing here is a second implementation of an act -- every opener is a callback
-  into the stage's own transitions, so a step walked from here pushes the same URL, fires the same
-  funnel event and lands on the same composition as the rail button beside it.
+  It sits below the workbench's result pane, and that placement is the design: the entry's first
+  screen is the H1, its scope line, the two tabs and the sample-question filter, and a rail above
+  them pushed that filter off a 755px phone screen (e2e/masterplan-workbench.spec.ts holds it
+  there). After the artefact it costs the first screen nothing and says the useful thing at the
+  useful moment -- you have seen one answer, here is the whole path. Nothing here is a second
+  implementation of an act: every opener is a callback into the stage's own transitions, so a
+  step walked from here pushes the same URL, fires the same funnel event and lands on the same
+  composition as the rail button beside it.
 
   It is a rail rather than four cards on purpose. This is the entry's first screen: the page's own
   H1, its scope line and the two tabs that open the World and the comparison all have to stay
