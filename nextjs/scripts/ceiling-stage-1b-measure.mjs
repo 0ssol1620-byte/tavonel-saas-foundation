@@ -129,7 +129,10 @@ const verdict = (id, measured, passed, detail) => ({ id, status: measured ? (pas
  * observations: { cdrPeakMemoryUtilization?: { [cell]: fraction }, workerMemoryExceeded?: { [cell]: runs },
  *                 boundary?: { exactAccepted: boolean, plusOneRefused413: boolean } }.
  */
-export function evaluate({ report, manifest, observations = {}, rates = { cdr: 0.00016, gpu: 0.00031, ocrPerPage: null } }) {
+/** @type {{ cdr: number, gpu: number, ocrPerPage?: number | null }} */
+const DEFAULT_RATES = { cdr: 0.00016, gpu: 0.00031, ocrPerPage: null };
+
+export function evaluate({ report, manifest, observations = {}, rates = DEFAULT_RATES }) {
   const cellOf = new Map(manifest.map((entry) => [entry.sha256, entry.cell]));
   const knownCells = new Set(cells().map((cell) => cell.id));
   const runs = report.documents.map((doc) => ({ doc, cell: cellOf.get(doc.sourceSha256) ?? null }));

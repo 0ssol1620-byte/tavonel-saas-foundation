@@ -14,7 +14,7 @@ test("publishes fail-closed P0 operating contracts", async ({ request }) => {
     creditRelease: { outcome: "released", actualCredits: 0 },
     decisionGates: { candidatePromotionAutomatic: false },
   });
-  expect(body.largeDocument.splitPartMaxBytes).toBe(5 * 1024 * 1024);
+  expect(body.largeDocument.splitPartMaxBytes).toBe(25 * 1024 * 1024);
 });
 
 test("plans large PDF parts and rejects unsafe admission metadata", async ({

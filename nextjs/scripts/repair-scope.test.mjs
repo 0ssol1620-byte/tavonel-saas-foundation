@@ -7403,7 +7403,7 @@ test('affected PR #151 service truth owner: nine exact paths select six direct s
 test('affected OCR_PAGES_INCOMPLETE owner: four exact paths select three direct suites and no browser suite; neighbours stay unmapped', () => {
   const suites = ['lib/documents-route.test.ts', 'lib/operations-p0.test.ts', 'lib/processing-receipts.test.ts'];
   assert.deepEqual([[...OCR_PAGES_INCOMPLETE_AFFECTED_PATHS], [...OCR_PAGES_INCOMPLETE_AFFECTED_UNIT_FILES]], [['lib/operations-p0.test.ts',
-    'lib/operations-p0.ts', 'lib/processing-receipts.test.ts', 'lib/processing-receipts.ts'], suites]);
+    'lib/operations-p0.ts', 'lib/processing-receipts.test.ts', 'lib/processing-receipts.ts', 'e2e/operations-p0.spec.ts'], suites]);
   for (const path of OCR_PAGES_INCOMPLETE_AFFECTED_PATHS) {
     assert.deepEqual(AFFECTED_GROUPS.filter(o => o.match.test('nextjs/' + path)).map(o => o.group), ['ocr-pages-incomplete-code'], path);
     const map = affectedMap([affectedRecord('M', ['nextjs/' + path])]);
@@ -7414,7 +7414,7 @@ test('affected OCR_PAGES_INCOMPLETE owner: four exact paths select three direct 
   assert.deepEqual([plan.unitFiles, plan.browserFiles, plan.runDetailIntegrity, plan.runCdrWorkerChecks], [suites, [], false, false]);
   for (const adjacent of ['nextjs/lib/operations-p0.tsx', 'nextjs/lib/operations-p0-v2.ts', 'nextjs/lib/processing-receipts.test.tsx',
     // The credit-release route is owned by switch-on-billing-integrity since PR #201; its lookalike stays the neighbour.
-    'nextjs/lib/processing-receipts-v2.ts', 'nextjs/app/api/operations/p0/credits/release/route.tsx', 'nextjs/e2e/operations-p0.spec.ts', 'lib/operations-p0.ts']) {
+    'nextjs/lib/processing-receipts-v2.ts', 'nextjs/app/api/operations/p0/credits/release/route.tsx', 'nextjs/e2e/operations-p0-alt.spec.ts', 'lib/operations-p0.ts']) {
     const unknown = affectedMap([affectedRecord('A', [adjacent], '000000')]);
     assert.deepEqual([unknown.failures, unknown.unmappedPaths], [[`unmapped changed endpoint: ${adjacent}`], [adjacent]], adjacent);
     assert.throws(() => affectedAskPlan(unknown), /clean fail-closed map/, adjacent);
@@ -7711,7 +7711,7 @@ test('affected legal-semicolons-status-20261109 owner: 1 exact path selects no d
   const plan = affectedAskPlan(map);
   assert.deepEqual([plan.unitFiles, plan.browserFiles, plan.runDetailIntegrity, plan.runCdrWorkerChecks], [[], browsers, false, false]);
   assert.deepEqual([...new Set(planBrowserRuns(plan.browserFiles, false).map(run => run.project))].sort(), ['1440']);
-  for (const adjacent of ['nextjs/e2e/operations-p0.spec.ts', 'nextjs/e2e/operation.spec.ts', 'nextjs/e2e/operations.spec.tsx', 'e2e/operations.spec.ts']) {
+  for (const adjacent of ['nextjs/e2e/operation.spec.ts', 'nextjs/e2e/operations.spec.tsx', 'e2e/operations.spec.ts']) {
     const unknown = affectedMap([affectedRecord('A', [adjacent], '000000')]);
     assert.deepEqual([unknown.failures, unknown.unmappedPaths], [[`unmapped changed endpoint: ${adjacent}`], [adjacent]], adjacent);
     assert.throws(() => affectedAskPlan(unknown), /clean fail-closed map/, adjacent);
