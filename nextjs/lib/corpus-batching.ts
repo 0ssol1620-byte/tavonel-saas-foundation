@@ -23,8 +23,11 @@ import { COMPILE_MAX_DOCUMENTS, COMPILE_MIN_DOCUMENTS, CORPUS_MAX_DOCUMENTS } fr
     entities with no evidence that they are the same thing. Masterplan 6.7's cross-part
     resolution is a Core capability, and the register says so rather than this pretending.
   - It does not reorder by size, page count or anything else the customer did not ask for.
-    Sorted by document id, so the same selection always yields the same parts, which is what
-    makes each part's idempotency key stable across a retry.
+    Within a company, sorted by document id, so the same selection always yields the same
+    parts, which is what makes each part's idempotency key stable across a retry. When the
+    caller supplies a company per document, the parts are grouped by company first: a part
+    never mixes companies, so a 13-document selection spanning two companies becomes one
+    part per company rather than a 12-document part holding both and a 1-document remainder.
 */
 
 export { CORPUS_MAX_DOCUMENTS };
@@ -76,8 +79,17 @@ export function needsCorpusCompile(count: number) {
 export type CorpusBatch = {
   index: number;
   count: number;
+  /** The one company every document in this part is about, or null when no company was given. */
+  company: string | null;
   documentIds: string[];
 };
+
+/** A company label as a part key: trimmed, and blank or missing means unknown. */
+export function companyLabel(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
 
 /**
  * Partition a selection into compile-sized parts.
@@ -85,16 +97,44 @@ export type CorpusBatch = {
  * Deduplicated and sorted first. Every part except the last is full: an even split would look
  * tidier and would make the part boundaries move when one document is added, which changes
  * every downstream idempotency key and turns a one-document addition into a full recompile.
+ *
+ * Company boundaries, when the caller knows them (`companyOf` maps a document id to the
+ * company it is about): a part never mixes companies. Each company's documents are chunked
+ * on their own, so a 13-document selection spanning two companies becomes one part per
+ * company, not a 12-document part holding both and a 1-document remainder. Without company
+ * labels every document is one group and the partition is exactly what it was.
  */
-export function planCorpusBatches(documentIds: readonly string[]): CorpusBatch[] {
+export function planCorpusBatches(
+  documentIds: readonly string[],
+  companyOf?: ReadonlyMap<string, string>,
+): CorpusBatch[] {
   const ordered = [...new Set(documentIds)].sort();
+  const groups = new Map<string | null, string[]>();
+  for (const documentId of ordered) {
+    const company = companyLabel(companyOf?.get(documentId));
+    const group = groups.get(company) ?? [];
+    group.push(documentId);
+    groups.set(company, group);
+  }
+  // Deterministic part order: the unlabeled group first, then companies alphabetically.
+  // Unlabeled-first is what keeps the no-company partition identical to before.
+  const labels = [...groups.keys()].sort((a, b) => {
+    if (a === b) return 0;
+    if (a === null) return -1;
+    if (b === null) return 1;
+    return a < b ? -1 : 1;
+  });
   const batches: CorpusBatch[] = [];
-  for (let start = 0; start < ordered.length; start += COMPILE_MAX_DOCUMENTS) {
-    batches.push({
-      index: batches.length,
-      count: 0,
-      documentIds: ordered.slice(start, start + COMPILE_MAX_DOCUMENTS),
-    });
+  for (const company of labels) {
+    const docs = groups.get(company) ?? [];
+    for (let start = 0; start < docs.length; start += COMPILE_MAX_DOCUMENTS) {
+      batches.push({
+        index: batches.length,
+        count: 0,
+        company,
+        documentIds: docs.slice(start, start + COMPILE_MAX_DOCUMENTS),
+      });
+    }
   }
   return batches.map((batch) => ({ ...batch, count: batches.length }));
 }

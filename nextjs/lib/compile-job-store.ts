@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { readSupabaseAdminConfig, supabaseAdminRequest } from "./supabase-admin";
-import { CORPUS_ID_PATTERN, planCorpusBatches, type CorpusBatch } from "./corpus-batching";
+import { CORPUS_ID_PATTERN, companyLabel, planCorpusBatches, type CorpusBatch } from "./corpus-batching";
 import { corpusIdFor } from "./corpus-id";
 import {
   globalCollectionCompileEnabled, judgeOneWorldSelection, type OneWorldSelection, type OneWorldVerdict,
@@ -965,6 +965,21 @@ export async function expireBlockedCompileJob(job: CompileJob, now = Date.now())
   return { ok: true, value: { expired: rows.length === 1 } };
 }
 
+/** The one company every document shares, or null when they do not all share one. */
+function singleCompany(
+  documentIds: readonly string[],
+  companies?: ReadonlyMap<string, string>,
+): string | null {
+  let found: string | null = null;
+  for (const documentId of documentIds) {
+    const company = companyLabel(companies?.get(documentId));
+    if (company === null) return null;
+    if (found === null) found = company;
+    else if (found !== company) return null;
+  }
+  return found;
+}
+
 /*
   Enqueue a corpus: one compile job per part, sequentially, into a corpus derived from the set.
 
@@ -984,6 +999,8 @@ export async function enqueueCorpusCompile(input: {
   authorizationRevision: number;
   connectorViewerEnabled: boolean;
   documentIds: readonly string[];
+  /** Company per document id, when the caller knows it; a part never mixes companies. */
+  companies?: ReadonlyMap<string, string>;
   /** Figures for exactly these documents; read only behind the global-collection flag. */
   selection?: OneWorldSelection;
 }): Promise<CompileJobResult<{
@@ -1014,8 +1031,15 @@ export async function enqueueCorpusCompile(input: {
   }
   const globalCollection = oneWorld?.verdict === "fits";
   const batches: CorpusBatch[] = globalCollection
-    ? [{ index: 0, count: 1, documentIds: ordered }]
-    : planCorpusBatches(input.documentIds);
+    ? [{
+      index: 0,
+      count: 1,
+      // One World holds the whole selection; it names a company only when every document
+      // in it is that company's.
+      company: singleCompany(ordered, input.companies),
+      documentIds: ordered,
+    }]
+    : planCorpusBatches(input.documentIds, input.companies);
   if (batches.length === 0) return fail("COMPILE_JOB_SCOPE_INVALID");
   if (ordered.length === 0) return fail("COMPILE_JOB_SCOPE_INVALID");
   const baseCorpusId = corpusIdFor(input.workspaceKey, input.documentIds);
