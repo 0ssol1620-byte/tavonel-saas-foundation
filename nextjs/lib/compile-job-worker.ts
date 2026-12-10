@@ -216,6 +216,38 @@ export async function runCompileJobTurn(job: CompileJob, deadlineAt = Number.POS
   return turn;
 }
 
+/* The defect codes a compile may name per document. Anything else in a defects payload is
+   not a blocker: the turn falls through to the failure below rather than parking a job on
+   an answer it cannot act on. */
+const COMPILE_DOCUMENT_DEFECT_CODES = new Set([
+  "OCR_BINDING_INVALID", "OCR_REGIONS_REQUIRED", "JSON_TOO_LARGE", "COMPILE_INPUT_TOO_LARGE",
+]);
+
+/**
+ * A COMPILE_DOCUMENT_DEFECTS payload, validated: an array of per-document defects naming a
+ * document and a reason, a size detail only on the size defects. Malformed entries are
+ * dropped; an empty result means the run named nothing usable.
+ */
+function parseCompileDocumentDefects(payload: Record<string, unknown>): { documentId: string; code: string; sizeLimit?: Record<string, unknown> }[] {
+  if (!Array.isArray(payload.defects)) return [];
+  const seen = new Set<string>();
+  const defects: { documentId: string; code: string; sizeLimit?: Record<string, unknown> }[] = [];
+  for (const entry of payload.defects) {
+    if (!entry || typeof entry !== "object") continue;
+    const documentId = (entry as { documentId?: unknown }).documentId;
+    const code = (entry as { code?: unknown }).code;
+    if (typeof documentId !== "string" || documentId.length === 0) continue;
+    if (typeof code !== "string" || !COMPILE_DOCUMENT_DEFECT_CODES.has(code)) continue;
+    if (seen.has(documentId)) continue;
+    seen.add(documentId);
+    const sizeLimit = (entry as { sizeLimit?: unknown }).sizeLimit;
+    defects.push(sizeLimit && typeof sizeLimit === "object"
+      ? { documentId, code, sizeLimit: sizeLimit as Record<string, unknown> }
+      : { documentId, code });
+  }
+  return defects;
+}
+
 async function advanceCompileJobTurn(job: CompileJob, deadlineAt: number): Promise<CompileJobTurn> {
   let claimed = false;
   const rest = (
@@ -439,6 +471,45 @@ async function advanceCompileJobTurn(job: CompileJob, deadlineAt: number): Promi
     return rest("waiting", "structuring", classified.ready.length, classified.blocked);
   };
   if (!run.ok) {
+    if (run.code === "COMPILE_DOCUMENT_DEFECTS") {
+      /*
+        One document's defect is a blocker, not a batch failure. The compile names the
+        defective documents per file; the worker records them as input blockers and stops
+        in `structuring`, exactly as for a document the listing never read. The customer
+        chooses: continue with what read cleanly, remove the defective files, or retry
+        the ones that can be retried. The worker never chooses for them -- a compile
+        that quietly dropped the defective documents would leave a customer trusting a
+        World that is missing documents they were never told about.
+
+        A run that names no usable defect is not a blocker: it falls through to the
+        failure below, so a malformed answer cannot park a job for ever.
+      */
+      const defects = parseCompileDocumentDefects(run.payload);
+      if (defects.length > 0) {
+        const defectIds = new Set(defects.map((defect) => defect.documentId));
+        const readyCount = classified.ready.length - classified.ready.filter((id) => defectIds.has(id)).length;
+        const merged: CompileBlocker[] = [...classified.blocked];
+        for (const defect of defects) {
+          if (!merged.some((blocker) => blocker.documentId === defect.documentId)) {
+            merged.push({ documentId: defect.documentId, kind: "input", reason: defect.code });
+          }
+        }
+        for (const defect of defects) {
+          if (defect.sizeLimit) {
+            await recordCompileJobSizeLimit({ job, state: "structuring", documentsReady: readyCount,
+              blocked: merged, reason: defect.code, sizeLimit: defect.sizeLimit });
+          }
+        }
+        await advanceCompileJob({
+          workspaceKey: job.workspaceKey,
+          jobId: job.jobId,
+          state: "structuring",
+          documentsReady: readyCount,
+          blocked: merged,
+        });
+        return rest("blocked", "structuring", readyCount, merged);
+      }
+    }
     if (isCompileWaitingOnReading(run.code)) {
       /*
         The listing said ready and the compiler, listing again, said it was not.
