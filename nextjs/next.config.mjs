@@ -177,7 +177,12 @@ const nextConfig = {
       The public corpus is read at runtime by the routes that render the World instrument (the home
       page is dynamic). The file is content-addressed: its name is its digest.
     */
-    "/": ["./public/v34/corpus-*.json"],
+    /*
+      The home film slot asks whether `public/media/quiet-proof-16x9.mp4` exists at render time
+      (lib/v34/film-quiet-proof.ts). A serverless function sees only the files traced into it, so the
+      media folder is traced here; without it the slot would stay a title frame after the film is in.
+    */
+    "/": ["./public/v34/corpus-*.json", "./public/media/*"],
     "/world": ["./public/v34/corpus-*.json"],
   },
   /*

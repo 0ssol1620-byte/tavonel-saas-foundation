@@ -14,6 +14,7 @@ import { PUBLIC_CORPUS_STATS, readPublicCorpus } from "@/lib/v34/public-corpus";
 import {
   CASES, CONNECT, FINAL, HERO, JOURNAL, TRUST, WALKTHROUGH, WALKTHROUGH_ANCHOR,
 } from "./home-content";
+import { FilmSlot } from "./film-slot";
 import HomeAnalytics from "./home-analytics";
 import HomeDropGuard from "./home-drop-guard";
 import s from "./home.module.css";
@@ -61,6 +62,8 @@ export function HomeBody() {
           </ol>
         }
       />
+
+      <FilmSlot />
 
       <Section id={WALKTHROUGH_ANCHOR} surface="paper" eyebrow={WALKTHROUGH.eyebrow} title={WALKTHROUGH.title} lead={WALKTHROUGH.lead}>
         <div className={s.demoStats}>
