@@ -23,9 +23,11 @@
   only -- and why no function here returns a corpus key, a document id or a question.
 
   Not implemented and not faked: there is no store behind this. Every function takes the records
-  as an argument. Wiring it to a query, and to whatever operator surface reads it, needs a
-  decision about retention and access that is not an implementation detail (§15.1), so the
-  calculation is the deliverable and the persistence is not.
+  as an argument. The rows those records come from -- compile jobs, promoted versions, the monthly
+  query meter, the MCP audit and the retrieval spend ledger -- are read by
+  `lib/activation-cohorts-source.ts`, and an operator prints the result with
+  `scripts/activation-cohort-report.mjs`. Persistence is still not this module's: it stays the
+  calculation, so a wrong number fails in `activation-cohorts.test.ts` rather than in a report.
 */
 
 /** The four steps a cohort reading can be computed from, named so none collides with a
@@ -196,10 +198,11 @@ export function cohortCounts(reading: CohortReading): Record<CohortName, number>
   deployment can compute the row at all.
 
   Three of the seven are computable from what now exists -- the server events in
-  `lib/funnel-events.ts` and the cohorts above. The other four are not, for two different
-  reasons: two rows are `not_joinable` (their halves live in the consent-gated browser domain
-  and share no identifier with a server record) and two are `needs_founder_access` (no Search
-  Console property, no per-workspace cost record). Saying so is the point of the column. A table
+  `lib/funnel-events.ts`, the cohorts above, and the rows `lib/activation-cohorts-source.ts`
+  reads. The other four are not, for two different reasons: two rows are `not_joinable` (their
+  halves live in the consent-gated browser domain and share no identifier with a server record)
+  and two are `needs_founder_access` (no Search Console property, and a cost record that is a
+  slice rather than a margin). Saying so is the point of the column. A table
   whose first row reads "impressions are there but clicks are not" against no Search Console
   access is a row that will be answered from somebody's impression of the traffic.
 
@@ -252,7 +255,7 @@ export const DECISION_TABLE: readonly DecisionRow[] = [
     priorityAction: "Investigate file-support, security, signup and price uncertainty. Do not answer it with more content.",
     inputs: ["funnel.explore_entered", "cohort.A1"],
     availability: "not_joinable",
-    availabilityNote: "The sample side is a consented browser event and A1 is a server record; no identifier links them, so each is reported on its own.",
+    availabilityNote: "The sample side is a consented browser event and A1 is a server record; no identifier links them, and §15.1 keeps it that way on purpose. `activation-cohorts-source.ts` `SAMPLE_VIEW_TO_COMPILE` states the missing key once so the report prints the two sides apart instead of a rate.",
   },
   {
     id: "starts_without_candidate_or_approval",
@@ -282,9 +285,9 @@ export const DECISION_TABLE: readonly DecisionRow[] = [
     id: "growth_without_contribution",
     observation: "Traffic and revenue rise while contribution profit gets worse.",
     priorityAction: "Adjust the free processing scope, the retry budget, the support load and the product's scope.",
-    inputs: ["billing.revenue", "cost.per_workspace_processing"],
+    inputs: ["billing.workspace_revenue", "cost.workspace_retrieval_spend"],
     availability: "needs_founder_access",
-    availabilityNote: "Per-workspace processing, retry and support cost is not recorded in this repository; `lib/usage-pricing.ts` holds prices, not costs.",
+    availabilityNote: "Retrieval spend is recorded per workspace (`model_provider_spend_ledger.tenant_id`, read by `processingCostByWorkspace`), and a plan's price is derivable from its price id. OCR pages, content disarm, the Compile turn and support time are recorded as credits or not at all, so what the ledger holds is a slice of cost: the difference is printed as recorded contribution, never as contribution profit.",
   },
 ] as const;
 

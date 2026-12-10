@@ -316,10 +316,27 @@ describe("the recipe hop is measured by the events that exist", () => {
   });
 
   it("declares none of the three §15.2 names no lane had a control for", () => {
-    for (const absent of ["recipe_start_clicked", "recipe_resumed", "preflight_confirmed"]) {
+    for (const absent of ["recipe_start_clicked", "recipe_resumed"]) {
       expect(declaredEvents, `${absent} is declared: it needs its call site in this commit`).not.toContain(absent);
       expect(callSites.includes(`"${absent}"`), `${absent} is fired but not declared`).toBe(false);
     }
+    /*
+      `preflight_confirmed` left this list on 2026-12-10, with the control that fires it:
+      /pricing's own file check (masterplan §0-2 #2). The rule this test exists for is "a name and
+      its control in the same commit", so the two are asserted together below rather than the
+      name being quietly dropped from the prohibition.
+    */
+    expect(declaredEvents).toContain("preflight_confirmed");
+    expect(declaredEvents).toContain("preflight_rejected");
+    expect(callSites.includes('"preflight_confirmed"')).toBe(true);
+    expect(callSites.includes('"preflight_rejected"')).toBe(true);
+    /*
+      The pair is fired from one generic call rather than two literal ones, because the caller
+      decides which of the two a settled selection is: `lib/source-fit.ts` returns the name with
+      its detail, and `components/source-fit-check.tsx` hands that to `trackFunnel`. The literals
+      above are therefore the wrapper's, and this is the call that actually reaches the sink.
+    */
+    expect(callSites).toContain("trackFunnel(result.event.name, result.event.detail)");
   });
 
   it("keeps the cookbook route free of client JavaScript", () => {

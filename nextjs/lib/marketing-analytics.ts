@@ -109,6 +109,14 @@ export const MARKETING_EVENTS = new Set([
     a decision about questions, not a list edit.
   */
   "cta_clicked", "explore_object_selected",
+  /*
+    Masterplan §0-2 #2: the two outcomes of the pre-payment file check. Both fire on /pricing,
+    a listed public marketing page, and neither carries anything but an enumerated ceiling
+    (`code`) and a count (`sources`) -- no filename, no page count, no file contents, and no
+    bytes ever leave the browser. What the prompt says is measured ("visits and clicks on public
+    pages") covers a reader pressing Check and being told their file does not fit.
+  */
+  "preflight_confirmed", "preflight_rejected",
 ]);
 
 export function publicPageLocation(path: string): string | null {

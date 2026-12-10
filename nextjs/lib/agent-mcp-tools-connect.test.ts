@@ -584,7 +584,9 @@ describe("rate limit and audit through the MCP-3H paths", () => {
       expect(input.workspaceKey).toBe(WS);
       expect(input.record).toMatchObject({ audit: "tavonel.remote_mcp_audit.v1", method: "tools/call", status: 200 });
       const text = JSON.stringify(input);
-      for (const secret of [G1, G_OTHER, "bad", PERSON, GRANT, TOKEN]) expect(text, secret).not.toContain(secret);
+      // Quoted, for the reason `agent-mcp-tools-source.test.ts` states: a random id containing
+      // those three hex characters is not a leaked id.
+      for (const secret of [G1, G_OTHER, `"bad"`, PERSON, GRANT, TOKEN]) expect(text, secret).not.toContain(secret);
     }
   });
 

@@ -31,8 +31,16 @@ export const LEGAL_EFFECTIVE_DATE = "2026-08-30";
   2026-11-27 (WO-LF-0, orchestrator under the founder's 2026-11-09 delegation): /privacy narrows
   suspension on removal to the connected cloud accounts and says that a file deleted from a
   local-folder agent's folder is not removed or suspended on its own.
+
+  2026-12-10: /privacy names the reader the Foundation worker actually sends the sanitized page
+  images to. Since 2026-12-09 the deployed worker reads through Mistral OCR 4
+  (`TAVONEL_OCR_PROVIDER=mistral`, worker version `6f14502d`), and /subprocessors had said so
+  rather than /privacy, which still attributed the reading to the RunPod endpoint alone. The
+  OpenAI-compatible RunPod reader was not removed: it stays configured as the rollback reader.
+  The notice now carries the retention Mistral's API applies by default and what its terms
+  allow the account to opt out of, in the same words /subprocessors publishes.
 */
-export const LEGAL_LAST_UPDATED = "2026-11-27";
+export const LEGAL_LAST_UPDATED = "2026-12-10";
 
 /*
   SD-07. One draft label, on every legal document, until counsel signs it off.
