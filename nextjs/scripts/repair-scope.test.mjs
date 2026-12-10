@@ -10046,6 +10046,7 @@ test('affected v34 home bands and compare: the sixteen new paths select their on
   const paths = [
     'app/compare/opengraph-image.tsx', 'app/compare/page.tsx',
     'components/v34/routes/compare/compare-content.ts', 'components/v34/routes/compare/compare.module.css', 'components/v34/routes/compare/compare.tsx',
+    'components/v34/routes/home/film-player.tsx',
     'components/v34/routes/home/film-slot.module.css', 'components/v34/routes/home/film-slot.tsx',
     'components/v34/routes/home/pipeline.module.css', 'components/v34/routes/home/pipeline.tsx',
     'e2e/home-bands.spec.ts',
