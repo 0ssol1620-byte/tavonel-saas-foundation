@@ -124,29 +124,32 @@ function disableAnalytics() {
 /*
   Microsoft Clarity, on the same choice and in the same effect as GA4.
 
-  The queue stub is Clarity's own pattern: the tag script reads `clarity.q` when it arrives, so a
-  call made before it loads is replayed rather than lost. `consentv2` is the current API (the
-  version-1 `consent` call is being deprecated) and advertising storage is denied, which is the
-  setting that keeps `MUID` and the rest of Microsoft's advertising cookies off a public page.
+  The consent call goes out on the tag's `load`, not before it. A queued call was the first
+  implementation and it does not survive contact with the real tag: `clarity.ms/tag/` installs its
+  own queue and replaces whatever `window.clarity` was, so a call pushed into a stub ahead of it is
+  dropped -- measured on tavonel.com, where the tag loaded, uploaded its start beacon, and held no
+  consent state at all. After `load` the runtime is the one that answers.
+
+  `consentv2` is the current API (the version-1 `consent` call is being deprecated), and advertising
+  storage is denied: that is the setting that keeps `MUID` and the rest of Microsoft's advertising
+  cookies off a public page. A tag that fails to load leaves Clarity without a consent signal,
+  which is the closed state rather than a granted one.
 
   Nothing here decides whether it may load: the caller is already inside the effect that runs only
   for a stored yes on a listed path of tavonel.com.
 */
+const CLARITY_CONSENT = { ad_Storage: "denied", analytics_Storage: "granted" } as const;
+
 function loadClarity() {
-  if (document.getElementById("tavonel-clarity-tag")) return;
   const win = window as AnalyticsWindow;
-  let clarity = win.clarity;
-  if (!clarity) {
-    const queued: unknown[] = [];
-    clarity = Object.assign(function (...args: unknown[]) { queued.push(args); }, { q: queued });
-    win.clarity = clarity;
-  }
+  const grant = () => win.clarity?.("consentv2", CLARITY_CONSENT);
+  if (document.getElementById("tavonel-clarity-tag")) { grant(); return; }
   const script = document.createElement("script");
   script.id = "tavonel-clarity-tag";
   script.async = true;
   script.src = `https://www.clarity.ms/tag/${CLARITY_PROJECT_ID}`;
+  script.addEventListener("load", grant, { once: true });
   document.head.appendChild(script);
-  clarity("consentv2", { ad_Storage: "denied", analytics_Storage: "granted" });
 }
 
 /*
