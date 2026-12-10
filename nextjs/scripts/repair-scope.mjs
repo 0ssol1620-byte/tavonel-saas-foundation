@@ -3830,7 +3830,7 @@ export const AFFECTED_GROUPS = Object.freeze([
   // guide-content and marketing-analytics by theirs. This owner adds only the sixteen paths none of them matches, with the three new
   // suites that read them and the width spec that lays the bands and /compare out. Product UI, so never nativeReuse.
   affectedGroup('v34-home-bands-compare',
-    /^nextjs\/(?:app\/compare\/(?:opengraph-image|page)\.tsx|components\/v34\/routes\/compare\/(?:compare-content\.ts|compare\.module\.css|compare\.tsx)|components\/v34\/routes\/home\/(?:film-slot|pipeline)\.(?:module\.css|tsx)|e2e\/home-bands\.spec\.ts|lib\/v34\/(?:film-quiet-proof(?:\.test)?|home-bands\.test|pipeline|routes-compare\.test)\.ts|public\/media\/README\.md)$/,
+    /^nextjs\/(?:app\/compare\/(?:opengraph-image|page)\.tsx|components\/v34\/routes\/compare\/(?:compare-content\.ts|compare\.module\.css|compare\.tsx)|components\/v34\/routes\/home\/(?:film-slot|pipeline)\.(?:module\.css|tsx)|e2e\/home-bands\.spec\.ts|lib\/v34\/(?:film-quiet-proof(?:\.test)?|home-bands\.test|pipeline|routes-compare\.test)\.ts|public\/media\/(?:README\.md|quiet-proof-16x9(?:-poster\.jpg|\.en\.vtt|\.mp4)))$/,
     { unitFiles: ['lib/v34/film-quiet-proof.test.ts', 'lib/v34/home-bands.test.ts', 'lib/v34/routes-compare.test.ts'],
       browserFiles: ['e2e/home-bands.spec.ts'] }),
   // Grounded Ask: exactly eight paths. Overlaps acl on ask-route-limits.test.ts and workspace-lifecycle on app/workspace/page.tsx;
