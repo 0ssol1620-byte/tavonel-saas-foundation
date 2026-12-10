@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 /*
-  The MCP Registry domain-auth draft.
+  The MCP Registry domain-auth entry.
 
   The registry proves tavonel.com belongs to Tavonel by fetching one public
   line from /.well-known/mcp-registry-auth and checking it against the key
@@ -13,21 +13,30 @@ import { describe, expect, it } from "vitest";
   the line's shape, its size, and that its payload is a real 32-byte
   Ed25519 public key.
 
-  server.json is a draft on purpose: the schema asks only for name,
-  description and version, and Tavonel has no remote streamable-http MCP
-  endpoint and no published npm package for the stdio .mjs, so neither a
-  `remotes` URL nor a `packages` entry is invented here. The last test
-  pins that absence, with the reason, so a future endpoint or package is
-  added deliberately -- by updating this test -- and never by silently
-  publishing a URL that 404s.
+  server.json lists the tavonel-mcp npm package (stdio transport) because
+  the package exists in this repo under packages/tavonel-mcp. It is NOT
+  yet published to npm -- publish is blocked on npm auth -- so
+  `mcp-publisher publish` must still wait until after npm publish. There
+  is still no remote streamable-http MCP endpoint, so no `remotes` URL is
+  invented here: the test below pins that absence, with the reason, so a
+  future endpoint is added deliberately -- by updating this test -- and
+  never by silently publishing a URL that 404s. The packages test pins
+  the exact entry and its consistency with the package manifest (version
+  and mcpName), so a future package change is deliberate too.
 */
 
 const proofPath = resolve(import.meta.dirname, "../public/.well-known/mcp-registry-auth");
 const serverJsonPath = resolve(import.meta.dirname, "../../server.json");
+const packageJsonPath = resolve(
+  import.meta.dirname,
+  "../../packages/tavonel-mcp/package.json",
+);
 
 const proof = () => readFileSync(proofPath, "utf8");
 const server = () =>
   JSON.parse(readFileSync(serverJsonPath, "utf8")) as Record<string, unknown>;
+const npmPackage = () =>
+  JSON.parse(readFileSync(packageJsonPath, "utf8")) as Record<string, unknown>;
 
 describe("the MCP Registry domain-auth proof", () => {
   it("is exactly one public line", () => {
@@ -48,7 +57,7 @@ describe("the MCP Registry domain-auth proof", () => {
   });
 });
 
-describe("the server.json draft", () => {
+describe("the server.json registry entry", () => {
   it("names the server the registry expects", () => {
     const doc = server();
     expect(doc.$schema).toBe(
@@ -75,12 +84,32 @@ describe("the server.json draft", () => {
     });
   });
 
-  it("invents no remote endpoint and no package", () => {
-    // https://tavonel.com/mcp does not exist and the stdio .mjs is not
-    // published to npm. Publishing is blocked until the user chooses
-    // (a) a /mcp streamable-http endpoint or (b) a published package.
+  it("invents no remote endpoint", () => {
+    // https://tavonel.com/mcp does not exist. Publishing a remote is
+    // blocked until a /mcp streamable-http endpoint is built.
+    expect(server().remotes).toBeUndefined();
+  });
+
+  it("lists the tavonel-mcp npm package", () => {
+    // The stdio server ships as packages/tavonel-mcp. The entry must stay
+    // consistent with the package manifest: the same version, and the
+    // manifest's mcpName must match server.json's name, or the registry
+    // rejects the listing. The package is not published to npm yet
+    // (publish is blocked on npm auth), so mcp-publisher publish must
+    // still wait until after npm publish.
     const doc = server();
-    expect(doc.remotes).toBeUndefined();
-    expect(doc.packages).toBeUndefined();
+    const packages = doc.packages as Array<Record<string, unknown>>;
+    expect(packages).toEqual([
+      {
+        registryType: "npm",
+        identifier: "tavonel-mcp",
+        version: "0.1.0",
+        transport: { type: "stdio" },
+      },
+    ]);
+    const pkg = npmPackage();
+    expect(packages[0].version).toBe(doc.version);
+    expect(packages[0].version).toBe(pkg.version);
+    expect(pkg.mcpName).toBe(doc.name);
   });
 });

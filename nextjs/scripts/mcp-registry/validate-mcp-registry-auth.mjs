@@ -12,10 +12,10 @@
     100 characters, websiteUrl, and the repository URL.
 
   It also reports, as a warning rather than a failure, that server.json
-  has no `remotes` and no `packages`: Tavonel has no remote
-  streamable-http MCP endpoint and no published npm package for the
-  stdio .mjs, so publishing is blocked until the user chooses one.
-  That warning is the honest state of this draft, not a defect in it.
+  lists `remotes` or `packages`: Tavonel has no remote streamable-http
+  MCP endpoint, and the listed npm package is not published yet, so
+  publishing is blocked until npm publish lands. That warning is the
+  honest state of this entry, not a defect in it.
 
   Usage (from nextjs/): node scripts/mcp-registry/validate-mcp-registry-auth.mjs
 */
