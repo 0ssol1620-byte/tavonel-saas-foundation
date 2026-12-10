@@ -312,9 +312,9 @@ export default function WorldGraphCanvas({ model, selectedObjectId, onObjectSele
                         // The relation in words and the other end by its label. `mentions_entity
                         // → object-7f3a` names a relationship nobody can read; the predicate is
                         // already a sentence and the graph already knows what it points at.
-                        // The arrow runs subject → object, so an edge arriving at this row's node
-                        // names its subject first: "NVIDIA purchases from → TSMC" on TSMC's row,
-                        // never "purchases from → NVIDIA", which would say the opposite.
+                        // The arrow runs subject → object, so an edge arriving at this row's node is
+                        // drawn the other way round: "← NVIDIA (purchases from)" on TSMC's row, never
+                        // "purchases from → NVIDIA", which would say the opposite.
                         const outgoing = edge.from === node.id;
                         const otherId = outgoing ? edge.to : edge.from;
                         const other = labelById.get(otherId) ?? otherId;
@@ -322,7 +322,7 @@ export default function WorldGraphCanvas({ model, selectedObjectId, onObjectSele
                         return (
                           <li key={edge.id}>
                             <button type="button" onClick={() => openEdgeEvidence(edge)}>
-                              {outgoing ? `${predicate} → ${other}` : `${other} ${predicate} → ${node.label}`} ({edge.evidenceRefs.length} evidence)
+                              {outgoing ? `${predicate} → ${other}` : `← ${other} (${predicate})`} ({edge.evidenceRefs.length} evidence)
                             </button>
                           </li>
                         );
