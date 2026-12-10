@@ -9,6 +9,7 @@ import { AutopilotBody } from "@/components/v34/routes/autopilot/autopilot";
 import { CapabilitiesBody } from "@/components/v34/routes/capabilities/capabilities";
 import { CatalogBody } from "@/components/v34/routes/catalog/catalog";
 import { ChangesBody } from "@/components/v34/routes/changes/changes";
+import { CompareBody } from "@/components/v34/routes/compare/compare";
 import { CommunityBody } from "@/components/v34/routes/community/community";
 import { CompanyBody } from "@/components/v34/routes/company/company";
 import { CompilerBody } from "@/components/v34/routes/compiler/compiler";
@@ -82,6 +83,7 @@ const BODIES: Record<Exclude<V34RouteKey, "pricing">, () => ReactElement> = {
   methods: () => createElement(MethodsBody),
   federation: () => createElement(FederationBody),
   capabilities: () => createElement(CapabilitiesBody, { status: STATUS, failed: false }),
+  compare: () => createElement(CompareBody),
   studio: () => createElement(StudioBody),
   solutions: () => createElement(SolutionsBody),
   company: () => createElement(CompanyBody),

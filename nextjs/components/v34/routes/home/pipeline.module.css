@@ -1,0 +1,229 @@
+/*
+  The four-step pipeline on the home page. Colours come from --v34-* tokens only. The band is a
+  `light` Section: the card states its own pair, and the selected step is the one dark cell, like
+  the walkthrough above it. No animation. Body copy is never under 14px.
+*/
+
+.root {
+  min-width: 0;
+}
+
+/* Without JS the rail has nothing to drive; the stacked panels carry their own labels. */
+.root:not([data-ready]) .tablist {
+  display: none;
+}
+
+.tablist {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  background: var(--v34-paper);
+  color: var(--v34-ink);
+  border: 1px solid var(--v34-rule);
+  border-radius: 8px 8px 0 0;
+}
+
+.tab {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  min-height: 56px;
+  padding: 12px 20px;
+  background: var(--v34-paper);
+  color: var(--v34-muted);
+  border: 0;
+  border-right: 1px solid var(--v34-rule);
+  border-radius: 0;
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tab:first-child {
+  border-top-left-radius: 7px;
+}
+
+.tab:last-child {
+  border-right: 0;
+  border-top-right-radius: 7px;
+}
+
+.tabNo {
+  color: var(--v34-label);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.tab:hover {
+  background: var(--v34-secondary-hover);
+  color: var(--v34-ink);
+}
+
+.tab:hover .tabNo {
+  color: var(--v34-ink);
+}
+
+.tab[aria-selected="true"] {
+  background: var(--v34-step-bg);
+  color: var(--v34-on-dark);
+}
+
+.tab[aria-selected="true"] .tabNo {
+  color: var(--v34-step-small);
+}
+
+.tab[aria-selected="true"]:hover {
+  background: var(--v34-header-btn-hover);
+  color: var(--v34-on-dark);
+}
+
+.tab:focus-visible {
+  outline: 3px solid var(--v34-focus);
+  outline-offset: -3px;
+}
+
+.panel {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: 8px clamp(24px, 5vw, 72px);
+  align-items: start;
+  padding: clamp(24px, 4vw, 56px);
+  background: var(--v34-paper);
+  color: var(--v34-ink);
+  border: 1px solid var(--v34-rule);
+  border-top: 0;
+}
+
+/* Stacked without JS: the panels follow one another and each one is its own bordered block. */
+.root:not([data-ready]) .panel {
+  border-top: 1px solid var(--v34-rule);
+}
+
+.panelFollowing {
+  margin-top: 0;
+}
+
+.panel[hidden] {
+  display: none;
+}
+
+.eyebrow {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--v34-label);
+  font-size: 0.75rem;
+  font-weight: 650;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.heading {
+  min-width: 0;
+  margin: 0;
+  color: var(--v34-ink);
+  font-size: clamp(1.5rem, 3vw, 2.4rem);
+  font-weight: 500;
+  line-height: 1.12;
+  letter-spacing: -0.03em;
+  overflow-wrap: normal;
+  text-wrap: balance;
+}
+
+.copy {
+  min-width: 0;
+}
+
+.body {
+  margin: 0 0 18px;
+  color: var(--v34-body);
+  font-size: var(--v34-text);
+  line-height: 1.55;
+}
+
+/* The one thing a reader can inspect: set apart by a rule, in the surface's own ink. */
+.proof {
+  margin: 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--v34-rule);
+  color: var(--v34-ink);
+  font-size: var(--v34-small);
+  line-height: 1.5;
+}
+
+.proofLabel {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--v34-label);
+  font-size: 0.75rem;
+  font-weight: 650;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-top: 28px;
+}
+
+.textLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--v34-fg-link);
+  font-weight: 600;
+  text-underline-offset: 3px;
+}
+
+.textLink:hover {
+  color: var(--v34-fg);
+}
+
+.textLink:focus-visible {
+  outline: 3px solid var(--v34-fg-focus);
+  outline-offset: 4px;
+}
+
+@media (max-width: 760px) {
+  .tablist {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tab {
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--v34-rule);
+  }
+
+  .tab:nth-child(2n) {
+    border-right: 0;
+  }
+
+  .tab:nth-last-child(-n + 2) {
+    border-bottom: 0;
+  }
+
+  .tab:first-child,
+  .tab:last-child {
+    border-radius: 0;
+  }
+
+  .panel {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (forced-colors: active) {
+  .tab {
+    border: 1px solid ButtonText;
+  }
+
+  .tab[aria-selected="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -3px;
+  }
+}

@@ -9999,3 +9999,28 @@ test('affected catalog-registry (WO-CATL-2): four exact paths, one owner, exactl
     assert.ok(!owner.match.test(path),path);
   }
 });
+// PR #315 (Home bands and /compare): the sixteen new paths fail closed as unmapped until one owner holds them.
+test('affected v34 home bands and compare: the sixteen new paths select their one owner, three suites and the width spec', () => {
+  const paths = [
+    'app/compare/opengraph-image.tsx', 'app/compare/page.tsx',
+    'components/v34/routes/compare/compare-content.ts', 'components/v34/routes/compare/compare.module.css', 'components/v34/routes/compare/compare.tsx',
+    'components/v34/routes/home/film-slot.module.css', 'components/v34/routes/home/film-slot.tsx',
+    'components/v34/routes/home/pipeline.module.css', 'components/v34/routes/home/pipeline.tsx',
+    'e2e/home-bands.spec.ts',
+    'lib/v34/film-quiet-proof.test.ts', 'lib/v34/film-quiet-proof.ts', 'lib/v34/home-bands.test.ts', 'lib/v34/pipeline.ts', 'lib/v34/routes-compare.test.ts',
+    'public/media/README.md',
+  ].map(path => `nextjs/${path}`);
+  const suites = ['lib/v34/film-quiet-proof.test.ts', 'lib/v34/home-bands.test.ts', 'lib/v34/routes-compare.test.ts'];
+  const owners = AFFECTED_GROUPS.filter(owner => owner.group === 'v34-home-bands-compare');
+  assert.equal(owners.length, 1);
+  assert.deepEqual([[...owners[0].unitFiles], [...owners[0].browserFiles], owners[0].nativeReuse], [suites, ['e2e/home-bands.spec.ts'], false]);
+  for (const file of [...suites, 'e2e/home-bands.spec.ts']) assert.ok(existsSync(fileURLToPath(new URL(`../${file}`, import.meta.url))), file);
+  for (const path of paths) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(o => o.match.test(path)).map(o => o.group), ['v34-home-bands-compare'], path);
+    const map = affectedMap([affectedRecord('M', [path])]);
+    assert.deepEqual([map.failures, map.groups, map.unitFiles, map.browserFiles], [[], ['v34-home-bands-compare'], suites, ['e2e/home-bands.spec.ts']], path);
+  }
+  // Neighbours keep their own owners: a further new file in these directories fails closed until it has an entry.
+  for (const path of ['nextjs/app/compare/extra.tsx', 'nextjs/components/v34/routes/compare/extra.tsx', 'nextjs/components/v34/routes/home/extra-band.tsx', 'nextjs/lib/v34/pipeline.test.ts', 'nextjs/public/media/film.mp4'])
+    assert.ok(!AFFECTED_GROUPS.some(o => o.group === 'v34-home-bands-compare' && o.match.test(path)), path);
+});

@@ -17,7 +17,7 @@ export type V34SchemaKind = "WebPage" | "Article" | "CollectionPage";
 export const V34_ROUTE_KEYS = [
   "home", "platform", "world", "evidence", "changes", "autopilot", "connect", "pricing", "personal",
   "research", "creators", "teams", "enterprise", "developers", "security", "governance", "methods",
-  "federation", "capabilities", "studio", "solutions", "company", "contact", "compiler", "markets",
+  "federation", "capabilities", "compare", "studio", "solutions", "company", "contact", "compiler", "markets",
   "engineering", "billing", "catalog", "marketplace", "steward", "skills", "outcomes", "film",
   "trading", "realestate", "community", "journal", "journal-compiler", "journal-mcp",
   "journal-revision", "journal-markets", "journal-property", "journal-research",
@@ -119,6 +119,9 @@ const ROWS: readonly Row[] = [
   { key: "capabilities", path: "/capabilities", title: "What the knowledge compiler can do today",
     description: "Every capability listed with its current state, from the compiler contract clauses to supported formats, so you can see what is shipped and what is direction.",
     release: "live", nav: { group: "product", label: "Capabilities" }, schema: "WebPage", ogLabel: "Capabilities" },
+  { key: "compare", path: "/compare", title: "A file upload, a plain RAG pipeline and TAVONEL",
+    description: "Compare what a chat app's file upload, a simple RAG pipeline and TAVONEL each take in and hand back, and where an answer points when a source changes.",
+    release: "live", nav: null, schema: "WebPage", ogLabel: "Compare" },
   { key: "studio", path: "/studio", title: "A reference walkthrough of compiling a World",
     description: "Step through compiling a small sample into a World, from source file to evidence region to a cited answer, using a fixed reference walkthrough.",
     release: "live", nav: { group: "product", label: "Studio" }, schema: "WebPage", ogLabel: "Studio" },

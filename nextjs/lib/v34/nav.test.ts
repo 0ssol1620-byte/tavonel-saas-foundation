@@ -143,3 +143,18 @@ describe("current", () => {
     expect(current("/", "/pricing")).toBeUndefined();
   });
 });
+
+describe("the product guide", () => {
+  const footer = resolveGroups(V34_FOOTER_GROUPS);
+
+  it("is a footer link under Build & trust, once", () => {
+    const column = footer.find((group) => group.title === "Build & trust")!;
+    expect(column.links.filter((link) => link.href === "/guide")).toEqual([{ href: "/guide", label: "Product guide" }]);
+    expect(new Set(column.links.map((link) => link.label)).size).toBe(column.links.length);
+  });
+
+  it("is not in the bar or the More panel, which carry live registry routes only", () => {
+    const hrefs = [...resolveEntries(V34_PRIMARY_NAV), ...resolveGroups(V34_MORE_GROUPS).flatMap((group) => group.links)].map((link) => link.href);
+    expect(hrefs).not.toContain("/guide");
+  });
+});

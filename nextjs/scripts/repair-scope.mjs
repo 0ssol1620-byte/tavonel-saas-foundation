@@ -3815,6 +3815,14 @@ export const AFFECTED_GROUPS = Object.freeze([
       'lib/world-promotion-current-source.test.ts', 'lib/world-rollback-source-access.test.ts', 'lib/self-service-trial-compile-capacity.test.ts',
       'lib/collection-download.test.ts', 'lib/workspace-failure-copy.test.ts', 'lib/plain-language.test.ts', 'lib/v36/world-gaps.test.ts', 'lib/api-error-codes.test.ts'],
       browserFiles: ['e2e/world-lifecycle.spec.ts'] }),
+  // Home's two bands under the hero (the THE QUIET PROOF film slot and the four-step pipeline) and the /compare page (PR #315). Every
+  // sibling these touch is already owned: home.tsx, nav, routes and route-templates by the V34 shell owners, next.config.mjs, llms.txt,
+  // guide-content and marketing-analytics by theirs. This owner adds only the sixteen paths none of them matches, with the three new
+  // suites that read them and the width spec that lays the bands and /compare out. Product UI, so never nativeReuse.
+  affectedGroup('v34-home-bands-compare',
+    /^nextjs\/(?:app\/compare\/(?:opengraph-image|page)\.tsx|components\/v34\/routes\/compare\/(?:compare-content\.ts|compare\.module\.css|compare\.tsx)|components\/v34\/routes\/home\/(?:film-slot|pipeline)\.(?:module\.css|tsx)|e2e\/home-bands\.spec\.ts|lib\/v34\/(?:film-quiet-proof(?:\.test)?|home-bands\.test|pipeline|routes-compare\.test)\.ts|public\/media\/README\.md)$/,
+    { unitFiles: ['lib/v34/film-quiet-proof.test.ts', 'lib/v34/home-bands.test.ts', 'lib/v34/routes-compare.test.ts'],
+      browserFiles: ['e2e/home-bands.spec.ts'] }),
   // Grounded Ask: exactly eight paths. Overlaps acl on ask-route-limits.test.ts and workspace-lifecycle on app/workspace/page.tsx;
   // both keep their own selections. Product Ask behavior, so never nativeReuse: any match requires the fresh native run.
   affectedGroup('grounded-ask', /^nextjs\/(?:app\/workspace\/page\.tsx|lib\/(?:grounded-ask(?:-packet)?\.test|grounded-ask|workspace-ask-copy(?:\.test)?|context-packet\.test|ask-route-limits\.test)\.ts)$/,

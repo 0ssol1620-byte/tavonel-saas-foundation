@@ -23,6 +23,7 @@ Indexing: public product, documentation, research and trust pages are indexable.
 - [Compiler](https://tavonel.com/compiler): See how a source file becomes records with evidence regions, which formats the compiler reads today and how each result is checked against its source. A table's grid is not recovered: its figures arrive as the paragraphs they were printed as, each carrying the page and the box it sat in.
 - [Methods](https://tavonel.com/methods): Follow the method from source file to evidence region, record and relationship, including how supported formats are read and how each step is checked.
 - [Capabilities](https://tavonel.com/capabilities): Every capability listed with its current state, from the compiler contract clauses to supported formats.
+- [Compare](https://tavonel.com/compare): Compare what a chat app's file upload, a simple RAG pipeline and TAVONEL each take in and hand back, and where an answer points when a source changes.
 - [Reference walkthrough](https://tavonel.com/studio): Step through compiling a small sample into a World, from source file to evidence region to a cited answer.
 - [Product guide](https://tavonel.com/guide): The product screen by screen, with three recorded walkthroughs — explore, MCP and API — each filmed on desktop and on phone, and each ending where the open product stops.
 - [Connect](https://tavonel.com/connect): Configuration steps for reading a World from an MCP client through a local stdio server or the HTTP API, with an API key and read-only tools.
