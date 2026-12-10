@@ -786,6 +786,82 @@ describe("Core-computed relations and contradictions survive the projection", ()
     expect(projectProductCoreV2Candidate(await response(invented), inputs())).toBeNull();
   });
 
+  /*
+    ai-knowledge-compiler#193 (ADR-009): entity-to-entity supply-chain relations. The payload
+    carries more than the projection reads (claimId, rule, authority, publisherEvidenceId); what
+    is read is the same four things as for `mentions` -- predicate, both endpoints, the evidence.
+  */
+  const supplyRelation = (predicate: string, links: string[], evidenceId: string | undefined) =>
+    object("relation", `relation-${predicate}`, links, {
+      predicate,
+      evidenceId,
+      claimId: "claim-1",
+      rule: "buyer_voice_first_person",
+      authority: "source_explicit",
+      publisherEvidenceId: "ev-2",
+    });
+  const WITH_ENTITIES = [...SEMANTIC_OBJECTS, object("entity", "entity-2", [], { canonicalName: "TSMC" })];
+
+  it("projects supplies and purchases_from as entity-to-entity edges carrying their evidence", async () => {
+    const projected = projectProductCoreV2Candidate(await response([
+      ...WITH_ENTITIES,
+      supplyRelation("purchases_from", ["entity-1", "entity-2"], "ev-1"),
+      supplyRelation("supplies", ["entity-2", "entity-1"], "ev-2"),
+    ]), inputs());
+
+    expect(projected).not.toBeNull();
+    // Direction is the Core's subject -> object, never swapped and never mirrored into an inverse.
+    expect(projected!.ontology.edges).toContainEqual({
+      id: expect.stringMatching(/^relation-[0-9a-f]{32}$/),
+      type: "purchases_from", from: "entity-1", to: "entity-2", evidenceIds: ["ev-1"],
+    });
+    expect(projected!.ontology.edges).toContainEqual({
+      id: expect.stringMatching(/^relation-[0-9a-f]{32}$/),
+      type: "supplies", from: "entity-2", to: "entity-1", evidenceIds: ["ev-2"],
+    });
+    // The three edge kinds the projection already produced are unchanged beside them.
+    const types = (kind: string) => projected!.ontology.edges.filter((edge) => edge.type === kind).length;
+    expect([types("supported_by"), types("mentions"), types("contradicts")]).toEqual([2, 1, 1]);
+    expect(projected!.validation.counts.relations).toBe(6);
+    expect(projected!.blueprint.ontologyRelations)
+      .toEqual(["contradicts", "mentions", "purchases_from", "supplies", "supported_by"]);
+
+    const stored = {
+      ...projected,
+      coreExecution: {
+        status: "review_required",
+        runtime: "tavonel-python-core-v2",
+        receipt: { requestId: "request-semantics", outputSha256: sha("2"), candidatePromotion: false },
+      },
+    };
+    expect(validateDownloadableCollectionArtifact(stored, COLLECTION)).not.toBeNull();
+  });
+
+  it("refuses a supply-chain relation with no evidence, an unknown evidence id, or a missing endpoint", async () => {
+    for (const predicate of ["supplies", "purchases_from"]) {
+      for (const relation of [
+        supplyRelation(predicate, ["entity-1", "entity-2"], undefined),
+        supplyRelation(predicate, ["entity-1", "entity-2"], ""),
+        supplyRelation(predicate, ["entity-1", "entity-2"], "ev-nowhere"),
+        supplyRelation(predicate, ["entity-1", "entity-missing"], "ev-1"),
+        supplyRelation(predicate, ["entity-1"], "ev-1"),
+      ]) {
+        expect(projectProductCoreV2Candidate(await response([...WITH_ENTITIES, relation]), inputs()), predicate)
+          .toBeNull();
+      }
+    }
+  });
+
+  it("still refuses a predicate outside the allowlist beside a valid supply-chain edge", async () => {
+    for (const unknown of ["supplied_by", "SUPPLIES", "supplies ", "competes_with", ""]) {
+      expect(projectProductCoreV2Candidate(await response([
+        ...WITH_ENTITIES,
+        supplyRelation("supplies", ["entity-2", "entity-1"], "ev-1"),
+        supplyRelation(unknown, ["entity-1", "entity-2"], "ev-1"),
+      ]), inputs()), JSON.stringify(unknown)).toBeNull();
+    }
+  });
+
   it("refuses a contradiction that never reached review, and one with no reason", async () => {
     expect(projectProductCoreV2Candidate(await response(SEMANTIC_OBJECTS, ["SEMANTIC_CLAIMS_EMPTY"]), inputs()))
       .toBeNull();

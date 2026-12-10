@@ -149,14 +149,16 @@ type KnowledgeEdge = {
   Core V2 (packages/product-core) has no Topic object at all, so it never emits
   `discusses_topic`. What it does compute -- and what `projectProductCoreV2Candidate` used to
   throw away -- is a claim->entity `mentions` relation and a claim/claim contradiction
-  candidate. They are a separate type rather than two more members of `KnowledgeEdge` because
+  candidate -- and, since ai-knowledge-compiler#193, two entity->entity supply-chain relations
+  read from the publisher's own sentence (`purchases_from`: buyer -> supplier, `supplies`:
+  supplier -> customer). They are a separate type rather than two more members of `KnowledgeEdge` because
   the two engines emit different vocabularies and the artifact should not pretend otherwise:
   the fallback's three are pinned to clause 03 of the compiler contract, and widening that
   union in place would have read as the fallback gaining two predicates it does not have.
 */
 export type CoreKnowledgeEdge = {
   id: string;
-  type: "mentions" | "contradicts";
+  type: "mentions" | "supplies" | "purchases_from" | "contradicts";
   from: string;
   to: string;
   evidenceIds: string[];

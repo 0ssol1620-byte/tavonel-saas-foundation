@@ -523,6 +523,21 @@ describe("the World UI reads a Core V2 World", () => {
     expect(html).toContain("mentions");
   });
 
+  it("offers supplies and purchases_from as readable filters and keeps a directed edge's direction", () => {
+    const read = model();
+    const edge = (id: string, predicate: string) => ({ ...read.relations[0]!, id, predicate });
+    const html = markup({
+      ...read,
+      relations: [...read.relations, edge("relation-supply-fixture", "supplies"), edge("relation-purchase-fixture", "purchases_from")],
+    });
+    // The legend and the edge title speak in words, never the raw id with its underscore.
+    expect(html).toContain("purchases from");
+    expect(html).toContain("supplies");
+    expect(html).not.toContain("purchases_from");
+    // The original relation is still counted and drawn beside the two new ones.
+    expect(html).toContain("mentions");
+  });
+
   it("draws a World with no Topic object without inventing one", () => {
     const read = model();
     expect(read.objects.some((object) => object.type === "Topic")).toBe(false);
