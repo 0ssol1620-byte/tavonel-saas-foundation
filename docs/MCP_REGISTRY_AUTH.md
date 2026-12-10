@@ -1,0 +1,103 @@
+# MCP Registry domain authentication — tavonel.com
+
+Tavonel is registered in the MCP Registry under the domain `tavonel.com`.
+The registry proves the domain belongs to Tavonel by fetching one public
+line from `https://tavonel.com/.well-known/mcp-registry-auth` and checking
+it against the key used at `mcp-publisher login` time. This document is
+the whole flow: what lives where, how to rotate it, and what is still
+blocked.
+
+## What is published
+
+- **Public proof** — `nextjs/public/.well-known/mcp-registry-auth`, one line:
+  `v=MCPv1; k=ed25519; p=<base64 of the raw 32-byte Ed25519 public key>`
+  The file is committed and public by design, exactly like
+  `security.txt` in the same directory. The body is at most 4096 bytes.
+- **Serving** — the file is served as a static file from `public/`, and
+  `nextjs/next.config.mjs` adds an explicit `headers()` entry for the exact
+  path `/.well-known/mcp-registry-auth`: `Content-Type: text/plain;
+  charset=utf-8` and `Cache-Control: no-store`, so a rotated proof is
+  never served stale and the response is never redirected. No redirect
+  is added, and nothing relies on `www` (which 308s to the apex).
+- **Server draft** — `server.json` at the repository root, `$schema`
+  `https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json`,
+  name `com.tavonel/tavonel`, title `Tavonel`, version `0.1.0`. The
+  description is 78 characters, under the 100-character limit.
+
+## The private key — where it lives, and only that
+
+The private key is **not** in this repository, not in `ai_hub`, and not in
+any chat log. It lives only here:
+
+- `C:\Users\yspow\.tavonel\mcp-registry\tavonel-mcp-registry-auth.pem`
+- A `README.txt` next to it says the same: secret, needed later for
+  `mcp-publisher login http --domain tavonel.com`.
+
+`.gitignore` refuses `*.pem` and `*.key`, so even a copy dropped into the
+repo by mistake cannot be committed. Never paste the key into a chat,
+a ticket, or a public repo. If it is ever exposed, rotate immediately
+(see below). If it is lost, rotate — the old key cannot be recovered.
+
+## Generate / rotate
+
+From `nextjs/`:
+
+```powershell
+node scripts/mcp-registry/generate-mcp-registry-auth.mjs --private-key C:\Users\yspow\.tavonel\mcp-registry\tavonel-mcp-registry-auth.pem
+```
+
+The script uses Node `crypto` only (no openssl), writes the public proof
+and the private PEM, and prints only the public proof line. It refuses
+to overwrite either file without `--force`, so a re-run cannot silently
+invalidate the key `mcp-publisher login` already uses. Rotation is the
+same command with `--force`, then commit the new proof file and redeploy
+before logging in with the new key.
+
+## Validate and test
+
+```powershell
+node scripts/mcp-registry/validate-mcp-registry-auth.mjs
+pnpm vitest run lib/mcp-registry-auth.test.ts
+```
+
+The validator checks the proof line's shape and size, that its base64
+payload decodes to exactly 32 bytes, and that `server.json` carries the
+required schema fields. The vitest suite pins the same checks against
+the files as committed.
+
+Local serving check (after `pnpm install`, from `nextjs/`):
+
+```powershell
+pnpm build
+pnpm start --port 3000
+curl.exe -i http://localhost:3000/.well-known/mcp-registry-auth
+```
+
+Expect `200`, `Content-Type: text/plain`, `Cache-Control: no-store`,
+no redirect, and a body identical to the proof file.
+
+## Publishing is blocked — deliberately
+
+`server.json` has **no** `remotes` and **no** `packages`. That is honest,
+not an omission:
+
+- Tavonel has no remote streamable-http MCP endpoint. `https://tavonel.com/mcp`
+  does not exist (it 404s), so inventing it as a `remotes` URL would
+  publish a dead endpoint.
+- The MCP server is a stdio-only `.mjs` (`nextjs/public/developer/tavonel-mcp.mjs`,
+  8 read-only tools). It is not published to npm, so there is no honest
+  `packages` entry either.
+
+Publishing needs a user decision first:
+
+- **(a)** build a `/mcp` streamable-http endpoint, then add it to `remotes`; or
+- **(b)** publish the `.mjs` as an npm package, then add it to `packages`.
+
+Until then `server.json` is a schema-valid draft, and the domain-auth
+proof is the part that can already be verified live.
+
+## Login / publish — separate approval
+
+`mcp-publisher login http --domain tavonel.com` and any publish step
+need separate user approval. This change prepares the proof and the
+draft only; it logs in nowhere and publishes nothing.
