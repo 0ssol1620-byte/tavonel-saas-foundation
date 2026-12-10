@@ -1,5 +1,17 @@
 /** Public marketing measurement only. Never send a caller-provided URL or event payload. */
 export const GA_ID = "G-XQ6Z2RJME7";
+/*
+  Microsoft Clarity, project `TAVONEL` (https://tavonel.com, B2B 서비스), created 2026-12-10.
+
+  It is loaded by the same effect in `components/marketing-consent.tsx` as GA4 and under the same
+  stored choice: a reader who has not answered, or has refused, loads neither. The project id is
+  in the bundle because a site tag always is -- it identifies the project, not the visitor.
+
+  Clarity is called with `ad_Storage: "denied"`. Session replay does not need advertising
+  storage, and with it denied Clarity writes only its two first-party cookies (`_clck`, `_clsk`) --
+  no `MUID`, no advertising cookie, nothing shared with Microsoft Advertising.
+*/
+export const CLARITY_PROJECT_ID = "zqvq8odpdi";
 export const CONSENT_KEY = "tavonel.analytics-consent.v1";
 /*
   D11 keeps /arena in this set on purpose.
@@ -224,9 +236,31 @@ export type ConsentCopy = {
   content." because the old sentence measured 110.8px at 360 and the new one 95.2px. A sentence
   added here comes out of nothing else -- it comes out of the card's height.
 */
+/*
+  2026-12-10: Microsoft Clarity joined the consent gate, so the sentence names two vendors instead
+  of one. `lib/marketing-analytics.test.ts` pins the vendor set in both languages rather than the
+  word "Analytics", and everything else the four facts need is unchanged: these are cookies, they
+  measure visits and clicks, and they never see workspace content.
+
+  The wording is what it is because of the layout, not the other way round. The card may not grow
+  past 96px tall at 360px wide (below 900px it is the sentence plus two 44px buttons), and
+  `e2e/marketing-consent.spec.ts` measures it there. Naming both vendors and keeping "on public
+  pages" made the sentence 95 characters, which at 360 pushed the Privacy link onto a third line
+  and the card to 96.2px; 90 characters was still at the wrap. At 80 the sentence and the link sit
+  on two lines with room to spare: "Google Analytics" (16 characters) became "Google·Microsoft"
+  (16) in Korean, and "Google Analytics cookies measure visits and clicks on public pages" became
+  "Google and Microsoft cookies count visits and clicks".
+
+  What the English gave up is the words "on public pages", and that is the one direction a consent
+  prompt may go wrong for free: the sentence now claims more than the code does, since both vendors
+  load only on the paths in `PUBLIC_MARKETING_PATHS`. The privacy notice and the cookie table keep
+  the public-page scope, and the four facts this file's test pins -- the vendors, that these are
+  cookies, what is measured, what is excluded -- are all still in it. A sentence added here comes
+  out of nothing else; it comes out of the card's height.
+*/
 const CONSENT_COPY_EN: ConsentCopy = {
   region: "Optional analytics",
-  prompt: "Google Analytics cookies measure visits and clicks on public pages, never workspace content.",
+  prompt: "Google and Microsoft cookies count visits and clicks, never workspace content.",
   privacy: "Privacy notice",
   refuse: "No thanks",
   allow: "Allow analytics",
@@ -235,7 +269,7 @@ const CONSENT_COPY_EN: ConsentCopy = {
 
 const CONSENT_COPY_KO: ConsentCopy = {
   region: "선택 분석",
-  prompt: "Google Analytics 쿠키는 공개 페이지의 방문과 클릭을 측정하며, 워크스페이스 내용은 제외합니다.",
+  prompt: "Google·Microsoft 쿠키는 방문과 클릭을 측정하며, 워크스페이스 내용은 제외합니다.",
   privacy: "개인정보 처리방침",
   refuse: "허용하지 않음",
   allow: "분석 허용",

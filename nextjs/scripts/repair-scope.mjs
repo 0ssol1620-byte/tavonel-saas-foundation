@@ -1738,6 +1738,13 @@ export const SAMPLE_ANALYTICS_AFFECTED_PATHS = Object.freeze([
   'lib/marketing-analytics.ts', 'lib/marketing-analytics.test.ts', 'components/marketing-consent.tsx', 'lib/sample-analytics-admission.test.ts',
 ]);
 export const SAMPLE_ANALYTICS_AFFECTED_UNIT_FILES = Object.freeze(['lib/marketing-analytics.test.ts', 'lib/sample-analytics-admission.test.ts']);
+// Marketing tag CSP (2026-12-10): the two policy modules that must stay equal to the enforced header and the suite that pins
+// them. `next.config.mjs` itself keeps its gate-release-continuity owner, which already selects security-headers; this owner adds
+// the three paths that owner does not match, and the header policy's own suite. Headers, so never nativeReuse.
+export const MARKETING_TAG_CSP_AFFECTED_PATHS = Object.freeze([
+  'lib/csp-policy.ts', 'lib/csp-report-only.ts', 'lib/security-headers.test.ts',
+]);
+export const MARKETING_TAG_CSP_AFFECTED_UNIT_FILES = Object.freeze(['lib/csp-report-only.test.ts', 'lib/security-headers.test.ts']);
 // Consumer verification: exactly the developer panel, the verification panel, its model and the model's direct suite. Product
 // developer UI, so never nativeReuse. Ownership only: no blob is pinned, so later edits to these four paths keep this one owner.
 export const CONSUMER_VERIFICATION_AFFECTED_PATHS = Object.freeze([
@@ -4109,6 +4116,9 @@ export const AFFECTED_GROUPS = Object.freeze([
   // gate-release-continuity (D-05): the 9 exact repo-relative paths above select 10 direct suites and no browser suite.
   affectedGroup('gate-release-continuity', new RegExp(`^(?:${exactPathAlternation(GATE_RELEASE_CONTINUITY_AFFECTED_PATHS)})$`),
     { unitFiles: GATE_RELEASE_CONTINUITY_AFFECTED_UNIT_FILES }),
+  // marketing-tag-csp-20261210: the 3 exact paths above select 2 direct suites and no browser suite.
+  affectedGroup('marketing-tag-csp-20261210', new RegExp(`^nextjs/(?:${exactPathAlternation(MARKETING_TAG_CSP_AFFECTED_PATHS)})$`),
+    { unitFiles: MARKETING_TAG_CSP_AFFECTED_UNIT_FILES }),
   // global-exposure: the 12 exact paths above select 10 direct suites and 1 browser suite.
   affectedGroup('global-exposure', new RegExp(`^nextjs/(?:${exactPathAlternation(GLOBAL_EXPOSURE_AFFECTED_PATHS)})$`),
     { unitFiles: GLOBAL_EXPOSURE_AFFECTED_UNIT_FILES, browserFiles: GLOBAL_EXPOSURE_AFFECTED_BROWSER_FILES }),

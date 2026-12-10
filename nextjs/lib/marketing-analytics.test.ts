@@ -126,7 +126,7 @@ describe("the consent banner speaks the page's language", () => {
       one character.
     */
     expect(KO.prompt).toBe(
-      "Google Analytics 쿠키는 공개 페이지의 방문과 클릭을 측정하며, 워크스페이스 내용은 제외합니다.",
+      "Google·Microsoft 쿠키는 방문과 클릭을 측정하며, 워크스페이스 내용은 제외합니다.",
     );
     for (const copy of [EN, KO]) {
       expect(copy.prompt, "a consent prompt states, it does not ask").not.toContain("?");
@@ -150,8 +150,11 @@ describe("the consent banner speaks the page's language", () => {
       for (const field of ["region", "prompt", "privacy", "refuse", "allow", "settings"] as const) {
         expect(copy[field].trim().length, field).toBeGreaterThan(1);
       }
-      // Both name the vendor and the exclusion; neither adds a claim the other does not make.
-      expect(copy.prompt).toContain("Google Analytics");
+      // Both name the vendors and the exclusion; neither adds a claim the other does not make.
+      // 2026-12-10: the vendor set is two now -- GA4 and Microsoft Clarity share this choice --
+      // so the pin is the set, not the word "Analytics".
+      expect(copy.prompt).toContain("Google");
+      expect(copy.prompt).toContain("Microsoft");
       expect(copy.prompt.toLowerCase()).toMatch(/cookies|쿠키/);
       expect(copy.prompt.toLowerCase()).toMatch(/workspace|워크스페이스/);
     }

@@ -654,9 +654,17 @@ describe("CA S04 the privacy notice states deletion mechanics and no invented nu
     expect(addendum).toContain("These are configured periods, not a guaranteed completion deadline");
     expect(copy).toContain("are configured periods, not a guaranteed completion deadline");
     const numbers = copy.match(/\b\d+\s*(?:calendar )?(?:days?|weeks?|months?|years?)\b/gi) ?? [];
-    // 180 days is the analytics cookie lifetime, set in code. Every other day count on this page
-    // would be an unsupported retention or deletion period.
-    const invented = numbers.filter((match) => !/^(?:180|28|30) days$/.test(match));
+    /*
+      180 days is the analytics cookie lifetime, set in code. Every other day count on this page
+      would be an unsupported retention or deletion period.
+
+      2026-12-10: the two Microsoft Clarity cookie lifetimes join that list, and they are cookie
+      lifetimes rather than retention periods for anything a customer uploads: `_clck` is 1 year
+      and `_clsk` is 1 day, as Microsoft publishes in Clarity's cookie list. They are written into
+      the /privacy cookie row this test reads, so they are allowed here by exact spelling -- a new
+      day count anywhere else on the page still fails.
+    */
+    const invented = numbers.filter((match) => !/^(?:180|28|30) days$/.test(match) && !/^1 (?:year|day)$/.test(match));
     expect(
       invented,
       `a retention period in days has to come from a measured run: ${invented.join(", ")}`,

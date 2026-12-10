@@ -234,6 +234,7 @@ const ORIGIN_OWNERS: ReadonlyArray<readonly [suffix: string, owner: string]> = [
   ["google-analytics.com", "Google"],
   ["googletagmanager.com", "Google"],
   ["www.googleapis.com", "Google Drive"],
+  ["clarity.ms", "Microsoft"],
   ["dropboxapi.com", "Dropbox"],
   ["dropbox.com", "Dropbox"],
   ["graph.microsoft.com", "Microsoft OneDrive and SharePoint"],
