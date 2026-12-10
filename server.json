@@ -8,5 +8,15 @@
   "repository": {
     "type": "git",
     "url": "https://github.com/0ssol1620-byte/tavonel-saas-foundation"
-  }
+  },
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "tavonel-mcp",
+      "version": "0.1.0",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
 }
