@@ -70,10 +70,13 @@ check(
   server.websiteUrl === "https://tavonel.com/developers",
   'server.json websiteUrl is "https://tavonel.com/developers"',
 );
+// The 2025-12-11 registry schema requires `repository.url` and
+// `repository.source` (the hosting service id, e.g. "github"); the older
+// `repository.type: "git"` form is not part of that schema.
 check(
-  server.repository?.type === "git" &&
+  server.repository?.source === "github" &&
     server.repository?.url === "https://github.com/0ssol1620-byte/tavonel-saas-foundation",
-  "server.json repository is the tavonel-saas-foundation git URL",
+  "server.json repository is the tavonel-saas-foundation git URL (source=github)",
 );
 
 if (server.remotes !== undefined || server.packages !== undefined) {
