@@ -10,6 +10,7 @@ import { Section } from "@/components/v34/ui/section";
 import { Tag } from "@/components/v34/ui/tag";
 import { Walkthrough } from "@/components/v34/walkthrough/walkthrough";
 import { WorldInstrument } from "@/components/v34/world/world-instrument";
+import { PIPELINE_CTA, PIPELINE_SECTION, PIPELINE_STEPS } from "@/lib/v34/pipeline";
 import { PUBLIC_CORPUS_STATS, readPublicCorpus } from "@/lib/v34/public-corpus";
 import {
   CASES, CONNECT, FINAL, HERO, JOURNAL, TRUST, WALKTHROUGH, WALKTHROUGH_ANCHOR,
@@ -17,6 +18,7 @@ import {
 import { FilmSlot } from "./film-slot";
 import HomeAnalytics from "./home-analytics";
 import HomeDropGuard from "./home-drop-guard";
+import { Pipeline } from "./pipeline";
 import s from "./home.module.css";
 
 /** "01", "02", ... counted from the list position. */
@@ -85,6 +87,10 @@ export function HomeBody() {
             ))}
           </p>
         </div>
+      </Section>
+
+      <Section surface="light" eyebrow={PIPELINE_SECTION.eyebrow} title={PIPELINE_SECTION.title} lead={PIPELINE_SECTION.lead}>
+        <Pipeline steps={PIPELINE_STEPS} label={PIPELINE_SECTION.tablistLabel} cta={PIPELINE_CTA} />
       </Section>
 
       <Section surface="cases" eyebrow={CASES.eyebrow} title={CASES.title} lead={CASES.lead}>
