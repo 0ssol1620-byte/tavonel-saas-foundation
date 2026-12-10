@@ -4247,6 +4247,13 @@ export const AFFECTED_GROUPS = Object.freeze([
   // large-source-intake-copy (ADR-0006): the 4 exact paths above select 4 direct suites and no browser suite.
   affectedGroup('large-source-intake-copy', new RegExp(`^(?:${exactPathAlternation(LARGE_SOURCE_INTAKE_COPY_AFFECTED_PATHS)})$`),
     { unitFiles: LARGE_SOURCE_INTAKE_COPY_AFFECTED_UNIT_FILES }),
+  // MCP npm package (2026-12-10, PR #319): the draft tavonel-mcp package
+  // (server copy, bin wrapper, sync/smoke scripts, package manifest, README
+  // and LICENSE) and the suites that hold the server it ships. A new public
+  // distribution, so never nativeReuse.
+  affectedGroup('mcp-npm-package',
+    /^packages\/tavonel-mcp\/.+$/,
+    { unitFiles: ['lib/developer-distribution.test.ts', 'lib/mcp-server.test.ts'] }),
   // MCP Registry domain auth (2026-12-10, PR #318): the HTTP proof file, the
   // generator/validator scripts, the registry entry and the suite that holds
   // them. A new public endpoint, so never nativeReuse.
