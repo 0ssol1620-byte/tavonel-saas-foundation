@@ -8722,7 +8722,7 @@ const V34_OWNER_PINS = Object.freeze([
   ['workspace-product-frame', 5, 'cc0483ce4041a85a', 2, '7c71ecdbeea3234a', ['e2e/workspace-intake-layout.spec.ts', 'e2e/world-lifecycle.spec.ts'], {}],
   ['compile-source-stages', 3, 'bc386d90f7452d1b', 1, '55811b7cc38fcba2', [], {}],
   ['knowledge-steward-patch', 5, 'a443daa6a639c031', 5, '861d433bcec282a1', [], {}],
-  ['global-collection-compile', 2, '0e20772dabd0e2bb', 1, '70e2a40866673d99', [], {}],
+  ['global-collection-compile', 3, '665c195e8d63757a', 2, '0a2d088b46946481', [], {}],
   ['router-shadow', 16, 'bac5896b55ca70a1', 6, '2ab03a27475ed998', [], {}],
   ['workspace-payer-entitlement', 1, 'fa1ec06bdaef5790', 1, 'fa1ec06bdaef5790', [], {}],
   ['agent-u37-matrix', 3, '1f8805f3cee8877d', 2, 'f01b1f3aeedd2c5f', [], {}],
