@@ -14,9 +14,9 @@ import { describe, expect, it } from "vitest";
   Ed25519 public key.
 
   server.json lists the tavonel-mcp npm package (stdio transport) because
-  the package exists in this repo under packages/tavonel-mcp and is
-  published to npm as tavonel-mcp@0.1.0 (com.tavonel/tavonel@0.1.0 is
-  live in the registry). There
+  the package exists in this repo under packages/tavonel-mcp. It is NOT
+  yet published to npm -- publish is blocked on npm auth -- so
+  `mcp-publisher publish` must still wait until after npm publish. There
   is still no remote streamable-http MCP endpoint, so no `remotes` URL is
   invented here: the test below pins that absence, with the reason, so a
   future endpoint is added deliberately -- by updating this test -- and
@@ -78,14 +78,9 @@ describe("the server.json registry entry", () => {
   it("points at the real site and repository", () => {
     const doc = server();
     expect(doc.websiteUrl).toBe("https://tavonel.com/developers");
-    // The 2025-12-11 registry schema requires repository.url and
-    // repository.source (the hosting service id); the older
-    // repository.type field is not part of that schema, and the registry
-    // rejects the document with "missing required fields: 'source'".
     expect(doc.repository).toEqual({
+      type: "git",
       url: "https://github.com/0ssol1620-byte/tavonel-saas-foundation",
-      source: "github",
-      subfolder: "packages/tavonel-mcp",
     });
   });
 
