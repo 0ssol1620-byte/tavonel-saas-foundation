@@ -86,8 +86,8 @@ const COOKIES: ReadonlyArray<readonly [string, string, string, string]> = [
   [
     "Microsoft Clarity",
     "Microsoft, first-party",
-    "Records how public marketing pages are used — clicks, scrolling, pointer movement — and replays the page as it rendered. Set only after you allow analytics, and never on the sign-in or workspace pages. Form field contents are masked in every mode",
-    "1 year and 1 day",
+    "Records how public marketing pages are used — clicks, scrolling, pointer movement — and replays the page as it rendered. Loaded only after you allow analytics, and never on the sign-in or workspace pages. Form field contents are masked in every mode",
+    "1 year and 1 day, as Microsoft documents them",
   ],
   [
     "Vercel website analytics",

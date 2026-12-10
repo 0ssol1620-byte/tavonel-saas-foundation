@@ -142,6 +142,17 @@ const CLARITY_CONSENT = { ad_Storage: "denied", analytics_Storage: "granted" } a
 
 function loadClarity() {
   const win = window as AnalyticsWindow;
+  /*
+    The stub is not optional, even though this function sends the consent call later: measured on
+    tavonel.com, a tag inserted with no `window.clarity` in place answers its `load` event but never
+    boots `clarity.js`, so it records nothing at all. With the stub, the tag installs its own queue,
+    `clarity.js` loads, and the call below reaches the runtime.
+  */
+  if (!win.clarity) {
+    const queued: unknown[] = [];
+    const stub = Object.assign(function (...args: unknown[]) { queued.push(args); }, { q: queued });
+    win.clarity = stub;
+  }
   const grant = () => win.clarity?.("consentv2", CLARITY_CONSENT);
   if (document.getElementById("tavonel-clarity-tag")) { grant(); return; }
   const script = document.createElement("script");
