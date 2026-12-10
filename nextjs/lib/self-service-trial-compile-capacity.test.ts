@@ -20,7 +20,8 @@ vi.mock("./supabase-admin", () => ({ readSupabaseAdminConfig: () => ({ url: "htt
 vi.mock("./r2-synthetic-canary", () => ({ readR2SignerEnv: signer }));
 vi.mock("./world-store", () => ({ ACTIVE_WORLD_PAGE_MAX: 50, listFoundationActiveWorlds: activeWorlds }));
 vi.mock("./r2-objects", () => ({ getWorkspaceCollectionCandidate: candidate }));
-vi.mock("./collection-download", () => ({ validatePromotableCollectionArtifact: promotable }));
+// The capacity check asks the structural validator and the clearable-reasons rule (review-clearance.ts, not mocked).
+vi.mock("./collection-download", () => ({ validateReviewableCollectionArtifact: promotable }));
 
 const { checkTrialCompileCapacity, TRIAL_NON_PROMOTABLE_COMPILE_LIMIT } = await import("./self-service-trial");
 
@@ -38,11 +39,14 @@ let jobs: Row[] | "fail" | "garbage";
 let worldLimit: number;
 /** Candidate verdicts the stored artifacts carry, by collection id. */
 let verdict: Map<string, boolean>;
+/** Review reasons a stored artifact carries, by collection id; absent means a clean `candidate`. */
+let reasons: Map<string, string[]>;
 
 beforeEach(() => {
   jobs = [];
   worldLimit = 1;
   verdict = new Map();
+  reasons = new Map();
   trial.mockReset().mockResolvedValue({ ok: true, trial: { status: "trialing", expiresAt: "2999-01-01T00:00:00Z" } });
   admin.mockReset().mockImplementation(async (_config: unknown, path: string) => {
     if (path.startsWith("/rest/v1/foundation_trial_policy")) return Response.json([{ world_limit: worldLimit }]);
@@ -59,9 +63,12 @@ beforeEach(() => {
   activeWorlds.mockReset().mockResolvedValue({ ok: true, worlds: [], nextCursor: null });
   candidate.mockReset().mockImplementation(async (_s: unknown, _w: string, key: string) => {
     const id = /collections\/(collection-[0-9a-f]{32})\//.exec(key)?.[1] ?? "";
-    return { ok: true, json: { id, promotable: verdict.get(id) ?? false } };
+    return { ok: true, json: { id, promotable: verdict.get(id) ?? false, reasons: reasons.get(id) } };
   });
-  promotable.mockReset().mockImplementation((json: { promotable: boolean }) => (json.promotable ? json : null));
+  // A structurally valid artifact: a clean candidate, or a review_required one carrying its reasons. `promotable: false` is an artifact no validator accepts.
+  promotable.mockReset().mockImplementation((json: { promotable: boolean; reasons?: string[] }) => (json.promotable
+    ? { lifecycle: json.reasons ? "review_required" : "candidate", reviewReasons: json.reasons ?? [], validation: {} }
+    : null));
 });
 
 const check = () => checkTrialCompileCapacity(WORKSPACE, USER, "a".repeat(64));
@@ -120,6 +127,29 @@ describe("trial compile capacity: a compile nobody can activate is not the evalu
     jobs = [review(1)];
     verdict.set(collection(1), true);
     expect(await check()).toEqual({ ok: true, allowed: false, code: "TRIAL_WORLD_LIMIT_REACHED" });
+  });
+
+  /*
+    2026-12-10 (ADR-0011 amendment): a contradiction-only candidate is no longer a dead end -- a person can clear
+    it -- so it is the evaluation's World awaiting review. Any other reason still is one.
+  */
+  it("a review_required job whose reasons are contradiction-only counts as the World (it can be cleared and activated)", async () => {
+    jobs = [review(1)];
+    verdict.set(collection(1), true);
+    reasons.set(collection(1), ["CONTRADICTION_CANDIDATE:claim-a:claim-b", "CONTRADICTION_GROUP_TOO_LARGE:group-x:claims=216:pairs=23220"]);
+    expect(await check()).toEqual({ ok: true, allowed: false, code: "TRIAL_WORLD_LIMIT_REACHED" });
+  });
+
+  it.each([
+    ["an OCR reason", ["OCR_RECOGNITION_CONFLICT:doc-1:p3"]],
+    ["an integrity reason", ["EVIDENCE_DANGLING:ev-1"]],
+    ["an unknown reason", ["SOMETHING_NEW:x"]],
+    ["a contradiction reason mixed with an OCR reason", ["CONTRADICTION_CANDIDATE:claim-a:claim-b", "OCR_TIMEOUT_OR_NETWORK:doc-1"]],
+  ])("a review_required job carrying %s is a spent attempt, not the World", async (_name, carried) => {
+    jobs = [review(1)];
+    verdict.set(collection(1), true);
+    reasons.set(collection(1), carried);
+    expect(await check()).toEqual({ ok: true, allowed: true });
   });
 
   it("an unfinished compile still counts: it may yet become the World", async () => {

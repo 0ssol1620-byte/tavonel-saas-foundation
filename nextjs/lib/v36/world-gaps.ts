@@ -27,14 +27,19 @@ export type ReviewActivationRow = { key: "review" | "activation"; label: string;
  * Review of a candidate and activation of it are two approvals. Mirrors the conditions the Activate
  * button and promote route already refuse on (`activationClosed`); it adds no rule.
  */
-export function reviewActivationRows(input: { closed: boolean; candidateActive: boolean; activeRevision: number | null }): [ReviewActivationRow, ReviewActivationRow] {
+export function reviewActivationRows(input: { closed: boolean; candidateActive: boolean; activeRevision: number | null; awaitingClearance?: boolean }): [ReviewActivationRow, ReviewActivationRow] {
+  /* `awaitingClearance`: closed, but only on contradiction reasons a person can review one by one (lib/review-clearance.ts). */
   const review = input.closed
-    ? "On hold. The reasons are listed in Review."
+    ? input.awaitingClearance
+      ? "On hold until each contradiction below has its own review decision."
+      : "On hold. The reasons are listed in Review."
     : "Checks passed. Waiting for your review record below.";
   const activation = input.candidateActive
     ? `Active${input.activeRevision === null ? "" : ` as revision ${input.activeRevision}`}.`
     : input.closed
-      ? "Not available while the candidate is on hold."
+      ? input.awaitingClearance
+        ? "Not available until every reason below is reviewed."
+        : "Not available while the candidate is on hold."
       : `Not activated. Recording a review does not activate; Activate is a separate action.${input.activeRevision === null ? "" : ` Your AI still reads revision ${input.activeRevision}.`}`;
   return [
     { key: "review", label: "Review of this candidate", value: review },

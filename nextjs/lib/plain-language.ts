@@ -33,6 +33,10 @@ export type PlainReason = {
 export const HELD_BACK =
   "TAVONEL held this result back. Nothing was activated and nothing was changed. A version that was held back cannot be activated from the workspace.";
 
+/** The same, for a contradiction-family reason: a person can review it and accept it (lib/review-clearance.ts). */
+export const HELD_BACK_REVIEWABLE =
+  "TAVONEL held this result back. Nothing was activated and nothing was changed. You can review this reason and accept it in Review; the version can be activated once every reason has been decided.";
+
 const SEE_EVIDENCE = "Look at the pages and evidence below to see what was read.";
 const SEND_REFERENCE = "Send us the reference if you want us to look at it.";
 
@@ -49,6 +53,8 @@ const SEND_REFERENCE = "Send us the reference if you want us to look at it.";
   When in doubt, delete the row. A code the Python core alone emits (SEMANTIC_CLAIMS_EMPTY) or that only
   appears in a list of names (OCR_LOW_TEXT_YIELD) has no row for that reason.
 */
+import { classifyReviewReason } from "./review-clearance";
+
 export const NEUTRAL_HEADLINE = "One of the checks on this result did not pass.";
 export const NEUTRAL_MEANING = "The exact check is shown under Technical details.";
 
@@ -91,7 +97,7 @@ const REASONS: Record<string, Row> = {
     headline: "This document stopped at a reading check.",
     meaning: "The reader produced a review package instead of a result, so this document is not part of the compile.",
     next: "Remove it from the list and upload it again.",
-    source: [`${WORKER}:194`, "nextjs/lib/workspace-failure-copy.ts:212"],
+    source: [`${WORKER}:194`, "nextjs/lib/workspace-failure-copy.ts:223"],
   },
   READING_DID_NOT_FINISH: {
     headline: "Reading this document did not finish.",
@@ -140,13 +146,13 @@ const REASONS: Record<string, Row> = {
     headline: "Many statements on one topic may conflict.",
     meaning: "Comparing them takes more checks than a compile makes automatically.",
     next: SEE_EVIDENCE,
-    source: ["nextjs/lib/workspace-failure-copy.ts:262"],
+    source: ["nextjs/lib/workspace-failure-copy.ts:273"],
   },
   CONTRADICTION_PAIR_BUDGET_EXCEEDED: {
     headline: "Some possible conflicts were left unchecked.",
     meaning: "This compile had already used its automatic checks on other topics.",
     next: SEE_EVIDENCE,
-    source: ["nextjs/lib/workspace-failure-copy.ts:264"],
+    source: ["nextjs/lib/workspace-failure-copy.ts:275"],
   },
 };
 
@@ -214,7 +220,7 @@ export function describeReviewReason(value: string): PlainReason {
   const code = codeOf(value);
   const row = REASONS[code];
   if (row) {
-    return { headline: row.headline, meaning: row.meaning, didWhat: HELD_BACK, next: row.next ?? SEND_REFERENCE, technical: value, known: true };
+    return { headline: row.headline, meaning: row.meaning, didWhat: classifyReviewReason(value) === "reviewable" ? HELD_BACK_REVIEWABLE : HELD_BACK, next: row.next ?? SEND_REFERENCE, technical: value, known: true };
   }
   const integrity = INTEGRITY[code];
   if (integrity) {

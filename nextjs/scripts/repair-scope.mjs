@@ -3799,6 +3799,22 @@ export const AFFECTED_GROUPS = Object.freeze([
     /^nextjs\/(?:components\/compile-plan-approval(?:\.module\.css|\.tsx)|e2e\/compile-plan-approval\.spec\.ts)$/,
     { unitFiles: ['lib/v36/compile-plan-read-route.test.ts', 'lib/v36/compile-plan-approve-route.test.ts'],
       browserFiles: ['e2e/compile-plan-approval.spec.ts'] }),
+  // Review clearance (owner decision 2026-12-10, ADR-0011 "Amendment 2026-12-10"): the nine new nextjs paths that let a person clear a
+  // contradiction-family review reason, one reason at a time, on one exact candidate digest -- the pure gate (lib/review-clearance.ts),
+  // its store, the review-clearance route, the client hook and panel, and their four suites. The paths this change edits are already
+  // owned: the promote and ask routes by grounded-ask / world-lifecycle, app/workspace/page.tsx by workspace-lifecycle, the copy by
+  // workspace-plain-language, lib/api-error-codes.ts by api-error-contract, and the migration, its rollback draft and its pgTAP fixture
+  // (supabase/migrations/20261210090000_foundation_review_clearances.sql, supabase/drafts/rollback-20261210090000-..., supabase/tests/
+  // foundation_review_clearances.sql) by database-contract, whose full rehearsal executes the fixture. This owner adds the suites that hold
+  // the rule at each consumer (promote, rollback, the active-World read, the free evaluation's attempt count) and the world-lifecycle
+  // browser spec that drives the Activate screen. It does not extend the affected lane's five program database fixtures.
+  // Product API and UI behavior, so never nativeReuse.
+  affectedGroup('review-clearance',
+    /^nextjs\/(?:app\/api\/collections\/\[id\]\/review-clearance\/route\.ts|components\/review-clearance-panel\.tsx|lib\/(?:review-clearance(?:-store|-migration\.test|-routes\.test|-ui\.test|\.test)?|use-review-clearance)\.ts)$/,
+    { unitFiles: ['lib/review-clearance.test.ts', 'lib/review-clearance-routes.test.ts', 'lib/review-clearance-ui.test.ts', 'lib/review-clearance-migration.test.ts',
+      'lib/world-promotion-current-source.test.ts', 'lib/world-rollback-source-access.test.ts', 'lib/self-service-trial-compile-capacity.test.ts',
+      'lib/collection-download.test.ts', 'lib/workspace-failure-copy.test.ts', 'lib/plain-language.test.ts', 'lib/v36/world-gaps.test.ts', 'lib/api-error-codes.test.ts'],
+      browserFiles: ['e2e/world-lifecycle.spec.ts'] }),
   // Grounded Ask: exactly eight paths. Overlaps acl on ask-route-limits.test.ts and workspace-lifecycle on app/workspace/page.tsx;
   // both keep their own selections. Product Ask behavior, so never nativeReuse: any match requires the fresh native run.
   affectedGroup('grounded-ask', /^nextjs\/(?:app\/workspace\/page\.tsx|lib\/(?:grounded-ask(?:-packet)?\.test|grounded-ask|workspace-ask-copy(?:\.test)?|context-packet\.test|ask-route-limits\.test)\.ts)$/,

@@ -385,3 +385,54 @@ The fetch error's cause was not captured (`dispatchProductCoreV2` keeps only the
 uvicorn's 5 s keep-alive closing the pooled socket while the client projected a large World (inferred, not
 shown). The probe now sets `timeout_keep_alive=900` and the re-run reached the bounds in §2.3 with no such
 failure. Not counted as a Core or Foundation result.
+
+## Amendment 2026-12-10 — a review reason a person can clear (owner decision)
+
+- **Status:** **decided by the product owner**, implemented on `fix/contradiction-review-activation-20261210`. This
+  amendment changes one rule this record (and `nextjs/lib/self-service-trial.ts`) had assumed; nothing else in the
+  record is changed, and no threshold above is recalibrated.
+- **What the record said.** §2.2 and the Integrity-risk line of §4 describe a `review_required` World as a signal that a
+  region was not checked ("the World is `review_required` and must say that cross-document contradictions in those groups
+  were not checked"), and `self-service-trial.ts` (WO-TRIAL-P0, 2026-11-27) recorded the founder-delegation decision that
+  *the owner may not override the review reasons*. Every `review_required` candidate was therefore unactivatable,
+  whatever the reason: `validatePromotableCollectionArtifact` accepts only `candidate` + `passed` + `completed`, and the
+  promote route, `ask`, rollback, the active-World source read and the workspace page all stood on that one condition.
+- **Why it changed.** A live compile of NVIDIA 10-K + TSMC 20-F + Micron 10-K (2026-12-10; 686 entities, 2,440 claims,
+  2,843 evidence regions, 4,367 relations) ended `review_required` on a single `CONTRADICTION_CANDIDATE`: a TSMC 20-F
+  p.30 sentence and the table on the last page that repeats it (`numeric_disagreement`). The candidate could never be
+  activated, the screen said so ("A version that was held back cannot be activated from the workspace"), and the
+  customer's only way forward was a recompile that produces the same two statements. A contradiction is a question about
+  *content*; a person with the pages open can answer it. It is not a defect of the package.
+- **The new rule, exactly** (`nextjs/lib/review-clearance.ts`, the only place it is written):
+  1. **Only the contradiction family can be reviewed:** `CONTRADICTION_CANDIDATE`, `CONTRADICTION_GROUP_TOO_LARGE`,
+     `CONTRADICTION_PAIR_BUDGET_EXCEEDED`.
+  2. **Everything else stays closed for ever** and is a defect by default: `OCR_*` (`OCR_RECOGNITION_CONFLICT`,
+     `OCR_BINDING_INVALID`, `OCR_TIMEOUT_OR_NETWORK`, …), the integrity codes (`EVIDENCE_DANGLING`, `CLAIM_DANGLING`,
+     `ENTITY_DANGLING`, `RELATION_DANGLING`, `SOURCE_UNBOUND`, `SOURCE_VERSION_INVALID`, `SOURCE_DIGEST_INVALID`,
+     `MODEL_EMPTY`, `COORDINATE_*`), a compile job's security blocker that was not resolved by removing the source, and any
+     code the list above does not name. A new reason Core invents therefore never opens a door by accident.
+  3. **One person's decision per reason, not one consent for the lot.** For *each* reason a person records "I reviewed this
+     reason and accept it" with their own words (8–500 characters). A candidate with three reasons needs three decisions.
+  4. **Bound to the candidate's manifest digest.** A decision names the exact `manifestDigest` it was made on
+     (`foundation_review_clearances`, unique per workspace, collection, digest and reason). A recompile has another digest and
+     starts with every reason open; a decision made on another digest, or in another workspace, counts for nothing.
+  5. **The server decides.** The promote route reads the stored artifact and the stored decisions together
+     (`gateStoredCandidate`); the browser's copy of either is only used to draw. The same function guards `ask`, rollback and
+     the active-World source read, so an activated `review_required` World stays readable exactly as long as its decisions
+     stand. A refusal is typed (`WORLD_CANDIDATE_REVIEW_OPEN` with the remaining reason keys, `WORLD_CANDIDATE_REVIEW_DEFECT`
+     with defect *codes*, `WORLD_CANDIDATE_REVIEW_UNAVAILABLE` when the decisions cannot be read) and speaks only of the
+     caller's own candidate. An unreadable or unconfigured store closes the gate; a clean candidate never reads it.
+  6. **It stays on the record.** A decision is append-only and carries who, when, which reason, which digest and the text; the
+     Activate screen shows it, and the activation response lists the cleared reasons. The artifact's own
+     `validation.status` is an immutable compile output and is never rewritten to make a candidate pass.
+- **What is not changed.** The compile still reports `review_required` and says why; Core's contradiction detector is
+  untouched (suppressing the table-duplicate false positive belongs to Core, not this repository); a patch still does not
+  clear `review_required` (`collection-patch.ts`); the equivalence gate, the compile-receipt check, the plan and role guards,
+  the activation rate limit, member source scope and the source-version checks all run as before and in the same order.
+- **Still true from this record:** a World that is `review_required` has regions or comparisons that were not (or not
+  automatically) checked. Accepting a reason is a person taking responsibility for that reason, not Core re-checking it, and
+  the screen says that. For `CONTRADICTION_GROUP_TOO_LARGE` and `CONTRADICTION_PAIR_BUDGET_EXCEEDED` the accepted fact is
+  "this group was not compared automatically", not "the group has no conflict".
+- **Rollout.** The table ships in migration `20261210090000_foundation_review_clearances.sql` with a rollback draft and a
+  pgTAP fixture; applying it to the hosted project is a separate reviewed step. Until it is applied the clearance reads
+  answer "unavailable" and every `review_required` candidate stays closed, exactly as before.

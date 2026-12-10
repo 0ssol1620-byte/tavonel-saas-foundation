@@ -397,6 +397,13 @@ export function validateReviewableCollectionArtifact(
 
 export const validateDownloadableCollectionArtifact = validateReviewableCollectionArtifact;
 
+/**
+ * The strict structural predicate: a `candidate` that passed, completed and carries no review reason. It is NOT the
+ * activation gate. Whether a candidate may be activated -- including a `review_required` one whose contradiction reasons a
+ * person has each decided on this digest -- is `evaluateActivationGate` (review-clearance.ts) behind `gateStoredCandidate`
+ * (review-clearance-store.ts), which the promote, ask, rollback and active-World reads use. This stays strict for the one
+ * caller that really means "a clean candidate" (collection-patch.ts: a patch never clears `review_required`).
+ */
 export function validatePromotableCollectionArtifact(
   value: unknown,
   expectedCollectionId: string,

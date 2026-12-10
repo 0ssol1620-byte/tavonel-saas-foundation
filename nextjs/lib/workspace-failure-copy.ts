@@ -39,6 +39,17 @@ const FAILURE_COPY: Record<string, string> = {
   SECURITY_BLOCKER_REQUIRES_EXPLICIT_REMOVAL: "A file stopped by a safety check cannot be passed over in one click. Remove it from this compile explicitly, or cancel.",
   JOB_SYNC_CONFLICT: "An import is already running for this connection. Check its progress before starting another.",
   PATCH_BEFORE_MISMATCH: "The value changed after you opened it, so the correction was not applied. Reload and look again.",
+  /* Review clearances (2026-12-10): one decision per contradiction reason, on one exact version. */
+  WORLD_CANDIDATE_REVIEW_OPEN: "This version still has a reason nobody has reviewed. Review each one in turn, then activate. Nothing was activated.",
+  WORLD_CANDIDATE_REVIEW_DEFECT: "This version was held back for a problem with how its files were read or put together. No review decision opens it. Fix the files and compile again. Nothing was activated.",
+  WORLD_CANDIDATE_REVIEW_UNAVAILABLE: "The review decisions for this version could not be read, so nothing was activated. Wait a moment and try again.",
+  CLEARANCE_NOT_REQUIRED: "This version was not held back for review, so there is nothing to accept.",
+  CLEARANCE_REASON_UNKNOWN: "That reason is not one of this version's. Reload and look again.",
+  CLEARANCE_REASON_NOT_CLEARABLE: "That reason is a problem with the files, not a question about what they say, so a review decision cannot clear it.",
+  REVIEW_CLEARANCE_INVALID: "Write what you checked, in 8 to 500 characters, and try again.",
+  REVIEW_CLEARANCE_ROLE_REQUIRED: "Your role in this workspace cannot record review decisions.",
+  REVIEW_CLEARANCE_STORE_NOT_CONFIGURED: "Review decisions cannot be recorded right now. Nothing was changed.",
+  REVIEW_CLEARANCE_WRITE_FAILED: "The review decision could not be recorded. Nothing was changed. Try again in a moment.",
   RATE_LIMITED: "Too many requests at once. Wait a minute and try again.",
   /*
     Journey A1 (JOURNEY-MAP-2026-10-17 D-03, D-13). The checkout, portal and access refusals a
@@ -314,9 +325,10 @@ export function noEntitiesNote(counts: { claims: number; entities: number }): st
 }
 
 /*
-  WO-FIRST-5-MIN-1. A compile that settles needing review cannot be activated: the promote route and
-  the Activate button both require a passed, completed candidate (collection-download.ts
-  `validatePromotableCollectionArtifact`). The notice used to name the collection id and say
+  WO-FIRST-5-MIN-1. A compile that settles needing review is not active, and for a reason that is a defect of the
+  package it cannot be: the promote route and the Activate button both ask `evaluateActivationGate`
+  (lib/review-clearance.ts), which opens a `review_required` candidate only for contradiction-family reasons that a
+  person has each decided (owner decision 2026-12-10, docs/adr/0011). The notice used to name the collection id and say
   "Download and inspect it", and the Activate button sat disabled with no word about why -- the
   home screen's "Review & activate" led to a control that could never open. No line here advises
   splitting the sources (see the review-reason copy above): separate compiles are never compared.
@@ -330,8 +342,13 @@ export function reviewPackageNotice(reasons: number): string {
   return "This compile finished and needs review, so nothing is active. Open Review to see why.";
 }
 
+/*
+  Owner decision 2026-12-10 (docs/adr/0011-world-above-one-part.md, Amendment 2026-12-10): a version held back for a
+  problem with its files still cannot be activated from the workspace, and one held back only for contradictions can
+  be, once a person has reviewed and accepted each of them. This line is shown for either, so it says both.
+*/
 export const REVIEW_REQUIRED_ACTIVATION_NOTE =
-  "A version that was held back cannot be activated from the workspace. Its reasons are in the review queue above.";
+  "A version held back for a problem with its files cannot be activated from the workspace; one held back only for contradictions can be, once you review and accept each one. Its reasons are in the review queue above.";
 
 export function compiledWorldReadyNotice(counts: {
   documents: number; topics?: number | null; entities: number; claims: number; relations: number;

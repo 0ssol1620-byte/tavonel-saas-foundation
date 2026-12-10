@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { checkActivationRateLimit } from "@/lib/activation-rate-limit";
-import { collectionPackageSizeRefusal, validatePromotableCollectionArtifact } from "@/lib/collection-download";
+import { collectionPackageSizeRefusal } from "@/lib/collection-download";
 import { checkConnectorSourceAccessForViewer } from "@/lib/connector-source-access";
 import { assertEquivalenceGate } from "@/lib/equivalence-gate";
 import { resolveActingWorkspace, revalidateActingWorkspace } from "@/lib/acting-workspace";
@@ -17,6 +17,8 @@ import { getWorkspaceCollectionCandidate, listImmutableWorkspaceObjects } from "
 import { readR2SignerEnv } from "@/lib/r2-synthetic-canary";
 import { ensureRetrievalIndexForActiveWorld } from "@/lib/retrieval-index-status";
 import { checkCandidateCompileReceipt } from "@/lib/promotion-receipt-check";
+import { reviewReasonCode } from "@/lib/review-clearance";
+import { gateStoredCandidate } from "@/lib/review-clearance-store";
 import { promoteFoundationCandidate } from "@/lib/world-store";
 import { buildWorldReadModel } from "@/lib/world-read-model";
 
@@ -169,7 +171,26 @@ export async function POST(
       { status: loaded.code === "NOT_FOUND" ? 404 : 503, headers: NO_STORE }
     );
   }
-  const artifact = validatePromotableCollectionArtifact(loaded.json, id);
+  /*
+    The server's own verdict: the stored artifact and the stored review decisions read together
+    (`lib/review-clearance.ts` is the whole rule; the workspace page asks the same function). A clean
+    candidate opens as before. A `review_required` one opens only when every one of its reasons is a
+    contradiction-family reason and a person has recorded a decision for each, on this exact digest.
+    Nothing the browser holds is consulted. Refusals are typed and name only this candidate's own reasons.
+  */
+  const gated = await gateStoredCandidate(membership.workspaceId, id, loaded.json);
+  if (!gated.verdict.open && gated.verdict.code !== "WORLD_CANDIDATE_NOT_PROMOTABLE") {
+    const { code, remaining, defects } = gated.verdict;
+    return NextResponse.json(
+      {
+        code,
+        ...(code === "WORLD_CANDIDATE_REVIEW_OPEN" ? { remainingReasonKeys: remaining } : {}),
+        ...(code === "WORLD_CANDIDATE_REVIEW_DEFECT" ? { defectReasonCodes: [...new Set(defects.map(reviewReasonCode))] } : {}),
+      },
+      { status: code === "WORLD_CANDIDATE_REVIEW_UNAVAILABLE" ? 503 : 422, headers: NO_STORE }
+    );
+  }
+  const artifact = gated.verdict.open ? gated.artifact : null;
   const stored = loaded.json as {
     manifestDigest?: unknown;
     sourceDocuments?: Array<{ documentId?: unknown; versionKey?: unknown }>;
@@ -358,7 +379,13 @@ export async function POST(
     recordServerFunnel("source_revision_applied", { status: retrievalIndex.status });
   }
   return NextResponse.json(
-    { code: "WORLD_ACTIVE", world: promoted.result, retrievalIndex },
+    {
+      code: "WORLD_ACTIVE", world: promoted.result, retrievalIndex,
+      // Which reasons were cleared, by whom and when: the activation record the caller keeps. Empty for a clean candidate.
+      reviewClearance: gated.verdict.open
+        ? gated.verdict.cleared.map((item) => ({ reasonKey: item.reasonKey, actorUserId: item.actorUserId, clearedAt: item.clearedAt }))
+        : [],
+    },
     { headers: NO_STORE }
   );
 }

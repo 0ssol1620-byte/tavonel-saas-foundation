@@ -1,4 +1,5 @@
-import { collectionPackageSizeRefusal, validatePromotableCollectionArtifact } from "./collection-download";
+import { collectionPackageSizeRefusal } from "./collection-download";
+import { gateStoredCandidate } from "./review-clearance-store";
 import { collectionSourceDocumentIds } from "./collection-source-access";
 import { checkConnectorSourceAccess } from "./connector-source-access";
 import { collectionCandidateKey } from "./immutable-keys";
@@ -21,7 +22,8 @@ export async function checkRollbackSourceAccess(
   if (!loaded.ok) return {
     ok: false, code: loaded.code, status: loaded.code === "NOT_FOUND" ? 404 : 503,
   };
-  const artifact = validatePromotableCollectionArtifact(loaded.json, collectionId);
+  const gated = await gateStoredCandidate(workspaceKey, collectionId, loaded.json);
+  const artifact = gated.verdict.open ? gated.artifact : null;
   if (!artifact || artifact.manifestDigest !== manifestDigest ||
       artifact.coreExecution.runtime !== "tavonel-python-core-v2") {
     return { ok: false, code: collectionPackageSizeRefusal(loaded.json)?.code ?? "ROLLBACK_TARGET_ARTIFACT_INVALID", status: 422 };

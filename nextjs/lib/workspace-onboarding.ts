@@ -247,9 +247,10 @@ export function deriveWorkspaceState(input: WorkspaceStateInput): WorkspaceState
   }
 
   /*
-    D-01. A result the checks held back cannot be activated from the workspace (the promote route takes
-    only a passed, completed candidate), so it is not offered as something to "review and activate": that
-    led to a screen where the only control was disabled. It is said as what it is, with the one place
+    D-01. A result the checks held back is not offered as something to "review and activate" straight away: that
+    led to a screen where the only control was disabled. It cannot be activated until every reason on it has a
+    decision the gate accepts (lib/review-clearance.ts, owner decision 2026-12-10: contradiction reasons only, one
+    recorded decision each, on this exact version; any other reason is never cleared), so it is sent to Review. It is said as what it is, with the one place
     that explains it and shows what can be done now.
   */
   if (input.candidateNeedsDecision && input.collectionReviewRequired) {

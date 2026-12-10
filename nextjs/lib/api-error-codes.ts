@@ -495,6 +495,17 @@ export const API_ERROR_GROUPS: readonly ApiErrorGroup[] = [
       { code: "WORLD_STORE_WRITE_FAILED", status: 503, meaning: "The World store could not be written.", whatToDo: "Retry." },
       { code: "WORLD_VERSION_BINDING_INVALID", meaning: "A retained version could not be bound to its manifest.", whatToDo: "Report it with the collection id." },
       { code: "WORLD_CANDIDATE_NOT_PROMOTABLE", status: 422, meaning: "The candidate failed the checks activation requires.", whatToDo: "Read the validation report in the candidate; it names what failed." },
+      { code: "WORLD_CANDIDATE_REVIEW_OPEN", status: 422, meaning: "The candidate was held back only for contradiction-family reasons, and at least one has no recorded review decision on this exact version. The body carries `remainingReasonKeys`, this candidate's own.", whatToDo: "Record a decision for each remaining reason with `POST /collections/{id}/review-clearance`, then activate again. A decision applies to one version and is not inherited by a recompile." },
+      { code: "WORLD_CANDIDATE_REVIEW_DEFECT", status: 422, meaning: "The candidate was held back for a reason that is a defect of the package (OCR, integrity, a security blocker, or a code this service does not list as reviewable). No review decision opens it. The body carries `defectReasonCodes`.", whatToDo: "Fix the files and compile again." },
+      { code: "WORLD_CANDIDATE_REVIEW_UNAVAILABLE", status: 503, meaning: "The review decisions for this candidate could not be read, so none was assumed.", whatToDo: "Retry." },
+      { code: "REVIEW_CLEARANCE_INVALID", status: 400, meaning: "The manifest digest, reason key or decision text (8 to 500 characters) is malformed.", whatToDo: "Send the digest and the exact reason key from the candidate, and what you checked." },
+      { code: "REVIEW_CLEARANCE_TOO_LARGE", status: 413, meaning: "The review decision body is larger than 2,048 bytes.", whatToDo: "Shorten it." },
+      { code: "REVIEW_CLEARANCE_ROLE_REQUIRED", status: 403, meaning: "The caller's workspace role cannot record review decisions.", whatToDo: "Ask an owner, admin or member of the workspace." },
+      { code: "CLEARANCE_NOT_REQUIRED", status: 422, meaning: "The candidate was not held back for review, so there is nothing to decide.", whatToDo: "Activate it." },
+      { code: "CLEARANCE_REASON_UNKNOWN", status: 422, meaning: "The reason key is not one of this candidate's own reasons.", whatToDo: "Read the candidate's reasons with `GET /collections/{id}/review-clearance`." },
+      { code: "CLEARANCE_REASON_NOT_CLEARABLE", status: 422, meaning: "The reason is not a contradiction-family reason, so no review decision can clear it.", whatToDo: "Fix the files and compile again." },
+      { code: "REVIEW_CLEARANCE_STORE_NOT_CONFIGURED", status: 503, meaning: "The review decision store is not configured.", whatToDo: "Nothing a caller can send." },
+      { code: "REVIEW_CLEARANCE_WRITE_FAILED", status: 503, meaning: "The review decision could not be stored.", whatToDo: "Retry." },
       { code: "WORLD_CANDIDATE_EVIDENCE_REQUIRED", status: 422, meaning: "The candidate has no readable source-bound evidence, so publication or restoration was refused.", whatToDo: "Recompile from source regions and inspect the evidence before publishing." },
       { code: "ROLLBACK_TARGET_ARTIFACT_INVALID", status: 422, meaning: "The retained rollback artifact does not match its collection, manifest or qualified runtime.", whatToDo: "Choose a valid retained version from World history; report a damaged artifact." },
       { code: "WORLD_CANDIDATE_SOURCE_BINDING_INVALID", status: 422, meaning: "A candidate object cites a source version the store cannot resolve.", whatToDo: "Recompile. A World with an unresolved link is not emitted." },
@@ -780,6 +791,9 @@ export function apiErrorCode(code: string): ApiErrorCode {
  * the catalogue with an invented meaning.
  */
 export const API_RESULT_CODES: readonly string[] = [
+  // Review clearances (2026-12-10): the 2xx answers of POST /collections/{id}/review-clearance.
+  "CLEARANCE_RECORDED",
+  "CLEARANCE_ALREADY_RECORDED",
   "OK",
   "CREATED",
   "QUALIFIED",

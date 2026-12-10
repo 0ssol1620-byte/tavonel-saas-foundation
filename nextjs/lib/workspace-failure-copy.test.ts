@@ -378,8 +378,12 @@ describe("first-run copy", () => {
     expect(note.slice(0, 2400)).toContain("What happens next.");
     expect(note.slice(0, 2400)).toContain('<Link href="/contact">Send us this reference</Link>');
     expect(note.slice(0, 2400)).not.toContain("Contact support");
-    // The controls are hidden on exactly the conditions the Activate button and the promote route refuse a candidate for.
-    expect(workspace).toContain('collectionResult.lifecycle !== "candidate" || collectionResult.validation.status !== "passed" || collectionResult.coreExecution?.status !== "completed"),');
+    // The controls are hidden on exactly the conditions the Activate button and the promote route refuse a candidate for:
+    // one function (lib/review-clearance.ts, "owner decision 2026-12-10"), asked here and in the route, with no inline copy.
+    expect(workspace).toContain("evaluateActivationGate(");
+    expect(workspace).toContain("const activationClosed = Boolean(activationVerdict && !activationVerdict.open);");
+    expect(workspace).not.toContain('collectionResult.validation.status !== "passed" || collectionResult.coreExecution?.status !== "completed"');
+    expect(readFileSync(new URL("../app/api/collections/[id]/promote/route.ts", import.meta.url), "utf8")).toContain("gateStoredCandidate(");
     expect(workspace).toContain("{activationClosed ? (");
   });
 

@@ -59,7 +59,15 @@ async function installSession(page: Page) {
   );
 }
 
-async function mockWorkspace(page: Page, reviewRequired = false, artifactManifest = candidateManifest) {
+/*
+  `reasons`: what a review_required candidate was held back for (default: one contradiction, which a person can clear;
+  pass an OCR or integrity reason for a hold nobody can lift). `modelForReview`: serve the World read model for it, as the
+  real route does for a candidate whose package reads, so the Activate button's own conditions can be exercised.
+*/
+async function mockWorkspace(
+  page: Page, reviewRequired = false, artifactManifest = candidateManifest,
+  options: { reasons?: string[]; modelForReview?: boolean } = {},
+) {
   /*
    * On mount the workspace asks whether a compile run is still open, so a reloaded tab rejoins
    * it rather than starting a second one. Unanswered, that request 401s against the fake session
@@ -82,6 +90,15 @@ async function mockWorkspace(page: Page, reviewRequired = false, artifactManifes
   await page.route("**/api/documents", route =>
     route.fulfill({ json: { documents: [] } })
   );
+  // The review clearances a contradiction-only hold is read against: none recorded, unless a spec routes its own.
+  await page.route(`**/api/collections/${collectionId}/review-clearance?**`, route => {
+    const manifestDigest = new URL(route.request().url()).searchParams.get("manifestDigest") ?? artifactManifest;
+    const reasons = options.reasons ?? ["CONTRADICTION_CANDIDATE:claim-a:claim-b"];
+    return route.fulfill({ json: {
+      code: "OK", collectionId, manifestDigest, securityBlocked: false, activationOpen: false, verdictCode: "WORLD_CANDIDATE_REVIEW_OPEN", remaining: reasons,
+      reasons: reasons.map(reasonKey => ({ reasonKey, reasonCode: reasonKey.split(":")[0], class: "reviewable", cleared: null })),
+    } });
+  });
   await page.route("**/api/v1/reviews**", route =>
     route.fulfill({ json: { code: "OK", decisions: [] } })
   );
@@ -115,7 +132,7 @@ async function mockWorkspace(page: Page, reviewRequired = false, artifactManifes
           manifestDigest: selectedManifest,
           lifecycle: reviewRequired ? "review_required" : "candidate",
           candidatePromotion: false,
-          reviewReasons: reviewRequired ? ["CONTRADICTION_CANDIDATE:claim-a:claim-b"] : [],
+          reviewReasons: reviewRequired ? (options.reasons ?? ["CONTRADICTION_CANDIDATE:claim-a:claim-b"]) : [],
           sourceDocuments: [{ documentId: "doc-a" }, { documentId: "doc-b" }],
           coreExecution: {
             status: reviewRequired ? "review_required" : "completed",
@@ -192,7 +209,7 @@ async function mockWorkspace(page: Page, reviewRequired = false, artifactManifes
   await page.route(`**/api/v1/world/${collectionId}?manifest=**`, async route => {
     expect(route.request().headers().authorization).toMatch(/^Bearer \S+$/);
     const manifest = new URL(route.request().url()).searchParams.get("manifest") ?? artifactManifest;
-    await route.fulfill({ json: { model: reviewRequired ? null : { ...worldModel, world: { ...worldModel.world, manifestDigest: manifest, status: manifest === activeManifest ? "active" : "candidate" } } } });
+    await route.fulfill({ json: { model: reviewRequired && !options.modelForReview ? null : { ...worldModel, world: { ...worldModel.world, manifestDigest: manifest, status: manifest === activeManifest ? "active" : "candidate" } } } });
   });
   await page.route(`**/api/collections/${collectionId}/ask`, route =>
     route.fulfill({
@@ -766,7 +783,7 @@ test("a review-required package is not announced as activatable", async ({ page 
   await installSession(page);
   await mockWorkspace(page, true);
   await page.goto(`/workspace/world?collection=${collectionId}`);
-  await expect(page.getByText("Review-required package loaded. Its required package entries and state were checked. A version that was held back cannot be activated from the workspace. Its reasons are in the review queue above.")).toBeVisible();
+  await expect(page.getByText("Review-required package loaded. Its required package entries and state were checked. A version held back for a problem with its files cannot be activated from the workspace; one held back only for contradictions can be, once you review and accept each one. Its reasons are in the review queue above.")).toBeVisible();
   await expect(page.getByText("Compiled candidate loaded.")).toHaveCount(0);
   await expect(page.locator('[aria-labelledby="world-studio-title"]')).toContainText("A readable compiled model appears here when one is available.");
   await page.screenshot({ path: testInfo.outputPath("review-required-state.png"), fullPage: true });
@@ -1286,6 +1303,10 @@ test("renders governed promotion, retained rollback and region-grounded Ask", as
   });
 });
 
+/*
+  2026-12-10 (ADR-0011 amendment): a hold nobody can lift. An OCR (or integrity) reason is a defect of the package, so the
+  contradiction-only path below does not apply to it: no clearance panel, no controls, and the same note as before.
+*/
 test("keeps review-required packages downloadable and promotion-closed", async ({
   page,
 }, testInfo) => {
@@ -1295,12 +1316,12 @@ test("keeps review-required packages downloadable and promotion-closed", async (
   });
   page.on("pageerror", error => browserErrors.push(error.message));
   await installSession(page);
-  await mockWorkspace(page, true);
+  await mockWorkspace(page, true, candidateManifest, { reasons: ["OCR_TIMEOUT_OR_NETWORK:doc-a"] });
   await page.goto(`/workspace?collection=${collectionId}`);
 
   await expect(page.getByText("Review required", { exact: true })).toBeVisible();
   await expect(page.getByText("1 review reason needs a decision.")).toBeVisible();
-  await expect(page.locator("body")).not.toContainText("CONTRADICTION_CANDIDATE:claim-a:claim-b");
+  await expect(page.locator("body")).not.toContainText("OCR_TIMEOUT_OR_NETWORK:doc-a");
   await expect(page.getByRole("button", { name: "Download signed knowledge package" })).toBeEnabled();
   // The signed download sits with the collection result on Home; the review record now has a
   // dedicated Review surface. Crossing those surfaces proves that review-required packages stay
@@ -1315,12 +1336,92 @@ test("keeps review-required packages downloadable and promotion-closed", async (
   await expect(hold).toContainText("What you can do now.");
   await expect(hold).toContainText("cannot be activated from the workspace");
   await expect(hold.getByRole("link", { name: "Send us this reference" })).toBeVisible();
+  await expect(page.getByTestId("review-clearance")).toHaveCount(0);
 
   expect(browserErrors).toEqual([]);
   await testInfo.attach("review-required-gate", {
     body: await page.screenshot({ fullPage: true }),
     contentType: "image/png",
   });
+});
+
+/*
+  2026-12-10 (ADR-0011 amendment). A candidate held back only for contradictions is not a dead end: a person reviews each
+  reason, in their own words, one at a time, and only when every reason has its decision does Activate appear. The
+  server decides again on promote; this drives the screen the decision is made on.
+*/
+test("a contradiction-only hold is cleared one reason at a time, then activated", async ({ page }, testInfo) => {
+  const browserErrors: string[] = [];
+  page.on("console", message => { if (message.type() === "error") browserErrors.push(message.text()); });
+  page.on("pageerror", error => browserErrors.push(error.message));
+  const first = "CONTRADICTION_CANDIDATE:claim-a:claim-b";
+  const second = "CONTRADICTION_GROUP_TOO_LARGE:contradiction_group_91a2:claims=216:pairs=23220";
+  const reasons = [first, second];
+  await installSession(page);
+  await mockWorkspace(page, true, candidateManifest, { reasons, modelForReview: true });
+
+  // The review-clearance route's state, as the server would hold it for this exact digest.
+  const decided = new Map<string, { note: string; clearedAt: string }>();
+  const view = () => ({
+    code: "OK", collectionId, manifestDigest: candidateManifest, securityBlocked: false, activationOpen: decided.size === reasons.length,
+    verdictCode: decided.size === reasons.length ? "OPEN" : "WORLD_CANDIDATE_REVIEW_OPEN",
+    remaining: reasons.filter(reason => !decided.has(reason)),
+    reasons: reasons.map(reasonKey => ({
+      reasonKey, reasonCode: reasonKey.split(":")[0], class: "reviewable",
+      cleared: decided.has(reasonKey) ? { note: decided.get(reasonKey)!.note, actorUserId: "44444444-4444-4444-4444-444444444444", clearedAt: decided.get(reasonKey)!.clearedAt } : null,
+    })),
+  });
+  await page.route(`**/api/collections/${collectionId}/review-clearance?**`, route => route.fulfill({ json: view() }));
+  const posted: Array<Record<string, unknown>> = [];
+  await page.route(`**/api/collections/${collectionId}/review-clearance`, async route => {
+    const body = route.request().postDataJSON() as { reasonKey: string; note: string };
+    posted.push(body);
+    decided.set(body.reasonKey, { note: body.note, clearedAt: "2026-12-10T02:00:00.000Z" });
+    await route.fulfill({ status: 201, json: { code: "CLEARANCE_RECORDED", ...view() } });
+  });
+  await page.route(`**/api/collections/${collectionId}/promote`, route =>
+    route.fulfill({ json: { code: "WORLD_ACTIVE", world: {}, retrievalIndex: {}, reviewClearance: [] } }));
+
+  await page.goto(`/workspace/review?collection=${collectionId}`);
+  const panel = page.getByTestId("review-clearance");
+  await expect(panel).toBeVisible();
+  const split = page.getByTestId("review-activation-split");
+  await expect(split).toContainText("On hold until each contradiction below has its own review decision.");
+  await expect(split).toContainText("Not available until every reason below is reviewed.");
+  await expect(page.getByTestId("review-clearance-summary")).toContainText("2 of 2 reasons still need your review");
+  // Nothing activates while a reason is undecided, and the defect note is not shown: this hold can be lifted.
+  await expect(page.getByRole("button", { name: "Activate reviewed candidate" })).toHaveCount(0);
+  await expect(page.getByLabel("Human review record")).toHaveCount(0);
+  await expect(page.getByTestId("review-required-activation-note")).toHaveCount(0);
+  await expect(page.getByTestId("review-clearance-hold-note")).toBeVisible();
+
+  // A decision needs its own words: the button stays disabled below 8 characters.
+  const decide = panel.getByRole("button", { name: "Review and accept this reason" }).first();
+  await panel.getByRole("textbox").first().fill("short");
+  await expect(decide).toBeDisabled();
+  await panel.getByRole("textbox").first().fill("Compared both pages; the table repeats the sentence.");
+  await decide.click();
+  await expect(page.getByTestId("review-clearance-summary")).toContainText("1 of 2 reasons still need your review");
+  expect(posted).toEqual([{ manifestDigest: candidateManifest, reasonKey: first, note: "Compared both pages; the table repeats the sentence." }]);
+  await expect(page.getByTestId("review-clearance-record")).toContainText("Compared both pages; the table repeats the sentence.");
+  // One decision does not open a second reason.
+  await expect(page.getByRole("button", { name: "Activate reviewed candidate" })).toHaveCount(0);
+
+  await panel.getByRole("textbox").first().fill("The group is a repeated table; accepted.");
+  await panel.getByRole("button", { name: "Review and accept this reason" }).click();
+  await expect(page.getByTestId("review-clearance-summary")).toContainText("Every contradiction on this version has been reviewed.");
+  expect(posted.map(item => item.reasonKey)).toEqual(reasons);
+  await expect(page.getByTestId("review-clearance-record")).toHaveCount(2);
+  await expect(page.getByTestId("review-clearance-hold-note")).toHaveCount(0);
+
+  // Only now is Activate offered, and it is still a separate approval with its own record.
+  await expect(page.getByLabel("Human review record")).toBeVisible();
+  const response = await activateCandidateThroughUi(page, {
+    collectionId, manifestDigest: candidateManifest, expectedCurrentManifest: activeManifest, expectedCurrentRevision: 2,
+  }, "Reviewed both contradictions against their pages.");
+  expect(response.status()).toBe(200);
+  expect(browserErrors).toEqual([]);
+  await testInfo.attach("contradiction-clearance", { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
 });
 
 test("surfaces immutable OCR operator-review receipts without offering an automatic retry", async ({
