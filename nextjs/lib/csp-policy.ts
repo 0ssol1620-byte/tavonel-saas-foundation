@@ -34,6 +34,10 @@
                                                  only after an explicit visitor choice
     https://www.clarity.ms/tag/                  created by the same effect, on the same choice
                                                  (Microsoft Clarity, advertising storage denied)
+    https://scripts.clarity.ms/                  the loader that tag inserts, and a host of its
+                                                 own: absent from script-src until 2026-12-11,
+                                                 so `script-src-elem` blocked it and nothing
+                                                 was collected
 
   Both survive a nonce policy without being nonced, because `'strict-dynamic'` extends trust to
   scripts that a trusted script inserts with `document.createElement("script")` -- which is
@@ -184,7 +188,7 @@ export function cspNonceEnforcedPath(pathname: string): boolean {
  * `security-headers.test.ts` asserts the two stay equal.
  */
 export function cspNonceScriptSrc(nonce: string): string {
-  return `script-src 'nonce-${nonce}' 'strict-dynamic' https://cdn.paddle.com https://*.paddle.com https://www.googletagmanager.com https://www.clarity.ms`;
+  return `script-src 'nonce-${nonce}' 'strict-dynamic' https://cdn.paddle.com https://*.paddle.com https://www.googletagmanager.com https://www.clarity.ms https://scripts.clarity.ms`;
 }
 
 /**
@@ -213,7 +217,7 @@ export function cspEnforcedWithNonce(nonce: string): { ok: true; policy: string 
       "style-src 'self' 'unsafe-inline'",
       "style-src-elem 'self'",
       "style-src-attr 'unsafe-inline'",
-      "img-src 'self' data: blob:",
+      "img-src 'self' data: blob: https://c.clarity.ms",
       "font-src 'self' data:",
       "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.paddle.com https://*.r2.cloudflarestorage.com https://www.google-analytics.com https://region1.google-analytics.com https://*.clarity.ms",
       // Paddle's checkout overlay is an iframe; R2 is the evidence viewer's source.
