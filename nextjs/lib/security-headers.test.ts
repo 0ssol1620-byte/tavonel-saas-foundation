@@ -46,9 +46,9 @@ describe("production security headers", () => {
     const enforced = catchAll.headers.find((header) => header.key === "Content-Security-Policy")!;
     const policy =
       "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; " +
-      "form-action 'self'; script-src 'self' 'unsafe-inline' https://cdn.paddle.com https://*.paddle.com https://www.googletagmanager.com https://www.clarity.ms; " +
+      "form-action 'self'; script-src 'self' 'unsafe-inline' https://cdn.paddle.com https://*.paddle.com https://www.googletagmanager.com https://www.clarity.ms https://scripts.clarity.ms; " +
       "style-src 'self' 'unsafe-inline'; style-src-elem 'self'; style-src-attr 'unsafe-inline'; " +
-      "img-src 'self' data: blob:; font-src 'self' data:; " +
+      "img-src 'self' data: blob: https://c.clarity.ms; font-src 'self' data:; " +
       "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.paddle.com https://*.r2.cloudflarestorage.com https://www.google-analytics.com https://region1.google-analytics.com https://*.clarity.ms; " +
       "frame-src 'self' https://*.paddle.com https://*.r2.cloudflarestorage.com; " +
       "worker-src 'self' blob:; manifest-src 'self'";
@@ -107,6 +107,10 @@ describe("production security headers", () => {
       expect(scriptSrc).toContain("https://*.paddle.com");
       expect(scriptSrc).toContain("https://www.googletagmanager.com");
       expect(scriptSrc).toContain("https://www.clarity.ms");
+      // The tag is served from www.clarity.ms and the loader it inserts from scripts.clarity.ms.
+      // Only the first host was allowed until 2026-12-11, so the loader was CSP-blocked and nothing
+      // was collected; both stay pinned here so neither can be dropped by accident.
+      expect(scriptSrc).toContain("https://scripts.clarity.ms");
       expect(scriptSrc).not.toContain("'unsafe-inline'");
 
       const all = directives(policy());
