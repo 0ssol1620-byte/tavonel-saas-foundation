@@ -32,6 +32,8 @@
     https://cdn.paddle.com/paddle/v2/paddle.js   created by lib/paddle-browser.ts
     https://www.googletagmanager.com/gtag/js     created by components/marketing-consent.tsx,
                                                  only after an explicit visitor choice
+    https://www.clarity.ms/tag/                  created by the same effect, on the same choice
+                                                 (Microsoft Clarity, advertising storage denied)
 
   Both survive a nonce policy without being nonced, because `'strict-dynamic'` extends trust to
   scripts that a trusted script inserts with `document.createElement("script")` -- which is
@@ -182,7 +184,7 @@ export function cspNonceEnforcedPath(pathname: string): boolean {
  * `security-headers.test.ts` asserts the two stay equal.
  */
 export function cspNonceScriptSrc(nonce: string): string {
-  return `script-src 'nonce-${nonce}' 'strict-dynamic' https://cdn.paddle.com https://*.paddle.com https://www.googletagmanager.com`;
+  return `script-src 'nonce-${nonce}' 'strict-dynamic' https://cdn.paddle.com https://*.paddle.com https://www.googletagmanager.com https://www.clarity.ms`;
 }
 
 /**
@@ -213,7 +215,7 @@ export function cspEnforcedWithNonce(nonce: string): { ok: true; policy: string 
       "style-src-attr 'unsafe-inline'",
       "img-src 'self' data: blob:",
       "font-src 'self' data:",
-      "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.paddle.com https://*.r2.cloudflarestorage.com https://www.google-analytics.com https://region1.google-analytics.com",
+      "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.paddle.com https://*.r2.cloudflarestorage.com https://www.google-analytics.com https://region1.google-analytics.com https://*.clarity.ms",
       // Paddle's checkout overlay is an iframe; R2 is the evidence viewer's source.
       "frame-src 'self' https://*.paddle.com https://*.r2.cloudflarestorage.com",
       "worker-src 'self' blob:",

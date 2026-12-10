@@ -22,7 +22,7 @@ const contentSecurityPolicy = [
   "object-src 'none'",
   "frame-ancestors 'none'",
   "form-action 'self'",
-  "script-src 'self' 'unsafe-inline' https://cdn.paddle.com https://*.paddle.com https://www.googletagmanager.com",
+  "script-src 'self' 'unsafe-inline' https://cdn.paddle.com https://*.paddle.com https://www.googletagmanager.com https://www.clarity.ms",
   /*
     §41 P-08. `'unsafe-inline'` on styles was covering two very different things, and only one of
     them is used.
@@ -44,14 +44,15 @@ const contentSecurityPolicy = [
 
     `be17e00` added gtag.js to script-src after this was written. It is loaded as a
     `<script src>` by `components/marketing-consent.tsx` and injects no `<style>` element, so it
-    does not change the measurement above.
+    does not change the measurement above. The same is true of the Microsoft Clarity tag added on
+    2026-12-10: one `<script src>` inserted after an explicit choice, no `<style>` element.
   */
   "style-src 'self' 'unsafe-inline'",
   "style-src-elem 'self'",
   "style-src-attr 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self' data:",
-  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.paddle.com https://*.r2.cloudflarestorage.com https://www.google-analytics.com https://region1.google-analytics.com",
+  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.paddle.com https://*.r2.cloudflarestorage.com https://www.google-analytics.com https://region1.google-analytics.com https://*.clarity.ms",
   "frame-src 'self' https://*.paddle.com https://*.r2.cloudflarestorage.com",
   "worker-src 'self' blob:",
   "manifest-src 'self'",

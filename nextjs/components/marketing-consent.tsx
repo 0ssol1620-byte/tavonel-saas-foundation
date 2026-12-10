@@ -3,6 +3,7 @@
 import { Suspense, lazy, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import {
+  CLARITY_PROJECT_ID,
   CONSENT_ANCHOR_ATTRIBUTE,
   CONSENT_EDIT_EVENT,
   CONSENT_KEY,
@@ -66,6 +67,7 @@ export function MarketingConsentLink() {
 type AnalyticsWindow = Window & {
   dataLayer?: unknown[];
   gtag?: (...args: unknown[]) => void;
+  clarity?: ((...args: unknown[]) => void) & { q?: unknown[] };
   "ga-disable-G-XQ6Z2RJME7"?: boolean;
 };
 /**
@@ -106,9 +108,45 @@ export function homeSheetClear(boxes: readonly { top: number; bottom: number }[]
 
 const denied = { analytics_storage: "denied", ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied" };
 
+/*
+  The first-party cookies the two vendors write on this site, and the only ones a withdrawal
+  clears. `_ga`/`_ga_<property>` are Google Analytics; `_clck`/`_clsk` are Microsoft Clarity's
+  visitor id and session id (1 year and 1 day). Clarity's advertising storage is denied below, so
+  that is the whole of what it writes here -- no `MUID`, no advertising cookie.
+*/
+const ANALYTICS_COOKIES = new Set(["_ga", `_ga_${GA_ID.slice(2)}`, "_clck", "_clsk"]);
+
 function disableAnalytics() {
   const win = window as AnalyticsWindow;
   win[`ga-disable-${GA_ID}`] = true;
+}
+
+/*
+  Microsoft Clarity, on the same choice and in the same effect as GA4.
+
+  The queue stub is Clarity's own pattern: the tag script reads `clarity.q` when it arrives, so a
+  call made before it loads is replayed rather than lost. `consentv2` is the current API (the
+  version-1 `consent` call is being deprecated) and advertising storage is denied, which is the
+  setting that keeps `MUID` and the rest of Microsoft's advertising cookies off a public page.
+
+  Nothing here decides whether it may load: the caller is already inside the effect that runs only
+  for a stored yes on a listed path of tavonel.com.
+*/
+function loadClarity() {
+  if (document.getElementById("tavonel-clarity-tag")) return;
+  const win = window as AnalyticsWindow;
+  let clarity = win.clarity;
+  if (!clarity) {
+    const queued: unknown[] = [];
+    clarity = Object.assign(function (...args: unknown[]) { queued.push(args); }, { q: queued });
+    win.clarity = clarity;
+  }
+  const script = document.createElement("script");
+  script.id = "tavonel-clarity-tag";
+  script.async = true;
+  script.src = `https://www.clarity.ms/tag/${CLARITY_PROJECT_ID}`;
+  document.head.appendChild(script);
+  clarity("consentv2", { ad_Storage: "denied", analytics_Storage: "granted" });
 }
 
 /*
@@ -238,6 +276,9 @@ export default function MarketingConsent() {
       script.src = `https://www.googletagmanager.com/gtag/js?id=${GA_ID}`;
       document.head.appendChild(script);
     }
+    // Same consent, same page set, same effect. Clarity replays how a public page was used (clicks,
+    // scrolling, pointer movement); it is never loaded in the workspace, and it starts only here.
+    loadClarity();
     // UX08: what reaches the vendor is decided by `marketingEventPayload` -- an allowlisted name and
     // the current page's canonical location, never a field of the incoming detail.
     const record = (event: Event) => {
@@ -251,10 +292,10 @@ export default function MarketingConsent() {
   function choose(allowed: boolean) {
     if (!allowed) {
       disableAnalytics();
-      // Clear only this property's analytics cookies, never authentication or other cookies.
+      // Clear only this site's analytics cookies, never authentication or other cookies.
       for (const cookie of document.cookie.split(";")) {
         const name = cookie.split("=")[0].trim();
-        if (name !== "_ga" && name !== `_ga_${GA_ID.slice(2)}`) continue;
+        if (!ANALYTICS_COOKIES.has(name)) continue;
         for (const domain of ["", `; domain=${window.location.hostname}`, "; domain=.tavonel.com"]) {
           document.cookie = `${name}=; max-age=0; path=/${domain}; SameSite=Lax; Secure`;
         }
@@ -263,7 +304,8 @@ export default function MarketingConsent() {
     try { window.localStorage.setItem(CONSENT_KEY, JSON.stringify({ allowed, expires: Date.now() + 180 * 24 * 60 * 60 * 1000 })); } catch { /* this page choice still works */ }
     setConsent(allowed);
     setEditing(false);
-    // On withdrawal unload the Google runtime too. The Vercel collector needs no reload: it unmounts
+    // On withdrawal reload: the reload is what unloads the Google runtime, and it takes the
+    // Clarity tag and its session with it. The Vercel collector needs no reload: it unmounts
     // here, it sends a page view only when its component asks, and its `beforeSend` reads the
     // stored refusal before every send (GX-03, components/vercel-collector.tsx).
     if (!allowed && document.getElementById("tavonel-google-tag")) window.location.reload();

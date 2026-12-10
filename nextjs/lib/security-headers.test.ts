@@ -46,10 +46,10 @@ describe("production security headers", () => {
     const enforced = catchAll.headers.find((header) => header.key === "Content-Security-Policy")!;
     const policy =
       "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; " +
-      "form-action 'self'; script-src 'self' 'unsafe-inline' https://cdn.paddle.com https://*.paddle.com https://www.googletagmanager.com; " +
+      "form-action 'self'; script-src 'self' 'unsafe-inline' https://cdn.paddle.com https://*.paddle.com https://www.googletagmanager.com https://www.clarity.ms; " +
       "style-src 'self' 'unsafe-inline'; style-src-elem 'self'; style-src-attr 'unsafe-inline'; " +
       "img-src 'self' data: blob:; font-src 'self' data:; " +
-      "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.paddle.com https://*.r2.cloudflarestorage.com https://www.google-analytics.com https://region1.google-analytics.com; " +
+      "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.paddle.com https://*.r2.cloudflarestorage.com https://www.google-analytics.com https://region1.google-analytics.com https://*.clarity.ms; " +
       "frame-src 'self' https://*.paddle.com https://*.r2.cloudflarestorage.com; " +
       "worker-src 'self' blob:; manifest-src 'self'";
     // The one directive the config itself makes conditional, and the Playwright web server
@@ -106,6 +106,7 @@ describe("production security headers", () => {
       expect(scriptSrc).toContain("https://cdn.paddle.com");
       expect(scriptSrc).toContain("https://*.paddle.com");
       expect(scriptSrc).toContain("https://www.googletagmanager.com");
+      expect(scriptSrc).toContain("https://www.clarity.ms");
       expect(scriptSrc).not.toContain("'unsafe-inline'");
 
       const all = directives(policy());
@@ -115,6 +116,8 @@ describe("production security headers", () => {
       // GA4 only loads after consent, and only reaches its own collectors.
       expect(all.get("connect-src")).toContain("https://www.google-analytics.com");
       expect(all.get("connect-src")).toContain("https://region1.google-analytics.com");
+      // Clarity, on the same choice, posts its own beacons.
+      expect(all.get("connect-src")).toContain("https://*.clarity.ms");
     });
 
     it("enforces exactly the script-src that Report-Only has been measuring", async () => {
