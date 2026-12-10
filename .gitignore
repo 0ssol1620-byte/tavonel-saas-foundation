@@ -136,3 +136,8 @@ client/public/__manus__/version.json
 # Supabase CLI scratch. `supabase/migrations` and `supabase/tests` are the project; the local
 # stack config and its cache are written by the CLI (see .github/workflows/db-rehearsal.yml).
 supabase/.temp/
+
+# Private keys - never commit. The MCP Registry domain-auth private
+# key lives outside the repo; this is the backstop if a copy is dropped in.
+*.pem
+*.key

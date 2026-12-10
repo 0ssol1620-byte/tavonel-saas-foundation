@@ -8495,6 +8495,20 @@ test('affected large-source-intake-copy owner: 4 exact paths select 4 direct sui
     assert.deepEqual([unknown.failures, unknown.unmappedPaths], [[`unmapped changed endpoint: ${adjacent}`], [adjacent]], adjacent);
   }
 });
+test('affected mcp-registry-auth owner: 5 exact paths select the registry suite and no browser suite; neighbours stay unmapped', () => {
+  const paths = ['nextjs/lib/mcp-registry-auth.test.ts', 'nextjs/public/.well-known/mcp-registry-auth', 'nextjs/scripts/mcp-registry/generate-mcp-registry-auth.mjs', 'nextjs/scripts/mcp-registry/validate-mcp-registry-auth.mjs', 'server.json'];
+  const suites = ['lib/mcp-registry-auth.test.ts'];
+  for (const path of paths) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(o => o.match.test(path)).map(o => o.group), ['mcp-registry-auth'], path);
+    const map = affectedMap([affectedRecord('M', [path])]);
+    assert.deepEqual([map.failures, map.groups, map.unmappedPaths, map.unitFiles, map.browserFiles, map.databaseTests], [[], ['mcp-registry-auth'], [], suites, [], []], path);
+    assert.deepEqual([map.nativeEvidence.disposition, map.nativeEvidence.invalidatingPaths], ['fresh-seven-case-native-run-required', [path]], path);
+  }
+  for (const adjacent of ['nextjs/lib/mcp-registry-auth.ts', 'nextjs/public/.well-known/mcp-registry', 'nextjs/scripts/mcp-registry/generate-mcp-registry-auth.ts', 'server.json.bak']) {
+    const unknown = affectedMap([affectedRecord('A', [adjacent], '000000')]);
+    assert.deepEqual([unknown.failures, unknown.unmappedPaths], [[`unmapped changed endpoint: ${adjacent}`], [adjacent]], adjacent);
+  }
+});
 // processing-ga-20261109 (ADR 0008): one finite owner, restated independently of the exported constants.
 import { PROCESSING_GA_AFFECTED_PATHS, PROCESSING_GA_AFFECTED_UNIT_FILES } from './repair-scope.mjs';
 test('affected processing-ga-20261109 owner: 1 exact path selects 2 direct suites and no browser suite; neighbours stay unmapped', () => {

@@ -4231,6 +4231,12 @@ export const AFFECTED_GROUPS = Object.freeze([
   // large-source-intake-copy (ADR-0006): the 4 exact paths above select 4 direct suites and no browser suite.
   affectedGroup('large-source-intake-copy', new RegExp(`^(?:${exactPathAlternation(LARGE_SOURCE_INTAKE_COPY_AFFECTED_PATHS)})$`),
     { unitFiles: LARGE_SOURCE_INTAKE_COPY_AFFECTED_UNIT_FILES }),
+  // MCP Registry domain auth (2026-12-10, PR #318): the HTTP proof file, the
+  // generator/validator scripts, the registry entry and the suite that holds
+  // them. A new public endpoint, so never nativeReuse.
+  affectedGroup('mcp-registry-auth',
+    /^(?:nextjs\/(?:lib\/mcp-registry-auth\.test\.ts|public\/\.well-known\/mcp-registry-auth|scripts\/mcp-registry\/(?:generate|validate)-mcp-registry-auth\.mjs)|server\.json)$/,
+    { unitFiles: ['lib/mcp-registry-auth.test.ts'] }),
   ...Object.entries({ ...V34_PROGRAM_AFFECTED_OWNERS, ...V34_PROGRAM_PENDING_OWNERS }).map(([group, { paths, boundPaths = [], unitFiles, browserFiles, externalChecks }]) =>
     affectedGroup(group, new RegExp(`^nextjs/(?:${exactPathAlternation([...paths, ...boundPaths])})$`), { unitFiles, browserFiles, externalChecks, requireExecutedCheck: true })),
 ]);const regularModes = ['100644', '100755'];
