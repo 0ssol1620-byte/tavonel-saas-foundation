@@ -21,9 +21,44 @@
   border-radius: var(--v34-radius-panel);
 }
 
-.video:focus-visible {
-  outline: 3px solid var(--v34-focus);
-  outline-offset: 4px;
+/* The player and its one control. The green band declares no --v34-fg-focus pair, so the ring names a
+   colour that is legible on that ground rather than inheriting an unset variable (an invalid var()
+   would leave the focus ring off entirely). */
+.player {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+
+.play {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 20px;
+  border: 1px solid var(--v34-rule-dark, #46575c);
+  border-radius: 999px;
+  background: var(--v34-forest, #202a30);
+  color: var(--v34-on-dark, #e5e9e8);
+  font: inherit;
+  font-size: var(--v34-small);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+}
+
+.play:hover {
+  background: var(--v34-forest-hover, #2a363d);
+}
+
+.play:focus-visible {
+  outline: 3px solid var(--v34-ink, #090d14);
+  outline-offset: 3px;
+}
+
+.playMark {
+  font-size: 0.78em;
+  letter-spacing: 0.06em;
 }
 
 .caption {
@@ -101,6 +136,6 @@
 }
 
 .link:focus-visible {
-  outline: 3px solid var(--v34-fg-focus);
+  outline: 3px solid var(--v34-fg-focus, var(--v34-ink, #090d14));
   outline-offset: 4px;
 }

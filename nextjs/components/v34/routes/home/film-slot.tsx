@@ -5,6 +5,7 @@ import { Section } from "@/components/v34/ui/section";
 import {
   FILM_COPY, QUIET_PROOF, quietProofDuration, quietProofFile, quietProofHas, quietProofState,
 } from "@/lib/v34/film-quiet-proof";
+import { FilmPlayer } from "./film-player";
 import s from "./film-slot.module.css";
 
 /**
@@ -25,19 +26,15 @@ export function FilmSlot() {
       <figure className={s.film} data-film-state={state}>
         {state === "player" ? (
           <>
-            <video
-              className={s.video}
-              controls
-              preload="none"
-              playsInline
+            <FilmPlayer
+              src={quietProofFile(QUIET_PROOF.mp4)}
               poster={poster ? quietProofFile(QUIET_PROOF.poster) : undefined}
+              captions={captions ? quietProofFile(QUIET_PROOF.captions) : undefined}
               width={QUIET_PROOF.width}
               height={QUIET_PROOF.height}
-              aria-labelledby={captionId}
-            >
-              <source src={quietProofFile(QUIET_PROOF.mp4)} type="video/mp4" />
-              {captions ? <track kind="captions" srcLang="en" label="English" src={quietProofFile(QUIET_PROOF.captions)} default /> : null}
-            </video>
+              captionId={captionId}
+              label={FILM_COPY.label}
+            />
             <figcaption id={captionId} className={s.caption}>
               {FILM_COPY.label}, {quietProofDuration()}
             </figcaption>

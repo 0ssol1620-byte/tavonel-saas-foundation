@@ -46,3 +46,12 @@ The film in `nextjs/public/media/quiet-proof-16x9.mp4` is 72.000 s, 1920x1080, 2
 24 fps / yuv420p, asserts each segment's frame count, concatenates, and muxes the narration. The screen
 captures were taken with Chrome's DevTools protocol at a 1920x1080 viewport, one screenshot per frame at a
 fixed scroll position, then encoded at 24 fps; the motion cuts are rendered frame by frame with PIL.
+
+## The player's one control
+
+The film slot first shipped a native `<video controls>` that nothing ever exercised, because the file did
+not exist. With the file in place the V34 keyboard walk found what the native chrome does: play, timeline,
+mute and fullscreen are four focus stops that resolve to the same host element, which the walk reports as a
+keyboard trap, and the host carries no focus ring the page can style. The slot now renders the picture
+inert and one real `Play the film` button (labelled, 44px, its own ring) that starts and pauses it; the
+element still has `preload="none"`, no autoplay, no loop, no mute, and the English captions track.
