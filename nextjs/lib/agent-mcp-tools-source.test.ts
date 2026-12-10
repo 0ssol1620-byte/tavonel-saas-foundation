@@ -415,7 +415,12 @@ describe("rate limit and audit", () => {
       ["request_cleanup_source", "ok", null], ["request_cleanup_source", "not_found", "NOT_FOUND"], ["request_cleanup_source", "invalid_request", "INPUT_INVALID"],
     ]);
     const text = JSON.stringify(inputs);
-    for (const secret of [D_SANITIZED, D_ABSENT, "bad", PERSON, GRANT, TOKEN]) expect(text, secret).not.toContain(secret);
+    /*
+      A leaked id appears as a JSON string value, so "bad" is checked quoted. Bare, a random
+      requestId or document id that happens to contain those three hex characters fails the
+      assertion for a record that carries no id at all -- the flake this test hit on 2026-12-10.
+    */
+    for (const secret of [D_SANITIZED, D_ABSENT, `"bad"`, PERSON, GRANT, TOKEN]) expect(text, secret).not.toContain(secret);
   });
 });
 
