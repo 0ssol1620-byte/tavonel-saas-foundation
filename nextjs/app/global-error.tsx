@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect } from "react";
+
 /**
  * The last resort.
  *
@@ -7,6 +9,11 @@
  * fonts or any component the layout brings -- it has to render correctly with nothing loaded.
  * Everything here is therefore inline and self-contained, and the palette is written out rather
  * than read from tokens that may never have arrived.
+ *
+ * Reporting: when SENTRY_DSN is set, the error is handed to Sentry. The SDK is imported lazily
+ * behind that gate, so it is not in the page's initial bundle and an unconfigured deployment sends
+ * nothing. SENTRY_DSN is a server variable, so in the browser the gate is closed and this is
+ * inert; server-side failures are reported by `onRequestError` in instrumentation.ts.
  */
 
 export default function GlobalError({
@@ -16,6 +23,9 @@ export default function GlobalError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  useEffect(() => {
+    if (process.env.SENTRY_DSN) void import("@sentry/nextjs").then((Sentry) => Sentry.captureException(error));
+  }, [error]);
   return (
     <html lang="en">
       <body style={{ margin: 0, background: "#08090A", color: "#9AA3A8" }}>

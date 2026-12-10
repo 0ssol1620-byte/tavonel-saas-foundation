@@ -39,6 +39,7 @@
     "router:shadow:report": "node --experimental-transform-types --import ./scripts/router/register-ts-loader.mjs scripts/router/shadow-report.mjs"
   },
   "dependencies": {
+    "@sentry/nextjs": "^11.25.0",
     "@supabase/supabase-js": "^2.112.4",
     "@vercel/analytics": "^2.0.1",
     "@vercel/functions": "3.9.7",

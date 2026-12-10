@@ -3,7 +3,7 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { typedCounts, withoutNonPlanWords } from "./route-test-support";
 import { BILLING_OFFERS } from "@/lib/billing-catalog";
 import { COMPANY_REGISTRY_LINKS, RETAINED } from "@/components/v34/routes/company/company-content";
@@ -111,6 +111,43 @@ describe("no typed figure, price, plan or invented fact", () => {
 
   it("prints no undefined or NaN", () => {
     expect(html).not.toMatch(/undefined|NaN/);
+  });
+});
+
+describe("hosting disclosure", () => {
+  const LEGAL_ENV = {
+    TAVONEL_LEGAL_BUSINESS_NAME: "Example Operator",
+    TAVONEL_LEGAL_REPRESENTATIVE: "Example Representative",
+    TAVONEL_LEGAL_BUSINESS_NUMBER: "123-45-67890",
+    TAVONEL_LEGAL_ADDRESS: "Example Address",
+    TAVONEL_LEGAL_PHONE: "+82 2 0000 0000",
+    TAVONEL_LEGAL_EMAIL: "operator@example.com",
+  };
+  const render = (env: Record<string, string | undefined>) => {
+    for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value);
+    try {
+      return plain(renderToStaticMarkup(createElement(CompanyBody)));
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  };
+
+  it("names the hosting provider and region even when the operator record is absent", () => {
+    const text = render(Object.fromEntries(Object.keys(LEGAL_ENV).map((key) => [key, ""])));
+    expect(text).toContain("Hosting provider");
+    expect(text).toContain("Vercel Inc., Seoul region (icn1)");
+    expect(text).not.toContain("Business registration");
+  });
+
+  it("shows the hosting row beside the operator facts when the record is set", () => {
+    const text = render(LEGAL_ENV);
+    expect(text).toContain("Example Operator");
+    expect(text).toContain("Business registration");
+    expect(text).toContain("Hosting provider");
+  });
+
+  it("invents no mail-order registration number", () => {
+    expect(plain(html)).not.toMatch(/mail[- ]order|통신판매/i);
   });
 });
 

@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { COOKBOOKS } from "./cookbook-content";
-import { CONSENT_KEY, MARKETING_EVENTS, NAV_OPEN_EVENT, PUBLIC_MARKETING_PATHS, consentCopy, consentSurface, publicPageLocation, readConsent, referralOrigin, vercelBeforeSend } from "./marketing-analytics";
+import { CONSENT_KEY, MARKETING_EVENTS, NAV_OPEN_EVENT, PUBLIC_MARKETING_PATHS, consentCopy, consentSurface, marketingEventPayload, publicPageLocation, readConsent, referralOrigin, vercelBeforeSend } from "./marketing-analytics";
 import { trackFunnel, type FunnelEvent } from "./funnel-events";
 
 // P2-07: the Vercel SDK is the only stand-in. Nothing here contacts a collector or is evidence
@@ -35,6 +35,8 @@ describe("public marketing analytics boundary", () => {
   });
   it("does not forward workspace, questions or arbitrary custom events", () => {
     for (const name of ["workspace_first_ask", "workspace_world_activated", "explore_ask_used", "user_email", "sign_up", "purchase"]) expect(MARKETING_EVENTS.has(name)).toBe(false);
+    // checkout_completed is the one deliberate exception (GA4 key event); sign_up and purchase stay refused above.
+    expect(MARKETING_EVENTS.has("checkout_completed")).toBe(true);
   });
 
   /*
@@ -299,11 +301,23 @@ describe("P2-07: the Vercel collector waits for consent on a public page", () =>
     expect(trackMock, "an unsubscribed relay sends nothing").toHaveBeenCalledTimes(3);
   });
 
-  it("sends no workspace, sign-in, checkout or question event, on any path, even after a yes", () => {
+  it("sends checkout_completed from a listed page only, with no payload beyond page_location and page_title", () => {
+    expect(MARKETING_EVENTS.has("checkout_completed")).toBe(true);
+    // The payload shape is unchanged: no offer, mode, value or currency rides along.
+    expect(marketingEventPayload(true, "/pricing", { event: "checkout_completed", offer: "team", mode: "live", value: 99, currency: "USD" })).toEqual({
+      name: "checkout_completed",
+      params: { page_location: "https://tavonel.com/pricing", page_title: "TAVONEL" },
+    });
+    for (const pathname of ["/workspace", "/login", "/auth/callback"]) expect(marketingEventPayload(true, pathname, { event: "checkout_completed" }), pathname).toBeNull();
+    expect(marketingEventPayload(false, "/pricing", { event: "checkout_completed" })).toBeNull();
+    expect(marketingEventPayload(null, "/pricing", { event: "checkout_completed" })).toBeNull();
+  });
+
+  it("sends no workspace, sign-in, checkout-start or question event, on any path, even after a yes", () => {
     const privateNames: FunnelEvent[] = [
       "workspace_first_source_added", "workspace_compile_started", "workspace_compile_failed", "workspace_candidate_ready",
       "workspace_review_required", "workspace_world_activated", "workspace_first_ask", "workspace_ai_connect_opened",
-      "signed_in", "login_reached_with_intent", "checkout_opened", "checkout_completed", "source_filter_changed", "explore_ask_used",
+      "signed_in", "login_reached_with_intent", "checkout_opened", "source_filter_changed", "explore_ask_used",
     ];
     for (const pathname of ["/workspace", "/workspace/sources", "/login", "/auth/callback"]) {
       expect(page(yes(), pathname).stop, `${pathname}: nothing listens`).toBeUndefined();

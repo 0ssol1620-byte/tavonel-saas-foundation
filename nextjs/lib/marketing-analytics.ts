@@ -129,6 +129,17 @@ export const MARKETING_EVENTS = new Set([
     pages") covers a reader pressing Check and being told their file does not fit.
   */
   "preflight_confirmed", "preflight_rejected",
+  /*
+    Ops gap 2026-12-10: the browser-side checkout outcome. Paddle's `checkout.completed` callback
+    in lib/use-checkout.ts fires it, and it reaches gtag only from a listed path (/pricing). It means
+    "Paddle accepted the payment in this browser", not an entitlement, and it travels with
+    `page_location` and `page_title` only: no offer, no mode, no amount, no revenue value.
+
+    GA4 ADMIN: mark `checkout_completed` as a key event (conversion) in the GA4 property. It is sent
+    under its own name on purpose; `sign_up` and `purchase` stay out of this set (the test pins it),
+    because `purchase` implies value, currency and transaction_id this module never sends.
+  */
+  "checkout_completed",
 ]);
 
 export function publicPageLocation(path: string): string | null {

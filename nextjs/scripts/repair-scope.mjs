@@ -2991,9 +2991,12 @@ export const PUBLIC_MARKETING_AFFECTED_BROWSER_FILES = Object.freeze([
 // nanoid and source-map-js. Lockfile-only resolution, no source change.
 // D-05 R4 (PR #176): package.json re-pinned after one script delta: `prebuild` now starts with
 // `node scripts/gate-surface.mjs --deploy`, the gate-surface digest step. No dependency, lockfile or engine change.
+// OPS GAPS (2026-12-10): both pins re-pinned after review of one dependency add, `@sentry/nextjs` ^11.25.0 (peer next ^15), for
+// server-side error reporting that is off unless SENTRY_DSN is set (lib/sentry-server.ts). package.json gains that one line; the
+// lockfile gains the Sentry tree and moves nothing else that is already pinned.
 export const MARKETING_TOOLING_POSTIMAGES = Object.freeze({
-  "nextjs/package.json": "5c11e634df5c2ce72c20741cd29ce89534c5cbce69f79dfe6b4c41b1b235b2b8",
-  "nextjs/pnpm-lock.yaml": "3b521a81e581df2273ea6ee78fea3df8bc7008db5b0517818d9d95056b5c6cea"
+  "nextjs/package.json": "5cf5693bb67c4fde62445d64906c8988db103187a7568832b1488d1d5ac1f591",
+  "nextjs/pnpm-lock.yaml": "ef25935d2994f6d8ef55ce58d03a8d32fee2c1ee860316ec1edf668225cdc3ae"
 });
 // Shared test discovery: the exact global Vitest config, edited by the product author. A change is admitted only when every
 // existing include survives, the additions are the registered mobile-view suite and the five PR suites that the repair-only
@@ -4270,6 +4273,12 @@ export const AFFECTED_GROUPS = Object.freeze([
   affectedGroup('mcp-registry-auth',
     /^(?:nextjs\/(?:lib\/mcp-registry-auth\.test\.ts|public\/\.well-known\/mcp-registry-auth|scripts\/mcp-registry\/(?:generate|validate)-mcp-registry-auth\.mjs)|server\.json)$/,
     { unitFiles: ['lib/mcp-registry-auth.test.ts'] }),
+  // Ops gaps (2026-12-10): server-only Sentry wiring (off without SENTRY_DSN), the shared Resend sender the contact route now
+  // calls, and the global error boundary that hands an error to Sentry behind the same gate. Their suites, plus the contact
+  // route's, which sends through the helper. A runtime/instrumentation change, so never nativeReuse.
+  affectedGroup('ops-gaps-20261210',
+    /^nextjs\/(?:instrumentation\.ts|app\/global-error\.tsx|lib\/(?:send-mail|sentry-server)(?:\.test)?\.ts)$/,
+    { unitFiles: ['lib/contact-route.test.ts', 'lib/send-mail.test.ts', 'lib/sentry-server.test.ts'] }),
   ...Object.entries({ ...V34_PROGRAM_AFFECTED_OWNERS, ...V34_PROGRAM_PENDING_OWNERS }).map(([group, { paths, boundPaths = [], unitFiles, browserFiles, externalChecks }]) =>
     affectedGroup(group, new RegExp(`^nextjs/(?:${exactPathAlternation([...paths, ...boundPaths])})$`), { unitFiles, browserFiles, externalChecks, requireExecutedCheck: true })),
 ]);const regularModes = ['100644', '100755'];

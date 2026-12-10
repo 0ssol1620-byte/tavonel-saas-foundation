@@ -229,6 +229,8 @@ const ORIGIN_OWNERS: ReadonlyArray<readonly [suffix: string, owner: string]> = [
   ["api.mistral.ai", "Mistral AI"],
   ["paddle.com", "Paddle"],
   ["api.resend.com", "Resend"],
+  // Read from SENTRY_DSN only (lib/sentry-server.ts writes no host), so see ENV_ONLY_OWNERS below.
+  ["sentry.io", "Sentry"],
   ["accounts.google.com", "Google"],
   ["oauth2.googleapis.com", "Google"],
   ["google-analytics.com", "Google"],
@@ -245,6 +247,8 @@ const ORIGIN_OWNERS: ReadonlyArray<readonly [suffix: string, owner: string]> = [
     "huggingface.co", "modelcontextprotocol.io", "developers.openai.com", "gutenberg.org", "sec.gov", "census.gov",
     "eia.gov", "fhfa.gov"].map((suffix) => [suffix, NOT_A_PROCESSOR] as const),
 ];
+// Providers whose host is configured by environment variable and never typed in the code, so the scan below cannot see them.
+const ENV_ONLY_OWNERS: ReadonlySet<string> = new Set(["Sentry"]);
 const ownerOf = (host: string) =>
   ORIGIN_OWNERS.find(([suffix]) => host === suffix || host.endsWith(`.${suffix}`))?.[1] ?? null;
 
@@ -285,12 +289,12 @@ describe("/subprocessors names every provider the code can send customer data to
     expect(unowned, "add a /subprocessors row, or a reason it receives no customer data").toEqual([]);
     // And no row survives the code that reached it.
     const reached = new Set([...origins.keys()].map(ownerOf));
-    expect(rows.filter((row) => !reached.has(row))).toEqual([]);
+    expect(rows.filter((row) => !reached.has(row) && !ENV_ONLY_OWNERS.has(row))).toEqual([]);
   });
 
   it("does not let a new provider pass as a known one", () => {
-    for (const host of ["api.openai.com", "api.anthropic.com", "generativelanguage.googleapis.com", "o123.ingest.sentry.io",
-      "notpaddle.com", "runpod.ai.attacker.net"]) {
+    for (const host of ["api.openai.com", "api.anthropic.com", "generativelanguage.googleapis.com", "o123.ingest.notsentry.example.net",
+      "notsentry.io", "notpaddle.com", "runpod.ai.attacker.net"]) {
       expect(ownerOf(host), host).toBeNull();
     }
   });
