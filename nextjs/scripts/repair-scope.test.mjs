@@ -8495,6 +8495,20 @@ test('affected large-source-intake-copy owner: 4 exact paths select 4 direct sui
     assert.deepEqual([unknown.failures, unknown.unmappedPaths], [[`unmapped changed endpoint: ${adjacent}`], [adjacent]], adjacent);
   }
 });
+test('affected mcp-npm-package owner: 7 exact paths select the MCP server suites and no browser suite; neighbours stay unmapped', () => {
+  const paths = ['packages/tavonel-mcp/LICENSE', 'packages/tavonel-mcp/README.md', 'packages/tavonel-mcp/bin/tavonel-mcp.mjs', 'packages/tavonel-mcp/package.json', 'packages/tavonel-mcp/scripts/smoke.mjs', 'packages/tavonel-mcp/scripts/sync.mjs', 'packages/tavonel-mcp/tavonel-mcp.mjs'];
+  const suites = ['lib/developer-distribution.test.ts', 'lib/mcp-server.test.ts'];
+  for (const path of paths) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(o => o.match.test(path)).map(o => o.group), ['mcp-npm-package'], path);
+    const map = affectedMap([affectedRecord('M', [path])]);
+    assert.deepEqual([map.failures, map.groups, map.unmappedPaths, map.unitFiles, map.browserFiles, map.databaseTests], [[], ['mcp-npm-package'], [], suites, [], []], path);
+    assert.deepEqual([map.nativeEvidence.disposition, map.nativeEvidence.invalidatingPaths], ['fresh-seven-case-native-run-required', [path]], path);
+  }
+  for (const adjacent of ['packages/tavonel-mcp', 'packages/tavonel-mcp.mjs', 'packages/other-mcp/package.json', 'packages/tavonel-mcp2/package.json']) {
+    const unknown = affectedMap([affectedRecord('A', [adjacent], '000000')]);
+    assert.deepEqual([unknown.failures, unknown.unmappedPaths], [[`unmapped changed endpoint: ${adjacent}`], [adjacent]], adjacent);
+  }
+});
 // processing-ga-20261109 (ADR 0008): one finite owner, restated independently of the exported constants.
 import { PROCESSING_GA_AFFECTED_PATHS, PROCESSING_GA_AFFECTED_UNIT_FILES } from './repair-scope.mjs';
 test('affected processing-ga-20261109 owner: 1 exact path selects 2 direct suites and no browser suite; neighbours stay unmapped', () => {
