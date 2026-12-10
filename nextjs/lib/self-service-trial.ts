@@ -254,15 +254,24 @@ export function trialFeatureBlocked(scope: string) {
 
 /*
   WO-TRIAL-P0 (2026-11-27). A free evaluation whose compile settled `review_required` could never
-  activate it -- promote refuses it with `validatePromotableCollectionArtifact` -- and could not
-  compile again either, because this check counted that job as the evaluation's one World. The
-  customer was left with no World and no way forward.
+  activate it -- promote refused every such candidate -- and could not compile again either, because
+  this check counted that job as the evaluation's one World. The customer was left with no World and
+  no way forward.
 
-  A settled `review_required` job whose own candidate fails the promote route's predicate, and
-  whose collection has no active World, is therefore not a World. It is a spent attempt instead,
-  and attempts are bounded: compute is spent on each one. Everything else still counts as before
-  (`ready`, and every unfinished state, because an unfinished job may still become the World).
-  Owner decision (founder delegation): the owner may not override the review reasons.
+  A settled `review_required` job whose own candidate can never be activated, and whose collection
+  has no active World, is therefore not a World. It is a spent attempt instead, and attempts are
+  bounded: compute is spent on each one. Everything else still counts as before (`ready`, and every
+  unfinished state, because an unfinished job may still become the World).
+
+  Policy as amended 2026-12-10 (owner decision, docs/adr/0011-world-above-one-part.md "Amendment
+  2026-12-10"). The 2026-11-27 rule -- "the owner may not override the review reasons" -- was narrowed,
+  not removed. A candidate whose reasons are all contradiction-family (a content question) CAN now be
+  activated, once a person has recorded a decision for each reason on that exact candidate
+  (`lib/review-clearance.ts`). It is therefore a World still awaiting that review and keeps counting as
+  one: treating it as spent would let an evaluation burn its attempts while holding a version it may
+  still activate. A candidate with any other reason (OCR, integrity, a security blocker, an unknown
+  code) is a defect no decision opens, and stays a spent attempt, exactly as before. Whether the
+  decisions have been recorded is not asked here: the question is whether activation is possible at all.
 */
 /** Compiles of one free evaluation that may end in a version nobody can activate. The third is refused. */
 export const TRIAL_NON_PROMOTABLE_COMPILE_LIMIT = 2;
@@ -294,14 +303,17 @@ async function settledWithoutWorld(
   if (!signer) return null;
   // Loaded only here: every route that authorizes through developer-auth imports this module, and
   // none of them needs the compiler's validator in its graph.
-  const [{ getWorkspaceCollectionCandidate }, { validatePromotableCollectionArtifact }] = await Promise.all([
-    import("./r2-objects"), import("./collection-download"),
+  const [{ getWorkspaceCollectionCandidate }, { validateReviewableCollectionArtifact }, { reviewReasonsAreClearable }] = await Promise.all([
+    import("./r2-objects"), import("./collection-download"), import("./review-clearance"),
   ]);
   const loaded = await getWorkspaceCollectionCandidate(signer, workspaceKey, key);
   // Review T-1: deleting a source deletes its candidate (migration 20260930010000) and keeps the job row.
   // A definite absence can never be promoted, so it is a spent attempt (still capped); any other failure refuses.
   if (!loaded.ok) return loaded.code === "NOT_FOUND" ? true : null;
-  return validatePromotableCollectionArtifact(loaded.json, collectionId) === null;
+  const artifact = validateReviewableCollectionArtifact(loaded.json, collectionId);
+  if (!artifact) return true;
+  if (artifact.lifecycle === "candidate") return false;
+  return !reviewReasonsAreClearable(artifact.reviewReasons ?? artifact.validation.reviewReasons ?? []);
 }
 
 export async function checkTrialCompileCapacity(

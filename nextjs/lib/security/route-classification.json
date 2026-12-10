@@ -100,6 +100,14 @@
       ],
       "credential": "bearer:supabase-jwt"
     },
+    "app/api/collections/[id]/review-clearance/route.ts": {
+      "type": "A-bearer",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "credential": "bearer:supabase-jwt"
+    },
     "app/api/collections/[id]/search/route.ts": {
       "type": "A-bearer",
       "methods": [
@@ -1035,6 +1043,7 @@
       "app/api/collections/[id]/download/route.ts": "chokepoint: the package's sources through checkConnectorSourceAccessForViewer; out of scope is 403",
       "app/api/collections/[id]/promote/route.ts": "chokepoint: the candidate's sources through checkConnectorSourceAccessForViewer; out of scope is 403",
       "app/api/collections/[id]/route.ts": "chokepoint: the candidate's sources through checkConnectorSourceAccessForViewer; out of scope is 403",
+      "app/api/collections/[id]/review-clearance/route.ts": "world-gate: the named version's sources (memberCollectionScopeRefusal) on read and on write; 403 MEMBER_SOURCE_SCOPE_DENIED",
       "app/api/collections/[id]/search/route.ts": "world-gate: the served version's sources (memberCollectionScopeRefusal) before the allowance; 403 MEMBER_SOURCE_SCOPE_DENIED",
       "app/api/collections/[id]/world/route.ts": "world-gate: the active World's sources (memberCollectionScopeRefusal); 403 MEMBER_SOURCE_SCOPE_DENIED",
       "app/api/collections/compile/route.ts": "sources-gate: the requested documents (memberSourcesRefusal); a member compiles only in scope (TC-D7)",

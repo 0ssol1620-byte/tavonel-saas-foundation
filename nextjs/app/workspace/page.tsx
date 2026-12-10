@@ -21,6 +21,9 @@ import { OWNER_ACCESS_ACTIVE_SENTENCE, useCheckout, type NoticeTone } from "@/li
 import { billingCardHeading, type BillingStatusAccount, type EntitlementWaitResult } from "@/lib/entitlement-wait";
 import { formatCount, formatTimestamp } from "@/lib/format";
 import { HELD_BACK, shortReference, workspaceDocumentTitle } from "@/lib/plain-language";
+import { clearanceEvidenceFromView, evaluateActivationGate, reviewReasonsAreClearable } from "@/lib/review-clearance";
+import { useReviewClearance } from "@/lib/use-review-clearance";
+import { ReviewClearancePanel } from "@/components/review-clearance-panel";
 import { countNoun } from "@/lib/plural";
 import { decideCheckoutResume, heldOfferSentence, readOfferParam, rememberCheckoutIntent, takeCheckoutIntent, type ResumeAccess } from "@/lib/checkout-intent";
 import { BILLING_OFFERS, LOCAL_FOLDER_AGENT_SENTENCE, type BillingOfferCode } from "@/lib/billing-catalog";
@@ -978,6 +981,30 @@ export default function WorkspacePage() {
     const { data } = client ? await client.auth.getSession() : { data: { session: null } };
     return data.session?.access_token ?? null;
   };
+
+  /*
+    Whether this candidate may be activated: the same pure function the promote route runs (lib/review-clearance.ts),
+    fed what the review-clearance route says is recorded for this exact digest. The Activate button, the activation
+    note and the guard in promoteCandidate all read this one verdict; there is no second copy of the rule here. A
+    review_required candidate stays closed until the decisions have been read, and the server decides again on promote.
+  */
+  const candidateReasons = collectionResult?.reviewReasons ?? [];
+  /* A hold a person can lift: review_required with nothing but contradiction-family reasons. Anything else is a defect no decision opens. */
+  const clearableHold = Boolean(collectionResult?.lifecycle === "review_required" && reviewReasonsAreClearable(candidateReasons));
+  const clearance = useReviewClearance(
+    collectionResult ? { collectionId: collectionResult.collectionId, manifestDigest: collectionResult.manifestDigest, enabled: clearableHold } : null,
+    getAuthToken,
+  );
+  const activationVerdict = collectionResult
+    ? evaluateActivationGate({
+      manifestDigest: collectionResult.manifestDigest,
+      lifecycle: collectionResult.lifecycle,
+      validationStatus: collectionResult.validation.status,
+      coreStatus: collectionResult.coreExecution?.status,
+      reviewReasons: candidateReasons,
+    }, clearanceEvidenceFromView(clearance.view, collectionResult.manifestDigest))
+    : null;
+  const activationClosed = Boolean(activationVerdict && !activationVerdict.open);
 
   /*
     The shell's /api/access/bootstrap read, including the v2 reason a closed workspace is closed:
@@ -3058,13 +3085,11 @@ export default function WorkspacePage() {
       setNotice("Read this exact revision and its source-bound evidence before activation. Reload to recheck access."); return;
     }
     if (
-      collectionResult.lifecycle !== "candidate" ||
-      collectionResult.validation.status !== "passed" ||
-      collectionResult.coreExecution?.status !== "completed" ||
-      collectionResult.coreExecution.runtime !== "tavonel-python-core-v2" ||
+      activationClosed ||
+      collectionResult.coreExecution?.runtime !== "tavonel-python-core-v2" ||
       !collectionResult.coreExecution.worldStateId
     ) {
-      setNotice("Only a completed Python Core v2 candidate with a bound world state can be activated.");
+      setNotice("Only a Python Core v2 candidate with a bound world state, and with every review reason decided, can be activated.");
       return;
     }
     if (!(await confirmInPage("Activate this exact immutable candidate as the collection's current world? This records your review reason and does not alter candidate bytes.", "Activate this candidate"))) return;
@@ -3258,10 +3283,7 @@ export default function WorkspacePage() {
   const heldOutsideCompile = compileRecord?.documentIds
     ? (documents ?? []).filter((document) => document.processingState === "operator_review" && !compileRecord.documentIds.includes(document.documentId)).length
     : 0;
-  /* Exactly the conditions the promote route and the Activate button refuse a candidate for (collection-download.ts `validatePromotableCollectionArtifact`). */
-  const activationClosed = Boolean(
-    collectionResult && (collectionResult.lifecycle !== "candidate" || collectionResult.validation.status !== "passed" || collectionResult.coreExecution?.status !== "completed"),
-  );
+  /* `activationClosed` is decided once, above, by evaluateActivationGate (lib/review-clearance.ts): the promote route's own function. */
   const collectionReviewRequired = Boolean(
     collectionResult?.coreExecution?.status === "review_required" ||
     collectionResult?.validation.status === "review_required" ||
@@ -4415,12 +4437,21 @@ export default function WorkspacePage() {
                         <span><b>Current active</b>{activeWorld ? `Revision ${activeWorld.revision}` : "None"}</span>
                       </div>
                       <dl className="binding-list" aria-label="Review and activation are separate" data-testid="review-activation-split">
-                        {reviewActivationRows({ closed: activationClosed, candidateActive: activeWorld?.manifestDigest === collectionResult.manifestDigest, activeRevision: activeWorld?.revision ?? null }).map((row) => (
+                        {reviewActivationRows({ closed: activationClosed, awaitingClearance: clearableHold, candidateActive: activeWorld?.manifestDigest === collectionResult.manifestDigest, activeRevision: activeWorld?.revision ?? null }).map((row) => (
                           <div key={row.key}><dt>{row.label}</dt><dd>{row.value}</dd></div>
                         ))}
                       </dl>
                       {noEntitiesNote(collectionResult.validation.counts) ? <p className="fine" data-testid="no-entities-note-review">{noEntitiesNote(collectionResult.validation.counts)}</p> : null}
-                      {activationClosed ? (
+                      {clearableHold ? (
+                        /* A hold a person can lift: one decision per contradiction, on this exact version. Nothing here activates; Activate stays a separate approval. */
+                        <ReviewClearancePanel view={clearance.view} status={clearance.status} busyReason={clearance.busyReason} record={clearance.record} />
+                      ) : null}
+                      {activationClosed ? (clearableHold ? (
+                        <p className="fine" role="status" data-testid="review-clearance-hold-note">
+                          Activation opens once every reason above has its own review decision. Nothing is active until then, and asking and searching keep using
+                          {activeWorld ? ` your active version (revision ${activeWorld.revision}).` : " nothing yet."}
+                        </p>
+                      ) : (
                         /*
                           D-01. The workspace cannot activate this version, so it does not offer the controls for it.
                           What is true is said instead: what is happening, what can be done now, what happens next.
@@ -4442,7 +4473,7 @@ export default function WorkspacePage() {
                             <p className="fine">Collection {collectionResult.collectionId}</p>
                           </details>
                         </div>
-                      ) : (<>
+                      )) : (<>
                       <label htmlFor="review-reason">Human review record</label>
                       <textarea
                         id="review-reason"
@@ -4454,7 +4485,7 @@ export default function WorkspacePage() {
                       <div className="world-actions">
                         <small>{reviewReason.trim().length}/500 · minimum 8 characters</small>
                         <button
-                          disabled={worldBusy || !worldReadModel?.evidence.length || worldReadModel.world.manifestDigest !== collectionResult.manifestDigest || reviewReason.trim().length < 8 || collectionResult.lifecycle !== "candidate" || collectionResult.validation.status !== "passed" || collectionResult.coreExecution?.status !== "completed" || collectionResult.coreExecution.runtime !== "tavonel-python-core-v2" || !collectionResult.coreExecution.worldStateId || activeWorld?.manifestDigest === collectionResult.manifestDigest}
+                          disabled={worldBusy || !worldReadModel?.evidence.length || worldReadModel.world.manifestDigest !== collectionResult.manifestDigest || reviewReason.trim().length < 8 || activationClosed || collectionResult.coreExecution?.runtime !== "tavonel-python-core-v2" || !collectionResult.coreExecution.worldStateId || activeWorld?.manifestDigest === collectionResult.manifestDigest}
                           onClick={() => void promoteCandidate()}
                         >
                           {activeWorld?.manifestDigest === collectionResult.manifestDigest ? "This candidate is active" : worldBusy ? "Recording decision…" : "Activate reviewed candidate"}

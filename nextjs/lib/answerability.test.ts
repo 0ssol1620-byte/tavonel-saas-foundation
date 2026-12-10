@@ -38,9 +38,12 @@ vi.mock("@/lib/r2-objects", async (importOriginal) => ({
 vi.mock("@/lib/r2-synthetic-canary", () => ({
   readR2SignerEnv: () => ({ accountId: "account", bucket: "tavonel-foundation", accessKeyId: "key", secretAccessKey: "secret" }),
 }));
-vi.mock("@/lib/collection-download", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./collection-download")>()),
-  validatePromotableCollectionArtifact: (json: { manifestDigest: string }) => ({ manifestDigest: json.manifestDigest }),
+// The fallback's artifact gate (the active World's stored artifact and review decisions, review-clearance-store.ts) is its own
+// suite (review-clearance-routes.test.ts); this one is about the shadow that reads the artifact once the gate has opened.
+vi.mock("@/lib/review-clearance-store", () => ({
+  gateStoredCandidate: async (_workspaceKey: string, _id: string, json: { manifestDigest: string }) => ({
+    artifact: { manifestDigest: json.manifestDigest }, verdict: { open: true, cleared: [] },
+  }),
 }));
 vi.mock("./answerability", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./answerability")>();

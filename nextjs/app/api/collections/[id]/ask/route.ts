@@ -12,7 +12,8 @@ import { spendTrialSessionQuery } from "@/lib/trial-ai-access";
 import { meterKnowledgeQuery, type KquMeter } from "@/lib/kqu-meter";
 import { readBoundedJson } from "@/lib/enterprise-http";
 import { recordServerFunnel } from "@/lib/funnel-events";
-import { COLLECTION_PACKAGE_TOO_LARGE, collectionPackageSizeRefusal, validatePromotableCollectionArtifact } from "@/lib/collection-download";
+import { COLLECTION_PACKAGE_TOO_LARGE, collectionPackageSizeRefusal } from "@/lib/collection-download";
+import { gateStoredCandidate } from "@/lib/review-clearance-store";
 import { answerFromContextPacket, answerGroundedQuestion, parseChunks } from "@/lib/grounded-ask";
 import { recordAnswerabilityShadow } from "@/lib/answerability-shadow";
 import { applyAnswerReceipt } from "@/lib/answer-receipt-signing";
@@ -235,7 +236,9 @@ async function answerQuestion(
   if (!signer) return { status: 503, body: { code: "SIGNER_NOT_CONFIGURED" } };
   const loaded = await getWorkspaceCollectionCandidate(signer, workspaceKey, active.world.candidateObjectKey);
   if (!loaded.ok) return { status: 503, body: { code: loaded.code } };
-  const artifact = validatePromotableCollectionArtifact(loaded.json, id);
+  // The same verdict the promote route gave when this World was activated, read again from the stored artifact and decisions.
+  const gated = await gateStoredCandidate(workspaceKey, id, loaded.json);
+  const artifact = gated.verdict.open ? gated.artifact : null;
   if (!artifact || artifact.manifestDigest !== active.world.manifestDigest) {
     return { status: 422, body: collectionPackageSizeRefusal(loaded.json) ?? { code: "ACTIVE_WORLD_ARTIFACT_INVALID" } };
   }
