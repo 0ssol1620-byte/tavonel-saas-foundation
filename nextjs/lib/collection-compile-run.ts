@@ -422,14 +422,14 @@ async function compileOnce(
   });
   if (unreadable.length > 0) {
     return { ok: false, status: 409, code: "OCR_RESULT_UNREADABLE",
-      payload: { documentIds: unreadable.map((item) => item.documentId) }, retryAfterSeconds: 5 };
+      payload: { documentIds: unreadable.map((item) => item!.documentId) }, retryAfterSeconds: 5 };
   }
   if (fetched.some((result) => !result.ok && (result.code === "BUCKET_NOT_FOUNDATION" || result.code === "OCR_JSON_PREFIX_REQUIRED"))) {
     return { ok: false, status: 422, code: "OCR_BINDING_INVALID", payload: {} };
   }
   selected.forEach((item, index) => {
     const body = bodies[index];
-    if (body === null || typeof body !== "object") addDefect({ documentId: item.documentId, code: "OCR_BINDING_INVALID" });
+    if (body === null || typeof body !== "object") addDefect({ documentId: item!.documentId, code: "OCR_BINDING_INVALID" });
   });
   // The v3 conflict contract is region-scoped. Never silently discard an
   // unrecognized sidecar or let an unknown OCR version fall back to v2.
@@ -437,7 +437,7 @@ async function compileOnce(
   selected.forEach((item, index) => {
     const body = bodies[index];
     if (body !== null && typeof body === "object" && ocrSchemaUnbound(body as Record<string, unknown>)) {
-      addDefect({ documentId: item.documentId, code: "OCR_BINDING_INVALID" });
+      addDefect({ documentId: item!.documentId, code: "OCR_BINDING_INVALID" });
     }
   });
   // A defective body has no regions to read and no input to validate; the empty object keeps

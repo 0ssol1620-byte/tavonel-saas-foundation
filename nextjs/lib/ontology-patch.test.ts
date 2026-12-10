@@ -6,6 +6,7 @@ import {
   compileCollectionCandidate,
   materializeLabelDerivedFiles,
   sha256,
+  stableId,
   type CollectionCandidateArtifact,
   type CollectionOcrInput,
 } from "./collection-compiler";
@@ -114,6 +115,53 @@ function coreShaped(): Stored {
   validate.mjs reports as COORDINATE_OUT_OF_RANGE and the compiler records as a review reason
   (collection-compiler.ts, `errorCodes` -> `reviewReasons`). A legitimate stored candidate.
 */
+/*
+  A Core V2-shaped candidate with supply-chain edges: the supplier and customer entities
+  joined by `supplies` (supplier -> customer) and the reverse `purchases_from`, as the Core
+  reads them from the publisher's own sentence (ai-knowledge-compiler#193). The customer
+  entity is derived with the compiler's own `stableId`, so the fixture is shaped exactly
+  like a compiled one; what is under test is the patch over it.
+*/
+function supplyShaped(): Stored {
+  const base = coreShaped();
+  const supplier = base.ontology.nodes.find((node) => node.kind === "Entity")!;
+  const evidence = base.ontology.nodes.find((node) => node.kind === "Evidence")!;
+  const customerId = stableId("entity", "globex corporation");
+  const customer = { id: customerId, kind: "Entity" as const, label: "Globex Corporation", evidenceIds: [evidence.id] };
+  const edges: CollectionCandidateArtifact["ontology"]["edges"] = [
+    ...base.ontology.edges,
+    { id: "relation-66666666666666666666666666666666", type: "supplies", from: supplier.id, to: customer.id, evidenceIds: [evidence.id] },
+    { id: "relation-77777777777777777777777777777777", type: "purchases_from", from: customer.id, to: supplier.id, evidenceIds: [evidence.id] },
+  ];
+  const blueprint = { ...base.blueprint, ontologyRelations: advertisedOntologyRelations(edges) };
+  const derived = materializeLabelDerivedFiles({
+    collectionId: base.collectionId,
+    nodes: [...base.ontology.nodes, customer],
+    edges,
+    blueprint,
+    inputBinding: base.sourceDocuments.map((document) => ({
+      documentId: document.documentId,
+      versionKey: document.versionKey,
+      inputSha256: document.inputSha256,
+      sourceImmutableKey: document.sanitizedKey,
+    })),
+  });
+  const counts = { ...base.validation.counts, entities: 2, relations: edges.length };
+  const report = base.package.files.find((file) => file.path === "validation/report.json")!;
+  const reportContent = JSON.stringify({ ...JSON.parse(report.content), counts }, null, 2) + "\n";
+  const replaced = new Map<string, (typeof base.package.files)[number]>(
+    [derived.canonicalModel, derived.turtle, derived.jsonld, derived.nodeCsv, derived.edgeCsv].map((file) => [file.path, file]),
+  );
+  replaced.set(report.path, { ...report, content: reportContent, sizeBytes: Buffer.byteLength(reportContent), sha256: `sha256:${sha256(reportContent)}` });
+  return {
+    ...base,
+    blueprint,
+    ontology: { nodes: [...base.ontology.nodes, customer], edges },
+    package: { ...base.package, files: base.package.files.map((file) => replaced.get(file.path) ?? file) },
+    validation: { ...base.validation, counts },
+  };
+}
+
 function outOfRange(): Stored {
   const base = compileCollectionCandidate([
     input("contract-a", "a".repeat(64), "ACME Corporaton shall pay every valid invoice within 30 calendar days.", [80, 120, 1200, 320]),
@@ -290,6 +338,31 @@ describe("applying an ontology patch", () => {
     expect(result.artifact.validation.counts.topics).toBe(2);
   });
 
+  it("removes a false supply-chain edge, and the patched candidate still validates", () => {
+    const base = supplyShaped();
+    expect(errors(base)).toEqual([]);
+    const edge = edgesOf(base, "supplies")[0];
+    const ops = [{ op: "remove_relation", edgeId: edge.id }];
+    const evaluation = evaluateOntologyPatch(base, ops, { ...ALL, questions: null });
+    expect(evaluation).toMatchObject({ valid: true, refusals: [], loss: { edgesRemoved: 1, evidenceOrphaned: 0 } });
+    const result = applyOntologyPatch(base, ops, ACTOR);
+    if (!result.ok) throw new Error(result.refusal.code);
+    expect(result.artifact.ontology.edges.some((item) => item.id === edge.id)).toBe(false);
+    expect(result.artifact.ontology.edges.some((item) => item.type === "purchases_from")).toBe(true);
+    expect(errors(result.artifact)).toEqual([]);
+    expect(validatePromotableCollectionArtifact(result.artifact, base.collectionId)).not.toBeNull();
+  });
+
+  it("removes a false purchases_from edge the same way", () => {
+    const base = supplyShaped();
+    const edge = edgesOf(base, "purchases_from")[0];
+    const result = applyOntologyPatch(base, [{ op: "remove_relation", edgeId: edge.id }], ACTOR);
+    if (!result.ok) throw new Error(result.refusal.code);
+    expect(result.artifact.ontology.edges.some((item) => item.id === edge.id)).toBe(false);
+    expect(result.artifact.ontology.edges.some((item) => item.type === "supplies")).toBe(true);
+    expect(errors(result.artifact)).toEqual([]);
+  });
+
   it("keeps a Core V2 candidate's declared predicates (K01) and its own validation", () => {
     const base = coreShaped();
     expect(errors(base)).toEqual([]);
@@ -363,6 +436,12 @@ describe("what an ontology patch refuses", () => {
     refused(base, [{ op: "add_relation", from: node(base, "Claim", 1).id, to: evidenceA, type: "supported_by", evidenceIds: [evidenceA] }], 0, "PATCH_TARGET_NOT_EDITABLE");
     refused(core, [{ op: "remove_relation", edgeId: edgesOf(core, "contradicts")[0].id }], 0, "PATCH_TARGET_NOT_EDITABLE");
     refused(core, [{ op: "add_relation", from: node(core, "Claim", 1).id, to: node(core, "Claim").id, type: "contradicts", evidenceIds: [evidenceA] }], 0, "PATCH_TARGET_NOT_EDITABLE");
+    // Supply-chain edges are read from the publisher's own sentence: removable when false,
+    // never addable by a patch.
+    const supply = supplyShaped();
+    const customer = supply.ontology.nodes.find((item) => item.label === "Globex Corporation")!;
+    refused(supply, [{ op: "add_relation", from: node(supply, "Entity").id, to: customer.id, type: "supplies", evidenceIds: [evidenceA] }], 0, "PATCH_TARGET_NOT_EDITABLE");
+    refused(supply, [{ op: "add_relation", from: customer.id, to: node(supply, "Entity").id, type: "purchases_from", evidenceIds: [evidenceA] }], 0, "PATCH_TARGET_NOT_EDITABLE");
   });
 
   it("PATCH_BEFORE_MISMATCH and PATCH_LABEL_INVALID, as for a label correction", () => {
