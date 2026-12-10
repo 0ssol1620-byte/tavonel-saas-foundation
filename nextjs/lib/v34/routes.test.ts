@@ -59,6 +59,12 @@ describe("V34 route registry", () => {
       }
       expect(r.description.length, r.key).toBeGreaterThanOrEqual(120);
       expect(r.description.length, r.key).toBeLessThanOrEqual(160);
+      /*
+        A live route's description is the snippet under its link in a search result, and Google
+        cuts that at about 920px -- roughly 132 characters of this copy. The upper bound below is
+        the one the audit measured; 160 stays for a held route, which no crawler reads.
+      */
+      if (r.release === "live") expect(r.description.length, `${r.key} is truncated in a search result`).toBeLessThanOrEqual(132);
       expect(r.description, r.key).not.toContain(";");
     }
     expect(new Set(V34_ROUTES.map((r) => r.title)).size).toBe(44);

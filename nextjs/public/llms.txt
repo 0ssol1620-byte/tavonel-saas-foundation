@@ -14,27 +14,27 @@ Indexing: public product, documentation, research and trust pages are indexable.
 
 ## Pages
 
-- [Home](https://tavonel.com/): Inspect a finished public Compiled World, follow one result to its exact source region, and compare what changed before you discuss your own sources.
-- [Platform](https://tavonel.com/platform): Compile documents into a versioned World with evidence regions, compare what changed between versions, read it over MCP and export a signed package.
-- [World](https://tavonel.com/world): Open the public reference corpus as a World of records, relationships and sources, then follow each relationship back to the document it came from.
+- [Home](https://tavonel.com/): Turn PDFs, scans and connected documents into a World your AI can cite, with every answer traced back to the page it came from. The home page also opens the public reference World below, so a reader can check a finished result before compiling their own sources.
+- [Platform](https://tavonel.com/platform): Compile documents into a versioned World with evidence regions, compare versions, read it over MCP and export a signed package.
+- [World](https://tavonel.com/world): Open the public reference corpus as a World of records, relationships and sources, and follow each relationship to its document.
 - [Explore a Compiled World](https://tavonel.com/explore): Inspect a deterministic source-to-world sample and follow a compiled fact back to its exact source location.
 - [Evidence](https://tavonel.com/evidence): How claims, source regions, versions and signed packages are bound together.
-- [Changes](https://tavonel.com/changes): See which records changed when a source document is revised, compare two World versions side by side and roll back to an earlier version when needed.
-- [Compiler](https://tavonel.com/compiler): See how a source file becomes records with evidence regions, which formats the compiler reads today and how each result is checked against its source. A table's grid is not recovered: its figures arrive as the paragraphs they were printed as, each carrying the page and the box it sat in.
-- [Methods](https://tavonel.com/methods): Follow the method from source file to evidence region, record and relationship, including how supported formats are read and how each step is checked.
+- [Changes](https://tavonel.com/changes): See which records changed when a source document is revised, compare two World versions side by side and roll back to an earlier.
+- [Compiler](https://tavonel.com/compiler): See how a source file becomes records with evidence regions, which formats the compiler reads today and how each result is checked. A table's grid is not recovered: its figures arrive as the paragraphs they were printed as, each carrying the page and the box it sat in.
+- [Methods](https://tavonel.com/methods): Follow the method from source file to evidence region, record and relationship, plus how formats are read and each step is checked.
 - [Capabilities](https://tavonel.com/capabilities): Every capability listed with its current state, from the compiler contract clauses to supported formats.
-- [Compare](https://tavonel.com/compare): Compare what a chat app's file upload, a simple RAG pipeline and TAVONEL each take in and hand back, and where an answer points when a source changes.
+- [Compare](https://tavonel.com/compare): Compare what a chat app's file upload, a simple RAG pipeline and TAVONEL each take in and hand back, and where an answer points.
 - [Reference walkthrough](https://tavonel.com/studio): Step through compiling a small sample into a World, from source file to evidence region to a cited answer.
 - [Product guide](https://tavonel.com/guide): The product screen by screen, with three recorded walkthroughs — explore, MCP and API — each filmed on desktop and on phone, and each ending where the open product stops.
-- [Connect](https://tavonel.com/connect): Configuration steps for reading a World from an MCP client through a local stdio server or the HTTP API, with an API key and read-only tools.
+- [Connect](https://tavonel.com/connect): Read a World from an MCP client through a local stdio server or the HTTP API, with an API key and read-only tools, step by step.
 - [Developers](https://tavonel.com/developers): API, MCP, retrieval packages and signed exports.
 - [Solutions](https://tavonel.com/solutions): The five documented uses, each linking to its own page: who it is for, the path from source to World, what the workflow leaves behind, and where it stops. A described use, not a completed customer case.
 - [Personal](https://tavonel.com/personal): Compile your own PDFs into a World of your own, cite answers back to the page they came from and revoke any API key at any time.
 - [Research](https://tavonel.com/research): Keeping papers, datasets and notes as a World where every claim links to its source.
 - [Research notes](https://tavonel.com/research/notes): Measurements, limitations and experiment notes.
 - [Research program](https://tavonel.com/research/program): The open problems in compiling documents into evidence-bound, versioned knowledge.
-- [Markets](https://tavonel.com/markets): Explore a compiled sample of SEC filings, follow each figure to the filing that states it and compare reporting periods side by side.
-- [Engineering](https://tavonel.com/engineering): Keep standards and procedures as a World where each requirement cites its source and a revision shows exactly which controls changed.
+- [Markets](https://tavonel.com/markets): Explore a compiled sample of SEC filings, follow each figure to the filing that states it and compare periods side by side.
+- [Engineering](https://tavonel.com/engineering): Keep standards and procedures as a World where each requirement cites its source and a revision shows which controls changed.
 - [Enterprise](https://tavonel.com/enterprise): What an enterprise engagement covers today, and what is not provided.
 - [Journal](https://tavonel.com/journal): Articles on compiling documents into knowledge an AI can cite, with the sources each piece relies on.
 - [What a knowledge compiler is](https://tavonel.com/journal/compiler): A plain explanation of what a knowledge compiler does differently from search and chat over files.
@@ -42,7 +42,7 @@ Indexing: public product, documentation, research and trust pages are indexable.
 - [What changed in a NIST control catalog revision](https://tavonel.com/journal/revision): A worked example of a standards revision, traced to the published notice.
 - [A research record built from public sources](https://tavonel.com/journal/research): A worked method for a literature review, with each claim tied to its source passage.
 - [Pricing](https://tavonel.com/pricing): Free, Personal, Developer, Team, Business and Enterprise, and for each plan whether it is bought online or requested.
-- [Billing](https://tavonel.com/billing): Credits pay for the pages a compile reads, and the balance is checked before a compile starts. Plans, prices and refund terms are on the pricing page.
+- [Billing](https://tavonel.com/billing): Credits pay for the pages a compile reads and the balance is checked before a run. Plans, prices and refund terms are on /pricing.
 - [Security](https://tavonel.com/security): Data path, tenant isolation, retention and security controls.
 - [Trust Center](https://tavonel.com/trust): The index of what this deployment publishes about itself, and what it does not.
 - [Company](https://tavonel.com/company): Who operates TAVONEL, the principles behind the product and where to find the legal documents.

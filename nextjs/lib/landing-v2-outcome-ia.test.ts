@@ -66,9 +66,18 @@ describe("B33 outcome IA cross-surface integration", () => {
     }
   });
 
-  it("publishes the result-first home description consistently", () => {
+  /*
+    One home description, in the head and in the reading map.
+
+    The sentence here used to be the result-first one ("Inspect a finished public Compiled World
+    ..."): it told a reader what they could go and look at, while the h1 told them what the product
+    does, and an audit of the served page found the three descriptions disagreeing
+    (`geo-schema-drift`, 2026-12-10). The home head now says what the page sells, and `llms.txt`
+    repeats it before naming the public World it can also be checked against.
+  */
+  it("publishes the home description consistently, in the head and in llms.txt", () => {
     const sentence =
-      "Inspect a finished public Compiled World, follow one result to its exact source region, and compare what changed before you discuss your own sources.";
+      "Turn PDFs, scans and connected documents into a World your AI can cite, with every answer traced back to the page it came from.";
     // V34 (D33 §4 #16): the home page takes its head from the registry row.
     expect(englishPageSource).toContain('routeMetadata("home")');
     expect(v34Route("home").description).toBe(sentence);

@@ -491,7 +491,7 @@ const EN: GuideChapter[] = [
         items: [
           "**/sources** lists every source TAVONEL reads and what survives the read, format by format.",
           "**/evaluation** sets out how an evaluation of your documents is agreed: permissions, questions, limits, costs and evidence quality before processing begins.",
-          "**/contact** asks you to “Include the formats and rough volume so the answer can be specific.”",
+          "**/contact** asks you to “Send a message about access, pricing or a document set to compile, with its formats and rough volume so the answer is specific.”",
         ],
       },
       { kind: "note", text: `“${intakeEn}”` },

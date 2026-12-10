@@ -150,6 +150,16 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="en" className={mono.variable}>
       <body>
         <link rel="preload" as="font" type="font/woff2" href={WANTED_SANS_LATIN} crossOrigin="anonymous" />
+        {/*
+          The reading map, announced in the document an agent already fetches.
+
+          `/llms.txt` has been published for a year and nothing on the site pointed at it, so a
+          tool that reads the HTML had no path to the curated map and an audit scored the file as
+          absent (`geo-llms-txt`, 2026-12-10). The tag names the file; `public/llms.txt` remains the
+          only copy, and `lib/seo-surface.test.ts` already keeps its page list agreeing with the
+          sitemap and robots.txt.
+        */}
+        <link rel="llms" href="/llms.txt" />
         {/* The mono variable is on <html> so `--f-mono` in tavonel.css resolves everywhere,
             including in a portal rendered outside <body>. */}
         {/*
@@ -199,8 +209,15 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
                   "@id": "https://tavonel.com/#organization",
                   name: "TAVONEL",
                   url: "https://tavonel.com",
-                  description:
-                    "Compile documents, scans and connected systems into source-grounded knowledge.",
+                  /*
+                    The footer sentence, not a second one written for machines. A schema field
+                    that a page does not print is the drift an audit measured on every page
+                    (`geo-schema-drift`, 2026-12-10): the graph said "compile documents, scans and
+                    connected systems" and no page carried that sentence, so a reader comparing
+                    the markup with the page found two descriptions of one company. The footer
+                    prints this line on every route (`SiteFooter`, `PublicSiteChrome`).
+                  */
+                  description: BRAND_LINE.descriptor,
                 },
                 {
                   "@type": "WebSite",
@@ -216,8 +233,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
                   name: "TAVONEL",
                   url: "https://tavonel.com",
                   applicationCategory: "Knowledge Compiler",
-                  description:
-                    "Compile documents, scans and connected systems into source-grounded knowledge.",
+                  description: BRAND_LINE.descriptor,
                   publisher: { "@id": "https://tavonel.com/#organization" },
                 },
               ],
