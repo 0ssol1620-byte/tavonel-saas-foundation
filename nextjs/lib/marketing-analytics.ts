@@ -50,7 +50,7 @@ export const PUBLIC_MARKETING_PATHS = new Set([
     sources (/product..., /how-it-works, /knowledge-compiler, /integrations, /resources) answer 308
     and are measured at their destinations.
   */
-  "/platform", "/world", "/changes", "/connect", "/personal", "/methods", "/capabilities", "/studio",
+  "/platform", "/world", "/changes", "/connect", "/personal", "/methods", "/capabilities", "/compare", "/studio",
   "/company", "/compiler", "/markets", "/engineering", "/billing", "/journal", "/journal/compiler",
   "/journal/mcp", "/journal/revision", "/journal/research", "/research/program",
   // Conversion pass 2026-11-09: /reproducibility is indexable and in the sitemap now.
