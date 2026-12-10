@@ -234,6 +234,21 @@ const nextConfig = {
         source: "/v34/corpus-:hash.json",
         headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
       },
+      /*
+        MCP Registry domain auth (2026-12-10). The public proof at
+        /.well-known/mcp-registry-auth is a static file in public/, and
+        this entry pins its response: text/plain, never cached, so a
+        rotated proof is never served stale. It sits before the /(.*)
+        catch-all, whose security headers carry neither Content-Type
+        nor Cache-Control, so there is no conflict between the two.
+      */
+      {
+        source: "/.well-known/mcp-registry-auth",
+        headers: [
+          { key: "Content-Type", value: "text/plain; charset=utf-8" },
+          { key: "Cache-Control", value: "no-store" },
+        ],
+      },
       { source: "/(.*)", headers: securityHeaders },
     ];
   },

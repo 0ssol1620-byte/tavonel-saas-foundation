@@ -268,16 +268,17 @@ describe("product claims sync", () => {
   it("names only relation predicates some engine emits", () => {
     const card = strip(read("app/product/compiled-world/page.tsx"));
     /*
-      `lib/core-runtime-v2.ts` projects three relation types into a live candidate since audit
-      R3-K09: the claim-to-evidence edge, the claim-to-entity `mentions` relation and the
-      `contradicts` candidate built from a validation_record. The TypeScript fallback engine
+      `lib/core-runtime-v2.ts` projects the claim-to-evidence edge, the claim-to-entity
+      `mentions` relation and the `contradicts` candidate built from a validation_record since
+      audit R3-K09, and the entity-to-entity `purchases_from` / `supplies` relations since
+      ai-knowledge-compiler#193 (ADR-009). The TypeScript fallback engine
       emits a different set, whose two heuristics have a *document* as their subject -- which is
       why `mentions` and `mentions_entity` are not the same claim and are not written as one.
     */
     const live = read("lib/core-runtime-v2.ts");
     expect(live, "the live projection emits supported_by").toContain('type: "supported_by" as const');
-    expect(live, "the live relation allowlist is the Core's own predicate")
-      .toContain('const CORE_RELATION_PREDICATES = new Set(["mentions"])');
+    expect(live, "the live relation allowlist is the Core's own predicates, supply chain included")
+      .toContain('const CORE_RELATION_PREDICATES = new Set(["mentions", "supplies", "purchases_from"])');
     expect(live, "a validation_record becomes a contradicts edge").toContain('type: "contradicts"');
     for (const predicate of ["supported_by", "mentions_entity", "discusses_topic"]) {
       expect(read("lib/collection-compiler.ts"), `the fallback engine emits ${predicate}`)

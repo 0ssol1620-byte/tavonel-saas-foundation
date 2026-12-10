@@ -3833,6 +3833,13 @@ export const AFFECTED_GROUPS = Object.freeze([
   affectedGroup('launch-v2-fit-and-cohorts',
     /^nextjs\/(?:components\/source-fit-check\.tsx|lib\/(?:source-fit(?:\.test)?\.ts|activation-cohorts-(?:source|report)(?:\.test)?\.ts)|scripts\/activation-cohort-report\.mjs)$/,
     { unitFiles: ['lib/source-fit.test.ts', 'lib/activation-cohorts-source.test.ts', 'lib/activation-cohorts-report.test.ts', 'lib/activation-cohorts.test.ts', 'lib/intake/measured-counts.test.ts', 'lib/funnel-events.test.ts', 'lib/plan-limit-fit.test.ts'] }),
+  // Core V2 relation predicates (ai-knowledge-compiler#193, 2026-12-10): `supplies` / `purchases_from` join `mentions` in the
+  // projection allowlist, and the graph legend and table say them in words. Every other path this change touches already has an owner
+  // (core-runtime-v2, collection-compiler/-patch, compiler-contract, docs-content, product-claims-sync, world-graph-canvas); the one
+  // unmapped endpoint is the renderer-side test of the same predicates. No schema or route changes, so no database lane and no
+  // nativeReuse. The owner names the suites that hold the predicate set so a change to it runs all of them together.
+  affectedGroup('core-relation-predicates', /^nextjs\/lib\/world-read-model-core-v2\.test\.ts$/,
+    { unitFiles: ['lib/core-runtime-v2.test.ts', 'lib/world-read-model-core-v2.test.ts', 'lib/world-graph-layout.test.ts', 'lib/collection-patch.test.ts', 'lib/collection-compiler.test.ts', 'lib/compiler-contract.test.ts', 'lib/product-claims-sync.test.ts', 'lib/docs-content.test.ts'] }),
   // File intake (founder ask 2026-10-27): the shared drop reader and the first-screen upload entries' end-to-end spec.
   // Product intake behaviour, so never nativeReuse; the spec runs in 1440 and 390 (run-repair-check).
   // Workspace first use (design C round 3, PR #194): the empty-workspace and first-review spec owns itself, with the onboarding
@@ -4231,6 +4238,12 @@ export const AFFECTED_GROUPS = Object.freeze([
   affectedGroup('mcp-npm-package',
     /^packages\/tavonel-mcp\/.+$/,
     { unitFiles: ['lib/developer-distribution.test.ts', 'lib/mcp-server.test.ts'] }),
+  // MCP Registry domain auth (2026-12-10, PR #318): the HTTP proof file, the
+  // generator/validator scripts, the registry entry and the suite that holds
+  // them. A new public endpoint, so never nativeReuse.
+  affectedGroup('mcp-registry-auth',
+    /^(?:nextjs\/(?:lib\/mcp-registry-auth\.test\.ts|public\/\.well-known\/mcp-registry-auth|scripts\/mcp-registry\/(?:generate|validate)-mcp-registry-auth\.mjs)|server\.json)$/,
+    { unitFiles: ['lib/mcp-registry-auth.test.ts'] }),
   ...Object.entries({ ...V34_PROGRAM_AFFECTED_OWNERS, ...V34_PROGRAM_PENDING_OWNERS }).map(([group, { paths, boundPaths = [], unitFiles, browserFiles, externalChecks }]) =>
     affectedGroup(group, new RegExp(`^nextjs/(?:${exactPathAlternation([...paths, ...boundPaths])})$`), { unitFiles, browserFiles, externalChecks, requireExecutedCheck: true })),
 ]);const regularModes = ['100644', '100755'];

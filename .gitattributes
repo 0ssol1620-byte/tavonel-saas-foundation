@@ -142,3 +142,5 @@ nextjs/lib/contracts/arena-receipt.v1.schema.json -text
 
 # Packaged MCP server: byte-pinned copy + hashbang bin (same rule as developer distribution).
 packages/tavonel-mcp/*.mjs text eol=lf
+# MCP Registry domain-auth proof: served verbatim from tavonel.com, so its bytes must be identical on every checkout.
+nextjs/public/.well-known/mcp-registry-auth text eol=lf
