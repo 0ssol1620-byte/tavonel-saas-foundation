@@ -27,6 +27,8 @@ export type OntologyStoreError =
 export type OntologyStoreResult<T> = { ok: true; value: T } | { ok: false; code: OntologyStoreError };
 
 export type StoredQuestion = Readonly<{ id: string; workspaceKey: string; question: OntologyQuestion; state: OntologyQuestionState }>;
+/** A listed question with the person's recorded answer, or null when nobody has answered it. */
+export type ListedQuestion = StoredQuestion & Readonly<{ answer: OntologyAnswer | null }>;
 
 const QUESTIONS = "/rest/v1/v36_ontology_questions";
 const ANSWERS = "/rest/v1/v36_ontology_answers";
@@ -120,6 +122,45 @@ export async function readOntologyQuestion(workspaceKey: string, questionId: str
   return stored === null ? fail("ONTOLOGY_STORE_READ_FAILED") : { ok: true, value: stored };
 }
 
+/**
+ * The answers recorded for these questions, by question id. Each row is stood up again through the contract
+ * (`recordOntologyAnswer`), so a row that no longer reads as an answer is a failed read, never an answer left
+ * out: a missing answer would read as "nobody answered".
+ */
+export async function readOntologyAnswers(workspaceKey: string, questionIds: readonly string[]): Promise<OntologyStoreResult<Map<string, OntologyAnswer>>> {
+  const answers = new Map<string, OntologyAnswer>();
+  if (questionIds.length === 0) return { ok: true, value: answers };
+  if (!questionIds.every((id) => UUID.test(id))) return fail("ONTOLOGY_STORE_READ_FAILED");
+  const config = readSupabaseAdminConfig();
+  if (!config) return fail("ONTOLOGY_STORE_NOT_CONFIGURED");
+  const query = new URLSearchParams({
+    workspace_key: `eq.${workspaceKey}`,
+    question_id: `in.(${questionIds.join(",")})`,
+    select: "id,question_id,state,text,person_id,display_name,recorded_at,defer_until,supersedes",
+  });
+  let response: Response;
+  try {
+    response = await supabaseAdminRequest(config, `${ANSWERS}?${query}`);
+  } catch {
+    return fail("ONTOLOGY_STORE_READ_FAILED");
+  }
+  if (!response.ok) return fail("ONTOLOGY_STORE_READ_FAILED");
+  const rows = await readRows(response);
+  if (rows === null) return fail("ONTOLOGY_STORE_READ_FAILED");
+  for (const row of rows) {
+    const questionId = row.question_id;
+    if (typeof questionId !== "string" || !questionIds.includes(questionId) || answers.has(questionId)) return fail("ONTOLOGY_STORE_READ_FAILED");
+    // The contract takes an answer only for an open question, and reads nothing else of it: the row is checked as it was when recorded.
+    const built = recordOntologyAnswer({ state: "open" } as OntologyQuestion, {
+      state: row.state, text: row.text, deferUntil: row.defer_until, supersedes: row.supersedes,
+      attribution: { personId: row.person_id, displayName: row.display_name, recordedAt: row.recorded_at },
+    });
+    if (!built.ok) return fail("ONTOLOGY_STORE_READ_FAILED");
+    answers.set(questionId, built.answer);
+  }
+  return { ok: true, value: answers };
+}
+
 /** The most questions one read returns: a screen shows a page of them, and a caller cannot ask for the table. */
 export const ONTOLOGY_LIST_MAX = 100;
 export const ONTOLOGY_LIST_DEFAULT = 50;
@@ -131,11 +172,12 @@ export const ONTOLOGY_LIST_DEFAULT = 50;
  * caller that could list across collections would be handed titles of Worlds it never opened. `state` and
  * `basisDigest` narrow the same table and are checked by the caller against the contract's closed sets. One
  * row that does not read as a question fails the whole read (ONTOLOGY_STORE_READ_FAILED) rather than being
- * dropped: a list that silently omits a question looks exactly like a question nobody asked.
+ * dropped: a list that silently omits a question looks exactly like a question nobody asked. The same holds for
+ * answers: each question carries its recorded answer (or null), and an answer that cannot be read fails the list.
  */
 export async function listOntologyQuestions(input: Readonly<{
   workspaceKey: string; collectionId: string; state?: OntologyQuestionState; basisDigest?: string; limit?: number;
-}>): Promise<OntologyStoreResult<StoredQuestion[]>> {
+}>): Promise<OntologyStoreResult<ListedQuestion[]>> {
   const config = readSupabaseAdminConfig();
   if (!config) return fail("ONTOLOGY_STORE_NOT_CONFIGURED");
   const asked = input.limit === undefined ? ONTOLOGY_LIST_DEFAULT : input.limit;
@@ -164,7 +206,10 @@ export async function listOntologyQuestions(input: Readonly<{
     if (stored === null) return fail("ONTOLOGY_STORE_READ_FAILED");
     questions.push(stored);
   }
-  return { ok: true, value: questions };
+  // The answers come with the questions, and a failed read of them fails the list: `answer: null` has to mean nobody answered.
+  const answers = await readOntologyAnswers(input.workspaceKey, questions.map((question) => question.id));
+  if (!answers.ok) return answers;
+  return { ok: true, value: questions.map((question) => ({ ...question, answer: answers.value.get(question.id) ?? null })) };
 }
 
 /** The question row's own state, after an answer. Used to put `open` back when the answer row could not be written. */

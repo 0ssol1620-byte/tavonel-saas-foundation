@@ -89,6 +89,14 @@ export async function GET(request: Request) {
       asked_at: stored.question.askedAt,
       evidence_ids: [...stored.question.evidenceIds],
       state: stored.state,
+      answer: stored.answer === null ? null : {
+        state: stored.answer.state,
+        text: stored.answer.text,
+        recorded_at: stored.answer.attribution.recordedAt,
+        display_name: stored.answer.attribution.displayName,
+        defer_until: stored.answer.deferUntil,
+        supersedes: stored.answer.supersedes,
+      },
     })),
   }, { status: 200, headers: NO_STORE });
 }

@@ -423,6 +423,8 @@ describe("list_ontology_questions", () => {
       id: QUESTION_ID, workspaceKey: WORKSPACE, state: "answered",
       question: { collectionId: COLLECTION, basisDigest: BASIS, question: "Who owns this?", askedBy: "agent",
         askedByRef: PRINCIPAL.grantId, askedAt: "2026-12-08T09:03:00.000Z", evidenceIds: ["ev-1"] },
+      answer: { schemaVersion: "tavonel-ontology-question-v1", state: "answered", text: "The supplier-management team.",
+        attribution: { personId: PRINCIPAL.userId, displayName: "Kim", recordedAt: "2026-12-08T10:00:00.000Z" }, deferUntil: null, supersedes: null },
     }] });
   });
 
@@ -439,9 +441,22 @@ describe("list_ontology_questions", () => {
       questions: [{
         id: QUESTION_ID, question: "Who owns this?", basisDigest: BASIS, askedBy: "agent",
         askedAt: "2026-12-08T09:03:00.000Z", evidenceIds: ["ev-1"], state: "answered",
+        answer: { state: "answered", text: "The supplier-management team.", recordedAt: "2026-12-08T10:00:00.000Z",
+          displayName: "Kim", deferUntil: null, supersedes: null },
       }],
     });
     expect(listQuestions).toHaveBeenCalledWith(expect.objectContaining({ workspaceKey: WORKSPACE, collectionId: COLLECTION, state: "answered" }));
+  });
+
+  it("answers null for a question nobody has answered, never an invented answer", async () => {
+    listQuestions.mockResolvedValue({ ok: true, value: [{
+      id: QUESTION_ID, workspaceKey: WORKSPACE, state: "open",
+      question: { collectionId: COLLECTION, basisDigest: BASIS, question: "Who owns this?", askedBy: "agent",
+        askedByRef: PRINCIPAL.grantId, askedAt: "2026-12-08T09:03:00.000Z", evidenceIds: [] },
+      answer: null,
+    }] });
+    const result = await listTool.handler(context, { collectionId: COLLECTION });
+    expect(result.ok && (result.output as { questions: Array<Record<string, unknown>> }).questions[0]).toMatchObject({ state: "open", answer: null });
   });
 
   it("refuses a state outside the contract's set, a limit past the page, and an unknown key", async () => {

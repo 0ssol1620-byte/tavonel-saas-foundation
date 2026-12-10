@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { AGENT_MCP_MAX_BODY_BYTES, agentProposalsCohortRefusal, agentProposalsEnabled } from "@/lib/agent-access";
 import { agentTool, callAgentTool } from "@/lib/agent-mcp-tools";
-import { agentToolFor, agentToolListFor } from "@/lib/agent-mcp-registry";
+import { agentToolFor, agentToolListFor, missingToolScope } from "@/lib/agent-mcp-registry";
 import { authorizeAgentRequest } from "@/lib/developer-auth";
 import { agentBearerChallenge } from "@/lib/agent-oauth";
 import { REMOTE_MCP_PROTOCOL_VERSIONS, remoteMcpEnabled, requestOrigin } from "@/lib/remote-mcp";
@@ -135,8 +135,14 @@ async function answer(request: Request): Promise<Response> {
     if (calling) telemetry(toolLabel, "AGENT_MCP_MEMBER_UNAVAILABLE");
     return rpcError(403, id, -32001, "AGENT_MCP_MEMBER_UNAVAILABLE");
   }
-  // WO-CN-09: a tool added behind its own flag is looked up only now, for this workspace (stage and cohort); all are agent:read, the scope asked above.
+  // WO-CN-09: a tool added behind its own flag is looked up only now, for this workspace (stage and cohort). Its scope can be
+  // agent:propose while the authorization above asked agent:read, so the credential's own scopes are checked against it here.
   const resolved = tool ?? (calling ? agentToolFor(rpcParams.name, auth.principal.workspaceKey) : null);
+  const missing = calling ? missingToolScope(auth.principal.scopes, resolved) : null;
+  if (missing !== null) {
+    telemetry(resolved?.name ?? toolLabel, "API_SCOPE_REQUIRED");
+    return rpcError(403, id, -32001, "API_SCOPE_REQUIRED", challenge(origin, 403, "API_SCOPE_REQUIRED", missing, false));
+  }
   // A notification or a response: accepted, nothing to answer.
   if (typeof method !== "string" || id === undefined || id === null) return new NextResponse(null, { status: 202, headers: NO_STORE });
 

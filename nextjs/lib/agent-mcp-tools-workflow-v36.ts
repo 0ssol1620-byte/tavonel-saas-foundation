@@ -514,6 +514,14 @@ async function listOntologyQuestionsTool({ principal }: AgentToolContext, args: 
         askedAt: stored.question.askedAt,
         evidenceIds: [...stored.question.evidenceIds],
         state: stored.state,
+        answer: stored.answer === null ? null : {
+          state: stored.answer.state,
+          text: stored.answer.text,
+          recordedAt: stored.answer.attribution.recordedAt,
+          displayName: stored.answer.attribution.displayName,
+          deferUntil: stored.answer.deferUntil,
+          supersedes: stored.answer.supersedes,
+        },
       })),
     },
   };
@@ -536,7 +544,7 @@ const LIST_ONTOLOGY_QUESTIONS: AgentTool = {
   mode: "read",
   scope: "agent:read",
   annotations: READ,
-  description: "The ontology questions one collection holds, newest first, with the person's state and answer, so a question is not asked twice.",
+  description: "The ontology questions one collection holds, newest first. Each carries its state and the person's recorded answer (state, text, who and when, defer date), or answer null while nobody has answered; so a question is not asked twice.",
   inputSchema: LIST_ONTOLOGY_SCHEMA,
   handler: guarded("list_ontology_questions", ontologySurfaceEnabled, listOntologyQuestionsTool),
 };

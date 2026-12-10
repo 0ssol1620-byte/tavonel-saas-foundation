@@ -1,3 +1,4 @@
+import type { AgentScope } from "./agent-access";
 import { AGENT_MCP_TOOLS, agentTool, agentToolList, type AgentTool } from "./agent-mcp-tools";
 import { connectAgentToolsFor } from "./agent-mcp-tools-connect";
 import { workflowAgentToolsFor } from "./agent-mcp-tools-workflow";
@@ -26,3 +27,10 @@ export function agentToolFor(name: unknown, workspaceKey: string, env: Env = pro
 }
 
 export const agentToolListFor = (workspaceKey: string, env: Env = process.env) => agentToolList(agentToolsFor(workspaceKey, env));
+
+/**
+ * The scope a resolved tool needs that the credential does not hold, or null. The route authorizes before the tool is resolved
+ * (a flag-gated tool is looked up only once the workspace is known), so it asks for agent:read there and checks the tool's own scope here.
+ */
+export const missingToolScope = (credentialScopes: readonly AgentScope[], tool: AgentTool | null): AgentScope | null =>
+  tool !== null && !credentialScopes.includes(tool.scope) ? tool.scope : null;
