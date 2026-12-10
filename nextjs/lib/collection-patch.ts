@@ -349,6 +349,9 @@ const RELATION_ENDPOINTS: Record<Edges[number]["type"], readonly [string, string
   mentions_entity: ["Document", "Entity"],
   supported_by: ["Claim", "Evidence"],
   mentions: ["Claim", "Entity"],
+  // Read from the publisher's own sentence (authority source_explicit): not in PATCHABLE_RELATIONS.
+  supplies: ["Entity", "Entity"],
+  purchases_from: ["Entity", "Entity"],
   contradicts: ["Claim", "Claim"],
 };
 /** Relations a patch may add or remove. */
