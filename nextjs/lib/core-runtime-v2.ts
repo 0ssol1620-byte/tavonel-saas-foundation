@@ -410,13 +410,16 @@ const NOT_PROJECTED_KINDS = new Set([
 /*
   The relation predicates this projection accepts, read off the Core rather than trusted.
 
-  `SemanticRelation.predicate` is `Literal["mentions"]` in semantics.py -- one predicate, the
-  claim-to-entity mention. An unrecognised predicate is refused rather than passed through as an
-  edge type nobody has looked at: a predicate name is not evidence that the thing it names was
-  read, and `advertisedOntologyRelations` publishes whatever lands here as a capability of the
-  artifact. Adding a predicate is one line, next to the Core change that starts emitting it.
+  `SemanticRelation.predicate` in semantics.py is the claim-to-entity `mentions`, plus the two
+  entity-to-entity supply-chain predicates ai-knowledge-compiler#193 (ADR-009) adds, both
+  `authority: source_explicit` and both read from the document publisher's own first-person
+  sentence: `purchases_from` (buyer -> supplier) and `supplies` (supplier -> customer). An
+  unrecognised predicate is refused rather than passed through as an edge type nobody has looked
+  at: a predicate name is not evidence that the thing it names was read, and
+  `advertisedOntologyRelations` publishes whatever lands here as a capability of the artifact.
+  Adding a predicate is one line, next to the Core change that starts emitting it.
 */
-const CORE_RELATION_PREDICATES = new Set(["mentions"]);
+const CORE_RELATION_PREDICATES = new Set(["mentions", "supplies", "purchases_from"]);
 
 /*
   The label a node is shown with, read off the field the Core really writes for that kind.

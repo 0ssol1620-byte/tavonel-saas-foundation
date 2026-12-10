@@ -562,10 +562,13 @@ console.log("compile job:", accepted.jobId);` },
       /*
         Audit K01/K05: the predicate set, named as what the engine emits rather than as an
         ontology's vocabulary.
-        - The live engine (Core V2) projects three relations into the candidate: `supported_by`
-          from a claim to one exact document version, `mentions` from a claim to an entity, and
-          `contradicts` between two claims. The first two were always computed; R3-K09 is why
-          the last two now reach the package at all -- the projection used to discard every
+        - The live engine (Core V2) projects five relations into the candidate: `supported_by`
+          from a claim to one exact document version, `mentions` from a claim to an entity,
+          `contradicts` between two claims, and, since ai-knowledge-compiler#193, the two
+          entity-to-entity supply-chain relations `purchases_from` (buyer to supplier) and
+          `supplies` (supplier to customer), each read from the document publisher's own
+          sentence. The first two were always computed; R3-K09 is why
+          the next two now reach the package at all -- the projection used to discard every
           RELATION and VALIDATION_RECORD object the Core produced. Its knowledge model has no
           Topic kind, so the candidate reports `topics: null` (topicConcept "not_in_engine") and no `discusses_topic` edge is
           produced on this path.
@@ -585,6 +588,8 @@ console.log("compile job:", accepted.jobId);` },
           ["supported_by", "Live engine and fallback engine", "A claim to the evidence for one exact document version, carrying the evidence id"],
           ["mentions", "Live engine only", "A claim to an entity, from a case-folded match over capitalised phrases, acronyms and Korean organisation names in that claim's own sentence"],
           ["contradicts", "Live engine only", "Two claims that disagree on a number or on whether something is the case, inside one topic and one time reference. A candidate for review, not a resolution, and blind to jurisdiction, units and exception clauses"],
+          ["purchases_from", "Live engine only", "A buyer entity to a supplier entity, read only from a sentence in which the document's own publisher says it buys from, relies on or depends on that supplier (\"We utilize foundries, such as TSMC, to produce our wafers\"). Stated by the publisher, so the edge carries the sentence as its evidence; the reverse edge is never inferred"],
+          ["supplies", "Live engine only", "A supplier entity to a customer entity, read only from a sentence in which the document's own publisher says it sells to that customer (\"Our customers include Apple\"). Stated by the publisher, so the edge carries the sentence as its evidence; a sentence about two other companies produces no edge"],
           ["mentions_entity", "Fallback engine only", "Document-level co-occurrence from a capitalised-token scan, not read semantics"],
           ["discusses_topic", "Fallback engine only", "Document-level co-occurrence from a small keyword rule set; the live engine has no Topic kind"],
         ],
