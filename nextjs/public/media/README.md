@@ -9,3 +9,6 @@ Files for the home page film slot ("THE QUIET PROOF"). Drop the files in with ex
 | `quiet-proof-16x9.en.vtt` | no | English captions (WebVTT). The site is English only, so there is no second track. |
 
 The names live in `nextjs/lib/v34/film-quiet-proof.ts`. Until the mp4 exists the slot shows a title frame with a link to the product guide.
+
+All three files are in this folder as of 2026-12-11. How the cut is assembled, which cut comes from
+which capture, and what it deliberately does not have: `docs/FILM_QUIET_PROOF_BUILD_2026-12-11.md`.

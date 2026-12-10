@@ -63,12 +63,16 @@ describe("film slot, no film yet", () => {
 describe("film slot, film in place", () => {
   const html = () => renderToStaticMarkup(createElement(FilmSlot));
 
-  it("is a native player with no autoplay, loop or muted, and loads nothing before play", () => {
+  it("is a player with one named control, no autoplay, loop or muted, and loads nothing before play", () => {
     media.state = "player";
     const out = html();
     expect(out).toContain('data-film-state="player"');
     const tag = out.match(/<video\b[^>]*>/)![0];
-    expect(tag).toContain("controls");
+    // The native `controls` chrome is not used: its four shadow controls are four tab stops on one
+    // host, which the V34 keyboard walk reads as a trap. One real button starts the film instead.
+    expect(tag).not.toMatch(/\bcontrols\b/);
+    expect(out).toMatch(/<button[^>]*aria-label="[^"]*: play"[^>]*>/);
+    expect(out).toContain("Play the film");
     expect(tag).toContain('preload="none"');
     expect(tag).toContain("playsInline");
     expect(tag).toContain(`width="${QUIET_PROOF.width}"`);

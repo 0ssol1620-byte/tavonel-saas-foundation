@@ -10046,11 +10046,15 @@ test('affected v34 home bands and compare: the sixteen new paths select their on
   const paths = [
     'app/compare/opengraph-image.tsx', 'app/compare/page.tsx',
     'components/v34/routes/compare/compare-content.ts', 'components/v34/routes/compare/compare.module.css', 'components/v34/routes/compare/compare.tsx',
+    'components/v34/routes/home/film-player.tsx',
     'components/v34/routes/home/film-slot.module.css', 'components/v34/routes/home/film-slot.tsx',
     'components/v34/routes/home/pipeline.module.css', 'components/v34/routes/home/pipeline.tsx',
     'e2e/home-bands.spec.ts',
     'lib/v34/film-quiet-proof.test.ts', 'lib/v34/film-quiet-proof.ts', 'lib/v34/home-bands.test.ts', 'lib/v34/pipeline.ts', 'lib/v34/routes-compare.test.ts',
     'public/media/README.md',
+    // The film slot's three files themselves (2026-12-11): the media the band plays are owned by the same
+    // owner as the band, by exact name. Every other file in public/media still fails closed.
+    'public/media/quiet-proof-16x9.mp4', 'public/media/quiet-proof-16x9-poster.jpg', 'public/media/quiet-proof-16x9.en.vtt',
   ].map(path => `nextjs/${path}`);
   const suites = ['lib/v34/film-quiet-proof.test.ts', 'lib/v34/home-bands.test.ts', 'lib/v34/routes-compare.test.ts'];
   const owners = AFFECTED_GROUPS.filter(owner => owner.group === 'v34-home-bands-compare');

@@ -46,10 +46,10 @@ const counts = (n: number) => [String(n), n.toLocaleString("en-US")];
 
 describe("home route files", () => {
   it("has the component, its content, its analytics, its sheet and the two bands under the hero", () => {
-    // film-slot and pipeline are the film band and the four-step band; their words live in lib/v34 (film-quiet-proof, pipeline)
+    // film-slot, its film-player and pipeline are the film band and the four-step band; their words live in lib/v34 (film-quiet-proof, pipeline)
     // and lib/v34/home-bands.test.ts guards them.
     expect(sources.map((f) => f.file.split("/").pop()).sort()).toEqual([
-      "film-slot.module.css", "film-slot.tsx", "home-analytics.tsx", "home-content.ts", "home-drop-guard.tsx",
+      "film-player.tsx", "film-slot.module.css", "film-slot.tsx", "home-analytics.tsx", "home-content.ts", "home-drop-guard.tsx",
       "home.module.css", "home.tsx", "pipeline.module.css", "pipeline.tsx",
     ]);
   });
