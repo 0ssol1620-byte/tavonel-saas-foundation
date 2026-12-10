@@ -36,10 +36,10 @@
   gap: 10px;
   min-height: 44px;
   padding: 0 20px;
-  border: 1px solid var(--v34-rule-dark, #46575c);
+  border: 1px solid var(--v34-rule-dark);
   border-radius: 999px;
-  background: var(--v34-forest, #202a30);
-  color: var(--v34-on-dark, #e5e9e8);
+  background: var(--v34-forest);
+  color: var(--v34-on-dark);
   font: inherit;
   font-size: var(--v34-small);
   font-weight: 600;
@@ -48,11 +48,11 @@
 }
 
 .play:hover {
-  background: var(--v34-forest-hover, #2a363d);
+  border-color: var(--v34-on-dark-muted);
 }
 
 .play:focus-visible {
-  outline: 3px solid var(--v34-ink, #090d14);
+  outline: 3px solid var(--v34-ink);
   outline-offset: 3px;
 }
 
@@ -136,6 +136,6 @@
 }
 
 .link:focus-visible {
-  outline: 3px solid var(--v34-fg-focus, var(--v34-ink, #090d14));
+  outline: 3px solid var(--v34-fg-focus, var(--v34-ink));
   outline-offset: 4px;
 }
