@@ -37,6 +37,7 @@ beforeEach(() => {
     id: QUESTION_ID, workspaceKey: WORKSPACE, state: "open",
     question: { collectionId: "collection-cccc", basisDigest: DIGEST, question: "Is a Supplier the same class as a Vendor?",
       askedBy: "person", askedByRef: null, askedAt: "2026-12-08T09:03:00.000Z", evidenceIds: ["ev-1"] },
+    answer: null,
   }] });
 });
 
@@ -102,12 +103,28 @@ describe("listing the questions one collection holds", () => {
     expect(body.questions).toEqual([{
       id: QUESTION_ID, collection_id: "collection-cccc", basis_digest: DIGEST,
       question: "Is a Supplier the same class as a Vendor?", asked_by: "person",
-      asked_at: "2026-12-08T09:03:00.000Z", evidence_ids: ["ev-1"], state: "open",
+      asked_at: "2026-12-08T09:03:00.000Z", evidence_ids: ["ev-1"], state: "open", answer: null,
     }]);
     expect(listQuestions).toHaveBeenCalledWith(expect.objectContaining({
       workspaceKey: WORKSPACE, collectionId: "collection-cccc", state: "open",
     }));
     expect(JSON.stringify(body)).not.toContain(WORKSPACE);
+  });
+
+  it("carries the recorded answer of an answered question, with the person's own words", async () => {
+    listQuestions.mockResolvedValue({ ok: true, value: [{
+      id: QUESTION_ID, workspaceKey: WORKSPACE, state: "answered",
+      question: { collectionId: "collection-cccc", basisDigest: DIGEST, question: "Who owns this?",
+        askedBy: "agent", askedByRef: "grant-1", askedAt: "2026-12-08T09:03:00.000Z", evidenceIds: [] },
+      answer: { schemaVersion: "tavonel-ontology-question-v1", state: "answered", text: "The supplier-management team.",
+        attribution: { personId: USER, displayName: "Kim", recordedAt: "2026-12-08T10:00:00.000Z" }, deferUntil: null, supersedes: null },
+    }] });
+    const body = await (await list("?collectionId=collection-cccc")).json() as { questions: Array<Record<string, unknown>> };
+    expect(body.questions[0]!.answer).toEqual({
+      state: "answered", text: "The supplier-management team.", recorded_at: "2026-12-08T10:00:00.000Z",
+      display_name: "Kim", defer_until: null, supersedes: null,
+    });
+    expect(JSON.stringify(body)).not.toContain(USER);
   });
 
   it("narrows by basis and by a bounded limit, and refuses a state outside the contract's closed set", async () => {
