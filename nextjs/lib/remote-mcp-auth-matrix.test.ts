@@ -412,7 +412,7 @@ refusedGrant("a wrong verifier", (c, code) => grant(c, code, { code_verifier: `$
 refusedGrant("a missing verifier", (c, code) => { const { code_verifier: _drop, ...rest } = grant(c, code); return rest; }, "invalid_grant");
 refusedGrant("a 42-character verifier", (c, code) => grant(c, code, { code_verifier: VERIFIER.slice(0, 42) }), "invalid_grant");
 refusedGrant("a verifier with a character outside the PKCE set", (c, code) => grant(c, code, { code_verifier: `${VERIFIER}!` }), "invalid_grant");
-refusedGrant("a tampered code", (c, code) => grant(c, `${code.slice(0, -2)}AA`), "invalid_grant");
+refusedGrant("a tampered code", (c, code) => grant(c, `${code.slice(0, 20)}${code[20] === "A" ? "B" : "A"}${code.slice(21)}`), "invalid_grant");
 refusedGrant("a code with no prefix", (c, code) => grant(c, code.replace("tvmcp_code_", "")), "invalid_grant");
 refusedGrant("a missing code", (c) => grant(c, ""), "invalid_grant");
 refusedGrant("a client id passed as the code", (c) => grant(c, c), "invalid_grant");
