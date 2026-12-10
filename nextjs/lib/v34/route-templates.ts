@@ -22,7 +22,7 @@ export const ROUTE_TEMPLATES: Readonly<Record<V34RouteKey, PageTemplate | null>>
   developers: "T3", journal: "T3",
   enterprise: "T5", evidence: "T5", research: "T5", security: "T5",
   autopilot: null, pricing: null, personal: null, creators: null, teams: null, governance: null,
-  federation: null, capabilities: null, studio: null, company: null, markets: null, engineering: null,
+  federation: null, capabilities: null, compare: null, studio: null, company: null, markets: null, engineering: null,
   billing: null, catalog: null, marketplace: null, steward: null, skills: null, outcomes: null, film: null,
   trading: null, realestate: null, community: null, "journal-mcp": null, "journal-revision": null,
   "journal-markets": null, "journal-property": null, "journal-research": null,

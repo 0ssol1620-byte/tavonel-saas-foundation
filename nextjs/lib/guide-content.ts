@@ -199,7 +199,7 @@ const EN: GuideChapter[] = [
     ],
     links: [
       { href: "/docs/concepts", label: "Concepts" },
-      { href: "/product/compiled-world", label: "Compiled World" },
+      { href: "/world", label: "Compiled World" },
     ],
   },
   /*

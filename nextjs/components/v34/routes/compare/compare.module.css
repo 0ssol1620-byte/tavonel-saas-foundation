@@ -1,0 +1,159 @@
+/*
+  The /compare page only. Colours come from --v34-* tokens and nothing else; a rule that paints a
+  background also states its foreground. The comparison is a grid under explicit table roles: four
+  columns from 900px up, one stacked block per row below it, so the page never scrolls sideways.
+  No animation.
+*/
+
+.table {
+  min-width: 0;
+  background: var(--v34-white);
+  color: var(--v34-ink);
+  border: 1px solid var(--v34-rule);
+  border-radius: var(--v34-radius-panel);
+}
+
+.head,
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) repeat(3, minmax(0, 1.2fr));
+}
+
+.head {
+  background: var(--v34-paper);
+  color: var(--v34-ink);
+  border-radius: 7px 7px 0 0;
+}
+
+.headCell {
+  min-width: 0;
+  padding: 16px 20px;
+  color: var(--v34-ink);
+  font-size: 0.9375rem;
+  font-weight: 650;
+  line-height: 1.3;
+  overflow-wrap: break-word;
+}
+
+.row {
+  border-top: 1px solid var(--v34-rule);
+}
+
+.rowLabel {
+  min-width: 0;
+  padding: 16px 20px;
+  color: var(--v34-ink);
+  font-size: 0.9375rem;
+  font-weight: 650;
+  line-height: 1.4;
+  overflow-wrap: break-word;
+}
+
+.cell {
+  min-width: 0;
+  padding: 16px 20px;
+  color: var(--v34-body);
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  overflow-wrap: break-word;
+}
+
+/* The TAVONEL column: a pale-green ground, with its own ink. */
+.us {
+  background: var(--v34-green);
+  color: var(--v34-ink);
+}
+
+.cellName {
+  display: none;
+}
+
+.limits {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.limit {
+  min-width: 0;
+  padding: 22px 24px;
+  background: var(--v34-white);
+  color: var(--v34-ink);
+  border: 1px solid var(--v34-rule);
+  border-radius: var(--v34-radius-panel);
+}
+
+.limitTitle {
+  margin: 0 0 8px;
+  color: var(--v34-ink);
+  font-size: var(--v34-h3);
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.limitText {
+  margin: 0;
+  color: var(--v34-body);
+  font-size: var(--v34-text);
+  line-height: 1.55;
+  overflow-wrap: break-word;
+}
+
+.limitsLink {
+  margin: 18px 0 0;
+}
+
+.textLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--v34-fg-link);
+  font-weight: 600;
+  text-underline-offset: 3px;
+}
+
+.textLink:hover {
+  color: var(--v34-fg);
+}
+
+.textLink:focus-visible {
+  outline: 3px solid var(--v34-fg-focus);
+  outline-offset: 4px;
+}
+
+@media (max-width: 899px) {
+  .head {
+    display: none;
+  }
+
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rowLabel {
+    background: var(--v34-paper);
+    color: var(--v34-ink);
+    font-size: var(--v34-text);
+  }
+
+  .cell {
+    border-top: 1px solid var(--v34-rule);
+  }
+
+  .cellName {
+    display: block;
+    margin-bottom: 4px;
+    color: var(--v34-label);
+    font-size: 0.75rem;
+    font-weight: 650;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .limits {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

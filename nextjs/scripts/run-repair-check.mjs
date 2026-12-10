@@ -269,6 +269,7 @@ const browserProjectsByFile = new Map([
   ['e2e/p4-followups.spec.ts', ['1440']],
   ['e2e/operations.spec.ts', ['1440']],
   ['e2e/home-v34.spec.ts', ['1440', '390']],
+  ['e2e/home-bands.spec.ts', ['1440', '390']],
   ['e2e/resources-filter.spec.ts', ['1440']],
   ['e2e/ultimate-mobile-a11y.spec.ts', ['390']],
   ['e2e/v34-support.selftest.spec.ts', ['v34-selftest']],

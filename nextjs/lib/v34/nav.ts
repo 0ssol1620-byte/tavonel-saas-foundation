@@ -131,6 +131,11 @@ export const V34_FOOTER_GROUPS: readonly NavGroup[] = [
     entries: [
       ...V34_MORE_GROUPS[2].entries,
       retained("/docs", "Docs"),
+      /*
+        /guide is a retained page the migration dropped from every menu. It is a footer entry, not a More
+        entry: the bar and the More panel carry live registry routes only (lib/site-nav-model.test.ts).
+      */
+      retained("/guide", "Product guide"),
       retained("/api", "API"),
       retained("/status", "Status"),
       retained("/trust", "Trust center"),

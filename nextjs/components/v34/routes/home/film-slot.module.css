@@ -1,0 +1,106 @@
+/*
+  The home film band. Colours come from --v34-* tokens only. The band is a `green` Section, so the
+  film box states its own pair (dark ground, light text) instead of leaning on the surface above it.
+  No animation, and the 16:9 box can only grow with its content, never overflow it.
+*/
+
+.film {
+  margin: 0;
+  min-width: 0;
+}
+
+/* The player: the native element, full width, never wider than the band. */
+.video {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  background: var(--v34-forest);
+  color: var(--v34-on-dark);
+  border-radius: var(--v34-radius-panel);
+}
+
+.video:focus-visible {
+  outline: 3px solid var(--v34-focus);
+  outline-offset: 4px;
+}
+
+.caption {
+  margin-top: 10px;
+  color: var(--v34-fg-muted);
+  font-size: var(--v34-small);
+  line-height: 1.5;
+}
+
+/* The title frame: a 16:9 box in the dark ground, with the text laid out like a title card. */
+.frame {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 100%;
+  aspect-ratio: 16 / 9;
+  padding: clamp(16px, 4vw, 56px);
+  background: var(--v34-forest);
+  color: var(--v34-on-dark);
+  border: 1px solid var(--v34-rule-dark);
+  border-radius: var(--v34-radius-panel);
+}
+
+.frameTitle {
+  margin: 0;
+  color: var(--v34-on-dark);
+  font-size: clamp(1.5rem, 5.2vw, 3.75rem);
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  line-height: 1.08;
+  overflow-wrap: break-word;
+}
+
+.frameLength {
+  margin: 0;
+  color: var(--v34-lime);
+  font-size: var(--v34-small);
+  font-weight: 650;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.frameLine {
+  margin: 0;
+  max-width: 36em;
+  color: var(--v34-on-dark-muted);
+  font-size: var(--v34-small);
+  line-height: 1.5;
+}
+
+@media (min-width: 761px) {
+  .frameLine {
+    font-size: var(--v34-text);
+  }
+}
+
+.more {
+  margin: 14px 0 0;
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--v34-fg-link);
+  font-weight: 600;
+  text-underline-offset: 3px;
+}
+
+.link:hover {
+  color: var(--v34-fg);
+}
+
+.link:focus-visible {
+  outline: 3px solid var(--v34-fg-focus);
+  outline-offset: 4px;
+}
