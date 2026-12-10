@@ -74,30 +74,36 @@ export function CompanyBody() {
         </ul>
       </Section>
 
-      {operator ? (
-        <Section id="operator" surface="paper" title={OPERATOR.title} lead={OPERATOR.lead}>
-          <dl className={s.operator}>
-            {[
-              ["Business", operator.businessName],
-              ["Representative", operator.representative],
-              ["Business registration", operator.businessNumber],
-              ["Business address", operator.address],
-            ].map(([name, value]) => (
-              <div key={name} className={s.fact}>
-                <dt className={s.factName}>{name}</dt>
-                <dd className={s.factValue}>{value}</dd>
+      <Section id="operator" surface="paper" title={OPERATOR.title} lead={OPERATOR.lead}>
+        <dl className={s.operator}>
+          {operator ? (
+            <>
+              {[
+                ["Business", operator.businessName],
+                ["Representative", operator.representative],
+                ["Business registration", operator.businessNumber],
+                ["Business address", operator.address],
+              ].map(([name, value]) => (
+                <div key={name} className={s.fact}>
+                  <dt className={s.factName}>{name}</dt>
+                  <dd className={s.factValue}>{value}</dd>
+                </div>
+              ))}
+              <div className={s.fact}>
+                <dt className={s.factName}>Contact</dt>
+                <dd className={s.factValue}>
+                  <a className={s.opLink} href={`tel:${operator.phone}`}>{operator.phone}</a>
+                  <a className={s.opLink} href={`mailto:${operator.email}`}>{operator.email}</a>
+                </dd>
               </div>
-            ))}
-            <div className={s.fact}>
-              <dt className={s.factName}>Contact</dt>
-              <dd className={s.factValue}>
-                <a className={s.opLink} href={`tel:${operator.phone}`}>{operator.phone}</a>
-                <a className={s.opLink} href={`mailto:${operator.email}`}>{operator.email}</a>
-              </dd>
-            </div>
-          </dl>
-        </Section>
-      ) : null}
+            </>
+          ) : null}
+          <div className={s.fact}>
+            <dt className={s.factName}>{OPERATOR.hostingName}</dt>
+            <dd className={s.factValue}>{OPERATOR.hostingValue}</dd>
+          </div>
+        </dl>
+      </Section>
 
       <FinalCta title={FINAL.title} cta={{ href: registryPath("platform"), label: FINAL_LABEL }} />
     </>

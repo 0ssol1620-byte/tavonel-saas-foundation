@@ -6,6 +6,7 @@ import { parseQualification, qualificationLines } from "@/lib/contact-qualificat
 import { isAllowedFormOrigin } from "@/lib/public-form-origin";
 import { consumeDurableContactLimit } from "@/lib/contact-durable-guard";
 import { readBoundedJson } from "@/lib/enterprise-http";
+import { sendMail } from "@/lib/send-mail";
 
 export const runtime = "nodejs";
 
@@ -124,25 +125,18 @@ export async function POST(request: Request) {
     return error("The inquiry channel is not available yet. Please try again shortly.", 503);
   }
 
-  const delivery = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-      "Idempotency-Key": contactId(contact.email, contact.message, contact.locale, contact.plan),
-    },
-    body: JSON.stringify({
-      from,
-      to: [to],
-      reply_to: contact.email,
-      subject: `[TAVONEL inquiry]${contact.locale === "ko" ? " [KO]" : ""} ${TOPICS[contact.topic]} - ${contact.name}`,
-      text: plainText(contact),
-      html: htmlBody(contact),
-    }),
-    signal: AbortSignal.timeout(10_000),
-  }).catch(() => null);
+  const delivered = await sendMail({
+    apiKey,
+    from,
+    to,
+    replyTo: contact.email,
+    subject: `[TAVONEL inquiry]${contact.locale === "ko" ? " [KO]" : ""} ${TOPICS[contact.topic]} - ${contact.name}`,
+    text: plainText(contact),
+    html: htmlBody(contact),
+    idempotencyKey: contactId(contact.email, contact.message, contact.locale, contact.plan),
+  });
 
-  if (!delivery?.ok) return error("Delivery is delayed. Please try again shortly.", 502);
+  if (!delivered) return error("Delivery is delayed. Please try again shortly.", 502);
   return accepted();
 }
 

@@ -70,9 +70,16 @@ export const DOCUMENTS = {
   ],
 } as const;
 
+/*
+  The hosting row is a constant, not an operator fact: it renders whether or not the TAVONEL_LEGAL_*
+  record is configured. It states what nextjs/vercel.json sets ("regions": ["icn1"]) and the Vercel
+  row on /subprocessors. It carries no registration number or any other operator fact.
+*/
 export const OPERATOR = {
-  title: "Who operates TAVONEL",
-  lead: "The business that operates the service, as registered.",
+  title: "Operator and hosting",
+  lead: "Who operates the service, as registered, and who hosts it.",
+  hostingName: "Hosting provider",
+  hostingValue: "Vercel Inc., Seoul region (icn1)",
 } as const;
 
 export const FINAL = { title: "Explore the platform." } as const;

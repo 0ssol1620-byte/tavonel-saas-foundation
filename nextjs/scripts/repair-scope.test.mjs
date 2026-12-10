@@ -7831,8 +7831,8 @@ function assertUxProgramEndpoint(path) {
   return true;
 }
 test('affected UX program head: the reviewed package.json postimage is pinned and each new browser suite has exactly one reviewed project row', () => {
-  assert.equal(MARKETING_TOOLING_POSTIMAGES['nextjs/package.json'], '5c11e634df5c2ce72c20741cd29ce89534c5cbce69f79dfe6b4c41b1b235b2b8');
-  assert.equal(MARKETING_TOOLING_POSTIMAGES['nextjs/pnpm-lock.yaml'], '3b521a81e581df2273ea6ee78fea3df8bc7008db5b0517818d9d95056b5c6cea');
+  assert.equal(MARKETING_TOOLING_POSTIMAGES['nextjs/package.json'], '5cf5693bb67c4fde62445d64906c8988db103187a7568832b1488d1d5ac1f591');
+  assert.equal(MARKETING_TOOLING_POSTIMAGES['nextjs/pnpm-lock.yaml'], 'ef25935d2994f6d8ef55ce58d03a8d32fee2c1ee860316ec1edf668225cdc3ae');
   const runner = readFileSync(fileURLToPath(new URL('./run-repair-check.mjs', import.meta.url)), 'utf8').replace(/\r\n/g, '\n');
   for (const row of ["['e2e/templates.spec.ts', ['1440']],", "['e2e/type-scale.spec.ts', ['1440']],", "['e2e/site-alignment.spec.ts', ['1440']],", "['e2e/brand-tokens.spec.ts', ['1440']],", "['e2e/benchmarks.spec.ts', ['1440']],", "['e2e/film-line-stability.spec.ts', ['390']],", "['e2e/specimen-strip.spec.ts', ['390']],", "['e2e/self-serve-journey.spec.ts', ['audit']],"]) {
     assert.equal(runner.split('\n').filter(line => line.trim() === row).length, 1, row);
@@ -8519,6 +8519,20 @@ test('affected mcp-registry-auth owner: 5 exact paths select the registry suite 
     assert.deepEqual([map.nativeEvidence.disposition, map.nativeEvidence.invalidatingPaths], ['fresh-seven-case-native-run-required', [path]], path);
   }
   for (const adjacent of ['nextjs/lib/mcp-registry-auth.ts', 'nextjs/public/.well-known/mcp-registry', 'nextjs/scripts/mcp-registry/generate-mcp-registry-auth.ts', 'server.json.bak']) {
+    const unknown = affectedMap([affectedRecord('A', [adjacent], '000000')]);
+    assert.deepEqual([unknown.failures, unknown.unmappedPaths], [[`unmapped changed endpoint: ${adjacent}`], [adjacent]], adjacent);
+  }
+});
+test('affected ops-gaps-20261210 owner: 6 exact paths select their suites and no browser suite; neighbours stay unmapped', () => {
+  const paths = ['nextjs/instrumentation.ts', 'nextjs/app/global-error.tsx', 'nextjs/lib/send-mail.ts', 'nextjs/lib/send-mail.test.ts', 'nextjs/lib/sentry-server.ts', 'nextjs/lib/sentry-server.test.ts'];
+  const suites = ['lib/contact-route.test.ts', 'lib/send-mail.test.ts', 'lib/sentry-server.test.ts'];
+  for (const path of paths) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(o => o.match.test(path)).map(o => o.group), ['ops-gaps-20261210'], path);
+    const map = affectedMap([affectedRecord('A', [path], '000000')]);
+    assert.deepEqual([map.failures, map.groups, map.unmappedPaths, map.unitFiles, map.browserFiles, map.databaseTests], [[], ['ops-gaps-20261210'], [], suites, [], []], path);
+    assert.equal(map.nativeEvidence.disposition, 'fresh-seven-case-native-run-required', path);
+  }
+  for (const adjacent of ['nextjs/instrumentation.js', 'nextjs/app/error.tsx.bak', 'nextjs/lib/send-mail-queue.ts', 'nextjs/lib/sentry-client.ts']) {
     const unknown = affectedMap([affectedRecord('A', [adjacent], '000000')]);
     assert.deepEqual([unknown.failures, unknown.unmappedPaths], [[`unmapped changed endpoint: ${adjacent}`], [adjacent]], adjacent);
   }
