@@ -36,8 +36,16 @@ export function WorldInstrument({ variant = "hero" }: { variant?: "hero" | "full
         overview={describeOverview(corpus, "layers")}
         legend={stats.layers.map((l) => ({ kind: l.kind, layer: l.layer, color: KIND_COLORS[l.kind], count: l.count }))}
       >
-        {/* The hero image is the home LCP element; `priority` alone preloads it at Low (WO-CI-16c). */}
-        <Image className={styles.fallbackImage} src="/v34/world-layers.svg" width={900} height={620} alt={worldAltText(corpus)} unoptimized priority={variant === "hero"} fetchPriority={variant === "hero" ? "high" : undefined} />
+        {/*
+          Eager, at high priority, on both variants. The image is the LCP element on `/` and the
+          first thing `/world` shows, and `priority` alone preloads it at Low (WO-CI-16c). The
+          `full` variant used to inherit next/image's default `loading="lazy"`, which told the
+          browser to defer the one image the page is built around: an audit of `/world` scored
+          `perf-lazy-above-fold` and `perf-lcp-hints` at zero (2026-12-10). The preload above is
+          emitted for either variant, and WebGL, Canvas2D and the static image are one file, so no
+          second request is made.
+        */}
+        <Image className={styles.fallbackImage} src="/v34/world-layers.svg" width={900} height={620} alt={worldAltText(corpus)} unoptimized priority fetchPriority="high" />
       </WorldIsland>
       <ul className={styles.domains} aria-label="Records by domain">
         {stats.domains.map((d) => (

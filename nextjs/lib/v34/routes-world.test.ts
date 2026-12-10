@@ -128,6 +128,19 @@ describe("numbers come from the corpus and the product, prices and plans from th
     for (const d of stats.domains) expect(html).toContain(d.count.toLocaleString("en-US"));
     expect(html).toContain(`${stats.sources.referenceOnly.toLocaleString("en-US")} are`);
   });
+
+  /*
+    The World image is the one picture on the page and it sits in the first screen, so it is the
+    LCP element. `perf-lazy-above-fold` and `perf-lcp-hints` scored `/world` zero while the home
+    page scored full, on the same component (2026-12-10 audit): the `full` variant took next/image's
+    default `loading="lazy"`. The pin is on the rendered <img>, not on the source line.
+  */
+  it("fetches the World image eagerly, at high priority, on the full variant too", () => {
+    const image = (html.match(/<img\b[^>]*world-layers\.svg[^>]*>/g) ?? []).at(0);
+    expect(image, "the World image is rendered by the instrument").toBeDefined();
+    expect(image).not.toMatch(/\sloading="lazy"/);
+    expect(image).toMatch(/\sfetchpriority="high"/i);
+  });
 });
 
 describe("tokens and explicit pairs", () => {
