@@ -209,11 +209,14 @@ function ensurePromiseWithResolvers() {
  * @param {Buffer | Uint8Array} bytes
  * @param {string} documentId
  * @param {number[] | null} [selectedPages=null]
+ * @param {Record<string, unknown>} [documentOptions={}] extra pdfjs `getDocument` options. The Apple filings embed their fonts and pass
+ *   nothing; a PDF that names a standard font without embedding it (the persona samples) passes `standardFontDataUrl`,
+ *   without which pdfjs measures text with a fallback face and every right edge is wrong.
  */
-export async function extractRegionsWithPageCount(bytes, documentId, selectedPages = null) {
+export async function extractRegionsWithPageCount(bytes, documentId, selectedPages = null, documentOptions = {}) {
   ensurePromiseWithResolvers();
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
-  const task = pdfjs.getDocument({ data: new Uint8Array(bytes), useSystemFonts: false });
+  const task = pdfjs.getDocument({ data: new Uint8Array(bytes), useSystemFonts: false, ...documentOptions });
   const pdf = await task.promise;
   const pageNumbers = selectedPages ?? Array.from({ length: pdf.numPages }, (_, index) => index + 1);
   const regions = [];
