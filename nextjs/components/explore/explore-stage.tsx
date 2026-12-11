@@ -105,6 +105,13 @@ export default function ExploreStage({ access, model, layout, change, answers, t
     `cta` is an enumerated position and the allowlist's own key; no id and no label leaves.
   */
   const trackAccess = (cta: "header" | "act" | "end") => trackFunnel("explore_to_signup", { cta });
+  /*
+    Pricing is read, not bought, so it is its own hop and not a second spelling of `explore_to_signup`.
+    Two enumerated positions -- the header link and the closing sentence -- and the plain /pricing
+    they open: no `checkout` or `offer` parameter is ever put on this link, because on /pricing those
+    start a purchase for a signed-in reader.
+  */
+  const trackPricing = (cta: "header" | "end") => trackFunnel("explore_to_pricing", { cta });
   const reduced = useReducedMotion();
   const narrow = useNarrowStage();
 
@@ -466,7 +473,11 @@ export default function ExploreStage({ access, model, layout, change, answers, t
                 key={link.href}
                 href={link.href as Route}
                 data-phone={link.href === "/product" ? undefined : link.href === "/pricing" ? "pricing" : "start"}
-                onClick={link.href === access.href ? () => trackAccess("header") : undefined}
+                onClick={
+                  link.href === access.href ? () => trackAccess("header")
+                    : link.href === "/pricing" ? () => trackPricing("header")
+                    : undefined
+                }
               >
                 {link.label}
               </Link>
@@ -683,7 +694,8 @@ export default function ExploreStage({ access, model, layout, change, answers, t
         </div>
         <p className={styles.nextNote}>
           Or read how a compile reaches a World first, in the{" "}
-          <Link href="/knowledge-compiler">Knowledge Compiler guide</Link>.
+          <Link href="/knowledge-compiler">Knowledge Compiler guide</Link>. Plans and what a run costs are on{" "}
+          <Link href="/pricing" onClick={() => trackPricing("end")}>Pricing</Link>.
         </p>
         {/*
           2026-11-09 (review N1). Source order is the phone's reading order -- heading, actions, note,

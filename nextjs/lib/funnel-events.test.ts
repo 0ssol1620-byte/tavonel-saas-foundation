@@ -139,6 +139,20 @@ describe("every declared funnel event has a control that fires it", () => {
     Both halves of the corpus, named. Without the strike-out every event passes by matching its
     own declaration; with the module body a wrapper that names an event is still a call site.
   */
+  /*
+    PR-5.5. `explore_to_pricing` is a browser click and carries one enumerated key, `cta`, which is
+    already on the allowlist; it adds no key. The `/world` -> `/explore` name is deliberately not here:
+    it comes back in the commit that wires its claim link, because a name with no caller is a column
+    that is always zero (the rule at the top of `funnel-events.ts`).
+  */
+  it("declares explore_to_pricing as a browser event whose only detail is the existing cta key", () => {
+    expect(clientEvents).toContain("explore_to_pricing");
+    expect(serverEvents).not.toContain("explore_to_pricing");
+    expect(allowedDetail({ cta: "end" })).toEqual({ cta: "end" });
+    expect(allowedDetail({ cta: "header", href: "/pricing?checkout=team" } as never)).toEqual({ cta: "header" });
+    expect(declaredEvents).not.toContain("world_to_explore");
+  });
+
   it("reads the module body but not the union that declares the names", () => {
     expect(callSites.includes("export function trackFunnelOnce"), "the module body is not in the corpus, so a wrapper's event would read as dead").toBe(true);
     expect(callSites.includes("| \"cta_clicked\""), "the union is in the corpus, so every name matches its own declaration").toBe(false);
