@@ -56,7 +56,7 @@ function claimPanels(corpus: ReturnType<typeof readPublicCorpus>): WorldClaimPan
       panel: (
         <ProofSurface
           assetClass="source-evidence"
-          evidence={{ source: row.source, page: row.page, bbox1000: row.bbox1000 }}
+          evidence={{ source: row.source, page: row.page, bbox1000: row.bbox1000, coordinateSpace: "bbox1000" }}
           source={PUBLIC_WORLD_SOURCE}
           caption={`${record.label} · ${pageLabel} · ${bboxLabel} · sha256 ${row.sourceSha256.slice(7, 15)}…`}
         >
