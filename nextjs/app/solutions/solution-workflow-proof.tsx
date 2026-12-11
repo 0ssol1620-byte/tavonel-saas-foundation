@@ -61,7 +61,7 @@ export default function SolutionWorkflowProof({ kind, pick }: { kind: WorkflowKi
             <div><dt>validation/report.json</dt><dd>{validation.status}</dd></div>
           </dl>
           <p>“Passed” reports artifact validation of this public candidate.</p>
-          <Link href="/product/continuous-knowledge">Inspect the review and activation contract</Link>
+          <Link href="/changes">Inspect the review and activation contract</Link>
         </div>
       )}
       <p className={styles.sampleQualifier}>

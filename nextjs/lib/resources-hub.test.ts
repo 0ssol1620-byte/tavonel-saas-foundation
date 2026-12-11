@@ -182,7 +182,7 @@ describe("a solution page hands the reader on to the hub and the docs", () => {
   });
 
   it("builds the fragment the hub's controls answer to", () => {
-    expect(resourceFilterHref("build")).toBe("/resources#find-build");
+    expect(resourceFilterHref("build")).toBe("/journal#find-build");
   });
 });
 
