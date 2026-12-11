@@ -13,6 +13,7 @@ import type { ClearanceView } from "./review-clearance";
 
 export type ClearanceStatus = "idle" | "loading" | "ready" | "unavailable";
 export type RecordResult = { ok: true } | { ok: false; code: string };
+export type BatchRecordResult = { ok: true; replayed: boolean } | { ok: false; code: string };
 
 /** `enabled`: the candidate is held back for reasons a person can clear. Nothing is requested for any other candidate. */
 type Subject = { collectionId: string; manifestDigest: string; enabled: boolean } | null;
@@ -21,6 +22,7 @@ export function useReviewClearance(subject: Subject, getToken: () => Promise<str
   const [view, setView] = useState<ClearanceView | null>(null);
   const [status, setStatus] = useState<ClearanceStatus>("idle");
   const [busyReason, setBusyReason] = useState<string | null>(null);
+  const [busyBatch, setBusyBatch] = useState<string | null>(null);
   const latest = useRef<string>("");
   const collectionId = subject?.collectionId ?? "";
   const manifestDigest = subject?.manifestDigest ?? "";
@@ -78,5 +80,31 @@ export function useReviewClearance(subject: Subject, getToken: () => Promise<str
     }
   }, [collectionId, manifestDigest, load]);
 
-  return { view, status, busyReason, record, reload: load };
+  /**
+   * Record this person's decision for a whole reason group, in one note.
+   * The server records one row per reason; a partial write still reloads
+   * the view, so the screen shows what landed and what is still open.
+   */
+  const recordBatch = useCallback(async (groupKey: string, reasonKeys: string[], note: string): Promise<BatchRecordResult> => {
+    setBusyBatch(groupKey);
+    try {
+      const token = await read.current();
+      if (!token) return { ok: false, code: "AUTH_REQUIRED" };
+      const response = await fetch(`/api/collections/${collectionId}/review-clearance`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+        body: JSON.stringify({ manifestDigest, reasonKeys, note }),
+      });
+      const json = await response.json().catch(() => null) as (ClearanceView & { code?: string }) | null;
+      await load();
+      if (!response.ok) return { ok: false, code: json?.code ?? `HTTP_${response.status}` };
+      return { ok: true, replayed: json?.code === "CLEARANCE_BATCH_ALREADY_RECORDED" };
+    } catch {
+      return { ok: false, code: "REQUEST_FAILED" };
+    } finally {
+      setBusyBatch(null);
+    }
+  }, [collectionId, manifestDigest, load]);
+
+  return { view, status, busyReason, busyBatch, record, recordBatch, reload: load };
 }

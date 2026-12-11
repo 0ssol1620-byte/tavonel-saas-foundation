@@ -170,3 +170,42 @@ export async function recordReviewClearance(input: {
     ?.find((record) => record.reasonKey === input.reasonKey);
   return existing ? { ok: true, record: existing, replayed: true } : { ok: false, code: "REVIEW_CLEARANCE_WRITE_FAILED" };
 }
+
+/*
+  A batch of decisions, one row per reason, recorded in the order the
+  reviewer named them. The rows are the audit trail: each reason keeps its
+  own note, actor and timestamp, so the gate reads them one by one exactly
+  as it reads single decisions. A write that fails stops the batch: what
+  landed is reported, what did not is named, and a retry replays what
+  landed (the unique key returns the first decision) instead of
+  overwriting it.
+ */
+export type RecordedClearanceEntry = { reasonKey: string; record: ClearanceRecord; replayed: boolean };
+
+export type RecordedClearances =
+  | { ok: true; recorded: RecordedClearanceEntry[] }
+  | {
+      ok: false;
+      code: "REVIEW_CLEARANCE_STORE_NOT_CONFIGURED" | "REVIEW_CLEARANCE_WRITE_FAILED";
+      recorded: RecordedClearanceEntry[];
+      failed: string[];
+    };
+
+export async function recordReviewClearances(input: {
+  workspaceKey: string;
+  collectionId: string;
+  manifestDigest: string;
+  reasonKeys: readonly string[];
+  note: string;
+  actorUserId: string;
+}): Promise<RecordedClearances> {
+  const recorded: RecordedClearanceEntry[] = [];
+  for (const reasonKey of input.reasonKeys) {
+    const one = await recordReviewClearance({ ...input, reasonKey });
+    if (!one.ok) {
+      return { ok: false, code: one.code, recorded, failed: input.reasonKeys.slice(recorded.length) };
+    }
+    recorded.push({ reasonKey, record: one.record, replayed: one.replayed });
+  }
+  return { ok: true, recorded };
+}

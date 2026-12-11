@@ -18,6 +18,8 @@ const { getUser, pilotAccess, productAccess, getCandidate, listObjects, promote,
     configured: true,
     readFails: false,
     writeFails: false,
+    writes: 0,
+    failAfterWrites: -1,
     clearances: [] as Row[],
     jobs: [] as Row[],
     calls: [] as string[],
@@ -58,6 +60,8 @@ vi.mock("./supabase-admin", () => ({
     }
     if (table === "foundation_review_clearances" && init?.method === "POST") {
       if (db.writeFails) return new Response("{}", { status: 500 });
+      db.writes += 1;
+      if (db.failAfterWrites >= 0 && db.writes > db.failAfterWrites) return new Response("{}", { status: 500 });
       const body = JSON.parse(init.body ?? "{}") as Row;
       if (db.clearances.some((row) => ["workspace_key", "collection_id", "manifest_digest", "reason_key"].every((key) => row[key] === body[key]))) {
         return Response.json({ code: "23505" }, { status: 409 });
@@ -154,6 +158,7 @@ const readRequest = (manifestDigest = digest) =>
 
 beforeEach(() => {
   db.configured = true; db.readFails = false; db.writeFails = false; db.clearances = []; db.jobs = []; db.calls = [];
+  db.writes = 0; db.failAfterWrites = -1;
   getUser.mockReset().mockResolvedValue({ id: userId });
   pilotAccess.mockReset().mockReturnValue({ membership: { workspaceId, role: "owner" } });
   productAccess.mockReset().mockResolvedValue({ ok: true });
@@ -470,6 +475,106 @@ describe("review-clearance GET: what the activation screen draws", () => {
     pilotAccess.mockReturnValueOnce({ membership: { workspaceId, role: "member" } });
     scope.mockResolvedValueOnce({ code: "MEMBER_SOURCE_SCOPE_DENIED", status: 403 });
     expect((await clearanceGet(readRequest(), params)).status).toBe(403);
+    expect(getCandidate).not.toHaveBeenCalled();
+  });
+});
+
+describe("review-clearance POST: a batch clears one reason group with one note", () => {
+  const PAIR_A = "CONTRADICTION_CANDIDATE:claim-a:claim-b";
+  const PAIR_B = "CONTRADICTION_CANDIDATE:claim-c:claim-d";
+  const PAIR_C = "CONTRADICTION_CANDIDATE:claim-e:claim-f";
+  const SIX = [
+    PAIR_A, PAIR_B, PAIR_C,
+    "CONTRADICTION_CANDIDATE:claim-g:claim-h",
+    "CONTRADICTION_CANDIDATE:claim-i:claim-j",
+    "CONTRADICTION_CANDIDATE:claim-k:claim-l",
+  ];
+  const batchRequest = (reasonKeys: string[], patch: Record<string, unknown> = {}) => clearRequest({ reasonKeys, ...patch });
+
+  it("reproduces the queue: six pairs, one note, one request, six decisions — and the gate opens", async () => {
+    getCandidate.mockResolvedValue({ ok: true, json: heldFor(SIX) });
+    const response = await clearancePost(batchRequest(SIX), params);
+    expect(response.status).toBe(201);
+    const body = await response.json();
+    expect(body.code).toBe("CLEARANCE_BATCH_RECORDED");
+    expect(body.clearances).toHaveLength(6);
+    expect(body.clearances.map((entry: { reasonKey: string }) => entry.reasonKey)).toEqual(SIX);
+    expect(body.clearances.every((entry: { note: string; actorUserId: string }) => entry.note === NOTE && entry.actorUserId === userId)).toBe(true);
+    expect(body.clearances.every((entry: { replayed: boolean }) => entry.replayed === false)).toBe(true);
+    expect(body.activationOpen).toBe(true);
+    expect(body.remaining).toEqual([]);
+    expect(db.clearances).toHaveLength(6);
+    // Every reason still has its own row: the gate reads them one by one.
+    expect((await promoteRoute(promoteRequest(), params)).status).toBe(200);
+  });
+
+  it("refuses a batch that mixes groups, a defect, or a reason that is not this candidate's — and writes nothing", async () => {
+    getCandidate.mockResolvedValue({ ok: true, json: heldFor([PAIR_A, PAIR_B, GROUP, OCR]) });
+    for (const [reasonKeys, code] of [
+      [[PAIR_A, GROUP], "CLEARANCE_BATCH_MIXED_GROUPS"],
+      [[PAIR_A, OCR], "CLEARANCE_REASON_NOT_CLEARABLE"],
+      [[PAIR_A, "CONTRADICTION_CANDIDATE:other:ids"], "CLEARANCE_REASON_UNKNOWN"],
+      [[PAIR_A], "CLEARANCE_BATCH_TOO_SMALL"],
+      [[PAIR_A, PAIR_A], "CLEARANCE_BATCH_DUPLICATE_KEYS"],
+    ] as Array<[string[], string]>) {
+      const response = await clearancePost(batchRequest(reasonKeys), params);
+      expect(response.status).toBe(422);
+      expect((await response.json()).code).toBe(code);
+    }
+    expect(db.clearances).toEqual([]);
+  });
+
+  it("a batch that fails halfway reports what landed, and a retry replays it instead of overwriting", async () => {
+    getCandidate.mockResolvedValue({ ok: true, json: heldFor([PAIR_A, PAIR_B, PAIR_C]) });
+    db.failAfterWrites = 1;
+    const failed = await clearancePost(batchRequest([PAIR_A, PAIR_B, PAIR_C]), params);
+    expect(failed.status).toBe(503);
+    const failedBody = await failed.json();
+    expect(failedBody.code).toBe("CLEARANCE_BATCH_PARTIAL");
+    expect(failedBody.recorded.map((entry: { reasonKey: string }) => entry.reasonKey)).toEqual([PAIR_A]);
+    expect(failedBody.failed).toEqual([PAIR_B, PAIR_C]);
+    expect(db.clearances).toHaveLength(1);
+    db.failAfterWrites = -1;
+    const retried = await clearancePost(batchRequest([PAIR_A, PAIR_B, PAIR_C]), params);
+    expect(retried.status).toBe(201);
+    const retriedBody = await retried.json();
+    expect(retriedBody.code).toBe("CLEARANCE_BATCH_RECORDED");
+    expect(retriedBody.clearances[0]).toMatchObject({ reasonKey: PAIR_A, replayed: true });
+    expect(retriedBody.clearances.slice(1).every((entry: { replayed: boolean }) => entry.replayed === false)).toBe(true);
+    expect(retriedBody.activationOpen).toBe(true);
+    expect(db.clearances).toHaveLength(3);
+    const again = await clearancePost(batchRequest([PAIR_A, PAIR_B, PAIR_C]), params);
+    expect(again.status).toBe(200);
+    expect((await again.json()).code).toBe("CLEARANCE_BATCH_ALREADY_RECORDED");
+    expect(db.clearances).toHaveLength(3);
+  });
+
+  it("refuses a batch body that is not an array of reason keys, and a note that is too short", async () => {
+    const badKeys = await clearancePost(batchRequest("not-an-array" as unknown as string[]), params);
+    expect(badKeys.status).toBe(400);
+    expect((await badKeys.json()).code).toBe("REVIEW_CLEARANCE_INVALID");
+    const shortNote = await clearancePost(batchRequest([PAIR_A, PAIR_B], { note: "short" }), params);
+    expect(shortNote.status).toBe(400);
+    expect((await shortNote.json()).code).toBe("REVIEW_CLEARANCE_INVALID");
+    expect(db.clearances).toEqual([]);
+  });
+
+  it("refuses a body too large to be a batch, and keeps the single guards in front of a batch", async () => {
+    const huge = await clearancePost(
+      new Request(`https://tavonel.com/api/collections/${id}/review-clearance`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: "Bearer <redacted>" },
+        body: JSON.stringify({ manifestDigest: digest, reasonKeys: [PAIR_A, PAIR_B], note: "x".repeat(17000) }),
+      }),
+      params,
+    );
+    expect(huge.status).toBe(413);
+    expect((await huge.json()).code).toBe("REVIEW_CLEARANCE_TOO_LARGE");
+    getUser.mockResolvedValueOnce(null);
+    expect((await clearancePost(batchRequest([PAIR_A, PAIR_B]), params)).status).toBe(401);
+    productAccess.mockResolvedValueOnce({ ok: false, code: "ACTIVATION_PLAN_REQUIRED", status: 402 });
+    expect((await clearancePost(batchRequest([PAIR_A, PAIR_B]), params)).status).toBe(402);
+    expect(db.clearances).toEqual([]);
     expect(getCandidate).not.toHaveBeenCalled();
   });
 });

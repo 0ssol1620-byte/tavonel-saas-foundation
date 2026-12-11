@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  BATCH_CLEARANCE_MAX_KEYS,
+  batchClearanceRefusal,
   classifyReviewReason,
   clearanceEvidenceFromView,
   clearanceTargetRefusal,
   evaluateActivationGate,
   normaliseClearanceNote,
+  pendingBatchGroups,
+  reviewBatchGroup,
   REVIEWABLE_REASON_CODES,
   reviewReasonsAreClearable,
   type ClearanceEvidence,
@@ -194,5 +198,73 @@ describe("the page's copy of the evidence goes through the same gate", () => {
   it("carries the server's security-blocker finding", () => {
     expect(evaluateActivationGate(held([CONTRADICTION]), clearanceEvidenceFromView(view({ securityBlocked: true }), DIGEST)))
       .toMatchObject({ open: false, code: "WORLD_CANDIDATE_REVIEW_DEFECT" });
+  });
+});
+
+describe("batched per-reason clearance: one group, one note, one decision per reason", () => {
+  const PAIR_A = "CONTRADICTION_CANDIDATE:claim-a:claim-b";
+  const PAIR_B = "CONTRADICTION_CANDIDATE:claim-c:claim-d";
+  const PAIR_C = "CONTRADICTION_CANDIDATE:claim-e:claim-f";
+  const OTHER_GROUP = "CONTRADICTION_GROUP_TOO_LARGE:contradiction_group_77:claims=40:pairs=780";
+
+  it("groups candidate pairs by reason code, and an overflow reason by its group id", () => {
+    expect(reviewBatchGroup(PAIR_A)).toBe("CONTRADICTION_CANDIDATE");
+    expect(reviewBatchGroup(PAIR_B)).toBe("CONTRADICTION_CANDIDATE");
+    expect(reviewBatchGroup(SECOND_CONTRADICTION)).toBe("CONTRADICTION_GROUP_TOO_LARGE:contradiction_group_91a2");
+    expect(reviewBatchGroup(BUDGET)).toBe("CONTRADICTION_PAIR_BUDGET_EXCEEDED:contradiction_group_77");
+    expect(reviewBatchGroup("OCR_TIMEOUT_OR_NETWORK:doc-one")).toBeNull();
+    // A bare code with no pair id is not a reason Core emits: it is not batched by guesswork.
+    expect(reviewBatchGroup("CONTRADICTION_CANDIDATE")).toBeNull();
+    expect(reviewBatchGroup("CONTRADICTION_GROUP_TOO_LARGE:")).toBeNull();
+    expect(reviewBatchGroup("SOMETHING_NEW:x")).toBeNull();
+  });
+
+  it("a batch is the candidate's own reviewable reasons, one group, at least two", () => {
+    const artifact = held([PAIR_A, PAIR_B, PAIR_C, SECOND_CONTRADICTION]);
+    expect(batchClearanceRefusal(artifact, [PAIR_A, PAIR_B])).toBeNull();
+    expect(batchClearanceRefusal(artifact, [PAIR_A])).toBe("CLEARANCE_BATCH_TOO_SMALL");
+    expect(batchClearanceRefusal(artifact, [PAIR_A, PAIR_A])).toBe("CLEARANCE_BATCH_DUPLICATE_KEYS");
+    expect(batchClearanceRefusal(artifact, [PAIR_A, SECOND_CONTRADICTION])).toBe("CLEARANCE_BATCH_MIXED_GROUPS");
+    expect(batchClearanceRefusal(artifact, [PAIR_A, "CONTRADICTION_CANDIDATE:other:ids"])).toBe("CLEARANCE_REASON_UNKNOWN");
+    expect(batchClearanceRefusal(held([PAIR_A, "OCR_TIMEOUT_OR_NETWORK:doc-one"]), [PAIR_A, "OCR_TIMEOUT_OR_NETWORK:doc-one"]))
+      .toBe("CLEARANCE_REASON_NOT_CLEARABLE");
+    expect(batchClearanceRefusal(clean, [PAIR_A, PAIR_B])).toBe("CLEARANCE_NOT_REQUIRED");
+    expect(batchClearanceRefusal(held([PAIR_A, "CONTRADICTION_GROUP_TOO_LARGE:"]), [PAIR_A, "CONTRADICTION_GROUP_TOO_LARGE:"]))
+      .toBe("CLEARANCE_BATCH_MIXED_GROUPS");
+    expect(batchClearanceRefusal(
+      artifact,
+      Array.from({ length: BATCH_CLEARANCE_MAX_KEYS + 1 }, (_, i) => `CONTRADICTION_CANDIDATE:claim-${i}:x`),
+    )).toBe("CLEARANCE_BATCH_TOO_LARGE");
+  });
+
+  it("two overflow groups never share one batch", () => {
+    const artifact = held([SECOND_CONTRADICTION, OTHER_GROUP]);
+    expect(batchClearanceRefusal(artifact, [SECOND_CONTRADICTION, OTHER_GROUP])).toBe("CLEARANCE_BATCH_MIXED_GROUPS");
+  });
+
+  it("the panel only offers a batch for a code group with at least two reasons still open", () => {
+    const reasons = (keys: string[], clearedKeys: string[] = []) => keys.map((reasonKey) => ({
+      reasonKey,
+      reasonCode: reasonKey.split(":")[0]!,
+      class: "reviewable" as const,
+      cleared: clearedKeys.includes(reasonKey)
+        ? { note: "Compared both pages.", actorUserId: "u-1", clearedAt: "2026-12-10T01:00:00.000Z" }
+        : null,
+    }));
+    expect(pendingBatchGroups(reasons([PAIR_A, PAIR_B, PAIR_C]))).toEqual([
+      { groupKey: "CONTRADICTION_CANDIDATE", reasonCode: "CONTRADICTION_CANDIDATE", reasonKeys: [PAIR_A, PAIR_B, PAIR_C] },
+    ]);
+    // One of three already decided: the batch is the two still open.
+    expect(pendingBatchGroups(reasons([PAIR_A, PAIR_B, PAIR_C], [PAIR_A]))).toEqual([
+      { groupKey: "CONTRADICTION_CANDIDATE", reasonCode: "CONTRADICTION_CANDIDATE", reasonKeys: [PAIR_B, PAIR_C] },
+    ]);
+    // A single open reason is no batch; a defect is never grouped.
+    expect(pendingBatchGroups(reasons([PAIR_A]))).toEqual([]);
+    expect(pendingBatchGroups([
+      ...reasons([PAIR_A, PAIR_B]),
+      { reasonKey: "OCR_TIMEOUT_OR_NETWORK:doc-one", reasonCode: "OCR_TIMEOUT_OR_NETWORK", class: "defect" as const, cleared: null },
+    ])).toEqual([
+      { groupKey: "CONTRADICTION_CANDIDATE", reasonCode: "CONTRADICTION_CANDIDATE", reasonKeys: [PAIR_A, PAIR_B] },
+    ]);
   });
 });
