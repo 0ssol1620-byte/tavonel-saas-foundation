@@ -3886,7 +3886,7 @@ export const AFFECTED_GROUPS = Object.freeze([
   // suites that hold them: brand-marks pins the geometry, the derived assets, the chrome colours and the single favicon source; og-card-frame
   // renders a real card; retained-shell renders the header and footer that carry the mark. Unit-only: no browser, database, worker or build
   // lane (brand:verify runs in `pnpm check`). Product UI, so never nativeReuse.
-  affectedGroup('brand-mark', /^nextjs\/(?:app\/(?:apple-icon\.tsx|manifest\.ts)|components\/logomark\.tsx|lib\/(?:brand-mark\.json|brand-marks\.test\.ts|og-card\.tsx)|public\/(?:favicon\.ico|icon\.svg|brand\/(?:blueprint-v34(?:-(?:32|192|512)\.png|\.ico|\.svg)|locus-v2(?:-32\.png|\.ico|\.svg)))|scripts\/build-brand-assets\.mjs)$/,
+  affectedGroup('brand-mark', /^nextjs\/(?:app\/(?:apple-icon\.tsx|manifest\.ts)|components\/logomark\.tsx|lib\/(?:brand-mark\.json|brand-marks\.test\.ts|og-card\.tsx)|public\/(?:favicon\.ico|icon\.svg|brand\/(?:blueprint-v34(?:-(?:32|192|512|1024)\.png|\.ico|\.svg)|locus-v2(?:-32\.png|\.ico|\.svg)))|scripts\/build-brand-assets\.mjs)$/,
     { unitFiles: ['lib/brand-marks.test.ts', 'lib/og-card-frame.test.ts', 'lib/v34/retained-shell.test.ts'] }),
   // UI-E (the five V34 blueprint concept photographs): the committed webp files and their manifest, the one component that places them and its
   // stylesheet, and the suite that holds the files to the manifest hashes and each route body to its photograph. Unit-only: no browser,
