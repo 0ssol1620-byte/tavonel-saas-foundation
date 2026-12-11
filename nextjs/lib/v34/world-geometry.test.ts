@@ -17,7 +17,6 @@ import {
   NODE_FLOATS,
   projectPoint,
   stageUnit,
-  storyAt,
   describe as describeRecord,
   describeOverview,
   fnv1a,
@@ -378,12 +377,16 @@ describe("edges as quads, and the flowing 8 %", () => {
 describe("the focus cycle's stories", () => {
   const layout = layoutWorld(corpus, "layers");
   const stories = buildStories(layout);
+  const claims = layout.nodes.filter((n) => n.kind === "Claim").map((n) => n.id);
+  const even = stories.filter((_, n) => n % 2 === 0);
+  const others = stories.filter((_, n) => n % 2 === 1);
 
   it("is derived from the corpus: the two Claims, then the Changes and the busiest Entities", () => {
-    expect(stories.claims).toEqual(layout.nodes.filter((n) => n.kind === "Claim").map((n) => n.id));
-    expect(stories.claims).toHaveLength(2);
-    expect(stories.others.slice(0, 3)).toEqual(layout.nodes.filter((n) => n.kind === "Change").map((n) => n.id));
-    const entities = stories.others.slice(3).map((id) => layout.nodes.find((n) => n.id === id)!);
+    expect(claims).toHaveLength(2);
+    expect(new Set(even)).toEqual(new Set(claims));
+    const changes = layout.nodes.filter((n) => n.kind === "Change").map((n) => n.id);
+    expect(others.slice(0, 3)).toEqual(changes);
+    const entities = others.slice(3).map((id) => layout.nodes.find((n) => n.id === id)!);
     expect(entities.every((n) => n.kind === "Entity")).toBe(true);
     expect(entities.map((n) => n.degree)).toEqual([...entities.map((n) => n.degree)].sort((p, q) => q - p));
     const best = Math.max(...layout.nodes.filter((n) => n.kind === "Entity").map((n) => n.degree));
@@ -391,17 +394,11 @@ describe("the focus cycle's stories", () => {
   });
 
   it("never puts a Claim more than one step away, and keeps returning to both", () => {
-    const seq = Array.from({ length: 40 }, (_, n) => storyAt(stories, n));
-    expect(seq.every((id) => id !== null)).toBe(true);
-    seq.forEach((id, n) => {
-      if (n % 2 === 0) expect(stories.claims).toContain(id);
-      else expect(stories.claims).not.toContain(id);
-    });
-    expect(new Set(seq.filter((_, n) => n % 2 === 0))).toEqual(new Set(stories.claims));
-    // Every other story is visited too, and the Claim steps repeat.
-    expect(new Set(seq.filter((_, n) => n % 2 === 1))).toEqual(new Set(stories.others));
-    expect(storyAt({ claims: [], others: ["a"] }, 3)).toBe("a");
-    expect(storyAt({ claims: [], others: [] }, 0)).toBeNull();
+    stories.forEach((id, n) => expect(claims.includes(id)).toBe(n % 2 === 0));
+    // Every other story is visited once per lap, and the Claim steps repeat.
+    expect(new Set(others).size).toBe(9);
+    expect(stories).toHaveLength(2 * others.length);
+    expect(buildStories({ ...layout, nodes: layout.nodes.filter((n) => n.kind !== "Claim") })).toEqual(others.slice(0, 9));
   });
 });
 

@@ -33,15 +33,25 @@ export type WorldBudget = {
   readonly gates: { readonly lcpMs: number; readonly cls: number; readonly tbtMs: number; readonly homeScriptRatchetBytes: number; readonly lcpTargetMs: number };
 };
 
+/*
+  The groups the client draws from are exported on their own, with a pure annotation, so a bundler can drop the groups
+  (corpus, gates, frames) that only tests read: importing WORLD_BUDGET itself would ship all of it to every visitor.
+*/
+export const EDGE_BUDGET = /*#__PURE__*/ Object.freeze({ flowFraction: 0.08, flowSpeedMin: 0.3, flowSpeedMax: 0.8, verticesPerEdge: 4 });
+export const NODE_BUDGET = /*#__PURE__*/ Object.freeze({ baseRadiusPx: 2.0, degreeWeight: 5.5, spriteMinPx: 2.2, spriteMaxPx: 6, sourceRadiusPx: 1.7 });
+export const PARTICLE_BUDGET = /*#__PURE__*/ Object.freeze({ perSource: 7, backdrop: 1_500 });
+export const DRIFT_BUDGET = /*#__PURE__*/ Object.freeze({ yawRadiansPerFrame: 0.0025, frameMs: 25, pitchAmplitude: 0.006, pitchPeriodMs: 17_000 });
+export const FOCUS_BUDGET = /*#__PURE__*/ Object.freeze({ cycleMs: 6_000, easeMs: 900, dim: 0.35, ringWidthPx: 1.2 });
+
 export const WORLD_BUDGET: WorldBudget = Object.freeze({
   corpus: Object.freeze({ records: 567, relations: 1513, sourceRecords: 92, documents: 31 }),
   drawCalls: 5,
   vertexBudget: 20_000,
-  edge: Object.freeze({ flowFraction: 0.08, flowSpeedMin: 0.3, flowSpeedMax: 0.8, verticesPerEdge: 4 }),
-  node: Object.freeze({ baseRadiusPx: 2.0, degreeWeight: 5.5, spriteMinPx: 2.2, spriteMaxPx: 6, sourceRadiusPx: 1.7 }),
-  particles: Object.freeze({ perSource: 7, backdrop: 1_500 }),
-  drift: Object.freeze({ yawRadiansPerFrame: 0.0025, frameMs: 25, pitchAmplitude: 0.006, pitchPeriodMs: 17_000 }),
-  focus: Object.freeze({ cycleMs: 6_000, easeMs: 900, dim: 0.35, ringWidthPx: 1.2 }),
+  edge: EDGE_BUDGET,
+  node: NODE_BUDGET,
+  particles: PARTICLE_BUDGET,
+  drift: DRIFT_BUDGET,
+  focus: FOCUS_BUDGET,
   frames: Object.freeze({ desktopP95Ms: 6, mobileP95Ms: 12, mobileRafCeilingPerMinute: 1_900 }),
   visibleEntities: 300,
   gates: Object.freeze({ lcpMs: 3_000, cls: 0.1, tbtMs: 300, homeScriptRatchetBytes: 166_912, lcpTargetMs: 2_600 }),

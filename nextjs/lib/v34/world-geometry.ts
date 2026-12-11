@@ -11,7 +11,7 @@
   parameter properties), so a Node type-stripping run can load these two files directly.
 */
 
-import { WORLD_BUDGET } from "./world-budget";
+import { EDGE_BUDGET, NODE_BUDGET, PARTICLE_BUDGET } from "./world-budget";
 
 export type WorldKind = "Source" | "Entity" | "Concept" | "Claim" | "Change";
 export type WorldMode = "layers" | "world";
@@ -193,7 +193,7 @@ export function layoutWorld(corpus: WorldCorpus, mode: WorldMode = "layers"): Wo
       z = Math.sin(b) * Math.sin(a) * r;
     }
     const degree = degrees.get(node.id) ?? 0;
-    const r = kind === "Source" ? WORLD_BUDGET.node.sourceRadiusPx : nodeRadius(degree, maxSized);
+    const r = kind === "Source" ? NODE_BUDGET.sourceRadiusPx : nodeRadius(degree, maxSized);
     return { id: node.id, kind, layer: layer + 1, x: x + jitter * 0.04, y: y + jitter * 0.07, z: z + jitter * 0.07, r, degree };
   });
   if (index.size !== corpus.nodes.length) throw new Error("world layout: duplicate record id");
@@ -408,7 +408,7 @@ const flowCache = new WeakMap<WorldLayout, (EdgeFlow | null)[]>();
 export function edgeFlows(layout: WorldLayout): (EdgeFlow | null)[] {
   const cached = flowCache.get(layout);
   if (cached) return cached;
-  const { flowFraction, flowSpeedMin, flowSpeedMax } = WORLD_BUDGET.edge;
+  const { flowFraction, flowSpeedMin, flowSpeedMax } = EDGE_BUDGET;
   const ranked: { i: number; score: number; flip: boolean }[] = [];
   layout.edges.forEach((edge, i) => {
     const la = layout.nodes[edge.ia]!.layer;
@@ -426,23 +426,21 @@ export function edgeFlows(layout: WorldLayout): (EdgeFlow | null)[] {
 
 /* ---- L3: the stories the focus cycle visits ---- */
 
-export type Stories = { claims: readonly string[]; others: readonly string[] };
-
 const STORY_ENTITIES = 6;
 
-/** Derived from the loaded corpus, never a list of ids: the Claims, then the Changes and the busiest Entities. */
-export function buildStories(layout: WorldLayout): Stories {
+/**
+  The cycle's steps, derived from the loaded corpus and never a list of ids: the Claims, and the Changes with the busiest
+  Entities, taken in turn (Claim, other, Claim, other, ...) so a Claim is never more than one step away. Wrap with `%`.
+*/
+export function buildStories(layout: WorldLayout): string[] {
   const of = (kind: WorldKind) => layout.nodes.filter((n) => n.kind === kind);
   const entities = of("Entity").sort((p, q) => q.degree - p.degree || (p.id < q.id ? -1 : 1)).slice(0, STORY_ENTITIES);
-  return { claims: of("Claim").map((n) => n.id), others: [...of("Change"), ...entities].map((n) => n.id) };
-}
-
-/** Step n of the cycle: even steps are Claims in turn, odd steps the other stories in turn, so a Claim is never more than one step away. */
-export function storyAt(stories: Stories, n: number): string | null {
-  const { claims, others } = stories;
-  if (claims.length === 0) return others.length ? others[n % others.length]! : null;
-  if (others.length === 0) return claims[n % claims.length]!;
-  return n % 2 === 0 ? claims[(n / 2) % claims.length]! : others[((n - 1) / 2) % others.length]!;
+  const lists = [of("Claim"), [...of("Change"), ...entities]].filter((l) => l.length);
+  const rounds = Math.max(0, ...lists.map((l) => l.length));
+  return Array.from({ length: rounds * lists.length }, (_, i) => {
+    const l = lists[i % lists.length]!;
+    return l[Math.floor(i / lists.length) % l.length]!.id;
+  });
 }
 
 /* ---- the mesh ---- */
@@ -456,7 +454,7 @@ const meshCache = new WeakMap<WorldLayout, WorldMesh>();
 export function buildMesh(layout: WorldLayout): WorldMesh {
   const cached = meshCache.get(layout);
   if (cached) return cached;
-  const { perSource, backdrop } = WORLD_BUDGET.particles;
+  const { perSource, backdrop } = PARTICLE_BUDGET;
   const sources = layout.nodes.flatMap((node, i) => (node.kind === "Source" ? [i] : []));
   const records = layout.nodes.length;
   const particles = sources.length * perSource;
@@ -477,19 +475,12 @@ export function buildMesh(layout: WorldLayout): WorldMesh {
       put(records + s * perSource + k, node.x + (h("x") - 0.5) * 0.1, node.y + (h("y") - 0.5) * 0.26, node.z + (h("z") - 0.5) * 0.26, "Source", 0.3 + h("a") * 0.4, 0.8 + h("s") * 0.7, -1);
     }
   });
-  // The backdrop: the pages behind the records. Seeded from the corpus's own ids, spread through the same five planes.
+  // The backdrop: the pages behind the records. Seeded from the corpus's own ids, spread through the same five planes (in World mode too: a faint layered dust behind the sphere).
   for (let k = 0; k < backdrop; k++) {
     const base = layout.nodes[k % records]!.id;
     const h = (axis: string) => fnv1a(base + axis + k);
     const layer = Math.min(4, Math.floor(h("l") * 5));
-    let [x, y, z] = [(layer - 2) * LAYER_X_SPACING + (h("x") - 0.5) * 0.12, (h("y") - 0.5) * 2 * PLANE_HALF_Y, (h("z") - 0.5) * 2 * PLANE_HALF_Z];
-    if (layout.mode === "world") {
-      const a = h("a") * Math.PI * 2;
-      const b = Math.acos(2 * h("b") - 1);
-      const r = 1.15 + h("r") * 2.15;
-      [x, y, z] = [Math.sin(b) * Math.cos(a) * r, Math.cos(b) * r, Math.sin(b) * Math.sin(a) * r];
-    }
-    put(records + particles + k, x, y, z, WORLD_KINDS[layer]!, 0.16 + h("v") * 0.2, 0.8 + h("s") * 0.6, -1);
+    put(records + particles + k, (layer - 2) * LAYER_X_SPACING + (h("x") - 0.5) * 0.12, (h("y") - 0.5) * 2 * PLANE_HALF_Y, (h("z") - 0.5) * 2 * PLANE_HALF_Z, WORLD_KINDS[layer]!, 0.16 + h("v") * 0.2, 0.8 + h("s") * 0.6, -1);
   }
 
   const flows = edgeFlows(layout);
@@ -546,8 +537,8 @@ export function buildMesh(layout: WorldLayout): WorldMesh {
 
 /**
   Writes what the focus does into the mesh's two focus arrays: bit 1 = lit under `focus`, bit 2 = lit under `previous`.
-  A record is lit when it is the focus or shares a relationship with it, a relationship when it touches the focus; the
-  backdrop is never lit. With no focus nothing is dimmed (the shader is told, by uniform, whether a focus is set).
+  A record is lit when it is the focus or shares a relationship with it; a relationship (bit 1 only: it takes the new
+  focus at once) when it touches the focus; the backdrop is never lit. With no focus nothing is dimmed (the shader is told, by uniform, whether a focus is set).
 */
 export function applyFocus(mesh: WorldMesh, layout: WorldLayout, focus: string | null, previous: string | null): void {
   const now = relatedIds(layout, focus);
@@ -556,8 +547,7 @@ export function applyFocus(mesh: WorldMesh, layout: WorldLayout, focus: string |
   layout.nodes.forEach((node, i) => (mesh.nodeFocus[i] = bits(node.id)));
   mesh.parents.forEach((parent, k) => (mesh.nodeFocus[mesh.records + k] = mesh.nodeFocus[parent]!));
   mesh.nodeFocus.fill(0, mesh.records + mesh.particles);
-  const touches = (edge: LayoutEdge, id: string | null) => id !== null && (edge.a === id || edge.b === id);
-  layout.edges.forEach((edge, i) => mesh.edgeFocus.fill((touches(edge, focus) ? 1 : 0) + (touches(edge, previous) ? 2 : 0), i * 4, i * 4 + 4));
+  layout.edges.forEach((edge, i) => mesh.edgeFocus.fill(focus !== null && (edge.a === focus || edge.b === focus) ? 1 : 0, i * 4, i * 4 + 4));
 }
 
 /* ---- accessible text ---- */

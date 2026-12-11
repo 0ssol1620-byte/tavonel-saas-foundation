@@ -1,6 +1,6 @@
 import { applyFocus, buildMesh, cameraMatrix, depthLight, depthScale, edgeFlows, EDGE_FLOATS, EDGE_FOCUS, glowAlpha, GLOW_SPREAD, KIND_COLORS, NODE_FLOATS, projectPoint, stageUnit, WORLD_GROUND, WORLD_KINDS } from "@/lib/v34/world-geometry";
 import type { Camera, WorldKind, WorldLayout, WorldMesh } from "@/lib/v34/world-geometry";
-import { WORLD_BUDGET } from "@/lib/v34/world-budget";
+import { FOCUS_BUDGET } from "@/lib/v34/world-budget";
 import type { WorldRenderer } from "./renderer-types";
 
 /*
@@ -46,7 +46,7 @@ function bucket(arr: Float32Array): Buckets {
   return out;
 }
 
-const lit = (bit: number, on: number) => (on === 0 || bit ? 1 : WORLD_BUDGET.focus.dim);
+const lit = (bit: number, on: number) => (on === 0 || bit ? 1 : FOCUS_BUDGET.dim);
 
 /** Throws when the canvas cannot give a 2D context (the island then keeps the static image). */
 export function createCanvas2dRenderer(canvas: HTMLCanvasElement): WorldRenderer {
@@ -94,7 +94,7 @@ export function createCanvas2dRenderer(canvas: HTMLCanvasElement): WorldRenderer
         const base = i * 4 * EDGE_FLOATS + 6;
         const touches = focus !== null && (edge.a === focus || edge.b === focus);
         const [r, g, b, a] = touches ? EDGE_FOCUS : (mesh!.edges.slice(base, base + 4) as unknown as number[]);
-        const key = `rgba(${Math.round(r! * 255)},${Math.round(g! * 255)},${Math.round(b! * 255)},${touches || !focus ? a : a * WORLD_BUDGET.focus.dim})`;
+        const key = `rgba(${Math.round(r! * 255)},${Math.round(g! * 255)},${Math.round(b! * 255)},${touches || !focus ? a : a * FOCUS_BUDGET.dim})`;
         const list = edges.get(key);
         if (list) list.push(i);
         else edges.set(key, [i]);
@@ -165,7 +165,7 @@ export function createCanvas2dRenderer(canvas: HTMLCanvasElement): WorldRenderer
       ctx.globalCompositeOperation = "source-over";
       if (ringAt) {
         ctx.globalAlpha = 0.02 + 0.98 * ease;
-        ctx.lineWidth = WORLD_BUDGET.focus.ringWidthPx;
+        ctx.lineWidth = FOCUS_BUDGET.ringWidthPx;
         ctx.strokeStyle = "#f5f7eb";
         ctx.beginPath();
         ctx.arc(ringAt[0], ringAt[1], ringAt[2], 0, Math.PI * 2);

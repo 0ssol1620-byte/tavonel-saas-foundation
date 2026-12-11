@@ -16,10 +16,9 @@ import {
   projectLayout,
   projectPoint,
   recordSource,
-  storyAt,
 } from "@/lib/v34/world-geometry";
-import type { Camera, CorpusNode, Stories, WorldCorpus, WorldKind, WorldLayout, WorldMode } from "@/lib/v34/world-geometry";
-import { WORLD_BUDGET } from "@/lib/v34/world-budget";
+import type { Camera, CorpusNode, WorldCorpus, WorldKind, WorldLayout, WorldMode } from "@/lib/v34/world-geometry";
+import { DRIFT_BUDGET, FOCUS_BUDGET } from "@/lib/v34/world-budget";
 import { freezeSeedLabel, frozenCamera, parseWorldForce } from "@/lib/v34/world-freeze";
 import type { WorldForceState } from "@/lib/v34/world-freeze";
 import type { WorldRenderer } from "./renderer-types";
@@ -101,12 +100,11 @@ const STATUS = {
 } as const;
 
 const HERO_STATUS: Record<keyof typeof STATUS, string> = {
-  loading: STATUS.loading,
+  ...STATUS,
   webgl: "Interactive World · drag to orbit",
   canvas2d: "Interactive World · compatible graphics mode",
   lost: "Graphics context lost · compatible graphics mode",
   static: "Static overview · every record and relationship",
-  error: STATUS.error,
 };
 
 /** The p95 CPU submit time of one draw (performance.now() around draw(), not the frame interval: the rAF cadence is already capped by FRAME_MS). Past the ladder's last step the ambient motion stops. */
@@ -151,7 +149,7 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
   const stageRef = useRef<HTMLDivElement>(null);
   const cameraRef = useRef<Camera>({ ...DEFAULT_CAMERA });
   const layoutRef = useRef<WorldLayout | null>(null);
-  const storiesRef = useRef<Stories | null>(null);
+  const storiesRef = useRef<string[]>([]);
   const rendererRef = useRef<WorldRenderer | null>(null);
   const motionRef = useRef(false);
   const visibleRef = useRef(false);
@@ -215,7 +213,7 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
       s.frame = 0;
       const r = rendererRef.current;
       if (!r) return;
-      const { drift, focus: fx } = WORLD_BUDGET;
+      const [drift, fx] = [DRIFT_BUDGET, FOCUS_BUDGET];
       const w = who.current;
       let again = false;
       if (motionRef.current && visibleRef.current && !document.hidden) {
@@ -247,8 +245,8 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
           if (t >= w.hold) {
             // A tap or key lets go after HOLD_MS; a hover keeps its record while the pointer stays on it.
             if (w.user && !w.over) choose(null);
-            else if (!w.user && s.clock >= s.next && storiesRef.current) {
-              w.cycle = storyAt(storiesRef.current, s.step++);
+            else if (!w.user && s.clock >= s.next && storiesRef.current.length) {
+              w.cycle = storiesRef.current[s.step++ % storiesRef.current.length]!;
               s.next = s.clock + fx.cycleMs;
               s.nudge = 0;
               sync();
@@ -373,11 +371,16 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
                 });
           void loaded.then(() => {
             if (!mounted) return;
-            requestAnimationFrame(() => {
+            // Two frames and a beat. The hero image is the LCP element, and starting the corpus fetch, layout and mesh on the
+            // next frame held its paint to ~3 s on a throttled phone (Lighthouse: render delay 2,004 ms). The live view can wait.
+            requestAnimationFrame(() => requestAnimationFrame(() => {
               if (!mounted) return;
-              if (typeof window.requestIdleCallback === "function") idleHandle = window.requestIdleCallback(() => setWantLoad(true), { timeout: 1200 });
-              else timeoutHandle = setTimeout(() => setWantLoad(true), 150);
-            });
+              timeoutHandle = setTimeout(() => {
+                if (!mounted) return;
+                if (typeof window.requestIdleCallback === "function") idleHandle = window.requestIdleCallback(() => setWantLoad(true), { timeout: 2000 });
+                else setWantLoad(true);
+              }, 200);
+            }));
           });
         }
       },
@@ -442,8 +445,8 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
     canvas.setAttribute(
       "aria-label",
       variant === "hero"
-        ? "Interactive projection of the public reference corpus. Arrow keys step through records."
-        : "Interactive projection of the public reference corpus. Arrow keys step through records, or use the record finder below.",
+        ? "Interactive projection of the public reference corpus."
+        : "Interactive projection of the public reference corpus. Use the record finder below to inspect a record.",
     );
     canvas.tabIndex = 0;
     stage.append(canvas);
@@ -545,14 +548,13 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
         canvas.blur();
         return;
       }
-      const stories = storiesRef.current;
+      const all = storiesRef.current;
       const step = ["ArrowRight", "ArrowDown"].includes(e.key) ? 1 : ["ArrowLeft", "ArrowUp"].includes(e.key) ? -1 : 0;
-      if (!step || !stories) return;
-      // The arrow keys walk the same stories the cycle does: the Claims, then the Changes and the busiest Entities.
-      const all = [...stories.claims, ...stories.others];
+      if (!step || !all.length) return;
+      // The arrow keys walk the same stories the cycle does.
       const at = all.indexOf(who.current.user ?? who.current.cycle ?? "");
       e.preventDefault();
-      choose(all[(at + step + all.length) % all.length] ?? null);
+      choose(all[(at + step + all.length) % all.length]!);
     };
     canvas.addEventListener("pointerdown", onDown);
     canvas.addEventListener("pointermove", onMove);
@@ -607,7 +609,7 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
 
   useLayoutEffect(() => {
     layoutRef.current = layout;
-    storiesRef.current = layout ? buildStories(layout) : null;
+    storiesRef.current = layout ? buildStories(layout) : [];
   }, [layout]);
 
   /* Scene: drawn synchronously on change so the static image is never swapped for a blank canvas. A change of
@@ -646,10 +648,6 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
   // Save-data keeps the static image until the button is pressed; a stray tap or focus does not spend the data.
   const requestOnTouch = () => {
     if (!saveData) requestLoad();
-  };
-  // Anything the visitor does inside the instrument (the finder, the select, the buttons) holds the cycle too.
-  const hold = () => {
-    who.current.hold = performance.now() + HOLD_MS;
   };
 
   const active: Gfx = renderer ? renderer.kind : "static";
@@ -703,14 +701,8 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
       data-focus-id={focusId ?? undefined}
       data-evidence-id={claim?.recordId}
       data-freeze-seed={freezeSeedLabel(forced)}
-      onPointerDownCapture={() => {
-        requestOnTouch();
-        hold();
-      }}
-      onFocusCapture={() => {
-        requestOnTouch();
-        hold();
-      }}
+      onPointerDownCapture={requestOnTouch}
+      onFocusCapture={requestOnTouch}
     >
       <div ref={stageRef} className={styles.stageCrop}>
         <div className={styles.fallback} data-v34-layer="">{children}</div>
@@ -742,9 +734,8 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
         <div className={styles.claimText} aria-live="polite" aria-atomic="true">
           {claim ? (
             <>
-              {/* Said, not shown: the surface's own caption already prints the label, page and box. */}
-              <p className={styles.claimSr}>
-                {claim.meta.label} · {claim.meta.pageLabel} · {claim.meta.bboxLabel}
+              <p className={styles.claimHead} title={claim.meta.bboxLabel}>
+                <strong>{claim.meta.label}</strong> · {claim.meta.pageLabel}
               </p>
               <p className={styles.claimExcerpt}>{claim.meta.excerpt}</p>
               <a className={styles.source} href={claim.meta.href}>

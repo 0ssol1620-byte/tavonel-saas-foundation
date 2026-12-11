@@ -312,6 +312,9 @@
   display: block;
   width: 100%;
   height: auto;
+  max-height: 88px;
+  object-fit: cover;
+  object-position: left top;
   background-color: #fff;
 }
 
@@ -325,13 +328,8 @@
   line-height: 1.45;
 }
 
-/* Said, not shown. Not .visuallyHidden: that one is nowrap, and a long line of it inside a 1px box widens the page on a phone. */
-.claimSr {
-  position: absolute;
-  width: 100%;
-  height: 1px;
+.claimHead {
   margin: 0;
-  clip-path: inset(50%);
 }
 
 .claimExcerpt {
@@ -345,9 +343,9 @@
   .claimSlot {
     position: absolute;
     z-index: 2;
-    inset-block-start: 12px;
+    inset-block-end: 12px;
     inset-inline-start: 12px;
-    width: min(44%, 320px);
+    width: min(38%, 300px);
     min-height: 0;
     padding: 10px;
     border: 1px solid #2b4a40;

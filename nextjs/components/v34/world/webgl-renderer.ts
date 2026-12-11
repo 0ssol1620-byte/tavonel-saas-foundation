@@ -1,6 +1,6 @@
 import { applyFocus, buildMesh, cameraMatrix, EDGE_FLOATS, EDGE_FOCUS, NODE_FLOATS, stageUnit } from "@/lib/v34/world-geometry";
 import type { Camera, WorldLayout, WorldMesh } from "@/lib/v34/world-geometry";
-import { WORLD_BUDGET } from "@/lib/v34/world-budget";
+import { FOCUS_BUDGET } from "@/lib/v34/world-budget";
 import type { RendererOptions, WorldRenderer } from "./renderer-types";
 
 /*
@@ -18,17 +18,18 @@ import type { RendererOptions, WorldRenderer } from "./renderer-types";
   DPR 3. A flowing edge carries a travelling bright head computed from `time` in the vertex shader (highp; a mediump
   fragment shader would lose the fraction after a few minutes) and `smoothstep`-shaped in the fragment shader.
 
-  Focus changes upload only the two one-float focus arrays. The shader eases between the previous and the current
-  focus with `ease`, so the dim is 900 ms of shader time and not a mesh rebuild per frame.
+  Focus changes upload only the two one-float focus arrays. The shader eases the records between the previous and the
+  current focus with `ease`, so that dim is 900 ms of shader time and not a mesh rebuild per frame; a relationship
+  takes the new focus at once.
 */
 
 type GL = WebGLRenderingContext | WebGL2RenderingContext;
 
-const LIT = `float lv(float bit,float a){return a<.5?1.:(bit>.5?1.:dim);}`;
-const NODE_VS = `attribute vec3 pos;attribute vec4 color;attribute float size,ph,foc;uniform mat4 mvp;uniform vec2 act;uniform float dpr,unit,time,ease,dim,ring;varying vec4 col;varying float side,lit,rng;${LIT}void main(){rng=ring;gl_Position=mvp*vec4(pos,1.);float w=max(gl_Position.w,2.);float b=ph<0.?0.:sin(time*1.5708+ph*6.2832);float r=size*unit*clamp(10.5/w,.8,1.25)*(1.+.12*b);float f=floor(foc/2.);float l=mix(lv(f,act.y),lv(foc-2.*f,act.x),ease);side=(ring>0.?4.8:3.2)*r;lit=clamp(1.-(w-9.)*.1,.5,1.);col=vec4(color.rgb,color.a*l*(1.+.2*b));gl_PointSize=clamp(side*dpr,1.,64.);}`;
-const NODE_FS = `precision mediump float;varying vec4 col;varying float side,lit,rng;uniform float points;void main(){if(points<.5){gl_FragColor=col;return;}vec2 p=(gl_PointCoord-.5)*side;if(rng>0.){gl_FragColor=vec4(.96,.97,.92,rng*(1.-smoothstep(.45,.75,abs(length(p)-side*.3958))));return;}float d=length(p)/(side*.5);float a=1.-smoothstep(0.,1.,d);a*=a;gl_FragColor=vec4(mix(col.rgb,vec3(.97),(1.-smoothstep(0.,.22,d))*.35)*lit,col.a*a);}`;
-const EDGE_VS = `attribute vec3 pos,other;attribute vec4 color,e;attribute float foc;uniform mat4 mvp;uniform vec2 vp,act;uniform float dpr,time,ease,dim;varying vec4 col,q;${LIT}void main(){vec4 a=mvp*vec4(pos,1.),b=mvp*vec4(other,1.);vec2 d=(b.xy/b.w-a.xy/a.w)*vp*(1.-2.*e.y);vec2 n=vec2(-d.y,d.x)/max(length(d),1e-4);gl_Position=vec4((a.xy/a.w+n*e.x*dpr*2./vp)*a.w,a.z,a.w);float f=floor(foc/2.);float c=foc-2.*f;float hot=mix(act.y*f,act.x*c,ease);float l=mix(lv(f,act.y),lv(c,act.x),ease);col=vec4(mix(color.rgb,vec3(${EDGE_FOCUS[0]},${EDGE_FOCUS[1]},${EDGE_FOCUS[2]}),hot),mix(color.a*l,${EDGE_FOCUS[3]},hot));q=vec4(e.x,e.y,fract(time*e.w+e.z),e.w);}`;
-const EDGE_FS = `precision mediump float;varying vec4 col,q;void main(){float k=1.-smoothstep(.45,1.,abs(q.x));vec3 c=col.rgb;float a=col.a*k;if(q.w>0.){float f=1.-smoothstep(0.,.22,fract(q.z-q.y));f*=f;c+=vec3(.5,.55,.5)*f;a+=.55*f*k;}gl_FragColor=vec4(c,a);}`;
+const LIT = `float lv(float b,float a){return a<.5||b>.5?1.:dim;}`;
+const NODE_VS = `attribute vec3 pos;attribute vec4 color;attribute float size,ph,foc;uniform mat4 mvp;uniform vec2 act;uniform float dpr,unit,time,ease,dim,ring;varying vec4 col;varying float side,lit,rng;${LIT}void main(){rng=ring;gl_Position=mvp*vec4(pos,1.);float w=max(gl_Position.w,2.),b=ph<0.?0.:sin(time*1.5708+ph*6.2832),f=floor(foc/2.);side=(ring>0.?4.8:3.2)*size*unit*clamp(10.5/w,.8,1.25)*(1.+.12*b);lit=clamp(1.-(w-9.)*.1,.5,1.);col=vec4(color.rgb,color.a*mix(lv(f,act.y),lv(foc-2.*f,act.x),ease)*(1.+.2*b));gl_PointSize=clamp(side*dpr,1.,64.);}`;
+const NODE_FS = `precision mediump float;varying vec4 col;varying float side,lit,rng;uniform float points;void main(){if(points<.5){gl_FragColor=col;return;}vec2 p=(gl_PointCoord-.5)*side;if(rng>0.){gl_FragColor=vec4(.96,.97,.92,rng*(1.-smoothstep(.45,.75,abs(length(p)-side*.3958))));return;}float d=length(p)/(side*.5),a=1.-smoothstep(0.,1.,d);gl_FragColor=vec4(mix(col.rgb,vec3(.97),(1.-smoothstep(0.,.22,d))*.35)*lit,col.a*a*a);}`;
+const EDGE_VS = `attribute vec3 pos,other;attribute vec4 color,e;attribute float foc;uniform mat4 mvp;uniform vec2 vp,act;uniform float dpr,time,dim;varying vec4 col,q;${LIT}void main(){vec4 a=mvp*vec4(pos,1.),b=mvp*vec4(other,1.);vec2 d=(b.xy/b.w-a.xy/a.w)*vp*(1.-2.*e.y);d=vec2(-d.y,d.x)/max(length(d),1e-4);gl_Position=vec4((a.xy/a.w+d*e.x*dpr*2./vp)*a.w,a.z,a.w);float h=act.x*foc;col=vec4(mix(color.rgb,vec3(${EDGE_FOCUS[0]},${EDGE_FOCUS[1]},${EDGE_FOCUS[2]}),h),mix(color.a*lv(foc,act.x),${EDGE_FOCUS[3]},h));q=vec4(e.x,e.y,fract(time*e.w+e.z),e.w);}`;
+const EDGE_FS = `precision mediump float;varying vec4 col,q;void main(){float k=1.-smoothstep(.45,1.,abs(q.x)),f=q.w>0.?1.-smoothstep(0.,.22,fract(q.z-q.y)):0.;f*=f;gl_FragColor=vec4(col.rgb+vec3(.5,.55,.5)*f,(col.a+.55*f)*k);}`;
 
 /* WORLD_GROUND (#07100e) as floats, so the GL clear colour matches the Canvas2D and SVG grounds exactly. */
 const GROUND_RGB = [7 / 255, 16 / 255, 14 / 255] as const;
@@ -152,7 +153,7 @@ export function createWebglRenderer(canvas: HTMLCanvasElement, options: Renderer
         gl.uniform1f(p.uniform("dpr"), dpr);
         gl.uniform1f(p.uniform("time"), time);
         gl.uniform1f(p.uniform("ease"), ease);
-        gl.uniform1f(p.uniform("dim"), WORLD_BUDGET.focus.dim);
+        gl.uniform1f(p.uniform("dim"), FOCUS_BUDGET.dim);
       };
 
       common(nodeProgram);
