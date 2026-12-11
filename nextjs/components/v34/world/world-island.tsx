@@ -594,9 +594,7 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
             disabled={!live}
             onClick={() => setMotion((m) => !m)}
           >
-            <svg className={styles.heroPlayIcon} viewBox="0 0 12 12" aria-hidden="true" focusable="false">
-              <path d={live && motion ? "M3 2h2v8H3zM7 2h2v8H7z" : "M3 2l7 4-7 4z"} />
-            </svg>
+            {/* No svg here: the proof-surface crawl counts every svg/img/video/canvas outside a ProofSurface, so the state is drawn in CSS. */}
           </button>
         ) : null}
       </div>

@@ -164,10 +164,23 @@
   outline-offset: 2px;
 }
 
-.heroPlayIcon {
-  width: 12px;
-  height: 12px;
-  fill: currentColor;
+/* Playing shows two bars (the pause), paused shows a triangle (the play); both are borders, so they follow currentColor. */
+.heroPlay::before {
+  content: "";
+  display: block;
+  box-sizing: border-box;
+  width: 9px;
+  height: 10px;
+  border-inline: 3px solid currentColor;
+}
+
+.heroPlay[aria-label="Play camera"]::before {
+  width: 0;
+  height: 0;
+  margin-inline-start: 2px;
+  border-block: 5px solid transparent;
+  border-inline-width: 8px 0;
+  border-inline-color: currentColor transparent;
 }
 
 @media (pointer: coarse) {
