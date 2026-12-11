@@ -89,7 +89,7 @@ export const MARKETING_EVENTS = new Set([
   "generate_lead",
   "hero_explore_clicked", "hero_start_clicked", "pricing_plan_viewed", "pricing_start_clicked",
   "source_category_viewed", "developer_mcp_started", "developer_api_started", "explore_entered",
-  "explore_evidence_opened", "explore_change_opened", "explore_to_signup",
+  "explore_evidence_opened", "explore_change_opened", "explore_to_signup", "explore_to_pricing",
   /*
     2026-12-11: the /explore trial had a start in GA4 and no finish. `explore_entered` is the start;
     `explore_proof_completed` -- fired once per page session by
