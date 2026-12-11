@@ -1,20 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import type { ComponentType, ReactNode } from "react";
 import {
-  CAMERA_LIMITS,
   clampCamera,
   DEFAULT_CAMERA,
-  describeOverview,
-  describeParts,
   idsDigest,
   layoutWorld,
   pick,
   projectLayout,
-  recordSource,
 } from "@/lib/v34/world-geometry";
-import type { Camera, CorpusNode, WorldCorpus, WorldKind, WorldLayout, WorldMode } from "@/lib/v34/world-geometry";
+import type { Camera, WorldCorpus, WorldKind, WorldLayout, WorldMode } from "@/lib/v34/world-geometry";
 import type { WorldRenderer } from "./renderer-types";
 import styles from "./world.module.css";
 
@@ -30,11 +26,11 @@ import styles from "./world.module.css";
   on the static image until "Explore the layers" is pressed, and that button is also the way to retry
   after a failed load.
 
-  The hero hides the toolbar, the finder and the readout (they are /world's) and keeps one small
+  The hero has no toolbar, finder or readout (they are /world's, loaded from world-full.tsx only there) and keeps one small
   pause/play button on the stage, so it does not pick records on a click and its status says what it
   shows instead of inviting a selection it cannot display.
 
-  Frames are timed: when the p95 of the last 30 draws is over 12 ms the pixel-ratio cap steps 2 -> 1.5
+  Frames are timed: when the p95 of the last 30 draw() CPU submit times is over 4 ms the pixel-ratio cap steps 2 -> 1.5
   -> 1, and if it is still over, the ambient motion stops. The recent average is data-frame-ms.
 
   Test hooks for the QA harness (documented in the lane receipt):
@@ -52,6 +48,28 @@ import styles from "./world.module.css";
 type Gfx = "webgl" | "canvas2d" | "static";
 type Load = "idle" | "loading" | "ready" | "error";
 
+export type ToolbarProps = {
+  mode: WorldMode;
+  setMode: (mode: WorldMode) => void;
+  live: boolean;
+  motion: boolean;
+  setMotion: (update: (on: boolean) => boolean) => void;
+  zoomBy: (step: number) => void;
+  reset: () => void;
+};
+
+export type ReadoutProps = {
+  id: string;
+  corpus: WorldCorpus | null;
+  loading: boolean;
+  overview: string;
+  mode: WorldMode;
+  focusId: string | null;
+  setFocusId: (id: string | null) => void;
+  query: string;
+  setQuery: (query: string) => void;
+};
+
 export type WorldIslandProps = {
   variant: "hero" | "full";
   corpusPath: string;
@@ -60,6 +78,9 @@ export type WorldIslandProps = {
   expected: { records: number; relations: number; idsSha: string };
   overview: string;
   legend: { kind: WorldKind; layer: number; color: string; count: number }[];
+  /** /world's toolbar, and its finder and readout (world-full.tsx). The hero passes neither, so it never loads their code. */
+  Toolbar?: ComponentType<ToolbarProps>;
+  Readout?: ComponentType<ReadoutProps>;
   /** The static SVG `<img>`. It stays on the page until a live mode is drawing. */
   children: ReactNode;
 };
@@ -82,8 +103,8 @@ const HERO_STATUS: Record<keyof typeof STATUS, string> = {
   error: STATUS.error,
 };
 
-/** Over this p95 draw time the pixel-ratio cap steps down the ladder; past its last step the ambient motion stops. */
-const FRAME_BUDGET_MS = 12;
+/** Over this p95 CPU submit time (performance.now() around draw(), not the frame interval: the rAF cadence is already capped by FRAME_MS) the pixel-ratio cap steps down the ladder; past its last step the ambient motion stops. */
+const FRAME_BUDGET_MS = 4;
 const DPR_LADDER = [1.5, 1] as const;
 const FRAME_WINDOW = 30;
 
@@ -116,7 +137,7 @@ function readForced(): { noWebgl: boolean; no2d: boolean; label: string } {
   return { noWebgl, no2d, label: [noWebgl ? "no-webgl" : "", no2d ? "no-2d" : ""].filter(Boolean).join(",") };
 }
 
-export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, overview, legend, children }: WorldIslandProps) {
+export function WorldIsland({ variant, Toolbar, Readout, corpusPath, corpusIntegrity, expected, overview, legend, children }: WorldIslandProps) {
   const id = useId();
   const rootRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -146,16 +167,6 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
   const [rendered, setRendered] = useState<{ nodes: number; edges: number; sha: string | null } | null>(null);
 
   const layout = useMemo(() => (corpus ? layoutWorld(corpus, mode) : null), [corpus, mode]);
-  const byId = useMemo(() => new Map((corpus?.nodes ?? []).map((n) => [n.id, n])), [corpus]);
-  const records = useMemo(
-    () => [...(corpus?.nodes ?? [])].sort((a, b) => a.kind.localeCompare(b.kind) || a.label.localeCompare(b.label)),
-    [corpus],
-  );
-  const shown = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return q ? records.filter((n) => [n.label, n.domain, n.kind, n.note].join(" ").toLowerCase().includes(q)) : records;
-  }, [records, query]);
-
   /* The render loop runs only while something is moving. A drag, a mode switch or a resize marks the
      scene dirty and takes one frame; ambient motion keeps the loop going while the instrument is
      on screen, the tab is visible and the camera is not paused. */
@@ -536,9 +547,6 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
               : text.canvas2d
             : text.static;
 
-  const focusNode: CorpusNode | undefined = focusId ? byId.get(focusId) : undefined;
-  const parts = focusNode && corpus ? describeParts(focusNode, corpus) : null;
-  const source = focusNode && corpus ? recordSource(corpus, focusNode) : null;
   const live = renderer !== null;
 
   const reset = () => {
@@ -595,33 +603,7 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
         ) : null}
       </div>
 
-      {variant === "full" ? (
-        <div className={styles.toolbar} role="group" aria-label="World view controls" data-world-tools="">
-          <div className={styles.segment} role="group" aria-label="Arrangement">
-            {(["layers", "world"] as const).map((m) => (
-              <button key={m} type="button" className={styles.control} aria-pressed={mode === m} disabled={!live} onClick={() => setMode(m)} data-world-mode={m}>
-                {m === "layers" ? "Layers" : "World"}
-              </button>
-            ))}
-          </div>
-          <button type="button" className={styles.control} aria-label="Zoom in" disabled={!live} onClick={() => zoomBy(-CAMERA_LIMITS.zoomStep)}>
-            +
-          </button>
-          <button type="button" className={styles.control} aria-label="Zoom out" disabled={!live} onClick={() => zoomBy(CAMERA_LIMITS.zoomStep)}>
-            −
-          </button>
-          <button type="button" className={styles.control} disabled={!live} onClick={reset}>
-            Reset
-          </button>
-          {/* Both labels share one cell, so the button keeps one width when the camera starts or stops. */}
-          <button type="button" className={`${styles.control} ${styles.swap}`} aria-pressed={live && motion} disabled={!live} onClick={() => setMotion((m) => !m)}>
-            <span>{live && motion ? "Pause camera" : "Play camera"}</span>
-            <span className={styles.statusSizer} aria-hidden="true">
-              {live && motion ? "Play camera" : "Pause camera"}
-            </span>
-          </button>
-        </div>
-      ) : null}
+      {Toolbar ? <Toolbar mode={mode} setMode={setMode} live={live} motion={motion} setMotion={setMotion} zoomBy={zoomBy} reset={reset} /> : null}
 
       {/* Every status this variant can say sits invisibly in the same cell, so the box is as tall as the longest of them and a change of state never moves what follows. */}
       <div className={styles.statusBox}>
@@ -635,55 +617,7 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
         ))}
       </div>
 
-      <div className={styles.finder}>
-        <label className={styles.field} htmlFor={`${id}-search`}>
-          <span>Find a record</span>
-          <input
-            id={`${id}-search`}
-            type="search"
-            className={styles.input}
-            value={query}
-            placeholder="Search by name, domain or kind"
-            autoComplete="off"
-            aria-describedby={`${id}-count`}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        </label>
-        <p id={`${id}-count`} className={styles.count}>
-          {corpus ? `${shown.length.toLocaleString("en-US")} ${query.trim() ? "matching " : ""}records` : load === "loading" ? "Loading records…" : "Records load when you search"}
-        </p>
-        <label className={styles.field} htmlFor={`${id}-select`}>
-          <span>Record</span>
-          <select id={`${id}-select`} className={styles.input} value={focusId ?? ""} onChange={(e) => setFocusId(e.target.value || null)} data-world-select="">
-            <option value="">Choose a record</option>
-            {focusNode && !shown.some((n) => n.id === focusNode.id) ? (
-              <option value={focusNode.id}>
-                {focusNode.kind} · {focusNode.label} (selected)
-              </option>
-            ) : null}
-            {shown.map((n) => (
-              <option key={n.id} value={n.id}>
-                {n.kind} · {n.label}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-
-      <div className={styles.info} aria-live="polite" aria-atomic="true" data-world-info="">
-        {parts ? (
-          <p className={styles.infoLine}>
-            <strong>{parts.title}</strong> {parts.body}
-          </p>
-        ) : (
-          <p className={styles.infoLine}>{corpus ? describeOverview(corpus, mode) : overview}</p>
-        )}
-        {source ? (
-          <a className={styles.source} href={source.url} target="_blank" rel="noopener noreferrer">
-            Inspect source →<span className={styles.visuallyHidden}> (opens in a new tab)</span>
-          </a>
-        ) : null}
-      </div>
+      {Readout ? <Readout id={id} corpus={corpus} loading={load === "loading"} overview={overview} mode={mode} focusId={focusId} setFocusId={setFocusId} query={query} setQuery={setQuery} /> : null}
 
       <ul className={styles.legend} aria-label="Record kinds, one layer each">
         {legend.map((item) => (

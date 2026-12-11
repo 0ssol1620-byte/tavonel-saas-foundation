@@ -6,29 +6,24 @@ import { publicCorpusIdsSha256, readPublicCorpus } from "./public-corpus";
 import {
   buildMesh,
   DEFAULT_CAMERA,
-  depthLight,
-  depthScale,
-  glyphUnit,
   stageUnit,
-  describe as describeRecord,
   describeOverview,
   fnv1a,
-  glyphSize,
   idsDigest,
   idsDigestInput,
-  incidentRelationCount,
   KIND_COLORS,
   layoutWorld,
   PICK_RADIUS_PX,
   pick,
   projectLayout,
   projectStatic,
-  recordSource,
   relatedIds,
-  renderStaticSvg,
   WORLD_KINDS,
 } from "./world-geometry";
 import type { WorldCorpus, WorldMode } from "./world-geometry";
+import { describe as describeRecord, incidentRelationCount, recordSource } from "./world-record";
+import { renderStaticSvg } from "./world-static-svg";
+import { depthLight, depthScale, glyphSize, glyphUnit } from "./world-sprite";
 
 const corpus = readPublicCorpus();
 const modes: WorldMode[] = ["layers", "world"];
@@ -186,13 +181,19 @@ describe("node size", () => {
     expect(glyphSize(8)).toEqual({ w: 7, h: 9 });
   });
 
-  it("draws the claims in the brand green, in the legend, the mesh and the static image", () => {
-    expect(KIND_COLORS.Claim).toBe("#c9f2a5");
+  it("draws the claims in a neutral amber, never the brand green: colour must not imply a verification the corpus does not carry", () => {
+    expect(KIND_COLORS.Claim).toBe("#e9c46a");
+    expect(KIND_COLORS.Claim).not.toBe("#c9f2a5");
     expect(layout.nodes.filter((n) => n.kind === "Claim")).toHaveLength(2);
     const mesh = buildMesh(layout, null);
     const i = layout.nodes.findIndex((n) => n.kind === "Claim");
-    expect([...mesh.nodes.slice(i * 8 + 3, i * 8 + 6)].map((v) => Math.round(v * 255))).toEqual([0xc9, 0xf2, 0xa5]);
-    expect(renderStaticSvg(corpus)).toContain('stop-color="#c9f2a5"');
+    expect([...mesh.nodes.slice(i * 8 + 3, i * 8 + 6)].map((v) => Math.round(v * 255))).toEqual([0xe9, 0xc4, 0x6a]);
+    const svg = renderStaticSvg(corpus);
+    expect(svg).toContain('stop-color="#e9c46a"');
+    // No node colour anywhere is the brand green: not in a legend swatch, a mesh vertex or the static image.
+    expect(Object.values(KIND_COLORS)).not.toContain("#c9f2a5");
+    for (let k = 0; k < layout.nodes.length; k++) expect([...mesh.nodes.slice(k * 8 + 3, k * 8 + 6)].map((v) => Math.round(v * 255))).not.toEqual([0xc9, 0xf2, 0xa5]);
+    expect(svg.toLowerCase()).not.toContain("#c9f2a5");
   });
 
   it("scales a node with the stage it is drawn on, and keeps a page glyph legible", () => {

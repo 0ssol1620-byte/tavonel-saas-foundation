@@ -2,6 +2,7 @@ import Image from "next/image";
 import { PUBLIC_CORPUS_PATH, PUBLIC_CORPUS_SRI, PUBLIC_CORPUS_STATS, publicCorpusIdsSha256, readPublicCorpus } from "@/lib/v34/public-corpus";
 import { describeOverview, KIND_COLORS, worldAltText } from "@/lib/v34/world-geometry";
 import { WorldIsland } from "./world-island";
+import { WorldIslandFull } from "./world-full";
 import styles from "./world.module.css";
 
 const count = (n: number) => n.toLocaleString("en-US");
@@ -14,6 +15,8 @@ const count = (n: number) => n.toLocaleString("en-US");
 export function WorldInstrument({ variant = "hero" }: { variant?: "hero" | "full" }) {
   const corpus = readPublicCorpus();
   const stats = PUBLIC_CORPUS_STATS(corpus);
+  // /world's controls ride in their own client file, so the home hero never downloads them.
+  const Island = variant === "full" ? WorldIslandFull : WorldIsland;
   return (
     <section className={styles.instrument} aria-label="Public reference corpus" data-world-instrument="" data-variant={variant}>
       {/*
@@ -28,7 +31,7 @@ export function WorldInstrument({ variant = "hero" }: { variant?: "hero" | "full
       <p className={styles.caption}>
         Public reference corpus · {count(stats.records)} records · {count(stats.relations)} relationships
       </p>
-      <WorldIsland
+      <Island
         variant={variant}
         corpusPath={PUBLIC_CORPUS_PATH}
         corpusIntegrity={PUBLIC_CORPUS_SRI}
@@ -46,7 +49,7 @@ export function WorldInstrument({ variant = "hero" }: { variant?: "hero" | "full
           second request is made.
         */}
         <Image className={styles.fallbackImage} src="/v34/world-layers.svg" width={900} height={620} alt={worldAltText(corpus)} unoptimized priority fetchPriority="high" />
-      </WorldIsland>
+      </Island>
       <ul className={styles.domains} aria-label="Records by domain">
         {stats.domains.map((d) => (
           <li key={d.domain} className={styles.domain}>
