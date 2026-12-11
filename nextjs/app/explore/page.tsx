@@ -33,6 +33,7 @@ import {
   layoutVisualWorld,
   toVisualWorldModel,
 } from "@/lib/visual-world-model";
+import { EXPLORE_BRIDGE_REGION_IDS } from "@/lib/v34/world-explore-bridge";
 import secCorpusManifest from "@/public/explore-sample/sec-corpus-manifest.json";
 
 export const metadata: Metadata = {
@@ -101,7 +102,8 @@ const model = boundVisualWorld(
   layout.placements.map((placement) => placement.id),
   [...answers.flatMap((answer) => answer.regions.map((region) => region.evidenceId)),
     ...(entryProof ? [entryProof.id] : []),
-    ...solutionTargets],
+    ...solutionTargets,
+    ...EXPLORE_BRIDGE_REGION_IDS],
 );
 /*
   Foundation 424. The stage resolves `?evidence=<id>` only when the exact region *and* an owner
@@ -115,6 +117,15 @@ for (const id of solutionTargets) {
   const shipped = model.evidence.some((item) => item.id === id);
   const owned = model.nodes.some((node) => node.evidenceRefs.includes(id));
   if (!shipped || !owned) throw new Error(`explore_solution_target_unretained:${id}`);
+}
+/*
+  The /world claim records (`sales`, `income`) link into the sample through `lib/v34/world-explore-bridge`.
+  Same rule, same failure: a bridge region that would ship without its owner fails the build.
+*/
+for (const id of EXPLORE_BRIDGE_REGION_IDS) {
+  const shipped = model.evidence.some((item) => item.id === id);
+  const owned = model.nodes.some((node) => node.evidenceRefs.includes(id));
+  if (!shipped || !owned) throw new Error(`explore_bridge_target_unretained:${id}`);
 }
 
 const technical: ExploreTechnicalRecord = {
