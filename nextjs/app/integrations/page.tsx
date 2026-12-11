@@ -20,7 +20,7 @@ export const metadata: Metadata = {
   title: "Integrations: connect read-only source systems — TAVONEL",
   description: "Connect a source system read-only and start each import yourself. TAVONEL records the revision of every imported file, so the compiled World stays traceable.",
   alternates: { canonical: "/integrations" },
-  openGraph: { url: "/integrations" },
+  openGraph: { url: "/integrations", type: "website", siteName: "TAVONEL" },
 };
 
 /*

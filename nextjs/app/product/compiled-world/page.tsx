@@ -45,7 +45,7 @@ export const metadata: Metadata = {
   // Each page declares its own address. Without this every route inherited the root
   // canonical ("/"), so a crawler was told 22 distinct pages were all the homepage.
   alternates: { canonical: "/product/compiled-world" },
-  openGraph: { url: "/product/compiled-world" },
+  openGraph: { url: "/product/compiled-world", type: "website", siteName: "TAVONEL" },
   title: "Compiled World: the output of a TAVONEL compile — TAVONEL",
   description:
     "The output of a TAVONEL compile: objects, relations, evidence and versions, portable as one signed package and used by retrieval, agents, MCP, APIs and apps.",

@@ -30,7 +30,7 @@ export const metadata: Metadata = {
   // Each page declares its own address. Without this every route inherited the root
   // canonical ("/"), so a crawler was told 22 distinct pages were all the homepage.
   alternates: { canonical: "/product/continuous-knowledge" },
-  openGraph: { url: "/product/continuous-knowledge" },
+  openGraph: { url: "/product/continuous-knowledge", type: "website", siteName: "TAVONEL" },
   title: "Continuous recompilation when sources change — TAVONEL",
   description:
     "Compare World versions after a source changes, see what changed before you activate it, then inspect the Compiler Contract and the current state of each clause.",

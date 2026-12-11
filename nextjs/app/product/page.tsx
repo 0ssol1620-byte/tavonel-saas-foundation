@@ -23,7 +23,7 @@ import ProvenanceChainDiagram from "@/components/visuals/provenance-chain-diagra
 
 export const metadata: Metadata = {
   alternates: { canonical: "/product" },
-  openGraph: { url: "/product" },
+  openGraph: { url: "/product", type: "website", siteName: "TAVONEL" },
   title: "Product: your sources as a World you can inspect — TAVONEL",
   description: "Inspect a Compiled World, follow source-cited knowledge, compare versions and connect the output to your AI stack, with the evidence still attached.",
 };

@@ -31,7 +31,7 @@ export const metadata: Metadata = {
   title: "Documentation: from sources to a Compiled World — TAVONEL",
   description: "Quickstart, concepts, the API contract, error codes and limits. Upload or connect sources, follow the compile, then read the World and the evidence under it.",
   alternates: { canonical: "/docs" },
-  openGraph: { url: "/docs" },
+  openGraph: { url: "/docs", type: "website", siteName: "TAVONEL" },
 };
 
 /*

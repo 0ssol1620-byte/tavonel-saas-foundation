@@ -33,7 +33,7 @@ const NOT_FOUND: Metadata = {
   description: "There is nothing at this address. The link may be out of date, or the page may never have existed — here is the way back into the site.",
   alternates: { canonical: null },
   robots: { index: false, follow: true },
-  openGraph: { title: "Not found — TAVONEL", description: "There is nothing at this address.", type: "website" },
+  openGraph: { title: "Not found — TAVONEL", description: "There is nothing at this address.", type: "website", siteName: "TAVONEL" },
 };
 
 export async function generateMetadata({ searchParams }: { searchParams: Search }): Promise<Metadata> {

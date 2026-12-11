@@ -21,7 +21,7 @@ export const viewport: Viewport = { themeColor: "#f7f8f4", colorScheme: "light" 
 
 export const metadata: Metadata = {
   alternates: { canonical: "/workspace" },
-  openGraph: { url: "/workspace" },
+  openGraph: { url: "/workspace", type: "website", siteName: "TAVONEL" },
   // Not a marketing page: an authenticated or transient surface must not be
   // indexed, and must not compete with a public page for the same canonical.
   robots: { index: false, follow: false },
