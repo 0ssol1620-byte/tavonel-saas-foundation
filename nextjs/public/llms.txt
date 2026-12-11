@@ -19,12 +19,13 @@ Indexing: public product, documentation, research and trust pages are indexable.
 - [World](https://tavonel.com/world): Open the public reference corpus as a World of records, relationships and sources, and follow each relationship to its document.
 - [Explore a Compiled World](https://tavonel.com/explore): Inspect a deterministic source-to-world sample and follow a compiled fact back to its exact source location.
 - [Evidence](https://tavonel.com/evidence): How claims, source regions, versions and signed packages are bound together.
-- [Changes](https://tavonel.com/changes): See which records changed when a source document is revised, compare two World versions side by side and roll back to an earlier.
+- [Changes](https://tavonel.com/changes): See which records changed when a source document is revised, compare two World versions side by side and roll back to an earlier one.
 - [Compiler](https://tavonel.com/compiler): See how a source file becomes records with evidence regions, which formats the compiler reads today and how each result is checked. A table's grid is not recovered: its figures arrive as the paragraphs they were printed as, each carrying the page and the box it sat in.
 - [Methods](https://tavonel.com/methods): Follow the method from source file to evidence region, record and relationship, plus how formats are read and each step is checked.
 - [Capabilities](https://tavonel.com/capabilities): Every capability listed with its current state, from the compiler contract clauses to supported formats.
 - [Compare](https://tavonel.com/compare): Compare what a chat app's file upload, a simple RAG pipeline and TAVONEL each take in and hand back, and where an answer points.
 - [Reference walkthrough](https://tavonel.com/studio): Step through compiling a small sample into a World, from source file to evidence region to a cited answer.
+- [Signed product path](https://tavonel.com/demo): See a compile end to end: a source changes, a person reviews it, and the answer that follows opens at the page it came from, with the evidence still attached.
 - [Product guide](https://tavonel.com/guide): The product screen by screen, with three recorded walkthroughs — explore, MCP and API — each filmed on desktop and on phone, and each ending where the open product stops.
 - [Connect](https://tavonel.com/connect): Read a World from an MCP client through the npm package `tavonel-mcp` (a local stdio server), the remote OAuth endpoint at /api/mcp on tavonel.com, or the HTTP API, with read-only tools; a separate workflow connector at /api/agent-mcp on tavonel.com lets an agent prepare proposals for a person to confirm.
 - [Developers](https://tavonel.com/developers): API, MCP, retrieval packages and signed exports.

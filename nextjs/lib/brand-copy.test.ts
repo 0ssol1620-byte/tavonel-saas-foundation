@@ -901,7 +901,7 @@ describe("public copy", () => {
     expect(source).toContain("Check accepted sources");
     expect(source).toContain('href: "/sources"');
     expect(read("app/sources/page.tsx")).toContain(
-      '<Link href="/integrations">Integrations</Link>'
+      '<Link href="/connect">Integrations</Link>'
     );
     expect(
       read("lib/docs-content.ts"),
@@ -1384,7 +1384,7 @@ describe("public copy", () => {
     expect(deck).toContain("Check accepted sources");
     expect(deck).toContain('href: "/sources"');
     expect(read("app/sources/page.tsx")).toContain(
-      '<Link href="/integrations">Integrations</Link>'
+      '<Link href="/connect">Integrations</Link>'
     );
     expect(
       read("components/landing-v2/scenes/use.tsx"),

@@ -346,11 +346,12 @@ export const RESOURCE_TAG_LABELS: Record<ResourceTag, string> = {
 /**
  * The hub's filter is a fragment, not a query string.
  *
- * `/resources#find-build` is a link anyone can send and a crawler treats as the same document,
+ * `/journal#find-build` is a link anyone can send and a crawler treats as the same document,
  * so the filter adds no thin duplicate URL to the sitemap and needs no canonical of its own.
- * `app/resources/resources.module.css` does the narrowing with `:target`.
+ * `/resources` redirects to `/journal` (308), so the link points at the final destination.
+ * `components/v34/routes/journal/journal.module.css` does the narrowing with `:target`.
  */
-export const resourceFilterHref = (tag: ResourceTag) => `/resources#find-${tag}`;
+export const resourceFilterHref = (tag: ResourceTag) => `/journal#find-${tag}`;
 
 export const PRIMARY_NAV: readonly SiteLink[] = [
   { href: "/product", label: "Product" },

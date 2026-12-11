@@ -797,6 +797,8 @@ export default function PricingPageClient({
           name: offer.label,
           description: offer.description,
           url: "https://tavonel.com/pricing",
+          itemOffered: { "@id": "https://tavonel.com/#software" },
+          seller: { "@id": "https://tavonel.com/#organization" },
           category: "subscription",
           availability: "https://schema.org/InStock",
           priceSpecification: {
