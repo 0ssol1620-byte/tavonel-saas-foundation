@@ -356,6 +356,7 @@
   .claimSlot[data-open="false"] {
     opacity: 0;
     pointer-events: none;
+    visibility: hidden;
   }
 }
 
@@ -464,12 +465,19 @@
 
 .source {
   display: inline-block;
+  min-height: 24px;
+  line-height: 24px;
   margin-top: 8px;
   color: #8ae0bc;
   background-color: #0b1713;
   font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+.source:hover {
+  color: #c9f2a5;
+  background-color: #1a352c;
 }
 
 .visuallyHidden {
