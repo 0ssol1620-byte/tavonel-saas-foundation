@@ -90,6 +90,7 @@ describe("copy", () => {
     expect(html).toContain('role="img"');
     expect(html).not.toContain("Illustration");
     expect(html).not.toContain("Concept image");
+    expect(html).not.toMatch(/\.webp|<img/i);
   });
 });
 
