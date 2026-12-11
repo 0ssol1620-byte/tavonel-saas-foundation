@@ -119,6 +119,8 @@ const FRAME_MS = { webgl: 25, canvas2d: 45 } as const;
 const HOLD_MS = 12_000;
 /** The most the focus may turn the camera in one step of the cycle: a nudge toward the record, never a spin. */
 const NUDGE_MAX = 0.12;
+/** The first step of the cycle waits this long, so the hero opens on the whole graph and not on a panel. */
+const FIRST_STEP_MS = 2_500;
 
 function isWorldCorpus(value: unknown): value is WorldCorpus {
   const v = value as Partial<WorldCorpus> | null;
@@ -154,7 +156,7 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
   const motionRef = useRef(false);
   const visibleRef = useRef(false);
   const dirtyRef = useRef(false);
-  const loop = useRef({ frame: 0, last: 0, clock: 0, anchor: null as { pitch: number; t0: number } | null, step: 0, next: 0, nudge: 0 });
+  const loop = useRef({ frame: 0, last: 0, clock: 0, anchor: null as { pitch: number; t0: number } | null, step: 0, next: FIRST_STEP_MS, nudge: 0 });
   const meter = useRef({ samples: [] as number[], skip: 0, cap: 2 });
   /** Who owns the focus: a pointer, tap or key (`user`), else the cycle. `hold` is the time (performance.now) the cycle waits for; `shown`, `easeFrom` and `at` time the ease between two foci. */
   const who = useRef({ user: null as string | null, cycle: null as string | null, hold: 0, over: false, hovered: false, easeFrom: null as string | null, shown: null as string | null, at: -1e9, instant: false });
@@ -740,9 +742,9 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
         <div className={styles.claimText} aria-live="polite" aria-atomic="true">
           {claim ? (
             <>
-              <p className={styles.claimHead}>
-                <strong>{claim.meta.label}</strong> · {claim.meta.pageLabel}
-                <span className={styles.visuallyHidden}> · {claim.meta.bboxLabel}</span>
+              {/* Said, not shown: the surface's own caption already prints the label, page and box. */}
+              <p className={styles.claimSr}>
+                {claim.meta.label} · {claim.meta.pageLabel} · {claim.meta.bboxLabel}
               </p>
               <p className={styles.claimExcerpt}>{claim.meta.excerpt}</p>
               <a className={styles.source} href={claim.meta.href}>
@@ -832,9 +834,9 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
 
       {/* The cycle moves this line every 6 s, so it is announced only when a person chose the record. */}
       <div className={styles.info} aria-live={focus.user ? "polite" : "off"} aria-atomic="true" data-world-info="">
-        {parts ? (
+        {parts && focusNode && corpus ? (
           <p className={styles.infoLine}>
-            <strong>{parts.title}</strong> {parts.body}
+            <strong>{parts.title}</strong> {variant === "hero" ? `${focusNode.kind} record · ${corpus.sources[focusNode.source]?.[0] ?? focusNode.source}` : parts.body}
           </p>
         ) : (
           <p className={styles.infoLine}>{corpus ? describeOverview(corpus, mode) : overview}</p>

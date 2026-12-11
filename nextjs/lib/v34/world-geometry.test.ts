@@ -278,7 +278,7 @@ describe("mesh", () => {
       const at = (mesh.records + mesh.particles + k) * NODE_FLOATS;
       xs.add(Math.round((mesh.nodes[at]! + 3.24) / 1.62));
       expect(Math.abs(mesh.nodes[at + 1]!)).toBeLessThanOrEqual(1.83);
-      expect(mesh.nodes[at + 6]).toBeLessThan(0.25);
+      expect(mesh.nodes[at + 6]).toBeLessThan(0.4);
     }
     expect([...xs].sort()).toEqual([0, 1, 2, 3, 4]);
   });

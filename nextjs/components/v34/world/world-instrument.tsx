@@ -29,7 +29,7 @@ const PROXY_P45 = {
   pageCount: 103,
   bbox1000: [62, 466, 949, 621],
   excerpt:
-    "For 2025, we reported net sales of $416.2 billion and operating income of $133.1 billion, representing a year-over-year increase of six percent ($25.2 billion) and eight percent ($9.9 billion), respectively. These achievements far exceeded expectations for the year and resulted in a maximum payout opportunity. …",
+    "For 2025, we reported net sales of $416.2 billion and operating income of $133.1 billion, representing a year-over-year increase of six percent ($25.2 billion) and eight percent ($9.9 billion), respectively. …",
 } as const;
 
 function rasters(row: typeof PROXY_P45) {

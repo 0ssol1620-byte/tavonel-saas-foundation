@@ -489,7 +489,7 @@ export function buildMesh(layout: WorldLayout): WorldMesh {
       const r = 1.15 + h("r") * 2.15;
       [x, y, z] = [Math.sin(b) * Math.cos(a) * r, Math.cos(b) * r, Math.sin(b) * Math.sin(a) * r];
     }
-    put(records + particles + k, x, y, z, WORLD_KINDS[layer]!, 0.1 + h("v") * 0.12, 0.7 + h("s") * 0.5, -1);
+    put(records + particles + k, x, y, z, WORLD_KINDS[layer]!, 0.16 + h("v") * 0.2, 0.8 + h("s") * 0.6, -1);
   }
 
   const flows = edgeFlows(layout);
