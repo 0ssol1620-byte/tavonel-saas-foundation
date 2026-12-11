@@ -36,11 +36,15 @@ describe("taste phase 1", () => {
   });
 
   it("gives every instrument surface a ring, not a border", () => {
-    const converted = [
-      ".panel", ".mini", ".q", ".src", ".frag", ".changelog-filter button", ".chain", ".tiles",
-      ".artifacts", ".chaos", ".reading", ".passes", ".tree", ".ask-result li",
-    ];
-    for (const selector of converted) {
+    /*
+      Two mechanisms, one edge. A chip's children are its own text, so the ring is an inset shadow it
+      owns. A panel's children reach its edge (a .panel-head with its own ground, or a gap:1px grid
+      whose cells are filled) and would paint over an inset shadow, so the same 1px is drawn as an
+      outline at -1px: above the children, following the radius, taking no space.
+    */
+    const insetRing = [".mini", ".q", ".src", ".frag", ".changelog-filter button", ".ask-result li"];
+    const outlined = [".panel", ".chain", ".tiles", ".artifacts", ".chaos", ".reading", ".passes", ".tree"];
+    for (const selector of insetRing) {
       const wearsRing = rules.some(
         (rule) =>
           rule.selectors.includes(selector) &&
@@ -49,6 +53,21 @@ describe("taste phase 1", () => {
       );
       expect({ selector, wearsRing }).toEqual({ selector, wearsRing: true });
     }
+    for (const selector of outlined) {
+      const wearsRing = rules.some(
+        (rule) =>
+          rule.selectors.includes(selector) &&
+          /border:\s*1px solid transparent/.test(rule.body) &&
+          /outline:\s*1px solid var\(--tv-rule-inst\)/.test(rule.body) &&
+          /outline-offset:\s*-1px/.test(rule.body),
+      );
+      expect({ selector, wearsRing }).toEqual({ selector, wearsRing: true });
+    }
+    // The old single hairline is gone from every converted rule, in both spellings.
+    const relapse = [...insetRing, ...outlined].filter((selector) =>
+      rules.some((rule) => rule.selectors.includes(selector) && /border(-color)?:\s*1px?[^;]*var\(--hairline\)/.test(rule.body)),
+    );
+    expect(relapse).toEqual([]);
   });
 
   it("settles the type scale on 400 / 510 / 590", () => {

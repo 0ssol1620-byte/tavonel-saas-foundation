@@ -1323,7 +1323,8 @@
     margin-top: 12px;
     background: var(--seam);
     border: 1px solid transparent;
-    box-shadow: inset 0 0 0 1px var(--tv-rule-inst);
+    outline: 1px solid var(--tv-rule-inst);
+    outline-offset: -1px;
   }
 
   .input-formats {
@@ -1976,7 +1977,8 @@
     gap: 1px;
     background: var(--seam);
     border: 1px solid transparent;
-    box-shadow: inset 0 0 0 1px var(--tv-rule-inst);
+    outline: 1px solid var(--tv-rule-inst);
+    outline-offset: -1px;
     border-radius: var(--r-paper-lg);
     overflow: hidden;
     max-width: 1000px;
@@ -1987,7 +1989,15 @@
 
   /* ============================================================ panels */
 
-  .panel { border: 1px solid transparent; box-shadow: inset 0 0 0 1px var(--tv-rule-inst); border-radius: var(--r-inst-lg); background: rgba(14, 16, 17, 0.82); overflow: hidden; }
+  /*
+  A panel's edge is a 1px ring drawn on the border strip, not a fill under it: every one of these
+  surfaces holds children that reach its edge (a .panel-head with its own ground, or a gap:1px
+  grid whose cells are filled), and an inset shadow would be painted under them. An outline at
+  -1px follows the radius and sits above the children, so a chip, a table and a panel wear the
+  same 1px edge and there is nothing left to cast a shadow on a dark ground.
+  */
+
+  .panel { border: 1px solid transparent; outline: 1px solid var(--tv-rule-inst); outline-offset: -1px; border-radius: var(--r-inst-lg); background: rgba(14, 16, 17, 0.82); overflow: hidden; }
 
   .panel-head {
     display: flex;
@@ -2238,7 +2248,7 @@
 
   /* ---------------------------------------------------------- 10 source boundary */
 
-  .chain { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--seam); border: 1px solid transparent; box-shadow: inset 0 0 0 1px var(--tv-rule-inst); border-radius: var(--r-paper-lg); overflow: hidden; }
+  .chain { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--seam); border: 1px solid transparent; outline: 1px solid var(--tv-rule-inst); outline-offset: -1px; border-radius: var(--r-paper-lg); overflow: hidden; }
 }
 
 @layer detail-completion {
@@ -2298,7 +2308,7 @@
 
   /* ---------------------------------------------------------- 11 evidence tiles */
 
-  .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--seam); border: 1px solid transparent; box-shadow: inset 0 0 0 1px var(--tv-rule-inst); border-radius: var(--r-paper-lg); overflow: hidden; }
+  .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--seam); border: 1px solid transparent; outline: 1px solid var(--tv-rule-inst); outline-offset: -1px; border-radius: var(--r-paper-lg); overflow: hidden; }
 
 
   /*
@@ -2872,7 +2882,7 @@
   point, so it is one pixel and not a gap. The only motion is a short stagger as a page arrives;
   it renders the reader's region order and is removed under reduced motion. */
 
-  .reading { border: 1px solid transparent; box-shadow: inset 0 0 0 1px var(--tv-rule-inst); border-radius: var(--r-inst); overflow: hidden; background: var(--seam); display: grid; gap: 1px; }
+  .reading { border: 1px solid transparent; outline: 1px solid var(--tv-rule-inst); outline-offset: -1px; border-radius: var(--r-inst); overflow: hidden; background: var(--seam); display: grid; gap: 1px; }
 
 
   /* An instrument strip, not a caption: the numbers sit on one baseline and never reflow as they
@@ -2943,13 +2953,13 @@
   /* The six passes, by what each produced. Deliberately a ledger, not a timeline: there is no
   duration to show, because the compile is a pure function that finishes in milliseconds. */
 
-  .passes { display: grid; gap: 1px; background: var(--seam); border: 1px solid transparent; box-shadow: inset 0 0 0 1px var(--tv-rule-inst); border-radius: var(--r-inst); overflow: hidden; }
+  .passes { display: grid; gap: 1px; background: var(--seam); border: 1px solid transparent; outline: 1px solid var(--tv-rule-inst); outline-offset: -1px; border-radius: var(--r-inst); overflow: hidden; }
 
   .pass { background: var(--ground); padding: 8px 13px; display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 12px; align-items: baseline; font-family: var(--f-sans); font-size: var(--t-1); }
 
   .pass[data-empty="1"] .pass-v { color: var(--text-lo); }
 
-  .tree { display: grid; gap: 1px; background: var(--seam); border: 1px solid transparent; box-shadow: inset 0 0 0 1px var(--tv-rule-inst); border-radius: var(--r-inst); overflow: hidden; }
+  .tree { display: grid; gap: 1px; background: var(--seam); border: 1px solid transparent; outline: 1px solid var(--tv-rule-inst); outline-offset: -1px; border-radius: var(--r-inst); overflow: hidden; }
 
 
   /* The roots arrive in the order the compiler built them. This is not a loading state -- the whole
