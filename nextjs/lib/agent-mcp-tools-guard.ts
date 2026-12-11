@@ -26,6 +26,8 @@ export const AGENT_ADDED_TOOL_LIMITS: Readonly<Record<string, number>> = Object.
   get_pending_decisions: 30, get_knowledge_status: 30, request_disconnect: 10, cancel_compile: 10,
   get_source_status: 30, request_reprocess_source: 10, request_recover_source: 10, request_cleanup_source: 10,
   get_job: 30, request_activation: 10,
+  // Guidance and one gate read: a fixed answer, and one candidate read the way get_candidate_objects reads it.
+  get_upload_instructions: 30, get_review_status: 30,
   // W36-11: a plan is cut and approved far less often than a job is polled; the request is the rarer of the two.
   preflight_compile: 10, request_compile: 5,
   // W36-11: a question is a deliberate act on the person's screen; reading them back is an ordinary read.

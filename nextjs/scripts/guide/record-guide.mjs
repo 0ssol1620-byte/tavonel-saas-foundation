@@ -252,7 +252,7 @@ const GUIDES = {
       await point(page.getByText("No write tool, and the server refuses to start if one is added.").first());
     });
     await beat("g2-download", async () => {
-      await point(page.getByText("There is no npm or PyPI package to install", { exact: false }));
+      await point(page.getByText("Two ways to install the stdio server", { exact: false }));
       await point(page.getByRole("link", { name: "Download MCP server" }));
     });
     await beat("g2-channel", async () => {

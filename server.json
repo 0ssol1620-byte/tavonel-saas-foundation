@@ -19,5 +19,11 @@
         "type": "stdio"
       }
     }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://tavonel.com/api/mcp"
+    }
   ]
 }

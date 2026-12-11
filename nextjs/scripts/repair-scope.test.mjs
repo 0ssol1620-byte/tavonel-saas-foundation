@@ -8684,7 +8684,8 @@ const V34_OWNER_PINS = Object.freeze([
   // WO-AGENT-OAUTH-2: lib/agent-oauth-refresh.test.ts joins agent-mcp-route (8 -> 9 paths, 8 -> 9 suites).
   // WO-AGENT-OAUTH-2: lib/agent-audit.ts and its suite join agent-mcp-route (9 -> 11 paths, 9 -> 10 suites).
   // PR #330: the registry suite and the route's propose-scope suite join agent-mcp-route (16 -> 18 paths, 11 -> 13 suites).
-  ['agent-mcp-route', 18, '6aaa627982873487', 13, 'a190dce85361823b', [], {}],
+  // MCP audit 2026-12-11: the guidance suite joins agent-mcp-route (18 -> 19 paths, 13 -> 14 suites).
+  ['agent-mcp-route', 19, 'cd9ca53cd074892c', 14, '14e99aa355480e7b', [], {}],
   // Round 6: WO-CI-6C merged; its key guard spec joined WO-CI-6B's group as Product QA's claim at 1440 (the only project its skip allows).
   ['v34-retained-shell', 2, '923aa0f0cdd019c2', 1, '96c34fcc763756a6', [], { 'e2e/explore-shell-keys.spec.ts': v34ProductQa('1440') }],
   // Round 8: the release head's 28 unowned paths (e9364899), in eight owners; one-path.spec.ts is Product QA's claim on its four width

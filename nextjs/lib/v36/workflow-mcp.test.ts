@@ -195,7 +195,7 @@ describe("the operation registry says what exists and what does not", () => {
 
   it("names the W36-11 tool that answers each Compile operation, and keeps what it lacks", () => {
     // Before the W36-11 tools existed, preflight was DESIGN and request_compile was propose_compile. Both rows now
-    // name the tool that answers them, and neither claims to be deployed: the flags are off and the cost is unmeasured.
+    // name the tool that answers them, and neither claims to be deployed: each names its flags, and the cost is unmeasured.
     const preflightRow = WORKFLOW_OPERATIONS.find((row) => row.operation === "preflight_compile");
     expect(preflightRow?.servedBy).toEqual({ kind: "tool", name: "preflight_compile" });
     expect(preflightRow?.gap).toContain("route card");

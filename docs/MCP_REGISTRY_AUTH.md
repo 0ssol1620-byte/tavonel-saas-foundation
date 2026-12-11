@@ -76,25 +76,21 @@ curl.exe -i http://localhost:3000/.well-known/mcp-registry-auth
 Expect `200`, `Content-Type: text/plain`, `Cache-Control: no-store`,
 no redirect, and a body identical to the proof file.
 
-## Publishing is blocked — deliberately
+## What `server.json` lists, and what the registry lists
 
-`server.json` has **no** `remotes` and **no** `packages`. That is honest,
-not an omission:
+`server.json` carries one `packages` entry and one `remotes` entry:
 
-- Tavonel has no remote streamable-http MCP endpoint. `https://tavonel.com/mcp`
-  does not exist (it 404s), so inventing it as a `remotes` URL would
-  publish a dead endpoint.
-- The MCP server is a stdio-only `.mjs` (`nextjs/public/developer/tavonel-mcp.mjs`,
-  8 read-only tools). It is not published to npm, so there is no honest
-  `packages` entry either.
+- `packages`: the npm package `tavonel-mcp` 0.1.0 (stdio), published to npm on
+  2026-12-10. The registry lists it as `com.tavonel/tavonel`.
+- `remotes`: a `streamable-http` entry for the public read-only endpoint
+  `https://tavonel.com/api/mcp`, in the only shape the 2025-12-11 schema defines
+  (`type` and `url`). It names no sign-in: the schema has no field for OAuth, and a client
+  finds the sign-in from the endpoint's own 401 challenge. The separate workflow connector
+  at `/api/agent-mcp` is an owner/admin OAuth connection behind flags and a cohort, so it is
+  deliberately not listed.
 
-Publishing needs a user decision first:
-
-- **(a)** build a `/mcp` streamable-http endpoint, then add it to `remotes`; or
-- **(b)** publish the `.mjs` as an npm package, then add it to `packages`.
-
-Until then `server.json` is a schema-valid draft, and the domain-auth
-proof is the part that can already be verified live.
+The registry's copy changes only when `mcp-publisher publish` runs. Editing this file
+publishes nothing; until the next publish the registry still shows the `packages`-only record.
 
 ## Login / publish — separate approval
 

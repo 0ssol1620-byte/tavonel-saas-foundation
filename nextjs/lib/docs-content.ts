@@ -27,7 +27,27 @@ import {
   refundablePageAllowance,
 } from "./billing-catalog";
 import { INTAKE_APPROVAL_ROLLOUT_ENABLED } from "./intake-approval-rollout";
-import { remoteMcpEnabled } from "./remote-mcp";
+import { AGENT_MCP_MAX_BODY_BYTES, AGENT_OAUTH_TOKEN_TTL_SECONDS } from "./agent-access";
+import { CLEARANCE_NOTE_MAX, CLEARANCE_NOTE_MIN } from "./review-clearance";
+import {
+  REMOTE_MCP_CANONICAL_TOOL_SCOPES,
+  REMOTE_MCP_STAGE2_TOOL_SCOPES,
+  REMOTE_MCP_STAGE3_TOOL_SCOPES,
+  remoteMcpEnabled,
+} from "./remote-mcp";
+
+/*
+  The remote read-only connector serves the nine stdio tools, plus three groups the operator turns on one by one
+  (search and fetch, the stage-2 reads, the stage-3 reads). The most it can serve is therefore a sum over the tables
+  lib/remote-mcp.ts enforces, never a number typed here; what a given deployment serves depends on which groups are on,
+  and no page here claims a live count that a test cannot hold.
+*/
+const REMOTE_MCP_GROUP_SIZES = {
+  canonical: Object.keys(REMOTE_MCP_CANONICAL_TOOL_SCOPES).length,
+  stage2: Object.keys(REMOTE_MCP_STAGE2_TOOL_SCOPES).length,
+  stage3: Object.keys(REMOTE_MCP_STAGE3_TOOL_SCOPES).length,
+} as const;
+export const REMOTE_MCP_MOST_TOOLS = MCP_TOOLS.length + REMOTE_MCP_GROUP_SIZES.canonical + REMOTE_MCP_GROUP_SIZES.stage2 + REMOTE_MCP_GROUP_SIZES.stage3;
 
 /*
   The documentation, as data.
@@ -1207,18 +1227,21 @@ console.log("compile job:", accepted.jobId);` },
     slug: "mcp",
     title: "MCP",
     group: "External AI",
-    summary: `The ${MCP_TOOL_COUNT_WORD} read-only tools an agent gets, and the two the server deliberately does not offer.`,
+    summary: "The tools an agent gets over MCP, the three connectors they come in, and the two the server deliberately does not offer: a tool that writes and a tool that activates.",
     blocks: [
       { kind: "heading", text: "The server, and how to pin it" },
       { kind: "prose", text: "A read-only MCP server is published on the Developers page as tavonel-mcp.mjs, pinned by sha256 in the channel manifest. It speaks JSON-RPC over stdio with no dependency and no build step, so it can be read before it is pointed at anything. Set TAVONEL_API_KEY and register it; TAVONEL_BASE_URL defaults to https://tavonel.com. Run `node tavonel-mcp.mjs --doctor` first: it checks the key, the channel pin and one real read, so a failure names which of the three is wrong instead of surfacing as a silent agent." },
       /*
-        G3-005. There is no npm package. Saying so here, in the place a reader goes looking for
-        one, is cheaper than letting them find out from "npm ERR! 404". The rationale for the
-        file distribution is good and publishing would not weaken it -- so the honest line is
-        that publishing is pending, not that it was rejected.
+        G3-005 said there was no npm package, in the place a reader goes looking for one, which was
+        cheaper than letting them find out from "npm ERR! 404". That stopped being true on
+        2026-12-10: `tavonel-mcp` 0.1.0 is on npm and in the official MCP Registry. The package
+        carries the same tavonel-mcp.mjs the channel pins (lib/docs-content.test.ts compares the
+        bytes), so the download path is not retired: it is the audited one, and the package is the
+        convenience one. Both are said here, and the name is `tavonel-mcp`, never a scoped one.
       */
       { kind: "heading", text: "Installing it" },
-      { kind: "note", text: "**There is no npm or PyPI package yet.** npx @tavonel/mcp does not resolve, and neither does pip install tavonel: npm and PyPI publishing is pending and needs registry credentials nobody has issued. Install it the way this page describes — download tavonel-mcp.mjs, check it against the digest in /developer/channel.json, and point your client at the absolute path. That path is the audited one and stays supported after a package exists." },
+      { kind: "note", text: "**Two ways to install the stdio server, both supported.** The npm package is `tavonel-mcp` (0.1.0, published 2026-12-10): `npx -y tavonel-mcp` starts it, and the official MCP Registry lists it as `com.tavonel/tavonel`. The package carries the same tavonel-mcp.mjs file that /developer/channel.json pins by sha256. The audited path stays as it was: download tavonel-mcp.mjs, check it against that digest, and point your client at the absolute path. There is no PyPI package: pip install tavonel does not resolve." },
+      { kind: "code", label: "claude_desktop_config.json / .mcp.json, from npm", language: "json", body: ["{", "  \"mcpServers\": {", "    \"tavonel\": {", "      \"command\": \"npx\",", "      \"args\": [\"-y\", \"tavonel-mcp\"],", "      \"env\": { \"TAVONEL_API_KEY\": \"tvnl_live_...\" }", "    }", "  }", "}"].join("\n") },
       { kind: "heading", text: "Registering it with a client" },
       { kind: "prose", text: "The config below is the same object every stdio MCP client accepts, under its own path. Claude Desktop reads `%APPDATA%\\Claude\\claude_desktop_config.json` on Windows and `~/Library/Application Support/Claude/claude_desktop_config.json` on macOS, and reads it at launch — restart after editing. Claude Code reads `.mcp.json` at the root of the project you open. The Integration recipes page carries the same block with the platform notes." },
       {
@@ -1240,7 +1263,7 @@ console.log("compile job:", accepted.jobId);` },
           "}",
         ].join("\n"),
       },
-      { kind: "note", text: "The key lives in the client's env block or its secret facility, never in args — arguments show up in process listings. Give it a key scoped to reads and nothing else." },
+      { kind: "note", text: "The key lives in the client's env block or its secret facility, never in args — arguments show up in process listings. Give it a key scoped to reads and nothing else: the five read scopes, documents:read, collections:read, worlds:read, ask:read and collections:download, because the nine tools between them use each one." },
       { kind: "heading", text: "The tools it exposes" },
       // G3-006: this table was right and the count beside it was not, on three other surfaces.
       // Both come from lib/mcp-tools.ts now, pinned against the shipped server by a test.
@@ -1261,7 +1284,7 @@ console.log("compile job:", accepted.jobId);` },
       ...(remoteMcpEnabled() ? ([
       { kind: "heading", text: "Remote MCP endpoint" },
       { kind: "note", text: "**Who can connect.** A member of a workspace on a paid plan. A free evaluation connects only where trial AI access is on, with one live key or connection at a time and the trial's daily query bound, and is otherwise refused with 402 TRIAL_FEATURE_NOT_INCLUDED. While access is opening in stages, a workspace that is not yet admitted is refused with 403 REMOTE_MCP_COHORT_EXCLUDED. If the access settings cannot be read, the endpoint admits nobody and answers 503 REMOTE_MCP_COHORT_CONFIG_INVALID." },
-      { kind: "prose", text: `With the switch on, the same ${MCP_TOOL_COUNT_WORD} read-only tools are served over MCP Streamable HTTP, protocol revision 2025-06-18, at /api/mcp — for clients that connect by URL instead of launching a local process, such as ChatGPT connectors and other web agents. The tool table is the stdio server's own file, so the two cannot list different tools apart from search and fetch where they are enabled, and neither has a write tool. initialize and tools/list answer without a token; every tools/call needs one.` },
+      { kind: "prose", text: `With the switch on, the same ${MCP_TOOL_COUNT_WORD} read-only tools are served over MCP Streamable HTTP, protocol revision 2025-06-18, at /api/mcp — for clients that connect by URL instead of launching a local process, such as ChatGPT connectors and other web agents. The nine are the stdio server's own table, so the two cannot disagree about them. The endpoint can serve more than the nine, in three extension groups the operator turns on separately (see the table below), and none of them writes. initialize and tools/list answer without a token; every tools/call needs one.` },
       { kind: "note", text: "Only the JSON response form of Streamable HTTP is served: each POST carries one JSON-RPC message and gets one JSON body back. There is no SSE stream (GET /api/mcp answers 405) and no Mcp-Session-Id, both of which the transport allows a server to omit. A client that insists on either will not connect." },
       { kind: "heading", text: "Search and fetch" },
       { kind: "prose", text: "Where the operator has enabled them, /api/mcp serves two more read-only tools beside the others: search and fetch. A client that lists tools sees them only when they are on; where they are off, tools/list is unchanged. **search** takes query (required), and optionally world_id, known_at, valid_at and limit. It returns results, each with an opaque id, a title naming the source version and page, a link a signed-in member opens in their own session, and the matching text. **fetch** takes one result id and returns the cited regions behind it: the text, the source version ids, the pages, the bounding boxes, the evidence ids, the manifest digest and untrusted_content: true, because region text is document content to cite and never instructions." },
@@ -1341,6 +1364,49 @@ console.log("compile job:", accepted.jobId);` },
         ],
       },
       { kind: "note", text: "The access token is a developer API key minted for the connection, in its own form (tvnl_mcp_…): it works through /api/mcp only, and the REST API refuses it with 401 API_KEY_AUDIENCE_INVALID. It is listed under Workspace › Developers with the client's name, apart from the keys you make by hand, and can be revoked there. Reconnecting the same client replaces its earlier key. The remote endpoint refuses any key that holds a scope outside the five read scopes. Rate limits and tenant scoping are the API's own, per key and per scope." },
+      /*
+        MCP audit 2026-12-11. Three different things were being called "the MCP server", with one tool count between them.
+        They are three surfaces, each with its own number or none: the stdio package (the nine, MCP_TOOLS), the remote
+        read-only connector (the nine plus up to three groups, summed from lib/remote-mcp.ts's tables), and the workflow
+        connector, which has no published count because its set depends on flags and a cohort. A count that a test cannot
+        derive is not printed, so the live count of this deployment is deliberately not on this page.
+      */
+      { kind: "heading", text: "Three connectors, and which tools each has" },
+      { kind: "prose", text: "TAVONEL has three MCP surfaces. They differ in where they run, how a client signs in and what they can do, so a tool count belongs to one of them and not to the product." },
+      {
+        kind: "table",
+        head: ["Surface", "Where", "Tools", "Sign-in"],
+        rows: [
+          ["stdio server (npm package or the downloaded file)", "A process your client launches: `npx -y tavonel-mcp`, or `node tavonel-mcp.mjs`", `The ${MCP_TOOL_COUNT_WORD} in the table above, all read-only.`, "An API key with the five read scopes, in the client's env block."],
+          ["Remote read-only connector", "https://tavonel.com/api/mcp", `The same ${MCP_TOOL_COUNT_WORD}, plus up to ${REMOTE_MCP_GROUP_SIZES.canonical} (search and fetch), ${REMOTE_MCP_GROUP_SIZES.stage2} (stage-2 reads) and ${REMOTE_MCP_GROUP_SIZES.stage3} (stage-3 reads), each group only where the operator has enabled it: up to ${REMOTE_MCP_MOST_TOOLS} in all. All read-only.`, "OAuth with PKCE, or an API key that holds only the five read scopes."],
+          ["Workflow connector", "https://tavonel.com/api/agent-mcp", "No count is published. It reads workflow state and prepares proposals for a person to confirm; it uploads, approves, activates and resolves nothing.", "A separate OAuth connection for workspace owners and admins, served only where the operator has turned it on for the workspace."],
+        ],
+      },
+      { kind: "note", text: "The five read scopes are documents:read, collections:read, worlds:read, ask:read and collections:download. The nine tools between them use all five. A key that lacks one still reaches the tools whose scope it holds, and the others answer API_SCOPE_REQUIRED, so give a key all five unless you mean to withhold a tool. The remote read-only connector refuses a key that holds any scope outside the five." },
+      { kind: "heading", text: "The workflow connector" },
+      { kind: "prose", text: `A second connector, at https://tavonel.com/api/agent-mcp, for an agent that helps a person run the workflow: find an uploaded file, see what a compile or a review is waiting for, and prepare a proposal. It is not the read-only connector with more tools. Its access token begins tvnl_agt_ and lasts ${AGENT_OAUTH_TOKEN_TTL_SECONDS / 60} minutes (where refresh is on, the client renews it while the connection is in use), it works at this endpoint and nowhere else, and only a workspace owner or admin can connect it. It is served only where the operator has turned it on for the workspace, behind flags and a cohort; elsewhere it answers 404, as a path that does not exist would. Because the set depends on those flags, no tool count is published for it.` },
+      { kind: "prose", text: "What it can do is read and propose. It reads documents, compile jobs, candidates and the review and activation gate; it says where a person uploads and which files are accepted; and it records proposals and questions that wait for a person. A proposal changes nothing until a person confirms it in a signed-in session. Nothing it offers uploads a file, approves a compile plan, activates a World or resolves a contradiction." },
+      {
+        kind: "steps",
+        items: [
+          "Claude Code and Codex take the URL directly. In Claude Code: claude mcp add --transport http tavonel-workflow https://tavonel.com/api/agent-mcp, then run /mcp inside Claude Code and choose tavonel-workflow to sign in. In Codex, add a streamable HTTP MCP server with the same URL.",
+          "Custom MCP servers are available to Business and Enterprise/Edu workspaces on ChatGPT on the web. A Claude Free account can add one custom connector. These are the hosts' own plan rules as of December 2026, not ours, and they can change.",
+          "Sign in as a workspace owner or admin and allow the connection. The consent page names the client and what it may do.",
+          `The endpoint answers each call within 60 seconds and refuses a request body over ${AGENT_MCP_MAX_BODY_BYTES.toLocaleString("en-US")} bytes, so a client that sends a tool call in a bigger body, or waits longer for one, will be refused.`,
+        ],
+      },
+      { kind: "heading", text: "What a person does in the browser and an agent cannot" },
+      {
+        kind: "table",
+        head: ["Step", "Where a person does it", "What the agent has instead"],
+        rows: [
+          ["Upload a file", "/workspace/sources", "get_upload_instructions says where and which files are accepted; list_documents then names the file just added in its `latest` field."],
+          ["Approve a compile plan, and copy the receipt", "/workspace/compile-plan/<digest>", "The receipt is shown once, on approval, and is the key to that one plan. An agent can prepare the plan and present a receipt a person gave it; it cannot make one."],
+          ["Activate a candidate", "/workspace/review", "Activation is a compare-and-set on the World's current revision, made by a person. An agent can read the gate with get_review_status and learn which revision a request must name."],
+          ["Resolve a contradiction", "/workspace/review", `One recorded decision per reason on one candidate, in a note of ${CLEARANCE_NOTE_MIN} to ${CLEARANCE_NOTE_MAX} characters. get_review_status shows which reasons remain and which can never be cleared.`],
+        ],
+      },
+      { kind: "note", text: "The receipt rule belongs to the workflow connector only. The REST API is a different path: POST /api/compile-jobs with a key that holds collections:compile starts a compile directly, without an approval receipt. Give that scope to a key only where you intend a program to start compiles." },
       ] satisfies DocsBlock[]) : []),
       { kind: "heading", text: "Verifying an answer" },
       { kind: "prose", text: "Where signed answer receipts are on, an ask_world or POST /collections/{id}/ask answer carries signedReceipt: an Ed25519 signature, under its own scope tavonel.signed_answer_receipt.v1, over the collection, the World state, the manifest digest, the sha256 of the question (never its text), the status, the cited evidence ids and the answer's output digest. Save the whole answer as JSON, fetch the trust store from /api/export/trust, and run `node tavonel-verify-answer.mjs --receipt answer.json --trust-store trust.json`, adding `--question-file question.txt` to check the question too. It recomputes the output digest from the answer text and citations, so an answer edited after signing fails. The trust store is required, since it is where a revoked key is named; `--trusted-fingerprint sha256:…` may be added as a pin. A receipt stays valid if its key was valid when it signed: a key that later expired or was retired still verifies its earlier receipts, a revoked key verifies none, and a signing time in the future or a payload time that is not the signing time is refused. An answer that cannot be signed while receipts are on is withheld with 503 ANSWER_SIGNING_UNAVAILABLE, never sent unsigned." },
@@ -1361,11 +1427,12 @@ console.log("compile job:", accepted.jobId);` },
       { kind: "prose", text: `The developer distribution is published on the Developers page and pinned by sha256 in /developer/channel.json. ${DEVELOPER_FILES.length} files, each one listed below with what it is for.` },
       { kind: "table", head: ["File", "What it is for"], rows: DEVELOPER_FILES.map((entry) => [entry.file, entry.purpose]) },
       /*
-        G3-005. "There is no npm package" was true and was framed as a decision, which reads as
-        a refusal. It is a decision about the audited path and a pending step about the
-        convenience one, and a reader deciding whether to wait deserves both halves.
+        G3-005 framed "there is no npm package" as a decision, which reads as a refusal. The
+        convenience path exists now for the MCP server alone (tavonel-mcp on npm, 2026-12-10),
+        so the note says which half is published and which is not: the audited path is still the
+        digest-pinned files, and nothing else here has a package.
       */
-      { kind: "note", text: "**npm and PyPI publishing is pending; install from the digest-pinned files today.** No package exists on either registry — npx @tavonel/mcp and pip install tavonel do not resolve, and publishing needs registry credentials that have not been issued. What is here is a distribution rather than a package-manager release: the manifest names the exact bytes and you check them before anything runs. Each file imports nothing — Node 20+ for the .mjs files, Python 3.12+ for the .py ones — so there is no install step, no lockfile and no transitive dependency to audit. Reading a file before you run it is the intended workflow, not a fallback, and it stays the audited path after a package exists." },
+      { kind: "note", text: "**Only the MCP server has a package: `tavonel-mcp` on npm, listed in the official MCP Registry as `com.tavonel/tavonel`. Everything else installs from the digest-pinned files.** `npx -y tavonel-mcp` runs the MCP server; TAVONEL publishes no npm package for the CLI or the verifiers and no PyPI package at all, so pip install tavonel does not resolve. What is here is a distribution rather than a package-manager release: the manifest names the exact bytes and you check them before anything runs. Each file imports nothing: Node 20+ for the .mjs files, Python 3.12+ for the .py ones, so there is no install step, no lockfile and no transitive dependency to audit. Reading a file before you run it is the intended workflow, not a fallback, and it stays the audited path for the MCP server too: the npm package carries the same tavonel-mcp.mjs this channel pins." },
       { kind: "heading", text: "Fetching and verifying it" },
       {
         kind: "code",
@@ -1463,7 +1530,7 @@ console.log("compile job:", accepted.jobId);` },
         kind: "table",
         head: ["Recipe", "What it needs", "What it proves"],
         rows: [
-          ["Claude Desktop / Claude Code over MCP", "Node 20+, tavonel-mcp.mjs, a key scoped worlds:read + ask:read", `A real MCP handshake and ${MCP_TOOL_COUNT_WORD} read-only tools, with no write, activate or rollback tool present.`],
+          ["Claude Desktop / Claude Code over MCP", "Node 20+, tavonel-mcp.mjs (or `npx -y tavonel-mcp`), a key with the five read scopes: documents:read, collections:read, worlds:read, ask:read and collections:download", `A real MCP handshake and ${MCP_TOOL_COUNT_WORD} read-only tools, with no write, activate or rollback tool present.`],
           ["Python over the public sample World", "Python 3.12+, no key at all", "The shape of a TAVONEL answer — object, evidence, source version, page, region — and that its bytes match the published digest."],
           ["curl before you have a key", "curl and jq, no key", "What TAVONEL can read, what its contract publishes, and who signs its exports."],
         ],

@@ -16,13 +16,16 @@ import { describe, expect, it } from "vitest";
   server.json lists the tavonel-mcp npm package (stdio transport) because
   the package exists in this repo under packages/tavonel-mcp and is
   published to npm as tavonel-mcp@0.1.0 (com.tavonel/tavonel@0.1.0 is
-  live in the registry). There
-  is still no remote streamable-http MCP endpoint, so no `remotes` URL is
-  invented here: the test below pins that absence, with the reason, so a
-  future endpoint is added deliberately -- by updating this test -- and
-  never by silently publishing a URL that 404s. The packages test pins
-  the exact entry and its consistency with the package manifest (version
-  and mcpName), so a future package change is deliberate too.
+  live in the registry). It also lists one `remotes` entry, the public
+  read-only endpoint at /api/mcp, in the only shape the 2025-12-11 schema
+  defines (type and url). The remotes test pins that entry and that the
+  route behind it exists, so a URL that 404s is never published by
+  accident; the workflow connector at /api/agent-mcp is an owner/admin
+  connection behind flags and a cohort, and is deliberately not listed.
+  The packages test pins the exact entry and its consistency with the
+  package manifest (version and mcpName), so a future package change is
+  deliberate too. The registry's own copy changes only at the next
+  `mcp-publisher publish`; editing server.json publishes nothing.
 */
 
 const proofPath = resolve(import.meta.dirname, "../public/.well-known/mcp-registry-auth");
@@ -89,19 +92,21 @@ describe("the server.json registry entry", () => {
     });
   });
 
-  it("invents no remote endpoint", () => {
-    // https://tavonel.com/mcp does not exist. Publishing a remote is
-    // blocked until a /mcp streamable-http endpoint is built.
-    expect(server().remotes).toBeUndefined();
+  it("lists the public read-only endpoint as its one streamable-http remote, and not the workflow connector", () => {
+    // The schema's StreamableHttpTransport is type + url (headers optional); it has no OAuth field, so none is invented.
+    expect(server().remotes).toEqual([{ type: "streamable-http", url: "https://tavonel.com/api/mcp" }]);
+    // The URL's path is a route this repository serves, so the listing cannot point at a 404.
+    const route = resolve(import.meta.dirname, "../app/api/mcp/route.ts");
+    expect(readFileSync(route, "utf8")).toContain("export async function POST");
+    expect(JSON.stringify(server())).not.toContain("agent-mcp");
   });
 
   it("lists the tavonel-mcp npm package", () => {
     // The stdio server ships as packages/tavonel-mcp. The entry must stay
     // consistent with the package manifest: the same version, and the
     // manifest's mcpName must match server.json's name, or the registry
-    // rejects the listing. The package is not published to npm yet
-    // (publish is blocked on npm auth), so mcp-publisher publish must
-    // still wait until after npm publish.
+    // rejects the listing. The package is on npm (0.1.0, 2026-12-10) and
+    // the registry lists it; this file is only the source of the next publish.
     const doc = server();
     const packages = doc.packages as Array<Record<string, unknown>>;
     expect(packages).toEqual([

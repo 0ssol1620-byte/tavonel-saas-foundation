@@ -5,7 +5,7 @@ once. TAVONEL stores only its SHA-256 digest.
 
 ## Install: fetch, then check the bytes
 
-There is no npm, pip or Homebrew package. Every file `channel.json` lists is
+The MCP server alone is also on npm as `tavonel-mcp` (`npx -y tavonel-mcp`), carrying the same `tavonel-mcp.mjs` that `channel.json` pins. There is no pip or Homebrew package, and no npm package for any other file. Every file `channel.json` lists is
 published at `https://tavonel.com/developer/`, and `channel.json` names the
 exact SHA-256 of each one. Installing is downloading a file and checking its
 digest; nothing is written to a registry, a PATH or a profile. Download every

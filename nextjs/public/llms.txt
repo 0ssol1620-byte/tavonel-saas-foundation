@@ -26,7 +26,7 @@ Indexing: public product, documentation, research and trust pages are indexable.
 - [Compare](https://tavonel.com/compare): Compare what a chat app's file upload, a simple RAG pipeline and TAVONEL each take in and hand back, and where an answer points.
 - [Reference walkthrough](https://tavonel.com/studio): Step through compiling a small sample into a World, from source file to evidence region to a cited answer.
 - [Product guide](https://tavonel.com/guide): The product screen by screen, with three recorded walkthroughs — explore, MCP and API — each filmed on desktop and on phone, and each ending where the open product stops.
-- [Connect](https://tavonel.com/connect): Read a World from an MCP client through a local stdio server or the HTTP API, with an API key and read-only tools, step by step.
+- [Connect](https://tavonel.com/connect): Read a World from an MCP client through the npm package `tavonel-mcp` (a local stdio server), the remote OAuth endpoint at /api/mcp on tavonel.com, or the HTTP API, with read-only tools; a separate workflow connector at /api/agent-mcp on tavonel.com lets an agent prepare proposals for a person to confirm.
 - [Developers](https://tavonel.com/developers): API, MCP, retrieval packages and signed exports.
 - [Solutions](https://tavonel.com/solutions): The five documented uses, each linking to its own page: who it is for, the path from source to World, what the workflow leaves behind, and where it stops. A described use, not a completed customer case.
 - [Personal](https://tavonel.com/personal): Compile your own PDFs into a World of your own, cite answers back to the page they came from and revoke any API key at any time.
@@ -81,7 +81,7 @@ Indexing: public product, documentation, research and trust pages are indexable.
 - [Ask](https://tavonel.com/docs/ask): Grounded answers, their citations, which retrieval runtime answered, and when the system abstains.
 - [Connections](https://tavonel.com/docs/connections): Connected sources, their cursors, and what a revoke does immediately.
 - [Exports](https://tavonel.com/docs/exports): The signed package: what is in it, and what the signature covers.
-- [MCP](https://tavonel.com/docs/mcp): The read-only tools an agent gets, and the two the server deliberately does not offer.
+- [MCP](https://tavonel.com/docs/mcp): The tools an agent gets over MCP, the three connectors they come in, and the two the server deliberately does not offer: a tool that writes and a tool that activates.
 - [CLI](https://tavonel.com/docs/cli): The published files, how to pin them, and how to verify an export with nothing but a download.
 - [Integration recipes](https://tavonel.com/docs/integration-recipes): Three paths pinned to a specific tool, each with a smoke script that runs them.
 - [Billing and limits](https://tavonel.com/docs/billing-and-limits): What is counted, how a page is quoted, and the ceilings that apply.

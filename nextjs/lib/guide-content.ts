@@ -397,15 +397,15 @@ const EN: GuideChapter[] = [
   },
   /*
     9. public/developer/tavonel-mcp.mjs (--version, --doctor, `assertReadOnly`, the
-    API_KEY_MISSING refusal on tools/call) and /docs/mcp (docs-content "mcp": no npm or PyPI
-    package, the client paths, the no-write and no-activation notes). The tool count is
+    API_KEY_MISSING refusal on tools/call) and /docs/mcp (docs-content "mcp": the npm package and the download path,
+    the client paths, the no-write and no-activation notes). The tool count is
     `MCP_TOOLS`, pinned against the shipped server by docs-content.test.ts.
   */
   {
     id: "connect-the-mcp-bridge",
     title: "Connect the MCP bridge",
     blocks: [
-      { kind: "prose", text: `The MCP server is a single file, tavonel-mcp.mjs, with ${MCP_TOOL_COUNT_WORD} read-only tools. There is no npm or PyPI package: you download the file and point your client at it.` },
+      { kind: "prose", text: `The MCP server is a single file, tavonel-mcp.mjs, with ${MCP_TOOL_COUNT_WORD} read-only tools. You can run it from npm as tavonel-mcp, or download the file, check its digest and point your client at it; this chapter takes the download, which is the audited path.` },
       {
         kind: "steps",
         items: [
@@ -735,7 +735,7 @@ const KO: GuideChapter[] = [
     id: "connect-the-mcp-bridge",
     title: "MCP 브리지 연결",
     blocks: [
-      { kind: "prose", text: `MCP 서버는 파일 하나, tavonel-mcp.mjs이며 읽기 전용 도구 ${MCP_TOOLS.length}개를 제공합니다. npm이나 PyPI 패키지는 없습니다. 파일을 내려받고 클라이언트가 그 파일을 가리키게 합니다.` },
+      { kind: "prose", text: `MCP 서버는 파일 하나, tavonel-mcp.mjs이며 읽기 전용 도구 ${MCP_TOOLS.length}개를 제공합니다. npm에서 tavonel-mcp로 실행할 수도 있고, 파일을 내려받아 다이제스트를 확인한 뒤 클라이언트가 그 파일을 가리키게 할 수도 있습니다. 이 장은 감사된 경로인 다운로드를 따릅니다.` },
       {
         kind: "steps",
         items: [

@@ -437,6 +437,49 @@ describe("R6 list_documents", () => {
     expect(row.find((item) => item.documentId === doc(20))).toEqual({ documentId: doc(20), state: "stored", addedAt: null });
   });
 
+  /*
+    MCP audit 2026-12-11: an agent has to be able to name the file a person just added, and the server does not store the original
+    filename anywhere it can read for a page of ids (the only durable names are in the uploading browser, lib/document-names.ts). So the
+    answer is `latest`: the newest readable document by addedAt, over the whole listing and not the page.
+  */
+  it("latest is the newest readable document by addedAt, whatever page was asked for, with no filename anywhere", async () => {
+    const first = await output("list_documents");
+    expect(Object.keys(first).sort()).toEqual(["documents", "latest", "nextCursor"]);
+    expect(first.latest).toEqual({ documentId: DOC_B, addedAt: "2026-11-16T11:00:00.000Z" });
+    expect(JSON.stringify(first)).not.toMatch(/filename|fileName|originalName/i);
+    // 250 documents, the newest on the third page: the first page still names it.
+    documents = new Map(Array.from({ length: 250 }, (_, i) => [doc(1000 + i), { version: "a".repeat(64), addedAt: "2026-11-16T10:00:00.000Z" }]));
+    documents.set(doc(1240), { version: "a".repeat(64), addedAt: "2026-11-16T23:00:00.000Z" });
+    const page = await output("list_documents");
+    expect((page.documents as Row[]).some((row) => row.documentId === doc(1240))).toBe(false);
+    expect(page.latest).toEqual({ documentId: doc(1240), addedAt: "2026-11-16T23:00:00.000Z" });
+    expect((await output("list_documents", { cursor: page.nextCursor })).latest).toEqual(page.latest);
+  });
+
+  it("latest breaks a tie on addedAt by the greater id, and compares instants rather than strings", async () => {
+    documents = new Map([
+      [doc(40), { version: "a".repeat(64), addedAt: "2026-11-16T10:00:00.000Z" }],
+      [doc(41), { version: "a".repeat(64), addedAt: "2026-11-16T10:00:00.000Z" }],
+      [doc(42), { version: "a".repeat(64), addedAt: "2026-11-16T09:59:59.999Z" }],
+    ]);
+    expect((await output("list_documents")).latest).toEqual({ documentId: doc(41), addedAt: "2026-11-16T10:00:00.000Z" });
+  });
+
+  it("latest skips an unreadable newest document, and a document with no addedAt is never latest", async () => {
+    documents.set(doc(50), { version: "c".repeat(64), addedAt: "2026-11-16T12:00:00.000Z" });
+    stored = [doc(51)];
+    unreadable.add(doc(50));
+    expect((await output("list_documents")).latest).toEqual({ documentId: DOC_B, addedAt: "2026-11-16T11:00:00.000Z" });
+    documents = new Map();
+    expect((await output("list_documents")).latest).toBeNull();
+  });
+
+  it("latest that cannot be settled inside the scan bound is UNAVAILABLE, never a null that was not looked at", async () => {
+    documents = new Map(Array.from({ length: (AGENT_ACL_SCAN_PAGES + 1) * 100 }, (_, i) => [doc(5000 + i), { version: "a".repeat(64), addedAt: "2026-11-16T10:00:00.000Z" }]));
+    for (const id of documents.keys()) unreadable.add(id);
+    expect(await call("list_documents", {})).toEqual({ ok: false, code: "UNAVAILABLE" });
+  });
+
   it("drops an unreadable document while the readable ones stay listed; tombstoned ones are absent", async () => {
     unreadable.add(DOC_A);
     tombstoned = new Set([doc(30)]);
@@ -459,11 +502,14 @@ describe("R6 list_documents", () => {
     expect(first.nextCursor).toBe(doc(1099));
     const second = await output("list_documents", { cursor: first.nextCursor });
     expect((second.documents as Row[])[0]!.documentId).toBe(doc(1100));
-    // Everything unreadable: the scan stops after its bound and hands back the place it reached.
-    documents = new Map(Array.from({ length: (AGENT_ACL_SCAN_PAGES + 1) * 100 }, (_, i) => [doc(5000 + i), { version: "a".repeat(64), addedAt: "2026-11-16T10:00:00.000Z" }]));
-    for (const id of documents.keys()) unreadable.add(id);
+    // Everything unreadable: the scan stops after its bound and hands back the place it reached. (Stored documents have no addedAt, so
+    // `latest` has nothing to scan here; the next test is the case where it does.)
+    documents = new Map();
+    stored = Array.from({ length: (AGENT_ACL_SCAN_PAGES + 1) * 100 }, (_, i) => doc(5000 + i));
+    for (const id of stored) unreadable.add(id);
     const empty = await output("list_documents");
     expect(empty.documents).toEqual([]);
+    expect(empty.latest).toBeNull();
     expect(empty.nextCursor).toBe(doc(5000 + AGENT_ACL_SCAN_PAGES * 100 - 1));
   });
 

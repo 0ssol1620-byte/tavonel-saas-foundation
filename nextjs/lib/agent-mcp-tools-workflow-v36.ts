@@ -37,7 +37,7 @@ import { guarded } from "./agent-mcp-tools-guard";
   refuse. No tool in this surface activates, and this one does not either.
 
   Behind its own flag, TAVONEL_AGENT_WORKFLOW_V36_TOOLS_ENABLED (exactly "true"): a workspace can have the
-  existing workflow table without this operation, and the table's own 22-tool pin stays exactly as it was.
+  existing workflow table without this operation, and the pins on the existing tables (lib/agent-mcp-tools-connect.test.ts) stay exactly as they were.
   Off, the name is an unknown tool.
 */
 

@@ -920,16 +920,18 @@ const isTest = (path: string) => /\.test\.|\.spec\.|[\\/]e2e[\\/]|[\\/]tests?[\\
 const SCAN_TIMEOUT_MS = 30_000;
 
 describe("source tests", () => {
-  it("the string /api/agent-mcp appears only in the agent route, lib/agent-*, the Agent access panel, tests and four named files", () => {
+  it("the string /api/agent-mcp appears only in the agent route, lib/agent-*, the Agent access panel, tests and six named files", () => {
     /*
       The four named files: the route's own classification row (this work order adds it), the audience switch of
       developer-auth.ts and developer-store.ts (WO-AN-3), whose comments name the one route an agent credential serves,
       and scripts/repair-scope.mjs, which owns the route's files by path (every occurrence is checked below).
+      The other two (MCP audit 2026-12-11): lib/docs-content.ts and public/llms.txt, which publish the connector's URL so a
+      person can register it. A URL in public prose is the point of those two files; no other source learns the path.
     */
     const allowed = (path: string) => {
       const rel = relative(NEXTJS, path).replaceAll("\\", "/");
       return rel.startsWith("app/api/agent-mcp/") || /^lib\/agent-[^/]+$/.test(rel) || rel === "components/workspace/agent-access-panel.tsx"
-        || isTest(rel) || ["lib/security/route-classification.json", "lib/developer-auth.ts", "lib/developer-store.ts", "scripts/repair-scope.mjs"].includes(rel);
+        || isTest(rel) || ["lib/security/route-classification.json", "lib/developer-auth.ts", "lib/developer-store.ts", "scripts/repair-scope.mjs", "lib/docs-content.ts", "public/llms.txt"].includes(rel);
     };
     const offenders = sourceFiles(["app", "lib", "components", "public", "scripts", "content", "data"].map((dir) => join(NEXTJS, dir)))
       .filter((path) => !allowed(path) && readFileSync(path, "utf8").includes("/api/agent-mcp"))

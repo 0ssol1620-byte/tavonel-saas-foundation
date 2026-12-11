@@ -399,17 +399,17 @@ export type WorkflowOperation = Readonly<{
 
 export const WORKFLOW_OPERATIONS: readonly WorkflowOperation[] = [
   { operation: "preflight_compile", group: "Compile", state: "CODE", servedBy: { kind: "tool", name: "preflight_compile" },
-    gap: "Never deployed: the tool is listed only while TAVONEL_AGENT_WORKFLOW_V36_TOOLS_ENABLED and TAVONEL_WORKFLOW_PLAN_ROUTES_ENABLED are both exactly \"true\", and both are off. Its cost interval comes from an operator's route card, not from a measurement or a benchmark." },
+    gap: "Behind two flags: the tool is listed only while TAVONEL_AGENT_WORKFLOW_V36_TOOLS_ENABLED and TAVONEL_WORKFLOW_PLAN_ROUTES_ENABLED are both exactly \"true\"; this registry does not record whether an operator has set them. Its cost interval comes from an operator's route card, not from a measurement or a benchmark." },
   { operation: "request_compile", group: "Compile", state: "CODE", servedBy: { kind: "tool", name: "request_compile" },
-    gap: "Binds the plan a person actually approved, through the approval receipt, so the agent cannot choose the scope or the budget it spends. Behind the same two flags, off: no workspace can start a compile this way yet, and propose_compile remains the surface that takes document ids." },
+    gap: "Binds the plan a person actually approved, through the approval receipt, so the agent cannot choose the scope or the budget it spends. Behind the same two flags: where they are not both set no workspace can start a compile this way, and propose_compile remains the surface that takes document ids." },
   { operation: "get_job", group: "Compile", state: "CODE", servedBy: { kind: "tool", name: "get_job" },
-    gap: "The W36-11 tool carries the durable sequence the events stream resumes from, behind TAVONEL_AGENT_WORKFLOW_V36_TOOLS_ENABLED (off); get_compile_job on the nine-tool table still answers state, counts and blockers without it, because its answer is pinned byte for byte." },
+    gap: "The W36-11 tool carries the durable sequence the events stream resumes from, behind TAVONEL_AGENT_WORKFLOW_V36_TOOLS_ENABLED; get_compile_job on the nine-tool table still answers state, counts and blockers without it, because its answer is pinned byte for byte." },
   { operation: "cancel_job", group: "Compile", state: "TESTED", servedBy: { kind: "tool", name: "cancel_compile" },
     gap: "A request only (performed:false, where: the app). Whether the state allows cancelling is reported, not decided." },
   { operation: "review_candidate", group: "Compile", state: "CODE", servedBy: { kind: "route", name: "POST /api/v1/reviews" },
     gap: "A signed-in person's route. No agent tool reads or records a review, and no digest of the reviewed candidate is bound into the record's request." },
   { operation: "request_activation", group: "Governance", state: "CODE", servedBy: { kind: "tool", name: "request_activation" },
-    gap: "A request only: it reads the active revision, says whether the revision the caller names still matches, and answers performed:false with where the person activates. The compare-and-swap itself stays in POST /api/collections/{id}/promote, and the tool is behind its own flag (off)." },
+    gap: "A request only: it reads the active revision, says whether the revision the caller names still matches, and answers performed:false with where the person activates. The compare-and-swap itself stays in POST /api/collections/{id}/promote, and the tool is behind its own flag." },
   { operation: "request_rollback", group: "Governance", state: "CODE", servedBy: { kind: "route", name: "POST /api/collections/{id}/world/rollback" },
     gap: "A signed-in person's route; no agent tool, and no approval receipt ties a rollback to the request that asked for it." },
   { operation: "request_revoke", group: "Governance", state: "DESIGN", servedBy: { kind: "none", name: null },
@@ -426,7 +426,7 @@ export const WORKFLOW_SURFACE = {
 } as const;
 
 export const WORKFLOW_CONTRACT_GAPS = [
-  "A plan digest, policy epoch, cost interval and approval receipt now exist, but only behind two flags that are off; no workspace has preflighted or requested a compile through MCP, and the receipt is an HMAC under a server secret rather than a trust-store signature.",
+  "A plan digest, policy epoch, cost interval and approval receipt now exist, but only behind two flags; this registry holds no record that a workspace has preflighted or requested a compile through MCP, and the receipt is an HMAC under a server secret rather than a trust-store signature.",
   "No host capability discovery or negotiation exists; the host matrix in the blueprint has no reader.",
   "Job progress has a durable sequence in the events route but not in any MCP answer.",
 ] as const;
