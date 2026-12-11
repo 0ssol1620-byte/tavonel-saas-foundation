@@ -1,3 +1,4 @@
+import { WorldThumb } from "@/components/v34/bands/world-thumb";
 import PublicPackageProof from "@/components/public-package-proof";
 import V34Page from "@/components/v34/shell/v34-page";
 import RouteJsonLd from "@/components/v34/shell/route-json-ld";
@@ -7,7 +8,6 @@ import { FinalCta } from "@/components/v34/ui/final-cta";
 import { Hero } from "@/components/v34/ui/hero";
 import { ScrollTable } from "@/components/v34/ui/scroll-table";
 import { Section } from "@/components/v34/ui/section";
-import { Tag } from "@/components/v34/ui/tag";
 import { WorldInstrument } from "@/components/v34/world/world-instrument";
 import { exploreSampleArtifact, exploreSampleDocuments } from "@/lib/explore-sample";
 import { PUBLIC_CORPUS_STATS, readPublicCorpus } from "@/lib/v34/public-corpus";
@@ -22,7 +22,7 @@ export function WorldBody() {
   const loaded = Object.values(corpus.sources).filter((source) => source[1] !== CATALOG_LABEL);
   return (
     <>
-      <Hero variant="split" dense eyebrow={HERO.eyebrow} title={v34Route("world").heading} lead={HERO.lead} />
+      <Hero variant="split" dense eyebrow={HERO.eyebrow} title={v34Route("world").heading} lead={HERO.lead} art={<WorldThumb view="world" />} />
 
       <Section surface="green">
         <WorldInstrument variant="full" />
@@ -31,7 +31,6 @@ export function WorldBody() {
 
       <Section surface="paper" eyebrow={DOMAINS.eyebrow} title={DOMAINS.title} lead={DOMAINS.lead}>
         <div className={s.stats}>
-          <Tag kind="Public reference corpus" />
           <CorpusStats stats={stats.domains.map((d) => ({ label: d.domain, value: d.count }))} />
         </div>
       </Section>

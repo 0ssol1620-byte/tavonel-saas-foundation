@@ -1,8 +1,8 @@
+import { WorldThumb } from "@/components/v34/bands/world-thumb";
 import V34Page from "@/components/v34/shell/v34-page";
 import RouteJsonLd from "@/components/v34/shell/route-json-ld";
 import { ButtonLink } from "@/components/v34/ui/button-link";
 import { FinalCta } from "@/components/v34/ui/final-cta";
-import { Figure } from "@/components/v34/ui/figure";
 import { Hero } from "@/components/v34/ui/hero";
 import { ScrollTable } from "@/components/v34/ui/scroll-table";
 import { Section } from "@/components/v34/ui/section";
@@ -34,27 +34,6 @@ const ACCESS = [
   { title: "Private", text: "Terms agreed with a team, including how access is audited." },
 ] as const;
 
-function Art() {
-  return (
-    <svg className={s.art} viewBox="0 0 480 300" role="img" aria-label="A World on the left with a subset of its records selected, and a listing card on the right that carries rights, license, release and evidence.">
-      <rect className={s.artBox} x="16" y="40" width="170" height="220" rx="10" />
-      <text className={s.artText} x="32" y="68">World</text>
-      {[92, 120, 148, 176, 204, 232].map((y, i) => (
-        <rect key={y} className={i % 2 === 0 ? s.artBox : s.artLine} x="32" y={y - 12} width="138" height="18" rx="4" />
-      ))}
-      <path className={s.artLine} d="M190 150 H282 M270 138 L284 150 L270 162" />
-      <rect className={s.artBox} x="290" y="40" width="174" height="220" rx="10" />
-      <text className={s.artText} x="306" y="68">Listing</text>
-      {["Rights", "License", "Release", "Evidence"].map((label, i) => (
-        <g key={label}>
-          <rect className={s.artBox} x="306" y={88 + i * 40} width="142" height="30" rx="6" />
-          <text className={s.artMuted} x="320" y={108 + i * 40}>{label}</text>
-        </g>
-      ))}
-    </svg>
-  );
-}
-
 export function MarketplaceBody() {
   return (
     <>
@@ -64,7 +43,7 @@ export function MarketplaceBody() {
         title={record.heading}
         lead={record.description}
         actions={<ButtonLink href={WORLD} tone="onDark">Inspect a public reference World</ButtonLink>}
-        art={<Figure framed={false} caption="A listing carries a chosen subset of a World with its rights, license, release and evidence." art={<Art />} />}
+        art={<WorldThumb view="marketplace" />}
       />
 
       <Section surface="paper" eyebrow="Publishing" title="From a World to a listing" lead="A listing is a package built from a World, so the private World stays with its owner.">
