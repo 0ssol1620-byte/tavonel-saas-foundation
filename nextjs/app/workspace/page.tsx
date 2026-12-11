@@ -4444,7 +4444,7 @@ export default function WorkspacePage() {
                       {noEntitiesNote(collectionResult.validation.counts) ? <p className="fine" data-testid="no-entities-note-review">{noEntitiesNote(collectionResult.validation.counts)}</p> : null}
                       {clearableHold ? (
                         /* A hold a person can lift: one decision per contradiction, on this exact version. Nothing here activates; Activate stays a separate approval. */
-                        <ReviewClearancePanel view={clearance.view} status={clearance.status} busyReason={clearance.busyReason} record={clearance.record} />
+                        <ReviewClearancePanel view={clearance.view} status={clearance.status} busyReason={clearance.busyReason} busyBatch={clearance.busyBatch} record={clearance.record} recordBatch={clearance.recordBatch} />
                       ) : null}
                       {activationClosed ? (clearableHold ? (
                         <p className="fine" role="status" data-testid="review-clearance-hold-note">

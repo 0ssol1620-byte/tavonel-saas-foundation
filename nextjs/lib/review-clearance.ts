@@ -199,3 +199,110 @@ export function clearanceEvidenceFromView(view: ClearanceView | null, manifestDi
       : []),
   };
 }
+
+/* ------------------------------------------------------------------ */
+/* Batched per-reason clearance                                       */
+/* ------------------------------------------------------------------ */
+
+/*
+  One group, one note, one decision per reason.
+
+  A review_required candidate can carry many contradiction reasons -- a
+  twelve-document compile can flag a dozen pairs -- and until now each one
+  needed its own note and its own POST. A batch records the same decisions
+  in one confirmed action: the reviewer selects a group that shares one
+  reason, writes one note, and the server records one row per reason with
+  that note. Nothing about the gate changes: evaluateActivationGate still
+  needs one row per reason, and a recompile (another digest) still starts
+  with every reason open.
+
+  What a batch is. The group key of a reason:
+    - CONTRADICTION_CANDIDATE reasons batch together by code: every pair
+      on this candidate is one group.
+    - CONTRADICTION_GROUP_TOO_LARGE / CONTRADICTION_PAIR_BUDGET_EXCEEDED
+      carry their group id, so a batch is one overflow group only. Two
+      different groups -- different topic and time, possibly different
+      companies -- never share one note.
+  A defect, or a code this file does not list, has no group key: it can
+  never be batched, by the same default that keeps it a defect.
+
+  The company boundary is the detector's, not a field this service can
+  re-derive: Core groups contradictions by (company, topic, time) since
+  #197, so a group never mixes two companies' documents, and a batch never
+  leaves this candidate's digest. The server enforces what it can see:
+  every key must be one of this candidate's own reviewable reasons, all
+  sharing one group key. A batch across candidates is impossible because
+  the digest is part of every key's validation.
+
+  What counts as genuine is the reviewer's call, not the server's: both
+  numeric and polarity disagreements are real judgement calls, and no
+  field in the artifact ranks them. The panel therefore lists every reason
+  in the group with its own checkbox, checked by default: a reason the
+  reviewer unchecks stays open for its own one-by-one decision, and the
+  server clears exactly the keys the client names -- never the group.
+*/
+
+export const BATCH_CLEARANCE_MIN_KEYS = 2;
+export const BATCH_CLEARANCE_MAX_KEYS = 50;
+
+/** The batch a reason belongs to, or null when the reason can never be batched. */
+export function reviewBatchGroup(reason: string): string | null {
+  if (classifyReviewReason(reason) !== "reviewable") return null;
+  const code = reviewReasonCode(reason);
+  if (code === "CONTRADICTION_CANDIDATE") return code;
+  const groupId = reason.slice(code.length + 1).split(":")[0];
+  return groupId ? `${code}:${groupId}` : null;
+}
+
+export type BatchClearanceRefusal =
+  | "CLEARANCE_NOT_REQUIRED"
+  | "CLEARANCE_REASON_UNKNOWN"
+  | "CLEARANCE_REASON_NOT_CLEARABLE"
+  | "CLEARANCE_BATCH_TOO_SMALL"
+  | "CLEARANCE_BATCH_TOO_LARGE"
+  | "CLEARANCE_BATCH_DUPLICATE_KEYS"
+  | "CLEARANCE_BATCH_MIXED_GROUPS";
+
+/** Whether this candidate's reasons may be cleared together, in one note. */
+export function batchClearanceRefusal(
+  artifact: Pick<GateArtifact, "lifecycle" | "reviewReasons">,
+  reasonKeys: readonly string[],
+): BatchClearanceRefusal | null {
+  if (artifact.lifecycle !== "review_required") return "CLEARANCE_NOT_REQUIRED";
+  if (reasonKeys.length < BATCH_CLEARANCE_MIN_KEYS) return "CLEARANCE_BATCH_TOO_SMALL";
+  if (reasonKeys.length > BATCH_CLEARANCE_MAX_KEYS) return "CLEARANCE_BATCH_TOO_LARGE";
+  if (new Set(reasonKeys).size !== reasonKeys.length) return "CLEARANCE_BATCH_DUPLICATE_KEYS";
+  for (const reasonKey of reasonKeys) {
+    if (!artifact.reviewReasons.includes(reasonKey)) return "CLEARANCE_REASON_UNKNOWN";
+    if (classifyReviewReason(reasonKey) !== "reviewable") return "CLEARANCE_REASON_NOT_CLEARABLE";
+  }
+  const groupKeys = reasonKeys.map((reasonKey) => reviewBatchGroup(reasonKey));
+  if (groupKeys.some((groupKey) => groupKey === null) || new Set(groupKeys).size !== 1) return "CLEARANCE_BATCH_MIXED_GROUPS";
+  return null;
+}
+
+export type ReviewBatchGroup = {
+  groupKey: string;
+  reasonCode: string;
+  reasonKeys: string[];
+};
+
+/**
+ * The batches the panel may offer for this view: one per group with at
+ * least two reasons still open. Cleared reasons are not offered again,
+ * and a group with a single open reason is cleared one by one.
+ */
+export function pendingBatchGroups(reasons: ClearanceView["reasons"]): ReviewBatchGroup[] {
+  const byGroup = new Map<string, ReviewBatchGroup>();
+  for (const reason of reasons) {
+    if (reason.class !== "reviewable" || reason.cleared) continue;
+    const groupKey = reviewBatchGroup(reason.reasonKey);
+    if (!groupKey) continue;
+    const group = byGroup.get(groupKey) ?? { groupKey, reasonCode: reason.reasonCode, reasonKeys: [] };
+    group.reasonKeys.push(reason.reasonKey);
+    byGroup.set(groupKey, group);
+  }
+  return [...byGroup.values()]
+    .filter((group) => group.reasonKeys.length >= BATCH_CLEARANCE_MIN_KEYS)
+    .sort((a, b) => (a.groupKey < b.groupKey ? -1 : a.groupKey > b.groupKey ? 1 : 0));
+}

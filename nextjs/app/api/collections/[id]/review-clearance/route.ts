@@ -6,12 +6,13 @@ import { memberCollectionScopeRefusal } from "@/lib/member-source-scope";
 import { getWorkspaceCollectionCandidate } from "@/lib/r2-objects";
 import { readR2SignerEnv } from "@/lib/r2-synthetic-canary";
 import {
+  batchClearanceRefusal,
   classifyReviewReason,
   clearanceTargetRefusal,
   normaliseClearanceNote,
   reviewReasonCode,
 } from "@/lib/review-clearance";
-import { gateArtifactOf, gateStoredCandidate, recordReviewClearance } from "@/lib/review-clearance-store";
+import { gateArtifactOf, gateStoredCandidate, recordReviewClearance, recordReviewClearances } from "@/lib/review-clearance-store";
 import { authorizeWorldActivation } from "@/lib/trial-ai-access";
 import { validateReviewableCollectionArtifact } from "@/lib/collection-download";
 
@@ -35,6 +36,8 @@ export const runtime = "nodejs";
 
 const NO_STORE = { "Cache-Control": "no-store" };
 const SHA256 = /^sha256:[a-f0-9]{64}$/;
+/** A batch names up to 50 reasons; 16 KiB leaves room for all of them and one note. */
+const BATCH_BODY_LIMIT = 16_384;
 const refuse = (code: string, status: number, extra: Record<string, unknown> = {}) =>
   NextResponse.json({ code, ...extra }, { status, headers: NO_STORE });
 
@@ -101,21 +104,42 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const contentLength = Number(request.headers.get("content-length") ?? "0");
-  if (!Number.isFinite(contentLength) || contentLength > 2_048) return refuse("REVIEW_CLEARANCE_TOO_LARGE", 413);
+  if (!Number.isFinite(contentLength) || contentLength > BATCH_BODY_LIMIT) return refuse("REVIEW_CLEARANCE_TOO_LARGE", 413);
   const user = await getRequestUser(request);
   if (!user) return refuse("AUTH_REQUIRED", 401);
   const { id } = await context.params;
   if (!COLLECTION_ID_PATTERN.test(id)) return refuse("COLLECTION_ID_INVALID", 400);
-  let body: { manifestDigest?: unknown; reasonKey?: unknown; note?: unknown };
+  let body: { manifestDigest?: unknown; reasonKey?: unknown; reasonKeys?: unknown; note?: unknown };
+  let rawBody: string;
   try {
-    body = await request.json();
+    rawBody = await request.text();
+  } catch {
+    return refuse("INVALID_JSON", 400);
+  }
+  // The content-length header is not always set (notably by the in-process
+  // Request used in tests), so measure the body that actually arrived.
+  if (new TextEncoder().encode(rawBody).length > BATCH_BODY_LIMIT) {
+    return refuse("REVIEW_CLEARANCE_TOO_LARGE", 413);
+  }
+  try {
+    body = JSON.parse(rawBody) as typeof body;
   } catch {
     return refuse("INVALID_JSON", 400);
   }
   const manifestDigest = typeof body?.manifestDigest === "string" ? body.manifestDigest : "";
-  const reasonKey = typeof body?.reasonKey === "string" ? body.reasonKey : "";
   const note = normaliseClearanceNote(body?.note);
-  if (!SHA256.test(manifestDigest) || reasonKey.length === 0 || reasonKey.length > 500 || note === null) {
+  // A batch names its reasons; a single decision names one. The shape is
+  // decided by the body, not by a flag, so a client cannot smuggle a batch
+  // through the single path or the other way round.
+  const batch = body !== null && typeof body === "object" && "reasonKeys" in body && body.reasonKeys !== undefined;
+  const reasonKeys = batch && Array.isArray(body.reasonKeys) ? (body.reasonKeys as unknown[]) : [];
+  const reasonKey = !batch && typeof body?.reasonKey === "string" ? body.reasonKey : "";
+  if (!SHA256.test(manifestDigest) || note === null) return refuse("REVIEW_CLEARANCE_INVALID", 400);
+  if (batch) {
+    if (!Array.isArray(body.reasonKeys) || reasonKeys.some((key) => typeof key !== "string" || key.length === 0 || key.length > 500)) {
+      return refuse("REVIEW_CLEARANCE_INVALID", 400);
+    }
+  } else if (reasonKey.length === 0 || reasonKey.length > 500) {
     return refuse("REVIEW_CLEARANCE_INVALID", 400);
   }
 
@@ -136,14 +160,42 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   if (!stored.ok) return stored.response;
   const artifact = validateReviewableCollectionArtifact(stored.json, id);
   if (!artifact || artifact.manifestDigest !== manifestDigest) return refuse("WORLD_CANDIDATE_NOT_PROMOTABLE", 422);
-  const refusal = clearanceTargetRefusal(gateArtifactOf(artifact), reasonKey);
-  if (refusal) return refuse(refusal, 422);
+  if (batch) {
+    const refusal = batchClearanceRefusal(gateArtifactOf(artifact), reasonKeys as string[]);
+    if (refusal) return refuse(refusal, 422);
+  } else {
+    const refusal = clearanceTargetRefusal(gateArtifactOf(artifact), reasonKey);
+    if (refusal) return refuse(refusal, 422);
+  }
 
   // The same re-check the promote route makes before it writes: a revoke or role change in between resolves differently.
   const currentUser = await getRequestUser(request);
   if (!currentUser || currentUser.id !== user.id) return refuse("AUTHORIZATION_CHANGED_RETRY", 403);
   const currentAccess = await revalidateActingWorkspace(request, currentUser, membership);
   if (!currentAccess.ok) return refuse(currentAccess.code, currentAccess.status);
+
+  if (batch) {
+    const recorded = await recordReviewClearances({
+      workspaceKey: membership.workspaceId, collectionId: id, manifestDigest,
+      reasonKeys: reasonKeys as string[], note, actorUserId: user.id,
+    });
+    const view = await describe(membership.workspaceId, id, stored.json);
+    const clearances = recorded.recorded.map((entry) => ({
+      reasonKey: entry.reasonKey, note: entry.record.note,
+      actorUserId: entry.record.actorUserId, clearedAt: entry.record.clearedAt, replayed: entry.replayed,
+    }));
+    if (!recorded.ok) {
+      return NextResponse.json({
+        code: "CLEARANCE_BATCH_PARTIAL", collectionId: id,
+        recorded: clearances, failed: recorded.failed, ...view,
+      }, { status: 503, headers: NO_STORE });
+    }
+    const allReplayed = recorded.recorded.every((entry) => entry.replayed);
+    return NextResponse.json({
+      code: allReplayed ? "CLEARANCE_BATCH_ALREADY_RECORDED" : "CLEARANCE_BATCH_RECORDED",
+      collectionId: id, clearances, ...view,
+    }, { status: allReplayed ? 200 : 201, headers: NO_STORE });
+  }
 
   const recorded = await recordReviewClearance({
     workspaceKey: membership.workspaceId, collectionId: id, manifestDigest, reasonKey, note, actorUserId: user.id,

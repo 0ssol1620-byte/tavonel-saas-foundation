@@ -20,7 +20,7 @@ const done = (reasonKey: string) => ({
   cleared: { note: "Compared both pages; the table repeats the sentence.", actorUserId: "969dc192-daa2-4119-a5d9-9a7621f171a1", clearedAt: "2026-12-10T01:00:00.000Z" },
 });
 const render = (props: Partial<Parameters<typeof ReviewClearancePanel>[0]>) =>
-  renderToStaticMarkup(createElement(ReviewClearancePanel, { view: null, status: "ready", busyReason: null, record: async () => ({ ok: true as const }), ...props }));
+  renderToStaticMarkup(createElement(ReviewClearancePanel, { view: null, status: "ready", busyReason: null, busyBatch: null, record: async () => ({ ok: true as const }), recordBatch: async () => ({ ok: true as const, replayed: false }), ...props }));
 
 describe("the review clearance panel draws one decision per reason", () => {
   it("gives each open contradiction its own text box and button, none for a defect", () => {
@@ -84,6 +84,8 @@ describe("what the screens say about a hold", () => {
     "WORLD_CANDIDATE_REVIEW_OPEN", "WORLD_CANDIDATE_REVIEW_DEFECT", "WORLD_CANDIDATE_REVIEW_UNAVAILABLE", "CLEARANCE_NOT_REQUIRED",
     "CLEARANCE_REASON_UNKNOWN", "CLEARANCE_REASON_NOT_CLEARABLE", "REVIEW_CLEARANCE_INVALID", "REVIEW_CLEARANCE_ROLE_REQUIRED",
     "REVIEW_CLEARANCE_STORE_NOT_CONFIGURED", "REVIEW_CLEARANCE_WRITE_FAILED",
+    "CLEARANCE_BATCH_TOO_SMALL", "CLEARANCE_BATCH_TOO_LARGE", "CLEARANCE_BATCH_DUPLICATE_KEYS", "CLEARANCE_BATCH_MIXED_GROUPS",
+    "CLEARANCE_BATCH_PARTIAL",
   ])("%s has a sentence of its own, with no code in it", (code) => {
     const sentence = failureSentence(code, 422);
     expect(sentence).not.toContain(code);
@@ -100,5 +102,40 @@ describe("the workspace page asks the same function the promote route asks", () 
     // No second copy of the rule: the three inline status comparisons the button used to carry are gone.
     expect(page).not.toMatch(/collectionResult\.lifecycle !== "candidate"/);
     expect(page).not.toMatch(/collectionResult\.validation\.status !== "passed"/);
+  });
+});
+
+describe("the review clearance panel offers one batch per reason group", () => {
+  const PAIR_A = "CONTRADICTION_CANDIDATE:claim-a:claim-b";
+  const PAIR_B = "CONTRADICTION_CANDIDATE:claim-c:claim-d";
+  const PAIR_C = "CONTRADICTION_CANDIDATE:claim-e:claim-f";
+  const batchView = view([open(PAIR_A), open(PAIR_B), open(PAIR_C), open(GROUP)]);
+
+  it("shows one batch section for a code group with three open pairs, and none for a lone group reason", () => {
+    const html = render({ view: batchView });
+    expect(html.match(/data-testid="review-clearance-batch"/g)).toHaveLength(1);
+    expect(html).toContain("Review and accept these 3 reasons together");
+    // The lone group reason still has only its own control.
+    expect(html).toContain("Review and accept this reason");
+    // Every pair in the group is listed, checked by default, and can be left out.
+    expect(html.match(/type="checkbox"/g)).toHaveLength(3);
+    expect(html).toContain("Uncheck any reason you want to judge on its own");
+  });
+
+  it("offers no batch when every code group has a single open reason", () => {
+    const html = render({ view: view([open(CONTRADICTION), open(GROUP)]) });
+    expect(html).not.toContain('data-testid="review-clearance-batch"');
+  });
+
+  it("keeps the batch button disabled until the shared note has 8 characters", () => {
+    const html = render({ view: batchView });
+    const batch = html.split('data-testid="review-clearance-batch"')[1]!;
+    expect(batch).toMatch(/<button[^>]*disabled/);
+  });
+
+  it("never puts a defect in a batch group", () => {
+    const html = render({ view: view([open(PAIR_A), open(PAIR_B), { reasonKey: OCR, reasonCode: "OCR_TIMEOUT_OR_NETWORK", class: "defect", cleared: null }]) });
+    expect(html).toContain('data-testid="review-clearance-batch"');
+    expect(html.split('data-testid="review-clearance-batch"')[1]!.split("</section>")[0]).not.toContain(OCR);
   });
 });
