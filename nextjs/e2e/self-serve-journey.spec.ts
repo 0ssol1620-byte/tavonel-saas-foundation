@@ -282,7 +282,7 @@ test.describe("launch approval withheld (purchase closed; customer processing sw
 
     // H1. The sample's exit.
     await page.goto("/explore");
-    await expect(page.getByRole("navigation", { name: "TAVONEL" }).getByRole("link", { name: "Request access" })).toHaveAttribute("href", "/contact");
+    await expect(page.getByRole("navigation", { name: "TAVONEL" }).getByRole("link", { name: "Create your World", exact: true })).toHaveAttribute("href", "/contact");
     await expectNoCheckoutDoor(page);
 
     // H2. Every plan action is a conversation, and the gate is stated in the policy's own words.

@@ -9,7 +9,7 @@ import { PHOTO_HEIGHT, PHOTO_WIDTH, PHOTOS, PhotoSection, type PhotoName } from 
 
 /*
   The five concept photographs of the V34 blueprint (WO-UI-E): the files are the ones public/art/MANIFEST.json
-  names, each route body places its own between the hero and the body, and each carries a real alt text, an
+  names, /research alone still places its own between the hero and the body (the other four routes carry no photo band, PR-9), and each carries a real alt text, an
   intrinsic size (no layout shift) and a caption that says what it is.
 */
 
@@ -43,15 +43,22 @@ describe("public/art", () => {
   });
 });
 
-describe("the route bodies", () => {
-  for (const name of names) {
-    it(`/${name} places its photograph after the hero and before the body`, () => {
-      const source = readFileSync(join(root, "components/v34/routes", name, `${name}.tsx`), "utf8");
-      expect(source).toContain(`<PhotoSection name="${name}" />`);
-      expect(source.indexOf("<Hero")).toBeLessThan(source.indexOf(`<PhotoSection name="${name}"`));
-      expect(source.indexOf(`<PhotoSection name="${name}"`)).toBeLessThan(source.indexOf("<Section"));
-    });
+const routeSource = (name: string) => readFileSync(join(root, "components/v34/routes", name, `${name}.tsx`), "utf8");
 
+/** PR-9 with PR-5 (#340): the generated photo band is off all five marketing routes; /research opens on the evidence band. */
+const photoFree = names;
+
+describe("the route bodies", () => {
+  for (const name of photoFree) {
+    it(`/${name} renders no photo band and imports no photo component`, () => {
+      const source = routeSource(name);
+      expect(source).not.toContain("PhotoSection");
+      expect(source).not.toContain("photo-section");
+      expect(source).not.toContain("/art/");
+    });
+  }
+
+  for (const name of names) {
     it(`renders ${name} with a size, a lazy decode, a real alt and a caption that carries the disclosure, with no genre pill`, () => {
       const html = renderToStaticMarkup(createElement(PhotoSection, { name }));
       const img = html.match(/<img\b[^>]*>/)![0];

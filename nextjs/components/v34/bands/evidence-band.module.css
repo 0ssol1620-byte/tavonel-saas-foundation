@@ -1,0 +1,251 @@
+/*
+  The evidence band. Colours come from --v34-* tokens. The region highlight inside it is a shared client
+  component with its own sheet; this file frames it, adds one decorative connector, and sets, from outside, the
+  row edge tokens plus a row hover for the dark proof frame. It does not touch the component's layout.
+  No animation, no transition.
+*/
+
+.band {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* The gutter on the left is reserved for the connector, so drawing it moves nothing. */
+.stage {
+  position: relative;
+  min-width: 0;
+  padding: 16px 16px 16px 30px;
+  /* The V34 wrapper maps the shared --text-hi to the page's ink; this frame is dark, and the region highlight inside it reads --text-hi as its light text. */
+  --text-hi: var(--v34-on-dark);
+  /* The region rows draw their edge from these two. On the proof frame's green the shared values (8% light, #2e353b) sit at 1.2:1; the dark theme's own muted and body light give the 3:1 a control edge needs. */
+  --hairline: var(--v34-on-dark-muted);
+  --hairline-hi: var(--v34-on-dark);
+}
+
+/*
+  A clamped excerpt keeps its hidden lines laid out, and at 412px a long one runs past the row into the next row's
+  edge (the probe at 412px: lines 3 and 4 of a row sit in the row below). That edge is now light enough to be a control
+  boundary, so the contrast sampler would read it as the ground behind the text. The row clips what its excerpt's
+  two-line clamp already hides. line-clamp is declared on the row as well because that is how the clipped-text check
+  tells a declared clip from text cut off by accident; it does not change the row's layout (it is not a -webkit-box).
+  The clip is `overflow: clip`, not `hidden`: the v34 containment rules allow `hidden` only on a scroll surface or
+  media crop, and clip is the honest property here - pure clipping, no scroll container. No type selector: the rule
+  addresses the rows by their pressed state alone, which is all RegionHighlight renders inside this band.
+*/
+.stage [aria-pressed] {
+  overflow: clip;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+/* A row answers the pointer. The shared sheet styles no :hover, so the band adds the one rule here instead of forking it. */
+.stage [aria-pressed]:hover {
+  border-color: var(--v34-lime);
+  background: var(--g2);
+}
+
+/*
+  Decorative: a 1px rule down the gutter with a dot at each end, one beside the page and one beside the
+  list under it. Absolutely placed in the padding above, so it takes no layout and cannot shift anything.
+*/
+.connector {
+  position: absolute;
+  top: 24px;
+  bottom: 24px;
+  left: 14px;
+  width: 1px;
+  background: var(--v34-lime);
+  pointer-events: none;
+}
+
+.connector::before,
+.connector::after {
+  content: "";
+  position: absolute;
+  left: -3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--v34-lime);
+}
+
+.connector::before {
+  top: -3px;
+}
+
+.connector::after {
+  bottom: -3px;
+}
+
+@media (max-width: 480px) {
+  .stage {
+    padding: 10px 10px 10px 22px;
+  }
+
+  .connector {
+    top: 16px;
+    bottom: 16px;
+    left: 9px;
+  }
+}
+
+@media (forced-colors: active) {
+  .connector,
+  .connector::before,
+  .connector::after {
+    background: CanvasText;
+  }
+}
+
+/*
+  The persona band (PersonaEvidenceBand): a dark synthetic-sample frame holding one document title, two plain labels
+  and a list of question / crop / words entries. Server-rendered, no script, no animation, no transition. The frame's
+  own label sits in the top-left corner of the frame, so the stage keeps 52px clear above its first line. Colours are
+  the dark tokens; the frame is dark on every surface, so the on-dark pair is used directly.
+*/
+
+.persona {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.personaStage {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  padding: 52px 20px 20px;
+}
+
+.docTitle {
+  margin: 0;
+  color: var(--v34-on-dark);
+  font-size: var(--v34-text);
+  font-weight: 650;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+}
+
+.label {
+  padding: 2px 10px;
+  border: 1px solid var(--v34-on-dark-muted);
+  border-radius: var(--v34-radius-pill);
+  color: var(--v34-on-dark);
+  font-size: var(--v34-eyebrow);
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  line-height: 1.3;
+}
+
+.entries {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.entry {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-width: 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--v34-on-dark-muted);
+}
+
+.question {
+  margin: 0;
+  color: var(--v34-on-dark);
+  font-size: var(--v34-h3);
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.crop {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--v34-radius-art);
+}
+
+.words {
+  margin: 0;
+  color: var(--v34-on-dark);
+  font-size: var(--v34-small);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.locator {
+  margin: 0;
+  color: var(--v34-on-dark-muted);
+  font-family: var(--v34-mono);
+  font-size: var(--v34-eyebrow);
+  line-height: 1.5;
+}
+
+.open {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--v34-lime);
+  font-size: var(--v34-small);
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.open:hover {
+  color: var(--v34-lime-hover);
+}
+
+.open:focus-visible {
+  outline: 2px solid var(--v34-focus-dark);
+  outline-offset: 2px;
+}
+
+.pages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  margin: 0;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+@media (min-width: 880px) {
+  .entries {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 32px;
+  }
+}
+
+@media (max-width: 480px) {
+  .personaStage {
+    padding: 52px 12px 12px;
+  }
+}
+
+@media (forced-colors: active) {
+  .label,
+  .entry {
+    border-color: CanvasText;
+  }
+}

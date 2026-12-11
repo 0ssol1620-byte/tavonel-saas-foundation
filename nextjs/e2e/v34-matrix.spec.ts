@@ -176,7 +176,9 @@ for (const { path: route, release, rootScheme = "light" } of routes) {
     test(`${route} ${width}px contrast`, tags(route, width, "contrast"), async ({ browser, browserName }) => {
       test.skip(heldInProduction, "held in production");
       // Two appearances, up to 90 sampled elements each, one screenshot per text line: a long page needs more than the default 30s.
-      test.setTimeout(120_000);
+      // /world at 1440px measures the heavy Living Atlas page (WebGL + hundreds of nodes) and has exceeded
+      // 120s on loaded CI runners three times on #340 while passing locally in ~30s; give that one case 240s.
+      test.setTimeout(route === "/world" && width === 1440 ? 240_000 : 120_000);
       const all: Violation[] = [];
       for (const scheme of SCHEMES) {
         const ctx = await openContext(browser, width, { colorScheme: scheme });

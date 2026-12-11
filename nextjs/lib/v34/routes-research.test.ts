@@ -12,6 +12,7 @@ import { PROGRAM, RESEARCH_DESTINATIONS } from "@/components/v34/routes/research
 import { readResearchThread, statusLabel } from "@/components/v34/routes/research/research-data";
 import { PUBLIC_CORPUS_STATS, readPublicCorpus, type PublicCorpus } from "./public-corpus";
 import { routeMetadata } from "./route-metadata";
+import { scanRender } from "./route-provenance";
 import { V34_ROUTE_KEYS, v34Route, v34RouteByPath } from "./routes";
 
 /*
@@ -46,10 +47,12 @@ const html = renderToStaticMarkup(createElement(ResearchBody));
 const text = stripped(code).map((f) => f.text).join("\n");
 
 describe("route files", () => {
-  it("has the body, its words, its corpus lookup, its drawings and its sheet", () => {
+  it("has the body, its words, its corpus lookup and its sheet, and no drawings of its own", () => {
     expect(sources.map((f) => f.file.split("/").pop()).sort()).toEqual([
-      "research-art.tsx", "research-content.ts", "research-data.ts", "research.module.css", "research.tsx",
+      "research-content.ts", "research-data.ts", "research.module.css", "research.tsx",
     ]);
+    // PR-5: research-art.tsx (the two inline concept SVGs) is deleted; the opening is the EvidenceBand.
+    expect(existsSync(join(dir, "research-art.tsx"))).toBe(false);
   });
 
   it("is English only", () => {
@@ -132,9 +135,23 @@ describe("every figure about the thread is read from the corpus", () => {
 });
 
 describe("labels and removed claims", () => {
-  it("labels the corpus and puts no genre label on the drawings", () => {
-    expect(html).toContain("Public reference corpus");
+
+  it("opens on the evidence band and carries no concept illustration, concept photograph or schematic", () => {
+    const body = stripped(code).find((f) => f.file.endsWith("/research.tsx"))!;
+    expect(body.text).toContain("<EvidenceBand />");
+    expect(body.text).not.toMatch(/PhotoSection|<Figure\b|<Tag\b|ResearchArt|ThreadArt/);
     expect(html).not.toContain(">Illustration<");
+    expect(html).not.toContain("Concept image");
+    expect(html).not.toContain("Original concept artwork");
+    expect(html).toContain("data-evidence-band");
+    expect(html).toContain('data-asset-class="source-evidence"');
+    expect(html).toContain("data-provenance-digest");
+  });
+
+  it("still quotes the corpus totals it prints", () => {
+    expect(html).toContain("records from");
+    expect(html).toContain("public sources");
+
   });
 
   it("makes none of the claims the register removes", () => {
@@ -168,10 +185,11 @@ describe("tokens, containment and motion", () => {
     }
   });
 
-  it("draws the drawings from shapes, with no text to fall below the type floor", () => {
-    const art = stripped(code).find((f) => f.file.endsWith("research-art.tsx"))!;
-    expect(art.text).not.toMatch(/<text\b|font-size/);
-    expect(art.text.match(/role="img"/g)).toHaveLength(2);
+  it("draws no visual of its own: the only image on the page is inside the evidence band's proof surface", () => {
+    for (const f of stripped(code)) expect(f.text, f.file).not.toMatch(/<svg\b|<img\b|<video\b|<canvas\b|next\/image/);
+    const visuals = scanRender(html).visuals;
+    expect(visuals.length).toBeGreaterThan(0);
+    expect(visuals.every((v) => v.governed && v.digest !== null)).toBe(true);
   });
 });
 

@@ -4,92 +4,6 @@
   --v34-fg* from the band they sit in. No animation: nothing on this page moves.
 */
 
-/* ---- the drawings (both sit on the figure's dark panel) ---------------------------------- */
-
-.art {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-.page {
-  fill: var(--v34-step-bg);
-  stroke: var(--v34-on-dark-muted);
-  stroke-width: 1.5;
-}
-
-.record {
-  fill: var(--v34-step-bg);
-  stroke: var(--v34-on-dark-muted);
-  stroke-width: 1.5;
-}
-
-.line {
-  fill: none;
-  stroke: var(--v34-on-dark-muted);
-  stroke-width: 3;
-  stroke-linecap: round;
-}
-
-.passage {
-  fill: var(--v34-lime);
-}
-
-.link {
-  fill: none;
-  stroke: var(--v34-lime);
-  stroke-width: 2;
-  stroke-linecap: round;
-}
-
-/* A dashed line is a record whose status is uncertain. */
-.linkUncertain {
-  fill: none;
-  stroke: var(--v34-on-dark-muted);
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-dasharray: 6 7;
-}
-
-.dotOn {
-  fill: var(--v34-lime);
-}
-
-.dotOff {
-  fill: var(--v34-dark);
-  stroke: var(--v34-on-dark-muted);
-  stroke-width: 2;
-}
-
-.zone {
-  fill: var(--v34-step-bg);
-  stroke: var(--v34-lime);
-  stroke-width: 1.5;
-  stroke-dasharray: 5 6;
-}
-
-.axis {
-  fill: none;
-  stroke: var(--v34-rule-dark);
-  stroke-width: 2;
-}
-
-.star {
-  fill: var(--v34-on-dark);
-}
-
-.planet {
-  fill: var(--v34-dark);
-  stroke: var(--v34-on-dark-muted);
-  stroke-width: 2;
-}
-
-.planetZone {
-  fill: var(--v34-lime);
-  stroke: var(--v34-lime);
-  stroke-width: 2;
-}
-
 /* ---- the thread -------------------------------------------------------------------------- */
 
 .thread {
@@ -302,13 +216,6 @@
 }
 
 @media (forced-colors: active) {
-  .page,
-  .record,
-  .planet,
-  .dotOff {
-    stroke: CanvasText;
-  }
-
   .textLink:focus-visible,
   .original:focus-visible {
     outline-color: Highlight;
