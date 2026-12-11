@@ -18,14 +18,12 @@ export const PROGRAM = { href: "/research/program" as Route, label: "Read the re
 
 export const HERO = {
   eyebrow: "For researchers",
-  art: "A claim traced to the passage that supports it. A dashed line marks a record whose status is uncertain.",
 } as const;
 
 export const THREAD = {
   eyebrow: "A worked example",
   title: "TRAPPIST-1: a real research thread.",
   lead: "Follow one published system from its sources to the records built on them.",
-  caption: "Schematic of the system's planets in order from the host star at even spacing. Planets the corpus relates to the habitable zone are filled.",
 } as const;
 
 export const STATES = {
