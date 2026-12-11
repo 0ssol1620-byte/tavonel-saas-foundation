@@ -23,14 +23,19 @@ import styles from "./world.module.css";
   children), the legend and the counts; this island adds the live view on top of them and never
   replaces what they say.
 
-  Nothing loads on mount. The corpus is fetched, with subresource integrity, when the instrument is
-  near the viewport (after an idle moment on a fine pointer; only on "Explore the layers" for the
-  home hero on a coarse pointer) or on the first interaction. Graphics are WebGL, then Canvas2D, then
-  the static image that is already on the page. The home hero under 900px never loads: it stays the
-  static image there for every pointer, and its controls and status are not drawn.
+  Nothing loads on mount. The corpus is fetched, with subresource integrity, once the instrument is
+  near the viewport, its static image has loaded and the browser has an idle moment (so the live view
+  never competes with the LCP image), at every width and on every pointer. Graphics are WebGL, then
+  Canvas2D, then the static image that is already on the page. Save-data and 2G-class connections stay
+  on the static image until "Explore the layers" is pressed, and that button is also the way to retry
+  after a failed load.
 
-  The hero hides the finder and the readout (they are /world's), so it does not pick records on a
-  click and its status says what it shows instead of inviting a selection it cannot display.
+  The hero hides the toolbar, the finder and the readout (they are /world's) and keeps one small
+  pause/play button on the stage, so it does not pick records on a click and its status says what it
+  shows instead of inviting a selection it cannot display.
+
+  Frames are timed: when the p95 of the last 30 draws is over 12 ms the pixel-ratio cap steps 2 -> 1.5
+  -> 1, and if it is still over, the ambient motion stops. The recent average is data-frame-ms.
 
   Test hooks for the QA harness (documented in the lane receipt):
     data-mode          webgl | canvas2d | static   what is drawing now
@@ -38,6 +43,8 @@ import styles from "./world.module.css";
     data-edge-count    relationships the active mode drew
     data-ids-sha       SHA-256 of the sorted ids and a|relation|b lines (absent when crypto.subtle is)
     data-forced        the force switches in effect: no-webgl, no-2d
+    data-frame-ms      average draw time of the last 30 frames, in ms
+    data-save-data     present when save-data or a 2G-class connection keeps the hero static
     ?v34-world=no-webgl | no-2d | no-webgl,no-2d   (or localStorage "v34-world") force a mode down
     document.documentElement.dataset.v34WorldInstances   live instance count (leak check)
 */
@@ -75,8 +82,10 @@ const HERO_STATUS: Record<keyof typeof STATUS, string> = {
   error: STATUS.error,
 };
 
-/** The home hero mounts a live canvas only from this width (the same query hides its controls in world.module.css). */
-const HERO_LIVE_QUERY = "(min-width: 900px)";
+/** Over this p95 draw time the pixel-ratio cap steps down the ladder; past its last step the ambient motion stops. */
+const FRAME_BUDGET_MS = 12;
+const DPR_LADDER = [1.5, 1] as const;
+const FRAME_WINDOW = 30;
 
 const FRAME_MS = { webgl: 25, canvas2d: 45 } as const;
 const AMBIENT = { yawPerFrame: 0.0018, frameMs: 25 } as const;
@@ -118,11 +127,12 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
   const visibleRef = useRef(false);
   const dirtyRef = useRef(false);
   const loop = useRef({ frame: 0, last: 0, t0: 0, anchor: null as Camera | null });
-  // Until the mount effect has read the viewport, nothing may request the corpus.
-  const staticOnlyRef = useRef(true);
+  const meter = useRef({ samples: [] as number[], skip: 0, cap: 2 });
 
   const [hydrated, setHydrated] = useState(false);
   const [wantLoad, setWantLoad] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [saveData, setSaveData] = useState(false);
   const [load, setLoad] = useState<Load>("idle");
   const [corpus, setCorpus] = useState<WorldCorpus | null>(null);
   const [gfx, setGfx] = useState<Gfx>("webgl");
@@ -185,7 +195,28 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
       }
       if (dirtyRef.current) {
         dirtyRef.current = false;
+        const started = performance.now();
         r.draw(cameraRef.current);
+        const m = meter.current;
+        // ponytail: CPU time of draw(); a GPU-bound stall shows as a late frame, not here. Add a timer query if that matters.
+        if (m.skip > 0) m.skip--;
+        else if (m.samples.push(performance.now() - started) >= FRAME_WINDOW) {
+          const sorted = [...m.samples].sort((a, b) => a - b);
+          rootRef.current?.setAttribute("data-frame-ms", (m.samples.reduce((a, b) => a + b, 0) / m.samples.length).toFixed(1));
+          m.samples = [];
+          if (sorted[Math.ceil(FRAME_WINDOW * 0.95) - 1]! > FRAME_BUDGET_MS) {
+            const next = DPR_LADDER.find((cap) => cap < m.cap);
+            if (next) {
+              m.cap = next;
+              m.skip = 5;
+              r.setDprCap(next);
+              dirtyRef.current = true;
+            } else {
+              motionRef.current = false;
+              setMotion(false);
+            }
+          }
+        }
       }
       if (again) s.frame = requestAnimationFrame(step);
     };
@@ -230,17 +261,12 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
     });
 
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const coarse = window.matchMedia("(pointer: coarse)");
-    const heroLive = window.matchMedia(HERO_LIVE_QUERY);
-    staticOnlyRef.current = variant === "hero" && !heroLive.matches;
-    // A tablet turned to portrait after the live view loaded: under 900px the hero is the static image again, so the renderer goes.
-    const onHeroLive = () => {
-      staticOnlyRef.current = !heroLive.matches;
-      setGfx(heroLive.matches ? startGfx : "static");
-    };
-    if (variant === "hero") heroLive.addEventListener("change", onHeroLive);
-    // No ambient motion under reduced motion, and none on a coarse pointer until the user asks for it.
-    const startMotion = !reduce.matches && !coarse.matches;
+    const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+    const lean = connection?.saveData === true || /2g$/.test(connection?.effectiveType ?? "");
+    setSaveData(lean);
+    meter.current.cap = Math.min(window.devicePixelRatio || 1, 2);
+    // No ambient motion under reduced motion; the frame meter stops it on a device that cannot keep up.
+    const startMotion = !reduce.matches;
     motionRef.current = startMotion;
     setMotion(startMotion);
     const onReduce = () => {
@@ -259,11 +285,25 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
         const visible = entries.some((e) => e.isIntersecting);
         visibleRef.current = visible;
         if (visible) kick();
-        const autoLoad = !staticOnlyRef.current && !(variant === "hero" && coarse.matches);
-        if (visible && autoLoad && !requested) {
+        if (visible && !lean && !requested) {
           requested = true;
-          if (typeof window.requestIdleCallback === "function") idleHandle = window.requestIdleCallback(() => setWantLoad(true), { timeout: 1500 });
-          else timeoutHandle = setTimeout(() => setWantLoad(true), 150);
+          // After the LCP image has loaded and been given a frame, then an idle moment: the live view never delays it.
+          const img = root.querySelector("img");
+          const loaded =
+            !img || img.complete
+              ? Promise.resolve()
+              : new Promise<void>((done) => {
+                  img.addEventListener("load", () => done(), { once: true });
+                  img.addEventListener("error", () => done(), { once: true });
+                });
+          void loaded.then(() => {
+            if (!mounted) return;
+            requestAnimationFrame(() => {
+              if (!mounted) return;
+              if (typeof window.requestIdleCallback === "function") idleHandle = window.requestIdleCallback(() => setWantLoad(true), { timeout: 1200 });
+              else timeoutHandle = setTimeout(() => setWantLoad(true), 150);
+            });
+          });
         }
       },
       { rootMargin: "200px 0px" },
@@ -280,7 +320,6 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
       dataset.v34WorldInstances = String(Math.max(0, Number(dataset.v34WorldInstances ?? "1") - 1));
       if (dataset.v34WorldInstances === "0") delete dataset.v34WorldInstances;
       reduce.removeEventListener("change", onReduce);
-      heroLive.removeEventListener("change", onHeroLive);
       observer.disconnect();
       document.removeEventListener("visibilitychange", onVisibility);
       if (idleHandle !== null) window.cancelIdleCallback(idleHandle);
@@ -314,7 +353,7 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
       }
     })();
     return () => controller.abort();
-  }, [wantLoad, corpusPath, corpusIntegrity]);
+  }, [wantLoad, attempt, corpusPath, corpusIntegrity]);
 
   /* Graphics: the effect owns one canvas, its renderer and its listeners, and releases all of them. A failure
      moves one step down the chain on a fresh canvas, because a canvas that has held a GL context cannot give a 2D one. */
@@ -455,8 +494,10 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
   /* Scene: drawn synchronously on change so the static image is never swapped for a blank canvas. */
   useLayoutEffect(() => {
     if (!renderer || !layout) return;
+    renderer.setDprCap(meter.current.cap);
     renderer.setScene(layout, focusId);
     renderer.draw(cameraRef.current);
+    meter.current.skip = 5;
   }, [renderer, layout, focusId]);
 
   /* What the active mode actually drew, and the digest of it, for the QA data attributes. */
@@ -474,8 +515,10 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
     };
   }, [renderer, layout]);
 
-  const requestLoad = () => {
-    if (!staticOnlyRef.current) setWantLoad(true);
+  const requestLoad = () => setWantLoad(true);
+  // Save-data keeps the static image until the button is pressed; a stray tap or focus does not spend the data.
+  const requestOnTouch = () => {
+    if (!saveData) requestLoad();
   };
 
   const active: Gfx = renderer ? renderer.kind : "static";
@@ -517,45 +560,68 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
       data-measured={rendered !== null}
       data-mode={active}
       data-forced={forced.label || undefined}
+      data-save-data={saveData || undefined}
       data-node-count={rendered ? rendered.nodes : expected.records}
       data-edge-count={rendered ? rendered.edges : expected.relations}
       data-ids-sha={rendered ? (rendered.sha ?? undefined) : expected.idsSha}
       data-animating={motion && live ? "true" : undefined}
-      onPointerDownCapture={requestLoad}
-      onFocusCapture={requestLoad}
+      onPointerDownCapture={requestOnTouch}
+      onFocusCapture={requestOnTouch}
     >
       <div ref={stageRef} className={styles.stageCrop}>
         <div className={styles.fallback} data-v34-layer="">{children}</div>
-        <button type="button" className={styles.explore} data-v34-layer="" onClick={requestLoad} disabled={load !== "idle"}>
+        <button
+          type="button"
+          className={styles.explore}
+          data-v34-layer=""
+          onClick={() => (load === "error" ? setAttempt((n) => n + 1) : requestLoad())}
+          disabled={load === "loading" || load === "ready"}
+        >
           Explore the layers
         </button>
+        {variant === "hero" ? (
+          <button
+            type="button"
+            className={styles.heroPlay}
+            data-v34-layer=""
+            aria-label={live && motion ? "Pause camera" : "Play camera"}
+            disabled={!live}
+            onClick={() => setMotion((m) => !m)}
+          >
+            <svg className={styles.heroPlayIcon} viewBox="0 0 12 12" aria-hidden="true" focusable="false">
+              <path d={live && motion ? "M3 2h2v8H3zM7 2h2v8H7z" : "M3 2l7 4-7 4z"} />
+            </svg>
+          </button>
+        ) : null}
       </div>
 
-      <div className={styles.toolbar} role="group" aria-label="World view controls" data-world-tools="">
-        <div className={styles.segment} role="group" aria-label="Arrangement">
-          {(["layers", "world"] as const).map((m) => (
-            <button key={m} type="button" className={styles.control} aria-pressed={mode === m} disabled={!live} onClick={() => setMode(m)} data-world-mode={m}>
-              {m === "layers" ? "Layers" : "World"}
-            </button>
-          ))}
+      {variant === "full" ? (
+        <div className={styles.toolbar} role="group" aria-label="World view controls" data-world-tools="">
+          <div className={styles.segment} role="group" aria-label="Arrangement">
+            {(["layers", "world"] as const).map((m) => (
+              <button key={m} type="button" className={styles.control} aria-pressed={mode === m} disabled={!live} onClick={() => setMode(m)} data-world-mode={m}>
+                {m === "layers" ? "Layers" : "World"}
+              </button>
+            ))}
+          </div>
+          <button type="button" className={styles.control} aria-label="Zoom in" disabled={!live} onClick={() => zoomBy(-CAMERA_LIMITS.zoomStep)}>
+            +
+          </button>
+          <button type="button" className={styles.control} aria-label="Zoom out" disabled={!live} onClick={() => zoomBy(CAMERA_LIMITS.zoomStep)}>
+            −
+          </button>
+          <button type="button" className={styles.control} disabled={!live} onClick={reset}>
+            Reset
+          </button>
+          {/* Both labels share one cell, so the button keeps one width when the camera starts or stops. */}
+          <button type="button" className={`${styles.control} ${styles.swap}`} aria-pressed={live && motion} disabled={!live} onClick={() => setMotion((m) => !m)}>
+            <span>{live && motion ? "Pause camera" : "Play camera"}</span>
+            <span className={styles.statusSizer} aria-hidden="true">
+              {live && motion ? "Play camera" : "Pause camera"}
+            </span>
+          </button>
         </div>
-        <button type="button" className={styles.control} aria-label="Zoom in" disabled={!live} onClick={() => zoomBy(-CAMERA_LIMITS.zoomStep)}>
-          +
-        </button>
-        <button type="button" className={styles.control} aria-label="Zoom out" disabled={!live} onClick={() => zoomBy(CAMERA_LIMITS.zoomStep)}>
-          −
-        </button>
-        <button type="button" className={styles.control} disabled={!live} onClick={reset}>
-          Reset
-        </button>
-        {/* Both labels share one cell, so the button keeps one width when the camera starts or stops. */}
-        <button type="button" className={`${styles.control} ${styles.swap}`} aria-pressed={live && motion} disabled={!live} onClick={() => setMotion((m) => !m)}>
-          <span>{live && motion ? "Pause camera" : "Play camera"}</span>
-          <span className={styles.statusSizer} aria-hidden="true">
-            {live && motion ? "Play camera" : "Pause camera"}
-          </span>
-        </button>
-      </div>
+      ) : null}
 
       {/* Every status this variant can say sits invisibly in the same cell, so the box is as tall as the longest of them and a change of state never moves what follows. */}
       <div className={styles.statusBox}>
@@ -623,7 +689,7 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
         {legend.map((item) => (
           <li key={item.kind} className={styles.legendItem}>
             <svg className={styles.swatch} viewBox="0 0 10 10" aria-hidden="true" focusable="false">
-              <circle cx="5" cy="5" r="5" fill={item.color} />
+              {item.kind === "Source" ? <rect x="1.4" width="7.2" height="10" rx="1.4" fill={item.color} /> : <circle cx="5" cy="5" r="5" fill={item.color} />}
             </svg>
             <span className={styles.layerNumber}>{String(item.layer).padStart(2, "0")}</span> {item.kind} <span className={styles.legendCount}>{item.count.toLocaleString("en-US")}</span>
           </li>

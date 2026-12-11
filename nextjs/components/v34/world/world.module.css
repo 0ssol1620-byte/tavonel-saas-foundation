@@ -9,6 +9,7 @@
     pressed    #0b1713   on #c9f2a5                       about 14:1
     focus ring #8ae0bc, 2px, offset 2px
   Type is 12px or larger. Nothing here animates: the one motion is the camera, in the canvas.
+  The home hero's stage is frameless (no border, padding or rounding) and its pause/play button is the one control.
 */
 
 .instrument {
@@ -42,6 +43,11 @@
 
 /* Controls need the island: they stay out of sight, and out of the tab order, until it has hydrated. */
 .root[data-hydrated="false"] :is(.toolbar, .finder) {
+  visibility: hidden;
+}
+
+/* The hero's one control has nothing to pause until the live view is drawing. */
+.root[data-ready="false"] .heroPlay {
   visibility: hidden;
 }
 
@@ -119,10 +125,55 @@
   cursor: pointer;
 }
 
-/* The home hero on a touch device opens the corpus only when asked: the file is 275 kB. Under 900px it never does. */
-@media (pointer: coarse) and (min-width: 900px) {
-  .root[data-variant="hero"][data-load="idle"] .explore {
-    display: inline-flex;
+/* The home hero opens the corpus by itself (275 kB); the button is for a save-data connection, which waits to be asked, and a failed load. */
+.root[data-variant="hero"]:is([data-save-data][data-load="idle"], [data-load="error"]) .explore {
+  display: inline-flex;
+}
+
+/* The hero's stop/play control (WCAG 2.2.2) sits in the stage's bottom-right corner. */
+.heroPlay {
+  position: absolute;
+  z-index: 1;
+  inset-block-end: 12px;
+  inset-inline-end: 14px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid #5d8070;
+  border-radius: 6px;
+  color: #f2f7f0;
+  background-color: #12251f;
+  cursor: pointer;
+  transition-property: none;
+}
+
+.heroPlay:hover:not(:disabled) {
+  border-color: #8fb3a0;
+  background-color: #1a352c;
+}
+
+.heroPlay:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.heroPlay:focus-visible {
+  outline: 2px solid #8ae0bc;
+  outline-offset: 2px;
+}
+
+.heroPlayIcon {
+  width: 12px;
+  height: 12px;
+  fill: currentColor;
+}
+
+@media (pointer: coarse) {
+  .heroPlay {
+    width: 44px;
+    height: 44px;
   }
 }
 
@@ -391,67 +442,51 @@
 }
 
 /*
-  The home hero shows the stage and the camera controls. The finder, the readout, the layer legend and
-  the domain list are the full instrument's (/world, one link away) and would only lengthen the first
-  screen; display: none takes them out of the tab order with them.
+  The home hero is the stage, one pause/play button and a status line. The finder, the readout, the layer
+  legend and the domain list are the full instrument's (/world, one link away) and would only lengthen the
+  first screen; display: none takes them out of the tab order with them. Frameless: the home route lets the
+  stage run to the viewport's right edge (home.module.css).
 */
 .root[data-variant="hero"] :is(.finder, .info, .legend),
 .instrument[data-variant="hero"] .domains {
   display: none;
 }
 
-/*
-  From 900px the hero's controls sit on the stage's top edge, as one tray, so their wrapping (which
-  depends on the column width and on which face has loaded) never changes the height of the hero.
-  Under 900px the hero is the static image only (world-island.tsx): no controls, no status.
-*/
-.root[data-variant="hero"] {
-  position: relative;
-}
-
-.root[data-variant="hero"] .toolbar {
-  position: absolute;
-  inset-block-start: 10px;
-  inset-inline-end: 10px;
-  max-width: calc(100% - 20px);
-  justify-content: flex-end;
-  gap: 6px;
-  padding: 6px;
-  border-radius: 8px;
-}
-
-.root[data-variant="hero"] .control {
-  min-height: 34px;
-  min-width: 34px;
-  padding: 0 10px;
-  font-size: 13px;
-}
-
-@media (pointer: coarse) {
-  .root[data-variant="hero"] .control {
-    min-height: 44px;
-    min-width: 44px;
-  }
+.instrument[data-variant="hero"] {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
 }
 
 /*
-  900-959px: the stage is 379-430px wide and the tray (392px at rest) wrapped to two rows over ~30% of
-  it. Tighter padding and gaps keep it one row; the type, the labels and every hit area above 34px stay.
+  Frameless means the stage's dark ground has no hard edge against the hero's own gradient: it fades out on the
+  top, bottom and left (the right too until the home route lets it run to the viewport's edge). The caption and
+  the status line sit on the hero's ground, not on a patch of their own. The two columns never overlap, so this
+  is a feather, not a scrim under text.
 */
-@media (min-width: 900px) and (max-width: 959.98px) {
-  .root[data-variant="hero"] .toolbar {
-    gap: 4px;
-    padding: 4px;
-  }
-
-  .root[data-variant="hero"] .control {
-    padding: 0 6px;
-  }
+.instrument[data-variant="hero"],
+.root[data-variant="hero"],
+.instrument[data-variant="hero"] :is(.caption, .statusBox, .status) {
+  background-color: transparent;
 }
 
-@media (max-width: 899.98px) {
-  .root[data-variant="hero"] :is(.toolbar, .statusBox) {
-    display: none;
+.root[data-variant="hero"] .stageCrop {
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  --stage-fade-x: linear-gradient(to right, transparent, #000 12%, #000 88%, transparent);
+}
+
+/* The faded layers are the picture and the canvas, so the pause button on the stage's corner is never faded. */
+.root[data-variant="hero"] :is(.fallback, .canvas) {
+  mask-image: var(--stage-fade-x), linear-gradient(to bottom, transparent, #000 10%, #000 90%, transparent);
+  mask-composite: intersect;
+  -webkit-mask-composite: source-in;
+}
+
+@media (min-width: 1200px) {
+  .root[data-variant="hero"] .stageCrop {
+    --stage-fade-x: linear-gradient(to right, transparent, #000 14%);
   }
 }
 

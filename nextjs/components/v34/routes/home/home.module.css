@@ -72,6 +72,18 @@
   min-width: 0;
 }
 
+/* The hero section's wrapper: the stage below bleeds past the shell, and this keeps that from ever scrolling the page sideways. */
+.heroClip {
+  overflow-x: clip;
+}
+
+/* From 1200px the stage is frameless and runs on to the viewport's right edge, past the centred shell (100vw includes a scrollbar, and the clip above trims the difference). */
+@media (min-width: 1200px) {
+  .worldStack > [data-world-instrument] {
+    margin-inline-end: calc(-1 * max(var(--v34-gutter), (100vw - var(--v34-max)) / 2));
+  }
+}
+
 .worldLink {
   display: inline-flex;
   align-items: center;
