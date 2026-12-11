@@ -533,7 +533,12 @@ compile이 24 MiB를 넘는 `ocr.json`을 `JSON_TOO_LARGE`로 거부하게 둔�
 
 - 키는 공개용이다. `nextjs/public/7a0ff86c91c02b35a358cdf2761b2512.txt`가 `https://tavonel.com/7a0ff86c91c02b35a358cdf2761b2512.txt`로
   나가고 본문이 키 자체다. 비밀이 아니며 교체하려면 파일 이름과 본문을 같이 바꾼다(`lib/indexnow.test.ts`가 1개만 허용).
-- **빌드에 연결하지 않는다.** production 배포가 Ready가 된 뒤 사람이 한 번 돌린다:
+- **빌드에 연결하지 않는다.** 제출은 production 배포가 끝난 뒤 별도로 한 번 돈다.
+- **자동화(2026-12-11 추가) — `.github/workflows/indexnow.yml`.** `main`에서 CI가 성공하면(또는 수동 `workflow_dispatch`)
+  사이트가 응답할 때까지 기다린 뒤 180초를 더 기다리고 `indexnow-ping.mjs`를 돌린다. Actions에 배포 토큰이 없어
+  "새 빌드가 라이브인지"를 Vercel에 직접 물을 수 없으므로, 이른 제출은 다음 머지가 다시 보내는 재크롤 힌트로 취급한다.
+  제출 자체는 아무것도 공개하지 않는다(이미 공개된 URL 목록이고, 키 파일은 원래 공개용이다).
+- **수동 경로는 그대로 둔다.** 자동 실행이 실패했거나 배포 직후 직접 확인할 때:
   `cd nextjs && node scripts/indexnow-ping.mjs --dry-run`으로 payload를 확인하고, `node scripts/indexnow-ping.mjs`로 보낸다.
 - 스크립트는 라이브 사이트가 키 파일을 같은 본문으로 내보내는지 먼저 확인하고, 아니면 보내지 않는다(exit 1).
   `https://tavonel.com/sitemap.xml`의 tavonel.com URL 전부를 `https://api.indexnow.org/indexnow`로 POST한다. 200/202만 성공이다.
