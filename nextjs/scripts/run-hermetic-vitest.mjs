@@ -23,6 +23,7 @@ const allowedExact = new Set([
   "FORCE_COLOR",
   "PATH",
   "PATHEXT",
+  "PROGRAMFILES",
   "SYSTEMROOT",
   "TEMP",
   "TMP",

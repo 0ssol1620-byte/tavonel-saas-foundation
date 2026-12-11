@@ -244,3 +244,14 @@ describe("typed counts", () => {
     expect(typedCounts("world")).toEqual([]);
   });
 });
+
+describe("world thumb", () => {
+  it("draws a thumb of the public corpus and carries no pill, no concept art and no hand-drawn figure", () => {
+    expect(code.map((f) => f.text).join("\n")).toContain('<WorldThumb view="world"');
+    expect(code.map((f) => f.text).join("\n")).not.toMatch(/\bFigure\b|\bTag\b|kind="Illustration"|Concept image|<svg\b/);
+    const rendered = renderToStaticMarkup(createElement(WorldBody));
+    expect(rendered).toContain('data-world-thumb="world"');
+    expect(rendered).toContain("data-provenance-line");
+    expect(rendered).not.toMatch(/Illustration|Concept image/);
+  });
+});

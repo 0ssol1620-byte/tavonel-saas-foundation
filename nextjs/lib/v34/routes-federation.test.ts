@@ -22,7 +22,8 @@ const files = readdirSync(dir).map((name) => ({ name, text: strip(readFileSync(j
 const code = files.filter((f) => /\.tsx?$/.test(f.name)).map((f) => f.text).join("\n");
 const page = strip(readFileSync(join(root, "app/federation/page.tsx"), "utf8"));
 const html = renderToStaticMarkup(createElement(FederationBody));
-const visible = html.replace(/<[^>]*>/g, " ");
+// The thumb's caption and provenance line carry counts computed from the corpus; the rule is about figures typed into copy.
+const visible = html.replace(/<figure\b[^>]*data-proof-surface[\s\S]*?<\/figure>/, "").replace(/<[^>]*>/g, " ");
 
 describe("federation page", () => {
   it("is the thin V34 page: registry metadata, then the release gate, then the body", () => {
@@ -75,10 +76,12 @@ describe("federation copy", () => {
     expect(css).not.toMatch(/\.itemTitle \{[^}]*\bcolor:(?! var\(--v34-fg\))/);
   });
 
-  it("draws its art without a genre label", () => {
-    expect(code).not.toContain('kind="Illustration"');
-    expect(html).not.toContain("Illustration");
-    expect(html).not.toContain("Concept image");
+  it("draws a thumb of the public corpus, with no pill and no hand-drawn art", () => {
+    expect(code).toContain('<WorldThumb view="federation"');
+    expect(code).not.toMatch(/\bFigure\b|\bTag\b|kind="Illustration"|<svg\b/);
+    expect(html).toContain('data-world-thumb="federation"');
+    expect(html).toContain("data-provenance-line");
+    expect(html).not.toMatch(/Illustration|Concept image/);
   });
 });
 
