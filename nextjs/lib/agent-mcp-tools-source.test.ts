@@ -162,7 +162,9 @@ describe("flag on", () => {
   it("lists the four after the nine and the workflow tools; each schema is closed and read-only", async () => {
     const names = await listed();
     expect(names.slice(0, 9)).toEqual(tools.AGENT_MCP_TOOLS.map((t) => t.name));
-    expect(names.slice(-4)).toEqual(SOURCE_FOUR);
+    // The two guidance reads (get_upload_instructions, get_review_status) follow them in the same table.
+    expect(names.slice(-6, -2)).toEqual(SOURCE_FOUR);
+    expect(names.slice(-2)).toEqual(["get_upload_instructions", "get_review_status"]);
     const answered = JSON.parse((await rpc({ method: "tools/list" })).text).result.tools as { name: string; inputSchema: { additionalProperties: boolean; required: string[] }; annotations: unknown }[];
     for (const added of answered.filter((t) => SOURCE_FOUR.includes(t.name))) {
       expect(added.inputSchema.additionalProperties, added.name).toBe(false);

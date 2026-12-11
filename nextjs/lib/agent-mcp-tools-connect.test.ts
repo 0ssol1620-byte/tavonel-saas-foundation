@@ -192,6 +192,8 @@ const CONNECT_FIVE = ["get_connect_status", "list_ingest_plans", "get_ingest_pla
 const WORKFLOW_FOUR = ["get_pending_decisions", "get_knowledge_status", "request_disconnect", "cancel_compile"];
 // W-E2E-7: same flag, flag alone (lib/agent-mcp-tools-source.test.ts drives them).
 const SOURCE_FOUR = ["get_source_status", "request_reprocess_source", "request_recover_source", "request_cleanup_source"];
+// MCP audit 2026-12-11: two more reads behind the same workflow flag, listed after the four.
+const GUIDANCE_TWO = ["get_upload_instructions", "get_review_status"];
 
 // ---- the flags ---------------------------------------------------------------------------------------------------------------
 
@@ -204,7 +206,7 @@ describe("with every added flag off the surface is what it was", () => {
     expect(await listed()).toEqual(BASE_NINE);
   });
 
-  it.each([...CONNECT_FIVE, ...WORKFLOW_FOUR, ...SOURCE_FOUR])("%s answers exactly as a name that never existed (-32602 Unknown tool)", async (name) => {
+  it.each([...CONNECT_FIVE, ...WORKFLOW_FOUR, ...SOURCE_FOUR, ...GUIDANCE_TWO])("%s answers exactly as a name that never existed (-32602 Unknown tool)", async (name) => {
     setFlags({ TAVONEL_AGENT_PROPOSALS_ENABLED: "true", TAVONEL_AGENT_PROPOSALS_COHORT: WS });
     const added = await callTool(name);
     const never = await callTool("no_such_tool_at_all");
@@ -229,9 +231,9 @@ describe("with every added flag off the surface is what it was", () => {
 
   it("a workspace outside the Connect cohort has none of the connect tools, and a malformed cohort admits nobody", async () => {
     setFlags({ ...FLAGS_ALL, TAVONEL_CONNECT_COHORT: OTHER_WS });
-    expect(await listed()).toEqual([...BASE_NINE, "get_pending_decisions", "get_knowledge_status", "cancel_compile", ...SOURCE_FOUR]);
+    expect(await listed()).toEqual([...BASE_NINE, "get_pending_decisions", "get_knowledge_status", "cancel_compile", ...SOURCE_FOUR, ...GUIDANCE_TWO]);
     setFlags({ TAVONEL_CONNECT_COHORT: "*" });
-    expect(await listed()).toEqual([...BASE_NINE, "get_pending_decisions", "get_knowledge_status", "cancel_compile", ...SOURCE_FOUR]);
+    expect(await listed()).toEqual([...BASE_NINE, "get_pending_decisions", "get_knowledge_status", "cancel_compile", ...SOURCE_FOUR, ...GUIDANCE_TWO]);
     expect((await callTool("get_connect_status")).error).toBe("Unknown tool");
   });
 });
@@ -240,7 +242,7 @@ describe("with the flags on", () => {
   it("lists the nine unchanged first, then the five, then the four; every schema is closed and every tool is read-only", async () => {
     setFlags(FLAGS_ALL);
     const names = await listed();
-    expect(names).toEqual([...BASE_NINE, ...CONNECT_FIVE, ...WORKFLOW_FOUR, ...SOURCE_FOUR]);
+    expect(names).toEqual([...BASE_NINE, ...CONNECT_FIVE, ...WORKFLOW_FOUR, ...SOURCE_FOUR, ...GUIDANCE_TWO]);
     const answered = JSON.parse((await rpc({ method: "tools/list" })).text).result.tools as { name: string; inputSchema: Record<string, unknown>; annotations: Record<string, unknown> }[];
     expect(JSON.stringify(answered.slice(0, 9))).toBe(JSON.stringify(tools.agentToolList()));
     for (const added of answered.slice(9)) {
@@ -252,10 +254,10 @@ describe("with the flags on", () => {
   it("the whole table is a valid capability manifest: reads only, scope agent:read, no duplicate name", () => {
     setFlags(FLAGS_ALL);
     const all = registry.agentToolsFor(WS);
-    expect(all).toHaveLength(22);
+    expect(all).toHaveLength(24);
     expect(() => tools.assertAgentToolTable(all)).not.toThrow();
     for (const added of all.slice(9)) { expect(added.mode).toBe("read"); expect(added.scope).toBe("agent:read"); expect(added.proposalActionType).toBeUndefined(); }
-    expect(new Set(all.map((t) => t.name)).size).toBe(22);
+    expect(new Set(all.map((t) => t.name)).size).toBe(24);
     // Nothing that decides, starts a build or spends is a tool: AN05.2 and L-5.
     for (const banned of ["start_knowledge_build", "approve_plan", "approve_ingest_plan", "confirm", "activate", "revoke_grant", "disconnect_this_computer", "request_processing_approval"]) {
       expect(all.map((t) => t.name)).not.toContain(banned);
@@ -264,9 +266,9 @@ describe("with the flags on", () => {
 
   it("request_disconnect needs the Connect bridge stage and cohort; the other three need the workflow flag alone", async () => {
     setFlags({ TAVONEL_AGENT_PROPOSALS_ENABLED: "true", TAVONEL_AGENT_PROPOSALS_COHORT: WS, TAVONEL_AGENT_WORKFLOW_TOOLS_ENABLED: "true" });
-    expect(await listed()).toEqual([...BASE_NINE, "get_pending_decisions", "get_knowledge_status", "cancel_compile", ...SOURCE_FOUR]);
+    expect(await listed()).toEqual([...BASE_NINE, "get_pending_decisions", "get_knowledge_status", "cancel_compile", ...SOURCE_FOUR, ...GUIDANCE_TWO]);
     setFlags({ TAVONEL_CONNECT_BRIDGE_ENABLED: "true", TAVONEL_CONNECT_COHORT: WS });
-    expect(await listed()).toEqual([...BASE_NINE, ...WORKFLOW_FOUR, ...SOURCE_FOUR]);
+    expect(await listed()).toEqual([...BASE_NINE, ...WORKFLOW_FOUR, ...SOURCE_FOUR, ...GUIDANCE_TWO]);
   });
 
   it("a tool that was listed, called after the stage ended, is refused as an unknown id (handler re-checks)", async () => {
@@ -557,7 +559,7 @@ describe("rate limit and audit through the MCP-3H paths", () => {
   it("every added tool has its own limit, a positive whole number", () => {
     // W36-11 adds four tools of its own (get_job, request_activation, preflight_compile, request_compile) behind their
     // own flag, and the ontology pair (ask_ontology_question, list_ontology_questions); each has a limit too.
-    const names = [...CONNECT_FIVE, ...WORKFLOW_FOUR, ...SOURCE_FOUR, "get_job", "request_activation", "preflight_compile", "request_compile", "ask_ontology_question", "list_ontology_questions"];
+    const names = [...CONNECT_FIVE, ...WORKFLOW_FOUR, ...SOURCE_FOUR, ...GUIDANCE_TWO, "get_job", "request_activation", "preflight_compile", "request_compile", "ask_ontology_question", "list_ontology_questions"];
     expect(Object.keys(guard.AGENT_ADDED_TOOL_LIMITS).sort()).toEqual([...names].sort());
     for (const value of Object.values(guard.AGENT_ADDED_TOOL_LIMITS)) expect(Number.isInteger(value) && value > 0).toBe(true);
     expect(Object.isFrozen(guard.AGENT_ADDED_TOOL_LIMITS)).toBe(true);

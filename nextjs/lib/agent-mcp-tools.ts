@@ -97,7 +97,7 @@ export const UNAVAILABLE = refuse("UNAVAILABLE");
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export const JOB_ID = /^cjob-[a-f0-9]{32}$/;
-const SHA256 = /^sha256:[a-f0-9]{64}$/;
+export const SHA256 = /^sha256:[a-f0-9]{64}$/;
 const OBJECT_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/;
 const DOCUMENT_CURSOR = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
 const OFFSET_CURSOR = /^(?:0|[1-9][0-9]{0,5})$/;
@@ -266,7 +266,7 @@ function asCandidates(body: unknown): Candidate[] | null {
  * another tenant's, unreadable) is NOT_FOUND; so is a listing or an access check that fails in any way. Nothing
  * else is read here: a caller reads the active pointer only after it has decided its own id exists.
  */
-async function readableCandidates(principal: AgentPrincipal, collectionId: string): Promise<{ ok: true; candidates: Candidate[] } | Refusal> {
+export async function readableCandidates(principal: AgentPrincipal, collectionId: string): Promise<{ ok: true; candidates: Candidate[] } | Refusal> {
   const listed = await deciding(async () => {
     const config = readSupabaseAdminConfig();
     if (!config) return null;
@@ -283,8 +283,8 @@ async function readableCandidates(principal: AgentPrincipal, collectionId: strin
   return candidates.length === 0 ? NOT_FOUND : { ok: true, candidates };
 }
 
-type ActivePointer = { manifestDigest: string; revision: number } | null;
-async function activePointer(workspaceKey: string, collectionId: string): Promise<{ ok: true; active: ActivePointer } | Refusal> {
+export type ActivePointer = { manifestDigest: string; revision: number } | null;
+export async function activePointer(workspaceKey: string, collectionId: string): Promise<{ ok: true; active: ActivePointer } | Refusal> {
   const active = await getFoundationActiveWorld(workspaceKey, collectionId);
   if (active.ok) return { ok: true, active: { manifestDigest: active.world.manifestDigest, revision: active.world.revision } };
   return active.code === "ACTIVE_WORLD_NOT_FOUND" ? { ok: true, active: null } : UNAVAILABLE;
@@ -292,7 +292,7 @@ async function activePointer(workspaceKey: string, collectionId: string): Promis
 
 const CANDIDATE_STATE = "candidate — not active";
 /** I-26: a digest is shown as active only when it is the active pointer. */
-const stateOf = (digest: string, active: ActivePointer) => (active !== null && active.manifestDigest === digest ? "active" : CANDIDATE_STATE);
+export const stateOf = (digest: string, active: ActivePointer) => (active !== null && active.manifestDigest === digest ? "active" : CANDIDATE_STATE);
 
 /** The base a candidate was corrected from (a recorded correction naming it as its result), or null. */
 async function correctedFrom(workspaceKey: string, collectionId: string, digest: string): Promise<{ ok: true; from: string | null } | Refusal> {
@@ -416,24 +416,55 @@ export async function workspaceDocuments(workspaceKey: string): Promise<{ ok: tr
   return { ok: true, documents: out };
 }
 
+/** What one window of documents can be read as: one access call for the window; when it is denied, one call per id. Null when it cannot be told. */
+async function readableVerdicts(principal: AgentPrincipal, slice: readonly ListedDocument[]): Promise<Access[] | null> {
+  const whole = await access(principal, slice.map((document) => document.documentId));
+  if (whole === "unavailable") return null;
+  const verdicts = whole === "readable" ? slice.map(() => "readable" as Access)
+    : await Promise.all(slice.map((document) => access(principal, [document.documentId])));
+  return verdicts.includes("unavailable") ? null : verdicts;
+}
+
+/** Newest first by the time the current version became durable; the greater id first on a tie. Only documents that have such a time. */
+const newestFirst = (documents: readonly ListedDocument[]) => documents.filter((document) => document.addedAt !== null)
+  .sort((a, b) => Date.parse(b.addedAt!) - Date.parse(a.addedAt!) || (a.documentId < b.documentId ? 1 : a.documentId > b.documentId ? -1 : 0));
+
+/**
+ * The newest document this person can read, over the whole listing and not the page: the file that was just added, once its
+ * current version is durable. Windows are read newest first and the first readable one wins. A scan that runs out of windows
+ * before it has an answer fails the call: a `null` here means "nothing readable has a time", never "not looked at".
+ */
+async function newestReadable(principal: AgentPrincipal, documents: readonly ListedDocument[]): Promise<{ ok: true; latest: { documentId: string; addedAt: string } | null } | Refusal> {
+  const dated = newestFirst(documents);
+  const size = AGENT_PAGE.documents;
+  for (let window = 0; window * size < dated.length; window += 1) {
+    if (window === AGENT_ACL_SCAN_PAGES) return UNAVAILABLE;
+    const slice = dated.slice(window * size, (window + 1) * size);
+    const verdicts = await readableVerdicts(principal, slice);
+    if (!verdicts) return UNAVAILABLE;
+    const found = slice[verdicts.indexOf("readable")];
+    if (found) return { ok: true, latest: { documentId: found.documentId, addedAt: found.addedAt! } };
+  }
+  return { ok: true, latest: null };
+}
+
 async function listDocumentsTool({ principal }: AgentToolContext, args: unknown): Promise<AgentToolResult> {
   const input = exact(args, [], ["cursor"]);
   if (!input || (input.cursor !== undefined && !text(input.cursor, DOCUMENT_CURSOR))) return INPUT_INVALID;
   const cursor = input.cursor as string | undefined;
   const listed = await workspaceDocuments(principal.workspaceKey);
   if (!listed.ok) return listed;
+  const newest = await newestReadable(principal, listed.documents);
+  if (!newest.ok) return newest;
   const after = cursor === undefined ? listed.documents : listed.documents.filter((document) => document.documentId > cursor);
   const size = AGENT_PAGE.documents;
   const page: ListedDocument[] = [];
   let consumed = 0;
-  // ACL before paging: one call for a window; when it is denied, one call per id. Unreadable ids are neither listed nor counted.
+  // ACL before paging. Unreadable ids are neither listed nor counted.
   for (let window = 0; window < AGENT_ACL_SCAN_PAGES && consumed < after.length && page.length < size; window += 1) {
     const slice = after.slice(consumed, consumed + size);
-    const whole = await access(principal, slice.map((document) => document.documentId));
-    if (whole === "unavailable") return UNAVAILABLE;
-    const verdicts = whole === "readable" ? slice.map(() => "readable" as Access)
-      : await Promise.all(slice.map((document) => access(principal, [document.documentId])));
-    if (verdicts.includes("unavailable")) return UNAVAILABLE;
+    const verdicts = await readableVerdicts(principal, slice);
+    if (!verdicts) return UNAVAILABLE;
     for (const [index, document] of slice.entries()) {
       consumed += 1;
       if (verdicts[index] === "readable") page.push(document);
@@ -445,6 +476,7 @@ async function listDocumentsTool({ principal }: AgentToolContext, args: unknown)
     ok: true,
     output: {
       documents: page.map((document) => ({ documentId: document.documentId, state: document.state, addedAt: document.addedAt })),
+      latest: newest.latest,
       nextCursor: consumed < after.length ? last : null,
     },
   };
@@ -574,7 +606,7 @@ export const AGENT_MCP_TOOLS: readonly AgentTool[] = [
     inputSchema: object({ collectionId: collection, manifestDigest: digest, kind: { type: "string", enum: [...KINDS] },
       cursor: { type: "string", maxLength: 64 } }, ["collectionId", "manifestDigest"]) },
   { name: "list_documents", mode: "read", scope: "agent:read", annotations: READ, handler: listDocumentsTool,
-    description: "Your documents: id, state and when the current version was added.",
+    description: "Your documents: id, state and when the current version was added (null until it has been sanitized). `latest` is the newest of them by addedAt over all your readable documents, whatever the page, so it is the file just added once its state has moved past stored. The original filename is not stored on the server and is never returned: name a file by documentId and addedAt.",
     inputSchema: object({ cursor: { type: "string", maxLength: 64 } }) },
   { name: "propose_compile", mode: "propose", scope: "agent:propose", proposalActionType: "compile_plan", annotations: PROPOSE, handler: proposeCompile,
     description: "Suggest compiling these documents. Nothing starts until a person confirms it in a signed-in TAVONEL session.",
