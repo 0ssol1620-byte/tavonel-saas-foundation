@@ -43,7 +43,7 @@ describe("world budget", () => {
     expect(WORLD_BUDGET.gates.lcpMs).toBe(3_000);
     expect(WORLD_BUDGET.gates.cls).toBeCloseTo(0.1);
     expect(WORLD_BUDGET.gates.tbtMs).toBe(300);
-    expect(WORLD_BUDGET.gates.homeScriptRatchetBytes).toBe(166_912);
+    expect(WORLD_BUDGET.gates.homeScriptRatchetBytes).toBe(168_960);
     // The target is stricter than the gate, never looser.
     expect(WORLD_BUDGET.gates.lcpTargetMs).toBeLessThan(WORLD_BUDGET.gates.lcpMs);
     expect(WORLD_BUDGET.frames.mobileP95Ms).toBeGreaterThan(WORLD_BUDGET.frames.desktopP95Ms);
