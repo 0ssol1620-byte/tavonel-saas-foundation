@@ -1,3 +1,4 @@
+import { PersonaEvidenceBand } from "@/components/v34/bands/evidence-band";
 import RouteJsonLd from "@/components/v34/shell/route-json-ld";
 import V34Page from "@/components/v34/shell/v34-page";
 import { Bridge } from "@/components/v34/ui/bridge";
@@ -36,6 +37,8 @@ export function PersonalBody() {
         }
         art={<Figure art={<PersonalArt />} caption={HERO.caption} />}
       />
+
+      <PersonaEvidenceBand route={route.path} />
 
       <Section surface="paper" eyebrow={HOLDS.eyebrow} title={HOLDS.title} lead={HOLDS.lead}>
         <ul className={s.holds}>

@@ -1,3 +1,4 @@
+import { PersonaEvidenceBand } from "@/components/v34/bands/evidence-band";
 import RouteJsonLd from "@/components/v34/shell/route-json-ld";
 import V34Page from "@/components/v34/shell/v34-page";
 import { ButtonLink } from "@/components/v34/ui/button-link";
@@ -44,6 +45,8 @@ export function TradingBody() {
           </>
         }
       />
+
+      <PersonaEvidenceBand route={record.path} />
 
       <Section surface="paper" title={ART.title} lead={ART.lead}>
         <ol className={s.timeline} aria-label="The dates of a research replay">

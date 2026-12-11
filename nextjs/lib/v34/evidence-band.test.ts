@@ -5,13 +5,20 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { EvidenceBand } from "@/components/v34/bands/evidence-band";
+import { PersonaEvidenceBand, personaBandView } from "@/components/v34/bands/evidence-band";
+import { MarketsBody } from "@/components/v34/routes/markets/markets";
+import { PersonalBody } from "@/components/v34/routes/personal/personal";
+import { RealestateBody } from "@/components/v34/routes/realestate/realestate";
 import { ResearchBody } from "@/components/v34/routes/research/research";
+import { TradingBody } from "@/components/v34/routes/trading/trading";
+import { CreatorsBody } from "@/components/v34/routes/creators/creators";
+import { PERSONA_ROUTES, PERSONA_SAMPLES, personaSample, type PersonaSample } from "./persona-samples";
 import { sampleEvidencePage } from "@/lib/evidence-regions";
 import { exploreSampleWorld } from "@/lib/explore-sample";
 import { sourcePageRaster, sourceRegionRaster } from "@/lib/source-page-rasters";
 import { isSha256Hex, scanRender, renderViolations } from "./route-provenance";
 import { LICENSE_ALLOWLIST, licenseProblems, SOURCE_LICENSES } from "./source-licenses";
-import { scan } from "../../scripts/check-proof-surface.mjs";
+import { scan, withoutProofSurfaces } from "../../scripts/check-proof-surface.mjs";
 
 /*
   PR-5: the evidence band, the first route migrated onto ProofSurface (/research).
@@ -65,8 +72,12 @@ describe("the band is a source-evidence proof surface", () => {
     expect(scanned.visuals.map((v) => v.tag)).toEqual(["img"]);
     expect(scanned.visuals.every((v) => v.governed && v.digest === digest)).toBe(true);
     expect(renderViolations(scanned)).toEqual([]);
-    const source = stripComments(readFileSync(join(root, "components/v34/bands/evidence-band.tsx"), "utf8"));
+    const whole = stripComments(readFileSync(join(root, "components/v34/bands/evidence-band.tsx"), "utf8"));
+    const [source, personaSource] = whole.split("export function PersonaEvidenceBand");
     expect(source).not.toMatch(/<svg\b|<img\b|<video\b|<canvas\b|next\/image/);
+    // PR-6: the persona band below it draws crops, and only inside its ProofSurface; it never draws an svg, video or canvas.
+    expect(personaSource).toMatch(/<img\b/);
+    expect(withoutProofSurfaces(personaSource!)).not.toMatch(/<svg\b|<img\b|<video\b|<canvas\b|next\/image/);
     // The route checker reads components/v34/routes/** only; the band lives in bands/ and the migrated route has nothing left to count.
     expect(Object.keys(scan()).filter((file) => file.startsWith("components/v34/bands/"))).toEqual([]);
   });
@@ -164,5 +175,154 @@ describe("/research after the migration", () => {
     const visuals = scanRender(body).visuals;
     expect(visuals.length).toBeGreaterThan(0);
     expect(visuals.filter((v) => !v.governed)).toEqual([]);
+  });
+});
+
+/*
+  PR-6: the persona band, the three invented sample documents on the routes that carry them. /markets and
+  /personal are live; /trading, /realestate and /creators are held and take the same band.
+*/
+const BODY = { "/markets": MarketsBody, "/trading": TradingBody, "/realestate": RealestateBody, "/personal": PersonalBody, "/creators": CreatorsBody } as const;
+const routeHtml = (route: keyof typeof BODY) => renderToStaticMarkup(createElement(BODY[route]));
+/** The band alone: from its wrapper to the end of its frame. */
+const bandOf = (html: string) => {
+  const from = html.indexOf("data-persona-band=");
+  return html.slice(from, html.indexOf("</figure>", from));
+};
+const personaRoutes = Object.entries(PERSONA_ROUTES).flatMap(([persona, routes]) => routes.map((route) => ({ persona, route })));
+
+describe("PR-6: every route of every persona carries its band", () => {
+  it("covers exactly the five routes the persona table names, and no route twice", () => {
+    expect(personaRoutes.map((r) => r.route).sort()).toEqual(Object.keys(BODY).sort());
+  });
+
+  for (const { persona, route } of personaRoutes) {
+    const sample = personaSample(persona as PersonaSample["persona"]);
+    const html = routeHtml(route as keyof typeof BODY);
+
+    it(`${route} renders one ${persona} band: a synthetic-sample ProofSurface with the document's pinned digest`, () => {
+      expect(html.match(/data-persona-band=/g)).toHaveLength(1);
+      expect(html).toContain(`data-persona-band="${persona}"`);
+      const band = bandOf(html);
+      expect(band).toContain('data-asset-class="synthetic-sample"');
+      expect(band).toContain('data-origin="public-source"');
+      expect(band).toContain('data-verified="false"');
+      expect(band).toContain(`data-provenance-digest="${bare(sample.document.sha256)}"`);
+      expect(band).toContain(`public source · ${sample.document.documentId} · hash ${bare(sample.document.sha256).slice(0, 8)}`);
+      expect(renderViolations(scanRender(html))).toEqual([]);
+    });
+
+    it(`${route} labels what it is inside the frame, and links nothing into /explore`, () => {
+      const band = bandOf(html);
+      expect(band).toContain("PUBLIC SAMPLE · SYNTHETIC DATA");
+      expect(band).toContain(">Sample document<");
+      expect(band).toContain(">Invented for this demo<");
+      expect(band).toContain(escape(sample.document.title));
+      // RegionHighlight's "Open this region in Explore" would open the Apple World's region, not this one's.
+      expect(band).not.toMatch(/\/explore|Open this region in Explore/);
+    });
+
+    it(`${route} shows every highlight, with the source's own words and the box as measured`, () => {
+      expect(sample.highlights.length).toBeGreaterThanOrEqual(3);
+      for (const h of sample.highlights) {
+        expect(html, h.key).toContain(`data-persona-entry="${h.key}"`);
+        expect(html, h.key).toContain(`>${escape(h.question)}</h3>`);
+        expect(html, h.key).toContain(`${escape(h.excerpt)}</blockquote>`);
+        expect(html, h.key).toContain(`region ${h.bbox1000.join(", ")} · per mille of the page`);
+        expect(html, h.key).toContain(`src="${h.crop.file}" width="${h.crop.width}" height="${h.crop.height}"`);
+      }
+    });
+
+    it(`${route} draws every image inside the frame, lazy, sized, with a figure-free alt`, () => {
+      const imgs = [...html.matchAll(/<img\b[^>]*>/g)].map((m) => m[0]);
+      expect(imgs).toHaveLength(sample.highlights.length);
+      for (const img of imgs) {
+        expect(img).toContain('loading="lazy"');
+        expect(img).toContain('decoding="async"');
+        expect(img).toMatch(/width="\d+" height="\d+"/);
+        const alt = /alt="([^"]*)"/.exec(img)?.[1] ?? "";
+        expect(alt.length).toBeGreaterThan(20);
+        // the figures stay in the text beside the image, where a reader can see what they count
+        expect(alt.replace(/\bpage \d+\b/, "")).not.toMatch(/\d/);
+      }
+      const scanned = scanRender(html);
+      expect(scanned.visuals.filter((v) => v.tag === "img").every((v) => v.governed && v.digest === bare(sample.document.sha256))).toBe(true);
+    });
+
+    it(`${route}: every digit run the band prints is in the document's own region text`, () => {
+      const band = bandOf(html);
+      const visible = band.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+      const regionText = sample.input.regions.map((r) => r.text).join(" ") + " " + sample.document.title;
+      // locators and page numbers are measured coordinates, not claims; blank them, then every other number must be in the region text
+      const claims = visible.replace(/page \d+ · region [\d, ]+ · per mille of the page/g, " ").replace(/hash [0-9a-f]{8}/g, " ").replace(/\b(?:Read )?page \d+\b/g, " ");
+      const numbers = claims.match(/\d[\d,.]*\d|\d/g) ?? [];
+      expect(numbers.length).toBeGreaterThan(0);
+      for (const n of numbers) expect(regionText, `${route} prints ${n}`).toContain(n);
+    });
+
+    it(`${route}'s band comes before the first section of the route's own copy`, () => {
+      expect(html.indexOf("data-persona-band=")).toBeGreaterThan(html.indexOf("<h1"));
+    });
+  }
+
+  it("the two live routes put the band right after the hero", () => {
+    for (const route of ["/markets", "/personal"] as const) {
+      const html = routeHtml(route);
+      const afterHero = html.slice(html.indexOf("</section>") + "</section>".length);
+      expect(afterHero.indexOf('<section'), route).toBeGreaterThanOrEqual(0);
+      expect(afterHero.slice(afterHero.indexOf("<section"), afterHero.indexOf("<section") + 900), route).toContain("Sample document");
+    }
+  });
+});
+
+describe("PR-6: the band fails closed", () => {
+  const sample = personaSample("finance");
+  // A mutable view of a sample, for the cases below: the real data is frozen `as const`.
+  type Tamper = { highlights: { regionId: string; excerpt: string; page: number; bbox1000: number[]; crop: { file: string } }[] };
+  const tampered = (change: (s: Tamper) => void): PersonaSample => {
+    const copy = structuredClone(sample) as unknown as Tamper;
+    change(copy);
+    return copy as unknown as PersonaSample;
+  };
+
+  it("throws for a route with no sample, instead of rendering nothing", () => {
+    expect(() => renderToStaticMarkup(createElement(PersonaEvidenceBand, { route: "/research" }))).toThrow("persona_band_route_has_no_sample");
+    expect(() => renderToStaticMarkup(createElement(PersonaEvidenceBand, { route: "/nowhere" }))).toThrow("persona_band_route_has_no_sample");
+  });
+
+  it("throws when the sample has no highlight", () => {
+    expect(() => personaBandView(tampered((s) => { s.highlights = []; }))).toThrow("persona_band_no_highlight");
+  });
+
+  it("throws when a highlight names a region the compiler did not read", () => {
+    expect(() => personaBandView(tampered((s) => { s.highlights[0]!.regionId = "northvale-q3-2026-10q-excerpt-p9-r9"; }))).toThrow("persona_band_highlight_region_missing");
+  });
+
+  it("throws when a highlight's words, page or box differ from the region's", () => {
+    for (const change of [
+      (s: Tamper) => { s.highlights[0]!.excerpt += " edited"; },
+      (s: Tamper) => { s.highlights[0]!.page = 2; },
+      (s: Tamper) => { s.highlights[0]!.bbox1000 = [10, 10, 20, 20]; },
+    ]) {
+      expect(() => personaBandView(tampered(change))).toThrow("persona_band_highlight_differs_from_its_region");
+    }
+  });
+
+  it("throws when the crop is missing", () => {
+    expect(() => personaBandView(tampered((s) => { s.highlights[0]!.crop.file = ""; }))).toThrow("persona_band_highlight_crop_missing");
+  });
+
+  it("throws when the document has no raster licence row, or its row is not a synthetic fixture", () => {
+    expect(() => personaBandView(sample, [])).toThrow("persona_band_no_raster_licence");
+    const row = SOURCE_LICENSES.find((r) => r.id === sample.document.documentId)!;
+    expect(row.kind).toBe("synthetic-fixture");
+    expect(row.assetClass).toBe("synthetic-sample");
+    for (const bad of [{ kind: "public-source" as const }, { assetClass: "source-evidence" as const }, { license: "unreviewed" }]) {
+      expect(() => personaBandView(sample, [{ ...row, ...bad }]), JSON.stringify(bad)).toThrow("persona_band_licence_is_not_a_synthetic_fixture");
+    }
+  });
+
+  it("holds all three real samples to the same checks", () => {
+    for (const s of PERSONA_SAMPLES) expect(personaBandView(s).entries).toHaveLength(s.highlights.length);
   });
 });
