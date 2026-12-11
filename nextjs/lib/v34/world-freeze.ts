@@ -24,13 +24,18 @@ export type WorldForceState = {
   readonly freeze: boolean;
   /** Present only when the query named one; `0` is a seed like any other. */
   readonly seed: number | null;
+  /** Play the hero cinematic even if this tab already has (the session key would otherwise show the settled frame). */
+  readonly cinematic: boolean;
+  /** Seconds into the cinematic to draw one still frame of, with no time in it (`at=3.0`); implies `freeze` and `cinematic`. */
+  readonly at: number | null;
   /** The tokens that took effect, comma separated, for the `data-forced` attribute. */
   readonly label: string;
 };
 
-export const NO_FORCE: WorldForceState = Object.freeze({ noWebgl: false, no2d: false, freeze: false, seed: null, label: "" });
+export const NO_FORCE: WorldForceState = Object.freeze({ noWebgl: false, no2d: false, freeze: false, seed: null, cinematic: false, at: null, label: "" });
 
 const SEED = /^(?:seed=)?(-?\d{1,9})$/;
+const AT = /^at=(\d{1,2}(?:\.\d{1,3})?)$/;
 
 export function parseWorldForce(raw: string | null | undefined): WorldForceState {
   const tokens = (raw ?? "")
@@ -40,7 +45,11 @@ export function parseWorldForce(raw: string | null | undefined): WorldForceState
   if (tokens.length === 0) return NO_FORCE;
   const noWebgl = tokens.includes("no-webgl");
   const no2d = tokens.includes("no-2d");
-  const freeze = tokens.includes("freeze");
+  const at = tokens.map((token) => AT.exec(token)).find(Boolean);
+  const atSeconds = at ? Number(at[1]) : null;
+  const cinematic = tokens.includes("cinematic") || atSeconds !== null;
+  // A frame "at" a time is a frozen frame: no drift, no cycle, no hover, one draw.
+  const freeze = tokens.includes("freeze") || atSeconds !== null;
   let seed: number | null = null;
   for (const token of tokens) {
     const match = SEED.exec(token);
@@ -50,10 +59,10 @@ export function parseWorldForce(raw: string | null | undefined): WorldForceState
       break;
     }
   }
-  const label = [noWebgl ? "no-webgl" : "", no2d ? "no-2d" : "", freeze ? "freeze" : "", seed === null ? "" : `seed=${seed}`]
+  const label = [noWebgl ? "no-webgl" : "", no2d ? "no-2d" : "", freeze ? "freeze" : "", seed === null ? "" : `seed=${seed}`, cinematic ? "cinematic" : "", atSeconds === null ? "" : `at=${atSeconds}`]
     .filter(Boolean)
     .join(",");
-  return Object.freeze({ noWebgl, no2d, freeze, seed, label });
+  return Object.freeze({ noWebgl, no2d, freeze, seed, cinematic, at: atSeconds, label });
 }
 
 /** mulberry32: four lines, no dependency, and the same sequence on every engine. */

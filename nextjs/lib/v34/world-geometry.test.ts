@@ -9,10 +9,14 @@ import {
   buildMesh,
   buildStories,
   cameraMatrix,
+  CINEMATIC,
+  cinematicCamera,
+  COMPANIES,
   DEFAULT_CAMERA,
   depthLight,
   depthScale,
   edgeFlows,
+  effectiveDistance,
   EDGE_FLOATS,
   NODE_FLOATS,
   projectPoint,
@@ -33,6 +37,7 @@ import {
   recordSource,
   relatedIds,
   renderStaticSvg,
+  stageAt,
   WORLD_KINDS,
 } from "./world-geometry";
 import type { WorldCorpus, WorldMode } from "./world-geometry";
@@ -535,5 +540,82 @@ describe("static SVG transfer encoding", () => {
       if (encoding === "gzip") expect(header.toLowerCase()).toContain("gzip");
       if (!/gzip/i.test(header)) expect(encoding).toBeNull();
     }
+  });
+});
+
+describe("the hero cinematic", () => {
+  const shown = (t: number, phone = false, limit = 19) => stageAt(t, phone, limit).worlds.filter((w) => w.a > 0).length;
+
+  it("holds the camera at 9 for Act I and draws back to 19, 32 and 72, stopping at each boundary", () => {
+    expect(effectiveDistance(0)).toBe(9);
+    expect(effectiveDistance(2.4)).toBe(9);
+    expect(effectiveDistance(4)).toBeCloseTo(19, 10);
+    expect(effectiveDistance(5.7)).toBeCloseTo(32, 10);
+    expect(effectiveDistance(8.5)).toBeCloseTo(72, 10);
+    expect(effectiveDistance(9.2)).toBeCloseTo(72, 10);
+    // Eased in log space, so it never goes backwards and is flat at both ends of a leg.
+    let last = 0;
+    for (let t = 0; t <= 9.2; t += 0.05) {
+      expect(effectiveDistance(t)).toBeGreaterThanOrEqual(last);
+      last = effectiveDistance(t);
+    }
+    expect(effectiveDistance(4.001) - 19).toBeLessThan(0.01);
+  });
+
+  it("scales the scene instead of moving the camera: 1, 0.474, 0.281, 0.125", () => {
+    expect(stageAt(0, false, 19).scale).toBe(1);
+    expect(stageAt(4, false, 19).scale).toBeCloseTo(0.474, 3);
+    expect(stageAt(5.7, false, 19).scale).toBeCloseTo(0.281, 3);
+    expect(stageAt(9.2, false, 19).scale).toBeCloseTo(0.125, 3);
+  });
+
+  it("gives a phone the same curve at half the zoom (72 -> 36) and no outer companies", () => {
+    expect(effectiveDistance(9.2, true)).toBeCloseTo(36, 10);
+    expect(stageAt(9.2, true, CINEMATIC.phoneWorlds).scale).toBeCloseTo(0.25, 10);
+    expect(shown(9.2, true, CINEMATIC.phoneWorlds)).toBe(7);
+  });
+
+  it("shows 1, 3, 7 and 19 worlds at the four stages, and never more than the ladder allows", () => {
+    expect([shown(1.5), shown(3.2), shown(5), shown(9.2)]).toEqual([1, 3, 7, 19]);
+    expect(shown(9.2, false, 13)).toBe(13);
+    expect(shown(9.2, false, 1)).toBe(1);
+  });
+
+  it("fades a world in over 450 ms and never moves it", () => {
+    const at = (t: number) => ({ ...stageAt(t, false, 19).worlds[1]! });
+    expect(at(2.4).a).toBe(0);
+    expect(at(2.45 + 0.225).a).toBeCloseTo(0.65 / 2, 2);
+    expect(at(2.45 + 0.45).a).toBeCloseTo(0.65, 10);
+    const [a, b] = [at(2.5), at(9)];
+    expect([a.x, a.y, a.z]).toEqual([b.x, b.y, b.z]);
+  });
+
+  it("places 6 copies on a ring of 8.8 and 4 companies of 3 at scale 0.48, and keeps the real world at the origin", () => {
+    const worlds = stageAt(9.2, false, 19).worlds;
+    expect(worlds).toHaveLength(CINEMATIC.worlds);
+    expect(worlds[0]).toMatchObject({ x: 0, y: 0, z: 0, s: 1, a: 1, lod: 0 });
+    for (const w of worlds.slice(1, 7)) expect(Math.hypot(w.x, w.y)).toBeCloseTo(8.8, 10);
+    expect(worlds.slice(1, 7).every((w) => w.lod === 1 && w.s === 1)).toBe(true);
+    COMPANIES.forEach(([cx, cy], c) => {
+      for (const w of worlds.slice(7 + 3 * c, 10 + 3 * c)) {
+        expect(Math.hypot(w.x - cx, w.y - cy)).toBeCloseTo(4.2, 10);
+        expect([w.s, w.lod]).toEqual([0.48, 2]);
+      }
+    });
+  });
+
+  it("condenses the layer axis in Act I and draws the links only from 5.7 s", () => {
+    expect(stageAt(0, false, 19).build).toBe(0);
+    expect(stageAt(1.5, false, 19).build).toBe(1);
+    expect(stageAt(5.69, false, 19).links).toBe(false);
+    expect(stageAt(5.7, false, 19).links).toBe(true);
+  });
+
+  it("turns its own camera by at most 0.08 rad of yaw and 0.04 of pitch in all, and never leaves distance 9", () => {
+    const [first, last] = [cinematicCamera(0), cinematicCamera(CINEMATIC.seconds)];
+    expect(first).toEqual({ yaw: -0.3, pitch: 0.12, distance: 9 });
+    expect(last.yaw - first.yaw).toBeCloseTo(0.08, 10);
+    expect(last.pitch - first.pitch).toBeCloseTo(0.04, 10);
+    for (let t = 0; t <= 9.2; t += 0.1) expect(cinematicCamera(t).distance).toBe(9);
   });
 });

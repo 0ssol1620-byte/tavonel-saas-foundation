@@ -55,3 +55,19 @@ describe("frozen camera", () => {
     expect(Math.abs(seven.distance - DEFAULT_CAMERA.distance)).toBeLessThanOrEqual(0.41);
   });
 });
+
+describe("cinematic tokens", () => {
+  it("reads `cinematic` as a replay and leaves the rest of the state alone", () => {
+    expect(parseWorldForce("cinematic")).toMatchObject({ cinematic: true, freeze: false, at: null, label: "cinematic" });
+  });
+
+  it("reads `at=<seconds>` as one frozen frame of the cinematic", () => {
+    expect(parseWorldForce("cinematic,at=3.0")).toMatchObject({ cinematic: true, freeze: true, at: 3, label: "freeze,cinematic,at=3" });
+    expect(parseWorldForce("at=0")).toMatchObject({ cinematic: true, freeze: true, at: 0 });
+    expect(parseWorldForce("at=9.2")).toMatchObject({ at: 9.2 });
+  });
+
+  it("does not mistake a malformed time for one", () => {
+    expect(parseWorldForce("at=abc,at=-1,at=")).toEqual(NO_FORCE);
+  });
+});
