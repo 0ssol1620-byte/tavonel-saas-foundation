@@ -1,5 +1,4 @@
-import { depthLight, depthScale, glowAlpha, GLYPH, glyphSize, glyphUnit, GLOW_SPREAD } from "@/lib/v34/world-sprite";
-import { buildMesh, cameraMatrix, KIND_COLORS, projectPoint, stageUnit, VERTEX_FLOATS, WORLD_GROUND, WORLD_KINDS } from "@/lib/v34/world-geometry";
+import { buildMesh, cameraMatrix, depthLight, depthScale, glowAlpha, glyphDetail, glyphSize, glyphUnit, GLOW_SPREAD, KIND_COLORS, projectPoint, stageUnit, VERTEX_FLOATS, WORLD_GROUND, WORLD_KINDS } from "@/lib/v34/world-geometry";
 import type { Camera, WorldKind, WorldLayout, WorldMesh } from "@/lib/v34/world-geometry";
 import type { WorldRenderer } from "./renderer-types";
 
@@ -35,7 +34,7 @@ function glowSprite(hex: string): HTMLCanvasElement {
   return c;
 }
 
-/** The source page at 8 nominal px, drawn at GLYPH_SCALE times its size: a rounded page, a folded corner, two text lines. */
+/** The source page at 8 nominal px, drawn at GLYPH_SCALE times its size: a rounded page, a folded corner, three text lines. */
 function pageSprite(hex: string): HTMLCanvasElement {
   const { w, h } = glyphSize(8);
   const [c, g] = sprite(Math.ceil(w * GLYPH_SCALE), Math.ceil(h * GLYPH_SCALE));
@@ -44,15 +43,15 @@ function pageSprite(hex: string): HTMLCanvasElement {
   g.beginPath();
   g.roundRect(0, 0, w, h, 1.2);
   g.fill();
-  const f = h * GLYPH.fold;
+  const d = glyphDetail(w / 2, h / 2, w, h);
   g.globalCompositeOperation = "destination-out";
-  g.fill(new Path2D(`M${w - f},0h${f}v${f}z`));
+  g.fill(new Path2D(d.cut));
   g.globalAlpha = 0.6;
   g.lineWidth = 0.7;
-  g.stroke(new Path2D(GLYPH.lines.map((t) => `M${GLYPH.inset},${t * h}H${w - GLYPH.inset}`).join("")));
+  g.stroke(new Path2D(d.lines));
   g.globalCompositeOperation = "source-over";
   g.globalAlpha = 0.5;
-  g.fill(new Path2D(`M${w - f},0v${f}h${f}z`));
+  g.fill(new Path2D(d.flap));
   return c;
 }
 

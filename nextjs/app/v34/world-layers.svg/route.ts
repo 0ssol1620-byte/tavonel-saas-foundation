@@ -1,6 +1,6 @@
 import { gzipSync } from "node:zlib";
 import { publicCorpusIdsSha256, readPublicCorpus } from "@/lib/v34/public-corpus";
-import { renderStaticSvg } from "@/lib/v34/world-static-svg";
+import { renderStaticSvg } from "@/lib/v34/world-geometry";
 
 /*
   The static overview of the public reference corpus: the pre-hydration image of the home hero and
