@@ -180,6 +180,10 @@ test("SYNTHETIC: real durable worker forwards its stored job principal and exact
       return { ok: false, code: "TEST_STOP", status: 422, payload: {} }; } },
     "./compile-job-store": { isRestingCompileState: () => false, advanceCompileJob: async () => ({ ok: true, value: { changed: true } }),
       claimCompileJobLease: async () => ({ ok: true, value: { claimed: true } }) },
+    // The worker's retry classification: the staged run below returns TEST_STOP, which is not transient, so no
+    // deferral is taken here -- but the import must resolve, with the real boundary, for the module to load.
+    "./compile-job-retry": { COMPILE_CORE_RETRY_REASON: "COMPILE_CORE_RETRY", MAX_COMPILE_JOB_RETRIES: 3,
+      isTransientCoreCompileFailure: code => code === "CORE_V2_TIMEOUT" || code === "CORE_V2_UNAVAILABLE" || code === "PUT_FAILED" || /^CORE_V2_HTTP_5\d\d$/.test(code) },
     "./immutable-keys": { groupImmutableDocuments: () => [SOURCE], selectCurrentDocumentVersions: docs => ({ documents: docs, ambiguousDocumentIds: [] }) },
     "./r2-objects": { listImmutableWorkspaceObjects: async () => ({ ok: true, objects: [] }) },
     "./r2-synthetic-canary": { readR2SignerEnv: () => ({}) },
