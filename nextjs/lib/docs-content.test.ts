@@ -775,4 +775,54 @@ describe("/docs/mcp is true about the package and the three connectors", () => {
     const notes = JSON.stringify(findDocsSection("mcp")!.blocks);
     expect(notes).toContain("There is no write tool and there is no activation tool.");
   });
+
+  /*
+    O-5 (directory submission, 2026-12-12). The connection guide has one heading per client so a listing can deep-link it. The anchor
+    is the documentation's own slugify of the heading, so these ids are what the rendered page carries.
+  */
+  it("gives each client its own heading, with the anchors a listing can link to", async () => {
+    const { tocEntries } = await import("../components/docs/page-toc");
+    vi.stubEnv("TAVONEL_REMOTE_MCP_ENABLED", "true");
+    vi.resetModules();
+    const { findDocsSection: find } = await import("./docs-content");
+    const ids = tocEntries(find("mcp")!.blocks.flatMap((block) => (block.kind === "heading" ? [block.text] : []))).map((entry) => entry.id);
+    for (const id of [
+      "connecting-claude-chatgpt-or-a-web-agent", "before-you-connect", "connect-claude", "connect-chatgpt",
+      "what-the-consent-page-shows", "what-you-should-see-after-connecting", "claude-code-and-cursor", "the-oauth-flow", "when-a-connection-fails",
+    ]) expect(ids, id).toContain(id);
+    expect(new Set(ids).size, "every anchor is unique").toBe(ids.length);
+  });
+
+  it("quotes the consent page as the page itself words it", async () => {
+    const page = readFileSync(resolve(import.meta.dirname, "../app/oauth/authorize/page.tsx"), "utf8").replace(/\s+/g, " ");
+    const blocks = JSON.parse(await sectionText("mcp")) as Array<{ kind: string; text?: string }>;
+    const prose = blocks.filter((block) => block.kind === "prose").map((block) => block.text).join("\n");
+    for (const shown of [
+      "Connect an AI client.", "asks to read this workspace through the read-only MCP endpoint",
+      "It can list sources and active Worlds, search, ask and read evidence. It cannot upload, compile, activate, roll back or change billing.",
+      "The client chose its own name. Check the address above before you allow it.",
+      "Allow read-only access", "Deny", "Choose Worlds", "No active World yet.", "Connect anyway",
+      "Sign in to connect an AI client.", "Sign in in a new tab", "I have signed in", "Nothing was granted.",
+    ]) expect(page, `the page says: ${shown}`).toContain(shown);
+    for (const quoted of [
+      "Connect an AI client", "asks to read this workspace through the read-only MCP endpoint", "Name not verified", "Allow read-only access",
+      "Choose Worlds", "No active World yet.", "Connect anyway", "Sign in to connect an AI client.", "Nothing was granted",
+    ]) expect(prose, `the guide quotes: ${quoted}`).toContain(quoted);
+  });
+
+  it("lists the tools by name from the code, prints no count of them, and never says a client was connected or verified", async () => {
+    const remote = await import("./remote-mcp");
+    const blocks = JSON.parse(await sectionText("mcp")) as Array<{ kind: string; text?: string; items?: string[] }>;
+    const see = blocks.find((block) => block.kind === "prose" && block.text?.startsWith("The client lists the tools the token's scopes reach."))!.text!;
+    const served = [
+      ...Object.keys(remote.REMOTE_MCP_TOOL_SCOPES), ...Object.keys(remote.REMOTE_MCP_CANONICAL_TOOL_SCOPES),
+      ...Object.keys(remote.REMOTE_MCP_STAGE2_TOOL_SCOPES), ...Object.keys(remote.REMOTE_MCP_STAGE3_TOOL_SCOPES),
+    ];
+    for (const name of served) expect(see, name).toContain(name);
+    expect(see).toContain("depends on which groups the operator has switched on and on the scopes the token holds");
+    expect(see).not.toMatch(/\b\d+\b/);
+    const guide = JSON.stringify(blocks);
+    expect(guide).toContain("Neither Claude nor ChatGPT has been connected to it yet");
+    expect(guide).not.toMatch(/(has|have|was|were) (been )?(tested|verified|confirmed) (with|in|against)|verified (in|with) (Claude|ChatGPT)|works (in|with) (Claude|ChatGPT)/i);
+  });
 });
