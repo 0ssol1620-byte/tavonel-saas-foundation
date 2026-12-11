@@ -256,59 +256,58 @@ export function cameraMatrix(camera: Camera, aspect: number): Float32Array {
 
 /* ---- the hero cinematic: one corpus, three acts, then a scale model ---- */
 
-/** Seconds of the timeline (desktop; a phone plays the same one in 6.4 s, see `CINEMATIC`) and the worlds on it. */
-export const CINEMATIC = { seconds: 9.2, phoneSeconds: 6.4, worlds: 19, phoneWorlds: 7, actTwo: 2.4, actThree: 5.7 } as const;
+/** Seconds of the timeline on a desktop; a phone plays the same one in 6.4 s (the island stretches its clock). */
+export const CINEMATIC_SECONDS = 9.2;
 /** The four outer companies, in world units on the camera-facing plane. The renderer draws its faint links from the same list. */
 export const COMPANIES = [[-27, -7], [26, 7], [-13, 14], [14, -14]] as const;
+/** Each leg of the pull-back: from, to (seconds), and the distance the camera would stand at either end. */
+const LEGS = [[2.4, 4, 9, 19], [4, 5.7, 19, 32], [5.7, 8.5, 32, 72]] as const;
 
-const smooth = (x: number) => ((x = Math.max(0, Math.min(1, x))), x * x * (3 - 2 * x));
-const zoom = (t: number, a: number, b: number, d0: number, d1: number) => d0 * Math.pow(d1 / d0, smooth((t - a) / (b - a)));
+const smooth = (x: number) => smoothstep(0, 1, x);
 
-/** Where the camera would have to stand to see the scene at this time: each leg log-eased, so it stops at each boundary. */
+/** Where the camera would have to stand to see the scene at this time: each leg log-eased, so it stops at both ends. */
 export function effectiveDistance(t: number, phone = false): number {
-  const d = t < 4 ? zoom(t, 2.4, 4, 9, 19) : t < 5.7 ? zoom(t, 4, 5.7, 19, 32) : zoom(t, 5.7, 8.5, 32, 72);
+  let d = 9;
+  for (const [a, b, d0, d1] of LEGS) if (t >= a) d = d0 * Math.pow(d1 / d0, smooth((t - a) / (b - a)));
   // A phone has four times the room, not eight: the same curve in log space, two thirds of the way (72 -> 36).
   return phone ? 9 * Math.pow(d / 9, 2 / 3) : d;
 }
 
 /** The cinematic's own camera: a fixed distance and a turn of at most 0.08 rad of yaw and 0.04 of pitch over the whole run. No roll. */
 export const cinematicCamera = (t: number): Camera => {
-  const p = smooth(t / CINEMATIC.seconds);
+  const p = smooth(t / CINEMATIC_SECONDS);
   return { yaw: -0.3 + 0.08 * p, pitch: 0.12 + 0.04 * p, distance: 9 };
 };
 
-type Place = { x: number; y: number; z: number; s: number; tau: number; al: number; lod: 0 | 1 | 2 };
-let places: Place[] | null = null;
 const STAGE: Stage = { scale: 1, build: 1, worlds: [], links: false };
 
 /**
- * The scene at time `t` (desktop seconds; the phone's clock is stretched by the caller). Fixed positions, structure not
+ * The scene at time `t` (desktop seconds; the phone's clock is stretched by the caller). Fixed places, structure not
  * chance: the real world, a ring of six copies, then four outer companies of three. A world only fades in (450 ms);
  * it is never moved or popped. `limit` is the quality ladder's cap on how many are drawn. The result is one shared object.
  */
 export function stageAt(t: number, phone: boolean, limit: number): Stage {
-  if (!places) {
-    const all: Place[] = [{ x: 0, y: 0, z: 0, s: 1, tau: 0, al: 1, lod: 0 }];
-    for (let i = 0; i < 6; i++) {
-      const a = (Math.PI * i) / 3;
-      all.push({ x: 8.8 * Math.cos(a), y: 8.8 * Math.sin(a), z: 0.8 * Math.sin(2 * a), s: 1, tau: i < 2 ? 2.45 + 0.25 * i : 3.9 + 0.28 * (i - 2), al: i < 2 ? 0.65 : 0.5, lod: 1 });
-    }
-    COMPANIES.forEach(([cx, cy], c) => {
-      for (let k = 0; k < 3; k++) {
-        const a = (Math.PI * 2 * k) / 3;
-        all.push({ x: cx + 4.2 * Math.cos(a), y: cy + 4.2 * Math.sin(a), z: 0, s: 0.48, tau: 5.75 + 0.45 * c + 0.1 * k, al: 0.3, lod: 2 });
-      }
-    });
-    places = all;
+  for (let i = 0; i < 19; i++) {
+    const w = (STAGE.worlds[i] ??= { x: 0, y: 0, z: 0, s: 1, a: 1, lod: 0 });
+    const ring = i > 0 && i < 7;
+    const outer = i > 6;
+    const c = Math.floor((i - 7) / 3);
+    const k = outer ? (i - 7) % 3 : 0;
+    const home = COMPANIES[c];
+    const turn = ring ? (Math.PI * (i - 1)) / 3 : (Math.PI * 2 * k) / 3;
+    const r = ring ? 8.8 : outer ? 4.2 : 0;
+    w.x = (home ? home[0] : 0) + r * Math.cos(turn);
+    w.y = (home ? home[1] : 0) + r * Math.sin(turn);
+    w.z = ring ? 0.8 * Math.sin(2 * turn) : 0;
+    w.s = outer ? 0.48 : 1;
+    w.lod = outer ? 2 : i ? 1 : 0;
+    // The first two copies arrive with the second act, the other four with the first leg of the pull-back, the companies after 5.7 s.
+    const tau = ring ? (i < 3 ? 2.2 + 0.25 * i : 0.28 * i + 3.06) : 5.75 + 0.45 * c + 0.1 * k;
+    w.a = i >= limit ? 0 : i ? (ring ? (i < 3 ? 0.65 : 0.5) : 0.3) * smooth((t - tau) / 0.45) : 1;
   }
-  const worlds = STAGE.worlds;
-  places.forEach((p, i) => {
-    const w = (worlds[i] ??= { x: p.x, y: p.y, z: p.z, s: p.s, a: 0, lod: p.lod });
-    w.a = i >= limit ? 0 : i ? p.al * smooth((t - p.tau) / 0.45) : 1;
-  });
   STAGE.scale = 9 / effectiveDistance(t, phone);
   STAGE.build = smooth((t - 0.2) / 1.3);
-  STAGE.links = t >= CINEMATIC.actThree;
+  STAGE.links = t >= 5.7;
   return STAGE;
 }
 
