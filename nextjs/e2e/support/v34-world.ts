@@ -60,11 +60,11 @@ export async function readWorldState(page: Page, wanted: WorldMode = "webgl", ti
     .catch(() => ({ mode: null, nodes: null, edges: null, sha: null }));
 }
 
-/** Node and edge counts as drawn in the static SVG (`<circle data-id>`, `<line data-a data-b>`). */
+/** Node and edge counts as drawn in the static SVG (`<circle data-id>` or a source's `<rect data-id>`, `<line data-a data-b>`). */
 export async function staticSvgCounts(page: Page, url = "/v34/world-layers.svg"): Promise<{ nodes: number; edges: number; ids: string[] }> {
   const res = await page.request.get(url);
   const body = await res.text();
-  const ids = [...body.matchAll(/<circle[^>]*\sdata-id="([^"]+)"/g)].map(m => m[1]).sort();
+  const ids = [...body.matchAll(/<(?:circle|rect)[^>]*\sdata-id="([^"]+)"/g)].map(m => m[1]).sort();
   const edges = [...body.matchAll(/<line[^>]*\sdata-a="[^"]+"[^>]*\sdata-b="[^"]+"/g)].length;
   return { nodes: ids.length, edges, ids };
 }
@@ -73,7 +73,7 @@ export async function staticSvgCounts(page: Page, url = "/v34/world-layers.svg")
  * Digest equality across modes: counts and ids-sha identical in every mode, each requested mode
  * actually reached, and the island counts equal to the static SVG's. `expectedSha`, when the
  * caller can compute it from the corpus, is compared too. `expectMode`, when set, is the one mode
- * every forced run must report instead of the forced one (the home hero under 900px stays static).
+ * every forced run must report instead of the forced one (no caller passes one since the hero is live at every width).
  */
 export function assertWorldAgreement(
   states: Partial<Record<WorldMode, WorldState>>,

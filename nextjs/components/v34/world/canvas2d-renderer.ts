@@ -1,13 +1,59 @@
-import { buildMesh, cameraMatrix, projectPoint, VERTEX_FLOATS, WORLD_GROUND } from "@/lib/v34/world-geometry";
-import type { Camera, WorldLayout, WorldMesh } from "@/lib/v34/world-geometry";
+import { buildMesh, cameraMatrix, depthLight, depthScale, glowAlpha, glyphDetail, glyphSize, glyphUnit, GLOW_SPREAD, KIND_COLORS, projectPoint, stageUnit, VERTEX_FLOATS, WORLD_GROUND, WORLD_KINDS } from "@/lib/v34/world-geometry";
+import type { Camera, WorldKind, WorldLayout, WorldMesh } from "@/lib/v34/world-geometry";
 import type { WorldRenderer } from "./renderer-types";
 
 /*
-  Canvas2D renderer: the same mesh and the same matrix as WebGL, painted back to front. The compatible
-  graphics mode for devices without WebGL, and where the island lands after a lost GL context.
+  Canvas2D renderer: the same mesh and the same matrix as WebGL. The compatible graphics mode for devices
+  without WebGL, and where the island lands after a lost GL context. Each kind is drawn from one cached sprite
+  (a glow, or the page glyph for a source) with additive blending, so a frame is 567 drawImage calls and never
+  builds a gradient.
 */
 
-const DPR_CAP = 1.5;
+const SPRITE = 64;
+const GLYPH_SCALE = 4;
+const smooth = (t: number) => t * t * (3 - 2 * t);
+
+function sprite(width: number, height: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+  const c = document.createElement("canvas");
+  c.width = width;
+  c.height = height;
+  return [c, c.getContext("2d")!];
+}
+
+/** Alpha 1 at the centre, a smoothstep falloff to 0 at the edge, the core warmed toward white: the WebGL fragment shader's glow. */
+function glowSprite(hex: string): HTMLCanvasElement {
+  const [c, g] = sprite(SPRITE, SPRITE);
+  const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const gradient = g.createRadialGradient(SPRITE / 2, SPRITE / 2, 0, SPRITE / 2, SPRITE / 2, SPRITE / 2);
+  for (const t of [0, 0.11, 0.22, 0.36, 0.5, 0.75, 1]) {
+    const white = 0.35 * (1 - smooth(Math.min(1, t / 0.22)));
+    gradient.addColorStop(t, `rgba(${rgb.map((v) => Math.round(v + (247 - v) * white)).join(",")},${glowAlpha(t)})`);
+  }
+  g.fillStyle = gradient;
+  g.fillRect(0, 0, SPRITE, SPRITE);
+  return c;
+}
+
+/** The source page at 8 nominal px, drawn at GLYPH_SCALE times its size: a rounded page, a folded corner, three text lines. */
+function pageSprite(hex: string): HTMLCanvasElement {
+  const { w, h } = glyphSize(8);
+  const [c, g] = sprite(Math.ceil(w * GLYPH_SCALE), Math.ceil(h * GLYPH_SCALE));
+  g.scale(GLYPH_SCALE, GLYPH_SCALE);
+  g.fillStyle = hex;
+  g.beginPath();
+  g.roundRect(0, 0, w, h, 1.2);
+  g.fill();
+  const d = glyphDetail(w / 2, h / 2, w, h);
+  g.globalCompositeOperation = "destination-out";
+  g.fill(new Path2D(d.cut));
+  g.globalAlpha = 0.6;
+  g.lineWidth = 0.7;
+  g.stroke(new Path2D(d.lines));
+  g.globalCompositeOperation = "source-over";
+  g.globalAlpha = 0.5;
+  g.fill(new Path2D(d.flap));
+  return c;
+}
 
 type Buckets = Map<string, number[]>;
 
@@ -30,6 +76,9 @@ function bucket(arr: Float32Array): Buckets {
 export function createCanvas2dRenderer(canvas: HTMLCanvasElement): WorldRenderer {
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Canvas 2D unavailable");
+  const sprites = WORLD_KINDS.map((kind: WorldKind) => (kind === "Source" ? pageSprite(KIND_COLORS[kind]) : glowSprite(KIND_COLORS[kind])));
+  let nodeSprites: HTMLCanvasElement[] = [];
+  let dprCap = 2;
   let mesh: WorldMesh | null = null;
   let planes: Buckets = new Map();
   let edges: Buckets = new Map();
@@ -55,14 +104,18 @@ export function createCanvas2dRenderer(canvas: HTMLCanvasElement): WorldRenderer
     kind: "canvas2d",
     setScene(layout: WorldLayout, focus: string | null) {
       mesh = buildMesh(layout, focus);
+      nodeSprites = layout.nodes.map((n) => sprites[n.layer - 1]!);
       planes = bucket(mesh.planes);
       edges = bucket(mesh.edges);
+    },
+    setDprCap(cap: number) {
+      dprCap = cap;
     },
     draw(camera: Camera) {
       if (disposed || !mesh) return;
       const rect = canvas.getBoundingClientRect();
       if (rect.width < 4 || rect.height < 4) return;
-      const dpr = Math.min(window.devicePixelRatio || 1, DPR_CAP);
+      const dpr = Math.min(window.devicePixelRatio || 1, dprCap);
       const w = Math.round(rect.width * dpr);
       const h = Math.round(rect.height * dpr);
       if (canvas.width !== w || canvas.height !== h) {
@@ -76,19 +129,21 @@ export function createCanvas2dRenderer(canvas: HTMLCanvasElement): WorldRenderer
       stroke(mesh.planes, planes, m, rect.width, rect.height, 0.8);
       stroke(mesh.edges, edges, m, rect.width, rect.height, 0.65);
 
+      // Glows add, so the records need no depth sort. Each record's sprite is its kind's.
       const arr = mesh.nodes;
-      const points: { x: number; y: number; depth: number; i: number }[] = [];
+      ctx.globalCompositeOperation = "lighter";
+      const unit = stageUnit(rect.width);
       for (let i = 0; i < arr.length; i += VERTEX_FLOATS) {
         const p = projectPoint(m, arr[i]!, arr[i + 1]!, arr[i + 2]!, rect.width, rect.height);
-        if (p) points.push({ x: p[0], y: p[1], depth: p[2], i });
+        if (!p) continue;
+        const size = arr[i + 7]!;
+        const s = depthScale(p[3]) * (size < 0 ? glyphUnit(unit) : unit);
+        const { w, h } = size < 0 ? glyphSize(-size) : { w: size * GLOW_SPREAD * 2, h: size * GLOW_SPREAD * 2 };
+        ctx.globalAlpha = arr[i + 6]! * depthLight(p[3]);
+        ctx.drawImage(nodeSprites[i / VERTEX_FLOATS]!, p[0] - (w * s) / 2, p[1] - (h * s) / 2, w * s, h * s);
       }
-      points.sort((a, b) => b.depth - a.depth);
-      for (const p of points) {
-        ctx.fillStyle = rgba(arr, p.i);
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, Math.max(1, arr[p.i + 7]! * 0.47), 0, Math.PI * 2);
-        ctx.fill();
-      }
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = "source-over";
     },
     stats() {
       return { nodes: mesh ? mesh.nodes.length / VERTEX_FLOATS : 0, edges: mesh ? mesh.edges.length / (2 * VERTEX_FLOATS) : 0 };

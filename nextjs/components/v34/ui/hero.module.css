@@ -101,6 +101,19 @@
   align-items: center;
 }
 
+/*
+  PR-1: the home hero carries the World stage to the viewport's right edge. The centred shell leaves a
+  gutter on each side (--v34-gutter, or half of what a viewport wider than --v34-max leaves); the shell
+  takes the right-hand half of that, so the stage ends exactly at the viewport edge and nothing overflows.
+  The left edge does not move: it stays on the header's own starting line.
+*/
+@media (min-width: 1200px) {
+  .home .shell {
+    width: calc(var(--v34-shell) + max(var(--v34-gutter), (100% - var(--v34-max)) / 2));
+    margin-inline: auto 0;
+  }
+}
+
 .home .title {
   max-width: 14ch;
   font-size: min(var(--v34-h1-home), 4.5rem);
