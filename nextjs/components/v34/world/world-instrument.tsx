@@ -65,7 +65,7 @@ function claimPanels(corpus: ReturnType<typeof readPublicCorpus>): WorldClaimPan
           <img className={styles.claimCrop} src={row.raster.crop.file} width={row.raster.crop.width} height={row.raster.crop.height} alt="" loading="lazy" decoding="async" />
         </ProofSurface>
       ),
-      meta: { label: record.label, pageLabel: `Source page ${pageLabel}`, bboxLabel, excerpt: row.excerpt, href: `/explore?act=evidence&evidence=${encodeURIComponent(row.regionId)}` },
+      meta: { label: record.label, pageLabel: `Source page ${pageLabel}`, bboxLabel, excerpt: row.excerpt },
     };
   });
 }

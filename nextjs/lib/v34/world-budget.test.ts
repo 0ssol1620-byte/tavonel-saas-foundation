@@ -119,3 +119,20 @@ describe("the claim -> source page table", () => {
     });
   }
 });
+
+describe("the claim panel holds its /explore link until the bridge ships", () => {
+  const instrument = readFileSync(new URL("../../components/v34/world/world-instrument.tsx", import.meta.url), "utf8");
+  const island = readFileSync(new URL("../../components/v34/world/world-island.tsx", import.meta.url), "utf8");
+
+  it("links no claim to /explore: the region is not in the model /explore ships", () => {
+    expect(instrument).not.toContain("/explore?act=evidence");
+    expect(island).not.toContain("claim.meta.href");
+  });
+
+  it("pauses the 6 s cycle while the claim panel is hovered or focused", () => {
+    const slot = island.slice(island.indexOf("data-claim-slot"));
+    for (const handler of ["onMouseEnter", "onMouseLeave", "onFocusCapture", "onBlurCapture"]) {
+      expect(slot.slice(0, 600), "the claim slot has no " + handler).toContain(handler);
+    }
+  });
+});

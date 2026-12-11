@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import type { FocusEvent, ReactNode } from "react";
 import {
   buildStories,
   CAMERA_LIMITS,
@@ -43,7 +43,7 @@ import styles from "./world.module.css";
     L1  camera drift   yaw 0.0025 rad per 25 ms (5.73 deg/s), pitch a hair either side of where it began
     L2  edge flow      a bright head travelling along 8 % of the relationships (shader-side, `time` uniform)
     L3  focus cycle    every 6 s the next story, interleaved so a Claim is never more than a step away
-  A pointer interaction holds the cycle for 12 s; a drag stops the ambient motion for good, as it always did.
+  A pointer interaction holds the cycle for 12 s, and a hover or keyboard focus on the claim panel holds it until the reader leaves; a drag stops the ambient motion for good, as it always did.
 
   Frames are timed: when the p95 of the last 30 draws is over 4 ms the pixel-ratio cap steps 2 -> 1.5
   -> 1, and if it is still over, the ambient motion stops. The recent average is data-frame-ms.
@@ -72,7 +72,7 @@ type Load = "idle" | "loading" | "ready" | "error";
 export type WorldClaimPanel = {
   recordId: string;
   panel: ReactNode;
-  meta: { label: string; pageLabel: string; bboxLabel: string; excerpt: string; href: string };
+  meta: { label: string; pageLabel: string; bboxLabel: string; excerpt: string };
 };
 
 export type WorldIslandProps = {
@@ -198,6 +198,21 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
     },
     [sync],
   );
+
+  /**
+    The claim panel holds the cycle while it is read: a hover or keyboard focus inside the slot
+    pauses the 6 s step, so the panel never swaps under the reader (Q4). Leaving gives the cycle
+    HOLD_MS before it steps again, the same wait a pointer, tap or key gets.
+  */
+  const holdClaimCycle = useCallback(() => {
+    who.current.hold = Number.POSITIVE_INFINITY;
+  }, []);
+  const releaseClaimCycle = useCallback(() => {
+    who.current.hold = performance.now() + HOLD_MS;
+  }, []);
+  const releaseClaimCycleOnBlur = useCallback((e: FocusEvent<HTMLDivElement>) => {
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) releaseClaimCycle();
+  }, [releaseClaimCycle]);
 
   /* The render loop runs only while something is moving. A drag, a mode switch or a resize marks the
      scene dirty and takes one frame; ambient motion keeps the loop going while the instrument is
@@ -707,7 +722,15 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
       </div>
 
       {/* The page a Claim was read from. The space is reserved (a fixed slot below the stage on a phone, an overlay on a wide one), so it appearing moves nothing. */}
-      <div className={styles.claimSlot} data-claim-slot="" data-open={claim ? "true" : "false"}>
+      <div
+        className={styles.claimSlot}
+        data-claim-slot=""
+        data-open={claim ? "true" : "false"}
+        onMouseEnter={holdClaimCycle}
+        onMouseLeave={releaseClaimCycle}
+        onFocusCapture={holdClaimCycle}
+        onBlurCapture={releaseClaimCycleOnBlur}
+      >
         {claim ? claim.panel : <p className={styles.claimIdle} aria-hidden="true">A Claim opens the page it was read from, here.</p>}
         <div className={styles.claimText} aria-live="polite" aria-atomic="true">
           {claim ? (
@@ -716,9 +739,7 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
                 <strong>{claim.meta.label}</strong> · {claim.meta.pageLabel}
               </p>
               <p className={styles.claimExcerpt}>{claim.meta.excerpt}</p>
-              <a className={styles.source} href={claim.meta.href}>
-                Inspect source →
-              </a>
+              {/* The /explore deep link is held until the world-to-explore bridge ships: the region is not in the model /explore ships. */}
             </>
           ) : null}
         </div>
