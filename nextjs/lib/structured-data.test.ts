@@ -178,4 +178,14 @@ describe("JSON-LD emitted anywhere in the tree", () => {
     expect(source, "no price is typed into the markup for a crawler").not.toMatch(/price:\s*\d/);
     expect(source, "the currency is stated, because an unlabelled price is a guess").toContain('priceCurrency: "USD"');
   });
+
+  it("links the pricing offer to the site-wide software and organization nodes by @id", () => {
+    const pricing = readFileSync(join(sourceRoot, CATALOGUE_EMITTER), "utf8");
+    const layout = readFileSync(join(sourceRoot, "app/layout.tsx"), "utf8");
+    for (const id of ["https://tavonel.com/#software", "https://tavonel.com/#organization"]) {
+      expect(layout, `${id} is declared by the site-wide graph`).toContain(`"@id": "${id}"`);
+    }
+    expect(pricing).toContain('itemOffered: { "@id": "https://tavonel.com/#software" }');
+    expect(pricing).toContain('seller: { "@id": "https://tavonel.com/#organization" }');
+  });
 });

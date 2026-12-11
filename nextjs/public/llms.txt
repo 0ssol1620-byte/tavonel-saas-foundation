@@ -25,6 +25,7 @@ Indexing: public product, documentation, research and trust pages are indexable.
 - [Capabilities](https://tavonel.com/capabilities): Every capability listed with its current state, from the compiler contract clauses to supported formats.
 - [Compare](https://tavonel.com/compare): Compare what a chat app's file upload, a simple RAG pipeline and TAVONEL each take in and hand back, and where an answer points.
 - [Reference walkthrough](https://tavonel.com/studio): Step through compiling a small sample into a World, from source file to evidence region to a cited answer.
+- [Signed product path](https://tavonel.com/demo): See a compile end to end: a source changes, a person reviews it, and the answer that follows opens at the page it came from, with the evidence still attached.
 - [Product guide](https://tavonel.com/guide): The product screen by screen, with three recorded walkthroughs — explore, MCP and API — each filmed on desktop and on phone, and each ending where the open product stops.
 - [Connect](https://tavonel.com/connect): Read a World from an MCP client through the npm package `tavonel-mcp` (a local stdio server), the remote OAuth endpoint at /api/mcp on tavonel.com, or the HTTP API, with read-only tools; a separate workflow connector at /api/agent-mcp on tavonel.com lets an agent prepare proposals for a person to confirm.
 - [Developers](https://tavonel.com/developers): API, MCP, retrieval packages and signed exports.

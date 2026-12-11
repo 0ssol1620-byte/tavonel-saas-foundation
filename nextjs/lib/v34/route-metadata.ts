@@ -40,7 +40,7 @@ export function routeJsonLd(key: V34RouteKey): readonly JsonLd[] {
   }
   const nodes: JsonLd[] = [breadcrumbList(trail(key))];
   if (route.schema === "Article" && route.article) {
-    const organization = { "@type": "Organization", name: "TAVONEL", url: `${V34_ORIGIN}/` };
+    const organization = { "@type": "Organization", name: "TAVONEL", url: V34_ORIGIN };
     nodes.push({
       "@context": "https://schema.org",
       "@type": "Article",
