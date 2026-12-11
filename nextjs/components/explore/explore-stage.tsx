@@ -534,7 +534,7 @@ export default function ExploreStage({ access, model, layout, change, answers, t
                 </button>
               ) : (
                 <Link href={endActions[0].href as Route} data-primary="1" onClick={() => trackAccess("act")}>
-                  {endActions[0].label} <span aria-hidden="true">→</span>
+                  {access.label} <span aria-hidden="true">→</span>
                 </Link>
               )}
             </div>
