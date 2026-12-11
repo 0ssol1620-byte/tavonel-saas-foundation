@@ -194,14 +194,18 @@ export function createWebglRenderer(canvas: HTMLCanvasElement, options: Renderer
           if (w.a < 0.004 || n >= MAX_WORLDS) return;
           // A copy's turn is fixed by its index (never random, never per frame): at most 0.12 rad of yaw and 0.06 of pitch.
           const m = mul44(mvps[n]!, scene, modelM(model, w.x, w.y, w.z, w.s, bx, i ? 0.12 * Math.sin(i * 2.4) : 0, i ? 0.06 * Math.sin(i * 3.7) : 0));
-          // Its centre in clip space is the matrix's last column: skip a world that is off the stage.
-          if (!(m[15]! > 0) || Math.abs(m[12]!) > 1.3 * m[15]! || Math.abs(m[13]!) > 1.3 * m[15]!) return;
+          // Its centre in clip space is the matrix's last column: skip a world whose centre is off the stage by more than the world is wide
+          // (a ring copy is half on stage while its centre is still past the edge): a world is about 0.8 of a stage half-width across at scale 1.
+          const reach = m[15]! * (1.2 + 0.8 * w.s * stage.scale);
+          if (!(m[15]! > 0) || Math.abs(m[12]!) > reach || Math.abs(m[13]!) > reach) return;
           // Outer worlds keep about a pixel however far the scene has shrunk (the shader clamps the sprite at 1 px as well).
           [alpha[n], size[n], detail[n]] = [w.a, Math.max(stage.scale * w.s, 0.2), w.lod];
           n++;
         });
       }
       const build = stage ? stage.build : 1;
+      // A relationship is a quad about 1.5 px wide however far the scene has shrunk, so its coverage per pixel grows as the scene falls (~1/scale). Fading with the scale keeps the real world from burning out.
+      const thin = stage ? Math.min(1, stage.scale * 1.5) : 1;
       // One world's matrix, opacity, saturation and size. A copy shares the mesh's focus bits but is not the record in focus, so it is never dimmed by them.
       const setWorld = (p: ReturnType<typeof link>, i: number, fade: number) => {
         gl.uniformMatrix4fv(p.uniform("mvp"), false, mvps[i]!);
@@ -236,10 +240,10 @@ export function createWebglRenderer(canvas: HTMLCanvasElement, options: Renderer
         gl.uniform2f(nodeProgram.uniform("act"), 0, 0);
         bind(nodeProgram, linkBuffer, NODE_FLOATS, null);
         for (let j = 0; j < COMPANIES.length; j++) {
-          // A company's first world is 0.3 opaque once present, so a / 0.3 is its fade, 0..1; a link is never above 0.25.
+          // A company's first world is 0.3 opaque once present, so a / 0.3 is its fade, 0..1; a link is never above 0.2.
           const present = (stage.worlds[7 + 3 * j]?.a ?? 0) / 0.3;
           if (present <= 0) continue;
-          gl.uniform2f(nodeProgram.uniform("walpha"), 0.25 * present, 1);
+          gl.uniform2f(nodeProgram.uniform("walpha"), 0.2 * present, 1);
           gl.drawArrays(gl.LINES, 2 * j, 2);
         }
       }
@@ -251,7 +255,7 @@ export function createWebglRenderer(canvas: HTMLCanvasElement, options: Renderer
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indexBuffer);
       for (let i = 0; i < n; i++) {
         if (detail[i]) continue;
-        setWorld(edgeProgram, i, build);
+        setWorld(edgeProgram, i, build * thin);
         gl.drawElements(gl.TRIANGLES, mesh.edgeIndex.length, gl.UNSIGNED_SHORT, 0);
       }
 
