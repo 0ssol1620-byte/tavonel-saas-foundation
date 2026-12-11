@@ -91,6 +91,21 @@ export const MARKETING_EVENTS = new Set([
   "source_category_viewed", "developer_mcp_started", "developer_api_started", "explore_entered",
   "explore_evidence_opened", "explore_change_opened", "explore_to_signup",
   /*
+    2026-12-11: the /explore trial had a start in GA4 and no finish. `explore_entered` is the start;
+    `explore_proof_completed` -- fired once per page session by
+    `components/explore/explore-stage.tsx` when all four Guided Proof steps have been walked -- is
+    the finish, and the two together are the completion rate. It carries nothing: the steps it is
+    made of are already counted by the openers they share with the rail, so this is a completion
+    and never a fifth copy of a step. A trial left at step three is the absence of this name, which
+    is what makes the column readable at all.
+
+    Being listed here is also the only thing that lets it reach a vendor: the relay in
+    `components/marketing-consent.tsx` sends what `marketingEventPayload` admits, from a listed
+    public path (/explore) and only after a yes. Admitting the name is not a decision about
+    questions -- `explore_ask_used` stays out of this set for that reason.
+  */
+  "explore_proof_completed",
+  /*
     D7's Landing V2 names. Every one of them is a click or a dwell on a public marketing page,
     which is exactly what the consent prompt says is measured -- visits and clicks on public
     pages -- so all fifteen are forwarded and none is an exception.
