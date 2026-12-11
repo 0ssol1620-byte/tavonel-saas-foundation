@@ -121,11 +121,12 @@ describe("what the register keeps from the prototype", () => {
   const html = renderToStaticMarkup(createElement(EngineeringBody));
   const at = (s: string) => html.indexOf(s);
 
-  it("opens with the support-issue split, an illustrated issue beside it", () => {
+  it("opens with the support-issue split, a worked sample issue beside it", () => {
     expect(at(SUPPORT.title)).toBeGreaterThan(-1);
     expect(at(SUPPORT.title)).toBeLessThan(at(STEPS.title));
     const split = html.slice(at(SUPPORT.title), at(STEPS.title));
-    expect(split).toContain(">Illustration<");
+    expect(split).toContain(">Sample<");
+    expect(split).not.toContain("Illustration");
     for (const [term, text] of SUPPORT.card.rows) {
       expect(split).toContain(term);
       expect(split).toContain(text);
@@ -143,7 +144,7 @@ describe("what the register keeps from the prototype", () => {
   });
 
   it("keeps the diff visual as the hero's own drawn art", () => {
-    expect(html.indexOf("an earlier and a later revision of a standard side by side")).toBeGreaterThan(-1);
-    expect(html.indexOf("an earlier and a later revision of a standard side by side")).toBeLessThan(at(SUPPORT.title));
+    expect(html.indexOf("An earlier and a later revision of a standard side by side")).toBeGreaterThan(-1);
+    expect(html.indexOf("An earlier and a later revision of a standard side by side")).toBeLessThan(at(SUPPORT.title));
   });
 });

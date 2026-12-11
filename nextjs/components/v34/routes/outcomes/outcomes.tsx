@@ -56,7 +56,7 @@ export function OutcomesBody() {
         title={record.heading}
         lead={record.description}
         actions={<ButtonLink href={EVIDENCE} tone="onDark">See how evidence is linked</ButtonLink>}
-        art={<Figure framed={false} kind="Illustration" caption="An outcome report: a baseline, a candidate, a period and a source." art={<Art />} />}
+        art={<Figure framed={false} caption="An outcome report: a baseline, a candidate, a period and a source." art={<Art />} />}
       />
 
       <Section surface="paper" eyebrow="Each report" title="What an outcome report states" lead="A report is a measured comparison with its source attached.">

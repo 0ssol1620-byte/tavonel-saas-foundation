@@ -86,9 +86,10 @@ describe("copy", () => {
     expect(prose).not.toMatch(/\b(?:D\d{2}|U\d{2}|EG-)\b/);
   });
 
-  it("labels its drawing as an illustration", () => {
-    expect(html).toContain("Illustration");
+  it("draws its art without a genre label and names it for a screen reader", () => {
     expect(html).toContain('role="img"');
+    expect(html).not.toContain("Illustration");
+    expect(html).not.toContain("Concept image");
   });
 });
 
