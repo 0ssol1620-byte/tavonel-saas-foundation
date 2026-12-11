@@ -8708,7 +8708,8 @@ const V34_OWNER_PINS = Object.freeze([
   // WO-PROJ-K2: the projection module, its two suites and the grouped source list (18 -> 23 paths, 11 -> 14 suites).
   // WO-PROJ-K2 review r1: 23 -> 24 paths, 14 -> 16 suites.
   // Failed compile job retry (2026-12-11): the retry route and its suite join member-source-scope (24 -> 25 paths, 16 -> 17 suites).
-  ['member-source-scope', 25, '379abac7a23d9cc8', 17, '25ec19f187b0bcd4', [], {}],
+  // The handler suite also joins as an owned path so the affected map admits it (25 -> 26 paths; suites unchanged at 17).
+  ['member-source-scope', 26, '46c9d9dedde094e9', 17, '25ec19f187b0bcd4', [], {}],
   ['connector-provider-qualification', 17, '6703f379e43e1fc9', 1, '368f502c594389f5', [], {}],
   ['format-census', 2, '069edb130111c258', 1, '68cac7ee81a96597', [], {}],
   // WO-TRAIN-2: the clean-install suite is a registered Node suite and joins developer-channel (3 -> 4 paths, 2 -> 3 suites).
