@@ -161,7 +161,12 @@ try {
         // product missed a budget. Discard the incomplete sample and re-measure; if six attempts
         // cannot produce three complete samples, classify the gate as a tool blocker instead of
         // a product regression.
-        process.stderr.write(`LIGHTHOUSE_INCOMPLETE_SAMPLE: ${route} attempt ${attempt + 1}; retrying.\n`);
+        const missing = [
+          ...Object.keys(budgets.categories).filter((name) => typeof report.categories?.[name]?.score !== "number"),
+          ...Object.keys(budgets.audits).filter((name) => typeof report.audits?.[name]?.numericValue !== "number"),
+          ...(typeof scriptTransferBytes(report) === "number" ? [] : ["resource-summary.script"]),
+        ];
+        process.stderr.write(`LIGHTHOUSE_INCOMPLETE_SAMPLE: ${route} attempt ${attempt + 1}; missing ${missing.join(",") || "none"}; runtimeError ${JSON.stringify(report.runtimeError ?? null)}\n`);
         continue;
       }
       samples.push(report);
