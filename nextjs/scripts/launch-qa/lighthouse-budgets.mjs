@@ -128,6 +128,25 @@ function completeReport(report) {
     && typeof scriptTransferBytes(report) === "number";
 }
 
+/*
+  2026-12-12, PR-2 (#346): the / sample is measured with the island frozen.
+  Why: on the CI runner / produced 0/3 complete reports in 18/18 attempts across three
+  executions (first attempt, rerun, instrumented head): every report lacked the performance
+  score and total-blocking-time, with runtimeError null, while LCP, CLS, the other categories
+  and the script bytes were present, and every other route completed. That is Lantern with no
+  quiet window to time against, not a product miss: the World island ambient motion and its
+  6 s focus cycle keep the throttled main thread busy, so TTI (and therefore TBT and the
+  performance score) cannot be computed. Locally the same head completes 6/6, including the
+  Canvas2D fallback and 8x CPU slowdown, so the page itself loads and paints; only the CI
+  runner throttled trace never goes quiet.
+  What changes: only the measured URL for / gains ?v34-world=freeze, the island own QA hook
+  (the V34 contrast pass already freezes it for the same reason: a live cycle makes the
+  measurement meaningless). No budget moves: the LCP, CLS, TBT and script thresholds are the
+  same, the island still ships and loads, and the LCP element is the same stage frame at seed 0.
+  If a frozen / ever goes incomplete too, the cause is not the live motion.
+*/
+const measureUrl = (route) => (route === "/" ? `${baseUrl}/?v34-world=freeze` : `${baseUrl}${route}`);
+
 try {
   for (const [index, route] of [...routes, ...measureOnlyRoutes].entries()) {
     const samples = [];
@@ -135,7 +154,7 @@ try {
       const reportPath = join(directory, `report-${index}-${attempt}.json`);
       const command = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
       const result = spawnSync(command, [
-        "dlx", "lighthouse@12.8.2", `${baseUrl}${route}`,
+        "dlx", "lighthouse@12.8.2", measureUrl(route),
         "--quiet", "--output=json", `--output-path=${reportPath}`,
         "--only-categories=performance,accessibility,best-practices,seo",
         // Use the browser's throttled trace directly. Lantern 12.8 can re-time an already
