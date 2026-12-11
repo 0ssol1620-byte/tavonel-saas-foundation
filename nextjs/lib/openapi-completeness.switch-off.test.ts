@@ -42,9 +42,10 @@ describe("OpenAPI completeness", () => {
   it("gives every operation an id, a summary, a known tag and a description", async () => {
     const { spec, list } = await operations();
     const tagNames = new Set(spec.tags.map((tag) => tag.name));
-    // 35, not main's 33: G1 (SERVICE-DEFINITION 2026-10-17 section 2.2 A14, section 2.4 C5) publishes the
-    // per-file /uploads/confirm the route serves with the switch off, and POST /developer/keys.
-    expect(list.length).toBe(35);
+    // 36, not main's 33: G1 (SERVICE-DEFINITION 2026-10-17 section 2.2 A14, section 2.4 C5) publishes the
+    // per-file /uploads/confirm the route serves with the switch off, and POST /developer/keys,
+    // plus POST /compile-jobs/{jobId}/retry, which the switch does not gate.
+    expect(list.length).toBe(36);
     for (const { path, method, operation } of list) {
       const where = `${method.toUpperCase()} ${path}`;
       expect(operation.operationId, where).toBeTruthy();

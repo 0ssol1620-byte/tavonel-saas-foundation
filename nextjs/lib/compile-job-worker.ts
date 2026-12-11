@@ -1,5 +1,6 @@
 import { globalCollectionCompileEnabled, GLOBAL_COLLECTION_KEY_PREFIX } from "./global-collection-compile";
 import { isCompileWaitingOnReading, runCollectionCompile } from "./collection-compile-run";
+import { COMPILE_CORE_RETRY_REASON, MAX_COMPILE_JOB_RETRIES, isTransientCoreCompileFailure } from "./compile-job-retry";
 import {
   advanceCompileJob,
   claimCompileJobLease,
@@ -470,6 +471,46 @@ async function advanceCompileJobTurn(job: CompileJob, deadlineAt: number): Promi
     });
     return rest("waiting", "structuring", classified.ready.length, classified.blocked);
   };
+  /*
+    A Core timeout or a failed artifact write is not a verdict on the documents: the compile
+    never reached a state the customer could act on, so the worker tries again on its own.
+    The bound is shared across every transient code, not per code -- a job alternating
+    between a timeout and an unavailable runtime is one failing compile, not two fresh ones.
+    The ledger reason is the shared COMPILE_CORE_RETRY_REASON and the code that caused this
+    attempt rides in the deferral's detail, so an operator reading the stream sees why the
+    job waited. On the third deferral the job settles failed with the code that ended the
+    last attempt, and the dead letter pages as before.
+  */
+  const deferCoreRetry = async (code: string): Promise<CompileJobTurn> => {
+    const seen = await countCompileJobDeferrals(job.workspaceKey, job.jobId, COMPILE_CORE_RETRY_REASON, MAX_COMPILE_JOB_RETRIES + 1);
+    const attempt = (seen.ok ? seen.value : 0) + 1;
+    if (attempt > MAX_COMPILE_JOB_RETRIES) {
+      return settleFailed({
+        workspaceKey: job.workspaceKey,
+        jobId: job.jobId,
+        state: "failed",
+        documentsReady: classified.ready.length,
+        errorCode: code,
+        blocked: classified.blocked,
+      }, classified.ready.length, classified.blocked);
+    }
+    await recordCompileJobDeferral({
+      job,
+      state: "structuring",
+      documentsReady: classified.ready.length,
+      blocked: classified.blocked,
+      reason: COMPILE_CORE_RETRY_REASON,
+      attempt,
+      code,
+    });
+    await advanceCompileJob({
+      workspaceKey: job.workspaceKey,
+      jobId: job.jobId,
+      state: "structuring",
+      documentsReady: classified.ready.length,
+    });
+    return rest("waiting", "structuring", classified.ready.length, classified.blocked);
+  };
   if (!run.ok) {
     if (run.code === "COMPILE_DOCUMENT_DEFECTS") {
       /*
@@ -527,6 +568,7 @@ async function advanceCompileJobTurn(job: CompileJob, deadlineAt: number): Promi
       return deferRun(READING_LISTING_DISAGREEMENT, MAX_READING_DEFERRALS);
     }
     if (RELEASE_GATE_NOT_READY.includes(run.code)) return deferRun(run.code, MAX_RELEASE_GATE_DEFERRALS);
+    if (isTransientCoreCompileFailure(run.code)) return deferCoreRetry(run.code);
     const sizeLimit = run.payload.sizeLimit;
     if (sizeLimit && typeof sizeLimit === "object") {
       // Best effort: the failure below is recorded whether or not this row lands. Not deduplicated:

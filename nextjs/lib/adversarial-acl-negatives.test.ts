@@ -138,6 +138,7 @@ import { POST as promote } from "../app/api/collections/[id]/promote/route";
 import { POST as search } from "../app/api/collections/[id]/search/route";
 import { POST as rollback } from "../app/api/collections/[id]/world/rollback/route";
 import { POST as jobCancel } from "../app/api/compile-jobs/[jobId]/cancel/route";
+import { POST as jobRetry } from "../app/api/compile-jobs/[jobId]/retry/route";
 import { GET as jobEvents } from "../app/api/compile-jobs/[jobId]/events/route";
 import { GET as jobGet } from "../app/api/compile-jobs/[jobId]/route";
 import { GET as candidates } from "../app/api/documents/[id]/candidates/route";
@@ -256,12 +257,13 @@ const ROUTES: Record<string, Route> = {
   jobGet: { name: "GET compile-jobs/[jobId]", kind: "job", call: (id, x) => jobGet(get(`/api/compile-jobs/${safe(id)}`, x), params({ jobId: id })) },
   jobEvents: { name: "GET compile-jobs/[jobId]/events", kind: "job", call: (id, x) => jobEvents(get(`/api/compile-jobs/${safe(id)}/events`, x), params({ jobId: id })) },
   jobCancel: { name: "POST compile-jobs/[jobId]/cancel", kind: "job", call: (id, x) => jobCancel(post(`/api/compile-jobs/${safe(id)}/cancel`, {}, x), params({ jobId: id })) },
+  jobRetry: { name: "POST compile-jobs/[jobId]/retry", kind: "job", call: (id, x) => jobRetry(post(`/api/compile-jobs/${safe(id)}/retry`, {}, x), params({ jobId: id })) },
   documentSource: { name: "GET documents/[id]/source", kind: "document", call: (id, x) => documentSource(get(`/api/documents/${safe(id)}/source`, x), params({ id })) },
   candidates: { name: "GET documents/[id]/candidates", kind: "document", call: (id, x) => candidates(get(`/api/documents/${safe(id)}/candidates`, x), params({ id })) },
 };
 
 // Routes that authenticate through authorizeFoundationRequest (API key or session principal).
-const KEYED = ["collectionGet", "ask", "search", "download", "v1World", "v1Lens", "jobGet", "jobEvents", "jobCancel"];
+const KEYED = ["collectionGet", "ask", "search", "download", "v1World", "v1Lens", "jobGet", "jobEvents", "jobCancel", "jobRetry"];
 // Routes that authenticate through getRequestUser + foundationPilotAccess (session only).
 const SESSION = ["promote", "rollback", "documentSource", "candidates"];
 

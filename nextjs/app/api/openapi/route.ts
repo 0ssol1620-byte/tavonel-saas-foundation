@@ -769,6 +769,40 @@ export async function GET(request: Request) {
           },
         },
       },
+      "/compile-jobs/{jobId}/retry": {
+        servers: unversioned,
+        post: {
+          operationId: "retryCompileJob",
+          summary: "Retry a failed compile job",
+          tags: ["Compile"],
+          "x-tavonel-scope": "collections:compile",
+          parameters: [{ $ref: "#/components/parameters/CompileJobId" }],
+          description: "Enqueues a rerun of a failed job. The rerun follows the settled job, so a second press returns the same rerun instead of starting another compile. Only failures a retry can change are accepted -- a Core timeout, a failed artifact write, a reading that was not ready, or an expired blocked decision, which retries only the documents that read cleanly. A corpus part or a global-collection job is refused: its slot is held by the settled run.",
+          responses: {
+            "202": ok(
+              "The rerun job.",
+              { type: "object", required: ["code", "retriedFrom", "job"], properties: { code: { const: "OK" }, retriedFrom: { type: "string" }, created: { type: "boolean" }, documentIds: { type: "array", items: { type: "string", format: "uuid" } }, job: { $ref: "#/components/schemas/CompileJob" } } },
+              {
+                code: "OK",
+                retriedFrom: "cjob-<32 hex>",
+                created: true,
+                documentIds: ["00000000-0000-4000-8000-000000000000"],
+                job: {
+                  jobId: "cjob-<32 hex>", state: "queued", collectionId: null,
+                  documentIds: ["00000000-0000-4000-8000-000000000000"], documentsTotal: 1, documentsReady: 0,
+                  blocked: [], blockedResolution: null, errorCode: null,
+                  corpusId: null, batchIndex: null, batchCount: null,
+                  createdAt: "2026-09-16T00:00:00.000Z", updatedAt: "2026-09-16T00:03:00.000Z", settledAt: null,
+                },
+              },
+            ),
+            "401": err("AUTH_REQUIRED"),
+            "404": err("COMPILE_JOB_NOT_FOUND"),
+            "409": err("COMPILE_JOB_ALREADY_SETTLED", "COMPILE_JOB_NOT_FAILED", "COMPILE_JOB_NOT_RETRYABLE"),
+            "415": err("METADATA_ONLY_ENDPOINT"),
+          },
+        },
+      },
       /*
         Discovery. The MCP server documented the absence of this endpoint for three releases --
         an agent holding only an API key could not find out which collection ids existed

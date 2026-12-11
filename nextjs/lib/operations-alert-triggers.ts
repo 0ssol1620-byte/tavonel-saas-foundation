@@ -46,9 +46,12 @@ type JobLike = { jobId: string; workspaceKey: string; blocked: readonly { docume
 type TurnLike = { note: string; errorCode?: string; deadLettered?: true; blocked: readonly { documentId: string; reason: string }[] };
 
 /**
- * A durable compile job that settled `failed` is this queue's dead letter: nothing retries it and
- * the customer's World does not arrive. A document newly blocked as DOCUMENT_NEVER_ARRIVED is an
- * upload that stopped for 15 minutes. One page each, keyed by job (and document set).
+ * A durable compile job that settled `failed` is this queue's dead letter: the automatic retry
+ * has already spent its three attempts, and the customer's World does not arrive. A manual retry
+ * (`POST /compile-jobs/{jobId}/retry`) is still possible for a failure a retry can change, but
+ * nothing pages again for it -- this page is the one that says the job is done. A document newly
+ * blocked as DOCUMENT_NEVER_ARRIVED is an upload that stopped for 15 minutes. One page each,
+ * keyed by job (and document set).
  */
 export async function alertCompileJobTurn(job: JobLike, turn: TurnLike, now = Date.now()): Promise<AlertDelivery[]> {
   const sent: Promise<AlertDelivery>[] = [];

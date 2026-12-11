@@ -50,7 +50,7 @@ const EXPECTED_OPERATION_IDS = [
   "getCapabilityManifest", "getExportTrustRecord", "quoteApprovedUploadSet", "getUploadApproval",
   "createUploadApproval", "cancelApprovedUploadSet", "createDirectUploadCapability", "confirmApprovedUpload",
   "releaseFailedApprovedUpload", "listDocuments", "compileCollection", "startCompileJob", "listCompileJobs",
-  "getCompileCorpus", "getCompileJob", "streamCompileJobEvents", "resolveCompileJobBlockers", "cancelCompileJob",
+  "getCompileCorpus", "getCompileJob", "streamCompileJobEvents", "resolveCompileJobBlockers", "cancelCompileJob", "retryCompileJob",
   "listActiveWorlds", "getCollection", "recompileRetrievalIndex", "downloadCollection", "getActiveWorld",
   "askActiveWorld", "streamRunEvents", "recordEvidenceReview", "searchActiveWorld", "getWorldReadModel",
   "getWorldLens", "getManifestStatus", "listConnections", "createConnection", "revokeConnection",
@@ -110,14 +110,14 @@ describe("the published OpenAPI document", () => {
     // The specific regression, named, so a future `servers` edit cannot quietly undo it.
     const spec = await document();
     const compile = operations(spec).filter((entry) => entry.path.startsWith("/compile-jobs"));
-    expect(compile.length).toBe(7);
+    expect(compile.length).toBe(8);
     for (const entry of compile) expect(entry.server, entry.path).toMatch(/\/api$/);
   });
 
-  it("publishes the exact 40-operation surface, including all six approved-upload operations", async () => {
+  it("publishes the exact 41-operation surface, including all six approved-upload operations", async () => {
     const spec = await document();
     const actual = operations(spec);
-    expect(actual).toHaveLength(40);
+    expect(actual).toHaveLength(41);
     expect(actual.map(({ operation }) => operation.operationId).sort()).toEqual(EXPECTED_OPERATION_IDS);
     for (const [operationId, method, path] of APPROVED_UPLOAD_OPERATIONS) {
       const entry = actual.find((candidate) => candidate.operation.operationId === operationId);

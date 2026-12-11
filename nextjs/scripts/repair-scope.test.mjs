@@ -7846,7 +7846,7 @@ test('affected durable worker contract has one existing compile owner and keeps 
   const map = affectedMap([affectedRecord('M', [path])]);
   assert.deepEqual(map.failures, []);
   assert.deepEqual(map.groups, ['compile-source-observations']);
-  assert.deepEqual(map.unitFiles, ['lib/collection-compile-run.test.ts', 'lib/collection-compile-source-observations.test.mjs', 'lib/compile-job-worker.test.ts']);
+  assert.deepEqual(map.unitFiles, ['lib/collection-compile-run.test.ts', 'lib/collection-compile-source-observations.test.mjs', 'lib/compile-job-retry.test.ts', 'lib/compile-job-worker.test.ts']);
   assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['compile-source-observations']);
   assert.ok(affectedMap([affectedRecord('M', ['nextjs/lib/compile-job-worker-v2.test.ts'])]).failures.length > 0);
 });
@@ -8707,7 +8707,8 @@ const V34_OWNER_PINS = Object.freeze([
   // WO-TRAIN-2: member-source-scope-routes.test.ts drives the world and run-events handlers (17 -> 18 paths, 10 -> 11 suites).
   // WO-PROJ-K2: the projection module, its two suites and the grouped source list (18 -> 23 paths, 11 -> 14 suites).
   // WO-PROJ-K2 review r1: 23 -> 24 paths, 14 -> 16 suites.
-  ['member-source-scope', 24, 'df204592e0493914', 16, '70f500f8b9793681', [], {}],
+  // Failed compile job retry (2026-12-11): the retry route and its suite join member-source-scope (24 -> 25 paths, 16 -> 17 suites).
+  ['member-source-scope', 25, '379abac7a23d9cc8', 17, '25ec19f187b0bcd4', [], {}],
   ['connector-provider-qualification', 17, '6703f379e43e1fc9', 1, '368f502c594389f5', [], {}],
   ['format-census', 2, '069edb130111c258', 1, '68cac7ee81a96597', [], {}],
   // WO-TRAIN-2: the clean-install suite is a registered Node suite and joins developer-channel (3 -> 4 paths, 2 -> 3 suites).
