@@ -26,7 +26,7 @@ export type WorldForceState = {
   readonly seed: number | null;
   /** Play the hero cinematic even if this tab already has (the session key would otherwise show the settled frame). */
   readonly cinematic: boolean;
-  /** Seconds into the cinematic to draw one still frame of, with no time in it (`at=3.0`); implies `freeze` and `cinematic`. */
+  /** Seconds into this device's playback to draw one still frame of, with no time in it (`at=3.0`); implies `freeze` and `cinematic`. */
   readonly at: number | null;
   /** The tokens that took effect, comma separated, for the `data-forced` attribute. */
   readonly label: string;

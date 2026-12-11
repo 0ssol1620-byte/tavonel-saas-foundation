@@ -79,7 +79,7 @@ import styles from "./world.module.css";
     ?v34-world=no-webgl | no-2d | no-webgl,no-2d   (or localStorage "v34-world") force a mode down
     ?v34-world=freeze[,seed=<n>]   stop ambient motion and pin the camera to a seed (visual regression)
     ?v34-world=cinematic            play the cinematic again even if this tab has seen it
-    ?v34-world=cinematic,at=<s>     one still frame of the cinematic, s seconds in (desktop clock; deterministic)
+    ?v34-world=cinematic,at=<s>     one still frame of the cinematic, s seconds into this device's playback (deterministic)
     document.documentElement.dataset.v34WorldInstances   live instance count (leak check)
 */
 
@@ -734,7 +734,8 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
           /* storage can be blocked; then every load plays once, which is the safe side */
         }
         c.on = true;
-        if (forced.at !== null) frame(forced.at);
+        // `at` is playback seconds on this device, so a phone's `at=6.4` is its settled frame.
+        if (forced.at !== null) frame(forced.at * c.speed);
         else if (c.reduced || (seen && !forced.cinematic)) frame(CINEMATIC.seconds);
         else {
           c.run = true;
@@ -833,7 +834,7 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
       data-node-count={rendered ? rendered.nodes : expected.records}
       data-edge-count={rendered ? rendered.edges : expected.relations}
       data-ids-sha={rendered ? (rendered.sha ?? undefined) : expected.idsSha}
-      data-animating={(act ? act < 4 : motion) && live ? "true" : undefined}
+      data-animating={(act ? act < 4 && !forced.freeze : motion) && live ? "true" : undefined}
       data-ambient={live && motion && !act ? "on" : "off"}
       data-cinematic={variant === "hero" ? (act === 0 ? "off" : act < 4 ? "run" : "done") : undefined}
       data-worlds={variant === "hero" ? 1 : undefined}
