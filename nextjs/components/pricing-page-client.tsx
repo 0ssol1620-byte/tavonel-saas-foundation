@@ -52,12 +52,19 @@ import { corpusFit, LIMIT_STATE_GLYPH, LIMIT_STATE_LABEL } from "@/lib/plan-limi
   Two pieces of this page are not needed to read a price: the terms dialog (rendered only after a buyer
   clicks a plan, so it is never in the server HTML) and the local file-fit check (below the plan grid, an
   interaction rather than content). Both load as their own chunks instead of in the route's first-load
-  script. The file check is client-only and reserves its box so nothing moves when it arrives.
+  script. The file check is client-only and reserves roughly its box so little moves when it arrives.
 */
-const ProcessingTermsDialog = dynamic(() => import("@/components/processing-consent-panel").then((m) => m.ProcessingTermsDialog));
+const loadTermsDialog = () => import("@/components/processing-consent-panel").then((m) => m.ProcessingTermsDialog);
+const ProcessingTermsDialog = dynamic(loadTermsDialog);
+// Fetch the dialog chunk once the page is idle, so the first plan click does not wait on it. A failed prefetch is
+// silent: the click path loads it again.
+if (typeof window !== "undefined") {
+  const idle = window.requestIdleCallback ?? ((run: () => void) => window.setTimeout(run, 2000));
+  idle(() => void loadTermsDialog().catch(() => undefined));
+}
 const SourceFitCheck = dynamic(() => import("@/components/source-fit-check"), {
   ssr: false,
-  loading: () => <div className="source-fit" aria-hidden="true" style={{ minHeight: 120 }} />,
+  loading: () => <div className="source-fit" aria-hidden="true" style={{ minHeight: 190 }} />,
 });
 
 /*
