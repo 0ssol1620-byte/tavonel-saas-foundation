@@ -5,6 +5,7 @@ import { CLAIM_PAGE_EVIDENCE } from "@/components/v34/world/world-instrument";
 import { exploreSampleSources, exploreSampleWorld } from "@/lib/explore-sample";
 import { sourcePageRaster, sourceRegionRaster } from "@/lib/source-page-rasters";
 import { PUBLIC_CORPUS_STATS, readPublicCorpus } from "./public-corpus";
+import { exploreEvidenceHref, exploreHrefForRecord } from "./world-explore-bridge";
 import { WORLD_BUDGET, driftDegreesPerSecond, worldVerticesPerFrame } from "./world-budget";
 
 const baseline = JSON.parse(readFileSync(new URL("./perf-baseline-2026-12-11.json", import.meta.url), "utf8")) as {
@@ -120,13 +121,31 @@ describe("the claim -> source page table", () => {
   }
 });
 
-describe("the claim panel holds its /explore link until the bridge ships", () => {
+describe("the claim panel links the claims the bridge covers, and only those, to /explore", () => {
   const instrument = readFileSync(new URL("../../components/v34/world/world-instrument.tsx", import.meta.url), "utf8");
   const island = readFileSync(new URL("../../components/v34/world/world-island.tsx", import.meta.url), "utf8");
 
-  it("links no claim to /explore: the region is not in the model /explore ships", () => {
+  it("takes the href from the bridge, so the panel cannot type a region of its own", () => {
     expect(instrument).not.toContain("/explore?act=evidence");
-    expect(island).not.toContain("claim.meta.href");
+    expect(instrument).toContain("exploreHrefForRecord(recordId)");
+  });
+
+  it("names the same region the claim table reads, for every claim", () => {
+    for (const [recordId, row] of Object.entries(CLAIM_PAGE_EVIDENCE)) {
+      expect(exploreHrefForRecord(recordId), recordId).toBe(exploreEvidenceHref(row.regionId));
+    }
+  });
+
+  it("draws the link only when the bridge has an href, labelled for what it opens", () => {
+    const link = island.slice(island.indexOf("claim.meta.exploreHref ? ("));
+    expect(link.slice(0, 80)).toContain("claim.meta.exploreHref ? (");
+    expect(link.slice(0, 500)).toContain("Open the source passage in the compiled sample");
+    expect(link.slice(0, 500)).toContain(") : null}");
+  });
+
+  it("fires world_to_explore from the click, with the enumerated origin only", () => {
+    expect(island).toContain('onClick={() => trackFunnel("world_to_explore", { from: "claim" })}');
+    expect(island.match(/world_to_explore/g)).toHaveLength(1);
   });
 
   it("pauses the 6 s cycle while the claim panel is hovered or focused", () => {

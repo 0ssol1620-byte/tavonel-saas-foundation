@@ -96,6 +96,12 @@ export type FunnelEvent =
   */
   | "explore_to_pricing"
   /*
+    The hop from /world to the proof: a click on the claim panel's link to the passage the claim was
+    read from. `from` is claim and the record is not sent -- only two records have a passage, and
+    the name already says where the reader was. Nothing fires on render.
+  */
+  | "world_to_explore"
+  /*
     §8-7's outcome for the Guided Proof Journey: the fourth of its four steps was reached in this
     page session, without an account. It fires from `components/explore/explore-stage.tsx` once
     the stage has marked all four, and carries nothing -- the four hops it is made of are already

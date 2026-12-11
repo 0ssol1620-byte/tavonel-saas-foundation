@@ -4,6 +4,7 @@ import { sourcePageRaster, sourceRegionRaster } from "@/lib/source-page-rasters"
 import { PUBLIC_CORPUS_PATH, PUBLIC_CORPUS_SRI, PUBLIC_CORPUS_STATS, publicCorpusIdsSha256, readPublicCorpus } from "@/lib/v34/public-corpus";
 import { PUBLIC_WORLD_SOURCE } from "@/lib/v34/route-provenance";
 import { describeOverview, KIND_COLORS, worldAltText } from "@/lib/v34/world-geometry";
+import { exploreHrefForRecord } from "@/lib/v34/world-explore-bridge";
 import { WorldIsland } from "./world-island";
 import type { WorldClaimPanel } from "./world-island";
 import styles from "./world.module.css";
@@ -65,7 +66,7 @@ function claimPanels(corpus: ReturnType<typeof readPublicCorpus>): WorldClaimPan
           <img className={styles.claimCrop} src={row.raster.crop.file} width={row.raster.crop.width} height={row.raster.crop.height} alt="" loading="lazy" decoding="async" />
         </ProofSurface>
       ),
-      meta: { label: record.label, pageLabel: `Source page ${pageLabel}`, bboxLabel, excerpt: row.excerpt },
+      meta: { label: record.label, pageLabel: `Source page ${pageLabel}`, bboxLabel, excerpt: row.excerpt, exploreHref: exploreHrefForRecord(recordId) },
     };
   });
 }

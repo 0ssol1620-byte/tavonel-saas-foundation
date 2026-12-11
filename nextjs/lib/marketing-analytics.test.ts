@@ -398,6 +398,16 @@ describe("P2-07: the Vercel collector waits for consent on a public page", () =>
     expect(marketingEventPayload(false, "/explore", { event: "explore_to_pricing" })).toBeNull();
   });
 
+  it("admits world_to_explore as a public click name, from /world and not from the workspace", () => {
+    expect(MARKETING_EVENTS.has("world_to_explore")).toBe(true);
+    expect(marketingEventPayload(true, "/world", { event: "world_to_explore", from: "claim" })).toEqual({
+      name: "world_to_explore",
+      params: { page_location: "https://tavonel.com/world", page_title: "TAVONEL" },
+    });
+    expect(marketingEventPayload(true, "/workspace", { event: "world_to_explore" })).toBeNull();
+    expect(marketingEventPayload(false, "/world", { event: "world_to_explore" })).toBeNull();
+  });
+
   it("admits the two public click names G3 adds, and not the question one", () => {
     for (const name of ["cta_clicked", "explore_object_selected"]) expect(MARKETING_EVENTS.has(name), name).toBe(true);
     expect(MARKETING_EVENTS.has("explore_ask_used")).toBe(false);
