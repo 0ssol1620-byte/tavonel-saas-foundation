@@ -6,9 +6,14 @@ import { publicCorpusIdsSha256, readPublicCorpus } from "./public-corpus";
 import {
   buildMesh,
   DEFAULT_CAMERA,
+  depthLight,
+  depthScale,
+  glyphUnit,
+  stageUnit,
   describe as describeRecord,
   describeOverview,
   fnv1a,
+  glyphSize,
   idsDigest,
   idsDigestInput,
   incidentRelationCount,
@@ -152,6 +157,64 @@ describe("digest", () => {
   });
 });
 
+/* PR-1: size by relationship count, sources as page glyphs, claims in the brand green. */
+describe("node size", () => {
+  const layout = layoutWorld(corpus, "layers");
+  const degree = new Map<string, number>();
+  for (const e of corpus.edges) for (const id of [e.a, e.b]) degree.set(id, (degree.get(id) ?? 0) + 1);
+  const sized = layout.nodes.filter((n) => n.kind !== "Source");
+
+  it("counts both endpoints of every relationship as the record's degree, and keeps the corpus-wide maximum", () => {
+    for (const n of layout.nodes) expect(n.degree).toBe(degree.get(n.id) ?? 0);
+    expect(layout.maxDegree).toBe(Math.max(...degree.values()));
+    expect(layout.nodes.reduce((s, n) => s + n.degree, 0)).toBe(2 * corpus.edges.length);
+  });
+
+  it("sizes entities, concepts, claims and changes by degree: 2.0 for a leaf up to 7.5 for the busiest, never beyond", () => {
+    const busiest = Math.max(...sized.map((n) => n.degree));
+    for (const n of sized) expect(n.r).toBeCloseTo(2 + 5.5 * Math.sqrt(n.degree / busiest), 10);
+    expect(Math.max(...sized.map((n) => n.r))).toBeCloseTo(7.5, 10);
+    expect(Math.min(...sized.map((n) => n.r))).toBeGreaterThanOrEqual(2);
+    expect(Math.max(...sized.map((n) => n.r)) - Math.min(...sized.map((n) => n.r))).toBeGreaterThan(3);
+  });
+
+  it("keeps every source one fixed size whatever its degree, drawn 7 by 9", () => {
+    const sources = layout.nodes.filter((n) => n.kind === "Source");
+    expect(sources).toHaveLength(92);
+    expect(new Set(sources.map((n) => n.r))).toEqual(new Set([8]));
+    expect(new Set(sources.map((n) => n.degree)).size).toBeGreaterThan(1);
+    expect(glyphSize(8)).toEqual({ w: 7, h: 9 });
+  });
+
+  it("draws the claims in the brand green, in the legend, the mesh and the static image", () => {
+    expect(KIND_COLORS.Claim).toBe("#c9f2a5");
+    expect(layout.nodes.filter((n) => n.kind === "Claim")).toHaveLength(2);
+    const mesh = buildMesh(layout, null);
+    const i = layout.nodes.findIndex((n) => n.kind === "Claim");
+    expect([...mesh.nodes.slice(i * 8 + 3, i * 8 + 6)].map((v) => Math.round(v * 255))).toEqual([0xc9, 0xf2, 0xa5]);
+    expect(renderStaticSvg(corpus)).toContain('stop-color="#c9f2a5"');
+  });
+
+  it("scales a node with the stage it is drawn on, and keeps a page glyph legible", () => {
+    expect(stageUnit(760)).toBe(1);
+    expect(stageUnit(600)).toBeCloseTo(600 / 760, 10);
+    expect(stageUnit(354)).toBe(0.5);
+    expect(stageUnit(100)).toBe(0.5);
+    expect(stageUnit(4000)).toBe(1.2);
+    expect(glyphUnit(0.5)).toBe(0.8);
+    expect(glyphUnit(1.2)).toBe(1.2);
+  });
+
+  it("shrinks a record far from the camera and dims it, and the other way round", () => {
+    expect(depthScale(7)).toBe(1.25);
+    expect(depthScale(15)).toBe(0.8);
+    expect(depthScale(10.5)).toBe(1);
+    expect(depthLight(9)).toBe(1);
+    expect(depthLight(14)).toBeCloseTo(0.5, 10);
+    expect(depthLight(30)).toBe(0.5);
+  });
+});
+
 describe("mesh", () => {
   const layout = layoutWorld(corpus, "layers");
 
@@ -171,10 +234,18 @@ describe("mesh", () => {
     expect(related.size).toBe(1 + new Set(corpus.edges.filter((e) => e.a === focus || e.b === focus).flatMap((e) => [e.a, e.b]).filter((id) => id !== focus)).size);
     const mesh = buildMesh(layout, focus);
     layout.nodes.forEach((n, i) => {
-      expect(mesh.nodes[i * 8 + 6]).toBeCloseTo(related.has(n.id) ? 0.94 : 0.15, 5);
+      expect(mesh.nodes[i * 8 + 6]).toBeCloseTo(related.has(n.id) ? 1 : 0.15, 5);
     });
     const focused = layout.nodes.findIndex((n) => n.id === focus);
     expect(mesh.nodes[focused * 8 + 7]).toBe(12);
+  });
+
+  it("marks a source with a negative size so it draws as a page glyph, also when focused", () => {
+    const source = layout.nodes.findIndex((n) => n.kind === "Source");
+    expect(buildMesh(layout, null).nodes[source * 8 + 7]).toBe(-8);
+    expect(buildMesh(layout, layout.nodes[source]!.id).nodes[source * 8 + 7]).toBe(-12);
+    const concept = layout.nodes.findIndex((n) => n.kind === "Concept");
+    expect(buildMesh(layout, null).nodes[concept * 8 + 7]).toBeGreaterThan(0);
   });
 });
 
@@ -203,19 +274,23 @@ describe("accessible text", () => {
 describe("static SVG", () => {
   it("renders every record and relationship, with title and description", () => {
     const svg = renderStaticSvg(corpus, { idsSha: "x" });
-    expect(svg.match(/<circle /g)).toHaveLength(567);
+    // 475 glows and 92 source page glyphs, 567 drawn records either way.
+    expect(svg.match(/<circle /g)).toHaveLength(475);
+    expect(svg.match(/<rect [^>]*data-kind="Source"/g)).toHaveLength(92);
+    expect(svg.match(/<(?:circle|rect) [^>]*data-id=/g)).toHaveLength(567);
     expect(svg.match(/<line /g)).toHaveLength(1513);
     expect(svg).toContain("<title");
     expect(svg).toContain("<desc");
     expect(svg).toContain('viewBox="0 0 900 620"');
-    for (const color of Object.values(KIND_COLORS)) expect(svg).toContain(color);
+    expect(svg).toContain(KIND_COLORS.Source);
+    for (const kind of ["Entity", "Concept", "Claim", "Change"] as const) expect(svg).toContain(`id="g${kind[0]}"`);
   });
 
   it("is served by the route handler with the corpus's own ids and relationships and the same digest", async () => {
     const response = GET(new Request("http://localhost/v34/world-layers.svg"));
     expect(response.headers.get("content-type")).toBe("image/svg+xml");
     const svg = await response.text();
-    const ids = [...svg.matchAll(/<circle [^>]*data-id="([^"]*)"/g)].map((m) => m[1]!);
+    const ids = [...svg.matchAll(/<(?:circle|rect) [^>]*data-id="([^"]*)"/g)].map((m) => m[1]!);
     expect(ids).toHaveLength(567);
     expect(new Set(ids)).toEqual(new Set(corpus.nodes.map((n) => n.id)));
     const lines = [...svg.matchAll(/<line [^>]*data-a="([^"]*)" data-b="([^"]*)"/g)].map((m) => [m[1]!, m[2]!] as const);

@@ -1,4 +1,4 @@
-import { buildMesh, cameraMatrix, VERTEX_FLOATS } from "@/lib/v34/world-geometry";
+import { buildMesh, cameraMatrix, stageUnit, VERTEX_FLOATS } from "@/lib/v34/world-geometry";
 import type { Camera, WorldLayout, WorldMesh } from "@/lib/v34/world-geometry";
 import type { RendererOptions, WorldRenderer } from "./renderer-types";
 
@@ -10,10 +10,16 @@ import type { RendererOptions, WorldRenderer } from "./renderer-types";
 
 type GL = WebGLRenderingContext | WebGL2RenderingContext;
 
-const VERTEX = `attribute vec3 pos;attribute vec4 color;attribute float size;uniform mat4 mvp;uniform float dpr;varying vec4 col;void main(){gl_Position=mvp*vec4(pos,1.);gl_PointSize=clamp(size*dpr*8.3/max(2.,gl_Position.w),1.1,20.);col=color;}`;
-const FRAGMENT = `precision mediump float;varying vec4 col;uniform float points;void main(){if(points>0.5){float dist=length(gl_PointCoord-vec2(.5));if(dist>.5)discard;float rim=1.-smoothstep(.39,.5,dist);float core=1.-smoothstep(.08,.43,dist);gl_FragColor=vec4(mix(col.rgb,vec3(.96,1.,.98),core*.35),col.a*rim);}else{gl_FragColor=col;}}`;
+/*
+  Records are point sprites drawn additively, so a bright core sits in a faint halo and the order does not matter.
+  A negative size marks a page glyph (a source): a rounded page 7 x 9 px at size 8 with a folded corner and three
+  text lines, drawn crisp with no halo. Any other size is a glow whose core radius is that many CSS px (the sprite is
+  1.6 times that, with a squared smoothstep falloff). Both grow and shrink with view depth and dim with distance, the same
+  numbers as depthScale and depthLight in world-geometry.ts, which the Canvas2D renderer and the static SVG share.
+*/
+const VERTEX = `attribute vec3 pos;attribute vec4 color;attribute float size;uniform mat4 mvp;uniform float dpr,unit;varying vec4 col;varying float glyph,side,lit;void main(){gl_Position=mvp*vec4(pos,1.);float w=max(gl_Position.w,2.);glyph=step(size,0.);float r=abs(size)*(glyph>.5?max(unit,.8):unit)*clamp(10.5/w,.8,1.25);side=glyph>.5?1.125*r+2.:3.2*r;lit=clamp(1.-(w-9.)*.1,.5,1.);gl_PointSize=clamp(side*dpr,1.,64.);col=color;}`;
+const FRAGMENT = `precision mediump float;varying vec4 col;varying float glyph,side,lit;uniform float points;float ln(float t,float y){return 1.-smoothstep(.04,.07,abs(t-y));}void main(){if(points<.5){gl_FragColor=col;return;}vec2 p=(gl_PointCoord-.5)*side;vec3 c=col.rgb;float a;if(glyph>.5){float hh=(side-2.)*.5;float hw=hh*.7778;float f=hh*.512;vec2 q=abs(p)-vec2(hw,hh)+1.2;float d=length(max(q,0.))+min(max(q.x,q.y),0.)-1.2;a=1.-smoothstep(-.5,.5,d);float k=p.x-p.y-(hw+hh-f);a*=1.-smoothstep(-.3,.3,k);if(k<0.&&p.x>hw-f&&p.y<f-hh)c*=.5;float t=(p.y+hh)/(2.*hh);float l=max(ln(t,.42),max(ln(t,.6),ln(t,.78)))*step(abs(p.x),hw-1.2);a*=1.-.6*l;}else{float d=length(p)/(side*.5);a=1.-smoothstep(0.,1.,d);a*=a;c=mix(c,vec3(.97),(1.-smoothstep(0.,.22,d))*.35);}gl_FragColor=vec4(c*lit,col.a*a);}`;
 
-const DPR_CAP = 2;
 /* WORLD_GROUND (#07100e) as floats, so the GL clear colour matches the Canvas2D and SVG grounds exactly. */
 const GROUND_RGB = [7 / 255, 16 / 255, 14 / 255] as const;
 const STRIDE = VERTEX_FLOATS * 4;
@@ -59,10 +65,12 @@ export function createWebglRenderer(canvas: HTMLCanvasElement, options: Renderer
   ].map((a) => ({ ...a, location: gl.getAttribLocation(program, a.name) }));
   const mvpLocation = gl.getUniformLocation(program, "mvp");
   const dprLocation = gl.getUniformLocation(program, "dpr");
+  const unitLocation = gl.getUniformLocation(program, "unit");
   const pointsLocation = gl.getUniformLocation(program, "points");
   const buffers = [gl.createBuffer(), gl.createBuffer(), gl.createBuffer()];
   let mesh: WorldMesh | null = null;
   let disposed = false;
+  let dprCap = 2;
 
   const lost = (event: Event) => {
     event.preventDefault();
@@ -79,11 +87,14 @@ export function createWebglRenderer(canvas: HTMLCanvasElement, options: Renderer
         gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
       });
     },
+    setDprCap(cap: number) {
+      dprCap = cap;
+    },
     draw(camera: Camera) {
       if (disposed || !mesh || gl.isContextLost()) return;
       const rect = canvas.getBoundingClientRect();
       if (rect.width < 4 || rect.height < 4) return;
-      const dpr = Math.min(window.devicePixelRatio || 1, DPR_CAP);
+      const dpr = Math.min(window.devicePixelRatio || 1, dprCap);
       const w = Math.round(rect.width * dpr);
       const h = Math.round(rect.height * dpr);
       if (canvas.width !== w || canvas.height !== h) {
@@ -96,9 +107,11 @@ export function createWebglRenderer(canvas: HTMLCanvasElement, options: Renderer
       gl.useProgram(program);
       gl.uniformMatrix4fv(mvpLocation, false, cameraMatrix(camera, rect.width / rect.height));
       gl.uniform1f(dprLocation, dpr);
+      gl.uniform1f(unitLocation, stageUnit(rect.width));
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       gl.disable(gl.DEPTH_TEST);
+      gl.depthMask(false);
       [mesh.planes, mesh.edges, mesh.nodes].forEach((data, i) => {
         const count = data.length / VERTEX_FLOATS;
         if (!count) return;
@@ -107,10 +120,7 @@ export function createWebglRenderer(canvas: HTMLCanvasElement, options: Renderer
           gl.enableVertexAttribArray(a.location);
           gl.vertexAttribPointer(a.location, a.size, gl.FLOAT, false, STRIDE, a.offset);
         }
-        if (i === 2) {
-          gl.enable(gl.DEPTH_TEST);
-          gl.depthMask(true);
-        }
+        if (i === 2) gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
         gl.uniform1f(pointsLocation, i === 2 ? 1 : 0);
         gl.drawArrays(i === 2 ? gl.POINTS : gl.LINES, 0, count);
       });

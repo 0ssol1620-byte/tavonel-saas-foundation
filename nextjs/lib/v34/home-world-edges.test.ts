@@ -8,7 +8,7 @@ import { GET } from "@/app/v34/world-layers.svg/route";
   not the layout code that produced them, so a line whose end is not on a record fails here whatever made it.
 */
 
-type Circle = { id: string; cx: number; cy: number };
+type Circle = { id: string; cx: number; cy: number; slack: number };
 type Line = { a: string; b: string; x1: number; y1: number; x2: number; y2: number };
 
 const num = (value: string | undefined) => Number(value);
@@ -17,7 +17,11 @@ const num = (value: string | undefined) => Number(value);
 function danglingEdges(svg: string): string[] {
   const circles = new Map<string, Circle>();
   for (const m of svg.matchAll(/<circle cx="([^"]*)" cy="([^"]*)"[^>]*data-id="([^"]*)"/g)) {
-    circles.set(m[3]!, { id: m[3]!, cx: num(m[1]), cy: num(m[2]) });
+    circles.set(m[3]!, { id: m[3]!, cx: num(m[1]), cy: num(m[2]), slack: 0 });
+  }
+  // A source is a page glyph: its centre is the middle of the rectangle, which the writer centres on the line ends' own rounded point (to a hundredth).
+  for (const m of svg.matchAll(/<rect x="([^"]*)" y="([^"]*)" width="([^"]*)" height="([^"]*)"[^>]*data-id="([^"]*)"/g)) {
+    circles.set(m[5]!, { id: m[5]!, cx: num(m[1]) + num(m[3]) / 2, cy: num(m[2]) + num(m[4]) / 2, slack: 0.011 });
   }
   const lines: Line[] = [...svg.matchAll(/<line x1="([^"]*)" y1="([^"]*)" x2="([^"]*)" y2="([^"]*)" data-a="([^"]*)" data-b="([^"]*)"/g)]
     .map((m) => ({ x1: num(m[1]), y1: num(m[2]), x2: num(m[3]), y2: num(m[4]), a: m[5]!, b: m[6]! }));
@@ -27,8 +31,8 @@ function danglingEdges(svg: string): string[] {
     const to = circles.get(line.b);
     if (!from) problems.push(`${line.a} -> ${line.b}: no record ${line.a}`);
     if (!to) problems.push(`${line.a} -> ${line.b}: no record ${line.b}`);
-    if (from && (from.cx !== line.x1 || from.cy !== line.y1)) problems.push(`${line.a} -> ${line.b}: starts off ${line.a}`);
-    if (to && (to.cx !== line.x2 || to.cy !== line.y2)) problems.push(`${line.a} -> ${line.b}: ends off ${line.b}`);
+    if (from && (Math.abs(from.cx - line.x1) > from.slack || Math.abs(from.cy - line.y1) > from.slack)) problems.push(`${line.a} -> ${line.b}: starts off ${line.a}`);
+    if (to && (Math.abs(to.cx - line.x2) > to.slack || Math.abs(to.cy - line.y2) > to.slack)) problems.push(`${line.a} -> ${line.b}: ends off ${line.b}`);
   }
   return problems;
 }
