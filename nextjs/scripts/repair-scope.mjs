@@ -3643,9 +3643,11 @@ export const V34_PROGRAM_AFFECTED_OWNERS = Object.freeze({
     externalChecks: Object.freeze({}),
   }),
   // global-collection-compile (WO-BIG-2): the per-bound "one World?" judgement. Its own suite imports the module.
+  // Corpus batching joins it (PR #331): the partitioner that turns a corpus selection into compile-sized
+  // parts is the other half of "how does a corpus become Worlds"; its own suite is the direct suite.
   'global-collection-compile': Object.freeze({
-    paths: Object.freeze(['lib/global-collection-compile.test.ts', 'lib/global-collection-compile.ts']),
-    unitFiles: Object.freeze(['lib/global-collection-compile.test.ts']),
+    paths: Object.freeze(['lib/corpus-batching.ts', 'lib/global-collection-compile.test.ts', 'lib/global-collection-compile.ts']),
+    unitFiles: Object.freeze(['lib/corpus-batching.test.ts', 'lib/global-collection-compile.test.ts']),
     browserFiles: Object.freeze([]),
     externalChecks: Object.freeze({}),
   }),

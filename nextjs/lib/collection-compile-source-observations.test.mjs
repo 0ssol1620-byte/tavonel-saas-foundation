@@ -135,7 +135,12 @@ test("SYNTHETIC: invalid OCR and failed Core retain original failures without fa
     const f = compileFixture(options);
     const result = await f.runCollectionCompile(WS, [DOC]);
     assert.equal(result.ok, false);
-    assert.equal(result.code, options.invalidInput ? "OCR_BINDING_INVALID" : "CORE_TEST_UNAVAILABLE");
+    // A defective document is a per-document defect now, not a batch failure: the batch
+    // code names the defect set and the defect keeps the original per-document reason.
+    assert.equal(result.code, options.invalidInput ? "COMPILE_DOCUMENT_DEFECTS" : "CORE_TEST_UNAVAILABLE");
+    if (options.invalidInput) {
+      assert.deepEqual(plain(result.payload.defects), [{ documentId: DOC, code: "OCR_BINDING_INVALID" }]);
+    }
     assert.equal(f.audit.length, 0); assert.ok(!f.activity.includes("persist"));
   }
 });

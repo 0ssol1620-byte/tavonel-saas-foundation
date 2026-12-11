@@ -103,6 +103,18 @@ export type CollectionCompileRun =
   | { ok: true; status: 200; payload: CollectionCompileSuccess }
   | { ok: false; status: number; code: string; payload: Record<string, unknown>; retryAfterSeconds?: number };
 
+/**
+ * One document's defect, named per file: the compile names which document could not be read
+ * or bound and why, instead of refusing the whole batch with one code for every document in
+ * it. The worker turns these into blockers the customer can act on; the good documents are
+ * never compiled without the defective ones, and never silently dropped either.
+ */
+export type CompileDocumentDefect = {
+  documentId: string;
+  code: "OCR_BINDING_INVALID" | "OCR_REGIONS_REQUIRED" | "JSON_TOO_LARGE" | "COMPILE_INPUT_TOO_LARGE";
+  sizeLimit?: JsonSizeLimit;
+};
+
 /** Server-owned identity metadata only; it never grants source access. Not accepted from JSON. */
 export type CompileObservationPrincipal = Readonly<{
   userId: string | null;
@@ -111,9 +123,13 @@ export type CompileObservationPrincipal = Readonly<{
   authorizationRevision?: number | null;
 }>;
 
-/** The compiler has not been given anything to read yet; the caller should wait, not fail. */
+/**
+ * The compiler has not been given anything to read yet; the caller should wait, not fail.
+ * A result that could not be fetched (OCR_RESULT_UNREADABLE) is the same wait: the listing
+ * said it was there and the fetch failed in transit, so the reading has not finished.
+ */
 export function isCompileWaitingOnReading(code: string) {
-  return code === "OCR_NOT_READY" || code === "SOURCE_VERSION_CHANGED";
+  return code === "OCR_NOT_READY" || code === "SOURCE_VERSION_CHANGED" || code === "OCR_RESULT_UNREADABLE";
 }
 
 async function readCompileAuthorization(workspaceId: string, documentIds: readonly string[]): Promise<SourceAuthorizationResult & { scope?: "direct_upload" | "connector" }> {
@@ -334,6 +350,9 @@ async function compileOnce(
   }
   let fetchedBytes = 0;
   let fetchedRegions = 0;
+  // Per-document defects found while reading and validating this batch. A defect names one
+  // document; the batch is refused with them only after the whole set has been judged.
+  const defects: CompileDocumentDefect[] = [];
   const fanout = globalCollection ? 1 : 4;
   const budget = globalCollection ? GLOBAL_COLLECTION_MAX_BYTES : COMPILE_INPUT_MAX_OCR_BYTES;
   // Every read is bounded by what is left of this compile's budget; global reads are sequential.
@@ -347,10 +366,19 @@ async function compileOnce(
       fetchedRegions += batch.reduce((sum, result) => sum + (result.ok && result.json && typeof result.json === "object" && Array.isArray((result.json as { regions?: unknown }).regions) ? ((result.json as { regions: unknown[] }).regions.length) : 0), 0);
     }
     /*
-      A size refusal ends the read here, without reading or parsing the rest. It names the
-      document, and says which bound it crossed: the ocr.json bound itself (the object is larger
+      A size refusal names the document, and says which bound it crossed: the ocr.json bound itself (the object is larger
       than the worker could have stored) or this compile's budget (the object is fine, the set
       is not). An ocr.json over a bound is a size refusal, never OCR_BINDING_INVALID.
+
+      A size refusal is a defect of one document, not of the batch -- except for a global
+      collection, whose budget is the collection's own and whose refusal stays batch-level.
+      The object-bound refusal names a document that can never be read, so the read goes on
+      with the rest of the set and the defect is reported with the rest below. The
+      budget-bound refusal names the document the set ran out on and stops the read here:
+      the rest of the set was never read, so it cannot be judged yet, and the defects found
+      so far are returned at once; the next turn re-reads the rest once the named document
+      is removed. Either way the customer is told which document, and the good documents
+      are neither compiled without it nor silently dropped.
     */
     const refusedAt = batch.findIndex((result) => "sizeLimit" in result);
     if (refusedAt >= 0) {
@@ -361,27 +389,61 @@ async function compileOnce(
         ? { ...sizeLimit, documentId }
         : { object: "compile-input" as const, bytes: sizeLimit.bytes === null ? null : fetchedBytes + sizeLimit.bytes,
             bound: budget, documentId };
-      return { ok: false, status: 413,
-        code: globalCollection ? "GLOBAL_COLLECTION_RESOURCE_LIMIT" : objectBound ? "JSON_TOO_LARGE" : "COMPILE_INPUT_TOO_LARGE",
-        payload: { sizeLimit: detail } };
+      if (globalCollection) {
+        return { ok: false, status: 413, code: "GLOBAL_COLLECTION_RESOURCE_LIMIT", payload: { sizeLimit: detail } };
+      }
+      defects.push({ documentId, code: objectBound ? "JSON_TOO_LARGE" : "COMPILE_INPUT_TOO_LARGE", sizeLimit: detail });
+      if (!objectBound) {
+        return { ok: false, status: 422, code: "COMPILE_DOCUMENT_DEFECTS", payload: { defects } };
+      }
     }
     if (globalCollection && (fetchedBytes > GLOBAL_COLLECTION_MAX_BYTES || fetchedRegions > GLOBAL_COLLECTION_MAX_REGIONS)) {
       return { ok: false, status: 413, code: "GLOBAL_COLLECTION_RESOURCE_LIMIT", payload: {} };
     }
   }
   // An OCR result that could not be read at all is a binding failure, not a missing-region one.
+  // A fetch that failed in transit is neither: the reading has not finished, so the caller
+  // waits and retries, exactly as for a document whose OCR JSON is not ready yet. A result
+  // that could not be parsed, or was never JSON, is defective and named below. An environment
+  // refusal (the wrong bucket, a key outside the OCR prefix) is not a document's defect at
+  // all: it fails the batch as before, so a misconfigured deploy is paged instead of parked.
   const bodies = fetched.map((result) => (result.ok ? result.json : null));
   shadow.read = { selected: selected as DocumentListItem[], fetched };
-  if (bodies.some((body) => body === null || typeof body !== "object")) {
+  const defectById = new Map(defects.map((defect) => [defect.documentId, defect]));
+  const addDefect = (defect: CompileDocumentDefect) => {
+    if (!defectById.has(defect.documentId)) {
+      defectById.set(defect.documentId, defect);
+      defects.push(defect);
+    }
+  };
+  const unreadable = selected.filter((item, index) => {
+    const result = fetched[index]!;
+    return !result.ok && (result.code === "GET_FAILED" || result.code === "NOT_FOUND");
+  });
+  if (unreadable.length > 0) {
+    return { ok: false, status: 409, code: "OCR_RESULT_UNREADABLE",
+      payload: { documentIds: unreadable.map((item) => item!.documentId) }, retryAfterSeconds: 5 };
+  }
+  if (fetched.some((result) => !result.ok && (result.code === "BUCKET_NOT_FOUNDATION" || result.code === "OCR_JSON_PREFIX_REQUIRED"))) {
     return { ok: false, status: 422, code: "OCR_BINDING_INVALID", payload: {} };
   }
+  selected.forEach((item, index) => {
+    const body = bodies[index];
+    if (body === null || typeof body !== "object") addDefect({ documentId: item!.documentId, code: "OCR_BINDING_INVALID" });
+  });
   // The v3 conflict contract is region-scoped. Never silently discard an
   // unrecognized sidecar or let an unknown OCR version fall back to v2.
   // A v1 read is known, not unknown: it reaches OCR_REGIONS_REQUIRED below and is never dispatched.
-  if (bodies.some((body) => ocrSchemaUnbound(body as Record<string, unknown>))) {
-    return { ok: false, status: 422, code: "OCR_BINDING_INVALID", payload: {} };
-  }
-  const candidates = bodies.map((body, index) => ocrCandidate(selected[index]!, body as Record<string, unknown>));
+  selected.forEach((item, index) => {
+    const body = bodies[index];
+    if (body !== null && typeof body === "object" && ocrSchemaUnbound(body as Record<string, unknown>)) {
+      addDefect({ documentId: item!.documentId, code: "OCR_BINDING_INVALID" });
+    }
+  });
+  // A defective body has no regions to read and no input to validate; the empty object keeps
+  // the candidate aligned by index while the defect above carries the reason.
+  const candidates = bodies.map((body, index) => ocrCandidate(selected[index]!,
+    (body !== null && typeof body === "object" ? body : {}) as Record<string, unknown>));
 
   /*
     A document read before region capture is refused, and told apart from a malformed one.
@@ -394,19 +456,16 @@ async function compileOnce(
     did not record where anything was". The document ids travel with the code so the caller can
     say which sources, rather than which corpus.
   */
-  const withoutRegions = documentsWithoutRegions(candidates);
-  if (withoutRegions.length > 0) {
-    return {
-      ok: false,
-      status: 422,
-      code: OCR_REGIONS_REQUIRED,
-      payload: { documentIds: withoutRegions },
-    };
+  for (const documentId of documentsWithoutRegions(candidates)) {
+    addDefect({ documentId, code: "OCR_REGIONS_REQUIRED" });
   }
 
   const inputs = candidates.map((candidate) => validateCollectionOcrInput(candidate));
-  if (inputs.some((item) => item === null)) {
-    return { ok: false, status: 422, code: "OCR_BINDING_INVALID", payload: {} };
+  inputs.forEach((item, index) => {
+    if (item === null) addDefect({ documentId: selected[index]!.documentId, code: "OCR_BINDING_INVALID" });
+  });
+  if (defects.length > 0) {
+    return { ok: false, status: 422, code: "COMPILE_DOCUMENT_DEFECTS", payload: { defects } };
   }
 
   const verifiedInputs = inputs.filter((item) => item !== null);

@@ -88,7 +88,7 @@ export function routerShadowRunOutcome(result: { ok: boolean; code?: string } | 
   if (code === "CORE_V2_UNAVAILABLE" || code === "CORE_V2_RECEIPT_INVALID" || code === "CORE_V2_PROJECTION_INVALID" || /^CORE_V2_HTTP_\d{3}$/.test(code)) {
     return { outcome_class: "operational", reason_code: "CORE_FAILED" };
   }
-  if (code === "OCR_BINDING_INVALID") return { outcome_class: "operational", reason_code: "INPUT_UNREADABLE" };
+  if (code === "OCR_BINDING_INVALID" || code === "OCR_RESULT_UNREADABLE") return { outcome_class: "operational", reason_code: "INPUT_UNREADABLE" };
   return { outcome_class: "unattributed", reason_code: "COMPILE_STOPPED" };
 }
 

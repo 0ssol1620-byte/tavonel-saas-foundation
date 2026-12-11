@@ -138,6 +138,8 @@ describe("run outcome (gap 4): operational, semantic and unattributed never merg
     [{ ok: false, code: "CORE_V2_HTTP_502" }, "operational", "CORE_FAILED"],
     [{ ok: false, code: "CORE_V2_PROJECTION_INVALID" }, "operational", "CORE_FAILED"],
     [{ ok: false, code: "OCR_BINDING_INVALID" }, "operational", "INPUT_UNREADABLE"],
+    [{ ok: false, code: "OCR_RESULT_UNREADABLE" }, "operational", "INPUT_UNREADABLE"],
+    [{ ok: false, code: "COMPILE_DOCUMENT_DEFECTS" }, "unattributed", "COMPILE_STOPPED"],
     [{ ok: false, code: "OCR_NOT_READY" }, "unattributed", "COMPILE_STOPPED"],
     [{ ok: false, code: "SOURCE_VERSION_CHANGED" }, "unattributed", "COMPILE_STOPPED"],
     [{ ok: false, code: "CORE_V2_HTTP_5xx" }, "unattributed", "COMPILE_STOPPED"],
