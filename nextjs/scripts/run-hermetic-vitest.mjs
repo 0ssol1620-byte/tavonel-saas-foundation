@@ -37,7 +37,14 @@ for (const [name, value] of Object.entries(process.env)) {
 env.NODE_ENV = "test";
 
 const vitest = fileURLToPath(new URL("../node_modules/vitest/vitest.mjs", import.meta.url));
-const result = spawnSync(process.execPath, [vitest, "run", ...process.argv.slice(2)], {
+/*
+ * A Vercel build log is cut off at 4 MB, and both production builds of 382fcacf ended in ERROR with the
+ * log stopping there: the 1,000-case output-limit suite writes several megabytes of audit lines on its
+ * own. So the prebuild run stays quiet for passing tests (a failing file still prints its own output,
+ * and the wrapper measures 7 KB for that suite). CI keeps the full log: only this Next.js prebuild
+ * wrapper passes the flag.
+ */
+const result = spawnSync(process.execPath, [vitest, "run", "--silent=passed-only", ...process.argv.slice(2)], {
   cwd: fileURLToPath(new URL("..", import.meta.url)),
   env,
   stdio: "inherit",
