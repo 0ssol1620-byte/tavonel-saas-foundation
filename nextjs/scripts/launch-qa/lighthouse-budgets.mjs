@@ -92,7 +92,16 @@ const budgets = {
   RATCHET-GX03-20261109.json beside BASELINE-L0.json. This job builds without
   NEXT_PUBLIC_TAVONEL_ANALYTICS_ENABLED, so it measures about 159.5 kB until the flag is set.
 */
-const scriptRatchetBytes = { "/": 166_912 };
+/*
+  2026-12-12, PR-2 (#346): RE-DERIVED, not raised. The World island (PR-1 visual + PR-2 motion,
+  claim-to-page scene, focus cycle) is a deliberate addition to / and must weigh more: the lane
+  already reduced first (8392336c dropped the camera nudge and the arrow-key walk; 70c8cb8e
+  keeps the finder and legend out of the hero). Largest sample: 168,661 B (CI Launch QA run
+  48817390820, head 71ec5b9a, 3 runs, all 168,661), so 168,960 by the rule above. The core-repo
+  receipt JSON beside BASELINE-L0.json follows from the coordinator; the measurement is recorded
+  here and in the commit.
+*/
+const scriptRatchetBytes = { "/": 168_960 };
 
 try {
   const health = await fetch(`${baseUrl}/api/healthz`);
