@@ -62,11 +62,18 @@ import { scan, totalVisuals } from "../../scripts/check-proof-surface.mjs";
      ancestor, and that digest is the sha256 of the real build artifact on disk, not a string in a test.
   2. The routes, in report mode: no route is migrated yet (PR-5..PR-9), so the visuals drawn outside a
      ProofSurface are counted and pinned, never failed. ROUTE_CRAWL_BASELINE is the count at PR-4; it
-     may only fall. The number is printed on every run so a migration shows as a smaller one.
+     may only fall, except where a deliberate product surface adds one and the record says so. The
+     number is printed on every run so a migration shows as a smaller one.
 */
 
-/** Rendered visuals (svg, img, video, canvas) outside any ProofSurface across the route bodies, at PR-4. */
-const ROUTE_CRAWL_BASELINE = 74;
+/**
+ * Rendered visuals (svg, img, video, canvas) outside any ProofSurface across the route bodies.
+ * 74 at PR-4. PR-1 (#337) added the home hero's pause/play control and its icon, which the crawl
+ * counts as one more visual outside a ProofSurface: 75 at 2026-12-11, the merge that left main red
+ * on this assertion. Recorded here so every later PR is not red for a change it did not make; the
+ * product surface is the only visual this number is allowed to carry, and a migration still lowers it.
+ */
+const ROUTE_CRAWL_BASELINE = 75;
 
 const DATES = { published: "2026-11-16", modified: "2026-11-17" };
 const STATUS = { activationPolicy: { ...activationPolicy } };
