@@ -759,3 +759,61 @@ test("the closing action offers the reader their own sources", async ({ page }) 
   await expect(sources.locator("li")).toHaveCount(5);
   await expect(sources.locator("li").first()).toContainText(/filed \d{4}-\d{2}-\d{2} · /);
 });
+
+/*
+  PR-5.5. The two /world claim records open the proxy passage that states them, and the page's two
+  Pricing links are counted. Appended last so a branch that edits the tests above does not collide.
+*/
+test("a /world record's bridge link opens its source passage, and a tampered id opens nothing", async ({ page }) => {
+  // Imported here, not at the top of the file, so this addition stays a pure append.
+  const { EXPLORE_BRIDGE, exploreHrefForRecord } = await import("../lib/v34/world-explore-bridge");
+  await page.addInitScript(() => localStorage.setItem("tavonel.analytics-consent.v1", JSON.stringify({ allowed: false, expires: Date.now() + 86_400_000 })));
+  for (const row of EXPLORE_BRIDGE) {
+    const href = exploreHrefForRecord(row.recordId);
+    expect(href, row.recordId).toBeTruthy();
+    await page.goto(href!);
+    await expect(page.locator(STAGE), row.recordId).toHaveAttribute("data-world-act", "evidence");
+    await expect(page.locator("[data-evidence-unavailable]"), row.recordId).toHaveCount(0);
+    const sheet = page.locator("[data-source-sheet]");
+    await expect(sheet.locator("[data-active-region]").first(), row.recordId).toHaveAttribute("data-region-id", row.regionId);
+    // The amounts are read off the page, not typed into the bridge; the passage states both.
+    await expect(sheet, row.recordId).toContainText("$416.2 billion");
+    await expect(sheet, row.recordId).toContainText("$133.1 billion");
+  }
+  // A record the sample holds no passage for has no link at all, so there is nothing to follow.
+  expect(exploreHrefForRecord("sec26")).toBeNull();
+  const tampered = new URL(exploreHrefForRecord("sales")!, "http://localhost");
+  tampered.searchParams.set("evidence", `${EXPLORE_BRIDGE[0].regionId}x`);
+  await page.goto(`${tampered.pathname}${tampered.search}`);
+  const unavailable = page.locator('[role="alert"][data-evidence-unavailable]');
+  await expect(unavailable).toHaveCount(1);
+  await expect(unavailable).toContainText("This passage is not available here");
+  await expect(unavailable).not.toContainText(EXPLORE_BRIDGE[0].regionId);
+  await expect(page.locator("[data-source-sheet]")).toHaveCount(0);
+});
+
+test("the two Pricing links on /explore reach plain /pricing and are counted by position", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("tavonel.analytics-consent.v1", JSON.stringify({ allowed: false, expires: Date.now() + 86_400_000 })));
+  const funnel = () => page.evaluate(() => JSON.parse(sessionStorage.getItem("tavonel.funnel-log") ?? "[]") as Array<Record<string, string>>);
+  const pricing = (log: Array<Record<string, string>>) => log.filter((record) => record.event === "explore_to_pricing");
+  for (const place of ["header", "end"] as const) {
+    await page.goto("/explore");
+    const link = place === "header"
+      ? page.locator('nav[aria-label="TAVONEL"] a[data-phone="pricing"]')
+      : page.locator("section", { has: page.getByRole("link", { name: "Connect a source" }) }).last()
+        .getByRole("link", { name: "Pricing", exact: true });
+    await expect(link, place).toHaveCount(1);
+    // A plain destination: no purchase parameter and no fragment. On /pricing a checkout or offer
+    // parameter starts a purchase for a signed-in reader.
+    await expect(link, place).toHaveAttribute("href", "/pricing");
+    await link.scrollIntoViewIfNeeded();
+    await link.click();
+    await page.waitForURL(/\/pricing$/);
+    expect(new URL(page.url()).search).toBe("");
+    expect(pricing(await funnel()).at(-1), place).toEqual({ event: "explore_to_pricing", cta: place });
+  }
+  // The closing sentence is a sentence: the action row still holds exactly two buttons.
+  await page.goto("/explore");
+  const actions = page.locator("section", { has: page.getByRole("link", { name: "Connect a source" }) }).last().locator("div > a");
+  await expect(actions).toHaveCount(2);
+});
