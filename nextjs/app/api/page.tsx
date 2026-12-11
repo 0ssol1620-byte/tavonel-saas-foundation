@@ -54,7 +54,7 @@ export const metadata: Metadata = {
   title: "API reference — TAVONEL",
   description: "Every operation in the TAVONEL API, generated from the published OpenAPI contract: parameters, request and response schemas, examples, and the error codes each one returns.",
   alternates: { canonical: "/api" },
-  openGraph: { url: "/api" },
+  openGraph: { url: "/api", type: "website", siteName: "TAVONEL" },
 };
 
 const LANGUAGE_LABELS = { curl: "cURL", python: "Python", typescript: "TypeScript" } as const;

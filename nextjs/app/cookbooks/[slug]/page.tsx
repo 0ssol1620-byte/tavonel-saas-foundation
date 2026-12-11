@@ -67,7 +67,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     title: `${record.title} — TAVONEL`,
     description: outcome?.body ?? record.title,
     alternates: { canonical: `/cookbooks/${slug}` },
-    openGraph: { url: `/cookbooks/${slug}` },
+    openGraph: { url: `/cookbooks/${slug}`, type: "website", siteName: "TAVONEL" },
     /*
       A draft asks not to be indexed, and that is the whole publication mechanism here: the
       sitemap's ROUTES array, robots.txt's private list and this flag are the three places the

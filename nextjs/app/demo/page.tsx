@@ -15,7 +15,7 @@ export const metadata: Metadata = {
   description:
     "See a compile end to end: a source changes, a person reviews it, and the answer that follows opens at the page it came from, with the evidence still attached.",
   alternates: { canonical: "/demo" },
-  openGraph: { url: "/demo" },
+  openGraph: { url: "/demo", type: "website", siteName: "TAVONEL" },
 };
 
 export default function DemoPage() {

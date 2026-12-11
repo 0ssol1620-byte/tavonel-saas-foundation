@@ -124,6 +124,7 @@ export const metadata: Metadata = {
     title: BRAND_LINE.headline,
     description: BRAND_LINE.descriptor,
     type: "website",
+    siteName: "TAVONEL",
     url: "/",
   },
 };

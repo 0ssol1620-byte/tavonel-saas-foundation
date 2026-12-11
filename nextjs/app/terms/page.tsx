@@ -22,7 +22,7 @@ export const metadata: Metadata = {
   // Each page declares its own address. Without this every route inherited the root
   // canonical ("/"), so a crawler was told 22 distinct pages were all the homepage.
   alternates: { canonical: "/terms" },
-  openGraph: { url: "/terms" },
+  openGraph: { url: "/terms", type: "website", siteName: "TAVONEL" },
   title: "Terms of service — TAVONEL",
   description: "The TAVONEL self-service terms, version 2026-09-30, published exactly as a workspace owner accepts them, with the processing addendum that forms part of them.",
 };

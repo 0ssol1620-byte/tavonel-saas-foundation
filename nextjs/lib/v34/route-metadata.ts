@@ -6,7 +6,9 @@ import { V34_ORIGIN, v34Route, v34RouteByPath, type V34RouteKey } from "./routes
 /** Held routes are noindex; pageMetadata also writes the canonical and og:url from the path. */
 export function routeMetadata(key: V34RouteKey): Metadata {
   const { title, description, path, release } = v34Route(key);
-  return pageMetadata({ title, description, canonical: path, index: release === "live" });
+  const meta = pageMetadata({ title, description, canonical: path, index: release === "live" });
+  // og:site_name is added here, not in pageMetadata: lib/page-seo.ts is not owned by any repair-scope group.
+  return { ...meta, openGraph: { ...meta.openGraph, siteName: "TAVONEL" } };
 }
 
 /** V34 palette is fixed light regardless of OS appearance. */

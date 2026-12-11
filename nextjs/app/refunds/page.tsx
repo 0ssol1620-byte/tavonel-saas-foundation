@@ -37,7 +37,7 @@ export function generateMetadata(): Metadata {
     // Each page declares its own address. Without this every route inherited the root
     // canonical ("/"), so a crawler was told 22 distinct pages were all the homepage.
     alternates: { canonical: "/refunds" },
-    openGraph: { url: "/refunds" },
+    openGraph: { url: "/refunds", type: "website", siteName: "TAVONEL" },
     title: "Cancellation and refunds — TAVONEL",
     description: liveChargesEnabled
       ? "How to cancel TAVONEL access and when a charge is refundable. Checkout is processed by Paddle as merchant of record."

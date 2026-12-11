@@ -55,7 +55,7 @@ export const metadata: Metadata = {
   description:
     "Every source format TAVONEL reads, its support tier, what survives into the Compiled World and its limits. One list decides what the upload route accepts.",
   alternates: { canonical: "/sources" },
-  openGraph: { url: "/sources" },
+  openGraph: { url: "/sources", type: "website", siteName: "TAVONEL" },
   robots: { index: true, follow: true },
 };
 

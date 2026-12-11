@@ -15,7 +15,7 @@ describe("routeMetadata", () => {
       expect(meta.description).toBe(r.description);
       expect(canonicalOf(r.key)).toBe(r.key === "home" ? "https://tavonel.com/" : r.canonical);
       expect(canonicalOf(r.key).startsWith("https://tavonel.com")).toBe(true);
-      expect(meta.openGraph).toMatchObject({ url: r.path, title: r.title });
+      expect(meta.openGraph).toMatchObject({ url: r.path, title: r.title, siteName: "TAVONEL" });
     }
   });
 

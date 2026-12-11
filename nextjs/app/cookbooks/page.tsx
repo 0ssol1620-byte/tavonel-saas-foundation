@@ -42,7 +42,7 @@ export const metadata: Metadata = {
   description:
     "Six task guides that each take one piece of work through the product, from compiling a document set to tracing a figure, connecting an AI or signing a package.",
   alternates: { canonical: "/cookbooks" },
-  openGraph: { url: "/cookbooks" },
+  openGraph: { url: "/cookbooks", type: "website", siteName: "TAVONEL" },
 };
 
 /** The first sentence of a record's outcome, which is what the card is for. */

@@ -19,7 +19,7 @@ import { routeViewport } from "@/lib/v34/route-metadata";
 */
 export const metadata: Metadata = {
   alternates: { canonical: "/research/program" },
-  openGraph: { url: "/research/program" },
+  openGraph: { url: "/research/program", type: "website", siteName: "TAVONEL" },
   title: "Open problems in turning documents into knowledge — TAVONEL",
   description:
     "The open problems in compiling documents into evidence-bound, versioned knowledge: identity across documents, what supports a statement, what a change breaks.",

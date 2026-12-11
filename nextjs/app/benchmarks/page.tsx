@@ -45,7 +45,7 @@ export const metadata: Metadata = {
   description:
     "Measured results with their denominators and downloadable receipts, and the protocol a result meets before it is published.",
   alternates: { canonical: "/benchmarks" },
-  openGraph: { url: "/benchmarks" },
+  openGraph: { url: "/benchmarks", type: "website", siteName: "TAVONEL" },
   robots: { index: true, follow: true },
 };
 
