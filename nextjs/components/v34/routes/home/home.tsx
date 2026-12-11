@@ -43,29 +43,27 @@ export function HomeBody() {
       <HomeAnalytics />
       <HomeDropGuard />
 
-      <div className={s.heroClip}>
-        <Hero
-          variant="home"
-          eyebrow={HERO.eyebrow}
-          title={<>{HERO.titleLead}<span className={s.accent}>{HERO.titleAccent}</span></>}
-          lead={HERO.lead}
-          actions={
-            <>
-              <ButtonLink href={action.href} tone="onDark" analytics="hero-primary">{action.label}</ButtonLink>
-              <a className={s.watch} href={`#${WALKTHROUGH_ANCHOR}`} data-analytics="hero-secondary">{HERO.secondary}</a>
-              <p className={s.note}>{HERO.note}</p>
-            </>
-          }
-          art={<HeroArt />}
-          foot={
-            <ol className={s.layers} aria-label="Record layers, source to change">
-              {stats.layers.map((l) => (
-                <li key={l.kind}>{String(l.layer).padStart(2, "0")} / {l.kind}</li>
-              ))}
-            </ol>
-          }
-        />
-      </div>
+      <Hero
+        variant="home"
+        eyebrow={HERO.eyebrow}
+        title={<>{HERO.titleLead}<span className={s.accent}>{HERO.titleAccent}</span></>}
+        lead={HERO.lead}
+        actions={
+          <>
+            <ButtonLink href={action.href} tone="onDark" analytics="hero-primary">{action.label}</ButtonLink>
+            <a className={s.watch} href={`#${WALKTHROUGH_ANCHOR}`} data-analytics="hero-secondary">{HERO.secondary}</a>
+            <p className={s.note}>{HERO.note}</p>
+          </>
+        }
+        art={<HeroArt />}
+        foot={
+          <ol className={s.layers} aria-label="Record layers, source to change">
+            {stats.layers.map((l) => (
+              <li key={l.kind}>{String(l.layer).padStart(2, "0")} / {l.kind}</li>
+            ))}
+          </ol>
+        }
+      />
 
       <FilmSlot />
 
