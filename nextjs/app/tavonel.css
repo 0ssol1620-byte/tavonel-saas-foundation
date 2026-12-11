@@ -18,9 +18,12 @@
         gradients, no decorative shadow. Surfaces separate by one 1px rule and a step in
         ground value. The panels have to look like instruments, not cards.
 
-     3. MOTION REPORTS STATE. Nothing moves on a loop and nothing moves on hover for
-        the sake of moving. Transitions exist where something genuinely changed, and
-        the reduced-motion block below removes them wholesale without removing content.
+     3. MOTION REPORTS STATE. Ambient loop motion exists on exactly / and /world (the
+        World), inside a frame budget, with a visible stop control and a full stop under
+        prefers-reduced-motion (design decision D1). Everywhere else nothing moves on a
+        loop or on hover for the sake of moving: transitions exist where something
+        genuinely changed, and the reduced-motion block below removes them wholesale
+        without removing content.
 
      Type: Wanted Sans Variable is the one text and display face (decision.md G-B;
      UX-PLAN-2026-10-17 §4.4, lane UX-L3), self-hosted from public/fonts (see the

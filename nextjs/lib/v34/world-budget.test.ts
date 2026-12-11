@@ -1,5 +1,9 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { CLAIM_PAGE_EVIDENCE } from "@/components/v34/world/world-instrument";
+import { exploreSampleSources, exploreSampleWorld } from "@/lib/explore-sample";
+import { sourcePageRaster, sourceRegionRaster } from "@/lib/source-page-rasters";
 import { PUBLIC_CORPUS_STATS, readPublicCorpus } from "./public-corpus";
 import { WORLD_BUDGET, driftDegreesPerSecond, worldVerticesPerFrame } from "./world-budget";
 
@@ -20,8 +24,9 @@ describe("world budget", () => {
 
   it("keeps one frame inside the vertex ceiling it publishes", () => {
     expect(worldVerticesPerFrame()).toBeLessThanOrEqual(WORLD_BUDGET.vertexBudget);
-    // The plan's own accounting: 1,513 edges as indexed quads, 567 sprites, 92 glyphs, one ring.
-    expect(worldVerticesPerFrame()).toBe(WORLD_BUDGET.corpus.relations * 4 + WORLD_BUDGET.corpus.records * 4 + WORLD_BUDGET.corpus.sourceRecords * 4 + 24);
+    // The plan's own accounting: 1,513 edges as indexed quads, 567 sprites, the source constellations (92 x 7), the 1,500-point backdrop, one ring.
+    const { perSource, backdrop } = WORLD_BUDGET.particles;
+    expect(worldVerticesPerFrame()).toBe(WORLD_BUDGET.corpus.relations * 4 + WORLD_BUDGET.corpus.records * 4 + (WORLD_BUDGET.corpus.sourceRecords * perSource + backdrop) * 4 + 24);
   });
 
   it("draws the instrument in five calls, as the plan states", () => {
@@ -63,4 +68,54 @@ describe("world budget", () => {
     expect(funnel.funnel.events.length).toBeGreaterThan(10);
     expect(funnel.funnel.note.length).toBeGreaterThan(20);
   });
+});
+
+/*
+  The page each public Claim was read from is a typed table (CLAIM_PAGE_EVIDENCE), so this is what makes it true: every
+  row is checked against the compiled sample World, which the route itself must never import. A row that names a region
+  that is not there, a page or box that moved, or a sentence the region does not say, fails here.
+*/
+describe("the claim -> source page table", () => {
+  const corpus = readPublicCorpus();
+  const evidence = (exploreSampleWorld as unknown as { evidence: { id: string; page: number; bbox: number[]; excerpt: string; digest: string }[] }).evidence;
+
+  it("binds exactly the Claim records of the public corpus", () => {
+    const claims = corpus.nodes.filter((node) => node.kind === "Claim").map((node) => node.id);
+    expect(Object.keys(CLAIM_PAGE_EVIDENCE).sort()).toEqual(claims.sort());
+  });
+
+  for (const [recordId, row] of Object.entries(CLAIM_PAGE_EVIDENCE)) {
+    it(`${recordId}: names a region that exists, on that page, in that box, in that document`, () => {
+      const region = evidence.find((item) => item.id === row.regionId);
+      expect(region, `region ${row.regionId} is not in the compiled sample`).toBeDefined();
+      expect(region!.page).toBe(row.page);
+      expect(region!.bbox).toEqual([...row.bbox1000]);
+      expect(region!.digest).toBe(row.sourceSha256);
+      const document = exploreSampleSources.find((source) => source.representationFilename === row.source);
+      expect(document, row.source).toBeDefined();
+      expect(`sha256:${document!.representationSha256}`.replace("sha256:sha256:", "sha256:")).toBe(row.sourceSha256);
+      expect(document!.pageCount).toBe(row.pageCount);
+    });
+
+    it(`${recordId}: the excerpt is the region's own text, cut at a word and marked, and carries the claim's figure`, () => {
+      const region = evidence.find((item) => item.id === row.regionId)!;
+      const cut = row.excerpt.replace(/ …$/, "");
+      expect(row.excerpt.length).toBeLessThanOrEqual(320);
+      expect(row.excerpt.endsWith(" …")).toBe(true);
+      expect(region.excerpt.startsWith(cut)).toBe(true);
+      expect(region.excerpt).toContain(cut);
+      // Cut at a word boundary: the region goes on with a space, not in the middle of one.
+      expect(region.excerpt[cut.length]).toBe(" ");
+      const note = corpus.nodes.find((node) => node.id === recordId)!.note;
+      for (const figure of note.match(/\$\d+(?:\.\d+)? billion/g) ?? []) expect(row.excerpt).toContain(figure);
+    });
+
+    it(`${recordId}: has both pictures on disk, resolved through the manifest`, () => {
+      expect(sourcePageRaster(row.sourceSha256, row.page)?.file).toBe(row.raster.page);
+      const crop = sourceRegionRaster(row.sourceSha256, row.page, row.bbox1000);
+      expect(crop?.file).toBe(row.raster.crop.file);
+      expect([crop!.width, crop!.height]).toEqual([row.raster.crop.width, row.raster.crop.height]);
+      for (const file of [row.raster.page, row.raster.crop.file]) expect(existsSync(join(process.cwd(), "public", file)), file).toBe(true);
+    });
+  }
 });
