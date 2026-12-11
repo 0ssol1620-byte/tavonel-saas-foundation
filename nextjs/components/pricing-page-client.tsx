@@ -2,6 +2,7 @@
 
 // Route-owned, not layout-owned: see the note in app/layout.tsx. First, so the modules below still follow it.
 import "@/app/paper-product.css";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import type { Route } from "next";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -11,8 +12,6 @@ import PricingPlanOverview, { pricingPlanDestinationClass, pricingPlanId } from 
 import tableStyles from "@/components/docs/docs-table.module.css";
 import { useCheckout, type CheckoutHandlers, type NoticeLink, type NoticeTone } from "@/lib/use-checkout";
 import { loginUrlForOffer, readOfferParam } from "@/lib/checkout-intent";
-import { ProcessingTermsDialog } from "@/components/processing-consent-panel";
-import SourceFitCheck from "@/components/source-fit-check";
 import { ENTITLEMENT_PENDING_SENTENCE, type EntitlementWaitResult } from "@/lib/entitlement-wait";
 import {
   BILLING_OFFERS,
@@ -48,6 +47,25 @@ import {
 */
 import { PROCESSING_CEILING, PROCESSING_CEILING_MIB } from "../../shared/intakeCeiling";
 import { corpusFit, LIMIT_STATE_GLYPH, LIMIT_STATE_LABEL } from "@/lib/plan-limit-fit";
+
+/*
+  Two pieces of this page are not needed to read a price: the terms dialog (rendered only after a buyer
+  clicks a plan, so it is never in the server HTML) and the local file-fit check (below the plan grid, an
+  interaction rather than content). Both load as their own chunks instead of in the route's first-load
+  script. The file check is client-only and reserves roughly its box so little moves when it arrives.
+*/
+const loadTermsDialog = () => import("@/components/processing-consent-panel").then((m) => m.ProcessingTermsDialog);
+const ProcessingTermsDialog = dynamic(loadTermsDialog);
+// Fetch the dialog chunk once the page is idle, so the first plan click does not wait on it. A failed prefetch is
+// silent: the click path loads it again.
+if (typeof window !== "undefined") {
+  const idle = window.requestIdleCallback ?? ((run: () => void) => window.setTimeout(run, 2000));
+  idle(() => void loadTermsDialog().catch(() => undefined));
+}
+const SourceFitCheck = dynamic(() => import("@/components/source-fit-check"), {
+  ssr: false,
+  loading: () => <div className="source-fit" aria-hidden="true" style={{ minHeight: 190 }} />,
+});
 
 /*
   Plans come from the billing catalog, not from a second list kept next to it.
