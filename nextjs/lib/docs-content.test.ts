@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -605,12 +606,15 @@ describe("backslashes in the documentation", () => {
     vi.unstubAllEnvs();
     vi.resetModules();
     const configs = sections.flatMap((section) => section.blocks.flatMap((block) => (block.kind === "code" && block.body.includes("mcpServers") ? [block.body] : [])));
-    // A stdio config launches the downloaded file. A remote config (2026-11-09) names the hosted URL instead.
+    // A stdio config launches the downloaded file, or the npm package (2026-12-10) by name. A remote config (2026-11-09) names the hosted URL instead.
     const stdio = configs.filter((body) => body.includes('"command"'));
     const remote = configs.filter((body) => !body.includes('"command"'));
+    const fromNpm = stdio.filter((body) => body.includes('"command": "npx"'));
     expect(stdio.length).toBeGreaterThan(1);
+    expect(fromNpm.length).toBeGreaterThan(0);
     expect(remote.length).toBeGreaterThan(0);
-    for (const body of stdio) expect(body).toContain('"args": ["/absolute/path/to/tavonel-mcp.mjs"]');
+    for (const body of fromNpm) expect(body).toContain('"args": ["-y", "tavonel-mcp"]');
+    for (const body of stdio.filter((entry) => !fromNpm.includes(entry))) expect(body).toContain('"args": ["/absolute/path/to/tavonel-mcp.mjs"]');
     for (const body of remote) expect(body).toContain('"url": "https://tavonel.com/api/mcp"');
     for (const body of configs) {
       expect(body).not.toMatch(/\b[A-Za-z]:[\\/]|\/Users\/|\/home\//);
@@ -639,7 +643,8 @@ describe("/docs/mcp says what this deployment serves", () => {
       }
       expect(text).toContain("tavonel-mcp.mjs");
       expect(text).toContain("TAVONEL_API_KEY");
-      expect(text).toContain("There is no npm or PyPI package yet.");
+      expect(text).toContain("Two ways to install the stdio server, both supported.");
+      expect(text).toContain("npx -y tavonel-mcp");
     });
   }
   it("TAVONEL_REMOTE_MCP_ENABLED=\"true\" renders the remote subsection through the OAuth flow", async () => {
@@ -662,5 +667,112 @@ describe("/docs/mcp retry guidance matches the facade", () => {
     expect(text).toContain("search answers DELIVERY_OVER_TOOL_RESULT_BUDGET, and a smaller limit is the retry");
     expect(text).toContain("fetch takes only the result id and answers FETCH_OVER_BUDGET");
     expect(text).not.toContain("DELIVERY_OVER_TOOL_RESULT_BUDGET or FETCH_OVER_BUDGET");
+  });
+});
+
+/*
+  MCP audit 2026-12-11. The MCP story on this page is three surfaces, each with its own tools, and the install story is two paths.
+  What these pin is what code can say: the package's name and version are the manifests', its bytes are the ones the channel
+  pins, every count is a sum over the tables lib/remote-mcp.ts enforces, the limits are the agent route's own, and every tool the
+  page names exists. What they cannot pin is a live count: the page does not print one, and a test asserts it does not.
+*/
+describe("/docs/mcp is true about the package and the three connectors", () => {
+  afterEach(() => { vi.unstubAllEnvs(); vi.resetModules(); });
+  const root = resolve(import.meta.dirname, "../..");
+  const json = (path: string) => JSON.parse(readFileSync(resolve(root, path), "utf8")) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any -- manifests are read by path
+  const sectionText = async (slug: string) => {
+    vi.stubEnv("TAVONEL_REMOTE_MCP_ENABLED", "true");
+    vi.resetModules();
+    const { findDocsSection: find } = await import("./docs-content");
+    return JSON.stringify(find(slug)!.blocks);
+  };
+
+  it("names the package by its manifest's name and version, never a scoped one, and says both install paths", async () => {
+    const pkg = json("packages/tavonel-mcp/package.json");
+    const server = json("server.json");
+    expect(pkg.name).toBe("tavonel-mcp");
+    expect(server.packages[0]).toMatchObject({ registryType: "npm", identifier: pkg.name, version: pkg.version });
+    const text = await sectionText("mcp");
+    expect(text).toContain(`\`${pkg.name}\` (${pkg.version}, published 2026-12-10)`);
+    expect(text).toContain(`npx -y ${pkg.name}`);
+    expect(text).toContain(server.name);
+    expect(text).toContain("The audited path stays as it was: download tavonel-mcp.mjs");
+    for (const section of DOCS_SECTIONS) {
+      const all = JSON.stringify(section.blocks);
+      expect(all, section.slug).not.toContain("@tavonel/mcp");
+      expect(all, section.slug).not.toMatch(/There is no npm/i);
+      expect(all, section.slug).not.toContain("npm and PyPI publishing is pending");
+    }
+  });
+
+  it("claims the package carries the file the channel pins, and the repository's copy of it does", () => {
+    const channel = json("nextjs/public/developer/channel.json");
+    const bytes = readFileSync(resolve(root, "packages/tavonel-mcp/tavonel-mcp.mjs"));
+    expect(`sha256:${createHash("sha256").update(bytes).digest("hex")}`).toBe(channel.assets.mcp.sha256);
+  });
+
+  it("derives how many tools the remote read-only connector can serve from the tables it enforces, and prints no live count", async () => {
+    const remote = await import("./remote-mcp");
+    const most = MCP_TOOLS.length + Object.keys(remote.REMOTE_MCP_CANONICAL_TOOL_SCOPES).length + Object.keys(remote.REMOTE_MCP_STAGE2_TOOL_SCOPES).length + Object.keys(remote.REMOTE_MCP_STAGE3_TOOL_SCOPES).length;
+    const text = await sectionText("mcp");
+    expect(text).toContain(`up to ${most} in all`);
+    expect(text).toContain(`plus up to ${Object.keys(remote.REMOTE_MCP_CANONICAL_TOOL_SCOPES).length} (search and fetch)`);
+    expect(text).toContain("each group only where the operator has enabled it");
+    // A figure for this deployment's live tool list cannot be derived here, so none is printed.
+    expect(text).not.toMatch(/currently serves|serves \d+ tools|\b16 tools\b/i);
+    expect(text).not.toMatch(/workflow connector[^"]{0,200}\b\d+ tools\b/i);
+  });
+
+  it("says the five read scopes wherever it names what a key needs, and the old two-scope claim is gone", async () => {
+    const five = ["documents:read", "collections:read", "worlds:read", "ask:read", "collections:download"];
+    const mcp = await sectionText("mcp");
+    expect(mcp).toContain(`the five read scopes, ${five.slice(0, 4).join(", ")} and ${five[4]}`);
+    const recipes = await sectionText("integration-recipes");
+    expect(recipes).toContain(`a key with the five read scopes: ${five.slice(0, 4).join(", ")} and ${five[4]}`);
+    for (const section of DOCS_SECTIONS) expect(JSON.stringify(section.blocks), section.slug).not.toMatch(/worlds:read \+ ask:read/);
+    // The five are the ones the bridge's tools use, no more and no fewer.
+    const remote = await import("./remote-mcp");
+    expect([...new Set(Object.values(remote.REMOTE_MCP_TOOL_SCOPES))].sort()).toEqual([...five].sort());
+  });
+
+  it("describes the workflow connector with the agent route's own limits, and what a person does that an agent cannot", async () => {
+    const access = await import("./agent-access");
+    const { CLEARANCE_NOTE_MAX, CLEARANCE_NOTE_MIN } = await import("./review-clearance");
+    const route = readFileSync(resolve(import.meta.dirname, "../app/api/agent-mcp/route.ts"), "utf8");
+    expect(route).toMatch(/export const maxDuration = 60;/);
+    const text = await sectionText("mcp");
+    for (const present of [
+      "https://tavonel.com/api/agent-mcp", "tvnl_agt_", `lasts ${access.AGENT_OAUTH_TOKEN_TTL_SECONDS / 60} minutes`,
+      "only a workspace owner or admin can connect it", "behind flags and a cohort",
+      "within 60 seconds", `body over ${access.AGENT_MCP_MAX_BODY_BYTES.toLocaleString("en-US")} bytes`,
+      "Nothing it offers uploads a file, approves a compile plan, activates a World or resolves a contradiction.",
+      "/workspace/sources", "/workspace/compile-plan/<digest>", "/workspace/review",
+      `a note of ${CLEARANCE_NOTE_MIN} to ${CLEARANCE_NOTE_MAX} characters`,
+      "POST /api/compile-jobs with a key that holds collections:compile starts a compile directly, without an approval receipt",
+    ]) expect(text, present).toContain(present);
+  });
+
+  it("names only agent tools that exist, and the claim it leaves alone is still there", async () => {
+    const text = await sectionText("mcp");
+    const named = ["get_upload_instructions", "list_documents", "get_review_status"];
+    for (const name of named) expect(text, name).toContain(name);
+    const { AGENT_MCP_TOOLS } = await import("./agent-mcp-tools");
+    const { WORKFLOW_AGENT_TOOLS } = await import("./agent-mcp-tools-workflow");
+    const all = new Set([...AGENT_MCP_TOOLS, ...WORKFLOW_AGENT_TOOLS].map((tool) => tool.name));
+    for (const name of named) expect(all.has(name), `${name} is an agent tool`).toBe(true);
+    // The audit could not verify "no real client has been connected yet" either way, so that sentence is neither added nor removed here.
+    expect(text).toContain("no real client has been connected yet");
+  });
+
+  it("keeps llms.txt's MCP line equal to the page's summary, and its Connect line on the three surfaces", () => {
+    const llms = readFileSync(resolve(import.meta.dirname, "../public/llms.txt"), "utf8");
+    const summary = findDocsSection("mcp")!.summary;
+    expect(llms).toContain(`- [MCP](https://tavonel.com/docs/mcp): ${summary}`);
+    const connect = llms.split(/\r?\n/).find((line) => line.startsWith("- [Connect](https://tavonel.com/connect):"))!;
+    for (const present of ["tavonel-mcp", "https://tavonel.com/api/mcp", "OAuth", "https://tavonel.com/api/agent-mcp"]) expect(connect, present).toContain(present);
+    // "The two the server deliberately does not offer" are the first note under that heading: no write tool and no activation tool.
+    expect(summary).toContain("the two the server deliberately does not offer");
+    const notes = JSON.stringify(findDocsSection("mcp")!.blocks);
+    expect(notes).toContain("There is no write tool and there is no activation tool.");
   });
 });

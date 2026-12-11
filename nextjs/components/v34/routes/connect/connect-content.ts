@@ -37,8 +37,8 @@ export const TRANSPORTS = {
   title: "How your client connects.",
   table: "The ways a client connects and the state of each",
   columns: ["Transport", "Where it runs", "Sign-in", "State"],
-  local: ["Local server (stdio)", "A process your client launches from tavonel-mcp.mjs on your machine", "An API key in the server's env block", "Available"],
-  remote: ["Remote endpoint (HTTP)", "A URL your client connects to", "OAuth with PKCE, or an API key that holds only the read scopes", "Available"],
+  local: ["Local server (stdio)", "A process your client launches on your machine: npx -y tavonel-mcp from npm, or the downloaded tavonel-mcp.mjs", "An API key in the server's env block", "Available"],
+  remote: ["Remote endpoint (HTTP)", "A URL your client connects to: the read endpoint, and a separate workflow connector for owners and admins where it is turned on", "OAuth with PKCE, or for the read endpoint an API key that holds only the read scopes", "Available"],
 } as const;
 
 export const CLIENTS = {
@@ -60,9 +60,9 @@ export const STEPS = {
   eyebrow: "Local server",
   title: "From download to first read, step by step.",
   items: [
-    { title: "Download the server", text: "Take tavonel-mcp.mjs from the published files and check it against the sha256 in the distribution record before it runs." },
+    { title: "Get the server", text: "Run it from npm as tavonel-mcp, or take tavonel-mcp.mjs from the published files and check it against the sha256 in the distribution record before it runs. The package carries the same file." },
     { title: "Create a read key", text: "On a paid plan, open Developers in the workspace and create an API key with read scopes. The server reads with this key." },
-    { title: "Register it", text: "Add the block below to the client's config with the absolute path to the file. The key goes in the env block, which keeps it out of process listings." },
+    { title: "Register it", text: "Add the block below to the client's config with the absolute path to the file; for the npm package use the command npx with the arguments -y and tavonel-mcp instead. The key goes in the env block, which keeps it out of process listings." },
     { title: "Check it", text: "Run node tavonel-mcp.mjs --doctor. It checks the key, the distribution pin and one real read, and names which of the three failed. Restart the client afterwards, because it reads its config at launch." },
     { title: "Read a World", text: "List the tools the client now offers and read an active World with them. Every result carries its source version and the location inside it." },
   ],

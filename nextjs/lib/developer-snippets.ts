@@ -10,7 +10,7 @@ export const FIRST_CALL = `curl -H "Authorization: Bearer $TAVONEL_API_KEY" \\
 
   One cURL block told a Python reader and an agent author to translate it themselves, which is
   the gap every comparable page closes with tabs. What this file does not do is invent an SDK to
-  make the tabs look richer: there is no npm or PyPI package -- `lib/docs-content.ts` says so in
+  make the tabs look richer: there is no SDK on npm or PyPI -- `lib/docs-content.ts` says so in
   its own words -- so the HTTP tabs use each language's standard library, and the fourth tab is
   the MCP server this repository actually publishes, registered by absolute path.
 

@@ -80,7 +80,8 @@ export function DevelopersBody() {
           <RecordCard kind={PATHS.live.kind} label={PATHS.live.label}>
             <p className={s.cardText}>
               Read the active World over HTTP, or give an agent the read-only MCP server: {countWord} tools that read
-              sources, Worlds, objects, relations and evidence. Always the current active revision, with no copy to keep in step.
+              sources, Worlds, objects, relations and evidence. Run it from npm with <code className={s.inlineCode}>npx -y tavonel-mcp</code>{" "}
+              or from the digest-pinned download. Always the current active revision, with no copy to keep in step.
             </p>
             <p className={s.cardNote}>{PATHS.live.detail}</p>
           </RecordCard>
