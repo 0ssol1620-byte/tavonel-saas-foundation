@@ -33,6 +33,19 @@ import { BRAND_LINE } from "./site-navigation";
 import mark from "./brand-mark.json";
 
 export const alt = `TAVONEL share card — ${BRAND_LINE.descriptor}`;
+
+/*
+  A per-route alt. Next reads `alt` as a plain export of each opengraph-image file and puts it in
+  `og:image:alt`; the generic line above is what every route used to share. The card's own title is
+  already on the image, so the alt names it instead of repeating one sentence 74 times. Each file
+  calls this with the same title it hands to `ogCard`, so the picture and its description cannot
+  drift apart. The two dynamic segments (`/docs/[section]`, `/solutions/[slug]`) still share the
+  generic one: `alt` cannot read route params without `generateImageMetadata`, which moves the
+  image URL.
+*/
+export function ogAlt(title: string): string {
+  return `TAVONEL share card: ${title}`;
+}
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
