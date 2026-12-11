@@ -1,3 +1,4 @@
+import { PersonaEvidenceBand } from "@/components/v34/bands/evidence-band";
 import RouteJsonLd from "@/components/v34/shell/route-json-ld";
 import V34Page from "@/components/v34/shell/v34-page";
 import { ButtonLink } from "@/components/v34/ui/button-link";
@@ -51,6 +52,8 @@ export function RealestateBody() {
           </>
         }
       />
+
+      <PersonaEvidenceBand route={record.path} />
 
       <Section surface="paper" title={ART.title} lead={ART.lead}>
         <div className={s.stage}>

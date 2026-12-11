@@ -5,6 +5,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { h1Text, typedCounts } from "./route-test-support";
+import { scanRender } from "./route-provenance";
 import { BILLING_OFFERS } from "@/lib/billing-catalog";
 import { MCP_TOOL_NAMES } from "@/lib/mcp-tools";
 import { RealestateBody } from "@/components/v34/routes/realestate/realestate";
@@ -38,7 +39,8 @@ const code = sources.filter((f) => /\.tsx?$/.test(f.file)).map((f) => ({ ...f, t
 const styles = sources.filter((f) => f.file.endsWith(".css")).map((f) => ({ ...f, text: strip(f.text) }));
 const page = strip(readFileSync(join(root, "app", KEY, "page.tsx"), "utf8"));
 const html = renderToStaticMarkup(createElement(RealestateBody));
-const prose = html.replace(/<(?:svg|script)[\s\S]*?<\/(?:svg|script)>/g, "").replace(/<[^>]+>/g, " ");
+// The persona band is a data frame (a sample document's own words and figures); its digits are pinned to the region text in persona-samples.test.ts, so the route-copy guards read the page without it.
+const prose = html.replace(/<figure\b[^>]*data-proof-surface[\s\S]*?<\/figure>/g, "").replace(/<(?:svg|script)[\s\S]*?<\/(?:svg|script)>/g, "").replace(/<[^>]+>/g, " ");
 
 describe("realestate page", () => {
   it("is a thin held page: registry key, gate first, registry metadata", () => {
@@ -90,7 +92,12 @@ describe("copy", () => {
     expect(html).toContain('role="img"');
     expect(html).not.toContain("Illustration");
     expect(html).not.toContain("Concept image");
-    expect(html).not.toMatch(/\.webp|<img/i);
+    // the generated photo band stays off; the only images are the governed persona crops and pages (PR-6)
+    expect(html).not.toMatch(/\/art\/[^"']*\.webp/);
+    const images = scanRender(html).visuals.filter((v) => v.tag === "img");
+    expect(images.length).toBeGreaterThan(0);
+    expect(images.every((v) => v.governed && v.digest !== null)).toBe(true);
+    expect([...html.matchAll(/<img\b[^>]*\bsrc="([^"]+)"/g)].every((m) => m[1]!.startsWith("/evidence/"))).toBe(true);
   });
 });
 

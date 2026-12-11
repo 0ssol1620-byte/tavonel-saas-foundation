@@ -8,7 +8,7 @@ import { h1Text, typedCount, typedCounts, withoutNonPlanWords } from "./route-te
 import { BILLING_OFFERS } from "@/lib/billing-catalog";
 import { MCP_TOOL_NAMES } from "@/lib/mcp-tools";
 import { PersonalBody } from "@/components/v34/routes/personal/personal";
-import { PERSONAL_DESTINATIONS } from "@/components/v34/routes/personal/personal-content";
+import { HOLDS, PERSONAL_DESTINATIONS } from "@/components/v34/routes/personal/personal-content";
 import { V34_ROUTE_KEYS, v34Route, v34RouteByPath } from "./routes";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -69,6 +69,16 @@ describe("personal route", () => {
     for (const ok of ["Start with the few files that matter to one goal.", "Any MCP client can read the World", "Ask a question"]) {
       expect(ok).not.toMatch(COUNT);
     }
+  });
+
+  it("opens on the personal sample document before the route's own copy, labelled and with its own words", () => {
+    const html = renderToStaticMarkup(createElement(PersonalBody));
+    const band = html.indexOf('data-persona-band="personal"');
+    expect(band).toBeGreaterThan(html.indexOf("</h1>"));
+    expect(band).toBeLessThan(html.indexOf(HOLDS.title));
+    expect(html).toContain("PUBLIC SAMPLE · SYNTHETIC DATA");
+    expect(html).toContain(">Invented for this demo<");
+    expect(html).toContain("Deposit is 30%, $5,520, due December 18.");
   });
 
   it("prints the computed tool list", () => {
