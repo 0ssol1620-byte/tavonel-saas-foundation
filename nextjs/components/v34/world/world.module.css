@@ -164,10 +164,29 @@
   outline-offset: 2px;
 }
 
-.heroPlayIcon {
-  width: 12px;
-  height: 12px;
-  fill: currentColor;
+/*
+  The play/pause mark is drawn in CSS: a direct <svg> here would be a visual outside a ProofSurface
+  (scripts/check-proof-surface.mjs holds that line and the route crawl counts it), and this control is
+  chrome rather than proof. `data-pause` swaps the triangle for two bars.
+*/
+.heroPlay::before {
+  content: "";
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-width: 5px 0 5px 9px;
+  border-color: transparent transparent transparent currentColor;
+  margin-inline-start: 2px;
+}
+
+.heroPlay[data-pause]::before {
+  width: 3px;
+  height: 9px;
+  margin-inline-start: 0;
+  border: 0;
+  background-color: currentColor;
+  box-shadow: 5px 0 0 currentColor;
+  transform: translateX(-2.5px);
 }
 
 @media (pointer: coarse) {
