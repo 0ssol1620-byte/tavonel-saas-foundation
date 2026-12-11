@@ -1295,16 +1295,51 @@ console.log("compile job:", accepted.jobId);` },
       { kind: "prose", text: "known_at on search reads the World the workspace had activated at that instant, the same clock as on the World API above, and fetch reads that same World. valid_at is refused with VALID_TIME_NOT_RECORDED and as_of with AS_OF_AMBIGUOUS. Nothing is shortened to fit: a result that is too large for one tool result is refused. search answers DELIVERY_OVER_TOOL_RESULT_BUDGET, and a smaller limit is the retry; fetch takes only the result id and answers FETCH_OVER_BUDGET, which has no argument to shrink." },
       { kind: "heading", text: "Connecting Claude, ChatGPT or a web agent" },
       { kind: "note", text: "These steps follow each vendor's documentation and the handshake the endpoint produces with a scripted client. Neither Claude nor ChatGPT has been connected to it yet, so the first request is the test. Both connect from the vendor's cloud and need the public https URL; neither can reach a server on your own machine without a tunnel." },
+      /*
+        Directory-submission blocker O-5 (2026-12-12). The one mixed list became a heading per client so the listing can
+        link to #connect-claude and #connect-chatgpt (ids are slugify() of the heading, see app/docs/[section]/page.tsx).
+        Every sentence restates the vendor steps this page already carried, the consent page's own strings (pinned against
+        app/oauth/authorize/page.tsx in lib/docs-content.test.ts) or the tool tables in lib/remote-mcp.ts. Nothing here says
+        a connection was run, because none has been recorded.
+      */
+      { kind: "heading", text: "Before you connect" },
+      { kind: "prose", text: "Three things have to be true. The account is a member of a workspace that may connect, as under Who can connect above. That workspace has at least one active World: list_worlds lists active Worlds only, and a World becomes active when a person activates it in the browser. And the client can reach https://tavonel.com/api/mcp from the vendor's cloud. With no active World the consent page still lets you connect, and the client then finds nothing." },
+      { kind: "heading", text: "Connect Claude" },
       {
         kind: "steps",
         items: [
           "Claude (claude.ai or Claude Desktop): Settings › Connectors › Add custom connector, name TAVONEL, URL https://tavonel.com/api/mcp, then Connect.",
-          "ChatGPT: Settings › Apps & Connectors › Advanced settings › Developer mode on, then create a connector with the URL https://tavonel.com/api/mcp and OAuth authentication. ChatGPT's deep research and company knowledge modes expect tools named search and fetch. This server offers them only where the operator has enabled them, as described under Search and fetch below; where they are not enabled, only the tools in the table above are served.",
+          "The client registers itself and opens TAVONEL's consent page in your browser. Sign in, check the client's name and the address the token is sent to, and allow read-only access, as described under What the consent page shows below.",
+          "The client receives an access token and lists the tools. Ask it to run list_worlds first, then search_world or ask_world with a collection id from that list.",
+        ],
+      },
+      { kind: "heading", text: "Connect ChatGPT" },
+      {
+        kind: "steps",
+        items: [
+          "ChatGPT: Settings › Apps & Connectors › Advanced settings › Developer mode on, then create a connector with the URL https://tavonel.com/api/mcp and OAuth authentication.",
+          "The client registers itself and opens TAVONEL's consent page in your browser. Sign in, check the client's name and the address the token is sent to, and allow read-only access, as described under What the consent page shows below.",
+          "The client receives an access token and lists the tools. Ask it to run list_worlds first, then search_world or ask_world with a collection id from that list.",
+          "ChatGPT's deep research and company knowledge modes expect tools named search and fetch. This server offers them only where the operator has enabled them, as described under Search and fetch above; where they are not enabled, only the tools in the table above are served.",
+        ],
+      },
+      { kind: "heading", text: "Any other client, and what happens behind the sign-in" },
+      {
+        kind: "steps",
+        items: [
           "Any other client: add a custom remote MCP server with the URL https://tavonel.com/api/mcp and choose OAuth as its authentication.",
           "A client that implements MCP authorization is expected to find the rest itself; no real client has been connected yet. A tool call without a token answers 401 with a pointer to /.well-known/oauth-protected-resource/api/mcp, which names TAVONEL as the authorization server; /.well-known/oauth-authorization-server lists its endpoints.",
           "The client registers itself and opens TAVONEL's consent page in your browser. Sign in, check the client's name and the address the token is sent to, and allow read-only access.",
           "The client receives an access token and lists the tools. Ask it to run list_worlds first, then search_world or ask_world with a collection id from that list.",
         ],
+      },
+      { kind: "heading", text: "What the consent page shows" },
+      { kind: "prose", text: "The page is titled Connect an AI client. It names the client and where the token goes: the client's name asks to read this workspace through the read-only MCP endpoint, and the access token goes to the client's redirect origin. Under that it lists four facts. **Read only:** it can list sources and active Worlds, search, ask and read evidence, and it cannot upload, compile, activate, roll back or change billing. **One workspace:** the token is bound to this workspace, says how long it lasts, and can be revoked under Workspace › Developers. **Name not verified:** the client chose its own name, so check the address before you allow it. **Scopes:** what the token will hold, from the five read scopes. The buttons are Allow read-only access and Deny." },
+      { kind: "prose", text: "Three variants. Signed out, the page reads Sign in to connect an AI client. with Sign in in a new tab and I have signed in. Where the operator has switched on per-World grants, the first button reads Choose Worlds and the next step lets you tick the Worlds the client may read, or all of them. When the workspace has no active World the page reads No active World yet. and offers Connect anyway. A free evaluation without trial AI access, or a workspace that is not admitted yet, gets a page that says Nothing was granted." },
+      { kind: "heading", text: "What you should see after connecting" },
+      {
+        kind: "prose",
+        text: `The client lists the tools the token's scopes reach. A token with all five read scopes is offered the tools in the table above: ${MCP_TOOLS.map(([name]) => name).join(", ")}. Where the operator has enabled the extension groups, it is also offered ${Object.keys(REMOTE_MCP_CANONICAL_TOOL_SCOPES).join(" and ")}, then ${Object.keys(REMOTE_MCP_STAGE2_TOOL_SCOPES).join(", ")}, then ${Object.keys(REMOTE_MCP_STAGE3_TOOL_SCOPES).join(", ")}. The exact set therefore depends on which groups the operator has switched on and on the scopes the token holds, so compare against the tool list the client shows and not against a count. The first call to make is list_worlds: it returns the active Worlds with their collection ids, and every other World tool takes one of those ids.`,
       },
       /*
         Funnel 2026-11-09: a coding agent that takes a URL and a header does not need the OAuth
