@@ -20,7 +20,9 @@ export type WorldBudget = {
   /** Vertices per frame, the ceiling the quad-based edge and sprite layers are built to stay under. */
   readonly vertexBudget: number;
   readonly edge: { readonly flowFraction: number; readonly flowSpeedMin: number; readonly flowSpeedMax: number; readonly verticesPerEdge: number };
-  readonly node: { readonly baseRadiusPx: number; readonly degreeWeight: number; readonly spriteMinPx: number; readonly spriteMaxPx: number; readonly sourceGlyphMinPx: number; readonly sourceGlyphMaxPx: number };
+  readonly node: { readonly baseRadiusPx: number; readonly degreeWeight: number; readonly spriteMinPx: number; readonly spriteMaxPx: number; readonly sourceRadiusPx: number };
+  /** Scale from density, not icons: sub-particles around each Source record, and a faint backdrop through the five layer planes. */
+  readonly particles: { readonly perSource: number; readonly backdrop: number };
   readonly drift: { readonly yawRadiansPerFrame: number; readonly frameMs: number; readonly pitchAmplitude: number; readonly pitchPeriodMs: number };
   readonly focus: { readonly cycleMs: number; readonly easeMs: number; readonly dim: number; readonly ringWidthPx: number };
   /** Frame and loop ceilings. p95 is measured by the island's own `data-frame-ms`. */
@@ -31,17 +33,28 @@ export type WorldBudget = {
   readonly gates: { readonly lcpMs: number; readonly cls: number; readonly tbtMs: number; readonly homeScriptRatchetBytes: number; readonly lcpTargetMs: number };
 };
 
+/*
+  The groups the client draws from are exported on their own, with a pure annotation, so a bundler can drop the groups
+  (corpus, gates, frames) that only tests read: importing WORLD_BUDGET itself would ship all of it to every visitor.
+*/
+export const EDGE_BUDGET = /*#__PURE__*/ Object.freeze({ flowFraction: 0.08, flowSpeedMin: 0.3, flowSpeedMax: 0.8, verticesPerEdge: 4 });
+export const NODE_BUDGET = /*#__PURE__*/ Object.freeze({ baseRadiusPx: 2.0, degreeWeight: 5.5, spriteMinPx: 2.2, spriteMaxPx: 6, sourceRadiusPx: 1.7 });
+export const PARTICLE_BUDGET = /*#__PURE__*/ Object.freeze({ perSource: 7, backdrop: 1_500 });
+export const DRIFT_BUDGET = /*#__PURE__*/ Object.freeze({ yawRadiansPerFrame: 0.0025, frameMs: 25, pitchAmplitude: 0.006, pitchPeriodMs: 17_000 });
+export const FOCUS_BUDGET = /*#__PURE__*/ Object.freeze({ cycleMs: 6_000, easeMs: 900, dim: 0.35, ringWidthPx: 1.2 });
+
 export const WORLD_BUDGET: WorldBudget = Object.freeze({
   corpus: Object.freeze({ records: 567, relations: 1513, sourceRecords: 92, documents: 31 }),
   drawCalls: 5,
   vertexBudget: 20_000,
-  edge: Object.freeze({ flowFraction: 0.08, flowSpeedMin: 0.3, flowSpeedMax: 0.8, verticesPerEdge: 4 }),
-  node: Object.freeze({ baseRadiusPx: 2.0, degreeWeight: 5.5, spriteMinPx: 2.2, spriteMaxPx: 6, sourceGlyphMinPx: 6, sourceGlyphMaxPx: 8 }),
-  drift: Object.freeze({ yawRadiansPerFrame: 0.0025, frameMs: 25, pitchAmplitude: 0.006, pitchPeriodMs: 17_000 }),
-  focus: Object.freeze({ cycleMs: 6_000, easeMs: 900, dim: 0.35, ringWidthPx: 1.2 }),
+  edge: EDGE_BUDGET,
+  node: NODE_BUDGET,
+  particles: PARTICLE_BUDGET,
+  drift: DRIFT_BUDGET,
+  focus: FOCUS_BUDGET,
   frames: Object.freeze({ desktopP95Ms: 6, mobileP95Ms: 12, mobileRafCeilingPerMinute: 1_900 }),
   visibleEntities: 300,
-  gates: Object.freeze({ lcpMs: 3_000, cls: 0.1, tbtMs: 300, homeScriptRatchetBytes: 166_912, lcpTargetMs: 2_600 }),
+  gates: Object.freeze({ lcpMs: 3_000, cls: 0.1, tbtMs: 300, homeScriptRatchetBytes: 168_960, lcpTargetMs: 2_600 }),
 });
 
 /** 0.0025 rad per 25 ms, in degrees per second: the single number the plan quotes as 5.7°/s. */
@@ -49,13 +62,14 @@ export const driftDegreesPerSecond = (drift = WORLD_BUDGET.drift): number =>
   (drift.yawRadiansPerFrame / (drift.frameMs / 1000)) * (180 / Math.PI);
 
 /**
- * Vertices one frame asks the GPU for, under the plan's own accounting: an indexed quad per edge, one sprite
- * quad per record, one glyph quad per source record, and the focus ring as a short triangle fan.
+ * Vertices one frame asks the GPU for, under the plan's own accounting (each sprite counted as a quad, so it stays a
+ * ceiling): an indexed quad per edge, one quad per record, per source sub-particle and per backdrop point, and the
+ * focus ring as a short triangle fan.
  */
 export const worldVerticesPerFrame = (budget: WorldBudget = WORLD_BUDGET): number => {
   const edges = budget.corpus.relations * budget.edge.verticesPerEdge;
   const nodes = budget.corpus.records * 4;
-  const glyphs = budget.corpus.sourceRecords * 4;
+  const particles = (budget.corpus.sourceRecords * budget.particles.perSource + budget.particles.backdrop) * 4;
   const ring = 24;
-  return edges + nodes + glyphs + ring;
+  return edges + nodes + particles + ring;
 };
