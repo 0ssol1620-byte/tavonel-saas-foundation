@@ -25,7 +25,7 @@ import type { Camera, CorpusNode, Stories, WorldCorpus, WorldKind, WorldLayout, 
 import { WORLD_BUDGET } from "@/lib/v34/world-budget";
 import { freezeSeedLabel, frozenCamera, NO_FORCE, parseWorldForce } from "@/lib/v34/world-freeze";
 import type { WorldForceState } from "@/lib/v34/world-freeze";
-import type { Stage, WorldRenderer } from "./renderer-types";
+import type { WorldRenderer } from "./renderer-types";
 import styles from "./world.module.css";
 
 /*
@@ -178,7 +178,7 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
   const loop = useRef({ frame: 0, last: 0, clock: 0, anchor: null as { pitch: number; t0: number } | null, step: 0, next: 0, nudge: 0 });
   const meter = useRef({ samples: [] as number[], gaps: [] as number[], skip: 0, cap: 2 });
   /** The cinematic: `on` while the stage is drawn (running or settled), `run` while the clock advances; `u` is its time in desktop seconds, `of` the renderer it was decided for. */
-  const cine = useRef({ on: false, run: false, u: 0, last: 0, speed: 1, phone: false, reduced: false, limit: 19, stage: null as Stage | null, of: null as WorldRenderer | null });
+  const cine = useRef({ on: false, run: false, u: 0, last: 0, speed: 1, phone: false, limit: 19, of: null as WorldRenderer | null });
   /** Who owns the focus: a pointer, tap or key (`user`), else the cycle. `hold` is the time (performance.now) the cycle waits for; `shown`, `easeFrom` and `at` time the ease between two foci. */
   const who = useRef({ user: null as string | null, cycle: null as string | null, hold: 0, over: false, hovered: false, easeFrom: null as string | null, shown: null as string | null, at: -1e9, instant: false });
 
@@ -228,27 +228,22 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
     [sync],
   );
 
-  /* The cinematic at `u` desktop seconds: its stage, its own camera, and the three data attributes. Draws nothing; the caller marks the scene dirty. */
+  /* The cinematic at `at` desktop seconds: its own camera and the data attributes; the stage itself is built at draw time. Past the end it is the settled frame and the run is over. */
   const show = useCallback((worlds: number, scale: number) => Object.assign(rootRef.current!.dataset, { worlds: String(worlds), sceneScale: scale.toFixed(3) }), []);
   const frame = useCallback(
-    (u: number) => {
+    (at: number) => {
       const c = cine.current;
-      const stage = (c.stage = stageAt(u, c.phone, c.limit));
+      const u = Math.min(at, CINEMATIC_SECONDS);
+      if (u === CINEMATIC_SECONDS) c.run = false;
       c.u = u;
+      dirtyRef.current = true;
       cameraRef.current = cinematicCamera(u);
       // 1, 3, 7 or 19 as each group of worlds begins to arrive (the ladder's cap, if lower, is what is drawn).
-      show(Math.min(c.limit, [1, 3, 7, 19][+(u > 2.45) + +(u > 3.9) + +(u > 5.75)]!), stage.scale);
+      show(Math.min(c.limit, [1, 3, 7, 19][+(u > 2.45) + +(u > 3.9) + +(u > 5.75)]!), stageAt(u, c.phone, c.limit).scale);
       setAct(u >= CINEMATIC_SECONDS ? 4 : u < 2.4 ? 1 : u < 5.7 ? 2 : 3);
     },
     [show],
   );
-  /** Ends a running cinematic on its last frame. */
-  const finish = useCallback(() => {
-    const c = cine.current;
-    c.run = false;
-    if (c.on) frame(CINEMATIC_SECONDS);
-    dirtyRef.current = true;
-  }, [frame]);
   /** Back to the one real world at the camera it stands in: the ladder ran out, or an arrow key asked for a record. */
   const exit = useCallback(() => {
     cine.current.on = cine.current.run = false;
@@ -278,10 +273,7 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
         if (c.last && t - c.last <= 100) meter.current.gaps.push(t - c.last);
         c.last = t;
         s.clock += dt;
-        const u = c.u + (dt / 1000) * c.speed;
-        if (u >= CINEMATIC_SECONDS) finish();
-        else frame(u);
-        dirtyRef.current = true;
+        frame(c.u + (dt / 1000) * c.speed);
       } else c.last = 0;
       // No drift, no cycle while the stage is up: it owns the camera, and 19 worlds are never drifted.
       if (!c.on && motionRef.current && visibleRef.current && !document.hidden) {
@@ -333,7 +325,7 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
       if (dirtyRef.current) {
         dirtyRef.current = false;
         const started = performance.now();
-        r.draw(cameraRef.current, s.clock / 1000, ease, c.on ? c.stage! : undefined);
+        r.draw(cameraRef.current, s.clock / 1000, ease, c.on ? stageAt(c.u, c.phone, c.limit) : undefined);
         const m = meter.current;
         // ponytail: CPU time of draw(); a GPU-bound stall shows as a late frame, not here. Add a timer query if that matters.
         if (m.skip > 0) m.skip--;
@@ -366,7 +358,7 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
       if (again) s.frame = requestAnimationFrame(step);
     };
     s.frame = requestAnimationFrame(step);
-  }, [choose, sync, frame, finish, exit]);
+  }, [choose, sync, frame, exit]);
 
   const invalidate = useCallback(() => {
     dirtyRef.current = true;
@@ -391,9 +383,9 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
   /* A drag, a wheel or the pause control during the cinematic: straight to the settled frame. After it, `settle` does nothing. */
   const settle = useCallback(() => {
     if (!cine.current.run) return;
-    finish();
+    frame(CINEMATIC_SECONDS);
     invalidate();
-  }, [finish, invalidate]);
+  }, [frame, invalidate]);
 
   /* Mount: counters, force switches, motion preference, visibility, and the lazy-load trigger. */
   useEffect(() => {
@@ -424,10 +416,8 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
     motionRef.current = startMotion;
     who.current.instant = !startMotion;
     setMotion(startMotion);
-    cine.current.reduced = reduce.matches;
     const onReduce = () => {
       if (reduce.matches) {
-        cine.current.reduced = true;
         motionRef.current = false;
         who.current.instant = true;
         setMotion(false);
@@ -569,8 +559,7 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
         startY = e.clientY;
         travel = 0;
       }
-      // The stage has no ambient motion to stop.
-      if (!cine.current.on) stopMotion();
+      stopMotion();
       who.current.hold = performance.now() + HOLD_MS;
       canvas.focus({ preventScroll: true });
     };
@@ -719,7 +708,7 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
         if (c.phone) meter.current.cap = Math.min(meter.current.cap, 1.5);
         // Plays unless a still frame was asked for, motion is reduced, or this tab has played it: the key is set as it starts.
         c.on = true;
-        c.run = forced.at === null && !c.reduced;
+        c.run = forced.at === null && motionRef.current; // motion is already off for reduced motion and for a frozen frame
         try {
           if (sessionStorage.getItem(CINEMATIC_KEY)) c.run = false;
           else if (c.run) sessionStorage.setItem(CINEMATIC_KEY, "1");
@@ -727,7 +716,7 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
           /* storage can be blocked; then every load plays once, which is the safe side */
         }
         // `at` is playback seconds on this device, so a phone's `at=6.4` is its settled frame.
-        frame(forced.at === null ? (c.run ? 0 : CINEMATIC_SECONDS) : forced.at * c.speed);
+        frame(c.run ? 0 : forced.at === null ? CINEMATIC_SECONDS : forced.at * c.speed);
       } else if (variant === "hero") exit();
     }
     if (w.shown !== focusId) {
@@ -737,7 +726,7 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
     }
     renderer.setDprCap(meter.current.cap);
     renderer.setScene(layout, focusId, w.easeFrom);
-    renderer.draw(cameraRef.current, loop.current.clock / 1000, w.instant ? 1 : 0, c.on ? c.stage! : undefined);
+    renderer.draw(cameraRef.current, loop.current.clock / 1000, w.instant ? 1 : 0, c.on ? stageAt(c.u, c.phone, c.limit) : undefined);
     meter.current.skip = 5;
     kick();
   }, [renderer, layout, focusId, kick, variant, forced.freeze, forced.at, frame, exit]);
@@ -789,6 +778,7 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
   const parts = focusNode && corpus ? describeParts(focusNode, corpus) : null;
   const source = focusNode && corpus ? recordSource(corpus, focusNode) : null;
   const live = renderer !== null;
+  const playing = live && (act ? act < 4 : motion);
   // The page of a Claim opens while that Claim is the focus. The cycle never runs under reduced motion, so there it only ever follows a hover, a tap or a key.
   const claim = live ? claims.find((c) => c.recordId === focusId) : undefined;
 
@@ -816,9 +806,9 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
       data-node-count={rendered ? rendered.nodes : expected.records}
       data-edge-count={rendered ? rendered.edges : expected.relations}
       data-ids-sha={rendered ? (rendered.sha ?? undefined) : expected.idsSha}
-      data-animating={(act ? act < 4 : motion) && live ? "true" : undefined}
+      data-animating={playing ? "true" : undefined}
       data-ambient={live && motion && !act ? "on" : "off"}
-      data-cinematic={variant === "hero" ? (act === 0 ? "off" : act < 4 ? "run" : "done") : undefined}
+      data-cinematic={variant === "hero" ? ["off", "run", "run", "run", "done"][act] : undefined}
       data-focus-id={focusId ?? undefined}
       data-evidence-id={claim?.recordId}
       data-freeze-seed={freezeSeedLabel(forced)}
@@ -847,7 +837,7 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
             type="button"
             className={styles.heroPlay}
             data-v34-layer=""
-            aria-label={(act ? act < 4 : live && motion) ? "Pause camera" : "Play camera"}
+            aria-label={playing ? "Pause camera" : "Play camera"}
             disabled={!live || act > 3}
             onClick={() => (act ? settle() : setMotion((m) => !m))}
           >

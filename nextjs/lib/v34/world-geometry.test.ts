@@ -581,13 +581,25 @@ describe("the hero cinematic", () => {
     expect(shown(9.2, false, 1)).toBe(1);
   });
 
-  it("fades a world in over 450 ms and never moves it", () => {
-    const at = (t: number) => ({ ...stageAt(t, false, 19).worlds[1]! });
-    expect(at(2.4).a).toBe(0);
-    expect(at(2.45 + 0.225).a).toBeCloseTo(0.65 / 2, 2);
-    expect(at(2.45 + 0.45).a).toBeCloseTo(0.65, 10);
-    const [a, b] = [at(2.5), at(9)];
-    expect([a.x, a.y, a.z]).toEqual([b.x, b.y, b.z]);
+  it("fades a world in over 450 ms", () => {
+    const at = (t: number) => stageAt(t, false, 19).worlds[1]!.a;
+    expect(at(2.4)).toBe(0);
+    expect(at(2.45 + 0.225)).toBeCloseTo(0.7 / 2, 2);
+    expect(at(2.45 + 0.45)).toBeCloseTo(0.7, 10);
+    expect(stageAt(9.2, false, 19).worlds.map((w) => w.a)).toEqual([1, ...Array(2).fill(0.7), ...Array(4).fill(0.58), ...Array(12).fill(0.36)]);
+  });
+
+  it("widens the model as it scales: spacing 0.42 -> 1 by 7.45 s (x0.62 on a phone), each world keeping its own frame", () => {
+    // stageAt returns one shared object, so read what each call says before the next.
+    const read = (t: number, phone: boolean) => {
+      const st = stageAt(t, phone, 19);
+      return { spread: st.spread, ring: Math.hypot(st.worlds[1]!.x, st.worlds[1]!.y), s: st.worlds[1]!.s };
+    };
+    const [near, far, phone] = [read(2.45, false), read(7.45, false), read(7.45, true)];
+    expect([near.spread, far.spread, phone.spread]).toEqual([0.42, 1, 0.62]);
+    expect(read(9.2, false).spread).toBe(1);
+    expect([near.ring, far.ring, phone.ring]).toEqual([8.8 * 0.42, 8.8, 8.8 * 0.62].map((v) => expect.closeTo(v, 10)));
+    expect(near.s).toBe(far.s);
   });
 
   it("places 6 copies on a ring of 8.8 and 4 companies of 3 at scale 0.48, and keeps the real world at the origin", () => {

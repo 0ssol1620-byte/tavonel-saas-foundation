@@ -7,6 +7,8 @@ import type { Camera, WorldLayout } from "@/lib/v34/world-geometry";
 export type Stage = {
   /** 1 (one world fills the stage) down to 0.125. The camera never moves; the whole scene shrinks, so orbit and depth cues stay intact. */
   scale: number;
+  /** How far the model has opened, 0.42..1 (0.26..0.62 on a phone): copies and companies sit at their final bearing times this, so they recede outward as the scale expands. */
+  spread: number;
   /** 0..1: how far Act I has condensed the layer axis (x) from a flat sheet into the five planes. */
   build: number;
   /** Centre, size, opacity and detail of each world; `a` 0 is not drawn. Index 0 is the real corpus, the rest copy its mesh. */

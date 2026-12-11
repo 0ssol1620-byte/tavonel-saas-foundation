@@ -18,7 +18,7 @@ import type { RendererOptions, Stage, WorldRenderer } from "./renderer-types";
   DPR 3. A flowing edge carries a travelling bright head computed from `time` in the vertex shader (highp; a mediump
   fragment shader would lose the fraction after a few minutes) and `smoothstep`-shaped in the fragment shader.
 
-  The hero's `Stage` draws the same buffers once per world: `walpha` (opacity, saturation) and `wscale` are the two
+  The hero's `Stage` draws the same buffers once per world: `walpha` (opacity) and `wscale` are the two
   per-world uniforms, and each world's matrix is the camera's times the scene scale and that world's own place. A copy
   is only ever a smaller, fainter, cheaper draw of the real mesh (no copy has records of its own), so it never adds
   vertex data; four faint links come from one 8-vertex buffer uploaded once.
@@ -31,17 +31,21 @@ type GL = WebGLRenderingContext | WebGL2RenderingContext;
 
 const LIT = `float lv(float bit,float a){return a<.5?1.:(bit>.5?1.:dim);}`;
 /* `ring` is read by both stages, and a uniform shared across stages must have the same precision in both: the vertex stage is highp by default and the fragment stage is mediump, which ANGLE refuses to link (the whole renderer then fell to Canvas2D). */
-const NODE_VS = `attribute vec3 pos;attribute vec4 color;attribute float size,ph,foc;uniform mat4 mvp;uniform vec2 act,walpha;uniform float dpr,unit,time,ease,dim,wscale;uniform mediump float ring;varying vec4 col;varying float side,lit;${LIT}void main(){gl_Position=mvp*vec4(pos,1.);float w=max(gl_Position.w,2.);float b=ph<0.?0.:sin(time*1.5708+ph*6.2832);float r=size*unit*clamp(10.5/w,.8,1.25)*(1.+.12*b);float f=floor(foc/2.);float l=mix(lv(f,act.y),lv(foc-2.*f,act.x),ease);side=(ring>0.?4.8:3.2)*r*wscale;lit=clamp(1.-(w-9.)*.1,.5,1.);col=vec4(mix(vec3(dot(color.rgb,vec3(.3,.59,.11))),color.rgb,walpha.y),color.a*l*(1.+.2*b)*walpha.x);gl_PointSize=clamp(side*dpr,1.,64.);}`;
+const NODE_VS = `attribute vec3 pos;attribute vec4 color;attribute float size,ph,foc;uniform mat4 mvp;uniform vec2 act;uniform float dpr,unit,time,ease,dim,wscale,walpha;uniform mediump float ring;varying vec4 col;varying float side,lit;${LIT}void main(){gl_Position=mvp*vec4(pos,1.);float w=max(gl_Position.w,2.);float b=ph<0.?0.:sin(time*1.5708+ph*6.2832);float r=size*unit*clamp(10.5/w,.8,1.25)*(1.+.12*b);float f=floor(foc/2.);float l=mix(lv(f,act.y),lv(foc-2.*f,act.x),ease);side=(ring>0.?4.8:3.2)*r*wscale;lit=clamp(1.-(w-9.)*.1,.5,1.);col=vec4(color.rgb,color.a*l*(1.+.2*b)*walpha);gl_PointSize=clamp(side*dpr,1.,64.);}`;
 const NODE_FS = `precision mediump float;varying vec4 col;varying float side,lit;uniform float points,ring;void main(){if(points<.5){gl_FragColor=col;return;}vec2 p=(gl_PointCoord-.5)*side;if(ring>0.){gl_FragColor=vec4(.96,.97,.92,ring*(1.-smoothstep(.45,.75,abs(length(p)-side*.3958))));return;}float d=length(p)/(side*.5);float a=1.-smoothstep(0.,1.,d);a*=a;gl_FragColor=vec4(mix(col.rgb,vec3(.97),(1.-smoothstep(0.,.22,d))*.35)*lit,col.a*a);}`;
-const EDGE_VS = `attribute vec3 pos,other;attribute vec4 color,e;attribute float foc;uniform mat4 mvp;uniform vec2 vp,act,walpha;uniform float dpr,time,ease,dim;varying vec4 col,q;${LIT}void main(){vec4 a=mvp*vec4(pos,1.),b=mvp*vec4(other,1.);vec2 d=(b.xy/b.w-a.xy/a.w)*vp*(1.-2.*e.y);vec2 n=vec2(-d.y,d.x)/max(length(d),1e-4);gl_Position=vec4((a.xy/a.w+n*e.x*dpr*2./vp)*a.w,a.z,a.w);float f=floor(foc/2.);float c=foc-2.*f;float hot=mix(act.y*f,act.x*c,ease);float l=mix(lv(f,act.y),lv(c,act.x),ease);col=vec4(mix(color.rgb,vec3(${EDGE_FOCUS[0]},${EDGE_FOCUS[1]},${EDGE_FOCUS[2]}),hot),mix(color.a*l,${EDGE_FOCUS[3]},hot)*walpha.x);q=vec4(e.x,e.y,fract(time*e.w+e.z),e.w);}`;
+const EDGE_VS = `attribute vec3 pos,other;attribute vec4 color,e;attribute float foc;uniform mat4 mvp;uniform vec2 vp,act;uniform float dpr,time,ease,dim,walpha;varying vec4 col,q;${LIT}void main(){vec4 a=mvp*vec4(pos,1.),b=mvp*vec4(other,1.);vec2 d=(b.xy/b.w-a.xy/a.w)*vp*(1.-2.*e.y);vec2 n=vec2(-d.y,d.x)/max(length(d),1e-4);gl_Position=vec4((a.xy/a.w+n*e.x*dpr*2./vp)*a.w,a.z,a.w);float f=floor(foc/2.);float c=foc-2.*f;float hot=mix(act.y*f,act.x*c,ease);float l=mix(lv(f,act.y),lv(c,act.x),ease);col=vec4(mix(color.rgb,vec3(${EDGE_FOCUS[0]},${EDGE_FOCUS[1]},${EDGE_FOCUS[2]}),hot),mix(color.a*l,${EDGE_FOCUS[3]},hot)*walpha);q=vec4(e.x,e.y,fract(time*e.w+e.z),e.w);}`;
 const EDGE_FS = `precision mediump float;varying vec4 col,q;void main(){float k=1.-smoothstep(.45,1.,abs(q.x));vec3 c=col.rgb;float a=col.a*k;if(q.w>0.){float f=1.-smoothstep(0.,.22,fract(q.z-q.y));f*=f;c+=vec3(.5,.55,.5)*f;a+=.55*f*k;}gl_FragColor=vec4(c,a);}`;
 
 /* WORLD_GROUND (#07100e) as floats, so the GL clear colour matches the Canvas2D and SVG grounds exactly. */
 const GROUND_RGB = [7 / 255, 16 / 255, 14 / 255] as const;
 
-const ONE: Stage["worlds"][number] = { x: 0, y: 0, z: 0, s: 1, a: 1, lod: 0 };
-/** Saturation by detail level: the real world, the ring's copies, the outer companies. */
-const SATURATION = [1, 0.75, 0.45];
+/** `o` = `m` with its first three columns scaled by `k` (m x diag(k,k,k,1)). */
+const scaled = (o: Float32Array, m: Float32Array, k: number) => {
+  for (let c = 0; c < 16; c++) o[c] = c < 12 ? m[c]! * k : m[c]!;
+  return o;
+};
+/** What every caller without a stage draws: the one real world, whole, at the camera's own matrix (all of the maths below is then the identity). */
+const SOLO: Stage = { scale: 1, build: 1, spread: 1, worlds: [{ x: 0, y: 0, z: 0, s: 1, a: 1, lod: 0 }], links: false };
 
 type Spec = readonly [name: string, size: number, offset: number];
 const NODE_SPECS: readonly Spec[] = [["pos", 3, 0], ["color", 4, 12], ["size", 1, 28], ["ph", 1, 32]];
@@ -90,9 +94,9 @@ export function createWebglRenderer(canvas: HTMLCanvasElement, options: Renderer
     gl.bufferData(target, data, gl.STATIC_DRAW);
   };
   // The four metaphor links, centre to company, in the node layout (#6E8FA3): one upload, only ever drawn faint.
-  upload(gl.ARRAY_BUFFER, linkBuffer, new Float32Array(COMPANIES.flatMap(([x, y]) => [0, 0, 0, 0.431, 0.561, 0.639, 1, 1, -1, x, y, 0, 0.431, 0.561, 0.639, 1, 1, -1])));
+  upload(gl.ARRAY_BUFFER, linkBuffer, new Float32Array(COMPANIES.flatMap(([x, y]) => [[0, 0], [x, y]].flatMap(([a, b]) => [a, b, 0, 0.43, 0.56, 0.64, 1, 1, -1]))));
   const scene = new Float32Array(16);
-  const mvps = Array.from({ length: 19 }, () => new Float32Array(16));
+  const mvps = Array.from({ length: 20 }, () => new Float32Array(16));
   /** The worlds this frame draws, in order (references into the stage, so nothing is copied). */
   const drawn: Stage["worlds"] = [];
   let mesh: WorldMesh | null = null;
@@ -145,7 +149,7 @@ export function createWebglRenderer(canvas: HTMLCanvasElement, options: Renderer
     setDprCap(cap: number) {
       dprCap = cap;
     },
-    draw(camera: Camera, time = 0, ease = 1, stage?: Stage) {
+    draw(camera: Camera, time = 0, ease = 1, stage = SOLO) {
       if (disposed || !mesh || gl.isContextLost()) return;
       const rect = canvas.getBoundingClientRect();
       if (rect.width < 4 || rect.height < 4) return;
@@ -163,47 +167,28 @@ export function createWebglRenderer(canvas: HTMLCanvasElement, options: Renderer
       gl.disable(gl.DEPTH_TEST);
       gl.depthMask(false);
       const cam = cameraMatrix(camera, rect.width / rect.height);
-      // The worlds to draw this frame: with no stage, the one real world under the camera's own matrix (every other caller).
-      const k = stage ? stage.scale : 1;
+      const { scale: k, build } = stage;
       let n = 0;
-      if (!stage) {
-        mvps[0]!.set(cam);
-        drawn[n++] = ONE;
-      } else {
-        // camera x scale(k): the first three columns scaled
-        for (let c = 0; c < 16; c++) scene[c] = c < 12 ? cam[c]! * k : cam[c]!;
-        const bx = 0.12 + 0.88 * stage.build;
-        stage.worlds.forEach((w, i) => {
-          if (w.a < 0.004) return;
-          // camera x scale x T(centre) x R x diag(s*bx, s, s), a column at a time. R is the copy's own turn, fixed by its index
-          // (never random, never per frame; the real world, index 0, has none): at most 0.12 rad of yaw and 0.06 of pitch.
-          const m = mvps[n]!;
-          const yaw = 0.12 * Math.sin(i * 2.4);
-          const pitch = 0.06 * Math.sin(i * 3.7);
-          for (let r = 0; r < 4; r++) {
-            const x = scene[r]!;
-            const y = scene[4 + r]!;
-            const z = scene[8 + r]!;
-            const side = Math.cos(yaw) * x - Math.sin(yaw) * z;
-            const depth = Math.sin(yaw) * x + Math.cos(yaw) * z;
-            m[r] = side * w.s * bx;
-            m[4 + r] = (Math.cos(pitch) * y + Math.sin(pitch) * depth) * w.s;
-            m[8 + r] = (Math.cos(pitch) * depth - Math.sin(pitch) * y) * w.s;
-            m[12 + r] = x * w.x + y * w.y + z * w.z + scene[12 + r]!;
-          }
-          // Its centre in clip space is the matrix's last column: skip a world whose centre is more than a stage away from the middle (a ring copy
-          // is half on stage while its centre is still past the edge, and a world is about 0.8 of a stage half-width across at scale 1).
-          if (!(m[15]! > 0) || Math.abs(m[12]!) > 2 * m[15]! || Math.abs(m[13]!) > 2 * m[15]!) return;
-          drawn[n++] = w;
-        });
-      }
-      const build = stage ? stage.build : 1;
+      scaled(scene, cam, k);
+      // Act I condenses the layer axis (x) of the one world there is; by 1.5 s it is 1, before any copy is placed, so the placements below can use it as is.
+      for (let r = 0; r < 4; r++) scene[r] *= 0.12 + 0.88 * build;
+      stage.worlds.forEach((w) => {
+        if (w.a < 0.004) return;
+        // camera x scale x T(centre) x diag(s, s, s), a column at a time. Every copy faces the way the real world does: the model's
+        // structure is uniform, and only its place, size and opacity differ.
+        const m = mvps[n]!;
+        for (let r = 0; r < 4; r++) {
+          for (let c = 0; c < 12; c += 4) m[c + r] = scene[c + r]! * w.s;
+          m[12 + r] = scene[r]! * w.x + scene[4 + r]! * w.y + scene[8 + r]! * w.z + scene[12 + r]!;
+        }
+        drawn[n++] = w;
+      });
       // A relationship is a quad about 1.5 px wide however far the scene has shrunk, so its coverage per pixel grows as the scene falls (~1/scale). Fading with the scale keeps the real world from burning out.
       const thin = Math.min(1, k * 1.5);
       // One world's matrix, opacity and saturation. (While a stage is up the island holds the focus at none, so a copy is never dimmed by the mesh's focus bits.)
       const setWorld = (p: ReturnType<typeof link>, i: number, fade: number) => {
         gl.uniformMatrix4fv(p.uniform("mvp"), false, mvps[i]!);
-        gl.uniform2f(p.uniform("walpha"), drawn[i]!.a * fade, SATURATION[drawn[i]!.lod]!);
+        gl.uniform1f(p.uniform("walpha"), drawn[i]!.a * fade);
       };
       const common = (p: ReturnType<typeof link>) => {
         gl.useProgram(p.program);
@@ -226,10 +211,11 @@ export function createWebglRenderer(canvas: HTMLCanvasElement, options: Renderer
         setWorld(nodeProgram, i, drawn[i]!.lod ? 1 : build);
         gl.drawArrays(gl.LINES, 0, mesh.planes.length / NODE_FLOATS);
       }
-      if (stage?.links) {
-        // Scene transform only (centre to company). The links fade in with the last company's first world (0.3 opaque once present, so a / 0.3 is 0..1), so none points at nothing; never above 0.2.
-        gl.uniformMatrix4fv(nodeProgram.uniform("mvp"), false, scene);
-        gl.uniform2f(nodeProgram.uniform("walpha"), (0.2 * stage.worlds[16]!.a) / 0.3, 1);
+      if (stage.links) {
+        // Scene transform x the model's spread (the links are built at the final company centres, so one matrix opens them with the worlds). They fade in with
+        // the last company's first world (0.36 opaque once present, and 0.56 x 0.36 is 0.2), so none points at nothing; never above 0.2.
+        gl.uniformMatrix4fv(nodeProgram.uniform("mvp"), false, scaled(mvps[19]!, scene, stage.spread));
+        gl.uniform1f(nodeProgram.uniform("walpha"), 0.56 * stage.worlds[16]!.a);
         bind(nodeProgram, linkBuffer, NODE_FLOATS, null);
         gl.drawArrays(gl.LINES, 0, 8);
       }
@@ -248,15 +234,15 @@ export function createWebglRenderer(canvas: HTMLCanvasElement, options: Renderer
       common(nodeProgram);
       gl.uniform1f(nodeProgram.uniform("points"), 1);
       bind(nodeProgram, nodeBuffer, NODE_FLOATS, nodeFocusBuffer);
-      for (let i = 0; i < n; i++) {
+      // Last to first, so the real world (always the first) is drawn last and its focus ring needs no resetting for the copies.
+      for (let i = n; i--; ) {
         setWorld(nodeProgram, i, 1);
         // Outer worlds keep about a pixel however far the scene has shrunk (the shader clamps the sprite at 1 px as well).
         gl.uniform1f(nodeProgram.uniform("wscale"), Math.max(k * drawn[i]!.s, 0.2));
         gl.drawArrays(gl.POINTS, 0, mesh.nodes.length / NODE_FLOATS);
-        if (ring >= 0 && !drawn[i]!.lod) {
+        if (ring >= 0 && !i) {
           gl.uniform1f(nodeProgram.uniform("ring"), 0.02 + 0.98 * ease);
           gl.drawArrays(gl.POINTS, ring, 1);
-          gl.uniform1f(nodeProgram.uniform("ring"), 0);
         }
       }
     },

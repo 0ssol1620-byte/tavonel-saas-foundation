@@ -258,8 +258,13 @@ export function cameraMatrix(camera: Camera, aspect: number): Float32Array {
 
 /** Seconds of the timeline on a desktop; a phone plays the same one in 6.4 s (the island stretches its clock). */
 export const CINEMATIC_SECONDS = 9.2;
-/** The four outer companies, in world units on the camera-facing plane. The renderer draws its faint links from the same list. */
-export const COMPANIES = [[-27, -7], [26, 7], [-13, 14], [14, -14]] as const;
+/** The four outer companies' final centres, in world units on the camera-facing plane: the plan's (-27,-7) (26,7) (-13,14) (14,-14) drawn in 8 % so the far one clears the stage edge. The renderer draws its faint links from the same list. */
+export const COMPANIES = [[-24.84, -6.44], [23.92, 6.44], [-11.96, 12.88], [12.88, -12.88]] as const;
+/**
+ * The ring's six bearings (in 15° steps): the plan's hexagon turned 45°, in arrival order, opposite pairs first. A stage is wider than it is tall and a
+ * world is wider than it is tall, so at 3.4 s the two copies that fit unclipped and clear of the real world sit on the diagonals.
+ */
+const RING_BEARINGS = [3, 15, 7, 19, 11, 23]; // in twelfths of a half turn (15°)
 /** Each leg of the pull-back: from, to (seconds), and the distance the camera would stand at either end. */
 const LEGS = [[2.4, 4, 9, 19], [4, 5.7, 19, 32], [5.7, 8.5, 32, 72]] as const;
 
@@ -279,34 +284,40 @@ export const cinematicCamera = (t: number): Camera => {
   return { yaw: -0.3 + 0.08 * p, pitch: 0.12 + 0.04 * p, distance: 9 };
 };
 
-const STAGE: Stage = { scale: 1, build: 1, worlds: [], links: false };
+const STAGE = { worlds: [] } as Partial<Stage> as Stage;
 
 /**
- * The scene at time `t` (desktop seconds; the phone's clock is stretched by the caller). Fixed places, structure not
- * chance: the real world, a ring of six copies, then four outer companies of three. A world only fades in (450 ms);
- * it is never moved or popped. `limit` is the quality ladder's cap on how many are drawn. The result is one shared object.
+ * The scene at time `t` (desktop seconds; the phone's clock is stretched by the caller). Fixed bearings, structure not
+ * chance: the real world, a ring of six copies, then four outer companies of three. A world only fades in (450 ms), and
+ * its own frame (size, orientation, detail) never changes; what moves is the model's spacing. The copies keep their
+ * final bearing and recede outward as the scale expands (`spread`, 0.42 at 2.45 s, 1 at 7.45 s), so each new ring of
+ * worlds is first met close by and then falls away, instead of waiting off the edge of the stage. `limit` is the quality
+ * ladder's cap on how many are drawn. The result is one shared object.
  */
 export function stageAt(t: number, phone: boolean, limit: number): Stage {
+  // A phone has less room across, so it opens 38 % less.
+  const spread = (0.42 + 0.58 * smooth((t - 2.45) / 5)) * (phone ? 0.62 : 1);
   for (let i = 0; i < 19; i++) {
-    const w = (STAGE.worlds[i] ??= { x: 0, y: 0, z: 0, s: 1, a: 1, lod: 0 });
+    const w = (STAGE.worlds[i] ??= {} as Stage["worlds"][0]);
     const ring = i > 0 && i < 7;
     const outer = i > 6;
     const c = Math.floor((i - 7) / 3);
     const k = outer ? (i - 7) % 3 : 0;
-    const home = COMPANIES[c];
-    const turn = ring ? (Math.PI * (i - 1)) / 3 : (Math.PI * 2 * k) / 3;
-    const r = ring ? 8.8 : outer ? 4.2 : 0;
-    w.x = (home ? home[0] : 0) + r * Math.cos(turn);
-    w.y = (home ? home[1] : 0) + r * Math.sin(turn);
-    w.z = ring ? 0.8 * Math.sin(2 * turn) : 0;
+    const [hx, hy] = COMPANIES[c] ?? [0, 0];
+    const turn = ring ? (Math.PI * RING_BEARINGS[i - 1]!) / 12 : (Math.PI * 2 * k) / 3;
+    const r = ring ? 8.8 * spread : outer ? 4.2 : 0;
+    w.x = hx * spread + r * Math.cos(turn);
+    w.y = hy * spread + r * Math.sin(turn);
+    w.z = ring ? 0.8 * spread * Math.sin(2 * turn) : 0;
     w.s = outer ? 0.48 : 1;
     w.lod = outer ? 2 : i ? 1 : 0;
     // The first two copies arrive with the second act, the other four with the first leg of the pull-back, the companies after 5.7 s.
     const tau = ring ? (i < 3 ? 2.2 + 0.25 * i : 0.28 * i + 3.06) : 5.75 + 0.45 * c + 0.1 * k;
-    w.a = i >= limit ? 0 : i ? (ring ? (i < 3 ? 0.65 : 0.5) : 0.3) * smooth((t - tau) / 0.45) : 1;
+    w.a = i >= limit ? 0 : i ? (ring ? (i < 3 ? 0.7 : 0.58) : 0.36) * smooth((t - tau) / 0.45) : 1;
   }
   STAGE.scale = 9 / effectiveDistance(t, phone);
   STAGE.build = smooth((t - 0.2) / 1.3);
+  STAGE.spread = spread;
   STAGE.links = t >= 5.7;
   return STAGE;
 }
