@@ -11,11 +11,14 @@
     title Tavonel, version 0.1.0, a non-empty description of at most
     100 characters, websiteUrl, and the repository URL.
 
-  It also reports, as a warning rather than a failure, that server.json
-  lists `remotes` or `packages`: Tavonel has no remote streamable-http
-  MCP endpoint, and the listed npm package is not published yet, so
-  publishing is blocked until npm publish lands. That warning is the
-  honest state of this entry, not a defect in it.
+  It also checks the shape of `remotes` and `packages` against what the
+  2025-12-11 schema defines: a remote is { type: "streamable-http", url }
+  with an http(s) URL, a package names its registry, identifier, version and
+  transport. Neither needs a network call: the npm package (tavonel-mcp
+  0.1.0, 2026-12-10) and the /api/mcp route it points at are facts this
+  repository can only assert, so the script notes them and does not claim
+  to have verified them. The registry's own copy changes only at the next
+  `mcp-publisher publish`.
 
   Usage (from nextjs/): node scripts/mcp-registry/validate-mcp-registry-auth.mjs
 */
@@ -79,13 +82,22 @@ check(
   "server.json repository is the tavonel-saas-foundation git URL (source=github)",
 );
 
-if (server.remotes !== undefined || server.packages !== undefined) {
-  console.log("WARN  server.json lists remotes/packages — verify the endpoint/package really exists");
-} else {
-  console.log(
-    "WARN  server.json has no remotes/packages (draft only): no remote MCP endpoint " +
-      "and no npm package exist yet, so publishing is blocked until one is built",
+// The schema's StreamableHttpTransport requires exactly type and url (headers optional).
+for (const [index, remote] of (server.remotes ?? []).entries()) {
+  check(
+    remote?.type === "streamable-http" && /^https?:\/\/\S+$/.test(remote?.url ?? ""),
+    `remotes[${index}] is a streamable-http transport with an http(s) url`,
   );
+}
+for (const [index, pkg] of (server.packages ?? []).entries()) {
+  check(
+    typeof pkg?.registryType === "string" && typeof pkg?.identifier === "string" &&
+      typeof pkg?.version === "string" && typeof pkg?.transport?.type === "string",
+    `packages[${index}] names registryType, identifier, version and transport`,
+  );
+}
+if (server.remotes !== undefined || server.packages !== undefined) {
+  console.log("NOTE  server.json lists remotes/packages: this script does not call the network, so it does not check that the package or the endpoint answers");
 }
 
 if (failures.length > 0) {
