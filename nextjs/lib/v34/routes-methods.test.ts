@@ -221,9 +221,9 @@ describe("links", () => {
     expect(html.indexOf("Create your World")).toBeLessThan(html.indexOf("<svg"));
   });
 
-  it("names its art and tags it as an illustration", () => {
+  it("names its art for a screen reader and puts no genre label on it", () => {
     expect(html).toMatch(/<svg[^>]*role="img"[^>]*aria-label="[^"]+"/);
-    expect(html).toContain("Illustration");
+    expect(html).not.toContain("Illustration");
   });
 });
 

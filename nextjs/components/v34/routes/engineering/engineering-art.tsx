@@ -3,7 +3,7 @@ import s from "./engineering.module.css";
 /** Drawn for this page: two revisions of a document, one changed line, and its citation to a page. */
 export function EngineeringArt() {
   return (
-    <svg className={s.art} viewBox="0 0 400 200" role="img" aria-label="Illustration: an earlier and a later revision of a standard side by side, a changed requirement marked, and a citation line running to the page that states it.">
+    <svg className={s.art} viewBox="0 0 400 200" role="img" aria-label="An earlier and a later revision of a standard side by side, a changed requirement marked, and a citation line running to the page that states it.">
       <g fill="none" stroke="currentColor" strokeWidth="1.5">
         <rect x="28" y="28" width="104" height="132" rx="3" opacity="0.7" />
         <path d="M44 52h72M44 68h58M44 84h72M44 100h50M44 116h66M44 132h40" opacity="0.7" />

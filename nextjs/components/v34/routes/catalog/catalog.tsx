@@ -54,7 +54,7 @@ export function CatalogBody() {
         title={record.heading}
         lead={record.description}
         actions={<ButtonLink href={WORLD} tone="onDark">Inspect a public reference World</ButtonLink>}
-        art={<Figure framed={false} kind="Illustration" caption="Entries in a catalog, each showing its source terms before it is added." art={<Art />} />}
+        art={<Figure framed={false} caption="Entries in a catalog, each showing its source terms before it is added." art={<Art />} />}
       />
 
       <Section surface="paper" eyebrow="Each entry" title="What an entry shows" lead="A collection is described by its sources, its version and its terms.">

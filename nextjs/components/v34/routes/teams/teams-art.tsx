@@ -3,7 +3,7 @@ import s from "./teams.module.css";
 /** Drawn for this page: three readers around one World, each with a line to the same source page. */
 export function TeamsArt() {
   return (
-    <svg className={s.art} viewBox="0 0 400 200" role="img" aria-label="Illustration: readers around one World, each with a line running to the same source page.">
+    <svg className={s.art} viewBox="0 0 400 200" role="img" aria-label="Readers around one World, each with a line running to the same source page.">
       <g fill="none" stroke="currentColor" strokeWidth="1.5">
         <circle cx="200" cy="100" r="30" />
         <circle cx="200" cy="100" r="5" fill="currentColor" />

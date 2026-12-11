@@ -56,7 +56,7 @@ export function GovernanceBody() {
         title={record.heading}
         lead={record.description}
         actions={<ButtonLink href={SECURITY} tone="onDark">Read the security overview</ButtonLink>}
-        art={<Figure framed={false} kind="Illustration" caption="A proposal, a reviewer and a World, with the audit trail beneath." art={<Art />} />}
+        art={<Figure framed={false} caption="A proposal, a reviewer and a World, with the audit trail beneath." art={<Art />} />}
       />
 
       <Section surface="paper" eyebrow="The lifecycle" title="From proposal to audit trail" lead="The steps this page sets out for a change to a World, each with the record it leaves.">

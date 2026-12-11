@@ -25,7 +25,7 @@ export const QUEUE = {
 export const INBOX = {
   eyebrow: "Review inbox",
   title: "Each item keeps its evidence in view.",
-  lead: "Illustrative items.",
+  lead: "Rows arrive from a changed source, a conflict between procedures, or a grant that has expired.",
   art: {
     label: "A short list of review rows, the first one open, with a hold mark beside the second",
     caption: "A drawn review queue. The open row shows its evidence, the held row waits for an owner.",

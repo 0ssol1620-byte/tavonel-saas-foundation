@@ -4,7 +4,9 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import SampleWorldFrame, { SAMPLE_FRAME_LABEL } from "@/components/sample-world-frame";
+import { Figure } from "@/components/v34/ui/figure";
 import { ProofSurface, type ProofSurfaceProps } from "@/components/v34/ui/proof-surface";
+import { TAG_KINDS, type TagKind } from "@/components/v34/ui/tag";
 import { signedProductDemo } from "@/lib/signed-product-demo";
 import { provenanceLine, PUBLIC_WORLD_SOURCE, scanRender, SYNTHETIC_LABEL, type ProofSource, type Verification } from "./route-provenance";
 
@@ -96,5 +98,27 @@ describe("ProofSurface render", () => {
     const html = render({ assetClass: "compiled-proof", source: { world: "acme-world", digest: "c".repeat(64), origin: "customer" } });
     expect(html).toContain('data-origin="customer"');
     expect(html).toContain("customer source · acme-world · hash cccccccc");
+  });
+});
+
+describe("Figure and Tag: no genre pill", () => {
+  it("no longer offers the genre kinds, and a route cannot pass them", () => {
+    expect(TAG_KINDS).not.toContain("Illustration");
+    expect(TAG_KINDS).not.toContain("Concept image");
+    // @ts-expect-error "Illustration" named the medium and is no longer a TagKind
+    const genre: TagKind = "Illustration";
+    expect(genre).toBe("Illustration");
+  });
+
+  it("renders the caption and no tag when a route passes no kind", () => {
+    const html = renderToStaticMarkup(createElement(Figure, { art, caption: "A caption." }));
+    expect(html).toContain("A caption.");
+    for (const kind of TAG_KINDS) expect(html).not.toContain(kind);
+    expect(html).not.toContain("Illustration");
+    expect(html).not.toContain("Concept image");
+  });
+
+  it("still renders a tag when a route names the object", () => {
+    expect(renderToStaticMarkup(createElement(Figure, { art, caption: "A caption.", kind: "Sample" }))).toContain(">Sample<");
   });
 });
