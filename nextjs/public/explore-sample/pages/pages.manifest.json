@@ -85,6 +85,32 @@
     {
       "sourceFile": "apple-2026-proxy-def14a-reference.pdf",
       "sourceSha256": "sha256:aa84ce73eb0f181844ccd0bb8a4a53f670fae6a007c086ccdb55f705f8d7a0c2",
+      "page": 45,
+      "pageCount": 103,
+      "file": "/explore-sample/pages/apple-2026-proxy-def14a-reference-p045.webp",
+      "width": 1400,
+      "height": 1812,
+      "bytes": 240694,
+      "sha256": "sha256:1951516469f9ea476f4ec570b8b7e1e5f92a243f68e0cd96290cb29d29c5d82e",
+      "regions": [
+        {
+          "bbox1000": [
+            62,
+            466,
+            949,
+            621
+          ],
+          "file": "/explore-sample/pages/apple-2026-proxy-def14a-reference-p045-r62-466-949-621.webp",
+          "width": 2484,
+          "height": 562,
+          "bytes": 194112,
+          "sha256": "sha256:1df2b4bfb3a498efeb4f5ba6fcdc1841092ecfe3c03195d76beca7108415bc92"
+        }
+      ]
+    },
+    {
+      "sourceFile": "apple-2026-proxy-def14a-reference.pdf",
+      "sourceSha256": "sha256:aa84ce73eb0f181844ccd0bb8a4a53f670fae6a007c086ccdb55f705f8d7a0c2",
       "page": 48,
       "pageCount": 103,
       "file": "/explore-sample/pages/apple-2026-proxy-def14a-reference-p048.webp",
