@@ -90,6 +90,12 @@ export type FunnelEvent =
   | "explore_ask_used"
   | "explore_to_signup"
   /*
+    The hop from the proof to the plans: a click on the Pricing link in the /explore header, or on
+    the Pricing sentence that closes the page. `cta` is header or end. The link carries no
+    `checkout` or `offer` parameter, so this counts a reader going to read the plans.
+  */
+  | "explore_to_pricing"
+  /*
     §8-7's outcome for the Guided Proof Journey: the fourth of its four steps was reached in this
     page session, without an account. It fires from `components/explore/explore-stage.tsx` once
     the stage has marked all four, and carries nothing -- the four hops it is made of are already
