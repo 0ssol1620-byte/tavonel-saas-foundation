@@ -1368,6 +1368,25 @@ console.log("compile job:", accepted.jobId);` },
       },
       { kind: "note", text: "The access token is a developer API key minted for the connection, in its own form (tvnl_mcp_…): it works through /api/mcp only, and the REST API refuses it with 401 API_KEY_AUDIENCE_INVALID. It is listed under Workspace › Developers with the client's name, apart from the keys you make by hand, and can be revoked there. Reconnecting the same client replaces its earlier key. The remote endpoint refuses any key that holds a scope outside the five read scopes. Rate limits and tenant scoping are the API's own, per key and per scope." },
       /*
+        Directory-submission prep 2026-12-11: a reviewer connecting for the first time needs the refusals in one place.
+        Every row restates a refusal this page already names above, with what to do about it; no new behaviour is claimed.
+      */
+      { kind: "heading", text: "When a connection fails" },
+      {
+        kind: "table",
+        head: ["What you see", "Why", "What to do"],
+        rows: [
+          ["401 on a tool call, with a WWW-Authenticate pointer to /.well-known/oauth-protected-resource/api/mcp", "The call carried no token, or the token is expired, revoked or holds a scope outside the five read scopes.", "Reconnect the client so it signs in again. A key made by hand must be created with Use MCP read-only scopes."],
+          ["403 API_SCOPE_REQUIRED on one tool", "The token lacks the scope that tool reads through.", "Reconnect, or make a key with all five read scopes. tools/list names only the tools whose scope the token holds, so a token short of a scope lists fewer tools."],
+          ["403 REMOTE_MCP_COHORT_EXCLUDED", "Access is opening in stages and this workspace is not admitted yet.", "Nothing to change on the client; try again once the workspace is admitted."],
+          ["402 TRIAL_FEATURE_NOT_INCLUDED", "A free evaluation without trial AI access.", "Connect from a workspace on a paid plan, or from one where trial AI access is on."],
+          ["503 REMOTE_MCP_COHORT_CONFIG_INVALID", "The access settings could not be read, and the endpoint admits nobody until they can.", "Retry later."],
+          ["invalid_grant at the token endpoint", "The authorization code or refresh token is not valid: expired, already used, issued to another client, or its PKCE verifier or redirect URI does not match.", "Start the connection again from the client; a rotated refresh token cannot be replayed."],
+          ["401 API_KEY_AUDIENCE_INVALID from the REST API", "A tvnl_mcp_ token works through /api/mcp only.", "Use an API key you made under Workspace › Developers for REST calls."],
+          ["403 MCP_ORIGIN_REFUSED, or a client that wants a stream or a session id", "A request that carries an Origin header from another origin is refused. The endpoint serves JSON responses only, with no stream and no session id, and answers GET /api/mcp with 405.", "Connect from the vendor's cloud connector or a local client, not from a web page on another origin."],
+        ],
+      },
+      /*
         MCP audit 2026-12-11. Three different things were being called "the MCP server", with one tool count between them.
         They are three surfaces, each with its own number or none: the stdio package (the nine, MCP_TOOLS), the remote
         read-only connector (the nine plus up to three groups, summed from lib/remote-mcp.ts's tables), and the workflow
