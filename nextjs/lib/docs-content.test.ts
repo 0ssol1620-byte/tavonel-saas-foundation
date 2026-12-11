@@ -821,8 +821,14 @@ describe("/docs/mcp is true about the package and the three connectors", () => {
     for (const name of served) expect(see, name).toContain(name);
     expect(see).toContain("depends on which groups the operator has switched on and on the scopes the token holds");
     expect(see).not.toMatch(/\b\d+\b/);
+    // A spelled-out count is a count too: "the nine tools", "up to twenty-three tools", "sixteen listed".
+    expect(see).not.toMatch(/\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty)(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?\s+(?:read-only\s+)?(?:tools?|listed)\b/i);
     const guide = JSON.stringify(blocks);
     expect(guide).toContain("Neither Claude nor ChatGPT has been connected to it yet");
+    // Vendor UI steps stay at the wording the page already carried; none has been run.
+    for (const added of ["turn the TAVONEL connector on", "needs a plan that offers it", "choose Developer mode, add the connector"]) expect(guide, added).not.toContain(added);
+    expect(guide).toContain("Settings › Connectors › Add custom connector, name TAVONEL, URL https://tavonel.com/api/mcp, then Connect.");
+    expect(guide).toContain("Settings › Apps & Connectors › Advanced settings › Developer mode on, then create a connector with the URL https://tavonel.com/api/mcp and OAuth authentication.");
     expect(guide).not.toMatch(/(has|have|was|were) (been )?(tested|verified|confirmed) (with|in|against)|verified (in|with) (Claude|ChatGPT)|works (in|with) (Claude|ChatGPT)/i);
   });
 });

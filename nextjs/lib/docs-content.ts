@@ -1303,25 +1303,24 @@ console.log("compile job:", accepted.jobId);` },
         a connection was run, because none has been recorded.
       */
       { kind: "heading", text: "Before you connect" },
-      { kind: "prose", text: "Three things have to be true. The account is a member of a workspace that may connect, as under Who can connect above. That workspace has at least one active World: list_worlds lists active Worlds only, and a World becomes active when a person activates it in the browser. And the client can reach https://tavonel.com/api/mcp from the vendor's cloud. An account used to test the connector needs the same: a workspace where connecting is allowed and an active World built from documents the tester may read. With no active World the consent page still lets you connect, and the client then finds nothing." },
+      { kind: "prose", text: "Three things have to be true. The account is a member of a workspace that may connect, as under Who can connect above. That workspace has at least one active World: list_worlds lists active Worlds only, and a World becomes active when a person activates it in the browser. And the client can reach https://tavonel.com/api/mcp from the vendor's cloud. With no active World the consent page still lets you connect, and the client then finds nothing." },
       { kind: "heading", text: "Connect Claude" },
       {
         kind: "steps",
         items: [
-          "In claude.ai or Claude Desktop, open Settings › Connectors.",
-          "Choose Add custom connector, name it TAVONEL, set the URL to https://tavonel.com/api/mcp, then choose Connect.",
-          "A TAVONEL page opens in your browser. Sign in, read the consent page described below and choose Allow read-only access.",
-          "In a chat, turn the TAVONEL connector on and ask Claude to run list_worlds. Claude Code connects from its own command line; see Claude Code and Cursor below.",
+          "Claude (claude.ai or Claude Desktop): Settings › Connectors › Add custom connector, name TAVONEL, URL https://tavonel.com/api/mcp, then Connect.",
+          "The client registers itself and opens TAVONEL's consent page in your browser. Sign in, check the client's name and the address the token is sent to, and allow read-only access, as described under What the consent page shows below.",
+          "The client receives an access token and lists the tools. Ask it to run list_worlds first, then search_world or ask_world with a collection id from that list.",
         ],
       },
       { kind: "heading", text: "Connect ChatGPT" },
       {
         kind: "steps",
         items: [
-          "Open Settings › Apps & Connectors › Advanced settings and turn Developer mode on. It needs a plan that offers it.",
-          "Create a connector with the URL https://tavonel.com/api/mcp and OAuth as its authentication.",
-          "Sign in on the TAVONEL page that opens, read the consent page described below and choose Allow read-only access.",
-          "In a chat, choose Developer mode, add the connector and ask ChatGPT to run list_worlds. ChatGPT's deep research and company knowledge modes expect tools named search and fetch. This server offers them only where the operator has enabled them, as described under Search and fetch above; where they are not enabled, only the tools in the table above are served.",
+          "ChatGPT: Settings › Apps & Connectors › Advanced settings › Developer mode on, then create a connector with the URL https://tavonel.com/api/mcp and OAuth authentication.",
+          "The client registers itself and opens TAVONEL's consent page in your browser. Sign in, check the client's name and the address the token is sent to, and allow read-only access, as described under What the consent page shows below.",
+          "The client receives an access token and lists the tools. Ask it to run list_worlds first, then search_world or ask_world with a collection id from that list.",
+          "ChatGPT's deep research and company knowledge modes expect tools named search and fetch. This server offers them only where the operator has enabled them, as described under Search and fetch above; where they are not enabled, only the tools in the table above are served.",
         ],
       },
       { kind: "heading", text: "Any other client, and what happens behind the sign-in" },
@@ -1340,7 +1339,7 @@ console.log("compile job:", accepted.jobId);` },
       { kind: "heading", text: "What you should see after connecting" },
       {
         kind: "prose",
-        text: `The client lists the tools the token's scopes reach. A token with all five read scopes is offered the ${MCP_TOOL_COUNT_WORD} tools in the table above: ${MCP_TOOLS.map(([name]) => name).join(", ")}. Where the operator has enabled the extension groups, it is also offered ${Object.keys(REMOTE_MCP_CANONICAL_TOOL_SCOPES).join(" and ")}, then ${Object.keys(REMOTE_MCP_STAGE2_TOOL_SCOPES).join(", ")}, then ${Object.keys(REMOTE_MCP_STAGE3_TOOL_SCOPES).join(", ")}. The exact set therefore depends on which groups the operator has switched on and on the scopes the token holds, so compare against the tool list the client shows and not against a count. The first call to make is list_worlds: it returns the active Worlds with their collection ids, and every other World tool takes one of those ids.`,
+        text: `The client lists the tools the token's scopes reach. A token with all five read scopes is offered the tools in the table above: ${MCP_TOOLS.map(([name]) => name).join(", ")}. Where the operator has enabled the extension groups, it is also offered ${Object.keys(REMOTE_MCP_CANONICAL_TOOL_SCOPES).join(" and ")}, then ${Object.keys(REMOTE_MCP_STAGE2_TOOL_SCOPES).join(", ")}, then ${Object.keys(REMOTE_MCP_STAGE3_TOOL_SCOPES).join(", ")}. The exact set therefore depends on which groups the operator has switched on and on the scopes the token holds, so compare against the tool list the client shows and not against a count. The first call to make is list_worlds: it returns the active Worlds with their collection ids, and every other World tool takes one of those ids.`,
       },
       /*
         Funnel 2026-11-09: a coding agent that takes a URL and a header does not need the OAuth
