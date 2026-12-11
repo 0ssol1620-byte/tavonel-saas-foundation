@@ -28,15 +28,18 @@
   boundary, so the contrast sampler would read it as the ground behind the text. The row clips what its excerpt's
   two-line clamp already hides. line-clamp is declared on the row as well because that is how the clipped-text check
   tells a declared clip from text cut off by accident; it does not change the row's layout (it is not a -webkit-box).
+  The clip is `overflow: clip`, not `hidden`: the v34 containment rules allow `hidden` only on a scroll surface or
+  media crop, and clip is the honest property here - pure clipping, no scroll container. No type selector: the rule
+  addresses the rows by their pressed state alone, which is all RegionHighlight renders inside this band.
 */
-.stage button[aria-pressed] {
-  overflow: hidden;
+.stage [aria-pressed] {
+  overflow: clip;
   -webkit-line-clamp: 2;
   line-clamp: 2;
 }
 
 /* A row answers the pointer. The shared sheet styles no :hover, so the band adds the one rule here instead of forking it. */
-.stage button[aria-pressed]:hover {
+.stage [aria-pressed]:hover {
   border-color: var(--v34-lime);
   background: var(--g2);
 }
