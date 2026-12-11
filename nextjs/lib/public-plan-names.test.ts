@@ -376,7 +376,7 @@ const RENDERED_OFF: Record<string, () => Promise<string>> = {
   key that matches nothing fails. The sweep and the reason for each are in receipts/WO-REL-4.
 */
 const CLAIMS_LEFT: Record<string, string> = {
-  "public/llms.txt :: - [Connect](https://tavonel.com/connect): Read a World from an MCP client through the npm package `tavonel-mcp` (a local stdio server), the remote OAuth endpoint at https://tavonel.com/api/mcp, or the HTTP API, with read-only tools; a separate workflow connector at https://tavonel.com/api/agent-mcp lets an agent prepare proposals for a person to confirm.":
+  "public/llms.txt :: - [Connect](https://tavonel.com/connect): Read a World from an MCP client through the npm package `tavonel-mcp` (a local stdio server), the remote OAuth endpoint at /api/mcp on tavonel.com, or the HTTP API, with read-only tools; a separate workflow connector at /api/agent-mcp on tavonel.com lets an agent prepare proposals for a person to confirm.":
     "MCP audit 2026-12-11: llms.txt is a static file, so it cannot follow TAVONEL_REMOTE_MCP_ENABLED the way the docs and the connect page do. It names the remote endpoint because tavonel.com serves it and lists it in the MCP Registry (server.json remotes); if the switch is ever turned off on tavonel.com this line goes stale and has to be edited in the same change",
   "lib/connect/host-setup.ts :: https://tavonel.com/api/mcp":
     "TAVONEL_MCP_URL, the default server URL of the pure host-setup builders (WO-CN-02); no page or route imports them yet, so nothing public prints it, and the page that consumes them must gate it on the remote switch before it renders",

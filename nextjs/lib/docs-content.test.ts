@@ -769,7 +769,7 @@ describe("/docs/mcp is true about the package and the three connectors", () => {
     const summary = findDocsSection("mcp")!.summary;
     expect(llms).toContain(`- [MCP](https://tavonel.com/docs/mcp): ${summary}`);
     const connect = llms.split(/\r?\n/).find((line) => line.startsWith("- [Connect](https://tavonel.com/connect):"))!;
-    for (const present of ["tavonel-mcp", "https://tavonel.com/api/mcp", "OAuth", "https://tavonel.com/api/agent-mcp"]) expect(connect, present).toContain(present);
+    for (const present of ["tavonel-mcp", "/api/mcp on tavonel.com", "OAuth", "/api/agent-mcp on tavonel.com"]) expect(connect, present).toContain(present);
     // "The two the server deliberately does not offer" are the first note under that heading: no write tool and no activation tool.
     expect(summary).toContain("the two the server deliberately does not offer");
     const notes = JSON.stringify(findDocsSection("mcp")!.blocks);
