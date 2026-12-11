@@ -737,9 +737,12 @@ test("the closing action offers the reader their own sources", async ({ page }) 
   await expect(page.getByRole("heading", { name: "Try the same path with your own knowledge." })).toBeVisible();
   // G1-001 / SD-01: the primary action is ACCESS_CTA until checkout *and* customer data are open. The page
   // renders primaryCallToAction(); this runner carries the server's environment, so the same call names it.
+  // Its label is the shell's "Create your World" (as in the site header above the stage); once the start is live it prints the allowance.
   const access = primaryCallToAction();
-  await expect(page.getByRole("link", { name: access.label }).first()).toBeVisible();
-  await expect(page.getByRole("link", { name: access.label }).first()).toHaveAttribute("href", access.href);
+  const closing = page.locator('a[data-primary="1"]');
+  await expect(closing).toBeVisible();
+  await expect(closing).toHaveAttribute("href", access.href);
+  await expect(closing).toContainText(access.href === "/login" ? "Start free" : "Create your World");
   await expect(page.getByRole("link", { name: "Connect a source" })).toBeVisible();
   /*
     BA-036. Three sibling buttons in one row is the arrangement 3.4 bars, so the reading action
