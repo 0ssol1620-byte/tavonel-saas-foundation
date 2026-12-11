@@ -8,7 +8,7 @@
     the base64 payload decodes to exactly 32 bytes (a raw Ed25519 key).
   - server.json (repo root) parses and carries the 2025-12-11 schema
     fields this draft promises: $schema, name com.tavonel/tavonel,
-    title Tavonel, version 0.1.0, a non-empty description of at most
+    title Tavonel, version 0.1.1 (the registry entry; its npm package stays 0.1.0), a non-empty description of at most
     100 characters, websiteUrl, and the repository URL.
 
   It also checks the shape of `remotes` and `packages` against what the
@@ -62,7 +62,7 @@ check(
 );
 check(server.name === "com.tavonel/tavonel", 'server.json name is "com.tavonel/tavonel"');
 check(server.title === "Tavonel", 'server.json title is "Tavonel"');
-check(server.version === "0.1.0", 'server.json version is "0.1.0"');
+check(server.version === "0.1.1", 'server.json version is "0.1.1"');
 check(
   typeof server.description === "string" &&
     server.description.trim().length > 0 &&

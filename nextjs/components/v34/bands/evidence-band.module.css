@@ -1,0 +1,98 @@
+/*
+  The evidence band. Colours come from --v34-* tokens. The region highlight inside it is a shared client
+  component with its own sheet; this file frames it, adds one decorative connector, and sets, from outside, the
+  row edge tokens plus a row hover for the dark proof frame. It does not touch the component's layout.
+  No animation, no transition.
+*/
+
+.band {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* The gutter on the left is reserved for the connector, so drawing it moves nothing. */
+.stage {
+  position: relative;
+  min-width: 0;
+  padding: 16px 16px 16px 30px;
+  /* The V34 wrapper maps the shared --text-hi to the page's ink; this frame is dark, and the region highlight inside it reads --text-hi as its light text. */
+  --text-hi: var(--v34-on-dark);
+  /* The region rows draw their edge from these two. On the proof frame's green the shared values (8% light, #2e353b) sit at 1.2:1; the dark theme's own muted and body light give the 3:1 a control edge needs. */
+  --hairline: var(--v34-on-dark-muted);
+  --hairline-hi: var(--v34-on-dark);
+}
+
+/*
+  A clamped excerpt keeps its hidden lines laid out, and at 412px a long one runs past the row into the next row's
+  edge (the probe at 412px: lines 3 and 4 of a row sit in the row below). That edge is now light enough to be a control
+  boundary, so the contrast sampler would read it as the ground behind the text. The row clips what its excerpt's
+  two-line clamp already hides. line-clamp is declared on the row as well because that is how the clipped-text check
+  tells a declared clip from text cut off by accident; it does not change the row's layout (it is not a -webkit-box).
+  The clip is `overflow: clip`, not `hidden`: the v34 containment rules allow `hidden` only on a scroll surface or
+  media crop, and clip is the honest property here - pure clipping, no scroll container. No type selector: the rule
+  addresses the rows by their pressed state alone, which is all RegionHighlight renders inside this band.
+*/
+.stage [aria-pressed] {
+  overflow: clip;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+/* A row answers the pointer. The shared sheet styles no :hover, so the band adds the one rule here instead of forking it. */
+.stage [aria-pressed]:hover {
+  border-color: var(--v34-lime);
+  background: var(--g2);
+}
+
+/*
+  Decorative: a 1px rule down the gutter with a dot at each end, one beside the page and one beside the
+  list under it. Absolutely placed in the padding above, so it takes no layout and cannot shift anything.
+*/
+.connector {
+  position: absolute;
+  top: 24px;
+  bottom: 24px;
+  left: 14px;
+  width: 1px;
+  background: var(--v34-lime);
+  pointer-events: none;
+}
+
+.connector::before,
+.connector::after {
+  content: "";
+  position: absolute;
+  left: -3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--v34-lime);
+}
+
+.connector::before {
+  top: -3px;
+}
+
+.connector::after {
+  bottom: -3px;
+}
+
+@media (max-width: 480px) {
+  .stage {
+    padding: 10px 10px 10px 22px;
+  }
+
+  .connector {
+    top: 16px;
+    bottom: 16px;
+    left: 9px;
+  }
+}
+
+@media (forced-colors: active) {
+  .connector,
+  .connector::before,
+  .connector::after {
+    background: CanvasText;
+  }
+}

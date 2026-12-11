@@ -26,11 +26,16 @@ export type ProofSource = {
   readonly origin: SourceOrigin;
 };
 
-/** Where a source-evidence surface points: a source, a 1-based page and a box in per mille of that page. */
+/**
+ * Where a source-evidence surface points: a source, a 1-based page and a box in per mille of that page.
+ * `coordinateSpace` names what the box is measured against, so it cannot be read as pixels or points.
+ * It says nothing about page rotation or CropBox: the committed renders and their manifest carry neither.
+ */
 export type EvidenceLocator = {
   readonly source: string;
   readonly page: number;
   readonly bbox1000: readonly [number, number, number, number];
+  readonly coordinateSpace: "bbox1000";
 };
 
 /** A real verification artifact. Without one a surface is not verified, whatever digest it carries. */

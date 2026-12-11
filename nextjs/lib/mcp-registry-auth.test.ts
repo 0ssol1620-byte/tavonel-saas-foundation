@@ -15,8 +15,9 @@ import { describe, expect, it } from "vitest";
 
   server.json lists the tavonel-mcp npm package (stdio transport) because
   the package exists in this repo under packages/tavonel-mcp and is
-  published to npm as tavonel-mcp@0.1.0 (com.tavonel/tavonel@0.1.0 is
-  live in the registry). It also lists one `remotes` entry, the public
+  published to npm as tavonel-mcp@0.1.0 (the registry holds
+  com.tavonel/tavonel 0.1.0 without remotes and 0.1.1, the entry that adds
+  them, which is this file's version). It also lists one `remotes` entry, the public
   read-only endpoint at /api/mcp, in the only shape the 2025-12-11 schema
   defines (type and url). The remotes test pins that entry and that the
   route behind it exists, so a URL that 404s is never published by
@@ -68,7 +69,8 @@ describe("the server.json registry entry", () => {
     );
     expect(doc.name).toBe("com.tavonel/tavonel");
     expect(doc.title).toBe("Tavonel");
-    expect(doc.version).toBe("0.1.0");
+    // The registry entry's version, not the npm package's: 0.1.1 is the entry that added `remotes`.
+    expect(doc.version).toBe("0.1.1");
   });
 
   it("describes the server in at most 100 characters", () => {
@@ -118,7 +120,7 @@ describe("the server.json registry entry", () => {
       },
     ]);
     const pkg = npmPackage();
-    expect(packages[0].version).toBe(doc.version);
+    // packages[].version is the npm version and must be a published one; it does not track the entry version.
     expect(packages[0].version).toBe(pkg.version);
     expect(pkg.mcpName).toBe(doc.name);
   });

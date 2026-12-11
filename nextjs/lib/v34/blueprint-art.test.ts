@@ -45,8 +45,8 @@ describe("public/art", () => {
 
 const routeSource = (name: string) => readFileSync(join(root, "components/v34/routes", name, `${name}.tsx`), "utf8");
 
-/** PR-9: the generated photo band is off these four marketing routes. /research keeps it until the evidence band (#340) replaces it. */
-const photoFree = names.filter((n) => n !== "research");
+/** PR-9 with PR-5 (#340): the generated photo band is off all five marketing routes; /research opens on the evidence band. */
+const photoFree = names;
 
 describe("the route bodies", () => {
   for (const name of photoFree) {
@@ -57,13 +57,6 @@ describe("the route bodies", () => {
       expect(source).not.toContain("/art/");
     });
   }
-
-  it("/research places its photograph after the hero and before the body", () => {
-    const source = routeSource("research");
-    expect(source).toContain(`<PhotoSection name="research" />`);
-    expect(source.indexOf("<Hero")).toBeLessThan(source.indexOf(`<PhotoSection name="research"`));
-    expect(source.indexOf(`<PhotoSection name="research"`)).toBeLessThan(source.indexOf("<Section"));
-  });
 
   for (const name of names) {
     it(`renders ${name} with a size, a lazy decode, a real alt and a caption that carries the disclosure, with no genre pill`, () => {
