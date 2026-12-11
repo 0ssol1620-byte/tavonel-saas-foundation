@@ -609,7 +609,7 @@
   Transform only, so there is nothing to repaint, and the reduced-motion block removes it.
   */
 
-  button:not(:disabled):active, a.btn:active, .bt:active { transform: scale(0.97); }
+  button:not(:disabled):active, a.btn:active, .bt:active { transform: scale(0.98); }
 
   button { font: inherit; background: none; border: 0; cursor: pointer; }
 
@@ -1090,6 +1090,7 @@
       transform var(--dur-1) var(--ease-out);
   }
 
+  /* One press depth for every control in the product: 2/100 of scale, on the 90ms budget. */
   .btn:active, .btn-primary:active { transform: scale(0.98); }
 
   .btn-md { min-height: 40px; }
@@ -4563,7 +4564,7 @@
     transition-timing-function: var(--ease-out);
   }
 
-  .workspace button:active { transform: scale(0.97); }
+  .workspace button:active { transform: scale(0.98); }
 
 
   /* Utility text stays readable; mono is metadata, not a body typeface. */

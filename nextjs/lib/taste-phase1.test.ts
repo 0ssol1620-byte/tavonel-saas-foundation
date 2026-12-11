@@ -87,6 +87,8 @@ describe("taste phase 1", () => {
   it("presses to 0.98 and never moves anything on hover", () => {
     const press = rules.find((rule) => rule.selectors.includes(".btn:active"));
     expect(press?.body).toMatch(/transform:\s*scale\(0\.98\)/);
+    // One press depth: three .97 rules and one .98 was four opinions, and the budget names one.
+    expect(css).not.toMatch(/scale\(0\.97\)/);
     const hoverMoves = rules.filter((rule) => rule.selectors.some((s) => s.includes(":hover")) && /\btransform\s*:/.test(rule.body));
     expect(hoverMoves.map((rule) => rule.selectors.join(", "))).toEqual([]);
   });
