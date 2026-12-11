@@ -5,7 +5,6 @@ import type { ReactNode } from "react";
 import {
   buildStories,
   CAMERA_LIMITS,
-  cameraMatrix,
   clampCamera,
   DEFAULT_CAMERA,
   describeOverview,
@@ -14,7 +13,6 @@ import {
   layoutWorld,
   pick,
   projectLayout,
-  projectPoint,
   recordSource,
 } from "@/lib/v34/world-geometry";
 import type { Camera, CorpusNode, WorldCorpus, WorldKind, WorldLayout, WorldMode } from "@/lib/v34/world-geometry";
@@ -115,8 +113,6 @@ const FRAME_WINDOW = 30;
 const FRAME_MS = { webgl: 25, canvas2d: 45 } as const;
 /** How long a pointer, tap or key holds the focus cycle. */
 const HOLD_MS = 12_000;
-/** The most the focus may turn the camera in one step of the cycle: a nudge toward the record, never a spin. */
-const NUDGE_MAX = 0.12;
 /** The first step of the cycle waits this long, so the hero opens on the whole graph and not on a panel. */
 const FIRST_STEP_MS = 2_500;
 
@@ -154,7 +150,7 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
   const motionRef = useRef(false);
   const visibleRef = useRef(false);
   const dirtyRef = useRef(false);
-  const loop = useRef({ frame: 0, last: 0, clock: 0, anchor: null as { pitch: number; t0: number } | null, step: 0, next: FIRST_STEP_MS, nudge: 0 });
+  const loop = useRef({ frame: 0, last: 0, clock: 0, anchor: null as { pitch: number; t0: number } | null, step: 0, next: FIRST_STEP_MS });
   const meter = useRef({ samples: [] as number[], skip: 0, cap: 2 });
   /** Who owns the focus: a pointer, tap or key (`user`), else the cycle. `hold` is the time (performance.now) the cycle waits for; `shown`, `easeFrom` and `at` time the ease between two foci. */
   const who = useRef({ user: null as string | null, cycle: null as string | null, hold: 0, over: false, hovered: false, easeFrom: null as string | null, shown: null as string | null, at: -1e9, instant: false });
@@ -226,19 +222,8 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
           const c = cameraRef.current;
           // The pitch swings around where the camera was when motion began, so a drag is never snapped back from.
           s.anchor ??= { pitch: c.pitch, t0: s.clock };
-          let yaw = c.yaw + drift.yawRadiansPerFrame * (dt / drift.frameMs);
-          const lay = layoutRef.current;
-          const at = lay && !w.user && w.cycle ? lay.nodes.find((n) => n.id === w.cycle) : null;
-          const rect = stageRef.current?.getBoundingClientRect();
-          if (at && rect && s.nudge < NUDGE_MAX) {
-            // Ease the camera a little toward the record in focus: its screen offset from the middle, turned into a bounded yaw.
-            const p = projectPoint(cameraMatrix(c, rect.width / rect.height), at.x, at.y, at.z, 1, 1);
-            if (p) {
-              const d = Math.max(-0.01, Math.min(0.01, (p[0] - 0.5) * dt * 0.0006));
-              yaw += d;
-              s.nudge += Math.abs(d);
-            }
-          }
+          const yaw = c.yaw + drift.yawRadiansPerFrame * (dt / drift.frameMs);
+
           // sin(t / 17 s), as the plan writes it: a slow swing of a few thousandths of a radian, not a 17-second period.
           cameraRef.current = clampCamera({ yaw, pitch: s.anchor.pitch + drift.pitchAmplitude * Math.sin((s.clock - s.anchor.t0) / drift.pitchPeriodMs), distance: c.distance });
           dirtyRef.current = true;
@@ -248,7 +233,6 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
             else if (!w.user && s.clock >= s.next && storiesRef.current.length) {
               w.cycle = storiesRef.current[s.step++ % storiesRef.current.length]!;
               s.next = s.clock + fx.cycleMs;
-              s.nudge = 0;
               sync();
             }
           }
@@ -548,13 +532,7 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
         canvas.blur();
         return;
       }
-      const all = storiesRef.current;
-      const step = ["ArrowRight", "ArrowDown"].includes(e.key) ? 1 : ["ArrowLeft", "ArrowUp"].includes(e.key) ? -1 : 0;
-      if (!step || !all.length) return;
-      // The arrow keys walk the same stories the cycle does.
-      const at = all.indexOf(who.current.user ?? who.current.cycle ?? "");
-      e.preventDefault();
-      choose(all[(at + step + all.length) % all.length]!);
+
     };
     canvas.addEventListener("pointerdown", onDown);
     canvas.addEventListener("pointermove", onMove);
