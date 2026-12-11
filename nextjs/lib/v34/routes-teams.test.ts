@@ -78,3 +78,14 @@ describe("typed counts", () => {
     expect(typedCounts("teams", COUNT_OPTIONS)).toEqual([]);
   });
 });
+
+describe("teams thumb", () => {
+  it("draws a thumb of the public corpus and carries no pill, no concept art and no hand-drawn figure", () => {
+    expect(all).toContain('<WorldThumb view="teams"');
+    expect(all).not.toMatch(/\bFigure\b|\bTag\b|kind="Illustration"|Concept image|<svg\b/);
+    const rendered = renderToStaticMarkup(createElement(TeamsBody));
+    expect(rendered).toContain('data-world-thumb="teams"');
+    expect(rendered).toContain("data-provenance-line");
+    expect(rendered).not.toMatch(/Illustration|Concept image/);
+  });
+});
