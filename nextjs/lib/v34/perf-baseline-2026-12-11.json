@@ -1,0 +1,352 @@
+{
+  "capturedBy": "PR-0 of the TAVONEL web UI/UX overhaul (2026-12-11)",
+  "measuredAt": "2026-12-11T15:26:29+09:00",
+  "target": {
+    "kind": "live",
+    "baseUrl": "https://tavonel.com",
+    "commit": "22dc81c7a19e35b2e91fc68c78f335c17798a51d",
+    "note": "the production deployment of main before this program; analytics enabled, unlike the Launch QA build"
+  },
+  "tool": {
+    "name": "lighthouse",
+    "version": "12.8.2",
+    "formFactor": "mobile",
+    "throttling": "devtools",
+    "runsPerRoute": 5,
+    "statistic": "median",
+    "invocation": "pnpm dlx lighthouse@12.8.2 <url> --only-categories=performance --throttling-method=devtools --chrome-flags=\"--headless --no-sandbox --disable-gpu\""
+  },
+  "conditions": {
+    "host": "Windows desktop, headless Chrome, a second repository build ran on the same machine during the first session",
+    "analytics": "NEXT_PUBLIC_TAVONEL_ANALYTICS_ENABLED is set in production, so these script sizes include the analytics chunk that scripts/launch-qa/lighthouse-budgets.mjs does not load",
+    "noise": "A second five-run session an hour later moved the same routes by up to 300 ms of LCP (/world 2,987 -> 3,283 with one 3,948 sample) and 0.08 of the performance score (/pricing 0.77 -> 0.84). The trustworthiest reading of this baseline is the pair of sessions, not either one alone; PR-10 compares two sessions of its own before claiming movement."
+  },
+  "gates": {
+    "performance": 0.8,
+    "lcpMs": 3000,
+    "cls": 0.1,
+    "tbtMs": 300,
+    "homeScriptRatchetBytes": 166912,
+    "lcpTargetMs": 2600
+  },
+  "routes": [
+    {
+      "path": "/",
+      "samples": [
+        {
+          "performance": 0.87,
+          "lcpMs": 3005,
+          "cls": 0,
+          "tbtMs": 138,
+          "scriptBytes": 151205
+        },
+        {
+          "performance": 0.89,
+          "lcpMs": 2924,
+          "cls": 0,
+          "tbtMs": 124,
+          "scriptBytes": 151908
+        },
+        {
+          "performance": 0.88,
+          "lcpMs": 3027,
+          "cls": 0,
+          "tbtMs": 117,
+          "scriptBytes": 150745
+        },
+        {
+          "performance": 0.89,
+          "lcpMs": 2880,
+          "cls": 0,
+          "tbtMs": 133,
+          "scriptBytes": 151169
+        },
+        {
+          "performance": 0.89,
+          "lcpMs": 2883,
+          "cls": 0,
+          "tbtMs": 131,
+          "scriptBytes": 151145
+        }
+      ],
+      "median": {
+        "performance": 0.89,
+        "lcpMs": 2924,
+        "cls": 0,
+        "tbtMs": 131,
+        "scriptBytes": 151169
+      },
+      "gate": {
+        "performance": true,
+        "lcpMs": true,
+        "cls": true,
+        "tbtMs": true
+      },
+      "over": [],
+      "repeatMedian": {
+        "performance": 0.88,
+        "lcpMs": 2957,
+        "cls": 0,
+        "tbtMs": 146,
+        "scriptBytes": 151268
+      }
+    },
+    {
+      "path": "/world",
+      "samples": [
+        {
+          "performance": 0.88,
+          "lcpMs": 2987,
+          "cls": 0,
+          "tbtMs": 137,
+          "scriptBytes": 149345
+        },
+        {
+          "performance": 0.89,
+          "lcpMs": 2916,
+          "cls": 0,
+          "tbtMs": 111,
+          "scriptBytes": 148455
+        },
+        {
+          "performance": 0.72,
+          "lcpMs": 3391,
+          "cls": 0,
+          "tbtMs": 489,
+          "scriptBytes": 149139
+        },
+        {
+          "performance": 0.87,
+          "lcpMs": 3020,
+          "cls": 0,
+          "tbtMs": 130,
+          "scriptBytes": 149298
+        },
+        {
+          "performance": 0.88,
+          "lcpMs": 2987,
+          "cls": 0,
+          "tbtMs": 133,
+          "scriptBytes": 148495
+        }
+      ],
+      "median": {
+        "performance": 0.88,
+        "lcpMs": 2987,
+        "cls": 0,
+        "tbtMs": 133,
+        "scriptBytes": 149139
+      },
+      "gate": {
+        "performance": true,
+        "lcpMs": true,
+        "cls": true,
+        "tbtMs": true
+      },
+      "over": [],
+      "repeatMedian": {
+        "performance": 0.79,
+        "lcpMs": 3283,
+        "cls": 0,
+        "tbtMs": 332,
+        "scriptBytes": 148507
+      }
+    },
+    {
+      "path": "/research",
+      "samples": [
+        {
+          "performance": 0.92,
+          "lcpMs": 2542,
+          "cls": 0,
+          "tbtMs": 147,
+          "scriptBytes": 132471
+        },
+        {
+          "performance": 0.91,
+          "lcpMs": 2528,
+          "cls": 0,
+          "tbtMs": 165,
+          "scriptBytes": 131634
+        },
+        {
+          "performance": 0.89,
+          "lcpMs": 2565,
+          "cls": 0,
+          "tbtMs": 238,
+          "scriptBytes": 132347
+        },
+        {
+          "performance": 0.91,
+          "lcpMs": 2549,
+          "cls": 0,
+          "tbtMs": 186,
+          "scriptBytes": 131679
+        },
+        {
+          "performance": 0.93,
+          "lcpMs": 2471,
+          "cls": 0,
+          "tbtMs": 110,
+          "scriptBytes": 131683
+        }
+      ],
+      "median": {
+        "performance": 0.91,
+        "lcpMs": 2542,
+        "cls": 0,
+        "tbtMs": 165,
+        "scriptBytes": 131683
+      },
+      "gate": {
+        "performance": true,
+        "lcpMs": true,
+        "cls": true,
+        "tbtMs": true
+      },
+      "over": [],
+      "repeatMedian": {
+        "performance": 0.93,
+        "lcpMs": 2466,
+        "cls": 0,
+        "tbtMs": 129,
+        "scriptBytes": 131678
+      }
+    },
+    {
+      "path": "/pricing",
+      "samples": [
+        {
+          "performance": 0.82,
+          "lcpMs": 2943,
+          "cls": 0,
+          "tbtMs": 301,
+          "scriptBytes": 251902
+        },
+        {
+          "performance": 0.77,
+          "lcpMs": 3066,
+          "cls": 0,
+          "tbtMs": 440,
+          "scriptBytes": 252471
+        },
+        {
+          "performance": 0.72,
+          "lcpMs": 3095,
+          "cls": 0,
+          "tbtMs": 596,
+          "scriptBytes": 252057
+        },
+        {
+          "performance": 0.77,
+          "lcpMs": 3014,
+          "cls": 0,
+          "tbtMs": 444,
+          "scriptBytes": 252820
+        },
+        {
+          "performance": 0.83,
+          "lcpMs": 2914,
+          "cls": 0,
+          "tbtMs": 275,
+          "scriptBytes": 253068
+        }
+      ],
+      "median": {
+        "performance": 0.77,
+        "lcpMs": 3014,
+        "cls": 0,
+        "tbtMs": 440,
+        "scriptBytes": 252471
+      },
+      "gate": {
+        "performance": false,
+        "lcpMs": false,
+        "cls": true,
+        "tbtMs": false
+      },
+      "over": [
+        "performance",
+        "lcpMs",
+        "tbtMs"
+      ],
+      "repeatMedian": {
+        "performance": 0.84,
+        "lcpMs": 2895,
+        "cls": 0,
+        "tbtMs": 260,
+        "scriptBytes": 253332
+      }
+    }
+  ],
+  "funnel": {
+    "ga4Property": "G-XQ6Z2RJME7",
+    "source": "nextjs/lib/funnel-events.ts",
+    "events": [
+      "candidate_ready",
+      "checkout_completed",
+      "checkout_opened",
+      "compile_started",
+      "cta_clicked",
+      "developer_api_started",
+      "developer_mcp_started",
+      "explore_ask_used",
+      "explore_change_opened",
+      "explore_entered",
+      "explore_evidence_opened",
+      "explore_object_selected",
+      "explore_proof_completed",
+      "explore_to_signup",
+      "export_package_signed",
+      "external_consumer_succeeded",
+      "generate_lead",
+      "grounded_task_completed",
+      "hero_demo_interact",
+      "hero_explore_clicked",
+      "hero_primary_click",
+      "hero_secondary_click",
+      "hero_start_clicked",
+      "integration_open",
+      "login_link_sent",
+      "login_reached_with_intent",
+      "mcp_token_issued",
+      "mcp_tool_called",
+      "mcp_tool_failed",
+      "paid",
+      "preflight_confirmed",
+      "preflight_rejected",
+      "pricing_open",
+      "pricing_plan_viewed",
+      "pricing_start_clicked",
+      "proof_claim_switch",
+      "request_access_complete",
+      "request_access_start",
+      "review_completed",
+      "scroll_scene_100",
+      "scroll_scene_25",
+      "scroll_scene_50",
+      "scroll_scene_75",
+      "signed_in",
+      "source_category_viewed",
+      "source_filter_changed",
+      "source_open",
+      "source_revision_applied",
+      "subscription_started",
+      "trial",
+      "trial_ai_access_would_allow",
+      "trust_open",
+      "workspace_ai_connect_opened",
+      "workspace_candidate_ready",
+      "workspace_compile_failed",
+      "workspace_compile_started",
+      "workspace_first_ask",
+      "workspace_first_source_added",
+      "workspace_review_required",
+      "workspace_world_activated",
+      "world_activated",
+      "world_explore_60s"
+    ],
+    "historyRead": false,
+    "note": "Event names and call sites are the baseline this repository owns; scroll_scene_50 and the sign-up hops are among them. Historical values were not read: this environment has no GA4 Data API credential. PR-10 reads them from the property and appends them here; no conversion target is promised before that."
+  }
+}

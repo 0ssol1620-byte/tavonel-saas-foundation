@@ -1284,7 +1284,7 @@ assert(collectorVerifier.includes("Symbol('native race final-gate generated plan
 // Round 8: one was pending, WO-CI-16's (its two new paths); it left pendingPins when that lane merged. Train 2026-11-24: one is pending,
 // codex/v34-an-8's two routes, whose suites both exist here, so its merge needs no edit of this file.
 {
-  const pins = [['v34-shell', 47, 23, 3, 0], ['v34-route-registry', 6, 55, 2, 0], ['v34-world', 18, 22, 2, 0], ['v34-route-bodies', 258, 60, 3, 0],
+  const pins = [['v34-shell', 52, 23, 3, 0], ['v34-route-registry', 6, 55, 2, 0], ['v34-world', 24, 22, 2, 0], ['v34-route-bodies', 279, 60, 3, 0],
     ['v34-guard-suites', 15, 16, 1, 0], ['korean-surface-removal', 7, 7, 1, 0], ['proposals-library', 18, 11, 0, 1],
     ['workspace-journey', 8, 3, 0, 1], ['compile-pipeline', 15, 12, 0, 2], ['world-temporal-lens', 13, 6, 0, 2], ['control-plane', 5, 3, 0, 0],
     ['developer-surface', 38, 22, 0, 0], ['tenant-isolation', 6, 5, 0, 0], ['billing-reconciliation', 12, 7, 0, 1],
