@@ -114,6 +114,9 @@
   white-space: nowrap;
 }
 
+/* PR-8. The access action is the header's one next step, so it reads one notch above Product and Pricing, by weight: the colour stays the nav colour so the hover rule still paints a change. */
+.siteLinks a[data-phone="start"] { font-weight: 550; }
+
 /*
   Conversion pass 2026-11-09 (funnel audit fix 3). This used to hide all three links below 860px, which
   left a phone reader at the end of the strongest proof page with no way to Pricing or to start. Product
@@ -217,6 +220,58 @@
   color: var(--text-lo);
   font-size: 12px;
 }
+
+/*
+  PR-8. The step count and the one next action of the act the reader is in. It shares the rail's row
+  (so the stage chrome above the act keeps its height on a wide screen) and is pushed to the row's
+  end; where the row wraps on a phone it takes its own line under the caption and the sheet-height
+  rules below already budget the rail row as two lines. Same 44px target and the rail's own type.
+*/
+.nextStep {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+}
+
+.stepCount {
+  color: var(--text-lo);
+  font: 12px var(--f-mono);
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+/*
+  PR-8. On a phone the next-step control shares the caption's line instead of opening a third row under
+  the rail: the caption gives up its 220px floor, so it wraps beside the control rather than the control
+  wrapping under it, and the act chrome grows by the difference in height, not by a row.
+*/
+@media (max-width: 560px) {
+  .actCaption { flex: 1 1 0; min-width: 0; }
+}
+
+@media (max-width: 430px) {
+  /* The rail above already marks the act in progress; the count is the first thing to go for width. */
+  .stepCount { display: none; }
+}
+
+.nextStep button,
+.nextStep a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 8px 14px;
+  color: var(--text-hi);
+  background: none;
+  border: 1px solid var(--hairline-hi);
+  font: 550 12px var(--f-sans);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+/* The last act's action is the filled control, as in the closing row. */
+.nextStep a[data-primary="1"] { color: var(--ground); background: var(--text-hi); border-color: var(--text-hi); }
 
 .acts { min-width: 0; }
 
@@ -1284,8 +1339,8 @@
   */
   .objectPane,
   .sourcePane {
-    max-height: calc(100vh - 150px - var(--v34-bar));
-    max-height: calc(100dvh - 150px - var(--v34-bar));
+    max-height: calc(100vh - 184px - var(--v34-bar));
+    max-height: calc(100dvh - 184px - var(--v34-bar));
   }
 
   /*
