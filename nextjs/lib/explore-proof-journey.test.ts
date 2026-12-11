@@ -250,6 +250,18 @@ describe("every conversion exit of the stage is counted", () => {
     for (const place of ["header", "act", "end"]) expect(stage).toContain(`trackAccess("${place}")`);
   });
 
+  it("counts the two Pricing links as explore_to_pricing, and gives that link no purchase parameter", () => {
+    expect(stage).toContain('trackFunnel("explore_to_pricing", { cta })');
+    for (const place of ["header", "end"]) expect(stage).toContain(`trackPricing("${place}")`);
+    expect(stage).toContain('(cta: "header" | "end") => trackFunnel("explore_to_pricing"');
+    // The closing Pricing line is a sentence in `.nextNote`, not a third action beside the two buttons.
+    const note = stage.slice(stage.indexOf("<p className={styles.nextNote}>"), stage.indexOf("</p>", stage.indexOf("<p className={styles.nextNote}>")));
+    expect(note).toContain('<Link href="/pricing" onClick={() => trackPricing("end")}>Pricing</Link>');
+    expect(note).not.toMatch(/checkout|offer|next=|#/);
+    expect(stage).not.toMatch(/\/pricing\?/);
+    expect(stage).not.toMatch(/href="\/pricing[^"]+"/);
+  });
+
   it("walks the acts with one next-step control and ends it on the access action", () => {
     expect(stage).toContain("data-next-step=");
     expect(stage).toContain("const nextAct = EXPLORE_ACTS[actIndex + 1]");
