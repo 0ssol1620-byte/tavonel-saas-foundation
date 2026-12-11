@@ -239,3 +239,21 @@ describe("the journey's first paint", () => {
     expect(html).not.toMatch(/100%|unlimited|free forever/i);
   });
 });
+
+describe("every conversion exit of the stage is counted", () => {
+  const stage = readFileSync(join(import.meta.dirname, "../components/explore/explore-stage.tsx"), "utf8");
+
+  it("fires explore_to_signup for the access action wherever it is drawn, in either posture", () => {
+    // Not `action.href === "/login"`: while checkout is closed the access action is /contact and used to count zero.
+    expect(stage).not.toContain('action.href === "/login"');
+    expect(stage).toContain('trackFunnel("explore_to_signup", { cta })');
+    for (const place of ["header", "act", "end"]) expect(stage).toContain(`trackAccess("${place}")`);
+  });
+
+  it("walks the acts with one next-step control and ends it on the access action", () => {
+    expect(stage).toContain("data-next-step=");
+    expect(stage).toContain("const nextAct = EXPLORE_ACTS[actIndex + 1]");
+    // The phone's object step hands over to the source, not past it to the Change act.
+    expect(stage).toMatch(/scene === "object_focus" \? \(\s*\/\/[^\n]*\n\s*<button type="button" onClick=\{\(\) => enter\("evidence"\)\}/);
+  });
+});

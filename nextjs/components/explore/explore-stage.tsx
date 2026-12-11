@@ -97,6 +97,14 @@ export default function ExploreStage({ access, model, layout, change, answers, t
       ? { ...action, label: access.href === SELF_SERVE_CTA.href ? START_FREE_LABEL : access.label, href: access.href }
       : action,
   );
+  /*
+    PR-8. `explore_to_signup` is the hop from the proof to the access action, and it used to fire only
+    for a click on /login -- the OPEN posture. While checkout is closed the one action is /contact, so
+    the page's only conversion exit counted zero. It now fires for the access action wherever it is
+    drawn (`cta`: the header, the act's next-step control, the closing section), whatever the posture.
+    `cta` is an enumerated position and the allowlist's own key; no id and no label leaves.
+  */
+  const trackAccess = (cta: "header" | "act" | "end") => trackFunnel("explore_to_signup", { cta });
   const reduced = useReducedMotion();
   const narrow = useNarrowStage();
 
@@ -404,6 +412,8 @@ export default function ExploreStage({ access, model, layout, change, answers, t
   */
   const scene = act === "entry" ? "world" : act === "ask" ? returnAct.current : act;
   const railAct: ExploreAct = scene === "object_focus" ? "evidence" : scene;
+  const actIndex = EXPLORE_ACTS.findIndex((entry) => entry.act === railAct);
+  const nextAct = EXPLORE_ACTS[actIndex + 1];
   const selectedNode = model.nodes.find((node) => node.id === selectedId) ?? model.nodes[0];
   const activeRegion =
     evidenceUnavailable ? null : model.evidence.find((item) => item.id === evidenceId) ?? null;
@@ -452,7 +462,14 @@ export default function ExploreStage({ access, model, layout, change, answers, t
           <nav className={styles.siteLinks} aria-label="TAVONEL">
             {/* Conversion pass 2026-11-09 (funnel audit fix 3): Pricing and the access action stay on a phone, Product folds. */}
             {exitLinks.map((link) => (
-              <Link key={link.href} href={link.href as Route} data-phone={link.href === "/product" ? undefined : link.href === "/pricing" ? "pricing" : "start"}>{link.label}</Link>
+              <Link
+                key={link.href}
+                href={link.href as Route}
+                data-phone={link.href === "/product" ? undefined : link.href === "/pricing" ? "pricing" : "start"}
+                onClick={link.href === access.href ? () => trackAccess("header") : undefined}
+              >
+                {link.label}
+              </Link>
             ))}
           </nav>
           <button
@@ -495,6 +512,32 @@ export default function ExploreStage({ access, model, layout, change, answers, t
             <p className={styles.actCaption}>
               {EXPLORE_ACTS.find((entry) => entry.act === railAct)?.caption}
             </p>
+            {/*
+              PR-8. One obvious next step per act. The closing CTA is the page's last section, below an
+              act that fills the screen, so a reader who finished the Change act had to know to scroll
+              for it. The step count says where they are in the three acts, and the control does the
+              next thing: the next act, or -- at the last one -- the same access action the header and
+              the closing section carry.
+            */}
+            <div className={styles.nextStep} data-next-step={scene === "object_focus" ? "source" : nextAct ? nextAct.query : "access"}>
+              <span className={styles.stepCount}>
+                Step {actIndex + 1} of {EXPLORE_ACTS.length}
+              </span>
+              {scene === "object_focus" ? (
+                // A phone's Evidence act is two steps; the proof is the second one, so it comes before CHANGE.
+                <button type="button" onClick={() => enter("evidence")}>
+                  Next: source <span aria-hidden="true">→</span>
+                </button>
+              ) : nextAct ? (
+                <button type="button" onClick={() => enter(nextAct.act === "evidence" && narrow ? "object_focus" : nextAct.act)}>
+                  Next: {nextAct.label.toLowerCase()} <span aria-hidden="true">→</span>
+                </button>
+              ) : (
+                <Link href={endActions[0].href as Route} data-primary="1" onClick={() => trackAccess("act")}>
+                  {endActions[0].label} <span aria-hidden="true">→</span>
+                </Link>
+              )}
+            </div>
           </div>
         )}
 
@@ -632,7 +675,7 @@ export default function ExploreStage({ access, model, layout, change, answers, t
               key={action.href}
               href={action.href as Route}
               data-primary={action.primary ? "1" : "0"}
-              onClick={action.href === "/login" ? () => trackFunnel("explore_to_signup") : undefined}
+              onClick={action.primary ? () => trackAccess("end") : undefined}
             >
               {action.label}
             </Link>
