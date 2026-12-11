@@ -65,7 +65,12 @@ import { scan, totalVisuals } from "../../scripts/check-proof-surface.mjs";
      may only fall. The number is printed on every run so a migration shows as a smaller one.
 */
 
-/** Rendered visuals (svg, img, video, canvas) outside any ProofSurface across the route bodies: 74 at PR-4, 71 after /research moved to the evidence band (PR-5). */
+/**
+ * Rendered visuals (svg, img, video, canvas) outside any ProofSurface across the route bodies: 74 at PR-4; main
+ * then took PR-1 (#337, home +1, 75) and #341 removed the hero play icon again (home back to 7, 74);
+ * /research moved to the evidence band (PR-5, -3) and the merged tree counts 71. The count is the same on
+ * Windows and Linux: CI tests the merge with main. Main's own baseline (74) matches its 74 again.
+ */
 const ROUTE_CRAWL_BASELINE = 71;
 
 const DATES = { published: "2026-11-16", modified: "2026-11-17" };
@@ -180,6 +185,8 @@ describe("proof surface crawl: every route body, report mode", () => {
     const ungoverned = BODIES_RENDERED.map(({ key, scan: s }) => ({ key, n: s.visuals.filter((v) => !v.governed).length }));
     const total = ungoverned.reduce((sum, r) => sum + r.n, 0);
     console.info(`proof-surface crawl: ${total} rendered visual(s) outside a ProofSurface in ${ungoverned.filter((r) => r.n > 0).length} of ${ungoverned.length} routes (baseline ${ROUTE_CRAWL_BASELINE}); static: ${totalVisuals(scan())} direct in source`);
+    // Permanent: the per-route split, so a total that differs by environment can be pinned to one route.
+    console.info(`proof-surface crawl by route: ${ungoverned.filter((r) => r.n > 0).map((r) => `${r.key}=${r.n}`).join(" ")}`);
     expect(total).toBeLessThanOrEqual(ROUTE_CRAWL_BASELINE);
   });
 });

@@ -56,7 +56,7 @@ export function ResearchBody() {
             <ButtonLink href={PROGRAM.href} tone="secondary">{PROGRAM.label}</ButtonLink>
           </>
         }
-        art={<EvidenceBand />}
+        foot={<EvidenceBand />}
       />
 
       <Section surface="dark" eyebrow={THREAD.eyebrow} title={THREAD.title} lead={THREAD.lead}>
