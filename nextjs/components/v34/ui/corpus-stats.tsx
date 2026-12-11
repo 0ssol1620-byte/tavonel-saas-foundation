@@ -8,10 +8,17 @@ export interface CorpusStat {
 /**
  * Figures that were computed from the corpus or the catalog by the caller. This component prints
  * what it is given and holds no number of its own.
+ *
+ * `variant="evidence"` is the home page's evidence block (taste synthesis 2026-12-12, Top 3): the
+ * figures sit at one size instead of scaling with the viewport, keep the same axis with
+ * tabular figures, and drop their labels to 13px meta, so three counts read as one row of a table.
  */
-export function CorpusStats({ stats }: { stats: readonly CorpusStat[] }) {
+export function CorpusStats({ stats, variant = "default" }: {
+  stats: readonly CorpusStat[];
+  variant?: "default" | "evidence";
+}) {
   return (
-    <dl className={s.grid}>
+    <dl className={variant === "evidence" ? `${s.grid} ${s.evidence}` : s.grid}>
       {stats.map((stat) => (
         <div key={stat.label} className={s.stat}>
           <dt className={s.label}>{stat.label}</dt>

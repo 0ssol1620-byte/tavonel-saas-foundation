@@ -85,3 +85,21 @@ export const WALKTHROUGH_STEPS: readonly WalkthroughStep[] = [
     nextLabel: "Start again",
   },
 ];
+
+/**
+ * The sentence the home page quotes under its figures (taste synthesis 2026-12-12, Top 3: one
+ * quotation on a hairline with its source under it).
+ *
+ * It is the official announcement's own sentence, word for word, from the news release the
+ * walkthrough's first step links to. The site carries no customer quotation — no name, logo or quote
+ * on this deployment belongs to a customer — so the one quotation on the page is the source
+ * speaking about the revision the walkthrough follows, which is also the thing the product is for:
+ * words that stay attached to where they came from. `walkthrough.test.ts` holds the URL to the
+ * official host and the wording to the release, so an edit here that drifts from the source fails.
+ */
+export const WALKTHROUGH_QUOTE = {
+  text: "NIST has issued Special Publication (SP) 800-53 Release 5.2.0, Security and Privacy Controls for Information Systems and Organizations, which focuses on improving the security and reliability of software updates and patches in response to Executive Order 14306 on strengthening the Nation’s cybersecurity.",
+  source: "NIST CSRC: NIST Releases Revision to SP 800-53 Controls",
+  date: "27 August 2025",
+  url: NEWS_URL,
+} as const;

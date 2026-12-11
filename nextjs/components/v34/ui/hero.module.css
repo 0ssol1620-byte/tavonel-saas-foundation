@@ -126,6 +126,16 @@
   margin: clamp(22px, 4vw, 44px) auto 0;
 }
 
+/*
+  The evidence bridge (the window under the band, components/v34/routes/home/hero-window): the
+  window crosses this edge by clamp(48px, 6vw, 96px), so the band's bottom padding has to be wider
+  than the widest overlap or the window would land on the layer index above it. The top padding is
+  unchanged; only the space the crossing is given moves.
+*/
+.hasBridge {
+  padding-bottom: clamp(64px, 7vw, 120px);
+}
+
 @media (max-width: 900px) {
   .split .shell {
     grid-template-columns: minmax(0, 1fr);

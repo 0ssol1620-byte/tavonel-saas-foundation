@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  WALKTHROUGH_ANSWER_LABEL, WALKTHROUGH_LABEL, WALKTHROUGH_STEPS,
+  WALKTHROUGH_ANSWER_LABEL, WALKTHROUGH_LABEL, WALKTHROUGH_QUOTE, WALKTHROUGH_STEPS,
 } from "./walkthrough";
 import { identifierRuns } from "@/components/v34/walkthrough/identifiers";
 
@@ -43,6 +43,24 @@ describe("home reference walkthrough data", () => {
       expect(t).not.toMatch(/\bnot an?\b/i);
       expect(t).not.toMatch(/isn['’]t|aren['’]t|\bnot established\b/i);
     }
+  });
+});
+
+describe("the quotation under the figures", () => {
+  it("quotes the release the walkthrough follows, on an official host", () => {
+    const url = new URL(WALKTHROUGH_QUOTE.url);
+    expect(url.protocol).toBe("https:");
+    expect(OFFICIAL_HOSTS.has(url.hostname)).toBe(true);
+    expect(WALKTHROUGH_QUOTE.url).toBe(WALKTHROUGH_STEPS[0]!.record.url);
+  });
+
+  it("is a whole sentence of the announcement, attributed with its date and title", () => {
+    expect(WALKTHROUGH_QUOTE.text.startsWith("NIST has issued")).toBe(true);
+    expect(WALKTHROUGH_QUOTE.text.endsWith(".")).toBe(true);
+    expect(WALKTHROUGH_QUOTE.text.split(/\s+/).length).toBeGreaterThan(20);
+    expect(WALKTHROUGH_QUOTE.text).not.toMatch(/\u2026/);
+    expect(WALKTHROUGH_QUOTE.source).toContain("NIST");
+    expect(WALKTHROUGH_QUOTE.date).toBe("27 August 2025");
   });
 });
 

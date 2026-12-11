@@ -113,7 +113,13 @@
   --text-mid: var(--tv-on-inst-muted);
   --text-lo: var(--tv-on-inst-muted);
   --hairline: var(--tv-rule-inst);
-  --hairline-hi: var(--tv-on-inst-muted);
+  /*
+    The second step of the instrument edge is a ring, not a text tone (taste phase 1, PR #360): an
+    edge meant to be seen while hovered, focused or chosen. The fallback is the muted ink this
+    section carried while the ring's upper step did not exist yet, so this sheet still draws a
+    visible edge on a build without it; with #360 in, both resolve to the same 16% white.
+  */
+  --hairline-hi: var(--tv-rule-inst-hi, var(--tv-on-inst-muted));
   --border-dark: var(--tv-rule-inst);
   --rule: var(--tv-rule-inst);
   --home-ink: var(--tv-on-inst);
@@ -220,7 +226,8 @@
   text-decoration: underline;
   text-underline-offset: 5px;
   text-decoration-thickness: 1px;
-  text-decoration-color: var(--hairline-hi);
+  /* An underline is the non-text cue of a link (SC 1.4.11 asks 3:1 of it), so it takes a text tone: --hairline-hi is a ring and would draw nothing at 16% white on the dark scene. */
+  text-decoration-color: var(--text-lo);
   transition: text-decoration-color var(--motion-ui) var(--ease-ui);
 }
 @media (hover: hover) and (pointer: fine) {
@@ -235,7 +242,8 @@
   text-decoration: underline;
   text-underline-offset: 4px;
   text-decoration-thickness: 1px;
-  text-decoration-color: var(--hairline-hi);
+  /* Same rule as .lv2-text-link: the underline is a text tone, the ring token is not an underline. */
+  text-decoration-color: var(--text-lo);
   transition: text-decoration-color var(--motion-ui) var(--ease-ui);
 }
 .lv2-inline-link:focus-visible { text-decoration-color: currentColor; }
