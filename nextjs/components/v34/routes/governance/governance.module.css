@@ -1,34 +1,5 @@
 /* Governance route only. Colours come from --v34-* tokens; the bands set their own surface. No motion. */
 
-.artLine {
-  fill: none;
-  stroke: var(--v34-fg);
-  stroke-width: 2;
-}
-
-.artBox {
-  fill: var(--v34-surface);
-  stroke: var(--v34-fg);
-  stroke-width: 2;
-}
-
-.artText {
-  fill: var(--v34-fg);
-  font-size: var(--v34-small);
-  font-weight: 600;
-}
-
-.artMuted {
-  fill: var(--v34-fg-muted);
-  font-size: var(--v34-small);
-}
-
-.art {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-
 .list {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));

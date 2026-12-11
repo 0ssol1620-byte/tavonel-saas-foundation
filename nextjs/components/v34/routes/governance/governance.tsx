@@ -1,8 +1,8 @@
+import { WorldThumb } from "@/components/v34/bands/world-thumb";
 import V34Page from "@/components/v34/shell/v34-page";
 import RouteJsonLd from "@/components/v34/shell/route-json-ld";
 import { ButtonLink } from "@/components/v34/ui/button-link";
 import { FinalCta } from "@/components/v34/ui/final-cta";
-import { Figure } from "@/components/v34/ui/figure";
 import { Hero } from "@/components/v34/ui/hero";
 import { ScrollTable } from "@/components/v34/ui/scroll-table";
 import { Section } from "@/components/v34/ui/section";
@@ -28,25 +28,6 @@ const REVIEW = [
   ["Reviewer", "Who decided, and when", "In the trail"],
 ] as const;
 
-function Art() {
-  return (
-    <svg className={s.art} viewBox="0 0 480 300" role="img" aria-label="A proposal passes a reviewer and reaches a World, with an audit trail beneath.">
-      {["Proposal", "Reviewer", "World"].map((label, i) => (
-        <g key={label}>
-          <rect className={s.artBox} x={16 + i * 168} y="56" width="128" height="88" rx="10" />
-          <text className={s.artText} x={34 + i * 168} y="106">{label}</text>
-        </g>
-      ))}
-      <path className={s.artLine} d="M144 100 H184 M312 100 H352" />
-      <rect className={s.artLine} x="16" y="188" width="448" height="2" />
-      {[0, 1, 2].map((i) => (
-        <rect key={i} className={s.artLine} x="16" y={208 + i * 22} width={300 - i * 60} height="8" rx="3" />
-      ))}
-      <text className={s.artMuted} x="16" y="180">Audit trail</text>
-    </svg>
-  );
-}
-
 export function GovernanceBody() {
   return (
     <>
@@ -56,7 +37,7 @@ export function GovernanceBody() {
         title={record.heading}
         lead={record.description}
         actions={<ButtonLink href={SECURITY} tone="onDark">Read the security overview</ButtonLink>}
-        art={<Figure framed={false} caption="A proposal, a reviewer and a World, with the audit trail beneath." art={<Art />} />}
+        art={<WorldThumb view="governance" />}
       />
 
       <Section surface="paper" eyebrow="The lifecycle" title="From proposal to audit trail" lead="The steps this page sets out for a change to a World, each with the record it leaves.">
