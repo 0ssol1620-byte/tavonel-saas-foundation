@@ -12,7 +12,6 @@ const to = (key: V34RouteKey): Route => v34Route(key).path;
 export const HERO = {
   eyebrow: "Preview for groups",
   secondary: { href: to("evidence"), label: "See the evidence behind an answer" },
-  caption: "Several readers around one World, each answer tied to the same source page.",
 } as const;
 
 export const PURPOSE = {

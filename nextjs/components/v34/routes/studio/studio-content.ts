@@ -13,10 +13,6 @@ import { WALKTHROUGH_STEPS } from "@/lib/v34/walkthrough";
 /** A destination is a registry key, resolved here; the page test fails if it names a held route. */
 const to = (key: V34RouteKey): Route => v34Route(key).path;
 
-export const HERO = {
-  figure: "A source file, the region read from it and the answer that cites that region.",
-} as const;
-
 type WalkthroughRecord = (typeof WALKTHROUGH_STEPS)[number]["record"];
 
 export interface StudioStep {

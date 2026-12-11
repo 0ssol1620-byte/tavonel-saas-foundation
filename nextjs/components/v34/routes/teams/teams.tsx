@@ -1,16 +1,15 @@
+import { WorldThumb } from "@/components/v34/bands/world-thumb";
 import RouteJsonLd from "@/components/v34/shell/route-json-ld";
 import V34Page from "@/components/v34/shell/v34-page";
 import { Bridge } from "@/components/v34/ui/bridge";
 import { ButtonLink } from "@/components/v34/ui/button-link";
 import { createWorldAction } from "@/components/v34/ui/create-world";
-import { Figure } from "@/components/v34/ui/figure";
 import { FinalCta } from "@/components/v34/ui/final-cta";
 import { Hero } from "@/components/v34/ui/hero";
 import { Section } from "@/components/v34/ui/section";
 import { ToolList } from "@/components/v34/ui/tool-list";
 import { v34Route } from "@/lib/v34/routes";
 import { ACCESS, FINAL, HERO, JOURNAL, PURPOSE } from "./teams-content";
-import { TeamsArt } from "./teams-art";
 import s from "./teams.module.css";
 
 
@@ -33,7 +32,7 @@ export function TeamsBody() {
             <ButtonLink href={HERO.secondary.href} tone="secondary">{HERO.secondary.label}</ButtonLink>
           </div>
         }
-        art={<Figure art={<TeamsArt />} caption={HERO.caption} />}
+        art={<WorldThumb view="teams" />}
       />
 
       <Section surface="paper" eyebrow={PURPOSE.eyebrow} title={PURPOSE.title} lead={PURPOSE.lead}>
