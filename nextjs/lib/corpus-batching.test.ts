@@ -90,6 +90,66 @@ describe("partitioning a selection", () => {
   });
 });
 
+describe("company boundaries", () => {
+  const companyIds = (company: string, count: number) =>
+    Array.from({ length: count }, (_, index) => `${company}-${String(index).padStart(3, "0")}`);
+  const companyMap = (entries: [string, string][]) => new Map(entries);
+
+  it("never mixes companies in one part", () => {
+    const acme = companyIds("acme", 8);
+    const globex = companyIds("globex", 5);
+    const map = companyMap([
+      ...acme.map((id): [string, string] => [id, "Acme"]),
+      ...globex.map((id): [string, string] => [id, "Globex"]),
+    ]);
+    const batches = planCorpusBatches([...acme, ...globex], map);
+    expect(batches).toHaveLength(2);
+    expect(batches.map((batch) => batch.company).sort()).toEqual(["Acme", "Globex"]);
+    for (const batch of batches) {
+      expect(batch.documentIds.length).toBeGreaterThan(0);
+      expect(batch.documentIds.length).toBeLessThanOrEqual(COMPILE_MAX_DOCUMENTS);
+      expect(batch.count).toBe(2);
+      expect(new Set(batch.documentIds.map((id) => map.get(id))).size).toBe(1);
+    }
+    expect(batches.flatMap((batch) => batch.documentIds).sort()).toEqual([...acme, ...globex].sort());
+  });
+
+  it("chunks one company that exceeds a compile on its own", () => {
+    const acme = companyIds("acme", 15);
+    const map = companyMap(acme.map((id): [string, string] => [id, "Acme"]));
+    const batches = planCorpusBatches(acme, map);
+    expect(batches.map((batch) => batch.documentIds.length)).toEqual([12, 3]);
+    expect(batches.map((batch) => batch.company)).toEqual(["Acme", "Acme"]);
+    expect(batches.map((batch) => batch.count)).toEqual([2, 2]);
+  });
+
+  it("labels parts null when no company is known, and keeps the old shape", () => {
+    const batches = planCorpusBatches(ids(25));
+    expect(batches.map((batch) => batch.documentIds.length)).toEqual([12, 12, 1]);
+    expect(batches.map((batch) => batch.company)).toEqual([null, null, null]);
+  });
+
+  it("treats a blank company label as unknown", () => {
+    const docs = ids(13);
+    const map = companyMap(docs.map((id): [string, string] => [id, "   "]));
+    const batches = planCorpusBatches(docs, map);
+    expect(batches).toHaveLength(2);
+    expect(batches.map((batch) => batch.company)).toEqual([null, null]);
+  });
+
+  it("is stable under reordering when companies are given", () => {
+    const acme = companyIds("acme", 8);
+    const globex = companyIds("globex", 5);
+    const map = companyMap([
+      ...acme.map((id): [string, string] => [id, "Acme"]),
+      ...globex.map((id): [string, string] => [id, "Globex"]),
+    ]);
+    const forward = planCorpusBatches([...acme, ...globex], map);
+    const shuffled = planCorpusBatches([...globex].reverse().concat([...acme].reverse()), map);
+    expect(shuffled).toEqual(forward);
+  });
+});
+
 describe("corpus identity", () => {
   it("is the document set, so a resubmission lands in the same run", () => {
     const a = corpusIdFor("pilot-alpha", ids(20));

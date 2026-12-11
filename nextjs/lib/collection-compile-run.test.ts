@@ -574,7 +574,7 @@ describe("signed and audited compile receipts (gate preconditions 8 and 12)", ()
 });
 
 describe("a source read before region capture", () => {
-  it("is refused with OCR_REGIONS_REQUIRED and never dispatched to the Core", async () => {
+  it("names the document with a per-document OCR_REGIONS_REQUIRED defect and never dispatches to the Core", async () => {
     readyWorkspace();
     // A v1 OCR result: real text, no record of where any of it was on the page.
     fetched.mockResolvedValue({ ok: true, json: ocrResult("tavonel.ocr_result.v1", undefined) });
@@ -584,8 +584,8 @@ describe("a source read before region capture", () => {
     expect(run.ok).toBe(false);
     if (!run.ok) {
       expect(run.status).toBe(422);
-      expect(run.code).toBe("OCR_REGIONS_REQUIRED");
-      expect(run.payload).toEqual({ documentIds: [DOCUMENT] });
+      expect(run.code).toBe("COMPILE_DOCUMENT_DEFECTS");
+      expect(run.payload).toEqual({ defects: [{ documentId: DOCUMENT, code: "OCR_REGIONS_REQUIRED" }] });
     }
     // Nothing was compiled, nothing was charged for, and nothing was written.
     expect(dispatched).not.toHaveBeenCalled();
@@ -601,9 +601,10 @@ describe("a source read before region capture", () => {
 
     expect(fetched.mock.calls[0]?.[4]).toBe(COMPILE_INPUT_MAX_OCR_BYTES);
     expect(COMPILE_INPUT_MAX_OCR_BYTES).toBe(2 * CORE_V2_MAX_REQUEST_BYTES);
-    expect(run).toEqual({ ok: false, status: 413, code: "COMPILE_INPUT_TOO_LARGE", payload: { sizeLimit: {
-      object: "compile-input", bytes: COMPILE_INPUT_MAX_OCR_BYTES + 1, bound: COMPILE_INPUT_MAX_OCR_BYTES, documentId: DOCUMENT,
-    } } });
+    expect(run).toEqual({ ok: false, status: 422, code: "COMPILE_DOCUMENT_DEFECTS", payload: { defects: [{
+      documentId: DOCUMENT, code: "COMPILE_INPUT_TOO_LARGE",
+      sizeLimit: { object: "compile-input", bytes: COMPILE_INPUT_MAX_OCR_BYTES + 1, bound: COMPILE_INPUT_MAX_OCR_BYTES, documentId: DOCUMENT },
+    }] } });
     expect(dispatched).not.toHaveBeenCalled();
   });
 
@@ -613,7 +614,8 @@ describe("a source read before region capture", () => {
 
     const run = await runCollectionCompile(WS, [DOCUMENT], undefined, JOB_ID);
 
-    expect(run).toMatchObject({ ok: false, status: 422, code: "OCR_BINDING_INVALID" });
+    expect(run).toMatchObject({ ok: false, status: 422, code: "COMPILE_DOCUMENT_DEFECTS",
+      payload: { defects: [{ documentId: DOCUMENT, code: "OCR_BINDING_INVALID" }] } });
   });
 
   it("names the document, object and bytes when an ocr.json is over the read bound", async () => {
@@ -626,9 +628,9 @@ describe("a source read before region capture", () => {
 
     expect(run.ok).toBe(false);
     if (!run.ok) {
-      expect(run.status).toBe(413);
-      expect(run.code).toBe("JSON_TOO_LARGE");
-      expect(run.payload).toEqual({ sizeLimit: { ...sizeLimit, documentId: DOCUMENT } });
+      expect(run.status).toBe(422);
+      expect(run.code).toBe("COMPILE_DOCUMENT_DEFECTS");
+      expect(run.payload).toEqual({ defects: [{ documentId: DOCUMENT, code: "JSON_TOO_LARGE", sizeLimit: { ...sizeLimit, documentId: DOCUMENT } }] });
     }
     expect(dispatched).not.toHaveBeenCalled();
     expect(put).not.toHaveBeenCalled();
@@ -649,8 +651,8 @@ describe("a source read before region capture", () => {
     expect(run.ok).toBe(false);
     if (!run.ok) {
       expect(run.status).toBe(422);
-      expect(run.code).toBe("OCR_REGIONS_REQUIRED");
-      expect(run.payload).toEqual({ documentIds: [DOCUMENT] });
+      expect(run.code).toBe("COMPILE_DOCUMENT_DEFECTS");
+      expect(run.payload).toEqual({ defects: [{ documentId: DOCUMENT, code: "OCR_REGIONS_REQUIRED" }] });
     }
     expect(dispatched).not.toHaveBeenCalled();
     expect(put).not.toHaveBeenCalled();
@@ -663,7 +665,10 @@ describe("a source read before region capture", () => {
     const run = await runCollectionCompile(WS, [DOCUMENT], undefined, JOB_ID);
 
     expect(run.ok).toBe(false);
-    if (!run.ok) expect(run.code).toBe("OCR_REGIONS_REQUIRED");
+    if (!run.ok) {
+      expect(run.code).toBe("COMPILE_DOCUMENT_DEFECTS");
+      expect(run.payload).toEqual({ defects: [{ documentId: DOCUMENT, code: "OCR_REGIONS_REQUIRED" }] });
+    }
     expect(dispatched).not.toHaveBeenCalled();
   });
 
@@ -685,8 +690,9 @@ describe("a source read before region capture", () => {
 
     expect(run.ok).toBe(false);
     if (!run.ok) {
-      expect(run.code).toBe("OCR_BINDING_INVALID");
+      expect(run.code).toBe("COMPILE_DOCUMENT_DEFECTS");
       expect(run.status).toBe(422);
+      expect(run.payload).toEqual({ defects: [{ documentId: DOCUMENT, code: "OCR_BINDING_INVALID" }] });
     }
   });
 
@@ -1280,5 +1286,80 @@ describe("library organize proposals at compile intake", () => {
     const down = await compileWith("shadow", vi.fn(async () => { throw new TypeError("network"); }) as unknown as typeof store);
     expect(down.ok).toBe(true);
     expect([down.core, down.stored, down.run]).toEqual([off.core, off.stored, off.run]);
+  });
+  describe("a batch with one defective document", () => {
+    // One bad document must not fail the whole batch. The compile names the
+    // defective document per file, so the worker can turn it into a blocker
+    // the customer can act on, instead of failing the job outright.
+    const DOCUMENT_BAD = "0c0c0c0c-0000-4000-8000-00000000000b";
+    const PREFIX_BAD = `immutable/${WS}/${WS}/${DOCUMENT_BAD}/${VERSION}`;
+
+    function twoDocumentWorkspace() {
+      listed.mockResolvedValue({ ok: true, objects: [
+        { key: `${PREFIX}/sanitized.pdf`, size: 1024 },
+        { key: `${PREFIX}/ocr.json`, size: 512 },
+        { key: `${PREFIX_BAD}/sanitized.pdf`, size: 1024 },
+        { key: `${PREFIX_BAD}/ocr.json`, size: 512 },
+      ] });
+    }
+
+    function goodOcr() {
+      return ocrResult("tavonel.ocr_result.v2", [{
+        regionId: "native-p0001",
+        pageIndex0: 0,
+        pageNumber1: 1,
+        order: 0,
+        blockType: "paragraph",
+        bbox1000: [0, 0, 1000, 1000],
+        text: "The pump was inspected and the reading stayed inside the policy limits.",
+        confidence: 1,
+        authority: "official",
+      }]);
+    }
+
+    function fetchByDocument(good: unknown, bad: unknown) {
+      fetched.mockImplementation(async (_env: unknown, _workspace: unknown, key: unknown) =>
+        (String(key).includes(DOCUMENT_BAD) ? bad : good));
+    }
+
+    it("names the malformed document instead of failing the whole batch", async () => {
+      twoDocumentWorkspace();
+      fetchByDocument({ ok: true, json: goodOcr() }, { ok: false, code: "NOT_JSON" });
+      const run = await runCollectionCompile(WS, [DOCUMENT, DOCUMENT_BAD], undefined, JOB_ID);
+      expect(run.ok).toBe(false);
+      if (!run.ok) {
+        expect(run.status).toBe(422);
+        expect(run.code).toBe("COMPILE_DOCUMENT_DEFECTS");
+        expect(run.payload).toEqual({ defects: [{ documentId: DOCUMENT_BAD, code: "OCR_BINDING_INVALID" }] });
+      }
+      expect(dispatched).not.toHaveBeenCalled();
+      expect(put).not.toHaveBeenCalled();
+    });
+
+    it("names the document with no regions instead of failing the whole batch", async () => {
+      twoDocumentWorkspace();
+      fetchByDocument({ ok: true, json: goodOcr() }, { ok: true, json: ocrResult("tavonel.ocr_result.v1", []) });
+      const run = await runCollectionCompile(WS, [DOCUMENT, DOCUMENT_BAD], undefined, JOB_ID);
+      expect(run.ok).toBe(false);
+      if (!run.ok) {
+        expect(run.status).toBe(422);
+        expect(run.code).toBe("COMPILE_DOCUMENT_DEFECTS");
+        expect(run.payload).toEqual({ defects: [{ documentId: DOCUMENT_BAD, code: "OCR_REGIONS_REQUIRED" }] });
+      }
+      expect(dispatched).not.toHaveBeenCalled();
+    });
+
+    it("still waits when the bad-looking document is only unreadable for now", async () => {
+      twoDocumentWorkspace();
+      fetchByDocument({ ok: true, json: goodOcr() }, { ok: false, code: "GET_FAILED" });
+      const run = await runCollectionCompile(WS, [DOCUMENT, DOCUMENT_BAD], undefined, JOB_ID);
+      expect(run.ok).toBe(false);
+      if (!run.ok) {
+        expect(run.status).toBe(409);
+        expect(run.code).toBe("OCR_RESULT_UNREADABLE");
+        expect(run.payload).toEqual({ documentIds: [DOCUMENT_BAD] });
+      }
+      expect(dispatched).not.toHaveBeenCalled();
+    });
   });
 });

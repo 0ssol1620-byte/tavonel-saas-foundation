@@ -367,6 +367,27 @@ describe("P2-07: the Vercel collector waits for consent on a public page", () =>
     expect(collector).toContain("useEffect(() => relayToVercel({ ready, consent, location }, window, () => window.location.pathname), [consent, location, ready]);");
   });
 
+  it("admits the /explore trial's completion, so the trial has a measured end", () => {
+    /*
+      2026-12-11: the four-step Guided Proof on /explore already fired `explore_proof_completed`,
+      but the name was not in `MARKETING_EVENTS`, so GA4 received the trial's start
+      (`explore_entered`) and never its finish. The two are one funnel, not two names for one hop:
+      the first fires on arrival, the second once all four steps have been walked, and the
+      completion rate is the second divided by the first.
+    */
+    for (const name of ["explore_entered", "explore_proof_completed"]) expect(MARKETING_EVENTS.has(name), name).toBe(true);
+    expect(marketingEventPayload(true, "/explore", { event: "explore_proof_completed" })).toEqual({
+      name: "explore_proof_completed",
+      params: { page_location: "https://tavonel.com/explore", page_title: "TAVONEL" },
+    });
+    // It rides the same relay as every other marketing name: a listed public page at most, never
+    // an unlisted one, and only after a yes. It fires from /explore alone, so the path check is the
+    // relay's, not a per-event one -- the question event stays out of the set either way.
+    expect(marketingEventPayload(true, "/workspace", { event: "explore_proof_completed" })).toBeNull();
+    expect(marketingEventPayload(false, "/explore", { event: "explore_proof_completed" })).toBeNull();
+    expect(MARKETING_EVENTS.has("explore_ask_used")).toBe(false);
+  });
+
   it("admits the two public click names G3 adds, and not the question one", () => {
     for (const name of ["cta_clicked", "explore_object_selected"]) expect(MARKETING_EVENTS.has(name), name).toBe(true);
     expect(MARKETING_EVENTS.has("explore_ask_used")).toBe(false);

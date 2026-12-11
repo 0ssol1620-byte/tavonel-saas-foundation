@@ -166,11 +166,11 @@ describe("router shadow hook in runCollectionCompile", () => {
     fetched.mockResolvedValue({ ok: true, json: { schemaVersion: "tavonel.ocr_result.v1", pageCount: 1, text: "x",
       inputSha256: `sha256:${VERSION}`, sourceImmutableKey: `${PREFIX}/sanitized.pdf` } });
     const { run } = await compileWith(SHADOW_ON);
-    expect(JSON.parse(run)).toMatchObject({ ok: false, code: "OCR_REGIONS_REQUIRED" });
+    expect(JSON.parse(run)).toMatchObject({ ok: false, code: "COMPILE_DOCUMENT_DEFECTS" });
     expect(storeCalls[0]!.body.p_rows).toMatchObject([{ page_index0: null, outcome_class: "semantic", reason_code: "OCR_REGIONS_REQUIRED" }]);
     fetched.mockResolvedValue({ ok: true, json: { schemaVersion: "tavonel.ocr_result.v9" } });
     const second = await compileWith(SHADOW_ON);
-    expect(JSON.parse(second.run)).toMatchObject({ ok: false, code: "OCR_BINDING_INVALID" });
+    expect(JSON.parse(second.run)).toMatchObject({ ok: false, code: "COMPILE_DOCUMENT_DEFECTS" });
     expect(storeCalls[1]!.body.p_rows).toMatchObject([{ page_index0: null, outcome_class: "operational", reason_code: "OCR_BINDING_INVALID" }]);
   });
 
@@ -264,7 +264,7 @@ describe("trace v2 through the real path (WO-RTR-GAPS-1)", () => {
   it("gap 1: a result that could not be fetched is OCR_RESULT_UNREADABLE (operational), not a binding failure", async () => {
     fetched.mockResolvedValue({ ok: false, code: "GET_FAILED" });
     const run = await runCollectionCompile(WS, [DOCUMENT], undefined, JOB_ID);
-    expect(run).toMatchObject({ ok: false, code: "OCR_BINDING_INVALID" });
+    expect(run).toMatchObject({ ok: false, code: "OCR_RESULT_UNREADABLE" });
     expect(rowsOf()).toEqual([[DOCUMENT, null, "operational", "OCR_RESULT_UNREADABLE", "operational", "INPUT_UNREADABLE"]]);
   });
 

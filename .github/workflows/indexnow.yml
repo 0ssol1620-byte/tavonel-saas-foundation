@@ -1,0 +1,64 @@
+name: IndexNow
+
+# GX-04 (docs/policy/DECISION_LOG_2026-11-09.md): after a production deploy, tell Bing that the
+# sitemap's URLs should be re-crawled. The runbook keeps `nextjs/scripts/indexnow-ping.mjs` off the
+# build and off previews -- it is host-fixed to tavonel.com and refuses to send unless the live site
+# serves the key file with the key as its body -- and until now it was run by hand, so a deploy
+# that landed without it was a silent miss. This workflow is the same one run, moved to CI.
+#
+# Actions holds no deployment token, so the job cannot ask Vercel whether the new build is live.
+# It waits for the site to answer, lets the deploy settle, and submits what the live sitemap lists.
+# An early submission is a re-crawl hint that the next merge renews; it publishes nothing and
+# cannot make a page indexable that is not already public.
+
+on:
+  workflow_dispatch:
+    inputs:
+      settle_seconds:
+        description: Seconds to wait after the site answers before submitting.
+        required: false
+        default: "180"
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  # One submission at a time. A queue of identical submissions after a burst of merges is one
+  # hint repeated, not new information for a crawler.
+  group: indexnow
+  cancel-in-progress: false
+
+jobs:
+  submit:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The commit CI just passed, not whatever the branch looks like by the time this runs.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Wait for the site, then let the deploy settle
+        env:
+          SETTLE_SECONDS: ${{ inputs.settle_seconds || '180' }}
+        run: |
+          for attempt in $(seq 1 20); do
+            if curl --fail --silent --show-error --max-time 10 https://tavonel.com/ > /dev/null; then
+              echo "site answered after ${attempt} attempt(s); settling for ${SETTLE_SECONDS}s"
+              sleep "$SETTLE_SECONDS"
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "tavonel.com did not answer within five minutes" >&2
+          exit 1
+      - name: Show what will be submitted
+        run: node nextjs/scripts/indexnow-ping.mjs --dry-run
+      - name: Submit
+        run: node nextjs/scripts/indexnow-ping.mjs

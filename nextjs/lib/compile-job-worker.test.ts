@@ -53,7 +53,7 @@ vi.mock("./compile-job-store", async (importOriginal) => {
 });
 vi.mock("./collection-compile-run", () => ({
   runCollectionCompile: (...args: Parameters<typeof runCollectionCompile>) => runCompile(...args),
-  isCompileWaitingOnReading: (code: string) => code === "OCR_NOT_READY" || code === "SOURCE_VERSION_CHANGED",
+  isCompileWaitingOnReading: (code: string) => code === "OCR_NOT_READY" || code === "SOURCE_VERSION_CHANGED" || code === "OCR_RESULT_UNREADABLE",
 }));
 vi.mock("./r2-objects", () => ({ listImmutableWorkspaceObjects: (...args: Parameters<typeof listImmutableWorkspaceObjects>) => listObjects(...args) }));
 vi.mock("./compile-job-authority", () => ({ authorizeCompileJobSourceAccess: (...args: Parameters<typeof authorizeCompileJobSourceAccess>) => jobAuthority(...args), classifyCompileJobSources: (input: SourceClassificationInput) => classifySources(input), compileJobAuthorityEnabled: () => authorityEnabled() }));
@@ -363,6 +363,37 @@ describe("the durable compile worker", () => {
       // The blockers reach the compile for the router shadow only (WO-RTR-GAPS-1); the compile does not read them.
       [{ documentId: "doc-b", kind: "input", reason: "READING_NEEDS_OPERATOR_REVIEW" }]);
   });
+
+    it("blocks the job on the defective document instead of failing the whole batch", async () => {
+      group.mockReturnValue([DOCUMENT("doc-a", "ocr_ready"), DOCUMENT("doc-b", "ocr_ready")]);
+      runCompile.mockResolvedValue({ ok: false, status: 422, code: "COMPILE_DOCUMENT_DEFECTS",
+        payload: { defects: [{ documentId: "doc-b", code: "OCR_BINDING_INVALID" }] } });
+      const turn = await runCompileJobTurn(job());
+      expect(turn.note).toBe("blocked");
+      expect(turn.state).toBe("structuring");
+      expect(turn.blocked).toEqual([{ documentId: "doc-b", kind: "input", reason: "OCR_BINDING_INVALID" }]);
+      expect(turn.documentsReady).toBe(1);
+      expect(recordSizeLimit).not.toHaveBeenCalled();
+      expect(advance).toHaveBeenCalledWith(expect.objectContaining({
+        state: "structuring",
+        documentsReady: 1,
+        blocked: [{ documentId: "doc-b", kind: "input", reason: "OCR_BINDING_INVALID" }],
+      }));
+      expect(advance).not.toHaveBeenCalledWith(expect.objectContaining({ state: "failed" }));
+    });
+
+    it("records the size event for a size defect before blocking on it", async () => {
+      group.mockReturnValue([DOCUMENT("doc-a", "ocr_ready"), DOCUMENT("doc-b", "ocr_ready")]);
+      const sizeLimit = { object: "compile-input", bytes: 25 * 1024 * 1024, bound: 24 * 1024 * 1024, documentId: "doc-b" };
+      runCompile.mockResolvedValue({ ok: false, status: 422, code: "COMPILE_DOCUMENT_DEFECTS",
+        payload: { defects: [{ documentId: "doc-b", code: "JSON_TOO_LARGE", sizeLimit }] } });
+      const turn = await runCompileJobTurn(job());
+      expect(turn.note).toBe("blocked");
+      expect(turn.blocked).toEqual([{ documentId: "doc-b", kind: "input", reason: "JSON_TOO_LARGE" }]);
+      expect(recordSizeLimit).toHaveBeenCalledWith(expect.objectContaining({ reason: "JSON_TOO_LARGE", sizeLimit, state: "structuring" }));
+      expect(recordSizeLimit.mock.invocationCallOrder[0]).toBeLessThan(advance.mock.invocationCallOrder.at(-1)!);
+      expect(advance).not.toHaveBeenCalledWith(expect.objectContaining({ state: "failed" }));
+    });
 
   it("names the object and its bytes in a job event before failing on JSON_TOO_LARGE", async () => {
     // cjob-1e8b7a0e (2026-11-04) failed with only the code; nothing said what was too large.

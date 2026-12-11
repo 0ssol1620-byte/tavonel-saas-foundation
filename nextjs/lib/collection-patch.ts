@@ -326,6 +326,11 @@ function rebuild(artifact: StoredArtifact, nodes: Nodes, edges: Edges, recount: 
   - `contradicts` is never added or removed: it is a held conflict the Core flagged with its own
     reason, and removing it would resolve that conflict on the patch's say-so
     (PATCH_TARGET_NOT_EDITABLE).
+  - `supplies` and `purchases_from` are never added: they are read from the publisher's own
+    sentence, and a patch inventing one would put a supply-chain edge in the World no source
+    states. They may be removed: a false one the Core read wrong is cleaned up by deleting it,
+    which is the only way to correct it without recompiling. (Adding one answers
+    PATCH_TARGET_NOT_EDITABLE.)
   - A relation whose endpoints are not the kinds its predicate joins (RELATION_ENDPOINTS, read off
     the compiler contract) is refused as PATCH_OP_INVALID, as is any op that is not exactly the
     shape below. PATCH_OP_INVALID is a route-local code until the catalogue adds it (ADR-0010 §12).
@@ -349,13 +354,19 @@ const RELATION_ENDPOINTS: Record<Edges[number]["type"], readonly [string, string
   mentions_entity: ["Document", "Entity"],
   supported_by: ["Claim", "Evidence"],
   mentions: ["Claim", "Entity"],
-  // Read from the publisher's own sentence (authority source_explicit): not in PATCHABLE_RELATIONS.
+  // Read from the publisher's own sentence (authority source_explicit): not addable by a patch.
   supplies: ["Entity", "Entity"],
   purchases_from: ["Entity", "Entity"],
   contradicts: ["Claim", "Claim"],
 };
 /** Relations a patch may add or remove. */
 const PATCHABLE_RELATIONS = new Set(["discusses_topic", "mentions_entity", "mentions"]);
+/**
+ * Relations a patch may remove but never add: the supply-chain predicates. A false
+ * `supplies` / `purchases_from` edge the Core read wrong is corrected by deleting it; adding
+ * one would invent a supply-chain fact no publisher sentence states.
+ */
+const REMOVABLE_RELATIONS = new Set([...PATCHABLE_RELATIONS, "supplies", "purchases_from"]);
 
 type StructuralKind = "Topic" | "Entity";
 export type OntologyPatchOp =
@@ -570,7 +581,7 @@ function buildOntologyPatch(source: unknown, rawOps: unknown, context: OntologyP
       const edge = edges.find((item) => item.id === op.edgeId);
       if (!edge) return refuse(index, "PATCH_TARGET_NOT_FOUND");
       if (edge.type === "supported_by") return refuse(index, "PATCH_EVIDENCE_ORPHANED");
-      if (!PATCHABLE_RELATIONS.has(edge.type)) return refuse(index, "PATCH_TARGET_NOT_EDITABLE");
+      if (!REMOVABLE_RELATIONS.has(edge.type)) return refuse(index, "PATCH_TARGET_NOT_EDITABLE");
       edges = edges.filter((item) => item !== edge);
       affected.add(edge.from).add(edge.to);
     } else {
