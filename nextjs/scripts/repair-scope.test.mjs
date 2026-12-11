@@ -4006,6 +4006,23 @@ test('affected Explore admission: readAffectedExecution rereads the five-unit an
     assert.equal(readAffectedExecution(root,plan).units.passed,5,'the restored actual reports qualify again');
   } finally { rmSync(root,{recursive:true,force:true}); }
 });
+test('affected brand-mark admission: the 1024 directory logo raster selects brand-mark with its three unit suites', () => {
+  const path='nextjs/public/brand/blueprint-v34-1024.png';
+  assert.deepEqual(AFFECTED_GROUPS.filter(o=>o.match.test(path)).map(o=>o.group),['brand-mark'],path);
+  const map=affectedMap([affectedRecord('A',[path],'000000','100644')]);
+  assert.deepEqual([map.failures,map.unmappedPaths,map.groups,map.unitFiles,map.browserFiles],
+    [[],[],['brand-mark'],['lib/brand-marks.test.ts','lib/og-card-frame.test.ts','lib/v34/retained-shell.test.ts'],[]],path);
+  assert.deepEqual([map.nativeEvidence.disposition,map.nativeEvidence.invalidatingPaths,map.nativeEvidence.freshRunClaimed],
+    ['fresh-seven-case-native-run-required',[path],false],path);
+  for (const sibling of ['nextjs/public/brand/blueprint-v34-2048.png','nextjs/public/brand/blueprint-v34-1024.jpg',
+    'nextjs/public/brand/blueprint-v34-1024.png.bak','nextjs/public/brand/blueprint-v34-10240.png']) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner=>owner.match.test(sibling)).map(owner=>owner.group),[],sibling);
+    const siblingMap=affectedMap([affectedRecord('A',[sibling],'000000','100644')]);
+    assert.deepEqual([siblingMap.failures,siblingMap.unmappedPaths],
+      [['unmapped changed endpoint: ' + sibling],[sibling]],sibling);
+  }
+});
+
 // ---- Affected Home admission: thirty exact paths, ten direct suites and one browser suite in 1440/390/360/reduced-motion; the global
 // Vitest config is admitted apart from Home as finite shared test-discovery configuration ----
 import { HOME_AFFECTED_PATHS, HOME_AFFECTED_UNIT_FILES, HOME_AFFECTED_BROWSER_FILE, HOME_READER_HEADING_CSS_AFFECTED_PATHS, HOME_READER_HEADING_CSS_AFFECTED_UNIT_FILES, REPAIR_NODE_EVIDENCE_CONTRACT_FILE, REPAIR_NODE_GATE_RECEIPT_CONTRACT_FILE, VITEST_DISCOVERY_CONFIG_PATH, VITEST_DISCOVERY_INCLUDES, vitestDiscoveryConfigFailures } from './repair-scope.mjs';
