@@ -43,15 +43,30 @@ describe("public/art", () => {
   });
 });
 
+/*
+  PR-5: /research opens on the evidence band (a real source page in a ProofSurface) and drops its concept
+  photograph. The file, its manifest row and the PhotoSection component stay for the routes that still place one.
+*/
+const MIGRATED_OFF_PHOTOS: readonly PhotoName[] = ["research"];
+
 describe("the route bodies", () => {
-  for (const name of names) {
+  for (const name of MIGRATED_OFF_PHOTOS) {
+    it(`/${name} no longer places a concept photograph`, () => {
+      const source = readFileSync(join(root, "components/v34/routes", name, `${name}.tsx`), "utf8");
+      expect(source).not.toContain("PhotoSection");
+    });
+  }
+
+  for (const name of names.filter((n) => !MIGRATED_OFF_PHOTOS.includes(n))) {
     it(`/${name} places its photograph after the hero and before the body`, () => {
       const source = readFileSync(join(root, "components/v34/routes", name, `${name}.tsx`), "utf8");
       expect(source).toContain(`<PhotoSection name="${name}" />`);
       expect(source.indexOf("<Hero")).toBeLessThan(source.indexOf(`<PhotoSection name="${name}"`));
       expect(source.indexOf(`<PhotoSection name="${name}"`)).toBeLessThan(source.indexOf("<Section"));
     });
+  }
 
+  for (const name of names) {
     it(`renders ${name} with a size, a lazy decode, a real alt and a caption that carries the disclosure, with no genre pill`, () => {
       const html = renderToStaticMarkup(createElement(PhotoSection, { name }));
       const img = html.match(/<img\b[^>]*>/)![0];

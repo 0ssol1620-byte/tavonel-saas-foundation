@@ -80,12 +80,15 @@ describe("ProofSurface render", () => {
   });
 
   it("carries source, page and coordinates for source-evidence, and refuses a box off the page", () => {
-    const html = render({ assetClass: "source-evidence", evidence: { source: "apple-2025-form-10-k.pdf", page: 4, bbox1000: [30, 291, 971, 380] } });
+    const html = render({ assetClass: "source-evidence", evidence: { source: "apple-2025-form-10-k.pdf", page: 4, bbox1000: [30, 291, 971, 380], coordinateSpace: "bbox1000" } });
     expect(html).toContain("apple-2025-form-10-k.pdf · page 4 · region 30, 291, 971, 380");
-    const bad = (evidence: { source: string; page: number; bbox1000: [number, number, number, number] }) => () => render({ assetClass: "source-evidence", evidence });
+    const bad = (evidence: { source: string; page: number; bbox1000: [number, number, number, number]; coordinateSpace?: string }) => () => render({ assetClass: "source-evidence", evidence: { coordinateSpace: "bbox1000", ...evidence } } as unknown as ProofSurfaceProps);
     expect(bad({ source: "s", page: 0, bbox1000: [0, 0, 10, 10] })).toThrow("proof_surface_evidence_locator_invalid");
     expect(bad({ source: "s", page: 1, bbox1000: [0, 0, 1001, 10] })).toThrow("proof_surface_evidence_locator_invalid");
     expect(bad({ source: "s", page: 1, bbox1000: [10, 0, 10, 10] })).toThrow("proof_surface_evidence_locator_invalid");
+    // The coordinate space is part of the locator: a box that does not say per mille is not accepted.
+    expect(bad({ source: "s", page: 1, bbox1000: [0, 0, 10, 10], coordinateSpace: "px" })).toThrow("proof_surface_evidence_locator_invalid");
+    expect(bad({ source: "s", page: 1, bbox1000: [0, 0, 10, 10], coordinateSpace: undefined })).toThrow("proof_surface_evidence_locator_invalid");
   });
 
   it("renders only allowlisted brand assets, and hides decoration from assistive technology", () => {

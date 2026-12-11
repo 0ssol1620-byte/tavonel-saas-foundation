@@ -65,8 +65,8 @@ import { scan, totalVisuals } from "../../scripts/check-proof-surface.mjs";
      may only fall. The number is printed on every run so a migration shows as a smaller one.
 */
 
-/** Rendered visuals (svg, img, video, canvas) outside any ProofSurface across the route bodies, at PR-4. */
-const ROUTE_CRAWL_BASELINE = 74;
+/** Rendered visuals (svg, img, video, canvas) outside any ProofSurface across the route bodies: 74 at PR-4, 71 after /research moved to the evidence band (PR-5). */
+const ROUTE_CRAWL_BASELINE = 71;
 
 const DATES = { published: "2026-11-16", modified: "2026-11-17" };
 const STATUS = { activationPolicy: { ...activationPolicy } };
@@ -119,7 +119,7 @@ const BODIES: Record<Exclude<V34RouteKey, "pricing">, () => ReactElement> = {
 type Variant<P = ProofSurfaceProps> = P extends unknown ? Omit<P, "children" | "caption" | "source"> : never;
 const SURFACES: Variant[] = [
   { assetClass: "compiled-proof" },
-  { assetClass: "source-evidence", evidence: { source: "apple-2025-form-10-k.pdf", page: 4, bbox1000: [30, 291, 971, 380] } },
+  { assetClass: "source-evidence", evidence: { source: "apple-2025-form-10-k.pdf", page: 4, bbox1000: [30, 291, 971, 380], coordinateSpace: "bbox1000" } },
   { assetClass: "recorded-demo", recordingId: "compile-cut" },
   { assetClass: "synthetic-sample" },
   { assetClass: "brand-asset", asset: "/brand/blueprint-v34.svg" },

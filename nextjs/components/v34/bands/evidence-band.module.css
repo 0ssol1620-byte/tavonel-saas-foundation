@@ -1,0 +1,72 @@
+/*
+  The evidence band. Colours come from --v34-* tokens. The region highlight inside it is a shared client
+  component with its own sheet; this file frames it and adds one decorative connector, and changes nothing of it.
+  No animation, no transition.
+*/
+
+.band {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* The gutter on the left is reserved for the connector, so drawing it moves nothing. */
+.stage {
+  position: relative;
+  min-width: 0;
+  padding: 16px 16px 16px 30px;
+  /* The V34 wrapper maps the shared --text-hi to the page's ink; this frame is dark, and the region highlight inside it reads --text-hi as its light text. */
+  --text-hi: var(--v34-on-dark);
+}
+
+/*
+  Decorative: a 1px rule down the gutter with a dot at each end, one beside the page and one beside the
+  list under it. Absolutely placed in the padding above, so it takes no layout and cannot shift anything.
+*/
+.connector {
+  position: absolute;
+  top: 24px;
+  bottom: 24px;
+  left: 14px;
+  width: 1px;
+  background: var(--v34-lime);
+  pointer-events: none;
+}
+
+.connector::before,
+.connector::after {
+  content: "";
+  position: absolute;
+  left: -3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--v34-lime);
+}
+
+.connector::before {
+  top: -3px;
+}
+
+.connector::after {
+  bottom: -3px;
+}
+
+@media (max-width: 480px) {
+  .stage {
+    padding: 10px 10px 10px 22px;
+  }
+
+  .connector {
+    top: 16px;
+    bottom: 16px;
+    left: 9px;
+  }
+}
+
+@media (forced-colors: active) {
+  .connector,
+  .connector::before,
+  .connector::after {
+    background: CanvasText;
+  }
+}
