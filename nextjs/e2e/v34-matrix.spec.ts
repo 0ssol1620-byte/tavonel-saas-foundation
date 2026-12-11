@@ -114,8 +114,8 @@ const at = (...w: number[]) => widths.filter(x => w.includes(x));
 
 const tags = (route: string, width: number | "*", pass: string) => ({ tag: ["@v34", `@route:${route}`, `@w:${width}`, `@pass:${pass}`] });
 
-async function settle(page: Page, route: string): Promise<void> {
-  await page.goto(route, { waitUntil: "domcontentloaded" });
+async function settle(page: Page, route: string, query = ""): Promise<void> {
+  await page.goto(route + query, { waitUntil: "domcontentloaded" });
   await page.waitForLoadState("load").catch(() => undefined);
   await page.waitForTimeout(500);
 }
@@ -176,13 +176,16 @@ for (const { path: route, release, rootScheme = "light" } of routes) {
     test(`${route} ${width}px contrast`, tags(route, width, "contrast"), async ({ browser, browserName }) => {
       test.skip(heldInProduction, "held in production");
       // Two appearances, up to 90 sampled elements each, one screenshot per text line: a long page needs more than the default 30s.
-      test.setTimeout(120_000);
+      // /world at 1440px measures the heavy Living Atlas page (WebGL + hundreds of nodes) and has exceeded
+      // 120s on loaded CI runners three times on #340 while passing locally in ~30s; give that one case 240s.
+      test.setTimeout(route === "/world" && width === 1440 ? 240_000 : 120_000);
       const all: Violation[] = [];
       for (const scheme of SCHEMES) {
         const ctx = await openContext(browser, width, { colorScheme: scheme });
         const page = await ctx.newPage();
         try {
-          await settle(page, route);
+          // The world island steps its focus cycle while the page is live, so a claim panel can unmount mid-pass and its text can never be measured (WO-CI-35). Measure contrast against the frozen frame the island documents for QA: the camera is pinned and the cycle is stopped, so every sampled element stays mounted.
+          await settle(page, route, WORLD_ROUTES.includes(route) ? "?v34-world=freeze" : "");
           const text = await contrastPass(page);
           const measured = await controlContrast(page);
           const controls = measured.violations;
@@ -408,7 +411,8 @@ if (routes.some(r => r.path === "/")) {
       const ctx = await openContext(browser, width, { consent: "pending" });
       const page = await ctx.newPage();
       try {
-        await settle(page, "/");
+        // Same frozen frame as the contrast pass: the claim panel must stay mounted while its text is measured.
+        await settle(page, "/", "?v34-world=freeze");
         const panel = page.locator("[data-marketing-consent-panel]");
         await expect(panel, "the consent panel did not appear").toBeVisible({ timeout: 20_000 });
         // Judge the panel where it rests, not mid-way through its entry animation.

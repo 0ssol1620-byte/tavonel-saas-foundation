@@ -9,7 +9,7 @@ import ExploreStage from "@/components/explore/explore-stage";
 import SiteFooter from "@/components/v34/shell/site-footer";
 import SiteHeader from "@/components/v34/shell/site-header";
 import tokens from "@/components/v34/tokens.module.css";
-import { primaryCallToAction } from "@/lib/commercial-state";
+import { createWorldAction } from "@/components/v34/ui/create-world";
 import { chooseExploreEntryProof } from "@/lib/explore-entry-proof";
 import {
   exploreChangeBaselineDocument,
@@ -194,7 +194,7 @@ export default function ExplorePage() {
         <SiteHeader />
       </div>
       <ExploreStage
-        access={primaryCallToAction()}
+        access={createWorldAction()}
         model={model}
         layout={layout}
         change={change}

@@ -49,7 +49,7 @@ function assertContract(p: ProofSurfaceProps): void {
   if (p.assetClass === "source-evidence") {
     const { page, bbox1000: [x0, y0, x1, y1] } = p.evidence;
     const inPage = [x0, y0, x1, y1].every((n) => Number.isFinite(n) && n >= 0 && n <= 1000);
-    if (!p.evidence.source || !Number.isInteger(page) || page < 1 || !inPage || x0 >= x1 || y0 >= y1) throw new Error("proof_surface_evidence_locator_invalid");
+    if (p.evidence.coordinateSpace !== "bbox1000" || !p.evidence.source || !Number.isInteger(page) || page < 1 || !inPage || x0 >= x1 || y0 >= y1) throw new Error("proof_surface_evidence_locator_invalid");
   }
 }
 

@@ -75,7 +75,7 @@ const ROWS: readonly Row[] = [
     description: "Each cited result points to an exact region of a source document: open the region, read the original text and check the file hash.",
     release: "live", nav: { group: "product", label: "Evidence" }, schema: "WebPage", ogLabel: "Evidence" },
   { key: "changes", path: "/changes", title: "Compare what changed between two versions",
-    description: "See which records changed when a source document is revised, compare two World versions side by side and roll back to an earlier.",
+    description: "See which records changed when a source is revised, compare two World versions side by side and roll back to an earlier one.",
     release: "live", nav: { group: "product", label: "Changes" }, schema: "WebPage", ogLabel: "Changes" },
   // held: no proactive agent ships, only a scheduled change check. Live when an autopilot capability receipt exists.
   { key: "autopilot", path: "/autopilot", title: "Autopilot for keeping a World up to date",

@@ -65,7 +65,6 @@ export const BASELINE = {
   "components/v34/routes/personal/personal-art.tsx": {svg:1},
   "components/v34/routes/platform/platform-art.tsx": {svg:1},
   "components/v34/routes/realestate/realestate.tsx": {svg:2},
-  "components/v34/routes/research/research-art.tsx": {svg:2},
   "components/v34/routes/security/security-art.tsx": {svg:1},
   "components/v34/routes/skills/skills.tsx": {svg:1},
   "components/v34/routes/solutions/solutions-art.tsx": {svg:1},

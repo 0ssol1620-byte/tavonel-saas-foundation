@@ -9,7 +9,7 @@ import { BILLING_OFFERS } from "@/lib/billing-catalog";
 import { EXPLORE_SAMPLE_DIGEST, exploreSampleSources } from "@/lib/explore-sample";
 import { MCP_TOOL_NAMES } from "@/lib/mcp-tools";
 import { MarketsBody } from "@/components/v34/routes/markets/markets";
-import { MARKETS_DESTINATIONS } from "@/components/v34/routes/markets/markets-content";
+import { MARKETS_DESTINATIONS, SAMPLE } from "@/components/v34/routes/markets/markets-content";
 import { V34_ROUTE_KEYS, v34Route, v34RouteByPath } from "./routes";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -48,6 +48,18 @@ describe("markets route", () => {
       expect(html).toContain(source.secUrl);
     }
     expect(html).not.toMatch(/undefined|NaN/);
+  });
+
+  it("opens on the finance sample document before the public filings table, labelled and with its own words", () => {
+    const html = renderToStaticMarkup(createElement(MarketsBody));
+    const band = html.indexOf('data-persona-band="finance"');
+    expect(band).toBeGreaterThan(html.indexOf("</h1>"));
+    expect(band).toBeLessThan(html.indexOf(SAMPLE.title.replace(/'/g, "&#x27;")));
+    expect(html).toContain("PUBLIC SAMPLE · SYNTHETIC DATA");
+    expect(html).toContain(">Invented for this demo<");
+    expect(html).toContain("Operating income 53.7 42.1");
+    // the route's own files draw no raster and import no image: the band is the shared component's
+    expect(all).not.toMatch(/\.webp|<img/i);
   });
 
   it("links only to live registry routes and types no path", () => {

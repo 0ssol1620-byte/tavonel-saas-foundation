@@ -236,9 +236,9 @@ const CLOSED = {
     exits: [
       { href: "/product", label: "Product" },
       { href: "/pricing", label: "Pricing" },
-      { href: "/contact", label: "Request access" },
+      { href: "/contact", label: "Create your World" },
     ],
-    close: { href: "/contact", label: "Request access" },
+    close: { href: "/contact", label: "Create your World" },
   },
   /*
     The one row that is not main's (JOURNEY-MAP D-02, A2). Main rendered OPEN_INTENT below here
@@ -271,9 +271,10 @@ const TABLE = {
     homeKo: { ...CLOSED.homeKo, primary: { href: "/login", label: "사용 신청하기" } },
     // Live commerce opens the Free start. It opens no paid plan: the two V22 prices are unset here (WO-REL-1, build 1).
     pricing: [{ href: "/login", label: "Start free" }, ...CLOSED.pricing.slice(1)],
-    // /explore follows the switch too (JOURNEY-MAP D-07, A5).
+    // /explore follows the switch too (JOURNEY-MAP D-07, A5). Its stage header carries the shell's label, as the site header above it does;
+    // only the closing action prints the free allowance once the start is live.
     explore: {
-      exits: [CLOSED.explore.exits[0], CLOSED.explore.exits[1], { href: "/login", label: "Start free" }],
+      exits: [CLOSED.explore.exits[0], CLOSED.explore.exits[1], { href: "/login", label: "Create your World" }],
       close: { href: "/login", label: "Start free — 3 files, no card" },
     },
   },

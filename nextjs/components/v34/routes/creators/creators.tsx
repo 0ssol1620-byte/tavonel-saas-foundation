@@ -1,10 +1,10 @@
+import { PersonaEvidenceBand } from "@/components/v34/bands/evidence-band";
 import RouteJsonLd from "@/components/v34/shell/route-json-ld";
 import V34Page from "@/components/v34/shell/v34-page";
 import { ButtonLink } from "@/components/v34/ui/button-link";
 import { Figure } from "@/components/v34/ui/figure";
 import { FinalCta } from "@/components/v34/ui/final-cta";
 import { Hero } from "@/components/v34/ui/hero";
-import { PhotoSection } from "@/components/v34/ui/photo-section";
 import { RecordCard } from "@/components/v34/ui/record-card";
 import { Section } from "@/components/v34/ui/section";
 import { v34Route } from "@/lib/v34/routes";
@@ -43,7 +43,7 @@ export function CreatorsBody() {
         actions={<ButtonLink href={v34Route("studio").path} tone="primary">Open the reference walkthrough</ButtonLink>}
       />
 
-      <PhotoSection name="creators" />
+      <PersonaEvidenceBand route={record.path} />
 
       <Section surface="paper" title={ART.title} lead={ART.lead}>
         <div className={s.stage}>

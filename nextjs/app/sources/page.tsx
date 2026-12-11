@@ -233,7 +233,7 @@ export default function SourcesPage() {
                 current readers checkpoint provider changes, suspend a bound source when deletion
                 or lost access is observed, and fail closed before governed use. What each
                 connector does at each of those events is on{" "}
-                <Link href="/integrations">Integrations</Link>.
+                <Link href="/connect">Integrations</Link>.
               </p>
                 </div>
               </details>

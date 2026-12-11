@@ -47,7 +47,7 @@ const PAGES = [
   { file: "apple-2026-q1-10-q-reference.pdf", pages: [4, 19] },
   { file: "apple-2026-q2-10-q-reference.pdf", pages: [4] },
   { file: "apple-2026-q3-10-q-reference.pdf", pages: [4] },
-  { file: "apple-2026-proxy-def14a-reference.pdf", pages: [11, 17, 48] },
+  { file: "apple-2026-proxy-def14a-reference.pdf", pages: [11, 17, 45, 48] },
 ];
 
 /** The regions those picks highlight, in per-mille page coordinates as the compiler emitted them. */
@@ -61,6 +61,8 @@ const REGIONS = [
   { file: "apple-2026-q1-10-q-reference.pdf", page: 19, bbox1000: [62, 392, 939, 584] },
   { file: "apple-2026-proxy-def14a-reference.pdf", page: 11, bbox1000: [62, 40, 949, 518] },
   { file: "apple-2026-proxy-def14a-reference.pdf", page: 17, bbox1000: [62, 40, 949, 521] },
+  // World hero claim->page scene: the region that carries both public-corpus Claim figures (FY2025 net sales $416.2 billion, operating income $133.1 billion).
+  { file: "apple-2026-proxy-def14a-reference.pdf", page: 45, bbox1000: [62, 466, 949, 621] },
   /*
     BQ-016, the Change act's four arrival cards. `exploreChangeStory.arrivals` picks these at
     module load from the frozen compile snapshot; `lib/source-page-rasters.test.ts` reads the same

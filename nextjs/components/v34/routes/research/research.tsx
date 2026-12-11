@@ -3,18 +3,15 @@ import { ButtonLink } from "@/components/v34/ui/button-link";
 import { Bridge } from "@/components/v34/ui/bridge";
 import { createWorldAction } from "@/components/v34/ui/create-world";
 import { FinalCta } from "@/components/v34/ui/final-cta";
-import { Figure } from "@/components/v34/ui/figure";
+import { EvidenceBand } from "@/components/v34/bands/evidence-band";
 import { Hero } from "@/components/v34/ui/hero";
-import { PhotoSection } from "@/components/v34/ui/photo-section";
 import { RecordCard } from "@/components/v34/ui/record-card";
 import { ScrollTable } from "@/components/v34/ui/scroll-table";
 import { Section } from "@/components/v34/ui/section";
-import { Tag } from "@/components/v34/ui/tag";
 import { PUBLIC_CORPUS_STATS, readPublicCorpus } from "@/lib/v34/public-corpus";
 import { v34Route } from "@/lib/v34/routes";
 import { BRIDGE, FINAL, HERO, MEASURED, PROGRAM, RECORD, STATES, STEPS, THREAD } from "./research-content";
 import { readResearchThread, statusLabel, type ThreadSource } from "./research-data";
-import { ResearchArt, ThreadArt } from "./research-art";
 import s from "./research.module.css";
 
 
@@ -59,18 +56,14 @@ export function ResearchBody() {
             <ButtonLink href={PROGRAM.href} tone="secondary">{PROGRAM.label}</ButtonLink>
           </>
         }
-        art={<Figure art={<ResearchArt />} caption={HERO.art} />}
+        foot={<EvidenceBand />}
       />
-
-      <PhotoSection name="research" />
 
       <Section surface="dark" eyebrow={THREAD.eyebrow} title={THREAD.title} lead={THREAD.lead}>
         <div className={s.thread}>
           <div className={s.threadMain}>
             <h3 className={s.threadHeading}>{thread.planets.length} planets. {inZone.length} in the {zoneName}.</h3>
-            <Figure art={<ThreadArt planets={thread.planets} />} caption={THREAD.caption} />
             <p className={s.threadNote}>
-              <Tag kind="Public reference corpus" />
               <span>{stats.records.toLocaleString("en-US")} records from {stats.sources.total.toLocaleString("en-US")} public sources</span>
             </p>
           </div>

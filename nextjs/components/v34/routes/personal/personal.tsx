@@ -1,3 +1,4 @@
+import { PersonaEvidenceBand } from "@/components/v34/bands/evidence-band";
 import RouteJsonLd from "@/components/v34/shell/route-json-ld";
 import V34Page from "@/components/v34/shell/v34-page";
 import { Bridge } from "@/components/v34/ui/bridge";
@@ -6,7 +7,6 @@ import { createWorldAction } from "@/components/v34/ui/create-world";
 import { Figure } from "@/components/v34/ui/figure";
 import { FinalCta } from "@/components/v34/ui/final-cta";
 import { Hero } from "@/components/v34/ui/hero";
-import { PhotoSection } from "@/components/v34/ui/photo-section";
 import { Section } from "@/components/v34/ui/section";
 import { ToolList } from "@/components/v34/ui/tool-list";
 import { v34Route } from "@/lib/v34/routes";
@@ -38,7 +38,7 @@ export function PersonalBody() {
         art={<Figure art={<PersonalArt />} caption={HERO.caption} />}
       />
 
-      <PhotoSection name="personal" />
+      <PersonaEvidenceBand route={route.path} />
 
       <Section surface="paper" eyebrow={HOLDS.eyebrow} title={HOLDS.title} lead={HOLDS.lead}>
         <ul className={s.holds}>

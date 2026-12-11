@@ -174,7 +174,10 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <SkipLink />
         {/*
           Organization + WebSite + SoftwareApplication. No availability, offer, or
-          aggregateRating — this deployment is a private pilot, not a GA claim.
+          aggregateRating here — this deployment is a private pilot, not a GA claim. The one
+          exception lives on /pricing (`components/pricing-page-client.tsx`): it describes an
+          offer only for a plan the server computed as purchasable, and links it to the
+          `#software` and `#organization` nodes below by `@id`.
 
           G1-031 asked for `WebSite`, and it is the one addition this graph can make honestly: it
           says the site has a name and an address, which the address bar already said. The three

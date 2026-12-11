@@ -901,7 +901,7 @@ describe("public copy", () => {
     expect(source).toContain("Check accepted sources");
     expect(source).toContain('href: "/sources"');
     expect(read("app/sources/page.tsx")).toContain(
-      '<Link href="/integrations">Integrations</Link>'
+      '<Link href="/connect">Integrations</Link>'
     );
     expect(
       read("lib/docs-content.ts"),
@@ -1384,7 +1384,7 @@ describe("public copy", () => {
     expect(deck).toContain("Check accepted sources");
     expect(deck).toContain('href: "/sources"');
     expect(read("app/sources/page.tsx")).toContain(
-      '<Link href="/integrations">Integrations</Link>'
+      '<Link href="/connect">Integrations</Link>'
     );
     expect(
       read("components/landing-v2/scenes/use.tsx"),
@@ -1612,15 +1612,15 @@ describe("the site's own vocabulary", () => {
 
     `lib/explore-story.ts` is reachable from the client bundle, where the commercial flags inline
     as `undefined`, so it names `ACCESS_CTA` as a placeholder. P2-10 resolved the posture on the
-    server: `app/explore/page.tsx` passes `primaryCallToAction()` and the stage replaces the
-    primary action with it. With the gate open (D-12) that wiring is what keeps /explore on the
+    server: `app/explore/page.tsx` passes `createWorldAction()` (the shell's one label on
+    `primaryCallToAction()`'s destination) and the stage replaces the primary action with it. With the gate open (D-12) that wiring is what keeps /explore on the
     header's action, so it is what this asserts.
   */
   it("closes the public sample on the same access action the header offers", () => {
     expect(activationPolicy.customerData.enabled).toBe(true);
     const primary = EXPLORE_COPY.endActions.filter(action => action.primary);
     expect(primary).toEqual([{ label: ACCESS_CTA.label, href: ACCESS_CTA.href, primary: true }]);
-    expect(read("app/explore/page.tsx")).toContain("access={primaryCallToAction()}");
+    expect(read("app/explore/page.tsx")).toContain("access={createWorldAction()}");
     // Conversion pass 2026-11-09: the same action, with its allowance printed when it is the start.
     expect(read("components/explore/explore-stage.tsx")).toContain(
       "label: access.href === SELF_SERVE_CTA.href ? START_FREE_LABEL : access.label, href: access.href"

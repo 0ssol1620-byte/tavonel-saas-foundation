@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "com.tavonel/tavonel",
   "title": "Tavonel",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Tavonel compiles scattered documents into a verified, citable knowledge World.",
   "websiteUrl": "https://tavonel.com/developers",
   "repository": {
