@@ -44,6 +44,7 @@ describe("the published compile contract", () => {
       "/compile-jobs/{jobId}/events",
       "/compile-jobs/{jobId}/blockers",
       "/compile-jobs/{jobId}/cancel",
+      "/compile-jobs/{jobId}/retry",
       "/compile-jobs/corpus/{corpusId}",
     ]) {
       expect(Object.keys(document.paths)).toContain(path);

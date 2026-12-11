@@ -598,8 +598,18 @@ export async function recordCompileJobDeferral(input: {
   blocked: CompileBlocker[];
   reason: string;
   attempt: number;
+  /**
+   * The failure code this deferral answers, when the deferral is a retry of one. The ledger
+   * counts by `reason`, so a retry that shares one reason across several codes carries the
+   * code that caused this attempt here, where an operator reading the stream can see it.
+   */
+  code?: string;
 }): Promise<CompileJobResult<{ recorded: true }>> {
-  return insertCompileJobEvent(input, { reason: input.reason, attempt: input.attempt });
+  return insertCompileJobEvent(input, {
+    reason: input.reason,
+    attempt: input.attempt,
+    ...(input.code !== undefined ? { code: input.code } : {}),
+  });
 }
 
 /**

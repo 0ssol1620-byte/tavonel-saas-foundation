@@ -148,10 +148,11 @@ test('unavailable canvas leaves visible text and accessible run information', as
 test('API reference is scannable while endpoint contracts stay reachable by keyboard', async ({ page }) => {
   await page.goto('/api');
   const operations = page.locator('article[id]');
-  // While the approval lineage is off the route publishes 35 operations: main's 33 (review 3, CI-TI-1) plus the
-  // per-file /uploads/confirm and POST /developer/keys (G1, SERVICE-DEFINITION 2026-10-17 sections 2.2 A14 and
-  // 2.4 C5). With the switch on, five approved-upload operations join them and confirm becomes the approved one.
-  await expect(operations).toHaveCount(INTAKE_APPROVAL_ROLLOUT_ENABLED ? 40 : 35);
+  // While the approval lineage is off the route publishes 36 operations: main's 33 (review 3, CI-TI-1) plus the
+  // per-file /uploads/confirm, POST /developer/keys (G1, SERVICE-DEFINITION 2026-10-17 sections 2.2 A14 and
+  // 2.4 C5), and POST /compile-jobs/{jobId}/retry. With the switch on, five approved-upload operations join
+  // them and confirm becomes the approved one, for 41 in total.
+  await expect(operations).toHaveCount(INTAKE_APPROVAL_ROLLOUT_ENABLED ? 41 : 36);
   const operation = operations.first();
   const details = operation.locator('details').first();
   await expect(details).not.toHaveAttribute('open');

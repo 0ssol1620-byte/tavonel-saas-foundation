@@ -143,6 +143,13 @@
       ],
       "credential": "bearer:api-key-or-supabase-jwt"
     },
+    "app/api/compile-jobs/[jobId]/retry/route.ts": {
+      "type": "A-bearer",
+      "methods": [
+        "POST"
+      ],
+      "credential": "bearer:api-key-or-supabase-jwt"
+    },
     "app/api/compile-jobs/route.ts": {
       "type": "A-bearer",
       "methods": [
@@ -1050,6 +1057,7 @@
       "app/api/compile-jobs/[jobId]/blockers/route.ts": "sources-gate: the job's documents before a member resolves anything (memberSourcesRefusal)",
       "app/api/compile-jobs/[jobId]/cancel/route.ts": "sources-gate: the job's documents (memberSourcesRefusal)",
       "app/api/compile-jobs/[jobId]/events/route.ts": "sources-gate: the job's documents before the stream opens (memberSourcesRefusal)",
+      "app/api/compile-jobs/[jobId]/retry/route.ts": "sources-gate: the job's documents (memberSourcesRefusal)",
       "app/api/compile-jobs/[jobId]/route.ts": "sources-gate: the job's documents (memberSourcesRefusal); 403 MEMBER_SOURCE_SCOPE_DENIED",
       "app/api/compile-jobs/corpus/[corpusId]/route.ts": "sources-gate: every part's documents (memberSourcesRefusal); one out of scope refuses the corpus",
       "app/api/compile-jobs/route.ts": "chokepoint: the requested documents through checkConnectorSourceAccessForViewer",

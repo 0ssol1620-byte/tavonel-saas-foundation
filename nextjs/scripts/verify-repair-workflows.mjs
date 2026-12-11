@@ -672,8 +672,8 @@ const currentOwnerBindings = [
   { group: 'pr141-fix-round-4', paths: ['lib/openapi-compile-jobs.switch-off.test.ts', 'lib/openapi-compile-jobs.test.ts', 'lib/openapi-completeness.switch-off.test.ts', 'lib/openapi-completeness.test.ts', 'lib/openapi-response-shape.switch-off.test.ts', 'lib/openapi-routes.switch-off.test.ts', 'lib/openapi-routes.test.ts'],
     exportedPaths: FIX_ROUND_4_AFFECTED_PATHS, suites: ['lib/openapi-compile-jobs.switch-off.test.ts', 'lib/openapi-compile-jobs.test.ts', 'lib/openapi-completeness.switch-off.test.ts', 'lib/openapi-completeness.test.ts', 'lib/openapi-response-shape.switch-off.test.ts', 'lib/openapi-routes.switch-off.test.ts', 'lib/openapi-routes.test.ts'], exportedSuites: FIX_ROUND_4_AFFECTED_UNIT_FILES,
     neighbors: ['lib/openapi-routes.switch-off.test.tsx', 'lib/openapi-completeness-2.test.ts', 'lib/openapi-response-shape.test.ts'] },
-  { group: 'compile-source-observations', paths: ['app/api/collections/compile/route.ts', 'lib/collection-compile-run.ts', 'lib/collection-compile-run.test.ts', 'lib/compile-job-worker.ts', 'lib/compile-job-worker.test.ts', 'lib/collection-compile-source-observations.test.mjs'],
-    exportedPaths: COMPILE_SOURCE_OBSERVATIONS_AFFECTED_PATHS, suites: ['lib/collection-compile-run.test.ts', 'lib/compile-job-worker.test.ts', 'lib/collection-compile-source-observations.test.mjs'], exportedSuites: COMPILE_SOURCE_OBSERVATIONS_AFFECTED_UNIT_FILES,
+  { group: 'compile-source-observations', paths: ['app/api/collections/compile/route.ts', 'lib/collection-compile-run.ts', 'lib/collection-compile-run.test.ts', 'lib/compile-job-worker.ts', 'lib/compile-job-worker.test.ts', 'lib/compile-job-retry.ts', 'lib/compile-job-retry.test.ts', 'lib/collection-compile-source-observations.test.mjs'],
+    exportedPaths: COMPILE_SOURCE_OBSERVATIONS_AFFECTED_PATHS, suites: ['lib/collection-compile-run.test.ts', 'lib/compile-job-worker.test.ts', 'lib/compile-job-retry.test.ts', 'lib/collection-compile-source-observations.test.mjs'], exportedSuites: COMPILE_SOURCE_OBSERVATIONS_AFFECTED_UNIT_FILES,
     neighbors: ['app/api/collections/compile-other/route.ts', 'lib/collection-compile-source-observations.ts', 'lib/compile-job-worker-other.ts'] },
   { group: 'world-explorer-navigation', paths: ['components/world-explorer.tsx', 'components/world-explorer.module.css', 'lib/world-explorer-navigation.ts', 'lib/world-explorer-navigation.test.ts'],
     exportedPaths: WORLD_EXPLORER_NAVIGATION_AFFECTED_PATHS, suites: ['lib/world-explorer-navigation.test.ts'], exportedSuites: WORLD_EXPLORER_NAVIGATION_AFFECTED_UNIT_FILES,
@@ -1307,7 +1307,8 @@ assert(collectorVerifier.includes("Symbol('native race final-gate generated plan
     // WO-C-T3's member scope, WO-E-CON-1's provider pages, WO-CEN-1's census, WO-LOC-3/7's developer channel, WO-D19-12's key inventory.
     // WO-TRAIN-2: member-source-scope takes the suite that drives the world and run-events routes (17 -> 18 paths, 10 -> 11 suites);
     // developer-channel takes the clean-install suite, now a registered Node suite (3 -> 4 paths, 2 -> 3 suites).
-    ['acting-workspace', 13, 9, 0, 1], ['member-source-scope', 24, 16, 0, 0], ['connector-provider-qualification', 17, 1, 0, 0],
+    // Failed compile job retry (2026-12-11): the retry route's handler suite joins member-source-scope as an owned path (25 -> 26 paths; suites unchanged at 17).
+    ['acting-workspace', 13, 9, 0, 1], ['member-source-scope', 26, 17, 0, 0], ['connector-provider-qualification', 17, 1, 0, 0],
     ['format-census', 2, 1, 0, 0], ['developer-channel', 4, 3, 0, 0], ['developer-keys-inventory', 1, 1, 0, 0],
     // WO-TRAIN-2: codex/v34-an-8 merged (9a258268), so its pending owner is a program owner now; its suite imports both routes at head.
     ['agent-audit-routes', 2, 2, 0, 0],

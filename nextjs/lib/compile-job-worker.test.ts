@@ -407,12 +407,98 @@ describe("the durable compile worker", () => {
     expect(recordSizeLimit.mock.invocationCallOrder[0]).toBeLessThan(advance.mock.invocationCallOrder.at(-1)!);
   });
 
-  it("writes no size event for a failure that carries no size refusal", async () => {
+  it("defers a Core timeout for a later turn instead of failing the job, and writes no size event", async () => {
     group.mockReturnValue([DOCUMENT("doc-a", "ocr_ready"), DOCUMENT("doc-b", "ocr_ready")]);
     runCompile.mockResolvedValue({ ok: false, status: 503, code: "CORE_V2_TIMEOUT", payload: {} });
-    await runCompileJobTurn(job());
+    const turn = await runCompileJobTurn(job());
+    expect(turn.note).toBe("waiting");
     expect(recordSizeLimit).not.toHaveBeenCalled();
-    expect(advance).toHaveBeenLastCalledWith(expect.objectContaining({ state: "failed", errorCode: "CORE_V2_TIMEOUT" }));
+    expect(recordDeferral).toHaveBeenCalledWith(expect.objectContaining({
+      reason: "COMPILE_CORE_RETRY", attempt: 1, code: "CORE_V2_TIMEOUT",
+    }));
+    expect(advance).toHaveBeenLastCalledWith(expect.objectContaining({ state: "structuring" }));
+    expect(advance).not.toHaveBeenCalledWith(expect.objectContaining({ state: "failed" }));
+  });
+
+  it("retries a transient Core failure, then compiles on the next turn", async () => {
+    group.mockReturnValue([DOCUMENT("doc-a", "ocr_ready"), DOCUMENT("doc-b", "ocr_ready")]);
+    runCompile
+      .mockResolvedValueOnce({ ok: false, status: 503, code: "CORE_V2_TIMEOUT", payload: {} })
+      .mockResolvedValue({
+        ok: true,
+        status: 200,
+        payload: { collectionId: "collection-" + "b".repeat(32), lifecycle: "candidate" },
+      });
+    const first = await runCompileJobTurn(job());
+    expect(first.note).toBe("waiting");
+    expect(recordDeferral).toHaveBeenCalledWith(expect.objectContaining({
+      reason: "COMPILE_CORE_RETRY", attempt: 1, code: "CORE_V2_TIMEOUT",
+    }));
+    const second = await runCompileJobTurn(job());
+    expect(second.note).toBe("compiled");
+    expect(runCompile).toHaveBeenCalledTimes(2);
+  });
+
+  it("shares one retry bound across transient codes and settles with the code that ended the last attempt", async () => {
+    group.mockReturnValue([DOCUMENT("doc-a", "ocr_ready"), DOCUMENT("doc-b", "ocr_ready")]);
+    let deferrals = 2;
+    countDeferrals.mockImplementation(async () => ({ ok: true, value: deferrals }));
+    recordDeferral.mockImplementation(async (input) => {
+      deferrals = input.attempt;
+      return { ok: true, value: { recorded: true } };
+    });
+    runCompile.mockResolvedValue({ ok: false, status: 503, code: "CORE_V2_UNAVAILABLE", payload: {} });
+    const third = await runCompileJobTurn(job());
+    expect(third.note).toBe("waiting");
+    expect(recordDeferral).toHaveBeenCalledWith(expect.objectContaining({
+      reason: "COMPILE_CORE_RETRY", attempt: 3, code: "CORE_V2_UNAVAILABLE",
+    }));
+    runCompile.mockResolvedValue({ ok: false, status: 503, code: "PUT_FAILED", payload: {} });
+    const fourth = await runCompileJobTurn(job());
+    expect(fourth.note).toBe("failed");
+    expect(recordDeferral).toHaveBeenCalledTimes(1);
+    expect(advance).toHaveBeenLastCalledWith(expect.objectContaining({ state: "failed", errorCode: "PUT_FAILED" }));
+  });
+
+  it("does not retry a deterministic Core rejection or a 4xx answer", async () => {
+    group.mockReturnValue([DOCUMENT("doc-a", "ocr_ready"), DOCUMENT("doc-b", "ocr_ready")]);
+    runCompile.mockResolvedValue({ ok: false, status: 422, code: "CORE_V2_REJECTED", payload: {} });
+    const rejected = await runCompileJobTurn(job());
+    expect(rejected.note).toBe("failed");
+    expect(countDeferrals).not.toHaveBeenCalled();
+    expect(recordDeferral).not.toHaveBeenCalled();
+    expect(advance).toHaveBeenLastCalledWith(expect.objectContaining({ state: "failed", errorCode: "CORE_V2_REJECTED" }));
+
+    runCompile.mockResolvedValue({ ok: false, status: 400, code: "CORE_V2_HTTP_400", payload: {} });
+    const badRequest = await runCompileJobTurn(job());
+    expect(badRequest.note).toBe("failed");
+    expect(countDeferrals).not.toHaveBeenCalled();
+    expect(recordDeferral).not.toHaveBeenCalled();
+    expect(advance).toHaveBeenLastCalledWith(expect.objectContaining({ state: "failed", errorCode: "CORE_V2_HTTP_400" }));
+  });
+
+  it("retries a 5xx Core answer under the same bound", async () => {
+    group.mockReturnValue([DOCUMENT("doc-a", "ocr_ready"), DOCUMENT("doc-b", "ocr_ready")]);
+    runCompile.mockResolvedValue({ ok: false, status: 503, code: "CORE_V2_HTTP_503", payload: {} });
+    const turn = await runCompileJobTurn(job());
+    expect(turn.note).toBe("waiting");
+    expect(recordDeferral).toHaveBeenCalledWith(expect.objectContaining({
+      reason: "COMPILE_CORE_RETRY", attempt: 1, code: "CORE_V2_HTTP_503",
+    }));
+    expect(advance).not.toHaveBeenCalledWith(expect.objectContaining({ state: "failed" }));
+  });
+
+  it("does not retry an expired blocked decision automatically -- that retry is the customer's to ask for", async () => {
+    // G5: the decision expired after seven days, so the whole set failed -- including the
+    // documents that read cleanly. The worker settles it; the manual endpoint retries only
+    // the ready subset, which is a decision about the customer's documents, not the worker's.
+    group.mockReturnValue([DOCUMENT("doc-a", "ocr_ready"), DOCUMENT("doc-b", "ocr_ready")]);
+    runCompile.mockResolvedValue({ ok: false, status: 409, code: "BLOCKED_DECISION_EXPIRED", payload: {} });
+    const turn = await runCompileJobTurn(job());
+    expect(turn.note).toBe("failed");
+    expect(countDeferrals).not.toHaveBeenCalled();
+    expect(recordDeferral).not.toHaveBeenCalled();
+    expect(advance).toHaveBeenLastCalledWith(expect.objectContaining({ state: "failed", errorCode: "BLOCKED_DECISION_EXPIRED" }));
   });
 
   it("records the digest of the artifact it produced, on whichever advance lands", async () => {
@@ -501,7 +587,9 @@ describe("the durable compile worker", () => {
 
   it("takes over a stale lease only by compare-and-set, and a runner that loses the race never calls Core", async () => {
     // cjob-157f2f23: after the 5-minute lease went stale, every runner passed a bare clock check
-    // and Core ran twice (two coreRequestIds, one coreOutputSha256).
+    // and Core ran twice (two coreRequestIds, one coreOutputSha256). The winner's Core call
+    // times out, so its turn defers under the retry lane rather than settling failed; the race
+    // assertion is that Core ran once, whichever note the winner carries.
     group.mockReturnValue([DOCUMENT("doc-a", "ocr_ready"), DOCUMENT("doc-b", "ocr_ready")]);
     const stale = job({ state: "structuring", updatedAt: new Date(Date.now() - 6 * 60_000).toISOString() });
     runCompile.mockResolvedValue({ ok: false, status: 503, code: "CORE_V2_TIMEOUT", payload: {} });
@@ -510,7 +598,7 @@ describe("the durable compile worker", () => {
 
     const [first, second] = await Promise.all([runCompileJobTurn(stale), runCompileJobTurn(stale)]);
 
-    expect([first.note, second.note].sort()).toEqual(["failed", "skipped"]);
+    expect([first.note, second.note].sort()).toEqual(["skipped", "waiting"]);
     expect(runCompile).toHaveBeenCalledTimes(1);
     // Both CAS on the same token: the row as they read it.
     expect(claimLease.mock.calls.map(([input]) => input.job.updatedAt)).toEqual([stale.updatedAt, stale.updatedAt]);
@@ -577,7 +665,7 @@ describe("the durable compile worker", () => {
 
       const deadline = Date.now() + CORE_CLIENT_TIMEOUT_MS;
       const allowed = await runCompileJobTurn(job(), deadline);
-      expect(allowed).toMatchObject({ note: "failed", claimed: true });
+      expect(allowed).toMatchObject({ note: "waiting", claimed: true });
       expect(claimLease).toHaveBeenCalledOnce();
       // The compile receives the tick deadline; collection-compile-run subtracts the reserve.
       expect(runCompile.mock.calls[0]?.[5]).toBe(deadline);

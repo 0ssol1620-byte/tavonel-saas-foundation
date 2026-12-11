@@ -77,7 +77,7 @@ describe("the published OpenAPI document", () => {
     // The specific regression, named, so a future `servers` edit cannot quietly undo it.
     const spec = await document();
     const compile = operations(spec).filter((entry) => entry.path.startsWith("/compile-jobs"));
-    expect(compile.length).toBe(7);
+    expect(compile.length).toBe(8);
     for (const entry of compile) expect(entry.server, entry.path).toMatch(/\/api$/);
   });
 });
