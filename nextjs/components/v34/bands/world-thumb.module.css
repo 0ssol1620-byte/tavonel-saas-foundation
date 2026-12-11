@@ -1,0 +1,17 @@
+/* WorldThumb only. A still drawing; the frame, the caption and the provenance line belong to ProofSurface. */
+
+.thumb {
+  min-width: 0;
+}
+
+.svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.edges {
+  stroke: #5ec4d6;
+  stroke-opacity: 0.3;
+  stroke-width: 0.6;
+}

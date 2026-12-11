@@ -1,8 +1,8 @@
+import { WorldThumb } from "@/components/v34/bands/world-thumb";
 import V34Page from "@/components/v34/shell/v34-page";
 import RouteJsonLd from "@/components/v34/shell/route-json-ld";
 import { ButtonLink } from "@/components/v34/ui/button-link";
 import { FinalCta } from "@/components/v34/ui/final-cta";
-import { Figure } from "@/components/v34/ui/figure";
 import { Hero } from "@/components/v34/ui/hero";
 import { ScrollTable } from "@/components/v34/ui/scroll-table";
 import { Section } from "@/components/v34/ui/section";
@@ -27,24 +27,6 @@ const COMPARE = [
   ["Composition", "Check upstream grants for compatibility", "Check again when the rights of a source change"],
 ] as const;
 
-function Art() {
-  return (
-    <svg className={s.art} viewBox="0 0 480 300" role="img" aria-label="A list of collection entries, each with a source-terms mark.">
-      <rect className={s.artBox} x="16" y="24" width="448" height="40" rx="8" />
-      <text className={s.artMuted} x="34" y="49">Search collections</text>
-      {[0, 1, 2].map((i) => (
-        <g key={i}>
-          <rect className={s.artBox} x="16" y={80 + i * 64} width="448" height="52" rx="8" />
-          <rect className={s.artLine} x="32" y={94 + i * 64} width="140" height="10" rx="3" />
-          <rect className={s.artLine} x="32" y={112 + i * 64} width="220" height="8" rx="3" />
-          <rect className={s.artBox} x="352" y={96 + i * 64} width="96" height="22" rx="11" />
-          <text className={s.artMuted} x="378" y={112 + i * 64}>Terms</text>
-        </g>
-      ))}
-    </svg>
-  );
-}
-
 export function CatalogBody() {
   return (
     <>
@@ -54,7 +36,7 @@ export function CatalogBody() {
         title={record.heading}
         lead={record.description}
         actions={<ButtonLink href={WORLD} tone="onDark">Inspect a public reference World</ButtonLink>}
-        art={<Figure framed={false} caption="Entries in a catalog, each showing its source terms before it is added." art={<Art />} />}
+        art={<WorldThumb view="catalog" />}
       />
 
       <Section surface="paper" eyebrow="Each entry" title="What an entry shows" lead="A collection is described by its sources, its version and its terms.">

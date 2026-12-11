@@ -121,3 +121,14 @@ describe("typed counts", () => {
     expect(typedCounts("studio")).toEqual([]);
   });
 });
+
+describe("studio thumb", () => {
+  it("draws a thumb of the public corpus and carries no pill, no concept art and no hand-drawn figure", () => {
+    expect(text).toContain('<WorldThumb view="studio"');
+    expect(text).not.toMatch(/\bFigure\b|\bTag\b|kind="Illustration"|Concept image|<svg\b/);
+    const rendered = renderToStaticMarkup(createElement(StudioBody));
+    expect(rendered).toContain('data-world-thumb="studio"');
+    expect(rendered).toContain("data-provenance-line");
+    expect(rendered).not.toMatch(/Illustration|Concept image/);
+  });
+});
