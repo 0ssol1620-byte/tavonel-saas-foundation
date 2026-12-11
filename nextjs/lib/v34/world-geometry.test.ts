@@ -1,19 +1,26 @@
 import { createHash } from "node:crypto";
 import { gunzipSync } from "node:zlib";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { GET } from "@/app/v34/world-layers.svg/route";
 import { publicCorpusIdsSha256, readPublicCorpus } from "./public-corpus";
+import { WORLD_BUDGET } from "./world-budget";
 import {
+  applyFocus,
   buildMesh,
+  buildStories,
+  cameraMatrix,
   DEFAULT_CAMERA,
   depthLight,
   depthScale,
-  glyphUnit,
+  edgeFlows,
+  EDGE_FLOATS,
+  NODE_FLOATS,
+  projectPoint,
   stageUnit,
+  storyAt,
   describe as describeRecord,
   describeOverview,
   fnv1a,
-  glyphSize,
   idsDigest,
   idsDigestInput,
   incidentRelationCount,
@@ -157,7 +164,7 @@ describe("digest", () => {
   });
 });
 
-/* PR-1: size by relationship count, sources as page glyphs, claims in neutral amber (never the brand green). */
+/* Size by relationship count, sources as one small dot each (scale comes from density, not icons), claims in neutral amber (never the brand green). */
 describe("node size", () => {
   const layout = layoutWorld(corpus, "layers");
   const degree = new Map<string, number>();
@@ -178,12 +185,15 @@ describe("node size", () => {
     expect(Math.max(...sized.map((n) => n.r)) - Math.min(...sized.map((n) => n.r))).toBeGreaterThan(3);
   });
 
-  it("keeps every source one fixed size whatever its degree, drawn 7 by 9", () => {
+  it("keeps every source one small fixed size whatever its degree, and draws no page glyph", () => {
     const sources = layout.nodes.filter((n) => n.kind === "Source");
     expect(sources).toHaveLength(92);
-    expect(new Set(sources.map((n) => n.r))).toEqual(new Set([8]));
+    expect(new Set(sources.map((n) => n.r))).toEqual(new Set([WORLD_BUDGET.node.sourceRadiusPx]));
     expect(new Set(sources.map((n) => n.degree)).size).toBeGreaterThan(1);
-    expect(glyphSize(8)).toEqual({ w: 7, h: 9 });
+    // No glyph anywhere: no negative size in the mesh, and no rectangle in the static image.
+    const mesh = buildMesh(layout);
+    for (let i = 0; i < mesh.nodes.length / NODE_FLOATS; i++) expect(mesh.nodes[i * NODE_FLOATS + 7]).toBeGreaterThan(0);
+    expect(renderStaticSvg(corpus)).not.toContain("<rect x=");
   });
 
   it("draws the claims in neutral amber, in the legend, the mesh and the static image", () => {
@@ -191,20 +201,22 @@ describe("node size", () => {
     // The brand green is the verified state's colour; no record in the corpus carries one, so none may wear it.
     expect(Object.values(KIND_COLORS)).not.toContain("#c9f2a5");
     expect(layout.nodes.filter((n) => n.kind === "Claim")).toHaveLength(2);
-    const mesh = buildMesh(layout, null);
+    const mesh = buildMesh(layout);
     const i = layout.nodes.findIndex((n) => n.kind === "Claim");
-    expect([...mesh.nodes.slice(i * 8 + 3, i * 8 + 6)].map((v) => Math.round(v * 255))).toEqual([0xe9, 0xc4, 0x6a]);
+    expect([...mesh.nodes.slice(i * NODE_FLOATS + 3, i * NODE_FLOATS + 6)].map((v) => Math.round(v * 255))).toEqual([0xe9, 0xc4, 0x6a]);
     expect(renderStaticSvg(corpus)).toContain('stop-color="#e9c46a"');
+    // Three kinds start with C: each gradient has its own id, so a Claim is drawn amber and not in the Concept's teal.
+    const ids = [...renderStaticSvg(corpus).matchAll(/<radialGradient id="([^"]+)"/g)].map((m) => m[1]);
+    expect(new Set(ids).size).toBe(5);
+    expect(renderStaticSvg(corpus)).toMatch(/<g fill="url\(#gCl\)"[^>]*><circle [^>]*data-kind="Claim"/);
   });
 
-  it("scales a node with the stage it is drawn on, and keeps a page glyph legible", () => {
+  it("scales a node with the stage it is drawn on", () => {
     expect(stageUnit(760)).toBe(1);
     expect(stageUnit(600)).toBeCloseTo(600 / 760, 10);
     expect(stageUnit(354)).toBe(0.5);
     expect(stageUnit(100)).toBe(0.5);
     expect(stageUnit(4000)).toBe(1.2);
-    expect(glyphUnit(0.5)).toBe(0.8);
-    expect(glyphUnit(1.2)).toBe(1.2);
   });
 
   it("shrinks a record far from the camera and dims it, and the other way round", () => {
@@ -219,35 +231,190 @@ describe("node size", () => {
 
 describe("mesh", () => {
   const layout = layoutWorld(corpus, "layers");
+  const { perSource, backdrop } = WORLD_BUDGET.particles;
 
-  it("has one vertex per record, two per relationship, and planes in Layers mode only", () => {
-    const mesh = buildMesh(layout, null);
-    expect(mesh.nodes.length / 8).toBe(567);
-    expect(mesh.edges.length / 16).toBe(1513);
-    expect(mesh.planes.length / 8).toBe(5 * 24);
-    expect(buildMesh(layoutWorld(corpus, "world"), null).planes).toHaveLength(0);
+  it("is one vertex per record, then the source particles, then the backdrop; four vertices and six indices per relationship; planes in Layers mode only", () => {
+    const mesh = buildMesh(layout);
+    expect(mesh.records).toBe(567);
+    expect(mesh.particles).toBe(92 * perSource);
+    expect(mesh.backdrop).toBe(backdrop);
+    expect(mesh.nodes.length / NODE_FLOATS).toBe(567 + 92 * perSource + backdrop);
+    expect(mesh.nodeFocus.length).toBe(mesh.nodes.length / NODE_FLOATS);
+    expect(mesh.edges.length / EDGE_FLOATS).toBe(1513 * 4);
+    expect(mesh.edgeIndex.length).toBe(1513 * 6);
+    expect(Math.max(...mesh.edgeIndex)).toBe(1513 * 4 - 1);
+    expect(mesh.planes.length / NODE_FLOATS).toBe(5 * 24);
+    expect(buildMesh(layoutWorld(corpus, "world")).planes).toHaveLength(0);
     expect([...mesh.nodes, ...mesh.edges, ...mesh.planes].every(Number.isFinite)).toBe(true);
   });
 
-  it("dims everything outside the focus and its neighbours", () => {
+  it("is built once per layout and is the same on every build: particles come from hashed ids, never a random number", () => {
+    expect(buildMesh(layout)).toBe(buildMesh(layout));
+    const again = buildMesh(layoutWorld(corpus, "layers"));
+    expect([...again.nodes]).toEqual([...buildMesh(layout).nodes]);
+    expect([...again.edges]).toEqual([...buildMesh(layout).edges]);
+  });
+
+  it("keeps every vertex of a frame inside the budget the plan states", () => {
+    const mesh = buildMesh(layout);
+    const drawn = mesh.nodes.length / NODE_FLOATS + mesh.edges.length / EDGE_FLOATS + mesh.planes.length / NODE_FLOATS + 1;
+    expect(drawn).toBeLessThan(WORLD_BUDGET.vertexBudget);
+  });
+
+  it("scatters 7 particles round each source and a backdrop through the five planes", () => {
+    const mesh = buildMesh(layout);
+    const sources = layout.nodes.flatMap((n, i) => (n.kind === "Source" ? [i] : []));
+    sources.forEach((index, s) => {
+      const parent = layout.nodes[index]!;
+      for (let k = 0; k < perSource; k++) {
+        const at = (mesh.records + s * perSource + k) * NODE_FLOATS;
+        expect(mesh.parents[s * perSource + k]).toBe(index);
+        expect(Math.abs(mesh.nodes[at]! - parent.x)).toBeLessThanOrEqual(0.05 + 1e-6);
+        expect(Math.abs(mesh.nodes[at + 1]! - parent.y)).toBeLessThanOrEqual(0.13 + 1e-6);
+      }
+    });
+    const xs = new Set<number>();
+    for (let k = 0; k < backdrop; k++) {
+      const at = (mesh.records + mesh.particles + k) * NODE_FLOATS;
+      xs.add(Math.round((mesh.nodes[at]! + 3.24) / 1.62));
+      expect(Math.abs(mesh.nodes[at + 1]!)).toBeLessThanOrEqual(1.83);
+      expect(mesh.nodes[at + 6]).toBeLessThan(0.25);
+    }
+    expect([...xs].sort()).toEqual([0, 1, 2, 3, 4]);
+  });
+
+  it("makes a Claim and a Change breathe (a phase of its own) and nothing else", () => {
+    const mesh = buildMesh(layout);
+    layout.nodes.forEach((n, i) => {
+      const phase = mesh.nodes[i * NODE_FLOATS + 8]!;
+      if (n.kind === "Claim" || n.kind === "Change") expect(phase).toBeGreaterThanOrEqual(0);
+      else expect(phase).toBe(-1);
+    });
+  });
+
+  it("writes what the focus does into two bit arrays and leaves the vertex data alone", () => {
+    const mesh = buildMesh(layout);
+    const before = [...mesh.nodes];
     const focus = "star";
     const related = relatedIds(layout, focus);
     expect(related.has(focus)).toBe(true);
     expect(related.size).toBe(1 + new Set(corpus.edges.filter((e) => e.a === focus || e.b === focus).flatMap((e) => [e.a, e.b]).filter((id) => id !== focus)).size);
-    const mesh = buildMesh(layout, focus);
-    layout.nodes.forEach((n, i) => {
-      expect(mesh.nodes[i * 8 + 6]).toBeCloseTo(related.has(n.id) ? 1 : 0.15, 5);
+    applyFocus(mesh, layout, focus, null);
+    layout.nodes.forEach((n, i) => expect(mesh.nodeFocus[i]).toBe(related.has(n.id) ? 1 : 0));
+    // The backdrop is never lit; a source's particles follow it.
+    expect(mesh.nodeFocus.slice(mesh.records + mesh.particles).every((v) => v === 0)).toBe(true);
+    layout.edges.forEach((e, i) => expect(mesh.edgeFocus[i * 4]).toBe(e.a === focus || e.b === focus ? 1 : 0));
+    // The previous focus is bit 2, which is what the shader eases from.
+    applyFocus(mesh, layout, "release", focus);
+    const was = relatedIds(layout, focus);
+    const now = relatedIds(layout, "release");
+    layout.nodes.forEach((n, i) => expect(mesh.nodeFocus[i]).toBe((now.has(n.id) ? 1 : 0) + (was.has(n.id) ? 2 : 0)));
+    expect([...mesh.nodes]).toEqual(before);
+  });
+});
+
+describe("edges as quads, and the flowing 8 %", () => {
+  const layout = layoutWorld(corpus, "layers");
+  const flows = edgeFlows(layout);
+  const flowing = flows.flatMap((f, i) => (f ? [i] : []));
+
+  it("gives every relationship four vertices that agree on both ends, widened across the edge by the shader", () => {
+    const mesh = buildMesh(layout);
+    layout.edges.forEach((edge, i) => {
+      const v = (n: number) => [...mesh.edges.slice((i * 4 + n) * EDGE_FLOATS, (i * 4 + n + 1) * EDGE_FLOATS)];
+      expect([v(0)[10], v(1)[10], v(2)[10], v(3)[10]]).toEqual([-1, 1, -1, 1]);
+      expect([v(0)[11], v(1)[11], v(2)[11], v(3)[11]]).toEqual([0, 0, 1, 1]);
+      expect(v(0).slice(0, 3)).toEqual(v(1).slice(0, 3));
+      expect(v(0).slice(0, 3)).toEqual(v(2).slice(3, 6));
+      expect(v(2).slice(0, 3)).toEqual(v(0).slice(3, 6));
+      const ends = [layout.nodes[edge.ia]!, layout.nodes[edge.ib]!].map((n) => [n.x, n.y, n.z].map((c) => Math.fround(c)));
+      expect([v(0).slice(0, 3), v(2).slice(0, 3)]).toSatisfy((got: number[][]) => (got[0]!.join() === ends[0]!.join() && got[1]!.join() === ends[1]!.join()) || (got[0]!.join() === ends[1]!.join() && got[1]!.join() === ends[0]!.join()));
     });
-    const focused = layout.nodes.findIndex((n) => n.id === focus);
-    expect(mesh.nodes[focused * 8 + 7]).toBe(12);
   });
 
-  it("marks a source with a negative size so it draws as a page glyph, also when focused", () => {
-    const source = layout.nodes.findIndex((n) => n.kind === "Source");
-    expect(buildMesh(layout, null).nodes[source * 8 + 7]).toBe(-8);
-    expect(buildMesh(layout, layout.nodes[source]!.id).nodes[source * 8 + 7]).toBe(-12);
-    const concept = layout.nodes.findIndex((n) => n.kind === "Concept");
-    expect(buildMesh(layout, null).nodes[concept * 8 + 7]).toBeGreaterThan(0);
+  it("selects exactly 8 % of the relationships, the same ones on every call, with no random number", () => {
+    expect(flowing).toHaveLength(Math.round(WORLD_BUDGET.edge.flowFraction * 1513));
+    expect(edgeFlows(layoutWorld(corpus, "layers")).map((f) => f && [f.speed, f.phase, f.flip])).toEqual(flows.map((f) => f && [f.speed, f.phase, f.flip]));
+    const random = vi.spyOn(Math, "random");
+    edgeFlows(layoutWorld(corpus, "layers"));
+    expect(random).not.toHaveBeenCalled();
+    random.mockRestore();
+  });
+
+  it("gives a flowing edge a speed in the budget's range and a phase in [0, 1)", () => {
+    for (const i of flowing) {
+      const f = flows[i]!;
+      expect(f.speed).toBeGreaterThanOrEqual(WORLD_BUDGET.edge.flowSpeedMin);
+      expect(f.speed).toBeLessThanOrEqual(WORLD_BUDGET.edge.flowSpeedMax);
+      expect(f.phase).toBeGreaterThanOrEqual(0);
+      expect(f.phase).toBeLessThan(1);
+    }
+  });
+
+  it("only flows between two different layers, and starts the pulse on the lower one so it travels left to right", () => {
+    const mesh = buildMesh(layout);
+    for (const i of flowing) {
+      const edge = layout.edges[i]!;
+      const [la, lb] = [layout.nodes[edge.ia]!.layer, layout.nodes[edge.ib]!.layer];
+      expect(la).not.toBe(lb);
+      const start = [mesh.edges[(i * 4) * EDGE_FLOATS]!, mesh.edges[(i * 4) * EDGE_FLOATS + 1]!, mesh.edges[(i * 4) * EDGE_FLOATS + 2]!];
+      const low = layout.nodes[la < lb ? edge.ia : edge.ib]!;
+      expect(start).toEqual([low.x, low.y, low.z].map((c) => Math.fround(c)));
+    }
+  });
+
+  it("leans toward the right-most layers: the flow ends on Concepts, Claims and Changes more often than the edges do", () => {
+    const endsRight = (i: number) => Math.max(layout.nodes[layout.edges[i]!.ia]!.layer, layout.nodes[layout.edges[i]!.ib]!.layer) >= 3;
+    const share = (ids: number[]) => ids.filter(endsRight).length / ids.length;
+    expect(share(flowing)).toBeGreaterThan(share(layout.edges.map((_, i) => i)));
+  });
+
+  it("leaves a non-flowing edge with speed 0", () => {
+    const mesh = buildMesh(layout);
+    layout.edges.forEach((_, i) => expect(mesh.edges[i * 4 * EDGE_FLOATS + 13]).toBe(flows[i] ? Math.fround(flows[i]!.speed) : 0));
+  });
+});
+
+describe("the focus cycle's stories", () => {
+  const layout = layoutWorld(corpus, "layers");
+  const stories = buildStories(layout);
+
+  it("is derived from the corpus: the two Claims, then the Changes and the busiest Entities", () => {
+    expect(stories.claims).toEqual(layout.nodes.filter((n) => n.kind === "Claim").map((n) => n.id));
+    expect(stories.claims).toHaveLength(2);
+    expect(stories.others.slice(0, 3)).toEqual(layout.nodes.filter((n) => n.kind === "Change").map((n) => n.id));
+    const entities = stories.others.slice(3).map((id) => layout.nodes.find((n) => n.id === id)!);
+    expect(entities.every((n) => n.kind === "Entity")).toBe(true);
+    expect(entities.map((n) => n.degree)).toEqual([...entities.map((n) => n.degree)].sort((p, q) => q - p));
+    const best = Math.max(...layout.nodes.filter((n) => n.kind === "Entity").map((n) => n.degree));
+    expect(entities[0]!.degree).toBe(best);
+  });
+
+  it("never puts a Claim more than one step away, and keeps returning to both", () => {
+    const seq = Array.from({ length: 40 }, (_, n) => storyAt(stories, n));
+    expect(seq.every((id) => id !== null)).toBe(true);
+    seq.forEach((id, n) => {
+      if (n % 2 === 0) expect(stories.claims).toContain(id);
+      else expect(stories.claims).not.toContain(id);
+    });
+    expect(new Set(seq.filter((_, n) => n % 2 === 0))).toEqual(new Set(stories.claims));
+    // Every other story is visited too, and the Claim steps repeat.
+    expect(new Set(seq.filter((_, n) => n % 2 === 1))).toEqual(new Set(stories.others));
+    expect(storyAt({ claims: [], others: ["a"] }, 3)).toBe("a");
+    expect(storyAt({ claims: [], others: [] }, 0)).toBeNull();
+  });
+});
+
+describe("a narrow stage", () => {
+  it("is exactly the old projection at the default 900 x 620 and wider, and widens the view so five layers fit on a phone", () => {
+    // m[0] times the aspect is the horizontal focal scale: unchanged from 900 x 620 up, larger (a wider view) below.
+    const scale = (aspect: number) => cameraMatrix(DEFAULT_CAMERA, aspect)[0]! * aspect;
+    expect(scale(900 / 620)).toBeCloseTo(scale(3), 6);
+    expect(scale(4 / 5)).toBeLessThan(scale(900 / 620));
+    const edgeLayer = (aspect: number) => projectPoint(cameraMatrix(DEFAULT_CAMERA, aspect), 3.24, 0, 0, 100, 100)!;
+    // The outermost layer's centre stays on screen at a portrait 4:5 as it does at 900 x 620.
+    expect(Math.abs(edgeLayer(4 / 5)[0] - 50)).toBeLessThan(50);
+    expect(Math.abs(edgeLayer(900 / 620)[0] - 50)).toBeLessThan(50);
   });
 });
 
@@ -276,23 +443,25 @@ describe("accessible text", () => {
 describe("static SVG", () => {
   it("renders every record and relationship, with title and description", () => {
     const svg = renderStaticSvg(corpus, { idsSha: "x" });
-    // 475 glows and 92 source page glyphs, 567 drawn records either way.
-    expect(svg.match(/<circle /g)).toHaveLength(475);
-    expect(svg.match(/<rect [^>]*data-kind="Source"/g)).toHaveLength(92);
-    expect(svg.match(/<(?:circle|rect) [^>]*data-id=/g)).toHaveLength(567);
+    // 567 dots: a source is a small faint dot like the other layers, not a page.
+    expect(svg.match(/<circle /g)).toHaveLength(567);
+    expect(svg.match(/<circle [^>]*data-kind="Source"/g)).toHaveLength(92);
+    expect(svg).not.toContain("<rect x=");
+    expect(svg.match(/<circle [^>]*data-id=/g)).toHaveLength(567);
     expect(svg.match(/<line /g)).toHaveLength(1513);
     expect(svg).toContain("<title");
     expect(svg).toContain("<desc");
     expect(svg).toContain('viewBox="0 0 900 620"');
-    expect(svg).toContain(KIND_COLORS.Source);
-    for (const kind of ["Entity", "Concept", "Claim", "Change"] as const) expect(svg).toContain(`id="g${kind[0]}"`);
+    // The source gradient ends at the layer colour (its core is warmed toward white, like every other kind's).
+    expect(svg).toMatch(/<radialGradient id="gSo">.*stop-color="#[0-9a-f]{6}" stop-opacity="0"/);
+    for (const kind of WORLD_KINDS) expect(svg).toContain(`id="g${kind.slice(0, 2)}"`);
   });
 
   it("is served by the route handler with the corpus's own ids and relationships and the same digest", async () => {
     const response = GET(new Request("http://localhost/v34/world-layers.svg"));
     expect(response.headers.get("content-type")).toBe("image/svg+xml");
     const svg = await response.text();
-    const ids = [...svg.matchAll(/<(?:circle|rect) [^>]*data-id="([^"]*)"/g)].map((m) => m[1]!);
+    const ids = [...svg.matchAll(/<circle [^>]*data-id="([^"]*)"/g)].map((m) => m[1]!);
     expect(ids).toHaveLength(567);
     expect(new Set(ids)).toEqual(new Set(corpus.nodes.map((n) => n.id)));
     const lines = [...svg.matchAll(/<line [^>]*data-a="([^"]*)" data-b="([^"]*)"/g)].map((m) => [m[1]!, m[2]!] as const);

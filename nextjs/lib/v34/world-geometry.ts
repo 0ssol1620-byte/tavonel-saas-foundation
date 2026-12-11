@@ -7,9 +7,11 @@
   matrix and the 15 px picking radius. Nothing here is inferred. A position is a function of a
   record's id and kind, and the only lines are the corpus's own edges.
 
-  No imports, and erasable TypeScript only (no enums, namespaces or parameter properties), so a
-  Node type-stripping run can load this file directly.
+  The only import is the budget (pure numbers), and the TypeScript is erasable (no enums, namespaces or
+  parameter properties), so a Node type-stripping run can load these two files directly.
 */
+
+import { WORLD_BUDGET } from "./world-budget";
 
 export type WorldKind = "Source" | "Entity" | "Concept" | "Claim" | "Change";
 export type WorldMode = "layers" | "world";
@@ -48,18 +50,10 @@ const KIND_RGB: Readonly<Record<WorldKind, readonly [number, number, number]>> =
   Change: [0.97, 0.63, 0.3],
 };
 
-/** A source is a page glyph at a fixed nominal size of 8, drawn 7 wide by 9 tall (see {@link glyphSize}). */
-const SOURCE_SIZE = 8;
-const FOCUS_SIZE = 12;
 
 /** Every other record is a glow with a CSS-pixel radius from 2.0 (a leaf) to 7.5 (the busiest record), by relationship count. */
 export function nodeRadius(degree: number, maxDegree: number): number {
   return 2 + 5.5 * Math.sqrt(maxDegree > 0 ? degree / maxDegree : 0);
-}
-
-/** The page glyph at a nominal size: 8 is 7 x 9 px, and 12 (focused) is 10.5 x 13.5 px. */
-export function glyphSize(size: number): { w: number; h: number } {
-  return { w: size * 0.875, h: size * 1.125 };
 }
 
 /** The halo's radius is this many times the node's radius. */
@@ -70,9 +64,6 @@ const UNIT_WIDTH = 760;
 
 /** Nodes scale with the stage so a phone-sized stage is not packed solid: 1 at 760 px wide, half at 380 px, a fifth more at 912 px and up. */
 export const stageUnit = (width: number): number => Math.min(1.2, Math.max(0.5, width / UNIT_WIDTH));
-
-/** A page glyph shrinks less than a glow, so it stays readable as a page: never under 0.8 of its size. */
-export const glyphUnit = (unit: number): number => Math.max(0.8, unit);
 
 /** A glow's alpha at `t` (0 at the centre, 1 at the halo's edge): 1 in the middle, a smoothstep falloff, squared so the halo stays faint and a dense layer does not fuse. */
 export function glowAlpha(t: number): number {
@@ -119,7 +110,7 @@ export type LayoutNode = {
   x: number;
   y: number;
   z: number;
-  /** Base size before focus: a CSS-pixel radius (a page glyph's nominal size for a source). */
+  /** Base size: a CSS-pixel radius (a source is one small fixed dot, the centre of its particle constellation). */
   r: number;
   /** The relationships this record is an endpoint of. */
   degree: number;
@@ -202,7 +193,7 @@ export function layoutWorld(corpus: WorldCorpus, mode: WorldMode = "layers"): Wo
       z = Math.sin(b) * Math.sin(a) * r;
     }
     const degree = degrees.get(node.id) ?? 0;
-    const r = kind === "Source" ? SOURCE_SIZE : nodeRadius(degree, maxSized);
+    const r = kind === "Source" ? WORLD_BUDGET.node.sourceRadiusPx : nodeRadius(degree, maxSized);
     return { id: node.id, kind, layer: layer + 1, x: x + jitter * 0.04, y: y + jitter * 0.07, z: z + jitter * 0.07, r, degree };
   });
   if (index.size !== corpus.nodes.length) throw new Error("world layout: duplicate record id");
@@ -250,9 +241,16 @@ const rotY = (a: number) => new Float32Array([Math.cos(a), 0, -Math.sin(a), 0, 0
 const rotX = (a: number) => new Float32Array([1, 0, 0, 0, 0, Math.cos(a), Math.sin(a), 0, 0, -Math.sin(a), Math.cos(a), 0, 0, 0, 0, 1]);
 const translation = (x: number, y: number, z: number) => new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1]);
 
+/**
+  A stage narrower than the default one widens the field of view so the five layers still fit across it. It is measured
+  at the default distance so that zooming keeps working, and at 900 x 620 (or anything wider) it is exactly FOV.
+*/
+const FIT_HALF_WIDTH = 3.9;
+const fovFor = (aspect: number): number => 2 * Math.atan(Math.max(Math.tan(FOV / 2), FIT_HALF_WIDTH / (DEFAULT_CAMERA.distance * aspect)));
+
 /** Column-major MVP: perspective x translate(0,0,-distance) x rotX(pitch) x rotY(yaw). The WebGL shader consumes this matrix as is. */
 export function cameraMatrix(camera: Camera, aspect: number): Float32Array {
-  return mul(perspective(FOV, aspect, NEAR, FAR), mul(translation(0, 0, -camera.distance), mul(rotX(camera.pitch), rotY(camera.yaw))));
+  return mul(perspective(fovFor(aspect), aspect, NEAR, FAR), mul(translation(0, 0, -camera.distance), mul(rotX(camera.pitch), rotY(camera.yaw))));
 }
 
 /** Screen position (CSS px), normalised depth and view depth `w`, or null when the point is behind the camera. */
@@ -346,22 +344,40 @@ export function layerPlaneCorners(layer: number): [number, number, number][] {
   ];
 }
 
-/** 8 floats per vertex: x y z r g b a size (stride 32 bytes). Lines have size 1. A page glyph's size is negative. */
-export const VERTEX_FLOATS = 8;
+/*
+  Vertex layouts. A record, a source sub-particle, a backdrop point and a plane vertex are all one POINTS/LINES vertex:
+    node  x y z r g b a size phase   (9 floats; `phase` >= 0 makes the point breathe, -1 does not)
+  A relationship is a screen-space quad of four of these (the vertex shader widens it to ~1.5 CSS px, so it survives DPR 3):
+    edge  x y z  ox oy oz  r g b a  side t phase speed   (14 floats; o* is the far end, side -1|+1, t 0..1 along the edge)
+  What the focus does to a vertex lives in a separate one-float-per-vertex array (`nodeFocus`, `edgeFocus`), so a focus
+  change uploads 35 kB instead of 470 kB. It holds two bits: 1 = lit under the current focus, 2 = lit under the previous
+  one, which is what lets the shader ease between the two over the focus ease.
+*/
+export const NODE_FLOATS = 9;
+export const EDGE_FLOATS = 14;
 
 export type WorldMesh = {
-  /** One vertex per record. */
+  /** Records (in layout order), then source sub-particles, then the backdrop field. */
   nodes: Float32Array;
-  /** Two vertices per relationship. */
+  nodeFocus: Float32Array;
+  /** Four vertices per relationship. */
   edges: Float32Array;
-  /** Two vertices per plane segment (Layers mode only). */
+  edgeFocus: Float32Array;
+  /** Six indices per relationship: two triangles. */
+  edgeIndex: Uint16Array;
+  /** Two vertices per plane segment (Layers mode only), in the node layout. */
   planes: Float32Array;
+  /** How many vertices of `nodes` are records, source sub-particles and backdrop points, in that order. */
+  records: number;
+  particles: number;
+  backdrop: number;
+  /** The parent record's index for each source sub-particle. */
+  parents: Uint16Array;
 };
 
 const EDGE_TEAL = [0.35, 0.77, 0.84, 0.095] as const;
 const EDGE_RUST = [0.77, 0.42, 0.31, 0.08] as const;
-const EDGE_MUTED = [0.21, 0.44, 0.43, 0.035] as const;
-const EDGE_FOCUS = [0.98, 0.66, 0.36, 0.94] as const;
+export const EDGE_FOCUS = [0.98, 0.66, 0.36, 0.94] as const;
 const PLANE_RIM = [0.56, 0.78, 0.74, 0.22] as const;
 const PLANE_GRID = [0.4, 0.64, 0.61, 0.07] as const;
 
@@ -377,27 +393,123 @@ export function relatedIds(layout: WorldLayout, focus: string | null): Set<strin
   return related;
 }
 
-export function buildMesh(layout: WorldLayout, focus: string | null): WorldMesh {
-  const related = relatedIds(layout, focus);
-  const nodes = new Float32Array(layout.nodes.length * VERTEX_FLOATS);
-  layout.nodes.forEach((node, i) => {
-    const [r, g, b] = KIND_RGB[node.kind];
-    const o = i * VERTEX_FLOATS;
-    const size = node.id === focus ? FOCUS_SIZE : node.r;
-    nodes.set([node.x, node.y, node.z, r, g, b, !focus || related.has(node.id) ? 1 : 0.15, node.kind === "Source" ? -size : size], o);
-  });
+/* ---- L2: which relationships carry a travelling pulse ---- */
 
-  const edges = new Float32Array(layout.edges.length * 2 * VERTEX_FLOATS);
+export type EdgeFlow = { speed: number; phase: number; /** True when the edge's second endpoint is the lower layer, so the pulse starts there. */ flip: boolean };
+
+const flowCache = new WeakMap<WorldLayout, (EdgeFlow | null)[]>();
+
+/**
+  The flowing 8 % of relationships, chosen without a random number: every relationship between two different layers is
+  scored by a hash of its index, lowered by how far right it ends (an edge that ends on a Concept, Claim or Change wins
+  over one that ends on an Entity), and the lowest scores are taken. Direction is the layers' own order, low to high, so a
+  visible pulse always travels left to right and ends on the right-most layer it touches. The data stays undirected.
+*/
+export function edgeFlows(layout: WorldLayout): (EdgeFlow | null)[] {
+  const cached = flowCache.get(layout);
+  if (cached) return cached;
+  const { flowFraction, flowSpeedMin, flowSpeedMax } = WORLD_BUDGET.edge;
+  const ranked: { i: number; score: number; flip: boolean }[] = [];
   layout.edges.forEach((edge, i) => {
-    const A = layout.nodes[edge.ia]!;
-    const B = layout.nodes[edge.ib]!;
-    const incident = focus !== null && (edge.a === focus || edge.b === focus);
-    const c = incident ? EDGE_FOCUS : focus ? EDGE_MUTED : edgeIsTeal(edge.relation) ? EDGE_TEAL : EDGE_RUST;
-    edges.set([A.x, A.y, A.z, c[0], c[1], c[2], c[3], 1, B.x, B.y, B.z, c[0], c[1], c[2], c[3], 1], i * 2 * VERTEX_FLOATS);
+    const la = layout.nodes[edge.ia]!.layer;
+    const lb = layout.nodes[edge.ib]!.layer;
+    if (la !== lb) ranked.push({ i, score: fnv1a("flow" + i) - 0.12 * (Math.max(la, lb) - 2), flip: lb < la });
+  });
+  ranked.sort((p, q) => p.score - q.score || p.i - q.i);
+  const out: (EdgeFlow | null)[] = layout.edges.map(() => null);
+  for (const { i, flip } of ranked.slice(0, Math.round(flowFraction * layout.edges.length))) {
+    out[i] = { speed: flowSpeedMin + (flowSpeedMax - flowSpeedMin) * fnv1a("speed" + i), phase: fnv1a("phase" + i), flip };
+  }
+  flowCache.set(layout, out);
+  return out;
+}
+
+/* ---- L3: the stories the focus cycle visits ---- */
+
+export type Stories = { claims: readonly string[]; others: readonly string[] };
+
+const STORY_ENTITIES = 6;
+
+/** Derived from the loaded corpus, never a list of ids: the Claims, then the Changes and the busiest Entities. */
+export function buildStories(layout: WorldLayout): Stories {
+  const of = (kind: WorldKind) => layout.nodes.filter((n) => n.kind === kind);
+  const entities = of("Entity").sort((p, q) => q.degree - p.degree || (p.id < q.id ? -1 : 1)).slice(0, STORY_ENTITIES);
+  return { claims: of("Claim").map((n) => n.id), others: [...of("Change"), ...entities].map((n) => n.id) };
+}
+
+/** Step n of the cycle: even steps are Claims in turn, odd steps the other stories in turn, so a Claim is never more than one step away. */
+export function storyAt(stories: Stories, n: number): string | null {
+  const { claims, others } = stories;
+  if (claims.length === 0) return others.length ? others[n % others.length]! : null;
+  if (others.length === 0) return claims[n % claims.length]!;
+  return n % 2 === 0 ? claims[(n / 2) % claims.length]! : others[((n - 1) / 2) % others.length]!;
+}
+
+/* ---- the mesh ---- */
+
+const meshCache = new WeakMap<WorldLayout, WorldMesh>();
+
+/**
+  Everything the renderers draw, built once per layout. Nothing in it depends on the focus (see `applyFocus`).
+  Particles are placed by hashing record ids, never by a random number, so a frozen frame is the same on every load.
+*/
+export function buildMesh(layout: WorldLayout): WorldMesh {
+  const cached = meshCache.get(layout);
+  if (cached) return cached;
+  const { perSource, backdrop } = WORLD_BUDGET.particles;
+  const sources = layout.nodes.flatMap((node, i) => (node.kind === "Source" ? [i] : []));
+  const records = layout.nodes.length;
+  const particles = sources.length * perSource;
+  const nodes = new Float32Array((records + particles + backdrop) * NODE_FLOATS);
+  const parents = new Uint16Array(particles);
+  const put = (at: number, x: number, y: number, z: number, kind: WorldKind, alpha: number, size: number, phase: number) =>
+    nodes.set([x, y, z, ...KIND_RGB[kind], alpha, size, phase], at * NODE_FLOATS);
+
+  layout.nodes.forEach((node, i) => {
+    // Claims and Changes breathe (shader-side, ~4 s, a phase of their own); the rest hold still.
+    put(i, node.x, node.y, node.z, node.kind, node.kind === "Source" ? 0.85 : 1, node.r, node.layer >= 4 ? fnv1a(node.id + "breath") : -1);
+  });
+  sources.forEach((index, s) => {
+    const node = layout.nodes[index]!;
+    for (let k = 0; k < perSource; k++) {
+      const h = (axis: string) => fnv1a(node.id + axis + k);
+      parents[s * perSource + k] = index;
+      put(records + s * perSource + k, node.x + (h("x") - 0.5) * 0.1, node.y + (h("y") - 0.5) * 0.26, node.z + (h("z") - 0.5) * 0.26, "Source", 0.3 + h("a") * 0.4, 0.8 + h("s") * 0.7, -1);
+    }
+  });
+  // The backdrop: the pages behind the records. Seeded from the corpus's own ids, spread through the same five planes.
+  for (let k = 0; k < backdrop; k++) {
+    const base = layout.nodes[k % records]!.id;
+    const h = (axis: string) => fnv1a(base + axis + k);
+    const layer = Math.min(4, Math.floor(h("l") * 5));
+    let [x, y, z] = [(layer - 2) * LAYER_X_SPACING + (h("x") - 0.5) * 0.12, (h("y") - 0.5) * 2 * PLANE_HALF_Y, (h("z") - 0.5) * 2 * PLANE_HALF_Z];
+    if (layout.mode === "world") {
+      const a = h("a") * Math.PI * 2;
+      const b = Math.acos(2 * h("b") - 1);
+      const r = 1.15 + h("r") * 2.15;
+      [x, y, z] = [Math.sin(b) * Math.cos(a) * r, Math.cos(b) * r, Math.sin(b) * Math.sin(a) * r];
+    }
+    put(records + particles + k, x, y, z, WORLD_KINDS[layer]!, 0.1 + h("v") * 0.12, 0.7 + h("s") * 0.5, -1);
+  }
+
+  const flows = edgeFlows(layout);
+  const edges = new Float32Array(layout.edges.length * 4 * EDGE_FLOATS);
+  const edgeIndex = new Uint16Array(layout.edges.length * 6);
+  layout.edges.forEach((edge, i) => {
+    const flow = flows[i];
+    const [P, Q] = flow?.flip ? [layout.nodes[edge.ib]!, layout.nodes[edge.ia]!] : [layout.nodes[edge.ia]!, layout.nodes[edge.ib]!];
+    const c = edgeIsTeal(edge.relation) ? EDGE_TEAL : EDGE_RUST;
+    const vertex = (v: number, from: LayoutNode, to: LayoutNode, side: number, t: number) =>
+      edges.set([from.x, from.y, from.z, to.x, to.y, to.z, c[0], c[1], c[2], c[3], side, t, flow?.phase ?? 0, flow?.speed ?? 0], (i * 4 + v) * EDGE_FLOATS);
+    vertex(0, P, Q, -1, 0);
+    vertex(1, P, Q, 1, 0);
+    vertex(2, Q, P, -1, 1);
+    vertex(3, Q, P, 1, 1);
+    edgeIndex.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 2, i * 4 + 1, i * 4 + 3], i * 6);
   });
 
   const planeVertices: number[] = [];
-  const push = (p: readonly number[], c: readonly number[]) => planeVertices.push(p[0]!, p[1]!, p[2]!, c[0]!, c[1]!, c[2]!, c[3]!, 1);
+  const push = (p: readonly number[], c: readonly number[]) => planeVertices.push(p[0]!, p[1]!, p[2]!, c[0]!, c[1]!, c[2]!, c[3]!, 1, -1);
   if (layout.mode === "layers") {
     for (let l = 0; l < WORLD_KINDS.length; l++) {
       const x = (l - 2) * LAYER_X_SPACING;
@@ -416,7 +528,36 @@ export function buildMesh(layout: WorldLayout, focus: string | null): WorldMesh 
       }
     }
   }
-  return { nodes, edges, planes: new Float32Array(planeVertices) };
+  const mesh: WorldMesh = {
+    nodes,
+    nodeFocus: new Float32Array(nodes.length / NODE_FLOATS),
+    edges,
+    edgeFocus: new Float32Array(layout.edges.length * 4),
+    edgeIndex,
+    planes: new Float32Array(planeVertices),
+    records,
+    particles,
+    backdrop,
+    parents,
+  };
+  meshCache.set(layout, mesh);
+  return mesh;
+}
+
+/**
+  Writes what the focus does into the mesh's two focus arrays: bit 1 = lit under `focus`, bit 2 = lit under `previous`.
+  A record is lit when it is the focus or shares a relationship with it, a relationship when it touches the focus; the
+  backdrop is never lit. With no focus nothing is dimmed (the shader is told, by uniform, whether a focus is set).
+*/
+export function applyFocus(mesh: WorldMesh, layout: WorldLayout, focus: string | null, previous: string | null): void {
+  const now = relatedIds(layout, focus);
+  const was = relatedIds(layout, previous);
+  const bits = (id: string) => (now.has(id) ? 1 : 0) + (was.has(id) ? 2 : 0);
+  layout.nodes.forEach((node, i) => (mesh.nodeFocus[i] = bits(node.id)));
+  mesh.parents.forEach((parent, k) => (mesh.nodeFocus[mesh.records + k] = mesh.nodeFocus[parent]!));
+  mesh.nodeFocus.fill(0, mesh.records + mesh.particles);
+  const touches = (edge: LayoutEdge, id: string | null) => id !== null && (edge.a === id || edge.b === id);
+  layout.edges.forEach((edge, i) => mesh.edgeFocus.fill((touches(edge, focus) ? 1 : 0) + (touches(edge, previous) ? 2 : 0), i * 4, i * 4 + 4));
 }
 
 /* ---- accessible text ---- */
@@ -493,7 +634,6 @@ export async function idsDigest(layout: Pick<WorldLayout, "nodes" | "edges">): P
 
 const escapeXml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[c]!);
 const f1 = (n: number) => (Math.round(n * 10) / 10).toString();
-const round2 = (n: number) => (Math.round(n * 100) / 100).toString();
 const hex = (c: readonly number[]) => "#" + c.slice(0, 3).map((v) => Math.round(v * 255).toString(16).padStart(2, "0")).join("");
 
 /** The accessible name shared by the static SVG and its `<img>` alt. */
@@ -514,20 +654,7 @@ function glowGradient(kind: WorldKind): string {
     const white = 0.35 * (1 - smoothstep(0, 0.22, t));
     return `<stop offset="${t}" stop-color="${hex(c.map((v) => v + (0.97 - v) * white))}" stop-opacity="${f1(glowAlpha(t))}"/>`;
   });
-  return `<radialGradient id="g${kind[0]}">${stops.join("")}</radialGradient>`;
-}
-
-/** The page glyph's corner fold and text lines at (x, y), as three path fragments: the cut corner, the folded flap, the lines. */
-export function glyphDetail(x: number, y: number, w: number, h: number): { cut: string; flap: string; lines: string } {
-  const f = h * 0.256;
-  const left = x - w / 2;
-  const top = y - h / 2;
-  const right = x + w / 2;
-  return {
-    cut: `M${f1(right - f)},${f1(top)}h${f1(f)}v${f1(f)}z`,
-    flap: `M${f1(right - f)},${f1(top)}v${f1(f)}h${f1(f)}z`,
-    lines: [0.42, 0.6, 0.78].map((t) => `M${f1(left + 1.2)},${f1(top + t * h)}H${f1(right - 1.2)}`).join(""),
-  };
+  return `<radialGradient id="g${kind.slice(0, 2)}">${stops.join("")}</radialGradient>`;
 }
 
 /** The pre-hydration image and last fallback: Layers mode at the default camera, every record and relationship. */
@@ -543,46 +670,27 @@ export function renderStaticSvg(corpus: WorldCorpus, options: { idsSha?: string 
   }
   // Glows add, so their order does not matter; sorted for a stable file.
   const glows = new Map<WorldKind, string[]>();
-  const pages: string[] = [];
-  const cuts: string[] = [];
-  const flaps: string[] = [];
-  const lines: string[] = [];
   for (const n of [...view.nodes].sort((p, q) => q.depth - p.depth || byCodeUnit(p.id, q.id))) {
     const unit = STATIC_VIEW.width / UNIT_WIDTH; // the image is 900 units wide where the live stage is 760 px
     const s = depthScale(n.w);
     const light = depthLight(n.w);
     const tone = light < 0.995 ? ` opacity="${Math.round(light * 100) / 100}"` : "";
-    if (n.kind === "Source") {
-      // The rectangle is centred on the record's rounded centre, which is where its relationships' lines end.
-      const g = glyphSize(n.r);
-      const [cx, cy, w, h] = [n.x, n.y, g.w * s * glyphUnit(unit), g.h * s * glyphUnit(unit)].map((v) => Number(f1(v)));
-      const d = glyphDetail(cx!, cy!, w!, h!);
-      pages.push(`<rect x="${round2(cx! - w! / 2)}" y="${round2(cy! - h! / 2)}" width="${w}" height="${h}" rx="${f1(1.2 * s * glyphUnit(unit))}"${tone} data-id="${escapeXml(n.id)}" data-kind="Source"/>`);
-      cuts.push(d.cut);
-      flaps.push(d.flap);
-      lines.push(d.lines);
-    } else {
-      const list = glows.get(n.kind) ?? [];
-      list.push(`<circle cx="${f1(n.x)}" cy="${f1(n.y)}" r="${f1(n.r * GLOW_SPREAD * s * unit)}"${tone} data-id="${escapeXml(n.id)}" data-kind="${n.kind}"/>`);
-      glows.set(n.kind, list);
-    }
+    // A source is a small faint dot like the other layers, at the coordinates the live view uses.
+    const list = glows.get(n.kind) ?? [];
+    list.push(`<circle cx="${f1(n.x)}" cy="${f1(n.y)}" r="${f1(n.r * GLOW_SPREAD * s * unit)}"${tone} data-id="${escapeXml(n.id)}" data-kind="${n.kind}"/>`);
+    glows.set(n.kind, list);
   }
-  const glowKinds = WORLD_KINDS.filter((k) => k !== "Source");
   const planes = view.planes.map((p) => `<polygon points="${p.points.map((q) => `${f1(q[0])},${f1(q[1])}`).join(" ")}" data-layer="${p.layer}"/>`);
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${view.width} ${view.height}" width="${view.width}" height="${view.height}" role="img" aria-labelledby="t d" data-node-count="${view.nodes.length}" data-edge-count="${view.edges.length}"${options.idsSha ? ` data-ids-sha="${options.idsSha}"` : ""}>`,
     `<title id="t">Public reference corpus, rendered as five knowledge layers</title>`,
     `<desc id="d">${escapeXml(desc)}</desc>`,
-    `<defs>${glowKinds.map(glowGradient).join("")}</defs>`,
+    `<defs>${WORLD_KINDS.map(glowGradient).join("")}</defs>`,
     `<rect width="${view.width}" height="${view.height}" fill="${WORLD_GROUND}"/>`,
     `<g fill="#163b34" fill-opacity=".12" stroke="#477268" stroke-width=".8">${planes.join("")}</g>`,
     `<g stroke="${hex(EDGE_TEAL)}" stroke-opacity="${EDGE_TEAL[3]}" stroke-width=".65">${teal.join("")}</g>`,
     `<g stroke="${hex(EDGE_RUST)}" stroke-opacity="${EDGE_RUST[3]}" stroke-width=".65">${rust.join("")}</g>`,
-    ...glowKinds.map((k) => `<g fill="url(#g${k[0]})" style="mix-blend-mode:plus-lighter">${(glows.get(k) ?? []).join("")}</g>`),
-    `<g fill="${KIND_COLORS.Source}">${pages.join("")}</g>`,
-    `<path fill="${WORLD_GROUND}" d="${cuts.join("")}"/>`,
-    `<path fill="${KIND_COLORS.Source}" fill-opacity=".5" d="${flaps.join("")}"/>`,
-    `<path fill="none" stroke="${WORLD_GROUND}" stroke-opacity=".6" stroke-width=".7" d="${lines.join("")}"/>`,
+    ...WORLD_KINDS.map((k) => `<g fill="url(#g${k.slice(0, 2)})" style="mix-blend-mode:plus-lighter">${(glows.get(k) ?? []).join("")}</g>`),
     `</svg>`,
   ].join("\n");
 }

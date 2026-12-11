@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import {
+  buildStories,
   CAMERA_LIMITS,
+  cameraMatrix,
   clampCamera,
   DEFAULT_CAMERA,
   describeOverview,
@@ -12,9 +14,12 @@ import {
   layoutWorld,
   pick,
   projectLayout,
+  projectPoint,
   recordSource,
+  storyAt,
 } from "@/lib/v34/world-geometry";
-import type { Camera, CorpusNode, WorldCorpus, WorldKind, WorldLayout, WorldMode } from "@/lib/v34/world-geometry";
+import type { Camera, CorpusNode, Stories, WorldCorpus, WorldKind, WorldLayout, WorldMode } from "@/lib/v34/world-geometry";
+import { WORLD_BUDGET } from "@/lib/v34/world-budget";
 import { freezeSeedLabel, frozenCamera, parseWorldForce } from "@/lib/v34/world-freeze";
 import type { WorldForceState } from "@/lib/v34/world-freeze";
 import type { WorldRenderer } from "./renderer-types";
@@ -32,20 +37,29 @@ import styles from "./world.module.css";
   on the static image until "Explore the layers" is pressed, and that button is also the way to retry
   after a failed load.
 
-  The hero hides the toolbar, the finder and the readout (they are /world's) and keeps one small
-  pause/play button on the stage, so it does not pick records on a click and its status says what it
-  shows instead of inviting a selection it cannot display.
+  The hero hides the toolbar and the finder (they are /world's) and keeps one small pause/play button
+  on the stage. It picks records now: a hover, a tap or the arrow keys put one in the info line with the
+  focus ring, and a Claim opens the page it was read from (the panel the server rendered).
 
-  Frames are timed: when the p95 of the last 30 draws is over 12 ms the pixel-ratio cap steps 2 -> 1.5
+  Three motion layers, all driven by elapsed time and all off together under prefers-reduced-motion, the
+  pause control, ?v34-world=freeze, a hidden tab, an off-screen stage, or a lost frame budget:
+    L1  camera drift   yaw 0.0025 rad per 25 ms (5.73 deg/s), pitch a hair either side of where it began
+    L2  edge flow      a bright head travelling along 8 % of the relationships (shader-side, `time` uniform)
+    L3  focus cycle    every 6 s the next story, interleaved so a Claim is never more than a step away
+  A pointer interaction holds the cycle for 12 s; a drag stops the ambient motion for good, as it always did.
+
+  Frames are timed: when the p95 of the last 30 draws is over 4 ms the pixel-ratio cap steps 2 -> 1.5
   -> 1, and if it is still over, the ambient motion stops. The recent average is data-frame-ms.
 
   Test hooks for the QA harness (documented in the lane receipt):
     data-mode          webgl | canvas2d | static   what is drawing now
-    data-node-count    records the active mode drew
+    data-node-count    records the active mode drew (particles are not records)
     data-edge-count    relationships the active mode drew
     data-ids-sha       SHA-256 of the sorted ids and a|relation|b lines (absent when crypto.subtle is)
     data-forced        the force switches in effect: no-webgl, no-2d, freeze, seed=<n>
     data-ambient       on | off   whether the loop is running ambient motion right now
+    data-focus-id      the record in focus (cycle, hover, tap, key or selection); absent when none
+    data-evidence-id   the Claim record whose source page is open; absent when none
     data-freeze-seed   the seed a frozen frame was drawn from (absent unless frozen)
     data-frame-ms      average draw time of the last 30 frames, in ms
     data-save-data     present when save-data or a 2G-class connection keeps the hero static
@@ -57,6 +71,13 @@ import styles from "./world.module.css";
 type Gfx = "webgl" | "canvas2d" | "static";
 type Load = "idle" | "loading" | "ready" | "error";
 
+/** One Claim's page, from the server: the ProofSurface to draw, and the plain text the island puts in its caption. */
+export type WorldClaimPanel = {
+  recordId: string;
+  panel: ReactNode;
+  meta: { label: string; pageLabel: string; bboxLabel: string; excerpt: string; href: string };
+};
+
 export type WorldIslandProps = {
   variant: "hero" | "full";
   corpusPath: string;
@@ -65,6 +86,7 @@ export type WorldIslandProps = {
   expected: { records: number; relations: number; idsSha: string };
   overview: string;
   legend: { kind: WorldKind; layer: number; color: string; count: number }[];
+  claims: WorldClaimPanel[];
   /** The static SVG `<img>`. It stays on the page until a live mode is drawing. */
   children: ReactNode;
 };
@@ -93,7 +115,10 @@ const DPR_LADDER = [1.5, 1] as const;
 const FRAME_WINDOW = 30;
 
 const FRAME_MS = { webgl: 25, canvas2d: 45 } as const;
-const AMBIENT = { yawPerFrame: 0.0018, frameMs: 25 } as const;
+/** How long a pointer, tap or key holds the focus cycle. */
+const HOLD_MS = 12_000;
+/** The most the focus may turn the camera in one step of the cycle: a nudge toward the record, never a spin. */
+const NUDGE_MAX = 0.12;
 
 function isWorldCorpus(value: unknown): value is WorldCorpus {
   const v = value as Partial<WorldCorpus> | null;
@@ -118,18 +143,21 @@ function readForced(): WorldForceState {
   return parseWorldForce(raw);
 }
 
-export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, overview, legend, children }: WorldIslandProps) {
+export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, overview, legend, claims, children }: WorldIslandProps) {
   const id = useId();
   const rootRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const cameraRef = useRef<Camera>({ ...DEFAULT_CAMERA });
   const layoutRef = useRef<WorldLayout | null>(null);
+  const storiesRef = useRef<Stories | null>(null);
   const rendererRef = useRef<WorldRenderer | null>(null);
   const motionRef = useRef(false);
   const visibleRef = useRef(false);
   const dirtyRef = useRef(false);
-  const loop = useRef({ frame: 0, last: 0, t0: 0, anchor: null as Camera | null });
+  const loop = useRef({ frame: 0, last: 0, clock: 0, anchor: null as { pitch: number; t0: number } | null, step: 0, next: 0, nudge: 0 });
   const meter = useRef({ samples: [] as number[], skip: 0, cap: 2 });
+  /** Who owns the focus: a pointer, tap or key (`user`), else the cycle. `hold` is the time (performance.now) the cycle waits for; `shown`, `easeFrom` and `at` time the ease between two foci. */
+  const who = useRef({ user: null as string | null, cycle: null as string | null, hold: 0, over: false, hovered: false, easeFrom: null as string | null, shown: null as string | null, at: -1e9, instant: false });
 
   const [hydrated, setHydrated] = useState(false);
   const [wantLoad, setWantLoad] = useState(false);
@@ -142,10 +170,11 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
   const [renderer, setRenderer] = useState<WorldRenderer | null>(null);
   const [lost, setLost] = useState(false);
   const [mode, setMode] = useState<WorldMode>("layers");
-  const [focusId, setFocusId] = useState<string | null>(null);
+  const [focus, setFocus] = useState<{ id: string | null; user: boolean }>({ id: null, user: false });
   const [query, setQuery] = useState("");
   const [motion, setMotion] = useState(false);
   const [rendered, setRendered] = useState<{ nodes: number; edges: number; sha: string | null } | null>(null);
+  const focusId = focus.id;
 
   const layout = useMemo(() => (corpus ? layoutWorld(corpus, mode) : null), [corpus, mode]);
   const byId = useMemo(() => new Map((corpus?.nodes ?? []).map((n) => [n.id, n])), [corpus]);
@@ -158,9 +187,25 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
     return q ? records.filter((n) => [n.label, n.domain, n.kind, n.note].join(" ").toLowerCase().includes(q)) : records;
   }, [records, query]);
 
+  /* The focus the scene shows is the visitor's if there is one, else the cycle's. */
+  const sync = useCallback(() => {
+    const w = who.current;
+    const next = { id: w.user ?? w.cycle, user: w.user !== null };
+    setFocus((was) => (was.id === next.id && was.user === next.user ? was : next));
+  }, []);
+  /** A pointer, tap, key or selection took the focus (null gives it back): the cycle waits HOLD_MS. */
+  const choose = useCallback(
+    (next: string | null) => {
+      who.current.user = next;
+      who.current.hold = performance.now() + HOLD_MS;
+      sync();
+    },
+    [sync],
+  );
+
   /* The render loop runs only while something is moving. A drag, a mode switch or a resize marks the
      scene dirty and takes one frame; ambient motion keeps the loop going while the instrument is
-     on screen, the tab is visible and the camera is not paused. */
+     on screen, the tab is visible and the camera is not paused; a focus ease keeps it going for 900 ms. */
   const kick = useCallback(() => {
     const s = loop.current;
     if (s.frame) return;
@@ -168,37 +213,59 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
       s.frame = 0;
       const r = rendererRef.current;
       if (!r) return;
+      const { drift, focus: fx } = WORLD_BUDGET;
+      const w = who.current;
       let again = false;
       if (motionRef.current && visibleRef.current && !document.hidden) {
         again = true;
         if (t - s.last >= FRAME_MS[r.kind]) {
-          const dt = Math.min(t - (s.last || t - AMBIENT.frameMs), 100);
+          // Elapsed time, not a fixed step: 60 Hz, 120 Hz and a janky frame drift the same distance per second.
+          const dt = Math.min(t - (s.last || t - drift.frameMs), 100);
           s.last = t;
+          s.clock += dt;
           const c = cameraRef.current;
-          if (variant === "hero") {
-            // The target's hero sway, anchored where the camera was so that resuming never jumps.
-            if (!s.anchor) {
-              s.anchor = { ...c };
-              s.t0 = t;
+          // The pitch swings around where the camera was when motion began, so a drag is never snapped back from.
+          s.anchor ??= { pitch: c.pitch, t0: s.clock };
+          let yaw = c.yaw + drift.yawRadiansPerFrame * (dt / drift.frameMs);
+          const lay = layoutRef.current;
+          const at = lay && !w.user && w.cycle ? lay.nodes.find((n) => n.id === w.cycle) : null;
+          const rect = stageRef.current?.getBoundingClientRect();
+          if (at && rect && s.nudge < NUDGE_MAX) {
+            // Ease the camera a little toward the record in focus: its screen offset from the middle, turned into a bounded yaw.
+            const p = projectPoint(cameraMatrix(c, rect.width / rect.height), at.x, at.y, at.z, 1, 1);
+            if (p) {
+              const d = Math.max(-0.01, Math.min(0.01, (p[0] - 0.5) * dt * 0.0006));
+              yaw += d;
+              s.nudge += Math.abs(d);
             }
-            const phase = (t - s.t0) * 0.00014;
-            cameraRef.current = clampCamera({
-              yaw: s.anchor.yaw + Math.sin(phase) * 0.28,
-              pitch: s.anchor.pitch + Math.sin(phase * 0.7) * 0.075,
-              distance: s.anchor.distance + Math.sin(phase * 0.9) * 0.55,
-            });
-          } else {
-            cameraRef.current = { ...c, yaw: c.yaw + AMBIENT.yawPerFrame * (dt / AMBIENT.frameMs) };
           }
+          // sin(t / 17 s), as the plan writes it: a slow swing of a few thousandths of a radian, not a 17-second period.
+          cameraRef.current = clampCamera({ yaw, pitch: s.anchor.pitch + drift.pitchAmplitude * Math.sin((s.clock - s.anchor.t0) / drift.pitchPeriodMs), distance: c.distance });
           dirtyRef.current = true;
+          if (t >= w.hold) {
+            // A tap or key lets go after HOLD_MS; a hover keeps its record while the pointer stays on it.
+            if (w.user && !w.over) choose(null);
+            else if (!w.user && s.clock >= s.next && storiesRef.current) {
+              w.cycle = storyAt(storiesRef.current, s.step++);
+              s.next = s.clock + fx.cycleMs;
+              s.nudge = 0;
+              sync();
+            }
+          }
         }
       } else {
         s.anchor = null;
+        s.last = 0;
+      }
+      const ease = w.instant ? 1 : Math.min(1, (t - w.at) / fx.easeMs);
+      if (ease < 1) {
+        again = true;
+        dirtyRef.current = true;
       }
       if (dirtyRef.current) {
         dirtyRef.current = false;
         const started = performance.now();
-        r.draw(cameraRef.current);
+        r.draw(cameraRef.current, s.clock / 1000, ease);
         const m = meter.current;
         // ponytail: CPU time of draw(); a GPU-bound stall shows as a late frame, not here. Add a timer query if that matters.
         if (m.skip > 0) m.skip--;
@@ -223,14 +290,14 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
       if (again) s.frame = requestAnimationFrame(step);
     };
     s.frame = requestAnimationFrame(step);
-  }, [variant]);
+  }, [choose, sync]);
 
   const invalidate = useCallback(() => {
     dirtyRef.current = true;
     kick();
   }, [kick]);
 
-  /* A camera the user set. Drops the ambient anchor so the sway resumes from here instead of snapping back. */
+  /* A camera the user set. Drops the ambient anchor so the drift resumes from here instead of snapping back. */
   const setCamera = useCallback(
     (next: Camera) => {
       cameraRef.current = clampCamera(next);
@@ -272,10 +339,12 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
     // No ambient motion under reduced motion, or when a frozen frame was asked for; the frame meter stops it on a slow device.
     const startMotion = !reduce.matches && !f.freeze;
     motionRef.current = startMotion;
+    who.current.instant = !startMotion;
     setMotion(startMotion);
     const onReduce = () => {
       if (reduce.matches) {
         motionRef.current = false;
+        who.current.instant = true;
         setMotion(false);
       }
     };
@@ -370,10 +439,15 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
     canvas.setAttribute("role", "img");
     canvas.setAttribute(
       "aria-label",
-      variant === "hero" ? "Interactive projection of the public reference corpus." : "Interactive projection of the public reference corpus. Use the record finder below to inspect a record.",
+      variant === "hero"
+        ? "Interactive projection of the public reference corpus. Arrow keys step through records."
+        : "Interactive projection of the public reference corpus. Arrow keys step through records, or use the record finder below.",
     );
-    canvas.tabIndex = -1;
+    canvas.tabIndex = 0;
     stage.append(canvas);
+    // A portrait stage looks down on the layers a little more, so the graph fills its height as well as its width.
+    const box = stage.getBoundingClientRect();
+    if (!forced.freeze && box.width < box.height * 1.2 && cameraRef.current.pitch === DEFAULT_CAMERA.pitch) cameraRef.current = { ...cameraRef.current, pitch: 0.5 };
 
     let cancelled = false;
     let made: WorldRenderer | null = null;
@@ -388,6 +462,10 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
       setCamera({ ...c, yaw: c.yaw + dx * 0.008, pitch: c.pitch + dy * 0.008 });
     };
     const zoom = (ratio: number) => setCamera({ ...cameraRef.current, distance: cameraRef.current.distance * ratio });
+    const pickAt = (e: PointerEvent): string | null => {
+      const rect = canvas.getBoundingClientRect();
+      return layoutRef.current ? pick(projectLayout(layoutRef.current, cameraRef.current, rect.width, rect.height), e.clientX - rect.left, e.clientY - rect.top) : null;
+    };
     const onDown = (e: PointerEvent) => {
       try {
         canvas.setPointerCapture(e.pointerId);
@@ -401,11 +479,23 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
         travel = 0;
       }
       stopMotion();
+      who.current.hold = performance.now() + HOLD_MS;
       canvas.focus({ preventScroll: true });
     };
     const onMove = (e: PointerEvent) => {
       const prev = pointers.get(e.pointerId);
-      if (!prev) return;
+      if (!prev) {
+        // No button down: a hover. It names the nearest record, and leaving the canvas gives the cycle its focus back.
+        if (e.pointerType === "mouse" || e.pointerType === "pen") {
+          who.current.over = true;
+          const hit = pickAt(e);
+          if (hit !== who.current.user) {
+            who.current.hovered = hit !== null;
+            choose(hit);
+          }
+        }
+        return;
+      }
       const cur = { x: e.clientX, y: e.clientY };
       if (e.pointerType === "touch") {
         // One finger belongs to the page (vertical scroll); two fingers orbit and pinch.
@@ -425,12 +515,20 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
       travel = Math.max(travel, Math.hypot(cur.x - startX, cur.y - startY));
     };
     const onUp = (e: PointerEvent) => {
-      if (variant === "full" && pointers.size === 1 && pointers.has(e.pointerId) && travel < 5 && layoutRef.current) {
-        const rect = canvas.getBoundingClientRect();
-        const hit = pick(projectLayout(layoutRef.current, cameraRef.current, rect.width, rect.height), e.clientX - rect.left, e.clientY - rect.top);
-        if (hit) setFocusId(hit);
+      // A tap (under 5 px of travel) picks; a drag never does.
+      if (pointers.size === 1 && pointers.has(e.pointerId) && travel < 5) {
+        who.current.hovered = false;
+        choose(pickAt(e));
       }
       pointers.delete(e.pointerId);
+    };
+    const onLeave = () => {
+      who.current.over = false;
+      // Off the canvas the cycle's own record comes back at once; a tap or a key keeps its record for HOLD_MS.
+      if (who.current.hovered) {
+        who.current.hovered = false;
+        choose(null);
+      }
     };
     const onCancel = (e: PointerEvent) => void pointers.delete(e.pointerId);
     // The wheel zooms only with ctrl/pinch or once the canvas has focus; otherwise it scrolls the page.
@@ -440,11 +538,24 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
       zoom(Math.exp(e.deltaY * 0.0015));
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") canvas.blur();
+      if (e.key === "Escape") {
+        choose(null);
+        canvas.blur();
+        return;
+      }
+      const stories = storiesRef.current;
+      const step = ["ArrowRight", "ArrowDown"].includes(e.key) ? 1 : ["ArrowLeft", "ArrowUp"].includes(e.key) ? -1 : 0;
+      if (!step || !stories) return;
+      // The arrow keys walk the same stories the cycle does: the Claims, then the Changes and the busiest Entities.
+      const all = [...stories.claims, ...stories.others];
+      const at = all.indexOf(who.current.user ?? who.current.cycle ?? "");
+      e.preventDefault();
+      choose(all[(at + step + all.length) % all.length] ?? null);
     };
     canvas.addEventListener("pointerdown", onDown);
     canvas.addEventListener("pointermove", onMove);
     canvas.addEventListener("pointerup", onUp);
+    canvas.addEventListener("pointerleave", onLeave);
     canvas.addEventListener("pointercancel", onCancel);
     canvas.addEventListener("wheel", onWheel, { passive: false });
     canvas.addEventListener("keydown", onKey);
@@ -480,6 +591,7 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
       canvas.removeEventListener("pointerdown", onDown);
       canvas.removeEventListener("pointermove", onMove);
       canvas.removeEventListener("pointerup", onUp);
+      canvas.removeEventListener("pointerleave", onLeave);
       canvas.removeEventListener("pointercancel", onCancel);
       canvas.removeEventListener("wheel", onWheel);
       canvas.removeEventListener("keydown", onKey);
@@ -489,20 +601,29 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
       setRendered(null);
       canvas.remove();
     };
-  }, [load, gfx, forced.no2d, invalidate, setCamera, stopMotion, variant]);
+  }, [load, gfx, forced.no2d, forced.freeze, invalidate, setCamera, stopMotion, choose, variant]);
 
   useLayoutEffect(() => {
     layoutRef.current = layout;
+    storiesRef.current = layout ? buildStories(layout) : null;
   }, [layout]);
 
-  /* Scene: drawn synchronously on change so the static image is never swapped for a blank canvas. */
+  /* Scene: drawn synchronously on change so the static image is never swapped for a blank canvas. A change of
+     focus keeps the old one for the shader to ease away from (900 ms; none under reduced motion or a freeze). */
   useLayoutEffect(() => {
     if (!renderer || !layout) return;
+    const w = who.current;
+    if (w.shown !== focusId) {
+      w.easeFrom = w.shown;
+      w.shown = focusId;
+      w.at = performance.now();
+    }
     renderer.setDprCap(meter.current.cap);
-    renderer.setScene(layout, focusId);
-    renderer.draw(cameraRef.current);
+    renderer.setScene(layout, focusId, w.easeFrom);
+    renderer.draw(cameraRef.current, loop.current.clock / 1000, w.instant ? 1 : 0);
     meter.current.skip = 5;
-  }, [renderer, layout, focusId]);
+    kick();
+  }, [renderer, layout, focusId, kick]);
 
   /* What the active mode actually drew, and the digest of it, for the QA data attributes. */
   useEffect(() => {
@@ -524,6 +645,10 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
   const requestOnTouch = () => {
     if (!saveData) requestLoad();
   };
+  // Anything the visitor does inside the instrument (the finder, the select, the buttons) holds the cycle too.
+  const hold = () => {
+    who.current.hold = performance.now() + HOLD_MS;
+  };
 
   const active: Gfx = renderer ? renderer.kind : "static";
   const text = variant === "hero" ? HERO_STATUS : STATUS;
@@ -544,9 +669,12 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
   const parts = focusNode && corpus ? describeParts(focusNode, corpus) : null;
   const source = focusNode && corpus ? recordSource(corpus, focusNode) : null;
   const live = renderer !== null;
+  // The page of a Claim opens while that Claim is the focus. The cycle never runs under reduced motion, so there it only ever follows a hover, a tap or a key.
+  const claim = live ? claims.find((c) => c.recordId === focusId) : undefined;
 
   const reset = () => {
-    setFocusId(null);
+    who.current.cycle = null;
+    choose(null);
     setQuery("");
     setCamera(forced.freeze ? frozenCamera(forced.seed ?? 0) : { ...DEFAULT_CAMERA });
   };
@@ -570,9 +698,17 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
       data-ids-sha={rendered ? (rendered.sha ?? undefined) : expected.idsSha}
       data-animating={motion && live ? "true" : undefined}
       data-ambient={live && motion ? "on" : "off"}
+      data-focus-id={focusId ?? undefined}
+      data-evidence-id={claim?.recordId}
       data-freeze-seed={freezeSeedLabel(forced)}
-      onPointerDownCapture={requestOnTouch}
-      onFocusCapture={requestOnTouch}
+      onPointerDownCapture={() => {
+        requestOnTouch();
+        hold();
+      }}
+      onFocusCapture={() => {
+        requestOnTouch();
+        hold();
+      }}
     >
       <div ref={stageRef} className={styles.stageCrop}>
         <div className={styles.fallback} data-v34-layer="">{children}</div>
@@ -596,6 +732,25 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
             onClick={() => setMotion((m) => !m)}
           />
         ) : null}
+      </div>
+
+      {/* The page a Claim was read from. The space is reserved (a fixed slot below the stage on a phone, an overlay on a wide one), so it appearing moves nothing. */}
+      <div className={styles.claimSlot} data-claim-slot="" data-open={claim ? "true" : "false"}>
+        {claim ? claim.panel : <p className={styles.claimIdle} aria-hidden="true">A Claim opens the page it was read from, here.</p>}
+        <div className={styles.claimText} aria-live="polite" aria-atomic="true">
+          {claim ? (
+            <>
+              <p className={styles.claimHead}>
+                <strong>{claim.meta.label}</strong> · {claim.meta.pageLabel}
+                <span className={styles.visuallyHidden}> · {claim.meta.bboxLabel}</span>
+              </p>
+              <p className={styles.claimExcerpt}>{claim.meta.excerpt}</p>
+              <a className={styles.source} href={claim.meta.href}>
+                Inspect source →
+              </a>
+            </>
+          ) : null}
+        </div>
       </div>
 
       {variant === "full" ? (
@@ -626,16 +781,18 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
         </div>
       ) : null}
 
-      {/* Every status this variant can say sits invisibly in the same cell, so the box is as tall as the longest of them and a change of state never moves what follows. */}
+      {/* /world: every status this variant can say sits invisibly in the same cell, so the box is as tall as the longest of them and a change of state never moves what follows. The hero's are short and its box has a fixed height. */}
       <div className={styles.statusBox}>
         <p className={styles.status} role="status" data-world-status="">
           {status}
         </p>
-        {Object.values(text).map((t) => (
-          <span key={t} className={`${styles.status} ${styles.statusSizer}`} aria-hidden="true">
-            {t}
-          </span>
-        ))}
+        {variant === "full"
+          ? Object.values(text).map((t) => (
+              <span key={t} className={`${styles.status} ${styles.statusSizer}`} aria-hidden="true">
+                {t}
+              </span>
+            ))
+          : null}
       </div>
 
       <div className={styles.finder}>
@@ -657,7 +814,7 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
         </p>
         <label className={styles.field} htmlFor={`${id}-select`}>
           <span>Record</span>
-          <select id={`${id}-select`} className={styles.input} value={focusId ?? ""} onChange={(e) => setFocusId(e.target.value || null)} data-world-select="">
+          <select id={`${id}-select`} className={styles.input} value={focusId ?? ""} onChange={(e) => choose(e.target.value || null)} data-world-select="">
             <option value="">Choose a record</option>
             {focusNode && !shown.some((n) => n.id === focusNode.id) ? (
               <option value={focusNode.id}>
@@ -673,7 +830,8 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
         </label>
       </div>
 
-      <div className={styles.info} aria-live="polite" aria-atomic="true" data-world-info="">
+      {/* The cycle moves this line every 6 s, so it is announced only when a person chose the record. */}
+      <div className={styles.info} aria-live={focus.user ? "polite" : "off"} aria-atomic="true" data-world-info="">
         {parts ? (
           <p className={styles.infoLine}>
             <strong>{parts.title}</strong> {parts.body}
@@ -692,7 +850,7 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
         {legend.map((item) => (
           <li key={item.kind} className={styles.legendItem}>
             <svg className={styles.swatch} viewBox="0 0 10 10" aria-hidden="true" focusable="false">
-              {item.kind === "Source" ? <rect x="1.4" width="7.2" height="10" rx="1.4" fill={item.color} /> : <circle cx="5" cy="5" r="5" fill={item.color} />}
+              <circle cx="5" cy="5" r="5" fill={item.color} />
             </svg>
             <span className={styles.layerNumber}>{String(item.layer).padStart(2, "0")}</span> {item.kind} <span className={styles.legendCount}>{item.count.toLocaleString("en-US")}</span>
           </li>

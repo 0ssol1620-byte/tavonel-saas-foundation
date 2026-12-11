@@ -8,7 +8,7 @@
     link       #8ae0bc   on #0b1713                       about 11:1
     pressed    #0b1713   on #c9f2a5                       about 14:1
     focus ring #8ae0bc, 2px, offset 2px
-  Type is 12px or larger. Nothing here animates: the one motion is the camera, in the canvas.
+  Type is 12px or larger. Nothing here animates in CSS: the motion is the canvas's (camera, edge flow, focus cycle).
   The home hero's stage is frameless (no border, padding or rounding) and its pause/play button is the one control.
 */
 
@@ -34,6 +34,7 @@
 }
 
 .root {
+  position: relative;
   display: grid;
   gap: 12px;
   min-width: 0;
@@ -277,6 +278,83 @@
 }
 
 /* The live status and, hidden in the same grid cell, every other status the variant can show. */
+/* A claim's source page: the page it was read from, opened beside (a wide stage) or below (a phone) the canvas. */
+.claimSlot {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  min-width: 0;
+  min-height: 21rem;
+  color: #f2f7f0;
+  background-color: #07100e;
+}
+
+.claimIdle {
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  margin: 0;
+  padding: 16px;
+  border: 1px dashed #2b4a40;
+  border-radius: 6px;
+  color: #b8cbbd;
+  background-color: #07100e;
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.root[data-ready="false"] .claimIdle {
+  visibility: hidden;
+}
+
+.claimCrop {
+  display: block;
+  width: 100%;
+  height: auto;
+  background-color: #fff;
+}
+
+.claimText {
+  display: grid;
+  gap: 6px;
+  color: #f2f7f0;
+  background-color: #07100e;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.claimHead,
+.claimExcerpt {
+  margin: 0;
+}
+
+.claimExcerpt {
+  color: #b8cbbd;
+  overflow-wrap: anywhere;
+}
+
+/* A wide stage has no room beside it to give away without changing its size, so the page sits over its dense left edge, and takes no room when closed. */
+@media (min-width: 900px) {
+  .claimSlot {
+    position: absolute;
+    z-index: 2;
+    inset-block-start: 12px;
+    inset-inline-start: 12px;
+    width: min(46%, 380px);
+    min-height: 0;
+    padding: 10px;
+    border: 1px solid #2b4a40;
+    border-radius: 6px;
+    background-color: rgb(7 16 14 / 0.92);
+  }
+
+  .claimSlot[data-open="false"] {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
 .statusBox {
   display: grid;
   color: #b8cbbd;
@@ -466,7 +544,7 @@
   first screen; display: none takes them out of the tab order with them. Frameless: the home route lets the
   stage run to the viewport's right edge (home.module.css).
 */
-.root[data-variant="hero"] :is(.finder, .info, .legend),
+.root[data-variant="hero"] :is(.finder, .legend),
 .instrument[data-variant="hero"] .domains {
   display: none;
 }
@@ -489,6 +567,26 @@
   background-color: transparent;
 }
 
+/* The hero's info line names the record in focus: two lines are reserved so a name never moves what follows, and a long one is cut. */
+.root[data-variant="hero"] .info {
+  min-height: 3.5em;
+  padding: 8px 0;
+  border: 0;
+  background-color: transparent;
+  font-size: 13px;
+}
+
+.root[data-variant="hero"] .infoLine {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.root[data-variant="hero"] .statusBox {
+  min-height: 2.8em;
+}
+
 .root[data-variant="hero"] .stageCrop {
   border: 0;
   border-radius: 0;
@@ -501,6 +599,13 @@
   mask-image: var(--stage-fade-x), linear-gradient(to bottom, transparent, #000 10%, #000 90%, transparent);
   mask-composite: intersect;
   -webkit-mask-composite: source-in;
+}
+
+/* A phone is not a 16:9 thumbnail: a fixed taller ratio (no script measures anything) gives the graph the first screen. */
+@media (max-width: 899px) {
+  .root[data-variant="hero"] .stageCrop {
+    aspect-ratio: 4 / 5;
+  }
 }
 
 @media (min-width: 1200px) {
