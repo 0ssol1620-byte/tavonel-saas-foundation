@@ -788,6 +788,7 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
           : null}
       </div>
 
+      {variant === "full" ? (
       <div className={styles.finder}>
         <label className={styles.field} htmlFor={`${id}-search`}>
           <span>Find a record</span>
@@ -822,6 +823,7 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
           </select>
         </label>
       </div>
+      ) : null}
 
       {/* The cycle moves this line every 6 s, so it is announced only when a person chose the record. */}
       <div className={styles.info} aria-live={focus.user ? "polite" : "off"} aria-atomic="true" data-world-info="">
@@ -839,6 +841,7 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
         ) : null}
       </div>
 
+      {variant === "full" ? (
       <ul className={styles.legend} aria-label="Record kinds, one layer each">
         {legend.map((item) => (
           <li key={item.kind} className={styles.legendItem}>
@@ -849,6 +852,7 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
           </li>
         ))}
       </ul>
+      ) : null}
     </div>
   );
 }

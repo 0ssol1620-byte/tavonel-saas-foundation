@@ -338,12 +338,12 @@
   overflow-wrap: anywhere;
 }
 
-/* A wide stage has no room beside it to give away without changing its size, so the page sits over its dense left edge, and takes no room when closed. */
+/* A wide stage has no room beside it to give away without changing its size, so the page sits over the stage's top-left corner (the graph is centred and leaves it mostly empty; it never reaches below the stage), and takes no room when closed. */
 @media (min-width: 900px) {
   .claimSlot {
     position: absolute;
     z-index: 2;
-    inset-block-end: 12px;
+    inset-block-start: 12px;
     inset-inline-start: 12px;
     width: min(38%, 300px);
     min-height: 0;
