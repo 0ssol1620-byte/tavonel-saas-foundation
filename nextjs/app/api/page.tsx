@@ -52,7 +52,7 @@ import styles from "@/components/docs/api-reference.module.css";
 
 export const metadata: Metadata = {
   title: "API reference — TAVONEL",
-  description: "Every operation in the TAVONEL API, generated from the published OpenAPI contract: parameters, request and response schemas, examples, and the error codes each one returns.",
+  description: "Every operation in the TAVONEL API, generated from the published OpenAPI contract: parameters, request and response schemas, examples and its error codes.",
   alternates: { canonical: "/api" },
   openGraph: { url: "/api" },
 };

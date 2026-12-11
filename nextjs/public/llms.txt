@@ -82,7 +82,7 @@ Indexing: public product, documentation, research and trust pages are indexable.
 - [Ask](https://tavonel.com/docs/ask): Grounded answers, their citations, which retrieval runtime answered, and when the system abstains.
 - [Connections](https://tavonel.com/docs/connections): Connected sources, their cursors, and what a revoke does immediately.
 - [Exports](https://tavonel.com/docs/exports): The signed package: what is in it, and what the signature covers.
-- [MCP](https://tavonel.com/docs/mcp): The tools an agent gets over MCP, the three connectors they come in, and the two the server deliberately does not offer: a tool that writes and a tool that activates.
+- [MCP](https://tavonel.com/docs/mcp): The tools agents get over MCP, the three connectors they come in, and the two the server deliberately does not offer: a tool that writes and one that activates.
 - [CLI](https://tavonel.com/docs/cli): The published files, how to pin them, and how to verify an export with nothing but a download.
 - [Integration recipes](https://tavonel.com/docs/integration-recipes): Three paths pinned to a specific tool, each with a smoke script that runs them.
 - [Billing and limits](https://tavonel.com/docs/billing-and-limits): What is counted, how a page is quoted, and the ceilings that apply.

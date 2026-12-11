@@ -1230,7 +1230,7 @@ console.log("compile job:", accepted.jobId);` },
     slug: "mcp",
     title: "MCP",
     group: "External AI",
-    summary: "The tools an agent gets over MCP, the three connectors they come in, and the two the server deliberately does not offer: a tool that writes and a tool that activates.",
+    summary: "The tools agents get over MCP, the three connectors they come in, and the two the server deliberately does not offer: a tool that writes and one that activates.",
     blocks: [
       { kind: "heading", text: "The server, and how to pin it" },
       { kind: "prose", text: "A read-only MCP server is published on the Developers page as tavonel-mcp.mjs, pinned by sha256 in the channel manifest. It speaks JSON-RPC over stdio with no dependency and no build step, so it can be read before it is pointed at anything. Set TAVONEL_API_KEY and register it; TAVONEL_BASE_URL defaults to https://tavonel.com. Run `node tavonel-mcp.mjs --doctor` first: it checks the key, the channel pin and one real read, so a failure names which of the three is wrong instead of surfacing as a silent agent." },
