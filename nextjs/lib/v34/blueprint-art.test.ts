@@ -9,7 +9,7 @@ import { PHOTO_HEIGHT, PHOTO_WIDTH, PHOTOS, PhotoSection, type PhotoName } from 
 
 /*
   The five concept photographs of the V34 blueprint (WO-UI-E): the files are the ones public/art/MANIFEST.json
-  names, each route body places its own between the hero and the body, and each carries a real alt text, an
+  names, /research alone still places its own between the hero and the body (the other four routes carry no photo band, PR-9), and each carries a real alt text, an
   intrinsic size (no layout shift) and a caption that says what it is.
 */
 
@@ -43,26 +43,18 @@ describe("public/art", () => {
   });
 });
 
-/*
-  PR-5: /research opens on the evidence band (a real source page in a ProofSurface) and drops its concept
-  photograph. The file, its manifest row and the PhotoSection component stay for the routes that still place one.
-*/
-const MIGRATED_OFF_PHOTOS: readonly PhotoName[] = ["research"];
+const routeSource = (name: string) => readFileSync(join(root, "components/v34/routes", name, `${name}.tsx`), "utf8");
+
+/** PR-9 with PR-5 (#340): the generated photo band is off all five marketing routes; /research opens on the evidence band. */
+const photoFree = names;
 
 describe("the route bodies", () => {
-  for (const name of MIGRATED_OFF_PHOTOS) {
-    it(`/${name} no longer places a concept photograph`, () => {
-      const source = readFileSync(join(root, "components/v34/routes", name, `${name}.tsx`), "utf8");
+  for (const name of photoFree) {
+    it(`/${name} renders no photo band and imports no photo component`, () => {
+      const source = routeSource(name);
       expect(source).not.toContain("PhotoSection");
-    });
-  }
-
-  for (const name of names.filter((n) => !MIGRATED_OFF_PHOTOS.includes(n))) {
-    it(`/${name} places its photograph after the hero and before the body`, () => {
-      const source = readFileSync(join(root, "components/v34/routes", name, `${name}.tsx`), "utf8");
-      expect(source).toContain(`<PhotoSection name="${name}" />`);
-      expect(source.indexOf("<Hero")).toBeLessThan(source.indexOf(`<PhotoSection name="${name}"`));
-      expect(source.indexOf(`<PhotoSection name="${name}"`)).toBeLessThan(source.indexOf("<Section"));
+      expect(source).not.toContain("photo-section");
+      expect(source).not.toContain("/art/");
     });
   }
 
