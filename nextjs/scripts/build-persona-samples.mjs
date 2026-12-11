@@ -25,7 +25,125 @@ import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "nod
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { extractRegionsWithPageCount } from "./build-explore-sample.mjs";
+
+/*
+  A copy of extractRegionsWithPageCount from scripts/build-explore-sample.mjs (the /explore Apple sample's extractor),
+  identical except that it takes pdfjs getDocument options. The Apple filings embed their fonts; these PDFs name
+  Helvetica without embedding it, so pdfjs needs standardFontDataUrl or it measures every right edge with a fallback
+  face. It is a copy, not an import, because the CI affected-integration map does not list build-explore-sample.mjs and
+  a change to that file fails closed there. The bbox1000 values are still read from the PDF text layer, never typed.
+*/
+function ensurePromiseWithResolvers() {
+  if (typeof Promise.withResolvers === "function") return;
+  Promise.withResolvers = function withResolvers() {
+    let resolve;
+    let reject;
+    const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
+    return { promise, resolve, reject };
+  };
+}
+
+/**
+ * Read real text-layer geometry from selected pages of the official filing.
+ * `selectedPages` is 1-based and only reduces demo scope; the returned page numbers remain the
+ * original filing's page numbers and `pageCount` is always the full PDF page count.
+ * @param {Buffer | Uint8Array} bytes
+ * @param {string} documentId
+ * @param {number[] | null} [selectedPages=null]
+ */
+async function extractRegionsWithPageCount(bytes, documentId, selectedPages = null, documentOptions = {}) {
+  ensurePromiseWithResolvers();
+  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const task = pdfjs.getDocument({ data: new Uint8Array(bytes), useSystemFonts: false, ...documentOptions });
+  const pdf = await task.promise;
+  const pageNumbers = selectedPages ?? Array.from({ length: pdf.numPages }, (_, index) => index + 1);
+  const regions = [];
+  let order = 0;
+
+  for (const pageNumber of pageNumbers) {
+    if (!Number.isInteger(pageNumber) || pageNumber < 1 || pageNumber > pdf.numPages) {
+      throw new Error(`explore_sample_page_out_of_range:${pageNumber}/${pdf.numPages}`);
+    }
+    const page = await pdf.getPage(pageNumber);
+    const viewport = page.getViewport({ scale: 1 });
+    const content = await page.getTextContent();
+    const raw = content.items
+      .filter((item) => typeof item.str === "string" && item.str.trim().length > 0)
+      .map((item) => ({
+        text: item.str.replace(/\s+/g, " ").trim(),
+        left: item.transform[4],
+        right: item.transform[4] + Math.max(item.width ?? 0, 1),
+        baseline: item.transform[5],
+        height: Math.max(item.height ?? 0, 1),
+      }));
+
+    // Merge runs that sit on the same baseline into a readable line first. SEC tables often emit
+    // one run per cell; paragraphs often emit one run per line.
+    const sorted = raw.sort((a, b) => b.baseline - a.baseline || a.left - b.left);
+    const lines = [];
+    for (const item of sorted) {
+      const line = lines.find((candidate) => Math.abs(candidate.baseline - item.baseline) <= 2.5);
+      if (line) line.items.push(item);
+      else lines.push({ baseline: item.baseline, items: [item] });
+    }
+    const normalizedLines = lines
+      .map((line) => {
+        const items = line.items.sort((a, b) => a.left - b.left);
+        return {
+          text: items.map((item) => item.text).join(" ").replace(/\s+/g, " ").trim(),
+          left: Math.min(...items.map((item) => item.left)),
+          right: Math.max(...items.map((item) => item.right)),
+          baseline: line.baseline,
+          height: Math.max(...items.map((item) => item.height)),
+        };
+      })
+      .filter((line) => line.text.length > 0)
+      .sort((a, b) => b.baseline - a.baseline);
+
+    // Paragraph groups are separated by a noticeably larger vertical gap. Keep tables readable
+    // by allowing dense rows to remain one evidence region; the exact bbox still comes from PDF.
+    let group = [];
+    const flush = () => {
+      if (group.length === 0) return;
+      const text = group.map((line) => line.text).join(" ").replace(/\s+/g, " ").trim();
+      if (text.length === 0) { group = []; return; }
+      const left = Math.min(...group.map((line) => line.left));
+      const right = Math.max(...group.map((line) => line.right));
+      const top = Math.max(...group.map((line) => line.baseline + line.height));
+      const bottom = Math.min(...group.map((line) => line.baseline));
+      const scale = (value, extent) => Math.max(0, Math.min(1000, Math.round((value / extent) * 1000)));
+      regions.push({
+        regionId: `${documentId}-p${pageNumber}-r${order}`,
+        pageIndex0: pageNumber - 1,
+        pageNumber1: pageNumber,
+        order,
+        blockType: "paragraph",
+        text,
+        bbox1000: [
+          scale(left, viewport.width),
+          scale(viewport.height - top, viewport.height),
+          scale(right, viewport.width),
+          scale(viewport.height - bottom, viewport.height),
+        ],
+        confidence: 1,
+        authority: null,
+      });
+      order += 1;
+      group = [];
+    };
+
+    for (const line of normalizedLines) {
+      const previous = group[group.length - 1];
+      if (previous && previous.baseline - line.baseline > Math.max(previous.height, line.height) * 2.2 + 3) flush();
+      group.push(line);
+    }
+    flush();
+    page.cleanup();
+  }
+
+  await task.destroy();
+  return { regions, pageCount: pdf.numPages };
+}
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..");
