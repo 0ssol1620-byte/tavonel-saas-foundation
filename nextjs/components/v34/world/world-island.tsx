@@ -15,6 +15,8 @@ import {
   recordSource,
 } from "@/lib/v34/world-geometry";
 import type { Camera, CorpusNode, WorldCorpus, WorldKind, WorldLayout, WorldMode } from "@/lib/v34/world-geometry";
+import { freezeSeedLabel, frozenCamera, parseWorldForce } from "@/lib/v34/world-freeze";
+import type { WorldForceState } from "@/lib/v34/world-freeze";
 import type { WorldRenderer } from "./renderer-types";
 import styles from "./world.module.css";
 
@@ -37,8 +39,11 @@ import styles from "./world.module.css";
     data-node-count    records the active mode drew
     data-edge-count    relationships the active mode drew
     data-ids-sha       SHA-256 of the sorted ids and a|relation|b lines (absent when crypto.subtle is)
-    data-forced        the force switches in effect: no-webgl, no-2d
+    data-forced        the force switches in effect: no-webgl, no-2d, freeze, seed=<n>
+    data-ambient       on | off   whether the loop is running ambient motion right now
+    data-freeze-seed   the seed a frozen frame was drawn from (absent unless frozen)
     ?v34-world=no-webgl | no-2d | no-webgl,no-2d   (or localStorage "v34-world") force a mode down
+    ?v34-world=freeze[,seed=<n>]   stop ambient motion and pin the camera to a seed (visual regression)
     document.documentElement.dataset.v34WorldInstances   live instance count (leak check)
 */
 
@@ -86,8 +91,8 @@ function isWorldCorpus(value: unknown): value is WorldCorpus {
   return !!v && typeof v === "object" && Array.isArray(v.nodes) && Array.isArray(v.edges) && typeof v.sources === "object" && v.sources !== null;
 }
 
-/** The force switches the QA harness uses; read once per mount. */
-function readForced(): { noWebgl: boolean; no2d: boolean; label: string } {
+/** The force switches the QA harness uses; the raw value is read once per mount and parsed by `world-freeze`. */
+function readForced(): WorldForceState {
   let raw = "";
   try {
     raw = new URLSearchParams(window.location.search).get("v34-world") ?? "";
@@ -101,10 +106,7 @@ function readForced(): { noWebgl: boolean; no2d: boolean; label: string } {
       raw = "";
     }
   }
-  const tokens = raw.split(",").map((t) => t.trim());
-  const noWebgl = tokens.includes("no-webgl");
-  const no2d = tokens.includes("no-2d");
-  return { noWebgl, no2d, label: [noWebgl ? "no-webgl" : "", no2d ? "no-2d" : ""].filter(Boolean).join(",") };
+  return parseWorldForce(raw);
 }
 
 export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, overview, legend, children }: WorldIslandProps) {
@@ -126,7 +128,7 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
   const [load, setLoad] = useState<Load>("idle");
   const [corpus, setCorpus] = useState<WorldCorpus | null>(null);
   const [gfx, setGfx] = useState<Gfx>("webgl");
-  const [forced, setForced] = useState({ noWebgl: false, no2d: false, label: "" });
+  const [forced, setForced] = useState<WorldForceState>({ noWebgl: false, no2d: false, freeze: false, seed: null, label: "" });
   const [renderer, setRenderer] = useState<WorldRenderer | null>(null);
   const [lost, setLost] = useState(false);
   const [mode, setMode] = useState<WorldMode>("layers");
@@ -239,8 +241,10 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
       setGfx(heroLive.matches ? startGfx : "static");
     };
     if (variant === "hero") heroLive.addEventListener("change", onHeroLive);
-    // No ambient motion under reduced motion, and none on a coarse pointer until the user asks for it.
-    const startMotion = !reduce.matches && !coarse.matches;
+    // A frozen frame is the state with no time in it: the seed's camera, drawn once, and no loop.
+    if (f.freeze) cameraRef.current = frozenCamera(f.seed ?? 0);
+    // No ambient motion under reduced motion, on a coarse pointer until the user asks for it, or when frozen.
+    const startMotion = !reduce.matches && !coarse.matches && !f.freeze;
     motionRef.current = startMotion;
     setMotion(startMotion);
     const onReduce = () => {
@@ -501,7 +505,7 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
   const reset = () => {
     setFocusId(null);
     setQuery("");
-    setCamera({ ...DEFAULT_CAMERA });
+    setCamera(forced.freeze ? frozenCamera(forced.seed ?? 0) : { ...DEFAULT_CAMERA });
   };
   const zoomBy = (step: number) => setCamera({ ...cameraRef.current, distance: cameraRef.current.distance + step });
 
@@ -521,6 +525,8 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
       data-edge-count={rendered ? rendered.edges : expected.relations}
       data-ids-sha={rendered ? (rendered.sha ?? undefined) : expected.idsSha}
       data-animating={motion && live ? "true" : undefined}
+      data-ambient={live && motion ? "on" : "off"}
+      data-freeze-seed={freezeSeedLabel(forced)}
       onPointerDownCapture={requestLoad}
       onFocusCapture={requestLoad}
     >
