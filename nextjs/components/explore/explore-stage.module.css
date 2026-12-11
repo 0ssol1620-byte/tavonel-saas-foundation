@@ -114,8 +114,8 @@
   white-space: nowrap;
 }
 
-/* PR-8. The access action is the header's one next step, so it reads one notch above Product and Pricing. */
-.siteLinks a[data-phone="start"] { color: var(--text-hi); font-weight: 550; }
+/* PR-8. The access action is the header's one next step, so it reads one notch above Product and Pricing, by weight: the colour stays the nav colour so the hover rule still paints a change. */
+.siteLinks a[data-phone="start"] { font-weight: 550; }
 
 /*
   Conversion pass 2026-11-09 (funnel audit fix 3). This used to hide all three links below 860px, which
