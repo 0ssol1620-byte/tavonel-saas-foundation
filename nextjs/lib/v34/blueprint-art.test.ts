@@ -52,7 +52,7 @@ describe("the route bodies", () => {
       expect(source.indexOf(`<PhotoSection name="${name}"`)).toBeLessThan(source.indexOf("<Section"));
     });
 
-    it(`renders ${name} with a size, a lazy decode, a real alt and a caption that names what it is`, () => {
+    it(`renders ${name} with a size, a lazy decode, a real alt and a caption that carries the disclosure, with no genre pill`, () => {
       const html = renderToStaticMarkup(createElement(PhotoSection, { name }));
       const img = html.match(/<img\b[^>]*>/)![0];
       expect(img).toContain(`src="/art/${name}.webp"`);
@@ -63,7 +63,7 @@ describe("the route bodies", () => {
       expect(img).toContain('decoding="async"');
       const alt = img.match(/alt="([^"]*)"/)?.[1] ?? "";
       expect(alt.trim().length).toBeGreaterThan(20);
-      expect(html).toContain("Concept image");
+      expect(html).not.toContain("Concept image");
       expect(PHOTOS[name].caption).toContain("Original concept artwork");
     });
   }

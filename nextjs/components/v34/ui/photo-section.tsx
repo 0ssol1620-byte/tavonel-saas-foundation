@@ -7,6 +7,7 @@ import s from "./photo-section.module.css";
  * the band the blueprint puts between the hero and the body. The files, their sizes and their hashes
  * are public/art/MANIFEST.json; lib/v34/blueprint-art.test.ts holds this table to it. `width` and
  * `height` are the intrinsic size of the full file; the -960 file is the same picture at 960 wide.
+ * There is no genre pill on these: the caption carries the disclosure ("Original concept artwork.").
  * A plain img on purpose: the files are already sized, so the image optimiser has nothing to add.
  */
 export const PHOTOS = {
@@ -44,7 +45,6 @@ export function PhotoSection({ name }: { name: PhotoName }) {
       <div className={s.shell}>
         <Figure
           framed={false}
-          kind="Concept image"
           caption={caption}
           art={(
             // eslint-disable-next-line @next/next/no-img-element -- committed, pre-sized static file; the optimiser would only add a billable hop

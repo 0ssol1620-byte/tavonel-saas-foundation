@@ -64,7 +64,7 @@ export function MarketplaceBody() {
         title={record.heading}
         lead={record.description}
         actions={<ButtonLink href={WORLD} tone="onDark">Inspect a public reference World</ButtonLink>}
-        art={<Figure framed={false} kind="Illustration" caption="A listing carries a chosen subset of a World with its rights, license, release and evidence." art={<Art />} />}
+        art={<Figure framed={false} caption="A listing carries a chosen subset of a World with its rights, license, release and evidence." art={<Art />} />}
       />
 
       <Section surface="paper" eyebrow="Publishing" title="From a World to a listing" lead="A listing is a package built from a World, so the private World stays with its owner.">

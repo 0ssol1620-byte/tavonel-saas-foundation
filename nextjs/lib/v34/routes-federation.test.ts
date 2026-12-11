@@ -75,9 +75,10 @@ describe("federation copy", () => {
     expect(css).not.toMatch(/\.itemTitle \{[^}]*\bcolor:(?! var\(--v34-fg\))/);
   });
 
-  it("labels its drawing as an illustration", () => {
-    expect(code).toContain('kind="Illustration"');
-    expect(html).toContain("Illustration");
+  it("draws its art without a genre label", () => {
+    expect(code).not.toContain('kind="Illustration"');
+    expect(html).not.toContain("Illustration");
+    expect(html).not.toContain("Concept image");
   });
 });
 

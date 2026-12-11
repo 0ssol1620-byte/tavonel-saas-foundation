@@ -74,7 +74,7 @@ describe("/film page file", () => {
   });
 });
 
-describe("one h1, the Storyboard eyebrow and the Illustration label", () => {
+describe("one h1, the Storyboard eyebrow and a caption that names the drawing", () => {
   it("writes no h1 of its own and renders the registry title once", () => {
     for (const f of files) expect(f.text, f.file).not.toMatch(/<h1\b/);
     expect(html.match(/<h1\b/g)).toHaveLength(1);
@@ -83,10 +83,10 @@ describe("one h1, the Storyboard eyebrow and the Illustration label", () => {
     expect(html.match(/<h1\b[^>]*>.*?<\/h1>/s)?.[0]).not.toContain("— TAVONEL");
   });
 
-  it("names the page Storyboard and labels its drawing Illustration, as the art rule requires", () => {
+  it("names the page Storyboard and lets the caption, not a genre pill, say what the drawing is", () => {
     expect(html).toContain(">Storyboard<");
     const caption = html.match(/<figcaption[^>]*>[\s\S]*?<\/figcaption>/)![0];
-    expect(caption).toContain(">Illustration<");
+    expect(caption).not.toContain(">Illustration<");
     expect(caption).not.toContain(">Storyboard<");
     expect(caption).toContain("Storyboard frames");
   });

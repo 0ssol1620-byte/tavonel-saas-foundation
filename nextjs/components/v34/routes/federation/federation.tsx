@@ -55,7 +55,7 @@ export function FederationBody() {
         title={record.heading}
         lead={record.description}
         actions={<ButtonLink href={WORLD} tone="onDark">Inspect a public reference World</ButtonLink>}
-        art={<Figure framed={false} kind="Illustration" caption="Worlds exchange a selected subset through a grant and keep their own sources." art={<Art />} />}
+        art={<Figure framed={false} caption="Worlds exchange a selected subset through a grant and keep their own sources." art={<Art />} />}
       />
 
       <Section surface="paper" eyebrow="The agreement" title="A selective exchange" lead="One World publishes a view, a grant sets its terms, and another World receives it.">

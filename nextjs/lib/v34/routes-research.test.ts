@@ -132,9 +132,9 @@ describe("every figure about the thread is read from the corpus", () => {
 });
 
 describe("labels and removed claims", () => {
-  it("labels the corpus and the drawings", () => {
+  it("labels the corpus and puts no genre label on the drawings", () => {
     expect(html).toContain("Public reference corpus");
-    expect(html).toContain(">Illustration<");
+    expect(html).not.toContain(">Illustration<");
   });
 
   it("makes none of the claims the register removes", () => {

@@ -52,7 +52,7 @@ export function EngineeringBody() {
         lead={SUPPORT.lead}
         aside={
           <div className={s.issue}>
-            <Tag kind="Illustration" />
+            <Tag kind="Sample" />
             <p className={s.issueTitle}>{SUPPORT.card.title}</p>
             <dl className={s.issueRows}>
               {SUPPORT.card.rows.map(([term, text]) => (

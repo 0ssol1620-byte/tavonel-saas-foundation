@@ -155,7 +155,13 @@ describe("proof surface crawl: the contract", () => {
   });
 });
 
-const BODIES_RENDERED = Object.entries(BODIES).map(([key, body]) => ({ key, scan: scanRender(renderToStaticMarkup(body())) }));
+const BODIES_RENDERED = Object.entries(BODIES).map(([key, body]) => {
+  const html = renderToStaticMarkup(body());
+  return { key, html, scan: scanRender(html) };
+});
+
+/** The genre pill that named the medium ("Illustration", "Concept image") rather than the object. */
+const GENRE_PILL = />\s*(?:Illustration|Concept image)\s*</;
 
 describe("proof surface crawl: every route body, report mode", () => {
   it("covers every registry row but /pricing", () => {
@@ -164,6 +170,10 @@ describe("proof surface crawl: every route body, report mode", () => {
 
   it("finds no governed visual without a digest, and no synthetic frame without its label, on any route", () => {
     for (const { key, scan: s } of BODIES_RENDERED) expect(renderViolations(s), key).toEqual([]);
+  });
+
+  it("renders no genre pill (Illustration, Concept image) on any route body", () => {
+    for (const { key, html } of BODIES_RENDERED) expect(html, key).not.toMatch(GENRE_PILL);
   });
 
   it("records the visuals still drawn outside a ProofSurface (they may only fall as routes migrate)", () => {

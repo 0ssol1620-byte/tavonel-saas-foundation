@@ -53,7 +53,7 @@ export function CommunityBody() {
         title={record.heading}
         lead={record.description}
         actions={<ButtonLink href={CONNECT} tone="onDark">See how an AI client connects</ButtonLink>}
-        art={<Figure framed={false} kind="Illustration" caption="Worlds, connection settings and examples gathered in one place." art={<Art />} />}
+        art={<Figure framed={false} caption="Worlds, connection settings and examples gathered in one place." art={<Art />} />}
       />
 
       <Section surface="paper" eyebrow="What people share" title="Worlds, settings and examples" lead="Each shared item shows where it came from and what it relies on.">
