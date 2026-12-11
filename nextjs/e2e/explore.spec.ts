@@ -799,7 +799,7 @@ test("the two Pricing links on /explore reach plain /pricing and are counted by 
   for (const place of ["header", "end"] as const) {
     await page.goto("/explore");
     const link = place === "header"
-      ? page.locator('nav[aria-label="TAVONEL"]').getByRole("link", { name: "Pricing", exact: true })
+      ? page.locator('nav[aria-label="TAVONEL"] a[data-phone="pricing"]')
       : page.locator("section", { has: page.getByRole("link", { name: "Connect a source" }) }).last()
         .getByRole("link", { name: "Pricing", exact: true });
     await expect(link, place).toHaveCount(1);
