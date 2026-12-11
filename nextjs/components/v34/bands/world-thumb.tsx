@@ -1,7 +1,7 @@
 import { ProofSurface } from "@/components/v34/ui/proof-surface";
 import { PUBLIC_CORPUS_SHA256, readPublicCorpus } from "@/lib/v34/public-corpus";
 import { PUBLIC_WORLD_SOURCE } from "@/lib/v34/route-provenance";
-import { glyphSize, glyphUnit, KIND_COLORS, layoutWorld, projectStatic, stageUnit } from "@/lib/v34/world-geometry";
+import { KIND_COLORS, layoutWorld, projectStatic, stageUnit } from "@/lib/v34/world-geometry";
 import type { CorpusNode, WorldCorpus } from "@/lib/v34/world-geometry";
 import s from "./world-thumb.module.css";
 
@@ -121,14 +121,12 @@ export function WorldThumb({ view }: { view: ThumbView }) {
           <g className={s.edges}>
             {projected.edges.map((e) => <line key={`${e.a}>${e.b}>${e.relation}`} x1={px(e.x1)} y1={px(e.y1)} x2={px(e.x2)} y2={px(e.y2)} />)}
           </g>
-          {[...projected.nodes].sort((a, b) => b.depth - a.depth).map((n) => {
-            const fill = KIND_COLORS[n.kind];
-            if (n.kind === "Source") {
-              const g = glyphSize(n.r * glyphUnit(unit));
-              return <rect key={n.id} x={px(n.x - g.w / 2)} y={px(n.y - g.h / 2)} width={px(g.w)} height={px(g.h)} rx="1" fill={fill} />;
-            }
-            return <circle key={n.id} cx={px(n.x)} cy={px(n.y)} r={px(n.r * unit)} fill={fill} />;
-          })}
+          {/* One dot per record, at the radius the layout gives it: a source is the small fixed dot that
+              anchors its particle constellation in the instrument (world-geometry.ts), every other record a
+              glow sized by its relationships. A static thumb has no particles, so the dot is all there is. */}
+          {[...projected.nodes].sort((a, b) => b.depth - a.depth).map((n) => (
+            <circle key={n.id} cx={px(n.x)} cy={px(n.y)} r={px(n.r * unit)} fill={KIND_COLORS[n.kind]} />
+          ))}
         </svg>
       </ProofSurface>
     </div>
