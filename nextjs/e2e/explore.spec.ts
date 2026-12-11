@@ -398,7 +398,8 @@ test("every read line stays inside the evidence panel, region by region", async 
   // The panel the reader's text is printed in: the parent of its label. (The page viewer beside it is a zoom scroller.)
   const act = page.getByText("What the compiler read from this page", { exact: true }).first().locator("..");
   await expect(act).toBeVisible();
-  const next = page.getByRole("button", { name: /^Next/ }).first();
+  // The region stepper, not the act-level "Next: <act>" control beside the rail (its name carries a colon).
+  const next = page.getByRole("button", { name: /^Next →/ }).first();
   for (let step = 0; step < 16; step += 1) {
     const overflowing = await act.evaluate((root) => [root, ...root.querySelectorAll("*")].filter((node) => {
       const style = getComputedStyle(node);
