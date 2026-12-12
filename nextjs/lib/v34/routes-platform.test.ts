@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { h1Text, typedCounts } from "./route-test-support";
+import { h1Text, typedCounts, withoutCompileBand } from "./route-test-support";
 import { PlatformBody } from "@/components/v34/routes/platform/platform";
 import { PLATFORM_DESTINATIONS, PLATFORM_FILES } from "@/components/v34/routes/platform/platform-content";
 import { BILLING_OFFERS } from "@/lib/billing-catalog";
@@ -46,8 +46,8 @@ const escapeHtml = (text: string) => text.replaceAll("&", "&amp;").replaceAll("<
 const html = renderToStaticMarkup(createElement(PlatformBody));
 
 describe("platform route files", () => {
-  it("has the component, its content, its art and its sheet", () => {
-    expect(sources.map((f) => f.file.split("/").pop()).sort()).toEqual(["platform-art.tsx", "platform-content.ts", "platform.module.css", "platform.tsx"]);
+  it("has the component, its content and its sheet", () => {
+    expect(sources.map((f) => f.file.split("/").pop()).sort()).toEqual(["platform-content.ts", "platform.module.css", "platform.tsx"]);
   });
 
   it("is English only", () => {
@@ -142,7 +142,7 @@ describe("numbers are computed, prices and plans come from the catalog, tools fr
 
   it("names the five lifecycle steps and the five checks", () => {
     expect(html.match(/\d\d \/ (?:Capture|Compile|Activate)/g)).toHaveLength(5);
-    expect(html.match(/<th scope="row"/g)).toHaveLength(5 + PACKAGE_FORMATS.length);
+    expect(withoutCompileBand(html).match(/<th scope="row"/g)).toHaveLength(5 + PACKAGE_FORMATS.length);
   });
 });
 
@@ -229,13 +229,14 @@ describe("links", () => {
     }
   });
 
-  it("opens the primary action before the art in the document", () => {
+  it("opens the primary action before the compile band in the document", () => {
     expect(html.indexOf("Create your World")).toBeGreaterThan(-1);
-    expect(html.indexOf("Create your World")).toBeLessThan(html.indexOf("<svg"));
+    expect(html.indexOf("Create your World")).toBeLessThan(html.indexOf("data-compile-band"));
   });
 
-  it("names its art for a screen reader and puts no genre label on it", () => {
-    expect(html).toMatch(/<svg[^>]*role="img"[^>]*aria-label="[^"]+"/);
+  it("draws the compile band in the hero in place of an illustration, with no genre label", () => {
+    expect(html.match(/data-compile-band/g)).toHaveLength(1);
+    expect(html).not.toContain("<svg");
     expect(html).not.toContain("Illustration");
   });
 });

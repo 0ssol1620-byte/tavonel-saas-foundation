@@ -33,7 +33,6 @@ export const HERO = {
   title: record.heading,
   lead: record.description,
   secondary: { href: to("compiler"), label: "Read about the compiler" },
-  figure: "Source file, evidence region, record and relationship, with a check at each step.",
 } as const;
 
 export const STAGES = {

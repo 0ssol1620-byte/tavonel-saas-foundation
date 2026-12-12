@@ -32,10 +32,16 @@ const html = renderToStaticMarkup(createElement(CompileBand));
 const view = compileBandView();
 const digest = bare(signedProductDemo.candidate.manifestDigest);
 
-/** A copy of the sample run with one field changed; the types follow the real run, the values do not. */
-const changed = (patch: (run: Record<string, any>) => void): SignedProductDemo => {
-  const run = structuredClone(signedProductDemo) as unknown as Record<string, any>;
-  patch(run);
+/** A copy of the sample run with the fields at the given dotted paths replaced; the types follow the real run, the values do not. */
+const changed = (...edits: [path: string, value: unknown][]): SignedProductDemo => {
+  const run = structuredClone(signedProductDemo) as unknown as Record<string, unknown>;
+  for (const [path, value] of edits) {
+    const keys = path.split(".");
+    const last = keys.pop()!;
+    let node = run;
+    for (const key of keys) node = node[key] as Record<string, unknown>;
+    node[last] = value;
+  }
   return run as unknown as SignedProductDemo;
 };
 
@@ -99,13 +105,13 @@ describe("every row is a field of the sample run", () => {
   });
 
   it("changes when the run changes, so the table is computed and not typed", () => {
-    const other = compileBandView(changed((run) => {
-      run.fixture.title = "Another sample";
-      run.candidate.counts.entities = 7777;
-      run.candidate.manifestDigest = `sha256:${"ab".repeat(32)}`;
-      run.review.actor = "someone-else";
-      run.signedExport.fileCount = 4242;
-    }));
+    const other = compileBandView(changed(
+      ["fixture.title", "Another sample"],
+      ["candidate.counts.entities", 7777],
+      ["candidate.manifestDigest", `sha256:${"ab".repeat(32)}`],
+      ["review.actor", "someone-else"],
+      ["signedExport.fileCount", 4242],
+    ));
     expect(other.digest).toBe("ab".repeat(32));
     expect(other.title).toBe("Another sample");
     expect(other.rows.find((r) => r.key === "compile")!.produced).toContain("7,777 entities");
@@ -127,19 +133,19 @@ describe("every row is a field of the sample run", () => {
 
 describe("fail closed: a run that did not reach a stage does not describe it", () => {
   it("throws when the candidate is not a candidate", () => {
-    expect(() => compileBandView(changed((run) => { run.candidate.lifecycle = "review_required"; }))).toThrow("compile_band_run_is_not_a_candidate");
+    expect(() => compileBandView(changed(["candidate.lifecycle", "review_required"]))).toThrow("compile_band_run_is_not_a_candidate");
   });
   it("throws when validation did not pass", () => {
-    expect(() => compileBandView(changed((run) => { run.candidate.validationStatus = "review_required"; }))).toThrow("compile_band_validation_not_passed");
+    expect(() => compileBandView(changed(["candidate.validationStatus", "review_required"]))).toThrow("compile_band_validation_not_passed");
   });
   it("throws when the answer is not grounded", () => {
-    expect(() => compileBandView(changed((run) => { run.answer.status = "abstained"; }))).toThrow("compile_band_answer_not_grounded");
+    expect(() => compileBandView(changed(["answer.status", "abstained"]))).toThrow("compile_band_answer_not_grounded");
   });
   it("throws when the manifest digest is not a sha256", () => {
-    expect(() => compileBandView(changed((run) => { run.candidate.manifestDigest = "sha256:abc"; }))).toThrow("compile_band_manifest_digest_invalid");
+    expect(() => compileBandView(changed(["candidate.manifestDigest", "sha256:abc"]))).toThrow("compile_band_manifest_digest_invalid");
   });
   it("reports a failed check as failed, never as passed", () => {
-    const failing = compileBandView(changed((run) => { run.candidate.validationChecks.evidenceCoverage = false; run.signedExport.verified = false; }));
+    const failing = compileBandView(changed(["candidate.validationChecks.evidenceCoverage", false], ["signedExport.verified", false]));
     expect(failing.rows.find((r) => r.key === "validate")!.recorded).toContain("evidence coverage failed");
     expect(failing.rows.find((r) => r.key === "export")!.recorded).toContain("signature check: failed");
   });
@@ -149,7 +155,7 @@ describe("verification and revision stay separate", () => {
   it("never labels the sample verified, and names the revision as its own fact", () => {
     expect(html.replace(/<[^>]*>/g, " ")).not.toMatch(/verified/i);
     expect(view.rows[0]!.recorded).toMatch(/^revision: (changed|unchanged) · /);
-    expect(compileBandView(changed((run) => { run.change.to = run.change.from; })).rows[0]!.recorded).toMatch(/^revision: unchanged/);
+    expect(compileBandView(changed(["change.to", signedProductDemo.change.from])).rows[0]!.recorded).toMatch(/^revision: unchanged/);
   });
 });
 
