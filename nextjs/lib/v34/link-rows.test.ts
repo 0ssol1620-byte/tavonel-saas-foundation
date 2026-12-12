@@ -322,6 +322,7 @@ describe("TrustNext's heading level comes from its host", () => {
 });
 
 describe("44px targets on /contact's consent rows and /guide's chapter links", () => {
+  const storiesCss = readFileSync(join(ROOT, "app/tavonel-stories.css"), "utf8");
   const contactCss = readFileSync(join(ROOT, "components/v34/routes/contact/contact.module.css"), "utf8");
   const guideCss = readFileSync(join(ROOT, "components/guide/guide.module.css"), "utf8");
   /** Every declaration block of a top-level rule for `selector` (a selector can have more than one). */
@@ -329,9 +330,11 @@ describe("44px targets on /contact's consent rows and /guide's chapter links", (
     [...css.matchAll(new RegExp(`(?:^|\\n)${selector.replace(/[.()*>]/g, "\\$&")}\\s*\\{([^}]*)\\}`, "g"))].map((m) => m[1]).join(" ");
 
   it("gives each consent checkbox label the 44px floor and leaves the checkbox native", () => {
-    expect(rule(contactCss, ".formScope :global(.contact-checks) > *")).toMatch(/min-height:\s*44px/);
+    expect(storiesCss).toMatch(/\.contact-checks label \{[^}]*min-height:\s*44px/);
     // the target is the row; the input is never restyled here, so its native focus ring and size stay
-    expect(contactCss).not.toMatch(/contact-checks\) (?:> \* > )?input/);
+    expect(storiesCss).not.toMatch(/\.contact-checks input \{[^}]*(?:transform|appearance)/);
+    // the V34 contact sheet carries no :global rule for it (tokens.test.ts bans :global in V34 sheets)
+    expect(contactCss).not.toMatch(/contact-checks/);
   });
 
   it("keeps the 44px floor on a chapter link at every width, not only under 1080px", () => {
