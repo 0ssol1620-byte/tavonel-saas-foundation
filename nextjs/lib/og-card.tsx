@@ -88,25 +88,20 @@ function evidenceFrame(): string {
 }
 
 /*
-  The V34 blueprint mark, drawn from `lib/brand-mark.json` -- the same geometry as
-  `components/logomark.tsx`, `public/icon.svg` and the apple icon. LOCUS (adopted 2026-09-18) is
-  superseded by the V34 blueprint mark; BQ-008's rule stands: one mark, one geometry.
+  The page-seal mark, drawn from `lib/brand-mark.json` -- the same geometry as
+  `components/logomark.tsx`, `public/icon.svg` and the apple icon. The V34 blueprint tile (UI-C)
+  and LOCUS before it are superseded by the page seal adopted 2026-12-12; BQ-008's rule stands:
+  one mark, one geometry.
 
-  `px` is the tile's own size, as the component's `size` is. Satori turns an `<svg>` into an image,
-  which clips at its viewBox, so this one is drawn on `assetViewBox` (the turned tile's bounds)
-  and sized up by the same ratio.
+  `px` is the sheet's own size, as the component's `size` is. The mark is drawn inside its
+  `viewBox` with no overhang and no transform, so a card can size it directly.
 */
 export function OgLogomark({ size: px = 48 }: { size?: number }) {
-  const { tile, pill, rotate } = mark;
-  const c = tile.size / 2;
-  const box = Number(mark.assetViewBox.split(" ")[2]);
-  const drawn = Math.round((px * box) / tile.size);
+  const { sheet, letter } = mark;
   return (
-    <svg width={drawn} height={drawn} viewBox={mark.assetViewBox}>
-      <g transform={`rotate(${rotate} ${c} ${c})`}>
-        <rect width={tile.size} height={tile.size} rx={tile.radius} fill={tile.fill} />
-        <rect x={pill.x} y={pill.y} width={pill.width} height={pill.height} rx={pill.radius} fill={pill.fill} />
-      </g>
+    <svg width={px} height={px} viewBox={mark.viewBox}>
+      <path d={sheet.d} fill={sheet.fill} />
+      <path d={letter.d} fill={letter.fill} />
     </svg>
   );
 }

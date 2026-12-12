@@ -81,10 +81,10 @@ export const metadata: Metadata = {
   metadataBase: new URL("https://tavonel.com"),
   icons: {
     icon: [
-      { url: "/brand/blueprint-v34.svg", type: "image/svg+xml", sizes: "any" },
-      { url: "/brand/blueprint-v34-32.png", type: "image/png", sizes: "32x32" },
+      { url: "/brand/page-seal-v22.svg", type: "image/svg+xml", sizes: "any" },
+      { url: "/brand/page-seal-v22-32.png", type: "image/png", sizes: "32x32" },
     ],
-    shortcut: "/brand/blueprint-v34.ico",
+    shortcut: "/brand/page-seal-v22.ico",
   },
   verification: {
     other: { "naver-site-verification": "8543297cf37328d0919d31e4d3d618beecc532de" },

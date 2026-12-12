@@ -23,8 +23,8 @@ export default function manifest(): MetadataRoute.Manifest {
     theme_color: "#f7f8f4",
     icons: [
       { src: "/icon.svg", sizes: "any", type: "image/svg+xml" },
-      { src: "/brand/blueprint-v34-192.png", sizes: "192x192", type: "image/png" },
-      { src: "/brand/blueprint-v34-512.png", sizes: "512x512", type: "image/png" },
+      { src: "/brand/page-seal-v22-192.png", sizes: "192x192", type: "image/png" },
+      { src: "/brand/page-seal-v22-512.png", sizes: "512x512", type: "image/png" },
       { src: "/apple-icon", sizes: "180x180", type: "image/png" },
     ],
   };

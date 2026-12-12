@@ -79,9 +79,9 @@ for (const state of ['ready', 'review_required', 'failed', 'cancelled']) test(`a
 test('every page declares the same versioned brand icon with working fallbacks', async ({ page, request }) => {
   for (const route of ['/', '/workspace', '/pricing', '/docs/quickstart']) {
     await page.goto(route);
-    await expect(page.locator('link[rel="icon"][type="image/svg+xml"]')).toHaveAttribute('href', '/brand/blueprint-v34.svg');
+    await expect(page.locator('link[rel="icon"][type="image/svg+xml"]')).toHaveAttribute('href', '/brand/page-seal-v22.svg');
   }
-  for (const route of ['/brand/blueprint-v34.svg', '/brand/blueprint-v34-32.png', '/brand/blueprint-v34.ico', '/favicon.ico', '/icon.svg']) {
+  for (const route of ['/brand/page-seal-v22.svg', '/brand/page-seal-v22-32.png', '/brand/page-seal-v22.ico', '/favicon.ico', '/icon.svg']) {
     expect((await request.get(route)).status(), route).toBe(200);
   }
 });

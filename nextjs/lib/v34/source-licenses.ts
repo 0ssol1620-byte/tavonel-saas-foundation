@@ -95,7 +95,7 @@ export const SOURCE_LICENSES: readonly SourceLicense[] = Object.freeze([
 ]);
 
 /** Brand assets that may render as a `brand-asset` surface. Logos, icons and films not named here do not render. */
-export const BRAND_ASSET_ALLOWLIST = Object.freeze(["/brand/blueprint-v34.svg", "/brand/blueprint-v34-192.png", "/brand/blueprint-v34-512.png", "/icon.svg"] as const);
+export const BRAND_ASSET_ALLOWLIST = Object.freeze(["/brand/page-seal-v22.svg", "/brand/page-seal-v22-192.png", "/brand/page-seal-v22-512.png", "/icon.svg"] as const);
 export type BrandAssetId = (typeof BRAND_ASSET_ALLOWLIST)[number];
 
 /** What is wrong with a manifest: a row with no licence or attribution, a customer row, or a raster whose licence is off the allowlist. */

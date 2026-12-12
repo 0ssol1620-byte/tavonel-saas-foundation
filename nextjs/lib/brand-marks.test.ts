@@ -3,45 +3,79 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 /*
-  The logomark, pinned to the V34 blueprint mark (UI-C, 2026-11-27).
+  The logomark, pinned to the page seal adopted 2026-12-12 (`deliverables/tavonel_symbol_v2_2.svg`,
+  spec `deliverables/tavonel_symbol_v2_2026-12-12.md`). It replaces the V34 blueprint tile (UI-C,
+  2026-11-27), which in turn replaced LOCUS (2026-09-18); BA-230's ban on the nine-cell dot grid
+  still stands.
 
-  The blueprint draws it in CSS (`route_preview/assets/site.css`): `.mark` is a tile that renders
-  31 x 31 (the 35px base rule is overridden on every page), radius 10, #142b23, rotated -12deg, and
-  `.mark:after` is an 11 x 19 pill, radius 5, #c9f2a5, centred in it (measured: header tile bounds 36.8px). LOCUS (2026-09-18) is superseded. These assertions are that specification, so a redraw that
-  loses it fails here rather than in a screenshot review. The nine-cell dot grid stays banned (BA-230).
+  What the mark is: one sheet with its bottom-right corner cut at 45 degrees (the folded page that
+  carries provenance), and a T whose outer corners are chamfered at the same 45 degrees (the
+  compiled result). One angular language -- the fold and the T are the same cut -- is the reason
+  the sheet's corner cut and every chamfer on the letter are asserted here as a 45 degree pair.
+
+  These assertions are that specification, so a redraw that loses it fails here rather than in a
+  screenshot review. The derived rasters are not trusted either: `public/icon.svg` and the
+  versioned SVG must be the JSON drawn out, byte for byte, which is what `brand:verify` checks in
+  the build and what this suite checks in a unit run.
 */
 const read = (path: string) => readFileSync(join(process.cwd(), path), "utf8");
 const mark = read("components/logomark.tsx");
-const favicon = read("public/brand/blueprint-v34.svg");
+const favicon = read("public/brand/page-seal-v22.svg");
 const geometry = JSON.parse(read("lib/brand-mark.json")) as {
   version: string;
+  shape: string;
   viewBox: string;
-  assetViewBox: string;
-  rotate: number;
-  tile: { size: number; radius: number; fill: string };
-  pill: { x: number; y: number; width: number; height: number; radius: number; fill: string };
+  sheet: { d: string; fill: string };
+  letter: { d: string; fill: string };
 };
 const shareCard = read("lib/og-card.tsx");
 
+/** The two ends of each straight edge that must run at 45 degrees: equal run and rise. */
+const cut = (dx: number, dy: number) => Math.abs(Math.abs(dx) - Math.abs(dy)) < 1e-9;
+
 describe("the logomark", () => {
-  it("is the blueprint tile: 31px, radius 10, #142b23, turned -12 degrees", () => {
-    expect(geometry.version).toBe("blueprint-v34");
-    expect(geometry.tile).toEqual({ size: 31, radius: 10, fill: "#142b23" });
-    expect(geometry.rotate).toBe(-12);
+  it("is the page seal: a sheet in a 32-unit box, drawn instead of the retired rounded tile", () => {
+    expect(geometry.version).toBe("page-seal-v22");
+    expect(geometry.shape).toBe("page");
+    expect(geometry.viewBox).toBe("0 0 32 32");
+    expect(geometry.sheet.fill).toBe("#142b23");
+    // The sheet's corners are 2.6, not the tile's 8.3 squircle: the seal is a page, not an app icon.
+    expect(geometry.sheet.d).toContain("A2.6 2.6 0 0 1 29 5.6");
+    expect(geometry.sheet.d).not.toContain("8.3");
+    // Inside the box: three units of margin on every side, so nothing clips and no transform is needed.
+    expect(geometry.sheet.d.startsWith("M5.6 3")).toBe(true);
+    expect(geometry.sheet.d).toContain("29 5.6");
+    expect(geometry.sheet.d).toContain("21.79 29");
+    expect(geometry.sheet.d).toContain("3 26.4");
   });
 
-  it("holds an 11 x 19 lime pill, radius 5, centred in the tile", () => {
-    expect(geometry.pill).toEqual({ x: 10, y: 6, width: 11, height: 19, radius: 5, fill: "#c9f2a5" });
-    expect(geometry.pill.x + geometry.pill.width / 2).toBe(geometry.tile.size / 2);
-    expect(geometry.pill.y + geometry.pill.height / 2).toBe(geometry.tile.size / 2);
+  it("cuts the sheet's corner at 45 degrees, and chamfers the T at the same angle", () => {
+    // Every cut that makes the seal is the same one: equal run and rise, no second angle in the mark.
+    const cuts: [string, [number, number], [number, number]][] = [
+      ["the fold", [28.71, 22.49], [22.49, 28.71]],
+      ["the T's top-left chamfer", [8.9, 8.2], [7.9, 9.2]],
+      ["the T's top-right chamfer", [23.1, 8.2], [24.1, 9.2]],
+      ["the stem's left foot", [18.95, 23], [17.95, 24]],
+      ["the stem's right foot", [14.05, 24], [13.05, 23]],
+    ];
+    for (const [name, [ax, ay], [bx, by]] of cuts) {
+      expect(`${geometry.sheet.d} ${geometry.letter.d}`, name).toContain(`${ax} ${ay}`);
+      expect(`${geometry.sheet.d} ${geometry.letter.d}`, name).toContain(`${bx} ${by}`);
+      expect(cut(bx - ax, by - ay), name).toBe(true);
+    }
+    // The T is the lime on the sheet, and the only second colour on the mark.
+    expect(geometry.letter.fill).toBe("#c9f2a5");
+    expect(geometry.letter.d.startsWith("M8.9 8.2")).toBe(true);
   });
 
   it("draws the component from that geometry, scalable, with no fixed size baked in", () => {
     expect(mark).toContain('from "@/lib/brand-mark.json"');
-    expect(mark).toContain("rotate(${rotate}");
+    expect(mark).toContain("viewBox={mark.viewBox}");
     expect(mark).toContain("width={size}");
-    expect(mark).toContain("fill={tile.fill}");
-    expect(mark).toContain("fill={pill.fill}");
+    expect(mark).toContain("d={sheet.d}");
+    expect(mark).toContain("fill={sheet.fill}");
+    expect(mark).toContain("d={letter.d}");
+    expect(mark).toContain("fill={letter.fill}");
   });
 
   it("is decorative beside the wordmark and a named image when it stands alone", () => {
@@ -49,9 +83,10 @@ describe("the logomark", () => {
     expect(mark).toContain("aria-hidden={label ? undefined : true}");
   });
 
-  it("is not a dot grid", () => {
-    // Nine <rect> cells with the middle one filled. Never again.
-    expect(mark.match(/<rect/g)?.length).toBe(2);
+  it("is not a dot grid, and is not the retired tile either", () => {
+    // Nine <rect> cells with the middle one filled. Never again; nor a rotated rect and a pill.
+    expect(mark).not.toContain("<rect");
+    expect(mark).not.toContain("rotate(");
     expect(mark).not.toContain("row === 1 && col === 1");
   });
 
@@ -62,25 +97,32 @@ describe("the logomark", () => {
     }
   });
 
-  it("keeps the tab icon on the same geometry, on the turned tile's bounds", () => {
-    expect(favicon).toContain(`viewBox="${geometry.assetViewBox}"`);
-    expect(favicon).toContain(`rotate(${geometry.rotate} 15.5 15.5)`);
-    expect(favicon).toContain(`fill="${geometry.tile.fill}"`);
-    expect(favicon).toContain(`fill="${geometry.pill.fill}"`);
+  it("keeps the tab icon on the same geometry, byte for byte", () => {
+    const drawn = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${geometry.viewBox}" width="32" height="32"><path d="${geometry.sheet.d}" fill="${geometry.sheet.fill}"/><path d="${geometry.letter.d}" fill="${geometry.letter.fill}"/></svg>\n`;
+    expect(favicon).toBe(drawn);
     expect(read("public/icon.svg")).toBe(favicon);
-    expect(read("app/layout.tsx")).toContain("/brand/blueprint-v34.svg");
-    // The asset box must hold the turned tile: half the diagonal extent of a 31px square turned 12deg.
-    const half = (geometry.tile.size / 2) * (Math.cos((12 * Math.PI) / 180) + Math.sin((12 * Math.PI) / 180));
-    const [x, , w] = geometry.assetViewBox.split(" ").map(Number);
-    expect(x).toBeLessThan(geometry.tile.size / 2 - half);
-    expect(x + w).toBeGreaterThan(geometry.tile.size / 2 + half);
+    expect(read("app/layout.tsx")).toContain("/brand/page-seal-v22.svg");
+    expect(read("app/layout.tsx")).toContain("/brand/page-seal-v22-32.png");
+    expect(read("app/manifest.ts")).toContain("/brand/page-seal-v22-192.png");
+    expect(read("app/manifest.ts")).toContain("/brand/page-seal-v22-512.png");
+  });
+
+  it("ships the rasters the browser, the install prompt and the MCP directory ask for", () => {
+    for (const size of [32, 128, 192, 512, 1024]) {
+      const png = readFileSync(join(process.cwd(), `public/brand/page-seal-v22-${size}.png`));
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)], `${size}px`).toEqual([size, size]);
+    }
+    const ico = readFileSync(join(process.cwd(), "public/brand/page-seal-v22.ico"));
+    expect(ico.readUInt16LE(2)).toBe(1);
+    expect(ico.readUInt16LE(4)).toBe(3);
+    expect(ico.equals(readFileSync(join(process.cwd(), "public/favicon.ico")))).toBe(true);
   });
 
   it("draws the same mark on the share cards and the apple icon, from the same geometry", () => {
     expect(shareCard).toContain('import mark from "./brand-mark.json"');
-    expect(shareCard).toContain("mark.assetViewBox");
-    expect(shareCard).toContain("fill={tile.fill}");
-    expect(shareCard).toContain("fill={pill.fill}");
+    expect(shareCard).toContain("viewBox={mark.viewBox}");
+    expect(shareCard).toContain("fill={sheet.fill}");
+    expect(shareCard).toContain("fill={letter.fill}");
     expect(read("app/apple-icon.tsx")).toContain("OgLogomark");
     // The root card is the same `ogCard` as the other twenty-nine, not a second drawing.
     expect(read("app/opengraph-image.tsx")).toContain("ogCard(BRAND_LINE.headline");
@@ -98,14 +140,14 @@ describe("the logomark", () => {
     }
   });
 
-  it("ships exactly one favicon source", () => {
+  it("ships exactly one favicon source and no retired mark on disk", () => {
     // `app/icon.tsx` drew the retired cream/teal tile and Next served it as `/icon` alongside
     // `app/icon.svg`. Two icon files at one route segment is two brands on one tab.
     expect(existsSync(join(process.cwd(), "app/icon.tsx"))).toBe(false);
     expect(existsSync(join(process.cwd(), "app/icon.svg"))).toBe(false);
     expect(existsSync(join(process.cwd(), "public/brand/locus-v2.svg"))).toBe(false);
-    expect(existsSync(join(process.cwd(), "public/brand/blueprint-v34.svg"))).toBe(true);
+    expect(existsSync(join(process.cwd(), "public/brand/blueprint-v34.svg"))).toBe(false);
+    expect(existsSync(join(process.cwd(), "public/brand/page-seal-v22.svg"))).toBe(true);
     expect(existsSync(join(process.cwd(), "public/favicon.ico"))).toBe(true);
-    expect(read("app/layout.tsx")).toContain("/brand/blueprint-v34-32.png");
   });
 });
