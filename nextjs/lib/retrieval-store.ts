@@ -32,6 +32,7 @@ const RUN_ID = /^retrieval-run-[a-f0-9]{32}$/;
 // the table's CHECK must be rejected before the request is made, not after PostgREST returns
 // a 400 the caller has to interpret.
 const WORKSPACE_KEY = /^pilot-[A-Za-z0-9]{1,16}$/;
+const UNIT_ID = /^retrieval-unit-[a-f0-9]{32}$/;
 
 export type RetrievalStoreFailure =
   | "RETRIEVAL_STORE_NOT_CONFIGURED"
@@ -362,6 +363,55 @@ function toStoredUnit(row: Record<string, unknown>): StoredUnitRow | null {
   };
 }
 
+// ---- Unit quarantine (BACKLOG #23, option B) ---------------------------------------
+//
+// An operator can quarantine one deterministic unit_id (migration
+// 20261212140000_retrieval_unit_quarantine.sql) so it stops being a retrieval candidate
+// on every surface, without deleting or editing stored evidence. Candidate generation
+// already excludes quarantined units inside the lexical/dense RPCs; the reads below are
+// the defense-in-depth half for the paths PostgREST shapes here (structure seeding,
+// document admission, final hydration), so a unit quarantined after ranking still never
+// reaches an answer. The registry read fails closed: if it cannot be read, the caller
+// gets a failure rather than a result set that might contain a quarantined unit. That is
+// why the migration must land before this code deploys (RELEASE_ORDER.md).
+
+export async function loadQuarantinedUnitIds(
+  workspaceKey: string,
+): Promise<StoreResult<Set<string>>> {
+  if (!validScope(workspaceKey)) return fail("RETRIEVAL_SCOPE_INVALID");
+  const config = readSupabaseAdminConfig();
+  if (!config) return fail("RETRIEVAL_STORE_NOT_CONFIGURED");
+
+  const query = new URLSearchParams({
+    select: "unit_id",
+    workspace_key: `eq.${workspaceKey}`,
+    cleared_at: "is.null",
+    // Quarantines are operator actions on individual units, expected to stay a handful.
+    // The cap is a fail-closed bound, not a page size: hitting it means the registry is
+    // not what this code assumes, and serving a partial exclusion set would be worse
+    // than failing the read.
+    limit: "10000",
+  });
+
+  let response: Response;
+  try {
+    response = await supabaseAdminRequest(
+      config,
+      `/rest/v1/foundation_retrieval_unit_quarantines?${query}`,
+    );
+  } catch {
+    return fail("RETRIEVAL_STORE_READ_FAILED");
+  }
+  if (!response.ok) return fail("RETRIEVAL_STORE_READ_FAILED");
+  const rows = (await response.json().catch(() => null)) as Array<Record<string, unknown>> | null;
+  if (!Array.isArray(rows) || rows.length >= 10000) return fail("RETRIEVAL_STORE_READ_FAILED");
+  const unitIds = new Set<string>();
+  for (const row of rows) {
+    if (typeof row.unit_id === "string" && row.unit_id.length > 0) unitIds.add(row.unit_id);
+  }
+  return { ok: true as const, value: unitIds };
+}
+
 // Hydrates the full unit rows for a set of IDs the ranking stages selected. Ranking works on
 // IDs alone (that is the whole point of RRF over ranks), so text and provenance are fetched
 // once, at the end, for only the units that survived -- not for every candidate every source
@@ -375,12 +425,16 @@ export async function loadUnitsByIds(
   if (unitIds.length === 0) return { ok: true as const, value: [] };
   const config = readSupabaseAdminConfig();
   if (!config) return fail("RETRIEVAL_STORE_NOT_CONFIGURED");
+  const quarantined = await loadQuarantinedUnitIds(workspaceKey);
+  if (!quarantined.ok) return quarantined;
+  const admittedIds = [...new Set(unitIds)].filter((unitId) => !quarantined.value.has(unitId));
+  if (admittedIds.length === 0) return { ok: true as const, value: [] };
 
   const query = new URLSearchParams({
     select: "unit_id,unit_type,document_id,document_version_key,text,page_number1,bbox1000,claim_ids,entity_ids,evidence_ids,authority",
     workspace_key: `eq.${workspaceKey}`,
     compile_run_id: `eq.${compileRunId}`,
-    unit_id: `in.(${[...new Set(unitIds)].join(",")})`,
+    unit_id: `in.(${admittedIds.join(",")})`,
   });
 
   let response: Response;
@@ -412,12 +466,15 @@ export async function loadUnitDocumentIds(
   if (unique.length === 0) return { ok: true as const, value: documentOf };
   const config = readSupabaseAdminConfig();
   if (!config) return fail("RETRIEVAL_STORE_NOT_CONFIGURED");
-  for (let start = 0; start < unique.length; start += 100) {
+  const quarantined = await loadQuarantinedUnitIds(workspaceKey);
+  if (!quarantined.ok) return quarantined;
+  const admitted = unique.filter((unitId) => !quarantined.value.has(unitId));
+  for (let start = 0; start < admitted.length; start += 100) {
     const query = new URLSearchParams({
       select: "unit_id,document_id",
       workspace_key: `eq.${workspaceKey}`,
       compile_run_id: `eq.${compileRunId}`,
-      unit_id: `in.(${unique.slice(start, start + 100).join(",")})`,
+      unit_id: `in.(${admitted.slice(start, start + 100).join(",")})`,
     });
     let response: Response;
     try {
@@ -449,6 +506,8 @@ export async function loadStructureCandidates(
   if (!validScope(workspaceKey) || !RUN_ID.test(compileRunId)) return fail("RETRIEVAL_SCOPE_INVALID");
   const config = readSupabaseAdminConfig();
   if (!config) return fail("RETRIEVAL_STORE_NOT_CONFIGURED");
+  const quarantined = await loadQuarantinedUnitIds(workspaceKey);
+  if (!quarantined.ok) return quarantined;
 
   const query = new URLSearchParams({
     select: withDocumentId ? "unit_id,claim_ids,entity_ids,document_id" : "unit_id,claim_ids,entity_ids",
@@ -468,12 +527,14 @@ export async function loadStructureCandidates(
   if (!rows) return fail("RETRIEVAL_STORE_READ_FAILED");
   return {
     ok: true as const,
-    value: rows.map((row) => ({
-      unitId: String(row.unit_id ?? ""),
-      claimIds: Array.isArray(row.claim_ids) ? row.claim_ids.map(String) : [],
-      entityIds: Array.isArray(row.entity_ids) ? row.entity_ids.map(String) : [],
-      ...(withDocumentId ? { documentId: typeof row.document_id === "string" ? row.document_id : "" } : {}),
-    })),
+    value: rows
+      .filter((row) => !quarantined.value.has(String(row.unit_id ?? "")))
+      .map((row) => ({
+        unitId: String(row.unit_id ?? ""),
+        claimIds: Array.isArray(row.claim_ids) ? row.claim_ids.map(String) : [],
+        entityIds: Array.isArray(row.entity_ids) ? row.entity_ids.map(String) : [],
+        ...(withDocumentId ? { documentId: typeof row.document_id === "string" ? row.document_id : "" } : {}),
+      })),
   };
 }
 
@@ -542,6 +603,71 @@ export async function runDenseSearch(params: {
   });
   if (!result.ok) return result;
   return { ok: true as const, value: result.value.map((row) => String(row.unit_id ?? "")).filter((id) => id.length > 0) };
+}
+
+// Operator-only quarantine writes. These call the security-definer RPCs from migration
+// 20261212140000, which record the audit event in the same transaction as the state
+// change. The only application caller is the shared-secret internal operator route;
+// there is no customer-facing path here, and both operations are idempotent so an
+// operator retry is safe. Quarantine never deletes or edits the unit or its evidence:
+// clearing restores the unit to retrieval exactly as it was.
+export type UnitQuarantineInput = {
+  workspaceKey: string;
+  unitId: string;
+  reason: string;
+  actor: string;
+};
+
+function validQuarantineInput(input: UnitQuarantineInput): boolean {
+  return (
+    validScope(input.workspaceKey) &&
+    UNIT_ID.test(input.unitId) &&
+    input.reason.trim().length >= 1 &&
+    input.reason.length <= 500 &&
+    input.actor.trim().length >= 1 &&
+    input.actor.length <= 200
+  );
+}
+
+export async function quarantineRetrievalUnit(
+  input: UnitQuarantineInput,
+): Promise<StoreResult<{ quarantineId: string; alreadyActive: boolean }>> {
+  if (!validQuarantineInput(input)) return fail("RETRIEVAL_SCOPE_INVALID");
+  const result = await callRpc("quarantine_foundation_retrieval_unit", {
+    p_workspace_key: input.workspaceKey,
+    p_unit_id: input.unitId,
+    p_reason: input.reason,
+    p_actor: input.actor,
+  });
+  if (!result.ok) return result;
+  const row = result.value[0];
+  if (!row || typeof row.quarantine_id !== "string") return fail("RETRIEVAL_STORE_WRITE_FAILED");
+  return {
+    ok: true as const,
+    value: { quarantineId: row.quarantine_id, alreadyActive: row.already_active === true },
+  };
+}
+
+export async function clearRetrievalUnitQuarantine(
+  input: UnitQuarantineInput,
+): Promise<StoreResult<{ quarantineId: string | null; alreadyCleared: boolean }>> {
+  if (!validQuarantineInput(input)) return fail("RETRIEVAL_SCOPE_INVALID");
+  const result = await callRpc("clear_foundation_retrieval_unit_quarantine", {
+    p_workspace_key: input.workspaceKey,
+    p_unit_id: input.unitId,
+    p_reason: input.reason,
+    p_actor: input.actor,
+  });
+  if (!result.ok) return result;
+  const row = result.value[0];
+  if (!row) return fail("RETRIEVAL_STORE_WRITE_FAILED");
+  return {
+    ok: true as const,
+    value: {
+      quarantineId: typeof row.quarantine_id === "string" ? row.quarantine_id : null,
+      alreadyCleared: row.already_cleared === true,
+    },
+  };
 }
 
 // ---- Profile persistence -------------------------------------------------------------

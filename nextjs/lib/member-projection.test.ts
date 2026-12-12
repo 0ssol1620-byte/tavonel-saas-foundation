@@ -82,6 +82,7 @@ beforeEach(() => {
     if (name === "search_foundation_retrieval_units_dense") return json(world.dense.slice(0, body.p_limit).map(unit_id => ({ unit_id })));
     if (url.pathname.endsWith("/foundation_retrieval_profiles")) return json([{ id: PROFILE.id }]);
     if (url.pathname.endsWith("/foundation_retrieval_compile_runs")) return json([{ run_id: RUN_ID, status: "completed" }]);
+    if (url.pathname.endsWith("/foundation_retrieval_unit_quarantines")) return json([]);
     if (url.pathname.endsWith("/foundation_retrieval_units")) {
       const select = url.searchParams.get("select") ?? "";
       if (failDocumentMap && select === "unit_id,document_id") return json({ message: "down" }, 500);
