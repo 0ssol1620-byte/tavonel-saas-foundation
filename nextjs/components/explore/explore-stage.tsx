@@ -55,6 +55,19 @@ import {
 import { EXPLORE_PROOF_STEPS, type ExploreProofStepId } from "@/lib/explore-proof-journey";
 import type { VisualLayout, VisualState, VisualWorldModel } from "@/lib/visual-world-model";
 
+/*
+  `explore_start` / `explore_complete`, once per page session each (`trackFunnelOnce`'s scope).
+
+  Called only from a reader's own action -- the act changer, an object selection, the Ask command --
+  and never from `restoreFromUrl`, so arriving on a deep link counts as `explore_entered` and
+  nothing more. Start is the first of those actions; complete is the last act of `EXPLORE_ACTS`
+  being opened by one. `from` is the enumerated way in, never an id or a question.
+*/
+export function trackExploreProgress(from: "act" | "object" | "ask", act?: ExploreAct) {
+  trackFunnelOnce("explore_start", { from });
+  if (act === EXPLORE_ACTS[EXPLORE_ACTS.length - 1].act) trackFunnelOnce("explore_complete");
+}
+
 const TechnicalDetails = dynamic(() => import("./technical-details"), { ssr: false });
 
 /*
@@ -160,6 +173,7 @@ export default function ExploreStage({ access, model, layout, change, answers, t
     // Every act change goes through here -- the rail, the entry CTA, the deep link and the
     // openers -- so the change act is counted once rather than once per way in.
     if (next === "change_compare") trackFunnel("explore_change_opened");
+    trackExploreProgress("act", next);
     const url = new URL(window.location.href);
     if (next === "entry") url.searchParams.delete("act");
     else url.searchParams.set("act", next);
@@ -173,6 +187,7 @@ export default function ExploreStage({ access, model, layout, change, answers, t
   const selectNode = useCallback(
     (id: string) => {
       setSelectedId(id);
+      trackExploreProgress("object");
       const node = model.nodes.find((item) => item.id === id);
       // The kind, never the id. Which object a reader opened is the reader's business.
       if (node) trackFunnel("explore_object_selected", { kind: node.kind });
@@ -332,6 +347,7 @@ export default function ExploreStage({ access, model, layout, change, answers, t
 
   const openAsk = useCallback(() => {
     trackFunnel("explore_ask_used");
+    trackExploreProgress("ask");
     setAct((current) => {
       if (current === "ask") return current;
       returnAct.current = current === "entry" ? "world" : current;
