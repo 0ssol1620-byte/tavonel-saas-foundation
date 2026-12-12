@@ -4023,6 +4023,32 @@ test('affected brand-mark admission: the 1024 directory logo raster selects bran
   }
 });
 
+test('affected retrieval-hosting admission: the hosted adapters, the trust label and the registry select one owner', () => {
+  const unitFiles = ['lib/document-content-trust.test.ts', 'lib/embedder-adapter-cloudflare.test.ts',
+    'lib/reranker-adapter-cloudflare.test.ts', 'lib/retrieval-registry-cutover.test.ts',
+    'lib/retrieval-runtime-config.test.ts', 'lib/prompt-injection.test.ts'];
+  for (const path of ['nextjs/lib/embedder-adapter-cloudflare.ts', 'nextjs/lib/embedder-adapter-cloudflare.test.ts',
+    'nextjs/lib/reranker-adapter-cloudflare.ts', 'nextjs/lib/document-content-trust.ts',
+    'nextjs/lib/retrieval-profile.ts', 'nextjs/lib/retrieval-runtime-config.ts',
+    'nextjs/lib/retrieval-registry-cutover.test.ts', 'nextjs/lib/prompt-injection.test.ts',
+    'nextjs/scripts/retrieval-health.mjs', 'nextjs/docs/runbooks/RETRIEVAL_HOSTED_CUTOVER_2026-12-12.md',
+    'nextjs/docs/runbooks/retrieval-registry-2026-12-12.json',
+    'quarantine-sidecar/foundation-retrieval-gateway/src/index.ts',
+    'quarantine-sidecar/foundation-retrieval-gateway/wrangler.jsonc']) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['retrieval-hosting'], path);
+  }
+  const map = affectedMap([affectedRecord('A', ['nextjs/lib/embedder-adapter-cloudflare.ts'], '000000', '100644')]);
+  assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles],
+    [[], [], ['retrieval-hosting'], [...unitFiles].sort(), []], 'one new adapter file selects the owner');
+  for (const sibling of ['nextjs/lib/embedder-adapter-cloudflare.ts.bak', 'nextjs/docs/runbooks/plan.txt',
+    'quarantine-sidecar/foundation-retrieval-gateway-backup/src/index.ts']) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(sibling)).map(owner => owner.group), [], sibling);
+    const siblingMap = affectedMap([affectedRecord('A', [sibling], '000000', '100644')]);
+    assert.deepEqual([siblingMap.failures, siblingMap.unmappedPaths],
+      [['unmapped changed endpoint: ' + sibling], [sibling]], sibling);
+  }
+});
+
 // ---- Affected Home admission: thirty exact paths, ten direct suites and one browser suite in 1440/390/360/reduced-motion; the global
 // Vitest config is admitted apart from Home as finite shared test-discovery configuration ----
 import { HOME_AFFECTED_PATHS, HOME_AFFECTED_UNIT_FILES, HOME_AFFECTED_BROWSER_FILE, HOME_READER_HEADING_CSS_AFFECTED_PATHS, HOME_READER_HEADING_CSS_AFFECTED_UNIT_FILES, REPAIR_NODE_EVIDENCE_CONTRACT_FILE, REPAIR_NODE_GATE_RECEIPT_CONTRACT_FILE, VITEST_DISCOVERY_CONFIG_PATH, VITEST_DISCOVERY_INCLUDES, vitestDiscoveryConfigFailures } from './repair-scope.mjs';

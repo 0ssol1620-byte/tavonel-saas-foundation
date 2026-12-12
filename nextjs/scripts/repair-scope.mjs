@@ -3777,6 +3777,17 @@ export const AFFECTED_GROUPS = Object.freeze([
     { unitFiles: ['lib/billing-product-access.test.ts', 'lib/billing-gate-enforcement.test.ts', 'lib/billing-gate-enforce-route.test.ts', 'lib/plan-entitlement.test.ts', 'lib/world-activation-plan-gate.test.ts'] }),
   affectedGroup('docs', /^(?:README\.md|nextjs\/(?:README\.md|lib\/(?:docs-[a-z-]+|retrieval-docs-parity)(?:\.test)?\.ts|app\/docs\/.+|components\/docs\/.+|e2e\/docs-reading-layout\.spec\.ts))$/,
     { unitFiles: ['lib/docs-content.test.ts', 'lib/docs-navigation.test.ts', 'lib/retrieval-docs-parity.test.ts'], browserFiles: ['e2e/docs-reading-layout.spec.ts'], nativeReuse: true }),
+  // Retrieval hosting cutover (2026-12-12): the model adapters and the profile that names them, the
+  // document-content trust label the answer path emits, the registry file the deployment is given,
+  // the gateway Worker that fronts Workers AI, and the health script. The only executable checks that
+  // own these paths are their suites; the gateway is a deployment artifact with no local suite, so it
+  // rides this owner rather than a new lane. No browser, database or CDR worker lane is selected: none
+  // of these paths changes a route's HTML, a migration, or the quarantine worker.
+  affectedGroup('retrieval-hosting',
+    /^(?:nextjs\/(?:docs\/runbooks\/[A-Za-z0-9_.-]+\.(?:md|json)|lib\/(?:document-content-trust|embedder-adapter|embedder-adapter-cloudflare|reranker-adapter|reranker-adapter-cloudflare|retrieval-profile|retrieval-runtime-config|retrieval-registry-cutover|prompt-injection)(?:\.test)?\.ts|scripts\/retrieval-health\.mjs)|quarantine-sidecar\/foundation-retrieval-gateway\/[A-Za-z0-9_./-]+)$/,
+    { unitFiles: ['lib/document-content-trust.test.ts', 'lib/embedder-adapter-cloudflare.test.ts',
+      'lib/reranker-adapter-cloudflare.test.ts', 'lib/retrieval-registry-cutover.test.ts',
+      'lib/retrieval-runtime-config.test.ts', 'lib/prompt-injection.test.ts'] }),
   // The directory lens reuses the unchanged navigation helper; only this exact source dependency joins lifecycle checks.
   // app/workspace-no1.css is the workspace shell's global sheet (scoped to .one-path-workspace), the twin of the shell module
   // app/workspace/workspace-ultimate.module.css already owned here; it joins by exact path (direction C, PR #183).
