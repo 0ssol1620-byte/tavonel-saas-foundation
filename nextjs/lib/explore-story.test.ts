@@ -440,3 +440,17 @@ describe("public copy on this lane's surfaces", () => {
     expect(drawer).toMatch(/<dt>Objects[^<]*<small>\{EXPLORE_COPY\.countsQualifier\}<\/small><\/dt>/);
   });
 });
+/*
+  E3. The Change act's source links open the same verification surfaces the Evidence sheet's do, so
+  they are the same link: `link-verify` (the verified-link grammar in app/tavonel.css: an underlined
+  44px row), not a bare 14px green word. Every `styles.sourceLink` in change-act.tsx carries it.
+*/
+describe("the Change act's source links use the verified-link grammar", () => {
+  const source = read("components/explore/change-act.tsx");
+  it("gives every sourceLink the link-verify class", () => {
+    const links = source.match(/styles\.sourceLink/g) ?? [];
+    const verified = source.match(/link-verify \$\{styles\.sourceLink\}/g) ?? [];
+    expect(links.length).toBeGreaterThanOrEqual(2);
+    expect(verified.length).toBe(links.length);
+  });
+});

@@ -73,7 +73,7 @@ function ArrivalCard({ arrival }: { arrival: ExploreChangeArrivalView }) {
       ) : null}
       <p className={styles.revisionLocator}>Page {arrival.page} of {arrival.pageCount}</p>
       <footer>
-        <Link className={styles.sourceLink} href={arrival.href as Route} target="_blank" rel="noreferrer">
+        <Link className={`link-verify ${styles.sourceLink}`} href={arrival.href as Route} target="_blank" rel="noreferrer">
           {rendered ? "Open the reference render" : "Open the original PDF"}
         </Link>
       </footer>
@@ -186,7 +186,7 @@ export default function ChangeAct({
           </p>
           <footer>
             <Link
-              className={styles.sourceLink}
+              className={`link-verify ${styles.sourceLink}`}
               href={change.baseline.href as Route}
               target="_blank"
               rel="noreferrer"
