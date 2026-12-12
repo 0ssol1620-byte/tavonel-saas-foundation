@@ -16,7 +16,11 @@ import { expect, test, type Page } from "@playwright/test";
   button-link.module.css, `.primary` and `.onDark`). The legacy accent rgb(0, 91, 179) (--tv-action,
   decision.md G-H 255°) is not a V34 action colour, so a filled action that still paints it fails.
   A filled action is a legacy `.btn` (still used by retained page bodies) or a V34 pill: a link or
-  button with an opaque ground and the `--v34-radius-button` (8px CTA) or `--v34-radius-pill` radius.
+  button with an opaque ground and the `--v34-radius-pill` radius, or the `--v34-radius-button` (8px
+  CTA) radius on a ground that is not a V34 surface token. 8px is also `--v34-radius-panel`, so an
+  8px control painted a surface colour (--v34-white, paper, the forest/dark grounds: an evidence row
+  button, the film play button) is a panel or a secondary control, not a filled action, and is not
+  measured; any other 8px ground, such as the legacy accent, is.
 
   Two retirement sets. The four blues are retired everywhere. The rest -- the paper green, the dark
   mint, Home's region amber and the violets -- are retired on the public PAPER surfaces: the dark
@@ -54,11 +58,14 @@ function v34Token(name: string) {
   return `rgb(${r}, ${g}, ${b})`;
 }
 const ACTION = { light: v34Token("--v34-header-btn"), dark: v34Token("--v34-lime") };
+/** The V34 grounds that paint a surface (panel, row, card, scene), never a filled action. */
+const SURFACES = ["white", "paper", "green", "cases", "route-foot", "bridge", "final", "forest", "dark", "connect", "world", "step-bg", "secondary-hover"]
+  .map((token) => v34Token(`--v34-${token}`));
 
 type Audit = { retired: string[]; actions: Array<{ what: string; background: string; darkGround: boolean }> };
 
 /** Runs in the page; self-contained because Playwright serialises it. */
-function audit({ everywhere, onPaper }: { everywhere: string[]; onPaper: string[] }): Audit {
+function audit({ everywhere, onPaper, surfaces }: { everywhere: string[]; onPaper: string[]; surfaces: string[] }): Audit {
   const rgbOf = (hex: string) => [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16));
   const everywhereRgb = everywhere.map((hex) => ({ hex, rgb: rgbOf(hex) }));
   const paperRgb = onPaper.map((hex) => ({ hex, rgb: rgbOf(hex) }));
@@ -114,22 +121,26 @@ function audit({ everywhere, onPaper }: { everywhere: string[]; onPaper: string[
   const legacyFilled = ":is(.btn, .btn-primary, .lv2-cta):not(.ghost, .btn-ghost, .btn-secondary, .btn-danger, :disabled, [aria-disabled=\"true\"])";
   // The V34 CTA radius (8px) and the pill radius, resolved where the shell declares them (`.site`); absent on a page without the shell.
   const site = document.querySelector("[data-v34-site]");
-  const pill: string[] = [];
+  const radii: string[] = [];
   if (site) {
     for (const token of ["--v34-radius-button", "--v34-radius-pill"]) {
       const probe = document.createElement("span");
       probe.style.setProperty("border-top-left-radius", `var(${token})`);
       site.append(probe);
-      pill.push(getComputedStyle(probe).borderTopLeftRadius);
+      radii.push(getComputedStyle(probe).borderTopLeftRadius);
       probe.remove();
     }
   }
+  const [buttonRadius, pillRadius] = radii;
   const isFilled = (el: Element) => {
     if (el.matches(legacyFilled)) return true;
-    if (!pill.length || !el.matches("a, button") || el.matches(":disabled, [aria-disabled=\"true\"]")) return false;
+    if (!radii.length || !el.matches("a, button") || el.matches(":disabled, [aria-disabled=\"true\"]")) return false;
     const style = getComputedStyle(el);
     const bg = colours(style.backgroundColor)[0];
-    return Boolean(bg && bg.alpha === 1) && pill.includes(style.borderTopLeftRadius);
+    if (!bg || bg.alpha !== 1) return false;
+    if (style.borderTopLeftRadius === pillRadius) return true;
+    // 8px is shared with the panel radius: a V34 surface ground there is a panel or secondary control, not a CTA.
+    return style.borderTopLeftRadius === buttonRadius && !surfaces.includes(`rgb(${bg.rgb.join(", ")})`);
   };
   for (const el of document.querySelectorAll("body *")) {
     if (!isFilled(el)) continue;
@@ -149,7 +160,7 @@ function audit({ everywhere, onPaper }: { everywhere: string[]; onPaper: string[
 async function measure(page: Page) {
   // No pointer over the page: a hovered control is the hover token, which is not what is measured.
   await page.mouse.move(0, 0);
-  return page.evaluate(audit, { everywhere: RETIRED_EVERYWHERE, onPaper: RETIRED_ON_PAPER });
+  return page.evaluate(audit, { everywhere: RETIRED_EVERYWHERE, onPaper: RETIRED_ON_PAPER, surfaces: SURFACES });
 }
 
 test.describe("brand tokens as painted (UX-L1)", () => {
@@ -188,7 +199,9 @@ test.describe("brand tokens as painted (UX-L1)", () => {
           + `<p id="probe-mint" style="color:#7be0be">b</p>`
           + `<a class="btn" id="probe-ink" href="#" style="background:#15191d">c</a>`
           // A V34 pill (no legacy class) painted in the retired legacy accent.
-          + `<a id="probe-pill" href="#" style="background:#005bb3;border-radius:var(--v34-radius-button)">e</a>`;
+          + `<a id="probe-pill" href="#" style="background:#005bb3;border-radius:var(--v34-radius-button)">e</a>`
+          // A white panel-style button at the same 8px radius is a surface, not an action.
+          + `<button id="probe-panel" type="button" style="background:#ffffff;border-radius:var(--v34-radius-panel)">f</button>`;
         main.prepend(probe);
         const dark = document.createElement("div");
         dark.style.background = "#0e1013";
@@ -207,5 +220,6 @@ test.describe("brand tokens as painted (UX-L1)", () => {
     const pill = actions.find((action) => action.what.startsWith("a#probe-pill"));
     expect(pill?.background, "a V34 pill is measured as a filled action").toBe("rgb(0, 91, 179)");
     expect(pill?.background).not.toBe(pill?.darkGround ? ACTION.dark : ACTION.light);
+    expect(actions.some((action) => action.what.startsWith("button#probe-panel")), "a white 8px panel button is not an action").toBe(false);
   });
 });
