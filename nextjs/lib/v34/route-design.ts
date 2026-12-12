@@ -9,6 +9,17 @@
   - The footer is EXCLUDED from the dark share (it is now a light surface:
     `--v34-green`). The share is the dark area of `main` over the height of `main`.
   - The palette stays V34 (#f7f8f4 paper / #102922 dark); the plan's warm paper and navy are not used.
+
+  Dark-theme decision, 2026-12-13 (tavonel-dark-develop-plan, stage 0b): the site moves to a dark default
+  surface in later stages. Palette: the lime/forest identity is kept (lime is a dot only); the ground is
+  #08090a with panel #0e0f11; Paper (#f7f8f4) stays only for the raw-evidence viewer (source page renders,
+  citation card interiors). The tokens exist as --v34-d-* in tokens.module.css and nothing reads them yet.
+  The table below is NOT changed by this decision: its surface and dark-share numbers are still the
+  2026-12-12 plan's TARGETS for a light-default site. The dark-theme plan gives no per-route dark-default
+  share and no band cap, so none is invented here: every such number stays as it is, or null where the
+  plan was silent. When a later stage fixes a dark-default share, it lands as new numbers with their source
+  in this table and in `route-design.test.ts` together; the 50% test below ("paper < 50, instrument >= 50")
+  describes the light-default reading and is the line that stage will have to move on purpose.
   - The ratio is checked by a unit test only (`route-design.test.ts`), no e2e.
 
   `surface` is the PAGE character (plan: Paper / Hybrid / Instrument), not a band's colour class.
