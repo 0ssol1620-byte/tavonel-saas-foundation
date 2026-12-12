@@ -16,6 +16,14 @@ import {
 //   - the response is validated (indices in range, unique, finite scores) before it is trusted.
 export const HOSTED_RERANKER_REQUEST_TIMEOUT_MS = HOSTED_EMBEDDER_REQUEST_TIMEOUT_MS;
 export const HOSTED_RERANKER_MAX_CANDIDATES = 32;
+/**
+ * BGE-RERANKER-BASE scores the first 512 tokens of the pair and nothing after them, while a
+ * corpus unit may hold up to 20,000 characters (0020). The gateway refuses a text over its own
+ * cap rather than truncating silently, so the adapter sends the window the model actually reads:
+ * without this, one long section failed the whole rerank call and every answer degraded to
+ * `reranker_unavailable` while both roles were selected.
+ */
+export const HOSTED_RERANKER_MAX_TEXT_CHARS = 3_500;
 export const HOSTED_RERANKER_SCHEMA = "tavonel.retrieval_gateway.rerank.v1";
 
 type GatewayRerankResponse = {
@@ -120,7 +128,14 @@ export function createHostedRerankerAdapter(
           response = await fetcher(`${endpoint}/rerank`, {
             method: "POST",
             headers,
-            body: JSON.stringify({ query, texts: candidates.map((candidate) => candidate.text) }),
+            body: JSON.stringify({
+              query: query.length > HOSTED_RERANKER_MAX_TEXT_CHARS
+                ? query.slice(0, HOSTED_RERANKER_MAX_TEXT_CHARS)
+                : query,
+              texts: candidates.map((candidate) => (candidate.text.length > HOSTED_RERANKER_MAX_TEXT_CHARS
+                ? candidate.text.slice(0, HOSTED_RERANKER_MAX_TEXT_CHARS)
+                : candidate.text)),
+            }),
             signal: AbortSignal.timeout(options?.timeoutMs ?? timeoutMs),
           });
         } catch (error) {
