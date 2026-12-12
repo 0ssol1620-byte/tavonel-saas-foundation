@@ -252,12 +252,22 @@ async function probeControl(page: Page, c: Locator, sig: (el: Element) => string
   await page.waitForTimeout(260);
   const settled = await c.evaluate(sig);
   if (rest === settled && rest === hovered) out.push({ pass: "state-hover", selector: label, detail: "hover changes nothing painted" });
-  await c.focus();
-  const focusSig = await c.evaluate(e => {
+  // Focus state and focus style are read in ONE evaluate on ONE element handle: two separate locator resolves can
+  // land on different nodes when the world island swaps the control in between, and the second one is unfocused.
+  const readFocus = () => c.evaluate(e => {
     const s = getComputedStyle(e);
-    return s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0 ? "outline" : s.boxShadow !== "none" ? "shadow" : "";
+    const sig = s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0 ? "outline" : s.boxShadow !== "none" ? "shadow" : "";
+    return { focused: e.ownerDocument.activeElement === e, sig };
   });
-  if (!focusSig) out.push({ pass: "state-focus", selector: label, detail: "focus shows no outline or box-shadow" });
+  await c.focus();
+  let focus = await readFocus();
+  // One re-focus (a fresh locator resolution) when focus did not land on the node that was read; never more.
+  if (!focus.focused) {
+    await c.focus();
+    focus = await readFocus();
+  }
+  // A focused control with no outline or shadow is still reported; so is one that never took focus.
+  if (!focus.sig) out.push({ pass: "state-focus", selector: label, detail: `focus shows no outline or box-shadow${focus.focused ? "" : " (focus not retained)"}` });
   return out;
 }
 
