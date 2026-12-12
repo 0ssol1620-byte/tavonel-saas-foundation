@@ -374,3 +374,19 @@ describe("the persona band's presentation rules", () => {
     expect(ruleOf("ui/scroll-table.module.css", "cell")).toMatch(/font-variant-numeric:\s*tabular-nums/);
   });
 });
+
+/*
+  The count the overhaul reports (a route counts when its body file imports AND renders the band component):
+  A, evidence trace, is EvidenceBand or PersonaEvidenceBand; D, set-up and assurance, is SampleFrame.
+*/
+describe("route band count: archetypes A and D", () => {
+  const body = (key: string) => readFileSync(join(root, "components/v34/routes", key, `${key}.tsx`), "utf8");
+  const renders = (key: string, names: string[]) => names.some((n) => new RegExp(`import \\{[^}]*\\b${n}\\b[^}]*\\} from`).test(body(key)) && new RegExp(`<${n}\\b`).test(body(key)));
+  const A = ["research", "engineering", "markets", "trading", "realestate", "personal", "creators"];
+  const D = ["enterprise", "connect", "developers", "changes", "evidence", "solutions"];
+
+  it("renders the evidence band on every A route and the sample frame on every D route", () => {
+    expect(A.filter((key) => !renders(key, ["EvidenceBand", "PersonaEvidenceBand"]))).toEqual([]);
+    expect(D.filter((key) => !renders(key, ["SampleFrame"]))).toEqual([]);
+  });
+});

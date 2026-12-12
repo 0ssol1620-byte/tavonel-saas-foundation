@@ -13,7 +13,6 @@ const to = (key: V34RouteKey): Route => v34Route(key).path;
 export const HERO = {
   eyebrow: "Engineering references",
   secondary: { href: to("changes"), label: "See how changes compare" },
-  caption: "An earlier and a later revision of a standard, with the requirement that differs traced to the page that states it.",
 } as const;
 
 /* The prototype's support-issue split, without the rows the register removes (firmware identification, the deprecated-procedure flag). */

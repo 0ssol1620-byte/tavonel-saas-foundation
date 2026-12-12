@@ -115,7 +115,7 @@ describe("typed counts", () => {
   The lane review found three prototype parts missing. Register row /engineering removes firmware
   identification, the deprecated-procedure flag, the Approved service Skill and supplier exchange,
   and nothing else, so the support-issue split and the two reference actions are restored without
-  those rows. The diff visual is the hero's own drawn art (two revisions, the changed line, its page).
+  those rows. The hero's foot is the evidence band, the same one /research opens with.
 */
 describe("what the register keeps from the prototype", () => {
   const html = renderToStaticMarkup(createElement(EngineeringBody));
@@ -143,20 +143,10 @@ describe("what the register keeps from the prototype", () => {
     }
   });
 
-  it("draws the diagram in 1px hairlines that do not scale with the figure, the changed line at 2px", () => {
-    const art = code.find((x) => x.f === "engineering-art.tsx")!.text;
-    const widths = [...art.matchAll(/strokeWidth="([\d.]+)"/g)].map((m) => Number(m[1]));
-    expect(widths.sort()).toEqual([1, 2]);
-    expect(art).toContain('stroke="currentColor" strokeWidth="1"');
-    expect(art).toContain('const hair = { vectorEffect: "non-scaling-stroke" }');
-    // every stroked element inside the group carries it; only the filled highlight and the dot do not
-    const group = art.slice(art.indexOf("<g "), art.indexOf("</g>"));
-    expect(group.match(/<(?:path|rect)\b/g)).toHaveLength(9);
-    expect(group.match(/<(?:path|rect) \{\.\.\.hair\}/g)).toHaveLength(9);
-  });
-
-  it("keeps the diff visual as the hero's own drawn art", () => {
-    expect(html.indexOf("An earlier and a later revision of a standard side by side")).toBeGreaterThan(-1);
-    expect(html.indexOf("An earlier and a later revision of a standard side by side")).toBeLessThan(at(SUPPORT.title));
+  it("renders the evidence band in the hero foot, before the support split, and draws no art of its own", () => {
+    expect(at("data-evidence-band")).toBeGreaterThan(-1);
+    expect(at("data-evidence-band")).toBeLessThan(at(SUPPORT.title));
+    expect(code.map((x) => x.f).filter((f) => f.endsWith("-art.tsx"))).toEqual([]);
+    expect(code.find((x) => x.f === "engineering.tsx")!.text).toMatch(/foot=\{<EvidenceBand \/>\}/);
   });
 });
