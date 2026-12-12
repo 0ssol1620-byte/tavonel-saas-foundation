@@ -301,10 +301,10 @@ describe("tools/list conformance: the live contract is pinned by digest", () => 
     deliberately, in the same commit as the change, and say why in the commit message.
   */
   const PINS = {
-    default: "249d75d5e443cc266a449581c3c3a1063c40a99b951ed40bf8da1f74fddb7024",
-    canonical: "7fcea0b8c0bd1538a7f745491aafe17a10e6ce8dd61580719a05d6aa8d158acb",
-    stage2: "99850886d741eabf2251e74591172fee66c66c2c3896a022e04fd825d8c3e3b0",
-    everything: "9f1fe8f7ac5b76d87110459b1fcc65cbd66f0b132acc8d716e2a22f9caf4e4cb",
+    default: "e6bf47798728c553ef526a64c5dc75c5ca4cb177d238d6ac522efe2f5faefab6",
+    canonical: "036fd0682d7b44f872a5a62e5e777c12b81c211b3834af9e6fd246d0d517916e",
+    stage2: "84270a7cde0e3deddbaa1ec1878b89bc387fc98d7dd9f62abffb2358b7456801",
+    everything: "f51a47835b1bc4c15be136d174baa5f09ae5b4a55fd01a324af6e63c9952a810",
   };
   const withFlags = async (flags: Record<string, string>) => {
     for (const [name, value] of Object.entries(flags)) vi.stubEnv(name, value);

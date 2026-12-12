@@ -286,6 +286,8 @@ describe("the answer adapter carries the retriever's state and refuses a malform
     excerpt: PREVIEW,
     // The citation shape since WO-ASK-0; the view builder under test does not read it.
     window: { start: 0, end: 417, regionLength: FULL.length },
+    // Since 2026-12-12 every excerpt carries the untrusted-content label; not read here either.
+    trust: { untrustedContent: true as const, instructionLike: false },
     ...overrides,
   });
   const fixture = (overrides: Partial<ExploreSampleAnswer>): ExploreSampleAnswer => ({

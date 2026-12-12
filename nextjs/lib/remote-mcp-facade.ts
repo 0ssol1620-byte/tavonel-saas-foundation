@@ -11,6 +11,7 @@ import { sealClaims, unsealClaims } from "./sealed-claims";
 import { parseTemporal } from "./world-activation-history";
 import { LAYOUT_META_KEY, LAYOUT_PAGES_MAX, fitLayout } from "./remote-mcp-table-layout";
 import { LAYOUT_SCHEMA, layoutCells, type PageLayout } from "./table-layout";
+import { DOCUMENT_CONTENT_NOTICE, looksLikeInstructionContent, trustOf } from "./document-content-trust";
 
 /*
   Canonical `search` / `fetch` for the remote MCP endpoint (WO-D19-1), behind
@@ -58,8 +59,17 @@ const SEARCH_OUTPUT_SCHEMA = {
           title: { type: "string" },
           url: { type: "string", format: "uri", description: "Opens the workspace's Sources page for a signed-in member of this workspace; the cited page and box are in the result's metadata." },
           text: { type: "string" },
+          trust: {
+            type: "object",
+            properties: {
+              untrustedContent: { type: "boolean", const: true },
+              instructionLike: { type: "boolean" },
+            },
+            required: ["untrustedContent", "instructionLike"],
+            additionalProperties: false,
+          },
         },
-        required: ["id", "title", "url", "text"],
+        required: ["id", "title", "url", "text", "trust"],
         additionalProperties: false,
       },
     },
@@ -73,6 +83,7 @@ const SEARCH_OUTPUT_SCHEMA = {
       required: ["code"],
       additionalProperties: false,
     },
+    notices: { type: "array", items: { type: "string" } },
     held_conflicts: {
       type: "array",
       items: {
@@ -105,6 +116,7 @@ const FETCH_OUTPUT_SCHEMA = {
         evidence_ids: STRING_LIST,
         known_at: { type: ["string", "null"] },
         untrusted_content: { type: "boolean", const: true },
+        instruction_like: { type: "boolean" },
         // Present only when the id names one page of a longer evidence (WO-MCP-FETCH-2).
         matched_bbox: { type: "array", items: { type: "number" }, minItems: 4, maxItems: 4 },
         continuation: {
@@ -268,11 +280,12 @@ export function createCanonicalFacade(input: {
         a: principal!.authorizationRevision, k: knownAt, exp: now() + TTL_MS,
         p: page, b: page !== null && isBbox(item.bbox1000) ? item.bbox1000 : null,
       }, key!);
-      return { id, title: sourceTitle(item.sourceVersionId, item.pageNumber1), url: evidenceUrl(origin, world!, evidenceIds[0]!), text: item.text };
+      return { id, title: sourceTitle(item.sourceVersionId, item.pageNumber1), url: evidenceUrl(origin, world!, evidenceIds[0]!), text: item.text, trust: trustOf(typeof item.text === "string" ? item.text : "") };
     });
     const held = Array.isArray(packet.heldConflicts) ? packet.heldConflicts as Json[] : [];
     const out: Json = {
       results,
+      ...(results.length > 0 ? { notices: [DOCUMENT_CONTENT_NOTICE] } : {}),
       ...(results.length === 0 ? { notice: { code: "SEARCH_EMPTY", abstention_reasons: Array.isArray(packet.abstentionReasons) ? packet.abstentionReasons : [] } } : {}),
       ...(held.length > 0 ? { held_conflicts: held.map((conflict) => ({ claim_ids: conflict.claimIds, reason: conflict.reason })) } : {}),
     };
@@ -371,6 +384,7 @@ export function createCanonicalFacade(input: {
         evidence_ids: wanted,
         known_at: known,
         untrusted_content: true,
+        instruction_like: looksLikeInstructionContent(typeof first.text === "string" ? first.text : ""),
         ...(page !== null ? {
           ...(bbox !== null ? { matched_bbox: bbox } : {}),
           // Other pages of the same evidence, as ids this caller can fetch. complete is true only when nothing else exists.

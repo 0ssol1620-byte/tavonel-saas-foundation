@@ -6,12 +6,25 @@ import {
 } from "./embedder-adapter-runpod";
 import type { EmbedderAdapter } from "./embedder-adapter";
 import {
+  createHostedEmbedderAdapter,
+  HOSTED_EMBEDDER_REQUEST_TIMEOUT_MS,
+  looksLikeHostedRetrievalUrl,
+  type HostedRetrievalConnection,
+} from "./embedder-adapter-cloudflare";
+import {
   createRunPodRerankerAdapter,
   RUNPOD_RERANKER_REQUEST_TIMEOUT_MS,
 } from "./reranker-adapter-runpod";
 import type { RerankerAdapter } from "./reranker-adapter";
+import { createHostedRerankerAdapter, HOSTED_RERANKER_REQUEST_TIMEOUT_MS } from "./reranker-adapter-cloudflare";
 import { governEmbedderAdapter, governRerankerAdapter } from "./retrieval-model-provider-governance";
-import { buildBgeM3BaselineProfile, type RetrievalProfile } from "./retrieval-profile";
+import {
+  buildBgeM3BaselineProfile,
+  buildHostedRetrievalProfile,
+  CLOUDFLARE_GATEWAY_EMBED_MODEL,
+  CLOUDFLARE_GATEWAY_RERANK_MODEL,
+  type RetrievalProfile,
+} from "./retrieval-profile";
 import {
   readRetrievalModelRegistry,
   selectRegisteredRetrievalModel,
@@ -53,7 +66,11 @@ import { loadAdaptiveRouterPlan } from "./adaptive-router-control-plane-store";
 export const BGE_M3_REVISION = "142964af7e05de16511657561de8e8750fc153a0";
 export const BGE_RERANKER_V2_M3_REVISION = "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e";
 /** The paid provider both retrieval adapters dispatch through; also the circuit/ledger key. */
-export const RETRIEVAL_MODEL_PROVIDER = "runpod";
+export const RETRIEVAL_MODEL_PROVIDER = "cloudflare";
+/** Registry ids of the hosted deployment (the registry file the production env is given). */
+export const HOSTED_EMBEDDER_REGISTRY_ID = "retrieval-cf-bge-m3";
+export const HOSTED_RERANKER_REGISTRY_ID = "retrieval-cf-bge-reranker-base";
+/** Registry ids of the RunPod TEI deployment this profile replaced. */
 export const BGE_M3_REGISTRY_ID = "retrieval-bge-m3";
 export const BGE_RERANKER_V2_M3_REGISTRY_ID = "retrieval-bge-reranker-v2-m3";
 
@@ -61,61 +78,189 @@ export type RetrievalRuntimeEnv = {
   embedderUrl: string;
   rerankerUrl: string;
   apiKey: string;
+  /**
+   * Hosts the deployment has named as retrieval destinations. A URL that is not on this list is
+   * refused before a model is called, whether it arrived through an env var, a preview
+   * deployment's own settings or a mistake in a dashboard.
+   */
+  allowedHosts?: readonly string[];
+  /**
+   * Whether the hosted adapters run inside the paid-provider gate (`governEmbedderAdapter`, the
+   * provider circuit and the `gpu_second` ledger). Off unless the deployment says
+   * TAVONEL_RETRIEVAL_PROVIDER_GOVERNANCE=on.
+   *
+   * Why it is not simply on: that gate meters GPU SECONDS against a RunPod daily cap, and it
+   * refuses a provider whose circuit row does not exist. Workers AI bills per token, so a
+   * gpu_second reservation is not a bound on its spend, and the circuit row for a new provider is
+   * created by a service-role-only RPC. Turning the gate on before that row exists would refuse
+   * every hosted call with MODEL_PROVIDER_CIRCUIT_STATE_UNAVAILABLE -- the same silent degradation
+   * this cutover removes. The gateway's own secret and Cloudflare's account allowance bound the
+   * exposure until a per-token ledger lands; `foundation_model_attempt_receipts` still records
+   * every retrieval attempt either way.
+   */
+  providerGovernance?: boolean;
 };
+
+/** Hosts a legacy RunPod TEI deployment may use, kept so an existing configuration stays valid. */
+const RUNPOD_RETRIEVAL_HOSTS = ["api.runpod.ai", ".api.runpod.ai"] as const;
+
+function parseAllowedHosts(value: string | undefined): string[] | null {
+  const raw = (value ?? "").trim();
+  if (raw.length === 0) return null;
+  const hosts = raw.split(",").map((entry) => entry.trim().toLowerCase()).filter((entry) => entry.length > 0);
+  return hosts.length > 0 ? hosts : null;
+}
+
+/**
+ * Which recipe this deployment runs: the hosted per-token models when it names their host, the
+ * RunPod TEI pair when it does not.
+ *
+ * The profile is a deployment-level choice, not a per-request one: it decides which compile run
+ * an index belongs to, so the request path, the index-status read and the compile job must all
+ * agree on the answer. They read it here and nowhere else.
+ */
+export function deploymentUsesHostedRetrieval(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): boolean {
+  return parseAllowedHosts(env.TAVONEL_RETRIEVAL_ALLOWED_HOSTS) !== null;
+}
 
 // Fail-closed, matching readProductCoreV2Env's pattern (core-runtime-v2.ts): a caller gets
 // null and must refuse to proceed, never a partially-configured adapter that looks live
 // but silently can't reach anything.
 //
-// Names follow this project's existing TAVONEL_-prefixed convention (TAVONEL_R2_*,
-// TAVONEL_SESSION_SECRET, ...) rather than the bare RUNPOD_API_KEY this module used
-// before anyone had actually looked at what was already configured in Vercel --
-// TAVONEL_RUNPOD_API_KEY already existed there (Production-only; add Preview scope to
-// exercise this from a branch deployment). The two URL vars are new since the TEI
-// endpoints they point at were only just deployed.
+// 2026-12-12: production points at the TAVONEL retrieval gateway (a Worker with an AI binding
+// over Cloudflare Workers AI) instead of the scale-to-zero RunPod TEI endpoints. The variable
+// names are unchanged on purpose -- TAVONEL_RETRIEVAL_EMBEDDER_URL / _RERANKER_URL / _API_KEY are
+// the same three an operator already knows, and a value change is a dashboard edit, not a
+// deploy. What is new is TAVONEL_RETRIEVAL_ALLOWED_HOSTS: the explicit list of hosts this
+// deployment will talk to. Without it only RunPod hosts are admissible, so an existing
+// configuration keeps working and a new one has to be named to be used.
 export function readRetrievalRuntimeEnv(
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): RetrievalRuntimeEnv | null {
   const embedderUrl = env.TAVONEL_RETRIEVAL_EMBEDDER_URL?.trim() ?? "";
   const rerankerUrl = env.TAVONEL_RETRIEVAL_RERANKER_URL?.trim() ?? "";
-  const apiKey = env.TAVONEL_RUNPOD_API_KEY?.trim() ?? "";
-  if (!looksLikeRunPodEmbeddingUrl(embedderUrl) || !looksLikeRunPodEmbeddingUrl(rerankerUrl)
-    || apiKey.length === 0) return null;
-  return { embedderUrl, rerankerUrl, apiKey };
+  const apiKey = (env.TAVONEL_RETRIEVAL_API_KEY ?? env.TAVONEL_RUNPOD_API_KEY ?? "").trim();
+  const named = parseAllowedHosts(env.TAVONEL_RETRIEVAL_ALLOWED_HOSTS);
+  if (apiKey.length === 0) return null;
+  const embedderAllowed = named
+    ? looksLikeHostedRetrievalUrl(embedderUrl, named)
+    : looksLikeRunPodEmbeddingUrl(embedderUrl);
+  const rerankerAllowed = named
+    ? looksLikeHostedRetrievalUrl(rerankerUrl, named)
+    : looksLikeRunPodEmbeddingUrl(rerankerUrl);
+  if (!embedderAllowed || !rerankerAllowed) return null;
+  return {
+    embedderUrl,
+    rerankerUrl,
+    apiKey,
+    allowedHosts: named ?? [...RUNPOD_RETRIEVAL_HOSTS],
+    providerGovernance: (env.TAVONEL_RETRIEVAL_PROVIDER_GOVERNANCE ?? "").trim().toLowerCase() === "on",
+  };
 }
 
-export function buildProductionRetrievalProfile(workspaceKey: string): RetrievalProfile {
+export function buildProductionRetrievalProfile(
+  workspaceKey: string,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): RetrievalProfile {
+  return deploymentUsesHostedRetrieval(env)
+    ? buildHostedRetrievalProfile(workspaceKey)
+    : buildLegacyRunPodRetrievalProfile(workspaceKey);
+}
+
+/** The BGE-M3 + TEI recipe this runtime used before 2026-12-12; kept for lineage and tests. */
+export function buildLegacyRunPodRetrievalProfile(workspaceKey: string): RetrievalProfile {
   return buildBgeM3BaselineProfile(workspaceKey, BGE_M3_REVISION, BGE_RERANKER_V2_M3_REVISION);
 }
 
+function hostedIdentityMatches(env: RetrievalRuntimeEnv): boolean {
+  // A named allowlist means the hosted adapter (the gateway contract); no list means the legacy
+  // RunPod TEI endpoints, which are still valid and still speak TEI.
+  return (env.allowedHosts?.length ?? 0) > 0;
+}
+
 export function createProductionEmbedderAdapter(env: RetrievalRuntimeEnv, workspaceKey: string): EmbedderAdapter {
-  const config: RunPodConnectionConfig = { url: env.embedderUrl, apiKey: env.apiKey };
-  const adapter = createRunPodEmbedderAdapter(
-    { provider: "huggingface", model: "BAAI/bge-m3", revision: BGE_M3_REVISION, dimension: 1024, normalize: true },
+  const hosted = hostedIdentityMatches(env);
+  const profile = hosted ? buildHostedRetrievalProfile(workspaceKey) : buildLegacyRunPodRetrievalProfile(workspaceKey);
+  if (!hosted) {
+    const config: RunPodConnectionConfig = { url: env.embedderUrl, apiKey: env.apiKey };
+    const adapter = createRunPodEmbedderAdapter(
+      { provider: "huggingface", model: "BAAI/bge-m3", revision: BGE_M3_REVISION, dimension: 1024, normalize: true },
+      config,
+    );
+    return governEmbedderAdapter(adapter, {
+      tenantId: workspaceKey,
+      provider: "runpod",
+      model: "BAAI/bge-m3",
+      maximumUnits: Math.ceil(RUNPOD_EMBEDDER_REQUEST_TIMEOUT_MS / 1_000) + 5,
+      reservationSeconds: 60,
+    });
+  }
+  const config: HostedRetrievalConnection = {
+    url: env.embedderUrl,
+    apiKey: env.apiKey,
+    providerModelId: CLOUDFLARE_GATEWAY_EMBED_MODEL,
+  };
+  const adapter = createHostedEmbedderAdapter(
+    {
+      provider: profile.embedding.provider,
+      model: profile.embedding.model,
+      revision: profile.embedding.revision,
+      dimension: profile.embedding.dimension,
+      normalize: profile.embedding.normalize,
+    },
     config,
+    env.allowedHosts ?? [],
   );
-  return governEmbedderAdapter(adapter, {
-    tenantId: workspaceKey,
-    provider: RETRIEVAL_MODEL_PROVIDER,
-    model: "BAAI/bge-m3",
-    maximumUnits: Math.ceil(RUNPOD_EMBEDDER_REQUEST_TIMEOUT_MS / 1_000) + 5,
-    reservationSeconds: 60,
-  });
+  return env.providerGovernance
+    ? governEmbedderAdapter(adapter, {
+        tenantId: workspaceKey,
+        provider: RETRIEVAL_MODEL_PROVIDER,
+        model: profile.embedding.model,
+        maximumUnits: Math.ceil(HOSTED_EMBEDDER_REQUEST_TIMEOUT_MS / 1_000) * 2 + 10,
+        reservationSeconds: 60,
+      })
+    : adapter;
 }
 
 export function createProductionRerankerAdapter(env: RetrievalRuntimeEnv, workspaceKey: string): RerankerAdapter {
-  const config: RunPodConnectionConfig = { url: env.rerankerUrl, apiKey: env.apiKey };
-  const adapter = createRunPodRerankerAdapter(
-    { provider: "huggingface", model: "BAAI/bge-reranker-v2-m3", revision: BGE_RERANKER_V2_M3_REVISION },
+  const hosted = hostedIdentityMatches(env);
+  const profile = hosted ? buildHostedRetrievalProfile(workspaceKey) : buildLegacyRunPodRetrievalProfile(workspaceKey);
+  const reranker = profile.reranker!;
+  if (!hosted) {
+    const config: RunPodConnectionConfig = { url: env.rerankerUrl, apiKey: env.apiKey };
+    const adapter = createRunPodRerankerAdapter(
+      { provider: "huggingface", model: "BAAI/bge-reranker-v2-m3", revision: BGE_RERANKER_V2_M3_REVISION },
+      config,
+    );
+    return governRerankerAdapter(adapter, {
+      tenantId: workspaceKey,
+      provider: "runpod",
+      model: "BAAI/bge-reranker-v2-m3",
+      maximumUnits: Math.ceil(RUNPOD_RERANKER_REQUEST_TIMEOUT_MS / 1_000) + 5,
+      reservationSeconds: 60,
+    });
+  }
+  const config: HostedRetrievalConnection = {
+    url: env.rerankerUrl,
+    apiKey: env.apiKey,
+    providerModelId: CLOUDFLARE_GATEWAY_RERANK_MODEL,
+  };
+  const adapter = createHostedRerankerAdapter(
+    { provider: reranker.provider, model: reranker.model, revision: reranker.revision },
     config,
+    env.allowedHosts ?? [],
   );
-  return governRerankerAdapter(adapter, {
-    tenantId: workspaceKey,
-    provider: RETRIEVAL_MODEL_PROVIDER,
-    model: "BAAI/bge-reranker-v2-m3",
-    maximumUnits: Math.ceil(RUNPOD_RERANKER_REQUEST_TIMEOUT_MS / 1_000) + 5,
-    reservationSeconds: 60,
-  });
+  return env.providerGovernance
+    ? governRerankerAdapter(adapter, {
+        tenantId: workspaceKey,
+        provider: RETRIEVAL_MODEL_PROVIDER,
+        model: reranker.model,
+        maximumUnits: Math.ceil(HOSTED_RERANKER_REQUEST_TIMEOUT_MS / 1_000) * 2 + 10,
+        reservationSeconds: 60,
+      })
+    : adapter;
 }
 
 export type RetrievalRuntimeFallback = {
@@ -383,16 +528,22 @@ export function selectProductionRetrievalRuntime(
   const env = options.env === undefined ? readRetrievalRuntimeEnv() : options.env;
   const registry = options.registry === undefined ? readRetrievalModelRegistry() : options.registry;
   const profile = buildProductionRetrievalProfile(workspaceKey);
+  // The registry id follows the recipe: a hosted deployment's env lists the hosted entries, and a
+  // RunPod deployment's lists the TEI ones. Asking for the other's id would find no entry and
+  // build no adapter -- the silent degradation, again.
+  const hosted = deploymentUsesHostedRetrieval();
+  const embedderRegistryId = hosted ? HOSTED_EMBEDDER_REGISTRY_ID : BGE_M3_REGISTRY_ID;
+  const rerankerRegistryId = hosted ? HOSTED_RERANKER_REGISTRY_ID : BGE_RERANKER_V2_M3_REGISTRY_ID;
   const requests = [
     {
-      registryId: BGE_M3_REGISTRY_ID,
+      registryId: embedderRegistryId,
       role: "embedder" as const,
       provider: profile.embedding.provider,
       model: profile.embedding.model,
       revision: profile.embedding.revision,
     },
     {
-      registryId: BGE_RERANKER_V2_M3_REGISTRY_ID,
+      registryId: rerankerRegistryId,
       role: "reranker" as const,
       provider: profile.reranker!.provider,
       model: profile.reranker!.model,

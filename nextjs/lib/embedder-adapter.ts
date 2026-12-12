@@ -27,6 +27,12 @@ export type EmbedderReceipt = {
   outputDigest: string | null;
   durationMs: number;
   timedOut: boolean;
+  /** HTTP attempts made (a hosted adapter retries once); absent on a single-shot backend. */
+  attempts?: number;
+  /** The model the provider said it served, when it says so at all. */
+  providerModel?: string;
+  /** Inputs cut to the model's context window before they were sent (a host truncates; it says so). */
+  truncatedInputs?: number;
 };
 
 export type EmbedderResult =
