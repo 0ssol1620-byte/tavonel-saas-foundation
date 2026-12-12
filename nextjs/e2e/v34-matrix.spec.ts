@@ -37,7 +37,7 @@ import {
 import { contrastPass, controlContrast, controlContrastPass, openContentDetails } from "./support/v34-contrast";
 import { DRAWER_MAX_WIDTH, DRAWER_TRIGGER, drawerPass, moreMenuPass, tapUntilOpen } from "./support/v34-drawer";
 import { keyboardWalk } from "./support/v34-keyboard";
-import { assertWorldAgreement, forceWorldMode, readWorldState, staticSvgCounts, WORLD_ROOT, type WorldMode, type WorldState } from "./support/v34-world";
+import { assertWorldAgreement, forceWorldMode, readWorldState, staticSvgCounts, waitForWorldLive, type WorldMode, type WorldState } from "./support/v34-world";
 import { checkSeo, checkSeoUnique, fetchSeo, fetchSitemapPaths, type SeoFacts } from "./support/v34-seo";
 import { flushReceipt, qaOut, record, screenshotPath, writeScreenshot } from "./support/v34-receipt";
 
@@ -229,6 +229,8 @@ for (const { path: route, release, rootScheme = "light" } of routes) {
       const page = await ctx.newPage();
       try {
         await settle(page, route);
+        // The island swaps its controls and links as it loads and then every 6 s; walk the live page, not the image it replaces.
+        if (WORLD_ROUTES.includes(route)) await waitForWorldLive(page);
         const walk = await keyboardWalk(page);
         const states = await collect({ states: () => statePass(page) });
         const violations = [...walk.violations, ...states];
