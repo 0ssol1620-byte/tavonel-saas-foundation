@@ -257,7 +257,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     // GX-04: the search-result sentence, from the same page's own claims. The lede stays the page's.
     description: solution.seoDescription,
     alternates: { canonical: `/solutions/${slug}` },
-    openGraph: { url: `/solutions/${slug}` },
+    openGraph: { url: `/solutions/${slug}`, type: "website", siteName: "TAVONEL" },
   };
 }
 

@@ -41,6 +41,7 @@ export const metadata: Metadata = {
     title: "Not found — TAVONEL",
     description: "There is nothing at this address.",
     type: "website",
+    siteName: "TAVONEL",
   },
 };
 

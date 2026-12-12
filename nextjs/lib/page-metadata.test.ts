@@ -289,3 +289,28 @@ describe("descriptions are the length a search result shows", () => {
     }
   });
 });
+
+describe("a page-level openGraph keeps og:type and og:site_name", () => {
+  /*
+    Next replaces the layout's openGraph object wholesale when a page declares its own, so a
+    page that writes only { url } drops og:type and og:site_name. 46 routes did exactly that.
+    This reads the same metadata block every rule above reads and fails on a literal openGraph
+    object that lacks either. Registry routes (routeMetadata) are covered in
+    lib/v34/route-metadata.test.ts.
+  */
+  // Exempt with a reason, never to make the check pass. Remove an entry when its page is fixed.
+  const EXEMPT = new Map([
+    ["/auth/callback", "app/auth/callback/layout.tsx is unmapped in scripts/repair-scope.mjs, so editing it fails the affected map closed"],
+    ["/explore", "owned by another in-flight effort"],
+    ["/pricing", "owned by another in-flight effort"],
+  ]);
+
+  it.each(DECLARING.filter((route) => !EXEMPT.has(route)))("%s names og:type and og:site_name", (route) => {
+    const block = metadataSource(route);
+    for (const match of block.matchAll(/openGraph\s*:\s*/g)) {
+      const og = objectAt(block, match.index + match[0].length - 1) ?? "";
+      expect(og, `${route}: openGraph has no type`).toMatch(/\btype\s*:/);
+      expect(og, `${route}: openGraph has no siteName`).toMatch(/\bsiteName\s*:/);
+    }
+  });
+});
