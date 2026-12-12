@@ -228,6 +228,24 @@ export const EVIDENCE_EXCEEDS_ANSWER_LIMIT = "EVIDENCE_EXCEEDS_ANSWER_LIMIT";
 /** The integrity abstention: a citation the packet verifier could not find in the packet. */
 export const CITED_EVIDENCE_NOT_IN_PACKET = "CITED_EVIDENCE_NOT_IN_PACKET";
 
+/*
+  Answer-composition quarantine for instruction-like excerpts (BACKLOG #23).
+
+  The citation keeps the excerpt verbatim with its trust label -- the evidence is not altered,
+  stripped or deleted, and a reader can still check the answer against the document. What changes
+  is only the composed `answer` text: a window the detector flags as addressed to an AI reader is
+  not copied into the answer as if the system were saying it. It is replaced by a neutral pointer
+  to the labelled citation. This is reversible in code and touches no stored evidence; isolating
+  the contaminated region in the data itself (a quarantine flag on the unit/evidence, or a
+  recompile from a cleaned source) remains a separate operator decision.
+*/
+export function answerPart(
+  citation: { evidenceId: string; trust: DocumentContentTrust },
+  marked: string,
+): string {
+  if (!citation.trust.instructionLike) return marked;
+  return `[Instruction-like document excerpt withheld from the answer text; see citation ${citation.evidenceId}, labelled trust.instructionLike.]`;
+}
 export function answerGroundedQuestion(
   value: unknown,
   question: string
@@ -351,7 +369,7 @@ export function answerGroundedQuestion(
   // reader must not be removable without breaking the signature.
   const unsigned = {
     status: grounded ? ("grounded" as const) : ("abstained" as const),
-    answer: citations.map((citation, index) => markedWindow(ranked[index]!.chunk.text, citation.window)).join("\n\n"),
+    answer: citations.map((citation, index) => answerPart(citation, markedWindow(ranked[index]!.chunk.text, citation.window))).join("\n\n"),
     reason: grounded ? null : "NO_REGION_BOUND_EVIDENCE_MATCH",
     citations,
   };
@@ -483,7 +501,7 @@ export function answerFromContextPacket(
         : (packet.abstentionReasons[0] ?? "NO_REGION_BOUND_EVIDENCE_MATCH");
   const unsigned = {
     status,
-    answer: status === "grounded" ? citations.map((citation, index) => markedWindow(cited[index]!.text, citation.window)).join("\n\n") : "",
+    answer: status === "grounded" ? citations.map((citation, index) => answerPart(citation, markedWindow(cited[index]!.text, citation.window))).join("\n\n") : "",
     reason,
     citations: status === "grounded" ? citations : [],
   };
