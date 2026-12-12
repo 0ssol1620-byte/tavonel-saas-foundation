@@ -320,3 +320,22 @@ describe("TrustNext's heading level comes from its host", () => {
     }
   });
 });
+
+describe("44px targets on /contact's consent rows and /guide's chapter links", () => {
+  const contactCss = readFileSync(join(ROOT, "components/v34/routes/contact/contact.module.css"), "utf8");
+  const guideCss = readFileSync(join(ROOT, "components/guide/guide.module.css"), "utf8");
+  /** Every declaration block of a top-level rule for `selector` (a selector can have more than one). */
+  const rule = (css: string, selector: string) =>
+    [...css.matchAll(new RegExp(`(?:^|\\n)${selector.replace(/[.()]/g, "\\$&")}\\s*\\{([^}]*)\\}`, "g"))].map((m) => m[1]).join(" ");
+
+  it("gives each consent checkbox label the 44px floor and leaves the checkbox native", () => {
+    expect(rule(contactCss, ".formScope :global(.contact-checks) label")).toMatch(/min-height:\s*44px/);
+    // the target is the label; the input is not scaled, so its native focus ring and size stay
+    expect(rule(contactCss, ".formScope :global(.contact-checks) input")).not.toMatch(/width|height|transform|appearance/);
+  });
+
+  it("keeps the 44px floor on a chapter link at every width, not only under 1080px", () => {
+    expect(rule(guideCss, ".where a")).toMatch(/min-height:\s*44px/);
+    expect(guideCss).not.toMatch(/@media[^{]*\{\s*[^}]*\.where a/);
+  });
+});
