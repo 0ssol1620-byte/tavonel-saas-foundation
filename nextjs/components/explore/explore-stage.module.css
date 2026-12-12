@@ -108,6 +108,12 @@
   display: inline-flex;
   align-items: center;
   min-height: 44px;
+  /*
+    Duo QA 2026-12-12: the 12px Pricing label is 38.6px wide, 5.4px short of a 44px target. Padding plus an
+    equal negative margin widens the hit box by 6px without moving the text or its neighbours.
+  */
+  padding-inline: 3px;
+  margin-inline: -3px;
   color: var(--text-lo);
   font: 12px/1.35 var(--f-sans);
   letter-spacing: 0.02em;

@@ -140,6 +140,16 @@ describe("2026-09-05 production hardening", () => {
     expect(read("components/explore/evidence-act.tsx")).toContain('data-source-locator=""');
   });
 
+  it("keeps the Explore stage header links a 44px touch target without moving them", () => {
+    const css = read("components/explore/explore-stage.module.css").replace(/\r\n/g, "\n");
+    const rule = /\.siteLinks a \{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(rule).toMatch(/min-height:\s*44px/);
+    const pad = /padding-inline:\s*(\d+)px/.exec(rule)?.[1];
+    const margin = /margin-inline:\s*-(\d+)px/.exec(rule)?.[1];
+    expect(pad, "padding-inline").toBeDefined();
+    expect(margin, "margin-inline").toBe(pad);
+  });
+
   /*
     The substrings moved with the 2026-09-11 IA redesign, and what they guard did not.
 
