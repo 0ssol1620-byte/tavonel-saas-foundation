@@ -138,6 +138,15 @@ const V34_REDIRECTS = [
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  /*
+    CSS chunking stays off. Next 15.5 defaults to merging CSS modules across routes, so Home
+    loaded render-blocking bundles containing agent/connect/evidence/solutions/workspace sheets
+    it never renders: 8 files, 274,944 raw bytes in a local production build, with one live
+    bundle 97.8% unused in Lighthouse. With merging disabled Home loads 5 files / 145,214 raw
+    bytes (31,245 gzip) in import order; no stylesheet or class changes. The trade is less
+    cross-route CSS sharing, measured here as the smaller first paint.
+  */
+  experimental: { cssChunking: false },
   poweredByHeader: false,
   typedRoutes: true,
   env: { TAVONEL_GATE_SURFACE_SHA256: gateSurface },
