@@ -320,3 +320,17 @@ describe("held V34 routes are advertised nowhere", async () => {
     expect(robots).not.toContain(`"${path}"`);
   });
 });
+/*
+  E10. A dimmed (unchanged) object's label is text: it may be quieter than a changed one, but not
+  fainter than the 4.5:1 floor. --text-lo on the paper ground is 5.69:1 at full strength, so any
+  opacity below 0.9 puts the label under the floor.
+*/
+describe("an unchanged object stays readable", () => {
+  it("dims a node-state=dim label by no more than the contrast floor allows", () => {
+    const css = read("components/world-visual/world-visual.module.css").replace(/\/\*[\s\S]*?\*\//g, "");
+    const rule = /\.node\[data-node-state="dim"\] > \* \{([^}]*)\}/.exec(css)?.[1] ?? "";
+    const opacity = parseFloat(/opacity:\s*([\d.]+)/.exec(rule)?.[1] ?? "NaN");
+    expect(opacity).toBeGreaterThanOrEqual(0.9);
+    expect(opacity).toBeLessThan(1);
+  });
+});

@@ -146,8 +146,14 @@
 .node[data-focus-dimmed="1"] { border-color: var(--hairline); }
 .node[data-focus-dimmed="1"] > * { opacity: 0.55; }
 
+/*
+  E10. An unchanged object is still a button that says UNCHANGED, so its words are text and have to
+  be readable: 0.36 over the paper ground measured 1.68:1. The "this revision did not reach it" cue
+  is the hairline border (against the changed objects' amber one) and the UNCHANGED word in the list,
+  not a faded label -- 0.9 keeps the same --text-lo ink above 4.5:1.
+*/
 .node[data-node-state="dim"] { border-color: var(--hairline); }
-.node[data-node-state="dim"] > * { opacity: 0.36; }
+.node[data-node-state="dim"] > * { opacity: 0.9; }
 
 .node[data-node-state="affected"],
 .node[data-node-state="changed"] {
