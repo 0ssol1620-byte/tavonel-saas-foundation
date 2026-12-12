@@ -44,7 +44,7 @@ const html = renderToStaticMarkup(createElement(ChangesBody));
 
 describe("changes route files", () => {
   it("has exactly the files this route composes", () => {
-    expect(sources.map((f) => f.file.split("/").pop()).sort()).toEqual(["changes-art.tsx", "changes-content.ts", "changes-contract.tsx", "changes.module.css", "changes.tsx"]);
+    expect(sources.map((f) => f.file.split("/").pop()).sort()).toEqual(["changes-content.ts", "changes-contract.tsx", "changes.module.css", "changes.tsx"]);
   });
 
   it("is English only and carries no internal id", () => {

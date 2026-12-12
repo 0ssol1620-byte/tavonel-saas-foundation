@@ -4,24 +4,6 @@
   and the rest read --v34-fg* from the band they sit in. No animation.
 */
 
-/* ---- hero drawing ----------------------------------------------------------------------- */
-
-.art {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-.artPanel { fill: var(--v34-step-bg); stroke: var(--v34-on-dark-muted); stroke-width: 1; }
-.artTitle { fill: var(--v34-on-dark-muted); }
-.artBar { fill: var(--v34-rule-dark); }
-.artChanged { fill: var(--v34-rule-dark); stroke: var(--v34-lime); stroke-width: 2; }
-.artGone { fill: none; stroke: var(--v34-on-dark-muted); stroke-width: 2; stroke-dasharray: 6 4; }
-.artAdded { fill: var(--v34-lime); }
-.artRoute { fill: none; stroke: var(--v34-on-dark-muted); stroke-width: 2; }
-.artDot { fill: var(--v34-on-dark); }
-.artDotChanged { fill: var(--v34-lime); }
-
 /* ---- shared small pieces ---------------------------------------------------------------- */
 
 .tagRow {
@@ -78,7 +60,6 @@
   outline: 3px solid var(--v34-fg-focus);
   outline-offset: 3px;
 }
-
 
 /* ---- the revision ----------------------------------------------------------------------- */
 

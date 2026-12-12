@@ -1,10 +1,10 @@
+import { EvidenceBand } from "@/components/v34/bands/evidence-band";
 import RouteJsonLd from "@/components/v34/shell/route-json-ld";
 import V34Page from "@/components/v34/shell/v34-page";
 import { Bridge } from "@/components/v34/ui/bridge";
 import { ButtonLink } from "@/components/v34/ui/button-link";
 import { CorpusStats } from "@/components/v34/ui/corpus-stats";
 import { createWorldAction } from "@/components/v34/ui/create-world";
-import { Figure } from "@/components/v34/ui/figure";
 import { FinalCta } from "@/components/v34/ui/final-cta";
 import { Hero } from "@/components/v34/ui/hero";
 import { RecordCard } from "@/components/v34/ui/record-card";
@@ -14,7 +14,6 @@ import { ToolList } from "@/components/v34/ui/tool-list";
 import { PUBLIC_CORPUS_STATS, readPublicCorpus } from "@/lib/v34/public-corpus";
 import { v34Route } from "@/lib/v34/routes";
 import { ACCESS, FINAL, HERO, JOURNAL, REFERENCE, STEPS, SUPPORT } from "./engineering-content";
-import { EngineeringArt } from "./engineering-art";
 import s from "./engineering.module.css";
 
 const ordinal = (index: number) => String(index + 1).padStart(2, "0");
@@ -42,7 +41,7 @@ export function EngineeringBody() {
             <ButtonLink href={HERO.secondary.href} tone="secondary">{HERO.secondary.label}</ButtonLink>
           </div>
         }
-        art={<Figure art={<EngineeringArt />} caption={HERO.caption} />}
+        foot={<EvidenceBand />}
       />
 
       <Section

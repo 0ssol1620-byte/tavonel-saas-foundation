@@ -3,58 +3,6 @@
   surface, so a rule here that paints a background also states its foreground. No animation.
 */
 
-/* ---- hero art: a client, the read-only gate, a World, and the key that can be revoked ------ */
-
-.art {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-.box,
-.gate {
-  fill: none;
-  stroke: var(--v34-on-dark);
-  stroke-width: 2;
-}
-
-.lane {
-  fill: none;
-  stroke: var(--v34-on-dark-muted);
-  stroke-width: 2;
-}
-
-.dot {
-  fill: var(--v34-lime);
-}
-
-.tick {
-  stroke: var(--v34-lime);
-  stroke-width: 3;
-}
-
-.core {
-  fill: var(--v34-lime);
-}
-
-.node {
-  fill: none;
-  stroke: var(--v34-on-dark);
-  stroke-width: 2;
-}
-
-.edge {
-  stroke: var(--v34-on-dark-muted);
-  stroke-width: 1;
-}
-
-.revoke {
-  fill: none;
-  stroke: var(--v34-on-dark-muted);
-  stroke-width: 2;
-  stroke-dasharray: 6 6;
-}
-
 /* ---- shared small pieces -------------------------------------------------------------------- */
 
 .tagRow {

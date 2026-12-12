@@ -5,7 +5,6 @@ import { TrustNext } from "@/components/trust-next";
 import { ButtonLink } from "@/components/v34/ui/button-link";
 import { CorpusStats } from "@/components/v34/ui/corpus-stats";
 import { FinalCta } from "@/components/v34/ui/final-cta";
-import { Figure } from "@/components/v34/ui/figure";
 import { Hero } from "@/components/v34/ui/hero";
 import { RecordCard } from "@/components/v34/ui/record-card";
 import { ScrollTable } from "@/components/v34/ui/scroll-table";
@@ -13,9 +12,10 @@ import { Section } from "@/components/v34/ui/section";
 import { Tag } from "@/components/v34/ui/tag";
 import type { EvidencePageView } from "@/lib/evidence-regions";
 import { PUBLIC_CORPUS_STATS, readPublicCorpus } from "@/lib/v34/public-corpus";
+import { signedProductDemo } from "@/lib/signed-product-demo";
+import { SampleFrame } from "../enterprise/sample-frame";
 import { v34Route } from "@/lib/v34/routes";
 import type { CorpusSource } from "@/lib/v34/world-geometry";
-import { EvidenceArt } from "./evidence-art";
 import {
   CONTRACTED, CONTRACTED_LOCATORS, FINAL, HERO, INCOMPLETE, INCOMPLETE_RECORD_ID, MECHANISM, PROVENANCE, PROVENANCE_RECORD_ID,
   PROVENANCE_SOURCE_IDS, REGIONS, TRUST_CASE, VERIFY,
@@ -57,7 +57,7 @@ export function EvidenceBody({ view }: { view: EvidencePageView }) {
         title={v34Route("evidence").heading}
         lead={HERO.lead}
         actions={<ButtonLink href={HERO.primary.href}>{HERO.primary.label}</ButtonLink>}
-        art={<Figure art={<EvidenceArt label={HERO.art.label} />} caption={HERO.art.caption} />}
+        art={<SampleFrame demo={signedProductDemo} caption={HERO.caption} />}
       />
 
       <Section surface="dark" id="regions" title={REGIONS.title} lead={REGIONS.lead}>

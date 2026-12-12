@@ -3,7 +3,6 @@ import RouteJsonLd from "@/components/v34/shell/route-json-ld";
 import V34Page from "@/components/v34/shell/v34-page";
 import { Bridge } from "@/components/v34/ui/bridge";
 import { ButtonLink } from "@/components/v34/ui/button-link";
-import { Figure } from "@/components/v34/ui/figure";
 import { FinalCta } from "@/components/v34/ui/final-cta";
 import { Hero } from "@/components/v34/ui/hero";
 import { ScrollTable } from "@/components/v34/ui/scroll-table";
@@ -11,8 +10,9 @@ import { Section } from "@/components/v34/ui/section";
 import { Tag } from "@/components/v34/ui/tag";
 import { exploreChangeTimeline } from "@/lib/explore-change";
 import { readPublicCorpus } from "@/lib/v34/public-corpus";
+import { signedProductDemo } from "@/lib/signed-product-demo";
+import { SampleFrame } from "../enterprise/sample-frame";
 import { v34Route } from "@/lib/v34/routes";
-import { ChangesArt } from "./changes-art";
 import { ChangesContract } from "./changes-contract";
 import {
   ACTIVATE, BRIDGE, CONTRACT, COVERS, FINAL, HERO, REVISION, REVISION_RECORD_ID, REVISION_RELATION,
@@ -58,7 +58,7 @@ export function ChangesBody() {
             <ButtonLink href={CONTRACT.action.href} tone="secondary">{CONTRACT.action.label}</ButtonLink>
           </>
         }
-        art={<Figure art={<ChangesArt label={HERO.art.label} />} caption={HERO.art.caption} />}
+        art={<SampleFrame demo={signedProductDemo} lens="change" caption={HERO.caption} />}
       />
 
       <Section surface="green" title={REVISION.title} lead={REVISION.lead}>

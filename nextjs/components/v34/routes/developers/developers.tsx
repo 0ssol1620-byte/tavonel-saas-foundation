@@ -5,7 +5,6 @@ import V34Page from "@/components/v34/shell/v34-page";
 import { TrackedLink } from "@/components/tracked-link";
 import { Bridge } from "@/components/v34/ui/bridge";
 import { ButtonLink } from "@/components/v34/ui/button-link";
-import { Figure } from "@/components/v34/ui/figure";
 import { FinalCta } from "@/components/v34/ui/final-cta";
 import { Hero } from "@/components/v34/ui/hero";
 import { RecordCard } from "@/components/v34/ui/record-card";
@@ -17,6 +16,8 @@ import { EXPLORE_CTA } from "@/lib/site-navigation";
 import { FIRST_CALL_OPERATION, FIRST_CALL_SNIPPETS } from "@/lib/developer-snippets";
 import { DEVELOPER_FILES, DEVELOPER_FILE_COUNT_WORD, MCP_TOOL_COUNT_WORD } from "@/lib/mcp-tools";
 import { PACKAGE_CONTENTS } from "@/lib/package-contents";
+import { signedProductDemo } from "@/lib/signed-product-demo";
+import { SampleFrame } from "../enterprise/sample-frame";
 import { v34Route } from "@/lib/v34/routes";
 import { CodeBlock } from "./code-block";
 import {
@@ -30,28 +31,6 @@ const capitalize = (word: string) => word.charAt(0).toUpperCase() + word.slice(1
 
 /** "01", "02", ... counted from the list position. */
 const ordinal = (index: number) => String(index + 1).padStart(2, "0");
-
-/** A request with its key, and the result rows it returns, each pinned to a page of its source. */
-function RequestToEvidence() {
-  return (
-    <svg className={s.art} viewBox="0 0 400 200" role="img" aria-label={HERO.figure}>
-      <rect className={s.request} x="20" y="40" width="120" height="120" rx="6" />
-      <line className={s.rule} x1="36" y1="66" x2="104" y2="66" />
-      <line className={s.rule} x1="36" y1="86" x2="124" y2="86" />
-      <circle className={s.keyHead} cx="46" cy="124" r="10" />
-      <path className={s.keyShaft} d="M56 124 H116 M96 124 V136 M108 124 V132" />
-      <path className={s.flow} d="M140 100 H196" />
-      <rect className={s.row} x="196" y="34" width="120" height="32" rx="4" />
-      <rect className={s.row} x="196" y="84" width="120" height="32" rx="4" />
-      <rect className={s.row} x="196" y="134" width="120" height="32" rx="4" />
-      <path className={s.pin} d="M316 50 H342 M316 100 H342 M316 150 H342" />
-      <rect className={s.page} x="342" y="30" width="40" height="52" rx="3" />
-      <rect className={s.page} x="342" y="118" width="40" height="52" rx="3" />
-      <rect className={s.mark} x="348" y="48" width="28" height="8" rx="2" />
-      <rect className={s.mark} x="348" y="136" width="28" height="8" rx="2" />
-    </svg>
-  );
-}
 
 /** The page body, without the V34 frame, so it can be rendered on its own. */
 export function DevelopersBody() {
@@ -72,7 +51,7 @@ export function DevelopersBody() {
             <ButtonLink href={HERO.secondary.href} tone="secondary">{HERO.secondary.label}</ButtonLink>
           </>
         )}
-        art={<Figure art={<RequestToEvidence />} caption={HERO.figure} />}
+        art={<SampleFrame demo={signedProductDemo} caption={HERO.figure} />}
       />
 
       <Section surface="green" eyebrow={PATHS.eyebrow} title={PATHS.title}>

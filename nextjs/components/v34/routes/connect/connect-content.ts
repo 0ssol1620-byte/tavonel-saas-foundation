@@ -22,7 +22,7 @@ export const SOURCE_AGENT_FILE = "/developer/tavonel-source-agent.py";
 export const SOURCE_AGENT_RUNBOOK = "/developer/source-agent-operations.md";
 
 export const HERO = {
-  figure: "A client reaches a World through read-only tools, with one key that can be revoked.",
+  figure: "A cited answer from the public sample, compiled from repository-owned synthetic PDFs about a fictional appliance.",
   primary: { href: MCP_DOCS_HREF, label: "Open the MCP steps" },
   secondary: { href: to("developers"), label: "Build on the API" },
 } as const;

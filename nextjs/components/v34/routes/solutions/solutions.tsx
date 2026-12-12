@@ -5,15 +5,15 @@ import { ButtonLink } from "@/components/v34/ui/button-link";
 import { Bridge } from "@/components/v34/ui/bridge";
 import { createWorldAction } from "@/components/v34/ui/create-world";
 import { FinalCta } from "@/components/v34/ui/final-cta";
-import { Figure } from "@/components/v34/ui/figure";
 import { Hero } from "@/components/v34/ui/hero";
 import { Section } from "@/components/v34/ui/section";
 import { surfaceClass } from "@/components/v34/ui/surface";
 import { SOLUTIONS } from "@/app/solutions/[slug]/page";
 import { EXPLORE_CTA } from "@/lib/site-navigation";
+import { signedProductDemo } from "@/lib/signed-product-demo";
+import { SampleFrame } from "../enterprise/sample-frame";
 import { v34Route } from "@/lib/v34/routes";
 import { BRIDGE, FIELDS, FINAL, HERO, ROLES, TASKS, type SolutionLink } from "./solutions-content";
-import { SolutionsArt } from "./solutions-art";
 import s from "./solutions.module.css";
 
 
@@ -68,7 +68,7 @@ export function SolutionsBody() {
             <ButtonLink href={EXPLORE_CTA.href} tone="secondary">{EXPLORE_CTA.label}</ButtonLink>
           </>
         }
-        art={<Figure art={<SolutionsArt />} caption={HERO.art} />}
+        art={<SampleFrame demo={signedProductDemo} caption={HERO.figure} />}
       />
 
       <Section surface="paper" eyebrow={ROLES.eyebrow} title={ROLES.title} lead={ROLES.lead}>

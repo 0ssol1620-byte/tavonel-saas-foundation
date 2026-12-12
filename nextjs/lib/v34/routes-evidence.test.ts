@@ -43,7 +43,7 @@ const html = renderToStaticMarkup(createElement(EvidenceBody, { view: sampleEvid
 
 describe("evidence route files", () => {
   it("has exactly the files this route composes", () => {
-    expect(sources.map((f) => f.file.split("/").pop()).sort()).toEqual(["evidence-art.tsx", "evidence-content.ts", "evidence-regions.tsx", "evidence.module.css", "evidence.tsx"]);
+    expect(sources.map((f) => f.file.split("/").pop()).sort()).toEqual(["evidence-content.ts", "evidence-regions.tsx", "evidence.module.css", "evidence.tsx"]);
   });
 
   it("is English only and carries no internal id", () => {

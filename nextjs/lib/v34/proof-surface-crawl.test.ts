@@ -70,8 +70,11 @@ import { scan, totalVisuals } from "../../scripts/check-proof-surface.mjs";
  * then took PR-1 (#337, home +1, 75) and #341 removed the hero play icon again (home back to 7, 74);
  * /research moved to the evidence band (PR-5, -3) and the merged tree counts 71. The count is the same on
  * Windows and Linux: CI tests the merge with main. Main's own baseline (74) matches its 74 again.
+ * Re-measured at PR-D+A (the hero drawings of /connect /developers /security /changes /evidence /solutions
+ * /engineering replaced by the sample frame and the evidence band): 48, from the per-route line this test prints.
+ * Whichever of PR-B and PR-D+A merges second re-measures it; the ratchet only fails on a count above it.
  */
-const ROUTE_CRAWL_BASELINE = 71;
+const ROUTE_CRAWL_BASELINE = 45;
 
 const DATES = { published: "2026-11-16", modified: "2026-11-17" };
 const STATUS = { activationPolicy: { ...activationPolicy } };

@@ -4,7 +4,6 @@ import V34Page from "@/components/v34/shell/v34-page";
 import { TrackedLink } from "@/components/tracked-link";
 import { Bridge } from "@/components/v34/ui/bridge";
 import { ButtonLink } from "@/components/v34/ui/button-link";
-import { Figure } from "@/components/v34/ui/figure";
 import { FinalCta } from "@/components/v34/ui/final-cta";
 import { Hero } from "@/components/v34/ui/hero";
 import { RecordCard } from "@/components/v34/ui/record-card";
@@ -16,8 +15,10 @@ import { activationPolicy } from "@/lib/activation-policy";
 import { OAUTH_CONNECTOR_PROVIDERS, OAUTH_CONNECTOR_SCOPES, type OAuthConnectorProvider } from "@/lib/connector-oauth";
 import { configuredOAuthProviders } from "@/lib/connector-oauth-secrets";
 import { FIRST_CALL_SNIPPETS } from "@/lib/developer-snippets";
-import { MCP_TOOLS, MCP_TOOL_COUNT_WORD } from "@/lib/mcp-tools";
+import { MCP_TOOL_COUNT_WORD } from "@/lib/mcp-tools";
 import { remoteMcpEnabled } from "@/lib/remote-mcp";
+import { signedProductDemo } from "@/lib/signed-product-demo";
+import { SampleFrame } from "../enterprise/sample-frame";
 import { v34Route } from "@/lib/v34/routes";
 import { CodeBlock } from "../developers/code-block";
 import {
@@ -51,43 +52,6 @@ function connectorRows(configured: readonly OAuthConnectorProvider[]) {
   }).filter((row) => configured.includes(row.provider));
 }
 
-/**
- * A client, a gate of read-only tool ticks (one per tool), and a World. Two lanes reach the gate,
- * a local process and a URL; a dashed return marks the key that can be revoked.
- */
-function ClientToWorld() {
-  const ticks = MCP_TOOLS.length;
-  return (
-    <svg className={s.art} viewBox="0 0 400 200" role="img" aria-label={HERO.figure}>
-      <rect className={s.box} x="20" y="72" width="64" height="56" rx="6" />
-      <path className={s.lane} d="M84 90 H120 L140 66 H176" />
-      <path className={s.lane} d="M84 110 H120 L140 134 H176" />
-      <circle className={s.dot} cx="120" cy="90" r="4" />
-      <circle className={s.dot} cx="120" cy="110" r="4" />
-      <rect className={s.gate} x="176" y="48" width="84" height="104" rx="6" />
-      {Array.from({ length: ticks }, (_, index) => (
-        <line
-          key={index}
-          className={s.tick}
-          x1={190 + index * 8}
-          x2={190 + index * 8}
-          y1="70"
-          y2="130"
-        />
-      ))}
-      <path className={s.lane} d="M260 100 H300" />
-      <circle className={s.core} cx="338" cy="100" r="14" />
-      <circle className={s.node} cx="338" cy="62" r="6" />
-      <circle className={s.node} cx="372" cy="118" r="6" />
-      <circle className={s.node} cx="304" cy="132" r="6" />
-      <line className={s.edge} x1="338" y1="100" x2="338" y2="62" />
-      <line className={s.edge} x1="338" y1="100" x2="372" y2="118" />
-      <line className={s.edge} x1="338" y1="100" x2="304" y2="132" />
-      <path className={s.revoke} d="M338 156 V182 H52 V132" />
-    </svg>
-  );
-}
-
 /** The page body, without the V34 frame, so it can be rendered on its own. */
 export function ConnectBody({ remoteOpen, oauthProviders = configuredOAuthProviders() }: {
   remoteOpen: boolean;
@@ -111,7 +75,7 @@ export function ConnectBody({ remoteOpen, oauthProviders = configuredOAuthProvid
             <ButtonLink href={HERO.secondary.href} tone="secondary">{HERO.secondary.label}</ButtonLink>
           </>
         )}
-        art={<Figure art={<ClientToWorld />} caption={HERO.figure} />}
+        art={<SampleFrame demo={signedProductDemo} caption={HERO.figure} />}
       />
 
       <Section

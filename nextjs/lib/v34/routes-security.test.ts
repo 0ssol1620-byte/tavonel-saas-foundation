@@ -50,7 +50,7 @@ const plain = (markup: string) =>
 describe("security route files", () => {
   it("has its component, content, art, provisions table and sheets", () => {
     expect(sources.map((f) => f.file.split("/").pop()).sort()).toEqual([
-      "provisions.module.css", "provisions.tsx", "security-art.tsx", "security-content.ts", "security.module.css", "security.tsx",
+      "provisions.module.css", "provisions.tsx", "security-content.ts", "security.module.css", "security.tsx",
     ]);
   });
 
@@ -257,7 +257,7 @@ describe("tokens, targets and states", () => {
     bear fails.
   */
   const IN_SENTENCE: Record<string, { file: string; lines: number[] }> = {
-    inline: { file: "components/v34/routes/security/security.tsx", lines: [121, 127, 129] },
+    inline: { file: "components/v34/routes/security/security.tsx", lines: [120, 126, 128] },
   };
 
   it("gives every link class alone in a row a 24px target, every link class inside a sentence a plain inline box at every width, and each a hover and a focus state", () => {
