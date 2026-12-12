@@ -360,6 +360,16 @@ describe("44px floor on /solutions' card links", () => {
     expect(rule).toMatch(/min-height:\s*44px/);
   });
 
+  it("keeps the heading's height: the padding-block and the margin-block are the same space, one positive and one negative", () => {
+    const pad = rule.match(/(?:^|[;\s])padding-block:\s*max\(0px,\s*calc\(\(([^()]+?)\s-\s([^()]+?)\)\s\/\s2\)\)\s*;/);
+    const mar = rule.match(/(?:^|[;\s])margin-block:\s*min\(0px,\s*calc\(\(([^()]+?)\s-\s([^()]+?)\)\s\/\s2\)\)\s*;/);
+    expect(pad, ".link has a padding-block: max(0px, calc((A - B) / 2))").not.toBeNull();
+    expect(mar, ".link has a margin-block: min(0px, calc((B - A) / 2))").not.toBeNull();
+    // (44px - 1lh) / 2 of padding, and (1lh - 44px) / 2 of margin: the margin is exactly the negative of the padding.
+    expect([pad![1], pad![2]]).toEqual(["44px", "1lh"]);
+    expect([mar![1], mar![2]]).toEqual([pad![2], pad![1]]);
+  });
+
   it("renders them, each alone in its heading", () => {
     const links = linksInContext(renderToStaticMarkup(createElement(SolutionsBody))).filter((link) => link.classes.includes(solutionsModule.link!));
     expect(links.length).toBeGreaterThanOrEqual(5);
