@@ -376,7 +376,7 @@
   from this page". Under a page scroll on a phone it was also a touch trap.
 
   Below the two-column break the passage simply flows: nothing is hidden and there is no nested
-  scroller. Beside the page it is bounded by the page's own height (see the 1100px block below),
+  scroller. Beside the page it is bounded by the page's own height (see the sheet container query below),
   which is what the row is for, and its scrollbar is a permanent thin one rather than an overlay
   that appears only once you have already guessed.
 */
