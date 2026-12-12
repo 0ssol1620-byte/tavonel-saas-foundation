@@ -5,7 +5,6 @@ import type { Route } from "next";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import type { NavGroupLinks } from "@/lib/v34/nav";
-import tokens from "../tokens.module.css";
 import { current } from "./current";
 import s from "./more-menu.module.css";
 
@@ -87,7 +86,7 @@ export default function MoreMenu({ groups }: { groups: readonly NavGroupLinks[] 
           <path d="M2 4.5 6 8.5 10 4.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </button>
-      <div ref={panel} id={panelId} className={`${tokens.paper} ${s.panel}`} hidden={!open}>
+      <div ref={panel} id={panelId} className={s.panel} hidden={!open}>
         <nav aria-label="All pages" className={s.columns}>
           {groups.map((group) => (
             <div key={group.title} className={s.group}>

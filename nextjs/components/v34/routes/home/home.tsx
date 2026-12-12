@@ -111,7 +111,7 @@ export function HomeBody() {
   return (
     <>
       <HomeAnalytics />
-      <HomeDropGuard />
+      <HomeDropGuard draggingClass={s.dragging!} />
 
       <Hero
         variant="home"

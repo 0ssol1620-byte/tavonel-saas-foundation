@@ -39,6 +39,11 @@
   user agent's display: none, so nothing here sets display. Full viewport, and it scrolls itself.
 */
 .dialog {
+  /* The paper ground tokens.paper used to give this dialog; spelled out here so the client
+     component does not import the tokens class map for one class. The --v34-fg-* vars
+     inherit from the paper header this dialog sits in. */
+  background: var(--v34-paper);
+  color: var(--v34-ink);
   position: fixed;
   inset: 0;
   width: 100%;

@@ -34,6 +34,11 @@
 
 /* Full width of the bar: positioned against the sticky header, which is the nearest positioned ancestor. */
 .panel {
+  /* The paper ground tokens.paper used to give this panel; spelled out here so the client
+     component does not import the tokens class map for one class. The --v34-fg-* vars
+     inherit from the paper header this panel sits in. */
+  background: var(--v34-paper);
+  color: var(--v34-ink);
   position: absolute;
   top: 100%;
   right: 0;
