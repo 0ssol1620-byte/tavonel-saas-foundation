@@ -8,6 +8,11 @@ import { join } from "node:path";
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", "#x27": "'", nbsp: " " };
 
 /** The text of the one h1 in a server-rendered body: tags dropped, entities decoded, spaces collapsed. */
+/** The page's HTML with the compile band cut out: the band is a table of the sample run's own figures, which the route copy scans must not read as page prose. */
+export function withoutCompileBand(html: string): string {
+  return html.replace(/<div[^>]*data-compile-band=""[\s\S]*?<\/figure><\/div>/, "");
+}
+
 export function h1Text(html: string): string {
   const found = [...html.matchAll(/<h1\b[^>]*>([\s\S]*?)<\/h1>/g)];
   if (found.length !== 1) throw new Error(`expected exactly one h1, found ${found.length}`);
