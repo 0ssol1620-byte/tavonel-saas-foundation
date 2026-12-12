@@ -827,8 +827,8 @@ test("a /world claim's panel link opens its passage in the sample, and is counte
   const { exploreHrefForRecord } = await import("../lib/v34/world-explore-bridge");
   const funnel = () => page.evaluate(() => JSON.parse(sessionStorage.getItem("tavonel.funnel-log") ?? "[]") as Array<Record<string, string>>);
   await page.goto("/world");
-  await page.getByRole("button", { name: "Explore the layers" }).click();
-  await expect(page.locator("[data-world-root]")).toHaveAttribute("data-ready", "true");
+  // The full-variant instrument loads by itself when it scrolls into view; its "Explore the layers" button is display:none (hero save-data and retry only).
+  await expect(page.locator("[data-world-root]")).toHaveAttribute("data-ready", "true", { timeout: 20_000 });
   await page.getByLabel("Find a record").fill("FY2025 net sales");
   await page.locator("[data-world-select]").selectOption("sales");
   const link = page.locator("[data-claim-slot]").getByRole("link", { name: "Open the source passage in the compiled sample" });
