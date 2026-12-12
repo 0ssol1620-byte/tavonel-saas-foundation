@@ -30,10 +30,8 @@ const geometry = JSON.parse(read("lib/brand-mark.json")) as {
 };
 const shareCard = read("lib/og-card.tsx");
 
-/** The two ends of each straight edge that must run at 45 degrees: [x1, y1, x2, y2]. */
+/** The two ends of each straight edge that must run at 45 degrees: equal run and rise. */
 const cut = (dx: number, dy: number) => Math.abs(Math.abs(dx) - Math.abs(dy)) < 1e-9;
-const points = (path: string) =>
-  [...path.matchAll(/(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g)].map(m => [Number(m[1]), Number(m[2])] as const);
 
 describe("the logomark", () => {
   it("is the page seal: a sheet in a 32-unit box, drawn instead of the retired rounded tile", () => {
@@ -46,28 +44,24 @@ describe("the logomark", () => {
     expect(geometry.sheet.d).not.toContain("8.3");
     // Inside the box: three units of margin on every side, so nothing clips and no transform is needed.
     expect(geometry.sheet.d.startsWith("M5.6 3")).toBe(true);
-    expect(geometry.sheet.d).toContain("L3 26.4");
-    expect(geometry.sheet.d).toContain("L29 21.79");
+    expect(geometry.sheet.d).toContain("29 5.6");
+    expect(geometry.sheet.d).toContain("21.79 29");
+    expect(geometry.sheet.d).toContain("3 26.4");
   });
 
   it("cuts the sheet's corner at 45 degrees, and chamfers the T at the same angle", () => {
-    // The fold: from the cut's inner corner down-right to the bottom edge, equal run and rise.
-    const sheetPoints = points(geometry.sheet.d);
-    const foldStart = sheetPoints.findIndex(([x, y]) => x === 28.71 && y === 22.49);
-    const foldEnd = sheetPoints.findIndex(([x, y]) => x === 22.49 && y === 28.71);
-    expect(foldStart).toBeGreaterThan(-1);
-    expect(foldEnd).toBeGreaterThan(-1);
-    const [fx1, fy1] = sheetPoints[foldStart];
-    const [fx2, fy2] = sheetPoints[foldEnd];
-    expect(cut(fx2 - fx1, fy2 - fy1)).toBe(true);
-    // Every chamfer on the letter is the same cut: top-left, top-right, and the stem's two feet.
-    for (const [ax, ay, bx, by] of [
-      [8.9, 8.2, 7.9, 9.2],
-      [23.1, 8.2, 24.1, 9.2],
-      [18.95, 23, 17.95, 24],
-      [14.05, 24, 13.05, 23],
-    ]) {
-      expect(cut(bx - ax, by - ay), `${ax},${ay} -> ${bx},${by}`).toBe(true);
+    // Every cut that makes the seal is the same one: equal run and rise, no second angle in the mark.
+    const cuts: [string, [number, number], [number, number]][] = [
+      ["the fold", [28.71, 22.49], [22.49, 28.71]],
+      ["the T's top-left chamfer", [8.9, 8.2], [7.9, 9.2]],
+      ["the T's top-right chamfer", [23.1, 8.2], [24.1, 9.2]],
+      ["the stem's left foot", [18.95, 23], [17.95, 24]],
+      ["the stem's right foot", [14.05, 24], [13.05, 23]],
+    ];
+    for (const [name, [ax, ay], [bx, by]] of cuts) {
+      expect(`${geometry.sheet.d} ${geometry.letter.d}`, name).toContain(`${ax} ${ay}`);
+      expect(`${geometry.sheet.d} ${geometry.letter.d}`, name).toContain(`${bx} ${by}`);
+      expect(cut(bx - ax, by - ay), name).toBe(true);
     }
     // The T is the lime on the sheet, and the only second colour on the mark.
     expect(geometry.letter.fill).toBe("#c9f2a5");
