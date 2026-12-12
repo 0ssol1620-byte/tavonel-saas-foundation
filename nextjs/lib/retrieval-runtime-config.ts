@@ -83,6 +83,21 @@ export type RetrievalRuntimeEnv = {
    * deployment's own settings or a mistake in a dashboard.
    */
   allowedHosts?: readonly string[];
+  /**
+   * Whether the hosted adapters run inside the paid-provider gate (`governEmbedderAdapter`, the
+   * provider circuit and the `gpu_second` ledger). Off unless the deployment says
+   * TAVONEL_RETRIEVAL_PROVIDER_GOVERNANCE=on.
+   *
+   * Why it is not simply on: that gate meters GPU SECONDS against a RunPod daily cap, and it
+   * refuses a provider whose circuit row does not exist. Workers AI bills per token, so a
+   * gpu_second reservation is not a bound on its spend, and the circuit row for a new provider is
+   * created by a service-role-only RPC. Turning the gate on before that row exists would refuse
+   * every hosted call with MODEL_PROVIDER_CIRCUIT_STATE_UNAVAILABLE -- the same silent degradation
+   * this cutover removes. The gateway's own secret and Cloudflare's account allowance bound the
+   * exposure until a per-token ledger lands; `foundation_model_attempt_receipts` still records
+   * every retrieval attempt either way.
+   */
+  providerGovernance?: boolean;
 };
 
 /** Hosts a legacy RunPod TEI deployment may use, kept so an existing configuration stays valid. */
@@ -121,7 +136,13 @@ export function readRetrievalRuntimeEnv(
     ? looksLikeHostedRetrievalUrl(rerankerUrl, named)
     : looksLikeRunPodEmbeddingUrl(rerankerUrl);
   if (!embedderAllowed || !rerankerAllowed) return null;
-  return { embedderUrl, rerankerUrl, apiKey, allowedHosts: named ?? [...RUNPOD_RETRIEVAL_HOSTS] };
+  return {
+    embedderUrl,
+    rerankerUrl,
+    apiKey,
+    allowedHosts: named ?? [...RUNPOD_RETRIEVAL_HOSTS],
+    providerGovernance: (env.TAVONEL_RETRIEVAL_PROVIDER_GOVERNANCE ?? "").trim().toLowerCase() === "on",
+  };
 }
 
 export function buildProductionRetrievalProfile(workspaceKey: string): RetrievalProfile {
@@ -171,13 +192,15 @@ export function createProductionEmbedderAdapter(env: RetrievalRuntimeEnv, worksp
     config,
     env.allowedHosts ?? [],
   );
-  return governEmbedderAdapter(adapter, {
-    tenantId: workspaceKey,
-    provider: RETRIEVAL_MODEL_PROVIDER,
-    model: profile.embedding.model,
-    maximumUnits: Math.ceil(HOSTED_EMBEDDER_REQUEST_TIMEOUT_MS / 1_000) * 2 + 10,
-    reservationSeconds: 60,
-  });
+  return env.providerGovernance
+    ? governEmbedderAdapter(adapter, {
+        tenantId: workspaceKey,
+        provider: RETRIEVAL_MODEL_PROVIDER,
+        model: profile.embedding.model,
+        maximumUnits: Math.ceil(HOSTED_EMBEDDER_REQUEST_TIMEOUT_MS / 1_000) * 2 + 10,
+        reservationSeconds: 60,
+      })
+    : adapter;
 }
 
 export function createProductionRerankerAdapter(env: RetrievalRuntimeEnv, workspaceKey: string): RerankerAdapter {
@@ -207,13 +230,15 @@ export function createProductionRerankerAdapter(env: RetrievalRuntimeEnv, worksp
     config,
     env.allowedHosts ?? [],
   );
-  return governRerankerAdapter(adapter, {
-    tenantId: workspaceKey,
-    provider: RETRIEVAL_MODEL_PROVIDER,
-    model: reranker.model,
-    maximumUnits: Math.ceil(HOSTED_RERANKER_REQUEST_TIMEOUT_MS / 1_000) * 2 + 10,
-    reservationSeconds: 60,
-  });
+  return env.providerGovernance
+    ? governRerankerAdapter(adapter, {
+        tenantId: workspaceKey,
+        provider: RETRIEVAL_MODEL_PROVIDER,
+        model: reranker.model,
+        maximumUnits: Math.ceil(HOSTED_RERANKER_REQUEST_TIMEOUT_MS / 1_000) * 2 + 10,
+        reservationSeconds: 60,
+      })
+    : adapter;
 }
 
 export type RetrievalRuntimeFallback = {

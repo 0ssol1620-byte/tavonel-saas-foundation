@@ -63,6 +63,19 @@ Production environment (Vercel, Production scope):
 | `TAVONEL_RETRIEVAL_API_KEY` | the gateway secret (sensitive) |
 | `TAVONEL_RETRIEVAL_ALLOWED_HOSTS` | `tavonel-foundation-retrieval-gateway.tavonel-controlplane.workers.dev` |
 | `TAVONEL_RETRIEVAL_MODEL_REGISTRY_JSON` | `docs/runbooks/retrieval-registry-2026-12-12.json`, minified |
+| `TAVONEL_RETRIEVAL_PROVIDER_GOVERNANCE` | unset (off). See below. |
+
+### Why the hosted provider is not inside the `gpu_second` gate
+
+`governEmbedderAdapter`/`governRerankerAdapter` meter GPU SECONDS against a RunPod daily cap and
+refuse a provider whose circuit row does not exist. Workers AI bills per token, so a gpu_second
+reservation is not a bound on its spend, and the circuit row for a new provider is created by a
+service-role-only RPC (`initialize_model_provider_circuit_v1`). Enabling the gate before that row
+exists makes every hosted call fail with `MODEL_PROVIDER_CIRCUIT_STATE_UNAVAILABLE` — the same
+silent degradation this cutover removes. So it is opt-in (`..._PROVIDER_GOVERNANCE=on`) until a
+per-token ledger and a circuit row for `cloudflare` exist. The gateway secret and Cloudflare's
+account allowance bound the exposure, and `foundation_model_attempt_receipts` still records every
+retrieval attempt.
 
 `TAVONEL_RETRIEVAL_ALLOWED_HOSTS` is what admits a non-RunPod host: without it `readRetrievalRuntimeEnv`
 keeps the RunPod allowlist, so an existing configuration cannot silently start talking to a new

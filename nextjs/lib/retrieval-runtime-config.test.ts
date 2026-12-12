@@ -57,6 +57,7 @@ describe("readRetrievalRuntimeEnv", () => {
       rerankerUrl: "https://rerank.api.runpod.ai",
       apiKey: "test-key",
       allowedHosts: ["api.runpod.ai", ".api.runpod.ai"],
+      providerGovernance: false,
     });
   });
 
@@ -70,6 +71,7 @@ describe("readRetrievalRuntimeEnv", () => {
       rerankerUrl: "https://tavonel-retrieval.example.workers.dev",
       apiKey: "gateway-token",
       allowedHosts: [".workers.dev"],
+      providerGovernance: false,
     });
   });
 
