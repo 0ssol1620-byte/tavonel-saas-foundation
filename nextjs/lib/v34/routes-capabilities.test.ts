@@ -166,6 +166,21 @@ describe("sheet", () => {
   });
 });
 
+/*
+  Measure (presentation only): 1ch is 0.625em in the V34 face, so 56ch (35em) keeps a 16px clause promise to about
+  70 characters a line; it ran to 105 across the full clause column.
+*/
+describe("clause promise holds a 56ch measure", () => {
+  it("caps .promise at 56ch or less", () => {
+    const css = styles.find((f) => f.file.endsWith("capabilities.module.css"))!.text;
+    const widths = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .filter((m) => m[1]!.split(",").some((selector) => selector.trim() === ".promise"))
+      .flatMap((m) => [...m[2]!.matchAll(/(?:^|[;\s])max-width:\s*([\d.]+)ch/g)].map((x) => Number(x[1])));
+    expect(widths.length, ".promise declares a measure").toBeGreaterThan(0);
+    for (const width of widths) expect(width).toBeLessThanOrEqual(56);
+  });
+});
+
 describe("typed counts", () => {
   it("types no number word or digits before a counted noun", () => {
     expect(typedCounts("capabilities")).toEqual([]);

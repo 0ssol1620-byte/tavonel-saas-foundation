@@ -2,6 +2,8 @@ import { describe, it, expect, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import EvidenceWorkbench from "./evidence-workbench";
 import AskOverlay from "./ask-overlay";
+import SourceSheet from "@/components/world-visual/source-sheet";
+import { sameSourcePage } from "@/lib/source-page-geometry";
 import { EXPLORE_COPY, buildExploreAnswerViews, type ExploreAnswerView } from "@/lib/explore-story";
 import { exploreSampleAnswers, exploreSampleDocuments, exploreSampleWorld } from "@/lib/explore-sample";
 import { toVisualWorldModel } from "@/lib/visual-world-model";
@@ -34,6 +36,33 @@ describe("source-first workbench", () => {
     expect(html).toContain('aria-label="Reading pane"');
     expect(html).toContain('aria-label="Original source viewer"');
     expect(html).not.toContain("<canvas");
+  });
+});
+
+/*
+  E5. The selected passage is the current item of a list, not a toggle, so it carries `aria-current`
+  (never `aria-pressed`) on both variants; it was a background colour and a pin, which a screen reader
+  never hears. Exactly one passage of the page is current, and the others say nothing.
+*/
+describe("the source sheet exposes the selected passage", () => {
+  const first = model.evidence[0];
+  const second = model.evidence.find(region => region.id !== first.id && sameSourcePage(first, region))!;
+  const sheet = (onSelectRegion?: (id: string) => void) =>
+    renderToStaticMarkup(<SourceSheet regions={[first, second]} activeId={first.id} onSelectRegion={onSelectRegion} />);
+
+  it("marks the active passage button, and only it, as the current item", () => {
+    expect(second).toBeDefined();
+    const html = sheet(() => {});
+    expect(html.match(/aria-current="true"/g)).toHaveLength(1);
+    expect(html).toMatch(new RegExp(`<button[^>]*data-region-id="${first.id}"[^>]*aria-current="true"`));
+    expect(html).not.toMatch(new RegExp(`data-region-id="${second.id}"[^>]*aria-current`));
+    expect(html).not.toContain("aria-pressed");
+  });
+
+  it("does the same on the read-only variant", () => {
+    const html = sheet();
+    expect(html.match(/aria-current="true"/g)).toHaveLength(1);
+    expect(html).toMatch(new RegExp(`<p[^>]*data-region-id="${first.id}"[^>]*aria-current="true"`));
   });
 });
 

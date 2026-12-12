@@ -202,6 +202,8 @@
 
 .legendMeaning {
   margin: 4px 0 0;
+  /* Measure: 56ch in this face is about 36em, so a line holds at most about 72 characters. */
+  max-width: 56ch;
   color: var(--v34-fg-muted);
   font-size: var(--v34-small);
   line-height: 1.5;
@@ -215,6 +217,8 @@
 
 .cardText {
   margin: 0;
+  /* Measure: 56ch in this face is about 36em, so a line holds at most about 72 characters. */
+  max-width: 56ch;
   line-height: 1.5;
   overflow-wrap: anywhere;
 }

@@ -204,12 +204,22 @@ describe("Python Product-Core v2 dispatch", () => {
 
   it("carries Core's own CORE_OUTPUT_TOO_LARGE numbers into the refusal, and nothing else", async () => {
     const env = { url: "https://core-v2.example", hmac: "x".repeat(32) };
-    vi.stubGlobal("fetch", async () => Response.json({ code: "CORE_OUTPUT_TOO_LARGE", bytes: 52_600_000, budget: 33_554_432,
+    vi.stubGlobal("fetch", async () => Response.json({ code: "CORE_OUTPUT_TOO_LARGE", object: "core-candidate",
+      bytes: 52_600_000, budget: 33_554_432,
       counts: { regions: 3_600, claims: 1_200, contradictionPairs: 719_400, files: 31, note: "x" }, message: "region text here" },
     { status: 422 }));
     const refused = await dispatchProductCoreV2(env, "pilot", inputs());
-    expect(refused).toEqual({ ok: false, code: "CORE_OUTPUT_TOO_LARGE", sizeLimit: { object: "core-output", bytes: 52_600_000,
+    expect(refused).toEqual({ ok: false, code: "CORE_OUTPUT_TOO_LARGE", sizeLimit: { object: "core-candidate", bytes: 52_600_000,
       bound: 33_554_432, counts: { regions: 3_600, claims: 1_200, contradictionPairs: 719_400, files: 31 } } });
+
+    // The package check names itself the same way; an object Core never uses, or none at all
+    // (an older Core), falls back to `core-output` rather than echoing the body.
+    for (const [named, kept] of [["core-package", "core-package"], ["region-text", "core-output"], [undefined, "core-output"]] as const) {
+      vi.stubGlobal("fetch", async () => Response.json({ code: "CORE_OUTPUT_TOO_LARGE", object: named,
+        bytes: 52_600_000, budget: 33_554_432, counts: {} }, { status: 422 }));
+      expect(await dispatchProductCoreV2(env, "pilot", inputs())).toMatchObject({
+        ok: false, code: "CORE_OUTPUT_TOO_LARGE", sizeLimit: { object: kept } });
+    }
 
     // A malformed body keeps the code and loses the detail rather than inventing numbers.
     vi.stubGlobal("fetch", async () => Response.json({ code: "CORE_OUTPUT_TOO_LARGE", bytes: "52MB" }, { status: 422 }));

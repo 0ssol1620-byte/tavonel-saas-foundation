@@ -29,6 +29,16 @@
     breakpoint from the shell's own stylesheets and fails if they drift.
   */
   --v34-bar: 73px;
+  /*
+    E6. The stage's CTAs are 8px (`--v34-radius-button`, tokens.module.css: "every CTA is 8px"), and a
+    filled 8px action on a light ground is the V34 action colour, `--v34-header-btn`, like the
+    header's "Create your World". Both tokens are declared on `.site`, which this stage is outside
+    of (M2), so each is read with its own value as the fallback -- the same way `--v34-bar` above
+    restates the shell's height. `lib/production-hardening.test.ts` holds the two values to the
+    token sheet's.
+  */
+  --stage-action: var(--v34-header-btn, #0b1b15);
+  --stage-radius-button: var(--v34-radius-button, 8px);
 }
 @media (max-width: 760px) {
   .page { --v34-bar: 61px; }
@@ -274,10 +284,11 @@
   font: 550 12px var(--f-sans);
   letter-spacing: 0.04em;
   white-space: nowrap;
+  border-radius: var(--stage-radius-button);
 }
 
 /* The last act's action is the filled control, as in the closing row. */
-.nextStep a[data-primary="1"] { color: var(--ground); background: var(--text-hi); border-color: var(--text-hi); }
+.nextStep a[data-primary="1"] { color: var(--ground); background: var(--stage-action); border-color: var(--stage-action); }
 
 .acts { min-width: 0; }
 
@@ -507,6 +518,21 @@
   was always described as having keeps the whole page reachable and puts the pager back on top.
 */
 .sourcePane [data-source-sheet] { overflow: auto; overscroll-behavior: contain; }
+
+/*
+  E2. The three source links ("Open the reference render", "Open the acquired original", "Verify on
+  SEC") are the sheet's footer, and the footer is the last row of a sheet that scrolls: 500px below
+  the sheet's edge at 1440 and 2,700px at 390, behind the whole page and passage list. The footer is
+  where a reader goes to check the source, so it stays at the sheet's bottom edge while the rest
+  scrolls under it. It is the sheet's own grid child, so it never leaves the sheet and never reaches
+  the pager outside it, and it keeps the hairline above it and the sheet's own ground behind it.
+*/
+.sourcePane [data-source-sheet] > footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  background: var(--g1);
+}
 
 .objectLocator {
   margin: 12px 0 0;
@@ -1304,11 +1330,12 @@
   border: 1px solid var(--hairline-hi);
   font: 550 13px/1.35 var(--f-sans);
   letter-spacing: 0.01em;
+  border-radius: var(--stage-radius-button);
 }
 
 /* The one filled control of the closing row wears the contract's primary face (--text-hi on
    --ground), not the --verified fill the older sheets gave every "go" button. */
-.next a[data-primary="1"] { color: var(--ground); background: var(--text-hi); border-color: var(--text-hi); }
+.next a[data-primary="1"] { color: var(--ground); background: var(--stage-action); border-color: var(--stage-action); }
 
 /* ------------------------------------------------------------------ narrow */
 
