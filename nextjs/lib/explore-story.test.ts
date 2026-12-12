@@ -25,6 +25,7 @@ import {
   evidenceIdFromQuery,
 } from "./explore-story";
 import { toVisualWorldModel } from "./visual-world-model";
+import { readTavonelSheets } from "./tavonel-sheets";
 
 /*
   What the stage is allowed to say, and what it is allowed to open.
@@ -438,5 +439,61 @@ describe("public copy on this lane's surfaces", () => {
     expect(drawer.replace(/\s+/g, " ")).toContain("Customer workspaces use the Core runtime");
     // Named beside the count, not in a paragraph somewhere under it.
     expect(drawer).toMatch(/<dt>Objects[^<]*<small>\{EXPLORE_COPY\.countsQualifier\}<\/small><\/dt>/);
+  });
+});
+/*
+  E3. The Change act's source links open the same verification surfaces the Evidence sheet's do, so
+  they are the same link: `link-verify` (the verified-link grammar in app/tavonel.css: an underlined
+  44px row), not a bare 14px green word. Every `styles.sourceLink` in change-act.tsx carries it.
+*/
+describe("the Change act's source links use the verified-link grammar", () => {
+  const source = read("components/explore/change-act.tsx");
+  it("gives every sourceLink the link-verify class", () => {
+    const links = source.match(/styles\.sourceLink/g) ?? [];
+    const verified = source.match(/link-verify \$\{styles\.sourceLink\}/g) ?? [];
+    expect(links.length).toBeGreaterThanOrEqual(2);
+    expect(verified.length).toBe(links.length);
+  });
+});
+/*
+  E1. Changing act (or opening the source on a phone) lands the reader at the top of what they opened.
+  The stage and the workbench each call `scrollIntoView({ block: "start", behavior: "instant" })` from an
+  effect that only a reader-made change arms: never for the first render or a deep link, never for
+  Back/Forward, never animated. A site bar is sticky above the stage; the root's scroll-padding clears it.
+*/
+describe("an act change scrolls to its arrival point", () => {
+  const stage = read("components/explore/explore-stage.tsx");
+  const workbench = read("components/explore/evidence-workbench.tsx");
+  const code = (source: string) => source.replace(/\r\n/g, "\n").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+
+  it("scrolls instantly to the top of the stage and of the pane switcher", () => {
+    for (const source of [stage, workbench]) {
+      // "instant", not "auto": the root's `scroll-behavior: smooth` (app/tavonel.css) makes "auto" glide.
+      expect(source).toContain('scrollIntoView({ block: "start", behavior: "instant" })');
+      expect(code(source)).not.toMatch(/behavior:\s*"(smooth|auto)"/);
+      expect(code(source)).not.toContain(".focus(");
+    }
+  });
+
+  it("is armed by enter() and disarmed by restoring from the URL, so a deep link or Back never scrolls", () => {
+    const body = (name: string) => code(stage).slice(code(stage).indexOf(name));
+    expect(body("const enter = useCallback")).toMatch(/^[^]*?arriving\.current = next;/);
+    expect(body("const restoreFromUrl = useCallback")).toMatch(/^[^]*?arriving\.current = null;/);
+    expect(code(stage)).toMatch(/if \(requested === act\) stageRef\.current\?\.scrollIntoView/);
+    // openAsk / closeAsk are overlays on the act already in view: neither arms the scroll.
+    expect(body("const openAsk = useCallback").slice(0, body("const openAsk = useCallback").indexOf("useEffect"))).not.toContain("arriving");
+  });
+
+  it("scrolls the workbench only from a citation tap, and only where the switcher is drawn", () => {
+    expect(code(workbench)).toContain("arrivingAtSource.current = mobilePane !== \"source\"");
+    expect(code(workbench)).toContain("switcher.current.offsetParent !== null");
+  });
+
+  it("leaves room for the sticky site bar through the root's scroll-padding, not a second margin", () => {
+    // app/tavonel.css: `html { scroll-padding-top: calc(var(--header) + 16px) }` already clears the bar (84px at 1440 and 390);
+    // a scroll-margin-top on the target would be counted twice and push the stage's top under the bar.
+    expect(readTavonelSheets()).toMatch(/html \{[^}]*scroll-padding-top:\s*calc\(var\(--header\) \+ 16px\)/);
+    expect(read("components/explore/explore-stage.module.css")).not.toContain("scroll-margin-top");
+    expect(read("components/explore/evidence-workbench.module.css")).not.toContain("scroll-margin-top");
   });
 });

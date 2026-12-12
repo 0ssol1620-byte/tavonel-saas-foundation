@@ -1,0 +1,101 @@
+/*
+  The compile band. Colours come from --v34-* tokens. A synthetic-sample ProofSurface frame (dark on every
+  surface) holding one table: a stage per row, what it produced, what the run recorded. Server-rendered, no
+  script, no animation, no transition. The frame's own label sits in its top-left corner, so the stage keeps
+  52px clear above the title. Every element carries its own class; no type selector after a combinator.
+*/
+
+/* A reading width: in a hero's art column it is the column; under a hero (the foot) it stops at 52rem. */
+.band {
+  min-width: 0;
+  max-width: min(100%, 52rem);
+}
+
+/* Under a centred hero it sits on the centre line. */
+.centered {
+  margin-inline: auto;
+}
+
+.stage {
+  min-width: 0;
+  padding: 52px 20px 16px;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.title {
+  padding: 0 0 10px;
+  color: var(--v34-on-dark);
+  font-size: var(--v34-text);
+  font-weight: 650;
+  line-height: 1.4;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.row {
+  border-top: 1px solid var(--v34-rule-dark);
+}
+
+.stageCell {
+  width: 6.5rem;
+  padding: 10px 12px 10px 0;
+  color: var(--v34-on-dark);
+  font-size: var(--v34-small);
+  font-weight: 650;
+  line-height: 1.35;
+  text-align: left;
+  vertical-align: top;
+}
+
+.name {
+  display: block;
+}
+
+.cell {
+  min-width: 0;
+  padding: 10px 0;
+  vertical-align: top;
+}
+
+.produced {
+  display: block;
+  max-width: 56ch;
+  color: var(--v34-on-dark);
+  font-size: var(--v34-small);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.recorded {
+  display: block;
+  margin-top: 2px;
+  max-width: 56ch;
+  color: var(--v34-on-dark-muted);
+  font-family: var(--v34-mono);
+  font-size: var(--v34-eyebrow);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 480px) {
+  .stage {
+    padding: 52px 12px 8px;
+  }
+
+  .stageCell {
+    width: 5.25rem;
+    padding-right: 8px;
+  }
+}
+
+@media (forced-colors: active) {
+  .row {
+    border-color: CanvasText;
+  }
+}

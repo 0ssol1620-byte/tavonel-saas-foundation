@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CompileBand } from "@/components/v34/bands/compile-band";
 import RouteJsonLd from "@/components/v34/shell/route-json-ld";
 import V34Page from "@/components/v34/shell/v34-page";
 import { CorpusStats } from "@/components/v34/ui/corpus-stats";
@@ -61,6 +62,7 @@ export function CapabilitiesBody({ status, failed }: { status: StatusResponse | 
         title={record.heading}
         lead={record.description}
         art={<Figure art={<ClauseRing />} caption={HERO.figure} />}
+        foot={<CompileBand />}
       />
 
       <Section surface="paper" eyebrow={CONTRACT.eyebrow} title={CONTRACT.title} lead={CONTRACT.lead}>

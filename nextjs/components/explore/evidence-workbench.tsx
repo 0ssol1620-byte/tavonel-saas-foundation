@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import type { Route } from "next";
 import OriginalSourcePage from "@/components/world-visual/original-source-page";
@@ -19,6 +19,21 @@ export default function EvidenceWorkbench({ model, answers, technical, capturedO
   const [tab, setTab] = useState<"content" | "documents">("content");
   const [mobilePane, setMobilePane] = useState<"result" | "source">("result");
   const [regionId, setRegionId] = useState<string | null>(null);
+  /*
+    E1. On a phone the two panes are one at a time: tapping a citation hides the answer the reader was
+    on and shows the source, and the page got shorter under them, which left the viewport on whatever
+    was below (the proof journey and the closing action). The pane switcher is what the source opens
+    under, so it is brought to the top of the page, under the sticky site bar. Only where the switcher
+    is drawn (the single-pane layout), instantly (the root's `scroll-behavior: smooth` would make
+    `"auto"` glide), and focus stays where it was.
+  */
+  const switcher = useRef<HTMLDivElement>(null);
+  const arrivingAtSource = useRef(false);
+  useEffect(() => {
+    if (!arrivingAtSource.current || mobilePane !== "source") return;
+    arrivingAtSource.current = false;
+    if (switcher.current && switcher.current.offsetParent !== null) switcher.current.scrollIntoView({ block: "start", behavior: "instant" });
+  }, [mobilePane]);
   useEffect(() => {
     const restore = () => {
       const raw = new URLSearchParams(window.location.search).get("question");
@@ -68,7 +83,7 @@ export default function EvidenceWorkbench({ model, answers, technical, capturedO
           {filtered.length === 0 ? <p role="status">No sample question matches. <button type="button" onClick={() => setQuery("")}>Show all questions</button></p> : null}
         </div>
       </div>
-      <div className={styles.mobileTabs} aria-label="Reading pane">
+      <div className={styles.mobileTabs} ref={switcher} aria-label="Reading pane">
         <button type="button" aria-pressed={mobilePane === "result"} onClick={() => setMobilePane("result")}>Result</button>
         <button type="button" aria-pressed={mobilePane === "source"} onClick={() => setMobilePane("source")}>Source</button>
       </div>
@@ -79,7 +94,7 @@ export default function EvidenceWorkbench({ model, answers, technical, capturedO
             {answer.status === "grounded" ? <><blockquote>{answer.answer}</blockquote>
               <p className={styles.answerNote}>This is a quotation selected by retrieval, not an independently verified conclusion.</p></>
               : <p className={styles.answerNote} role="status">{EXPLORE_COPY.askAbstentions[answer.reason]}</p>}
-            <div className={styles.citations} aria-label="Source evidence">{regions.map(region => <button type="button" key={region.id} aria-pressed={active?.id === region.id} onClick={() => {setRegionId(region.id); setMobilePane("source");}}><span>{region.filename}</span><strong>Page {region.page} →</strong></button>)}</div>
+            <div className={styles.citations} aria-label="Source evidence">{regions.map(region => <button type="button" key={region.id} aria-pressed={active?.id === region.id} onClick={() => {setRegionId(region.id); arrivingAtSource.current = mobilePane !== "source"; setMobilePane("source");}}><span>{region.filename}</span><strong>Page {region.page} →</strong></button>)}</div>
           </> : <p>No prepared answer is available in this artifact.</p>}
           {active ? <div className={styles.version}><span>Source version</span><code title={active.sourceVersionId}>{active.sourceVersionId}</code><button type="button" onClick={() => onOpenRegion(active.id)}>Open full evidence inspector ↗</button><Link href={`/explore?act=evidence&evidence=${encodeURIComponent(active.id)}` as Route}>Permanent evidence link</Link></div> : <p role="status">No source region is available. Choose another sample question.</p>}
         </article>

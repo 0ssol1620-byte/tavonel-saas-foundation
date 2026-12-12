@@ -81,6 +81,8 @@
 
 .excerpt {
   margin: 0;
+  /* Measure: 56ch in this face is about 36em, so a line holds at most about 72 characters. */
+  max-width: 56ch;
   padding: 12px 16px;
   border-left: 3px solid var(--v34-ok);
   background: var(--v34-green);
@@ -135,6 +137,8 @@
 /* The caption text is a paragraph (a sentence with a link in it is one), flexed beside the Sample tag. */
 .captionText {
   flex: 1 1 28ch;
+  /* Measure: 56ch in this face is about 36em, so a line holds at most about 72 characters. */
+  max-width: 56ch;
   min-width: 0;
   margin: 0;
 }

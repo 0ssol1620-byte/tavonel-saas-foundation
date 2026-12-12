@@ -29,6 +29,8 @@ export type CompileJobFrame = {
 };
 
 export type CompileSizeLimit = {
+  /** Which object the refusal named (`core-package` vs `core-candidate` included), or null. */
+  object: string | null;
   bytes: number | null;
   bound: number | null;
   largestPackageFiles: Array<{ path: string; sizeBytes: number }>;
@@ -37,6 +39,12 @@ export type CompileSizeLimit = {
 };
 
 const count = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
+
+/** The only object names a size refusal may carry to the panel; anything else is dropped. */
+const SIZE_LIMIT_OBJECTS = new Set([
+  "ocr.json", "ocr-review.json", "candidate-world.json", "compile-input",
+  "core-request", "core-response", "core-output", "core-package", "core-candidate",
+]);
 
 /** Only what the panel may show: numbers, and at most five package paths. Anything else is dropped. */
 export function sizeLimitFromDetail(value: unknown): CompileSizeLimit | null {
@@ -48,6 +56,7 @@ export function sizeLimitFromDetail(value: unknown): CompileSizeLimit | null {
     ? Object.fromEntries(Object.entries(source).filter((entry): entry is [string, number] => count(entry[1])).slice(0, 16))
     : {};
   const parsed: CompileSizeLimit = {
+    object: typeof raw.object === "string" && SIZE_LIMIT_OBJECTS.has(raw.object) ? raw.object : null,
     bytes: count(raw.bytes) ? raw.bytes : null,
     bound: count(raw.bound) ? raw.bound : null,
     largestPackageFiles: files.flatMap((file) => {

@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { h1Text, typedCounts } from "./route-test-support";
+import { h1Text, typedCounts, withoutCompileBand } from "./route-test-support";
 import { BILLING_OFFERS } from "@/lib/billing-catalog";
 import { MCP_TOOL_NAMES } from "@/lib/mcp-tools";
 import { AutopilotBody } from "@/components/v34/routes/autopilot/autopilot";
@@ -38,7 +38,8 @@ const code = sources.filter((f) => /\.tsx?$/.test(f.file)).map((f) => ({ ...f, t
 const styles = sources.filter((f) => f.file.endsWith(".css")).map((f) => ({ ...f, text: strip(f.text) }));
 const page = strip(readFileSync(join(root, "app", KEY, "page.tsx"), "utf8"));
 const html = renderToStaticMarkup(createElement(AutopilotBody));
-const prose = html.replace(/<(?:svg|script)[\s\S]*?<\/(?:svg|script)>/g, "").replace(/<[^>]+>/g, " ");
+// The compile band is a table of the sample run's own figures, computed from the run; the copy scans read the page's words.
+const prose = withoutCompileBand(html).replace(/<(?:svg|script)[\s\S]*?<\/(?:svg|script)>/g, "").replace(/<[^>]+>/g, " ");
 
 describe("autopilot page", () => {
   it("is a thin held page: registry key, gate first, registry metadata", () => {

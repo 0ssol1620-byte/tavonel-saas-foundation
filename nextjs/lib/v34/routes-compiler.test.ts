@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { h1Text, typedCounts } from "./route-test-support";
+import { h1Text, typedCounts, withoutCompileBand } from "./route-test-support";
 import { CompilerBody } from "@/components/v34/routes/compiler/compiler";
 import { COMPILER_DESTINATIONS, COMPILER_FILES } from "@/components/v34/routes/compiler/compiler-content";
 import { BILLING_OFFERS } from "@/lib/billing-catalog";
@@ -48,8 +48,8 @@ const escapeHtml = (text: string) => text.replaceAll("&", "&amp;").replaceAll("<
 const html = renderToStaticMarkup(createElement(CompilerBody));
 
 describe("compiler route files", () => {
-  it("has the component, its content, its art and its sheet", () => {
-    expect(sources.map((f) => f.file.split("/").pop()).sort()).toEqual(["compiler-art.tsx", "compiler-content.ts", "compiler.module.css", "compiler.tsx"]);
+  it("has the component, its content and its sheet", () => {
+    expect(sources.map((f) => f.file.split("/").pop()).sort()).toEqual(["compiler-content.ts", "compiler.module.css", "compiler.tsx"]);
   });
 
   it("is English only", () => {
@@ -124,7 +124,7 @@ describe("numbers are computed, prices and plans come from the catalog, tools fr
   it("prints the format table from the capability manifest, one row per accepted format", () => {
     const accepted = CAPABILITY_MANIFEST.entries.filter((entry) => isAcceptedAtUpload(entry.status));
     expect(accepted.length).toBe(capabilityCensus().accepted);
-    expect(html.match(/<th scope="row"/g)).toHaveLength(accepted.length);
+    expect(withoutCompileBand(html).match(/<th scope="row"/g)).toHaveLength(accepted.length);
     for (const entry of accepted) for (const extension of entry.extensions) expect(html).toContain(extension.toUpperCase());
     for (const label of sharedAcceptedLimitationLabels()) expect(html).toContain(escapeHtml(label));
     expect(html).toContain(capabilityCensus().accepted.toLocaleString("en-US"));
@@ -243,13 +243,14 @@ describe("links", () => {
     }
   });
 
-  it("opens the primary action before the art in the document", () => {
+  it("opens the primary action before the compile band in the document", () => {
     expect(html.indexOf("Create your World")).toBeGreaterThan(-1);
-    expect(html.indexOf("Create your World")).toBeLessThan(html.indexOf("<svg"));
+    expect(html.indexOf("Create your World")).toBeLessThan(html.indexOf("data-compile-band"));
   });
 
-  it("names its art for a screen reader and puts no genre label on it", () => {
-    expect(html).toMatch(/<svg[^>]*role="img"[^>]*aria-label="[^"]+"/);
+  it("draws the compile band in the hero in place of an illustration, with no genre label", () => {
+    expect(html.match(/data-compile-band/g)).toHaveLength(1);
+    expect(html).not.toContain("<svg");
     expect(html).not.toContain("Illustration");
   });
 });

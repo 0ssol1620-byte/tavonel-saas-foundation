@@ -84,8 +84,8 @@ export default function SourceSheet({ regions, activeId, onSelectRegion, ledger 
           {onPage.map(region => {
             const isActive = region.id === active.id;
             const content = <>{isActive ? <span className={styles.regionPin} aria-hidden="true" /> : null}{region.excerpt}</>;
-            return onSelectRegion ? <button key={region.id} type="button" className={styles.line} data-active={isActive ? "1" : "0"} data-region-id={region.id} {...(isActive ? { "data-active-region": "" } : {})} onClick={() => onSelectRegion(region.id)}>{content}</button>
-              : <p key={region.id} className={styles.line} data-active={isActive ? "1" : "0"} data-region-id={region.id} {...(isActive ? { "data-active-region": "" } : {})}>{content}</p>;
+            return onSelectRegion ? <button key={region.id} type="button" className={styles.line} data-active={isActive ? "1" : "0"} data-region-id={region.id} aria-current={isActive ? "true" : undefined} {...(isActive ? { "data-active-region": "" } : {})} onClick={() => onSelectRegion(region.id)}>{content}</button>
+              : <p key={region.id} className={styles.line} data-active={isActive ? "1" : "0"} data-region-id={region.id} aria-current={isActive ? "true" : undefined} {...(isActive ? { "data-active-region": "" } : {})}>{content}</p>;
           })}
         </div>
       </div>

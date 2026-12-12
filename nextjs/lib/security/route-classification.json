@@ -391,6 +391,14 @@
       "credential": "bearer:shared-secret",
       "note": "FOUNDATION_WORKER_SECRET / CRON_SECRET, constant-time compare, closed when unset. W1-A1 rollback lever: revokes every live remote MCP key (token_kind mcp) in one write; returns counts per workspace, no key material."
     },
+    "app/api/internal/retrieval-unit-quarantine/route.ts": {
+      "type": "A-bearer",
+      "methods": [
+        "POST"
+      ],
+      "credential": "bearer:shared-secret",
+      "note": "FOUNDATION_WORKER_SECRET / CRON_SECRET, constant-time compare, closed when unset. Operator lever (BACKLOG #23 option B): quarantines or clears one retrieval unit_id so search/ask candidate generation excludes it; reversible, audit event recorded in the database, no unit content returned."
+    },
     "app/api/internal/agent-grants/revoke-all/route.ts": {
       "type": "A-bearer",
       "methods": [
@@ -1142,6 +1150,7 @@
       "app/api/internal/probe/route.ts": "Signed internal service route; no user principal and no response content for a member.",
       "app/api/internal/remote-mcp/purge/route.ts": "Signed internal service route; no user principal and no response content for a member.",
       "app/api/internal/remote-mcp/revoke-all/route.ts": "Signed internal service route; no user principal and no response content for a member.",
+      "app/api/internal/retrieval-unit-quarantine/route.ts": "Signed internal service route; no user principal and no response content for a member.",
       "app/api/internal/sli-alerts/route.ts": "Signed internal service route; no user principal and no response content for a member.",
       "app/api/internal/sli/route.ts": "Signed internal service route; no user principal and no response content for a member.",
       "app/api/mcp/oauth/authorize/route.ts": "OAuth for the remote MCP; issues credentials, returns no source content.",

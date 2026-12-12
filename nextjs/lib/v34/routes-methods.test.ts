@@ -46,8 +46,8 @@ const escapeHtml = (text: string) => text.replaceAll("&", "&amp;").replaceAll("<
 const html = renderToStaticMarkup(createElement(MethodsBody));
 
 describe("methods route files", () => {
-  it("has the component, its content, its art and its sheet", () => {
-    expect(sources.map((f) => f.file.split("/").pop()).sort()).toEqual(["methods-art.tsx", "methods-content.ts", "methods.module.css", "methods.tsx"]);
+  it("has the component, its content and its sheet", () => {
+    expect(sources.map((f) => f.file.split("/").pop()).sort()).toEqual(["methods-content.ts", "methods.module.css", "methods.tsx"]);
   });
 
   it("is English only", () => {
@@ -216,13 +216,14 @@ describe("links", () => {
     }
   });
 
-  it("opens the primary action before the art in the document", () => {
+  it("opens the primary action before the compile band in the document", () => {
     expect(html.indexOf("Create your World")).toBeGreaterThan(-1);
-    expect(html.indexOf("Create your World")).toBeLessThan(html.indexOf("<svg"));
+    expect(html.indexOf("Create your World")).toBeLessThan(html.indexOf("data-compile-band"));
   });
 
-  it("names its art for a screen reader and puts no genre label on it", () => {
-    expect(html).toMatch(/<svg[^>]*role="img"[^>]*aria-label="[^"]+"/);
+  it("draws the compile band in the hero in place of an illustration, with no genre label", () => {
+    expect(html.match(/data-compile-band/g)).toHaveLength(1);
+    expect(html).not.toContain("<svg");
     expect(html).not.toContain("Illustration");
   });
 });
