@@ -101,7 +101,18 @@ const budgets = {
   receipt JSON beside BASELINE-L0.json follows from the coordinator; the measurement is recorded
   here and in the commit.
 */
-const scriptRatchetBytes = { "/": 168_960 };
+/*
+  2026-12-12, PR #363 (taste phase 2-A, the evidence block). / measured 169,096 B on head fe822c32
+  (3 runs, all three identical) against the 168,960 B derived from head 71ec5b9a. The growth is the
+  block's own vocabulary: 29 new class names in components/v34/routes/home/home.module.css -- the
+  compile window, the source record, the quotation and the figures -- whose CSS-module map ships
+  with the page chunk (the class map was already in it for the page's older classes). The page's own
+  script went 5.55 kB -> 5.96 kB and First Load JS stayed at 139 kB; no client module gained code,
+  and the quotation that used to look like a candidate is dropped from the client build as an unused
+  export (an added unused export does not appear in .next/static at all). Re-derived by the rule
+  above: 169,096 -> 169,984, the next 1,024-byte step. A run that weighs more than this fails again.
+*/
+const scriptRatchetBytes = { "/": 169_984 };
 
 try {
   const health = await fetch(`${baseUrl}/api/healthz`);

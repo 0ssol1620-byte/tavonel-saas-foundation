@@ -168,6 +168,9 @@ function measure(): Edges {
       for (let next = at.nextElementSibling; next; next = next.nextElementSibling) {
         // A column beside the hero belongs to the hero; the first section is the one below it.
         if (!visible(next) || next.getBoundingClientRect().top < heroBottom - 1) continue;
+        // PR #363: the evidence bridge is where the compile window crosses the band edge, and that
+        // window is centred by design (90% of the column), so the band after it is the first column.
+        if (next.querySelector("[data-hero-window]")) continue;
         leaves = leavesOf(next);
         if (leaves.length) { section = next; break; }
       }
