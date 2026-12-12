@@ -77,11 +77,11 @@ export function FilmPlayer({
         {captions ? <track kind="captions" srcLang="en" label="English" src={captions} default /> : null}
       </video>
       <div className={s.controls}>
-        <button type="button" className={s.play} onClick={toggle} aria-label={playing ? `${label}: pause` : `${label}: play`}>
+        <button type="button" className={s.play} onClick={toggle} aria-label={playing ? `Pause: ${label}` : `Play the film: ${label}`}>
           <span className={s.playMark} aria-hidden="true">{playing ? "❙❙" : "▶"}</span>
           {playing ? "Pause" : "Play the film"}
         </button>
-        <button type="button" className={s.play} onClick={fullscreen} aria-label={`${label}: full screen`}>
+        <button type="button" className={s.play} onClick={fullscreen} aria-label={`Full screen: ${label}`}>
           Full screen
         </button>
       </div>

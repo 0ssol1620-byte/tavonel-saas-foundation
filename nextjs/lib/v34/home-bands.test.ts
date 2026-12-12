@@ -75,8 +75,8 @@ describe("film slot, film in place", () => {
     // The native `controls` chrome is not used on the page: its four shadow controls are four tab stops on one
     // host, which the V34 keyboard walk reads as a trap. Two real buttons start the film and take it full screen.
     expect(tag).not.toMatch(/\bcontrols\b/);
-    expect(out).toMatch(/<button[^>]*aria-label="[^"]*: play"[^>]*>/);
-    expect(out).toMatch(/<button[^>]*aria-label="[^"]*: full screen"[^>]*>/);
+    expect(out).toMatch(/<button[^>]*aria-label="Play the film: [^"]*"[^>]*>/);
+    expect(out).toMatch(/<button[^>]*aria-label="Full screen: [^"]*"[^>]*>/);
     expect(out.match(/<button\b/g)).toHaveLength(2);
     expect(out).toContain("Play the film");
     expect(tag).toContain('preload="none"');
