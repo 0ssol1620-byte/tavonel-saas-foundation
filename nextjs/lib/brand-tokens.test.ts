@@ -305,3 +305,30 @@ describe("the e2e half is wired to the same contract", () => {
     expect(spec).toContain("rgb(0, 91, 179)");
   });
 });
+
+/*
+  Lane lead decision 2026-12-12: CTA radius 8px. The V34 buttons read `--v34-radius-button`; the legacy `.btn`
+  family (the plan CTAs on /pricing, the /contact submit, login, error and legal pages) and the two overrides that
+  re-pilled it read the legacy token with the same 8px value. Presentation only: tags, chips, status badges and the
+  workspace (`.one-path-workspace .btn` takes `--ws-radius`) keep their own radii.
+*/
+describe("the legacy button radius is the 8px CTA radius", () => {
+  const radiusOf = (path: string, selector: string) => {
+    const css = stripComments(read(path));
+    const at = css.indexOf(selector);
+    expect(at, `${selector} in ${path}`).toBeGreaterThan(-1);
+    const body = css.slice(css.indexOf("{", at), css.indexOf("}", at));
+    return body.match(/border-radius:\s*([^;]+);/)?.[1].trim();
+  };
+
+  it("holds one value for the legacy token and the V34 button token", () => {
+    expect(read("app/tavonel.css")).toContain("--tv-r-inst-lg: 8px;");
+    expect(read("components/v34/tokens.module.css")).toContain("--v34-radius-button: 8px;");
+  });
+
+  it("gives .btn / .btn-primary, the story-page .btn and the consent answers the 8px token, not the pill", () => {
+    expect(radiusOf("app/tavonel.css", ".btn,\n  .btn-primary {")).toBe("var(--tv-r-inst-lg)");
+    expect(radiusOf("components/marketing-story.module.css", ".process :global(.btn), .product :global(.btn) {")).toBe("var(--tv-r-inst-lg)");
+    expect(radiusOf("components/marketing-consent.module.css", ".actions button { border-radius")).toBe("var(--tv-r-inst-lg)");
+  });
+});

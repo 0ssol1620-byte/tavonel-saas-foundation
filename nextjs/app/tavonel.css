@@ -1073,8 +1073,8 @@
     justify-content: center;
     text-align: center;
     border: 1px solid var(--text-hi);
-    /* Direction C (2026-11-04): every button is a pill; one filled pill per screen, the rest outlined or text. */
-    border-radius: var(--tv-r-pill);
+    /* Lane lead 2026-12-12: CTA radius 8px, the value of V34 `--v34-radius-button`, so a legacy page body and the V34 shell agree; one filled action per screen, the rest outlined or text. */
+    border-radius: var(--tv-r-inst-lg);
     background: var(--text-hi);
     color: var(--ground);
     font-family: var(--f-sans);

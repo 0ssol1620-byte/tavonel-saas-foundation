@@ -41,7 +41,7 @@
   .diagram { grid-column: 1 / -1; margin: 0; }
   .process a, .product a { color: var(--source); }
   /* Direction C (2026-11-04): the filled pill on its shadow; the outlined one is a white sheet on the resting shadow. */
-  .process :global(.btn), .product :global(.btn) { background: var(--source); border-color: var(--source); color: white; border-radius: var(--tv-r-pill); box-shadow: var(--tv-shadow-action); }
+  .process :global(.btn), .product :global(.btn) { background: var(--source); border-color: var(--source); color: white; border-radius: var(--tv-r-inst-lg); box-shadow: var(--tv-shadow-action); }
   .process :global(.btn.ghost), .product :global(.btn.ghost) { background: var(--tv-sheet); color: var(--text-hi); border-color: transparent; box-shadow: var(--tv-shadow-1); }
   .boundary { margin: clamp(32px, 4vw, 48px) 0; border-block: 1px solid var(--hairline); padding: 8px 0; }
   /* list-item keeps the disclosure marker that inline-flex removed; padding holds the 44px target. */
