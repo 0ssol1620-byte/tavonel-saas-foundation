@@ -174,7 +174,9 @@ describe("redirects", () => {
   });
 
   it("sends every redirect to a page that exists, so no 308 lands on a 404", async () => {
-    for (const r of (await redirects()).filter((entry) => !entry.destination.includes(":"))) {
+    const checked = (await redirects()).filter((entry) => !entry.destination.includes(":"));
+    expect(checked.length, "the redirect table is not empty, so this test is not vacuous").toBeGreaterThan(0);
+    for (const r of checked) {
       expect(existsSync(join(root, pageFile(r.destination))), `${r.source} -> ${r.destination} has no page file`).toBe(true);
     }
   });
