@@ -5,14 +5,14 @@
   52px clear above the title. Every element carries its own class; no type selector after a combinator.
 */
 
+/* A reading width: in a hero's art column it is the column; under a hero (the foot) it stops at 52rem. */
 .band {
   min-width: 0;
-  max-width: 100%;
+  max-width: min(100%, 52rem);
 }
 
-/* Under a centred hero the band keeps a reading width and sits on the centre line. */
+/* Under a centred hero it sits on the centre line. */
 .centered {
-  max-width: 52rem;
   margin-inline: auto;
 }
 
