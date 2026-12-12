@@ -8715,7 +8715,7 @@ const V34_OWNER_PINS = Object.freeze([
   ['sitemap-shallow', 1, '464a87b552d32ad9', 1, '464a87b552d32ad9', [], {}],
   ['v34-held-feature', 3, 'a89767cf98a9d2c6', 3, '3852904d96f1827e', ['e2e/film-line-stability.spec.ts', 'e2e/landing-hero-film-loading.spec.ts', 'e2e/landing-hero-mobile.spec.ts', 'e2e/marketing-story.spec.ts', 'e2e/specimen-strip.spec.ts', 'e2e/visual-refinement.spec.ts'], {}],
   ['v34-in-sentence-guard', 4, '0016458fb1e67a3e', 5, '048903ee5ea32aa4', ['e2e/mobile-landing.spec.ts', 'e2e/p4-followups.spec.ts'], {}],
-  ['v34-frame', 3, '3d16097bbf3b034b', 2, '22f3cd846a30de7c', ['e2e/docs-reading-layout.spec.ts'], {}],
+  ['v34-frame', 5, '520cd5dec3955b12', 3, '314e817d248c9cec', ['e2e/docs-reading-layout.spec.ts'], {}],
   ['v34-shell-client-weight', 2, '601b907f0fb5b3b8', 2, 'c5dc2177d17f842a', [], {}],
   ['source-availability', 5, 'f4a2bee82d192af7', 4, 'a51c2808fd4904e3', [], {}],
   ['root-stylesheet-scope', 2, '62941b95a605b38f', 2, 'e6fc291b724a57a1', [], {}],

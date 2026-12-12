@@ -3504,8 +3504,8 @@ export const V34_PROGRAM_AFFECTED_OWNERS = Object.freeze({
   // v34-frame (WO-CI-19, WO-CI-21): the server-only route-template map and the shell's server-side section state. route-templates.test.ts
   // imports the map; shell-nav-state.test.ts renders the V34 page frame, which imports it; docs-reading-layout.spec.ts imports it.
   'v34-frame': Object.freeze({
-    paths: Object.freeze(['lib/v34/route-templates.test.ts', 'lib/v34/route-templates.ts', 'lib/v34/shell-nav-state.test.ts']),
-    unitFiles: Object.freeze(['lib/v34/route-templates.test.ts', 'lib/v34/shell-nav-state.test.ts']),
+    paths: Object.freeze(['lib/v34/route-design.test.ts', 'lib/v34/route-design.ts', 'lib/v34/route-templates.test.ts', 'lib/v34/route-templates.ts', 'lib/v34/shell-nav-state.test.ts']),
+    unitFiles: Object.freeze(['lib/v34/route-design.test.ts', 'lib/v34/route-templates.test.ts', 'lib/v34/shell-nav-state.test.ts']),
     browserFiles: Object.freeze(['e2e/docs-reading-layout.spec.ts']),
     externalChecks: Object.freeze({}),
   }),

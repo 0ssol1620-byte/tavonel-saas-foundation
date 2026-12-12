@@ -1296,7 +1296,7 @@ assert(collectorVerifier.includes("Symbol('native race final-gate generated plan
     ['agent-mcp-route', 19, 14, 0, 0], ['v34-retained-shell', 2, 1, 0, 1],
     // Round 8: the release head's 28 unowned paths, in eight owners (db-harness took the plan-allowance race: 15 -> 17 paths, 7 -> 8 suites).
     ['catalog-meters', 8, 4, 0, 0], ['workspace-e2e-fixtures', 2, 0, 11, 1], ['page-meter-cohort', 3, 4, 0, 0], ['sale-opening', 2, 7, 0, 0],
-    ['sitemap-shallow', 1, 1, 0, 0], ['v34-held-feature', 3, 3, 6, 0], ['v34-in-sentence-guard', 4, 5, 2, 0], ['v34-frame', 3, 2, 1, 0],
+    ['sitemap-shallow', 1, 1, 0, 0], ['v34-held-feature', 3, 3, 6, 0], ['v34-in-sentence-guard', 4, 5, 2, 0], ['v34-frame', 5, 3, 1, 0],
     // WO-CI-16 merged: its pending owner is a program owner now.
     ['v34-shell-client-weight', 2, 2, 0, 0],
     // WO-REL-4's five paths (the one server-side source-availability fact and what renders from it).
