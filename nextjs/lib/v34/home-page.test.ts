@@ -164,6 +164,19 @@ describe("tokens and explicit pairs", () => {
     }
   });
 
+  it("keeps the trust list dense: hairline items, 12/16 padding, a 12px 0.08em uppercase weight-400 kicker, no zebra", () => {
+    const sheet = stripped(styles).find((f) => f.file.endsWith("home.module.css"))!.text;
+    const rule = (selector: string) => new RegExp(`(?:^|\\})\\s*${selector.replace(/[.:]/g, "\\$&")}\\s*\\{([^}]*)\\}`).exec(sheet)?.[1] ?? "";
+    expect(rule(".trustItem")).toMatch(/padding:\s*12px 16px\s*;/);
+    expect(rule(".trustItem")).toMatch(/border-left:\s*1px solid var\(--v34-fg-rule\)/);
+    const kicker = rule(".trustKicker");
+    expect(kicker).toMatch(/font-size:\s*var\(--v34-eyebrow\)/);
+    expect(kicker).toMatch(/font-weight:\s*400\s*;/);
+    expect(kicker).toMatch(/letter-spacing:\s*0\.08em\s*;/);
+    expect(kicker).toMatch(/text-transform:\s*uppercase\s*;/);
+    expect(sheet).not.toMatch(/\.trust\w*:nth-child\(\s*(?:even|odd|2n)/);
+  });
+
   it("has no motion of its own", () => {
     for (const f of stripped(styles)) expect(f.text).not.toMatch(/\b(?:animation|transition|@keyframes)\b/);
   });
