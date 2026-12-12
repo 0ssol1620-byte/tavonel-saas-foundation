@@ -1,6 +1,10 @@
-/* The footer is a forest surface (tokens.forest): colour and ground come from it. */
+/*
+  The footer is a light surface (tokens.green, the pale sunk ground): colour and ground come from it. The 1px top
+  rule separates it from a body that ends on a near-by light band (a route-foot band, a paper section).
+*/
 .footer {
   padding: 44px 0 20px;
+  border-top: 1px solid var(--v34-fg-rule);
 }
 
 .shell {

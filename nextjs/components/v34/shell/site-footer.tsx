@@ -8,15 +8,15 @@ import tokens from "../tokens.module.css";
 import s from "./site-footer.module.css";
 
 /**
- * The footer, on the forest surface: the brand and its one-line descriptor, four link groups and
- * the legal row. Held routes are filtered out of the groups. The consent link is the shared one
+ * The footer, on the light `green` surface (closed from the body by a 1px rule): the brand and its
+ * one-line descriptor, four link groups and the legal row. Held routes are filtered out of the groups. The consent link is the shared one
  * and renders only on measured public paths. On a phone the groups are `<details>` disclosures
  * (WO-CI-22, lead decision 7).
  */
 export default function SiteFooter() {
   const groups = resolveGroups(V34_FOOTER_GROUPS);
   return (
-    <footer className={`${tokens.forest} ${s.footer}`}>
+    <footer className={`${tokens.green} ${s.footer}`}>
       <div className={s.shell}>
         <div className={s.lead}>
           <Link href="/" className={s.brand} aria-label="TAVONEL home" prefetch={false}>

@@ -318,6 +318,29 @@ function cssFiles(): Array<[string, string]> {
   return out;
 }
 
+describe("the site footer is a light surface", () => {
+  /* The footer closes every V34 route on the pale green ground, ruled off from the body: it is not a dark scene. */
+  const footerTsx = readFileSync(join(v34Dir, "shell/site-footer.tsx"), "utf8");
+  const footerCss = stripComments(readFileSync(join(v34Dir, "shell/site-footer.module.css"), "utf8"));
+  const consentCss = stripComments(readFileSync(join(root, "components/marketing-consent.module.css"), "utf8"));
+
+  it("renders on tokens.green and on no dark surface", () => {
+    expect(footerTsx).toContain("<footer className={`${tokens.green} ${s.footer}`}>");
+    for (const dark of ["dark", "connect", "forest", "heroHome", "world"]) expect(footerTsx, `tokens.${dark}`).not.toContain(`tokens.${dark}`);
+  });
+
+  it("is closed from the body by a 1px top rule, and paints no ground of its own", () => {
+    const rule = /\.footer\s*\{([^}]*)\}/.exec(footerCss);
+    expect(declarations(rule?.[1] ?? "").get("border-top")).toBe("1px solid var(--v34-fg-rule)");
+    expect(footerCss).not.toMatch(/\.footer\s*\{[^}]*background/);
+  });
+
+  it("gives the room under the footer, while the consent card is open, the footer's own ground", () => {
+    const rule = /\[data-v34-site\]:has\(> footer\)\)::after\s*\{([^}]*)\}/.exec(consentCss);
+    expect(declarations(rule?.[1] ?? "").get("background")).toBe("var(--v34-green)");
+  });
+});
+
 describe("environment handling", () => {
   const raw = readFileSync(tokensPath, "utf8");
 
