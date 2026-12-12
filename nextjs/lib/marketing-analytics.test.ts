@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { COOKBOOKS } from "./cookbook-content";
-import { CONSENT_KEY, MARKETING_EVENTS, NAV_OPEN_EVENT, PUBLIC_MARKETING_PATHS, consentCopy, consentSurface, marketingEventPayload, publicPageLocation, readConsent, referralOrigin, vercelBeforeSend } from "./marketing-analytics";
+import { CONSENT_KEY, MARKETING_EVENTS, NAV_OPEN_EVENT, PUBLIC_MARKETING_PATHS, analyticsBoundaryNavigation, consentCopy, consentSurface, marketingEventPayload, publicPageLocation, readConsent, referralOrigin, vercelBeforeSend } from "./marketing-analytics";
 import { trackFunnel, type FunnelEvent } from "./funnel-events";
 
 // P2-07: the Vercel SDK is the only stand-in. Nothing here contacts a collector or is evidence
@@ -21,6 +21,17 @@ describe("public marketing analytics boundary", () => {
   it("refuses private, unknown and user-supplied URLs", () => {
     for (const path of ["/workspace", "/workspace/sources", "/auth/callback", "/login", "/api/contact", "/docs/private-id", "/?email=person@example.com", "https://other.example/"]) expect(publicPageLocation(path)).toBeNull();
     expect(publicPageLocation("/pricing")).toBe("https://tavonel.com/pricing");
+  });
+  it("turns only same-origin exits from the measured set into document navigations", () => {
+    // A loaded Clarity runtime observes its document, so /workspace and /login must not be
+    // reached by client-side navigation from a page where the tag was allowed to load.
+    expect(analyticsBoundaryNavigation("https://tavonel.com/pricing", "/workspace?collection=sample"))
+      .toBe("https://tavonel.com/workspace?collection=sample");
+    expect(analyticsBoundaryNavigation("https://tavonel.com/", "/login?next=/workspace"))
+      .toBe("https://tavonel.com/login?next=/workspace");
+    expect(analyticsBoundaryNavigation("https://tavonel.com/pricing", "/privacy")).toBeNull();
+    expect(analyticsBoundaryNavigation("https://tavonel.com/pricing", "https://other.example/workspace")).toBeNull();
+    expect(analyticsBoundaryNavigation("https://tavonel.com/pricing", "javascript:alert(1)")).toBeNull();
   });
   it("retains referral origins, never paths, search terms or tokens", () => {
     expect(referralOrigin("https://example.com/private/file?q=secret#token")).toBe("https://example.com");
@@ -128,7 +139,7 @@ describe("the consent banner speaks the page's language", () => {
       one character.
     */
     expect(KO.prompt).toBe(
-      "Google·Microsoft 쿠키는 방문과 클릭을 측정하며, 워크스페이스 내용은 제외합니다.",
+      "Google·Microsoft 쿠키는 공개 페이지 방문·클릭만 측정하고 워크스페이스 내용은 제외합니다.",
     );
     for (const copy of [EN, KO]) {
       expect(copy.prompt, "a consent prompt states, it does not ask").not.toContain("?");
@@ -160,6 +171,11 @@ describe("the consent banner speaks the page's language", () => {
       expect(copy.prompt.toLowerCase()).toMatch(/cookies|쿠키/);
       expect(copy.prompt.toLowerCase()).toMatch(/workspace|워크스페이스/);
     }
+    // The scope is part of the claim, not decoration: both vendors load only on the listed
+    // public paths, so neither language may drop it for length again.
+    expect(EN.prompt).toBe("Google·Microsoft cookies count public visits/clicks, never workspace content.");
+    expect(EN.prompt).toContain("public");
+    expect(KO.prompt).toContain("공개 페이지");
   });
 
   it("is the only source of those strings: the component renders the copy, not its words", () => {
@@ -357,7 +373,9 @@ describe("P2-07: the Vercel collector waits for consent on a public page", () =>
     expect(layout).not.toContain("@vercel/analytics");
     expect(layout).not.toContain("vercel-collector");
     const consent = readFileSync(resolve(import.meta.dirname, "../components/marketing-consent.tsx"), "utf8");
-    expect(consent).toContain('if (!allowed && document.getElementById("tavonel-google-tag")) window.location.reload();');
+    expect(consent).toContain("if (!allowed) unloadAnalytics();");
+    expect(consent).toContain("analyticsBoundaryNavigation(window.location.href, anchor.href)");
+    expect(consent).toContain('document.addEventListener("click", onClick, true)');
     // Fetched only once it may run, and never statically: a static import of the SDK put it in
     // every page's script and broke the §22 ratchet (P2-07's receipt).
     expect(consent).toContain('const VercelCollector = lazy(() => import("@/components/vercel-collector")');

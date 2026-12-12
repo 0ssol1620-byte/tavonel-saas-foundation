@@ -134,7 +134,8 @@ describe("sample marketing admission: the relay payload", () => {
     expect(component).toContain("marketingEventPayload(consent, window.location.pathname, (event as CustomEvent)?.detail)");
     expect(component).toContain('win.gtag?.("event", payload.name, payload.params)');
     expect(component).not.toContain("MARKETING_EVENTS.has(");
-    expect(component).toContain('if (!ready || consent !== true || !location || window.location.hostname !== "tavonel.com") { disableAnalytics(); return; }');
+    expect(component).toContain('if (!ready || consent !== true || !location || window.location.hostname !== "tavonel.com") {');
+    expect(component).toContain("if (ready) unloadAnalytics();");
     expect(component).toContain('window.addEventListener("tavonel:funnel", record);');
     expect(component).toContain('window.removeEventListener("tavonel:funnel", record);');
   });
