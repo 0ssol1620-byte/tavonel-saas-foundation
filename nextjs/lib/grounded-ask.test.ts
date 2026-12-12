@@ -61,7 +61,7 @@ function canonical(value: unknown): string {
     .join(",")}}`;
 }
 
-function expectedSha({ receipt: _receipt, ...unsigned }: GroundedAnswer) {
+function expectedSha({ receipt: _receipt, notices: _notices, ...unsigned }: GroundedAnswer) {
   return `sha256:${createHash("sha256").update(canonical(unsigned)).digest("hex")}`;
 }
 

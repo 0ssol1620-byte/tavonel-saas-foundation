@@ -1,0 +1,12 @@
+{
+  "name": "tavonel-foundation-retrieval-gateway",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-08-23",
+  // The AI binding is the whole point: Workers AI is called with the account's own binding, so no
+  // Cloudflare API token (an account-wide credential) is ever stored in Vercel. The one secret this
+  // Worker checks is TAVONEL_RETRIEVAL_GATEWAY_TOKEN, set with `wrangler secret put` and never in
+  // vars, source, a committed file, or chat.
+  "ai": {
+    "binding": "AI"
+  }
+}

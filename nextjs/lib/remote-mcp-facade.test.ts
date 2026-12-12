@@ -779,7 +779,7 @@ describe("outputSchema: search and fetch declare exactly what they return", () =
       expect(descriptorFaults(schema), name).toEqual([]);
     }
     const resultItem = (outputSchemaOf("search").properties as Record<string, Schema>).results!.items as Schema;
-    expect(resultItem.required).toEqual(["id", "title", "url", "text"]);
+    expect(resultItem.required).toEqual(["id", "title", "url", "text", "trust"]);
     expect(outputSchemaOf("fetch").required).toEqual(["id", "title", "text", "url", "metadata"]);
     const listed = await (await rpc({ jsonrpc: "2.0", id: 1, method: "tools/list" })).json() as { result: { tools: Array<{ name: string; outputSchema?: unknown }> } };
     expect(listed.result.tools.filter((entry) => entry.outputSchema).map((entry) => entry.name)).toEqual(["search", "fetch"]);

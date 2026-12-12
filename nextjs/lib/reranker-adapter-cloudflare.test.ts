@@ -1,0 +1,89 @@
+import { describe, expect, it, vi } from "vitest";
+import { createHostedRerankerAdapter } from "./reranker-adapter-cloudflare";
+
+const IDENTITY = { provider: "cloudflare", model: "BAAI/bge-reranker-base", revision: "cf-2025-03-17" };
+const HOSTS = [".workers.dev"];
+const config = {
+  url: "https://tavonel-retrieval.example.workers.dev",
+  apiKey: "gateway-token",
+  timeoutMs: 50,
+  providerModelId: "@cf/baai/bge-reranker-base",
+};
+const candidates = [
+  { id: "unit-1", text: "The interval is 2,000 hours." },
+  { id: "unit-2", text: "Revenue grew 22 percent." },
+];
+
+function gateway(scores: Array<{ index: number; score: number }>) {
+  return new Response(
+    JSON.stringify({
+      schemaVersion: "tavonel.retrieval_gateway.rerank.v1",
+      provider: "cloudflare",
+      model: "@cf/baai/bge-reranker-base",
+      scores,
+    }),
+    { status: 200, headers: { "content-type": "application/json" } },
+  );
+}
+
+describe("createHostedRerankerAdapter", () => {
+  it("maps every score back to the candidate id it was sent for", async () => {
+    const fetcher = vi.fn(async () => gateway([{ index: 1, score: 0.1 }, { index: 0, score: 0.9 }]));
+    const adapter = createHostedRerankerAdapter(IDENTITY, config, HOSTS, fetcher as unknown as typeof fetch);
+    const result = await adapter.rerank("interval?", candidates);
+    expect(result.status).toBe("ok");
+    if (result.status !== "ok") return;
+    expect(result.ranked).toEqual([{ id: "unit-2", score: 0.1 }, { id: "unit-1", score: 0.9 }]);
+    expect(result.receipt.attempts).toBe(1);
+    const [, init] = fetcher.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(init.body))).toEqual({
+      query: "interval?",
+      texts: candidates.map((candidate) => candidate.text),
+    });
+  });
+
+  it("treats a partial answer as a failed rerank, never as 'ranked last'", async () => {
+    const fetcher = vi.fn(async () => gateway([{ index: 0, score: 0.9 }]));
+    const adapter = createHostedRerankerAdapter(IDENTITY, config, HOSTS, fetcher as unknown as typeof fetch);
+    const result = await adapter.rerank("interval?", candidates);
+    expect(result.status).toBe("error");
+    if (result.status !== "error") return;
+    expect(result.reason).toContain("score every candidate");
+  });
+
+  it("refuses duplicate, out-of-range and non-numeric scores", async () => {
+    for (const scores of [
+      [{ index: 0, score: 0.9 }, { index: 0, score: 0.1 }],
+      [{ index: 0, score: 0.9 }, { index: 5, score: 0.1 }],
+      [{ index: 0, score: 0.9 }, { index: 1, score: Number.NaN }],
+    ]) {
+      const fetcher = vi.fn(async () => gateway(scores));
+      const adapter = createHostedRerankerAdapter(IDENTITY, config, HOSTS, fetcher as unknown as typeof fetch);
+      const result = await adapter.rerank("interval?", candidates);
+      expect(result.status, JSON.stringify(scores)).toBe("error");
+    }
+  });
+
+  it("retries once on a rate limit", async () => {
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(new Response("slow down", { status: 429 }))
+      .mockResolvedValueOnce(gateway([{ index: 0, score: 0.9 }, { index: 1, score: 0.1 }]));
+    const adapter = createHostedRerankerAdapter(IDENTITY, config, HOSTS, fetcher as unknown as typeof fetch);
+    const result = await adapter.rerank("interval?", candidates);
+    expect(result.status).toBe("ok");
+    if (result.status !== "ok") return;
+    expect(result.receipt.attempts).toBe(2);
+  });
+
+  it("refuses a model other than the one the profile pins", async () => {
+    const fetcher = vi.fn(async () =>
+      new Response(
+        JSON.stringify({ schemaVersion: "tavonel.retrieval_gateway.rerank.v1", model: "@cf/baai/bge-reranker-v2-m3", scores: [] }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ));
+    const adapter = createHostedRerankerAdapter(IDENTITY, config, HOSTS, fetcher as unknown as typeof fetch);
+    const result = await adapter.rerank("interval?", candidates);
+    expect(result.status).toBe("error");
+  });
+});

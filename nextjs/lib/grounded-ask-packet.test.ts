@@ -42,7 +42,7 @@ function canonical(value: unknown): string {
     .join(",")}}`;
 }
 
-function expectedSha({ receipt: _receipt, ...unsigned }: PacketAnswer) {
+function expectedSha({ receipt: _receipt, notices: _notices, ...unsigned }: PacketAnswer) {
   return `sha256:${createHash("sha256").update(canonical(unsigned)).digest("hex")}`;
 }
 
