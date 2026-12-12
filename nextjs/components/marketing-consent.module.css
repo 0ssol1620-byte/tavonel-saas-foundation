@@ -57,7 +57,7 @@
   content: "";
   display: block;
   height: calc(25vh + max(16px, env(safe-area-inset-bottom)));
-  background: var(--v34-forest);
+  background: var(--v34-green);
 }
 @supports (height: 1dvh) {
   :global(body):has(.panel) :global([data-v34-site]:has(> footer))::after {

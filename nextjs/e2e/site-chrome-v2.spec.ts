@@ -22,7 +22,7 @@
  * the start action "Create your World" (`createWorldAction()`) and Sign in; below 1001px a native
  * `<dialog>` drawer; the footer is the page's contentinfo landmark. `/product` answers 308 to `/platform`,
  * the page measured here. Colours are the V34 tokens read from components/v34/tokens.module.css, not
- * typed: the bar is the paper surface, the footer the forest one. Two legacy mechanisms have no V34
+ * typed: the bar is the paper surface, the footer the light green one. Two legacy mechanisms have no V34
  * counterpart and are not asserted: the `data-scrolled` scroll listener (the V34 bar has no scroll
  * state; its surface is asserted on both sides of the old threshold instead) and the phone menu icon's
  * pseudo-element morph (the V34 trigger is an SVG with no morph).
@@ -63,8 +63,7 @@ function v34Token(name: string) {
 }
 const PAPER = v34Token("--v34-paper");
 const INK = v34Token("--v34-ink");
-const FOREST = v34Token("--v34-forest");
-const ON_DARK = v34Token("--v34-on-dark");
+const FOOTER_GROUND = v34Token("--v34-green");
 const ACTION = v34Token("--v34-header-btn");
 
 /** The header row as the tokens define it: `--v34-header-h` plus the header's bottom rule. */
@@ -359,7 +358,7 @@ test.describe("at 390", () => {
   Review 2 (FE-B1) guarded Home's own header and footer against the paper chrome's unlayered rules,
   which once turned Release 2's dark footer paper. Under V34 there is one shell, so the guard is that
   Home and the reading pages paint the same chrome: the bar on the paper surface in ink with the
-  action token on its start, the footer on the forest surface in the on-dark text colour, every value
+  action token on its start, the footer on the light green surface in the ink text colour, every value
   read from components/v34/tokens.module.css. Review 3's menu-icon morph has no V34 counterpart (the
   drawer trigger is an SVG with no pseudo-element), so it is not asserted.
 */
@@ -370,18 +369,18 @@ test.describe("Home keeps main's header and footer colours", () => {
 
   const chromeColours = async (page: Page, testInfo: import("@playwright/test").TestInfo) => {
     const footer = page.locator(FOOTER);
-    await expect(footer).toHaveCSS("background-color", FOREST);
-    await expect(footer).toHaveCSS("color", ON_DARK);
-    // The footer's links paint the forest surface's text token (`.link { color: var(--v34-fg) }`, which the
-    // forest surface sets to --v34-on-dark), read from the tokens module like every colour here.
+    await expect(footer).toHaveCSS("background-color", FOOTER_GROUND);
+    await expect(footer).toHaveCSS("color", INK);
+    // The footer's links paint the green surface's text token (`.link { color: var(--v34-fg) }`, which the
+    // green surface sets to --v34-ink), read from the tokens module like every colour here.
     // WO-CI-22: on a phone a group's label is its <details> summary, and its links paint once it opens.
     if (testInfo.project.name !== "1440") {
       const summary = footer.locator("nav > details > summary").first();
-      await expect(summary).toHaveCSS("color", ON_DARK);
+      await expect(summary).toHaveCSS("color", INK);
       await summary.click();
       await expect(footer.locator("nav a").first()).toBeVisible();
     }
-    await expect(footer.locator("nav a").first()).toHaveCSS("color", ON_DARK);
+    await expect(footer.locator("nav a").first()).toHaveCSS("color", INK);
     const header = page.locator(HEADER);
     await expect(header).toHaveCSS("background-color", PAPER);
     await expect(header).toHaveCSS("color", INK);
