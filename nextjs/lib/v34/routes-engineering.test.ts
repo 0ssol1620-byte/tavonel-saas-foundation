@@ -143,6 +143,18 @@ describe("what the register keeps from the prototype", () => {
     }
   });
 
+  it("draws the diagram in 1px hairlines that do not scale with the figure, the changed line at 2px", () => {
+    const art = code.find((x) => x.f === "engineering-art.tsx")!.text;
+    const widths = [...art.matchAll(/strokeWidth="([\d.]+)"/g)].map((m) => Number(m[1]));
+    expect(widths.sort()).toEqual([1, 2]);
+    expect(art).toContain('stroke="currentColor" strokeWidth="1"');
+    expect(art).toContain('const hair = { vectorEffect: "non-scaling-stroke" }');
+    // every stroked element inside the group carries it; only the filled highlight and the dot do not
+    const group = art.slice(art.indexOf("<g "), art.indexOf("</g>"));
+    expect(group.match(/<(?:path|rect)\b/g)).toHaveLength(9);
+    expect(group.match(/<(?:path|rect) \{\.\.\.hair\}/g)).toHaveLength(9);
+  });
+
   it("keeps the diff visual as the hero's own drawn art", () => {
     expect(html.indexOf("An earlier and a later revision of a standard side by side")).toBeGreaterThan(-1);
     expect(html.indexOf("An earlier and a later revision of a standard side by side")).toBeLessThan(at(SUPPORT.title));
