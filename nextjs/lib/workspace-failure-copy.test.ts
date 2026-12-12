@@ -302,7 +302,7 @@ describe("failure copy follows the page, not the browser", () => {
   it("renders every size refusal in English on the English workspace, whatever the browser prefers", () => {
     const job = { jobId: "job-x", state: "failed" as const, documentsTotal: 6, documentsReady: 6, blocked: [],
       blockedResolution: null, collectionId: null,
-      sizeLimit: { bytes: 38_980_103, bound: 33_554_432, largestPackageFiles: [], counts: { regions: 6_072, claims: 536 } } };
+      sizeLimit: { object: "core-candidate", bytes: 38_980_103, bound: 33_554_432, largestPackageFiles: [], counts: { regions: 6_072, claims: 536 } } };
     for (const errorCode of SIZE_LIMIT_FAILURE_CODES) {
       const html = renderToStaticMarkup(React.createElement(CompileJobPanel, { job: { ...job, errorCode }, onResolve() {}, onCancel() {} }));
       expect(html).toContain("Measured size");

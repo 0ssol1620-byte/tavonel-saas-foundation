@@ -42,15 +42,23 @@ const CORE_OUTPUT_COUNT_KEYS = ["regions", "claims", "contradictionPairs", "file
 const safeCount = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
 
 /**
- * Core's own pre-receipt refusal (422 `{code: CORE_OUTPUT_TOO_LARGE, bytes, budget, counts}`), kept
- * as numbers only so the job event can say whether pairs or regions grew. Anything else in the
- * body is dropped; a malformed one keeps the code and loses the detail.
+ * Core's own pre-receipt refusal (422 `{code: CORE_OUTPUT_TOO_LARGE, object, bytes, budget,
+ * counts}`), kept as numbers plus which object refused so the job event can say whether pairs or
+ * regions grew, and whether the package files or the serialised candidate crossed the budget --
+ * the two checks share one budget, and collapsing both to `core-output` left the AES 10-K
+ * refusal (2026-12-12) indistinguishable. Only the two names Core itself uses survive; anything
+ * else in the body is dropped, an older Core that names no object keeps `core-output`, and a
+ * malformed body keeps the code and loses the detail.
  */
+const CORE_OUTPUT_OBJECTS = ["core-package", "core-candidate"] as const;
 function coreOutputBudgetRefusal(body: Record<string, unknown>) {
   if (!safeCount(body.bytes) || !safeCount(body.budget)) return undefined;
   const raw = body.counts && typeof body.counts === "object" ? body.counts as Record<string, unknown> : {};
   const counts = Object.fromEntries(CORE_OUTPUT_COUNT_KEYS.flatMap((key) => safeCount(raw[key]) ? [[key, raw[key]]] : []));
-  return { object: "core-output" as const, bytes: body.bytes, bound: body.budget, counts };
+  const object = CORE_OUTPUT_OBJECTS.includes(body.object as typeof CORE_OUTPUT_OBJECTS[number])
+    ? body.object as typeof CORE_OUTPUT_OBJECTS[number]
+    : "core-output" as const;
+  return { object, bytes: body.bytes, bound: body.budget, counts };
 }
 
 const SHA256 = /^sha256:[0-9a-f]{64}$/;
@@ -778,7 +786,7 @@ export async function dispatchProductCoreV2(
   | { ok: true; result: ProductCoreV2CompileResponse }
   | { ok: false; code: string; sizeLimit?: { object: "core-request"; bytes: number; bound: number }
     | { object: "core-response"; bytes: number | null; bound: number; coreRequestId: string }
-    | { object: "core-output"; bytes: number; bound: number; counts: Record<string, number> } }
+    | { object: "core-output" | "core-package" | "core-candidate"; bytes: number; bound: number; counts: Record<string, number> } }
 > {
   if (customerDataGate && !authorizationAdmitsCustomerData(customerDataGate, workspaceId, workspaceId, now, expectedSourceScope)) {
     return { ok: false, code: "CUSTOMER_DATA_GATE_DECISION_INVALID" };
