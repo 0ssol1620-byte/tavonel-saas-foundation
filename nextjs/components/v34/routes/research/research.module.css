@@ -92,6 +92,7 @@
 
 /* The line after the four steps that names the measured results. */
 .measured {
+  max-width: 68ch;
   margin: 24px 0 0;
   color: var(--v34-fg-muted);
   line-height: 1.5;
