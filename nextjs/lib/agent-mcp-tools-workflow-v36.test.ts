@@ -329,9 +329,10 @@ describe("request_compile", () => {
   });
 
   it("answers STALE_PLAN for a plan that has expired, and UNAVAILABLE when the server holds no signing secret", async () => {
+    const now = Date.now();
     const expired = fixturePlan({
-      createdAt: new Date(Date.now() - 2 * 60 * 60 * 1_000).toISOString(),
-      expiresAt: new Date(Date.now() - 60 * 60 * 1_000).toISOString(),
+      createdAt: new Date(now - 2 * 60 * 60 * 1_000).toISOString(),
+      expiresAt: new Date(now - 60 * 60 * 1_000).toISOString(),
     });
     const digest = compilePlanDigest(expired);
     readPlan.mockResolvedValue({ ok: true, value: storedPlan({ plan: expired, planDigest: digest, expiresAt: expired.expiresAt }) });
