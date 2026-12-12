@@ -1,4 +1,5 @@
 import { ProofSurface } from "@/components/v34/ui/proof-surface";
+import { revisionOfChange } from "@/lib/v34/evidence-status";
 import { signedProductDemo, SIGNED_PRODUCT_DEMO_IDS, type SignedProductDemo } from "@/lib/signed-product-demo";
 import s from "./compile-band.module.css";
 
@@ -66,7 +67,7 @@ export function compileBandView(demo: SignedProductDemo = signedProductDemo): Co
   const { counts } = candidate;
   // widened from the data's literals: a sample whose two values match is a runtime case the compiler cannot rule out
   const [from, to]: [string, string] = [change.from, change.to];
-  const valueChange = from === to ? "unchanged" : "changed";
+  const valueChange = revisionOfChange({ from, to });
   return {
     title: fixture.title,
     world: SIGNED_PRODUCT_DEMO_IDS.worldStateId,

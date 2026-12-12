@@ -100,3 +100,22 @@ export function assertWorldAgreement(
   if (expectedSha && entries.some(([, s]) => s.sha && s.sha !== expectedSha)) v(`ids-sha differs from the expected digest ${expectedSha.slice(0, 12)}`);
   return out;
 }
+
+/**
+ * Waits until every world island on the page has drawn (data-measured) or reported a failure (data-load="error"),
+ * so a pass that walks the page's controls starts on the live page and not on the static image that turns into it.
+ * Returns false on timeout and lets the pass go on: a stuck island is reported by the world-modes test, and this
+ * wait must not turn a slow runner into a different failure.
+ */
+export async function waitForWorldLive(page: Page, timeout = 15_000): Promise<boolean> {
+  return page
+    .waitForFunction(
+      () => {
+        const roots = [...document.querySelectorAll("[data-world-root]")];
+        return roots.length > 0 && roots.every(r => r.getAttribute("data-measured") === "true" || r.getAttribute("data-load") === "error");
+      },
+      undefined,
+      { timeout },
+    )
+    .then(() => true, () => false);
+}

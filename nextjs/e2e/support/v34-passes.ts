@@ -4,7 +4,7 @@
  * violations per route instead of stopping at the first.
  */
 
-import type { Browser, BrowserContext, Page } from "@playwright/test";
+import type { Browser, BrowserContext, Locator, Page } from "@playwright/test";
 import { measureOverflow } from "./overflow";
 import { measureOverlap } from "./overlap";
 import {
@@ -216,6 +216,61 @@ export async function forcedColorsPass(page: Page): Promise<Violation[]> {
   return found.map(f => ({ pass: "forced-colors", ...f }));
 }
 
+/** Playwright's own wording when a node is replaced between the moment a locator resolves it and the moment an action reaches it. */
+const DETACHED = /Element is not attached to the DOM/;
+
+/**
+ * Runs `probe`, and runs it again (up to 3 more times, each from a fresh locator resolution) only when it threw
+ * "Element is not attached to the DOM". Locator.scrollIntoViewIfNeeded resolves a node once and then waits for it
+ * to be stable (two animation frames), so a live page that swaps that node in that window (the world island steps
+ * its focus cycle every 6 s and mounts and unmounts the claim and source links) fails an action that would pass a
+ * moment later. Any other error, and a detach that persists past the last try, is thrown to the caller as before,
+ * so a control that really is unreachable still reports a violation. `probe` must return its findings and not
+ * record them as it goes, so a retried run never reports one twice.
+ */
+async function retryDetached<T>(probe: () => Promise<T>, tries = 4): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await probe();
+    } catch (error) {
+      if (attempt >= tries || !DETACHED.test(error instanceof Error ? error.message : String(error))) throw error;
+    }
+  }
+}
+
+/** Hover and focus findings for one control; [] when it is not visible. */
+async function probeControl(page: Page, c: Locator, sig: (el: Element) => string): Promise<Violation[]> {
+  const out: Violation[] = [];
+  if (!(await c.isVisible())) return out;
+  await c.scrollIntoViewIfNeeded();
+  await page.mouse.move(0, 0);
+  const rest = await c.evaluate(sig);
+  await c.hover({ trial: false, timeout: 2000 }).catch(() => undefined);
+  const hovered = await c.evaluate(sig);
+  const label = await c.evaluate(e => `${e.tagName.toLowerCase()}[${(e.textContent ?? "").trim().slice(0, 24)}]`);
+  // `transition` may still be in flight; give it one frame group before judging.
+  await page.waitForTimeout(260);
+  const settled = await c.evaluate(sig);
+  if (rest === settled && rest === hovered) out.push({ pass: "state-hover", selector: label, detail: "hover changes nothing painted" });
+  // Focus state and focus style are read in ONE evaluate on ONE element handle: two separate locator resolves can
+  // land on different nodes when the world island swaps the control in between, and the second one is unfocused.
+  const readFocus = () => c.evaluate(e => {
+    const s = getComputedStyle(e);
+    const sig = s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0 ? "outline" : s.boxShadow !== "none" ? "shadow" : "";
+    return { focused: e.ownerDocument.activeElement === e, sig };
+  });
+  await c.focus();
+  let focus = await readFocus();
+  // One re-focus (a fresh locator resolution) when focus did not land on the node that was read; never more.
+  if (!focus.focused) {
+    await c.focus();
+    focus = await readFocus();
+  }
+  // A focused control with no outline or shadow is still reported; so is one that never took focus.
+  if (!focus.sig) out.push({ pass: "state-focus", selector: label, detail: `focus shows no outline or box-shadow${focus.focused ? "" : " (focus not retained)"}` });
+  return out;
+}
+
 /**
  * Hover, focus, selected, disabled and error states, where the page has them. A control passes
  * when its state changes at least one painted property against its resting style (or, for
@@ -235,24 +290,7 @@ export async function statePass(page: Page, scope?: string): Promise<Violation[]
   // A scope with nothing to hover is a surface that did not show, not a pass.
   if (scope && count === 0) out.push({ pass: "state-hover", selector: scope, detail: "no visible, enabled control to hover" });
   for (let i = 0; i < count; i++) {
-    const c = controls.nth(i);
-    if (!(await c.isVisible())) continue;
-    await c.scrollIntoViewIfNeeded();
-    await page.mouse.move(0, 0);
-    const rest = await c.evaluate(sig);
-    await c.hover({ trial: false, timeout: 2000 }).catch(() => undefined);
-    const hovered = await c.evaluate(sig);
-    const label = await c.evaluate(e => `${e.tagName.toLowerCase()}[${(e.textContent ?? "").trim().slice(0, 24)}]`);
-    // `transition` may still be in flight; give it one frame group before judging.
-    await page.waitForTimeout(260);
-    const settled = await c.evaluate(sig);
-    if (rest === settled && rest === hovered) out.push({ pass: "state-hover", selector: label, detail: "hover changes nothing painted" });
-    await c.focus();
-    const focusSig = await c.evaluate(e => {
-      const s = getComputedStyle(e);
-      return s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0 ? "outline" : s.boxShadow !== "none" ? "shadow" : "";
-    });
-    if (!focusSig) out.push({ pass: "state-focus", selector: label, detail: "focus shows no outline or box-shadow" });
+    out.push(...(await retryDetached(() => probeControl(page, controls.nth(i), sig))));
   }
   const aux = await page.evaluate(() => {
     const name = (e: Element) => `${e.tagName.toLowerCase()}${e.id ? `#${e.id}` : ""}`;
