@@ -231,7 +231,7 @@ export const EXPLORE_COPY = {
   */
   endActions: [
     { label: ACCESS_CTA.label, href: ACCESS_CTA.href, primary: true },
-    { label: "Connect a source", href: "/integrations", primary: false },
+    { label: "Connect a source", href: "/connect", primary: false },
   ],
 } as const;
 
