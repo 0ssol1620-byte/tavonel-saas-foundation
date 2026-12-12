@@ -3,13 +3,6 @@
   here that paints a background also states its foreground. No animation.
 */
 
-.art {
-  display: block;
-  width: 100%;
-  height: 100%;
-  color: var(--v34-on-dark);
-}
-
 .actions {
   display: flex;
   flex-wrap: wrap;

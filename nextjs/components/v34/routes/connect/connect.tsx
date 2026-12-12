@@ -15,7 +15,7 @@ import { activationPolicy } from "@/lib/activation-policy";
 import { OAUTH_CONNECTOR_PROVIDERS, OAUTH_CONNECTOR_SCOPES, type OAuthConnectorProvider } from "@/lib/connector-oauth";
 import { configuredOAuthProviders } from "@/lib/connector-oauth-secrets";
 import { FIRST_CALL_SNIPPETS } from "@/lib/developer-snippets";
-import { MCP_TOOLS, MCP_TOOL_COUNT_WORD } from "@/lib/mcp-tools";
+import { MCP_TOOL_COUNT_WORD } from "@/lib/mcp-tools";
 import { remoteMcpEnabled } from "@/lib/remote-mcp";
 import { signedProductDemo } from "@/lib/signed-product-demo";
 import { SampleFrame } from "../enterprise/sample-frame";
