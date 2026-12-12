@@ -36,21 +36,42 @@
   /* --------------------------------------------------------------------------
      Wanted Sans Variable -- SIL Open Font License 1.1, licence vendored beside the
      files at public/fonts/OFL.txt. Two Latin subsets from the upstream split build:
-     [90] basic Latin + punctuation + currency, [89] Latin Extended. The English page
-     downloads [90] only, and app/layout.tsx preloads it on every route: font-display is
-     optional (no swap repaint, so no CLS), and an optional face that is not preloaded seldom
-     arrives inside the block period. [89] loads on demand.
+     [90] basic Latin + punctuation + currency, [89] Latin Extended, plus one local cut:
+     wanted-sans-latin-core.woff2 holds only the glyphs English pages draw every time
+     (ASCII, the punctuation/symbols below, wght restricted to the 400-850 the site sets;
+     850 is the shell header/footer/drawer) with text-shaping features only
+     (ccmp locl kern liga calt clig tnum). The full [90] face keeps the rest of its range
+     and loads on demand when a rarer glyph appears, so no character renders differently.
+     app/layout.tsx preloads the core cut (17,552 B) instead of [90] (44,356 B) on every
+     route: font-display is optional (no swap repaint, so no CLS), and an optional face
+     that is not preloaded seldom arrives inside the block period. [89] loads on demand.
+     Regenerate: varLib.instancer on split.90 with wght=400:850, then fontTools.subset
+     --flavor=woff2 --notdef-outline with the features and unicode-range below.
+     wanted-sans-latin-core.woff2 sha256 bd9668a82ed63c762d56ffb804c0a42f608c11effa5063f9068bda67a7acee21 (17552 B)
      -------------------------------------------------------------------------- */
 
 @font-face {
     font-family: "Wanted Sans Variable";
     font-style: normal;
     font-display: optional;
+    font-weight: 400 850;
+    src: url("/fonts/wanted-sans-latin-core.woff2") format("woff2-variations");
+    unicode-range: U+0020-007E, U+00A0, U+00A9, U+00B0, U+00B1, U+00B7, U+00D7,
+      U+00F7, U+2013, U+2014, U+2018, U+2019, U+201C, U+201D, U+2022, U+2026,
+      U+2030, U+20A9, U+20AC, U+2122, U+2190-2193, U+2197, U+2212;
+  }
+
+  @font-face {
+    font-family: "Wanted Sans Variable";
+    font-style: normal;
+    font-display: optional;
     font-weight: 400 1000;
     src: url("/fonts/WantedSansVariable.split.90.woff2") format("woff2-variations");
-    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6-02C7,
-      U+02D0-02DD, U+2000-209F, U+20A0-20CF, U+2122, U+2190-2199, U+2212, U+2215,
-      U+FEFF, U+FFFD;
+    unicode-range: U+0000-001F, U+007F-009F, U+00A1-00A8, U+00AA-00AF,
+      U+00B2-00B6, U+00B8-00D6, U+00D8-00F6, U+00F8-00FF, U+0131, U+0152-0153,
+      U+02BB-02BC, U+02C6-02C7, U+02D0-02DD, U+2000-2012, U+2015-2017,
+      U+201A-201B, U+201E-2021, U+2023-2025, U+2027-209F, U+20A0-20A8,
+      U+20AA-20AB, U+20AD-20CF, U+2194-2196, U+2198-2199, U+2215, U+FEFF, U+FFFD;
   }
 
   @font-face {
