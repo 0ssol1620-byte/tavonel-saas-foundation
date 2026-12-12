@@ -834,3 +834,29 @@
   .page:not(.lv2) .docs-search-field { padding-inline: 18px; border-color: transparent; border-radius: var(--tv-r-pill); background: var(--tv-sheet); box-shadow: var(--tv-shadow-1); }
   .page:not(.lv2) :is(.contact-field textarea, .contact-field input, .contact-field select) { border-radius: var(--tv-r-small); }
 }
+
+/*
+  Legal documents: /privacy, /terms, /refunds and /subprocessors (Backlog #20, presentation only).
+
+  `.legal-page` is carried by `PolicyLayout` alone, so /status (`PolicyDocument` without it), /trust
+  and the shared `.docs-body` documentation chrome are untouched. Paper throughout: the route-design
+  manifest holds these four at paper with a 0-0 dark band range.
+
+  1. Measure. `.public-page .body p` caps paragraphs at `--tv-measure` (68ch) and nothing capped a
+     list, so the /privacy "What we collect" bullets ran 117ch at 1280 and 91ch at 1024.
+  2. Ledger tables. The two /privacy tables are the Trust Ledger shape (hairline rules, no box), so
+     they take its figures: tabular numerals, and the 12px cell padding the plan ledger uses.
+  3. Narrow tables scroll in their own frame. Cells broke mid-word ("Goog/le Analy/tics") because
+     `overflow-wrap: anywhere` lets the auto layout shrink a column below its longest word; a
+     phone now gets a 36rem table inside `.table-scroll`, which is keyboard-focusable.
+  4. The "On this page" rows are 44px targets at every width, not only on touch screens.
+*/
+.legal-page nav[aria-label="On this page"] a { display: flex; align-items: center; min-height: 44px; margin-block: 0; }
+.legal-page .policy-copy :is(ul, ol) { max-width: var(--tv-measure, 68ch); }
+.legal-page .docs-table { font-variant-numeric: tabular-nums; overflow-wrap: break-word; }
+@media (min-width: 621px) {
+  .legal-page .docs-table :is(th, td) { padding: 12px; }
+}
+@media (max-width: 640px) {
+  .legal-page .docs-table { min-width: 36rem; }
+}

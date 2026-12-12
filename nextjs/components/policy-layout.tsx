@@ -11,6 +11,8 @@ type PolicyDocumentProps = {
   children: React.ReactNode;
   /** One extra ghost action, for a page that has a second obvious next step. */
   closing?: React.ReactNode;
+  /** Presentation hook only: the four legal documents carry `.legal-page`; /status does not. */
+  legal?: boolean;
 };
 
 /**
@@ -30,9 +32,10 @@ export function PolicyDocument({
   intro,
   children,
   closing,
+  legal,
 }: PolicyDocumentProps) {
   return (
-        <section className="scene doc policy-page">
+        <section className={legal ? "scene doc policy-page legal-page" : "scene doc policy-page"}>
           <div className="shell"><div className="body"><IndexedPolicyBody>
             <div className="stack">
               <h1 className="document-title">{title}</h1>
@@ -84,7 +87,7 @@ export default function PolicyLayout({ children, ...document }: PolicyDocumentPr
   */
   return (
     <PublicSitePage template="T5">
-      <PolicyDocument {...document}>
+      <PolicyDocument {...document} legal>
         {children}
         <p className="fine">Questions about this policy: <a href="mailto:privacy@tavonel.com">privacy@tavonel.com</a></p>
         <LegalOperatorDisclosure compact />

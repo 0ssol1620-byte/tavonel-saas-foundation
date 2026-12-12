@@ -15,12 +15,14 @@ import { sampleEvidencePage } from "@/lib/evidence-regions";
 import { ContactBody } from "@/components/v34/routes/contact/contact";
 import { DevelopersBody } from "@/components/v34/routes/developers/developers";
 import { SecurityBody } from "@/components/v34/routes/security/security";
+import { SolutionsBody } from "@/components/v34/routes/solutions/solutions";
 import { inSentenceViolations } from "./in-sentence-guard";
 import { reach } from "./import-graph";
 import contactModule from "@/components/v34/routes/contact/contact.module.css";
 import developersModule from "@/components/v34/routes/developers/developers.module.css";
 import programModule from "@/components/v34/routes/research-program/program.module.css";
 import securityModule from "@/components/v34/routes/security/security.module.css";
+import solutionsModule from "@/components/v34/routes/solutions/solutions.module.css";
 import enterpriseModule from "@/components/v34/routes/enterprise/enterprise.module.css";
 import journalModule from "@/components/v34/routes/journal/journal.module.css";
 import platformModule from "@/components/v34/routes/platform/platform.module.css";
@@ -340,5 +342,37 @@ describe("44px targets on /contact's consent rows and /guide's chapter links", (
   it("keeps the 44px floor on a chapter link at every width, not only under 1080px", () => {
     expect(rule(guideCss, ".where a")).toMatch(/min-height:\s*44px/);
     expect(guideCss).not.toMatch(/@media[^{]*\{\s*[^}]*\.where a/);
+  });
+});
+
+/*
+  /solutions' card links (a heading's only child, stretched over the card by ::after) measured 25 to 33px
+  tall: the anchor was an inline box one line high. The anchor is a row box with the 44px floor now; it stands
+  alone in its heading, so it never shares a line with text (lead decision 23).
+*/
+describe("44px floor on /solutions' card links", () => {
+  const css = readFileSync(join(ROOT, "components/v34/routes/solutions/solutions.module.css"), "utf8");
+  const rule = [...css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/(?:^|\n)\.link\s*\{([^}]*)\}/g)].map((m) => m[1]).join(" ");
+
+  it("makes .link a row box with a 44px min-height", () => {
+    expect(rowClasses(css).has("link"), ".link is a row class (a display other than inline)").toBe(true);
+    expect(rule).toMatch(/display:\s*inline-block/);
+    expect(rule).toMatch(/min-height:\s*44px/);
+  });
+
+  it("keeps the heading's height: the padding-block and the margin-block are the same space, one positive and one negative", () => {
+    const pad = rule.match(/(?:^|[;\s])padding-block:\s*max\(0px,\s*calc\(\(([^()]+?)\s-\s([^()]+?)\)\s\/\s2\)\)\s*;/);
+    const mar = rule.match(/(?:^|[;\s])margin-block:\s*min\(0px,\s*calc\(\(([^()]+?)\s-\s([^()]+?)\)\s\/\s2\)\)\s*;/);
+    expect(pad, ".link has a padding-block: max(0px, calc((A - B) / 2))").not.toBeNull();
+    expect(mar, ".link has a margin-block: min(0px, calc((B - A) / 2))").not.toBeNull();
+    // (44px - 1lh) / 2 of padding, and (1lh - 44px) / 2 of margin: the margin is exactly the negative of the padding.
+    expect([pad![1], pad![2]]).toEqual(["44px", "1lh"]);
+    expect([mar![1], mar![2]]).toEqual([pad![2], pad![1]]);
+  });
+
+  it("renders them, each alone in its heading", () => {
+    const links = linksInContext(renderToStaticMarkup(createElement(SolutionsBody))).filter((link) => link.classes.includes(solutionsModule.link!));
+    expect(links.length).toBeGreaterThanOrEqual(5);
+    expect(links.filter((link) => link.outside !== "").map((link) => link.text)).toEqual([]);
   });
 });
