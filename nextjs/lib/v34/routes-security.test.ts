@@ -302,3 +302,43 @@ describe("trust sequence", () => {
     expect(html).toMatch(new RegExp(`<a\\b[^>]*href="${next}"[^>]*>[\\s\\S]*?${action}`));
   });
 });
+
+describe("trust ledger layout", () => {
+  /*
+    Presentation only (the page's words and states are pinned above). /security reads as a Paper
+    ledger: the statements are rows between hairline rules, the first rule of each block is the
+    strong one, a count is a figure and not a badge, and the one dark band is the verification
+    sample, so the dark share stays inside the plan's 10 to 20 percent.
+  */
+  const sheet = (name: string) => strip(styles.find((f) => f.file.endsWith(name))!.text);
+  const rule = (css: string, selector: string) =>
+    css.match(new RegExp(`(?:^|\\})\\s*${selector.replace(/[.[\]"=]/g, "\\$&")}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
+
+  it("lays the boundary stages and the controls out as ledger rows with hairline rules", () => {
+    const css = sheet("security.module.css");
+    for (const row of [".step", ".control"]) {
+      expect(rule(css, row), row).toMatch(/display:\s*grid/);
+      expect(rule(css, row), row).toMatch(/border-top:\s*1px solid var\(--v34-fg-rule\)/);
+      expect(rule(css, `${row}:first-child`), row).toMatch(/border-top:\s*2px solid var\(--v34-fg\)/);
+    }
+    expect(rule(css, ".chain")).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\)/);
+    expect(rule(css, ".controls")).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\)/);
+  });
+
+  it("makes each provision state a ledger block with a narrow key (the subject) column and a figure for its count", () => {
+    const css = sheet("provisions.module.css");
+    expect(rule(css, ".group")).toMatch(/border-top:\s*2px solid var\(--v34-fg\)/);
+    expect(rule(css, ".group")).toMatch(/font-variant-numeric:\s*tabular-nums/);
+    expect(rule(css, ".subject")).toMatch(/max-width:\s*16rem/);
+    const count = rule(css, ".count");
+    expect(count).toMatch(/font-family:\s*var\(--v34-mono\)/);
+    expect(count).not.toMatch(/border|radius/);
+  });
+
+  it("uses no pill shape and keeps the verification sample as the only dark band", () => {
+    for (const f of stripped(styles)) expect(f.text, f.file).not.toMatch(/--v34-radius-pill/);
+    const body = stripped(code).find((f) => f.file.endsWith("/security.tsx"))!.text;
+    expect(body.match(/surface="dark"/g)).toHaveLength(1);
+    expect(body).toMatch(/<Section id="verify" surface="dark"/);
+  });
+});

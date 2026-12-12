@@ -16,7 +16,7 @@ import { EVIDENCE, EVIDENCE_STATE } from "@/lib/evidence-record";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/research/notes" },
-  openGraph: { url: "/research/notes" },
+  openGraph: { url: "/research/notes", type: "website", siteName: "TAVONEL" },
   title: "Research notes: what we measured, and how — TAVONEL",
   description:
     "What we measured and how: each figure with its denominator, the conditions it was measured under and a receipt you can download and check.",

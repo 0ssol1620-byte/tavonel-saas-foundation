@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/oauth/authorize" },
-  openGraph: { url: "/oauth/authorize" },
+  openGraph: { url: "/oauth/authorize", type: "website", siteName: "TAVONEL" },
   // A transient consent surface: never indexed, never a canonical competitor.
   robots: { index: false, follow: false },
   title: "Connect an AI client — TAVONEL",

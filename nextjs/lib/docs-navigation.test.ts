@@ -279,6 +279,20 @@ describe("documentation section index", () => {
     expect(tocCss).toContain('.list .link[aria-current="page"]');
   });
 
+  // Phase 4-B density: the rail link and the table row are 44px targets at every width, figures align by digit, the lede holds the 68ch measure.
+  it("keeps the docs density rules: 44px rail links, tabular-nums 12px-block table cells, 68ch lede", () => {
+    const rule = (selector: string) => {
+      const at = tocCss.indexOf(`${selector} {`);
+      expect(at, selector).toBeGreaterThanOrEqual(0);
+      return tocCss.slice(at, tocCss.indexOf("}", at));
+    };
+    expect(rule(".list .link")).toMatch(/min-height:\s*44px[^}]*display:\s*flex/);
+    expect(tocCss).not.toMatch(/\.list \.link \{[^}]*padding:\s*6px/);
+    expect(rule(".layout :global(.docs-table :is(th, td))")).toContain("font-variant-numeric: tabular-nums");
+    expect(tocCss).toMatch(/@media \(min-width: 621px\) \{\s*\.layout :global\(\.docs-table :is\(th, td\)\) \{ padding: 12px 10px; \}/);
+    expect(rule(".layout .readingLayout > :global(.lede)")).toContain("max-width: 68ch");
+  });
+
   it("needs no client JavaScript: a details element and real links", () => {
     expect(docsToc).not.toContain("use client");
     expect(docsToc).not.toContain("useState");

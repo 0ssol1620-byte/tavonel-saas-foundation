@@ -6,6 +6,7 @@ import robots from "@/app/robots";
 import sitemap from "@/app/sitemap";
 import { COOKBOOKS, COOKBOOK_SLUGS } from "./cookbook-content";
 import { publicPageLocation } from "./marketing-analytics";
+import { alt as genericAlt } from "./og-card";
 import { pageMetadata } from "./page-seo";
 
 
@@ -792,6 +793,81 @@ describe("public surface: the sitemap says when, and names the feed", () => {
       return !readdirSync(resolve(page.file, "..")).includes("opengraph-image.tsx");
     });
     expect(missing, "advertised in the sitemap and shares with no card").toEqual([]);
+  });
+
+  /*
+    og:image:alt was one sentence on every card ("TAVONEL share card -- Knowledge compiled with ...")
+    while the image itself carries the route's own title (SEO audit P3-4). Next reads `alt` as a plain
+    export of each opengraph-image file, so the alt has to be set per file, from the same title the
+    file hands to `ogCard`.
+
+    Two groups keep the generic alt on purpose, and both are listed so that a new file cannot
+    silently join them. The two dynamic segments cannot read route params from a static `alt`.
+    The rest are files `scripts/repair-scope.mjs` does not map to any affected group yet, so a diff
+    to them would be an unmapped path; each one is converted by adding its path to that map and
+    giving it `export const alt = ogAlt(<title>)`, then deleting it from this list (the last
+    assertion fails while a listed file already has its own alt, so the list can only shrink).
+  */
+  describe("og:image:alt names the route, not the brand line", () => {
+    const GENERIC_ALT_UNTIL_MAPPED = [
+    "api/opengraph-image.tsx",
+    "benchmarks/gdp-pdf/opengraph-image.tsx",
+    "benchmarks/opengraph-image.tsx",
+    "changelog/opengraph-image.tsx",
+    "demo/opengraph-image.tsx",
+    "enterprise/opengraph-image.tsx",
+    "evidence/opengraph-image.tsx",
+    "explore/opengraph-image.tsx",
+    "integrations/opengraph-image.tsx",
+    "knowledge-compiler/opengraph-image.tsx",
+    "opengraph-image.tsx",
+    "privacy/opengraph-image.tsx",
+    "product/compiled-world/opengraph-image.tsx",
+    "product/continuous-knowledge/opengraph-image.tsx",
+    "product/document-understanding/opengraph-image.tsx",
+    "product/opengraph-image.tsx",
+    "refunds/opengraph-image.tsx",
+    "resources/opengraph-image.tsx",
+    "security/opengraph-image.tsx",
+    "sources/opengraph-image.tsx",
+    "status/opengraph-image.tsx",
+    "subprocessors/opengraph-image.tsx",
+    "terms/opengraph-image.tsx",
+    "trust/opengraph-image.tsx",
+    ];
+    const cards = findFiles(appDirectory, "opengraph-image.tsx")
+      .map((file) => ({ file, rel: relative(appDirectory, file).split(sep).join("/") }))
+      .sort((a, b) => a.rel.localeCompare(b.rel));
+    const isDynamic = (rel: string) => rel.includes("[");
+    const altOf = async (file: string) => ((await import(/* @vite-ignore */ file)) as { alt: string }).alt;
+
+    it("gives every static card its own alt, unique and plain", async () => {
+      const own = cards.filter(({ rel }) => !isDynamic(rel) && !GENERIC_ALT_UNTIL_MAPPED.includes(rel));
+      expect(own.length, "the converted set should be most of the cards, not a stub").toBeGreaterThan(25);
+      const alts = await Promise.all(own.map(async ({ file, rel }) => ({ rel, alt: await altOf(file) })));
+      for (const { rel, alt } of alts) {
+        expect(alt, `${rel} still exports the generic alt`).not.toBe(genericAlt);
+        expect(alt, rel).toMatch(/^TAVONEL share card: \S/);
+        expect(alt.length, `${rel} alt is longer than 125 characters`).toBeLessThanOrEqual(125);
+      }
+      const seen = new Map<string, string>();
+      for (const { rel, alt } of alts) {
+        expect(seen.get(alt), `${rel} and ${seen.get(alt)} share the alt "${alt}"`).toBeUndefined();
+        seen.set(alt, rel);
+      }
+    });
+
+    it("lists only generic-alt files that exist, and only while they are still generic", async () => {
+      const known = new Set(cards.map(({ rel }) => rel));
+      for (const rel of GENERIC_ALT_UNTIL_MAPPED) {
+        expect(known.has(rel), `${rel} is listed here but is not a card`).toBe(true);
+        const card = cards.find((candidate) => candidate.rel === rel)!;
+        expect(await altOf(card.file), `${rel} has its own alt now: remove it from the list`).toBe(genericAlt);
+      }
+      for (const { rel, file } of cards.filter(({ rel }) => isDynamic(rel))) {
+        expect(await altOf(file), `${rel} cannot carry a per-route alt`).toBe(genericAlt);
+      }
+    });
   });
 });
 

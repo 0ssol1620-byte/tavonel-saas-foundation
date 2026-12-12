@@ -185,6 +185,15 @@ describe("tokens, containment and motion", () => {
     }
   });
 
+  it("keeps the dark share of the page to the evidence band (plan: Paper, dark 10-25 %) and the measured sentence to 68ch", () => {
+    // The evidence band is the one dark band; a dark Section on top of it measured 34 % of main at 1440 px.
+    const body = stripped(code).find((f) => f.file.endsWith("/research.tsx"))!;
+    expect(body.text).not.toMatch(/surface="(?:dark|connect|forest|world|heroHome)"/);
+    expect(body.text).toContain("<EvidenceBand />");
+    const sheet = stripped(styles).map((f) => f.text).join("\n");
+    expect(sheet).toMatch(/\.measured\s*\{[^}]*max-width:\s*68ch/);
+  });
+
   it("draws no visual of its own: the only image on the page is inside the evidence band's proof surface", () => {
     for (const f of stripped(code)) expect(f.text, f.file).not.toMatch(/<svg\b|<img\b|<video\b|<canvas\b|next\/image/);
     const visuals = scanRender(html).visuals;

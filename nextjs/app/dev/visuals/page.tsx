@@ -6,7 +6,7 @@ export const metadata: Metadata = {
   title: "Visuals preview (internal)",
   description: "Internal preview of the W1-L7 product captures and explanatory diagrams at desktop and phone widths.",
   alternates: { canonical: "/dev/visuals" },
-  openGraph: { url: "/dev/visuals" },
+  openGraph: { url: "/dev/visuals", type: "website", siteName: "TAVONEL" },
 };
 
 export default function Page() {

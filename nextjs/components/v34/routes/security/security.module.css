@@ -85,7 +85,7 @@
   min-height: 44px;
   padding: 8px 18px;
   border: 1px solid var(--v34-fg-border);
-  border-radius: var(--v34-radius-pill);
+  border-radius: var(--v34-radius-field);
   background: transparent;
   color: var(--v34-fg);
   font-size: var(--v34-small);
@@ -108,28 +108,38 @@
 
 .chain {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0 clamp(18px, 2.4vw, 32px);
+  grid-template-columns: minmax(0, 1fr);
   margin: 0;
   padding: 0;
+  border-bottom: 1px solid var(--v34-fg-rule);
   list-style: none;
 }
 
+/* A ledger row: number, stage, statement. Hairline rules; the first rule is the strong one. */
 .step {
+  display: grid;
+  grid-template-columns: 4ch minmax(0, 14rem) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 4px clamp(18px, 3vw, 40px);
   min-width: 0;
-  padding: 18px 0 8px;
+  padding: 16px 0;
+  border-top: 1px solid var(--v34-fg-rule);
+  font-variant-numeric: tabular-nums;
+}
+
+.step:first-child {
   border-top: 2px solid var(--v34-fg);
 }
 
 .stepNo {
-  margin: 0 0 14px;
+  margin: 0;
   color: var(--v34-fg-muted);
   font-family: var(--v34-mono);
   font-size: var(--v34-small);
 }
 
 .stepTitle {
-  margin: 0 0 8px;
+  margin: 0;
   font-size: var(--v34-h3);
   font-weight: 560;
   letter-spacing: -0.02em;
@@ -137,6 +147,7 @@
 }
 
 .stepBody {
+  max-width: 64ch;
   margin: 0;
   color: var(--v34-fg-muted);
   line-height: 1.55;
@@ -146,21 +157,30 @@
 
 .controls {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0 clamp(28px, 6vw, 88px);
+  grid-template-columns: minmax(0, 1fr);
   margin: 0;
   padding: 0;
+  border-bottom: 1px solid var(--v34-fg-rule);
   list-style: none;
 }
 
+/* One ledger row per control: the name on the left, the statement on the right, a hairline between. */
 .control {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  align-items: baseline;
+  gap: 6px clamp(24px, 4vw, 56px);
   min-width: 0;
-  padding: 22px 0 26px;
+  padding: 16px 0;
   border-top: 1px solid var(--v34-fg-rule);
 }
 
+.control:first-child {
+  border-top: 2px solid var(--v34-fg);
+}
+
 .controlTitle {
-  margin: 0 0 8px;
+  margin: 0;
   font-size: var(--v34-h3);
   font-weight: 560;
   letter-spacing: -0.02em;
@@ -168,7 +188,7 @@
 }
 
 .controlBody {
-  max-width: 60ch;
+  max-width: 64ch;
   margin: 0;
   color: var(--v34-fg-muted);
   line-height: 1.6;
@@ -251,6 +271,7 @@
   margin: 0;
   min-width: 0;
   color: var(--v34-fg);
+  font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
 
@@ -282,19 +303,19 @@
   outline-offset: 3px;
 }
 
-@media (max-width: 1000px) {
-  .chain {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
 @media (max-width: 760px) {
-  .controls {
-    grid-template-columns: minmax(0, 1fr);
+  .step {
+    grid-template-columns: 4ch minmax(0, 1fr);
+    padding: 14px 0;
   }
 
-  .chain {
+  .stepBody {
+    grid-column: 2;
+  }
+
+  .control {
     grid-template-columns: minmax(0, 1fr);
+    padding: 14px 0;
   }
 
   .fact {

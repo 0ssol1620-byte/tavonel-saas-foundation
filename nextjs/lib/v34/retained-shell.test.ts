@@ -167,12 +167,37 @@ describe("the stage's sticky-bar height is the shell's own (WO-CI-6C, E2)", () =
     }
   });
 
+  it("is 72px on a desktop bar and 60px on a phone bar (page master plan 2026-12-12, shell rules)", () => {
+    expect(tokens.map((d) => [d.media.length, pxOf(d.value)]).sort()).toEqual([[0, 72], [1, 60]]);
+  });
+
   it("reads its own declarations, not a lookalike (parser check)", () => {
     expect(declarations(".a{--x:1px}@media (max-width: 9px){.a{color:red;--x:2px}}", "--x")).toEqual([
       { selector: ".a", media: [], value: "1px" },
       { selector: ".a", media: ["@media (max-width: 9px)"], value: "2px" },
     ]);
     expect(declarations(".a{/* --x: 5px; */--xy:3px}", "--x")).toEqual([]);
+  });
+});
+
+describe("every V34 CTA is 8px (BACKLOG #11); the pill stays for tags and chips", () => {
+  const read = (file: string) => readFileSync(join(root, file), "utf8");
+  const radius = (file: string, selector: string) =>
+    declarations(read(file), "border-radius").filter((d) => d.selector === selector && d.media.length === 0).map((d) => d.value);
+
+  it("declares the button token as 8px, apart from the shared panel and pill tokens", () => {
+    const css = read("components/v34/tokens.module.css");
+    expect(declarations(css, "--v34-radius-button").map((d) => d.value)).toEqual(["8px"]);
+    expect(declarations(css, "--v34-radius-pill").map((d) => d.value)).toEqual(["100px"]);
+  });
+
+  it.each([
+    ["components/v34/ui/button-link.module.css", ".button"],
+    ["components/v34/shell/site-header.module.css", ".cta"],
+    ["components/v34/shell/mobile-drawer.module.css", ".cta"],
+    ["components/v34/routes/home/film-slot.module.css", ".play"],
+  ])("%s %s reads the button token, not the pill", (file, selector) => {
+    expect(radius(file, selector)).toEqual(["var(--v34-radius-button)"]);
   });
 });
 

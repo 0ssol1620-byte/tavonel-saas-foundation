@@ -326,3 +326,33 @@ describe("PR-6: the band fails closed", () => {
     for (const s of PERSONA_SAMPLES) expect(personaBandView(s).entries).toHaveLength(s.highlights.length);
   });
 });
+
+/*
+  Markets redesign pass (presentation only): the persona band's entry rules, read as source. The question is
+  lead-sized so the crop and the document's own words are what the eye lands on; the divider between entries is
+  the quiet dark rule, not the light control edge; the document's figures set in tabular numerals; and a crop
+  link's target is as wide as its text, not the whole entry.
+*/
+describe("the persona band's presentation rules", () => {
+  const css = stripComments(readFileSync(join(root, "components/v34/bands/evidence-band.module.css"), "utf8"));
+  const rule = (selector: string) => new RegExp(`(?:^|\\n)\\s*\\.${selector}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? "";
+
+  it("sets the question at lead size, not at heading size", () => {
+    expect(rule("question")).toMatch(/font-size:\s*var\(--v34-lead\)/);
+    expect(rule("question")).not.toMatch(/--v34-h3/);
+  });
+
+  it("divides entries with the quiet dark rule, and keeps the light edge for the label chips", () => {
+    expect(rule("entry")).toMatch(/border-top:\s*1px solid var\(--v34-rule-dark\)/);
+    expect(rule("label")).toMatch(/border:\s*1px solid var\(--v34-on-dark-muted\)/);
+  });
+
+  it("sets the document's words in tabular numerals", () => {
+    expect(rule("words")).toMatch(/font-variant-numeric:\s*tabular-nums/);
+  });
+
+  it("keeps a crop link's target as wide as its text and at least 44px tall", () => {
+    expect(rule("open")).toMatch(/justify-self:\s*start/);
+    expect(rule("open")).toMatch(/min-height:\s*44px/);
+  });
+});

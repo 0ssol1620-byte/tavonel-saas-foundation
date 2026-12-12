@@ -1,8 +1,9 @@
-import { ogCard } from "@/lib/og-card";
+import { ogAlt, ogCard } from "@/lib/og-card";
 import { v34Route } from "@/lib/v34/routes";
 
-export { alt, contentType, size } from "@/lib/og-card";
+export { contentType, size } from "@/lib/og-card";
 
 const route = v34Route("engineering");
 
+export const alt = ogAlt(route.ogLabel);
 export default ogCard(route.ogLabel, route.description);

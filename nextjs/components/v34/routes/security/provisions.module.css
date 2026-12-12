@@ -4,14 +4,18 @@
   min-width: 0;
 }
 
+/* One state of the record is one ledger block: a strong rule, the state and its count, then rows. */
 .group {
   min-width: 0;
+  padding-top: 12px;
+  border-top: 2px solid var(--v34-fg);
+  font-variant-numeric: tabular-nums;
 }
 
 .groupTitle {
   display: flex;
-  align-items: center;
-  gap: 10px;
+  align-items: baseline;
+  gap: 12px;
   margin: 0 0 8px;
   font-size: var(--v34-h3);
   font-weight: 560;
@@ -19,16 +23,19 @@
   line-height: 1.2;
 }
 
+/* The row count is a figure beside the state, not a badge. */
 .count {
-  display: inline-flex;
-  align-items: center;
-  min-height: 24px;
-  padding: 0 10px;
-  border: 1px solid var(--v34-fg-border);
-  border-radius: var(--v34-radius-pill);
   color: var(--v34-fg-muted);
-  font-size: var(--v34-eyebrow);
-  font-weight: 650;
+  font-family: var(--v34-mono);
+  font-size: var(--v34-small);
+  font-weight: 500;
+}
+
+/* The subject is a narrow key: capping its width leaves the rest of the row to the statement, so a row reads as one line of the ledger. */
+.subject {
+  display: block;
+  max-width: 16rem;
+  padding-right: 16px;
 }
 
 .line {

@@ -792,7 +792,7 @@ describe("the crawl surface for the contract route", () => {
     expect(page, "the page is in the sitemap and noindex at once")
       .not.toMatch(/robots:\s*\{[^}]*index:\s*false/);
     expect(page).toContain(`canonical: "${ROUTE}"`);
-    expect(page).toContain(`openGraph: { url: "${ROUTE}" }`);
+    expect(page).toContain(`openGraph: { url: "${ROUTE}", type: "website", siteName: "TAVONEL" }`);
   });
 
   it("is linked from the product index, which is what makes the disallow line matter", () => {
