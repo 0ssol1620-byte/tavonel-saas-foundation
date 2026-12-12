@@ -1,40 +1,40 @@
 import mark from "@/lib/brand-mark.json";
 
 /**
- * The V34 blueprint mark: a dark green tile turned -12 degrees with a lime pill in its middle.
+ * The page-seal mark: a dark green sheet with its bottom-right corner cut at 45 degrees, holding a
+ * lime T whose outer corners are chamfered at the same 45 degrees.
  *
- * The blueprint draws it in CSS (`route_preview/assets/site.css`, `.mark` and `.mark:after`). Its base
- * rule is 35 x 35, but the cascade that renders on every page ends at 31 x 31 (30 on a phone), radius 10,
- * `#142b23`, rotated -12deg, holding an 11 x 19 pill, radius 5, `#c9f2a5`; this is that rendered geometry.
- * This is that geometry as inline SVG so it scales to the header, footer, workspace and empty-state
- * sizes without a second drawing. `size` is the tile's layout box, as the CSS `width` is; the turned
- * tile overhangs it by about 3px a side, as it does in the blueprint, so the SVG does not clip.
+ * The mark adopted on 2026-12-12 (`deliverables/tavonel_symbol_v2_2.svg`) replaces the V34
+ * blueprint tile. The sheet reads as a page, the cut corner as the folded page that carries its
+ * provenance, and the T as the compiled result; the fold and the T share one 45 degree angle, so
+ * the seal has a single angular language instead of a rounded tile with a straight monogram.
  *
- * Both colours are fixed, not `currentColor`: the lime pill sits on the deep green tile on a paper
- * header and on a dark ground alike, so there is no inverse to define. `lib/brand-mark.json` is the
- * one source `public/icon.svg`, the favicons, the apple icon and the share cards are drawn from.
+ * This is that geometry as inline SVG so it scales to the header, footer, workspace and
+ * empty-state sizes without a second drawing. `size` is the sheet's layout box; the sheet is drawn
+ * inside 3 of the 32 units, so nothing is clipped and no transform is needed. `lib/brand-mark.json`
+ * is the one source `public/icon.svg`, the favicons, the apple icon and the share cards are drawn
+ * from.
+ *
+ * Both colours are fixed, not `currentColor`: the lime T sits on the deep green sheet on a paper
+ * header and on a dark ground alike, so there is no inverse to define.
  *
  * Decorative by default, because the wordmark sits beside it. Pass `label` where it stands alone.
  */
 export default function Logomark({ size = 24, label, className }: { size?: number; label?: string; className?: string }) {
-  const { tile, pill, rotate } = mark;
-  const centre = tile.size / 2;
+  const { sheet, letter } = mark;
   return (
     <svg
       className={className ? `logomark ${className}` : "logomark"}
       viewBox={mark.viewBox}
       width={size}
       height={size}
-      overflow="visible"
       role={label ? "img" : undefined}
       aria-label={label}
       aria-hidden={label ? undefined : true}
       focusable="false"
     >
-      <g transform={`rotate(${rotate} ${centre} ${centre})`}>
-        <rect width={tile.size} height={tile.size} rx={tile.radius} fill={tile.fill} />
-        <rect x={pill.x} y={pill.y} width={pill.width} height={pill.height} rx={pill.radius} fill={pill.fill} />
-      </g>
+      <path d={sheet.d} fill={sheet.fill} />
+      <path d={letter.d} fill={letter.fill} />
     </svg>
   );
 }

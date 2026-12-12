@@ -92,7 +92,7 @@ describe("ProofSurface render", () => {
   });
 
   it("renders only allowlisted brand assets, and hides decoration from assistive technology", () => {
-    expect(render({ assetClass: "brand-asset", asset: "/brand/blueprint-v34.svg" })).toContain('data-asset-class="brand-asset"');
+    expect(render({ assetClass: "brand-asset", asset: "/brand/page-seal-v22.svg" })).toContain('data-asset-class="brand-asset"');
     expect(() => render({ assetClass: "brand-asset", asset: "/brand/nist-logo.svg" } as unknown as ProofSurfaceProps)).toThrow("proof_surface_brand_asset_not_allowlisted");
     expect(render({ assetClass: "decorative" })).toContain('aria-hidden="true"');
   });
