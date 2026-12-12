@@ -73,6 +73,7 @@ type Scenario = {
   lexicalIds: string[];
   denseIds: string[];
   units: StoredUnit[];
+  quarantinedUnitIds: string[];
   failLexicalRpc: boolean;
 };
 
@@ -107,6 +108,7 @@ beforeEach(() => {
     lexicalIds: ["retrieval-unit-1", "retrieval-unit-3"],
     denseIds: ["retrieval-unit-2", "retrieval-unit-1"],
     units: UNITS,
+    quarantinedUnitIds: [],
     failLexicalRpc: false,
   };
   requests = [];
@@ -136,6 +138,9 @@ beforeEach(() => {
     }
     if (href.includes("/foundation_retrieval_compile_runs")) {
       return jsonResponse(scenario.runRows);
+    }
+    if (href.includes("/foundation_retrieval_unit_quarantines")) {
+      return jsonResponse(scenario.quarantinedUnitIds.map((id) => ({ unit_id: id })));
     }
     if (href.includes("/foundation_retrieval_units")) {
       // Honour the `unit_id=in.(...)` filter the way PostgREST would, so a test cannot pass
@@ -444,6 +449,18 @@ describe("retrieval pipeline orchestration", () => {
       expect((call.body as Record<string, unknown>).p_workspace_key).toBe(WORKSPACE);
       expect((call.body as Record<string, unknown>).p_compile_run_id).toBe(RUN_ID);
     }
+  });
+
+  it("never surfaces a quarantined unit in the packet, even when ranking selected it", async () => {
+    // BACKLOG #23 option B: the lexical/dense RPCs exclude quarantined units in the
+    // database; this stub still returns the unit from both, proving the store-side
+    // structure/hydration filter is a real second line rather than a comment.
+    scenario.quarantinedUnitIds = ["retrieval-unit-1"];
+    const result = await runRetrievalPipeline(baseInput());
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.packet.items.map((item) => item.unitId)).not.toContain("retrieval-unit-1");
+    expect(result.packet.items.length).toBeGreaterThan(0);
   });
 
   it("carries per-source ranks into the packet so a developer can see why a unit was chosen", async () => {

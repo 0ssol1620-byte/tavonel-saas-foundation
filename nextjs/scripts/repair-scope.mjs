@@ -3607,8 +3607,11 @@ export const V34_PROGRAM_AFFECTED_OWNERS = Object.freeze({
   // module; retrieval-pipeline.test.ts and ask-synthetic.test.ts import the pipeline and the synthetic statement World fixture; the other
   // suites import retrieval-pipeline.ts itself (a suite that only mocks it is not listed).
   'ask-verbatim-windows': Object.freeze({
-    paths: Object.freeze(['lib/__fixtures__/ask-synthetic/statement-world.ts', 'lib/ask-evidence-window.test.ts', 'lib/ask-evidence-window.ts', 'lib/ask-synthetic.test.ts', 'lib/model-attempt-receipt.ts', 'lib/retrieval-pipeline.test.ts', 'lib/retrieval-pipeline.ts', 'lib/retrieval-store.ts']),
-    unitFiles: Object.freeze(['lib/answer-receipt-signing.test.ts', 'lib/answerability.test.ts', 'lib/ask-evidence-window.test.ts', 'lib/ask-route-limits.test.ts', 'lib/ask-synthetic.test.ts', 'lib/derived-data-admission.test.ts', 'lib/explore-sample.test.ts', 'lib/member-projection.test.ts', 'lib/model-attempt-receipt.test.ts', 'lib/openapi-response-shape.switch-off.test.ts', 'lib/openapi-response-shape.test.ts', 'lib/remote-mcp-injection.test.ts', 'lib/retrieval-pipeline.test.ts']),
+    // BACKLOG #23 option B joins here: the unit-quarantine operator route and its suite,
+    // because retrieval-store.ts (already owned above) carries the exclusion filter and
+    // the operator wrappers the route calls.
+    paths: Object.freeze(['app/api/internal/retrieval-unit-quarantine/route.ts', 'lib/__fixtures__/ask-synthetic/statement-world.ts', 'lib/ask-evidence-window.test.ts', 'lib/ask-evidence-window.ts', 'lib/ask-synthetic.test.ts', 'lib/model-attempt-receipt.ts', 'lib/retrieval-pipeline.test.ts', 'lib/retrieval-pipeline.ts', 'lib/retrieval-store.ts', 'lib/retrieval-unit-quarantine.test.ts']),
+    unitFiles: Object.freeze(['lib/answer-receipt-signing.test.ts', 'lib/answerability.test.ts', 'lib/ask-evidence-window.test.ts', 'lib/ask-route-limits.test.ts', 'lib/ask-synthetic.test.ts', 'lib/derived-data-admission.test.ts', 'lib/explore-sample.test.ts', 'lib/member-projection.test.ts', 'lib/model-attempt-receipt.test.ts', 'lib/openapi-response-shape.switch-off.test.ts', 'lib/openapi-response-shape.test.ts', 'lib/remote-mcp-injection.test.ts', 'lib/retrieval-pipeline.test.ts', 'lib/retrieval-unit-quarantine.test.ts', 'lib/route-classification.test.ts']),
     browserFiles: Object.freeze([]),
     externalChecks: Object.freeze({}),
   }),
