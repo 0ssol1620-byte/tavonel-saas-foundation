@@ -1,13 +1,12 @@
 import Link from "next/link";
+import { CompileBand } from "@/components/v34/bands/compile-band";
 import RouteJsonLd from "@/components/v34/shell/route-json-ld";
 import V34Page from "@/components/v34/shell/v34-page";
 import { ButtonLink } from "@/components/v34/ui/button-link";
 import { createWorldAction } from "@/components/v34/ui/create-world";
-import { Figure } from "@/components/v34/ui/figure";
 import { FinalCta } from "@/components/v34/ui/final-cta";
 import { Hero } from "@/components/v34/ui/hero";
 import { Section } from "@/components/v34/ui/section";
-import { MethodsArt } from "./methods-art";
 import { FINAL, HERO, OUTCOMES, STAGES, SURFACE } from "./methods-content";
 import s from "./methods.module.css";
 
@@ -30,7 +29,7 @@ export function MethodsBody() {
             <ButtonLink href={HERO.secondary.href} tone="secondary">{HERO.secondary.label}</ButtonLink>
           </>
         }
-        art={<Figure art={<MethodsArt />} caption={HERO.figure} />}
+        art={<CompileBand />}
       />
 
       <Section surface="paper" eyebrow={STAGES.eyebrow} title={STAGES.title} lead={STAGES.lead}>

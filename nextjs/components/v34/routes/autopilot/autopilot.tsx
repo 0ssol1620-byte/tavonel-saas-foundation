@@ -1,3 +1,4 @@
+import { CompileBand } from "@/components/v34/bands/compile-band";
 import RouteJsonLd from "@/components/v34/shell/route-json-ld";
 import V34Page from "@/components/v34/shell/v34-page";
 import { ButtonLink } from "@/components/v34/ui/button-link";
@@ -46,6 +47,7 @@ export function AutopilotBody() {
             <ButtonLink href={HERO_ACTIONS.changes.href} tone="secondary">{HERO_ACTIONS.changes.label}</ButtonLink>
           </>
         }
+        foot={<CompileBand centered />}
       />
 
       <Section surface="paper" title={BRIEFING.title} lead={BRIEFING.lead}>

@@ -5,59 +5,6 @@
   No animation: nothing on this page moves.
 */
 
-/* ---- illustration ----------------------------------------------------------------------- */
-
-.art {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-
-.page {
-  fill: var(--v34-step-bg);
-  stroke: var(--v34-on-dark-muted);
-  stroke-width: 1.5;
-}
-
-.line {
-  fill: none;
-  stroke: var(--v34-on-dark-muted);
-  stroke-width: 2;
-}
-
-.region {
-  fill: none;
-  stroke: var(--v34-lime);
-  stroke-width: 2;
-}
-
-.link {
-  fill: none;
-  stroke: var(--v34-lime);
-  stroke-width: 1.5;
-  stroke-dasharray: 7 6;
-}
-
-.head {
-  fill: var(--v34-lime);
-}
-
-.record {
-  fill: var(--v34-step-bg);
-  stroke: var(--v34-on-dark-muted);
-  stroke-width: 1.5;
-}
-
-.node {
-  fill: var(--v34-lime);
-}
-
-.label {
-  fill: var(--v34-on-dark);
-  font-family: var(--v34-font);
-  font-size: 22px;
-}
-
 /* ---- formats ---------------------------------------------------------------------------- */
 
 .stats {

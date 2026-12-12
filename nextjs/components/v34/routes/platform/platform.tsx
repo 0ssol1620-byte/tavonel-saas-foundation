@@ -1,15 +1,14 @@
 import Link from "next/link";
 import type { Route } from "next";
+import { CompileBand } from "@/components/v34/bands/compile-band";
 import RouteJsonLd from "@/components/v34/shell/route-json-ld";
 import V34Page from "@/components/v34/shell/v34-page";
 import { ButtonLink } from "@/components/v34/ui/button-link";
 import { createWorldAction } from "@/components/v34/ui/create-world";
-import { Figure } from "@/components/v34/ui/figure";
 import { FinalCta } from "@/components/v34/ui/final-cta";
 import { Hero } from "@/components/v34/ui/hero";
 import { ScrollTable } from "@/components/v34/ui/scroll-table";
 import { Section } from "@/components/v34/ui/section";
-import { PlatformArt } from "./platform-art";
 import { ATTACHED, CHANGE, CHECKS, FINAL, FORMATS, HERO, LIFECYCLE, YOUR_AI } from "./platform-content";
 import s from "./platform.module.css";
 
@@ -32,7 +31,7 @@ export function PlatformBody() {
             <ButtonLink href={HERO.secondary.href} tone="secondary">{HERO.secondary.label}</ButtonLink>
           </>
         }
-        art={<Figure art={<PlatformArt />} caption={HERO.figure} />}
+        art={<CompileBand />}
       />
 
       <Section surface="paper" eyebrow={LIFECYCLE.eyebrow} title={LIFECYCLE.title} lead={LIFECYCLE.lead}>

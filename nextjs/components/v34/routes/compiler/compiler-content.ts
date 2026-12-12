@@ -46,7 +46,6 @@ export const HERO = {
   title: record.heading,
   lead: record.description,
   secondary: { href: to("evidence"), label: "Inspect evidence" },
-  figure: "One page, read into regions, with each region held by a record that points back to it.",
 } as const;
 
 /** Accepted formats, from the manifest: every row the upload route takes, in manifest order. */
