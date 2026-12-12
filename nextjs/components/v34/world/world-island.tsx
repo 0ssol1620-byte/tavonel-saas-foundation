@@ -30,10 +30,12 @@ import styles from "./world.module.css";
 
   Nothing loads on mount. The corpus is fetched, with subresource integrity, once the instrument is
   near the viewport, its static image has loaded and the browser has an idle moment (so the live view
-  never competes with the LCP image), at every width and on every pointer. Graphics are WebGL, then
-  Canvas2D, then the static image that is already on the page. Save-data and 2G-class connections stay
-  on the static image until "Explore the layers" is pressed, and that button is also the way to retry
-  after a failed load.
+  never competes with the LCP image). The home hero under 900px waits longer before that automatic
+  load, because the corpus parse, shader chunk and first mesh otherwise land inside the mobile TBT
+  window; a pointer or focus still starts it at once, and it draws the same records when it starts.
+  Graphics are WebGL, then Canvas2D, then the static image that is already on the page. Save-data and
+  2G-class connections stay on the static image until "Explore the layers" is pressed, and that button
+  is also the way to retry after a failed load.
 
   The hero hides the toolbar and the finder (they are /world's) and keeps one small pause/play button
   on the stage. It picks records now: a hover, a tap or the arrow keys put one in the info line with the
@@ -61,6 +63,7 @@ import styles from "./world.module.css";
     data-freeze-seed   the seed a frozen frame was drawn from (absent unless frozen)
     data-frame-ms      average draw time of the last 30 frames, in ms
     data-save-data     present when save-data or a 2G-class connection keeps the hero static
+    data-deferred-load present on the under-900px home hero, whose automatic load waits out the TBT window
     ?v34-world=no-webgl | no-2d | no-webgl,no-2d   (or localStorage "v34-world") force a mode down
     ?v34-world=freeze[,seed=<n>]   stop ambient motion and pin the camera to a seed (visual regression)
     document.documentElement.dataset.v34WorldInstances   live instance count (leak check)
@@ -117,6 +120,40 @@ const FRAME_MS = { webgl: 25, canvas2d: 45 } as const;
 const HOLD_MS = 12_000;
 /** The first step of the cycle waits this long, so the hero opens on the whole graph and not on a panel. */
 const FIRST_STEP_MS = 2_500;
+/** The home hero's narrow layout: the same live World, started later when nobody has asked for it yet. */
+const HERO_NARROW_QUERY = "(max-width: 899px)";
+/** After the static image loads, the narrow hero's automatic start waits this long, then for idle. */
+const HERO_NARROW_AUTO_LOAD_DELAY_MS = 2_600;
+const HERO_NARROW_DPR_CAP = 1.5;
+const HERO_NARROW_FRAME_MS = 34;
+
+function isNarrowHero(variant: WorldIslandProps["variant"]): boolean {
+  return variant === "hero" && window.matchMedia(HERO_NARROW_QUERY).matches;
+}
+
+/** Resolves in an idle moment (or at the timeout), and at once when the owning effect is cleaned up. */
+function yieldToIdle(signal: AbortSignal, timeoutMs: number): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal.aborted) {
+      resolve();
+      return;
+    }
+    let idleHandle: number | null = null;
+    let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
+    const cleanup = () => {
+      signal.removeEventListener("abort", done);
+      if (idleHandle !== null) window.cancelIdleCallback(idleHandle);
+      if (timeoutHandle !== null) clearTimeout(timeoutHandle);
+    };
+    const done = () => {
+      cleanup();
+      resolve();
+    };
+    signal.addEventListener("abort", done, { once: true });
+    if (typeof window.requestIdleCallback === "function") idleHandle = window.requestIdleCallback(done, { timeout: timeoutMs });
+    else timeoutHandle = setTimeout(done, 0);
+  });
+}
 
 function isWorldCorpus(value: unknown): value is WorldCorpus {
   const v = value as Partial<WorldCorpus> | null;
@@ -149,6 +186,9 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
   const layoutRef = useRef<WorldLayout | null>(null);
   const storiesRef = useRef<string[]>([]);
   const rendererRef = useRef<WorldRenderer | null>(null);
+  const sceneForRef = useRef<{ renderer: WorldRenderer; layout: WorldLayout } | null>(null);
+  const sceneReadyRef = useRef(false);
+  const narrowHeroRef = useRef(false);
   const motionRef = useRef(false);
   const visibleRef = useRef(false);
   const dirtyRef = useRef(false);
@@ -161,6 +201,8 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
   const [wantLoad, setWantLoad] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [saveData, setSaveData] = useState(false);
+  const [deferredLoad, setDeferredLoad] = useState(false);
+  const [sceneReady, setSceneReady] = useState(false);
   const [load, setLoad] = useState<Load>("idle");
   const [corpus, setCorpus] = useState<WorldCorpus | null>(null);
   const [gfx, setGfx] = useState<Gfx>("webgl");
@@ -231,7 +273,8 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
       let again = false;
       if (motionRef.current && visibleRef.current && !document.hidden) {
         again = true;
-        if (t - s.last >= FRAME_MS[r.kind]) {
+        const frameMs = narrowHeroRef.current && r.kind === "webgl" ? HERO_NARROW_FRAME_MS : FRAME_MS[r.kind];
+        if (t - s.last >= frameMs) {
           // Elapsed time, not a fixed step: 60 Hz, 120 Hz and a janky frame drift the same distance per second.
           const dt = Math.min(t - (s.last || t - drift.frameMs), 100);
           s.last = t;
@@ -333,8 +376,11 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
     const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
     const lean = connection?.saveData === true || /2g$/.test(connection?.effectiveType ?? "");
+    const narrowHero = isNarrowHero(variant);
+    narrowHeroRef.current = narrowHero;
+    setDeferredLoad(narrowHero);
     setSaveData(lean);
-    meter.current.cap = Math.min(window.devicePixelRatio || 1, 2);
+    meter.current.cap = Math.min(window.devicePixelRatio || 1, narrowHero ? HERO_NARROW_DPR_CAP : 2);
     // A frozen frame is the state with no time in it: the seed's camera, drawn once, and no loop.
     if (f.freeze) cameraRef.current = frozenCamera(f.seed ?? 0);
     // No ambient motion under reduced motion, or when a frozen frame was asked for; the frame meter stops it on a slow device.
@@ -376,11 +422,15 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
             // next frame held its paint to ~3 s on a throttled phone (Lighthouse: render delay 2,004 ms). The live view can wait.
             requestAnimationFrame(() => requestAnimationFrame(() => {
               if (!mounted) return;
-              timeoutHandle = setTimeout(() => {
-                if (!mounted) return;
-                if (typeof window.requestIdleCallback === "function") idleHandle = window.requestIdleCallback(() => setWantLoad(true), { timeout: 2000 });
-                else setWantLoad(true);
-              }, 200);
+              timeoutHandle = setTimeout(
+                () => {
+                  if (!mounted) return;
+                  if (typeof window.requestIdleCallback === "function") {
+                    idleHandle = window.requestIdleCallback(() => setWantLoad(true), { timeout: narrowHero ? 1000 : 2000 });
+                  } else setWantLoad(true);
+                },
+                narrowHero ? HERO_NARROW_AUTO_LOAD_DELAY_MS : 200,
+              );
             }));
           });
         }
@@ -424,7 +474,10 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
         if (!response.ok) throw new Error(`corpus request failed with ${response.status}`);
         const data: unknown = await response.json();
         if (!isWorldCorpus(data)) throw new Error("corpus has an unexpected shape");
-        layoutWorld(data, "layers");
+        // The narrow hero yields between parsing the corpus and the layout/render it triggers, so the
+        // two do not stack into one long task. The layout itself is built once, by the useMemo below.
+        if (isNarrowHero(variant)) await yieldToIdle(controller.signal, 500);
+        if (controller.signal.aborted) return;
         setCorpus(data);
         setLoad("ready");
       } catch {
@@ -432,7 +485,7 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
       }
     })();
     return () => controller.abort();
-  }, [wantLoad, attempt, corpusPath, corpusIntegrity]);
+  }, [wantLoad, attempt, corpusPath, corpusIntegrity, variant]);
 
   /* Graphics: the effect owns one canvas, its renderer and its listeners, and releases all of them. A failure
      moves one step down the chain on a fresh canvas, because a canvas that has held a GL context cannot give a 2D one. */
@@ -456,6 +509,8 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
     if (!forced.freeze && box.width < box.height * 1.2 && cameraRef.current.pitch === DEFAULT_CAMERA.pitch) cameraRef.current = { ...cameraRef.current, pitch: 0.5 };
 
     let cancelled = false;
+    const controller = new AbortController();
+    const narrowHero = isNarrowHero(variant);
     let made: WorldRenderer | null = null;
     const fallback = (from: Gfx): Gfx => (from === "webgl" && !forced.no2d ? "canvas2d" : "static");
 
@@ -566,6 +621,9 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
         if (gfx === "webgl") {
           const m = await import("./webgl-renderer");
           if (cancelled) return;
+          // Split the lazy chunk's parse from shader compilation on the narrow hero.
+          if (narrowHero) await yieldToIdle(controller.signal, 500);
+          if (cancelled) return;
           made = m.createWebglRenderer(canvas, {
             onContextLost: () => {
               setLost(true);
@@ -574,6 +632,8 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
           });
         } else {
           const m = await import("./canvas2d-renderer");
+          if (cancelled) return;
+          if (narrowHero) await yieldToIdle(controller.signal, 500);
           if (cancelled) return;
           made = m.createCanvas2dRenderer(canvas);
         }
@@ -586,6 +646,7 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
 
     return () => {
       cancelled = true;
+      controller.abort();
       resize.disconnect();
       canvas.removeEventListener("pointerdown", onDown);
       canvas.removeEventListener("pointermove", onMove);
@@ -608,7 +669,10 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
   }, [layout]);
 
   /* Scene: drawn synchronously on change so the static image is never swapped for a blank canvas. A change of
-     focus keeps the old one for the shader to ease away from (900 ms; none under reduced motion or a freeze). */
+     focus keeps the old one for the shader to ease away from (900 ms; none under reduced motion or a freeze).
+     The narrow hero's first scene for a renderer/layout pair is the exception: building and uploading the mesh
+     waits for idle, while the transparent canvas leaves the static image visible. Later focus changes are
+     synchronous again. */
   useLayoutEffect(() => {
     if (!renderer || !layout) return;
     const w = who.current;
@@ -617,16 +681,37 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
       w.shown = focusId;
       w.at = performance.now();
     }
-    renderer.setDprCap(meter.current.cap);
-    renderer.setScene(layout, focusId, w.easeFrom);
-    renderer.draw(cameraRef.current, loop.current.clock / 1000, w.instant ? 1 : 0);
-    meter.current.skip = 5;
-    kick();
-  }, [renderer, layout, focusId, kick]);
+    const run = () => {
+      renderer.setDprCap(meter.current.cap);
+      renderer.setScene(layout, focusId, w.easeFrom);
+      renderer.draw(cameraRef.current, loop.current.clock / 1000, w.instant ? 1 : 0);
+      sceneForRef.current = { renderer, layout };
+      if (!sceneReadyRef.current) {
+        sceneReadyRef.current = true;
+        setSceneReady(true);
+      }
+      meter.current.skip = 5;
+      kick();
+    };
+    const built = sceneForRef.current?.renderer === renderer && sceneForRef.current.layout === layout;
+    if (built || !isNarrowHero(variant)) {
+      run();
+      return;
+    }
+    if (sceneReadyRef.current) {
+      sceneReadyRef.current = false;
+      setSceneReady(false);
+    }
+    const controller = new AbortController();
+    void yieldToIdle(controller.signal, 500).then(() => {
+      if (!controller.signal.aborted) run();
+    });
+    return () => controller.abort();
+  }, [renderer, layout, focusId, kick, variant]);
 
   /* What the active mode actually drew, and the digest of it, for the QA data attributes. */
   useEffect(() => {
-    if (!renderer || !layout) return;
+    if (!renderer || !layout || !sceneReady) return;
     let stale = false;
     const { nodes, edges } = renderer.stats();
     idsDigest(layout)
@@ -637,7 +722,7 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
     return () => {
       stale = true;
     };
-  }, [renderer, layout]);
+  }, [renderer, layout, sceneReady]);
 
   const requestLoad = () => setWantLoad(true);
   // Save-data keeps the static image until the button is pressed; a stray tap or focus does not spend the data.
@@ -645,12 +730,12 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
     if (!saveData) requestLoad();
   };
 
-  const active: Gfx = renderer ? renderer.kind : "static";
+  const active: Gfx = renderer && sceneReady ? renderer.kind : "static";
   const text = variant === "hero" ? HERO_STATUS : STATUS;
   const status =
     load === "error"
       ? text.error
-      : load === "loading" || (load === "ready" && gfx !== "static" && !renderer)
+      : load === "loading" || (load === "ready" && gfx !== "static" && (!renderer || !sceneReady))
         ? text.loading
         : renderer?.kind === "webgl"
           ? text.webgl
@@ -663,7 +748,7 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
   const focusNode: CorpusNode | undefined = focusId ? byId.get(focusId) : undefined;
   const parts = focusNode && corpus ? describeParts(focusNode, corpus) : null;
   const source = focusNode && corpus ? recordSource(corpus, focusNode) : null;
-  const live = renderer !== null;
+  const live = renderer !== null && sceneReady;
   // The page of a Claim opens while that Claim is the focus. The cycle never runs under reduced motion, so there it only ever follows a hover, a tap or a key.
   const claim = live ? claims.find((c) => c.recordId === focusId) : undefined;
 
@@ -688,6 +773,7 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
       data-mode={active}
       data-forced={forced.label || undefined}
       data-save-data={saveData || undefined}
+      data-deferred-load={deferredLoad || undefined}
       data-node-count={rendered ? rendered.nodes : expected.records}
       data-edge-count={rendered ? rendered.edges : expected.relations}
       data-ids-sha={rendered ? (rendered.sha ?? undefined) : expected.idsSha}

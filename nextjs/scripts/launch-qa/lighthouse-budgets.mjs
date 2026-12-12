@@ -112,7 +112,14 @@ const budgets = {
   export (an added unused export does not appear in .next/static at all). Re-derived by the rule
   above: 169,096 -> 169,984, the next 1,024-byte step. A run that weighs more than this fails again.
 */
-const scriptRatchetBytes = { "/": 169_984 };
+/*
+  2026-12-12 reconciliation: the 168,661 B and 169,096 B samples above stand as measurements;
+  neither is a methodology error. They do not move the cap. The page master plan sets 166,912 B
+  as the home script absolute ceiling and net-zero new home JS, so the PR-2 and PR #363
+  re-derivations are superseded and both gate copies return to 166,912 B. Until the page sheds
+  the measured excess, this gate correctly fails; reduce first rather than re-deriving upward.
+*/
+const scriptRatchetBytes = { "/": 166_912 };
 
 try {
   const health = await fetch(`${baseUrl}/api/healthz`);

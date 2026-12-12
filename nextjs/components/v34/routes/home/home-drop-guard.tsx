@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect } from "react";
-import s from "./home.module.css";
 
 /*
   A file dropped anywhere on Home would open in the tab and leave the site. This cancels dragover and drop
@@ -9,11 +8,13 @@ import s from "./home.module.css";
   nit 1). The hero's primary action says it is where a dropped file goes, and a drop moves focus to it; the
   action then opens the document entry as it always did, by click or keyboard. It renders nothing.
 */
-export default function HomeDropGuard() {
+export default function HomeDropGuard({ draggingClass }: { draggingClass: string }) {
   useEffect(() => {
     const entry = () => document.querySelector<HTMLElement>('[data-analytics="hero-primary"]');
     const hasFiles = (event: DragEvent) => event.dataTransfer?.types.includes("Files") ?? false;
-    const mark = (on: boolean) => entry()?.classList.toggle(s.dragging!, on);
+    /* The hashed class arrives as a prop from the server page: importing home.module.css
+     here shipped its whole 81-entry class map in the page chunk for this one outline. */
+    const mark = (on: boolean) => entry()?.classList.toggle(draggingClass, on);
     const onDragOver = (event: DragEvent) => { if (hasFiles(event)) { event.preventDefault(); mark(true); } };
     const onDragLeave = (event: DragEvent) => { if (!event.relatedTarget) mark(false); };
     const onDrop = (event: DragEvent) => {
@@ -33,6 +34,6 @@ export default function HomeDropGuard() {
       document.removeEventListener("drop", onDrop);
       mark(false);
     };
-  }, []);
+  }, [draggingClass]);
   return null;
 }

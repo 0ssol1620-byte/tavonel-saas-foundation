@@ -70,7 +70,7 @@ describe("the page-wide drop guard", () => {
   });
 
   it("is mounted by the page and renders nothing", () => {
-    expect(stripped(code).find((f) => f.file.endsWith("/home.tsx"))!.text).toMatch(/<HomeDropGuard\s*\/>/);
+    expect(stripped(code).find((f) => f.file.endsWith("/home.tsx"))!.text).toMatch(/<HomeDropGuard draggingClass=\{s\.dragging!\} \/>/);
     expect(renderToStaticMarkup(createElement(HomeBody))).not.toMatch(/drop-guard|dragging/);
   });
 });
