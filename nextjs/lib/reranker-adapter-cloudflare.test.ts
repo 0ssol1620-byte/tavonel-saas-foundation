@@ -76,6 +76,20 @@ describe("createHostedRerankerAdapter", () => {
     expect(result.receipt.attempts).toBe(2);
   });
 
+  it("sends the window the model reads, not a whole 20,000-character section", async () => {
+    const fetcher = vi.fn(async () => gateway([{ index: 0, score: 0.9 }, { index: 1, score: 0.1 }]));
+    const adapter = createHostedRerankerAdapter(IDENTITY, config, HOSTS, fetcher as unknown as typeof fetch);
+    const result = await adapter.rerank("what changed?", [
+      { id: "unit-1", text: "y".repeat(20_000) },
+      { id: "unit-2", text: "Revenue grew 22 percent." },
+    ]);
+    expect(result.status).toBe("ok");
+    const [, init] = fetcher.mock.calls[0] as unknown as [string, RequestInit];
+    const sent = JSON.parse(String(init.body)) as { query: string; texts: string[] };
+    expect(sent.texts[0]).toHaveLength(3_500);
+    expect(sent.texts[1]).toBe("Revenue grew 22 percent.");
+  });
+
   it("refuses a model other than the one the profile pins", async () => {
     const fetcher = vi.fn(async () =>
       new Response(
