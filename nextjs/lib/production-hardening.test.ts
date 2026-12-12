@@ -320,3 +320,80 @@ describe("held V34 routes are advertised nowhere", async () => {
     expect(robots).not.toContain(`"${path}"`);
   });
 });
+/*
+  E10. A dimmed (unchanged) object's label is text: it may be quieter than a changed one, but not
+  fainter than the 4.5:1 floor. --text-lo on the paper ground is 5.69:1 at full strength, so any
+  opacity below 0.9 puts the label under the floor.
+*/
+describe("an unchanged object stays readable", () => {
+  it("dims a node-state=dim label by no more than the contrast floor allows", () => {
+    const css = read("components/world-visual/world-visual.module.css").replace(/\/\*[\s\S]*?\*\//g, "");
+    const rule = /\.node\[data-node-state="dim"\] > \* \{([^}]*)\}/.exec(css)?.[1] ?? "";
+    const opacity = parseFloat(/opacity:\s*([\d.]+)/.exec(rule)?.[1] ?? "NaN");
+    expect(opacity).toBeGreaterThanOrEqual(0.9);
+    expect(opacity).toBeLessThan(1);
+  });
+});
+/*
+  E2. The sheet's footer holds the three source links. The sheet scrolls inside its own box, so a footer
+  that is only the last row leaves the links up to 2,700px below the visible edge; it is pinned to the
+  sheet's bottom instead.
+*/
+describe("the source links stay inside the visible sheet", () => {
+  it("pins the sheet footer to the bottom of the scrolling sheet", () => {
+    const css = read("components/explore/explore-stage.module.css").replace(/\r\n/g, "\n").replace(/\/\*[\s\S]*?\*\//g, "");
+    const rule = /\.sourcePane \[data-source-sheet\] > footer \{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(rule).toMatch(/position:\s*sticky/);
+    expect(rule).toMatch(/bottom:\s*0/);
+    expect(rule).toMatch(/background:\s*var\(--g1\)/);
+  });
+});
+/*
+  E4. The sheet's two-column switch is a container query on the sheet, not a viewport media query: the
+  same sheet is 650px wide in /explore's Evidence act at 1440 and several times that on the landing.
+*/
+describe("the source sheet picks its columns by its own width", () => {
+  const css = read("components/world-visual/world-visual.module.css").replace(/\r\n/g, "\n").replace(/\/\*[\s\S]*?\*\//g, "");
+  it("declares the sheet as an inline-size container and switches at 760px of it", () => {
+    expect(css).toMatch(/\.sheet \{[^}]*container:\s*sheet\s*\/\s*inline-size/);
+    expect(css).toContain("@container sheet (min-width: 760px)");
+  });
+  it("no longer lets the viewport choose the sheet's columns", () => {
+    expect(css).not.toMatch(/@media \(min-width: 1100px\) \{[^@]*\.sheetBody \{ grid-template-columns/);
+    const container = css.slice(css.indexOf("@container sheet"));
+    expect(container).toContain("grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr)");
+  });
+});
+/*
+  E6. Every CTA in the stage -- the next-act control and the closing row -- is the 8px CTA, and the filled
+  one paints the V34 action colour. The stage is outside `.site`, so it restates both tokens with their own
+  values as the fallback; this holds the restatement to the token sheet, and the radius to the CTAs only
+  (the rail's segments, the Ask bar and the header links keep theirs).
+*/
+describe("the stage's CTAs are the 8px CTA", () => {
+  const strip = (source: string) => source.replace(/\r\n/g, "\n").replace(/\/\*[\s\S]*?\*\//g, "");
+  const stage = strip(read("components/explore/explore-stage.module.css"));
+  const tokens = read("components/v34/tokens.module.css");
+  const body = (selector: string) => new RegExp(selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + " \\{([^}]*)\\}").exec(stage)?.[1] ?? "";
+
+  it("restates the button radius and the action colour with the token sheet's own values", () => {
+    expect(stage).toContain("--stage-radius-button: var(--v34-radius-button, 8px);");
+    expect(tokens).toContain("--v34-radius-button: 8px;");
+    const action = /--stage-action: var\(--v34-header-btn, (#[0-9a-f]{6})\);/.exec(stage)?.[1];
+    expect(action, "the stage's action fallback").toBeDefined();
+    expect(tokens).toContain(`--v34-header-btn: ${action};`);
+  });
+
+  it("gives the next-act control and the closing row's links the CTA radius, and the filled ones the action colour", () => {
+    expect(body(".nextStep button,\n.nextStep a")).toContain("border-radius: var(--stage-radius-button)");
+    expect(body(".next > div a")).toContain("border-radius: var(--stage-radius-button)");
+    for (const selector of ['.nextStep a[data-primary="1"]', '.next a[data-primary="1"]']) {
+      expect(body(selector), selector).toContain("background: var(--stage-action)");
+    }
+  });
+
+  it("leaves the rail's segments and the Ask bar at their own radius", () => {
+    expect(body(".rail button")).not.toContain("--stage-radius-button");
+    expect(body(".askBar")).not.toContain("--stage-radius-button");
+  });
+});
