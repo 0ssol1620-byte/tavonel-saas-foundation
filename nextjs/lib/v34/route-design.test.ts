@@ -245,6 +245,8 @@ describe("RouteDesign manifest, V34 registry contract", () => {
     for (const path of Object.keys(V34_ROUTES_WITHOUT_DESIGN)) {
       expect(registryPaths.has(path), `${path} is not a registry route`).toBe(true);
       expect(routeDesign(path), `${path} now has a row; drop the exemption`).toBeUndefined();
+      // the exemption reasons say "held": keep that claim true, or the exemption is a silent gap
+      expect(V34_ROUTES.find((route) => route.path === path)?.release, `${path} is exempt as held but is not held`).toBe("held");
     }
   });
 });
