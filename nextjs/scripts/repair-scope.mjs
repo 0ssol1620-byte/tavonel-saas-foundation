@@ -3759,8 +3759,11 @@ export const AFFECTED_GROUPS = Object.freeze([
   // 2026-12-08, the `/` LCP lane after #299: `app/tavonel.css` was split into one sheet per surface.
   // The new paths are sheet-only (the base sheet keeps its existing owner), so this group runs the
   // guard that pins which routes import which sheet and reuses the unchanged native passes.
-  affectedGroup('tavonel-css-scope', /^nextjs\/(?:app\/tavonel-(?:public|docs|workspace|connect|pricing|trust|solutions|product|stories)\.css|lib\/(?:tavonel-css-scope|tavonel-sheets|ui-sweep-2026-09-22)\.test?\.ts|lib\/tavonel-sheets\.ts|scripts\/launch-qa\/css-scope-coverage\.mjs)$/,
-    { unitFiles: ['lib/tavonel-css-scope.test.ts'], nativeReuse: true }),
+  // 2026-12-12, taste phase 1 (PR #360): lib/taste-phase1.test.ts holds the instrument ring, motion and
+  // weight contract for the base sheet, so it joins this owner rather than opening a group of its own: the
+  // same change edits app/tavonel.css, the same lane runs the guards, and the claim stays sheet-only.
+  affectedGroup('tavonel-css-scope', /^nextjs\/(?:app\/tavonel-(?:public|docs|workspace|connect|pricing|trust|solutions|product|stories)\.css|lib\/(?:tavonel-css-scope|tavonel-sheets|ui-sweep-2026-09-22|taste-phase1)\.test?\.ts|lib\/tavonel-sheets\.ts|scripts\/launch-qa\/css-scope-coverage\.mjs)$/,
+    { unitFiles: ['lib/tavonel-css-scope.test.ts', 'lib/taste-phase1.test.ts'], nativeReuse: true }),
   affectedGroup('public-marketing-surface', new RegExp(`^(?:${exactPathAlternation(PUBLIC_MARKETING_AFFECTED_PATHS)})$`),
     { unitFiles: PUBLIC_MARKETING_AFFECTED_UNIT_FILES, browserFiles: PUBLIC_MARKETING_AFFECTED_BROWSER_FILES }),
   affectedGroup('marketing-tooling-lock', new RegExp(`^(?:${exactPathAlternation(Object.keys(MARKETING_TOOLING_POSTIMAGES))})$`),
