@@ -348,3 +348,19 @@ describe("the source links stay inside the visible sheet", () => {
     expect(rule).toMatch(/background:\s*var\(--g1\)/);
   });
 });
+/*
+  E4. The sheet's two-column switch is a container query on the sheet, not a viewport media query: the
+  same sheet is 650px wide in /explore's Evidence act at 1440 and several times that on the landing.
+*/
+describe("the source sheet picks its columns by its own width", () => {
+  const css = read("components/world-visual/world-visual.module.css").replace(/\r\n/g, "\n").replace(/\/\*[\s\S]*?\*\//g, "");
+  it("declares the sheet as an inline-size container and switches at 760px of it", () => {
+    expect(css).toMatch(/\.sheet \{[^}]*container:\s*sheet\s*\/\s*inline-size/);
+    expect(css).toContain("@container sheet (min-width: 760px)");
+  });
+  it("no longer lets the viewport choose the sheet's columns", () => {
+    expect(css).not.toMatch(/@media \(min-width: 1100px\) \{[^@]*\.sheetBody \{ grid-template-columns/);
+    const container = css.slice(css.indexOf("@container sheet"));
+    expect(container).toContain("grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr)");
+  });
+});
