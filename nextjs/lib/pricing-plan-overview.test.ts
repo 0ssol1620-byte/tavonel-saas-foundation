@@ -90,3 +90,30 @@ describe("evaluation figures are read from TRIAL_ALLOWANCE, never typed (lead no
     });
   }
 });
+
+describe("Plan Ledger: the /pricing tables keep their ledger declarations (presentation only)", () => {
+  const css = readFileSync(new URL("../app/paper-product.css", import.meta.url), "utf8").replace(/\r\n/g, "\n").replace(/\/\*[\s\S]*?\*\//g, "");
+  const block = (query: string) => {
+    const start = css.indexOf(`@media ${query} {`);
+    expect(start, `@media ${query}`).toBeGreaterThanOrEqual(0);
+    return css.slice(start, css.indexOf("\n}\n", start));
+  };
+
+  it("sets uppercase 12px/.08em/400 column heads and tabular figures", () => {
+    expect(css).toContain(".pricing-page .docs-table { font-variant-numeric: tabular-nums; }");
+    expect(css).toMatch(/\.pricing-page \.docs-table thead th \{[^}]*font: 400 12px\/1\.4[^}]*letter-spacing: 0\.08em; text-transform: uppercase/);
+  });
+
+  it("holds 44px rows from 761px, 40px from 621px, on a 1px --tv-rule hairline and no zebra", () => {
+    expect(block("(min-width: 761px)")).toContain("tbody tr { height: 44px; }");
+    const mid = block("(min-width: 621px)");
+    expect(mid).toContain("tbody tr { height: 40px; }");
+    expect(mid).toContain("border-bottom: 1px solid var(--tv-rule)");
+    expect(css).not.toMatch(/\.pricing-page \.docs-table[^{]*nth-child\((even|odd|2n)/);
+  });
+
+  it("right-aligns the figure columns and keeps the stacked phone layout out of the row-height rules", () => {
+    expect(block("(min-width: 621px)")).toMatch(/pricing-scenarios-title"\] :is\(td, thead th:not\(:first-child\)\)[\s\S]*text-align: right/);
+    expect(css).not.toMatch(/^\.pricing-page \.docs-table tbody tr \{ height/m);
+  });
+});

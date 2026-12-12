@@ -142,6 +142,26 @@ html:has(.evaluation-page) { color-scheme: light; }
 }
 /* WO-CI-23: the overage table's "Request access" links are controls, 44px at every width (lead decision 14). */
 .pricing-page table[aria-labelledby="pricing-overage-title"] td a { display: inline-flex; align-items: center; min-height: 44px; }
+/*
+  Plan Ledger (presentation only). The four comparison tables are one ledger: 1px --tv-rule hairlines, no zebra,
+  44px rows (40px under 761px), tabular figures right-aligned, 12px/.08em uppercase column heads at weight 400.
+  Below 621px the global stacked-card pattern owns the layout, so the row height and padding stay inside this query.
+*/
+.pricing-page .docs-table { font-variant-numeric: tabular-nums; }
+.pricing-page .docs-table thead th { color: var(--text-mid); font: 400 12px/1.4 var(--f-sans); letter-spacing: 0.08em; text-transform: uppercase; }
+@media (min-width: 621px) {
+  .pricing-page .docs-table tbody tr { height: 40px; }
+  .pricing-page .docs-table th, .pricing-page .docs-table td { padding: 10px 12px; vertical-align: middle; border-bottom: 1px solid var(--tv-rule); }
+  .pricing-page table[aria-labelledby="pricing-scenarios-title"] :is(td, thead th:not(:first-child)),
+  .pricing-page table[aria-labelledby="pricing-overage-title"] :is(td:nth-child(2), thead th:nth-child(2)) { text-align: right; }
+}
+@media (min-width: 621px) and (hover: hover) {
+  .pricing-page .docs-table tbody tr:hover :is(th, td) { background: var(--tv-canvas); }
+}
+@media (min-width: 761px) {
+  .pricing-page .docs-table tbody tr { height: 44px; }
+  .pricing-page .docs-table th, .pricing-page .docs-table td { padding: 12px 16px; }
+}
 /* Direction C (2026-11-04): the plans are one white sheet on the warm shadow, divided by hairlines; the featured plan keeps its accent rule, clipped to the sheet's corner. */
 .pricing-page .plans { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(4, auto); gap: 0; margin-top: 0; border: 0; border-radius: var(--tv-r-card); background: var(--tv-sheet); box-shadow: var(--tv-shadow-1); overflow: hidden; }
 .pricing-page .plan { position: relative; display: grid; grid-template-rows: subgrid; grid-row: span 4; gap: 20px; padding: 32px 28px 28px; border: 0; border-right: 1px solid var(--tv-rule); border-radius: 0; background: transparent; box-shadow: none; }
