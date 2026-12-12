@@ -1,6 +1,10 @@
 /*
   The world instrument: a dark surface for the public reference corpus.
 
+  Scope: the --v34-* tokens this sheet reads are declared on `.site` (tokens.module.css), so the instrument must
+  mount inside <V34Page> (today: home and /world). A mount outside `.site` would make every var() without a
+  fallback invalid and the text, borders and backgrounds would vanish.
+
   Every class that carries text or a background states BOTH a foreground and a background colour
   (U46), so no surface depends on what it happens to sit on. The pairs, all on the #07100e ground:
     text       #f2f7f0   on #07100e / #0d1b16 / #12251f   above 15:1
