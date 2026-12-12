@@ -364,3 +364,36 @@ describe("the source sheet picks its columns by its own width", () => {
     expect(container).toContain("grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr)");
   });
 });
+/*
+  E6. Every CTA in the stage -- the next-act control and the closing row -- is the 8px CTA, and the filled
+  one paints the V34 action colour. The stage is outside `.site`, so it restates both tokens with their own
+  values as the fallback; this holds the restatement to the token sheet, and the radius to the CTAs only
+  (the rail's segments, the Ask bar and the header links keep theirs).
+*/
+describe("the stage's CTAs are the 8px CTA", () => {
+  const strip = (source: string) => source.replace(/\r\n/g, "\n").replace(/\/\*[\s\S]*?\*\//g, "");
+  const stage = strip(read("components/explore/explore-stage.module.css"));
+  const tokens = read("components/v34/tokens.module.css");
+  const body = (selector: string) => new RegExp(selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + " \\{([^}]*)\\}").exec(stage)?.[1] ?? "";
+
+  it("restates the button radius and the action colour with the token sheet's own values", () => {
+    expect(stage).toContain("--stage-radius-button: var(--v34-radius-button, 8px);");
+    expect(tokens).toContain("--v34-radius-button: 8px;");
+    const action = /--stage-action: var\(--v34-header-btn, (#[0-9a-f]{6})\);/.exec(stage)?.[1];
+    expect(action, "the stage's action fallback").toBeDefined();
+    expect(tokens).toContain(`--v34-header-btn: ${action};`);
+  });
+
+  it("gives the next-act control and the closing row's links the CTA radius, and the filled ones the action colour", () => {
+    expect(body(".nextStep button,\n.nextStep a")).toContain("border-radius: var(--stage-radius-button)");
+    expect(body(".next > div a")).toContain("border-radius: var(--stage-radius-button)");
+    for (const selector of ['.nextStep a[data-primary="1"]', '.next a[data-primary="1"]']) {
+      expect(body(selector), selector).toContain("background: var(--stage-action)");
+    }
+  });
+
+  it("leaves the rail's segments and the Ask bar at their own radius", () => {
+    expect(body(".rail button")).not.toContain("--stage-radius-button");
+    expect(body(".askBar")).not.toContain("--stage-radius-button");
+  });
+});
