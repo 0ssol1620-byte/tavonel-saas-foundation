@@ -108,3 +108,26 @@ describe("typed counts", () => {
     expect(typedCounts("markets", { one: true })).toEqual([]);
   });
 });
+
+/*
+  Measure (presentation only): 1ch is 0.625em in the V34 face, so 56ch (35em) keeps a line to about 70 characters by the sweep's width over half the font size; the digest line ran to 85 and the persona band's document title (shared with every route that mounts PersonaEvidenceBand, where it only narrows) to 80.
+*/
+describe("/markets running text holds a 56ch measure", () => {
+  /** Every `max-width` a top-level rule sets on `.${name}` (a selector list counts), comments stripped. */
+  const maxWidths = (css: string, name: string) =>
+    [...css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .filter((m) => m[1]!.split(",").some((selector) => selector.trim() === `.${name}`))
+      .flatMap((m) => [...m[2]!.matchAll(/(?:^|[;\s])max-width:\s*([\d.]+)ch/g)].map((x) => Number(x[1])));
+
+  it.each([
+    ["routes/markets/markets.module.css", ["digest"]],
+    ["bands/evidence-band.module.css", ["docTitle"]],
+  ] as const)("%s caps %j at 56ch or less", (path, names) => {
+    const css = readFileSync(join(root, "components/v34", path), "utf8");
+    for (const name of names) {
+      const widths = maxWidths(css, name);
+      expect(widths.length, `${path} .${name} declares a measure`).toBeGreaterThan(0);
+      for (const width of widths) expect(width, `${path} .${name}`).toBeLessThanOrEqual(56);
+    }
+  });
+});
