@@ -480,6 +480,16 @@
   background-color: #1a352c;
 }
 
+/* The claim panel's /explore link: the .source look, as a thumb-sized target. */
+.claimSource {
+  composes: source;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 0;
+  line-height: 1.3;
+}
+
 .visuallyHidden {
   position: absolute;
   width: 1px;

@@ -817,3 +817,31 @@ test("the two Pricing links on /explore reach plain /pricing and are counted by 
   const actions = page.locator("section", { has: page.getByRole("link", { name: "Connect a source" }) }).last().locator("div > a");
   await expect(actions).toHaveCount(2);
 });
+
+/*
+  PR-5.5 L1. The /world claim panel links the passage a claim was read from, counts the click and not
+  the render, and lands on the evidence view. Appended last, after the bridge tests above.
+*/
+test("a /world claim's panel link opens its passage in the sample, and is counted on the click only", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("tavonel.analytics-consent.v1", JSON.stringify({ allowed: false, expires: Date.now() + 86_400_000 })));
+  const { exploreHrefForRecord } = await import("../lib/v34/world-explore-bridge");
+  const funnel = () => page.evaluate(() => JSON.parse(sessionStorage.getItem("tavonel.funnel-log") ?? "[]") as Array<Record<string, string>>);
+  await page.goto("/world");
+  await page.getByRole("button", { name: "Explore the layers" }).click();
+  await expect(page.locator("[data-world-root]")).toHaveAttribute("data-ready", "true");
+  await page.getByLabel("Find a record").fill("FY2025 net sales");
+  await page.locator("[data-world-select]").selectOption("sales");
+  const link = page.locator("[data-claim-slot]").getByRole("link", { name: "Open the source passage in the compiled sample" });
+  await expect(link).toHaveCount(1);
+  await expect(link).toHaveAttribute("href", exploreHrefForRecord("sales")!);
+  // Rendering the link counts nothing.
+  expect((await funnel()).filter((record) => record.event === "world_to_explore")).toEqual([]);
+  // A keyboard-focused link stays: the panel holds its 6 s cycle while focus is inside it.
+  await link.focus();
+  await expect(link).toBeFocused();
+  await link.click();
+  await page.waitForURL(/\/explore\?/);
+  await expect(page.locator(STAGE)).toHaveAttribute("data-world-act", "evidence");
+  await expect(page.locator("[data-evidence-unavailable]")).toHaveCount(0);
+  expect((await funnel()).filter((record) => record.event === "world_to_explore")).toEqual([{ event: "world_to_explore", from: "claim" }]);
+});

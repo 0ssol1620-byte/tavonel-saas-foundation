@@ -37,6 +37,10 @@ describe("funnel event property allowlist", () => {
     // accident, and an object serialized into an event property is how source text escapes.
     expect(allowedDetail({ scene: 3 } as never)).toBeUndefined();
   });
+
+  it("keeps the origin of world_to_explore and drops the record id a caller might add to it", () => {
+    expect(allowedDetail({ from: "claim", recordId: "sales" } as never)).toEqual({ from: "claim" });
+  });
 });
 
 /*
@@ -141,16 +145,23 @@ describe("every declared funnel event has a control that fires it", () => {
   */
   /*
     PR-5.5. `explore_to_pricing` is a browser click and carries one enumerated key, `cta`, which is
-    already on the allowlist; it adds no key. The `/world` -> `/explore` name is deliberately not here:
-    it comes back in the commit that wires its claim link, because a name with no caller is a column
-    that is always zero (the rule at the top of `funnel-events.ts`).
+    already on the allowlist; it adds no key. The `/world` -> `/explore` name, `world_to_explore`, is
+    declared with its call site (the claim panel's link in `world-island.tsx`) and is checked below.
   */
   it("declares explore_to_pricing as a browser event whose only detail is the existing cta key", () => {
     expect(clientEvents).toContain("explore_to_pricing");
     expect(serverEvents).not.toContain("explore_to_pricing");
     expect(allowedDetail({ cta: "end" })).toEqual({ cta: "end" });
     expect(allowedDetail({ cta: "header", href: "/pricing?checkout=team" } as never)).toEqual({ cta: "header" });
-    expect(declaredEvents).not.toContain("world_to_explore");
+  });
+
+  it("declares world_to_explore as a browser event, fired only from the claim link's click, with the existing from key", () => {
+    expect(clientEvents).toContain("world_to_explore");
+    expect(serverEvents).not.toContain("world_to_explore");
+    expect(FUNNEL_DETAIL_KEYS as readonly string[]).toContain("from");
+    const island = readFileSync(resolve(import.meta.dirname, "../components/v34/world/world-island.tsx"), "utf8");
+    expect(island.match(/trackFunnel\("world_to_explore", \{ from: "claim" \}\)/g)).toHaveLength(1);
+    expect(island).toContain('onClick={() => trackFunnel("world_to_explore"');
   });
 
   it("reads the module body but not the union that declares the names", () => {
