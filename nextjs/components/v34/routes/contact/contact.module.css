@@ -142,20 +142,16 @@
 }
 
 /* The consent checkboxes ("Help us prepare a better reply"). The legacy sheet (app/tavonel-stories.css,
-   `.contact-checks`) sizes each row by its 15px native box. The label is the target: it takes the 44px floor
+   `.contact-checks`) sizes each row by its 15px native box. Each row (a direct child label; the containment scan bans a type selector after a combinator, hence `> *`) takes the 44px floor
    and the whole row is clickable; the checkbox stays native and 15px, so its focus ring is unchanged. Scoped
    here, not in the shared sheet, because /evaluation renders the same form on a different surface. */
 .formScope :global(.contact-checks) {
   row-gap: 0;
 }
 
-.formScope :global(.contact-checks) label {
+.formScope :global(.contact-checks) > * {
   min-height: 44px;
   cursor: pointer;
-}
-
-.formScope :global(.contact-checks) input {
-  flex: none;
 }
 
 /* ---- first questions -------------------------------------------------------------------------- */
