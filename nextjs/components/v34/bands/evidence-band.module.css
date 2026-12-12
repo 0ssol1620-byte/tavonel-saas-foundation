@@ -182,6 +182,7 @@
   font-size: var(--v34-small);
   font-variant-numeric: tabular-nums;
   line-height: 1.55;
+  max-width: 56ch;
   overflow-wrap: anywhere;
 }
 

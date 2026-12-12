@@ -54,6 +54,7 @@
 
 .cell {
   color: var(--v34-fg);
+  font-variant-numeric: tabular-nums;
 }
 
 @media (max-width: 650px) {

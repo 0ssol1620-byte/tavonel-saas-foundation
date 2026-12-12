@@ -32,6 +32,8 @@
   display: grid;
   gap: 4px;
   padding: 12px 0 0;
+  /* Measure: 56ch in this face is about 36em, so a line holds at most about 72 characters. */
+  max-width: 56ch;
   color: var(--v34-fg-muted);
   font-size: var(--v34-small);
   line-height: 1.5;
