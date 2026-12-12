@@ -2,9 +2,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  WALKTHROUGH_ANSWER_LABEL, WALKTHROUGH_LABEL, WALKTHROUGH_STEPS,
+  WALKTHROUGH_ANSWER_LABEL, WALKTHROUGH_LABEL, WALKTHROUGH_QUOTE, WALKTHROUGH_STEPS,
 } from "./walkthrough";
-import { WALKTHROUGH_QUOTE } from "./walkthrough-quote";
 import { identifierRuns } from "@/components/v34/walkthrough/identifiers";
 
 const OFFICIAL_HOSTS = new Set(["nist.gov", "csrc.nist.gov"]);
