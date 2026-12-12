@@ -17,11 +17,35 @@
 
   A key ending `/*` covers that path and everything below it. An exact key beats a prefix key.
 
+  Fields beyond surface and dark share follow the design review's section 5.5 interface
+  (`RouteDesign { archetype, surface, signature, maxDarkBands, darkRatioTarget, serifPolicy }`), each
+  null where the review and the master plan are silent:
+  - `archetype`: the plan's A01..A06 lists (section 3). Routes the lists do not name stay null.
+  - `signature`: the one named scene of a core-ten route (section 3 table). Only those routes have one.
+  - `maxDarkBands`: section 2.4, "general page: at most 2 full-bleed dark bands"; null for the pages the
+    rule exempts or does not reach (/world, /explore, working benches), 0 where the dark share is 0%.
+  - `serifPolicy`: section 6.6 limits (home one headline stretch; Research and Journal editorial;
+    Pricing, MCP docs, Status and the legal pages none). Anything the limits do not name is null.
+  - `darkRatioTarget` of the review is `darkShareMin`/`darkShareMax` here, in percent.
+  - the review's `surface: "hybrid"` is `"mixed"` here (the draft's name, kept).
+  The page-level dark band COUNT is measured by `route-design.test.ts` in report mode; only a ratchet on
+  today's count is enforced there, because the design may still move to another dark/paper balance.
+
   Server-only by where it is imported (nothing yet; a server component when wired), the same rule as
   `route-templates.ts`: it must not reach a client bundle (`route-design.test.ts` walks the import graph).
 */
 
 export type RouteSurface = "paper" | "instrument" | "mixed";
+
+export type RouteArchetype =
+  | "product-narrative" | "instrument-workspace" | "institutional-editorial"
+  | "decision-ledger" | "developer-reference" | "ecosystem-index";
+
+export type RouteSignature =
+  | "living-atlas" | "world-observatory" | "evidence-workbench" | "plan-ledger" | "revision-trace"
+  | "research-folio" | "trust-ledger" | "execution-trace" | "revision-timeline" | "evidence-lens";
+
+export type SerifPolicy = "none" | "editorial";
 
 export interface RouteDesign {
   /** Exact path, or `/base/*` for the base path and everything below it. No trailing slash except `/`. */
@@ -32,29 +56,39 @@ export interface RouteDesign {
   readonly darkShareMin: number | null;
   /** Upper end of that range, percent. Null where the plan is silent. */
   readonly darkShareMax: number | null;
+  /** Plan A01..A06 membership; null where the plan's archetype lists do not name the route. */
+  readonly archetype: RouteArchetype | null;
+  /** The route's single named signature scene (core ten only); null for every other route. */
+  readonly signature: RouteSignature | null;
+  /** Most full-bleed dark bands; null where the 2.4 rule exempts the page or is silent. */
+  readonly maxDarkBands: number | null;
+  /** Where serif type may appear on the route; null where the 6.6 limits are silent. */
+  readonly serifPolicy: SerifPolicy | null;
 }
 
-function row(paths: readonly string[], surface: RouteSurface, darkShareMin: number, darkShareMax: number): RouteDesign[] {
+type Base = Pick<RouteDesign, "path" | "surface" | "darkShareMin" | "darkShareMax">;
+
+function row(paths: readonly string[], surface: RouteSurface, darkShareMin: number, darkShareMax: number): Base[] {
   return paths.map((path) => ({ path, surface, darkShareMin, darkShareMax }));
 }
 
 /* Routes the plan names in an archetype (section 3, A01/A02/A03/A04/A06) with no mode or ratio. */
-function silent(paths: readonly string[]): RouteDesign[] {
+function silent(paths: readonly string[]): Base[] {
   return paths.map((path) => ({ path, surface: null, darkShareMin: null, darkShareMax: null }));
 }
 
-export const ROUTE_DESIGN: readonly RouteDesign[] = [
+const BASE: readonly Base[] = [
   ...row(["/"], "paper", 25, 35), // plan line 117: 브랜드·발견
   ...row(["/world"], "mixed", 40, 55), // line 118: 제품 세계관, Hybrid
   ...row(["/explore", "/demo"], "instrument", 70, 90), // line 119: 제품 체험, Instrument 중심
   ...row(["/platform", "/compiler", "/methods", "/capabilities"], "paper", 15, 25), // line 120: 제품 설명
   ...row(["/evidence", "/changes"], "mixed", 30, 45), // line 121: 근거·변경, Hybrid
-  ...row(["/engineering", "/research/*"], "paper", 10, 25), // line 122: 기술·연구 (/research and /research/*)
+  ...row(["/engineering", "/research", "/research/*"], "paper", 10, 25), // line 122: 기술·연구 (/research and /research/*)
   ...row(["/connect", "/developers", "/api", "/cookbooks", "/skills"], "paper", 20, 35), // line 123: 연결·개발자
   ...row(["/security", "/trust", "/benchmarks", "/evaluation", "/reproducibility"], "paper", 10, 20), // line 124: 신뢰·검증
   ...row(["/status", "/changelog"], "paper", 0, 15), // line 125: 운영
   ...row(["/pricing", "/billing"], "paper", 0, 10), // line 126: 구매
-  ...row(["/docs/*", "/guide", "/sources"], "paper", 5, 20), // line 127: 문서
+  ...row(["/docs/*", "/docs/mcp", "/guide", "/sources"], "paper", 5, 20), // line 127: 문서 (/docs/mcp: its own signature, same band)
   ...row(["/journal/*", "/company", "/community", "/contact"], "paper", 0, 10), // line 128: 에디토리얼
   ...row(["/privacy", "/terms", "/refunds", "/subprocessors"], "paper", 0, 0), // line 129: 법률
   // Silent: listed by archetype in plan lines 150 (A01 narrative, A02 instrument workspace, A03 editorial,
@@ -67,6 +101,67 @@ export const ROUTE_DESIGN: readonly RouteDesign[] = [
     "/catalog", "/marketplace", "/federation", // A06
   ]),
 ];
+
+/* Plan section 3 (A01..A06 lists). `/` `/demo` `/evidence` `/changes` `/contact` are in none of them. */
+const ARCHETYPES: Readonly<Record<RouteArchetype, readonly string[]>> = {
+  "product-narrative": ["/platform", "/compiler", "/methods", "/capabilities", "/solutions/*", "/markets", "/personal", "/outcomes", "/enterprise"],
+  "instrument-workspace": ["/world", "/explore", "/studio"],
+  "institutional-editorial": [
+    "/engineering", "/research", "/research/*", "/security", "/trust", "/evaluation", "/benchmarks", "/reproducibility",
+    "/company", "/journal/*", "/governance", "/steward", "/privacy", "/terms", "/refunds", "/subprocessors",
+  ],
+  "decision-ledger": ["/pricing", "/billing", "/compare", "/status", "/changelog", "/teams"],
+  "developer-reference": ["/docs/*", "/docs/mcp", "/api", "/developers", "/connect", "/guide", "/cookbooks", "/skills"],
+  "ecosystem-index": ["/catalog", "/marketplace", "/federation", "/sources", "/community"],
+};
+
+/* Plan section 3 table, the ten core routes. */
+const SIGNATURES: Readonly<Record<string, RouteSignature>> = {
+  "/": "living-atlas", "/world": "world-observatory", "/explore": "evidence-workbench", "/pricing": "plan-ledger",
+  "/engineering": "revision-trace", "/research": "research-folio", "/security": "trust-ledger",
+  "/docs/mcp": "execution-trace", "/changelog": "revision-timeline", "/evidence": "evidence-lens",
+};
+
+/* Section 2.4: "/world, /explore and the real workbenches are exempt from the length rules". /demo shares /explore's
+   plan row but is not named by the exemption, so it is left null (unspecified) rather than guessed either way. */
+const DARK_BAND_EXEMPT = ["/world", "/explore", "/demo", "/studio"];
+const GENERAL_MAX_DARK_BANDS = 2;
+
+/* Plan section 6.6 serif limits, by named route only. */
+const SERIF: Readonly<Record<SerifPolicy, readonly string[]>> = {
+  editorial: ["/", "/research", "/research/*", "/journal/*"],
+  none: ["/pricing", "/docs/mcp", "/status", "/privacy", "/terms", "/refunds", "/subprocessors"],
+};
+
+const lookup = <T extends string>(table: Readonly<Record<T, readonly string[]>>, path: string): T | null =>
+  (Object.keys(table) as T[]).find((key) => table[key].includes(path)) ?? null;
+
+export const ROUTE_DESIGN: readonly RouteDesign[] = BASE.map((base) => ({
+  ...base,
+  archetype: lookup(ARCHETYPES, base.path),
+  signature: SIGNATURES[base.path] ?? null,
+  // A 0% dark share leaves no room for a band, so 0 is the same statement, not a new number.
+  maxDarkBands: DARK_BAND_EXEMPT.includes(base.path) ? null : base.darkShareMax === 0 ? 0 : GENERAL_MAX_DARK_BANDS,
+  serifPolicy: lookup(SERIF, base.path),
+}));
+
+/* The side tables above, for the test that proves every key names a row (a typo would otherwise be silent). */
+export const ROUTE_DESIGN_SIDE_TABLE_KEYS: readonly string[] = [
+  ...Object.values(ARCHETYPES).flat(), ...Object.keys(SIGNATURES), ...DARK_BAND_EXEMPT, ...Object.values(SERIF).flat(),
+];
+
+/*
+  V34 registry routes the plan names in no table and no archetype list. All are held routes. A registry
+  route is either resolved by `routeDesign` or listed here with the reason; `route-design.test.ts` proves
+  both halves, so a new route cannot ship in neither.
+*/
+export const V34_ROUTES_WITHOUT_DESIGN: Readonly<Record<string, string>> = {
+  "/autopilot": "held; the plan lists no row or archetype for it",
+  "/creators": "held; the plan lists no row or archetype for it",
+  "/film": "held; the plan lists no row or archetype for it",
+  "/trading": "held; the plan lists no row or archetype for it",
+  "/realestate": "held; the plan lists no row or archetype for it",
+};
 
 const EXACT = new Map(ROUTE_DESIGN.filter((r) => !r.path.endsWith("/*")).map((r) => [r.path, r]));
 const PREFIX = ROUTE_DESIGN.filter((r) => r.path.endsWith("/*")).map((r) => ({ base: r.path.slice(0, -2), design: r }));
