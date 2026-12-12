@@ -28,10 +28,7 @@ export const HERO = {
   eyebrow: "Evidence",
   lead: "Every answer has a trail. Make a claim inspectable. See where it came from, which revision of the source it was read from, and what it actually supports.",
   primary: { href: SAMPLE_EVIDENCE, label: "Open a result at its source" },
-  art: {
-    label: "A source page with one highlighted region, joined by a line to the claim that cites it",
-    caption: "A claim keeps the page, the region and the file hash it was read from.",
-  },
+  caption: "A cited answer keeps the page and the region it was read from, here in repository-owned synthetic PDFs about a fictional appliance.",
 } as const;
 
 /*

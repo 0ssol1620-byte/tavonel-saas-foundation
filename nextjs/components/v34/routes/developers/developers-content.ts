@@ -26,7 +26,7 @@ export const CHANNEL_FILE = "/developer/channel.json";
 export const README_FILE = "/developer/README.md";
 
 export const HERO = {
-  figure: "A request carries a key, and each result carries the source version and the location it was compiled from.",
+  figure: "A cited answer from the public sample, compiled from repository-owned synthetic PDFs about a fictional appliance.",
   primary: { href: QUICKSTART_HREF, label: "Run the quickstart" },
   secondary: { href: API_HREF, label: "API reference" },
 } as const;

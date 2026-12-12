@@ -46,7 +46,7 @@ const text = stripped(code).map((f) => f.text).join("\n");
 describe("route files", () => {
   it("has the body, its words, its drawing and its sheet", () => {
     expect(sources.map((f) => f.file.split("/").pop()).sort()).toEqual([
-      "solutions-art.tsx", "solutions-content.ts", "solutions.module.css", "solutions.tsx",
+      "solutions-content.ts", "solutions.module.css", "solutions.tsx",
     ]);
   });
 

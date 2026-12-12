@@ -25,10 +25,7 @@ export const HERO = {
   eyebrow: "Changes",
   lead: "See what changed before you activate it. A\u00a0version update changes what your AI knows. Compare two versions of a World, see which records, relationships and evidence differ, and choose what becomes current.",
   primary: { href: SAMPLE_CHANGE, label: "Compare the public World versions" },
-  art: {
-    label: "Two versions of a World side by side, with one record unchanged, one changed, one removed and one added",
-    caption: "A comparison lists what is the same, what changed, what left and what arrived.",
-  },
+  caption: "The interval moved in a change notice. The answer returns the region of the revision that carries it, from repository-owned synthetic PDFs about a fictional appliance.",
 } as const;
 
 /** The corpus record that stands for the revision, and the relation that links it to what it touched. */
