@@ -13,7 +13,8 @@ import { Walkthrough } from "@/components/v34/walkthrough/walkthrough";
 import { WorldInstrument } from "@/components/v34/world/world-instrument";
 import { PIPELINE_CTA, PIPELINE_SECTION, PIPELINE_STEPS } from "@/lib/v34/pipeline";
 import { PUBLIC_CORPUS_STATS, readPublicCorpus } from "@/lib/v34/public-corpus";
-import { WALKTHROUGH_QUOTE, WALKTHROUGH_STEPS } from "@/lib/v34/walkthrough";
+import { WALKTHROUGH_STEPS } from "@/lib/v34/walkthrough";
+import { WALKTHROUGH_QUOTE } from "@/lib/v34/walkthrough-quote";
 import {
   CASES, CONNECT, FINAL, HERO, JOURNAL, TRUST, WALKTHROUGH, WALKTHROUGH_ANCHOR,
 } from "./home-content";

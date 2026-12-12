@@ -632,6 +632,12 @@
   text-underline-offset: 3px;
 }
 
+.receiptLink:hover {
+  /* The row changes colour on hover the way .quoteLink does: a link that paints nothing on hover
+     is a link a pointer cannot tell it is over (v34 matrix state pass). */
+  color: var(--v34-fg);
+}
+
 .receiptLink:focus-visible {
   outline: 3px solid var(--v34-fg-focus);
   outline-offset: 4px;
@@ -657,6 +663,16 @@
 }
 
 @media (max-width: 760px) {
+  /*
+    A phone asks the 44px floor of every control (e2e/mobile-landing.spec.ts): on that width the
+    citation and the source record are controls, not words inside a sentence, and the 24px desktop
+    floor above is not enough.
+  */
+  .quoteLink,
+  .receiptLink {
+    min-height: 44px;
+  }
+
   .window {
     width: 100%;
     border-radius: 8px;
