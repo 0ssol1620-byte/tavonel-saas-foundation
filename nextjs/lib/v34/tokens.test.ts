@@ -150,6 +150,78 @@ describe("the declared palette", () => {
   });
 });
 
+describe("the dark palette (stage 0a: added, not yet read by any surface)", () => {
+  /* Decision: lime/forest identity kept, ground #08090a, Paper only for the raw-evidence viewer. */
+  const DARK: Record<string, string> = {
+    "--v34-d-ground": "#08090a", "--v34-d-panel": "#0e0f11", "--v34-d-ink": "#f7f8f8", "--v34-d-ink-2": "#d0d6e0", "--v34-d-ink-3": "#9aa1ab",
+    "--v34-d-signal": "#c9f2a5", "--v34-d-error": "#fb7185", "--v34-d-ok": "#86efac", "--v34-d-link": "#93c5fd", "--v34-d-control-border": "#6b7280",
+  };
+  const HAIRLINES: Record<string, string> = {
+    "--v34-d-hair-05": "rgb(255 255 255 / 0.05)", "--v34-d-hair-08": "rgb(255 255 255 / 0.08)", "--v34-d-hair-16": "rgb(255 255 255 / 0.16)",
+  };
+  const grounds = ["--v34-d-ground", "--v34-d-panel"];
+
+  it.each(Object.entries({ ...DARK, ...HAIRLINES }))("%s is %s", (name, value) => {
+    expect(site.get(name)).toBe(value);
+  });
+
+  it("holds the three ink levels at 4.5:1 on both dark grounds", () => {
+    for (const ink of ["--v34-d-ink", "--v34-d-ink-2", "--v34-d-ink-3"]) {
+      for (const ground of grounds) expect(contrast(hex1(`var(${ink})`), hex1(`var(${ground})`)), `${ink} on ${ground}`).toBeGreaterThanOrEqual(TEXT);
+    }
+  });
+
+  it("holds the dark state colours at 4.5:1 and the control border at 3:1 on both grounds", () => {
+    for (const ground of grounds) {
+      for (const state of ["--v34-d-error", "--v34-d-ok", "--v34-d-link"]) {
+        expect(contrast(hex1(`var(${state})`), hex1(`var(${ground})`)), `${state} on ${ground}`).toBeGreaterThanOrEqual(TEXT);
+      }
+      expect(contrast(hex1("var(--v34-d-control-border)"), hex1(`var(${ground})`)), `control border on ${ground}`).toBeGreaterThanOrEqual(LARGE_OR_CONTROL);
+    }
+  });
+
+  it("keeps the lime a dot: it is the existing lime and is not a ground or a text token", () => {
+    expect(site.get("--v34-d-signal")).toBe(tokenValue("--v34-lime"));
+  });
+
+  it("keeps hairlines as translucent decoration: below 3:1 on the panel, so they can never be a control border", () => {
+    for (const name of Object.keys(HAIRLINES)) {
+      const alpha = Number(/\/\s*([\d.]+)\)/.exec(tokenValue(name))?.[1]);
+      expect(alpha, name).toBeLessThanOrEqual(0.16);
+      // white at this alpha over the panel, composited per sRGB channel the way the browser does
+      const panel = hex1("var(--v34-d-panel)");
+      const blended = "#" + [1, 3, 5].map((i) => Math.round(255 * alpha + parseInt(panel.slice(i, i + 2), 16) * (1 - alpha)).toString(16).padStart(2, "0")).join("");
+      expect(contrast(blended, panel), name).toBeLessThan(LARGE_OR_CONTROL);
+    }
+  });
+
+  it("adds no new surface class and changes no default surface: the site is still the paper ground", () => {
+    expect(site.get("background")).toBe("var(--v34-paper)");
+    expect(site.get("color-scheme")).toBe("light");
+  });
+});
+
+describe("the world instrument's role tokens (values the sheet already painted)", () => {
+  const WORLD: Record<string, string> = {
+    "--v34-world-ink": "#f2f7f0", "--v34-world-link": "#8ae0bc", "--v34-world-line": "#2b4a40", "--v34-world-line-quiet": "#1f3a31",
+    "--v34-world-control": "#12251f", "--v34-world-control-hover": "#1a352c", "--v34-world-control-line": "#5d8070", "--v34-world-control-line-hover": "#8fb3a0",
+  };
+
+  it.each(Object.entries(WORLD))("%s is %s", (name, value) => {
+    expect(site.get(name)).toBe(value);
+  });
+
+  it("does not merge the world ink with the home hero's, which is one digit away", () => {
+    expect(site.get("--v34-world-ink")).not.toBe(tokenValue("--v34-hero-ink"));
+  });
+
+  it("clears 4.5:1 for its text on the ground and the control fills it sits on", () => {
+    for (const ground of ["--v34-world", "--v34-world-control", "--v34-world-control-hover"]) {
+      expect(contrast(hex1("var(--v34-world-ink)"), hex1(`var(${ground})`)), `ink on ${ground}`).toBeGreaterThanOrEqual(TEXT);
+    }
+  });
+});
+
 /** Each surface and the two declarations it must make for itself: its background and its text colour. */
 const SURFACES: Record<string, { background: string[]; color: string }> = {
   paper: { background: ["#f7f8f4"], color: "#18241e" },
