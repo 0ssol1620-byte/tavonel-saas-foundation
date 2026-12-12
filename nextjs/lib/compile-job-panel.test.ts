@@ -37,7 +37,7 @@ describe("compile job review handoff", () => {
 });
 
 describe("a size refusal", () => {
-  const sizeLimit = { bytes: 134_576_916, bound: 33_554_432,
+  const sizeLimit = { object: "candidate-world.json", bytes: 134_576_916, bound: 33_554_432,
     largestPackageFiles: [{ path: "rag/chunks.jsonl", sizeBytes: 90_000_000 }], counts: { contradictions: 719_400 } };
 
   it("says it is a size limit a retry will not change, and shows what was measured", () => {
@@ -62,7 +62,7 @@ describe("a size refusal", () => {
 
   it("says the bound was exceeded, not '?', when the read stopped at the bound", () => {
     // D0 2026-11-09: a Core response streamed past 80 MiB is cut there, so bytes is null; only "more than" is known.
-    const cut = { bytes: null, bound: 83_886_080, largestPackageFiles: [], counts: {} };
+    const cut = { object: "core-response", bytes: null, bound: 83_886_080, largestPackageFiles: [], counts: {} };
     const failed = { ...job, state: "failed" as const, errorCode: "CORE_OUTPUT_TOO_LARGE", collectionId: null, sizeLimit: cut };
     const en = render(failed);
     expect(en).toContain("exceeded the 83,886,080 byte limit");
