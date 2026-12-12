@@ -11,8 +11,10 @@ import { signedProductDemo } from "@/lib/signed-product-demo";
 import { SAMPLE_FRAME_LABEL } from "@/components/sample-world-frame";
 import { ENTERPRISE_REGISTRY_LINKS, RETAINED, SCOPED } from "@/components/v34/routes/enterprise/enterprise-content";
 import { EnterpriseBody } from "@/components/v34/routes/enterprise/enterprise";
+import { SampleFrame } from "@/components/v34/routes/enterprise/sample-frame";
 import { inSentenceViolations } from "./in-sentence-guard";
 import { routeMetadata } from "./route-metadata";
+import { renderViolations, scanRender } from "./route-provenance";
 import { V34_ROUTE_KEYS, v34Route } from "./routes";
 
 /*
@@ -200,6 +202,26 @@ describe("the public sample", () => {
     const bbox = citation.bbox1000!;
     expect(frame).toContain(`left:${bbox[0] / 10}%`);
     expect(frame).toContain(`top:${bbox[1] / 10}%`);
+  });
+
+  it("marks its bordered frame synthetic, with the label inside it, so the render crawl can read the rule", () => {
+    const synthetic = scanRender(html);
+    expect(html).toContain('data-synthetic="true"');
+    expect(synthetic.syntheticFrames).toBeGreaterThanOrEqual(1);
+    expect(renderViolations(synthetic)).toEqual([]);
+  });
+
+  it("renders a route's own caption in place of the /enterprise sentence, and reads the change lens from the demo", () => {
+    const own = renderToStaticMarkup(createElement(SampleFrame, { demo: signedProductDemo, caption: "A route caption." }));
+    expect(plain(own)).toContain("A route caption.");
+    expect(own).toContain(">Sample<");
+    expect(own).not.toContain("qualified review");
+    const change = renderToStaticMarkup(createElement(SampleFrame, { demo: signedProductDemo, lens: "change" }));
+    const notice = signedProductDemo.fixture.sources.find((s) => s.documentId === signedProductDemo.change.sourceDocumentId)!;
+    expect(plain(change)).toContain(notice.label);
+    expect(plain(change)).toContain(`${signedProductDemo.change.from} to ${signedProductDemo.change.to}`);
+    expect(change).not.toContain("Activated by");
+    expect(plain(frame)).toContain("Activated by");
   });
 });
 
