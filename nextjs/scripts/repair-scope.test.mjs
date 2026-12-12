@@ -4009,7 +4009,7 @@ test('affected Explore admission: readAffectedExecution rereads the five-unit an
 test('affected brand-mark admission: the 1024 directory logo raster selects brand-mark with its three unit suites', () => {
   const path='nextjs/public/brand/page-seal-v22-1024.png';
   assert.deepEqual(AFFECTED_GROUPS.filter(o=>o.match.test(path)).map(o=>o.group),['brand-mark'],path);
-  const map=affectedMap([affectedRecord('A',[path],'100000','100644')]);
+  const map=affectedMap([affectedRecord('A',[path],'000000','100644')]);
   assert.deepEqual([map.failures,map.unmappedPaths,map.groups,map.unitFiles,map.browserFiles],
     [[],[],['brand-mark'],['lib/brand-marks.test.ts','lib/og-card-frame.test.ts','lib/v34/retained-shell.test.ts'],[]],path);
   assert.deepEqual([map.nativeEvidence.disposition,map.nativeEvidence.invalidatingPaths,map.nativeEvidence.freshRunClaimed],
