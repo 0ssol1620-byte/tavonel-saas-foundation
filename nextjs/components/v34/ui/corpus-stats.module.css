@@ -26,3 +26,15 @@
   color: var(--v34-fg-muted);
   font-size: var(--v34-small);
 }
+
+/* The evidence block's figures: one size, one axis, a label at 13px beside them (Stripe's table rule). */
+.evidence .value {
+  font-size: 2.125rem;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.evidence .label {
+  font-size: 0.8125rem;
+}

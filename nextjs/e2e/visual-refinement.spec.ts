@@ -58,17 +58,27 @@ for (const path of ["/"]) {
     await page.goto(path);
     const hero = page.locator('main section[aria-labelledby="v34-title"]');
     const wrap = await hero.locator(":scope > div").first().boundingBox();
-    // The next section's column: the first child of the section after the hero.
-    const next = await page.locator('main section[aria-labelledby="v34-title"] + section > div').first().boundingBox();
+    // The next section's column: the first child of the section after the hero. PR #363 puts the
+    // evidence bridge there -- the compile window crossing the band edge -- whose column is centred by
+    // design rather than held to the wordmark's edge, so the edge test measures the band after it and
+    // the window keeps a contract of its own below.
+    const next = await page.locator('main section[aria-labelledby="v34-title"] ~ section:not([aria-label="Compile window"]) > div').first().boundingBox();
     const mark = await page.locator(`${HEADER} a[aria-label="TAVONEL home"]`).first().boundingBox();
     const art = await hero.locator(":scope > div > div").nth(1).boundingBox();
-    expect(wrap && next && mark && art).toBeTruthy();
+    const bridgeWindow = await page.locator("[data-hero-window]").boundingBox();
+    expect(wrap && next && mark && art && bridgeWindow).toBeTruthy();
     expect(Math.abs(wrap!.x - mark!.x)).toBeLessThanOrEqual(1);
     expect(Math.abs(next!.x - mark!.x)).toBeLessThanOrEqual(1);
     expect(art!.x).toBeGreaterThanOrEqual(wrap!.x - 1);
     expect(art!.x + art!.width).toBeLessThanOrEqual(wrap!.x + wrap!.width + 1);
     expect(art!.x).toBeGreaterThanOrEqual(0);
     expect(art!.x + art!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+    // The compile window crosses the edge but stays inside the viewport, centred in it: 90% wide on a
+    // desktop (100% on a phone, where the page's own gutter is the edge).
+    const viewport = page.viewportSize()!.width;
+    expect(bridgeWindow!.x).toBeGreaterThanOrEqual(0);
+    expect(bridgeWindow!.x + bridgeWindow!.width).toBeLessThanOrEqual(viewport);
+    expect(Math.abs(bridgeWindow!.x + bridgeWindow!.width / 2 - viewport / 2), "the window is centred").toBeLessThanOrEqual(1);
   });
 
   test(`${path} keeps the opened walkthrough inside the shared edge`, async ({ page }, testInfo) => {
