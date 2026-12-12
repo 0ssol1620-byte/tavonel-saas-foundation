@@ -21,7 +21,7 @@ blocked.
   is added, and nothing relies on `www` (which 308s to the apex).
 - **Server draft** — `server.json` at the repository root, `$schema`
   `https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json`,
-  name `com.tavonel/tavonel`, title `Tavonel`, version `0.1.1` (the registry entry that adds `remotes`; the npm package it lists is still 0.1.0). The
+  name `com.tavonel/tavonel`, title `Tavonel`, version `0.1.2` (the registry entry that adds the page-seal v2_2 `icons` -- `https://tavonel.com/brand/page-seal-v22-1024.png`, `-128.png` and `.svg`; the npm package it lists is still 0.1.0). The
   description is 78 characters, under the 100-character limit.
 
 ## The private key — where it lives, and only that

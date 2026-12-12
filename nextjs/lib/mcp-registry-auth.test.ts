@@ -17,7 +17,8 @@ import { describe, expect, it } from "vitest";
   the package exists in this repo under packages/tavonel-mcp and is
   published to npm as tavonel-mcp@0.1.0 (the registry holds
   com.tavonel/tavonel 0.1.0 without remotes and 0.1.1, the entry that adds
-  them, which is this file's version). It also lists one `remotes` entry, the public
+  them; this file is 0.1.2, the entry that adds the page-seal v2_2 `icons`).
+  It also lists one `remotes` entry, the public
   read-only endpoint at /api/mcp, in the only shape the 2025-12-11 schema
   defines (type and url). The remotes test pins that entry and that the
   route behind it exists, so a URL that 404s is never published by
@@ -69,8 +70,8 @@ describe("the server.json registry entry", () => {
     );
     expect(doc.name).toBe("com.tavonel/tavonel");
     expect(doc.title).toBe("Tavonel");
-    // The registry entry's version, not the npm package's: 0.1.1 is the entry that added `remotes`.
-    expect(doc.version).toBe("0.1.1");
+    // The registry entry's version, not the npm package's: 0.1.2 is the entry that added `icons`.
+    expect(doc.version).toBe("0.1.2");
   });
 
   it("describes the server in at most 100 characters", () => {
@@ -92,6 +93,22 @@ describe("the server.json registry entry", () => {
       source: "github",
       subfolder: "packages/tavonel-mcp",
     });
+  });
+
+  it("lists the page-seal v2_2 icons this repository serves", () => {
+    // The schema's Icon is src (https) plus optional mimeType/sizes. Pin the
+    // exact set, and that each URL's path is a file under public/brand/, so
+    // the listing cannot point at a 404.
+    const icons = server().icons as Array<Record<string, unknown>>;
+    expect(icons).toEqual([
+      { src: "https://tavonel.com/brand/page-seal-v22-1024.png", mimeType: "image/png", sizes: ["1024x1024"] },
+      { src: "https://tavonel.com/brand/page-seal-v22-128.png", mimeType: "image/png", sizes: ["128x128"] },
+      { src: "https://tavonel.com/brand/page-seal-v22.svg", mimeType: "image/svg+xml", sizes: ["any"] },
+    ]);
+    for (const icon of icons) {
+      const path = new URL(icon.src as string).pathname;
+      expect(readFileSync(resolve(import.meta.dirname, `../public${path}`)).length).toBeGreaterThan(0);
+    }
   });
 
   it("lists the public read-only endpoint as its one streamable-http remote, and not the workflow connector", () => {

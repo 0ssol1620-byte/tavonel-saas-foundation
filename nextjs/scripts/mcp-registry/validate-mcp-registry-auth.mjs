@@ -8,7 +8,7 @@
     the base64 payload decodes to exactly 32 bytes (a raw Ed25519 key).
   - server.json (repo root) parses and carries the 2025-12-11 schema
     fields this draft promises: $schema, name com.tavonel/tavonel,
-    title Tavonel, version 0.1.1 (the registry entry; its npm package stays 0.1.0), a non-empty description of at most
+    title Tavonel, version 0.1.2 (the registry entry that adds `icons`; its npm package stays 0.1.0), a non-empty description of at most
     100 characters, websiteUrl, and the repository URL.
 
   It also checks the shape of `remotes` and `packages` against what the
@@ -62,7 +62,7 @@ check(
 );
 check(server.name === "com.tavonel/tavonel", 'server.json name is "com.tavonel/tavonel"');
 check(server.title === "Tavonel", 'server.json title is "Tavonel"');
-check(server.version === "0.1.1", 'server.json version is "0.1.1"');
+check(server.version === "0.1.2", 'server.json version is "0.1.2"');
 check(
   typeof server.description === "string" &&
     server.description.trim().length > 0 &&
@@ -80,6 +80,19 @@ check(
   server.repository?.source === "github" &&
     server.repository?.url === "https://github.com/0ssol1620-byte/tavonel-saas-foundation",
   "server.json repository is the tavonel-saas-foundation git URL (source=github)",
+);
+
+// The schema's Icon is src (an https URI) plus optional mimeType and sizes.
+// Pin the exact page-seal v2_2 set this entry publishes; the files live in
+// nextjs/public/brand/ and are served from tavonel.com (verified live 200).
+const expectedIcons = [
+  { src: "https://tavonel.com/brand/page-seal-v22-1024.png", mimeType: "image/png", sizes: ["1024x1024"] },
+  { src: "https://tavonel.com/brand/page-seal-v22-128.png", mimeType: "image/png", sizes: ["128x128"] },
+  { src: "https://tavonel.com/brand/page-seal-v22.svg", mimeType: "image/svg+xml", sizes: ["any"] },
+];
+check(
+  JSON.stringify(server.icons) === JSON.stringify(expectedIcons),
+  "server.json icons are the page-seal v2_2 1024/128 PNG and SVG on tavonel.com",
 );
 
 // The schema's StreamableHttpTransport requires exactly type and url (headers optional).

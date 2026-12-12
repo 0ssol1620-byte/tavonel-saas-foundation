@@ -2,9 +2,26 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "com.tavonel/tavonel",
   "title": "Tavonel",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Tavonel compiles scattered documents into a verified, citable knowledge World.",
   "websiteUrl": "https://tavonel.com/developers",
+  "icons": [
+    {
+      "src": "https://tavonel.com/brand/page-seal-v22-1024.png",
+      "mimeType": "image/png",
+      "sizes": ["1024x1024"]
+    },
+    {
+      "src": "https://tavonel.com/brand/page-seal-v22-128.png",
+      "mimeType": "image/png",
+      "sizes": ["128x128"]
+    },
+    {
+      "src": "https://tavonel.com/brand/page-seal-v22.svg",
+      "mimeType": "image/svg+xml",
+      "sizes": ["any"]
+    }
+  ],
   "repository": {
     "url": "https://github.com/0ssol1620-byte/tavonel-saas-foundation",
     "source": "github",
