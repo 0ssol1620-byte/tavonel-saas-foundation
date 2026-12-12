@@ -82,7 +82,8 @@
 
   .changelog-group > p { margin: 0 0 6px; color: var(--text-mid); font: 500 var(--t-1) var(--f-sans); letter-spacing: 0.06em; }
 
-  .changelog-group ul { margin: 0; padding-left: 18px; color: var(--text-lo); font-size: 13px; line-height: 1.75; }
+  /* 68ch is the site's prose measure (--tv-measure, `.public-page .body p`); these bullets are 200-char sentences and ran 123 characters wide at 1440. */
+  .changelog-group ul { max-width: 68ch; margin: 0; padding-left: 18px; color: var(--text-lo); font-size: 13px; line-height: 1.75; }
 
   .cap { background: var(--g1); padding: 13px 15px; display: flex; flex-direction: column; gap: 6px; }
 }

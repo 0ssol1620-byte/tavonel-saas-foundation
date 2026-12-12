@@ -106,6 +106,16 @@ describe("UI sweep 2026-09-22", () => {
   });
 
   /*
+    The /changelog bullets are 200-character sentences in a 13px list that no measure rule reached
+    (`.public-page .body p` caps paragraphs, not `li`): at 1440 they ran 123 characters per line
+    in a 719px column. The list takes the site's 68ch prose measure.
+  */
+  it("holds the changelog bullets to the 68ch prose measure", () => {
+    const rule = tavonel.match(/\.changelog-group ul \{[^}]*\}/)?.[0] ?? "";
+    expect(rule, ".changelog-group ul declares a measure").toMatch(/max-width:\s*68ch/);
+  });
+
+  /*
     UI-005. `.policy-copy h2` set a size and no leading, and the inherited value resolved to
     20.16px on 18px -- 1.12, display leading on a heading that wraps to two and three lines on a
     phone. The type scale's own 24/32 step is 1.33; anything at or above 1.25 is readable here.
