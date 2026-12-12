@@ -127,7 +127,7 @@ const SURFACES: Variant[] = [
   { assetClass: "source-evidence", evidence: { source: "apple-2025-form-10-k.pdf", page: 4, bbox1000: [30, 291, 971, 380], coordinateSpace: "bbox1000" } },
   { assetClass: "recorded-demo", recordingId: "compile-cut" },
   { assetClass: "synthetic-sample" },
-  { assetClass: "brand-asset", asset: "/brand/blueprint-v34.svg" },
+  { assetClass: "brand-asset", asset: "/brand/page-seal-v22.svg" },
   { assetClass: "decorative" },
 ];
 
