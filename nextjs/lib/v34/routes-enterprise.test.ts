@@ -291,6 +291,33 @@ describe("tokens, targets and states", () => {
   });
 });
 
+/*
+  Measure (presentation only): the sweep counts a line as width over half the font size, and 1ch is 0.625em in
+  the V34 face, so 56ch (35em) is the widest box whose lines stay at or under 72 characters. 68ch ran to 83-85
+  and 60ch to 73. The shared captions and descriptions hold 56ch already (evidence-band.test.ts); these are this
+  route's own paragraphs, the sample frame's caption and excerpt, and the provisions ledger it shares with /security.
+*/
+describe("running text holds a 56ch measure", () => {
+  /** Every `max-width` a top-level rule sets on `.${name}` (a selector list counts), comments stripped. */
+  const maxWidths = (css: string, name: string) =>
+    [...css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .filter((m) => m[1]!.split(",").some((selector) => selector.trim() === `.${name}`))
+      .flatMap((m) => [...m[2]!.matchAll(/(?:^|[;\s])max-width:\s*([\d.]+)ch/g)].map((x) => Number(x[1])));
+
+  const read = (path: string) => readFileSync(join(root, "components/v34/routes", path), "utf8");
+  it.each([
+    ["enterprise/enterprise.module.css", ["prose", "proseTight", "taskBody", "itemBody"]],
+    ["enterprise/sample-frame.module.css", ["captionText", "excerpt"]],
+    ["security/provisions.module.css", ["line"]],
+  ] as const)("%s caps %j at 56ch or less", (path, names) => {
+    for (const name of names) {
+      const widths = maxWidths(read(path), name);
+      expect(widths.length, `${path} .${name} declares a measure`).toBeGreaterThan(0);
+      for (const width of widths) expect(width, `${path} .${name}`).toBeLessThanOrEqual(56);
+    }
+  });
+});
+
 describe("typed counts", () => {
   it("types no number word or digits before a counted noun", () => {
     expect(typedCounts("enterprise")).toEqual([]);

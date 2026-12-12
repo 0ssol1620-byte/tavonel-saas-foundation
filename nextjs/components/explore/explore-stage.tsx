@@ -169,7 +169,28 @@ export default function ExploreStage({ access, model, layout, change, answers, t
   */
   const [walkedProofSteps, setWalkedProofSteps] = useState<ExploreProofStepId[]>([]);
 
+  /*
+    E1. Where the reader lands when they change act.
+
+    Opening an act from the workbench happens a screen or two down the page (the button that opens it
+    is below the fold on a phone), and the act that replaces the workbench is shorter, so the viewport
+    was left on the closing section and the footer with the evidence off screen. `enter` -- the one
+    function every reader-made act change goes through -- names the act it is opening, and the effect
+    below brings the stage's top to the top of the page, under the sticky site bar, once that act is
+    drawn.
+    Instant, never animated: the site sets `scroll-behavior: smooth` on the root (app/tavonel.css), so
+    `behavior: "auto"` would glide here, and a scroll is not a motion that encodes anything in this
+    stage; a reduced-motion reader gets the same jump. Focus is not moved.
+
+    Not called for the first render or a deep link (nothing has changed act), for Back/Forward
+    (`restoreFromUrl` clears the pending act: the browser restores its own scroll), or for Ask, which
+    is an overlay on the act the reader is already looking at.
+  */
+  const stageRef = useRef<HTMLElement>(null);
+  const arriving = useRef<ExploreAct | null>(null);
+
   const enter = useCallback((next: ExploreAct) => {
+    arriving.current = next;
     // Every act change goes through here -- the rail, the entry CTA, the deep link and the
     // openers -- so the change act is counted once rather than once per way in.
     if (next === "change_compare") trackFunnel("explore_change_opened");
@@ -245,6 +266,13 @@ export default function ExploreStage({ access, model, layout, change, answers, t
     [enter, selectNode],
   );
 
+  useEffect(() => {
+    // Whatever act this render drew, the pending request is spent: a click on the act already open must not scroll a later change.
+    const requested = arriving.current;
+    arriving.current = null;
+    if (requested === act) stageRef.current?.scrollIntoView({ block: "start", behavior: "instant" });
+  }, [act]);
+
   const walkProofStep = useCallback((step: ExploreProofStepId) => {
     setWalkedProofSteps((current) => (current.includes(step) ? current : [...current, step]));
   }, []);
@@ -267,6 +295,7 @@ export default function ExploreStage({ access, model, layout, change, answers, t
   // forward entries when an evidence page is re-mounted after Back. Use the same restoration
   // for initial links and popstate; only an explicit user action creates a history entry.
   const restoreFromUrl = useCallback(() => {
+    arriving.current = null;
     const query = new URLSearchParams(window.location.search);
     const asked = query.get("evidence");
     const found = evidenceIdFromQuery(asked ?? undefined, model.evidence);
@@ -514,6 +543,7 @@ export default function ExploreStage({ access, model, layout, change, answers, t
       </header>
 
       <section
+        ref={stageRef}
         className={styles.stage}
         data-visual-world="explore"
         data-world-act={act}

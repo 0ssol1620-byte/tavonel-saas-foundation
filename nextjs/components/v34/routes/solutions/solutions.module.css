@@ -119,8 +119,15 @@
   text-wrap: balance;
 }
 
-/* Static, so the card (the nearest positioned ancestor) is what its ::after stretches to. */
+/* Static, so the card (the nearest positioned ancestor) is what its ::after stretches to.
+   The title is one line of text, so the anchor's own box was 25 to 33px tall: a box of at least 44px
+   (the padding tops it up to 44px for one line, and the equal negative margin hands the same space back,
+   so the card's rhythm does not move). `min-height` alone is the fallback where the `lh` unit is unknown. */
 .link {
+  display: inline-block;
+  min-height: 44px;
+  padding-block: max(0px, calc((44px - 1lh) / 2));
+  margin-block: min(0px, calc((1lh - 44px) / 2));
   color: var(--v34-fg);
   text-decoration: none;
 }

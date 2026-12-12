@@ -146,8 +146,14 @@
 .node[data-focus-dimmed="1"] { border-color: var(--hairline); }
 .node[data-focus-dimmed="1"] > * { opacity: 0.55; }
 
+/*
+  E10. An unchanged object is still a button that says UNCHANGED, so its words are text and have to
+  be readable: 0.36 over the paper ground measured 1.68:1. The "this revision did not reach it" cue
+  is the hairline border (against the changed objects' amber one) and the UNCHANGED word in the list,
+  not a faded label -- 0.9 keeps the same --text-lo ink above 4.5:1.
+*/
 .node[data-node-state="dim"] { border-color: var(--hairline); }
-.node[data-node-state="dim"] > * { opacity: 0.36; }
+.node[data-node-state="dim"] > * { opacity: 0.9; }
 
 .node[data-node-state="affected"],
 .node[data-node-state="changed"] {
@@ -243,6 +249,13 @@
   background: var(--g1);
   border: 1px solid var(--hairline-hi);
   border-radius: var(--r-inst-lg, 8px);
+  /*
+    E4. The two-column layout below is asked of the sheet's own width, not the viewport's: a 650px
+    sheet in a 1440px window (/explore's Evidence act) was sent to two columns on the viewport's
+    say-so and left the passage 168px (19 characters) wide. Inline-size only, so the sheet's height
+    still comes from its rows.
+  */
+  container: sheet / inline-size;
 }
 
 /*
@@ -258,7 +271,11 @@
   padding: clamp(14px, 1.8vw, 22px);
 }
 
-@media (min-width: 1100px) {
+/*
+  760px of sheet is where both columns are still readable (BQ-073): the page keeps ~1.55 parts of
+  it and the passage the rest, which leaves the passage at least ~38ch (the page at ~420px).
+*/
+@container sheet (min-width: 760px) {
   /*
     landing-05: `align-items: start` left the aside at its content height, so the passage's 522px
     box sat in a 930px row with ~310px of empty ground under it beside a full-height page. The
@@ -359,7 +376,7 @@
   from this page". Under a page scroll on a phone it was also a touch trap.
 
   Below the two-column break the passage simply flows: nothing is hidden and there is no nested
-  scroller. Beside the page it is bounded by the page's own height (see the 1100px block below),
+  scroller. Beside the page it is bounded by the page's own height (see the sheet container query below),
   which is what the row is for, and its scrollbar is a permanent thin one rather than an overlay
   that appears only once you have already guessed.
 */

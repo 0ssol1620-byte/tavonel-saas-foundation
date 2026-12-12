@@ -102,7 +102,7 @@
 
 .taskBody,
 .itemBody {
-  max-width: 60ch;
+  max-width: 56ch;
   margin: 0;
   color: var(--v34-fg-muted);
   line-height: 1.6;
@@ -204,14 +204,14 @@
 /* ---- running text ------------------------------------------------------------------------------ */
 
 .prose {
-  max-width: 68ch;
+  max-width: 56ch;
   margin: 22px 0 0;
   color: var(--v34-fg-muted);
   line-height: 1.6;
 }
 
 .proseTight {
-  max-width: 68ch;
+  max-width: 56ch;
   margin: 0 0 14px;
   color: var(--v34-fg-muted);
   line-height: 1.6;
