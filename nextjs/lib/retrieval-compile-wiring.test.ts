@@ -245,6 +245,7 @@ beforeEach(() => {
       const limit = /(?:^|&)limit=(\d+)/.exec(href);
       return jsonResponse(limit ? ordered.slice(0, Number(limit[1])) : ordered);
     }
+    if (href.includes("foundation_retrieval_unit_quarantines")) return jsonResponse([]);
     if (href.includes("foundation_retrieval_units")) {
       if (method === "POST") {
         if (refuseUnitInsert) return jsonResponse({ message: "write refused" }, false);
