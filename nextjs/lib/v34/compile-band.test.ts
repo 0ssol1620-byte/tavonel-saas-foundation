@@ -19,7 +19,7 @@ import { provenanceLine, renderViolations, scanRender } from "./route-provenance
   What these pin: the band is a synthetic-sample ProofSurface whose digest is the sample compile's own manifest
   digest and whose provenance line is computed, not typed; every row is a field of that run (a changed run
   changes the table, which a hardcoded table would not); a run that is not in the state a row names makes the
-  band throw; the band draws no image of its own; revision and checks stay separate; and all five routes
+  band throw; the band draws no image of its own; value change and checks stay separate; and all five routes
   import and render it, which is the count the overhaul's "real band" tally reads.
 */
 
@@ -151,11 +151,11 @@ describe("fail closed: a run that did not reach a stage does not describe it", (
   });
 });
 
-describe("verification and revision stay separate", () => {
-  it("never labels the sample verified, and names the revision as its own fact", () => {
+describe("verification and change stay separate", () => {
+  it("never labels the sample verified, and names the value change as its own fact", () => {
     expect(html.replace(/<[^>]*>/g, " ")).not.toMatch(/verified/i);
-    expect(view.rows[0]!.recorded).toMatch(/^revision: (changed|unchanged) · /);
-    expect(compileBandView(changed(["change.to", signedProductDemo.change.from])).rows[0]!.recorded).toMatch(/^revision: unchanged/);
+    expect(view.rows[0]!.recorded).toMatch(/^value: (changed|unchanged) · /);
+    expect(compileBandView(changed(["change.to", signedProductDemo.change.from])).rows[0]!.recorded).toMatch(/^value: unchanged/);
   });
 });
 

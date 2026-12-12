@@ -16,10 +16,11 @@ import s from "./compile-band.module.css";
     - A synthetic-sample ProofSurface, so the in-frame label travels with any crop of the table, and the
       surface carries no `verification`: a passed check in a row is a check the run recorded, not a claim that
       the sample is verified.
-    - Revision and checks are separate facts. "revision: changed" says a source revision moved; "passed" says a
-      check the run recorded. Neither is derived from the other.
-    - Fail closed: a run whose candidate, validation, activation or answer is not in the state a row names makes
-      `compileBandView` throw, so the table can never describe a stage the data did not reach.
+    - Change and checks are separate facts. "value: changed" says the sample's before/after values differ;
+      "passed" says a check the run recorded. Neither is derived from the other.
+    - Fail closed: a run whose candidate, validation or answer is not in the state a row names (or whose
+      manifest digest is not a sha256) makes `compileBandView` throw. Review and activation rows print the
+      status the data carries, whatever it is, and never claim more.
 */
 
 const bare = (digest: string) => digest.replace(/^sha256:/, "");
@@ -65,7 +66,7 @@ export function compileBandView(demo: SignedProductDemo = signedProductDemo): Co
   const { counts } = candidate;
   // widened from the data's literals: a sample whose two values match is a runtime case the compiler cannot rule out
   const [from, to]: [string, string] = [change.from, change.to];
-  const revision = from === to ? "unchanged" : "changed";
+  const valueChange = from === to ? "unchanged" : "changed";
   return {
     title: fixture.title,
     world: SIGNED_PRODUCT_DEMO_IDS.worldStateId,
@@ -75,7 +76,7 @@ export function compileBandView(demo: SignedProductDemo = signedProductDemo): Co
         key: "sources",
         stage: "Sources",
         produced: `${plural(fixture.sources.length, "document", "documents")} · ${plural(pages, "page", "pages")}`,
-        recorded: `revision: ${revision} · ${change.from} to ${change.to}`,
+        recorded: `value: ${valueChange} · ${change.from} to ${change.to}`,
       },
       {
         key: "compile",
