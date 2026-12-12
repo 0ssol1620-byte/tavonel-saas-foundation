@@ -54,7 +54,7 @@ export const WORLD_BUDGET: WorldBudget = Object.freeze({
   focus: FOCUS_BUDGET,
   frames: Object.freeze({ desktopP95Ms: 6, mobileP95Ms: 12, mobileRafCeilingPerMinute: 1_900 }),
   visibleEntities: 300,
-  gates: Object.freeze({ lcpMs: 3_000, cls: 0.1, tbtMs: 300, homeScriptRatchetBytes: 168_960, lcpTargetMs: 2_600 }),
+  gates: Object.freeze({ lcpMs: 3_000, cls: 0.1, tbtMs: 300, homeScriptRatchetBytes: 166_912, lcpTargetMs: 2_600 }),
 });
 
 /** 0.0025 rad per 25 ms, in degrees per second: the single number the plan quotes as 5.7°/s. */

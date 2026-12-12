@@ -1,4 +1,3 @@
-import Image from "next/image";
 import { ProofSurface } from "@/components/v34/ui/proof-surface";
 import { sourcePageRaster, sourceRegionRaster } from "@/lib/source-page-rasters";
 import { PUBLIC_CORPUS_PATH, PUBLIC_CORPUS_SRI, PUBLIC_CORPUS_STATS, publicCorpusIdsSha256, readPublicCorpus } from "@/lib/v34/public-corpus";
@@ -111,7 +110,12 @@ export function WorldInstrument({ variant = "hero" }: { variant?: "hero" | "full
           emitted for either variant, and WebGL, Canvas2D and the static image are one file, so no
           second request is made.
         */}
-        <Image className={styles.fallbackImage} src="/v34/world-layers.svg" width={900} height={620} alt={worldAltText(corpus)} unoptimized priority fetchPriority="high" />
+        {/* A plain img on purpose, like the claim crop above: the source is an unoptimized SVG, so
+            next/image optimizes nothing and only ships its client runtime (a 13.9 kB chunk,
+            5.3 kB gzipped) to every home visitor. Eager + fetchPriority + the manual preload
+            above are exactly what `priority` emitted. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img className={styles.fallbackImage} src="/v34/world-layers.svg" width={900} height={620} alt={worldAltText(corpus)} loading="eager" decoding="async" fetchPriority="high" />
       </WorldIsland>
       <ul className={styles.domains} aria-label="Records by domain">
         {stats.domains.map((d) => (

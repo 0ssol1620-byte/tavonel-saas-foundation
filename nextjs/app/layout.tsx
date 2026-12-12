@@ -37,9 +37,10 @@ import "./chrome-v2.css";
  * optional`, because `swap` repainted /ko in the real face and QA round 4 (2026-09-19) measured
  * CLS 0.2351 at 1024 and 0.3059 at 768. An optional face that nobody preloads seldom arrives
  * inside the block period, and then the whole page view paints in the system fallback. Geist did
- * not have that problem because next/font preloaded it; Wanted Sans [90] (basic Latin, 44,356
- * bytes) takes over that preload. [89] (Latin Extended) and the Hangul ranges stay on demand; /ko
- * preloads its own four.
+ * not have that problem because next/font preloaded it; the Wanted Sans Latin core cut (ASCII +
+ * everyday punctuation, wght 400-850, 17,552 bytes; see tavonel.css) takes over that preload.
+ * The rest of [90], [89] (Latin Extended) and the Hangul ranges stay on demand; /ko preloads
+ * its own four.
  *
  * WHY IT IS A <link> ELEMENT AND NOT ReactDOM's preload() (B-02, 2026-10-19). preload() is emitted
  * first in <head>, ahead of the stylesheets, so on a throttled first load the 45 KB font took the
@@ -53,7 +54,7 @@ import "./chrome-v2.css";
  * IBM Plex Mono is unchanged: coordinates, digests, IDs, file names and code (UX-PLAN §5.3 R10).
  * `display: "optional"` for the same CLS reason.
  */
-const WANTED_SANS_LATIN = "/fonts/WantedSansVariable.split.90.woff2";
+const WANTED_SANS_LATIN_CORE = "/fonts/wanted-sans-latin-core.woff2";
 
 const mono = IBM_Plex_Mono({
   subsets: ["latin"],
@@ -150,7 +151,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="en" className={mono.variable}>
       <body>
-        <link rel="preload" as="font" type="font/woff2" href={WANTED_SANS_LATIN} crossOrigin="anonymous" />
+        <link rel="preload" as="font" type="font/woff2" href={WANTED_SANS_LATIN_CORE} crossOrigin="anonymous" />
         {/*
           The reading map, announced in the document an agent already fetches.
 

@@ -44,7 +44,7 @@ describe("world budget", () => {
     expect(WORLD_BUDGET.gates.lcpMs).toBe(3_000);
     expect(WORLD_BUDGET.gates.cls).toBeCloseTo(0.1);
     expect(WORLD_BUDGET.gates.tbtMs).toBe(300);
-    expect(WORLD_BUDGET.gates.homeScriptRatchetBytes).toBe(168_960);
+    expect(WORLD_BUDGET.gates.homeScriptRatchetBytes).toBe(166_912);
     // The target is stricter than the gate, never looser.
     expect(WORLD_BUDGET.gates.lcpTargetMs).toBeLessThan(WORLD_BUDGET.gates.lcpMs);
     expect(WORLD_BUDGET.frames.mobileP95Ms).toBeGreaterThan(WORLD_BUDGET.frames.desktopP95Ms);
@@ -153,5 +153,26 @@ describe("the claim panel links the claims the bridge covers, and only those, to
     for (const handler of ["onMouseEnter", "onMouseLeave", "onFocusCapture", "onBlurCapture"]) {
       expect(slot.slice(0, 600), "the claim slot has no " + handler).toContain(handler);
     }
+  });
+});
+
+describe("the narrow home hero activation policy", () => {
+  const island = readFileSync(new URL("../../components/v34/world/world-island.tsx", import.meta.url), "utf8");
+
+  it("defers only the under-900px hero's automatic load, while interaction still starts it", () => {
+    expect(island).toContain('const HERO_NARROW_QUERY = "(max-width: 899px)"');
+    expect(island).toContain("const HERO_NARROW_AUTO_LOAD_DELAY_MS = 2_600");
+    expect(island).toContain("narrowHero ? HERO_NARROW_AUTO_LOAD_DELAY_MS : 200");
+    expect(island).toContain("onPointerDownCapture={requestOnTouch}");
+    expect(island).toContain("onFocusCapture={requestOnTouch}");
+    expect(island).toContain("data-deferred-load={deferredLoad || undefined}");
+  });
+
+  it("splits corpus, renderer and first-scene work, and caps the narrow hero's DPR and frame rate", () => {
+    expect(island).not.toContain('layoutWorld(data, "layers");');
+    expect(island.match(/yieldToIdle\(controller\.signal, 500\)/g)).toHaveLength(4);
+    expect(island).toContain("const HERO_NARROW_DPR_CAP = 1.5");
+    expect(island).toContain("const HERO_NARROW_FRAME_MS = 34");
+    expect(island).toContain("const live = renderer !== null && sceneReady");
   });
 });

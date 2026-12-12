@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
@@ -355,19 +356,25 @@ describe("app/layout.tsx fonts", () => {
     expect(layout).toContain("<html lang=\"en\" className={mono.variable}>");
     const code = layout.replace(/\/\*[\s\S]*?\*\//g, "");
     expect(code, "no retired face is loaded").not.toMatch(/Geist|Instrument_Serif|--font-geist|--font-serif/);
-    expect(layout).toContain('const WANTED_SANS_LATIN = "/fonts/WantedSansVariable.split.90.woff2";');
+    expect(layout).toContain('const WANTED_SANS_LATIN_CORE = "/fonts/wanted-sans-latin-core.woff2";');
     /*
       B-02 (2026-10-19): the Latin preload is a <link> element, which React hoists into <head> after
       the route's stylesheets. ReactDOM's preload() put it first in <head>, where its 45 KB took the
       throttled bandwidth the render-blocking CSS needed: /explore LCP (an <h1>) 3,150 ms median
       against the 3,000 ms budget, 2,665 ms with the element. A preload() call coming back fails here.
     */
-    expect(layout).toContain('<link rel="preload" as="font" type="font/woff2" href={WANTED_SANS_LATIN} crossOrigin="anonymous" />');
+    expect(layout).toContain('<link rel="preload" as="font" type="font/woff2" href={WANTED_SANS_LATIN_CORE} crossOrigin="anonymous" />');
     expect(code, "no ReactDOM preload() call: it is emitted ahead of the stylesheets").not.toMatch(/\bpreload\(|from "react-dom"/);
     // One Latin preload per page: Home no longer repeats the layout's.
-    expect(read("components/landing-v2/landing-page.tsx")).not.toContain('href="/fonts/WantedSansVariable.split.90.woff2"');
-    expect(existsSync(new URL("../public/fonts/WantedSansVariable.split.90.woff2", import.meta.url)), "the preloaded file ships").toBe(true);
-    // The preloaded file is the one tavonel.css declares for basic Latin, not a stray copy.
+    expect(read("components/landing-v2/landing-page.tsx")).not.toContain('href="/fonts/wanted-sans-latin-core.woff2"');
+    expect(existsSync(new URL("../public/fonts/wanted-sans-latin-core.woff2", import.meta.url)), "the preloaded file ships").toBe(true);
+    // The preloaded file is the core cut tavonel.css declares first, not a stray copy, and its
+    // bytes are the ones the stylesheet comment records (regeneration recipe lives there too).
+    expect(tavonel).toContain('src: url("/fonts/wanted-sans-latin-core.woff2") format("woff2-variations");');
+    const coreBytes = readFileSync(new URL("../public/fonts/wanted-sans-latin-core.woff2", import.meta.url));
+    const recorded = /wanted-sans-latin-core\.woff2 sha256 ([0-9a-f]{64})/.exec(tavonel)?.[1];
+    expect(createHash("sha256").update(coreBytes).digest("hex"), "latin core subset bytes").toBe(recorded);
+    // The full [90] face stays declared for the glyphs outside the core cut, on demand.
     expect(tavonel).toContain('src: url("/fonts/WantedSansVariable.split.90.woff2") format("woff2-variations");');
     // No webfont host: the CSP is font-src 'self' data: and a <link> to Google would just fail.
     // The href, not the word -- the comment above the font calls names the host it avoids.
