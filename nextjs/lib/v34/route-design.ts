@@ -6,8 +6,8 @@
   Nothing here is measured: the numbers are the plan's targets, not a reading of today's pages.
 
   Rules the lead fixed on 2026-12-12:
-  - The footer is EXCLUDED from the dark share until it becomes a light surface (today it is
-    `--v34-forest`). The share is the dark area of `main` over the height of `main`.
+  - The footer is EXCLUDED from the dark share (it is now a light surface:
+    `--v34-green`). The share is the dark area of `main` over the height of `main`.
   - The palette stays V34 (#f7f8f4 paper / #102922 dark); the plan's warm paper and navy are not used.
   - The ratio is checked by a unit test only (`route-design.test.ts`), no e2e.
 

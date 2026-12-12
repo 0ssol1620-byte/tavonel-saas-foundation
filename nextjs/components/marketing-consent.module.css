@@ -57,7 +57,7 @@
   content: "";
   display: block;
   height: calc(25vh + max(16px, env(safe-area-inset-bottom)));
-  background: var(--v34-forest);
+  background: var(--v34-green);
 }
 @supports (height: 1dvh) {
   :global(body):has(.panel) :global([data-v34-site]:has(> footer))::after {
@@ -340,7 +340,7 @@
 }
 
 /*
-  Round 2 (CRITIQUE-R1 #13): the two answers take the site's pill, the only control on the first screen that was still a
+  Round 2 (CRITIQUE-R1 #13), radius moved to the 8px CTA radius 2026-12-12: the two answers take the site CTA radius, the only control on the first screen that was still a
   square box. Same geometry, same edge and same colour for both -- the choice stays un-nudged; only the shape changed.
 */
-.actions button { border-radius: var(--tv-r-pill); }
+.actions button { border-radius: var(--tv-r-inst-lg); }

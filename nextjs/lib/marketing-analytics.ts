@@ -89,7 +89,7 @@ export const MARKETING_EVENTS = new Set([
   "generate_lead",
   "hero_explore_clicked", "hero_start_clicked", "pricing_plan_viewed", "pricing_start_clicked",
   "source_category_viewed", "developer_mcp_started", "developer_api_started", "explore_entered",
-  "explore_evidence_opened", "explore_change_opened", "explore_to_signup", "explore_to_pricing",
+  "explore_evidence_opened", "explore_change_opened", "explore_to_signup", "explore_to_pricing", "world_to_explore",
   /*
     2026-12-11: the /explore trial had a start in GA4 and no finish. `explore_entered` is the start;
     `explore_proof_completed` -- fired once per page session by
@@ -105,6 +105,13 @@ export const MARKETING_EVENTS = new Set([
     questions -- `explore_ask_used` stays out of this set for that reason.
   */
   "explore_proof_completed",
+  /*
+    2026-12-12: the 3-minute experience's engagement start and its last-act finish. Both fire once
+    per page session from /explore, on a deliberate click, and carry at most an enumerated `from`
+    that this relay never forwards anyway. Consent, the listed-path rule and the name set apply
+    exactly as for the names above; `explore_ask_used` stays out.
+  */
+  "explore_start", "explore_complete",
   /*
     D7's Landing V2 names. Every one of them is a click or a dwell on a public marketing page,
     which is exactly what the consent prompt says is measured -- visits and clicks on public

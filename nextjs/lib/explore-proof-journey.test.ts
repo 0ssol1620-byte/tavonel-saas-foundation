@@ -262,6 +262,18 @@ describe("every conversion exit of the stage is counted", () => {
     expect(stage).not.toMatch(/href="\/pricing[^"]+"/);
   });
 
+  it("starts and completes the experience only from a reader's own action, never from a link", () => {
+    expect(stage).toContain('trackExploreProgress("act", next);');
+    expect(stage).toContain('trackExploreProgress("object");');
+    expect(stage).toContain('trackExploreProgress("ask");');
+    expect(stage).toContain("act === EXPLORE_ACTS[EXPLORE_ACTS.length - 1].act");
+    // Deep-link restoration (load and popstate) reports explore_entered and nothing of the two new names.
+    const restore = stage.slice(stage.indexOf("const restoreFromUrl"), stage.indexOf("const restore = () =>"));
+    expect(restore).toContain('trackFunnel("explore_entered"');
+    expect(restore).not.toContain("trackExploreProgress");
+    expect(restore).not.toMatch(/explore_start|explore_complete/);
+  });
+
   it("walks the acts with one next-step control and ends it on the access action", () => {
     expect(stage).toContain("data-next-step=");
     expect(stage).toContain("const nextAct = EXPLORE_ACTS[actIndex + 1]");

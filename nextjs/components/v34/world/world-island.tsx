@@ -16,6 +16,7 @@ import {
   recordSource,
 } from "@/lib/v34/world-geometry";
 import type { Camera, CorpusNode, WorldCorpus, WorldKind, WorldLayout, WorldMode } from "@/lib/v34/world-geometry";
+import { trackFunnel } from "@/lib/funnel-events";
 import { DRIFT_BUDGET, FOCUS_BUDGET } from "@/lib/v34/world-budget";
 import { freezeSeedLabel, frozenCamera, parseWorldForce } from "@/lib/v34/world-freeze";
 import type { WorldForceState } from "@/lib/v34/world-freeze";
@@ -72,7 +73,8 @@ type Load = "idle" | "loading" | "ready" | "error";
 export type WorldClaimPanel = {
   recordId: string;
   panel: ReactNode;
-  meta: { label: string; pageLabel: string; bboxLabel: string; excerpt: string };
+  /** `exploreHref` is the /explore passage for this record, or null when the sample holds none: no link is drawn for null. */
+  meta: { label: string; pageLabel: string; bboxLabel: string; excerpt: string; exploreHref: string | null };
 };
 
 export type WorldIslandProps = {
@@ -739,7 +741,11 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
                 <strong>{claim.meta.label}</strong> · {claim.meta.pageLabel}
               </p>
               <p className={styles.claimExcerpt}>{claim.meta.excerpt}</p>
-              {/* The /explore deep link is held until the world-to-explore bridge ships: the region is not in the model /explore ships. */}
+              {claim.meta.exploreHref ? (
+                <a className={styles.claimSource} href={claim.meta.exploreHref} onClick={() => trackFunnel("world_to_explore", { from: "claim" })}>
+                  Open the source passage in the compiled sample →
+                </a>
+              ) : null}
             </>
           ) : null}
         </div>

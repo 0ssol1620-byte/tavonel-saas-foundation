@@ -313,3 +313,49 @@ describe("typed counts", () => {
     expect(typedCounts("evidence")).toEqual([]);
   });
 });
+
+describe("the evidence lens: source page and region list on one instrument ground", () => {
+  const sheet = stripped(styles).find((f) => f.file.endsWith(".module.css"))!.text;
+  const body = stripped(code).find((f) => f.file.endsWith("/evidence.tsx"))!.text;
+  /** The declarations of the one flat rule `selector` in the sheet, outside any at-rule. */
+  const rule = (selector: string, within = sheet) => {
+    const escaped = selector.replace(/[.[\]"=]/g, "\\$&");
+    const found = [...within.matchAll(new RegExp(`(?:^|\\})\\s*${escaped}\\s*\\{([^{}]*)\\}`, "g"))];
+    expect(found.length, selector).toBeGreaterThan(0);
+    return found[0]![1]!;
+  };
+
+  it("sets the source page and its regions on the dark band, the paper page being the lit object", () => {
+    expect(body).toMatch(/<Section surface="dark" id="regions"/);
+  });
+
+  it("reads the row's colours from the band, so the same rule serves the ground it sits on", () => {
+    const row = rule(".row");
+    expect(row).toContain("color: var(--v34-fg);");
+    expect(row).not.toMatch(/--v34-(?:white|ink)\b/);
+    expect(rule(".row:focus-visible")).toContain("var(--v34-fg-focus)");
+  });
+
+  it("fills the selected row from the action ground, so selection is not the hover state", () => {
+    const selected = rule('.row[aria-pressed="true"]');
+    expect(selected).toContain("background: var(--v34-fg-action);");
+    expect(selected).toContain("color: var(--v34-fg-action-ink);");
+    expect(rule(".row:hover")).toContain("background: var(--v34-fg-hover);");
+    expect(stripped(code).find((f) => f.file.endsWith("/evidence-regions.tsx"))!.text).toContain("aria-pressed={position === index}");
+  });
+
+  it("sets page, region and bounding-box figures in tabular numerals", () => {
+    for (const selector of [".mark", ".locator", ".sourceLine", ".rowName"]) expect(rule(selector), selector).toContain("font-variant-numeric: tabular-nums;");
+  });
+
+  it("keeps the prose of the lens to a 68ch measure", () => {
+    for (const selector of [".caption", ".excerpt", ".sourceLine"]) expect(rule(selector), selector).toContain("max-width: 68ch;");
+  });
+
+  it("keeps the page beside the list on wide screens, with no motion", () => {
+    const wide = stripped(styles)[0]!.text.match(/@media \(min-width: 880px\) \{([\s\S]*?)\n\}/)![1]!;
+    const pinned = rule(".pageColumn", wide);
+    expect(pinned).toContain("position: sticky;");
+    expect(pinned).toContain("var(--v34-header-h)");
+  });
+});

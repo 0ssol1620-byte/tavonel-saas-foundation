@@ -355,4 +355,22 @@ describe("the persona band's presentation rules", () => {
     expect(rule("open")).toMatch(/justify-self:\s*start/);
     expect(rule("open")).toMatch(/min-height:\s*44px/);
   });
+
+  /*
+    Shared measure and figures (presentation only): prose that a shared component sets is held to about 72
+    characters a line (56ch in the V34 face, where 1ch is 0.625em), and the digit columns of the corpus stats
+    and the table cells are tabular. The caption and description are wrapped boxes, so the cap sits on the box
+    and never narrows a flex or grid track.
+  */
+  it("holds shared captions, words and tool descriptions to 56ch and sets shared figures tabular", () => {
+    const sheet = (path: string) => stripComments(readFileSync(join(root, "components/v34", path), "utf8"));
+    // every block that starts with the class, so a grouped selector sharing the name cannot hide the one that sets the property
+    const ruleOf = (path: string, selector: string) => [...sheet(path).matchAll(new RegExp(`(?:^|\\n)\\s*\\.${selector}\\s*\\{([^}]*)\\}`, "g"))].map((m) => m[1]).join("\n");
+    for (const [path, selector] of [["ui/figure.module.css", "caption"], ["ui/proof-surface.module.css", "caption"], ["ui/tool-list.module.css", "description"], ["bands/evidence-band.module.css", "words"]]) {
+      expect(ruleOf(path, selector), `${path} .${selector}`).toMatch(/max-width:\s*56ch/);
+      expect(ruleOf(path, selector), `${path} .${selector}`).not.toMatch(/(?:^|[;\s])(?:width|flex-basis|flex|grid-column):/);
+    }
+    expect(ruleOf("ui/corpus-stats.module.css", "value")).toMatch(/font-variant-numeric:\s*tabular-nums/);
+    expect(ruleOf("ui/scroll-table.module.css", "cell")).toMatch(/font-variant-numeric:\s*tabular-nums/);
+  });
 });

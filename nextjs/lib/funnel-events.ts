@@ -96,6 +96,12 @@ export type FunnelEvent =
   */
   | "explore_to_pricing"
   /*
+    The hop from /world to the proof: a click on the claim panel's link to the passage the claim was
+    read from. `from` is claim and the record is not sent -- only two records have a passage, and
+    the name already says where the reader was. Nothing fires on render.
+  */
+  | "world_to_explore"
+  /*
     §8-7's outcome for the Guided Proof Journey: the fourth of its four steps was reached in this
     page session, without an account. It fires from `components/explore/explore-stage.tsx` once
     the stage has marked all four, and carries nothing -- the four hops it is made of are already
@@ -104,6 +110,18 @@ export type FunnelEvent =
     column readable at all.
   */
   | "explore_proof_completed"
+  /*
+    The 3-minute experience's own start and finish, one each per page session
+    (`trackExploreProgress` in `components/explore/explore-stage.tsx`).
+
+    `explore_start` is the first deliberate action on the stage -- an act change, an object
+    selection or the Ask command -- and never the page load, which is `explore_entered` (a deep link
+    fires that too). Its only detail is `from`: act, object or ask. `explore_complete` is the final
+    act (the last of `EXPLORE_ACTS`) being opened by the reader, not restored from a link; it carries
+    nothing. It is a lighter finish than `explore_proof_completed`, which needs all four proof steps.
+  */
+  | "explore_start"
+  | "explore_complete"
   | "workspace_first_source_added"
   | "workspace_compile_started"
   /*

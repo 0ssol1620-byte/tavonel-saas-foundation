@@ -60,7 +60,7 @@ export function EvidenceBody({ view }: { view: EvidencePageView }) {
         art={<Figure art={<EvidenceArt label={HERO.art.label} />} caption={HERO.art.caption} />}
       />
 
-      <Section surface="paper" id="regions" title={REGIONS.title} lead={REGIONS.lead}>
+      <Section surface="dark" id="regions" title={REGIONS.title} lead={REGIONS.lead}>
         <div className={s.tagRow}>
           <Tag kind="Sample" />
         </div>
