@@ -176,6 +176,27 @@ describe("the stage's sticky-bar height is the shell's own (WO-CI-6C, E2)", () =
   });
 });
 
+describe("every V34 CTA is 8px (BACKLOG #11); the pill stays for tags and chips", () => {
+  const read = (file: string) => readFileSync(join(root, file), "utf8");
+  const radius = (file: string, selector: string) =>
+    declarations(read(file), "border-radius").filter((d) => d.selector === selector && d.media.length === 0).map((d) => d.value);
+
+  it("declares the button token as 8px, apart from the shared panel and pill tokens", () => {
+    const css = read("components/v34/tokens.module.css");
+    expect(declarations(css, "--v34-radius-button").map((d) => d.value)).toEqual(["8px"]);
+    expect(declarations(css, "--v34-radius-pill").map((d) => d.value)).toEqual(["100px"]);
+  });
+
+  it.each([
+    ["components/v34/ui/button-link.module.css", ".button"],
+    ["components/v34/shell/site-header.module.css", ".cta"],
+    ["components/v34/shell/mobile-drawer.module.css", ".cta"],
+    ["components/v34/routes/home/film-slot.module.css", ".play"],
+  ])("%s %s reads the button token, not the pill", (file, selector) => {
+    expect(radius(file, selector)).toEqual(["var(--v34-radius-button)"]);
+  });
+});
+
 describe.each(OWN_MAIN_ROUTES)("$path carries the V34 shell around its own main", ({ path, page }) => {
   it("never reaches the legacy chrome module, so its stylesheet chunk stays off the route", () => {
     const reached = reach(page);

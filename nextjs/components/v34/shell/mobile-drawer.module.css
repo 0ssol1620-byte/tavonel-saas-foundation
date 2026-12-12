@@ -201,7 +201,7 @@
   min-height: 46px;
   padding: 10px 22px;
   border: 1px solid transparent;
-  border-radius: var(--v34-radius-pill);
+  border-radius: var(--v34-radius-button);
   background: var(--v34-header-btn);
   color: var(--v34-white);
   font-weight: 600;

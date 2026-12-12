@@ -32,11 +32,11 @@
 .steps li { padding-left: 4px; }
 
 .copyWrap { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
-.copyButton { min-height: 44px; min-width: 44px; padding: 0 16px; border: 1px solid var(--v34-fg-border); border-radius: var(--v34-radius-pill, 100px); background: transparent; color: var(--v34-fg); font: inherit; font-size: 15px; font-weight: 650; cursor: pointer; }
+.copyButton { min-height: 44px; min-width: 44px; padding: 0 16px; border: 1px solid var(--v34-fg-border); border-radius: var(--v34-radius-button, 8px); background: transparent; color: var(--v34-fg); font: inherit; font-size: 15px; font-weight: 650; cursor: pointer; }
 .copyButton:hover { background: var(--v34-fg-hover); }
 .copyStatus { font-size: 14px; color: var(--v34-fg-muted); overflow-wrap: anywhere; }
 
-.openLink { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 20px; border-radius: var(--v34-radius-pill, 100px); background: var(--v34-fg-action); color: var(--v34-fg-action-ink); font-size: 15px; font-weight: 650; text-decoration: none; justify-self: start; }
+.openLink { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 20px; border-radius: var(--v34-radius-button, 8px); background: var(--v34-fg-action); color: var(--v34-fg-action-ink); font-size: 15px; font-weight: 650; text-decoration: none; justify-self: start; }
 .openLink:hover { background: var(--v34-fg-action-hover); }
 
 .details { border-top: 1px solid var(--v34-fg-rule); padding-top: 4px; }

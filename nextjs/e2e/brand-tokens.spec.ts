@@ -16,7 +16,7 @@ import { expect, test, type Page } from "@playwright/test";
   button-link.module.css, `.primary` and `.onDark`). The legacy accent rgb(0, 91, 179) (--tv-action,
   decision.md G-H 255°) is not a V34 action colour, so a filled action that still paints it fails.
   A filled action is a legacy `.btn` (still used by retained page bodies) or a V34 pill: a link or
-  button with an opaque ground and the `--v34-radius-pill` radius.
+  button with an opaque ground and the `--v34-radius-button` (8px CTA) or `--v34-radius-pill` radius.
 
   Two retirement sets. The four blues are retired everywhere. The rest -- the paper green, the dark
   mint, Home's region amber and the violets -- are retired on the public PAPER surfaces: the dark
@@ -112,22 +112,24 @@ function audit({ everywhere, onPaper }: { everywhere: string[]; onPaper: string[
   }
   const actions: Audit["actions"] = [];
   const legacyFilled = ":is(.btn, .btn-primary, .lv2-cta):not(.ghost, .btn-ghost, .btn-secondary, .btn-danger, :disabled, [aria-disabled=\"true\"])";
-  // The V34 pill radius, resolved where the shell declares it (`.site`); absent on a page without the shell.
+  // The V34 CTA radius (8px) and the pill radius, resolved where the shell declares them (`.site`); absent on a page without the shell.
   const site = document.querySelector("[data-v34-site]");
-  let pill: string | null = null;
+  const pill: string[] = [];
   if (site) {
-    const probe = document.createElement("span");
-    probe.style.setProperty("border-top-left-radius", "var(--v34-radius-pill)");
-    site.append(probe);
-    pill = getComputedStyle(probe).borderTopLeftRadius;
-    probe.remove();
+    for (const token of ["--v34-radius-button", "--v34-radius-pill"]) {
+      const probe = document.createElement("span");
+      probe.style.setProperty("border-top-left-radius", `var(${token})`);
+      site.append(probe);
+      pill.push(getComputedStyle(probe).borderTopLeftRadius);
+      probe.remove();
+    }
   }
   const isFilled = (el: Element) => {
     if (el.matches(legacyFilled)) return true;
-    if (!pill || !el.matches("a, button") || el.matches(":disabled, [aria-disabled=\"true\"]")) return false;
+    if (!pill.length || !el.matches("a, button") || el.matches(":disabled, [aria-disabled=\"true\"]")) return false;
     const style = getComputedStyle(el);
     const bg = colours(style.backgroundColor)[0];
-    return Boolean(bg && bg.alpha === 1) && style.borderTopLeftRadius === pill;
+    return Boolean(bg && bg.alpha === 1) && pill.includes(style.borderTopLeftRadius);
   };
   for (const el of document.querySelectorAll("body *")) {
     if (!isFilled(el)) continue;
@@ -186,7 +188,7 @@ test.describe("brand tokens as painted (UX-L1)", () => {
           + `<p id="probe-mint" style="color:#7be0be">b</p>`
           + `<a class="btn" id="probe-ink" href="#" style="background:#15191d">c</a>`
           // A V34 pill (no legacy class) painted in the retired legacy accent.
-          + `<a id="probe-pill" href="#" style="background:#005bb3;border-radius:var(--v34-radius-pill)">e</a>`;
+          + `<a id="probe-pill" href="#" style="background:#005bb3;border-radius:var(--v34-radius-button)">e</a>`;
         main.prepend(probe);
         const dark = document.createElement("div");
         dark.style.background = "#0e1013";
