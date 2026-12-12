@@ -7,12 +7,11 @@ import V34Page from "@/components/v34/shell/v34-page";
 import { Bridge } from "@/components/v34/ui/bridge";
 import { ButtonLink } from "@/components/v34/ui/button-link";
 import { FinalCta } from "@/components/v34/ui/final-cta";
-import { Figure } from "@/components/v34/ui/figure";
 import { Hero } from "@/components/v34/ui/hero";
 import { Section } from "@/components/v34/ui/section";
 import { Tag } from "@/components/v34/ui/tag";
+import { SampleFrame } from "../enterprise/sample-frame";
 import { Provisions, provisionSummary } from "./provisions";
-import { SecurityArt } from "./security-art";
 import {
   ASSURANCE_TITLE, BOUNDARY, CONTROLS, FINAL, HERO, JUMP, NEXT, PROVISIONS, RETAINED, VERIFY,
   registryPath, retained,
@@ -69,7 +68,7 @@ export function SecurityBody() {
             <ButtonLink href={HERO.secondary.href} tone="secondary">{HERO.secondary.label}</ButtonLink>
           </>
         }
-        art={<Figure art={<SecurityArt />} caption={HERO.figureCaption} />}
+        art={<SampleFrame demo={signedProductDemo} caption={HERO.figureCaption} />}
       />
 
       <Section id="boundary" surface="paper" title={BOUNDARY.title} lead={BOUNDARY.lead}>

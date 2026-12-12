@@ -383,7 +383,7 @@ describe("route band count: archetypes A and D", () => {
   const body = (key: string) => readFileSync(join(root, "components/v34/routes", key, `${key}.tsx`), "utf8");
   const renders = (key: string, names: string[]) => names.some((n) => new RegExp(`import \\{[^}]*\\b${n}\\b[^}]*\\} from`).test(body(key)) && new RegExp(`<${n}\\b`).test(body(key)));
   const A = ["research", "engineering", "markets", "trading", "realestate", "personal", "creators"];
-  const D = ["enterprise", "connect", "developers", "changes", "evidence", "solutions"];
+  const D = ["enterprise", "connect", "developers", "security", "changes", "evidence", "solutions"];
 
   it("renders the evidence band on every A route and the sample frame on every D route", () => {
     expect(A.filter((key) => !renders(key, ["EvidenceBand", "PersonaEvidenceBand"]))).toEqual([]);
