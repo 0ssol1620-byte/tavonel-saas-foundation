@@ -114,6 +114,14 @@ const rendered = Object.entries(BODIES).map(([key, body]) => ({ key, html: rende
 const visible = (html: string) => html.replace(/<[^>]*>/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ");
 
 describe("every V34 route body", () => {
+  // Bundle5 (b): no body claims a verification it was not given; the only state attribute is ProofSurface's own, and it reads false here.
+  it("renders no verified surface and no verification attribute of its own", () => {
+    for (const { key, html } of rendered) {
+      expect(html, key).not.toContain('data-verified="true"');
+      expect(html, key).not.toMatch(/data-verification/);
+    }
+  });
+
   it("covers every registry row but /pricing", () => {
     expect([...Object.keys(BODIES), "pricing"].sort()).toEqual([...V34_ROUTE_KEYS].sort());
   });
