@@ -31,6 +31,8 @@ export type EmbedderReceipt = {
   attempts?: number;
   /** The model the provider said it served, when it says so at all. */
   providerModel?: string;
+  /** Inputs cut to the model's context window before they were sent (a host truncates; it says so). */
+  truncatedInputs?: number;
 };
 
 export type EmbedderResult =

@@ -119,6 +119,19 @@ describe("createHostedEmbedderAdapter", () => {
     }
   });
 
+  it("cuts a long unit to the model's window and says how many it cut", async () => {
+    const fetcher = vi.fn(async () => gateway([vector(0)]));
+    const adapter = createHostedEmbedderAdapter(IDENTITY, config, HOSTS, fetcher as unknown as typeof fetch);
+    const long = "x".repeat(9_000);
+    const result = await adapter.embedQuery(long);
+    expect(result.status).toBe("ok");
+    if (result.status !== "ok") return;
+    expect(result.receipt.truncatedInputs).toBe(1);
+    const [, init] = fetcher.mock.calls[0] as unknown as [string, RequestInit];
+    const sent = JSON.parse(String(init.body)) as { inputs: string[] };
+    expect(sent.inputs[0]).toHaveLength(8_000);
+  });
+
   it("never calls a host the deployment did not name", async () => {
     const fetcher = vi.fn(async () => gateway([vector(0)]));
     const adapter = createHostedEmbedderAdapter(

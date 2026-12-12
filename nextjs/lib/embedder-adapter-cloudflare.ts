@@ -36,6 +36,14 @@ export type HostedRetrievalConnection = {
 
 export const HOSTED_EMBEDDER_REQUEST_TIMEOUT_MS = 15_000;
 export const HOSTED_EMBEDDER_MAX_INPUTS = 32;
+/**
+ * BGE-M3 reads 8,192 tokens, and the TEI deployment this replaced truncated at exactly that
+ * limit; a compiled unit may hold up to 20,000 characters (0020), so an untruncated request
+ * would be refused by the gateway and fail every compile over one long section. The cut is the
+ * same one the previous backend made, applied here so the digest in the receipt is the text that
+ * was actually embedded.
+ */
+export const HOSTED_EMBEDDER_MAX_INPUT_CHARS = 8_000;
 
 export const HOSTED_EMBEDDER_SCHEMA = "tavonel.retrieval_gateway.embed.v1";
 
@@ -113,6 +121,11 @@ export function createHostedEmbedderAdapter(
 
   async function call(texts: string[], options: EmbedderInvokeOptions | undefined): Promise<EmbedderResult> {
     const startedAt = Date.now();
+    const prepared = options?.instruction ? texts.map((text) => `${options.instruction} ${text}`) : texts;
+    const inputs = prepared.map((text) => (text.length > HOSTED_EMBEDDER_MAX_INPUT_CHARS
+      ? text.slice(0, HOSTED_EMBEDDER_MAX_INPUT_CHARS)
+      : text));
+    const truncatedInputs = prepared.filter((text, index) => text.length !== inputs[index]!.length).length;
     const receiptBase = {
       provider: identity.provider,
       model: identity.model,
@@ -122,8 +135,8 @@ export function createHostedEmbedderAdapter(
       runtimeImage: identity.runtimeImage,
       instruction: options?.instruction,
       providerModel: config.providerModelId ?? identity.model,
+      truncatedInputs,
     };
-    const inputs = options?.instruction ? texts.map((text) => `${options.instruction} ${text}`) : texts;
     const inputDigest = `sha256:${await sha256Hex(JSON.stringify(inputs))}`;
     const errorReceipt = (durationMs: number, timedOut: boolean, attempts: number) => ({
       ...receiptBase,
