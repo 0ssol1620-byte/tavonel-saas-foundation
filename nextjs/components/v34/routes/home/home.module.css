@@ -142,6 +142,14 @@
 }
 
 .quoteLink {
+  /*
+    A link is a pointer target of its own (WCAG 2.5.8 asks 24px): the citation sits on a 13px meta
+    line, so the box grows to the 24px floor instead of the label's line box, the way .textLink does
+    at 44px for the footer.
+  */
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
   color: var(--v34-fg-link);
   text-decoration: underline;
   text-decoration-thickness: 1px;
@@ -614,6 +622,10 @@
 }
 
 .receiptLink {
+  /* Same 24px floor as .quoteLink: the source record's link is a target, not a word in a sentence. */
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
   color: var(--v34-fg-link);
   text-decoration: underline;
   text-decoration-thickness: 1px;
