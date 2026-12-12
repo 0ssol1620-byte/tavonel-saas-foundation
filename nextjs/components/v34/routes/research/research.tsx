@@ -59,7 +59,7 @@ export function ResearchBody() {
         foot={<EvidenceBand />}
       />
 
-      <Section surface="dark" eyebrow={THREAD.eyebrow} title={THREAD.title} lead={THREAD.lead}>
+      <Section surface="green" eyebrow={THREAD.eyebrow} title={THREAD.title} lead={THREAD.lead}>
         <div className={s.thread}>
           <div className={s.threadMain}>
             <h3 className={s.threadHeading}>{thread.planets.length} planets. {inZone.length} in the {zoneName}.</h3>
