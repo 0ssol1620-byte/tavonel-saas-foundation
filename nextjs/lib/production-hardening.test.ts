@@ -334,3 +334,17 @@ describe("an unchanged object stays readable", () => {
     expect(opacity).toBeLessThan(1);
   });
 });
+/*
+  E2. The sheet's footer holds the three source links. The sheet scrolls inside its own box, so a footer
+  that is only the last row leaves the links up to 2,700px below the visible edge; it is pinned to the
+  sheet's bottom instead.
+*/
+describe("the source links stay inside the visible sheet", () => {
+  it("pins the sheet footer to the bottom of the scrolling sheet", () => {
+    const css = read("components/explore/explore-stage.module.css").replace(/\r\n/g, "\n").replace(/\/\*[\s\S]*?\*\//g, "");
+    const rule = /\.sourcePane \[data-source-sheet\] > footer \{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(rule).toMatch(/position:\s*sticky/);
+    expect(rule).toMatch(/bottom:\s*0/);
+    expect(rule).toMatch(/background:\s*var\(--g1\)/);
+  });
+});

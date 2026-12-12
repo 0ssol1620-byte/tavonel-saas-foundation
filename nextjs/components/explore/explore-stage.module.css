@@ -508,6 +508,21 @@
 */
 .sourcePane [data-source-sheet] { overflow: auto; overscroll-behavior: contain; }
 
+/*
+  E2. The three source links ("Open the reference render", "Open the acquired original", "Verify on
+  SEC") are the sheet's footer, and the footer is the last row of a sheet that scrolls: 500px below
+  the sheet's edge at 1440 and 2,700px at 390, behind the whole page and passage list. The footer is
+  where a reader goes to check the source, so it stays at the sheet's bottom edge while the rest
+  scrolls under it. It is the sheet's own grid child, so it never leaves the sheet and never reaches
+  the pager outside it, and it keeps the hairline above it and the sheet's own ground behind it.
+*/
+.sourcePane [data-source-sheet] > footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  background: var(--g1);
+}
+
 .objectLocator {
   margin: 12px 0 0;
   color: var(--verified);
