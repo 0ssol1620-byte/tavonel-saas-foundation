@@ -15,6 +15,13 @@ import {
 //     id must never be read as "ranked last".
 //   - the response is validated (indices in range, unique, finite scores) before it is trusted.
 export const HOSTED_RERANKER_REQUEST_TIMEOUT_MS = HOSTED_EMBEDDER_REQUEST_TIMEOUT_MS;
+/**
+ * The gateway accepts at most 32 texts per rerank call, while the retrieval pipeline's
+ * candidate window is 50 (DEFAULT_CANDIDATE_LIMIT). Rejecting the whole rerank for that
+ * mismatch degraded every large-corpus answer to `reranker_unavailable`, so the adapter
+ * chunks instead: a cross-encoder score is a property of the (query, text) pair, so scores
+ * from separate calls stay comparable when merged.
+ */
 export const HOSTED_RERANKER_MAX_CANDIDATES = 32;
 /**
  * BGE-RERANKER-BASE scores the first 512 tokens of the pair and nothing after them, while a
@@ -108,18 +115,45 @@ export function createHostedRerankerAdapter(
       if (candidates.length === 0) {
         return { status: "error", reason: "no candidates to rerank", receipt: errorReceipt(0, false, 0) };
       }
-      if (candidates.length > HOSTED_RERANKER_MAX_CANDIDATES) {
-        return {
-          status: "error",
-          reason: `rerank of ${candidates.length} candidates exceeds the ${HOSTED_RERANKER_MAX_CANDIDATES} the gateway accepts`,
-          receipt: errorReceipt(0, false, 0),
-        };
-      }
-
       const headers: Record<string, string> = { "content-type": "application/json" };
       const apiKey = (config.apiKey || "").trim();
       if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
 
+      const windowedQuery = query.length > HOSTED_RERANKER_MAX_TEXT_CHARS
+        ? query.slice(0, HOSTED_RERANKER_MAX_TEXT_CHARS)
+        : query;
+      const chunks: RerankerCandidate[][] = [];
+      for (let start = 0; start < candidates.length; start += HOSTED_RERANKER_MAX_CANDIDATES) {
+        chunks.push(candidates.slice(start, start + HOSTED_RERANKER_MAX_CANDIDATES));
+      }
+
+      let totalAttempts = 0;
+      const rankedAll: Array<{ id: string; score: number }> = [];
+      for (const chunk of chunks) {
+        const outcome = await rerankChunk(chunk);
+        totalAttempts += outcome.attempts;
+        if (!outcome.ok) {
+          return {
+            status: "error",
+            reason: outcome.reason,
+            receipt: errorReceipt(Date.now() - startedAt, outcome.timedOut, totalAttempts),
+          };
+        }
+        rankedAll.push(...outcome.ranked);
+      }
+      const outputDigest = `sha256:${await sha256Hex(JSON.stringify(rankedAll))}`;
+      return {
+        status: "ok",
+        ranked: rankedAll,
+        receipt: { ...receiptBase, inputDigest, outputDigest, durationMs: Date.now() - startedAt, timedOut: false, attempts: totalAttempts },
+      };
+
+      async function rerankChunk(
+        chunk: RerankerCandidate[],
+      ): Promise<
+        | { ok: true; ranked: Array<{ id: string; score: number }>; attempts: number }
+        | { ok: false; reason: string; timedOut: boolean; attempts: number }
+      > {
       for (let attempt = 1; attempt <= 2; attempt += 1) {
         let response: Response | null = null;
         let timedOut = false;
@@ -129,10 +163,8 @@ export function createHostedRerankerAdapter(
             method: "POST",
             headers,
             body: JSON.stringify({
-              query: query.length > HOSTED_RERANKER_MAX_TEXT_CHARS
-                ? query.slice(0, HOSTED_RERANKER_MAX_TEXT_CHARS)
-                : query,
-              texts: candidates.map((candidate) => (candidate.text.length > HOSTED_RERANKER_MAX_TEXT_CHARS
+              query: windowedQuery,
+              texts: chunk.map((candidate) => (candidate.text.length > HOSTED_RERANKER_MAX_TEXT_CHARS
                 ? candidate.text.slice(0, HOSTED_RERANKER_MAX_TEXT_CHARS)
                 : candidate.text)),
             }),
@@ -154,31 +186,27 @@ export function createHostedRerankerAdapter(
               ? "retrieval gateway rerank request timed out"
               : "retrieval gateway rerank request failed (network)"
             : `retrieval gateway rerank endpoint returned HTTP ${status}`;
-          return { status: "error", reason, receipt: errorReceipt(Date.now() - startedAt, timedOut, attempt) };
+          return { ok: false, reason, timedOut, attempts: attempt };
         }
 
         let payload: GatewayRerankResponse | null = null;
         try {
           payload = await response.json() as GatewayRerankResponse;
         } catch {
-          return { status: "error", reason: "retrieval gateway rerank response is not JSON", receipt: errorReceipt(Date.now() - startedAt, false, attempt) };
+          return { ok: false, reason: "retrieval gateway rerank response is not JSON", timedOut: false, attempts: attempt };
         }
-        const refusal = qualifyRerank(payload, config.providerModelId ?? identity.model, candidates.length);
+        const refusal = qualifyRerank(payload, config.providerModelId ?? identity.model, chunk.length);
         if (refusal) {
-          return { status: "error", reason: refusal, receipt: errorReceipt(Date.now() - startedAt, false, attempt) };
+          return { ok: false, reason: refusal, timedOut: false, attempts: attempt };
         }
 
         const ranked = (payload.scores as Array<{ index: number; score: number }>)
-          .map((entry) => ({ id: candidates[entry.index]!.id, score: entry.score }));
-        const outputDigest = `sha256:${await sha256Hex(JSON.stringify(ranked))}`;
-        return {
-          status: "ok",
-          ranked,
-          receipt: { ...receiptBase, inputDigest, outputDigest, durationMs: Date.now() - startedAt, timedOut: false, attempts: attempt },
-        };
+          .map((entry) => ({ id: chunk[entry.index]!.id, score: entry.score }));
+        return { ok: true, ranked, attempts: attempt };
       }
 
-      return { status: "error", reason: "retrieval gateway rerank request was not attempted", receipt: errorReceipt(Date.now() - startedAt, false, 0) };
+      return { ok: false, reason: "retrieval gateway rerank request was not attempted", timedOut: false, attempts: 0 };
+      }
     },
   };
 }

@@ -90,6 +90,47 @@ describe("createHostedRerankerAdapter", () => {
     expect(sent.texts[1]).toBe("Revenue grew 22 percent.");
   });
 
+  it("chunks a candidate window wider than the gateway's per-call cap instead of refusing it", async () => {
+    const many = Array.from({ length: 50 }, (_, index) => ({
+      id: `unit-${index + 1}`,
+      text: `Section ${index + 1} of the filing.`,
+    }));
+    const fetcher = vi.fn(async (_url: string, init: RequestInit) => {
+      const sent = JSON.parse(String(init.body)) as { texts: string[] };
+      expect(sent.texts.length).toBeLessThanOrEqual(32);
+      return gateway(sent.texts.map((_, index) => ({ index, score: 1 - index / 100 })));
+    });
+    const adapter = createHostedRerankerAdapter(IDENTITY, config, HOSTS, fetcher as unknown as typeof fetch);
+    const result = await adapter.rerank("interval?", many);
+    expect(result.status).toBe("ok");
+    if (result.status !== "ok") return;
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(result.ranked).toHaveLength(50);
+    expect(new Set(result.ranked.map((entry) => entry.id)).size).toBe(50);
+    expect(result.receipt.candidateCount).toBe(50);
+    expect(result.receipt.attempts).toBe(2);
+  });
+
+  it("fails the whole rerank when a later chunk fails, never scoring a subset", async () => {
+    const many = Array.from({ length: 40 }, (_, index) => ({
+      id: `unit-${index + 1}`,
+      text: `Section ${index + 1} of the filing.`,
+    }));
+    const fetcher = vi
+      .fn()
+      .mockImplementationOnce(async (_url: string, init: RequestInit) => {
+        const sent = JSON.parse(String(init.body)) as { texts: string[] };
+        return gateway(sent.texts.map((_, index) => ({ index, score: 0.5 })));
+      })
+      .mockResolvedValue(new Response("bad request", { status: 400 }));
+    const adapter = createHostedRerankerAdapter(IDENTITY, config, HOSTS, fetcher as unknown as typeof fetch);
+    const result = await adapter.rerank("interval?", many);
+    expect(result.status).toBe("error");
+    if (result.status !== "error") return;
+    expect(result.reason).toContain("HTTP 400");
+    expect(result.receipt.candidateCount).toBe(40);
+  });
+
   it("refuses a model other than the one the profile pins", async () => {
     const fetcher = vi.fn(async () =>
       new Response(
