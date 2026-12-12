@@ -79,6 +79,8 @@
   --v34-header-h: 72px;
   --v34-radius-pill: 100px;
   --v34-radius-panel: 8px;
+  /* every CTA (button, link-button, form submit) is 8px; pill stays for tags, chips and badges */
+  --v34-radius-button: 8px;
   --v34-radius-art: 6px;
   /* the product "screen" frame and a field (the signed-in workspace, WO-WS-2); no public route reads these */
   --v34-radius-screen: 14px;

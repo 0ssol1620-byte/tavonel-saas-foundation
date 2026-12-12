@@ -37,7 +37,7 @@
   min-height: 44px;
   padding: 0 20px;
   border: 1px solid var(--v34-rule-dark);
-  border-radius: 999px;
+  border-radius: var(--v34-radius-button);
   background: var(--v34-forest);
   color: var(--v34-on-dark);
   font: inherit;
