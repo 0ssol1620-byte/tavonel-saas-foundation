@@ -67,11 +67,12 @@ export const BGE_M3_REVISION = "142964af7e05de16511657561de8e8750fc153a0";
 export const BGE_RERANKER_V2_M3_REVISION = "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e";
 /** The paid provider both retrieval adapters dispatch through; also the circuit/ledger key. */
 export const RETRIEVAL_MODEL_PROVIDER = "cloudflare";
-export const BGE_M3_REGISTRY_ID = "retrieval-cf-bge-m3";
-export const BGE_RERANKER_V2_M3_REGISTRY_ID = "retrieval-cf-bge-reranker-base";
-/** Lineage-only ids: they name the RunPod TEI deployment this profile replaced. */
-export const LEGACY_RUNPOD_BGE_M3_REGISTRY_ID = "retrieval-bge-m3";
-export const LEGACY_RUNPOD_BGE_RERANKER_V2_M3_REGISTRY_ID = "retrieval-bge-reranker-v2-m3";
+/** Registry ids of the hosted deployment (the registry file the production env is given). */
+export const HOSTED_EMBEDDER_REGISTRY_ID = "retrieval-cf-bge-m3";
+export const HOSTED_RERANKER_REGISTRY_ID = "retrieval-cf-bge-reranker-base";
+/** Registry ids of the RunPod TEI deployment this profile replaced. */
+export const BGE_M3_REGISTRY_ID = "retrieval-bge-m3";
+export const BGE_RERANKER_V2_M3_REGISTRY_ID = "retrieval-bge-reranker-v2-m3";
 
 export type RetrievalRuntimeEnv = {
   embedderUrl: string;
@@ -110,6 +111,20 @@ function parseAllowedHosts(value: string | undefined): string[] | null {
   return hosts.length > 0 ? hosts : null;
 }
 
+/**
+ * Which recipe this deployment runs: the hosted per-token models when it names their host, the
+ * RunPod TEI pair when it does not.
+ *
+ * The profile is a deployment-level choice, not a per-request one: it decides which compile run
+ * an index belongs to, so the request path, the index-status read and the compile job must all
+ * agree on the answer. They read it here and nowhere else.
+ */
+export function deploymentUsesHostedRetrieval(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): boolean {
+  return parseAllowedHosts(env.TAVONEL_RETRIEVAL_ALLOWED_HOSTS) !== null;
+}
+
 // Fail-closed, matching readProductCoreV2Env's pattern (core-runtime-v2.ts): a caller gets
 // null and must refuse to proceed, never a partially-configured adapter that looks live
 // but silently can't reach anything.
@@ -145,8 +160,13 @@ export function readRetrievalRuntimeEnv(
   };
 }
 
-export function buildProductionRetrievalProfile(workspaceKey: string): RetrievalProfile {
-  return buildHostedRetrievalProfile(workspaceKey);
+export function buildProductionRetrievalProfile(
+  workspaceKey: string,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): RetrievalProfile {
+  return deploymentUsesHostedRetrieval(env)
+    ? buildHostedRetrievalProfile(workspaceKey)
+    : buildLegacyRunPodRetrievalProfile(workspaceKey);
 }
 
 /** The BGE-M3 + TEI recipe this runtime used before 2026-12-12; kept for lineage and tests. */
@@ -161,8 +181,9 @@ function hostedIdentityMatches(env: RetrievalRuntimeEnv): boolean {
 }
 
 export function createProductionEmbedderAdapter(env: RetrievalRuntimeEnv, workspaceKey: string): EmbedderAdapter {
-  const profile = buildProductionRetrievalProfile(workspaceKey);
-  if (!hostedIdentityMatches(env)) {
+  const hosted = hostedIdentityMatches(env);
+  const profile = hosted ? buildHostedRetrievalProfile(workspaceKey) : buildLegacyRunPodRetrievalProfile(workspaceKey);
+  if (!hosted) {
     const config: RunPodConnectionConfig = { url: env.embedderUrl, apiKey: env.apiKey };
     const adapter = createRunPodEmbedderAdapter(
       { provider: "huggingface", model: "BAAI/bge-m3", revision: BGE_M3_REVISION, dimension: 1024, normalize: true },
@@ -204,9 +225,10 @@ export function createProductionEmbedderAdapter(env: RetrievalRuntimeEnv, worksp
 }
 
 export function createProductionRerankerAdapter(env: RetrievalRuntimeEnv, workspaceKey: string): RerankerAdapter {
-  const profile = buildProductionRetrievalProfile(workspaceKey);
+  const hosted = hostedIdentityMatches(env);
+  const profile = hosted ? buildHostedRetrievalProfile(workspaceKey) : buildLegacyRunPodRetrievalProfile(workspaceKey);
   const reranker = profile.reranker!;
-  if (!hostedIdentityMatches(env)) {
+  if (!hosted) {
     const config: RunPodConnectionConfig = { url: env.rerankerUrl, apiKey: env.apiKey };
     const adapter = createRunPodRerankerAdapter(
       { provider: "huggingface", model: "BAAI/bge-reranker-v2-m3", revision: BGE_RERANKER_V2_M3_REVISION },
@@ -506,16 +528,22 @@ export function selectProductionRetrievalRuntime(
   const env = options.env === undefined ? readRetrievalRuntimeEnv() : options.env;
   const registry = options.registry === undefined ? readRetrievalModelRegistry() : options.registry;
   const profile = buildProductionRetrievalProfile(workspaceKey);
+  // The registry id follows the recipe: a hosted deployment's env lists the hosted entries, and a
+  // RunPod deployment's lists the TEI ones. Asking for the other's id would find no entry and
+  // build no adapter -- the silent degradation, again.
+  const hosted = deploymentUsesHostedRetrieval();
+  const embedderRegistryId = hosted ? HOSTED_EMBEDDER_REGISTRY_ID : BGE_M3_REGISTRY_ID;
+  const rerankerRegistryId = hosted ? HOSTED_RERANKER_REGISTRY_ID : BGE_RERANKER_V2_M3_REGISTRY_ID;
   const requests = [
     {
-      registryId: BGE_M3_REGISTRY_ID,
+      registryId: embedderRegistryId,
       role: "embedder" as const,
       provider: profile.embedding.provider,
       model: profile.embedding.model,
       revision: profile.embedding.revision,
     },
     {
-      registryId: BGE_RERANKER_V2_M3_REGISTRY_ID,
+      registryId: rerankerRegistryId,
       role: "reranker" as const,
       provider: profile.reranker!.provider,
       model: profile.reranker!.model,

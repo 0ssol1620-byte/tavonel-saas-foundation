@@ -98,8 +98,10 @@ describe("readRetrievalRuntimeEnv", () => {
 });
 
 describe("buildProductionRetrievalProfile", () => {
-  it("is the hosted per-token recipe, not the scale-to-zero TEI one", () => {
+  it("is the hosted per-token recipe once the deployment names the gateway host", () => {
+    process.env.TAVONEL_RETRIEVAL_ALLOWED_HOSTS = ".workers.dev";
     const profile = buildProductionRetrievalProfile("pilot-proof");
+    delete process.env.TAVONEL_RETRIEVAL_ALLOWED_HOSTS;
     expect(profile.id).toBe(HOSTED_RETRIEVAL_PROFILE_ID);
     expect(profile.embedding.provider).toBe("cloudflare");
     expect(profile.embedding.model).toBe(CLOUDFLARE_BGE_M3_MODEL);
@@ -108,6 +110,14 @@ describe("buildProductionRetrievalProfile", () => {
     expect(profile.embedding.normalize).toBe(true);
     expect(profile.reranker?.model).toBe(CLOUDFLARE_BGE_RERANKER_BASE_MODEL);
     expect(profile.reranker?.revision).toBe(CLOUDFLARE_MODEL_REVISION);
+  });
+
+  it("keeps the RunPod recipe for a deployment that names no hosted host", () => {
+    const profile = buildProductionRetrievalProfile("pilot-proof");
+    expect(profile.id).toBe("bge-m3-v1");
+    expect(profile.embedding.provider).toBe("huggingface");
+    expect(profile.embedding.revision).toBe(BGE_M3_REVISION);
+    expect(profile.reranker?.revision).toBe(BGE_RERANKER_V2_M3_REVISION);
   });
 
   it("still names the RunPod line it replaced, for lineage", () => {
@@ -127,7 +137,10 @@ describe("createProductionEmbedderAdapter / createProductionRerankerAdapter", ()
 
   it("builds a hosted embedder adapter whose declared identity matches the production profile", () => {
     const adapter = createProductionEmbedderAdapter(hostedEnv, "pilot-proof");
-    const profile = buildProductionRetrievalProfile("pilot-proof");
+    const profile = buildProductionRetrievalProfile(
+      "pilot-proof",
+      { TAVONEL_RETRIEVAL_ALLOWED_HOSTS: ".workers.dev" },
+    );
     expect(adapter.identity()).toEqual({
       provider: profile.embedding.provider,
       model: profile.embedding.model,
@@ -139,7 +152,10 @@ describe("createProductionEmbedderAdapter / createProductionRerankerAdapter", ()
 
   it("builds a hosted reranker adapter whose declared identity matches the production profile", () => {
     const adapter = createProductionRerankerAdapter(hostedEnv, "pilot-proof");
-    const profile = buildProductionRetrievalProfile("pilot-proof");
+    const profile = buildProductionRetrievalProfile(
+      "pilot-proof",
+      { TAVONEL_RETRIEVAL_ALLOWED_HOSTS: ".workers.dev" },
+    );
     expect(adapter.identity()).toEqual({
       provider: profile.reranker?.provider,
       model: profile.reranker?.model,

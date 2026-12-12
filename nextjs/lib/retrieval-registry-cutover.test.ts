@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { selectRegisteredRetrievalModel } from "./retrieval-model-registry";
-import { buildProductionRetrievalProfile } from "./retrieval-runtime-config";
+import { buildProductionRetrievalProfile, HOSTED_EMBEDDER_REGISTRY_ID, HOSTED_RERANKER_REGISTRY_ID } from "./retrieval-runtime-config";
 
 /*
   The registry the production environment is given, checked as the runtime will read it.
@@ -22,6 +22,11 @@ const REGISTRY = JSON.parse(
 // later `validUntil` is a new approval and a new file, not a moving test.
 const AT_CUTOVER = new Date("2026-12-12T00:00:00.000Z");
 
+// The file below is what the hosted deployment's env carries, so the profile under test must be
+// the hosted one: naming the gateway host is what selects it.
+beforeAll(() => { process.env.TAVONEL_RETRIEVAL_ALLOWED_HOSTS = ".workers.dev"; });
+afterAll(() => { delete process.env.TAVONEL_RETRIEVAL_ALLOWED_HOSTS; });
+
 describe("the production retrieval registry", () => {
   it("is an array of two entries, one per role", () => {
     expect(Array.isArray(REGISTRY)).toBe(true);
@@ -34,7 +39,7 @@ describe("the production retrieval registry", () => {
     const selection = selectRegisteredRetrievalModel(
       REGISTRY,
       {
-        registryId: "retrieval-cf-bge-m3",
+        registryId: HOSTED_EMBEDDER_REGISTRY_ID,
         role: "embedder",
         provider: profile.embedding.provider,
         model: profile.embedding.model,
@@ -52,7 +57,7 @@ describe("the production retrieval registry", () => {
     const selection = selectRegisteredRetrievalModel(
       REGISTRY,
       {
-        registryId: "retrieval-cf-bge-reranker-base",
+        registryId: HOSTED_RERANKER_REGISTRY_ID,
         role: "reranker",
         provider: reranker.provider,
         model: reranker.model,
@@ -69,7 +74,7 @@ describe("the production retrieval registry", () => {
     const selection = selectRegisteredRetrievalModel(
       REGISTRY,
       {
-        registryId: "retrieval-cf-bge-m3",
+        registryId: HOSTED_EMBEDDER_REGISTRY_ID,
         role: "embedder",
         provider: profile.embedding.provider,
         model: profile.embedding.model,
