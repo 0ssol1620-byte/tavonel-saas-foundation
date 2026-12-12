@@ -106,6 +106,13 @@ export const MARKETING_EVENTS = new Set([
   */
   "explore_proof_completed",
   /*
+    2026-12-12: the 3-minute experience's engagement start and its last-act finish. Both fire once
+    per page session from /explore, on a deliberate click, and carry at most an enumerated `from`
+    that this relay never forwards anyway. Consent, the listed-path rule and the name set apply
+    exactly as for the names above; `explore_ask_used` stays out.
+  */
+  "explore_start", "explore_complete",
+  /*
     D7's Landing V2 names. Every one of them is a click or a dwell on a public marketing page,
     which is exactly what the consent prompt says is measured -- visits and clicks on public
     pages -- so all fifteen are forwarded and none is an exception.

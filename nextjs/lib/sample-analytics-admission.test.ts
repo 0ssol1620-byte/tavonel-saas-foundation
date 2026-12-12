@@ -200,6 +200,45 @@ describe("sample marketing admission: once means once, and only for once events"
     expect(relayed).toEqual([{ name: "explore_entered", params: { page_location: "https://tavonel.com/explore", page_title: "TAVONEL" } }]);
   });
 
+  it("sample marketing admission: explore_start waits for an action and fires once, explore_complete only on the last act", async () => {
+    const { trackExploreProgress } = await import("../components/explore/explore-stage");
+    const names = () => funnelRecords().map((event) => (event.detail as { event: string }).event);
+    // Loading the module (the page load) emits nothing.
+    expect(funnelRecords()).toHaveLength(0);
+
+    trackExploreProgress("act", "world");
+    expect(names()).toEqual(["explore_start"]);
+    expect(funnelRecords()[0].detail).toEqual({ event: "explore_start", from: "act" });
+
+    // A second interaction, of any kind, does not re-emit the start.
+    trackExploreProgress("object");
+    trackExploreProgress("ask");
+    trackExploreProgress("act", "evidence");
+    expect(names()).toEqual(["explore_start"]);
+
+    // The last act of EXPLORE_ACTS completes, once, with no detail.
+    trackExploreProgress("act", "change_compare");
+    trackExploreProgress("act", "change_compare");
+    expect(names()).toEqual(["explore_start", "explore_complete"]);
+    expect(funnelRecords()[1].detail).toEqual({ event: "explore_complete" });
+
+    // Consent: the same records reach the vendor only after a yes, and carry no detail.
+    const relayed = (consent: boolean) => funnelRecords().map((event) => marketingEventPayload(consent, "/explore", event.detail)).filter(Boolean);
+    expect(relayed(false)).toEqual([]);
+    expect(relayed(true).map((payload) => payload?.name)).toEqual(["explore_start", "explore_complete"]);
+    expect(JSON.stringify(relayed(true))).not.toContain("from");
+  });
+
+  it("sample marketing admission: a start that is not on the last act does not complete", async () => {
+    const { trackExploreProgress } = await import("../components/explore/explore-stage");
+    trackExploreProgress("object");
+    trackExploreProgress("ask");
+    trackExploreProgress("act", "evidence");
+    trackExploreProgress("act");
+    expect(funnelRecords().map((event) => (event.detail as { event: string }).event)).toEqual(["explore_start"]);
+    expect(funnelRecords()[0].detail).toEqual({ event: "explore_start", from: "object" });
+  });
+
   it("sample marketing admission: two deliberate evidence opens are two records", async () => {
     const { trackFunnel } = await import("./funnel-events");
     trackFunnel("explore_evidence_opened");

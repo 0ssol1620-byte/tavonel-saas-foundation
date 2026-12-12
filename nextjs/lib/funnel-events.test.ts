@@ -153,6 +153,15 @@ describe("every declared funnel event has a control that fires it", () => {
     expect(declaredEvents).not.toContain("world_to_explore");
   });
 
+  it("declares explore_start and explore_complete as browser events with at most the existing from key", () => {
+    for (const name of ["explore_start", "explore_complete"]) {
+      expect(clientEvents).toContain(name);
+      expect(serverEvents).not.toContain(name);
+    }
+    expect(allowedDetail({ from: "act" })).toEqual({ from: "act" });
+    expect(allowedDetail({ from: "object", id: "node-1", text: "a question" } as never)).toEqual({ from: "object" });
+  });
+
   it("reads the module body but not the union that declares the names", () => {
     expect(callSites.includes("export function trackFunnelOnce"), "the module body is not in the corpus, so a wrapper's event would read as dead").toBe(true);
     expect(callSites.includes("| \"cta_clicked\""), "the union is in the corpus, so every name matches its own declaration").toBe(false);
