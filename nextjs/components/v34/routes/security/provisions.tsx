@@ -24,7 +24,7 @@ export function provisionSummary(): string {
 
 function cells(row: TrustProvision) {
   return [
-    row.subject,
+    <span key="subject" className={s.subject}>{row.subject}</span>,
     <>
       <p className={s.line}>{row.line}</p>
       <p className={s.sourceRow}>
