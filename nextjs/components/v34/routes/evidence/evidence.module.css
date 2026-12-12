@@ -1,8 +1,9 @@
 /*
   /evidence only. Colours come from --v34-* tokens and nothing else. The bands (Hero, Section,
   FinalCta) set their own surface, so a rule here that paints a background also states its foreground,
-  and the rest read --v34-fg* from the band they sit in. No animation: selecting a region steps a border
-  weight, which reads instantly and survives reduced motion.
+  and the rest read --v34-fg* from the band they sit in. No animation: selecting a region fills its row and
+  steps the box's border weight, which reads instantly and survives reduced motion. The source page
+  and its regions sit on the dark band so the paper page is the lit object on the instrument ground.
 */
 
 /* ---- hero drawing ----------------------------------------------------------------------- */
@@ -100,6 +101,7 @@
 }
 
 .caption {
+  max-width: 68ch;
   margin: 0;
   color: var(--v34-fg-muted);
   font-size: var(--v34-small);
@@ -108,6 +110,7 @@
 
 .mark {
   margin: 0;
+  font-variant-numeric: tabular-nums;
   color: var(--v34-fg-muted);
   font-size: var(--v34-eyebrow);
   font-weight: 650;
@@ -116,6 +119,7 @@
 }
 
 .excerpt {
+  max-width: 68ch;
   margin: 0;
   color: var(--v34-fg);
   font-size: 1.05rem;
@@ -125,6 +129,7 @@
 
 .locator {
   margin: 0;
+  font-variant-numeric: tabular-nums;
   color: var(--v34-fg-muted);
   font-family: var(--v34-mono);
   font-size: var(--v34-small);
@@ -133,7 +138,9 @@
 }
 
 .sourceLine {
+  max-width: 68ch;
   margin: 0;
+  font-variant-numeric: tabular-nums;
   color: var(--v34-fg-muted);
   font-size: var(--v34-small);
   line-height: 1.5;
@@ -177,30 +184,32 @@
   padding: 10px 14px;
   border: 1px solid var(--v34-fg-border);
   border-radius: var(--v34-radius-panel);
-  background: var(--v34-white);
-  color: var(--v34-ink);
+  background: transparent;
+  color: var(--v34-fg);
   font: inherit;
   text-align: left;
   cursor: pointer;
 }
 
 .row:hover {
-  background: var(--v34-secondary-hover);
-  color: var(--v34-ink);
+  background: var(--v34-fg-hover);
+  color: var(--v34-fg);
 }
 
+/* The selected row is filled with the action ground, so it never reads as the hover state beside it. */
 .row[aria-pressed="true"] {
-  border-color: var(--v34-ink);
-  background: var(--v34-green);
-  color: var(--v34-ink);
+  border-color: var(--v34-fg-action);
+  background: var(--v34-fg-action);
+  color: var(--v34-fg-action-ink);
 }
 
 .row:focus-visible {
-  outline: 3px solid var(--v34-focus);
+  outline: 3px solid var(--v34-fg-focus);
   outline-offset: 2px;
 }
 
 .rowName {
+  font-variant-numeric: tabular-nums;
   font-size: var(--v34-eyebrow);
   font-weight: 650;
   letter-spacing: 0.06em;
@@ -386,6 +395,12 @@
   .frame {
     grid-template-columns: minmax(0, 24rem) minmax(0, 1fr);
     gap: 48px;
+  }
+
+  /* The page stays beside the list while the reader steps through regions, so the box is always in view. */
+  .pageColumn {
+    position: sticky;
+    top: calc(var(--v34-header-h) + 24px);
   }
 }
 
