@@ -33,13 +33,11 @@
 .list > li + li { margin-top: 20px; }
 /* pages-05 / type-03: a chapter-index group label is navigation, not a machine identifier. */
 .group { margin: 0 0 8px; font-family: var(--v34-font); font-size: var(--v34-eyebrow); font-weight: 650; letter-spacing: .06em; color: var(--v34-label); }
-.list .link { display: block; padding: 6px 0; font-size: 14px; line-height: 1.45; color: var(--text-lo); overflow-wrap: anywhere; text-decoration: none; }
+/* Density: a rail link is a 44px row at every width and pointer, not only on touch (it measured 32px under a mouse at 1440). */
+.list .link { min-height: 44px; display: flex; align-items: center; padding: 0; font-size: 14px; line-height: 1.45; color: var(--text-lo); overflow-wrap: anywhere; text-decoration: none; }
 @media (hover: hover) and (pointer: fine) { .list .link:hover { color: var(--v34-link); text-decoration: underline; text-underline-offset: 4px; } }
 /* The section being read: weight and an underline, never colour alone (and no rule that would move the link off the container edge). */
 .list .link[aria-current="page"] { color: var(--text-hi); font-weight: 650; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
-@media (pointer: coarse), (max-width: 1079px) {
-  .list .link { min-height: 44px; display: flex; align-items: center; }
-}
 .layout { display: grid; gap: clamp(24px, 3vw, 44px); min-width: 0; }
 @media (min-width: 1080px) {
   .layout { grid-template-columns: minmax(0, 220px) minmax(0, 1fr); align-items: start; }
@@ -106,6 +104,11 @@
 .layout :global(.docs-note) { font-size: 15px !important; }
 .layout :global(.docs-table) { font-size: 14px; }
 .layout :global(.docs-table th) { font-size: 12px; line-height: 1.5; }
+/* Density: figures align by digit, and a row is at least 44px (12px + a 20px line + 12px; the 10px inline padding stays, 16px made the 81-row error table taller) with the 1px rule token between rows. Below 620px a labelled table is a card stack (tavonel-public.css) and keeps its own spacing. */
+.layout :global(.docs-table :is(th, td)) { font-variant-numeric: tabular-nums; }
+@media (min-width: 621px) {
+  .layout :global(.docs-table :is(th, td)) { padding: 12px 10px; }
+}
 /* A tool name or an identifier is read whole: it never breaks inside a word (download_pack/age). A long one scrolls inside .table-scroll. */
 .layout :global(.docs-table code) { font-size: 13px; overflow-wrap: normal; word-break: keep-all; white-space: nowrap; }
 .layout :global(.docs-code pre) { font-size: 13px; line-height: 1.7; }
@@ -142,7 +145,7 @@
 
 /* Keep the page index in document order and give it a quiet rule beside wide articles. */
 .layout .readingLayout { display: grid; gap: 20px; min-width: 0; }
-.layout .readingLayout > :global(.lede) { margin: 0; max-width: 72ch; font-size: 18px; line-height: 1.6; }
+.layout .readingLayout > :global(.lede) { margin: 0; max-width: 68ch; font-size: 18px; line-height: 1.6; }
 .articleContent { min-width: 0; max-width: 72ch; }
 /*
   WO-UI-G. The local index is a native <details>, closed: a phone no longer opens on a card of 11 links
