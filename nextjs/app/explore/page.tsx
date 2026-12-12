@@ -42,7 +42,7 @@ export const metadata: Metadata = {
   description:
     "Step inside a compiled World: open any object to the filing, the page and the exact region it came from, and see what four newly filed documents rebuilt.",
   alternates: { canonical: "/explore" },
-  openGraph: { url: "/explore" },
+  openGraph: { url: "/explore", type: "website", siteName: "TAVONEL" },
 };
 
 /*

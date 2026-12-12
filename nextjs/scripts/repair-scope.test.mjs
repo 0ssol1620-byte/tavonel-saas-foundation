@@ -7625,8 +7625,8 @@ test('affected g1-copy-truth owner: 7 exact paths select 18 direct suites and 2 
 });
 // Global exposure (GX-01..GX-04, codex/global-exposure-20261109): one finite owner, restated independently.
 import { GLOBAL_EXPOSURE_AFFECTED_PATHS, GLOBAL_EXPOSURE_AFFECTED_UNIT_FILES, GLOBAL_EXPOSURE_AFFECTED_BROWSER_FILES } from './repair-scope.mjs';
-test('affected global-exposure owner: 12 exact paths select 10 direct suites and 1 browser suite; neighbours stay unmapped', () => {
-  const paths = ['app/evaluation/page.tsx', 'app/pricing/page.tsx', 'app/robots.ts', 'e2e/evaluation-acceptance.spec.ts', 'e2e/masterplan-workbench.spec.ts', 'e2e/ux06-contact-recovery.spec.ts', 'lib/indexnow.test.ts', 'lib/landing-v2-outcome-ia.test.ts', 'lib/page-metadata.test.ts', 'lib/seo-title-lengths.test.ts', 'public/7a0ff86c91c02b35a358cdf2761b2512.txt', 'scripts/indexnow-ping.mjs'];
+test('affected global-exposure owner: 13 exact paths select 10 direct suites and 1 browser suite; neighbours stay unmapped', () => {
+  const paths = ['app/evaluation/page.tsx', 'app/pricing/page.tsx', 'app/robots.ts', 'e2e/evaluation-acceptance.spec.ts', 'e2e/masterplan-workbench.spec.ts', 'e2e/ux06-contact-recovery.spec.ts', 'lib/indexnow.test.ts', 'lib/landing-v2-outcome-ia.test.ts', 'lib/page-metadata.test.ts', 'lib/page-seo.ts', 'lib/seo-title-lengths.test.ts', 'public/7a0ff86c91c02b35a358cdf2761b2512.txt', 'scripts/indexnow-ping.mjs'];
   const suites = ['components/evaluation-page.test.tsx', 'lib/indexnow.test.ts', 'lib/landing-v2-outcome-ia.test.ts', 'lib/page-metadata.test.ts', 'lib/page-seo.test.ts', 'lib/pricing-plan-overview.test.ts', 'lib/product-claims-sync.test.ts', 'lib/route-canonical-metadata.test.ts', 'lib/seo-surface.test.ts', 'lib/seo-title-lengths.test.ts'];
   const browsers = ['e2e/evidence-first.spec.ts'];
   assert.deepEqual([[...GLOBAL_EXPOSURE_AFFECTED_PATHS], [...GLOBAL_EXPOSURE_AFFECTED_UNIT_FILES], [...GLOBAL_EXPOSURE_AFFECTED_BROWSER_FILES]], [paths, suites, browsers]);

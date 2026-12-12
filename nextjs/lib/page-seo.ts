@@ -120,9 +120,12 @@ export function pageMetadata(record: PageSeoRecord, today: Date = new Date()): M
     // No `authors` inside openGraph. og's `article:author` takes a profile URL, and a reviewer's
     // name is not one -- the name goes out as the top-level `authors` below, which is the field
     // that takes a name. If og ever needs the author, `PageVerification` gains a `reviewerUrl`.
+    // og:type and og:site_name are written here, not left to the root layout: a page-level
+    // openGraph object replaces the layout's wholesale in Next, so a helper that omits either
+    // drops it from every page built with it (/guide lost og:site_name exactly that way).
     openGraph: verified
-      ? { title, description, url: canonical, type: "article", modifiedTime: verified.at }
-      : { title, description, url: canonical, type: "website" },
+      ? { title, description, url: canonical, type: "article", siteName: "TAVONEL", modifiedTime: verified.at }
+      : { title, description, url: canonical, type: "website", siteName: "TAVONEL" },
     ...(verified ? { authors: [{ name: verified.reviewer }] } : {}),
     ...(record.index === false ? { robots: { index: false, follow: true } } : {}),
   };

@@ -301,8 +301,6 @@ describe("a page-level openGraph keeps og:type and og:site_name", () => {
   // Exempt with a reason, never to make the check pass. Remove an entry when its page is fixed.
   const EXEMPT = new Map([
     ["/auth/callback", "app/auth/callback/layout.tsx is unmapped in scripts/repair-scope.mjs, so editing it fails the affected map closed"],
-    ["/explore", "owned by another in-flight effort"],
-    ["/pricing", "owned by another in-flight effort"],
   ]);
 
   it.each(DECLARING.filter((route) => !EXEMPT.has(route)))("%s names og:type and og:site_name", (route) => {
