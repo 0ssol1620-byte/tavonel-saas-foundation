@@ -57,6 +57,61 @@ export function computeRetrievalProfileDigest(profile: Omit<RetrievalProfile, "p
 
 export const BGE_M3_BASELINE_PROFILE_ID = "bge-m3-v1";
 
+/*
+  The hosted retrieval profile (2026-12-12).
+
+  Same embedding SPACE as the baseline -- BAAI/bge-m3, 1024 dimensions, normalized -- but served
+  per-token by Cloudflare Workers AI through this repository's retrieval gateway, and reranked by
+  a hosted cross-encoder (bge-reranker-base) instead of a scale-to-zero TEI worker on RunPod.
+
+  Why the id changes with it: `profileDigest` covers the reranker identity, so a reranker swap is
+  a different recipe even though the vectors are comparable. The system's answer to "same World,
+  different recipe" is a new compile run under the new profile (0020's design), and the runtime's
+  recovery path is POST /v1/collections/{id}/retrieval-index -- not a silent mixture of two
+  profiles' ranks.
+
+  `model` is the model, not the provider's catalogue handle: BAAI/bge-m3 is what the vectors
+  mean, while `@cf/baai/bge-m3` is the id Cloudflare's API takes (CLOUDFLARE_GATEWAY_*_MODEL
+  below). Keeping those apart is what lets a second host of the same weights be a deployment
+  change instead of a new embedding space.
+
+  `revision` for a hosted model is the provider's own deployment pin. Cloudflare publishes the
+  model under its catalogue id and does not expose a hub commit sha, so the date the model entered
+  its catalogue (2025-03-17, "New models in Workers AI") is the pin that can actually be checked
+  from outside; the registry entry's evidence says exactly that rather than implying a hub revision
+  that nobody verified. bge-m3's weights are MIT-licensed and its hub commit is recorded beside it
+  for lineage.
+*/
+export const HOSTED_RETRIEVAL_PROFILE_ID = "bge-m3-cloudflare-v1";
+export const CLOUDFLARE_BGE_M3_MODEL = "BAAI/bge-m3";
+export const CLOUDFLARE_BGE_RERANKER_BASE_MODEL = "BAAI/bge-reranker-base";
+export const CLOUDFLARE_MODEL_REVISION = "cf-2025-03-17";
+/** The catalogue ids the retrieval gateway sends to Workers AI. */
+export const CLOUDFLARE_GATEWAY_EMBED_MODEL = "@cf/baai/bge-m3";
+export const CLOUDFLARE_GATEWAY_RERANK_MODEL = "@cf/baai/bge-reranker-base";
+
+/** The retrieval recipe production runs: hosted per-token models, no fixed GPU cost. */
+export function buildHostedRetrievalProfile(workspaceKey: string): RetrievalProfile {
+  const withoutDigest: Omit<RetrievalProfile, "profileDigest"> = {
+    id: HOSTED_RETRIEVAL_PROFILE_ID,
+    workspaceKey,
+    views: ["section", "claim", "entity", "table"],
+    embedding: {
+      provider: "cloudflare",
+      model: CLOUDFLARE_BGE_M3_MODEL,
+      revision: CLOUDFLARE_MODEL_REVISION,
+      dimension: 1024,
+      normalize: true,
+    },
+    lexical: { backend: "postgres_fts" },
+    fusion: { algorithm: "rrf", k: 60 },
+    reranker: { provider: "cloudflare", model: CLOUDFLARE_BGE_RERANKER_BASE_MODEL, revision: CLOUDFLARE_MODEL_REVISION },
+    indexBackend: "pgvector",
+    indexMetric: "cosine",
+  };
+  return { ...withoutDigest, profileDigest: computeRetrievalProfileDigest(withoutDigest) };
+}
+
 // Production baseline/control per the Retrieval v1 decision: BGE-M3 dense + Postgres FTS
 // lexical + RRF fusion + bge-reranker-v2-m3. Never hard-code these values at call sites —
 // go through this profile (or a stored, tenant-selected one) so a challenger profile

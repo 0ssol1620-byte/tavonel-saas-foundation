@@ -1,0 +1,52 @@
+[
+  {
+    "registryId": "retrieval-cf-bge-m3",
+    "role": "embedder",
+    "provider": "cloudflare",
+    "model": "BAAI/bge-m3",
+    "revision": "cf-2025-03-17",
+    "eligible": true,
+    "approvalStatus": "approved",
+    "approvalId": "approval-cf-bge-m3-20261212",
+    "approvedAt": "2026-12-11T00:00:00Z",
+    "verifiedAt": "2026-12-11T00:00:00Z",
+    "validUntil": "2027-06-12T00:00:00Z",
+    "license": { "status": "approved", "approvalId": "license-bge-m3-mit" },
+    "providerDataPolicy": { "status": "approved", "approvalId": "policy-cloudflare-zero-retention" },
+    "capabilityReceiptIds": ["cap-cf-bge-m3-1024d-normalized-20261212"],
+    "priceSnapshot": {
+      "snapshotId": "price-cf-bge-m3-20261212",
+      "currency": "USD",
+      "unit": "million_tokens",
+      "unitPrice": 0.012,
+      "effectiveAt": "2026-12-11T00:00:00Z",
+      "validUntil": "2027-06-12T00:00:00Z"
+    },
+    "lifecycle": { "status": "active", "permittedUses": ["fixed_retrieval"] }
+  },
+  {
+    "registryId": "retrieval-cf-bge-reranker-base",
+    "role": "reranker",
+    "provider": "cloudflare",
+    "model": "BAAI/bge-reranker-base",
+    "revision": "cf-2025-03-17",
+    "eligible": true,
+    "approvalStatus": "approved",
+    "approvalId": "approval-cf-bge-reranker-base-20261212",
+    "approvedAt": "2026-12-11T00:00:00Z",
+    "verifiedAt": "2026-12-11T00:00:00Z",
+    "validUntil": "2027-06-12T00:00:00Z",
+    "license": { "status": "approved", "approvalId": "license-bge-reranker-base-mit" },
+    "providerDataPolicy": { "status": "approved", "approvalId": "policy-cloudflare-zero-retention" },
+    "capabilityReceiptIds": ["cap-cf-bge-reranker-base-20261212"],
+    "priceSnapshot": {
+      "snapshotId": "price-cf-bge-reranker-base-20261212",
+      "currency": "USD",
+      "unit": "million_tokens",
+      "unitPrice": 0.00311,
+      "effectiveAt": "2026-12-11T00:00:00Z",
+      "validUntil": "2027-06-12T00:00:00Z"
+    },
+    "lifecycle": { "status": "active", "permittedUses": ["fixed_retrieval"] }
+  }
+]
