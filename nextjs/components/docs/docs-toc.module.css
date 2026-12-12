@@ -8,7 +8,7 @@
 */
 .rail { display: grid; gap: 14px; align-content: start; min-width: 0; }
 /*
-  WO-UI-G. The rail sticks one gap under the V34 header (--v34-header-h, 66px; the bar is sticky and in
+  WO-UI-G. The rail sticks one gap under the V34 header (--v34-header-h, 72px; the bar is sticky and in
   flow), and its own height is the viewport less the bar and two gaps, so the rail's foot never reaches
   the footer and the search field is never under the bar. It sticks inside .layout, which ends where the
   article ends: a rail longer than a short article scrolls inside itself instead of running into the footer.

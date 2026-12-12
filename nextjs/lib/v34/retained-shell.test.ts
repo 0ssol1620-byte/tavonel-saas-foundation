@@ -167,6 +167,10 @@ describe("the stage's sticky-bar height is the shell's own (WO-CI-6C, E2)", () =
     }
   });
 
+  it("is 72px on a desktop bar and 60px on a phone bar (page master plan 2026-12-12, shell rules)", () => {
+    expect(tokens.map((d) => [d.media.length, pxOf(d.value)]).sort()).toEqual([[0, 72], [1, 60]]);
+  });
+
   it("reads its own declarations, not a lookalike (parser check)", () => {
     expect(declarations(".a{--x:1px}@media (max-width: 9px){.a{color:red;--x:2px}}", "--x")).toEqual([
       { selector: ".a", media: [], value: "1px" },

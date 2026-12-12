@@ -24,11 +24,11 @@
     so every size here that is "the viewport minus the stage's chrome" loses its height too. The shell
     declares that height (`--v34-header-h`, components/v34/tokens.module.css) on `.site`, and the stage
     is deliberately outside `.site` (M2), so it cannot inherit it. This is the one place the stage
-    states it, measured in a browser: the bar is `--v34-header-h` plus its 1px rule, 67px above 760px
+    states it, measured in a browser: the bar is `--v34-header-h` plus its 1px rule, 73px above 760px
     and 61px at 760px and below. `lib/v34/retained-shell.test.ts` derives both values and the
     breakpoint from the shell's own stylesheets and fails if they drift.
   */
-  --v34-bar: 67px;
+  --v34-bar: 73px;
 }
 @media (max-width: 760px) {
   .page { --v34-bar: 61px; }

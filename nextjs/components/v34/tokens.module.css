@@ -76,7 +76,7 @@
   --v34-focus-dark: #8ae0bc;
 
   /* layout: the container (--v34-max, --v34-gutter, --v34-shell, --chrome-*) is the `.site, .container` rule below */
-  --v34-header-h: 66px;
+  --v34-header-h: 72px;
   --v34-radius-pill: 100px;
   --v34-radius-panel: 8px;
   --v34-radius-art: 6px;
