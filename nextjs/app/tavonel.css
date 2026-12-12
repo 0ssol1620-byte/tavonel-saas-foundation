@@ -79,8 +79,14 @@
       fill keeps the opaque value under its own name and the border becomes alpha.
     */
     --seam: #23282d;
-    --hairline: rgba(237, 234, 228, 0.08);
-    --hairline-hi: #2e353b;
+    /*
+    The two border tones are the instrument block's own steps now. They were 0.08 alpha and an opaque
+    #2e353b picked by eye, because that alpha had no name of its own; a chip, a panel and a table row
+    all read their edge from the same three values, on all three instrument grounds.
+    */
+    --hairline: var(--tv-rule-inst);
+    --hairline-hi: var(--tv-rule-inst-hi);
+    --hairline-lo: var(--tv-rule-inst-lo);
 
     /*
       Three text tones, down from four. --text-lo and --text-xlo differed by 1.03:1 -- a distinction
@@ -355,7 +361,15 @@
     --tv-inst-2: #17202c;         /* a raised panel (today's --g2) */
     --tv-on-inst: #edf2f5;        /* 16.89:1 on inst-1 */
     --tv-on-inst-muted: #9ba0a8;  /*  7.25:1 on inst-1 */
+    /*
+    The instrument edge, three steps (taste phase 1, Linear's hairline and Vercel's ring): a panel at
+    rest, the ring a control wears while hovered, focused or chosen, and the quiet rule between the
+    rows inside one panel. --tv-rule-inst-hi takes over the job the hand-picked opaque #2e353b did as
+    --hairline-hi, so one edge can no longer be two greys on one screen.
+    */
     --tv-rule-inst: rgb(255 255 255 / 0.09);
+    --tv-rule-inst-hi: rgb(255 255 255 / 0.16);
+    --tv-rule-inst-lo: rgb(255 255 255 / 0.05);
 
     /* ACCENT: decision.md G-H 255°, at the sRGB chroma boundary. */
     --tv-action: #005bb3;         /* oklch(48% .158 255): white on it 6.67:1, on the canvas 6.02:1, on sand 5.33:1 */
@@ -399,7 +413,7 @@
     --tv-track-label: 0.08em;
     --tv-w-display: 590;  /* 620 -> 590 (decision.md G-B) */
     --tv-w-title: 510;    /* 600 -> 510 */
-    --tv-w-ui: 560;       /* buttons, tabs, navigation */
+    --tv-w-ui: 590;       /* buttons, tabs, navigation - 560 is gone: 400 / 510 / 590 only */
     --tv-w-body: 400;     /* UX-PLAN §4.4, weight note */
 
     /* SPACE (DESIGN_MASTER §6.1: multiples of 4px only). */
@@ -444,6 +458,17 @@
     --tv-t-4: 280ms;
     --tv-t-5: 420ms;
     --tv-t-move: var(--tv-t-4);
+    /*
+    THE BUDGET (taste phase 1, Raycast and Vercel). A control may spend one of four amounts and never
+    invents a fifth: hover repaints colour and ring and moves nothing; press is a fill and 2/100 of
+    scale; a panel arrives in 200-280ms with at most the travel named here; a toggle or a keycap may
+    spring once. No 8px jumps, no layout shift, no shadow animated on a dark ground.
+    */
+    --tv-t-press: var(--dur-1);   /*  90ms */
+    --tv-t-hover: var(--dur-2);   /* 140ms */
+    --tv-t-panel: var(--dur-3);   /* 200ms */
+    --tv-t-enter: var(--dur-4);   /* 280ms; all four read the --dur scale, which the one reduced-motion block zeroes */
+    --tv-travel-panel: 4px;
     --tv-e-out: cubic-bezier(0.23, 1, 0.32, 1);
     --tv-e-inout: cubic-bezier(0.77, 0, 0.175, 1);
     --tv-e-drawer: cubic-bezier(0.32, 0.72, 0, 1);
@@ -584,7 +609,7 @@
   Transform only, so there is nothing to repaint, and the reduced-motion block removes it.
   */
 
-  button:not(:disabled):active, a.btn:active, .bt:active { transform: scale(0.97); }
+  button:not(:disabled):active, a.btn:active, .bt:active { transform: scale(0.98); }
 
   button { font: inherit; background: none; border: 0; cursor: pointer; }
 
@@ -777,7 +802,7 @@
 
   /* A card heading is the third level, not a bolder paragraph: 20px against 15px body. */
 
-  h3 { font-size: var(--t-6); line-height: 1.25; letter-spacing: -0.014em; font-variation-settings: "wght" 560; }
+  h3 { font-size: var(--t-6); line-height: 1.25; letter-spacing: -0.014em; font-variation-settings: "wght" 510; }
 
   .lede { margin: 0; font-size: clamp(15px, 1.15vw, 16px); color: var(--text-mid); max-width: 62ch; }
 
@@ -1065,7 +1090,8 @@
       transform var(--dur-1) var(--ease-out);
   }
 
-  .btn:active, .btn-primary:active { transform: scale(0.97); }
+  /* One press depth for every control in the product: 2/100 of scale, on the 90ms budget. */
+  .btn:active, .btn-primary:active { transform: scale(0.98); }
 
   .btn-md { min-height: 40px; }
 
@@ -1159,10 +1185,11 @@
     letter-spacing: 0.08em;
     text-transform: uppercase;
     color: var(--text-lo);
-    border: 1px solid var(--hairline);
+    border: 1px solid transparent;
+    box-shadow: inset 0 0 0 1px var(--tv-rule-inst);
     border-radius: var(--r-inst);
     padding: 3px 9px;
-    transition: color var(--dur-3) var(--ease-out), border-color var(--dur-3) var(--ease-out);
+    transition: color var(--tv-t-hover) var(--ease-out), box-shadow var(--tv-t-hover) var(--ease-out);
   }
 }
 
@@ -1170,7 +1197,7 @@
 
   @media (hover: hover) and (pointer: fine) {
 
-    .mini:hover { color: var(--text-hi); border-color: var(--hairline-hi); }
+    .mini:hover { color: var(--text-hi); box-shadow: inset 0 0 0 1px var(--tv-rule-inst-hi); }
   }
 }
 
@@ -1296,7 +1323,9 @@
     gap: 1px;
     margin-top: 12px;
     background: var(--seam);
-    border: 1px solid var(--hairline);
+    border: 1px solid transparent;
+    outline: 1px solid var(--tv-rule-inst);
+    outline-offset: -1px;
   }
 
   .input-formats {
@@ -1783,7 +1812,7 @@
   and prepositions on a security page are the clearest possible signal that nobody read it. The
   strings are written in sentence case; they are rendered that way. */
 
-  .chain .link h2 { font-size: 17px; letter-spacing: -0.012em; font-variation-settings: "wght" 560; }
+  .chain .link h2 { font-size: 17px; letter-spacing: -0.012em; font-variation-settings: "wght" 510; }
 
 
   /* A held-open decision reads as changed; an absent configuration reads as absent. `closed` and
@@ -1865,7 +1894,8 @@
     align-items: center;
     min-height: 44px;
     padding: 6px 12px;
-    border: 1px solid var(--hairline);
+    border: 1px solid transparent;
+    box-shadow: inset 0 0 0 1px var(--tv-rule-inst);
     border-radius: var(--r-inst);
     color: var(--text-mid);
     font-size: 12px;
@@ -1920,7 +1950,8 @@
     font-family: var(--f-sans);
     font-size: var(--t-1);
     color: var(--text-lo);
-    border: 1px solid var(--hairline);
+    border: 1px solid transparent;
+    box-shadow: inset 0 0 0 1px var(--tv-rule-inst);
     border-radius: var(--r-inst);
     padding: 4px 9px;
     background: rgba(14, 16, 17, 0.7);
@@ -1946,7 +1977,9 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 1px;
     background: var(--seam);
-    border: 1px solid var(--hairline);
+    border: 1px solid transparent;
+    outline: 1px solid var(--tv-rule-inst);
+    outline-offset: -1px;
     border-radius: var(--r-paper-lg);
     overflow: hidden;
     max-width: 1000px;
@@ -1957,14 +1990,22 @@
 
   /* ============================================================ panels */
 
-  .panel { border: 1px solid var(--hairline); border-radius: var(--r-inst-lg); background: rgba(14, 16, 17, 0.82); overflow: hidden; }
+  /*
+  A panel's edge is a 1px ring drawn on the border strip, not a fill under it: every one of these
+  surfaces holds children that reach its edge (a .panel-head with its own ground, or a gap:1px
+  grid whose cells are filled), and an inset shadow would be painted under them. An outline at
+  -1px follows the radius and sits above the children, so a chip, a table and a panel wear the
+  same 1px edge and there is nothing left to cast a shadow on a dark ground.
+  */
+
+  .panel { border: 1px solid transparent; outline: 1px solid var(--tv-rule-inst); outline-offset: -1px; border-radius: var(--r-inst-lg); background: rgba(14, 16, 17, 0.82); overflow: hidden; }
 
   .panel-head {
     display: flex;
     align-items: center;
     gap: 12px;
     padding: 10px 16px;
-    border-bottom: 1px solid var(--hairline);
+    border-bottom: 1px solid var(--tv-rule-inst-lo);
     background: var(--g2);
     font-family: var(--f-sans);
     font-size: var(--t-1);
@@ -1990,7 +2031,8 @@
     font-size: var(--t-1);
     letter-spacing: 0.04em;
     color: var(--text-lo);
-    border: 1px solid var(--hairline);
+    border: 1px solid transparent;
+    box-shadow: inset 0 0 0 1px var(--tv-rule-inst);
     border-radius: var(--r-inst);
     padding: 5px 10px;
     background: var(--g1);
@@ -2050,7 +2092,7 @@
 
   .arch .t2::before { content: "└─"; position: absolute; left: 0; color: var(--decor); }
 
-  .cr { display: grid; grid-template-columns: 118px minmax(0, 1fr); gap: 14px; padding: 9px 18px; border-top: 1px solid var(--hairline); font-family: var(--f-sans); font-size: var(--t-1); }
+  .cr { display: grid; grid-template-columns: 118px minmax(0, 1fr); gap: 14px; padding: 9px 18px; border-top: 1px solid var(--tv-rule-inst-lo); font-family: var(--f-sans); font-size: var(--t-1); }
 
   .cr .k { color: var(--text-lo); letter-spacing: 0.09em; text-transform: uppercase; font-size: var(--t-1); padding-top: 2px; }
 
@@ -2123,7 +2165,7 @@
 
   .log .hi { color: var(--text-hi); }
 
-  .meters { display: grid; gap: 1px; background: var(--seam); border-top: 1px solid var(--hairline); }
+  .meters { display: grid; gap: 1px; background: var(--seam); border-top: 1px solid var(--tv-rule-inst-lo); }
 
   .meter { background: var(--g1); padding: 11px 18px; display: grid; grid-template-columns: 150px 92px minmax(0, 1fr); gap: 16px; align-items: center; font-family: var(--f-sans); font-size: var(--t-1); }
 
@@ -2166,20 +2208,21 @@
 
   .qswitch { display: flex; flex-wrap: wrap; gap: 8px; }
 
-  .q { border: 1px solid var(--hairline); border-radius: var(--r-inst); padding: 8px 13px; font-size: var(--t-2); color: var(--text-lo); transition: color var(--dur-3) var(--ease-out), border-color var(--dur-3) var(--ease-out), background var(--dur-3) var(--ease-out); text-align: left; }
+  .q { border: 1px solid transparent; box-shadow: inset 0 0 0 1px var(--tv-rule-inst); border-radius: var(--r-inst); padding: 8px 13px; font-size: var(--t-2); color: var(--text-lo); transition: color var(--tv-t-hover) var(--ease-out), box-shadow var(--tv-t-hover) var(--ease-out), background var(--tv-t-hover) var(--ease-out); text-align: left; }
 }
 
 @layer components {
 
   @media (hover: hover) and (pointer: fine) {
 
-    .q:hover { color: var(--text-mid); border-color: var(--hairline-hi); }
+    .q:hover { color: var(--text-mid); box-shadow: inset 0 0 0 1px var(--tv-rule-inst-hi); }
   }
 }
 
 @layer components {
 
-  .q.on { color: var(--text-hi); border-color: var(--hairline-hi); background: var(--g2); }
+  .q.on { color: var(--text-hi); box-shadow: inset 0 0 0 1px var(--tv-rule-inst-hi); background: var(--g2); }
+  /* Hover is colour and ring, and nothing moves: no lift, no scale, no travel. */
 
   .twoworlds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--seam); }
 
@@ -2197,7 +2240,7 @@
 
   .wn { margin: 0; font-size: var(--t-2); color: var(--text-lo); }
 
-  .wsrc { display: grid; grid-template-columns: 172px minmax(0, 1fr); gap: 14px; padding: 11px 18px; border-top: 1px solid var(--hairline); font-family: var(--f-sans); font-size: var(--t-1); }
+  .wsrc { display: grid; grid-template-columns: 172px minmax(0, 1fr); gap: 14px; padding: 11px 18px; border-top: 1px solid var(--tv-rule-inst-lo); font-family: var(--f-sans); font-size: var(--t-1); }
 
   .wsrc .k { color: var(--text-lo); letter-spacing: 0.08em; text-transform: uppercase; font-size: var(--t-1); }
 
@@ -2206,7 +2249,7 @@
 
   /* ---------------------------------------------------------- 10 source boundary */
 
-  .chain { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--seam); border: 1px solid var(--hairline); border-radius: var(--r-paper-lg); overflow: hidden; }
+  .chain { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--seam); border: 1px solid transparent; outline: 1px solid var(--tv-rule-inst); outline-offset: -1px; border-radius: var(--r-paper-lg); overflow: hidden; }
 }
 
 @layer detail-completion {
@@ -2266,7 +2309,7 @@
 
   /* ---------------------------------------------------------- 11 evidence tiles */
 
-  .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--seam); border: 1px solid var(--hairline); border-radius: var(--r-paper-lg); overflow: hidden; }
+  .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--seam); border: 1px solid transparent; outline: 1px solid var(--tv-rule-inst); outline-offset: -1px; border-radius: var(--r-paper-lg); overflow: hidden; }
 
 
   /*
@@ -2840,7 +2883,7 @@
   point, so it is one pixel and not a gap. The only motion is a short stagger as a page arrives;
   it renders the reader's region order and is removed under reduced motion. */
 
-  .reading { border: 1px solid var(--hairline); border-radius: var(--r-inst); overflow: hidden; background: var(--seam); display: grid; gap: 1px; }
+  .reading { border: 1px solid transparent; outline: 1px solid var(--tv-rule-inst); outline-offset: -1px; border-radius: var(--r-inst); overflow: hidden; background: var(--seam); display: grid; gap: 1px; }
 
 
   /* An instrument strip, not a caption: the numbers sit on one baseline and never reflow as they
@@ -2911,13 +2954,13 @@
   /* The six passes, by what each produced. Deliberately a ledger, not a timeline: there is no
   duration to show, because the compile is a pure function that finishes in milliseconds. */
 
-  .passes { display: grid; gap: 1px; background: var(--seam); border: 1px solid var(--hairline); border-radius: var(--r-inst); overflow: hidden; }
+  .passes { display: grid; gap: 1px; background: var(--seam); border: 1px solid transparent; outline: 1px solid var(--tv-rule-inst); outline-offset: -1px; border-radius: var(--r-inst); overflow: hidden; }
 
   .pass { background: var(--ground); padding: 8px 13px; display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 12px; align-items: baseline; font-family: var(--f-sans); font-size: var(--t-1); }
 
   .pass[data-empty="1"] .pass-v { color: var(--text-lo); }
 
-  .tree { display: grid; gap: 1px; background: var(--seam); border: 1px solid var(--hairline); border-radius: var(--r-inst); overflow: hidden; }
+  .tree { display: grid; gap: 1px; background: var(--seam); border: 1px solid transparent; outline: 1px solid var(--tv-rule-inst); outline-offset: -1px; border-radius: var(--r-inst); overflow: hidden; }
 
 
   /* The roots arrive in the order the compiler built them. This is not a loading state -- the whole
@@ -2970,7 +3013,7 @@
 
   .ask-result ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 
-  .ask-result li { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--hairline); border-radius: var(--r-inst); background: var(--ground); font-family: var(--f-sans); font-size: var(--t-1); color: var(--text-lo); overflow-wrap: anywhere; }
+  .ask-result li { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid transparent; box-shadow: inset 0 0 0 1px var(--tv-rule-inst); border-radius: var(--r-inst); background: var(--ground); font-family: var(--f-sans); font-size: var(--t-1); color: var(--text-lo); overflow-wrap: anywhere; }
 
   .ask-result li b { font-weight: 400; color: var(--text-mid); }
 
@@ -3539,7 +3582,7 @@
     display: block;
     font-size: 16px;
     letter-spacing: -0.015em;
-    font-variation-settings: "wght" 560;
+    font-variation-settings: "wght" 590;
     font-weight: 500;
     color: inherit;
   }
@@ -4521,7 +4564,7 @@
     transition-timing-function: var(--ease-out);
   }
 
-  .workspace button:active { transform: scale(0.97); }
+  .workspace button:active { transform: scale(0.98); }
 
 
   /* Utility text stays readable; mono is metadata, not a body typeface. */
