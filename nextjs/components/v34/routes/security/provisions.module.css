@@ -40,7 +40,7 @@
 
 .line {
   margin: 0;
-  max-width: 80ch;
+  max-width: 68ch;
   color: var(--v34-fg);
   line-height: 1.55;
 }
