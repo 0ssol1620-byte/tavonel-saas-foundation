@@ -59,4 +59,26 @@ describe("2026-09-20 visual refinement", () => {
     // the headline is split into sentences in code since the lookbehind went (Safari before 16.4)
     expect(read("components/landing-v2/hero-statement.tsx")).toContain("sentences(arm || copy.headline)");
   });
+  // Backlog #20: the legal documents' layout, scoped to a class only PolicyLayout carries.
+  it("scopes the legal-page layout rules to .legal-page, which only PolicyLayout sets", () => {
+    const css = read("app/product-polish.css").replace(/\r\n/g, "\n");
+    const layout = read("components/policy-layout.tsx");
+    expect(layout).toMatch(/legal \? "scene doc policy-page legal-page" : "scene doc policy-page"/);
+    expect(layout).toMatch(/<PolicyDocument \{\.\.\.document\} legal>/);
+    // 44px rows for the "On this page" index, lists held to the 68ch token, ledger figures.
+    expect(css).toMatch(/\.legal-page nav\[aria-label="On this page"\] a \{[^}]*min-height: 44px/);
+    expect(css).toMatch(/\.legal-page \.policy-copy :is\(ul, ol\) \{ max-width: var\(--tv-measure, 68ch\); \}/);
+    expect(css).toMatch(/\.legal-page \.docs-table \{[^}]*font-variant-numeric: tabular-nums/);
+    expect(css).toMatch(/@media \(min-width: 621px\) \{\s*\.legal-page \.docs-table :is\(th, td\) \{ padding: 12px; \}/);
+    // A phone gets a table wide enough to keep words whole, scrolling inside its own frame.
+    expect(css).toMatch(/@media \(max-width: 640px\) \{\s*\.legal-page \.docs-table \{ min-width: 36rem; \}/);
+    // No rule of this block reaches a shared docs selector.
+    const block = css.slice(css.indexOf("Legal documents: /privacy"));
+    expect(block).not.toMatch(/(^|\n)\s*(\.docs-body|\.docs-table|\.policy-copy)\b/);
+  });
+  it("makes /privacy's scrolling table frames keyboard reachable", () => {
+    const page = read("app/privacy/page.tsx");
+    expect(page.match(/<div className="table-scroll" tabIndex=\{0\}>/g)).toHaveLength(2);
+    expect(page).not.toMatch(/<div className="table-scroll">/);
+  });
 });
