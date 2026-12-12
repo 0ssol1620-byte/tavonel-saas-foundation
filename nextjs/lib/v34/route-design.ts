@@ -35,6 +35,7 @@
   `route-templates.ts`: it must not reach a client bundle (`route-design.test.ts` walks the import graph).
 */
 
+/* Design-document terms: surface "mixed" = the design's "hybrid"; darkShareMin/Max = its "darkRatioTarget" range. Names kept from the draft to avoid churn (Muse, 2026-12-13). */
 export type RouteSurface = "paper" | "instrument" | "mixed";
 
 export type RouteArchetype =
