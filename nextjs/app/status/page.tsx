@@ -106,6 +106,7 @@ const COMPONENT_LABEL: Record<string, string> = {
   website: "Website",
   authentication: "Authentication",
   documentPipeline: "Document pipeline",
+  customerIntake: "Customer file intake",
   billing: "Billing",
   export: "Export",
 };
@@ -161,6 +162,14 @@ export default async function StatusPage() {
       ? <p>Scheduled dependency checks begin reporting here with the next run: {DEPENDENCIES_SENTENCE}</p>
       : <div className="status-list">{probe.rows.map((row) => <article key={row.name} data-state={row.state === "operational" ? "operational" : row.state === "failed" ? "failed" : row.state === "configured" ? "configured" : "not_configured"}><span>{row.state}</span><h3>{row.label}</h3><p>{row.detail}</p></article>)}</div>}
     <p>Full pipeline check: {probe.fixtureE2E}</p>
+    {/*
+      The same not-covered pattern, for the two silences a reader could fill in wrongly: a
+      database row that says operational is not a statement about backups or restores, and
+      no row above says anything about the MCP surface at all. Neither line claims the thing
+      is broken or working; each says this page does not report it.
+    */}
+    <p>Database backup and restore: Not covered. Nothing on this page reports whether backups are being taken or a restore has been tested, and a database check passing does not answer either question.</p>
+    <p>MCP availability: Not covered. Nothing on this page reports whether the MCP server is reachable or its tools are answering.</p>
     </div>
 
     {/*

@@ -54,5 +54,10 @@ describe("public operations", () => {
     const open = ["customerIntake", "customerData", "cdr", "ocrGpu"] as const;
     expect(open.every((key) => activationPolicy[key].enabled)).toBe(true);
     expect(status.components.documentPipeline.state).toBe("configured");
+    // The intake row is the activation policy itself, so /status and /api/status answer
+    // "is uploading my own files open" from one source and cannot drift apart.
+    expect(status.components.customerIntake.state)
+      .toBe(activationPolicy.customerIntake.enabled ? "configured" : "closed");
+    expect(status.components.customerIntake.detail).toBe(activationPolicy.customerIntake.reason);
   });
 });

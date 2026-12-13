@@ -44,6 +44,12 @@ export type PageSeoRecord = {
   /** hreflang -> same-origin path. Must name this page too, or the annotation omits itself. */
   languages?: PageLanguages;
   verified?: PageVerification | null;
+  /**
+   * Real publication dates for an article page, from the same registry the Article JSON-LD
+   * reads. Present means og:type=article with article:published_time/modified_time; the
+   * dates are never derived here and never refreshed without the registry changing.
+   */
+  article?: { published: string; modified: string } | null;
 };
 
 /*
@@ -123,9 +129,20 @@ export function pageMetadata(record: PageSeoRecord, today: Date = new Date()): M
     // og:type and og:site_name are written here, not left to the root layout: a page-level
     // openGraph object replaces the layout's wholesale in Next, so a helper that omits either
     // drops it from every page built with it (/guide lost og:site_name exactly that way).
-    openGraph: verified
-      ? { title, description, url: canonical, type: "article", siteName: "TAVONEL", modifiedTime: verified.at }
-      : { title, description, url: canonical, type: "website", siteName: "TAVONEL" },
+    // An article record (registry publication dates) and a verification both make this an
+    // article card; when both exist the verification date is the modified time it signed.
+    openGraph:
+      verified || record.article
+        ? {
+            title,
+            description,
+            url: canonical,
+            type: "article",
+            siteName: "TAVONEL",
+            ...(record.article ? { publishedTime: record.article.published } : {}),
+            modifiedTime: verified ? verified.at : record.article!.modified,
+          }
+        : { title, description, url: canonical, type: "website", siteName: "TAVONEL" },
     ...(verified ? { authors: [{ name: verified.reviewer }] } : {}),
     ...(record.index === false ? { robots: { index: false, follow: true } } : {}),
   };

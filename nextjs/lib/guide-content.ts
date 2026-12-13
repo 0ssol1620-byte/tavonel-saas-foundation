@@ -1,7 +1,7 @@
 import { activationPolicy } from "./activation-policy";
 import { BILLING_OFFERS } from "./billing-catalog";
 import type { DocsBlock } from "./docs-content";
-import { MCP_TOOLS, MCP_TOOL_COUNT_WORD } from "./mcp-tools";
+import { MCP_LIVE_EXTENSION_TOOL_COUNT, MCP_LIVE_TOOL_COUNT_WORD, MCP_TOOLS, MCP_TOOL_COUNT_WORD } from "./mcp-tools";
 import { KO_CHROME, type SiteLink } from "./site-navigation";
 import { SUPPORT_ACKNOWLEDGEMENT } from "./support-targets";
 
@@ -94,9 +94,11 @@ export const GUIDE_API_KEY_CHAPTERS: readonly string[] = Object.keys(CHAPTER_API
   The first edition. Moved by a person when the content changes, never derived at render time --
   the same rule as `DOCS_REVIEWED`.
 */
-export const GUIDE_REVIEWED = "2026-11-09";
+export const GUIDE_REVIEWED = "2026-12-14";
 /** The first edition's date, which the appendix's change table keeps when GUIDE_REVIEWED moves. */
 export const GUIDE_FIRST_EDITION = "2026-10-19";
+/** When the guide videos were re-recorded; the appendix row keeps this date when GUIDE_REVIEWED moves. */
+export const GUIDE_VIDEOS_RECORDED = "2026-11-09";
 
 /*
   The variants and caption languages the video lane recorded (VIDEO-MANIFEST.json `files`): a
@@ -405,7 +407,7 @@ const EN: GuideChapter[] = [
     id: "connect-the-mcp-bridge",
     title: "Connect the MCP bridge",
     blocks: [
-      { kind: "prose", text: `The MCP server is a single file, tavonel-mcp.mjs, with ${MCP_TOOL_COUNT_WORD} read-only tools. You can run it from npm as tavonel-mcp, or download the file, check its digest and point your client at it; this chapter takes the download, which is the audited path.` },
+      { kind: "prose", text: `The MCP server is a single file, tavonel-mcp.mjs, with ${MCP_TOOL_COUNT_WORD} read-only tools. You can run it from npm as tavonel-mcp, or download the file, check its digest and point your client at it; this chapter takes the download, which is the audited path. That file is the local server; the remote connector serves ${MCP_LIVE_TOOL_COUNT_WORD} read-only tools in all, the same core plus the extension tools. /docs/mcp describes both.` },
       {
         kind: "steps",
         items: [
@@ -541,7 +543,7 @@ const EN: GuideChapter[] = [
       {
         kind: "table",
         head: ["Date", "Change"],
-        rows: [[GUIDE_FIRST_EDITION, "First edition: chapters 0 to 13 and this appendix."], [GUIDE_REVIEWED, "The guide videos re-recorded on tavonel.com, desktop and phone, with their captions re-synced."]],
+        rows: [[GUIDE_FIRST_EDITION, "First edition: chapters 0 to 13 and this appendix."], [GUIDE_VIDEOS_RECORDED, "The guide videos re-recorded on tavonel.com, desktop and phone, with their captions re-synced."], [GUIDE_REVIEWED, "The MCP chapter now distinguishes the local server's core tools from the remote connector's full read-only set."]],
       },
     ],
     links: [{ href: "/docs/concepts", label: "Concepts" }],
@@ -735,7 +737,7 @@ const KO: GuideChapter[] = [
     id: "connect-the-mcp-bridge",
     title: "MCP 브리지 연결",
     blocks: [
-      { kind: "prose", text: `MCP 서버는 파일 하나, tavonel-mcp.mjs이며 읽기 전용 도구 ${MCP_TOOLS.length}개를 제공합니다. npm에서 tavonel-mcp로 실행할 수도 있고, 파일을 내려받아 다이제스트를 확인한 뒤 클라이언트가 그 파일을 가리키게 할 수도 있습니다. 이 장은 감사된 경로인 다운로드를 따릅니다.` },
+      { kind: "prose", text: `MCP 서버는 파일 하나, tavonel-mcp.mjs이며 읽기 전용 도구 ${MCP_TOOLS.length}개를 제공합니다. npm에서 tavonel-mcp로 실행할 수도 있고, 파일을 내려받아 다이제스트를 확인한 뒤 클라이언트가 그 파일을 가리키게 할 수도 있습니다. 이 장은 감사된 경로인 다운로드를 따릅니다. 이 파일은 로컬 서버입니다. 원격 커넥터는 읽기 전용 도구 ${MCP_TOOLS.length + MCP_LIVE_EXTENSION_TOOL_COUNT}개를 제공하며, 같은 핵심 도구에 확장 도구가 더해진 구성입니다. 두 경로 모두 /docs/mcp에 안내되어 있습니다.` },
       {
         kind: "steps",
         items: [
@@ -846,7 +848,7 @@ const KO: GuideChapter[] = [
       {
         kind: "table",
         head: ["날짜", "변경"],
-        rows: [[GUIDE_FIRST_EDITION, "초판: 0장부터 13장까지와 이 부록."], [GUIDE_REVIEWED, "가이드 영상을 tavonel.com에서 데스크톱과 휴대폰으로 다시 녹화하고 자막을 다시 맞춤."]],
+        rows: [[GUIDE_FIRST_EDITION, "초판: 0장부터 13장까지와 이 부록."], [GUIDE_VIDEOS_RECORDED, "가이드 영상을 tavonel.com에서 데스크톱과 휴대폰으로 다시 녹화하고 자막을 다시 맞춤."], [GUIDE_REVIEWED, "MCP 장에서 로컬 서버의 핵심 도구와 원격 커넥터의 전체 읽기 전용 도구 구성을 구분해 안내함."]],
       },
     ],
     links: [{ href: "/docs/concepts", label: "개념" }],

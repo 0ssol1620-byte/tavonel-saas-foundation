@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GET as legacyStatus } from "../app/api/status/route";
+import { GET as health } from "../app/api/health/route";
 import { GET as publicStatusV2 } from "../app/api/status/v2/route";
 import { parsePublicStatusV2 } from "./public-status-contract";
 import { activationPolicy } from "./activation-policy";
@@ -17,6 +18,18 @@ describe("status API compatibility", () => {
     expect(body.mode).toBe("foundation");
     expect(body).toHaveProperty("activationPolicy");
     expect(body).toHaveProperty("auth");
+    // Freshness a machine consumer can read without trusting the Date header: the same
+    // checkedAt the v2 contract publishes, stamped when this snapshot was read.
+    expect(typeof body.checkedAt).toBe("string");
+    expect(Number.isNaN(Date.parse(body.checkedAt as string))).toBe(false);
+    expect(Math.abs(Date.now() - Date.parse(body.checkedAt as string))).toBeLessThan(60_000);
+
+    // The conventional health path is not a health claim: JSON 404 with a
+    // pointer to the status surface, never a 200 probe answer.
+    const healthResponse = health();
+    expect(healthResponse.status).toBe(404);
+    expect(healthResponse.headers.get("cache-control")).toBe("no-store");
+    expect(await healthResponse.json()).toEqual({ code: "NOT_FOUND", see: "/api/status" });
   });
 
   it("serves the separate public v2 contract without legacy operator fields", async () => {

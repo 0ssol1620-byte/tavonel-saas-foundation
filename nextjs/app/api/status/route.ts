@@ -20,7 +20,8 @@ export function GET() {
     ? "google_oauth_configured"
     : "not_configured";
   const commercial = readCommercialState();
-  const availableActions = readPublicStatusV2().availableActions;
+  const publicStatus = readPublicStatusV2();
+  const availableActions = publicStatus.availableActions;
   const sandbox = commercial.provider === "sandbox";
   const billingChecks = {
     webhook: Boolean(process.env.PADDLE_WEBHOOK_SECRET?.trim()),
@@ -65,6 +66,10 @@ export function GET() {
       coreV2,
       // WO-REL-2: whether TAVONEL_PAGE_METER_COHORT holds a valid value. Never which workspaces.
       pageMeter: pageMeterCohortConfigured() ? "page_meter_cohort_configured" : "page_meter_cohort_not_configured",
+      // Freshness for machine consumers, from the same snapshot as the action policy above
+      // (and the same field /api/status/v2 already publishes). It dates this configuration
+      // snapshot; it does not claim a request recently succeeded.
+      checkedAt: publicStatus.checkedAt,
     },
     { headers: { "Cache-Control": "no-store" } },
   );

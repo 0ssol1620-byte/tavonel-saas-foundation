@@ -341,6 +341,11 @@ describe("§77 /status scope", () => {
     expect(page).toContain("configured and its gate is open");
     expect(page).toContain("It does not mean a request recently succeeded");
     expect(page).toContain("Scheduled checks report request outcomes separately");
+    // The silences are stated, not left for a reader to fill in: a database row is not a
+    // backup claim, and no row above reports on the MCP surface.
+    expect(page).toContain('customerIntake: "Customer file intake"');
+    expect(page).toContain("Database backup and restore: Not covered");
+    expect(page).toContain("MCP availability: Not covered");
   });
 
   it("never claims all systems are operational", () => {

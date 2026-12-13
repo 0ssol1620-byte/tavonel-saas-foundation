@@ -1,13 +1,22 @@
 import type { Metadata, Viewport } from "next";
 import { pageMetadata } from "@/lib/page-seo";
 import { breadcrumbList } from "@/lib/structured-data";
-import { V34_ORIGIN, v34Route, v34RouteByPath, type V34RouteKey } from "./routes";
+import { V34_LIVE_ROUTES, V34_ORIGIN, v34Route, v34RouteByPath, type V34RouteKey } from "./routes";
 
 /** Held routes are noindex; pageMetadata also writes the canonical and og:url from the path. */
 export function routeMetadata(key: V34RouteKey): Metadata {
-  const { title, description, path, release } = v34Route(key);
+  const route = v34Route(key);
+  const { title, description, path, release } = route;
   // pageMetadata writes og:type and og:site_name itself; nothing to add here.
-  return pageMetadata({ title, description, canonical: path, index: release === "live" });
+  // Article routes pass their registry dates so the og card agrees with the Article JSON-LD
+  // and the byline: one source, three renderings.
+  return pageMetadata({
+    title,
+    description,
+    canonical: path,
+    index: release === "live",
+    article: route.schema === "Article" && route.article ? route.article : null,
+  });
 }
 
 /** V34 palette is fixed light regardless of OS appearance. */
@@ -40,6 +49,28 @@ export function routeJsonLd(key: V34RouteKey): readonly JsonLd[] {
     return [{ "@context": "https://schema.org", "@type": "WebSite", name: "TAVONEL", url: `${V34_ORIGIN}/` }];
   }
   const nodes: JsonLd[] = [breadcrumbList(trail(key))];
+  if (route.schema === "CollectionPage") {
+    // The declaration and the output agree: a CollectionPage whose ItemList is the live
+    // articles under it, generated from the registry so held pieces never appear.
+    const items = V34_LIVE_ROUTES.filter(
+      (r) => r.schema === "Article" && r.path.startsWith(`${route.path}/`),
+    );
+    nodes.push({
+      "@context": "https://schema.org",
+      "@type": "CollectionPage",
+      name: route.heading,
+      url: route.canonical,
+      mainEntity: {
+        "@type": "ItemList",
+        itemListElement: items.map((r, i) => ({
+          "@type": "ListItem",
+          position: i + 1,
+          name: r.heading,
+          url: r.canonical,
+        })),
+      },
+    });
+  }
   if (route.schema === "Article" && route.article) {
     const organization = { "@id": `${V34_ORIGIN}/#organization` };
     nodes.push({
