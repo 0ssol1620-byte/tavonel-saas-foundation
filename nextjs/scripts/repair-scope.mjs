@@ -1973,13 +1973,13 @@ export const COMPILE_JOB_STALL_AFFECTED_UNIT_FILES = Object.freeze([
   'lib/compile-job-panel.test.ts', 'lib/workspace-failure-copy.test.ts', 'lib/compile-job-scheduling.test.ts',
   'lib/compile-job-expiry.test.ts',
 ]);
-// Switch-on (D-12 / R1) and billing HMAC integrity (PR #201, 2026-11-09): the nineteen endpoints no owner listed -- the four
+// Switch-on (D-12 / R1) and billing HMAC integrity (PR #201, 2026-11-09): the twenty endpoints no owner listed -- the health 404 pointer (Bundle C3), the four
 // billing routes that now read the one secret reader, the reader and its suite, the trial digest reader, and the copy and
 // posture suites the switch moved. They select every suite that pins the switched copy or a billing secret call site.
 // Product code, so never nativeReuse. No browser suite of its own: the switch's browser specs are owned above.
 export const SWITCH_ON_BILLING_INTEGRITY_AFFECTED_PATHS = Object.freeze([
   'app/api/billing/checkout/route.ts', 'app/api/operations/p0/credits/release/route.ts', 'app/api/paddle/webhook/route.ts',
-  'app/api/status/route.ts', 'components/trust-next.tsx', 'lib/billing-secrets.test.ts', 'lib/billing-secrets.ts',
+  'app/api/health/route.ts', 'app/api/status/route.ts', 'components/trust-next.tsx', 'lib/billing-secrets.test.ts', 'lib/billing-secrets.ts',
   'lib/checkout-customer-data-gate.test.ts', 'lib/customer-data-live-path.test.ts', 'lib/landing-v2-use.test.ts',
   'lib/operations.test.ts', 'lib/paddle-webhook-route.test.ts', 'lib/page-seo.test.ts', 'lib/pricing-estimator.test.ts',
   'lib/product-claims-sync.test.ts', 'lib/public-status.test.ts', 'lib/status-route-contract.test.ts',
