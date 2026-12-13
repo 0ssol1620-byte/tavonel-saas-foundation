@@ -515,11 +515,11 @@ describe("public surface: the Korean subtree is retired (GX-02, founder, 2026-11
     expect(llmsPaths.filter(isKorean), "a /ko URL redirects and must not be in llms.txt").toEqual([]);
   });
 
-  it("answers every /ko URL with a permanent redirect to its English page", async () => {
+  it("answers every /ko URL with a temporary 307 redirect to its English page", async () => {
     const { default: config } = await import("../next.config.mjs");
     const redirects = await config.redirects!();
-    expect(redirects).toContainEqual({ source: "/ko", destination: "/", permanent: true });
-    expect(redirects).toContainEqual({ source: "/ko/:path*", destination: "/:path*", permanent: true });
+    expect(redirects).toContainEqual({ source: "/ko", destination: "/", permanent: false });
+    expect(redirects).toContainEqual({ source: "/ko/:path*", destination: "/:path*", permanent: false });
   });
 });
 

@@ -9,11 +9,12 @@ import "@/app/tavonel-stories.css";
 // WO-PERF-4: product-polish.css is route-scoped (it left globals.css); keep it the first import so it loads before this route's other sheets.
 import "@/app/product-polish.css";
 import type { Metadata } from "next";
+import { routeViewport } from "@/lib/v34/route-metadata";
 import Link from "next/link";
 import type { Route } from "next";
 import BreadcrumbJsonLd from "@/components/breadcrumb-json-ld";
 import { PublicSitePage } from "@/components/public-site-chrome";
-import { EVIDENCE } from "@/lib/evidence-record";
+import { EVIDENCE, receiptDownloadLabel } from "@/lib/evidence-record";
 import recoveryReceipt from "@/public/research/receipts/R-01-recovery-counterfactual-olmocr-2026-08-08.json";
 import { TrustNext } from "@/components/trust-next";
 import { OwnFilesCta } from "@/components/own-files-cta";
@@ -40,6 +41,8 @@ import styles from "./benchmarks.module.css";
   fields below are read from lib/benchmark-registry.ts, which is also what validates a record at
   build time.
 */
+
+export const viewport = routeViewport("/benchmarks");
 
 export const metadata: Metadata = {
   title: "Knowledge compilation benchmark and receipts — TAVONEL",
@@ -208,7 +211,7 @@ export default function BenchmarksPage() {
                   <summary>Method and limits</summary>
                   <p>{recovery.body}</p>
                 </details>
-                <a href={recovery.receipt.url}>Download the R-01 result and receipt</a>
+                <a className={styles.recoveryAction} href={recovery.receipt.url} download>{receiptDownloadLabel(recovery.receipt, "Download the R-01 result and receipt")}</a>
               </section>
 
               {/* ------------------------------------------------- the protocol */}
@@ -285,7 +288,7 @@ export default function BenchmarksPage() {
                     <p>{entry.takeaway}</p>
                     <p className="fine">
                       <b>Receipt {entry.receipt!.id}</b> · {entry.receipt!.of} ·{" "}
-                      <a href={entry.receipt!.url} download>Download the receipt</a> ·{" "}
+                      <a href={entry.receipt!.url} download>{receiptDownloadLabel(entry.receipt!)}</a> ·{" "}
                       <Link href={"/research/notes" as Route}>Read the finding in full</Link>
                     </p>
                   </article>

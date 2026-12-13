@@ -85,7 +85,13 @@ export type EvidenceReceipt = {
     while keeping a retired brand out of a public link.
   */
   readonly url: string;
+  /** Byte length of the published file; `trust-page-answers.test.ts` checks it against `public/`. */
+  readonly bytes: number;
 };
+
+/** "Download the receipt (JSON, 3.6 KB)": the size comes from `bytes`, so it cannot drift from the file. */
+export const receiptDownloadLabel = (r: EvidenceReceipt, prefix = "Download the receipt") =>
+  `${prefix} (JSON, ${(r.bytes / 1024).toFixed(1)} KB)`;
 
 export type EvidenceEntry = {
   readonly state: "measured" | "unsupported" | "unproven";
@@ -116,6 +122,7 @@ export const EVIDENCE: readonly EvidenceEntry[] = [
       digest: "1f5b6220c1fa569e8e33530d933a16eb7ad6b856c56e22f1744f8fa96efe33e0",
       file: "folynta-recovery-accuracy-counterfactual-olmocr-2026-08-08.json",
       url: "/research/receipts/R-01-recovery-counterfactual-olmocr-2026-08-08.json",
+      bytes: 3653,
     },
   },
   /*
@@ -136,6 +143,7 @@ export const EVIDENCE: readonly EvidenceEntry[] = [
       digest: "4d75ae96e70c7c1c425b991df0f1c356ec6393e73914aaed27f5f54b0048a559",
       file: "folynta-mineru344-public-core-official-evaluations-r1-2026-08-04__olmocr-bench__evaluation-summary.json",
       url: "/research/receipts/R-03-olmocr-bench-evaluation-2026-08-04.json",
+      bytes: 1838,
     },
   },
   {
@@ -150,6 +158,7 @@ export const EVIDENCE: readonly EvidenceEntry[] = [
       digest: "936b859c484fb54a8bdff3175d89d2fd47d695d48ec93b99fcfd93ac53ee2e25",
       file: "folynta-knowledge-compilation-properties-2026-08-08.json",
       url: "/research/receipts/R-02-knowledge-compilation-properties-2026-08-08.json",
+      bytes: 9633,
     },
   },
   {

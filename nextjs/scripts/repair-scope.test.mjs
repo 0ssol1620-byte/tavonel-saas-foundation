@@ -3830,20 +3830,20 @@ test('affected grounded-ask admission: a missing selected Ask suite at head and 
     assert.throws(()=>affectedAskPlan(map),/clean fail-closed map/);
   }
 });
-// ---- Affected Explore admission: nine exact paths, five ordinary suites and one 1440-only browser suite; the historical 424 report stays separate ----
+// ---- Affected Explore admission: eleven exact paths, five ordinary suites and one 1440-only browser suite; the historical 424 report stays separate ----
 import { readAffectedExecution } from './run-repair-check.mjs';
 const AFFECTED_EXPLORE_PATHS=Object.freeze(['nextjs/lib/explore-sample.ts','nextjs/lib/explore-sample.test.ts','nextjs/lib/explore-story.ts','nextjs/lib/explore-story.test.ts','nextjs/lib/explore-entry-proof.test.ts',
-  'nextjs/components/explore/ask-overlay.tsx','nextjs/components/explore/evidence-workbench.tsx','nextjs/components/explore/evidence-workbench.test.tsx','nextjs/e2e/explore.spec.ts']);
+  'nextjs/components/explore/ask-overlay.tsx','nextjs/components/explore/evidence-act.tsx','nextjs/components/explore/technical-details.tsx','nextjs/components/explore/evidence-workbench.tsx','nextjs/components/explore/evidence-workbench.test.tsx','nextjs/e2e/explore.spec.ts']);
 const AFFECTED_EXPLORE_SUITES=Object.freeze(['components/explore/evidence-workbench.test.tsx','lib/explore-entry-proof.test.ts','lib/explore-sample.test.ts','lib/explore-story.test.ts','lib/visual-world-model.test.ts']);
 const AFFECTED_EXPLORE_SPEC='e2e/explore.spec.ts',AFFECTED_EXPLORE_TSX='components/explore/evidence-workbench.test.tsx';
-test('affected Explore admission: each of the nine exact paths selects explore-answer, the five suites, one browser suite and fresh native debt', () => {
+test('affected Explore admission: each of the eleven exact paths selects explore-answer, the five suites, one browser suite and fresh native debt', () => {
   const owners=AFFECTED_GROUPS.filter(owner=>owner.group==='explore-answer');
   assert.equal(owners.length,1);const [owner]=owners;
   assert.deepEqual([[...owner.unitFiles].sort(),owner.browserFiles,owner.databaseTests,Boolean(owner.worker),Boolean(owner.selector),Boolean(owner.database),owner.nativeReuse,owner.fixtureContract,owner.databaseDependencies],
     [AFFECTED_EXPLORE_SUITES,[AFFECTED_EXPLORE_SPEC],[],false,false,false,false,undefined,undefined]);
   for (const flag of ['exploreRepairPresentation','solutionsPagesPresentation','requireSolutionsCaptures','historicalStaticFailure','historicalBrowserFailure']) assert.ok(!owner[flag],flag);
   assert.ok(!AFFECTED_GROUPS.some(o=>['explore-repair','solutions-pages'].includes(o.group)),'no historical profile name is an affected owner');
-  assert.equal(AFFECTED_EXPLORE_PATHS.length,9);assert.equal(new Set(AFFECTED_EXPLORE_PATHS).size,9);
+  assert.equal(AFFECTED_EXPLORE_PATHS.length,11);assert.equal(new Set(AFFECTED_EXPLORE_PATHS).size,11);
   for (const path of AFFECTED_EXPLORE_PATHS) {
     assert.deepEqual(AFFECTED_GROUPS.filter(o=>o.match.test(path)).map(o=>o.group),['explore-answer'],path);
     const map=affectedMap([affectedRecord('M',[path])]);
@@ -3852,7 +3852,7 @@ test('affected Explore admission: each of the nine exact paths selects explore-a
     assert.deepEqual([map.nativeEvidence.disposition,map.nativeEvidence.invalidatingPaths,map.nativeEvidence.freshRunClaimed],['fresh-seven-case-native-run-required',[path],false],path);
     assert.match(map.nativeEvidence.status,/neither executed nor claimed/,path);
   }
-  // Added and deleted regular files in the owner map the same way; the whole nine-path delta is one owner.
+  // Added and deleted regular files in the owner map the same way; the whole eleven-path delta is one owner.
   const delta=affectedMap(AFFECTED_EXPLORE_PATHS.map(path=>affectedRecord(path.endsWith('.test.tsx')?'A':'M',[path],path.endsWith('.test.tsx')?'000000':'100644')));
   assert.deepEqual([delta.failures,delta.groups,delta.changedPaths,delta.unitFiles,delta.browserFiles],[[],['explore-answer'],[...AFFECTED_EXPLORE_PATHS].sort(),AFFECTED_EXPLORE_SUITES,[AFFECTED_EXPLORE_SPEC]]);
   assert.deepEqual(delta.nativeEvidence.invalidatingPaths,[...AFFECTED_EXPLORE_PATHS].sort());

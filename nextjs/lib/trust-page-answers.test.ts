@@ -570,13 +570,14 @@ describe("CA E02/E05 the measured entries carry their figures and their receipts
   */
   it("serves every cited receipt, and its bytes hash to the digest the page prints", () => {
     const record = read("lib/evidence-record.ts");
-    const receipts = [...record.matchAll(/digest: "([0-9a-f]{64})",\s+file: "([^"]+)",\s+url: "([^"]+)",/g)];
+    const receipts = [...record.matchAll(/digest: "([0-9a-f]{64})",\s+file: "([^"]+)",\s+url: "([^"]+)",\s+bytes: (\d+),/g)];
     // Release 3 added R-03 (the per-type olmOCR-Bench evaluation the Home band cites); it is hashed below like the other two.
     expect(receipts.length, "all three measured entries carry a published receipt").toBe(3);
-    for (const [, digest, file, url] of receipts) {
+    for (const [, digest, file, url, size] of receipts) {
       expect(url, "a receipt is served from one directory").toMatch(/^\/research\/receipts\/[\w.-]+\.json$/);
       expect(url.toLowerCase(), "a retired campaign name may not reach a public URL").not.toContain("folynta");
       const bytes = readFileSync(resolve(import.meta.dirname, "..", "public", url.slice(1)));
+      expect(bytes.length, `${url} byte length is the size the download label prints`).toBe(Number(size));
       expect(createHash("sha256").update(bytes).digest("hex"), `${file} is published at ${url}`).toBe(digest);
     }
   });
@@ -880,9 +881,9 @@ describe("G2-012 /benchmarks publishes the GDP.pdf evaluation design", () => {
   );
 
   it("links the published receipts rather than describing them", () => {
-    expect(page).toContain('import { EVIDENCE } from "@/lib/evidence-record"');
+    expect(page).toContain('import { EVIDENCE, receiptDownloadLabel } from "@/lib/evidence-record"');
     expect(block).toContain("entry.receipt!.url");
-    expect(block).toContain("Download the receipt");
+    expect(block).toContain("receiptDownloadLabel(entry.receipt!)");
   });
 
   it("distinguishes the published two-arm result from the unrun arms", () => {

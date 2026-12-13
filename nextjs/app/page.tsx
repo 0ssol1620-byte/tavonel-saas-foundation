@@ -18,7 +18,7 @@ import { routeMetadata, routeViewport } from "@/lib/v34/route-metadata";
   server, with no label swap after hydration.
 */
 export const metadata = routeMetadata("home");
-export const viewport = routeViewport();
+export const viewport = routeViewport("/");
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {

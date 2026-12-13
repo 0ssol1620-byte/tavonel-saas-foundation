@@ -135,7 +135,7 @@ function measure(): Edges {
   const header = [...document.querySelectorAll("[data-v34-header]")].find((el) => !el.closest("footer") && visible(el)) ?? null;
   const inBar = (el: Element) => !el.closest("dialog");
   const wordmark = header ? [...header.querySelectorAll("a[aria-label=\"TAVONEL home\"]")].filter(inBar).find(visible) ?? null : null;
-  const cta = header ? [...header.querySelectorAll("a[data-analytics=\"header-start\"]")].filter(inBar).find(visible) ?? null : null;
+  const cta = header ? [...header.querySelectorAll("a[data-analytics^=\"header-start\"]")].filter(inBar).find(visible) ?? null : null;
   cta?.setAttribute("data-alignment-cta", "1");
   const h1 = [...document.querySelectorAll("h1")].find(visible) ?? null;
 
@@ -269,7 +269,7 @@ for (const width of WIDTHS) test.describe(`one container (UX-L2, R1) at ${width}
     await page.goto("/platform");
     const header = page.locator("[data-v34-header]");
     const bar = header.locator("nav[aria-label='Primary']");
-    const cta = header.locator("a[data-analytics='header-start']").first();
+    const cta = header.locator("a[data-analytics^='header-start']").first();
     await expect(cta).toBeVisible();
     await expect(bar.getByRole("link", { name: "Pricing", exact: true })).toBeVisible();
     await expect(header.getByRole("link", { name: "Sign in", exact: true }).first()).toBeVisible();

@@ -197,7 +197,7 @@ const nextConfig = {
   },
   /*
     Founder decision 2026-11-09: global-only presentation. The service is presented in English and
-    a Korean reader uses the browser's own translation. Every /ko URL answers 308 with the English
+    a Korean reader uses the browser's own translation. Every /ko URL answers 307 (temporary, 2026-12-13 decision: a permanent 308 would pre-commit the /ko namespace in caches; 307 keeps it reclaimable for a future KO locale) with the English
     equivalent, so a link published before this keeps working and a crawler drops the old URL.
     The app/ko sources are deleted; only these redirects remain.
 
@@ -208,9 +208,9 @@ const nextConfig = {
   */
   async redirects() {
     return [
-      { source: "/ko", destination: "/", permanent: true },
-      ...V34_REDIRECTS.map(([source, destination]) => ({ source: `/ko${source}`, destination, permanent: true })),
-      { source: "/ko/:path*", destination: "/:path*", permanent: true },
+      { source: "/ko", destination: "/", permanent: false },
+      ...V34_REDIRECTS.map(([source, destination]) => ({ source: `/ko${source}`, destination, permanent: false })),
+      { source: "/ko/:path*", destination: "/:path*", permanent: false },
       ...V34_REDIRECTS.map(([source, destination]) => ({ source, destination, permanent: true })),
       // 2026-11-10 (founder direction): /arena is retired. Measured results live on /benchmarks.
       { source: "/arena", destination: "/benchmarks", permanent: true },

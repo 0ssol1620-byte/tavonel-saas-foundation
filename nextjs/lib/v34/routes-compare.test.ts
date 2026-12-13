@@ -62,7 +62,7 @@ describe("app/compare/page.tsx", () => {
   it("is the thin V34 page: registry metadata, the release gate, then the body", () => {
     expect(page).toContain('routeMetadata("compare")');
     expect(page).toContain('releaseGate("compare")');
-    expect(page).toContain("routeViewport()");
+    expect(page).toContain('routeViewport("/compare")');
     expect(page.indexOf('releaseGate("compare")')).toBeLessThan(page.indexOf("<Compare"));
   });
 

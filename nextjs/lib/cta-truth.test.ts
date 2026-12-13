@@ -140,7 +140,7 @@ async function header(): Promise<Action> {
 async function v34Header(): Promise<Action> {
   const { default: SiteHeader } = await import("../components/v34/shell/site-header");
   const html = render(SiteHeader as FunctionComponent<Record<string, unknown>>);
-  const start = [...html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)].find(([, attributes]) => /data-analytics="header-start"/.test(attributes!));
+  const start = [...html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)].find(([, attributes]) => /data-analytics="header-start(-contact)?"/.test(attributes!));
   expect(start, "the V34 header renders the start action").toBeDefined();
   return anchors(start![0])[0]!;
 }
@@ -354,7 +354,7 @@ describe.each(STATES)("CTA truth in %s", (state) => {
       try {
         const html = renderToStaticMarkup(createElement(PublicSiteHeader, {}));
         const actions = anchors(block(html, 'class="nav-actions"', "span"));
-        expect(html, `${start.href}: no header start`).not.toContain('data-analytics="header-start"');
+        expect(html, `${start.href}: no header start`).not.toMatch(/data-analytics="header-start(-contact)?"/);
         expect(actions.map((action) => action.label), `${start.href}: the start goes`).not.toContain(start.label);
         expect(actions.at(-1), `${start.href}: Sign in stays, last`).toEqual({ href: "/login", label: "Sign in" });
       } finally {
@@ -372,10 +372,10 @@ describe.each(STATES)("CTA truth in %s", (state) => {
     expect(seen.pricing).toEqual(expected.pricing);
   });
 
-  it("/ko redirects with a 308 to its English path", () => {
+  it("/ko redirects with a 307 to its English path", () => {
     const config = readFileSync(new URL("../next.config.mjs", import.meta.url), "utf8");
-    expect(config).toContain('{ source: "/ko", destination: "/", permanent: true }');
-    expect(config).toContain('{ source: "/ko/:path*", destination: "/:path*", permanent: true }');
+    expect(config).toContain('{ source: "/ko", destination: "/", permanent: false }');
+    expect(config).toContain('{ source: "/ko/:path*", destination: "/:path*", permanent: false }');
   });
 
   it("/explore exits and close", () => {

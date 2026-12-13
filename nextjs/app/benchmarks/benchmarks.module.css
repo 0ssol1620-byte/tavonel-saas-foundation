@@ -1,7 +1,7 @@
 /*
   Local to /benchmarks. Everything here is built from the tokens in app/tavonel.css -- no new
-  colour is invented, and the page carries exactly one hue: the --unresolved rule beside the
-  sentence that reports the state of the registry. Everything else is neutrals and hairlines.
+  colour is invented, and the page carries exactly one hue: the --unresolved rule on the hypothesis
+  that did not hold (.notSupported). Everything else is neutrals and hairlines.
 
   The three shapes this page needs and the shared stylesheet does not already have: a definition
   list where the term is an instrument label (the receipt), a panel for a metric that is defined
@@ -9,13 +9,15 @@
   result. Everything else reuses .tiles, .chain and .slate.
 */
 
-/* The state line. One rule, one ground step -- the same depth vocabulary as every panel. */
+/*
+  The state line. One rule, one ground step -- the same depth vocabulary as every panel. It is a
+  definition, so it carries the neutral hairline on all four sides: --unresolved means "held for
+  review" and belongs to .notSupported, not to a sentence that only says what the contract is.
+*/
 .state {
   margin: 0;
   padding: 14px 16px;
   border: 1px solid var(--hairline-hi);
-  /* --unresolved, because that is what the state is: the question is open, nothing regressed. */
-  border-left: 2px solid var(--unresolved);
   background: var(--g1);
   font-size: 13px;
   line-height: 1.65;
@@ -73,12 +75,21 @@
   UX-L3 (UX-PLAN-2026-10-17 §4.4, §5.3 R3): size, tracking and weight now come from the role. At
   16px the eight section H2s sat in the same column as a 30px "Next: Reproducibility" H2; an H2
   here is Title 1 and an H3 is the card level, both from tavonel.css.
+
+  The page is one scene, so a section does not get the padding /compare's bands give it. The title
+  carries the step instead, on --space-heading (tavonel.css): that adds to the 18px stack gap and
+  lands at 46px on a phone, under /compare's 48px band padding. The recovery band owns its own
+  padding and keeps its label and title together.
 */
 .sectionTitle {
+  margin-top: var(--space-heading);
   font-family: var(--f-sans);
   text-transform: none;
   text-wrap: initial;
   color: var(--text-hi);
+}
+.recovery > .sectionTitle {
+  margin-top: 0;
 }
 
 :global(.public-page) :global(.scene.doc).benchmarkScene {
@@ -145,7 +156,7 @@
     align-items: start;
   }
   .recoveryLabel, .recovery > .sectionTitle, .recovery > .para,
-  .recoveryDetails, .recovery > a { grid-column: 1; }
+  .recoveryDetails, .recoveryAction { grid-column: 1; }
   .recoveryMeasures { grid-column: 2; grid-row: 1 / span 5; }
 }
 
@@ -163,10 +174,27 @@
   color: var(--text-hi);
 }
 
-.recovery > a {
+/*
+  The hero's one action. A bare anchor inherited the body colour and no underline, so it read as a
+  sentence; the receipt links below it were underlined and looked more like links than it did. Link
+  colour and underline now, the 44px box it already had, and the focus ring compare's links use.
+*/
+.recoveryAction {
+  display: inline-flex;
+  align-items: center;
   width: fit-content;
   min-height: 44px;
-  align-content: center;
+  color: var(--v34-link);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.recoveryAction:focus-visible {
+  outline: 3px solid var(--v34-fg-focus, var(--verified));
+  outline-offset: 4px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .recoveryAction:hover { color: var(--text-hi); }
 }
 
 /*
@@ -440,7 +468,7 @@
 
   --unresolved is the token for "held, open, not settled", and a hypothesis that did not hold is
   exactly that: not a failure of the system (--failed) and not a change (--changed). It is the
-  page's second use of the same rule the state block above already follows.
+  page's only use of the coral rule.
 */
 .notSupported {
   display: grid;

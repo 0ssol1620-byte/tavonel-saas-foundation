@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { routeViewport } from "@/lib/v34/route-metadata";
 /*
   Not `@/app/solutions/...`: importing a page module imports its stylesheets, and /explore drew none
   of them yet shipped them render-blocking (2026-11-09, LCP over budget). The picks and the
@@ -37,6 +38,8 @@ import {
 } from "@/lib/visual-world-model";
 import { EXPLORE_BRIDGE_REGION_IDS } from "@/lib/v34/world-explore-bridge";
 import secCorpusManifest from "@/public/explore-sample/sec-corpus-manifest.json";
+
+export const viewport = routeViewport("/explore");
 
 export const metadata: Metadata = {
   title: "Explore a Compiled World and its evidence — TAVONEL",
