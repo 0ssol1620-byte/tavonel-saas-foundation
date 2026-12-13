@@ -775,6 +775,13 @@ export type CapResult = { ok: boolean; code: string; reservationId?: string; res
 
 export interface JevGateStore {
   readConfig(workspaceKey: string): Promise<JevGateConfig>;
+  /**
+   * Admission facts from the DB only (allowlist row, migration
+   * 20261213150000). Null when the row or the columns are absent: the
+   * dispatch handler treats that as champion, never as consent. The CDR
+   * never asserts these facts.
+   */
+  readAdmissionFacts(workspaceKey: string): Promise<AdmissionFacts | null>;
   reserve(input: {
     workspaceKey: string; provider: JevProvider; operationKey: string;
     amountMicro: number; capMicro: number;
@@ -848,6 +855,27 @@ export function createSupabaseJevGateStore(
         };
       } catch {
         return JEV_GATE_OFF;
+      }
+    },
+    async readAdmissionFacts(workspaceKey) {
+      if (!config || !WORKSPACE_KEY.test(workspaceKey)) return null;
+      try {
+        const response = await supabaseAdminRequest(config,
+          `/rest/v1/foundation_jev_gate_allowlist?workspace_key=eq.${encodeURIComponent(workspaceKey)}&select=consent_granted,external_transfer_allowed,sensitivity`);
+        if (!response.ok) return null;
+        const rows = await response.json() as unknown;
+        if (!Array.isArray(rows) || !isRecord(rows[0])) return null;
+        const row = rows[0];
+        const sensitivity: SourceSensitivity =
+          row.sensitivity === "public" || row.sensitivity === "private"
+          || row.sensitivity === "sensitive" ? row.sensitivity : "unknown";
+        return {
+          consentGranted: row.consent_granted === true,
+          externalTransferAllowed: row.external_transfer_allowed === true,
+          sensitivity,
+        };
+      } catch {
+        return null;
       }
     },
     async reserve(input) {

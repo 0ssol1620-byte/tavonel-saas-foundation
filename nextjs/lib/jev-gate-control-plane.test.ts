@@ -305,6 +305,7 @@ function fakeStore(config: JevGateConfig, reserveCode = "RESERVED", reservationI
   const calls: string[] = [];
   const store: JevGateStore = {
     async readConfig() { calls.push("readConfig"); return config; },
+    async readAdmissionFacts() { calls.push("readAdmissionFacts"); return FACTS; },
     async reserve(input) {
       calls.push(`reserve:${input.amountMicro}:${input.capMicro}`);
       return reserveCode === "RESERVED"
