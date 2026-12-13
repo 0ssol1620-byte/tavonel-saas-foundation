@@ -123,7 +123,6 @@ export function DevelopersBody() {
         <ToolList />
         <p className={s.sectionLink}>
           <Link className={s.inlineLink} href={v34Route("connect").path} prefetch={false}>{TOOLS.link}</Link>
-          {" · "}
           <Link className={s.inlineLink} href={DOCS_MCP_HREF} prefetch={false}>{TOOLS.reference}</Link>
         </p>
       </Section>
