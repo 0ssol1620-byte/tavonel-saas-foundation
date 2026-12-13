@@ -27,14 +27,15 @@ export function StudioBody() {
     <>
       <Hero
         variant="split"
+        surface="deep"
         eyebrow={record.ogLabel}
         title={record.heading}
         lead={record.description}
-        actions={<ButtonLink href={action.href} tone="primary" analytics="hero-primary">{action.label}</ButtonLink>}
+        actions={<ButtonLink href={action.href} tone="onDark" analytics="hero-primary">{action.label}</ButtonLink>}
         art={<WorldThumb view="studio" />}
       />
 
-      <Section surface="paper" eyebrow={STEPS.eyebrow} title={STEPS.title} lead={STEPS.lead}>
+      <Section surface="deep" eyebrow={STEPS.eyebrow} title={STEPS.title} lead={STEPS.lead}>
         <ol className={s.steps}>
           {STEPS.items.map((step, i) => (
             <li key={step.label} className={s.step}>
@@ -65,7 +66,7 @@ export function StudioBody() {
         </ol>
       </Section>
 
-      <Section surface="green" eyebrow={SAMPLE.eyebrow} title={SAMPLE.title} lead={SAMPLE.lead}>
+      <Section surface="deep" eyebrow={SAMPLE.eyebrow} title={SAMPLE.title} lead={SAMPLE.lead}>
         <div className={s.sample}>
           <CorpusStats
             stats={[
@@ -78,7 +79,7 @@ export function StudioBody() {
         </div>
       </Section>
 
-      <Section surface="light" eyebrow={NEXT.eyebrow} title={NEXT.title}>
+      <Section surface="deep" eyebrow={NEXT.eyebrow} title={NEXT.title}>
         <ul className={s.next}>
           {NEXT.items.map((item) => (
             <li key={item.href} className={s.nextItem}>
@@ -91,14 +92,14 @@ export function StudioBody() {
         </ul>
       </Section>
 
-      <FinalCta title={FINAL.title} />
+      <FinalCta title={FINAL.title} tone="deep" />
     </>
   );
 }
 
 export default function Studio() {
   return (
-    <V34Page route="studio" surface="paper">
+    <V34Page route="studio">
       <RouteJsonLd route="studio" />
       <StudioBody />
     </V34Page>

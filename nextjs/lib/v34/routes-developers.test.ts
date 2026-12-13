@@ -114,7 +114,7 @@ describe("code samples", () => {
     expect(block).toContain("tabIndex={0}");
     const sheet = styles.find((f) => f.file.endsWith("code-block.module.css"))!.text;
     expect(sheet).toMatch(/\.region\s*\{[^}]*overflow-x:\s*auto/);
-    expect(sheet).toMatch(/\.region\s*\{[^}]*background:\s*var\(--v34-forest\)/);
+    expect(sheet).toMatch(/\.region\s*\{[^}]*background:\s*var\(--v34-d-panel\)/);
   });
 });
 

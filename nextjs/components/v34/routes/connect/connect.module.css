@@ -122,8 +122,8 @@
   padding: 16px 18px;
   border: 1px solid var(--v34-fg-border);
   border-radius: var(--v34-radius-panel);
-  background: var(--v34-white);
-  color: var(--v34-ink);
+  background: var(--v34-d-panel);
+  color: var(--v34-d-ink);
   line-height: 1.55;
 }
 

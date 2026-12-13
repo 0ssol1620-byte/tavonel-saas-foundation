@@ -22,20 +22,20 @@ export function WorldBody() {
   const loaded = Object.values(corpus.sources).filter((source) => source[1] !== CATALOG_LABEL);
   return (
     <>
-      <Hero variant="split" dense eyebrow={HERO.eyebrow} title={v34Route("world").heading} lead={HERO.lead} art={<WorldThumb view="world" />} />
+      <Hero variant="split" surface="deep" dense eyebrow={HERO.eyebrow} title={v34Route("world").heading} lead={HERO.lead} art={<WorldThumb view="world" />} />
 
-      <Section surface="green">
+      <Section surface="deep">
         <WorldInstrument variant="full" />
         <p className={s.instrumentNote}>{INSTRUMENT.note}</p>
       </Section>
 
-      <Section surface="paper" eyebrow={DOMAINS.eyebrow} title={DOMAINS.title} lead={DOMAINS.lead}>
+      <Section surface="deep" eyebrow={DOMAINS.eyebrow} title={DOMAINS.title} lead={DOMAINS.lead}>
         <div className={s.stats}>
           <CorpusStats stats={stats.domains.map((d) => ({ label: d.domain, value: d.count }))} />
         </div>
       </Section>
 
-      <Section surface="light" title={SOURCES.title} lead={SOURCES.lead}>
+      <Section surface="deep" title={SOURCES.title} lead={SOURCES.lead}>
         <ScrollTable
           label="Public sources cited by the reference World"
           columns={SOURCES.columns}
@@ -60,25 +60,25 @@ export function WorldBody() {
         were (lead decision 9). The section keeps its own id, heading and ground, so a link to
         #public-package-proof lands on it here.
       */}
-      <Section surface="paper">
+      <Section surface="deep">
         <PublicPackageProof artifact={exploreSampleArtifact} sources={exploreSampleDocuments} runtime={exploreSampleArtifact.coreExecution.runtime} />
       </Section>
 
-      <Section surface="paper" eyebrow={NEXT.eyebrow} title={NEXT.title} lead={NEXT.lead}>
+      <Section surface="deep" eyebrow={NEXT.eyebrow} title={NEXT.title} lead={NEXT.lead}>
         <div className={s.actions}>
-          <ButtonLink href={NEXT.primary.href}>{NEXT.primary.label}</ButtonLink>
+          <ButtonLink href={NEXT.primary.href} tone="onDark">{NEXT.primary.label}</ButtonLink>
           <ButtonLink href={NEXT.secondary.href} tone="secondary">{NEXT.secondary.label}</ButtonLink>
         </div>
       </Section>
 
-      <FinalCta title={FINAL.title} cta={FINAL.cta} />
+      <FinalCta title={FINAL.title} cta={FINAL.cta} tone="deep" />
     </>
   );
 }
 
 export default function World() {
   return (
-    <V34Page route="world" surface="paper">
+    <V34Page route="world">
       <RouteJsonLd route="world" />
       <WorldBody />
     </V34Page>

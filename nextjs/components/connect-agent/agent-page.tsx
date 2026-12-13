@@ -177,7 +177,7 @@ function BridgeSection({ copy, locale, release, deviceLoginOpen, hosts, statusPa
   const b = copy.bridge;
   const hostsWithLocal = hosts.filter((host) => host.local.artifacts.length > 0);
   return (
-    <Section surface="green" id="bridge" eyebrow={b.statusLabel} title={b.title} lead={b.lead}>
+    <Section surface="deep" id="bridge" eyebrow={b.statusLabel} title={b.title} lead={b.lead}>
       <p className={s.statusRow}>
         <span className={s.tag}>{release.released ? b.published(release.version) : b.notPublished}</span>
         {release.released ? null : <span>{b.unsigned}</span>}
@@ -246,13 +246,13 @@ function BridgeSection({ copy, locale, release, deviceLoginOpen, hosts, statusPa
 
       {release.released ? (
         <div className={s.actions}>
-          <ButtonLink href={release.file.url} tone="primary">{b.ctaYes.primary}</ButtonLink>
+          <ButtonLink href={release.file.url} tone="onDark">{b.ctaYes.primary}</ButtonLink>
           <ButtonLink href={README_PATH} tone="secondary">{b.ctaYes.secondary}</ButtonLink>
         </div>
       ) : (
         <>
           <div className={s.actions}>
-            <ButtonLink href={WORKSPACE_PATH} tone="primary">{b.ctaNot.primary}</ButtonLink>
+            <ButtonLink href={WORKSPACE_PATH} tone="onDark">{b.ctaNot.primary}</ButtonLink>
             <ButtonLink href={CONTACT_PATH} tone="secondary">{b.ctaNot.secondary}</ButtonLink>
           </div>
           <p className={s.note}>{b.ctaNot.note}</p>
@@ -285,18 +285,19 @@ export function ConnectAgentBody({ locale, remoteOpen, release, deviceLoginOpen,
     <div lang={locale}>
       <Hero
         variant="sub"
+        surface="deep"
         eyebrow={copy.hero.eyebrow}
         title={copy.hero.title}
         lead={copy.hero.lead}
         actions={(
           <>
-            <ButtonLink href="#apps" tone="primary">{copy.hero.choose}</ButtonLink>
+            <ButtonLink href="#apps" tone="onDark">{copy.hero.choose}</ButtonLink>
             <ButtonLink href={EXPLORE_PATH} tone="secondary">{copy.hero.sample}</ButtonLink>
             <a className={s.langLink} href={copy.languageSwitch.href} hrefLang={copy.languageSwitch.hreflang} lang={copy.languageSwitch.hreflang}>{copy.languageSwitch.label}</a>
           </>
         )}
       />
-      <Section surface="paper" id="start" title={copy.start.title} lead={copy.start.lead}>
+      <Section surface="deep" id="start" title={copy.start.title} lead={copy.start.lead}>
         <div className={s.actions}>
           <a className={s.link} href="#host-claude">{copy.start.pick}</a>
           <Link className={s.link} href={EXPLORE_PATH} prefetch={false}>{copy.sample.cta}</Link>
@@ -304,7 +305,7 @@ export function ConnectAgentBody({ locale, remoteOpen, release, deviceLoginOpen,
         <p className={s.note}>{copy.sample.text}</p>
       </Section>
 
-      <Section surface="light" id="apps" title={copy.hosts.title} lead={copy.hosts.lead}>
+      <Section surface="deep" id="apps" title={copy.hosts.title} lead={copy.hosts.lead}>
         {remoteOpen ? null : <p className={s.notice} role="status">{copy.hosts.remoteOff}</p>}
         <ul className={s.cards}>
           {model.hosts.map((setup) => (
@@ -315,7 +316,7 @@ export function ConnectAgentBody({ locale, remoteOpen, release, deviceLoginOpen,
 
       <BridgeSection copy={copy} locale={locale} release={release} deviceLoginOpen={deviceLoginOpen} hosts={model.hosts} statusPanel={statusPanel} />
 
-      <Section surface="paper" id="advanced">
+      <Section surface="deep" id="advanced">
         <details className={s.details}>
           <summary className={s.summary}>{copy.advanced.summary}</summary>
           <div className={s.detailsBody}>

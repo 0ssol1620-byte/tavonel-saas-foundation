@@ -66,12 +66,13 @@ export function ConnectBody({ remoteOpen, oauthProviders = configuredOAuthProvid
     <>
       <Hero
         variant="split"
+        surface="deep"
         eyebrow={record.ogLabel}
         title={record.heading}
         lead={record.description}
         actions={(
           <>
-            <ButtonLink href={HERO.primary.href} tone="primary">{HERO.primary.label}</ButtonLink>
+            <ButtonLink href={HERO.primary.href} tone="onDark">{HERO.primary.label}</ButtonLink>
             <ButtonLink href={HERO.secondary.href} tone="secondary">{HERO.secondary.label}</ButtonLink>
           </>
         )}
@@ -79,7 +80,7 @@ export function ConnectBody({ remoteOpen, oauthProviders = configuredOAuthProvid
       />
 
       <Section
-        surface="light"
+        surface="deep"
         eyebrow={TRANSPORTS.eyebrow}
         title={TRANSPORTS.title}
         lead={remoteOpen ? `The local server serves the ${countWord} core read-only tools; the remote connector serves ${MCP_LIVE_TOOL_COUNT_WORD}.` : `The local server serves the ${countWord} read-only tools.`}
@@ -100,7 +101,7 @@ export function ConnectBody({ remoteOpen, oauthProviders = configuredOAuthProvid
         />
       </Section>
 
-      <Section surface="paper" eyebrow={STEPS.eyebrow} title={STEPS.title}>
+      <Section surface="deep" eyebrow={STEPS.eyebrow} title={STEPS.title}>
         <div className={s.stepsLayout}>
           <ol className={s.steps}>
             {STEPS.items.map((step, index) => (
@@ -128,7 +129,7 @@ export function ConnectBody({ remoteOpen, oauthProviders = configuredOAuthProvid
         <ToolList />
       </Section>
 
-      <Section surface="green" eyebrow={SOURCES.eyebrow} title={SOURCES.title} lead={SOURCES.lead}>
+      <Section surface="deep" eyebrow={SOURCES.eyebrow} title={SOURCES.title} lead={SOURCES.lead}>
         {gateClosed ? (
           <p className={s.notice} role="status">
             <strong>{SOURCES.gate}</strong> {activationPolicy.customerData.reason}{" "}
@@ -176,14 +177,14 @@ export function ConnectBody({ remoteOpen, oauthProviders = configuredOAuthProvid
       </Section>
 
       <Bridge title={BRIDGE.title} text={BRIDGE.text} href={BRIDGE.href} label={BRIDGE.label} />
-      <FinalCta title={FINAL.title} cta={FINAL.cta} />
+      <FinalCta title={FINAL.title} cta={FINAL.cta} tone="deep" />
     </>
   );
 }
 
 export default function Connect({ remoteOpen = remoteMcpEnabled() }: { remoteOpen?: boolean } = {}) {
   return (
-    <V34Page route="connect" surface="paper">
+    <V34Page route="connect">
       <RouteJsonLd route="connect" />
       <ConnectBody remoteOpen={remoteOpen} />
     </V34Page>

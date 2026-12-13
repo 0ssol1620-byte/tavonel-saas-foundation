@@ -21,6 +21,7 @@ export function ProgramBody() {
     <>
       <Hero
         variant="sub"
+        surface="deep"
         eyebrow={HERO.eyebrow}
         title={HERO.title}
         lead={
@@ -31,7 +32,7 @@ export function ProgramBody() {
         }
       />
 
-      <Section surface="paper" title={AREAS.title}>
+      <Section surface="deep" title={AREAS.title}>
         <ul className={s.areas}>
           {AREAS.items.map(([title, body], i) => (
             <li key={title} className={s.area}>
@@ -42,7 +43,7 @@ export function ProgramBody() {
       </Section>
 
       <Section
-        surface="green"
+        surface="deep"
         title={METHOD.title}
         lead={
           <>
@@ -63,7 +64,7 @@ export function ProgramBody() {
         </ol>
       </Section>
 
-      <Section surface="paper" title={ALSO.title}>
+      <Section surface="deep" title={ALSO.title}>
         <p className={s.also}>
           {link(RETAINED.notes, "Research notes")}
           {link(v34Route("evidence").path, ALSO.evidenceLabel)}
