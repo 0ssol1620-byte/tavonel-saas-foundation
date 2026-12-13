@@ -22,6 +22,13 @@
   describes the light-default reading and is the line that stage will have to move on purpose.
   - The ratio is checked by a unit test only (`route-design.test.ts`), no e2e.
 
+  `ground` (dark-theme stage 2.0): the ground the route's chrome paints, "paper" or "deep" (the `.deep`
+  surface of `tokens.module.css`). It is a different axis from `surface`: `surface` is the plan's page
+  character and dark-share budget (a light-default reading, unchanged), `ground` is what the page is
+  actually drawn on. `V34Page` reads it, so a route's ground is this one row and nothing else: stage 1
+  made Home the only deep row; a later stage flips a route by changing its row here. Nothing in this
+  table says how much of a body is dark; the dark share and band cap above are untouched by it.
+
   `surface` is the PAGE character (plan: Paper / Hybrid / Instrument), not a band's colour class.
   `null` means the plan is silent for that route: it lists the route in an archetype but gives it no
   mode or ratio. A null is never to be filled by guessing.
@@ -42,12 +49,15 @@
   The page-level dark band COUNT is measured by `route-design.test.ts` in report mode; only a ratchet on
   today's count is enforced there, because the design may still move to another dark/paper balance.
 
-  Server-only by where it is imported (nothing yet; a server component when wired), the same rule as
+  Server-only by where it is imported (`components/v34/shell/v34-page.tsx`, a server component), the same rule as
   `route-templates.ts`: it must not reach a client bundle (`route-design.test.ts` walks the import graph).
 */
 
 /* Design-document terms: surface "mixed" = the design's "hybrid"; darkShareMin/Max = its "darkRatioTarget" range. Names kept from the draft to avoid churn (Muse, 2026-12-13). */
 export type RouteSurface = "paper" | "instrument" | "mixed";
+
+/** What the route's chrome is drawn on: the Paper default, or the `.deep` ground (dark-theme stage 1 / 2). */
+export type RouteGround = "paper" | "deep";
 
 export type RouteArchetype =
   | "product-narrative" | "instrument-workspace" | "institutional-editorial"
@@ -64,6 +74,8 @@ export interface RouteDesign {
   readonly path: string;
   /** Plan "Paper" / "Hybrid" / "Instrument 중심"; null where the plan is silent. */
   readonly surface: RouteSurface | null;
+  /** The ground `V34Page` draws the route's header and footer on. Every row declares it; there is no null. */
+  readonly ground: RouteGround;
   /** Plan target range of dark area in `main`, percent, footer excluded. Null where the plan is silent. */
   readonly darkShareMin: number | null;
   /** Upper end of that range, percent. Null where the plan is silent. */
@@ -134,6 +146,9 @@ const SIGNATURES: Readonly<Record<string, RouteSignature>> = {
   "/docs/mcp": "execution-trace", "/changelog": "revision-timeline", "/evidence": "evidence-lens",
 };
 
+/* The routes drawn on the deep ground. Dark-theme stage 1 shipped Home only; the stage that flips a route adds its path here. */
+const DEEP_GROUND = ["/"];
+
 /* Section 2.4: "/world, /explore and the real workbenches are exempt from the length rules". /demo shares /explore's
    plan row but is not named by the exemption, so it is left null (unspecified) rather than guessed either way. */
 const DARK_BAND_EXEMPT = ["/world", "/explore", "/demo", "/studio"];
@@ -151,6 +166,7 @@ const lookup = <T extends string>(table: Readonly<Record<T, readonly string[]>>,
 export const ROUTE_DESIGN: readonly RouteDesign[] = BASE.map((base) => ({
   ...base,
   archetype: lookup(ARCHETYPES, base.path),
+  ground: DEEP_GROUND.includes(base.path) ? "deep" : "paper",
   signature: SIGNATURES[base.path] ?? null,
   // A 0% dark share leaves no room for a band, so 0 is the same statement, not a new number.
   maxDarkBands: DARK_BAND_EXEMPT.includes(base.path) ? null : base.darkShareMax === 0 ? 0 : GENERAL_MAX_DARK_BANDS,
@@ -159,7 +175,7 @@ export const ROUTE_DESIGN: readonly RouteDesign[] = BASE.map((base) => ({
 
 /* The side tables above, for the test that proves every key names a row (a typo would otherwise be silent). */
 export const ROUTE_DESIGN_SIDE_TABLE_KEYS: readonly string[] = [
-  ...Object.values(ARCHETYPES).flat(), ...Object.keys(SIGNATURES), ...DARK_BAND_EXEMPT, ...Object.values(SERIF).flat(),
+  ...Object.values(ARCHETYPES).flat(), ...Object.keys(SIGNATURES), ...DARK_BAND_EXEMPT, ...Object.values(SERIF).flat(), ...DEEP_GROUND,
 ];
 
 /*

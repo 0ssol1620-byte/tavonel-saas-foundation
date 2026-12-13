@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { routeDesign } from "@/lib/v34/route-design";
 import { ROUTE_TEMPLATES } from "@/lib/v34/route-templates";
 import { v34Route, type V34RouteKey } from "@/lib/v34/routes";
 import tokens from "../tokens.module.css";
@@ -18,7 +19,7 @@ import s from "./v34-page.module.css";
  * The skip link is the root layout's `SkipLink`, which points at `#main`; `main` is focusable so
  * that jump lands the keyboard on the page body. No second skip link is rendered here.
  */
-export default function V34Page({ route, path, surface = "paper", deepChrome, className, template, children }: {
+export default function V34Page({ route, path, surface = "paper", className, template, children }: {
   /** The registry route this page is. A retained public route (docs, legal, status ...) has none. */
   route?: V34RouteKey;
   /**
@@ -28,11 +29,6 @@ export default function V34Page({ route, path, surface = "paper", deepChrome, cl
   path?: string;
   /** The surface the page body sits on before any band paints its own. */
   surface?: V34Surface;
-  /**
-   * Paint the header, its More panel and drawer, and the footer on the deep (dark) ground. Dark-theme
-   * stage 1 passes it on Home only; stage 2 makes it the default and removes the prop.
-   */
-  deepChrome?: boolean;
   /** Classes a retained page's own stylesheets key on (`PublicSitePage` passes "page public-page"). */
   className?: string;
   /**
@@ -43,13 +39,18 @@ export default function V34Page({ route, path, surface = "paper", deepChrome, cl
   children: ReactNode;
 }) {
   const declared = template ?? (route ? ROUTE_TEMPLATES[route] ?? undefined : undefined);
+  const currentPath = route ? v34Route(route).path : path;
+  // The header, its More panel and drawer, and the footer are drawn on the ground the route's
+  // RouteDesign row declares (`ground`); a path with no row stays on paper. Dark-theme stage 1 made Home
+  // the one deep row; a later stage flips a route by changing its row, not by passing a prop here.
+  const deep = currentPath !== undefined && routeDesign(currentPath)?.ground === "deep";
   return (
-    <div className={className ? `${tokens.site} ${className}` : tokens.site} data-v34-site="" data-v34-chrome={deepChrome ? "deep" : undefined} data-template={declared}>
-      <SiteHeader currentPath={route ? v34Route(route).path : path} deep={deepChrome} />
+    <div className={className ? `${tokens.site} ${className}` : tokens.site} data-v34-site="" data-v34-chrome={deep ? "deep" : undefined} data-template={declared}>
+      <SiteHeader currentPath={currentPath} deep={deep} />
       <main id="main" tabIndex={-1} className={`${surfaceClass(surface)} ${s.main}`}>
         {children}
       </main>
-      <SiteFooter deep={deepChrome} />
+      <SiteFooter deep={deep} />
     </div>
   );
 }

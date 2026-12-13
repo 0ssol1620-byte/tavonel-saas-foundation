@@ -8,6 +8,7 @@ import { PublicPageShell } from "@/components/public-page-shell";
 import SiteHeader from "@/components/v34/shell/site-header";
 import V34Page from "@/components/v34/shell/v34-page";
 import { current, resolveEntries, V34_PRIMARY_NAV } from "./nav";
+import { ROUTE_DESIGN } from "./route-design";
 import { v34Route, v34RouteByPath, type V34RouteKey } from "./routes";
 
 /*
@@ -59,6 +60,28 @@ describe("the bar marks the primary section a page sits in, from the server", ()
       expect(barMarks(page(path)), path).toEqual([]);
     }
     expect(barMarks(renderToStaticMarkup(createElement(SiteHeader)))).toEqual([]);
+  });
+});
+
+/*
+  Dark-theme stage 2.0: the ground a page's chrome is drawn on is its RouteDesign row's `ground`, read by V34Page itself.
+  There is no per-page prop to forget or to disagree with the manifest.
+*/
+describe("V34Page draws the chrome on the ground the manifest declares", () => {
+  const deepMark = 'data-v34-chrome="deep"';
+  const concrete = ROUTE_DESIGN.filter((r) => !r.path.endsWith("/*"));
+
+  it.each(concrete.map((r) => [r.path, r.ground] as const))("%s is drawn on %s", (path, ground) => {
+    expect(page(path).includes(deepMark)).toBe(ground === "deep");
+  });
+
+  it("follows a prefix row, reads the registry key the same way, and leaves a path with no row on paper", () => {
+    const prefix = ROUTE_DESIGN.find((r) => r.path === "/docs/*")!;
+    expect(page("/docs/quickstart").includes(deepMark)).toBe(prefix.ground === "deep");
+    expect(renderToStaticMarkup(V34Page({ route: "home", children: body })).includes(deepMark)).toBe(true);
+    expect(renderToStaticMarkup(V34Page({ route: "platform", children: body })).includes(deepMark)).toBe(false);
+    expect(page("/no-such-page").includes(deepMark)).toBe(false);
+    expect(renderToStaticMarkup(V34Page({ children: body })).includes(deepMark)).toBe(false);
   });
 });
 

@@ -46,12 +46,12 @@ import { StudioBody } from "@/components/v34/routes/studio/studio";
 import { TeamsBody } from "@/components/v34/routes/teams/teams";
 import { TradingBody } from "@/components/v34/routes/trading/trading";
 import { WorldBody } from "@/components/v34/routes/world/world";
-import { surfaceClass, type V34Surface } from "@/components/v34/ui/surface";
+import { surfaceClass, V34_SURFACES, type V34Surface } from "@/components/v34/ui/surface";
 import { activationPolicy } from "@/lib/activation-policy";
 import { DOCS_SECTIONS } from "@/lib/docs-content";
 import { sampleEvidencePage } from "@/lib/evidence-regions";
 import { reach } from "./import-graph";
-import { ROUTE_DESIGN, ROUTE_DESIGN_SIDE_TABLE_KEYS, V34_ROUTES_WITHOUT_DESIGN, routeDesign } from "./route-design";
+import { ROUTE_DESIGN, ROUTE_DESIGN_SIDE_TABLE_KEYS, V34_ROUTES_WITHOUT_DESIGN, routeDesign, type RouteDesign, type RouteGround } from "./route-design";
 import { V34_ROUTE_KEYS, V34_ROUTES, v34Route, type V34RouteKey } from "./routes";
 
 const ROOT = join(__dirname, "..", "..");
@@ -235,6 +235,28 @@ describe("RouteDesign manifest, section 5.5 fields", () => {
   });
 });
 
+/* Dark-theme stage 2.0. The ground a route's chrome is drawn on, written out independently of the module:
+   stage 1 made Home the one deep row. A later stage that flips a route changes this list and the row together. */
+const DEEP_PLAN = ["/"];
+
+describe("RouteDesign manifest, ground (dark-theme stage 2.0)", () => {
+  it("declares paper or deep on every row: there is no row without a ground", () => {
+    for (const r of ROUTE_DESIGN) expect(["paper", "deep"], r.path).toContain(r.ground);
+  });
+
+  it("is deep exactly where the stage that flipped it says, and paper everywhere else", () => {
+    expect(ROUTE_DESIGN.filter((r) => r.ground === "deep").map((r) => r.path)).toEqual(DEEP_PLAN);
+    expect(routeDesign("/")?.ground).toBe("deep");
+    for (const path of ["/pricing", "/explore", "/benchmarks", "/guide", "/compare", "/docs/quickstart", "/research/notes"]) {
+      expect(routeDesign(path)?.ground, path).toBe("paper");
+    }
+  });
+
+  it("changes no dark share and no band cap: ground is its own axis, so the plan's numbers above still stand", () => {
+    expect(routeDesign("/")).toMatchObject({ surface: "paper", darkShareMin: 25, darkShareMax: 35, maxDarkBands: 2 });
+  });
+});
+
 describe("RouteDesign manifest, V34 registry contract", () => {
   it("resolves every registry route to a design row, or lists it as an explicit exemption", () => {
     const missing = V34_ROUTES.map((r) => r.path as string).filter((path) => routeDesign(path) === undefined && !(path in V34_ROUTES_WITHOUT_DESIGN));
@@ -268,10 +290,13 @@ describe("RouteDesign manifest, V34 registry contract", () => {
 */
 
 const DARK_SURFACES = ["dark", "connect", "forest", "heroHome", "world"] as const satisfies readonly V34Surface[];
+/* The light band classes. `nestedLight` (an evidence inset inside a dark band) and `deep` (the ground itself, never a band in a body)
+   are in neither list: a band is a full-bleed section painted against the page's ground. */
+const LIGHT_SURFACES = ["paper", "light", "green", "cases", "routeFoot", "bridge", "final"] as const satisfies readonly V34Surface[];
 const VOID = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"]);
 
-function countDarkBands(html: string): number {
-  const dark = new Set<string>(DARK_SURFACES.map(surfaceClass));
+function countBands(html: string, surfaces: readonly V34Surface[]): number {
+  const dark = new Set<string>(surfaces.map(surfaceClass));
   const stack: boolean[] = [];
   let depth = 0;
   let bands = 0;
@@ -288,6 +313,9 @@ function countDarkBands(html: string): number {
   }
   return bands;
 }
+
+const countDarkBands = (html: string) => countBands(html, DARK_SURFACES);
+const countLightBands = (html: string) => countBands(html, LIGHT_SURFACES);
 
 const DATES = { published: "2026-11-16", modified: "2026-11-17" };
 const STATUS = { activationPolicy: { ...activationPolicy } };
@@ -421,5 +449,94 @@ describe("dark bands: every route body, report mode", () => {
     console.info(`dark bands per route body (HTML structure only, no pixel area; footer excluded; /pricing not measured):\n${measured.map((m) => `  ${m.path.padEnd(22)} ${String(m.bands).padStart(2)}  ${status(m)}`).join("\n")}`);
     console.info(`dark bands over the manifest cap today (report only): ${measured.filter((m) => m.max != null && m.bands > m.max).map((m) => `${m.path}=${m.bands}/${m.max}`).join(" ") || "none"}`);
     for (const m of measured) expect(m.bands, `${m.path}: dark bands above the ratchet`).toBeLessThanOrEqual(DARK_BAND_BASELINE[m.key]);
+  });
+});
+
+/* ------------------------------------------------------------------ inversion-aware metrics (dark-theme stage 2.0) */
+
+/*
+  Q2 (lead, 2026-12-13): the light-default metrics are inverted by the route's `ground`, not kept as numbers.
+  - dark share: a FLOOR on a deep route (plan 2.4's dark-share range is the paper-ground reading and still applies there);
+  - paper share: a CAP on a deep route, measured outside verbatim evidence (an evidence inset is excluded from numerator and denominator);
+  - band cap: the same geometry, counted against the ground: dark bands on a paper route, LIGHT bands on a deep one.
+
+  NOTHING HERE IS MEASURED YET. These are functions over areas a caller supplies; no page is passed to them, because the
+  repository has no browser measurement of dark share or paper area (the band count above is HTML structure only) and no
+  route's BODY is on the deep ground yet (Home's chrome is; its bands are still the paper-default ones counted above). The two
+  numbers below are the lead's Q2 figures, to be confirmed against the first stage-1 page measured in a browser BEFORE 2.1:
+  if that measurement contradicts them they come back to the lead, they are not loosened here.
+*/
+const DEEP_DARK_SHARE_FLOOR = 90; // percent; Q2 lead figure, to be set from stage-1 measurement
+const DEEP_PAPER_SHARE_CAP = 10; // percent, outside verbatim evidence; Q2 lead figure, to be set from stage-1 measurement
+
+type Colour = "dark" | "light";
+/** Areas of `main` in one unit (px of height at one width). `evidence` is the part of `paper` that is a verbatim evidence inset. */
+interface Areas { readonly dark: number; readonly paper: number; readonly evidence: number }
+
+/** The band colour a route's cap counts: the colour against its ground. */
+const offGround = (ground: RouteGround): Colour => (ground === "deep" ? "light" : "dark");
+const bandsAgainstGround = (html: string, ground: RouteGround): number => (offGround(ground) === "dark" ? countDarkBands(html) : countLightBands(html));
+/** The cap keeps the manifest's geometry (`maxDarkBands`, null where the 2.4 rule exempts the page) and names the colour it now counts. */
+const bandCap = (design: Pick<RouteDesign, "ground" | "maxDarkBands">): { colour: Colour; max: number | null } => ({ colour: offGround(design.ground), max: design.maxDarkBands });
+
+/** Dark and paper share of `main`, percent, with the evidence inset left out of both numerator and denominator. */
+function shares({ dark, paper, evidence }: Areas): { dark: number; paper: number } {
+  if (dark < 0 || paper < 0 || evidence < 0 || evidence > paper) throw new RangeError("areas must be non-negative and the evidence inset part of the paper area");
+  const outside = paper - evidence;
+  const total = dark + outside;
+  if (total === 0) throw new RangeError("no area outside verbatim evidence to measure");
+  return { dark: (100 * dark) / total, paper: (100 * outside) / total };
+}
+
+/** What a route's measured areas break: the plan's dark-share range on a paper ground, the floor and the cap on a deep one. */
+function shareFindings(design: Pick<RouteDesign, "ground" | "darkShareMin" | "darkShareMax">, areas: Areas): string[] {
+  const got = shares(areas);
+  if (design.ground === "deep") {
+    return [
+      ...(got.dark < DEEP_DARK_SHARE_FLOOR ? [`dark share ${got.dark.toFixed(1)}% is under the ${DEEP_DARK_SHARE_FLOOR}% floor`] : []),
+      ...(got.paper > DEEP_PAPER_SHARE_CAP ? [`paper share ${got.paper.toFixed(1)}% is over the ${DEEP_PAPER_SHARE_CAP}% cap`] : []),
+    ];
+  }
+  const { darkShareMin: min, darkShareMax: max } = design;
+  return min === null || max === null ? [] : got.dark < min || got.dark > max ? [`dark share ${got.dark.toFixed(1)}% is outside the plan's ${min}-${max}%`] : [];
+}
+
+describe("inversion-aware metrics, parameterised by the route's declared ground", () => {
+  const paper = surfaceClass("paper");
+  const dark = surfaceClass("dark");
+  const html = `<main><section class="${paper}"></section><section class="${paper}"></section><section class="${dark}"></section><div class="${surfaceClass("nestedLight")}"></div></main>`;
+
+  it("classifies every surface class once: dark band, light band, the deep ground or an evidence inset", () => {
+    expect([...DARK_SURFACES, ...LIGHT_SURFACES, "nestedLight", "deep"].sort()).toEqual([...V34_SURFACES].sort());
+  });
+
+  it("counts the bands against the route's ground: dark on paper, light on deep; an evidence inset is neither", () => {
+    expect(countLightBands(html)).toBe(2);
+    expect(bandsAgainstGround(html, "paper")).toBe(1);
+    expect(bandsAgainstGround(html, "deep")).toBe(2);
+    expect(bandsAgainstGround(`<main><section class="${surfaceClass("deep")}"></section></main>`, "deep")).toBe(0);
+  });
+
+  it("keeps the manifest's cap geometry and only changes the colour it counts", () => {
+    for (const r of ROUTE_DESIGN) expect(bandCap(r), r.path).toEqual({ colour: r.ground === "deep" ? "light" : "dark", max: r.maxDarkBands });
+    expect(bandCap({ ground: "deep", maxDarkBands: null })).toEqual({ colour: "light", max: null });
+  });
+
+  it("leaves the evidence inset out of both numerator and denominator", () => {
+    expect(shares({ dark: 900, paper: 100, evidence: 0 })).toEqual({ dark: 90, paper: 10 });
+    expect(shares({ dark: 900, paper: 400, evidence: 300 })).toEqual({ dark: 90, paper: 10 });
+    expect(() => shares({ dark: 1, paper: 1, evidence: 2 })).toThrow(RangeError);
+    expect(() => shares({ dark: 0, paper: 5, evidence: 5 })).toThrow(RangeError);
+  });
+
+  it("holds a deep route to the floor and the cap, and a paper route to the plan's range", () => {
+    const deep = { ground: "deep", darkShareMin: null, darkShareMax: null } as const;
+    expect(shareFindings(deep, { dark: 900, paper: 100, evidence: 0 })).toEqual([]);
+    expect(shareFindings(deep, { dark: 900, paper: 700, evidence: 600 })).toEqual([]);
+    expect(shareFindings(deep, { dark: 800, paper: 200, evidence: 0 })).toEqual([expect.stringContaining("under the 90% floor"), expect.stringContaining("over the 10% cap")]);
+    const pricing = routeDesign("/pricing")!; // paper ground, plan range 0-10
+    expect(shareFindings(pricing, { dark: 5, paper: 95, evidence: 0 })).toEqual([]);
+    expect(shareFindings(pricing, { dark: 50, paper: 50, evidence: 0 })).toEqual([expect.stringContaining("outside the plan's 0-10%")]);
+    expect(shareFindings(routeDesign("/compare")!, { dark: 50, paper: 50, evidence: 0 }), "a silent row has no range to break").toEqual([]);
   });
 });
