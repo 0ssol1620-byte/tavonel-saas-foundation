@@ -9,6 +9,12 @@
 
 .page {
   min-height: 100vh;
+  /*
+    The page's `<main>` is the stage. app/tavonel.css gives every `main` `position: relative; z-index: 5`, which makes it a stacking context,
+    so the drawer below (fixed, z-index 30) was only ever compared with its siblings inside it and lost to the sticky site header (20) in the
+    root: the header painted over the drawer's title and close button. `auto` lets the drawer take part in the root order.
+  */
+  z-index: auto;
   color: var(--text-hi);
   background: var(--ground);
   /*
@@ -1195,10 +1201,11 @@
 
 /* ------------------------------------------------------------------ drawer */
 
+/* Above the sticky site header (20) and below the consent card (55); it reaches the root order only because `.page` above is not a stacking context. */
 .drawer {
   position: fixed;
   inset: 0 0 0 auto;
-  z-index: 20;
+  z-index: 30;
   display: grid;
   grid-template-rows: auto 1fr;
   width: min(460px, 100vw);

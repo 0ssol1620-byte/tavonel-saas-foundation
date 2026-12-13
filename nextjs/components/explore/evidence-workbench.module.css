@@ -13,6 +13,8 @@
 .questionArea { padding:20px 0; }
 .questionArea label { display:block; font-size:14px; font-weight:600; margin-bottom:8px; }
 .questionArea input { width:100%; max-width:600px; background:var(--g1); border:1px solid var(--v34-d-control-border); border-radius:6px; color:var(--text-hi); min-height:46px; font:15px var(--f-sans); padding:10px 14px; }
+/* The browser's default placeholder grey measured 4.2:1 on the panel; the muted ink is the same step the helper line beneath uses. */
+.questionArea input::placeholder { color:var(--text-lo); opacity:1; }
 .questionArea > p { font-size:13px; color:var(--text-lo); margin:8px 0 12px; }
 .questions { display:flex; flex-wrap:wrap; gap:8px; }
 .questions button { min-height:44px; padding:10px 12px; color:var(--text-mid); background:var(--g1); border:1px solid var(--v34-d-control-border); border-radius:6px; text-align:left; font:14px/1.4 var(--f-sans); }
