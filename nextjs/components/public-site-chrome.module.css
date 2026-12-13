@@ -138,6 +138,85 @@
     min-height: 100vh;
     font-family: var(--f-sans) !important;
   }
+  /*
+    Dark-theme stage 2.2. A retained page whose RouteDesign row says ground deep (V34Page sets
+    data-v34-chrome="deep" on this same root, and the `path` PublicSitePage is given is how it finds the row)
+    stands on the --v34-d-* ground instead of the canvas above. Same selector plus the attribute, so it
+    outranks the rule above (0,4,0 against 0,3,0) and ONLY a deep page matches it: every other retained
+    page reads the rule above and nothing else. The sheets these pages read name only the legacy names
+    (--ground, --g1..g3, --text-*, --hairline*) and a few --tv-* tokens, so re-pointing them here, once,
+    is the whole flip; no sheet of theirs is edited. State colours are the dark-legible ones (--v34-d-ok /
+    -error / -link); the lime is not a text colour here.
+  */
+  :global(.page:not(.lv2))[data-v34-chrome="deep"]:has(> .header, > [data-v34-header]) {
+    --ground: var(--v34-d-ground);
+    --g1: var(--v34-d-panel);
+    --g2: var(--v34-d-panel);
+    --g3: var(--v34-d-panel);
+    --seam: var(--v34-d-hair-16);
+    --hairline: var(--v34-d-hair-16);
+    --hairline-hi: var(--v34-d-hair-16);
+    --text-hi: var(--v34-d-ink);
+    --text-max: var(--v34-d-ink);
+    --text-mid: var(--v34-d-ink-2);
+    --text-lo: var(--v34-d-ink-3);
+    --verified: var(--v34-d-ok);
+    --verified-dim: var(--v34-d-ok);
+    --verified-deep: var(--v34-d-hair-08);
+    --source: var(--v34-d-link);
+    --relation: var(--v34-d-ink-3);
+    --changed-deep: var(--v34-d-hair-08);
+    --unresolved: var(--v34-d-error);
+    --failed: var(--v34-d-error);
+    color-scheme: dark !important;
+  }
+  /*
+    The metric families (/benchmarks) are `.tiles`: product-polish.css, same layer, paints the grid the --tv-rule
+    hairline and each tile the white --tv-sheet, with a shadow. A --tv-* colour is declared once, in tavonel.css
+    (brand-tokens.test.ts), so the deep page paints the two surfaces itself, one class deeper than that rule.
+  */
+  :global(.page[data-v34-chrome="deep"]:not(.lv2)):has(> .header, > [data-v34-header]) :global(.tiles) {
+    background: var(--v34-d-hair-16);
+    box-shadow: none;
+  }
+  :global(.page[data-v34-chrome="deep"]:not(.lv2)):has(> .header, > [data-v34-header]) :global(.tiles > .tile) {
+    background: var(--v34-d-panel);
+  }
+  /*
+    The reading section of such a page. docs-toc.module.css and product-polish.css (the guide's docs reading
+    surface) read the V34 light names off the wrapper directly (--v34-paper, -white, -ink, -rule, -link ...),
+    so they are re-pointed here on the section that holds the page body, not on the wrapper: the header, the
+    footer and the consent banner keep the values the wrapper declares.
+  */
+  :global(.page[data-v34-chrome="deep"]):has(> .header, > [data-v34-header]) :global(.scene.doc) {
+    --v34-paper: var(--v34-d-ground);
+    --v34-white: var(--v34-d-panel);
+    --v34-green: var(--v34-d-panel);
+    --v34-cases: var(--v34-d-panel);
+    --v34-line: var(--v34-d-hair-16);
+    --v34-rule: var(--v34-d-hair-16);
+    --v34-ink: var(--v34-d-ink);
+    --v34-body: var(--v34-d-ink-2);
+    --v34-muted: var(--v34-d-ink-3);
+    --v34-label: var(--v34-d-ink-3);
+    --v34-link: var(--v34-d-link);
+    --v34-ok: var(--v34-d-ok);
+    --v34-error: var(--v34-d-error);
+    --v34-control-border: var(--v34-d-control-border);
+    --v34-secondary-hover: var(--v34-d-hair-08);
+    /* the docs code panel: the panel ground and the ink, not the forest block */
+    --v34-forest: var(--v34-d-panel);
+    --v34-dark: var(--v34-d-panel);
+    --v34-rule-dark: var(--v34-d-hair-16);
+    --v34-on-dark: var(--v34-d-ink);
+    --v34-on-dark-muted: var(--v34-d-ink-3);
+    --v34-step-bg: var(--v34-d-hair-08);
+  }
+  /* The docs reading surface (/guide) paints its own sheet from the --tv-* canvas, in this layer, at (0,5,0): one class deeper here, with the ground. */
+  :global(.page[data-v34-chrome="deep"]):has(> .header, > [data-v34-header]) :global(.scene.doc.docs-reading-surface) {
+    --ground: var(--v34-d-ground);
+    background: var(--v34-d-ground);
+  }
   .header.header {
     --text-hi: var(--tv-ink);
     --text-mid: #424951;
@@ -228,6 +307,19 @@
       background: var(--tv-action-hover);
     }
   }
+}
+
+/*
+  Dark-theme stage 2.2, unlayered on purpose: product-polish.css gives the docs code panel its forest block and
+  lime text inside `@layer overrides`, and an unlayered rule outranks every layer whatever its specificity, so the
+  panel cannot win it back. The panel's grounds and rules follow the re-pointed names above; what is set here are
+  the four that read the lime.
+*/
+:global(.page[data-v34-chrome="deep"]):has(> .header, > [data-v34-header]) :global(.scene.doc.docs-reading-surface .docs-code) {
+  --text-mid: var(--v34-d-ink-2);
+  --source: var(--v34-d-link);
+  --verified: var(--v34-d-ok);
+  --changed: var(--v34-d-ink-2);
 }
 .wordmark.wordmark {
   flex: 0 0 auto;

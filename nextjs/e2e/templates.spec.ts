@@ -14,7 +14,8 @@ import { measureOverflow } from "./support/overflow";
   - §5.1. T1-T5 are PAPER: the ground behind the H1 is the light surface, never the instrument one.
     Dark-theme stage 2.0 makes that a reading of the route's own RouteDesign row (`ground`,
     lib/v34/route-design.ts), not a blanket: a route whose row says "deep" must sit on a dark ground,
-    every other route keeps the paper assertion exactly as before. No route in T1-T5 is deep today.
+    every other route keeps the paper assertion exactly as before. Stage 2.2 made /benchmarks (T5) and /guide (T3) the
+    first T1-T5 rows that are deep; every other T1-T5 route is still paper.
     T0 (Home) is restated by WO-CI-20, lead decision 4: its ground is the V34 home hero token
     (`--v34-hero-c`, the colour `.heroHome` in components/v34/tokens.module.css paints under its
     gradient), read off the page and compared, so a hero repainted any other colour still fails.
@@ -66,7 +67,7 @@ const viewportOf = (width: number) => ({ width, height: width <= 390 ? 844 : 900
 /* Paper is #faf9f6-#fbfaf7 (relative luminance ~0.95); the instrument ground #090d14 is ~0.004. */
 const PAPER_FLOOR = 0.8;
 /* A deep route's H1 ground: `--v34-d-ground` (#08090a) is ~0.003 and the panel (#0e0f11) ~0.005. Like PAPER_FLOOR this is a
-   detector bound that separates the two grounds, not a design figure, and no browser run has set it: it is dormant until a T1-T5 route is flipped. */
+   detector bound that separates the two grounds, not a design figure, and no browser run has set it: it first applies to /benchmarks and /guide (dark-theme stage 2.2). */
 const DEEP_CEILING = 0.05;
 
 type Reading = {

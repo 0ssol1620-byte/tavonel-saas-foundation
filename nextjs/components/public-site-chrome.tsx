@@ -332,7 +332,7 @@ export type PageTemplate = "T0" | "T1" | "T2" | "T3" | "T4" | "T5";
 export function PublicSitePage({ children, template, path }: {
   children: React.ReactNode;
   template: PageTemplate | null;
-  /** The page's own path, so the V34 bar marks the primary section it sits in. */
+  /** The page's own path, so the V34 bar marks the primary section it sits in, and a path whose RouteDesign row is deep draws the whole page deep. */
   path?: string;
 }) {
   /*
