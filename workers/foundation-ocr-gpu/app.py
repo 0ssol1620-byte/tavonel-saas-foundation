@@ -16,6 +16,8 @@ from contextlib import asynccontextmanager
 from typing import Final, NotRequired, TypedDict
 
 import pypdfium2 as pdfium
+
+import jev_gate
 from fastapi import FastAPI, File, Header, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
@@ -574,6 +576,182 @@ def require_authentication(
     return input_sha256
 
 
+# --- Jev page-gate shadow (A1) -------------------------------------------
+# The foundation control plane may issue a signed gate context alongside
+# the OCR request: base64url JSON in `x-tavonel-ocr-gate-context` plus
+# `x-tavonel-ocr-gate-signature`, an HMAC over the context bound to this
+# request (timestamp, request id, input digest) under the same secret.
+# No context = the champion exactly as before, byte for byte; that is
+# also the rollback. A context only ever enables shadow observation:
+# the champion result is returned unchanged and per-page gate receipts
+# ride along in the optional `gateReceipts` field. Canary routing is
+# not implemented here and a canary context is refused, fail-closed.
+GATE_CONTEXT_KEYS: Final = {"mode", "profile", "maxPages", "capReservationId", "expiresAt"}
+GATE_RESERVATION_ID: Final = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
+GATE_CONTEXT_MAX_TTL_SECONDS: Final = 3600
+
+
+def gate_context_signature(
+    secret: str, timestamp: str, request_id: str, input_sha256: str, context_b64: str
+) -> str:
+    raw = hmac.new(
+        secret.encode("utf-8"),
+        f"gate.{timestamp}.{request_id}.{input_sha256}.{context_b64}".encode("utf-8"),
+        hashlib.sha256,
+    ).digest()
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
+
+
+def parse_gate_context(
+    context_b64: str | None,
+    signature: str | None,
+    timestamp: str | None,
+    request_id: str | None,
+    input_sha256: str,
+) -> tuple[dict | None, str | None]:
+    """(context, refusal_code). (None, None) means no gate was issued.
+
+    A refusal never blocks the OCR answer and never sends a page
+    image; it becomes a receipt reason so the issuer can see why the
+    gate stayed closed.
+    """
+    if context_b64 is None and signature is None:
+        return None, None
+    if not context_b64 or not signature or not timestamp or not request_id:
+        return None, "GATE_CONTEXT_INVALID"
+    try:
+        secret = read_hmac_secret()
+    except RuntimeError:
+        return None, "GATE_CONTEXT_INVALID"
+    expected = gate_context_signature(secret, timestamp, request_id, input_sha256, context_b64)
+    if not hmac.compare_digest(expected, signature):
+        return None, "GATE_CONTEXT_SIGNATURE_INVALID"
+    try:
+        padded = context_b64 + "=" * (-len(context_b64) % 4)
+        context = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")))
+    except Exception:
+        return None, "GATE_CONTEXT_INVALID"
+    if not isinstance(context, dict) or set(context) - GATE_CONTEXT_KEYS:
+        return None, "GATE_CONTEXT_INVALID"
+    mode = context.get("mode")
+    if mode == "off":
+        return None, None
+    if mode != "shadow":
+        return None, "GATE_MODE_UNSUPPORTED"
+    if context.get("profile", jev_gate.PROFILE) != jev_gate.PROFILE:
+        return None, "GATE_PROFILE_UNSUPPORTED"
+    max_pages = context.get("maxPages")
+    if not isinstance(max_pages, int) or isinstance(max_pages, bool) or not 0 <= max_pages <= PAGES_LIMIT:
+        return None, "GATE_CONTEXT_INVALID"
+    reservation = context.get("capReservationId")
+    if reservation is not None and not (isinstance(reservation, str) and GATE_RESERVATION_ID.fullmatch(reservation)):
+        return None, "GATE_CONTEXT_INVALID"
+    expires_at = context.get("expiresAt")
+    now = int(datetime.now(UTC).timestamp())
+    if not isinstance(expires_at, int) or isinstance(expires_at, bool):
+        return None, "GATE_CONTEXT_INVALID"
+    if expires_at <= now:
+        return None, "GATE_CONTEXT_EXPIRED"
+    if expires_at > now + GATE_CONTEXT_MAX_TTL_SECONDS:
+        return None, "GATE_CONTEXT_INVALID"
+    return context, None
+
+
+def champion_page_routes(regions: list[OcrRegion], indexes) -> dict[int, str]:
+    """Which champion branch read each page: native, raster, or none."""
+    routes = {index: "none" for index in indexes}
+    for region in regions:
+        index = region["pageIndex0"]
+        if index not in routes:
+            continue
+        if region["regionId"].startswith("native-"):
+            routes[index] = "native"
+        elif routes[index] == "none":
+            routes[index] = "raster"
+    return routes
+
+
+def gate_shadow_receipts(
+    payload: bytes,
+    regions: list[OcrRegion],
+    indexes,
+    context: dict | None,
+    refusal_code: str | None,
+) -> list[dict] | None:
+    """Per-page Jev shadow receipts, or None when no gate was issued.
+
+    Renders each page at 144 dpi (the pinned gate render spec, separate
+    from the champion raster scale) and hands the batch to jev_gate.
+    Rendering or gate failures become receipt reasons; this function
+    never raises into the OCR path and never touches the champion
+    result.
+    """
+    if context is None and refusal_code is None:
+        return None
+    indexes = list(indexes)
+    routes = champion_page_routes(regions, indexes)
+    native_chars = {index: 0 for index in indexes}
+    for region in regions:
+        if region["regionId"].startswith("native-") and region["pageIndex0"] in native_chars:
+            native_chars[region["pageIndex0"]] += len(region["text"])
+    pages = [
+        {
+            "page_index0": index,
+            "champion_route": routes[index],
+            "native_char_count": native_chars[index],
+            "image_png": None,
+            "image_sha256": None,
+        }
+        for index in indexes
+    ]
+    if refusal_code is not None:
+        return jev_gate.refused_receipts(pages, refusal_code)
+    assert context is not None
+    try:
+        document = pdfium.PdfDocument(payload)
+    except Exception:
+        return jev_gate.refused_receipts(pages, "W36_IMAGE_UNAVAILABLE")
+    try:
+        import io
+
+        for page_meta in pages:
+            try:
+                page = document[page_meta["page_index0"]]
+                try:
+                    bitmap = page.render(scale=jev_gate.RENDER_SCALE)
+                    try:
+                        image = bitmap.to_pil()
+                    finally:
+                        bitmap.close()
+                finally:
+                    page.close()
+                buffer = io.BytesIO()
+                image.save(buffer, format="PNG")
+                png = buffer.getvalue()
+                page_meta["image_png"] = png
+                page_meta["image_sha256"] = hashlib.sha256(png).hexdigest()
+            except Exception:
+                page_meta["image_png"] = None
+    finally:
+        document.close()
+    try:
+        return jev_gate.evaluate_shadow(pages, context)
+    except Exception:
+        return jev_gate.refused_receipts(pages, "W36_GATE_UNREACHABLE", state="OFF_UNREACHABLE")
+
+
+def with_gate_receipts(body: dict, gate_receipts: list[dict] | None) -> dict:
+    """Attach shadow receipts without touching the champion body.
+
+    Optional and additive: present only when a signed gate context was
+    issued. Older consumers ignore the field; every champion field is
+    byte-identical with or without it.
+    """
+    if gate_receipts is not None:
+        body["gateReceipts"] = gate_receipts
+    return body
+
+
 def normalized_mime(value: str | None) -> str:
     return (value or "").split(";", 1)[0].strip().casefold()
 
@@ -751,6 +929,12 @@ def healthz() -> JSONResponse:
             # Availability alone says nothing about the actual model sessions or their output.
             "cudaSessionsSelected": _self_test["state"] == "passed",
             "recognitionSelfTest": dict(_self_test),
+            # Whether a signed gate context could actually reach Jev from
+            # this replica. Configuration presence only, never the key.
+            "jevGateConfigured": bool(
+                jev_gate.gate_config_from_env()["api_key"]
+                and jev_gate.gate_config_from_env()["base_url"]
+            ),
         },
         headers={"cache-control": "no-store"},
     )
@@ -837,6 +1021,8 @@ def ocr(
     x_tavonel_ocr_request_id: str | None = Header(default=None),
     x_tavonel_ocr_signature: str | None = Header(default=None),
     x_tavonel_ocr_page_range: str | None = Header(default=None),
+    x_tavonel_ocr_gate_context: str | None = Header(default=None),
+    x_tavonel_ocr_gate_signature: str | None = Header(default=None),
 ) -> JSONResponse | StreamingResponse:
     """Reads a PDF. Same contract as before, plus an optional per-page view of the reading.
 
@@ -866,6 +1052,14 @@ def ocr(
     finally:
         source.file.close()
 
+    gate_context, gate_refusal = parse_gate_context(
+        x_tavonel_ocr_gate_context,
+        x_tavonel_ocr_gate_signature,
+        x_tavonel_ocr_timestamp,
+        x_tavonel_ocr_request_id,
+        expected_digest,
+    )
+
     if x_tavonel_ocr_page_range is not None:
         # The reader did not run, so this is unavailability rather than an answer about the PDF.
         if not OCR_PAGE_RANGES_ENABLED:
@@ -874,16 +1068,22 @@ def ocr(
         if not match or int(match[1]) >= int(match[2]):
             raise HTTPException(422, "OCR page range is invalid")
         page_count, end0, regions = extract_page_range(payload, int(match[1]), int(match[2]))
+        receipts = gate_shadow_receipts(
+            payload, regions, range(int(match[1]), end0), gate_context, gate_refusal
+        )
         return JSONResponse(
-            content=page_range_body(page_count, int(match[1]), end0, regions, expected_digest),
+            content=with_gate_receipts(page_range_body(page_count, int(match[1]), end0, regions, expected_digest), receipts),
             headers={"cache-control": "no-store"},
         )
 
     wants_stream = NDJSON_MEDIA_TYPE in (request.headers.get("accept") or "").lower()
     if not wants_stream:
         text, page_count, regions = extract_text(payload)
+        receipts = gate_shadow_receipts(
+            payload, regions, range(page_count), gate_context, gate_refusal
+        )
         return JSONResponse(
-            content=ocr_result_body(text, page_count, regions, expected_digest),
+            content=with_gate_receipts(ocr_result_body(text, page_count, regions, expected_digest), receipts),
             headers={"cache-control": "no-store"},
         )
 
@@ -951,7 +1151,10 @@ def ocr(
                 # Anything else is a fault, not an answer: it breaks the stream, as it always did.
                 raise item
             text, page_count, regions = item
-            yield (json.dumps(ocr_result_body(text, page_count, regions, expected_digest), ensure_ascii=False) + NEWLINE).encode("utf-8")
+            receipts = gate_shadow_receipts(
+                payload, regions, range(page_count), gate_context, gate_refusal
+            )
+            yield (json.dumps(with_gate_receipts(ocr_result_body(text, page_count, regions, expected_digest), receipts), ensure_ascii=False) + NEWLINE).encode("utf-8")
             return
 
     return StreamingResponse(lines(), media_type=NDJSON_MEDIA_TYPE, headers={"cache-control": "no-store"})
