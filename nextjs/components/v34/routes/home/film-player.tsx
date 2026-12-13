@@ -49,8 +49,12 @@ export function FilmPlayer({
     const video = ref.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null;
     if (!video) return;
     // iOS Safari has no element fullscreen for a <video>; its own player is the fullscreen there.
-    if (video.requestFullscreen) void video.requestFullscreen().catch(() => undefined);
-    else video.webkitEnterFullscreen?.();
+    if (video.requestFullscreen) { void video.requestFullscreen().catch(() => undefined); return; }
+    // webkitEnterFullscreen throws InvalidStateError while nothing is loaded (readyState 0), and `preload="none"`
+    // means nothing is loaded before play: a visitor who taps Full screen first must start the film, then enter.
+    const enter = () => { try { video.webkitEnterFullscreen?.(); } catch { /* still not ready: the film keeps playing inline */ } };
+    if (video.readyState >= 1) enter();
+    else void video.play().then(enter, () => undefined);
   };
 
   return (
