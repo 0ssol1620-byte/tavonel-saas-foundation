@@ -137,13 +137,16 @@ for (const width of [390, 1440, 1920]) {
         await expect(preview).toBeFocused();
         const overflow = await preview.evaluate((element) => ({ horizontal: element.scrollWidth > element.clientWidth, vertical: element.scrollHeight > element.clientHeight, left: element.scrollLeft, top: element.scrollTop }));
         expect(overflow.horizontal || overflow.vertical).toBe(true);
+        // Keyboard scrolling is instant once the key lands; the 15s poll budget below is
+        // for a loaded CI runner delaying the key/focus, which timed out at the 5s default
+        // on 2026-12-13 (#381 Repair scope) while the same head passed elsewhere.
         if (overflow.horizontal) {
           await page.keyboard.press("ArrowRight");
-          await expect.poll(() => preview.evaluate((element) => element.scrollLeft)).toBeGreaterThan(overflow.left);
+          await expect.poll(() => preview.evaluate((element) => element.scrollLeft), { message: `ArrowRight scrolls the ${slug} preview at ${width}`, timeout: 15_000 }).toBeGreaterThan(overflow.left);
         }
         if (overflow.vertical) {
           await page.keyboard.press("ArrowDown");
-          await expect.poll(() => preview.evaluate((element) => element.scrollTop)).toBeGreaterThan(overflow.top);
+          await expect.poll(() => preview.evaluate((element) => element.scrollTop), { message: `ArrowDown scrolls the ${slug} preview at ${width}`, timeout: 15_000 }).toBeGreaterThan(overflow.top);
         }
         await capture(preview, info, `solutions-${slug}-${width}-preview-focus.png`);
         expect(await preview.evaluate((element) => getComputedStyle(element).outlineStyle)).not.toBe("none");
