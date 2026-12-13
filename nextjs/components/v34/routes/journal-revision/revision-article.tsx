@@ -104,7 +104,7 @@ export function RevisionBody({ published, modified }: { published: string; modif
         blocks={REVISION_BLOCKS}
         sources={REVISION_SOURCES}
       />
-      <FinalCta
+      <FinalCta tone="deep"
         title="The manual changed. Did the answer?"
         cta={{ href: v34Route("changes").path, label: "See what changed between versions" }}
         secondary={{ href: v34Route("journal").path, label: "All field guides →" }}

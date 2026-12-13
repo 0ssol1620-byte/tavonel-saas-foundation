@@ -106,7 +106,7 @@ export function McpBody({ published, modified }: { published: string; modified: 
         blocks={MCP_BLOCKS}
         sources={MCP_SOURCES}
       />
-      <FinalCta
+      <FinalCta tone="deep"
         title="Continue learning."
         cta={{ href: v34Route("developers").path, label: "Open the developer contract" }}
         secondary={{ href: v34Route("journal").path, label: "All field guides →" }}

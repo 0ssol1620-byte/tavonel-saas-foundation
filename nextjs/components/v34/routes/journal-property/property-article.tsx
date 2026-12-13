@@ -97,7 +97,7 @@ export function PropertyBody({ published, modified }: { published: string; modif
         blocks={PROPERTY_BLOCKS}
         sources={PROPERTY_SOURCES}
       />
-      <FinalCta
+      <FinalCta tone="deep"
         title="A property is more than its listing."
         cta={{ href: v34Route("evidence").path, label: "Inspect the evidence" }}
         secondary={{ href: v34Route("journal").path, label: "All field guides →" }}

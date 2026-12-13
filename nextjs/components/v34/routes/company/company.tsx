@@ -39,6 +39,7 @@ export function CompanyBody() {
     <>
       <Hero
         variant="split"
+        surface="deep"
         eyebrow={HERO.eyebrow}
         title={route.heading}
         lead={route.description}
@@ -46,7 +47,7 @@ export function CompanyBody() {
         art={<Figure art={<CompanyArt />} caption={HERO.figureCaption} />}
       />
 
-      <Section id="originators" surface="light" title={OWN.title} lead={OWN.lead}>
+      <Section id="originators" surface="deep" title={OWN.title} lead={OWN.lead}>
         <Four items={OWN.items} numbered />
       </Section>
 
@@ -59,11 +60,11 @@ export function CompanyBody() {
         </div>
       </Section>
 
-      <Section id="principles" surface="paper" title={PRINCIPLES.title} lead={PRINCIPLES.lead}>
+      <Section id="principles" surface="deep" title={PRINCIPLES.title} lead={PRINCIPLES.lead}>
         <Four items={PRINCIPLES.items} />
       </Section>
 
-      <Section id="documents" surface="light" title={DOCUMENTS.title} lead={DOCUMENTS.lead}>
+      <Section id="documents" surface="deep" title={DOCUMENTS.title} lead={DOCUMENTS.lead}>
         <ul className={s.docs}>
           {DOCUMENTS.items.map((doc) => (
             <li key={doc.href} className={s.doc}>
@@ -74,7 +75,7 @@ export function CompanyBody() {
         </ul>
       </Section>
 
-      <Section id="operator" surface="paper" title={OPERATOR.title} lead={OPERATOR.lead}>
+      <Section id="operator" surface="deep" title={OPERATOR.title} lead={OPERATOR.lead}>
         <dl className={s.operator}>
           {operator ? (
             <>
@@ -105,7 +106,7 @@ export function CompanyBody() {
         </dl>
       </Section>
 
-      <FinalCta title={FINAL.title} cta={{ href: registryPath("platform"), label: FINAL_LABEL }} />
+      <FinalCta title={FINAL.title} cta={{ href: registryPath("platform"), label: FINAL_LABEL }} tone="deep" />
     </>
   );
 }

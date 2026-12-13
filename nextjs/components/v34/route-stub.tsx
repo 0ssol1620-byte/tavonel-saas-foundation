@@ -3,6 +3,7 @@ import RouteJsonLd from "./shell/route-json-ld";
 import V34Page from "./shell/v34-page";
 import { Hero } from "./ui/hero";
 import { Section } from "./ui/section";
+import type { V34Surface } from "./ui/surface";
 
 
 /**
@@ -14,13 +15,19 @@ import { Section } from "./ui/section";
  * Release gating is not decided here. The page calls `releaseGate(key)` first, so a held route
  * answers 404 before this component renders and its words never leave the server.
  */
-export default function RouteStub({ route, line }: { route: V34RouteKey; line: string }) {
+export default function RouteStub({ route, line, surface }: {
+  route: V34RouteKey;
+  line: string;
+  /** The ground both bands sit on. Unset keeps the paper defaults, so a held route that later
+      takes the stub does not inherit a flip it never asked for. */
+  surface?: V34Surface;
+}) {
   const record = v34Route(route);
   return (
     <V34Page route={route}>
       <RouteJsonLd route={route} />
-      <Hero variant="sub" eyebrow={record.ogLabel} title={record.heading} lead={record.description} />
-      <Section>
+      <Hero variant="sub" surface={surface} eyebrow={record.ogLabel} title={record.heading} lead={record.description} />
+      <Section surface={surface}>
         <p>{line}</p>
       </Section>
     </V34Page>

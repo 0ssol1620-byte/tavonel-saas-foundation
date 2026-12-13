@@ -105,7 +105,7 @@ export function MarketsBody({ published, modified }: { published: string; modifi
         blocks={MARKETS_BLOCKS}
         sources={MARKETS_SOURCES}
       />
-      <FinalCta
+      <FinalCta tone="deep"
         title="What was knowable at the decision date?"
         cta={{ href: v34Route("markets").path, label: "See the compiled filings sample" }}
         secondary={{ href: v34Route("journal").path, label: "All field guides →" }}

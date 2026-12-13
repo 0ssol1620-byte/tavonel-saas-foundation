@@ -125,7 +125,7 @@ export function CompilerBody({ published, modified }: { published: string; modif
         blocks={COMPILER_BLOCKS}
         sources={COMPILER_SOURCES}
       />
-      <FinalCta
+      <FinalCta tone="deep"
         title="Continue learning."
         cta={{ href: v34Route("compiler").path, label: "Inspect the compiler" }}
         secondary={{ href: v34Route("journal").path, label: "All field guides →" }}

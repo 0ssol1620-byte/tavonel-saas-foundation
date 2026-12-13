@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import type { Route } from "next";
-import { surfaceClass } from "./surface";
+import { surfaceClass, type V34Surface } from "./surface";
 import { Eyebrow } from "./text";
 import s from "./article-layout.module.css";
 
@@ -36,7 +36,7 @@ const formatDate = (iso: string) =>
  * body is data (blocks) so prose has one stylesheet and the read time is counted from the words
  * that are actually printed. The article's JSON-LD is the page's job and uses the same strings.
  */
-export function ArticleLayout({ title, dek, published, modified, author = "TAVONEL", breadcrumb, cover, blocks, sources }: {
+export function ArticleLayout({ title, dek, published, modified, author = "TAVONEL", breadcrumb, cover, blocks, sources, surface = "paper" }: {
   title: string;
   dek?: string;
   /** ISO date, YYYY-MM-DD. */
@@ -47,10 +47,12 @@ export function ArticleLayout({ title, dek, published, modified, author = "TAVON
   cover?: ReactNode;
   blocks: readonly ArticleBlock[];
   sources: readonly ArticleSource[];
+  /** The ground the article sits on. Paper until the journal flip passes deep for every article at once. */
+  surface?: V34Surface;
 }) {
   const minutes = articleReadMinutes(blocks);
   return (
-    <article className={`${surfaceClass("paper")} ${s.article}`} aria-labelledby="v34-title">
+    <article className={`${surfaceClass(surface)} ${s.article}`} aria-labelledby="v34-title">
       <div className={s.column}>
         <nav aria-label="Breadcrumb">
           <ol className={s.crumbs}>

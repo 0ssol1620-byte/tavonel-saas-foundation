@@ -114,13 +114,13 @@ describe("the working form and the addresses", () => {
 describe("the field sheet", () => {
   const sheet = stripped(styles).map((f) => f.text).join("\n");
 
-  it("sets the field border to the control border and the field ground to white, at 3:1 or more", () => {
-    expect(sheet).toMatch(/--hairline-hi:\s*var\(--v34-control-border\)/);
-    expect(sheet).toMatch(/--g1:\s*var\(--v34-white\)/);
+  it("sets the field border to the deep control border and the field ground to the deep panel, at 3:1 or more", () => {
+    expect(sheet).toMatch(/--hairline-hi:\s*var\(--v34-d-control-border\)/);
+    expect(sheet).toMatch(/--g1:\s*var\(--v34-d-panel\)/);
     const tokens = readFileSync(join(root, "components/v34/tokens.module.css"), "utf8");
     const hex = (name: string) => tokens.match(new RegExp(`--v34-${name}:\\s*(#[0-9a-fA-F]{6})`))![1]!;
-    expect(contrast(hex("control-border"), hex("white"))).toBeGreaterThanOrEqual(3);
-    expect(contrast(hex("control-border"), hex("green"))).toBeGreaterThanOrEqual(3);
+    expect(contrast(hex("d-control-border"), hex("d-panel"))).toBeGreaterThanOrEqual(3);
+    expect(contrast(hex("d-control-border"), hex("d-ground"))).toBeGreaterThanOrEqual(3);
   });
 });
 
