@@ -145,7 +145,7 @@ describe("the two tools are registered like every other read tool", () => {
       const found = all.find((entry) => entry.name === name)!;
       expect(found.mode, name).toBe("read");
       expect(found.scope, name).toBe("agent:read");
-      expect(found.annotations, name).toEqual({ readOnlyHint: true, openWorldHint: false });
+      expect(found.annotations, name).toEqual({ readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false });
       expect(found.inputSchema.additionalProperties, name).toBe(false);
       expect(found.proposalActionType, name).toBeUndefined();
     }

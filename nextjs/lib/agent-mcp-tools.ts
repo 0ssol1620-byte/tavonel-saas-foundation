@@ -7,6 +7,7 @@ import { checkConnectorSourceAccessForViewer } from "./connector-source-access";
 import { readTombstonedUploadDocumentIds } from "./customer-source-lifecycle";
 import { admitsDerivedCustomerData } from "./derived-data-admission";
 import type { AgentPrincipal } from "./developer-auth";
+import { documentReference } from "./document-names";
 import { COLLECTION_ID_PATTERN, groupImmutableDocuments, selectCurrentDocumentVersions } from "./immutable-keys";
 import { libraryOrganizeMode, readLibraryDocuments } from "./library-shadow";
 import { processingCohortRefusal } from "./processing-workspace-grant";
@@ -475,8 +476,8 @@ async function listDocumentsTool({ principal }: AgentToolContext, args: unknown)
   return {
     ok: true,
     output: {
-      documents: page.map((document) => ({ documentId: document.documentId, state: document.state, addedAt: document.addedAt })),
-      latest: newest.latest,
+      documents: page.map((document) => ({ documentId: document.documentId, reference: documentReference(document.documentId, {}), state: document.state, addedAt: document.addedAt })),
+      latest: newest.latest === null ? null : { ...newest.latest, reference: documentReference(newest.latest.documentId, {}) },
       nextCursor: consumed < after.length ? last : null,
     },
   };
@@ -569,7 +570,7 @@ const collection: Schema = { type: "string", pattern: COLLECTION_ID_PATTERN.sour
 const clientKeySchema: Schema = { type: "string", pattern: AGENT_CLIENT_KEY.source };
 const labelText: Schema = { type: "string", minLength: 1, maxLength: MAX_LABEL };
 
-export const READ = { readOnlyHint: true, openWorldHint: false } as const;
+export const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
 const PROPOSE = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
 /*
   W36-11: a write that is neither a proposal nor repeatable. `ask_ontology_question` records one new question per
@@ -606,7 +607,7 @@ export const AGENT_MCP_TOOLS: readonly AgentTool[] = [
     inputSchema: object({ collectionId: collection, manifestDigest: digest, kind: { type: "string", enum: [...KINDS] },
       cursor: { type: "string", maxLength: 64 } }, ["collectionId", "manifestDigest"]) },
   { name: "list_documents", mode: "read", scope: "agent:read", annotations: READ, handler: listDocumentsTool,
-    description: "Your documents: id, state and when the current version was added (null until it has been sanitized). `latest` is the newest of them by addedAt over all your readable documents, whatever the page, so it is the file just added once its state has moved past stored. The original filename is not stored on the server and is never returned: name a file by documentId and addedAt.",
+    description: "Your documents: id, reference, state and when the current version was added (null until it has been sanitized). `latest` is the newest of them by addedAt over all your readable documents, whatever the page, so it is the file just added once its state has moved past stored. The original filename is remembered only in the browser that uploaded it and is never returned: name a file to the person by its reference (the same reference the app shows beside an unnamed document) and addedAt, and use documentId in tool calls.",
     inputSchema: object({ cursor: { type: "string", maxLength: 64 } }) },
   { name: "propose_compile", mode: "propose", scope: "agent:propose", proposalActionType: "compile_plan", annotations: PROPOSE, handler: proposeCompile,
     description: "Suggest compiling these documents. Nothing starts until a person confirms it in a signed-in TAVONEL session.",
