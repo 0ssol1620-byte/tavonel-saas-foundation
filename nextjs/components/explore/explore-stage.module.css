@@ -30,15 +30,44 @@
   */
   --v34-bar: 73px;
   /*
-    E6. The stage's CTAs are 8px (`--v34-radius-button`, tokens.module.css: "every CTA is 8px"), and a
-    filled 8px action on a light ground is the V34 action colour, `--v34-header-btn`, like the
-    header's "Create your World". Both tokens are declared on `.site`, which this stage is outside
-    of (M2), so each is read with its own value as the fallback -- the same way `--v34-bar` above
-    restates the shell's height. `lib/production-hardening.test.ts` holds the two values to the
-    token sheet's.
+    E6. The stage's CTAs are 8px (`--v34-radius-button`, tokens.module.css: "every CTA is 8px"). That
+    token is declared on `.site`, which this stage is outside of (M2), so it is read with its own value
+    as the fallback -- the same way `--v34-bar` above restates the shell's height.
+    `lib/production-hardening.test.ts` holds the value to the token sheet's.
   */
-  --stage-action: var(--v34-header-btn, #0b1b15);
   --stage-radius-button: var(--v34-radius-button, 8px);
+  /*
+    Dark-theme stage 2.4. /explore's RouteDesign row says ground deep, so the stage stands on the --v34-d-*
+    palette, which the container wrapper around it carries (`.site, .container`, components/v34/tokens.module.css;
+    the stage is still outside `.site`, so no type or scheme is inherited from it). The sheets the stage reads
+    (this one, evidence-workbench, proof-journey, world-visual, original-source-page) name only the legacy
+    tokens, so re-pointing those here, once, is the whole flip; the same mapping the retained pages use on a deep
+    row (components/public-site-chrome.module.css). Hairlines are decoration, the control border is the solid
+    --v34-d-control-border, state colours are the dark-legible ones. The filled action is the deep ground's
+    action, the lime the header draws (the same value as --v34-lime; brand-tokens.spec.ts measures it).
+    Paper survives only where a source page or a quoted passage is drawn: --paper / --paper-ink, which this
+    block does not touch.
+  */
+  --ground: var(--v34-d-ground);
+  --g1: var(--v34-d-panel);
+  --g2: var(--v34-d-panel);
+  --g3: var(--v34-d-panel);
+  --seam: var(--v34-d-hair-16);
+  --hairline: var(--v34-d-hair-16);
+  --hairline-hi: var(--v34-d-hair-16);
+  --text-hi: var(--v34-d-ink);
+  --text-max: var(--v34-d-ink);
+  --text-mid: var(--v34-d-ink-2);
+  --text-lo: var(--v34-d-ink-3);
+  --verified: var(--v34-d-ok);
+  --verified-dim: var(--v34-d-ok);
+  --verified-deep: var(--v34-d-hair-08);
+  --source: var(--v34-d-link);
+  --relation: var(--v34-d-ink-3);
+  --changed-deep: var(--v34-d-hair-08);
+  --unresolved: var(--v34-d-error);
+  --failed: var(--v34-d-error);
+  --stage-action: var(--v34-d-signal);
 }
 @media (max-width: 760px) {
   .page { --v34-bar: 61px; }
@@ -520,6 +549,14 @@
 .sourcePane [data-source-sheet] { overflow: auto; overscroll-behavior: contain; }
 
 /*
+  Dark-theme stage 2.4. The source viewer's own buttons (Fit page, zoom: original-source-page.module.css, shared with
+  other routes and left alone) draw their edge with --hairline-hi, which is a decoration on the deep ground (hair-16,
+  1.57:1). A control's boundary needs 3:1 (v34-matrix control-contrast), so inside the viewer the token is the solid
+  control border.
+*/
+.page [data-original-source] { --hairline-hi: var(--v34-d-control-border); }
+
+/*
   E2. The three source links ("Open the reference render", "Open the acquired original", "Verify on
   SEC") are the sheet's footer, and the footer is the last row of a sheet that scrolls: 500px below
   the sheet's edge at 1440 and 2,700px at 390, behind the whole page and passage list. The footer is
@@ -616,7 +653,7 @@
   min-height: 44px;
   padding: 11px 13px;
   color: var(--ground);
-  background: var(--text-hi);
+  background: var(--stage-action);
   border: 0;
   font: 500 14px var(--f-sans);
   letter-spacing: 0;
@@ -760,10 +797,13 @@
    its own box rather than setting the height of the card it sits in. */
 .revisionText {
   max-height: 210px;
-  margin: 0;
+  margin: 12px 14px 0;
   padding: 16px 14px;
   overflow-y: auto;
-  color: var(--text-hi);
+  /* The filing's own words: the one paper-tinted inset on the card (the card around it is dark). */
+  color: var(--paper-ink);
+  background: var(--paper);
+  border-radius: var(--r-paper-lg, 4px);
   font-size: 13px;
   line-height: 1.62;
 }

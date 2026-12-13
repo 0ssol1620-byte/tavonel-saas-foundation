@@ -98,12 +98,13 @@ describe("both Ask consumers render the retriever's state", () => {
     for (const view of grounded) {
       const html = workbench([view]);
       const [article, source] = html.split(SOURCE_VIEWER);
-      expect(article, view.question).toContain(`<blockquote>${escaped(view.answer)}</blockquote>`);
+      expect(article, view.question).toContain(`<blockquote data-evidence-inset="">${escaped(view.answer)}</blockquote>`);
       expect(article).toContain("This is a quotation selected by retrieval");
       expect(article).not.toContain(OVERFLOW.slice(0, 30));
       // The source viewer still quotes its region, under its own source-evidence label.
       expect(source).toContain("Source evidence · exact selected passage");
-      expect(source).toContain("<blockquote>");
+      // Both quotations are the source's own words, so each is the one paper inset the sheet draws (dark-theme stage 2.4).
+      expect(source).toContain('<blockquote data-evidence-inset="">');
     }
   });
 

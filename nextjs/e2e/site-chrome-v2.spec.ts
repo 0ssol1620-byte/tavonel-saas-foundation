@@ -395,10 +395,10 @@ test.describe("Home keeps main's header and footer colours", () => {
     }
   };
 
-  /* Every path here is a deep row of lib/v34/route-design.ts (Home since stage 1, /compare since stage 2.1, /benchmarks and /guide since stage 2.2). */
-  // One test, every deep row inside it: a loop of test() calls would grow the Playwright count (pin 4607) with each route.
+  /* Every path here is a deep row of lib/v34/route-design.ts (Home since stage 1, /compare since stage 2.1, /benchmarks and /guide since stage 2.2, /explore since stage 2.4). */
+  // One test, every deep row inside it: a loop of test() calls would grow the generated Playwright count (pin 4607) with each route.
   test("on every deep route", async ({ page }, testInfo) => {
-    for (const path of ["/", "/compare", "/benchmarks", "/guide"]) {
+    for (const path of ["/", "/compare", "/benchmarks", "/guide", "/explore"]) {
       await page.goto(path);
       await chromeColours(page, testInfo, true);
     }

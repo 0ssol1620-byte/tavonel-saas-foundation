@@ -22,6 +22,8 @@
 */
 
 // Route-owned, not layout-owned: see the note in app/layout.tsx. First, so the modules below still follow it.
+// Dark-theme stage 2.4: the stage no longer carries `.paper-product` (it is on the deep ground, see explore-stage.module.css), so
+// none of that sheet's rules match here; the import stays only because the repair scope pins this file as an importer of it.
 import "@/app/paper-product.css";
 import Link from "next/link";
 import type { Route } from "next";
@@ -481,7 +483,7 @@ export default function ExploreStage({ access, model, layout, change, answers, t
   };
 
   return (
-    <main id="main" className={`${styles.page} paper-product`} data-template="T4">
+    <main id="main" className={styles.page} data-template="T4">
       <header className={styles.header}>
         {/*
           chrome-01. One wordmark everywhere. The header, the footer and the share card set

@@ -11,6 +11,7 @@ import SiteHeader from "@/components/v34/shell/site-header";
 import tokens from "@/components/v34/tokens.module.css";
 import { createWorldAction } from "@/components/v34/ui/create-world";
 import { chooseExploreEntryProof } from "@/lib/explore-entry-proof";
+import { routeDesign } from "@/lib/v34/route-design";
 import {
   exploreChangeBaselineDocument,
   exploreChangeStory,
@@ -185,13 +186,19 @@ const technical: ExploreTechnicalRecord = {
   so the stage's `main` stays a sibling of the shell's wrappers, which its phone rules select
   (`[data-v34-site] ~ .page`, components/explore/explore-stage.module.css).
 */
-const shellPart = { className: tokens.site, "data-v34-site": "", style: { display: "contents" } } as const;
+/*
+  Dark-theme stage 2.4. /explore's RouteDesign row says ground deep, so the header and the footer are drawn on the
+  deep ground exactly as V34Page draws them (the `deep` prop and `data-v34-chrome`), and the stage between them reads
+  the --v34-d-* palette the container wrapper now carries (components/v34/tokens.module.css, `.site, .container`).
+*/
+const deep = routeDesign("/explore")?.ground === "deep";
+const shellPart = { className: tokens.site, "data-v34-site": "", "data-v34-chrome": deep ? "deep" : undefined, style: { display: "contents" } } as const;
 
 export default function ExplorePage() {
   return (
     <div className={tokens.container} style={{ display: "contents" }}>
       <div {...shellPart}>
-        <SiteHeader />
+        <SiteHeader deep={deep} />
       </div>
       <ExploreStage
         access={createWorldAction()}
@@ -203,7 +210,7 @@ export default function ExplorePage() {
         capturedOn={capturedOn}
       />
       <div {...shellPart}>
-        <SiteFooter />
+        <SiteFooter deep={deep} />
       </div>
     </div>
   );

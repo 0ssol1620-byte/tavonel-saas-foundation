@@ -76,29 +76,6 @@
   --v34-focus-dark: #8ae0bc;
 
   /*
-    The dark palette (dark-theme stage 0a). ADDED and UNUSED: no surface, no role variable and no
-    component reads these yet, and no value above changes. Stage 2 flips a surface to them.
-    Decision: lime/forest identity kept; ground #08090a; Paper stays only for the raw-evidence viewer.
-    Ink on both grounds: 18.7/13.6/7.65:1 on ground, 18.0/13.1/7.36:1 on panel (lib/v34/tokens.test.ts).
-  */
-  --v34-d-ground: #08090a;
-  --v34-d-panel: #0e0f11;
-  --v34-d-ink: #f7f8f8;
-  --v34-d-ink-2: #d0d6e0;
-  --v34-d-ink-3: #9aa1ab;
-  /* hairlines are decoration only: 1.11 / 1.20 / 1.57:1 on the panel, never a text or control colour */
-  --v34-d-hair-05: rgb(255 255 255 / 0.05);
-  --v34-d-hair-08: rgb(255 255 255 / 0.08);
-  --v34-d-hair-16: rgb(255 255 255 / 0.16);
-  /* the lime is a dot (core, verified, act marker), never a fill or a text colour; same value as --v34-lime */
-  --v34-d-signal: #c9f2a5;
-  /* dark-legible state colours and the solid control border (a hairline cannot be one) */
-  --v34-d-error: #fb7185;
-  --v34-d-ok: #86efac;
-  --v34-d-link: #93c5fd;
-  --v34-d-control-border: #6b7280;
-
-  /*
     The world instrument's own roles (world.module.css), one per repeated literal that had no token.
     Values are exactly what the sheet painted before; --v34-world-ink is NOT --v34-hero-ink (#f3f7f0).
   */
@@ -178,6 +155,33 @@
   --chrome-measure: var(--v34-max);
   --chrome-gutter: var(--v34-gutter);
   --chrome-edge: max(var(--v34-gutter), calc((100% - var(--v34-max)) / 2));
+}
+
+/*
+  The dark palette (dark-theme stage 0a; lifted to the container's scope in stage 2.4). Declared on `.site, .container`
+  together, so the /explore stage, which stands outside `.site` inside the box-less container wrapper
+  (app/explore/page.tsx), reads the same values the shell does: one declaration, no copy and no fallback literal.
+  Nothing else moves to `.container`: this is the whole --v34-d-* set and no role, no colour and no scheme.
+  Decision: lime/forest identity kept; ground #08090a; Paper stays only for the raw-evidence viewer.
+  Ink on both grounds: 18.7/13.6/7.65:1 on ground, 18.0/13.1/7.36:1 on panel (lib/v34/tokens.test.ts).
+*/
+.site, .container {
+  --v34-d-ground: #08090a;
+  --v34-d-panel: #0e0f11;
+  --v34-d-ink: #f7f8f8;
+  --v34-d-ink-2: #d0d6e0;
+  --v34-d-ink-3: #9aa1ab;
+  /* hairlines are decoration only: 1.11 / 1.20 / 1.57:1 on the panel, never a text or control colour */
+  --v34-d-hair-05: rgb(255 255 255 / 0.05);
+  --v34-d-hair-08: rgb(255 255 255 / 0.08);
+  --v34-d-hair-16: rgb(255 255 255 / 0.16);
+  /* the lime is a dot (core, verified, act marker) and the filled action on a deep ground; same value as --v34-lime */
+  --v34-d-signal: #c9f2a5;
+  /* dark-legible state colours and the solid control border (a hairline cannot be one) */
+  --v34-d-error: #fb7185;
+  --v34-d-ok: #86efac;
+  --v34-d-link: #93c5fd;
+  --v34-d-control-border: #6b7280;
 }
 
 /*

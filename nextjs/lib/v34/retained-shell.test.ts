@@ -47,7 +47,9 @@ function element(html: string, tag: string, marker: string): string {
   throw new Error(`unclosed <${tag}> at ${marker}`);
 }
 
-const frame = render(V34Page as FunctionComponent<{ children?: ReactNode }>, createElement("i", { id: "body" }));
+/* The frame is what V34Page draws for the route's own path, so a route whose RouteDesign ground is deep (/explore since dark-theme
+   stage 2.4) is compared with the deep header and footer V34Page gives it, and a paper route with the paper ones. */
+const frame = renderToStaticMarkup(createElement(V34Page as FunctionComponent<{ path?: string; children?: ReactNode }>, { path: OWN_MAIN_ROUTES[0].path }, createElement("i", { id: "body" })));
 const frameRoot = frame.slice(0, frame.indexOf(">") + 1);
 /** V34Page's wrapper class: the token wrapper whose inherited type and colour scheme the stage must not take. */
 const siteClass = /class="([^"]+)"/.exec(frameRoot)![1]!;

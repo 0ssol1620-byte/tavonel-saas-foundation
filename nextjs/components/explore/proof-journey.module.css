@@ -1,10 +1,10 @@
 /*
   The Guided Proof Journey's rail.
 
-  Colours are the workbench's own (#171c20 on #fff, #53606a for the second voice, #d8ddd9 for a
-  hairline, --tv-action for the one action colour) because the two panels are read as one surface:
-  the rail introduces the result pane directly under it and a second palette would make the entry
-  look like two pages stacked.
+  Colours are the workbench's own (the stage's re-pointed tokens: --text-hi on the --g1 panel,
+  --text-lo for the second voice, --hairline, --source for the one accent) because the two panels are
+  read as one surface: the rail introduces the result pane directly under it and a second palette
+  would make the entry look like two pages stacked. Dark-theme stage 2.4: all of it on the deep ground.
 
   The steps are one row of targets, never four cards: this is the first screen of the entry, so
   the height it takes is the height it takes from the page's own H1 and tabs below it. On a phone
@@ -15,8 +15,8 @@
 .journey {
   margin: 0 0 14px;
   padding: clamp(14px, 1.8vw, 20px);
-  background: #fff;
-  border: 1px solid #d8ddd9;
+  background: var(--g1);
+  border: 1px solid var(--hairline);
   border-radius: 8px;
 }
 
@@ -29,33 +29,33 @@
 
 .eyebrow {
   margin: 0 0 4px;
-  color: #53606a;
+  color: var(--text-lo);
   font: 600 12px/1.4 var(--f-sans);
   letter-spacing: 0.08em;
 }
 
 .intro h2 {
   margin: 0;
-  color: #171c20;
+  color: var(--text-hi);
   font-size: clamp(20px, 2.2vw, 26px);
   line-height: 1.25;
 }
 
 .progress {
   margin: 0;
-  color: #171c20;
+  color: var(--text-hi);
   font-size: 13px;
   text-align: right;
 }
 
 .progressLabel {
-  color: #53606a;
+  color: var(--text-lo);
 }
 
 .lede {
   max-width: 78ch;
   margin: 0 0 4px;
-  color: #53606a;
+  color: var(--text-lo);
   font-size: 14px;
   line-height: 1.6;
 }
@@ -76,18 +76,18 @@
   width: 100%;
   min-height: 48px;
   padding: 8px 12px;
-  color: #171c20;
-  background: #fff;
-  /* The workbench's own control border (#53606a), not the panel hairline: a UI boundary needs
-     3:1 against what surrounds it, and #d8ddd9 on white is 1.38:1 (v34-matrix control-contrast). */
-  border: 1px solid #53606a;
+  color: var(--text-hi);
+  background: var(--g2);
+  /* The deep ground's control border, not the panel hairline: a UI boundary needs 3:1 against what
+     surrounds it (v34-matrix control-contrast), and a hairline is decoration only. */
+  border: 1px solid var(--v34-d-control-border);
   border-radius: 6px;
   font: 500 13px/1.35 var(--f-sans);
   text-align: left;
 }
 
 .ordinal {
-  color: #53606a;
+  color: var(--text-lo);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   font-weight: 600;
@@ -99,27 +99,27 @@
 }
 
 .walked {
-  color: var(--tv-action);
+  color: var(--source);
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.06em;
 }
 
 .stepAction[aria-expanded="true"] {
-  border-color: var(--tv-action);
+  border-color: var(--source);
 }
 
 [data-walked="1"] .stepAction {
-  border-color: var(--tv-action);
+  border-color: var(--source);
 }
 
 .stepAction:disabled {
-  color: #8b949c;
+  color: var(--text-lo);
   border-style: dashed;
 }
 .explain {
   margin: 12px 0 0;
-  color: #53606a;
+  color: var(--text-lo);
   font-size: 13px;
 }
 
@@ -130,7 +130,7 @@
 .explain summary {
   min-height: 44px;
   padding: 11px 0;
-  color: #171c20;
+  color: var(--text-hi);
   cursor: pointer;
   font-weight: 600;
 }
@@ -141,17 +141,17 @@
 
 .explain dl div {
   padding: 8px 0;
-  border-top: 1px dashed #d8ddd9;
+  border-top: 1px dashed var(--hairline);
 }
 
 .explain dt {
-  color: #171c20;
+  color: var(--text-hi);
   font-weight: 600;
   line-height: 1.5;
 }
 
 .explain dt span {
-  color: #53606a;
+  color: var(--text-lo);
   font-weight: 400;
 }
 
@@ -161,7 +161,7 @@
 }
 
 .explain dd b {
-  color: #171c20;
+  color: var(--text-hi);
   font-weight: 500;
   overflow-wrap: anywhere;
 }
@@ -169,7 +169,7 @@
 .exchange {
   margin-top: 20px;
   padding-top: 18px;
-  border-top: 1px solid #d8ddd9;
+  border-top: 1px solid var(--hairline);
 }
 
 .exchangeHead {
@@ -182,9 +182,9 @@
   justify-self: start;
   margin: 0;
   padding: 4px 8px;
-  color: #171c20;
-  background: var(--tv-paper-sunk, #eef1ec);
-  border: 1px solid #d8ddd9;
+  color: var(--text-hi);
+  background: var(--g2);
+  border: 1px solid var(--hairline);
   border-radius: 4px;
   font: 600 12px/1.3 var(--f-sans);
   letter-spacing: 0.08em;
@@ -192,14 +192,14 @@
 
 .exchangeHead h3 {
   margin: 0;
-  color: #171c20;
+  color: var(--text-hi);
   font-size: 20px;
   line-height: 1.3;
 }
 
 .exchangeHead p {
   margin: 0;
-  color: #53606a;
+  color: var(--text-lo);
   font-size: 14px;
   line-height: 1.6;
 }
@@ -207,7 +207,7 @@
 .exchangeIntro {
   max-width: 78ch;
   margin: 14px 0 0;
-  color: #171c20;
+  color: var(--text-hi);
   font-size: 14px;
   line-height: 1.65;
 }
@@ -227,7 +227,7 @@
 }
 
 .frames figcaption {
-  color: #53606a;
+  color: var(--text-lo);
   font: 600 12px/1.4 var(--f-sans);
   letter-spacing: 0.04em;
 }
@@ -237,9 +237,9 @@
   padding: 12px 14px;
   max-height: 320px;
   overflow: auto;
-  color: #171c20;
-  background: var(--tv-paper-sunk, #eef1ec);
-  border: 1px solid #d8ddd9;
+  color: var(--text-hi);
+  background: var(--ground);
+  border: 1px solid var(--hairline);
   border-radius: 6px;
   font: 12px/1.6 var(--f-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   white-space: pre;
@@ -248,7 +248,7 @@
 .trimNote {
   max-width: 78ch;
   margin: 12px 0 0;
-  color: #53606a;
+  color: var(--text-lo);
   font-size: 12px;
   line-height: 1.6;
 }
@@ -263,27 +263,27 @@
 .boundary div {
   min-width: 0;
   padding: 12px 14px;
-  background: var(--tv-canvas, #f7f8f5);
-  border: 1px solid #d8ddd9;
+  background: var(--g2);
+  border: 1px solid var(--hairline);
   border-radius: 6px;
 }
 
 .boundary dt {
-  color: #171c20;
+  color: var(--text-hi);
   font: 600 12px/1.4 var(--f-sans);
   letter-spacing: 0.04em;
 }
 
 .boundary dd {
   margin: 6px 0 0;
-  color: #53606a;
+  color: var(--text-lo);
   font-size: 13px;
   line-height: 1.6;
 }
 
 .unavailable {
   margin: 16px 0 0;
-  color: #53606a;
+  color: var(--text-lo);
   font-size: 13px;
   line-height: 1.6;
 }
@@ -291,7 +291,7 @@
 /* WO-CI-15's rule, kept here too: a hover belongs to a fine pointer, never a touch device. */
 @media (hover: hover) and (pointer: fine) {
   .stepAction:not(:disabled):hover {
-    border-color: var(--tv-action);
+    border-color: var(--source);
   }
 }
 
@@ -308,7 +308,7 @@
 }
 
 .journey :is(button, summary, pre):focus-visible {
-  outline: 3px solid var(--tv-action);
+  outline: 3px solid var(--source);
   outline-offset: 3px;
 }
 

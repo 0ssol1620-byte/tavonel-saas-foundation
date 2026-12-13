@@ -42,9 +42,9 @@ import { WORLD_ROOT, assertWorldAgreement, forceWorldMode, readWorldState, stati
 import { checkSeo, checkSeoUnique, fetchSeo, fetchSitemapPaths, type SeoFacts } from "./support/v34-seo";
 import { flushReceipt, qaOut, record, screenshotPath, writeScreenshot } from "./support/v34-receipt";
 
-/* `rootScheme`: the workbench on /explore keeps its dark root under the V34 header (WO-CI-6C); a route whose RouteDesign
-   ground is deep (lib/v34/route-design.ts: Home, /compare) has the dark root too (tokens.module.css, dark-theme stage 2.1);
-   every other V34 body is light. */
+/* `rootScheme`: a route whose RouteDesign ground is deep (lib/v34/route-design.ts: Home, /compare, /benchmarks, /guide and,
+   since stage 2.4, /explore, whose workbench kept a dark root under the V34 header since WO-CI-6C and used to declare it here)
+   has the dark root (tokens.module.css, dark-theme stage 2.1); every other V34 body is light. A row can still declare one. */
 type RouteRow = { path: string; release: "live" | "held"; rootScheme?: "dark" };
 const rootSchemeOf = (path: string, declared?: "dark") => declared ?? (routeDesign(path)?.ground === "deep" ? "dark" : "light");
 
@@ -90,7 +90,7 @@ if (releaseFilter !== null && releaseFilter !== "live" && releaseFilter !== "hel
 const V34_BODIES_OUTSIDE_REGISTRY: RouteRow[] = [
   { path: "/research/program", release: "live" },
   { path: "/evaluation", release: "live" },
-  { path: "/explore", release: "live", rootScheme: "dark" },
+  { path: "/explore", release: "live" },
 ];
 
 const registryRoutes = await loadRoutes();

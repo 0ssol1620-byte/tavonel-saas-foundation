@@ -56,7 +56,7 @@ function ArrivalCard({ arrival }: { arrival: ExploreChangeArrivalView }) {
         {sourcePageLabel(arrival.representationKind)} · Period ended {arrival.reportDate} · Accession{" "}
         {arrival.accession}
       </p>
-      <p className={styles.revisionText}>{arrival.excerpt}</p>
+      <p className={styles.revisionText} data-evidence-inset="">{arrival.excerpt}</p>
       {/*
         BQ-016. This was an outlined rectangle with a highlight box in it -- a drawing of where a
         region sits on a page, standing in for the region. It is now the region itself, cut from

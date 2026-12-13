@@ -277,24 +277,29 @@ describe("coverage", () => {
     expect([...classes.keys()].filter((name) => name !== "site" && name !== "container").sort()).toEqual(Object.keys(SURFACES).sort());
   });
 
-  it("gives .container the container's custom properties and nothing else: no colour, no scheme, no font (WO-CI-19, decision 1)", () => {
+  /* Dark-theme stage 2.4 (the lead's Q3 decision A): the --v34-d-* palette is declared on `.site, .container` together, so the
+     /explore stage, which stands inside the container wrapper and outside `.site`, reads it. This is the whole allowed addition. */
+  const D_PALETTE = [
+    "--v34-d-control-border", "--v34-d-error", "--v34-d-ground", "--v34-d-hair-05", "--v34-d-hair-08", "--v34-d-hair-16",
+    "--v34-d-ink", "--v34-d-ink-2", "--v34-d-ink-3", "--v34-d-link", "--v34-d-ok", "--v34-d-panel", "--v34-d-signal"];
+  const LAYOUT = ["--chrome-edge", "--chrome-gutter", "--chrome-measure", "--v34-gutter", "--v34-max", "--v34-shell"];
+
+  it("gives .container the container's custom properties and the dark palette's, and nothing else: no colour, no scheme, no font (WO-CI-19, decision 1; stage 2.4)", () => {
     const container = classes.get("container");
     expect(container, ".container exists").toBeDefined();
-    expect([...(container as Decls).keys()].sort()).toEqual(
-      ["--chrome-edge", "--chrome-gutter", "--chrome-measure", "--v34-gutter", "--v34-max", "--v34-shell"]);
+    expect([...(container as Decls).keys()].sort()).toEqual([...LAYOUT, ...D_PALETTE].sort());
     for (const [name, value] of container as Decls) expect(site.get(name), `.site and .container agree on ${name}`).toBe(value);
     // Every gutter step, wide and under each media query, is declared on both at once.
     const gutters = [...source.matchAll(/([^{}]*)\{[^{}]*--v34-gutter\s*:[^{}]*\}/g)].map((m) => m[1]!.trim());
     expect(gutters).toHaveLength(3);
     for (const selector of gutters) expect(selector).toBe(".site, .container");
-    // Every rule anywhere in the sheet, at-rules included, that names .container: the three gutter steps,
-    // the wide one with the six properties and each media step with the gutter alone.
+    // Every rule anywhere in the sheet, at-rules included, that names .container: the wide one with the six layout
+    // properties, the dark palette's (the 2.4 amendment: a fourth rule), and each media step with the gutter alone.
     const rules = [...source.matchAll(/([^{}]*)\{([^{}]*)\}/g)].filter((m) => /\.container(?![\w-])/.test(m[1]!));
-    expect(rules.map((m) => m[1]!.trim()), "rules that name .container").toEqual([".site, .container", ".site, .container", ".site, .container"]);
+    expect(rules.map((m) => m[1]!.trim()), "rules that name .container").toEqual([".site, .container", ".site, .container", ".site, .container", ".site, .container"]);
     // Split on `;` rather than `declarations()`, which skips a last declaration written without one.
     const keys = (body: string) => body.split(";").map((d) => d.trim()).filter(Boolean).map((d) => d.split(":")[0]!.trim()).sort();
-    expect(rules.map((m) => keys(m[2]!))).toEqual([
-      ["--chrome-edge", "--chrome-gutter", "--chrome-measure", "--v34-gutter", "--v34-max", "--v34-shell"], ["--v34-gutter"], ["--v34-gutter"]]);
+    expect(rules.map((m) => keys(m[2]!))).toEqual([LAYOUT, D_PALETTE, ["--v34-gutter"], ["--v34-gutter"]]);
   });
 });
 

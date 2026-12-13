@@ -237,8 +237,8 @@ describe("RouteDesign manifest, section 5.5 fields", () => {
 
 /* Dark-theme stage 2.0. The ground a route's chrome is drawn on, written out independently of the module:
    stage 1 made Home a deep row (chrome), stage 2.1 made /compare the first whole-page deep row, stage 2.2 the two retained
-   reading pages /benchmarks and /guide. A later stage that flips a route changes this list and the row together. */
-const DEEP_PLAN = ["/", "/benchmarks", "/guide", "/compare"]; // the manifest's own row order
+   reading pages /benchmarks and /guide, stage 2.4 the /explore stage. A later stage that flips a route changes this list and the row together. */
+const DEEP_PLAN = ["/", "/explore", "/benchmarks", "/guide", "/compare"]; // the manifest's own row order
 
 describe("RouteDesign manifest, ground (dark-theme stage 2.0)", () => {
   it("declares paper or deep on every row: there is no row without a ground", () => {
@@ -251,7 +251,8 @@ describe("RouteDesign manifest, ground (dark-theme stage 2.0)", () => {
     expect(routeDesign("/compare")?.ground).toBe("deep");
     expect(routeDesign("/benchmarks")?.ground).toBe("deep");
     expect(routeDesign("/guide")?.ground).toBe("deep");
-    for (const path of ["/pricing", "/explore", "/trust", "/docs", "/teams", "/docs/quickstart", "/research/notes"]) {
+    expect(routeDesign("/explore")?.ground).toBe("deep");
+    for (const path of ["/pricing", "/trust", "/docs", "/teams", "/docs/quickstart", "/research/notes"]) {
       expect(routeDesign(path)?.ground, path).toBe("paper");
     }
   });
