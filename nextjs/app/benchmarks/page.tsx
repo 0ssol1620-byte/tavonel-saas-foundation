@@ -11,6 +11,7 @@ import "@/app/product-polish.css";
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { Route } from "next";
+import BreadcrumbJsonLd from "@/components/breadcrumb-json-ld";
 import { PublicSitePage } from "@/components/public-site-chrome";
 import { EVIDENCE } from "@/lib/evidence-record";
 import recoveryReceipt from "@/public/research/receipts/R-01-recovery-counterfactual-olmocr-2026-08-08.json";
@@ -170,6 +171,7 @@ export default function BenchmarksPage() {
 
   return (
     <PublicSitePage template="T5" path="/benchmarks">
+      <BreadcrumbJsonLd trail={[{ name: "Benchmarks", path: "/benchmarks" }]} />
       <section className={"scene doc " + styles.benchmarkScene}>
         <div className="shell">
           <div className="body">

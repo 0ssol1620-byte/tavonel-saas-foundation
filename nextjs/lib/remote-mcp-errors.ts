@@ -37,7 +37,7 @@ export function canonicalErrorCode(text: unknown): RemoteMcpErrorCode {
   if (/^(?:ACCESS_DENIED|AUTH_|API_SCOPE_REQUIRED)/.test(value)) return "ACCESS_DENIED";
   if (/^REVISION_EXPIRED\b/.test(value)) return "REVISION_EXPIRED";
   if (/^INCOMPLETE_SCOPE\b/.test(value)) return "INCOMPLETE_SCOPE";
-  if (/^(?:DELIVERY_OVER|BUDGET_LIMIT)/.test(value)) return "BUDGET_LIMIT";
+  if (/^(?:DELIVERY_OVER|DELIVERY_ITEM_OVER|FETCH_OVER_BUDGET|BUDGET_LIMIT)/.test(value)) return "BUDGET_LIMIT";
   if (/^UNSUPPORTED\b/.test(value)) return "UNSUPPORTED";
   if (/^NOT_FOUND\b/.test(value)) return "NOT_FOUND";
   if (/^(?:INPUT_INVALID|TOOL_NOT_FOUND)/.test(value)) return "INVALID_INPUT";

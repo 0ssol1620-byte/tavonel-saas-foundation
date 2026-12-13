@@ -5,6 +5,7 @@ import type { Metadata } from "next";
   resolver live in `lib/solution-proof-picks`; `lib/solution-workflows.test.ts` pins both halves.
 */
 import { SOLUTION_PROOF_PICKS, solutionWorkflowEvidence, type WorkflowKind } from "@/lib/solution-proof-picks";
+import BreadcrumbJsonLd from "@/components/breadcrumb-json-ld";
 import ExploreStage from "@/components/explore/explore-stage";
 import SiteFooter from "@/components/v34/shell/site-footer";
 import SiteHeader from "@/components/v34/shell/site-header";
@@ -212,6 +213,9 @@ export default function ExplorePage() {
       <div {...shellPart}>
         <SiteFooter deep={deep} />
       </div>
+      {/* After the shell, not before it: a component ahead of the header shifts React's useId
+          sequence inside it, and the retained-shell suite holds the header byte for byte. */}
+      <BreadcrumbJsonLd trail={[{ name: "Explore", path: "/explore" }]} />
     </div>
   );
 }

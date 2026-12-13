@@ -86,6 +86,8 @@ export const metadata: Metadata = {
       { url: "/brand/page-seal-v22-32.png", type: "image/png", sizes: "32x32" },
     ],
     shortcut: "/brand/page-seal-v22.ico",
+    /* `app/apple-icon.tsx` generates /apple-icon, but nothing linked it, so iOS fell back to /apple-touch-icon.png (404). */
+    apple: [{ url: "/apple-icon", sizes: "180x180", type: "image/png" }],
   },
   verification: {
     other: { "naver-site-verification": "8543297cf37328d0919d31e4d3d618beecc532de" },
@@ -214,6 +216,12 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
                   "@id": "https://tavonel.com/#organization",
                   name: "TAVONEL",
                   url: "https://tavonel.com",
+                  logo: {
+                    "@type": "ImageObject",
+                    url: "https://tavonel.com/brand/page-seal-v22-512.png",
+                    width: 512,
+                    height: 512,
+                  },
                   /*
                     The footer sentence, not a second one written for machines. A schema field
                     that a page does not print is the drift an audit measured on every page
@@ -237,7 +245,8 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
                   "@id": "https://tavonel.com/#software",
                   name: "TAVONEL",
                   url: "https://tavonel.com",
-                  applicationCategory: "Knowledge Compiler",
+                  applicationCategory: "BusinessApplication",
+                  operatingSystem: "Web",
                   description: BRAND_LINE.descriptor,
                   publisher: { "@id": "https://tavonel.com/#organization" },
                 },

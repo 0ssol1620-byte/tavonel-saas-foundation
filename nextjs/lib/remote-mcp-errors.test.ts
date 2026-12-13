@@ -17,6 +17,8 @@ describe("canonicalErrorCode", () => {
     ["INPUT_INVALID: limit must be an integer", "INVALID_INPUT"],
     ["TOOL_NOT_FOUND: nope", "INVALID_INPUT"],
     ["DELIVERY_OVER_TOOL_RESULT_BUDGET: 9000 tokens", "BUDGET_LIMIT"],
+    ["FETCH_OVER_BUDGET: 2 regions on page 3 are 9000 estimated tokens", "BUDGET_LIMIT"],
+    ["DELIVERY_ITEM_OVER_PART_BUDGET: u1 alone is 9000 estimated tokens", "BUDGET_LIMIT"],
     ["INCOMPLETE_SCOPE: part of the World is outside this grant", "INCOMPLETE_SCOPE"],
     ["ACCESS_DENIED", "ACCESS_DENIED"],
     ["API_SUCCESS_SCHEMA_INVALID: get_world", "RETRYABLE"],
@@ -54,6 +56,7 @@ describe("toolFailureMeta and withToolFailureMeta", () => {
     expect(toolFailureMeta("API_ERROR_429: X", null)).toEqual({ code: "RATE_LIMIT", retryable: true });
     expect(toolFailureMeta("API_ERROR_500: X", 9)).toEqual({ code: "RETRYABLE", retryable: true });
     expect(toolFailureMeta("NOT_FOUND: x", 9)).toEqual({ code: "NOT_FOUND", retryable: false });
+    expect(toolFailureMeta("FETCH_OVER_BUDGET: 2 regions on page 3", null)).toEqual({ code: "BUDGET_LIMIT", retryable: false });
   });
 
   it("annotates a failed result and leaves every other answer alone", () => {

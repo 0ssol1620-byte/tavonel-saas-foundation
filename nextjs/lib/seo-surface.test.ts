@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import robots from "@/app/robots";
 import sitemap from "@/app/sitemap";
 import { COOKBOOKS, COOKBOOK_SLUGS } from "./cookbook-content";
+import { docsSearchIndex } from "./docs-content";
 import { publicPageLocation } from "./marketing-analytics";
 import { alt as genericAlt } from "./og-card";
 import { pageMetadata } from "./page-seo";
@@ -240,6 +241,40 @@ describe("public surface: robots, sitemap and llms.txt agree", () => {
     expect(sitemapPaths.length).toBeGreaterThan(20);
     expect(llmsPaths.length).toBeGreaterThan(20);
     expect(genericDisallow.length).toBeGreaterThan(0);
+    // G2-046 follow-up: lastmod must survive a shallow clone (the production build), where git
+    // dates are unavailable and the committed manifest in lib/sitemap-dates.ts is the only source.
+    // Every entry dated, none in the future, and not one blanket build-time date shared by all.
+    const lastModified = sitemapEntries.map((entry) => entry.lastModified);
+    expect(lastModified.every((value) => value !== undefined)).toBe(true);
+    const stamps = lastModified.map((value) => new Date(value as string | Date).getTime());
+    expect(stamps.every((value) => Number.isFinite(value) && value <= Date.now())).toBe(true);
+    expect(new Set(stamps).size).toBeGreaterThan(1);
+    /*
+      The docs search index and the sitemap's docs routes are both derived from
+      DOCS_SECTIONS today, so they cannot disagree -- until somebody adds a fixed-path
+      page under app/docs/ outside that list. Such a page would render, sit in neither
+      the sitemap nor the search index, and every length check above would stay green.
+      Pin the two slug sets to each other and the docs route tree to hub + [section],
+      so that page fails here instead of shipping unfindable. A route.ts under
+      app/docs/ (the search-index.json handler) is not a page and does not trip this.
+    */
+    const sitemapDocsSlugs = sitemapPaths
+      .filter((path) => path.startsWith("/docs/"))
+      .map((path) => path.slice("/docs/".length))
+      .sort();
+    expect(sitemapDocsSlugs, "sitemap /docs/<slug> set vs docs search index slug set").toEqual(
+      docsSearchIndex()
+        .map((entry) => entry.slug)
+        .sort(),
+    );
+    const docsPageRoutes = pages
+      .map((page) => page.route)
+      .filter((route) => route === "/docs" || route.startsWith("/docs/"))
+      .sort();
+    expect(docsPageRoutes, "app/docs page routes: a fixed-path page here is outside DOCS_SECTIONS").toEqual([
+      "/docs",
+      "/docs/[section]",
+    ]);
   });
 
   it.each([...new Set([...sitemapPaths, ...llmsPaths])])("%s is a real route", (path) => {
@@ -958,10 +993,20 @@ describe("public surface: the head is in the head, and says its own address", ()
       // a substring test over the raw source finds every one of them. Comments out, then read.
       .replace(/\{\s*\/\*[\s\S]*?\*\/\s*\}/g, " ")
       .replace(/\/\*[\s\S]*?\*\//g, " ");
+    expect(layout, "applicationCategory is a schema.org enumeration value, not a product name").toContain('applicationCategory: "BusinessApplication"');
+    expect(layout).toContain('operatingSystem: "Web"');
+    for (const [page, trail] of [["pricing", '{ name: "Pricing", path: "/pricing" }'], ["explore", '{ name: "Explore", path: "/explore" }'], ["benchmarks", '{ name: "Benchmarks", path: "/benchmarks" }']] as const) {
+      expect(readFileSync(resolve(appDirectory, page, "page.tsx"), "utf8"), `/${page} carries its breadcrumb`).toContain(trail);
+    }
+    const guide = readFileSync(resolve(appDirectory, "../components/guide/guide-page.tsx"), "utf8");
+    expect(guide, "/guide is top-level, not a Journal child").not.toContain('{ name: "Journal", path: "/journal" }');
     for (const type of ['"@type": "Organization"', '"@type": "WebSite"', '"@type": "SoftwareApplication"']) {
       expect(layout).toContain(type);
     }
     expect(layout, "the three nodes are one entity, linked by @id").toContain('"@id": "https://tavonel.com/#organization"');
+    expect(layout, "the Organization logo is the 512px page seal, sized for search").toContain('"@type": "ImageObject"');
+    expect(layout).toContain('url: "https://tavonel.com/brand/page-seal-v22-512.png"');
+    expect(layout).toMatch(/width: 512,\s+height: 512/);
     expect(layout, "a SearchAction advertises a query endpoint this site does not have").not.toContain("potentialAction");
   });
 

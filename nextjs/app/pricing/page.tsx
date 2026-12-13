@@ -19,6 +19,7 @@ import { BILLING_OFFERS, planAvailability, readConfiguredBillingOffers, type Bil
 import { billingProductDecision, type ProductAccessLevel, type ProductAccessRole } from "@/lib/billing-product-access";
 import type { FoundationBillingAccount } from "@/lib/billing-store";
 import { readPublicStatusV2 } from "@/lib/public-status";
+import BreadcrumbJsonLd from "@/components/breadcrumb-json-ld";
 import SiteFooter from "@/components/v34/shell/site-footer";
 import SiteHeader from "@/components/v34/shell/site-header";
 import { routeDesign } from "@/lib/v34/route-design";
@@ -189,7 +190,9 @@ export default function PricingPage() {
   const configured = readConfiguredBillingOffers();
   const availability = Object.fromEntries(PLAN_CODES.map((code) => [code, planAvailability(code, configured)]));
   return (
-    <PricingPageClient
+    <>
+      <BreadcrumbJsonLd trail={[{ name: "Pricing", path: "/pricing" }]} />
+      <PricingPageClient
       availability={availability}
       initialLiveCheckout={status.availableActions.purchasePlan.enabled}
       initialSelfService={status.availableActions.createAccount.enabled}
@@ -199,6 +202,7 @@ export default function PricingPage() {
       gates={PURCHASE_GATES}
       planCapabilities={PLAN_CAPABILITIES}
       sourceFitAccept={SOURCE_FIT_ACCEPT}
-    />
+      />
+    </>
   );
 }
