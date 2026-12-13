@@ -72,18 +72,6 @@
   min-width: 0;
 }
 
-/*
-  The hero shell reaches the viewport's right edge from 1200px up (ui/hero.module.css, written for the World canvas,
-  which has left Home). The film is not a bleed: from 1200px up its shell is the header's own column again. The doubled
-  class lifts this over `.home .shell` (0,2,0) without touching the shared sheet; where :has() is missing the old bleed stays.
-*/
-@media (min-width: 1200px) {
-  div:has(> div > .artStack.artStack) {
-    width: var(--v34-shell);
-    margin-inline: auto;
-  }
-}
-
 /* The two ways on from the film, on one row where they fit and stacked where they do not. */
 .artLinks {
   display: flex;
