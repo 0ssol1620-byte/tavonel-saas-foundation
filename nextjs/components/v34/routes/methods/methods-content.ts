@@ -1,6 +1,6 @@
 import type { Route } from "next";
 import { clause } from "@/lib/compiler-contract";
-import { MCP_TOOL_COUNT_WORD } from "@/lib/mcp-tools";
+import { MCP_LIVE_TOOL_COUNT_WORD, MCP_TOOL_COUNT_WORD } from "@/lib/mcp-tools";
 import { v34Route, type V34RouteKey } from "@/lib/v34/routes";
 
 /*
@@ -77,7 +77,7 @@ export const STAGES = {
       text: "Read the active World through the MCP tools or the HTTP API, or request a signed package. Retrieval keeps the same evidence references.",
       input: "Active World",
       output: "MCP, API and export",
-      check: `The MCP server exposes ${MCP_TOOL_COUNT_WORD} tools, all read-only.`,
+      check: `The MCP server exposes ${MCP_TOOL_COUNT_WORD} core tools locally and ${MCP_LIVE_TOOL_COUNT_WORD} over the remote connector, all read-only.`,
       link: { href: to("connect"), label: "Connect your AI" },
     },
     {

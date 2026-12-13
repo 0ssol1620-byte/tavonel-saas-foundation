@@ -9,7 +9,7 @@ import { PlatformBody } from "@/components/v34/routes/platform/platform";
 import { PLATFORM_DESTINATIONS, PLATFORM_FILES } from "@/components/v34/routes/platform/platform-content";
 import { BILLING_OFFERS } from "@/lib/billing-catalog";
 import { clause, PACKAGE_FORMATS } from "@/lib/compiler-contract";
-import { DEVELOPER_FILES, MCP_TOOL_COUNT_WORD } from "@/lib/mcp-tools";
+import { DEVELOPER_FILES, MCP_LIVE_TOOL_COUNT_WORD, MCP_TOOL_COUNT_WORD } from "@/lib/mcp-tools";
 import { MCP_TOOL_NAMES } from "@/lib/mcp-tools";
 import { routeMetadata } from "./route-metadata";
 import { v34Route, v34RouteByPath } from "./routes";
@@ -121,8 +121,8 @@ describe("numbers are computed, prices and plans come from the catalog, tools fr
 
   it("prints the computed tool count, the package formats and the published files", () => {
     const word = MCP_TOOL_COUNT_WORD;
-    expect(html).toContain(`through ${word} read-only MCP tools`);
-    expect(html).toContain(`${word[0]!.toUpperCase()}${word.slice(1)} read-only MCP tools`);
+    expect(html).toContain(`through ${word} core read-only MCP tools (${MCP_LIVE_TOOL_COUNT_WORD} over the remote connector)`);
+    expect(html).toContain(`${word[0]!.toUpperCase()}${word.slice(1)} core read-only MCP tools (${MCP_LIVE_TOOL_COUNT_WORD} over the remote connector)`);
     for (const [format, path] of PACKAGE_FORMATS) {
       expect(html).toContain(format);
       expect(html).toContain(path);

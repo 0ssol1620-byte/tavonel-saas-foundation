@@ -15,7 +15,7 @@ import { MCP_BLOCKS, McpBody } from "@/components/v34/routes/journal-mcp/mcp-art
 import { MCP_SOURCES } from "@/components/v34/routes/journal-mcp/mcp-sources";
 import { articleReadMinutes } from "@/components/v34/ui/article-layout";
 import { BILLING_OFFERS } from "@/lib/billing-catalog";
-import { MCP_TOOL_COUNT_WORD, MCP_TOOL_NAMES } from "@/lib/mcp-tools";
+import { MCP_LIVE_TOOL_COUNT_WORD, MCP_TOOL_COUNT_WORD, MCP_TOOL_NAMES } from "@/lib/mcp-tools";
 import { routeMetadata } from "./route-metadata";
 import { V34_HELD_PATHS, v34Route, v34RouteByPath, type V34RouteKey } from "./routes";
 
@@ -131,7 +131,7 @@ describe("figures, prices, plans and tool names are never typed", () => {
     for (const name of MCP_TOOL_NAMES) expect(text, name).not.toContain(name);
     const html = pages["journal-mcp"]();
     for (const name of MCP_TOOL_NAMES) expect(html, name).toContain(`>${name}</code>`);
-    expect(html).toContain(`offers ${MCP_TOOL_COUNT_WORD} read-only tools`);
+    expect(html).toContain(`offers ${MCP_TOOL_COUNT_WORD} core read-only tools locally and ${MCP_LIVE_TOOL_COUNT_WORD} over the remote connector`);
   });
 
   it("prints a read time counted from the words each article prints", () => {

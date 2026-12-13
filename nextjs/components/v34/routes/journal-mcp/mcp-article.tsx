@@ -5,7 +5,7 @@ import { ArticleLayout, type ArticleBlock } from "@/components/v34/ui/article-la
 import { FinalCta } from "@/components/v34/ui/final-cta";
 import { Figure } from "@/components/v34/ui/figure";
 import { ToolList } from "@/components/v34/ui/tool-list";
-import { MCP_TOOL_COUNT_WORD } from "@/lib/mcp-tools";
+import { MCP_LIVE_TOOL_COUNT_WORD, MCP_TOOL_COUNT_WORD } from "@/lib/mcp-tools";
 import { v34Route } from "@/lib/v34/routes";
 import { articleDates } from "../journal/article-dates";
 import { McpCover } from "../journal/covers";
@@ -48,7 +48,7 @@ export const MCP_BLOCKS: readonly ArticleBlock[] = [
   { kind: "h2", text: "What MCP connects" },
   { kind: "p", text: "The Model Context Protocol gives compatible AI clients a standard way to discover tools and call them to obtain context. The protocol carries the request, and the server behind it decides what that request may read. Access control belongs to the server and the knowledge store, so a client is only as permitted as the key it presents." },
   { kind: "h2", text: "The tools a client gets" },
-  { kind: "p", text: `The TAVONEL server offers ${MCP_TOOL_COUNT_WORD} read-only tools. They list sources and Worlds, search and ask a World, and return objects, relations and evidence with their provenance, plus a descriptor of the signed package.` },
+  { kind: "p", text: `The TAVONEL server offers ${MCP_TOOL_COUNT_WORD} core read-only tools locally and ${MCP_LIVE_TOOL_COUNT_WORD} over the remote connector. They list sources and Worlds, search and ask a World, and return objects, relations and evidence with their provenance, plus a descriptor of the signed package.` },
   { kind: "figure", node: <ToolList /> },
   { kind: "p", text: "Every tool reads. Activation, the moment a candidate becomes the World an organization answers from, stays with a person in a browser, and the server refuses to start if a tool that writes is ever added to it." },
   { kind: "h2", text: "Connect a client over stdio" },
