@@ -309,7 +309,7 @@
   padding: 8px 14px;
   color: var(--text-hi);
   background: none;
-  border: 1px solid var(--hairline-hi);
+  border: 1px solid var(--v34-d-control-border);
   font: 550 12px var(--f-sans);
   letter-spacing: 0.04em;
   white-space: nowrap;
@@ -498,7 +498,7 @@
   padding: 6px 9px;
   color: var(--text-lo);
   background: none;
-  border: 1px solid var(--hairline-hi);
+  border: 1px solid var(--v34-d-control-border);
   font: inherit;
   letter-spacing: 0.1em;
 }
@@ -555,6 +555,9 @@
   control border.
 */
 .page [data-original-source] { --hairline-hi: var(--v34-d-control-border); }
+
+/* One focus ring on the route: the workbench and the journey ring in --source; the stage inherited the global green, which is the verified state colour. */
+.page :focus-visible { outline-color: var(--source); }
 
 /*
   E2. The three source links ("Open the reference render", "Open the acquired original", "Verify on
@@ -674,7 +677,7 @@
   padding: 6px 12px;
   color: var(--text-lo);
   background: none;
-  border: 1px solid var(--hairline-hi);
+  border: 1px solid var(--v34-d-control-border);
   font: 12px var(--f-sans);
   letter-spacing: 0.1em;
 }
@@ -1088,7 +1091,7 @@
   color: var(--text-hi);
   text-align: left;
   background: var(--g2);
-  border: 1px solid var(--hairline-hi);
+  border: 1px solid var(--v34-d-control-border);
   border-radius: var(--r-inst, 6px);
   font-size: 14px;
   font-weight: 500;
@@ -1129,7 +1132,7 @@
   height: 44px;
   color: var(--text-lo);
   background: none;
-  border: 1px solid var(--hairline-hi);
+  border: 1px solid var(--v34-d-control-border);
 }
 
 .askQuestions { display: flex; flex-wrap: wrap; gap: 7px; }
@@ -1140,7 +1143,7 @@
   color: var(--text-lo);
   text-align: left;
   background: none;
-  border: 1px solid var(--hairline-hi);
+  border: 1px solid var(--v34-d-control-border);
   font-size: 12px;
 }
 
@@ -1176,7 +1179,7 @@
   padding: 7px 10px;
   color: var(--text-lo);
   background: none;
-  border: 1px solid var(--hairline-hi);
+  border: 1px solid var(--v34-d-control-border);
   font: 12px var(--f-sans);
   letter-spacing: 0.06em;
 }
@@ -1222,7 +1225,7 @@
   height: 44px;
   color: var(--text-lo);
   background: none;
-  border: 1px solid var(--hairline-hi);
+  border: 1px solid var(--v34-d-control-border);
 }
 
 .drawerBody {
@@ -1367,7 +1370,7 @@
   min-height: 44px;
   padding: 12px 16px;
   color: var(--text-lo);
-  border: 1px solid var(--hairline-hi);
+  border: 1px solid var(--v34-d-control-border);
   font: 550 13px/1.35 var(--f-sans);
   letter-spacing: 0.01em;
   border-radius: var(--stage-radius-button);
