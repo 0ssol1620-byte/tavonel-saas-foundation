@@ -41,7 +41,7 @@ import secCorpusManifest from "@/public/explore-sample/sec-corpus-manifest.json"
 export const metadata: Metadata = {
   title: "Explore a Compiled World and its evidence — TAVONEL",
   description:
-    "Step inside a compiled World: open any object to the filing, the page and the exact region it came from, and see what four newly filed documents rebuilt.",
+    "Step inside a compiled World: open any object to the filing, the page and the exact region it came from, and see what four later filings rebuilt.",
   alternates: { canonical: "/explore" },
   openGraph: { url: "/explore", type: "website", siteName: "TAVONEL" },
 };

@@ -248,19 +248,20 @@ describe("the committed artifacts", () => {
   it("keeps v2 in the list, oldest, at its own path and digest", () => {
     expect(GDP_PDF_RUNS.at(-1)).toMatchObject({
       id: "v2",
+      date: "2026-09-21",
       path: "nextjs/content/benchmarks/gdp-pdf.json",
       sha256: "0302712c8a0570492347d604c00a8090bff13b92cd96190d3844798aa258f953",
     });
   });
 
   it("refuses a run whose report does not hold, naming the run's own path", () => {
-    expect(() => gdpPdfReport({ id: "bad", path: "nextjs/content/benchmarks/bad.json", sha256: "0".repeat(64), report: {} }))
+    expect(() => gdpPdfReport({ id: "bad", date: "2026-09-21", path: "nextjs/content/benchmarks/bad.json", sha256: "0".repeat(64), report: {} }))
       .toThrow(/^nextjs\/content\/benchmarks\/bad\.json is not a publishable run report/);
   });
 });
 
 describe("gdpPdfPreviousRuns", () => {
-  const newer: GdpPdfRun = { id: "next", path: "nextjs/content/benchmarks/next.json", sha256: "e".repeat(64), report: validReport() };
+  const newer: GdpPdfRun = { id: "next", date: "2026-09-22", path: "nextjs/content/benchmarks/next.json", sha256: "e".repeat(64), report: validReport() };
 
   it("is empty while one run is published, so the page prints no table", () => {
     expect(GDP_PDF_RUNS).toHaveLength(1);

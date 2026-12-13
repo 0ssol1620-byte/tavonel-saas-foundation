@@ -36,6 +36,12 @@ import { compilerRelease } from "./compiler-release";
 export type GdpPdfRun = Readonly<{
   /** The run's own name on the page. */
   id: string;
+  /**
+   * The day the run happened, as YYYY-MM-DD. The report artifact carries no timestamp
+   * (only `manifest.seed`), so the date lives on this record beside the digest it is
+   * bound to -- the receipt schema /benchmarks publishes requires a Date field.
+   */
+  date: string;
   /** Repository path of the committed report. */
   path: string;
   /**
@@ -50,7 +56,7 @@ export type GdpPdfRun = Readonly<{
 
 /**
  * Every published run, NEWEST FIRST. The page renders the first in full and the rest in its
- * "Previous runs" table. The reports carry no run timestamp (only `manifest.seed`), so the order
+ * "Previous runs" table. The reports carry no run timestamp (only `manifest.seed`; the date is on the record), so the order
  * is this list's, set by the commit that adds a run.
  *
  * v2 is the 2026-09-21 two-arm run (seed gdp-pdf-20260921). Its file keeps its name and its bytes
@@ -59,6 +65,7 @@ export type GdpPdfRun = Readonly<{
 export const GDP_PDF_RUNS: readonly GdpPdfRun[] = [
   {
     id: "v2",
+    date: "2026-09-21",
     path: "nextjs/content/benchmarks/gdp-pdf.json",
     sha256: "0302712c8a0570492347d604c00a8090bff13b92cd96190d3844798aa258f953",
     report: v2,
@@ -68,6 +75,7 @@ export const GDP_PDF_RUNS: readonly GdpPdfRun[] = [
 /** The newest run's artifact, under the names the page and its receipts already use. */
 export const GDP_PDF_ARTIFACT_SHA256 = GDP_PDF_RUNS[0]!.sha256;
 export const GDP_PDF_ARTIFACT_PATH = GDP_PDF_RUNS[0]!.path;
+export const GDP_PDF_RUN_DATE = GDP_PDF_RUNS[0]!.date;
 
 /* ------------------------------------------------------------------ shape */
 

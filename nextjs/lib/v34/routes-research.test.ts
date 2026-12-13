@@ -111,6 +111,12 @@ describe("every figure about the thread is read from the corpus", () => {
     expect(html).toContain("7 planets. 3 in the habitable zone.");
     expect(html).toContain(thread.zone.note);
     expect(html).toContain(statusLabel(thread.zone.status));
+    // R4: the corpus records nasa.gov/artemis/, which 301-redirects; the page
+    // links the final destination and the corpus bytes stay untouched.
+    expect(thread.others.find((s) => s.id === "artemis")?.href).toBe(
+      "https://www.nasa.gov/humans-in-space/artemis/",
+    );
+    expect(html).not.toContain('href="https://www.nasa.gov/artemis/"');
     for (const src of [...thread.cited, ...thread.others]) {
       expect(html, src.id).toContain(`href="${src.href}"`);
       expect(html, src.id).toContain(src.label);

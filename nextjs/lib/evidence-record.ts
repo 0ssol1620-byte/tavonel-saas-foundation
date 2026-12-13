@@ -145,7 +145,7 @@ export const EVIDENCE: readonly EvidenceEntry[] = [
     body: "Of a thousand documents offered, 596 compiled and 404 were refused, every one for a link the compiler could not resolve — most often a referenced figure asset that had not been supplied alongside the markdown. A vault with a broken link is not emitted, by design. Measured 2026-08-08, on that corpus and that build: a historical research measurement, not this service's live refusal rate, which is not published.",
     receipt: {
       id: "R-02",
-      of: "knowledge-compilation properties on a thousand-document corpus",
+      of: "knowledge-compilation properties on a thousand-document corpus (404 of 1,000 refused)",
       date: "2026-08-08",
       digest: "936b859c484fb54a8bdff3175d89d2fd47d695d48ec93b99fcfd93ac53ee2e25",
       file: "folynta-knowledge-compilation-properties-2026-08-08.json",

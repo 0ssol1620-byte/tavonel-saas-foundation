@@ -1,4 +1,5 @@
 import type { Route } from "next";
+import { customerDataState } from "@/lib/activation-policy";
 import { clause, PACKAGE_FORMATS } from "@/lib/compiler-contract";
 import { DEVELOPER_FILES, MCP_LIVE_TOOL_COUNT_WORD, MCP_TOOL_COUNT_WORD } from "@/lib/mcp-tools";
 import { v34Route, type V34RouteKey } from "@/lib/v34/routes";
@@ -84,6 +85,8 @@ export const LIFECYCLE = {
       text: `Read the active World through ${MCP_TOOL_COUNT_WORD} core read-only MCP tools (${MCP_LIVE_TOOL_COUNT_WORD} over the remote connector) or the HTTP API, or request a signed package.`,
     },
   ],
+  /** Who may bring files today, in the activation policy's own words, never retyped here. */
+  availability: customerDataState,
   /** The process has its own page; the lifecycle links to it rather than repeating it. */
   method: { href: to("methods"), label: navLabel("methods") },
 } as const;

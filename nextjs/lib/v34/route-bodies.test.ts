@@ -218,7 +218,7 @@ describe("plan names stay on /pricing", () => {
   it("renders the customer-data state without its plan sentence, and the policy still begins with it", () => {
     expect(activationPolicy.customerData.reason.startsWith(`${customerDataState} `)).toBe(true);
     expect(customerDataState).not.toMatch(PLAN_NAME);
-    for (const key of ["capabilities", "contact"]) {
+    for (const key of ["capabilities", "contact", "platform"]) {
       const text = visible(rendered.find((r) => r.key === key)!.html);
       expect(text, key).toContain(customerDataState);
       expect(text, key).not.toContain(activationPolicy.customerData.reason);

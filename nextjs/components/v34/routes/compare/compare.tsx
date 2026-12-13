@@ -66,7 +66,7 @@ export function CompareBody() {
         </p>
       </Section>
 
-      <FinalCta title={FINAL.title} cta={FINAL.cta} secondary={FINAL.secondary} tone="deep" />
+      <FinalCta title={FINAL.title} note={FINAL.note} cta={FINAL.cta} secondary={FINAL.secondary} tone="deep" />
     </>
   );
 }
