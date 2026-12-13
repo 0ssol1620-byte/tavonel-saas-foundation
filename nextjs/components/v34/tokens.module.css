@@ -445,3 +445,9 @@
 @media (prefers-reduced-motion: reduce) {
   .site { --v34-move: 0ms; }
 }
+
+/* Dark-stage audit (2026-12-13, impeccable craft-floor browser surfaces): the text
+   caret on a deep route takes the deep ink instead of the browser default. */
+.site[data-v34-chrome="deep"] {
+  caret-color: var(--v34-d-ink);
+}
