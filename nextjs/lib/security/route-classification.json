@@ -323,6 +323,14 @@
       "credential": "bearer:shared-secret",
       "note": "FOUNDATION_WORKER_SECRET / CRON_SECRET, constant-time compare, closed when unset. Cross-tenant by design; advances at most one legal-hold-cleared source object per invocation."
     },
+    "app/api/internal/jev-gate/dispatch/route.ts": {
+      "type": "C-webhook",
+      "methods": [
+        "POST"
+      ],
+      "credential": "hmac:x-tavonel-jev-gate-signature",
+      "note": "lib/jev-gate-dispatch-handler.ts: HMAC-SHA256 over timestamp and sha256 of the raw body, 300s freshness window, constant-time compare. Inert (answers champion) unless FOUNDATION_JEV_GATE_HMAC is set; admission facts come from the database, never the body."
+    },
     "app/api/internal/jobs/acl-refresh/route.ts": {
       "type": "A-bearer",
       "methods": [
@@ -1143,6 +1151,7 @@
       "app/api/internal/deletions/attest/route.ts": "Signed internal service route; no user principal and no response content for a member.",
       "app/api/internal/deletions/retention/route.ts": "Signed internal service route; no user principal and no response content for a member.",
       "app/api/internal/deletions/run/route.ts": "Signed internal service route; no user principal and no response content for a member.",
+      "app/api/internal/jev-gate/dispatch/route.ts": "Signed internal service route; no user principal and no response content for a member.",
       "app/api/internal/jobs/acl-refresh/route.ts": "Signed internal service route; no user principal and no response content for a member.",
       "app/api/internal/jobs/run/route.ts": "Signed internal service route; no user principal and no response content for a member.",
       "app/api/internal/model-provider/reconcile/route.ts": "Signed internal service route; no user principal and no response content for a member.",
