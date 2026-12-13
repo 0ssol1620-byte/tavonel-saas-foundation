@@ -37,7 +37,7 @@ import {
 import { contrastPass, controlContrast, controlContrastPass, openContentDetails } from "./support/v34-contrast";
 import { DRAWER_MAX_WIDTH, DRAWER_TRIGGER, drawerPass, moreMenuPass, tapUntilOpen } from "./support/v34-drawer";
 import { keyboardWalk } from "./support/v34-keyboard";
-import { assertWorldAgreement, forceWorldMode, readWorldState, staticSvgCounts, waitForWorldLive, type WorldMode, type WorldState } from "./support/v34-world";
+import { WORLD_ROOT, assertWorldAgreement, forceWorldMode, readWorldState, staticSvgCounts, waitForWorldLive, type WorldMode, type WorldState } from "./support/v34-world";
 import { checkSeo, checkSeoUnique, fetchSeo, fetchSitemapPaths, type SeoFacts } from "./support/v34-seo";
 import { flushReceipt, qaOut, record, screenshotPath, writeScreenshot } from "./support/v34-receipt";
 
@@ -109,7 +109,9 @@ if (unknownRoutes.length > 0) {
 const widths: number[] = widthFilter ?? [...V34_WIDTHS];
 const SCHEMES = ["light", "dark"] as const;
 const SHOT_WIDTHS: readonly number[] = [1440, 412];
-const WORLD_ROUTES = ["/", "/world"];
+// Routes that carry the live world island. `/` left this list when the hero's picture became the film: it keeps every other pass,
+// and its "world modes agree" test (same name, same count) asserts the island is absent instead.
+const WORLD_ROUTES = ["/world"];
 const at = (...w: number[]) => widths.filter(x => w.includes(x));
 
 const tags = (route: string, width: number | "*", pass: string) => ({ tag: ["@v34", `@route:${route}`, `@w:${width}`, `@pass:${pass}`] });
@@ -338,10 +340,28 @@ for (const { path: route, release, rootScheme = "light" } of routes) {
   }
 
   /* World: three modes forced, one digest. */
-  if (WORLD_ROUTES.includes(route)) {
+  if (route === "/" || WORLD_ROUTES.includes(route)) {
     for (const width of at(412, 1440)) {
       test(`${route} ${width}px world modes agree`, tags(route, width, "world"), async ({ browser, browserName }) => {
         test.skip(heldInProduction, "held in production");
+        if (route === "/") {
+          // The hero's picture is the product film, not the world island: same test name and count, asserting what is true now.
+          const ctx = await openContext(browser, width);
+          const page = await ctx.newPage();
+          try {
+            await settle(page, route);
+            const violations: Violation[] = [];
+            const islands = await page.locator(`${WORLD_ROOT}, [data-world-root], [data-world-instrument]`).count();
+            if (islands !== 0) violations.push({ pass: "world", selector: WORLD_ROOT, detail: `${islands} world island node(s) on Home; the hero's picture is the film` });
+            const films = await page.locator("[data-film-state]").count();
+            if (films !== 1) violations.push({ pass: "world", selector: "[data-film-state]", detail: `${films} film slot(s) on Home, expected exactly 1` });
+            record({ route, width, engine: browserName, colorScheme: "light", pass: "world", state: "no world island; film slot present", violations });
+            expect(violations, report(route, width, violations)).toEqual([]);
+          } finally {
+            await ctx.close();
+          }
+          return;
+        }
         const states: Partial<Record<WorldMode, WorldState>> = {};
         let svg: { nodes: number; edges: number } | undefined;
         let webglAvailable = true;

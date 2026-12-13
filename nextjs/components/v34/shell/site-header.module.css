@@ -34,7 +34,12 @@
   }
 }
 
-.brand:hover { color: var(--v34-fg-nav-hover); }
+/* The wordmark answers the pointer as the links beside it do; on the deep surface the hover colour equals the resting ink, so the underline is what paints. */
+.brand:hover {
+  color: var(--v34-fg-nav-hover);
+  text-decoration: underline;
+  text-underline-offset: 6px;
+}
 
 .brand:focus-visible,
 .link:focus-visible,
