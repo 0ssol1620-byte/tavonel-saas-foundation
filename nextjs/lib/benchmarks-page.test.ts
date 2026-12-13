@@ -66,6 +66,7 @@ describe("the rendered /benchmarks page", () => {
     expect(text).toContain("53.7");
     expect(text).toContain("1,403 documents and 8,413 checks");
     expect(html).toContain("R-01-recovery-counterfactual-olmocr-2026-08-08.json");
+    expect(text).toContain("404 of 1,000 refused");
   });
 
   it("never prints a price per page", () => {

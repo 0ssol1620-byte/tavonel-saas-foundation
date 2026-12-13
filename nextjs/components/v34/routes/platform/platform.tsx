@@ -44,6 +44,7 @@ export function PlatformBody() {
             </li>
           ))}
         </ol>
+        <p className={s.availability}>{LIFECYCLE.availability}</p>
         <p className={s.method}>
           <Link className={s.textLink} href={LIFECYCLE.method.href} prefetch={false}>{LIFECYCLE.method.label}</Link>
         </p>

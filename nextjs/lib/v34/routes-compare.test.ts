@@ -10,7 +10,7 @@ import {
   COLUMNS, COMPARE_DESTINATIONS, COMPARE_RETAINED, FINAL, LIMITS, TABLE,
 } from "@/components/v34/routes/compare/compare-content";
 import { BILLING_OFFERS } from "@/lib/billing-catalog";
-import { PER_FILE_LIMIT_SENTENCE } from "@/lib/compile-limits";
+import { COMPILE_MAX_DOCUMENTS, CORPUS_MAX_DOCUMENTS, PER_FILE_LIMIT_SENTENCE } from "@/lib/compile-limits";
 import { EXPLORE_CTA } from "@/lib/site-navigation";
 import { resolveGroups, V34_FOOTER_GROUPS, V34_MORE_GROUPS, V34_PRIMARY_NAV, resolveEntries } from "./nav";
 import { routeMetadata } from "./route-metadata";
@@ -198,6 +198,8 @@ describe("links", () => {
 describe("the limits band", () => {
   it("says what is not claimed, from limits the product already documents", () => {
     expect(visible).toContain(LIMITS.eyebrow);
+    expect(visible).toContain(`${CORPUS_MAX_DOCUMENTS} sources per run, compiled in parts of ${COMPILE_MAX_DOCUMENTS}`);
+    expect(visible).toContain(FINAL.note);
     expect(LIMITS.items.map((i) => i.title)).toEqual(["Length of a file", "Formats", "Whether a source is right", "Activation"]);
     expect(html).not.toMatch(/undefined|NaN|\[object/);
   });

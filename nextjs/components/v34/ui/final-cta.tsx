@@ -13,8 +13,10 @@ import s from "./final-cta.module.css";
  * tone is the home page's large close: an optional eyebrow over a two-line heading, with the action
  * and an optional second link stacked at the right.
  */
-export function FinalCta({ title, cta, tone = "routeFoot", eyebrow, secondary }: {
+export function FinalCta({ title, note, cta, tone = "routeFoot", eyebrow, secondary }: {
   title: string;
+  /** An optional qualifier under the heading, for a page whose action needs one stated beside it. */
+  note?: string;
   cta?: SiteLink;
   eyebrow?: string;
   secondary?: SiteLink;
@@ -28,6 +30,7 @@ export function FinalCta({ title, cta, tone = "routeFoot", eyebrow, secondary }:
         <div className={s.main}>
           {eyebrow ? <Eyebrow>{eyebrow}</Eyebrow> : null}
           <h2 id="v34-final-title" className={s.title}>{title}</h2>
+          {note ? <p className={s.note}>{note}</p> : null}
         </div>
         <div className={s.actions}>
           <ButtonLink href={action.href} tone={tone === "deep" ? "onDark" : "primary"}>{action.label}</ButtonLink>

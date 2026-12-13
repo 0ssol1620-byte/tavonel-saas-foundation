@@ -39,6 +39,17 @@ export interface ResearchThread {
 
 const CATALOG = "Source catalog";
 
+/*
+  Display-layer canonical hrefs for corpus sources whose recorded URL now
+  permanently redirects. The corpus file is hash-addressed and never edited
+  (see lib/v34/public-corpus.ts), so the page links the redirect's final
+  destination instead of rewriting the record. Verified 2026-12-13:
+  https://www.nasa.gov/artemis/ 301 -> the URL below, which answers 200.
+*/
+const CANONICAL_HREF: Readonly<Record<string, string>> = {
+  "https://www.nasa.gov/artemis/": "https://www.nasa.gov/humans-in-space/artemis/",
+};
+
 function need<T>(value: T | undefined, what: string): T {
   if (value === undefined) throw new Error(`public corpus has no ${what}`);
   return value;
@@ -57,7 +68,14 @@ export function readResearchThread(corpus: PublicCorpus): ResearchThread {
 
   const source = (node: CorpusNode): ThreadSource => {
     const [label, kind, href, note] = need(corpus.sources[node.id], `source entry for ${node.id}`);
-    return { id: node.id, kind, label, note, href, catalog: kind === CATALOG };
+    return {
+      id: node.id,
+      kind,
+      label,
+      note,
+      href: CANONICAL_HREF[href] ?? href,
+      catalog: kind === CATALOG,
+    };
   };
   const citedIds = new Set([star.source, ...planets.map((p) => need(byId.get(p.id), p.id).source)]);
   const sources = corpus.nodes.filter((n) => n.kind === "Source" && n.domain === star.domain);

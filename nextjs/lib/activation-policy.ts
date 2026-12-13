@@ -119,7 +119,7 @@ export const activationPolicy = {
 
 /*
   The customerData reason without its plan sentence. The V34 route bodies name no plan outside
-  /pricing, so /capabilities and /contact print this half; every other surface prints the whole
+  /pricing, so /capabilities, /contact and /platform print this half; every other surface prints the whole
   reason. Both stay literal (the guide quotes the whole sentence and checks it against the source);
   lib/v34/route-bodies.test.ts holds that the reason still begins with this half.
 */

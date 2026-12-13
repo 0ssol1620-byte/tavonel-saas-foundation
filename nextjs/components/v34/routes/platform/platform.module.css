@@ -125,6 +125,14 @@
   line-height: 1.6;
 }
 
+/* Who may bring files today, under the lifecycle steps that say to bring them. */
+.availability {
+  max-width: 72ch;
+  margin: 24px 0 0;
+  color: var(--v34-fg-muted);
+  line-height: 1.6;
+}
+
 /* The lifecycle's link to the page that walks the method through. */
 .method {
   margin: 20px 0 0;

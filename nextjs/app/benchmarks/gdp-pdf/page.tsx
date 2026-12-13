@@ -16,6 +16,7 @@ import {
   GDP_PDF_ARTIFACT_PATH,
   GDP_PDF_ARTIFACT_SHA256,
   GDP_PDF_PAGE_ARMS,
+  GDP_PDF_RUN_DATE,
   gdpPdfCompilerRelease,
   gdpPdfDeltaSentence,
   gdpPdfDesignFigure,
@@ -230,9 +231,11 @@ export default function GdpPdfBenchmarkPage() {
               <p className={styles.para}>
                 <b>Macro</b> is the share of tasks where every rubric criterion passed &mdash; the
                 official headline metric, and a hard one: one missed criterion out of eighteen
-                fails the task. <b>Micro</b> is the mean fraction of criteria passed, which moves
-                for partial credit. A subject, adapter or judge failure scores zero and stays in
-                the denominator.
+                fails the task. <b>Micro</b> is the task-mean fraction of criteria passed, which moves
+                for partial credit. It is not the pooled criteria ratio: the
+                criteria-passed column is the pooled count, shown for count only, and dividing
+                it by its total gives a different figure from micro. A subject, adapter or
+                judge failure scores zero and stays in the denominator.
               </p>
               <div className={styles.tableScroll}>
                 <table className={styles.table}>
@@ -529,6 +532,10 @@ export default function GdpPdfBenchmarkPage() {
               <details className="status-fold">
                 <summary>What this page&rsquo;s figures are bound to</summary>
                 <dl className={styles.receipt}>
+                  <div className={styles.receiptRow}>
+                    <dt>Run date</dt>
+                    <dd>{GDP_PDF_RUN_DATE}</dd>
+                  </div>
                   <div className={styles.receiptRow}>
                     <dt>Artifact</dt>
                     <dd>
