@@ -1166,7 +1166,7 @@ export default function PricingPageClient({
                     {plan.notYetSold.length > 0 ? (
                       <details className="status-fold">
                         <summary>Plan limits</summary>
-                        <ul>{plan.notYetSold.map((item) => <li key={item}>{item}</li>)}</ul>
+                        <ul>{plan.notYetSold.map((item) => <li key={item}>{item} (planned)</li>)}</ul>
                       </details>
                     ) : null}
                     {plan.note ? (
@@ -1505,7 +1505,7 @@ export default function PricingPageClient({
               WO-REL-4 (lead decision C3): the storage and extra-seat rows are gone. Nothing measures GB-months, and a
               second person cannot be added to a workspace today, so neither rate has a meter behind it.
             */}
-            <h3 id="pricing-overage-title">Capacity past an allowance</h3>
+            <h3 id="pricing-overage-title">Arranged capacity past an allowance</h3>
             <div className="table-scroll">
             <table className={`docs-table ${tableStyles.rowHeader}`} aria-labelledby="pricing-overage-title">
               <thead>

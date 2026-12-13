@@ -12,6 +12,8 @@ Deployment state: a completed public Compiled World is open to read in full. An 
 
 Indexing: public product, documentation, research and trust pages are indexable. Authenticated, API-internal and workspace surfaces are excluded from search indexing.
 
+For agents connecting directly: the remote MCP endpoint is /api/mcp on tavonel.com (OAuth 2.1, read-only tools; discovery at /.well-known/oauth-authorization-server and /.well-known/oauth-protected-resource). The same tools are published as the npm package `tavonel-mcp` for local stdio use. The HTTP API specification is served at /openapi.json. Tool documentation is under Documentation below; connecting never grants write or activation rights.
+
 ## Pages
 
 - [Home](https://tavonel.com/): Turn PDFs, scans and connected documents into a World your AI can cite, with every answer traced back to the page it came from. The home page also opens the public reference World below, so a reader can check a finished result before compiling their own sources.

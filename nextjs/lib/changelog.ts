@@ -80,6 +80,27 @@ export type ChangelogEntry = {
 };
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
+  {
+    date: "2026-12-13",
+    id: "2026-12-13-remote-mcp-stage3",
+    releasedAt: "2026-12-13T10:47:47Z",
+    title: "The remote MCP endpoint serves twenty-three read-only tools and resources",
+    surfaces: ["Developer tools"],
+    added: [
+      "The remote MCP endpoint now lists twenty-three tools, all read-only: the sixteen it served before, plus get_changes, trace_relationship, get_source_span, get_compile_status, list_recent_changes, get_knowledge_freshness and explain_answer. This supersedes the 25 October entry, which recorded the endpoint as switched off.",
+      "The endpoint also serves MCP resources — three per World (active world, compile status and recent changes) — behind the same token as the tools. Nothing on this surface writes: no tool uploads, scans or changes a World.",
+    ],
+  },
+  {
+    date: "2026-12-13",
+    id: "2026-12-13-dark-routes",
+    releasedAt: "2026-12-13T10:24:18Z",
+    title: "Compare, Benchmarks, Guide, Explore and Pricing go dark",
+    surfaces: ["Website"],
+    improved: [
+      "/compare, /benchmarks, /guide, /explore and /pricing are drawn on the dark palette end to end, and the home page header, drawer and footer carry the same deep chrome. The rest of the home page and the routes not named here keep the paper surface for now; nothing about what these pages say or sell changed with the palette.",
+    ],
+  },
   /*
     PR #210, Home film recording R3 and the guide videos (codex/landing-film-r3-20261109, head 4163ec77), released in
     integration PR #219: production deployment dpl_3PNhr1TxfJ9sSWpa4C39MAoExPTN (main 008016029f94), READY

@@ -224,7 +224,7 @@ export async function GET(request: Request) {
       named after the job a reader is doing, which is also the order /api renders them in.
     */
     tags: [
-      { name: "Capabilities", description: "What TAVONEL can read, and who signs what it exports. No key required." },
+      { name: "Capabilities", description: "What TAVONEL can read, and who signs what it exports, both without a key. Downloading a signed package requires the collections:download scope." },
       { name: "Documents", description: "Direct-to-storage upload, and the immutable document inventory it produces." },
       { name: "Compile", description: "Turning a document set into a candidate Compiled World, and following the run." },
       { name: "Worlds", description: "Reading an active World, its lenses, its retrieval index and its version state." },
