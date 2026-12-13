@@ -717,6 +717,127 @@ export function planBrowserRuns(files, runDetailIntegrity, held = new Map()) {
   return runs;
 }
 
+/** The selected browser groups of a plan, exactly as the runner plans them; the final gate recomputes them to size what the shards must cover. */
+export function plannedBrowserRuns(plan, workspaceRoot) {
+  if (plan.exploreRepairPresentation) return planExploreRepairBrowserRuns(plan.browserFiles, plan.runDetailIntegrity);
+  return planBrowserRuns(plan.browserFiles, plan.runDetailIntegrity, plan.affectedIntegration ? heldBrowserProjects(plan.browserFiles, workspaceRoot) : new Map());
+}
+
+/*
+  Browser sharding (repair-scope split). The unit of work is a (group, file) pair of planBrowserRuns, never a Playwright test:
+  report-per-group validation, capture attachments and per-project grep options all hang off the group. Pairs are dealt round
+  robin in (group order, file) order, so the split is deterministic. The gate pins only union / disjoint / deterministic; the
+  deal itself may be replaced (for example by measured weights) without touching the gate.
+  Plans that carry a special presentation or any capture requirement are NOT sharded: shard 1 runs the legacy path (legacy
+  report names and capture output) and the other shards record a no-op manifest.
+*/
+export const BROWSER_SHARD_COUNT = 4;
+const NON_SHARDABLE_PLAN_FLAGS = Object.freeze(['publicPagesPresentation', 'solutionsPagesPresentation', 'exploreRepairPresentation', 'intakePresentation',
+  'knownRegressionRepair', 'nativeWorldRacePresentation', 'collectorOnly', 'requireWorkspaceIntakeCapture', 'requirePublicUiScreenshots',
+  'requireHomePricingCaptures', 'requirePublicProductCaptures', 'requireSolutionsCaptures']);
+export function isShardablePlan(plan) {
+  return Boolean(plan.runDetailIntegrity || plan.browserFiles?.length > 0) && NON_SHARDABLE_PLAN_FLAGS.every(flag => !plan[flag]);
+}
+export const browserReportName = (index, shard) => shard ? `playwright-${index + 1}-shard${shard}.json` : `playwright-${index + 1}.json`;
+export const browserShardManifestName = shard => `shard-${shard}.json`;
+
+/** @returns {{ shard: number, runs: { index: number, files: string[] }[] }[]} every (group, file) pair assigned to exactly one shard. */
+export function partitionBrowserRuns(plannedRuns, shardCount = BROWSER_SHARD_COUNT) {
+  const shards = Array.from({ length: shardCount }, (_, offset) => ({ shard: offset + 1, runs: [] }));
+  let next = 0;
+  for (const [index, planned] of plannedRuns.entries()) {
+    for (const file of [...planned.files].sort()) {
+      const runs = shards[next++ % shardCount].runs;
+      const entry = runs.find(run => run.index === index) ?? runs[runs.push({ index, files: [] }) - 1];
+      entry.files.push(file);
+    }
+  }
+  return shards;
+}
+
+/** What one shard runs: sharded plans take their slice, other plans run entirely in shard 1 under the legacy report names. */
+export function browserShardAssignment(plan, plannedRuns, shard, shardCount = BROWSER_SHARD_COUNT) {
+  if (!Number.isInteger(shard) || shard < 1 || shard > shardCount) throw new Error(`Browser shard must be 1..${shardCount}.`);
+  if (!isShardablePlan(plan)) {
+    return shard === 1
+      ? { mode: 'legacy', runs: plannedRuns.map((planned, index) => ({ index, planned, report: browserReportName(index) })) }
+      : { mode: 'no-op', runs: [] };
+  }
+  const { runs } = partitionBrowserRuns(plannedRuns, shardCount)[shard - 1];
+  return { mode: 'sharded', runs: runs.map(({ index, files }) => ({ index, planned: { ...plannedRuns[index], files }, report: browserReportName(index, shard) })) };
+}
+
+export function buildBrowserShardManifest(plan, { shard, mode, runs, summaries, result }) {
+  const total = { passed: 0, skipped: 0, flaky: 0, failed: 0 };
+  for (const summary of summaries) for (const key of Object.keys(total)) total[key] += summary[key];
+  return {
+    schema: 1, headSha: plan.headSha, shard, of: BROWSER_SHARD_COUNT, mode, result,
+    groups: runs.map(({ index, planned, report }) => ({ group: index + 1, kind: planned.kind, project: planned.project ?? null, files: planned.files, report })),
+    ...total,
+  };
+}
+
+export function readBrowserShardManifests(workspaceRoot, shardCount = BROWSER_SHARD_COUNT) {
+  const reportDir = resolve(workspaceRoot, 'node_modules/.cache/repair-scope-reports');
+  return Array.from({ length: shardCount }, (_, offset) => {
+    const path = resolve(reportDir, browserShardManifestName(offset + 1));
+    if (!existsSync(path)) return null;
+    try { return JSON.parse(readFileSync(path, 'utf8')); } catch { return undefined; }
+  });
+}
+
+/**
+ * Fail-closed shard coverage check. `manifests` holds one entry per shard: null = missing, undefined = malformed JSON.
+ * Returns the reasons the browser evidence is not accepted (empty = every planned (group, file) pair ran in exactly one shard).
+ */
+export function verifyBrowserShardManifests(plan, plannedRuns, manifests, { reportExists = () => true, shardCount = BROWSER_SHARD_COUNT } = {}) {
+  const reasons = [];
+  if (!Array.isArray(manifests) || manifests.length !== shardCount) return [`expected ${shardCount} shard manifests`];
+  const shardable = isShardablePlan(plan);
+  const seen = new Map();
+  for (const [offset, manifest] of manifests.entries()) {
+    const shard = offset + 1;
+    if (manifest === null) { reasons.push(`shard ${shard} manifest is missing`); continue; }
+    if (manifest === undefined || typeof manifest !== 'object' || !Array.isArray(manifest.groups)) { reasons.push(`shard ${shard} manifest is malformed`); continue; }
+    if (manifest.schema !== 1 || manifest.shard !== shard || manifest.of !== shardCount) reasons.push(`shard ${shard} manifest identity mismatch`);
+    if (manifest.headSha !== plan.headSha) reasons.push(`shard ${shard} manifest is for a different head`);
+    const mode = shardable ? 'sharded' : shard === 1 ? 'legacy' : 'no-op';
+    if (manifest.mode !== mode) reasons.push(`shard ${shard} manifest mode ${manifest.mode} must be ${mode}`);
+    const result = manifest.groups.length ? 'success' : mode === 'no-op' ? 'no-op' : 'empty';
+    if (manifest.result !== result) reasons.push(`shard ${shard} result ${manifest.result} must be ${result}`);
+    if (manifest.failed !== 0 || !['passed', 'skipped', 'flaky'].every(key => Number.isInteger(manifest[key]) && manifest[key] >= 0)) reasons.push(`shard ${shard} reports failed or malformed counts`);
+    for (const group of manifest.groups) {
+      if (!Number.isInteger(group?.group) || !Array.isArray(group.files) || typeof group.report !== 'string') { reasons.push(`shard ${shard} has a malformed group`); continue; }
+      if (!reportExists(group.report)) reasons.push(`shard ${shard} report is missing: ${group.report}`);
+      for (const file of group.files) {
+        const key = `${group.group}|${file}`;
+        if (seen.has(key)) reasons.push(`overlap: group ${group.group} ${file} ran in shards ${seen.get(key)} and ${shard}`);
+        else seen.set(key, shard);
+      }
+    }
+  }
+  const expected = new Set(plannedRuns.flatMap((planned, index) => planned.files.map(file => `${index + 1}|${file}`)));
+  for (const key of expected) if (!seen.has(key)) reasons.push(`planned pair never ran: ${key}`);
+  for (const key of seen.keys()) if (!expected.has(key)) reasons.push(`unplanned pair ran: ${key}`);
+  return reasons;
+}
+
+// One planned group's report, whole (legacy name) or as the per-shard slices of a sharded plan; both feed the same validator.
+function readBrowserGroupReport(reportDir, workspaceRoot, plan, planned, index, partition) {
+  const projects = planned.projects ?? [planned.project];
+  const legacy = resolve(reportDir, browserReportName(index));
+  const slices = partition.flatMap(({ shard, runs }) => runs.filter(run => run.index === index).map(run => ({ shard, files: run.files })));
+  // No shard slice on disk (or an unsharded plan) reads, and names, the legacy report: nothing here can turn an absent report into a pass.
+  if (!isShardablePlan(plan) || existsSync(legacy) || !slices.some(({ shard }) => existsSync(resolve(reportDir, browserReportName(index, shard))))) return readAndValidatePlaywrightReport(legacy, planned.files, workspaceRoot, projects);
+  if (!slices.length) throw new Error(`Sharded browser group ${index + 1} has no shard slice.`);
+  const total = { files: 0, passed: 0, skipped: 0, flaky: 0, failed: 0 };
+  for (const { shard, files } of slices) {
+    const summary = readAndValidatePlaywrightReport(resolve(reportDir, browserReportName(index, shard)), files, workspaceRoot, projects);
+    for (const key of Object.keys(total)) total[key] += summary[key];
+  }
+  return total;
+}
+
 // The final gate re-reads the reports this runner wrote for an affected plan; a step outcome alone is not accepted.
 export function readAffectedExecution(workspaceRoot, plan) {
   const reportDir = resolve(workspaceRoot, 'node_modules/.cache/repair-scope-reports');
@@ -725,9 +846,10 @@ export function readAffectedExecution(workspaceRoot, plan) {
   const nodeUnits = nodeFiles.length ? readNodeUnitExecution(workspaceRoot, plan) : null;
   const vitestFiles = plan.unitFiles.filter(file => !nodeUnitTestPaths.has(file));
   const units = vitestFiles.length ? readAndValidateVitestReport(resolve(reportDir, 'vitest.json'), vitestFiles) : null;
-  const browsers = planBrowserRuns(plan.browserFiles, plan.runDetailIntegrity, plan.affectedIntegration ? heldBrowserProjects(plan.browserFiles, workspaceRoot) : new Map()).map((planned, index) => ({
+  const plannedRuns = plannedBrowserRuns(plan, workspaceRoot), partition = partitionBrowserRuns(plannedRuns);
+  const browsers = plannedRuns.map((planned, index) => ({
     project: planned.project ?? planned.kind, files: planned.files,
-    ...readAndValidatePlaywrightReport(resolve(reportDir, `playwright-${index + 1}.json`), planned.files, workspaceRoot, planned.projects ?? [planned.project]),
+    ...readBrowserGroupReport(reportDir, workspaceRoot, plan, planned, index, partition),
   }));
   return nodeFiles.length ? { units, nodeUnits, browsers } : { units, browsers };
 }
@@ -937,56 +1059,99 @@ export async function runBrowserGroups(plannedRuns, { runGroup, readReport, onSu
   return summaries;
 }
 
-async function runBrowser() {
-  const plan = readPlan();
+// `--shard <i>/<n>`; absent for a direct (legacy, unsharded) run.
+function parseShardArgument(argv) {
+  const at = argv.indexOf('--shard');
+  if (at < 0) return null;
+  const match = /^([1-9][0-9]*)\/([1-9][0-9]*)$/.exec(argv[at + 1] ?? '');
+  if (!match || Number(match[2]) !== BROWSER_SHARD_COUNT || Number(match[1]) > BROWSER_SHARD_COUNT) throw new Error(`--shard must be <1..${BROWSER_SHARD_COUNT}>/${BROWSER_SHARD_COUNT}.`);
+  return { shard: Number(match[1]), count: Number(match[2]) };
+}
+
+// The groups this process runs: every planned group (legacy, no --shard), or this shard's assignment.
+function browserRunsFor(plan, shardArg) {
   const files = plan.browserFiles.map(file => validateSelectedPath(file, 'browser'));
   const held = plan.affectedIntegration ? heldBrowserProjects(files) : new Map();
   for (const [file, projects] of held) console.log(`Held at this head, not run: ${file} in ${projects.join(', ')} (every case is skipped by a switch it reads).`);
   const plannedRuns = plan.exploreRepairPresentation ? planExploreRepairBrowserRuns(files, plan.runDetailIntegrity) : planBrowserRuns(files, plan.runDetailIntegrity, held);
-  if (plannedRuns.length === 0) return;
-  const baseUrl = 'http://127.0.0.1:3117';
-  const env = liveBrowserEnv();
-  const nextCli = resolve(repoRoot, 'node_modules/next/dist/bin/next');
-  if (!existsSync(nextCli)) throw new Error('Next CLI is missing; the gated build/install did not complete.');
-  const server = spawn(process.execPath, [nextCli, 'start', '--hostname', '127.0.0.1', '--port', '3117'], {
-    cwd: repoRoot, env, shell: false, stdio: 'inherit',
-  });
+  if (!shardArg) return { mode: 'legacy', runs: plannedRuns.map((planned, index) => ({ index, planned, report: browserReportName(index) })) };
+  return browserShardAssignment(plan, plannedRuns, shardArg.shard, shardArg.count);
+}
+
+function writeBrowserShardManifest(plan, shard, assignment, summaries, ok) {
+  const reportDir = resolve(repoRoot, 'node_modules/.cache/repair-scope-reports');
+  mkdirSync(reportDir, { recursive: true });
+  const result = !ok ? 'failure' : assignment.runs.length ? 'success' : assignment.mode === 'no-op' ? 'no-op' : 'empty';
+  writeFileSync(resolve(reportDir, browserShardManifestName(shard)), JSON.stringify(buildBrowserShardManifest(plan, { shard, ...assignment, summaries, result }), null, 2) + '\n');
+}
+
+async function runBrowser(shardArg = null) {
+  const plan = readPlan();
+  // A shard with nothing to do records that and ends before dependencies, a server or a browser exist.
+  if (shardArg && !isShardablePlan(plan) && shardArg.shard !== 1) return writeBrowserShardManifest(plan, shardArg.shard, { mode: 'no-op', runs: [] }, [], true);
+  const assignment = browserRunsFor(plan, shardArg);
+  const summaries = [];
+  let ok = false;
   try {
-    await waitForServer(server, `${baseUrl}/workspace`);
-    const browserEnv = { ...env, PLAYWRIGHT_EXTERNAL_SERVER: '1', PLAYWRIGHT_BASE_URL: baseUrl };
-    const reportPathFor = index => resolve(repoRoot, `node_modules/.cache/repair-scope-reports/playwright-${index + 1}.json`);
-    await runBrowserGroups(plannedRuns, {
-      runGroup: async (planned, index) => {
-        const reportPath = reportPathFor(index);
-        const outputDir = browserRunOutputDir(repoRoot, index);
-        mkdirSync(dirname(reportPath), { recursive: true });
-        rmSync(reportPath, { force: true });
-        const args = ['exec', 'playwright', 'test', ...planned.files];
-        args.push('--output', outputDir);
-        args.push('--reporter=json');
-        if (planned.grep) args.push('--grep', planned.grep);
-        if (planned.grepInvert) args.push('--grep-invert', planned.grepInvert);
-        if (planned.projects) args.push(...planned.projects.map(project => `--project=${project}`));
-        if (planned.project) args.push(`--project=${planned.project}`);
-        await run('pnpm', args, { ...browserEnv, ...planned.env, PLAYWRIGHT_JSON_OUTPUT_FILE: reportPath });
-      },
-      readReport: (planned, index) => readAndValidatePlaywrightReport(reportPathFor(index), planned.files, repoRoot, planned.projects ?? [planned.project]),
-      onSummary: (planned, summary) => {
-        console.log(`Playwright report ${planned.kind}${planned.project ? `/${planned.project}` : ''}: ${summary.passed} passed, ${summary.skipped} skipped, ${summary.flaky} flaky, ${summary.failed} failed across ${summary.files} selected files.`);
-      },
+    if (assignment.runs.length === 0) { ok = true; return; }
+    const baseUrl = 'http://127.0.0.1:3117';
+    const env = liveBrowserEnv();
+    const nextCli = resolve(repoRoot, 'node_modules/next/dist/bin/next');
+    if (!existsSync(nextCli)) throw new Error('Next CLI is missing; the gated build/install did not complete.');
+    const server = spawn(process.execPath, [nextCli, 'start', '--hostname', '127.0.0.1', '--port', '3117'], {
+      cwd: repoRoot, env, shell: false, stdio: 'inherit',
     });
+    try {
+      await waitForServer(server, `${baseUrl}/workspace`);
+      const browserEnv = { ...env, PLAYWRIGHT_EXTERNAL_SERVER: '1', PLAYWRIGHT_BASE_URL: baseUrl };
+      const reportPathFor = position => resolve(repoRoot, 'node_modules/.cache/repair-scope-reports', assignment.runs[position].report);
+      await runBrowserGroups(assignment.runs.map(run => run.planned), {
+        runGroup: async (planned, position) => {
+          const reportPath = reportPathFor(position);
+          const outputDir = browserRunOutputDir(repoRoot, assignment.runs[position].index);
+          mkdirSync(dirname(reportPath), { recursive: true });
+          rmSync(reportPath, { force: true });
+          const args = ['exec', 'playwright', 'test', ...planned.files];
+          args.push('--output', outputDir);
+          args.push('--reporter=json');
+          if (planned.grep) args.push('--grep', planned.grep);
+          if (planned.grepInvert) args.push('--grep-invert', planned.grepInvert);
+          if (planned.projects) args.push(...planned.projects.map(project => `--project=${project}`));
+          if (planned.project) args.push(`--project=${planned.project}`);
+          await run('pnpm', args, { ...browserEnv, ...planned.env, PLAYWRIGHT_JSON_OUTPUT_FILE: reportPath });
+        },
+        readReport: (planned, position) => readAndValidatePlaywrightReport(reportPathFor(position), planned.files, repoRoot, planned.projects ?? [planned.project]),
+        onSummary: (planned, summary) => {
+          summaries.push(summary);
+          console.log(`Playwright report ${planned.kind}${planned.project ? `/${planned.project}` : ''}: ${summary.passed} passed, ${summary.skipped} skipped, ${summary.flaky} flaky, ${summary.failed} failed across ${summary.files} selected files.`);
+        },
+      });
+      ok = true;
+    } finally {
+      if (server.exitCode === null) server.kill('SIGTERM');
+    }
   } finally {
-    if (server.exitCode === null) server.kill('SIGTERM');
+    if (shardArg) writeBrowserShardManifest(plan, shardArg.shard, assignment, summaries, ok);
   }
+}
+
+// `shard-plan`: whether this shard has anything to run, so an empty shard skips Chromium and the build. Needs dependencies only for held-pair plans.
+function printShardPlan(shardArg) {
+  if (!shardArg) throw new Error('shard-plan requires --shard <i>/<n>.');
+  const plan = readPlan();
+  const active = isShardablePlan(plan) || shardArg.shard === 1 ? browserRunsFor(plan, shardArg).runs.length > 0 : false;
+  console.log(`Browser shard ${shardArg.shard}/${shardArg.count} active: ${active}`);
+  if (process.env.GITHUB_OUTPUT) writeFileSync(process.env.GITHUB_OUTPUT, `active=${active}\n`, { flag: 'a' });
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
   const mode = process.argv[2];
   if (mode === 'unit') await runUnit();
-  else if (mode === 'browser') await runBrowser();
+  else if (mode === 'browser') await runBrowser(parseShardArgument(process.argv));
+  else if (mode === 'shard-plan') printShardPlan(parseShardArgument(process.argv));
   else if (mode === 'intake-captures') console.log(`Collected ${collectWorkspaceIntakeCaptures().length} exact synthetic mounted intake files.`);
   else if (mode === 'public-product-captures') console.log(`Collected ${collectPublicProductCaptures().length} exact public product PNGs.`);
   else if(mode==='solutions-captures'){const files=collectSolutionsWorkflowCaptures(repoRoot,readPlan(),true);console.log(`Collected ${files.length} exact named Solutions PNGs.`);}
   else if (mode === 'home-pricing-captures') console.log(`Collected ${collectHomePricingCaptures().length} exact public Home/Pricing PNGs.`);
-  else throw new Error('Usage: node scripts/run-repair-check.mjs <unit|browser>');
+  else throw new Error('Usage: node scripts/run-repair-check.mjs <unit|browser|shard-plan>');
 }

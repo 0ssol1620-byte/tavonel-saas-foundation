@@ -1673,3 +1673,20 @@ test('final plan size ceiling is the pinned derivation of its measurement and ca
     }
   }
 });
+
+// The Repair workflow's plan job exposes `shardable` so only an ordinary browser plan fans out to four shards.
+test('plan outputs: shardable is true only for a browser plan without a special presentation or capture requirement', () => {
+  const plan = { groups: ['unit-regression'], unitFiles: [], browserFiles: ['e2e/site-nav.spec.ts'], runDetailIntegrity: false, runFullHermeticVitest: false, runCdrWorkerChecks: false,
+    requirePublicUiScreenshots: false, requireWorkspaceIntakeCapture: false, runWorkflowStaticGate: false, headSha: head };
+  const out = overrides => world.planOutputValues({ ...plan, ...overrides });
+  assert.equal(out({}).shardable, true);
+  assert.equal(out({}).browser, true);
+  assert.equal(out({ browserFiles: [], runDetailIntegrity: true }).shardable, true);
+  assert.deepEqual([out({ browserFiles: [] }).browser, out({ browserFiles: [] }).shardable], [false, false], 'no browser job, nothing to shard');
+  for (const [flag, value] of [['publicPagesPresentation', {}], ['solutionsPagesPresentation', {}], ['exploreRepairPresentation', {}], ['intakePresentation', {}], ['knownRegressionRepair', {}],
+    ['nativeWorldRacePresentation', {}], ['collectorOnly', {}], ['requireWorkspaceIntakeCapture', true], ['requirePublicUiScreenshots', true], ['requireHomePricingCaptures', true],
+    ['requirePublicProductCaptures', true], ['requireSolutionsCaptures', true]]) assert.equal(out({ [flag]: value }).shardable, false, flag);
+  // An affected plan is an ordinary browser plan; it keeps the shard fan-out.
+  assert.equal(out({ affectedIntegration: { nativeEvidence: {} } }).shardable, true);
+  assert.equal(out({ affectedIntegration: { nativeEvidence: {} } }).affected, true);
+});

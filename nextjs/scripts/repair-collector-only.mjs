@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as repair from './repair-known-regression.mjs';
-import { EXPLORE_REPAIR_BROWSER_FILES, verifyExploreSpecSource } from './run-repair-check.mjs';
+import { EXPLORE_REPAIR_BROWSER_FILES, verifyExploreSpecSource, isShardablePlan } from './run-repair-check.mjs';
 import { AFFECTED_BASELINE, AFFECTED_HISTORICAL_EVIDENCE, AFFECTED_PROFILE, NATIVE_FRESH_RUN_REQUIRED, collectAffectedChanges } from './repair-scope.mjs';
 export { AFFECTED_BASELINE, AFFECTED_PROFILE } from './repair-scope.mjs';
 
@@ -1731,9 +1731,14 @@ function runExploreSuccessorMode(mode,headSha,intent){
  const r=spawnSync(process.execPath,['scripts/repair-scope.mjs'],{env:{...process.env,GITHUB_OUTPUT:''},encoding:'utf8'});if(r.status!==0){process.stderr.write(r.stderr??'Normal selector failed.');process.exit(r.status??1);}emit(exploreSuccessorPlan(JSON.parse(readFileSync('repair-plan.json','utf8')),proof));console.log('Affected-only successor of failed454: the unchanged424 selection (34 units; Solutions six cases and104 captures as report1, then the separate Explore19-case report2, each once in1440); actual623 unit SQL reused, failed424 browser and failed454 static history retained; full qualification pending.');
 }
 
+// The step outputs the Repair workflow's plan job exposes to every other job.
+export function planOutputValues(plan) {
+  return { public_pages: Boolean(plan.publicPagesPresentation), public_product_capture: Boolean(plan.requirePublicProductCaptures), native_database: Boolean(plan.nativeDbRehearsal), broader: plan.runFullHermeticVitest, unit: plan.unitFiles.length > 0, cdr_worker: plan.runCdrWorkerChecks, browser: plan.runDetailIntegrity || plan.browserFiles.length > 0, public_ui_capture: plan.requirePublicUiScreenshots, home_pricing_capture: Boolean(plan.requireHomePricingCaptures), workspace_intake_capture: plan.requireWorkspaceIntakeCapture, workflow_static: plan.runWorkflowStaticGate, selector_tests: plan.groups.includes('selector-config'), collector_only: Boolean(plan.collectorOnly), intake_presentation: Boolean(plan.intakePresentation), known_regression_repair: Boolean(plan.knownRegressionRepair), solutions_pages:Boolean(plan.solutionsPagesPresentation||plan.exploreRepairPresentation),explore_repair:Boolean(plan.exploreRepairPresentation),solutions_capture:Boolean(plan.requireSolutionsCaptures),native_race:Boolean(plan.nativeWorldRacePresentation),affected:Boolean(plan.affectedIntegration), shardable: isShardablePlan(plan), head: plan.headSha, groups: plan.groups.join(', ') };
+}
+
 function emit(plan) {
   writeFileSync('repair-plan.json', JSON.stringify(plan, null, 2) + '\n');
-  const values = { public_pages: Boolean(plan.publicPagesPresentation), public_product_capture: Boolean(plan.requirePublicProductCaptures), native_database: Boolean(plan.nativeDbRehearsal), broader: plan.runFullHermeticVitest, unit: plan.unitFiles.length > 0, cdr_worker: plan.runCdrWorkerChecks, browser: plan.runDetailIntegrity || plan.browserFiles.length > 0, public_ui_capture: plan.requirePublicUiScreenshots, home_pricing_capture: Boolean(plan.requireHomePricingCaptures), workspace_intake_capture: plan.requireWorkspaceIntakeCapture, workflow_static: plan.runWorkflowStaticGate, selector_tests: plan.groups.includes('selector-config'), collector_only: Boolean(plan.collectorOnly), intake_presentation: Boolean(plan.intakePresentation), known_regression_repair: Boolean(plan.knownRegressionRepair), solutions_pages:Boolean(plan.solutionsPagesPresentation||plan.exploreRepairPresentation),explore_repair:Boolean(plan.exploreRepairPresentation),solutions_capture:Boolean(plan.requireSolutionsCaptures),native_race:Boolean(plan.nativeWorldRacePresentation),affected:Boolean(plan.affectedIntegration), head: plan.headSha, groups: plan.groups.join(', ') };
+  const values = planOutputValues(plan);
   if (process.env.GITHUB_OUTPUT) for (const [key, value] of Object.entries(values)) writeFileSync(process.env.GITHUB_OUTPUT, `${key}=${value}\n`, { flag: 'a' });
 }
 
