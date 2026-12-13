@@ -45,6 +45,9 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: true,
   retries: 1,
+  // Repair-scope CI sets PLAYWRIGHT_WORKERS=4: ubuntu-latest has 4 vCPU but Playwright's CI default is 2 workers,
+  // and the browser step is the long pole of that job. Unset elsewhere, so local runs keep the default.
+  workers: process.env.PLAYWRIGHT_WORKERS ? Number(process.env.PLAYWRIGHT_WORKERS) : undefined,
   reporter: [["list"], ["html", { open: "never" }]],
   use: {
     browserName: "chromium",
