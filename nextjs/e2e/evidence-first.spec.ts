@@ -41,7 +41,9 @@ test("the landing makes no proof-shaped claim of its own", async ({ page }) => {
   await expect(page.locator("[data-source-sheet]")).toHaveCount(0);
   // The evidence the page does offer is labelled for what it is.
   await expect(page.locator("#walkthrough")).toContainText("Public reference corpus");
-  await expect(page.locator("[data-world-instrument]")).toHaveAttribute("aria-label", "Public reference corpus");
+  // Dark-theme stage 1: the hero's art is the product film; the World canvas lives on /world.
+  await expect(page.locator("[data-world-instrument]")).toHaveCount(0);
+  await expect(page.locator(`[aria-labelledby="v34-title"] [data-film-state]`)).toHaveCount(1);
   const claims = await page.locator("main").evaluate(main => {
     const copy = main.cloneNode(true) as HTMLElement;
     // The figures the corpus computes are the one place a number may be printed.

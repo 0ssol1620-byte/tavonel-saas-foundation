@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { Route } from "next";
 import V34Page from "@/components/v34/shell/v34-page";
 import { Bridge } from "@/components/v34/ui/bridge";
 import { ButtonLink } from "@/components/v34/ui/button-link";
@@ -10,7 +11,9 @@ import { Section } from "@/components/v34/ui/section";
 import { surfaceClass } from "@/components/v34/ui/surface";
 import { Tag } from "@/components/v34/ui/tag";
 import { Walkthrough } from "@/components/v34/walkthrough/walkthrough";
-import { WorldInstrument } from "@/components/v34/world/world-instrument";
+import {
+  FILM_COPY, QUIET_PROOF, quietProofDuration, quietProofFile, quietProofHas, quietProofState,
+} from "@/lib/v34/film-quiet-proof";
 import { PIPELINE_CTA, PIPELINE_SECTION, PIPELINE_STEPS } from "@/lib/v34/pipeline";
 import { PUBLIC_CORPUS_STATS, readPublicCorpus } from "@/lib/v34/public-corpus";
 import { WALKTHROUGH_QUOTE, WALKTHROUGH_STEPS } from "@/lib/v34/walkthrough";
@@ -26,12 +29,27 @@ import s from "./home.module.css";
 /** "01", "02", ... counted from the list position. */
 const ordinal = (index: number) => String(index + 1).padStart(2, "0");
 
-/** The World instrument (it carries its own layer legend with a count per kind) and the way into the full page. */
+/**
+ * The film (dark-theme stage 1: the hero's main picture is the product film, not a second World
+ * canvas; the World is one link away) and the two ways on: the guide and the World itself. The film's
+ * files are checked at render time, and the home page is dynamic, so the film is picked up as soon as
+ * it is deployed.
+ */
 function HeroArt() {
+  const film = quietProofState() === "player";
+  const optional = (name: string) => (film && quietProofHas(name) ? quietProofFile(name) : undefined);
   return (
-    <div className={s.worldStack}>
-      <WorldInstrument variant="hero" />
-      <Link className={s.worldLink} href={HERO.worldLink.href} prefetch={false}>{HERO.worldLink.label}</Link>
+    <div className={s.artStack}>
+      <FilmSlot
+        src={film ? quietProofFile(QUIET_PROOF.mp4) : undefined}
+        poster={optional(QUIET_PROOF.poster)}
+        captions={optional(QUIET_PROOF.captions)}
+        durationLabel={quietProofDuration()}
+      />
+      <p className={s.artLinks}>
+        <Link className={s.worldLink} href={FILM_COPY.guide.href as Route} prefetch={false}>{FILM_COPY.guide.label}</Link>
+        <Link className={s.worldLink} href={HERO.worldLink.href} prefetch={false}>{HERO.worldLink.label}</Link>
+      </p>
     </div>
   );
 }
@@ -48,7 +66,7 @@ const WINDOW_ANSWER = recordOf("Use with AI");
  * 2026-12-12 §6.1): the Paper↔Instrument edge is not drawn as a rule — the product window crosses it.
  *
  * The section starts where the hero ends and carries the site's own green surface, so it and the
- * film band under it are one light side; the window is pulled up by clamp(48px, 6vw, 96px) (32px on
+ * walkthrough under it are one light side; the window is pulled up by clamp(48px, 6vw, 96px) (32px on
  * a phone), and the hero gives that much of its bottom padding away (ui/hero.module.css:
  * .hasBridge), so the window never lands on the layer index.
  *
@@ -137,8 +155,6 @@ export function HomeBody() {
       />
 
       <EvidenceBridge layers={stats.layers} records={stats.records} relations={stats.relations} />
-
-      <FilmSlot />
 
       <Section id={WALKTHROUGH_ANCHOR} surface="paper" eyebrow={WALKTHROUGH.eyebrow} title={WALKTHROUGH.title} lead={WALKTHROUGH.lead}>
         <Walkthrough />
@@ -251,7 +267,7 @@ export function HomeBody() {
 
 export default function Home() {
   return (
-    <V34Page route="home" surface="paper">
+    <V34Page route="home" surface="paper" deepChrome>
       <HomeBody />
     </V34Page>
   );

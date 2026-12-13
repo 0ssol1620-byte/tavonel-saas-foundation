@@ -45,8 +45,8 @@ const stripped = (list: typeof sources) => list.map((f) => ({ file: f.file, text
 const counts = (n: number) => [String(n), n.toLocaleString("en-US")];
 
 describe("home route files", () => {
-  it("has the component, its content, its analytics, its sheet and the two bands under the hero", () => {
-    // film-slot, its film-player and pipeline are the film band and the four-step band; their words live in lib/v34 (film-quiet-proof, pipeline)
+  it("has the component, its content, its analytics, its sheet, the hero's film and the four-step band", () => {
+    // film-slot and its film-player are the hero's film; pipeline is the four-step band; their words live in lib/v34 (film-quiet-proof, pipeline)
     // and lib/v34/home-bands.test.ts guards them.
     expect(sources.map((f) => f.file.split("/").pop()).sort()).toEqual([
       "film-player.tsx", "film-slot.module.css", "film-slot.tsx", "home-analytics.tsx", "home-content.ts", "home-drop-guard.tsx",
@@ -204,25 +204,27 @@ describe("links and the primary action", () => {
     expect(createWorldAction()).toEqual({ href: primaryCallToAction().href, label: "Create your World" });
   });
 
-  it("puts the primary action before the World in the document", () => {
+  it("puts the primary action before the film in the document", () => {
     const html = renderToStaticMarkup(createElement(HomeBody));
     const primary = html.indexOf('data-analytics="hero-primary"');
     expect(primary).toBeGreaterThan(-1);
-    expect(primary).toBeLessThan(html.indexOf("data-world-instrument"));
+    expect(primary).toBeLessThan(html.indexOf("data-film-state"));
     expect(html).toContain(createWorldAction().label);
   });
 
   /*
-    WO-CI-16c: the hero World image is the page's LCP element. `priority` alone preloads it at Low
-    (Lighthouse lcp-discovery-insight: "fetchpriority=high should be applied"); it is the one image
-    on the page fetched at high priority, so no other image competes with it.
+    WO-CI-16c, restated for dark-theme stage 1: the hero's picture is the film's poster, drawn by the
+    <video> element, so there is no <img> to give fetchpriority to. The poster is preloaded at high
+    priority instead, and it is the one resource on the page that is, so nothing competes with it.
+    (The hero World canvas, whose image was the LCP element before, is no longer on this page.)
   */
-  it("fetches the hero World image, and only it, at high priority", () => {
+  it("preloads the film poster, and only it, at high priority, and puts no image on the hero at high priority", () => {
     const html = renderToStaticMarkup(createElement(HomeBody));
-    const imgs = html.match(/<img\b[^>]*>/g) ?? [];
-    const high = imgs.filter((tag) => /\sfetchpriority="high"/i.test(tag));
-    expect(high).toHaveLength(1);
-    expect(high[0]).toContain('src="/v34/world-layers.svg"');
+    const preloads = (html.match(/<link\b[^>]*>/g) ?? []).filter((tag) => /rel="preload"/.test(tag) && /fetchPriority="high"/i.test(tag));
+    expect(preloads).toHaveLength(1);
+    expect(preloads[0]).toContain('as="image"');
+    expect(preloads[0]).toContain('href="/media/quiet-proof-16x9-poster.jpg"');
+    expect((html.match(/<img\b[^>]*>/g) ?? []).filter((tag) => /\sfetchpriority="high"/i.test(tag))).toEqual([]);
   });
 
   it("scrolls the secondary action to a section that exists", () => {
