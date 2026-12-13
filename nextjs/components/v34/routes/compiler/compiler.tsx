@@ -27,20 +27,20 @@ export function CompilerBody() {
     <>
       <Hero
         variant="split"
-        surface="green"
+        surface="deep"
         eyebrow={HERO.eyebrow}
         title={HERO.title}
         lead={HERO.lead}
         actions={
           <>
-            <ButtonLink href={action.href} tone="primary">{action.label}</ButtonLink>
+            <ButtonLink href={action.href} tone="onDark">{action.label}</ButtonLink>
             <ButtonLink href={HERO.secondary.href} tone="secondary">{HERO.secondary.label}</ButtonLink>
           </>
         }
         art={<CompileBand />}
       />
 
-      <Section surface="light" eyebrow={FORMATS.eyebrow} title={FORMATS.title} lead={FORMATS.lead}>
+      <Section surface="deep" eyebrow={FORMATS.eyebrow} title={FORMATS.title} lead={FORMATS.lead}>
         <div className={s.stats}>
           <CorpusStats stats={FORMATS.stats} />
         </div>
@@ -50,7 +50,7 @@ export function CompilerBody() {
         </p>
       </Section>
 
-      <Section surface="green" eyebrow={STAGES.eyebrow} title={STAGES.title} lead={STAGES.lead}>
+      <Section surface="deep" eyebrow={STAGES.eyebrow} title={STAGES.title} lead={STAGES.lead}>
         <ol className={s.stages}>
           {STAGES.items.map((item, index) => (
             <li key={item.title} className={s.stage}>
@@ -64,7 +64,7 @@ export function CompilerBody() {
       </Section>
 
       <Section
-        surface="dark"
+        surface="deep"
         title={REGION.title}
         lead={REGION.lead}
         aside={
@@ -83,7 +83,7 @@ export function CompilerBody() {
         <Link className={s.textLink} href={REGION.link.href} prefetch={false}>{REGION.link.label}</Link>
       </Section>
 
-      <Section surface="paper" eyebrow={SOURCES.eyebrow} title={SOURCES.title} lead={SOURCES.lead}>
+      <Section surface="deep" eyebrow={SOURCES.eyebrow} title={SOURCES.title} lead={SOURCES.lead}>
         <div className={s.tag}>
           <Tag kind="Public reference corpus" />
         </div>
@@ -111,7 +111,7 @@ export function CompilerBody() {
 
       <Bridge title={BRIDGE.title} text={BRIDGE.text} href={BRIDGE.href} label={BRIDGE.label} />
 
-      <FinalCta title={FINAL.title} cta={FINAL.cta} />
+      <FinalCta title={FINAL.title} cta={FINAL.cta} tone="deep" />
     </>
   );
 }

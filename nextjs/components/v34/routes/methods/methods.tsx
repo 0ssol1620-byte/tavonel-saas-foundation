@@ -20,19 +20,20 @@ export function MethodsBody() {
     <>
       <Hero
         variant="split"
+        surface="deep"
         eyebrow={HERO.eyebrow}
         title={HERO.title}
         lead={HERO.lead}
         actions={
           <>
-            <ButtonLink href={action.href} tone="primary">{action.label}</ButtonLink>
+            <ButtonLink href={action.href} tone="onDark">{action.label}</ButtonLink>
             <ButtonLink href={HERO.secondary.href} tone="secondary">{HERO.secondary.label}</ButtonLink>
           </>
         }
         art={<CompileBand />}
       />
 
-      <Section surface="paper" eyebrow={STAGES.eyebrow} title={STAGES.title} lead={STAGES.lead}>
+      <Section surface="deep" eyebrow={STAGES.eyebrow} title={STAGES.title} lead={STAGES.lead}>
         <ol className={s.stages}>
           {STAGES.items.map((item, index) => (
             <li key={item.title} className={s.stage}>
@@ -51,7 +52,7 @@ export function MethodsBody() {
         </ol>
       </Section>
 
-      <Section surface="dark" title={SURFACE.title} lead={SURFACE.lead}>
+      <Section surface="deep" title={SURFACE.title} lead={SURFACE.lead}>
         <ol className={s.phases} aria-label="Kinds of work">
           {SURFACE.phases.map((phase) => (
             <li key={phase.name} className={s.phase}>
@@ -73,7 +74,7 @@ export function MethodsBody() {
         </div>
       </Section>
 
-      <Section surface="light" eyebrow={OUTCOMES.eyebrow} title={OUTCOMES.title} lead={OUTCOMES.lead}>
+      <Section surface="deep" eyebrow={OUTCOMES.eyebrow} title={OUTCOMES.title} lead={OUTCOMES.lead}>
         <ul className={s.outcomes}>
           {OUTCOMES.items.map((item) => (
             <li key={item.kicker} className={s.outcome}>
@@ -86,7 +87,7 @@ export function MethodsBody() {
         </ul>
       </Section>
 
-      <FinalCta title={FINAL.title} secondary={FINAL.secondary} />
+      <FinalCta title={FINAL.title} secondary={FINAL.secondary} tone="deep" />
     </>
   );
 }

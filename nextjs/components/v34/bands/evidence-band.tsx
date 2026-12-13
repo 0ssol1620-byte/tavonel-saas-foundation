@@ -2,6 +2,7 @@ import RegionHighlight from "@/components/evidence/region-highlight";
 import { ProofSurface } from "@/components/v34/ui/proof-surface";
 import { sampleEvidencePage } from "@/lib/evidence-regions";
 import { Section } from "@/components/v34/ui/section";
+import { surfaceClass, type V34Surface } from "@/components/v34/ui/surface";
 import { exploreSampleWorld } from "@/lib/explore-sample";
 import { isSourceRegionBox } from "@/lib/source-region-box";
 import { personaSampleForRoute, type PersonaId, type PersonaSample } from "@/lib/v34/persona-samples";
@@ -135,64 +136,72 @@ export function personaBandView(sample: PersonaSample, licences: readonly Source
   };
 }
 
-/** The band of the route at `route` (its registry path); a route without a sample throws. */
-export function PersonaEvidenceBand({ route }: { route: string }) {
+/**
+ * The band of the route at `route` (its registry path); a route without a sample throws.
+ * `surface` is the section ground the route stands on: light today, deep once the route flips.
+ * On deep the heading and lead take the deep ink and the frame sits in a nestedLight inset,
+ * because the crops and the quoted words are the raw-evidence surface; the frame itself
+ * inherits the deep panel through --v34-band-* like every other band.
+ */
+export function PersonaEvidenceBand({ route, surface = "light" }: { route: string; surface?: V34Surface }) {
   const sample = personaSampleForRoute(route);
   if (!sample) throw new Error(`persona_band_route_has_no_sample: ${route}`);
   const view = personaBandView(sample);
   const copy = PERSONA_COPY[view.persona];
   return (
     <Section
-      surface="light"
+      surface={surface}
       eyebrow="Sample document"
       title={copy.title}
       lead={`Each question is paired with the passage that answers it, quoted from the ${copy.kind} as written, beside the crop of the page region it was read from.`}
     >
       <div className={s.persona} data-persona-band={view.persona}>
-        <ProofSurface
-          assetClass="synthetic-sample"
-          source={{ world: view.documentId, digest: view.digest, origin: "public-source" }}
-          caption={`Sample document: ${view.title}. Invented for this demo.`}
-        >
-          <div className={s.personaStage}>
-            <p className={s.docTitle}>{view.title}</p>
-            <p className={s.labels}>
-              <span className={s.label}>Sample document</span>
-              <span className={s.label}>Invented for this demo</span>
-            </p>
-            <ol className={s.entries}>
-              {view.entries.map((entry) => (
-                <li key={entry.key} className={s.entry} data-persona-entry={entry.key}>
-                  <h3 className={s.question}>{entry.question}</h3>
-                  {/* eslint-disable-next-line @next/next/no-img-element -- a committed, hashed WebP crop with its own width and height; the loader would re-encode it. */}
-                  <img
-                    className={s.crop}
-                    src={entry.crop.file}
-                    width={entry.crop.width}
-                    height={entry.crop.height}
-                    alt={`Crop of page ${entry.page} of the sample document, showing the passage quoted beside it.`}
-                    loading="lazy"
-                    decoding="async"
-                  />
-                  <blockquote className={s.words} data-derived="1">{entry.excerpt}</blockquote>
-                  <p className={s.locator} data-derived="1">
-                    page {entry.page} · region {entry.bbox1000.join(", ")} · per mille of the page
-                  </p>
-                  <a className={s.open} href={entry.crop.file} target="_blank" rel="noopener noreferrer">
-                    Open this crop at full size<span className={s.visuallyHidden}> (opens in a new tab)</span>
+        <div className={surface === "deep" ? `${surfaceClass("nestedLight")} ${s.inset}` : undefined}>
+          <ProofSurface
+            assetClass="synthetic-sample"
+            source={{ world: view.documentId, digest: view.digest, origin: "public-source" }}
+            caption={`Sample document: ${view.title}. Invented for this demo.`}
+          >
+            <div className={s.personaStage}>
+              <p className={s.docTitle}>{view.title}</p>
+              <p className={s.labels}>
+                <span className={s.label}>Sample document</span>
+                <span className={s.label}>Invented for this demo</span>
+              </p>
+              <ol className={s.entries}>
+                {view.entries.map((entry) => (
+                  <li key={entry.key} className={s.entry} data-persona-entry={entry.key}>
+                    <h3 className={s.question}>{entry.question}</h3>
+                    {/* eslint-disable-next-line @next/next/no-img-element -- a committed, hashed WebP crop with its own width and height; the loader would re-encode it. */}
+                    <img
+                      className={s.crop}
+                      src={entry.crop.file}
+                      width={entry.crop.width}
+                      height={entry.crop.height}
+                      alt={`Crop of page ${entry.page} of the sample document, showing the passage quoted beside it.`}
+                      loading="lazy"
+                      decoding="async"
+                    />
+                    <blockquote className={s.words} data-derived="1">{entry.excerpt}</blockquote>
+                    <p className={s.locator} data-derived="1">
+                      page {entry.page} · region {entry.bbox1000.join(", ")} · per mille of the page
+                    </p>
+                    <a className={s.open} href={entry.crop.file} target="_blank" rel="noopener noreferrer">
+                      Open this crop at full size<span className={s.visuallyHidden}> (opens in a new tab)</span>
+                    </a>
+                  </li>
+                ))}
+              </ol>
+              <p className={s.pages}>
+                {view.pages.map((page) => (
+                  <a key={page.page} className={s.open} href={page.file} target="_blank" rel="noopener noreferrer">
+                    Read page {page.page} of the sample document<span className={s.visuallyHidden}> (opens in a new tab)</span>
                   </a>
-                </li>
-              ))}
-            </ol>
-            <p className={s.pages}>
-              {view.pages.map((page) => (
-                <a key={page.page} className={s.open} href={page.file} target="_blank" rel="noopener noreferrer">
-                  Read page {page.page} of the sample document<span className={s.visuallyHidden}> (opens in a new tab)</span>
-                </a>
-              ))}
-            </p>
-          </div>
-        </ProofSurface>
+                ))}
+              </p>
+            </div>
+          </ProofSurface>
+        </div>
       </div>
     </Section>
   );

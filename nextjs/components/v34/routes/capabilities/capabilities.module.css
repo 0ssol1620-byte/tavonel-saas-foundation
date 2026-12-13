@@ -14,12 +14,12 @@
 
 .orbit {
   fill: none;
-  stroke: var(--v34-on-dark-muted);
+  stroke: var(--v34-d-ink-3);
   stroke-width: 1;
 }
 
 .spoke {
-  stroke: var(--v34-on-dark-muted);
+  stroke: var(--v34-d-ink-3);
   stroke-width: 1;
 }
 
@@ -35,7 +35,7 @@
 
 .pointOutline {
   fill: none;
-  stroke: var(--v34-on-dark);
+  stroke: var(--v34-d-ink);
   stroke-width: 2;
 }
 
@@ -185,7 +185,7 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  color: var(--v34-fg-muted);
+  color: var(--v34-d-ink-2);
   line-height: 1.5;
 }
 
@@ -245,7 +245,7 @@
 }
 
 .exploreText {
-  color: var(--v34-fg-muted);
+  color: var(--v34-d-ink-2);
   line-height: 1.5;
 }
 

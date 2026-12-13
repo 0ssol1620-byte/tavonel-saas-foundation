@@ -46,7 +46,7 @@
 
 .stepText {
   margin: 0;
-  color: var(--v34-fg-muted);
+  color: var(--v34-d-ink-2);
   line-height: 1.55;
 }
 
@@ -88,7 +88,7 @@
 
 .factText {
   margin: 0;
-  color: var(--v34-fg-muted);
+  color: var(--v34-d-ink-2);
   line-height: 1.55;
 }
 
@@ -121,7 +121,7 @@
 .pairText {
   max-width: 52ch;
   margin: 0;
-  color: var(--v34-fg-muted);
+  color: var(--v34-d-ink-2);
   line-height: 1.6;
 }
 
