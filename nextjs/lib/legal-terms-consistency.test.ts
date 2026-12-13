@@ -245,7 +245,7 @@ const ORIGIN_OWNERS: ReadonlyArray<readonly [suffix: string, owner: string]> = [
   ...["cursor.com", "claude.com", "claude.ai", "help.openai.com", "learn.chatgpt.com"].map((host) => [host, NOT_A_PROCESSOR] as const),
   ...["tavonel.com", "schema.org", "w3.org", "rfc-editor.org", "csrc.nist.gov", "arxiv.org", "doi.org", "github.com",
     "huggingface.co", "modelcontextprotocol.io", "developers.openai.com", "gutenberg.org", "sec.gov", "census.gov",
-    "eia.gov", "fhfa.gov"].map((suffix) => [suffix, NOT_A_PROCESSOR] as const),
+    "eia.gov", "fhfa.gov", "nasa.gov"].map((suffix) => [suffix, NOT_A_PROCESSOR] as const),
 ];
 // Providers whose host is configured by environment variable and never typed in the code, so the scan below cannot see them.
 const ENV_ONLY_OWNERS: ReadonlySet<string> = new Set(["Sentry"]);
