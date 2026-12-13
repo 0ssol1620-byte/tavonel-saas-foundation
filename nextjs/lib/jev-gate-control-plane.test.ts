@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   completeGateDispatch, dailyWindowUtc, estimateJevDocumentReserveMicro,
-  estimateJevReserveMicro, evaluateAdmission, JEV_GATE_OFF, parseGateReceipts,
-  prepareGateDispatch, settleAmountFromUsage, signGateContext,
-  verifyGateContext, type GateReceiptRow, type JevGateConfig,
-  type JevGateStore,
+  estimateJevReserveMicro, evaluateAdmission, GATE_CONTEXT_HEADER,
+  GATE_SIGNATURE_HEADER, gateReceiptRows, JEV_GATE_OFF, parseGateReceipts,
+  prepareGateDispatch, settleAmountFromReceipts, settleAmountFromUsage,
+  signGateContext, verifyGateContext, WORKER_RECEIPT_KEYS,
+  type JevGateConfig, type JevGateStore, type WorkerGateReceipt,
 } from "./jev-gate-control-plane";
 
 const WS = "pilot-jevtest1";
@@ -95,80 +96,219 @@ describe("reserve estimate and settle", () => {
   });
 });
 
-describe("gate context signing", () => {
+describe("gate context signing (worker contract)", () => {
   const context = {
-    v: 1 as const, mode: "shadow" as const, workspaceKey: WS,
-    operationKey: "doc-1-attempt-1", reservationId: "res-1", maxPages: 200,
-    expiresAt: "2026-12-13T14:15:00.000Z",
+    mode: "shadow" as const, profile: "CORE-8" as const, maxPages: 10,
+    capReservationId: "res-1",
+    expiresAt: Math.floor(NOW.getTime() / 1000) + 900,
   };
 
-  it("round-trips and binds timestamp, request id, and input digest", () => {
-    const header = signGateContext(SECRET, BINDING, context);
-    expect(verifyGateContext(SECRET, BINDING, header, NOW)).toEqual(context);
-    expect(verifyGateContext(SECRET, { ...BINDING, requestId: "req-other" }, header, NOW)).toBeNull();
-    expect(verifyGateContext("x".repeat(40), BINDING, header, NOW)).toBeNull();
+  it("emits the two worker headers and round-trips, binding the request", () => {
+    const headers = signGateContext(SECRET, BINDING, context);
+    expect(Object.keys(headers).sort()).toEqual(
+      [GATE_CONTEXT_HEADER, GATE_SIGNATURE_HEADER].sort());
+    const decoded = JSON.parse(
+      Buffer.from(headers[GATE_CONTEXT_HEADER], "base64url").toString("utf8"));
+    expect(decoded).toEqual(context);
+    expect(Object.keys(decoded)).toEqual(
+      ["mode", "profile", "maxPages", "capReservationId", "expiresAt"]);
+    expect(verifyGateContext(SECRET, BINDING, headers, NOW)).toEqual(context);
+    expect(verifyGateContext(SECRET, { ...BINDING, requestId: "req-other" }, headers, NOW)).toBeNull();
+    expect(verifyGateContext("x".repeat(40), BINDING, headers, NOW)).toBeNull();
+    // The worker trims TAVONEL_OCR_HMAC; a padded secret signs identically.
+    expect(signGateContext(`  ${SECRET}  `, BINDING, context)).toEqual(headers);
   });
 
-  it("refuses tampered and expired contexts", () => {
-    const header = signGateContext(SECRET, BINDING, context);
-    const [body, signature] = header.split(".");
-    const forged = Buffer.from(JSON.stringify({ ...context, mode: "canary" }), "utf8")
+  it("refuses tampered, expired, over-TTL, and out-of-contract contexts", () => {
+    const headers = signGateContext(SECRET, BINDING, context);
+    const forged = Buffer.from(JSON.stringify({ ...context, maxPages: 200 }), "utf8")
       .toString("base64url");
-    expect(verifyGateContext(SECRET, BINDING, `${forged}.${signature}`, NOW)).toBeNull();
-    expect(verifyGateContext(SECRET, BINDING, `${body}.${signature}`,
-      new Date("2026-12-13T14:15:00.000Z"))).toBeNull();
-    expect(verifyGateContext(SECRET, BINDING, "not-a-header", NOW)).toBeNull();
+    expect(verifyGateContext(SECRET, BINDING,
+      { ...headers, [GATE_CONTEXT_HEADER]: forged }, NOW)).toBeNull();
+    expect(verifyGateContext(SECRET, BINDING, headers,
+      new Date(context.expiresAt * 1000))).toBeNull();
+    const overTtl = signGateContext(SECRET, BINDING,
+      { ...context, expiresAt: Math.floor(NOW.getTime() / 1000) + 3601 });
+    expect(verifyGateContext(SECRET, BINDING, overTtl, NOW)).toBeNull();
+    expect(verifyGateContext(SECRET, BINDING, {}, NOW)).toBeNull();
+    expect(verifyGateContext(SECRET, BINDING,
+      { [GATE_CONTEXT_HEADER]: headers[GATE_CONTEXT_HEADER] }, NOW)).toBeNull();
   });
 
-  it("refuses a short secret", () => {
+  it("refuses to sign anything the worker would refuse", () => {
     expect(() => signGateContext("short", BINDING, context)).toThrow(RangeError);
+    expect(() => signGateContext(SECRET, BINDING,
+      { ...context, capReservationId: "res 1" })).toThrow(RangeError);
+    expect(() => signGateContext(SECRET, BINDING,
+      { ...context, expiresAt: context.expiresAt + 0.5 })).toThrow(RangeError);
   });
 });
 
-const RECEIPT: GateReceiptRow = {
-  workspace_key: WS, document_id: "doc-1", version_key: null,
-  operation_key: "doc-1-attempt-1", page_index0: 0, stage: "ocr_routing",
-  mode: "shadow", verdict: "V_CLEAN", top1_probability: 0.91, margin: 0.4,
-  recommended_action: "native", executed_action: "native", reason_code: null,
-  divergence: false, provider: "jev", model_id: "jev-omni",
-  model_revision: null, model_fingerprint: "fp-1", question_set: "CORE-8",
-  config_hash: "37504d42", input_render_sha256: "b".repeat(64),
-  input_state_sha256: null, render_profile: { dpi: 144 },
-  probabilities: { native_insufficient: 0.03 }, policy_version: "tdil-1",
-  thresholds: { top1: 0.6 }, hard_constraints: { admission: "pass" },
-  input_tokens: 462, spend_micro: 6,
+/*
+  Worker receipt exactly as jev_gate.py _base_receipt + a SCORED update
+  emit it. batchSpendMicroUsd / batchInputTokens repeat on every page
+  of the batch.
+*/
+const RECEIPT: WorkerGateReceipt = {
+  schemaVersion: "tavonel.jev_gate_receipt.v1",
+  pageIndex0: 0, pageNumber1: 1, mode: "shadow", profile: "CORE-8",
+  authority: "R1_SHADOW", calibration: "UNCALIBRATED", state: "SCORED",
+  verdict: "V_CLEAN", marginState: "SURE", top1: 0.91, margin: 0.82,
+  probabilities: { V_CLEAN: 0.91, V_TABLE_DENSE: 0.09 },
+  answers: {
+    native_insufficient: { pYes: 0.03 },
+    visual_category: { choice: "V_CLEAN", probabilities: { V_CLEAN: 0.91 } },
+  },
+  championRoute: "native", recommendedRoute: "native",
+  executedRoute: "native", divergence: false,
+  reasonCodes: ["GATE_SCORED", "GATE_SURE", "W36_NATIVE_TEXT_LAYER", "W36_V_CLEAN"],
+  modelId: "sionic-ai/jev-omni", servedModelId: "sionic-ai/jev-omni",
+  promptSha256: "a".repeat(64), legacyCalibratedPromptSha256: "b".repeat(64),
+  configSha256: "c".repeat(64), renderSpec: "page_png_144dpi_v1",
+  imageSha256: "d".repeat(64), capReservationId: "res-1",
+  batchIndex: 0, batchInputTokens: 462, batchSpendMicroUsd: 6,
+  batchLatencyMs: 120, providerRequestId: "prov-1",
 };
 
-describe("parseGateReceipts", () => {
-  it("accepts a well-formed receipt and fills absent optionals with null", () => {
+function pageReceipt(pageIndex0: number, over: Partial<WorkerGateReceipt> = {}): WorkerGateReceipt {
+  return { ...RECEIPT, pageIndex0, pageNumber1: pageIndex0 + 1, ...over };
+}
+
+describe("parseGateReceipts (worker allowlist)", () => {
+  it("pins the exact 32-key worker receipt keyset", () => {
+    expect(WORKER_RECEIPT_KEYS).toHaveLength(32);
+    expect([...WORKER_RECEIPT_KEYS].sort()).toEqual(Object.keys(RECEIPT).sort());
     expect(parseGateReceipts([RECEIPT])).toEqual([RECEIPT]);
-    const minimal = {
-      workspace_key: WS, document_id: "doc-1", operation_key: "op-1",
-      page_index0: 3, stage: "ocr_routing", mode: "canary", provider: "mistral",
-    };
-    const parsed = parseGateReceipts([minimal]);
-    expect(parsed?.[0]?.verdict).toBeNull();
-    expect(parsed?.[0]?.page_index0).toBe(3);
   });
 
-  it("refuses unknown keys, malformed fields, and non-arrays", () => {
+  it("accepts refusal and skipped receipts with null batch fields", () => {
+    const refused = pageReceipt(0, {
+      state: "HOLD_INADMISSIBLE", verdict: null, marginState: null,
+      top1: null, margin: null, probabilities: null, answers: null,
+      recommendedRoute: "champion", reasonCodes: ["GATE_CONTEXT_EXPIRED"],
+      servedModelId: null, imageSha256: null, capReservationId: null,
+      batchIndex: null, batchInputTokens: null, batchSpendMicroUsd: null,
+      batchLatencyMs: null, providerRequestId: null,
+    });
+    expect(parseGateReceipts([refused])).toEqual([refused]);
+  });
+
+  it("refuses unknown or missing keys, malformed fields, and non-arrays", () => {
     expect(parseGateReceipts([{ ...RECEIPT, page_text: "secret" }])).toBeNull();
-    expect(parseGateReceipts([{ ...RECEIPT, top1_probability: 1.5 }])).toBeNull();
-    expect(parseGateReceipts([{ ...RECEIPT, mode: "off" }])).toBeNull();
-    expect(parseGateReceipts([{ ...RECEIPT, workspace_key: "other" }])).toBeNull();
+    const { batchIndex: _dropped, ...missing } = RECEIPT;
+    expect(parseGateReceipts([missing])).toBeNull();
+    expect(parseGateReceipts([{ ...RECEIPT, top1: 1.5 }])).toBeNull();
+    expect(parseGateReceipts([{ ...RECEIPT, mode: "canary" }])).toBeNull();
+    expect(parseGateReceipts([{ ...RECEIPT, profile: "CORE-9" }])).toBeNull();
+    expect(parseGateReceipts([{ ...RECEIPT, pageNumber1: 7 }])).toBeNull();
+    expect(parseGateReceipts([{ ...RECEIPT, state: "SKIPPED" }])).toBeNull();
     expect(parseGateReceipts("nope")).toBeNull();
     expect(parseGateReceipts(undefined)).toBeNull();
+    expect(parseGateReceipts([])).toBeNull();
+  });
+
+  it("refuses batches that disagree with themselves or break batch shape", () => {
+    // Same batchIndex, different repeated spend: cannot settle.
+    expect(parseGateReceipts([
+      RECEIPT, pageReceipt(1, { batchSpendMicroUsd: 7 }),
+    ])).toBeNull();
+    expect(parseGateReceipts([RECEIPT, pageReceipt(0)])).toBeNull();
+    expect(parseGateReceipts([
+      RECEIPT, pageReceipt(1, { capReservationId: "res-2" }),
+    ])).toBeNull();
+    expect(parseGateReceipts([
+      pageReceipt(0, { batchIndex: 1 }),
+    ])).toBeNull();
+    const nineInBatch = Array.from({ length: 9 }, (_, i) => pageReceipt(i));
+    expect(parseGateReceipts(nineInBatch)).toBeNull();
   });
 });
 
-function fakeStore(config: JevGateConfig, reserveCode = "RESERVED") {
+describe("settleAmountFromReceipts", () => {
+  it("counts batch spend once per batchIndex, not per page", () => {
+    const receipts = [
+      RECEIPT,
+      pageReceipt(1),
+      pageReceipt(2, {
+        batchIndex: 1, batchInputTokens: 800, batchSpendMicroUsd: 10,
+        providerRequestId: "prov-2",
+      }),
+      pageReceipt(3, {
+        batchIndex: 1, batchInputTokens: 800, batchSpendMicroUsd: 10,
+        providerRequestId: "prov-2",
+      }),
+    ];
+    expect(settleAmountFromReceipts(receipts, 425, "res-1")).toEqual({
+      settledMicro: 16, usageMissing: false, reserveUnderrun: false,
+      batchesSettled: 2,
+    });
+    expect(settleAmountFromReceipts(receipts, 10, "res-1").reserveUnderrun).toBe(true);
+  });
+
+  it("settles the full reserve when spend is unknown or foreign", () => {
+    const timedOut = [pageReceipt(0, {
+      state: "OFF_TIMEOUT", verdict: null, marginState: null, top1: null,
+      margin: null, probabilities: null, answers: null,
+      recommendedRoute: "champion", reasonCodes: ["W36_GATE_TIMEOUT"],
+      servedModelId: null, batchInputTokens: null, batchSpendMicroUsd: null,
+      batchLatencyMs: null, providerRequestId: null,
+    })];
+    expect(settleAmountFromReceipts(timedOut, 425, "res-1")).toMatchObject({
+      settledMicro: 425, usageMissing: true, batchesSettled: 0,
+    });
+    expect(settleAmountFromReceipts([RECEIPT], 425, "res-other")).toMatchObject({
+      settledMicro: 425, usageMissing: true,
+    });
+    expect(settleAmountFromReceipts(
+      [pageReceipt(0, { capReservationId: null })], 425, "res-1"),
+    ).toMatchObject({ settledMicro: 425, usageMissing: true });
+  });
+
+  it("settles 0 when no batch was attempted under this reservation", () => {
+    const skipped = [pageReceipt(0, {
+      state: "SKIPPED", verdict: null, marginState: null, top1: null,
+      margin: null, probabilities: null, answers: null,
+      recommendedRoute: "champion", reasonCodes: ["GATE_PAGE_CAP_REACHED"],
+      servedModelId: null, batchIndex: null, batchInputTokens: null,
+      batchSpendMicroUsd: null, batchLatencyMs: null, providerRequestId: null,
+    })];
+    expect(settleAmountFromReceipts(skipped, 425, "res-1")).toEqual({
+      settledMicro: 0, usageMissing: false, reserveUnderrun: false,
+      batchesSettled: 0,
+    });
+  });
+});
+
+describe("gateReceiptRows", () => {
+  it("maps worker receipts to rows with batch totals on one page only", () => {
+    const rows = gateReceiptRows([RECEIPT, pageReceipt(1)], {
+      workspaceKey: WS, documentId: "doc-1", operationKey: "doc-1-attempt-1",
+    });
+    expect(rows.map((row) => row.spend_micro)).toEqual([6, null]);
+    expect(rows.map((row) => row.input_tokens)).toEqual([462, null]);
+    expect(rows.map((row) => row.batch_spend_micro)).toEqual([6, 6]);
+    expect(rows[0]).toMatchObject({
+      workspace_key: WS, document_id: "doc-1", version_key: null,
+      operation_key: "doc-1-attempt-1", page_index0: 0,
+      stage: "ocr_routing", mode: "shadow", verdict: "V_CLEAN",
+      gate_state: "SCORED", margin_state: "SURE", champion_route: "native",
+      recommended_action: "native", executed_action: "native",
+      reason_code: "GATE_SCORED,GATE_SURE,W36_NATIVE_TEXT_LAYER,W36_V_CLEAN",
+      provider: "jev", model_id: "sionic-ai/jev-omni",
+      model_revision: "sionic-ai/jev-omni", question_set: "CORE-8",
+      cap_reservation_id: "res-1", batch_index: 0,
+    });
+  });
+});
+
+function fakeStore(config: JevGateConfig, reserveCode = "RESERVED", reservationId = "res-1") {
   const calls: string[] = [];
   const store: JevGateStore = {
     async readConfig() { calls.push("readConfig"); return config; },
     async reserve(input) {
       calls.push(`reserve:${input.amountMicro}:${input.capMicro}`);
       return reserveCode === "RESERVED"
-        ? { ok: true, code: reserveCode, reservationId: "res-1", reservedMicro: input.amountMicro }
+        ? { ok: true, code: reserveCode, reservationId, reservedMicro: input.amountMicro }
         : { ok: false, code: reserveCode };
     },
     async settle(input) { calls.push(`settle:${input.settledMicro}`); return { ok: true, code: "SETTLED" }; },
@@ -185,13 +325,19 @@ const PREPARE = {
 };
 
 describe("prepareGateDispatch", () => {
-  it("reserves and issues a verifiable context when admitted", async () => {
+  it("reserves and issues worker headers when admitted", async () => {
     const { store, calls } = fakeStore(ON);
     const plan = await prepareGateDispatch({ store, ...PREPARE });
     expect(plan.kind).toBe("gate");
     if (plan.kind === "gate") {
-      expect(verifyGateContext(SECRET, BINDING, plan.headers["x-tavonel-gate-context"], NOW))
+      expect(verifyGateContext(SECRET, BINDING, plan.headers, NOW))
         .toEqual(plan.context);
+      expect(plan.context).toEqual({
+        mode: "shadow", profile: "CORE-8",
+        // This document's page count, not the 200-page workspace cap.
+        maxPages: 10, capReservationId: "res-1",
+        expiresAt: Math.floor(NOW.getTime() / 1000) + 900,
+      });
       expect(plan.reservedMicro).toBe(
         estimateJevDocumentReserveMicro({ textBytesPerBatch: 700, pageCount: 10 }));
     }
@@ -199,9 +345,17 @@ describe("prepareGateDispatch", () => {
     expect(calls[1]).toMatch(/^reserve:\d+:250000$/);
   });
 
-  it("falls back to champion when off, over page cap, or cap-refused", async () => {
+  it("falls back to champion when off, canary, over page cap, or cap-refused", async () => {
     const off = await prepareGateDispatch({ store: fakeStore(JEV_GATE_OFF).store, ...PREPARE });
     expect(off.kind).toBe("champion");
+
+    // The worker refuses canary contexts; never reserve for one.
+    const canary = await prepareGateDispatch({
+      store: fakeStore({ ...ON, mode: "canary" }).store, ...PREPARE,
+    });
+    expect(canary).toEqual({
+      kind: "champion", reasonCodes: ["GATE_MODE_UNSUPPORTED_BY_WORKER"],
+    });
 
     const overCap = await prepareGateDispatch({
       store: fakeStore(ON).store, ...PREPARE, pageCount: 201,
@@ -214,40 +368,78 @@ describe("prepareGateDispatch", () => {
     expect(refused).toEqual({ kind: "champion", reasonCodes: ["CAP_EXCEEDED"] });
   });
 
-  it("releases the reservation when signing is unconfigured", async () => {
-    const { store, calls } = fakeStore(ON);
-    const plan = await prepareGateDispatch({ store, ...PREPARE, secret: "short" });
+  it("releases the reservation when signing is unconfigured or the id is unusable", async () => {
+    const short = fakeStore(ON);
+    const plan = await prepareGateDispatch({ store: short.store, ...PREPARE, secret: "short" });
     expect(plan).toEqual({ kind: "champion", reasonCodes: ["SIGNING_UNCONFIGURED"] });
-    expect(calls).toContain("release");
+    expect(short.calls).toContain("release");
+
+    const badId = fakeStore(ON, "RESERVED", "res 1");
+    const plan2 = await prepareGateDispatch({ store: badId.store, ...PREPARE });
+    expect(plan2).toEqual({ kind: "champion", reasonCodes: ["RESERVATION_ID_INVALID"] });
+    expect(badId.calls).toContain("release");
   });
 });
 
 describe("completeGateDispatch", () => {
-  it("persists receipts and settles at usage", async () => {
+  const COMPLETE = {
+    workspaceKey: WS, documentId: "doc-1", operationKey: "doc-1-attempt-1",
+    capReservationId: "res-1", reservedMicro: 425,
+    responseSha256: "c".repeat(64),
+  };
+
+  it("persists receipts and settles batch spend once per batch", async () => {
     const { store, calls } = fakeStore(ON);
     const done = await completeGateDispatch({
-      store, workspaceKey: WS, operationKey: "doc-1-attempt-1",
-      reservedMicro: 425, gateReceipts: [RECEIPT], usageTokens: 462,
-      responseSha256: "c".repeat(64), servedModel: "jev-omni",
+      store, ...COMPLETE, gateReceipts: [RECEIPT, pageReceipt(1)],
     });
     expect(done).toMatchObject({
       settled: true, settledMicro: 6, usageMissing: false,
-      receiptsRecorded: 1, receiptsRefused: false,
+      batchesSettled: 1, receiptsRecorded: 2, receiptsRefused: false,
     });
-    expect(calls).toEqual(["receipts:1", "settle:6"]);
+    expect(calls).toEqual(["receipts:2", "settle:6"]);
   });
 
   it("refused receipts persist nothing and settle the full reserve", async () => {
     const { store, calls } = fakeStore(ON);
     const done = await completeGateDispatch({
-      store, workspaceKey: WS, operationKey: "doc-1-attempt-1",
-      reservedMicro: 425, gateReceipts: [{ ...RECEIPT, page_text: "x" }],
-      usageTokens: null, responseSha256: null, servedModel: null,
+      store, ...COMPLETE, gateReceipts: [{ ...RECEIPT, page_text: "x" }],
     });
     expect(done).toMatchObject({
       settled: true, settledMicro: 425, usageMissing: true,
       receiptsRecorded: 0, receiptsRefused: true,
     });
     expect(calls).toEqual(["settle:425"]);
+  });
+
+  it("foreign-reservation receipts are refused; refusal receipts persist", async () => {
+    const foreign = fakeStore(ON);
+    const doneForeign = await completeGateDispatch({
+      store: foreign.store, ...COMPLETE,
+      gateReceipts: [pageReceipt(0, { capReservationId: "res-2" })],
+    });
+    expect(doneForeign).toMatchObject({
+      settledMicro: 425, usageMissing: true,
+      receiptsRecorded: 0, receiptsRefused: true,
+    });
+
+    // Worker refused the context: capReservationId null, no egress.
+    // Persisted as evidence, but spend is unproven, so full reserve.
+    const refused = fakeStore(ON);
+    const doneRefused = await completeGateDispatch({
+      store: refused.store, ...COMPLETE,
+      gateReceipts: [pageReceipt(0, {
+        state: "HOLD_INADMISSIBLE", verdict: null, marginState: null,
+        top1: null, margin: null, probabilities: null, answers: null,
+        recommendedRoute: "champion", reasonCodes: ["GATE_CONTEXT_EXPIRED"],
+        servedModelId: null, imageSha256: null, capReservationId: null,
+        batchIndex: null, batchInputTokens: null, batchSpendMicroUsd: null,
+        batchLatencyMs: null, providerRequestId: null,
+      })],
+    });
+    expect(doneRefused).toMatchObject({
+      settledMicro: 425, usageMissing: true,
+      receiptsRecorded: 1, receiptsRefused: false,
+    });
   });
 });

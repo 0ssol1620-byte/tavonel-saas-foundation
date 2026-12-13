@@ -22,15 +22,25 @@ import { readSupabaseAdminConfig, supabaseAdminRequest } from "./supabase-admin"
       when the dispatch never reached the reader.
   Rollback is not issuing a context: no header, champion unchanged.
 
-  Gate context header contract (worker must verify identically):
-    x-tavonel-gate-context: <base64url(JSON context)>.<base64url(signature)>
-    signature = HMAC-SHA256(secret, "gate." + timestamp + "." + requestId +
-      "." + inputSha256 + "." + base64url(JSON context))
-  reusing the existing OCR HMAC secret and the timestamp/requestId/input
-  digest binding of ocr_request_signature (workers/foundation-ocr-gpu/app.py),
-  extended with the context so mode/cap-reservation/page-cap/expiry cannot be
-  altered in transit. Context JSON keys are emitted in the fixed order of
-  GateContext below; the worker parses JSON, it does not re-serialize.
+  Gate context header contract, aligned to the worker as landed
+  (workers/foundation-ocr-gpu/app.py parse_gate_context +
+  gate_context_signature, jev_gate.py receipts; worker is canonical):
+    x-tavonel-ocr-gate-context: base64url(JSON context), context keys
+      exactly {mode, profile, maxPages, capReservationId, expiresAt} --
+      mode "shadow" only (a canary context is refused by the worker),
+      profile "CORE-8", maxPages a non-negative integer,
+      capReservationId ^[A-Za-z0-9_-]{1,128}$, expiresAt epoch SECONDS
+      (integer, at most 3600s out; the worker refuses anything else).
+    x-tavonel-ocr-gate-signature: base64url(HMAC-SHA256(secret,
+      "gate." + timestamp + "." + requestId + "." + inputSha256 + "." +
+      contextB64)) reusing the existing OCR HMAC secret (trimmed, as the
+      worker trims TAVONEL_OCR_HMAC) and the timestamp/requestId/input
+      digest binding of ocr_request_signature, extended with the context
+      so mode/profile/page-cap/cap-reservation/expiry cannot be altered
+      in transit. Context JSON keys are emitted in GateContext order;
+      the worker parses JSON, it does not re-serialize. No headers (or a
+      refused context) = champion unchanged; refusal receipts come back
+      with capReservationId null.
 
   Admission is an AND of hard constraints and fails closed on anything
   unknown: tenant consent AND external_transfer_allowed AND not
@@ -157,14 +167,31 @@ export function dailyWindowUtc(now: Date): { windowStart: string; windowEnd: str
   };
 }
 
+export const GATE_CONTEXT_HEADER = "x-tavonel-ocr-gate-context";
+export const GATE_SIGNATURE_HEADER = "x-tavonel-ocr-gate-signature";
+export const GATE_PROFILE = "CORE-8" as const;
+export const GATE_RECEIPT_SCHEMA = "tavonel.jev_gate_receipt.v1" as const;
+
+/* Worker limits (app.py GATE_CONTEXT_MAX_TTL_SECONDS / reservation regex). */
+const GATE_CONTEXT_MAX_TTL_SECONDS = 3600;
+const CAP_RESERVATION_ID = /^[A-Za-z0-9_-]{1,128}$/;
+const GATE_CONTEXT_KEYS: ReadonlySet<string> = new Set([
+  "mode", "profile", "maxPages", "capReservationId", "expiresAt",
+]);
+
+/*
+  The signed context exactly as the worker parses it. There is no
+  workspace/operation identity in it: the worker must not learn tenant
+  identity, and the control plane already knows both from the dispatch.
+  capReservationId is the cap-ledger reservation id echoed back in every
+  receipt; expiresAt is epoch seconds, not an ISO string.
+*/
 export type GateContext = {
-  v: 1;
-  mode: Exclude<JevGateMode, "off">;
-  workspaceKey: string;
-  operationKey: string;
-  reservationId: string;
+  mode: "shadow";
+  profile: typeof GATE_PROFILE;
   maxPages: number;
-  expiresAt: string;
+  capReservationId: string | null;
+  expiresAt: number;
 };
 
 function base64url(bytes: Buffer): string {
@@ -172,33 +199,60 @@ function base64url(bytes: Buffer): string {
 }
 
 function gateSignature(secret: string, timestamp: string, requestId: string, inputSha256: string, contextB64: string): string {
-  const raw = createHmac("sha256", secret)
+  const raw = createHmac("sha256", secret.trim())
     .update(`gate.${timestamp}.${requestId}.${inputSha256}.${contextB64}`, "utf8")
     .digest();
   return base64url(raw);
 }
 
+/*
+  Sign a gate context into the two worker headers. Throws RangeError on
+  anything the worker would refuse (short secret, non-shadow mode, wrong
+  profile, bad page cap / reservation id / expiry), so a caller can never
+  dispatch a context that only produces refusal receipts.
+*/
 export function signGateContext(
   secret: string,
   binding: { timestamp: string; requestId: string; inputSha256: string },
   context: GateContext,
-): string {
+): Record<string, string> {
   if (secret.trim().length < 32) throw new RangeError("signGateContext: secret must be at least 32 characters");
-  const contextB64 = base64url(Buffer.from(JSON.stringify(context), "utf8"));
-  return `${contextB64}.${gateSignature(secret, binding.timestamp, binding.requestId, binding.inputSha256, contextB64)}`;
+  if (context.mode !== "shadow" || context.profile !== GATE_PROFILE
+      || !Number.isSafeInteger(context.maxPages) || context.maxPages < 0
+      || (context.capReservationId !== null && !CAP_RESERVATION_ID.test(context.capReservationId))
+      || !Number.isSafeInteger(context.expiresAt) || context.expiresAt <= 0) {
+    throw new RangeError("signGateContext: context is outside the worker gate contract");
+  }
+  const ordered: GateContext = {
+    mode: context.mode,
+    profile: context.profile,
+    maxPages: context.maxPages,
+    capReservationId: context.capReservationId,
+    expiresAt: context.expiresAt,
+  };
+  const contextB64 = base64url(Buffer.from(JSON.stringify(ordered), "utf8"));
+  return {
+    [GATE_CONTEXT_HEADER]: contextB64,
+    [GATE_SIGNATURE_HEADER]: gateSignature(
+      secret, binding.timestamp, binding.requestId, binding.inputSha256, contextB64),
+  };
 }
 
-/** Verify a gate context header; null on any mismatch, expiry, or malformation. */
+/*
+  Verify gate headers exactly as the worker does (app.py
+  parse_gate_context); null on any mismatch, refusal, expiry, or
+  malformation. A missing profile reads as the pinned profile and a
+  missing capReservationId as null, matching the worker.
+*/
 export function verifyGateContext(
   secret: string,
   binding: { timestamp: string; requestId: string; inputSha256: string },
-  header: string,
+  headers: Readonly<Record<string, string | undefined>>,
   now: Date,
 ): GateContext | null {
-  const dot = header.lastIndexOf(".");
-  if (dot <= 0) return null;
-  const contextB64 = header.slice(0, dot);
-  const signature = header.slice(dot + 1);
+  const contextB64 = headers[GATE_CONTEXT_HEADER];
+  const signature = headers[GATE_SIGNATURE_HEADER];
+  if (!contextB64 || !signature || !/^[A-Za-z0-9_-]+$/.test(contextB64)) return null;
   const expected = gateSignature(secret, binding.timestamp, binding.requestId, binding.inputSha256, contextB64);
   const a = Buffer.from(signature, "utf8");
   const b = Buffer.from(expected, "utf8");
@@ -209,25 +263,395 @@ export function verifyGateContext(
   } catch {
     return null;
   }
-  if (parsed === null || typeof parsed !== "object") return null;
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return null;
   const c = parsed as Record<string, unknown>;
-  if (c.v !== 1 || (c.mode !== "shadow" && c.mode !== "canary")
-      || typeof c.workspaceKey !== "string" || !WORKSPACE_KEY.test(c.workspaceKey)
-      || typeof c.operationKey !== "string" || c.operationKey.length < 1 || c.operationKey.length > 200
-      || typeof c.reservationId !== "string" || c.reservationId.length < 1
-      || !Number.isSafeInteger(c.maxPages) || (c.maxPages as number) < 1
-      || typeof c.expiresAt !== "string" || Number.isNaN(Date.parse(c.expiresAt))
-      || Date.parse(c.expiresAt) <= now.getTime()) {
+  if (Object.keys(c).some((key) => !GATE_CONTEXT_KEYS.has(key))) return null;
+  const nowSeconds = Math.floor(now.getTime() / 1000);
+  if (c.mode !== "shadow"
+      || (c.profile !== undefined && c.profile !== GATE_PROFILE)
+      || !Number.isSafeInteger(c.maxPages) || (c.maxPages as number) < 0
+      || (c.capReservationId !== undefined && c.capReservationId !== null
+        && (typeof c.capReservationId !== "string" || !CAP_RESERVATION_ID.test(c.capReservationId)))
+      || !Number.isSafeInteger(c.expiresAt)
+      || (c.expiresAt as number) <= nowSeconds
+      || (c.expiresAt as number) > nowSeconds + GATE_CONTEXT_MAX_TTL_SECONDS) {
     return null;
   }
-  return c as unknown as GateContext;
+  return {
+    mode: "shadow",
+    profile: GATE_PROFILE,
+    maxPages: c.maxPages as number,
+    capReservationId: (c.capReservationId as string | null | undefined) ?? null,
+    expiresAt: c.expiresAt as number,
+  };
 }
 
 /*
-  Worker gateReceipts (ocr_result optional field) and their persistence shape.
-  Snake_case row keys match foundation_jev_gate_receipts / the
-  jev_gate_record_receipts RPC. Validation is an allowlist: unknown keys
-  (e.g. document text a future worker might add) refuse the whole batch.
+  Worker gateReceipts (ocr_result optional field, jev_gate.py
+  _base_receipt): one receipt per page, camelCase, exactly the 32 keys
+  below in worker order -- every receipt carries every key, with nulls
+  where a field does not apply. Validation is an exact allowlist: an
+  unknown key (e.g. document text a future worker might add) or a missing
+  key refuses the whole batch. Batch fields (batchInputTokens,
+  batchSpendMicroUsd, batchLatencyMs, servedModelId, providerRequestId)
+  describe the provider call for a batch of at most 8 pages and are
+  REPEATED on every page receipt in that batch; settle and any spend
+  aggregation must count each batchIndex once, never sum per page.
+*/
+export type WorkerGateReceipt = {
+  schemaVersion: typeof GATE_RECEIPT_SCHEMA;
+  pageIndex0: number;
+  pageNumber1: number;
+  mode: "shadow";
+  profile: typeof GATE_PROFILE;
+  authority: string;
+  calibration: string;
+  state: "SCORED" | "SKIPPED" | "HOLD_INADMISSIBLE" | "ERROR_CONTRACT"
+    | "OFF_UNREACHABLE" | "OFF_TIMEOUT";
+  verdict: string | null;
+  marginState: "SURE" | "UNSURE" | null;
+  top1: number | null;
+  margin: number | null;
+  probabilities: Record<string, number> | null;
+  answers: Record<string,
+    | { choice: string | null; probabilities: Record<string, number> | null }
+    | { pYes: number | null }> | null;
+  championRoute: "native" | "raster" | "none";
+  recommendedRoute: "champion" | "native" | "ocr" | "hold";
+  executedRoute: "native" | "raster" | "none";
+  divergence: boolean;
+  reasonCodes: string[];
+  modelId: string;
+  servedModelId: string | null;
+  promptSha256: string;
+  legacyCalibratedPromptSha256: string;
+  configSha256: string;
+  renderSpec: string;
+  imageSha256: string | null;
+  capReservationId: string | null;
+  batchIndex: number | null;
+  batchInputTokens: number | null;
+  batchSpendMicroUsd: number | null;
+  batchLatencyMs: number | null;
+  providerRequestId: string | null;
+};
+
+/* _base_receipt key order in jev_gate.py; pinned by test. */
+export const WORKER_RECEIPT_KEYS: readonly string[] = [
+  "schemaVersion", "pageIndex0", "pageNumber1", "mode", "profile",
+  "authority", "calibration", "state", "verdict", "marginState", "top1",
+  "margin", "probabilities", "answers", "championRoute",
+  "recommendedRoute", "executedRoute", "divergence", "reasonCodes",
+  "modelId", "servedModelId", "promptSha256",
+  "legacyCalibratedPromptSha256", "configSha256", "renderSpec",
+  "imageSha256", "capReservationId", "batchIndex", "batchInputTokens",
+  "batchSpendMicroUsd", "batchLatencyMs", "providerRequestId",
+];
+const WORKER_RECEIPT_KEY_SET: ReadonlySet<string> = new Set(WORKER_RECEIPT_KEYS);
+const RECEIPT_STATES: ReadonlySet<string> = new Set([
+  "SCORED", "SKIPPED", "HOLD_INADMISSIBLE", "ERROR_CONTRACT",
+  "OFF_UNREACHABLE", "OFF_TIMEOUT",
+]);
+const RECEIPT_VERDICTS: ReadonlySet<string> = new Set([
+  "V_CLEAN", "V_TABLE_DENSE", "V_DEGRADED", "V_NON_TEXT", "V_UNREADABLE",
+  "OTHER",
+]);
+const HEX64 = /^[a-f0-9]{64}$/;
+const REASON_CODE = /^[A-Z0-9_]{1,128}$/;
+/* jev_gate.py MAX_IMAGES_PER_REQUEST. */
+const MAX_PAGES_PER_BATCH = 8;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function reqString(value: unknown, max: number): string | undefined {
+  return typeof value === "string" && value.length >= 1 && value.length <= max
+    ? value : undefined;
+}
+
+function optString(value: unknown, max: number): string | null | undefined {
+  if (value === null) return null;
+  return reqString(value, max);
+}
+
+function optProbability(value: unknown): number | null | undefined {
+  if (value === null) return null;
+  return typeof value === "number" && Number.isFinite(value)
+    && value >= 0 && value <= 1 ? value : undefined;
+}
+
+function optNonNegativeInt(value: unknown): number | null | undefined {
+  if (value === null) return null;
+  return Number.isSafeInteger(value) && (value as number) >= 0
+    ? (value as number) : undefined;
+}
+
+function probabilityRecord(
+  value: unknown, keys: ReadonlySet<string> | null,
+): Record<string, number> | null | undefined {
+  if (value === null) return null;
+  if (!isRecord(value)) return undefined;
+  const out: Record<string, number> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    if (keys !== null && !keys.has(key)) return undefined;
+    if (keys === null && !/^[A-Za-z0-9_]{1,64}$/.test(key)) return undefined;
+    const probability = optProbability(entry);
+    if (probability === undefined || probability === null) return undefined;
+    out[key] = probability;
+  }
+  return out;
+}
+
+function parseAnswers(value: unknown): WorkerGateReceipt["answers"] | undefined {
+  if (value === null) return null;
+  if (!isRecord(value) || Object.keys(value).length > 16) return undefined;
+  const out: NonNullable<WorkerGateReceipt["answers"]> = {};
+  for (const [questionId, entry] of Object.entries(value)) {
+    if (!/^[a-z0-9_]{1,64}$/.test(questionId) || !isRecord(entry)) return undefined;
+    const keys = Object.keys(entry).sort().join(",");
+    if (keys === "pYes") {
+      const pYes = optProbability(entry.pYes);
+      if (pYes === undefined) return undefined;
+      out[questionId] = { pYes };
+    } else if (keys === "choice,probabilities") {
+      const choice = optString(entry.choice, 64);
+      const probabilities = probabilityRecord(entry.probabilities, null);
+      if (choice === undefined || probabilities === undefined) return undefined;
+      out[questionId] = { choice, probabilities };
+    } else {
+      return undefined;
+    }
+  }
+  return out;
+}
+
+function parseWorkerReceipt(item: unknown): WorkerGateReceipt | null {
+  if (!isRecord(item)) return null;
+  const keys = Object.keys(item);
+  if (keys.length !== WORKER_RECEIPT_KEYS.length
+      || keys.some((key) => !WORKER_RECEIPT_KEY_SET.has(key))) return null;
+  const authority = reqString(item.authority, 64);
+  const calibration = reqString(item.calibration, 64);
+  const verdict = item.verdict === null ? null
+    : typeof item.verdict === "string" && RECEIPT_VERDICTS.has(item.verdict)
+      ? item.verdict : undefined;
+  const marginState = item.marginState === null ? null
+    : item.marginState === "SURE" || item.marginState === "UNSURE"
+      ? item.marginState : undefined;
+  const top1 = optProbability(item.top1);
+  const margin = optProbability(item.margin);
+  const probabilities = probabilityRecord(item.probabilities, RECEIPT_VERDICTS);
+  const answers = parseAnswers(item.answers);
+  const modelId = reqString(item.modelId, 120);
+  const servedModelId = optString(item.servedModelId, 120);
+  const renderSpec = reqString(item.renderSpec, 64);
+  const imageSha256 = item.imageSha256 === null ? null
+    : typeof item.imageSha256 === "string" && HEX64.test(item.imageSha256)
+      ? item.imageSha256 : undefined;
+  const capReservationId = item.capReservationId === null ? null
+    : typeof item.capReservationId === "string"
+        && CAP_RESERVATION_ID.test(item.capReservationId)
+      ? item.capReservationId : undefined;
+  const batchIndex = optNonNegativeInt(item.batchIndex);
+  const batchInputTokens = optNonNegativeInt(item.batchInputTokens);
+  const batchSpendMicroUsd = optNonNegativeInt(item.batchSpendMicroUsd);
+  const batchLatencyMs = optNonNegativeInt(item.batchLatencyMs);
+  const providerRequestId = optString(item.providerRequestId, 200);
+  const reasonCodes = Array.isArray(item.reasonCodes)
+    && item.reasonCodes.length >= 1 && item.reasonCodes.length <= 8
+    && item.reasonCodes.every(
+      (code) => typeof code === "string" && REASON_CODE.test(code))
+    && (item.reasonCodes as string[]).join(",").length <= 128
+    ? [...(item.reasonCodes as string[])] : undefined;
+  if (item.schemaVersion !== GATE_RECEIPT_SCHEMA
+      || !Number.isSafeInteger(item.pageIndex0)
+      || (item.pageIndex0 as number) < 0 || (item.pageIndex0 as number) > 99_999
+      || item.pageNumber1 !== (item.pageIndex0 as number) + 1
+      || item.mode !== "shadow" || item.profile !== GATE_PROFILE
+      || authority === undefined || calibration === undefined
+      || typeof item.state !== "string" || !RECEIPT_STATES.has(item.state)
+      || verdict === undefined || marginState === undefined
+      || top1 === undefined || margin === undefined
+      || probabilities === undefined || answers === undefined
+      || (item.championRoute !== "native" && item.championRoute !== "raster"
+        && item.championRoute !== "none")
+      || (item.recommendedRoute !== "champion" && item.recommendedRoute !== "native"
+        && item.recommendedRoute !== "ocr" && item.recommendedRoute !== "hold")
+      || item.executedRoute !== item.championRoute
+      || typeof item.divergence !== "boolean"
+      || (item.recommendedRoute === "champion" && item.divergence)
+      || reasonCodes === undefined
+      || modelId === undefined || servedModelId === undefined
+      || typeof item.promptSha256 !== "string" || !HEX64.test(item.promptSha256)
+      || typeof item.legacyCalibratedPromptSha256 !== "string"
+      || !HEX64.test(item.legacyCalibratedPromptSha256)
+      || typeof item.configSha256 !== "string" || !HEX64.test(item.configSha256)
+      || renderSpec === undefined || imageSha256 === undefined
+      || capReservationId === undefined
+      || batchIndex === undefined || batchInputTokens === undefined
+      || batchSpendMicroUsd === undefined || batchLatencyMs === undefined
+      || providerRequestId === undefined) {
+    return null;
+  }
+  const state = item.state as WorkerGateReceipt["state"];
+  /*
+    Scored fields are set together by the worker and only on SCORED;
+    batch spend/tokens/served/provider are set together on a provider
+    200, latency on any answered call, batchIndex on any attempted batch.
+  */
+  if (state === "SCORED") {
+    if (verdict === null || marginState === null || top1 === null
+        || margin === null || probabilities === null || answers === null
+        || Object.keys(probabilities).length === 0
+        || Math.abs(Object.values(probabilities).reduce((a, b) => a + b, 0) - 1) > 0.01) {
+      return null;
+    }
+  } else if (verdict !== null || marginState !== null || top1 !== null
+      || margin !== null || probabilities !== null || answers !== null) {
+    return null;
+  }
+  if ((batchSpendMicroUsd !== null
+        && (batchIndex === null || batchInputTokens === null || batchLatencyMs === null))
+      || (batchInputTokens !== null && batchSpendMicroUsd === null)
+      || (batchLatencyMs !== null && batchIndex === null)
+      || ((servedModelId !== null || providerRequestId !== null)
+        && batchSpendMicroUsd === null)) {
+    return null;
+  }
+  return {
+    schemaVersion: GATE_RECEIPT_SCHEMA,
+    pageIndex0: item.pageIndex0 as number,
+    pageNumber1: item.pageNumber1 as number,
+    mode: "shadow",
+    profile: GATE_PROFILE,
+    authority,
+    calibration,
+    state,
+    verdict,
+    marginState,
+    top1,
+    margin,
+    probabilities,
+    answers,
+    championRoute: item.championRoute,
+    recommendedRoute: item.recommendedRoute,
+    executedRoute: item.executedRoute as WorkerGateReceipt["executedRoute"],
+    divergence: item.divergence,
+    reasonCodes,
+    modelId,
+    servedModelId,
+    promptSha256: item.promptSha256,
+    legacyCalibratedPromptSha256: item.legacyCalibratedPromptSha256,
+    configSha256: item.configSha256,
+    renderSpec,
+    imageSha256,
+    capReservationId,
+    batchIndex,
+    batchInputTokens,
+    batchSpendMicroUsd,
+    batchLatencyMs,
+    providerRequestId,
+  };
+}
+
+/*
+  Parse worker gateReceipts; null refuses the batch (persist nothing,
+  settle the full reserve). Cross-receipt invariants: one receipt per
+  page, one capReservationId for the whole dispatch (null only when the
+  worker refused the context before egress), batch indexes contiguous
+  from 0 with at most 8 pages each, and the repeated batch fields
+  identical within a batch -- a batch that disagrees with itself cannot
+  be settled unambiguously.
+*/
+export function parseGateReceipts(value: unknown): WorkerGateReceipt[] | null {
+  if (!Array.isArray(value) || value.length < 1 || value.length > 20_000) return null;
+  const receipts: WorkerGateReceipt[] = [];
+  const seenPages = new Set<number>();
+  const batches = new Map<number, WorkerGateReceipt[]>();
+  for (const item of value) {
+    const receipt = parseWorkerReceipt(item);
+    if (receipt === null || seenPages.has(receipt.pageIndex0)) return null;
+    if (receipts.length > 0
+        && receipt.capReservationId !== receipts[0].capReservationId) return null;
+    seenPages.add(receipt.pageIndex0);
+    receipts.push(receipt);
+    if (receipt.batchIndex !== null) {
+      const batch = batches.get(receipt.batchIndex) ?? [];
+      batch.push(receipt);
+      batches.set(receipt.batchIndex, batch);
+    }
+  }
+  const batchIndexes = [...batches.keys()].sort((a, b) => a - b);
+  for (const [position, batchIndex] of batchIndexes.entries()) {
+    if (batchIndex !== position) return null;
+    const batch = batches.get(batchIndex) as WorkerGateReceipt[];
+    if (batch.length > MAX_PAGES_PER_BATCH) return null;
+    const first = batch[0];
+    for (const receipt of batch) {
+      if (receipt.batchSpendMicroUsd !== first.batchSpendMicroUsd
+          || receipt.batchInputTokens !== first.batchInputTokens
+          || receipt.batchLatencyMs !== first.batchLatencyMs
+          || receipt.servedModelId !== first.servedModelId
+          || receipt.providerRequestId !== first.providerRequestId) {
+        return null;
+      }
+    }
+  }
+  return receipts;
+}
+
+export type ReceiptSettleAmount = SettleAmount & { batchesSettled: number };
+
+/*
+  Settle from worker receipts: batchSpendMicroUsd counted ONCE per
+  batchIndex (it is repeated on every page in the batch). Spend is
+  unknown -- and the full reserve settles, never an estimate down --
+  when the receipts do not echo this dispatch's capReservationId (a
+  refused context, or receipts from another dispatch) or when an
+  attempted batch reports no spend (timeout / unreachable / HTTP error:
+  the provider may still have billed it). Receipts with no attempted
+  batch at all (every page skipped, gate unconfigured, prompt pin
+  mismatch) settle 0: no provider call was made.
+*/
+export function settleAmountFromReceipts(
+  receipts: readonly WorkerGateReceipt[],
+  reservedMicro: number,
+  capReservationId: string,
+): ReceiptSettleAmount {
+  const batches = new Map<number, number | null>();
+  for (const receipt of receipts) {
+    if (receipt.batchIndex !== null && !batches.has(receipt.batchIndex)) {
+      batches.set(receipt.batchIndex, receipt.batchSpendMicroUsd);
+    }
+  }
+  const unknown = receipts.length === 0
+    || receipts.some((receipt) => receipt.capReservationId !== capReservationId)
+    || [...batches.values()].some((spend) => spend === null);
+  if (unknown) {
+    return {
+      settledMicro: reservedMicro, usageMissing: true,
+      reserveUnderrun: false, batchesSettled: 0,
+    };
+  }
+  let settledMicro = 0;
+  for (const spend of batches.values()) settledMicro += spend as number;
+  return {
+    settledMicro,
+    usageMissing: false,
+    reserveUnderrun: settledMicro > reservedMicro,
+    batchesSettled: batches.size,
+  };
+}
+
+/*
+  Persistence shape: snake_case row keys match
+  foundation_jev_gate_receipts / the jev_gate_record_receipts RPC. The
+  worker receipt carries no tenant identity, so workspace/document/
+  operation come from the dispatch. input_tokens / spend_micro hold the
+  batch totals on the first page of each batch only (null on the rest)
+  so SUM over rows is the true spend; batch_* columns preserve the
+  worker's repeated per-page values -- never SUM batch_spend_micro.
 */
 export type GateReceiptRow = {
   workspace_key: string;
@@ -259,101 +683,92 @@ export type GateReceiptRow = {
   hard_constraints: Record<string, unknown> | null;
   input_tokens: number | null;
   spend_micro: number | null;
+  receipt_schema: string;
+  gate_state: string;
+  margin_state: string | null;
+  champion_route: string;
+  gate_authority: string;
+  calibration: string;
+  prompt_sha256: string;
+  legacy_calibrated_prompt_sha256: string;
+  render_spec: string;
+  cap_reservation_id: string | null;
+  batch_index: number | null;
+  batch_input_tokens: number | null;
+  batch_spend_micro: number | null;
+  batch_latency_ms: number | null;
+  provider_request_id: string | null;
+  answers: Record<string, unknown> | null;
 };
 
-const RECEIPT_KEYS: ReadonlySet<string> = new Set([
-  "workspace_key", "document_id", "version_key", "operation_key", "page_index0",
-  "stage", "mode", "verdict", "top1_probability", "margin", "recommended_action",
-  "executed_action", "reason_code", "divergence", "provider", "model_id",
-  "model_revision", "model_fingerprint", "question_set", "config_hash",
-  "input_render_sha256", "input_state_sha256", "render_profile", "probabilities",
-  "policy_version", "thresholds", "hard_constraints", "input_tokens", "spend_micro",
-]);
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-function optString(value: unknown, max: number): string | null | undefined {
-  if (value === null || value === undefined) return null;
-  return typeof value === "string" && value.length >= 1 && value.length <= max ? value : undefined;
-}
-
-function optProbability(value: unknown): number | null | undefined {
-  if (value === null || value === undefined) return null;
-  return typeof value === "number" && value >= 0 && value <= 1 ? value : undefined;
-}
-
-function optNonNegativeInt(value: unknown): number | null | undefined {
-  if (value === null || value === undefined) return null;
-  return Number.isSafeInteger(value) && (value as number) >= 0 ? (value as number) : undefined;
-}
-
-function optRecord(value: unknown): Record<string, unknown> | null | undefined {
-  if (value === null || value === undefined) return null;
-  return isRecord(value) ? value : undefined;
-}
-
-/** Parse worker gateReceipts; null refuses the batch (persist nothing). */
-export function parseGateReceipts(value: unknown): GateReceiptRow[] | null {
-  if (!Array.isArray(value) || value.length > 20_000) return null;
-  const rows: GateReceiptRow[] = [];
-  for (const item of value) {
-    if (!isRecord(item) || Object.keys(item).some((key) => !RECEIPT_KEYS.has(key))) return null;
-    const workspaceKey = optString(item.workspace_key, 22);
-    const documentId = optString(item.document_id, 200);
-    const operationKey = optString(item.operation_key, 200);
-    const stage = optString(item.stage, 64);
-    if (!workspaceKey || !WORKSPACE_KEY.test(workspaceKey) || !documentId || !operationKey
-        || !stage || !/^[a-z0-9_]{1,64}$/.test(stage)
-        || (item.mode !== "shadow" && item.mode !== "canary")
-        || (item.provider !== "jev" && item.provider !== "mistral")
-        || !Number.isSafeInteger(item.page_index0)
-        || (item.page_index0 as number) < 0 || (item.page_index0 as number) > 99_999
-        || (item.divergence !== null && item.divergence !== undefined && typeof item.divergence !== "boolean")) {
-      return null;
+export function gateReceiptRows(
+  receipts: readonly WorkerGateReceipt[],
+  identity: {
+    workspaceKey: string;
+    documentId: string;
+    versionKey?: string | null;
+    operationKey: string;
+  },
+): GateReceiptRow[] {
+  const firstPageOfBatch = new Map<number, number>();
+  for (const receipt of receipts) {
+    if (receipt.batchIndex === null) continue;
+    const current = firstPageOfBatch.get(receipt.batchIndex);
+    if (current === undefined || receipt.pageIndex0 < current) {
+      firstPageOfBatch.set(receipt.batchIndex, receipt.pageIndex0);
     }
-    const row: GateReceiptRow = {
-      workspace_key: workspaceKey,
-      document_id: documentId,
-      version_key: optString(item.version_key, 200) ?? null,
-      operation_key: operationKey,
-      page_index0: item.page_index0 as number,
-      stage,
-      mode: item.mode,
-      verdict: optString(item.verdict, 64) ?? null,
-      top1_probability: optProbability(item.top1_probability) ?? null,
-      margin: optProbability(item.margin) ?? null,
-      recommended_action: optString(item.recommended_action, 64) ?? null,
-      executed_action: optString(item.executed_action, 64) ?? null,
-      reason_code: optString(item.reason_code, 128) ?? null,
-      divergence: typeof item.divergence === "boolean" ? item.divergence : null,
-      provider: item.provider,
-      model_id: optString(item.model_id, 120) ?? null,
-      model_revision: optString(item.model_revision, 120) ?? null,
-      model_fingerprint: optString(item.model_fingerprint, 200) ?? null,
-      question_set: optString(item.question_set, 64) ?? null,
-      config_hash: optString(item.config_hash, 64) ?? null,
-      input_render_sha256: optString(item.input_render_sha256, 64) ?? null,
-      input_state_sha256: optString(item.input_state_sha256, 64) ?? null,
-      render_profile: optRecord(item.render_profile) ?? null,
-      probabilities: optRecord(item.probabilities) ?? null,
-      policy_version: optString(item.policy_version, 64) ?? null,
-      thresholds: optRecord(item.thresholds) ?? null,
-      hard_constraints: optRecord(item.hard_constraints) ?? null,
-      input_tokens: optNonNegativeInt(item.input_tokens) ?? null,
-      spend_micro: optNonNegativeInt(item.spend_micro) ?? null,
-    };
-    // An optional field present but malformed must refuse, not silently null.
-    for (const key of RECEIPT_KEYS) {
-      if (item[key] !== undefined && item[key] !== null
-          && (row as Record<string, unknown>)[key] === null) {
-        return null;
-      }
-    }
-    rows.push(row);
   }
-  return rows;
+  return receipts.map((receipt) => {
+    const batchTotalsHere = receipt.batchIndex !== null
+      && firstPageOfBatch.get(receipt.batchIndex) === receipt.pageIndex0;
+    return {
+      workspace_key: identity.workspaceKey,
+      document_id: identity.documentId,
+      version_key: identity.versionKey ?? null,
+      operation_key: identity.operationKey,
+      page_index0: receipt.pageIndex0,
+      stage: "ocr_routing",
+      mode: receipt.mode,
+      verdict: receipt.verdict,
+      top1_probability: receipt.top1,
+      margin: receipt.margin,
+      recommended_action: receipt.recommendedRoute,
+      executed_action: receipt.executedRoute,
+      reason_code: receipt.reasonCodes.join(","),
+      divergence: receipt.divergence,
+      provider: "jev",
+      model_id: receipt.modelId,
+      model_revision: receipt.servedModelId,
+      model_fingerprint: null,
+      question_set: receipt.profile,
+      config_hash: receipt.configSha256,
+      input_render_sha256: receipt.imageSha256,
+      input_state_sha256: null,
+      render_profile: null,
+      probabilities: receipt.probabilities,
+      policy_version: null,
+      thresholds: null,
+      hard_constraints: null,
+      input_tokens: batchTotalsHere ? receipt.batchInputTokens : null,
+      spend_micro: batchTotalsHere ? receipt.batchSpendMicroUsd : null,
+      receipt_schema: receipt.schemaVersion,
+      gate_state: receipt.state,
+      margin_state: receipt.marginState,
+      champion_route: receipt.championRoute,
+      gate_authority: receipt.authority,
+      calibration: receipt.calibration,
+      prompt_sha256: receipt.promptSha256,
+      legacy_calibrated_prompt_sha256: receipt.legacyCalibratedPromptSha256,
+      render_spec: receipt.renderSpec,
+      cap_reservation_id: receipt.capReservationId,
+      batch_index: receipt.batchIndex,
+      batch_input_tokens: receipt.batchInputTokens,
+      batch_spend_micro: receipt.batchSpendMicroUsd,
+      batch_latency_ms: receipt.batchLatencyMs,
+      provider_request_id: receipt.providerRequestId,
+      answers: receipt.answers,
+    };
+  });
 }
 
 export type CapResult = { ok: boolean; code: string; reservationId?: string; reservedMicro?: number };
@@ -493,6 +908,18 @@ export async function prepareGateDispatch(input: {
   const config = await input.store.readConfig(input.workspaceKey);
   const admission = evaluateAdmission(input.workspaceKey, config, input.facts);
   if (!admission.admitted) return { kind: "champion", reasonCodes: admission.reasonCodes };
+  /*
+    The worker implements shadow only and refuses a canary context
+    (GATE_MODE_UNSUPPORTED); never reserve cap for a dispatch whose
+    context is known to be refused. Canary needs a worker change first.
+  */
+  if (admission.mode !== "shadow") {
+    return { kind: "champion", reasonCodes: ["GATE_MODE_UNSUPPORTED_BY_WORKER"] };
+  }
+  const reservationTtlSeconds = input.reservationTtlSeconds ?? 900;
+  if (!Number.isSafeInteger(reservationTtlSeconds) || reservationTtlSeconds < 1) {
+    return { kind: "champion", reasonCodes: ["RESERVATION_TTL_INVALID"] };
+  }
   if (!Number.isSafeInteger(input.pageCount) || input.pageCount < 1
       || input.pageCount > admission.maxPages) {
     return { kind: "champion", reasonCodes: ["PAGE_COUNT_OVER_CAP"] };
@@ -507,8 +934,16 @@ export async function prepareGateDispatch(input: {
   }
   const { windowStart, windowEnd } = dailyWindowUtc(input.now);
   const expiresAt = new Date(
-    input.now.getTime() + (input.reservationTtlSeconds ?? 900) * 1000,
+    input.now.getTime() + reservationTtlSeconds * 1000,
   ).toISOString();
+  /*
+    The context expiry is epoch seconds and the worker refuses anything
+    more than 3600s out, whatever the ledger reservation TTL is.
+  */
+  const contextExpiresAt = Math.floor(
+    (input.now.getTime()
+      + Math.min(reservationTtlSeconds, GATE_CONTEXT_MAX_TTL_SECONDS) * 1000) / 1000,
+  );
   const reserved = await input.store.reserve({
     workspaceKey: input.workspaceKey, provider: "jev",
     operationKey: input.operationKey, amountMicro, capMicro: admission.capMicro,
@@ -518,21 +953,32 @@ export async function prepareGateDispatch(input: {
   if (!reserved.ok || !reserved.reservationId) {
     return { kind: "champion", reasonCodes: [reserved.code] };
   }
+  if (!CAP_RESERVATION_ID.test(reserved.reservationId)) {
+    await input.store.release({ workspaceKey: input.workspaceKey, operationKey: input.operationKey });
+    return { kind: "champion", reasonCodes: ["RESERVATION_ID_INVALID"] };
+  }
   const context: GateContext = {
-    v: 1, mode: admission.mode, workspaceKey: input.workspaceKey,
-    operationKey: input.operationKey, reservationId: reserved.reservationId,
-    maxPages: admission.maxPages, expiresAt,
+    mode: "shadow",
+    profile: GATE_PROFILE,
+    /*
+      Judge exactly this document's pages, not the workspace page cap:
+      the worker also refuses maxPages above its own PAGES_LIMIT, and a
+      document that reached OCR dispatch is already within it.
+    */
+    maxPages: input.pageCount,
+    capReservationId: reserved.reservationId,
+    expiresAt: contextExpiresAt,
   };
-  let header: string;
+  let headers: Record<string, string>;
   try {
-    header = signGateContext(input.secret, input.binding, context);
+    headers = signGateContext(input.secret, input.binding, context);
   } catch {
     await input.store.release({ workspaceKey: input.workspaceKey, operationKey: input.operationKey });
     return { kind: "champion", reasonCodes: ["SIGNING_UNCONFIGURED"] };
   }
   return {
     kind: "gate",
-    headers: { "x-tavonel-gate-context": header },
+    headers,
     context,
     reservedMicro: reserved.reservedMicro ?? amountMicro,
   };
@@ -544,39 +990,63 @@ export type GateDispatchCompletion = {
   settledMicro: number;
   usageMissing: boolean;
   reserveUnderrun: boolean;
+  batchesSettled: number;
   receiptsRecorded: number;
   receiptsRefused: boolean;
 };
 
 /*
-  Post-dispatch: persist receipts and settle at actual usage. Receipts that
-  fail validation are refused (persist nothing) and, with usage unknown, the
-  full reserve settles -- spend is never estimated down. Failures are
-  reported, not thrown: the OCR result already exists, and an unsettled
-  reservation is swept by jev_gate_expire.
+  Post-dispatch: persist receipts and settle from them (batch spend once
+  per batchIndex; see settleAmountFromReceipts). Receipts that fail
+  validation, or that echo a different capReservationId, are refused
+  (persist nothing) and the full reserve settles -- spend is never
+  estimated down. Refusal receipts from the worker (capReservationId
+  null: the context was refused before any egress) are persisted as
+  evidence but still settle the full reserve, because their spend
+  fields cannot prove nothing was billed. Failures are reported, not
+  thrown: the OCR result already exists, and an unsettled reservation
+  is swept by jev_gate_expire.
 */
 export async function completeGateDispatch(input: {
   store: JevGateStore;
   workspaceKey: string;
+  documentId: string;
+  versionKey?: string | null;
   operationKey: string;
+  capReservationId: string;
   reservedMicro: number;
   gateReceipts: unknown;
-  usageTokens: number | null;
   responseSha256: string | null;
-  servedModel: string | null;
 }): Promise<GateDispatchCompletion> {
-  const rows = parseGateReceipts(input.gateReceipts);
-  const receiptsRefused = rows === null;
-  const receiptsRecorded = rows === null ? 0 : await input.store.recordReceipts(rows);
-  const amount = settleAmountFromUsage(input.usageTokens, input.reservedMicro);
+  const receipts = parseGateReceipts(input.gateReceipts);
+  const foreignReservation = receipts !== null && receipts.some(
+    (receipt) => receipt.capReservationId !== null
+      && receipt.capReservationId !== input.capReservationId);
+  const receiptsRefused = receipts === null || foreignReservation;
+  const receiptsRecorded = receiptsRefused || receipts === null ? 0
+    : await input.store.recordReceipts(gateReceiptRows(receipts, {
+      workspaceKey: input.workspaceKey,
+      documentId: input.documentId,
+      versionKey: input.versionKey ?? null,
+      operationKey: input.operationKey,
+    }));
+  const amount: ReceiptSettleAmount = receipts === null || foreignReservation
+    ? {
+      ...settleAmountFromUsage(null, input.reservedMicro), batchesSettled: 0,
+    }
+    : settleAmountFromReceipts(receipts, input.reservedMicro, input.capReservationId);
+  const servedModels = new Set(
+    (receipts ?? []).map((receipt) => receipt.servedModelId)
+      .filter((model): model is string => model !== null));
   const settled = await input.store.settle({
     workspaceKey: input.workspaceKey, operationKey: input.operationKey,
     settledMicro: amount.settledMicro, responseSha256: input.responseSha256,
-    servedModel: input.servedModel,
+    servedModel: servedModels.size === 1 ? [...servedModels][0] : null,
   });
   return {
     settled: settled.ok, code: settled.code, settledMicro: amount.settledMicro,
     usageMissing: amount.usageMissing, reserveUnderrun: amount.reserveUnderrun,
+    batchesSettled: amount.batchesSettled,
     receiptsRecorded, receiptsRefused,
   };
 }

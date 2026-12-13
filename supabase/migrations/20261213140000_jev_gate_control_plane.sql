@@ -78,7 +78,13 @@ create index foundation_jev_cap_ledger_expiry_idx
 
 -- TDIL decision receipts, one row per judged page. Idempotent on
 -- (workspace_key, operation_key, page_index0): a redelivered OCR result
--- writes nothing twice.
+-- writes nothing twice. Worker fields (jev_gate.py _base_receipt) are
+-- carried in the receipt_schema..answers columns; the control plane maps
+-- the worker's camelCase receipt onto this row and supplies the tenant
+-- identity the worker never sees. Batch spend/tokens repeat on every
+-- page of a provider batch in batch_*; input_tokens / spend_micro hold
+-- the batch totals on the first page of each batch only, so SUM over
+-- rows is true spend -- never SUM batch_spend_micro.
 create table public.foundation_jev_gate_receipts (
   decision_id uuid primary key default gen_random_uuid(),
   workspace_key text not null check (workspace_key ~ '^pilot-[A-Za-z0-9]{1,16}$'),
@@ -112,6 +118,30 @@ create table public.foundation_jev_gate_receipts (
   promotion_authority boolean not null default false check (promotion_authority = false),
   input_tokens bigint check (input_tokens is null or input_tokens >= 0),
   spend_micro bigint check (spend_micro is null or spend_micro >= 0),
+  receipt_schema text check (receipt_schema = 'tavonel.jev_gate_receipt.v1'),
+  gate_state text check (gate_state in
+    ('SCORED', 'SKIPPED', 'HOLD_INADMISSIBLE', 'ERROR_CONTRACT',
+     'OFF_UNREACHABLE', 'OFF_TIMEOUT')),
+  margin_state text check (margin_state in ('SURE', 'UNSURE')),
+  champion_route text check (champion_route in ('native', 'raster', 'none')),
+  gate_authority text check (char_length(gate_authority) between 1 and 64),
+  calibration text check (char_length(calibration) between 1 and 64),
+  prompt_sha256 text check (prompt_sha256 ~ '^[a-f0-9]{64}$'),
+  legacy_calibrated_prompt_sha256 text
+    check (legacy_calibrated_prompt_sha256 ~ '^[a-f0-9]{64}$'),
+  render_spec text check (char_length(render_spec) between 1 and 64),
+  cap_reservation_id text check (cap_reservation_id ~ '^[A-Za-z0-9_-]{1,128}$'),
+  batch_index integer check (batch_index is null or batch_index >= 0),
+  batch_input_tokens bigint
+    check (batch_input_tokens is null or batch_input_tokens >= 0),
+  batch_spend_micro bigint
+    check (batch_spend_micro is null or batch_spend_micro >= 0),
+  batch_latency_ms bigint
+    check (batch_latency_ms is null or batch_latency_ms >= 0),
+  provider_request_id text
+    check (provider_request_id is null
+      or char_length(provider_request_id) between 1 and 200),
+  answers jsonb check (answers is null or jsonb_typeof(answers) = 'object'),
   created_at timestamptz not null default now(),
   unique (workspace_key, operation_key, page_index0)
 );
@@ -320,8 +350,9 @@ begin
 end;
 $$;
 
--- Persist worker gateReceipts. p_rows is a JSON array of receipt objects
--- (snake_case keys matching the table). Conflicts on the idempotency key are
+-- Persist worker gateReceipts. p_rows is a JSON array of receipt rows
+-- (snake_case keys matching the table, mapped by the control plane from
+-- the worker's camelCase receipts). Conflicts on the idempotency key are
 -- skipped; returns how many rows were newly inserted.
 create function public.jev_gate_record_receipts(p_rows jsonb)
 returns integer
@@ -341,7 +372,12 @@ begin
      executed_action, reason_code, divergence, provider, model_id,
      model_revision, model_fingerprint, question_set, config_hash,
      input_render_sha256, input_state_sha256, render_profile, probabilities,
-     policy_version, thresholds, hard_constraints, input_tokens, spend_micro)
+     policy_version, thresholds, hard_constraints, input_tokens, spend_micro,
+     receipt_schema, gate_state, margin_state, champion_route,
+     gate_authority, calibration, prompt_sha256,
+     legacy_calibrated_prompt_sha256, render_spec, cap_reservation_id,
+     batch_index, batch_input_tokens, batch_spend_micro, batch_latency_ms,
+     provider_request_id, answers)
   select r.workspace_key, r.document_id, r.version_key, r.operation_key,
      r.page_index0, r.stage, r.mode, r.verdict, r.top1_probability, r.margin,
      r.recommended_action, r.executed_action, r.reason_code, r.divergence,
@@ -349,7 +385,11 @@ begin
      r.question_set, r.config_hash, r.input_render_sha256,
      r.input_state_sha256, r.render_profile, r.probabilities,
      r.policy_version, r.thresholds, r.hard_constraints, r.input_tokens,
-     r.spend_micro
+     r.spend_micro, r.receipt_schema, r.gate_state, r.margin_state,
+     r.champion_route, r.gate_authority, r.calibration, r.prompt_sha256,
+     r.legacy_calibrated_prompt_sha256, r.render_spec, r.cap_reservation_id,
+     r.batch_index, r.batch_input_tokens, r.batch_spend_micro,
+     r.batch_latency_ms, r.provider_request_id, r.answers
     from jsonb_to_recordset(p_rows) as r(
      workspace_key text, document_id text, version_key text,
      operation_key text, page_index0 integer, stage text, mode text,
@@ -360,7 +400,13 @@ begin
      input_render_sha256 text, input_state_sha256 text,
      render_profile jsonb, probabilities jsonb, policy_version text,
      thresholds jsonb, hard_constraints jsonb, input_tokens bigint,
-     spend_micro bigint)
+     spend_micro bigint, receipt_schema text, gate_state text,
+     margin_state text, champion_route text, gate_authority text,
+     calibration text, prompt_sha256 text,
+     legacy_calibrated_prompt_sha256 text, render_spec text,
+     cap_reservation_id text, batch_index integer, batch_input_tokens bigint,
+     batch_spend_micro bigint, batch_latency_ms bigint,
+     provider_request_id text, answers jsonb)
   on conflict (workspace_key, operation_key, page_index0) do nothing;
   get diagnostics v_count = row_count;
   return v_count;
