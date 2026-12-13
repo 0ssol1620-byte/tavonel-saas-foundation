@@ -35,7 +35,7 @@
 }
 
 .secondary:hover {
-  color: var(--v34-link);
+  color: var(--v34-fg-link);
   text-decoration-thickness: 2px;
 }
 

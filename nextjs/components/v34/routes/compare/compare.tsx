@@ -46,13 +46,13 @@ export function CompareBody() {
   return (
     <>
       <RouteJsonLd route="compare" />
-      <Hero variant="sub" eyebrow={HERO.eyebrow} title={v34Route("compare").heading} lead={HERO.lead} />
+      <Hero variant="sub" surface="deep" eyebrow={HERO.eyebrow} title={v34Route("compare").heading} lead={HERO.lead} />
 
-      <Section surface="light" eyebrow={TABLE.eyebrow} title={TABLE.title} lead={TABLE.lead}>
+      <Section surface="deep" eyebrow={TABLE.eyebrow} title={TABLE.title} lead={TABLE.lead}>
         <CompareTable />
       </Section>
 
-      <Section surface="green" eyebrow={LIMITS.eyebrow} title={LIMITS.title} lead={LIMITS.lead}>
+      <Section surface="deep" eyebrow={LIMITS.eyebrow} title={LIMITS.title} lead={LIMITS.lead}>
         <ul className={s.limits}>
           {LIMITS.items.map((item) => (
             <li key={item.title} className={s.limit}>
@@ -66,14 +66,14 @@ export function CompareBody() {
         </p>
       </Section>
 
-      <FinalCta title={FINAL.title} cta={FINAL.cta} secondary={FINAL.secondary} />
+      <FinalCta title={FINAL.title} cta={FINAL.cta} secondary={FINAL.secondary} tone="deep" />
     </>
   );
 }
 
 export default function Compare() {
   return (
-    <V34Page route="compare" surface="paper">
+    <V34Page route="compare" surface="deep">
       <CompareBody />
     </V34Page>
   );
