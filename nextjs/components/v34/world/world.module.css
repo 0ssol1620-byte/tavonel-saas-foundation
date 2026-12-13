@@ -567,8 +567,8 @@
 /*
   The home hero is the stage, one pause/play button and a status line. The finder, the readout, the layer
   legend and the domain list are the full instrument's (/world, one link away) and would only lengthen the
-  first screen; display: none takes them out of the tab order with them. Frameless: the home route lets the
-  stage run to the viewport's right edge (home.module.css).
+  first screen; display: none takes them out of the tab order with them. Frameless: the hero variant sets
+  no frame of its own (Home no longer mounts it; its hero picture is the film).
 */
 .root[data-variant="hero"] :is(.finder, .legend),
 .instrument[data-variant="hero"] .domains {
