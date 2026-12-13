@@ -50,7 +50,7 @@
 @media (hover:hover) and (pointer:fine) {
   .workbench a:hover, .version button:hover { color:var(--text-hi); }
   .tabs button:not([aria-pressed=true]):hover { color:var(--text-hi); }
-  .tabs button[aria-pressed=true]:hover { color:var(--text-hi); }
+  .tabs button[aria-pressed=true]:hover { color:var(--source); }
   .questionArea input:hover, .questions button:hover, .citations button:hover, .mobileTabs button:hover { border-color:var(--text-hi); }
   .questions button[aria-pressed=true]:hover, .citations button[aria-pressed=true]:hover, .mobileTabs button[aria-pressed=true]:hover { border-color:var(--text-hi); }
 }
