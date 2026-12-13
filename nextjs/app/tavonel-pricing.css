@@ -315,3 +315,75 @@
     .source-fit { padding: 16px; }
   }
 }
+
+/*
+  Dark-theme stage 2.3. /pricing's RouteDesign row says ground deep, so its root (components/pricing-page-client.tsx) no longer
+  carries `.paper-product` and takes `data-v34-chrome="deep"`. The page still reads app/paper-product.css for its own rules
+  (`.pricing-page ...`, `.paper-purchase-boundary`), which are written in paper hexes and --tv-* paper tokens; that sheet is
+  shared with /evaluation and is not edited. This block restates, unlayered and one attribute deeper (so it outranks that sheet
+  and the `@layer overrides` of product-polish.css), only what those rules paint, on the --v34-d-* palette the `.site` wrapper
+  declares. Only a deep /pricing matches it. The legacy names the layered sheets read are re-pointed once on the root, the same
+  mapping the retained pages and the /explore stage use; no new token and no colour literal.
+*/
+.pricing-page[data-v34-chrome="deep"] {
+  --ground: var(--v34-d-ground);
+  --g1: var(--v34-d-panel);
+  --g2: var(--v34-d-panel);
+  --g3: var(--v34-d-panel);
+  --ink-950: var(--v34-d-ground);
+  --ink-900: var(--v34-d-panel);
+  --ink-850: var(--v34-d-panel);
+  --border-dark: var(--v34-d-hair-16);
+  --border-dark-hi: var(--v34-d-hair-16);
+  --seam: var(--v34-d-hair-16);
+  --hairline: var(--v34-d-hair-16);
+  --hairline-hi: var(--v34-d-hair-16);
+  --text-hi: var(--v34-d-ink);
+  --text-max: var(--v34-d-ink);
+  --text-mid: var(--v34-d-ink-2);
+  --text-lo: var(--v34-d-ink-3);
+  --verified: var(--v34-d-ok);
+  --verified-dim: var(--v34-d-ok);
+  --verified-deep: var(--v34-d-hair-08);
+  --source: var(--v34-d-link);
+  --relation: var(--v34-d-ink-3);
+  --changed: var(--v34-d-ink-2);
+  --changed-deep: var(--v34-d-hair-08);
+  --unresolved: var(--v34-d-error);
+  --failed: var(--v34-d-error);
+  color-scheme: dark;
+}
+/* The plan sheet: one dark panel divided by hairlines; no shadow. */
+.pricing-page[data-v34-chrome="deep"] .plans { background: var(--v34-d-panel); box-shadow: none; outline: 1px solid var(--v34-d-hair-16); outline-offset: -1px; }
+.pricing-page[data-v34-chrome="deep"] .plan { border-right-color: var(--v34-d-hair-16); }
+.pricing-page[data-v34-chrome="deep"] .plan:nth-child(n + 3) { border-top-color: var(--v34-d-hair-16); }
+.pricing-page[data-v34-chrome="deep"] .plan + .plan { border-top-color: var(--v34-d-hair-16); }
+/* paper-product.css draws the third plan's divider one class deeper than the rule above, in a colour that vanishes on the dark ground. */
+.pricing-page[data-v34-chrome="deep"] .plan:nth-child(3n) { border-right-color: var(--v34-d-hair-16); }
+/* The recommended plan: a 3px ink rule on its top edge (it was the accent blue), no badge and no glow. */
+.pricing-page[data-v34-chrome="deep"] .plan[data-featured="1"]::before { background: var(--v34-d-ink); }
+.pricing-page[data-v34-chrome="deep"] .plan .price { color: var(--v34-d-ink); }
+.pricing-page[data-v34-chrome="deep"] .plan .price-period { color: var(--v34-d-ink-2); }
+/* The boundary note above the plans, and the purchase outcome. */
+.pricing-page[data-v34-chrome="deep"] .pricing-context .paper-purchase-boundary { border-left-color: var(--v34-d-hair-16); background: transparent; }
+.pricing-page[data-v34-chrome="deep"] .paper-purchase-boundary p { color: var(--v34-d-ink-2); }
+.pricing-page[data-v34-chrome="deep"] .paper-purchase-boundary a { color: var(--v34-d-link); }
+.pricing-page[data-v34-chrome="deep"] .pricing-purchase { border-top-color: var(--v34-d-ink); }
+.pricing-page[data-v34-chrome="deep"] .pricing-purchase h2 { color: var(--v34-d-ink); }
+/* The usage estimator's only edge is its input's bottom border: a control edge, so the 3:1 control border, not the decorative hairline. */
+.pricing-page[data-v34-chrome="deep"] .usage-estimator input { border-bottom-color: var(--v34-d-control-border); }
+/* The ledger tables. */
+.pricing-page[data-v34-chrome="deep"] .docs-table :is(th, td) { border-bottom-color: var(--v34-d-hair-16); }
+@media (min-width: 621px) and (hover: hover) {
+  .pricing-page[data-v34-chrome="deep"] .docs-table tbody tr:hover :is(th, td) { background: var(--v34-d-hair-05); }
+}
+/* The surfaces product-polish.css paints with the paper --tv-sheet (`@layer overrides`, one class shallower than this rule). */
+.pricing-page[data-v34-chrome="deep"] :is(.tiles > .tile, .usage-estimator-fit > div, .usage-estimator > dl > div) { background: var(--v34-d-panel); }
+/* Actions need no rule here: <main> carries the `deep` surface (components/pricing-page-client.tsx), whose --v34-fg-* roles the
+   wrapper's retained-button rules read (components/v34/tokens.module.css): the filled action is the deep ground's lime, the other is outlined. */
+/* The outline `.paper-product` drew on every keyboard-focused control, now the focus colour the dark scenes use. */
+.pricing-page[data-v34-chrome="deep"] :is(a, button, input, select, summary, textarea):focus-visible { outline: 3px solid var(--v34-focus-dark); outline-offset: 3px; }
+/* `.paper-product` froze every animation and transition under reduced motion; the page keeps doing that. */
+@media (prefers-reduced-motion: reduce) {
+  .pricing-page[data-v34-chrome="deep"] *, .pricing-page[data-v34-chrome="deep"] *::before, .pricing-page[data-v34-chrome="deep"] *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}

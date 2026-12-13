@@ -700,6 +700,7 @@ function noticeLink(notice: { tone: NoticeTone; link?: NoticeLink }, planName: s
 }
 
 export default function PricingPageClient({
+  deep,
   initialLiveCheckout,
   initialSelfService,
   header,
@@ -709,6 +710,12 @@ export default function PricingPageClient({
   availability,
   sourceFitAccept,
 }: {
+  /**
+   * Dark-theme stage 2.3: the route's ground, read from its RouteDesign row on the server (a boolean crosses, the manifest does not).
+   * Deep: the page is drawn on the deep palette and no longer carries `.paper-product`; the rules it still takes from
+   * app/paper-product.css (the plan sheet, the ledger) are re-stated for the deep ground in app/tavonel-pricing.css.
+   */
+  deep: boolean;
   initialLiveCheckout: boolean;
   initialSelfService: boolean;
   /**
@@ -992,14 +999,14 @@ export default function PricingPageClient({
     Boolean(plan.offerCode) && liveCheckout && signedIn && !ownerBillingExempt;
 
   return (
-    <div className={`page pricing-page paper-product ${v34.site}`} data-v34-site="" data-template="T2">
+    <div className={`page pricing-page${deep ? "" : " paper-product"} ${v34.site}`} data-v34-site="" data-v34-chrome={deep ? "deep" : undefined} data-template="T2">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: jsonLdHtml(pricingJsonLd(initialLiveCheckout, faqRows)) }}
       />
       {/* Conversion pass 2026-11-09: the phone sheet's start action, the same one the Evaluation card offers. */}
       {header}
-      <main id="main">
+      <main id="main" className={deep ? v34.deep : undefined}>
         {/*
           WO-UI-A1 (layout only). The H1 and its one-sentence lede are the v34 split hero (no art: left on the container edge, the one H1 role /contact holds) every other v34
           page opens with (components/v34/ui/hero.tsx), instead of the legacy left-aligned .document-title. Same
@@ -1007,7 +1014,7 @@ export default function PricingPageClient({
         */}
         <Hero
           variant="split"
-          surface="paper"
+          surface={deep ? "deep" : "paper"}
           title="Pages and dollars."
           lead={<>
             {PERSONAL.label} includes {grouped(PERSONAL.includedPages)} standard pages each month, rising to{" "}

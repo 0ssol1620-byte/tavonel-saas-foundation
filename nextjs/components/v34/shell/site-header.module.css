@@ -91,6 +91,12 @@
   text-underline-offset: 6px;
 }
 
+/* Dark-theme stage 2.3. On a deep page the hover colour equals the resting ink and the current link is already underlined, so hovering it
+   painted nothing (the V34 matrix's state-hover on /pricing, the first deep page with a primary-nav link of its own). It steps to the muted ink. */
+[data-v34-chrome="deep"] .link[aria-current="page"]:hover {
+  color: var(--v34-fg-muted);
+}
+
 .actions {
   display: flex;
   align-items: center;
