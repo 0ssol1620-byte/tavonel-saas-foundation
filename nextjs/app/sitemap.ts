@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 
 import type { MetadataRoute } from "next";
 import { DOCS_SECTIONS } from "@/lib/docs-content";
+import { SITEMAP_SOURCE_DATES } from "@/lib/sitemap-dates";
 import { V34_LIVE_PATHS, v34RouteByPath } from "@/lib/v34/routes";
 /*
   `/reproducibility` is deliberately absent.
@@ -107,10 +108,14 @@ const PROOF_ROUTES = ["/reproducibility"];
     the file that actually carries its words, which is why the map below names that module. A page
     whose CSS or shared component changed and whose own file did not keeps the older date. That is
     the correct direction to be wrong in: `lastmod` overstated is a crawl budget spent on nothing.
-  - **A shallow clone has no dates.** Vercel builds from a shallow clone, where `git log` dates every
-    untouched file with the boundary commit. That is a date that looks real and is not, so a shallow
-    repository, no git at all (a tarball) and an unreadable log all give the same answer: the
-    entries are emitted with no `lastmod` rather than with an invented one.
+  - **A shallow clone has no git dates.** Vercel builds from a shallow clone, where `git log` dates
+    every untouched file with the boundary commit. That is a date that looks real and is not, so git
+    dates are only trusted from a full clone. The fallback is neither silence nor the build clock:
+    it is `lib/sitemap-dates.ts`, a committed manifest of the same per-file commit dates, generated
+    from a full clone by `scripts/generate-sitemap-dates.mjs`. A manifest that lags a page change
+    understates that route's date until the next regeneration -- the correct direction to be wrong
+    in, per the limit above. `lib/seo-surface.test.ts` asserts every entry is dated in any clone,
+    the assertion whose absence let production emit no `lastmod` at all while this code looked done.
 */
 const ROUTE_SOURCE = (path: string): string => {
   if (path.startsWith("/docs/")) return "lib/docs-content.ts";
@@ -183,16 +188,29 @@ const { lastCommitDate, newestCommitUnder } = (() => {
   };
 })();
 
+const manifestDate = (file: string): Date | undefined => {
+  const raw = SITEMAP_SOURCE_DATES[file];
+  if (!raw) return undefined;
+  const parsed = new Date(raw);
+  return Number.isNaN(parsed.getTime()) ? undefined : parsed;
+};
+
 /**
  * A V34 route's body lives in `components/v34/routes/<key>/` as well as in its page file, so its date is
- * the newer of the two. A route with no such folder yet keeps the page file's date.
+ * the newer of the two. A route with no such folder yet keeps the page file's date. Each side prefers
+ * the live git date and falls back to the committed manifest, so a shallow build still emits the real
+ * per-route dates instead of none.
  */
 function routeDate(path: string): Date | undefined {
-  const page = lastCommitDate(ROUTE_SOURCE(path));
+  const source = ROUTE_SOURCE(path);
   const route = v34RouteByPath(path === "" ? "/" : path);
-  if (!page || !route) return page;
-  const body = newestCommitUnder(`components/v34/routes/${route.key}/`);
-  return body && body > page ? body : page;
+  const candidates = [
+    lastCommitDate(source) ?? manifestDate(source),
+    ...(route
+      ? [newestCommitUnder(`components/v34/routes/${route.key}/`) ?? manifestDate(`components/v34/routes/${route.key}/`)]
+      : []),
+  ].filter((value): value is Date => value !== undefined);
+  return candidates.length ? new Date(Math.max(...candidates.map((value) => value.getTime()))) : undefined;
 }
 
 export default function sitemap(): MetadataRoute.Sitemap {

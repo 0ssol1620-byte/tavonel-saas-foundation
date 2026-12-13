@@ -58,9 +58,9 @@ describe("routeJsonLd", () => {
         expect(article, r.key).toBeUndefined();
         continue;
       }
-      expect(article, r.key).toMatchObject({ datePublished: r.article.published, dateModified: r.article.modified });
+      expect(article, r.key).toMatchObject({ datePublished: r.article.published, dateModified: r.article.modified, inLanguage: "en" });
       // Same spelling as the site-wide graph's `url`/`@id` (no trailing slash).
-      const org = { "@type": "Organization", name: "TAVONEL", url: "https://tavonel.com" };
+      const org = { "@id": "https://tavonel.com/#organization" };
       expect(article, r.key).toMatchObject({ author: org, publisher: org });
     }
   });

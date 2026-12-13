@@ -5,6 +5,7 @@ import type { Metadata } from "next";
   resolver live in `lib/solution-proof-picks`; `lib/solution-workflows.test.ts` pins both halves.
 */
 import { SOLUTION_PROOF_PICKS, solutionWorkflowEvidence, type WorkflowKind } from "@/lib/solution-proof-picks";
+import BreadcrumbJsonLd from "@/components/breadcrumb-json-ld";
 import ExploreStage from "@/components/explore/explore-stage";
 import SiteFooter from "@/components/v34/shell/site-footer";
 import SiteHeader from "@/components/v34/shell/site-header";
@@ -197,6 +198,7 @@ const shellPart = { className: tokens.site, "data-v34-site": "", "data-v34-chrom
 export default function ExplorePage() {
   return (
     <div className={tokens.container} style={{ display: "contents" }}>
+      <BreadcrumbJsonLd trail={[{ name: "Explore", path: "/explore" }]} />
       <div {...shellPart}>
         <SiteHeader deep={deep} />
       </div>

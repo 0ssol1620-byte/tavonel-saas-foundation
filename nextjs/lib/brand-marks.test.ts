@@ -103,6 +103,7 @@ describe("the logomark", () => {
     expect(read("public/icon.svg")).toBe(favicon);
     expect(read("app/layout.tsx")).toContain("/brand/page-seal-v22.svg");
     expect(read("app/layout.tsx")).toContain("/brand/page-seal-v22-32.png");
+    expect(read("app/layout.tsx")).toContain('apple: [{ url: "/apple-icon", sizes: "180x180", type: "image/png" }]');
     expect(read("app/manifest.ts")).toContain("/brand/page-seal-v22-192.png");
     expect(read("app/manifest.ts")).toContain("/brand/page-seal-v22-512.png");
   });

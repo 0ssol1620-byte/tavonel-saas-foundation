@@ -37,6 +37,7 @@ import {
   REMOTE_MCP_STAGE3_TOOL_SCOPES,
   remoteMcpEnabled,
 } from "./remote-mcp";
+import { REMOTE_MCP_ERROR_CODES, RETRY_AFTER_MAX_SECONDS, type RemoteMcpErrorCode } from "./remote-mcp-errors";
 
 /*
   The remote read-only connector serves the nine stdio tools, plus three groups the operator turns on one by one
@@ -50,6 +51,24 @@ const REMOTE_MCP_GROUP_SIZES = {
   stage3: Object.keys(REMOTE_MCP_STAGE3_TOOL_SCOPES).length,
 } as const;
 export const REMOTE_MCP_MOST_TOOLS = MCP_TOOLS.length + REMOTE_MCP_GROUP_SIZES.canonical + REMOTE_MCP_GROUP_SIZES.stage2 + REMOTE_MCP_GROUP_SIZES.stage3;
+
+/*
+  The canonical tool-failure codes of the remote MCP (lib/remote-mcp-errors.ts), with the words the
+  /docs/mcp table prints for each. The rows are mapped over REMOTE_MCP_ERROR_CODES and this record is
+  keyed by its type, so a code added there does not compile here until it is documented. The Retryable
+  column mirrors toolFailureMeta: only RATE_LIMIT and RETRYABLE can succeed asked again unchanged.
+*/
+const MCP_ERROR_GUIDANCE: Record<RemoteMcpErrorCode, [string, string]> = {
+  ACCESS_DENIED: ["The call was refused on identity or scope: no token, an expired or revoked token, or a token without the scope the tool reads through.", "Reconnect so the client signs in again. A key made by hand needs the read scopes the tools use."],
+  REVISION_EXPIRED: ["The revision the call pinned, by snapshot id or cursor, is no longer the World's active revision.", "Read the World again and re-ask against the current revision; do not reuse the cursor."],
+  INCOMPLETE_SCOPE: ["Part of what was asked for sits outside the scope this connection was granted.", "Narrow the request to the granted scope; asking again unchanged is refused the same way."],
+  BUDGET_LIMIT: ["The answer would exceed the size budget for one tool result, and nothing is shortened to fit.", "Ask for less, with a smaller limit where the tool takes one."],
+  RATE_LIMIT: ["Too many calls in the window the API allows this key.", "Wait retry_after_seconds where the result carries it, then ask again."],
+  RETRYABLE: ["The server could not finish the call: an upstream 5xx, or a failure with no more specific code.", "Ask again unchanged."],
+  UNSUPPORTED: ["The call asked for something this World does not record, or this surface does not offer.", "Drop the argument or filter the result text names."],
+  NOT_FOUND: ["No such thing in this World, or not one this connection may see; the two answers are identical on purpose.", "Check the id against a fresh list or search."],
+  INVALID_INPUT: ["The call itself was wrong: an argument of the wrong shape, or a tool name that does not exist.", "Fix what the result text names, then ask again."],
+};
 
 /*
   The documentation, as data.
@@ -1423,6 +1442,19 @@ console.log("compile job:", accepted.jobId);` },
           ["403 MCP_ORIGIN_REFUSED, or a client that wants a stream or a session id", "A request that carries an Origin header from another origin is refused. The endpoint serves JSON responses only, with no stream and no session id, and answers GET /api/mcp with 405.", "Connect from the vendor's cloud connector or a local client, not from a web page on another origin."],
         ],
       },
+      { kind: "heading", text: "When a tool call fails" },
+      { kind: "prose", text: `A failed tool call is a result with isError: true, not a JSON-RPC error. Where the operator has the stage-3 extension group on, the result also carries _meta["tavonel/error"] with a canonical code and a retryable flag, and on a rate limit a retry_after_seconds wait of at most ${RETRY_AFTER_MAX_SECONDS} seconds, mirrored as the HTTP Retry-After header. The result text still names the specific refusal; the code is the part to switch on, and retryable says whether asking again unchanged can help.` },
+      {
+        kind: "table",
+        head: ["Code", "What it means", "Retryable", "What to do"],
+        rows: REMOTE_MCP_ERROR_CODES.map((code) => [
+          code,
+          MCP_ERROR_GUIDANCE[code][0],
+          code === "RATE_LIMIT" || code === "RETRYABLE" ? "Yes" : "No",
+          MCP_ERROR_GUIDANCE[code][1],
+        ]),
+      },
+      { kind: "note", text: "Where the stage-3 group is off, _meta is absent and the result text is the whole answer; isError and the text are the same either way. A JSON-RPC error answer carries no canonical code; the code annotates failed tool results only." },
       /*
         MCP audit 2026-12-11. Three different things were being called "the MCP server", with one tool count between them.
         They are three surfaces, each with its own number or none: the stdio package (the nine, MCP_TOOLS), the remote

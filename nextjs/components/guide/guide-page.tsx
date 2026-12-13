@@ -112,7 +112,7 @@ export function GuidePage({ language }: { language: GuideLanguage }) {
   );
   const trail = korean
     ? [{ name: "한국어 안내", path: "/ko" }, { name: ui.title, path: "/ko/guide" }]
-    : [{ name: "Journal", path: "/journal" }, { name: ui.title, path: "/guide" }];
+    : [{ name: ui.title, path: "/guide" }];
 
   return (
     <PublicSitePage template="T3" path={korean ? undefined : "/guide"}>

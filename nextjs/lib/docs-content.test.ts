@@ -10,6 +10,7 @@ import { DOCS_GROUPS, DOCS_SECTIONS, DOCS_VERSION, docsSearchIndex, findDocsSect
 import { curlFor, pythonFor, readDocsEndpoints, snippetFor, SNIPPET_LANGUAGES, typescriptFor } from "./docs-endpoints";
 // The docs table is checked against the tool list of the server people actually download.
 import { TOOLS as MCP_TOOLS } from "../public/developer/tavonel-mcp.mjs";
+import { REMOTE_MCP_ERROR_CODES } from "./remote-mcp-errors";
 
 /*
   Documentation that cannot drift from the product.
@@ -379,6 +380,18 @@ describe("search", () => {
     // Somebody searching for this is looking for the paragraph that mentions it.
     expect(searchText(runEvents)).toContain("last-event-id");
     expect(index).toHaveLength(DOCS_SECTIONS.length);
+    // The section summary length is pinned above; this pins what the index itself
+    // hands the search UI, so a mapping that blanks a field fails here. `code` is
+    // deliberately absent: sections without code blocks legitimately carry "".
+    for (const entry of index) {
+      expect(entry.title.trim(), `${entry.slug}: empty title in the search index`).not.toBe("");
+      expect(entry.summary.trim(), `${entry.slug}: empty summary in the search index`).not.toBe("");
+      expect(entry.group.trim(), `${entry.slug}: empty group in the search index`).not.toBe("");
+      expect(entry.chunks.length, `${entry.slug}: no chunks in the search index`).toBeGreaterThan(0);
+      for (const chunk of entry.chunks) {
+        expect(chunk.display.trim(), `${entry.slug}: empty chunk display in the search index`).not.toBe("");
+      }
+    }
   });
 
   /*
@@ -667,6 +680,19 @@ describe("/docs/mcp retry guidance matches the facade", () => {
     expect(text).toContain("search answers DELIVERY_OVER_TOOL_RESULT_BUDGET, and a smaller limit is the retry");
     expect(text).toContain("fetch takes only the result id and answers FETCH_OVER_BUDGET");
     expect(text).not.toContain("DELIVERY_OVER_TOOL_RESULT_BUDGET or FETCH_OVER_BUDGET");
+  });
+});
+
+describe("/docs/mcp names the canonical tool-failure codes", () => {
+  afterEach(() => { vi.unstubAllEnvs(); vi.resetModules(); });
+  it("lists every code lib/remote-mcp-errors.ts can attach, under its _meta key", async () => {
+    vi.stubEnv("TAVONEL_REMOTE_MCP_ENABLED", "true");
+    vi.resetModules();
+    const { findDocsSection } = await import("./docs-content");
+    const text = JSON.stringify(findDocsSection("mcp")!.blocks);
+    expect(text).toContain("When a tool call fails");
+    expect(text).toContain("tavonel/error");
+    for (const code of REMOTE_MCP_ERROR_CODES) expect(text, code).toContain(code);
   });
 });
 
