@@ -169,7 +169,7 @@ export default function BenchmarksPage() {
   if (!recovery?.receipt) throw new Error("The published recovery result requires receipt R-01");
 
   return (
-    <PublicSitePage template="T5">
+    <PublicSitePage template="T5" path="/benchmarks">
       <section className={"scene doc " + styles.benchmarkScene}>
         <div className="shell">
           <div className="body">

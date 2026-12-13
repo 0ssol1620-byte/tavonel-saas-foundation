@@ -115,7 +115,7 @@ export function GuidePage({ language }: { language: GuideLanguage }) {
     : [{ name: "Journal", path: "/journal" }, { name: ui.title, path: "/guide" }];
 
   return (
-    <PublicSitePage template="T3">
+    <PublicSitePage template="T3" path={korean ? undefined : "/guide"}>
       <BreadcrumbJsonLd trail={trail} />
       <section className="scene doc docs-reading-surface" aria-labelledby="guide-title">
         <div className="shell"><div className={layout.layout}>

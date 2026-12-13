@@ -19,7 +19,7 @@ import s from "./v34-page.module.css";
  * The skip link is the root layout's `SkipLink`, which points at `#main`; `main` is focusable so
  * that jump lands the keyboard on the page body. No second skip link is rendered here.
  */
-export default function V34Page({ route, path, surface = "paper", className, template, children }: {
+export default function V34Page({ route, path, surface, className, template, children }: {
   /** The registry route this page is. A retained public route (docs, legal, status ...) has none. */
   route?: V34RouteKey;
   /**
@@ -27,7 +27,7 @@ export default function V34Page({ route, path, surface = "paper", className, tem
    * (`current()`: /solutions/knowledge-graph marks Solutions). A registry route's path comes from `route`.
    */
   path?: string;
-  /** The surface the page body sits on before any band paints its own. */
+  /** The surface the page body sits on before any band paints its own. Unset: the page's own ground (deep where its RouteDesign row says so, else paper). */
   surface?: V34Surface;
   /** Classes a retained page's own stylesheets key on (`PublicSitePage` passes "page public-page"). */
   className?: string;
@@ -47,7 +47,7 @@ export default function V34Page({ route, path, surface = "paper", className, tem
   return (
     <div className={className ? `${tokens.site} ${className}` : tokens.site} data-v34-site="" data-v34-chrome={deep ? "deep" : undefined} data-template={declared}>
       <SiteHeader currentPath={currentPath} deep={deep} />
-      <main id="main" tabIndex={-1} className={`${surfaceClass(surface)} ${s.main}`}>
+      <main id="main" tabIndex={-1} className={`${surfaceClass(surface ?? (deep ? "deep" : "paper"))} ${s.main}`}>
         {children}
       </main>
       <SiteFooter deep={deep} />
