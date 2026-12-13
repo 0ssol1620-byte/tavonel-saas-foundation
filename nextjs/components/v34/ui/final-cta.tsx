@@ -18,8 +18,8 @@ export function FinalCta({ title, cta, tone = "routeFoot", eyebrow, secondary }:
   cta?: SiteLink;
   eyebrow?: string;
   secondary?: SiteLink;
-  /** The route strip, or the stronger green close the home page uses. */
-  tone?: "routeFoot" | "final";
+  /** The route strip, the stronger green close the home page uses, or the strip of a route on the deep ground (lime action). */
+  tone?: "routeFoot" | "final" | "deep";
 }) {
   const action = cta ?? createWorldAction();
   return (
@@ -30,7 +30,7 @@ export function FinalCta({ title, cta, tone = "routeFoot", eyebrow, secondary }:
           <h2 id="v34-final-title" className={s.title}>{title}</h2>
         </div>
         <div className={s.actions}>
-          <ButtonLink href={action.href} tone="primary">{action.label}</ButtonLink>
+          <ButtonLink href={action.href} tone={tone === "deep" ? "onDark" : "primary"}>{action.label}</ButtonLink>
           {secondary ? <Link className={s.secondary} href={secondary.href as Route} prefetch={false}>{secondary.label}</Link> : null}
         </div>
       </div>

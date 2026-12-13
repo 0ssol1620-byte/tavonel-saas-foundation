@@ -26,7 +26,8 @@
   surface of `tokens.module.css`). It is a different axis from `surface`: `surface` is the plan's page
   character and dark-share budget (a light-default reading, unchanged), `ground` is what the page is
   actually drawn on. `V34Page` reads it, so a route's ground is this one row and nothing else: stage 1
-  made Home the only deep row; a later stage flips a route by changing its row here. Nothing in this
+  made Home a deep row (chrome only), stage 2.1 makes /compare the first whole-page deep row; a later
+  stage flips a route by changing its row here. Nothing in this
   table says how much of a body is dark; the dark share and band cap above are untouched by it.
 
   `surface` is the PAGE character (plan: Paper / Hybrid / Instrument), not a band's colour class.
@@ -146,8 +147,8 @@ const SIGNATURES: Readonly<Record<string, RouteSignature>> = {
   "/docs/mcp": "execution-trace", "/changelog": "revision-timeline", "/evidence": "evidence-lens",
 };
 
-/* The routes drawn on the deep ground. Dark-theme stage 1 shipped Home only; the stage that flips a route adds its path here. */
-const DEEP_GROUND = ["/"];
+/* The routes drawn on the deep ground. Dark-theme stage 1 shipped Home (chrome); stage 2.1 flips /compare end to end (the pilot); the stage that flips a route adds its path here. */
+const DEEP_GROUND = ["/", "/compare"];
 
 /* Section 2.4: "/world, /explore and the real workbenches are exempt from the length rules". /demo shares /explore's
    plan row but is not named by the exemption, so it is left null (unspecified) rather than guessed either way. */

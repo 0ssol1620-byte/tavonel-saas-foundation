@@ -395,7 +395,8 @@ test.describe("Home keeps main's header and footer colours", () => {
     }
   };
 
-  for (const path of ["/"]) {
+  /* Every path here is a deep row of lib/v34/route-design.ts (Home since stage 1, /compare since stage 2.1). */
+  for (const path of ["/", "/compare"]) {
     test(`on ${path}`, async ({ page }, testInfo) => {
       await page.goto(path);
       await chromeColours(page, testInfo, true);

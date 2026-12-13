@@ -19,6 +19,7 @@
  */
 
 import { expect, test, type Page } from "@playwright/test";
+import { routeDesign } from "@/lib/v34/route-design";
 import {
   V34_WIDTHS,
   applyTextZoom200,
@@ -41,8 +42,11 @@ import { WORLD_ROOT, assertWorldAgreement, forceWorldMode, readWorldState, stati
 import { checkSeo, checkSeoUnique, fetchSeo, fetchSitemapPaths, type SeoFacts } from "./support/v34-seo";
 import { flushReceipt, qaOut, record, screenshotPath, writeScreenshot } from "./support/v34-receipt";
 
-/* `rootScheme`: the workbench on /explore keeps its dark root under the V34 header (WO-CI-6C); every V34 body is light. */
+/* `rootScheme`: the workbench on /explore keeps its dark root under the V34 header (WO-CI-6C); a route whose RouteDesign
+   ground is deep (lib/v34/route-design.ts: Home, /compare) has the dark root too (tokens.module.css, dark-theme stage 2.1);
+   every other V34 body is light. */
 type RouteRow = { path: string; release: "live" | "held"; rootScheme?: "dark" };
+const rootSchemeOf = (path: string, declared?: "dark") => declared ?? (routeDesign(path)?.ground === "deep" ? "dark" : "light");
 
 /*
   Lane F-lib builds "@/lib/v34/routes"; until integration the import is allowed to fail so this
@@ -138,7 +142,8 @@ if (routes.length === 0) {
   });
 }
 
-for (const { path: route, release, rootScheme = "light" } of routes) {
+for (const { path: route, release, rootScheme: declaredScheme } of routes) {
+  const rootScheme = rootSchemeOf(route, declaredScheme);
   const heldInProduction = release === "held" && serverMode === "production";
 
   /* Default-state passes at every width, in light and dark OS appearance. */

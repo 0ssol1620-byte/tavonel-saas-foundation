@@ -236,8 +236,9 @@ describe("RouteDesign manifest, section 5.5 fields", () => {
 });
 
 /* Dark-theme stage 2.0. The ground a route's chrome is drawn on, written out independently of the module:
-   stage 1 made Home the one deep row. A later stage that flips a route changes this list and the row together. */
-const DEEP_PLAN = ["/"];
+   stage 1 made Home a deep row (chrome), stage 2.1 made /compare the first whole-page deep row. A later stage that
+   flips a route changes this list and the row together. */
+const DEEP_PLAN = ["/", "/compare"];
 
 describe("RouteDesign manifest, ground (dark-theme stage 2.0)", () => {
   it("declares paper or deep on every row: there is no row without a ground", () => {
@@ -247,13 +248,15 @@ describe("RouteDesign manifest, ground (dark-theme stage 2.0)", () => {
   it("is deep exactly where the stage that flipped it says, and paper everywhere else", () => {
     expect(ROUTE_DESIGN.filter((r) => r.ground === "deep").map((r) => r.path)).toEqual(DEEP_PLAN);
     expect(routeDesign("/")?.ground).toBe("deep");
-    for (const path of ["/pricing", "/explore", "/benchmarks", "/guide", "/compare", "/docs/quickstart", "/research/notes"]) {
+    expect(routeDesign("/compare")?.ground).toBe("deep");
+    for (const path of ["/pricing", "/explore", "/benchmarks", "/guide", "/teams", "/docs/quickstart", "/research/notes"]) {
       expect(routeDesign(path)?.ground, path).toBe("paper");
     }
   });
 
   it("changes no dark share and no band cap: ground is its own axis, so the plan's numbers above still stand", () => {
     expect(routeDesign("/")).toMatchObject({ surface: "paper", darkShareMin: 25, darkShareMax: 35, maxDarkBands: 2 });
+    expect(routeDesign("/compare")).toMatchObject({ surface: null, darkShareMin: null, darkShareMax: null, maxDarkBands: 2 });
   });
 });
 
@@ -430,7 +433,9 @@ describe("dark bands: the counter", () => {
       .flatMap((m) => [...m[1]!.matchAll(/\.(\w+)/g)].map((c) => c[1]!));
     // `deep` (dark-theme stage 1) is the dark chrome ground of the header, drawer and footer. It is never a band in a
     // route body, so it is not counted above, but it does carry the dark scheme, so it is listed here.
-    expect([...darkSchemeSelectors].sort()).toEqual([...DARK_SURFACES, "deep"].sort());
+    // `site` (dark-theme stage 2.1) is the document rule `html:has(.site[data-v34-chrome="deep"])`: the root of a page whose
+    // RouteDesign ground is deep carries the dark scheme (scrollbar, overscroll). It is a rule on the document, not a band surface.
+    expect([...darkSchemeSelectors].sort()).toEqual([...DARK_SURFACES, "deep", "site"].sort());
   });
 });
 
@@ -537,6 +542,16 @@ describe("inversion-aware metrics, parameterised by the route's declared ground"
     const pricing = routeDesign("/pricing")!; // paper ground, plan range 0-10
     expect(shareFindings(pricing, { dark: 5, paper: 95, evidence: 0 })).toEqual([]);
     expect(shareFindings(pricing, { dark: 50, paper: 50, evidence: 0 })).toEqual([expect.stringContaining("outside the plan's 0-10%")]);
-    expect(shareFindings(routeDesign("/compare")!, { dark: 50, paper: 50, evidence: 0 }), "a silent row has no range to break").toEqual([]);
+    expect(shareFindings(routeDesign("/teams")!, { dark: 50, paper: 50, evidence: 0 }), "a silent paper row has no range to break").toEqual([]);
+    expect(shareFindings(routeDesign("/compare")!, { dark: 50, paper: 50, evidence: 0 }), "a silent deep row still answers to the floor and the cap").toEqual([expect.stringContaining("under the 90% floor"), expect.stringContaining("over the 10% cap")]);
+  });
+
+  it("holds the first deep body (/compare, stage 2.1) to its ground: no light band, within the cap counted against the ground", () => {
+    const html = renderToStaticMarkup(BODIES.compare());
+    const { colour, max } = bandCap(routeDesign("/compare")!);
+    expect(colour).toBe("light");
+    expect(countLightBands(html)).toBe(0);
+    expect(bandsAgainstGround(html, "deep")).toBeLessThanOrEqual(max!);
+    expect(countDarkBands(html), "a dark scene band would be a second ground inside the deep one").toBe(0);
   });
 });
