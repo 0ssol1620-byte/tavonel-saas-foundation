@@ -147,10 +147,10 @@ describe("pageMetadata refuses a verification date that verifies nothing", () =>
 describe("the Korean entry page stands on a fact, not a translation", () => {
   const copyDeck = readFileSync(new URL("./landing-v2-copy.ts", import.meta.url), "utf8");
 
-  it("has no page file of its own: /ko redirects with a 308", () => {
+  it("has no page file of its own: /ko redirects with a 307", () => {
     expect(existsSync(new URL("../app/ko", import.meta.url)), "app/ko is gone").toBe(false);
     const config = readFileSync(new URL("../next.config.mjs", import.meta.url), "utf8");
-    expect(config).toContain('{ source: "/ko", destination: "/", permanent: true }');
+    expect(config).toContain('{ source: "/ko", destination: "/", permanent: false }');
   });
 
   it("carries the commercial facts it states, and states them as the catalog does", () => {

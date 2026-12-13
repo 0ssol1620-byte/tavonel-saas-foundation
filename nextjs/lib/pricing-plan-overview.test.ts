@@ -64,10 +64,10 @@ describe("pricing plan overview", () => {
     expect(english).toContain('id={pricingPlanId(index)} tabIndex={-1}');
   });
 
-  it("has no Korean pricing page: /ko/pricing redirects with a 308", () => {
+  it("has no Korean pricing page: /ko/pricing redirects with a 307", () => {
     expect(existsSync(new URL("../app/ko", import.meta.url))).toBe(false);
     const config = readFileSync(new URL("../next.config.mjs", import.meta.url), "utf8");
-    expect(config).toContain('{ source: "/ko/:path*", destination: "/:path*", permanent: true }');
+    expect(config).toContain('{ source: "/ko/:path*", destination: "/:path*", permanent: false }');
   });
 });
 
