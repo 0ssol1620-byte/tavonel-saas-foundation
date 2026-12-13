@@ -31,6 +31,7 @@ export function MarketsBody() {
 
       <Hero
         variant="split"
+        surface="deep"
         eyebrow={HERO.eyebrow}
         title={route.heading}
         lead={route.description}
@@ -45,7 +46,7 @@ export function MarketsBody() {
 
       <PersonaEvidenceBand route={route.path} />
 
-      <Section surface="paper" eyebrow={SAMPLE.eyebrow} title={SAMPLE.title} lead={SAMPLE.lead}>
+      <Section surface="deep" eyebrow={SAMPLE.eyebrow} title={SAMPLE.title} lead={SAMPLE.lead}>
         <div className={s.sampleHead}>
           <Tag kind="Sample" />
           <CorpusStats
@@ -71,7 +72,7 @@ export function MarketsBody() {
         <a className={s.exploreLink} href={EXPLORE_CTA.href}>{EXPLORE_CTA.label} →</a>
       </Section>
 
-      <Section surface="light" eyebrow={TIME.eyebrow} title={TIME.title} lead={TIME.lead}>
+      <Section surface="deep" eyebrow={TIME.eyebrow} title={TIME.title} lead={TIME.lead}>
         <ul className={s.points}>
           {TIME.items.map((item) => (
             <li key={item.title} className={s.point}>
@@ -82,7 +83,7 @@ export function MarketsBody() {
         </ul>
       </Section>
 
-      <Section surface="connect" eyebrow={ACCESS.eyebrow} title={ACCESS.title} lead={ACCESS.lead}>
+      <Section surface="deep" eyebrow={ACCESS.eyebrow} title={ACCESS.title} lead={ACCESS.lead}>
         <div className={s.tools}><ToolList /></div>
         <div className={s.accessActions}>
           <ButtonLink href={ACCESS.primary.href} tone="onDark">{ACCESS.primary.label}</ButtonLink>
@@ -92,7 +93,7 @@ export function MarketsBody() {
 
       <Bridge eyebrow={JOURNAL.eyebrow} title={JOURNAL.title} text={JOURNAL.text} href={JOURNAL.href} label={JOURNAL.label} />
 
-      <FinalCta title={FINAL.title} />
+      <FinalCta title={FINAL.title} tone="deep" />
     </>
   );
 }

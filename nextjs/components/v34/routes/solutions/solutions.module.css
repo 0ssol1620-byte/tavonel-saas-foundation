@@ -1,5 +1,5 @@
 /*
-  /solutions only. Colours come from --v34-* tokens and nothing else. A card sits on the `light`
+  /solutions only. Colours come from --v34-* tokens and nothing else. A card is a deep panel on the `deep`
   surface class (which declares its own colour and background), and the bands around it set their
   own, so a rule here that paints a background also states its foreground.
   No animation: hover and focus change paint, nothing moves.
@@ -39,6 +39,8 @@
   padding: 24px;
   border: 1px solid var(--v34-fg-rule);
   border-radius: var(--v34-radius-panel);
+  background: var(--v34-d-panel);
+  color: var(--v34-d-ink);
 }
 
 .card:hover {
@@ -102,7 +104,7 @@
 
 .text {
   margin: 0;
-  color: var(--v34-fg-muted);
+  color: var(--v34-d-ink-2);
   line-height: 1.55;
 }
 

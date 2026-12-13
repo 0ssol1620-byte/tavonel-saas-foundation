@@ -54,20 +54,20 @@ export function EnterpriseBody() {
     <>
       <Hero
         variant="split"
-        surface="green"
+        surface="deep"
         eyebrow={HERO.eyebrow}
         title={route.heading}
         lead={route.description}
         actions={
           <>
-            <ButtonLink href={contact}>{HERO.primary}</ButtonLink>
+            <ButtonLink href={contact} tone="onDark">{HERO.primary}</ButtonLink>
             <ButtonLink href={HERO.secondary.href} tone="secondary">{HERO.secondary.label}</ButtonLink>
           </>
         }
         art={<Figure art={<EnterpriseArt />} caption={HERO.figureCaption} />}
       />
 
-      <Section id={"team" satisfies JumpId} surface="paper" title={TASKS.title} lead={TASKS.lead}>
+      <Section id={"team" satisfies JumpId} surface="deep" title={TASKS.title} lead={TASKS.lead}>
         <nav aria-label="On this page">
           <ul className={s.jump}>
             {(Object.entries(JUMP) as [JumpId, string][]).map(([id, label]) => (
@@ -85,12 +85,12 @@ export function EnterpriseBody() {
         </ul>
       </Section>
 
-      <Section id={"trace" satisfies JumpId} surface="light" title={TRACE.title}>
+      <Section id={"trace" satisfies JumpId} surface="deep" title={TRACE.title}>
         <SampleFrame demo={signedProductDemo} />
         <Steps steps={TRACE.steps} />
       </Section>
 
-      <Section id={"run" satisfies JumpId} surface="green" title={OPERATIONS.title}>
+      <Section id={"run" satisfies JumpId} surface="deep" title={OPERATIONS.title}>
         <ul className={s.items}>
           {OPERATIONS.items.map(([title, body]) => (
             <li key={title} className={s.item}>
@@ -101,12 +101,12 @@ export function EnterpriseBody() {
         </ul>
       </Section>
 
-      <Section id={"pilot" satisfies JumpId} surface="paper" title={PILOT.title}>
+      <Section id={"pilot" satisfies JumpId} surface="deep" title={PILOT.title}>
         <Steps steps={PILOT.steps} />
         <p className={s.prose}>{PILOT.outcome}</p>
       </Section>
 
-      <Section id={"scoped" satisfies JumpId} surface="light" title={SCOPED.title} lead={SCOPED.lead}>
+      <Section id={"scoped" satisfies JumpId} surface="deep" title={SCOPED.title} lead={SCOPED.lead}>
         <ul className={s.scoped}>
           {SCOPED.cards.map((card) => (
             <li key={card.title} className={s.scopedCard}>
@@ -118,7 +118,7 @@ export function EnterpriseBody() {
         </ul>
       </Section>
 
-      <Section id={"review" satisfies JumpId} surface="paper" title={REVIEW.title} lead={`${PROVISIONS.lead} ${provisionSummary()}`}>
+      <Section id={"review" satisfies JumpId} surface="deep" title={REVIEW.title} lead={`${PROVISIONS.lead} ${provisionSummary()}`}>
         <Provisions />
         <p className={s.prose}>
           Review the maintained public record in the{" "}
@@ -137,7 +137,7 @@ export function EnterpriseBody() {
         </p>
       </Section>
 
-      <Section id={"cost" satisfies JumpId} surface="light" title={COST.title}>
+      <Section id={"cost" satisfies JumpId} surface="deep" title={COST.title}>
         <p className={s.proseTight}>
           The published plans and the pages each one includes are on{" "}
           <Link className={s.inline} href={registryPath("pricing")} prefetch={false}>Pricing</Link>, in US dollars and
@@ -145,7 +145,7 @@ export function EnterpriseBody() {
         </p>
       </Section>
 
-      <FinalCta title={FINAL.title} cta={{ href: contact, label: HERO.primary }} secondary={{ href: security, label: FINAL.secondary }} />
+      <FinalCta title={FINAL.title} cta={{ href: contact, label: HERO.primary }} secondary={{ href: security, label: FINAL.secondary }} tone="deep" />
     </>
   );
 }
