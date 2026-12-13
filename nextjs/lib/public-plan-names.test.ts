@@ -365,6 +365,11 @@ const RENDERED_OFF: Record<string, () => Promise<string>> = {
   // The connect-agent page forwards remoteMcpEnabled() into its body; every sentence it prints comes from that body, so both keys render it off.
   "app/connect/agent/page.tsx": () => switchedOff(connectAgentBodyOff),
   "components/connect-agent/agent-page.tsx": () => switchedOff(connectAgentBodyOff),
+  // The developers page prints the remote connector sentence only behind the switch (Bundle A, 2026-12-13).
+  "components/v34/routes/developers/developers.tsx": () => switchedOff(async () => {
+    const { DevelopersBody } = await import("@/components/v34/routes/developers/developers");
+    return renderedText(renderToStaticMarkup(createElement(DevelopersBody)));
+  }),
   "components/workspace/connect-ai-panel.tsx": () => switchedOff(async () => {
     const { default: ConnectAiPanel } = await import("@/components/workspace/connect-ai-panel");
     return renderedText(renderToStaticMarkup(createElement(ConnectAiPanel)));

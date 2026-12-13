@@ -381,5 +381,10 @@
     :global(body:has([data-v34-chrome="deep"])) .panel p a:hover {
       color: var(--v34-d-ink, #f7f8f8) !important;
     }
+    /* The deep answer edge above is !important, so the base hover (border to --text-hi)
+       needs its deep twin or hover paints nothing. */
+    :global(body:has([data-v34-chrome="deep"])) .panel .actions button:hover {
+      border-color: var(--v34-d-ink, #f7f8f8) !important;
+    }
   }
 }
