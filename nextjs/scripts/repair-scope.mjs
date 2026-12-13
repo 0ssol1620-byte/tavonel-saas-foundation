@@ -3002,8 +3002,10 @@ export const PUBLIC_MARKETING_AFFECTED_BROWSER_FILES = Object.freeze([
 // OPS GAPS (2026-12-10): both pins re-pinned after review of one dependency add, `@sentry/nextjs` ^11.25.0 (peer next ^15), for
 // server-side error reporting that is off unless SENTRY_DSN is set (lib/sentry-server.ts). package.json gains that one line; the
 // lockfile gains the Sentry tree and moves nothing else that is already pinned.
+// FLAKE (2026-12-13): package.json re-pinned after two script adds, `lint:cached` and `check:local`
+// (eslint --cache for repeated local gate runs); `check`/`lint` byte-identical, no dependency, lockfile or engine change.
 export const MARKETING_TOOLING_POSTIMAGES = Object.freeze({
-  "nextjs/package.json": "5cf5693bb67c4fde62445d64906c8988db103187a7568832b1488d1d5ac1f591",
+  "nextjs/package.json": "54f1175a96494d28347696a5c4ec92869e1aa44a79ac3d86652e903d12ff11c7",
   "nextjs/pnpm-lock.yaml": "ef25935d2994f6d8ef55ce58d03a8d32fee2c1ee860316ec1edf668225cdc3ae"
 });
 // Shared test discovery: the exact global Vitest config, edited by the product author. A change is admitted only when every
