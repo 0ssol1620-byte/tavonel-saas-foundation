@@ -23,7 +23,7 @@
     .arrow { position: absolute; top: 12px; right: 10px; color: var(--source); font-size: 15px; }
     /* CRITIQUE-R1 #11: the index is one rounded white sheet with hairline seams, like every list on the page; the plan
        name is ink, and the row itself is the control. */
-    .list { gap: 1px; overflow: hidden; border: 0; border-radius: var(--tv-r-inner); background: var(--seam); box-shadow: none; }
+    .list { gap: 1px; overflow: hidden; border: 0; border-radius: var(--tv-r-inner); background: var(--hairline); box-shadow: none; }
     .list li:nth-child(even), .list li:nth-child(n + 3) { border: 0; }
     .list a { padding-right: 12px; background: var(--g1); }
     .list a:hover { background: var(--ground); }

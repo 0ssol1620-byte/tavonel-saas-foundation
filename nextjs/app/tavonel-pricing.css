@@ -358,6 +358,8 @@
 .pricing-page[data-v34-chrome="deep"] .plan { border-right-color: var(--v34-d-hair-16); }
 .pricing-page[data-v34-chrome="deep"] .plan:nth-child(n + 3) { border-top-color: var(--v34-d-hair-16); }
 .pricing-page[data-v34-chrome="deep"] .plan + .plan { border-top-color: var(--v34-d-hair-16); }
+/* paper-product.css draws the third plan's divider one class deeper than the rule above, in a colour that vanishes on the dark ground. */
+.pricing-page[data-v34-chrome="deep"] .plan:nth-child(3n) { border-right-color: var(--v34-d-hair-16); }
 /* The recommended plan: a 3px ink rule on its top edge (it was the accent blue), no badge and no glow. */
 .pricing-page[data-v34-chrome="deep"] .plan[data-featured="1"]::before { background: var(--v34-d-ink); }
 .pricing-page[data-v34-chrome="deep"] .plan .price { color: var(--v34-d-ink); }
@@ -368,6 +370,8 @@
 .pricing-page[data-v34-chrome="deep"] .paper-purchase-boundary a { color: var(--v34-d-link); }
 .pricing-page[data-v34-chrome="deep"] .pricing-purchase { border-top-color: var(--v34-d-ink); }
 .pricing-page[data-v34-chrome="deep"] .pricing-purchase h2 { color: var(--v34-d-ink); }
+/* The usage estimator's only edge is its input's bottom border: a control edge, so the 3:1 control border, not the decorative hairline. */
+.pricing-page[data-v34-chrome="deep"] .usage-estimator input { border-bottom-color: var(--v34-d-control-border); }
 /* The ledger tables. */
 .pricing-page[data-v34-chrome="deep"] .docs-table :is(th, td) { border-bottom-color: var(--v34-d-hair-16); }
 @media (min-width: 621px) and (hover: hover) {
