@@ -91,7 +91,7 @@ export default function EvidenceWorkbench({ model, answers, technical, capturedO
         <article className={styles.result} aria-label="Selected sample answer">
           <header><span>Retrieved source passage</span><span className={styles.candidate}>Candidate · inspect evidence</span></header>
           {answer ? <><h2>{answer.question}</h2>
-            {answer.status === "grounded" ? <><blockquote>{answer.answer}</blockquote>
+            {answer.status === "grounded" ? <><blockquote data-evidence-inset="">{answer.answer}</blockquote>
               <p className={styles.answerNote}>This is a quotation selected by retrieval, not an independently verified conclusion.</p></>
               : <p className={styles.answerNote} role="status">{EXPLORE_COPY.askAbstentions[answer.reason]}</p>}
             <div className={styles.citations} aria-label="Source evidence">{regions.map(region => <button type="button" key={region.id} aria-pressed={active?.id === region.id} onClick={() => {setRegionId(region.id); arrivingAtSource.current = mobilePane !== "source"; setMobilePane("source");}}><span>{region.filename}</span><strong>Page {region.page} →</strong></button>)}</div>
@@ -100,7 +100,7 @@ export default function EvidenceWorkbench({ model, answers, technical, capturedO
         </article>
         <aside className={styles.source} aria-label="Original source viewer">
           <header><span>{active ? sourcePageQualifier(active.representationKind) : "Source"}</span><span>{active ? `Page ${active.page}` : "Unavailable"}</span></header>
-          {active ? <><OriginalSourcePage active={active} regions={regions} onSelectRegion={setRegionId} /><div className={styles.sourceExcerpt}><p>Source evidence · exact selected passage</p><blockquote>{active.excerpt}</blockquote></div></> : <p>The sample has no source page for this answer.</p>}
+          {active ? <><OriginalSourcePage active={active} regions={regions} onSelectRegion={setRegionId} /><div className={styles.sourceExcerpt}><p>Source evidence · exact selected passage</p><blockquote data-evidence-inset="">{active.excerpt}</blockquote></div></> : <p>The sample has no source page for this answer.</p>}
         </aside>
       </div>
     </>}

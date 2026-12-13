@@ -366,9 +366,11 @@ describe("the source sheet picks its columns by its own width", () => {
 });
 /*
   E6. Every CTA in the stage -- the next-act control and the closing row -- is the 8px CTA, and the filled
-  one paints the V34 action colour. The stage is outside `.site`, so it restates both tokens with their own
-  values as the fallback; this holds the restatement to the token sheet, and the radius to the CTAs only
-  (the rail's segments, the Ask bar and the header links keep theirs).
+  one paints the V34 action colour. The stage is outside `.site`, so it restates the radius token with its own
+  value as the fallback; this holds the restatement to the token sheet, and the radius to the CTAs only
+  (the rail's segments, the Ask bar and the header links keep theirs). Dark-theme stage 2.4: the stage is on the
+  deep ground, so the action is the deep ground's, --v34-d-signal (the lime, the same value as --v34-lime), which the
+  container wrapper carries: no fallback literal is restated any more.
 */
 describe("the stage's CTAs are the 8px CTA", () => {
   const strip = (source: string) => source.replace(/\r\n/g, "\n").replace(/\/\*[\s\S]*?\*\//g, "");
@@ -376,12 +378,12 @@ describe("the stage's CTAs are the 8px CTA", () => {
   const tokens = read("components/v34/tokens.module.css");
   const body = (selector: string) => new RegExp(selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + " \\{([^}]*)\\}").exec(stage)?.[1] ?? "";
 
-  it("restates the button radius and the action colour with the token sheet's own values", () => {
+  it("restates the button radius with the token sheet's own value, and takes the action colour from the deep palette with no literal", () => {
     expect(stage).toContain("--stage-radius-button: var(--v34-radius-button, 8px);");
     expect(tokens).toContain("--v34-radius-button: 8px;");
-    const action = /--stage-action: var\(--v34-header-btn, (#[0-9a-f]{6})\);/.exec(stage)?.[1];
-    expect(action, "the stage's action fallback").toBeDefined();
-    expect(tokens).toContain(`--v34-header-btn: ${action};`);
+    expect(stage).toContain("--stage-action: var(--v34-d-signal);");
+    expect(tokens).toContain("--v34-d-signal: #c9f2a5;");
+    expect(tokens).toContain("--v34-lime: #c9f2a5;");
   });
 
   it("gives the next-act control and the closing row's links the CTA radius, and the filled ones the action colour", () => {
