@@ -16,6 +16,7 @@ const to = (key: V34RouteKey): Route => v34Route(key).path;
 export const QUICKSTART_HREF = "/docs/quickstart" as Route;
 export const API_HREF = "/api" satisfies Route;
 export const DOCS_HREF = "/docs" satisfies Route;
+export const DOCS_MCP_HREF = "/docs/mcp" as Route;
 export const USE_WITH_AI_HREF = "/docs/use-with-ai" as Route;
 export const STATUS_HREF = "/status" satisfies Route;
 export const WORKSPACE_HREF = "/workspace" satisfies Route;
@@ -77,9 +78,10 @@ export const FIRST_READ = {
 
 export const TOOLS = {
   eyebrow: "MCP tools",
-  title: "Read-only tools, one list.",
-  lead: "The stdio server and the HTTP endpoint share these tools. The HTTP endpoint can serve further reads where the operator turns them on, none of them writes, and the stdio server refuses to start if a tool that writes is added. A separate workflow connector prepares proposals for a person to confirm.",
+  title: "The core reads, one list.",
+  lead: "These are the core reads the stdio server serves, and the stdio server refuses to start if a tool that writes is added. A separate workflow connector prepares proposals for a person to confirm.",
   link: "Connection steps",
+  reference: "MCP reference",
 } as const;
 
 export const FILES = {
@@ -102,6 +104,7 @@ export const NEXT = {
   title: "Where to go next.",
   items: [
     { href: DOCS_HREF, title: "Documentation", text: "The endpoint reference, the error catalogue and the package format." },
+    { href: DOCS_MCP_HREF, title: "MCP reference", text: "The MCP tools, their scopes and the resources beside them." },
     { href: USE_WITH_AI_HREF, title: "Use your results with AI", text: "Choose between live MCP or API access and a portable package." },
     { href: to("connect"), title: "Connect a client", text: "Set up the read-only server in your MCP client." },
     { href: to("evidence"), title: "How evidence is bound", text: "See how a claim stays tied to its source." },

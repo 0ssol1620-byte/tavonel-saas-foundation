@@ -132,6 +132,9 @@ describe("copy", () => {
     expect(html).toContain("Always the current active revision");
     expect(html).toContain("Creating, rotating and revoking a key each write an audit row");
     expect(html).toContain("OpenAPI contract");
+    expect(html).toContain("These are the core reads the stdio server serves");
+    expect(html).not.toContain("share these tools");
+    expect(html).not.toContain("can serve further reads where the operator turns them on");
   });
 
   it("states what things are, with no defensive disclaimer", () => {
@@ -147,7 +150,7 @@ describe("copy", () => {
 });
 
 describe("links", () => {
-  const allowed = ["/docs/quickstart", "/api", "/docs", "/docs/use-with-ai", "/status", "/workspace", "/explore", "/api/openapi", "/developer/channel.json", "/developer/README.md", "/developer/"];
+  const allowed = ["/docs/quickstart", "/api", "/docs", "/docs/mcp", "/docs/use-with-ai", "/status", "/workspace", "/explore", "/api/openapi", "/developer/channel.json", "/developer/README.md", "/developer/"];
 
   it("types no path except the retained pages and the published files it names", () => {
     for (const f of code) {
@@ -178,7 +181,7 @@ describe("links", () => {
   });
 
   it("keeps the key-management entry in the workspace and the docs links", () => {
-    for (const href of ["/workspace", "/docs", "/docs/use-with-ai", "/status", "/api", "/docs/quickstart"]) {
+    for (const href of ["/workspace", "/docs", "/docs/mcp", "/docs/use-with-ai", "/status", "/api", "/docs/quickstart"]) {
       expect(html, href).toContain(`href="${href}"`);
     }
   });

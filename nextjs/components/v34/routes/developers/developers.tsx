@@ -22,7 +22,7 @@ import { SampleFrame } from "../enterprise/sample-frame";
 import { v34Route } from "@/lib/v34/routes";
 import { CodeBlock } from "./code-block";
 import {
-  BRIDGE, CHANNEL_FILE, FILES, FINAL, FIRST_READ, HERO, JOURNEY, NEXT, OPENAPI_HREF,
+  BRIDGE, CHANNEL_FILE, DOCS_MCP_HREF, FILES, FINAL, FIRST_READ, HERO, JOURNEY, NEXT, OPENAPI_HREF,
   PACKAGE, PATHS, README_FILE, TOOLS, WORKSPACE_HREF,
 } from "./developers-content";
 import s from "./developers.module.css";
@@ -114,10 +114,16 @@ export function DevelopersBody() {
         </p>
       </Section>
 
-      <Section surface="dark" eyebrow={TOOLS.eyebrow} title={TOOLS.title} lead={TOOLS.lead}>
+      <Section
+        surface="dark"
+        eyebrow={TOOLS.eyebrow}
+        title={TOOLS.title}
+        lead={<>{TOOLS.lead}{remoteMcpEnabled() ? <> The remote connector at <code className={s.inlineCode}>/api/mcp</code> serves {MCP_LIVE_EXTENSION_COUNT_WORD} extension reads live beside these core reads, {MCP_LIVE_TOOL_COUNT_WORD} read-only tools in all, and none of them writes.</> : null}</>}
+      >
         <ToolList />
         <p className={s.sectionLink}>
           <Link className={s.inlineLink} href={v34Route("connect").path} prefetch={false}>{TOOLS.link}</Link>
+          <Link className={s.inlineLink} href={DOCS_MCP_HREF} prefetch={false}>{TOOLS.reference}</Link>
         </p>
       </Section>
 
