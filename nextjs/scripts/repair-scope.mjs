@@ -3679,6 +3679,15 @@ export const V34_PROGRAM_AFFECTED_OWNERS = Object.freeze({
     browserFiles: Object.freeze([]),
     externalChecks: Object.freeze({}),
   }),
+  // jev-gate-control-plane (A1 prep): inert foundation control plane (admission, cap
+  // reserve/settle, signed gate context, receipt persistence); no caller yet, DB config
+  // defaults off. Its own suite imports the module.
+  'jev-gate-control-plane': Object.freeze({
+    paths: Object.freeze(['lib/jev-gate-control-plane.test.ts', 'lib/jev-gate-control-plane.ts']),
+    unitFiles: Object.freeze(['lib/jev-gate-control-plane.test.ts']),
+    browserFiles: Object.freeze([]),
+    externalChecks: Object.freeze({}),
+  }),
   // workspace-payer-entitlement (WO-C-T2): a member's work draws on the workspace's plan; the suite runs itself.
   'workspace-payer-entitlement': Object.freeze({
     paths: Object.freeze(['lib/workspace-payer-entitlement.test.ts']),
