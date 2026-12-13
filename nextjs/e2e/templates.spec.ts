@@ -15,7 +15,7 @@ import { measureOverflow } from "./support/overflow";
     Dark-theme stage 2.0 makes that a reading of the route's own RouteDesign row (`ground`,
     lib/v34/route-design.ts), not a blanket: a route whose row says "deep" must sit on a dark ground,
     every other route keeps the paper assertion exactly as before. Stage 2.2 made /benchmarks (T5) and /guide (T3) the
-    first T1-T5 rows that are deep; stage 2.4 made /explore (T4) one; every other T1-T5 route is still paper.
+    first T1-T5 rows that are deep; stage 2.4 made /explore (T4) one and stage 2.3 /pricing (T2); every other T1-T5 route is still paper.
     T0 (Home) is restated by WO-CI-20, lead decision 4: its ground is the V34 home hero token
     (`--v34-hero-c`, the colour `.heroHome` in components/v34/tokens.module.css paints under its
     gradient), read off the page and compared, so a hero repainted any other colour still fails.

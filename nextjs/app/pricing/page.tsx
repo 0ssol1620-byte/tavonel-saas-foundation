@@ -21,6 +21,7 @@ import type { FoundationBillingAccount } from "@/lib/billing-store";
 import { readPublicStatusV2 } from "@/lib/public-status";
 import SiteFooter from "@/components/v34/shell/site-footer";
 import SiteHeader from "@/components/v34/shell/site-header";
+import { routeDesign } from "@/lib/v34/route-design";
 import { v34Route } from "@/lib/v34/routes";
 import { CAPABILITY_MANIFEST, deriveUploadAccept } from "../../../shared/capabilityManifest";
 
@@ -176,6 +177,8 @@ const SOURCE_FIT_ACCEPT = deriveUploadAccept(CAPABILITY_MANIFEST);
   the data, and `lib/output-escaping.test.ts` carries the justification for the sink.
 */
 export default function PricingPage() {
+  // Dark-theme stage 2.3: the ground is the route's RouteDesign row, read here on the server (the client takes a boolean).
+  const deep = routeDesign("/pricing")?.ground === "deep";
   const status = readPublicStatusV2();
   /*
     Catalog v2. Whether a plan is bought here or requested is decided once, on the server, from what the
@@ -190,8 +193,9 @@ export default function PricingPage() {
       availability={availability}
       initialLiveCheckout={status.availableActions.purchasePlan.enabled}
       initialSelfService={status.availableActions.createAccount.enabled}
-      header={<SiteHeader currentPath={v34Route("pricing").path} />}
-      footer={<SiteFooter />}
+      deep={deep}
+      header={<SiteHeader currentPath={v34Route("pricing").path} deep={deep} />}
+      footer={<SiteFooter deep={deep} />}
       gates={PURCHASE_GATES}
       planCapabilities={PLAN_CAPABILITIES}
       sourceFitAccept={SOURCE_FIT_ACCEPT}

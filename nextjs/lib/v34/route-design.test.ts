@@ -237,8 +237,8 @@ describe("RouteDesign manifest, section 5.5 fields", () => {
 
 /* Dark-theme stage 2.0. The ground a route's chrome is drawn on, written out independently of the module:
    stage 1 made Home a deep row (chrome), stage 2.1 made /compare the first whole-page deep row, stage 2.2 the two retained
-   reading pages /benchmarks and /guide, stage 2.4 the /explore stage. A later stage that flips a route changes this list and the row together. */
-const DEEP_PLAN = ["/", "/explore", "/benchmarks", "/guide", "/compare"]; // the manifest's own row order
+   reading pages /benchmarks and /guide, stage 2.4 the /explore stage, stage 2.3 /pricing. A later stage that flips a route changes this list and the row together. */
+const DEEP_PLAN = ["/", "/explore", "/benchmarks", "/pricing", "/guide", "/compare"]; // the manifest's own row order
 
 describe("RouteDesign manifest, ground (dark-theme stage 2.0)", () => {
   it("declares paper or deep on every row: there is no row without a ground", () => {
@@ -252,7 +252,8 @@ describe("RouteDesign manifest, ground (dark-theme stage 2.0)", () => {
     expect(routeDesign("/benchmarks")?.ground).toBe("deep");
     expect(routeDesign("/guide")?.ground).toBe("deep");
     expect(routeDesign("/explore")?.ground).toBe("deep");
-    for (const path of ["/pricing", "/trust", "/docs", "/teams", "/docs/quickstart", "/research/notes"]) {
+    expect(routeDesign("/pricing")?.ground).toBe("deep");
+    for (const path of ["/billing", "/trust", "/docs", "/teams", "/docs/quickstart", "/research/notes"]) {
       expect(routeDesign(path)?.ground, path).toBe("paper");
     }
   });
@@ -542,9 +543,9 @@ describe("inversion-aware metrics, parameterised by the route's declared ground"
     expect(shareFindings(deep, { dark: 900, paper: 100, evidence: 0 })).toEqual([]);
     expect(shareFindings(deep, { dark: 900, paper: 700, evidence: 600 })).toEqual([]);
     expect(shareFindings(deep, { dark: 800, paper: 200, evidence: 0 })).toEqual([expect.stringContaining("under the 90% floor"), expect.stringContaining("over the 10% cap")]);
-    const pricing = routeDesign("/pricing")!; // paper ground, plan range 0-10
-    expect(shareFindings(pricing, { dark: 5, paper: 95, evidence: 0 })).toEqual([]);
-    expect(shareFindings(pricing, { dark: 50, paper: 50, evidence: 0 })).toEqual([expect.stringContaining("outside the plan's 0-10%")]);
+    const billing = routeDesign("/billing")!; // paper ground, plan range 0-10 (the row it shares with /pricing, which has been deep since stage 2.3)
+    expect(shareFindings(billing, { dark: 5, paper: 95, evidence: 0 })).toEqual([]);
+    expect(shareFindings(billing, { dark: 50, paper: 50, evidence: 0 })).toEqual([expect.stringContaining("outside the plan's 0-10%")]);
     expect(shareFindings(routeDesign("/teams")!, { dark: 50, paper: 50, evidence: 0 }), "a silent paper row has no range to break").toEqual([]);
     expect(shareFindings(routeDesign("/compare")!, { dark: 50, paper: 50, evidence: 0 }), "a silent deep row still answers to the floor and the cap").toEqual([expect.stringContaining("under the 90% floor"), expect.stringContaining("over the 10% cap")]);
   });

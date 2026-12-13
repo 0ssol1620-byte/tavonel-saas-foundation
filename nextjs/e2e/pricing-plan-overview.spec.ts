@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { routeDesign } from "../lib/v34/route-design";
 
 const ROUTES = ["/pricing"] as const;
 /*
@@ -119,7 +120,8 @@ test("all plan prices fit in the compact phone comparison before detailed plan c
             expect(link.textLeft).toBeGreaterThanOrEqual(link.left - 1);
             expect(link.textRight).toBeLessThanOrEqual(link.right + 1);
             expect(link.textBottom).toBeLessThanOrEqual(link.bottom + 1);
-            expect(link.color).toBe("rgb(23, 28, 32)");
+            // The row's ink on its own ground: --v34-d-ink (#f7f8f8) on the deep ground (dark-theme stage 2.3), the paper ink otherwise.
+            expect(link.color).toBe(routeDesign("/pricing")?.ground === "deep" ? "rgb(247, 248, 248)" : "rgb(23, 28, 32)");
           }
           // Scroll to the start of the plan overview: all four choices fit in that phone viewport.
           await nav.evaluate(element => element.scrollIntoView({ block: "start", behavior: "instant" }));
