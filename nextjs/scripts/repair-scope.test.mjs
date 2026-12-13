@@ -8776,6 +8776,8 @@ const V34_OWNER_PINS = Object.freeze([
   ['knowledge-steward-patch', 5, 'a443daa6a639c031', 5, '861d433bcec282a1', [], {}],
   ['global-collection-compile', 3, '665c195e8d63757a', 2, '0a2d088b46946481', [], {}],
   ['router-shadow', 16, 'bac5896b55ca70a1', 6, '2ab03a27475ed998', [], {}],
+  // jev-gate-control-plane (A1 prep): the inert control plane and its one suite (2 paths, 1 suite).
+  ['jev-gate-control-plane', 2, 'bbb33993446bbcc0', 1, '05afeedfd2922f85', [], {}],
   ['workspace-payer-entitlement', 1, 'fa1ec06bdaef5790', 1, 'fa1ec06bdaef5790', [], {}],
   ['agent-u37-matrix', 3, '1f8805f3cee8877d', 2, 'f01b1f3aeedd2c5f', [], {}],
   // WO-WS-5: the workspace's World picture (adapter, component, sheet and the one suite that reads them).
