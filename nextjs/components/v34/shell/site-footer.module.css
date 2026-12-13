@@ -1,5 +1,5 @@
 /*
-  The footer is a light surface (tokens.green, the pale sunk ground): colour and ground come from it. The 1px top
+  The footer is a light surface (tokens.green, the pale sunk ground; tokens.deep on a page with dark chrome): colour and ground come from it. The 1px top
   rule separates it from a body that ends on a near-by light band (a route-foot band, a paper section).
 */
 .footer {

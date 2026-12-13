@@ -26,7 +26,7 @@ test("the hero keeps its title, actions and art inside the viewport at every wid
       width: innerWidth, height: innerHeight,
       overflow: document.documentElement.scrollWidth - innerWidth,
       h1: box("h1"), primary: box('[data-analytics="hero-primary"]'), secondary: box('[data-analytics="hero-secondary"]'),
-      art: box("[data-world-instrument]"),
+      art: box("[data-film-state]"),
       h1Count: document.querySelectorAll("h1").length,
     };
   }, HERO);
@@ -91,7 +91,7 @@ test("the figures Home prints are the ones in the verified corpus it serves", as
     Relationships: count(corpus.edges.length),
     "Public sources": count(Object.keys(corpus.sources).length),
   });
-  // The instrument's caption restates the same two figures.
-  await expect(page.locator("[data-world-instrument] p").first())
-    .toHaveText(`Public reference corpus · ${count(corpus.nodes.length)} records · ${count(corpus.edges.length)} relationships`);
+  // The compile window under the hero restates the same two figures (the hero's art is the film, not the World canvas).
+  await expect(page.locator('[aria-label="Compile window"]'))
+    .toContainText(`${count(corpus.nodes.length)} records, ${count(corpus.edges.length)} relationships`);
 });

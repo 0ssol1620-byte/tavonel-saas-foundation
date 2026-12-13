@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /*
-  The two bands under the home hero that this lane added: the film slot and the four-step pipeline.
+  The film in the home hero (dark-theme stage 1) and the four-step pipeline under the walkthrough.
   Server renders plus source checks. The film's two states are driven by mocking the file check, so
   no real media file has to exist.
 */
@@ -36,15 +36,21 @@ const read = (path: string) => readFileSync(join(root, path), "utf8");
 
 beforeEach(() => { media.state = "poster"; media.poster = false; media.captions = false; });
 
-describe("film slot, no film yet", () => {
-  const html = () => renderToStaticMarkup(createElement(FilmSlot));
+const FILES = {
+  src: "/media/quiet-proof-16x9.mp4",
+  poster: "/media/quiet-proof-16x9-poster.jpg",
+  captions: "/media/quiet-proof-16x9.en.vtt",
+  durationLabel: "72 seconds",
+};
 
-  it("is a title frame: the title, the length, one line and a link to the guide", () => {
+describe("film slot, no film yet", () => {
+  const html = () => renderToStaticMarkup(createElement(FilmSlot, { durationLabel: FILES.durationLabel }));
+
+  it("is a title frame: the title, the length and one line", () => {
     const out = html();
     expect(out).toContain('data-film-state="poster"');
     expect(out).toContain(QUIET_PROOF.title);
     expect(out).toContain("72 seconds");
-    expect(out).toContain('href="/guide"');
   });
 
   it("is not a broken player: no video, no image, no play control and no placeholder text", () => {
@@ -53,25 +59,25 @@ describe("film slot, no film yet", () => {
     expect(out).not.toMatch(/\bplay\b|coming soon|stay tuned|not available/i);
   });
 
-  it("names the film once as a heading and repeats it only as a hidden picture", () => {
-    const out = html();
-    expect(out.match(/<h2\b/g)).toHaveLength(1);
-    expect(out).toMatch(/<p class="[^"]*" aria-hidden="true">THE QUIET PROOF<\/p>/);
+  it("brings no heading of its own: the hero's h1 leads the page", () => {
+    expect(html()).not.toMatch(/<h[1-6]\b/);
   });
 });
 
 describe("film slot, film in place", () => {
-  const html = () => renderToStaticMarkup(createElement(FilmSlot));
+  const html = (extra: Partial<typeof FILES> = {}) =>
+    renderToStaticMarkup(createElement(FilmSlot, { src: FILES.src, durationLabel: FILES.durationLabel, ...extra }));
 
-  it("is a player with one named control, no autoplay, loop or muted, and loads nothing before play", () => {
-    media.state = "player";
+  it("is a player with two named controls, no autoplay, loop or muted, and loads nothing before play", () => {
     const out = html();
     expect(out).toContain('data-film-state="player"');
     const tag = out.match(/<video\b[^>]*>/)![0];
-    // The native `controls` chrome is not used: its four shadow controls are four tab stops on one
-    // host, which the V34 keyboard walk reads as a trap. One real button starts the film instead.
+    // The native `controls` chrome is not used on the page: its four shadow controls are four tab stops on one
+    // host, which the V34 keyboard walk reads as a trap. Two real buttons start the film and take it full screen.
     expect(tag).not.toMatch(/\bcontrols\b/);
     expect(out).toMatch(/<button[^>]*aria-label="[^"]*: play"[^>]*>/);
+    expect(out).toMatch(/<button[^>]*aria-label="[^"]*: full screen"[^>]*>/);
+    expect(out.match(/<button\b/g)).toHaveLength(2);
     expect(out).toContain("Play the film");
     expect(tag).toContain('preload="none"');
     expect(tag).toContain("playsInline");
@@ -84,36 +90,71 @@ describe("film slot, film in place", () => {
     expect(out).toContain(`id="${label}"`);
   });
 
-  it("adds the poster only when the poster file exists, and the English track only when the captions exist", () => {
-    media.state = "player";
+  it("names the film in its caption, with its length", () => {
+    expect(html()).toMatch(/<figcaption[^>]*>The Quiet Proof, a product film, (?:<!-- -->)?72 seconds/);
+  });
+
+  it("adds the poster only when given one, and the English track only when given captions", () => {
     let out = html();
     expect(out).not.toContain("poster=");
     expect(out).not.toContain("<track");
-    media.poster = true;
-    media.captions = true;
-    out = html();
-    expect(out).toContain('poster="/media/quiet-proof-16x9-poster.jpg"');
+    out = html({ poster: FILES.poster, captions: FILES.captions });
+    expect(out).toContain(`poster="${FILES.poster}"`);
     const track = out.match(/<track\b[^>]*>/)![0];
     expect(track).toContain('kind="captions"');
     expect(track).toContain('srcLang="en"');
     expect(track).toContain('label="English"');
     expect(track).toContain("default");
-    expect(track).toContain('src="/media/quiet-proof-16x9.en.vtt"');
+    expect(track).toContain(`src="${FILES.captions}"`);
     expect(out).not.toMatch(/srcLang="(?!en")/);
+  });
+
+  it("carries the poster as the page's one high-priority preload, and never without a film", () => {
+    expect(html({ poster: FILES.poster })).toMatch(/<link[^>]*rel="preload"[^>]*as="image"[^>]*>/);
+    expect(html()).not.toMatch(/rel="preload"/);
   });
 });
 
-describe("film slot on the home page", () => {
-  const out = renderToStaticMarkup(createElement(HomeBody));
+describe("the film in the home hero", () => {
+  const render = () => renderToStaticMarkup(createElement(HomeBody));
 
-  it("sits directly under the hero, and the hero's secondary action still lands on the walkthrough", () => {
-    const hero = out.indexOf('id="v34-title"');
-    const film = out.indexOf("data-film-state");
-    const walkthrough = out.indexOf('id="walkthrough"');
-    expect(hero).toBeGreaterThan(-1);
-    expect(film).toBeGreaterThan(hero);
-    expect(film).toBeLessThan(walkthrough);
-    expect(out).toContain('href="#walkthrough"');
+  it("is the hero's art: after the title, before the evidence bridge, and the only film on the page", () => {
+    for (const state of ["poster", "player"] as const) {
+      media.state = state;
+      const out = render();
+      const title = out.indexOf('id="v34-title"');
+      const film = out.indexOf("data-film-state");
+      const bridge = out.indexOf('aria-label="Compile window"');
+      expect(title, state).toBeGreaterThan(-1);
+      expect(film, state).toBeGreaterThan(title);
+      expect(film, state).toBeLessThan(bridge);
+      expect(out.match(/data-film-state/g), state).toHaveLength(1);
+      expect(out, state).toContain(`data-film-state="${state}"`);
+    }
+  });
+
+  it("no longer mounts the World instrument, and still offers the guide and the World as links", () => {
+    for (const state of ["poster", "player"] as const) {
+      media.state = state;
+      const out = render();
+      expect(out, state).not.toContain("data-world-instrument");
+      expect(out, state).toContain('href="/guide"');
+      expect(out, state).toContain('href="/world"');
+      expect(out, state).toContain('href="#walkthrough"');
+      expect(out, state).toContain('id="walkthrough"');
+    }
+  });
+
+  it("hands the film's files to the slot only when they exist", () => {
+    media.state = "player";
+    let out = render();
+    expect(out).not.toContain("poster=");
+    expect(out).not.toContain("<track");
+    media.poster = true;
+    media.captions = true;
+    out = render();
+    expect(out).toContain('poster="/media/quiet-proof-16x9-poster.jpg"');
+    expect(out).toContain('src="/media/quiet-proof-16x9.en.vtt"');
   });
 });
 

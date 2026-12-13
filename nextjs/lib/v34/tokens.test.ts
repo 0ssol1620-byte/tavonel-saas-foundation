@@ -150,7 +150,7 @@ describe("the declared palette", () => {
   });
 });
 
-describe("the dark palette (stage 0a: added, not yet read by any surface)", () => {
+describe("the dark palette (stage 0a, read by one surface only: .deep, the dark chrome of stage 1)", () => {
   /* Decision: lime/forest identity kept, ground #08090a, Paper only for the raw-evidence viewer. */
   const DARK: Record<string, string> = {
     "--v34-d-ground": "#08090a", "--v34-d-panel": "#0e0f11", "--v34-d-ink": "#f7f8f8", "--v34-d-ink-2": "#d0d6e0", "--v34-d-ink-3": "#9aa1ab",
@@ -195,7 +195,7 @@ describe("the dark palette (stage 0a: added, not yet read by any surface)", () =
     }
   });
 
-  it("adds no new surface class and changes no default surface: the site is still the paper ground", () => {
+  it("changes no default surface: the site is still the paper ground, and .deep is opt-in", () => {
     expect(site.get("background")).toBe("var(--v34-paper)");
     expect(site.get("color-scheme")).toBe("light");
   });
@@ -232,6 +232,8 @@ const SURFACES: Record<string, { background: string[]; color: string }> = {
   bridge: { background: ["#e6ece3"], color: "#18241e" },
   final: { background: ["#cce7bc"], color: "#18241e" },
   nestedLight: { background: ["#f7f8f4"], color: "#18241e" },
+  /* dark-theme stage 1: the dark chrome ground (header, drawer, footer of a page with deepChrome), built from the --v34-d-* palette */
+  deep: { background: ["#08090a"], color: "#f7f8f8" },
   dark: { background: ["#102922"], color: "#eff6ef" },
   connect: { background: ["#10281e"], color: "#eff6ef" },
   forest: { background: ["#0b1713"], color: "#eff6ef" },
@@ -390,14 +392,15 @@ function cssFiles(): Array<[string, string]> {
   return out;
 }
 
-describe("the site footer is a light surface", () => {
-  /* The footer closes every V34 route on the pale green ground, ruled off from the body: it is not a dark scene. */
+describe("the site footer is a light surface unless the page asks for dark chrome", () => {
+  /* The footer closes every V34 route on the pale green ground, ruled off from the body: it is not a dark scene.
+     A page that passes deepChrome to V34Page (Home, stage 1) gets the deep ground instead. */
   const footerTsx = readFileSync(join(v34Dir, "shell/site-footer.tsx"), "utf8");
   const footerCss = stripComments(readFileSync(join(v34Dir, "shell/site-footer.module.css"), "utf8"));
   const consentCss = stripComments(readFileSync(join(root, "components/marketing-consent.module.css"), "utf8"));
 
-  it("renders on tokens.green and on no dark surface", () => {
-    expect(footerTsx).toContain("<footer className={`${tokens.green} ${s.footer}`}>");
+  it("renders on tokens.green by default, on tokens.deep when asked, and on no other dark surface", () => {
+    expect(footerTsx).toContain("<footer className={`${deep ? tokens.deep : tokens.green} ${s.footer}`}>");
     for (const dark of ["dark", "connect", "forest", "heroHome", "world"]) expect(footerTsx, `tokens.${dark}`).not.toContain(`tokens.${dark}`);
   });
 
@@ -437,6 +440,7 @@ describe("environment handling", () => {
     const dark = /\.dark,\s*\.connect,\s*\.forest,\s*\.heroHome,\s*\.world\s*\{([^}]*)\}/.exec(raw);
     expect(declarations(dark?.[1] ?? "").get("color-scheme")).toBe("dark");
     expect(classes.get("paper")?.get("color-scheme")).toBe("light");
+    expect(classes.get("deep")?.get("color-scheme")).toBe("dark");
   });
 
   it("points the focus ring at the system highlight under forced colours, and does not turn colour adjustment off", () => {

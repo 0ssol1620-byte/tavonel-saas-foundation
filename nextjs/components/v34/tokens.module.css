@@ -196,6 +196,8 @@
   --v34-fg-action: var(--v34-header-btn);
   --v34-fg-action-hover: var(--v34-header-btn-hover);
   --v34-fg-action-ink: var(--v34-white);
+  /* the colour a header or drawer link takes on hover (underline is the other half of the signal) */
+  --v34-fg-nav-hover: var(--v34-header-btn-hover);
   /* The site-wide h1-h3 rule (app/tavonel.css) colours headings with --text-hi, near-white for the
      dark legacy site. On a V34 surface a heading takes the surface's own text colour instead. */
   --text-hi: var(--v34-fg);
@@ -309,6 +311,32 @@
   color: var(--v34-on-dark);
   --v34-fg-muted: var(--v34-hero-muted);
   --v34-surface: var(--v34-world);
+}
+
+/*
+  The dark chrome ground (dark-theme stage 1): the header, its More panel and drawer, and the footer
+  of a page that passes deepChrome to V34Page (Home today). It is not the page default: the site
+  wrapper stays the paper ground until stage 2 flips it. Its pair is built from the --v34-d-* palette
+  only, so the tokens guard test measures every role on it like any other surface. The filled action
+  is the lime one a dark scene already uses (the on-dark button); the lime is not a text colour here.
+*/
+.deep {
+  background: var(--v34-d-ground);
+  color: var(--v34-d-ink);
+  --v34-surface: var(--v34-d-ground);
+  --v34-fg: var(--v34-d-ink);
+  --v34-fg-muted: var(--v34-d-ink-3);
+  --v34-fg-link: var(--v34-d-link);
+  --v34-fg-border: var(--v34-d-control-border);
+  --v34-fg-rule: var(--v34-d-hair-16);
+  --v34-fg-hover: var(--v34-d-hair-08);
+  --v34-fg-focus: var(--v34-focus-dark);
+  --v34-fg-action: var(--v34-lime);
+  --v34-fg-action-hover: var(--v34-lime-hover);
+  --v34-fg-action-ink: var(--v34-lime-ink);
+  --v34-fg-nav-hover: var(--v34-d-ink);
+  --text-hi: var(--v34-d-ink);
+  color-scheme: dark;
 }
 
 /* ------------------------------------------------------------ retained bodies' legacy buttons */

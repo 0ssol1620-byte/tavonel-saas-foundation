@@ -41,7 +41,7 @@ const HERO_TARGETS = [
   '[data-analytics="hero-primary"]',
   '[data-analytics="hero-secondary"]',
 ] as const;
-const HERO_ART = "[data-world-instrument]";
+const HERO_ART = "[data-film-state]";
 const overlaps = (a: Box, b: Box) =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 async function expectClearOf(page: import("@playwright/test").Page, box: Box, targets: readonly string[], when: string) {

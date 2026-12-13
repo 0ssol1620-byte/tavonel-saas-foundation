@@ -1,9 +1,9 @@
-/* The bar is a paper surface (tokens.paper) and takes its pair from it; this sheet is layout and state only. */
+/* The bar is a paper surface (tokens.paper), or the deep one on a page with dark chrome, and takes its pair from it; this sheet is layout and state only. */
 .header {
   position: sticky;
   top: 0;
   z-index: 20;
-  border-bottom: 1px solid var(--v34-rule);
+  border-bottom: 1px solid var(--v34-fg-rule);
 }
 
 /* No position here: the More panel positions against the header so it spans the bar's full width. */
@@ -34,7 +34,12 @@
   }
 }
 
-.brand:hover { color: var(--v34-header-btn-hover); }
+/* The wordmark answers the pointer as the links beside it do; on the deep surface the hover colour equals the resting ink, so the underline is what paints. */
+.brand:hover {
+  color: var(--v34-fg-nav-hover);
+  text-decoration: underline;
+  text-underline-offset: 6px;
+}
 
 .brand:focus-visible,
 .link:focus-visible,
@@ -76,7 +81,7 @@
 }
 
 .link:hover {
-  color: var(--v34-header-btn-hover);
+  color: var(--v34-fg-nav-hover);
   text-decoration: underline;
   text-underline-offset: 6px;
 }
@@ -103,7 +108,7 @@
 }
 
 .signIn:hover {
-  color: var(--v34-header-btn-hover);
+  color: var(--v34-fg-nav-hover);
   text-decoration: underline;
   text-underline-offset: 6px;
 }
@@ -115,8 +120,8 @@
   padding: 10px 18px;
   border: 1px solid transparent;
   border-radius: var(--v34-radius-button);
-  background: var(--v34-header-btn);
-  color: var(--v34-white);
+  background: var(--v34-fg-action);
+  color: var(--v34-fg-action-ink);
   font-size: var(--v34-small);
   font-weight: 600;
   letter-spacing: -0.015em;
@@ -126,8 +131,8 @@
 }
 
 .cta:hover {
-  background: var(--v34-header-btn-hover);
-  color: var(--v34-white);
+  background: var(--v34-fg-action-hover);
+  color: var(--v34-fg-action-ink);
 }
 
 @media (max-width: 1100px) {

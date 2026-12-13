@@ -14,7 +14,7 @@
 }
 
 .button:hover {
-  color: var(--v34-header-btn-hover);
+  color: var(--v34-fg-nav-hover);
 }
 
 .button:focus-visible,
@@ -34,19 +34,19 @@
 
 /* Full width of the bar: positioned against the sticky header, which is the nearest positioned ancestor. */
 .panel {
-  /* The paper ground tokens.paper used to give this panel; spelled out here so the client
-     component does not import the tokens class map for one class. The --v34-fg-* vars
-     inherit from the paper header this panel sits in. */
-  background: var(--v34-paper);
-  color: var(--v34-ink);
+  /* The header's own ground (paper, or deep on a page with dark chrome), read from the role
+     variables so the client component does not import the tokens class map for one class. The
+     --v34-surface and --v34-fg-* vars inherit from the header this panel sits in. */
+  background: var(--v34-surface);
+  color: var(--v34-fg);
   position: absolute;
   top: 100%;
   right: 0;
   left: 0;
   max-height: calc(100dvh - var(--v34-header-h));
   overflow-y: auto;
-  border-top: 1px solid var(--v34-rule);
-  border-bottom: 1px solid var(--v34-rule);
+  border-top: 1px solid var(--v34-fg-rule);
+  border-bottom: 1px solid var(--v34-fg-rule);
 }
 
 .panel[hidden] {
@@ -91,7 +91,7 @@
 }
 
 .link:hover {
-  color: var(--v34-header-btn-hover);
+  color: var(--v34-fg-nav-hover);
   text-decoration: underline;
   text-underline-offset: 5px;
 }
