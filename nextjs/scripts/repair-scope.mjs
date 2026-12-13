@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isShardablePlan } from './run-repair-check.mjs';
 
 const sha = value => /^[0-9a-f]{40}$/i.test(value ?? '');
 export const AUDITED_REPAIR_ANCHOR_SHA = '6401c3524b5294f3a395acede35e4632eb89c0fb';
@@ -4930,6 +4931,7 @@ if (process.env.RUN_REPAIR_SCOPE === '1' && process.argv[1] && fileURLToPath(imp
       unit: String(plan.unitFiles.length > 0),
       cdr_worker: String(plan.runCdrWorkerChecks),
       browser: String(plan.runDetailIntegrity || plan.browserFiles.length > 0),
+      shardable: String(isShardablePlan(plan)),
       public_ui_capture: String(plan.requirePublicUiScreenshots),
       workspace_intake_capture: String(plan.requireWorkspaceIntakeCapture),
       workflow_static: String(plan.runWorkflowStaticGate),

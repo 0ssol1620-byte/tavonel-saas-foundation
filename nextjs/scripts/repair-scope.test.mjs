@@ -98,6 +98,8 @@ import {
   LARGE_INTAKE_SPLIT_SERVICE_PATHS, LARGE_INTAKE_SPLIT_NEXTJS_PATHS, LARGE_INTAKE_SPLIT_UNIT_FILES,
 } from './repair-scope.mjs';
 import { buildRepairReceipt, requireCompletedReadRehearsal } from './repair-scope-gate.mjs';
+import { BROWSER_SHARD_COUNT, browserReportName, browserShardAssignment, buildBrowserShardManifest, isShardablePlan, partitionBrowserRuns, plannedBrowserRuns, readBrowserShardManifests, verifyBrowserShardManifests } from './run-repair-check.mjs';
+import { browserShardSummaries } from './repair-scope-gate.mjs';
 import { V34_SELFTEST_WEBKIT_CASE, auditBrowserFiles, browserRunOutputDir, buildNodeTestArgs, buildUnitArgs, collectWorkspaceIntakeCaptures, WORKSPACE_INTAKE_CAPTURE_NAMES, MAX_MOUNTED_PNG_BYTES, validateMountedPngMetadata, isInsideWorkspace, liveBrowserEnv, heldBrowserProjects, planBrowserRuns, requireUnitFiles, runBrowserGroups, validateNodeTapReport, validateSelectedPath } from './run-repair-check.mjs';
 import { readAndValidatePlaywrightReport, readAndValidateVitestReport, validatePlaywrightReport, validateVitestReport } from './repair-test-report.mjs';
 
@@ -1890,7 +1892,7 @@ test('public editorial docs, nav and headline tests use configured projects and 
     'public-ui-desktop-1440x900-docs-mcp.png', 'public-ui-desktop-1440x900-home.png', 'public-ui-desktop-1440x900-pricing.png',
     'public-ui-mobile-390x844-docs-mcp.png', 'public-ui-mobile-390x844-home.png', 'public-ui-mobile-390x844-pricing.png',
   ]);
-  assert.ok(workflow.includes("steps.plan.outputs.public_ui_capture == 'true'"));
+  assert.ok(workflow.includes("needs.plan.outputs.public_ui_capture == 'true'"));
   assert.ok(workflow.includes('${#screenshots[@]} != ${#expected[@]}'));
   assert.ok(workflow.includes('diff -u'));
 });
@@ -1998,7 +2000,7 @@ test('legacy public browser runs retain the required numeric tablet project and 
 test('failure diagnostics upload is limited to synthetic intake rendered context and screenshots for three days', () => {
   const workflow = readFileSync(resolve(process.cwd(), '..', '.github/workflows/repair-scope.yml'), 'utf8');
   const start = workflow.indexOf('      - name: Upload bounded synthetic intake browser failure diagnostics');
-  const end = workflow.indexOf('      - name: Fail closed on missing or failed scoped checks', start);
+  const end = workflow.indexOf('      - name: Upload the shard manifest and reports', start);
   assert.ok(start >= 0 && end > start);
   const step = workflow.slice(start, end);
   assert.ok(step.includes("if: always() && steps.browser.outcome == 'failure'"));
@@ -2011,7 +2013,7 @@ test('failure diagnostics upload is limited to synthetic intake rendered context
     'nextjs/test-results/repair-scope-playwright-*/workspace-intake-triage-*/error-context.md',
     'nextjs/test-results/repair-scope-playwright-*/workspace-intake-triage-*/test-failed-*.png',
   ]);
-  assert.ok(workflow.includes('BROWSER_RESULT: ${{ steps.browser.outcome }}'));
+  assert.ok(workflow.includes('BROWSER_RESULT: ${{ needs.browser.result }}'));
   assert.ok(workflow.includes('run: node scripts/repair-scope-gate.mjs'));
 });
 function persistedOcrSafetyEvidence({ overrides = {}, changedPaths = PERSISTED_OCR_SAFETY_PATHS, ancestor = true, repairAnchorSha = AUDITED_REPAIR_ANCHOR_SHA, headSha = testHeadSha } = {}) {
@@ -2097,29 +2099,26 @@ test('reviewed OCR safety runs the existing normal eight-file worker suite and t
   assert.ok(!ci.includes('codex/masterplan-checkpoint-2026-09-30'));
   const workflow = readFileSync(resolve(process.cwd(), '..', '.github/workflows/repair-scope.yml'), 'utf8');
   const start = workflow.indexOf('      - name: Run the normal CDR worker unit suite and types for reviewed OCR safety');
-  const end = workflow.indexOf('      - name: Run Foundation focused unit checks', start);
+  const end = workflow.indexOf('      - name: Run the exact repair API catalogue readers separately', start);
   assert.ok(start >= 0 && end > start);
   const step = workflow.slice(start, end);
-  assert.ok(step.includes("steps.plan.outputs.cdr_worker == 'true'"));
-  assert.ok(step.includes("steps.plan.outcome == 'success'"));
+  // The worker suite is a step of the static job: it needs plan to have succeeded for the job to run at all, and its failure fails that job's result.
+  assert.ok(step.includes("needs.plan.outputs.cdr_worker == 'true'"));
   assert.ok(step.includes("steps.secrets.outcome == 'success'"));
   assert.ok(step.includes("steps.check.outcome == 'success'"));
   assert.ok(step.includes('working-directory: quarantine-sidecar/foundation-cdr-worker'));
   const commands = step.slice(step.indexOf('        run: |') + '        run: |'.length).trim().split('\n').map(line => line.trim());
   assert.deepEqual(commands, ['npm ci --ignore-scripts --no-audit --no-fund', 'npm test', 'node node_modules/typescript/bin/tsc --noEmit']);
   for (const command of commands) assert.ok(ci.includes(command));
-  assert.ok(step.includes('continue-on-error: true'));
-  assert.ok(workflow.includes('CDR_WORKER_RESULT: ${{ steps.cdr-worker.outcome }}'));
+  assert.ok(!step.includes('continue-on-error'), 'a failed worker suite fails the static job, whose result the gate reads');
+  assert.ok(workflow.includes('CDR_WORKER_RESULT: ${{ needs.static.result }}'));
   assert.ok(!workflow.includes("(steps.plan.outputs.cdr_worker != 'true' || steps.cdr-worker.outcome == 'success')"));
+  // The browser jobs no longer wait on the unit, static or contract steps (they run in parallel jobs and the gate requires every result);
+  // each shard builds only when its shard plan says it has browser work, and the whole job only runs for a plan that selects a browser.
+  assert.ok(workflow.includes("if: needs.plan.outputs.browser == 'true'"));
   for (const id of ['browser-install', 'browser-build']) {
     const conditional = workflow.slice(workflow.indexOf(`        id: ${id}\n`)).split('        run:')[0];
-    for (const prerequisite of [
-      "steps.plan.outputs.browser == 'true'", "steps.plan.outcome == 'success'",
-      "steps.secrets.outcome == 'success'", "steps.check.outcome == 'success'",
-      "steps.full-vitest.outcome == 'success'", "steps.full-scripts.outcome == 'success'",
-      "steps.targeted-vitest.outcome == 'success'", "steps.workflow-static.outcome == 'success'",
-      "steps.browser-report-tests.outcome == 'success'", "steps.selector-tests.outcome == 'success'",
-    ]) assert.ok(conditional.includes(prerequisite), `${id} preserves ${prerequisite}`);
+    assert.ok(conditional.includes("if: steps.shard.outputs.active == 'true'"), `${id} runs only for an active shard`);
   }
   const packageBytes = readFileSync(resolve(process.cwd(), '..', 'quarantine-sidecar/foundation-cdr-worker/package.json'));
   const packageBlob = createHash('sha1').update(`blob ${packageBytes.length}\0`).update(packageBytes).digest('hex');
@@ -10123,4 +10122,225 @@ test('affected v34 home bands and compare: the sixteen new paths select their on
   // Neighbours keep their own owners: a further new file in these directories fails closed until it has an entry.
   for (const path of ['nextjs/app/compare/extra.tsx', 'nextjs/components/v34/routes/compare/extra.tsx', 'nextjs/components/v34/routes/home/extra-band.tsx', 'nextjs/lib/v34/pipeline.test.ts', 'nextjs/public/media/film.mp4'])
     assert.ok(!AFFECTED_GROUPS.some(o => o.group === 'v34-home-bands-compare' && o.match.test(path)), path);
+});
+
+// Repair-scope browser sharding: the (group, file) partition, its manifests, the gate's coverage proof and the report readers.
+const SHARD_HEAD = 'a'.repeat(40);
+const SHARD_FILES = ['e2e/site-nav.spec.ts', 'e2e/docs-reading-layout.spec.ts', 'e2e/mobile-landing.spec.ts', 'e2e/failure-states-audit.spec.ts', 'e2e/premium-craft.spec.ts', 'e2e/landing-v2.spec.ts', 'e2e/home-bands.spec.ts'];
+const shardPlan = (overrides = {}, browserFiles = SHARD_FILES) => ({ headSha: SHARD_HEAD, groups: ['x'], unitFiles: [], browserFiles, runDetailIntegrity: false, ...overrides });
+const pairsOf = runs => runs.flatMap((planned, index) => planned.files.map(file => `${index + 1}|${file}`));
+const manifestsFor = (plan, runs, mutate = () => {}) => Array.from({ length: BROWSER_SHARD_COUNT }, (_, offset) => {
+  const assignment = browserShardAssignment(plan, runs, offset + 1);
+  const manifest = buildBrowserShardManifest(plan, { shard: offset + 1, ...assignment, summaries: assignment.runs.map(() => ({ passed: 2, skipped: 0, flaky: 0, failed: 0 })), result: assignment.runs.length ? 'success' : assignment.mode === 'no-op' ? 'no-op' : 'empty' });
+  mutate(manifest, offset + 1);
+  return manifest;
+});
+
+test('browser shards: the partition covers every (group, file) pair exactly once, deterministically and evenly', () => {
+  for (const [files, detail] of [[SHARD_FILES, false], [SHARD_FILES.slice(0, 3), true], [['e2e/site-nav.spec.ts'], false], [SHARD_FILES.slice(2), false]]) {
+    const runs = planBrowserRuns(files, detail);
+    const shards = partitionBrowserRuns(runs);
+    assert.equal(shards.length, BROWSER_SHARD_COUNT);
+    assert.deepEqual(shards.map(shard => shard.shard), [1, 2, 3, 4]);
+    const dealt = shards.flatMap(({ runs: slice }) => slice.flatMap(({ index, files: sliceFiles }) => sliceFiles.map(file => `${index + 1}|${file}`)));
+    assert.equal(new Set(dealt).size, dealt.length, 'no pair is dealt twice');
+    assert.deepEqual([...dealt].sort(), pairsOf(runs).sort(), 'the union is exactly the plan');
+    assert.deepEqual(partitionBrowserRuns(runs), shards, 'the deal is deterministic');
+    assert.deepEqual(partitionBrowserRuns(planBrowserRuns([...files].reverse(), detail)), shards, 'and independent of selection order');
+    const sizes = shards.map(({ runs: slice }) => slice.reduce((sum, run) => sum + run.files.length, 0));
+    assert.ok(Math.max(...sizes) - Math.min(...sizes) <= 1, `balanced by pair count: ${sizes}`);
+    for (const { runs: slice } of shards) for (const run of slice) assert.ok(run.files.length > 0 && run.files.every(file => runs[run.index].files.includes(file)));
+  }
+});
+
+test('browser shards: an empty shard and an empty plan record an empty manifest', () => {
+  const plan = shardPlan({}, ['e2e/site-nav.spec.ts']);
+  const runs = plannedBrowserRuns(plan, process.cwd());
+  assert.deepEqual(runs.map(run => run.project), ['1440']);
+  const manifests = manifestsFor(plan, runs);
+  assert.deepEqual(manifests.map(manifest => [manifest.shard, manifest.mode, manifest.result, manifest.groups.length]), [[1, 'sharded', 'success', 1], [2, 'sharded', 'empty', 0], [3, 'sharded', 'empty', 0], [4, 'sharded', 'empty', 0]]);
+  assert.deepEqual(verifyBrowserShardManifests(plan, runs, manifests), []);
+  // Every group held at this head leaves no groups at all: four empty manifests are the exact union of nothing.
+  assert.deepEqual(verifyBrowserShardManifests(plan, [], manifestsFor(plan, [])), []);
+  assert.deepEqual(partitionBrowserRuns([]).map(shard => shard.runs), [[], [], [], []]);
+});
+
+test('browser shards: special presentations and capture plans run whole in shard 1 and the other shards are no-ops', () => {
+  assert.equal(isShardablePlan(shardPlan()), true);
+  assert.equal(isShardablePlan(shardPlan({ browserFiles: [] })), false, 'no browser work is not a shardable browser plan');
+  assert.equal(isShardablePlan(shardPlan({ browserFiles: [], runDetailIntegrity: true })), true);
+  for (const flag of ['publicPagesPresentation', 'solutionsPagesPresentation', 'exploreRepairPresentation', 'intakePresentation', 'knownRegressionRepair', 'nativeWorldRacePresentation', 'collectorOnly',
+    'requireWorkspaceIntakeCapture', 'requirePublicUiScreenshots', 'requireHomePricingCaptures', 'requirePublicProductCaptures', 'requireSolutionsCaptures']) {
+    const plan = shardPlan({ [flag]: flag.startsWith('require') ? true : {} });
+    assert.equal(isShardablePlan(plan), false, flag);
+    const runs = planBrowserRuns(plan.browserFiles, false);
+    const [first, ...others] = [1, 2, 3, 4].map(shard => browserShardAssignment(plan, runs, shard));
+    assert.equal(first.mode, 'legacy');
+    assert.deepEqual(first.runs.map(run => [run.index, run.report, run.planned]), runs.map((planned, index) => [index, `playwright-${index + 1}.json`, planned]), 'legacy report names and whole groups');
+    assert.deepEqual(others, [{ mode: 'no-op', runs: [] }, { mode: 'no-op', runs: [] }, { mode: 'no-op', runs: [] }], flag);
+    const manifests = manifestsFor(plan, runs);
+    assert.deepEqual(manifests.map(manifest => manifest.result), ['success', 'no-op', 'no-op', 'no-op']);
+    assert.deepEqual(verifyBrowserShardManifests(plan, runs, manifests), [], flag);
+  }
+  assert.throws(() => browserShardAssignment(shardPlan(), [], 0), /shard must be 1\.\.4/);
+  assert.throws(() => browserShardAssignment(shardPlan(), [], 5), /shard must be 1\.\.4/);
+});
+
+test('browser shards: the gate fails closed on a missing, overlapping, partial, foreign or failed shard manifest', () => {
+  const plan = shardPlan();
+  const runs = planBrowserRuns(plan.browserFiles, false);
+  const good = manifestsFor(plan, runs);
+  assert.deepEqual(verifyBrowserShardManifests(plan, runs, good), []);
+  const reasons = manifests => verifyBrowserShardManifests(plan, runs, manifests, { reportExists: name => !name.includes('MISSING') }).join('\n');
+  const clone = () => structuredClone(good);
+  let broken = clone(); broken[2] = null;
+  assert.match(reasons(broken), /shard 3 manifest is missing/);
+  assert.match(reasons(broken), /planned pair never ran/, 'a missing manifest also leaves its pairs unrun');
+  broken = clone(); broken[1] = undefined;
+  assert.match(reasons(broken), /shard 2 manifest is malformed/);
+  broken = clone(); broken[3].groups.push(structuredClone(broken[0].groups[0]));
+  assert.match(reasons(broken), /overlap: group \d+ \S+ ran in shards 1 and 4/);
+  broken = clone(); broken[0].groups.pop();
+  assert.match(reasons(broken), /planned pair never ran/);
+  broken = clone(); broken[0].groups[0].files = [...broken[0].groups[0].files, 'e2e/not-planned.spec.ts'];
+  assert.match(reasons(broken), /unplanned pair ran: \d+\|e2e\/not-planned\.spec\.ts/);
+  broken = clone(); broken[0].headSha = 'b'.repeat(40);
+  assert.match(reasons(broken), /different head/);
+  broken = clone(); broken[1].shard = 3;
+  assert.match(reasons(broken), /shard 2 manifest identity mismatch/);
+  broken = clone(); broken[0].mode = 'legacy';
+  assert.match(reasons(broken), /mode legacy must be sharded/);
+  broken = clone(); broken[0].result = 'failure'; broken[0].failed = 1;
+  assert.match(reasons(broken), /result failure must be success/);
+  assert.match(reasons(broken), /failed or malformed counts/);
+  broken = clone(); broken[0].groups = []; broken[0].result = 'success';
+  assert.match(reasons(broken), /result success must be empty/, 'a shard that ran nothing cannot claim success');
+  broken = clone(); broken[0].groups[0].report = 'playwright-MISSING.json';
+  assert.match(reasons(broken), /report is missing: playwright-MISSING\.json/);
+  assert.match(verifyBrowserShardManifests(plan, runs, good.slice(0, 3)).join('\n'), /expected 4 shard manifests/);
+  // An unsharded plan needs shard 1 whole and three no-ops; four sharded-looking manifests are refused.
+  const unsharded = shardPlan({ intakePresentation: {} });
+  assert.deepEqual(verifyBrowserShardManifests(unsharded, runs, manifestsFor(unsharded, runs)), []);
+  assert.match(verifyBrowserShardManifests(unsharded, runs, good).join('\n'), /mode sharded must be (legacy|no-op)/);
+});
+
+test('browser shards: the report reader accepts shard-suffixed and legacy report names and refuses a missing slice', () => {
+  const root = mkdtempSync(resolve(tmpdir(), 'repair-shard-reports-'));
+  try {
+    const reportDir = resolve(root, 'node_modules/.cache/repair-scope-reports');
+    mkdirSync(reportDir, { recursive: true });
+    const plan = shardPlan();
+    const runs = planBrowserRuns(plan.browserFiles, false);
+    const reportFor = (files, run) => {
+      const specs = files.map(file => ({ file, tests: [{ projectName: run.project, status: 'expected', results: [{ status: 'passed' }] }] }));
+      return JSON.stringify({ config: { rootDir: root }, stats: { expected: files.length, skipped: 0, unexpected: 0, flaky: 0 }, suites: [{ specs }] });
+    };
+    for (const { shard, runs: slice } of partitionBrowserRuns(runs)) for (const { index, files } of slice) writeFileSync(resolve(reportDir, browserReportName(index, shard)), reportFor(files, runs[index]));
+    const sharded = readAffectedExecution(root, plan);
+    // As before the split, the validator's per-group summary (file count and outcome counts) is what the receipt row carries.
+    assert.deepEqual(sharded.browsers.map(({ project, files }) => [project, files]), runs.map(run => [run.project, run.files.length]));
+    assert.ok(sharded.browsers.every(browser => browser.passed >= 1 && browser.failed === 0 && browser.skipped === 0));
+    // Legacy filenames (one whole report per group) still read, and give the same receipt rows.
+    for (const name of readdirSync(reportDir)) rmSync(resolve(reportDir, name));
+    runs.forEach((run, index) => writeFileSync(resolve(reportDir, browserReportName(index)), reportFor(run.files, run)));
+    assert.deepEqual(readAffectedExecution(root, plan), sharded);
+    // A shardable plan with one slice's report gone is refused; so is an unsharded plan that only has shard-suffixed reports.
+    for (const name of readdirSync(reportDir)) rmSync(resolve(reportDir, name));
+    for (const { shard, runs: slice } of partitionBrowserRuns(runs)) for (const { index, files } of slice) if (!(shard === 2)) writeFileSync(resolve(reportDir, browserReportName(index, shard)), reportFor(files, runs[index]));
+    assert.throws(() => readAffectedExecution(root, plan), /report is missing/);
+    assert.throws(() => readAffectedExecution(root, shardPlan({ intakePresentation: {} })), /report is missing/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('browser shards: the runner writes a no-op, empty and shard-plan record without dependencies, a server or a browser', () => {
+  const root = mkdtempSync(resolve(tmpdir(), 'repair-shard-runner-'));
+  const script = fileURLToPath(new URL('./run-repair-check.mjs', import.meta.url));
+  try {
+    mkdirSync(resolve(root, 'e2e'), { recursive: true });
+    writeFileSync(resolve(root, 'e2e/site-nav.spec.ts'), '');
+    const run = (plan, args) => {
+      writeFileSync(resolve(root, 'repair-plan.json'), JSON.stringify(plan));
+      const output = resolve(root, 'github-output');
+      rmSync(output, { force: true });
+      const result = spawnSync(process.execPath, [script, ...args], { cwd: root, env: { ...process.env, GITHUB_OUTPUT: output }, encoding: 'utf8' });
+      assert.equal(result.status, 0, result.stderr);
+      return { output: existsSync(output) ? readFileSync(output, 'utf8') : '', manifests: readBrowserShardManifests(root) };
+    };
+    const unsharded = shardPlan({ intakePresentation: {} }, ['e2e/site-nav.spec.ts']);
+    let seen = run(unsharded, ['shard-plan', '--shard', '3/4']);
+    assert.equal(seen.output, 'active=false\n');
+    seen = run(unsharded, ['browser', '--shard', '3/4']);
+    assert.deepEqual(seen.manifests.map(manifest => manifest?.mode ?? null), [null, null, 'no-op', null]);
+    assert.deepEqual([seen.manifests[2].result, seen.manifests[2].groups, seen.manifests[2].headSha, seen.manifests[2].of], ['no-op', [], SHARD_HEAD, 4]);
+    // Shardable one-pair plan: shard 1 is active, shard 2 is empty and records that without starting anything.
+    const plan = shardPlan({}, ['e2e/site-nav.spec.ts']);
+    assert.equal(run(plan, ['shard-plan', '--shard', '1/4']).output, 'active=true\n');
+    assert.equal(run(plan, ['shard-plan', '--shard', '2/4']).output, 'active=false\n');
+    seen = run(plan, ['browser', '--shard', '2/4']);
+    assert.deepEqual([seen.manifests[1].mode, seen.manifests[1].result, seen.manifests[1].groups], ['sharded', 'empty', []]);
+    for (const bad of ['0/4', '5/4', '1/3', 'x']) {
+      writeFileSync(resolve(root, 'repair-plan.json'), JSON.stringify(plan));
+      assert.notEqual(spawnSync(process.execPath, [script, 'shard-plan', '--shard', bad], { cwd: root, encoding: 'utf8' }).status, 0, bad);
+    }
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+// The gate CLI in a scratch directory. The repository's git directory answers its head classification (an anchor-age head is a normal head), so no checkout is needed.
+function runShardGate({ plan, manifests = [], env = {} }) {
+  const root = mkdtempSync(resolve(tmpdir(), 'repair-shard-gate-'));
+  try {
+    const reportDir = resolve(root, 'node_modules/.cache/repair-scope-reports');
+    mkdirSync(reportDir, { recursive: true });
+    writeFileSync(resolve(root, 'repair-plan.json'), JSON.stringify(plan));
+    for (const manifest of manifests) if (manifest) {
+      writeFileSync(resolve(reportDir, `shard-${manifest.shard}.json`), JSON.stringify(manifest));
+      for (const group of manifest.groups) writeFileSync(resolve(reportDir, group.report), '{}');
+    }
+    const gitDir = execFileSync('git', ['rev-parse', '--absolute-git-dir'], { cwd: dirname(fileURLToPath(import.meta.url)), encoding: 'utf8' }).trim();
+    const result = spawnSync(process.execPath, [fileURLToPath(new URL('./repair-scope-gate.mjs', import.meta.url))], { cwd: root, encoding: 'utf8',
+      env: { ...process.env, GIT_DIR: gitDir, GIT_WORK_TREE: root, HEAD_SHA: plan.headSha, PLAN_RESULT: 'success', SECRET_RESULT: 'success', CHECK_RESULT: 'success', VITEST_RESULT: 'success', AUX_RESULT: 'success', WORKFLOW_RESULT: 'success',
+        BROWSER_INSTALL_RESULT: 'success', BROWSER_BUILD_RESULT: 'success', BROWSER_RESULT: 'success', ...env } });
+    if (result.error) throw result.error;
+    return { status: result.status, stderr: result.stderr, receipt: JSON.parse(readFileSync(resolve(root, 'repair-receipt.json'), 'utf8')) };
+  } finally { rmSync(root, { recursive: true, force: true }); }
+}
+
+test('browser shards: the gate requires all four manifests, records them additively and reads the unit result only when the plan needs it', () => {
+  const rows = browserShardSummaries([{ result: 'success', groups: [{}, {}], passed: 5, skipped: 1, flaky: 0, failed: 0 }, null, undefined, { result: 'no-op', groups: [], passed: 0, skipped: 0, flaky: 0, failed: 0 }]);
+  assert.deepEqual(rows.map(row => [row.shard, row.result, row.groups]), [[1, 'success', 2], [2, 'missing', 0], [3, 'malformed', 0], [4, 'no-op', 0]]);
+  const plan = { ...shardPlan({ headSha: AUDITED_REPAIR_ANCHOR_SHA }), repository: '0ssol1620-byte/tavonel-saas-foundation', pullRequest: 141, repairAnchorSha: AUDITED_REPAIR_ANCHOR_SHA,
+    pullRequestBaseSha: fixture.pullRequestBaseSha, deferredGroups: [], pendingQualificationDebt: [], groups: ['unit-regression'], unitFiles: ['lib/selected.test.ts'], runFullHermeticVitest: false, runWorkflowStaticGate: false };
+  const runs = planBrowserRuns(plan.browserFiles, false);
+  const good = manifestsFor(plan, runs);
+  const passed = runShardGate({ plan, manifests: good });
+  assert.equal(passed.status, 0, passed.stderr);
+  assert.equal(passed.receipt.gate, 'passed-scoped-only');
+  assert.deepEqual(passed.receipt.executedChecks.browserShards.map(row => [row.shard, row.result]), [[1, 'success'], [2, 'success'], [3, 'success'], [4, 'success']]);
+  assert.equal(passed.receipt.executedChecks.selectedBrowsers, 'success', 'the existing field keeps its name and meaning');
+  // A missing shard fails the gate although the matrix job's own result is success.
+  const missing = runShardGate({ plan, manifests: [good[0], good[1], null, good[3]] });
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /browser shard coverage: shard 3 manifest is missing/);
+  assert.equal(missing.receipt.gate, 'failed');
+  assert.deepEqual(missing.receipt.executedChecks.browserShards.map(row => row.result), ['success', 'success', 'missing', 'success']);
+  // Overlap fails the gate.
+  const overlap = structuredClone(good);
+  overlap[3].groups.push(structuredClone(overlap[0].groups[0])); overlap[3].result = 'success';
+  const overlapped = runShardGate({ plan, manifests: overlap });
+  assert.equal(overlapped.status, 1);
+  assert.match(overlapped.stderr, /overlap: group/);
+  // A skipped browser job is not a pass for a plan that needs browsers, whatever manifests exist.
+  assert.match(runShardGate({ plan, manifests: good, env: { BROWSER_RESULT: 'skipped' } }).stderr, /selected browser checks: skipped/);
+  // The unit job is skipped when nothing selects unit work: its result is then not read; with unit work a skipped job fails.
+  const noUnit = { ...plan, unitFiles: [], browserFiles: [], groups: ['x'] };
+  const idle = runShardGate({ plan: noUnit, env: { VITEST_RESULT: 'skipped', AUX_RESULT: 'skipped', BROWSER_RESULT: 'skipped', BROWSER_BUILD_RESULT: 'skipped', BROWSER_INSTALL_RESULT: 'skipped' } });
+  assert.equal(idle.status, 0, idle.stderr);
+  assert.equal(Object.hasOwn(idle.receipt.executedChecks, 'browserShards'), false, 'no browser work, no shard record');
+  const skippedUnit = runShardGate({ plan: { ...plan, browserFiles: [] }, env: { VITEST_RESULT: 'skipped', BROWSER_RESULT: 'skipped' } });
+  assert.equal(skippedUnit.status, 1);
+  assert.match(skippedUnit.stderr, /targeted Vitest: skipped/);
+  // Additive: the same receipt without the field is the same receipt.
+  const { browserShards, ...rest } = passed.receipt.executedChecks;
+  const bare = buildRepairReceipt(plan, { headSha: plan.headSha, executedChecks: rest });
+  assert.deepEqual({ ...passed.receipt, executedChecks: rest }, { ...bare, executedChecks: rest });
 });

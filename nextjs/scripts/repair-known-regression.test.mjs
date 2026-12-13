@@ -242,7 +242,7 @@ test('cached execution evidence is read from the exact runner reports and cannot
 
 test('configured workflow requires actual catalogue and transitive outcomes while expensive groups stay behind plan flags', () => {
   const workflow=readFileSync(resolve(root,'.github/workflows/repair-scope.yml'),'utf8');
-  for (const value of ['node --test scripts/repair-known-regression.test.mjs',"--test-name-pattern='targeted regression transitive'",'node scripts/repair-known-regression.mjs catalogue','API_CATALOGUE_RESULT: ${{ steps.known-repair-catalogue.outcome }}','TRANSITIVE_TEST_RESULT: ${{ steps.browser-report-tests.outcome }}','TARGETED_REPAIR_UNIT_RESULT: ${{ steps.targeted-vitest.outcome }}']) assert.ok(workflow.includes(value),value);
+  for (const value of ['node --test scripts/repair-known-regression.test.mjs',"--test-name-pattern='targeted regression transitive'",'node scripts/repair-known-regression.mjs catalogue','API_CATALOGUE_RESULT: ${{ needs.static.result }}','TRANSITIVE_TEST_RESULT: ${{ needs.plan.result }}','TARGETED_REPAIR_UNIT_RESULT: ${{ needs.unit.result }}']) assert.ok(workflow.includes(value),value);
   const db=readFileSync(resolve(root,'.github/workflows/db-rehearsal.yml'),'utf8');
   assert.ok(db.includes("needs.collector-only-eligibility.result == 'success' && needs.collector-only-eligibility.outputs.intended == 'false' && needs.collector-only-eligibility.outputs.eligible == 'false'"));
   assert.ok(readFileSync(new URL('./repair-collector-only.mjs',import.meta.url),'utf8').includes('repair.verifyKnownRepairEligibility({ headSha })'));

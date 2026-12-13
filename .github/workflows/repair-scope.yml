@@ -12,31 +12,44 @@ concurrency:
   group: repair-scope-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
+env:
+  PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+  REPAIR_ANCHOR_SHA: 6401c3524b5294f3a395acede35e4632eb89c0fb
+  REPAIR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+  PR_NUMBER: ${{ github.event.pull_request.number }}
+
+defaults:
+  run:
+    working-directory: nextjs
+
+# plan -> static / unit / browser (four shards) -> gate. Only the gate job keeps the required check name "Repair scope validation".
+# Each conditional job is skipped from the plan's outputs; the gate reads every job's real result (no success fallback) and re-checks the plan itself.
 jobs:
-  repair-scope:
-    name: Repair scope validation
+  plan:
+    name: Repair scope plan
     runs-on: ubuntu-latest
-    timeout-minutes: 60
-    defaults:
-      run:
-        working-directory: nextjs
-    env:
-      PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-      REPAIR_ANCHOR_SHA: 6401c3524b5294f3a395acede35e4632eb89c0fb
-      REPAIR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-      PR_NUMBER: ${{ github.event.pull_request.number }}
+    timeout-minutes: 10
+    outputs:
+      broader: ${{ steps.plan.outputs.broader }}
+      unit: ${{ steps.plan.outputs.unit }}
+      cdr_worker: ${{ steps.plan.outputs.cdr_worker }}
+      browser: ${{ steps.plan.outputs.browser }}
+      shardable: ${{ steps.plan.outputs.shardable }}
+      affected: ${{ steps.plan.outputs.affected }}
+      known_regression_repair: ${{ steps.plan.outputs.known_regression_repair }}
+      workspace_intake_capture: ${{ steps.plan.outputs.workspace_intake_capture }}
+      public_ui_capture: ${{ steps.plan.outputs.public_ui_capture }}
+      home_pricing_capture: ${{ steps.plan.outputs.home_pricing_capture }}
+      public_product_capture: ${{ steps.plan.outputs.public_product_capture }}
+      solutions_capture: ${{ steps.plan.outputs.solutions_capture }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
-      - uses: pnpm/action-setup@v4
-        with: { version: 10.34.4 }
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: pnpm
-          cache-dependency-path: nextjs/pnpm-lock.yaml
       - name: Plan changes since the authenticated full-pass anchor
         id: plan
         env:
@@ -88,9 +101,40 @@ jobs:
           else
             node --test scripts/repair-scope.test.mjs
           fi
+      # The plan travels to the other jobs as an artifact; it is uploaded even when planning failed, because the gate reads its failure record.
+      - name: Upload the exact-head plan
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: repair-plan-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+          path: nextjs/repair-plan.json
+          if-no-files-found: warn
+          retention-days: 3
+
+  static:
+    name: Repair scope static checks
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: repair-plan-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+          path: nextjs
+      - uses: pnpm/action-setup@v4
+        with: { version: 10.34.4 }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: nextjs/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       # The held-pairs reader parses specs with the installed `typescript` package, so its five tests skip in the
-      # dependency-free selector step above and run here, where a missing parser is a failure.
+      # dependency-free selector step of the plan job and run here, where a missing parser is a failure.
       - name: Run the held-pairs reader tests with dependencies installed
         env:
           REPAIR_HELD_READER_REQUIRED: '1'
@@ -98,72 +142,124 @@ jobs:
       - name: Scan repository secrets
         id: secrets
         run: pnpm scan:secrets
-        continue-on-error: true
       - name: Run TypeScript and lint checks
         id: check
+        if: always()
         run: pnpm check
-        continue-on-error: true
       # The exact producer package adds its ninth suite to this same normal npm test; no second install.
       - name: Run the normal CDR worker unit suite and types for reviewed OCR safety
         id: cdr-worker
-        if: >-
-          steps.plan.outputs.cdr_worker == 'true' &&
-          steps.plan.outcome == 'success' &&
-          steps.secrets.outcome == 'success' &&
-          steps.check.outcome == 'success'
+        if: needs.plan.outputs.cdr_worker == 'true' && steps.secrets.outcome == 'success' && steps.check.outcome == 'success'
         working-directory: quarantine-sidecar/foundation-cdr-worker
-        # Preserve the actual failure for the final gate while independent browser checks continue.
-        continue-on-error: true
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           npm test
           node node_modules/typescript/bin/tsc --noEmit
-      - name: Run Foundation focused unit checks
-        id: targeted-vitest
-        if: steps.plan.outputs.broader != 'true' && steps.plan.outputs.unit == 'true'
-        run: node scripts/run-repair-check.mjs unit
-        continue-on-error: true
-      - name: Run hermetic full Vitest for shared or unknown changes
-        id: full-vitest
-        if: steps.plan.outputs.broader == 'true'
-        run: node scripts/run-hermetic-vitest.mjs
-        continue-on-error: true
       - name: Run the exact repair API catalogue readers separately
         id: known-repair-catalogue
-        if: steps.plan.outputs.known_regression_repair == 'true'
+        if: always() && needs.plan.outputs.known_regression_repair == 'true'
         run: node scripts/repair-known-regression.mjs catalogue
-        continue-on-error: true
+
+  unit:
+    name: Repair scope unit checks
+    needs: plan
+    if: needs.plan.outputs.broader == 'true' || needs.plan.outputs.unit == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: repair-plan-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+          path: nextjs
+      - uses: pnpm/action-setup@v4
+        with: { version: 10.34.4 }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: nextjs/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: Run Foundation focused unit checks
+        id: targeted-vitest
+        if: needs.plan.outputs.broader != 'true' && needs.plan.outputs.unit == 'true'
+        run: node scripts/run-repair-check.mjs unit
+      - name: Run hermetic full Vitest for shared or unknown changes
+        id: full-vitest
+        if: needs.plan.outputs.broader == 'true'
+        run: node scripts/run-hermetic-vitest.mjs
       - name: Run script contract suite for shared or unknown changes
         id: full-scripts
-        if: steps.plan.outputs.broader == 'true'
+        if: always() && needs.plan.outputs.broader == 'true'
         run: pnpm test:scripts
-        continue-on-error: true
+      # The gate re-reads these validated reports for affected and presentation plans.
+      - name: Upload the unit reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: repair-unit-reports-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+          path: nextjs/node_modules/.cache/repair-scope-reports/
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 3
+
+  browser:
+    name: Repair scope browser shard ${{ matrix.shard }}/4
+    needs: plan
+    if: needs.plan.outputs.browser == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: repair-plan-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+          path: nextjs
+      - uses: pnpm/action-setup@v4
+        with: { version: 10.34.4 }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: nextjs/pnpm-lock.yaml
+      # A plan with a special presentation or a capture requirement is not sharded: shard 1 runs it whole and shards 2-4 only record a no-op manifest.
+      - run: pnpm install --frozen-lockfile
+        if: needs.plan.outputs.shardable == 'true' || matrix.shard == 1
+      - name: Decide whether this shard has browser work
+        id: shard
+        if: needs.plan.outputs.shardable == 'true' || matrix.shard == 1
+        run: node scripts/run-repair-check.mjs shard-plan --shard ${{ matrix.shard }}/4
+      # Caches speed the browser and the build up and are never a gate input: a miss or a restore failure only costs time.
+      - name: Cache the Playwright browsers
+        if: steps.shard.outputs.active == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('nextjs/pnpm-lock.yaml') }}
       - name: Install Chromium for detail-integrity coverage
         id: browser-install
-        if: >-
-          steps.plan.outputs.browser == 'true' &&
-          steps.plan.outcome == 'success' &&
-          steps.secrets.outcome == 'success' &&
-          steps.check.outcome == 'success' &&
-          ((steps.plan.outputs.broader == 'true' && steps.full-vitest.outcome == 'success' && steps.full-scripts.outcome == 'success') ||
-           (steps.plan.outputs.broader != 'true' && (steps.plan.outputs.unit != 'true' || steps.targeted-vitest.outcome == 'success'))) &&
-          (steps.plan.outputs.workflow_static != 'true' || steps.workflow-static.outcome == 'success') &&
-          (steps.plan.outputs.workflow_static != 'true' || steps.browser-report-tests.outcome == 'success') &&
-          (steps.plan.outputs.selector_tests != 'true' || steps.selector-tests.outcome == 'success')
+        if: steps.shard.outputs.active == 'true'
         run: pnpm exec playwright install --with-deps chromium
-        continue-on-error: true
-      - name: Build the isolated live-commerce test bundle after scoped checks
+      - name: Cache the Next build cache
+        if: steps.shard.outputs.active == 'true'
+        uses: actions/cache@v4
+        with:
+          path: nextjs/.next/cache
+          key: next-build-${{ runner.os }}-${{ hashFiles('nextjs/pnpm-lock.yaml') }}-${{ hashFiles('.github/workflows/repair-scope.yml') }}-${{ github.event.pull_request.head.sha }}
+          restore-keys: |
+            next-build-${{ runner.os }}-${{ hashFiles('nextjs/pnpm-lock.yaml') }}-
+      - name: Build the isolated live-commerce test bundle
         id: browser-build
-        if: >-
-          steps.plan.outputs.browser == 'true' &&
-          steps.plan.outcome == 'success' &&
-          steps.secrets.outcome == 'success' &&
-          steps.check.outcome == 'success' &&
-          ((steps.plan.outputs.broader == 'true' && steps.full-vitest.outcome == 'success' && steps.full-scripts.outcome == 'success') ||
-           (steps.plan.outputs.broader != 'true' && (steps.plan.outputs.unit != 'true' || steps.targeted-vitest.outcome == 'success'))) &&
-          (steps.plan.outputs.workflow_static != 'true' || steps.workflow-static.outcome == 'success') &&
-          (steps.plan.outputs.workflow_static != 'true' || steps.browser-report-tests.outcome == 'success') &&
-          (steps.plan.outputs.selector_tests != 'true' || steps.selector-tests.outcome == 'success')
+        if: steps.shard.outputs.active == 'true'
         env:
           COMMERCIAL_MODE: live
           TAVONEL_BILLING_LAUNCH_APPROVED: "true"
@@ -171,21 +267,104 @@ jobs:
           NEXT_PUBLIC_SUPABASE_ANON_KEY: foundation-browser-e2e-anon-key
           PLAYWRIGHT_LOCAL_HTTP: "1"
         run: pnpm exec next build
-        continue-on-error: true
-      - name: Run selected browser checks against one production server
+      # Writes shard-<i>.json for every outcome (ran, failed, empty, no-op): the gate requires all four.
+      - name: Run this shard's selected browser checks against one production server
         id: browser
-        if: steps.browser-build.outcome == 'success'
+        if: steps.shard.outputs.active != 'true' || steps.browser-build.outcome == 'success'
         env:
           COMMERCIAL_MODE: live
           TAVONEL_BILLING_LAUNCH_APPROVED: "true"
           NEXT_PUBLIC_SUPABASE_URL: https://test.supabase.co
           NEXT_PUBLIC_SUPABASE_ANON_KEY: foundation-browser-e2e-anon-key
           PLAYWRIGHT_LOCAL_HTTP: "1"
-        run: node scripts/run-repair-check.mjs browser
+        run: node scripts/run-repair-check.mjs browser --shard ${{ matrix.shard }}/4
+      # Only the local intake fixture's rendered failure context and screenshots.
+      # Exclude traces, auth/storage state, uploads, reports and other workspace files.
+      - name: Upload bounded synthetic intake browser failure diagnostics
+        if: always() && steps.browser.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: intake-browser-failure-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+          path: |
+            nextjs/test-results/repair-scope-playwright-*/workspace-intake-triage-*/error-context.md
+            nextjs/test-results/repair-scope-playwright-*/workspace-intake-triage-*/test-failed-*.png
+          if-no-files-found: warn
+          retention-days: 3
+      - name: Upload the shard manifest and reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: repair-browser-reports-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-shard${{ matrix.shard }}
+          path: nextjs/node_modules/.cache/repair-scope-reports/
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 3
+      # Unsharded plans run whole in shard 1; the gate restores their capture output to the original path, minus traces and videos.
+      - name: Upload the unsharded capture output
+        if: always() && matrix.shard == 1 && needs.plan.outputs.shardable != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: repair-browser-captures-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+          path: |
+            nextjs/test-results/repair-scope-playwright-*
+            !nextjs/test-results/**/*.zip
+            !nextjs/test-results/**/*.webm
+          if-no-files-found: ignore
+          retention-days: 1
+
+  repair-scope:
+    name: Repair scope validation
+    needs: [plan, static, unit, browser]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+        with: { version: 10.34.4 }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: nextjs/pnpm-lock.yaml
+      - name: Download the exact-head plan
+        if: always()
+        uses: actions/download-artifact@v4
+        with:
+          name: repair-plan-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+          path: nextjs
+      # A missing report or capture is never read as success: every consumer below fails closed on an absent file.
+      - name: Download the unit reports
+        if: always() && needs.unit.result != 'skipped'
         continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: repair-unit-reports-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+          path: nextjs/node_modules/.cache/repair-scope-reports
+      - name: Download every browser shard manifest and report
+        if: always() && needs.browser.result != 'skipped'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: repair-browser-reports-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-shard*
+          merge-multiple: true
+          path: nextjs/node_modules/.cache/repair-scope-reports
+      - name: Download the unsharded capture output
+        if: always() && needs.browser.result != 'skipped' && needs.plan.outputs.shardable != 'true'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: repair-browser-captures-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+          path: nextjs/test-results
+      # Affected plans re-derive their held browser pairs with the installed `typescript` package, exactly as the shards did.
+      - name: Install dependencies for the held-pair re-derivation
+        if: always() && needs.plan.outputs.affected == 'true'
+        run: pnpm install --frozen-lockfile
       - name: Require the four synthetic mounted intake preflight capture pairs
         id: workspace-intake-captures
-        if: always() && steps.plan.outputs.workspace_intake_capture == 'true'
+        if: always() && needs.plan.outputs.workspace_intake_capture == 'true'
         run: node scripts/run-repair-check.mjs intake-captures
       - name: Upload only the four named synthetic mounted intake preflight capture pairs
         if: always() && steps.workspace-intake-captures.outcome == 'success'
@@ -205,7 +384,7 @@ jobs:
           retention-days: 3
       - name: Require screenshots for the exact paired public UI candidate
         id: public-ui-screenshots
-        if: always() && steps.plan.outputs.public_ui_capture == 'true'
+        if: always() && needs.plan.outputs.public_ui_capture == 'true'
         shell: bash
         run: |
           mapfile -t screenshots < <(find test-results/repair-scope-playwright-* -type f -name 'public-ui-*.png' -printf '%f\n' 2>/dev/null | sort)
@@ -229,21 +408,9 @@ jobs:
           path: nextjs/test-results/**/public-ui-*.png
           if-no-files-found: warn
           retention-days: 3
-      # Only the local intake fixture's rendered failure context and screenshots.
-      # Exclude traces, auth/storage state, uploads, reports and other workspace files.
-      - name: Upload bounded synthetic intake browser failure diagnostics
-        if: always() && steps.browser.outcome == 'failure'
-        uses: actions/upload-artifact@v4
-        with:
-          name: intake-browser-failure-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
-          path: |
-            nextjs/test-results/repair-scope-playwright-*/workspace-intake-triage-*/error-context.md
-            nextjs/test-results/repair-scope-playwright-*/workspace-intake-triage-*/test-failed-*.png
-          if-no-files-found: warn
-          retention-days: 3
       - name: Require exact file-backed Home and Pricing captures
         id: home-pricing-captures
-        if: always() && steps.plan.outputs.home_pricing_capture == 'true'
+        if: always() && needs.plan.outputs.home_pricing_capture == 'true'
         run: node scripts/run-repair-check.mjs home-pricing-captures
       - name: Upload only the ten named public Home and Pricing captures
         if: always() && steps.home-pricing-captures.outcome == 'success'
@@ -265,10 +432,10 @@ jobs:
           retention-days: 3
       - name: Require sixteen exact file-backed public product captures
         id: public-product-captures
-        if: always() && steps.plan.outputs.public_product_capture == 'true'
+        if: always() && needs.plan.outputs.public_product_capture == 'true'
         run: node scripts/run-repair-check.mjs public-product-captures
       - name: Upload only sixteen named public product captures
-        if: steps.plan.outputs.public_product_capture == 'true' && steps.public-product-captures.outcome == 'success'
+        if: needs.plan.outputs.public_product_capture == 'true' && steps.public-product-captures.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: public-product-captures-${{ github.event.pull_request.head.sha }}
@@ -293,7 +460,7 @@ jobs:
           retention-days: 3
       - name: Require exactly 104 named Solutions captures
         id: solutions-captures
-        if: always() && steps.plan.outputs.solutions_capture == 'true'
+        if: always() && needs.plan.outputs.solutions_capture == 'true'
         run: node scripts/run-repair-check.mjs solutions-captures
       - name: Upload only named Solutions captures
         if: always() && steps.solutions-captures.outcome == 'success'
@@ -307,26 +474,26 @@ jobs:
         id: gate
         if: always()
         env:
-          PLAN_RESULT: ${{ steps.plan.outcome }}
-          API_CATALOGUE_RESULT: ${{ steps.known-repair-catalogue.outcome }}
-          TARGETED_REPAIR_UNIT_RESULT: ${{ steps.targeted-vitest.outcome }}
-          TRANSITIVE_TEST_RESULT: ${{ steps.browser-report-tests.outcome }}
+          PLAN_RESULT: ${{ needs.plan.result }}
+          API_CATALOGUE_RESULT: ${{ needs.static.result }}
+          TARGETED_REPAIR_UNIT_RESULT: ${{ needs.unit.result }}
+          TRANSITIVE_TEST_RESULT: ${{ needs.plan.result }}
           GH_TOKEN: ${{ github.token }}
-          SECRET_RESULT: ${{ steps.secrets.outcome }}
-          CHECK_RESULT: ${{ steps.check.outcome }}
-          VITEST_RESULT: ${{ steps.plan.outputs.broader == 'true' && steps.full-vitest.outcome || (steps.plan.outputs.unit == 'true' && steps.targeted-vitest.outcome) || 'success' }}
-          AUX_RESULT: ${{ steps.plan.outputs.broader == 'true' && steps.full-scripts.outcome || 'success' }}
-          WORKFLOW_RESULT: ${{ steps.plan.outputs.workflow_static == 'true' && steps.workflow-static.outcome || 'success' }}
-          CDR_WORKER_RESULT: ${{ steps.cdr-worker.outcome }}
+          SECRET_RESULT: ${{ needs.static.result }}
+          CHECK_RESULT: ${{ needs.static.result }}
+          VITEST_RESULT: ${{ needs.unit.result }}
+          AUX_RESULT: ${{ needs.unit.result }}
+          WORKFLOW_RESULT: ${{ needs.plan.result }}
+          CDR_WORKER_RESULT: ${{ needs.static.result }}
           WORKSPACE_INTAKE_CAPTURE_RESULT: ${{ steps.workspace-intake-captures.outcome }}
           PUBLIC_UI_CAPTURE_RESULT: ${{ steps.public-ui-screenshots.outcome }}
           PUBLIC_PRODUCT_CAPTURE_RESULT: ${{ steps.public-product-captures.outcome }}
           SOLUTIONS_CAPTURE_RESULT: ${{ steps.solutions-captures.outcome }}
           HOME_PRICING_CAPTURE_RESULT: ${{ steps.home-pricing-captures.outcome }}
-          SELECTOR_TEST_RESULT: ${{ steps.plan.outputs.selector_tests == 'true' && steps.selector-tests.outcome || 'success' }}
-          BROWSER_BUILD_RESULT: ${{ steps.browser-build.outcome }}
-          BROWSER_INSTALL_RESULT: ${{ steps.browser-install.outcome }}
-          BROWSER_RESULT: ${{ steps.browser.outcome }}
+          SELECTOR_TEST_RESULT: ${{ needs.plan.result }}
+          BROWSER_BUILD_RESULT: ${{ needs.browser.result }}
+          BROWSER_INSTALL_RESULT: ${{ needs.browser.result }}
+          BROWSER_RESULT: ${{ needs.browser.result }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: node scripts/repair-scope-gate.mjs
       - name: Publish exact-head scope receipt

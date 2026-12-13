@@ -1,5 +1,5 @@
-import { readPublicProductExecution, readSolutionsWorkflowExecution, readExploreRepairExecution, readAffectedExecution, readNodeUnitEvidence } from './run-repair-check.mjs';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readPublicProductExecution, readSolutionsWorkflowExecution, readExploreRepairExecution, readAffectedExecution, readNodeUnitEvidence, plannedBrowserRuns, readBrowserShardManifests, verifyBrowserShardManifests } from './run-repair-check.mjs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
@@ -97,14 +97,21 @@ export function requireCompletedReadRehearsal({ stageResult, state, firstPgTapRe
   if (failures.length) throw new AggregateError(failures.map(reason => new Error(reason)), 'Completed-read draft database evidence is missing or failed.');
 }
 
+// Additive receipt field: one row per shard, 'missing' / 'malformed' when its manifest could not be read.
+export function browserShardSummaries(manifests) {
+  return manifests.map((manifest, offset) => manifest ? { shard: offset + 1, result: manifest.result, groups: manifest.groups?.length ?? 0, passed: manifest.passed, skipped: manifest.skipped, flaky: manifest.flaky, failed: manifest.failed } : { shard: offset + 1, result: manifest === null ? 'missing' : 'malformed', groups: 0, passed: 0, skipped: 0, flaky: 0, failed: 0 });
+}
+
 function runGate() {
   const plan = JSON.parse(readFileSync('repair-plan.json', 'utf8'));
   const env = process.env;
   const browserRequired = plan.runDetailIntegrity || plan.browserFiles.length > 0;
   const requirements = [
     ['plan', env.PLAN_RESULT], ['secret scan', env.SECRET_RESULT], ['pnpm check', env.CHECK_RESULT],
-    [plan.runFullHermeticVitest ? 'hermetic Vitest' : (plan.unitFiles.length ? 'targeted Vitest' : 'selected unit tests'), env.VITEST_RESULT],
-    [plan.runFullHermeticVitest ? 'test:scripts' : 'alias auth/contract tests', env.AUX_RESULT],
+    // The unit job is skipped when nothing selects unit work, so its result is consumed only when the plan requires it (a skipped job is never success).
+    [plan.runFullHermeticVitest ? 'hermetic Vitest' : (plan.unitFiles.length ? 'targeted Vitest' : 'selected unit tests'), plan.runFullHermeticVitest || plan.unitFiles.length ? env.VITEST_RESULT : 'success'],
+    // test:scripts runs in the same unit job only for the broader plan; otherwise the job result is already read as the Vitest result above.
+    [plan.runFullHermeticVitest ? 'test:scripts' : 'alias auth/contract tests', plan.runFullHermeticVitest ? env.AUX_RESULT : 'success'],
     ['workflow static gates', plan.runWorkflowStaticGate ? env.WORKFLOW_RESULT : 'success'],
     ['CDR worker tests and types', plan.runCdrWorkerChecks ? env.CDR_WORKER_RESULT : 'success'],
     ['mounted workspace intake artifacts', plan.requireWorkspaceIntakeCapture ? env.WORKSPACE_INTAKE_CAPTURE_RESULT : 'success'],
@@ -117,6 +124,16 @@ function runGate() {
     ['selected browser checks', browserRequired ? env.BROWSER_RESULT : 'success'],
   ];
   if (plan.collectorOnlyFailure) requirements.push([`collector-only eligibility: ${plan.collectorOnlyFailure.reason ?? 'unqualified'}`, 'failure']);
+  // "The browser job succeeded" and "every planned group and file ran" are separate requirements: all four shard manifests must be present, agree with
+  // the plan, cover its (group, file) pairs exactly once and report no failure, so a shard that silently ran nothing cannot pass.
+  let browserManifests = [];
+  if (browserRequired) {
+    const reportDir = resolve(process.cwd(), 'node_modules/.cache/repair-scope-reports');
+    browserManifests = readBrowserShardManifests(process.cwd());
+    try {
+      for (const reason of verifyBrowserShardManifests(plan, plannedBrowserRuns(plan, process.cwd()), browserManifests, { reportExists: name => existsSync(resolve(reportDir, name)) })) requirements.push(['browser shard coverage: ' + reason, 'failure']);
+    } catch (error) { requirements.push(['browser shard coverage: ' + error.message, 'failure']); }
+  }
   let repairProof, repairExecution, intakeExecution, publicProductExecution, solutionsExecution, exploreExecution, affectedExecution, affectedExecutedChecks;
   // Re-derived from the current head, never from plan flags: deleting the affected record cannot skip byte recomputation or report checks.
   const affectedIntent = classifyAffectedIntent({ headSha: env.HEAD_SHA });
@@ -191,7 +208,7 @@ function runGate() {
       ...(plan.runCdrWorkerChecks ? { worker: env.CDR_WORKER_RESULT } : {}),
       ...(plan.runFullHermeticVitest || plan.unitFiles.length ? { units: env.VITEST_RESULT } : {}),
       ...(plan.runFullHermeticVitest ? { scripts: env.AUX_RESULT } : {}),
-      ...(browserRequired ? { browserInstall: env.BROWSER_INSTALL_RESULT, browserBuild: env.BROWSER_BUILD_RESULT, selectedBrowsers: env.BROWSER_RESULT } : {}),
+      ...(browserRequired ? { browserInstall: env.BROWSER_INSTALL_RESULT, browserBuild: env.BROWSER_BUILD_RESULT, selectedBrowsers: env.BROWSER_RESULT, browserShards: browserShardSummaries(browserManifests) } : {}),
       ...(plan.requireWorkspaceIntakeCapture ? { mountedCaptures: env.WORKSPACE_INTAKE_CAPTURE_RESULT } : {}),
       ...(plan.requirePublicUiScreenshots ? { publicUiCaptures: env.PUBLIC_UI_CAPTURE_RESULT } : {}),
       ...(plan.requireHomePricingCaptures ? { homePricingCaptures: env.HOME_PRICING_CAPTURE_RESULT } : {}),
