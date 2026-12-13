@@ -14,7 +14,7 @@ import { ToolList } from "@/components/v34/ui/tool-list";
 import { activationPolicy } from "@/lib/activation-policy";
 import { EXPLORE_CTA } from "@/lib/site-navigation";
 import { FIRST_CALL_OPERATION, FIRST_CALL_SNIPPETS } from "@/lib/developer-snippets";
-import { DEVELOPER_FILES, DEVELOPER_FILE_COUNT_WORD, MCP_TOOL_COUNT_WORD } from "@/lib/mcp-tools";
+import { DEVELOPER_FILES, DEVELOPER_FILE_COUNT_WORD, MCP_LIVE_EXTENSION_COUNT_WORD, MCP_LIVE_TOOL_COUNT_WORD, MCP_TOOL_COUNT_WORD } from "@/lib/mcp-tools";
 import { PACKAGE_CONTENTS } from "@/lib/package-contents";
 import { signedProductDemo } from "@/lib/signed-product-demo";
 import { SampleFrame } from "../enterprise/sample-frame";
@@ -60,7 +60,7 @@ export function DevelopersBody() {
             <p className={s.cardText}>
               Read the active World over HTTP, or give an agent the read-only MCP server: {countWord} tools that read
               sources, Worlds, objects, relations and evidence. Run it from npm with <code className={s.inlineCode}>npx -y tavonel-mcp</code>{" "}
-              or from the digest-pinned download. Always the current active revision, with no copy to keep in step.
+              or from the digest-pinned download. The remote connector at <code className={s.inlineCode}>/api/mcp</code> serves {MCP_LIVE_TOOL_COUNT_WORD} read-only tools live: the {countWord} core reads plus {MCP_LIVE_EXTENSION_COUNT_WORD} extension reads. Always the current active revision, with no copy to keep in step.
             </p>
             <p className={s.cardNote}>{PATHS.live.detail}</p>
           </RecordCard>

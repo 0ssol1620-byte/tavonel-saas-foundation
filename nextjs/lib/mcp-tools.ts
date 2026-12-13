@@ -30,7 +30,7 @@ export const MCP_TOOLS: ReadonlyArray<readonly [string, string]> = [
 export const MCP_TOOL_NAMES: readonly string[] = MCP_TOOLS.map(([name]) => name);
 
 /** Spelled out, because "9 read-only tools" reads like a version number in running prose. */
-const NUMBERS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+const NUMBERS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty", "twenty-one", "twenty-two", "twenty-three"];
 
 export function spellNumber(value: number): string {
   const word = NUMBERS[value];
@@ -39,6 +39,18 @@ export function spellNumber(value: number): string {
 }
 
 export const MCP_TOOL_COUNT_WORD = spellNumber(MCP_TOOLS.length);
+
+/*
+  Launch audit (2026-12-13): the live remote endpoint serves the nine core reads plus fourteen
+  extension reads (canonical search/fetch, the five stage-2 reads and the seven stage-3 reads), so
+  copy that said only "nine" understated the live surface. The extension count cannot be read
+  from lib/remote-mcp.ts here -- that module carries node:crypto and the developer store into
+  every page that prints a count -- so it is named once here and pinned against the enforced
+  scope tables by lib/mcp-server-card.test.ts, the same shape as the tool list above.
+*/
+export const MCP_LIVE_EXTENSION_TOOL_COUNT = 14;
+export const MCP_LIVE_EXTENSION_COUNT_WORD = spellNumber(MCP_LIVE_EXTENSION_TOOL_COUNT);
+export const MCP_LIVE_TOOL_COUNT_WORD = spellNumber(MCP_TOOLS.length + MCP_LIVE_EXTENSION_TOOL_COUNT);
 
 /**
  * The published distribution, keyed by the `assets` key in `public/developer/channel.json`.
