@@ -404,8 +404,9 @@ test.describe("Home keeps main's header and footer colours", () => {
     }
   });
 
+  // /platform: a V34 reading page that is still a paper row (this paper-chrome check used /pricing until stage 2.3 made it deep).
   test("while the reading pages keep the paper chrome", async ({ page }, testInfo) => {
-    await page.goto("/pricing");
+    await page.goto("/platform");
     await chromeColours(page, testInfo);
   });
 });

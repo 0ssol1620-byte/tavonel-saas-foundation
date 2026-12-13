@@ -36,6 +36,7 @@ import { BILLING_OFFERS } from "../lib/billing-catalog";
 import { readCommercialState } from "../lib/commercial-state";
 import { ENTITLEMENT_PENDING_SENTENCE, ENTITLEMENT_WAIT_DELAYS_MS, ENTITLEMENT_WAIT_WINDOW_MS, entitlementActiveSentence } from "../lib/entitlement-wait";
 import { INTAKE_APPROVAL_ROLLOUT_ENABLED } from "../lib/intake-approval-rollout";
+import { routeDesign } from "../lib/v34/route-design";
 import { failureSentence } from "../lib/workspace-failure-copy";
 import {
   FIXTURE_PORTAL_URL,
@@ -56,6 +57,9 @@ import {
   sseFrames,
   type BillingAccountFixture,
 } from "./fixtures/workspace-fixture";
+
+// Journey A11: the overlay follows the page it opens on, and /pricing's ground is declared in lib/v34/route-design.ts.
+const PRICING_OVERLAY_THEME = routeDesign("/pricing")?.ground === "deep" ? "dark" : "light";
 
 /*
   Catalog v2 (PB-2026-11-V22, WO-CAT-2). Nothing is on sale while the two V22 price envs are unset, as in the fixture build
@@ -475,8 +479,8 @@ test.describe("simulated switch-on (browser mocks only)", () => {
         items: [{ priceId: SANDBOX_CHECKOUT_READY.offer.priceId, quantity: 1 }],
         customer: SANDBOX_CHECKOUT_READY.customer,
         customData: SANDBOX_CHECKOUT_READY.customData,
-        // Journey A11: the overlay follows the page it opens on (English, and /pricing is a light page).
-        settings: { displayMode: "overlay", theme: "light", locale: "en" },
+        // Journey A11: the overlay follows the page it opens on (English, and the theme is the one /pricing's declared ground reads).
+        settings: { displayMode: "overlay", theme: PRICING_OVERLAY_THEME, locale: "en" },
       }],
     });
     await page.evaluate(() => { (window as unknown as { __journeyNoReload: boolean }).__journeyNoReload = true; });
@@ -690,7 +694,7 @@ test.describe("simulated switch-on (browser mocks only)", () => {
     await expect(page).toHaveURL(/\/pricing$/);
     expect(posts).toEqual([{ offerCode: "personal" }]);
     expect(paddle.loads()).toBe(1);
-    expect((await paddleCalls(page))?.opened.map((open) => open.settings)).toEqual([{ displayMode: "overlay", theme: "light", locale: "en" }]);
+    expect((await paddleCalls(page))?.opened.map((open) => open.settings)).toEqual([{ displayMode: "overlay", theme: PRICING_OVERLAY_THEME, locale: "en" }]);
   });
 
   /*
