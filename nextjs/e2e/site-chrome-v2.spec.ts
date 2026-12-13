@@ -65,6 +65,8 @@ const PAPER = v34Token("--v34-paper");
 const INK = v34Token("--v34-ink");
 const FOOTER_GROUND = v34Token("--v34-green");
 const ACTION = v34Token("--v34-header-btn");
+/* Dark-theme stage 1: a page that passes deepChrome to V34Page (Home) paints the deep ground, the dark ink and the on-dark lime action. */
+const DEEP = { ground: v34Token("--v34-d-ground"), ink: v34Token("--v34-d-ink"), action: v34Token("--v34-lime") };
 
 /** The header row as the tokens define it: `--v34-header-h` plus the header's bottom rule. */
 const tokenRow = (page: Page) => page.locator(HEADER).evaluate((element) => {
@@ -367,26 +369,27 @@ test.describe("Home keeps main's header and footer colours", () => {
     test.skip(!["1440", "390", "360"].includes(testInfo.project.name), "measured at 1440, 390 and 360");
   });
 
-  const chromeColours = async (page: Page, testInfo: import("@playwright/test").TestInfo) => {
+  const chromeColours = async (page: Page, testInfo: import("@playwright/test").TestInfo, deep = false) => {
+    const ink = deep ? DEEP.ink : INK;
     const footer = page.locator(FOOTER);
-    await expect(footer).toHaveCSS("background-color", FOOTER_GROUND);
-    await expect(footer).toHaveCSS("color", INK);
+    await expect(footer).toHaveCSS("background-color", deep ? DEEP.ground : FOOTER_GROUND);
+    await expect(footer).toHaveCSS("color", ink);
     // The footer's links paint the green surface's text token (`.link { color: var(--v34-fg) }`, which the
     // green surface sets to --v34-ink), read from the tokens module like every colour here.
     // WO-CI-22: on a phone a group's label is its <details> summary, and its links paint once it opens.
     if (testInfo.project.name !== "1440") {
       const summary = footer.locator("nav > details > summary").first();
-      await expect(summary).toHaveCSS("color", INK);
+      await expect(summary).toHaveCSS("color", ink);
       await summary.click();
       await expect(footer.locator("nav a").first()).toBeVisible();
     }
-    await expect(footer.locator("nav a").first()).toHaveCSS("color", INK);
+    await expect(footer.locator("nav a").first()).toHaveCSS("color", ink);
     const header = page.locator(HEADER);
-    await expect(header).toHaveCSS("background-color", PAPER);
-    await expect(header).toHaveCSS("color", INK);
+    await expect(header).toHaveCSS("background-color", deep ? DEEP.ground : PAPER);
+    await expect(header).toHaveCSS("color", ink);
     if (testInfo.project.name === "1440") {
-      await expect(header.locator(':scope > div > :not(dialog) a[data-analytics="header-start"]')).toHaveCSS("background-color", ACTION);
-      await expect(header.locator(`nav[aria-label="Primary"] a`).first()).toHaveCSS("color", INK);
+      await expect(header.locator(':scope > div > :not(dialog) a[data-analytics="header-start"]')).toHaveCSS("background-color", deep ? DEEP.action : ACTION);
+      await expect(header.locator(`nav[aria-label="Primary"] a`).first()).toHaveCSS("color", ink);
     } else {
       await expect(header.getByRole("button", { name: "Open navigation" })).toBeVisible();
     }
@@ -395,7 +398,7 @@ test.describe("Home keeps main's header and footer colours", () => {
   for (const path of ["/"]) {
     test(`on ${path}`, async ({ page }, testInfo) => {
       await page.goto(path);
-      await chromeColours(page, testInfo);
+      await chromeColours(page, testInfo, true);
     });
   }
 

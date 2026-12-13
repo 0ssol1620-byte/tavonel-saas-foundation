@@ -64,6 +64,10 @@
     height: calc(25dvh + max(16px, env(safe-area-inset-bottom)));
   }
 }
+/* A page with dark chrome ends on the deep ground, so the room under its footer is that ground. */
+:global(body):has(.panel) :global([data-v34-site][data-v34-chrome="deep"]:has(> footer))::after {
+  background: var(--v34-d-ground);
+}
 @media (min-width: 900px) {
   :global(body:has([data-home-ia])):has(.panel) :global([data-v34-site]:has(> footer))::after { display: none; }
 }

@@ -15,13 +15,13 @@ import s from "./site-header.module.css";
  * "Create your World" action. Below 1001px the items and More give way to the drawer. Held routes
  * are filtered out of every list before they reach a client component.
  */
-export default function SiteHeader({ currentPath = "" }: { currentPath?: string }) {
+export default function SiteHeader({ currentPath = "", deep }: { currentPath?: string; deep?: boolean }) {
   const primary = resolveEntries(V34_PRIMARY_NAV);
   const groups = resolveGroups(V34_MORE_GROUPS);
   const start = createWorldAction();
   return (
     /* data-v34-header: the retained pages' stylesheets find their page root by the header it holds. */
-    <header className={`${tokens.paper} ${s.header}`} data-v34-header="">
+    <header className={`${deep ? tokens.deep : tokens.paper} ${s.header}`} data-v34-header="">
       <div className={s.inner}>
         <Link href="/" className={s.brand} aria-label="TAVONEL home" prefetch={false}>
           <Logomark size={31} className={s.mark} />

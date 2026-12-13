@@ -39,11 +39,11 @@
   user agent's display: none, so nothing here sets display. Full viewport, and it scrolls itself.
 */
 .dialog {
-  /* The paper ground tokens.paper used to give this dialog; spelled out here so the client
-     component does not import the tokens class map for one class. The --v34-fg-* vars
-     inherit from the paper header this dialog sits in. */
-  background: var(--v34-paper);
-  color: var(--v34-ink);
+  /* The header's own ground (paper, or deep on a page with dark chrome), read from the role
+     variables so the client component does not import the tokens class map for one class. The
+     --v34-surface and --v34-fg-* vars inherit from the header this dialog sits in. */
+  background: var(--v34-surface);
+  color: var(--v34-fg);
   position: fixed;
   inset: 0;
   width: 100%;
@@ -207,14 +207,14 @@
   padding: 10px 22px;
   border: 1px solid transparent;
   border-radius: var(--v34-radius-button);
-  background: var(--v34-header-btn);
-  color: var(--v34-white);
+  background: var(--v34-fg-action);
+  color: var(--v34-fg-action-ink);
   font-weight: 600;
   text-decoration: none;
 }
 
 .cta:hover {
-  background: var(--v34-header-btn-hover);
+  background: var(--v34-fg-action-hover);
 }
 
 /* The drawer's links answer the pointer the way the header's do, the current page's included. */
@@ -223,7 +223,7 @@
 .summary:hover,
 .link:hover,
 .signIn:hover {
-  color: var(--v34-header-btn-hover);
+  color: var(--v34-fg-nav-hover);
   text-decoration: underline;
   text-underline-offset: 6px;
 }

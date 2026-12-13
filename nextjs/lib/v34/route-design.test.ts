@@ -400,7 +400,9 @@ describe("dark bands: the counter", () => {
     const css = readFileSync(join(ROOT, "components", "v34", "tokens.module.css"), "utf8");
     const darkSchemeSelectors = [...css.matchAll(/([^{}]+)\{[^{}]*color-scheme:\s*dark[^{}]*\}/g)]
       .flatMap((m) => [...m[1]!.matchAll(/\.(\w+)/g)].map((c) => c[1]!));
-    expect([...darkSchemeSelectors].sort()).toEqual([...DARK_SURFACES].sort());
+    // `deep` (dark-theme stage 1) is the dark chrome ground of the header, drawer and footer. It is never a band in a
+    // route body, so it is not counted above, but it does carry the dark scheme, so it is listed here.
+    expect([...darkSchemeSelectors].sort()).toEqual([...DARK_SURFACES, "deep"].sort());
   });
 });
 
