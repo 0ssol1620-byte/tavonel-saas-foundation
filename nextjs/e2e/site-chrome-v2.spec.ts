@@ -65,7 +65,7 @@ const PAPER = v34Token("--v34-paper");
 const INK = v34Token("--v34-ink");
 const FOOTER_GROUND = v34Token("--v34-green");
 const ACTION = v34Token("--v34-header-btn");
-/* Dark-theme stage 1: a page that passes deepChrome to V34Page (Home) paints the deep ground, the dark ink and the on-dark lime action. */
+/* Dark-theme stage 1: a page whose RouteDesign row says ground "deep" (Home) paints the deep ground, the dark ink and the on-dark lime action. */
 const DEEP = { ground: v34Token("--v34-d-ground"), ink: v34Token("--v34-d-ink"), action: v34Token("--v34-lime") };
 
 /** The header row as the tokens define it: `--v34-header-h` plus the header's bottom rule. */

@@ -315,7 +315,7 @@
 
 /*
   The dark chrome ground (dark-theme stage 1): the header, its More panel and drawer, and the footer
-  of a page that passes deepChrome to V34Page (Home today). It is not the page default: the site
+  of a page whose RouteDesign row says ground deep (Home today). It is not the page default: the site
   wrapper stays the paper ground until stage 2 flips it. Its pair is built from the --v34-d-* palette
   only, so the tokens guard test measures every role on it like any other surface. The filled action
   is the lime one a dark scene already uses (the on-dark button); the lime is not a text colour here.

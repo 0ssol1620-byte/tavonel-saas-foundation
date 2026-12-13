@@ -267,7 +267,7 @@ export function HomeBody() {
 
 export default function Home() {
   return (
-    <V34Page route="home" surface="paper" deepChrome>
+    <V34Page route="home" surface="paper">
       <HomeBody />
     </V34Page>
   );

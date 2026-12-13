@@ -232,7 +232,7 @@ const SURFACES: Record<string, { background: string[]; color: string }> = {
   bridge: { background: ["#e6ece3"], color: "#18241e" },
   final: { background: ["#cce7bc"], color: "#18241e" },
   nestedLight: { background: ["#f7f8f4"], color: "#18241e" },
-  /* dark-theme stage 1: the dark chrome ground (header, drawer, footer of a page with deepChrome), built from the --v34-d-* palette */
+  /* dark-theme stage 1: the dark chrome ground (header, drawer, footer of a page whose RouteDesign ground is deep), built from the --v34-d-* palette */
   deep: { background: ["#08090a"], color: "#f7f8f8" },
   dark: { background: ["#102922"], color: "#eff6ef" },
   connect: { background: ["#10281e"], color: "#eff6ef" },
@@ -394,7 +394,7 @@ function cssFiles(): Array<[string, string]> {
 
 describe("the site footer is a light surface unless the page asks for dark chrome", () => {
   /* The footer closes every V34 route on the pale green ground, ruled off from the body: it is not a dark scene.
-     A page that passes deepChrome to V34Page (Home, stage 1) gets the deep ground instead. */
+     A page whose RouteDesign row says ground "deep" (Home, stage 1) gets the deep ground instead. */
   const footerTsx = readFileSync(join(v34Dir, "shell/site-footer.tsx"), "utf8");
   const footerCss = stripComments(readFileSync(join(v34Dir, "shell/site-footer.module.css"), "utf8"));
   const consentCss = stripComments(readFileSync(join(root, "components/marketing-consent.module.css"), "utf8"));
