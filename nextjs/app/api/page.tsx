@@ -218,7 +218,8 @@ export default async function ApiReferencePage() {
           </details>
           <div className={styles.main}>
             <p className="fine">
-              Base URL <code>{reference.server}</code>. The compile routes carry their own,{" "}
+              Base URL <code>{reference.server}</code>. The compile routes,{" "}
+              <code>/export/trust</code> and <code>/developer/keys</code> carry their own,{" "}
               <code>{reference.unversionedServer}</code>, declared per path in the document so a
               generated client resolves each operation against the right one. Send a key as{" "}
               <code>Authorization: Bearer tvnl_live_…</code>; keys are created in the workspace
