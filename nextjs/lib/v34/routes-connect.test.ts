@@ -10,7 +10,7 @@ import { BILLING_OFFERS } from "@/lib/billing-catalog";
 import { OAUTH_CONNECTOR_PROVIDERS, type OAuthConnectorProvider } from "@/lib/connector-oauth";
 import { configuredOAuthProviders } from "@/lib/connector-oauth-secrets";
 import { FIRST_CALL_SNIPPETS } from "@/lib/developer-snippets";
-import { MCP_TOOLS, MCP_TOOL_COUNT_WORD } from "@/lib/mcp-tools";
+import { MCP_LIVE_TOOL_COUNT_WORD, MCP_TOOLS, MCP_TOOL_COUNT_WORD } from "@/lib/mcp-tools";
 import { ConnectBody } from "@/components/v34/routes/connect/connect";
 import {
   CONNECT_DESTINATIONS, EXPLORE_HREF, MCP_DOCS_HREF, WORKSPACE_HREF,
@@ -76,7 +76,7 @@ describe("computed, not typed", () => {
   });
 
   it("reads the tool count and the tools from lib/mcp-tools.ts", () => {
-    expect(open).toContain(`The same ${MCP_TOOL_COUNT_WORD} read-only tools`);
+    expect(open).toContain(`The local server serves the ${MCP_TOOL_COUNT_WORD} core read-only tools; the remote connector serves ${MCP_LIVE_TOOL_COUNT_WORD}.`);
     for (const [name, description] of MCP_TOOLS) {
       expect(open).toContain(name);
       expect(open).toContain(description);

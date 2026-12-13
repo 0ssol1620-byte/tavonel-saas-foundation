@@ -1,6 +1,6 @@
 import type { Route } from "next";
 import { clause, PACKAGE_FORMATS } from "@/lib/compiler-contract";
-import { DEVELOPER_FILES, MCP_TOOL_COUNT_WORD } from "@/lib/mcp-tools";
+import { DEVELOPER_FILES, MCP_LIVE_TOOL_COUNT_WORD, MCP_TOOL_COUNT_WORD } from "@/lib/mcp-tools";
 import { v34Route, type V34RouteKey } from "@/lib/v34/routes";
 
 /*
@@ -81,7 +81,7 @@ export const LIFECYCLE = {
     {
       phase: "Activate",
       title: "Serve it to your AI",
-      text: `Read the active World through ${MCP_TOOL_COUNT_WORD} read-only MCP tools or the HTTP API, or request a signed package.`,
+      text: `Read the active World through ${MCP_TOOL_COUNT_WORD} core read-only MCP tools (${MCP_LIVE_TOOL_COUNT_WORD} over the remote connector) or the HTTP API, or request a signed package.`,
     },
   ],
   /** The process has its own page; the lifecycle links to it rather than repeating it. */
@@ -109,7 +109,7 @@ export const YOUR_AI = {
     },
     {
       title: "Keep your choice of AI",
-      text: `The World stays separate from any one conversation. ${MCP_TOOL_COUNT_WORD[0]!.toUpperCase()}${MCP_TOOL_COUNT_WORD.slice(1)} read-only MCP tools and an HTTP API read the same active World.`,
+      text: `The World stays separate from any one conversation. ${MCP_TOOL_COUNT_WORD[0]!.toUpperCase()}${MCP_TOOL_COUNT_WORD.slice(1)} core read-only MCP tools (${MCP_LIVE_TOOL_COUNT_WORD} over the remote connector) and an HTTP API read the same active World.`,
       link: { href: to("connect"), label: "Connect your AI →" },
     },
   ],

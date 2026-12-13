@@ -9,7 +9,7 @@ import { MethodsBody } from "@/components/v34/routes/methods/methods";
 import { METHODS_DESTINATIONS } from "@/components/v34/routes/methods/methods-content";
 import { BILLING_OFFERS } from "@/lib/billing-catalog";
 import { clause } from "@/lib/compiler-contract";
-import { MCP_TOOL_COUNT_WORD } from "@/lib/mcp-tools";
+import { MCP_LIVE_TOOL_COUNT_WORD, MCP_TOOL_COUNT_WORD } from "@/lib/mcp-tools";
 import { MCP_TOOL_NAMES } from "@/lib/mcp-tools";
 import { routeMetadata } from "./route-metadata";
 import { v34Route, v34RouteByPath } from "./routes";
@@ -127,7 +127,7 @@ describe("numbers are computed, prices and plans come from the catalog, tools fr
   });
 
   it("prints the computed tool count and states the version handling only while its clause is demonstrated", () => {
-    expect(html).toContain(`exposes ${MCP_TOOL_COUNT_WORD} tools`);
+    expect(html).toContain(`exposes ${MCP_TOOL_COUNT_WORD} core tools locally and ${MCP_LIVE_TOOL_COUNT_WORD} over the remote connector`);
     expect(clause("temporal-integrity").state).toBe("demonstrated");
     expect(copyText).toContain("clause(\"temporal-integrity\").state !== \"demonstrated\"");
   });
