@@ -30,7 +30,7 @@
 
 .itemText {
   margin: 0;
-  color: var(--v34-fg-muted);
+  color: var(--v34-d-ink-2);
   line-height: 1.55;
 }
 
@@ -136,8 +136,8 @@
   padding: 20px;
   border: 1px solid var(--v34-fg-rule);
   border-radius: var(--v34-radius-panel);
-  background: var(--v34-white);
-  color: var(--v34-ink);
+  background: var(--v34-d-panel);
+  color: var(--v34-fg);
 }
 
 .stepHead {
@@ -153,7 +153,7 @@
 }
 
 .stepArrival {
-  color: var(--v34-muted);
+  color: var(--v34-fg-muted);
   font-size: var(--v34-small);
 }
 
@@ -170,7 +170,7 @@
 }
 
 .rowName {
-  color: var(--v34-muted);
+  color: var(--v34-fg-muted);
   font-size: var(--v34-small);
 }
 
@@ -185,7 +185,7 @@
   flex-wrap: wrap;
   gap: 4px 10px;
   margin: 0;
-  color: var(--v34-muted);
+  color: var(--v34-fg-muted);
   font-family: var(--v34-mono);
   font-size: var(--v34-small);
   overflow-wrap: anywhere;
@@ -257,7 +257,7 @@
 
 .keyMeaning {
   margin: 0;
-  color: var(--v34-fg-muted);
+  color: var(--v34-d-ink-2);
   line-height: 1.5;
 }
 
@@ -287,7 +287,7 @@
   margin: 0;
 }
 
-/* The chip is the one place a colour is a claim: a demonstrated clause takes the forest pair, a direction stays neutral. */
+/* The chip is the one place a colour is a claim: a demonstrated clause takes the deep ok pair, a direction stays neutral. */
 .state {
   display: inline-block;
   padding: 3px 7px;
@@ -301,8 +301,8 @@
 }
 
 [data-state="demonstrated"] .state {
-  border-color: var(--v34-forest);
-  color: var(--v34-forest);
+  border-color: var(--v34-d-ok);
+  color: var(--v34-d-ok);
 }
 
 .detail {

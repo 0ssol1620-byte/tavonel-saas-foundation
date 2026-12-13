@@ -53,14 +53,15 @@ export function EvidenceBody({ view }: { view: EvidencePageView }) {
     <>
       <Hero
         variant="split"
+        surface="deep"
         eyebrow={HERO.eyebrow}
         title={v34Route("evidence").heading}
         lead={HERO.lead}
-        actions={<ButtonLink href={HERO.primary.href}>{HERO.primary.label}</ButtonLink>}
+        actions={<ButtonLink href={HERO.primary.href} tone="onDark">{HERO.primary.label}</ButtonLink>}
         art={<SampleFrame demo={signedProductDemo} caption={HERO.caption} />}
       />
 
-      <Section surface="dark" id="regions" title={REGIONS.title} lead={REGIONS.lead}>
+      <Section surface="deep" id="regions" title={REGIONS.title} lead={REGIONS.lead}>
         <div className={s.tagRow}>
           <Tag kind="Sample" />
         </div>
@@ -86,7 +87,7 @@ export function EvidenceBody({ view }: { view: EvidencePageView }) {
         </div>
       </Section>
 
-      <Section surface="green" eyebrow={MECHANISM.eyebrow} title={MECHANISM.title}>
+      <Section surface="deep" eyebrow={MECHANISM.eyebrow} title={MECHANISM.title}>
         <ul className={s.mechanism}>
           {MECHANISM.items.map((item, i) => (
             <li key={item.title} className={s.mechanismItem}>
@@ -99,7 +100,7 @@ export function EvidenceBody({ view }: { view: EvidencePageView }) {
         </ul>
       </Section>
 
-      <Section surface="light" eyebrow={PROVENANCE.eyebrow} title={PROVENANCE.title} lead={PROVENANCE.lead}>
+      <Section surface="deep" eyebrow={PROVENANCE.eyebrow} title={PROVENANCE.title} lead={PROVENANCE.lead}>
         <div className={s.tables}>
           <ScrollTable
             label="Provenance of one record"
@@ -121,7 +122,7 @@ export function EvidenceBody({ view }: { view: EvidencePageView }) {
       </Section>
 
       <Section
-        surface="dark"
+        surface="deep"
         title={INCOMPLETE.title}
         lead={INCOMPLETE.lead}
         aside={
@@ -141,7 +142,7 @@ export function EvidenceBody({ view }: { view: EvidencePageView }) {
         </p>
       </Section>
 
-      <Section surface="paper" eyebrow={VERIFY.eyebrow} title={VERIFY.title}>
+      <Section surface="deep" eyebrow={VERIFY.eyebrow} title={VERIFY.title}>
         <ol className={s.steps}>
           {VERIFY.steps.map((step, i) => (
             <li key={step.title} className={s.step}>
@@ -168,14 +169,14 @@ export function EvidenceBody({ view }: { view: EvidencePageView }) {
         </div>
       </Section>
 
-      <FinalCta title={FINAL.title} cta={FINAL.cta} />
+      <FinalCta title={FINAL.title} cta={FINAL.cta} tone="deep" />
     </>
   );
 }
 
 export default function Evidence({ view }: { view: EvidencePageView }) {
   return (
-    <V34Page route="evidence" surface="paper">
+    <V34Page route="evidence" surface="deep">
       <RouteJsonLd route="evidence" />
       <EvidenceBody view={view} />
     </V34Page>
