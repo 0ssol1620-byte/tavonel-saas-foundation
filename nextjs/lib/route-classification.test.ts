@@ -132,9 +132,10 @@ describe("CORS posture", () => {
 describe("webhook routes (Type C)", () => {
   const webhooks = Object.entries(entries).filter(([, entry]) => entry.type === "C-webhook");
 
-  it("covers the three signature-verified routes", () => {
+  it("covers the four signature-verified routes", () => {
     expect(webhooks.map(([key]) => key).sort()).toEqual([
       "app/api/internal/billing/settle/route.ts",
+      "app/api/internal/jev-gate/dispatch/route.ts",
       "app/api/operations/p0/credits/release/route.ts",
       "app/api/paddle/webhook/route.ts",
     ]);
@@ -142,17 +143,19 @@ describe("webhook routes (Type C)", () => {
 
   it("verifies a signature over the raw body, not a parsed object", () => {
     for (const [key] of webhooks) {
-      const source = readFileSync(resolve(nextjsRoot, key), "utf8");
+      // The jev-gate route is a thin shim; its raw-body read and verifier live in the handler it calls.
+      const source = readFileSync(resolve(nextjsRoot, key), "utf8")
+        + (key.includes("jev-gate") ? readFileSync(resolve(import.meta.dirname, "jev-gate-dispatch-handler.ts"), "utf8") : "");
       // request.text() before any JSON.parse is what makes the signature cover the bytes signed.
       expect(source, key).toMatch(/request\.text\(\)/);
-      expect(source, key).toMatch(/verifyPaddleSignature|verifyComputeSettlementRequest/);
+      expect(source, key).toMatch(/verifyPaddleSignature|verifyComputeSettlementRequest|handleJevGateDispatch/);
     }
   });
 
   it("bounds replay with a timestamp window", () => {
     // 300_000 ms in both verifiers; asserted at the verifier rather than the route because that
     // is where a widened window would actually be widened.
-    for (const helper of ["paddle-webhook.ts", "compute-settlement-auth.ts"]) {
+    for (const helper of ["paddle-webhook.ts", "compute-settlement-auth.ts", "jev-gate-dispatch-handler.ts"]) {
       expect(readFileSync(resolve(import.meta.dirname, helper), "utf8"), helper).toMatch(/300_000/);
     }
   });

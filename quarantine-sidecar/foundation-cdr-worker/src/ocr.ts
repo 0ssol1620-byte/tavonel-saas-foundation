@@ -1,4 +1,7 @@
-import { cdrRequestSignature, hmacSecretIsConfigured, sha256DigestHeader } from "./hmac";
+import {
+  cdrRequestSignature, hmacSecretIsConfigured, jevGateRequestSignature,
+  sha256DigestHeader, sha256Hex,
+} from "./hmac";
 import { intakeCeilingStage, ocrPageRangeSiblingKey, ocrProgressSiblingKey, ocrSiblingKey } from "./keys";
 import { createMistralOcrTransport, ocrReaderProvider, type MistralOcrEnv } from "./mistral-ocr";
 import { RetryableError } from "./errors";
@@ -125,6 +128,14 @@ export type OcrDispatchEnv = {
   MISTRAL_OCR_TIMEOUT_MS?: MistralOcrEnv["MISTRAL_OCR_TIMEOUT_MS"];
   /** D1 intake ceiling stage, "0" (unset), "1" or "1b": selects the OCR result bounds below. */
   TAVONEL_INTAKE_CEILING_STAGE?: string;
+  /**
+   * Jev gate dispatch endpoint on foundation
+   * (POST /api/internal/jev-gate/dispatch). Unset (or the HMAC below unset)
+   * keeps every dispatch champion, byte-identical to today.
+   */
+  FOUNDATION_JEV_GATE_URL?: string;
+  /** Dashboard-only secret shared with foundation for the gate dispatch HMAC. */
+  FOUNDATION_JEV_GATE_HMAC?: string;
 };
 
 /** Must stay retryable even after the queue's cold-start retry budget. */
@@ -574,6 +585,181 @@ export function shouldDispatchOcr(url: string | undefined | null): boolean {
   return looksLikeFoundationOcrUrl((url || "").trim());
 }
 
+/*
+ * Jev gate dispatch (K2 wiring, 2026-12-13). Single whole-document dispatch
+ * to the RunPod reader only: the ranges path and the Mistral provider path
+ * stay champion and never see gate headers. Before postToReader the worker
+ * asks foundation (POST /api/internal/jev-gate/dispatch, action prepare) for
+ * a signed gate context; foundation reads admission facts from its DB --
+ * this worker asserts none -- and either answers champion (dispatch exactly
+ * as today) or gate headers to merge into the reader request. After the
+ * reader answers, complete settles from the payload gateReceipts; when the
+ * dispatch never reached the reader, release frees the reserve.
+ *
+ * Env unset/short/invalid, identity unparseable, prepare refused, or any
+ * failure at any step = champion: no gate headers, and when the env is
+ * unset not even a prepare call, so the champion request is byte-identical.
+ * Complete/release are best-effort and never fail the OCR result.
+ */
+const JEV_GATE_CONTEXT_HEADER = "x-tavonel-ocr-gate-context";
+const JEV_GATE_SIGNATURE_HEADER = "x-tavonel-ocr-gate-signature";
+const JEV_GATE_TIMEOUT_MS = 10_000;
+const WORKSPACE_KEY_PATTERN = /^pilot-[A-Za-z0-9]{1,16}$/;
+const CAP_RESERVATION_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
+
+type JevGateSession = {
+  workspaceKey: string;
+  documentId: string;
+  inputSha256: string;
+  capReservationId: string;
+  reservedMicro: number;
+  headers: Record<string, string>;
+};
+
+function jevGateEndpoint(env: OcrDispatchEnv): { url: string; secret: string } | null {
+  const url = (env.FOUNDATION_JEV_GATE_URL || "").trim();
+  const secret = (env.FOUNDATION_JEV_GATE_HMAC || "").trim();
+  if (!url || !hmacSecretIsConfigured(secret)) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return null;
+  }
+  const local = parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1";
+  if (parsed.protocol !== "https:" && !local) return null;
+  return { url, secret };
+}
+
+/** immutable/<workspace>/<workspace>/<document>/<version>/sanitized.pdf */
+function immutableIdentity(
+  immutablePdfKey: string,
+): { workspaceKey: string; documentId: string } | null {
+  const parts = immutablePdfKey.split("/");
+  if (parts.length !== 6 || parts[0] !== "immutable" || parts[5] !== "sanitized.pdf"
+      || parts[1] !== parts[2] || !WORKSPACE_KEY_PATTERN.test(parts[1])
+      || !parts[3] || parts[3].length > 200) {
+    return null;
+  }
+  return { workspaceKey: parts[1], documentId: parts[3] };
+}
+
+async function callJevGate(
+  env: OcrDispatchEnv,
+  fetcher: typeof fetch,
+  now: () => Date,
+  body: Record<string, unknown>,
+): Promise<Record<string, unknown> | null> {
+  const endpoint = jevGateEndpoint(env);
+  if (!endpoint) return null;
+  try {
+    const bodyText = JSON.stringify(body);
+    const timestamp = now().toISOString();
+    const bodySha256 = await sha256Hex(new TextEncoder().encode(bodyText));
+    const signature = await jevGateRequestSignature(endpoint.secret, timestamp, bodySha256);
+    // Called unbound, as postToReader calls its fetcher.
+    const response = await fetcher(endpoint.url, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-tavonel-jev-gate-timestamp": timestamp,
+        "x-tavonel-jev-gate-signature": signature,
+      },
+      body: bodyText,
+      signal: AbortSignal.timeout(JEV_GATE_TIMEOUT_MS),
+    });
+    if (!response.ok) return null;
+    const payload: unknown = await response.json();
+    return payload && typeof payload === "object" && !Array.isArray(payload)
+      ? payload as Record<string, unknown>
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+async function prepareJevGate(
+  env: OcrDispatchEnv,
+  fetcher: typeof fetch,
+  now: () => Date,
+  input: {
+    workspaceKey: string;
+    documentId: string;
+    inputSha256: string;
+    timestamp: string;
+    requestId: string;
+  },
+): Promise<JevGateSession | null> {
+  const payload = await callJevGate(env, fetcher, now, { action: "prepare", ...input });
+  if (!payload || payload.kind !== "gate") return null;
+  const headers = payload.headers;
+  const capReservationId = payload.capReservationId;
+  const reservedMicro = payload.reservedMicro;
+  const valid = headers && typeof headers === "object" && !Array.isArray(headers)
+    && Object.keys(headers).sort().join(",")
+      === [JEV_GATE_CONTEXT_HEADER, JEV_GATE_SIGNATURE_HEADER].sort().join(",")
+    && typeof (headers as Record<string, unknown>)[JEV_GATE_CONTEXT_HEADER] === "string"
+    && typeof (headers as Record<string, unknown>)[JEV_GATE_SIGNATURE_HEADER] === "string"
+    && ((headers as Record<string, string>)[JEV_GATE_CONTEXT_HEADER]).length <= 4096
+    && ((headers as Record<string, string>)[JEV_GATE_SIGNATURE_HEADER]).length <= 4096
+    && typeof capReservationId === "string"
+    && CAP_RESERVATION_ID_PATTERN.test(capReservationId)
+    && Number.isSafeInteger(reservedMicro) && (reservedMicro as number) >= 0;
+  if (!valid) {
+    // A reservation may exist behind a malformed answer: free it, then
+    // dispatch champion. Headers we cannot validate never reach the reader.
+    if (typeof capReservationId === "string" && CAP_RESERVATION_ID_PATTERN.test(capReservationId)) {
+      await callJevGate(env, fetcher, now, {
+        action: "release",
+        workspaceKey: input.workspaceKey,
+        documentId: input.documentId,
+        inputSha256: input.inputSha256,
+      });
+    }
+    return null;
+  }
+  return {
+    workspaceKey: input.workspaceKey,
+    documentId: input.documentId,
+    inputSha256: input.inputSha256,
+    capReservationId: capReservationId as string,
+    reservedMicro: reservedMicro as number,
+    headers: headers as Record<string, string>,
+  };
+}
+
+async function completeJevGate(
+  env: OcrDispatchEnv,
+  fetcher: typeof fetch,
+  now: () => Date,
+  session: JevGateSession,
+  gateReceipts: unknown,
+): Promise<void> {
+  await callJevGate(env, fetcher, now, {
+    action: "complete",
+    workspaceKey: session.workspaceKey,
+    documentId: session.documentId,
+    inputSha256: session.inputSha256,
+    capReservationId: session.capReservationId,
+    reservedMicro: session.reservedMicro,
+    ...(gateReceipts !== undefined ? { gateReceipts } : {}),
+  });
+}
+
+async function releaseJevGate(
+  env: OcrDispatchEnv,
+  fetcher: typeof fetch,
+  now: () => Date,
+  session: JevGateSession,
+): Promise<void> {
+  await callJevGate(env, fetcher, now, {
+    action: "release",
+    workspaceKey: session.workspaceKey,
+    documentId: session.documentId,
+    inputSha256: session.inputSha256,
+  });
+}
+
 export async function dispatchOcrAfterSanitize(
   env: OcrDispatchEnv,
   immutablePdfKey: string,
@@ -663,10 +849,49 @@ export async function dispatchOcrAfterSanitize(
     return dispatchOcrRanges({ ...reader, immutablePdfKey, size: rangeSize, readOnly: rangeReadOnly,
       provenance: binding ? { readerRevision: binding.readerRevision, readerBindingSha256: await readerBindingSha256(binding) } : {} });
   }
+  // Jev gate, single dispatch to the RunPod reader only. The ranges path
+  // returned above and the Mistral provider never reaches here with a gate:
+  // its transport must not see gate headers. The binding timestamp/requestId
+  // are allocated before prepare because the gate context signature binds
+  // them; unconfigured, postToReader allocates exactly as today.
+  let gate: JevGateSession | null = null;
+  const gateIdentity = provider !== "mistral" && jevGateEndpoint(env)
+    ? immutableIdentity(immutablePdfKey)
+    : null;
+  const ocrHmac = (env.TAVONEL_OCR_HMAC || env.TAVONEL_CDR_HMAC || "").trim();
+  if (gateIdentity && hmacSecretIsConfigured(ocrHmac)) {
+    const timestamp = now().toISOString();
+    const gateRequestId = newRequestId();
+    if (REQUEST_ID_PATTERN.test(gateRequestId)) {
+      reader.timestamp = timestamp;
+      reader.requestId = gateRequestId;
+      gate = await prepareJevGate(env, fetcher, now, {
+        ...gateIdentity, inputSha256, timestamp, requestId: gateRequestId,
+      });
+      if (gate) reader.extraHeaders = gate.headers;
+      ocrLog({ log: "jev_gate", outcome: gate ? "admitted" : "champion",
+        inputSha256: digestPrefix(inputSha256) });
+    }
+  }
+  let gateReceipts: unknown;
+  const finishGate = async () => {
+    if (gate) await completeJevGate(env, fetcher, now, gate, gateReceipts);
+  };
   // Ask for the per-page view. A worker that does not implement it ignores this and answers
   // with JSON exactly as before, which is why there is no capability check here.
   const posted = await postToReader(reader, `${NDJSON_MEDIA_TYPE}, application/json`);
-  if ("failed" in posted) return posted.failed;
+  if ("failed" in posted) {
+    if (gate) {
+      // No reach (transport) releases the reserve; an HTTP answer means the
+      // reader ran, so complete settles (full reserve without receipts).
+      if (posted.failed.reasonCode === "OCR_TIMEOUT_OR_NETWORK") {
+        await releaseJevGate(env, fetcher, now, gate);
+      } else {
+        await finishGate();
+      }
+    }
+    return posted.failed;
+  }
   const { response, requestId } = posted;
 
   /*
@@ -710,6 +935,7 @@ export async function dispatchOcrAfterSanitize(
         await writeProgress();
       }, bounds.persistedBytes);
     } catch {
+      await finishGate();
       return { status: "failed", key: ocrKey, reasonCode: "OCR_TIMEOUT_OR_NETWORK", reason: "OCR stream ended before a result", requestId, inputSha256, computeCredits: 0 };
     }
     progress.state = "read";
@@ -718,21 +944,39 @@ export async function dispatchOcrAfterSanitize(
     try {
       payload = await readBoundedOcrJson(response, bounds.persistedBytes);
     } catch {
+      await finishGate();
       return { status: "failed", key: ocrKey, reasonCode: "OCR_RESPONSE_NOT_JSON", reason: "OCR response is not JSON", requestId, inputSha256, computeCredits: 2 };
     }
   }
+  if (gate && payload && typeof payload === "object" && !Array.isArray(payload)
+      && Object.hasOwn(payload, "gateReceipts")) {
+    // Receipts are control-plane evidence, not part of the OCR result: lift
+    // them out before qualification (a v3 answer is exact-key) and settle.
+    gateReceipts = (payload as Record<string, unknown>).gateReceipts;
+    const { gateReceipts: _lifted, ...rest } = payload as Record<string, unknown>;
+    payload = rest;
+  }
   const qualified = qualifyOcrResult(payload, inputSha256, "response", bounds);
   if (!qualified) {
+    await finishGate();
     return { status: "failed", key: ocrKey, reasonCode: "OCR_RESPONSE_INVALID", reason: "OCR response contract is invalid", requestId, inputSha256, computeCredits: 2 };
   }
-  await assertReaderAnswer(env, payload, qualified.schemaVersion, binding);
+  try {
+    await assertReaderAnswer(env, payload, qualified.schemaVersion, binding);
+  } catch (error) {
+    await finishGate();
+    throw error;
+  }
 
   const persistedBytes = await persistedOcrBody(qualified, immutablePdfKey, binding);
   if (persistedBytes.byteLength > bounds.persistedBytes) {
+    await finishGate();
     return { status: "failed", key: ocrKey, reasonCode: "OCR_RESPONSE_INVALID", computeCredits: 2 };
   }
-  return putOcrJsonCreateOnce(env, ocrKey, persistedBytes, { requestId, inputSha256 },
+  const result = await putOcrJsonCreateOnce(env, ocrKey, persistedBytes, { requestId, inputSha256 },
     (status) => inspectPersistedOcr(env, immutablePdfKey, inputSha256, status));
+  await finishGate();
+  return result;
 }
 
 type ReaderBinding = NonNullable<ReturnType<typeof parseReaderBinding>>;
@@ -758,6 +1002,11 @@ type ReaderPost = {
   now: () => Date;
   newRequestId: () => string;
   timeoutMs: number;
+  /** Pre-allocated when a Jev gate context binds them; unset allocates in postToReader. */
+  timestamp?: string;
+  requestId?: string;
+  /** Jev gate headers, single dispatch only; never set on ranges or Mistral. */
+  extraHeaders?: Record<string, string>;
 };
 
 /**
@@ -770,8 +1019,8 @@ async function postToReader(
   post: ReaderPost, accept: string, pageRange?: string,
 ): Promise<{ response: Response; requestId: string } | { failed: OcrDispatchResult }> {
   const { env, ocrKey, inputSha256, binding } = post;
-  const timestamp = post.now().toISOString();
-  const requestId = post.newRequestId();
+  const timestamp = post.timestamp ?? post.now().toISOString();
+  const requestId = post.requestId ?? post.newRequestId();
   const hmac = (env.TAVONEL_OCR_HMAC || env.TAVONEL_CDR_HMAC || "").trim();
   const headers: Record<string, string> = { "x-tavonel-input-sha256": inputSha256, accept };
   // Not signed: the answer echoes the range it read, and the caller refuses any other range.
@@ -789,6 +1038,10 @@ async function postToReader(
       requestId,
       inputSha256,
     );
+  }
+
+  if (post.extraHeaders && !pageRange) {
+    Object.assign(headers, post.extraHeaders);
   }
 
   const form = new FormData();

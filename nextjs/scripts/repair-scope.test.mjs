@@ -3641,7 +3641,7 @@ test('affected GPU admission: both actual GPU worker paths map only to ocr-gpu-w
 test('affected GPU admission: unsupported GPU-adjacent paths, spellings and modes fail closed', () => {
   for (const path of ['workers/foundation-ocr-gpu/tests/test_other.py','workers/foundation-ocr-gpu/tests/test_app_extra.py','workers/foundation-ocr-gpu/tests/conftest.py',
     'workers/foundation-ocr-gpu/test_app.py','workers/foundation-ocr-gpu/app_v2.py','workers/foundation-ocr-gpu/src/app.py','workers/foundation-ocr-gpu/App.py',
-    'workers/foundation-ocr-gpu/requirements.txt','workers/foundation-ocr-gpu/Dockerfile','workers/foundation-ocr-gpu/README.md',
+    'workers/foundation-ocr-gpu/requirements.txt','workers/foundation-ocr-gpu/jev_gate_extra.py','workers/foundation-ocr-gpu/README.md',
     'workers/foundation-ocr-cpu/app.py','workers/foundation-ocr-cpu/tests/test_app.py','nextjs/workers/foundation-ocr-gpu/app.py']) {
     const map=affectedMap([affectedRecord('M',[path])]);
     assert.deepEqual([map.failures,map.groups,map.unmappedPaths],[[`unmapped changed endpoint: ${path}`],[],[path]],path);
@@ -3651,8 +3651,8 @@ test('affected GPU admission: unsupported GPU-adjacent paths, spellings and mode
   for (const [status,oldMode,newMode] of [['A','000000','120000'],['M','100644','120000'],['M','120000','120000'],['M','160000','160000']])
     assert.deepEqual(affectedMap([affectedRecord(status,[AFFECTED_GPU_PATHS[0]],oldMode,newMode)]).failures,[`unsupported file mode ${oldMode} -> ${newMode}: ${AFFECTED_GPU_PATHS[0]}`]);
   // An unsupported sibling closes the whole map instead of shrinking it to the admitted path.
-  const mixed=affectedMap([affectedRecord('M',[AFFECTED_GPU_PATHS[0]]),affectedRecord('M',['workers/foundation-ocr-gpu/Dockerfile'])]);
-  assert.deepEqual(mixed.failures,['unmapped changed endpoint: workers/foundation-ocr-gpu/Dockerfile']);
+  const mixed=affectedMap([affectedRecord('M',[AFFECTED_GPU_PATHS[0]]),affectedRecord('M',['workers/foundation-ocr-gpu/requirements.txt'])]);
+  assert.deepEqual(mixed.failures,['unmapped changed endpoint: workers/foundation-ocr-gpu/requirements.txt']);
   assert.throws(()=>affectedCollector.affectedPlan(affectedCumulativeStandIn(affectedHeadSha,'b'.repeat(40)),affectedGpuProof(mixed)),/clean fail-closed map/);
 });
 test('affected GPU admission: CDR ownership is unchanged and the GPU owner never selects CDR/CPU checks', () => {
@@ -8776,6 +8776,8 @@ const V34_OWNER_PINS = Object.freeze([
   ['knowledge-steward-patch', 5, 'a443daa6a639c031', 5, '861d433bcec282a1', [], {}],
   ['global-collection-compile', 3, '665c195e8d63757a', 2, '0a2d088b46946481', [], {}],
   ['router-shadow', 16, 'bac5896b55ca70a1', 6, '2ab03a27475ed998', [], {}],
+  // jev-gate-control-plane (A1 prep + K2): the control plane, the single-dispatch handler, its internal route and their two suites (5 paths, 2 suites).
+  ['jev-gate-control-plane', 5, '3f579701b213a527', 2, 'c6e3af13a49b2ca4', [], {}],
   ['workspace-payer-entitlement', 1, 'fa1ec06bdaef5790', 1, 'fa1ec06bdaef5790', [], {}],
   ['agent-u37-matrix', 3, '1f8805f3cee8877d', 2, 'f01b1f3aeedd2c5f', [], {}],
   // WO-WS-5: the workspace's World picture (adapter, component, sheet and the one suite that reads them).
