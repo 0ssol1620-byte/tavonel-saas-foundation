@@ -9,6 +9,7 @@ import {
   CONSENT_KEY,
   GA_ID,
   NAV_OPEN_EVENT,
+  analyticsBoundaryNavigation,
   consentCopy,
   consentSurface,
   marketingEventPayload,
@@ -121,6 +122,20 @@ function disableAnalytics() {
   win[`ga-disable-${GA_ID}`] = true;
 }
 
+function analyticsTagLoaded() {
+  return Boolean(document.getElementById("tavonel-google-tag") || document.getElementById("tavonel-clarity-tag"));
+}
+
+/*
+  Neither vendor runtime has an unload that stops it observing this document: GA4 has a disable
+  flag, but Clarity keeps recording the page it loaded into. Reloading is the unload, and it is
+  also the fallback for a transition the click boundary below cannot see (history navigation, a
+  programmatic route change, or consent withdrawn in another tab).
+*/
+function unloadAnalytics() {
+  if (analyticsTagLoaded()) window.location.reload();
+}
+
 /*
   Microsoft Clarity, on the same choice and in the same effect as GA4.
 
@@ -136,7 +151,8 @@ function disableAnalytics() {
   which is the closed state rather than a granted one.
 
   Nothing here decides whether it may load: the caller is already inside the effect that runs only
-  for a stored yes on a listed path of tavonel.com.
+  for a stored yes on a listed path of tavonel.com. Leaving that path set unloads the document
+  (see `analyticsBoundaryNavigation`), so this runtime never carries into the workspace.
 */
 const CLARITY_CONSENT = { ad_Storage: "denied", analytics_Storage: "granted" } as const;
 
@@ -264,8 +280,35 @@ export default function MarketingConsent() {
     setAnchored(document.querySelector(`[${CONSENT_ANCHOR_ATTRIBUTE}]`) !== null);
   }, [pathname]);
 
+  /*
+    The public-page boundary, enforced before the unlisted page renders. Once a vendor tag is in
+    this document, a plain same-tab click to an unlisted path becomes a document navigation;
+    Next's client-side transition would otherwise carry the Clarity runtime into /workspace or
+    /login. Modified clicks and new-tab links open a fresh document that loads no tag, so they
+    are left alone, as are listed-to-listed and external links.
+  */
   useEffect(() => {
-    if (!ready || consent !== true || !location || window.location.hostname !== "tavonel.com") { disableAnalytics(); return; }
+    if (consent !== true || !location) return;
+    const onClick = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      if (!analyticsTagLoaded()) return;
+      const anchor = (event.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+      if (!anchor || (anchor.target && anchor.target !== "_self") || anchor.hasAttribute("download")) return;
+      const target = analyticsBoundaryNavigation(window.location.href, anchor.href);
+      if (!target) return;
+      event.preventDefault();
+      window.location.assign(target);
+    };
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
+  }, [consent, location]);
+
+  useEffect(() => {
+    if (!ready || consent !== true || !location || window.location.hostname !== "tavonel.com") {
+      disableAnalytics();
+      if (ready) unloadAnalytics();
+      return;
+    }
     const win = window as AnalyticsWindow;
     win[`ga-disable-${GA_ID}`] = false;
     if (!win.gtag) {
@@ -291,7 +334,8 @@ export default function MarketingConsent() {
       document.head.appendChild(script);
     }
     // Same consent, same page set, same effect. Clarity replays how a public page was used (clicks,
-    // scrolling, pointer movement); it is never loaded in the workspace, and it starts only here.
+    // scrolling, pointer movement); it starts only here, and the boundary above unloads this
+    // document before an unlisted page can render under the same runtime.
     loadClarity();
     // UX08: what reaches the vendor is decided by `marketingEventPayload` -- an allowlisted name and
     // the current page's canonical location, never a field of the incoming detail.
@@ -322,7 +366,7 @@ export default function MarketingConsent() {
     // Clarity tag and its session with it. The Vercel collector needs no reload: it unmounts
     // here, it sends a page view only when its component asks, and its `beforeSend` reads the
     // stored refusal before every send (GX-03, components/vercel-collector.tsx).
-    if (!allowed && document.getElementById("tavonel-google-tag")) window.location.reload();
+    if (!allowed) unloadAnalytics();
   }
 
   function consentPanel() {

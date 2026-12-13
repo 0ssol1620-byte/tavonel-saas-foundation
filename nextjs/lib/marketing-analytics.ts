@@ -169,6 +169,25 @@ export function publicPageLocation(path: string): string | null {
 }
 
 /*
+  The document boundary behind the public-page promise.
+
+  GA4 can be disabled in place and the Vercel collector drops unlisted paths, but a loaded
+  Clarity runtime keeps observing the document it was loaded into. A client-side navigation
+  from a listed page to /workspace, /login or any other unlisted path would therefore carry
+  that runtime across the boundary. Returning the target here lets the consent component turn
+  that one navigation into a document navigation, which unloads both vendor runtimes before
+  the unlisted page renders. Listed-to-listed navigation and external links are untouched.
+*/
+export function analyticsBoundaryNavigation(currentHref: string, targetHref: string): string | null {
+  try {
+    const current = new URL(currentHref);
+    const target = new URL(targetHref, current);
+    if (target.origin !== current.origin || publicPageLocation(target.pathname)) return null;
+    return target.href;
+  } catch { return null; }
+}
+
+/*
   UX08: the one decision the consented relay makes about a `tavonel:funnel` event, as a function.
 
   It used to be three inline checks in `MarketingConsent`'s listener, which nothing outside a
@@ -271,29 +290,26 @@ export type ConsentCopy = {
 */
 /*
   2026-12-10: Microsoft Clarity joined the consent gate, so the sentence names two vendors instead
-  of one. `lib/marketing-analytics.test.ts` pins the vendor set in both languages rather than the
-  word "Analytics", and everything else the four facts need is unchanged: these are cookies, they
-  measure visits and clicks, and they never see workspace content.
+  of one. `lib/marketing-analytics.test.ts` pins the vendor set and the public-page scope in both
+  languages rather than the word "Analytics", and everything else the four facts need is unchanged:
+  these are cookies, they measure visits and clicks, and they never see workspace content.
 
-  The wording is what it is because of the layout, not the other way round. The card may not grow
-  past 96px tall at 360px wide (below 900px it is the sentence plus two 44px buttons), and
-  `e2e/marketing-consent.spec.ts` measures it there. Naming both vendors and keeping "on public
-  pages" made the sentence 95 characters, which at 360 pushed the Privacy link onto a third line
-  and the card to 96.2px; 90 characters was still at the wrap. At 80 the sentence and the link sit
-  on two lines with room to spare: "Google Analytics" (16 characters) became "Google·Microsoft"
-  (16) in Korean, and "Google Analytics cookies measure visits and clicks on public pages" became
-  "Google and Microsoft cookies count visits and clicks".
+  The length is a layout constraint and it is worth writing down rather than leaving as a mystery
+  for the next editor: below 900px the card is two rows, the sentence with its Privacy link
+  (12px/1.3) above two equal 44px buttons, and it may not grow past 96px tall at 360px wide.
+  `e2e/marketing-consent.spec.ts` measures it there.
 
-  What the English gave up is the words "on public pages", and that is the one direction a consent
-  prompt may go wrong for free: the sentence now claims more than the code does, since both vendors
-  load only on the paths in `PUBLIC_MARKETING_PATHS`. The privacy notice and the cookie table keep
-  the public-page scope, and the four facts this file's test pins -- the vendors, that these are
-  cookies, what is measured, what is excluded -- are all still in it. A sentence added here comes
-  out of nothing else; it comes out of the card's height.
+  2026-12-12: the scope words are back. The first two-vendor wording dropped "on public pages"
+  for height, which made the prompt claim more than the code does: both vendors load only after a
+  stored yes, only on tavonel.com, and only on the paths in `PUBLIC_MARKETING_PATHS`, and leaving
+  that set unloads the document before an unlisted page renders. The shorter vendor separator and
+  "visits/clicks" buy the scope back without lengthening the English sentence; Korean keeps the
+  same four facts with "공개 페이지" restored. The prompt, `/privacy` and `/subprocessors` now
+  describe the same boundary.
 */
 const CONSENT_COPY_EN: ConsentCopy = {
   region: "Optional analytics",
-  prompt: "Google and Microsoft cookies count visits and clicks, never workspace content.",
+  prompt: "Google·Microsoft cookies count public visits/clicks, never workspace content.",
   privacy: "Privacy notice",
   refuse: "No thanks",
   allow: "Allow analytics",
@@ -302,7 +318,7 @@ const CONSENT_COPY_EN: ConsentCopy = {
 
 const CONSENT_COPY_KO: ConsentCopy = {
   region: "선택 분석",
-  prompt: "Google·Microsoft 쿠키는 방문과 클릭을 측정하며, 워크스페이스 내용은 제외합니다.",
+  prompt: "Google·Microsoft 쿠키는 공개 페이지 방문·클릭만 측정하고 워크스페이스 내용은 제외합니다.",
   privacy: "개인정보 처리방침",
   refuse: "허용하지 않음",
   allow: "분석 허용",
