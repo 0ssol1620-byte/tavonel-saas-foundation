@@ -198,7 +198,6 @@ const shellPart = { className: tokens.site, "data-v34-site": "", "data-v34-chrom
 export default function ExplorePage() {
   return (
     <div className={tokens.container} style={{ display: "contents" }}>
-      <BreadcrumbJsonLd trail={[{ name: "Explore", path: "/explore" }]} />
       <div {...shellPart}>
         <SiteHeader deep={deep} />
       </div>
@@ -214,6 +213,9 @@ export default function ExplorePage() {
       <div {...shellPart}>
         <SiteFooter deep={deep} />
       </div>
+      {/* After the shell, not before it: a component ahead of the header shifts React's useId
+          sequence inside it, and the retained-shell suite holds the header byte for byte. */}
+      <BreadcrumbJsonLd trail={[{ name: "Explore", path: "/explore" }]} />
     </div>
   );
 }

@@ -5,9 +5,12 @@ import { dirname, join, resolve } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 /*
-  WO-CI-37 item 1. `app/sitemap.ts` dates a route with the last commit that touched its file. In a shallow
-  clone the boundary commit "touches" every file it still holds, so an untouched page would be published with a
-  date that looks real and is not (Vercel builds from a shallow clone). The module reads git from
+  WO-CI-37 item 1, restated 2026-12-13. `app/sitemap.ts` dates a route with the last commit that touched
+  its file. In a shallow clone the boundary commit "touches" every file it still holds, so an untouched page
+  would be published with a date that looks real and is not (Vercel builds from a shallow clone). Git dates
+  are therefore only trusted from a full clone; anywhere else the committed manifest
+  (`lib/sitemap-dates.ts`, generated from a full clone) supplies the same per-file dates, so a shallow build
+  publishes real, varied dates -- never the boundary commit's, and no longer none at all. The module reads git from
   `process.cwd()` when it is imported, so each case makes a real repository, clones it (shallow or not) with
   git, moves into the clone's `nextjs/` directory and imports a fresh copy of the module. The repository is a
   synthetic one of five commits holding an empty file for every path the real package has under the folders the
@@ -64,13 +67,17 @@ afterAll(() => rmSync(scratch, { recursive: true, force: true, maxRetries: 3 }))
 
 describe("sitemap lastModified on a shallow clone", () => {
   it.each([["depth-1", "1"], ["depth-3", "3"]] as const)(
-    "a %s clone publishes no lastModified for any entry (the boundary commit's date is not a page's)",
+    "a %s clone publishes the manifest dates, never the boundary commit's",
     async (label, depth) => {
       const dir = clone(label, "--depth", depth);
       expect(git(dir, "rev-parse", "--is-shallow-repository")).toBe("true");
       const entries = await sitemapIn(dir);
       expect(entries.length).toBeGreaterThan(10);
-      expect(entries.filter((entry) => "lastModified" in entry).map((entry) => entry.url)).toEqual([]);
+      expect(entries.filter((entry) => !(entry.lastModified instanceof Date)).map((entry) => entry.url)).toEqual([]);
+      const days = entries.map((entry) => (entry.lastModified as Date).toISOString().slice(0, 10));
+      // The synthetic history's five days are the only dates git could invent here; the manifest's are real.
+      expect(days.filter((day) => DAYS.includes(day))).toEqual([]);
+      expect(new Set(days).size).toBeGreaterThan(1);
     },
     120_000,
   );
@@ -87,11 +94,14 @@ describe("sitemap lastModified on a shallow clone", () => {
     expect(new Set(byUrl.values()).has("2026-01-01")).toBe(true);
   }, 120_000);
 
-  it("a directory that is not a repository publishes no lastModified either", async () => {
+  it("a directory that is not a repository publishes the manifest dates too", async () => {
     const dir = join(scratch, "no-git");
     mkdirSync(join(dir, "nextjs"), { recursive: true });
     const entries = await sitemapIn(dir);
     expect(entries.length).toBeGreaterThan(10);
-    expect(entries.filter((entry) => "lastModified" in entry)).toEqual([]);
+    expect(entries.filter((entry) => !(entry.lastModified instanceof Date)).map((entry) => entry.url)).toEqual([]);
+    const days = entries.map((entry) => (entry.lastModified as Date).toISOString().slice(0, 10));
+    expect(days.filter((day) => DAYS.includes(day))).toEqual([]);
+    expect(new Set(days).size).toBeGreaterThan(1);
   });
 });

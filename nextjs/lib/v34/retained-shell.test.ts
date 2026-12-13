@@ -56,6 +56,21 @@ const siteClass = /class="([^"]+)"/.exec(frameRoot)![1]!;
 const frameHeader = element(frame, "header", "data-v34-header");
 const frameFooter = frame.slice(frame.lastIndexOf("<footer"), frame.lastIndexOf("</footer>") + "</footer>".length);
 
+/*
+  React's useId values are derived from a component's position in the render tree, so a sibling the
+  frame does not have (the page's BreadcrumbList JSON-LD) legitimately renumbers every generated id
+  in the header. The ids are not markup identity; their pairing is (aria-controls must name the panel
+  it controls). Normalising each distinct id to its order of first appearance keeps the pairing under
+  test while letting the rest of the header and footer be compared byte for byte.
+*/
+const normalizeIds = (html: string): string => {
+  const seen = new Map<string, string>();
+  return html.replace(/_R_[0-9a-z]+_/g, (id) => {
+    if (!seen.has(id)) seen.set(id, `_R_id${seen.size}_`);
+    return seen.get(id)!;
+  });
+};
+
 const reach = (entry: string) => reachFrom(root, entry);
 
 /** The elements open at `index` in server-rendered markup, outermost first (their opening tags). */
@@ -214,8 +229,8 @@ describe.each(OWN_MAIN_ROUTES)("$path carries the V34 shell around its own main"
     const { default: Page } = (await import(/* @vite-ignore */ join(root, page))) as { default: FunctionComponent };
     // React hoists the page's preload hints ahead of its markup; the page itself starts after them.
     const html = render(Page).replace(/^(?:<link\b[^>]*>)+/, "");
-    expect(element(html, "header", "data-v34-header")).toBe(frameHeader);
-    expect(html.slice(html.lastIndexOf("<footer"), html.lastIndexOf("</footer>") + "</footer>".length)).toBe(frameFooter);
+    expect(normalizeIds(element(html, "header", "data-v34-header"))).toBe(normalizeIds(frameHeader));
+    expect(normalizeIds(html.slice(html.lastIndexOf("<footer"), html.lastIndexOf("</footer>") + "</footer>".length))).toBe(normalizeIds(frameFooter));
     // The header and the footer each sit in V34Page's wrapper, so they read the same tokens as on every V34 page.
     const headerAt = html.indexOf("data-v34-header");
     const footerAt = html.lastIndexOf("<footer");
