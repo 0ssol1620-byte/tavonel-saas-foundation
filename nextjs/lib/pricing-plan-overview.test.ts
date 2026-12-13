@@ -33,7 +33,7 @@ describe("pricing plan overview", () => {
     expect(current.map(offer => offer.label)).toEqual(["Personal", "Developer", "Team", "Business"]);
     for (const [index, offer] of current.entries()) {
       expect(html).toContain(`href="#${pricingPlanId(index)}"`);
-      expect(html).toContain(`${offer.label}, $${offer.priceUsd} USD, per month — View plan details`);
+      expect(html).toContain(`${offer.label} $${offer.priceUsd} USD per month — View plan details`);
       expect(html).toContain(`>${offer.label}</span>`);
       expect(html).toContain(`>$${offer.priceUsd} USD</span>`);
     }
@@ -46,7 +46,7 @@ describe("pricing plan overview", () => {
     const html = renderToStaticMarkup(createElement(PricingPlanOverview, { plans, korean: true }));
     expect(html).toContain('aria-label="요금제 비교 및 상세 보기"');
     for (const [index, plan] of plans.entries()) {
-      expect(html).toContain(`${plan.name}, ${plan.price}, ${plan.unit} — 요금제 상세 보기`);
+      expect(html).toContain(`${plan.name} ${plan.price} ${plan.unit} — 요금제 상세 보기`);
       expect(html).toContain(`href="#${pricingPlanId(index)}"`);
     }
     expect(html).not.toContain("View plan details");

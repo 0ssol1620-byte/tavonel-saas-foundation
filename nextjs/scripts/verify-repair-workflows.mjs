@@ -924,11 +924,11 @@ for (const binding of [
     browsers: [],
     rows: [],
     neighbors: ['nextjs/next.config.ts', 'nextjs/scripts/gate-surface.test.mjs', 'nextjs/scripts/gate-surface-rules.yaml', 'shared/scopedCustomerDataGate.test.ts', 'shared/customerDataAuthorization.ts', 'nextjs/lib/scoped-customer-data-gate.ts', 'scopedCustomerDataGate.ts', 'nextjs/.gitignore'] },
-  // G1-COPY (phase 4, codex/p4-copy-20261019): seven exact paths (WO-RELEASE-CONTRACT-1 added the forbidden-public-claims suite), eighteen direct suites, two browser suites on existing rows.
+  // G1-COPY (phase 4, codex/p4-copy-20261019): ten exact paths (WO-RELEASE-CONTRACT-1 added the forbidden-public-claims suite; Bundle A 2026-12-13 added the pricing plan component, the MCP server card and its suite), nineteen direct suites, two browser suites on existing rows.
   { group: 'g1-copy-truth', prefix: 'nextjs/', exportedPaths: G1_COPY_TRUTH_AFFECTED_PATHS, exportedSuites: G1_COPY_TRUTH_AFFECTED_UNIT_FILES,
     exportedBrowsers: G1_COPY_TRUTH_AFFECTED_BROWSER_FILES,
-    paths: ['lib/billing-catalog.ts', 'lib/forbidden-public-claims.test.ts', 'lib/g1-copy-truth.test.ts', 'lib/mcp-server.test.ts', 'lib/mcp-tools.ts', 'lib/operations.ts', 'public/developer/tavonel-mcp.mjs'],
-    suites: ['lib/billing-catalog.test.ts', 'lib/compiler-contract.test.ts', 'lib/copy-trust-guard.test.ts', 'lib/developer-distribution.test.ts', 'lib/docs-content.test.ts', 'lib/forbidden-public-claims.test.ts', 'lib/g1-copy-truth.test.ts', 'lib/guide-content.test.ts', 'lib/legal-terms-consistency.test.ts', 'lib/mcp-server.test.ts', 'lib/operations.test.ts', 'lib/plan-entitlement.test.ts', 'lib/pricing-plan-overview.test.ts', 'lib/product-claims-sync.test.ts', 'lib/production-posture.test.ts', 'lib/prompt-injection.test.ts', 'lib/synthetic-probe.test.ts', 'lib/tenant-isolation-negative.test.ts'],
+    paths: ['components/pricing-plan-overview.tsx', 'lib/billing-catalog.ts', 'lib/forbidden-public-claims.test.ts', 'lib/g1-copy-truth.test.ts', 'lib/mcp-server-card.test.ts', 'lib/mcp-server.test.ts', 'lib/mcp-tools.ts', 'lib/operations.ts', 'public/.well-known/mcp/server-card.json', 'public/developer/tavonel-mcp.mjs'],
+    suites: ['lib/billing-catalog.test.ts', 'lib/compiler-contract.test.ts', 'lib/copy-trust-guard.test.ts', 'lib/developer-distribution.test.ts', 'lib/docs-content.test.ts', 'lib/forbidden-public-claims.test.ts', 'lib/g1-copy-truth.test.ts', 'lib/guide-content.test.ts', 'lib/legal-terms-consistency.test.ts', 'lib/mcp-server-card.test.ts', 'lib/mcp-server.test.ts', 'lib/operations.test.ts', 'lib/plan-entitlement.test.ts', 'lib/pricing-plan-overview.test.ts', 'lib/product-claims-sync.test.ts', 'lib/production-posture.test.ts', 'lib/prompt-injection.test.ts', 'lib/synthetic-probe.test.ts', 'lib/tenant-isolation-negative.test.ts'],
     browsers: ['e2e/docs-reading-layout.spec.ts', 'e2e/pricing-plan-overview.spec.ts'],
     rows: ["['e2e/docs-reading-layout.spec.ts', ['1440', '390', 'reduced-motion']],", "['e2e/pricing-plan-overview.spec.ts', ['1440', '390']],"],
     neighbors: ['nextjs/lib/billing-catalog.test.tsx', 'nextjs/lib/operations-v2.ts', 'nextjs/lib/mcp-tools.tsx', 'nextjs/lib/g1-copy-truth.ts', 'nextjs/public/developer/tavonel-mcp-2.mjs', 'nextjs/public/developer/tavonel-cli.mjs'] },
@@ -1021,10 +1021,10 @@ for (const binding of [
     browsers: [],
     rows: [],
     neighbors: ['nextjs/lib/trial-ai-access.tsx', 'nextjs/lib/operations-alert-trigger.ts', 'nextjs/lib/operations-e2e-timing.json', 'nextjs/app/api/developer/keys/[id]/revoke/route.ts', 'lib/trial-ai-access.ts'] },
-  // Global exposure (GX-01..GX-04, 2026-11-09): twelve exact paths, ten direct suites, evidence-first on its existing row.
+  // Global exposure (GX-01..GX-04, 2026-11-09): thirteen exact paths, ten direct suites, evidence-first on its existing row.
   { group: 'global-exposure', prefix: 'nextjs/', exportedPaths: GLOBAL_EXPOSURE_AFFECTED_PATHS, exportedSuites: GLOBAL_EXPOSURE_AFFECTED_UNIT_FILES,
     exportedBrowsers: GLOBAL_EXPOSURE_AFFECTED_BROWSER_FILES,
-    paths: ['app/evaluation/page.tsx', 'app/pricing/page.tsx', 'app/robots.ts', 'e2e/evaluation-acceptance.spec.ts', 'e2e/masterplan-workbench.spec.ts', 'e2e/ux06-contact-recovery.spec.ts', 'lib/indexnow.test.ts', 'lib/landing-v2-outcome-ia.test.ts', 'lib/page-metadata.test.ts', 'lib/seo-title-lengths.test.ts', 'public/7a0ff86c91c02b35a358cdf2761b2512.txt', 'scripts/indexnow-ping.mjs'],
+    paths: ['app/evaluation/page.tsx', 'app/pricing/page.tsx', 'app/robots.ts', 'e2e/evaluation-acceptance.spec.ts', 'e2e/masterplan-workbench.spec.ts', 'e2e/ux06-contact-recovery.spec.ts', 'lib/indexnow.test.ts', 'lib/landing-v2-outcome-ia.test.ts', 'lib/page-metadata.test.ts', 'lib/page-seo.ts', 'lib/seo-title-lengths.test.ts', 'public/7a0ff86c91c02b35a358cdf2761b2512.txt', 'scripts/indexnow-ping.mjs'],
     suites: ['components/evaluation-page.test.tsx', 'lib/indexnow.test.ts', 'lib/landing-v2-outcome-ia.test.ts', 'lib/page-metadata.test.ts', 'lib/page-seo.test.ts', 'lib/pricing-plan-overview.test.ts', 'lib/product-claims-sync.test.ts', 'lib/route-canonical-metadata.test.ts', 'lib/seo-surface.test.ts', 'lib/seo-title-lengths.test.ts'],
     browsers: ['e2e/evidence-first.spec.ts'],
     rows: ["['e2e/evidence-first.spec.ts', ['1440', '390', 'reduced-motion']],"],

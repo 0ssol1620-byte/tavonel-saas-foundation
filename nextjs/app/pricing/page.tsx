@@ -31,7 +31,7 @@ export const metadata: Metadata = {
   title: "Pricing: plans, pages and hard spend limits — TAVONEL",
   description: "Plans priced in pages and dollars, with the free evaluation, each month's allowance and a per-page ceiling you approve before a run.",
   alternates: { canonical: "/pricing" },
-  openGraph: { url: "/pricing" },
+  openGraph: { url: "/pricing", type: "website", siteName: "TAVONEL" },
 };
 
 /*

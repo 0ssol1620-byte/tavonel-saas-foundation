@@ -35,6 +35,7 @@ describe("pageMetadata builds the head from the record", () => {
       description: VALID.description,
       url: "/ko",
       type: "website",
+      siteName: "TAVONEL",
     });
     expect(metadata.title).toBe(VALID.title);
   });
@@ -95,7 +96,7 @@ describe("pageMetadata refuses a verification date that verifies nothing", () =>
   it("emits the date, the author and the article type when all three are there", () => {
     const metadata = pageMetadata({ ...VALID, verified }, TODAY);
     expect(metadata.authors).toEqual([{ name: "R. Kim" }]);
-    expect(metadata.openGraph).toMatchObject({ type: "article", modifiedTime: "2026-09-10" });
+    expect(metadata.openGraph).toMatchObject({ type: "article", siteName: "TAVONEL", modifiedTime: "2026-09-10" });
     /*
       The author's name goes out once, in the field that takes a name. `og:article:author` takes
       a profile URL, so a name there renders `<meta property="article:author" content="R. Kim">`

@@ -39,11 +39,11 @@ export const DESIGN_DECISIONS: readonly DesignDecision[] = Object.freeze([
   Object.freeze({
     id: "D2",
     question: "Do the five generated photographs stay on the marketing routes?",
-    choice: "All five leave the marketing routes; the files and their manifest stay in the repository so the integrity test keeps its subject.",
+    choice: "All five leave the marketing routes, and the component and files leave the repository with them (PR-10 dead-code cleanup); the guard test keeps them out.",
     refused: ["Keep one", "Keep all five behind the concept-image label"],
     because:
       "A generated image labelled as a concept still reads as \"this team had nothing real to show\". The routes that used them now carry product components the repository already owns.",
-    enforcedBy: ["lib/v34/blueprint-art.test.ts", "public/art/MANIFEST.json", "lib/v34/routes-*.test.ts"],
+    enforcedBy: ["lib/v34/blueprint-art.test.ts", "lib/v34/routes-*.test.ts"],
   }),
   Object.freeze({
     id: "D3",

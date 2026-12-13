@@ -348,3 +348,43 @@
   square box. Same geometry, same edge and same colour for both -- the choice stays un-nudged; only the shape changed.
 */
 .actions button { border-radius: var(--tv-r-inst-lg); }
+
+/*
+  Dark-stage audit (2026-12-13, impeccable craft-floor / kill-ai-slop): on a deep route
+  (Home stage 1, /compare 2.1, /benchmarks + /guide 2.2) the card was still the paper
+  card -- white slab, ink text -- floating over the deep ground. The panel mounts
+  outside the V34 wrapper, so the --v34-d-* names may not resolve here; each value
+  carries the token's literal as its fallback (tokens.module.css is the source).
+  Contrast on the deep panel: ink #f7f8f8 ~16:1, secondary #9aa1ab ~7.4:1, link
+  #93c5fd ~10.6:1, answer edge #9aa1ab and card edge #6b737b both clear the 3:1
+  non-text floor on the panel and on the deep ground behind it.
+*/
+@layer overrides {
+  :global(body:has([data-v34-chrome="deep"])) .panel {
+    --text-hi: var(--v34-d-ink, #f7f8f8) !important;
+    --text-lo: var(--v34-d-ink-3, #9aa1ab) !important;
+    --g1: #101214 !important;
+    --g2: var(--v34-d-panel, #0e0f11) !important;
+    --hairline-hi: rgb(247 248 248 / 0.18) !important;
+    color: var(--v34-d-ink, #f7f8f8) !important;
+    box-shadow: 0 6px 24px rgb(0 0 0 / 0.45);
+  }
+  /* --tv-* colours are declared only in app/tavonel.css (brand-tokens.test.ts), so the
+     answer edge is restated on the control instead of repointing the token. */
+  :global(body:has([data-v34-chrome="deep"])) .panel .actions button {
+    border-color: var(--v34-d-ink-3, #9aa1ab) !important;
+  }
+  :global(body:has([data-v34-chrome="deep"])) .panel p a {
+    color: var(--v34-d-link, #93c5fd) !important;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    :global(body:has([data-v34-chrome="deep"])) .panel p a:hover {
+      color: var(--v34-d-ink, #f7f8f8) !important;
+    }
+    /* The deep answer edge above is !important, so the base hover (border to --text-hi)
+       needs its deep twin or hover paints nothing. */
+    :global(body:has([data-v34-chrome="deep"])) .panel .actions button:hover {
+      border-color: var(--v34-d-ink, #f7f8f8) !important;
+    }
+  }
+}

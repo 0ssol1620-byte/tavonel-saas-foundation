@@ -7597,10 +7597,10 @@ test('affected remote-mcp owner: 12 exact paths select 16 direct suites and 1 br
     assert.throws(() => affectedAskPlan(unknown), /clean fail-closed map/, adjacent);
   }
 });
-test('affected g1-copy-truth owner: 7 exact paths select 18 direct suites and 2 browser suites; neighbours stay unmapped', () => {
-  const suites = ['lib/billing-catalog.test.ts', 'lib/compiler-contract.test.ts', 'lib/copy-trust-guard.test.ts', 'lib/developer-distribution.test.ts', 'lib/docs-content.test.ts', 'lib/forbidden-public-claims.test.ts', 'lib/g1-copy-truth.test.ts', 'lib/guide-content.test.ts', 'lib/legal-terms-consistency.test.ts', 'lib/mcp-server.test.ts', 'lib/operations.test.ts', 'lib/plan-entitlement.test.ts', 'lib/pricing-plan-overview.test.ts', 'lib/product-claims-sync.test.ts', 'lib/production-posture.test.ts', 'lib/prompt-injection.test.ts', 'lib/synthetic-probe.test.ts', 'lib/tenant-isolation-negative.test.ts'];
+test('affected g1-copy-truth owner: 10 exact paths select 19 direct suites and 2 browser suites; neighbours stay unmapped', () => {
+  const suites = ['lib/billing-catalog.test.ts', 'lib/compiler-contract.test.ts', 'lib/copy-trust-guard.test.ts', 'lib/developer-distribution.test.ts', 'lib/docs-content.test.ts', 'lib/forbidden-public-claims.test.ts', 'lib/g1-copy-truth.test.ts', 'lib/guide-content.test.ts', 'lib/legal-terms-consistency.test.ts', 'lib/mcp-server-card.test.ts', 'lib/mcp-server.test.ts', 'lib/operations.test.ts', 'lib/plan-entitlement.test.ts', 'lib/pricing-plan-overview.test.ts', 'lib/product-claims-sync.test.ts', 'lib/production-posture.test.ts', 'lib/prompt-injection.test.ts', 'lib/synthetic-probe.test.ts', 'lib/tenant-isolation-negative.test.ts'];
   const browsers = ['e2e/docs-reading-layout.spec.ts', 'e2e/pricing-plan-overview.spec.ts'];
-  assert.deepEqual([[...G1_COPY_TRUTH_AFFECTED_PATHS], [...G1_COPY_TRUTH_AFFECTED_UNIT_FILES], [...G1_COPY_TRUTH_AFFECTED_BROWSER_FILES]], [['lib/billing-catalog.ts', 'lib/forbidden-public-claims.test.ts', 'lib/g1-copy-truth.test.ts', 'lib/mcp-server.test.ts', 'lib/mcp-tools.ts', 'lib/operations.ts', 'public/developer/tavonel-mcp.mjs'], suites, browsers]);
+  assert.deepEqual([[...G1_COPY_TRUTH_AFFECTED_PATHS], [...G1_COPY_TRUTH_AFFECTED_UNIT_FILES], [...G1_COPY_TRUTH_AFFECTED_BROWSER_FILES]], [['components/pricing-plan-overview.tsx', 'lib/billing-catalog.ts', 'lib/forbidden-public-claims.test.ts', 'lib/g1-copy-truth.test.ts', 'lib/mcp-server-card.test.ts', 'lib/mcp-server.test.ts', 'lib/mcp-tools.ts', 'lib/operations.ts', 'public/.well-known/mcp/server-card.json', 'public/developer/tavonel-mcp.mjs'], suites, browsers]);
   // lib/operations.ts is also a consent-poster path (main, PR #163): both owners select it, with the union of their suites.
   const shared = path => path === 'lib/operations.ts';
   for (const path of G1_COPY_TRUTH_AFFECTED_PATHS) {
@@ -7625,8 +7625,8 @@ test('affected g1-copy-truth owner: 7 exact paths select 18 direct suites and 2 
 });
 // Global exposure (GX-01..GX-04, codex/global-exposure-20261109): one finite owner, restated independently.
 import { GLOBAL_EXPOSURE_AFFECTED_PATHS, GLOBAL_EXPOSURE_AFFECTED_UNIT_FILES, GLOBAL_EXPOSURE_AFFECTED_BROWSER_FILES } from './repair-scope.mjs';
-test('affected global-exposure owner: 12 exact paths select 10 direct suites and 1 browser suite; neighbours stay unmapped', () => {
-  const paths = ['app/evaluation/page.tsx', 'app/pricing/page.tsx', 'app/robots.ts', 'e2e/evaluation-acceptance.spec.ts', 'e2e/masterplan-workbench.spec.ts', 'e2e/ux06-contact-recovery.spec.ts', 'lib/indexnow.test.ts', 'lib/landing-v2-outcome-ia.test.ts', 'lib/page-metadata.test.ts', 'lib/seo-title-lengths.test.ts', 'public/7a0ff86c91c02b35a358cdf2761b2512.txt', 'scripts/indexnow-ping.mjs'];
+test('affected global-exposure owner: 13 exact paths select 10 direct suites and 1 browser suite; neighbours stay unmapped', () => {
+  const paths = ['app/evaluation/page.tsx', 'app/pricing/page.tsx', 'app/robots.ts', 'e2e/evaluation-acceptance.spec.ts', 'e2e/masterplan-workbench.spec.ts', 'e2e/ux06-contact-recovery.spec.ts', 'lib/indexnow.test.ts', 'lib/landing-v2-outcome-ia.test.ts', 'lib/page-metadata.test.ts', 'lib/page-seo.ts', 'lib/seo-title-lengths.test.ts', 'public/7a0ff86c91c02b35a358cdf2761b2512.txt', 'scripts/indexnow-ping.mjs'];
   const suites = ['components/evaluation-page.test.tsx', 'lib/indexnow.test.ts', 'lib/landing-v2-outcome-ia.test.ts', 'lib/page-metadata.test.ts', 'lib/page-seo.test.ts', 'lib/pricing-plan-overview.test.ts', 'lib/product-claims-sync.test.ts', 'lib/route-canonical-metadata.test.ts', 'lib/seo-surface.test.ts', 'lib/seo-title-lengths.test.ts'];
   const browsers = ['e2e/evidence-first.spec.ts'];
   assert.deepEqual([[...GLOBAL_EXPOSURE_AFFECTED_PATHS], [...GLOBAL_EXPOSURE_AFFECTED_UNIT_FILES], [...GLOBAL_EXPOSURE_AFFECTED_BROWSER_FILES]], [paths, suites, browsers]);
