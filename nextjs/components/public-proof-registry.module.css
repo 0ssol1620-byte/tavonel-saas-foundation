@@ -1,4 +1,6 @@
 .page { min-height: 100vh; background: var(--ground); color: var(--text); }
+/* Dark-theme stage 3-4 (prep). The deep frame re-points the legacy state names but not --changed, which stays the paper amber (~3:1 on the deep ground); the state badge below is the one text that reads it. Same value /pricing's deep block gives it. */
+:global([data-v34-chrome="deep"]) .page { --changed: var(--v34-d-ink-2); }
 /* D33 -- one container. The 7vw side padding put this page's H1 at x=101 while its own header
    wordmark sat at x=30; the shared shell formula puts them on the same gutter. UX-L2 (UX-PLAN-2026-10-17
    §4.5, R1): that gutter is the site's one container edge now (app/chrome-v2.css --chrome-edge), and

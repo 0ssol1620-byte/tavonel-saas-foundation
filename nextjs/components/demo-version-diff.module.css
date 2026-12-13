@@ -14,7 +14,7 @@
   grid-column: -2 / -1;
   margin-top: 26px;
   border: 1px solid var(--demo-line, rgba(20, 32, 52, 0.16));
-  background: color-mix(in srgb, var(--demo-paper, #f4f0e7) 60%, #fff);
+  background: var(--demo-sheet, color-mix(in srgb, var(--demo-paper, #f4f0e7) 60%, #fff));
 }
 
 .head {
@@ -98,7 +98,7 @@
   justify-content: space-between;
   gap: 6px 18px;
   padding: 10px 14px;
-  background: color-mix(in srgb, var(--demo-paper, #f4f0e7) 60%, #fff);
+  background: var(--demo-sheet, color-mix(in srgb, var(--demo-paper, #f4f0e7) 60%, #fff));
 }
 
 .rows dt {

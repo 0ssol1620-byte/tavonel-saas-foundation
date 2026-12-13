@@ -21,6 +21,13 @@
   --unresolved: var(--tv-unresolved);
   --paper-50: #fff;
   --lv2-paper-shadow: none;
+  /* The roles this sheet paints with. Paper values here; the deep block below re-points them, so no rule below names a ground. */
+  --ev-body: var(--text-lo);
+  --ev-control: var(--hairline-hi);
+  --ev-link: var(--tv-action);
+  --ev-focus: var(--tv-action);
+  --ev-gate-bg: #fff0bc;
+  --ev-gate-line: #8a5a00;
   /* A paper page: its native controls, scrollbars and autofill are the light ones (the site root is dark). */
   color-scheme: light;
   color: var(--text-hi);
@@ -40,10 +47,10 @@
 }
 
 .page :is(a, button, input, select, summary, textarea):focus-visible {
-  outline: 3px solid var(--tv-action);
+  outline: 3px solid var(--ev-focus);
   outline-offset: 3px;
 }
-.page :global(.paper-label) { font: 600 13px/1.5 var(--f-sans); color: #53606a; margin: 0; }
+.page :global(.paper-label) { font: 600 13px/1.5 var(--f-sans); color: var(--ev-body); margin: 0; }
 /* UX-L2 (UX-PLAN-2026-10-17 §4.5, R1): the site's one container, so the H1 sits under the wordmark.
    WO-CI-21: that container is the V34 frame's `--v34-shell`, and the header is in flow above this
    body (sticky, not fixed), so the 64px that used to clear a fixed header is gone from the top. */
@@ -54,33 +61,35 @@
   color: var(--text-hi);
   margin: 16px 0 24px;
 }
-.page :global(.evaluation-intro) > p { font-size: 17px; line-height: 1.7; color: #53606a; }
+.page :global(.evaluation-intro) > p { font-size: 17px; line-height: 1.7; color: var(--ev-body); }
 .page :global(.evaluation-intro .evaluation-gate) {
   font-size: 14px;
   padding: 16px;
-  background: #fff0bc;
-  border-left: 3px solid #8a5a00;
-  color: #171c20;
+  background: var(--ev-gate-bg);
+  /* D3 (dark-stage checklist): a full border and a text label ("Availability." in the markup), not a coloured left rule. */
+  border: 1px solid var(--ev-gate-line);
+  color: var(--text-hi);
 }
+.page :global(.evaluation-intro .evaluation-gate) b { font-weight: 600; }
 .page :global(.evaluation-grid) {
   display: grid;
   grid-template-columns: minmax(0, 4fr) minmax(0, 6fr);
   gap: 64px;
   margin-top: 48px;
-  border-top: 1px solid #d8ddd9;
+  border-top: 1px solid var(--hairline);
   padding-top: 40px;
 }
 .page :global(.evaluation-grid) h2 { color: var(--text-hi); font-size: 24px; font-weight: 600; }
-.page :global(.evaluation-grid) p { font-size: 15px; line-height: 1.7; color: #53606a; }
+.page :global(.evaluation-grid) p { font-size: 15px; line-height: 1.7; color: var(--ev-body); }
 .page :global(.evaluation-steps) { display: grid; gap: 24px; padding-left: 24px; }
 .page :global(.evaluation-steps) li { padding-left: 8px; }
 .page :global(.evaluation-steps) p { margin: 8px 0; }
-.page :global(.evaluation-shell) a { color: var(--tv-action); }
-.page :global(.evaluation-form) { padding: 24px; border: 1px solid #d8ddd9; border-radius: 8px; background: #fff; }
+.page :global(.evaluation-shell) a { color: var(--ev-link); }
+.page :global(.evaluation-form) { padding: 24px; border: 1px solid var(--hairline); border-radius: 8px; background: var(--g2); }
 .page :global(.evaluation-form) :is(input, select, textarea) {
-  background-color: #fff;
-  border-color: #88928d;
-  color: #171c20;
+  background-color: var(--g2);
+  border-color: var(--ev-control);
+  color: var(--text-hi);
   border-radius: 6px;
 }
 /*
@@ -88,6 +97,45 @@
   the frame's one rule (components/v34/tokens.module.css), and the legacy header these rules re-inked
   is no longer rendered: the V34 header paints its own surface.
 */
+
+/*
+  Dark-theme stage 3-4 (prep). Once /evaluation's RouteDesign row says ground deep, V34Page puts data-v34-chrome="deep" on the
+  frame root above this wrapper, and this block (one attribute deeper than `.page`, so it outranks it) re-points the legacy names
+  and the --ev-* roles above onto the --v34-d-* palette the frame declares. Nothing else on the sheet changes; until the row flips
+  nothing matches it. app/paper-product.css (shared with /pricing and /explore, repair-scope pinned) is not edited: its `.evaluation-*`
+  rules are the lower-specificity paper values this sheet already out-ranks, and its `html:has(.evaluation-page)` light scheme is
+  out-ranked by the frame's `html:has(.site[data-v34-chrome="deep"])`. Body text is --v34-d-ink-2 and up; the input edge is the 3:1
+  control border, not the decorative hairline; links are the dark link blue; focus is the dark scenes' ring.
+*/
+:global([data-v34-chrome="deep"]) .page {
+  --ground: var(--v34-d-ground);
+  --g2: var(--v34-d-panel);
+  --g3: var(--v34-d-panel);
+  --ink-950: var(--v34-d-ground);
+  --ink-900: var(--v34-d-panel);
+  --ink-850: var(--v34-d-panel);
+  --text-hi: var(--v34-d-ink);
+  --text-mid: var(--v34-d-ink-2);
+  --text-lo: var(--v34-d-ink-3);
+  --hairline: var(--v34-d-hair-16);
+  --hairline-hi: var(--v34-d-hair-16);
+  --border-dark: var(--v34-d-hair-16);
+  --border-dark-hi: var(--v34-d-hair-16);
+  --source: var(--v34-d-link);
+  --verified: var(--v34-d-ok);
+  --verified-dim: var(--v34-d-ok);
+  --unresolved: var(--v34-d-error);
+  /* The contact form's failed-send line (app/tavonel-stories.css `.contact-status p[data-state="error"]`) is the one reader of --changed here. */
+  --changed: var(--v34-d-error);
+  --paper-50: var(--v34-d-panel);
+  --ev-body: var(--v34-d-ink-2);
+  --ev-control: var(--v34-d-control-border);
+  --ev-link: var(--v34-d-link);
+  --ev-focus: var(--v34-focus-dark);
+  --ev-gate-bg: var(--v34-d-panel);
+  --ev-gate-line: var(--v34-d-control-border);
+  color-scheme: dark;
+}
 
 /*
   WO-CI-36, lead decisions 23 and 25. The worksheet link closes a long sentence in the intro's fine print. The site's

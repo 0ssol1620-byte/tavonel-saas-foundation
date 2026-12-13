@@ -259,6 +259,17 @@
 
 @layer overrides {
 
+  /*
+    Dark-theme stage 3-4 (prep). On a deep page the frame re-points --hairline-hi to the 16% decorative hairline, which is under 3:1
+    as the edge of a control: the filter chips take the 3:1 control border (the pressed chip below keeps its --verified edge, one
+    attribute deeper). The tier dots read --changed and --reused, which the frame leaves at the paper amber and slate (~3:1 and 2.4:1): the
+    muted inks (the tier's name beside each dot says the same thing in words).
+    Nothing matches either rule until /sources' RouteDesign row says ground deep.
+  */
+  [data-v34-chrome="deep"] .src-filter button { border-color: var(--v34-d-control-border); }
+  [data-v34-chrome="deep"] .src-tier[data-token="changed"]::before { background: var(--v34-d-ink-2); }
+  [data-v34-chrome="deep"] .src-tier[data-token="reused"]::before { background: var(--v34-d-ink-3); }
+
   .src-filter button[data-on="1"] { border-color: var(--verified); color: var(--text-hi); }
 
   .src-filter button[data-on="1"] i { color: var(--text-mid); }

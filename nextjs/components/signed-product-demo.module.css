@@ -5,12 +5,49 @@
   --demo-line: color-mix(in srgb, var(--demo-ink) 16%, transparent);
   --demo-blue: var(--source-ink, var(--tv-action));
   --demo-cyan: var(--verified-ink, #1a6d51);
+  /* --demo-sheet (the raised sheet of the version diff card) has no paper value here: components/demo-version-diff.module.css carries it as the var() fallback; the deep block below sets the panel. */
+  /* The inset block (Activation) and the check mark on the verified line: ink-on-paper, flipped on deep. */
+  --demo-inset: var(--demo-ink);
+  --demo-on-inset: #f7f4ec;
+  --demo-on-inset-muted: color-mix(in srgb, var(--v34-white) 66%, transparent);
+  --demo-on-accent: var(--v34-white);
+  --demo-dot: var(--v34-d-signal);
   --text-hi: var(--demo-ink);
   --text-mid: var(--demo-muted);
   --text-lo: var(--demo-muted);
   color: var(--demo-ink);
   background: var(--demo-paper);
 }
+
+/*
+  Dark-theme stage 3-4 (prep). Once /demo's RouteDesign row says ground deep, V34Page puts data-v34-chrome="deep" on the frame
+  root above this article; this block, one attribute deeper than `.demo`, re-points the demo's own paper roles onto the --v34-d-*
+  palette the frame declares and nothing matches it before then. The page's own tokens (--demo-ink, -muted, -paper, -blue, -cyan)
+  are what every rule below already reads, so no rule is repeated: ink is --v34-d-ink, the muted ink --v34-d-ink-3 (>= 7:1 on the
+  ground), the blue and the verified green the dark link and ok. Activation was the page's one dark block on paper; on a deep ground
+  it is the panel with a hairline edge (the ground itself is as dark as the block was), and its status dot is the lime signal.
+*/
+:global([data-v34-chrome="deep"]) .demo {
+  --demo-ink: var(--v34-d-ink);
+  --demo-muted: var(--v34-d-ink-3);
+  --demo-paper: var(--v34-d-ground);
+  --demo-blue: var(--v34-d-link);
+  --demo-cyan: var(--v34-d-ok);
+  --demo-sheet: var(--v34-d-panel);
+  --demo-inset: var(--v34-d-panel);
+  --demo-on-inset: var(--v34-d-ink);
+  --demo-on-inset-muted: var(--v34-d-ink-3);
+  --demo-on-accent: var(--v34-d-ground);
+  --text-hi: var(--v34-d-ink);
+  --text-mid: var(--v34-d-ink-2);
+  --text-lo: var(--v34-d-ink-3);
+  --ground: var(--v34-d-ground);
+  --g1: var(--v34-d-panel);
+  color-scheme: dark;
+}
+:global([data-v34-chrome="deep"]) .demo .activation { outline: 1px solid var(--v34-d-hair-16); outline-offset: -1px; }
+/* Keyboard focus on the dark scenes' ring (the paper page takes the browser default ring). */
+:global([data-v34-chrome="deep"]) .demo :is(a, button, summary):focus-visible { outline: 3px solid var(--v34-focus-dark); outline-offset: 3px; }
 
 /*
   The shared public chrome is authored for the dark site ground. On this route it sits over the
@@ -105,18 +142,19 @@
 .facing dl div, .exportRecord dl div { display: grid; grid-template-columns: minmax(100px, .36fr) minmax(0, 1fr); gap: 16px; padding: 11px 0; border-top: 1px solid var(--demo-line); }
 .facing dt, .exportRecord dt { color: var(--demo-muted); font-size: 12px; }
 .facing dd, .exportRecord dd { min-width: 0; margin: 0; font-size: 13px; overflow-wrap: anywhere; }
-.facing blockquote { margin: 0 0 30px; padding-left: 18px; border-left: 2px solid var(--demo-cyan); font-size: 18px; line-height: 1.5; }
+/* D3: a full 1px border, not a coloured left rule; the section's `.state` line above is its text label ("REVIEW · APPROVED"). */
+.facing blockquote { margin: 0 0 30px; padding: 14px 18px; border: 1px solid var(--demo-line); font-size: 18px; line-height: 1.5; }
 /* Two columns only where a check name fits one: at 1024 the facing panel is 227px of content and
    "immutableInputsOnly" (a camelCase word, no break point) pushed its 1fr track through the
    panel border (overlap audit 2026-11-10). 176px holds the longest name, deterministicMaterialization. */
 .checks li { min-width: 0; overflow-wrap: anywhere; }
 .checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 176px), 1fr)); gap: 7px 18px; margin: 24px 0 0; padding: 0; list-style: none; color: var(--demo-muted); font-size: 12px; }
 
-.activation { display: grid; gap: 14px; padding: clamp(28px, 5vw, 54px); color: #f7f4ec; background: var(--demo-ink); }
+.activation { display: grid; gap: 14px; padding: clamp(28px, 5vw, 54px); color: var(--demo-on-inset); background: var(--demo-inset); }
 .activation p { display: flex; gap: 12px; align-items: center; margin: 0; font-size: 16px; font-weight: 700; letter-spacing: .06em; }
 .activation code { font-size: clamp(18px, 2.7vw, 31px); }
-.activation small { color: color-mix(in srgb, #fff 66%, transparent); }
-.activeDot { width: 9px; height: 9px; border-radius: 50%; background: #74d19b; }
+.activation small { color: var(--demo-on-inset-muted); }
+.activeDot { width: 9px; height: 9px; border-radius: 50%; background: var(--demo-dot); }
 
 .answer { white-space: pre-line; line-height: 1.65; }
 .evidence { background: color-mix(in srgb, var(--demo-cyan) 7%, transparent); }
@@ -125,7 +163,7 @@
 
 .exportRecord { border-top: 2px solid var(--demo-ink); }
 .verified { margin: 0 0 26px; font-size: clamp(18px, 2.4vw, 28px); font-weight: 620; line-height: 1.2; }
-.verified span { display: inline-grid; width: 28px; height: 28px; margin-right: 10px; place-items: center; color: #fff; background: var(--demo-cyan); border-radius: 50%; font-size: 15px; }
+.verified span { display: inline-grid; width: 28px; height: 28px; margin-right: 10px; place-items: center; color: var(--demo-on-accent); background: var(--demo-cyan); border-radius: 50%; font-size: 15px; }
 .exportRecord .boundary { margin: 24px 0; }
 
 @media (max-width: 900px) {
