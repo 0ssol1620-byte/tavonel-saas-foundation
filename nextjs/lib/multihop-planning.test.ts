@@ -1,0 +1,288 @@
+import { describe, expect, it } from "vitest";
+import { tokens } from "./lexical-tokens";
+import {
+  MAX_BRIDGE_TERMS,
+  MAX_SUB_QUESTIONS,
+  createIrcotState,
+  decomposeQuestion,
+  extractBridgeCandidates,
+  planSecondHop,
+  promoteByGraphDepth,
+  recordRound,
+  type FirstHopUnit,
+} from "./multihop-planning";
+import { reciprocalRankFusion, toRankedList } from "./rank-fusion";
+import { rankByStructuralOverlap, type StructureCandidate } from "./structure-search";
+
+const words = (text: string) => new Set(tokens(text));
+
+describe("decomposeQuestion", () => {
+  it("returns a single-hop question unchanged (no-op)", () => {
+    for (const question of [
+      "What is the capital of France?",
+      "What are the terms and conditions?",
+      "How did revenue grow in 2023?",
+      "계약 해지 조건은 무엇인가요?",
+      "",
+    ]) {
+      expect(decomposeQuestion(question)).toEqual({ kind: "single", subQuestions: [question], truncated: false });
+    }
+  });
+
+  it("splits a comparison into one sub-question per conjunct, keeping the lead", () => {
+    const result = decomposeQuestion("Compare Paris and London");
+    expect(result.kind).toBe("comparison");
+    expect(result.subQuestions).toEqual(["Compare Paris", "Compare London"]);
+  });
+
+  it("keeps the shared frame and the trailing predicate on every sub-question", () => {
+    const question = "Were Scott Derrickson and Ed Wood of the same nationality?";
+    const result = decomposeQuestion(question);
+    expect(result.subQuestions).toEqual([
+      "Were Scott Derrickson of the same nationality",
+      "Were Ed Wood of the same nationality",
+    ]);
+    // every question term outside the other conjunct survives in each sub-question
+    for (const sub of result.subQuestions) for (const term of words("Were of the same nationality")) expect(words(sub).has(term)).toBe(true);
+  });
+
+  it("splits a comma-and list and flags nothing as truncated at the bound", () => {
+    const result = decomposeQuestion("Who founded Apple, Microsoft, and Google?");
+    expect(result.kind).toBe("conjunction");
+    expect(result.subQuestions).toEqual(["Who founded Apple", "Who founded Microsoft", "Who founded Google"]);
+    expect(result.truncated).toBe(false);
+  });
+
+  it("keeps the comparison frame word on both sides of 'or'", () => {
+    const result = decomposeQuestion("Which is larger, France or Germany?");
+    expect(result.subQuestions).toEqual(["Which is larger, France", "Which is larger, Germany"]);
+  });
+
+  it("is bounded to MAX_SUB_QUESTIONS and says when it cut", () => {
+    const result = decomposeQuestion("Who founded Apple, Microsoft, Google, Amazon, Meta, and Netflix?");
+    expect(result.subQuestions).toHaveLength(MAX_SUB_QUESTIONS);
+    expect(result.truncated).toBe(true);
+    expect(result.subQuestions[3]).toBe("Who founded Amazon");
+  });
+
+  it("never adds a word the question did not contain", () => {
+    for (const question of [
+      "Compare Paris and London",
+      "Who founded Apple, Microsoft, and Google?",
+      "Were Scott Derrickson and Ed Wood of the same nationality?",
+      "Which is larger, France or Germany?",
+    ]) {
+      const asked = words(question);
+      for (const sub of decomposeQuestion(question).subQuestions) for (const term of words(sub)) expect(asked.has(term)).toBe(true);
+    }
+  });
+
+  it("treats a repeated conjunct once and a lone name as single-hop", () => {
+    expect(decomposeQuestion("Compare Paris and Paris").kind).toBe("single");
+    expect(decomposeQuestion("Who founded Apple?").kind).toBe("single");
+  });
+
+  it("is deterministic", () => {
+    const question = "Compare Paris and London";
+    expect(decomposeQuestion(question)).toEqual(decomposeQuestion(question));
+  });
+});
+
+const hop1: FirstHopUnit[] = [
+  { unitId: "u1", rank: 1, text: "Film Zeta was directed by Jonas Brandt. He was born in Norway." },
+  { unitId: "u2", rank: 2, text: "Jonas Brandt is a filmmaker. Brandt worked in Oslo." },
+  { unitId: "u3", rank: 3, text: "a note about nothing in particular, all lower case." },
+];
+const QUESTION = "What nationality is the director of Film Zeta?";
+
+describe("extractBridgeCandidates", () => {
+  it("takes bridge terms only from retrieved evidence, never from the question", () => {
+    const bridges = extractBridgeCandidates(QUESTION, hop1);
+    const evidence = hop1.map((unit) => unit.text.toLowerCase()).join(" ");
+    expect(bridges.length).toBeGreaterThan(0);
+    expect(bridges.length).toBeLessThanOrEqual(MAX_BRIDGE_TERMS);
+    for (const bridge of bridges) {
+      expect(evidence).toContain(bridge.term);
+      expect(words(QUESTION).has(bridge.term)).toBe(false);
+    }
+    expect(bridges.map((bridge) => bridge.term)).not.toContain("zeta");
+  });
+
+  it("ranks by frequency across units, then best first-hop rank, then term", () => {
+    expect(extractBridgeCandidates(QUESTION, hop1, 10).map((bridge) => bridge.term)).toEqual(["brandt", "jonas", "norway", "oslo"]);
+    expect(extractBridgeCandidates(QUESTION, hop1)[0]).toMatchObject({ term: "brandt", frequency: 2, bestRank: 1, unitIds: ["u1", "u2"] });
+  });
+
+  it("does not take sentence-initial capitals or numbers as names", () => {
+    const bridges = extractBridgeCandidates("Who?", [{ unitId: "a", rank: 1, text: "He was there. The 2008 report said so." }], 10);
+    expect(bridges).toEqual([]);
+  });
+
+  it("invents nothing from empty evidence, and honors a zero limit", () => {
+    expect(extractBridgeCandidates(QUESTION, [])).toEqual([]);
+    expect(extractBridgeCandidates(QUESTION, hop1, 0)).toEqual([]);
+  });
+
+  it("is deterministic under input order of equal-rank candidates", () => {
+    const flipped = [...hop1].reverse();
+    expect(extractBridgeCandidates(QUESTION, flipped, 10).map((bridge) => bridge.term)).toEqual(["brandt", "jonas", "norway", "oslo"]);
+  });
+});
+
+describe("planSecondHop and stop conditions", () => {
+  it("plans a query of the question's terms plus bridge terms from evidence", () => {
+    const plan = planSecondHop(QUESTION, hop1, createIrcotState(QUESTION));
+    expect(plan.stop).toBeNull();
+    const queryTerms = words(plan.query ?? "");
+    for (const term of words(QUESTION)) expect(queryTerms.has(term)).toBe(true);
+    for (const bridge of plan.bridges) expect(queryTerms.has(bridge.term)).toBe(true);
+  });
+
+  it("stops with no_bridge when the evidence names nothing new", () => {
+    const plan = planSecondHop(QUESTION, [hop1[2]!], createIrcotState(QUESTION));
+    expect(plan).toMatchObject({ stop: "no_bridge", query: null });
+  });
+
+  it("stops with budget_exhausted when no extra round is allowed", () => {
+    expect(planSecondHop(QUESTION, hop1, createIrcotState(QUESTION, { maxExtraRounds: 0 })).stop).toBe("budget_exhausted");
+  });
+
+  it("stops with coverage_sufficient when the caller says the evidence already answers", () => {
+    expect(planSecondHop(QUESTION, hop1, createIrcotState(QUESTION), { coverageSufficient: true }).stop).toBe("coverage_sufficient");
+  });
+
+  it("stops with duplicate_query when the same query was already run", () => {
+    let state = createIrcotState(QUESTION);
+    state = recordRound(state, { query: QUESTION, unitIds: ["u1", "u2", "u3"], isFirst: true }).state;
+    const first = planSecondHop(QUESTION, hop1, state);
+    expect(first.stop).toBeNull();
+    state = recordRound(state, { query: first.query!, unitIds: ["u4"] }).state;
+    expect(planSecondHop(QUESTION, hop1, state)).toMatchObject({ stop: "duplicate_query", query: null });
+  });
+
+  it("treats a reordered, re-cased query as the same query", () => {
+    const state = createIrcotState("Oslo Norway director");
+    const { state: after } = recordRound(state, { query: "director NORWAY oslo", unitIds: [] , isFirst: true });
+    expect(after.seenQueries.size).toBe(1);
+  });
+});
+
+describe("promoteByGraphDepth", () => {
+  const candidates: StructureCandidate[] = [
+    { unitId: "seed", claimIds: ["c1"], entityIds: ["e1"] },
+    { unitId: "d1", claimIds: ["c1"], entityIds: ["e2"] },
+    { unitId: "d2", claimIds: ["c5"], entityIds: ["e2"] },
+    { unitId: "d3", claimIds: ["c5"], entityIds: ["e7"] },
+    { unitId: "far", claimIds: ["c8"], entityIds: ["e8"] },
+    { unitId: "empty", claimIds: [], entityIds: [] },
+  ];
+  const params = { seedUnitIds: ["seed"], seedClaimIds: ["c1"], seedEntityIds: [] as string[] };
+
+  it("reaches depth 2 through a depth-1 unit and stops there", () => {
+    // d1 shares c1 (depth 1); d2 shares e2 with d1 (depth 2); d3 shares only c5 with d2 (depth 3: out).
+    expect(promoteByGraphDepth(candidates, params)).toEqual([
+      { id: "d1", rank: 1 },
+      { id: "d2", rank: 2 },
+    ]);
+  });
+
+  it("decays: an equal number of shared ids ranks depth 1 above depth 2", () => {
+    const list = promoteByGraphDepth(candidates, params).map((item) => item.id);
+    expect(list.indexOf("d1")).toBeLessThan(list.indexOf("d2"));
+  });
+
+  it("excludes depth-0 (seeded) units even when they share ids with the seeds", () => {
+    expect(promoteByGraphDepth(candidates, params).map((item) => item.id)).not.toContain("seed");
+  });
+
+  it("drops zero-relation units rather than ranking them last", () => {
+    const ids = promoteByGraphDepth(candidates, params).map((item) => item.id);
+    expect(ids).not.toContain("far");
+    expect(ids).not.toContain("empty");
+    expect(promoteByGraphDepth(candidates, { seedUnitIds: [], seedClaimIds: [], seedEntityIds: [] })).toEqual([]);
+  });
+
+  it("does not confuse a claim id with an entity id of the same value", () => {
+    const list = promoteByGraphDepth([{ unitId: "x", claimIds: ["same"], entityIds: [] }], { seedUnitIds: [], seedClaimIds: [], seedEntityIds: ["same"] });
+    expect(list).toEqual([]);
+  });
+
+  it("breaks ties by unit id and is independent of candidate order", () => {
+    const tied: StructureCandidate[] = [
+      { unitId: "u-z", claimIds: ["c1"], entityIds: [] },
+      { unitId: "u-a", claimIds: ["c1"], entityIds: [] },
+    ];
+    const seeds = { seedUnitIds: [], seedClaimIds: ["c1"], seedEntityIds: [] };
+    expect(promoteByGraphDepth(tied, seeds).map((item) => item.id)).toEqual(["u-a", "u-z"]);
+    expect(promoteByGraphDepth([...tied].reverse(), seeds)).toEqual(promoteByGraphDepth(tied, seeds));
+    expect(promoteByGraphDepth([...candidates].reverse(), params)).toEqual(promoteByGraphDepth(candidates, params));
+  });
+
+  it("at maxDepth 1 equals the existing structure overlap ranking minus the seed units", () => {
+    const rest = candidates.filter((candidate) => candidate.unitId !== "seed");
+    const seeds = { seedUnitIds: ["seed"], seedClaimIds: ["c1"], seedEntityIds: ["e1"] };
+    expect(promoteByGraphDepth(candidates, { ...seeds, maxDepth: 1 })).toEqual(
+      rankByStructuralOverlap(rest, { seedClaimIds: seeds.seedClaimIds, seedEntityIds: seeds.seedEntityIds }),
+    );
+  });
+
+  it("never goes past depth 2 even if asked", () => {
+    expect(promoteByGraphDepth(candidates, { ...params, maxDepth: 5 }).map((item) => item.id)).not.toContain("d3");
+  });
+
+  it("is a valid RRF source beside structure", () => {
+    const depth2 = promoteByGraphDepth(candidates, params);
+    const fused = reciprocalRankFusion({ lexical: toRankedList(["seed", "d1"]), structure2: depth2 }, 60);
+    expect(fused.find((item) => item.id === "d2")?.ranks).toEqual({ lexical: null, structure2: 2 });
+  });
+});
+
+describe("IRCoT loop state", () => {
+  it("defaults to two extra rounds, then budget_exhausted", () => {
+    let state = createIrcotState(QUESTION);
+    expect(state.maxExtraRounds).toBe(2);
+    state = recordRound(state, { query: QUESTION, unitIds: ["a"], isFirst: true }).state;
+    expect(state.extraRounds).toBe(0);
+    state = recordRound(state, { query: "q two", unitIds: ["b"] }).state;
+    state = recordRound(state, { query: "q three", unitIds: ["c"] }).state;
+    expect(state.extraRounds).toBe(2);
+    expect(planSecondHop(QUESTION, hop1, state).stop).toBe("budget_exhausted");
+  });
+
+  it("clamps the iteration cap to 0..4", () => {
+    expect(createIrcotState("q", { maxExtraRounds: 99 }).maxExtraRounds).toBe(4);
+    expect(createIrcotState("q", { maxExtraRounds: -3 }).maxExtraRounds).toBe(0);
+  });
+
+  it("dedups unit ids across rounds and caps new units per round, best first", () => {
+    let state = createIrcotState("q", { perRoundUnitBudget: 2 });
+    const first = recordRound(state, { query: "q", unitIds: ["a", "b", "c", "a"], isFirst: true });
+    expect(first.newUnitIds).toEqual(["a", "b"]);
+    state = first.state;
+    const second = recordRound(state, { query: "q2", unitIds: ["c", "b", "d", "e"] });
+    expect(second.newUnitIds).toEqual(["c", "d"]);
+    expect([...second.state.seenUnitIds]).toEqual(["a", "b", "c", "d"]);
+  });
+
+  it("terminates with no_new_units when a hop-2 round adds nothing, and keeps that verdict", () => {
+    let state = createIrcotState("q");
+    state = recordRound(state, { query: "q", unitIds: ["a", "b"], isFirst: true }).state;
+    expect(state.terminated).toBeNull();
+    state = recordRound(state, { query: "q two", unitIds: ["a", "b"] }).state;
+    expect(state.terminated).toBe("no_new_units");
+    expect(planSecondHop(QUESTION, hop1, state)).toMatchObject({ stop: "no_new_units", query: null });
+    expect(recordRound(state, { query: "q three", unitIds: ["z"] }).state.terminated).toBe("no_new_units");
+  });
+
+  it("does not terminate on an empty FIRST round", () => {
+    expect(recordRound(createIrcotState("q"), { query: "q", unitIds: [], isFirst: true }).state.terminated).toBeNull();
+  });
+
+  it("does not mutate the state it is given", () => {
+    const state = createIrcotState("q");
+    recordRound(state, { query: "q2", unitIds: ["a"] });
+    expect(state.extraRounds).toBe(0);
+    expect(state.seenUnitIds.size).toBe(0);
+    expect(state.seenQueries.size).toBe(1);
+  });
+});
