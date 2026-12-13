@@ -128,6 +128,19 @@ export function readPublicOperations() {
             : "closed",
         detail: "Quarantine, CDR and GPU OCR candidate processing",
       },
+      /*
+        Intake gets its own row because the pipeline row above folds four switches into one
+        word, so a reader could not tell whether uploading their own files is open -- the one
+        question /api tells machine consumers this surface answers. The state and the detail
+        are the activation policy itself, the same source /api/status publishes, so the human
+        page and the machine surface cannot drift into different answers. The detail is the
+        policy reason verbatim: intake opens per workspace, and a shorter paraphrase here
+        would read as open for everyone.
+      */
+      customerIntake: {
+        state: activationPolicy.customerIntake.enabled ? "configured" : "closed",
+        detail: activationPolicy.customerIntake.reason,
+      },
       billing: {
         state: Object.values(billingChecks).every(Boolean)
           ? sandbox

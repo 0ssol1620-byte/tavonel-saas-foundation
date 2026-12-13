@@ -16,6 +16,16 @@ describe("routeMetadata", () => {
       expect(canonicalOf(r.key)).toBe(r.key === "home" ? "https://tavonel.com/" : r.canonical);
       expect(canonicalOf(r.key).startsWith("https://tavonel.com")).toBe(true);
       expect(meta.openGraph).toMatchObject({ url: r.path, title: r.title, siteName: "TAVONEL" });
+      // Article routes carry og:type=article with the registry dates; everything else website.
+      if (r.schema === "Article" && r.article) {
+        expect(meta.openGraph, r.key).toMatchObject({
+          type: "article",
+          publishedTime: r.article.published,
+          modifiedTime: r.article.modified,
+        });
+      } else {
+        expect(meta.openGraph, r.key).toMatchObject({ type: "website" });
+      }
     }
   });
 
@@ -47,7 +57,7 @@ describe("routeJsonLd", () => {
   });
 
   it("emits only allowed types, and an Article only with the registry's dates", () => {
-    const allowed = new Set(["WebSite", "BreadcrumbList", "Article", "Organization"]);
+    const allowed = new Set(["WebSite", "BreadcrumbList", "Article", "Organization", "CollectionPage"]);
     for (const r of V34_ROUTES) {
       for (const node of routeJsonLd(r.key)) {
         expect(allowed.has(String(node["@type"])), r.key).toBe(true);
@@ -63,5 +73,13 @@ describe("routeJsonLd", () => {
       const org = { "@id": "https://tavonel.com/#organization" };
       expect(article, r.key).toMatchObject({ author: org, publisher: org });
     }
+    // The journal hub declares CollectionPage; its ItemList is exactly the live articles.
+    const hub = routeJsonLd("journal").find((n) => n["@type"] === "CollectionPage") as
+      | { mainEntity: { itemListElement: { url: string }[] } }
+      | undefined;
+    expect(hub).toBeDefined();
+    expect(hub!.mainEntity.itemListElement.map((i) => i.url)).toEqual(
+      V34_ROUTES.filter((r) => r.schema === "Article" && r.release === "live").map((r) => r.canonical),
+    );
   });
 });

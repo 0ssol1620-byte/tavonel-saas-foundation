@@ -238,34 +238,57 @@ async function retryDetached<T>(probe: () => Promise<T>, tries = 4): Promise<T> 
   }
 }
 
-/** Hover and focus findings for one control; [] when it is not visible. */
+/**
+ * Hover and focus findings for one control; [] when it is not visible.
+ *
+ * `c` is a position (`controls.nth(i)`), and a position re-resolves on every call. The world island's 6 s focus cycle mounts and
+ * unmounts the claim link ahead of its toolbar, so a later step could land on the neighbouring button and compare two different
+ * controls (the plain +, - and Reset buttons look the same at rest, hovered and settled, which reads as "changes nothing painted").
+ * Every step below therefore runs on ONE element handle. A handle outlives its node, so a node that left the page is reported with
+ * the wording `retryDetached` retries on instead of being measured as an empty style.
+ */
 async function probeControl(page: Page, c: Locator, sig: (el: Element) => string): Promise<Violation[]> {
   const out: Violation[] = [];
   if (!(await c.isVisible())) return out;
-  await c.scrollIntoViewIfNeeded();
+  const h = await c.elementHandle({ timeout: 2000 });
+  if (!h) return out;
+  const attached = async () => {
+    if (!(await h.evaluate(e => e.isConnected))) throw new Error("Element is not attached to the DOM");
+  };
+  await h.scrollIntoViewIfNeeded();
   await page.mouse.move(0, 0);
-  const rest = await c.evaluate(sig);
-  await c.hover({ trial: false, timeout: 2000 }).catch(() => undefined);
-  const hovered = await c.evaluate(sig);
-  const label = await c.evaluate(e => `${e.tagName.toLowerCase()}[${(e.textContent ?? "").trim().slice(0, 24)}]`);
+  const rest = await h.evaluate(sig);
+  let hoverFailure = "";
+  await h.hover({ timeout: 2000 }).catch(error => {
+    const message = error instanceof Error ? error.message : String(error);
+    if (DETACHED.test(message)) throw error;
+    hoverFailure = message.split("\n")[0] ?? "";
+  });
+  const hovered = await h.evaluate(sig);
+  const hoverState = await h.evaluate(e => e.matches(":hover"));
+  const label = await h.evaluate(e => `${e.tagName.toLowerCase()}[${(e.textContent ?? "").trim().slice(0, 24)}]`);
   // `transition` may still be in flight; give it one frame group before judging.
   await page.waitForTimeout(260);
-  const settled = await c.evaluate(sig);
-  if (rest === settled && rest === hovered) out.push({ pass: "state-hover", selector: label, detail: "hover changes nothing painted" });
-  // Focus state and focus style are read in ONE evaluate on ONE element handle: two separate locator resolves can
-  // land on different nodes when the world island swaps the control in between, and the second one is unfocused.
-  const readFocus = () => c.evaluate(e => {
+  const settled = await h.evaluate(sig);
+  await attached();
+  if (rest === settled && rest === hovered) {
+    const detail = hoverFailure ? `hover did not reach the control (${hoverFailure})` : `hover changes nothing painted (:hover ${hoverState ? "matched" : "did not match"})`;
+    out.push({ pass: "state-hover", selector: label, detail });
+  }
+  // Focus state and focus style are read in ONE evaluate on the same handle.
+  const readFocus = () => h.evaluate(e => {
     const s = getComputedStyle(e);
     const sig = s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0 ? "outline" : s.boxShadow !== "none" ? "shadow" : "";
     return { focused: e.ownerDocument.activeElement === e, sig };
   });
-  await c.focus();
+  await h.focus();
   let focus = await readFocus();
-  // One re-focus (a fresh locator resolution) when focus did not land on the node that was read; never more.
+  // One re-focus when focus did not land on the node that was read; never more.
   if (!focus.focused) {
-    await c.focus();
+    await h.focus();
     focus = await readFocus();
   }
+  await attached();
   // A focused control with no outline or shadow is still reported; so is one that never took focus.
   if (!focus.sig) out.push({ pass: "state-focus", selector: label, detail: `focus shows no outline or box-shadow${focus.focused ? "" : " (focus not retained)"}` });
   return out;

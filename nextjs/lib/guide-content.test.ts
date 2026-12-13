@@ -294,7 +294,8 @@ const NUMBER_ALLOWLIST: Record<string, string> = {
   "2025": "EXPLORE_COPY.changeHint, lib/explore-story.ts ('Apple's 2025 Form 10-K')",
   "2026": "EXPLORE_COPY.changeHint and the change act's own label, lib/explore-story.ts / change-act.tsx ('the 2026 filings arrived')",
   "2026-10-19": "GUIDE_FIRST_EDITION, this guide's first edition",
-  "2026-11-09": "GUIDE_REVIEWED, this guide's review date",
+  "2026-11-09": "GUIDE_VIDEOS_RECORDED, when the guide videos were re-recorded",
+  "2026-12-14": "GUIDE_REVIEWED, this guide's review date",
   "sha256": "an algorithm name, /developer/channel.json and /docs/concepts",
   "SHA256": "an algorithm name, the certutil argument",
   "256": "an algorithm name, the shasum argument (-a 256)",
@@ -303,6 +304,8 @@ const NUMBER_ALLOWLIST: Record<string, string> = {
   "v1": "a route segment, /api/v1/capabilities",
   "nine": "MCP_TOOL_COUNT_WORD, lib/mcp-tools.ts (the tool count, imported)",
   [String(9)]: "MCP_TOOLS.length, lib/mcp-tools.ts (the tool count, imported)",
+  "twenty-three": "MCP_LIVE_TOOL_COUNT_WORD, lib/mcp-tools.ts (the remote connector tool count, imported)",
+  [String(23)]: "MCP_TOOLS.length + MCP_LIVE_EXTENSION_TOOL_COUNT, lib/mcp-tools.ts (the remote connector tool count, imported)",
   "two-arm": "/benchmarks/gdp-pdf's own description ('A two-arm run on the public GDP.pdf task set')",
   "2": "a name: Recipe 2 on /docs/integration-recipes, and SOC 2 in the Korean translation of the /trust certification row (content/trust/provisions.ts)",
   "27001": "ISO 27001, in the Korean translation of the /trust certification row (content/trust/provisions.ts)",
@@ -514,8 +517,8 @@ describe("the two pages", () => {
 
   it("end on the feedback address and the review date", () => {
     expect(en).toContain("mailto:support@tavonel.com?subject=Guide%20feedback%3A%20Product%20guide");
-    expect(en).toContain("Reviewed 9 November 2026");
-    expect(ko).toContain("검토일 2026년 11월 9일");
+    expect(en).toContain("Reviewed 14 December 2026");
+    expect(ko).toContain("검토일 2026년 12월 14일");
   });
 });
 
