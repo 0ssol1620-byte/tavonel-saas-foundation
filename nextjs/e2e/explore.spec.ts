@@ -316,6 +316,8 @@ test("Act 2 opens an object onto the page region it was compiled from", async ({
   // between them by a curve that vanishes on scroll.
   await expect(page.locator(`${STAGE} svg path[pathLength="1"]`)).toHaveCount(0);
   await expect(page.locator("[data-source-locator]")).toHaveCount(2);
+  // E8. Revision is its own attribute beside State.
+  await expect(page.locator("[data-object-card] dt", { hasText: /^Revision$/ })).toHaveCount(1);
 
   /*
     §11.3 and §11.6, and the one deliberate exception to "no machine detail on the default
@@ -552,6 +554,9 @@ test("Ask quotes the source and its citation lands in the Evidence act", async (
   await panel.getByRole("button", { name: /apple-2025-form-10-k\.pdf/ }).first().click();
   await expect(page.locator(STAGE)).toHaveAttribute("data-world-act", "evidence");
   await expect(page.locator("[data-active-region]")).toHaveCount(1);
+  // E7. Opened from an answer, previous/next walk that answer's citations, and the line says so.
+  await expect(page.getByRole("group", { name: "Source regions cited by this answer" })
+    .getByText(/^Region \d+ of \d+ · cited by this answer$/)).toBeVisible();
 });
 
 test("the technical drawer holds everything the stage keeps out of the way", async ({ page }) => {

@@ -618,7 +618,9 @@
 }
 
 .objectFacts dt { color: var(--text-lo); }
-.objectFacts dd { margin: 0; color: var(--text-lo); overflow-wrap: anywhere; }
+.objectFacts dd { margin: 0; color: var(--text-mid); overflow-wrap: anywhere; }
+/* E8. The baseline a Revision value is measured against, under the value. */
+.objectFactNote { display: block; margin-top: 3px; color: var(--text-lo); font-size: 12px; letter-spacing: 0.04em; }
 
 /*
   The Evidence act's relation list. Named apart from the World act's `.relationList` chip row,
@@ -697,6 +699,10 @@
 }
 
 .regionSwitch span {
+  /* The position line takes the room between the two buttons and wraps inside it, so Next stays on the buttons' row at 360-390px. */
+  flex: 1 1 0;
+  min-width: 12ch;
+  text-align: center;
   color: var(--text-lo);
   font: 12px var(--f-sans);
   letter-spacing: 0.06em;

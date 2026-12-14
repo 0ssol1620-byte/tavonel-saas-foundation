@@ -22,7 +22,13 @@ import {
   actFromQuery,
   buildExploreAnswerViews,
   buildExploreChangeView,
+  citedRegionIds,
   evidenceIdFromQuery,
+  revisionOf,
+  sheetRegions,
+  verificationOf,
+  walkFor,
+  type ExploreAnswerView,
 } from "./explore-story";
 import { toVisualWorldModel } from "./visual-world-model";
 import { readTavonelSheets } from "./tavonel-sheets";
@@ -209,6 +215,64 @@ describe("the Change act's numbers are the diff's numbers", () => {
     // The positive statement of the same fact the removed clause carried.
     expect(EXPLORE_COPY.changeTimelineNote)
       .toContain("a full compile of the corpus as it stood");
+  });
+});
+
+/*
+  E8. Revision and verification are two attributes. Revision is read from the diff and says "unknown"
+  where the diff is silent; verification has no producer, so it cannot say anything else. The
+  Change act still draws the complement of `affectedNodeIds` as unchanged (`changeStates`), which is
+  only true while the diff places every object of the World on one side or the other -- so that
+  partition is pinned here, and a diff that stops covering the World fails here before the act
+  starts calling an unplaced object UNCHANGED.
+*/
+describe("revision and verification are separate attributes", () => {
+  const view = { affectedNodeIds: ["a", "b"], untouchedNodeIds: ["c"] };
+
+  it("reads revision from the diff and refuses to infer it from absence", () => {
+    expect(revisionOf(view, "a")).toBe("changed");
+    expect(revisionOf(view, "c")).toBe("unchanged");
+    // Neither list names it: the complement of "changed" is not "unchanged".
+    expect(revisionOf(view, "z")).toBe("unknown");
+    // A diff that names it on both sides is a contradiction, not a revision.
+    expect(revisionOf({ affectedNodeIds: ["a"], untouchedNodeIds: ["a"] }, "a")).toBe("unknown");
+    expect(revisionOf({ affectedNodeIds: [], untouchedNodeIds: [] }, "a")).toBe("unknown");
+  });
+
+  it("has no producer for a verified or an unresolved object", () => {
+    for (const node of model.nodes) expect(verificationOf(node), node.id).toBe("not_evaluated");
+    const source = read("lib/explore-story.ts")
+      .replace(/\/\*[\s\S]*?\*\//g, " ")
+      .replace(/^\s*\/\/.*$/gm, " ");
+    const body = /export function verificationOf[\s\S]*?\r?\n\}/.exec(source)?.[0] ?? "";
+    expect(body, "the function body was found").toContain("not_evaluated");
+    expect(body).not.toMatch(/verified|unresolved/);
+  });
+
+  it("keeps the act from printing a verification verdict, and the drawer from skipping it", () => {
+    const act = read("components/explore/evidence-act.tsx")
+      .replace(/\/\*[\s\S]*?\*\//g, " ")
+      .replace(/^\s*\/\/.*$/gm, " ")
+      .replace(/\{\/\*[\s\S]*?\*\/\}/g, " ");
+    expect(act).not.toMatch(/Verification[\s\S]{0,80}VERIFIED/i);
+    expect(act).not.toContain("Verification");
+    expect(act).not.toContain("NOT EVALUATED");
+    const drawer = read("components/explore/technical-details.tsx");
+    expect(drawer).toContain("<dt>Verification</dt>");
+    expect(drawer).toContain("selection.verification");
+  });
+
+  it("guards the split the Change act's complement relies on: every object of the World is on exactly one side", () => {
+    const affected = new Set(change.affectedNodeIds);
+    const untouched = new Set(change.untouchedNodeIds);
+    const world = new Set(exploreSampleWorld.objects.map((object) => object.id));
+    for (const id of affected) expect(untouched.has(id), `${id} is on both sides`).toBe(false);
+    for (const id of world) expect(affected.has(id) !== untouched.has(id), `${id} is on neither or both side`).toBe(true);
+    // What the diff names beyond the World is only what the arrivals removed from the baseline.
+    const beyond = [...affected, ...untouched].filter((id) => !world.has(id)).sort();
+    expect(beyond).toEqual(exploreChangeStory.diff.objects.removed.map((object) => object.id).sort());
+    // The drawn composition is a subset of the World, so each drawn object has a revision other than "unknown".
+    for (const node of model.nodes) expect(revisionOf(change, node.id), node.id).not.toBe("unknown");
   });
 });
 
@@ -417,9 +481,12 @@ describe("public copy on this lane's surfaces", () => {
   it("labels the sample's objects for a visitor, not with the lifecycle enum", () => {
     expect(STATE_WORD.candidate).toBe("PUBLISHED SAMPLE");
     expect(exploreSampleArtifact.lifecycle, "the lifecycle itself is untouched").toBe("candidate");
-    for (const surface of ["components/explore/parallel-view.tsx", "components/explore/evidence-act.tsx"]) {
+    for (const surface of ["components/explore/parallel-view.tsx", "components/explore/evidence-act.tsx", "components/explore/evidence-workbench.tsx"]) {
       const rendered = read(surface).replace(/\/\*[\s\S]*?\*\//g, " ").replace(/^\s*\/\/.*$/gm, " ");
       expect(rendered, `${surface} prints the enum at a visitor`).not.toContain('"CANDIDATE"');
+      // E11. The workbench header printed `Candidate · inspect evidence`: the enum, title-cased, which
+      // the quoted-constant check above cannot see.
+      expect(rendered, `${surface} prints the enum at a visitor, title-cased`).not.toMatch(/Candidate\s*·/);
     }
   });
 
@@ -495,5 +562,63 @@ describe("an act change scrolls to its arrival point", () => {
     expect(readTavonelSheets()).toMatch(/html \{[^}]*scroll-padding-top:\s*calc\(var\(--header\) \+ 16px\)/);
     expect(read("components/explore/explore-stage.module.css")).not.toContain("scroll-margin-top");
     expect(read("components/explore/evidence-workbench.module.css")).not.toContain("scroll-margin-top");
+  });
+});
+
+/*
+  E7. A passage opened from an answer walks that answer's cited regions. The owner object is not
+  changed: the sample's three answers are all held by the same topic, and only the walk's range moves.
+*/
+describe("an opened answer walks its own cited regions", () => {
+  const views = buildExploreAnswerViews(exploreSampleAnswers, model.evidence);
+  const stage = read("components/explore/explore-stage.tsx").replace(/\r\n/g, "\n");
+  const act = read("components/explore/evidence-act.tsx").replace(/\r\n/g, "\n");
+  const body = (name: string) => stage.slice(stage.indexOf(name), stage.indexOf("\n  );\n", stage.indexOf(name)));
+
+  it("hands over a grounded answer's citations in the order it quotes them, and nothing for an abstention", () => {
+    for (const view of views) expect(citedRegionIds(view), view.question).toEqual(view.regions.map((region) => region.evidenceId));
+    const abstained = { ...views[0], status: "abstained", answer: "", reason: "EVIDENCE_EXCEEDS_ANSWER_LIMIT" } as ExploreAnswerView;
+    expect(citedRegionIds(abstained)).toBeUndefined();
+    expect(citedRegionIds(undefined)).toBeUndefined();
+  });
+
+  it("walks exactly the cited regions in cited order, each once", () => {
+    for (const view of views) {
+      const cited = citedRegionIds(view)!;
+      expect(walkFor(cited, model.evidence)?.map((region) => region.id), view.question).toEqual(cited);
+    }
+    const [a, b] = [model.evidence[0].id, model.evidence[1].id];
+    expect(walkFor([b, a, b], model.evidence)?.map((region) => region.id)).toEqual([b, a]);
+  });
+
+  it("fails closed: nothing to walk, or one id the model does not carry, is no walk -- never a shorter one", () => {
+    expect(walkFor(null, model.evidence)).toBeNull();
+    expect(walkFor(undefined, model.evidence)).toBeNull();
+    expect(walkFor([], model.evidence)).toBeNull();
+    expect(walkFor([model.evidence[0].id, "region-that-never-existed"], model.evidence)).toBeNull();
+  });
+
+  it("draws the owner's regions plus every cited one the owner does not hold, owner's first", () => {
+    const walk = walkFor(citedRegionIds(views[0]), model.evidence)!;
+    const owned = [model.evidence.find((region) => !walk.some((item) => item.id === region.id))!, walk[1]];
+    const sheet = sheetRegions(owned, walk);
+    expect(sheet.map((region) => region.id)).toEqual([owned[0].id, walk[1].id, walk[0].id, ...walk.slice(2).map((region) => region.id)]);
+    expect(new Set(sheet.map((region) => region.id)).size).toBe(sheet.length);
+    expect(sheetRegions(owned, null).map((region) => region.id)).toEqual(owned.map((region) => region.id));
+  });
+
+  it("changes the range of the walk and nothing else: the owner rule and the object path stand", () => {
+    expect(stage).toMatch(/node\.kind === "Claim" && node\.evidenceRefs\.includes\(regionId\)\) \?\?\s+model\.nodes\.find\(\(node\) => node\.evidenceRefs\.includes\(regionId\)\)/);
+    // Only the answer openers hand a list over; the proof journey, the object paths and the URL do not.
+    expect(read("components/explore/proof-journey.tsx")).toContain("onEvidence(region.id)");
+    expect(read("components/explore/evidence-workbench.tsx")).toContain("onOpenRegion(active.id, citedRegionIds(answer))");
+    expect(read("components/explore/ask-overlay.tsx")).toContain("onOpenRegion(region.evidenceId, citedRegionIds(answer))");
+    for (const opener of ["const enter = useCallback", "const selectNode = useCallback", "const restoreFromUrl = useCallback"]) {
+      expect(body(opener), opener).toContain("setCited(null)");
+    }
+    expect(body("const openRegion = useCallback")).toContain("setCited(citedIds ?? null)");
+    // The two position lines: the object's own is untouched, the answer's is the proposal's words.
+    expect(act).toContain('` shown · ${node.evidenceCount} compiled`');
+    expect(act).toContain('" · cited by this answer"');
   });
 });

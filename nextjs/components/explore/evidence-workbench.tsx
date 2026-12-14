@@ -5,14 +5,15 @@ import Link from "next/link";
 import type { Route } from "next";
 import OriginalSourcePage from "@/components/world-visual/original-source-page";
 import { sourcePageQualifier } from "@/lib/source-page-rasters";
-import { EXPLORE_COPY, type ExploreAnswerView, type ExploreTechnicalRecord } from "@/lib/explore-story";
+import { EXPLORE_COPY, answerSegments, citedRegionIds, quotedWindow, type ExploreAnswerView, type ExploreTechnicalRecord } from "@/lib/explore-story";
 import type { VisualWorldModel } from "@/lib/visual-world-model";
+import { STATE_WORD } from "./parallel-view";
 import styles from "./evidence-workbench.module.css";
 
 /** A bounded artifact browser: filtering sample questions never pretends to run a live AI. */
 export default function EvidenceWorkbench({ model, answers, technical, capturedOn, onOpenRegion, onRelations, onChanges }: {
   model: VisualWorldModel; answers: ExploreAnswerView[]; technical: ExploreTechnicalRecord;
-  capturedOn: string; onOpenRegion: (id: string) => void; onRelations: () => void; onChanges: () => void;
+  capturedOn: string; onOpenRegion: (id: string, cited?: string[]) => void; onRelations: () => void; onChanges: () => void;
 }) {
   const [question, setQuestion] = useState(0);
   const [query, setQuery] = useState("");
@@ -48,6 +49,15 @@ export default function EvidenceWorkbench({ model, answers, technical, capturedO
   const answer = answers[question];
   const regions = useMemo(() => model.evidence.filter(region => answer?.regions.some(citation => citation.evidenceId === region.id)), [model.evidence, answer]);
   const active = regions.find(region => region.id === regionId) ?? regions[0];
+  /*
+    E9. The citation selected below lights the words it supplied to the answer and, in the source
+    passage, the same words, in one style. Both come from what is already on screen (`active`), found by
+    `indexOf` and shown only if found, so no new state, handler or tab stop exists; a split that does
+    not line up exactly is not drawn at all (see `answerSegments`).
+  */
+  const segments = answer?.status === "grounded" ? answerSegments(answer.answer, answer.regions) : null;
+  const cite = active && segments ? answer?.regions.find(region => region.evidenceId === active.id) : undefined;
+  const quoted = active && cite ? quotedWindow(active.excerpt, cite.excerpt) : null;
   const filtered = answers.map((item, index) => ({ item, index })).filter(({item}) => item.question.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
   function selectQuestion(index: number) {
     setQuestion(index); setRegionId(null); setMobilePane("result");
@@ -89,18 +99,18 @@ export default function EvidenceWorkbench({ model, answers, technical, capturedO
       </div>
       <div className={styles.reading} data-mobile-pane={mobilePane}>
         <article className={styles.result} aria-label="Selected sample answer">
-          <header><span>Retrieved source passage</span><span className={styles.candidate}>Candidate · inspect evidence</span></header>
+          <header><span>Retrieved source passage</span><span className={styles.lifecycle}>{`${STATE_WORD.candidate} · inspect evidence`}</span></header>
           {answer ? <><h2>{answer.question}</h2>
-            {answer.status === "grounded" ? <><blockquote data-evidence-inset="">{answer.answer}</blockquote>
+            {answer.status === "grounded" ? <><blockquote data-evidence-inset="">{segments ? segments.map((part, index) => part.regionId === null ? part.text : <span key={index} data-answer-segment="" data-region-id={part.regionId} data-active={part.regionId === active?.id ? "1" : "0"}>{part.text}</span>) : answer.answer}</blockquote>
               <p className={styles.answerNote}>This is a quotation selected by retrieval, not an independently verified conclusion.</p></>
               : <p className={styles.answerNote} role="status">{EXPLORE_COPY.askAbstentions[answer.reason]}</p>}
             <div className={styles.citations} aria-label="Source evidence">{regions.map(region => <button type="button" key={region.id} aria-pressed={active?.id === region.id} onClick={() => {setRegionId(region.id); arrivingAtSource.current = mobilePane !== "source"; setMobilePane("source");}}><span>{region.filename}</span><strong>Page {region.page} →</strong></button>)}</div>
           </> : <p>No prepared answer is available in this artifact.</p>}
-          {active ? <div className={styles.version}><span>Source version</span><code title={active.sourceVersionId}>{active.sourceVersionId}</code><button type="button" onClick={() => onOpenRegion(active.id)}>Open full evidence inspector ↗</button><Link href={`/explore?act=evidence&evidence=${encodeURIComponent(active.id)}` as Route}>Permanent evidence link</Link></div> : <p role="status">No source region is available. Choose another sample question.</p>}
+          {active ? <div className={styles.version}><span>Source version</span><code title={active.sourceVersionId}>{active.sourceVersionId}</code><button type="button" onClick={() => onOpenRegion(active.id, citedRegionIds(answer))}>Open full evidence inspector ↗</button><Link href={`/explore?act=evidence&evidence=${encodeURIComponent(active.id)}` as Route}>Permanent evidence link</Link></div> : <p role="status">No source region is available. Choose another sample question.</p>}
         </article>
         <aside className={styles.source} aria-label="Original source viewer">
           <header><span>{active ? sourcePageQualifier(active.representationKind) : "Source"}</span><span>{active ? `Page ${active.page}` : "Unavailable"}</span></header>
-          {active ? <><OriginalSourcePage active={active} regions={regions} onSelectRegion={setRegionId} /><div className={styles.sourceExcerpt}><p>Source evidence · exact selected passage</p><blockquote data-evidence-inset="">{active.excerpt}</blockquote></div></> : <p>The sample has no source page for this answer.</p>}
+          {active ? <><OriginalSourcePage active={active} regions={regions} onSelectRegion={setRegionId} /><div className={styles.sourceExcerpt}><p>Source evidence · exact selected passage</p><blockquote data-evidence-inset="">{quoted && cite ? <>{quoted[0]}<span data-quoted="">{cite.excerpt}</span>{quoted[1]}</> : active.excerpt}</blockquote></div></> : <p>The sample has no source page for this answer.</p>}
         </aside>
       </div>
     </>}

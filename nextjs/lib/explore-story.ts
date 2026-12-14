@@ -326,6 +326,40 @@ export function buildExploreChangeView(
   };
 }
 
+/* ------------------------------------------------- revision and verification */
+
+/*
+  E8. Two attributes, kept apart on purpose.
+
+  REVISION is whether an object's compiled identity moved between the baseline World and this one.
+  It is a fact about two compiles, and the diff already says it. VERIFICATION is whether someone or
+  something checked what the object asserts. Nothing in this product evaluates that yet, so it has no
+  producer: `verified` and `unresolved` exist as words the type reserves, and no code path returns
+  them. Folding the two into one enum (as `VisualState` does) is how a reader ends up reading
+  "unchanged" as "checked".
+*/
+export type ExploreRevision = "changed" | "unchanged" | "unknown";
+export type ExploreVerification = "verified" | "unresolved" | "not_evaluated";
+
+/**
+ * `unknown` is the answer for an object the diff does not place, and for one it places on both sides:
+ * the complement of "changed" is not "unchanged", and a contradiction is not evidence of either.
+ */
+export function revisionOf(
+  change: Pick<ExploreChangeView, "affectedNodeIds" | "untouchedNodeIds">,
+  nodeId: string,
+): ExploreRevision {
+  const changed = change.affectedNodeIds.includes(nodeId);
+  const unchanged = change.untouchedNodeIds.includes(nodeId);
+  if (changed === unchanged) return "unknown";
+  return changed ? "changed" : "unchanged";
+}
+
+/** No evaluation exists yet, so no object is ever anything else. The default surface prints nothing for this. */
+export function verificationOf(_node: { id: string }): ExploreVerification {
+  return "not_evaluated";
+}
+
 /* ----------------------------------------------------------------- ask views */
 
 export type ExploreAnswerRegion = {
@@ -407,6 +441,72 @@ export function buildExploreAnswerViews(
     if (regions.length === 0) throw new Error(`explore_answer_has_no_regions: ${answer.question}`);
     return { question: answer.question, regions, ...state };
   });
+}
+
+/*
+  E7. A passage opened from an answer walks that answer's own cited regions, not the 137 its owner
+  object happens to hold. `citedRegionIds` is what the opener hands over (a grounded answer's
+  citations, in the order the answer quotes them; an abstention quotes nothing, so it opens a
+  passage the way an object does), and `walkFor` is what the Evidence act walks.
+*/
+export function citedRegionIds(answer: ExploreAnswerView | undefined): string[] | undefined {
+  return answer?.status === "grounded" ? answer.regions.map((region) => region.evidenceId) : undefined;
+}
+
+/**
+ * The cited regions as the model carries them, in cited order and each once; `null` when there is
+ * nothing to walk or when ANY id is not in the model. A position line saying "of 3" over two
+ * regions it could find would be a count it does not have, so a miss is no walk, never a shorter one.
+ */
+export function walkFor(
+  cited: readonly string[] | null | undefined,
+  evidence: readonly VisualEvidence[],
+): VisualEvidence[] | null {
+  if (!cited || cited.length === 0) return null;
+  const walk = [...new Set(cited)].map((id) => evidence.find((item) => item.id === id));
+  return walk.every((item) => item !== undefined) ? (walk as VisualEvidence[]) : null;
+}
+
+/** What the source sheet draws: the owner's regions, then any cited region the owner does not hold (the sheet falls back to its first region, so a missing one would open the wrong passage). */
+export function sheetRegions(owned: readonly VisualEvidence[], walk: readonly VisualEvidence[] | null): VisualEvidence[] {
+  return walk ? [...owned, ...walk.filter((item) => !owned.some((own) => own.id === item.id))] : [...owned];
+}
+
+/*
+  E9. Which words of a grounded answer are which citation, and which words of the cited passage the
+  answer quoted. Both are found, never assumed: the answer is the citations' excerpts joined by
+  blank lines with "…" where a region goes on (lib/grounded-ask.ts), so each excerpt is looked for
+  in order with `indexOf`, and the pieces are accepted only if what lies between them is
+  whitespace and cut marks. ANY piece that is not found, or any other text between pieces (an
+  instruction-like excerpt is replaced in the answer by a pointer sentence), and the answer is not
+  split at all. Pieces are slices of the answer, so their text joined is the answer, unchanged.
+*/
+export type AnswerSegment = { text: string; regionId: string | null };
+
+export function answerSegments(
+  answer: string,
+  regions: ReadonlyArray<Pick<ExploreAnswerRegion, "evidenceId" | "excerpt">>,
+): AnswerSegment[] | null {
+  const between = /^[\s…]*$/;
+  const parts: AnswerSegment[] = [];
+  let cursor = 0;
+  for (const region of regions) {
+    const at = region.excerpt === "" ? -1 : answer.indexOf(region.excerpt, cursor);
+    if (at < 0 || !between.test(answer.slice(cursor, at))) return null;
+    if (at > cursor) parts.push({ text: answer.slice(cursor, at), regionId: null });
+    parts.push({ text: region.excerpt, regionId: region.evidenceId });
+    cursor = at + region.excerpt.length;
+  }
+  if (parts.length === 0 || !between.test(answer.slice(cursor))) return null;
+  if (cursor < answer.length) parts.push({ text: answer.slice(cursor), regionId: null });
+  return parts;
+}
+
+/** The text before and after the one place `quote` occurs in `source`; `null` when it occurs nowhere or twice (no whitespace folding: a near match is not the quote). */
+export function quotedWindow(source: string, quote: string): [before: string, after: string] | null {
+  const at = quote === "" ? -1 : source.indexOf(quote);
+  if (at < 0 || source.indexOf(quote, at + 1) >= 0) return null;
+  return [source.slice(0, at), source.slice(at + quote.length)];
 }
 
 /* --------------------------------------------------------- technical drawer */

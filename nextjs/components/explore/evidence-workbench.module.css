@@ -22,7 +22,7 @@
 .reading { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:24px; align-items:start; }
 .result, .source { background:var(--g1); border:1px solid var(--hairline); border-radius:8px; min-width:0; overflow:hidden; }
 .result > header,.source > header { display:flex; gap:12px; flex-wrap:wrap; justify-content:space-between; border-bottom:1px solid var(--hairline); padding:14px 18px; font-size:13px; }
-.candidate { color:var(--text-mid); }
+.lifecycle { color:var(--text-mid); }
 .result h2 { font-size:22px; line-height:1.35; font-weight:600; margin:24px 24px 18px; }
 /* The retrieved passage is the source's own words: a paper inset inside the dark card ([data-evidence-inset]). */
 .result > blockquote { margin:0 24px 20px; border-left:3px solid var(--tv-action); border-radius:4px; padding:12px 16px; background:var(--paper); color:var(--paper-ink); font-size:16px; line-height:1.7; }
@@ -39,6 +39,8 @@
 .sourceExcerpt { padding:16px 20px; border-top:1px solid var(--hairline); }
 .sourceExcerpt p { font-size:13px; color:var(--text-lo); }
 .sourceExcerpt blockquote { font-size:14px; line-height:1.65; margin:8px 0; padding:10px 12px; border-left:3px solid var(--tv-changed); border-radius:4px; background:var(--paper); color:var(--paper-ink); max-height:170px; overflow:auto; }
+/* E9. The selected citation's words, in the answer and in the source passage: one style, drawn where the text is (no box, no motion, no handler). */
+.result [data-answer-segment][data-active="1"], .sourceExcerpt [data-quoted] { background:color-mix(in srgb, var(--tv-action) 14%, var(--paper)); text-decoration:underline 2px var(--tv-action); text-underline-offset:4px; }
 .boundary { font-size:15px; color:var(--text-mid); line-height:1.7; margin:24px 0; max-width:100ch; }
 .documents { background:var(--g1); padding:24px; border:1px solid var(--hairline); margin-top:24px; }
 .documents h2 { font-size:24px; }
@@ -61,6 +63,7 @@
   .tabs button, .version button { border:1px solid ButtonText; }
   .version button { padding-inline:8px; }
   .workbench [aria-pressed=true] { outline:2px solid Highlight; outline-offset:2px; }
+  .result [data-answer-segment][data-active="1"], .sourceExcerpt [data-quoted] { background:Mark; color:MarkText; }
 }
 .workbench :is(button,input,a):focus-visible { outline:3px solid var(--source); outline-offset:3px; }
 @media(max-width:760px) { .intro { display:block; } .scope { margin-top:16px; } .reading { grid-template-columns:1fr; } .mobileTabs { display:flex; gap:8px; margin-bottom:12px; } .reading[data-mobile-pane=result] .source, .reading[data-mobile-pane=source] .result { display:none; } .questions { display:grid; } .tabs button { padding-inline:8px; } }
