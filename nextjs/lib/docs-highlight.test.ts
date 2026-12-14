@@ -1,5 +1,8 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { codeTokens } from "@/components/docs/code-tokens";
+import { withMarks } from "@/components/docs/marks";
 
 /*
   BQ-103. The tokenizer's one real obligation: the characters are unchanged.
@@ -43,5 +46,25 @@ describe("codeTokens", () => {
     expect(codeTokens(`curl "https://tavonel.com/#frag"`).filter((t) => t.kind === "comment")).toEqual([]);
     const commented = codeTokens(`# don't split this\nrun()`);
     expect(commented[0]).toEqual({ text: "# don't split this", kind: "comment" });
+  });
+});
+/*
+  The error catalogue renders hundreds of rows through withMarks. Plain fragments stay
+  text nodes: a <span> per fragment is a DOM element in the markup and another element
+  in the RSC flight payload, for a wrapper nothing selects. The marks themselves --
+  code and strong -- are the only elements, and the text round-trips unchanged.
+*/
+describe("withMarks", () => {
+  const render = (text: string) => renderToStaticMarkup(createElement("div", null, withMarks(text)));
+
+  it("renders code and bold marks with the surrounding text intact", () => {
+    expect(render("`AUTH_REQUIRED` is **401** here.")).toBe(
+      "<div><code>AUTH_REQUIRED</code> is <strong>401</strong> here.</div>",
+    );
+  });
+
+  it("leaves plain text as text, with no wrapper element", () => {
+    expect(render("plain words, no marks")).toBe("<div>plain words, no marks</div>");
+    expect(render("")).toBe("<div></div>");
   });
 });

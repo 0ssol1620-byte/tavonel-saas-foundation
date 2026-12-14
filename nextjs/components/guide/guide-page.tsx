@@ -60,8 +60,8 @@ function Block({ block, language }: { block: GuideBlock; language: GuideLanguage
           <table className="docs-table">
             <thead><tr>{block.head.map((cell) => <th key={cell}>{cell}</th>)}</tr></thead>
             <tbody>
-              {block.rows.map((row) => (
-                <tr key={row.join("|")}>
+              {block.rows.map((row, rowIndex) => (
+                <tr key={rowIndex}>
                   {row.map((cell, index) => <td key={index} data-label={block.head[index]}>{withMarks(cell)}</td>)}
                 </tr>
               ))}

@@ -28,6 +28,7 @@ import {
 } from "@/lib/explore-sample";
 import {
   buildExploreAnswerViews,
+  boundExploreChangeView,
   buildExploreChangeView,
   type ExploreTechnicalRecord,
 } from "@/lib/explore-story";
@@ -133,6 +134,15 @@ for (const id of EXPLORE_BRIDGE_REGION_IDS) {
   if (!shipped || !owned) throw new Error(`explore_bridge_target_unretained:${id}`);
 }
 
+/*
+  The change view ships bounded to the model's objects, like the model itself: the stage
+  only ever intersects the diff's id lists with the drawn placements, and the totals ride
+  in `reached`/`counts`. See `boundExploreChangeView`.
+*/
+const shippedChange = boundExploreChangeView(
+  change,
+  model.nodes.map((node) => node.id),
+);
 const technical: ExploreTechnicalRecord = {
   worldId: world.worldId,
   worldStatus: world.status,
@@ -208,7 +218,7 @@ export default function ExplorePage() {
         access={createWorldAction()}
         model={model}
         layout={layout}
-        change={change}
+        change={shippedChange}
         answers={answers}
         technical={technical}
         capturedOn={capturedOn}
