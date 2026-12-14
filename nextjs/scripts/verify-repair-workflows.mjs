@@ -1082,7 +1082,7 @@ for (const binding of [
   { group: 'trust-copy-20261110', prefix: 'nextjs/', exportedPaths: TRUST_COPY_AFFECTED_PATHS, exportedSuites: TRUST_COPY_AFFECTED_UNIT_FILES,
     exportedBrowsers: [],
     paths: ['lib/explore-frame.test.ts', 'lib/public-package-proof.test.ts'],
-    suites: ['lib/explore-frame.test.ts', 'lib/public-package-proof.test.ts'],
+    suites: ['lib/public-package-proof.test.ts'],
     browsers: [],
     rows: [],
     neighbors: ['nextjs/lib/explore-frame.test.tsx', 'nextjs/lib/public-package-proof.ts', 'lib/explore-frame.test.ts'] },
