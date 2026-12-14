@@ -19,6 +19,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from PIL import Image
 
@@ -27,7 +28,8 @@ sys.path.insert(0, str(ROOT))
 os.environ.setdefault("TAVONEL_OCR_HMAC", "fixture-ocr-hmac-secret-that-is-long-enough-123")
 
 import jev_gate  # noqa: E402
-from app import app, gate_context_signature, ocr_request_signature  # noqa: E402
+from app import PageGeometryRefusal, app, gate_context_signature, ocr_request_signature  # noqa: E402
+from test_app import SCAN, pages_pdf, ready_fake_ocr  # noqa: E402
 
 FIXTURE_SECRET = "fixture-ocr-hmac-secret-that-is-long-enough-123"
 CONFIG = {"api_key": "fixture-key", "base_url": "https://apis.opengateway.ai", "timeout_seconds": 5.0}
@@ -563,3 +565,175 @@ def test_refused_contexts_never_egress_and_keep_champion(
     assert shadow == plain
     assert receipts[0]["state"] == "HOLD_INADMISSIBLE"
     assert receipts[0]["reasonCodes"] == [code]
+
+
+# --- a signed gate request skips one page with ambiguous line geometry; nothing else changes ----------
+# The reader is faked (no GPU, no network, no provider call): control flow only. Which request may skip a page,
+# what the answer says it left out, and that every other request refuses exactly as before.
+
+AMBIGUOUS = "OCR engine geometry match is ambiguous"
+REUSED = "OCR engine geometry match is reused"
+SKIP_NDJSON = "application/x-ndjson"
+
+
+def refuse_on_raster_pages(monkeypatch, worker, pages: set[int], detail: str, exc=PageGeometryRefusal) -> None:
+    """The n-th raster page (1-based) of every three-page read is refused with `detail`; the others merge for real."""
+    real = worker.merge_korean_lines
+    seen: list[int] = []
+
+    def merge(general, korean):
+        seen.append(len(seen) + 1)
+        if (seen[-1] - 1) % 3 + 1 in pages:
+            raise exc(422, detail)
+        return real(general, korean)
+
+    monkeypatch.setattr(worker, "merge_korean_lines", merge)
+
+
+def fake_provider(payload, *, api_key, base_url, timeout_seconds):
+    pages = len(payload["images"])
+    body = {
+        "model": jev_gate.GATE_MODEL_ID,
+        "usage": {"input_tokens": 500 * pages},
+        "answers": answers_for(pages),
+    }
+    return 200, body, 10
+
+
+@pytest.fixture
+def worker(monkeypatch):
+    worker, _ = ready_fake_ocr(monkeypatch, SCAN)
+    monkeypatch.setattr(worker, "OCR_GATE_PAGE_SKIP_ENABLED", True)
+    monkeypatch.setenv("TAVONEL_JEV_OPENGATEWAY_API_KEY", "fixture-key")
+    monkeypatch.setattr(jev_gate, "post_decisions", fake_provider)
+    return worker
+
+
+def three_scans() -> bytes:
+    return pages_pdf(None, None, None)
+
+
+def stream(client: TestClient, payload: bytes, headers: dict) -> list[dict]:
+    response = client.post(
+        "/v1/ocr",
+        headers={**headers, "accept": SKIP_NDJSON},
+        files={"source": ("fixture.pdf", payload, "application/pdf")},
+    )
+    assert response.status_code == 200
+    return [json.loads(line) for line in response.text.splitlines() if line.strip()]
+
+
+def test_gate_request_skips_only_the_ambiguous_page(monkeypatch, worker) -> None:
+    refuse_on_raster_pages(monkeypatch, worker, {2}, AMBIGUOUS)
+    payload = three_scans()
+    response = post_pdf(TestClient(app), payload, signed_headers(payload, shadow_context()))
+    assert response.status_code == 200
+    body = response.json()
+    assert body["gatePartial"] is True
+    assert body["gateSkippedPages"] == [1]
+    assert body["schemaVersion"] == "tavonel.ocr_result.v2"  # the schema string is not changed
+    assert [r["pageIndex0"] for r in body["regions"]] == [0, 2]  # nothing invented for page 2
+    assert [r["order"] for r in body["regions"]] == [0, 1]
+    assert [r["pageIndex0"] for r in body["gateReceipts"]] == [0, 2]  # no receipt for the skipped page
+    assert {r["state"] for r in body["gateReceipts"]} == {"SCORED"}
+
+
+def test_stream_carries_the_same_partial_answer(monkeypatch, worker) -> None:
+    refuse_on_raster_pages(monkeypatch, worker, {1}, AMBIGUOUS)
+    payload = three_scans()
+    lines = stream(TestClient(app), payload, signed_headers(payload, shadow_context()))
+    assert "type" not in lines[-1]  # the result line, not a refusal
+    assert lines[-1]["gateSkippedPages"] == [0]
+    assert lines[-1]["gatePartial"] is True
+    assert [r["pageIndex0"] for r in lines[-1]["gateReceipts"]] == [1, 2]
+
+
+def test_complete_gate_read_carries_no_partial_marker(worker) -> None:
+    payload = three_scans()
+    body = post_pdf(TestClient(app), payload, signed_headers(payload, shadow_context())).json()
+    assert "gatePartial" not in body and "gateSkippedPages" not in body
+
+
+@pytest.mark.parametrize("detail", [AMBIGUOUS, REUSED])
+def test_without_a_gate_context_the_refusal_is_unchanged(monkeypatch, worker, detail) -> None:
+    refuse_on_raster_pages(monkeypatch, worker, {2}, detail)
+    payload = three_scans()
+    client = TestClient(app)
+    buffered = post_pdf(client, payload, signed_headers(payload))
+    assert buffered.status_code == 422
+    assert buffered.json() == {"detail": detail}
+    refused = stream(client, payload, signed_headers(payload))[-1]
+    assert refused == {
+        "schemaVersion": "tavonel.ocr_progress.v1", "type": "refused", "status": 422, "detail": detail,
+    }
+
+
+@pytest.mark.parametrize("detail", [AMBIGUOUS, REUSED])
+def test_reused_behaves_like_ambiguous_under_a_gate_context(monkeypatch, worker, detail) -> None:
+    refuse_on_raster_pages(monkeypatch, worker, {3}, detail)
+    payload = three_scans()
+    body = post_pdf(TestClient(app), payload, signed_headers(payload, shadow_context())).json()
+    assert body["gateSkippedPages"] == [2]
+
+
+def test_all_pages_skipped_is_refused_as_before(monkeypatch, worker) -> None:
+    refuse_on_raster_pages(monkeypatch, worker, {1, 2, 3}, AMBIGUOUS)
+    payload = three_scans()
+    client = TestClient(app)
+    response = post_pdf(client, payload, signed_headers(payload, shadow_context()))
+    assert response.status_code == 422
+    assert response.json() == {"detail": AMBIGUOUS}
+    refused = stream(client, payload, signed_headers(payload, shadow_context()))[-1]
+    assert (refused["type"], refused["status"], refused["detail"]) == ("refused", 422, AMBIGUOUS)
+
+
+def test_a_forged_gate_signature_is_no_gate_context(monkeypatch, worker) -> None:
+    refuse_on_raster_pages(monkeypatch, worker, {2}, AMBIGUOUS)
+    payload = three_scans()
+    response = post_pdf(TestClient(app), payload, signed_headers(payload, shadow_context(), forge=True))
+    assert response.status_code == 422
+    assert response.json() == {"detail": AMBIGUOUS}
+
+
+def test_an_expired_gate_context_is_no_gate_context(monkeypatch, worker) -> None:
+    refuse_on_raster_pages(monkeypatch, worker, {2}, AMBIGUOUS)
+    payload = three_scans()
+    response = post_pdf(TestClient(app), payload, signed_headers(payload, shadow_context(expiresAt=1)))
+    assert response.status_code == 422
+    assert response.json() == {"detail": AMBIGUOUS}
+
+
+def test_a_valid_gate_context_does_not_skip_while_the_switch_is_off(monkeypatch, worker) -> None:
+    monkeypatch.setattr(worker, "OCR_GATE_PAGE_SKIP_ENABLED", False)
+    refuse_on_raster_pages(monkeypatch, worker, {2}, AMBIGUOUS)
+    payload = three_scans()
+    response = post_pdf(TestClient(app), payload, signed_headers(payload, shadow_context()))
+    assert response.status_code == 422
+    assert response.json() == {"detail": AMBIGUOUS}
+
+
+def test_any_other_refusal_still_refuses_the_whole_document_under_a_gate(monkeypatch, worker) -> None:
+    detail = "OCR recognition conflict exceeds candidate bound"
+    refuse_on_raster_pages(monkeypatch, worker, {2}, detail, exc=HTTPException)
+    payload = three_scans()
+    response = post_pdf(TestClient(app), payload, signed_headers(payload, shadow_context()))
+    assert response.status_code == 422
+    assert response.json() == {"detail": detail}
+
+
+def test_the_real_merge_raises_a_plain_422_for_ambiguous_geometry(worker) -> None:
+    line = {"polygon": [[0, 0], [100, 0], [100, 20], [0, 20]], "text": "x", "confidence": 0.9}
+    with pytest.raises(HTTPException) as refused:
+        worker.merge_korean_lines([line], [line, dict(line)])
+    assert type(refused.value) is PageGeometryRefusal
+    assert (refused.value.status_code, refused.value.detail) == (422, AMBIGUOUS)
+
+
+def test_page_range_requests_never_skip(monkeypatch, worker) -> None:
+    monkeypatch.setattr(worker, "OCR_PAGE_RANGES_ENABLED", True)
+    refuse_on_raster_pages(monkeypatch, worker, {2}, AMBIGUOUS)
+    payload = three_scans()
+    headers = {**signed_headers(payload, shadow_context()), "x-tavonel-ocr-page-range": "0-3"}
+    response = post_pdf(TestClient(app), payload, headers)
+    assert response.status_code == 422
+    assert response.json() == {"detail": AMBIGUOUS}

@@ -79,6 +79,10 @@ OCR_ROW_MAJOR_ORDER_ENABLED: Final = os.getenv("TAVONEL_OCR_ROW_MAJOR_ORDER_ENAB
 # Page-range reading (`x-tavonel-ocr-page-range: start0-end0`) is off unless this is set, so an
 # image built from this source answers every request exactly as before until it is switched on.
 OCR_PAGE_RANGES_ENABLED: Final = os.getenv("TAVONEL_OCR_PAGE_RANGES_ENABLED") == "true"
+# A signed gate (Jev shadow) request may skip ONE page whose line geometry is ambiguous instead of refusing the
+# whole document. Off unless set, so an image built from this source refuses exactly as before until it is switched
+# on; the customer OCR path (no valid gate context) never skips whatever this says.
+OCR_GATE_PAGE_SKIP_ENABLED: Final = os.getenv("TAVONEL_OCR_GATE_PAGE_SKIP_ENABLED") == "true"
 PAGE_RANGE: Final = re.compile(r"^(\d{1,6})-(\d{1,6})$")
 PAGE_RANGE_SCHEMA: Final = "tavonel.ocr_page_range.v1"
 OCR_MODEL_SHA256: Final = {
@@ -338,6 +342,10 @@ def _prefer_korean(general: RasterLine, korean: RasterLine) -> bool:
     return korean_alnum >= 0.8 * general_alnum or korean["confidence"] >= general["confidence"] + 0.05
 
 
+class PageGeometryRefusal(HTTPException):
+    """A 422 about the line geometry of one page. To every caller that does not catch it, an HTTPException."""
+
+
 def merge_korean_lines(general: list[RasterLine], korean: list[RasterLine]) -> list[RasterLine]:
     """Replace only geometry-matched lines with materially better Hangul recognition."""
 
@@ -354,10 +362,10 @@ def merge_korean_lines(general: list[RasterLine], korean: list[RasterLine]) -> l
         )
         if candidates and candidates[0][0] >= 0.45:
             if len(candidates) > 1 and candidates[1][0] >= 0.45:
-                raise HTTPException(422, "OCR engine geometry match is ambiguous")
+                raise PageGeometryRefusal(422, "OCR engine geometry match is ambiguous")
             _, index, korean_line = candidates[0]
             if index in matched_korean:
-                raise HTTPException(422, "OCR engine geometry match is reused")
+                raise PageGeometryRefusal(422, "OCR engine geometry match is reused")
             matched_korean.add(index)
             selected = korean_line if _prefer_korean(general_line, korean_line) else general_line
             general_raw = general_line.get("rawText", general_line["text"])
@@ -752,6 +760,22 @@ def with_gate_receipts(body: dict, gate_receipts: list[dict] | None) -> dict:
     return body
 
 
+def gate_read_indexes(page_count: int, skipped: dict[int, PageGeometryRefusal] | None) -> list[int]:
+    """The pages that were read: the ones a gate receipt may be issued for."""
+    return [index for index in range(page_count) if not skipped or index not in skipped]
+
+
+def with_gate_partial(body: dict, skipped: dict[int, PageGeometryRefusal] | None) -> dict:
+    """Mark an answer that left pages out, so it can never pass for a complete read.
+
+    Present only when a signed gate request skipped a page; the result schema version is unchanged.
+    """
+    if skipped:
+        body["gateSkippedPages"] = sorted(skipped)
+        body["gatePartial"] = True
+    return body
+
+
 def normalized_mime(value: str | None) -> str:
     return (value or "").split(";", 1)[0].strip().casefold()
 
@@ -785,8 +809,14 @@ def reject_non_pdf(filename: str | None, mime: str | None, payload: bytes) -> No
 PageObserver = "object"
 
 
-def read_pages(document, indexes, on_page=None) -> list[OcrRegion]:
-    """Reads the given pages in order. `order` counts from 0 over these pages only."""
+def read_pages(
+    document, indexes, on_page=None, skipped: dict[int, PageGeometryRefusal] | None = None
+) -> list[OcrRegion]:
+    """Reads the given pages in order. `order` counts from 0 over these pages only.
+
+    `skipped` is passed only for a signed gate request: a page whose line geometry is refused is then
+    recorded in it and contributes no region. Without it the refusal propagates, exactly as before.
+    """
     page_count = len(document)
     regions: list[OcrRegion] = []
     for index in indexes:
@@ -806,12 +836,21 @@ def read_pages(document, indexes, on_page=None) -> list[OcrRegion]:
         # No usable embedded text on this page, whatever the other pages carry. The raster
         # pass re-reads it, so it reports the page again rather than leaving the observer
         # stuck on its empty native view. A page with usable native text is never rasterized.
-        for raster_region in raster_regions(document, on_page, (index,)):
+        try:
+            raster = raster_regions(document, on_page, (index,))
+        except PageGeometryRefusal as refusal:
+            if skipped is None:
+                raise
+            skipped[index] = refusal
+            continue
+        for raster_region in raster:
             regions.append({**raster_region, "order": len(regions)})
     return regions
 
 
-def extract_text(payload: bytes, on_page=None) -> tuple[str, int, list[OcrRegion]]:
+def extract_text(
+    payload: bytes, on_page=None, skipped: dict[int, PageGeometryRefusal] | None = None
+) -> tuple[str, int, list[OcrRegion]]:
     """Extracts text, optionally reporting each page as it is finished.
 
     The observer is the only thing added here. It receives a page as soon as that page is read,
@@ -826,7 +865,10 @@ def extract_text(payload: bytes, on_page=None) -> tuple[str, int, list[OcrRegion
         page_count = len(document)
         if page_count < 1 or page_count > PAGES_LIMIT:
             raise HTTPException(422, "OCR source page count is not qualified")
-        regions = read_pages(document, range(page_count), on_page)
+        regions = read_pages(document, range(page_count), on_page, skipped)
+        if skipped and len(skipped) == page_count:
+            # Nothing was read: refuse with the first page's own refusal, as a request without a gate would.
+            raise next(iter(skipped.values()))
         text = "\n".join(region["text"] for region in regions).strip()
         if sum("recognitionConflict" in region for region in regions) > 128:
             raise HTTPException(422, "OCR recognition conflict count exceeds bound")
@@ -926,6 +968,7 @@ def healthz() -> JSONResponse:
             "adaptiveKorean": True,
             # The value the same-row sort used at import time, so an operator can tell which replica runs with it.
             "rowMajorOrder": OCR_ROW_MAJOR_ORDER_ENABLED,
+            "gatePageSkipEnabled": OCR_GATE_PAGE_SKIP_ENABLED,
             # Availability alone says nothing about the actual model sessions or their output.
             "cudaSessionsSelected": _self_test["state"] == "passed",
             "recognitionSelfTest": dict(_self_test),
@@ -1076,14 +1119,20 @@ def ocr(
             headers={"cache-control": "no-store"},
         )
 
+    # Only a request with a valid signed gate context may skip a page (and only when the switch is on).
+    skipped: dict[int, PageGeometryRefusal] | None = (
+        {} if gate_context is not None and OCR_GATE_PAGE_SKIP_ENABLED else None
+    )
     wants_stream = NDJSON_MEDIA_TYPE in (request.headers.get("accept") or "").lower()
     if not wants_stream:
-        text, page_count, regions = extract_text(payload)
+        text, page_count, regions = extract_text(payload, skipped=skipped)
         receipts = gate_shadow_receipts(
-            payload, regions, range(page_count), gate_context, gate_refusal
+            payload, regions, gate_read_indexes(page_count, skipped), gate_context, gate_refusal
         )
         return JSONResponse(
-            content=with_gate_receipts(ocr_result_body(text, page_count, regions, expected_digest), receipts),
+            content=with_gate_partial(
+                with_gate_receipts(ocr_result_body(text, page_count, regions, expected_digest), receipts), skipped
+            ),
             headers={"cache-control": "no-store"},
         )
 
@@ -1127,7 +1176,7 @@ def ocr(
             # Every way out of the read puts exactly one last item, so the stream never waits on
             # a reader that has already stopped.
             try:
-                handoff.put(extract_text(payload, on_page))
+                handoff.put(extract_text(payload, on_page, skipped))
             except BaseException as exc:  # noqa: BLE001 -- handed to the stream below, which raises it
                 handoff.put(exc)
 
@@ -1152,9 +1201,12 @@ def ocr(
                 raise item
             text, page_count, regions = item
             receipts = gate_shadow_receipts(
-                payload, regions, range(page_count), gate_context, gate_refusal
+                payload, regions, gate_read_indexes(page_count, skipped), gate_context, gate_refusal
             )
-            yield (json.dumps(with_gate_receipts(ocr_result_body(text, page_count, regions, expected_digest), receipts), ensure_ascii=False) + NEWLINE).encode("utf-8")
+            body = with_gate_partial(
+                with_gate_receipts(ocr_result_body(text, page_count, regions, expected_digest), receipts), skipped
+            )
+            yield (json.dumps(body, ensure_ascii=False) + NEWLINE).encode("utf-8")
             return
 
     return StreamingResponse(lines(), media_type=NDJSON_MEDIA_TYPE, headers={"cache-control": "no-store"})
