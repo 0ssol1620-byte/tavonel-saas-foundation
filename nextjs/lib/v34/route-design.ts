@@ -116,12 +116,13 @@ const BASE: readonly Base[] = [
   ...silent(["/explore"]), // deep since stage 2.4; plan line 119 numbers retired (option A)
   ...silent(["/demo"]), // deep since stage 3-4; plan line 119 numbers retired (option A)
   ...silent(["/platform", "/compiler", "/methods", "/capabilities"]), // deep since stage 3-5; plan line 120 numbers retired (option A)
-  ...row(["/evidence", "/changes"], "mixed", 30, 45), // line 121: 근거·변경, Hybrid
-  ...row(["/engineering", "/research", "/research/*"], "paper", 10, 25), // line 122: 기술·연구 (/research and /research/*)
+  ...silent(["/evidence", "/changes"]), // deep since stage 3-6b; plan line 121 numbers retired (option A)
+  ...silent(["/engineering"]), // deep since stage 3-6b, split out of plan line 122; plan numbers retired (option A)
+  ...row(["/research", "/research/*"], "paper", 10, 25), // line 122: 기술·연구 (/research and /research/*); not flipped yet
   ...silent(["/research/notes"]), // deep since stage 3-4: an exact row beside /research/* (which stays paper until 3-7a); plan line 122 numbers retired (option A)
   ...row(["/connect", "/developers", "/skills"], "paper", 20, 35), // plan line 123, not flipped yet
   ...silent(["/api", "/cookbooks", "/cookbooks/*"]), // deep since stage 3-2; plan line 123 numbers retired (option A); /cookbooks/*: the six cookbook pages below the index
-  ...row(["/security"], "paper", 10, 20), // plan line 124, not flipped yet
+  ...silent(["/security"]), // deep since stage 3-6b; plan line 124 numbers retired (option A)
   ...silent(["/trust", "/benchmarks"]), // deep since stages 3.3 / 2.2; plan line 124 numbers retired (option A)
   ...silent(["/evaluation", "/reproducibility"]), // deep since stage 3-4; plan line 124 numbers retired (option A)
   ...silent(["/status", "/changelog"]), // deep since stages 3.3 / 3-2; plan line 125 numbers retired (option A)
@@ -164,8 +165,8 @@ const SIGNATURES: Readonly<Record<string, RouteSignature>> = {
   "/docs/mcp": "execution-trace", "/changelog": "revision-timeline", "/evidence": "evidence-lens",
 };
 
-/* The routes drawn on the deep ground. Dark-theme stage 1 shipped Home (chrome); stage 3.1 flips its body bands deep end to end (no new path: "/" is already here, and the one Paper surface left is the source-record evidence inset); stage 2.1 flips /compare end to end (the pilot); stage 2.2 flips the retained reading pages /benchmarks and /guide; stage 2.4 flips the /explore stage; stage 2.3 flips /pricing; stage 3-2 flips the developer reference (/docs/*, /docs/mcp, /api, /cookbooks and the /cookbooks/* prefix row) and /changelog; stage 3.3 flips the trust and legal reading pages (/trust, /status, /privacy, /terms, /refunds, /subprocessors); stage 3-4 flips /evaluation, /reproducibility, /sources, /research/notes, /demo and /benchmarks/gdp-pdf; stage 3-5 flips /platform, /compiler, /methods and /capabilities; stage 3-6a flips /solutions/* (the hub and its five slug pages), /markets, /personal and /enterprise (/outcomes stays paper); the stage that flips a route adds its path here. */
-const DEEP_GROUND = ["/", "/compare", "/benchmarks", "/guide", "/explore", "/pricing", "/docs/*", "/docs/mcp", "/api", "/cookbooks", "/cookbooks/*", "/changelog", "/trust", "/status", "/privacy", "/terms", "/refunds", "/subprocessors", "/evaluation", "/reproducibility", "/sources", "/research/notes", "/demo", "/benchmarks/gdp-pdf", "/platform", "/compiler", "/methods", "/capabilities", "/solutions/*", "/markets", "/personal", "/enterprise"];
+/* The routes drawn on the deep ground. Dark-theme stage 1 shipped Home (chrome); stage 3.1 flips its body bands deep end to end (no new path: "/" is already here, and the one Paper surface left is the source-record evidence inset); stage 2.1 flips /compare end to end (the pilot); stage 2.2 flips the retained reading pages /benchmarks and /guide; stage 2.4 flips the /explore stage; stage 2.3 flips /pricing; stage 3-2 flips the developer reference (/docs/*, /docs/mcp, /api, /cookbooks and the /cookbooks/* prefix row) and /changelog; stage 3.3 flips the trust and legal reading pages (/trust, /status, /privacy, /terms, /refunds, /subprocessors); stage 3-4 flips /evaluation, /reproducibility, /sources, /research/notes, /demo and /benchmarks/gdp-pdf; stage 3-5 flips /platform, /compiler, /methods and /capabilities; stage 3-6a flips /solutions/* (the hub and its five slug pages), /markets, /personal and /enterprise (/outcomes stays paper); stage 3-6b flips /security, /evidence, /changes and /engineering; the stage that flips a route adds its path here. */
+const DEEP_GROUND = ["/", "/compare", "/benchmarks", "/guide", "/explore", "/pricing", "/docs/*", "/docs/mcp", "/api", "/cookbooks", "/cookbooks/*", "/changelog", "/trust", "/status", "/privacy", "/terms", "/refunds", "/subprocessors", "/evaluation", "/reproducibility", "/sources", "/research/notes", "/demo", "/benchmarks/gdp-pdf", "/platform", "/compiler", "/methods", "/capabilities", "/solutions/*", "/markets", "/personal", "/enterprise", "/security", "/evidence", "/changes", "/engineering"];
 
 /* Section 2.4: "/world, /explore and the real workbenches are exempt from the length rules". /demo shares /explore's
    plan row but is not named by the exemption, so it is left null (unspecified) rather than guessed either way. */

@@ -67,10 +67,10 @@ function plan(paths: string[], surface: "paper" | "mixed" | "instrument", min: n
 plan(["/world"], "mixed", 40, 55);
 // "/" "/explore" and (3-4) "/demo" are deep: retired (option A)
 // "/platform" "/compiler" "/methods" "/capabilities" are deep since 3-5: retired (option A)
-plan(["/evidence", "/changes"], "mixed", 30, 45);
-plan(["/engineering", "/research", "/research/*"], "paper", 10, 25);
+// "/evidence" "/changes" and "/engineering" are deep since 3-6b: retired (option A)
+plan(["/research", "/research/*"], "paper", 10, 25);
 plan(["/connect", "/developers", "/skills"], "paper", 20, 35); // "/api" "/cookbooks" "/cookbooks/*" are deep: retired (option A)
-plan(["/security"], "paper", 10, 20); // "/trust" "/benchmarks" and (3-4) "/evaluation" "/reproducibility" are deep: retired (option A)
+// "/security" (3-6b), "/trust" "/benchmarks" and (3-4) "/evaluation" "/reproducibility" are deep: retired (option A)
 plan(["/billing"], "paper", 0, 10); // "/pricing" is deep: retired (option A)
 // "/docs/*" "/docs/mcp" "/guide" and (3-4) "/sources" are deep: retired (option A)
 plan(["/journal/*", "/company", "/community", "/contact"], "paper", 0, 10); // "/status" "/changelog" are deep: retired (option A)
@@ -84,6 +84,7 @@ const SILENT = [
   "/", "/explore", "/api", "/cookbooks", "/cookbooks/*", "/trust", "/benchmarks", "/status", "/changelog", "/pricing", "/docs/*", "/docs/mcp", "/guide",
   "/demo", "/evaluation", "/reproducibility", "/sources", "/research/notes", "/benchmarks/gdp-pdf",
   "/platform", "/compiler", "/methods", "/capabilities",
+  "/evidence", "/changes", "/engineering", "/security",
 ];
 
 function sources(dir: string): string[] {
@@ -245,12 +246,12 @@ describe("RouteDesign manifest, section 5.5 fields", () => {
 /* Dark-theme stage 2.0. The ground a route's chrome is drawn on, written out independently of the module:
    stage 1 made Home a deep row (chrome; stage 3.1 takes its body bands deep, the source-record evidence inset staying
    Paper - no new entry below, "/" is already first), stage 2.1 made /compare the first whole-page deep row, stage 2.2 the two
-   retained reading pages /benchmarks and /guide, stage 2.4 the /explore stage, stage 2.3 /pricing, stage 3-2 the developer reference (/docs/*, /docs/mcp, /api, /cookbooks, /cookbooks/*) and /changelog, stage 3.3 the trust and legal reading pages, stage 3-4 /demo, /evaluation, /reproducibility, /sources, /research/notes and /benchmarks/gdp-pdf, stage 3-5 /platform, /compiler, /methods and /capabilities, stage 3-6a /solutions/*, /markets, /personal and /enterprise. A later stage that flips a route changes this list and the row together. */
+   retained reading pages /benchmarks and /guide, stage 2.4 the /explore stage, stage 2.3 /pricing, stage 3-2 the developer reference (/docs/*, /docs/mcp, /api, /cookbooks, /cookbooks/*) and /changelog, stage 3.3 the trust and legal reading pages, stage 3-4 /demo, /evaluation, /reproducibility, /sources, /research/notes and /benchmarks/gdp-pdf, stage 3-5 /platform, /compiler, /methods and /capabilities, stage 3-6a /solutions/*, /markets, /personal and /enterprise, stage 3-6b /security, /evidence, /changes and /engineering. A later stage that flips a route changes this list and the row together. */
 const DEEP_PLAN = [
-  "/", "/explore", "/demo", "/platform", "/compiler", "/methods", "/capabilities", "/research/notes", "/api", "/cookbooks", "/cookbooks/*", "/trust", "/benchmarks", "/evaluation",
+  "/", "/explore", "/demo", "/platform", "/compiler", "/methods", "/capabilities", "/evidence", "/changes", "/engineering", "/research/notes", "/api", "/cookbooks", "/cookbooks/*", "/security", "/trust", "/benchmarks", "/evaluation",
   "/reproducibility", "/status", "/changelog", "/pricing", "/docs/*", "/docs/mcp", "/guide", "/sources", "/privacy", "/terms",
   "/refunds", "/subprocessors", "/benchmarks/gdp-pdf", "/solutions/*", "/markets", "/personal", "/enterprise", "/compare",
-]; // the manifest's own row order; 32 rows (/solutions/* .. /enterprise are the silent A01 rows, so they sit before /compare; /outcomes, between /personal and /enterprise there, stays paper)
+]; // the manifest's own row order; 36 rows (/solutions/* .. /enterprise are the silent A01 rows, so they sit before /compare; /outcomes, between /personal and /enterprise there, stays paper)
 
 describe("RouteDesign manifest, ground (dark-theme stage 2.0)", () => {
   it("declares paper or deep on every row: there is no row without a ground", () => {
@@ -273,7 +274,8 @@ describe("RouteDesign manifest, ground (dark-theme stage 2.0)", () => {
     for (const path of ["/evaluation", "/reproducibility", "/sources", "/research/notes", "/demo", "/benchmarks/gdp-pdf"]) expect(routeDesign(path)?.ground, path).toBe("deep"); // stage 3-4
     for (const path of ["/platform", "/compiler", "/methods", "/capabilities"]) expect(routeDesign(path)?.ground, path).toBe("deep"); // stage 3-5
     for (const path of ["/solutions", "/solutions/knowledge-graph", "/markets", "/personal", "/enterprise"]) expect(routeDesign(path)?.ground, path).toBe("deep"); // stage 3-6a: the /* row covers the slug pages
-    for (const path of ["/billing", "/teams", "/research/program", "/developers", "/outcomes"]) {
+    for (const path of ["/security", "/evidence", "/changes", "/engineering"]) expect(routeDesign(path)?.ground, path).toBe("deep"); // stage 3-6b
+    for (const path of ["/billing", "/teams", "/research", "/research/program", "/developers", "/outcomes"]) {
       expect(routeDesign(path)?.ground, path).toBe("paper");
     }
   });
@@ -403,7 +405,7 @@ const DARK_BAND_BASELINE: Record<Exclude<V34RouteKey, "pricing">, number> = {
   home: 1, // the hero (heroHome); the connect band went deep in dark-theme stage 3.1
   platform: 1,
   world: 0,
-  evidence: 2,
+  evidence: 0,
   changes: 0,
   autopilot: 1,
   connect: 2,
@@ -413,7 +415,7 @@ const DARK_BAND_BASELINE: Record<Exclude<V34RouteKey, "pricing">, number> = {
   teams: 1,
   enterprise: 0,
   developers: 1,
-  security: 1,
+  security: 0,
   governance: 0,
   methods: 1,
   federation: 0,
@@ -425,7 +427,7 @@ const DARK_BAND_BASELINE: Record<Exclude<V34RouteKey, "pricing">, number> = {
   contact: 0,
   compiler: 1,
   markets: 0,
-  engineering: 1,
+  engineering: 0,
   billing: 0,
   catalog: 0,
   marketplace: 0,
