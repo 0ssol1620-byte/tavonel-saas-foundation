@@ -1137,6 +1137,10 @@ export async function dispatchJevShadowLeg(
         hasGateReceipts: Boolean(asObject && Object.hasOwn(answer, "gateReceipts")),
         receiptCount: asObject && Array.isArray(answer.gateReceipts) ? answer.gateReceipts.length : null,
         keys: asObject ? Object.keys(answer).slice(0, 24) : null,
+        // The reader's own refusal line ({type:"refused", status, detail}); its detail strings are fixed literals in app.py, never document text.
+        answerType: asObject && typeof answer.type === "string" ? answer.type.slice(0, 24) : null,
+        answerStatus: asObject && typeof answer.status === "number" ? answer.status : null,
+        answerDetail: asObject && typeof answer.detail === "string" ? answer.detail.slice(0, 120) : null,
       });
       // The OCR answer is not kept; receipts count only from an answer about this exact document.
       if (answer && typeof answer === "object" && !Array.isArray(answer)
