@@ -1,7 +1,7 @@
 import { PermanentReject, isRetryable } from "./errors";
 import { evaluateHealth } from "./guards";
 import { extractObjectKey, isQuarantineSourceKey } from "./keys";
-import { ocrFailureKind } from "./ocr";
+import { CONSUMER_WALL_MS, dispatchJevShadowLeg, ocrFailureKind, ocrLog } from "./ocr";
 import { SegmentContinuation, asSourceRefusal, sanitizeObject, writeCdrRejectReceipt, type SanitizeResult } from "./sanitize";
 import { prewarmServices } from "./prewarm";
 import { dispatchComputeSettlement } from "./settlement";
@@ -218,7 +218,9 @@ export function coldStartRetryDelay(attempts: unknown): number | undefined {
 export async function handleQueue(
   batch: MessageBatch<unknown>, env: Env, fetcher: typeof fetch = fetch,
   waitUntil?: (work: Promise<unknown>) => void,
+  clock: () => number = Date.now,
 ): Promise<void> {
+  const invocationStartedAt = clock();
   for (const message of batch.messages) {
     try {
       const objectKey = extractObjectKey(message.body);
@@ -242,8 +244,34 @@ export async function handleQueue(
         message.retry({ delaySeconds: retryDelaySeconds });
         continue;
       }
+      // Captured before settlement and ACK: a fresh champion write only (a redelivery that finds
+      // "exists" never spends again). The leg gets this key, a string; the PDF is not held across
+      // settlement (25 MiB) but re-read from its immutable, content-addressed object after the ACK.
+      const shadowKey = result.ocr.status === "written" ? result.immutableKey : null;
       await settleSanitized(env, objectKey, result, fetcher);
       message.ack();
+      /*
+        Jev shadow leg (ocr.ts dispatchJevShadowLeg): only after the customer's settlement and the
+        ACK, never awaited here, never able to change the outcome above. remainingWallMs is the
+        consumer wall (CONSUMER_WALL_MS, assumed) minus the time since this invocation began, i.e.
+        the SAME wall the champion ran in; no fresh wall is granted. Refusals, retries,
+        continuations and the manual POST /v1/sanitize path never reach it.
+      */
+      if (waitUntil && shadowKey) {
+        // Its own try: the ACK above is final, so nothing here may reach the catch below, which would retry or ACK again.
+        try {
+          const remainingWallMs = CONSUMER_WALL_MS - (clock() - invocationStartedAt);
+          waitUntil(dispatchJevShadowLeg(env, shadowKey, remainingWallMs, fetcher).catch(() => undefined));
+        } catch {
+          // A leg that cannot be registered is a shadow-only measurement loss, never a customer-path failure.
+          // One line so the loss is visible and not mistaken for "never attempted". Its own try: a throwing logger must not reach the catch below.
+          try {
+            ocrLog({ log: "jev_shadow_leg", outcome: "registration_failed" });
+          } catch {
+            // Nothing left to report to; the ACK stands.
+          }
+        }
+      }
     } catch (error) {
       if (error instanceof SegmentContinuation && env.FOUNDATION_SEGMENT_CONTINUATION) {
         /*

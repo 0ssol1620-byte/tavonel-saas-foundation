@@ -308,7 +308,8 @@ function fakeStore(config: JevGateConfig, reserveCode = "RESERVED", reservationI
     async readAdmissionFacts() { calls.push("readAdmissionFacts"); return FACTS; },
     async reserve(input) {
       calls.push(`reserve:${input.amountMicro}:${input.capMicro}`);
-      return reserveCode === "RESERVED"
+      // REPLAY is an ok answer in the ledger (an identical, already-reserved attempt), with its row.
+      return reserveCode === "RESERVED" || reserveCode === "REPLAY"
         ? { ok: true, code: reserveCode, reservationId, reservedMicro: input.amountMicro }
         : { ok: false, code: reserveCode };
     },
@@ -367,6 +368,16 @@ describe("prepareGateDispatch", () => {
       store: fakeStore(ON, "CAP_EXCEEDED").store, ...PREPARE,
     });
     expect(refused).toEqual({ kind: "champion", reasonCodes: ["CAP_EXCEEDED"] });
+  });
+
+  it("never gates a REPLAY of an already-reserved document attempt, and never releases its row", async () => {
+    const replay = fakeStore(ON, "REPLAY");
+    const plan = await prepareGateDispatch({ store: replay.store, ...PREPARE });
+    expect(plan).toEqual({ kind: "champion", reasonCodes: ["OPERATION_REPLAY"] });
+    // The reserve was attempted (that is how the replay is seen); nothing was released or settled.
+    expect(replay.calls.filter((call) => call.startsWith("reserve:"))).toHaveLength(1);
+    expect(replay.calls).not.toContain("release");
+    expect(replay.calls.some((call) => call.startsWith("settle:"))).toBe(false);
   });
 
   it("releases the reservation when signing is unconfigured or the id is unusable", async () => {

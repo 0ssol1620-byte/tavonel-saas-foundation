@@ -1674,3 +1674,230 @@ describe("D2 text-layer shadow beside OCR (PROGRAM-2026-11-04 §4.D, ADR-2026-11
     assert.equal(r2.objects.has((result.ocr.key as string).replace("ocr.json", "text-layer.json")), false);
   });
 });
+
+/*
+ * Jev shadow leg hook in handleQueue: after settlement and ACK, only for a fresh champion write,
+ * never able to delay, fail or alter either. Mistral champion + a pilot-* workspace + the gate env.
+ */
+describe("handleQueue Jev shadow leg hook (post-settle, post-ACK)", () => {
+  const JEV_GATE_URL = "https://foundation.example/api/internal/jev-gate/dispatch";
+  const PILOT_SOURCE = "quarantine/pilot-jevtest1/doc_1/source";
+  const MISTRAL_PAGE = {
+    index: 0, markdown: "# Quarterly Operations Review - Page 1", images: [], tables: [], hyperlinks: [],
+    header: null, footer: null, dimensions: { dpi: 87, width: 719, height: 1018 },
+    confidence_scores: { word_confidence_scores: [], average_page_confidence_score: 0.88, minimum_page_confidence_score: 0.3 },
+    blocks: [{ type: "title", top_left_x: 49, top_left_y: 53, bottom_right_x: 610, bottom_right_y: 90,
+      confidence_scores: { average_content_confidence_score: 0.97 }, content: "# Quarterly Operations Review - Page 1" }],
+  };
+  type GateMode = "admit" | "hang" | "throw";
+
+  function harness(options: { gate?: GateMode | null; mistralOcrStatus?: number; deferSettlement?: boolean } = {}) {
+    const events: string[] = [];
+    // With deferSettlement the settlement fetch stays pending until the test calls releaseSettlement(): "settlement has
+    // not resolved yet" is then a state the test holds, not a scheduling race between instant fakes.
+    let releaseSettlement: () => void = () => undefined;
+    const settlementGate = new Promise<void>((resolve) => { releaseSettlement = resolve; });
+    const pending: Array<Promise<unknown>> = [];
+    const r2 = new FakeR2({ [PILOT_SOURCE]: SOURCE_BYTES });
+    const gateOn = options.gate !== null;
+    const mode: GateMode = options.gate ?? "admit";
+    const env = envFor(r2, {
+      TAVONEL_OCR_PROVIDER: "mistral", MISTRAL_API_KEY: "SYNTHETIC-MISTRAL-KEY-not-a-secret",
+      FOUNDATION_OCR_URL: FOUNDATION_OCR, TAVONEL_OCR_HMAC: "o".repeat(40),
+      ...(gateOn ? { FOUNDATION_JEV_GATE_URL: JEV_GATE_URL, FOUNDATION_JEV_GATE_HMAC: "g".repeat(40) } : {}),
+    } as Partial<Env>);
+    const fetcher = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const href = String(input);
+      if (href === SETTLEMENT_URL) {
+        events.push("settle");
+        if (options.deferSettlement) await settlementGate;
+        return Response.json({ code: "SETTLEMENT_APPLIED" });
+      }
+      if (href === JEV_GATE_URL) {
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        events.push(`gate:${String(body.action)}`);
+        if (mode === "hang") return new Promise<Response>(() => undefined);
+        if (mode === "throw") throw new Error("foundation unreachable");
+        return body.action === "prepare"
+          ? Response.json({ kind: "gate", headers: { "x-tavonel-ocr-gate-context": "Y29udGV4dA", "x-tavonel-ocr-gate-signature": "c2ln" },
+            capReservationId: "res-1", reservedMicro: 1 })
+          : Response.json({ ok: true, code: "SETTLED" });
+      }
+      if (href === FOUNDATION_OCR) {
+        events.push("reader");
+        return Response.json({ inputSha256: await sha256DigestHeader(SANITIZED_BYTES), gateReceipts: [{ pageIndex0: 0 }] });
+      }
+      if (href.startsWith("https://api.mistral.ai/")) {
+        if (href.endsWith("/files") && init?.method === "POST") return Response.json({ id: "f1", purpose: "ocr", bytes: SANITIZED_BYTES.byteLength });
+        if (href.includes("/files/") && init?.method === "DELETE") return Response.json({ id: "f1", deleted: true });
+        if (href.endsWith("/ocr")) {
+          return options.mistralOcrStatus
+            ? new Response("unavailable", { status: options.mistralOcrStatus })
+            : Response.json({ pages: [MISTRAL_PAGE], model: "mistral-ocr-4", usage_info: { pages_processed: 1, doc_size_bytes: SANITIZED_BYTES.byteLength } });
+        }
+        return new Response("not found", { status: 404 });
+      }
+      return cleanCdrFetch(input, init);
+    }) as typeof fetch;
+    const registerLeg = (work: Promise<unknown>) => { events.push("waitUntil"); pending.push(work); };
+    const deliver = async (attempts = 1, extra: { waitUntil?: false | ((work: Promise<unknown>) => void); clock?: () => number } = {}) => {
+      await handleQueue({ messages: [{
+        attempts, body: { object: { key: PILOT_SOURCE } },
+        ack: () => { events.push("ack"); },
+        retry: () => { events.push("retry"); },
+      }] } as never, env, fetcher, extra.waitUntil === false ? undefined : (extra.waitUntil ?? registerLeg), extra.clock);
+    };
+    const gateEvents = () => events.filter((event) => event.startsWith("gate:") || event === "reader");
+    const snapshot = () => Object.fromEntries([...r2.objects].map(([key, value]) => [key, Buffer.from(value.bytes).toString("base64")]));
+    return { events, pending, r2, deliver, gateEvents, snapshot, releaseSettlement: () => releaseSettlement() };
+  }
+  // Real timers. Waits until the handler is parked inside the held settlement fetch, then gives anything that wrongly
+  // started early (hashing, R2 reads, the leg's gate call) real time to show itself before the test looks.
+  const parkedInSettlement = async (h: { events: string[] }) => {
+    for (let i = 0; i < 2_000 && !h.events.includes("settle"); i += 1) await new Promise<void>((resolve) => setTimeout(resolve, 5));
+    assert.ok(h.events.includes("settle"), `never reached the settlement: ${h.events.join(",")}`);
+    await new Promise<void>((resolve) => setTimeout(resolve, 150));
+  };
+  const macrotasks = async (rounds = 8) => { for (let i = 0; i < rounds; i += 1) await new Promise<void>((resolve) => setImmediate(resolve)); };
+
+  it("runs only after the settlement and the ACK, then prepare -> reader -> complete", async () => {
+    const h = harness();
+    await h.deliver();
+    await Promise.all(h.pending);
+    const at = (event: string) => h.events.indexOf(event);
+    assert.ok(at("settle") >= 0 && at("ack") > at("settle"), h.events.join(","));
+    assert.ok(at("gate:prepare") > at("ack"), h.events.join(","));
+    assert.ok(at("reader") > at("gate:prepare") && at("gate:complete") > at("reader"), h.events.join(","));
+    assert.equal(h.events.filter((event) => event === "retry").length, 0);
+  });
+
+  /*
+   * Deferred-settlement ordering (review MAJOR-1). Attempt 2 has no pre-warm, so the only waitUntil is the leg's.
+   * The test above uses instant fakes, so a leg started too early still logs after "ack" by luck; here the settlement
+   * is held open. Mutations pinned: leg started before settleSanitized (M1b), between settle and ack (M1c).
+   */
+  it("while the settlement is still pending the leg is neither registered nor dispatched, and nothing is ACKed", async () => {
+    const h = harness({ deferSettlement: true });
+    const delivery = h.deliver(2);
+    await parkedInSettlement(h);
+    assert.deepEqual(h.events.filter((event) => event === "ack" || event === "retry" || event === "waitUntil"), [], h.events.join(","));
+    assert.deepEqual(h.gateEvents(), [], h.events.join(","));
+    assert.equal(h.pending.length, 0);
+    h.releaseSettlement();
+    await delivery;
+    await Promise.all(h.pending);
+    assert.equal(h.events.filter((event) => event === "gate:prepare").length, 1, h.events.join(","));
+  });
+
+  it("once the settlement resolves: settle, then ACK, then the leg is registered, then its first gate call", async () => {
+    const h = harness({ deferSettlement: true });
+    const delivery = h.deliver(2);
+    await parkedInSettlement(h);
+    h.releaseSettlement();
+    await delivery; // returns without awaiting the leg
+    await Promise.all(h.pending);
+    const order = h.events.filter((event) => ["settle", "ack", "waitUntil", "gate:prepare"].includes(event));
+    assert.deepEqual(order.slice(0, 4), ["settle", "ack", "waitUntil", "gate:prepare"], h.events.join(","));
+    assert.equal(h.events.filter((event) => event === "waitUntil").length, 1);
+    assert.equal(h.events.filter((event) => event === "retry").length, 0);
+  });
+
+  const brokenWaitUntil = (h: { events: string[] }) => () => { h.events.push("waitUntil"); throw new Error("waitUntil unavailable"); };
+  const registrationFailedLines = (lines: Record<string, unknown>[]) =>
+    lines.filter((line) => line.log === "jev_shadow_leg" && line.outcome === "registration_failed");
+  const parsedLogLines = (calls: { arguments: unknown[] }[]) => calls.flatMap((call) => {
+    try { return [JSON.parse(String(call.arguments[0])) as Record<string, unknown>]; } catch { return []; }
+  });
+
+  it("a waitUntil that throws after the ACK neither retries nor ACKs a second time, and logs exactly one registration_failed line", async (t) => {
+    const log = t.mock.method(console, "log", () => {});
+    const h = harness();
+    await h.deliver(2, { waitUntil: brokenWaitUntil(h) });
+    await macrotasks(); // the unregistered leg may still run to its end; it must not matter
+    assert.deepEqual(h.events.filter((event) => event === "settle" || event === "ack" || event === "retry"), ["settle", "ack"], h.events.join(","));
+    // Fields are exactly log + outcome: the leg never began, so there is no elapsedMs or digest to report.
+    assert.deepEqual(registrationFailedLines(parsedLogLines(log.mock.calls)), [{ log: "jev_shadow_leg", outcome: "registration_failed" }]);
+  });
+
+  it("a logger that itself throws inside that catch still neither retries nor ACKs a second time", async (t) => {
+    let attempted = 0;
+    t.mock.method(console, "log", (...args: unknown[]) => {
+      if (String(args[0]).includes("registration_failed")) { attempted += 1; throw new Error("logger unavailable"); }
+    });
+    const h = harness();
+    await h.deliver(2, { waitUntil: brokenWaitUntil(h) });
+    await macrotasks();
+    assert.equal(attempted, 1, "the registration_failed line was attempted exactly once");
+    assert.deepEqual(h.events.filter((event) => event === "settle" || event === "ack" || event === "retry"), ["settle", "ack"], h.events.join(","));
+  });
+
+  it("a never-resolving leg delays and fails neither settlement nor ACK", async () => {
+    const h = harness({ gate: "hang" });
+    await h.deliver(); // would never return if the leg were awaited
+    assert.deepEqual(h.events.filter((event) => event === "settle" || event === "ack" || event === "retry"), ["settle", "ack"]);
+  });
+
+  it("a leg that throws leaves the champion, settlement and ACK exactly as without the gate env", async () => {
+    const baseline = harness({ gate: null });
+    await baseline.deliver();
+    await Promise.all(baseline.pending);
+    const thrown = harness({ gate: "throw" });
+    await thrown.deliver();
+    await Promise.all(thrown.pending); // resolves: the leg's failure is swallowed, never a rejection
+    // The CDR receipt carries a fresh request id and timestamp each run; every other object is compared byte for byte.
+    const stable = (snapshot: Record<string, string>) => Object.fromEntries(
+      Object.entries(snapshot).filter(([key]) => !key.endsWith("/cdr-receipt.json")));
+    assert.deepEqual(Object.keys(thrown.snapshot()).sort(), Object.keys(baseline.snapshot()).sort());
+    assert.deepEqual(stable(thrown.snapshot()), stable(baseline.snapshot()));
+    assert.deepEqual(thrown.events.filter((event) => !event.startsWith("gate:")), baseline.events);
+    assert.equal(baseline.gateEvents().length, 0);
+    assert.deepEqual(thrown.gateEvents(), ["gate:prepare"]);
+  });
+
+  it("no gate env: the leg makes no gate or reader call at all", async () => {
+    const h = harness({ gate: null });
+    await h.deliver();
+    await Promise.all(h.pending);
+    assert.equal(h.gateEvents().length, 0);
+  });
+
+  it("a redelivery that finds the champion already written (exists) does not run the leg again", async () => {
+    const h = harness();
+    await h.deliver(1);
+    await Promise.all(h.pending);
+    assert.equal(h.events.filter((event) => event === "gate:prepare").length, 1);
+    h.pending.length = 0;
+    await h.deliver(2);
+    await Promise.all(h.pending);
+    assert.equal(h.events.filter((event) => event === "gate:prepare").length, 1, h.events.join(","));
+    assert.equal(h.events.filter((event) => event === "reader").length, 1);
+    assert.equal(h.events.filter((event) => event === "ack").length, 2);
+  });
+
+  it("without a waitUntil (tests, local) there is no leg", async () => {
+    const h = harness();
+    await h.deliver(1, { waitUntil: false });
+    assert.equal(h.gateEvents().length, 0);
+    assert.deepEqual(h.events.filter((event) => event === "settle" || event === "ack"), ["settle", "ack"]);
+  });
+
+  it("a champion that did not write (OCR unavailable -> retry) never reaches the leg", async () => {
+    const h = harness({ mistralOcrStatus: 503 });
+    await h.deliver();
+    await Promise.all(h.pending);
+    assert.equal(h.gateEvents().length, 0);
+    assert.ok(!h.events.includes("ack"), h.events.join(","));
+  });
+
+  it("the wall the champion used is taken from the leg's: too little left skips it, enough runs it", async () => {
+    // Invocation start at t=0; the hook reads the clock after the ACK.
+    for (const [elapsed, runs] of [[850_000, false], [755_001, false], [755_000, true], [300_000, true]] as const) {
+      const h = harness();
+      let first = true;
+      await h.deliver(1, { clock: () => { if (first) { first = false; return 0; } return elapsed; } });
+      await Promise.all(h.pending);
+      assert.deepEqual(h.events.filter((event) => event === "settle" || event === "ack"), ["settle", "ack"]);
+      assert.equal(h.gateEvents().length > 0, runs, `elapsed ${elapsed}: ${h.events.join(",")}`);
+    }
+  });
+});

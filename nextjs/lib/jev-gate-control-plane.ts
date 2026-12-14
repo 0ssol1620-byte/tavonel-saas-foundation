@@ -981,6 +981,16 @@ export async function prepareGateDispatch(input: {
   if (!reserved.ok || !reserved.reservationId) {
     return { kind: "champion", reasonCodes: [reserved.code] };
   }
+  /*
+    The ledger answers REPLAY for a document attempt (documentId + inputSha256) it has already
+    reserved, whatever state that row is in. The earlier attempt already had its one dispatch
+    (or released it); a second reader call on the same document would be spend the ledger cannot
+    record, because complete is refused on a released/settled row. Never gate a replay, and never
+    release it: the row belongs to the earlier attempt and expires on its own TTL.
+  */
+  if (reserved.code === "REPLAY") {
+    return { kind: "champion", reasonCodes: ["OPERATION_REPLAY"] };
+  }
   if (!CAP_RESERVATION_ID.test(reserved.reservationId)) {
     await input.store.release({ workspaceKey: input.workspaceKey, operationKey: input.operationKey });
     return { kind: "champion", reasonCodes: ["RESERVATION_ID_INVALID"] };
