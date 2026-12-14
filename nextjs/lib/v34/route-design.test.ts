@@ -66,7 +66,7 @@ function plan(paths: string[], surface: "paper" | "mixed" | "instrument", min: n
 }
 plan(["/world"], "mixed", 40, 55);
 // "/" "/explore" and (3-4) "/demo" are deep: retired (option A)
-plan(["/platform", "/compiler", "/methods", "/capabilities"], "paper", 15, 25);
+// "/platform" "/compiler" "/methods" "/capabilities" are deep since 3-5: retired (option A)
 plan(["/evidence", "/changes"], "mixed", 30, 45);
 plan(["/engineering", "/research", "/research/*"], "paper", 10, 25);
 plan(["/connect", "/developers", "/skills"], "paper", 20, 35); // "/api" "/cookbooks" "/cookbooks/*" are deep: retired (option A)
@@ -83,6 +83,7 @@ const SILENT = [
   // Option A: every deep row except the legal four. Countable: DEEP_PLAN minus the legal four, below.
   "/", "/explore", "/api", "/cookbooks", "/cookbooks/*", "/trust", "/benchmarks", "/status", "/changelog", "/pricing", "/docs/*", "/docs/mcp", "/guide",
   "/demo", "/evaluation", "/reproducibility", "/sources", "/research/notes", "/benchmarks/gdp-pdf",
+  "/platform", "/compiler", "/methods", "/capabilities",
 ];
 
 function sources(dir: string): string[] {
@@ -244,12 +245,12 @@ describe("RouteDesign manifest, section 5.5 fields", () => {
 /* Dark-theme stage 2.0. The ground a route's chrome is drawn on, written out independently of the module:
    stage 1 made Home a deep row (chrome; stage 3.1 takes its body bands deep, the source-record evidence inset staying
    Paper - no new entry below, "/" is already first), stage 2.1 made /compare the first whole-page deep row, stage 2.2 the two
-   retained reading pages /benchmarks and /guide, stage 2.4 the /explore stage, stage 2.3 /pricing, stage 3-2 the developer reference (/docs/*, /docs/mcp, /api, /cookbooks, /cookbooks/*) and /changelog, stage 3.3 the trust and legal reading pages, stage 3-4 /demo, /evaluation, /reproducibility, /sources, /research/notes and /benchmarks/gdp-pdf. A later stage that flips a route changes this list and the row together. */
+   retained reading pages /benchmarks and /guide, stage 2.4 the /explore stage, stage 2.3 /pricing, stage 3-2 the developer reference (/docs/*, /docs/mcp, /api, /cookbooks, /cookbooks/*) and /changelog, stage 3.3 the trust and legal reading pages, stage 3-4 /demo, /evaluation, /reproducibility, /sources, /research/notes and /benchmarks/gdp-pdf, stage 3-5 /platform, /compiler, /methods and /capabilities. A later stage that flips a route changes this list and the row together. */
 const DEEP_PLAN = [
-  "/", "/explore", "/demo", "/research/notes", "/api", "/cookbooks", "/cookbooks/*", "/trust", "/benchmarks", "/evaluation",
+  "/", "/explore", "/demo", "/platform", "/compiler", "/methods", "/capabilities", "/research/notes", "/api", "/cookbooks", "/cookbooks/*", "/trust", "/benchmarks", "/evaluation",
   "/reproducibility", "/status", "/changelog", "/pricing", "/docs/*", "/docs/mcp", "/guide", "/sources", "/privacy", "/terms",
   "/refunds", "/subprocessors", "/benchmarks/gdp-pdf", "/compare",
-]; // the manifest's own row order; 24 rows
+]; // the manifest's own row order; 28 rows
 
 describe("RouteDesign manifest, ground (dark-theme stage 2.0)", () => {
   it("declares paper or deep on every row: there is no row without a ground", () => {
@@ -270,7 +271,8 @@ describe("RouteDesign manifest, ground (dark-theme stage 2.0)", () => {
     }
     for (const path of ["/trust", "/status", "/privacy", "/terms", "/refunds", "/subprocessors"]) expect(routeDesign(path)?.ground, path).toBe("deep");
     for (const path of ["/evaluation", "/reproducibility", "/sources", "/research/notes", "/demo", "/benchmarks/gdp-pdf"]) expect(routeDesign(path)?.ground, path).toBe("deep"); // stage 3-4
-    for (const path of ["/billing", "/teams", "/research/program", "/developers"]) {
+    for (const path of ["/platform", "/compiler", "/methods", "/capabilities"]) expect(routeDesign(path)?.ground, path).toBe("deep"); // stage 3-5
+    for (const path of ["/billing", "/teams", "/research/program", "/developers", "/solutions"]) {
       expect(routeDesign(path)?.ground, path).toBe("paper");
     }
   });
