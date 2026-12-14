@@ -28,6 +28,23 @@ describe("public legal operator", () => {
       address: "Business address",
       phone: "+82 2-1234-5678",
       email: "support@tavonel.com",
+      mailOrderNumber: null,
     });
+  });
+
+  it("carries the mail-order registration number when one is configured", () => {
+    const operator = readLegalOperator({
+      ...COMPLETE,
+      TAVONEL_LEGAL_MAIL_ORDER_NUMBER: "제2026-서울강남-01234호",
+    });
+    expect(operator?.mailOrderNumber).toBe("제2026-서울강남-01234호");
+  });
+
+  it("drops a malformed mail-order number without dropping the disclosure", () => {
+    for (const value of ["", "pending", "2026/01234", "<script>"]) {
+      const operator = readLegalOperator({ ...COMPLETE, TAVONEL_LEGAL_MAIL_ORDER_NUMBER: value });
+      expect(operator).not.toBeNull();
+      expect(operator?.mailOrderNumber).toBeNull();
+    }
   });
 });
