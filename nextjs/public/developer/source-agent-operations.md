@@ -49,10 +49,10 @@ Schema `tavonel.source-intake-plan.v2` (policy version 3) reports its version, t
 
 ### Foundation service ceiling and local scan budgets
 
-The service ceiling comes from `PROCESSING_CEILING` in the Foundation's `shared/intakeCeiling.ts` at PR head `5347af4d5f76ba971927105b0a3d5cf20e13224e` (Git blob `48d5a5ba040138011c69ce11df415035d8fc1e02`):
+The service ceiling comes from `PROCESSING_CEILING` in the Foundation's `shared/intakeCeiling.ts` as moved to stage `1` by WO-CEILING-3 (2026-12-14; Git blob `31f3d2a7e18a92ce0336e7d24b9e6cba50357f27`):
 
-- `maxSourceBytes` is the smaller of the worker and rasterizer maximums. Both are 25 MiB at stage `1b` (WO-CEILING-2, the stage the Foundation serves), so the ceiling is 26,214,400 bytes.
-- `maxSourcePages` is 80. Intake does not decode documents, so page count can't be checked at intake. The page ceiling is disclosed, not enforced at admission.
+- `maxSourceBytes` is the smaller of the worker and rasterizer maximums. Both are 25 MiB at stage `1` (WO-CEILING-3, the stage the Foundation serves; `1b` was the 25 MiB / 80-page stage before it), so the ceiling is 26,214,400 bytes.
+- `maxSourcePages` is 200. Intake does not decode documents, so page count can't be checked at intake. The page ceiling is disclosed, not enforced at admission.
 
 The plan copies these values into `policy.serviceCeiling`. It checks only the byte ceiling, using the file size reported by file-system metadata:
 

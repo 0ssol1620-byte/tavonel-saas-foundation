@@ -27,15 +27,16 @@ describe("page-based compile pricing", () => {
     expect(staleDocx.ok && staleDocx.quote.maximumCredits).toBe(450);
 
     const unknownSheet = quoteIntakeManifest([{ bytes: 80_000, mimeType: xlsx, claimedPages: null, claimedBasis: null }]);
-    expect(unknownSheet.ok && unknownSheet.quote.files[0]?.approvedMaxPages).toBe(80);
-    expect(unknownSheet.ok && unknownSheet.quote.maximumCredits).toBe(480);
+    const ceiling = PROCESSING_CEILING.maxSourcePages;
+    expect(unknownSheet.ok && unknownSheet.quote.files[0]?.approvedMaxPages).toBe(ceiling);
+    expect(unknownSheet.ok && unknownSheet.quote.maximumCredits).toBe(ceiling * 6);
 
     const mixed = quoteIntakeManifest([
       { bytes: 80_000, mimeType: pdf, claimedPages: 4, claimedBasis: "pdf_page_tree" },
       { bytes: 80_000, mimeType: xlsx, claimedPages: null, claimedBasis: null },
     ]);
-    expect(mixed.ok && mixed.quote.maximumPages).toBe(84);
-    expect(mixed.ok && mixed.quote.maximumCredits).toBe(504);
+    expect(mixed.ok && mixed.quote.maximumPages).toBe(4 + ceiling);
+    expect(mixed.ok && mixed.quote.maximumCredits).toBe(24 + ceiling * 6);
   });
 
   it("quotes standard and hard maximum usage in pages and dollars", () => {

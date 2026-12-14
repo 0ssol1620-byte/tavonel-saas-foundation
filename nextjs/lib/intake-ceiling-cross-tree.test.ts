@@ -253,7 +253,7 @@ describe("hidden copies of the intake ceiling", () => {
     const cdrBytes = declaredInCeiling(stageOne ? "CDR_STAGE_1_MAX_INPUT_BYTES" : "CDR_MAX_INPUT_BYTES");
     expect(Number.isInteger(workerBytes) && Number.isInteger(cdrBytes)).toBe(true);
     expect(PROCESSING_CEILING.maxSourceBytes).toBe(Math.min(workerBytes, cdrBytes));
-    expect(PROCESSING_CEILING.maxSourcePages).toBe(declaredInCeiling("CDR_MAX_PAGES"));
+    expect(PROCESSING_CEILING.maxSourcePages).toBe(declaredInCeiling(INTAKE_CEILING_STAGE === 1 ? "CDR_STAGE_1_MAX_PAGES" : "CDR_MAX_PAGES"));
   });
 
   it("agree with intakeCeiling.ts and the pinned downstream bounds in every tree", () => {
@@ -323,14 +323,14 @@ describe("hidden copies of the intake ceiling", () => {
   });
 
   /*
-    WO-CEILING-2: the stage intake admits is "1b" (25 MiB / 80 pages) from 2026-12-09, the flip
-    this suite's stage-0 assertion used to demand. §4.D's stage-1 numbers are still measurements
-    to be taken, not targets, and the processors run ahead of intake (RELEASE_ORDER.md, "W2-D");
-    this assertion moves only in the reviewed change that records those measurements.
+    WO-CEILING-3, 2026-12-14: the stage intake admits is "1" (25 MiB / 200 pages), an owner
+    decision for the Jev benchmark window (it was "1b" from 2026-12-09, WO-CEILING-2). The
+    processors run ahead of intake (RELEASE_ORDER.md, "W2-D"). Behaviour at 81-200 pages is
+    UNMEASURED end to end: this assertion pins which stage is in force, not that 200 pages work.
   */
-  it("ship intake at stage 1b, with stage 1 at the section 4.D numbers", () => {
-    expect(INTAKE_CEILING_STAGE).toBe("1b");
-    expect(PROCESSING_CEILING).toEqual(INTAKE_CEILING_STAGES["1b"]);
+  it("ship intake at stage 1, with stage 1 at the section 4.D numbers", () => {
+    expect(INTAKE_CEILING_STAGE).toBe(1);
+    expect(PROCESSING_CEILING).toEqual(INTAKE_CEILING_STAGES[1]);
     expect(INTAKE_CEILING_STAGES).toEqual({
       0: { maxSourceBytes: 5 * MIB, maxSourcePages: 80 },
       1: { maxSourceBytes: 25 * MIB, maxSourcePages: 200 },

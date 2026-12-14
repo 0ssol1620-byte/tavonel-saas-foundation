@@ -58,12 +58,15 @@ describe("a file that fits", () => {
 });
 
 describe("a long PDF is split into parts that keep the original page numbers", () => {
-  const verdict = asSplit(one(pdf("manual", 4 * MIB, 300, { sha256: SHA.toUpperCase() })));
+  // Three full parts and a three-quarter one, at whatever the page cap is: 300 pages at 80, 750 at 200.
+  const P = PROCESSING_CEILING.maxSourcePages;
+  const LONG = Math.round(P * 3.75);
+  const verdict = asSplit(one(pdf("manual", 4 * MIB, LONG, { sha256: SHA.toUpperCase() })));
 
   it("cuts at the page cap and covers every page exactly once, in order", () => {
     expect(verdict.pagesPerPart).toBe(SPLIT_POLICY.splitPartMaxPages);
-    expect(verdict.parts.map((part) => [part.firstPage, part.lastPage])).toEqual([[1, 80], [81, 160], [161, 240], [241, 300]]);
-    expect(verdict.parts.reduce((total, part) => total + part.pageCount, 0)).toBe(300);
+    expect(verdict.parts.map((part) => [part.firstPage, part.lastPage])).toEqual([[1, P], [P + 1, 2 * P], [2 * P + 1, 3 * P], [3 * P + 1, LONG]]);
+    expect(verdict.parts.reduce((total, part) => total + part.pageCount, 0)).toBe(LONG);
   });
 
   it("names one logical source, by digest, and a part-of relation per part", () => {
@@ -72,17 +75,17 @@ describe("a long PDF is split into parts that keep the original page numbers", (
     expect(verdict.parts.every((part) => part.partOf === verdict.logicalSourceId)).toBe(true);
     expect(verdict.parts.map((part) => part.partId)).toEqual([1, 2, 3, 4].map((n) => `lsrc:${SHA}#part-000${n}`));
     expect(verdict.relations).toHaveLength(4);
-    expect(verdict.relations[2]).toEqual({ kind: "part_of", from: `lsrc:${SHA}#part-0003`, to: `lsrc:${SHA}`, firstPage: 161, lastPage: 240 });
+    expect(verdict.relations[2]).toEqual({ kind: "part_of", from: `lsrc:${SHA}#part-0003`, to: `lsrc:${SHA}`, firstPage: 2 * P + 1, lastPage: 3 * P });
   });
 
   it("maps a part-local page back to the page in the original file, and back again", () => {
     const third = verdict.parts[2]!;
-    expect(third.pageOffset).toBe(160);
-    expect(originalPageNumber(third, 1)).toBe(161);
-    expect(originalPageNumber(third, 80)).toBe(240);
-    expect(partContainingPage(verdict, 240)).toEqual({ part: third, localPage: 80 });
-    expect(partContainingPage(verdict, 241)?.part.ordinal).toBe(4);
-    for (let page = 1; page <= 300; page += 1) {
+    expect(third.pageOffset).toBe(2 * P);
+    expect(originalPageNumber(third, 1)).toBe(2 * P + 1);
+    expect(originalPageNumber(third, P)).toBe(3 * P);
+    expect(partContainingPage(verdict, 3 * P)).toEqual({ part: third, localPage: P });
+    expect(partContainingPage(verdict, 3 * P + 1)?.part.ordinal).toBe(4);
+    for (let page = 1; page <= LONG; page += 1) {
       const found = partContainingPage(verdict, page)!;
       expect(originalPageNumber(found.part, found.localPage)).toBe(page);
     }
@@ -90,12 +93,12 @@ describe("a long PDF is split into parts that keep the original page numbers", (
 
   it("refuses a page outside the part or the file instead of clamping it", () => {
     const first = verdict.parts[0]!;
-    for (const bad of [0, -1, 81, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) expect(originalPageNumber(first, bad)).toBeNull();
-    for (const bad of [0, 301, -5, 2.5, Number.NaN]) expect(partContainingPage(verdict, bad)).toBeNull();
+    for (const bad of [0, -1, P + 1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) expect(originalPageNumber(first, bad)).toBeNull();
+    for (const bad of [0, LONG + 1, -5, 2.5, Number.NaN]) expect(partContainingPage(verdict, bad)).toBeNull();
   });
 
   it("falls back to the file id when no digest is known, and says the digest is still owed", () => {
-    const noDigest = asSplit(one(pdf("manuals/pump.pdf", 4 * MIB, 100)));
+    const noDigest = asSplit(one(pdf("manuals/pump.pdf", 4 * MIB, P + 20)));
     expect(noDigest.logicalSourceId).toBe("lsrc:manuals/pump.pdf");
     expect(noDigest.sourceSha256).toBeNull();
     expect(logicalSourceIdFor({ id: "x", sha256: "not-a-digest" })).toBe("lsrc:x");
@@ -207,11 +210,12 @@ describe("what is refused, and why", () => {
   });
 
   it("the largest source one may send still fits the part limit at this stage's caps", () => {
-    // 2 GiB in 25 MiB parts is 81 and 10,000 pages in 80-page parts is 125, so at this stage's caps
-    // the part limit (256) is not reachable and the refusal below it is a guard, not a verdict a
-    // customer can meet. `parts.test.ts` still holds that guard refused at stage 0's 5 MiB parts.
+    // 2 GiB in 25 MiB parts is 81 and 10,000 pages in 80-page parts is 125 (50 in 200-page parts), so
+    // at this stage's caps the part limit (256) is not reachable and the refusal below it is a guard,
+    // not a verdict a customer can meet. `parts.test.ts` still holds that guard refused at stage 0's 5 MiB parts.
     const largest = asSplit(one(pdf("many", SPLIT_POLICY.splitSourceMaxBytes, SPLIT_POLICY.splitSourceMaxPages)));
-    expect(largest.parts).toHaveLength(125);
+    const pagesPerPart = Math.min(SPLIT_POLICY.splitPartMaxPages, Math.floor(SPLIT_POLICY.splitPartMaxBytes / Math.ceil(SPLIT_POLICY.splitSourceMaxBytes / SPLIT_POLICY.splitSourceMaxPages)));
+    expect(largest.parts).toHaveLength(Math.ceil(SPLIT_POLICY.splitSourceMaxPages / pagesPerPart));
     expect(SPLIT_POLICY.splitPartLimit).toBeGreaterThan(largest.parts.length);
   });
 
@@ -271,7 +275,7 @@ describe("what is refused, and why", () => {
 
 describe("before a splitter ships", () => {
   it("refuses a file past the ceiling with the ceiling it missed, and leaves a fitting one alone", () => {
-    const plan = planIntake([pdf("long", 4 * MIB, 120), pdf("heavy", 26 * MIB, 40), pdf("ok", 1 * MIB, 10)], { splitting: false });
+    const plan = planIntake([pdf("long", 4 * MIB, PROCESSING_CEILING.maxSourcePages + 40), pdf("heavy", 26 * MIB, 40), pdf("ok", 1 * MIB, 10)], { splitting: false });
     expect(plan.files.map((file) => file.kind)).toEqual(["too_large", "too_large", "fits"]);
     expect(plan.files[0]).toMatchObject({ code: "SPLIT_NOT_AVAILABLE" });
     expect((plan.files[0] as { message: string }).message).toContain(`${PROCESSING_CEILING.maxSourcePages} pages`);
@@ -290,7 +294,7 @@ describe("a whole selection", () => {
   // The founder's case: 18 device manuals, 12 of them past the page ceiling.
   const manuals: IntakeFileInput[] = [
     ...Array.from({ length: 6 }, (_, i) => pdf(`short-${i}`, 2 * MIB, 40)),
-    ...Array.from({ length: 12 }, (_, i) => pdf(`long-${i}`, 4 * MIB, 120 + i)),
+    ...Array.from({ length: 12 }, (_, i) => pdf(`long-${i}`, 4 * MIB, PROCESSING_CEILING.maxSourcePages + 40 + i)),
   ];
   const plan = planIntake(manuals);
 

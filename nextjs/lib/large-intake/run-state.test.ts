@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { PROCESSING_CEILING } from "../../../shared/intakeCeiling";
 import { planLargeIntake, type PlanSource, type TrustedCount } from "./plan";
 import { LARGE_QUOTE_TTL_MS, quoteLargeIntake, verifyLargeApproval } from "./quote";
 import {
@@ -134,7 +135,7 @@ describe("advanceApproved: splitting is not implemented, and says so", () => {
   });
 
   it("finds a splitter-needing source only among the approved ones", () => {
-    const sources: PlanSource[] = [{ id: "big", name: "big", mime: PDF, bytes: 3 * MIB, claimedPages: null, probe: { status: "counted", pages: 200, basis: "page_tree_walked", scannedBytes: 1 } }];
+    const sources: PlanSource[] = [{ id: "big", name: "big", mime: PDF, bytes: 3 * MIB, claimedPages: null, probe: { status: "counted", pages: Math.round(PROCESSING_CEILING.maxSourcePages * 2.5), basis: "page_tree_walked", scannedBytes: 1 } }];
     const plan = planLargeIntake(sources, { splitterAvailable: true });
     const made = quoteLargeIntake({ plan, allowance: { creditsLeft: 100_000, envelopeCredits: null, billingHold: false, upgradeUrl: null }, pricingFingerprint: FP });
     if (!made.ok) throw new Error("setup");

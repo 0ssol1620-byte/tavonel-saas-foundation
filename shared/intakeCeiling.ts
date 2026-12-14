@@ -39,7 +39,8 @@ const CDR_MAX_PAGES = 80;
   D1 stage 1 (PROGRAM-2026-11-04 §4.D, "단계 1: 25 MiB / 200쪽"). The same three copies for a
   processor deployed with TAVONEL_INTAKE_CEILING_STAGE=1: worker `STAGE_1_MAX_SOURCE_BYTES`,
   rasterizer `STAGE_1_MAX_INPUT_BYTES` / `STAGE_1_MAX_PAGES`. §4.D calls the numbers measurements,
-  not targets: they stay here, unused by intake, until the stage-1 gates have been measured.
+  not targets. Intake has read these since WO-CEILING-3 (2026-12-14, `INTAKE_CEILING_STAGE` below),
+  and no stage-1 gate was measured at 81-200 pages first: the numbers are §4.D's, not a measurement.
 */
 const WORKER_STAGE_1_MAX_SOURCE_BYTES = 25 * 1024 * 1024;
 const CDR_STAGE_1_MAX_INPUT_BYTES = 25 * 1024 * 1024;
@@ -96,8 +97,16 @@ export type IntakeCeilingStage = keyof typeof INTAKE_CEILING_STAGES;
  * the corpus has not been supplied). The migration `20261206010000_intake_ceiling_stage_1b.sql` is applied
  * immediately before this constant moves, never earlier: between the two, the database admits 25 MiB while
  * the route still refuses above 5 MiB, so a service-role caller is no longer fenced at 5 MiB.
+ *
+ * WO-CEILING-3, 2026-12-14: stage `1` (25 MiB, 200 pages), an owner decision. The stage is raised for the
+ * Jev benchmark window, whose corpus holds sources of 81-200 pages. Per the release order the
+ * processors were moved ahead of this constant: the worker var, the CDR stage-1 revision and the
+ * RunPod reader's TAVONEL_OCR_MAX_PAGES. Behaviour for 81-200-page sources is UNMEASURED end to end:
+ * the 1b receipt above measured 80 pages only, and no receipt shows what intake, the CDR, the worker
+ * and the compile do with a 101-page source or a 200-page one. Nothing here is a measured claim at
+ * those page counts; the stage is a deployment-wide switch, not a per-workspace one.
  */
-export const INTAKE_CEILING_STAGE: IntakeCeilingStage = "1b";
+export const INTAKE_CEILING_STAGE: IntakeCeilingStage = 1;
 
 /** Everything a stage decides, under the names this module exports for the active stage. */
 export function intakeCeilingFor(stage: IntakeCeilingStage) {

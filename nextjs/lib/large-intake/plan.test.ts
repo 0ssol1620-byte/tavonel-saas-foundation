@@ -6,6 +6,7 @@ import { applyTrustedCounts, planLargeIntake, probeUpperBound, type PlanSource, 
 const PDF = "application/pdf";
 const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const MIB = 1024 * 1024;
+const OVER = Math.round(PROCESSING_CEILING.maxSourcePages * 2.5); // three part-sized chunks: over the page ceiling at any stage
 const counted = (pages: number): ProbeResult => ({ status: "counted", pages, basis: "page_tree_walked", scannedBytes: 1 });
 const unknown = (bytes: number, reason: "COUNT_MISMATCH" | "SCAN_BUDGET_EXHAUSTED" = "COUNT_MISMATCH"): ProbeResult =>
   ({ status: "unknown", reason, lowerBound: 3, upperBound: probeUpperBound(bytes), scannedBytes: 1 });
@@ -62,14 +63,14 @@ describe("planLargeIntake: pages and their basis", () => {
 
 describe("planLargeIntake: what is refused, and why", () => {
   it("refuses a counted source over the page ceiling with no splitter, naming the ceiling, and shows what a split would do", () => {
-    const planned = only([source("a", { bytes: 3 * MIB, probe: counted(200) })]);
-    expect(planned).toMatchObject({ disposition: "refused", refusal: { code: "SPLIT_NOT_AVAILABLE" }, split: { parts: 3, pagesPerPart: 80, available: false } });
+    const planned = only([source("a", { bytes: 3 * MIB, probe: counted(OVER) })]);
+    expect(planned).toMatchObject({ disposition: "refused", refusal: { code: "SPLIT_NOT_AVAILABLE" }, split: { parts: 3, pagesPerPart: PROCESSING_CEILING.maxSourcePages, available: false } });
     expect(planned.refusal?.message).toContain(`${PROCESSING_CEILING.maxSourcePages} pages`);
   });
 
   it("plans the same source as needs_splitter when a splitter can take it", () => {
-    expect(only([source("a", { bytes: 3 * MIB, probe: counted(200) })], true)).toMatchObject({
-      disposition: "needs_splitter", refusal: null, split: { parts: 3, pagesPerPart: 80, available: true },
+    expect(only([source("a", { bytes: 3 * MIB, probe: counted(OVER) })], true)).toMatchObject({
+      disposition: "needs_splitter", refusal: null, split: { parts: 3, pagesPerPart: PROCESSING_CEILING.maxSourcePages, available: true },
     });
   });
 
@@ -110,7 +111,7 @@ describe("planLargeIntake: what is refused, and why", () => {
 describe("planLargeIntake: totals and digest", () => {
   const mixed = () => plan([
     source("a", { probe: counted(10) }),
-    source("b", { bytes: 3 * MIB, probe: counted(200) }),
+    source("b", { bytes: 3 * MIB, probe: counted(OVER) }),
     source("c", { bytes: 2 * MIB, probe: unknown(2 * MIB) }),
     source("d", { probe: { status: "refused", code: "ENCRYPTED_SOURCE", scannedBytes: 1 } }),
   ]);

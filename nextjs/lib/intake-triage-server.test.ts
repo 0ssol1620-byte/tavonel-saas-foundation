@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { intakeManifestDigest, type IntakeManifestEntry } from "./intake-approval";
 import { readReadyUploadTriage } from "./intake-triage-server";
+import { PROCESSING_CEILING } from "../../shared/intakeCeiling";
 
 const digest = `sha256:${"a".repeat(64)}`;
 const receiptId = "11111111-1111-4111-8111-111111111111";
@@ -31,7 +32,8 @@ function receipt(overrides: Record<string, unknown> = {}) {
         revision: null, digestEvidence: "server_verified", contentSha256: digest, byteLength: 32, mimeType: "application/pdf" }],
     },
     estimate: {
-      currency: "USD", initial: { minimum: 3.2, maximum: 4.8 }, incremental: { minimum: 0, maximum: 0 },
+      // An uncounted PDF is quoted at the processing ceiling: 0.04 to 0.06 USD a page.
+      currency: "USD", initial: { minimum: Number((PROCESSING_CEILING.maxSourcePages * 0.04).toFixed(2)), maximum: Number((PROCESSING_CEILING.maxSourcePages * 0.06).toFixed(2)) }, incremental: { minimum: 0, maximum: 0 },
       customerChargeCoverage: { policy: "published_page_admission_once", scope: "entire_affected_source_version_set",
         pricingFingerprint: digest, sourceVersions: [{ fileKey, revision: null, contentSha256: digest, mode: "new_read" }] },
       operatorCost: { status: "not_priced", unavailableProviders: ["cdr_infrastructure"] },

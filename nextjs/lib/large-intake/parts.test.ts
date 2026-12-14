@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { INTAKE_CEILING_STAGES } from "../../../shared/intakeCeiling";
+import { INTAKE_CEILING_STAGE, INTAKE_CEILING_STAGES } from "../../../shared/intakeCeiling";
 import { planLargeDocumentAdmission } from "../operations-p0";
 import { bufferSource, probePdf, type PdfProbe } from "./pdf-probe";
 import { buildPdf } from "./pdf-fixtures";
@@ -80,7 +80,7 @@ describe("initialRanges", () => {
     expect(initialRanges(facts(10_000, 2048 * MIB, 1))).toHaveLength(82); // DESIGN F-1: "about 82 parts"
   });
   it("agrees with the existing admission planner on the part count where both have an answer", () => {
-    // The server planner carries the active stage's part caps (25 MiB / 80 pages), so the client is
+    // The server planner carries the active stage's part caps (25 MiB / 200 pages at stage 1), so the client is
     // asked for the same stage: stage 0's 5 MiB parts would answer a different question.
     for (const [pages, mib] of [[3000, 300], [1000, 500], [10_000, 100]] as const) {
       const plan = planLargeDocumentAdmission({
@@ -88,7 +88,7 @@ describe("initialRanges", () => {
         byteSize: mib * MIB, pageCount: pages, sourceSha256: `sha256:${SOURCE_SHA}`,
       });
       if (!plan.ok) throw new Error(plan.code);
-      expect(initialRanges(facts(pages, mib * MIB, "1b"))).toHaveLength(plan.parts.length);
+      expect(initialRanges(facts(pages, mib * MIB, INTAKE_CEILING_STAGE))).toHaveLength(plan.parts.length);
     }
   });
 });

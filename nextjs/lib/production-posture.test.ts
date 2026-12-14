@@ -3,6 +3,7 @@ import { join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { CAPABILITY_MANIFEST } from "../../shared/capabilityManifest";
+import { PROCESSING_CEILING } from "../../shared/intakeCeiling";
 import { activationPolicy } from "./activation-policy";
 import { BILLING_OFFERS, deliveredForSale, planAvailability, readConfiguredBillingOffers, type BillingOfferCode } from "./billing-catalog";
 import { qualifiedBenchmarkRecords } from "./benchmark-registry";
@@ -89,7 +90,7 @@ describe("production posture @ 4c80bb30", () => {
       "no_table_or_formula_extraction",
       "no_visual_native_reconciliation",
       "at_most_25_mib_per_source",
-      "at_most_80_pages_per_source",
+      `at_most_${PROCESSING_CEILING.maxSourcePages}_pages_per_source`,
     ];
     const converted = { status: "BEST_EFFORT", knownLimitations: ["converted_to_pdf_before_reading", ...live] };
     const spreadsheet = {

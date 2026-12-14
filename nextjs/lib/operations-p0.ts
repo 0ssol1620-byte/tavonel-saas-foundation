@@ -25,11 +25,11 @@ const REASON_CODE = /^[A-Z0-9_]{3,80}$/;
 export const LARGE_DOCUMENT_POLICY = {
   schemaVersion: "tavonel.large_document_policy.v1",
   directUploadMaxBytes: 25 * 1024 * 1024,
-  directUploadMaxPages: 80,
+  directUploadMaxPages: 200,
   splitSourceMaxBytes: 2 * 1024 * 1024 * 1024,
   splitSourceMaxPages: 10_000,
   splitPartMaxBytes: 25 * 1024 * 1024,
-  splitPartMaxPages: 80,
+  splitPartMaxPages: 200,
   splitPartLimit: 256,
   acceptedMimeTypes: [
     "application/pdf",

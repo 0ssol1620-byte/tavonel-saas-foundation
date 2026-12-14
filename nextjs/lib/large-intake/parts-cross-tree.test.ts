@@ -106,8 +106,8 @@ describe("phase B cannot consume the splitter without reconciling its page count
 });
 
 describe("phase A wired nothing and raised nothing", () => {
-  it("the intake ceiling stage in force is 1b, and stage 0 keeps its numbers", () => {
-    expect(INTAKE_CEILING_STAGE).toBe("1b");
+  it("the intake ceiling stage in force is 1, and stage 0 and 1b keep their numbers", () => {
+    expect(INTAKE_CEILING_STAGE).toBe(1);
     expect(INTAKE_CEILING_STAGES["1b"]).toEqual({ maxSourceBytes: INTAKE_CEILING_STAGES[1].maxSourceBytes, maxSourcePages: 80 });
     expect(INTAKE_CEILING_STAGES[0]).toEqual({ maxSourceBytes: 5 * 1024 * 1024, maxSourcePages: 80 });
   });
