@@ -674,11 +674,22 @@ async function callJevGate(
       body: bodyText,
       signal: AbortSignal.timeout(JEV_GATE_TIMEOUT_MS),
     });
-    if (!response.ok) return null;
+    const action = typeof body.action === "string" ? body.action : "unknown";
+    if (!response.ok) {
+      ocrLog({ log: "jev_gate_call", action, status: response.status, ok: false });
+      return null;
+    }
     const payload: unknown = await response.json();
-    return payload && typeof payload === "object" && !Array.isArray(payload)
+    const answer = payload && typeof payload === "object" && !Array.isArray(payload)
       ? payload as Record<string, unknown>
       : null;
+    // Diagnostics only (2026-12-14, zero-receipts leg): the HTTP status and the counts/codes the control plane answered, never a body.
+    const field = (key: string) => {
+      const value = answer?.[key];
+      return typeof value === "number" || typeof value === "boolean" || (typeof value === "string" && value.length <= 48) ? value : undefined;
+    };
+    ocrLog({ log: "jev_gate_call", action, status: response.status, ok: true, code: field("code"), receiptsRecorded: field("receiptsRecorded"), receiptsRefused: field("receiptsRefused") });
+    return answer;
   } catch {
     return null;
   }
@@ -1118,6 +1129,15 @@ export async function dispatchJevShadowLeg(
         ? await readOcrStream(response.body, () => undefined, maxBytes)
         : await readBoundedOcrJson(response, maxBytes);
       const answer = payload as Record<string, unknown> | null;
+      // Diagnostics only: what the reader's last line looked like (booleans, counts, key names), never a value.
+      const asObject = answer && typeof answer === "object" && !Array.isArray(answer);
+      ocrLog({
+        log: "jev_shadow_answer", streamed, isObject: Boolean(asObject),
+        shaMatch: Boolean(asObject && answer.inputSha256 === inputSha256),
+        hasGateReceipts: Boolean(asObject && Object.hasOwn(answer, "gateReceipts")),
+        receiptCount: asObject && Array.isArray(answer.gateReceipts) ? answer.gateReceipts.length : null,
+        keys: asObject ? Object.keys(answer).slice(0, 24) : null,
+      });
       // The OCR answer is not kept; receipts count only from an answer about this exact document.
       if (answer && typeof answer === "object" && !Array.isArray(answer)
           && answer.inputSha256 === inputSha256 && Object.hasOwn(answer, "gateReceipts")) {
