@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { compileCollectionCandidate, type CollectionOcrInput, type CollectionOcrRegion } from "./collection-compiler";
-import { compileRetrievalUnits } from "./retrieval-units";
+import { compileCollectionCandidate, type CollectionCandidateArtifact, type CollectionOcrInput, type CollectionOcrRegion } from "./collection-compiler";
+import type { GroundedChunk } from "./grounded-ask";
+import { compileRetrievalUnits, compileSectionViewUnits } from "./retrieval-units";
 
 function baseInput(documentId: string, versionKey: string, text: string): CollectionOcrInput {
   const sanitizedKey = `immutable/pilot-proof/pilot-proof/${documentId}/${versionKey}/sanitized.pdf`;
@@ -117,5 +118,67 @@ describe("compileRetrievalUnits", () => {
 
     const entities = compileRetrievalUnits(candidate, ["entity"]);
     expect(entities.units).toEqual([]);
+  });
+});
+
+describe("oversize unit text (10-K storage ceiling)", () => {
+  const candidate = {
+    collectionId: "collection-10k",
+    manifestDigest: `sha256:${"a".repeat(64)}`,
+  } as unknown as CollectionCandidateArtifact;
+
+  function chunk(text: string): GroundedChunk {
+    return {
+      chunkId: "chunk-10k",
+      logicalId: "chunk-10k",
+      text,
+      sourceId: "doc-10k",
+      sourceVersionId: "b".repeat(64),
+      evidenceId: "evidence-10k",
+      pageNumber1: 7,
+      bbox1000: [10, 20, 990, 980],
+      authority: "official",
+      authorityTier: "official",
+      authorityScore: 1,
+      claimIds: [],
+      entityIds: [],
+      entityNames: [],
+      languages: ["en"],
+      temporalRefs: [],
+      retrievalTerms: [],
+    };
+  }
+
+  it("keeps a text at exactly the 20,000-character ceiling as one unit", () => {
+    const text = "word ".repeat(4_000).trimEnd();
+    expect(text.length).toBeLessThanOrEqual(20_000);
+    const units = compileSectionViewUnits(candidate, [chunk("x".repeat(20_000))]);
+    expect(units).toHaveLength(1);
+    expect(units[0].text).toHaveLength(20_000);
+  });
+
+  it("splits a text one character past the ceiling instead of failing the write", () => {
+    const units = compileSectionViewUnits(candidate, [chunk("x".repeat(20_001))]);
+    expect(units).toHaveLength(2);
+    expect(units.every((unit) => unit.text.length >= 1 && unit.text.length <= 20_000)).toBe(true);
+    expect(new Set(units.map((unit) => unit.unitId)).size).toBe(2);
+  });
+
+  it("splits a 45,000-character 10-K region with provenance and content preserved", () => {
+    const sentence = "Revenue increased across every reported segment during the fiscal year. ";
+    const text = sentence.repeat(650).trimEnd();
+    expect(text.length).toBeGreaterThan(45_000);
+    const units = compileSectionViewUnits(candidate, [chunk(text)]);
+    expect(units.length).toBeGreaterThanOrEqual(3);
+    expect(units.every((unit) => unit.text.length >= 1 && unit.text.length <= 20_000)).toBe(true);
+    expect(units.every((unit) =>
+      unit.documentId === "doc-10k" && unit.pageNumber1 === 7 &&
+      unit.evidenceIds.length === 1 && unit.evidenceIds[0] === "evidence-10k")).toBe(true);
+    expect(units.map((unit) => unit.text).join(" ").split("Revenue").length - 1).toBe(650);
+    expect(new Set(units.map((unit) => unit.unitId)).size).toBe(units.length);
+  });
+
+  it("emits no unit for whitespace-only text the storage check would refuse", () => {
+    expect(compileSectionViewUnits(candidate, [chunk("   \n  ")])).toEqual([]);
   });
 });

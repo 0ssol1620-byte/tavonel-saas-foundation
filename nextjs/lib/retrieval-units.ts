@@ -56,6 +56,59 @@ function buildUnit(
   };
 }
 
+
+/*
+  Storage refuses a unit whose text is outside 1..20,000 characters
+  (foundation_retrieval_units, migration 0020). A 10-K region chunk can carry
+  far more than that -- parseChunks admits 200,000 -- so copying chunk text
+  into a section unit made the whole index write fail with
+  RETRIEVAL_COMPILE_UNIT_WRITE_FAILED (FinanceBench, 2026-12-13). Oversize
+  text is split into consecutive units at paragraph, sentence, then word
+  boundaries, never clipped: every character stays retrievable, and each part
+  keeps the same document/page/bbox/evidence provenance. A text that fits
+  keeps its original discriminator, so unit ids of existing Worlds do not
+  move; split parts are discriminated `#part-N` in order.
+*/
+const MAX_UNIT_TEXT_LENGTH = 20_000;
+
+function splitUnitText(text: string): string[] {
+  if (text.trim().length === 0) return [];
+  if (text.length <= MAX_UNIT_TEXT_LENGTH) return [text];
+  const parts: string[] = [];
+  let rest = text;
+  while (rest.length > MAX_UNIT_TEXT_LENGTH) {
+    const window = rest.slice(0, MAX_UNIT_TEXT_LENGTH);
+    const boundary = Math.max(
+      window.lastIndexOf("\n\n"),
+      window.lastIndexOf("\n"),
+      window.lastIndexOf(". "),
+      window.lastIndexOf(" "),
+    );
+    const cut = boundary > MAX_UNIT_TEXT_LENGTH / 2 ? boundary + 1 : MAX_UNIT_TEXT_LENGTH;
+    const part = rest.slice(0, cut).trimEnd();
+    if (part.length > 0) parts.push(part);
+    rest = rest.slice(cut).trimStart();
+  }
+  if (rest.trim().length > 0) parts.push(rest);
+  return parts;
+}
+
+function buildUnits(
+  candidate: CollectionCandidateArtifact,
+  unitType: RetrievalViewKind,
+  discriminator: string,
+  fields: Parameters<typeof buildUnit>[3],
+): RetrievalUnit[] {
+  const parts = splitUnitText(fields.text);
+  return parts.map((text, index) =>
+    buildUnit(
+      candidate,
+      unitType,
+      parts.length === 1 ? discriminator : `${discriminator}#part-${index + 1}`,
+      { ...fields, text },
+    ));
+}
+
 function nodeLabel(candidate: CollectionCandidateArtifact, nodeId: string): string | null {
   return candidate.ontology.nodes.find((node) => node.id === nodeId)?.label ?? null;
 }
@@ -66,8 +119,8 @@ function nodeLabel(candidate: CollectionCandidateArtifact, nodeId: string): stri
 // require Reader-layer structure detection that does not exist yet; this is the honest v1
 // approximation, not the final shape.
 export function compileSectionViewUnits(candidate: CollectionCandidateArtifact, chunks: GroundedChunk[]): RetrievalUnit[] {
-  return chunks.map((chunk) =>
-    buildUnit(candidate, "section", chunk.chunkId, {
+  return chunks.flatMap((chunk) =>
+    buildUnits(candidate, "section", chunk.chunkId, {
       documentId: chunk.sourceId,
       documentVersionKey: chunk.sourceVersionId,
       text: chunk.text,
@@ -96,7 +149,7 @@ export function compileClaimViewUnits(candidate: CollectionCandidateArtifact, ch
         const entityLabel = nodeLabel(candidate, entityId);
         return entityLabel !== null && label.includes(entityLabel);
       });
-      units.push(buildUnit(candidate, "claim", `${chunk.chunkId}:${claimId}`, {
+      units.push(...buildUnits(candidate, "claim", `${chunk.chunkId}:${claimId}`, {
         documentId: chunk.sourceId,
         documentVersionKey: chunk.sourceVersionId,
         text: label,
@@ -128,7 +181,7 @@ export function compileEntityViewUnits(candidate: CollectionCandidateArtifact, c
         const claimLabel = nodeLabel(candidate, claimId);
         return claimLabel !== null && claimLabel.includes(label);
       });
-      units.push(buildUnit(candidate, "entity", `${chunk.chunkId}:${entityId}`, {
+      units.push(...buildUnits(candidate, "entity", `${chunk.chunkId}:${entityId}`, {
         documentId: chunk.sourceId,
         documentVersionKey: chunk.sourceVersionId,
         text: label,

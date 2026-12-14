@@ -438,12 +438,30 @@ const CORE_RELATION_PREDICATES = new Set(["mentions", "supplies", "purchases_fro
   entity has `canonicalName`. A blank string is not a label: it is skipped, so the id is only
   the last resort and never a silently empty node (world-read-model refuses an empty label).
 */
+/*
+  The read model clips labels at 2,000 characters (world-read-model.ts); a claim
+  whose text is a whole 10-K paragraph arrives longer than that. Clip here, at
+  the source, so the artifact itself is inside the ceiling and the read-model
+  clip stays a defense for artifacts compiled before this change.
+*/
+const MAX_PROJECTED_LABEL_LENGTH = 2_000;
+
+function clipProjectedLabel(label: string): string {
+  if (label.length <= MAX_PROJECTED_LABEL_LENGTH) return label;
+  const cut = label.slice(0, MAX_PROJECTED_LABEL_LENGTH - 3);
+  const boundary = Math.max(cut.lastIndexOf(" "), cut.lastIndexOf("\n"));
+  const head = boundary > MAX_PROJECTED_LABEL_LENGTH / 2 ? cut.slice(0, boundary) : cut;
+  return `${head.trimEnd()}...`;
+}
+
 function projectedLabel(payload: Record<string, unknown>, stableId: unknown): string {
   for (const key of ["title", "canonicalName", "text", "evidenceId"] as const) {
     const value = payload[key];
-    if (value !== undefined && value !== null && String(value).trim().length > 0) return String(value);
+    if (value !== undefined && value !== null && String(value).trim().length > 0) {
+      return clipProjectedLabel(String(value));
+    }
   }
-  return String(stableId);
+  return clipProjectedLabel(String(stableId));
 }
 const CONTRADICTION_REASONS = new Set(["numeric_disagreement", "polarity_disagreement"]);
 

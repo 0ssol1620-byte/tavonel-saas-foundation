@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { compileCollectionCandidate, type CollectionOcrInput } from "./collection-compiler";
 import { buildWorldReadModel, selectWorldEvidence } from "./world-read-model";
@@ -121,5 +122,36 @@ describe("WorldReadModel", () => {
     expect(model.evidence[0].blockId).toMatch(/^chunk-[a-f0-9]{32}$/);
     expect(selectWorldEvidence(model, "fabricated-evidence")).toBeNull();
     expect(selectWorldEvidence(null, model.evidence[0].id)).toBeNull();
+  });
+
+  it("clips an oversize node label instead of refusing the whole model (10-K claim label)", () => {
+    const source = artifact();
+    const canonical = source.package.files.find((file) => file.path === "canonical/model.json");
+    if (!canonical) throw new Error("canonical fixture missing");
+    const parsed = JSON.parse(canonical.content);
+    parsed.nodes[0].label = "filing paragraph ".repeat(200).trimEnd();
+    expect(parsed.nodes[0].label.length).toBeGreaterThan(3_000);
+    canonical.content = `${JSON.stringify(parsed, null, 2)}\n`;
+    canonical.sizeBytes = Buffer.byteLength(canonical.content, "utf8");
+    canonical.sha256 = `sha256:${createHash("sha256").update(canonical.content).digest("hex")}`;
+    const model = buildWorldReadModel(source, source.collectionId);
+    expect(model).not.toBeNull();
+    const clipped = model?.objects.find((object) => object.id === parsed.nodes[0].id);
+    expect(clipped?.label.length).toBeLessThanOrEqual(2_000);
+    expect(clipped?.label.endsWith("...")).toBe(true);
+  });
+
+  it("keeps a label at exactly 2,000 characters unchanged", () => {
+    const source = artifact();
+    const canonical = source.package.files.find((file) => file.path === "canonical/model.json");
+    if (!canonical) throw new Error("canonical fixture missing");
+    const parsed = JSON.parse(canonical.content);
+    parsed.nodes[0].label = "x".repeat(2_000);
+    canonical.content = `${JSON.stringify(parsed, null, 2)}\n`;
+    canonical.sizeBytes = Buffer.byteLength(canonical.content, "utf8");
+    canonical.sha256 = `sha256:${createHash("sha256").update(canonical.content).digest("hex")}`;
+    const model = buildWorldReadModel(source, source.collectionId);
+    const object = model?.objects.find((entry) => entry.id === parsed.nodes[0].id);
+    expect(object?.label).toBe("x".repeat(2_000));
   });
 });

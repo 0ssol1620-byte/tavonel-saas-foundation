@@ -1383,7 +1383,7 @@ assert(collectorVerifier.includes("Symbol('native race final-gate generated plan
     // WO-C-T2, WO-AN-9, the compile stage line); WO-WS-1's spec is a Product QA claim at 1440, the U37 DB-clock suite a registered Node suite.
     // WO-PROJ-K2: member-source-scope 18 -> 24 paths, 11 -> 16 suites; ask-verbatim-windows 6 -> 8 paths, 11 -> 13 suites.
     // BACKLOG #23 option B: unit-quarantine route + suite join (8 -> 10, 13 -> 15).
-    ['ask-verbatim-windows', 10, 15, 0, 0],
+    ['ask-verbatim-windows', 11, 16, 0, 0],
     ['workspace-active-world', 3, 2, 0, 1],
     ['workspace-product-frame', 5, 2, 2, 0],
     ['compile-source-stages', 3, 1, 0, 0],
