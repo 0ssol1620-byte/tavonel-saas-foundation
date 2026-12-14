@@ -171,7 +171,7 @@ test.describe("at 1440", () => {
     expect(filled, `filled controls in the bar: ${JSON.stringify(filled)}`).toEqual([START.label.slice(0, 24)]);
     const linkWeight = await page.locator(`${BAR} a[href="${CUSTOMER_NAV[0].href}"]`).evaluate((element) => getComputedStyle(element).fontWeight);
     await expect(action).toHaveCSS("font-weight", linkWeight);
-    await expect(page.locator(`${HEADER} > div > :not(dialog) a[data-analytics="header-start"]`)).toHaveAttribute("href", START.href);
+    await expect(page.locator(`${HEADER} > div > :not(dialog) a[data-analytics^="header-start"]`)).toHaveAttribute("href", START.href);
 
     const signIn = page.locator(`${HEADER} > div > :not(dialog)`).getByRole("link", { name: "Sign in", exact: true });
     await expect(signIn).toHaveAttribute("href", "/login");
@@ -277,7 +277,7 @@ test.describe("at 390", () => {
     await page.goto("/product");
     // Brief 2026-10-15 move 6: the phone row is the wordmark and the menu; Sign in and the start leave it.
     await expect(page.locator(`${HEADER} > div > :not(dialog)`).getByRole("link", { name: "Sign in", exact: true })).toBeHidden();
-    await expect(page.locator(`${HEADER} > div > :not(dialog) a[data-analytics="header-start"]`)).toBeHidden();
+    await expect(page.locator(`${HEADER} > div > :not(dialog) a[data-analytics^="header-start"]`)).toBeHidden();
 
     const panel = await openDrawer(page);
     const rows = panel.locator('nav[aria-label="Site"] > ul > li > a');
@@ -285,7 +285,7 @@ test.describe("at 390", () => {
     expect(await hrefsOf(rows)).toEqual(CUSTOMER_NAV.map((item) => item.href));
     await expect(panel.getByRole("link", { name: "Sign in", exact: true })).toHaveAttribute("href", "/login");
     // Founder 2026-11-10: the drawer's foot is the same start the desktop header offers, never the public sample.
-    const start = panel.locator('a[data-analytics="header-start"]');
+    const start = panel.locator('a[data-analytics^="header-start"]');
     await expect(start).toHaveCount(1);
     await expect(start).toHaveText(START.label);
     await expect(start).toHaveAttribute("href", START.href);
@@ -388,7 +388,7 @@ test.describe("Home keeps main's header and footer colours", () => {
     await expect(header).toHaveCSS("background-color", deep ? DEEP.ground : PAPER);
     await expect(header).toHaveCSS("color", ink);
     if (testInfo.project.name === "1440") {
-      await expect(header.locator(':scope > div > :not(dialog) a[data-analytics="header-start"]')).toHaveCSS("background-color", deep ? DEEP.action : ACTION);
+      await expect(header.locator(':scope > div > :not(dialog) a[data-analytics^="header-start"]')).toHaveCSS("background-color", deep ? DEEP.action : ACTION);
       await expect(header.locator(`nav[aria-label="Primary"] a`).first()).toHaveCSS("color", ink);
     } else {
       await expect(header.getByRole("button", { name: "Open navigation" })).toBeVisible();

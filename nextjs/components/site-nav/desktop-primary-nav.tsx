@@ -59,7 +59,7 @@ export function HeaderAccountActions({ signedIn, start, labels, className, signI
   return (
     <>
       <Link className={signInClassName} href="/login">{labels.signIn}</Link>
-      {pathname === start.href ? null : <Link className={className} href={start.href as Route} prefetch={false} data-analytics="header-start">{start.label}</Link>}
+      {pathname === start.href ? null : <Link className={className} href={start.href as Route} prefetch={false} data-analytics={start.href === "/contact" ? "header-start-contact" : "header-start"}>{start.label}</Link>}
     </>
   );
 }

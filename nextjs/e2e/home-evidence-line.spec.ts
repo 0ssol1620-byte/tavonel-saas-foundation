@@ -16,7 +16,7 @@ const HEADER_START = createWorldAction();
 test("the header CTA is the start action, not the public sample", async ({ page }, testInfo) => {
   test.skip(!["1440", "1920"].includes(testInfo.project.name), "the header actions show from 1001px");
   await page.goto("/pricing");
-  const cta = page.locator('[data-v34-header] a[data-analytics="header-start"]:visible');
+  const cta = page.locator('[data-v34-header] a[data-analytics^="header-start"]:visible');
   await expect(cta).toHaveCount(1);
   await expect(cta).toBeVisible();
   await expect(cta).toHaveAttribute("href", HEADER_START.href);

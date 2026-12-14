@@ -103,7 +103,7 @@ test("the narrow header keeps brand, menu and commercial action inside one row",
   expect(boxes.menu).not.toBeNull();
   // Brief 2026-10-15 move 6: the narrow row is the wordmark and the menu; the actions are in the drawer.
   await expect(page.locator(`${HEADER} > div > :not(dialog)`).getByRole("link", { name: "Sign in", exact: true })).toBeHidden();
-  await expect(page.locator(`${HEADER} > div > :not(dialog) a[data-analytics="header-start"]`)).toBeHidden();
+  await expect(page.locator(`${HEADER} > div > :not(dialog) a[data-analytics^="header-start"]`)).toBeHidden();
   expect(boxes.wordmark!.right).toBeLessThanOrEqual(boxes.menu!.left + 1);
   expect(boxes.menu!.right).toBeLessThanOrEqual(boxes.viewport + 1);
 });
@@ -117,8 +117,8 @@ test("the mobile menu exposes four section choices, Pricing and Sign in, and the
   await expect(direct).toHaveText(PRIMARY.map(([label]) => label));
   expect(await direct.evaluateAll((links) => links.map((link) => link.getAttribute("href")))).toEqual(PRIMARY.map(([, href]) => href));
   // The drawer's one start is its own foot, not a repeat of a header action still in the row.
-  await expect(panel.locator('a[data-analytics="header-start"]')).toHaveCount(1);
-  await expect(page.locator(`${HEADER} > div > :not(dialog) a[data-analytics="header-start"]`)).toBeHidden();
+  await expect(panel.locator('a[data-analytics^="header-start"]')).toHaveCount(1);
+  await expect(page.locator(`${HEADER} > div > :not(dialog) a[data-analytics^="header-start"]`)).toBeHidden();
   /*
     Landing V2: Sign in moved the other way, and the two halves of that are one assertion each.
 

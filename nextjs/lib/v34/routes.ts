@@ -45,7 +45,12 @@ export interface V34RouteRecord {
   readonly nav: { readonly group: V34NavGroup; readonly label: string } | null;
   readonly primaryNav?: true;
   readonly schema: V34SchemaKind;
-  /** Journal articles only. Filled from the first and last commit dates of the article source. */
+  /**
+   * Journal articles only. `published` is the first commit date of the article source;
+   * `modified` moves only on an editorial/content change to that source (copy, headings,
+   * counts), never on a surface-only flip such as the dark theme. One registry record feeds
+   * the byline, Article JSON-LD and og article times, so they cannot drift apart.
+   */
   readonly article?: { readonly published: string; readonly modified: string };
   readonly ogLabel: string;
   /** In the sitemap, llms.txt and the More panel: live routes only. */
@@ -192,17 +197,17 @@ const ROWS: readonly Row[] = [
     release: "live", nav: { group: "company", label: "Journal" }, primaryNav: true, schema: "CollectionPage", ogLabel: "Journal" },
   { key: "journal-compiler", path: "/journal/compiler", title: "What a knowledge compiler is and why it matters",
     description: "A plain explanation of what a knowledge compiler does differently from search and chat over files, with the sources behind it.",
-    release: "live", nav: null, schema: "Article", article: { published: "2026-11-16", modified: "2026-11-16" }, ogLabel: "Journal" },
+    release: "live", nav: null, schema: "Article", article: { published: "2026-11-16", modified: "2026-11-17" }, ogLabel: "Journal" },
   { key: "journal-mcp", path: "/journal/mcp", title: "How an AI client reads a World through MCP",
     description: "What the Model Context Protocol is, why read-only tools suit compiled knowledge and how an MCP client connects to TAVONEL.",
-    release: "live", nav: null, schema: "Article", article: { published: "2026-11-16", modified: "2026-11-16" }, ogLabel: "Journal" },
+    release: "live", nav: null, schema: "Article", article: { published: "2026-11-16", modified: "2026-11-17" }, ogLabel: "Journal" },
   { key: "journal-revision", path: "/journal/revision", title: "What changed in a NIST control catalog revision",
     description: "A worked example of a standards revision: NIST SP 800-53 release 5.2.0, how to read what changed and how each change is traced.",
-    release: "live", nav: null, schema: "Article", article: { published: "2026-11-17", modified: "2026-11-17" }, ogLabel: "Journal" },
+    release: "live", nav: null, schema: "Article", article: { published: "2026-11-17", modified: "2026-11-18" }, ogLabel: "Journal" },
   // held: its subject, as-of queries, is not shipped. Live with the trading route and the editorial receipt.
   { key: "journal-markets", path: "/journal/markets", title: "Reading market filings as of a given date",
     description: "A preview article on asking what a filing said at a chosen date and why a point-in-time answer needs the evidence that existed then.",
-    release: "held", nav: null, schema: "Article", article: { published: "2026-11-17", modified: "2026-11-17" }, ogLabel: "Journal" },
+    release: "held", nav: null, schema: "Article", article: { published: "2026-11-17", modified: "2026-11-18" }, ogLabel: "Journal" },
   // held: same as the real estate route. Live with it and the editorial receipt.
   { key: "journal-property", path: "/journal/property", title: "How property documents become a cited record",
     description: "A preview article on compiling deeds, surveys and inspection reports into records, and why each property fact should link back to its page.",

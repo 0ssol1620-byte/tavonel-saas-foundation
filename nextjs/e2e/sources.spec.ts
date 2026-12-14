@@ -216,7 +216,7 @@ test("keeps the header's primary action reachable at the width the section row a
   // holds all of them. At the first width that shows the row the whole group must fit.
   await page.setViewportSize({ width: DRAWER_MAX, height: 900 });
   await page.goto("/sources");
-  const action = page.locator(`${HEADER} > div > :not(dialog) a[data-analytics="header-start"]`);
+  const action = page.locator(`${HEADER} > div > :not(dialog) a[data-analytics^="header-start"]`);
   await expect(action).toBeHidden();
   await expect(page.locator(HEADER).getByRole("button", { name: "Open navigation" })).toBeVisible();
   await page.setViewportSize({ width: DRAWER_MAX + 1, height: 900 });

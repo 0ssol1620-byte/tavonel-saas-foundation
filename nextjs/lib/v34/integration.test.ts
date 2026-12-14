@@ -163,7 +163,7 @@ describe("redirects", () => {
       const index = all.findIndex((r) => r.source === `/ko${source}`);
       expect(index, `/ko${source}`).toBeGreaterThanOrEqual(0);
       expect(index, `/ko${source} must precede /ko/:path*`).toBeLessThan(generic);
-      expect(all[index]).toMatchObject({ destination, permanent: true });
+      expect(all[index]).toMatchObject({ destination, permanent: false });
     }
   });
 
@@ -202,8 +202,8 @@ describe("redirects", () => {
 
   it("keeps the three older redirects", async () => {
     const all = await redirects();
-    expect(all).toContainEqual({ source: "/ko", destination: "/", permanent: true });
-    expect(all).toContainEqual({ source: "/ko/:path*", destination: "/:path*", permanent: true });
+    expect(all).toContainEqual({ source: "/ko", destination: "/", permanent: false });
+    expect(all).toContainEqual({ source: "/ko/:path*", destination: "/:path*", permanent: false });
     expect(all).toContainEqual({ source: "/arena", destination: "/benchmarks", permanent: true });
   });
 });

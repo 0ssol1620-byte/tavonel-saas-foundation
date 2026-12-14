@@ -14,6 +14,7 @@ import PricingPageClient, {
   type PurchaseGate,
 } from "@/components/pricing-page-client";
 import type { Metadata } from "next";
+import { routeViewport } from "@/lib/v34/route-metadata";
 import { activationPolicy } from "@/lib/activation-policy";
 import { BILLING_OFFERS, planAvailability, readConfiguredBillingOffers, type BillingOfferCode } from "@/lib/billing-catalog";
 import { billingProductDecision, type ProductAccessLevel, type ProductAccessRole } from "@/lib/billing-product-access";
@@ -27,6 +28,8 @@ import { v34Route } from "@/lib/v34/routes";
 import { CAPABILITY_MANIFEST, deriveUploadAccept } from "../../../shared/capabilityManifest";
 
 export const dynamic = "force-dynamic";
+
+export const viewport = routeViewport("/pricing");
 
 export const metadata: Metadata = {
   title: "Pricing: plans, pages and hard spend limits — TAVONEL",

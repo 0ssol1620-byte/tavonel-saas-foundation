@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { pageMetadata } from "@/lib/page-seo";
 import { breadcrumbList } from "@/lib/structured-data";
+import { routeDesign } from "./route-design";
 import { V34_LIVE_ROUTES, V34_ORIGIN, v34Route, v34RouteByPath, type V34RouteKey } from "./routes";
 
 /** Held routes are noindex; pageMetadata also writes the canonical and og:url from the path. */
@@ -19,8 +20,16 @@ export function routeMetadata(key: V34RouteKey): Metadata {
   });
 }
 
-/** V34 palette is fixed light regardless of OS appearance. */
-export function routeViewport(): Viewport {
+/** The deep ground (--v34-d-ground in components/v34/tokens.module.css; lib/v34/route-metadata.test.ts pins the two together). */
+export const DEEP_THEME_COLOR = "#08090a";
+
+/**
+ * V34 palette is fixed regardless of OS appearance: Paper for a paper route, the deep ground for a route whose RouteDesign row
+ * says `ground: "deep"`. The browser chrome (Android address bar, installed-app frame) reads `theme-color` and `color-scheme`, not
+ * the page CSS, so a deep route that kept the light pair sat a near-black page inside a pale bar.
+ */
+export function routeViewport(path?: string): Viewport {
+  if (path && routeDesign(path)?.ground === "deep") return { colorScheme: "dark", themeColor: DEEP_THEME_COLOR };
   return { colorScheme: "light", themeColor: "#f7f8f4" };
 }
 

@@ -104,6 +104,14 @@ export default function ContactForm({ locale = "en" }: { locale?: ContactLocale 
   return (
     <form
       className="contact-form"
+      /*
+        Before hydration (or if the script never loads) the browser would submit this form natively, and a form with no
+        method is a GET: the visitor's name, work email and message would travel in the URL query -- into history, the
+        address bar and every access log. `post` keeps them out of the URL; the page route answers a native POST with a
+        405, so nothing is stored and nothing is leaked. The scripted path below is unchanged: it calls `preventDefault`
+        and sends JSON to /api/contact.
+      */
+      method="post"
       onSubmit={(event) => void submit(event)}
       /*
         D7 `request_access_start`: the reader began filling the form, which is the step between

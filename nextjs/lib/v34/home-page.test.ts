@@ -256,7 +256,7 @@ describe("app/page.tsx", () => {
   it("is the thin V34 page: registry metadata, gate, dynamic CTA, no Landing V2 import", () => {
     expect(page).toContain('routeMetadata("home")');
     expect(page).toContain('releaseGate("home")');
-    expect(page).toContain("routeViewport()");
+    expect(page).toContain('routeViewport("/")');
     expect(page).toMatch(/export const dynamic = "force-dynamic"/);
     expect(page).not.toMatch(/landing-v2|landing-experiments|compile-stages/);
   });

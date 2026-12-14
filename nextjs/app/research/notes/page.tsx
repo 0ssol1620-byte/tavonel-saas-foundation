@@ -12,7 +12,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { Route } from "next";
 import { PublicSitePage } from "@/components/public-site-chrome";
-import { EVIDENCE, EVIDENCE_STATE } from "@/lib/evidence-record";
+import { EVIDENCE, EVIDENCE_STATE, receiptDownloadLabel } from "@/lib/evidence-record";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/research/notes" },
@@ -117,7 +117,7 @@ export default function ResearchNotesPage() {
                       <p className="fine">
                         <b>Receipt {entry.receipt.id}</b> · {entry.receipt.of} ·{" "}
                         {entry.receipt.date} ·{" "}
-                        <a href={entry.receipt.url} download>Download the receipt</a>
+                        <a href={entry.receipt.url} download>{receiptDownloadLabel(entry.receipt)}</a>
                         <br />
                         sha256 <code>{entry.receipt.digest}</code>
                       </p>

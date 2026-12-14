@@ -1,5 +1,8 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { routeJsonLd, routeMetadata, routeViewport } from "./route-metadata";
+import { ROUTE_DESIGN, routeDesign } from "./route-design";
+import { DEEP_THEME_COLOR, routeJsonLd, routeMetadata, routeViewport } from "./route-metadata";
 import { V34_ROUTES } from "./routes";
 
 const canonicalOf = (key: Parameters<typeof routeMetadata>[0]) => {
@@ -41,6 +44,20 @@ describe("routeMetadata", () => {
 describe("routeViewport", () => {
   it("is light with the paper theme colour", () => {
     expect(routeViewport()).toEqual({ colorScheme: "light", themeColor: "#f7f8f4" });
+
+    // Per route: dark with the deep ground wherever the row says ground deep, light for the rest.
+    const deep = ROUTE_DESIGN.filter((row) => row.ground === "deep").map((row) => row.path);
+    expect(deep.length).toBeGreaterThan(0);
+    for (const path of deep) {
+      expect(routeDesign(path)?.ground, path).toBe("deep");
+      expect(routeViewport(path), path).toEqual({ colorScheme: "dark", themeColor: DEEP_THEME_COLOR });
+    }
+    expect(routeViewport("/platform")).toEqual({ colorScheme: "light", themeColor: "#f7f8f4" });
+    expect(routeViewport("/no-such-route")).toEqual({ colorScheme: "light", themeColor: "#f7f8f4" });
+
+    // The browser bar is painted in the colour the deep ground is declared with.
+    const tokens = readFileSync(join(process.cwd(), "components/v34/tokens.module.css"), "utf8");
+    expect(tokens).toMatch(new RegExp(`--v34-d-ground:\\s*${DEEP_THEME_COLOR};`, "i"));
   });
 });
 

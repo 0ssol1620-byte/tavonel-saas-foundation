@@ -110,7 +110,7 @@ test("phone and tablet use real navigation targets instead of clickable decorati
   const drawer = page.getByRole("dialog", { name: "Site navigation" });
   await expect(drawer).toBeVisible();
   // The sheet's rows: the five primary destinations, then Sign in and the start action. A group's links are its own targets.
-  const targets = await drawer.locator('nav[aria-label="Site"] > ul a, a[href="/login"], a[data-analytics="header-start"]').evaluateAll(elements => elements.map(e => {
+  const targets = await drawer.locator('nav[aria-label="Site"] > ul a, a[href="/login"], a[data-analytics^="header-start"]').evaluateAll(elements => elements.map(e => {
     const r = e.getBoundingClientRect();
     const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
     return {
@@ -151,7 +151,7 @@ test("copy controls and navigation remain readable and operable", async ({ page 
   if (width > DRAWER_MAX) {
     // The bar carries Pricing and the start action, inside the viewport.
     pricing = page.locator('[data-v34-header] nav[aria-label="Primary"] a[href="/pricing"]');
-    const start = await page.locator('[data-v34-header] a[data-analytics="header-start"]:visible').boundingBox();
+    const start = await page.locator('[data-v34-header] a[data-analytics^="header-start"]:visible').boundingBox();
     expect(start).not.toBeNull();
     expect(start!.x + start!.width).toBeLessThanOrEqual(width);
   } else {
