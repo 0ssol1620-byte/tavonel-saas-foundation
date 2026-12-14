@@ -211,10 +211,11 @@ test.describe("at 1440", () => {
   /*
     The paper surface stays opaque on both sides of the old 40px threshold. The V34 bar has no scroll
     listener (no `data-scrolled`): its surface is the paper token at every scroll position, which is
-    what is measured, before, past and back across the threshold.
+    what is measured, before, past and back across the threshold. /company is a Paper row of the route-design
+    manifest (/product redirects to /platform, which is on the deep ground since stage 3-5).
   */
   test("keeps its readable surface on both sides of the scroll threshold", async ({ page }) => {
-    await page.goto("/product");
+    await page.goto("/company");
     const header = page.locator(HEADER);
     const background = () => header.evaluate((element) => getComputedStyle(element).backgroundColor);
     expect(await background(), "the initial bar has its readable paper surface").toBe(PAPER);
@@ -341,7 +342,7 @@ test.describe("at 390", () => {
   });
 
   test("keeps its readable surface after 40px of scroll on a phone too", async ({ page }) => {
-    await page.goto("/product");
+    await page.goto("/company");
     const header = page.locator(HEADER);
     await page.evaluate(() => window.scrollTo(0, 80));
     // The phone shares the same stable paper surface as the desktop.
