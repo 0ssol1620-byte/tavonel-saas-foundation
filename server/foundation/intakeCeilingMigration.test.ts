@@ -44,7 +44,9 @@ describe("intake ceiling", () => {
     const stageOne = INTAKE_CEILING_STAGES[INTAKE_CEILING_STAGE].maxSourceBytes > INTAKE_CEILING_STAGES[0].maxSourceBytes;
     const workerMax = new RegExp(`^export const ${stageOne ? "STAGE_1_MAX_SOURCE_BYTES" : "MAX_SOURCE_BYTES"} = (\\d+) \\* 1024 \\* 1024;$`, "m").exec(worker)?.[1];
     const cdrMax = new RegExp(`^${stageOne ? "STAGE_1_MAX_INPUT_BYTES" : "MAX_INPUT_BYTES"}: Final = (\\d+) \\* 1024 \\* 1024$`, "m").exec(rasterizer)?.[1];
-    const cdrPages = /^MAX_PAGES: Final = (\d+)$/m.exec(rasterizer)?.[1];
+    // Pages follow the stage the same way: only stage 1 moves them (200); "1b" keeps stage 0's 80.
+    const pagesStageOne = INTAKE_CEILING_STAGES[INTAKE_CEILING_STAGE].maxSourcePages > INTAKE_CEILING_STAGES[0].maxSourcePages;
+    const cdrPages = new RegExp(`^${pagesStageOne ? "STAGE_1_MAX_PAGES" : "MAX_PAGES"}: Final = (\\d+)$`, "m").exec(rasterizer)?.[1];
     expect(workerMax, "the worker no longer states a source ceiling").toBeDefined();
     expect(cdrMax, "the rasterizer no longer states an input ceiling").toBeDefined();
     expect(cdrPages, "the rasterizer no longer states a page ceiling").toBeDefined();
