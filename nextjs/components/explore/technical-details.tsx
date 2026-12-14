@@ -16,7 +16,7 @@ import { useRef } from "react";
 import { X } from "lucide-react";
 import { useDialogFocus } from "@/components/world-visual/use-dialog-focus";
 import styles from "./explore-stage.module.css";
-import { EXPLORE_COPY, type ExploreAnswerView, type ExploreChangeView, type ExploreTechnicalRecord } from "@/lib/explore-story";
+import { EXPLORE_COPY, type ExploreAnswerView, type ExploreChangeView, type ExploreTechnicalRecord, type ExploreVerification } from "@/lib/explore-story";
 
 /** `[1..48, 51]` reads as "1–48, 51". A page list is only useful if it can be read. */
 function describePages(pages: number[]): string {
@@ -41,6 +41,7 @@ export type TechnicalSelection = {
   bbox1000: [number, number, number, number] | null;
   digest: string | null;
   authority: string | null;
+  verification: ExploreVerification;
 };
 
 export default function TechnicalDetails({
@@ -139,6 +140,8 @@ export default function TechnicalDetails({
               <div><dt>Bbox (per mille)</dt><dd>{selection.bbox1000 ? selection.bbox1000.join(", ") : "—"}</dd></div>
               <div><dt>Source sha256</dt><dd>{selection.digest ?? "—"}</dd></div>
               <div><dt>Authority</dt><dd>{selection.authority ?? "—"}</dd></div>
+              {/* E8. Always printed here, never on the default surface: it is the same value for every object. */}
+              <div><dt>Verification</dt><dd>{selection.verification.replace("_", " ")}</dd></div>
             </dl>
           </section>
         ) : null}

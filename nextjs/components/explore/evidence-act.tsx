@@ -24,7 +24,7 @@ import SourceSheet from "@/components/world-visual/source-sheet";
 import { chooseExploreEntryProof } from "@/lib/explore-entry-proof";
 import { STATE_WORD } from "./parallel-view";
 import styles from "./explore-stage.module.css";
-import { EXPLORE_COPY } from "@/lib/explore-story";
+import { EXPLORE_COPY, revisionOf, sheetRegions, type ExploreChangeView, type ExploreRevision } from "@/lib/explore-story";
 import type { VisualEvidence, VisualWorldModel } from "@/lib/visual-world-model";
 
 const KIND_WORD: Record<string, string> = {
@@ -33,6 +33,13 @@ const KIND_WORD: Record<string, string> = {
   Entity: "ENTITY",
   Topic: "TOPIC",
   Evidence: "SOURCE",
+};
+
+/** E8. Words from the shared STATE_WORD table (the Change act names the same objects `affected`; this row says what the diff says of the object's revision: changed or unchanged); `unknown` is the one word of its own. */
+const REVISION_WORD: Record<ExploreRevision, string> = {
+  changed: STATE_WORD.changed,
+  unchanged: STATE_WORD.dim,
+  unknown: "UNKNOWN",
 };
 
 
@@ -45,6 +52,8 @@ export default function EvidenceAct({
   onOpenSource,
   onBack,
   step,
+  change,
+  walk,
 }: {
   model: VisualWorldModel;
   selectedId: string;
@@ -54,6 +63,9 @@ export default function EvidenceAct({
   onOpenSource: () => void;
   onBack: () => void;
   step: "object_focus" | "evidence";
+  change: Pick<ExploreChangeView, "baseline" | "affectedNodeIds" | "untouchedNodeIds">;
+  /** E7. The regions of the answer this passage was opened from, in cited order; null when it was opened from an object. */
+  walk: VisualEvidence[] | null;
 }) {
   const node = model.nodes.find((item) => item.id === selectedId);
   if (!node) return null;
@@ -70,10 +82,19 @@ export default function EvidenceAct({
     whose every region is a cover line. Presentation selection only: no excerpt, locator or
     coordinate is rewritten, and the reader can still step to any region in the set.
   */
-  const active = regions.find((item) => item.id === evidenceId)
+  const sheet = sheetRegions(regions, walk);
+  const active = sheet.find((item) => item.id === evidenceId)
     ?? chooseExploreEntryProof(regions, [])
     ?? regions[0];
-  const activeIndex = active ? regions.findIndex((item) => item.id === active.id) : -1;
+  const revision = revisionOf(change, node.id);
+  /*
+    E7. Previous/next walk the answer's cited regions while the open passage is one of them, and the
+    object's own regions otherwise (a box clicked on the page that the answer did not cite leaves
+    the walk; clicking a cited one returns to it).
+  */
+  const cited = walk !== null && active !== undefined && walk.some((item) => item.id === active.id);
+  const rail = cited ? walk : regions;
+  const activeIndex = active ? rail.findIndex((item) => item.id === active.id) : -1;
 
   const neighbours = model.edges
     .filter((edge) => edge.from === node.id || edge.to === node.id)
@@ -109,6 +130,21 @@ export default function EvidenceAct({
             <div>
               <dt>State</dt>
               <dd>{STATE_WORD[node.state]}</dd>
+            </div>
+            {/*
+              E8. Whether this object moved since the baseline is its own attribute, not a lifecycle
+              word. The baseline is named by the label the diff carries, and an object the diff does
+              not place says UNKNOWN without a baseline beside it. Verification has no row here: it
+              reads `not evaluated` for every object, and the technical drawer says so.
+            */}
+            <div>
+              <dt>Revision</dt>
+              <dd>
+                {REVISION_WORD[revision]}
+                {revision === "unknown" ? null : (
+                  <span className={styles.objectFactNote}>since {change.baseline.label}</span>
+                )}
+              </dd>
             </div>
             <div>
               <dt>Evidence</dt>
@@ -161,7 +197,7 @@ export default function EvidenceAct({
         ) : null}
         {active ? <p className={styles.evidenceLead}>{EXPLORE_COPY.evidenceLead}</p> : null}
         {active ? (
-          <SourceSheet regions={regions} activeId={active.id} onSelectRegion={onSelectRegion} />
+          <SourceSheet regions={sheet} activeId={active.id} onSelectRegion={onSelectRegion} />
         ) : (
           <p className={styles.paneEmpty}>
             This object carries no page-bound region in the compiled artifact, so there is no source
@@ -176,12 +212,12 @@ export default function EvidenceAct({
           controls a reader on a narrow screen actually wants, and they are the same two controls
           on a wide one; the position between them says where they are.
         */}
-        {regions.length > 1 && active ? (
-          <div className={styles.regionSwitch} role="group" aria-label="Source regions for this object">
+        {rail.length > 1 && active ? (
+          <div className={styles.regionSwitch} role="group" aria-label={cited ? "Source regions cited by this answer" : "Source regions for this object"}>
             <button
               type="button"
               disabled={activeIndex <= 0}
-              onClick={() => onSelectRegion(regions[activeIndex - 1].id)}
+              onClick={() => onSelectRegion(rail[activeIndex - 1].id)}
             >
               ← Previous
             </button>
@@ -191,13 +227,13 @@ export default function EvidenceAct({
               one pass for the larger.
             */}
             <span aria-live="polite">
-              Region {activeIndex + 1} of {regions.length}
-              {node.evidenceCount > regions.length ? ` shown · ${node.evidenceCount} compiled` : ""}
+              Region {activeIndex + 1} of {rail.length}
+              {cited ? " · cited by this answer" : node.evidenceCount > regions.length ? ` shown · ${node.evidenceCount} compiled` : ""}
             </span>
             <button
               type="button"
-              disabled={activeIndex >= regions.length - 1}
-              onClick={() => onSelectRegion(regions[activeIndex + 1].id)}
+              disabled={activeIndex >= rail.length - 1}
+              onClick={() => onSelectRegion(rail[activeIndex + 1].id)}
             >
               Next →
             </button>

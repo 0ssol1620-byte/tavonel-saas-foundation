@@ -20,7 +20,7 @@ import { useEffect, useRef } from "react";
 import { Quote, X } from "lucide-react";
 import { useDialogFocus } from "@/components/world-visual/use-dialog-focus";
 import styles from "./explore-stage.module.css";
-import { EXPLORE_COPY, type ExploreAnswerView } from "@/lib/explore-story";
+import { EXPLORE_COPY, citedRegionIds, type ExploreAnswerView } from "@/lib/explore-story";
 
 export default function AskOverlay({
   answers,
@@ -32,7 +32,7 @@ export default function AskOverlay({
   answers: ExploreAnswerView[];
   index: number;
   onSelectQuestion: (index: number) => void;
-  onOpenRegion: (evidenceId: string) => void;
+  onOpenRegion: (evidenceId: string, cited?: string[]) => void;
   onClose: () => void;
 }) {
   const firstRef = useRef<HTMLButtonElement | null>(null);
@@ -98,7 +98,7 @@ export default function AskOverlay({
               {answer.regions.length} SOURCE REGION{answer.regions.length === 1 ? "" : "S"}
             </p>
             {answer.regions.map((region) => (
-              <button key={region.evidenceId} type="button" onClick={() => onOpenRegion(region.evidenceId)}>
+              <button key={region.evidenceId} type="button" onClick={() => onOpenRegion(region.evidenceId, citedRegionIds(answer))}>
                 <Quote size={12} aria-hidden="true" />
                 <span>{region.filename}</span>
                 <b>PAGE {region.page}</b>

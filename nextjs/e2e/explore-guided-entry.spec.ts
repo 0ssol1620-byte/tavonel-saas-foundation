@@ -8,11 +8,16 @@ test("entry offers real source evidence without requiring graph navigation", asy
   await expect(proof).toBeVisible();
   await expect(proof.locator("blockquote")).not.toBeEmpty();
   await expect(proof.getByLabel("Source evidence")).toContainText(/Page \d+/);
+  // E9. The selected citation lights its words in the answer and the same words in the source passage: one of each.
+  await expect(proof.locator('[data-answer-segment][data-active="1"]')).toHaveCount(1);
+  await expect(page.locator("[data-quoted]")).toHaveCount(1);
   await expect(proof).not.toContainText(/sha256:|100%|verified answer/);
   const inspect=proof.getByRole("button",{name:"Open full evidence inspector ↗"});
   expect((await inspect.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await inspect.click();
   await expect(page.locator(STAGE)).toHaveAttribute("data-world-act","evidence");
+  // E7. The passage was opened from the answer, so previous/next walk that answer's citations.
+  await expect(page.getByRole("group",{name:"Source regions cited by this answer"}).getByText(/^Region \d+ of \d+ · cited by this answer$/)).toBeVisible();
 });
 
 test("entry can jump directly into the existing filing comparison", async ({ page }) => {

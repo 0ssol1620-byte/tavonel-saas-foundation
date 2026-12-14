@@ -49,6 +49,8 @@ import {
   EXPLORE_COPY,
   actFromQuery,
   evidenceIdFromQuery,
+  verificationOf,
+  walkFor,
   type ExploreAct,
   type ExploreAnswerView,
   type ExploreChangeView,
@@ -159,6 +161,13 @@ export default function ExploreStage({ access, model, layout, change, answers, t
     echoes it back onto the page; the unavailable state is the same generic copy for every link.
   */
   const [evidenceUnavailable, setEvidenceUnavailable] = useState(false);
+  /*
+    E7. The regions of the answer the open passage came from (its citations, in cited order), or
+    null when it came from anywhere else. Every other way of arriving -- an object, an act change, a
+    permanent link, Back -- clears it, so the walk never outlives the opening it belongs to.
+  */
+  const [cited, setCited] = useState<string[] | null>(null);
+  const walk = useMemo(() => walkFor(cited, model.evidence), [cited, model.evidence]);
   const [askIndex, setAskIndex] = useState(0);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const returnAct = useRef<ExploreAct>("world");
@@ -203,6 +212,7 @@ export default function ExploreStage({ access, model, layout, change, answers, t
     url.searchParams.delete("evidence");
     if (url.href !== window.location.href) window.history.pushState(null, "", url);
     setEvidenceUnavailable(false);
+    setCited(null);
     setAct(next);
     setSettled(true);
   }, []);
@@ -210,6 +220,7 @@ export default function ExploreStage({ access, model, layout, change, answers, t
   const selectNode = useCallback(
     (id: string) => {
       setSelectedId(id);
+      setCited(null);
       trackExploreProgress("object");
       const node = model.nodes.find((item) => item.id === id);
       // The kind, never the id. Which object a reader opened is the reader's business.
@@ -238,12 +249,13 @@ export default function ExploreStage({ access, model, layout, change, answers, t
   );
 
   const openRegion = useCallback(
-    (regionId: string) => {
+    (regionId: string, citedIds?: string[]) => {
       const owner = ownerOf(regionId);
       if (owner) setSelectedId(owner.id);
       setEvidenceId(regionId);
       trackFunnel("explore_evidence_opened", { from: "region" });
       enter("evidence");
+      setCited(citedIds ?? null);
       const url = new URL(window.location.href);
       url.searchParams.set("evidence", regionId);
       window.history.replaceState(null, "", url);
@@ -298,6 +310,7 @@ export default function ExploreStage({ access, model, layout, change, answers, t
   // for initial links and popstate; only an explicit user action creates a history entry.
   const restoreFromUrl = useCallback(() => {
     arriving.current = null;
+    setCited(null);
     const query = new URLSearchParams(window.location.search);
     const asked = query.get("evidence");
     const found = evidenceIdFromQuery(asked ?? undefined, model.evidence);
@@ -480,6 +493,7 @@ export default function ExploreStage({ access, model, layout, change, answers, t
     bbox1000: activeRegion?.bbox1000 ?? null,
     digest: activeRegion?.digest ?? null,
     authority: activeRegion?.authority ?? null,
+    verification: verificationOf(selectedNode),
   };
 
   return (
@@ -641,6 +655,8 @@ export default function ExploreStage({ access, model, layout, change, answers, t
               onOpenSource={() => enter("evidence")}
               onBack={() => enter(scene === "evidence" && narrow ? "object_focus" : "world")}
               step={scene}
+              change={change}
+              walk={walk}
             />
           ) : null}
 

@@ -1,10 +1,13 @@
 import { describe, it, expect, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import type { ComponentProps } from "react";
 import EvidenceWorkbench from "./evidence-workbench";
+import EvidenceAct from "./evidence-act";
+import { STATE_WORD } from "./parallel-view";
 import AskOverlay from "./ask-overlay";
 import SourceSheet from "@/components/world-visual/source-sheet";
 import { sameSourcePage } from "@/lib/source-page-geometry";
-import { EXPLORE_COPY, buildExploreAnswerViews, type ExploreAnswerView } from "@/lib/explore-story";
+import { EXPLORE_COPY, answerSegments, buildExploreAnswerViews, quotedWindow, walkFor, type ExploreAnswerView } from "@/lib/explore-story";
 import { exploreSampleAnswers, exploreSampleDocuments, exploreSampleWorld } from "@/lib/explore-sample";
 import { toVisualWorldModel } from "@/lib/visual-world-model";
 import type { ExploreTechnicalRecord } from "@/lib/explore-story";
@@ -24,7 +27,11 @@ describe("source-first workbench", () => {
     const html = markup();
     expect(html).toContain("Find a sample question");
     expect(html).toContain("Free-form AI queries are not running");
-    expect(html).toContain("Candidate · inspect evidence");
+    // E11. One word for the sample's lifecycle, from the one table the Evidence act reads, and as ONE
+    // text node (a split would let React put a comment node inside the string).
+    expect(html).toContain("PUBLISHED SAMPLE · inspect evidence");
+    expect(STATE_WORD.candidate).toBe("PUBLISHED SAMPLE");
+    expect(html).not.toContain("Candidate ·");
     expect(html).toContain("data-source-id=");
     expect(html).toContain("Permanent evidence link");
     expect(html).toContain(encodeURIComponent(answers[0].regions[0].evidenceId));
@@ -69,6 +76,11 @@ describe("the source sheet exposes the selected passage", () => {
 /* Text as renderToStaticMarkup escapes it, so a whole answer can be looked for verbatim. */
 const escaped = (text: string) =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#x27;");
+/* The inverse of `escaped`, so a quotation's text can be read back out of its markup. */
+const unescaped = (text: string) =>
+  text.replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&gt;/g, ">").replace(/&lt;/g, "<").replace(/&amp;/g, "&");
+/* The text of the first paper inset in `html`, with every tag taken out: what a reader would read. */
+const insetText = (html: string) => unescaped(/<blockquote data-evidence-inset="">([\s\S]*?)<\/blockquote>/.exec(html)![1].replace(/<[^>]*>/g, ""));
 const SOURCE_VIEWER = 'aria-label="Original source viewer"';
 const OVERFLOW = EXPLORE_COPY.askAbstentions.EVIDENCE_EXCEEDS_ANSWER_LIMIT;
 const actualCompany = answers.find(view => view.question.includes("Company Background"))!;
@@ -98,7 +110,11 @@ describe("both Ask consumers render the retriever's state", () => {
     for (const view of grounded) {
       const html = workbench([view]);
       const [article, source] = html.split(SOURCE_VIEWER);
-      expect(article, view.question).toContain(`<blockquote data-evidence-inset="">${escaped(view.answer)}</blockquote>`);
+      // E9. Whatever is drawn inside the quotation, once its tags are taken out the text is the answer, exactly.
+      expect(insetText(article), view.question).toBe(view.answer);
+      // The old whole-markup pin, kept: take out only the segment spans E9 may draw, and the inset is the answer in one text run, no other element or attribute.
+      const plain = article.replace(/<span data-answer-segment="" data-region-id="[^"]+" data-active="[01]">|<\/span>/g, "");
+      expect(plain, view.question).toContain('<blockquote data-evidence-inset="">' + escaped(view.answer) + '</blockquote>');
       expect(article).toContain("This is a quotation selected by retrieval");
       expect(article).not.toContain(OVERFLOW.slice(0, 30));
       // The source viewer still quotes its region, under its own source-evidence label.
@@ -106,6 +122,47 @@ describe("both Ask consumers render the retriever's state", () => {
       // Both quotations are the source's own words, so each is the one paper inset the sheet draws (dark-theme stage 2.4).
       expect(source).toContain('<blockquote data-evidence-inset="">');
     }
+  });
+
+  /*
+    E9. The citation selected under the answer lights the words it supplied, in the answer and in the
+    source passage. Nothing else changes: same text, no new control.
+  */
+  it("lights the selected citation's words in the answer and the same words in the source passage", () => {
+    for (const view of grounded) {
+      const html = workbench([view]);
+      const [article, source] = html.split(SOURCE_VIEWER);
+      const first = model.evidence.find(region => view.regions.some(cite => cite.evidenceId === region.id))!;
+      const cite = view.regions.find(item => item.evidenceId === first.id)!;
+      expect(article.match(/data-answer-segment=""/g), view.question).toHaveLength(view.regions.length);
+      expect(article.match(/data-active="1"/g), view.question).toHaveLength(1);
+      expect(article).toMatch(new RegExp(`<span data-answer-segment="" data-region-id="${first.id}" data-active="1">`));
+      expect(article).not.toMatch(/<(mark|button)[^>]*data-answer-segment/);
+      // The source passage: the same words, one span, and the passage's own text unchanged.
+      expect(source.match(/data-quoted=""/g), view.question).toHaveLength(1);
+      expect(source).toContain(`<span data-quoted="">${escaped(cite.excerpt)}</span>`);
+      expect(insetText(source.split("Source evidence · exact selected passage")[1]), view.question).toBe(first.excerpt);
+    }
+  });
+
+  it("does not split an answer whose pieces do not line up, and the text is the same either way", () => {
+    const view = grounded[0];
+    const foreign = { ...view, answer: view.answer.replace("\n\n", "\n\nan invented sentence\n\n") };
+    const withheld = { ...view, answer: `[Instruction-like document excerpt withheld from the answer text.]\n\n${view.regions.slice(1).map(cite => cite.excerpt).join("\n\n")}` };
+    for (const odd of [foreign, withheld]) {
+      const [article, source] = workbench([odd]).split(SOURCE_VIEWER);
+      expect(article).not.toContain("data-answer-segment");
+      expect(source).not.toContain("data-quoted");
+      expect(insetText(article)).toBe(odd.answer);
+    }
+  });
+
+  it("marks no words in the source passage when the cited words are not found there exactly once", () => {
+    const view = grounded[0];
+    const lone = { ...view, answer: "not in the source", regions: [{ ...view.regions[0], excerpt: "not in the source" }] };
+    const [article, source] = workbench([lone]).split(SOURCE_VIEWER);
+    expect(article.match(/data-answer-segment=""/g)).toHaveLength(1);
+    expect(source).not.toContain("data-quoted");
   });
 
   it("states the overflow in the workbench without an answer quotation, and keeps every source link", () => {
@@ -153,5 +210,84 @@ describe("both Ask consumers render the retriever's state", () => {
     expect(html).toContain("No prepared answer is available");
     expect(html).not.toContain("<blockquote");
     expect(html).not.toContain("SOURCE REGION");
+  });
+});
+
+/*
+  E7. The Evidence act's previous/next range: the answer's own cited regions when the passage was
+  opened from an answer, the object's regions (the line it always had) when it was opened from an object.
+*/
+describe("the Evidence act's position line", () => {
+  const view = grounded[0];
+  const cited = view.regions.map(region => region.evidenceId);
+  const walk = walkFor(cited, model.evidence)!;
+  const owner = model.nodes.find(node => node.kind === "Claim" && node.evidenceRefs.includes(cited[0]))
+    ?? model.nodes.find(node => node.evidenceRefs.includes(cited[0]))!;
+  const change = { baseline: { label: "baseline" }, affectedNodeIds: [], untouchedNodeIds: [] } as unknown as ComponentProps<typeof EvidenceAct>["change"];
+  const act = (evidenceId: string, walkList: typeof walk | null) => renderToStaticMarkup(
+    <EvidenceAct model={model} selectedId={owner.id} evidenceId={evidenceId} walk={walkList} step="evidence" change={change}
+      onSelectRegion={() => {}} onSelectObject={() => {}} onOpenSource={() => {}} onBack={() => {}} />,
+  );
+  const line = (html: string) => /<span aria-live="polite">(.*?)<\/span>/.exec(html)?.[1].replace(/<[^>]*>/g, "");
+
+  it("reads Region N of M over the answer's citations, in cited order, and names whose they are", () => {
+    expect(cited.length).toBeGreaterThan(1);
+    cited.forEach((id, index) => expect(line(act(id, walk)), id).toBe(`Region ${index + 1} of ${cited.length} · cited by this answer`));
+    // The group is named for what it walks: the answer's citations, not the object.
+    const html = act(cited[0], walk);
+    expect(html).toContain('aria-label="Source regions cited by this answer"');
+    expect(html).not.toContain('aria-label="Source regions for this object"');
+    // A one-citation answer has nothing to step through: no switch and no position line, and no hole where they were.
+    const single = act(cited[0], walk.slice(0, 1));
+    expect(line(single)).toBeUndefined();
+    expect(single).not.toContain("Previous");
+    expect(single).not.toContain("Next");
+    expect(single).not.toContain("cited by this answer");
+  });
+
+  it("keeps the object's own line when the passage was opened from an object", () => {
+    const text = line(act(cited[0], null))!;
+    expect(text).toMatch(/^Region \d+ of \d+( shown · \d+ compiled)?$/);
+    expect(text).not.toContain("cited by this answer");
+    const html = act(cited[0], null);
+    expect(html).toContain('aria-label="Source regions for this object"');
+    expect(html).not.toContain('aria-label="Source regions cited by this answer"');
+  });
+
+  it("leaves the walk, and says the object's range again, when the open passage is not one the answer cited", () => {
+    const other = owner.evidenceRefs.find(id => !cited.includes(id))!;
+    expect(other).toBeDefined();
+    expect(line(act(other, walk))).not.toContain("cited by this answer");
+    expect(act(other, walk)).toContain('aria-label="Source regions for this object"');
+    expect(act(other, walk)).not.toContain('aria-label="Source regions cited by this answer"');
+  });
+});
+
+describe("finding an answer's pieces and a quotation's place", () => {
+  const regions = [{ evidenceId: "a", excerpt: "alpha one" }, { evidenceId: "b", excerpt: "beta two" }];
+  const text = (parts: ReturnType<typeof answerSegments>) => parts?.map(part => part.text).join("");
+
+  it("accepts pieces separated by blank lines and cut marks, in order, and keeps every character", () => {
+    for (const answer of ["alpha one\n\nbeta two", "… alpha one …\n\n… beta two …", "alpha one …\n\n… beta two"]) {
+      const parts = answerSegments(answer, regions);
+      expect(parts?.filter(part => part.regionId).map(part => part.regionId), answer).toEqual(["a", "b"]);
+      expect(text(parts), answer).toBe(answer);
+    }
+  });
+
+  it("refuses the whole answer when a piece is missing, out of order, or other text sits between or around them", () => {
+    for (const answer of ["alpha one\n\nbeta", "beta two\n\nalpha one", "alpha one\n\nsaid so\n\nbeta two", "intro alpha one\n\nbeta two", "alpha one\n\nbeta two. more", ""]) {
+      expect(answerSegments(answer, regions), answer).toBeNull();
+    }
+    expect(answerSegments("alpha one", [])).toBeNull();
+    expect(answerSegments("alpha one", [{ evidenceId: "a", excerpt: "" }])).toBeNull();
+  });
+
+  it("finds a quotation only where it occurs exactly once, byte for byte", () => {
+    expect(quotedWindow("see alpha one here", "alpha one")).toEqual(["see ", " here"]);
+    expect(quotedWindow("alpha one", "alpha one")).toEqual(["", ""]);
+    expect(quotedWindow("alpha one and alpha one", "alpha one")).toBeNull();
+    expect(quotedWindow("alpha  one", "alpha one")).toBeNull();
+    expect(quotedWindow("alpha one", "")).toBeNull();
   });
 });
