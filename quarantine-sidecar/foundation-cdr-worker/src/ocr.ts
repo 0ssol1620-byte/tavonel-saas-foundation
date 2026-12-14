@@ -217,14 +217,20 @@ const RECOGNIZER_IDENTITIES: Record<string, string> = {
   "korean-ppocrv5": "sha256:cd6e2ea50f6943ca7271eb8c56a877a5a90720b7047fe9c41a2e541a25773c9b",
 };
 const AUTHORITY_CLASSES = new Set(["unknown", "informal", "official", "contractual"]);
-// RunPod cold starts have been observed at roughly 30 seconds. Keep the request below the
-// approved 90-second execution ceiling while leaving enough room for startup and one-page OCR.
+// RunPod cold starts have been observed at roughly 30 seconds. Keep the champion's request below
+// the 90-second execution ceiling while leaving enough room for startup and one-page OCR.
 //
 // It stays at 85 s even though a queue consumer may run for 15 minutes of wall time. A longer
 // single request would hold the invocation open while a scaled-to-zero GPU boots and would still
 // have no answer when the boot is slower than the guess. The consumer redelivers the message
 // after a delay instead (OCR_COLD_START_RETRY_DELAYS_S in index.ts), which costs nothing while
 // it waits and keeps the request inside the approved ceiling.
+//
+// That ceiling governs the champion's requests only. The Jev shadow leg (dispatchJevShadowLeg) is
+// not a champion request: it runs after the champion has settled and ACKed, so it takes its own
+// request ceiling from the wall time left in the invocation (jevShadowLegTimeoutMs, the formula
+// Pungsol approved on 2026-12-14), never more than JEV_SHADOW_MAX_TIMEOUT_MS, and is skipped when
+// less than this value is left.
 export const OCR_REQUEST_TIMEOUT_MS = 85_000;
 /** One JSON document per line. Matches the worker's `tavonel.ocr_progress.v1` stream. */
 const OCR_PROGRESS_SCHEMA = "tavonel.ocr_progress.v1";
@@ -979,13 +985,155 @@ export async function dispatchOcrAfterSanitize(
   return result;
 }
 
+/*
+ * Jev shadow leg (prep, 2026-12-14). An ADDITIONAL RunPod single dispatch that runs after the
+ * champion has durably written ocr.json, for a worker whose champion is Mistral. The in-line gate in
+ * dispatchOcrAfterSanitize can never fire there (provider is mistral, and ranges are on), so this
+ * leg asks the same foundation control plane (allowlist row, mode, daily cap ledger) and, only if
+ * it answers with a gate context, posts the sanitized PDF whole to the RunPod reader with the gate
+ * headers. The reader's OCR answer is DISCARDED: nothing is written to R2, ocr.json and its
+ * siblings are never touched, only gateReceipts are lifted and settled with the control plane.
+ *
+ * Off (no network call, no R2 read) unless: provider is mistral, FOUNDATION_JEV_GATE_URL and
+ * FOUNDATION_JEV_GATE_HMAC are valid, the key is a pilot-* immutable key, the RunPod URL is a
+ * Foundation target and the OCR HMAC is configured. Prepare refused / failed = champion only.
+ * Never throws: the champion result is already durable and this must not cost its delivery.
+ *
+ * It runs AFTER the champion's settlement and ACK (index.ts handleQueue, via ctx.waitUntil), so a
+ * slow or dead leg can neither delay a customer's settlement nor trigger a redelivery. The caller
+ * passes the wall time still left in the invocation; the leg's request ceiling is derived from it
+ * (jevShadowLegTimeoutMs) and a leg that cannot fit is "skipped" before anything is read or reserved.
+ * ponytail: whether waitUntil work shares the 15-minute consumer wall is not verified, so the
+ * budget assumes it does (the safe direction).
+ *
+ * remainingWallMs = CONSUMER_WALL_MS - (time since handleQueue began), measured by the caller on
+ * the same clock; a leg never gets a fresh wall. CONSUMER_WALL_MS is an ASSUMPTION: 15 minutes is
+ * only stated in a wrangler.jsonc comment and in index.ts; wrangler configures no value. Less than
+ * margin + one ordinary OCR request left means the leg is skipped, so fetch is never given a zero
+ * or negative timeout.
+ *
+ * ACCEPTED SHADOW-ONLY LOSS MODE (Pungsol 2026-12-14): after the ACK nothing redelivers. If the
+ * invocation dies mid-leg, or the leg is abandoned at its ceiling, the Jev result is lost, the
+ * reservation is swept by jev_gate_expire (TTL 900 s), and the RunPod reader may still finish a
+ * request the ledger has already released or expired (spend incurred, ledger not charged). That is
+ * a measurement loss on a shadow path, never a customer-path failure: the champion's ocr.json,
+ * settlement and ACK are already durable before the leg starts.
+ *
+ * Memory: the leg re-reads the immutable PDF (<= 25 MiB), copies it into a Blob for the request
+ * and reads the answer up to ocrBounds().persistedBytes. Those buffers are not measured against
+ * the 128 MB isolate; they no longer overlap the champion's source and sanitized buffers, which
+ * have gone out of scope when the leg starts.
+ */
+/** The consumer invocation's wall time (wrangler.jsonc comment; there is no configured value). */
+export const CONSUMER_WALL_MS = 900_000;
+/** Held back from the wall: gate prepare + complete/release (2 x JEV_GATE_TIMEOUT_MS) and the R2 read. */
+export const JEV_SHADOW_WALL_MARGIN_MS = 60_000;
+/** Provisional ceiling on one leg request; the wall, not this, is the usual bound. Pungsol-approved formula, 2026-12-14. */
+export const JEV_SHADOW_MAX_TIMEOUT_MS = 600_000;
+/** A leg given less than one ordinary OCR request is not dispatched at all. */
+export const JEV_SHADOW_MIN_TIMEOUT_MS = OCR_REQUEST_TIMEOUT_MS;
+
+/** Request ceiling for a leg with `remainingWallMs` left, or null when it cannot fit (skip). */
+export function jevShadowLegTimeoutMs(remainingWallMs: number): number | null {
+  const budget = Math.min(remainingWallMs - JEV_SHADOW_WALL_MARGIN_MS, JEV_SHADOW_MAX_TIMEOUT_MS);
+  return Number.isFinite(budget) && budget >= JEV_SHADOW_MIN_TIMEOUT_MS ? budget : null;
+}
+
+export type JevShadowLegOutcome = "off" | "skipped" | "champion" | "completed" | "released";
+
+export async function dispatchJevShadowLeg(
+  env: OcrDispatchEnv,
+  immutablePdfKey: string,
+  remainingWallMs: number,
+  fetcher: typeof fetch = fetch,
+  now: () => Date = () => new Date(),
+  newRequestId: () => string = () => crypto.randomUUID(),
+): Promise<JevShadowLegOutcome> {
+  let gate: JevGateSession | null = null;
+  let reached = false;
+  let inputSha256 = "";
+  // Logged as elapsedMs on every outcome line, so ops can see how long a leg ran (workerd's Date.now only advances across I/O).
+  const startedMs = Date.now();
+  try {
+    const url = (env.FOUNDATION_OCR_URL || "").trim();
+    const identity = immutableIdentity(immutablePdfKey);
+    if (ocrReaderProvider(env) !== "mistral" || !jevGateEndpoint(env) || !identity
+        || !looksLikeFoundationOcrUrl(url)
+        || !hmacSecretIsConfigured((env.TAVONEL_OCR_HMAC || env.TAVONEL_CDR_HMAC || "").trim())
+        || (env.FOUNDATION_R2_BUCKET || "").includes("tavonel-prod")) {
+      return "off";
+    }
+    // Before any R2 read and before prepare: a leg that cannot finish inside the wall reserves nothing.
+    const timeoutMs = jevShadowLegTimeoutMs(remainingWallMs);
+    if (timeoutMs === null) {
+      ocrLog({ log: "jev_shadow_leg", outcome: "skipped", remainingWallMs: Math.trunc(remainingWallMs), elapsedMs: Date.now() - startedMs });
+      return "skipped";
+    }
+    const bounds = ocrBounds(env);
+    const pdf = await env.FOUNDATION_QUARANTINE.get(immutablePdfKey);
+    const bytes = pdf ? await pdf.arrayBuffer() : null;
+    if (!bytes || bytes.byteLength < 1) return "off";
+    inputSha256 = await sha256DigestHeader(bytes);
+    const timestamp = now().toISOString();
+    const requestId = newRequestId();
+    if (!REQUEST_ID_PATTERN.test(requestId)) return "off";
+    gate = await prepareJevGate(env, fetcher, now, { ...identity, inputSha256, timestamp, requestId });
+    if (!gate) {
+      ocrLog({ log: "jev_shadow_leg", outcome: "champion", inputSha256: digestPrefix(inputSha256), elapsedMs: Date.now() - startedMs });
+      return "champion";
+    }
+    const posted = await postToReader({
+      env, url, ocrKey: ocrSiblingKey(immutablePdfKey), bytes, inputSha256, binding: null, fetcher, now,
+      newRequestId, timeoutMs, timestamp, requestId, extraHeaders: gate.headers,
+    }, `${NDJSON_MEDIA_TYPE}, application/json`);
+    if ("failed" in posted) {
+      // No reach releases the reserve; an HTTP answer means the reader ran, so settle in full.
+      if (posted.failed.reasonCode === "OCR_TIMEOUT_OR_NETWORK") {
+        await releaseJevGate(env, fetcher, now, gate);
+        ocrLog({ log: "jev_shadow_leg", outcome: "released", inputSha256: digestPrefix(inputSha256), elapsedMs: Date.now() - startedMs });
+        return "released";
+      }
+      await completeJevGate(env, fetcher, now, gate, undefined);
+      return "completed";
+    }
+    reached = true;
+    let receipts: unknown;
+    try {
+      const { response } = posted;
+      const streamed = (response.headers.get("content-type") || "").toLowerCase().includes(NDJSON_MEDIA_TYPE);
+      const payload = streamed && response.body
+        ? await readOcrStream(response.body, () => undefined, bounds.persistedBytes)
+        : await readBoundedOcrJson(response, bounds.persistedBytes);
+      const answer = payload as Record<string, unknown> | null;
+      // The OCR answer is not kept; receipts count only from an answer about this exact document.
+      if (answer && typeof answer === "object" && !Array.isArray(answer)
+          && answer.inputSha256 === inputSha256 && Object.hasOwn(answer, "gateReceipts")) {
+        receipts = answer.gateReceipts;
+      }
+    } catch {
+      // The reader ran: settle without receipts (the full reserve), exactly as the in-line gate does.
+    }
+    await completeJevGate(env, fetcher, now, gate, receipts);
+    ocrLog({ log: "jev_shadow_leg", outcome: "completed", inputSha256: digestPrefix(inputSha256), elapsedMs: Date.now() - startedMs });
+    return "completed";
+  } catch {
+    if (!gate) return "off";
+    if (reached) {
+      await completeJevGate(env, fetcher, now, gate, undefined);
+      return "completed";
+    }
+    await releaseJevGate(env, fetcher, now, gate);
+    return "released";
+  }
+}
+
 type ReaderBinding = NonNullable<ReturnType<typeof parseReaderBinding>>;
 
 /**
  * One JSON line per OCR request and decision, for `wrangler tail`. Sizes, timings, status codes and
  * a digest prefix only: never a header value, a secret, or a byte or word of the document.
  */
-function ocrLog(fields: Record<string, unknown>): void {
+export function ocrLog(fields: Record<string, unknown>): void {
   console.log(JSON.stringify(fields));
 }
 
