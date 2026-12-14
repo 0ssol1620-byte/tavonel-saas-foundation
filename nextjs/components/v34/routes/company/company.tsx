@@ -83,6 +83,9 @@ export function CompanyBody() {
                 ["Business", operator.businessName],
                 ["Representative", operator.representative],
                 ["Business registration", operator.businessNumber],
+                ...(operator.mailOrderNumber
+                  ? [["Mail-order registration", operator.mailOrderNumber] as const]
+                  : []),
                 ["Business address", operator.address],
               ].map(([name, value]) => (
                 <div key={name} className={s.fact}>

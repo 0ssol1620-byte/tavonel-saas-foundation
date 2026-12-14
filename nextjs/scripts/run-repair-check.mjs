@@ -21,6 +21,8 @@ const registeredUnitTestPaths = new Set([
   'eval/ask-quality/metrics.test.ts',
   // W2-E2 answerability replay: the one E2 eval suite its owner selects; also in the base include as eval/**/metrics.test.ts.
   'eval/ask-quality/e2/metrics.test.ts',
+  // Gold QA eval harness: the one suite its owner selects; also in the base include as eval/**/metrics.test.ts.
+  'eval/gold-qa/metrics.test.ts',
 ]);
 const asyncRouteUnitTestPath = 'app/api/compile-jobs/route.test.ts';
 // The eight scripts/db suites (WO-CI-7 L5/L7, round 8) run without a DSN and with no skip: each refuses or fails closed when no PostgreSQL answers.

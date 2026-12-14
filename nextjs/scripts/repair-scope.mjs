@@ -2039,6 +2039,14 @@ export const ASK_QUALITY_EVAL_AFFECTED_PATHS = Object.freeze([
   'eval/ask-quality/score.ts',
 ]);
 export const ASK_QUALITY_EVAL_AFFECTED_UNIT_FILES = Object.freeze(['eval/ask-quality/metrics.test.ts']);
+// Gold QA eval harness (BACKLOG #22): FinanceBench/LongMemEval_S adapters, deterministic scorer,
+// offline/live runner and README. Four exact paths, one direct suite, no browser suite; generated
+// reports under eval/gold-qa/results stay unmapped. Nothing here is imported by the product.
+export const GOLD_QA_EVAL_AFFECTED_PATHS = Object.freeze([
+  'eval/gold-qa/README.md', 'eval/gold-qa/gold-qa.ts', 'eval/gold-qa/metrics.test.ts',
+  'eval/gold-qa/run_gold_qa.mjs',
+]);
+export const GOLD_QA_EVAL_AFFECTED_UNIT_FILES = Object.freeze(['eval/gold-qa/metrics.test.ts']);
 export const BENCHMARKS_PATH_MASK_AFFECTED_PATHS = Object.freeze([
   'app/arena/opengraph-image.tsx', 'app/benchmarks/page.tsx', 'app/research/notes/opengraph-image.tsx', 'content/benchmarks/model-arena-20260903.json',
   'lib/benchmarks-page.test.ts', 'lib/model-arena-artifact-builder.test.ts', 'lib/model-arena-page-data.test.ts', 'lib/model-arena-page-data.ts',
@@ -3942,6 +3950,9 @@ export const AFFECTED_GROUPS = Object.freeze([
   // 10-K large-world fixes: retrieval-units.ts (unit split) and the world-read-model label clip had no owner for their own suites; every other path of the change is already owned. No route or schema change, so no browser or database lane.
   affectedGroup('retrieval-units-world-read', /^nextjs\/lib\/(?:retrieval-units(?:\.test)?|world-read-model\.test)\.ts$/,
     { unitFiles: ['lib/retrieval-store.test.ts', 'lib/retrieval-units.test.ts', 'lib/world-read-model.test.ts'] }),
+  // Mail-order registration row (ops-gaps follow-up): the operator record, its disclosure component and its suite had no owner; company.tsx is owned elsewhere. No route or schema change, so no browser or database lane.
+  affectedGroup('legal-operator-disclosure', /^nextjs\/(?:lib\/legal-operator(?:\.test)?\.ts|components\/legal-operator-disclosure\.tsx)$/,
+    { unitFiles: ['lib/legal-operator.test.ts', 'lib/legal-terms-consistency.test.ts'] }),
   // File intake (founder ask 2026-10-27): the shared drop reader and the first-screen upload entries' end-to-end spec.
   // Product intake behaviour, so never nativeReuse; the spec runs in 1440 and 390 (run-repair-check).
   // Workspace first use (design C round 3, PR #194): the empty-workspace and first-review spec owns itself, with the onboarding
@@ -4143,6 +4154,9 @@ export const AFFECTED_GROUPS = Object.freeze([
   // ask-quality-eval: the fourteen exact paths above select one direct suite and no browser suite.
   affectedGroup('ask-quality-eval', new RegExp(`^nextjs/(?:${exactPathAlternation(ASK_QUALITY_EVAL_AFFECTED_PATHS)})$`),
     { unitFiles: ASK_QUALITY_EVAL_AFFECTED_UNIT_FILES }),
+  // gold-qa-eval: the four exact paths above select one direct suite and no browser suite.
+  affectedGroup('gold-qa-eval', new RegExp(`^nextjs/(?:${exactPathAlternation(GOLD_QA_EVAL_AFFECTED_PATHS)})$`),
+    { unitFiles: GOLD_QA_EVAL_AFFECTED_UNIT_FILES }),
   // OCR JSON read bound: the seven exact paths above select fifteen direct suites and no browser suite.
   affectedGroup('ocr-json-bound', new RegExp(`^nextjs/(?:${exactPathAlternation(OCR_JSON_BOUND_AFFECTED_PATHS)})$`),
     { unitFiles: OCR_JSON_BOUND_AFFECTED_UNIT_FILES }),

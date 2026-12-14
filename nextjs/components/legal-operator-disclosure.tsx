@@ -18,7 +18,8 @@ export default function LegalOperatorDisclosure({ compact = false }: { compact?:
   if (compact) {
     return (
       <p className="fine">
-        {operator.businessName} · Representative {operator.representative} · Business registration {operator.businessNumber}<br />
+        {operator.businessName} · Representative {operator.representative} · Business registration {operator.businessNumber}
+        {operator.mailOrderNumber ? <> · Mail-order registration {operator.mailOrderNumber}</> : null}<br />
         {operator.address} · <a href={`tel:${operator.phone}`}>{operator.phone}</a> · <a href={`mailto:${operator.email}`}>{operator.email}</a>
       </p>
     );
@@ -28,6 +29,7 @@ export default function LegalOperatorDisclosure({ compact = false }: { compact?:
       <dt>Business</dt><dd>{operator.businessName}</dd>
       <dt>Representative</dt><dd>{operator.representative}</dd>
       <dt>Business registration</dt><dd>{operator.businessNumber}</dd>
+      {operator.mailOrderNumber ? <><dt>Mail-order registration</dt><dd>{operator.mailOrderNumber}</dd></> : null}
       <dt>Business address</dt><dd>{operator.address}</dd>
       <dt>Contact</dt><dd><a href={`tel:${operator.phone}`}>{operator.phone}</a> · <a href={`mailto:${operator.email}`}>{operator.email}</a></dd>
     </dl>

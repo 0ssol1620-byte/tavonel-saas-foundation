@@ -8240,6 +8240,44 @@ test('affected ask-quality-eval runner admits the exact registered eval suite an
     assert.throws(() => validateSelectedPath(sibling, 'unit', process.cwd()), /Unsupported unit path/);
   }
 });
+import { GOLD_QA_EVAL_AFFECTED_PATHS, GOLD_QA_EVAL_AFFECTED_UNIT_FILES } from './repair-scope.mjs';
+// Gold QA eval harness (BACKLOG #22): four exact paths, one direct suite, no browser suite.
+test('affected gold-qa-eval owner: 4 exact paths select 1 direct suite and no browser suite; neighbours stay unmapped', () => {
+  const paths = ['eval/gold-qa/README.md', 'eval/gold-qa/gold-qa.ts', 'eval/gold-qa/metrics.test.ts', 'eval/gold-qa/run_gold_qa.mjs'];
+  const suites = ['eval/gold-qa/metrics.test.ts'];
+  assert.deepEqual([[...GOLD_QA_EVAL_AFFECTED_PATHS], [...GOLD_QA_EVAL_AFFECTED_UNIT_FILES]], [paths, suites]);
+  for (const path of paths) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(o => o.match.test('nextjs/' + path)).map(o => o.group), ['gold-qa-eval'], path);
+    const map = affectedMap([affectedRecord('M', ['nextjs/' + path])]);
+    assert.deepEqual([map.failures, map.groups, map.unmappedPaths, map.unitFiles, map.browserFiles, map.databaseTests], [[], ['gold-qa-eval'], [], suites, [], []], path);
+    assert.deepEqual([map.runCdrWorkerChecks, map.runSelectorContracts, map.databaseChanged, map.nativeEvidence.disposition], [false, false, false, 'fresh-seven-case-native-run-required'], path);
+  }
+  for (const adjacent of ['nextjs/eval/gold-qa/results/report.json', 'nextjs/eval/gold-qa/other.ts', 'nextjs/eval/gold-qa/metrics.test.tsx', 'nextjs/eval/gold-qa/gold-qa.test.ts', 'eval/gold-qa/gold-qa.ts']) {
+    const unknown = affectedMap([affectedRecord('A', [adjacent], '000000')]);
+    assert.deepEqual([unknown.failures, unknown.unmappedPaths], [[`unmapped changed endpoint: ${adjacent}`], [adjacent]], adjacent);
+  }
+});
+test('affected gold-qa-eval runner admits the exact registered eval suite and refuses unregistered siblings', async () => {
+  const { buildUnitArgs, validateSelectedPath } = await import('./run-repair-check.mjs');
+  const file = 'eval/gold-qa/metrics.test.ts';
+  assert.equal(validateSelectedPath(file, 'unit', process.cwd()), file);
+  assert.ok(buildUnitArgs([file], '/tmp/reviewed-gold-qa-unit.json').includes(file));
+  for (const sibling of ['eval/gold-qa/other.test.ts', 'eval/gold-qa/metrics.test.tsx', 'eval/ask-eval/metrics.test.ts']) {
+    assert.throws(() => validateSelectedPath(sibling, 'unit', process.cwd()), /Unsupported unit path/);
+  }
+});
+// Mail-order registration row: three exact paths select two direct suites and no browser suite; neighbours stay unmapped.
+test('affected legal-operator-disclosure owner: 3 exact paths select 2 direct suites; neighbours stay unmapped', () => {
+  const suites = ['lib/legal-operator.test.ts', 'lib/legal-terms-consistency.test.ts'];
+  for (const path of ['lib/legal-operator.ts', 'lib/legal-operator.test.ts', 'components/legal-operator-disclosure.tsx']) {
+    const map = affectedMap([affectedRecord('M', ['nextjs/' + path])]);
+    assert.deepEqual([map.failures, map.groups, map.unmappedPaths, map.unitFiles, map.browserFiles, map.databaseTests], [[], ['legal-operator-disclosure'], [], suites, [], []], path);
+  }
+  for (const adjacent of ['nextjs/lib/legal-operator.mjs', 'nextjs/components/legal-operator-disclosure.test.tsx']) {
+    const unknown = affectedMap([affectedRecord('A', [adjacent], '000000')]);
+    assert.deepEqual([unknown.failures, unknown.unmappedPaths], [[`unmapped changed endpoint: ${adjacent}`], [adjacent]], adjacent);
+  }
+});
 import { W1_TRIAL_OPS_AFFECTED_PATHS, W1_TRIAL_OPS_AFFECTED_UNIT_FILES } from './repair-scope.mjs';
 // W1 trial AI access + operations alert producers (codex/w1-a2-20261104): ten exact paths, seventeen direct suites, no browser suite.
 test('affected w1-trial-ops owner: 10 exact paths select 17 direct suites and no browser suite; neighbours stay unmapped', () => {
