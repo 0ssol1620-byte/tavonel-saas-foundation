@@ -161,9 +161,11 @@
   text-underline-offset: 3px;
 }
 
-.link:hover {
-  color: var(--v34-fg);
-  text-decoration-thickness: 2px;
+@media (hover: hover) and (pointer: fine) {
+  .link:hover {
+    color: var(--v34-fg);
+    text-decoration-thickness: 2px;
+  }
 }
 
 .link:focus-visible {

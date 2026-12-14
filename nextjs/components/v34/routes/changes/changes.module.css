@@ -50,9 +50,11 @@
   min-height: 44px;
 }
 
-.textLink:hover,
-.sourceLink:hover {
-  color: var(--v34-fg);
+@media (hover: hover) and (pointer: fine) {
+  .textLink:hover,
+  .sourceLink:hover {
+    color: var(--v34-fg);
+  }
 }
 
 .textLink:focus-visible,

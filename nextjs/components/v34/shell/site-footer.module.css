@@ -162,11 +162,13 @@
   white-space: nowrap;
 }
 
-.link:hover,
-.brand:hover,
-.summary:hover {
-  text-decoration: underline;
-  text-underline-offset: 5px;
+@media (hover: hover) and (pointer: fine) {
+  .link:hover,
+  .brand:hover,
+  .summary:hover {
+    text-decoration: underline;
+    text-underline-offset: 5px;
+  }
 }
 
 .link:focus-visible,

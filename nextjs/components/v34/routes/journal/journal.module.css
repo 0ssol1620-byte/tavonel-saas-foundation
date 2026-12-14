@@ -29,8 +29,10 @@
   text-decoration: none;
 }
 
-.card:hover {
-  border-color: var(--v34-fg-border);
+@media (hover: hover) and (pointer: fine) {
+  .card:hover {
+    border-color: var(--v34-fg-border);
+  }
 }
 
 .card:focus-visible {
@@ -85,8 +87,10 @@
   text-underline-offset: 4px;
 }
 
-.card:hover .cardAction {
-  color: var(--v34-fg);
+@media (hover: hover) and (pointer: fine) {
+  .card:hover .cardAction {
+    color: var(--v34-fg);
+  }
 }
 
 @media (min-width: 761px) {
@@ -136,9 +140,11 @@
   text-underline-offset: 4px;
 }
 
-.referenceLink:hover {
-  color: var(--v34-fg);
-  text-decoration-thickness: 2px;
+@media (hover: hover) and (pointer: fine) {
+  .referenceLink:hover {
+    color: var(--v34-fg);
+    text-decoration-thickness: 2px;
+  }
 }
 
 .referenceLink:focus-visible {
@@ -223,9 +229,11 @@
 }
 
 /* Hover paints the ground, as the /security jump pills do, so a selected chip answers it too. */
-.filter:hover {
-  background: var(--v34-fg-hover);
-  color: var(--v34-fg);
+@media (hover: hover) and (pointer: fine) {
+  .filter:hover {
+    background: var(--v34-fg-hover);
+    color: var(--v34-fg);
+  }
 }
 
 .filter:focus-visible {

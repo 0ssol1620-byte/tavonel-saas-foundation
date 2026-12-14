@@ -12,8 +12,10 @@
   cursor: pointer;
 }
 
-.trigger:hover {
-  background: var(--v34-fg-hover);
+@media (hover: hover) and (pointer: fine) {
+  .trigger:hover {
+    background: var(--v34-fg-hover);
+  }
 }
 
 .trigger:focus-visible,
@@ -94,8 +96,10 @@
   cursor: pointer;
 }
 
-.close:hover {
-  background: var(--v34-fg-hover);
+@media (hover: hover) and (pointer: fine) {
+  .close:hover {
+    background: var(--v34-fg-hover);
+  }
 }
 
 .nav {
@@ -213,19 +217,23 @@
   text-decoration: none;
 }
 
-.cta:hover {
-  background: var(--v34-fg-action-hover);
+@media (hover: hover) and (pointer: fine) {
+  .cta:hover {
+    background: var(--v34-fg-action-hover);
+  }
 }
 
 /* The drawer's links answer the pointer the way the header's do, the current page's included. */
-.brand:hover,
-.primaryLink:hover,
-.summary:hover,
-.link:hover,
-.signIn:hover {
-  color: var(--v34-fg-nav-hover);
-  text-decoration: underline;
-  text-underline-offset: 6px;
+@media (hover: hover) and (pointer: fine) {
+  .brand:hover,
+  .primaryLink:hover,
+  .summary:hover,
+  .link:hover,
+  .signIn:hover {
+    color: var(--v34-fg-nav-hover);
+    text-decoration: underline;
+    text-underline-offset: 6px;
+  }
 }
 
 @media (forced-colors: active) {

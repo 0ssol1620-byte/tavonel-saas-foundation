@@ -71,8 +71,10 @@
 }
 
 /* The link already has a line; the hover says "this one" with the surface's full-strength text colour. */
-.link:hover {
-  color: var(--v34-fg);
+@media (hover: hover) and (pointer: fine) {
+  .link:hover {
+    color: var(--v34-fg);
+  }
 }
 
 .link:focus-visible {

@@ -27,9 +27,11 @@
   color: var(--v34-white);
 }
 
-.primary:hover {
-  background: var(--v34-header-btn-hover);
-  color: var(--v34-white);
+@media (hover: hover) and (pointer: fine) {
+  .primary:hover {
+    background: var(--v34-header-btn-hover);
+    color: var(--v34-white);
+  }
 }
 
 .secondary {
@@ -38,9 +40,11 @@
   color: var(--v34-fg, var(--v34-ink));
 }
 
-.secondary:hover {
-  background: var(--v34-fg-hover, var(--v34-secondary-hover));
-  color: var(--v34-fg, var(--v34-ink));
+@media (hover: hover) and (pointer: fine) {
+  .secondary:hover {
+    background: var(--v34-fg-hover, var(--v34-secondary-hover));
+    color: var(--v34-fg, var(--v34-ink));
+  }
 }
 
 .onDark {
@@ -48,9 +52,11 @@
   color: var(--v34-lime-ink);
 }
 
-.onDark:hover {
-  background: var(--v34-lime-hover);
-  color: var(--v34-lime-ink);
+@media (hover: hover) and (pointer: fine) {
+  .onDark:hover {
+    background: var(--v34-lime-hover);
+    color: var(--v34-lime-ink);
+  }
 }
 
 /* Both colours are restated and opacity is 1: a faded pair is a different pair. */

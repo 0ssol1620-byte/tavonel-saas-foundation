@@ -98,9 +98,11 @@
   padding-block: 0;
 }
 
-.mail:hover {
-  color: var(--v34-fg);
-  text-decoration-thickness: 2px;
+@media (hover: hover) and (pointer: fine) {
+  .mail:hover {
+    color: var(--v34-fg);
+    text-decoration-thickness: 2px;
+  }
 }
 
 .mail:focus-visible {
@@ -185,8 +187,10 @@
   content: "\2212";
 }
 
-.question:hover {
-  color: var(--v34-fg-link);
+@media (hover: hover) and (pointer: fine) {
+  .question:hover {
+    color: var(--v34-fg-link);
+  }
 }
 
 .question:focus-visible {
@@ -210,9 +214,11 @@
   text-underline-offset: 3px;
 }
 
-.inline:hover {
-  color: var(--v34-fg);
-  text-decoration-thickness: 2px;
+@media (hover: hover) and (pointer: fine) {
+  .inline:hover {
+    color: var(--v34-fg);
+    text-decoration-thickness: 2px;
+  }
 }
 
 .inline:focus-visible {

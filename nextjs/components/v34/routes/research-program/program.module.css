@@ -106,10 +106,12 @@
   display: inline;
 }
 
-.textLink:hover,
-.inlineLink:hover {
-  color: var(--v34-fg);
-  text-decoration-thickness: 2px;
+@media (hover: hover) and (pointer: fine) {
+  .textLink:hover,
+  .inlineLink:hover {
+    color: var(--v34-fg);
+    text-decoration-thickness: 2px;
+  }
 }
 
 .textLink:focus-visible,

@@ -39,9 +39,11 @@
 }
 
 /* A row answers the pointer. The shared sheet styles no :hover, so the band adds the one rule here instead of forking it. */
-.stage [aria-pressed]:hover {
-  border-color: var(--v34-lime);
-  background: var(--v34-band-hover, var(--g2));
+@media (hover: hover) and (pointer: fine) {
+  .stage [aria-pressed]:hover {
+    border-color: var(--v34-lime);
+    background: var(--v34-band-hover, var(--g2));
+  }
 }
 
 /*
@@ -222,8 +224,10 @@
   text-underline-offset: 3px;
 }
 
-.open:hover {
-  color: var(--v34-lime-hover);
+@media (hover: hover) and (pointer: fine) {
+  .open:hover {
+    color: var(--v34-lime-hover);
+  }
 }
 
 .open:focus-visible {

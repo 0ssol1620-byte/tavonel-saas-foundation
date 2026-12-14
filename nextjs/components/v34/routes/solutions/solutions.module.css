@@ -43,9 +43,11 @@
   color: var(--v34-d-ink);
 }
 
-.card:hover {
-  background: var(--v34-fg-hover);
-  color: var(--v34-fg);
+@media (hover: hover) and (pointer: fine) {
+  .card:hover {
+    background: var(--v34-fg-hover);
+    color: var(--v34-fg);
+  }
 }
 
 .kicker {
@@ -86,11 +88,13 @@
   inset: 0;
 }
 
-.link:hover {
-  color: var(--v34-fg);
-  text-decoration: underline;
-  text-decoration-thickness: 2px;
-  text-underline-offset: 4px;
+@media (hover: hover) and (pointer: fine) {
+  .link:hover {
+    color: var(--v34-fg);
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 4px;
+  }
 }
 
 .link:focus-visible {
@@ -169,8 +173,10 @@
 }
 
 @media (forced-colors: active) {
-  .card:hover {
-    outline: 2px solid Highlight;
+  @media (hover: hover) and (pointer: fine) {
+    .card:hover {
+      outline: 2px solid Highlight;
+    }
   }
 
   .link:focus-visible {

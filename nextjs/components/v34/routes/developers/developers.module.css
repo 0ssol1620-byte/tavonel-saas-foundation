@@ -15,9 +15,11 @@
   text-underline-offset: 4px;
 }
 
-.inlineLink:hover {
-  background: var(--v34-fg-hover);
-  color: var(--v34-fg);
+@media (hover: hover) and (pointer: fine) {
+  .inlineLink:hover {
+    background: var(--v34-fg-hover);
+    color: var(--v34-fg);
+  }
 }
 
 /* Inside a sentence (lead decisions 23 and 25): the gate notice and the sample note. A plain inline box
@@ -31,9 +33,11 @@
   text-underline-offset: 4px;
 }
 
-.sentenceLink:hover {
-  background: var(--v34-fg-hover);
-  color: var(--v34-fg);
+@media (hover: hover) and (pointer: fine) {
+  .sentenceLink:hover {
+    background: var(--v34-fg-hover);
+    color: var(--v34-fg);
+  }
 }
 
 /* Inside a sentence the ring sits closer than the row link's 4px: at 4px it reached 0.41 to 1.2px into the line above (WO-CI-30). */
@@ -194,9 +198,11 @@
   overflow-wrap: anywhere;
 }
 
-.fileLink:hover {
-  background: var(--v34-fg-hover);
-  color: var(--v34-fg);
+@media (hover: hover) and (pointer: fine) {
+  .fileLink:hover {
+    background: var(--v34-fg-hover);
+    color: var(--v34-fg);
+  }
 }
 
 .fileLink:focus-visible {
@@ -258,14 +264,16 @@
   line-height: 1.5;
 }
 
-.nextLink:hover {
-  background: var(--v34-fg-hover);
-  color: var(--v34-fg);
-}
+@media (hover: hover) and (pointer: fine) {
+  .nextLink:hover {
+    background: var(--v34-fg-hover);
+    color: var(--v34-fg);
+  }
 
-.nextLink:hover .nextTitle {
-  color: var(--v34-fg-link);
-  text-decoration: underline;
+  .nextLink:hover .nextTitle {
+    color: var(--v34-fg-link);
+    text-decoration: underline;
+  }
 }
 
 .nextLink:focus-visible {

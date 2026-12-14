@@ -35,8 +35,10 @@
   text-underline-offset: 3px;
 }
 
-.filingLink:hover {
-  color: var(--v34-fg);
+@media (hover: hover) and (pointer: fine) {
+  .filingLink:hover {
+    color: var(--v34-fg);
+  }
 }
 
 .filingLink:focus-visible,
@@ -69,8 +71,10 @@
   text-underline-offset: 3px;
 }
 
-.exploreLink:hover {
-  color: var(--v34-fg);
+@media (hover: hover) and (pointer: fine) {
+  .exploreLink:hover {
+    color: var(--v34-fg);
+  }
 }
 
 .points {

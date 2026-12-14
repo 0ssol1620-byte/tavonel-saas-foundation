@@ -30,10 +30,12 @@
   display: inline;
 }
 
-.link:hover,
-.inlineLink:hover {
-  background: var(--v34-fg-hover);
-  color: var(--v34-fg);
+@media (hover: hover) and (pointer: fine) {
+  .link:hover,
+  .inlineLink:hover {
+    background: var(--v34-fg-hover);
+    color: var(--v34-fg);
+  }
 }
 
 .link:focus-visible,
@@ -192,9 +194,11 @@
   cursor: pointer;
 }
 
-.summary:hover {
-  color: var(--v34-fg);
-  text-decoration: underline;
+@media (hover: hover) and (pointer: fine) {
+  .summary:hover {
+    color: var(--v34-fg);
+    text-decoration: underline;
+  }
 }
 
 .summary:focus-visible {

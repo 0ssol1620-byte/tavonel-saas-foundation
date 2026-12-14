@@ -154,9 +154,11 @@
   transition-property: none;
 }
 
-.heroPlay:hover:not(:disabled) {
-  border-color: var(--v34-world-control-line-hover);
-  background-color: var(--v34-world-control-hover);
+@media (hover: hover) and (pointer: fine) {
+  .heroPlay:hover:not(:disabled) {
+    border-color: var(--v34-world-control-line-hover);
+    background-color: var(--v34-world-control-hover);
+  }
 }
 
 .heroPlay:disabled {
@@ -231,10 +233,12 @@
   cursor: pointer;
 }
 
-.control:hover:not(:disabled) {
-  border-color: var(--v34-world-control-line-hover);
-  color: var(--v34-world-ink);
-  background-color: var(--v34-world-control-hover);
+@media (hover: hover) and (pointer: fine) {
+  .control:hover:not(:disabled) {
+    border-color: var(--v34-world-control-line-hover);
+    color: var(--v34-world-ink);
+    background-color: var(--v34-world-control-hover);
+  }
 }
 
 .control[aria-pressed="true"] {
@@ -243,10 +247,12 @@
   background-color: var(--v34-lime);
 }
 
-.control[aria-pressed="true"]:hover:not(:disabled) {
-  border-color: var(--v34-lime-hover);
-  color: var(--v34-forest);
-  background-color: var(--v34-lime-hover);
+@media (hover: hover) and (pointer: fine) {
+  .control[aria-pressed="true"]:hover:not(:disabled) {
+    border-color: var(--v34-lime-hover);
+    color: var(--v34-forest);
+    background-color: var(--v34-lime-hover);
+  }
 }
 
 .control:disabled {
@@ -479,9 +485,11 @@
   text-underline-offset: 3px;
 }
 
-.source:hover {
-  color: var(--v34-lime);
-  background-color: var(--v34-world-control-hover);
+@media (hover: hover) and (pointer: fine) {
+  .source:hover {
+    color: var(--v34-lime);
+    background-color: var(--v34-world-control-hover);
+  }
 }
 
 /* The claim panel's /explore link: the .source look, as a thumb-sized target. */

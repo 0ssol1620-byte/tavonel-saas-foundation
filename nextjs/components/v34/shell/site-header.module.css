@@ -35,10 +35,12 @@
 }
 
 /* The wordmark answers the pointer as the links beside it do; on the deep surface the hover colour equals the resting ink, so the underline is what paints. */
-.brand:hover {
-  color: var(--v34-fg-nav-hover);
-  text-decoration: underline;
-  text-underline-offset: 6px;
+@media (hover: hover) and (pointer: fine) {
+  .brand:hover {
+    color: var(--v34-fg-nav-hover);
+    text-decoration: underline;
+    text-underline-offset: 6px;
+  }
 }
 
 .brand:focus-visible,
@@ -80,10 +82,12 @@
   text-decoration: none;
 }
 
-.link:hover {
-  color: var(--v34-fg-nav-hover);
-  text-decoration: underline;
-  text-underline-offset: 6px;
+@media (hover: hover) and (pointer: fine) {
+  .link:hover {
+    color: var(--v34-fg-nav-hover);
+    text-decoration: underline;
+    text-underline-offset: 6px;
+  }
 }
 
 .link[aria-current="page"] {
@@ -93,8 +97,10 @@
 
 /* Dark-theme stage 2.3. On a deep page the hover colour equals the resting ink and the current link is already underlined, so hovering it
    painted nothing (the V34 matrix's state-hover on /pricing, the first deep page with a primary-nav link of its own). It steps to the muted ink. */
-[data-v34-chrome="deep"] .link[aria-current="page"]:hover {
-  color: var(--v34-fg-muted);
+@media (hover: hover) and (pointer: fine) {
+  [data-v34-chrome="deep"] .link[aria-current="page"]:hover {
+    color: var(--v34-fg-muted);
+  }
 }
 
 .actions {
@@ -113,10 +119,12 @@
   text-decoration: none;
 }
 
-.signIn:hover {
-  color: var(--v34-fg-nav-hover);
-  text-decoration: underline;
-  text-underline-offset: 6px;
+@media (hover: hover) and (pointer: fine) {
+  .signIn:hover {
+    color: var(--v34-fg-nav-hover);
+    text-decoration: underline;
+    text-underline-offset: 6px;
+  }
 }
 
 .cta {
@@ -136,9 +144,11 @@
   transition: background-color var(--v34-move) ease;
 }
 
-.cta:hover {
-  background: var(--v34-fg-action-hover);
-  color: var(--v34-fg-action-ink);
+@media (hover: hover) and (pointer: fine) {
+  .cta:hover {
+    background: var(--v34-fg-action-hover);
+    color: var(--v34-fg-action-ink);
+  }
 }
 
 @media (max-width: 1100px) {
