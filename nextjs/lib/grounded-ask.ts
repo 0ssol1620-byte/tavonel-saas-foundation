@@ -461,7 +461,7 @@ export type PacketAnswer = {
  */
 export function answerFromContextPacket(
   packet: ContextPacket,
-  meta: { collectionId: string; manifestDigest: string },
+  meta: { collectionId: string; manifestDigest: string; facetExpansion?: boolean },
 ): PacketAnswer {
   const cited = packet.items.filter(item => item.evidenceIds.length > 0 && item.text.trim().length > 0);
   // The pipeline already ordered the items (ask-evidence-window.ts rule 1); this only cuts windows.
@@ -472,7 +472,7 @@ export function answerFromContextPacket(
   const entities = entityTerms(terms, cited.map((item, index) => ({ source: item.sourceVersionId, tokens: citedTokens[index]! })));
   const citations: PacketCitation[] = cited
     .map(item => {
-      const window = evidenceWindow(item.text, terms, spread, entities);
+      const window = evidenceWindow(item.text, terms, spread, entities, undefined, meta.facetExpansion === true);
       return {
       evidenceId: item.evidenceIds[0]!,
       evidenceIds: [...item.evidenceIds],

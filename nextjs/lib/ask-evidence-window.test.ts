@@ -53,6 +53,70 @@ describe("entity terms", () => {
   });
 });
 
+// The 5-slot anchor score [spread, window words, own words, numbers, entities] is the flag-ON path
+// (windowAnchor, set from facetExpansionEnabled); the default is the 4-slot order that predates it.
+describe("evidence window anchor scoring (window term count slot)", () => {
+  const LIMIT = 25;
+  const fruit = questionTerms("apples pears plums");
+  const ONES = fruit.map(() => 1);
+  const barrier = "x".repeat(24); // alone it fits the limit, and no neighbour can join it
+  const cluster = "apples\npears\nplums";
+  const text = [cluster, barrier, "apples pears"].join("\n");
+  const excerptOf = (source: string, window: { start: number; end: number }) => source.slice(window.start, window.end);
+
+  it("ranks the grown window's distinct question words above a span's own words, when on", () => {
+    const on = evidenceWindow(text, fruit, ONES, [], LIMIT, true);
+    expect(excerptOf(text, on)).toBe(cluster);
+    // Off keeps the order that predates the slot: the two-word span wins on its own words.
+    const off = evidenceWindow(text, fruit, ONES, [], LIMIT);
+    expect(excerptOf(text, off)).toBe("apples pears");
+    expect(evidenceWindow(text, fruit, ONES, [], LIMIT, false)).toEqual(off);
+  });
+
+  it("falls through to the span's own words when the window counts tie", () => {
+    const tied = ["apples", "pears", barrier, "apples pears"].join("\n");
+    expect(excerptOf(tied, evidenceWindow(tied, fruit, ONES, [], LIMIT, true))).toBe("apples pears");
+  });
+
+  it("breaks a full tie on the earliest span, the same on every call", () => {
+    const twice = [cluster, barrier, cluster].join("\n");
+    const first = evidenceWindow(twice, fruit, ONES, [], LIMIT, true);
+    expect(first.start).toBe(0);
+    expect(excerptOf(twice, first)).toBe(cluster);
+    for (let run = 0; run < 3; run += 1) expect(evidenceWindow(twice, fruit, ONES, [], LIMIT, true)).toEqual(first);
+    expect(evidenceWindow(twice, fruit, ONES, [], LIMIT)).toEqual(first);
+  });
+
+  it("lets numbers, then entity terms, settle what the earlier slots leave tied", () => {
+    const numbers = questionTerms("apples 2023");
+    const numeric = ["apples", barrier, "apples 2023"].join("\n");
+    expect(excerptOf(numeric, evidenceWindow(numeric, numbers, [1, 1], [], LIMIT, true))).toBe("apples 2023");
+    const named = questionTerms("apples nora");
+    const entity = ["apples", barrier, "apples nora"].join("\n");
+    expect(excerptOf(entity, evidenceWindow(entity, named, [1, 1], [named[1]!], LIMIT, true))).toBe("apples nora");
+  });
+
+  it("anchors on the opening when no span holds a question word, and when there are no terms", () => {
+    const none = "zzz\nyyy";
+    for (const flag of [true, false]) {
+      expect(excerptOf(none, evidenceWindow(none, fruit, ONES, [], LIMIT, flag))).toBe(none);
+      expect(evidenceWindow(none, [], [], [], LIMIT, flag).start).toBe(0);
+    }
+  });
+
+  it("includes a neighbour that lands exactly on the limit and excludes one a character past it", () => {
+    const pair = "apples\npears"; // 12 characters from the first start to the last end
+    expect(evidenceWindow(pair, fruit, ONES, [], 12, true)).toEqual({ start: 0, end: 12, regionLength: 12 });
+    expect(excerptOf(pair, evidenceWindow(pair, fruit, ONES, [], 11, true))).toBe("apples");
+    expect(excerptOf(pair, evidenceWindow(pair, fruit, ONES, [], 11))).toBe("apples");
+  });
+
+  it("still refuses a blank region and a bad spread with the slot on", () => {
+    expect(() => evidenceWindow(" \n ", fruit, ONES, [], LIMIT, true)).toThrow("evidence_window_blank_region");
+    expect(() => evidenceWindow(text, fruit, [1, 1], [], LIMIT, true)).toThrow("evidence_window_spread_invalid");
+  });
+});
+
 describe("evidence window", () => {
   const terms = questionTerms("Quillmore revenue 2023");
   const ONE = terms.map(() => 1);
