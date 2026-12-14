@@ -578,7 +578,7 @@ const KO: GuideChapter[] = [
     ],
     links: [
       { href: "/docs/concepts", label: "개념" },
-      { href: "/product/compiled-world", label: "Compiled World" },
+      { href: "/world", label: "Compiled World" },
     ],
   },
   {

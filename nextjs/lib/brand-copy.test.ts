@@ -108,11 +108,6 @@ const COPY_SURFACES = [
   "components/guide/guide-page.tsx",
   "app/guide/page.tsx",
   "app/pricing/page.tsx",
-  "app/product/page.tsx",
-  "app/product/knowledge-compiler/page.tsx",
-  "app/product/document-understanding/page.tsx",
-  "app/product/compiled-world/page.tsx",
-  "app/product/continuous-knowledge/page.tsx",
   "lib/compiler-contract.ts",
   // The drawing is copy, not geometry: ten stage titles, a legend whose stroke weight asserts
   // what runs in this deployment, and the <desc> paragraph that is the whole of what a screen
@@ -188,9 +183,6 @@ const COPY_SURFACES = [
     place a reader sees before the page loads.
   */
   "app/evidence/page.tsx",
-  "app/knowledge-compiler/page.tsx",
-  "app/resources/page.tsx",
-  "app/integrations/page.tsx",
   "app/security/page.tsx",
   "app/status/page.tsx",
   "app/opengraph-image.tsx",
@@ -865,10 +857,6 @@ describe("public copy", () => {
     expect(stage).not.toContain("SOURCE_CENSUS");
   });
 
-  /* Qualification words remain valid internal states, but a buyer-facing source path uses the
-     access mode and an actionable connection check instead of an unexplained maturity badge. */
-  const A4_WORDS = ["QUALIFIED", "BETA", "ENTERPRISE-ASSISTED", "UNSUPPORTED"];
-
   it("keeps qualification details reachable without leading the landing page with a beta badge", () => {
     const source = landingSource();
     // WO-REL-4 closing round: the workspace's source choices moved to their own module so they can be rendered in a test.
@@ -920,43 +908,6 @@ describe("public copy", () => {
     expect(workspace).not.toContain("Assisted setup");
   });
 
-  it("keeps internal qualification vocabulary out of the integration buying path", () => {
-    const source = read("app/integrations/page.tsx").replace(
-      /\/\*[\s\S]*?\*\//g,
-      " "
-    );
-    for (const word of A4_WORDS)
-      expect(source.toUpperCase()).not.toContain(`>${word}<`);
-    expect(source).not.toContain("SUPPORT_LEVELS");
-    expect(source).toContain('access: "Read-only"');
-    // BA-071: "and", like every other fold label on the site.
-    expect(source).toContain("Security and sync details");
-    expect(source).toContain(
-      "Verify the provider account in Workspace before the first sync."
-    );
-
-    /*
-      BA-061 / BA-065. This test's own subject, pinned the other way round.
-
-      Every connector's Deletion row ended on our internal qualification state, and the page's
-      last paragraph before "Connect a source" said no customer install had ever been qualified
-      end to end. Each row now states what the adapter does at that event; the monitoring fact
-      -- a real buying input -- moved into the fold as "Monitoring", written as where a failed
-      run surfaces. So: none of that vocabulary comes back, and the behaviour it displaced is
-      still on the page.
-    */
-    expect(source).not.toMatch(/qualification is still required/);
-    expect(source).not.toContain(
-      "No customer-run install of this agent has been qualified"
-    );
-    expect(
-      source.match(/nothing compiles from a source we can no longer read/g),
-      "one per connector"
-    ).toHaveLength(3);
-    expect(source).toContain("your scheduler is where a failed run surfaces");
-    expect(source).toContain("no inbound port");
-  });
-
   /*
     RESOLVED A-1: one locator shape may not be published as the shape of all evidence.
     Repair, 2026-09-06.
@@ -996,15 +947,11 @@ describe("public copy", () => {
   */
   const A1_SURFACES = [
     "components/landing-v2/landing-page.tsx",
-    "app/product/compiled-world/page.tsx",
     "app/solutions/[slug]/page.tsx",
     "lib/solution-proof-picks.ts",
     "app/api/page.tsx",
     "app/evidence/page.tsx",
     "app/enterprise/page.tsx",
-    "app/product/document-understanding/page.tsx",
-    "app/knowledge-compiler/page.tsx",
-    "app/resources/page.tsx",
     // V34: the thin /evidence and /enterprise pages render bodies from their route folders.
     ...v34CopySurfaces("components/v34/routes/evidence"),
     ...v34CopySurfaces("components/v34/routes/enterprise"),

@@ -2753,6 +2753,9 @@ export const LARGE_INTAKE_SPLIT_UNIT_FILES = Object.freeze(['lib/large-intake/pa
 // paths (135 -> 137), the same direct suites and browser specs; no suite or spec is added.
 // Direction C round 3 (PR #194, 2026-11-05): the explore frame's two components (its rest focus on /product) and the capture
 // component join as exact paths (139 -> 142); no suite or spec is added. The first-use spec gets its own owner below.
+// Dark D4A (2026-12-14, 146 -> 163): the nine retired routes' files are deleted endpoints (opengraph-image, css modules, diagram/sample
+// components, their page test) and two tests lost their importer of the deleted pages. A deleted path stays mapped (it is a changed endpoint);
+// only a deleted check leaves the selected unit files (lib/product-left-column.test.ts here, lib/explore-frame.test.ts in trust-copy).
 export const PUBLIC_MARKETING_AFFECTED_PATHS = Object.freeze([
   "docs/gtm/CLAIMS_REGISTRY.yaml",
   "nextjs/app/arena/page.tsx",
@@ -2770,7 +2773,9 @@ export const PUBLIC_MARKETING_AFFECTED_PATHS = Object.freeze([
 "nextjs/app/explore/page.tsx",
   "nextjs/app/how-it-works/opengraph-image.tsx",
   "nextjs/app/how-it-works/page.tsx",
+  "nextjs/app/integrations/opengraph-image.tsx",
   "nextjs/app/integrations/page.tsx",
+  "nextjs/app/knowledge-compiler/opengraph-image.tsx",
   "nextjs/app/knowledge-compiler/page.tsx",
   "nextjs/app/ko/contact/page.tsx",
   "nextjs/app/ko/evaluation/opengraph-image.tsx",
@@ -2782,12 +2787,20 @@ export const PUBLIC_MARKETING_AFFECTED_PATHS = Object.freeze([
   "nextjs/app/login/layout.tsx",
   "nextjs/app/not-found.tsx",
   "nextjs/app/paper-product.css",
+  "nextjs/app/product/compiled-world/opengraph-image.tsx",
   "nextjs/app/product/compiled-world/page.tsx",
+  "nextjs/app/product/continuous-knowledge/continuous-knowledge.module.css",
+  "nextjs/app/product/continuous-knowledge/opengraph-image.tsx",
   "nextjs/app/product/continuous-knowledge/page.tsx",
+  "nextjs/app/product/document-understanding/opengraph-image.tsx",
   "nextjs/app/product/document-understanding/page.tsx",
+  "nextjs/app/product/knowledge-compiler/page.tsx",
+  "nextjs/app/product/opengraph-image.tsx",
   "nextjs/app/product/page.tsx",
   "nextjs/app/reproducibility/page.tsx",
   "nextjs/app/research/page.tsx",
+  "nextjs/app/resources/opengraph-image.tsx",
+  "nextjs/app/resources/resources.module.css",
   "nextjs/app/security/page.tsx",
   "nextjs/app/sitemap.ts",
   "nextjs/app/solutions/page.tsx",
@@ -2806,6 +2819,8 @@ export const PUBLIC_MARKETING_AFFECTED_PATHS = Object.freeze([
   "nextjs/components/explore/explore-frame.tsx",
   "nextjs/components/explore/explore-stage.module.css",
   "nextjs/components/font-outline-probe.tsx",
+  "nextjs/components/knowledge-compiler-diagram.module.css",
+  "nextjs/components/knowledge-compiler-diagram.tsx",
   "nextjs/components/landing-v2/hero-statement.tsx",
   "nextjs/components/landing-v2/hero-still.tsx",
   "nextjs/components/landing-v2/home-measurement.tsx",
@@ -2832,6 +2847,8 @@ export const PUBLIC_MARKETING_AFFECTED_PATHS = Object.freeze([
   "nextjs/components/signed-product-demo.module.css",
   "nextjs/components/site-nav/desktop-primary-nav.tsx",
   "nextjs/components/vercel-collector.tsx",
+  "nextjs/components/world-diff-sample.tsx",
+  "nextjs/components/world-recompile-timeline.tsx",
   "nextjs/e2e/benchmarks.spec.ts",
   "nextjs/e2e/brand-tokens.spec.ts",
   "nextjs/e2e/compiler-contract.spec.ts",
@@ -2873,6 +2890,8 @@ export const PUBLIC_MARKETING_AFFECTED_PATHS = Object.freeze([
   "nextjs/lib/benchmark-registry.ts",
   "nextjs/lib/brand-copy.test.ts",
   "nextjs/lib/brand-tokens.test.ts",
+  "nextjs/lib/continuous-knowledge-page.test.ts",
+  "nextjs/lib/evidence-regions.test.ts",
   "nextjs/lib/funnel-events.ts",
   "nextjs/lib/hero-phone-mode.ts",
   "nextjs/lib/landing-v2-hero-statement.test.ts",
@@ -2890,6 +2909,7 @@ export const PUBLIC_MARKETING_AFFECTED_PATHS = Object.freeze([
   "nextjs/lib/seo-surface.test.ts",
   "nextjs/lib/site-nav-model.test.ts",
   "nextjs/lib/site-navigation.ts",
+  "nextjs/lib/solution-proof-sample.test.ts",
   "nextjs/lib/visual-refinement.test.ts",
   "nextjs/playwright.config.ts",
   "nextjs/public/film/source-inspection/desktop.webm",
@@ -2939,7 +2959,6 @@ export const PUBLIC_MARKETING_AFFECTED_UNIT_FILES = Object.freeze([
   "lib/pilot-evaluation-worksheet.test.ts",
   "lib/pricing-plan-overview.test.ts",
   "lib/product-claims-sync.test.ts",
-  "lib/product-left-column.test.ts",
   "lib/production-hardening.test.ts",
   "lib/production-posture.test.ts",
   "lib/prohibited-phrases.test.ts",
@@ -2948,6 +2967,7 @@ export const PUBLIC_MARKETING_AFFECTED_UNIT_FILES = Object.freeze([
   "lib/sample-analytics-admission.test.ts",
   "lib/seo-surface.test.ts",
   "lib/site-nav-model.test.ts",
+  "lib/solution-proof-sample.test.ts",
   "lib/solutions-hub.test.ts",
   "lib/solutions-thumbnails.test.ts",
   "lib/status-probe.test.ts",
@@ -3138,7 +3158,7 @@ export const TRIAL_TO_PAID_AFFECTED_UNIT_FILES = Object.freeze(['lib/activation-
 export const LEGAL_SEMICOLONS_AFFECTED_UNIT_FILES = Object.freeze(['lib/brand-copy.test.ts', 'lib/copy-trust-guard.test.ts', 'lib/forbidden-public-claims.test.ts', 'lib/guide-content.test.ts', 'lib/legal-terms-consistency.test.ts', 'lib/processing-consent-panel.test.ts', 'lib/product-claims-sync.test.ts', 'lib/production-hardening.test.ts', 'lib/seo-surface.test.ts', 'lib/status-probe.test.ts', 'lib/trust-page-answers.test.ts', 'lib/trust-provisions.test.ts']);
 // trust-copy-20261110: the two direct suites whose sample-disclaimer assertions moved to the positive label; each selects itself.
 export const TRUST_COPY_AFFECTED_PATHS = Object.freeze(['lib/explore-frame.test.ts', 'lib/public-package-proof.test.ts']);
-export const TRUST_COPY_AFFECTED_UNIT_FILES = Object.freeze(['lib/explore-frame.test.ts', 'lib/public-package-proof.test.ts']);
+export const TRUST_COPY_AFFECTED_UNIT_FILES = Object.freeze(['lib/public-package-proof.test.ts']);
 // sli-alert-noise-20261109: the probe-history reader signs at the real clock; the two SLI routes stop passing an evaluation instant to it.
 export const SLI_ALERT_NOISE_AFFECTED_PATHS = Object.freeze(['app/api/internal/sli/route.ts', 'lib/synthetic-probe-store.test.ts', 'lib/synthetic-probe-store.ts']);
 // pricing-one-step-buy-20261110: the refund request route and its rule, the billing card's refund section, the

@@ -134,9 +134,5 @@ describe("solution proof sample", () => {
     expect(solutions).toContain('<SolutionWorkflowProof kind={slug as SolutionSlug} pick={solution.proof} />');
     const workflow = readFileSync(join(process.cwd(), "app/solutions/solution-workflow-proof.tsx"), "utf8");
     expect(workflow).toContain('<SolutionProofSample pick={selectedPick} variant="excerpt" />');
-    const read = readFileSync(join(process.cwd(), "app/product/document-understanding/page.tsx"), "utf8");
-    expect(read).toContain('variant="crop"');
-    // BQ-077: and at the content width, not inside the 420px title rail.
-    expect(read).toContain("proofStyles.fullWidth");
   });
 });

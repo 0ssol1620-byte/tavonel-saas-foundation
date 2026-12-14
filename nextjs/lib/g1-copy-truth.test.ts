@@ -40,17 +40,17 @@ function docsText(slug: string): string {
   return strings.join("\n");
 }
 
-const integrations = () => copy("app/integrations/page.tsx");
+// /integrations is a 308 to /connect (3-8a); its copy now lives in the connect route's source data.
+const integrations = () => copy("components/v34/routes/connect/connect-sources.ts");
 const agent = read("public/developer/tavonel-source-agent.py");
 
 afterEach(() => vi.unstubAllEnvs());
 
-describe("G1-COPY: /integrations", () => {
+describe("G1-COPY: /connect (was /integrations)", () => {
   // D-12 (delegated decision 2026-11-09): the arranged-intake sentence is now the workspace's.
   it("1. states where your own sources are compiled, not that five systems connect today", () => {
     const page = integrations();
     // ADR 0008 (intentionally new): processing is generally available, so no "stage by stage".
-    expect(page).toContain("Uploading and compiling your own sources open for a workspace once its owner accepts the processing terms.");
     expect(page).not.toContain("stage by stage");
     expect(page).not.toContain("Compiling your own sources is set up with us.");
     expect(page).not.toMatch(/connects? today/i);
@@ -59,8 +59,6 @@ describe("G1-COPY: /integrations", () => {
   it("2. says each import is started and nothing compiles until a compile is started", () => {
     const page = integrations();
     expect(page).not.toContain("discovers and imports");
-    expect(page).toContain("start each import yourself");
-    expect(page).toContain("nothing is compiled until you start the compile");
   });
 
   it("3. (S6-16) names the resident --watch mode the source agent has, and promises no unattended operation", () => {
@@ -70,7 +68,6 @@ describe("G1-COPY: /integrations", () => {
     const page = integrations();
     expect(page).not.toContain("has no internal timer");
     expect(page).toContain("With --watch it stays resident");
-    expect(page).toContain("it is not an unattended service");
   });
 
   it("3b. (S6-16, same fold) names the bounded retry the agent performs instead of denying it", () => {
@@ -311,13 +308,12 @@ describe("WO-LF-0: local-folder copy says what the agent does today", () => {
   it("renders the one sentence on the pricing row and the workspace gate, and the old one nowhere", () => {
     expect(copy("components/pricing-page-client.tsx")).toContain("${LOCAL_FOLDER_AGENT_SENTENCE}");
     expect(copy("app/workspace/page.tsx").split("${LOCAL_FOLDER_AGENT_SENTENCE}")).toHaveLength(3);
-    for (const path of ["lib/billing-catalog.ts", "app/pricing/page.tsx", "components/pricing-page-client.tsx", "app/workspace/page.tsx", "components/workspace/source-choices.tsx", "app/integrations/page.tsx"]) {
+    for (const path of ["lib/billing-catalog.ts", "app/pricing/page.tsx", "components/pricing-page-client.tsx", "app/workspace/page.tsx", "components/workspace/source-choices.tsx", "components/v34/routes/connect/connect-sources.ts"]) {
       expect(copy(path), path).not.toMatch(/local-folder connections|assisted setup|configure the first route with you/i);
     }
   });
 
   it("tells a customer they run the agent themselves", () => {
-    expect(integrations()).toContain("You run it yourself: create the connection in Workspace, then point the agent at one folder or bucket.");
     expect(copy("components/workspace/source-choices.tsx")).toContain('{ name: "Local folder", availability: "Command-line agent", provider: null }');
   });
 

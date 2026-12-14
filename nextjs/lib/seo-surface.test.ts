@@ -440,13 +440,12 @@ describe("public surface: every disallowed path is deliberate", () => {
 
   /*
     Same reason as the noindex reader above: an annotation check that stopped recognising the
-    annotation would pass every path by finding no stub at all. The second assertion is the one
-    that catches the opposite mistake -- a live page mentioning the stub sentence in a comment
-    being read as a 404, which a substring test did.
+    annotation would pass every path by finding no stub at all. (A second assertion, that a live
+    page mentioning the stub sentence in a comment is not read as a 404, named
+    /product/continuous-knowledge and went with that page in 3-8a.)
   */
   it("recognises the retired-URL stubs it is guarding, and nothing else", () => {
     expect(pages.filter((page) => page.retiredStub).map((page) => page.route).sort()).toEqual(["/customers", "/film-2", "/film-3", "/film-4", "/research/experiments"]);
-    expect(pages.find((page) => page.route === "/product/continuous-knowledge")?.alwaysNotFound, "a live page that describes the stub pattern is being read as a stub").toBe(false);
   });
 });
 
@@ -853,16 +852,9 @@ describe("public surface: the sitemap says when, and names the feed", () => {
     "enterprise/opengraph-image.tsx",
     "evidence/opengraph-image.tsx",
     "explore/opengraph-image.tsx",
-    "integrations/opengraph-image.tsx",
-    "knowledge-compiler/opengraph-image.tsx",
     "opengraph-image.tsx",
     "privacy/opengraph-image.tsx",
-    "product/compiled-world/opengraph-image.tsx",
-    "product/continuous-knowledge/opengraph-image.tsx",
-    "product/document-understanding/opengraph-image.tsx",
-    "product/opengraph-image.tsx",
     "refunds/opengraph-image.tsx",
-    "resources/opengraph-image.tsx",
     "security/opengraph-image.tsx",
     "sources/opengraph-image.tsx",
     "status/opengraph-image.tsx",

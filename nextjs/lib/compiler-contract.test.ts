@@ -29,13 +29,6 @@ import {
 
 const read = (path: string) => readFileSync(resolve(import.meta.dirname, path), "utf8");
 
-/** Comments explain what a page may not say and must not themselves count as saying it. */
-const stripComments = (source: string) =>
-  source
-    .replace(/\{\s*\/\*[\s\S]*?\*\/\s*\}/g, " ")
-    .replace(/\/\*[\s\S]*?\*\//g, " ")
-    .replace(/^[ \t]*\/\/.*$/gm, " ");
-
 describe("compiler contract clauses", () => {
   it("carries the eight clauses of the contract, in contract order", () => {
     expect(CONTRACT_CLAUSES.map((entry) => entry.name)).toEqual([
@@ -371,8 +364,6 @@ describe("contract promises", () => {
       expect(entry.promise, `${entry.name} promises a command a reader cannot run`).not.toMatch(/\bpnpm\s/);
       expect(entry.body, `${entry.name} tells a reader to run a repository script`).not.toMatch(/\bpnpm\s/);
     }
-    expect(stripComments(read("../app/product/continuous-knowledge/page.tsx")), "the page names a pnpm script")
-      .not.toMatch(/\bpnpm\s/);
 
     // And the verifier a holder is told to run is now one a holder can actually download.
     const shipped = readdirSync(resolve(import.meta.dirname, "../public/developer"));
@@ -786,18 +777,6 @@ describe("the crawl surface for the contract route", () => {
     // whole suite it took 32.8 s (receipts/joint-ci-chrome/summary.txt:26). Limit = 110 s, 3x the slowest (35.8 s).
   }, 110_000);
 
-  it("makes no noindex claim the crawler that reaches this page could act on", () => {
-    // Stripped, because the comment above the metadata explains the field that used to be here.
-    const page = stripComments(read("../app/product/continuous-knowledge/page.tsx"));
-    expect(page, "the page is in the sitemap and noindex at once")
-      .not.toMatch(/robots:\s*\{[^}]*index:\s*false/);
-    expect(page).toContain(`canonical: "${ROUTE}"`);
-    expect(page).toContain(`openGraph: { url: "${ROUTE}", type: "website", siteName: "TAVONEL" }`);
-  });
-
-  it("is linked from the product index, which is what makes the disallow line matter", () => {
-    expect(read("../app/product/page.tsx")).toContain(ROUTE);
-  });
 });
 
 /*

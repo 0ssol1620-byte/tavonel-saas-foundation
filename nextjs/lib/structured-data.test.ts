@@ -122,9 +122,7 @@ describe("JSON-LD emitted anywhere in the tree", () => {
     named, so moving one still leaves a failure to read rather than a silent green.
   */
   it("finds the emission points it is guarding", () => {
-    // G1-018 (2026-09-16): /knowledge-compiler emits FAQPage built from the same five questions it renders.
     expect(emitters.map((file) => file.path.replaceAll("\\", "/")).sort()).toEqual([
-      "app/knowledge-compiler/page.tsx",
       "app/layout.tsx",
       "components/breadcrumb-json-ld.tsx",
       CATALOGUE_EMITTER,

@@ -305,11 +305,10 @@ describe("route-scoped global sheets", () => {
   const POLISH_ENTRIES = [
     "api/page.tsx", "benchmarks/gdp-pdf/page.tsx", "benchmarks/page.tsx", "changelog/page.tsx", "contact/page.tsx",
     "cookbooks/[slug]/page.tsx", "cookbooks/page.tsx", "docs/[section]/page.tsx", "docs/page.tsx", "error.tsx",
-    "evaluation/page.tsx", "guide/page.tsx", "how-it-works/page.tsx", "integrations/page.tsx", "login/page.tsx",
+    "evaluation/page.tsx", "guide/page.tsx", "login/page.tsx",
     "not-found.tsx", "oauth/authorize/page.tsx", "pricing/page.tsx", "privacy/page.tsx",
-    "product/compiled-world/page.tsx", "product/continuous-knowledge/page.tsx",
-    "product/document-understanding/page.tsx", "product/page.tsx", "refunds/page.tsx", "research/notes/page.tsx",
-    "resources/page.tsx", "solutions/[slug]/page.tsx", "solutions/page.tsx", "sources/page.tsx", "status/page.tsx",
+    "refunds/page.tsx", "research/notes/page.tsx",
+    "solutions/[slug]/page.tsx", "solutions/page.tsx", "sources/page.tsx", "status/page.tsx",
     "subprocessors/page.tsx", "terms/page.tsx", "trust/page.tsx",
   ];
   it("the root imports no product-polish.css, and Home does not reach it", () => {

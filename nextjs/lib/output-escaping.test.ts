@@ -33,18 +33,11 @@ const SOURCES = [...sourceFiles("app"), ...sourceFiles("components")].map((path)
 describe("raw HTML injection", () => {
   it("has exactly three dangerouslySetInnerHTML sinks, and all render JSON-LD from literals", () => {
     const users = SOURCES.filter((file) => file.text.includes("dangerouslySetInnerHTML"));
-    /*
-      The third is /knowledge-compiler's FAQPage block (G1-018), and it is justified here as this
-      assertion asks. Its values are the five question-and-answer pairs written in that file --
-      `QUESTIONS`, a module-level literal -- mapped into schema.org shapes and serialised through
-      `jsonLdHtml`. Nothing reaches it from a request, a document or a model, which is the same
-      standing the other two have, and the per-file assertions below apply to it unchanged.
-    */
     expect(
       users.map((file) => file.path).sort(),
       "a further raw-HTML sink is a design decision, not a refactor: justify it here or do not add it",
     ).toEqual([
-      "app/knowledge-compiler/page.tsx", "app/layout.tsx", "components/breadcrumb-json-ld.tsx",
+      "app/layout.tsx", "components/breadcrumb-json-ld.tsx",
       "components/pricing-page-client.tsx", "components/v34/shell/route-json-ld.tsx",
     ]);
     /*
@@ -78,10 +71,6 @@ describe("raw HTML injection", () => {
       "the pricing block uses authored FAQ rows selected by the product gate",
     ).toMatch(/const pricingJsonLd = \(purchaseReady: boolean, faqRows: typeof PURCHASE_FAQ\) => \(\{\s*\n\s*"@context": "https:\/\/schema\.org"/);
     expect(byPath.get("components/pricing-page-client.tsx")).toContain("const faqRows = purchaseFaqRows(selfService)");
-    // G1-018 (truth lane, 2026-09-16): /knowledge-compiler emits FAQPage from the same five questions it renders.
-    expect(byPath.get("app/knowledge-compiler/page.tsx")).toMatch(/__html: jsonLdHtml\(faqPageJsonLd\)/);
-    expect(byPath.get("app/knowledge-compiler/page.tsx"), "built from the page's own literal")
-      .toMatch(/mainEntity: QUESTIONS\.map/);
     // And none may go back to the bare serializer, which is what they both did until B7.
     for (const [path, text] of byPath) {
       expect(text, `${path}: __html must go through jsonLdHtml`).not.toMatch(/__html:\s*JSON\.stringify/);

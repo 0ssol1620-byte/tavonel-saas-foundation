@@ -69,7 +69,6 @@ const PUBLIC_SURFACE_SHEETS = [
   "components/explore/evidence-workbench.module.css",
   "components/pricing-plan-overview.module.css",
   "components/evaluation-page.module.css",
-  "components/marketing-story.module.css",
   "components/public-package-proof.module.css",
   "components/marketing-consent.module.css",
   "components/signed-product-demo.module.css",
@@ -326,9 +325,8 @@ describe("the legacy button radius is the 8px CTA radius", () => {
     expect(read("components/v34/tokens.module.css")).toContain("--v34-radius-button: 8px;");
   });
 
-  it("gives .btn / .btn-primary, the story-page .btn and the consent answers the 8px token, not the pill", () => {
+  it("gives .btn / .btn-primary and the consent answers the 8px token, not the pill", () => {
     expect(radiusOf("app/tavonel.css", ".btn,\n  .btn-primary {")).toBe("var(--tv-r-inst-lg)");
-    expect(radiusOf("components/marketing-story.module.css", ".process :global(.btn), .product :global(.btn) {")).toBe("var(--tv-r-inst-lg)");
     expect(radiusOf("components/marketing-consent.module.css", ".actions button { border-radius")).toBe("var(--tv-r-inst-lg)");
   });
 });
