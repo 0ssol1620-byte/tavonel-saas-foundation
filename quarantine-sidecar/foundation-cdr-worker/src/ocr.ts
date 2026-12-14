@@ -1062,6 +1062,18 @@ export function jevShadowLegTimeoutMs(remainingWallMs: number): number | null {
   return Number.isFinite(budget) && budget >= JEV_SHADOW_MIN_TIMEOUT_MS ? budget : null;
 }
 
+/**
+ * One bounded retry of the leg's reader request on a 502/503/504 or a network error (never on a 4xx). cand-052 (2026-12-15):
+ * the platform recycled the reader container under the request and the whole leg's receipts were lost to a single 502.
+ * The retry reuses the SAME signed headers (the gate context is bound to that request id and timestamp), so it must start
+ * inside the reader's 300 s signature TTL (SIGNATURE_TTL_SECONDS in workers/foundation-ocr-gpu/app.py): after
+ * JEV_SHADOW_RETRY_MAX_ELAPSED_MS it is not attempted. If the first request is in fact still running, the reader's replay
+ * guard answers 409, which is a 4xx and ends the leg exactly as before.
+ */
+export const JEV_SHADOW_RETRY_MAX_ELAPSED_MS = 240_000;
+/** Pause before the retry, so a recycled worker can be re-created; counted against the wall like everything else. */
+export const JEV_SHADOW_RETRY_DELAY_MS = 5_000;
+
 export type JevShadowLegOutcome = "off" | "skipped" | "champion" | "completed" | "released";
 
 export async function dispatchJevShadowLeg(
@@ -1071,6 +1083,7 @@ export async function dispatchJevShadowLeg(
   fetcher: typeof fetch = fetch,
   now: () => Date = () => new Date(),
   newRequestId: () => string = () => crypto.randomUUID(),
+  sleep: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 ): Promise<JevShadowLegOutcome> {
   let gate: JevGateSession | null = null;
   let reached = false;
@@ -1112,10 +1125,22 @@ export async function dispatchJevShadowLeg(
       ocrLog({ log: "jev_shadow_leg", outcome: "champion", inputSha256: digestPrefix(inputSha256), elapsedMs: Date.now() - startedMs });
       return "champion";
     }
-    const posted = await postToReader({
+    const legPost: ReaderPost = {
       env, url, ocrKey: ocrSiblingKey(immutablePdfKey), bytes, inputSha256, binding: null, fetcher, now,
       newRequestId, timeoutMs, timestamp, requestId, extraHeaders: gate.headers,
-    }, `${NDJSON_MEDIA_TYPE}, application/json`);
+    };
+    const accept = `${NDJSON_MEDIA_TYPE}, application/json`;
+    let posted = await postToReader(legPost, accept);
+    if ("failed" in posted && posted.transient) {
+      const elapsedMs = Date.now() - startedMs;
+      const retryTimeoutMs = elapsedMs <= JEV_SHADOW_RETRY_MAX_ELAPSED_MS
+        ? jevShadowLegTimeoutMs(remainingWallMs - elapsedMs - JEV_SHADOW_RETRY_DELAY_MS) : null;
+      ocrLog({ log: "jev_shadow_leg_retry", attempted: retryTimeoutMs !== null, firstStatus: posted.httpStatus ?? "network", elapsedMs });
+      if (retryTimeoutMs !== null) {
+        await sleep(JEV_SHADOW_RETRY_DELAY_MS);
+        posted = await postToReader({ ...legPost, timeoutMs: retryTimeoutMs }, accept);
+      }
+    }
     if ("failed" in posted) {
       // No reach releases the reserve; an HTTP answer means the reader ran, so settle in full.
       if (posted.failed.reasonCode === "OCR_TIMEOUT_OR_NETWORK") {
@@ -1209,7 +1234,7 @@ type ReaderPost = {
  */
 async function postToReader(
   post: ReaderPost, accept: string, pageRange?: string,
-): Promise<{ response: Response; requestId: string } | { failed: OcrDispatchResult }> {
+): Promise<{ response: Response; requestId: string } | { failed: OcrDispatchResult; httpStatus?: number; transient?: boolean }> {
   const { env, ocrKey, inputSha256, binding } = post;
   const timestamp = post.timestamp ?? post.now().toISOString();
   const requestId = post.requestId ?? post.newRequestId();
@@ -1264,7 +1289,8 @@ async function postToReader(
       name: typeof thrown.name === "string" ? thrown.name : typeof error,
       message: typeof thrown.message === "string" ? thrown.message.slice(0, 200) : null,
     } });
-    return { failed: { status: "failed", key: ocrKey, reasonCode: "OCR_TIMEOUT_OR_NETWORK", reason: "OCR request timed out or failed", requestId, inputSha256, computeCredits: 0 } };
+    // transient: a thrown error that is not our own timeout (a timed-out request may still be running on the reader).
+    return { transient: thrown.name !== "TimeoutError" && thrown.name !== "AbortError", failed: { status: "failed", key: ocrKey, reasonCode: "OCR_TIMEOUT_OR_NETWORK", reason: "OCR request timed out or failed", requestId, inputSha256, computeCredits: 0 } };
   }
   let responseEndpointMatches = false;
   if (binding) {
@@ -1283,7 +1309,7 @@ async function postToReader(
   if (!response.ok) {
     // 5xx and 429 are the endpoint being unavailable, not an answer about this document.
     const unavailable = response.status >= 500 || response.status === 429;
-    return { failed: unavailable
+    return { httpStatus: response.status, transient: [502, 503, 504].includes(response.status), failed: unavailable
       ? { status: "failed", key: ocrKey, reasonCode: "OCR_HTTP_UNAVAILABLE", reason: `OCR returned HTTP ${response.status}`, requestId, inputSha256, computeCredits: 0 }
       : { status: "failed", key: ocrKey, reasonCode: "OCR_HTTP_REJECTED", reason: `OCR returned HTTP ${response.status}`, requestId, inputSha256, computeCredits: 2 } };
   }

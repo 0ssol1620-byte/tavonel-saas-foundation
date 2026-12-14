@@ -51,6 +51,7 @@ import base64
 import binascii
 import hashlib
 import json
+import logging
 import math
 import os
 import struct
@@ -97,6 +98,19 @@ RECEIPT_SCHEMA: Final = "tavonel.jev_gate_receipt.v1"
 MAX_IMAGES_PER_REQUEST: Final = 8
 MAX_QUESTIONS_PER_REQUEST: Final = 64
 MAX_IMAGE_BYTES: Final = 20 * 1024 * 1024
+# Total JSON request body per decisions call, in bytes. 36 MB sits below the largest body the provider has been
+# observed to ACCEPT (40,474,386 B, cand-032, 7 pages, all SCORED); the smallest observed REFUSAL is 44,330,682 B
+# (cand-030, 8 pages, HTTP 400). The provider's own limit is UNKNOWN: this is a margin under what worked, not a
+# documented ceiling. Operators may override it with TAVONEL_JEV_MAX_REQUEST_BODY_BYTES (1 MB .. 100 MB).
+MAX_REQUEST_BODY_BYTES: Final = 36_000_000
+MIN_CONFIGURED_BODY_BYTES: Final = 1_000_000
+MAX_CONFIGURED_BODY_BYTES: Final = 100_000_000
+# A 400 on a multi-page call is retried by halving it (8 -> 4 -> 2 -> 1): at most this deep, and at most this many
+# halvings per document, so a provider that refuses everything costs a bounded number of extra calls.
+MAX_SPLIT_DEPTH: Final = 3
+MAX_SPLITS_PER_DOCUMENT: Final = 8
+PAGE_TOO_LARGE_REASON: Final = "W36_GATE_PAGE_TOO_LARGE"
+GATE_LOG = logging.getLogger("uvicorn.error")
 DEFAULT_BASE_URL: Final = "https://apis.opengateway.ai"
 DEFAULT_TIMEOUT_SECONDS: Final = 30.0
 
@@ -273,29 +287,15 @@ class GateCallUnreachable(Exception):
     """Transport failure before a response; spend is unknown."""
 
 
-def build_decisions_payload(pages: list[dict[str, Any]]) -> dict[str, Any]:
-    """The exact decisions payload for one batch of at most 8 pages.
-
-    ``pages`` entries carry only ``image_png`` bytes and numeric native
-    features (``native_char_count``). Page slots are opaque (``p0``..)
-    and question ids are namespaced by slot. Raises ValueError before
-    any byte leaves the process when a page image is not a
-    metadata-free PNG within bounds, or the batch breaks the
-    8-image / 64-question API limits.
-    """
+def _payload_skeleton(pages: list[dict[str, Any]]) -> dict[str, Any]:
+    """The decisions payload without its image bytes (``images`` is an empty list in its final position)."""
     if not pages or len(pages) > MAX_IMAGES_PER_REQUEST:
         raise ValueError("IMAGE_LIMIT_EXCEEDED")
     if len(pages) * len(CORE_8_QUESTIONS) > MAX_QUESTIONS_PER_REQUEST:
         raise ValueError("QUESTION_LIMIT_EXCEEDED")
     state_pages = []
     questions: dict[str, Any] = {}
-    images = []
     for slot, page in enumerate(pages):
-        image = page["image_png"]
-        if not image or len(image) > MAX_IMAGE_BYTES:
-            raise ValueError("IMAGE_SIZE_OUT_OF_RANGE")
-        if not png_is_metadata_free(image):
-            raise ValueError("IMAGE_NOT_METADATA_FREE_PNG")
         slot_id = f"p{slot}"
         state_pages.append(
             {
@@ -314,14 +314,78 @@ def build_decisions_payload(pages: list[dict[str, Any]]) -> dict[str, Any]:
                     "the document."
                 ),
             }
-        images.append(base64.b64encode(image).decode("ascii"))
     return {
         "model": GATE_MODEL_ID,
         "state": {"schemaVersion": "page-decision-state-v1", "pages": state_pages},
         "questions": questions,
-        "images": images,
+        "images": [],
         "extra": {"debug": ["routing"]},
     }
+
+
+def build_decisions_payload(pages: list[dict[str, Any]]) -> dict[str, Any]:
+    """The exact decisions payload for one batch of at most 8 pages.
+
+    ``pages`` entries carry only ``image_png`` bytes and numeric native
+    features (``native_char_count``). Page slots are opaque (``p0``..)
+    and question ids are namespaced by slot. Raises ValueError before
+    any byte leaves the process when a page image is not a
+    metadata-free PNG within bounds, or the batch breaks the
+    8-image / 64-question API limits.
+    """
+    payload = _payload_skeleton(pages)
+    images = []
+    for page in pages:
+        image = page["image_png"]
+        if not image or len(image) > MAX_IMAGE_BYTES:
+            raise ValueError("IMAGE_SIZE_OUT_OF_RANGE")
+        if not png_is_metadata_free(image):
+            raise ValueError("IMAGE_NOT_METADATA_FREE_PNG")
+        images.append(base64.b64encode(image).decode("ascii"))
+    payload["images"] = images
+    return payload
+
+
+def request_body_bytes(pages: list[dict[str, Any]]) -> int:
+    """The exact byte length of the JSON body ``post_decisions`` sends for ``pages`` (httpx 0.28.1 compact encoding).
+
+    Computed without building the base64 images: the skeleton is serialized, and each image adds its base64 length,
+    two quotes and a comma between images. Raises ValueError for the same limits as the payload builder.
+    """
+    skeleton = json.dumps(
+        _payload_skeleton(pages), ensure_ascii=False, separators=(",", ":"), allow_nan=False
+    ).encode("utf-8")
+    images = sum(4 * ((len(page["image_png"] or b"") + 2) // 3) + 2 for page in pages)
+    return len(skeleton) + images + max(len(pages) - 1, 0)
+
+
+def plan_batches(
+    pages: list[dict[str, Any]], eligible: list[int], max_body_bytes: int
+) -> tuple[list[list[int]], list[int]]:
+    """Greedy, order-preserving batches of at most 8 pages whose request body stays within ``max_body_bytes``.
+
+    Returns (batches, too_large): a page whose own single-page body exceeds the budget is never sent and is listed
+    in ``too_large`` instead of being silently dropped.
+    """
+    batches: list[list[int]] = []
+    too_large: list[int] = []
+    current: list[int] = []
+    for index in eligible:
+        if request_body_bytes([pages[index]]) > max_body_bytes:
+            too_large.append(index)
+            continue
+        trial = [*current, index]
+        if current and (
+            len(trial) > MAX_IMAGES_PER_REQUEST
+            or request_body_bytes([pages[i] for i in trial]) > max_body_bytes
+        ):
+            batches.append(current)
+            current = [index]
+        else:
+            current = trial
+    if current:
+        batches.append(current)
+    return batches, too_large
 
 
 def post_decisions(
@@ -536,10 +600,18 @@ def gate_config_from_env(env: dict[str, str] | None = None) -> dict[str, Any]:
         timeout = DEFAULT_TIMEOUT_SECONDS
     if not (1.0 <= timeout <= 120.0):
         timeout = DEFAULT_TIMEOUT_SECONDS
+    raw_body = (source.get("TAVONEL_JEV_MAX_REQUEST_BODY_BYTES") or "").strip()
+    try:
+        max_body = int(raw_body) if raw_body else MAX_REQUEST_BODY_BYTES
+    except ValueError:
+        max_body = MAX_REQUEST_BODY_BYTES
+    if not (MIN_CONFIGURED_BODY_BYTES <= max_body <= MAX_CONFIGURED_BODY_BYTES):
+        max_body = MAX_REQUEST_BODY_BYTES
     return {
         "api_key": api_key or None,
         "base_url": base_url if base_url.startswith("https://") else None,
         "timeout_seconds": timeout,
+        "max_body_bytes": max_body,
     }
 
 
@@ -617,20 +689,59 @@ def evaluate_shadow(
             )
         return receipts
 
-    for batch_index, start in enumerate(
-        range(0, len(eligible), MAX_IMAGES_PER_REQUEST)
-    ):
-        batch = eligible[start : start + MAX_IMAGES_PER_REQUEST]
+    max_body = config.get("max_body_bytes")
+    if not isinstance(max_body, int) or isinstance(max_body, bool) or max_body < 1:
+        max_body = MAX_REQUEST_BODY_BYTES
+    plan, too_large = plan_batches(pages, eligible, max_body)
+    for index in too_large:
+        # Never sent, never silent: the page alone is over the request body budget.
+        receipts[index].update(
+            state="OFF_UNREACHABLE", reasonCodes=[PAGE_TOO_LARGE_REASON]
+        )
+
+    # batchIndex numbers the provider calls that were FINAL for their pages, in order and without gaps (the
+    # foundation requires contiguous indexes from 0); a call that was split after an HTTP 400 never takes one.
+    next_batch_index = 0
+    splits_left = MAX_SPLITS_PER_DOCUMENT
+
+    def finalize(batch: list[int]) -> None:
+        nonlocal next_batch_index
         for index in batch:
-            receipts[index]["batchIndex"] = batch_index
+            receipts[index]["batchIndex"] = next_batch_index
+        next_batch_index += 1
+
+    def run_batch(batch: list[int], depth: int, plan_index: int) -> None:
+        nonlocal splits_left
+        batch_pages = [pages[index] for index in batch]
         try:
-            payload = build_decisions_payload([pages[index] for index in batch])
+            body_bytes = request_body_bytes(batch_pages)
         except ValueError as exc:
+            finalize(batch)
             for index in batch:
                 receipts[index].update(
                     state="ERROR_CONTRACT", reasonCodes=[str(exc)]
                 )
-            continue
+            return
+        if body_bytes > max_body:
+            # Re-checked on every (half) batch before any egress; a planned batch never gets here.
+            if len(batch) == 1:
+                receipts[batch[0]].update(
+                    state="OFF_UNREACHABLE", reasonCodes=[PAGE_TOO_LARGE_REASON]
+                )
+                return
+            mid = (len(batch) + 1) // 2
+            run_batch(batch[:mid], depth + 1, plan_index)
+            run_batch(batch[mid:], depth + 1, plan_index)
+            return
+        try:
+            payload = build_decisions_payload(batch_pages)
+        except ValueError as exc:
+            finalize(batch)
+            for index in batch:
+                receipts[index].update(
+                    state="ERROR_CONTRACT", reasonCodes=[str(exc)]
+                )
+            return
         try:
             status, body, latency_ms = post(
                 payload,
@@ -639,26 +750,41 @@ def evaluate_shadow(
                 timeout_seconds=config["timeout_seconds"],
             )
         except GateCallTimeout:
+            finalize(batch)
             for index in batch:
                 receipts[index].update(
                     state="OFF_TIMEOUT", reasonCodes=["W36_GATE_TIMEOUT"]
                 )
-            continue
+            return
         except Exception:  # any client failure fails closed, named
+            finalize(batch)
             for index in batch:
                 receipts[index].update(
                     state="OFF_UNREACHABLE", reasonCodes=["W36_GATE_UNREACHABLE"]
                 )
-            continue
+            return
         if status != 200 or body is None:
-            # Status only: the body may echo request material.
+            # Counters only, on the server log: never the response body (it may echo request material) and never
+            # any request material.
+            GATE_LOG.info(
+                "jev_gate_http status=%s batch_pages=%d request_body_bytes=%d plan_batch=%d depth=%d latency_ms=%s",
+                status, len(batch), body_bytes, plan_index, depth, latency_ms,
+            )
+            if status == 400 and len(batch) > 1 and depth < MAX_SPLIT_DEPTH and splits_left > 0:
+                splits_left -= 1
+                mid = (len(batch) + 1) // 2
+                run_batch(batch[:mid], depth + 1, plan_index)
+                run_batch(batch[mid:], depth + 1, plan_index)
+                return
+            finalize(batch)
             for index in batch:
                 receipts[index].update(
                     state="OFF_UNREACHABLE",
                     reasonCodes=[f"W36_GATE_HTTP_{status}"],
                     batchLatencyMs=latency_ms,
                 )
-            continue
+            return
+        finalize(batch)
 
         usage = body.get("usage") if isinstance(body.get("usage"), dict) else {}
         raw_tokens = usage.get("input_tokens")
@@ -690,14 +816,14 @@ def evaluate_shadow(
                     state="ERROR_CONTRACT",
                     reasonCodes=["GATE_MODEL_ID_MISMATCH"],
                 )
-            continue
+            return
         if input_tokens < IMAGE_TOKEN_FLOOR_PER_PAGE * len(batch):
             for index in batch:
                 receipts[index].update(
                     state="ERROR_CONTRACT",
                     reasonCodes=["GATE_IMAGE_NOT_ATTACHED"],
                 )
-            continue
+            return
 
         answers = body.get("answers") if isinstance(body.get("answers"), dict) else {}
         for slot, index in enumerate(batch):
@@ -747,4 +873,7 @@ def evaluate_shadow(
                 ),
                 reasonCodes=[*codes, *route_codes],
             )
+
+    for plan_index, batch in enumerate(plan):
+        run_batch(batch, 0, plan_index)
     return receipts
