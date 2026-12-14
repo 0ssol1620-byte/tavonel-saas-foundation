@@ -6578,7 +6578,7 @@ test('affected ontology name preview admission: lookalikes, spellings, modes, st
     'nextjs/lib/world-ontology-rename-preview.tsx','nextjs/lib/ontology-class-rename-preview.md','nextjs/lib/ontology-class-rename-preview.spec.ts',
     'nextjs/lib/ontology-class-rename-preview.test.tsx','nextjs/lib/ontology-class-rename-previewXtest.ts','nextjs/lib/ontology-class-rename-preview-copy.test.ts',
     'nextjs/lib/__snapshots__/ontology-class-rename-preview.test.ts.snap',
-    'nextjs/lib/world-read-model.tsx','nextjs/lib/world-read-model.test.ts','nextjs/lib/world-ontology.ts','nextjs/lib/ontology-mutation.ts','nextjs/lib/world-ontology-store.ts',
+    'nextjs/lib/world-read-model.tsx','nextjs/lib/world-ontology.ts','nextjs/lib/ontology-mutation.ts','nextjs/lib/world-ontology-store.ts',
     'nextjs/app/api/v1/worlds/[id]/ontology/route.ts','nextjs/app/api/v1/worlds/[id]/ontology/classes/[classId]/rename/route.ts','nextjs/app/api/v1/ontology-class-rename-preview/route.ts',
     'nextjs/app/api/ontology/rename/route.ts','nextjs/app/worlds/[id]/ontology/page.tsx','nextjs/e2e/world-ontology-rename-preview.spec.ts','nextjs/e2e/ontology-class-rename-preview.spec.ts',
     'supabase/functions/ontology-class-rename/index.ts',
@@ -8769,7 +8769,8 @@ const V34_OWNER_PINS = Object.freeze([
   // BACKLOG #23 option B: the unit-quarantine operator route and its suite join
   // ask-verbatim-windows (8 -> 10 paths, 13 -> 15 suites); route-classification
   // runs because the route adds a classification entry.
-  ['ask-verbatim-windows', 10, '57a13e2ef12d7732', 15, 'e94ac1c6a95d3126', [], {}],
+  // 10-K large-world fixes: retrieval-store.test.ts joins (10 -> 11 paths, 15 -> 16 suites).
+  ['ask-verbatim-windows', 11, '6afcea8d4fc57d64', 16, '9d000044db409e2e', [], {}],
   ['workspace-active-world', 3, '0100582fc90a9d9e', 2, '8175b5631f96fff8', [], { 'e2e/workspace-ask-active-world.spec.ts': v34ProductQa('1440') }],
   ['workspace-product-frame', 5, 'cc0483ce4041a85a', 2, '7c71ecdbeea3234a', ['e2e/workspace-intake-layout.spec.ts', 'e2e/world-lifecycle.spec.ts'], {}],
   ['compile-source-stages', 3, 'bc386d90f7452d1b', 1, '55811b7cc38fcba2', [], {}],

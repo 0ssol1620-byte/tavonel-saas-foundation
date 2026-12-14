@@ -295,6 +295,29 @@ function isStringArray(value: unknown, max = 50_000): value is string[] {
   return Array.isArray(value) && value.length <= max && value.every((item) => typeof item === "string" && SAFE_ID.test(item));
 }
 
+
+/*
+  A node label past the read model's ceiling is clipped, never a refusal.
+
+  FinanceBench 10-K worlds (2026-12-13) carried claim labels of 2,159 and 3,114
+  characters -- a claim whose text is a whole filing paragraph. Refusing the
+  whole model for one long label made promotion answer
+  WORLD_CANDIDATE_EVIDENCE_REQUIRED for a World whose evidence was intact.
+  The label is display text; the evidence binding is what promotion checks,
+  so the ceiling is enforced by clipping at a word boundary. Already-compiled
+  artifacts keep working without a recompile; the projection clips at the
+  source too (core-runtime-v2.ts) so new artifacts arrive inside the ceiling.
+*/
+const MAX_NODE_LABEL_LENGTH = 2_000;
+
+function clipNodeLabel(label: string): string {
+  if (label.length <= MAX_NODE_LABEL_LENGTH) return label;
+  const cut = label.slice(0, MAX_NODE_LABEL_LENGTH - 3);
+  const boundary = Math.max(cut.lastIndexOf(" "), cut.lastIndexOf("\n"));
+  const head = boundary > MAX_NODE_LABEL_LENGTH / 2 ? cut.slice(0, boundary) : cut;
+  return `${head.trimEnd()}...`;
+}
+
 function parseCanonicalModel(content: string, collectionId: string): CanonicalModel | null {
   let value: unknown;
   try {
@@ -314,11 +337,11 @@ function parseCanonicalModel(content: string, collectionId: string): CanonicalMo
     if (
       typeof node.id !== "string" || !SAFE_ID.test(node.id) || nodeIds.has(node.id) ||
       typeof node.kind !== "string" || !NODE_KINDS.has(node.kind) ||
-      typeof node.label !== "string" || node.label.trim().length === 0 || node.label.length > 2_000 ||
+      typeof node.label !== "string" || node.label.trim().length === 0 ||
       !isStringArray(node.evidenceIds)
     ) return null;
     nodeIds.add(node.id);
-    nodes.push({ id: node.id, kind: node.kind as WorldObjectType, label: node.label, evidenceIds: [...node.evidenceIds] });
+    nodes.push({ id: node.id, kind: node.kind as WorldObjectType, label: clipNodeLabel(node.label), evidenceIds: [...node.evidenceIds] });
   }
 
   const evidenceNodeIds = new Set(nodes.filter((node) => node.kind === "Evidence").map((node) => node.id));
@@ -415,11 +438,11 @@ function parseProjectedKnowledgeModel(value: unknown, collectionId: string): Can
     if (
       typeof node.id !== "string" || !SAFE_ID.test(node.id) || nodeIds.has(node.id) ||
       typeof node.kind !== "string" || !NODE_KINDS.has(node.kind) ||
-      typeof node.label !== "string" || node.label.trim().length === 0 || node.label.length > 2_000 ||
+      typeof node.label !== "string" || node.label.trim().length === 0 ||
       !isStringArray(node.evidenceIds)
     ) return null;
     nodeIds.add(node.id);
-    nodes.push({ id: node.id, kind: node.kind as WorldObjectType, label: node.label, evidenceIds: [...node.evidenceIds] });
+    nodes.push({ id: node.id, kind: node.kind as WorldObjectType, label: clipNodeLabel(node.label), evidenceIds: [...node.evidenceIds] });
   }
 
   /*
