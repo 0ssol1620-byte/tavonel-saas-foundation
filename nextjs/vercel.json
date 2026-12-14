@@ -9,6 +9,12 @@
     "TAVONEL_BILLING_LAUNCH_APPROVED": "true",
     "ACCESS_MODE": "self_service"
   },
+  "build": {
+    "env": {
+      "COMMERCIAL_MODE": "live",
+      "TAVONEL_BILLING_LAUNCH_APPROVED": "true"
+    }
+  },
   "crons": [
     {
       "path": "/api/internal/jobs/run",
