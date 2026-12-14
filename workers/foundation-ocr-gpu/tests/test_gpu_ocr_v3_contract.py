@@ -15,7 +15,7 @@ SOURCE = (ROOT / "app.py").read_text(encoding="utf-8")
 tree = ast.parse(SOURCE)
 names = {"OCR_MODEL_SHA256", "RECOGNIZER_IDENTITIES", "OcrRegion", "RasterLine",
          "rapidocr_lines", "recognition_candidate", "_script_counts", "_bounds", "_intersection_over_union",
-         "_prefer_korean", "merge_korean_lines", "row_major_lines", "OCR_ROW_MAJOR_ORDER_ENABLED", "normalized_bbox", "raster_regions", "ocr_result_body"}
+         "_prefer_korean", "PageGeometryRefusal", "merge_korean_lines", "row_major_lines", "OCR_ROW_MAJOR_ORDER_ENABLED", "normalized_bbox", "raster_regions", "ocr_result_body"}
 selected = []
 for node in tree.body:
     if isinstance(node, (ast.FunctionDef, ast.ClassDef)) and node.name in names or isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.target.id in names:
