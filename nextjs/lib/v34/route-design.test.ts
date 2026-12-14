@@ -236,8 +236,9 @@ describe("RouteDesign manifest, section 5.5 fields", () => {
 });
 
 /* Dark-theme stage 2.0. The ground a route's chrome is drawn on, written out independently of the module:
-   stage 1 made Home a deep row (chrome), stage 2.1 made /compare the first whole-page deep row, stage 2.2 the two retained
-   reading pages /benchmarks and /guide, stage 2.4 the /explore stage, stage 2.3 /pricing. A later stage that flips a route changes this list and the row together. */
+   stage 1 made Home a deep row (chrome; stage 3.1 takes its body bands deep, the source-record evidence inset staying
+   Paper - no new entry below, "/" is already first), stage 2.1 made /compare the first whole-page deep row, stage 2.2 the two
+   retained reading pages /benchmarks and /guide, stage 2.4 the /explore stage, stage 2.3 /pricing. A later stage that flips a route changes this list and the row together. */
 const DEEP_PLAN = ["/", "/explore", "/benchmarks", "/pricing", "/guide", "/compare"]; // the manifest's own row order
 
 describe("RouteDesign manifest, ground (dark-theme stage 2.0)", () => {

@@ -19,6 +19,8 @@ import { measureOverflow } from "./support/overflow";
     T0 (Home) is restated by WO-CI-20, lead decision 4: its ground is the V34 home hero token
     (`--v34-hero-c`, the colour `.heroHome` in components/v34/tokens.module.css paints under its
     gradient), read off the page and compared, so a hero repainted any other colour still fails.
+    Stage 3.1 takes the Home bands under the hero deep (the source-record evidence inset stays Paper);
+    the T0 hero-token reading above is unchanged, so this inventory needs no new row for it.
   - R7. An internal link -- an <a> whose href resolves to this origin -- carries no ↗, in its text or
     in a generated ::before/::after. ↗ says "this leaves the site"; a link to the sample, to a page or
     to a file this origin serves does not.

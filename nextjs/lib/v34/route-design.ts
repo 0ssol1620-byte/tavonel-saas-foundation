@@ -26,7 +26,8 @@
   surface of `tokens.module.css`). It is a different axis from `surface`: `surface` is the plan's page
   character and dark-share budget (a light-default reading, unchanged), `ground` is what the page is
   actually drawn on. `V34Page` reads it, so a route's ground is this one row and nothing else: stage 1
-  made Home a deep row (chrome only), stage 2.1 makes /compare the first whole-page deep row, stage 2.2
+  made Home a deep row (chrome only; stage 3.1 takes its body bands deep too, the source-record
+  evidence inset staying Paper), stage 2.1 makes /compare the first whole-page deep row, stage 2.2
   /benchmarks and /guide (retained pages that pass `path` to `PublicSitePage`); a later
   stage flips a route by changing its row here. Nothing in this
   table says how much of a body is dark; the dark share and band cap above are untouched by it.
@@ -104,7 +105,7 @@ function silent(paths: readonly string[]): Base[] {
 }
 
 const BASE: readonly Base[] = [
-  ...row(["/"], "paper", 25, 35), // plan line 117: 브랜드·발견
+  ...row(["/"], "paper", 25, 35), // plan line 117: 브랜드·발견; deep ground since stage 1, body bands deep since stage 3.1 (ground is its own axis, plan numbers stand until stage 3-8)
   ...row(["/world"], "mixed", 40, 55), // line 118: 제품 세계관, Hybrid
   ...row(["/explore", "/demo"], "instrument", 70, 90), // line 119: 제품 체험, Instrument 중심
   ...row(["/platform", "/compiler", "/methods", "/capabilities"], "paper", 15, 25), // line 120: 제품 설명
@@ -148,7 +149,7 @@ const SIGNATURES: Readonly<Record<string, RouteSignature>> = {
   "/docs/mcp": "execution-trace", "/changelog": "revision-timeline", "/evidence": "evidence-lens",
 };
 
-/* The routes drawn on the deep ground. Dark-theme stage 1 shipped Home (chrome); stage 2.1 flips /compare end to end (the pilot); stage 2.2 flips the retained reading pages /benchmarks and /guide; stage 2.4 flips the /explore stage; stage 2.3 flips /pricing; the stage that flips a route adds its path here. */
+/* The routes drawn on the deep ground. Dark-theme stage 1 shipped Home (chrome); stage 3.1 flips its body bands deep end to end (no new path: "/" is already here, and the one Paper surface left is the source-record evidence inset); stage 2.1 flips /compare end to end (the pilot); stage 2.2 flips the retained reading pages /benchmarks and /guide; stage 2.4 flips the /explore stage; stage 2.3 flips /pricing; the stage that flips a route adds its path here. */
 const DEEP_GROUND = ["/", "/compare", "/benchmarks", "/guide", "/explore", "/pricing"];
 
 /* Section 2.4: "/world, /explore and the real workbenches are exempt from the length rules". /demo shares /explore's
