@@ -60,11 +60,11 @@ describe("compiler route files", () => {
 describe("app/compiler/page.tsx", () => {
   const page = stripComments(readFileSync(join(root, "app/compiler/page.tsx"), "utf8"));
 
-  it("is the thin V34 page: registry metadata, the gate before anything renders, a dynamic primary action", () => {
+  it("is the thin V34 page: registry metadata, the gate before anything renders, prerendered", () => {
     expect(page).toContain('routeMetadata("compiler")');
     expect(page).toContain("routeViewport()");
     expect(page).toContain("<Compiler />");
-    expect(page).toMatch(/export const dynamic = "force-dynamic"/);
+    expect(page).not.toMatch(/export const dynamic\b/);
     const gate = page.indexOf('await releaseGate("compiler")');
     expect(gate).toBeGreaterThan(-1);
     expect(gate).toBeLessThan(page.indexOf("return"));

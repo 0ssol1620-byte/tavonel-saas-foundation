@@ -58,11 +58,11 @@ describe("platform route files", () => {
 describe("app/platform/page.tsx", () => {
   const page = stripComments(readFileSync(join(root, "app/platform/page.tsx"), "utf8"));
 
-  it("is the thin V34 page: registry metadata, the gate before anything renders, a dynamic primary action", () => {
+  it("is the thin V34 page: registry metadata, the gate before anything renders, prerendered", () => {
     expect(page).toContain('routeMetadata("platform")');
     expect(page).toContain("routeViewport()");
     expect(page).toContain("<Platform />");
-    expect(page).toMatch(/export const dynamic = "force-dynamic"/);
+    expect(page).not.toMatch(/export const dynamic\b/);
     const gate = page.indexOf('await releaseGate("platform")');
     expect(gate).toBeGreaterThan(-1);
     expect(gate).toBeLessThan(page.indexOf("return"));
