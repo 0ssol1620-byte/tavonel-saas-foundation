@@ -3656,6 +3656,15 @@ export const V34_PROGRAM_AFFECTED_OWNERS = Object.freeze({
     browserFiles: Object.freeze([]),
     externalChecks: Object.freeze({ 'e2e/workspace-ask-active-world.spec.ts': productQaClaim('1440') }),
   }),
+  // ask-facet-retrieval (LoCoMo retrieval fix, flag-gated, default OFF): deterministic facet expansion (query-expansion.ts), reserved-slot context
+  // selection (context-selection.ts) and weighted RRF (rank-fusion.ts) are pipeline-internal. Its own group (not ask-verbatim-windows) so this
+  // entry never edits that owner's lines; the pipeline and window suites run with it because they carry the ON and OFF cases.
+  'ask-facet-retrieval': Object.freeze({
+    paths: Object.freeze(['lib/context-selection.test.ts', 'lib/context-selection.ts', 'lib/query-expansion.test.ts', 'lib/query-expansion.ts', 'lib/rank-fusion.test.ts', 'lib/rank-fusion.ts']),
+    unitFiles: Object.freeze(['lib/ask-evidence-window.test.ts', 'lib/ask-route-limits.test.ts', 'lib/context-selection.test.ts', 'lib/query-expansion.test.ts', 'lib/rank-fusion.test.ts', 'lib/retrieval-pipeline.test.ts']),
+    browserFiles: Object.freeze([]),
+    externalChecks: Object.freeze({}),
+  }),
   // workspace-product-frame (WO-WS-2, WO-WS-4): the screen frame and the V34 token layer on the workspace. workspace-screen-frame.test.ts imports
   // the frame and workspace-v34-tokens.test.ts reads the token layer; the isolated intake-layout spec has a Repair row at 1440, and
   // e2e/support/workspace-review-actions.ts is imported by world-lifecycle.spec.ts, which has Repair rows at 1440, 390 and reduced-motion.

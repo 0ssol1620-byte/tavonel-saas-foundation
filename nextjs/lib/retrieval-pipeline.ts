@@ -3,6 +3,10 @@ import type { EmbedderAdapter } from "./embedder-adapter";
 import { expandedTokens, tokens } from "./lexical-tokens";
 import { entityTerms, entityTier, questionTerms } from "./ask-evidence-window";
 import { reciprocalRankFusion, toRankedList, type FusionInput } from "./rank-fusion";
+import {
+  expandQuery, FACET_CANDIDATE_LIMIT, FACET_FUSION_WEIGHT,
+} from "./query-expansion";
+import { selectContextUnits } from "./context-selection";
 import { rerankWithFallback, type RerankerAdapter } from "./reranker-adapter";
 import { candidateIdentityKey } from "./adaptive-router";
 import { createRetrievalModelAttemptLifecycle } from "./model-attempt-receipt";
@@ -89,6 +93,12 @@ export type RetrievalDiagnostics = {
   structureCandidateCount: number | null;
   fusedCandidateCount: number;
   rerankerApplied: boolean;
+  /** Facet searches run for this question (query-expansion.ts); 0 when expansion added nothing. Present only when facetExpansion ran. Internal: never in a public DTO. */
+  facetQueryCount?: number;
+  /** Distinct units the facet searches returned, before fusion. Present only when facetExpansion ran. */
+  facetCandidateCount?: number;
+  /** Packet items admitted through a reserved facet slot (context-selection.ts). Present only when facetExpansion ran. */
+  reservedContextCount?: number;
   gateRejections: WorldGateRejection[];
   /*
     The cut line: the last unit that made it into the packet, with the ranks and score it got
@@ -141,6 +151,12 @@ export type RetrievalPipelineInput = {
     Absent, null or `all`: the pipeline is the one that ran before this field existed.
   */
   projection?: ProjectionDecision | null;
+  /*
+    Facet expansion (query-expansion.ts, context-selection.ts, weighted RRF, full-width reranker
+    topK). Absent or false: the pipeline that ran before those existed, with the same results and
+    the same diagnostics. Only the Ask route sets it (facetExpansionEnabled); /search never does.
+  */
+  facetExpansion?: boolean;
 };
 
 const DEFAULT_CANDIDATE_LIMIT = 50;
@@ -235,6 +251,27 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   // a different one here would silently under-match -- the drift Wave 0 fixed.
   const queryTokens = expandedTokens(question);
 
+  /*
+    Facet searches (query-expansion.ts): deterministic multi-query expansion -- one
+    lexical search per named party plus a synonym/morphology-expanded restatement --
+    run beside the main sources. Lexical only: it is the cheap source, and the
+    gold passage is often findable by term search but buried by the full-question
+    ranking. A projected viewer skips facets entirely: the
+    projection filter reads a 500-row window per source and filters by document, and
+    multiplying that window per facet is a cost and a completeness question this
+    change does not settle. That holds for the facet searches only: with the flag on, a
+    projected viewer still gets the widened reranker topK, the reserved-slot selection
+    and (route.ts) the 5-slot evidence-window anchor.
+  */
+  const facetOn = input.facetExpansion === true;
+  const expansion = facetOn ? expandQuery(question) : null;
+  const facetPromises = !expansion || projection ? [] : expansion.facets.map((facet) => runLexicalSearch({
+    workspaceKey: input.workspaceKey,
+    compileRunId,
+    queryTokens: facet.tokens,
+    limit: FACET_CANDIDATE_LIMIT,
+  }));
+
   // --- Source 1: lexical ---------------------------------------------------------------
   const lexicalPromise = runLexicalSearch({
     workspaceKey: input.workspaceKey,
@@ -286,7 +323,23 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
     return dense.value;
   })();
 
-  const [lexicalResult, denseFetched] = await Promise.all([lexicalPromise, densePromise]);
+  const [lexicalResult, denseFetched, facetResults] = await Promise.all([
+    lexicalPromise, densePromise, Promise.all(facetPromises),
+  ]);
+  // A facet failure degrades expansion, never the request: the main lexical search
+  // above is the fail-closed source, and a facet is a restatement of it.
+  const facetIdLists: string[][] = [];
+  for (const facetResult of facetResults) {
+    if (facetResult.ok) facetIdLists.push(facetResult.value);
+    else degradations.push(`facet retrieval skipped: ${facetResult.code}`);
+  }
+  const facetRankOf = new Map<string, number>();
+  for (const ids of facetIdLists) {
+    ids.forEach((id, index) => {
+      const rank = index + 1;
+      if (rank < (facetRankOf.get(id) ?? Number.MAX_SAFE_INTEGER)) facetRankOf.set(id, rank);
+    });
+  }
   // Lexical is the one source whose failure is not a degradation: if the database cannot be
   // read at all, dense and structure could not have been read either, and returning a
   // "successful" answer built from nothing would be worse than an honest error.
@@ -342,9 +395,16 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   // to distinguish "this source found nothing here" (absent, rank null) from "this source
   // ranked it last", and an empty list would blur that distinction for every unit at once.
   const fusionInput: FusionInput = {};
+  const fusionWeights: Record<string, number> = {};
   if (lexicalIds.length > 0) fusionInput.lexical = toRankedList(lexicalIds);
   if (denseIds.length > 0) fusionInput.dense = toRankedList(denseIds);
   if (structureIds.length > 0) fusionInput.structure = toRankedList(structureIds);
+  facetIdLists.forEach((ids, index) => {
+    if (ids.length === 0) return;
+    const name = `facet${index + 1}`;
+    fusionInput[name] = toRankedList(ids);
+    fusionWeights[name] = FACET_FUSION_WEIGHT;
+  });
 
   if (Object.keys(fusionInput).length === 0) {
     // Abstention is a real, correct outcome -- not an error. The packet says so explicitly
@@ -368,6 +428,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
         structureCandidateCount,
         fusedCandidateCount: 0,
         rerankerApplied: false,
+        ...(facetOn ? { facetQueryCount: facetPromises.length, facetCandidateCount: facetRankOf.size, reservedContextCount: 0 } : {}),
         gateRejections: [],
         contextCutoff: null,
         degradations,
@@ -375,7 +436,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
     };
   }
 
-  const fused = reciprocalRankFusion(fusionInput, input.profile.fusion.k);
+  const fused = reciprocalRankFusion(fusionInput, input.profile.fusion.k, fusionWeights);
 
   // Text is fetched once, here, for only the fused survivors -- ranking ran on IDs alone,
   // which is exactly what makes RRF cheap.
@@ -407,7 +468,11 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
       fusedTop
         .filter((item) => unitById.has(item.id))
         .map((item) => ({ id: item.id, text: unitById.get(item.id)?.text ?? "", fusedRank: item.fusedRank })),
-      { topK: contextLimit, attemptLifecycle: lifecycle("reranker") },
+      // The reranker already scores every fused candidate (the hosted adapter chunks
+      // at its 32-text cap); slicing to the context limit here threw away ranks
+      // contextLimit+1..candidateLimit that World Gate backfill, entity tiers and
+      // reserved facet slots (context-selection.ts) select from, at no saving.
+      { topK: facetOn ? fusedTop.length : contextLimit, attemptLifecycle: lifecycle("reranker") },
     );
     rerankerApplied = outcome.rerankerApplied;
     if (!outcome.rerankerApplied && outcome.reason) degradations.push(`reranker not applied: ${outcome.reason}`);
@@ -459,7 +524,32 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   const denseRankOf = new Map(denseIds.map((id, index) => [id, index + 1]));
   const structureRankOf = new Map(structureIds.map((id, index) => [id, index + 1]));
 
-  const ranked: RankedRetrievalUnit[] = eligible.slice(0, contextLimit).map((candidate) => {
+  /*
+    Final selection (context-selection.ts): ranked order fills most slots; a bounded
+    number of reserved slots go to facet winners below the cut so a list/count/shared
+    answer keeps coverage of every facet instead of near-duplicates of the strongest
+    hit. Unspent slots backfill in ranked order, so a question with no facet winner
+    gets exactly the old top-K.
+  */
+  const selection = expansion ? selectContextUnits(
+    eligible.map((candidate) => {
+      const unit = unitById.get(candidate.unitId);
+      const tokenSet = tokensOf.get(candidate.unitId)!;
+      return {
+        unitId: candidate.unitId,
+        text: unit?.text ?? "",
+        facetRank: facetRankOf.get(candidate.unitId) ?? null,
+        entityMentions: expansion.namedEntities.filter((entity) => tokenSet.has(entity)),
+        tokenSet,
+      };
+    }),
+    contextLimit,
+    expansion.shape,
+    expansion.namedEntities,
+  ) : null;
+  const eligibleById = new Map(eligible.map((candidate) => [candidate.unitId, candidate]));
+  const picked = selection ? selection.unitIds.map((unitId) => eligibleById.get(unitId)!) : eligible.slice(0, contextLimit);
+  const ranked: RankedRetrievalUnit[] = picked.map((candidate) => {
     const unit = unitById.get(candidate.unitId);
     return {
       unitId: candidate.unitId,
@@ -531,6 +621,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
       structureCandidateCount,
       fusedCandidateCount: fused.length,
       rerankerApplied,
+      ...(selection ? { facetQueryCount: facetPromises.length, facetCandidateCount: facetRankOf.size, reservedContextCount: selection.reservedUnitIds.length } : {}),
       gateRejections: gated.rejected,
       contextCutoff,
       degradations,

@@ -164,6 +164,9 @@ export function evidenceWindow(
   spread: readonly number[],
   entities: readonly QuestionTerm[],
   limit = EVIDENCE_WINDOW_CHARACTERS,
+  // Off (default): anchors are judged on their own span, slot 1 stays 0 and the order is
+  // exactly the 4-slot order that existed before the window term count. See facetExpansionEnabled.
+  windowAnchor = false,
 ): EvidenceWindow {
   const spans = segments(text, limit);
   if (spans.length === 0) throw new Error("evidence_window_blank_region");
@@ -172,33 +175,52 @@ export function evidenceWindow(
   }
   const entitySet = new Set(entities);
   const NO_WORD = -Number.MAX_SAFE_INTEGER;
+  const spanTokens = spans.map(([start, end]) => new Set(tokens(text.slice(start, end))));
+  // The window grown around a span, as span indexes: the same right-then-left growth
+  // applied below, so anchor scoring judges the excerpt that would actually return.
+  const grown = (index: number): [number, number] => {
+    let first = index;
+    let last = index;
+    for (let grew = true; grew;) {
+      grew = false;
+      if (last + 1 < spans.length && spans[last + 1]![1] - spans[first]![0] <= limit) { last += 1; grew = true; }
+      if (first > 0 && spans[last]![1] - spans[first - 1]![0] <= limit) { first -= 1; grew = true; }
+    }
+    return [first, last];
+  };
   let anchor = -1;
   let best: number[] = [];
-  spans.forEach(([start, end], index) => {
-    const spanTokens = new Set(tokens(text.slice(start, end)));
-    // [-(fewest cited regions holding one of its words), its words, its numbers, its entity
-    // terms]: compared left to right, larger is better. Entity terms count last.
-    const score = [NO_WORD, 0, 0, 0];
+  spans.forEach((_, index) => {
+    // [-(fewest cited regions holding one of its words), distinct question words in the
+    // grown window, its own words, its numbers, its entity terms]: compared left to
+    // right, larger is better. Entity terms count last. The window term count is what
+    // keeps a list answer whole: its items sit in adjacent spans, and an anchor judged
+    // on its own span alone can center the excerpt on one item and cut the rest.
+    const score = [NO_WORD, 0, 0, 0, 0];
     let held = false;
     terms.forEach((term, termIndex) => {
-      if (!holds(term, spanTokens)) return;
+      if (!holds(term, spanTokens[index]!)) return;
       held = true;
-      if (entitySet.has(term)) score[3]! += 1;
-      else if (term.numeric) score[2]! += 1;
-      else { score[1]! += 1; score[0] = Math.max(score[0]!, -spread[termIndex]!); }
+      if (entitySet.has(term)) score[4]! += 1;
+      else if (term.numeric) score[3]! += 1;
+      else { score[2]! += 1; score[0] = Math.max(score[0]!, -spread[termIndex]!); }
     });
     // A span with no question word never becomes the anchor; the earliest span wins a tie.
     if (!held) return;
-    const better = anchor === -1 || (score[0]! - best[0]! || score[1]! - best[1]! || score[2]! - best[2]! || score[3]! - best[3]!) > 0;
+    if (windowAnchor) {
+      const [first, last] = grown(index);
+      for (const term of terms) {
+        if (entitySet.has(term) || term.numeric) continue;
+        for (let span = first; span <= last; span += 1) {
+          if (holds(term, spanTokens[span]!)) { score[1]! += 1; break; }
+        }
+      }
+    }
+    const better = anchor === -1
+      || (score[0]! - best[0]! || score[1]! - best[1]! || score[2]! - best[2]! || score[3]! - best[3]! || score[4]! - best[4]!) > 0;
     if (better) { best = score; anchor = index; }
   });
   if (anchor === -1) anchor = 0;
-  let first = anchor;
-  let last = anchor;
-  for (let grew = true; grew;) {
-    grew = false;
-    if (last + 1 < spans.length && spans[last + 1]![1] - spans[first]![0] <= limit) { last += 1; grew = true; }
-    if (first > 0 && spans[last]![1] - spans[first - 1]![0] <= limit) { first -= 1; grew = true; }
-  }
+  const [first, last] = grown(anchor);
   return { start: spans[first]![0], end: spans[last]![1], regionLength: text.length };
 }

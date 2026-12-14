@@ -8772,6 +8772,8 @@ const V34_OWNER_PINS = Object.freeze([
   // 10-K large-world fixes: retrieval-store.test.ts joins (10 -> 11 paths, 15 -> 16 suites).
   ['ask-verbatim-windows', 11, '6afcea8d4fc57d64', 16, '9d000044db409e2e', [], {}],
   ['workspace-active-world', 3, '0100582fc90a9d9e', 2, '8175b5631f96fff8', [], { 'e2e/workspace-ask-active-world.spec.ts': v34ProductQa('1440') }],
+  // LoCoMo retrieval fix (flag-gated, default OFF): a new owner for the facet-expansion, context-selection and weighted-RRF modules (6 paths, 6 suites).
+  ['ask-facet-retrieval', 6, 'ac68c0beffd3f77f', 6, '451d9ca58b5e27e1', [], {}],
   ['workspace-product-frame', 5, 'cc0483ce4041a85a', 2, '7c71ecdbeea3234a', ['e2e/workspace-intake-layout.spec.ts', 'e2e/world-lifecycle.spec.ts'], {}],
   ['compile-source-stages', 3, 'bc386d90f7452d1b', 1, '55811b7cc38fcba2', [], {}],
   ['knowledge-steward-patch', 5, 'a443daa6a639c031', 5, '861d433bcec282a1', [], {}],

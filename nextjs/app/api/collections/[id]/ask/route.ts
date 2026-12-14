@@ -22,6 +22,7 @@ import { getWorkspaceCollectionCandidate } from "@/lib/r2-objects";
 import { readR2SignerEnv } from "@/lib/r2-synthetic-canary";
 import { readRetrievalIndexState, retrievalIndexNotice } from "@/lib/retrieval-index-status";
 import { runRetrievalPipeline } from "@/lib/retrieval-pipeline";
+import { facetExpansionEnabled } from "@/lib/query-expansion";
 import {
   resolveConfiguredProductionRetrievalRuntime,
 } from "@/lib/retrieval-runtime-config";
@@ -126,6 +127,8 @@ async function answerQuestion(
     return { status: 503, body: { code: "RETRIEVAL_RUNTIME_UNAVAILABLE" } };
   }
   const runtime = runtimeResolution.runtime;
+  // Default OFF: the retrieval path that existed before facet expansion. See facetExpansionEnabled.
+  const facetExpansion = facetExpansionEnabled(process.env, id);
   const pipeline = await runRetrievalPipeline({
     workspaceKey,
     collectionId: id,
@@ -142,9 +145,21 @@ async function answerQuestion(
     embedder: runtime.embedder,
     reranker: runtime.reranker,
     ...(projection ? { projection } : {}),
+    ...(facetExpansion ? { facetExpansion } : {}),
   });
 
   if (pipeline.ok) {
+    // Internal-only (server log, never the response): lets a measurement run prove expansion ran.
+    if (facetExpansion) {
+      console.info(JSON.stringify({
+        event: "ask_facet_retrieval",
+        collectionId: id,
+        facetQueryCount: pipeline.diagnostics.facetQueryCount ?? 0,
+        facetSkippedCount: pipeline.diagnostics.degradations.filter((entry) => entry.startsWith("facet retrieval skipped:")).length,
+        reservedContextCount: pipeline.diagnostics.reservedContextCount ?? 0,
+        projected: projection?.kind === "partial",
+      }));
+    }
     const attemptedRoles = attemptedRetrievalModelRoles(runtime, pipeline.diagnostics);
     const persisted = await persistRetrievalModelAttempt({
       endpoint: "ask",
@@ -163,6 +178,7 @@ async function answerQuestion(
     const answer = answerFromContextPacket(pipeline.packet, {
       collectionId: id,
       manifestDigest: active.world.manifestDigest,
+      ...(facetExpansion ? { facetExpansion } : {}),
     });
     // E2 shadow: off computes nothing; shadow logs the verdict against this receipt and changes nothing served.
     recordAnswerabilityShadow({

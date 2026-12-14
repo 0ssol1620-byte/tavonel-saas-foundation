@@ -7,6 +7,7 @@ import { ADAPTIVE_ROUTER_SCHEMA, candidateIdentityKey, type AdaptiveRouterDecisi
 import { contentAddressedRetrievalProfileIdentity } from "./retrieval-profile-identity";
 import { answerFromContextPacket } from "./grounded-ask";
 import { ASKED_LINE, SYNTHETIC_QUESTION, syntheticRegions } from "./__fixtures__/ask-synthetic/statement-world";
+import { expandQuery, FACET_CANDIDATE_LIMIT, MAX_FACETS } from "./query-expansion";
 
 // Drives the REAL orchestrator (retrieval-pipeline.ts) end to end. Every stage below is
 // production code -- expandedTokens, reciprocalRankFusion, rankByStructuralOverlap,
@@ -75,6 +76,9 @@ type Scenario = {
   units: StoredUnit[];
   quarantinedUnitIds: string[];
   failLexicalRpc: boolean;
+  // Facet searches are the lexical RPC called with FACET_CANDIDATE_LIMIT; the main search asks for more.
+  facetLexicalIds: string[];
+  failFacetRpc: boolean;
 };
 
 let scenario: Scenario;
@@ -110,6 +114,8 @@ beforeEach(() => {
     units: UNITS,
     quarantinedUnitIds: [],
     failLexicalRpc: false,
+    facetLexicalIds: [],
+    failFacetRpc: false,
   };
   requests = [];
   profileRows = [{ id: PROFILE.id }];
@@ -127,6 +133,10 @@ beforeEach(() => {
     }
 
     if (href.includes("/rpc/search_foundation_retrieval_units_lexical")) {
+      if (body?.p_limit === FACET_CANDIDATE_LIMIT) {
+        if (scenario.failFacetRpc) return jsonResponse({ message: "boom" }, false);
+        return jsonResponse(scenario.facetLexicalIds.map((id) => ({ unit_id: id, rank: 1 })));
+      }
       if (scenario.failLexicalRpc) return jsonResponse({ message: "boom" }, false);
       return jsonResponse(scenario.lexicalIds.map((id) => ({ unit_id: id, rank: 1 })));
     }
@@ -642,5 +652,158 @@ describe("entity terms first on the compiled path", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.packet.items.map((item) => item.unitId)).toEqual(scenario.lexicalIds);
+  });
+});
+
+// Facet expansion is behind a flag (query-expansion.ts facetExpansionEnabled; the Ask route sets
+// `facetExpansion`). Off must be the pipeline that existed before it: no facet query, no new
+// diagnostics field, the reranker cut at the context limit. On is the expansion path.
+describe("facet expansion flag", () => {
+  const QUESTION = "Which city have both Jean and John visited?";
+  const FACET_UNITS = [
+    ...UNITS,
+    unit({ unit_id: "retrieval-unit-4", text: "Jean visited Lisbon last spring.", claim_ids: ["claim-jean"] }),
+    unit({ unit_id: "retrieval-unit-5", text: "John visited Lisbon in the autumn.", claim_ids: ["claim-john"] }),
+  ];
+  const facetCalls = () => requests.filter((request) => request.url.includes("/rpc/search_foundation_retrieval_units_lexical")
+    && (request.body as { p_limit?: number }).p_limit === FACET_CANDIDATE_LIMIT);
+  const lexicalCalls = () => requests.filter((request) => request.url.includes("/rpc/search_foundation_retrieval_units_lexical"));
+  const facetQuestionInput = () => ({ ...baseInput(), question: QUESTION });
+
+  beforeEach(() => {
+    scenario.units = FACET_UNITS;
+    scenario.facetLexicalIds = ["retrieval-unit-4", "retrieval-unit-5"];
+  });
+
+  it("the question under test really expands to the maximum number of facets", () => {
+    expect(expandQuery(QUESTION).facets).toHaveLength(MAX_FACETS);
+  });
+
+  it("off (absent or false): no facet query, no new diagnostics field, facet units are not pulled in", async () => {
+    for (const extra of [{}, { facetExpansion: false }]) {
+      requests = [];
+      const result = await runRetrievalPipeline({ ...facetQuestionInput(), ...extra });
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(facetCalls()).toHaveLength(0);
+      expect(lexicalCalls()).toHaveLength(1);
+      expect(Object.keys(result.diagnostics)).not.toContain("facetQueryCount");
+      expect(Object.keys(result.diagnostics)).not.toContain("facetCandidateCount");
+      expect(Object.keys(result.diagnostics)).not.toContain("reservedContextCount");
+      expect(result.diagnostics.degradations.filter((entry) => entry.startsWith("facet retrieval skipped:"))).toEqual([]);
+      expect(result.packet.items.map((item) => item.unitId)).not.toContain("retrieval-unit-4");
+    }
+  });
+
+  it("on, non-projected: at most MAX_FACETS extra lexical searches, counted in internal diagnostics", async () => {
+    const result = await runRetrievalPipeline({ ...facetQuestionInput(), facetExpansion: true });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(facetCalls().length).toBeGreaterThan(0);
+    expect(facetCalls().length).toBeLessThanOrEqual(3);
+    expect(lexicalCalls()).toHaveLength(1 + facetCalls().length);
+    expect(result.diagnostics.facetQueryCount).toBe(facetCalls().length);
+    expect(result.diagnostics.degradations.filter((entry) => entry.startsWith("facet retrieval skipped:"))).toEqual([]);
+  });
+
+  it("on, facets succeed: expansion results are merged into the fused candidates and the packet", async () => {
+    const result = await runRetrievalPipeline({ ...facetQuestionInput(), facetExpansion: true, embedder: null, reranker: null });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.diagnostics.facetCandidateCount).toBe(2);
+    expect(result.diagnostics.fusedCandidateCount).toBeGreaterThan(2);
+    expect(result.packet.items.map((item) => item.unitId)).toEqual(expect.arrayContaining(["retrieval-unit-4", "retrieval-unit-5"]));
+  });
+
+  it("on, a facet search fails: the ask continues on the main sources and records 'facet retrieval skipped:'", async () => {
+    scenario.failFacetRpc = true;
+    const result = await runRetrievalPipeline({ ...facetQuestionInput(), facetExpansion: true });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.diagnostics.degradations.filter((entry) => entry.startsWith("facet retrieval skipped:"))).toHaveLength(facetCalls().length);
+    expect(result.diagnostics.facetQueryCount).toBe(facetCalls().length);
+    expect(result.diagnostics.facetCandidateCount).toBe(0);
+    expect(result.packet.items.map((item) => item.unitId)).toContain("retrieval-unit-1");
+    expect(result.packet.items.map((item) => item.unitId)).not.toContain("retrieval-unit-4");
+  });
+
+  it("on, the main lexical search fails: still fails closed, facets do not rescue it", async () => {
+    scenario.failLexicalRpc = true;
+    const result = await runRetrievalPipeline({ ...facetQuestionInput(), facetExpansion: true });
+    expect(result.ok).toBe(false);
+  });
+
+  it("on, projected viewer: zero facet queries and the projected result is the off result", async () => {
+    const projection = {
+      kind: "partial" as const, key: "7:sha256:x", allowedDocumentIds: new Set(["doc-1"]), sourceCount: 2, admittedSourceCount: 1,
+    };
+    const off = await runRetrievalPipeline({ ...facetQuestionInput(), projection });
+    requests = [];
+    const on = await runRetrievalPipeline({ ...facetQuestionInput(), projection, facetExpansion: true });
+    expect(off.ok && on.ok).toBe(true);
+    if (!off.ok || !on.ok) return;
+    expect(facetCalls()).toHaveLength(0);
+    expect(on.diagnostics.facetQueryCount).toBe(0);
+    expect(on.packet.items.map((item) => item.unitId)).toEqual(off.packet.items.map((item) => item.unitId));
+  });
+
+  it("the reranker keeps the whole fused list only when on (topK = fusedTop.length, not the context limit)", async () => {
+    const off = await runRetrievalPipeline({ ...facetQuestionInput(), contextLimit: 1 });
+    const on = await runRetrievalPipeline({ ...facetQuestionInput(), contextLimit: 1, facetExpansion: true });
+    expect(off.ok && on.ok).toBe(true);
+    if (!off.ok || !on.ok) return;
+    // eligibleBeyondLimit counts gate-eligible units the context limit left out: off, the
+    // reranker had already cut the list to the limit, so there are none; on, they survive.
+    expect(off.diagnostics.contextCutoff?.eligibleBeyondLimit).toBe(0);
+    expect(on.diagnostics.contextCutoff?.eligibleBeyondLimit).toBeGreaterThan(0);
+    expect(on.packet.items.length).toBeLessThanOrEqual(1);
+    expect(off.packet.items.length).toBeLessThanOrEqual(1);
+  });
+
+  // The weight is wired from query-expansion.ts into reciprocalRankFusion: every facet list is
+  // the same 3 lists here (the stub returns one list for all facets), so a facet-only unit scores
+  // 3w/(k+1) against 1/(k+1) for a lexical-only unit and 2/(k+1) for a lexical+dense unit.
+  // Ordering flips at w=1/3 and w=2/3, so these two orders hold only for a weight strictly between.
+  it("facet lists are fused at half weight: they outrank a lexical-only unit but not a lexical+dense one", async () => {
+    scenario.units = [
+      unit({ unit_id: "retrieval-unit-6", text: "Jean John Lisbon main" }),
+      unit({ unit_id: "retrieval-unit-7", text: "Jean John Lisbon facet" }),
+    ];
+    scenario.facetLexicalIds = ["retrieval-unit-7"];
+    scenario.lexicalIds = ["retrieval-unit-6"];
+
+    scenario.denseIds = [];
+    const lexicalOnly = await runRetrievalPipeline({ ...facetQuestionInput(), facetExpansion: true, embedder: null, reranker: null });
+    scenario.denseIds = ["retrieval-unit-6"];
+    const lexicalAndDense = await runRetrievalPipeline({ ...facetQuestionInput(), facetExpansion: true, reranker: null });
+    expect(lexicalOnly.ok && lexicalAndDense.ok).toBe(true);
+    if (!lexicalOnly.ok || !lexicalAndDense.ok) return;
+    expect(facetCalls()).toHaveLength(MAX_FACETS * 2);
+    // 3 * 0.5 / 61 > 1 / 61: the facet-only unit leads when the main unit has one list...
+    expect(lexicalOnly.packet.items.map((item) => item.unitId)).toEqual(["retrieval-unit-7", "retrieval-unit-6"]);
+    // ...and 3 * 0.5 / 61 < 2 / 61: it trails when the main unit also has a dense rank.
+    expect(lexicalAndDense.packet.items.map((item) => item.unitId)).toEqual(["retrieval-unit-6", "retrieval-unit-7"]);
+  });
+
+  it("off, nothing retrieved: the empty-fusion abstention carries no facet diagnostics field; on, it carries zeros", async () => {
+    scenario.lexicalIds = [];
+    scenario.denseIds = [];
+    scenario.facetLexicalIds = [];
+    for (const extra of [{}, { facetExpansion: false }]) {
+      const off = await runRetrievalPipeline({ ...facetQuestionInput(), ...extra });
+      expect(off.ok).toBe(true);
+      if (!off.ok) return;
+      expect(off.packet.items).toHaveLength(0);
+      expect(Object.keys(off.diagnostics)).not.toContain("facetQueryCount");
+      expect(Object.keys(off.diagnostics)).not.toContain("facetCandidateCount");
+      expect(Object.keys(off.diagnostics)).not.toContain("reservedContextCount");
+    }
+    const on = await runRetrievalPipeline({ ...facetQuestionInput(), facetExpansion: true });
+    expect(on.ok).toBe(true);
+    if (!on.ok) return;
+    expect(on.packet.items).toHaveLength(0);
+    expect(on.diagnostics.facetQueryCount).toBe(MAX_FACETS);
+    expect(on.diagnostics.facetCandidateCount).toBe(0);
+    expect(on.diagnostics.reservedContextCount).toBe(0);
   });
 });

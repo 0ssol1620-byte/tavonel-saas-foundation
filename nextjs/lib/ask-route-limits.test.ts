@@ -407,3 +407,83 @@ describe("the platform half of the bound", () => {
     expect(maxDuration).toBe(60);
   });
 });
+
+/*
+  Facet expansion is behind TAVONEL_ASK_FACET_RETRIEVAL (query-expansion.ts facetExpansionEnabled).
+  The route is the only place the flag is read: it hands the result to the pipeline and to the
+  answer builder, and logs the internal counts an R0 run needs. Unset, invalid or another
+  collection's list is the pre-expansion route: no flag handed on, no log, same answer.
+*/
+describe("facet expansion flag at the route", () => {
+  const barrier = "x".repeat(416);
+  const cluster = "apples\npears\nplums";
+  const packet = buildContextPacket([{
+    unitId: "unit-fruit", text: [cluster, barrier, "apples pears"].join("\n"),
+    claimIds: [], entityIds: [], sourceVersionId: "version-a", evidenceIds: ["evidence-a"],
+    pageNumber1: 1, bbox1000: null, authority: "official", lexicalRank: 1,
+  }], { worldId: COLLECTION, worldVersion: "3", retrievalProfile: "p", question: "apples pears plums" });
+  const diagnostics = (extra: object = {}, degradations: string[] = []) => ({
+    compileRunId: "run-1", retrievalProfileId: "p", rerankerApplied: false, gateRejections: [], degradations, ...extra,
+  });
+  let info: ReturnType<typeof vi.spyOn>;
+  const facetLogs = () => info.mock.calls.map(([line]) => String(line)).filter((line) => line.includes("ask_facet_retrieval"));
+  const askFruit = async () => {
+    const response = await ask(question("apples pears plums"), { params });
+    expect(response.status).toBe(200);
+    return response.json();
+  };
+
+  beforeEach(() => {
+    info = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    pipeline.mockResolvedValue({ ok: true, packet, diagnostics: diagnostics() });
+  });
+  afterEach(() => {
+    info.mockRestore();
+    vi.unstubAllEnvs();
+  });
+
+  it("off by default: the pipeline is not asked to expand, the window is the old one, nothing is logged", async () => {
+    for (const value of [undefined, "", "on", "true", "ALL", `collections:collection-${"e".repeat(32)}`]) {
+      pipeline.mockClear();
+      vi.stubEnv("TAVONEL_ASK_FACET_RETRIEVAL", value as string);
+      const body = await askFruit();
+      expect(pipeline.mock.calls[0]![0]).not.toHaveProperty("facetExpansion");
+      expect(body.citations[0].excerpt).toBe("apples pears");
+    }
+    expect(facetLogs()).toEqual([]);
+  });
+
+  it("on for a listed collection: the pipeline and the window both get the flag, and only internal counts are logged", async () => {
+    vi.stubEnv("TAVONEL_ASK_FACET_RETRIEVAL", `collections:${COLLECTION}`);
+    pipeline.mockResolvedValue({
+      ok: true, packet,
+      diagnostics: diagnostics({ facetQueryCount: 3, facetCandidateCount: 5, reservedContextCount: 1 }, ["facet retrieval skipped: RETRIEVAL_STORE_READ_FAILED"]),
+    });
+    const body = await askFruit();
+    expect(pipeline.mock.calls[0]![0]).toMatchObject({ facetExpansion: true });
+    expect(body.citations[0].excerpt).toBe(cluster);
+    const [line] = facetLogs();
+    expect(JSON.parse(line!)).toEqual({
+      event: "ask_facet_retrieval", collectionId: COLLECTION, facetQueryCount: 3, facetSkippedCount: 1, reservedContextCount: 1, projected: false,
+    });
+    // Internal only: neither the counts nor the skipped degradation reach the response.
+    const wire = JSON.stringify(body);
+    for (const leaked of ["facetQueryCount", "facetSkippedCount", "facetCandidateCount", "reservedContextCount", "facet retrieval skipped"]) expect(wire).not.toContain(leaked);
+  });
+
+  it("`all` turns it on for every collection (a global switch, not a scoped one)", async () => {
+    vi.stubEnv("TAVONEL_ASK_FACET_RETRIEVAL", "all");
+    const body = await askFruit();
+    expect(pipeline.mock.calls[0]![0]).toMatchObject({ facetExpansion: true });
+    expect(body.citations[0].excerpt).toBe(cluster);
+    expect(facetLogs()).toHaveLength(1);
+  });
+
+  it("on, and the pipeline refuses: the refusal is the old one and nothing is logged", async () => {
+    vi.stubEnv("TAVONEL_ASK_FACET_RETRIEVAL", "all");
+    pipeline.mockResolvedValue({ ok: false, code: "RETRIEVAL_QUESTION_INVALID" });
+    const response = await ask(question("apples pears plums"), { params });
+    expect(response.status).toBe(400);
+    expect(facetLogs()).toEqual([]);
+  });
+});
