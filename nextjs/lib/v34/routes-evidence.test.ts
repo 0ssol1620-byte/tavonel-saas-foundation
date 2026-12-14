@@ -320,7 +320,7 @@ describe("the evidence lens: source page and region list on one instrument groun
   /** The declarations of the one flat rule `selector` in the sheet, outside any at-rule. */
   const rule = (selector: string, within = sheet) => {
     const escaped = selector.replace(/[.[\]"=]/g, "\\$&");
-    const found = [...within.matchAll(new RegExp(`(?:^|\\})\\s*${escaped}\\s*\\{([^{}]*)\\}`, "g"))];
+    const found = [...within.matchAll(new RegExp(`(?:^|[{}])\\s*${escaped}\\s*\\{([^{}]*)\\}`, "g"))];
     expect(found.length, selector).toBeGreaterThan(0);
     return found[0]![1]!;
   };

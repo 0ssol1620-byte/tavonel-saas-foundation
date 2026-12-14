@@ -42,9 +42,11 @@
   text-underline-offset: 5px;
 }
 
-.secondary:hover {
-  color: var(--v34-fg-link);
-  text-decoration-thickness: 2px;
+@media (hover: hover) and (pointer: fine) {
+  .secondary:hover {
+    color: var(--v34-fg-link);
+    text-decoration-thickness: 2px;
+  }
 }
 
 .secondary:focus-visible {

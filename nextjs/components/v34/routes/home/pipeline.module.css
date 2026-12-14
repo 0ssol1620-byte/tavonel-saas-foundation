@@ -58,13 +58,15 @@
   font-weight: 500;
 }
 
-.tab:hover {
-  background: var(--v34-d-hair-05);
-  color: var(--v34-fg);
-}
+@media (hover: hover) and (pointer: fine) {
+  .tab:hover {
+    background: var(--v34-d-hair-05);
+    color: var(--v34-fg);
+  }
 
-.tab:hover .tabNo {
-  color: var(--v34-fg);
+  .tab:hover .tabNo {
+    color: var(--v34-fg);
+  }
 }
 
 .tab[aria-selected="true"] {
@@ -77,13 +79,15 @@
   color: var(--v34-d-ink-2);
 }
 
-.tab[aria-selected="true"]:hover {
-  background: var(--v34-d-hair-16);
-  color: var(--v34-fg);
-}
+@media (hover: hover) and (pointer: fine) {
+  .tab[aria-selected="true"]:hover {
+    background: var(--v34-d-hair-16);
+    color: var(--v34-fg);
+  }
 
-.tab[aria-selected="true"]:hover .tabNo {
-  color: var(--v34-fg);
+  .tab[aria-selected="true"]:hover .tabNo {
+    color: var(--v34-fg);
+  }
 }
 
 .tab:focus-visible {
@@ -187,9 +191,11 @@
   color: var(--v34-fg-action-ink);
 }
 
-.actions > :first-child:hover {
-  background: var(--v34-fg-action-hover);
-  color: var(--v34-fg-action-ink);
+@media (hover: hover) and (pointer: fine) {
+  .actions > :first-child:hover {
+    background: var(--v34-fg-action-hover);
+    color: var(--v34-fg-action-ink);
+  }
 }
 
 .textLink {
@@ -201,8 +207,10 @@
   text-underline-offset: 3px;
 }
 
-.textLink:hover {
-  color: var(--v34-fg);
+@media (hover: hover) and (pointer: fine) {
+  .textLink:hover {
+    color: var(--v34-fg);
+  }
 }
 
 .textLink:focus-visible {

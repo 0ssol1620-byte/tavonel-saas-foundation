@@ -228,9 +228,11 @@
   text-underline-offset: 3px;
 }
 
-.inline:hover {
-  color: var(--v34-fg);
-  text-decoration-thickness: 2px;
+@media (hover: hover) and (pointer: fine) {
+  .inline:hover {
+    color: var(--v34-fg);
+    text-decoration-thickness: 2px;
+  }
 }
 
 .inline:focus-visible {
@@ -267,9 +269,11 @@
   text-decoration: none;
 }
 
-.jumpLink:hover {
-  background: var(--v34-fg-hover);
-  color: var(--v34-fg);
+@media (hover: hover) and (pointer: fine) {
+  .jumpLink:hover {
+    background: var(--v34-fg-hover);
+    color: var(--v34-fg);
+  }
 }
 
 .jumpLink:focus-visible {

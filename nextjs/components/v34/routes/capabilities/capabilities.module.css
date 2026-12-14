@@ -142,9 +142,11 @@
   cursor: pointer;
 }
 
-.checkSummary:hover {
-  color: var(--v34-fg);
-  text-decoration: underline;
+@media (hover: hover) and (pointer: fine) {
+  .checkSummary:hover {
+    color: var(--v34-fg);
+    text-decoration: underline;
+  }
 }
 
 .checkSummary:focus-visible {
@@ -203,9 +205,11 @@
   text-underline-offset: 4px;
 }
 
-.inlineLink:hover {
-  background: var(--v34-fg-hover);
-  color: var(--v34-fg);
+@media (hover: hover) and (pointer: fine) {
+  .inlineLink:hover {
+    background: var(--v34-fg-hover);
+    color: var(--v34-fg);
+  }
 }
 
 .inlineLink:focus-visible {
@@ -249,14 +253,16 @@
   line-height: 1.5;
 }
 
-.exploreLink:hover {
-  background: var(--v34-fg-hover);
-  color: var(--v34-fg);
-}
+@media (hover: hover) and (pointer: fine) {
+  .exploreLink:hover {
+    background: var(--v34-fg-hover);
+    color: var(--v34-fg);
+  }
 
-.exploreLink:hover .exploreTitle {
-  color: var(--v34-fg-link);
-  text-decoration: underline;
+  .exploreLink:hover .exploreTitle {
+    color: var(--v34-fg-link);
+    text-decoration: underline;
+  }
 }
 
 .exploreLink:focus-visible {

@@ -56,8 +56,10 @@
   cursor: pointer;
 }
 
-.play:hover {
-  border-color: var(--v34-d-ink-3);
+@media (hover: hover) and (pointer: fine) {
+  .play:hover {
+    border-color: var(--v34-d-ink-3);
+  }
 }
 
 .play:focus-visible {

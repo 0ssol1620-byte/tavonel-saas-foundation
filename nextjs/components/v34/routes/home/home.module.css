@@ -28,10 +28,12 @@
 }
 
 /* Plain at rest, like the lime button beside it; hover underlines it and takes the surface's link colour. */
-.watch:hover {
-  color: var(--v34-fg-link);
-  text-decoration: underline;
-  text-decoration-thickness: 2px;
+@media (hover: hover) and (pointer: fine) {
+  .watch:hover {
+    color: var(--v34-fg-link);
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+  }
 }
 
 .watch:focus-visible {
@@ -95,9 +97,11 @@
 }
 
 /* An underlined link already has a line; the hover says "this one" by taking the surface's full-strength text colour. */
-.worldLink:hover,
-.textLink:hover {
-  color: var(--v34-fg);
+@media (hover: hover) and (pointer: fine) {
+  .worldLink:hover,
+  .textLink:hover {
+    color: var(--v34-fg);
+  }
 }
 
 .worldLink:focus-visible,
@@ -168,8 +172,10 @@
   text-underline-offset: 3px;
 }
 
-.quoteLink:hover {
-  color: var(--v34-fg);
+@media (hover: hover) and (pointer: fine) {
+  .quoteLink:hover {
+    color: var(--v34-fg);
+  }
 }
 
 .quoteLink:focus-visible {
@@ -239,9 +245,11 @@
   text-decoration: none;
 }
 
-.caseLink:hover {
-  background: var(--v34-fg-hover);
-  color: var(--v34-fg);
+@media (hover: hover) and (pointer: fine) {
+  .caseLink:hover {
+    background: var(--v34-fg-hover);
+    color: var(--v34-fg);
+  }
 }
 
 .caseNo {
@@ -640,10 +648,12 @@
   text-underline-offset: 3px;
 }
 
-.receiptLink:hover {
-  /* The row changes colour on hover the way .quoteLink does: a link that paints nothing on hover
-     is a link a pointer cannot tell it is over (v34 matrix state pass). */
-  color: var(--v34-fg);
+@media (hover: hover) and (pointer: fine) {
+  .receiptLink:hover {
+    /* The row changes colour on hover the way .quoteLink does: a link that paints nothing on hover
+       is a link a pointer cannot tell it is over (v34 matrix state pass). */
+    color: var(--v34-fg);
+  }
 }
 
 .receiptLink:focus-visible {
@@ -744,7 +754,9 @@
     border-left-color: CanvasText;
   }
 
-  .caseLink:hover {
-    outline: 2px solid Highlight;
+  @media (hover: hover) and (pointer: fine) {
+    .caseLink:hover {
+      outline: 2px solid Highlight;
+    }
   }
 }

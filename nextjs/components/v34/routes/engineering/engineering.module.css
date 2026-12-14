@@ -40,8 +40,10 @@
   overflow-wrap: anywhere;
 }
 
-.sourceLink:hover {
-  color: var(--v34-fg);
+@media (hover: hover) and (pointer: fine) {
+  .sourceLink:hover {
+    color: var(--v34-fg);
+  }
 }
 
 .sourceLink:focus-visible {

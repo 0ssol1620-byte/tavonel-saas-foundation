@@ -42,14 +42,18 @@
 }
 .tab:last-child { border-right: 0; }
 .tabNo { font-size: 0.75rem; font-weight: 500; color: var(--v34-fg-muted); }
-.tab:hover { background: var(--v34-d-hair-05); color: var(--v34-fg); }
-.tab:hover .tabNo { color: var(--v34-fg); }
+@media (hover: hover) and (pointer: fine) {
+  .tab:hover { background: var(--v34-d-hair-05); color: var(--v34-fg); }
+  .tab:hover .tabNo { color: var(--v34-fg); }
+}
 /* The selected step: the lighter hairline fill and a 2px ink underline, so the state is not carried by the fill alone. */
 .tab[aria-selected="true"] { background: var(--v34-d-hair-08); color: var(--v34-fg); box-shadow: inset 0 -2px 0 var(--v34-fg); }
 .tab[aria-selected="true"] .tabNo { color: var(--v34-d-ink-2); }
 /* The selected step answers the pointer too: one hairline step lighter, the same ink. */
-.tab[aria-selected="true"]:hover { background: var(--v34-d-hair-16); color: var(--v34-fg); }
-.tab[aria-selected="true"]:hover .tabNo { color: var(--v34-fg); }
+@media (hover: hover) and (pointer: fine) {
+  .tab[aria-selected="true"]:hover { background: var(--v34-d-hair-16); color: var(--v34-fg); }
+  .tab[aria-selected="true"]:hover .tabNo { color: var(--v34-fg); }
+}
 
 .panel {
   display: grid; grid-template-columns: minmax(0, 0.84fr) minmax(0, 1.16fr);
@@ -71,7 +75,9 @@
   background: var(--v34-d-panel); color: var(--v34-fg-link);
   border: 0; border-bottom: 1px solid var(--v34-fg-link); border-radius: 0;
 }
-.next:hover { color: var(--v34-fg); border-bottom-color: var(--v34-fg); }
+@media (hover: hover) and (pointer: fine) {
+  .next:hover { color: var(--v34-fg); border-bottom-color: var(--v34-fg); }
+}
 
 /* The source record: a recessed cell on the panel (the ground, one step darker), restating its own pair. The paper original is the source record under the compile window (home.module.css .receipt). */
 .record {
@@ -88,7 +94,9 @@
 .id { display: inline-block; white-space: nowrap; }
 .meta { margin: 0 0 16px; color: var(--v34-d-ink-2); line-height: 1.45; }
 .link { display: inline-flex; align-items: center; align-self: flex-start; margin-top: auto; min-height: 44px; color: var(--v34-fg-link); font-weight: 600; text-underline-offset: 4px; }
-.link:hover { color: var(--v34-fg); text-decoration-thickness: 2px; }
+@media (hover: hover) and (pointer: fine) {
+  .link:hover { color: var(--v34-fg); text-decoration-thickness: 2px; }
+}
 
 .tab:focus-visible, .next:focus-visible, .link:focus-visible { outline: 3px solid var(--v34-fg-focus); outline-offset: -3px; }
 .next:focus-visible, .link:focus-visible { outline-offset: 4px; }

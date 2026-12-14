@@ -119,6 +119,46 @@ describe("components/v34 module CSS containment", () => {
   });
 });
 
+/*
+  A tap on a phone fires :hover and leaves the control stuck in its hover face, so every :hover
+  in a V34 module sheet sits inside `@media (hover: hover) and (pointer: fine)`.
+*/
+export function ungatedHovers(file: string, source: string): string[] {
+  const css = stripComments(source);
+  let out = "";
+  for (let i = 0; i < css.length; ) {
+    const gate = /@media[^{]*hover:\s*hover[^{]*\{/y;
+    gate.lastIndex = i;
+    const m = gate.exec(css);
+    if (!m) {
+      out += css[i];
+      i += 1;
+      continue;
+    }
+    let depth = 1;
+    i += m[0].length;
+    while (i < css.length && depth > 0) {
+      if (css[i] === "{") depth += 1;
+      else if (css[i] === "}") depth -= 1;
+      i += 1;
+    }
+    out += " ";
+  }
+  return out.split("}").filter((chunk) => chunk.includes(":hover")).map((chunk) => `${file}: ${chunk.split("{")[0]!.trim()} has an ungated :hover`);
+}
+
+describe("components/v34 module CSS hover gating", () => {
+  it("has no :hover outside the (hover: hover) and (pointer: fine) gate", () => {
+    expect(moduleSheets(root).flatMap((path) => ungatedHovers(relative(root, path), readFileSync(path, "utf8")))).toEqual([]);
+  });
+
+  it("flags a bare hover and passes a gated one", () => {
+    expect(ungatedHovers("f.module.css", ".a:hover { color: red; }")).toHaveLength(1);
+    expect(ungatedHovers("f.module.css", "@media (hover: hover) and (pointer: fine) { .a:hover { color: red; } }")).toEqual([]);
+    expect(ungatedHovers("f.module.css", "@media (hover: hover) { .a:hover { color: red; } } .b:hover { color: red; }")).toHaveLength(1);
+  });
+});
+
 describe("the containment scan catches what it exists to catch", () => {
   const caught = (css: string) => scanCss("fixture.module.css", css);
 

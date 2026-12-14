@@ -149,9 +149,11 @@
   text-underline-offset: 4px;
 }
 
-.docLink:hover {
-  color: var(--v34-fg);
-  text-decoration-thickness: 2px;
+@media (hover: hover) and (pointer: fine) {
+  .docLink:hover {
+    color: var(--v34-fg);
+    text-decoration-thickness: 2px;
+  }
 }
 
 .docLink:focus-visible {
@@ -215,9 +217,11 @@
   padding-block: 0;
 }
 
-.opLink:hover {
-  color: var(--v34-fg);
-  text-decoration-thickness: 2px;
+@media (hover: hover) and (pointer: fine) {
+  .opLink:hover {
+    color: var(--v34-fg);
+    text-decoration-thickness: 2px;
+  }
 }
 
 .opLink:focus-visible {

@@ -118,8 +118,10 @@
   text-underline-offset: 3px;
 }
 
-.textLink:hover {
-  color: var(--v34-fg);
+@media (hover: hover) and (pointer: fine) {
+  .textLink:hover {
+    color: var(--v34-fg);
+  }
 }
 
 .textLink:focus-visible {
