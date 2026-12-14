@@ -143,8 +143,9 @@ export default async function CookbookPage({ params }: { params: Promise<{ slug:
   // One trail, read by the crawler and by the reader. See `DocBreadcrumb` (BQ-137).
   const trail = [{ name: "Cookbooks", path: "/cookbooks" }, { name: record.title, path: `/cookbooks/${record.slug}` }];
 
+  // The manifest's /cookbooks/* prefix row is this page's ground (deep) and its place in the bar; the exact /cookbooks row stays the index's.
   return (
-    <PublicPageShell template="T3">
+    <PublicPageShell template="T3" path={`/cookbooks/${record.slug}`}>
       <BreadcrumbJsonLd trail={trail} />
       <section className="scene doc"><div className="shell"><div className="body">
         <div className="stack">

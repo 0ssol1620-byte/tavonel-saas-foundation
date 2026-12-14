@@ -111,7 +111,7 @@ const BASE: readonly Base[] = [
   ...row(["/platform", "/compiler", "/methods", "/capabilities"], "paper", 15, 25), // line 120: 제품 설명
   ...row(["/evidence", "/changes"], "mixed", 30, 45), // line 121: 근거·변경, Hybrid
   ...row(["/engineering", "/research", "/research/*"], "paper", 10, 25), // line 122: 기술·연구 (/research and /research/*)
-  ...row(["/connect", "/developers", "/api", "/cookbooks", "/skills"], "paper", 20, 35), // line 123: 연결·개발자
+  ...row(["/connect", "/developers", "/api", "/cookbooks", "/cookbooks/*", "/skills"], "paper", 20, 35), // line 123: 연결·개발자 (/cookbooks/*: the six cookbook pages below the index, same band)
   ...row(["/security", "/trust", "/benchmarks", "/evaluation", "/reproducibility"], "paper", 10, 20), // line 124: 신뢰·검증
   ...row(["/status", "/changelog"], "paper", 0, 15), // line 125: 운영
   ...row(["/pricing", "/billing"], "paper", 0, 10), // line 126: 구매
@@ -138,7 +138,7 @@ const ARCHETYPES: Readonly<Record<RouteArchetype, readonly string[]>> = {
     "/company", "/journal/*", "/governance", "/steward", "/privacy", "/terms", "/refunds", "/subprocessors",
   ],
   "decision-ledger": ["/pricing", "/billing", "/compare", "/status", "/changelog", "/teams"],
-  "developer-reference": ["/docs/*", "/docs/mcp", "/api", "/developers", "/connect", "/guide", "/cookbooks", "/skills"],
+  "developer-reference": ["/docs/*", "/docs/mcp", "/api", "/developers", "/connect", "/guide", "/cookbooks", "/cookbooks/*", "/skills"],
   "ecosystem-index": ["/catalog", "/marketplace", "/federation", "/sources", "/community"],
 };
 
@@ -149,8 +149,8 @@ const SIGNATURES: Readonly<Record<string, RouteSignature>> = {
   "/docs/mcp": "execution-trace", "/changelog": "revision-timeline", "/evidence": "evidence-lens",
 };
 
-/* The routes drawn on the deep ground. Dark-theme stage 1 shipped Home (chrome); stage 3.1 flips its body bands deep end to end (no new path: "/" is already here, and the one Paper surface left is the source-record evidence inset); stage 2.1 flips /compare end to end (the pilot); stage 2.2 flips the retained reading pages /benchmarks and /guide; stage 2.4 flips the /explore stage; stage 2.3 flips /pricing; the stage that flips a route adds its path here. */
-const DEEP_GROUND = ["/", "/compare", "/benchmarks", "/guide", "/explore", "/pricing"];
+/* The routes drawn on the deep ground. Dark-theme stage 1 shipped Home (chrome); stage 3.1 flips its body bands deep end to end (no new path: "/" is already here, and the one Paper surface left is the source-record evidence inset); stage 2.1 flips /compare end to end (the pilot); stage 2.2 flips the retained reading pages /benchmarks and /guide; stage 2.4 flips the /explore stage; stage 2.3 flips /pricing; stage 3-2 flips the developer reference (/docs/*, /docs/mcp, /api, /cookbooks and the /cookbooks/* prefix row) and /changelog; the stage that flips a route adds its path here. */
+const DEEP_GROUND = ["/", "/compare", "/benchmarks", "/guide", "/explore", "/pricing", "/docs/*", "/docs/mcp", "/api", "/cookbooks", "/cookbooks/*", "/changelog"];
 
 /* Section 2.4: "/world, /explore and the real workbenches are exempt from the length rules". /demo shares /explore's
    plan row but is not named by the exemption, so it is left null (unspecified) rather than guessed either way. */

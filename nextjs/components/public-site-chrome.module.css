@@ -217,6 +217,74 @@
     --ground: var(--v34-d-ground);
     background: var(--v34-d-ground);
   }
+  /*
+    Dark-theme stage 3-2 (the developer reference: /docs, /api, /cookbooks, and /changelog). Same two re-pointings as
+    above carry the grounds, the ink and the rules; what is left is what paints a --tv-* colour or a shadow in this
+    layer (product-polish.css, tavonel.css: a --tv-* name cannot be re-declared outside tavonel.css, so each surface
+    is painted here, one class deeper, as the .tiles above are), the form controls, and the filled action.
+    Additive: stage 3-3 and 3-4 append their own surfaces after these.
+  */
+  /* The hub index and the search results: hairline-gapped panels, not the white sheet on its shadow. */
+  :global(.page[data-v34-chrome="deep"]):has(> .header, > [data-v34-header]) :global(.docs-index) {
+    background: var(--v34-d-hair-16);
+    box-shadow: none;
+  }
+  :global(.page[data-v34-chrome="deep"]):has(> .header, > [data-v34-header]) :global(.docs-index a) {
+    background: var(--v34-d-panel);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    :global(.page[data-v34-chrome="deep"]):has(> .header, > [data-v34-header]) :global(.docs-index a:hover) {
+      background: linear-gradient(var(--v34-d-hair-08), var(--v34-d-hair-08)), var(--v34-d-panel);
+    }
+  }
+  /* Form controls: a 3:1 control border (the filter, the search pill), the placeholder in the muted ink. */
+  :global(.page[data-v34-chrome="deep"]):has(> .header, > [data-v34-header]) :global(.docs-search-field) {
+    border-color: var(--v34-d-control-border);
+    background: var(--v34-d-panel);
+    box-shadow: none;
+  }
+  :global(.page[data-v34-chrome="deep"]):has(> .header, > [data-v34-header]) :global(:is(.docs-search-field, .docs-table-filter) input) {
+    background: transparent;
+    color: var(--v34-d-ink);
+  }
+  :global(.page[data-v34-chrome="deep"]):has(> .header, > [data-v34-header]) :global(.docs-table-filter input) {
+    border-color: var(--v34-d-control-border);
+    background: var(--v34-d-panel);
+  }
+  :global(.page[data-v34-chrome="deep"]):has(> .header, > [data-v34-header]) :global(:is(.docs-search-field, .docs-table-filter) input::placeholder) {
+    color: var(--v34-d-ink-3);
+    opacity: 1;
+  }
+  /* The one filled action is the lime field with its ink, as on the V34 pages; the outlined one draws a control border. */
+  :global(.page[data-v34-chrome="deep"]):has(> .header, > [data-v34-header]) :global(:is(.btn, .btn-primary):not(.ghost, .btn-ghost)) {
+    background: var(--v34-lime);
+    border-color: var(--v34-lime);
+    color: var(--v34-lime-ink);
+  }
+  :global(.page[data-v34-chrome="deep"]):has(> .header, > [data-v34-header]) :global(:is(.btn.ghost, .btn-ghost)) {
+    border-color: var(--v34-d-control-border);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    :global(.page[data-v34-chrome="deep"]):has(> .header, > [data-v34-header]) :global(:is(.btn, .btn-primary):not(.ghost, .btn-ghost):hover:not(:disabled)) {
+      background: var(--v34-lime-hover);
+      border-color: var(--v34-lime-hover);
+    }
+  }
+  /* The changelog: the filter chips and the breaking-change callout (a full hairline box and a word, no coloured left edge). */
+  :global(.page[data-v34-chrome="deep"]):has(> .header, > [data-v34-header]) :global(.changelog-filter button) {
+    border-color: var(--v34-d-control-border);
+  }
+  :global(.page[data-v34-chrome="deep"]):has(> .header, > [data-v34-header]) :global(.changelog-filter button[aria-pressed="true"]) {
+    border-color: var(--v34-d-ink-2);
+    background: var(--v34-d-hair-08);
+  }
+  :global(.page[data-v34-chrome="deep"]):has(> .header, > [data-v34-header]) :global(.changelog-breaking) {
+    border: 1px solid var(--v34-d-hair-16);
+    background: var(--v34-d-panel);
+  }
+  :global(.page[data-v34-chrome="deep"]):has(> .header, > [data-v34-header]) :global(.changelog-breaking b) {
+    color: var(--v34-d-error);
+  }
   .header.header {
     --text-hi: var(--tv-ink);
     --text-mid: #424951;
@@ -320,6 +388,26 @@
   --source: var(--v34-d-link);
   --verified: var(--v34-d-ok);
   --changed: var(--v34-d-ink-2);
+}
+/*
+  Dark-theme stage 3-2, unlayered for the same reason. `--changed` is the --tv-changed brown (a paper colour) on
+  the reading surface and on the page root, and a --tv-* name cannot be re-declared here, so the name itself is
+  re-pointed: the POST badge, the changelog's group labels and its breaking-change word read the dark ink, and the
+  word carries the meaning, not the colour. The copy button draws a control border (the code panel's own rule is the
+  hairline), and keyboard focus in the reading section is the shell's ring colour, the one the V34 pages draw.
+*/
+:global(.page[data-v34-chrome="deep"]):has(> .header, > [data-v34-header]) :global(.scene.doc) {
+  --changed: var(--v34-d-ink-2);
+}
+:global(.page[data-v34-chrome="deep"]):has(> .header, > [data-v34-header]) :global(.scene.doc .docs-code .docs-copy) {
+  border-color: var(--v34-d-control-border);
+}
+/* The selected language tab is marked by the neutral ink: green stays the ok state, the lime stays the signal dot and the filled action. */
+:global(.page[data-v34-chrome="deep"]):has(> .header, > [data-v34-header]) :global(.scene.doc .docs-langs button[aria-selected="true"]) {
+  border-bottom-color: var(--v34-d-ink);
+}
+:global(.page[data-v34-chrome="deep"]):has(> .header, > [data-v34-header]) :global(.scene.doc :focus-visible) {
+  outline-color: var(--v34-focus-dark);
 }
 .wordmark.wordmark {
   flex: 0 0 auto;

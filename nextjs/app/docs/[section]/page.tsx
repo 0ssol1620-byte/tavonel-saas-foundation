@@ -231,7 +231,7 @@ export default async function DocsSectionPage({ params }: { params: Promise<{ se
   const recording = SECTION_RECORDINGS[section];
 
   return (
-    <PublicPageShell template="T3">
+    <PublicPageShell template="T3" path={`/docs/${section}`}>
       <BreadcrumbJsonLd trail={trail} />
       <section className="scene doc docs-reading-surface"><div className="shell">
         {/*
