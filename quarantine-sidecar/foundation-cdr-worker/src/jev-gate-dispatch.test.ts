@@ -177,6 +177,28 @@ describe("Jev gate dispatch wiring", () => {
     assert.deepEqual(complete.body?.gateReceipts, receipts);
   });
 
+  for (const [name, extra] of [
+    ["gatePartial", { gatePartial: true }],
+    ["gateSkippedPages", { gateSkippedPages: [2] }],
+    ["both", { gatePartial: true, gateSkippedPages: [2] }],
+  ] as const) {
+    it(`admitted, partial answer (${name}): failed OCR_RESPONSE_INVALID, nothing written, gate settled`, async () => {
+      const env = envFor(GATE_ENV);
+      const before = [...(env.FOUNDATION_QUARANTINE as unknown as FakeR2).objects.keys()];
+      const { calls, fetcher } = router({
+        gate: (body) => body.action === "prepare"
+          ? Response.json({ kind: "gate", headers: GATE_HEADERS, capReservationId: "res-1", reservedMicro: 4242 })
+          : Response.json({ ok: true, code: "SETTLED" }),
+        reader: async () => Response.json(await ocrPayload({ ...extra, gateReceipts: [{ pageIndex0: 0 }] })),
+      });
+      const result = await dispatchOcrAfterSanitize(env, IMMUTABLE, fetcher);
+      assert.equal(result.status, "failed");
+      assert.equal(result.reasonCode, "OCR_RESPONSE_INVALID");
+      assert.deepEqual([...(env.FOUNDATION_QUARANTINE as unknown as FakeR2).objects.keys()], before);
+      assert.deepEqual(gateCalls(calls).map((call) => call.body?.action), ["prepare", "complete"]);
+    });
+  }
+
   it("reader unreachable after admission: release, no complete", async () => {
     const { calls, fetcher } = router({
       gate: (body) => body.action === "prepare"

@@ -973,6 +973,12 @@ export async function dispatchOcrAfterSanitize(
     const { gateReceipts: _lifted, ...rest } = payload as Record<string, unknown>;
     payload = rest;
   }
+  // A gate-skipped (partial) read is never complete customer evidence; a v2 answer is not exact-key checked.
+  if (payload && typeof payload === "object" && !Array.isArray(payload)
+      && (Object.hasOwn(payload, "gatePartial") || Object.hasOwn(payload, "gateSkippedPages"))) {
+    await finishGate();
+    return { status: "failed", key: ocrKey, reasonCode: "OCR_RESPONSE_INVALID", reason: "OCR response is a partial gate read", requestId, inputSha256, computeCredits: 2 };
+  }
   const qualified = qualifyOcrResult(payload, inputSha256, "response", bounds);
   if (!qualified) {
     await finishGate();
