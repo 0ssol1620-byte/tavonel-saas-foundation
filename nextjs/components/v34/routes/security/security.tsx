@@ -59,19 +59,20 @@ export function SecurityBody() {
     <>
       <Hero
         variant="split"
+        surface="deep"
         eyebrow={HERO.eyebrow}
         title={route.heading}
         lead={route.description}
         actions={
           <>
-            <ButtonLink href={HERO.primary.href}>{HERO.primary.label}</ButtonLink>
+            <ButtonLink href={HERO.primary.href} tone="onDark">{HERO.primary.label}</ButtonLink>
             <ButtonLink href={HERO.secondary.href} tone="secondary">{HERO.secondary.label}</ButtonLink>
           </>
         }
         art={<SampleFrame demo={signedProductDemo} caption={HERO.figureCaption} />}
       />
 
-      <Section id="boundary" surface="paper" title={BOUNDARY.title} lead={BOUNDARY.lead}>
+      <Section id="boundary" surface="deep" title={BOUNDARY.title} lead={BOUNDARY.lead}>
         <nav aria-label="On this page">
           <ul className={s.jump}>
             {JUMP.map((item) => (
@@ -90,7 +91,7 @@ export function SecurityBody() {
         </ol>
       </Section>
 
-      <Section id="controls" surface="light" title={CONTROLS.title}>
+      <Section id="controls" surface="deep" title={CONTROLS.title}>
         <ul className={s.controls}>
           {CONTROLS.items.map(([title, body]) => (
             <li key={title} className={s.control}>
@@ -101,7 +102,7 @@ export function SecurityBody() {
         </ul>
       </Section>
 
-      <Section id="verify" surface="dark" title={VERIFY.title} lead={VERIFY.lead} aside={<SamplePackage />}>
+      <Section id="verify" surface="deep" title={VERIFY.title} lead={VERIFY.lead} aside={<SamplePackage />}>
         {VERIFY.body.map((paragraph) => <p key={paragraph} className={s.verifyText}>{paragraph}</p>)}
         <ul className={s.links}>
           {VERIFY.links.map((link) => (
@@ -110,11 +111,11 @@ export function SecurityBody() {
         </ul>
       </Section>
 
-      <Section id="provisions" surface="paper" title={PROVISIONS.title} lead={`${PROVISIONS.lead} ${provisionSummary()}`}>
+      <Section id="provisions" surface="deep" title={PROVISIONS.title} lead={`${PROVISIONS.lead} ${provisionSummary()}`}>
         <Provisions />
       </Section>
 
-      <Section id="assurance" surface="light" title={ASSURANCE_TITLE}>
+      <Section id="assurance" surface="deep" title={ASSURANCE_TITLE}>
         <p className={s.prose}>
           Public privacy, subprocessor and disclosure records are maintained in the{" "}
           <Link className={s.inline} href={retained(RETAINED.trust)} prefetch={false}>Trust Center</Link>. A qualified review can also
@@ -130,7 +131,7 @@ export function SecurityBody() {
       </Section>
 
       <Bridge eyebrow={NEXT.eyebrow} title={`Next: ${next.label}`} text={next.question} href={registryPath("evidence")} label={NEXT.action} />
-      <FinalCta title={FINAL.title} cta={{ href: contact, label: FINAL.label }} />
+      <FinalCta title={FINAL.title} cta={{ href: contact, label: FINAL.label }} tone="deep" />
     </>
   );
 }

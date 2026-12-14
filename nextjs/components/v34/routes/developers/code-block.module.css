@@ -1,7 +1,7 @@
 /*
   A code sample. The region is the one place a long line scrolls; colours are tokens only, and the
-  panel states its text colour with its background. On --v34-forest the plain text, the comment
-  (--v34-on-dark-muted) and the string (--v34-lime) each clear 4.5:1.
+  panel states its text colour with its background. On --v34-d-panel the plain text, the comment
+  (--v34-d-ink-3) and the string (--v34-d-signal) each clear 4.5:1.
 */
 
 .block {
@@ -23,8 +23,8 @@
   overflow-x: auto;
   overscroll-behavior-x: contain;
   border-radius: var(--v34-radius-panel);
-  background: var(--v34-forest);
-  color: var(--v34-on-dark);
+  background: var(--v34-d-panel);
+  color: var(--v34-d-ink);
 }
 
 .region:focus-visible {
@@ -35,8 +35,8 @@
 .pre {
   margin: 0;
   padding: 18px 20px;
-  background: var(--v34-forest);
-  color: var(--v34-on-dark);
+  background: var(--v34-d-panel);
+  color: var(--v34-d-ink);
   font-family: var(--v34-mono);
   font-size: var(--v34-small);
   line-height: 1.65;
@@ -45,13 +45,13 @@
 }
 
 .string {
-  background: var(--v34-forest);
-  color: var(--v34-lime);
+  background: var(--v34-d-panel);
+  color: var(--v34-d-signal);
 }
 
 .comment {
-  background: var(--v34-forest);
-  color: var(--v34-on-dark-muted);
+  background: var(--v34-d-panel);
+  color: var(--v34-d-ink-3);
 }
 
 /*

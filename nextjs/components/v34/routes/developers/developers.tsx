@@ -43,19 +43,20 @@ export function DevelopersBody() {
     <>
       <Hero
         variant="split"
+        surface="deep"
         eyebrow={record.ogLabel}
         title={record.heading}
         lead={record.description}
         actions={(
           <>
-            <ButtonLink href={HERO.primary.href} tone="primary">{HERO.primary.label}</ButtonLink>
+            <ButtonLink href={HERO.primary.href} tone="onDark">{HERO.primary.label}</ButtonLink>
             <ButtonLink href={HERO.secondary.href} tone="secondary">{HERO.secondary.label}</ButtonLink>
           </>
         )}
         art={<SampleFrame demo={signedProductDemo} caption={HERO.figure} />}
       />
 
-      <Section surface="green" eyebrow={PATHS.eyebrow} title={PATHS.title}>
+      <Section surface="deep" eyebrow={PATHS.eyebrow} title={PATHS.title}>
         <div className={s.paths}>
           <RecordCard kind={PATHS.live.kind} label={PATHS.live.label}>
             <p className={s.cardText}>
@@ -76,7 +77,7 @@ export function DevelopersBody() {
         </div>
       </Section>
 
-      <Section surface="light" eyebrow={JOURNEY.eyebrow} title={JOURNEY.title}>
+      <Section surface="deep" eyebrow={JOURNEY.eyebrow} title={JOURNEY.title}>
         <ol className={s.steps}>
           {JOURNEY.items.map((step, index) => (
             <li key={step.title} className={s.step}>
@@ -98,7 +99,7 @@ export function DevelopersBody() {
       </Section>
 
       <Section
-        surface="paper"
+        surface="deep"
         eyebrow={FIRST_READ.eyebrow}
         title={FIRST_READ.title}
         lead={<>All four perform <code className={s.inlineCode}>GET /api/v1{path}</code> with a key scoped <code className={s.inlineCode}>{scope}</code>.</>}
@@ -128,7 +129,7 @@ export function DevelopersBody() {
       </Section>
 
       <Section
-        surface="green"
+        surface="deep"
         eyebrow={FILES.eyebrow}
         title={FILES.title}
         lead={`${capitalize(DEVELOPER_FILE_COUNT_WORD)} files, each listed with its sha256 in the distribution record.`}
@@ -152,7 +153,7 @@ export function DevelopersBody() {
         </ul>
       </Section>
 
-      <Section surface="light" eyebrow={PACKAGE.eyebrow} title={PACKAGE.title} lead={PACKAGE.lead}>
+      <Section surface="deep" eyebrow={PACKAGE.eyebrow} title={PACKAGE.title} lead={PACKAGE.lead}>
         <ScrollTable
           label={PACKAGE.table}
           columns={PACKAGE.columns}
@@ -160,7 +161,7 @@ export function DevelopersBody() {
         />
       </Section>
 
-      <Section surface="paper" eyebrow={NEXT.eyebrow} title={NEXT.title}>
+      <Section surface="deep" eyebrow={NEXT.eyebrow} title={NEXT.title}>
         <ul className={s.next}>
           {NEXT.items.map((item) => (
             <li key={item.href} className={s.nextItem}>
@@ -174,14 +175,14 @@ export function DevelopersBody() {
       </Section>
 
       <Bridge title={BRIDGE.title} text={BRIDGE.text} href={BRIDGE.href} label={BRIDGE.label} />
-      <FinalCta title={FINAL.title} cta={FINAL.cta} />
+      <FinalCta title={FINAL.title} cta={FINAL.cta} tone="deep" />
     </>
   );
 }
 
 export default function Developers() {
   return (
-    <V34Page route="developers" surface="paper">
+    <V34Page route="developers">
       <RouteJsonLd route="developers" />
       <DevelopersBody />
     </V34Page>

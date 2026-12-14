@@ -75,6 +75,13 @@
 
 .text {
   margin: 0;
+  color: var(--v34-d-ink-2);
+  line-height: 1.55;
+}
+
+/* a record card is its own light panel (nestedLight): its text keeps the panel's ink, not the deep ground's */
+.recordText {
+  margin: 0;
   color: var(--v34-fg-muted);
   line-height: 1.55;
 }
@@ -111,6 +118,8 @@
   padding: 22px;
   border: 1px solid var(--v34-fg-rule);
   border-radius: var(--v34-radius-panel);
+  background: var(--v34-d-panel);
+  color: var(--v34-fg);
 }
 
 .issueTitle {

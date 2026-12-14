@@ -3,7 +3,7 @@
   FinalCta) set their own surface, so a rule here that paints a background also states its foreground,
   and the rest read --v34-fg* from the band they sit in. No animation: selecting a region fills its row and
   steps the box's border weight, which reads instantly and survives reduced motion. The source page
-  and its regions sit on the dark band so the paper page is the lit object on the instrument ground.
+  and its regions sit on the deep ground so the paper page is the lit object on it (stage 3-6b).
 */
 
 /* ---- source page and its regions -------------------------------------------------------- */
@@ -46,8 +46,8 @@
   place-items: center;
   aspect-ratio: 17 / 22;
   padding: 20px;
-  background: var(--v34-green);
-  color: var(--v34-muted);
+  background: var(--v34-d-panel);
+  color: var(--v34-d-ink-3);
   font-size: var(--v34-small);
   line-height: 1.5;
   text-align: center;
@@ -244,7 +244,7 @@
   --text-hi: var(--v34-fg);
   --text-mid: var(--v34-fg-muted);
   --text-lo: var(--v34-fg-muted);
-  --text-max: var(--v34-header-btn-hover);
+  --text-max: var(--v34-fg);
   --hairline-hi: var(--v34-fg-border);
   --ground: var(--v34-surface);
   --g1: var(--v34-fg-hover);
@@ -327,7 +327,7 @@
 
 .itemText {
   margin: 0;
-  color: var(--v34-fg-muted);
+  color: var(--v34-d-ink-2);
   line-height: 1.55;
 }
 

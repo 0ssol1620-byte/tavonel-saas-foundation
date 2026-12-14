@@ -105,8 +105,9 @@ export function McpBody({ published, modified }: { published: string; modified: 
         cover={<Figure art={<McpCover />} caption="A client reaches a World through the scope its key grants, and the key can be revoked." />}
         blocks={MCP_BLOCKS}
         sources={MCP_SOURCES}
+        surface="deep"
       />
-      <FinalCta
+      <FinalCta tone="deep"
         title="Continue learning."
         cta={{ href: v34Route("developers").path, label: "Open the developer contract" }}
         secondary={{ href: v34Route("journal").path, label: "All field guides →" }}

@@ -49,19 +49,20 @@ export function ChangesBody() {
     <>
       <Hero
         variant="split"
+        surface="deep"
         eyebrow={HERO.eyebrow}
         title={v34Route("changes").heading}
         lead={HERO.lead}
         actions={
           <>
-            <ButtonLink href={HERO.primary.href}>{HERO.primary.label}</ButtonLink>
+            <ButtonLink href={HERO.primary.href} tone="onDark">{HERO.primary.label}</ButtonLink>
             <ButtonLink href={CONTRACT.action.href} tone="secondary">{CONTRACT.action.label}</ButtonLink>
           </>
         }
         art={<SampleFrame demo={signedProductDemo} lens="change" caption={HERO.caption} />}
       />
 
-      <Section surface="green" title={REVISION.title} lead={REVISION.lead}>
+      <Section surface="deep" title={REVISION.title} lead={REVISION.lead}>
         <div className={s.tagRow}>
           <Tag kind="Public reference corpus" />
         </div>
@@ -102,7 +103,7 @@ export function ChangesBody() {
         </div>
       </Section>
 
-      <Section surface="paper" title={TIMELINE.title} lead={TIMELINE.lead}>
+      <Section surface="deep" title={TIMELINE.title} lead={TIMELINE.lead}>
         <div className={s.tagRow}>
           <Tag kind="Sample" />
         </div>
@@ -146,7 +147,7 @@ export function ChangesBody() {
         </p>
       </Section>
 
-      <Section surface="light" eyebrow={COVERS.eyebrow} title={COVERS.title}>
+      <Section surface="deep" eyebrow={COVERS.eyebrow} title={COVERS.title}>
         <ul className={s.covers} data-card-grid="">
           {COVERS.items.map((item, i) => (
             <li key={item.title} className={s.cover}>
@@ -158,7 +159,7 @@ export function ChangesBody() {
         </ul>
       </Section>
 
-      <Section surface="green" eyebrow={ACTIVATE.eyebrow} title={ACTIVATE.title}>
+      <Section surface="deep" eyebrow={ACTIVATE.eyebrow} title={ACTIVATE.title}>
         <ol className={s.covers} data-card-grid="">
           {ACTIVATE.steps.map((step, i) => (
             <li key={step.title} className={s.cover}>
@@ -174,14 +175,14 @@ export function ChangesBody() {
 
       <Bridge eyebrow={BRIDGE.eyebrow} title={BRIDGE.title} href={BRIDGE.href} label={BRIDGE.label} />
 
-      <FinalCta title={FINAL.title} />
+      <FinalCta title={FINAL.title} tone="deep" />
     </>
   );
 }
 
 export default function Changes() {
   return (
-    <V34Page route="changes" surface="paper">
+    <V34Page route="changes" surface="deep">
       <RouteJsonLd route="changes" />
       <ChangesBody />
     </V34Page>

@@ -30,7 +30,7 @@
 
 .itemText {
   margin: 0;
-  color: var(--v34-fg-muted);
+  color: var(--v34-d-ink-2);
   line-height: 1.55;
 }
 
@@ -136,8 +136,8 @@
   padding: 20px;
   border: 1px solid var(--v34-fg-rule);
   border-radius: var(--v34-radius-panel);
-  background: var(--v34-white);
-  color: var(--v34-ink);
+  background: var(--v34-d-panel);
+  color: var(--v34-fg);
 }
 
 .stepHead {
@@ -153,7 +153,7 @@
 }
 
 .stepArrival {
-  color: var(--v34-muted);
+  color: var(--v34-fg-muted);
   font-size: var(--v34-small);
 }
 
@@ -170,7 +170,7 @@
 }
 
 .rowName {
-  color: var(--v34-muted);
+  color: var(--v34-fg-muted);
   font-size: var(--v34-small);
 }
 
@@ -185,7 +185,7 @@
   flex-wrap: wrap;
   gap: 4px 10px;
   margin: 0;
-  color: var(--v34-muted);
+  color: var(--v34-fg-muted);
   font-family: var(--v34-mono);
   font-size: var(--v34-small);
   overflow-wrap: anywhere;
@@ -257,7 +257,7 @@
 
 .keyMeaning {
   margin: 0;
-  color: var(--v34-fg-muted);
+  color: var(--v34-d-ink-2);
   line-height: 1.5;
 }
 
@@ -287,7 +287,7 @@
   margin: 0;
 }
 
-/* The chip is the one place a colour is a claim: a demonstrated clause takes the forest pair, a direction stays neutral. */
+/* The chip is the one place a colour is a claim: a demonstrated clause takes the deep ok pair, a direction stays neutral. */
 .state {
   display: inline-block;
   padding: 3px 7px;
@@ -301,8 +301,8 @@
 }
 
 [data-state="demonstrated"] .state {
-  border-color: var(--v34-forest);
-  color: var(--v34-forest);
+  border-color: var(--v34-d-ok);
+  color: var(--v34-d-ok);
 }
 
 .detail {
@@ -342,20 +342,23 @@
 .flow {
   min-width: 0;
   /* The legacy drawing reads its own custom properties; they are pointed at the page's tokens here. */
-  --text-hi: var(--v34-ink);
-  --text-mid: var(--v34-fg-muted);
-  --text-lo: var(--v34-fg-muted);
-  --hairline: var(--v34-fg-rule);
-  --hairline-hi: var(--v34-fg-muted);
-  --g1: var(--v34-white);
+  /* Dark remap (stage 3-6b flip): the diagram keeps its legacy names; only the
+     values they are pointed at change, to the --v34-d-* set. Land with the
+     /changes surface flip, never before it. */
+  --text-hi: var(--v34-d-ink);
+  --text-mid: var(--v34-d-ink-3);
+  --text-lo: var(--v34-d-ink-3);
+  --hairline: var(--v34-d-hair-16);
+  --hairline-hi: var(--v34-d-ink-3);
+  --g1: var(--v34-d-panel);
   --f-mono: var(--v34-mono);
-  --verified: var(--v34-ok);
-  --verified-dim: var(--v34-ok);
-  --unresolved: var(--v34-error);
-  --unresolved-dim: var(--v34-error);
-  --changed: var(--v34-link);
-  --changed-dim: var(--v34-link);
-  --reused: var(--v34-forest);
+  --verified: var(--v34-d-ok);
+  --verified-dim: var(--v34-d-ok);
+  --unresolved: var(--v34-d-error);
+  --unresolved-dim: var(--v34-d-error);
+  --changed: var(--v34-d-link);
+  --changed-dim: var(--v34-d-link);
+  --reused: var(--v34-d-ink-2);
 }
 
 .formats {

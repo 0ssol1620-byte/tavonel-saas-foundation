@@ -96,8 +96,9 @@ export function PropertyBody({ published, modified }: { published: string; modif
         cover={<Figure art={<Cover />} caption="One parcel is described by dated records, and each record is reviewed." />}
         blocks={PROPERTY_BLOCKS}
         sources={PROPERTY_SOURCES}
+        surface="deep"
       />
-      <FinalCta
+      <FinalCta tone="deep"
         title="A property is more than its listing."
         cta={{ href: v34Route("evidence").path, label: "Inspect the evidence" }}
         secondary={{ href: v34Route("journal").path, label: "All field guides →" }}

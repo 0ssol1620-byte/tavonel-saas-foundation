@@ -47,19 +47,20 @@ export function ResearchBody() {
     <>
       <Hero
         variant="split"
+        surface="deep"
         eyebrow={HERO.eyebrow}
         title={route.heading}
         lead={route.description}
         actions={
           <>
-            <ButtonLink href={action.href} tone="primary">{action.label}</ButtonLink>
+            <ButtonLink href={action.href} tone="onDark">{action.label}</ButtonLink>
             <ButtonLink href={PROGRAM.href} tone="secondary">{PROGRAM.label}</ButtonLink>
           </>
         }
         foot={<EvidenceBand />}
       />
 
-      <Section surface="green" eyebrow={THREAD.eyebrow} title={THREAD.title} lead={THREAD.lead}>
+      <Section surface="deep" eyebrow={THREAD.eyebrow} title={THREAD.title} lead={THREAD.lead}>
         <div className={s.thread}>
           <div className={s.threadMain}>
             <h3 className={s.threadHeading}>{thread.planets.length} planets. {inZone.length} in the {zoneName}.</h3>
@@ -71,7 +72,7 @@ export function ResearchBody() {
         </div>
       </Section>
 
-      <Section surface="light" title={STATES.title} lead={STATES.lead}>
+      <Section surface="deep" title={STATES.title} lead={STATES.lead}>
         <ScrollTable
           label={STATES.label}
           columns={STATES.columns}
@@ -83,7 +84,7 @@ export function ResearchBody() {
         />
       </Section>
 
-      <Section surface="green" eyebrow={STEPS.eyebrow} title={STEPS.title} lead={STEPS.lead}>
+      <Section surface="deep" eyebrow={STEPS.eyebrow} title={STEPS.title} lead={STEPS.lead}>
         <ol className={s.steps}>
           {STEPS.items.map((step, i) => (
             <li key={step.key} className={s.step}>
@@ -98,13 +99,13 @@ export function ResearchBody() {
         <Link className={s.textLink} href={MEASURED.href} prefetch={false}>{MEASURED.label}</Link>
       </Section>
 
-      <Section surface="paper" eyebrow={RECORD.eyebrow} title={RECORD.title} lead={RECORD.lead}>
+      <Section surface="deep" eyebrow={RECORD.eyebrow} title={RECORD.title} lead={RECORD.lead}>
         <div className={s.others}>{thread.others.map(sourceCard)}</div>
       </Section>
 
       <Bridge eyebrow={BRIDGE.eyebrow} title={BRIDGE.title} text={BRIDGE.text} href={BRIDGE.href} label={BRIDGE.label} />
 
-      <FinalCta title={FINAL.title} cta={FINAL.cta} secondary={FINAL.secondary} />
+      <FinalCta title={FINAL.title} cta={FINAL.cta} secondary={FINAL.secondary} tone="deep" />
     </>
   );
 }

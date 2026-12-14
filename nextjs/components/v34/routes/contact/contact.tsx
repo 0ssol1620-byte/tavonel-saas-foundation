@@ -103,29 +103,30 @@ export function ContactBody() {
     <>
       <Hero
         variant="split"
+        surface="deep"
         eyebrow={HERO.eyebrow}
         title={route.heading}
         lead={route.description}
-        actions={<ButtonLink href={HERO.primary.href}>{HERO.primary.label}</ButtonLink>}
+        actions={<ButtonLink href={HERO.primary.href} tone="onDark">{HERO.primary.label}</ButtonLink>}
         art={<Figure art={<ContactArt />} caption={HERO.figureCaption} />}
       />
 
-      <Section id="addresses" surface="paper" title={operator ? "Write or call" : "Write to us"}>
+      <Section id="addresses" surface="deep" title={operator ? "Write or call" : "Write to us"}>
         <Reach operator={operator} />
       </Section>
 
-      <Section id="inquiry" surface="green" title={FORM.title} lead={FORM.lead}>
+      <Section id="inquiry" surface="deep" title={FORM.title} lead={FORM.lead}>
         {/* "fine" is the site sheet that gives the form its own inline links a 24px target and a hover. */}
         <div className={`fine ${s.formScope}`}>
           <ContactForm />
         </div>
       </Section>
 
-      <Section id="questions" surface="light" title={FIRST_QUESTIONS_TITLE}>
+      <Section id="questions" surface="deep" title={FIRST_QUESTIONS_TITLE}>
         <FirstQuestions />
       </Section>
 
-      <Section id="prepare" surface="paper" title={PREPARE.title} lead={PREPARE.lead}>
+      <Section id="prepare" surface="deep" title={PREPARE.title} lead={PREPARE.lead}>
         <ul className={s.prepare}>
           {PREPARE.items.map(([name, text]) => (
             <li key={name} className={s.prepareItem}>
@@ -136,7 +137,7 @@ export function ContactBody() {
         </ul>
       </Section>
 
-      <FinalCta title={FINAL.title} cta={{ href: pricing, label: FINAL_LABEL }} />
+      <FinalCta title={FINAL.title} cta={{ href: pricing, label: FINAL_LABEL }} tone="deep" />
     </>
   );
 }

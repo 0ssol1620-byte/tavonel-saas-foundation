@@ -325,8 +325,8 @@ describe("the evidence lens: source page and region list on one instrument groun
     return found[0]![1]!;
   };
 
-  it("sets the source page and its regions on the dark band, the paper page being the lit object", () => {
-    expect(body).toMatch(/<Section surface="dark" id="regions"/);
+  it("sets the source page and its regions on the deep ground, the paper page being the lit object", () => {
+    expect(body).toMatch(/<Section surface="deep" id="regions"/);
   });
 
   it("reads the row's colours from the band, so the same rule serves the ground it sits on", () => {

@@ -64,14 +64,15 @@ export function JournalBody() {
     <>
       <Hero
         variant="split"
+        surface="deep"
         eyebrow={record.ogLabel}
         title={record.heading}
         lead={record.description}
-        actions={<ButtonLink href={v34Route(FEATURED).path}>{HERO.action}</ButtonLink>}
+        actions={<ButtonLink href={v34Route(FEATURED).path} tone="onDark">{HERO.action}</ButtonLink>}
         art={<Figure art={<Cover />} caption={HERO.figure} />}
       />
 
-      <Section surface="paper" eyebrow={GUIDES.eyebrow} title={GUIDES.title} lead={GUIDES.lead}>
+      <Section surface="deep" eyebrow={GUIDES.eyebrow} title={GUIDES.title} lead={GUIDES.lead}>
         <ul className={s.grid}>
           {LIVE_ARTICLES.filter((article) => article.key !== FEATURED).map((article) => (
             <Card key={article.key} articleKey={article.key} />
@@ -79,7 +80,7 @@ export function JournalBody() {
         </ul>
       </Section>
 
-      <Section surface="cases" eyebrow={REFERENCE.eyebrow} title={REFERENCE.title} lead={REFERENCE.lead}>
+      <Section surface="deep" eyebrow={REFERENCE.eyebrow} title={REFERENCE.title} lead={REFERENCE.lead}>
         <div className={s.hub}>
           <nav className={s.filters} aria-label={HUB.label}>
             {HUB_FILTERS.map(({ tag, group }) => (
@@ -120,7 +121,7 @@ export function JournalBody() {
         ) : null}
       </Section>
 
-      <FinalCta title={FINAL.title} />
+      <FinalCta title={FINAL.title} tone="deep" />
     </>
   );
 }

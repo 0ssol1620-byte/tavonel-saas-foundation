@@ -52,10 +52,10 @@ export default async function Page({ searchParams }: { searchParams: Search }) {
   const initialCode = rawCode && CODE.test(rawCode) ? rawCode : "";
   const fixture = connectUiFixtureEnabled();
   return (
-    <V34Page path={"/connect/device"} surface="paper">
+    <V34Page path={"/connect/device"} surface="deep">
       <div lang={locale}>
-        <Hero variant="sub" title={UI_COPY[locale].device.title} lead={fixture ? UI_COPY[locale].device.lead : undefined} />
-        <Section surface="paper">
+        <Hero variant="sub" surface="deep" title={UI_COPY[locale].device.title} lead={fixture ? UI_COPY[locale].device.lead : undefined} />
+        <Section surface="deep">
           <ConnectSurface mode={fixture ? "fixture" : "unavailable"} scenario={parseFixtureScenario(query.scenario)} locale={locale} view="device" initialCode={initialCode} />
         </Section>
       </div>

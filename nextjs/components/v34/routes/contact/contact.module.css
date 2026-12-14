@@ -122,21 +122,25 @@
   line-height: 1.6;
 }
 
-/* ---- the form: the legacy field sheet reads these names, set here to the V34 tokens --------- */
+/* ---- the form: the legacy field sheet reads these names, set here to the deep tokens ------- */
+/* The sheet itself is shared, so only this scope moves: field ground is the deep panel, the
+   border keeps its 3:1 contract on panel and ground alike, labels and placeholders read the
+   muted deep ink, focus takes the deep link colour, and the submit pill inverts to deep ink
+   on deep ground with the second ink as its hover step. */
 
 .formScope {
-  --hairline-hi: var(--v34-control-border);
-  --hairline: var(--v34-rule);
-  --g1: var(--v34-white);
-  --g2: var(--v34-white);
-  --ground: var(--v34-white);
-  --text-hi: var(--v34-ink);
-  --text-mid: var(--v34-muted);
-  --text-lo: var(--v34-muted);
-  --text-max: var(--v34-header-btn-hover);
-  --verified: var(--v34-ok);
-  --verified-dim: var(--v34-link);
-  --changed: var(--v34-error);
+  --hairline-hi: var(--v34-d-control-border);
+  --hairline: var(--v34-d-hair-16);
+  --g1: var(--v34-d-panel);
+  --g2: var(--v34-d-panel);
+  --ground: var(--v34-d-ground);
+  --text-hi: var(--v34-d-ink);
+  --text-mid: var(--v34-d-ink-2);
+  --text-lo: var(--v34-d-ink-3);
+  --text-max: var(--v34-d-ink-2);
+  --verified: var(--v34-d-ok);
+  --verified-dim: var(--v34-d-link);
+  --changed: var(--v34-d-error);
   min-width: 0;
   max-width: 44rem;
 }

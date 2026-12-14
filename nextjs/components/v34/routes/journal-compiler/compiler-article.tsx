@@ -124,8 +124,9 @@ export function CompilerBody({ published, modified }: { published: string; modif
         cover={<Figure art={<CompilerCover />} caption="Originals pass through a compile step and become a World of linked records." />}
         blocks={COMPILER_BLOCKS}
         sources={COMPILER_SOURCES}
+        surface="deep"
       />
-      <FinalCta
+      <FinalCta tone="deep"
         title="Continue learning."
         cta={{ href: v34Route("compiler").path, label: "Inspect the compiler" }}
         secondary={{ href: v34Route("journal").path, label: "All field guides →" }}

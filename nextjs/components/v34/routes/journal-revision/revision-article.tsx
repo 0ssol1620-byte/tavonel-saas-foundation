@@ -103,8 +103,9 @@ export function RevisionBody({ published, modified }: { published: string; modif
         cover={<Figure art={<RevisionCover />} caption="An earlier and a later revision of a source lead to the approved revision." />}
         blocks={REVISION_BLOCKS}
         sources={REVISION_SOURCES}
+        surface="deep"
       />
-      <FinalCta
+      <FinalCta tone="deep"
         title="The manual changed. Did the answer?"
         cta={{ href: v34Route("changes").path, label: "See what changed between versions" }}
         secondary={{ href: v34Route("journal").path, label: "All field guides →" }}

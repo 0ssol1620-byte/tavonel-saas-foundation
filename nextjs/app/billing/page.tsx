@@ -7,5 +7,5 @@ export const viewport = routeViewport();
 
 export default async function Page() {
   await releaseGate("billing");
-  return <RouteStub route="billing" line="Credits pay for the pages a compile reads, and the balance is checked before a compile starts." />;
+  return <RouteStub route="billing" surface="deep" line="Credits pay for the pages a compile reads, and the balance is checked before a compile starts." />;
 }

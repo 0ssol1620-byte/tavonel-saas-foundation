@@ -79,7 +79,7 @@ describe("V34Page draws the chrome on the ground the manifest declares", () => {
     const prefix = ROUTE_DESIGN.find((r) => r.path === "/docs/*")!;
     expect(page("/docs/quickstart").includes(deepMark)).toBe(prefix.ground === "deep");
     expect(renderToStaticMarkup(V34Page({ route: "home", children: body })).includes(deepMark)).toBe(true);
-    expect(renderToStaticMarkup(V34Page({ route: "company", children: body })).includes(deepMark)).toBe(false);
+    expect(renderToStaticMarkup(V34Page({ route: "skills", children: body })).includes(deepMark)).toBe(false);
     expect(page("/no-such-page").includes(deepMark)).toBe(false);
     expect(renderToStaticMarkup(V34Page({ children: body })).includes(deepMark)).toBe(false);
   });

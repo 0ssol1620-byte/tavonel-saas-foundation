@@ -32,6 +32,7 @@ export function EngineeringBody() {
 
       <Hero
         variant="split"
+        surface="deep"
         eyebrow={HERO.eyebrow}
         title={route.heading}
         lead={route.description}
@@ -45,7 +46,7 @@ export function EngineeringBody() {
       />
 
       <Section
-        surface="paper"
+        surface="deep"
         eyebrow={SUPPORT.eyebrow}
         title={SUPPORT.title}
         lead={SUPPORT.lead}
@@ -65,7 +66,7 @@ export function EngineeringBody() {
         }
       />
 
-      <Section surface="green" eyebrow={STEPS.eyebrow} title={STEPS.title}>
+      <Section surface="deep" eyebrow={STEPS.eyebrow} title={STEPS.title}>
         <ol className={s.steps}>
           {STEPS.items.map((item, i) => (
             <li key={item.title} className={s.step}>
@@ -77,7 +78,7 @@ export function EngineeringBody() {
         </ol>
       </Section>
 
-      <Section surface="paper" eyebrow={REFERENCE.eyebrow} title={REFERENCE.title} lead={REFERENCE.lead}>
+      <Section surface="deep" eyebrow={REFERENCE.eyebrow} title={REFERENCE.title} lead={REFERENCE.lead}>
         <div className={s.refHead}>
           <Tag kind="Public reference corpus" />
           <CorpusStats
@@ -97,7 +98,7 @@ export function EngineeringBody() {
                   label={node.label}
                   status={node.status}
                 >
-                  <p className={s.text}>{node.note}</p>
+                  <p className={s.recordText}>{node.note}</p>
                   {source ? (
                     <a className={s.sourceLink} href={source[2]} target="_blank" rel="noopener noreferrer">
                       {REFERENCE.sourceLabel}: {source[0]}<span className={s.visuallyHidden}> (opens in a new tab)</span>
@@ -109,12 +110,12 @@ export function EngineeringBody() {
           })}
         </ul>
         <div className={s.refActions}>
-          <ButtonLink href={REFERENCE.changes.href} tone="primary">{REFERENCE.changes.label}</ButtonLink>
+          <ButtonLink href={REFERENCE.changes.href} tone="onDark">{REFERENCE.changes.label}</ButtonLink>
           <ButtonLink href={REFERENCE.security.href} tone="secondary">{REFERENCE.security.label}</ButtonLink>
         </div>
       </Section>
 
-      <Section surface="connect" eyebrow={ACCESS.eyebrow} title={ACCESS.title} lead={ACCESS.lead}>
+      <Section surface="deep" eyebrow={ACCESS.eyebrow} title={ACCESS.title} lead={ACCESS.lead}>
         <div className={s.tools}><ToolList /></div>
         <div className={s.accessActions}>
           <ButtonLink href={ACCESS.primary.href} tone="onDark">{ACCESS.primary.label}</ButtonLink>
@@ -124,7 +125,7 @@ export function EngineeringBody() {
 
       <Bridge eyebrow={JOURNAL.eyebrow} title={JOURNAL.title} text={JOURNAL.text} href={JOURNAL.href} label={JOURNAL.label} />
 
-      <FinalCta title={FINAL.title} />
+      <FinalCta title={FINAL.title} tone="deep" />
     </>
   );
 }

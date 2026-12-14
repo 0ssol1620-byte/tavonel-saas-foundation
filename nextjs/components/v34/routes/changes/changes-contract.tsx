@@ -13,7 +13,7 @@ const STATE_KEY: readonly ContractClauseState[] = ["demonstrated", "direction"];
 export function ChangesContract() {
   return (
     <>
-      <Section id="clauses" surface="paper" eyebrow={CONTRACT.eyebrow} title={CONTRACT.title} lead={CONTRACT.lead}>
+      <Section id="clauses" surface="deep" eyebrow={CONTRACT.eyebrow} title={CONTRACT.title} lead={CONTRACT.lead}>
         <dl className={s.key}>
           {STATE_KEY.map((state) => (
             <div key={state} className={s.keyRow} data-state={state}>
@@ -43,7 +43,7 @@ export function ChangesContract() {
         </ol>
       </Section>
 
-      <Section surface="light" title={FLOW.title}>
+      <Section surface="deep" title={FLOW.title}>
         <details className={s.detail} data-contract-reference="flow">
           <summary className={s.summary}>{FLOW.summary}</summary>
           <div className={s.detailBody}>
@@ -56,7 +56,7 @@ export function ChangesContract() {
         </details>
       </Section>
 
-      <Section surface="paper" title={INTEROP.title}>
+      <Section surface="deep" title={INTEROP.title}>
         <details className={s.detail} data-contract-reference="interop">
           <summary className={s.summary}>{INTEROP.summary}</summary>
           <div className={s.detailBody}>

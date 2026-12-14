@@ -257,7 +257,7 @@ describe("tokens, targets and states", () => {
     bear fails.
   */
   const IN_SENTENCE: Record<string, { file: string; lines: number[] }> = {
-    inline: { file: "components/v34/routes/security/security.tsx", lines: [120, 126, 128] },
+    inline: { file: "components/v34/routes/security/security.tsx", lines: [121, 127, 129] },
   };
 
   it("gives every link class alone in a row a 24px target, every link class inside a sentence a plain inline box at every width, and each a hover and a focus state", () => {
@@ -335,10 +335,10 @@ describe("trust ledger layout", () => {
     expect(count).not.toMatch(/border|radius/);
   });
 
-  it("uses no pill shape and keeps the verification sample as the only dark band", () => {
+  it("uses no pill shape and puts every band on the deep ground", () => {
     for (const f of stripped(styles)) expect(f.text, f.file).not.toMatch(/--v34-radius-pill/);
     const body = stripped(code).find((f) => f.file.endsWith("/security.tsx"))!.text;
-    expect(body.match(/surface="dark"/g)).toHaveLength(1);
-    expect(body).toMatch(/<Section id="verify" surface="dark"/);
+    expect(body.match(/surface="deep"/g)).toHaveLength(6);
+    expect(body).toMatch(/<Section id="verify" surface="deep"/);
   });
 });

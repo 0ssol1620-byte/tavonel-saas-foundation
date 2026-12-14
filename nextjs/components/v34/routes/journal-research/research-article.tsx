@@ -93,8 +93,9 @@ export function ResearchBody({ published, modified }: { published: string; modif
         cover={<Figure art={<ResearchCover />} caption="Method, source and result overlap in one research record." />}
         blocks={RESEARCH_BLOCKS}
         sources={RESEARCH_SOURCES}
+        surface="deep"
       />
-      <FinalCta
+      <FinalCta tone="deep"
         title="A citation is a pointer to the evidence."
         cta={{ href: v34Route("evidence").path, label: "Inspect the evidence" }}
         secondary={{ href: v34Route("journal").path, label: "All field guides →" }}

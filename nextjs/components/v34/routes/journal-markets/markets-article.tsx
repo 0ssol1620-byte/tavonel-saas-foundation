@@ -104,8 +104,9 @@ export function MarketsBody({ published, modified }: { published: string; modifi
         cover={<Figure art={<Cover />} caption="A cutoff date separates the releases a question may use from the later ones." />}
         blocks={MARKETS_BLOCKS}
         sources={MARKETS_SOURCES}
+        surface="deep"
       />
-      <FinalCta
+      <FinalCta tone="deep"
         title="What was knowable at the decision date?"
         cta={{ href: v34Route("markets").path, label: "See the compiled filings sample" }}
         secondary={{ href: v34Route("journal").path, label: "All field guides →" }}

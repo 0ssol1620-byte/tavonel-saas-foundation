@@ -45,7 +45,7 @@
 
 .tag { display: inline-block; padding: 2px 10px; border: 1px solid var(--v34-fg-border); border-radius: var(--v34-radius-pill, 100px); font-size: 12px; font-weight: 650; color: var(--v34-fg); }
 
-.quote { margin: 0; padding: 0 0 0 14px; border-left: 3px solid var(--v34-fg-rule); font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; }
+.quote { margin: 0; padding: 12px 14px; border: 1px solid var(--v34-fg-rule); border-radius: var(--v34-radius-panel, 8px); font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; }
 .requirements { display: grid; gap: 10px; }
 
 .notice { margin: 0; padding: 14px 16px; border: 1px solid var(--v34-fg-border); border-radius: 8px; font-size: 16px; line-height: 1.55; overflow-wrap: anywhere; }
