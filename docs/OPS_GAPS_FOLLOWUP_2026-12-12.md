@@ -97,10 +97,11 @@ dated change note below the table is left as the historical record it is.
 
 ## 6. Database backup
 
-Decision and runbook: `docs/runbooks/DB_BACKUP.md`. Interim daily `pg_dump` to R2 now, paid plan
-as a triggered upgrade. The workflow and script are in this change and stay inert until the
-operator adds the five repository secrets and the R2 lifecycle rule, both spelled out in the
-runbook. As of 2026-12-15 the five secrets exist by name, so the daily run is live from merge. Neither the daily dump nor Pro's daily backup meets the restore drill's 15-minute RPO
+Backup workflow held pending founder decision (branch `held/ops-db-backup-20261215`). It is not
+in this change and no backup runs from it: the daily `pg_dump` to R2 workflow, its script and its
+runbook live only on that branch until the founder decides on the production R2 key as a
+repository secret, the all-tenant dump, a missing-secret failure mode and retention and cost.
+Neither a daily dump nor Pro's daily backup meets the restore drill's 15-minute RPO
 threshold. That gap closes only with point-in-time recovery or a much more frequent dump, and
 it should be decided with the first paying customer or enterprise security review, whichever
 comes first.

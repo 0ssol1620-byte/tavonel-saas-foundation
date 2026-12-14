@@ -8757,7 +8757,7 @@ const V34_OWNER_PINS = Object.freeze([
   // Round 8: WO-CAT-8's plan-allowance race joins (15 -> 17 paths, 7 -> 8 Node suites).
   // WO-TRAIN-2: WO-C-T3's member-scope race joins (17 -> 19 paths, 8 -> 9 Node suites).
   // WO-MIG-GUARD-1: the migration redefinition guard, its allowlist and its suite join (19 -> 22 paths, 9 -> 10 Node suites).
-  ['db-harness', 24, 'c4bba2ec70f0ad67', 11, '5b235bcad60c923d', [], {}],
+  ['db-harness', 22, '2efe2732a479b621', 10, '065d93bd34532522', [], {}],
   ['agent-proposals', 5, '3169e14af02855ea', 2, '777d8d8269835876', [], {}],
   ['proposals-decision-path', 3, 'db1504de4a1b9f29', 6, 'a26a71baeb81f76d', [], {}],
   ['agent-grants', 6, 'ff6e8a683eb77229', 5, '281a9e72832c855e', [], {}],
