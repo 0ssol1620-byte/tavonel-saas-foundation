@@ -21,6 +21,20 @@
 }
 
 /*
+  Dark-theme stage 3-2. A deep page (the docs sections, /api and /cookbooks since this stage) paints the box the
+  panel colour on a hairline, not the white sheet on its shadow. --tv-* names are declared in app/tavonel.css only,
+  so the deep page's own colours are used here, scoped by the attribute V34Page puts on the page root.
+*/
+:global(.page[data-v34-chrome="deep"]) .toc {
+  border: 1px solid var(--v34-d-hair-16);
+  background: var(--v34-d-panel);
+  box-shadow: none;
+}
+:global(.page[data-v34-chrome="deep"]) .toc .link[aria-current] {
+  border-left-color: var(--v34-d-ink);
+}
+
+/*
   BQ-104. 12px sans in sentence case, not 9.5px tracked mono in caps.
 
   It was under the system's 12px floor, in the face reserved for machine identifiers, shouting a

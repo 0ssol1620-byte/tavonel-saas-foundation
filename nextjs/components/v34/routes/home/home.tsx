@@ -65,10 +65,11 @@ const WINDOW_ANSWER = recordOf("Use with AI");
  * The evidence bridge (taste phase 2-A; extract-taste synthesis 2026-12-12 Top 2, GPT-6.2 review
  * 2026-12-12 §6.1): the Paper↔Instrument edge is not drawn as a rule — the product window crosses it.
  *
- * The section starts where the hero ends and carries the site's own green surface, so it and the
- * walkthrough under it are one light side; the window is pulled up by clamp(48px, 6vw, 96px) (32px on
- * a phone), and the hero gives that much of its bottom padding away (ui/hero.module.css:
- * .hasBridge), so the window never lands on the layer index.
+ * The section starts where the hero ends. Since dark-theme stage 3.1 it is on the deep ground like
+ * the rest of the body, so the edge is the window's own hairline ring and the one paper element, the
+ * source record under it. The window is pulled up by clamp(48px, 6vw, 96px) (32px on a phone), and
+ * the hero gives that much of its bottom padding away (ui/hero.module.css: .hasBridge), so the
+ * window never lands on the layer index.
  *
  * What it shows is real data and nothing else: the walkthrough's own source and answer
  * (lib/v34/walkthrough.ts) with the layer counts PUBLIC_CORPUS_STATS computed from the
@@ -82,7 +83,7 @@ function EvidenceBridge({ layers, records, relations }: {
   relations: number;
 }) {
   return (
-    <section className={`${surfaceClass("green")} ${s.bridgeBand}`} aria-label="Compile window">
+    <section className={`${surfaceClass("deep")} ${s.bridgeBand}`} aria-label="Compile window">
       <figure className={s.window} data-hero-window="">
         <span className={s.windowAmbient} aria-hidden="true" />
         <div className={s.windowBar}>
@@ -112,8 +113,8 @@ function EvidenceBridge({ layers, records, relations }: {
           </div>
         </div>
       </figure>
-      {/* The one element on the light side of the crossing: the record the window was read from. */}
-      <p className={s.receipt}>
+      {/* The one paper element of the page, an evidence original: the record the window was read from. */}
+      <p className={`${surfaceClass("nestedLight")} ${s.receipt}`} data-evidence-inset="">
         <span className={s.receiptLabel}>Source record</span>
         <span className={s.receiptTitle}>{WINDOW_SOURCE.title}</span>
         <a className={s.receiptLink} href={WINDOW_SOURCE.url} target="_blank" rel="noopener noreferrer">{WINDOW_SOURCE.linkLabel} →</a>
@@ -156,7 +157,7 @@ export function HomeBody() {
 
       <EvidenceBridge layers={stats.layers} records={stats.records} relations={stats.relations} />
 
-      <Section id={WALKTHROUGH_ANCHOR} surface="paper" eyebrow={WALKTHROUGH.eyebrow} title={WALKTHROUGH.title} lead={WALKTHROUGH.lead}>
+      <Section id={WALKTHROUGH_ANCHOR} surface="deep" title={WALKTHROUGH.title} lead={WALKTHROUGH.lead}>
         <Walkthrough />
         <div className={s.proof}>
           <div className={s.proofStats}>
@@ -191,11 +192,11 @@ export function HomeBody() {
         </div>
       </Section>
 
-      <Section surface="light" eyebrow={PIPELINE_SECTION.eyebrow} title={PIPELINE_SECTION.title} lead={PIPELINE_SECTION.lead}>
+      <Section surface="deep" title={PIPELINE_SECTION.title} lead={PIPELINE_SECTION.lead}>
         <Pipeline steps={PIPELINE_STEPS} label={PIPELINE_SECTION.tablistLabel} cta={PIPELINE_CTA} />
       </Section>
 
-      <Section surface="cases" eyebrow={CASES.eyebrow} title={CASES.title} lead={CASES.lead}>
+      <Section surface="deep" eyebrow={CASES.eyebrow} title={CASES.title} lead={CASES.lead}>
         <ol className={s.cases}>
           {CASES.items.map((c, i) => (
             <li key={c.href} className={s.caseItem}>
@@ -218,7 +219,7 @@ export function HomeBody() {
       </Section>
 
       <Section
-        surface="connect"
+        surface="deep"
         eyebrow={CONNECT.eyebrow}
         title={CONNECT.title}
         lead={CONNECT.lead}
@@ -245,7 +246,7 @@ export function HomeBody() {
         </div>
       </Section>
 
-      <Section surface="paper" eyebrow={TRUST.eyebrow} title={TRUST.title} lead={TRUST.lead}>
+      <Section surface="deep" title={TRUST.title} lead={TRUST.lead}>
         <ul className={s.trust}>
           {TRUST.items.map((t, i) => (
             <li key={t.href} className={s.trustItem}>
@@ -258,16 +259,16 @@ export function HomeBody() {
         </ul>
       </Section>
 
-      <Bridge eyebrow={JOURNAL.eyebrow} title={JOURNAL.title} href={JOURNAL.href} label={JOURNAL.label} />
+      <Bridge tone="deep" eyebrow={JOURNAL.eyebrow} title={JOURNAL.title} href={JOURNAL.href} label={JOURNAL.label} />
 
-      <FinalCta title={FINAL.title} eyebrow={FINAL.eyebrow} secondary={FINAL.secondary} tone="final" />
+      <FinalCta title={FINAL.title} secondary={FINAL.secondary} tone="deep" large />
     </>
   );
 }
 
 export default function Home() {
   return (
-    <V34Page route="home" surface="paper">
+    <V34Page route="home">
       <HomeBody />
     </V34Page>
   );

@@ -77,6 +77,7 @@ export default function TermsPage() {
   const terms = readPublished(manifest.terms);
   return (
     <PolicyLayout
+      path="/terms"
       title="Terms of service."
       intro={
         <>

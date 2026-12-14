@@ -67,7 +67,6 @@ export const PIPELINE_STEPS: readonly PipelineStep[] = STEPS.map((step, index) =
 }));
 
 export const PIPELINE_SECTION = {
-  eyebrow: "What happens to your file",
   title: "From the file you bring to an answer that cites it.",
   lead: "Four steps, in this order. Each one leaves something you can check.",
   /** The accessible name of the step list. */

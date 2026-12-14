@@ -73,7 +73,10 @@ export function PolicyDocument({
   );
 }
 
-export default function PolicyLayout({ children, ...document }: PolicyDocumentProps) {
+export default function PolicyLayout({ children, path, ...document }: PolicyDocumentProps & {
+  /** The document's own path: its RouteDesign row (deep since stage 3.3) is found by it, and the V34 bar marks the section it sits in. */
+  path: string;
+}) {
   /*
     WO-CI-21 (D1): `/privacy`, `/terms`, `/refunds` and `/subprocessors` render inside the V34 frame
     through `PublicSitePage`, as /status does, so their header, container edge and footer are the
@@ -86,7 +89,7 @@ export default function PolicyLayout({ children, ...document }: PolicyDocumentPr
     the document itself, so nothing a reader could find on these pages before is gone.
   */
   return (
-    <PublicSitePage template="T5">
+    <PublicSitePage template="T5" path={path}>
       <PolicyDocument {...document} legal>
         {children}
         <p className="fine">Questions about this policy: <a href="mailto:privacy@tavonel.com">privacy@tavonel.com</a></p>

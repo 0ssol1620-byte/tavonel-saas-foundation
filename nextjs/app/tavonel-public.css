@@ -384,3 +384,56 @@
 
   .public-page .scene.doc .actions { margin-top: clamp(56px, 6vw, 88px); }
 }
+
+/*
+  Dark-theme stage 3.3. The trust and legal reading pages (/trust, /status, /privacy, /terms, /refunds,
+  /subprocessors) are deep rows of lib/v34/route-design.ts; their `path` makes V34Page draw the page on the
+  --v34-d-* ground and the retained-page block of components/public-site-chrome.module.css re-points the legacy
+  names. What that block cannot reach is set here, and only under [data-v34-chrome="deep"] inside a `.policy-page`,
+  so no other retained page changes by a computed value. Roles, not literals: every colour is a --v34-d-* token.
+
+  Reading: a contract is read at length, so the body is --v34-d-ink-2 (13.1:1 on the panel, 13.6:1 on the ground;
+  --v34-d-ink-3 is 7.4:1 and stays on the fine print), the leading is opened a step (light text on a dark ground
+  reads tighter than the same leading on paper) and the measure stays the site's 68ch. A link is the link role colour
+  AND a 1px underline, so colour is never the only cue; the focus ring is --v34-focus-dark.
+*/
+@layer overrides {
+  .page[data-v34-chrome="deep"] .scene.doc.policy-page .policy-copy :is(p:not(.fine), li, dd, td) { color: var(--v34-d-ink-2); }
+  .page[data-v34-chrome="deep"] .scene.doc.policy-page .policy-copy :is(h2, h3, th) { color: var(--v34-d-ink); }
+  .page[data-v34-chrome="deep"] .legal-page .policy-copy { gap: 18px; }
+  .page[data-v34-chrome="deep"] .legal-page .policy-copy h2 { margin-top: 32px; }
+  .page[data-v34-chrome="deep"] .legal-page .policy-copy :is(p:not(.fine), li, dd) { line-height: 1.8; }
+  .page[data-v34-chrome="deep"] .legal-page .policy-copy li + li { margin-top: 6px; }
+
+  .page[data-v34-chrome="deep"] .scene.doc.policy-page :is(.policy-copy a:not(.btn, .tile), .fine a, .lede a, main :is(p, li, dd, td) a:not([class]):not(nav a)) {
+    color: var(--v34-d-link);
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+    text-decoration-color: currentColor;
+  }
+  .page[data-v34-chrome="deep"] .scene.doc.policy-page :focus-visible { outline: 2px solid var(--v34-focus-dark); outline-offset: 2px; }
+
+  /* Tables: the --hairline family is the 16% white rule after the re-pointing; a header row reads as a header by weight and ink, not by a tint. */
+  .page[data-v34-chrome="deep"] .scene.doc.policy-page .docs-table th { color: var(--v34-d-ink); font-weight: 600; }
+
+  /* A state word is a role, never a hue on its own: these cards print it. The amber and the grey the light page reads are not legible here, so they become ink steps. */
+  .page[data-v34-chrome="deep"] .scene.doc.policy-page {
+    --changed: var(--v34-d-ink-2);
+    --changed-dim: var(--v34-d-hair-16);
+    --reused: var(--v34-d-ink-3);
+  }
+  .page[data-v34-chrome="deep"]:not(.lv2) .scene.doc.policy-page :is(.status-list, .processor-list) { background: var(--v34-d-hair-16); box-shadow: none; }
+  .page[data-v34-chrome="deep"]:not(.lv2) .scene.doc.policy-page :is(.status-list > article, .processor-list > article) { background: var(--v34-d-panel); }
+  .page[data-v34-chrome="deep"] .scene.doc.policy-page .tile p { color: var(--v34-d-ink-2); }
+  @media (hover: hover) and (pointer: fine) {
+    .page[data-v34-chrome="deep"] .scene.doc.policy-page .trust-link:hover { background-image: linear-gradient(var(--v34-d-hair-05), var(--v34-d-hair-05)); }
+  }
+}
+
+/* Unlayered on purpose: the "On this page" box is a CSS-module rule (unlayered, white sheet on a shadow), which no layer can outrank. The module's box is the only thing re-painted; its class is hashed, so it is named by its label. */
+.page[data-v34-chrome="deep"] .scene.doc.policy-page nav[aria-label="On this page"] {
+  border: 1px solid var(--v34-d-hair-16);
+  background: var(--v34-d-panel);
+  box-shadow: none;
+}

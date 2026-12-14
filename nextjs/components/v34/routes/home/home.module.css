@@ -3,6 +3,10 @@
   (Hero, Section, Bridge, FinalCta) set their own surface, so a rule here that paints a background
   also states its foreground, and the rest read --v34-fg* from the band they sit in.
   No animation: the only motion on this page is the World's camera and the walkthrough's fade.
+
+  Dark-theme stage 3.1: every band under the hero is on the deep ground (--v34-d-*, read through the
+  --v34-fg* roles of the surface). The one paper element is the source record under the compile window
+  (.receipt, an evidence original: data-evidence-inset).
 */
 
 /* ---- hero ------------------------------------------------------------------------------- */
@@ -236,8 +240,8 @@
 }
 
 .caseLink:hover {
-  background: var(--v34-secondary-hover);
-  color: var(--v34-ink);
+  background: var(--v34-fg-hover);
+  color: var(--v34-fg);
 }
 
 .caseNo {
@@ -320,10 +324,10 @@
   margin-inline: auto;
   padding: 18px 16px;
   text-align: center;
-  border: 1px solid var(--v34-fg-border);
+  border: 1px solid var(--v34-fg-rule);
   border-radius: var(--v34-radius-panel);
-  background: var(--v34-step-bg);
-  color: var(--v34-on-dark);
+  background: var(--v34-d-panel);
+  color: var(--v34-fg);
 }
 
 .origin::after {
@@ -332,7 +336,7 @@
   top: 100%;
   left: 50%;
   height: 24px;
-  border-left: 2px solid var(--v34-lime);
+  border-left: 2px solid var(--v34-fg-border);
 }
 
 .originName {
@@ -343,7 +347,7 @@
 
 .originDetail {
   margin: 4px 0 0;
-  color: var(--v34-step-small);
+  color: var(--v34-fg-muted);
   font-size: var(--v34-small);
 }
 
@@ -360,10 +364,10 @@
   min-width: 0;
   padding: 14px 10px;
   text-align: center;
-  border: 1px solid var(--v34-fg-border);
+  border: 1px solid var(--v34-fg-rule);
   border-radius: var(--v34-radius-panel);
-  background: var(--v34-step-bg);
-  color: var(--v34-on-dark);
+  background: var(--v34-d-panel);
+  color: var(--v34-fg);
 }
 
 .hostName {
@@ -373,7 +377,7 @@
 
 .hostDetail {
   margin: 4px 0 0;
-  color: var(--v34-step-small);
+  color: var(--v34-fg-muted);
   font-size: var(--v34-small);
   line-height: 1.45;
 }
@@ -453,10 +457,10 @@
   width: 90%;
   max-width: var(--v34-max);
   margin: calc(-1 * clamp(48px, 6vw, 96px)) auto 0;
-  border: 1px solid var(--v34-rule-dark);
+  border: 1px solid var(--v34-fg-rule);
   border-radius: 12px;
-  background: var(--v34-dark);
-  color: var(--v34-on-dark);
+  background: var(--v34-d-panel);
+  color: var(--v34-fg);
   font-variant-numeric: tabular-nums;
 }
 
@@ -469,21 +473,14 @@
   width: 50%;
   height: 1px;
   /* background-image, not background: a 1px light is not a ground and carries no text of its own */
-  background-image: linear-gradient(90deg, transparent, var(--v34-on-dark), transparent);
+  background-image: linear-gradient(90deg, transparent, var(--v34-fg), transparent);
   opacity: 0.16;
   pointer-events: none;
 }
 
-/* The ambient wash: the one layer the 40% fade may touch. Content sits above it (z-index 1). */
+/* The ambient wash of the paper-side window is not drawn on the deep ground (dark-theme stage 3.1: a panel on a ground is separated by its hairline ring, not by a gradient). The element stays in the markup. */
 .windowAmbient {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background-image: linear-gradient(180deg, var(--v34-step-bg), transparent 70%);
-  opacity: 0.5;
-  mask-image: linear-gradient(to bottom, var(--v34-on-dark) 60%, transparent 100%);
-  -webkit-mask-image: linear-gradient(to bottom, var(--v34-on-dark) 60%, transparent 100%);
-  pointer-events: none;
+  display: none;
 }
 
 .windowBar {
@@ -495,12 +492,12 @@
   justify-content: space-between;
   gap: 4px 18px;
   padding: 11px clamp(14px, 2vw, 22px);
-  border-bottom: 1px solid var(--v34-rule-dark);
-  color: var(--v34-on-dark-muted);
+  border-bottom: 1px solid var(--v34-fg-rule);
+  color: var(--v34-fg-muted);
 }
 
 .windowBarTitle {
-  color: var(--v34-on-dark);
+  color: var(--v34-fg);
   font-size: var(--v34-eyebrow);
   font-weight: 650;
   letter-spacing: 0.12em;
@@ -530,13 +527,13 @@
   min-width: 0;
   margin: 0;
   padding: 0 clamp(14px, 2vw, 22px);
-  border-right: 1px solid var(--v34-rule-dark);
-  border-left: 1px solid var(--v34-rule-dark);
+  border-right: 1px solid var(--v34-fg-rule);
+  border-left: 1px solid var(--v34-fg-rule);
 }
 
 .windowKicker {
   margin: 0 0 10px;
-  color: var(--v34-on-dark-muted);
+  color: var(--v34-fg-muted);
   font-size: var(--v34-eyebrow);
   font-weight: 650;
   letter-spacing: 0.12em;
@@ -545,7 +542,7 @@
 
 .windowSource {
   margin: 0;
-  color: var(--v34-on-dark);
+  color: var(--v34-fg);
   font-size: clamp(1.05rem, 1.4vw, 1.3rem);
   font-weight: 500;
   letter-spacing: -0.02em;
@@ -554,7 +551,7 @@
 
 .windowMeta {
   margin: 8px 0 0;
-  color: var(--v34-on-dark-muted);
+  color: var(--v34-fg-muted);
   font-size: 0.8125rem;
   line-height: 1.5;
 }
@@ -565,7 +562,7 @@
   justify-content: space-between;
   gap: 18px;
   padding: 8px 0;
-  border-bottom: 1px solid var(--v34-rule-dark);
+  border-bottom: 1px solid var(--v34-fg-rule);
 }
 
 .windowRow:first-child {
@@ -577,13 +574,13 @@
 }
 
 .windowRowLabel {
-  color: var(--v34-on-dark-muted);
+  color: var(--v34-fg-muted);
   font-size: 0.8125rem;
 }
 
 .windowRowValue {
   margin: 0;
-  color: var(--v34-on-dark);
+  color: var(--v34-fg);
   font-size: 0.9375rem;
   font-weight: 590;
   font-variant-numeric: tabular-nums;
@@ -591,20 +588,21 @@
 
 .windowAnswer {
   margin: 0;
-  color: var(--v34-on-dark);
+  color: var(--v34-fg);
   font-size: clamp(1rem, 1.2vw, 1.1rem);
   line-height: 1.4;
 }
 
 .windowCite {
   margin: 8px 0 0;
-  color: var(--v34-lime);
+  color: var(--v34-d-ink-2);
   font-size: 0.8125rem;
   letter-spacing: 0.01em;
 }
 
-/* The source record, on the light side of the crossing. */
+/* The source record the window was read from: the one paper element on the page, an evidence original (nestedLight, data-evidence-inset). */
 .receipt {
+  box-sizing: border-box;
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -612,6 +610,8 @@
   width: 90%;
   max-width: var(--v34-max);
   margin: clamp(12px, 1.8vw, 18px) auto 0;
+  padding: 10px clamp(14px, 2vw, 22px);
+  border-radius: var(--v34-radius-art);
   color: var(--v34-fg-muted);
   font-size: 0.8125rem;
   line-height: 1.5;
@@ -693,9 +693,9 @@
   }
 
   .windowRecords {
-    border-top: 1px solid var(--v34-rule-dark);
+    border-top: 1px solid var(--v34-fg-rule);
     border-right: 0;
-    border-bottom: 1px solid var(--v34-rule-dark);
+    border-bottom: 1px solid var(--v34-fg-rule);
     border-left: 0;
     padding-top: 4px;
     padding-bottom: 4px;
@@ -707,8 +707,8 @@
 
   .receipt {
     width: 100%;
-    padding: 0 14px;
-    box-sizing: border-box;
+    padding: 10px 14px;
+    border-radius: 0;
   }
 
   .caseLink {

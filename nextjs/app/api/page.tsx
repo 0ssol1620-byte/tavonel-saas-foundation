@@ -177,7 +177,7 @@ export default async function ApiReferencePage() {
   const groups = tocEntries(reference.groups.map((group) => group.name));
 
   return (
-    <PublicPageShell template="T3">
+    <PublicPageShell template="T3" path="/api">
       {/*
         WO-UI-G (founder 2026-11-30: the title sat on top of the operation rows, "it is the old template").
 

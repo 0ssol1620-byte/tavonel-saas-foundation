@@ -36,7 +36,7 @@
 
 .box {
   fill: var(--g1);
-  stroke: var(--hairline-hi);
+  stroke: var(--v34-control-border, var(--hairline-hi));
   stroke-width: 1;
 }
 
@@ -53,13 +53,14 @@
   letter-spacing: 0.06em;
 }
 
+/* The arrows are the sequence: informative graphics, the muted ink (7:1 on the panel), not the hairline. */
 .arrow {
-  stroke: var(--hairline-hi);
+  stroke: var(--text-lo);
   stroke-width: 1;
 }
 
 .head {
-  fill: var(--hairline-hi);
+  fill: var(--text-lo);
 }
 
 .list {
