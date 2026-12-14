@@ -20,7 +20,7 @@ export const metadata: Metadata = {
 
 export default function DemoPage() {
   return (
-    <PublicSitePage template="T1">
+    <PublicSitePage template="T1" path="/demo">
       <SignedProductDemo demo={signedProductDemo} />
     </PublicSitePage>
   );

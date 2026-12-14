@@ -12,7 +12,7 @@ import styles from "./evaluation-page.module.css";
   wrapper inside that <main>; the container is the frame's `--v34-shell`.
 */
 export default function EvaluationPage() {
-  return <PublicSitePage template="T2">
+  return <PublicSitePage template="T2" path="/evaluation">
     <div className={`evaluation-page ${styles.page}`} lang="en">
     <div className={`evaluation-shell ${styles.shell}`}>
       <section className="evaluation-intro">

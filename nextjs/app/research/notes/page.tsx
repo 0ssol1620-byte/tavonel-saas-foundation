@@ -63,7 +63,7 @@ const MEASURED = EVIDENCE.filter((entry) => entry.state === "measured");
 
 export default function ResearchNotesPage() {
   return (
-    <PublicSitePage template="T5">
+    <PublicSitePage template="T5" path="/research/notes">
       <section className="scene doc">
         <div className="shell">
           <div className="body">

@@ -99,7 +99,7 @@ export default function SourcesPage() {
   }
 
   return (
-    <PublicSitePage template="T3">
+    <PublicSitePage template="T3" path="/sources">
       <section className="scene doc">
         <div className="shell">
           <div className="body">
