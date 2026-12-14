@@ -395,20 +395,21 @@ test.describe("Home keeps main's header and footer colours", () => {
     }
   };
 
-  /* Every path here is a deep row of lib/v34/route-design.ts (Home since stage 1, its body bands since stage 3.1, /compare since stage 2.1, /benchmarks and /guide since stage 2.2, /explore since stage 2.4, /pricing since stage 2.3, the docs, /api, /cookbooks and /changelog since stage 3-2, the trust and legal pages since stage 3.3, /evaluation, /reproducibility, /sources, /research/notes, /demo and /benchmarks/gdp-pdf since stage 3-4, /platform, /compiler, /methods and /capabilities since stage 3-5). */
+  /* Every path here is a deep row of lib/v34/route-design.ts (Home since stage 1, its body bands since stage 3.1, /compare since stage 2.1, /benchmarks and /guide since stage 2.2, /explore since stage 2.4, /pricing since stage 2.3, the docs, /api, /cookbooks and /changelog since stage 3-2, the trust and legal pages since stage 3.3, /evaluation, /reproducibility, /sources, /research/notes, /demo and /benchmarks/gdp-pdf since stage 3-4, /platform, /compiler, /methods and /capabilities since stage 3-5, /solutions, /markets, /personal and /enterprise since stage 3-6a; /solutions/knowledge-graph stands for the five slug pages the /solutions/* row covers, so a missing wildcard fails here). */
   // One test, every deep row inside it: a loop of test() calls would grow the generated Playwright count (pin 4607) with each route.
   test("on every deep route", async ({ page }, testInfo) => {
-    // 28 routes in one test: one goto and one colour read each, so it needs more than the 30 s default (max(180 s, routes x 4 s)).
-    test.setTimeout(180_000);
-    for (const path of ["/", "/compare", "/benchmarks", "/guide", "/explore", "/pricing", "/docs", "/docs/quickstart", "/api", "/cookbooks", "/cookbooks/documents-to-grounded-work", "/changelog", "/trust", "/status", "/privacy", "/terms", "/refunds", "/subprocessors", "/evaluation", "/reproducibility", "/sources", "/research/notes", "/demo", "/benchmarks/gdp-pdf", "/platform", "/compiler", "/methods", "/capabilities"]) {
+    // One goto and one colour read per route in one test, so it needs more than the 30 s default: max(180 s, routes x 4 s).
+    const deepPaths = ["/", "/compare", "/benchmarks", "/guide", "/explore", "/pricing", "/docs", "/docs/quickstart", "/api", "/cookbooks", "/cookbooks/documents-to-grounded-work", "/changelog", "/trust", "/status", "/privacy", "/terms", "/refunds", "/subprocessors", "/evaluation", "/reproducibility", "/sources", "/research/notes", "/demo", "/benchmarks/gdp-pdf", "/platform", "/compiler", "/methods", "/capabilities", "/solutions", "/solutions/knowledge-graph", "/markets", "/personal", "/enterprise"];
+    test.setTimeout(Math.max(180_000, deepPaths.length * 4_000));
+    for (const path of deepPaths) {
       await page.goto(path);
       await chromeColours(page, testInfo, true);
     }
   });
 
-  // /solutions: a V34 reading page that is still a paper row (this paper-chrome check used /pricing until stage 2.3 and /platform until stage 3-5 made them deep).
+  // /company: a V34 reading page that is still a paper row (this paper-chrome check used /pricing until stage 2.3, /platform until stage 3-5 and /solutions until stage 3-6a made them deep).
   test("while the reading pages keep the paper chrome", async ({ page }, testInfo) => {
-    await page.goto("/solutions");
+    await page.goto("/company");
     await chromeColours(page, testInfo);
   });
 });

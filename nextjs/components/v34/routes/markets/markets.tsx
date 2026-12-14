@@ -44,7 +44,7 @@ export function MarketsBody() {
         art={<Figure art={<MarketsArt />} caption={HERO.caption} />}
       />
 
-      <PersonaEvidenceBand route={route.path} />
+      <PersonaEvidenceBand route={route.path} surface="deep" />
 
       <Section surface="deep" eyebrow={SAMPLE.eyebrow} title={SAMPLE.title} lead={SAMPLE.lead}>
         <div className={s.sampleHead}>

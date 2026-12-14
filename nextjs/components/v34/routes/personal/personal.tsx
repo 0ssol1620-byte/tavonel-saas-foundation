@@ -39,7 +39,7 @@ export function PersonalBody() {
         art={<Figure art={<PersonalArt />} caption={HERO.caption} />}
       />
 
-      <PersonaEvidenceBand route={route.path} />
+      <PersonaEvidenceBand route={route.path} surface="deep" />
 
       <Section surface="deep" eyebrow={HOLDS.eyebrow} title={HOLDS.title} lead={HOLDS.lead}>
         <ul className={s.holds}>
