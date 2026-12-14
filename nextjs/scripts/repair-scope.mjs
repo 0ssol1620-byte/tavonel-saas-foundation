@@ -2797,6 +2797,7 @@ export const PUBLIC_MARKETING_AFFECTED_PATHS = Object.freeze([
   "nextjs/app/terms/page.tsx",
   "nextjs/app/trust/page.tsx",
   "nextjs/app/wanted-sans-korean.css",
+  "nextjs/components/demo-version-diff.module.css",
   "nextjs/components/evaluation-page.module.css",
   "nextjs/components/evidence/region-highlight.module.css",
   "nextjs/components/explore/evidence-workbench.module.css",
