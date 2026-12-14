@@ -3643,8 +3643,8 @@ export const V34_PROGRAM_AFFECTED_OWNERS = Object.freeze({
     // BACKLOG #23 option B joins here: the unit-quarantine operator route and its suite,
     // because retrieval-store.ts (already owned above) carries the exclusion filter and
     // the operator wrappers the route calls.
-    paths: Object.freeze(['app/api/internal/retrieval-unit-quarantine/route.ts', 'lib/__fixtures__/ask-synthetic/statement-world.ts', 'lib/ask-evidence-window.test.ts', 'lib/ask-evidence-window.ts', 'lib/ask-synthetic.test.ts', 'lib/model-attempt-receipt.ts', 'lib/retrieval-pipeline.test.ts', 'lib/retrieval-pipeline.ts', 'lib/retrieval-store.ts', 'lib/retrieval-unit-quarantine.test.ts']),
-    unitFiles: Object.freeze(['lib/answer-receipt-signing.test.ts', 'lib/answerability.test.ts', 'lib/ask-evidence-window.test.ts', 'lib/ask-route-limits.test.ts', 'lib/ask-synthetic.test.ts', 'lib/derived-data-admission.test.ts', 'lib/explore-sample.test.ts', 'lib/member-projection.test.ts', 'lib/model-attempt-receipt.test.ts', 'lib/openapi-response-shape.switch-off.test.ts', 'lib/openapi-response-shape.test.ts', 'lib/remote-mcp-injection.test.ts', 'lib/retrieval-pipeline.test.ts', 'lib/retrieval-unit-quarantine.test.ts', 'lib/route-classification.test.ts']),
+    paths: Object.freeze(['app/api/internal/retrieval-unit-quarantine/route.ts', 'lib/__fixtures__/ask-synthetic/statement-world.ts', 'lib/ask-evidence-window.test.ts', 'lib/ask-evidence-window.ts', 'lib/ask-synthetic.test.ts', 'lib/model-attempt-receipt.ts', 'lib/retrieval-pipeline.test.ts', 'lib/retrieval-pipeline.ts', 'lib/retrieval-store.test.ts', 'lib/retrieval-store.ts', 'lib/retrieval-unit-quarantine.test.ts']),
+    unitFiles: Object.freeze(['lib/answer-receipt-signing.test.ts', 'lib/answerability.test.ts', 'lib/ask-evidence-window.test.ts', 'lib/ask-route-limits.test.ts', 'lib/ask-synthetic.test.ts', 'lib/derived-data-admission.test.ts', 'lib/explore-sample.test.ts', 'lib/member-projection.test.ts', 'lib/model-attempt-receipt.test.ts', 'lib/openapi-response-shape.switch-off.test.ts', 'lib/openapi-response-shape.test.ts', 'lib/remote-mcp-injection.test.ts', 'lib/retrieval-pipeline.test.ts', 'lib/retrieval-store.test.ts', 'lib/retrieval-unit-quarantine.test.ts', 'lib/route-classification.test.ts']),
     browserFiles: Object.freeze([]),
     externalChecks: Object.freeze({}),
   }),
@@ -3939,6 +3939,9 @@ export const AFFECTED_GROUPS = Object.freeze([
   // nativeReuse. The owner names the suites that hold the predicate set so a change to it runs all of them together.
   affectedGroup('core-relation-predicates', /^nextjs\/lib\/world-read-model-core-v2\.test\.ts$/,
     { unitFiles: ['lib/core-runtime-v2.test.ts', 'lib/world-read-model-core-v2.test.ts', 'lib/world-graph-layout.test.ts', 'lib/collection-patch.test.ts', 'lib/collection-compiler.test.ts', 'lib/compiler-contract.test.ts', 'lib/product-claims-sync.test.ts', 'lib/docs-content.test.ts'] }),
+  // 10-K large-world fixes: retrieval-units.ts (unit split) and the world-read-model label clip had no owner for their own suites; every other path of the change is already owned. No route or schema change, so no browser or database lane.
+  affectedGroup('retrieval-units-world-read', /^nextjs\/lib\/(?:retrieval-units(?:\.test)?|world-read-model\.test)\.ts$/,
+    { unitFiles: ['lib/retrieval-store.test.ts', 'lib/retrieval-units.test.ts', 'lib/world-read-model.test.ts'] }),
   // File intake (founder ask 2026-10-27): the shared drop reader and the first-screen upload entries' end-to-end spec.
   // Product intake behaviour, so never nativeReuse; the spec runs in 1440 and 390 (run-repair-check).
   // Workspace first use (design C round 3, PR #194): the empty-workspace and first-review spec owns itself, with the onboarding

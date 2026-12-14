@@ -57,6 +57,127 @@ function validScope(workspaceKey: string, collectionId?: string) {
 // oversized request body is the kind of thing that works in a pilot and fails at scale --
 // exactly the class of problem the audit's §35 flags about in-memory whole-package handling.
 const INSERT_BATCH = 200;
+// Row count alone does not bound an insert: a section unit from a 10-K carries up to
+// ~7.7k characters of text plus its expanded search_tokens, so 200 of them serialize
+// to a multi-megabyte body whose generated search_vector + GIN maintenance blew the
+// 15s per-request timeout and failed the whole index write (FinanceBench,
+// 2026-12-13; chunk text was well under the 20,000-char storage cap, so the size of
+// the batch -- not any single row -- was the problem). Batches are therefore packed
+// by serialized byte budget as well as row count: small claim/entity units still
+// travel 200 at a time, heavy section units travel a handful at a time, and no
+// single statement has to chew through megabytes before it can commit.
+const INSERT_BATCH_MAX_BYTES = 256 * 1024;
+const INSERT_TIMEOUT_MS = 15_000;
+
+type SupabaseAdminConfig = NonNullable<ReturnType<typeof readSupabaseAdminConfig>>;
+type InsertRow = Record<string, unknown>;
+type VerifyCommitted = (batch: InsertRow[]) => Promise<boolean>;
+
+const utf8 = new TextEncoder();
+
+function packInsertBatches(rows: InsertRow[]): InsertRow[][] {
+  const batches: InsertRow[][] = [];
+  let batch: InsertRow[] = [];
+  let batchBytes = 2; // the surrounding []
+  for (const row of rows) {
+    const rowBytes = utf8.encode(JSON.stringify(row)).length + 1; // + comma
+    if (
+      batch.length > 0 &&
+      (batch.length >= INSERT_BATCH || batchBytes + rowBytes > INSERT_BATCH_MAX_BYTES)
+    ) {
+      batches.push(batch);
+      batch = [];
+      batchBytes = 2;
+    }
+    batch.push(row);
+    batchBytes += rowBytes;
+  }
+  if (batch.length > 0) batches.push(batch);
+  return batches;
+}
+
+// One batch insert, halving on timeout. A timed-out request is ambiguous -- the
+// statement may have rolled back when the client went away, or it may have committed
+// just after the abort -- so a halved retry can meet its own rows coming back as a
+// 409 primary-key conflict. That conflict is only accepted when verifyCommitted
+// proves the stored rows are exactly this batch (same run, same content digest);
+// anything else fails closed exactly as a plain insert failure did. HTTP errors
+// other than that verified 409 are never retried: a 400/403/500 will not heal by
+// sending fewer rows, and retrying it would only obscure the refusal.
+async function insertBatch(
+  config: SupabaseAdminConfig,
+  path: string,
+  batch: InsertRow[],
+  afterTimeout: boolean,
+  verifyCommitted?: VerifyCommitted,
+): Promise<boolean> {
+  let response: Response;
+  try {
+    response = await supabaseAdminRequest(config, path, {
+      method: "POST",
+      headers: { Prefer: "return=minimal" },
+      body: JSON.stringify(batch),
+      signal: AbortSignal.timeout(INSERT_TIMEOUT_MS),
+    });
+  } catch {
+    if (batch.length <= 1) return verifyCommitted ? verifyCommitted(batch) : false;
+    const mid = Math.ceil(batch.length / 2);
+    if (!(await insertBatch(config, path, batch.slice(0, mid), true, verifyCommitted))) return false;
+    return insertBatch(config, path, batch.slice(mid), true, verifyCommitted);
+  }
+  if (response.ok) return true;
+  if (response.status === 409 && afterTimeout && verifyCommitted) return verifyCommitted(batch);
+  return false;
+}
+
+async function insertRows(
+  config: SupabaseAdminConfig,
+  path: string,
+  rows: InsertRow[],
+  verifyCommitted?: VerifyCommitted,
+): Promise<boolean> {
+  for (const batch of packInsertBatches(rows)) {
+    if (!(await insertBatch(config, path, batch, false, verifyCommitted))) return false;
+  }
+  return true;
+}
+
+// Proof that a timed-out unit batch actually committed: every unit id in the batch
+// is stored under THIS compile run with THIS content digest. A row left by an
+// earlier failed run carries a different compile_run_id and is rejected -- accepting
+// it would let the new run complete while search, scoped to the new run, cannot see
+// those units: a silently incomplete index, which is the one outcome the run
+// lifecycle exists to prevent.
+async function verifyUnitsCommitted(
+  config: SupabaseAdminConfig,
+  workspaceKey: string,
+  compileRunId: string,
+  batch: InsertRow[],
+): Promise<boolean> {
+  const ids = batch.map((row) => String(row.unit_id));
+  const query = new URLSearchParams({
+    select: "unit_id,compile_run_id,content_digest",
+    workspace_key: "eq." + workspaceKey,
+    unit_id: "in.(" + ids.join(",") + ")",
+  });
+  let response: Response;
+  try {
+    response = await supabaseAdminRequest(
+      config,
+      "/rest/v1/foundation_retrieval_units?" + query.toString(),
+    );
+  } catch {
+    return false;
+  }
+  if (!response.ok) return false;
+  const stored = (await response.json().catch(() => null)) as Array<Record<string, unknown>> | null;
+  if (!stored || stored.length !== batch.length) return false;
+  const byId = new Map(stored.map((row) => [String(row.unit_id), row]));
+  return batch.every((row) => {
+    const found = byId.get(String(row.unit_id));
+    return found?.compile_run_id === compileRunId && found?.content_digest === row.content_digest;
+  });
+}
 
 export type PersistUnitsInput = {
   workspaceKey: string;
@@ -94,21 +215,10 @@ export async function persistRetrievalUnits(input: PersistUnitsInput): Promise<S
     search_tokens: expandedTokens(unit.text).slice(0, 5000),
   }));
 
-  for (let offset = 0; offset < rows.length; offset += INSERT_BATCH) {
-    const batch = rows.slice(offset, offset + INSERT_BATCH);
-    let response: Response;
-    try {
-      response = await supabaseAdminRequest(config, "/rest/v1/foundation_retrieval_units", {
-        method: "POST",
-        headers: { Prefer: "return=minimal" },
-        body: JSON.stringify(batch),
-        signal: AbortSignal.timeout(15_000),
-      });
-    } catch {
-      return fail("RETRIEVAL_STORE_WRITE_FAILED");
-    }
-    if (!response.ok) return fail("RETRIEVAL_STORE_WRITE_FAILED");
-  }
+  const written = await insertRows(config, "/rest/v1/foundation_retrieval_units", rows, (batch) =>
+    verifyUnitsCommitted(config, input.workspaceKey, input.compileRunId, batch),
+  );
+  if (!written) return fail("RETRIEVAL_STORE_WRITE_FAILED");
   return { ok: true as const, value: rows.length };
 }
 
@@ -142,21 +252,13 @@ export async function persistRetrievalEmbeddings(input: PersistEmbeddingsInput):
     embedding: `[${vector.embedding.join(",")}]`,
   }));
 
-  for (let offset = 0; offset < rows.length; offset += INSERT_BATCH) {
-    const batch = rows.slice(offset, offset + INSERT_BATCH);
-    let response: Response;
-    try {
-      response = await supabaseAdminRequest(config, "/rest/v1/foundation_retrieval_embeddings", {
-        method: "POST",
-        headers: { Prefer: "return=minimal" },
-        body: JSON.stringify(batch),
-        signal: AbortSignal.timeout(15_000),
-      });
-    } catch {
-      return fail("RETRIEVAL_STORE_WRITE_FAILED");
-    }
-    if (!response.ok) return fail("RETRIEVAL_STORE_WRITE_FAILED");
-  }
+  // No verifyCommitted here: embedding rows carry no run id or content digest, so a
+  // 409 on a halved retry cannot be proven to be this attempt's own commit rather
+  // than a previous run's vector. It fails closed, as before; the byte budget is
+  // what keeps a 200-vector batch (each vector serializes to kilobytes of text)
+  // from reaching the timeout in the first place.
+  const written = await insertRows(config, "/rest/v1/foundation_retrieval_embeddings", rows);
+  if (!written) return fail("RETRIEVAL_STORE_WRITE_FAILED");
   return { ok: true as const, value: rows.length };
 }
 
