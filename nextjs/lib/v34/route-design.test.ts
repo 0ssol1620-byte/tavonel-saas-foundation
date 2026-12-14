@@ -374,7 +374,7 @@ const BODIES: Record<Exclude<V34RouteKey, "pricing">, () => ReactElement> = {
 
 /** Dark bands per route body at the time of writing. A count above it fails; a lower one means lower this. */
 const DARK_BAND_BASELINE: Record<Exclude<V34RouteKey, "pricing">, number> = {
-  home: 2,
+  home: 1, // the hero (heroHome); the connect band went deep in dark-theme stage 3.1
   platform: 1,
   world: 0,
   evidence: 2,
@@ -557,5 +557,15 @@ describe("inversion-aware metrics, parameterised by the route's declared ground"
     expect(countLightBands(html)).toBe(0);
     expect(bandsAgainstGround(html, "deep")).toBeLessThanOrEqual(max!);
     expect(countDarkBands(html), "a dark scene band would be a second ground inside the deep one").toBe(0);
+  });
+
+  it("holds the Home body (stage 3.1) to its ground: no light band, the hero the one dark scene (D6), paper only as an evidence inset", () => {
+    const html = renderToStaticMarkup(BODIES.home());
+    expect(bandCap(routeDesign("/")!).colour).toBe("light");
+    expect(countLightBands(html), "no paper, light, green, cases, bridge or final band under the deep ground").toBe(0);
+    expect(countDarkBands(html), "the hero keeps its green radial (D6); every other band is the deep ground").toBe(1);
+    // The one paper surface left is the source record under the compile window, marked as the evidence original it is.
+    expect(html.split(surfaceClass("nestedLight")).length - 1).toBe(1);
+    expect(html).toMatch(new RegExp(`class="[^"]*${surfaceClass("nestedLight")}[^"]*"[^>]*data-evidence-inset=""`));
   });
 });

@@ -1,7 +1,8 @@
 /*
   The four-step pipeline on the home page. Colours come from --v34-* tokens only. The band is a
-  `light` Section: the card states its own pair, and the selected step is the one dark cell, like
-  the walkthrough above it. No animation. Body copy is never under 14px.
+  `deep` Section (dark-theme stage 3.1): the card states its own pair from the deep palette, and the
+  selected step takes the lighter hairline fill and a 2px ink underline, like the walkthrough above
+  it. No animation. Body copy is never under 14px.
 */
 
 .root {
@@ -16,9 +17,9 @@
 .tablist {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  background: var(--v34-paper);
-  color: var(--v34-ink);
-  border: 1px solid var(--v34-rule);
+  background: var(--v34-d-panel);
+  color: var(--v34-fg);
+  border: 1px solid var(--v34-fg-rule);
   border-radius: 8px 8px 0 0;
 }
 
@@ -29,10 +30,10 @@
   min-width: 0;
   min-height: 56px;
   padding: 12px 20px;
-  background: var(--v34-paper);
-  color: var(--v34-muted);
+  background: var(--v34-d-panel);
+  color: var(--v34-fg-muted);
   border: 0;
-  border-right: 1px solid var(--v34-rule);
+  border-right: 1px solid var(--v34-fg-rule);
   border-radius: 0;
   font: inherit;
   font-size: 0.9375rem;
@@ -52,36 +53,41 @@
 }
 
 .tabNo {
-  color: var(--v34-label);
+  color: var(--v34-fg-muted);
   font-size: 0.75rem;
   font-weight: 500;
 }
 
 .tab:hover {
-  background: var(--v34-secondary-hover);
-  color: var(--v34-ink);
+  background: var(--v34-d-hair-05);
+  color: var(--v34-fg);
 }
 
 .tab:hover .tabNo {
-  color: var(--v34-ink);
+  color: var(--v34-fg);
 }
 
 .tab[aria-selected="true"] {
-  background: var(--v34-step-bg);
-  color: var(--v34-on-dark);
+  background: var(--v34-d-hair-08);
+  color: var(--v34-fg);
+  box-shadow: inset 0 -2px 0 var(--v34-fg);
 }
 
 .tab[aria-selected="true"] .tabNo {
-  color: var(--v34-step-small);
+  color: var(--v34-d-ink-2);
 }
 
 .tab[aria-selected="true"]:hover {
-  background: var(--v34-header-btn-hover);
-  color: var(--v34-on-dark);
+  background: var(--v34-d-hair-16);
+  color: var(--v34-fg);
+}
+
+.tab[aria-selected="true"]:hover .tabNo {
+  color: var(--v34-fg);
 }
 
 .tab:focus-visible {
-  outline: 3px solid var(--v34-focus);
+  outline: 3px solid var(--v34-fg-focus);
   outline-offset: -3px;
 }
 
@@ -91,15 +97,15 @@
   gap: 8px clamp(24px, 5vw, 72px);
   align-items: start;
   padding: clamp(24px, 4vw, 56px);
-  background: var(--v34-paper);
-  color: var(--v34-ink);
-  border: 1px solid var(--v34-rule);
+  background: var(--v34-d-panel);
+  color: var(--v34-fg);
+  border: 1px solid var(--v34-fg-rule);
   border-top: 0;
 }
 
 /* Stacked without JS: the panels follow one another and each one is its own bordered block. */
 .root:not([data-ready]) .panel {
-  border-top: 1px solid var(--v34-rule);
+  border-top: 1px solid var(--v34-fg-rule);
 }
 
 .panelFollowing {
@@ -113,7 +119,7 @@
 .eyebrow {
   grid-column: 1 / -1;
   margin: 0;
-  color: var(--v34-label);
+  color: var(--v34-fg-muted);
   font-size: 0.75rem;
   font-weight: 650;
   letter-spacing: 0.1em;
@@ -123,7 +129,7 @@
 .heading {
   min-width: 0;
   margin: 0;
-  color: var(--v34-ink);
+  color: var(--v34-fg);
   font-size: clamp(1.5rem, 3vw, 2.4rem);
   font-weight: 500;
   line-height: 1.12;
@@ -138,7 +144,7 @@
 
 .body {
   margin: 0 0 18px;
-  color: var(--v34-body);
+  color: var(--v34-d-ink-2);
   font-size: var(--v34-text);
   line-height: 1.55;
 }
@@ -147,8 +153,8 @@
 .proof {
   margin: 0;
   padding-top: 14px;
-  border-top: 1px solid var(--v34-rule);
-  color: var(--v34-ink);
+  border-top: 1px solid var(--v34-fg-rule);
+  color: var(--v34-fg);
   font-size: var(--v34-small);
   line-height: 1.5;
 }
@@ -156,7 +162,7 @@
 .proofLabel {
   display: block;
   margin-bottom: 4px;
-  color: var(--v34-label);
+  color: var(--v34-fg-muted);
   font-size: 0.75rem;
   font-weight: 650;
   letter-spacing: 0.1em;
@@ -169,6 +175,21 @@
   align-items: center;
   gap: 8px 16px;
   margin-top: 28px;
+}
+
+/*
+  The first action is ButtonLink's primary tone (a dark-green fill, drawn for a light ground; pipeline.tsx
+  stays untouched). On the deep ground the filled action is the lime one the surface declares
+  (--v34-fg-action, the same pair ButtonLink's onDark tone paints).
+*/
+.actions > :first-child {
+  background: var(--v34-fg-action);
+  color: var(--v34-fg-action-ink);
+}
+
+.actions > :first-child:hover {
+  background: var(--v34-fg-action-hover);
+  color: var(--v34-fg-action-ink);
 }
 
 .textLink {
@@ -196,7 +217,7 @@
 
   .tab {
     padding: 10px 16px;
-    border-bottom: 1px solid var(--v34-rule);
+    border-bottom: 1px solid var(--v34-fg-rule);
   }
 
   .tab:nth-child(2n) {

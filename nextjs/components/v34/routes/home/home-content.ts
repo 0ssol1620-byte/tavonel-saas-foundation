@@ -29,7 +29,6 @@ export const HERO = {
 export const WALKTHROUGH_ANCHOR = "walkthrough";
 
 export const WALKTHROUGH = {
-  eyebrow: "From source to answer",
   title: "See the difference knowledge makes.",
   lead: "Follow one real public source through the knowledge lifecycle, from its original release to an evidence-linked answer.",
   foot: "Fixed, source-backed records from the public reference corpus.",
@@ -97,7 +96,6 @@ export const CONNECT = {
 } as const;
 
 export const TRUST = {
-  eyebrow: "Evidence is part of the product",
   title: "Trust is something you can inspect.",
   lead: "Knowledge stays accountable to its original source and its history.",
   items: [
@@ -115,7 +113,6 @@ export const JOURNAL = {
 } as const;
 
 export const FINAL = {
-  eyebrow: "A better foundation for your AI",
   title: "Make what you know work for you.",
   secondary: { href: to("pricing"), label: "Compare plans →" },
 } as const;
