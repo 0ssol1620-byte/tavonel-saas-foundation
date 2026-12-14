@@ -37,7 +37,7 @@ describe("studio page", () => {
     expect(page).toContain(`releaseGate("${KEY}")`);
     expect(page).toContain(`routeMetadata("${KEY}")`);
     expect(page).toContain("routeViewport()");
-    expect(page).toMatch(/export const dynamic = "force-dynamic"/);
+    expect(page).not.toMatch(/export const dynamic\b/);
     expect(page).not.toContain("RouteStub");
   });
 
