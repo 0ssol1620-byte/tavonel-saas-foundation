@@ -49,7 +49,9 @@ async function ctaStates(page: Page, info: TestInfo, name: string, width: number
   // solutions.module.css in P2-03. Inside the V34 frame the retained .btn is painted by the token sheet
   // (WO-CI-19, lead decision 15) and hovers to the frame's action-hover token; the V34 pill hovers to its
   // own token. Both are read from the page, not typed.
-  const token = kind === "v34" ? "var(--v34-header-btn-hover)" : "var(--v34-fg-action-hover, var(--v34-header-btn-hover))";
+  // Both read the ground-aware action-hover token: the paper ground resolves it to --v34-header-btn-hover,
+  // the deep ground (every /solutions page since stage 3-6a, the on-dark lime pill) to --v34-lime-hover.
+  const token = "var(--v34-fg-action-hover, var(--v34-header-btn-hover))";
   const hover = await cta.evaluate((element, value) => {
     const probe = document.createElement("span");
     probe.style.backgroundColor = value;

@@ -1,4 +1,4 @@
-/* ---- drawing: tokens only, on the dark crop the Figure paints ------------------------------ */
+/* ---- drawing: tokens only, on the deep ground the Figure sits on (stage 3-6a) ---------------- */
 
 .art {
   display: block;
@@ -11,7 +11,7 @@
 .panel,
 .panelActive {
   fill: none;
-  stroke: var(--v34-on-dark-muted);
+  stroke: var(--v34-d-ink-3);
   stroke-width: 1.5;
 }
 
@@ -30,7 +30,7 @@
 .tick,
 .edge {
   fill: none;
-  stroke: var(--v34-on-dark-muted);
+  stroke: var(--v34-d-ink-3);
   stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -57,7 +57,7 @@
 .node,
 .nodeActive {
   fill: none;
-  stroke: var(--v34-on-dark-muted);
+  stroke: var(--v34-d-ink-3);
   stroke-width: 2;
 }
 
@@ -67,7 +67,7 @@
 }
 
 .lab {
-  fill: var(--v34-on-dark);
+  fill: var(--v34-d-ink);
   font-family: var(--v34-font);
   font-size: 20px;
   font-weight: 560;
@@ -104,7 +104,7 @@
 .itemBody {
   max-width: 56ch;
   margin: 0;
-  color: var(--v34-fg-muted);
+  color: var(--v34-d-ink-2);
   line-height: 1.6;
 }
 
@@ -142,7 +142,7 @@
 
 .stepBody {
   margin: 0;
-  color: var(--v34-fg-muted);
+  color: var(--v34-d-ink-2);
   line-height: 1.55;
 }
 
@@ -176,6 +176,8 @@
   padding: 20px;
   border: 1px solid var(--v34-fg-rule);
   border-radius: var(--v34-radius-panel);
+  background: var(--v34-d-panel);
+  color: var(--v34-fg);
 }
 
 .scopedLabel {
@@ -197,7 +199,7 @@
 
 .scopedBody {
   margin: 0;
-  color: var(--v34-fg-muted);
+  color: var(--v34-d-ink-2);
   line-height: 1.55;
 }
 
@@ -206,14 +208,14 @@
 .prose {
   max-width: 56ch;
   margin: 22px 0 0;
-  color: var(--v34-fg-muted);
+  color: var(--v34-d-ink-2);
   line-height: 1.6;
 }
 
 .proseTight {
   max-width: 56ch;
   margin: 0 0 14px;
-  color: var(--v34-fg-muted);
+  color: var(--v34-d-ink-2);
   line-height: 1.6;
 }
 

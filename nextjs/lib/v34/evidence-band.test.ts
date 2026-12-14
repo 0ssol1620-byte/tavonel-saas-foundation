@@ -343,8 +343,8 @@ describe("the persona band's presentation rules", () => {
   });
 
   it("divides entries with the quiet dark rule, and keeps the light edge for the label chips", () => {
-    expect(rule("entry")).toMatch(/border-top:\s*1px solid var\(--v34-rule-dark\)/);
-    expect(rule("label")).toMatch(/border:\s*1px solid var\(--v34-on-dark-muted\)/);
+    expect(rule("entry")).toMatch(/border-top:\s*1px solid var\(--v34-band-rule, var\(--v34-rule-dark\)\)/);
+    expect(rule("label")).toMatch(/border:\s*1px solid var\(--v34-band-muted, var\(--v34-on-dark-muted\)\)/);
   });
 
   it("sets the document's words in tabular numerals", () => {

@@ -340,6 +340,13 @@
   --v34-fg-action-ink: var(--v34-lime-ink);
   --v34-fg-nav-hover: var(--v34-d-ink);
   --text-hi: var(--v34-d-ink);
+  /* Dark-theme stage 3-5: the bands (compile/evidence/figure/photo/proof) read --v34-band-* with paper fallbacks; inside .deep the same variables resolve to the panel palette, so a band on a deep surface is a panel and a band anywhere else is unchanged. */
+  --v34-band-bg: var(--v34-d-panel);
+  --v34-band-fg: var(--v34-d-ink);
+  --v34-band-muted: var(--v34-d-ink-3);
+  --v34-band-border: var(--v34-d-hair-16);
+  --v34-band-rule: var(--v34-d-hair-08);
+  --v34-band-hover: var(--v34-d-hair-08);
   color-scheme: dark;
 }
 

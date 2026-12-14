@@ -22,19 +22,20 @@ export function PlatformBody() {
     <>
       <Hero
         variant="split"
+        surface="deep"
         eyebrow={HERO.eyebrow}
         title={HERO.title}
         lead={HERO.lead}
         actions={
           <>
-            <ButtonLink href={action.href} tone="primary">{action.label}</ButtonLink>
+            <ButtonLink href={action.href} tone="onDark">{action.label}</ButtonLink>
             <ButtonLink href={HERO.secondary.href} tone="secondary">{HERO.secondary.label}</ButtonLink>
           </>
         }
         art={<CompileBand />}
       />
 
-      <Section surface="paper" eyebrow={LIFECYCLE.eyebrow} title={LIFECYCLE.title} lead={LIFECYCLE.lead}>
+      <Section surface="deep" eyebrow={LIFECYCLE.eyebrow} title={LIFECYCLE.title} lead={LIFECYCLE.lead}>
         <ol className={s.steps}>
           {LIFECYCLE.steps.map((step, index) => (
             <li key={step.title} className={s.step}>
@@ -50,7 +51,7 @@ export function PlatformBody() {
         </p>
       </Section>
 
-      <Section surface="green" eyebrow={ATTACHED.eyebrow} title={ATTACHED.title} lead={ATTACHED.lead}>
+      <Section surface="deep" eyebrow={ATTACHED.eyebrow} title={ATTACHED.title} lead={ATTACHED.lead}>
         <ul className={s.facts}>
           {ATTACHED.items.map((item) => (
             <li key={item.title} className={s.fact}>
@@ -61,7 +62,7 @@ export function PlatformBody() {
         </ul>
       </Section>
 
-      <Section surface="dark" title={YOUR_AI.title}>
+      <Section surface="deep" title={YOUR_AI.title}>
         <ul className={s.pair}>
           {YOUR_AI.items.map((item) => (
             <li key={item.title} className={s.pairItem}>
@@ -75,7 +76,7 @@ export function PlatformBody() {
         </ul>
       </Section>
 
-      <Section surface="light" eyebrow={CHECKS.eyebrow} title={CHECKS.title} lead={CHECKS.lead}>
+      <Section surface="deep" eyebrow={CHECKS.eyebrow} title={CHECKS.title} lead={CHECKS.lead}>
         <ScrollTable
           label={CHECKS.label}
           columns={CHECKS.columns}
@@ -89,7 +90,7 @@ export function PlatformBody() {
         />
       </Section>
 
-      <Section surface="green" eyebrow={CHANGE.eyebrow} title={CHANGE.title}>
+      <Section surface="deep" eyebrow={CHANGE.eyebrow} title={CHANGE.title}>
         <ul className={s.pair}>
           {CHANGE.items.map((item) => (
             <li key={item.title} className={s.pairItem}>
@@ -103,7 +104,7 @@ export function PlatformBody() {
         </ul>
       </Section>
 
-      <Section surface="paper" eyebrow={FORMATS.eyebrow} title={FORMATS.title} lead={FORMATS.lead}>
+      <Section surface="deep" eyebrow={FORMATS.eyebrow} title={FORMATS.title} lead={FORMATS.lead}>
         <ScrollTable
           label={FORMATS.label}
           columns={FORMATS.columns}
@@ -111,7 +112,7 @@ export function PlatformBody() {
         />
       </Section>
 
-      <FinalCta title={FINAL.title} cta={FINAL.cta} />
+      <FinalCta title={FINAL.title} cta={FINAL.cta} tone="deep" />
     </>
   );
 }

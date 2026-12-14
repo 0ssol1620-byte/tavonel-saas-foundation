@@ -160,22 +160,26 @@
   text-underline-offset: 3px;
 }
 
-/* Solutions owns this hierarchy; no public global or cleared product surface changes. */
+/* Solutions owns this hierarchy; no public global or cleared product surface changes.
+   Stage 3-6a: the slug body sits on the deep ground, so the legacy names its sheets read are
+   re-pointed to the --v34-d-* palette the .site wrapper declares (the /pricing mapping).
+   No new token and no colour literal. */
 .surface {
-  --ground: var(--tv-canvas);
-  --g1: #fff;
-  --g2: #eeede7;
-  --text-hi: #171c20;
-  --text-max: #0b1115;
-  --text-mid: #46545e;
-  --text-lo: #53606a;
-  --verified: var(--tv-action);
-  --source: var(--tv-action);
-  --seam: #d8ddd9;
-  --hairline: #d8ddd9;
-  --hairline-hi: #b7c0bc;
+  --ground: var(--v34-d-ground);
+  --g1: var(--v34-d-panel);
+  --g2: var(--v34-d-panel);
+  --text-hi: var(--v34-d-ink);
+  --text-max: var(--v34-d-ink);
+  --text-mid: var(--v34-d-ink-2);
+  --text-lo: var(--v34-d-ink-3);
+  --verified: var(--v34-d-ok);
+  --source: var(--v34-d-link);
+  --seam: var(--v34-d-hair-16);
+  --hairline: var(--v34-d-hair-16);
+  --hairline-hi: var(--v34-d-hair-16);
   background: var(--ground);
   color: var(--text-hi);
+  color-scheme: dark;
 }
 
 .hubIntro, .hero {
@@ -295,22 +299,22 @@
   .locator dl > div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
 }
 
-/* Public CTA states remain readable on Solutions' paper surface. */
+/* Public CTA states remain readable on Solutions' deep ground: the lime action pair. */
 .surface :global(.btn):not(:global(.ghost)) {
-  background: var(--tv-action);
-  border-color: var(--tv-action);
-  color: #fff;
+  background: var(--v34-lime);
+  border-color: var(--v34-lime);
+  color: var(--v34-lime-ink);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .surface :global(.btn):not(:global(.ghost)):hover {
-    background: var(--tv-action-hover);
-    border-color: var(--tv-action-hover);
-    color: #fff;
+    background: var(--v34-lime-hover);
+    border-color: var(--v34-lime-hover);
+    color: var(--v34-lime-ink);
   }
 }
 
 .surface :global(.btn):focus-visible {
-  outline: 2px solid var(--tv-action);
+  outline: 2px solid var(--v34-focus-dark);
   outline-offset: 4px;
 }

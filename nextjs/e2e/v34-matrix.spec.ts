@@ -42,7 +42,7 @@ import { WORLD_ROOT, assertWorldAgreement, forceWorldMode, readWorldState, stati
 import { checkSeo, checkSeoUnique, fetchSeo, fetchSitemapPaths, type SeoFacts } from "./support/v34-seo";
 import { flushReceipt, qaOut, record, screenshotPath, writeScreenshot } from "./support/v34-receipt";
 
-/* `rootScheme`: a route whose RouteDesign ground is deep (lib/v34/route-design.ts: Home (body bands since stage 3.1), /compare, /benchmarks, /guide, /pricing (stage 2.3), the docs, /api, /cookbooks and /changelog (stage 3-2), the trust and legal pages (stage 3.3) and,
+/* `rootScheme`: a route whose RouteDesign ground is deep (lib/v34/route-design.ts: Home (body bands since stage 3.1), /compare, /benchmarks, /guide, /pricing (stage 2.3), the docs, /api, /cookbooks and /changelog (stage 3-2), the trust and legal pages (stage 3.3), /evaluation, /reproducibility, /sources, /research/notes, /demo and /benchmarks/gdp-pdf (stage 3-4), /platform, /compiler, /methods and /capabilities (stage 3-5), /solutions, /markets, /personal and /enterprise (stage 3-6a) and,
    since stage 2.4, /explore, whose workbench kept a dark root under the V34 header since WO-CI-6C and used to declare it here)
    has the dark root (tokens.module.css, dark-theme stage 2.1); every other V34 body is light. A row can still declare one. */
 type RouteRow = { path: string; release: "live" | "held"; rootScheme?: "dark" };

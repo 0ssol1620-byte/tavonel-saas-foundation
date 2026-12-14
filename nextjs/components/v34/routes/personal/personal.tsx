@@ -26,6 +26,7 @@ export function PersonalBody() {
 
       <Hero
         variant="split"
+        surface="deep"
         eyebrow={HERO.eyebrow}
         title={route.heading}
         lead={route.description}
@@ -38,9 +39,9 @@ export function PersonalBody() {
         art={<Figure art={<PersonalArt />} caption={HERO.caption} />}
       />
 
-      <PersonaEvidenceBand route={route.path} />
+      <PersonaEvidenceBand route={route.path} surface="deep" />
 
-      <Section surface="paper" eyebrow={HOLDS.eyebrow} title={HOLDS.title} lead={HOLDS.lead}>
+      <Section surface="deep" eyebrow={HOLDS.eyebrow} title={HOLDS.title} lead={HOLDS.lead}>
         <ul className={s.holds}>
           {HOLDS.items.map((item) => (
             <li key={item.title} className={s.hold}>
@@ -51,7 +52,7 @@ export function PersonalBody() {
         </ul>
       </Section>
 
-      <Section surface="light" eyebrow={STEPS.eyebrow} title={STEPS.title}>
+      <Section surface="deep" eyebrow={STEPS.eyebrow} title={STEPS.title}>
         <ol className={s.steps}>
           {STEPS.items.map((item, i) => (
             <li key={item.title} className={s.step}>
@@ -63,7 +64,7 @@ export function PersonalBody() {
         </ol>
       </Section>
 
-      <Section surface="connect" eyebrow={ACCESS.eyebrow} title={ACCESS.title} lead={ACCESS.lead}>
+      <Section surface="deep" eyebrow={ACCESS.eyebrow} title={ACCESS.title} lead={ACCESS.lead}>
         <div className={s.tools}><ToolList /></div>
         <div className={s.accessActions}>
           <ButtonLink href={ACCESS.primary.href} tone="onDark">{ACCESS.primary.label}</ButtonLink>
@@ -73,7 +74,7 @@ export function PersonalBody() {
 
       <Bridge eyebrow={JOURNAL.eyebrow} title={JOURNAL.title} text={JOURNAL.text} href={JOURNAL.href} label={JOURNAL.label} />
 
-      <FinalCta title={FINAL.title} />
+      <FinalCta title={FINAL.title} tone="deep" />
     </>
   );
 }

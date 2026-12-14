@@ -16,10 +16,10 @@
   min-width: 0;
   padding: 16px 16px 16px 30px;
   /* The V34 wrapper maps the shared --text-hi to the page's ink; this frame is dark, and the region highlight inside it reads --text-hi as its light text. */
-  --text-hi: var(--v34-on-dark);
+  --text-hi: var(--v34-band-fg, var(--v34-on-dark));
   /* The region rows draw their edge from these two. On the proof frame's green the shared values (8% light, #2e353b) sit at 1.2:1; the dark theme's own muted and body light give the 3:1 a control edge needs. */
-  --hairline: var(--v34-on-dark-muted);
-  --hairline-hi: var(--v34-on-dark);
+  --hairline: var(--v34-band-muted, var(--v34-on-dark-muted));
+  --hairline-hi: var(--v34-band-fg, var(--v34-on-dark));
 }
 
 /*
@@ -41,7 +41,7 @@
 /* A row answers the pointer. The shared sheet styles no :hover, so the band adds the one rule here instead of forking it. */
 .stage [aria-pressed]:hover {
   border-color: var(--v34-lime);
-  background: var(--g2);
+  background: var(--v34-band-hover, var(--g2));
 }
 
 /*
@@ -109,6 +109,20 @@
   max-width: 100%;
 }
 
+/* On a deep section the frame and its caption sit in a nestedLight inset: the crops and the
+   quoted words are the raw-evidence surface, so the inset stays paper while the section
+   heading and lead take the deep ink. The frame itself still inherits the deep panel. */
+.inset {
+  padding: 20px;
+  border-radius: var(--v34-radius-panel);
+}
+
+@media (max-width: 480px) {
+  .inset {
+    padding: 12px;
+  }
+}
+
 .personaStage {
   display: grid;
   gap: 16px;
@@ -120,7 +134,7 @@
   margin: 0;
   /* Measure: 56ch in this face is about 36em, so a line holds at most about 72 characters. */
   max-width: 56ch;
-  color: var(--v34-on-dark);
+  color: var(--v34-band-fg, var(--v34-on-dark));
   font-size: var(--v34-text);
   font-weight: 650;
   line-height: 1.4;
@@ -136,9 +150,9 @@
 
 .label {
   padding: 2px 10px;
-  border: 1px solid var(--v34-on-dark-muted);
+  border: 1px solid var(--v34-band-muted, var(--v34-on-dark-muted));
   border-radius: var(--v34-radius-pill);
-  color: var(--v34-on-dark);
+  color: var(--v34-band-fg, var(--v34-on-dark));
   font-size: var(--v34-eyebrow);
   font-weight: 650;
   letter-spacing: 0.04em;
@@ -160,12 +174,12 @@
   gap: 10px;
   min-width: 0;
   padding-top: 16px;
-  border-top: 1px solid var(--v34-rule-dark);
+  border-top: 1px solid var(--v34-band-rule, var(--v34-rule-dark));
 }
 
 .question {
   margin: 0;
-  color: var(--v34-on-dark);
+  color: var(--v34-band-fg, var(--v34-on-dark));
   font-size: var(--v34-lead);
   font-weight: 650;
   line-height: 1.3;
@@ -180,7 +194,7 @@
 
 .words {
   margin: 0;
-  color: var(--v34-on-dark);
+  color: var(--v34-band-fg, var(--v34-on-dark));
   font-size: var(--v34-small);
   font-variant-numeric: tabular-nums;
   line-height: 1.55;
@@ -190,7 +204,7 @@
 
 .locator {
   margin: 0;
-  color: var(--v34-on-dark-muted);
+  color: var(--v34-band-muted, var(--v34-on-dark-muted));
   font-family: var(--v34-mono);
   font-size: var(--v34-eyebrow);
   line-height: 1.5;

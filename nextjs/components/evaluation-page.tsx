@@ -12,14 +12,14 @@ import styles from "./evaluation-page.module.css";
   wrapper inside that <main>; the container is the frame's `--v34-shell`.
 */
 export default function EvaluationPage() {
-  return <PublicSitePage template="T2">
+  return <PublicSitePage template="T2" path="/evaluation">
     <div className={`evaluation-page ${styles.page}`} lang="en">
     <div className={`evaluation-shell ${styles.shell}`}>
       <section className="evaluation-intro">
         <p className="paper-label">Your documents / a bounded evaluation</p>
         <h1>Find out what your AI<br />can actually rely on.</h1>
         <p>Start with a small, permitted document set and real questions. Agree on the scope and cost before any processing, then inspect the results, missing evidence, and remaining limitations.</p>
-        <p className="evaluation-gate">{activationPolicy.customerData.reason}</p>
+        <p className="evaluation-gate"><b>Availability. </b>{activationPolicy.customerData.reason}</p>
         {/* UX-L7 (§5.3 R7): no ↗ on a link that stays on the site. The label itself is R6's, for a copy lane. */}
         <Link className={styles.sample} href="/explore">Inspect the public sample first</Link>
         {/* A plain same-origin file download with no client state. Following the link is an ordinary GET that retrieves the blank static file; it submits no worksheet or form contents. */}

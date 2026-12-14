@@ -58,6 +58,7 @@ export function CapabilitiesBody({ status, failed }: { status: StatusResponse | 
     <>
       <Hero
         variant="split"
+        surface="deep"
         eyebrow={record.ogLabel}
         title={record.heading}
         lead={record.description}
@@ -65,7 +66,7 @@ export function CapabilitiesBody({ status, failed }: { status: StatusResponse | 
         foot={<CompileBand />}
       />
 
-      <Section surface="paper" eyebrow={CONTRACT.eyebrow} title={CONTRACT.title} lead={CONTRACT.lead}>
+      <Section surface="deep" eyebrow={CONTRACT.eyebrow} title={CONTRACT.title} lead={CONTRACT.lead}>
         <dl className={s.states}>
           {STATES.map((state) => (
             <div key={state} className={s.stateItem}>
@@ -92,7 +93,7 @@ export function CapabilitiesBody({ status, failed }: { status: StatusResponse | 
         </ol>
       </Section>
 
-      <Section surface="green" eyebrow={FORMATS.eyebrow} title={FORMATS.title} lead={FORMATS.lead}>
+      <Section surface="deep" eyebrow={FORMATS.eyebrow} title={FORMATS.title} lead={FORMATS.lead}>
         <div className={s.formatStats}>
           <CorpusStats
             stats={[
@@ -123,7 +124,7 @@ export function CapabilitiesBody({ status, failed }: { status: StatusResponse | 
         </p>
       </Section>
 
-      <Section surface="paper" eyebrow={DEPLOYMENT.eyebrow} title={DEPLOYMENT.title} lead={DEPLOYMENT.lead}>
+      <Section surface="deep" eyebrow={DEPLOYMENT.eyebrow} title={DEPLOYMENT.title} lead={DEPLOYMENT.lead}>
         <ScrollTable
           label={DEPLOYMENT.table}
           columns={DEPLOYMENT.columns}
@@ -131,7 +132,7 @@ export function CapabilitiesBody({ status, failed }: { status: StatusResponse | 
         />
       </Section>
 
-      <Section surface="light" eyebrow={EXPLORE.eyebrow} title={EXPLORE.title}>
+      <Section surface="deep" eyebrow={EXPLORE.eyebrow} title={EXPLORE.title}>
         <ul className={s.explore}>
           {EXPLORE.items.map((item) => (
             <li key={item.href} className={s.exploreItem}>
@@ -144,7 +145,7 @@ export function CapabilitiesBody({ status, failed }: { status: StatusResponse | 
         </ul>
       </Section>
 
-      <FinalCta title={FINAL.title} cta={FINAL.cta} />
+      <FinalCta title={FINAL.title} cta={FINAL.cta} tone="deep" />
     </>
   );
 }
@@ -152,7 +153,7 @@ export function CapabilitiesBody({ status, failed }: { status: StatusResponse | 
 export default async function Capabilities({ read = readStatusBounded }: { read?: () => Promise<StatusRead> } = {}) {
   const { status, failed } = await read();
   return (
-    <V34Page route="capabilities" surface="paper">
+    <V34Page route="capabilities">
       <RouteJsonLd route="capabilities" />
       <CapabilitiesBody status={status} failed={failed} />
     </V34Page>

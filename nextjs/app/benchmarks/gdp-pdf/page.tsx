@@ -138,7 +138,7 @@ export default function GdpPdfBenchmarkPage() {
   const release = gdpPdfCompilerRelease(report);
 
   return (
-    <PublicSitePage template="T5">
+    <PublicSitePage template="T5" path="/benchmarks/gdp-pdf">
       <section className="scene doc">
         <div className="shell">
           <div className="body">

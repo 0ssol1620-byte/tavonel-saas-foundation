@@ -16,12 +16,15 @@
   document does not.
 */
 
-/* The label the page hangs under. --unresolved, because the question is open. */
+/*
+  The label the page hangs under. --unresolved, because the question is open.
+  D3 (dark-stage checklist): the open state is a full 1px border mixed from --unresolved and the hairline, and the words
+  carry it ("Not comparable with published GDP.pdf scores." is the bold lead in the markup) -- not a coloured left rule.
+*/
 .notComparable {
   margin: 0;
   padding: 14px 16px;
-  border: 1px solid var(--hairline-hi);
-  border-left: 2px solid var(--unresolved);
+  border: 1px solid color-mix(in srgb, var(--unresolved) 55%, var(--hairline-hi));
   background: var(--g1);
   font-size: 13px;
   line-height: 1.65;
@@ -44,8 +47,8 @@
 .finding {
   margin: 0;
   padding: 16px 18px;
-  border: 1px solid var(--hairline-hi);
-  border-left: 2px solid var(--unresolved);
+  /* D3: as .notComparable above; the "What the run found" heading it sits under is its text label. */
+  border: 1px solid color-mix(in srgb, var(--unresolved) 55%, var(--hairline-hi));
   background: var(--g1);
   font-size: 15px;
   line-height: 1.6;
@@ -247,7 +250,7 @@
   The two inline figures (the two-arm design and the paired pass bars). The drawing is 320 units
   wide with 12-unit text, so at a 360px phone it renders at about 12px and the cap below keeps it
   from growing past 1.5x on a wide screen. Text, boxes and bars take the page's own text and
-  hairline tokens; the compiled arm is the darker bar only because it is the arm the page is
+  hairline tokens; the compiled arm is the stronger-ink bar (darker on paper, lighter on the deep ground) only because it is the arm the page is
   about, not because it did better.
 */
 .figureFrame {

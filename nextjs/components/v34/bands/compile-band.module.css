@@ -1,6 +1,6 @@
 /*
-  The compile band. Colours come from --v34-* tokens. A synthetic-sample ProofSurface frame (dark on every
-  surface) holding one table: a stage per row, what it produced, what the run recorded. Server-rendered, no
+  The compile band. Colours come from --v34-* tokens. A synthetic-sample ProofSurface frame (dark on every surface;
+  on the deep ground the frame inherits the deep panel palette through --v34-band-*) holding one table: a stage per row, what it produced, what the run recorded. Server-rendered, no
   script, no animation, no transition. The frame's own label sits in its top-left corner, so the stage keeps
   52px clear above the title. Every element carries its own class; no type selector after a combinator.
 */
@@ -28,7 +28,7 @@
 
 .title {
   padding: 0 0 10px;
-  color: var(--v34-on-dark);
+  color: var(--v34-band-fg, var(--v34-on-dark));
   font-size: var(--v34-text);
   font-weight: 650;
   line-height: 1.4;
@@ -37,13 +37,13 @@
 }
 
 .row {
-  border-top: 1px solid var(--v34-rule-dark);
+  border-top: 1px solid var(--v34-band-rule, var(--v34-rule-dark));
 }
 
 .stageCell {
   width: 6.5rem;
   padding: 10px 12px 10px 0;
-  color: var(--v34-on-dark);
+  color: var(--v34-band-fg, var(--v34-on-dark));
   font-size: var(--v34-small);
   font-weight: 650;
   line-height: 1.35;
@@ -64,7 +64,7 @@
 .produced {
   display: block;
   max-width: 56ch;
-  color: var(--v34-on-dark);
+  color: var(--v34-band-fg, var(--v34-on-dark));
   font-size: var(--v34-small);
   font-variant-numeric: tabular-nums;
   line-height: 1.45;
@@ -75,7 +75,7 @@
   display: block;
   margin-top: 2px;
   max-width: 56ch;
-  color: var(--v34-on-dark-muted);
+  color: var(--v34-band-muted, var(--v34-on-dark-muted));
   font-family: var(--v34-mono);
   font-size: var(--v34-eyebrow);
   font-variant-numeric: tabular-nums;

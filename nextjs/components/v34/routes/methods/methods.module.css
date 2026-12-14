@@ -59,7 +59,7 @@
 
 .stageText {
   margin: 0;
-  color: var(--v34-fg-muted);
+  color: var(--v34-d-ink-2);
   line-height: 1.55;
 }
 
@@ -159,7 +159,7 @@
 
 .itemText {
   margin: 0;
-  color: var(--v34-fg-muted);
+  color: var(--v34-d-ink-2);
   line-height: 1.6;
 }
 

@@ -1,3 +1,13 @@
+/*
+  Surface inheritance (dark stage 3-6a, the 3-5 band pattern): the frame chrome reads the
+  --v34-band-* variables with today's paper values as fallbacks, so on every surface that does
+  not re-point them (connect/developers, and security/evidence/changes before their flip) the
+  frame paints exactly as before. The .deep surface re-points the band variables to the deep
+  panel palette, which is how the frame stops being a paper box on the deep ground; the
+  re-pointing itself lives with the surface definitions (stage 3-5). The page render (.page,
+  white) and its evidence rectangle stay the raw-evidence inset on either ground.
+*/
+
 .frame {
   display: grid;
   gap: 12px;
@@ -10,10 +20,10 @@
   position: relative;
   min-width: 0;
   padding: 52px clamp(16px, 3vw, 28px) clamp(18px, 3vw, 28px);
-  border: 1px solid var(--v34-fg-border);
+  border: 1px solid var(--v34-band-border, var(--v34-fg-border));
   border-radius: var(--v34-radius-panel);
-  background: var(--v34-paper);
-  color: var(--v34-ink);
+  background: var(--v34-band-bg, var(--v34-paper));
+  color: var(--v34-band-fg, var(--v34-ink));
 }
 
 .label {
@@ -21,7 +31,7 @@
   top: 16px;
   left: clamp(16px, 3vw, 28px);
   right: 16px;
-  color: var(--v34-muted);
+  color: var(--v34-band-muted, var(--v34-muted));
   font-size: var(--v34-eyebrow);
   font-weight: 650;
   letter-spacing: 0.12em;
@@ -59,7 +69,7 @@
 
 .pageNo {
   margin: 8px 0 0;
-  color: var(--v34-muted);
+  color: var(--v34-band-muted, var(--v34-muted));
   font-family: var(--v34-mono);
   font-size: var(--v34-eyebrow);
   text-align: center;
@@ -73,7 +83,7 @@
 
 .question {
   margin: 0;
-  color: var(--v34-ink);
+  color: var(--v34-band-fg, var(--v34-ink));
   font-size: 1.05rem;
   font-weight: 560;
   line-height: 1.45;
@@ -84,9 +94,9 @@
   /* Measure: 56ch in this face is about 36em, so a line holds at most about 72 characters. */
   max-width: 56ch;
   padding: 12px 16px;
-  border-left: 3px solid var(--v34-ok);
-  background: var(--v34-green);
-  color: var(--v34-ink);
+  border-left: 3px solid var(--v34-band-muted, var(--v34-ok));
+  background: var(--v34-band-hover, var(--v34-green));
+  color: var(--v34-band-fg, var(--v34-ink));
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
@@ -105,7 +115,7 @@
 
 .metaName {
   margin: 0;
-  color: var(--v34-muted);
+  color: var(--v34-band-muted, var(--v34-muted));
   font-size: var(--v34-eyebrow);
   font-weight: 650;
   letter-spacing: 0.08em;
@@ -115,7 +125,7 @@
 .metaValue {
   margin: 0;
   min-width: 0;
-  color: var(--v34-ink);
+  color: var(--v34-band-fg, var(--v34-ink));
   font-size: var(--v34-small);
   overflow-wrap: anywhere;
 }

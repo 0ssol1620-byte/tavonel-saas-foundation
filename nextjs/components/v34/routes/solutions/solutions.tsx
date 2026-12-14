@@ -25,7 +25,7 @@ import s from "./solutions.module.css";
 function Card({ kicker, title, href, children }: { kicker: string; title: string; href: Route; children: ReactNode }) {
   return (
     <li className={s.item}>
-      <article className={`${surfaceClass("light")} ${s.card}`} data-v34-card="">
+      <article className={`${surfaceClass("deep")} ${s.card}`} data-v34-card="">
         <p className={s.kicker}>{kicker}</p>
         <h3 className={s.title}>
           <Link className={s.link} href={href} prefetch={false}>
@@ -59,27 +59,28 @@ export function SolutionsBody() {
     <>
       <Hero
         variant="split"
+        surface="deep"
         eyebrow={HERO.eyebrow}
         title={route.heading}
         lead={route.description}
         actions={
           <>
-            <ButtonLink href={action.href} tone="primary">{action.label}</ButtonLink>
+            <ButtonLink href={action.href} tone="onDark">{action.label}</ButtonLink>
             <ButtonLink href={EXPLORE_CTA.href} tone="secondary">{EXPLORE_CTA.label}</ButtonLink>
           </>
         }
         art={<SampleFrame demo={signedProductDemo} caption={HERO.figure} />}
       />
 
-      <Section surface="paper" eyebrow={ROLES.eyebrow} title={ROLES.title} lead={ROLES.lead}>
+      <Section surface="deep" eyebrow={ROLES.eyebrow} title={ROLES.title} lead={ROLES.lead}>
         <PathCards items={ROLES.items} />
       </Section>
 
-      <Section surface="green" eyebrow={FIELDS.eyebrow} title={FIELDS.title} lead={FIELDS.lead}>
+      <Section surface="deep" eyebrow={FIELDS.eyebrow} title={FIELDS.title} lead={FIELDS.lead}>
         <PathCards items={FIELDS.items} />
       </Section>
 
-      <Section surface="paper" eyebrow={TASKS.eyebrow} title={TASKS.title} lead={TASKS.lead}>
+      <Section surface="deep" eyebrow={TASKS.eyebrow} title={TASKS.title} lead={TASKS.lead}>
         <ul className={s.triples}>
           {Object.entries(SOLUTIONS).map(([slug, solution]) => (
             <Card key={slug} kicker={solution.eyebrow} title={solution.title} href={`/solutions/${slug}` as Route}>
@@ -96,7 +97,7 @@ export function SolutionsBody() {
 
       <Bridge eyebrow={BRIDGE.eyebrow} title={BRIDGE.title} text={BRIDGE.text} href={BRIDGE.href} label={BRIDGE.label} />
 
-      <FinalCta title={FINAL.title} />
+      <FinalCta title={FINAL.title} tone="deep" />
     </>
   );
 }

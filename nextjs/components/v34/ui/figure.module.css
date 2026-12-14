@@ -1,3 +1,10 @@
+/*
+  Deep ground (dark stage 3-5): the frame reads --v34-band-* variables whose fallbacks are the
+  dark-scene values below, so on every surface that does not re-point them the frame is unchanged.
+  The .deep surface re-points them to the deep panel palette, which is how the frame stops being a
+  green-black box on the deep ground; the re-pointing itself lives with the surface definitions.
+*/
+
 .figure {
   min-width: 0;
   margin: 0;
@@ -7,10 +14,10 @@
 .mediaCrop {
   overflow: hidden;
   aspect-ratio: 2 / 1;
-  border: 1px solid var(--v34-fg-border);
+  border: 1px solid var(--v34-band-border, var(--v34-fg-border));
   border-radius: var(--v34-radius-art);
-  background: var(--v34-dark);
-  color: var(--v34-on-dark);
+  background: var(--v34-band-bg, var(--v34-dark));
+  color: var(--v34-band-fg, var(--v34-on-dark));
   box-shadow: 0 22px 45px rgb(16 46 41 / 0.08);
 }
 
