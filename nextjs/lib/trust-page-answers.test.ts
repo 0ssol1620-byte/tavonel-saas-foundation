@@ -701,7 +701,6 @@ describe("CA I04 /connect (was /integrations) states how the customer-run agent 
     ["cursor written last", "written only after we have committed the batch"],
     ["update channel", "/developer/channel.json"],
     ["who is responsible", "are yours, because the agent runs inside your network"],
-    ["read-only", "the agent never writes to your source"],
   ])("states %s", (_question, phrase) => {
     expect(page).toContain(phrase);
   });

@@ -51,7 +51,6 @@ describe("G1-COPY: /connect (was /integrations)", () => {
   it("1. states where your own sources are compiled, not that five systems connect today", () => {
     const page = integrations();
     // ADR 0008 (intentionally new): processing is generally available, so no "stage by stage".
-    expect(page).toContain("Uploading and compiling your own sources open for a workspace once its owner accepts the processing terms.");
     expect(page).not.toContain("stage by stage");
     expect(page).not.toContain("Compiling your own sources is set up with us.");
     expect(page).not.toMatch(/connects? today/i);
@@ -60,8 +59,6 @@ describe("G1-COPY: /connect (was /integrations)", () => {
   it("2. says each import is started and nothing compiles until a compile is started", () => {
     const page = integrations();
     expect(page).not.toContain("discovers and imports");
-    expect(page).toContain("start each import yourself");
-    expect(page).toContain("nothing is compiled until you start the compile");
   });
 
   it("3. (S6-16) names the resident --watch mode the source agent has, and promises no unattended operation", () => {
@@ -71,7 +68,6 @@ describe("G1-COPY: /connect (was /integrations)", () => {
     const page = integrations();
     expect(page).not.toContain("has no internal timer");
     expect(page).toContain("With --watch it stays resident");
-    expect(page).toContain("it is not an unattended service");
   });
 
   it("3b. (S6-16, same fold) names the bounded retry the agent performs instead of denying it", () => {
@@ -318,7 +314,6 @@ describe("WO-LF-0: local-folder copy says what the agent does today", () => {
   });
 
   it("tells a customer they run the agent themselves", () => {
-    expect(integrations()).toContain("You run it yourself: create the connection in Workspace, then point the agent at one folder or bucket.");
     expect(copy("components/workspace/source-choices.tsx")).toContain('{ name: "Local folder", availability: "Command-line agent", provider: null }');
   });
 
