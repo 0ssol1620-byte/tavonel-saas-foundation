@@ -93,6 +93,9 @@ OCR_GATE_PAGE_SKIP_ENABLED: Final = os.getenv("TAVONEL_OCR_GATE_PAGE_SKIP_ENABLE
 # JEV_SHADOW_MAX_RESPONSE_BYTES = 12 MiB (quarantine-sidecar/foundation-cdr-worker/src/ocr.ts), so 256 conflicts
 # are at most 8.31 MiB and leave 3.69 MiB for the non-conflict regions. Real lines are far shorter, so this is a
 # ceiling, not a typical answer.
+# Over that bound a signed gate (shadow) request is not refused either: the answer is finished and marked
+# `gatePartial` (see `ocr_result_body`), which the worker refuses on the customer OCR path, so the shadow leg still
+# gets its receipts for a document with many conflicts (cand-051: 319 conflicts, 39 of 40 pages read, 0 receipts).
 MAX_RECOGNITION_CONFLICTS: Final = 128
 GATE_MAX_RECOGNITION_CONFLICTS: Final = 256
 OCR_LOG = logging.getLogger("uvicorn.error")
@@ -876,8 +879,9 @@ def log_gate_read(
     if skipped is None or not (skipped or conflicts > MAX_RECOGNITION_CONFLICTS):
         return
     OCR_LOG.info(
-        "ocr_gate_read pages_read=%d pages_skipped=%d skipped_indexes=%s conflicts=%d conflict_bound=%d",
+        "ocr_gate_read pages_read=%d pages_skipped=%d skipped_indexes=%s conflicts=%d conflict_bound=%d over_bound=%d",
         page_count - len(skipped), len(skipped), sorted(skipped)[:64], conflicts, conflict_bound,
+        int(conflicts > conflict_bound),
     )
 
 
@@ -906,7 +910,9 @@ def extract_text(
             # Nothing was read: refuse with the first page's own refusal, as a request without a gate would.
             raise next(iter(skipped.values()))
         text = "\n".join(region["text"] for region in regions).strip()
-        if conflicts > conflict_bound:
+        # `skipped` is a dict only for a valid signed gate (shadow) request with the switch on: that request is
+        # finished and marked in `ocr_result_body`; every other request is refused at the bound exactly as before.
+        if conflicts > conflict_bound and skipped is None:
             raise HTTPException(422, "OCR recognition conflict count exceeds bound")
         if not text:
             raise HTTPException(422, "OCR source has no extractable text regions")
@@ -1037,15 +1043,22 @@ NEWLINE: Final = chr(10)
 def ocr_result_body(
     text: str, page_count: int, regions: list[OcrRegion], input_sha256: str,
     conflict_bound: int = MAX_RECOGNITION_CONFLICTS,
+    gate_shadow: bool = False,
 ) -> dict:
     """The one place the result shape is written.
 
     Both the buffered response and the last line of the streamed response come from here, so a
     client that reads the stream and a client that reads the JSON are looking at the same object.
     Anything that qualifies one qualifies the other.
+
+    `gate_shadow` is True only for a valid signed gate (shadow) request. Over the conflict bound such a request
+    is answered instead of refused, and the answer carries `gatePartial` (plus counters-only
+    `gateConflictsOverBound`) so the worker can never keep it as the customer's OCR result. Without it, the
+    bound refuses exactly as before.
     """
     conflicted = [region for region in regions if "recognitionConflict" in region]
-    if len(conflicted) > conflict_bound:
+    over_bound = len(conflicted) > conflict_bound
+    if over_bound and not gate_shadow:
         raise HTTPException(422, "OCR recognition conflict count exceeds bound")
     if conflicted and not OCR_CONFLICT_V3_ENABLED:
         raise HTTPException(422, "OCR recognition conflict requires qualified v3 reader")
@@ -1064,6 +1077,8 @@ def ocr_result_body(
         "inputSha256": input_sha256,
         "regions": regions,
         **({"recognitionConflictCount": len(conflicted)} if OCR_CONFLICT_V3_ENABLED else {}),
+        **({"gatePartial": True, "gateConflictsOverBound": {"count": len(conflicted), "bound": conflict_bound}}
+           if over_bound else {}),
     }
 
 
@@ -1170,7 +1185,7 @@ def ocr(
         )
         return JSONResponse(
             content=with_gate_partial(
-                with_gate_receipts(ocr_result_body(text, page_count, regions, expected_digest, conflict_bound_for(skipped)), receipts), skipped
+                with_gate_receipts(ocr_result_body(text, page_count, regions, expected_digest, conflict_bound_for(skipped), gate_shadow=skipped is not None), receipts), skipped
             ),
             headers={"cache-control": "no-store"},
         )
@@ -1243,7 +1258,7 @@ def ocr(
                 payload, regions, gate_read_indexes(page_count, skipped), gate_context, gate_refusal
             )
             body = with_gate_partial(
-                with_gate_receipts(ocr_result_body(text, page_count, regions, expected_digest, conflict_bound_for(skipped)), receipts), skipped
+                with_gate_receipts(ocr_result_body(text, page_count, regions, expected_digest, conflict_bound_for(skipped), gate_shadow=skipped is not None), receipts), skipped
             )
             yield (json.dumps(body, ensure_ascii=False) + NEWLINE).encode("utf-8")
             return

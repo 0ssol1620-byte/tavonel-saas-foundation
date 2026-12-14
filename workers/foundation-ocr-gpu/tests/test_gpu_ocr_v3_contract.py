@@ -106,7 +106,7 @@ def test_fictional_worker_ocr_v3_contract() -> None:
     except HTTPException: pass
     else: raise AssertionError("v2 raster path did not refuse the discovered conflict before stream finalization")
     ns["OCR_CONFLICT_V3_ENABLED"] = True
-    assert SOURCE.count("ocr_result_body(text, page_count, regions, expected_digest, conflict_bound_for(skipped))") == 2
+    assert SOURCE.count("ocr_result_body(text, page_count, regions, expected_digest, conflict_bound_for(skipped), gate_shadow=skipped is not None)") == 2
 
     negatives = 0
     for g, k in [([general], [korean, {**korean, "polygon": [[12, 20], [112, 20], [112, 40], [12, 40]]}]),

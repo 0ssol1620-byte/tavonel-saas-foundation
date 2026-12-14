@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { sha256DigestHeader } from "./hmac";
 import {
   CONSUMER_WALL_MS, JEV_SHADOW_MAX_PDF_BYTES, JEV_SHADOW_MAX_RESPONSE_BYTES, JEV_SHADOW_MAX_TIMEOUT_MS, JEV_SHADOW_MIN_TIMEOUT_MS, JEV_SHADOW_WALL_MARGIN_MS,
-  OCR_REQUEST_TIMEOUT_MS, dispatchJevShadowLeg, dispatchOcrAfterSanitize, jevShadowLegTimeoutMs,
+  JEV_SHADOW_RETRY_DELAY_MS, JEV_SHADOW_RETRY_MAX_ELAPSED_MS, OCR_REQUEST_TIMEOUT_MS, dispatchJevShadowLeg, dispatchOcrAfterSanitize, jevShadowLegTimeoutMs,
   type OcrDispatchEnv,
 } from "./ocr";
 import { segmentImmutableKey } from "./keys";
@@ -181,6 +181,8 @@ describe("Jev gate dispatch wiring", () => {
     ["gatePartial", { gatePartial: true }],
     ["gateSkippedPages", { gateSkippedPages: [2] }],
     ["both", { gatePartial: true, gateSkippedPages: [2] }],
+    // A signed gate request over the conflict bound is answered, not refused, and marked this way (reader app.py ocr_result_body).
+    ["conflicts over the gate bound", { gatePartial: true, gateConflictsOverBound: { count: 300, bound: 256 } }],
   ] as const) {
     it(`admitted, partial answer (${name}): failed OCR_RESPONSE_INVALID, nothing written, gate settled`, async () => {
       const env = envFor(GATE_ENV);
@@ -376,6 +378,21 @@ describe("Jev shadow leg (additional dispatch, champion untouched)", () => {
     assert.deepEqual([...(env.FOUNDATION_QUARANTINE as unknown as FakeR2).objects.keys()], before);
   });
 
+  it("admitted, answer marked gatePartial (conflicts over the gate bound): receipts are still settled, nothing is kept", async () => {
+    const env = envFor({ ...MISTRAL_ENV, ...GATE_ENV });
+    const before = [...(env.FOUNDATION_QUARANTINE as unknown as FakeR2).objects.keys()];
+    const { calls, fetcher } = router({
+      gate: ADMIT,
+      reader: async () => Response.json(await ocrPayload({
+        gatePartial: true, gateConflictsOverBound: { count: 319, bound: 256 }, gateReceipts: RECEIPTS,
+      })),
+    });
+    const outcome = await dispatchJevShadowLeg(env, IMMUTABLE, WALL_LEFT_MS, fetcher);
+    assert.equal(outcome, "completed");
+    assert.deepEqual(gateCalls(calls)[1].body?.gateReceipts, RECEIPTS);
+    assert.deepEqual([...(env.FOUNDATION_QUARANTINE as unknown as FakeR2).objects.keys()], before);
+  });
+
   it("admitted, NDJSON answer: final line receipts are settled", async () => {
     const { calls, fetcher } = router({
       gate: ADMIT,
@@ -405,11 +422,79 @@ describe("Jev shadow leg (additional dispatch, champion untouched)", () => {
     assert.deepEqual(gateCalls(calls).map((call) => call.body?.action), ["prepare", "complete"]);
   });
 
-  it("admitted, reader unreachable: release, never complete, no throw", async () => {
+  it("admitted, reader unreachable (twice): one bounded retry, then release, never complete, no throw", async () => {
     const { calls, fetcher } = router({ gate: ADMIT, reader: () => { throw new Error("socket closed"); } });
-    const outcome = await dispatchJevShadowLeg(envFor({ ...MISTRAL_ENV, ...GATE_ENV }), IMMUTABLE, WALL_LEFT_MS, fetcher);
+    const outcome = await dispatchJevShadowLeg(envFor({ ...MISTRAL_ENV, ...GATE_ENV }), IMMUTABLE, WALL_LEFT_MS, fetcher, undefined, undefined, noSleep);
     assert.equal(outcome, "released");
+    assert.equal(readerCalls(calls).length, 2);
     assert.deepEqual(gateCalls(calls).map((call) => call.body?.action), ["prepare", "release"]);
+  });
+
+  /* One bounded retry of the leg's reader request (cand-052: a recycled reader container answered one 502 and lost every receipt). */
+  const slept: number[] = [];
+  const noSleep = async (ms: number) => { slept.push(ms); };
+  const legWith = async (reader: (call: Call, n: number) => Response | Promise<Response>, wall = WALL_LEFT_MS) => {
+    slept.length = 0;
+    let n = 0;
+    const { calls, fetcher } = router({ gate: ADMIT, reader: (call) => reader(call, n++) });
+    const outcome = await dispatchJevShadowLeg(envFor({ ...MISTRAL_ENV, ...GATE_ENV }), IMMUTABLE, wall, fetcher, undefined, undefined, noSleep);
+    return { outcome, calls };
+  };
+  const okReceipts = async () => Response.json(await ocrPayload({ gateReceipts: RECEIPTS }));
+
+  for (const status of [502, 503, 504]) {
+    it(`reader HTTP ${status} then 200: retried once with the same signed headers, receipts settled`, async () => {
+      const { outcome, calls } = await legWith((_, n) => n === 0 ? new Response("bad gateway", { status, headers: { "content-type": "text/plain" } }) : okReceipts());
+      assert.equal(outcome, "completed");
+      const readers = readerCalls(calls);
+      assert.equal(readers.length, 2);
+      for (const name of ["x-tavonel-ocr-request-id", "x-tavonel-ocr-timestamp", "x-tavonel-ocr-signature", "x-tavonel-ocr-gate-context", "x-tavonel-ocr-gate-signature"]) {
+        assert.ok(readers[0].headers.get(name), name);
+        assert.equal(readers[1].headers.get(name), readers[0].headers.get(name), name);
+      }
+      assert.deepEqual(slept, [JEV_SHADOW_RETRY_DELAY_MS]);
+      assert.deepEqual(gateCalls(calls).map((call) => call.body?.action), ["prepare", "complete"]);
+      assert.deepEqual(gateCalls(calls)[1].body?.gateReceipts, RECEIPTS);
+    });
+  }
+
+  it("reader network error then 200: retried once, receipts settled", async () => {
+    const { outcome, calls } = await legWith((_, n) => { if (n === 0) throw new Error("socket closed"); return okReceipts(); });
+    assert.equal(outcome, "completed");
+    assert.equal(readerCalls(calls).length, 2);
+    assert.deepEqual(gateCalls(calls)[1].body?.gateReceipts, RECEIPTS);
+  });
+
+  it("reader HTTP 502 twice: exactly two requests (never a third), settled in full without receipts", async () => {
+    const { outcome, calls } = await legWith(() => new Response("bad gateway", { status: 502 }));
+    assert.equal(outcome, "completed");
+    assert.equal(readerCalls(calls).length, 2);
+    assert.deepEqual(gateCalls(calls).map((call) => call.body?.action), ["prepare", "complete"]);
+    assert.equal(Object.hasOwn(gateCalls(calls)[1].body as object, "gateReceipts"), false);
+  });
+
+  for (const status of [400, 401, 409, 413, 422, 429, 500, 501]) {
+    it(`reader HTTP ${status}: never retried`, async () => {
+      const { outcome, calls } = await legWith(() => new Response("no", { status }));
+      assert.equal(outcome, "completed");
+      assert.equal(readerCalls(calls).length, 1);
+      assert.deepEqual(slept, []);
+    });
+  }
+
+  it("no retry when the wall left cannot fit a second request after the pause", async () => {
+    // First request fits (budget = MIN + 1 s); minus the retry pause it would fall under the minimum.
+    const wall = JEV_SHADOW_WALL_MARGIN_MS + JEV_SHADOW_MIN_TIMEOUT_MS + 1_000;
+    assert.notEqual(jevShadowLegTimeoutMs(wall), null);
+    assert.equal(jevShadowLegTimeoutMs(wall - JEV_SHADOW_RETRY_DELAY_MS), null);
+    const { outcome, calls } = await legWith(() => new Response("bad gateway", { status: 502 }), wall);
+    assert.equal(outcome, "completed");
+    assert.equal(readerCalls(calls).length, 1);
+    assert.deepEqual(slept, []);
+  });
+
+  it("the retry window is inside the reader's 300 s signature TTL", () => {
+    assert.ok(JEV_SHADOW_RETRY_MAX_ELAPSED_MS + JEV_SHADOW_RETRY_DELAY_MS < 300_000);
   });
 
   it("champion path is byte-for-byte unchanged by the gate env, and the leg leaves its ocr.json alone", async () => {

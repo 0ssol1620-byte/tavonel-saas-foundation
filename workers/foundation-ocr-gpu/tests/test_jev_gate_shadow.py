@@ -794,14 +794,70 @@ def test_the_customer_path_still_refuses_above_128_conflicts(monkeypatch, worker
     assert (response.status_code, response.json()) == (422, {"detail": CONFLICT_DETAIL})
 
 
-def test_the_gate_conflict_bound_is_itself_enforced(monkeypatch, worker) -> None:
+def over_gate_bound_rows(worker) -> int:
+    return worker.GATE_MAX_RECOGNITION_CONFLICTS // 3 + 1  # 3 pages x rows > the gate bound
+
+
+def test_over_the_gate_bound_a_signed_shadow_request_is_answered_and_marked_partial(monkeypatch, worker, caplog) -> None:
     assert worker.MAX_RECOGNITION_CONFLICTS == 128
-    rows = worker.GATE_MAX_RECOGNITION_CONFLICTS // 3 + 1  # 3 pages x rows > the gate bound
+    rows = over_gate_bound_rows(worker)
     conflicts_worker(monkeypatch, worker, rows)
     payload = three_scans()
-    response = post_pdf(TestClient(app), payload, signed_headers(payload, shadow_context()))
+    client = TestClient(app)
+    with caplog.at_level("INFO", logger=GATE_LOG):
+        response = post_pdf(client, payload, signed_headers(payload, shadow_context()))
+    assert response.status_code == 200
+    body = response.json()
+    counters = {"count": 3 * rows, "bound": worker.GATE_MAX_RECOGNITION_CONFLICTS}
+    assert counters["count"] > counters["bound"]
+    # The marker the worker refuses on the customer OCR path, plus counters only: no text, no hash, no bbox.
+    assert body["gatePartial"] is True and body["gateConflictsOverBound"] == counters
+    assert "gateSkippedPages" not in body
+    assert [r["pageIndex0"] for r in body["gateReceipts"]] == [0, 1, 2]
+    lines = [r.getMessage() for r in caplog.records if r.name == GATE_LOG and "ocr_gate_read" in r.getMessage()]
+    bound = worker.GATE_MAX_RECOGNITION_CONFLICTS
+    assert lines == [
+        f"ocr_gate_read pages_read=3 pages_skipped=0 skipped_indexes=[] conflicts={3 * rows} conflict_bound={bound} over_bound=1"
+    ]
+    last = stream(client, payload, signed_headers(payload, shadow_context()))[-1]
+    assert "type" not in last and last["gatePartial"] is True and last["gateConflictsOverBound"] == counters
+    assert [r["pageIndex0"] for r in last["gateReceipts"]] == [0, 1, 2]
+
+
+def test_at_the_gate_bound_the_answer_is_complete_and_unmarked(monkeypatch, worker) -> None:
+    conflicts_worker(monkeypatch, worker, worker.GATE_MAX_RECOGNITION_CONFLICTS // 3)  # 85 x 3 = 255 <= 256
+    payload = three_scans()
+    body = post_pdf(TestClient(app), payload, signed_headers(payload, shadow_context())).json()
+    assert "gatePartial" not in body and "gateConflictsOverBound" not in body
+
+
+def test_over_the_gate_bound_every_request_without_a_valid_gate_is_still_refused(monkeypatch, worker) -> None:
+    conflicts_worker(monkeypatch, worker, over_gate_bound_rows(worker))
+    payload = three_scans()
+    client = TestClient(app)
+    # absent context, forged signature, expired context: each is signed afresh (a repeated request id is a replay)
+    for headers in (
+        lambda: signed_headers(payload),
+        lambda: signed_headers(payload, shadow_context(), forge=True),
+        lambda: signed_headers(payload, shadow_context(expiresAt=1)),
+    ):
+        response = post_pdf(client, payload, headers())
+        assert (response.status_code, response.json()) == (422, {"detail": CONFLICT_DETAIL})
+        assert stream(client, payload, headers())[-1] == {
+            "schemaVersion": "tavonel.ocr_progress.v1", "type": "refused", "status": 422, "detail": CONFLICT_DETAIL,
+        }
+    monkeypatch.setattr(worker, "OCR_GATE_PAGE_SKIP_ENABLED", False)  # a valid context with the switch off is customer-bound
+    response = post_pdf(client, payload, signed_headers(payload, shadow_context()))
     assert (response.status_code, response.json()) == (422, {"detail": CONFLICT_DETAIL})
-    assert stream(TestClient(app), payload, signed_headers(payload, shadow_context()))[-1]["detail"] == CONFLICT_DETAIL
+
+
+def test_a_page_range_request_keeps_the_bound_whatever_the_gate_says(monkeypatch, worker) -> None:
+    monkeypatch.setattr(worker, "OCR_PAGE_RANGES_ENABLED", True)
+    conflicts_worker(monkeypatch, worker, over_gate_bound_rows(worker))
+    payload = three_scans()
+    headers = {**signed_headers(payload, shadow_context()), "x-tavonel-ocr-page-range": "0-3"}
+    response = post_pdf(TestClient(app), payload, headers)
+    assert (response.status_code, response.json()) == (422, {"detail": CONFLICT_DETAIL})
 
 
 def test_the_gate_diagnostics_line_has_counters_and_no_text(monkeypatch, worker, caplog) -> None:
@@ -813,7 +869,7 @@ def test_the_gate_diagnostics_line_has_counters_and_no_text(monkeypatch, worker,
     assert body["gateSkippedPages"] == [1]
     lines = [r.getMessage() for r in caplog.records if r.name == GATE_LOG and "ocr_gate_read" in r.getMessage()]
     bound = worker.GATE_MAX_RECOGNITION_CONFLICTS
-    assert lines == [f"ocr_gate_read pages_read=2 pages_skipped=1 skipped_indexes=[1] conflicts=100 conflict_bound={bound}"]
+    assert lines == [f"ocr_gate_read pages_read=2 pages_skipped=1 skipped_indexes=[1] conflicts=100 conflict_bound={bound} over_bound=0"]
     assert "GENERAL" not in lines[0] and "KOREAN" not in lines[0] and "sha256" not in lines[0]
 
 
@@ -832,3 +888,215 @@ def test_a_customer_request_logs_nothing(monkeypatch, worker, caplog) -> None:
     with caplog.at_level("INFO", logger=GATE_LOG):
         assert post_pdf(TestClient(app), payload, signed_headers(payload)).status_code == 422
     assert not [r for r in caplog.records if "ocr_gate_read" in r.getMessage()]
+
+
+# --- request body byte budget, page too large, 400 diagnostics and halving -----------------------
+
+
+def distinct_png(seed: int) -> bytes:
+    buffer = io.BytesIO()
+    Image.new("RGB", (64 + seed, 80), "white").save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+def distinct_pages(count: int) -> list[dict]:
+    return [page_meta(index, png=distinct_png(index)) for index in range(count)]
+
+
+def noisy_png(side: int) -> bytes:
+    buffer = io.BytesIO()
+    Image.frombytes("RGB", (side, side), os.urandom(side * side * 3)).save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+def wire_bytes(payload: dict) -> int:
+    """What httpx 0.28.1 sends for json=payload."""
+    return len(json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8"))
+
+
+def recording_post(refuse):
+    """A fake provider: records every call; `refuse(payload)` returns an HTTP status to refuse with, or 200."""
+    calls: list[dict] = []
+
+    def post(payload, *, api_key, base_url, timeout_seconds):
+        count = len(payload["images"])
+        calls.append({"pages": count, "images": payload["images"], "bytes": wire_bytes(payload)})
+        status = refuse(payload)
+        if status != 200:
+            return status, {"error": {"message": "SECRET-DOCUMENT-TEXT"}}, 7
+        body = {
+            "id": f"req-{len(calls)}",
+            "model": jev_gate.GATE_MODEL_ID,
+            "usage": {"input_tokens": 400 * count},
+            "answers": answers_for(count),
+        }
+        return 200, body, 40 + len(calls)
+
+    return calls, post
+
+
+def assert_foundation_would_parse(receipts: list[dict]) -> None:
+    """parseGateReceipts (nextjs/lib/jev-gate-control-plane.ts): contiguous batch indexes, <= 8 pages, one set of batch fields."""
+    batches: dict[int, list[dict]] = {}
+    for receipt in receipts:
+        if receipt["batchIndex"] is not None:
+            batches.setdefault(receipt["batchIndex"], []).append(receipt)
+        if receipt["batchSpendMicroUsd"] is not None:
+            assert receipt["batchIndex"] is not None and receipt["batchInputTokens"] is not None
+            assert receipt["batchLatencyMs"] is not None
+        if receipt["batchLatencyMs"] is not None:
+            assert receipt["batchIndex"] is not None
+    assert sorted(batches) == list(range(len(batches)))
+    for batch in batches.values():
+        assert len(batch) <= jev_gate.MAX_IMAGES_PER_REQUEST
+        for field in ("batchSpendMicroUsd", "batchInputTokens", "batchLatencyMs", "servedModelId", "providerRequestId"):
+            assert len({receipt[field] for receipt in batch}) == 1, field
+
+
+def test_request_body_bytes_is_the_exact_wire_size() -> None:
+    for count in (1, 3, jev_gate.MAX_IMAGES_PER_REQUEST):
+        pages = distinct_pages(count)
+        assert jev_gate.request_body_bytes(pages) == wire_bytes(jev_gate.build_decisions_payload(pages))
+    with pytest.raises(ValueError, match="IMAGE_LIMIT"):
+        jev_gate.request_body_bytes(distinct_pages(9))
+
+
+def test_the_body_budget_is_named_below_the_largest_accepted_body() -> None:
+    largest_accepted = 40_474_386  # cand-032, 7 pages, all SCORED; the provider's own limit is UNKNOWN
+    assert jev_gate.MAX_REQUEST_BODY_BYTES == 36_000_000
+    assert jev_gate.MAX_REQUEST_BODY_BYTES < largest_accepted
+    assert jev_gate.gate_config_from_env({})["max_body_bytes"] == jev_gate.MAX_REQUEST_BODY_BYTES
+    assert jev_gate.gate_config_from_env({"TAVONEL_JEV_MAX_REQUEST_BODY_BYTES": "20000000"})["max_body_bytes"] == 20_000_000
+    for bad in ("0", "-5", "abc", "999999", "100000001", "1e9"):
+        assert jev_gate.gate_config_from_env({"TAVONEL_JEV_MAX_REQUEST_BODY_BYTES": bad})["max_body_bytes"] == jev_gate.MAX_REQUEST_BODY_BYTES
+
+
+def test_batches_are_packed_by_body_bytes_as_well_as_by_page_count() -> None:
+    pages = distinct_pages(5)
+    # PNG sizes differ per page and per zlib build (CI differs from a laptop): size the budget from the larger pair
+    # and assert the premise instead of assuming it, so the expected packing [2, 2, 1] holds on any build.
+    budget = jev_gate.request_body_bytes(pages[2:4])
+    assert jev_gate.request_body_bytes(pages[:2]) <= budget < jev_gate.request_body_bytes(pages[:3])
+    assert budget < jev_gate.request_body_bytes(pages[2:5])
+    calls, post = recording_post(lambda payload: 200)
+    receipts = jev_gate.evaluate_shadow(pages, CONTEXT, config={**CONFIG, "max_body_bytes": budget}, post=post)
+    assert [call["pages"] for call in calls] == [2, 2, 1]
+    assert all(call["bytes"] <= budget for call in calls)
+    assert [r["state"] for r in receipts] == ["SCORED"] * 5
+    assert [r["batchIndex"] for r in receipts] == [0, 0, 1, 1, 2]
+    assert_foundation_would_parse(receipts)
+
+
+def test_the_page_count_limit_still_applies_under_a_large_budget() -> None:
+    calls, post = recording_post(lambda payload: 200)
+    receipts = jev_gate.evaluate_shadow(distinct_pages(9), {**CONTEXT, "maxPages": 9}, config=CONFIG, post=post)
+    assert [call["pages"] for call in calls] == [8, 1]
+    assert [r["state"] for r in receipts] == ["SCORED"] * 9
+
+
+def test_a_page_over_the_budget_alone_is_not_sent_and_is_named() -> None:
+    small, big = distinct_pages(1)[0], page_meta(1, png=noisy_png(120))
+    budget = jev_gate.request_body_bytes([small]) + 10
+    assert jev_gate.request_body_bytes([big]) > budget
+    calls, post = recording_post(lambda payload: 200)
+    receipts = jev_gate.evaluate_shadow(
+        [small, big, page_meta(2, png=distinct_png(2))], CONTEXT, config={**CONFIG, "max_body_bytes": budget}, post=post
+    )
+    assert [call["pages"] for call in calls] == [1, 1]  # the big page is never in a request
+    assert big["image_png"] and all(base64.b64encode(big["image_png"]).decode() not in call["images"] for call in calls)
+    assert receipts[1]["state"] == "OFF_UNREACHABLE"
+    assert receipts[1]["reasonCodes"] == ["W36_GATE_PAGE_TOO_LARGE"] == [jev_gate.PAGE_TOO_LARGE_REASON]
+    assert receipts[1]["batchIndex"] is None and receipts[1]["batchSpendMicroUsd"] is None
+    assert [receipts[0]["state"], receipts[2]["state"]] == ["SCORED", "SCORED"]
+    assert [receipts[0]["batchIndex"], receipts[2]["batchIndex"]] == [0, 1]
+    assert_foundation_would_parse(receipts)
+
+
+def test_every_page_too_large_sends_nothing() -> None:
+    calls, post = recording_post(lambda payload: 200)
+    receipts = jev_gate.evaluate_shadow(distinct_pages(2), CONTEXT, config={**CONFIG, "max_body_bytes": 10}, post=post)
+    assert calls == []
+    assert [r["reasonCodes"] for r in receipts] == [["W36_GATE_PAGE_TOO_LARGE"]] * 2
+    assert all(r["state"] == "OFF_UNREACHABLE" and r["capReservationId"] == "res-1" for r in receipts)
+
+
+def test_a_planned_batch_over_budget_is_halved_before_any_egress(monkeypatch) -> None:
+    pages = distinct_pages(3)
+    budget = jev_gate.request_body_bytes(pages[:2])
+    monkeypatch.setattr(jev_gate, "plan_batches", lambda *_args: ([[0, 1, 2]], []))
+    calls, post = recording_post(lambda payload: 200)
+    receipts = jev_gate.evaluate_shadow(pages, CONTEXT, config={**CONFIG, "max_body_bytes": budget}, post=post)
+    assert [call["pages"] for call in calls] == [2, 1]
+    assert [r["state"] for r in receipts] == ["SCORED"] * 3
+    assert_foundation_would_parse(receipts)
+
+
+def test_a_400_logs_counters_only(caplog) -> None:
+    pages = distinct_pages(1)
+    calls, post = recording_post(lambda payload: 400)
+    with caplog.at_level("INFO", logger="uvicorn.error"):
+        receipts = jev_gate.evaluate_shadow(pages, CONTEXT, config=CONFIG, post=post)
+    assert receipts[0]["reasonCodes"] == ["W36_GATE_HTTP_400"] and receipts[0]["state"] == "OFF_UNREACHABLE"
+    lines = [r.getMessage() for r in caplog.records if r.name == "uvicorn.error" and "jev_gate_http" in r.getMessage()]
+    assert lines == [
+        f"jev_gate_http status=400 batch_pages=1 request_body_bytes={calls[0]['bytes']} plan_batch=0 depth=0 latency_ms=7"
+    ]
+    everything = "\n".join(r.getMessage() for r in caplog.records)
+    for secret in ("SECRET-DOCUMENT-TEXT", "fixture-key", calls[0]["images"][0][:40]):
+        assert secret not in everything
+
+
+def test_a_400_on_several_pages_is_halved_and_the_pages_are_scored() -> None:
+    pages = distinct_pages(4)
+    calls, post = recording_post(lambda payload: 400 if len(payload["images"]) > 2 else 200)
+    receipts = jev_gate.evaluate_shadow(pages, CONTEXT, config=CONFIG, post=post)
+    assert [call["pages"] for call in calls] == [4, 2, 2]
+    assert [r["state"] for r in receipts] == ["SCORED"] * 4
+    # The refused 4-page call has no usage and never took a batch index: two final calls, spend counted once each.
+    assert [r["batchIndex"] for r in receipts] == [0, 0, 1, 1]
+    spends = {r["batchIndex"]: r["batchSpendMicroUsd"] for r in receipts}
+    assert spends == {0: jev_gate._spend_micro_usd(800), 1: jev_gate._spend_micro_usd(800)}
+    assert [r["providerRequestId"] for r in receipts] == ["req-2", "req-2", "req-3", "req-3"]
+    assert_foundation_would_parse(receipts)
+
+
+def test_halving_finds_the_one_page_the_provider_refuses_and_records_it_truthfully() -> None:
+    pages = distinct_pages(4)
+    bad = base64.b64encode(pages[2]["image_png"]).decode("ascii")
+    calls, post = recording_post(lambda payload: 400 if bad in payload["images"] else 200)
+    receipts = jev_gate.evaluate_shadow(pages, CONTEXT, config=CONFIG, post=post)
+    assert [call["pages"] for call in calls] == [4, 2, 2, 1, 1]
+    assert [r["state"] for r in receipts] == ["SCORED", "SCORED", "OFF_UNREACHABLE", "SCORED"]
+    assert receipts[2]["reasonCodes"] == ["W36_GATE_HTTP_400"]
+    # The refused page keeps its attempt (index, latency) and no spend/tokens: the foundation settles in full.
+    assert receipts[2]["batchIndex"] == 1 and receipts[2]["batchLatencyMs"] == 7
+    assert receipts[2]["batchSpendMicroUsd"] is None and receipts[2]["batchInputTokens"] is None
+    assert [r["batchIndex"] for r in receipts] == [0, 0, 1, 2]
+    assert_foundation_would_parse(receipts)
+
+
+def test_halving_is_bounded_when_the_provider_refuses_everything() -> None:
+    # 16 pages = two planned batches of 8: the first uses 7 halvings (8->4->2->1), the second the last one.
+    calls, post = recording_post(lambda payload: 400)
+    receipts = jev_gate.evaluate_shadow(distinct_pages(16), {**CONTEXT, "maxPages": 16}, config=CONFIG, post=post)
+    assert [call["pages"] for call in calls] == [8, 4, 2, 1, 1, 2, 1, 1, 4, 2, 1, 1, 2, 1, 1] + [8, 4, 4]
+    assert len(calls) <= 2 * (1 + 2 * jev_gate.MAX_SPLITS_PER_DOCUMENT)
+    assert all(r["state"] == "OFF_UNREACHABLE" and r["reasonCodes"] == ["W36_GATE_HTTP_400"] for r in receipts)
+    assert all(r["batchSpendMicroUsd"] is None for r in receipts)
+    assert_foundation_would_parse(receipts)
+
+
+@pytest.mark.parametrize("status", [401, 403, 413, 429, 500, 502])
+def test_only_a_400_is_halved(status) -> None:
+    calls, post = recording_post(lambda payload: status)
+    receipts = jev_gate.evaluate_shadow(distinct_pages(4), CONTEXT, config=CONFIG, post=post)
+    assert [call["pages"] for call in calls] == [4]
+    assert [r["reasonCodes"] for r in receipts] == [[f"W36_GATE_HTTP_{status}"]] * 4
+    assert_foundation_would_parse(receipts)
+
+
+def test_a_400_on_a_single_page_is_not_retried() -> None:
+    calls, post = recording_post(lambda payload: 400)
+    receipts = jev_gate.evaluate_shadow(distinct_pages(1), CONTEXT, config=CONFIG, post=post)
+    assert [call["pages"] for call in calls] == [1]
+    assert receipts[0]["reasonCodes"] == ["W36_GATE_HTTP_400"]
