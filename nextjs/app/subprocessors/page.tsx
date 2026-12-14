@@ -86,7 +86,7 @@ const CONNECTED = [
 ] as const;
 // This page's own last change; LEGAL_LAST_UPDATED still dates /privacy and /refunds.
 const SUBPROCESSORS_LAST_UPDATED = "2026-12-10";
-export default function SubprocessorsPage() { return <PolicyLayout title="Every service permitted to process your data." effective={LEGAL_EFFECTIVE_DATE} lastUpdated={SUBPROCESSORS_LAST_UPDATED} intro={<>A provider appearing here does not mean every feature is live. The status page states the active deployment mode.</>}>
+export default function SubprocessorsPage() { return <PolicyLayout path="/subprocessors" title="Every service permitted to process your data." effective={LEGAL_EFFECTIVE_DATE} lastUpdated={SUBPROCESSORS_LAST_UPDATED} intro={<>A provider appearing here does not mean every feature is live. The status page states the active deployment mode.</>}>
   <BreadcrumbJsonLd trail={[{ name: "Subprocessors", path: "/subprocessors" }]} />
   <p className="fine">{LEGAL_DRAFT_NOTICE}</p>
   <p>Where each provider processes data, and the basis for any transfer outside Korea. Every region below is the region TAVONEL is configured for. Where nothing is configured, the row says so rather than naming one. A configured region is not a residency guarantee — a provider&apos;s own control plane, support systems and backups sit outside what our configuration decides — and the privacy notice carries the same statement about international processing.</p>

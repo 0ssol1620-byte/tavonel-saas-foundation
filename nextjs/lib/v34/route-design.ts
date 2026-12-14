@@ -104,20 +104,32 @@ function silent(paths: readonly string[]): Base[] {
   return paths.map((path) => ({ path, surface: null, darkShareMin: null, darkShareMax: null }));
 }
 
+/* Option A (ratified 2026-12-14): a route already on the deep ground carries no light-era surface/darkShare numbers.
+   Q2 inverts the metrics by ground (deep floor 90 / paper cap 10), so the plan section 2 figures for a flipped route are
+   retired to silent null instead of stating a dark share the rendered page contradicts. Rows stay in plan order; an
+   unflipped row keeps its plan numbers. ONE exception, decided in the same record: the four legal rows keep the plan's
+   explicit 0-0 (and so maxDarkBands 0). They are deep since stage 3.3 and that cap is DECLARED-PENDING, not a measurement;
+   it is reconciled with the founder's legal-wording PR or stage 3-8, never silently here. */
 const BASE: readonly Base[] = [
-  ...row(["/"], "paper", 25, 35), // plan line 117: 브랜드·발견; deep ground since stage 1, body bands deep since stage 3.1 (ground is its own axis, plan numbers stand until stage 3-8)
+  ...silent(["/"]), // deep since stage 1, body bands deep since stage 3.1; plan line 117 numbers retired (option A)
   ...row(["/world"], "mixed", 40, 55), // line 118: 제품 세계관, Hybrid
-  ...row(["/explore", "/demo"], "instrument", 70, 90), // line 119: 제품 체험, Instrument 중심
+  ...silent(["/explore"]), // deep since stage 2.4; plan line 119 numbers retired (option A)
+  ...row(["/demo"], "instrument", 70, 90), // plan line 119, not flipped yet
   ...row(["/platform", "/compiler", "/methods", "/capabilities"], "paper", 15, 25), // line 120: 제품 설명
   ...row(["/evidence", "/changes"], "mixed", 30, 45), // line 121: 근거·변경, Hybrid
   ...row(["/engineering", "/research", "/research/*"], "paper", 10, 25), // line 122: 기술·연구 (/research and /research/*)
-  ...row(["/connect", "/developers", "/api", "/cookbooks", "/cookbooks/*", "/skills"], "paper", 20, 35), // line 123: 연결·개발자 (/cookbooks/*: the six cookbook pages below the index, same band)
-  ...row(["/security", "/trust", "/benchmarks", "/evaluation", "/reproducibility"], "paper", 10, 20), // line 124: 신뢰·검증
-  ...row(["/status", "/changelog"], "paper", 0, 15), // line 125: 운영
-  ...row(["/pricing", "/billing"], "paper", 0, 10), // line 126: 구매
-  ...row(["/docs/*", "/docs/mcp", "/guide", "/sources"], "paper", 5, 20), // line 127: 문서 (/docs/mcp: its own signature, same band)
+  ...row(["/connect", "/developers", "/skills"], "paper", 20, 35), // plan line 123, not flipped yet
+  ...silent(["/api", "/cookbooks", "/cookbooks/*"]), // deep since stage 3-2; plan line 123 numbers retired (option A); /cookbooks/*: the six cookbook pages below the index
+  ...row(["/security"], "paper", 10, 20), // plan line 124, not flipped yet
+  ...silent(["/trust", "/benchmarks"]), // deep since stages 3.3 / 2.2; plan line 124 numbers retired (option A)
+  ...row(["/evaluation", "/reproducibility"], "paper", 10, 20), // plan line 124, not flipped yet
+  ...silent(["/status", "/changelog"]), // deep since stages 3.3 / 3-2; plan line 125 numbers retired (option A)
+  ...silent(["/pricing"]), // deep since stage 2.3; plan line 126 numbers retired (option A)
+  ...row(["/billing"], "paper", 0, 10), // plan line 126, not flipped yet
+  ...silent(["/docs/*", "/docs/mcp", "/guide"]), // deep since stage 3-2 (/docs/*, /docs/mcp) and 2.2 (/guide); plan line 127 numbers retired (option A)
+  ...row(["/sources"], "paper", 5, 20), // plan line 127, not flipped yet
   ...row(["/journal/*", "/company", "/community", "/contact"], "paper", 0, 10), // line 128: 에디토리얼
-  ...row(["/privacy", "/terms", "/refunds", "/subprocessors"], "paper", 0, 0), // line 129: 법률
+  ...row(["/privacy", "/terms", "/refunds", "/subprocessors"], "paper", 0, 0), // line 129: 법률. Deep since stage 3.3, explicit 0-0 kept on purpose (option A exception); DECLARED-PENDING, see above
   // Silent: listed by archetype in plan lines 150 (A01 narrative, A02 instrument workspace, A03 editorial,
   // A04 decision ledger, A06 index) without a mode or a dark share.
   ...silent([
@@ -149,8 +161,8 @@ const SIGNATURES: Readonly<Record<string, RouteSignature>> = {
   "/docs/mcp": "execution-trace", "/changelog": "revision-timeline", "/evidence": "evidence-lens",
 };
 
-/* The routes drawn on the deep ground. Dark-theme stage 1 shipped Home (chrome); stage 3.1 flips its body bands deep end to end (no new path: "/" is already here, and the one Paper surface left is the source-record evidence inset); stage 2.1 flips /compare end to end (the pilot); stage 2.2 flips the retained reading pages /benchmarks and /guide; stage 2.4 flips the /explore stage; stage 2.3 flips /pricing; stage 3-2 flips the developer reference (/docs/*, /docs/mcp, /api, /cookbooks and the /cookbooks/* prefix row) and /changelog; the stage that flips a route adds its path here. */
-const DEEP_GROUND = ["/", "/compare", "/benchmarks", "/guide", "/explore", "/pricing", "/docs/*", "/docs/mcp", "/api", "/cookbooks", "/cookbooks/*", "/changelog"];
+/* The routes drawn on the deep ground. Dark-theme stage 1 shipped Home (chrome); stage 3.1 flips its body bands deep end to end (no new path: "/" is already here, and the one Paper surface left is the source-record evidence inset); stage 2.1 flips /compare end to end (the pilot); stage 2.2 flips the retained reading pages /benchmarks and /guide; stage 2.4 flips the /explore stage; stage 2.3 flips /pricing; stage 3-2 flips the developer reference (/docs/*, /docs/mcp, /api, /cookbooks and the /cookbooks/* prefix row) and /changelog; stage 3.3 flips the trust and legal reading pages (/trust, /status, /privacy, /terms, /refunds, /subprocessors); the stage that flips a route adds its path here. */
+const DEEP_GROUND = ["/", "/compare", "/benchmarks", "/guide", "/explore", "/pricing", "/docs/*", "/docs/mcp", "/api", "/cookbooks", "/cookbooks/*", "/changelog", "/trust", "/status", "/privacy", "/terms", "/refunds", "/subprocessors"];
 
 /* Section 2.4: "/world, /explore and the real workbenches are exempt from the length rules". /demo shares /explore's
    plan row but is not named by the exemption, so it is left null (unspecified) rather than guessed either way. */

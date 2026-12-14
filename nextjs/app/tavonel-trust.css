@@ -148,3 +148,18 @@
     .changelog-entry header a { display: inline-flex; align-items: center; min-height: 44px; padding-block: 10px; margin-block: -10px; }
   }
 }
+
+/*
+  Dark-theme stage 3.3. /status and /trust on the deep ground. The state word each card prints is its cue (the
+  colour is the second one): operational and configured states read --verified, which the retained-page block
+  re-points to --v34-d-ok; the amber and grey states became ink steps in tavonel-public.css; a failed probe is the
+  one state that takes the error role, drawn as a full 1px box (never a bar down one side) on no fill, so the
+  word stays 7.1:1 on the card.
+*/
+@layer overrides {
+  .page[data-v34-chrome="deep"] .status-list article[data-state="failed"] > span {
+    color: var(--v34-d-error);
+    border-color: var(--v34-d-error);
+    background: transparent;
+  }
+}
