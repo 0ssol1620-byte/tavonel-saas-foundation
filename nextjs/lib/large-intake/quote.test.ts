@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { PROCESSING_CEILING } from "../../../shared/intakeCeiling";
 import { quoteCompilePages } from "../usage-pricing";
 import { planLargeIntake, type PlanSource, type ProbeResult } from "./plan";
 import {
@@ -8,6 +9,7 @@ import {
 
 const PDF = "application/pdf";
 const MIB = 1024 * 1024;
+const OVER = Math.round(PROCESSING_CEILING.maxSourcePages * 2.5); // three part-sized chunks: over the page ceiling at any stage
 const FP = `sha256:${"f".repeat(64)}`;
 const counted = (pages: number): ProbeResult => ({ status: "counted", pages, basis: "page_tree_walked", scannedBytes: 1 });
 const src = (id: string, pages: number | "unknown", extra: Partial<PlanSource> = {}): PlanSource => ({
@@ -45,12 +47,12 @@ describe("quoteLargeIntake: what is priced and at what", () => {
   });
 
   it("prices a source that needs the splitter at its counted pages, as measured", () => {
-    const q = quote([src("a", 200, { bytes: 3 * MIB })], allowance(), undefined, true);
-    expect(q.items[0]).toMatchObject({ disposition: "needs_splitter", pageBasis: "measured", reservedPages: 200, maximumCredits: maxCredits(200) });
+    const q = quote([src("a", OVER, { bytes: 3 * MIB })], allowance(), undefined, true);
+    expect(q.items[0]).toMatchObject({ disposition: "needs_splitter", pageBasis: "measured", reservedPages: OVER, maximumCredits: maxCredits(OVER) });
   });
 
   it("leaves a refused source out of the items, and names it", () => {
-    const q = quote([src("a", 10), src("b", 200, { bytes: 3 * MIB })]);
+    const q = quote([src("a", 10), src("b", OVER, { bytes: 3 * MIB })]);
     expect(q.items.map((item) => item.id)).toEqual(["a"]);
     expect(q.refused).toEqual([{ id: "b", code: "SPLIT_NOT_AVAILABLE" }]);
   });
@@ -158,7 +160,7 @@ describe("verifyLargeApproval", () => {
   });
 
   it("refuses 'all' while the plan has a refused item", () => {
-    const withRefused = quote([src("a", 5), src("b", 200, { bytes: 3 * MIB })]);
+    const withRefused = quote([src("a", 5), src("b", OVER, { bytes: 3 * MIB })]);
     expect(verifyLargeApproval({ quote: withRefused, issuedAtMs: ISSUED, nowMs: ISSUED, presentedDigest: withRefused.digest, currentPricingFingerprint: FP, current: allowance(), approve: { mode: "all" } }))
       .toMatchObject({ ok: false, code: "PLAN_HAS_REFUSED_ITEM" });
     expect(verifyLargeApproval({ quote: withRefused, issuedAtMs: ISSUED, nowMs: ISSUED, presentedDigest: withRefused.digest, currentPricingFingerprint: FP, current: allowance(), approve: { mode: "subset", itemIds: ["b"] } }))
@@ -202,7 +204,7 @@ describe("verifyLargeApproval: a plan with a PDF that has not been counted exact
 
   it("is not the same refusal as a refused file, and the quote it came from has the file listed once", () => {
     expect(withUnknown.refused).toEqual([{ id: "u", code: "NEEDS_WORKER_COUNT" }]);
-    const refusedToo = quote([src("a", 5), src("big", 200, { bytes: 3 * MIB })]);
+    const refusedToo = quote([src("a", 5), src("big", OVER, { bytes: 3 * MIB })]);
     expect(verifyLargeApproval({ quote: refusedToo, issuedAtMs: ISSUED, nowMs: ISSUED, presentedDigest: refusedToo.digest, currentPricingFingerprint: FP, current: allowance(), approve: { mode: "all" } }))
       .toMatchObject({ ok: false, code: "PLAN_HAS_REFUSED_ITEM" });
   });

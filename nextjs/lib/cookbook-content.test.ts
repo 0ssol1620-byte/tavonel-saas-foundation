@@ -19,6 +19,7 @@ import {
 import { COOKBOOK_WORKFLOW_IDS } from "./keyword-map";
 import { PACKAGE_CONTRACT } from "../scripts/journey/acceptance-checker.mjs";
 import { CAPABILITY_MANIFEST, TEXT_INPUTS_LIVE } from "../../shared/capabilityManifest";
+import { PROCESSING_CEILING } from "../../shared/intakeCeiling";
 
 /*
   WG-045/058-063/074/076/077/086/088/089.
@@ -155,7 +156,7 @@ describe("the limits are read from the product, and sit above the calls to actio
     // that makes it false fails here instead of leaving a promise on six pages.
     expect(READING_LIMIT_SENTENCE).toContain("not extracted as tables");
     expect(READING_LIMIT_SENTENCE).toContain("not recovered as typed structure");
-    expect(READING_LIMIT_SENTENCE).toContain("80 pages");
+    expect(READING_LIMIT_SENTENCE).toContain(`${PROCESSING_CEILING.maxSourcePages} pages`);
     /*
       The whole list, not only the two the sentence derives from.
 
@@ -170,7 +171,7 @@ describe("the limits are read from the product, and sit above the calls to actio
       "no_table_or_formula_extraction",
       "no_visual_native_reconciliation",
       "at_most_25_mib_per_source",
-      "at_most_80_pages_per_source",
+      `at_most_${PROCESSING_CEILING.maxSourcePages}_pages_per_source`,
     ]);
   });
 

@@ -71,7 +71,7 @@ class Fake:
 
     def per_file(self, entry):
         image = entry["mimeType"].startswith("image/")
-        pages = 1 if image else 80
+        pages = 1 if image else bridge.PAGE_CEILING  # an uncounted file is quoted at the ceiling, and the agent refuses any other figure
         return {"fileKey": entry["fileKey"], "pageBasis": "measured" if image else "unknown", "approvedMaxPages": pages,
                 "reservedCredits": pages * 2, "maximumCredits": pages * 3}
 

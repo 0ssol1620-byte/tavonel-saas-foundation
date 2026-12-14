@@ -207,10 +207,10 @@ def expected_source_key(attempt_key, file_key):
     return sha(f'tavonel-approved-source-v1\x1f{attempt_key}\x1f{file_key}'.encode())
 
 def quote_for(body):
-    """A synthetic price: two credits per page, uncounted members at the 80-page ceiling."""
+    """A synthetic price: two credits per page, uncounted members at the service page ceiling."""
     files = []
     for entry in body['files']:
-        pages = entry['claimedPages'] or 80
+        pages = entry['claimedPages'] or agent.FOUNDATION_MAX_SOURCE_PAGES
         files.append({'fileKey': entry['fileKey'], 'pageBasis': 'unknown' if entry['claimedPages'] is None else 'declared',
                       'approvedMaxPages': pages, 'reservedCredits': pages, 'maximumCredits': 2 * pages})
     reserved = sum(f['reservedCredits'] for f in files); maximum = sum(f['maximumCredits'] for f in files)
@@ -851,7 +851,7 @@ class PlanTests(SyncFixture, unittest.TestCase):
     def test_plan_service_byte_ceiling_is_authoritative_and_page_count_stays_unknown(self):
         ceiling=agent.FOUNDATION_MAX_SOURCE_BYTES
         self.assertEqual(ceiling,25*1024*1024);self.assertEqual(ceiling,26_214_400)
-        self.assertEqual(agent.FOUNDATION_MAX_SOURCE_PAGES,80)
+        self.assertEqual(agent.FOUNDATION_MAX_SOURCE_PAGES,200)
         for name,size in (('exact.pdf',ceiling),('over.pdf',ceiling+1)):
             with (self.root/name).open('wb') as handle: handle.truncate(size)
         plan=agent.plan_mount(self.root)
@@ -870,10 +870,10 @@ class PlanTests(SyncFixture, unittest.TestCase):
         self.assertTrue(plan['scanComplete'])
         self.assertFalse(plan['pageCountInspected']);self.assertFalse(plan['serviceAdmissionDetermined'])
         service=plan['policy']['serviceCeiling']
-        self.assertEqual((service['maxSourceBytes'],service['maxSourcePages']),(26_214_400,80))
+        self.assertEqual((service['maxSourceBytes'],service['maxSourcePages']),(26_214_400,200))
         self.assertEqual(service['pageCeilingCheck'],'disclosed_not_enforced_at_intake')
-        self.assertEqual(service['authorityCommit'],'63df5e7')
-        self.assertEqual(service['authorityBlob'],'3f2b6e6435bf7c38c5b007af7a2cfff189ef8033')
+        self.assertEqual(service['authorityCommit'],'WO-CEILING-3')
+        self.assertEqual(service['authorityBlob'],'31f3d2a7e18a92ce0336e7d24b9e6cba50357f27')
         # Scan budgets are not service admission, and the invented 100 MiB per-file limit is gone.
         self.assertNotIn('fileBytes',plan['policy']['scanBudgets']);self.assertNotIn('limits',plan['policy'])
         self.assertNotIn('104857600',agent.canonical(plan))

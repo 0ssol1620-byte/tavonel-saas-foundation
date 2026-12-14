@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { PROCESSING_CEILING } from "../../shared/intakeCeiling";
 import { FOUNDATION_R2_BUCKET } from "./r2-synthetic-canary";
 import {
   assertFoundationListPrefix,
@@ -245,7 +246,8 @@ describe("the ocr.json read bound against the intake ceiling", () => {
     new Response(body, { headers: { "content-length": String(Buffer.byteLength(body, "utf8")) } }));
 
   it("is the worker's persisted-OCR bound, not a sixth of it", () => {
-    expect(MAX_DERIVED_JSON_BYTES).toBe(24 * 1024 * 1024);
+    // 24 MiB per 80 pages, the same per page at the active stage's page ceiling (derived in shared/intakeCeiling.ts).
+    expect(MAX_DERIVED_JSON_BYTES).toBe((24 * 1024 * 1024 / 80) * PROCESSING_CEILING.maxSourcePages);
     expect(MAX_DERIVED_JSON_BYTES).toBeLessThan(MAX_COLLECTION_JSON_BYTES);
   });
 

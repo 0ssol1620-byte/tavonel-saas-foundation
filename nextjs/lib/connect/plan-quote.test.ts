@@ -68,15 +68,17 @@ describe("golden quotes", () => {
 
   it("Personal (500 pages): unknown pages are quoted at the ceiling and the 7th such file is the first that does not fit", async () => {
     expect(BILLING_OFFERS.personal.includedPages).toBe(500);
-    expect(PROCESSING_CEILING.maxSourcePages).toBe(80);
-    const plan = planOf(Array.from({ length: 7 }, (_, i) => item(`x${i}`, { mime: XLSX, claimedPages: null, claimedBasis: null })));
+    // The ceiling is the active stage's, so the file count that first overflows 500 pages is derived from it.
+    const ceiling = PROCESSING_CEILING.maxSourcePages;
+    const files = Math.floor(BILLING_OFFERS.personal.includedPages / ceiling) + 1;
+    const plan = planOf(Array.from({ length: files }, (_, i) => item(`x${i}`, { mime: XLSX, claimedPages: null, claimedBasis: null })));
     const q = await must(input(plan, allowanceOf({ pagesLeft: BILLING_OFFERS.personal.includedPages })));
-    expect(q.routes.cloud_native).toMatchObject({ items: 7, ceilingItems: 7, pages: { measured: 0, declared: 0, unknown: 560 } });
-    expect(q.routes.cloud_native.credits).toEqual({ estimate: 7 * 80 * 4, max: 7 * 80 * 6 });
-    expect(q.fit.coveredNow).toMatchObject({ items: 6, pages: 480 });
-    expect(q.fit.needsMore).toMatchObject({ items: 1, pages: 80, credits: 320 });
+    expect(q.routes.cloud_native).toMatchObject({ items: files, ceilingItems: files, pages: { measured: 0, declared: 0, unknown: files * ceiling } });
+    expect(q.routes.cloud_native.credits).toEqual({ estimate: files * ceiling * 4, max: files * ceiling * 6 });
+    expect(q.fit.coveredNow).toMatchObject({ items: files - 1, pages: (files - 1) * ceiling });
+    expect(q.fit.needsMore).toMatchObject({ items: 1, pages: ceiling, credits: ceiling * 4 });
     expect(q.fit.allowanceCreditsLeft).toBe(2_000);
-    expect(q.summary.join(" ")).toContain("80-page ceiling");
+    expect(q.summary.join(" ")).toContain(`${ceiling}-page ceiling`);
   });
 
   it("a plan inside the allowance has nothing in needs-more and offers no partial options", async () => {

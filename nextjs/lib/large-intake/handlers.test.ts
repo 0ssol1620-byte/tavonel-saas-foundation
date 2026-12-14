@@ -241,13 +241,14 @@ describe("POST /api/intake/plan", () => {
 
   it("refuses a source above the ceiling with no splitter, and plans it as needing one when a splitter can take it", async () => {
     const world = build();
-    world.put("u1", "doc-aaaa0001", { pages: 200, padding: 6 * MIB });
+    const over = Math.round(PROCESSING_CEILING.maxSourcePages * 2.5); // three part-sized chunks: over the page ceiling at any stage
+    world.put("u1", "doc-aaaa0001", { pages: over, padding: 6 * MIB });
     const off = await json(await handlePlan(call("/api/intake/plan", "u1", { sources: [source("doc-aaaa0001")] }), world.deps));
     expect(off.plan.files[0]).toMatchObject({ disposition: "refused", refusal: { code: "SPLIT_NOT_AVAILABLE" }, split: { parts: 3, available: false } });
     world.state.splitter = true;
     const on = await json(await handlePlan(call("/api/intake/plan", "u1", { sources: [source("doc-aaaa0001")] }), world.deps));
-    expect(on.plan.files[0]).toMatchObject({ disposition: "needs_splitter", pages: { basis: "server_probe_advisory", pages: 200 }, split: { available: true } });
-    expect(on.quote.items[0]).toMatchObject({ disposition: "needs_splitter", reservedPages: 200, maximumCredits: maxCredits(200) });
+    expect(on.plan.files[0]).toMatchObject({ disposition: "needs_splitter", pages: { basis: "server_probe_advisory", pages: over }, split: { available: true } });
+    expect(on.quote.items[0]).toMatchObject({ disposition: "needs_splitter", reservedPages: over, maximumCredits: maxCredits(over) });
   });
 
   it("a source it could not count and cannot read whole waits for the worker too, with no price", async () => {
@@ -559,7 +560,7 @@ describe("approve, cancel and retry", () => {
   });
 
   describe("a source that needs a splitter, with none available", () => {
-    const big: PdfSpec[] = [{ pages: 200, padding: 6 * MIB }];
+    const big: PdfSpec[] = [{ pages: Math.round(PROCESSING_CEILING.maxSourcePages * 2.5), padding: 6 * MIB }];
 
     it("is approved while a splitter is believed available, then fails honestly when it is not, and can be retried or cancelled", async () => {
       const { world, act, digest, id } = await quoted({ splitter: true, pages: big });
