@@ -973,7 +973,11 @@ def test_the_body_budget_is_named_below_the_largest_accepted_body() -> None:
 
 def test_batches_are_packed_by_body_bytes_as_well_as_by_page_count() -> None:
     pages = distinct_pages(5)
-    budget = jev_gate.request_body_bytes(pages[:2])  # two pages fit, three do not
+    # PNG sizes differ per page and per zlib build (CI differs from a laptop): size the budget from the larger pair
+    # and assert the premise instead of assuming it, so the expected packing [2, 2, 1] holds on any build.
+    budget = jev_gate.request_body_bytes(pages[2:4])
+    assert jev_gate.request_body_bytes(pages[:2]) <= budget < jev_gate.request_body_bytes(pages[:3])
+    assert budget < jev_gate.request_body_bytes(pages[2:5])
     calls, post = recording_post(lambda payload: 200)
     receipts = jev_gate.evaluate_shadow(pages, CONTEXT, config={**CONFIG, "max_body_bytes": budget}, post=post)
     assert [call["pages"] for call in calls] == [2, 2, 1]
