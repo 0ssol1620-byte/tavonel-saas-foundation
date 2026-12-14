@@ -737,3 +737,98 @@ def test_page_range_requests_never_skip(monkeypatch, worker) -> None:
     response = post_pdf(TestClient(app), payload, headers)
     assert response.status_code == 422
     assert response.json() == {"detail": AMBIGUOUS}
+
+
+# Recognition-conflict bound: a signed gate request that may skip pages is held to GATE_MAX_RECOGNITION_CONFLICTS,
+# every other request to 128. The fake engines disagree on every row, so each row is one conflict.
+CONFLICT_DETAIL = "OCR recognition conflict count exceeds bound"
+GATE_LOG = "uvicorn.error"
+
+
+def conflicts_per_page(monkeypatch, worker, rows: int) -> None:
+    monkeypatch.setattr(worker, "OCR_CONFLICT_V3_ENABLED", True)
+    install = {
+        "general": [(f"GENERAL-{row}", 0.9) for row in range(rows)],
+        "korean": [(f"KOREAN-{row}", 0.9) for row in range(rows)],
+    }
+    ready_fake_ocr(monkeypatch, install)  # re-arms the fake engines with the disagreeing rows
+    monkeypatch.setattr(worker, "_self_test", {"state": "passed", "detail": None})
+
+
+def conflicts_worker(monkeypatch, worker, rows: int):
+    conflicts_per_page(monkeypatch, worker, rows)
+    return worker
+
+
+def test_gate_request_keeps_every_page_above_the_customer_conflict_bound(monkeypatch, worker) -> None:
+    conflicts_worker(monkeypatch, worker, 50)  # 3 pages x 50 = 150 conflicts, above 128
+    payload = three_scans()
+    body = post_pdf(TestClient(app), payload, signed_headers(payload, shadow_context())).json()
+    assert body["recognitionConflictCount"] == 150
+    assert [r["pageIndex0"] for r in body["gateReceipts"]] == [0, 1, 2]
+    assert "gatePartial" not in body and "gateSkippedPages" not in body
+
+
+def test_gate_stream_keeps_every_page_above_the_customer_conflict_bound(monkeypatch, worker) -> None:
+    conflicts_worker(monkeypatch, worker, 50)
+    payload = three_scans()
+    last = stream(TestClient(app), payload, signed_headers(payload, shadow_context()))[-1]
+    assert last["recognitionConflictCount"] == 150
+    assert [r["pageIndex0"] for r in last["gateReceipts"]] == [0, 1, 2]
+
+
+def test_the_customer_path_still_refuses_above_128_conflicts(monkeypatch, worker) -> None:
+    conflicts_worker(monkeypatch, worker, 50)
+    payload = three_scans()
+    client = TestClient(app)
+    for forge in (None, True):  # each request is signed afresh: a repeated request id is a replay
+        context = None if forge is None else shadow_context()
+        response = post_pdf(client, payload, signed_headers(payload, context, forge=bool(forge)))
+        assert response.status_code == 422
+        assert response.json() == {"detail": CONFLICT_DETAIL}
+        assert stream(client, payload, signed_headers(payload, context, forge=bool(forge)))[-1] == {
+            "schemaVersion": "tavonel.ocr_progress.v1", "type": "refused", "status": 422, "detail": CONFLICT_DETAIL,
+        }
+    monkeypatch.setattr(worker, "OCR_GATE_PAGE_SKIP_ENABLED", False)  # a valid context with the switch off is customer-bound
+    response = post_pdf(client, payload, signed_headers(payload, shadow_context()))
+    assert (response.status_code, response.json()) == (422, {"detail": CONFLICT_DETAIL})
+
+
+def test_the_gate_conflict_bound_is_itself_enforced(monkeypatch, worker) -> None:
+    assert worker.MAX_RECOGNITION_CONFLICTS == 128
+    rows = worker.GATE_MAX_RECOGNITION_CONFLICTS // 3 + 1  # 3 pages x rows > the gate bound
+    conflicts_worker(monkeypatch, worker, rows)
+    payload = three_scans()
+    response = post_pdf(TestClient(app), payload, signed_headers(payload, shadow_context()))
+    assert (response.status_code, response.json()) == (422, {"detail": CONFLICT_DETAIL})
+    assert stream(TestClient(app), payload, signed_headers(payload, shadow_context()))[-1]["detail"] == CONFLICT_DETAIL
+
+
+def test_the_gate_diagnostics_line_has_counters_and_no_text(monkeypatch, worker, caplog) -> None:
+    conflicts_worker(monkeypatch, worker, 50)
+    refuse_on_raster_pages(monkeypatch, worker, {2}, AMBIGUOUS)  # page index 1 skipped; wraps the real merge
+    payload = three_scans()
+    with caplog.at_level("INFO", logger=GATE_LOG):
+        body = post_pdf(TestClient(app), payload, signed_headers(payload, shadow_context())).json()
+    assert body["gateSkippedPages"] == [1]
+    lines = [r.getMessage() for r in caplog.records if r.name == GATE_LOG and "ocr_gate_read" in r.getMessage()]
+    bound = worker.GATE_MAX_RECOGNITION_CONFLICTS
+    assert lines == [f"ocr_gate_read pages_read=2 pages_skipped=1 skipped_indexes=[1] conflicts=100 conflict_bound={bound}"]
+    assert "GENERAL" not in lines[0] and "KOREAN" not in lines[0] and "sha256" not in lines[0]
+
+
+def test_all_pages_skipped_is_logged_before_it_is_refused(monkeypatch, worker, caplog) -> None:
+    refuse_on_raster_pages(monkeypatch, worker, {1, 2, 3}, AMBIGUOUS)
+    payload = three_scans()
+    with caplog.at_level("INFO", logger=GATE_LOG):
+        response = post_pdf(TestClient(app), payload, signed_headers(payload, shadow_context()))
+    assert response.status_code == 422
+    assert any("pages_read=0 pages_skipped=3 skipped_indexes=[0, 1, 2]" in r.getMessage() for r in caplog.records)
+
+
+def test_a_customer_request_logs_nothing(monkeypatch, worker, caplog) -> None:
+    conflicts_worker(monkeypatch, worker, 50)
+    payload = three_scans()
+    with caplog.at_level("INFO", logger=GATE_LOG):
+        assert post_pdf(TestClient(app), payload, signed_headers(payload)).status_code == 422
+    assert not [r for r in caplog.records if "ocr_gate_read" in r.getMessage()]
