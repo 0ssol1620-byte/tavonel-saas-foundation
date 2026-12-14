@@ -277,6 +277,7 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: https://test.supabase.co
           NEXT_PUBLIC_SUPABASE_ANON_KEY: foundation-browser-e2e-anon-key
           PLAYWRIGHT_LOCAL_HTTP: "1"
+          PLAYWRIGHT_WORKERS: "4"
         run: node scripts/run-repair-check.mjs browser --shard ${{ matrix.shard }}/4
       # Only the local intake fixture's rendered failure context and screenshots.
       # Exclude traces, auth/storage state, uploads, reports and other workspace files.
