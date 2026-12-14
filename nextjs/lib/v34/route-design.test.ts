@@ -71,9 +71,9 @@ function plan(paths: string[], surface: "paper" | "mixed" | "instrument", min: n
 // "/research" "/research/*" are deep since 3-7a: retired (option A)
 plan(["/skills"], "paper", 20, 35); // "/connect" "/developers" (3-7a), "/api" "/cookbooks" "/cookbooks/*" are deep: retired (option A)
 // "/security" (3-6b), "/trust" "/benchmarks" and (3-4) "/evaluation" "/reproducibility" are deep: retired (option A)
-plan(["/billing"], "paper", 0, 10); // "/pricing" is deep: retired (option A)
+// "/pricing" and (3-7b) "/billing" are deep: retired (option A)
 // "/docs/*" "/docs/mcp" "/guide" and (3-4) "/sources" are deep: retired (option A)
-plan(["/journal/*", "/company", "/community", "/contact"], "paper", 0, 10); // "/status" "/changelog" are deep: retired (option A)
+plan(["/community"], "paper", 0, 10); // "/journal" "/journal/*" "/company" "/contact" (3-7b), "/status" "/changelog" are deep: retired (option A)
 plan(["/privacy", "/terms", "/refunds", "/subprocessors"], "paper", 0, 0); // deep since 3.3, explicit 0-0 KEPT (option A exception, declared pending)
 
 /* Named in a plan archetype, given no mode and no ratio: the table says null, it does not guess. */
@@ -87,6 +87,7 @@ const SILENT = [
   "/evidence", "/changes", "/engineering", "/security",
   "/world", "/connect", "/developers", "/research", "/research/*",
   "/connect/agent", "/connect/device", // held connect children (stage 3-7a): in no plan table, so null, not guessed
+  "/billing", "/journal", "/journal/*", "/company", "/contact",
 ];
 
 function sources(dir: string): string[] {
@@ -156,13 +157,15 @@ describe("RouteDesign manifest", () => {
 
   it("looks a route up: exact beats prefix, a prefix covers its base, a miss is undefined", () => {
     expect(routeDesign("/")?.darkShareMax).toBeNull(); // deep since stage 1, option A
-    expect(routeDesign("/billing/")?.darkShareMax).toBe(10);
+    expect(routeDesign("/billing/")?.darkShareMax).toBeNull(); // deep since 3-7b, option A
     expect(routeDesign("/pricing/")?.path).toBe("/pricing");
     expect(routeDesign("/docs?x=1")?.path).toBe("/docs/*");
     expect(routeDesign("/docs/mcp#top")?.path).toBe("/docs/mcp");
     expect(routeDesign("/research/notes")?.darkShareMax).toBeNull(); // deep since 3-4, exact row beside /research/*
     expect(routeDesign("/research/program")?.darkShareMax).toBeNull(); // via the /research/* row, deep since 3-7a
-    expect(routeDesign("/journal/compiler")?.darkShareMax).toBe(10);
+    expect(routeDesign("/journal/compiler")?.darkShareMax).toBeNull(); // via the /journal/* row, deep since 3-7b
+    expect(routeDesign("/journal")?.path).toBe("/journal"); // the exact row beside the prefix row, so DEEP_GROUND can name the index
+    expect(routeDesign("/community")?.darkShareMax).toBe(10); // split off the editorial row, held paper
     expect(routeDesign("/solutions/legal")?.surface).toBeNull();
     expect(routeDesign("/cookbooks/documents-to-grounded-work")?.path).toBe("/cookbooks/*");
     expect(routeDesign("/cookbooks")?.path).toBe("/cookbooks");
@@ -191,7 +194,7 @@ const ARCHETYPE_PLAN: Record<string, string> = {};
 for (const [archetype, paths] of Object.entries({
   "product-narrative": ["/platform", "/compiler", "/methods", "/capabilities", "/solutions/*", "/markets", "/personal", "/outcomes", "/enterprise"],
   "instrument-workspace": ["/world", "/explore", "/studio"],
-  "institutional-editorial": ["/engineering", "/research", "/research/*", "/research/notes", "/security", "/trust", "/evaluation", "/benchmarks", "/reproducibility", "/company", "/journal/*", "/governance", "/steward", "/privacy", "/terms", "/refunds", "/subprocessors"],
+  "institutional-editorial": ["/engineering", "/research", "/research/*", "/research/notes", "/security", "/trust", "/evaluation", "/benchmarks", "/reproducibility", "/company", "/journal", "/journal/*", "/governance", "/steward", "/privacy", "/terms", "/refunds", "/subprocessors"],
   "decision-ledger": ["/pricing", "/billing", "/compare", "/status", "/changelog", "/teams"],
   "developer-reference": ["/docs/*", "/docs/mcp", "/api", "/developers", "/connect", "/guide", "/cookbooks", "/cookbooks/*", "/skills"],
   "ecosystem-index": ["/catalog", "/marketplace", "/federation", "/sources", "/community"],
@@ -231,7 +234,7 @@ describe("RouteDesign manifest, section 5.5 fields", () => {
   it("limits serif as 6.6 names it: editorial on home and Research/Journal, none on pricing, MCP, status and the legal pages", () => {
     const actual = Object.fromEntries(ROUTE_DESIGN.filter((r) => r.serifPolicy !== null).map((r) => [r.path, r.serifPolicy]));
     expect(actual).toEqual({
-      "/": "editorial", "/research": "editorial", "/research/*": "editorial", "/research/notes": "editorial", "/journal/*": "editorial",
+      "/": "editorial", "/research": "editorial", "/research/*": "editorial", "/research/notes": "editorial", "/journal": "editorial", "/journal/*": "editorial",
       "/pricing": "none", "/docs/mcp": "none", "/status": "none", "/privacy": "none", "/terms": "none", "/refunds": "none", "/subprocessors": "none",
     });
   });
@@ -249,12 +252,12 @@ describe("RouteDesign manifest, section 5.5 fields", () => {
 /* Dark-theme stage 2.0. The ground a route's chrome is drawn on, written out independently of the module:
    stage 1 made Home a deep row (chrome; stage 3.1 takes its body bands deep, the source-record evidence inset staying
    Paper - no new entry below, "/" is already first), stage 2.1 made /compare the first whole-page deep row, stage 2.2 the two
-   retained reading pages /benchmarks and /guide, stage 2.4 the /explore stage, stage 2.3 /pricing, stage 3-2 the developer reference (/docs/*, /docs/mcp, /api, /cookbooks, /cookbooks/*) and /changelog, stage 3.3 the trust and legal reading pages, stage 3-4 /demo, /evaluation, /reproducibility, /sources, /research/notes and /benchmarks/gdp-pdf, stage 3-5 /platform, /compiler, /methods and /capabilities, stage 3-6a /solutions/*, /markets, /personal and /enterprise, stage 3-6b /security, /evidence, /changes and /engineering, stage 3-7a /connect, /developers, /world, /studio, /research and /research/* plus the held /connect/agent and /connect/device rows. A later stage that flips a route changes this list and the row together. */
+   retained reading pages /benchmarks and /guide, stage 2.4 the /explore stage, stage 2.3 /pricing, stage 3-2 the developer reference (/docs/*, /docs/mcp, /api, /cookbooks, /cookbooks/*) and /changelog, stage 3.3 the trust and legal reading pages, stage 3-4 /demo, /evaluation, /reproducibility, /sources, /research/notes and /benchmarks/gdp-pdf, stage 3-5 /platform, /compiler, /methods and /capabilities, stage 3-6a /solutions/*, /markets, /personal and /enterprise, stage 3-6b /security, /evidence, /changes and /engineering, stage 3-7a /connect, /developers, /world, /studio, /research and /research/* plus the held /connect/agent and /connect/device rows, stage 3-7b /company, /contact, /journal, /journal/* and /billing (the held /community split off the editorial row stays paper). A later stage that flips a route changes this list and the row together. */
 const DEEP_PLAN = [
   "/", "/world", "/explore", "/demo", "/platform", "/compiler", "/methods", "/capabilities", "/evidence", "/changes", "/engineering", "/research", "/research/*", "/research/notes", "/connect", "/developers", "/connect/agent", "/connect/device", "/api", "/cookbooks", "/cookbooks/*", "/security", "/trust", "/benchmarks", "/evaluation",
-  "/reproducibility", "/status", "/changelog", "/pricing", "/docs/*", "/docs/mcp", "/guide", "/sources", "/privacy", "/terms",
+  "/reproducibility", "/status", "/changelog", "/pricing", "/billing", "/docs/*", "/docs/mcp", "/guide", "/sources", "/journal", "/journal/*", "/company", "/contact", "/privacy", "/terms",
   "/refunds", "/subprocessors", "/benchmarks/gdp-pdf", "/solutions/*", "/markets", "/personal", "/enterprise", "/studio", "/compare",
-]; // the manifest's own row order; 44 rows (/solutions/* .. /studio are the silent A01 rows, so they sit before /compare; /outcomes, between /personal and /enterprise there, stays paper)
+]; // the manifest's own row order; 49 rows (/solutions/* .. /studio are the silent A01 rows, so they sit before /compare; /outcomes, between /personal and /enterprise there, stays paper)
 
 describe("RouteDesign manifest, ground (dark-theme stage 2.0)", () => {
   it("declares paper or deep on every row: there is no row without a ground", () => {
@@ -280,8 +283,9 @@ describe("RouteDesign manifest, ground (dark-theme stage 2.0)", () => {
     for (const path of ["/security", "/evidence", "/changes", "/engineering"]) expect(routeDesign(path)?.ground, path).toBe("deep"); // stage 3-6b
     for (const path of ["/world", "/connect", "/developers", "/studio", "/research", "/research/program"]) expect(routeDesign(path)?.ground, path).toBe("deep"); // stage 3-7a: /research/program through the /research/* row
     for (const path of ["/connect/agent", "/connect/device"]) expect(routeDesign(path)?.ground, path).toBe("deep"); // stage 3-7a: held rows, declared so the chrome ground matches the body
-    // not flipped: /skills (held) stays a paper plan row; /billing waits for 3-7b; /teams, /outcomes and /company are other stages
-    for (const path of ["/billing", "/teams", "/outcomes", "/skills", "/company"]) {
+    for (const path of ["/company", "/contact", "/journal", "/journal/compiler", "/journal/markets", "/billing"]) expect(routeDesign(path)?.ground, path).toBe("deep"); // stage 3-7b: /journal/* covers every article, held ones included
+    // not flipped: /community (held, split off the editorial row) and /skills (held) stay paper plan rows; /teams and /outcomes are other stages
+    for (const path of ["/community", "/teams", "/outcomes", "/skills"]) {
       expect(routeDesign(path)?.ground, path).toBe("paper");
     }
   });
@@ -294,7 +298,7 @@ describe("RouteDesign manifest, ground (dark-theme stage 2.0)", () => {
     expect(DEEP_PLAN.filter((path) => !SILENT.includes(path))).toEqual(LEGAL);
     for (const path of LEGAL) expect(routeDesign(path), path).toMatchObject({ ground: "deep", surface: "paper", darkShareMin: 0, darkShareMax: 0, maxDarkBands: 0 });
     // the unflipped sibling keeps its plan row
-    expect(routeDesign("/billing")).toMatchObject({ ground: "paper", surface: "paper", darkShareMin: 0, darkShareMax: 10, maxDarkBands: 2 });
+    expect(routeDesign("/community")).toMatchObject({ ground: "paper", surface: "paper", darkShareMin: 0, darkShareMax: 10, maxDarkBands: 2 });
   });
 });
 
@@ -577,9 +581,11 @@ describe("inversion-aware metrics, parameterised by the route's declared ground"
     expect(shareFindings(deep, { dark: 900, paper: 100, evidence: 0 })).toEqual([]);
     expect(shareFindings(deep, { dark: 900, paper: 700, evidence: 600 })).toEqual([]);
     expect(shareFindings(deep, { dark: 800, paper: 200, evidence: 0 })).toEqual([expect.stringContaining("under the 90% floor"), expect.stringContaining("over the 10% cap")]);
-    const billing = routeDesign("/billing")!; // paper ground, plan range 0-10 (the row it shares with /pricing, which has been deep since stage 2.3)
-    expect(shareFindings(billing, { dark: 5, paper: 95, evidence: 0 })).toEqual([]);
-    expect(shareFindings(billing, { dark: 50, paper: 50, evidence: 0 })).toEqual([expect.stringContaining("outside the plan's 0-10%")]);
+    // CM1: after stage 3-7b no LIVE route keeps a numeric plan range on the paper ground ( /skills and /community are the only such rows and both are held ), so the example is a literal row like `deep` above, not a route that a later flip would break. The range is /skills' 20-35, not a 0-10, so the under-the-minimum arm runs as well as the over-the-maximum one.
+    const paperRange = { ground: "paper", darkShareMin: 20, darkShareMax: 35 } as const; // the plan's 20-35% range, as the held /skills row carries it
+    expect(shareFindings(paperRange, { dark: 25, paper: 75, evidence: 0 })).toEqual([]);
+    expect(shareFindings(paperRange, { dark: 5, paper: 95, evidence: 0 })).toEqual([expect.stringContaining("outside the plan's 20-35%")]);
+    expect(shareFindings(paperRange, { dark: 50, paper: 50, evidence: 0 })).toEqual([expect.stringContaining("outside the plan's 20-35%")]);
     expect(shareFindings(routeDesign("/teams")!, { dark: 50, paper: 50, evidence: 0 }), "a silent paper row has no range to break").toEqual([]);
     expect(shareFindings(routeDesign("/compare")!, { dark: 50, paper: 50, evidence: 0 }), "a silent deep row still answers to the floor and the cap").toEqual([expect.stringContaining("under the 90% floor"), expect.stringContaining("over the 10% cap")]);
   });

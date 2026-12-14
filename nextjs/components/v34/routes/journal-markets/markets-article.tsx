@@ -104,6 +104,7 @@ export function MarketsBody({ published, modified }: { published: string; modifi
         cover={<Figure art={<Cover />} caption="A cutoff date separates the releases a question may use from the later ones." />}
         blocks={MARKETS_BLOCKS}
         sources={MARKETS_SOURCES}
+        surface="deep"
       />
       <FinalCta tone="deep"
         title="What was knowable at the decision date?"

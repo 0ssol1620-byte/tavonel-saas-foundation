@@ -211,25 +211,25 @@ test.describe("at 1440", () => {
   /*
     The paper surface stays opaque on both sides of the old 40px threshold. The V34 bar has no scroll
     listener (no `data-scrolled`): its surface is the paper token at every scroll position, which is
-    what is measured, before, past and back across the threshold. /company is a Paper row of the route-design
-    manifest (/product redirects to /platform, which is on the deep ground since stage 3-5).
+    what is measured, before, past and back across the threshold. /company is a deep row of the route-design
+    manifest since stage 3-7b, so the surface measured is the deep ground (/product redirects to /platform, also deep).
   */
   test("keeps its readable surface on both sides of the scroll threshold", async ({ page }) => {
     await page.goto("/company");
     const header = page.locator(HEADER);
     const background = () => header.evaluate((element) => getComputedStyle(element).backgroundColor);
-    expect(await background(), "the initial bar has its readable paper surface").toBe(PAPER);
-    await expect(header).toHaveCSS("color", INK);
+    expect(await background(), "the initial bar has its readable deep surface").toBe(DEEP.ground);
+    await expect(header).toHaveCSS("color", DEEP.ink);
 
     await page.evaluate(() => window.scrollTo(0, 20));
-    await expect(header).toHaveCSS("background-color", PAPER);
+    await expect(header).toHaveCSS("background-color", DEEP.ground);
 
     await page.evaluate(() => window.scrollTo(0, 80));
-    await expect(header).toHaveCSS("background-color", PAPER);
+    await expect(header).toHaveCSS("background-color", DEEP.ground);
     expect((await header.boundingBox())!.y, "the bar stays at the top of the viewport").toBeLessThanOrEqual(1);
 
     await page.evaluate(() => window.scrollTo(0, 0));
-    await expect(header).toHaveCSS("background-color", PAPER);
+    await expect(header).toHaveCSS("background-color", DEEP.ground);
   });
 
   /*
@@ -345,8 +345,8 @@ test.describe("at 390", () => {
     await page.goto("/company");
     const header = page.locator(HEADER);
     await page.evaluate(() => window.scrollTo(0, 80));
-    // The phone shares the same stable paper surface as the desktop.
-    await expect(header).toHaveCSS("background-color", PAPER);
+    // The phone shares the same stable deep surface as the desktop.
+    await expect(header).toHaveCSS("background-color", DEEP.ground);
     expect((await header.boundingBox())!.y, "the bar stays at the top of the viewport").toBeLessThanOrEqual(1);
   });
 
@@ -396,11 +396,11 @@ test.describe("Home keeps main's header and footer colours", () => {
     }
   };
 
-  /* Every path here is a deep row of lib/v34/route-design.ts (Home since stage 1, its body bands since stage 3.1, /compare since stage 2.1, /benchmarks and /guide since stage 2.2, /explore since stage 2.4, /pricing since stage 2.3, the docs, /api, /cookbooks and /changelog since stage 3-2, the trust and legal pages since stage 3.3, /evaluation, /reproducibility, /sources, /research/notes, /demo and /benchmarks/gdp-pdf since stage 3-4, /platform, /compiler, /methods and /capabilities since stage 3-5, /solutions, /markets, /personal and /enterprise since stage 3-6a, /security, /evidence, /changes and /engineering since stage 3-6b, /connect, /developers, /world, /studio, /research and /research/program since stage 3-7a (the held /connect/agent and /connect/device rows are deep in the manifest but serve 404, so they are not opened here); /solutions/knowledge-graph stands for the five slug pages the /solutions/* row covers, so a missing wildcard fails here). */
+  /* Every path here is a deep row of lib/v34/route-design.ts (Home since stage 1, its body bands since stage 3.1, /compare since stage 2.1, /benchmarks and /guide since stage 2.2, /explore since stage 2.4, /pricing since stage 2.3, the docs, /api, /cookbooks and /changelog since stage 3-2, the trust and legal pages since stage 3.3, /evaluation, /reproducibility, /sources, /research/notes, /demo and /benchmarks/gdp-pdf since stage 3-4, /platform, /compiler, /methods and /capabilities since stage 3-5, /solutions, /markets, /personal and /enterprise since stage 3-6a, /security, /evidence, /changes and /engineering since stage 3-6b, /connect, /developers, /world, /studio, /research and /research/program since stage 3-7a (the held /connect/agent and /connect/device rows are deep in the manifest but serve 404, so they are not opened here), /company, /contact, /journal, /journal/compiler and /billing since stage 3-7b (the held /journal/markets, /journal/property and /community rows serve 404, so they are not opened here); /solutions/knowledge-graph stands for the five slug pages the /solutions/* row covers, so a missing wildcard fails here). */
   // One test, every deep row inside it: a loop of test() calls would grow the generated Playwright count (pin 4607) with each route.
   test("on every deep route", async ({ page }, testInfo) => {
     // One goto and one colour read per route in one test, so it needs more than the 30 s default: max(180 s, routes x 4 s).
-    const deepPaths = ["/", "/compare", "/benchmarks", "/guide", "/explore", "/pricing", "/docs", "/docs/quickstart", "/api", "/cookbooks", "/cookbooks/documents-to-grounded-work", "/changelog", "/trust", "/status", "/privacy", "/terms", "/refunds", "/subprocessors", "/evaluation", "/reproducibility", "/sources", "/research/notes", "/demo", "/benchmarks/gdp-pdf", "/platform", "/compiler", "/methods", "/capabilities", "/solutions", "/solutions/knowledge-graph", "/markets", "/personal", "/enterprise", "/security", "/evidence", "/changes", "/engineering", "/connect", "/developers", "/world", "/studio", "/research", "/research/program"];
+    const deepPaths = ["/", "/compare", "/benchmarks", "/guide", "/explore", "/pricing", "/docs", "/docs/quickstart", "/api", "/cookbooks", "/cookbooks/documents-to-grounded-work", "/changelog", "/trust", "/status", "/privacy", "/terms", "/refunds", "/subprocessors", "/evaluation", "/reproducibility", "/sources", "/research/notes", "/demo", "/benchmarks/gdp-pdf", "/platform", "/compiler", "/methods", "/capabilities", "/solutions", "/solutions/knowledge-graph", "/markets", "/personal", "/enterprise", "/security", "/evidence", "/changes", "/engineering", "/connect", "/developers", "/world", "/studio", "/research", "/research/program", "/company", "/contact", "/journal", "/journal/compiler", "/billing"];
     test.setTimeout(Math.max(180_000, deepPaths.length * 4_000));
     for (const path of deepPaths) {
       await page.goto(path);
@@ -408,9 +408,9 @@ test.describe("Home keeps main's header and footer colours", () => {
     }
   });
 
-  // /company: a V34 reading page that is still a paper row (this paper-chrome check used /pricing until stage 2.3, /platform until stage 3-5 and /solutions until stage 3-6a made them deep).
-  test("while the reading pages keep the paper chrome", async ({ page }, testInfo) => {
+  // /company: a V34 reading page, deep since stage 3-7b (this chrome check used /pricing until stage 2.3, /platform until stage 3-5, /solutions until stage 3-6a and /company until stage 3-7b, as each became a deep row). No live V34 route is a paper row after 3-7b; the paper chrome stays covered by shell-nav-state.test.ts (a path with no row, and a registry key that is not deep).
+  test("while the reading pages keep the deep chrome", async ({ page }, testInfo) => {
     await page.goto("/company");
-    await chromeColours(page, testInfo);
+    await chromeColours(page, testInfo, true);
   });
 });

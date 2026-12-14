@@ -131,10 +131,11 @@ const BASE: readonly Base[] = [
   ...silent(["/evaluation", "/reproducibility"]), // deep since stage 3-4; plan line 124 numbers retired (option A)
   ...silent(["/status", "/changelog"]), // deep since stages 3.3 / 3-2; plan line 125 numbers retired (option A)
   ...silent(["/pricing"]), // deep since stage 2.3; plan line 126 numbers retired (option A)
-  ...row(["/billing"], "paper", 0, 10), // plan line 126, not flipped yet
+  ...silent(["/billing"]), // deep since stage 3-7b, split off plan line 126; plan numbers retired (option A)
   ...silent(["/docs/*", "/docs/mcp", "/guide"]), // deep since stage 3-2 (/docs/*, /docs/mcp) and 2.2 (/guide); plan line 127 numbers retired (option A)
   ...silent(["/sources"]), // deep since stage 3-4; plan line 127 numbers retired (option A)
-  ...row(["/journal/*", "/company", "/community", "/contact"], "paper", 0, 10), // line 128: 에디토리얼
+  ...silent(["/journal", "/journal/*", "/company", "/contact"]), // deep since stage 3-7b, split out of plan line 128; plan numbers retired (option A); /journal gets an exact row so DEEP_GROUND can name the index (the /journal/* prefix row resolved it before)
+  ...row(["/community"], "paper", 0, 10), // line 128: 에디토리얼 (held; stays paper at stage 3-7b)
   ...row(["/privacy", "/terms", "/refunds", "/subprocessors"], "paper", 0, 0), // line 129: 법률. Deep since stage 3.3, explicit 0-0 kept on purpose (option A exception); DECLARED-PENDING, see above
   // Silent: listed by archetype in plan lines 150 (A01 narrative, A02 instrument workspace, A03 editorial,
   // A04 decision ledger, A06 index) without a mode or a dark share.
@@ -155,7 +156,7 @@ const ARCHETYPES: Readonly<Record<RouteArchetype, readonly string[]>> = {
   "instrument-workspace": ["/world", "/explore", "/studio"],
   "institutional-editorial": [
     "/engineering", "/research", "/research/*", "/research/notes", "/security", "/trust", "/evaluation", "/benchmarks", "/reproducibility",
-    "/company", "/journal/*", "/governance", "/steward", "/privacy", "/terms", "/refunds", "/subprocessors",
+    "/company", "/journal", "/journal/*", "/governance", "/steward", "/privacy", "/terms", "/refunds", "/subprocessors",
   ],
   "decision-ledger": ["/pricing", "/billing", "/compare", "/status", "/changelog", "/teams"],
   "developer-reference": ["/docs/*", "/docs/mcp", "/api", "/developers", "/connect", "/guide", "/cookbooks", "/cookbooks/*", "/skills"],
@@ -169,8 +170,8 @@ const SIGNATURES: Readonly<Record<string, RouteSignature>> = {
   "/docs/mcp": "execution-trace", "/changelog": "revision-timeline", "/evidence": "evidence-lens",
 };
 
-/* The routes drawn on the deep ground. Dark-theme stage 1 shipped Home (chrome); stage 3.1 flips its body bands deep end to end (no new path: "/" is already here, and the one Paper surface left is the source-record evidence inset); stage 2.1 flips /compare end to end (the pilot); stage 2.2 flips the retained reading pages /benchmarks and /guide; stage 2.4 flips the /explore stage; stage 2.3 flips /pricing; stage 3-2 flips the developer reference (/docs/*, /docs/mcp, /api, /cookbooks and the /cookbooks/* prefix row) and /changelog; stage 3.3 flips the trust and legal reading pages (/trust, /status, /privacy, /terms, /refunds, /subprocessors); stage 3-4 flips /evaluation, /reproducibility, /sources, /research/notes, /demo and /benchmarks/gdp-pdf; stage 3-5 flips /platform, /compiler, /methods and /capabilities; stage 3-6a flips /solutions/* (the hub and its five slug pages), /markets, /personal and /enterprise (/outcomes stays paper); stage 3-6b flips /security, /evidence, /changes and /engineering; stage 3-7a flips /connect, /developers, /world, /studio and /research (with /research/*, so /research/program stays deep alongside the notes row stage 3-4 made deep; /skills stays paper), plus the held /connect/agent and /connect/device rows; the stage that flips a route adds its path here. */
-const DEEP_GROUND = ["/", "/compare", "/benchmarks", "/guide", "/explore", "/pricing", "/docs/*", "/docs/mcp", "/api", "/cookbooks", "/cookbooks/*", "/changelog", "/trust", "/status", "/privacy", "/terms", "/refunds", "/subprocessors", "/evaluation", "/reproducibility", "/sources", "/research/notes", "/demo", "/benchmarks/gdp-pdf", "/platform", "/compiler", "/methods", "/capabilities", "/solutions/*", "/markets", "/personal", "/enterprise", "/security", "/evidence", "/changes", "/engineering", "/connect", "/developers", "/world", "/studio", "/research", "/research/*", "/connect/agent", "/connect/device"];
+/* The routes drawn on the deep ground. Dark-theme stage 1 shipped Home (chrome); stage 3.1 flips its body bands deep end to end (no new path: "/" is already here, and the one Paper surface left is the source-record evidence inset); stage 2.1 flips /compare end to end (the pilot); stage 2.2 flips the retained reading pages /benchmarks and /guide; stage 2.4 flips the /explore stage; stage 2.3 flips /pricing; stage 3-2 flips the developer reference (/docs/*, /docs/mcp, /api, /cookbooks and the /cookbooks/* prefix row) and /changelog; stage 3.3 flips the trust and legal reading pages (/trust, /status, /privacy, /terms, /refunds, /subprocessors); stage 3-4 flips /evaluation, /reproducibility, /sources, /research/notes, /demo and /benchmarks/gdp-pdf; stage 3-5 flips /platform, /compiler, /methods and /capabilities; stage 3-6a flips /solutions/* (the hub and its five slug pages), /markets, /personal and /enterprise (/outcomes stays paper); stage 3-6b flips /security, /evidence, /changes and /engineering; stage 3-7a flips /connect, /developers, /world, /studio and /research (with /research/*, so /research/program stays deep alongside the notes row stage 3-4 made deep; /skills stays paper), plus the held /connect/agent and /connect/device rows; stage 3-7b flips /company, /contact, /journal (with /journal/*, so every article row is deep; the held /community split off the editorial row stays paper) and /billing; the stage that flips a route adds its path here. */
+const DEEP_GROUND = ["/", "/compare", "/benchmarks", "/guide", "/explore", "/pricing", "/docs/*", "/docs/mcp", "/api", "/cookbooks", "/cookbooks/*", "/changelog", "/trust", "/status", "/privacy", "/terms", "/refunds", "/subprocessors", "/evaluation", "/reproducibility", "/sources", "/research/notes", "/demo", "/benchmarks/gdp-pdf", "/platform", "/compiler", "/methods", "/capabilities", "/solutions/*", "/markets", "/personal", "/enterprise", "/security", "/evidence", "/changes", "/engineering", "/connect", "/developers", "/world", "/studio", "/research", "/research/*", "/connect/agent", "/connect/device", "/company", "/contact", "/journal", "/journal/*", "/billing"];
 
 /* Section 2.4: "/world, /explore and the real workbenches are exempt from the length rules". /demo shares /explore's
    plan row but is not named by the exemption, so it is left null (unspecified) rather than guessed either way. */
@@ -179,7 +180,7 @@ const GENERAL_MAX_DARK_BANDS = 2;
 
 /* Plan section 6.6 serif limits, by named route only. */
 const SERIF: Readonly<Record<SerifPolicy, readonly string[]>> = {
-  editorial: ["/", "/research", "/research/*", "/research/notes", "/journal/*"],
+  editorial: ["/", "/research", "/research/*", "/research/notes", "/journal", "/journal/*"],
   none: ["/pricing", "/docs/mcp", "/status", "/privacy", "/terms", "/refunds", "/subprocessors"],
 };
 

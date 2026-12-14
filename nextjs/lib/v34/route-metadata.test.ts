@@ -52,7 +52,7 @@ describe("routeViewport", () => {
       expect(routeDesign(path)?.ground, path).toBe("deep");
       expect(routeViewport(path), path).toEqual({ colorScheme: "dark", themeColor: DEEP_THEME_COLOR });
     }
-    expect(routeViewport("/company")).toEqual({ colorScheme: "light", themeColor: "#f7f8f4" });
+    expect(routeViewport("/skills")).toEqual({ colorScheme: "light", themeColor: "#f7f8f4" });
     expect(routeViewport("/no-such-route")).toEqual({ colorScheme: "light", themeColor: "#f7f8f4" });
 
     // The browser bar is painted in the colour the deep ground is declared with.

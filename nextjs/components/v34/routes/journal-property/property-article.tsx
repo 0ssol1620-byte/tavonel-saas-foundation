@@ -96,6 +96,7 @@ export function PropertyBody({ published, modified }: { published: string; modif
         cover={<Figure art={<Cover />} caption="One parcel is described by dated records, and each record is reviewed." />}
         blocks={PROPERTY_BLOCKS}
         sources={PROPERTY_SOURCES}
+        surface="deep"
       />
       <FinalCta tone="deep"
         title="A property is more than its listing."

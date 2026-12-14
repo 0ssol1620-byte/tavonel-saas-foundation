@@ -105,6 +105,7 @@ export function McpBody({ published, modified }: { published: string; modified: 
         cover={<Figure art={<McpCover />} caption="A client reaches a World through the scope its key grants, and the key can be revoked." />}
         blocks={MCP_BLOCKS}
         sources={MCP_SOURCES}
+        surface="deep"
       />
       <FinalCta tone="deep"
         title="Continue learning."

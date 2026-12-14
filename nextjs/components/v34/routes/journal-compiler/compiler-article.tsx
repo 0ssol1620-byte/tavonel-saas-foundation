@@ -124,6 +124,7 @@ export function CompilerBody({ published, modified }: { published: string; modif
         cover={<Figure art={<CompilerCover />} caption="Originals pass through a compile step and become a World of linked records." />}
         blocks={COMPILER_BLOCKS}
         sources={COMPILER_SOURCES}
+        surface="deep"
       />
       <FinalCta tone="deep"
         title="Continue learning."
