@@ -64,12 +64,12 @@ const PLAN: Record<string, readonly ["paper" | "mixed" | "instrument", number, n
 function plan(paths: string[], surface: "paper" | "mixed" | "instrument", min: number, max: number) {
   for (const path of paths) PLAN[path] = [surface, min, max];
 }
-plan(["/world"], "mixed", 40, 55);
+// "/world" is deep since 3-7a: retired (option A)
 // "/" "/explore" and (3-4) "/demo" are deep: retired (option A)
 // "/platform" "/compiler" "/methods" "/capabilities" are deep since 3-5: retired (option A)
 // "/evidence" "/changes" and "/engineering" are deep since 3-6b: retired (option A)
-plan(["/research", "/research/*"], "paper", 10, 25);
-plan(["/connect", "/developers", "/skills"], "paper", 20, 35); // "/api" "/cookbooks" "/cookbooks/*" are deep: retired (option A)
+// "/research" "/research/*" are deep since 3-7a: retired (option A)
+plan(["/skills"], "paper", 20, 35); // "/connect" "/developers" (3-7a), "/api" "/cookbooks" "/cookbooks/*" are deep: retired (option A)
 // "/security" (3-6b), "/trust" "/benchmarks" and (3-4) "/evaluation" "/reproducibility" are deep: retired (option A)
 plan(["/billing"], "paper", 0, 10); // "/pricing" is deep: retired (option A)
 // "/docs/*" "/docs/mcp" "/guide" and (3-4) "/sources" are deep: retired (option A)
@@ -85,6 +85,8 @@ const SILENT = [
   "/demo", "/evaluation", "/reproducibility", "/sources", "/research/notes", "/benchmarks/gdp-pdf",
   "/platform", "/compiler", "/methods", "/capabilities",
   "/evidence", "/changes", "/engineering", "/security",
+  "/world", "/connect", "/developers", "/research", "/research/*",
+  "/connect/agent", "/connect/device", // held connect children (stage 3-7a): in no plan table, so null, not guessed
 ];
 
 function sources(dir: string): string[] {
@@ -159,12 +161,13 @@ describe("RouteDesign manifest", () => {
     expect(routeDesign("/docs?x=1")?.path).toBe("/docs/*");
     expect(routeDesign("/docs/mcp#top")?.path).toBe("/docs/mcp");
     expect(routeDesign("/research/notes")?.darkShareMax).toBeNull(); // deep since 3-4, exact row beside /research/*
-    expect(routeDesign("/research/program")?.darkShareMax).toBe(25);
+    expect(routeDesign("/research/program")?.darkShareMax).toBeNull(); // via the /research/* row, deep since 3-7a
     expect(routeDesign("/journal/compiler")?.darkShareMax).toBe(10);
     expect(routeDesign("/solutions/legal")?.surface).toBeNull();
     expect(routeDesign("/cookbooks/documents-to-grounded-work")?.path).toBe("/cookbooks/*");
     expect(routeDesign("/cookbooks")?.path).toBe("/cookbooks");
-    expect(routeDesign("/connect/agent")).toBeUndefined();
+    expect(routeDesign("/connect/agent")?.ground).toBe("deep"); // exact held row since stage 3-7a
+    expect(routeDesign("/connect/unknown")).toBeUndefined();
     expect(routeDesign("/docsx")).toBeUndefined();
   });
 
@@ -209,7 +212,7 @@ describe("RouteDesign manifest, section 5.5 fields", () => {
 
   it("matches the plan's archetype lists, and is null for a route no list names", () => {
     for (const r of ROUTE_DESIGN) expect(r.archetype, r.path).toBe(ARCHETYPE_PLAN[r.path] ?? null);
-    expect(ROUTE_DESIGN.filter((r) => r.archetype === null).map((r) => r.path).sort()).toEqual(["/", "/benchmarks/gdp-pdf", "/changes", "/contact", "/demo", "/evidence"]);
+    expect(ROUTE_DESIGN.filter((r) => r.archetype === null).map((r) => r.path).sort()).toEqual(["/", "/benchmarks/gdp-pdf", "/changes", "/connect/agent", "/connect/device", "/contact", "/demo", "/evidence"]);
   });
 
   it("gives exactly the ten core routes a signature", () => {
@@ -246,12 +249,12 @@ describe("RouteDesign manifest, section 5.5 fields", () => {
 /* Dark-theme stage 2.0. The ground a route's chrome is drawn on, written out independently of the module:
    stage 1 made Home a deep row (chrome; stage 3.1 takes its body bands deep, the source-record evidence inset staying
    Paper - no new entry below, "/" is already first), stage 2.1 made /compare the first whole-page deep row, stage 2.2 the two
-   retained reading pages /benchmarks and /guide, stage 2.4 the /explore stage, stage 2.3 /pricing, stage 3-2 the developer reference (/docs/*, /docs/mcp, /api, /cookbooks, /cookbooks/*) and /changelog, stage 3.3 the trust and legal reading pages, stage 3-4 /demo, /evaluation, /reproducibility, /sources, /research/notes and /benchmarks/gdp-pdf, stage 3-5 /platform, /compiler, /methods and /capabilities, stage 3-6a /solutions/*, /markets, /personal and /enterprise, stage 3-6b /security, /evidence, /changes and /engineering. A later stage that flips a route changes this list and the row together. */
+   retained reading pages /benchmarks and /guide, stage 2.4 the /explore stage, stage 2.3 /pricing, stage 3-2 the developer reference (/docs/*, /docs/mcp, /api, /cookbooks, /cookbooks/*) and /changelog, stage 3.3 the trust and legal reading pages, stage 3-4 /demo, /evaluation, /reproducibility, /sources, /research/notes and /benchmarks/gdp-pdf, stage 3-5 /platform, /compiler, /methods and /capabilities, stage 3-6a /solutions/*, /markets, /personal and /enterprise, stage 3-6b /security, /evidence, /changes and /engineering, stage 3-7a /connect, /developers, /world, /studio, /research and /research/* plus the held /connect/agent and /connect/device rows. A later stage that flips a route changes this list and the row together. */
 const DEEP_PLAN = [
-  "/", "/explore", "/demo", "/platform", "/compiler", "/methods", "/capabilities", "/evidence", "/changes", "/engineering", "/research/notes", "/api", "/cookbooks", "/cookbooks/*", "/security", "/trust", "/benchmarks", "/evaluation",
+  "/", "/world", "/explore", "/demo", "/platform", "/compiler", "/methods", "/capabilities", "/evidence", "/changes", "/engineering", "/research", "/research/*", "/research/notes", "/connect", "/developers", "/connect/agent", "/connect/device", "/api", "/cookbooks", "/cookbooks/*", "/security", "/trust", "/benchmarks", "/evaluation",
   "/reproducibility", "/status", "/changelog", "/pricing", "/docs/*", "/docs/mcp", "/guide", "/sources", "/privacy", "/terms",
-  "/refunds", "/subprocessors", "/benchmarks/gdp-pdf", "/solutions/*", "/markets", "/personal", "/enterprise", "/compare",
-]; // the manifest's own row order; 36 rows (/solutions/* .. /enterprise are the silent A01 rows, so they sit before /compare; /outcomes, between /personal and /enterprise there, stays paper)
+  "/refunds", "/subprocessors", "/benchmarks/gdp-pdf", "/solutions/*", "/markets", "/personal", "/enterprise", "/studio", "/compare",
+]; // the manifest's own row order; 44 rows (/solutions/* .. /studio are the silent A01 rows, so they sit before /compare; /outcomes, between /personal and /enterprise there, stays paper)
 
 describe("RouteDesign manifest, ground (dark-theme stage 2.0)", () => {
   it("declares paper or deep on every row: there is no row without a ground", () => {
@@ -275,7 +278,10 @@ describe("RouteDesign manifest, ground (dark-theme stage 2.0)", () => {
     for (const path of ["/platform", "/compiler", "/methods", "/capabilities"]) expect(routeDesign(path)?.ground, path).toBe("deep"); // stage 3-5
     for (const path of ["/solutions", "/solutions/knowledge-graph", "/markets", "/personal", "/enterprise"]) expect(routeDesign(path)?.ground, path).toBe("deep"); // stage 3-6a: the /* row covers the slug pages
     for (const path of ["/security", "/evidence", "/changes", "/engineering"]) expect(routeDesign(path)?.ground, path).toBe("deep"); // stage 3-6b
-    for (const path of ["/billing", "/teams", "/research", "/research/program", "/developers", "/outcomes"]) {
+    for (const path of ["/world", "/connect", "/developers", "/studio", "/research", "/research/program"]) expect(routeDesign(path)?.ground, path).toBe("deep"); // stage 3-7a: /research/program through the /research/* row
+    for (const path of ["/connect/agent", "/connect/device"]) expect(routeDesign(path)?.ground, path).toBe("deep"); // stage 3-7a: held rows, declared so the chrome ground matches the body
+    // not flipped: /skills (held) stays a paper plan row; /billing waits for 3-7b; /teams, /outcomes and /company are other stages
+    for (const path of ["/billing", "/teams", "/outcomes", "/skills", "/company"]) {
       expect(routeDesign(path)?.ground, path).toBe("paper");
     }
   });
