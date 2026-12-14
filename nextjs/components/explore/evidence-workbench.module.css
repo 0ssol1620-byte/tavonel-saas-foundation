@@ -63,7 +63,7 @@
   .tabs button, .version button { border:1px solid ButtonText; }
   .version button { padding-inline:8px; }
   .workbench [aria-pressed=true] { outline:2px solid Highlight; outline-offset:2px; }
-  .result [data-answer-segment][data-active="1"], .sourceExcerpt [data-quoted] { forced-color-adjust:none; background:Mark; color:MarkText; }
+  .result [data-answer-segment][data-active="1"], .sourceExcerpt [data-quoted] { background:Mark; color:MarkText; }
 }
 .workbench :is(button,input,a):focus-visible { outline:3px solid var(--source); outline-offset:3px; }
 @media(max-width:760px) { .intro { display:block; } .scope { margin-top:16px; } .reading { grid-template-columns:1fr; } .mobileTabs { display:flex; gap:8px; margin-bottom:12px; } .reading[data-mobile-pane=result] .source, .reading[data-mobile-pane=source] .result { display:none; } .questions { display:grid; } .tabs button { padding-inline:8px; } }
