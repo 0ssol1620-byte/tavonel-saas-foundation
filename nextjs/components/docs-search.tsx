@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import type { Route } from "next";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Search } from "lucide-react";
 import styles from "./docs-search.module.css";
 
@@ -12,9 +12,13 @@ type Entry = { slug: string; title: string; group: string; summary: string; chun
 /**
  * Search across the documentation, in the page.
  *
- * Every section is already on the client as an index built at build time -- the whole corpus is
- * a few kilobytes of prose -- so this needs no endpoint, no index service and no network round
- * trip per keystroke. It also means it works on the first keystroke rather than after one.
+ * The index is built at build time from every section and served as one static JSON file,
+ * fetched the first time a reader reaches for the search box. It used to arrive as a prop,
+ * which put the whole corpus -- 182,757 bytes of JSON, measured 2026-12-12 -- inside the HTML
+ * of every documentation page, 45% of /docs/mcp's 404,657 bytes, re-downloaded and re-parsed
+ * on each of the twenty-three section pages and the index. As a file it is fetched once,
+ * cached across pages, and a reader who never searches never pays for it. Matching is still
+ * local, so there is no network round trip per keystroke.
  *
  * Matching is substring, over the full text of each section rather than its title. Someone
  * looking for "Last-Event-ID" is looking for the paragraph that mentions it, and a title-only
@@ -29,9 +33,10 @@ type Entry = { slug: string; title: string; group: string; summary: string; chun
  * reads like a title filter whether or not it is one. Each result now carries the matched phrase
  * in its own sentence, with the term marked, and the label says what is being searched.
  *
- * Still deliberately not a service: the whole corpus is a few hundred kilobytes of prose built at
- * build time, so this needs no endpoint, no index to keep warm and no network round trip per
- * keystroke -- and it works on the first keystroke rather than after one.
+ * Still deliberately not a service: the corpus is a few hundred kilobytes of prose built at
+ * build time, so it needs no index to keep warm and no query endpoint. The fetch starts on
+ * focus, on hover and on the shortcut, which is before the first keystroke it has to answer;
+ * a query typed while it is still in flight says so rather than claiming nothing matches.
  *
  * BA-219: it worked well and said nothing about itself. There was no shortcut hint, no shortcut,
  * and no count -- so a reader could not tell whether "bbox" matched thirty sections or two. All
@@ -77,14 +82,48 @@ function locate(entry: Entry, term: string) {
   return { hit: null, anchor: null };
 }
 
-export function DocsSearch({ entries }: { entries: Entry[] }) {
+/*
+  One fetch per page load, shared by every mount: the rail and the index page each render one
+  search box, and a reader who navigates between sections keeps the parsed index in the HTTP
+  cache rather than in this variable, which is per-document. A failed fetch clears the promise
+  so the next reach for the box retries instead of remembering the failure.
+*/
+let indexPromise: Promise<Entry[]> | null = null;
+
+function loadIndex(): Promise<Entry[]> {
+  indexPromise ??= fetch("/docs/search-index.json")
+    .then(async (response) => {
+      if (!response.ok) throw new Error(`search index ${response.status}`);
+      return (await response.json()) as Entry[];
+    })
+    .catch((error: unknown) => {
+      indexPromise = null;
+      throw error;
+    });
+  return indexPromise;
+}
+
+export function DocsSearch() {
+  const [entries, setEntries] = useState<Entry[] | null>(null);
+  const [failed, setFailed] = useState(false);
   const [query, setQuery] = useState("");
   const field = useRef<HTMLInputElement>(null);
   const links = useRef<Array<HTMLAnchorElement | null>>([]);
   const trimmed = query.trim().toLowerCase();
 
+  const ensureLoaded = useCallback(() => {
+    if (entries !== null) return;
+    loadIndex().then(
+      (loaded) => {
+        setEntries(loaded);
+        setFailed(false);
+      },
+      () => setFailed(true),
+    );
+  }, [entries]);
+
   const matched = useMemo(() => {
-    if (trimmed.length < 2) return [];
+    if (trimmed.length < 2 || entries === null) return [];
     return entries.filter(
       (entry) =>
         entry.code.includes(trimmed) ||
@@ -98,11 +137,12 @@ export function DocsSearch({ entries }: { entries: Entry[] }) {
     const focus = (event: KeyboardEvent) => {
       if (event.key !== "k" || !(event.metaKey || event.ctrlKey)) return;
       event.preventDefault();
+      ensureLoaded();
       field.current?.focus();
     };
     window.addEventListener("keydown", focus);
     return () => window.removeEventListener("keydown", focus);
-  }, []);
+  }, [ensureLoaded]);
 
   /*
     BQ-105. The results were reachable only by tabbing through every one of them from the field,
@@ -137,7 +177,7 @@ export function DocsSearch({ entries }: { entries: Entry[] }) {
   };
 
   return (
-    <div className="docs-search">
+    <div className="docs-search" onPointerEnter={ensureLoaded}>
       <label className="docs-search-field">
         <Search size={14} aria-hidden="true" />
         {/*
@@ -153,7 +193,11 @@ export function DocsSearch({ entries }: { entries: Entry[] }) {
           value={query}
           placeholder="Search docs"
           aria-label="Search every documentation page, including page bodies"
-          onChange={(event) => setQuery(event.target.value)}
+          onFocus={ensureLoaded}
+          onChange={(event) => {
+            ensureLoaded();
+            setQuery(event.target.value);
+          }}
           onKeyDown={(event) => move(event, -1)}
         />
         {/*
@@ -166,13 +210,19 @@ export function DocsSearch({ entries }: { entries: Entry[] }) {
           region exists before it has anything to say.
         */}
         <span className="docs-search-count" role="status">
-          {trimmed.length >= 2 ? `${matched.length} ${matched.length === 1 ? "section" : "sections"}` : ""}
+          {trimmed.length >= 2 && entries !== null
+            ? `${matched.length} ${matched.length === 1 ? "section" : "sections"}`
+            : ""}
         </span>
         {trimmed.length >= 2 ? null : <kbd className="docs-search-hint" aria-hidden="true">⌘K</kbd>}
       </label>
       {trimmed.length >= 2 ? (
         <div className="docs-search-results">
-          {results.length === 0 ? (
+          {entries === null && !failed ? (
+            <p className="fine">Searching the documentation…</p>
+          ) : failed ? (
+            <p className="fine">Search is unavailable right now.</p>
+          ) : results.length === 0 ? (
             <p className="fine">Nothing here matches “{query.trim()}”.</p>
           ) : (
             <ul>

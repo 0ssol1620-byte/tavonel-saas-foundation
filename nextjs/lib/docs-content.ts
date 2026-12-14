@@ -138,7 +138,7 @@ export type DocsBlock =
     BQ-102. Two optional properties, both earned by the error catalogue.
 
     `rowAnchors` gives each row an id derived from its first cell, so a support reply or an issue
-    can link to one code rather than to a page holding 229 of them. `filterLabel` puts a filter
+    can link to one code rather than to a page holding hundreds of them. `filterLabel` puts a filter
     box above the table and names what it filters -- a bare input on a reference page says
     nothing about what typing in it will do.
 

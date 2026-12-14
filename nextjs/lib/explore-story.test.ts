@@ -21,6 +21,7 @@ import {
   EXPLORE_COPY,
   actFromQuery,
   buildExploreAnswerViews,
+  boundExploreChangeView,
   buildExploreChangeView,
   citedRegionIds,
   evidenceIdFromQuery,
@@ -166,6 +167,33 @@ describe("the Change act's numbers are the diff's numbers", () => {
     if (change.untouchedNodeIds.length === 0) expect(change.counts.untouched).toBe(0);
   });
 
+  it("bounds the shipped id lists to the model without moving the totals", () => {
+    // The stage and the Change act only intersect these lists with the drawn placements,
+    // so the page ships the intersection with the bounded model; `reached`/`counts` keep
+    // naming the full diff. The shown counts the act prints must not move.
+    const shipped = boundExploreChangeView(change, model.focus);
+    const shippedIds = new Set(model.focus);
+    expect(shipped.affectedNodeIds.every((id) => shippedIds.has(id))).toBe(true);
+    expect(shipped.untouchedNodeIds.every((id) => shippedIds.has(id))).toBe(true);
+    expect(shipped.reached).toBe(change.reached);
+    expect(shipped.counts).toEqual(change.counts);
+    const inFocus = new Set(model.focus);
+    expect(shipped.affectedNodeIds.filter((id) => inFocus.has(id)).length)
+      .toBe(change.affectedNodeIds.filter((id) => inFocus.has(id)).length);
+    expect(shipped.untouchedNodeIds.filter((id) => inFocus.has(id)).length)
+      .toBe(change.untouchedNodeIds.filter((id) => inFocus.has(id)).length);
+    // The unbounded lists name the whole diff; the shipped ones name at most the model.
+    expect(shipped.affectedNodeIds.length + shipped.untouchedNodeIds.length)
+      .toBeLessThan(change.affectedNodeIds.length + change.untouchedNodeIds.length);
+    expect(shipped.affectedNodeIds.length + shipped.untouchedNodeIds.length)
+      .toBeLessThanOrEqual(shippedIds.size);
+    // revisionOf reads these lists with `.includes`: for every drawn object (all the Evidence act can
+    // select) the bounded view must answer exactly as the unbounded one; an unshipped id reads unknown.
+    const drawn = boundExploreChangeView(change, model.nodes.map((node) => node.id));
+    for (const node of model.nodes) expect(revisionOf(drawn, node.id), node.id).toBe(revisionOf(change, node.id));
+    const dropped = change.affectedNodeIds.find((id) => !model.nodes.some((node) => node.id === id));
+    if (dropped) expect(revisionOf(drawn, dropped)).toBe("unknown");
+  });
   it("claims no equivalence, shows no PASS and names no absence", () => {
     expect(change.equivalence.state).toBe("not_yet");
     // Comments in the act discuss the badge by name in order to say why it is absent, so the

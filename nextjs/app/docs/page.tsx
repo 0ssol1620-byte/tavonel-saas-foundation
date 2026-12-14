@@ -14,7 +14,7 @@ import type { Route } from "next";
 import { PublicPageShell } from "@/components/public-page-shell";
 import { DocsSearch } from "@/components/docs-search";
 import { PageToc, tocEntries } from "@/components/docs/page-toc";
-import { DOCS_GROUPS, DOCS_REVIEWED, DOCS_SECTIONS, DOCS_VERSION, docsSearchIndex, findDocsSection, formatReviewDate } from "@/lib/docs-content";
+import { DOCS_GROUPS, DOCS_REVIEWED, DOCS_SECTIONS, DOCS_VERSION, findDocsSection, formatReviewDate } from "@/lib/docs-content";
 
 /*
   The two sections a reader almost always wants first (BA-218).
@@ -62,7 +62,7 @@ export default function DocsPage() {
             Upload or connect sources, confirm the preflight boundary, follow the compile as it runs
             on our servers, then read the World and the evidence under every object.
           </p>
-          <DocsSearch entries={docsSearchIndex()} />
+          <DocsSearch />
           <div className="tiles">
             {FEATURED.map((slug) => {
               const section = findDocsSection(slug);

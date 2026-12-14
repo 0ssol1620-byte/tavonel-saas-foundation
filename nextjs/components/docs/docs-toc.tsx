@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { Route } from "next";
-import { DOCS_GROUPS, DOCS_SECTIONS, docsSearchIndex } from "@/lib/docs-content";
+import { DOCS_GROUPS, DOCS_SECTIONS } from "@/lib/docs-content";
 import { DocsSearch } from "@/components/docs-search";
 import styles from "./docs-toc.module.css";
 
@@ -25,7 +25,8 @@ import styles from "./docs-toc.module.css";
   G3-009: the search box existed on /docs and on none of the twenty-three inner pages, so a
   reader who had followed a link into the reference had to go back to the index to look anything
   up. It lives here now, which puts it on every page the index is on -- one mount, not twenty-four
-  insertions -- and the index it searches is the same docsSearchIndex() /docs passes.
+  insertions. The index it searches is the static file both mounts fetch on first reach;
+  it is no longer passed as a prop, which is what put the whole corpus in every page's HTML.
 
   It is rendered once, above the desktop column, rather than inside both copies of the list: two
   mounts would mean two inputs with the same label and two Cmd-K listeners racing for focus.
@@ -67,7 +68,7 @@ export function DocsToc({ current }: { current: string }) {
 
   return (
     <div className={styles.rail} data-sticky-allowed="">
-      <DocsSearch entries={docsSearchIndex()} />
+      <DocsSearch />
       <nav className={styles.column} aria-label="Documentation">{list}</nav>
       <details className={styles.disclosure}>
         <summary>Docs index</summary>

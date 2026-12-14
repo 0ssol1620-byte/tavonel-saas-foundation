@@ -13,10 +13,16 @@ import type { ReactNode } from "react";
  * One function, shared by /docs and /api, because the same strings render on both.
  */
 export function withMarks(text: string): ReactNode[] {
-  return text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).map((part, index) => {
-    if (part.startsWith("**") && part.endsWith("**")) return <strong key={index}>{part.slice(2, -2)}</strong>;
-    if (part.length > 1 && part.startsWith("`") && part.endsWith("`")) return <code key={index}>{part.slice(1, -1)}</code>;
-    return <span key={index}>{part}</span>;
+  /*
+    Plain parts stay text nodes. Wrapping each one in a <span> cost a DOM element per
+    fragment -- and, on /docs/errors, an RSC flight element per fragment on top of the
+    markup -- for a wrapper no stylesheet selects. Empty split ends render nothing.
+  */
+  return text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).flatMap<ReactNode>((part, index) => {
+    if (part === "") return [];
+    if (part.startsWith("**") && part.endsWith("**")) return [<strong key={index}>{part.slice(2, -2)}</strong>];
+    if (part.length > 1 && part.startsWith("`") && part.endsWith("`")) return [<code key={index}>{part.slice(1, -1)}</code>];
+    return [part];
   });
 }
 

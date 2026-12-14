@@ -360,6 +360,28 @@ export function verificationOf(_node: { id: string }): ExploreVerification {
   return "not_evaluated";
 }
 
+/*
+  The shipped form of the change view: the id lists cut to the objects the bounded model
+  actually sent. The stage colours placements and the Change act counts shown objects by
+  intersecting these lists with the layout -- nothing on the client reads an id that was
+  not shipped -- while the compiled totals travel separately in `reached` and `counts`,
+  so bounding the lists never becomes a smaller published number (the same rule
+  `boundVisualWorld` applies to the model itself). Unbounded, the two lists named every
+  object in the 6,310-object diff and cost ~261KB of the /explore RSC payload, a third
+  of the page, to colour twelve placements.
+*/
+export function boundExploreChangeView(
+  change: ExploreChangeView,
+  shippedNodeIds: Iterable<string>,
+): ExploreChangeView {
+  const shipped = new Set(shippedNodeIds);
+  return {
+    ...change,
+    affectedNodeIds: change.affectedNodeIds.filter((id) => shipped.has(id)),
+    untouchedNodeIds: change.untouchedNodeIds.filter((id) => shipped.has(id)),
+  };
+}
+
 /* ----------------------------------------------------------------- ask views */
 
 export type ExploreAnswerRegion = {

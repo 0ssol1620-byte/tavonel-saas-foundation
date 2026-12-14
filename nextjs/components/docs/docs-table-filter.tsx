@@ -5,7 +5,7 @@ import { useId, useRef, useState } from "react";
 /**
  * A filter over a table that is already in the document (BQ-102).
  *
- * The error catalogue is 229 rows across seven tables. Finding one code meant scrolling seven
+ * The error catalogue is hundreds of rows across its group tables. Finding one code meant scrolling
  * tables or falling back to the browser's own find, which on a stacked phone rendering matches
  * text a reader cannot see the row for.
  *
@@ -17,7 +17,7 @@ import { useId, useRef, useState } from "react";
  *
  * `hidden` rather than `display: none` because it removes the row from the accessibility tree as
  * well as the layout, which is the point: a screen-reader user filtering to two codes should
- * hear two rows, not 229.
+ * hear two rows, not hundreds.
  */
 export function DocsTableFilter({ label }: { label: string }) {
   const inputId = useId();

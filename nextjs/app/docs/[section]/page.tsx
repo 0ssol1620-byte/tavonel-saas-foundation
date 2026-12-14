@@ -167,14 +167,19 @@ function Block({ block, endpoints, id }: { block: DocsBlock; endpoints: Map<stri
           <table className="docs-table">
             <thead><tr>{block.head.map((cell) => <th key={cell}>{cell}</th>)}</tr></thead>
             <tbody>
-              {block.rows.map((row) => (
+              {block.rows.map((row, rowIndex) => (
                 /*
                   BQ-102. A row that carries a stable identifier in its first cell gets that
                   identifier as an anchor, so one error code is a linkable address. `slugify`
                   is the documentation's own, the same function the heading anchors use.
+
+                  The key is the position, not the row text: a key is serialized into the
+                  RSC flight payload, so keying by the joined row shipped the whole error
+                  catalogue a second time inside the flight data on /docs/errors. Rows are
+                  static server-rendered content; nothing reorders them client-side.
                 */
                 <tr
-                  key={row.join("|")}
+                  key={rowIndex}
                   id={block.rowAnchors ? slugify(row[0] ?? "") || undefined : undefined}
                 >
                   {row.map((cell, index) => (
