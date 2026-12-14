@@ -4,6 +4,7 @@ import base64
 import hashlib
 import json
 import hmac
+import logging
 import os
 import re
 from datetime import UTC, datetime
@@ -83,6 +84,18 @@ OCR_PAGE_RANGES_ENABLED: Final = os.getenv("TAVONEL_OCR_PAGE_RANGES_ENABLED") ==
 # whole document. Off unless set, so an image built from this source refuses exactly as before until it is switched
 # on; the customer OCR path (no valid gate context) never skips whatever this says.
 OCR_GATE_PAGE_SKIP_ENABLED: Final = os.getenv("TAVONEL_OCR_GATE_PAGE_SKIP_ENABLED") == "true"
+# Document-level bound on recognition conflicts. A request without a valid gate context (or with the switch above
+# off) keeps 128 exactly. A signed gate request that may skip pages (the Jev shadow benchmark) is held to the larger
+# bound below instead of refusing a long document for its conflict count. Derivation, worst case per conflict, UTF-8
+# JSON (ensure_ascii=False): each candidate is bounded at 2000 chars (merge_korean_lines), up to 4 bytes a char = 8000 B;
+# a conflict region carries two candidates (16000 B), its own `text` (8000 B) and the same text again inside the
+# document `text` (8000 B), plus ~2 KiB of keys, hashes, polygons and bbox: 34048 B. The worker reads at most
+# JEV_SHADOW_MAX_RESPONSE_BYTES = 12 MiB (quarantine-sidecar/foundation-cdr-worker/src/ocr.ts), so 256 conflicts
+# are at most 8.31 MiB and leave 3.69 MiB for the non-conflict regions. Real lines are far shorter, so this is a
+# ceiling, not a typical answer.
+MAX_RECOGNITION_CONFLICTS: Final = 128
+GATE_MAX_RECOGNITION_CONFLICTS: Final = 256
+OCR_LOG = logging.getLogger("uvicorn.error")
 PAGE_RANGE: Final = re.compile(r"^(\d{1,6})-(\d{1,6})$")
 PAGE_RANGE_SCHEMA: Final = "tavonel.ocr_page_range.v1"
 OCR_MODEL_SHA256: Final = {
@@ -848,6 +861,26 @@ def read_pages(
     return regions
 
 
+def conflict_bound_for(skipped: dict[int, PageGeometryRefusal] | None) -> int:
+    """`skipped` is a dict only for a signed gate request with the switch on; every other request keeps 128."""
+    return MAX_RECOGNITION_CONFLICTS if skipped is None else GATE_MAX_RECOGNITION_CONFLICTS
+
+
+def log_gate_read(
+    page_count: int, skipped: dict[int, PageGeometryRefusal] | None, conflicts: int, conflict_bound: int
+) -> None:
+    """One counters-only line for a gate request that skipped a page or went past the customer conflict bound.
+
+    Counts and 0-based page indexes only (at most 64 shown); no text, no bbox, no hash.
+    """
+    if skipped is None or not (skipped or conflicts > MAX_RECOGNITION_CONFLICTS):
+        return
+    OCR_LOG.info(
+        "ocr_gate_read pages_read=%d pages_skipped=%d skipped_indexes=%s conflicts=%d conflict_bound=%d",
+        page_count - len(skipped), len(skipped), sorted(skipped)[:64], conflicts, conflict_bound,
+    )
+
+
 def extract_text(
     payload: bytes, on_page=None, skipped: dict[int, PageGeometryRefusal] | None = None
 ) -> tuple[str, int, list[OcrRegion]]:
@@ -866,11 +899,14 @@ def extract_text(
         if page_count < 1 or page_count > PAGES_LIMIT:
             raise HTTPException(422, "OCR source page count is not qualified")
         regions = read_pages(document, range(page_count), on_page, skipped)
+        conflict_bound = conflict_bound_for(skipped)
+        conflicts = sum("recognitionConflict" in region for region in regions)
+        log_gate_read(page_count, skipped, conflicts, conflict_bound)
         if skipped and len(skipped) == page_count:
             # Nothing was read: refuse with the first page's own refusal, as a request without a gate would.
             raise next(iter(skipped.values()))
         text = "\n".join(region["text"] for region in regions).strip()
-        if sum("recognitionConflict" in region for region in regions) > 128:
+        if conflicts > conflict_bound:
             raise HTTPException(422, "OCR recognition conflict count exceeds bound")
         if not text:
             raise HTTPException(422, "OCR source has no extractable text regions")
@@ -998,7 +1034,10 @@ NDJSON_MEDIA_TYPE: Final = "application/x-ndjson"
 NEWLINE: Final = chr(10)
 
 
-def ocr_result_body(text: str, page_count: int, regions: list[OcrRegion], input_sha256: str) -> dict:
+def ocr_result_body(
+    text: str, page_count: int, regions: list[OcrRegion], input_sha256: str,
+    conflict_bound: int = MAX_RECOGNITION_CONFLICTS,
+) -> dict:
     """The one place the result shape is written.
 
     Both the buffered response and the last line of the streamed response come from here, so a
@@ -1006,7 +1045,7 @@ def ocr_result_body(text: str, page_count: int, regions: list[OcrRegion], input_
     Anything that qualifies one qualifies the other.
     """
     conflicted = [region for region in regions if "recognitionConflict" in region]
-    if len(conflicted) > 128:
+    if len(conflicted) > conflict_bound:
         raise HTTPException(422, "OCR recognition conflict count exceeds bound")
     if conflicted and not OCR_CONFLICT_V3_ENABLED:
         raise HTTPException(422, "OCR recognition conflict requires qualified v3 reader")
@@ -1131,7 +1170,7 @@ def ocr(
         )
         return JSONResponse(
             content=with_gate_partial(
-                with_gate_receipts(ocr_result_body(text, page_count, regions, expected_digest), receipts), skipped
+                with_gate_receipts(ocr_result_body(text, page_count, regions, expected_digest, conflict_bound_for(skipped)), receipts), skipped
             ),
             headers={"cache-control": "no-store"},
         )
@@ -1204,7 +1243,7 @@ def ocr(
                 payload, regions, gate_read_indexes(page_count, skipped), gate_context, gate_refusal
             )
             body = with_gate_partial(
-                with_gate_receipts(ocr_result_body(text, page_count, regions, expected_digest), receipts), skipped
+                with_gate_receipts(ocr_result_body(text, page_count, regions, expected_digest, conflict_bound_for(skipped)), receipts), skipped
             )
             yield (json.dumps(body, ensure_ascii=False) + NEWLINE).encode("utf-8")
             return

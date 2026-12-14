@@ -15,7 +15,7 @@ SOURCE = (ROOT / "app.py").read_text(encoding="utf-8")
 tree = ast.parse(SOURCE)
 names = {"OCR_MODEL_SHA256", "RECOGNIZER_IDENTITIES", "OcrRegion", "RasterLine",
          "rapidocr_lines", "recognition_candidate", "_script_counts", "_bounds", "_intersection_over_union",
-         "_prefer_korean", "PageGeometryRefusal", "merge_korean_lines", "row_major_lines", "OCR_ROW_MAJOR_ORDER_ENABLED", "normalized_bbox", "raster_regions", "ocr_result_body"}
+         "_prefer_korean", "PageGeometryRefusal", "merge_korean_lines", "row_major_lines", "OCR_ROW_MAJOR_ORDER_ENABLED", "normalized_bbox", "raster_regions", "ocr_result_body", "MAX_RECOGNITION_CONFLICTS"}
 selected = []
 for node in tree.body:
     if isinstance(node, (ast.FunctionDef, ast.ClassDef)) and node.name in names or isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.target.id in names:
@@ -106,7 +106,7 @@ def test_fictional_worker_ocr_v3_contract() -> None:
     except HTTPException: pass
     else: raise AssertionError("v2 raster path did not refuse the discovered conflict before stream finalization")
     ns["OCR_CONFLICT_V3_ENABLED"] = True
-    assert SOURCE.count("ocr_result_body(text, page_count, regions, expected_digest)") == 2
+    assert SOURCE.count("ocr_result_body(text, page_count, regions, expected_digest, conflict_bound_for(skipped))") == 2
 
     negatives = 0
     for g, k in [([general], [korean, {**korean, "polygon": [[12, 20], [112, 20], [112, 40], [12, 40]]}]),
