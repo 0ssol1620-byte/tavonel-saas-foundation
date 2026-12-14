@@ -1044,9 +1044,10 @@ export const JEV_SHADOW_MAX_TIMEOUT_MS = 600_000;
 /** A leg given less than one ordinary OCR request is not dispatched at all. */
 export const JEV_SHADOW_MIN_TIMEOUT_MS = OCR_REQUEST_TIMEOUT_MS;
 /** The leg holds ~3x the PDF plus the answer in a 128 MB isolate shared with customer work: a larger PDF is skipped, a larger answer is a failed read. */
-/* 18 MiB = the GPU reader's MAX_INPUT_BYTES (workers/foundation-ocr-gpu/app.py), so a larger sanitized PDF would be refused there anyway.
-   8 MiB (the first cut) skipped even a 7-page scan: its sanitized PDF is 9,263,844 B (2026-12-14 pilot run, jev_shadow_leg skipped byteSize 9263844). */
-export const JEV_SHADOW_MAX_PDF_BYTES = 18 * 1024 * 1024;
+/* 24 MiB: 3 x 24 + the 12 MiB answer = 84 MiB of the 128 MB isolate. The GPU reader must take it too: its input bound is
+   TAVONEL_OCR_MAX_INPUT_BYTES (default 18 MiB at stage 0, 45 MiB at stage 1: workers/foundation-ocr-gpu/app.py), and a larger sanitized PDF is skipped here.
+   Measured sanitized sizes of the pilot scans (2026-12-14): 6.5 MB (8 pages), 9.3 MB (7 pages), 23.3 MB (36 pages, cand-052: skipped at 18 MiB, byteSize 23255675). */
+export const JEV_SHADOW_MAX_PDF_BYTES = 24 * 1024 * 1024;
 export const JEV_SHADOW_MAX_RESPONSE_BYTES = 12 * 1024 * 1024;
 
 /** Request ceiling for a leg with `remainingWallMs` left, or null when it cannot fit (skip). */
