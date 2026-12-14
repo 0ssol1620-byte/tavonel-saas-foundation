@@ -77,7 +77,7 @@ describe("the evidence page view", () => {
   });
 
   it("is server-only: no client module may import it", () => {
-    const importers = ["app/evidence/page.tsx", "app/product/document-understanding/page.tsx"];
+    const importers = ["app/evidence/page.tsx"];
     for (const file of importers) {
       const source = read(file);
       expect(source).toContain("sampleEvidencePage");

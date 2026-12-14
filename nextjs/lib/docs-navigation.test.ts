@@ -41,8 +41,6 @@ const tocCss = read("../components/docs/docs-toc.module.css");
 describe("one scroll offset for a fragment jump", () => {
   const sheets = [
     "../app/product-polish.css",
-    "../app/resources/resources.module.css",
-    "../app/product/continuous-knowledge/continuous-knowledge.module.css",
     "../components/docs/api-reference.module.css",
     "../components/docs/page-toc.module.css",
   ];
@@ -63,7 +61,7 @@ describe("one scroll offset for a fragment jump", () => {
     expect(read(sheet)).not.toMatch(/scroll-margin-top:/);
   });
 
-  it.each(["../app/docs/[section]/page.tsx", "../app/cookbooks/[slug]/page.tsx", "../app/api/page.tsx", "../app/developers/page.tsx", "../app/docs/page.tsx", "../app/integrations/page.tsx"])(
+  it.each(["../app/docs/[section]/page.tsx", "../app/cookbooks/[slug]/page.tsx", "../app/api/page.tsx", "../app/developers/page.tsx", "../app/docs/page.tsx"])(
     "leaves no reference to the retired marker class in %s",
     (page) => {
       expect(read(page)).not.toContain("page-toc.module.css");

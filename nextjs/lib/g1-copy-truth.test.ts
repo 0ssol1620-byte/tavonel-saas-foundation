@@ -40,12 +40,13 @@ function docsText(slug: string): string {
   return strings.join("\n");
 }
 
-const integrations = () => copy("app/integrations/page.tsx");
+// /integrations is a 308 to /connect (3-8a); its copy now lives in the connect route's source data.
+const integrations = () => copy("components/v34/routes/connect/connect-sources.ts");
 const agent = read("public/developer/tavonel-source-agent.py");
 
 afterEach(() => vi.unstubAllEnvs());
 
-describe("G1-COPY: /integrations", () => {
+describe("G1-COPY: /connect (was /integrations)", () => {
   // D-12 (delegated decision 2026-11-09): the arranged-intake sentence is now the workspace's.
   it("1. states where your own sources are compiled, not that five systems connect today", () => {
     const page = integrations();
@@ -311,7 +312,7 @@ describe("WO-LF-0: local-folder copy says what the agent does today", () => {
   it("renders the one sentence on the pricing row and the workspace gate, and the old one nowhere", () => {
     expect(copy("components/pricing-page-client.tsx")).toContain("${LOCAL_FOLDER_AGENT_SENTENCE}");
     expect(copy("app/workspace/page.tsx").split("${LOCAL_FOLDER_AGENT_SENTENCE}")).toHaveLength(3);
-    for (const path of ["lib/billing-catalog.ts", "app/pricing/page.tsx", "components/pricing-page-client.tsx", "app/workspace/page.tsx", "components/workspace/source-choices.tsx", "app/integrations/page.tsx"]) {
+    for (const path of ["lib/billing-catalog.ts", "app/pricing/page.tsx", "components/pricing-page-client.tsx", "app/workspace/page.tsx", "components/workspace/source-choices.tsx", "components/v34/routes/connect/connect-sources.ts"]) {
       expect(copy(path), path).not.toMatch(/local-folder connections|assisted setup|configure the first route with you/i);
     }
   });

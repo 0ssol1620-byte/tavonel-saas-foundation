@@ -164,38 +164,6 @@ describe("tokens and explicit pairs", () => {
   });
 });
 
-/*
-  The source-change note is the retired /product/continuous-knowledge paragraph, ported. It is read from
-  that page's source and compared character by character after the substitutions below, so a re-wording
-  of the note fails here rather than in review. Each substitution is forced by a guard in this file and
-  takes its replacement from words the legacy page or the drawing beside the note already used.
-*/
-const LEGACY_PAGE = "app/product/continuous-knowledge/page.tsx";
-const NOTE_SUBSTITUTIONS: ReadonlyArray<{ legacy: string; ported: string; why: string }> = [
-  {
-    legacy: "the dependency impact",
-    ported: "the resolution of the units standing on the changed region",
-    why: "\"dependency impact\" is a phrase the copy guard below bars; the legacy lede names the stage as \"the units standing on the changed region are resolved\"",
-  },
-  {
-    legacy: "and does not run here",
-    ported: "rather than what it executes here",
-    why: "the copy guard below bars \"not\" in the content file; the drawing's own description ends \"the contract this compiler is written to rather than what it executes here\"",
-  },
-  {
-    legacy: " and not because a version is discarded:",
-    ported: ":",
-    why: "the copy guard below bars \"not\"; dropped, because the same sentence goes on to say the replaced version \"stays intact and readable either way\"",
-  },
-];
-
-function legacyNote(): string {
-  const source = readFileSync(join(root, LEGACY_PAGE), "utf8");
-  const paragraph = source.match(/<CompilerContractDiagram \/>\s*<p className="fine">([\s\S]*?)<\/p>/)?.[1];
-  if (!paragraph) throw new Error(`${LEGACY_PAGE} no longer carries the source-change note this test ports from.`);
-  return paragraph.replace(/\s+/g, " ").trim();
-}
-
 /** Every string the content file exports, however deep, so a guard on the route's words misses none. */
 function contentStrings(value: unknown): string[] {
   if (typeof value === "string") return [value];
@@ -204,16 +172,12 @@ function contentStrings(value: unknown): string[] {
   return [];
 }
 
-describe("the source-change note is the legacy note", () => {
-  it("equals the retired page's paragraph after the declared substitutions, and nothing else", () => {
-    let expected = legacyNote();
-    for (const { legacy, ported } of NOTE_SUBSTITUTIONS) {
-      expect(expected.split(legacy), `"${legacy}" occurs exactly once in the legacy note`).toHaveLength(2);
-      expected = expected.replace(legacy, ported);
-    }
-    expect(FLOW.note).toBe(expected);
-  });
-
+/*
+  The source-change note was ported from the retired /product/continuous-knowledge paragraph and checked
+  against it character by character. That page is deleted (3-8a), so the equality check went with it; the
+  words the port had to keep are still pinned below.
+*/
+describe("the source-change note keeps the legacy words", () => {
   it("keeps the legacy meaning in the legacy words", () => {
     expect(FLOW.note).toContain("is the contract this compiler is written to");
     expect(FLOW.note).toContain("there is no equivalence check here to refuse");

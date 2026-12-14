@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { BILLING_OFFERS } from "./billing-catalog";
 import { CLAIM_STATE } from "./claim-state";
 import { readCapabilities } from "./capabilities";
-import { CONTRACT_CLAUSES, CONTRACT_STATE, clause } from "./compiler-contract";
+import { CONTRACT_CLAUSES, CONTRACT_STATE } from "./compiler-contract";
 import { monthlyTotalUsd } from "../components/pricing-page-client";
 import { DOCS_SECTIONS } from "./docs-content";
 import { CAPABILITY_MANIFEST } from "../../shared/capabilityManifest";
@@ -62,13 +62,6 @@ const BASE_CLAIM_SURFACES = [
   "lib/landing-v2-copy.ts",
   "components/pricing-page-client.tsx",
   "app/pricing/page.tsx",
-  "app/product/page.tsx",
-  // Added at integration (stage 2 C14): the page carrying the worst version of the abstention
-  // claim was not on this list at all, so the guard could not have caught it. A category page
-  // that says where its category stops is exactly the page a buyer reads for the limits.
-  "app/knowledge-compiler/page.tsx",
-  "app/product/compiled-world/page.tsx",
-  "app/product/document-understanding/page.tsx",
   "app/solutions/[slug]/page.tsx",
   // 2026-11-09: the five proof framings moved here from the detail page; the same rules hold them.
   "lib/solution-proof-picks.ts",
@@ -192,103 +185,6 @@ describe("product claims sync", () => {
     const removed = "Typed edges between objects: what supports, supersedes, depends on or contradicts what.";
     const found = OVERCLAIM_PHRASES.filter((phrase) => removed.toLowerCase().includes(phrase));
     expect(found.length, "M03's RELATIONS sentence must be caught").toBeGreaterThan(0);
-  });
-
-  /*
-    Hard-coding beats drift only until someone edits one copy. These two pages must read the
-    registry rather than restate it, so the check is on the import and not only on the wording.
-  */
-  it("derives the document-understanding read claim from the capability manifest", () => {
-    const page = read("app/product/document-understanding/page.tsx");
-    expect(page, "the READ card must import the manifest, not restate it")
-      .toMatch(/from "\.\.\/\.\.\/\.\.\/\.\.\/shared\/capabilityManifest"/);
-    expect(page).toContain("CAPABILITY_MANIFEST.entries");
-    // The claim is only sayable while the manifest says it. Named here so a manifest change that
-    // makes the copy false is a failing test rather than a silent public claim.
-    const pdf = CAPABILITY_MANIFEST.entries.find((entry) => entry.mime === "application/pdf")!;
-    expect(pdf.preserved).toEqual(["page", "paragraph_text", "bbox1000"]);
-    expect(pdf.knownLimitations as readonly string[]).toContain("no_table_or_formula_extraction");
-    expect(pdf.knownLimitations as readonly string[]).toContain("no_native_structure_reader_yet");
-    /*
-      Both derived sentences degrade loudly, not into malformed copy. A manifest that narrowed to
-      one accepted Office/ODF format would make `slice(0, -1).join(", ")` print
-      " and DOCX are converted ...", and an empty one " and undefined ...", on a public page.
-      Asserted at source because the page throws at module scope: the same reason the M05 case
-      reads the initialiser rather than rendering the component.
-    */
-    expect(page, "an empty Office list must throw rather than print ' and undefined'")
-      .toContain("if (OFFICE.length === 0)");
-    expect(page, "the conversion sentence must agree with the count the manifest gives it")
-      .toContain("OFFICE.length > 1");
-  });
-
-  it("derives the compiled-world identity and relation claims from the compiler contract", () => {
-    const page = read("app/product/compiled-world/page.tsx");
-    expect(page, "the OBJECTS and RELATIONS cards must import their clause")
-      .toContain('from "@/lib/compiler-contract"');
-    expect(page).toContain('clause("stable-semantic-identity")');
-    expect(page).toContain('clause("typed-dependencies")');
-    /*
-      BA-013 took the readiness ladder off the card -- the state word and "Not offered as a
-      shipped capability in this deployment" printed under two of six product cards -- and left
-      the pointer to the clause. So the tie to the registry is no longer a rendered label, and
-      this pins the thing that replaced it, which fails harder: the page declares the two states
-      its copy was written against and throws at module scope if either moves, so a clause that
-      flips stops the build instead of relabelling a sentence that has become false. The
-      assertion below on "are not merged automatically" is the other half of the same tie and is
-      unchanged.
-    */
-    expect(page, "the page names the clause states its copy was written against")
-      .toContain('IDENTITY.state !== "direction" || RELATIONS.state !== "demonstrated"');
-    expect(page, "and a state change stops the build rather than relabelling stale copy")
-      .toContain("re-derive the OBJECTS and RELATIONS cards");
-    expect(clause("stable-semantic-identity").state).toBe("direction");
-    expect(clause("typed-dependencies").state).toBe("demonstrated");
-    expect(page, "the ladder vocabulary belongs to /product/continuous-knowledge, not to a card")
-      .not.toContain("CONTRACT_STATE");
-  });
-
-  /*
-    The copy and the clause state, tied together in both directions.
-
-    While identity merge is `direction`, the card has to say it is not automatic. The day the
-    clause flips to `demonstrated` this test fails, which is the point: the sentence is re-derived
-    in the commit that ships the capability, not left standing as a truth that has changed.
-  */
-  it("keeps the identity card honest for whichever state the clause holds", () => {
-    const card = strip(read("app/product/compiled-world/page.tsx")).toLowerCase();
-    if (clause("stable-semantic-identity").state === "direction") {
-      expect(card, "identity merge is a direction; the card must say it is not automatic")
-        .toContain("are not merged automatically");
-    } else {
-      expect(card, "the clause ships; this card's sentence must be re-derived").toBe("re-derive me");
-    }
-  });
-
-  it("names only relation predicates some engine emits", () => {
-    const card = strip(read("app/product/compiled-world/page.tsx"));
-    /*
-      `lib/core-runtime-v2.ts` projects the claim-to-evidence edge, the claim-to-entity
-      `mentions` relation and the `contradicts` candidate built from a validation_record since
-      audit R3-K09, and the entity-to-entity `purchases_from` / `supplies` relations since
-      ai-knowledge-compiler#193 (ADR-009). The TypeScript fallback engine
-      emits a different set, whose two heuristics have a *document* as their subject -- which is
-      why `mentions` and `mentions_entity` are not the same claim and are not written as one.
-    */
-    const live = read("lib/core-runtime-v2.ts");
-    expect(live, "the live projection emits supported_by").toContain('type: "supported_by" as const');
-    expect(live, "the live relation allowlist is the Core's own predicates, supply chain included")
-      .toContain('const CORE_RELATION_PREDICATES = new Set(["mentions", "supplies", "purchases_from"])');
-    expect(live, "a validation_record becomes a contradicts edge").toContain('type: "contradicts"');
-    for (const predicate of ["supported_by", "mentions_entity", "discusses_topic"]) {
-      expect(read("lib/collection-compiler.ts"), `the fallback engine emits ${predicate}`)
-        .toContain(predicate);
-    }
-    for (const predicate of ["supported_by", "mentions", "contradicts"]) {
-      expect(card, `the card names the emitted predicate ${predicate}`).toContain(predicate);
-    }
-    // A contradiction is a candidate a person resolves; the card may not say it is resolved.
-    expect(card, "the contradiction limit travels with the predicate").toContain("candidate and sent to review");
   });
 
   /*
@@ -487,7 +383,7 @@ describe("product claims sync", () => {
     const R1_RATE = /per standard page|STANDARD_PAGE_USD|MAXIMUM_PAGE_USD|PROCESSING_UNIT_USD|\$\s?0\.\d/;
     for (const [surface, source] of [
       ["pricing", pricing], ["docs", read("lib/docs-content.ts")],
-      ["enterprise", ["enterprise-content.ts", "enterprise.tsx"].map((name) => read(`components/v34/routes/enterprise/${name}`)).join("\n")], ["guide", read("lib/guide-content.ts")], ["integrations", read("app/integrations/page.tsx")],
+      ["enterprise", ["enterprise-content.ts", "enterprise.tsx"].map((name) => read(`components/v34/routes/enterprise/${name}`)).join("\n")], ["guide", read("lib/guide-content.ts")], ["connect", read("components/v34/routes/connect/connect-sources.ts")],
     ] as const) {
       expect(source, `R1: ${surface} publishes no overage rate`).not.toMatch(R1_RATE);
     }

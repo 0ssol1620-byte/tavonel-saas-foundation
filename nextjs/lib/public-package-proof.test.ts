@@ -117,8 +117,6 @@ describe("public emitted-package proof", () => {
     expect(markup).not.toContain("not a customer compile");
     expect(markup).not.toContain("/reproducibility/sample-world");
     expect(markup).not.toContain("signature verified");
-    const page = readFileSync(new URL("../app/product/compiled-world/page.tsx", import.meta.url), "utf8");
-    expect(page).toContain("<PublicPackageProof artifact={exploreSampleArtifact} sources={exploreSampleDocuments} runtime={exploreSampleArtifact.coreExecution.runtime} />");
   });
 
   it("preserves reference-render source distinctions and native disclosure/navigation semantics", () => {

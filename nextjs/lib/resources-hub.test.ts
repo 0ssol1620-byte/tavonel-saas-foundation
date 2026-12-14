@@ -20,6 +20,14 @@ import {
   resourceFilterHref,
 } from "./site-navigation";
 import { COOKBOOKS } from "./cookbook-content";
+import nextConfig from "@/next.config.mjs";
+
+/* The retired marketing routes (3-8a) have no page file; each answers a permanent redirect, which is still an answer. */
+const RETIRED_SOURCES = new Set(
+  ((await nextConfig.redirects!()) as Array<{ source: string; permanent: boolean }>)
+    .filter((redirect) => redirect.permanent)
+    .map((redirect) => redirect.source),
+);
 
 /*
   WG-048 / WG-051 / WG-074: the two ways the hub's filter can quietly stop working.
@@ -79,11 +87,8 @@ describe("the resources hub can be narrowed by purpose and workflow", () => {
     }
   });
 
-  it("has a hiding rule and a label for every tag", () => {
-    const css = read("../app/resources/resources.module.css");
+  it("has a label for every tag", () => {
     for (const tag of ALL_TAGS) {
-      expect(css, `resources.module.css has no :target rule for ${tag}`)
-        .toContain(`.hub:has(:global(#find-${tag}):target) [data-tags]:not([data-tags~="${tag}"])`);
       expect(RESOURCE_TAG_LABELS[tag], `${tag} has no label`).toBeTruthy();
     }
   });
@@ -118,41 +123,15 @@ describe("the resources hub can be narrowed by purpose and workflow", () => {
     expect(hubRuleProblems("", ALL_TAGS)).toHaveLength(ALL_TAGS.length);
   });
 
-  it("keeps all nine descriptions in the HTML at every filter state", () => {
-    /*
-      WG-074. Narrowing happens in CSS over a fully rendered list, so the body stays searchable by
-      Ctrl+F and by a crawler. A server-filtered page would drop the other entries out of the
-      document, which is the thing this test exists to prevent, so the page maps the whole array
-      and takes no search params.
-    */
-    const page = read("../app/resources/page.tsx");
-    expect(page).toContain("RESOURCE_LINKS.map");
-    expect(page).not.toContain("searchParams");
-    expect(page).not.toContain('"use client"');
-  });
-
   it("links only to pages that exist, and never to a draft cookbook", () => {
     const app = resolve(import.meta.dirname, "../app");
     // EN-0: the cookbooks index is on the hub; a draft record never is.
     expect(RESOURCE_LINKS.map((link) => link.href)).toContain("/cookbooks");
     for (const link of RESOURCE_LINKS) {
       expect(link.href, "the hub does not link a draft cookbook").not.toContain("/cookbooks/");
-      expect(existsSync(resolve(app, `${link.href.slice(1)}/page.tsx`)), `${link.href} has no page`)
+      expect(existsSync(resolve(app, `${link.href.slice(1)}/page.tsx`)) || RETIRED_SOURCES.has(link.href), `${link.href} has no page and no redirect`)
         .toBe(true);
     }
-  });
-
-  /*
-    Script budget (§22): the hub's tiles are in its first viewport, and the /guide and /cookbooks
-    entries the enablement batch added prefetched 6,214 transferred script bytes of their route
-    chunks (review N-2). Those two are linked without prefetch; the entries main already had are not
-    changed here.
-  */
-  it("does not prefetch the guide or the cookbooks index from the hub", () => {
-    const page = read("../app/resources/page.tsx");
-    expect(page).toContain('const NOT_PREFETCHED = new Set(["/guide", "/cookbooks"]);');
-    expect(page).toContain("<Link href={link.href as Route} prefetch={NOT_PREFETCHED.has(link.href) ? false : undefined}>");
-    expect(RESOURCE_LINKS.map((link) => link.href)).toEqual(expect.arrayContaining(["/guide", "/cookbooks"]));
   });
 
   it("marks a representative case only where a real compiled result is published", () => {
@@ -206,8 +185,6 @@ describe("nothing links a draft cookbook", () => {
     source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
 
   const linkSources = [
-    "../app/resources/page.tsx",
-    "../app/resources/resources.module.css",
     "../app/solutions/[slug]/page.tsx",
   ];
 

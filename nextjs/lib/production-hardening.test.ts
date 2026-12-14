@@ -261,8 +261,7 @@ describe("2026-09-05 production hardening", () => {
   });
 
   it("has one definitive Knowledge Compiler URL and production-gates capture routes", () => {
-    const redirect = read("app/product/knowledge-compiler/page.tsx");
-    expect(redirect).toContain('permanentRedirect("/knowledge-compiler")');
+    // The /product/knowledge-compiler stub page is deleted (3-8a); next.config.mjs V34_REDIRECTS owns the 308.
     expect(read("app/sitemap.ts")).not.toContain('"/product/knowledge-compiler"');
     expect(read("app/dev/layout.tsx")).toContain('process.env.VERCEL_ENV === "production"');
     // /film is a held V34 route: its layout uses the release helper's fail-closed rule (lib/v34/release.ts).

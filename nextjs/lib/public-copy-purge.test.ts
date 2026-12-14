@@ -32,19 +32,10 @@ const SALES_SURFACES = [
   ...V34_SALES_SURFACES,
   "",
   "benchmarks",
-  "product",
-  "product/compiled-world",
-  // `product/continuous-knowledge` stopped being a stub in this campaign: it is in the sitemap,
-  // its own test forbids `index: false` on it, and it is linked from /product. That makes it a
-  // sales surface, and a sales surface that is on no list is a page nobody checks.
-  "product/continuous-knowledge",
-  "product/document-understanding",
-  "product/knowledge-compiler",
   // The hub and the five detail pages. The hub reads its cards from the detail page record, so
   // the two entries check one body of copy from both ends.
   "solutions",
   "solutions/[slug]",
-  "integrations",
   "pricing",
   "enterprise",
   "security",
@@ -55,14 +46,12 @@ const SALES_SURFACES = [
   "api",
   "contact",
   "login",
-  "resources",
   /*
     `sources` is the support-tier page: indexable, in the sitemap, linked from /integrations and
     /product, and the page a buyer opens to find out whether their own files are readable. That is
     a sales surface, and a sales surface that is on no list is a page nobody checks.
   */
   "sources",
-  "knowledge-compiler",
   "changelog",
   "status",
   // `trust` answers buyer questions and is linked from the footer, so it is a sales surface and

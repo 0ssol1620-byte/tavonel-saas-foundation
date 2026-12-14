@@ -689,8 +689,9 @@ describe("CA S04 the privacy notice states deletion mechanics and no invented nu
   The pins below now hold what the script does -- one sync by default, a resident mode, a bounded
   retry -- and still refuse any wording that makes the agent sound managed or watched by us.
 */
-describe("CA I04 /integrations states how the customer-run agent actually behaves", () => {
-  const page = read("app/integrations/page.tsx");
+describe("CA I04 /connect (was /integrations) states how the customer-run agent actually behaves", () => {
+  // /integrations is a 308 to /connect (3-8a); the same copy lives in the connect route's source data.
+  const page = read("components/v34/routes/connect/connect-sources.ts");
 
   it.each([
     ["one run is one sync by default", "By default one invocation performs one sync and exits"],

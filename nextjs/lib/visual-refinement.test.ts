@@ -40,7 +40,7 @@ describe("2026-09-20 visual refinement", () => {
     // every route's render-blocking CSS, and the routes that render a Hangul glyph must not
     // lose the faces that draw it.
     expect(read("app/globals.css")).not.toContain('@import "./wanted-sans-korean.css"');
-    for (const route of ["app/changelog/page.tsx", "app/evidence/page.tsx", "app/product/document-understanding/page.tsx", "app/workspace/layout.tsx"]) {
+    for (const route of ["app/changelog/page.tsx", "app/evidence/page.tsx", "app/workspace/layout.tsx"]) {
       expect(read(route)).toContain('import "@/app/wanted-sans-korean.css"');
     }
     expect(read("public/fonts/OFL.txt")).toContain("SIL OPEN FONT LICENSE");

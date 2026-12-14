@@ -67,13 +67,10 @@ const COPY_MODULES = [
 /** The marketing routes named in the campaign brief, each as the file that carries its copy. */
 const MARKETING_PAGES = [
   "app/page.tsx",
-  "app/product/page.tsx",
-  "app/knowledge-compiler/page.tsx",
   "app/explore/page.tsx",
   "app/pricing/page.tsx",
   "app/enterprise/page.tsx",
   "app/solutions/page.tsx",
-  "app/integrations/page.tsx",
   "app/developers/page.tsx",
 ] as const;
 
@@ -95,8 +92,6 @@ const DISCLOSURE_SURFACES: Record<string, string> = {
   "app/reproducibility/page.tsx": "the frozen fixtures and what rerunning them does and does not settle",
   "app/research/program/page.tsx": "13.20 puts the open problems and the failed experiments here",
   "app/research/notes/page.tsx": "13.20 puts the failure records here, with their context",
-  "app/product/continuous-knowledge/page.tsx": "the eight contract clauses and the state each one holds here",
-  "app/product/document-understanding/page.tsx": "what the read recovers, derived from the capability manifest",
   "app/privacy/page.tsx": "legal: what is collected, what is not, and what deletion does step by step",
   "app/terms/page.tsx": "legal: the agreement, including the limitations it states",
   "app/refunds/page.tsx": "legal: the refund bright line and what falls outside it",
