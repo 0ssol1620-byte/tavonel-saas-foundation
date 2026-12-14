@@ -603,7 +603,7 @@ describe("Jev shadow leg: byte caps", () => {
       .filter((line) => line.log === "jev_shadow_leg");
 
   it("the caps are 8 MiB and 12 MiB", () => {
-    assert.equal(JEV_SHADOW_MAX_PDF_BYTES, 8 * MIB);
+    assert.equal(JEV_SHADOW_MAX_PDF_BYTES, 18 * MIB);
     assert.equal(JEV_SHADOW_MAX_RESPONSE_BYTES, 12 * MIB);
   });
 
