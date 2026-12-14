@@ -7,9 +7,12 @@ import { describe, expect, it } from "vitest";
 import { ProofSurface, type ProofSurfaceProps } from "@/components/v34/ui/proof-surface";
 import { signedProductDemo, type SignedProductDemo } from "@/lib/signed-product-demo";
 import {
+  evidenceStatusOfCandidateValidation,
   evidenceStatusOfDemo,
+  evidenceStatusOfExportSignature,
   REVISION_STATES,
   revisionOfChange,
+  revisionOfManifestDigest,
   VERIFICATION_STATES,
   verificationOfSignedExport,
   type EvidenceStatus,
@@ -198,8 +201,11 @@ describe("the model: two attributes, each read from the backend record", () => {
     expect(tree.length).toBeGreaterThan(100);
     const literals = tree.flatMap((file) => scanEvidenceStatus(file, readFileSync(join(root, file), "utf8"))).filter((v) => v.guard === "verified-output" && /literal/.test(v.detail));
     expect(literals).toEqual([]);
-    // and inside the model it is written once, from the backend's own boolean
-    expect(readFileSync(join(root, "lib/v34/evidence-status.ts"), "utf8").match(/\? "verified"/g)).toHaveLength(1);
+    // and inside the model it is produced in exactly the three whitelisted readers, each from a
+    // backend result: the demo flag, a signature verify call, a passed compile validation
+    const model = readFileSync(join(root, "lib/v34/evidence-status.ts"), "utf8");
+    expect(model.match(/verification: "verified"/g)).toHaveLength(2);
+    expect(model.match(/\? "verified"/g)).toHaveLength(1);
   });
 });
 
@@ -342,5 +348,196 @@ describe("guard 4, cross-derivation: no route body computes one attribute from t
     ["an object key computed from the other", 'export const o = { verification: s.revision === "unchanged" };'],
   ])("fails on %s", (_name, code) => {
     expect(guardsOf(code)).toContain("cross-derivation");
+  });
+});
+
+describe("the mapping readers: adjacent contracts, scope always named, fail-closed", () => {
+  it("reader 1: a signature verify call's boolean, and no call is not evaluated", () => {
+    expect(evidenceStatusOfExportSignature(undefined)).toEqual({
+      verification: "not-evaluated",
+      revision: "unknown",
+      scope: "export manifest signature",
+      reason: "signature check was not run",
+    });
+    expect(evidenceStatusOfExportSignature({ verified: true })).toEqual({
+      verification: "verified",
+      revision: "unknown",
+      scope: "export manifest signature",
+    });
+    expect(evidenceStatusOfExportSignature({ verified: true, signatureScope: "tavonel.signed_export_manifest.v1" })).toEqual({
+      verification: "verified",
+      revision: "unknown",
+      scope: "export manifest signature",
+    });
+    expect(evidenceStatusOfExportSignature({ verified: false, signatureScope: "tavonel.signed_compile_receipt.v1" })).toEqual({
+      verification: "unresolved",
+      revision: "unknown",
+      scope: "compile receipt signature",
+      reason: "signature check did not pass",
+    });
+    expect(evidenceStatusOfExportSignature({ verified: "true" } as unknown as { verified: boolean }).verification).toBe("not-evaluated");
+  });
+
+  // The eight strings the code can produce: the seven SignatureScope values (lib/export-signing.ts:6-22) and
+  // the world package's local-device scope (lib/world-package/types.ts:45). Meanings are the code's own words.
+  const SCOPE_MEANINGS: ReadonlyArray<readonly [string, string]> = [
+    ["tavonel.signed_export_manifest.v1", "export manifest signature"],
+    ["tavonel.signed_compile_receipt.v1", "compile receipt signature"],
+    ["tavonel.signed_answer_receipt.v1", "answer receipt signature"],
+    ["tavonel.signed_capability_manifest.v1", "capability manifest signature"],
+    ["tavonel.signed_world_release.v1", "world release signature"],
+    ["tavonel.signed_action_receipt.v1", "action receipt signature"],
+    ["tavonel.signed_developer_channel.v1", "developer channel signature"],
+    ["local-device.v1", "local device signature (not a TAVONEL signature)"],
+  ];
+  const UNSUPPORTED = { verification: "not-evaluated", revision: "unknown", scope: "signature", reason: "unsupported signature scope" } as const;
+
+  it("reader 1: each of the eight reachable scopes is shown as its meaning, in the verified and the unresolved row", () => {
+    expect(SCOPE_MEANINGS).toHaveLength(8);
+    for (const [raw, meaning] of SCOPE_MEANINGS) {
+      expect(evidenceStatusOfExportSignature({ verified: true, signatureScope: raw }), raw).toEqual({ verification: "verified", revision: "unknown", scope: meaning });
+      expect(evidenceStatusOfExportSignature({ verified: false, signatureScope: raw }), raw).toEqual({
+        verification: "unresolved",
+        revision: "unknown",
+        scope: meaning,
+        reason: "signature check did not pass",
+      });
+      // a result that is not a boolean is not evaluated, and still names the meaning, not the raw string
+      expect(evidenceStatusOfExportSignature({ verified: "true", signatureScope: raw } as unknown as { verified: boolean }), raw).toEqual({
+        verification: "not-evaluated",
+        revision: "unknown",
+        scope: meaning,
+        reason: "signature check was not run",
+      });
+    }
+  });
+
+  it("reader 1: a scope with no row is not-evaluated whatever the boolean says, and is never echoed", () => {
+    // "compiled-world-package" is the placeholder the first draft passed through raw; "tavonel.signed_future.v9" is a plausible new scope
+    for (const raw of ["compiled-world-package", "tavonel.signed_future.v9", "", " ", "constructor", "__proto__", "toString"]) {
+      for (const verified of [true, false]) {
+        const status = evidenceStatusOfExportSignature({ verified, signatureScope: raw });
+        expect(status, `${JSON.stringify(raw)} ${verified}`).toEqual(UNSUPPORTED);
+      }
+    }
+    expect(evidenceStatusOfExportSignature({ verified: true, signatureScope: 5 as unknown as string })).toEqual(UNSUPPORTED);
+    expect(evidenceStatusOfExportSignature({ verified: true, signatureScope: null as unknown as string })).toEqual(UNSUPPORTED);
+  });
+
+  it("reader 1: no row of any outcome carries the raw signatureScope as scope or inside reason", () => {
+    const raws = [...SCOPE_MEANINGS.map(([raw]) => raw), "compiled-world-package", "tavonel.signed_future.v9", ""];
+    for (const raw of raws) {
+      for (const verified of [true, false, "true" as unknown as boolean]) {
+        const status = evidenceStatusOfExportSignature({ verified, signatureScope: raw });
+        if (raw !== "") {
+          expect(status.scope, `${raw} ${String(verified)}`).not.toBe(raw);
+          expect(`${status.scope} ${status.reason ?? ""}`).not.toContain(raw);
+        }
+        expect(status.scope).toBeTruthy();
+      }
+    }
+  });
+
+  const artifact = (over: Record<string, unknown> = {}) =>
+    ({
+      validation: { status: "passed" },
+      coreExecution: { status: "completed", runtime: "r", receipt: { requestId: "q", outputSha256: "s", candidatePromotion: false } },
+      ...over,
+    }) as Parameters<typeof evidenceStatusOfCandidateValidation>[0];
+
+  it("reader 2: compile validation, with equivalence never upgraded", () => {
+    expect(evidenceStatusOfCandidateValidation(undefined)).toEqual({
+      verification: "not-evaluated",
+      revision: "unknown",
+      scope: "compile validation",
+      reason: "no candidate artifact record",
+    });
+    // passed + passed: the only verified row, and the not-run wording would be false here
+    expect(evidenceStatusOfCandidateValidation(artifact({ validation: { status: "passed", fullRebuildEquivalence: "passed" } }))).toEqual({
+      verification: "verified",
+      revision: "unknown",
+      scope: "compile validation",
+    });
+    // passed + not_run: never promoted
+    expect(evidenceStatusOfCandidateValidation(artifact({ validation: { status: "passed", fullRebuildEquivalence: "not_run" } }))).toEqual({
+      verification: "not-evaluated",
+      revision: "unknown",
+      scope: "compile validation (equivalence not run)",
+      reason: "full rebuild equivalence was not run",
+    });
+    // passed + equivalence absent (decision m6): absence is not evidence, so not verified, and not claimed as "not run" either
+    expect(evidenceStatusOfCandidateValidation(artifact())).toEqual({
+      verification: "not-evaluated",
+      revision: "unknown",
+      scope: "compile validation (equivalence not recorded)",
+      reason: "full rebuild equivalence was not recorded",
+    });
+    expect(
+      evidenceStatusOfCandidateValidation(artifact({ validation: { status: "passed", fullRebuildEquivalence: undefined } })),
+    ).toEqual(evidenceStatusOfCandidateValidation(artifact()));
+    // an equivalence value outside the contract is not "not run" and not "not recorded": the generic fail-closed row
+    expect(
+      evidenceStatusOfCandidateValidation(artifact({ validation: { status: "passed", fullRebuildEquivalence: "maybe" } })),
+    ).toEqual({ verification: "not-evaluated", revision: "unknown", scope: "compile validation", reason: "compile validation state was not recorded" });
+    expect(
+      evidenceStatusOfCandidateValidation(
+        artifact({ validation: { status: "passed", fullRebuildEquivalence: "failed", reviewReasons: ["digest drift"] } }),
+      ),
+    ).toEqual({
+      verification: "unresolved",
+      revision: "unknown",
+      scope: "compile validation",
+      reason: "full rebuild equivalence failed; digest drift",
+    });
+    expect(
+      evidenceStatusOfCandidateValidation(
+        artifact({ validation: { status: "review_required", reviewReasons: ["low confidence"] }, reviewReasons: ["low confidence", "held"] }),
+      ).reason,
+    ).toBe("low confidence; held");
+    expect(
+      evidenceStatusOfCandidateValidation(
+        artifact({ coreExecution: { status: "review_required", runtime: "r", receipt: { requestId: "q", outputSha256: "s", candidatePromotion: false } } }),
+      ),
+    ).toEqual({ verification: "unresolved", revision: "unknown", scope: "compile validation", reason: "review required" });
+  });
+
+  it("reader 3: held digest against the active manifest digest, unknown when either side is missing", () => {
+    const status = { activeManifestDigest: "sha256:aaa", knownToWorkspace: true, lifecycleStatus: "active" as const };
+    expect(revisionOfManifestDigest("sha256:aaa", status)).toBe("unchanged");
+    expect(revisionOfManifestDigest("sha256:bbb", status)).toBe("changed");
+    expect(revisionOfManifestDigest("sha256:bbb", { ...status, lifecycleStatus: "superseded" })).toBe("changed");
+    expect(revisionOfManifestDigest(undefined, status)).toBe("unknown");
+    expect(revisionOfManifestDigest("sha256:aaa", undefined)).toBe("unknown");
+    expect(revisionOfManifestDigest("sha256:aaa", { ...status, knownToWorkspace: false })).toBe("unknown");
+    expect(revisionOfManifestDigest("sha256:aaa", { ...status, activeManifestDigest: "" })).toBe("unknown");
+    // superseded alone, with the digest still equal, does not manufacture changed
+    expect(revisionOfManifestDigest("sha256:aaa", { ...status, lifecycleStatus: "superseded" })).toBe("unchanged");
+  });
+
+  it("every reader output names its scope, so verified is never scopeless", () => {
+    const outputs = [
+      evidenceStatusOfExportSignature(undefined),
+      evidenceStatusOfExportSignature({ verified: true }),
+      evidenceStatusOfExportSignature({ verified: false }),
+      evidenceStatusOfCandidateValidation(undefined),
+      evidenceStatusOfCandidateValidation(artifact()),
+      evidenceStatusOfCandidateValidation(artifact({ validation: { status: "passed", fullRebuildEquivalence: "passed" } })),
+      evidenceStatusOfCandidateValidation(artifact({ validation: { status: "review_required" } })),
+      evidenceStatusOfExportSignature({ verified: true, signatureScope: "unmapped-scope" }),
+    ];
+    for (const output of outputs) expect(output.scope).toBeTruthy();
+  });
+
+  it("the B wording sits on exactly one row: only passed + not_run says the equivalence was not run", () => {
+    const rows = [
+      evidenceStatusOfCandidateValidation(undefined),
+      evidenceStatusOfCandidateValidation(artifact()),
+      evidenceStatusOfCandidateValidation(artifact({ validation: { status: "passed", fullRebuildEquivalence: "passed" } })),
+      evidenceStatusOfCandidateValidation(artifact({ validation: { status: "passed", fullRebuildEquivalence: "not_run" } })),
+      evidenceStatusOfCandidateValidation(artifact({ validation: { status: "passed", fullRebuildEquivalence: "failed" } })),
+      evidenceStatusOfCandidateValidation(artifact({ validation: { status: "review_required" } })),
+    ];
+    expect(rows.filter((r) => /not run/.test(`${r.scope} ${r.reason ?? ""}`)).map((r) => r.scope)).toEqual(["compile validation (equivalence not run)"]);
+    expect(rows.filter((r) => r.verification === "verified")).toHaveLength(1);
   });
 });
