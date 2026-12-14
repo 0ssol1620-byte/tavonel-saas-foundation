@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { sha256DigestHeader } from "./hmac";
 import {
-  CONSUMER_WALL_MS, JEV_SHADOW_MAX_TIMEOUT_MS, JEV_SHADOW_MIN_TIMEOUT_MS, JEV_SHADOW_WALL_MARGIN_MS,
+  CONSUMER_WALL_MS, JEV_SHADOW_MAX_PDF_BYTES, JEV_SHADOW_MAX_RESPONSE_BYTES, JEV_SHADOW_MAX_TIMEOUT_MS, JEV_SHADOW_MIN_TIMEOUT_MS, JEV_SHADOW_WALL_MARGIN_MS,
   OCR_REQUEST_TIMEOUT_MS, dispatchJevShadowLeg, dispatchOcrAfterSanitize, jevShadowLegTimeoutMs,
   type OcrDispatchEnv,
 } from "./ocr";
@@ -578,4 +578,96 @@ describe("Jev shadow leg: request ceiling from the remaining wall", () => {
     assert.equal(readerCalls(calls).length, 1);
     assert.deepEqual(gateCalls(calls).map((call) => call.body?.action), ["prepare", "complete", "prepare"]);
   });
+});
+
+/*
+ * Byte caps on the leg (shadow only): a sanitized PDF over 8 MiB is skipped before any prepare/reserve or
+ * reader call; an answer over 12 MiB fails the read and settles through the existing catch (full reserve).
+ */
+describe("Jev shadow leg: byte caps", () => {
+  const admitted = () => envFor({ ...MISTRAL_ENV, ...GATE_ENV });
+  const MIB = 1024 * 1024;
+
+  /** An env whose R2 reports `size` (or none) and hands out `bytes`; counts arrayBuffer() calls. */
+  function bucketEnv(size: number | undefined, bytes: () => ArrayBuffer) {
+    const reads = { arrayBuffer: 0 };
+    const env = admitted();
+    (env as { FOUNDATION_QUARANTINE: unknown }).FOUNDATION_QUARANTINE = {
+      get: async () => ({ ...(size === undefined ? {} : { size }), arrayBuffer: async () => { reads.arrayBuffer += 1; return bytes(); } }),
+      put: async () => ({ etag: "new" }),
+    };
+    return { env, reads };
+  }
+  const legLines = (log: { mock: { calls: Array<{ arguments: unknown[] }> } }) =>
+    log.mock.calls.map((call) => JSON.parse(String(call.arguments[0])) as Record<string, unknown>)
+      .filter((line) => line.log === "jev_shadow_leg");
+
+  it("the caps are 8 MiB and 12 MiB", () => {
+    assert.equal(JEV_SHADOW_MAX_PDF_BYTES, 8 * MIB);
+    assert.equal(JEV_SHADOW_MAX_RESPONSE_BYTES, 12 * MIB);
+  });
+
+  it("R2 reports a size over the PDF cap: skipped with the size logged, bytes never read, no prepare, no reader", async (t) => {
+    const log = t.mock.method(console, "log", () => {});
+    const { env, reads } = bucketEnv(JEV_SHADOW_MAX_PDF_BYTES + 1, () => { throw new Error("must not be read"); });
+    const { calls, fetcher } = router({});
+    assert.equal(await dispatchJevShadowLeg(env, IMMUTABLE, WALL_LEFT_MS, fetcher), "skipped");
+    assert.equal(calls.length, 0);
+    assert.equal(reads.arrayBuffer, 0);
+    const [line] = legLines(log);
+    assert.equal(line.outcome, "skipped");
+    assert.equal(line.byteSize, JEV_SHADOW_MAX_PDF_BYTES + 1);
+    assert.equal(line.byteCap, JEV_SHADOW_MAX_PDF_BYTES);
+  });
+
+  it("a PDF of exactly the cap goes through the normal path (prepare, reader, complete with receipts)", async () => {
+    const big = new Uint8Array(JEV_SHADOW_MAX_PDF_BYTES);
+    big.set(PDF_BYTES);
+    const { env } = bucketEnv(big.byteLength, () => big.slice().buffer as ArrayBuffer);
+    const inputSha256 = await sha256DigestHeader(big);
+    const { calls, fetcher } = router({
+      gate: ADMIT, reader: async () => Response.json(await ocrPayload({ inputSha256, gateReceipts: RECEIPTS })),
+    });
+    assert.equal(await dispatchJevShadowLeg(env, IMMUTABLE, WALL_LEFT_MS, fetcher), "completed");
+    assert.deepEqual(gateCalls(calls).map((call) => call.body?.action), ["prepare", "complete"]);
+    assert.equal(readerCalls(calls).length, 1);
+    assert.deepEqual(gateCalls(calls)[1].body?.gateReceipts, RECEIPTS);
+  });
+
+  it("size absent but the bytes read exceed the cap: skipped, zero network", async (t) => {
+    const log = t.mock.method(console, "log", () => {});
+    const { env, reads } = bucketEnv(undefined, () => new ArrayBuffer(JEV_SHADOW_MAX_PDF_BYTES + 1));
+    const { calls, fetcher } = router({});
+    assert.equal(await dispatchJevShadowLeg(env, IMMUTABLE, WALL_LEFT_MS, fetcher), "skipped");
+    assert.equal(calls.length, 0);
+    assert.equal(reads.arrayBuffer, 1);
+    const [line] = legLines(log);
+    assert.equal(line.outcome, "skipped");
+    assert.equal(line.byteSize, JEV_SHADOW_MAX_PDF_BYTES + 1);
+  });
+
+  const padded = async (extra: number) => {
+    const payload = await ocrPayload({ gateReceipts: RECEIPTS, pad: "x".repeat(extra) });
+    return JSON.stringify(payload);
+  };
+
+  for (const [name, respond] of [
+    ["JSON", (body: string) => new Response(body, { headers: { "content-type": "application/json" } })],
+    ["NDJSON", (body: string) => new Response(body + "\n", { headers: { "content-type": "application/x-ndjson" } })],
+  ] as const) {
+    it(`${name} answer over 12 MiB: read fails, settled in full without receipts, no throw`, async () => {
+      const body = await padded(JEV_SHADOW_MAX_RESPONSE_BYTES);
+      const { calls, fetcher } = router({ gate: ADMIT, reader: () => respond(body) });
+      assert.equal(await dispatchJevShadowLeg(admitted(), IMMUTABLE, WALL_LEFT_MS, fetcher), "completed");
+      assert.deepEqual(gateCalls(calls).map((call) => call.body?.action), ["prepare", "complete"]);
+      assert.equal(Object.hasOwn(gateCalls(calls)[1].body as object, "gateReceipts"), false);
+    });
+
+    it(`${name} answer just under 12 MiB: receipts still settled`, async () => {
+      const body = await padded(JEV_SHADOW_MAX_RESPONSE_BYTES - 64 * 1024);
+      const { calls, fetcher } = router({ gate: ADMIT, reader: () => respond(body) });
+      assert.equal(await dispatchJevShadowLeg(admitted(), IMMUTABLE, WALL_LEFT_MS, fetcher), "completed");
+      assert.deepEqual(gateCalls(calls)[1].body?.gateReceipts, RECEIPTS);
+    });
+  }
 });
