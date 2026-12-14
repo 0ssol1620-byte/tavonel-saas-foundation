@@ -587,7 +587,7 @@ class ApprovalScreenTests(CancelBase):
         plan_id = self.plan()
         _, say = self.approve(plan_id)
         text = "\n".join(say)
-        for needle in ("Files: 3", "Files by type: .docx 1, .pdf 1, .png 1", "Total size: ", "Pages (up to): ", "Most pages counted for one file: 80", "Credits (up to): "):
+        for needle in ("Files: 3", "Files by type: .docx 1, .pdf 1, .png 1", "Total size: ", "Pages (up to): ", f"Most pages counted for one file: {bridge.PAGE_CEILING}", "Credits (up to): "):
             self.assertIn(needle, text)
         size = sum((self.tree / p).stat().st_size for p in ("a/Salary-Plan-2026.docx", "b/Board-Minutes.pdf", "b/Site-Photo.png"))
         self.assertIn(f"Total size: {size:,} bytes", text)
