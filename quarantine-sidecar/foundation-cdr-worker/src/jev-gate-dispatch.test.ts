@@ -581,7 +581,7 @@ describe("Jev shadow leg: request ceiling from the remaining wall", () => {
 });
 
 /*
- * Byte caps on the leg (shadow only): a sanitized PDF over 8 MiB is skipped before any prepare/reserve or
+ * Byte caps on the leg (shadow only): a sanitized PDF over 24 MiB is skipped before any prepare/reserve or
  * reader call; an answer over 12 MiB fails the read and settles through the existing catch (full reserve).
  */
 describe("Jev shadow leg: byte caps", () => {
@@ -602,8 +602,8 @@ describe("Jev shadow leg: byte caps", () => {
     log.mock.calls.map((call) => JSON.parse(String(call.arguments[0])) as Record<string, unknown>)
       .filter((line) => line.log === "jev_shadow_leg");
 
-  it("the caps are 8 MiB and 12 MiB", () => {
-    assert.equal(JEV_SHADOW_MAX_PDF_BYTES, 18 * MIB);
+  it("the caps are 24 MiB and 12 MiB", () => {
+    assert.equal(JEV_SHADOW_MAX_PDF_BYTES, 24 * MIB);
     assert.equal(JEV_SHADOW_MAX_RESPONSE_BYTES, 12 * MIB);
   });
 
