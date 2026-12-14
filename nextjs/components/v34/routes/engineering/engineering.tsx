@@ -98,7 +98,7 @@ export function EngineeringBody() {
                   label={node.label}
                   status={node.status}
                 >
-                  <p className={s.text}>{node.note}</p>
+                  <p className={s.recordText}>{node.note}</p>
                   {source ? (
                     <a className={s.sourceLink} href={source[2]} target="_blank" rel="noopener noreferrer">
                       {REFERENCE.sourceLabel}: {source[0]}<span className={s.visuallyHidden}> (opens in a new tab)</span>
