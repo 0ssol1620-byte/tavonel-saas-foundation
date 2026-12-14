@@ -1019,8 +1019,8 @@ export async function dispatchOcrAfterSanitize(
  * a measurement loss on a shadow path, never a customer-path failure: the champion's ocr.json,
  * settlement and ACK are already durable before the leg starts.
  *
- * Memory: the leg re-reads the immutable PDF (<= 25 MiB), copies it into a Blob for the request
- * and reads the answer up to ocrBounds().persistedBytes. Those buffers are not measured against
+ * Memory: the leg re-reads the immutable PDF (<= JEV_SHADOW_MAX_PDF_BYTES, else skipped), copies it into a Blob for the request
+ * and reads the answer up to min(ocrBounds().persistedBytes, JEV_SHADOW_MAX_RESPONSE_BYTES). Those buffers are not measured against
  * the 128 MB isolate; they no longer overlap the champion's source and sanitized buffers, which
  * have gone out of scope when the leg starts.
  */
@@ -1032,6 +1032,9 @@ export const JEV_SHADOW_WALL_MARGIN_MS = 60_000;
 export const JEV_SHADOW_MAX_TIMEOUT_MS = 600_000;
 /** A leg given less than one ordinary OCR request is not dispatched at all. */
 export const JEV_SHADOW_MIN_TIMEOUT_MS = OCR_REQUEST_TIMEOUT_MS;
+/** The leg holds ~3x the PDF plus the answer in a 128 MB isolate shared with customer work: a larger PDF is skipped, a larger answer is a failed read. */
+export const JEV_SHADOW_MAX_PDF_BYTES = 8 * 1024 * 1024;
+export const JEV_SHADOW_MAX_RESPONSE_BYTES = 12 * 1024 * 1024;
 
 /** Request ceiling for a leg with `remainingWallMs` left, or null when it cannot fit (skip). */
 export function jevShadowLegTimeoutMs(remainingWallMs: number): number | null {
@@ -1071,8 +1074,15 @@ export async function dispatchJevShadowLeg(
     }
     const bounds = ocrBounds(env);
     const pdf = await env.FOUNDATION_QUARANTINE.get(immutablePdfKey);
+    const skipOversize = (byteSize: number): "skipped" => {
+      ocrLog({ log: "jev_shadow_leg", outcome: "skipped", byteSize, byteCap: JEV_SHADOW_MAX_PDF_BYTES, elapsedMs: Date.now() - startedMs });
+      return "skipped";
+    };
+    // The reported size first, so an oversize object is never copied into memory; then the bytes actually read.
+    if (pdf && (pdf.size ?? 0) > JEV_SHADOW_MAX_PDF_BYTES) return skipOversize(pdf.size as number);
     const bytes = pdf ? await pdf.arrayBuffer() : null;
     if (!bytes || bytes.byteLength < 1) return "off";
+    if (bytes.byteLength > JEV_SHADOW_MAX_PDF_BYTES) return skipOversize(bytes.byteLength);
     inputSha256 = await sha256DigestHeader(bytes);
     const timestamp = now().toISOString();
     const requestId = newRequestId();
@@ -1101,9 +1111,10 @@ export async function dispatchJevShadowLeg(
     try {
       const { response } = posted;
       const streamed = (response.headers.get("content-type") || "").toLowerCase().includes(NDJSON_MEDIA_TYPE);
+      const maxBytes = Math.min(bounds.persistedBytes, JEV_SHADOW_MAX_RESPONSE_BYTES);
       const payload = streamed && response.body
-        ? await readOcrStream(response.body, () => undefined, bounds.persistedBytes)
-        : await readBoundedOcrJson(response, bounds.persistedBytes);
+        ? await readOcrStream(response.body, () => undefined, maxBytes)
+        : await readBoundedOcrJson(response, maxBytes);
       const answer = payload as Record<string, unknown> | null;
       // The OCR answer is not kept; receipts count only from an answer about this exact document.
       if (answer && typeof answer === "object" && !Array.isArray(answer)
