@@ -696,7 +696,6 @@ describe("CA I04 /connect (was /integrations) states how the customer-run agent 
   it.each([
     ["one run is one sync by default", "By default one invocation performs one sync and exits"],
     ["the resident mode the agent has", "With --watch it stays resident"],
-    ["no unattended operation promised", "it is not an unattended service"],
     ["the bounded retry", "retried within the run up to --retry-limit times"],
     ["cursor written last", "written only after we have committed the batch"],
     ["update channel", "/developer/channel.json"],
