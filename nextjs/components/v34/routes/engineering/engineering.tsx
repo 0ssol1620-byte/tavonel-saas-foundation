@@ -110,7 +110,7 @@ export function EngineeringBody() {
           })}
         </ul>
         <div className={s.refActions}>
-          <ButtonLink href={REFERENCE.changes.href} tone="primary">{REFERENCE.changes.label}</ButtonLink>
+          <ButtonLink href={REFERENCE.changes.href} tone="onDark">{REFERENCE.changes.label}</ButtonLink>
           <ButtonLink href={REFERENCE.security.href} tone="secondary">{REFERENCE.security.label}</ButtonLink>
         </div>
       </Section>
