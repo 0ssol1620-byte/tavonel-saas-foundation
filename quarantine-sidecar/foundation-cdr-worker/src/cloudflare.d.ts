@@ -8,11 +8,13 @@ interface R2ObjectBody {
   readonly size: number;
   readonly httpMetadata?: { contentType?: string; contentDisposition?: string };
   readonly customMetadata?: Record<string, string>;
+  /** The (ranged) object as a stream; the split-transmission leg digests the parent PDF from it without a copy. */
+  readonly body?: ReadableStream<Uint8Array>;
   arrayBuffer(): Promise<ArrayBuffer>;
 }
 
 interface R2Bucket {
-  get(key: string): Promise<R2ObjectBody | null>;
+  get(key: string, options?: { range?: { offset: number; length: number } }): Promise<R2ObjectBody | null>;
   put(key: string, value: ArrayBuffer | ArrayBufferView | string, options?: R2PutOptions): Promise<unknown>;
   list(options?: { prefix?: string }): Promise<{ objects: Array<{ key: string }> }>;
 }

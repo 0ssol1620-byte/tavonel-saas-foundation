@@ -5,10 +5,15 @@ import {
 import { intakeCeilingStage, ocrPageRangeSiblingKey, ocrProgressSiblingKey, ocrSiblingKey } from "./keys";
 import { createMistralOcrTransport, ocrReaderProvider, type MistralOcrEnv } from "./mistral-ocr";
 import { RetryableError } from "./errors";
+import { PdfSliceError, buildPdfChunk, planPdfChunks, type PdfByteSource, type PdfSlicePlan } from "./pdf-page-slicer";
+import { streamSha256Header } from "./stream-sha256";
 import { parseReaderBinding, readerBindingSha256 } from "../../../shared/completedReadReceipt";
 
 type OcrR2Bucket = {
-  get(key: string): Promise<{ size?: number; arrayBuffer(): Promise<ArrayBuffer> } | null>;
+  get(
+    key: string,
+    options?: { range: { offset: number; length: number } },
+  ): Promise<{ size?: number; body?: ReadableStream<Uint8Array>; arrayBuffer(): Promise<ArrayBuffer> } | null>;
   put(
     key: string,
     value: ArrayBuffer | Uint8Array,
@@ -136,6 +141,13 @@ export type OcrDispatchEnv = {
   FOUNDATION_JEV_GATE_URL?: string;
   /** Dashboard-only secret shared with foundation for the gate dispatch HMAC. */
   FOUNDATION_JEV_GATE_HMAC?: string;
+  /**
+   * Split transmission switch. Only the value "1" lets the Jev shadow leg cut a sanitized PDF over JEV_SHADOW_MAX_PDF_BYTES into
+   * chunks; unset or anything else keeps today's behaviour (that PDF is skipped, reason `chunked_disabled`). Read by name only.
+   * Deploy order: the Foundation that accepts `chunk` first and verified live, then the worker with this unset, then
+   * `--var TAVONEL_JEV_CHUNKED:1` (keep-vars flow). Rollback is the same var, no redeploy of code.
+   */
+  TAVONEL_JEV_CHUNKED?: string;
 };
 
 /** Must stay retryable even after the queue's cold-start retry budget. */
@@ -656,6 +668,17 @@ async function callJevGate(
   now: () => Date,
   body: Record<string, unknown>,
 ): Promise<Record<string, unknown> | null> {
+  const raw = await callJevGateRaw(env, fetcher, now, body);
+  return raw && raw.ok ? raw.answer : null;
+}
+
+/** Same call, but the HTTP status and the (possibly absent) JSON body are kept: the chunk guard needs them. null = no answer at all. */
+async function callJevGateRaw(
+  env: OcrDispatchEnv,
+  fetcher: typeof fetch,
+  now: () => Date,
+  body: Record<string, unknown>,
+): Promise<{ status: number; ok: boolean; answer: Record<string, unknown> | null } | null> {
   const endpoint = jevGateEndpoint(env);
   if (!endpoint) return null;
   try {
@@ -677,7 +700,9 @@ async function callJevGate(
     const action = typeof body.action === "string" ? body.action : "unknown";
     if (!response.ok) {
       ocrLog({ log: "jev_gate_call", action, status: response.status, ok: false });
-      return null;
+      let failed: unknown = null;
+      try { failed = await response.json(); } catch { /* no JSON body */ }
+      return { status: response.status, ok: false, answer: failed && typeof failed === "object" && !Array.isArray(failed) ? failed as Record<string, unknown> : null };
     }
     const payload: unknown = await response.json();
     const answer = payload && typeof payload === "object" && !Array.isArray(payload)
@@ -688,8 +713,8 @@ async function callJevGate(
       const value = answer?.[key];
       return typeof value === "number" || typeof value === "boolean" || (typeof value === "string" && value.length <= 48) ? value : undefined;
     };
-    ocrLog({ log: "jev_gate_call", action, status: response.status, ok: true, code: field("code"), receiptsRecorded: field("receiptsRecorded"), receiptsRefused: field("receiptsRefused") });
-    return answer;
+    ocrLog({ log: "jev_gate_call", action, status: response.status, ok: true, code: field("code"), receiptsRecorded: field("receiptsRecorded"), receiptsRefused: field("receiptsRefused"), ...(answer && Object.hasOwn(answer, "chunkCode") ? { chunkCode: field("chunkCode") ?? null } : {}) });
+    return { status: response.status, ok: true, answer };
   } catch {
     return null;
   }
@@ -745,14 +770,43 @@ async function prepareJevGate(
   };
 }
 
+/**
+ * Why a chunk's complete was not accepted (the sender guard; the single path never produces these) and what to do about its
+ * reservation, from what the control plane (PR #437, jev-gate-dispatch-handler.ts complete) is known to have done:
+ *  - "none":    the full reserve is already settled (200 with a chunkCode, 422, 400 WITH chunkCode, an unsupported old Foundation):
+ *               release would only be a CAP_STATE no-op, so nothing is sent.
+ *  - "release": the complete was refused BEFORE any settle (400 IDENTITY_INVALID / COMPLETE_INVALID, other 4xx): the reserve is
+ *               still open and release frees it, as the single path does for a request that never ran.
+ *  - "settle":  the reader ALREADY RAN (spend happened) and the complete did not land (503 after its one retry, other 5xx, no
+ *               answer): release would erase that spend from the cap sum, so the full reserve is settled instead, see
+ *               settleFullJevGate.
+ */
+export type JevCompleteAck = { ok: true } | { ok: false; reason: string; then: "none" | "release" | "settle" };
+/** One retry of a retryable 503 (the control plane makes it non-settling), then it is a failure. */
+export const JEV_COMPLETE_RETRY_DELAY_MS = 2_000;
+
+/**
+ * Settle a reservation in full, with no receipts and no chunk: the same `complete` body the single path sends when the reader ran
+ * but gave no usable answer ({action, workspaceKey, documentId, inputSha256, capReservationId, reservedMicro}, no `gateReceipts`,
+ * no `chunk`). The control plane then takes parseGateReceipts(undefined) = null, so the amount is the whole reserve and no receipt
+ * rows are written; with no `chunk` it also never reads the chunk store, which is what a 503 was about. If the reservation was
+ * settled already, the same amount is a REPLAY and a different one is refused, both harmless. Best-effort: when this fails the
+ * reservation stays open and the expire sweep owns it.
+ */
+async function settleFullJevGate(env: OcrDispatchEnv, fetcher: typeof fetch, now: () => Date, session: JevGateSession): Promise<void> {
+  await completeJevGate(env, fetcher, now, session, undefined);
+}
+
 async function completeJevGate(
   env: OcrDispatchEnv,
   fetcher: typeof fetch,
   now: () => Date,
   session: JevGateSession,
   gateReceipts: unknown,
-): Promise<void> {
-  await callJevGate(env, fetcher, now, {
+  chunk?: JevChunkMeta,
+  sleep?: (ms: number) => Promise<void>,
+): Promise<JevCompleteAck> {
+  const body = {
     action: "complete",
     workspaceKey: session.workspaceKey,
     documentId: session.documentId,
@@ -760,7 +814,44 @@ async function completeJevGate(
     capReservationId: session.capReservationId,
     reservedMicro: session.reservedMicro,
     ...(gateReceipts !== undefined ? { gateReceipts } : {}),
-  });
+    ...(chunk ? { chunk } : {}),
+  };
+  if (!chunk) {
+    await callJevGate(env, fetcher, now, body);
+    return { ok: true };
+  }
+  const expectedReceipts = Array.isArray(gateReceipts) ? gateReceipts.length : null;
+  // Sender guard (PR #437 review D1): a Foundation that predates chunk acceptance answers 200 and silently ignores `chunk`.
+  // The new control plane always answers with `chunkCode` (null on success), so its absence is "unsupported", not success.
+  for (let attempt = 0; ; attempt += 1) {
+    const raw = await callJevGateRaw(env, fetcher, now, body);
+    if (!raw) return { ok: false, reason: "complete_unreachable", then: "settle" };
+    if (raw.status === 200) {
+      if (!raw.answer || !Object.hasOwn(raw.answer, "chunkCode")) return { ok: false, reason: "chunk_unsupported_by_control_plane", then: "none" };
+      const code = raw.answer.chunkCode;
+      if (code !== null) return { ok: false, reason: `chunk_code_${typeof code === "string" ? code.slice(0, 48) : "invalid"}`, then: "none" };
+      // A chunk whose receipts the control plane refused or stored fewer of than were sent is not a completed chunk.
+      if (raw.answer.ok === false) return { ok: false, reason: "complete_not_ok", then: "none" };
+      const recorded = raw.answer.receiptsRecorded;
+      if ((gateReceipts !== undefined && raw.answer.receiptsRefused === true) || (expectedReceipts !== null && typeof recorded === "number" && recorded < expectedReceipts)) {
+        return { ok: false, reason: "receipts_refused", then: "none" };
+      }
+      return { ok: true };
+    }
+    if (raw.status === 503 && attempt === 0) {
+      await (sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))))(JEV_COMPLETE_RETRY_DELAY_MS);
+      continue;
+    }
+    const chunkCode = raw.answer && typeof raw.answer.chunkCode === "string" ? raw.answer.chunkCode.slice(0, 48) : null;
+    // 422 is final: the control plane rejected this chunk and has settled the full reserve.
+    if (raw.status === 422) return { ok: false, reason: "complete_422", then: "none" };
+    // 400 WITH a chunkCode is the chunk refusal (CHUNK_INVALID / CHUNK_SHA_MISMATCH), settled in full. 400 without one
+    // (IDENTITY_INVALID, COMPLETE_INVALID) is refused before any settle: a bad request from this sender, release applies.
+    if (raw.status === 400) return chunkCode ? { ok: false, reason: `chunk_code_${chunkCode}`, then: "none" } : { ok: false, reason: "complete_400_sender_bug", then: "release" };
+    // 5xx (503 after its retry included): the reader already ran, settle the reserve in full rather than erase it.
+    if (raw.status >= 500) return { ok: false, reason: `complete_http_${raw.status}`, then: "settle" };
+    return { ok: false, reason: `complete_http_${raw.status}`, then: "release" };
+  }
 }
 
 async function releaseJevGate(
@@ -1041,7 +1132,7 @@ export async function dispatchOcrAfterSanitize(
  * settlement and ACK are already durable before the leg starts.
  *
  * Memory (a model, NOT measured; how workerd copies a Blob into FormData and when V8 collects are assumptions): the leg re-reads the
- * immutable PDF (<= JEV_SHADOW_MAX_PDF_BYTES = S, else skipped), copies it ONCE into a Blob and sends (and retries) from that Blob.
+ * immutable PDF (<= JEV_SHADOW_MAX_PDF_BYTES = S; larger goes to the chunked path below, whose peak is 3C), copies it ONCE into a Blob and sends (and retries) from that Blob.
  * Request phase: Blob S + serialized body S = 2S (62 MiB at S = 31 MiB) once the ArrayBuffer is collected, but nothing forces a
  * collection, so the worst case is 3S (93 MiB at S = 31 MiB) of the 128 MiB isolate, before the JS heap and the bundle. Answer phase:
  * Blob S + up to min(ocrBounds().persistedBytes, JEV_SHADOW_MAX_RESPONSE_BYTES) = 12 MiB raw, plus the string/JSON.parse expansion
@@ -1060,7 +1151,9 @@ export const JEV_SHADOW_MIN_TIMEOUT_MS = OCR_REQUEST_TIMEOUT_MS;
 /** The leg holds 2x the PDF (3x worst case, see Memory above) plus the answer in a 128 MiB isolate shared with customer work: a larger PDF is skipped, a larger answer is a failed read. */
 /* 31 MiB (was 24), and it STAYS 31 MiB although the CDR response budget is now 44 MiB (streamed): the RunPod load-balancer
    payload cap is 30 MB for request plus response (a platform cap, not ours to raise), so a 31-44 MiB sanitized PDF can never be
-   sent to the Jev reader. It is skipped here, shadow-only, and the customer path (champion read) is unaffected.
+   sent to the Jev reader in ONE request. Since 2026-12-15 such a PDF is not skipped: it is sent in page-range chunks of at most
+   JEV_SHADOW_CHUNK_BYTES (see dispatchJevShadowLeg / runChunkedJevLeg); only a structure the slicer refuses is skipped, shadow-only,
+   and the customer path (champion read) is unaffected.
    Before the streamed response this was the CDR output budget (31 MiB = Cloud Run's 32 MiB cap less 1 MiB).
    The five target documents are predicted at 25.3-29.7 MB. The GPU reader must take the PDF too: its input bound is
    TAVONEL_OCR_MAX_INPUT_BYTES (default 18 MiB at stage 0, 45 MiB at stage 1: workers/foundation-ocr-gpu/app.py), and a PDF over it gets a 4xx.
@@ -1086,7 +1179,147 @@ export const JEV_SHADOW_RETRY_MAX_ELAPSED_MS = 240_000;
 /** Pause before the retry, so a recycled worker can be re-created; counted against the wall like everything else. */
 export const JEV_SHADOW_RETRY_DELAY_MS = 5_000;
 
-export type JevShadowLegOutcome = "off" | "skipped" | "champion" | "completed" | "released";
+/**
+ * Split-transmission (2026-12-15). A sanitized PDF over JEV_SHADOW_MAX_PDF_BYTES can never reach the reader in one request (RunPod
+ * load-balancer payload cap, see above), so it is cut at page boundaries into chunks of at most JEV_SHADOW_CHUNK_BYTES and the SAME
+ * leg runs once per chunk, strictly in order, each with its own gate prepare/complete, requestId and timestamp. Each complete body
+ * carries `chunk: { index, count, pageOffset, parentSha256, chunkSha256, parentPageCount }` (index 0-based, count >= 2, chunkSha256 is
+ * the digest sent as inputSha256, parentSha256 the digest of the full parent computed by streaming). The control plane, not this
+ * worker, maps a chunk's page numbers to the parent's; this worker claims nothing it was not handed by the reader.
+ * The document counts as having receipts only if EVERY chunk completed with receipts. At the first chunk that does not (reader
+ * failure after the one retry, no receipts in the answer, prepare refused, wall exhausted, slicer error) no later chunk is started,
+ * whatever that chunk reserved is settled or released exactly as the single path does, and one `outcome: "incomplete"` line says why.
+ * A structure the slicer refuses, or a wall too short for the chunk count, is "skipped" BEFORE anything is reserved.
+ * Memory per chunk (model, unmeasured): see pdf-page-slicer.ts; chunk buffer C + Blob C + serialized body C = 3C = 51 MiB at 17 MiB.
+ */
+export const JEV_SHADOW_CHUNK_BYTES = 17 * 1024 * 1024;
+
+export type JevShadowLegOutcome = "off" | "skipped" | "champion" | "completed" | "released" | "incomplete";
+
+/** The optional `chunk` field of a complete body. */
+export type JevChunkMeta = {
+  index: number;
+  count: number;
+  pageOffset: number;
+  parentSha256: string;
+  chunkSha256: string;
+  parentPageCount: number;
+};
+
+/** Test seams only; production passes nothing. */
+export type JevShadowLegLimits = { maxPdfBytes?: number; chunkBytes?: number };
+
+type JevLegRound = {
+  env: OcrDispatchEnv; url: string; identity: { workspaceKey: string; documentId: string };
+  fetcher: typeof fetch; now: () => Date; newRequestId: () => string; sleep: (ms: number) => Promise<void>;
+  bounds: ReturnType<typeof ocrBounds>;
+  immutableKey: string; blob: Blob; inputSha256: string;
+  /** Request ceiling, and the wall left when this round started (its retry window is measured from clockStartMs). */
+  timeoutMs: number; remainingWallMs: number; clockStartMs: number;
+  /** Only for the elapsedMs on log lines. */
+  docStartedMs: number;
+  chunk?: JevChunkMeta;
+};
+
+/** One gate prepare, one reader request (+ one retry), one complete or release. Never throws. */
+type JevLegRoundResult = { outcome: JevShadowLegOutcome; receipts: boolean; /** Chunk rounds only: the control plane did not accept this chunk's complete. */ completeFailure?: string };
+
+async function runJevLegRound(r: JevLegRound): Promise<JevLegRoundResult> {
+  const { env, fetcher, now, inputSha256 } = r;
+  const logged = r.chunk ? { chunkIndex: r.chunk.index, chunkCount: r.chunk.count } : {};
+  const elapsed = () => Date.now() - r.docStartedMs;
+  // A chunk's own outcome is never logged as the document's: distinct log name and outcome (`chunk_completed`), so a
+  // query that counts `jev_shadow_leg` `completed` counts documents, not chunks.
+  const roundLog = (outcome: string) => ocrLog(r.chunk
+    ? { log: "jev_shadow_chunk", outcome: `chunk_${outcome}`, inputSha256: digestPrefix(inputSha256), elapsedMs: elapsed(), ...logged }
+    : { log: "jev_shadow_leg", outcome, inputSha256: digestPrefix(inputSha256), elapsedMs: elapsed() });
+  /** Chunk rounds: a rejected complete is reported (and a non-settling one released); the single path ignores the ack as before. */
+  const settle = async (gateSession: JevGateSession, gateReceipts: unknown): Promise<JevLegRoundResult | null> => {
+    const ack = await completeJevGate(env, fetcher, now, gateSession, gateReceipts, r.chunk, r.sleep);
+    if (ack.ok) return null;
+    if (ack.then === "release") await releaseJevGate(env, fetcher, now, gateSession);
+    else if (ack.then === "settle") await settleFullJevGate(env, fetcher, now, gateSession);
+    return { outcome: "completed", receipts: false, completeFailure: ack.reason };
+  };
+  let gate: JevGateSession | null = null;
+  let reached = false;
+  try {
+    const timestamp = now().toISOString();
+    const requestId = r.newRequestId();
+    if (!REQUEST_ID_PATTERN.test(requestId)) return { outcome: "off", receipts: false };
+    gate = await prepareJevGate(env, fetcher, now, { ...r.identity, inputSha256, timestamp, requestId });
+    if (!gate) {
+      roundLog("champion");
+      return { outcome: "champion", receipts: false };
+    }
+    const legPost: ReaderPost = {
+      env, url: r.url, ocrKey: ocrSiblingKey(r.immutableKey), bytes: r.blob, inputSha256, binding: null, fetcher, now,
+      newRequestId: r.newRequestId, timeoutMs: r.timeoutMs, timestamp, requestId, extraHeaders: gate.headers,
+    };
+    const accept = `${NDJSON_MEDIA_TYPE}, application/json`;
+    let posted = await postToReader(legPost, accept);
+    if ("failed" in posted && posted.transient) {
+      const elapsedMs = Date.now() - r.clockStartMs;
+      const retryTimeoutMs = elapsedMs <= JEV_SHADOW_RETRY_MAX_ELAPSED_MS
+        ? jevShadowLegTimeoutMs(r.remainingWallMs - elapsedMs - JEV_SHADOW_RETRY_DELAY_MS) : null;
+      ocrLog({ log: "jev_shadow_leg_retry", attempted: retryTimeoutMs !== null, firstStatus: posted.httpStatus ?? "network", elapsedMs, ...logged });
+      if (retryTimeoutMs !== null) {
+        await r.sleep(JEV_SHADOW_RETRY_DELAY_MS);
+        posted = await postToReader({ ...legPost, timeoutMs: retryTimeoutMs }, accept);
+      }
+    }
+    if ("failed" in posted) {
+      // No reach releases the reserve; an HTTP answer means the reader ran, so settle in full.
+      if (posted.failed.reasonCode === "OCR_TIMEOUT_OR_NETWORK") {
+        await releaseJevGate(env, fetcher, now, gate);
+        roundLog("released");
+        return { outcome: "released", receipts: false };
+      }
+      return (await settle(gate, undefined)) ?? { outcome: "completed", receipts: false };
+    }
+    reached = true;
+    let receipts: unknown;
+    try {
+      const { response } = posted;
+      const streamed = (response.headers.get("content-type") || "").toLowerCase().includes(NDJSON_MEDIA_TYPE);
+      const maxBytes = Math.min(r.bounds.persistedBytes, JEV_SHADOW_MAX_RESPONSE_BYTES);
+      const payload = streamed && response.body
+        ? await readOcrStream(response.body, () => undefined, maxBytes)
+        : await readBoundedOcrJson(response, maxBytes);
+      const answer = payload as Record<string, unknown> | null;
+      // Diagnostics only: what the reader's last line looked like (booleans, counts, key names), never a value.
+      const asObject = answer && typeof answer === "object" && !Array.isArray(answer);
+      ocrLog({
+        log: "jev_shadow_answer", streamed, isObject: Boolean(asObject),
+        shaMatch: Boolean(asObject && answer.inputSha256 === inputSha256),
+        hasGateReceipts: Boolean(asObject && Object.hasOwn(answer, "gateReceipts")),
+        receiptCount: asObject && Array.isArray(answer.gateReceipts) ? answer.gateReceipts.length : null,
+        keys: asObject ? Object.keys(answer).slice(0, 24) : null,
+        // The reader's own refusal line ({type:"refused", status, detail}); its detail strings are fixed literals in app.py, never document text.
+        answerType: asObject && typeof answer.type === "string" ? answer.type.slice(0, 24) : null,
+        answerStatus: asObject && typeof answer.status === "number" ? answer.status : null,
+        answerDetail: asObject && typeof answer.detail === "string" ? answer.detail.slice(0, 120) : null,
+        ...logged,
+      });
+      // The OCR answer is not kept; receipts count only from an answer about this exact document.
+      if (answer && typeof answer === "object" && !Array.isArray(answer)
+          && answer.inputSha256 === inputSha256 && Object.hasOwn(answer, "gateReceipts")) {
+        receipts = answer.gateReceipts;
+      }
+    } catch {
+      // The reader ran: settle without receipts (the full reserve), exactly as the in-line gate does.
+    }
+    const rejected = await settle(gate, receipts);
+    if (rejected) return rejected;
+    roundLog("completed");
+    return { outcome: "completed", receipts: receipts !== undefined };
+  } catch {
+    if (!gate) return { outcome: "off", receipts: false };
+    if (reached) return (await settle(gate, undefined)) ?? { outcome: "completed", receipts: false };
+    await releaseJevGate(env, fetcher, now, gate);
+    return { outcome: "released", receipts: false };
+  }
+}
 
 export async function dispatchJevShadowLeg(
   env: OcrDispatchEnv,
@@ -1096,10 +1329,9 @@ export async function dispatchJevShadowLeg(
   now: () => Date = () => new Date(),
   newRequestId: () => string = () => crypto.randomUUID(),
   sleep: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  limits: JevShadowLegLimits = {},
 ): Promise<JevShadowLegOutcome> {
-  let gate: JevGateSession | null = null;
-  let reached = false;
-  let inputSha256 = "";
+  const maxPdfBytes = limits.maxPdfBytes ?? JEV_SHADOW_MAX_PDF_BYTES;
   // Logged as elapsedMs on every outcome line, so ops can see how long a leg ran (workerd's Date.now only advances across I/O).
   const startedMs = Date.now();
   try {
@@ -1119,95 +1351,134 @@ export async function dispatchJevShadowLeg(
     }
     const bounds = ocrBounds(env);
     const pdf = await env.FOUNDATION_QUARANTINE.get(immutablePdfKey);
-    const skipOversize = (byteSize: number): "skipped" => {
-      ocrLog({ log: "jev_shadow_leg", outcome: "skipped", byteSize, byteCap: JEV_SHADOW_MAX_PDF_BYTES, elapsedMs: Date.now() - startedMs });
+    const skipOversize = (byteSize: number, reason?: string): "skipped" => {
+      ocrLog({ log: "jev_shadow_leg", outcome: "skipped", byteSize, byteCap: maxPdfBytes, ...(reason ? { reason } : {}), elapsedMs: Date.now() - startedMs });
       return "skipped";
     };
     // The reported size first, so an oversize object is never copied into memory; then the bytes actually read.
-    if (pdf && (pdf.size ?? 0) > JEV_SHADOW_MAX_PDF_BYTES) return skipOversize(pdf.size as number);
+    if (pdf && (pdf.size ?? 0) > maxPdfBytes) {
+      if ((env.TAVONEL_JEV_CHUNKED || "").trim() !== "1") return skipOversize(pdf.size as number, "chunked_disabled");
+      return await runChunkedJevLeg({
+        env, url, identity, fetcher, now, newRequestId, sleep, bounds, key: immutablePdfKey, pdf, remainingWallMs, startedMs,
+        chunkBytes: limits.chunkBytes ?? JEV_SHADOW_CHUNK_BYTES, skip: skipOversize,
+      });
+    }
     let bytes: ArrayBuffer | null = pdf ? await pdf.arrayBuffer() : null;
     if (!bytes || bytes.byteLength < 1) return "off";
-    if (bytes.byteLength > JEV_SHADOW_MAX_PDF_BYTES) return skipOversize(bytes.byteLength);
-    inputSha256 = await sha256DigestHeader(bytes);
+    if (bytes.byteLength > maxPdfBytes) return skipOversize(bytes.byteLength);
+    const inputSha256 = await sha256DigestHeader(bytes);
     // One copy serves the request and its retry; the ArrayBuffer is dropped so it is not held beside the Blob and the serialized body.
     const legBlob = new Blob([bytes], { type: "application/pdf" });
     bytes = null;
-    const timestamp = now().toISOString();
-    const requestId = newRequestId();
-    if (!REQUEST_ID_PATTERN.test(requestId)) return "off";
-    gate = await prepareJevGate(env, fetcher, now, { ...identity, inputSha256, timestamp, requestId });
-    if (!gate) {
-      ocrLog({ log: "jev_shadow_leg", outcome: "champion", inputSha256: digestPrefix(inputSha256), elapsedMs: Date.now() - startedMs });
-      return "champion";
-    }
-    const legPost: ReaderPost = {
-      env, url, ocrKey: ocrSiblingKey(immutablePdfKey), bytes: legBlob, inputSha256, binding: null, fetcher, now,
-      newRequestId, timeoutMs, timestamp, requestId, extraHeaders: gate.headers,
-    };
-    const accept = `${NDJSON_MEDIA_TYPE}, application/json`;
-    let posted = await postToReader(legPost, accept);
-    if ("failed" in posted && posted.transient) {
-      const elapsedMs = Date.now() - startedMs;
-      const retryTimeoutMs = elapsedMs <= JEV_SHADOW_RETRY_MAX_ELAPSED_MS
-        ? jevShadowLegTimeoutMs(remainingWallMs - elapsedMs - JEV_SHADOW_RETRY_DELAY_MS) : null;
-      ocrLog({ log: "jev_shadow_leg_retry", attempted: retryTimeoutMs !== null, firstStatus: posted.httpStatus ?? "network", elapsedMs });
-      if (retryTimeoutMs !== null) {
-        await sleep(JEV_SHADOW_RETRY_DELAY_MS);
-        posted = await postToReader({ ...legPost, timeoutMs: retryTimeoutMs }, accept);
-      }
-    }
-    if ("failed" in posted) {
-      // No reach releases the reserve; an HTTP answer means the reader ran, so settle in full.
-      if (posted.failed.reasonCode === "OCR_TIMEOUT_OR_NETWORK") {
-        await releaseJevGate(env, fetcher, now, gate);
-        ocrLog({ log: "jev_shadow_leg", outcome: "released", inputSha256: digestPrefix(inputSha256), elapsedMs: Date.now() - startedMs });
-        return "released";
-      }
-      await completeJevGate(env, fetcher, now, gate, undefined);
-      return "completed";
-    }
-    reached = true;
-    let receipts: unknown;
+    const round = await runJevLegRound({
+      env, url, identity, fetcher, now, newRequestId, sleep, bounds, immutableKey: immutablePdfKey, blob: legBlob, inputSha256,
+      timeoutMs, remainingWallMs, clockStartMs: startedMs, docStartedMs: startedMs,
+    });
+    return round.outcome;
+  } catch {
+    return "off";
+  }
+}
+
+type ChunkedLeg = {
+  env: OcrDispatchEnv; url: string; identity: { workspaceKey: string; documentId: string };
+  fetcher: typeof fetch; now: () => Date; newRequestId: () => string; sleep: (ms: number) => Promise<void>;
+  bounds: ReturnType<typeof ocrBounds>;
+  key: string; pdf: { size?: number; body?: ReadableStream<Uint8Array> };
+  remainingWallMs: number; startedMs: number; chunkBytes: number;
+  skip: (byteSize: number, reason?: string) => "skipped";
+};
+
+/** One chunk request is assumed to need this much wall before any chunk has been timed (an assumption: design notes say 100-250 s per request). */
+export const JEV_SHADOW_FIRST_CHUNK_WALL_MS = 150_000;
+/** After a chunk has run, the next one is only started with 1.5x the slowest finished chunk's time left (build included). */
+export const JEV_SHADOW_CHUNK_WALL_FACTOR = 1.5;
+
+async function runChunkedJevLeg(leg: ChunkedLeg): Promise<JevShadowLegOutcome> {
+  const { env, key, pdf, startedMs } = leg;
+  const parentBytes = pdf.size as number;
+  let parentDigest = "";
+  let chunkCount = 0;
+  let started = 0;
+  try {
+    // Plan everything that can fail BEFORE anything is reserved.
+    if (!pdf.body) return leg.skip(parentBytes, "parent_body_unavailable");
+    let parentSha256: string;
     try {
-      const { response } = posted;
-      const streamed = (response.headers.get("content-type") || "").toLowerCase().includes(NDJSON_MEDIA_TYPE);
-      const maxBytes = Math.min(bounds.persistedBytes, JEV_SHADOW_MAX_RESPONSE_BYTES);
-      const payload = streamed && response.body
-        ? await readOcrStream(response.body, () => undefined, maxBytes)
-        : await readBoundedOcrJson(response, maxBytes);
-      const answer = payload as Record<string, unknown> | null;
-      // Diagnostics only: what the reader's last line looked like (booleans, counts, key names), never a value.
-      const asObject = answer && typeof answer === "object" && !Array.isArray(answer);
-      ocrLog({
-        log: "jev_shadow_answer", streamed, isObject: Boolean(asObject),
-        shaMatch: Boolean(asObject && answer.inputSha256 === inputSha256),
-        hasGateReceipts: Boolean(asObject && Object.hasOwn(answer, "gateReceipts")),
-        receiptCount: asObject && Array.isArray(answer.gateReceipts) ? answer.gateReceipts.length : null,
-        keys: asObject ? Object.keys(answer).slice(0, 24) : null,
-        // The reader's own refusal line ({type:"refused", status, detail}); its detail strings are fixed literals in app.py, never document text.
-        answerType: asObject && typeof answer.type === "string" ? answer.type.slice(0, 24) : null,
-        answerStatus: asObject && typeof answer.status === "number" ? answer.status : null,
-        answerDetail: asObject && typeof answer.detail === "string" ? answer.detail.slice(0, 120) : null,
-      });
-      // The OCR answer is not kept; receipts count only from an answer about this exact document.
-      if (answer && typeof answer === "object" && !Array.isArray(answer)
-          && answer.inputSha256 === inputSha256 && Object.hasOwn(answer, "gateReceipts")) {
-        receipts = answer.gateReceipts;
-      }
+      parentSha256 = await streamSha256Header(pdf.body);
     } catch {
-      // The reader ran: settle without receipts (the full reserve), exactly as the in-line gate does.
+      return leg.skip(parentBytes, "parent_digest_failed");
     }
-    await completeJevGate(env, fetcher, now, gate, receipts);
-    ocrLog({ log: "jev_shadow_leg", outcome: "completed", inputSha256: digestPrefix(inputSha256), elapsedMs: Date.now() - startedMs });
+    parentDigest = digestPrefix(parentSha256);
+    const source: PdfByteSource = {
+      size: parentBytes,
+      async read(offset, length) {
+        const part = await env.FOUNDATION_QUARANTINE.get(key, { range: { offset, length } });
+        if (!part) throw new PdfSliceError("SOURCE_READ_FAILED", "object vanished");
+        return new Uint8Array(await part.arrayBuffer());
+      },
+    };
+    let plan: PdfSlicePlan;
+    try {
+      plan = await planPdfChunks(source, leg.chunkBytes);
+    } catch (error) {
+      return leg.skip(parentBytes, error instanceof PdfSliceError ? error.code : "SLICER_ERROR");
+    }
+    const count = plan.chunks.length;
+    chunkCount = count;
+    // Not a guarantee, a floor: every chunk needs at least one ordinary OCR request's worth of wall, or the document cannot complete.
+    if (leg.remainingWallMs - (Date.now() - startedMs) - JEV_SHADOW_WALL_MARGIN_MS < count * JEV_SHADOW_MIN_TIMEOUT_MS) {
+      return leg.skip(parentBytes, "wall_insufficient_for_chunks");
+    }
+    ocrLog({ log: "jev_shadow_chunk_plan", chunkCount: count, parentPageCount: plan.parentPageCount, parentBytes, parentSha256: parentDigest, chunkBytes: plan.chunks.map((c) => c.byteLength), elapsedMs: Date.now() - startedMs });
+    const stop = (index: number, reason: string): "incomplete" => {
+      ocrLog({ log: "jev_shadow_leg", outcome: "incomplete", reason, chunkIndex: index, chunkCount: count, chunksCompleted: started, parentSha256: parentDigest, elapsedMs: Date.now() - startedMs });
+      return "incomplete";
+    };
+    let slowestMs = 0;
+    for (const chunk of plan.chunks) {
+      const roundStartedMs = Date.now();
+      const wallAtRound = leg.remainingWallMs - (roundStartedMs - startedMs);
+      // Wall: do not start a chunk the wall cannot be expected to finish (slowest finished chunk x 1.5, or a fixed reserve for the first).
+      const estimate = slowestMs > 0 ? Math.max(JEV_SHADOW_MIN_TIMEOUT_MS, slowestMs * JEV_SHADOW_CHUNK_WALL_FACTOR) : JEV_SHADOW_FIRST_CHUNK_WALL_MS;
+      if (jevShadowLegTimeoutMs(wallAtRound) === null || wallAtRound - JEV_SHADOW_WALL_MARGIN_MS < estimate) {
+        return chunk.index === 0 ? leg.skip(parentBytes, "wall") : stop(chunk.index, "wall");
+      }
+      let blob: Blob;
+      let inputSha256: string;
+      try {
+        let bytes: Uint8Array | null = await buildPdfChunk(source, plan, chunk.index);
+        inputSha256 = await sha256DigestHeader(bytes as Uint8Array<ArrayBuffer>);
+        blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: "application/pdf" });
+        bytes = null;
+      } catch (error) {
+        // Nothing of THIS chunk is reserved yet. Chunk 0: the whole document is skipped before any reserve.
+        const reason = error instanceof PdfSliceError ? `slicer_${error.code}` : "chunk_build_failed";
+        return chunk.index === 0 ? leg.skip(parentBytes, reason) : stop(chunk.index, reason);
+      }
+      // Re-derived after the build, so its time counts against the wall like everything else.
+      const timeoutMs = jevShadowLegTimeoutMs(wallAtRound - (Date.now() - roundStartedMs));
+      if (timeoutMs === null) return chunk.index === 0 ? leg.skip(parentBytes, "wall") : stop(chunk.index, "wall");
+      const round = await runJevLegRound({
+        env, url: leg.url, identity: leg.identity, fetcher: leg.fetcher, now: leg.now, newRequestId: leg.newRequestId, sleep: leg.sleep,
+        bounds: leg.bounds, immutableKey: key, blob, inputSha256, timeoutMs, remainingWallMs: wallAtRound, clockStartMs: roundStartedMs, docStartedMs: startedMs,
+        chunk: { index: chunk.index, count, pageOffset: chunk.pageOffset, parentSha256, chunkSha256: inputSha256, parentPageCount: plan.parentPageCount },
+      });
+      slowestMs = Math.max(slowestMs, Date.now() - roundStartedMs);
+      // The first chunk not admitted is the same answer the single path gives: champion, nothing reserved.
+      if (round.outcome === "champion" && chunk.index === 0) return "champion";
+      if (round.completeFailure) return stop(chunk.index, round.completeFailure);
+      if (round.outcome !== "completed" || !round.receipts) {
+        return stop(chunk.index, round.outcome === "completed" ? "no_receipts" : round.outcome === "champion" ? "prepare_refused" : round.outcome === "off" ? "round_error" : round.outcome);
+      }
+      started += 1;
+    }
+    ocrLog({ log: "jev_shadow_leg", outcome: "completed", chunkCount: count, chunksCompleted: count, parentSha256: parentDigest, elapsedMs: Date.now() - startedMs });
     return "completed";
   } catch {
-    if (!gate) return "off";
-    if (reached) {
-      await completeJevGate(env, fetcher, now, gate, undefined);
-      return "completed";
-    }
-    await releaseJevGate(env, fetcher, now, gate);
-    return "released";
+    // Never a silent "off": whatever threw, the document is reported as not complete, with where it stopped.
+    ocrLog({ log: "jev_shadow_leg", outcome: started > 0 ? "incomplete" : "skipped", reason: "chunked_exception", chunkCount, chunksCompleted: started, byteSize: parentBytes, parentSha256: parentDigest, elapsedMs: Date.now() - startedMs });
+    return started > 0 ? "incomplete" : "skipped";
   }
 }
 
