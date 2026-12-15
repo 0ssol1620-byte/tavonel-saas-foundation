@@ -199,6 +199,8 @@ describe("RouteDesign manifest, section 5.5 fields", () => {
       else if (["/privacy", "/terms", "/refunds", "/subprocessors"].includes(r.path)) expect(r.maxDarkBands, r.path).toBe(0);
       else expect(r.maxDarkBands, r.path).toBe(2);
     }
+    // The loop above only visits rows that exist: a legal row dropped from NO_DARK_BAND or from PATHS must fail here, not get the general 2 or vanish.
+    expect(ROUTE_DESIGN.filter((r) => r.maxDarkBands === 0).map((r) => r.path).sort()).toEqual(["/privacy", "/refunds", "/subprocessors", "/terms"]);
   });
 
   it("limits serif as 6.6 names it: editorial on home and Research/Journal, none on pricing, MCP, status and the legal pages", () => {

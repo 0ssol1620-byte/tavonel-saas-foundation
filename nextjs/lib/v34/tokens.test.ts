@@ -447,10 +447,13 @@ describe("environment handling", () => {
     // chrome deep block's custom properties (components/public-site-chrome.module.css). Equal, except the named exceptions.
     const chromeCss = stripComments(readFileSync(join(v34Dir, "..", "public-site-chrome.module.css"), "utf8").replace(/\r\n/g, "\n"));
     const polishCss = stripComments(readFileSync(join(v34Dir, "..", "..", "app/product-polish.css"), "utf8").replace(/\r\n/g, "\n"));
-    const chromeDeep = /:global\(\.page:not\(\.lv2\)\)\[data-v34-chrome="deep"\]:has\(> \.header, > \[data-v34-header\]\)\s*\{([^}]*)\}/.exec(chromeCss);
-    const errorScope = /\n\.page\.error-page\s*\{([^}]*)\}/.exec(polishCss);
-    expect(chromeDeep, "chrome deep block").not.toBeNull();
-    expect(errorScope, ".page.error-page block").not.toBeNull();
+    // Global, and counted: a second block of either kind would be read as a cascade the first match never saw.
+    const chromeDeepAll = [...chromeCss.matchAll(/:global\(\.page:not\(\.lv2\)\)\[data-v34-chrome="deep"\]:has\(> \.header, > \[data-v34-header\]\)\s*\{([^}]*)\}/g)];
+    const errorScopeAll = [...polishCss.matchAll(/\n\.page\.error-page\s*\{([^}]*)\}/g)];
+    expect(chromeDeepAll, "exactly one chrome deep block").toHaveLength(1);
+    expect(errorScopeAll, "exactly one .page.error-page block").toHaveLength(1);
+    const chromeDeep = chromeDeepAll[0];
+    const errorScope = errorScopeAll[0];
     const customProps = (decls: Decls) => new Map([...decls].filter(([name]) => name.startsWith("--")));
     const chromeProps = customProps(declarations(chromeDeep?.[1] ?? ""));
     const errorProps = customProps(declarations(errorScope?.[1] ?? ""));
@@ -465,6 +468,23 @@ describe("environment handling", () => {
     expect(Object.fromEntries(errorProps)).toEqual(Object.fromEntries(chromeProps));
     // No colour literal in the scope: every colour is a --v34-d-* token.
     expect(errorScope?.[1], "no colour literal in the error scope").not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i);
+  });
+
+  it("gives the error boundary the module's container through a plain global class, so error.tsx imports no CSS-module class map", () => {
+    const polishCss = stripComments(readFileSync(join(v34Dir, "..", "..", "app/product-polish.css"), "utf8").replace(/\r\n/g, "\n"));
+    const frameAll = [...polishCss.matchAll(/\n\.error-frame\s*\{([^}]*)\}/g)];
+    expect(frameAll, "exactly one .error-frame block").toHaveLength(1);
+    const container = classes.get("container");
+    expect(container, "the module's .container").toBeDefined();
+    expect(Object.fromEntries(declarations(frameAll[0][1]))).toEqual(Object.fromEntries(container ?? new Map()));
+    // the two gutter steps of the module's `.site, .container` media rules, restated for the frame
+    for (const [max, gutter] of [["760", "18px"], ["360", "14px"]]) {
+      expect(source, `module gutter at ${max}`).toMatch(new RegExp(`@media \\(max-width: ${max}px\\) \\{[^}]*\\.site, \\.container \\{ --v34-gutter: ${gutter}; \\}`));
+      expect(polishCss, `frame gutter at ${max}`).toMatch(new RegExp(`@media \\(max-width: ${max}px\\) \\{\\s*\\.error-frame \\{ --v34-gutter: ${gutter}; \\}\\s*\\}`));
+    }
+    const errorTsx = readFileSync(join(v34Dir, "..", "..", "app/error.tsx"), "utf8");
+    expect(errorTsx, "error.tsx imports no CSS module").not.toMatch(/\.module\.css/);
+    expect(errorTsx, "the class list the rendered page had, with the global frame in place of the module class").toContain('className="page error-page error-frame"');
   });
 
   it("restates colour, background and scheme under a dark OS instead of inheriting", () => {
