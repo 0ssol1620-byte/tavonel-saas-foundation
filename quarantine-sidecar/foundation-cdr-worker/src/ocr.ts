@@ -1184,7 +1184,9 @@ export const JEV_SHADOW_RETRY_DELAY_MS = 5_000;
  * load-balancer payload cap, see above), so it is cut at page boundaries into chunks of at most JEV_SHADOW_CHUNK_BYTES and the SAME
  * leg runs once per chunk, strictly in order, each with its own gate prepare/complete, requestId and timestamp. Each complete body
  * carries `chunk: { index, count, pageOffset, parentSha256, chunkSha256, parentPageCount }` (index 0-based, count >= 2, chunkSha256 is
- * the digest sent as inputSha256, parentSha256 the digest of the full parent computed by streaming). The control plane, not this
+ * the digest sent as inputSha256, parentSha256 the digest of the full parent computed by streaming; BOTH are bare 64-char lowercase hex
+ * in `chunk` (the control plane's parseJevChunk accepts nothing else) while inputSha256 itself stays "sha256:<hex>", the form its
+ * identity check, the HMAC and the reader header use. The control plane compares `sha256:${chunk.chunkSha256}` to inputSha256). The control plane, not this
  * worker, maps a chunk's page numbers to the parent's; this worker claims nothing it was not handed by the reader.
  * The document counts as having receipts only if EVERY chunk completed with receipts. At the first chunk that does not (reader
  * failure after the one retry, no receipts in the answer, prepare refused, wall exhausted, slicer error) no later chunk is started,
@@ -1389,9 +1391,17 @@ type ChunkedLeg = {
   skip: (byteSize: number, reason?: string) => "skipped";
 };
 
-/** One chunk request is assumed to need this much wall before any chunk has been timed (an assumption: design notes say 100-250 s per request). */
-export const JEV_SHADOW_FIRST_CHUNK_WALL_MS = 150_000;
-/** After a chunk has run, the next one is only started with 1.5x the slowest finished chunk's time left (build included). */
+/**
+ * Wall rule for starting a chunk is PER PAGE, because chunks differ in size (cand-053: 52 / 19 / 16 pages) and a chunk's time scales
+ * with its pages (real run 2026-12-15: chunk 0, 52 pages, 272 s = about 5.2 s/page). After each finished chunk the worker keeps the
+ * slowest seconds-per-page seen (round time / pages of that chunk); the next chunk starts only if the wall left, after the 60 s
+ * margin, covers that rate x its pages x JEV_SHADOW_CHUNK_WALL_FACTOR. Nothing is measured before chunk 0, so a default rate stands in,
+ * ONLY to decide whether to start at all. 7 s/page is an UNMEASURED guess calibrated on that single real run (5.2 s/page, about 35 %
+ * above it); arithmetic for the real case: 52 pages x 7 s x 1.5 = 546 s, and a leg that began 140 s into the 900 s consumer wall has
+ * 900 - 140 - 60 = 700 s, so chunk 0 starts with 154 s to spare (8 s/page would leave only 76 s). The per-request abort is unchanged:
+ * min(wall left - 60 s, 600 s), see jevShadowLegTimeoutMs.
+ */
+export const JEV_SHADOW_DEFAULT_SEC_PER_PAGE = 7;
 export const JEV_SHADOW_CHUNK_WALL_FACTOR = 1.5;
 
 async function runChunkedJevLeg(leg: ChunkedLeg): Promise<JevShadowLegOutcome> {
@@ -1435,12 +1445,13 @@ async function runChunkedJevLeg(leg: ChunkedLeg): Promise<JevShadowLegOutcome> {
       ocrLog({ log: "jev_shadow_leg", outcome: "incomplete", reason, chunkIndex: index, chunkCount: count, chunksCompleted: started, parentSha256: parentDigest, elapsedMs: Date.now() - startedMs });
       return "incomplete";
     };
-    let slowestMs = 0;
+    let slowestSecPerPage = 0;
     for (const chunk of plan.chunks) {
       const roundStartedMs = Date.now();
       const wallAtRound = leg.remainingWallMs - (roundStartedMs - startedMs);
-      // Wall: do not start a chunk the wall cannot be expected to finish (slowest finished chunk x 1.5, or a fixed reserve for the first).
-      const estimate = slowestMs > 0 ? Math.max(JEV_SHADOW_MIN_TIMEOUT_MS, slowestMs * JEV_SHADOW_CHUNK_WALL_FACTOR) : JEV_SHADOW_FIRST_CHUNK_WALL_MS;
+      // Wall: do not start a chunk the wall cannot be expected to finish (slowest seconds-per-page so far x this chunk's pages x 1.5).
+      const secPerPage = slowestSecPerPage > 0 ? slowestSecPerPage : JEV_SHADOW_DEFAULT_SEC_PER_PAGE;
+      const estimate = Math.max(JEV_SHADOW_MIN_TIMEOUT_MS, secPerPage * 1000 * chunk.pageCount * JEV_SHADOW_CHUNK_WALL_FACTOR);
       if (jevShadowLegTimeoutMs(wallAtRound) === null || wallAtRound - JEV_SHADOW_WALL_MARGIN_MS < estimate) {
         return chunk.index === 0 ? leg.skip(parentBytes, "wall") : stop(chunk.index, "wall");
       }
@@ -1462,9 +1473,9 @@ async function runChunkedJevLeg(leg: ChunkedLeg): Promise<JevShadowLegOutcome> {
       const round = await runJevLegRound({
         env, url: leg.url, identity: leg.identity, fetcher: leg.fetcher, now: leg.now, newRequestId: leg.newRequestId, sleep: leg.sleep,
         bounds: leg.bounds, immutableKey: key, blob, inputSha256, timeoutMs, remainingWallMs: wallAtRound, clockStartMs: roundStartedMs, docStartedMs: startedMs,
-        chunk: { index: chunk.index, count, pageOffset: chunk.pageOffset, parentSha256, chunkSha256: inputSha256, parentPageCount: plan.parentPageCount },
+        chunk: { index: chunk.index, count, pageOffset: chunk.pageOffset, parentSha256: bareHex(parentSha256), chunkSha256: bareHex(inputSha256), parentPageCount: plan.parentPageCount },
       });
-      slowestMs = Math.max(slowestMs, Date.now() - roundStartedMs);
+      slowestSecPerPage = Math.max(slowestSecPerPage, (Date.now() - roundStartedMs) / 1000 / chunk.pageCount);
       // The first chunk not admitted is the same answer the single path gives: champion, nothing reserved.
       if (round.outcome === "champion" && chunk.index === 0) return "champion";
       if (round.completeFailure) return stop(chunk.index, round.completeFailure);
@@ -1492,6 +1503,8 @@ export function ocrLog(fields: Record<string, unknown>): void {
   console.log(JSON.stringify(fields));
 }
 
+/** The control plane's `chunk` digests are bare hex; every other digest on the wire keeps its "sha256:" prefix. */
+const bareHex = (sha256: string) => sha256.replace(/^sha256:/u, "");
 const digestPrefix = (sha256: string) => sha256.replace(/^sha256:/u, "").slice(0, 12);
 
 type ReaderPost = {
