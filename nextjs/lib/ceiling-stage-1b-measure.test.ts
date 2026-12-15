@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CDR_OUTPUT_BUDGET_BYTES, CUSTOMER_PATH_CDR_ABORT_SECONDS, MATRIX, THRESHOLDS, WORKER_CDR_ABORT_SECONDS, cells, evaluate, percentile, planText, runCount } from "../scripts/ceiling-stage-1b-measure.mjs";
+import { CDR_ABORT_MARGIN_SECONDS, CDR_CLOUD_RUN_TIMEOUT_SECONDS, CDR_OUTPUT_BUDGET_BYTES, CUSTOMER_PATH_CDR_ABORT_SECONDS, MATRIX, THRESHOLDS, WORKER_CDR_ABORT_SECONDS, cells, evaluate, percentile, planText, runCount } from "../scripts/ceiling-stage-1b-measure.mjs";
 
 /*
   The evaluator of the stage-1b measurement plan (docs/runbooks/CEILING_STAGE_1B_MEASUREMENT.md).
@@ -117,7 +117,7 @@ describe("stage 1b evaluation", () => {
     expect(slow.verdicts.find((v: { id: string }) => v.id === "cdrSecondsMax")?.status).toBe("fail");
   });
 
-  it("bounds the CDR render by the worker's 60 s abort, not the CDR's 120 s: a 61 s render cannot pass", () => {
+  it("bounds the CDR render by the worker's 60 s abort, not the CDR's 300 s: a 61 s render cannot pass", () => {
     expect(WORKER_CDR_ABORT_SECONDS).toBe(60);
     expect(THRESHOLDS.cdrSecondsMax.limit).toBeLessThan(WORKER_CDR_ABORT_SECONDS);
     expect(THRESHOLDS.cdrSecondsP95.limit).toBeLessThan(THRESHOLDS.cdrSecondsMax.limit);
@@ -130,9 +130,11 @@ describe("stage 1b evaluation", () => {
     expect(aborted.verdicts.find((v: { id: string }) => v.id === "workerCdrAbortRuns")?.status).toBe("fail");
   });
 
-  it("keeps the 1b gate on the 60 s abort while the customer path aborts at 110 s, inside Cloud Run's 120 s", () => {
-    expect(CUSTOMER_PATH_CDR_ABORT_SECONDS).toBe(110);
-    expect(CUSTOMER_PATH_CDR_ABORT_SECONDS).toBeLessThan(120);
+  it("keeps the 1b gate on the 60 s abort while the customer path aborts at 280 s, 20 s inside Cloud Run's 300 s", () => {
+    expect(CUSTOMER_PATH_CDR_ABORT_SECONDS).toBe(280);
+    expect(CDR_CLOUD_RUN_TIMEOUT_SECONDS).toBe(300);
+    expect(CDR_ABORT_MARGIN_SECONDS).toBe(20);
+    expect(CUSTOMER_PATH_CDR_ABORT_SECONDS).toBeLessThanOrEqual(CDR_CLOUD_RUN_TIMEOUT_SECONDS - CDR_ABORT_MARGIN_SECONDS);
     expect(CUSTOMER_PATH_CDR_ABORT_SECONDS).toBeGreaterThan(WORKER_CDR_ABORT_SECONDS);
   });
 

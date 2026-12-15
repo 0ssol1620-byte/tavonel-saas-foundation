@@ -152,7 +152,7 @@ The Foundation deployment needs a dedicated, server-only `TAVONEL_CDR_HMAC` valu
 | Execution environment | First generation (gVisor sandbox) |
 | Authentication/ingress | Cloud Run IAM: the Worker presents a Google ID token for the service audience, minted through the Vercel identity broker by workload identity federation, and the strict app HMAC stays mandatory. `service.yaml` declares `ingress: internal`; the live revision's ingress is whatever `gcloud run services describe` reports, and is read there, not assumed from this table |
 | Scaling | min instances `0`, max instances `3` (equal to the Cloudflare consumer `max_concurrency`), concurrency `1` |
-| Resources | per `service.yaml`: `cdr` 2 vCPU / 4 GiB and `clamd` 2 vCPU / 4 GiB, 120 second request timeout |
+| Resources | per `service.yaml`: `cdr` 2 vCPU / 4 GiB and `clamd` 2 vCPU / 4 GiB, 300 second request timeout |
 | Logging | No application access log; never log multipart content, name, digest, or authentication headers |
 | Egress | Initial synthetic service has no app-level outbound calls but is not yet network-denied; Direct VPC `all-traffic` with **no Cloud NAT** is a separately approved hardening step because it creates network resources |
 | Health endpoint | `GET /health`, expected JSON `{"status":"ok", ...}` only after HMAC and renderer are available; do not use paths ending in `z`, which Cloud Run reserves |

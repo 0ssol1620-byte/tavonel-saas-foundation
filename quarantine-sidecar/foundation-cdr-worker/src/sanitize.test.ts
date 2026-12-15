@@ -1821,7 +1821,7 @@ describe("streamed CDR answer (chunked, length in x-tavonel-cdr-output-bytes)", 
     assert.equal(sha(r2.objects.get(result.immutableKey)!.bytes), sha(body));
   });
 
-  it("aborts its CDR request after 110 s, inside Cloud Run's 120 s timeout", async () => {
+  it("aborts its CDR request after 280 s, 20 s inside Cloud Run's 300 s timeout", async () => {
     const timeouts: number[] = [];
     const original = AbortSignal.timeout;
     AbortSignal.timeout = (ms: number) => { timeouts.push(ms); return original.call(AbortSignal, ms); };
@@ -1830,7 +1830,7 @@ describe("streamed CDR answer (chunked, length in x-tavonel-cdr-output-bytes)", 
     } finally {
       AbortSignal.timeout = original;
     }
-    assert.deepEqual(timeouts, [110_000]);
+    assert.deepEqual(timeouts, [280_000]);
   });
 });
 
