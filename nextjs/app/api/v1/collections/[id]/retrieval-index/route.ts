@@ -15,7 +15,15 @@ import { getFoundationActiveWorld } from "@/lib/world-store";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-export const maxDuration = 60;
+/*
+ * The compile runs inline and embeds every unit serially, so a ~4k-unit World needs ~100-120 s
+ * (measured 23-27 ms/unit); 60 s killed such compiles. 300 s is what the plan already allows (app/api/account/test-reset/route.ts declares 300 and deploys).
+ *
+ * shortcut: a compile that still dies leaves a `running` run and orphan units, and a re-run cannot
+ * converge because unit_id collides (retrieval-units.ts, retrieval-store.ts insert 409). Upgrade
+ * to a resumable compile / job runner when a world needs more than ~250 s.
+ */
+export const maxDuration = 300;
 
 const NO_STORE = { "Cache-Control": "no-store" };
 
