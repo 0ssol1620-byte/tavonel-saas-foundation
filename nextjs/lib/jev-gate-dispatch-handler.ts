@@ -1,6 +1,7 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import {
   completeGateDispatch,
+  parseJevChunk,
   prepareGateDispatch,
   releaseGateDispatch,
   type JevGateStore,
@@ -191,6 +192,15 @@ export async function handleJevGateDispatch(
         ? body.responseSha256.replace(/^sha256:/, "")
         : null;
       const versionKey = boundedString(body.versionKey, 200);
+      // Split transmission: absent = today's behaviour; present but malformed or
+      // bound to another input = refused before anything is stored or settled.
+      const chunk = "chunk" in body ? parseJevChunk(body.chunk) : null;
+      if ("chunk" in body && chunk === null) {
+        return json({ ok: false, code: "CHUNK_INVALID" }, 400);
+      }
+      if (chunk && `sha256:${chunk.chunkSha256}` !== identity.inputSha256) {
+        return json({ ok: false, code: "CHUNK_SHA_MISMATCH" }, 400);
+      }
       const completion = await completeGateDispatch({
         store: deps.store,
         workspaceKey: identity.workspaceKey,
@@ -201,7 +211,12 @@ export async function handleJevGateDispatch(
         reservedMicro: reservedMicro as number,
         gateReceipts: body.gateReceipts,
         responseSha256: rawResponseSha && HEX64.test(rawResponseSha) ? rawResponseSha : null,
+        chunk,
       });
+      if (completion.chunkCode) {
+        // Reserve is settled in full by the control plane; nothing was stored.
+        return json({ ...completion, ok: false, code: completion.chunkCode, settleCode: completion.code }, 422);
+      }
       return json({ ok: completion.settled, ...completion });
     }
 
