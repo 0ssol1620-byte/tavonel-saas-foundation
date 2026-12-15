@@ -860,3 +860,38 @@
 @media (max-width: 640px) {
   .legal-page .docs-table { min-width: 36rem; }
 }
+
+/*
+  Dark stage 3-8b (B4=A). The error boundary (app/error.tsx) renders no V34 chrome and stands outside the `.site` wrapper, so it
+  cannot take the chrome deep block of components/public-site-chrome.module.css; `.page.error-page` restates that block's
+  legacy names here, value for value, on the --v34-d-* palette `tokens.container` carries on the same element. lib/v34/tokens.test.ts
+  holds the two blocks equal. ONE named exception: `--changed`. The chrome deep block does not set it (a deep page's changed
+  colour is the scoped `--v34-d-ink-2` of its own scope); this scope sets it to that same value rather than leave the paper
+  `--tv-changed` showing. No new token and no colour literal.
+*/
+.page.error-page {
+  --ground: var(--v34-d-ground);
+  --g1: var(--v34-d-panel);
+  --g2: var(--v34-d-panel);
+  --g3: var(--v34-d-panel);
+  --seam: var(--v34-d-hair-16);
+  --hairline: var(--v34-d-hair-16);
+  --hairline-hi: var(--v34-d-hair-16);
+  --text-hi: var(--v34-d-ink);
+  --text-max: var(--v34-d-ink);
+  --text-mid: var(--v34-d-ink-2);
+  --text-lo: var(--v34-d-ink-3);
+  --verified: var(--v34-d-ok);
+  --verified-dim: var(--v34-d-ok);
+  --verified-deep: var(--v34-d-hair-08);
+  --source: var(--v34-d-link);
+  --relation: var(--v34-d-ink-3);
+  --changed: var(--v34-d-ink-2);
+  --changed-deep: var(--v34-d-hair-08);
+  --unresolved: var(--v34-d-error);
+  --failed: var(--v34-d-error);
+  color-scheme: dark;
+  min-height: 100vh;
+  background: var(--v34-d-ground);
+  color: var(--v34-d-ink);
+}

@@ -19,6 +19,7 @@ import "@/app/product-polish.css";
 import Link from "next/link";
 import { useEffect } from "react";
 import Logomark from "@/components/logomark";
+import tokens from "@/components/v34/tokens.module.css";
 
 export default function ErrorBoundary({
   error,
@@ -43,13 +44,17 @@ export default function ErrorBoundary({
     layout every public page uses, and these two pages are read by the same person on the
     same bad afternoon. They look like one thing now.
 
+    The 404 is drawn deep (V34Page, `deep`); this page stands outside the V34 wrapper, so the same ground is
+    declared here instead: `.page.error-page` in app/product-polish.css, which reads the --v34-d-* palette that
+    `tokens.container` carries (that class holds the custom properties and no colour, as /explore uses it).
+
     What it does not take from the 404 is the navigation. An error boundary can be rendering
     precisely because something in the chrome threw, and a recovery page that re-renders the
     failing component is not a recovery. The wordmark is a plain link home, which is the one
     piece of navigation that cannot fail.
   */
   return (
-    <div className="page">
+    <div className={`page error-page ${tokens.container}`}>
       <header className="nav" data-stuck={1}>
         <Link href="/" className="wordmark" aria-label="TAVONEL home"><Logomark /><b>TAVONEL</b></Link>
       </header>

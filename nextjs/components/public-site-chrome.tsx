@@ -329,11 +329,13 @@ export type PageTemplate = "T0" | "T1" | "T2" | "T3" | "T4" | "T5";
   `template` is required: a new public page has to say which template it is, and a page outside
   §5.4's inventory (the 404, the noindex /arena) says so with `null` rather than by forgetting.
 */
-export function PublicSitePage({ children, template, path }: {
+export function PublicSitePage({ children, template, path, deep }: {
   children: React.ReactNode;
   template: PageTemplate | null;
   /** The page's own path, so the V34 bar marks the primary section it sits in, and a path whose RouteDesign row is deep draws the whole page deep. */
   path?: string;
+  /** A page outside the section 5.4 inventory (`template` null) has no RouteDesign row, so it declares the deep ground itself. */
+  deep?: boolean;
 }) {
   /*
     The commercial posture, read once per page rather than fetched once per visitor.
@@ -345,6 +347,6 @@ export function PublicSitePage({ children, template, path }: {
     the closed posture.
   */
   return (
-    <V34Page className="page public-page" template={template ?? undefined} path={path}>{children}</V34Page>
+    <V34Page className="page public-page" template={template ?? undefined} path={path} deep={deep}>{children}</V34Page>
   );
 }

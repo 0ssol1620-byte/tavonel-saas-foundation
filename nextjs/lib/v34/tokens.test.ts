@@ -432,7 +432,7 @@ describe("environment handling", () => {
     expect(decls.get("color-scheme")).toBe("light");
   });
 
-  it("paints the wrapper and the document deep, with the --v34-d-ground value, only for a page whose ground is deep", () => {
+  it("paints the wrapper and the document deep, with the --v34-d-ground value, only for a page whose ground is deep; the error scope restates the chrome deep block", () => {
     const root = /:global\(html\):has\(\.site\[data-v34-chrome="deep"\]\)\s*\{([^}]*)\}/.exec(raw);
     expect(root, "html:has(.site[data-v34-chrome=deep]) rule").not.toBeNull();
     const rootDecls = declarations(root?.[1] ?? "");
@@ -443,6 +443,28 @@ describe("environment handling", () => {
     const wrapperDecls = declarations(wrapper?.[1] ?? "");
     expect(wrapperDecls.get("background")).toBe("var(--v34-d-ground)");
     expect(wrapperDecls.get("color")).toBe("var(--v34-d-ink)");
+    // Dark stage 3-8b: the error boundary stands outside `.site`, so `.page.error-page` (app/product-polish.css) restates the
+    // chrome deep block's custom properties (components/public-site-chrome.module.css). Equal, except the named exceptions.
+    const chromeCss = stripComments(readFileSync(join(v34Dir, "..", "public-site-chrome.module.css"), "utf8").replace(/\r\n/g, "\n"));
+    const polishCss = stripComments(readFileSync(join(v34Dir, "..", "..", "app/product-polish.css"), "utf8").replace(/\r\n/g, "\n"));
+    const chromeDeep = /:global\(\.page:not\(\.lv2\)\)\[data-v34-chrome="deep"\]:has\(> \.header, > \[data-v34-header\]\)\s*\{([^}]*)\}/.exec(chromeCss);
+    const errorScope = /\n\.page\.error-page\s*\{([^}]*)\}/.exec(polishCss);
+    expect(chromeDeep, "chrome deep block").not.toBeNull();
+    expect(errorScope, ".page.error-page block").not.toBeNull();
+    const customProps = (decls: Decls) => new Map([...decls].filter(([name]) => name.startsWith("--")));
+    const chromeProps = customProps(declarations(chromeDeep?.[1] ?? ""));
+    const errorProps = customProps(declarations(errorScope?.[1] ?? ""));
+    // Named exception, B4=A: the chrome deep block does not set `--changed`; the error scope sets it to the scoped value `--v34-d-ink-2`.
+    const NAMED_EXCEPTIONS = { "--changed": "var(--v34-d-ink-2)" } as const;
+    for (const [name, value] of Object.entries(NAMED_EXCEPTIONS)) {
+      expect(chromeProps.has(name), `${name} is an exception because the chrome deep block does not set it`).toBe(false);
+      expect(errorProps.get(name), `${name} in the error scope`).toBe(value);
+      errorProps.delete(name);
+    }
+    expect(chromeProps.size, "the chrome deep block's custom properties").toBeGreaterThan(0);
+    expect(Object.fromEntries(errorProps)).toEqual(Object.fromEntries(chromeProps));
+    // No colour literal in the scope: every colour is a --v34-d-* token.
+    expect(errorScope?.[1], "no colour literal in the error scope").not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i);
   });
 
   it("restates colour, background and scheme under a dark OS instead of inheriting", () => {

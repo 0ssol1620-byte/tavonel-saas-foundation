@@ -105,7 +105,7 @@
   max-width: 14ch;
   font-size: min(var(--v34-h1-home), 4.5rem);
   line-height: 1.01;
-  letter-spacing: -0.05em;
+  letter-spacing: -0.04em;
 }
 
 .foot {

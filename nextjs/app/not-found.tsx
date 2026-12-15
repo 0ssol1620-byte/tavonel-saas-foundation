@@ -55,7 +55,7 @@ const RECOVERY = [
 
 export default function NotFound() {
   return (
-    <PublicSitePage template={null}>
+    <PublicSitePage template={null} deep>
       <section className="scene doc policy-page">
         <div className="shell">
           <div className="body">
