@@ -118,17 +118,17 @@ const REASONS: Record<string, Row> = {
   OCR_SOURCE_EMPTY: {
     headline: "This document is empty.",
     meaning: "The stored PDF for this document is empty.",
-    source: [`${OCR}:841`],
+    source: [`${OCR}:932`],
   },
   OCR_PAGES_INCOMPLETE: {
     headline: "Reading this document did not finish.",
     meaning: "Not every range of pages had a stored answer, so nothing was assembled for this document.",
-    source: [`${OCR}:60`],
+    source: [`${OCR}:70`],
   },
   OCR_TIMEOUT_OR_NETWORK: {
     headline: "Reading this document hit a timeout or a network problem.",
     meaning: "This is recorded as a transport fault, not as a finding about the document's content.",
-    source: [`${OCR}:55`],
+    source: [`${OCR}:64`],
   },
   OCR_RECOGNITION_CONFLICT: {
     headline: "Two readings of a page region disagreed.",
