@@ -525,6 +525,64 @@ describe("Jev split-transmission leg: control plane sender guard, sequencing, wa
   });
 });
 
+describe("Jev split-transmission leg: wall rule is per page (cand-053 real numbers)", () => {
+  /** 87 pages that the planner cuts 52 / 19 / 16 (the real cand-053 plan), found by search; see the plan assertion below. */
+  const pages = [...Array(52).fill(19_562), ...Array(19).fill(55_162), ...Array(16).fill(61_682)];
+  const real = buildFixturePdf({ imageBytes: pages });
+  const limits: JevShadowLegLimits = { maxPdfBytes: Math.floor(real.bytes.byteLength / 2), chunkBytes: Math.ceil(real.bytes.byteLength / 2.5) };
+
+  /** A reader that "takes" `secPerPage` per page of the chunk it is sent, on the mocked clock. */
+  const slowReader = (advance: (ms: number) => void, secPerPage: number) => async (_n: { reader: number }, blob: Blob) => {
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    const chunkPages = (await inspectPdf(memorySource(bytes))).parentPageCount;
+    advance(Math.round(chunkPages * secPerPage * 1000));
+    return Response.json({ inputSha256: await sha256DigestHeader(bytes as Uint8Array<ArrayBuffer>), gateReceipts: RECEIPTS });
+  };
+
+  it("the fixture is cut 52 / 19 / 16 like the real run", async () => {
+    const h = harness();
+    assert.equal(await run(new RangeR2(KEY, real.bytes), h, WALL, limits), "completed");
+    const sizes = await Promise.all(h.readers().map(async (r) => (await inspectPdf(memorySource(new Uint8Array(await r.blob.arrayBuffer())))).parentPageCount));
+    assert.deepEqual(sizes, [52, 19, 16]);
+  });
+
+  it("real run: chunk 0 (52 pages) took 272 s, the leg began 140 s into the 900 s wall: chunks 1 and 2 DO start and the document completes", async (t) => {
+    const seen = lines(t);
+    let clock = 9_000_000;
+    t.mock.method(Date, "now", () => clock);
+    const h = harness({ reader: slowReader((ms) => { clock += ms; }, 272 / 52) });
+    const wallLeft = 900_000 - 140_000;
+    assert.equal(await run(new RangeR2(KEY, real.bytes), h, wallLeft, limits), "completed");
+    assert.equal(h.readers().length, 3);
+    assert.equal(seen().filter((l) => l.outcome === "incomplete").length, 0);
+    // The arithmetic the comment in ocr.ts documents: the default 7 s/page does not by itself refuse chunk 0 (546 s <= 700 s).
+    assert.ok(7 * 52 * 1.5 <= wallLeft - JEV_SHADOW_WALL_MARGIN_MS);
+  });
+
+  it("a slow reader (12 s/page) stops the leg with `wall` before a chunk it cannot finish; nothing of that chunk is prepared", async (t) => {
+    const seen = lines(t);
+    let clock = 9_000_000;
+    t.mock.method(Date, "now", () => clock);
+    const h = harness({ reader: slowReader((ms) => { clock += ms; }, 12) });
+    assert.equal(await run(new RangeR2(KEY, real.bytes), h, 840_000, limits), "incomplete");
+    assert.equal(h.readers().length, 1, "only chunk 0 ran (624 s)");
+    assert.equal(h.actions().filter((a) => a === "prepare").length, 1);
+    const line = seen().find((l) => l.outcome === "incomplete");
+    assert.equal(line?.reason, "wall");
+    assert.equal(line?.chunkIndex, 1);
+    assert.equal(line?.chunksCompleted, 1);
+  });
+
+  it("before anything is measured, the default rate refuses chunk 0 only when even 7 s/page x 1.5 cannot fit: a skip with reason `wall`", async (t) => {
+    const seen = lines(t);
+    const h = harness();
+    // 52 pages x 7 s x 1.5 = 546 s needed after the 60 s margin: 600 s of wall left is not enough.
+    assert.equal(await run(new RangeR2(KEY, real.bytes), h, 600_000, limits), "skipped");
+    assert.equal(h.events.length, 0);
+    assert.equal(seen().find((l) => l.outcome === "skipped")?.reason, "wall");
+  });
+});
+
 describe("Jev split-transmission leg at cand-053 scale (41.9 MiB, 87 pages, production constants)", () => {
   let big: Fixture | undefined;
   const bigPdf = () => (big ??= buildFixturePdf({ imageBytes: Array.from({ length: 87 }, () => 505_000) }));

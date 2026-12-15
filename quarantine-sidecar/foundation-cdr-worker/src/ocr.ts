@@ -1391,9 +1391,17 @@ type ChunkedLeg = {
   skip: (byteSize: number, reason?: string) => "skipped";
 };
 
-/** One chunk request is assumed to need this much wall before any chunk has been timed (an assumption: design notes say 100-250 s per request). */
-export const JEV_SHADOW_FIRST_CHUNK_WALL_MS = 150_000;
-/** After a chunk has run, the next one is only started with 1.5x the slowest finished chunk's time left (build included). */
+/**
+ * Wall rule for starting a chunk is PER PAGE, because chunks differ in size (cand-053: 52 / 19 / 16 pages) and a chunk's time scales
+ * with its pages (real run 2026-12-15: chunk 0, 52 pages, 272 s = about 5.2 s/page). After each finished chunk the worker keeps the
+ * slowest seconds-per-page seen (round time / pages of that chunk); the next chunk starts only if the wall left, after the 60 s
+ * margin, covers that rate x its pages x JEV_SHADOW_CHUNK_WALL_FACTOR. Nothing is measured before chunk 0, so a default rate stands in,
+ * ONLY to decide whether to start at all. 7 s/page is an UNMEASURED guess calibrated on that single real run (5.2 s/page, about 35 %
+ * above it); arithmetic for the real case: 52 pages x 7 s x 1.5 = 546 s, and a leg that began 140 s into the 900 s consumer wall has
+ * 900 - 140 - 60 = 700 s, so chunk 0 starts with 154 s to spare (8 s/page would leave only 76 s). The per-request abort is unchanged:
+ * min(wall left - 60 s, 600 s), see jevShadowLegTimeoutMs.
+ */
+export const JEV_SHADOW_DEFAULT_SEC_PER_PAGE = 7;
 export const JEV_SHADOW_CHUNK_WALL_FACTOR = 1.5;
 
 async function runChunkedJevLeg(leg: ChunkedLeg): Promise<JevShadowLegOutcome> {
@@ -1437,12 +1445,13 @@ async function runChunkedJevLeg(leg: ChunkedLeg): Promise<JevShadowLegOutcome> {
       ocrLog({ log: "jev_shadow_leg", outcome: "incomplete", reason, chunkIndex: index, chunkCount: count, chunksCompleted: started, parentSha256: parentDigest, elapsedMs: Date.now() - startedMs });
       return "incomplete";
     };
-    let slowestMs = 0;
+    let slowestSecPerPage = 0;
     for (const chunk of plan.chunks) {
       const roundStartedMs = Date.now();
       const wallAtRound = leg.remainingWallMs - (roundStartedMs - startedMs);
-      // Wall: do not start a chunk the wall cannot be expected to finish (slowest finished chunk x 1.5, or a fixed reserve for the first).
-      const estimate = slowestMs > 0 ? Math.max(JEV_SHADOW_MIN_TIMEOUT_MS, slowestMs * JEV_SHADOW_CHUNK_WALL_FACTOR) : JEV_SHADOW_FIRST_CHUNK_WALL_MS;
+      // Wall: do not start a chunk the wall cannot be expected to finish (slowest seconds-per-page so far x this chunk's pages x 1.5).
+      const secPerPage = slowestSecPerPage > 0 ? slowestSecPerPage : JEV_SHADOW_DEFAULT_SEC_PER_PAGE;
+      const estimate = Math.max(JEV_SHADOW_MIN_TIMEOUT_MS, secPerPage * 1000 * chunk.pageCount * JEV_SHADOW_CHUNK_WALL_FACTOR);
       if (jevShadowLegTimeoutMs(wallAtRound) === null || wallAtRound - JEV_SHADOW_WALL_MARGIN_MS < estimate) {
         return chunk.index === 0 ? leg.skip(parentBytes, "wall") : stop(chunk.index, "wall");
       }
@@ -1466,7 +1475,7 @@ async function runChunkedJevLeg(leg: ChunkedLeg): Promise<JevShadowLegOutcome> {
         bounds: leg.bounds, immutableKey: key, blob, inputSha256, timeoutMs, remainingWallMs: wallAtRound, clockStartMs: roundStartedMs, docStartedMs: startedMs,
         chunk: { index: chunk.index, count, pageOffset: chunk.pageOffset, parentSha256: bareHex(parentSha256), chunkSha256: bareHex(inputSha256), parentPageCount: plan.parentPageCount },
       });
-      slowestMs = Math.max(slowestMs, Date.now() - roundStartedMs);
+      slowestSecPerPage = Math.max(slowestSecPerPage, (Date.now() - roundStartedMs) / 1000 / chunk.pageCount);
       // The first chunk not admitted is the same answer the single path gives: champion, nothing reserved.
       if (round.outcome === "champion" && chunk.index === 0) return "champion";
       if (round.completeFailure) return stop(chunk.index, round.completeFailure);
