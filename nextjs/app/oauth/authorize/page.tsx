@@ -37,7 +37,7 @@ const AGENT_NO_REFRESH = "The token is bound to this workspace and expires after
   Then there is no readiness precheck (that is the read-only MCP's cohort), the copy is the Agent access consent copy,
   and agent:propose has its own unticked line: Allow grants it only when the person ticked it.
 */
-type View = { client: { name: string; redirectOrigin: string }; scopes: string[]; lifetime: string; resource?: "agent-mcp"; worldGrants?: true };
+type View = { client: { name: string; redirectOrigin: string; clientIdHost?: string; hostMismatch?: boolean; localRedirect?: boolean }; scopes: string[]; lifetime: string; resource?: "agent-mcp"; worldGrants?: true };
 /*
   WO-MCP-3G: with TAVONEL_REMOTE_MCP_WORLD_GRANTS on, the server says so in its describe answer and Allow becomes two steps: Choose Worlds
   (the signed-in list, purposes and retention) and then Allow for the ones ticked. The server's words are shown as sent; this page adds none.
@@ -266,6 +266,8 @@ export default function OAuthAuthorizePage() {
                 <li><b>What it sees.</b> {AGENT_PROPOSAL_CONSENT.sees(view.client.name)}</li>
                 <li><b>Suggestions only.</b> {AGENT_PROPOSAL_CONSENT.cannotChange} {AGENT_PROPOSAL_CONSENT.cannotReach}</li>
                 <li><b>One workspace.</b> {view.lifetime}</li>
+                {view.client.clientIdHost ? <li style={WRAP}><b>Client address.</b> Its metadata is at <b>{view.client.clientIdHost}</b>.{view.client.localRedirect ? " The token goes to a local redirect on this device." : ""}</li> : null}
+                {view.client.hostMismatch ? <li style={WRAP}><b>Different addresses.</b> The metadata address and the address that receives the token differ. Allow only if you started this connection.</li> : null}
                 <li><b>Name not verified.</b> The client chose its own name. Check the address above before you allow it.</li>
                 <li><b>Scopes.</b> {allowPropose && view.scopes.includes("agent:propose") ? "agent:read, agent:propose" : "agent:read"}</li>
               </ul>
@@ -289,6 +291,8 @@ export default function OAuthAuthorizePage() {
                   <li><b>Read only.</b> It can list sources and active Worlds, search, ask and read evidence. It cannot upload, compile, activate, roll back or change billing.</li>
                 )}
                 <li><b>One workspace.</b> {view.lifetime}</li>
+                {view.client.clientIdHost ? <li style={WRAP}><b>Client address.</b> Its metadata is at <b>{view.client.clientIdHost}</b>.{view.client.localRedirect ? " The token goes to a local redirect on this device." : ""}</li> : null}
+                {view.client.hostMismatch ? <li style={WRAP}><b>Different addresses.</b> The metadata address and the address that receives the token differ. Allow only if you started this connection.</li> : null}
                 <li><b>Name not verified.</b> The client chose its own name. Check the address above before you allow it.</li>
                 <li><b>Scopes.</b> {(phase.kind === "worlds" && !allWorlds ? phase.data.scopes : view.scopes).join(", ")}</li>
               </ul>

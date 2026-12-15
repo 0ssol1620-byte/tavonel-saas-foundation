@@ -250,9 +250,15 @@ export type RemoteMcpClientRegistration = {
   token_endpoint_auth_method: "none";
 };
 
+/**
+ * CIMD clients only (absent for a sealed client): the host of the client id's metadata URL, shown so the person can compare it with
+ * where the token goes. A display, not a verification. Public: a host string and booleans, nothing else.
+ */
+export type CimdConsentHost = { clientIdHost?: string; hostMismatch?: boolean; localRedirect?: boolean };
+
 /** What the consent screen shows. Public: no workspace, user or key identifier. */
 export type RemoteMcpConsentView = {
-  client: { name: string; redirectOrigin: string };
+  client: { name: string; redirectOrigin: string } & CimdConsentHost;
   scopes: DeveloperScope[];
   /** How long the connection lasts, said the way the refresh flag currently makes it true. */
   lifetime: string;
@@ -509,6 +515,21 @@ export function consentLifetime(env: Env = process.env): string {
   return `The connection is bound to this workspace. It renews automatically while it is used, lasts up to ${REMOTE_MCP_REFRESH_TTL_SECONDS / 86400} days without use, and can be revoked at any time under Workspace › Developers.`;
 }
 
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "[::1]", "localhost"]);
+
+/**
+ * Exact hostname comparison. shortcut: no subdomain policy (app.example.com vs api.example.com is a mismatch), an open product
+ * decision. A loopback redirect is "local redirect", never a mismatch. An unparseable redirect URI is a mismatch (fail closed).
+ */
+export function cimdConsentHost(clientId: unknown, redirectUri: string): CimdConsentHost {
+  const cimd = parseCimdClientId(clientId);
+  if (cimd === null) return {};
+  let redirectHost: string;
+  try { redirectHost = new URL(redirectUri).hostname; } catch { return { clientIdHost: cimd.host, hostMismatch: true }; }
+  if (LOOPBACK_HOSTS.has(redirectHost)) return { clientIdHost: cimd.host, localRedirect: true };
+  return redirectHost === cimd.hostname ? { clientIdHost: cimd.host } : { clientIdHost: cimd.host, hostMismatch: true };
+}
+
 export function checkAuthorizationRequest(params: AuthorizationParameters, key: Buffer, origin: string, env: Env = process.env): AuthorizationCheck {
   const client = openClient(params.client_id, key);
   if (!client) return { ok: false, redirectTo: null, error: "invalid_client", description: "This client is not registered with this server." };
@@ -545,7 +566,7 @@ export function checkAuthorizationRequest(params: AuthorizationParameters, key: 
   return {
     ok: true,
     request: { clientId: params.client_id!, client, redirectUri, codeChallenge: params.code_challenge!, scopes, state },
-    view: { client: { name: client.n, redirectOrigin: new URL(redirectUri).origin }, scopes, lifetime: consentLifetime(env) },
+    view: { client: { name: client.n, redirectOrigin: new URL(redirectUri).origin, ...cimdConsentHost(params.client_id, redirectUri) }, scopes, lifetime: consentLifetime(env) },
   };
 }
 
