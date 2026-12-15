@@ -162,14 +162,16 @@ describe("Jev split-transmission leg (small-cap override)", () => {
       assert.equal(chunk.index, index);
       assert.equal(chunk.count, 3);
       assert.equal(chunk.pageOffset, pageOffset);
-      assert.equal(chunk.parentSha256, parentSha256, "streamed parent digest equals the digest of the whole file");
+      assert.equal(chunk.parentSha256, parentSha256.replace(/^sha256:/u, ""), "streamed parent digest equals the digest of the whole file, as bare hex");
+      assert.match(String(chunk.parentSha256), /^[a-f0-9]{64}$/u);
+      assert.match(String(chunk.chunkSha256), /^[a-f0-9]{64}$/u);
       assert.equal(chunk.parentPageCount, 30);
-      // chunkSha256 == the digest sent as inputSha256 == what the reader was bound to == the bytes it actually got.
-      assert.equal(chunk.chunkSha256, complete.inputSha256);
-      assert.equal(prepares[index].inputSha256, chunk.chunkSha256);
+      // chunkSha256 (bare hex) == the digest sent as inputSha256 ("sha256:" form) == what the reader was bound to == the bytes it actually got.
+      assert.equal(`sha256:${chunk.chunkSha256}`, complete.inputSha256);
+      assert.equal(prepares[index].inputSha256, complete.inputSha256);
       const reader = h.readers()[index];
-      assert.equal(reader.headers.get("x-tavonel-input-sha256"), chunk.chunkSha256);
-      assert.equal(await sha256DigestHeader(await reader.blob.arrayBuffer()), chunk.chunkSha256);
+      assert.equal(reader.headers.get("x-tavonel-input-sha256"), complete.inputSha256);
+      assert.equal(await sha256DigestHeader(await reader.blob.arrayBuffer()), complete.inputSha256);
       assert.ok(reader.blob.size <= (SMALL_LIMITS.chunkBytes as number));
       const parsed = await inspectPdf(memorySource(new Uint8Array(await reader.blob.arrayBuffer())));
       assert.ok(parsed.parentPageCount > 0);

@@ -1184,7 +1184,9 @@ export const JEV_SHADOW_RETRY_DELAY_MS = 5_000;
  * load-balancer payload cap, see above), so it is cut at page boundaries into chunks of at most JEV_SHADOW_CHUNK_BYTES and the SAME
  * leg runs once per chunk, strictly in order, each with its own gate prepare/complete, requestId and timestamp. Each complete body
  * carries `chunk: { index, count, pageOffset, parentSha256, chunkSha256, parentPageCount }` (index 0-based, count >= 2, chunkSha256 is
- * the digest sent as inputSha256, parentSha256 the digest of the full parent computed by streaming). The control plane, not this
+ * the digest sent as inputSha256, parentSha256 the digest of the full parent computed by streaming; BOTH are bare 64-char lowercase hex
+ * in `chunk` (the control plane's parseJevChunk accepts nothing else) while inputSha256 itself stays "sha256:<hex>", the form its
+ * identity check, the HMAC and the reader header use. The control plane compares `sha256:${chunk.chunkSha256}` to inputSha256). The control plane, not this
  * worker, maps a chunk's page numbers to the parent's; this worker claims nothing it was not handed by the reader.
  * The document counts as having receipts only if EVERY chunk completed with receipts. At the first chunk that does not (reader
  * failure after the one retry, no receipts in the answer, prepare refused, wall exhausted, slicer error) no later chunk is started,
@@ -1462,7 +1464,7 @@ async function runChunkedJevLeg(leg: ChunkedLeg): Promise<JevShadowLegOutcome> {
       const round = await runJevLegRound({
         env, url: leg.url, identity: leg.identity, fetcher: leg.fetcher, now: leg.now, newRequestId: leg.newRequestId, sleep: leg.sleep,
         bounds: leg.bounds, immutableKey: key, blob, inputSha256, timeoutMs, remainingWallMs: wallAtRound, clockStartMs: roundStartedMs, docStartedMs: startedMs,
-        chunk: { index: chunk.index, count, pageOffset: chunk.pageOffset, parentSha256, chunkSha256: inputSha256, parentPageCount: plan.parentPageCount },
+        chunk: { index: chunk.index, count, pageOffset: chunk.pageOffset, parentSha256: bareHex(parentSha256), chunkSha256: bareHex(inputSha256), parentPageCount: plan.parentPageCount },
       });
       slowestMs = Math.max(slowestMs, Date.now() - roundStartedMs);
       // The first chunk not admitted is the same answer the single path gives: champion, nothing reserved.
@@ -1492,6 +1494,8 @@ export function ocrLog(fields: Record<string, unknown>): void {
   console.log(JSON.stringify(fields));
 }
 
+/** The control plane's `chunk` digests are bare hex; every other digest on the wire keeps its "sha256:" prefix. */
+const bareHex = (sha256: string) => sha256.replace(/^sha256:/u, "");
 const digestPrefix = (sha256: string) => sha256.replace(/^sha256:/u, "").slice(0, 12);
 
 type ReaderPost = {
