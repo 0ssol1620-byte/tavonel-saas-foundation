@@ -432,6 +432,17 @@ describe("environment handling", () => {
     expect(decls.get("color-scheme")).toBe("light");
   });
 
+  it("paints the document root and the body with the same deep ground, the --v34-d-ground value, so the overscroll bar and the body never differ by a step", () => {
+    const rootRule = /:global\(html\):has\(\.site\[data-v34-chrome="deep"\]\)\s*\{([^}]*)\}/.exec(raw);
+    const bodyRule = /:global\(body\):has\(\.site\[data-v34-chrome="deep"\]\)\s*\{([^}]*)\}/.exec(raw);
+    expect(rootRule, "html:has(.site[data-v34-chrome=deep]) rule").not.toBeNull();
+    expect(bodyRule, "body:has(.site[data-v34-chrome=deep]) rule").not.toBeNull();
+    const rootBg = declarations(rootRule?.[1] ?? "").get("background");
+    const bodyBg = declarations(bodyRule?.[1] ?? "").get("background");
+    expect(bodyBg, "body ground equals the html ground").toBe(rootBg);
+    expect(bodyBg, "and both are the --v34-d-ground token's value").toBe(tokenValue("--v34-d-ground"));
+  });
+
   it("paints the wrapper and the document deep, with the --v34-d-ground value, only for a page whose ground is deep; the error scope restates the chrome deep block", () => {
     const root = /:global\(html\):has\(\.site\[data-v34-chrome="deep"\]\)\s*\{([^}]*)\}/.exec(raw);
     expect(root, "html:has(.site[data-v34-chrome=deep]) rule").not.toBeNull();
@@ -576,6 +587,7 @@ describe("what the V34 sheets are not allowed to contain", () => {
     const rest = css
       .replace(/:global\(html\):has\(\.site\)/g, "")
       .replace(/:global\(html\):has\(\.site\[data-v34-chrome="deep"\]\)/g, "")
+      .replace(/:global\(body\):has\(\.site\[data-v34-chrome="deep"\]\)/g, "")
       .replace(/:global\(html\):has\(\.dialog\[open\]\)/g, "")
       .replace(/:global\(\.site-footer-legal-sep\)/g, "");
     if (file !== tokensFile) return rest;
@@ -583,7 +595,7 @@ describe("what the V34 sheets are not allowed to contain", () => {
     return rest.replace(/[^{}]+(?=\{)/g, (list) => members(list).filter((member) => !wrappedBtn(member)).join(","));
   };
 
-  it("has no @import, no :root rule and no global selector beyond the five named ones", () => {
+  it("has no @import, no :root rule and no global selector beyond the six named ones", () => {
     for (const [file, css] of cssFiles()) {
       expect(css, file).not.toContain("@import");
       expect(css, file).not.toMatch(/:root\b/);
