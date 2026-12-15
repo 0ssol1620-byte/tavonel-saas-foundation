@@ -12,6 +12,7 @@ import {
   isRestingCompileState,
   readExpiredBlockedCompileJobs,
   readOpenCompileJobs,
+  recordCompileJobCoreReason,
   recordCompileJobDeferral,
   recordCompileJobSizeLimit,
 } from "./compile-job-store";
@@ -569,6 +570,14 @@ async function advanceCompileJobTurn(job: CompileJob, deadlineAt: number): Promi
     }
     if (RELEASE_GATE_NOT_READY.includes(run.code)) return deferRun(run.code, MAX_RELEASE_GATE_DEFERRALS);
     if (isTransientCoreCompileFailure(run.code)) return deferCoreRetry(run.code);
+    if (run.coreReason) {
+      // Best effort, like the size row below: the failure is settled whether or not this lands. 422 stays non-retryable.
+      // Class, length and hash only: a Vercel runtime log is retained outside the database and must not hold Core's text.
+      console.warn(JSON.stringify({ event: "core_compile_refused", jobId: job.jobId, code: run.code,
+        reasonClass: run.coreReason.class, reasonChars: run.coreReason.chars, reasonSha256: run.coreReason.sha256 }));
+      await recordCompileJobCoreReason({ job, state: "structuring", documentsReady: classified.ready.length,
+        blocked: classified.blocked, code: run.code, coreReason: run.coreReason });
+    }
     const sizeLimit = run.payload.sizeLimit;
     if (sizeLimit && typeof sizeLimit === "object") {
       // Best effort: the failure below is recorded whether or not this row lands. Not deduplicated:

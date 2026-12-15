@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -14,6 +15,7 @@ import {
   CORE_V2_REVISION_COMPILE_FLAG,
   PRODUCT_CORE_RESPONSE_SCHEMA,
   buildProductCoreV2Request,
+  describeCoreReason,
   dispatchProductCoreV2,
   productCoreV2CollectionId,
   productCoreV2RevisionId,
@@ -154,6 +156,8 @@ async function candidateFixture() {
   };
 }
 
+const sha256Hex = (value: string) => createHash("sha256").update(value, "utf8").digest("hex");
+
 describe("Python Product-Core v2 dispatch", () => {
   it("refuses a request over the platform's body bound by name, without calling the Core", async () => {
     const fetchCore = vi.fn();
@@ -228,6 +232,50 @@ describe("Python Product-Core v2 dispatch", () => {
     // An error body over the bound (or with a broken length) is the platform's failure, not an output size.
     vi.stubGlobal("fetch", async () => new Response("x", { status: 502, headers: { "content-length": "not-a-number" } }));
     expect(await dispatchProductCoreV2(env, "pilot", inputs())).toEqual({ ok: false, code: "CORE_V2_HTTP_502" });
+  });
+
+  it("carries what is kept of Core's refusal reason out of a 422 CORE_COMPILE_REJECTED, and nothing when Core gave none", async () => {
+    const env = { url: "https://core-v2.example", hmac: "x".repeat(32) };
+    const refuse = (body: unknown, status = 422) => vi.stubGlobal("fetch", async () => Response.json(body, { status }));
+    refuse({ code: "CORE_COMPILE_REJECTED", reason: "initial compile produced no knowledge units" });
+    expect(await dispatchProductCoreV2(env, "pilot", inputs())).toEqual({ ok: false, code: "CORE_COMPILE_REJECTED",
+      coreReason: { class: "initial compile produced no knowledge units", chars: 43, sha256: sha256Hex("initial compile produced no knowledge units").slice(0, 12) } });
+
+    for (const body of [{ code: "CORE_COMPILE_REJECTED" }, { code: "CORE_COMPILE_REJECTED", reason: 7 }, { code: "CORE_COMPILE_REJECTED", reason: " \n " }]) {
+      refuse(body);
+      expect(await dispatchProductCoreV2(env, "pilot", inputs())).toEqual({ ok: false, code: "CORE_COMPILE_REJECTED" });
+    }
+    // Another code, or a platform error, is not Core's own refusal of a compile.
+    refuse({ code: "CORE_REQUEST_INVALID", reason: "something" });
+    expect(await dispatchProductCoreV2(env, "pilot", inputs())).toEqual({ ok: false, code: "CORE_REQUEST_INVALID" });
+    refuse({ reason: "x" }, 502);
+    expect(await dispatchProductCoreV2(env, "pilot", inputs())).toEqual({ ok: false, code: "CORE_V2_HTTP_502" });
+  });
+
+  it("never lets document-derived text through describeCoreReason: only an exact fixed string, a literal prefix or a model name", () => {
+    const secret = "Q3 payroll for Jane Doe, ssn 123-45-6789";
+    const turtle = describeCoreReason(`unreadable turtle line: <urn:doc:${secret}> a tav:Node`)!;
+    expect(turtle).toEqual({ class: "unreadable turtle line", chars: expect.any(Number), sha256: expect.stringMatching(/^[0-9a-f]{12}$/) });
+    const pydantic = describeCoreReason(`1 validation error for ProductCoreCompileResponse\nfoo\n  Value error, bad [type=value_error, input_value='${secret}', input_type=str]`)!;
+    expect(pydantic.class).toBe("validation error for ProductCoreCompileResponse");
+    const free = describeCoreReason(`conflicting digests supplied for input '${secret}'`)!;
+    expect(free.class).toBe("unclassified");
+    // A fixed string that merely contains an interpolation is not "fixed": it falls to the class path.
+    expect(describeCoreReason("initial compile produced no knowledge units for " + secret)!.class).toBe("unclassified");
+    for (const result of [turtle, pydantic, free]) {
+      expect(JSON.stringify(result)).not.toContain("Jane");
+      expect(JSON.stringify(result)).not.toContain("123-45");
+    }
+    // The hash is of the whole normalised text, so a local reproduction can be matched.
+    expect(free.sha256).toBe(sha256Hex(`conflicting digests supplied for input '${secret}'`).slice(0, 12));
+    expect(free.chars).toBe(`conflicting digests supplied for input '${secret}'`.length);
+  });
+
+  it("describes nothing for a missing reason, and normalises control characters and whitespace before it matches", () => {
+    for (const raw of [undefined, null, 7, {}, [], "", "  \n\t "]) expect(describeCoreReason(raw)).toBeNull();
+    expect(describeCoreReason("  region page\u0000 exceeds \r\n pageCount  ")!.class).toBe("region page exceeds pageCount");
+    expect(describeCoreReason("region\u2028page   exceeds\tpageCount")!.class).toBe("region page exceeds pageCount");
+    expect(describeCoreReason("x".repeat(5_000))).toEqual({ class: "unclassified", chars: 5_000, sha256: sha256Hex("x".repeat(5_000)).slice(0, 12) });
   });
 
   it("uses a dedicated v2 HMAC so the v1 fallback can rotate independently", () => {

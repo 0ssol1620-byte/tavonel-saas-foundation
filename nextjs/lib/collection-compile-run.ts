@@ -18,6 +18,7 @@ import { readConnectorCompileIdentities } from "./connector-compile-identity";
 import { readCoreRuntimeEnv } from "./core-runtime";
 import {
   dispatchProductCoreV2,
+  type CoreReasonDigest,
   productCoreV2CollectionId,
   legacyProductCoreV2CollectionId,
   projectProductCoreV2Candidate,
@@ -101,7 +102,9 @@ export type CollectionCompileSuccess = {
 
 export type CollectionCompileRun =
   | { ok: true; status: 200; payload: CollectionCompileSuccess }
-  | { ok: false; status: number; code: string; payload: Record<string, unknown>; retryAfterSeconds?: number };
+  | { ok: false; status: number; code: string; payload: Record<string, unknown>; retryAfterSeconds?: number;
+      /** Operator-only (Core's bounded refusal reason): deliberately not in `payload`, which the sync route returns to the caller. */
+      coreReason?: CoreReasonDigest };
 
 /**
  * One document's defect, named per file: the compile names which document could not be read
@@ -615,7 +618,7 @@ async function compileOnce(
     // CORE_OUTPUT_TOO_LARGE is deterministic -- a retry gets the same answer -- so 422, as Core says, not a retryable 503.
     const status = compiled.code === "COMPILE_INPUT_TOO_LARGE" ? 413 : compiled.code === "CORE_OUTPUT_TOO_LARGE" ? 422 : 503;
     return { ok: false, status, code: compiled.code,
-      payload: sizeLimitPayload(compiled) };
+      payload: sizeLimitPayload(compiled), ...(compiled.coreReason ? { coreReason: compiled.coreReason } : {}) };
   }
   if (globalCollection && compiled.result.receipt.coreReleaseDigest !== process.env.TAVONEL_GLOBAL_COLLECTION_CORE_RELEASE_SHA256) {
     return { ok: false, status: 502, code: "GLOBAL_COLLECTION_CORE_RELEASE_MISMATCH", payload: {} };

@@ -61,6 +61,17 @@ async function readSourceStagesPayload(
   }
 }
 
+/*
+  The ledger row as a customer's stream may carry it. Every `detail.coreReason*` key (what the operator
+  keeps of Core's refusal reason) never leaves the server; every other detail key is unchanged. This is a
+  drop-list of one key family, not an allow-list, so a new internal detail key must be named here.
+*/
+function publicEvent<E extends { detail: Record<string, unknown> }>(event: E): E {
+  if (!Object.keys(event.detail).some((key) => key.startsWith("coreReason"))) return event;
+  const detail = Object.fromEntries(Object.entries(event.detail).filter(([key]) => !key.startsWith("coreReason")));
+  return { ...event, detail };
+}
+
 function frame(id: number, event: string, data: unknown) {
   return ENCODER.encode(`id: ${id}\nevent: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 }
@@ -150,7 +161,7 @@ export async function GET(request: Request, context: { params: Promise<{ jobId: 
         }
         for (const event of events.value) {
           cursor = event.sequence;
-          if (!send(frame(event.sequence, event.eventType, event))) break;
+          if (!send(frame(event.sequence, event.eventType, publicEvent(event)))) break;
           // Terminal is the last word. Nothing after it is sent: a later row (cjob-157f2f23
           // seq 159, `structuring` after `failed`) would otherwise overwrite the settled view.
           if (isTerminalCompileState(event.state)) { settled = true; break; }
