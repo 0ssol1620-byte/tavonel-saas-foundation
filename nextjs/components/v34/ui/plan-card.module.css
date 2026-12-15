@@ -28,7 +28,7 @@
 .amount {
   font-size: clamp(2rem, 4vw, 3.6rem);
   font-weight: 650;
-  letter-spacing: -0.04em;
+  letter-spacing: var(--v34-track-display);
   line-height: 1.05;
 }
 

@@ -487,6 +487,18 @@ describe("environment handling", () => {
     expect(errorTsx, "the class list the rendered page had, with the global frame in place of the module class").toContain('className="page error-page error-frame"');
   });
 
+  it("sets the 404's browser bar to the deep ground and the display tracking from the one token", () => {
+    const notFound = readFileSync(join(v34Dir, "..", "..", "app/not-found.tsx"), "utf8");
+    expect(notFound, "the 404 viewport is the deep palette, never a literal").toContain('export const viewport: Viewport = { colorScheme: "dark", themeColor: DEEP_THEME_COLOR };');
+    expect(notFound).not.toMatch(/themeColor:\s*"/);
+    expect(source).toMatch(/--v34-track-display:\s*-0\.04em;/);
+    for (const file of ["hero", "corpus-stats", "plan-card"]) {
+      const css = readFileSync(join(v34Dir, "ui", `${file}.module.css`), "utf8");
+      expect(css, `${file}: display tracking reads the token`).toContain("letter-spacing: var(--v34-track-display);");
+      expect(css, `${file}: no -0.04em literal left beside the token`).not.toMatch(/letter-spacing:\s*-0\.0[456]em/);
+    }
+  });
+
   it("restates colour, background and scheme under a dark OS instead of inheriting", () => {
     const block = /@media \(prefers-color-scheme: dark\)\s*\{\s*\.site\s*\{([^}]*)\}/.exec(raw);
     expect(block, "dark-OS block").not.toBeNull();

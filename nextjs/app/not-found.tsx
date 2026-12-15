@@ -26,8 +26,9 @@
 // WO-PERF-4: product-polish.css is route-scoped (it left globals.css); keep it the first import so it loads before this route's other sheets.
 import "@/app/product-polish.css";
 import Link from "next/link";
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { PublicSitePage } from "@/components/public-site-chrome";
+import { DEEP_THEME_COLOR } from "@/lib/v34/route-metadata";
 
 export const metadata: Metadata = {
   title: "Not found — TAVONEL",
@@ -44,6 +45,9 @@ export const metadata: Metadata = {
     siteName: "TAVONEL",
   },
 };
+
+/** The 404 is deep (no RouteDesign row to read, so routeViewport cannot): the browser bar is the deep ground, as on every deep route. */
+export const viewport: Viewport = { colorScheme: "dark", themeColor: DEEP_THEME_COLOR };
 
 /** The four places a broken or expired TAVONEL link is most often trying to reach. */
 const RECOVERY = [
