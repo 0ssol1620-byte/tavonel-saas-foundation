@@ -701,6 +701,142 @@ export type GateReceiptRow = {
   answers: Record<string, unknown> | null;
 };
 
+/*
+  Split transmission (cand-053): a document too large for one reader request
+  is sent as page-range chunks, each its own operation (documentId +
+  chunk inputSha256). The worker states where the chunk sits; the control
+  plane re-maps local pages to global ones and validates the whole set.
+  No DDL: chunk metadata rides in the nullable render_profile jsonb.
+*/
+export type JevChunk = {
+  index: number;
+  count: number;
+  pageOffset: number;
+  parentSha256: string;
+  chunkSha256: string;
+  parentPageCount: number;
+};
+
+const CHUNK_KEYS = ["index", "count", "pageOffset", "parentSha256", "chunkSha256", "parentPageCount"];
+const MAX_GLOBAL_PAGES = 99_999;
+const CHUNK_ROWS_PAGE = 1000;
+const CHUNK_ROWS_MAX_PAGES = 120;
+
+function nonNegInt(value: unknown): value is number {
+  return Number.isSafeInteger(value) && (value as number) >= 0;
+}
+
+/** Strict parse of the `complete` body's `chunk`; null = refuse. */
+export function parseJevChunk(value: unknown): JevChunk | null {
+  if (!isRecord(value)) return null;
+  const keys = Object.keys(value);
+  if (keys.length !== CHUNK_KEYS.length || !CHUNK_KEYS.every((key) => keys.includes(key))) return null;
+  const { index, count, pageOffset, parentSha256, chunkSha256, parentPageCount } = value;
+  if (!nonNegInt(index) || !nonNegInt(count) || !nonNegInt(pageOffset) || !nonNegInt(parentPageCount)
+      || count < 2 || index >= count || parentPageCount < count || parentPageCount > MAX_GLOBAL_PAGES
+      || pageOffset >= parentPageCount
+      || typeof parentSha256 !== "string" || !HEX64.test(parentSha256)
+      || typeof chunkSha256 !== "string" || !HEX64.test(chunkSha256)) {
+    return null;
+  }
+  return { index, count, pageOffset, parentSha256, chunkSha256, parentPageCount };
+}
+
+/** A stored receipt row, reduced to what the chunk-set checks need. */
+export type JevChunkRow = {
+  operation_key: string;
+  page_index0: number;
+  render_profile: Record<string, unknown> | null;
+};
+
+function chunkOfRow(row: JevChunkRow): JevChunk | null {
+  return row.render_profile === null ? null : parseJevChunk(row.render_profile.chunk);
+}
+
+function sameChunk(a: JevChunk, b: JevChunk): boolean {
+  return CHUNK_KEYS.every((key) => a[key as keyof JevChunk] === b[key as keyof JevChunk]);
+}
+
+/*
+  Validate one chunk's receipts against the chunk set already stored for the
+  document. Returns a typed refusal code, or null when the chunk may be
+  stored. Local pages must be exactly 0..n-1 (n = receipts in the chunk), so
+  "local < the chunk's page count" and "no gap inside a chunk" hold together.
+  A replay (same operation_key) must carry identical chunk metadata.
+*/
+export function jevChunkRefusal(
+  chunk: JevChunk,
+  receipts: readonly WorkerGateReceipt[],
+  operationKey: string,
+  existing: readonly JevChunkRow[],
+): string | null {
+  const n = receipts.length;
+  if (receipts.some((receipt) => receipt.pageIndex0 >= n)) return "CHUNK_LOCAL_PAGE_OUT_OF_RANGE";
+  if (chunk.pageOffset + n > chunk.parentPageCount
+      || chunk.pageOffset + n - 1 >= MAX_GLOBAL_PAGES) {
+    return "CHUNK_PAGES_EXCEED_PARENT";
+  }
+  const end = chunk.pageOffset + n;
+  for (const row of existing) {
+    const other = chunkOfRow(row);
+    if (row.operation_key === operationKey) {
+      if (other === null || !sameChunk(other, chunk)) return "CHUNK_REPLAY_MISMATCH";
+      continue;
+    }
+    const inRange = row.page_index0 >= chunk.pageOffset && row.page_index0 < end;
+    if (other === null) {
+      if (inRange) return "CHUNK_DUPLICATE_GLOBAL_PAGE";
+      continue;
+    }
+    if (other.parentSha256 !== chunk.parentSha256) return "CHUNK_PARENT_MISMATCH";
+    if (other.count !== chunk.count || other.parentPageCount !== chunk.parentPageCount) {
+      return "CHUNK_SET_MISMATCH";
+    }
+    if (other.index === chunk.index) return "CHUNK_DUPLICATE_INDEX";
+    if (inRange) return "CHUNK_RANGE_OVERLAP";
+  }
+  return null;
+}
+
+/*
+  A document has receipts only when all `count` chunks are stored, agree on
+  the set, and their global pages are contiguous, unique, and sum to
+  parentPageCount. rows = every stored row of ONE document. Any legacy
+  (chunk-less) row or inconsistency reads as incomplete.
+*/
+export function jevChunkSetComplete(rows: readonly JevChunkRow[]): boolean {
+  const byOperation = new Map<string, { chunk: JevChunk; pages: number[] }>();
+  for (const row of rows) {
+    const chunk = chunkOfRow(row);
+    if (chunk === null) return false;
+    const entry = byOperation.get(row.operation_key);
+    if (entry === undefined) byOperation.set(row.operation_key, { chunk, pages: [row.page_index0] });
+    else if (!sameChunk(entry.chunk, chunk)) return false;
+    else entry.pages.push(row.page_index0);
+  }
+  const entries = [...byOperation.values()];
+  if (entries.length === 0) return false;
+  const { count, parentSha256, parentPageCount } = entries[0].chunk;
+  if (entries.length !== count) return false;
+  const indexes = new Set<number>();
+  const globalPages = new Set<number>();
+  for (const { chunk, pages } of entries) {
+    if (chunk.count !== count || chunk.parentSha256 !== parentSha256
+        || chunk.parentPageCount !== parentPageCount) {
+      return false;
+    }
+    indexes.add(chunk.index);
+    pages.sort((a, b) => a - b);
+    for (const [position, page] of pages.entries()) {
+      if (page !== chunk.pageOffset + position || page >= parentPageCount || globalPages.has(page)) {
+        return false;
+      }
+      globalPages.add(page);
+    }
+  }
+  return indexes.size === count && globalPages.size === parentPageCount;
+}
+
 export function gateReceiptRows(
   receipts: readonly WorkerGateReceipt[],
   identity: {
@@ -708,6 +844,7 @@ export function gateReceiptRows(
     documentId: string;
     versionKey?: string | null;
     operationKey: string;
+    chunk?: JevChunk | null;
   },
 ): GateReceiptRow[] {
   const firstPageOfBatch = new Map<number, number>();
@@ -726,7 +863,8 @@ export function gateReceiptRows(
       document_id: identity.documentId,
       version_key: identity.versionKey ?? null,
       operation_key: identity.operationKey,
-      page_index0: receipt.pageIndex0,
+      // Chunked: global page = chunk offset + the chunk-local page the worker reported.
+      page_index0: (identity.chunk?.pageOffset ?? 0) + receipt.pageIndex0,
       stage: "ocr_routing",
       mode: receipt.mode,
       verdict: receipt.verdict,
@@ -744,7 +882,7 @@ export function gateReceiptRows(
       config_hash: receipt.configSha256,
       input_render_sha256: receipt.imageSha256,
       input_state_sha256: null,
-      render_profile: null,
+      render_profile: identity.chunk ? { chunk: identity.chunk } : null,
       probabilities: receipt.probabilities,
       policy_version: null,
       thresholds: null,
@@ -794,6 +932,12 @@ export interface JevGateStore {
   }): Promise<CapResult>;
   release(input: { workspaceKey: string; operationKey: string }): Promise<CapResult>;
   recordReceipts(rows: readonly GateReceiptRow[]): Promise<number>;
+  /**
+   * Stored rows of one document, for split-transmission set checks. Null =
+   * unreadable or truncated: a chunk is then refused (fail closed). Absent on
+   * a store that cannot read = chunks refused too.
+   */
+  readChunkRows?(workspaceKey: string, documentId: string): Promise<JevChunkRow[] | null>;
 }
 
 /*
@@ -903,6 +1047,29 @@ export function createSupabaseJevGateStore(
       if (rows.length === 0) return 0;
       const value = await rpc("jev_gate_record_receipts", { p_rows: rows });
       return typeof value === "number" ? value : 0;
+    },
+    async readChunkRows(workspaceKey, documentId) {
+      if (!config || !WORKSPACE_KEY.test(workspaceKey)) return null;
+      const base = `/rest/v1/foundation_jev_gate_receipts?workspace_key=eq.${encodeURIComponent(workspaceKey)}&document_id=eq.${encodeURIComponent(documentId)}&select=operation_key,page_index0,render_profile&order=operation_key.asc,page_index0.asc&limit=${CHUNK_ROWS_PAGE}`;
+      const all: JevChunkRow[] = [];
+      try {
+        // Paged read: PostgREST caps one response at 1000 rows, a document may hold more.
+        for (let page = 0; page < CHUNK_ROWS_MAX_PAGES; page += 1) {
+          const response = await supabaseAdminRequest(config, `${base}&offset=${page * CHUNK_ROWS_PAGE}`);
+          if (!response.ok) return null;
+          const rows = await response.json() as unknown;
+          if (!Array.isArray(rows) || !rows.every((row) => isRecord(row)
+              && typeof row.operation_key === "string" && Number.isSafeInteger(row.page_index0)
+              && (row.render_profile === null || isRecord(row.render_profile)))) {
+            return null;
+          }
+          all.push(...rows as JevChunkRow[]);
+          if (rows.length < CHUNK_ROWS_PAGE) return all;
+        }
+        return null; // more rows than any document can hold: refuse rather than guess
+      } catch {
+        return null;
+      }
     },
   };
 }
@@ -1031,6 +1198,8 @@ export type GateDispatchCompletion = {
   batchesSettled: number;
   receiptsRecorded: number;
   receiptsRefused: boolean;
+  /** Present only for a chunked complete: null = accepted, else the typed refusal. */
+  chunkCode?: string | null;
 };
 
 /*
@@ -1055,20 +1224,43 @@ export async function completeGateDispatch(input: {
   reservedMicro: number;
   gateReceipts: unknown;
   responseSha256: string | null;
+  chunk?: JevChunk | null;
+  /**
+   * A chunk the handler already refused (malformed / sha mismatch) after the
+   * reader was billed: nothing is stored and the full reserve settles.
+   */
+  chunkRefusal?: string | null;
 }): Promise<GateDispatchCompletion> {
   const receipts = parseGateReceipts(input.gateReceipts);
   const foreignReservation = receipts !== null && receipts.some(
     (receipt) => receipt.capReservationId !== null
       && receipt.capReservationId !== input.capReservationId);
-  const receiptsRefused = receipts === null || foreignReservation;
+  let chunkCode: string | null = input.chunkRefusal ?? null;
+  if (input.chunk && receipts !== null && !foreignReservation) {
+    const existing = input.store.readChunkRows
+      ? await input.store.readChunkRows(input.workspaceKey, input.documentId) : null;
+    chunkCode = existing === null ? "CHUNK_STORE_UNAVAILABLE"
+      : jevChunkRefusal(input.chunk, receipts, input.operationKey, existing);
+    if (chunkCode === "CHUNK_STORE_UNAVAILABLE") {
+      // Transient read failure: store nothing and do NOT settle, so the sender's retry
+      // of complete can still succeed on the same reservation.
+      return {
+        settled: false, code: chunkCode, settledMicro: 0, usageMissing: false,
+        reserveUnderrun: false, batchesSettled: 0, receiptsRecorded: 0,
+        receiptsRefused: false, chunkCode,
+      };
+    }
+  }
+  const receiptsRefused = receipts === null || foreignReservation || chunkCode !== null;
   const receiptsRecorded = receiptsRefused || receipts === null ? 0
     : await input.store.recordReceipts(gateReceiptRows(receipts, {
       workspaceKey: input.workspaceKey,
       documentId: input.documentId,
       versionKey: input.versionKey ?? null,
       operationKey: input.operationKey,
+      chunk: input.chunk ?? null,
     }));
-  const amount: ReceiptSettleAmount = receipts === null || foreignReservation
+  const amount: ReceiptSettleAmount = receipts === null || foreignReservation || chunkCode !== null
     ? {
       ...settleAmountFromUsage(null, input.reservedMicro), batchesSettled: 0,
     }
@@ -1086,6 +1278,7 @@ export async function completeGateDispatch(input: {
     usageMissing: amount.usageMissing, reserveUnderrun: amount.reserveUnderrun,
     batchesSettled: amount.batchesSettled,
     receiptsRecorded, receiptsRefused,
+    ...(input.chunk || input.chunkRefusal ? { chunkCode } : {}),
   };
 }
 
