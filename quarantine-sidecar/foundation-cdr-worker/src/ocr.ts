@@ -2,7 +2,7 @@ import {
   cdrRequestSignature, hmacSecretIsConfigured, jevGateRequestSignature,
   sha256DigestHeader, sha256Hex,
 } from "./hmac";
-import { intakeCeilingStage, ocrPageRangeSiblingKey, ocrProgressSiblingKey, ocrSiblingKey } from "./keys";
+import { hasForbiddenPath, intakeCeilingStage, ocrPageRangeSiblingKey, ocrProgressSiblingKey, ocrSiblingKey } from "./keys";
 import { createMistralOcrTransport, ocrReaderProvider, type MistralOcrEnv } from "./mistral-ocr";
 import { RetryableError } from "./errors";
 import { PdfSliceError, buildPdfChunk, planPdfChunks, type PdfByteSource, type PdfSlicePlan } from "./pdf-page-slicer";
@@ -1196,7 +1196,69 @@ export const JEV_SHADOW_RETRY_DELAY_MS = 5_000;
  */
 export const JEV_SHADOW_CHUNK_BYTES = 17 * 1024 * 1024;
 
-export type JevShadowLegOutcome = "off" | "skipped" | "champion" | "completed" | "released" | "incomplete";
+export type JevShadowLegOutcome = "off" | "skipped" | "champion" | "completed" | "released" | "incomplete" | "continued";
+
+/*
+ * Continuation (cand-053, 2026-12-15): sequential chunks (265 + 249 + 210 s measured) do not fit one 900 s consumer wall after the
+ * ~207 s of work before the leg. When the next chunk will not fit the wall (and ONLY then), the leg sends a message to its own queue
+ * instead of stopping; a new consumer invocation gets a fresh wall and runs chunks fromChunk..count-1. The message carries what the
+ * new invocation must verify after it re-slices the same PDF with the same deterministic planner: the parent digest, the page count and
+ * every chunk's [pageOffset, pageCount]; any difference stops it (continuation_plan_mismatch). A chunk already prepared is answered
+ * REPLAY by the control plane (refused as champion), which is terminal here: never a second bill, never a loop. Caps: hop <= 3, and
+ * only while TAVONEL_JEV_CHUNKED is "1".
+ * Redelivery: the original queue message was ACKed before the leg (index.ts), and a redelivered source finds its champion output "exists"
+ * (no shadowKey), so chunks 0/1 are never re-run from it; a continuation delivered twice, or one racing another with the same
+ * fromChunk, meets REPLAY on the chunk's operation key and ends. A chunk that was RELEASED once is a REPLAY too (the ledger keeps the
+ * row), so a released chunk cannot be revived by a continuation: that document stays incomplete by design.
+ */
+export const JEV_CONTINUATION_KIND = "jev_chunk_continuation";
+export const JEV_CONTINUATION_MAX_HOP = 3;
+/** The producer bound to this consumer's own queue (wrangler.jsonc, binding FOUNDATION_SEGMENT_CONTINUATION). Declared here, below the cited lines of plain-language.ts. */
+type ContinuationProducerEnv = { FOUNDATION_SEGMENT_CONTINUATION?: { send(body: unknown, options?: { contentType?: "json" }): Promise<unknown> } };
+const MAX_CONTINUATION_CHUNKS = 64;
+
+export type JevContinuation = {
+  kind: typeof JEV_CONTINUATION_KIND;
+  v: 1;
+  /** The sanitized PDF to re-read; carries workspace and document identity (immutable/<ws>/<ws>/<doc>/<version>/sanitized.pdf). */
+  immutableKey: string;
+  /** First chunk not yet completed (0-based). */
+  fromChunk: number;
+  /** 1 for the first continuation. */
+  hop: number;
+  /** Bare-hex digest of the full parent PDF, as sent in every chunk's `chunk.parentSha256`. */
+  parentSha256: string;
+  parentPageCount: number;
+  /** [pageOffset, pageCount] of every chunk of the plan. */
+  layout: Array<[number, number]>;
+};
+
+/** Strict parse of a queue body; null = not a continuation, or a malformed one (never trusted). */
+export function parseJevContinuation(body: unknown): JevContinuation | null {
+  let value: unknown = body;
+  if (typeof value === "string") {
+    try { value = JSON.parse(value) as unknown; } catch { return null; }
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const r = value as Record<string, unknown>;
+  if (r.kind !== JEV_CONTINUATION_KIND) return null;
+  const keys = Object.keys(r).sort().join(",");
+  if (keys !== "fromChunk,hop,immutableKey,kind,layout,parentPageCount,parentSha256,v") return null;
+  const int = (x: unknown): x is number => Number.isSafeInteger(x) && (x as number) >= 0;
+  const layout = r.layout;
+  if (r.v !== 1 || typeof r.immutableKey !== "string" || !immutableIdentity(r.immutableKey) || hasForbiddenPath(r.immutableKey)
+      || !int(r.fromChunk) || !int(r.hop) || r.hop < 1 || r.hop > JEV_CONTINUATION_MAX_HOP
+      || typeof r.parentSha256 !== "string" || !/^[a-f0-9]{64}$/u.test(r.parentSha256)
+      || !int(r.parentPageCount) || r.parentPageCount < 2
+      || !Array.isArray(layout) || layout.length < 2 || layout.length > MAX_CONTINUATION_CHUNKS || r.fromChunk >= layout.length
+      || !layout.every((pair) => Array.isArray(pair) && pair.length === 2 && int(pair[0]) && int(pair[1]) && (pair[1] as number) >= 1)) {
+    return null;
+  }
+  return {
+    kind: JEV_CONTINUATION_KIND, v: 1, immutableKey: r.immutableKey, fromChunk: r.fromChunk, hop: r.hop,
+    parentSha256: r.parentSha256, parentPageCount: r.parentPageCount, layout: layout as Array<[number, number]>,
+  };
+}
 
 /** The optional `chunk` field of a complete body. */
 export type JevChunkMeta = {
@@ -1332,6 +1394,7 @@ export async function dispatchJevShadowLeg(
   newRequestId: () => string = () => crypto.randomUUID(),
   sleep: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   limits: JevShadowLegLimits = {},
+  continuation?: JevContinuation,
 ): Promise<JevShadowLegOutcome> {
   const maxPdfBytes = limits.maxPdfBytes ?? JEV_SHADOW_MAX_PDF_BYTES;
   // Logged as elapsedMs on every outcome line, so ops can see how long a leg ran (workerd's Date.now only advances across I/O).
@@ -1353,6 +1416,11 @@ export async function dispatchJevShadowLeg(
     }
     const bounds = ocrBounds(env);
     const pdf = await env.FOUNDATION_QUARANTINE.get(immutablePdfKey);
+    if (continuation && (!pdf || (pdf.size ?? 0) <= maxPdfBytes)) {
+      // A continuation is only ever sent for a chunked document: the object is gone or no longer over the cap.
+      ocrLog({ log: "jev_shadow_continuation", outcome: "incomplete", reason: pdf ? "continuation_not_chunked" : "continuation_source_missing", fromChunk: continuation.fromChunk, hop: continuation.hop });
+      return "incomplete";
+    }
     const skipOversize = (byteSize: number, reason?: string): "skipped" => {
       ocrLog({ log: "jev_shadow_leg", outcome: "skipped", byteSize, byteCap: maxPdfBytes, ...(reason ? { reason } : {}), elapsedMs: Date.now() - startedMs });
       return "skipped";
@@ -1362,7 +1430,7 @@ export async function dispatchJevShadowLeg(
       if ((env.TAVONEL_JEV_CHUNKED || "").trim() !== "1") return skipOversize(pdf.size as number, "chunked_disabled");
       return await runChunkedJevLeg({
         env, url, identity, fetcher, now, newRequestId, sleep, bounds, key: immutablePdfKey, pdf, remainingWallMs, startedMs,
-        chunkBytes: limits.chunkBytes ?? JEV_SHADOW_CHUNK_BYTES, skip: skipOversize,
+        chunkBytes: limits.chunkBytes ?? JEV_SHADOW_CHUNK_BYTES, skip: skipOversize, continuation,
       });
     }
     let bytes: ArrayBuffer | null = pdf ? await pdf.arrayBuffer() : null;
@@ -1389,6 +1457,8 @@ type ChunkedLeg = {
   key: string; pdf: { size?: number; body?: ReadableStream<Uint8Array> };
   remainingWallMs: number; startedMs: number; chunkBytes: number;
   skip: (byteSize: number, reason?: string) => "skipped";
+  /** Present when this invocation IS a continuation (it resumes at continuation.fromChunk). */
+  continuation?: JevContinuation;
 };
 
 /**
@@ -1409,7 +1479,11 @@ async function runChunkedJevLeg(leg: ChunkedLeg): Promise<JevShadowLegOutcome> {
   const parentBytes = pdf.size as number;
   let parentDigest = "";
   let chunkCount = 0;
-  let started = 0;
+  const continuation = leg.continuation;
+  const fromChunk = continuation?.fromChunk ?? 0;
+  const hop = continuation?.hop ?? 0;
+  // Chunks completed so far, by this invocation and by the ones before it.
+  let started = fromChunk;
   try {
     // Plan everything that can fail BEFORE anything is reserved.
     if (!pdf.body) return leg.skip(parentBytes, "parent_body_unavailable");
@@ -1436,24 +1510,55 @@ async function runChunkedJevLeg(leg: ChunkedLeg): Promise<JevShadowLegOutcome> {
     }
     const count = plan.chunks.length;
     chunkCount = count;
-    // Not a guarantee, a floor: every chunk needs at least one ordinary OCR request's worth of wall, or the document cannot complete.
-    if (leg.remainingWallMs - (Date.now() - startedMs) - JEV_SHADOW_WALL_MARGIN_MS < count * JEV_SHADOW_MIN_TIMEOUT_MS) {
-      return leg.skip(parentBytes, "wall_insufficient_for_chunks");
-    }
-    ocrLog({ log: "jev_shadow_chunk_plan", chunkCount: count, parentPageCount: plan.parentPageCount, parentBytes, parentSha256: parentDigest, chunkBytes: plan.chunks.map((c) => c.byteLength), elapsedMs: Date.now() - startedMs });
     const stop = (index: number, reason: string): "incomplete" => {
-      ocrLog({ log: "jev_shadow_leg", outcome: "incomplete", reason, chunkIndex: index, chunkCount: count, chunksCompleted: started, parentSha256: parentDigest, elapsedMs: Date.now() - startedMs });
+      ocrLog({ log: "jev_shadow_leg", outcome: "incomplete", reason, chunkIndex: index, chunkCount: count, chunksCompleted: started, parentSha256: parentDigest, ...(hop > 0 ? { hop } : {}), elapsedMs: Date.now() - startedMs });
+      if (hop > 0) ocrLog({ log: "jev_shadow_continuation", outcome: "incomplete", fromChunk: fromChunk, hop, reason });
       return "incomplete";
     };
+    /*
+      The next chunk will not fit the wall: continue on a new invocation (fresh wall) instead of stopping. Only for the wall, never for
+      any other reason; capped at JEV_CONTINUATION_MAX_HOP hops. The message holds what the new invocation checks after re-slicing.
+    */
+    const continueOrStop = async (index: number): Promise<JevShadowLegOutcome> => {
+      if (hop >= JEV_CONTINUATION_MAX_HOP) return stop(index, "hop_cap");
+      const producer = (env as OcrDispatchEnv & ContinuationProducerEnv).FOUNDATION_SEGMENT_CONTINUATION;
+      if (!producer) return stop(index, "continuation_unavailable");
+      const message: JevContinuation = {
+        kind: JEV_CONTINUATION_KIND, v: 1, immutableKey: key, fromChunk: index, hop: hop + 1,
+        parentSha256: bareHex(parentSha256), parentPageCount: plan.parentPageCount,
+        layout: plan.chunks.map((c) => [c.pageOffset, c.pageCount]),
+      };
+      try {
+        await producer.send(message, { contentType: "json" });
+      } catch {
+        return stop(index, "continuation_enqueue_failed");
+      }
+      ocrLog({ log: "jev_shadow_continuation", outcome: "enqueued", fromChunk: index, hop: hop + 1, chunkCount: count, chunksCompleted: started, elapsedMs: Date.now() - startedMs });
+      return "continued";
+    };
+    if (continuation) {
+      // The same planner on the same bytes gives the same chunk set. If anything differs, the stored chunks and these would not fit together: stop.
+      const same = bareHex(parentSha256) === continuation.parentSha256 && plan.parentPageCount === continuation.parentPageCount
+        && count === continuation.layout.length
+        && plan.chunks.every((c) => c.pageOffset === continuation.layout[c.index][0] && c.pageCount === continuation.layout[c.index][1]);
+      if (!same) return stop(fromChunk, "continuation_plan_mismatch");
+      ocrLog({ log: "jev_shadow_continuation", outcome: "started", fromChunk, hop, chunkCount: count });
+    }
+    // Not a guarantee, a floor: every chunk needs at least one ordinary OCR request's worth of wall, or the document cannot complete.
+    if (leg.remainingWallMs - (Date.now() - startedMs) - JEV_SHADOW_WALL_MARGIN_MS < (count - fromChunk) * JEV_SHADOW_MIN_TIMEOUT_MS) {
+      return await continueOrStop(fromChunk);
+    }
+    ocrLog({ log: "jev_shadow_chunk_plan", chunkCount: count, parentPageCount: plan.parentPageCount, parentBytes, parentSha256: parentDigest, chunkBytes: plan.chunks.map((c) => c.byteLength), elapsedMs: Date.now() - startedMs, ...(hop > 0 ? { hop, fromChunk } : {}) });
     let slowestSecPerPage = 0;
     for (const chunk of plan.chunks) {
+      if (chunk.index < fromChunk) continue;
       const roundStartedMs = Date.now();
       const wallAtRound = leg.remainingWallMs - (roundStartedMs - startedMs);
       // Wall: do not start a chunk the wall cannot be expected to finish (slowest seconds-per-page so far x this chunk's pages x 1.5).
       const secPerPage = slowestSecPerPage > 0 ? slowestSecPerPage : JEV_SHADOW_DEFAULT_SEC_PER_PAGE;
       const estimate = Math.max(JEV_SHADOW_MIN_TIMEOUT_MS, secPerPage * 1000 * chunk.pageCount * JEV_SHADOW_CHUNK_WALL_FACTOR);
       if (jevShadowLegTimeoutMs(wallAtRound) === null || wallAtRound - JEV_SHADOW_WALL_MARGIN_MS < estimate) {
-        return chunk.index === 0 ? leg.skip(parentBytes, "wall") : stop(chunk.index, "wall");
+        return await continueOrStop(chunk.index);
       }
       let blob: Blob;
       let inputSha256: string;
@@ -1469,7 +1574,7 @@ async function runChunkedJevLeg(leg: ChunkedLeg): Promise<JevShadowLegOutcome> {
       }
       // Re-derived after the build, so its time counts against the wall like everything else.
       const timeoutMs = jevShadowLegTimeoutMs(wallAtRound - (Date.now() - roundStartedMs));
-      if (timeoutMs === null) return chunk.index === 0 ? leg.skip(parentBytes, "wall") : stop(chunk.index, "wall");
+      if (timeoutMs === null) return await continueOrStop(chunk.index);
       const round = await runJevLegRound({
         env, url: leg.url, identity: leg.identity, fetcher: leg.fetcher, now: leg.now, newRequestId: leg.newRequestId, sleep: leg.sleep,
         bounds: leg.bounds, immutableKey: key, blob, inputSha256, timeoutMs, remainingWallMs: wallAtRound, clockStartMs: roundStartedMs, docStartedMs: startedMs,
@@ -1477,14 +1582,15 @@ async function runChunkedJevLeg(leg: ChunkedLeg): Promise<JevShadowLegOutcome> {
       });
       slowestSecPerPage = Math.max(slowestSecPerPage, (Date.now() - roundStartedMs) / 1000 / chunk.pageCount);
       // The first chunk not admitted is the same answer the single path gives: champion, nothing reserved.
-      if (round.outcome === "champion" && chunk.index === 0) return "champion";
+      if (round.outcome === "champion" && chunk.index === 0 && hop === 0) return "champion";
       if (round.completeFailure) return stop(chunk.index, round.completeFailure);
       if (round.outcome !== "completed" || !round.receipts) {
         return stop(chunk.index, round.outcome === "completed" ? "no_receipts" : round.outcome === "champion" ? "prepare_refused" : round.outcome === "off" ? "round_error" : round.outcome);
       }
       started += 1;
     }
-    ocrLog({ log: "jev_shadow_leg", outcome: "completed", chunkCount: count, chunksCompleted: count, parentSha256: parentDigest, elapsedMs: Date.now() - startedMs });
+    ocrLog({ log: "jev_shadow_leg", outcome: "completed", chunkCount: count, chunksCompleted: count, parentSha256: parentDigest, ...(hop > 0 ? { hop } : {}), elapsedMs: Date.now() - startedMs });
+    if (hop > 0) ocrLog({ log: "jev_shadow_continuation", outcome: "completed", fromChunk, hop });
     return "completed";
   } catch {
     // Never a silent "off": whatever threw, the document is reported as not complete, with where it stopped.
