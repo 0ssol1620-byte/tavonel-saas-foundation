@@ -244,7 +244,37 @@ const CORE_FIXED_REASONS: ReadonlySet<string> = new Set([
 ]);
 const CORE_LITERAL_PREFIXES = ["unreadable turtle line"] as const;
 
-export type CoreReasonDigest = { class: string; chars: number; sha256: string };
+/*
+  CanonicalKnowledgeModel.validate_graph (akc_cir/knowledge_model.py) raises exactly five fixed ValueErrors, and pydantic
+  wraps each as `1 validation error for CanonicalKnowledgeModel / Value error, <fixed> [type=value_error, input_value=...]`.
+  The class alone ("validation error for CanonicalKnowledgeModel") cannot tell them apart, and which one fired is the
+  difference between a duplicate evidence id and a broken link. So when, and only when, the text between the fixed
+  `Value error, ` and the ` [type=value_error` that pydantic appends is EXACTLY one of these strings, the digest also
+  carries an enumerated token. Everything from ` [type=value_error` on (input_value, input_type, the pydantic URL) is
+  never read, never stored. The one interpolated string (the unknown-link id list) must match a strict id-list shape.
+*/
+export type CoreReasonToken = "GRAPH_EMPTY" | "GRAPH_OBJECT_IDS_NOT_UNIQUE" | "GRAPH_SCOPE_MISMATCH"
+  | "GRAPH_UNKNOWN_OBJECT_LINK" | "GRAPH_COLLECTION_ROOT_MISSING";
+const CORE_GRAPH_ERROR_PREFIX = "1 validation error for CanonicalKnowledgeModel Value error, ";
+const CORE_GRAPH_ERROR_SUFFIX = " [type=value_error";
+const CORE_GRAPH_FIXED_ERRORS: ReadonlyMap<string, CoreReasonToken> = new Map([
+  ["canonical knowledge model cannot be empty", "GRAPH_EMPTY"],
+  ["canonical knowledge object IDs must be unique", "GRAPH_OBJECT_IDS_NOT_UNIQUE"],
+  ["canonical knowledge object scope mismatch", "GRAPH_SCOPE_MISMATCH"],
+  ["canonical knowledge model requires a collection root", "GRAPH_COLLECTION_ROOT_MISSING"],
+]);
+const CORE_GRAPH_UNKNOWN_LINKS = /^canonical knowledge links reference unknown objects: \['[A-Za-z0-9_.:-]{1,300}'(?:, '[A-Za-z0-9_.:-]{1,300}')*\]$/;
+
+function coreGraphToken(text: string): CoreReasonToken | undefined {
+  if (!text.startsWith(CORE_GRAPH_ERROR_PREFIX)) return undefined;
+  const rest = text.slice(CORE_GRAPH_ERROR_PREFIX.length);
+  const end = rest.indexOf(CORE_GRAPH_ERROR_SUFFIX);
+  if (end < 0) return undefined;
+  const message = rest.slice(0, end);
+  return CORE_GRAPH_FIXED_ERRORS.get(message) ?? (CORE_GRAPH_UNKNOWN_LINKS.test(message) ? "GRAPH_UNKNOWN_OBJECT_LINK" : undefined);
+}
+
+export type CoreReasonDigest = { class: string; chars: number; sha256: string; token?: CoreReasonToken };
 
 /** What the operator keeps of Core's refusal reason, or null when Core gave none. Never throws, never returns document text. */
 export function describeCoreReason(raw: unknown): CoreReasonDigest | null {
@@ -255,7 +285,8 @@ export function describeCoreReason(raw: unknown): CoreReasonDigest | null {
   const prefix = CORE_LITERAL_PREFIXES.find((literal) => text.startsWith(literal));
   const kind = CORE_FIXED_REASONS.has(text) ? text
     : prefix ?? (model ? `validation error for ${model}` : "unclassified");
-  return { class: kind, chars: text.length, sha256: sha256(text).slice(0, 12) };
+  const token = model === "CanonicalKnowledgeModel" ? coreGraphToken(text) : undefined;
+  return { class: kind, chars: text.length, sha256: sha256(text).slice(0, 12), ...(token ? { token } : {}) };
 }
 
 function canonicalize(value: unknown): string {

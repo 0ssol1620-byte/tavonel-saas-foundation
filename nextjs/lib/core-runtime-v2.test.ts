@@ -271,6 +271,75 @@ describe("Python Product-Core v2 dispatch", () => {
     expect(free.chars).toBe(`conflicting digests supplied for input '${secret}'`.length);
   });
 
+  describe("the five CanonicalKnowledgeModel.validate_graph errors", () => {
+    // pydantic's wrapper around the ValueError, with input_value being truncated document-derived data.
+    const secret = "Jane Doe ssn 123-45-6789";
+    const wrap = (message: string, input = `{'tenant_id': '${secret}'...}`) =>
+      `1 validation error for CanonicalKnowledgeModel\n  Value error, ${message} [type=value_error, input_value=${input}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/value_error`;
+    const FIVE: Array<[string, string]> = [
+      ["canonical knowledge model cannot be empty", "GRAPH_EMPTY"],
+      ["canonical knowledge object IDs must be unique", "GRAPH_OBJECT_IDS_NOT_UNIQUE"],
+      ["canonical knowledge object scope mismatch", "GRAPH_SCOPE_MISMATCH"],
+      ["canonical knowledge links reference unknown objects: ['ko_claim_ab12', 'ko_entity_cd34']", "GRAPH_UNKNOWN_OBJECT_LINK"],
+      ["canonical knowledge model requires a collection root", "GRAPH_COLLECTION_ROOT_MISSING"],
+    ];
+
+    it("maps each fixed string to its token, keeps the class, hash and length of the whole text, and stores no input_value", () => {
+      for (const [message, token] of FIVE) {
+        const raw = wrap(message);
+        const result = describeCoreReason(raw)!;
+        const normalised = raw.replace(/\s+/g, " ").trim();
+        expect(result).toEqual({ class: "validation error for CanonicalKnowledgeModel", chars: normalised.length, sha256: sha256Hex(normalised).slice(0, 12), token });
+        expect(JSON.stringify(result)).not.toContain("Jane");
+        expect(JSON.stringify(result)).not.toContain("123-45");
+      }
+      // A reason that is only the message with no pydantic input part is not a pydantic error: no token.
+      expect(describeCoreReason("1 validation error for CanonicalKnowledgeModel\n  Value error, canonical knowledge model cannot be empty")!.token).toBeUndefined();
+    });
+
+    it("maps a look-alike to no token: one character off, trailing document-like text, another model, plural errors", () => {
+      const lookAlikes = [
+        wrap("canonical knowledge object IDs must be unique."),
+        wrap("canonical knowledge object ids must be unique"),
+        wrap("canonical knowledge object IDs must be uniqu"),
+        wrap(`canonical knowledge object IDs must be unique for ${secret}`),
+        wrap(`canonical knowledge model cannot be empty: ${secret}`),
+        wrap(`${secret} canonical knowledge model cannot be empty`),
+        wrap("canonical knowledge links reference unknown objects: []"),
+        wrap(`canonical knowledge links reference unknown objects: ['${secret}']`),
+        wrap("canonical knowledge links reference unknown objects: ['ko_a'] and more"),
+        wrap("canonical knowledge links reference unknown objects: 'ko_a'"),
+        wrap("canonical knowledge model requires a collection root", "x").replace("CanonicalKnowledgeModel", "CanonicalKnowledgeObject"),
+        wrap("canonical knowledge model requires a collection root").replace("1 validation error", "2 validation errors"),
+        wrap("canonical knowledge model requires a collection root").replace(" [type=value_error", " [type=other"),
+        wrap("canonical knowledge model requires a collection root").replace("Value error, ", "Assertion error, "),
+      ];
+      for (const raw of lookAlikes) {
+        const result = describeCoreReason(raw)!;
+        expect(result.token).toBeUndefined();
+        expect(Object.keys(result)).not.toContain("token");
+        expect(JSON.stringify(result)).not.toContain("Jane");
+      }
+      // The fixed text appearing only after the pydantic marker (i.e. inside input_value) never counts.
+      expect(describeCoreReason(wrap("something else", "canonical knowledge model cannot be empty [type=value_error"))!.token).toBeUndefined();
+    });
+
+    it("never lets input_value text become the token or reach the digest, whatever it contains", () => {
+      const hostile = wrap("canonical knowledge model cannot be empty", `'GRAPH_SCOPE_MISMATCH ${secret}'`);
+      const result = describeCoreReason(hostile)!;
+      expect(result.token).toBe("GRAPH_EMPTY");
+      expect(JSON.stringify(result)).not.toContain("GRAPH_SCOPE_MISMATCH");
+      expect(JSON.stringify(result)).not.toContain("Jane");
+    });
+
+    it("carries the token out of a 422 CORE_COMPILE_REJECTED", async () => {
+      const env = { url: "https://core-v2.example", hmac: "x".repeat(32) };
+      vi.stubGlobal("fetch", async () => Response.json({ code: "CORE_COMPILE_REJECTED", reason: wrap("canonical knowledge object IDs must be unique") }, { status: 422 }));
+      expect(await dispatchProductCoreV2(env, "pilot", inputs())).toMatchObject({ ok: false, code: "CORE_COMPILE_REJECTED",
+        coreReason: { class: "validation error for CanonicalKnowledgeModel", token: "GRAPH_OBJECT_IDS_NOT_UNIQUE" } });
+    });
+  });
+
   it("describes nothing for a missing reason, and normalises control characters and whitespace before it matches", () => {
     for (const raw of [undefined, null, 7, {}, [], "", "  \n\t "]) expect(describeCoreReason(raw)).toBeNull();
     expect(describeCoreReason("  region page\u0000 exceeds \r\n pageCount  ")!.class).toBe("region page exceeds pageCount");

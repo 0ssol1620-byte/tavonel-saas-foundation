@@ -431,6 +431,18 @@ describe("the durable compile worker", () => {
     warned.mockRestore();
   });
 
+  it("logs the enumerated token, never Core's text, when the digest carries one", async () => {
+    group.mockReturnValue([DOCUMENT("doc-a", "ocr_ready"), DOCUMENT("doc-b", "ocr_ready")]);
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const coreReason = { class: "validation error for CanonicalKnowledgeModel", chars: 284, sha256: "e16d1dc279b0", token: "GRAPH_OBJECT_IDS_NOT_UNIQUE" as const };
+    runCompile.mockResolvedValue({ ok: false, status: 503, code: "CORE_COMPILE_REJECTED", payload: {}, coreReason });
+    await runCompileJobTurn(job());
+    expect(recordCoreReason).toHaveBeenCalledWith(expect.objectContaining({ coreReason }));
+    expect(JSON.parse(String(warned.mock.calls[0]![0]))).toEqual({ event: "core_compile_refused", jobId: job().jobId, code: "CORE_COMPILE_REJECTED",
+      reasonClass: "validation error for CanonicalKnowledgeModel", reasonChars: 284, reasonSha256: "e16d1dc279b0", reasonToken: "GRAPH_OBJECT_IDS_NOT_UNIQUE" });
+    warned.mockRestore();
+  });
+
   it("still settles failed when the reason row cannot be written", async () => {
     group.mockReturnValue([DOCUMENT("doc-a", "ocr_ready"), DOCUMENT("doc-b", "ocr_ready")]);
     const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
