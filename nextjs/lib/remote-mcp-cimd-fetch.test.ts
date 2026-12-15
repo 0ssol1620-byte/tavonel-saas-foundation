@@ -365,6 +365,22 @@ describe("the content type check", () => {
       expect(await resolveCimdClient(CID, { acceptable, clean, fetchDocument: typed(refused) }), String(refused)).toEqual({ ok: false, code: "CIMD_FETCH_FAILED" });
     }
   });
-  // Decision, not a defect found by this suite: the check is a prefix test, so both pass today. The document still has to parse and name itself.
-  it.todo("application/jsonx and application/json-seq are refused (a prefix test lets both through today)");
+  // Decision (owner): the media type token must be exactly application/json; parameters after ";" are allowed.
+  // These run the production fetch over the real TLS socket, so the header is what the wire carried.
+  const overTls = async (contentType: string | undefined) => {
+    resetCimdCache();
+    resolverAnswers(publicAnswer);
+    handler = json(documentFor(), 200, contentType === undefined ? {} : { "content-type": contentType });
+    return resolveCimdClient(CID, { acceptable, clean });
+  };
+  it("over a real TLS socket takes application/json in any case, with optional whitespace and parameters", async () => {
+    for (const accepted of ["application/json", "Application/JSON", "application/json; charset=utf-8", "application/json ;charset=UTF-8", " application/json "]) {
+      expect((await overTls(accepted)).ok, accepted).toBe(true);
+    }
+  });
+  it("over a real TLS socket refuses every lookalike of application/json with the same CIMD_FETCH_FAILED as any other non-JSON type", async () => {
+    for (const refused of ["application/jsonx", "application/json-seq", "application/jsonl", "application/json+x", "application/jsonx; charset=utf-8", "text/json", "application/json, text/html", "text/html, application/json", "x-application/json", "", undefined]) {
+      expect(await overTls(refused), String(refused)).toEqual({ ok: false, code: "CIMD_FETCH_FAILED" });
+    }
+  });
 });
