@@ -56,7 +56,7 @@ class RangeR2 {
   async put() { return { etag: "x" }; }
 }
 
-function envFor(r2: RangeR2): OcrDispatchEnv {
+function envFor(r2: RangeR2, chunked: string | null = "1"): OcrDispatchEnv {
   return {
     FOUNDATION_QUARANTINE: r2 as unknown as OcrDispatchEnv["FOUNDATION_QUARANTINE"],
     FOUNDATION_R2_BUCKET: "tavonel-saas-foundation-quarantine",
@@ -67,6 +67,7 @@ function envFor(r2: RangeR2): OcrDispatchEnv {
     FOUNDATION_OCR_PAGE_RANGE_SIZE: "8",
     FOUNDATION_JEV_GATE_URL: GATE_URL,
     FOUNDATION_JEV_GATE_HMAC: "g".repeat(40),
+    ...(chunked === null ? {} : { TAVONEL_JEV_CHUNKED: chunked }),
   };
 }
 
@@ -128,8 +129,8 @@ function harness(options: {
 }
 
 const noSleep = async () => undefined;
-const run = (r2: RangeR2, h: Harness, wall = WALL, limits?: JevShadowLegLimits) =>
-  dispatchJevShadowLeg(envFor(r2), KEY, wall, h.fetcher, undefined, undefined, noSleep, limits);
+const run = (r2: RangeR2, h: Harness, wall = WALL, limits?: JevShadowLegLimits, chunked: string | null = "1") =>
+  dispatchJevShadowLeg(envFor(r2, chunked), KEY, wall, h.fetcher, undefined, undefined, noSleep, limits);
 
 /** 30 pages of 6-16 KiB images; limits chosen so the plan is 3 chunks. */
 const small = buildFixturePdf({ imageBytes: Array.from({ length: 30 }, (_, page) => 6 * KIB + ((page * 7919) % 11) * KIB) });
@@ -350,18 +351,33 @@ describe("Jev split-transmission leg: control plane sender guard, sequencing, wa
     assert.equal(r.incomplete()?.reason, "chunk_code_CHUNK_OFFSET_MISMATCH");
   });
 
-  it("422 is final: no retry, the reserve is released (it did not settle), incomplete", async (t) => {
-    const r = await completeStops(() => Response.json({ code: "CHUNK_REJECTED" }, { status: 422 }), t);
+  const bodyOf = (h: Harness, index: number) => h.gates().filter((g) => g.action === "complete")[index];
+
+  it("422 is final: no retry, and NO release (the control plane already settled the full reserve)", async (t) => {
+    const r = await completeStops(() => Response.json({ code: "CHUNK_REJECTED", chunkCode: "CHUNK_PARENT_MISMATCH" }, { status: 422 }), t);
     assert.equal(r.outcome, "incomplete");
-    assert.deepEqual(r.h.actions(), ["prepare", "reader", "complete", "release"]);
+    assert.deepEqual(r.h.actions(), ["prepare", "reader", "complete"]);
     assert.equal(r.incomplete()?.reason, "complete_422");
   });
 
-  it("400 is a sender bug: no retry, released, incomplete, reason names it", async (t) => {
-    const r = await completeStops(() => Response.json({ code: "BAD_REQUEST" }, { status: 400 }), t);
+  it("400 WITH a chunkCode (CHUNK_INVALID: refused, settled in full): no release, no fallback", async (t) => {
+    const r = await completeStops(() => Response.json({ ok: false, code: "CHUNK_INVALID", chunkCode: "CHUNK_INVALID" }, { status: 400 }), t);
+    assert.equal(r.outcome, "incomplete");
+    assert.deepEqual(r.h.actions(), ["prepare", "reader", "complete"]);
+    assert.equal(r.incomplete()?.reason, "chunk_code_CHUNK_INVALID");
+  });
+
+  it("400 WITHOUT a chunkCode (IDENTITY_INVALID / COMPLETE_INVALID: refused before any settle): release, no fallback, no retry", async (t) => {
+    const r = await completeStops(() => Response.json({ ok: false, code: "COMPLETE_INVALID" }, { status: 400 }), t);
     assert.equal(r.outcome, "incomplete");
     assert.deepEqual(r.h.actions(), ["prepare", "reader", "complete", "release"]);
     assert.equal(r.incomplete()?.reason, "complete_400_sender_bug");
+  });
+
+  it("other 4xx (413): refused before any settle, so release", async (t) => {
+    const r = await completeStops(() => new Response("big", { status: 413 }), t);
+    assert.deepEqual(r.h.actions(), ["prepare", "reader", "complete", "release"]);
+    assert.equal(r.incomplete()?.reason, "complete_http_413");
   });
 
   it("503 once then success: the complete is retried exactly once for that chunk, and the document completes", async (t) => {
@@ -374,11 +390,70 @@ describe("Jev split-transmission leg: control plane sender guard, sequencing, wa
     assert.equal(seen().filter((l) => l.outcome === "incomplete").length, 0);
   });
 
-  it("503 twice: one retry only, then release and incomplete (never a third complete)", async (t) => {
-    const r = await completeStops((n) => (n >= 0 ? new Response("busy", { status: 503 }) : Response.json({})), t);
+  it("503 twice: one retry only, then the full reserve is SETTLED (complete without chunk or receipts, same reservation), never released", async (t) => {
+    const r = await completeStops((n) => (n < 2 ? new Response("busy", { status: 503 }) : Response.json({ ok: true })), t);
     assert.equal(r.outcome, "incomplete");
-    assert.deepEqual(r.h.actions(), ["prepare", "reader", "complete", "complete", "release"]);
+    assert.deepEqual(r.h.actions(), ["prepare", "reader", "complete", "complete", "complete"]);
+    const [first, retry, fallback] = [0, 1, 2].map((k) => bodyOf(r.h, k));
+    assert.deepEqual(retry, first, "the retry is the same body");
+    assert.ok(first.chunk && Object.hasOwn(first, "gateReceipts"));
+    assert.equal(Object.hasOwn(fallback, "chunk"), false);
+    assert.equal(Object.hasOwn(fallback, "gateReceipts"), false);
+    assert.equal(fallback.capReservationId, first.capReservationId);
+    assert.equal(fallback.reservedMicro, first.reservedMicro);
+    assert.equal(fallback.inputSha256, first.inputSha256);
     assert.equal(r.incomplete()?.reason, "complete_http_503");
+  });
+
+  it("500: no retry, settle fallback, no release", async (t) => {
+    const r = await completeStops((n) => (n === 0 ? new Response("boom", { status: 500 }) : Response.json({ ok: true })), t);
+    assert.deepEqual(r.h.actions(), ["prepare", "reader", "complete", "complete"]);
+    assert.equal(Object.hasOwn(bodyOf(r.h, 1), "chunk"), false);
+    assert.equal(r.incomplete()?.reason, "complete_http_500");
+  });
+
+  it("complete unreachable: settle fallback attempted once, no release; if that fails too the reservation is left to the sweep", async (t) => {
+    const seen = lines(t);
+    const h = harness({ complete: () => { throw new Error("socket closed"); } });
+    assert.equal(await run(new RangeR2(KEY, small.bytes), h, WALL, SMALL_LIMITS), "incomplete");
+    assert.deepEqual(h.actions(), ["prepare", "reader", "complete", "complete"]);
+    assert.equal(seen().find((l) => l.outcome === "incomplete")?.reason, "complete_unreachable");
+  });
+
+  it("receipts the control plane refused (receiptsRefused true) are not a completed chunk: incomplete `receipts_refused`, nothing released", async (t) => {
+    const r = await completeStops(() => Response.json({ ok: true, chunkCode: null, receiptsRefused: true, receiptsRecorded: 0 }), t);
+    assert.equal(r.outcome, "incomplete");
+    assert.deepEqual(r.h.actions(), ["prepare", "reader", "complete"]);
+    assert.equal(r.incomplete()?.reason, "receipts_refused");
+  });
+
+  it("fewer receipts recorded than were sent: `receipts_refused`; the full count recorded is success", async (t) => {
+    const short = await completeStops(() => Response.json({ ok: true, chunkCode: null, receiptsRefused: false, receiptsRecorded: 0 }), t);
+    assert.equal(short.incomplete()?.reason, "receipts_refused");
+    const fine = harness({ complete: () => Response.json({ ok: true, chunkCode: null, receiptsRefused: false, receiptsRecorded: RECEIPTS.length }) });
+    assert.equal(await run(new RangeR2(KEY, small.bytes), fine, WALL, SMALL_LIMITS), "completed");
+  });
+
+  it("a 200 with ok:false (the control plane could not settle) is not a completed chunk", async (t) => {
+    const r = await completeStops(() => Response.json({ ok: false, chunkCode: null, code: "CAP_STATE" }), t);
+    assert.equal(r.incomplete()?.reason, "complete_not_ok");
+  });
+
+  it("TAVONEL_JEV_CHUNKED: off (unset, '0', anything but '1') keeps today's skip with reason chunked_disabled and touches nothing; '1' chunks", async (t) => {
+    for (const flag of [null, "", "0", "true", "yes"]) {
+      const seen = lines(t);
+      const r2 = new RangeR2(KEY, small.bytes);
+      const h = harness();
+      assert.equal(await run(r2, h, WALL, SMALL_LIMITS, flag), "skipped", String(flag));
+      assert.equal(h.events.length, 0);
+      assert.equal(r2.ranged.length, 0);
+      const line = seen().find((l) => l.outcome === "skipped");
+      assert.equal(line?.reason, "chunked_disabled");
+      assert.equal(line?.byteCap, SMALL_LIMITS.maxPdfBytes);
+    }
+    const on = harness();
+    assert.equal(await run(new RangeR2(KEY, small.bytes), on, WALL, SMALL_LIMITS, "1"), "completed");
+    assert.equal(on.readers().length, 3);
   });
 
   it("chunks are strictly sequential: never two requests in flight, and chunk k+1 is prepared only after chunk k's complete", async () => {

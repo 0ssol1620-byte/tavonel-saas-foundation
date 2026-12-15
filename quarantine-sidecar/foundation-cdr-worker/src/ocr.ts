@@ -141,6 +141,13 @@ export type OcrDispatchEnv = {
   FOUNDATION_JEV_GATE_URL?: string;
   /** Dashboard-only secret shared with foundation for the gate dispatch HMAC. */
   FOUNDATION_JEV_GATE_HMAC?: string;
+  /**
+   * Split transmission switch. Only the value "1" lets the Jev shadow leg cut a sanitized PDF over JEV_SHADOW_MAX_PDF_BYTES into
+   * chunks; unset or anything else keeps today's behaviour (that PDF is skipped, reason `chunked_disabled`). Read by name only.
+   * Deploy order: the Foundation that accepts `chunk` first and verified live, then the worker with this unset, then
+   * `--var TAVONEL_JEV_CHUNKED:1` (keep-vars flow). Rollback is the same var, no redeploy of code.
+   */
+  TAVONEL_JEV_CHUNKED?: string;
 };
 
 /** Must stay retryable even after the queue's cold-start retry budget. */
@@ -763,10 +770,32 @@ async function prepareJevGate(
   };
 }
 
-/** Why a chunk's complete was not accepted; the sender guard below produces these, never the single path. */
-export type JevCompleteAck = { ok: true } | { ok: false; reason: string; settled: boolean };
+/**
+ * Why a chunk's complete was not accepted (the sender guard; the single path never produces these) and what to do about its
+ * reservation, from what the control plane (PR #437, jev-gate-dispatch-handler.ts complete) is known to have done:
+ *  - "none":    the full reserve is already settled (200 with a chunkCode, 422, 400 WITH chunkCode, an unsupported old Foundation):
+ *               release would only be a CAP_STATE no-op, so nothing is sent.
+ *  - "release": the complete was refused BEFORE any settle (400 IDENTITY_INVALID / COMPLETE_INVALID, other 4xx): the reserve is
+ *               still open and release frees it, as the single path does for a request that never ran.
+ *  - "settle":  the reader ALREADY RAN (spend happened) and the complete did not land (503 after its one retry, other 5xx, no
+ *               answer): release would erase that spend from the cap sum, so the full reserve is settled instead, see
+ *               settleFullJevGate.
+ */
+export type JevCompleteAck = { ok: true } | { ok: false; reason: string; then: "none" | "release" | "settle" };
 /** One retry of a retryable 503 (the control plane makes it non-settling), then it is a failure. */
 export const JEV_COMPLETE_RETRY_DELAY_MS = 2_000;
+
+/**
+ * Settle a reservation in full, with no receipts and no chunk: the same `complete` body the single path sends when the reader ran
+ * but gave no usable answer ({action, workspaceKey, documentId, inputSha256, capReservationId, reservedMicro}, no `gateReceipts`,
+ * no `chunk`). The control plane then takes parseGateReceipts(undefined) = null, so the amount is the whole reserve and no receipt
+ * rows are written; with no `chunk` it also never reads the chunk store, which is what a 503 was about. If the reservation was
+ * settled already, the same amount is a REPLAY and a different one is refused, both harmless. Best-effort: when this fails the
+ * reservation stays open and the expire sweep owns it.
+ */
+async function settleFullJevGate(env: OcrDispatchEnv, fetcher: typeof fetch, now: () => Date, session: JevGateSession): Promise<void> {
+  await completeJevGate(env, fetcher, now, session, undefined);
+}
 
 async function completeJevGate(
   env: OcrDispatchEnv,
@@ -791,24 +820,37 @@ async function completeJevGate(
     await callJevGate(env, fetcher, now, body);
     return { ok: true };
   }
+  const expectedReceipts = Array.isArray(gateReceipts) ? gateReceipts.length : null;
   // Sender guard (PR #437 review D1): a Foundation that predates chunk acceptance answers 200 and silently ignores `chunk`.
   // The new control plane always answers with `chunkCode` (null on success), so its absence is "unsupported", not success.
   for (let attempt = 0; ; attempt += 1) {
     const raw = await callJevGateRaw(env, fetcher, now, body);
-    if (!raw) return { ok: false, reason: "complete_unreachable", settled: false };
+    if (!raw) return { ok: false, reason: "complete_unreachable", then: "settle" };
     if (raw.status === 200) {
-      if (!raw.answer || !Object.hasOwn(raw.answer, "chunkCode")) return { ok: false, reason: "chunk_unsupported_by_control_plane", settled: true };
+      if (!raw.answer || !Object.hasOwn(raw.answer, "chunkCode")) return { ok: false, reason: "chunk_unsupported_by_control_plane", then: "none" };
       const code = raw.answer.chunkCode;
-      if (code === null) return { ok: true };
-      return { ok: false, reason: `chunk_code_${typeof code === "string" ? code.slice(0, 48) : "invalid"}`, settled: true };
+      if (code !== null) return { ok: false, reason: `chunk_code_${typeof code === "string" ? code.slice(0, 48) : "invalid"}`, then: "none" };
+      // A chunk whose receipts the control plane refused or stored fewer of than were sent is not a completed chunk.
+      if (raw.answer.ok === false) return { ok: false, reason: "complete_not_ok", then: "none" };
+      const recorded = raw.answer.receiptsRecorded;
+      if ((gateReceipts !== undefined && raw.answer.receiptsRefused === true) || (expectedReceipts !== null && typeof recorded === "number" && recorded < expectedReceipts)) {
+        return { ok: false, reason: "receipts_refused", then: "none" };
+      }
+      return { ok: true };
     }
     if (raw.status === 503 && attempt === 0) {
       await (sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))))(JEV_COMPLETE_RETRY_DELAY_MS);
       continue;
     }
-    // 422 is final (the control plane rejected this chunk), 400 means this sender built a bad request; neither settles.
-    const reason = raw.status === 400 ? "complete_400_sender_bug" : raw.status === 422 ? "complete_422" : `complete_http_${raw.status}`;
-    return { ok: false, reason, settled: false };
+    const chunkCode = raw.answer && typeof raw.answer.chunkCode === "string" ? raw.answer.chunkCode.slice(0, 48) : null;
+    // 422 is final: the control plane rejected this chunk and has settled the full reserve.
+    if (raw.status === 422) return { ok: false, reason: "complete_422", then: "none" };
+    // 400 WITH a chunkCode is the chunk refusal (CHUNK_INVALID / CHUNK_SHA_MISMATCH), settled in full. 400 without one
+    // (IDENTITY_INVALID, COMPLETE_INVALID) is refused before any settle: a bad request from this sender, release applies.
+    if (raw.status === 400) return chunkCode ? { ok: false, reason: `chunk_code_${chunkCode}`, then: "none" } : { ok: false, reason: "complete_400_sender_bug", then: "release" };
+    // 5xx (503 after its retry included): the reader already ran, settle the reserve in full rather than erase it.
+    if (raw.status >= 500) return { ok: false, reason: `complete_http_${raw.status}`, then: "settle" };
+    return { ok: false, reason: `complete_http_${raw.status}`, then: "release" };
   }
 }
 
@@ -1195,7 +1237,8 @@ async function runJevLegRound(r: JevLegRound): Promise<JevLegRoundResult> {
   const settle = async (gateSession: JevGateSession, gateReceipts: unknown): Promise<JevLegRoundResult | null> => {
     const ack = await completeJevGate(env, fetcher, now, gateSession, gateReceipts, r.chunk, r.sleep);
     if (ack.ok) return null;
-    if (!ack.settled) await releaseJevGate(env, fetcher, now, gateSession);
+    if (ack.then === "release") await releaseJevGate(env, fetcher, now, gateSession);
+    else if (ack.then === "settle") await settleFullJevGate(env, fetcher, now, gateSession);
     return { outcome: "completed", receipts: false, completeFailure: ack.reason };
   };
   let gate: JevGateSession | null = null;
@@ -1314,6 +1357,7 @@ export async function dispatchJevShadowLeg(
     };
     // The reported size first, so an oversize object is never copied into memory; then the bytes actually read.
     if (pdf && (pdf.size ?? 0) > maxPdfBytes) {
+      if ((env.TAVONEL_JEV_CHUNKED || "").trim() !== "1") return skipOversize(pdf.size as number, "chunked_disabled");
       return await runChunkedJevLeg({
         env, url, identity, fetcher, now, newRequestId, sleep, bounds, key: immutablePdfKey, pdf, remainingWallMs, startedMs,
         chunkBytes: limits.chunkBytes ?? JEV_SHADOW_CHUNK_BYTES, skip: skipOversize,
