@@ -544,7 +544,7 @@ class OutputBudgetTest(unittest.TestCase):
 # OutputBudgetTest above proves the budget end to end; these pin the numbers it leaves unguarded, each so
 # that deleting the rule it names turns a test red: the 3 percent reserve and the exact edge (budget - 1,
 # budget, budget + 1 bytes); the share as the remainder over the pages not yet written (slack carries
-# forward); the share counting the pages of the requested range; the 31 MiB response clamp at a stage whose
+# forward); the share counting the pages of the requested range; the 44 MiB streamed budget (first target 31 MiB) at a stage whose
 # handoff bound (45 MiB) is above it. The page encoder is replaced by a stand-in returning a valid one-page
 # PDF of an exact length, so the arithmetic is tested on exact bytes and no JPEG codec is needed.
 MIB = 1024 * 1024
@@ -805,6 +805,83 @@ class LadderTest(unittest.TestCase):
             document.close()
         self.assertAlmostEqual(float(width), 300.0, places=1)
         self.assertAlmostEqual(float(height), 400.0, places=1)
+
+
+class ExtendedBudgetTest(unittest.TestCase):
+    """The ladder keeps its FIRST target exactly; only a document no rung fits is laddered again to the extended budget.
+
+    Budgets are patched to small numbers so a noise_pdf(8) document (flate 25.2 MB, rung floor between 1 and 1.5 MiB,
+    measured) sits where a 30-42 MiB scan sits against 31 MiB and 44 MiB.
+    """
+
+    STAGE_1 = app_module.STAGE_LIMITS["1"]
+    STAMPS = re.compile(rb"/CreationDate\(D:[0-9]{14}[^)]{0,16}\)|/ID\s*\[\s*<[0-9A-Fa-f]{32}>\s*<[0-9A-Fa-f]{32}>\s*\]")
+
+    def run_with(self, first: int, extended: int) -> tuple[int, bytes, dict[str, object]]:
+        report: dict[str, object] = {}
+        with tempfile.TemporaryDirectory() as work, patch.object(app_module, "LIMITS", self.STAGE_1), \
+                patch.object(app_module, "OUTPUT_BUDGET_ENABLED", True), \
+                patch.object(app_module, "RESPONSE_BUDGET_BYTES", first), \
+                patch.object(app_module, "STREAMED_RESPONSE_BUDGET_BYTES", extended):
+            source, target = Path(work) / "source.pdf", Path(work) / "sanitized.pdf"
+            source.write_bytes(noise_pdf(8))
+            size = app_module.rasterize_pages(source, target, None, report)[0]
+            return size, self.STAMPS.sub(b"", target.read_bytes()), report
+
+    def test_the_first_target_is_the_pre_streaming_31_mib_at_stage_1_and_18_mib_below(self) -> None:
+        for limits, first, extended in ((self.STAGE_1, 31 * MIB, 44 * MIB), (app_module.STAGE_LIMITS["1b"], 18 * MIB, 18 * MIB),
+                                        (PRODUCTION_LIMITS, 18 * MIB, 18 * MIB)):
+            with patch.object(app_module, "LIMITS", limits):
+                self.assertEqual((app_module.first_output_budget_bytes(), app_module.output_budget_bytes()), (first, extended))
+
+    def test_a_document_that_fits_the_first_target_is_byte_identical_to_the_old_policy(self) -> None:
+        first = 20 * MIB
+        # The old policy: one budget, `first`, nothing beyond it (extended == first means no second attempt).
+        old_size, old_bytes, old_report = self.run_with(first, first)
+        new_size, new_bytes, new_report = self.run_with(first, 45 * MIB)
+        self.assertEqual(new_bytes, old_bytes)
+        self.assertEqual((new_size, new_report["pagesPerRung"], new_report["budgetBytes"]),
+                         (old_size, old_report["pagesPerRung"], first))
+        self.assertIn("jpeg-rgb-q85", new_report["pagesPerRung"])  # type: ignore[operator]  # it stepped down, as before
+        # Had the extended budget been the first target the pages would have kept the top rung: the bug this prevents.
+        _, other_bytes, other_report = self.run_with(45 * MIB, 45 * MIB)
+        self.assertNotEqual(other_bytes, new_bytes)
+        self.assertEqual(other_report["pagesPerRung"], {"flate-rgb": 8})
+
+    def test_a_document_no_rung_fits_under_the_first_target_is_accepted_through_the_extension(self) -> None:
+        first, extended = MIB, 3 * MIB
+        self.assertEqual(refused_by(lambda: self.run_with(first, first)), REFUSED)  # the old policy refused it
+        size, output, report = self.run_with(first, extended)
+        self.assertLessEqual(size, extended)
+        self.assertGreater(size, first)
+        self.assertEqual(report["budgetBytes"], extended)
+        self.assertEqual(sum(report["pagesPerRung"].values()), 8)  # type: ignore[union-attr]
+        # Exactly what a run with the extended budget alone produces.
+        direct_size, direct_bytes, direct_report = self.run_with(extended, extended)
+        self.assertEqual((size, output, report["pagesPerRung"]), (direct_size, direct_bytes, direct_report["pagesPerRung"]))
+
+    def test_a_document_above_the_extended_budget_is_still_the_named_422(self) -> None:
+        self.assertEqual(refused_by(lambda: self.run_with(MIB // 2, MIB)), REFUSED)
+
+    def test_a_refusal_that_is_not_a_budget_refusal_is_not_retried(self) -> None:
+        calls: list[int] = []
+        real = app_module._rasterize_pages
+
+        def counting(*args: object) -> tuple[int, int, int]:
+            calls.append(args[-1])  # type: ignore[arg-type]
+            return real(*args)  # type: ignore[arg-type]
+
+        with patch.object(app_module, "_rasterize_pages", counting):
+            self.assertEqual(refused_by(lambda: self.run_with(MIB // 2, MIB)), REFUSED)
+        self.assertEqual(calls, [MIB // 2, MIB])  # a budget refusal: both attempts
+        calls.clear()
+        with tempfile.TemporaryDirectory() as work, patch.object(app_module, "_rasterize_pages", counting), \
+                patch.object(app_module, "OUTPUT_BUDGET_ENABLED", True):
+            source, target = Path(work) / "source.pdf", Path(work) / "sanitized.pdf"
+            source.write_bytes(b"not a pdf")
+            self.assertEqual(refused_by(lambda: app_module.rasterize_pages(source, target, None)),
+                             (422, "CDR source renderer rejected this document"))
+        self.assertEqual(len(calls), 1)  # not a budget refusal: one attempt
 
 
 class StreamedResponseTest(unittest.TestCase):

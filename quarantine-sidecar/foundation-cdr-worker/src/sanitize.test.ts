@@ -1653,7 +1653,8 @@ describe("streamed CDR answer (chunked, length in x-tavonel-cdr-output-bytes)", 
   const seeded = () => { const r2 = new FakeR2(); r2.objects.set(SOURCE_KEY, { bytes: SOURCE_BYTES, contentType: "application/pdf" }); return r2; };
 
   /** A CDR that streams `body` in 1 MiB chunks with no content-length, as cdr-cloudrun/app.py now does. */
-  const streaming = (body: Uint8Array, extra: Record<string, string> = {}, probe: { pulled: number; canceled: boolean } = { pulled: 0, canceled: false }) =>
+  const streaming = (body: Uint8Array, extra: Record<string, string> = {}, probe: { pulled: number; canceled: boolean } = { pulled: 0, canceled: false },
+    hooks: { onPull?: () => void; failAfterChunks?: number } = {}) =>
     async (input: RequestInfo | URL, init?: RequestInit) => {
       if (!String(input).includes("/v1/disarm")) return cleanCdrFetch(input, init);
       let offset = 0;
@@ -1661,6 +1662,8 @@ describe("streamed CDR answer (chunked, length in x-tavonel-cdr-output-bytes)", 
         pull(controller) {
           if (offset >= body.byteLength) { controller.close(); return; }
           probe.pulled += 1;
+          hooks.onPull?.();
+          if (hooks.failAfterChunks !== undefined && probe.pulled > hooks.failAfterChunks) { controller.error(new Error("connection reset")); return; }
           controller.enqueue(body.slice(offset, offset + MIB));
           offset += MIB;
         },
@@ -1752,6 +1755,57 @@ describe("streamed CDR answer (chunked, length in x-tavonel-cdr-output-bytes)", 
       assert.equal(r2.puts.length, 0);
     });
   }
+
+  it("allocates the whole buffer from the stated length BEFORE the first chunk is read (no chunk list, no join)", async () => {
+    const body = pdfOf(36 * MIB);
+    const original = globalThis.Uint8Array;
+    const sizes: number[] = [];
+    let allocatedAtFirstPull: boolean | null = null;
+    const counting = new Proxy(original, {
+      construct(target, args, newTarget) {
+        if (typeof args[0] === "number") sizes.push(args[0]);
+        return Reflect.construct(target, args, newTarget);
+      },
+    });
+    const r2 = seeded();
+    const cdr = streaming(body, {}, { pulled: 0, canceled: false }, {
+      onPull: () => { if (allocatedAtFirstPull === null) allocatedAtFirstPull = sizes.includes(36 * MIB); },
+    });
+    (globalThis as { Uint8Array: unknown }).Uint8Array = counting;
+    try {
+      await sanitizeObject(envFor(r2, { TAVONEL_INTAKE_CEILING_STAGE: "1" }), SOURCE_KEY, cdr);
+    } finally {
+      (globalThis as { Uint8Array: unknown }).Uint8Array = original;
+    }
+    assert.equal(allocatedAtFirstPull, true, "the 36 MiB buffer was not allocated before the first read");
+    // The old path allocated the joined buffer once more after reading the chunk list; here the only 36 MiB allocation is the pre-sized one
+    // (the digest and the R2 write take views or copies the runtime makes, which Node does not model).
+    assert.equal(sizes.filter((size) => size === 36 * MIB).length, 1);
+  });
+
+  it("a connection that breaks mid-body is a retry and stores nothing", async () => {
+    const r2 = seeded();
+    await assert.rejects(
+      () => sanitizeObject(envFor(r2, { TAVONEL_INTAKE_CEILING_STAGE: "1" }), SOURCE_KEY,
+        streaming(pdfOf(36 * MIB), {}, { pulled: 0, canceled: false }, { failAfterChunks: 3 })),
+      retryable,
+    );
+    assert.equal(r2.puts.length, 0);
+  });
+
+  it("accepts a leading-zero length that equals the other stated length", async () => {
+    const body = pdfOf(2 * MIB);
+    const r2 = seeded();
+    const stream = streaming(body, { "x-tavonel-cdr-output-bytes": String(body.byteLength) });
+    const result = await sanitizeObject(envFor(r2, { TAVONEL_INTAKE_CEILING_STAGE: "1" }), SOURCE_KEY, async (input, init) => {
+      const response = await stream(input, init);
+      if (!String(input).includes("/v1/disarm")) return response;
+      const headers = new Headers(response.headers);
+      headers.set("content-length", `0${body.byteLength}`);
+      return new Response(response.body, { status: 200, headers });
+    });
+    assert.equal(sha(r2.objects.get(result.immutableKey)!.bytes), sha(body));
+  });
 
   it("still joins a legacy answer that states no length (a CDR revision before streaming, or an error page)", async () => {
     const body = pdfOf(3 * MIB);

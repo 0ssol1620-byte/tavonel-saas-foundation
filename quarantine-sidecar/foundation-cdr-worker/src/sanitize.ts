@@ -123,7 +123,7 @@ async function boundedResponseBytes(response: Response, limit: number): Promise<
     await response.body?.cancel();
     throw new ResponseBoundExceeded("CDR response exceeds its allowed bound");
   }
-  if (stated.length === 2 && stated[0] !== stated[1]) {
+  if (stated.length === 2 && Number(stated[0]) !== Number(stated[1])) {
     await response.body?.cancel();
     throw new RetryableError("CDR response length did not match");
   }

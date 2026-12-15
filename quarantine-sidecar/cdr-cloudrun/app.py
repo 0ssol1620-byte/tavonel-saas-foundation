@@ -130,14 +130,20 @@ INTAKE_CEILING_STAGE_ENV: Final = "TAVONEL_INTAKE_CEILING_STAGE"
 # clamped to what one streamed Cloud Run response carries. Nothing here is a new customer-visible limit.
 #   CLOUD_RUN_RESPONSE_CAP_BYTES  documented HTTP/1 non-streaming response cap (cloud.google.com/run/quotas): it
 #                                 applies to a response with a content-length, not to a chunked/streamed one
-#   STREAMED_RESPONSE_BUDGET      44 MiB: /v1/disarm now streams the file (chunked, no content-length), so the cap
-#                                 above no longer binds; 44 MiB is the stage-1 45 MiB handoff bound less 1 MiB.
-#                                 Unmeasured on Cloud Run until the 0-percent revision is driven (see the PR)
+#   response margin               1 MiB for headers and framing; RESPONSE_BUDGET_BYTES (31 MiB) is the budget every
+#                                 document was laddered to before the response was streamed, and it is STILL the
+#                                 first target: a document that fits it is encoded exactly as before
+#   STREAMED_RESPONSE_BUDGET      44 MiB: /v1/disarm streams the file (chunked, no content-length), so the cap above
+#                                 no longer binds. Only a document that cannot fit RESPONSE_BUDGET_BYTES at the last
+#                                 rung is laddered again to this extended budget (the stage-1 45 MiB handoff bound
+#                                 less 1 MiB). Unmeasured on Cloud Run until the 0-percent revision is driven (PR)
 #   reserve                       3 percent of the budget; each page is costed as a whole one-page PDF, which
 #                                 over-counts the structure the joined document shares, so this is slack
 # UNCALIBRATED: the ladder's rungs are chosen from a 40-page OCR comparison, not a calibration corpus.
 OUTPUT_BUDGET_ENV: Final = "TAVONEL_CDR_OUTPUT_BUDGET"
 CLOUD_RUN_RESPONSE_CAP_BYTES: Final = 32 * 1024 * 1024
+CLOUD_RUN_RESPONSE_MARGIN_BYTES: Final = 1024 * 1024
+RESPONSE_BUDGET_BYTES: Final = CLOUD_RUN_RESPONSE_CAP_BYTES - CLOUD_RUN_RESPONSE_MARGIN_BYTES
 STREAMED_RESPONSE_BUDGET_BYTES: Final = 44 * 1024 * 1024
 STREAM_CHUNK_BYTES: Final = 1024 * 1024
 OUTPUT_BYTES_HEADER: Final = "x-tavonel-cdr-output-bytes"
@@ -839,8 +845,24 @@ def requested_page_range(request_id: str | None) -> tuple[int, int] | None:
 
 
 def output_budget_bytes() -> int:
-    """The bytes one request's output may take: the handoff bound, clamped to what one streamed response carries."""
+    """The most one request's output may take: the handoff bound, clamped to what one streamed response carries."""
     return min(LIMITS.output_bytes, STREAMED_RESPONSE_BUDGET_BYTES)
+
+
+def first_output_budget_bytes() -> int:
+    """The budget a document is laddered to FIRST: what it was before the response was streamed (31 MiB at stage 1).
+
+    Keeping it the first target means every document that fit it gets the very same rungs, bytes and digest as
+    before; only a document that does not fit it is laddered again, to `output_budget_bytes()`.
+    """
+    return min(LIMITS.output_bytes, RESPONSE_BUDGET_BYTES)
+
+
+class BudgetExceeded(HTTPException):
+    """The output does not fit the budget of this attempt. The same named 422 as ever if nothing larger remains."""
+
+    def __init__(self) -> None:
+        super().__init__(422, "CDR sanitized output is outside the controlled-beta size limit")
 
 
 def _one_page_pdf(page_width: float, page_height: float, bitmap: pdfium.PdfBitmap, rung: RasterRung) -> bytes:
@@ -896,6 +918,29 @@ def rasterize_to_pdf(source: Path, target: Path) -> int:
 def rasterize_pages(
     source: Path, target: Path, page_range: tuple[int, int] | None, report: dict[str, object] | None = None,
 ) -> tuple[int, int, int]:
+    """`_rasterize_pages`, laddered to the first budget and, only if no rung fits it, to the extended one.
+
+    With the output budget off there is no ladder and nothing changes. A refusal that is not a budget refusal
+    (pages, pixels, the stage's own output bound) is never retried. The retry costs a second render, and only for
+    a document that the first budget would have refused outright.
+    """
+    if not OUTPUT_BUDGET_ENABLED:
+        return _rasterize_pages(source, target, page_range, report, 0)
+    first, extended = first_output_budget_bytes(), output_budget_bytes()
+    try:
+        return _rasterize_pages(source, target, page_range, report, first)
+    except BudgetExceeded:
+        if extended <= first:
+            raise
+    if report is not None:
+        report.clear()
+    return _rasterize_pages(source, target, page_range, report, extended)
+
+
+def _rasterize_pages(
+    source: Path, target: Path, page_range: tuple[int, int] | None, report: dict[str, object] | None,
+    budget_limit: int,
+) -> tuple[int, int, int]:
     """Render the whole document, or one page range of it, into a new image-only PDF.
 
     Returns the output size, the source's page count and the end of the range actually rendered
@@ -937,7 +982,7 @@ def rasterize_pages(
         ranges = raster_ranges(len(selected))
         parts: list[Path] = []
         written = 0
-        budget = output_budget_bytes() * (100 - BUDGET_RESERVE_PERCENT) // 100 if OUTPUT_BUDGET_ENABLED else 0
+        budget = budget_limit * (100 - BUDGET_RESERVE_PERCENT) // 100 if OUTPUT_BUDGET_ENABLED else 0
         budget_spent = 0
         rung_pages: dict[str, int] = {}
         for range_index, pages in enumerate(ranges):
@@ -970,7 +1015,7 @@ def rasterize_pages(
                         budget_spent += len(encoded)
                         if budget_spent > budget:
                             # Even the last rung cannot bring the pages written so far under the budget.
-                            raise HTTPException(422, "CDR sanitized output is outside the controlled-beta size limit")
+                            raise BudgetExceeded
                         rung_pages[rung.name] = rung_pages.get(rung.name, 0) + 1
                         one_page = pdfium.PdfDocument(encoded)
                         try:
@@ -1011,10 +1056,12 @@ def rasterize_pages(
         if output_doc is not None:
             output_doc.close()
     size = target.stat().st_size if target.is_file() else 0
-    if size < 1 or size > LIMITS.output_bytes or (OUTPUT_BUDGET_ENABLED and size > output_budget_bytes()):
+    if size < 1 or size > LIMITS.output_bytes:
         raise HTTPException(422, "CDR sanitized output is outside the controlled-beta size limit")
+    if OUTPUT_BUDGET_ENABLED and size > budget_limit:
+        raise BudgetExceeded
     if OUTPUT_BUDGET_ENABLED and report is not None:
-        report.update(schema=BUDGET_RECEIPT_SCHEMA, budgetBytes=output_budget_bytes(), outputBytes=size, pagesPerRung=rung_pages)
+        report.update(schema=BUDGET_RECEIPT_SCHEMA, budgetBytes=budget_limit, outputBytes=size, pagesPerRung=rung_pages)
     return size, page_count, selected.stop
 
 
