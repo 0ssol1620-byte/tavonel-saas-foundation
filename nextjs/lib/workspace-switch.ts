@@ -7,15 +7,27 @@ import { failureSentence } from "./workspace-failure-copy";
   workspace."). This is the client half of the way out: list the person's other active workspaces
   (GET /api/workspaces/mine) and select one (POST /api/workspaces/select). Both routes decide who may
   act where; nothing here grants anything.
+
+  The session token is never held here or by the component: callers pass `getToken`, which is called
+  only inside a load or a click, and the token goes into one Authorization header and nowhere else.
 */
 
 export type SwitchOption = { workspaceKey: string; label: string };
 export type SwitchOptions = { ok: true; options: SwitchOption[] } | { ok: false };
 export type SwitchResult = { ok: true } | { ok: false; sentence: string };
+/** Reads the current session token at the moment of use; null when there is no session. */
+export type TokenReader = () => Promise<string | null>;
+
+/*
+  The key shape foundation_workspaces accepts. Copied from acting-workspace.ts, which cannot be imported
+  here: it pulls the server-only membership and pilot modules into the client bundle. The suite pins the
+  two to the same source.
+*/
+export const WORKSPACE_KEY_PATTERN = /^pilot-[A-Za-z0-9]{1,16}$/;
 
 export const SWITCH_COPY = {
   heading: "This record may be in another workspace.",
-  body: "You belong to more than one workspace, and this page is looking in the one you are acting in. Choose another and the page reloads there.",
+  body: "You belong to more than one workspace, and this page is looking in the one you are in now. Choose another and the page reloads there.",
   field: "Workspace",
   button: "Switch workspace",
   working: "Switching…",
@@ -27,15 +39,29 @@ export const SWITCH_COPY = {
 const record = (value: unknown) =>
   value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
 
-/** A name a person gave, never the key: the workspace's own name, else its owner's, else a numbered stand-in. */
-function labelFor(item: Pick<MyWorkspace, "workspaceName" | "ownerDisplayName" | "role">, index: number): string {
-  const name = item.workspaceName ?? (item.ownerDisplayName ? `${item.ownerDisplayName}'s workspace` : `Workspace ${index + 1}`);
+const textOrNull = (value: unknown) => value === null || value === undefined || typeof value === "string";
+
+/** A name a person gave, never the key: the workspace's own name, else its owner's, else a plain stand-in. */
+function labelFor(item: Pick<MyWorkspace, "workspaceName" | "ownerDisplayName" | "role">): string {
+  const name = item.workspaceName ?? (item.ownerDisplayName ? `${item.ownerDisplayName}'s workspace` : "Workspace");
   return `${name} (${item.role})`;
 }
 
+/** Two workspaces with one name and role get " (2)", " (3)" in list order (the route sorts by key), so a person can tell them apart without seeing a key. */
+function numberRepeats(options: SwitchOption[]): SwitchOption[] {
+  const seen = new Map<string, number>();
+  return options.map((option) => {
+    const n = (seen.get(option.label) ?? 0) + 1;
+    seen.set(option.label, n);
+    return n === 1 ? option : { ...option, label: `${option.label} (${n})` };
+  });
+}
+
 /** The caller's active workspaces other than the one this page is acting in. `ok: false` on any read or shape failure. */
-export async function loadSwitchOptions(token: string, fetchImpl: typeof fetch = fetch): Promise<SwitchOptions> {
+export async function loadSwitchOptions(getToken: TokenReader, fetchImpl: typeof fetch = fetch): Promise<SwitchOptions> {
   try {
+    const token = await getToken();
+    if (!token) return { ok: false };
     const response = await fetchImpl("/api/workspaces/mine", { headers: { authorization: `Bearer ${token}` } });
     if (!response.ok) return { ok: false };
     const list = record(await response.json())?.workspaces;
@@ -43,10 +69,14 @@ export async function loadSwitchOptions(token: string, fetchImpl: typeof fetch =
     const options: SwitchOption[] = [];
     for (const value of list) {
       const item = record(value);
-      if (!item || typeof item.workspaceKey !== "string" || typeof item.acting !== "boolean") return { ok: false };
-      if (!item.acting) options.push({ workspaceKey: item.workspaceKey, label: labelFor(item as unknown as MyWorkspace, options.length) });
+      if (
+        !item || typeof item.workspaceKey !== "string" || !WORKSPACE_KEY_PATTERN.test(item.workspaceKey) ||
+        typeof item.acting !== "boolean" || typeof item.role !== "string" ||
+        !textOrNull(item.workspaceName) || !textOrNull(item.ownerDisplayName)
+      ) return { ok: false };
+      if (!item.acting) options.push({ workspaceKey: item.workspaceKey, label: labelFor(item as unknown as MyWorkspace) });
     }
-    return { ok: true, options };
+    return { ok: true, options: numberRepeats(options) };
   } catch {
     return { ok: false };
   }
@@ -54,12 +84,15 @@ export async function loadSwitchOptions(token: string, fetchImpl: typeof fetch =
 
 /** Select `workspaceKey`; on success reload the same URL so the page reads again under the new workspace. */
 export async function switchWorkspace(
-  token: string,
+  getToken: TokenReader,
   workspaceKey: string,
   reload: () => void,
   fetchImpl: typeof fetch = fetch,
 ): Promise<SwitchResult> {
+  if (!WORKSPACE_KEY_PATTERN.test(workspaceKey)) return { ok: false, sentence: SWITCH_COPY.switchFailed };
   try {
+    const token = await getToken();
+    if (!token) return { ok: false, sentence: failureSentence("AUTH_REQUIRED", 401) };
     const response = await fetchImpl("/api/workspaces/select", {
       method: "POST",
       headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
