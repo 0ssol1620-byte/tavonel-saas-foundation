@@ -139,3 +139,25 @@ describe("the review clearance panel offers one batch per reason group", () => {
     expect(html.split('data-testid="review-clearance-batch"')[1]!.split("</section>")[0]).not.toContain(OCR);
   });
 });
+
+describe("the batch control for a group over 50 reasons", () => {
+  const many = Array.from({ length: 580 }, (_, index) => `CONTRADICTION_CANDIDATE:claim-${index}:claim-y${index}`);
+
+  it("says the reasons will be recorded in several batches, and offers one button for all 580", () => {
+    const html = render({ view: view(many.map(open)) });
+    expect(html).toContain('data-testid="review-clearance-batch-split"');
+    expect(html).toContain("more than 50 reasons, so they are recorded in several batches");
+    expect(html).toContain("Review and accept these 580 reasons together");
+  });
+
+  it("says nothing about batches for a group of 50 or fewer", () => {
+    expect(render({ view: view(many.slice(0, 50).map(open)) })).not.toContain("review-clearance-batch-split");
+  });
+
+  it("disables every batch button while any batch is being recorded", () => {
+    const html = render({ view: view(many.slice(0, 3).map(open)), busyBatch: "CONTRADICTION_CANDIDATE" });
+    const batch = html.split('data-testid="review-clearance-batch"')[1]!.split("</section>")[0]!;
+    expect(batch).toMatch(/<button[^>]*disabled/);
+    expect(batch).toContain("Recording…");
+  });
+});

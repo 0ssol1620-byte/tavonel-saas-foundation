@@ -306,3 +306,77 @@ export function pendingBatchGroups(reasons: ClearanceView["reasons"]): ReviewBat
     .filter((group) => group.reasonKeys.length >= BATCH_CLEARANCE_MIN_KEYS)
     .sort((a, b) => (a.groupKey < b.groupKey ? -1 : a.groupKey > b.groupKey ? 1 : 0));
 }
+
+/*
+  A group can be larger than one request may carry (580 contradictions on one candidate). The server takes 2..50
+  reasons and 16 KiB per request and is not widened for this; the panel sends the selected reasons in order, in
+  chunks that each fit both limits, with the same note. Every chunk has 2 or more reasons: a lone trailing one is
+  balanced by moving one reason over from the chunk before it (51 -> 49 + 2). A selection that fits one request
+  stays exactly one request.
+*/
+
+/** The route refuses a body longer than this many bytes (REVIEW_CLEARANCE_TOO_LARGE, 413). */
+export const BATCH_CLEARANCE_BODY_LIMIT_BYTES = 16_384;
+
+const bodyBytes = (manifestDigest: string, reasonKeys: readonly string[], note: string) =>
+  new TextEncoder().encode(JSON.stringify({ manifestDigest, reasonKeys, note })).length;
+
+export function planBatchChunks(manifestDigest: string, reasonKeys: readonly string[], note: string): string[][] {
+  const chunks: string[][] = [];
+  let current: string[] = [];
+  for (const reasonKey of reasonKeys) {
+    const next = [...current, reasonKey];
+    // shortcut: re-measures the whole chunk per key (<= 50 keys per chunk), fine at this size.
+    if (current.length > 0 && (next.length > BATCH_CLEARANCE_MAX_KEYS
+      || bodyBytes(manifestDigest, next, note) > BATCH_CLEARANCE_BODY_LIMIT_BYTES)) {
+      chunks.push(current);
+      current = [reasonKey];
+    } else {
+      current = next;
+    }
+  }
+  if (current.length > 0) chunks.push(current);
+  const last = chunks[chunks.length - 1];
+  const before = chunks[chunks.length - 2];
+  if (last && before && last.length === 1 && before.length > BATCH_CLEARANCE_MIN_KEYS) last.unshift(before.pop()!);
+  return chunks;
+}
+
+export type ChunkPost = (body: Record<string, unknown>) => Promise<{ ok: boolean; status: number; code: string | undefined }>;
+
+export type ChunkedRecordResult =
+  | { ok: true; replayed: boolean; totalBatches: number }
+  | { ok: false; code: string; failedBatch: number; totalBatches: number };
+
+/**
+ * Send the selected reasons chunk by chunk, strictly one after another, the same note in each.
+ * The first failure stops it: nothing after it is sent, nothing is retried, and what landed stays recorded.
+ * A retry by the person is safe: a reason that already has its decision answers "already recorded".
+ */
+export async function recordReasonsInChunks(input: {
+  manifestDigest: string;
+  reasonKeys: readonly string[];
+  note: string;
+  post: ChunkPost;
+  onProgress?: (recorded: number, total: number) => void;
+}): Promise<ChunkedRecordResult> {
+  const { manifestDigest, note, post, onProgress } = input;
+  const chunks = planBatchChunks(manifestDigest, input.reasonKeys, note);
+  let replayed = true;
+  for (const [index, chunk] of chunks.entries()) {
+    // A chunk of one is a single decision: the batch form needs 2..50.
+    const body = chunk.length === 1 ? { manifestDigest, reasonKey: chunk[0], note } : { manifestDigest, reasonKeys: chunk, note };
+    let outcome: Awaited<ReturnType<ChunkPost>>;
+    try {
+      outcome = await post(body);
+    } catch {
+      return { ok: false, code: "REQUEST_FAILED", failedBatch: index + 1, totalBatches: chunks.length };
+    }
+    if (!outcome.ok) {
+      return { ok: false, code: outcome.code ?? `HTTP_${outcome.status}`, failedBatch: index + 1, totalBatches: chunks.length };
+    }
+    replayed &&= outcome.code === "CLEARANCE_BATCH_ALREADY_RECORDED" || outcome.code === "CLEARANCE_ALREADY_RECORDED";
+    onProgress?.(index + 1, chunks.length);
+  }
+  return { ok: true, replayed, totalBatches: chunks.length };
+}

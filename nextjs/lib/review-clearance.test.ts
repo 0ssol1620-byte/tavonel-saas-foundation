@@ -8,6 +8,10 @@ import {
   evaluateActivationGate,
   normaliseClearanceNote,
   pendingBatchGroups,
+  planBatchChunks,
+  recordReasonsInChunks,
+  BATCH_CLEARANCE_BODY_LIMIT_BYTES,
+  type ChunkPost,
   reviewBatchGroup,
   REVIEWABLE_REASON_CODES,
   reviewReasonsAreClearable,
@@ -266,5 +270,98 @@ describe("batched per-reason clearance: one group, one note, one decision per re
     ])).toEqual([
       { groupKey: "CONTRADICTION_CANDIDATE", reasonCode: "CONTRADICTION_CANDIDATE", reasonKeys: [PAIR_A, PAIR_B] },
     ]);
+  });
+});
+
+describe("a group over 50 reasons goes out in chunks the server accepts", () => {
+  const keys = (n: number) => Array.from({ length: n }, (_, index) => `CONTRADICTION_CANDIDATE:claim-${index}:claim-x${index}`);
+  const NOTE = "Compared the pairs; they restate one filing.";
+  const sizes = (n: number) => planBatchChunks(DIGEST, keys(n), NOTE).map((chunk) => chunk.length);
+
+  it("splits 580 reasons into 11 batches of 50 and one of 30, in order, nothing lost or repeated", () => {
+    const chunks = planBatchChunks(DIGEST, keys(580), NOTE);
+    expect(chunks.map((chunk) => chunk.length)).toEqual([...Array(11).fill(50), 30]);
+    expect(chunks.flat()).toEqual(keys(580));
+  });
+
+  it("never leaves a batch of one: 51 is 49 + 2, 101 is 50 + 49 + 2; 50 and fewer stay one request", () => {
+    expect(sizes(51)).toEqual([49, 2]);
+    expect(sizes(101)).toEqual([50, 49, 2]);
+    expect(sizes(50)).toEqual([50]);
+    expect(sizes(2)).toEqual([2]);
+    for (let n = 2; n <= 400; n += 1) {
+      const all = sizes(n);
+      expect(all.every((size) => size >= 2 && size <= 50)).toBe(true);
+      expect(all.reduce((a, b) => a + b, 0)).toBe(n);
+    }
+  });
+
+  it("keeps each body under the route's 16 KiB even when the reason keys are long", () => {
+    const long = Array.from({ length: 120 }, (_, index) => `CONTRADICTION_CANDIDATE:${"c".repeat(230)}${index}:${"d".repeat(230)}${index}`);
+    const note = "n".repeat(500);
+    const chunks = planBatchChunks(DIGEST, long, note);
+    expect(chunks.length).toBeGreaterThan(3);
+    for (const chunk of chunks) {
+      expect(new TextEncoder().encode(JSON.stringify({ manifestDigest: DIGEST, reasonKeys: chunk, note })).length).toBeLessThanOrEqual(BATCH_CLEARANCE_BODY_LIMIT_BYTES);
+    }
+    expect(chunks.flat()).toEqual(long);
+  });
+
+  const recorder = (answer: (call: number, body: Record<string, unknown>) => { ok: boolean; status: number; code?: string } | "throw") => {
+    const bodies: Array<Record<string, unknown>> = [];
+    const post: ChunkPost = async (body) => {
+      bodies.push(body);
+      const out = answer(bodies.length, body);
+      if (out === "throw") throw new Error("network");
+      return { ok: out.ok, status: out.status, code: out.code };
+    };
+    return { bodies, post };
+  };
+  const created = { ok: true, status: 201, code: "CLEARANCE_BATCH_RECORDED" };
+
+  it("sends 580 reasons as exactly 12 requests with the same note and digest, and reports progress", async () => {
+    const { bodies, post } = recorder(() => created);
+    const progress: Array<[number, number]> = [];
+    const result = await recordReasonsInChunks({ manifestDigest: DIGEST, reasonKeys: keys(580), note: NOTE, post, onProgress: (k, n) => progress.push([k, n]) });
+    expect(result).toEqual({ ok: true, replayed: false, totalBatches: 12 });
+    expect(bodies).toHaveLength(12);
+    expect(bodies.every((body) => body.note === NOTE && body.manifestDigest === DIGEST)).toBe(true);
+    expect(bodies.map((body) => (body.reasonKeys as string[]).length)).toEqual([...Array(11).fill(50), 30]);
+    expect(bodies.flatMap((body) => body.reasonKeys as string[])).toEqual(keys(580));
+    expect(progress).toEqual(Array.from({ length: 12 }, (_, index) => [index + 1, 12]));
+  });
+
+  it("sends 50 or fewer as the one request it always was, in the same shape", async () => {
+    const { bodies, post } = recorder(() => created);
+    await recordReasonsInChunks({ manifestDigest: DIGEST, reasonKeys: keys(50), note: NOTE, post });
+    expect(bodies).toEqual([{ manifestDigest: DIGEST, reasonKeys: keys(50), note: NOTE }]);
+  });
+
+  it("uses the single form for a chunk of exactly one reason", async () => {
+    const { bodies, post } = recorder(() => created);
+    await recordReasonsInChunks({ manifestDigest: DIGEST, reasonKeys: keys(1), note: NOTE, post });
+    expect(bodies).toEqual([{ manifestDigest: DIGEST, reasonKey: keys(1)[0], note: NOTE }]);
+  });
+
+  it("stops at the first failed batch, names it with the server's code, and sends nothing after it", async () => {
+    const { bodies, post } = recorder((call) => call === 4 ? { ok: false, status: 503, code: "CLEARANCE_BATCH_PARTIAL" } : created);
+    const result = await recordReasonsInChunks({ manifestDigest: DIGEST, reasonKeys: keys(580), note: NOTE, post });
+    expect(result).toEqual({ ok: false, code: "CLEARANCE_BATCH_PARTIAL", failedBatch: 4, totalBatches: 12 });
+    expect(bodies).toHaveLength(4);
+  });
+
+  it("treats a thrown request as a failed batch, with no retry", async () => {
+    const { bodies, post } = recorder((call) => call === 2 ? "throw" : created);
+    const result = await recordReasonsInChunks({ manifestDigest: DIGEST, reasonKeys: keys(120), note: NOTE, post });
+    expect(result).toEqual({ ok: false, code: "REQUEST_FAILED", failedBatch: 2, totalBatches: 3 });
+    expect(bodies).toHaveLength(2);
+  });
+
+  it("resumes after a partial: reasons that answer already-recorded count as recorded", async () => {
+    const replay = { ok: true, status: 200, code: "CLEARANCE_BATCH_ALREADY_RECORDED" };
+    const { post } = recorder(() => replay);
+    expect(await recordReasonsInChunks({ manifestDigest: DIGEST, reasonKeys: keys(120), note: NOTE, post })).toEqual({ ok: true, replayed: true, totalBatches: 3 });
+    const mixed = recorder((call) => (call === 1 ? replay : created));
+    expect(await recordReasonsInChunks({ manifestDigest: DIGEST, reasonKeys: keys(120), note: NOTE, post: mixed.post })).toEqual({ ok: true, replayed: false, totalBatches: 3 });
   });
 });
