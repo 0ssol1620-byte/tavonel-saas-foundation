@@ -1036,11 +1036,14 @@ export async function dispatchOcrAfterSanitize(
  * a measurement loss on a shadow path, never a customer-path failure: the champion's ocr.json,
  * settlement and ACK are already durable before the leg starts.
  *
- * Memory: the leg re-reads the immutable PDF (<= JEV_SHADOW_MAX_PDF_BYTES, else skipped), copies it ONCE into a Blob, drops the
- * ArrayBuffer, and sends (and retries) from that Blob, so the request holds Blob + serialized body = ~2 x S, not ~3 x S; then it reads
- * the answer up to min(ocrBounds().persistedBytes, JEV_SHADOW_MAX_RESPONSE_BYTES). Those buffers are not measured against
- * the 128 MB isolate (how workerd copies a Blob into FormData is an assumption, not a measurement); they no longer overlap the
- * champion's source and sanitized buffers, which have gone out of scope when the leg starts.
+ * Memory (a model, NOT measured; how workerd copies a Blob into FormData and when V8 collects are assumptions): the leg re-reads the
+ * immutable PDF (<= JEV_SHADOW_MAX_PDF_BYTES = S, else skipped), copies it ONCE into a Blob and sends (and retries) from that Blob.
+ * Request phase: Blob S + serialized body S = 2S (62 MiB at S = 31 MiB) once the ArrayBuffer is collected, but nothing forces a
+ * collection, so the worst case is 3S (93 MiB at S = 31 MiB) of the 128 MiB isolate, before the JS heap and the bundle. Answer phase:
+ * Blob S + up to min(ocrBounds().persistedBytes, JEV_SHADOW_MAX_RESPONSE_BYTES) = 12 MiB raw, plus the string/JSON.parse expansion
+ * (unmeasured). The leg does not overlap the champion's buffers of the SAME invocation, but the isolate is shared (wrangler.jsonc
+ * max_concurrency 3), so another invocation's buffers (a champion holds up to 18-45 MiB) add to this. Margin unproven: canary one
+ * large document with wrangler tail for exceededMemory before relying on it.
  */
 /** The consumer invocation's wall time (wrangler.jsonc comment; there is no configured value). */
 export const CONSUMER_WALL_MS = 900_000;
@@ -1050,12 +1053,13 @@ export const JEV_SHADOW_WALL_MARGIN_MS = 60_000;
 export const JEV_SHADOW_MAX_TIMEOUT_MS = 600_000;
 /** A leg given less than one ordinary OCR request is not dispatched at all. */
 export const JEV_SHADOW_MIN_TIMEOUT_MS = OCR_REQUEST_TIMEOUT_MS;
-/** The leg holds ~2x the PDF (~3x worst case) plus the answer in a 128 MB isolate shared with customer work: a larger PDF is skipped, a larger answer is a failed read. */
-/* 34 MiB (was 24; the CDR output budget is 31 MiB, so this admits everything the CDR can emit): at S = 34 MiB, 2 x 34 + the 12 MiB answer = 80 MiB
-   of the 128 MB isolate (3 x 34 + 12 = 114 MiB in the pessimistic model). The GPU reader must take it too: its input bound is
-   TAVONEL_OCR_MAX_INPUT_BYTES (default 18 MiB at stage 0, 45 MiB at stage 1: workers/foundation-ocr-gpu/app.py), and a larger sanitized PDF is skipped here.
+/** The leg holds 2x the PDF (3x worst case, see Memory above) plus the answer in a 128 MiB isolate shared with customer work: a larger PDF is skipped, a larger answer is a failed read. */
+/* 31 MiB (was 24): the CDR sanitized output budget (TAVONEL_CDR_OUTPUT_BUDGET on). This admits everything the CDR can emit ONLY while
+   that budget is on; without it LIMITS.output_bytes applies (45 MiB at stage 1) and a 31-45 MiB sanitized PDF is still skipped here.
+   The five target documents are predicted at 25.3-29.7 MB. The GPU reader must take the PDF too: its input bound is
+   TAVONEL_OCR_MAX_INPUT_BYTES (default 18 MiB at stage 0, 45 MiB at stage 1: workers/foundation-ocr-gpu/app.py), and a PDF over it gets a 4xx.
    Measured sanitized sizes of the pilot scans (2026-12-14): 6.5 MB (8 pages), 9.3 MB (7 pages), 23.3 MB (36 pages, cand-052: skipped at 18 MiB, byteSize 23255675). */
-export const JEV_SHADOW_MAX_PDF_BYTES = 34 * 1024 * 1024;
+export const JEV_SHADOW_MAX_PDF_BYTES = 31 * 1024 * 1024;
 export const JEV_SHADOW_MAX_RESPONSE_BYTES = 12 * 1024 * 1024;
 
 /** Request ceiling for a leg with `remainingWallMs` left, or null when it cannot fit (skip). */
@@ -1268,9 +1272,10 @@ async function postToReader(
   }
 
   const form = new FormData();
-  form.append("source", post.bytes instanceof Blob ? post.bytes : new Blob([post.bytes], { type: "application/pdf" }), "sanitized.pdf");
+  const sourceBlob = post.bytes instanceof Blob ? post.bytes : new Blob([post.bytes], { type: "application/pdf" });
+  form.append("source", sourceBlob, "sanitized.pdf");
 
-  const logged = { log: "ocr_post", requestId, inputSha256: digestPrefix(inputSha256), bytes: post.bytes instanceof Blob ? post.bytes.size : post.bytes.byteLength,
+  const logged = { log: "ocr_post", requestId, inputSha256: digestPrefix(inputSha256), bytes: sourceBlob.size,
     pageRange: pageRange ?? null, accept };
   // Workers advance Date.now() only across I/O; the fetch is I/O, so this is its wall time.
   const startedAt = Date.now();
