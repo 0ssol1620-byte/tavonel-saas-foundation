@@ -7,6 +7,8 @@ from pathlib import Path
 SERVICE_PATH = Path(__file__).resolve().parents[1] / "service.yaml"
 README_PATH = Path(__file__).resolve().parents[1] / "README.md"
 WRANGLER_PATH = Path(__file__).resolve().parents[2] / "foundation-cdr-worker" / "wrangler.jsonc"
+SANITIZE_PATH = Path(__file__).resolve().parents[2] / "foundation-cdr-worker" / "src" / "sanitize.ts"
+TEXT_LAYER_PATH = Path(__file__).resolve().parents[2] / "foundation-cdr-worker" / "src" / "text-layer-shadow.ts"
 # Raised from 1 for general availability (2026-11-10). One hostile document per instance stays exact.
 MAX_SCALE = 3
 PINNED_SIDECAR = "clamav/clamav:1.5.4@sha256:f0954d679017eb6d48221e2b2be3ac5457bf278a844f39b672376f55a085f591"
@@ -36,6 +38,21 @@ class ServiceDefinitionTest(unittest.TestCase):
         request_timeout = float(re.search(r"timeoutSeconds: ([0-9.]+)", self.source).group(1))
         self.assertLess(read_budget, request_timeout, "a hung scanner must be SCAN_TIMEOUT, not a Cloud Run timeout")
 
+    def test_the_request_timeout_is_300_and_the_worker_aborts_20_seconds_before_it(self) -> None:
+        # cand-053 (87 pages) took 109.4 s in the two-pass ladder; the old 120 s / 110 s pair left 0.6 s.
+        # The worker's customer-path abort must stay strictly below Cloud Run's timeout by a 20 s margin,
+        # so the worker gives up (RetryableError) before Cloud Run cuts the request off.
+        request_timeout = int(re.search(r"^      timeoutSeconds: ([0-9]+)$", self.source, re.M).group(1))
+        abort_ms = int(re.search(r"^ {6}signal: AbortSignal\.timeout\(([0-9_]+)\),$",
+                                 SANITIZE_PATH.read_text(encoding="utf-8"), re.M).group(1).replace("_", ""))
+        self.assertEqual(request_timeout, 300)
+        self.assertEqual(abort_ms, 280_000)
+        self.assertLessEqual(abort_ms / 1000, request_timeout - 20)
+
+    def test_the_text_layer_shadow_keeps_its_own_60_second_abort(self) -> None:
+        shadow = TEXT_LAYER_PATH.read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r"^ {6}signal: AbortSignal\.timeout\(([0-9_]+)\),$", shadow, re.M), ["60_000"])
+
     def test_the_container_cannot_serve_before_the_scanner_is_up(self) -> None:
         self.assertIn('run.googleapis.com/container-dependencies: \'{"cdr":["clamd"]}\'', self.source)
 
@@ -48,7 +65,7 @@ class ServiceDefinitionTest(unittest.TestCase):
 
     def test_cdr_instances_match_the_queue_consumers_that_call_them(self) -> None:
         # Each consumer invocation holds one CDR request at a time and each instance takes one, so
-        # more consumers than instances queue requests inside Cloud Run past the 120 s timeout, and
+        # more consumers than instances queue requests inside Cloud Run past the 300 s timeout, and
         # more instances than consumers is capacity nothing can reach.
         wrangler = WRANGLER_PATH.read_text(encoding="utf-8")
         self.assertEqual(re.findall(r'"max_concurrency": ([0-9]+)', wrangler), [str(MAX_SCALE)])

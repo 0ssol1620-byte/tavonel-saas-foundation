@@ -40,7 +40,9 @@ spec:
         run.googleapis.com/vpc-access-egress: all-traffic
     spec:
       containerConcurrency: 1
-      timeoutSeconds: 120
+      # 300 s (was 120): a 40+ MiB sanitized scan takes 91-109 s in the two-pass ladder (cand-053) and the worker's
+      # customer-path abort is 280 s, so this must stay at least 20 s above it (tests/test_service_definition.py).
+      timeoutSeconds: 300
       serviceAccountName: tavonel-cdr-runtime@PROJECT_ID.iam.gserviceaccount.com
       containers:
         - name: cdr
@@ -58,7 +60,7 @@ spec:
               value: "1"
             - name: CLAMD_CONNECT_TIMEOUT_SECONDS
               value: "3"
-            # Below the 120 s request timeout, so a hung scanner is reported as SCAN_TIMEOUT
+            # Below the 300 s request timeout, so a hung scanner is reported as SCAN_TIMEOUT
             # by this service rather than as an infrastructure timeout by Cloud Run.
             - name: CLAMD_READ_TIMEOUT_SECONDS
               value: "20"

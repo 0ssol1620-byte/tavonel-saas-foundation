@@ -118,7 +118,7 @@ under $2 (calc, not a receipt); it needs the founder-delegated spend step, not a
 |---|---|---|---|
 | T1 CDR success | all 50 runs | 100% HTTP 200 | a refusal inside the ceiling is accepted-then-dropped |
 | T2 CDR output bytes | measurement CDR with the output budget on (`TAVONEL_CDR_OUTPUT_BUDGET=1`), **max only** | max <= 18 MiB (`outputBudgetBytes` 18,874,368), **with T1 at 50/50** | the pinned handoff bound, now the whole byte clause **and the founder-delegated pair with T1** (amended 2026-12-08, see the note below). A p95 under the bound cannot hold beside a budget that spends it |
-| T3 CDR wall time | measurement CDR, called directly | p95 <= 42 s, max <= 54 s | 70% and 90% of the **worker's 60 s abort** (below), not of the CDR's 120 s timeout |
+| T3 CDR wall time | measurement CDR, called directly | p95 <= 42 s, max <= 54 s | 70% and 90% of the **worker's 60 s abort** (below), not of the CDR's 300 s timeout |
 | T3b worker CDR aborts | measurement Worker, once per cell | 0 runs whose CDR request was aborted | the production call path itself; the arbiter for T3 |
 | T4 CDR peak memory | Cloud Monitoring, per cell | <= 80% of 4 GiB | concurrency 1 |
 | T5 OCR per range | measurement reader | p95 <= 60 s, max <= 85 s per 8-page range | `wrangler.jsonc` sizing, `ocr.ts` bound |
@@ -160,19 +160,21 @@ RunPod receipts still read as they were. What this does not say: that $0.004 is 
 of a standard page, against 5% before) — that is a pricing decision beside the gate, noted here so it is not hidden in a
 number.
 
-**Why T3 is bounded by 60 s and not 120 s.** The production call path is worker -> CDR, and the worker aborts that
+**Why T3 is bounded by 60 s and not the CDR's request timeout.** The production call path is worker -> CDR, and the worker aborts that
 request after 60 s (`sanitize.ts` and `text-layer-shadow.ts`, `AbortSignal.timeout(60_000)`; pinned to
 `WORKER_CDR_ABORT_SECONDS` in `ceiling-stage-1b-measure.mjs` by `intake-ceiling-cross-tree.test.ts`). An abort is a
 `RetryableError`; the queue redelivers (`max_retries` 10 in `wrangler.jsonc`), each retry re-posting the whole
 source, then the message goes to the dead-letter queue: accepted, paid, dropped. A render of 61-120 s therefore
-passes a direct CDR timing against the CDR's 120 s timeout and still ends in the DLQ, which is why 84 s / 120 s was
+passes a direct CDR timing against the CDR's old 120 s timeout and still ends in the DLQ, which is why 84 s / 120 s was
 the wrong bound. T3 states the direct-call proxy with a 10% margin for the 25 MiB upload and the response that a
 direct call does not pay (the margin is proposed, not measured); T3b is the arbiter, observed by running the same
 cells through the measurement Worker, and a single abort fails it. Both are UNCALIBRATED.
 
-Since 2026-12-15 the customer path's abort (`sanitize.ts`) is 110 s (`CUSTOMER_PATH_CDR_ABORT_SECONDS`, pinned by
-`intake-ceiling-cross-tree.test.ts`) so that a 40+ MiB render plus download fits inside Cloud Run's 120 s; the
-stage-1b gate above is deliberately left at 60 s (it was measured against it; `text-layer-shadow.ts` also stays 60 s).
+Since 2026-12-15 the customer path's abort (`sanitize.ts`) is 280 s (`CUSTOMER_PATH_CDR_ABORT_SECONDS`; 110 s before
+this change, 60 s before #434) and the CDR Cloud Run request timeout is 300 s (`service.yaml` `timeoutSeconds`,
+`CDR_CLOUD_RUN_TIMEOUT_SECONDS`; was 120 s), both pinned by `intake-ceiling-cross-tree.test.ts`, which also asserts the
+20 s margin. cand-053 (87 pages, 41.9 MiB output) took 109.4 s and 91.5 s in the two-pass ladder, at the old 110 s edge. The
+Cloud Run timeout must be live before the worker with the 280 s abort is deployed. The stage-1b gate above is deliberately left at 60 s (it was measured against it; `text-layer-shadow.ts` also stays 60 s).
 
 p50 and p95 are reported per cell; with 5 repeats a p95 is the maximum, so a cell's p95 is not a stable estimate
 and the proposal is to read it as "worst of five". That rule is why the output size is gated only at its maximum and

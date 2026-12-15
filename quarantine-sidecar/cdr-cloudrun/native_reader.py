@@ -36,7 +36,7 @@ FLAG_ENV: Final = "TAVONEL_CDR_NATIVE_READ"
 PATH: Final = "/v1/native-read"
 CHILD_PATH: Final = Path(child.__file__).resolve()
 # Start value. CPU is bounded at child.CHILD_CPU_SECONDS by the kernel; this bounds the rest
-# (blocked I/O, a stalled import) and stays well inside service.yaml's 120 s request timeout.
+# (blocked I/O, a stalled import) and stays well inside service.yaml's 300 s request timeout.
 TIMEOUT_SECONDS: Final = 40.0
 OUTPUT_NAME: Final = "native-read.json"
 

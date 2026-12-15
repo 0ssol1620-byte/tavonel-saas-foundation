@@ -27,7 +27,7 @@ import {
 import { MAX_DERIVED_JSON_BYTES } from "./r2-objects";
 import { INTAKE_APPROVAL_ROLLOUT_ENABLED } from "./intake-approval-rollout";
 import { LARGE_DOCUMENT_POLICY } from "./operations-p0";
-import { CUSTOMER_PATH_CDR_ABORT_SECONDS, WORKER_CDR_ABORT_SECONDS } from "../scripts/ceiling-stage-1b-measure.mjs";
+import { CDR_ABORT_MARGIN_SECONDS, CDR_CLOUD_RUN_TIMEOUT_SECONDS, CUSTOMER_PATH_CDR_ABORT_SECONDS, WORKER_CDR_ABORT_SECONDS } from "../scripts/ceiling-stage-1b-measure.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..");
 const WORKER_KEYS = "quarantine-sidecar/foundation-cdr-worker/src/keys.ts";
@@ -38,6 +38,7 @@ const CEILING = "shared/intakeCeiling.ts";
 const READER = "nextjs/lib/r2-objects.ts";
 const WORKER_SANITIZE = "quarantine-sidecar/foundation-cdr-worker/src/sanitize.ts";
 const WORKER_TEXT_LAYER = "quarantine-sidecar/foundation-cdr-worker/src/text-layer-shadow.ts";
+const CDR_SERVICE = "quarantine-sidecar/cdr-cloudrun/service.yaml";
 // A public download pinned by sha256 in channel.json: read here, never edited by a ceiling change.
 const SOURCE_AGENT = "nextjs/public/developer/tavonel-source-agent.py";
 // The local bridge refuses a larger file before upload, with the same "5 MiB a single file may be" sentence.
@@ -46,7 +47,7 @@ const BRIDGE_QUOTE = "nextjs/bridge/quote.py";
 
 // A Windows checkout is CRLF (core.autocrlf) and CI is LF; the line anchors must see the same text.
 const read = (path: string) => readFileSync(resolve(ROOT, path), "utf8").replace(/\r\n/g, "\n");
-const tree = new Map([WORKER_KEYS, WORKER_OCR, CDR, GPU, CEILING, READER, WORKER_SANITIZE, WORKER_TEXT_LAYER, SOURCE_AGENT, BRIDGE, BRIDGE_QUOTE].map((path) => [path, read(path)]));
+const tree = new Map([WORKER_KEYS, WORKER_OCR, CDR, GPU, CEILING, READER, WORKER_SANITIZE, WORKER_TEXT_LAYER, CDR_SERVICE, SOURCE_AGENT, BRIDGE, BRIDGE_QUOTE].map((path) => [path, read(path)]));
 const fromTree = (path: string) => tree.get(path) ?? "";
 
 /** `80`, `4_000_000`, `5 * 1024 * 1024`. A name, a call or anything else is NaN and never matches. */
@@ -147,7 +148,12 @@ const SITES: readonly Site[] = [
     // The production call path bounds a CDR render at the worker's abort, not the CDR's own request
     // timeout; the measurement thresholds (scripts/ceiling-stage-1b-measure.mjs) derive from this number.
     file: WORKER_SANITIZE, name: "CDR request abort ms", pattern: /^ {6}signal: AbortSignal\.timeout\((.+)\),$/gm,
-    expected: CUSTOMER_PATH_CDR_ABORT_SECONDS * 1000, source: "ceiling-stage-1b-measure.mjs CUSTOMER_PATH_CDR_ABORT_SECONDS (the customer path: Cloud Run's 120 s less a 10 s margin)",
+    expected: CUSTOMER_PATH_CDR_ABORT_SECONDS * 1000, source: "ceiling-stage-1b-measure.mjs CUSTOMER_PATH_CDR_ABORT_SECONDS (the customer path: Cloud Run's 300 s less a 20 s margin)",
+  },
+  {
+    // The request timeout the abort above must stay CDR_ABORT_MARGIN_SECONDS below (asserted in the next describe).
+    file: CDR_SERVICE, name: "Cloud Run request timeoutSeconds", pattern: /^ {6}timeoutSeconds: (.+)$/gm,
+    expected: CDR_CLOUD_RUN_TIMEOUT_SECONDS, source: "ceiling-stage-1b-measure.mjs CDR_CLOUD_RUN_TIMEOUT_SECONDS",
   },
   {
     file: WORKER_TEXT_LAYER, name: "CDR request abort ms", pattern: /^ {6}signal: AbortSignal\.timeout\((.+)\),$/gm,
@@ -258,6 +264,16 @@ describe("hidden copies of the intake ceiling", () => {
 
   it("agree with intakeCeiling.ts and the pinned downstream bounds in every tree", () => {
     expect(disagreements(SITES, fromTree)).toEqual([]);
+  });
+
+  it("keeps the customer-path CDR abort at least 20 s below the Cloud Run request timeout, as deployed", () => {
+    const abortMs = integerLiteral(/^ {6}signal: AbortSignal\.timeout\((.+)\),$/m.exec(fromTree(WORKER_SANITIZE))?.[1] ?? "");
+    const timeoutSeconds = integerLiteral(/^ {6}timeoutSeconds: (.+)$/m.exec(fromTree(CDR_SERVICE))?.[1] ?? "");
+    expect(abortMs).toBe(280_000);
+    expect(timeoutSeconds).toBe(300);
+    expect(abortMs / 1000).toBeLessThanOrEqual(timeoutSeconds - CDR_ABORT_MARGIN_SECONDS);
+    // The 1b gate and the text-layer shadow stay on their own, measured 60 s.
+    expect(WORKER_CDR_ABORT_SECONDS).toBe(60);
   });
 
   it("fail at the one site whose value changed, for every site", () => {

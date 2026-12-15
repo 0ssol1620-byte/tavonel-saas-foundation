@@ -43,13 +43,13 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 /**
- * The production call path bounds the CDR render, not the CDR's own 120 s request timeout: the worker
+ * The production call path bounds the CDR render, not the CDR's own 300 s request timeout: the worker
  * aborts its POST to the CDR after 60 s (foundation-cdr-worker src/sanitize.ts and
  * src/text-layer-shadow.ts, `AbortSignal.timeout(60_000)`; intake-ceiling-cross-tree.test.ts pins both
  * to this number). An abort is a RetryableError: the queue redelivers (max_retries 10 in wrangler.jsonc),
  * each retry re-posting the whole source, then the message goes to the dead-letter queue. A render that
- * takes 61-120 s therefore passes a direct CDR timing and still ends accepted-then-dropped, paid.
- * The timing thresholds below are derived from this number, not from service.yaml's 120 s.
+ * takes 61-300 s therefore passes a direct CDR timing and still ends accepted-then-dropped, paid.
+ * The timing thresholds below are derived from this number, not from service.yaml's 300 s.
  *
  * This is the stage-1b gate's number and it stays 60: the gate was measured and passed against it, and
  * raising it would loosen T3. text-layer-shadow.ts is still pinned to it. The CUSTOMER PATH's abort
@@ -58,11 +58,16 @@ import { fileURLToPath } from "node:url";
 export const WORKER_CDR_ABORT_SECONDS = 60;
 
 /**
- * The customer path's abort of its CDR request (sanitize.ts `AbortSignal.timeout(110_000)`): a 40+ MiB
- * sanitized PDF is rendered and downloaded inside it, so it is the Cloud Run request timeout (120 s,
- * service.yaml) less a 10 s margin. intake-ceiling-cross-tree.test.ts pins sanitize.ts to this number.
+ * The customer path's abort of its CDR request (sanitize.ts `AbortSignal.timeout(280_000)`): a 40+ MiB
+ * sanitized PDF is rendered (two-pass ladder: 91-109 s for cand-053) and downloaded inside it, so it is the
+ * Cloud Run request timeout less a 20 s margin. intake-ceiling-cross-tree.test.ts pins sanitize.ts to this
+ * number and service.yaml to CDR_CLOUD_RUN_TIMEOUT_SECONDS.
  */
-export const CUSTOMER_PATH_CDR_ABORT_SECONDS = 110;
+export const CUSTOMER_PATH_CDR_ABORT_SECONDS = 280;
+
+/** service.yaml `timeoutSeconds` of the CDR Cloud Run service (was 120). The abort above must stay CDR_ABORT_MARGIN_SECONDS below it. */
+export const CDR_CLOUD_RUN_TIMEOUT_SECONDS = 300;
+export const CDR_ABORT_MARGIN_SECONDS = 20;
 
 export const MATRIX = Object.freeze({
   sizesMiB: Object.freeze([10, 15, 25]),

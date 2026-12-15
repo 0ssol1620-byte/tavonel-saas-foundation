@@ -687,9 +687,10 @@ async function requestDisarm(ctx: DisarmContext, pageRange: [number, number] | n
       },
       body: form,
       redirect: "manual",
-      // 110 s (was 60): a 40+ MiB sanitized PDF is rendered and then downloaded inside this one abort, and the
-      // Cloud Run request timeout is 120 s. Pinned to ceiling-stage-1b-measure.mjs CUSTOMER_PATH_CDR_ABORT_SECONDS.
-      signal: AbortSignal.timeout(110_000),
+      // 280 s (was 110; 60 before #434): a 40+ MiB sanitized PDF is rendered (two-pass ladder, 91-109 s for cand-053)
+      // and then downloaded inside this one abort; the Cloud Run request timeout is 300 s (20 s above). Pinned to
+      // ceiling-stage-1b-measure.mjs CUSTOMER_PATH_CDR_ABORT_SECONDS and service.yaml timeoutSeconds.
+      signal: AbortSignal.timeout(280_000),
     });
   } catch {
     throw new RetryableError("synthetic CDR request failed");
