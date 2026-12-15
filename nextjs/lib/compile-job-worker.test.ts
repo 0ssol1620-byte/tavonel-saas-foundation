@@ -35,7 +35,7 @@ const recordSizeLimit = vi.fn(
     ({ ok: true, value: { recorded: true } }),
 );
 const recordCoreReason = vi.fn(
-  async (_input: { code: string; coreReason: string }): Promise<CompileJobResult<{ recorded: true }>> =>
+  async (_input: { code: string; coreReason: { class: string; chars: number; sha256: string } }): Promise<CompileJobResult<{ recorded: true }>> =>
     ({ ok: true, value: { recorded: true } }),
 );
 
@@ -413,22 +413,32 @@ describe("the durable compile worker", () => {
     expect(recordSizeLimit.mock.invocationCallOrder[0]).toBeLessThan(advance.mock.invocationCallOrder.at(-1)!);
   });
 
-  it("records Core's bounded refusal reason before failing a 422, with no retry and the same error code", async () => {
+  it("records what is kept of Core's refusal reason before failing a 422, logs only class, length and hash, and does not retry", async () => {
     // 2026-12-15 02:05Z: cand-050 source 57db9378 was refused and the reason was dropped.
     group.mockReturnValue([DOCUMENT("doc-a", "ocr_ready"), DOCUMENT("doc-b", "ocr_ready")]);
     const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
-    runCompile.mockResolvedValue({ ok: false, status: 503, code: "CORE_COMPILE_REJECTED", payload: {},
-      coreReason: "initial compile produced no knowledge units" });
+    const coreReason = { class: "unreadable turtle line", chars: 95, sha256: "0123456789ab" };
+    runCompile.mockResolvedValue({ ok: false, status: 503, code: "CORE_COMPILE_REJECTED", payload: {}, coreReason });
     const turn = await runCompileJobTurn(job());
     expect(turn.note).toBe("failed");
-    expect(recordCoreReason).toHaveBeenCalledWith(expect.objectContaining({
-      code: "CORE_COMPILE_REJECTED", coreReason: "initial compile produced no knowledge units", state: "structuring" }));
+    expect(recordCoreReason).toHaveBeenCalledWith(expect.objectContaining({ code: "CORE_COMPILE_REJECTED", coreReason, state: "structuring" }));
     expect(recordCoreReason.mock.invocationCallOrder[0]).toBeLessThan(advance.mock.invocationCallOrder.at(-1)!);
     expect(advance).toHaveBeenLastCalledWith(expect.objectContaining({ state: "failed", errorCode: "CORE_COMPILE_REJECTED" }));
     expect(recordDeferral).not.toHaveBeenCalled();
     expect(warned).toHaveBeenCalledOnce();
     expect(JSON.parse(String(warned.mock.calls[0]![0]))).toEqual({ event: "core_compile_refused", jobId: job().jobId,
-      code: "CORE_COMPILE_REJECTED", reason: "initial compile produced no knowledge units" });
+      code: "CORE_COMPILE_REJECTED", reasonClass: "unreadable turtle line", reasonChars: 95, reasonSha256: "0123456789ab" });
+    warned.mockRestore();
+  });
+
+  it("still settles failed when the reason row cannot be written", async () => {
+    group.mockReturnValue([DOCUMENT("doc-a", "ocr_ready"), DOCUMENT("doc-b", "ocr_ready")]);
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    recordCoreReason.mockResolvedValue({ ok: false, code: "COMPILE_JOB_STORE_WRITE_FAILED" });
+    runCompile.mockResolvedValue({ ok: false, status: 503, code: "CORE_COMPILE_REJECTED", payload: {},
+      coreReason: { class: "unclassified", chars: 12, sha256: "ab".repeat(6) } });
+    expect((await runCompileJobTurn(job())).note).toBe("failed");
+    expect(advance).toHaveBeenLastCalledWith(expect.objectContaining({ state: "failed", errorCode: "CORE_COMPILE_REJECTED" }));
     warned.mockRestore();
   });
 

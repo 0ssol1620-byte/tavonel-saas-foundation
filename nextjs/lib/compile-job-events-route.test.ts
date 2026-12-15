@@ -57,7 +57,7 @@ describe("GET /api/compile-jobs/{jobId}/events", () => {
   });
 
   it("does not send an operator-only Core reason to the customer, and keeps the rest of the detail", async () => {
-    const internal = { ...event(158, "failed"), detail: { reason: "CORE_COMPILE_REJECTED", coreReason: "SECRET-INTERNAL-REASON", collectionId: "col-1" } };
+    const internal = { ...event(158, "failed"), detail: { reason: "CORE_COMPILE_REJECTED", coreReason: "SECRET-INTERNAL-CLASS", coreReasonChars: 987654, coreReasonSha256: "SECRETHASH", collectionId: "col-1" } };
     readEvents.mockResolvedValue({ ok: true, value: [internal] });
     const body = await (await GET(new Request(`https://tavonel.test/api/compile-jobs/${JOB}/events`),
       { params: Promise.resolve({ jobId: JOB }) })).text();
@@ -65,7 +65,9 @@ describe("GET /api/compile-jobs/{jobId}/events", () => {
     expect(body).toContain("CORE_COMPILE_REJECTED");
     expect(body).toContain("col-1");
     expect(body).not.toContain("coreReason");
-    expect(body).not.toContain("SECRET-INTERNAL-REASON");
+    expect(body).not.toContain("SECRET-INTERNAL-CLASS");
+    expect(body).not.toContain("987654");
+    expect(body).not.toContain("SECRETHASH");
   });
 
   describe("sources frame (stage per source, read-only)", () => {

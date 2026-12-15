@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -14,8 +15,7 @@ import {
   CORE_V2_REVISION_COMPILE_FLAG,
   PRODUCT_CORE_RESPONSE_SCHEMA,
   buildProductCoreV2Request,
-  CORE_REASON_MAX_CHARS,
-  boundCoreReason,
+  describeCoreReason,
   dispatchProductCoreV2,
   productCoreV2CollectionId,
   productCoreV2RevisionId,
@@ -156,6 +156,8 @@ async function candidateFixture() {
   };
 }
 
+const sha256Hex = (value: string) => createHash("sha256").update(value, "utf8").digest("hex");
+
 describe("Python Product-Core v2 dispatch", () => {
   it("refuses a request over the platform's body bound by name, without calling the Core", async () => {
     const fetchCore = vi.fn();
@@ -232,34 +234,48 @@ describe("Python Product-Core v2 dispatch", () => {
     expect(await dispatchProductCoreV2(env, "pilot", inputs())).toEqual({ ok: false, code: "CORE_V2_HTTP_502" });
   });
 
-  it("carries Core's refusal reason out of a 422, bounded and on one line, and absent when Core gave none", async () => {
+  it("carries what is kept of Core's refusal reason out of a 422 CORE_COMPILE_REJECTED, and nothing when Core gave none", async () => {
     const env = { url: "https://core-v2.example", hmac: "x".repeat(32) };
-    vi.stubGlobal("fetch", async () => Response.json({ code: "CORE_COMPILE_REJECTED", reason: "initial compile produced no knowledge units" }, { status: 422 }));
+    const refuse = (body: unknown, status = 422) => vi.stubGlobal("fetch", async () => Response.json(body, { status }));
+    refuse({ code: "CORE_COMPILE_REJECTED", reason: "initial compile produced no knowledge units" });
     expect(await dispatchProductCoreV2(env, "pilot", inputs())).toEqual({ ok: false, code: "CORE_COMPILE_REJECTED",
-      coreReason: "initial compile produced no knowledge units" });
-
-    vi.stubGlobal("fetch", async () => Response.json({ code: "CORE_COMPILE_REJECTED", reason: "line one\r\n\u0000line\ttwo\u2028 end" + " y".repeat(400) }, { status: 422 }));
-    const bounded = await dispatchProductCoreV2(env, "pilot", inputs());
-    expect(bounded).toMatchObject({ ok: false, code: "CORE_COMPILE_REJECTED" });
-    const reason = (bounded as { coreReason?: string }).coreReason!;
-    expect(reason.startsWith("line one line two end y")).toBe(true);
-    expect(reason.length).toBeLessThanOrEqual(240);
-    expect(reason).not.toMatch(/[\u0000-\u001f\u2028]/);
+      coreReason: { class: "initial compile produced no knowledge units", chars: 43, sha256: sha256Hex("initial compile produced no knowledge units").slice(0, 12) } });
 
     for (const body of [{ code: "CORE_COMPILE_REJECTED" }, { code: "CORE_COMPILE_REJECTED", reason: 7 }, { code: "CORE_COMPILE_REJECTED", reason: " \n " }]) {
-      vi.stubGlobal("fetch", async () => Response.json(body, { status: 422 }));
+      refuse(body);
       expect(await dispatchProductCoreV2(env, "pilot", inputs())).toEqual({ ok: false, code: "CORE_COMPILE_REJECTED" });
     }
+    // Another code, or a platform error, is not Core's own refusal of a compile.
+    refuse({ code: "CORE_REQUEST_INVALID", reason: "something" });
+    expect(await dispatchProductCoreV2(env, "pilot", inputs())).toEqual({ ok: false, code: "CORE_REQUEST_INVALID" });
+    refuse({ reason: "x" }, 502);
+    expect(await dispatchProductCoreV2(env, "pilot", inputs())).toEqual({ ok: false, code: "CORE_V2_HTTP_502" });
   });
 
-  it("bounds a reason to one line of at most 240 characters, and to null when there is nothing to keep", () => {
-    expect(boundCoreReason("initial compile produced no knowledge units")).toBe("initial compile produced no knowledge units");
-    for (const raw of [undefined, null, 7, {}, [], "", "  \n\t "]) expect(boundCoreReason(raw)).toBeNull();
-    expect(boundCoreReason("  a\u0000b\r\n\tc\u2028d\u007fe  f ")).toBe("a b c d e f");
-    expect(boundCoreReason("x".repeat(5_000))!.length).toBe(CORE_REASON_MAX_CHARS);
-    const cut = boundCoreReason("x".repeat(CORE_REASON_MAX_CHARS - 1) + "\u{1F600}tail")!;
-    expect(cut.length).toBeLessThanOrEqual(CORE_REASON_MAX_CHARS);
-    expect(cut).not.toMatch(/[\ud800-\udbff]$/);
+  it("never lets document-derived text through describeCoreReason: only an exact fixed string, a literal prefix or a model name", () => {
+    const secret = "Q3 payroll for Jane Doe, ssn 123-45-6789";
+    const turtle = describeCoreReason(`unreadable turtle line: <urn:doc:${secret}> a tav:Node`)!;
+    expect(turtle).toEqual({ class: "unreadable turtle line", chars: expect.any(Number), sha256: expect.stringMatching(/^[0-9a-f]{12}$/) });
+    const pydantic = describeCoreReason(`1 validation error for ProductCoreCompileResponse\nfoo\n  Value error, bad [type=value_error, input_value='${secret}', input_type=str]`)!;
+    expect(pydantic.class).toBe("validation error for ProductCoreCompileResponse");
+    const free = describeCoreReason(`conflicting digests supplied for input '${secret}'`)!;
+    expect(free.class).toBe("unclassified");
+    // A fixed string that merely contains an interpolation is not "fixed": it falls to the class path.
+    expect(describeCoreReason("initial compile produced no knowledge units for " + secret)!.class).toBe("unclassified");
+    for (const result of [turtle, pydantic, free]) {
+      expect(JSON.stringify(result)).not.toContain("Jane");
+      expect(JSON.stringify(result)).not.toContain("123-45");
+    }
+    // The hash is of the whole normalised text, so a local reproduction can be matched.
+    expect(free.sha256).toBe(sha256Hex(`conflicting digests supplied for input '${secret}'`).slice(0, 12));
+    expect(free.chars).toBe(`conflicting digests supplied for input '${secret}'`.length);
+  });
+
+  it("describes nothing for a missing reason, and normalises control characters and whitespace before it matches", () => {
+    for (const raw of [undefined, null, 7, {}, [], "", "  \n\t "]) expect(describeCoreReason(raw)).toBeNull();
+    expect(describeCoreReason("  region page\u0000 exceeds \r\n pageCount  ")!.class).toBe("region page exceeds pageCount");
+    expect(describeCoreReason("region\u2028page   exceeds\tpageCount")!.class).toBe("region page exceeds pageCount");
+    expect(describeCoreReason("x".repeat(5_000))).toEqual({ class: "unclassified", chars: 5_000, sha256: sha256Hex("x".repeat(5_000)).slice(0, 12) });
   });
 
   it("uses a dedicated v2 HMAC so the v1 fallback can rotate independently", () => {

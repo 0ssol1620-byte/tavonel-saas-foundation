@@ -18,6 +18,7 @@ import { readConnectorCompileIdentities } from "./connector-compile-identity";
 import { readCoreRuntimeEnv } from "./core-runtime";
 import {
   dispatchProductCoreV2,
+  type CoreReasonDigest,
   productCoreV2CollectionId,
   legacyProductCoreV2CollectionId,
   projectProductCoreV2Candidate,
@@ -103,7 +104,7 @@ export type CollectionCompileRun =
   | { ok: true; status: 200; payload: CollectionCompileSuccess }
   | { ok: false; status: number; code: string; payload: Record<string, unknown>; retryAfterSeconds?: number;
       /** Operator-only (Core's bounded refusal reason): deliberately not in `payload`, which the sync route returns to the caller. */
-      coreReason?: string };
+      coreReason?: CoreReasonDigest };
 
 /**
  * One document's defect, named per file: the compile names which document could not be read

@@ -62,13 +62,13 @@ async function readSourceStagesPayload(
 }
 
 /*
-  The ledger row as a customer's stream may carry it. `detail.coreReason` is Core's own refusal text
-  (recorded for the operator when a compile is rejected) and never leaves the server; every other
-  detail key is unchanged.
+  The ledger row as a customer's stream may carry it. Every `detail.coreReason*` key (what the operator
+  keeps of Core's refusal reason) never leaves the server; every other detail key is unchanged. This is a
+  drop-list of one key family, not an allow-list, so a new internal detail key must be named here.
 */
 function publicEvent<E extends { detail: Record<string, unknown> }>(event: E): E {
-  if (!("coreReason" in event.detail)) return event;
-  const { coreReason: _internal, ...detail } = event.detail;
+  if (!Object.keys(event.detail).some((key) => key.startsWith("coreReason"))) return event;
+  const detail = Object.fromEntries(Object.entries(event.detail).filter(([key]) => !key.startsWith("coreReason")));
   return { ...event, detail };
 }
 

@@ -209,6 +209,55 @@ function sha256(value: string) {
   return createHash("sha256").update(value, "utf8").digest("hex");
 }
 
+/*
+  Core's refusal of a compile is HTTP 422 `{"code":"CORE_COMPILE_REJECTED","reason": str(exc)}`, and `str(exc)`
+  is not always a fixed string. Read from Core (codex/tavonel-p0p2-productization 3ffe927): compiler.py:1130
+  raises `unreadable turtle line: {line[:80]}` from a compiled artifact, a pydantic ValidationError is a
+  ValueError whose text carries `input_value`, and akc_cir's ValueErrors interpolate ids and paths. So the
+  text may hold document-derived content, and the ledger it is written to is append-only: source deletion
+  and ACL revoke never redact it.
+
+  Foundation therefore keeps the TEXT only for the exact fixed strings Core's own code raises, and for any
+  other reason only a class (a known literal prefix, or the model name of a validation error, else
+  "unclassified"), its length and the first 12 hex of its sha256. A local compile that reproduces the
+  rejection reproduces the hash. The 2026-12-15 02:05Z rejection of cand-050 source 57db9378 left no trace
+  of why; this is what the next one leaves. Operator-only: the worker writes it into the detail of its own
+  `structuring` event just before the `failed` one (no new column) and logs only the class, length and hash.
+*/
+const CORE_FIXED_REASONS: ReadonlySet<string> = new Set([
+  "initial compile produced no knowledge units",
+  "sourceId does not match Core stable identity",
+  "sourceVersionId does not match Core stable identity",
+  "shipped package differs from the package that was checked",
+  "core release digest must be sha256:",
+  "pageNumber1 must equal pageIndex0 + 1",
+  "object key must be a safe relative path",
+  "object key contains control characters",
+  "region IDs must be unique within a document",
+  "region order values must be unique within a document",
+  "region page exceeds pageCount",
+  "requestedAt must be timezone-aware",
+  "connector/native IDs must be unique within a compile request",
+  "supplied source IDs must be unique within a compile request",
+  "initial compile cannot carry a previous active world",
+  "incremental and oracle compiles require a previous active world",
+]);
+const CORE_LITERAL_PREFIXES = ["unreadable turtle line"] as const;
+
+export type CoreReasonDigest = { class: string; chars: number; sha256: string };
+
+/** What the operator keeps of Core's refusal reason, or null when Core gave none. Never throws, never returns document text. */
+export function describeCoreReason(raw: unknown): CoreReasonDigest | null {
+  if (typeof raw !== "string") return null;
+  const text = raw.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, " ").replace(/\s+/g, " ").trim();
+  if (text.length === 0) return null;
+  const model = /^\d+ validation errors? for ([A-Za-z_][A-Za-z0-9_]{0,63})(?:\s|$)/.exec(text)?.[1];
+  const prefix = CORE_LITERAL_PREFIXES.find((literal) => text.startsWith(literal));
+  const kind = CORE_FIXED_REASONS.has(text) ? text
+    : prefix ?? (model ? `validation error for ${model}` : "unclassified");
+  return { class: kind, chars: text.length, sha256: sha256(text).slice(0, 12) };
+}
+
 function canonicalize(value: unknown): string {
   if (value === null || typeof value !== "object") return JSON.stringify(value);
   if (Array.isArray(value)) return `[${value.map(canonicalize).join(",")}]`;
@@ -226,28 +275,6 @@ function canonicalize(value: unknown): string {
   configured" row depend on what the host happened to export, which passed locally and failed on
   Vercel. The default leaves every other caller unchanged.
 */
-/*
-  The reason Core gave when it refused a compile (HTTP 422 CORE_COMPILE_REJECTED carries
-  `{"code":..., "reason": str(exc)}`), kept for the operator and never for the customer.
-
-  Foundation used to drop it: the 2026-12-15 02:05Z rejection of cand-050 source 57db9378 left no
-  trace of why. The worker stores it in the failed job's ledger detail (`coreReason`, no new
-  column) and logs it once; the events route strips it from the stream a customer reads.
-*/
-export const CORE_REASON_MAX_CHARS = 240;
-
-/** A bounded, single-line copy of Core's reason, or null when there is none. Never throws. */
-export function boundCoreReason(raw: unknown): string | null {
-  if (typeof raw !== "string") return null;
-  let text = raw.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, " ").replace(/\s+/g, " ").trim();
-  if (text.length > CORE_REASON_MAX_CHARS) {
-    text = text.slice(0, CORE_REASON_MAX_CHARS);
-    // Never end on half a surrogate pair.
-    if (/[\ud800-\udbff]$/.test(text)) text = text.slice(0, -1);
-  }
-  return text.length > 0 ? text : null;
-}
-
 export function readProductCoreV2Env(env: Partial<NodeJS.ProcessEnv> = process.env): ProductCoreV2Env | null {
   const url = env.FOUNDATION_CORE_V2_URL?.trim() ?? "";
   const hmac = env.FOUNDATION_CORE_V2_HMAC ?? "";
@@ -824,7 +851,7 @@ export async function dispatchProductCoreV2(
   remainingLatencyMs = CORE_CLIENT_TIMEOUT_MS,
 ): Promise<
   | { ok: true; result: ProductCoreV2CompileResponse }
-  | { ok: false; code: string; coreReason?: string; sizeLimit?: { object: "core-request"; bytes: number; bound: number }
+  | { ok: false; code: string; coreReason?: CoreReasonDigest; sizeLimit?: { object: "core-request"; bytes: number; bound: number }
     | { object: "core-response"; bytes: number | null; bound: number; coreRequestId: string }
     | { object: "core-output" | "core-package" | "core-candidate"; bytes: number; bound: number; counts: Record<string, number> } }
 > {
@@ -910,8 +937,8 @@ export async function dispatchProductCoreV2(
       const sizeLimit = coreOutputBudgetRefusal(json as Record<string, unknown>);
       return { ok: false, code: errorCode, ...(sizeLimit ? { sizeLimit } : {}) };
     }
-    // Core's own words for a refusal (422 CORE_COMPILE_REJECTED): bounded here, stored and logged by the worker, never sent to a customer.
-    const coreReason = boundCoreReason((json as { reason?: unknown } | null)?.reason);
+    // Only Core's own refusal of a compile carries a reason worth keeping; see describeCoreReason.
+    const coreReason = errorCode === "CORE_COMPILE_REJECTED" ? describeCoreReason((json as { reason?: unknown } | null)?.reason) : null;
     return { ok: false, code: typeof errorCode === "string" ? errorCode : `CORE_V2_HTTP_${response.status}`,
       ...(coreReason ? { coreReason } : {}) };
   }

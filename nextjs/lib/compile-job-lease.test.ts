@@ -86,21 +86,21 @@ describe("an event row for a settled job", () => {
 });
 
 describe("Core's refusal reason", () => {
-  it("is appended to the ledger detail as coreReason, with no new column", async () => {
+  it("is appended to the ledger detail as coreReason, coreReasonChars and coreReasonSha256, with no new column", async () => {
     reply = () => new Response("{}", { status: 201 });
     const recorded = await recordCompileJobCoreReason({ job: job(), state: "structuring", documentsReady: 1, blocked: [],
-      code: "CORE_COMPILE_REJECTED", coreReason: "initial compile produced no knowledge units" });
+      code: "CORE_COMPILE_REJECTED", coreReason: { class: "initial compile produced no knowledge units", chars: 43, sha256: "0123456789ab" } });
     expect(recorded).toEqual({ ok: true, value: { recorded: true } });
     expect(calls).toHaveLength(1);
     expect(calls[0]!.url).toContain("/rest/v1/foundation_compile_job_events");
     const row = JSON.parse(String(calls[0]!.init!.body));
     expect(Object.keys(row).sort()).toEqual(["detail", "documents_ready", "documents_total", "event_type", "job_id", "state", "workspace_key"]);
-    expect(row.detail).toMatchObject({ reason: "CORE_COMPILE_REJECTED", coreReason: "initial compile produced no knowledge units" });
+    expect(row.detail).toMatchObject({ reason: "CORE_COMPILE_REJECTED", coreReason: "initial compile produced no knowledge units", coreReasonChars: 43, coreReasonSha256: "0123456789ab" });
   });
 
   it("is a write failure, not a thrown error, when the store refuses", async () => {
     reply = () => new Response("{}", { status: 503 });
     expect(await recordCompileJobCoreReason({ job: job(), state: "structuring", documentsReady: 1, blocked: [],
-      code: "CORE_COMPILE_REJECTED", coreReason: "x" })).toEqual({ ok: false, code: "COMPILE_JOB_STORE_WRITE_FAILED" });
+      code: "CORE_COMPILE_REJECTED", coreReason: { class: "unclassified", chars: 1, sha256: "ab".repeat(6) } })).toEqual({ ok: false, code: "COMPILE_JOB_STORE_WRITE_FAILED" });
   });
 });
