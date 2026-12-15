@@ -247,7 +247,7 @@ describe("with the flags on", () => {
     expect(JSON.stringify(answered.slice(0, 9))).toBe(JSON.stringify(tools.agentToolList()));
     for (const added of answered.slice(9)) {
       expect(added.inputSchema.additionalProperties, added.name).toBe(false);
-      expect(added.annotations, added.name).toEqual({ readOnlyHint: true, openWorldHint: false });
+      expect(added.annotations, added.name).toEqual({ readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false });
     }
   });
 

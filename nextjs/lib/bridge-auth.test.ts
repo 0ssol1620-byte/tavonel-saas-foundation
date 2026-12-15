@@ -62,7 +62,10 @@ describe("the switches", () => {
     expect(connectCohortRefusal(WS, { TAVONEL_CONNECT_COHORT: `pilot-aaa, ${WS}` })).toBeNull();
     expect(connectCohortRefusal(WS, {})).toBe("CONNECT_COHORT_CONFIG_INVALID");
     expect(connectCohortRefusal(WS, { TAVONEL_CONNECT_COHORT: "*" })).toBe("CONNECT_COHORT_CONFIG_INVALID");
-    expect(connectCohortRefusal(WS, { TAVONEL_CONNECT_COHORT: "all" })).toBe("CONNECT_COHORT_CONFIG_INVALID");
+    expect(connectCohortRefusal(WS, { TAVONEL_CONNECT_COHORT: "all" })).toBeNull();
+    expect(connectCohortRefusal("pilot-zz9", { TAVONEL_CONNECT_COHORT: "all" })).toBeNull();
+    expect(connectCohortRefusal("not-a-workspace", { TAVONEL_CONNECT_COHORT: "all" })).toBe("CONNECT_COHORT_EXCLUDED");
+    expect(connectCohortRefusal(WS, { TAVONEL_CONNECT_COHORT: `${WS},all` })).toBe("CONNECT_COHORT_CONFIG_INVALID");
     expect(connectCohortRefusal(WS, { TAVONEL_CONNECT_COHORT: `${WS},*` })).toBe("CONNECT_COHORT_CONFIG_INVALID");
     expect(connectCohortRefusal(WS, { TAVONEL_CONNECT_COHORT: "pilot-other" })).toBe("CONNECT_COHORT_EXCLUDED");
     const tooMany = Array.from({ length: CONNECT_COHORT_MAX + 1 }, (_, i) => `pilot-w${i}`).join(",");

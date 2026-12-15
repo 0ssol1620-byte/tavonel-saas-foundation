@@ -350,7 +350,7 @@ describe("POST /api/agent-grants", () => {
 
   it("is the same 404 for a workspace outside the cohort, or a cohort that does not parse", async () => {
     store(createRpc);
-    for (const cohort of ["pilot-someoneelse", "", "all", `${WS},bad key`]) {
+    for (const cohort of ["pilot-someoneelse", "", "ALL", `all,${WS}`, `${WS},bad key`]) {
       vi.stubEnv("TAVONEL_AGENT_PROPOSALS_COHORT", cohort);
       const response = await POST(post(JSON.stringify({ clientLabel: "Agent" })));
       expect([response.status, (await response.json()).code]).toEqual([404, "NOT_FOUND"]);

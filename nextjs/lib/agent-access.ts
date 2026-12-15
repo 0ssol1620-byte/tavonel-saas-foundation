@@ -58,12 +58,19 @@ export function agentProposalsEnabled(env: Env = process.env): boolean {
 
 /**
  * TAVONEL_AGENT_PROPOSALS_COHORT: one to AGENT_COHORT_MAX exact workspace keys, comma-separated.
- * remoteMcpCohortRefusal's semantics without its "all" token: there is no general-availability value.
- * Unset, empty, malformed or wider than the cap admits nobody. Both refusals mean "outside the cohort".
+ * General availability is the one other value: exactly `all`, alone (remoteMcpCohortRefusal's
+ * semantics). It drops the workspace list and nothing else: the flag, the owner/admin role, the
+ * paid-plan check and every human confirmation still hold, and a workspace key that is not a
+ * workspace key is still excluded. `all` beside a workspace key, or any other spelling of it, is
+ * a configuration error. Unset, empty, malformed or wider than the cap admits nobody. Both
+ * refusals mean "outside the cohort", and unsetting the flag or narrowing the cohort back to a
+ * list is the reversible lever.
  */
+export const AGENT_COHORT_ALL = "all";
 const COHORT_WORKSPACE = /^pilot-[A-Za-z0-9]{1,16}$/;
 export type AgentCohortRefusal = "AGENT_COHORT_EXCLUDED" | "AGENT_COHORT_CONFIG_INVALID";
 export function agentProposalsCohortRefusal(workspaceKey: string, env: Env = process.env): AgentCohortRefusal | null {
+  if (env.TAVONEL_AGENT_PROPOSALS_COHORT === AGENT_COHORT_ALL) return COHORT_WORKSPACE.test(workspaceKey) ? null : "AGENT_COHORT_EXCLUDED";
   const ids = (env.TAVONEL_AGENT_PROPOSALS_COHORT ?? "").split(",").map((id) => id.trim());
   if (ids.length > AGENT_COHORT_MAX || !ids.every((id) => COHORT_WORKSPACE.test(id))) return "AGENT_COHORT_CONFIG_INVALID";
   return ids.includes(workspaceKey) ? null : "AGENT_COHORT_EXCLUDED";

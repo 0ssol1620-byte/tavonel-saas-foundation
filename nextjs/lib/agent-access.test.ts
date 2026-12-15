@@ -66,10 +66,14 @@ describe("cohort and flag", () => {
     }
   });
 
-  it("has no 'all' token", () => {
-    expect(agentProposalsCohortRefusal("pilot-a1", env("all"))).not.toBeNull();
-    expect(agentProposalsCohortRefusal("pilot-a1", env("pilot-a1,all"))).not.toBeNull();
-    expect(agentProposalsCohortRefusal("pilot-a1", env("*"))).not.toBeNull();
+  it("admits every workspace under exactly 'all', alone (mutant: 'all' beside a key, or a non-workspace key)", () => {
+    expect(agentProposalsCohortRefusal("pilot-a1", env("all"))).toBeNull();
+    expect(agentProposalsCohortRefusal("pilot-zz9", env("all"))).toBeNull();
+    expect(agentProposalsCohortRefusal("not-a-workspace", env("all"))).toBe("AGENT_COHORT_EXCLUDED");
+    expect(agentProposalsCohortRefusal("", env("all"))).toBe("AGENT_COHORT_EXCLUDED");
+    expect(agentProposalsCohortRefusal("pilot-a1", env("pilot-a1,all"))).toBe("AGENT_COHORT_CONFIG_INVALID");
+    expect(agentProposalsCohortRefusal("pilot-a1", env(" all"))).toBe("AGENT_COHORT_CONFIG_INVALID");
+    expect(agentProposalsCohortRefusal("pilot-a1", env("*"))).toBe("AGENT_COHORT_CONFIG_INVALID");
   });
 
   it("excludes everyone when the cohort is wider than the cap", () => {

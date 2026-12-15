@@ -169,7 +169,7 @@ describe("flag on", () => {
     for (const added of answered.filter((t) => SOURCE_FOUR.includes(t.name))) {
       expect(added.inputSchema.additionalProperties, added.name).toBe(false);
       expect(added.inputSchema.required, added.name).toEqual(["documentId"]);
-      expect(added.annotations, added.name).toEqual({ readOnlyHint: true, openWorldHint: false });
+      expect(added.annotations, added.name).toEqual({ readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false });
     }
     expect(() => tools.assertAgentToolTable(registry.agentToolsFor(WS))).not.toThrow();
   });

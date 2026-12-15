@@ -236,7 +236,7 @@ async function getUploadInstructions(_context: AgentToolContext, args: unknown):
       },
       identify: {
         tool: "list_documents",
-        how: "Call it after the person says the file is added. `latest` is the newest document by addedAt over everything you can read, so it is the file just added. The original filename is not stored on the server: name the file by its documentId and addedAt.",
+        how: "Call it after the person says the file is added. `latest` is the newest document by addedAt over everything you can read, so it is the file just added. The original filename is not stored on the server; it is remembered only in the browser that uploaded it: name the file to the person by its reference and addedAt, and use documentId in tool calls.",
       },
     },
   };

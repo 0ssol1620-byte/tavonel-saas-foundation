@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { compileCollectionCandidate, type CollectionOcrInput } from "./collection-compiler";
+import { documentReference } from "./document-names";
 
 /*
   The nine agent tools (workorders/agent-native.md §3; WO-AN-5). The store below behaves as the migrations do for
@@ -17,6 +18,7 @@ const OTHER_GRANT = "9b9b9b9b-9b9b-4b9b-8b9b-9b9b9b9b9b9b";
 const doc = (n: number) => `0a000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
 const DOC_A = doc(10);
 const DOC_B = doc(11);
+const ref = (documentId: string) => documentReference(documentId, {});
 const COLLECTION = `collection-${"c".repeat(32)}`;
 const ACTIVE = `sha256:${"a".repeat(64)}`;
 const JOB = `cjob-${"1".repeat(32)}`;
@@ -223,7 +225,7 @@ describe("the tool table", () => {
   it("annotates reads and proposals as §3 says, with agent scopes", () => {
     for (const tool of tools.AGENT_MCP_TOOLS) {
       if (tool.mode === "read") {
-        expect(tool.annotations).toEqual({ readOnlyHint: true, openWorldHint: false });
+        expect(tool.annotations).toEqual({ readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false });
         expect(tool.scope).toBe("agent:read");
       } else {
         expect(tool.annotations).toEqual({ readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false });
@@ -417,16 +419,16 @@ describe("R4 / R5: a candidate is never shown as Active (I-26)", () => {
 });
 
 describe("R6 list_documents", () => {
-  it("answers exactly {documentId, state, addedAt} per document (mutant: spread the listing row)", async () => {
+  it("answers exactly {documentId, reference, state, addedAt} per document (mutant: spread the listing row)", async () => {
     stored = [doc(20)];
     refused = [doc(21)];
     const listed = await output("list_documents", {});
-    for (const row of listed.documents as Row[]) expect(Object.keys(row).sort()).toEqual(["addedAt", "documentId", "state"]);
+    for (const row of listed.documents as Row[]) expect(Object.keys(row).sort()).toEqual(["addedAt", "documentId", "reference", "state"]);
     expect(listed.documents).toEqual([
-      { documentId: DOC_A, state: "sanitized", addedAt: "2026-11-16T10:00:00.000Z" },
-      { documentId: DOC_B, state: "sanitized", addedAt: "2026-11-16T11:00:00.000Z" },
-      { documentId: doc(20), state: "stored", addedAt: null },
-      { documentId: doc(21), state: "refused", addedAt: null },
+      { documentId: DOC_A, reference: ref(DOC_A), state: "sanitized", addedAt: "2026-11-16T10:00:00.000Z" },
+      { documentId: DOC_B, reference: ref(DOC_B), state: "sanitized", addedAt: "2026-11-16T11:00:00.000Z" },
+      { documentId: doc(20), reference: ref(doc(20)), state: "stored", addedAt: null },
+      { documentId: doc(21), reference: ref(doc(21)), state: "refused", addedAt: null },
     ]);
     expect(JSON.stringify(listed)).not.toMatch(/immutable\/|sanitized\.pdf|"a{64}"|versionKey|size/);
   });
@@ -434,7 +436,7 @@ describe("R6 list_documents", () => {
   it("addedAt is null for a stored document, never another time put in its place (mutant: fill it)", async () => {
     stored = [doc(20)];
     const row = (await output("list_documents")).documents as Row[];
-    expect(row.find((item) => item.documentId === doc(20))).toEqual({ documentId: doc(20), state: "stored", addedAt: null });
+    expect(row.find((item) => item.documentId === doc(20))).toEqual({ documentId: doc(20), reference: ref(doc(20)), state: "stored", addedAt: null });
   });
 
   /*
@@ -445,14 +447,14 @@ describe("R6 list_documents", () => {
   it("latest is the newest readable document by addedAt, whatever page was asked for, with no filename anywhere", async () => {
     const first = await output("list_documents");
     expect(Object.keys(first).sort()).toEqual(["documents", "latest", "nextCursor"]);
-    expect(first.latest).toEqual({ documentId: DOC_B, addedAt: "2026-11-16T11:00:00.000Z" });
+    expect(first.latest).toEqual({ documentId: DOC_B, reference: ref(DOC_B), addedAt: "2026-11-16T11:00:00.000Z" });
     expect(JSON.stringify(first)).not.toMatch(/filename|fileName|originalName/i);
     // 250 documents, the newest on the third page: the first page still names it.
     documents = new Map(Array.from({ length: 250 }, (_, i) => [doc(1000 + i), { version: "a".repeat(64), addedAt: "2026-11-16T10:00:00.000Z" }]));
     documents.set(doc(1240), { version: "a".repeat(64), addedAt: "2026-11-16T23:00:00.000Z" });
     const page = await output("list_documents");
     expect((page.documents as Row[]).some((row) => row.documentId === doc(1240))).toBe(false);
-    expect(page.latest).toEqual({ documentId: doc(1240), addedAt: "2026-11-16T23:00:00.000Z" });
+    expect(page.latest).toEqual({ documentId: doc(1240), reference: ref(doc(1240)), addedAt: "2026-11-16T23:00:00.000Z" });
     expect((await output("list_documents", { cursor: page.nextCursor })).latest).toEqual(page.latest);
   });
 
@@ -462,14 +464,14 @@ describe("R6 list_documents", () => {
       [doc(41), { version: "a".repeat(64), addedAt: "2026-11-16T10:00:00.000Z" }],
       [doc(42), { version: "a".repeat(64), addedAt: "2026-11-16T09:59:59.999Z" }],
     ]);
-    expect((await output("list_documents")).latest).toEqual({ documentId: doc(41), addedAt: "2026-11-16T10:00:00.000Z" });
+    expect((await output("list_documents")).latest).toEqual({ documentId: doc(41), reference: ref(doc(41)), addedAt: "2026-11-16T10:00:00.000Z" });
   });
 
   it("latest skips an unreadable newest document, and a document with no addedAt is never latest", async () => {
     documents.set(doc(50), { version: "c".repeat(64), addedAt: "2026-11-16T12:00:00.000Z" });
     stored = [doc(51)];
     unreadable.add(doc(50));
-    expect((await output("list_documents")).latest).toEqual({ documentId: DOC_B, addedAt: "2026-11-16T11:00:00.000Z" });
+    expect((await output("list_documents")).latest).toEqual({ documentId: DOC_B, reference: ref(DOC_B), addedAt: "2026-11-16T11:00:00.000Z" });
     documents = new Map();
     expect((await output("list_documents")).latest).toBeNull();
   });
@@ -484,7 +486,7 @@ describe("R6 list_documents", () => {
     unreadable.add(DOC_A);
     tombstoned = new Set([doc(30)]);
     documents.set(doc(30), { version: "c".repeat(64), addedAt: "2026-11-16T12:00:00.000Z" });
-    expect((await output("list_documents")).documents).toEqual([{ documentId: DOC_B, state: "sanitized", addedAt: "2026-11-16T11:00:00.000Z" }]);
+    expect((await output("list_documents")).documents).toEqual([{ documentId: DOC_B, reference: ref(DOC_B), state: "sanitized", addedAt: "2026-11-16T11:00:00.000Z" }]);
   });
 
   it("cuts the page after filtering (mutant: filter after slicing)", async () => {
