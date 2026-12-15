@@ -1646,6 +1646,194 @@ describe("source byte cap per intake ceiling stage (D1, PROGRAM-2026-11-04 §4.D
   });
 });
 
+describe("streamed CDR answer (chunked, length in x-tavonel-cdr-output-bytes)", () => {
+  const MIB = 1024 * 1024;
+  const sha = (bytes: Uint8Array) => `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
+  const pdfOf = (size: number): Uint8Array<ArrayBuffer> => { const bytes = new Uint8Array(size); bytes.set(SANITIZED_BYTES); bytes[size - 1] = 7; return bytes; };
+  const seeded = () => { const r2 = new FakeR2(); r2.objects.set(SOURCE_KEY, { bytes: SOURCE_BYTES, contentType: "application/pdf" }); return r2; };
+
+  /** A CDR that streams `body` in 1 MiB chunks with no content-length, as cdr-cloudrun/app.py now does. */
+  const streaming = (body: Uint8Array, extra: Record<string, string> = {}, probe: { pulled: number; canceled: boolean } = { pulled: 0, canceled: false },
+    hooks: { onPull?: () => void; failAfterChunks?: number } = {}) =>
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (!String(input).includes("/v1/disarm")) return cleanCdrFetch(input, init);
+      let offset = 0;
+      return new Response(new ReadableStream({
+        pull(controller) {
+          if (offset >= body.byteLength) { controller.close(); return; }
+          probe.pulled += 1;
+          hooks.onPull?.();
+          if (hooks.failAfterChunks !== undefined && probe.pulled > hooks.failAfterChunks) { controller.error(new Error("connection reset")); return; }
+          controller.enqueue(body.slice(offset, offset + MIB));
+          offset += MIB;
+        },
+        cancel() { probe.canceled = true; },
+      }, { highWaterMark: 0 }), {  // pull only when the worker reads, so "pulled" counts real reads
+        status: 200,
+        headers: {
+          "content-type": "application/pdf",
+          "x-tavonel-cdr-status": "clean",
+          "x-tavonel-input-sha256": new Headers(init?.headers).get("x-tavonel-input-sha256") || "",
+          "x-tavonel-cdr-output-sha256": sha(body),
+          "x-tavonel-cdr-output-bytes": String(body.byteLength),
+          ...extra,
+        },
+      });
+    };
+  const retryable = (error: unknown) => error instanceof RetryableError && !(error instanceof PermanentReject);
+
+  it("stores a 40 MiB streamed answer at stage 1 byte for byte, with no content-length on the wire", async () => {
+    const body = pdfOf(40 * MIB);
+    const r2 = seeded();
+    let sawContentLength = true;
+    const cdr = streaming(body);
+    const result = await sanitizeObject(envFor(r2, { TAVONEL_INTAKE_CEILING_STAGE: "1" }), SOURCE_KEY, async (input, init) => {
+      const response = await cdr(input, init);
+      if (String(input).includes("/v1/disarm")) sawContentLength = response.headers.has("content-length");
+      return response;
+    });
+    assert.equal(sawContentLength, false);
+    const stored = r2.objects.get(result.immutableKey)!.bytes;
+    assert.equal(stored.byteLength, 40 * MIB);
+    assert.equal(sha(stored), sha(body));
+    assert.equal(result.outputSha256, sha(body));
+  });
+
+  it("holds exactly the 44 MiB the CDR now budgets, and the 45 MiB stage-1 bound by name above it", async () => {
+    const at = seeded();
+    const stored = await sanitizeObject(envFor(at, { TAVONEL_INTAKE_CEILING_STAGE: "1" }), SOURCE_KEY, streaming(pdfOf(44 * MIB)));
+    assert.equal(at.objects.get(stored.immutableKey)!.bytes.byteLength, 44 * MIB);
+
+    const probe = { pulled: 0, canceled: false };
+    await assert.rejects(
+      () => sanitizeObject(envFor(seeded(), { TAVONEL_INTAKE_CEILING_STAGE: "1" }), SOURCE_KEY, streaming(pdfOf(45 * MIB + 1), {}, probe)),
+      (error: unknown) => asSourceRefusal(error)?.failureClass === "PARSER_OOM" && /45 MiB stage-1 bound/.test((error as Error).message),
+    );
+    // The stated length is over the bound, so not one chunk is read.
+    assert.deepEqual(probe, { pulled: 0, canceled: true });
+  });
+
+  it("refuses a 40 MiB streamed answer at stage 1b (18 MiB) by name without reading it", async () => {
+    const probe = { pulled: 0, canceled: false };
+    const r2 = seeded();
+    await assert.rejects(
+      () => sanitizeObject(envFor(r2, { TAVONEL_INTAKE_CEILING_STAGE: "1b" }), SOURCE_KEY, streaming(pdfOf(40 * MIB), {}, probe)),
+      (error: unknown) => asSourceRefusal(error)?.failureClass === "PARSER_OOM" && /18 MiB stage-1b bound/.test((error as Error).message),
+    );
+    assert.deepEqual(probe, { pulled: 0, canceled: true });
+    assert.equal(r2.puts.length, 0);
+  });
+
+  it("fails closed when the streamed body does not match its output digest: nothing is stored", async () => {
+    const body = pdfOf(36 * MIB);
+    const tampered = body.slice();
+    tampered[20 * MIB] ^= 0xff;
+    const r2 = seeded();
+    await assert.rejects(
+      () => sanitizeObject(envFor(r2, { TAVONEL_INTAKE_CEILING_STAGE: "1" }), SOURCE_KEY,
+        streaming(tampered, { "x-tavonel-cdr-output-sha256": sha(body) })),
+      (error: unknown) => asSourceRefusal(error)?.failureClass === "RECEIPT_MISMATCH",
+    );
+    assert.equal(r2.puts.length, 0);
+  });
+
+  for (const [name, bodySize, extra] of [
+    ["shorter than the length it stated", 36 * MIB, { "x-tavonel-cdr-output-bytes": String(36 * MIB + 1) }],
+    ["longer than the length it stated", 36 * MIB, { "x-tavonel-cdr-output-bytes": String(36 * MIB - 1) }],
+    ["stating two different lengths", 36 * MIB, { "content-length": String(36 * MIB + 5) }],
+    ["stating a length that is not a number", 36 * MIB, { "x-tavonel-cdr-output-bytes": "36x" }],
+  ] as const) {
+    it(`never accepts an answer ${name}`, async () => {
+      const r2 = seeded();
+      let failure: unknown;
+      try {
+        await sanitizeObject(envFor(r2, { TAVONEL_INTAKE_CEILING_STAGE: "1" }), SOURCE_KEY, streaming(pdfOf(bodySize), extra));
+      } catch (error) { failure = error; }
+      assert.ok(failure, "the answer was accepted");
+      // Length disagreements retry (they are the transport's fault); an unreadable length is over the bound by name.
+      assert.ok(retryable(failure) || asSourceRefusal(failure)?.failureClass === "PARSER_OOM");
+      assert.equal(r2.puts.length, 0);
+    });
+  }
+
+  it("allocates the whole buffer from the stated length BEFORE the first chunk is read (no chunk list, no join)", async () => {
+    const body = pdfOf(36 * MIB);
+    const original = globalThis.Uint8Array;
+    const sizes: number[] = [];
+    let allocatedAtFirstPull: boolean | null = null;
+    const counting = new Proxy(original, {
+      construct(target, args, newTarget) {
+        if (typeof args[0] === "number") sizes.push(args[0]);
+        return Reflect.construct(target, args, newTarget);
+      },
+    });
+    const r2 = seeded();
+    const cdr = streaming(body, {}, { pulled: 0, canceled: false }, {
+      onPull: () => { if (allocatedAtFirstPull === null) allocatedAtFirstPull = sizes.includes(36 * MIB); },
+    });
+    (globalThis as { Uint8Array: unknown }).Uint8Array = counting;
+    try {
+      await sanitizeObject(envFor(r2, { TAVONEL_INTAKE_CEILING_STAGE: "1" }), SOURCE_KEY, cdr);
+    } finally {
+      (globalThis as { Uint8Array: unknown }).Uint8Array = original;
+    }
+    assert.equal(allocatedAtFirstPull, true, "the 36 MiB buffer was not allocated before the first read");
+    // The old path allocated the joined buffer once more after reading the chunk list; here the only 36 MiB allocation is the pre-sized one
+    // (the digest and the R2 write take views or copies the runtime makes, which Node does not model).
+    assert.equal(sizes.filter((size) => size === 36 * MIB).length, 1);
+  });
+
+  it("a connection that breaks mid-body is a retry and stores nothing", async () => {
+    const r2 = seeded();
+    await assert.rejects(
+      () => sanitizeObject(envFor(r2, { TAVONEL_INTAKE_CEILING_STAGE: "1" }), SOURCE_KEY,
+        streaming(pdfOf(36 * MIB), {}, { pulled: 0, canceled: false }, { failAfterChunks: 3 })),
+      retryable,
+    );
+    assert.equal(r2.puts.length, 0);
+  });
+
+  it("accepts a leading-zero length that equals the other stated length", async () => {
+    const body = pdfOf(2 * MIB);
+    const r2 = seeded();
+    const stream = streaming(body, { "x-tavonel-cdr-output-bytes": String(body.byteLength) });
+    const result = await sanitizeObject(envFor(r2, { TAVONEL_INTAKE_CEILING_STAGE: "1" }), SOURCE_KEY, async (input, init) => {
+      const response = await stream(input, init);
+      if (!String(input).includes("/v1/disarm")) return response;
+      const headers = new Headers(response.headers);
+      headers.set("content-length", `0${body.byteLength}`);
+      return new Response(response.body, { status: 200, headers });
+    });
+    assert.equal(sha(r2.objects.get(result.immutableKey)!.bytes), sha(body));
+  });
+
+  it("still joins a legacy answer that states no length (a CDR revision before streaming, or an error page)", async () => {
+    const body = pdfOf(3 * MIB);
+    const r2 = seeded();
+    const stream = streaming(body);
+    const result = await sanitizeObject(envFor(r2, { TAVONEL_INTAKE_CEILING_STAGE: "1" }), SOURCE_KEY, async (input, init) => {
+      const response = await stream(input, init);
+      if (!String(input).includes("/v1/disarm")) return response;
+      const headers = new Headers(response.headers);
+      headers.delete("x-tavonel-cdr-output-bytes");
+      return new Response(response.body, { status: 200, headers });
+    });
+    assert.equal(sha(r2.objects.get(result.immutableKey)!.bytes), sha(body));
+  });
+
+  it("aborts its CDR request after 110 s, inside Cloud Run's 120 s timeout", async () => {
+    const timeouts: number[] = [];
+    const original = AbortSignal.timeout;
+    AbortSignal.timeout = (ms: number) => { timeouts.push(ms); return original.call(AbortSignal, ms); };
+    try {
+      await sanitizeObject(envFor(seeded()), SOURCE_KEY, cleanCdrFetch);
+    } finally {
+      AbortSignal.timeout = original;
+    }
+    assert.deepEqual(timeouts, [110_000]);
+  });
+});
+
 describe("D2 text-layer shadow beside OCR (PROGRAM-2026-11-04 §4.D, ADR-2026-11-02 §5)", () => {
   const ocrEnv = (r2: FakeR2, flag?: string) => envFor(r2, {
     FOUNDATION_OCR_URL: FOUNDATION_OCR, TAVONEL_OCR_HMAC: "foundation-ocr-hmac-fixture-secret-ok",

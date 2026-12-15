@@ -831,7 +831,7 @@ export async function dispatchOcrAfterSanitize(
     return { status: "failed", key: ocrKey, reasonCode: "OCR_SOURCE_MISSING", reason: "immutable PDF is not readable for OCR", computeCredits: 0 };
   }
 
-  let bytes: ArrayBuffer;
+  let bytes: ArrayBuffer | null;
   try {
     bytes = await pdf.arrayBuffer();
   } catch {
@@ -842,6 +842,10 @@ export async function dispatchOcrAfterSanitize(
   }
 
   const inputSha256 = await sha256DigestHeader(bytes);
+  // One copy into a Blob, sent as is by every range request (postToReader used to copy the ArrayBuffer into a
+  // new Blob per request); the ArrayBuffer is released here so a 44 MiB PDF is held once, not twice.
+  const pdfBlob = new Blob([bytes], { type: "application/pdf" });
+  bytes = null;
   let rangeReadOnly = false;
   if (existingOcr) {
     const persisted = await inspectPersistedOcr(env, immutablePdfKey, inputSha256, "exists");
@@ -858,10 +862,10 @@ export async function dispatchOcrAfterSanitize(
   if (env.FOUNDATION_COMPLETED_READ_ENABLED === "true" && !binding) {
     throw new OcrEvidenceRetryableError("qualified immutable OCR reader binding is missing");
   }
-  const reader: ReaderPost = { env, url, ocrKey, bytes, inputSha256, binding, fetcher: transport, now, newRequestId, timeoutMs };
+  const reader: ReaderPost = { env, url, ocrKey, bytes: pdfBlob, inputSha256, binding, fetcher: transport, now, newRequestId, timeoutMs };
   // The worker learns the page count only from the reader's first answer, never before it asks.
   ocrLog({ log: "ocr_dispatch", provider, mode: rangeSize === null ? "single" : "ranges", rangeSize, pageCountKnown: false,
-    readOnly: rangeReadOnly, inputSha256: digestPrefix(inputSha256), bytes: bytes.byteLength });
+    readOnly: rangeReadOnly, inputSha256: digestPrefix(inputSha256), bytes: pdfBlob.size });
   if (rangeSize !== null) {
     return dispatchOcrRanges({ ...reader, immutablePdfKey, size: rangeSize, readOnly: rangeReadOnly,
       provenance: binding ? { readerRevision: binding.readerRevision, readerBindingSha256: await readerBindingSha256(binding) } : {} });
@@ -1054,8 +1058,10 @@ export const JEV_SHADOW_MAX_TIMEOUT_MS = 600_000;
 /** A leg given less than one ordinary OCR request is not dispatched at all. */
 export const JEV_SHADOW_MIN_TIMEOUT_MS = OCR_REQUEST_TIMEOUT_MS;
 /** The leg holds 2x the PDF (3x worst case, see Memory above) plus the answer in a 128 MiB isolate shared with customer work: a larger PDF is skipped, a larger answer is a failed read. */
-/* 31 MiB (was 24): the CDR sanitized output budget (TAVONEL_CDR_OUTPUT_BUDGET on). This admits everything the CDR can emit ONLY while
-   that budget is on; without it LIMITS.output_bytes applies (45 MiB at stage 1) and a 31-45 MiB sanitized PDF is still skipped here.
+/* 31 MiB (was 24), and it STAYS 31 MiB although the CDR response budget is now 44 MiB (streamed): the RunPod load-balancer
+   payload cap is 30 MB for request plus response (a platform cap, not ours to raise), so a 31-44 MiB sanitized PDF can never be
+   sent to the Jev reader. It is skipped here, shadow-only, and the customer path (champion read) is unaffected.
+   Before the streamed response this was the CDR output budget (31 MiB = Cloud Run's 32 MiB cap less 1 MiB).
    The five target documents are predicted at 25.3-29.7 MB. The GPU reader must take the PDF too: its input bound is
    TAVONEL_OCR_MAX_INPUT_BYTES (default 18 MiB at stage 0, 45 MiB at stage 1: workers/foundation-ocr-gpu/app.py), and a PDF over it gets a 4xx.
    Measured sanitized sizes of the pilot scans (2026-12-14): 6.5 MB (8 pages), 9.3 MB (7 pages), 23.3 MB (36 pages, cand-052: skipped at 18 MiB, byteSize 23255675). */
@@ -1221,7 +1227,7 @@ type ReaderPost = {
   env: OcrDispatchEnv;
   url: string;
   ocrKey: string;
-  /** An ArrayBuffer is copied into a Blob per request; a Blob (the Jev leg's) is sent, and re-sent on its retry, as is. */
+  /** An ArrayBuffer is copied into a Blob per request; a Blob (the champion's and the Jev leg's) is sent, and re-sent on its retry, as is. */
   bytes: ArrayBuffer | Blob;
   inputSha256: string;
   binding: ReaderBinding | null;

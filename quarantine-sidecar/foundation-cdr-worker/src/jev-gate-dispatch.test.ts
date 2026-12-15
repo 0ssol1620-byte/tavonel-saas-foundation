@@ -710,7 +710,7 @@ describe("Jev shadow leg: byte caps", () => {
     log.mock.calls.map((call) => JSON.parse(String(call.arguments[0])) as Record<string, unknown>)
       .filter((line) => line.log === "jev_shadow_leg");
 
-  it("the caps are 31 MiB (= 32505856 bytes, the CDR output budget) and 12 MiB (the PDF cap was 24 MiB: the five large bench documents, predicted 25.3-29.7 MB, got no leg)", () => {
+  it("the caps are 31 MiB (= 32505856 bytes; the cap stays although the CDR budget is now 44 MiB: RunPod LB payload cap) and 12 MiB (the PDF cap was 24 MiB: the five large bench documents, predicted 25.3-29.7 MB, got no leg)", () => {
     assert.equal(JEV_SHADOW_MAX_PDF_BYTES, 31 * MIB);
     assert.equal(JEV_SHADOW_MAX_PDF_BYTES, 32_505_856);
     assert.equal(JEV_SHADOW_MAX_RESPONSE_BYTES, 12 * MIB);

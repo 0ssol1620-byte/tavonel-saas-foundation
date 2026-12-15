@@ -334,8 +334,9 @@ async function readWholeDocument(
   const withTimeout = (ms: number) => signal ? AbortSignal.any([signal, AbortSignal.timeout(ms)]) : AbortSignal.timeout(ms);
   const headers = { Authorization: `Bearer ${key}` };
 
-  const bytes = new Uint8Array(await source.arrayBuffer());
-  const digest = await sha256DigestHeader(bytes);
+  // The copy exists only for the digest: no name keeps it alive through the upload below (it was a third
+  // 44 MiB copy beside the caller's Blob and the request body).
+  const digest = await sha256DigestHeader(await source.arrayBuffer());
   if (digest !== declaredDigest) return refusal(422, "OCR source digest does not match the uploaded body");
 
   const upload = new FormData();

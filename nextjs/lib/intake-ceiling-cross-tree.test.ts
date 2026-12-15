@@ -27,7 +27,7 @@ import {
 import { MAX_DERIVED_JSON_BYTES } from "./r2-objects";
 import { INTAKE_APPROVAL_ROLLOUT_ENABLED } from "./intake-approval-rollout";
 import { LARGE_DOCUMENT_POLICY } from "./operations-p0";
-import { WORKER_CDR_ABORT_SECONDS } from "../scripts/ceiling-stage-1b-measure.mjs";
+import { CUSTOMER_PATH_CDR_ABORT_SECONDS, WORKER_CDR_ABORT_SECONDS } from "../scripts/ceiling-stage-1b-measure.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..");
 const WORKER_KEYS = "quarantine-sidecar/foundation-cdr-worker/src/keys.ts";
@@ -147,7 +147,7 @@ const SITES: readonly Site[] = [
     // The production call path bounds a CDR render at the worker's abort, not the CDR's own request
     // timeout; the measurement thresholds (scripts/ceiling-stage-1b-measure.mjs) derive from this number.
     file: WORKER_SANITIZE, name: "CDR request abort ms", pattern: /^ {6}signal: AbortSignal\.timeout\((.+)\),$/gm,
-    expected: WORKER_CDR_ABORT_SECONDS * 1000, source: "ceiling-stage-1b-measure.mjs WORKER_CDR_ABORT_SECONDS",
+    expected: CUSTOMER_PATH_CDR_ABORT_SECONDS * 1000, source: "ceiling-stage-1b-measure.mjs CUSTOMER_PATH_CDR_ABORT_SECONDS (the customer path: Cloud Run's 120 s less a 10 s margin)",
   },
   {
     file: WORKER_TEXT_LAYER, name: "CDR request abort ms", pattern: /^ {6}signal: AbortSignal\.timeout\((.+)\),$/gm,

@@ -73,7 +73,7 @@ const REQUEST_ID_PATTERN = /^[A-Za-z0-9_-]{16,160}$/;
 const DIGEST_PATTERN = /^sha256:[a-f0-9]{64}$/;
 const RECORDED_CDR_HEADERS = [
   "content-type",
-  "content-length",
+  "x-tavonel-cdr-output-bytes",
   "cache-control",
   "retry-after",
   "x-tavonel-cdr-status",
@@ -560,7 +560,7 @@ describe("real handleQueue -> real CDR service -> pinned ClamAV (loopback qualif
       const pdf = h.bucket.snapshot(immutableKey);
       assert.ok(pdf);
       assert.equal(sha256Header(pdf.bytes), outputSha256);
-      assert.equal(String(pdf.bytes.byteLength), cdr.headers["content-length"]);
+      assert.equal(String(pdf.bytes.byteLength), cdr.headers["x-tavonel-cdr-output-bytes"]);
       assert.equal(pdf.contentType, "application/pdf");
       assert.deepEqual(pdf.customMetadata, { stage: "immutable-approved" });
       const pdfText = Buffer.from(pdf.bytes).toString("latin1");

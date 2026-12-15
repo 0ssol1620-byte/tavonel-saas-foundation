@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CDR_OUTPUT_BUDGET_BYTES, MATRIX, THRESHOLDS, WORKER_CDR_ABORT_SECONDS, cells, evaluate, percentile, planText, runCount } from "../scripts/ceiling-stage-1b-measure.mjs";
+import { CDR_OUTPUT_BUDGET_BYTES, CUSTOMER_PATH_CDR_ABORT_SECONDS, MATRIX, THRESHOLDS, WORKER_CDR_ABORT_SECONDS, cells, evaluate, percentile, planText, runCount } from "../scripts/ceiling-stage-1b-measure.mjs";
 
 /*
   The evaluator of the stage-1b measurement plan (docs/runbooks/CEILING_STAGE_1B_MEASUREMENT.md).
@@ -128,6 +128,12 @@ describe("stage 1b evaluation", () => {
     const base = fullRun();
     const aborted = evaluate({ ...base, observations: { ...base.observations, workerCdrAborts: { ...base.observations.workerCdrAborts, "25MiB-80p": 1 } } });
     expect(aborted.verdicts.find((v: { id: string }) => v.id === "workerCdrAbortRuns")?.status).toBe("fail");
+  });
+
+  it("keeps the 1b gate on the 60 s abort while the customer path aborts at 110 s, inside Cloud Run's 120 s", () => {
+    expect(CUSTOMER_PATH_CDR_ABORT_SECONDS).toBe(110);
+    expect(CUSTOMER_PATH_CDR_ABORT_SECONDS).toBeLessThan(120);
+    expect(CUSTOMER_PATH_CDR_ABORT_SECONDS).toBeGreaterThan(WORKER_CDR_ABORT_SECONDS);
   });
 
   it("fails, not passes, when a per-cell observation covers only some cells or the shadow flag is unstated", () => {
