@@ -17,7 +17,7 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 /*
  * The compile runs inline and embeds every unit serially, so a ~4k-unit World needs ~100-120 s
- * (measured 23-27 ms/unit); 60 s killed such compiles. 300 s is what the plan already allows.
+ * (measured 23-27 ms/unit); 60 s killed such compiles. 300 s is what the plan already allows (app/api/account/test-reset/route.ts declares 300 and deploys).
  *
  * shortcut: a compile that still dies leaves a `running` run and orphan units, and a re-run cannot
  * converge because unit_id collides (retrieval-units.ts, retrieval-store.ts insert 409). Upgrade
