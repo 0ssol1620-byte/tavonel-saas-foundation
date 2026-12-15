@@ -56,6 +56,18 @@ describe("GET /api/compile-jobs/{jobId}/events", () => {
     expect(turn).not.toHaveBeenCalled();
   });
 
+  it("does not send an operator-only Core reason to the customer, and keeps the rest of the detail", async () => {
+    const internal = { ...event(158, "failed"), detail: { reason: "CORE_COMPILE_REJECTED", coreReason: "SECRET-INTERNAL-REASON", collectionId: "col-1" } };
+    readEvents.mockResolvedValue({ ok: true, value: [internal] });
+    const body = await (await GET(new Request(`https://tavonel.test/api/compile-jobs/${JOB}/events`),
+      { params: Promise.resolve({ jobId: JOB }) })).text();
+    expect(body).toContain("id: 158\n");
+    expect(body).toContain("CORE_COMPILE_REJECTED");
+    expect(body).toContain("col-1");
+    expect(body).not.toContain("coreReason");
+    expect(body).not.toContain("SECRET-INTERNAL-REASON");
+  });
+
   describe("sources frame (stage per source, read-only)", () => {
     const VERSION = "a".repeat(32);
     const key = (doc: string, name: string) => `immutable/pilot/pilot/${doc}/${VERSION}/${name}`;

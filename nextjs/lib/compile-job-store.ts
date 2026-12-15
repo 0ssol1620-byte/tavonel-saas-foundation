@@ -631,6 +631,21 @@ export async function recordCompileJobSizeLimit(input: {
   return insertCompileJobEvent(input, { reason: input.reason, sizeLimit: input.sizeLimit });
 }
 
+/**
+ * Core's refusal reason, written as its own event just before the failure (same shape as the size
+ * limit above). Operator-only: The events route strips `coreReason` from the customer stream.
+ */
+export async function recordCompileJobCoreReason(input: {
+  job: CompileJob;
+  state: CompileState;
+  documentsReady: number;
+  blocked: CompileBlocker[];
+  code: string;
+  coreReason: string;
+}): Promise<CompileJobResult<{ recorded: true }>> {
+  return insertCompileJobEvent({ ...input, reason: input.code }, { reason: input.code, coreReason: input.coreReason });
+}
+
 async function insertCompileJobEvent(
   input: { job: CompileJob; state: CompileState; documentsReady: number; blocked: CompileBlocker[]; reason: string },
   observed: Record<string, unknown>,

@@ -61,6 +61,17 @@ async function readSourceStagesPayload(
   }
 }
 
+/*
+  The ledger row as a customer's stream may carry it. `detail.coreReason` is Core's own refusal text
+  (recorded for the operator when a compile is rejected) and never leaves the server; every other
+  detail key is unchanged.
+*/
+function publicEvent<E extends { detail: Record<string, unknown> }>(event: E): E {
+  if (!("coreReason" in event.detail)) return event;
+  const { coreReason: _internal, ...detail } = event.detail;
+  return { ...event, detail };
+}
+
 function frame(id: number, event: string, data: unknown) {
   return ENCODER.encode(`id: ${id}\nevent: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 }
@@ -150,7 +161,7 @@ export async function GET(request: Request, context: { params: Promise<{ jobId: 
         }
         for (const event of events.value) {
           cursor = event.sequence;
-          if (!send(frame(event.sequence, event.eventType, event))) break;
+          if (!send(frame(event.sequence, event.eventType, publicEvent(event)))) break;
           // Terminal is the last word. Nothing after it is sent: a later row (cjob-157f2f23
           // seq 159, `structuring` after `failed`) would otherwise overwrite the settled view.
           if (isTerminalCompileState(event.state)) { settled = true; break; }

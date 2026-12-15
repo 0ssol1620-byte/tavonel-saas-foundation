@@ -226,6 +226,28 @@ function canonicalize(value: unknown): string {
   configured" row depend on what the host happened to export, which passed locally and failed on
   Vercel. The default leaves every other caller unchanged.
 */
+/*
+  The reason Core gave when it refused a compile (HTTP 422 CORE_COMPILE_REJECTED carries
+  `{"code":..., "reason": str(exc)}`), kept for the operator and never for the customer.
+
+  Foundation used to drop it: the 2026-12-15 02:05Z rejection of cand-050 source 57db9378 left no
+  trace of why. The worker stores it in the failed job's ledger detail (`coreReason`, no new
+  column) and logs it once; the events route strips it from the stream a customer reads.
+*/
+export const CORE_REASON_MAX_CHARS = 240;
+
+/** A bounded, single-line copy of Core's reason, or null when there is none. Never throws. */
+export function boundCoreReason(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  let text = raw.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, " ").replace(/\s+/g, " ").trim();
+  if (text.length > CORE_REASON_MAX_CHARS) {
+    text = text.slice(0, CORE_REASON_MAX_CHARS);
+    // Never end on half a surrogate pair.
+    if (/[\ud800-\udbff]$/.test(text)) text = text.slice(0, -1);
+  }
+  return text.length > 0 ? text : null;
+}
+
 export function readProductCoreV2Env(env: Partial<NodeJS.ProcessEnv> = process.env): ProductCoreV2Env | null {
   const url = env.FOUNDATION_CORE_V2_URL?.trim() ?? "";
   const hmac = env.FOUNDATION_CORE_V2_HMAC ?? "";
@@ -802,7 +824,7 @@ export async function dispatchProductCoreV2(
   remainingLatencyMs = CORE_CLIENT_TIMEOUT_MS,
 ): Promise<
   | { ok: true; result: ProductCoreV2CompileResponse }
-  | { ok: false; code: string; sizeLimit?: { object: "core-request"; bytes: number; bound: number }
+  | { ok: false; code: string; coreReason?: string; sizeLimit?: { object: "core-request"; bytes: number; bound: number }
     | { object: "core-response"; bytes: number | null; bound: number; coreRequestId: string }
     | { object: "core-output" | "core-package" | "core-candidate"; bytes: number; bound: number; counts: Record<string, number> } }
 > {
@@ -888,7 +910,10 @@ export async function dispatchProductCoreV2(
       const sizeLimit = coreOutputBudgetRefusal(json as Record<string, unknown>);
       return { ok: false, code: errorCode, ...(sizeLimit ? { sizeLimit } : {}) };
     }
-    return { ok: false, code: typeof errorCode === "string" ? errorCode : `CORE_V2_HTTP_${response.status}` };
+    // Core's own words for a refusal (422 CORE_COMPILE_REJECTED): bounded here, stored and logged by the worker, never sent to a customer.
+    const coreReason = boundCoreReason((json as { reason?: unknown } | null)?.reason);
+    return { ok: false, code: typeof errorCode === "string" ? errorCode : `CORE_V2_HTTP_${response.status}`,
+      ...(coreReason ? { coreReason } : {}) };
   }
   const result = json as ProductCoreV2CompileResponse;
   const canonicalCandidate = canonicalJsonWireField(responseText, "candidate");

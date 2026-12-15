@@ -34,6 +34,10 @@ const recordSizeLimit = vi.fn(
   async (_input: { reason: string; sizeLimit: Record<string, unknown> }): Promise<CompileJobResult<{ recorded: true }>> =>
     ({ ok: true, value: { recorded: true } }),
 );
+const recordCoreReason = vi.fn(
+  async (_input: { code: string; coreReason: string }): Promise<CompileJobResult<{ recorded: true }>> =>
+    ({ ok: true, value: { recorded: true } }),
+);
 
 const openJobs = vi.fn(async (): Promise<CompileJobResult<CompileJob[]>> => ({ ok: true, value: [] }));
 const claimLease = vi.fn(async (_input: { job: CompileJob }): Promise<CompileJobResult<{ claimed: boolean }>> =>
@@ -49,6 +53,7 @@ vi.mock("./compile-job-store", async (importOriginal) => {
     countCompileJobDeferrals: countDeferrals,
     recordCompileJobDeferral: recordDeferral,
     recordCompileJobSizeLimit: recordSizeLimit,
+    recordCompileJobCoreReason: recordCoreReason,
   };
 });
 vi.mock("./collection-compile-run", () => ({
@@ -133,6 +138,7 @@ beforeEach(() => {
   countDeferrals.mockResolvedValue({ ok: true, value: 0 });
   recordDeferral.mockResolvedValue({ ok: true, value: { recorded: true } });
   recordSizeLimit.mockReset().mockResolvedValue({ ok: true, value: { recorded: true } });
+  recordCoreReason.mockReset().mockResolvedValue({ ok: true, value: { recorded: true } });
 });
 
 describe("the durable compile worker", () => {
@@ -405,6 +411,37 @@ describe("the durable compile worker", () => {
     expect(recordSizeLimit).toHaveBeenCalledWith(expect.objectContaining({ reason: "JSON_TOO_LARGE", sizeLimit, state: "structuring" }));
     expect(advance).toHaveBeenLastCalledWith(expect.objectContaining({ state: "failed", errorCode: "JSON_TOO_LARGE" }));
     expect(recordSizeLimit.mock.invocationCallOrder[0]).toBeLessThan(advance.mock.invocationCallOrder.at(-1)!);
+  });
+
+  it("records Core's bounded refusal reason before failing a 422, with no retry and the same error code", async () => {
+    // 2026-12-15 02:05Z: cand-050 source 57db9378 was refused and the reason was dropped.
+    group.mockReturnValue([DOCUMENT("doc-a", "ocr_ready"), DOCUMENT("doc-b", "ocr_ready")]);
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    runCompile.mockResolvedValue({ ok: false, status: 503, code: "CORE_COMPILE_REJECTED", payload: {},
+      coreReason: "initial compile produced no knowledge units" });
+    const turn = await runCompileJobTurn(job());
+    expect(turn.note).toBe("failed");
+    expect(recordCoreReason).toHaveBeenCalledWith(expect.objectContaining({
+      code: "CORE_COMPILE_REJECTED", coreReason: "initial compile produced no knowledge units", state: "structuring" }));
+    expect(recordCoreReason.mock.invocationCallOrder[0]).toBeLessThan(advance.mock.invocationCallOrder.at(-1)!);
+    expect(advance).toHaveBeenLastCalledWith(expect.objectContaining({ state: "failed", errorCode: "CORE_COMPILE_REJECTED" }));
+    expect(recordDeferral).not.toHaveBeenCalled();
+    expect(warned).toHaveBeenCalledOnce();
+    expect(JSON.parse(String(warned.mock.calls[0]![0]))).toEqual({ event: "core_compile_refused", jobId: job().jobId,
+      code: "CORE_COMPILE_REJECTED", reason: "initial compile produced no knowledge units" });
+    warned.mockRestore();
+  });
+
+  it("writes no reason event and no log line when Core gave none", async () => {
+    group.mockReturnValue([DOCUMENT("doc-a", "ocr_ready"), DOCUMENT("doc-b", "ocr_ready")]);
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    runCompile.mockResolvedValue({ ok: false, status: 503, code: "CORE_COMPILE_REJECTED", payload: {} });
+    const turn = await runCompileJobTurn(job());
+    expect(turn.note).toBe("failed");
+    expect(recordCoreReason).not.toHaveBeenCalled();
+    expect(warned).not.toHaveBeenCalled();
+    expect(advance).toHaveBeenLastCalledWith(expect.objectContaining({ state: "failed", errorCode: "CORE_COMPILE_REJECTED" }));
+    warned.mockRestore();
   });
 
   it("defers a Core timeout for a later turn instead of failing the job, and writes no size event", async () => {

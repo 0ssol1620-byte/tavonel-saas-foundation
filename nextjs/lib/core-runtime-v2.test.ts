@@ -14,6 +14,8 @@ import {
   CORE_V2_REVISION_COMPILE_FLAG,
   PRODUCT_CORE_RESPONSE_SCHEMA,
   buildProductCoreV2Request,
+  CORE_REASON_MAX_CHARS,
+  boundCoreReason,
   dispatchProductCoreV2,
   productCoreV2CollectionId,
   productCoreV2RevisionId,
@@ -228,6 +230,36 @@ describe("Python Product-Core v2 dispatch", () => {
     // An error body over the bound (or with a broken length) is the platform's failure, not an output size.
     vi.stubGlobal("fetch", async () => new Response("x", { status: 502, headers: { "content-length": "not-a-number" } }));
     expect(await dispatchProductCoreV2(env, "pilot", inputs())).toEqual({ ok: false, code: "CORE_V2_HTTP_502" });
+  });
+
+  it("carries Core's refusal reason out of a 422, bounded and on one line, and absent when Core gave none", async () => {
+    const env = { url: "https://core-v2.example", hmac: "x".repeat(32) };
+    vi.stubGlobal("fetch", async () => Response.json({ code: "CORE_COMPILE_REJECTED", reason: "initial compile produced no knowledge units" }, { status: 422 }));
+    expect(await dispatchProductCoreV2(env, "pilot", inputs())).toEqual({ ok: false, code: "CORE_COMPILE_REJECTED",
+      coreReason: "initial compile produced no knowledge units" });
+
+    vi.stubGlobal("fetch", async () => Response.json({ code: "CORE_COMPILE_REJECTED", reason: "line one\r\n\u0000line\ttwo\u2028 end" + " y".repeat(400) }, { status: 422 }));
+    const bounded = await dispatchProductCoreV2(env, "pilot", inputs());
+    expect(bounded).toMatchObject({ ok: false, code: "CORE_COMPILE_REJECTED" });
+    const reason = (bounded as { coreReason?: string }).coreReason!;
+    expect(reason.startsWith("line one line two end y")).toBe(true);
+    expect(reason.length).toBeLessThanOrEqual(240);
+    expect(reason).not.toMatch(/[\u0000-\u001f\u2028]/);
+
+    for (const body of [{ code: "CORE_COMPILE_REJECTED" }, { code: "CORE_COMPILE_REJECTED", reason: 7 }, { code: "CORE_COMPILE_REJECTED", reason: " \n " }]) {
+      vi.stubGlobal("fetch", async () => Response.json(body, { status: 422 }));
+      expect(await dispatchProductCoreV2(env, "pilot", inputs())).toEqual({ ok: false, code: "CORE_COMPILE_REJECTED" });
+    }
+  });
+
+  it("bounds a reason to one line of at most 240 characters, and to null when there is nothing to keep", () => {
+    expect(boundCoreReason("initial compile produced no knowledge units")).toBe("initial compile produced no knowledge units");
+    for (const raw of [undefined, null, 7, {}, [], "", "  \n\t "]) expect(boundCoreReason(raw)).toBeNull();
+    expect(boundCoreReason("  a\u0000b\r\n\tc\u2028d\u007fe  f ")).toBe("a b c d e f");
+    expect(boundCoreReason("x".repeat(5_000))!.length).toBe(CORE_REASON_MAX_CHARS);
+    const cut = boundCoreReason("x".repeat(CORE_REASON_MAX_CHARS - 1) + "\u{1F600}tail")!;
+    expect(cut.length).toBeLessThanOrEqual(CORE_REASON_MAX_CHARS);
+    expect(cut).not.toMatch(/[\ud800-\udbff]$/);
   });
 
   it("uses a dedicated v2 HMAC so the v1 fallback can rotate independently", () => {

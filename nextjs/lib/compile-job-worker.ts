@@ -12,6 +12,7 @@ import {
   isRestingCompileState,
   readExpiredBlockedCompileJobs,
   readOpenCompileJobs,
+  recordCompileJobCoreReason,
   recordCompileJobDeferral,
   recordCompileJobSizeLimit,
 } from "./compile-job-store";
@@ -569,6 +570,12 @@ async function advanceCompileJobTurn(job: CompileJob, deadlineAt: number): Promi
     }
     if (RELEASE_GATE_NOT_READY.includes(run.code)) return deferRun(run.code, MAX_RELEASE_GATE_DEFERRALS);
     if (isTransientCoreCompileFailure(run.code)) return deferCoreRetry(run.code);
+    if (run.coreReason) {
+      // Best effort, like the size row below: the failure is settled whether or not this lands. 422 stays non-retryable.
+      console.warn(JSON.stringify({ event: "core_compile_refused", jobId: job.jobId, code: run.code, reason: run.coreReason }));
+      await recordCompileJobCoreReason({ job, state: "structuring", documentsReady: classified.ready.length,
+        blocked: classified.blocked, code: run.code, coreReason: run.coreReason });
+    }
     const sizeLimit = run.payload.sizeLimit;
     if (sizeLimit && typeof sizeLimit === "object") {
       // Best effort: the failure below is recorded whether or not this row lands. Not deduplicated:
