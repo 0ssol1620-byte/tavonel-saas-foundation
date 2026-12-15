@@ -14,7 +14,7 @@ import subprocess
 import tempfile
 import warnings
 import zipfile
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -25,7 +25,7 @@ from typing import Annotated, Final
 import pypdfium2 as pdfium
 import pypdfium2.raw as pdfium_c
 from fastapi import BackgroundTasks, FastAPI, File, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from PIL import Image, UnidentifiedImageError
 from request_boundary import AUTHENTICATED_PATHS, CdrRequestBoundary
 
@@ -127,17 +127,20 @@ INTAKE_CEILING_STAGE_ENV: Final = "TAVONEL_INTAKE_CEILING_STAGE"
 # PDF rebuilt from pixels, never a truncation. A document that does not fit even at the last rung is
 # refused by the same named 422 as before. The budget is the handoff bound the three trees already pin
 # (LIMITS.output_bytes: this file, the GPU reader's MAX_INPUT_BYTES, the worker's MAX_SANITIZED_BYTES),
-# clamped to what one Cloud Run response can carry. Nothing here is a new customer-visible limit.
-#   CLOUD_RUN_RESPONSE_CAP_BYTES  documented HTTP/1 non-streaming response cap (cloud.google.com/run/quotas)
-#   response margin               1 MiB for headers and framing; the largest response measured to pass is
-#                                 28.9 MiB (WO-CEILING-3), so the 28.9-31 MiB band is unmeasured
+# clamped to what one streamed Cloud Run response carries. Nothing here is a new customer-visible limit.
+#   CLOUD_RUN_RESPONSE_CAP_BYTES  documented HTTP/1 non-streaming response cap (cloud.google.com/run/quotas): it
+#                                 applies to a response with a content-length, not to a chunked/streamed one
+#   STREAMED_RESPONSE_BUDGET      44 MiB: /v1/disarm now streams the file (chunked, no content-length), so the cap
+#                                 above no longer binds; 44 MiB is the stage-1 45 MiB handoff bound less 1 MiB.
+#                                 Unmeasured on Cloud Run until the 0-percent revision is driven (see the PR)
 #   reserve                       3 percent of the budget; each page is costed as a whole one-page PDF, which
 #                                 over-counts the structure the joined document shares, so this is slack
 # UNCALIBRATED: the ladder's rungs are chosen from a 40-page OCR comparison, not a calibration corpus.
 OUTPUT_BUDGET_ENV: Final = "TAVONEL_CDR_OUTPUT_BUDGET"
 CLOUD_RUN_RESPONSE_CAP_BYTES: Final = 32 * 1024 * 1024
-CLOUD_RUN_RESPONSE_MARGIN_BYTES: Final = 1024 * 1024
-RESPONSE_BUDGET_BYTES: Final = CLOUD_RUN_RESPONSE_CAP_BYTES - CLOUD_RUN_RESPONSE_MARGIN_BYTES
+STREAMED_RESPONSE_BUDGET_BYTES: Final = 44 * 1024 * 1024
+STREAM_CHUNK_BYTES: Final = 1024 * 1024
+OUTPUT_BYTES_HEADER: Final = "x-tavonel-cdr-output-bytes"
 BUDGET_RESERVE_PERCENT: Final = 3
 BUDGET_RECEIPT_SCHEMA: Final = "tavonel.cdr_raster_budget.v1"
 
@@ -836,8 +839,8 @@ def requested_page_range(request_id: str | None) -> tuple[int, int] | None:
 
 
 def output_budget_bytes() -> int:
-    """The bytes one request's output may take: the handoff bound, clamped to one Cloud Run response."""
-    return min(LIMITS.output_bytes, RESPONSE_BUDGET_BYTES)
+    """The bytes one request's output may take: the handoff bound, clamped to what one streamed response carries."""
+    return min(LIMITS.output_bytes, STREAMED_RESPONSE_BUDGET_BYTES)
 
 
 def _one_page_pdf(page_width: float, page_height: float, bitmap: pdfium.PdfBitmap, rung: RasterRung) -> bytes:
@@ -1109,12 +1112,18 @@ def healthz() -> JSONResponse:
     return JSONResponse(content=content, headers={"cache-control": "no-store"})
 
 
+def _file_chunks(path: Path) -> Iterator[bytes]:
+    with path.open("rb") as handle:
+        while chunk := handle.read(STREAM_CHUNK_BYTES):
+            yield chunk
+
+
 @app.post("/v1/disarm")
 def disarm(
     background_tasks: BackgroundTasks,
     request: Request,
     source: UploadFile = File(...),
-) -> FileResponse:
+) -> StreamingResponse:
     expected_digest = getattr(request.state, "cdr_authenticated_input_sha256", None)
     if not isinstance(expected_digest, str):
         raise HTTPException(401, "CDR request boundary authentication is required")
@@ -1144,13 +1153,16 @@ def disarm(
     finally:
         source.file.close()
     background_tasks.add_task(remove_tree, work_dir)
-    return FileResponse(
-        output_path,
+    # Streamed (chunked, deliberately NO content-length): Cloud Run's 32 MiB response cap applies to a
+    # fixed-length response, so this is what lets a 32-44 MiB sanitized PDF through. The worker still
+    # verifies the whole body against x-tavonel-cdr-output-sha256 (and the length below) before storing it.
+    return StreamingResponse(
+        _file_chunks(output_path),
         media_type="application/pdf",
-        filename="sanitized.pdf",
         headers={
             "cache-control": "no-store",
-            "content-length": str(byte_size),
+            "content-disposition": 'attachment; filename="sanitized.pdf"',
+            OUTPUT_BYTES_HEADER: str(byte_size),
             "x-tavonel-cdr-status": "clean",
             "x-tavonel-input-sha256": expected_digest,
             "x-tavonel-cdr-output-mime": "application/pdf",

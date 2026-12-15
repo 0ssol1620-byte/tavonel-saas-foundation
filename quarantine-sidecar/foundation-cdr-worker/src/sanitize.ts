@@ -107,25 +107,45 @@ const STAGE_BOUNDS: Record<IntakeCeilingStage, { maxSourceBytes: number; maxSani
 /** The response is larger than the bound the caller set. Distinct so a caller can name it. */
 class ResponseBoundExceeded extends RetryableError {}
 
+/** The CDR's streamed (chunked, no content-length) answer names its byte length here (cdr-cloudrun/app.py OUTPUT_BYTES_HEADER). */
+const CDR_OUTPUT_BYTES_HEADER = "x-tavonel-cdr-output-bytes";
+
+/**
+ * The whole body, bounded by `limit`. When the answer states its length (content-length, or the CDR's
+ * output-bytes header for a streamed answer) one buffer of exactly that size is filled in place, so a 44 MiB
+ * PDF is held once instead of as a chunk list plus its join (2x). A stated length the body does not match
+ * is a failure: the answer is never accepted short, long, or with two disagreeing lengths.
+ */
 async function boundedResponseBytes(response: Response, limit: number): Promise<ArrayBuffer> {
-  const declared = response.headers.get("content-length");
-  if (declared !== null && (!/^\d+$/.test(declared) || Number(declared) > limit)) {
+  const stated = [response.headers.get("content-length"), response.headers.get(CDR_OUTPUT_BYTES_HEADER)]
+    .filter((value): value is string => value !== null);
+  if (stated.some((value) => !/^\d+$/.test(value) || Number(value) > limit)) {
     await response.body?.cancel();
     throw new ResponseBoundExceeded("CDR response exceeds its allowed bound");
   }
+  if (stated.length === 2 && stated[0] !== stated[1]) {
+    await response.body?.cancel();
+    throw new RetryableError("CDR response length did not match");
+  }
+  const expected = stated.length > 0 ? Number(stated[0]) : null;
   if (!response.body) throw new RetryableError("CDR response body is missing");
   const reader = response.body.getReader();
+  const filled = expected === null ? null : new Uint8Array(expected);
   const chunks: Uint8Array[] = [];
   let length = 0;
   try {
     while (true) {
       const next = await reader.read();
       if (next.done) break;
+      const start = length;
       length += next.value.byteLength;
       if (length > limit) throw new ResponseBoundExceeded("CDR response exceeds its allowed bound");
-      chunks.push(next.value);
+      // Past the stated length nothing is copied: the length check below fails the answer.
+      if (filled === null) chunks.push(next.value);
+      else if (length <= filled.byteLength) filled.set(next.value, start);
     }
-    if (declared !== null && Number(declared) !== length) throw new RetryableError("CDR response length did not match");
+    if (expected !== null && expected !== length) throw new RetryableError("CDR response length did not match");
+    if (filled) return filled.buffer as ArrayBuffer;
     const bytes = new Uint8Array(length);
     let offset = 0;
     for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
@@ -667,7 +687,9 @@ async function requestDisarm(ctx: DisarmContext, pageRange: [number, number] | n
       },
       body: form,
       redirect: "manual",
-      signal: AbortSignal.timeout(60_000),
+      // 110 s (was 60): a 40+ MiB sanitized PDF is rendered and then downloaded inside this one abort, and the
+      // Cloud Run request timeout is 120 s. Pinned to ceiling-stage-1b-measure.mjs CUSTOMER_PATH_CDR_ABORT_SECONDS.
+      signal: AbortSignal.timeout(110_000),
     });
   } catch {
     throw new RetryableError("synthetic CDR request failed");

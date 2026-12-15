@@ -9,6 +9,7 @@ without relaxing any per-range ceiling.
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import os
@@ -432,12 +433,14 @@ class OutputBudgetTest(unittest.TestCase):
         self.assertNotEqual(completed.returncode, 0)
         self.assertIn("TAVONEL_CDR_OUTPUT_BUDGET must be 0 or 1", completed.stderr)
 
-    def test_the_budget_is_the_handoff_bound_clamped_to_one_cloud_run_response(self) -> None:
-        self.assertEqual(app_module.RESPONSE_BUDGET_BYTES, 31 * 1024 * 1024)
-        self.assertLess(app_module.RESPONSE_BUDGET_BYTES, app_module.CLOUD_RUN_RESPONSE_CAP_BYTES)
+    def test_the_budget_is_the_handoff_bound_clamped_to_one_streamed_response(self) -> None:
+        # Streamed (no content-length), so Cloud Run's 32 MiB fixed-length cap no longer binds: 44 MiB.
+        self.assertEqual(app_module.STREAMED_RESPONSE_BUDGET_BYTES, 44 * 1024 * 1024)
+        self.assertGreater(app_module.STREAMED_RESPONSE_BUDGET_BYTES, app_module.CLOUD_RUN_RESPONSE_CAP_BYTES)
+        self.assertLessEqual(app_module.STREAMED_RESPONSE_BUDGET_BYTES, app_module.STAGE_LIMITS["1"].output_bytes)
         for limits, expected in ((PRODUCTION_LIMITS, 18 * 1024 * 1024),
                                  (app_module.STAGE_LIMITS["1b"], 18 * 1024 * 1024),
-                                 (app_module.STAGE_LIMITS["1"], 31 * 1024 * 1024)):
+                                 (app_module.STAGE_LIMITS["1"], 44 * 1024 * 1024)):
             with self.subTest(output_bytes=limits.output_bytes), patch.object(app_module, "LIMITS", limits):
                 self.assertEqual(app_module.output_budget_bytes(), expected)
 
@@ -720,7 +723,7 @@ class PageRangeShareTest(unittest.TestCase):
 
 
 class ResponseClampTest(unittest.TestCase):
-    """At the stage whose handoff bound is 45 MiB, the budget is still one Cloud Run response: 31 MiB."""
+    """At the stage whose handoff bound is 45 MiB, the budget is one streamed Cloud Run response: 44 MiB (was 31)."""
 
     STAGE_1 = app_module.STAGE_LIMITS["1"]
 
@@ -743,15 +746,17 @@ class ResponseClampTest(unittest.TestCase):
     def test_the_stage_one_handoff_bound_is_above_the_response_clamp(self) -> None:
         self.assertEqual(self.STAGE_1.output_bytes, 45 * MIB)
         with patch.object(app_module, "LIMITS", self.STAGE_1):
-            self.assertEqual(app_module.output_budget_bytes(), 31 * MIB)
+            self.assertEqual(app_module.output_budget_bytes(), 44 * MIB)
 
-    def test_31_mib_is_accepted_and_31_mib_plus_one_is_refused_with_the_switch_on(self) -> None:
-        size, report = self.raster_of_size(31 * MIB, enabled=True)
-        self.assertEqual((size, report["budgetBytes"]), (31 * MIB, 31 * MIB))
-        self.assertEqual(refused_by(lambda: self.raster_of_size(31 * MIB + 1, enabled=True)), REFUSED)
+    def test_44_mib_is_accepted_and_44_mib_plus_one_is_refused_with_the_switch_on(self) -> None:
+        size, report = self.raster_of_size(44 * MIB, enabled=True)
+        self.assertEqual((size, report["budgetBytes"]), (44 * MIB, 44 * MIB))
+        self.assertEqual(refused_by(lambda: self.raster_of_size(44 * MIB + 1, enabled=True)), REFUSED)
 
-    def test_the_same_output_is_not_clamped_with_the_switch_off(self) -> None:
-        self.assertEqual(self.raster_of_size(31 * MIB + 1, enabled=False)[0], 31 * MIB + 1)
+    def test_the_same_output_is_not_clamped_with_the_switch_off_but_the_stage_bound_still_refuses(self) -> None:
+        self.assertEqual(self.raster_of_size(44 * MIB + 1, enabled=False)[0], 44 * MIB + 1)
+        self.assertEqual(self.raster_of_size(45 * MIB, enabled=False)[0], 45 * MIB)
+        self.assertEqual(refused_by(lambda: self.raster_of_size(45 * MIB + 1, enabled=False)), REFUSED)
 
 
 class LadderTest(unittest.TestCase):
@@ -800,6 +805,73 @@ class LadderTest(unittest.TestCase):
             document.close()
         self.assertAlmostEqual(float(width), 300.0, places=1)
         self.assertAlmostEqual(float(height), 400.0, places=1)
+
+
+class StreamedResponseTest(unittest.TestCase):
+    """/v1/disarm streams the sanitized PDF (chunked, no content-length): Cloud Run's 32 MiB cap is a fixed-length cap.
+
+    The length travels in `x-tavonel-cdr-output-bytes` and the worker verifies the whole body against
+    `x-tavonel-cdr-output-sha256`. Synthetic bytes only; no customer file.
+    """
+
+    @staticmethod
+    def synthetic_pdf(size: int) -> bytes:
+        head = b"%PDF-1.7\n"
+        return head + (hashlib.sha256(b"synthetic").digest() * (size // 32 + 1))[: size - len(head)]
+
+    def disarm_writing(self, output: bytes, request_id: str, source: bytes | None = None) -> object:
+        def fake_rasterize(source_path: Path, target: Path, page_range: object, report: dict[str, object]) -> tuple[int, int, int]:
+            target.write_bytes(output)
+            return len(output), 1, 1
+
+        with patch.object(app_module, "rasterize_pages", fake_rasterize):
+            return post(source or blank_pdf(1), request_id)
+
+    def test_a_40_mib_output_is_streamed_whole_with_its_digest_and_length(self) -> None:
+        output = self.synthetic_pdf(40 * MIB)
+        self.assertGreater(len(output), app_module.CLOUD_RUN_RESPONSE_CAP_BYTES)
+        response = self.disarm_writing(output, "a1b2c3d4e5f60718293a4b5c")
+        self.assertEqual(response.status_code, 200)  # type: ignore[attr-defined]
+        headers = response.headers  # type: ignore[attr-defined]
+        # Chunked: a content-length is what Cloud Run's 32 MiB cap counts.
+        self.assertNotIn("content-length", headers)
+        self.assertEqual(headers["x-tavonel-cdr-output-bytes"], str(len(output)))
+        self.assertEqual(headers["x-tavonel-cdr-output-sha256"], "sha256:" + hashlib.sha256(output).hexdigest())
+        self.assertEqual(headers["x-tavonel-cdr-status"], "clean")
+        self.assertEqual(headers["content-type"], "application/pdf")
+        self.assertEqual(headers["cache-control"], "no-store")
+        self.assertEqual(response.content, output)  # type: ignore[attr-defined]
+
+    def test_the_work_directory_is_removed_after_the_stream(self) -> None:
+        seen: list[Path] = []
+
+        def fake_rasterize(source_path: Path, target: Path, page_range: object, report: dict[str, object]) -> tuple[int, int, int]:
+            seen.append(target.parent)
+            target.write_bytes(self.synthetic_pdf(MIB))
+            return MIB, 1, 1
+
+        with patch.object(app_module, "rasterize_pages", fake_rasterize):
+            self.assertEqual(post(blank_pdf(1), "b1b2c3d4e5f60718293a4b5c").status_code, 200)
+        self.assertEqual(len(seen), 1)
+        self.assertFalse(seen[0].exists())
+
+    def test_a_ranged_answer_keeps_its_range_headers_and_names_its_length(self) -> None:
+        response = post(blank_pdf(3), "c1b2c3d4e5f60718293a4b5c_p0_2")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["x-tavonel-cdr-source-pages"], "3")
+        self.assertEqual(response.headers["x-tavonel-cdr-page-range"], "0-2")
+        self.assertEqual(response.headers["x-tavonel-cdr-output-bytes"], str(len(response.content)))
+
+    def test_a_hostile_oversize_answer_is_still_a_422_on_the_wire_and_streams_nothing(self) -> None:
+        def save(document: object, target: Path) -> None:
+            target.write_bytes(self.synthetic_pdf(45 * MIB + 1))
+
+        for enabled in (True, False):
+            with self.subTest(budget=enabled), patch.object(app_module, "LIMITS", app_module.STAGE_LIMITS["1"]), \
+                    patch.object(app_module, "OUTPUT_BUDGET_ENABLED", enabled), patch.object(app_module, "_save_pdf", save):
+                response = post(blank_pdf(1), f"d1b2c3d4e5f60718293a4b5c{int(enabled)}")
+            self.assertEqual((response.status_code, response.json()["detail"]), REFUSED)
+            self.assertNotIn("x-tavonel-cdr-output-bytes", response.headers)
 
 
 if __name__ == "__main__":

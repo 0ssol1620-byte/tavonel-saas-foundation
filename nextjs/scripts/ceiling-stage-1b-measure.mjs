@@ -50,8 +50,19 @@ import { fileURLToPath } from "node:url";
  * each retry re-posting the whole source, then the message goes to the dead-letter queue. A render that
  * takes 61-120 s therefore passes a direct CDR timing and still ends accepted-then-dropped, paid.
  * The timing thresholds below are derived from this number, not from service.yaml's 120 s.
+ *
+ * This is the stage-1b gate's number and it stays 60: the gate was measured and passed against it, and
+ * raising it would loosen T3. text-layer-shadow.ts is still pinned to it. The CUSTOMER PATH's abort
+ * (sanitize.ts) is `CUSTOMER_PATH_CDR_ABORT_SECONDS` below.
  */
 export const WORKER_CDR_ABORT_SECONDS = 60;
+
+/**
+ * The customer path's abort of its CDR request (sanitize.ts `AbortSignal.timeout(110_000)`): a 40+ MiB
+ * sanitized PDF is rendered and downloaded inside it, so it is the Cloud Run request timeout (120 s,
+ * service.yaml) less a 10 s margin. intake-ceiling-cross-tree.test.ts pins sanitize.ts to this number.
+ */
+export const CUSTOMER_PATH_CDR_ABORT_SECONDS = 110;
 
 export const MATRIX = Object.freeze({
   sizesMiB: Object.freeze([10, 15, 25]),

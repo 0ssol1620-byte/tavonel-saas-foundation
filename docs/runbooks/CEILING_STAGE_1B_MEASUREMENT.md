@@ -41,10 +41,13 @@ keep deploying stage 0 until someone sets the var in a reviewed release.
 
 ## Questions the scoping report left open, answered from code
 
-- **Is the CDR's `FileResponse` streamed?** It is read from disk in chunks, but `/v1/disarm` sets an explicit
-  `content-length` (`app.py`), so on the wire it is a fixed-length response, which Cloud Run's 32 MiB
+- **Is the CDR's `FileResponse` streamed?** It was read from disk in chunks, but `/v1/disarm` set an explicit
+  `content-length` (`app.py`), so on the wire it was a fixed-length response, which Cloud Run's 32 MiB
   non-streaming cap is most likely to count. **Unproven**, and moot for 1b if the output stays 18 MiB: 18 < 32.
-  It matters again the moment anyone raises the output bound past about 30 MiB.
+  Superseded 2026-12-15 (PR "Raise the CDR response budget to 44 MiB"): `/v1/disarm` now streams the file
+  (chunked, no `content-length`, length in `x-tavonel-cdr-output-bytes`) and the stage-1 response budget is
+  44 MiB. That is **unmeasured on Cloud Run** until a 0-percent revision answers a >32 MiB response; the
+  stage-1b figures in this runbook (18 MiB, 60 s) were measured before it and are not restated.
 - **GPU reader `MAX_INPUT_BYTES`.** 18 MiB, equal to the CDR's output bound (pinned). Unchanged at 1b.
 - **CDR output for a 25 MiB, 80-page input: worst case, derived.** The CDR renders each page and embeds the bitmap in
   an image-only PDF (`page_image.set_bitmap`, Flate), so output size follows the rendered content, not the input
@@ -166,6 +169,10 @@ passes a direct CDR timing against the CDR's 120 s timeout and still ends in the
 the wrong bound. T3 states the direct-call proxy with a 10% margin for the 25 MiB upload and the response that a
 direct call does not pay (the margin is proposed, not measured); T3b is the arbiter, observed by running the same
 cells through the measurement Worker, and a single abort fails it. Both are UNCALIBRATED.
+
+Since 2026-12-15 the customer path's abort (`sanitize.ts`) is 110 s (`CUSTOMER_PATH_CDR_ABORT_SECONDS`, pinned by
+`intake-ceiling-cross-tree.test.ts`) so that a 40+ MiB render plus download fits inside Cloud Run's 120 s; the
+stage-1b gate above is deliberately left at 60 s (it was measured against it; `text-layer-shadow.ts` also stays 60 s).
 
 p50 and p95 are reported per cell; with 5 repeats a p95 is the maximum, so a cell's p95 is not a stable estimate
 and the proposal is to read it as "worst of five". That rule is why the output size is gated only at its maximum and
