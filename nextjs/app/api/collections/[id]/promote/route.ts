@@ -26,17 +26,16 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 /*
  * Promotion now also compiles the World's retrieval index (audit R4-01), which embeds every
- * compiled unit, so this handler needs the same wall clock /ask has rather than the platform
- * default. The compile is idempotent per world version: a request that dies mid-compile leaves
- * either a `running` run no query can read or a `failed` one, and the retry -- or
- * POST /v1/collections/{id}/retrieval-index -- converges on a single completed run.
+ * compiled unit serially (~4k units need ~100-120 s), so this handler gets 300 s, the same as
+ * POST /v1/collections/{id}/retrieval-index, rather than the platform default.
  *
- * ponytail: inline compile, bounded by this function's deadline. A corpus large enough to
- * outlast 60s of embedding needs the compile moved onto the compile-job worker; the recompile
- * endpoint is the recovery path until then, and the reported index state says plainly when it
- * is missing rather than letting /ask look healthy while it serves the fallback.
+ * shortcut: inline compile, bounded by this deadline. A compile that dies still leaves a `running`
+ * run and orphan units, and a re-run cannot converge because unit_id collides (retrieval-units.ts,
+ * retrieval-store.ts insert 409); the reported index state says plainly when the index is missing
+ * rather than letting /ask look healthy on the fallback. Upgrade to a resumable compile / job
+ * runner when a world needs more than ~250 s.
  */
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 const NO_STORE = { "Cache-Control": "no-store" };
 const SHA256 = /^sha256:[a-f0-9]{64}$/;

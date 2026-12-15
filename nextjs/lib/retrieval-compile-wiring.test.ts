@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { compileCollectionCandidate, type CollectionOcrInput } from "./collection-compiler";
 
@@ -490,5 +492,18 @@ describe("which run describes the index, when several exist for one world versio
     const state = await readRetrievalIndexState(scope);
     expect(state.status).toBe("failed");
     expect(state.errorClass).toBe("RETRIEVAL_STORE_READ_FAILED");
+  });
+});
+
+describe("the inline compile deadline", () => {
+  // Next parses segment config statically, so the declaration is read from the source, not imported.
+  it.each([
+    "app/api/collections/[id]/promote/route.ts",
+    "app/api/v1/collections/[id]/retrieval-index/route.ts",
+  ])("%s declares 300 s and no longer claims 60", (route) => {
+    const source = readFileSync(resolve(import.meta.dirname, "..", route), "utf8");
+    expect(source).toMatch(/^export const maxDuration = 300;\r?$/m);
+    expect(source).not.toMatch(/maxDuration = 60/);
+    expect(source).not.toMatch(/outlast 60s|(?:in|within) 60 ?s/);
   });
 });
