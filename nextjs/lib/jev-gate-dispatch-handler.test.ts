@@ -1,11 +1,12 @@
 import { createHash, createHmac } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   estimateJevDocumentReserveMicro,
   verifyGateContext,
   JEV_GATE_OFF,
   type AdmissionFacts,
   type JevGateConfig,
+  createSupabaseJevGateStore,
   jevChunkRefusal,
   jevChunkSetComplete,
   parseJevChunk,
@@ -377,14 +378,15 @@ describe("split transmission: complete with chunk", () => {
       const mem = memoryStore();
       await complete(mem.store, chunkOf(0, 0), receipts(29));
       const before = mem.rows.length;
+      const settledBefore = mem.settled.length;
       const res = await run(mem);
       expect(res.status).toBe(status);
-      expect(res.body).toMatchObject({ ok: false, code });
+      expect(res.body).toMatchObject({ ok: false, code, chunkCode: code });
       expect(mem.rows).toHaveLength(before);
-      if (status === 422) {
-        // Spend is unproven: the full reserve settles, never an estimate down.
-        expect(res.body).toMatchObject({ receiptsRefused: true, settledMicro: 5000, receiptsRecorded: 0 });
-      }
+      // The reader was billed: the full reserve settles (400 and 422 alike), never an estimate down.
+      expect(res.body).toMatchObject({ receiptsRefused: true, settledMicro: 5000, receiptsRecorded: 0 });
+      expect(mem.settled).toHaveLength(settledBefore + 1);
+      expect(mem.settled.at(-1)!.micro).toBe(5000);
     });
   };
   refuse("a page-range overlap", "CHUNK_RANGE_OVERLAP", 422,
@@ -420,16 +422,41 @@ describe("split transmission: complete with chunk", () => {
     expect(mem.rows).toHaveLength(30);
   });
 
-  it("refuses a chunk when the store cannot read the document's rows", async () => {
+  it("a transient chunk-store failure is a retryable 503: nothing stored, nothing settled, retry succeeds", async () => {
+    const mem = memoryStore();
+    const read = mem.store.readChunkRows!;
+    let down = true;
+    mem.store.readChunkRows = async (ws, doc) => (down ? null : read(ws, doc));
+    const chunk = chunkOf(0, 0);
+    const first = await complete(mem.store, chunk, receipts(29));
+    expect(first.status).toBe(503);
+    expect(first.body).toMatchObject({ ok: false, code: "CHUNK_STORE_UNAVAILABLE", chunkCode: "CHUNK_STORE_UNAVAILABLE", settled: false });
+    expect(mem.rows).toHaveLength(0);
+    expect(mem.settled).toHaveLength(0);
+    down = false;
+    const retry = await complete(mem.store, chunk, receipts(29));
+    expect(retry.status).toBe(200);
+    expect(retry.body).toMatchObject({ ok: true, chunkCode: null, receiptsRecorded: 29 });
+    expect(mem.rows).toHaveLength(29);
+    expect(mem.settled).toEqual([{ op: opKey(chunk), micro: 24 }]);
+    // A store with no readChunkRows at all is the same retryable refusal, never a silent accept.
     const blind = memoryStore(false);
-    const res = await complete(blind.store, chunkOf(0, 0), receipts(29));
-    expect(res.body).toMatchObject({ ok: false, code: "CHUNK_STORE_UNAVAILABLE" });
+    expect((await complete(blind.store, chunkOf(0, 0), receipts(29))).status).toBe(503);
     expect(blind.rows).toHaveLength(0);
-    const unreadable = memoryStore();
-    unreadable.store.readChunkRows = async () => null;
-    expect((await complete(unreadable.store, chunkOf(0, 0), receipts(29))).body)
-      .toMatchObject({ code: "CHUNK_STORE_UNAVAILABLE" });
-    expect(unreadable.rows).toHaveLength(0);
+    expect(blind.settled).toHaveLength(0);
+  });
+
+  it("an explicit chunk:null is ignored exactly like an absent chunk (legacy path)", async () => {
+    const mem = memoryStore();
+    const response = await handleJevGateDispatch(signedRequest({
+      action: "complete", workspaceKey: WS, documentId: DOC,
+      inputSha256: `sha256:${hex("1")}`, capReservationId: "res-1", reservedMicro: 5000,
+      gateReceipts: receipts(3), chunk: null,
+    }), { env: ENV, store: mem.store, now: () => NOW });
+    const body = await response.json() as Record<string, unknown>;
+    expect(response.status).toBe(200);
+    expect(body).not.toHaveProperty("chunkCode");
+    expect(mem.rows.map((r) => r.page_index0)).toEqual([0, 1, 2]);
   });
 
   it("legacy complete without chunk is unchanged: local pages, null render_profile, no chunkCode", async () => {
@@ -449,5 +476,46 @@ describe("jevChunkRefusal (unit)", () => {
     expect(jevChunkRefusal(chunk, receipts(29), "op-0", rows)).toBeNull();
     const own: JevChunkRow[] = [{ operation_key: "op-0", page_index0: 3, render_profile: { chunk } }];
     expect(jevChunkRefusal(chunk, receipts(29), "op-0", own)).toBeNull();
+  });
+});
+
+describe("createSupabaseJevGateStore.readChunkRows (paging)", () => {
+  const STORE_ENV = { NEXT_PUBLIC_SUPABASE_URL: "https://example.supabase.test", SUPABASE_SERVICE_ROLE_KEY: "k".repeat(40) };
+  const dbRows = (n: number) => Array.from({ length: n }, (_, i) => ({
+    operation_key: "op", page_index0: i, render_profile: null,
+  }));
+  async function readWith(responses: Array<unknown>) {
+    const urls: string[] = [];
+    const fetchMock = vi.fn(async (url: string) => {
+      urls.push(url);
+      const next = responses.shift();
+      return typeof next === "number"
+        ? new Response("x", { status: next })
+        : new Response(JSON.stringify(next), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      return { rows: await createSupabaseJevGateStore(STORE_ENV).readChunkRows!(WS, DOC), urls };
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  }
+
+  it("reads past the 1000-row PostgREST page, and exactly 1000 rows ends on an empty page", async () => {
+    const big = await readWith([dbRows(1000), dbRows(200)]);
+    expect(big.rows).toHaveLength(1200);
+    expect(big.urls).toHaveLength(2);
+    expect(big.urls[1]).toContain("offset=1000");
+    const exact = await readWith([dbRows(1000), []]);
+    expect(exact.rows).toHaveLength(1000);
+    expect(exact.urls).toHaveLength(2);
+  });
+
+  it("returns null (retryable) on an HTTP error, a malformed row, or a runaway row count", async () => {
+    expect((await readWith([503])).rows).toBeNull();
+    expect((await readWith([[{ operation_key: "op", page_index0: "0", render_profile: null }]])).rows).toBeNull();
+    expect((await readWith([dbRows(1000), 500])).rows).toBeNull();
+    const runaway = await readWith(Array.from({ length: 200 }, () => dbRows(1000)));
+    expect(runaway.rows).toBeNull();
   });
 });

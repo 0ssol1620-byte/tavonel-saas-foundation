@@ -192,15 +192,14 @@ export async function handleJevGateDispatch(
         ? body.responseSha256.replace(/^sha256:/, "")
         : null;
       const versionKey = boundedString(body.versionKey, 200);
-      // Split transmission: absent = today's behaviour; present but malformed or
-      // bound to another input = refused before anything is stored or settled.
-      const chunk = "chunk" in body ? parseJevChunk(body.chunk) : null;
-      if ("chunk" in body && chunk === null) {
-        return json({ ok: false, code: "CHUNK_INVALID" }, 400);
-      }
-      if (chunk && `sha256:${chunk.chunkSha256}` !== identity.inputSha256) {
-        return json({ ok: false, code: "CHUNK_SHA_MISMATCH" }, 400);
-      }
+      // Split transmission: absent (or null, as before) = today's behaviour. A present but
+      // malformed chunk, or one bound to another input, is refused with nothing stored; the
+      // reader was already billed, so completeGateDispatch still settles the full reserve.
+      const rawChunk = body.chunk ?? null;
+      const chunk = rawChunk === null ? null : parseJevChunk(rawChunk);
+      const chunkRefusal = rawChunk !== null && chunk === null ? "CHUNK_INVALID"
+        : chunk && `sha256:${chunk.chunkSha256}` !== identity.inputSha256 ? "CHUNK_SHA_MISMATCH"
+        : null;
       const completion = await completeGateDispatch({
         store: deps.store,
         workspaceKey: identity.workspaceKey,
@@ -211,11 +210,17 @@ export async function handleJevGateDispatch(
         reservedMicro: reservedMicro as number,
         gateReceipts: body.gateReceipts,
         responseSha256: rawResponseSha && HEX64.test(rawResponseSha) ? rawResponseSha : null,
-        chunk,
+        chunk: chunkRefusal ? null : chunk,
+        chunkRefusal,
       });
+      if (completion.chunkCode === "CHUNK_STORE_UNAVAILABLE") {
+        // Transient: nothing stored, nothing settled; the sender retries complete.
+        return json({ ...completion, ok: false, code: completion.chunkCode }, 503);
+      }
       if (completion.chunkCode) {
-        // Reserve is settled in full by the control plane; nothing was stored.
-        return json({ ...completion, ok: false, code: completion.chunkCode, settleCode: completion.code }, 422);
+        // Nothing was stored; the control plane settled the full reserve.
+        return json({ ...completion, ok: false, code: completion.chunkCode, settleCode: completion.code },
+          chunkRefusal ? 400 : 422);
       }
       return json({ ok: completion.settled, ...completion });
     }
