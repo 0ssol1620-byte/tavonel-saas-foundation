@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { describeReviewReason } from "@/lib/plain-language";
-import { CLEARANCE_NOTE_MAX, CLEARANCE_NOTE_MIN, pendingBatchGroups, type ClearanceView, type ReviewBatchGroup } from "@/lib/review-clearance";
+import { BATCH_CLEARANCE_MAX_KEYS, CLEARANCE_NOTE_MAX, CLEARANCE_NOTE_MIN, pendingBatchGroups, type ClearanceView, type ReviewBatchGroup } from "@/lib/review-clearance";
 import type { BatchRecordResult, ClearanceStatus, RecordResult } from "@/lib/use-review-clearance";
 import { failureSentence } from "@/lib/workspace-failure-copy";
 
@@ -27,7 +27,7 @@ type Props = {
   busyReason: string | null;
   busyBatch: string | null;
   record: (reasonKey: string, note: string) => Promise<RecordResult>;
-  recordBatch: (groupKey: string, reasonKeys: string[], note: string) => Promise<BatchRecordResult>;
+  recordBatch: (groupKey: string, reasonKeys: string[], note: string, onProgress?: (recorded: number, total: number) => void) => Promise<BatchRecordResult>;
 };
 
 const when = (iso: string) => {
@@ -132,21 +132,30 @@ function BatchClearanceGroup({ group, busy, busyBatch, recordBatch }: {
   group: ReviewBatchGroup;
   busy: boolean;
   busyBatch: string | null;
-  recordBatch: (groupKey: string, reasonKeys: string[], note: string) => Promise<BatchRecordResult>;
+  recordBatch: (groupKey: string, reasonKeys: string[], note: string, onProgress?: (recorded: number, total: number) => void) => Promise<BatchRecordResult>;
 }) {
   const [excluded, setExcluded] = useState<string[]>([]);
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
+  // Set only while a selection goes out in more than one request: "Recorded k of n batches".
+  const [progress, setProgress] = useState<{ recorded: number; total: number } | null>(null);
   const selected = group.reasonKeys.filter((reasonKey) => !excluded.includes(reasonKey));
   const isBusy = busyBatch === group.groupKey;
   const headline = describeReviewReason(group.reasonKeys[0]!).headline;
 
   const submit = async () => {
-    const result = await recordBatch(group.groupKey, selected, note.trim());
+    setError("");
+    setProgress(null);
+    const result = await recordBatch(group.groupKey, selected, note.trim(), (recorded, total) => setProgress({ recorded, total }));
     if (result.ok) {
-      setError("");
       setNote("");
       setExcluded([]);
+    } else if (result.failedBatch !== undefined && result.totalBatches !== undefined) {
+      // Earlier batches stay recorded. Pressing the button again sends only what is still open.
+      setProgress({ recorded: result.failedBatch - 1, total: result.totalBatches });
+      const sentence = failureSentence(result.code, 0);
+      const reason = sentence.includes(result.code) ? sentence : `${sentence} (${result.code})`;
+      setError(`Batch ${result.failedBatch} of ${result.totalBatches} was not recorded, so nothing after it was sent. ${reason} Press the button again to continue from here; what is already recorded stays, and nothing is recorded twice.`);
     } else {
       setError(`Not recorded. ${failureSentence(result.code, 0)}`);
     }
@@ -175,6 +184,7 @@ function BatchClearanceGroup({ group, busy, busyBatch, recordBatch }: {
         })}
       </ul>
       <p className="fine">Uncheck any reason you want to judge on its own — it stays open below.</p>
+      {selected.length > BATCH_CLEARANCE_MAX_KEYS ? <p className="fine" data-testid="review-clearance-batch-split">This is more than {BATCH_CLEARANCE_MAX_KEYS} reasons, so they are recorded in several batches, one after another, with the same note.</p> : null}
       <label htmlFor={`clear-batch-${group.groupKey}`}>What did you check, and why do you accept these?</label>
       <textarea
         id={`clear-batch-${group.groupKey}`}
@@ -189,6 +199,7 @@ function BatchClearanceGroup({ group, busy, busyBatch, recordBatch }: {
           {isBusy ? "Recording…" : `Review and accept these ${selected.length} reasons together`}
         </button>
       </div>
+      {progress && progress.total > 1 ? <p className="fine" role="status" data-testid="review-clearance-batch-progress">Recorded {progress.recorded} of {progress.total} batches</p> : null}
       {error ? <p className="fine" role="alert">{error}</p> : null}
     </section>
   );

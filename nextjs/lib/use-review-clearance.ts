@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ClearanceView } from "./review-clearance";
+import { recordReasonsInChunks, type ClearanceView } from "./review-clearance";
 
 /*
   The workspace page's read of a candidate's review clearances (GET/POST /api/collections/{id}/review-clearance).
@@ -13,7 +13,8 @@ import type { ClearanceView } from "./review-clearance";
 
 export type ClearanceStatus = "idle" | "loading" | "ready" | "unavailable";
 export type RecordResult = { ok: true } | { ok: false; code: string };
-export type BatchRecordResult = { ok: true; replayed: boolean } | { ok: false; code: string };
+/** `failedBatch` / `totalBatches` are set only when the reasons went out in more than one request. */
+export type BatchRecordResult = { ok: true; replayed: boolean } | { ok: false; code: string; failedBatch?: number; totalBatches?: number };
 
 /** `enabled`: the candidate is held back for reasons a person can clear. Nothing is requested for any other candidate. */
 type Subject = { collectionId: string; manifestDigest: string; enabled: boolean } | null;
@@ -85,20 +86,33 @@ export function useReviewClearance(subject: Subject, getToken: () => Promise<str
    * The server records one row per reason; a partial write still reloads
    * the view, so the screen shows what landed and what is still open.
    */
-  const recordBatch = useCallback(async (groupKey: string, reasonKeys: string[], note: string): Promise<BatchRecordResult> => {
+  const recordBatch = useCallback(async (
+    groupKey: string,
+    reasonKeys: string[],
+    note: string,
+    onProgress?: (recorded: number, total: number) => void,
+  ): Promise<BatchRecordResult> => {
     setBusyBatch(groupKey);
     try {
       const token = await read.current();
       if (!token) return { ok: false, code: "AUTH_REQUIRED" };
-      const response = await fetch(`/api/collections/${collectionId}/review-clearance`, {
-        method: "POST",
-        headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
-        body: JSON.stringify({ manifestDigest, reasonKeys, note }),
+      // More reasons than one request may carry go out one chunk after another, same note; the first failure stops it.
+      const result = await recordReasonsInChunks({
+        manifestDigest, reasonKeys, note, onProgress,
+        post: async (body) => {
+          const response = await fetch(`/api/collections/${collectionId}/review-clearance`, {
+            method: "POST",
+            headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+            body: JSON.stringify(body),
+          });
+          const json = await response.json().catch(() => null) as { code?: string } | null;
+          return { ok: response.ok, status: response.status, code: json?.code };
+        },
       });
-      const json = await response.json().catch(() => null) as (ClearanceView & { code?: string }) | null;
-      await load();
-      if (!response.ok) return { ok: false, code: json?.code ?? `HTTP_${response.status}` };
-      return { ok: true, replayed: json?.code === "CLEARANCE_BATCH_ALREADY_RECORDED" };
+      // A request that threw may or may not have landed; the reload shows what did (one request: as before, no reload).
+      if (result.ok || result.code !== "REQUEST_FAILED" || result.totalBatches > 1) await load();
+      if (result.ok) return { ok: true, replayed: result.replayed };
+      return { ok: false, code: result.code, ...(result.totalBatches > 1 ? { failedBatch: result.failedBatch, totalBatches: result.totalBatches } : {}) };
     } catch {
       return { ok: false, code: "REQUEST_FAILED" };
     } finally {
