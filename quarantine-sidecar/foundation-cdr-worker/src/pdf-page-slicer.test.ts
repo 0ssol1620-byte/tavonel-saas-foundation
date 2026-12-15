@@ -179,6 +179,22 @@ describe("pdf-page-slicer refuses what it does not understand (typed error, neve
     await rejects(() => buildPdfChunk(memorySource(broken), plan, 0), "OBJECT_INVALID");
   });
 
+  it("self-check: a chunk whose own re-parse disagrees with the plan is a typed rejection, never returned", async () => {
+    const f = buildFixturePdf(base);
+    const plan = await planPdfChunks(memorySource(f.bytes), cap);
+    // Same length, so every offset still lands, but the first page now claims another /Parent: the output cannot re-parse as planned.
+    const text = Buffer.from(f.bytes).toString("latin1");
+    const tampered = Uint8Array.from(Buffer.from(text.replace("/Parent 2 0 R", "/Parent 9 0 R"), "latin1"));
+    await rejects(() => buildPdfChunk(memorySource(tampered), plan, 0), "SELF_CHECK_FAILED");
+    // And the untouched source passes its own check for every chunk.
+    for (const chunk of plan.chunks) await buildPdfChunk(memorySource(f.bytes), plan, chunk.index);
+  });
+
+  it("an array with thousands of items is refused while parsing, not after", async () => {
+    const f = buildFixturePdf({ imageBytes: Array.from({ length: 5001 }, () => 1) });
+    await rejects(() => planPdfChunks(memorySource(f.bytes), 2048), "OBJECT_INVALID");
+  });
+
   it(`more than ${SLICER_MAX_PAGES} pages is refused`, async () => {
     const f = buildFixturePdf({ imageBytes: Array.from({ length: SLICER_MAX_PAGES + 1 }, () => 64) });
     await rejects(() => planPdfChunks(memorySource(f.bytes), 2048), "TOO_MANY_PAGES");

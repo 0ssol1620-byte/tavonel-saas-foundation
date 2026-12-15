@@ -86,10 +86,13 @@ interface Harness {
 function harness(options: {
   reader?: (n: { reader: number }, blob: Blob) => Response | Promise<Response>;
   prepare?: (prepareNumber: number) => Response;
+  /** Answer to a chunk's complete (`n` counts chunk completes, retries included); the default is the new control plane's success. */
+  complete?: (n: number, body: Record<string, unknown>) => Response;
 } = {}): Harness {
   const events: Event[] = [];
   let prepares = 0;
   let readers = 0;
+  let completes = 0;
   const fetcher = (async (url: string | URL | Request, init?: RequestInit) => {
     const href = String(url);
     if (href === GATE_URL) {
@@ -98,6 +101,12 @@ function harness(options: {
       if (body.action === "prepare") {
         prepares += 1;
         return options.prepare?.(prepares - 1) ?? Response.json({ kind: "gate", headers: GATE_HEADERS, capReservationId: `res-${prepares}`, reservedMicro: 1000 });
+      }
+      if (body.action === "complete" && body.chunk) {
+        const answered = options.complete?.(completes, body);
+        completes += 1;
+        if (answered) return answered;
+        return Response.json({ ok: true, code: "SETTLED", chunkCode: null });
       }
       return Response.json({ ok: true, code: "SETTLED" });
     }
@@ -132,7 +141,8 @@ const lines = (t: { mock: { method: typeof import("node:test").mock.method } }) 
 };
 
 describe("Jev split-transmission leg (small-cap override)", () => {
-  it("3 chunks: exactly three prepare/post/complete rounds, in order, with the contract's chunk metadata", async () => {
+  it("3 chunks: exactly three prepare/post/complete rounds, in order, with the contract's chunk metadata", async (t) => {
+    const seen = lines(t);
     const r2 = new RangeR2(KEY, small.bytes);
     const h = harness();
     const parentSha256 = await sha256DigestHeader(small.bytes as Uint8Array<ArrayBuffer>);
@@ -169,6 +179,14 @@ describe("Jev split-transmission leg (small-cap override)", () => {
       reservations.add(complete.capReservationId);
     }
     assert.equal(pageOffset, 30, "chunk page counts sum to the parent");
+    // Distinct logs: three chunk-level `chunk_completed`, exactly one document-level `completed`, and that one has no chunkIndex.
+    const all = seen();
+    assert.equal(all.filter((l) => l.log === "jev_shadow_chunk" && l.outcome === "chunk_completed").length, 3);
+    const docLevel = all.filter((l) => l.log === "jev_shadow_leg" && l.outcome === "completed");
+    assert.equal(docLevel.length, 1);
+    assert.equal(docLevel[0].chunksCompleted, 3);
+    assert.equal(docLevel[0].chunkCount, 3);
+    assert.equal(Object.hasOwn(docLevel[0], "chunkIndex"), false);
     assert.equal(requestIds.size, 3, "own requestId per chunk");
     assert.equal(reservations.size, 3);
   });
@@ -265,7 +283,7 @@ describe("Jev split-transmission leg (small-cap override)", () => {
     });
     assert.equal(await run(r2, h, WALL, SMALL_LIMITS), "incomplete");
     assert.deepEqual(h.actions(), ["prepare", "reader", "complete"]);
-    assert.equal(seen().find((l) => l.outcome === "incomplete")?.reason, "wall_exhausted");
+    assert.equal(seen().find((l) => l.outcome === "incomplete")?.reason, "wall");
   });
 
   it("a structure the slicer refuses (encrypted marker) is skipped with the reason, before any reserve or reader call", async (t) => {
@@ -297,6 +315,136 @@ describe("Jev split-transmission leg (small-cap override)", () => {
     assert.equal(h.readers()[0].blob.size, small.bytes.byteLength);
     assert.equal(Object.hasOwn(h.gates()[1], "chunk"), false);
     assert.equal(r2.ranged.length, 0);
+  });
+});
+
+describe("Jev split-transmission leg: control plane sender guard, sequencing, wall, exceptions", () => {
+  const completeStops = async (complete: (n: number) => Response, t: Parameters<typeof lines>[0]) => {
+    const seen = lines(t);
+    const h = harness({ complete });
+    const outcome = await run(new RangeR2(KEY, small.bytes), h, WALL, SMALL_LIMITS);
+    return { h, outcome, incomplete: () => seen().find((l) => l.log === "jev_shadow_leg" && l.outcome === "incomplete") };
+  };
+
+  it("200 WITH chunkCode null is success: all three chunks complete (the new control plane)", async (t) => {
+    const seen = lines(t);
+    const h = harness({ complete: () => Response.json({ ok: true, code: "SETTLED", chunkCode: null }) });
+    assert.equal(await run(new RangeR2(KEY, small.bytes), h, WALL, SMALL_LIMITS), "completed");
+    assert.equal(h.gates().filter((g) => g.action === "complete").length, 3);
+    assert.equal(seen().filter((l) => l.log === "jev_gate_call" && l.action === "complete").every((l) => l.chunkCode === null), true);
+  });
+
+  it("200 WITHOUT chunkCode (an old Foundation silently ignoring `chunk`): unsupported, incomplete, no later chunk, nothing released (it settled)", async (t) => {
+    const r = await completeStops(() => Response.json({ ok: true, code: "SETTLED" }), t);
+    assert.equal(r.outcome, "incomplete");
+    assert.deepEqual(r.h.actions(), ["prepare", "reader", "complete"]);
+    assert.equal(r.incomplete()?.reason, "chunk_unsupported_by_control_plane");
+    assert.equal(r.incomplete()?.chunkIndex, 0);
+    assert.equal(r.incomplete()?.chunksCompleted, 0);
+  });
+
+  it("200 with a chunkCode string (the control plane refused the chunk metadata): incomplete with that code", async (t) => {
+    const r = await completeStops(() => Response.json({ ok: true, chunkCode: "CHUNK_OFFSET_MISMATCH" }), t);
+    assert.equal(r.outcome, "incomplete");
+    assert.deepEqual(r.h.actions(), ["prepare", "reader", "complete"]);
+    assert.equal(r.incomplete()?.reason, "chunk_code_CHUNK_OFFSET_MISMATCH");
+  });
+
+  it("422 is final: no retry, the reserve is released (it did not settle), incomplete", async (t) => {
+    const r = await completeStops(() => Response.json({ code: "CHUNK_REJECTED" }, { status: 422 }), t);
+    assert.equal(r.outcome, "incomplete");
+    assert.deepEqual(r.h.actions(), ["prepare", "reader", "complete", "release"]);
+    assert.equal(r.incomplete()?.reason, "complete_422");
+  });
+
+  it("400 is a sender bug: no retry, released, incomplete, reason names it", async (t) => {
+    const r = await completeStops(() => Response.json({ code: "BAD_REQUEST" }, { status: 400 }), t);
+    assert.equal(r.outcome, "incomplete");
+    assert.deepEqual(r.h.actions(), ["prepare", "reader", "complete", "release"]);
+    assert.equal(r.incomplete()?.reason, "complete_400_sender_bug");
+  });
+
+  it("503 once then success: the complete is retried exactly once for that chunk, and the document completes", async (t) => {
+    const seen = lines(t);
+    const h = harness({ complete: (n) => (n === 1 ? new Response("busy", { status: 503 }) : Response.json({ ok: true, chunkCode: null })) });
+    assert.equal(await run(new RangeR2(KEY, small.bytes), h, WALL, SMALL_LIMITS), "completed");
+    const completes = h.gates().filter((g) => g.action === "complete");
+    assert.equal(completes.length, 4, "3 chunks + exactly one retry");
+    assert.equal(completes[1].inputSha256, completes[2].inputSha256, "the retry is the same chunk");
+    assert.equal(seen().filter((l) => l.outcome === "incomplete").length, 0);
+  });
+
+  it("503 twice: one retry only, then release and incomplete (never a third complete)", async (t) => {
+    const r = await completeStops((n) => (n >= 0 ? new Response("busy", { status: 503 }) : Response.json({})), t);
+    assert.equal(r.outcome, "incomplete");
+    assert.deepEqual(r.h.actions(), ["prepare", "reader", "complete", "complete", "release"]);
+    assert.equal(r.incomplete()?.reason, "complete_http_503");
+  });
+
+  it("chunks are strictly sequential: never two requests in flight, and chunk k+1 is prepared only after chunk k's complete", async () => {
+    let inFlight = 0;
+    let peak = 0;
+    const h = harness();
+    const wrapped = (async (url: string | URL | Request, init?: RequestInit) => {
+      inFlight += 1;
+      peak = Math.max(peak, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 2));
+      try { return await h.fetcher(url, init); } finally { inFlight -= 1; }
+    }) as typeof fetch;
+    assert.equal(await dispatchJevShadowLeg(envFor(new RangeR2(KEY, small.bytes)), KEY, WALL, wrapped, undefined, undefined, noSleep, SMALL_LIMITS), "completed");
+    assert.equal(peak, 1);
+    assert.deepEqual(h.actions().filter((a) => a !== "reader"), ["prepare", "complete", "prepare", "complete", "prepare", "complete"]);
+  });
+
+  it("wall: a chunk is not started unless the wall left covers 1.5x the slowest finished chunk; reason is `wall`", async (t) => {
+    for (const [tookMs, expected] of [[340_000, "incomplete"], [100_000, "completed"]] as const) {
+      const seen = lines(t);
+      let clock = 5_000_000;
+      const nowMock = t.mock.method(Date, "now", () => clock);
+      const h = harness({
+        reader: async (_n, blob) => {
+          clock += tookMs;
+          return Response.json({ inputSha256: await sha256DigestHeader(await blob.arrayBuffer()), gateReceipts: RECEIPTS });
+        },
+      });
+      assert.equal(await run(new RangeR2(KEY, small.bytes), h, WALL, SMALL_LIMITS), expected, String(tookMs));
+      if (expected === "incomplete") {
+        const line = seen().find((l) => l.outcome === "incomplete");
+        assert.equal(line?.reason, "wall");
+        assert.equal(h.actions().filter((a) => a === "prepare").length, 1);
+      }
+      nowMock.mock.restore();
+    }
+  });
+
+  it("an exception while building chunk 1 (digest throws) is an incomplete outcome with a reason, never a silent 'off'", async (t) => {
+    const seen = lines(t);
+    const real = crypto.subtle.digest.bind(crypto.subtle);
+    let large = 0;
+    t.mock.method(crypto.subtle, "digest", async (algorithm: AlgorithmIdentifier, data: BufferSource) => {
+      if (data instanceof Uint8Array && data.byteLength > 50_000 && ++large === 2) throw new Error("digest exploded");
+      return real(algorithm, data);
+    });
+    const h = harness();
+    assert.equal(await run(new RangeR2(KEY, small.bytes), h, WALL, SMALL_LIMITS), "incomplete");
+    assert.deepEqual(h.actions(), ["prepare", "reader", "complete"]);
+    const line = seen().find((l) => l.log === "jev_shadow_leg" && l.outcome === "incomplete");
+    assert.equal(line?.reason, "chunk_build_failed");
+    assert.equal(line?.chunkIndex, 1);
+    assert.equal(line?.chunksCompleted, 1);
+  });
+
+  it("an exception while building chunk 0 is a skip with the reason, before anything is reserved", async (t) => {
+    const seen = lines(t);
+    const real = crypto.subtle.digest.bind(crypto.subtle);
+    t.mock.method(crypto.subtle, "digest", async (algorithm: AlgorithmIdentifier, data: BufferSource) => {
+      if (data instanceof Uint8Array && data.byteLength > 50_000) throw new Error("digest exploded");
+      return real(algorithm, data);
+    });
+    const h = harness();
+    assert.equal(await run(new RangeR2(KEY, small.bytes), h, WALL, SMALL_LIMITS), "skipped");
+    assert.equal(h.events.length, 0);
+    assert.equal(seen().find((l) => l.outcome === "skipped")?.reason, "chunk_build_failed");
   });
 });
 

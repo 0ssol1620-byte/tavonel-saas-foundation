@@ -33,7 +33,7 @@
 
 export type PdfSliceErrorCode =
   | "NOT_A_PDF" | "TRUNCATED" | "ENCRYPTED" | "XREF_NOT_CLASSIC" | "XREF_INVALID" | "INCREMENTAL_UPDATE"
-  | "UNSUPPORTED_STRUCTURE" | "OBJECT_INVALID" | "PAGE_TOO_LARGE" | "TOO_MANY_PAGES" | "SOURCE_READ_FAILED";
+  | "UNSUPPORTED_STRUCTURE" | "OBJECT_INVALID" | "PAGE_TOO_LARGE" | "TOO_MANY_PAGES" | "SOURCE_READ_FAILED" | "SELF_CHECK_FAILED";
 
 export class PdfSliceError extends Error {
   constructor(readonly code: PdfSliceErrorCode, detail: string) {
@@ -58,6 +58,9 @@ const WINDOW_CACHE = 8;
 const READ_BLOCK = 4 * 1024 * 1024;
 const MAX_CLOSURE_OBJECTS = 64;
 const MAX_DEPTH = 64;
+const MAX_ARRAY_ITEMS = 5000;
+/** Ranged reads planning may spend: ~1 per page for CDR output; a hostile file cannot run the subrequest budget down. */
+const MAX_PLAN_READS = 900;
 
 export interface PdfPagePlan {
   readonly pageIndex: number;
@@ -163,6 +166,7 @@ function parseValue(c: Cursor, depth: number): PdfValue {
       c.skipWs();
       if (c.i >= c.s.length) throw new Incomplete();
       if (c.s[c.i] === "]") { c.i += 1; return { kind: "array", items }; }
+      if (items.length >= MAX_ARRAY_ITEMS) throw new PdfSliceError("OBJECT_INVALID", "array too long");
       items.push(parseValue(c, depth + 1));
     }
   }
@@ -217,6 +221,8 @@ function parseObjectText(num: number, text: string): ParsedObject {
   if (c.i >= c.s.length) throw new Incomplete();
   if (c.s.startsWith("stream", c.i)) return { value, stream: true };
   if (c.s.startsWith("endobj", c.i)) return { value, stream: false };
+  // The window may end inside the keyword itself: ask for a bigger one rather than refuse a good object.
+  if (c.s.length - c.i < 6) throw new Incomplete();
   throw new PdfSliceError("OBJECT_INVALID", `object ${num} has no stream or endobj after its value`);
 }
 
@@ -331,12 +337,14 @@ async function parsePdf(source: PdfByteSource): Promise<ParsedPdf> {
 
   // Ranged object reads. Windows are kept so the objects of one page (contiguous in CDR output) cost one read.
   const windows: Array<{ start: number; bytes: Uint8Array }> = [];
+  let planReads = 0;
   const window = async (offset: number, wanted: number, extentEnd: number): Promise<Uint8Array> => {
     for (const w of windows) {
       const wEnd = w.start + w.bytes.byteLength;
       if (w.start <= offset && wEnd >= Math.min(offset + wanted, extentEnd) ) return w.bytes.subarray(offset - w.start);
       if (w.start <= offset && wEnd - offset >= HEAD_REUSE_MIN && wanted <= HEAD_WINDOW) return w.bytes.subarray(offset - w.start);
     }
+    if (++planReads > MAX_PLAN_READS) throw new PdfSliceError("UNSUPPORTED_STRUCTURE", "too many ranged reads to plan this file");
     const length = Math.min(wanted, source.size - offset); // may run into the next objects: that is what lets one read serve a whole page
     const bytes = await readExact(source, offset, length);
     windows.push({ start: offset, bytes });
@@ -600,5 +608,40 @@ async function buildChunkBytes(source: PdfByteSource, plan: PdfSlicePlan, index:
   out.set(layout.catalog, layout.catalogAt);
   out.set(layout.pagesNode, layout.pagesAt);
   out.set(layout.tail, layout.xrefAt);
+  await selfCheck(plan, chunk, layout, out);
   return out;
+}
+
+/**
+ * The chunk is re-parsed with the same reader that planned it: the page count, the page order, each page's object set and
+ * every object's byte length must be exactly what was planned, and the xref offsets must land on the objects (inspectPdf
+ * checks every header it follows). A chunk that fails is never handed to the caller.
+ */
+async function selfCheck(plan: PdfSlicePlan, chunk: PdfChunkPlan, layout: Layout, out: Uint8Array): Promise<void> {
+  const fail = (what: string): never => { throw new PdfSliceError("SELF_CHECK_FAILED", `chunk ${chunk.index}: ${what}`); };
+  let back: Awaited<ReturnType<typeof inspectPdf>>;
+  try {
+    back = await inspectPdf({ size: out.byteLength, read: async (offset, length) => out.subarray(offset, offset + length) });
+  } catch (error) {
+    return fail(error instanceof PdfSliceError ? `does not re-parse (${error.code})` : "does not re-parse");
+  }
+  if (back.parentBytes !== chunk.byteLength || out.byteLength !== layout.total) fail("size differs from the plan");
+  if (back.parentPageCount !== chunk.pageCount) fail("page count differs from the plan");
+  if (back.rootObject !== plan.rootObject || back.pagesObject !== plan.pagesObject) fail("catalog or page tree object moved");
+  for (const [k, page] of chunk.pages.entries()) {
+    const got = back.pages[k];
+    if (!got || got.objectNumber !== page.objectNumber || got.closure.join(",") !== page.closure.join(",")) fail(`page ${k} differs from the plan`);
+    for (const num of page.closure) {
+      const parent = plan.extents.get(num) as { offset: number; end: number };
+      const extent = back.extents.get(num);
+      if (!extent || extent.end - extent.offset !== parent.end - parent.offset) fail(`object ${num} has another length`);
+    }
+  }
+  // Written offsets are contiguous: every object's extent starts where the previous one ended (header, objects, catalog, pages).
+  let at = HEADER.byteLength;
+  for (const item of layout.content) {
+    if (back.extents.get(item.num)?.offset !== at) fail(`object ${item.num} is not where the layout put it`);
+    at += item.length;
+  }
+  if (back.extents.get(plan.rootObject)?.offset !== layout.catalogAt || back.extents.get(plan.pagesObject)?.offset !== layout.pagesAt) fail("catalog or /Pages offset");
 }
