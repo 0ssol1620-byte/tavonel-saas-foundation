@@ -98,6 +98,17 @@ describe("Core's refusal reason", () => {
     expect(row.detail).toMatchObject({ reason: "CORE_COMPILE_REJECTED", coreReason: "initial compile produced no knowledge units", coreReasonChars: 43, coreReasonSha256: "0123456789ab" });
   });
 
+  it("adds coreReasonToken to the detail only when the digest has one", async () => {
+    reply = () => new Response("{}", { status: 201 });
+    await recordCompileJobCoreReason({ job: job(), state: "structuring", documentsReady: 1, blocked: [], code: "CORE_COMPILE_REJECTED",
+      coreReason: { class: "validation error for CanonicalKnowledgeModel", chars: 284, sha256: "e16d1dc279b0", token: "GRAPH_OBJECT_IDS_NOT_UNIQUE" } });
+    expect(JSON.parse(String(calls[0]!.init!.body)).detail).toMatchObject({ reason: "CORE_COMPILE_REJECTED", coreReason: "validation error for CanonicalKnowledgeModel",
+      coreReasonChars: 284, coreReasonSha256: "e16d1dc279b0", coreReasonToken: "GRAPH_OBJECT_IDS_NOT_UNIQUE" });
+    await recordCompileJobCoreReason({ job: job(), state: "structuring", documentsReady: 1, blocked: [], code: "CORE_COMPILE_REJECTED",
+      coreReason: { class: "unclassified", chars: 1, sha256: "ab".repeat(6) } });
+    expect(Object.keys(JSON.parse(String(calls[1]!.init!.body)).detail)).not.toContain("coreReasonToken");
+  });
+
   it("is a write failure, not a thrown error, when the store refuses", async () => {
     reply = () => new Response("{}", { status: 503 });
     expect(await recordCompileJobCoreReason({ job: job(), state: "structuring", documentsReady: 1, blocked: [],

@@ -8,6 +8,7 @@ import {
 import { COMPILE_MAX_DOCUMENTS, CORPUS_MAX_DOCUMENTS } from "./compile-limits";
 import { googleDriveAclMaxAgeSeconds } from "./connector-source-access";
 import { compileJobAuthorityEnabled } from "./compile-job-authority";
+import type { CoreReasonToken } from "./core-runtime-v2";
 
 /*
   The application's view of durable compile orchestration (migration 0038).
@@ -635,7 +636,8 @@ export async function recordCompileJobSizeLimit(input: {
  * Core's refusal reason, written as its own event just before the failure (same shape as the size
  * limit above), in the detail of its own `structuring` event, not of the `failed` one. Operator-only: the
  * events route drops every `coreReason*` detail key from the customer stream. Class, length and hash only
- * (`describeCoreReason`), never Core's text.
+ * (`describeCoreReason`), never Core's text; plus, for the five fixed CanonicalKnowledgeModel graph errors only, an
+ * enumerated `coreReasonToken`.
  */
 export async function recordCompileJobCoreReason(input: {
   job: CompileJob;
@@ -643,10 +645,11 @@ export async function recordCompileJobCoreReason(input: {
   documentsReady: number;
   blocked: CompileBlocker[];
   code: string;
-  coreReason: { class: string; chars: number; sha256: string };
+  coreReason: { class: string; chars: number; sha256: string; token?: CoreReasonToken };
 }): Promise<CompileJobResult<{ recorded: true }>> {
   return insertCompileJobEvent({ ...input, reason: input.code }, { reason: input.code, coreReason: input.coreReason.class,
-    coreReasonChars: input.coreReason.chars, coreReasonSha256: input.coreReason.sha256 });
+    coreReasonChars: input.coreReason.chars, coreReasonSha256: input.coreReason.sha256,
+    ...(input.coreReason.token ? { coreReasonToken: input.coreReason.token } : {}) });
 }
 
 async function insertCompileJobEvent(

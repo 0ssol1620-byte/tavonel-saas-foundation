@@ -140,7 +140,7 @@ const REASONS: Record<string, Row> = {
     headline: "Two statements may disagree with each other.",
     meaning: "Two statements about the same topic and time were flagged as possibly disagreeing on a number or on whether something holds. TAVONEL does not decide between them.",
     next: SEE_EVIDENCE,
-    source: ["nextjs/lib/core-runtime-v2.ts:654"],
+    source: ["nextjs/lib/core-runtime-v2.ts:685"],
   },
   CONTRADICTION_GROUP_TOO_LARGE: {
     headline: "Many statements on one topic may conflict.",

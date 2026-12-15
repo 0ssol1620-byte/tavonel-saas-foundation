@@ -572,9 +572,10 @@ async function advanceCompileJobTurn(job: CompileJob, deadlineAt: number): Promi
     if (isTransientCoreCompileFailure(run.code)) return deferCoreRetry(run.code);
     if (run.coreReason) {
       // Best effort, like the size row below: the failure is settled whether or not this lands. 422 stays non-retryable.
-      // Class, length and hash only: a Vercel runtime log is retained outside the database and must not hold Core's text.
+      // Class, length, hash and (an enum) token only: a Vercel runtime log is retained outside the database and must not hold Core's text.
       console.warn(JSON.stringify({ event: "core_compile_refused", jobId: job.jobId, code: run.code,
-        reasonClass: run.coreReason.class, reasonChars: run.coreReason.chars, reasonSha256: run.coreReason.sha256 }));
+        reasonClass: run.coreReason.class, reasonChars: run.coreReason.chars, reasonSha256: run.coreReason.sha256,
+        ...(run.coreReason.token ? { reasonToken: run.coreReason.token } : {}) }));
       await recordCompileJobCoreReason({ job, state: "structuring", documentsReady: classified.ready.length,
         blocked: classified.blocked, code: run.code, coreReason: run.coreReason });
     }
