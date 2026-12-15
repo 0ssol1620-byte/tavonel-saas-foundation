@@ -1,7 +1,7 @@
 import { PermanentReject, isRetryable } from "./errors";
 import { evaluateHealth } from "./guards";
 import { extractObjectKey, isQuarantineSourceKey } from "./keys";
-import { CONSUMER_WALL_MS, dispatchJevShadowLeg, ocrFailureKind, ocrLog } from "./ocr";
+import { CONSUMER_WALL_MS, JEV_CONTINUATION_KIND, dispatchJevShadowLeg, ocrFailureKind, ocrLog, parseJevContinuation } from "./ocr";
 import { SegmentContinuation, asSourceRefusal, sanitizeObject, writeCdrRejectReceipt, type SanitizeResult } from "./sanitize";
 import { prewarmServices } from "./prewarm";
 import { dispatchComputeSettlement } from "./settlement";
@@ -223,6 +223,27 @@ export async function handleQueue(
   const invocationStartedAt = clock();
   for (const message of batch.messages) {
     try {
+      /*
+        Jev chunk continuation (ocr.ts JevContinuation): a chunked leg that ran out of wall sent the rest of its chunks here. Handled
+        BEFORE the silent ACK of non-source bodies below, and awaited (not waitUntil): the message is ACKed only after the leg's work is
+        done and its receipts committed. A redelivery after a crash finds the chunk already prepared (the control plane answers REPLAY),
+        which ends the leg without a second bill. A malformed continuation is dropped with a log line, never retried.
+      */
+      const continuation = parseJevContinuation(message.body);
+      if (continuation || (message.body && typeof message.body === "object" && (message.body as { kind?: unknown }).kind === JEV_CONTINUATION_KIND)) {
+        if (!continuation) {
+          ocrLog({ log: "jev_shadow_continuation", outcome: "incomplete", reason: "continuation_message_invalid" });
+        } else {
+          try {
+            const remainingWallMs = CONSUMER_WALL_MS - (clock() - invocationStartedAt);
+            await dispatchJevShadowLeg(env, continuation.immutableKey, remainingWallMs, fetcher, undefined, undefined, undefined, undefined, continuation);
+          } catch {
+            ocrLog({ log: "jev_shadow_continuation", outcome: "incomplete", reason: "continuation_exception", fromChunk: continuation.fromChunk, hop: continuation.hop });
+          }
+        }
+        message.ack();
+        continue;
+      }
       const objectKey = extractObjectKey(message.body);
       if (!objectKey || !isQuarantineSourceKey(objectKey)) {
         message.ack();

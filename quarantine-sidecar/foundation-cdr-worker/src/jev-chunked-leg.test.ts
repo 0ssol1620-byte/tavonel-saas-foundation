@@ -268,9 +268,10 @@ describe("Jev split-transmission leg (small-cap override)", () => {
     const r2 = new RangeR2(KEY, small.bytes);
     const h = harness();
     const wall = JEV_SHADOW_WALL_MARGIN_MS + 3 * JEV_SHADOW_MIN_TIMEOUT_MS - 1;
-    assert.equal(await run(r2, h, wall, SMALL_LIMITS), "skipped");
+    // With no continuation producer bound (these tests have none) a wall stop ends the leg; with one it would continue (jev-continuation.test.ts).
+    assert.equal(await run(r2, h, wall, SMALL_LIMITS), "incomplete");
     assert.equal(h.events.length, 0);
-    assert.equal(seen().find((l) => l.outcome === "skipped")?.reason, "wall_insufficient_for_chunks");
+    assert.equal(seen().find((l) => l.outcome === "incomplete")?.reason, "continuation_unavailable");
   });
 
   it("wall runs out between chunks: the next chunk is never prepared, document incomplete", async (t) => {
@@ -286,7 +287,7 @@ describe("Jev split-transmission leg (small-cap override)", () => {
     });
     assert.equal(await run(r2, h, WALL, SMALL_LIMITS), "incomplete");
     assert.deepEqual(h.actions(), ["prepare", "reader", "complete"]);
-    assert.equal(seen().find((l) => l.outcome === "incomplete")?.reason, "wall");
+    assert.equal(seen().find((l) => l.outcome === "incomplete")?.reason, "continuation_unavailable");
   });
 
   it("a structure the slicer refuses (encrypted marker) is skipped with the reason, before any reserve or reader call", async (t) => {
@@ -487,7 +488,7 @@ describe("Jev split-transmission leg: control plane sender guard, sequencing, wa
       assert.equal(await run(new RangeR2(KEY, small.bytes), h, WALL, SMALL_LIMITS), expected, String(tookMs));
       if (expected === "incomplete") {
         const line = seen().find((l) => l.outcome === "incomplete");
-        assert.equal(line?.reason, "wall");
+        assert.equal(line?.reason, "continuation_unavailable");
         assert.equal(h.actions().filter((a) => a === "prepare").length, 1);
       }
       nowMock.mock.restore();
@@ -568,18 +569,18 @@ describe("Jev split-transmission leg: wall rule is per page (cand-053 real numbe
     assert.equal(h.readers().length, 1, "only chunk 0 ran (624 s)");
     assert.equal(h.actions().filter((a) => a === "prepare").length, 1);
     const line = seen().find((l) => l.outcome === "incomplete");
-    assert.equal(line?.reason, "wall");
+    assert.equal(line?.reason, "continuation_unavailable");
     assert.equal(line?.chunkIndex, 1);
     assert.equal(line?.chunksCompleted, 1);
   });
 
-  it("before anything is measured, the default rate refuses chunk 0 only when even 7 s/page x 1.5 cannot fit: a skip with reason `wall`", async (t) => {
+  it("before anything is measured, the default rate refuses chunk 0 only when even 7 s/page x 1.5 cannot fit: nothing is started (no continuation producer here: incomplete, continuation_unavailable)", async (t) => {
     const seen = lines(t);
     const h = harness();
     // 52 pages x 7 s x 1.5 = 546 s needed after the 60 s margin: 600 s of wall left is not enough.
-    assert.equal(await run(new RangeR2(KEY, real.bytes), h, 600_000, limits), "skipped");
+    assert.equal(await run(new RangeR2(KEY, real.bytes), h, 600_000, limits), "incomplete");
     assert.equal(h.events.length, 0);
-    assert.equal(seen().find((l) => l.outcome === "skipped")?.reason, "wall");
+    assert.equal(seen().find((l) => l.outcome === "incomplete")?.reason, "continuation_unavailable");
   });
 });
 
