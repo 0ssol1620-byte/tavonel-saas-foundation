@@ -84,7 +84,7 @@ async function ocrPayload(extra: Record<string, unknown> = {}) {
   };
 }
 
-type Call = { url: string; headers: Headers; body: Record<string, unknown> | null; signal: AbortSignal | null };
+type Call = { url: string; headers: Headers; body: Record<string, unknown> | null; signal: AbortSignal | null; source: Blob | null };
 
 function router(handlers: {
   gate?: (body: Record<string, unknown>) => Response | Promise<Response>;
@@ -98,6 +98,7 @@ function router(handlers: {
       headers: new Headers(init?.headers),
       body: typeof init?.body === "string" ? JSON.parse(init.body) as Record<string, unknown> : null,
       signal: init?.signal ?? null,
+      source: init?.body instanceof FormData && init.body.get("source") instanceof Blob ? init.body.get("source") as Blob : null,
     };
     calls.push(call);
     if (href === GATE_URL) {
@@ -688,7 +689,7 @@ describe("Jev shadow leg: request ceiling from the remaining wall", () => {
 });
 
 /*
- * Byte caps on the leg (shadow only): a sanitized PDF over 24 MiB is skipped before any prepare/reserve or
+ * Byte caps on the leg (shadow only): a sanitized PDF over 34 MiB is skipped before any prepare/reserve or
  * reader call; an answer over 12 MiB fails the read and settles through the existing catch (full reserve).
  */
 describe("Jev shadow leg: byte caps", () => {
@@ -709,8 +710,8 @@ describe("Jev shadow leg: byte caps", () => {
     log.mock.calls.map((call) => JSON.parse(String(call.arguments[0])) as Record<string, unknown>)
       .filter((line) => line.log === "jev_shadow_leg");
 
-  it("the caps are 24 MiB and 12 MiB", () => {
-    assert.equal(JEV_SHADOW_MAX_PDF_BYTES, 24 * MIB);
+  it("the caps are 34 MiB and 12 MiB (the PDF cap was 24 MiB: the five large bench documents, <= 31 MiB, got no leg)", () => {
+    assert.equal(JEV_SHADOW_MAX_PDF_BYTES, 34 * MIB);
     assert.equal(JEV_SHADOW_MAX_RESPONSE_BYTES, 12 * MIB);
   });
 
@@ -739,6 +740,62 @@ describe("Jev shadow leg: byte caps", () => {
     assert.deepEqual(gateCalls(calls).map((call) => call.body?.action), ["prepare", "complete"]);
     assert.equal(readerCalls(calls).length, 1);
     assert.deepEqual(gateCalls(calls)[1].body?.gateReceipts, RECEIPTS);
+  });
+
+  it("the new boundary: cap + 1 reported by R2 is skipped, the old 24 MiB + 1 is not", async (t) => {
+    const log = t.mock.method(console, "log", () => {});
+    const over = bucketEnv(34 * MIB + 1, () => { throw new Error("must not be read"); });
+    const first = router({});
+    assert.equal(await dispatchJevShadowLeg(over.env, IMMUTABLE, WALL_LEFT_MS, first.fetcher), "skipped");
+    assert.equal(first.calls.length, 0);
+    assert.equal(over.reads.arrayBuffer, 0);
+    assert.equal(legLines(log)[0].byteCap, 34 * MIB);
+    // 24 MiB + 1 is now below the cap: it is read and dispatched (no longer skipped).
+    const old = new Uint8Array(24 * MIB + 1);
+    old.set(PDF_BYTES);
+    const { env } = bucketEnv(old.byteLength, () => old.slice().buffer as ArrayBuffer);
+    const inputSha256 = await sha256DigestHeader(old);
+    const second = router({ gate: ADMIT, reader: async () => Response.json(await ocrPayload({ inputSha256, gateReceipts: RECEIPTS })) });
+    assert.equal(await dispatchJevShadowLeg(env, IMMUTABLE, WALL_LEFT_MS, second.fetcher), "completed");
+    assert.equal(readerCalls(second.calls).length, 1);
+  });
+
+  it("a ~30 MiB sanitized PDF (the large bench documents) takes the normal path and the reader gets all of it, hash-bound", async () => {
+    const big = new Uint8Array(30 * MIB);
+    big.set(PDF_BYTES);
+    const { env } = bucketEnv(big.byteLength, () => big.slice().buffer as ArrayBuffer);
+    const inputSha256 = await sha256DigestHeader(big);
+    const { calls, fetcher } = router({
+      gate: ADMIT, reader: async () => Response.json(await ocrPayload({ inputSha256, gateReceipts: RECEIPTS })),
+    });
+    assert.equal(await dispatchJevShadowLeg(env, IMMUTABLE, WALL_LEFT_MS, fetcher), "completed");
+    assert.deepEqual(gateCalls(calls).map((call) => call.body?.action), ["prepare", "complete"]);
+    const [reader] = readerCalls(calls);
+    assert.equal(reader.source?.size, 30 * MIB);
+    assert.equal(reader.source?.type, "application/pdf");
+    assert.equal(reader.headers.get("x-tavonel-input-sha256"), inputSha256);
+    assert.equal(await sha256DigestHeader(await (reader.source as Blob).arrayBuffer()), inputSha256);
+    assert.deepEqual(gateCalls(calls)[1].body?.gateReceipts, RECEIPTS);
+  });
+
+  it("a ~30 MiB PDF whose first reader request 502s: the one retry re-sends the identical bytes", async () => {
+    const big = new Uint8Array(30 * MIB);
+    big.set(PDF_BYTES);
+    const { env } = bucketEnv(big.byteLength, () => big.slice().buffer as ArrayBuffer);
+    const inputSha256 = await sha256DigestHeader(big);
+    let attempt = 0;
+    const { calls, fetcher } = router({
+      gate: ADMIT,
+      reader: async () => (attempt++ === 0 ? new Response("bad gateway", { status: 502 })
+        : Response.json(await ocrPayload({ inputSha256, gateReceipts: RECEIPTS }))),
+    });
+    assert.equal(await dispatchJevShadowLeg(env, IMMUTABLE, WALL_LEFT_MS, fetcher, undefined, undefined, async () => undefined), "completed");
+    const readers = readerCalls(calls);
+    assert.equal(readers.length, 2);
+    for (const reader of readers) {
+      assert.equal(reader.source?.size, 30 * MIB);
+      assert.equal(await sha256DigestHeader(await (reader.source as Blob).arrayBuffer()), inputSha256);
+    }
   });
 
   it("size absent but the bytes read exceed the cap: skipped, zero network", async (t) => {

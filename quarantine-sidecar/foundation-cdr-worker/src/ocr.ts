@@ -1036,10 +1036,11 @@ export async function dispatchOcrAfterSanitize(
  * a measurement loss on a shadow path, never a customer-path failure: the champion's ocr.json,
  * settlement and ACK are already durable before the leg starts.
  *
- * Memory: the leg re-reads the immutable PDF (<= JEV_SHADOW_MAX_PDF_BYTES, else skipped), copies it into a Blob for the request
- * and reads the answer up to min(ocrBounds().persistedBytes, JEV_SHADOW_MAX_RESPONSE_BYTES). Those buffers are not measured against
- * the 128 MB isolate; they no longer overlap the champion's source and sanitized buffers, which
- * have gone out of scope when the leg starts.
+ * Memory: the leg re-reads the immutable PDF (<= JEV_SHADOW_MAX_PDF_BYTES, else skipped), copies it ONCE into a Blob, drops the
+ * ArrayBuffer, and sends (and retries) from that Blob, so the request holds Blob + serialized body = ~2 x S, not ~3 x S; then it reads
+ * the answer up to min(ocrBounds().persistedBytes, JEV_SHADOW_MAX_RESPONSE_BYTES). Those buffers are not measured against
+ * the 128 MB isolate (how workerd copies a Blob into FormData is an assumption, not a measurement); they no longer overlap the
+ * champion's source and sanitized buffers, which have gone out of scope when the leg starts.
  */
 /** The consumer invocation's wall time (wrangler.jsonc comment; there is no configured value). */
 export const CONSUMER_WALL_MS = 900_000;
@@ -1049,11 +1050,12 @@ export const JEV_SHADOW_WALL_MARGIN_MS = 60_000;
 export const JEV_SHADOW_MAX_TIMEOUT_MS = 600_000;
 /** A leg given less than one ordinary OCR request is not dispatched at all. */
 export const JEV_SHADOW_MIN_TIMEOUT_MS = OCR_REQUEST_TIMEOUT_MS;
-/** The leg holds ~3x the PDF plus the answer in a 128 MB isolate shared with customer work: a larger PDF is skipped, a larger answer is a failed read. */
-/* 24 MiB: 3 x 24 + the 12 MiB answer = 84 MiB of the 128 MB isolate. The GPU reader must take it too: its input bound is
+/** The leg holds ~2x the PDF (~3x worst case) plus the answer in a 128 MB isolate shared with customer work: a larger PDF is skipped, a larger answer is a failed read. */
+/* 34 MiB (was 24; the CDR output budget is 31 MiB, so this admits everything the CDR can emit): at S = 34 MiB, 2 x 34 + the 12 MiB answer = 80 MiB
+   of the 128 MB isolate (3 x 34 + 12 = 114 MiB in the pessimistic model). The GPU reader must take it too: its input bound is
    TAVONEL_OCR_MAX_INPUT_BYTES (default 18 MiB at stage 0, 45 MiB at stage 1: workers/foundation-ocr-gpu/app.py), and a larger sanitized PDF is skipped here.
    Measured sanitized sizes of the pilot scans (2026-12-14): 6.5 MB (8 pages), 9.3 MB (7 pages), 23.3 MB (36 pages, cand-052: skipped at 18 MiB, byteSize 23255675). */
-export const JEV_SHADOW_MAX_PDF_BYTES = 24 * 1024 * 1024;
+export const JEV_SHADOW_MAX_PDF_BYTES = 34 * 1024 * 1024;
 export const JEV_SHADOW_MAX_RESPONSE_BYTES = 12 * 1024 * 1024;
 
 /** Request ceiling for a leg with `remainingWallMs` left, or null when it cannot fit (skip). */
@@ -1113,10 +1115,13 @@ export async function dispatchJevShadowLeg(
     };
     // The reported size first, so an oversize object is never copied into memory; then the bytes actually read.
     if (pdf && (pdf.size ?? 0) > JEV_SHADOW_MAX_PDF_BYTES) return skipOversize(pdf.size as number);
-    const bytes = pdf ? await pdf.arrayBuffer() : null;
+    let bytes: ArrayBuffer | null = pdf ? await pdf.arrayBuffer() : null;
     if (!bytes || bytes.byteLength < 1) return "off";
     if (bytes.byteLength > JEV_SHADOW_MAX_PDF_BYTES) return skipOversize(bytes.byteLength);
     inputSha256 = await sha256DigestHeader(bytes);
+    // One copy serves the request and its retry; the ArrayBuffer is dropped so it is not held beside the Blob and the serialized body.
+    const legBlob = new Blob([bytes], { type: "application/pdf" });
+    bytes = null;
     const timestamp = now().toISOString();
     const requestId = newRequestId();
     if (!REQUEST_ID_PATTERN.test(requestId)) return "off";
@@ -1126,7 +1131,7 @@ export async function dispatchJevShadowLeg(
       return "champion";
     }
     const legPost: ReaderPost = {
-      env, url, ocrKey: ocrSiblingKey(immutablePdfKey), bytes, inputSha256, binding: null, fetcher, now,
+      env, url, ocrKey: ocrSiblingKey(immutablePdfKey), bytes: legBlob, inputSha256, binding: null, fetcher, now,
       newRequestId, timeoutMs, timestamp, requestId, extraHeaders: gate.headers,
     };
     const accept = `${NDJSON_MEDIA_TYPE}, application/json`;
@@ -1212,7 +1217,8 @@ type ReaderPost = {
   env: OcrDispatchEnv;
   url: string;
   ocrKey: string;
-  bytes: ArrayBuffer;
+  /** An ArrayBuffer is copied into a Blob per request; a Blob (the Jev leg's) is sent, and re-sent on its retry, as is. */
+  bytes: ArrayBuffer | Blob;
   inputSha256: string;
   binding: ReaderBinding | null;
   fetcher: typeof fetch;
@@ -1262,9 +1268,9 @@ async function postToReader(
   }
 
   const form = new FormData();
-  form.append("source", new Blob([post.bytes], { type: "application/pdf" }), "sanitized.pdf");
+  form.append("source", post.bytes instanceof Blob ? post.bytes : new Blob([post.bytes], { type: "application/pdf" }), "sanitized.pdf");
 
-  const logged = { log: "ocr_post", requestId, inputSha256: digestPrefix(inputSha256), bytes: post.bytes.byteLength,
+  const logged = { log: "ocr_post", requestId, inputSha256: digestPrefix(inputSha256), bytes: post.bytes instanceof Blob ? post.bytes.size : post.bytes.byteLength,
     pageRange: pageRange ?? null, accept };
   // Workers advance Date.now() only across I/O; the fetch is I/O, so this is its wall time.
   const startedAt = Date.now();
