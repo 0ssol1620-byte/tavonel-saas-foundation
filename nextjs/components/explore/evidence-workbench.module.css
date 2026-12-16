@@ -25,7 +25,7 @@
 .lifecycle { color:var(--text-mid); }
 .result h2 { font-size:22px; line-height:1.35; font-weight:600; margin:24px 24px 18px; }
 /* The retrieved passage is the source's own words: a paper inset inside the dark card ([data-evidence-inset]). */
-.result > blockquote { margin:0 24px 20px; border-left:3px solid var(--tv-action); border-radius:4px; padding:12px 16px; background:var(--paper); color:var(--paper-ink); font-size:16px; line-height:1.7; }
+.result > blockquote { margin:0 24px 20px; border-left:3px solid var(--tv-action-hover); border-radius:4px; padding:12px 16px; background:var(--paper); color:var(--paper-ink); font-size:16px; line-height:1.7; }
 .answerNote { font-size:13px; color:var(--text-lo); margin:0 24px 20px; line-height:1.6; }
 .citations { margin:0 24px; display:grid; gap:8px; }
 .citations button { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:48px; background:var(--g2); color:var(--text-hi); padding:12px; border:1px solid var(--v34-d-control-border); border-radius:6px; text-align:left; font-size:13px; }
