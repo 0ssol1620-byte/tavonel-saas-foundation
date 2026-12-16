@@ -19,7 +19,7 @@ const ORIGIN = "https://tavonel.test";
 const READ_SCOPES = ["ask:read", "collections:download", "collections:read", "documents:read", "worlds:read"];
 
 const hoisted = vi.hoisted(() => ({
-  store: { mode: "ok" as "ok" | "down" | "status" | "shape" | "slow", counts: new Map<string, number>(), requests: [] as Array<{ path: string; body: Record<string, unknown> }> },
+  store: { mode: "ok" as "ok" | "down" | "status" | "shape" | "slow", counts: new Map<string, number>(), requests: [] as Array<{ path: string; body: Record<string, unknown> }>, retryAfter: 42 },
   config: { url: "https://store.test", serviceRoleKey: "k".repeat(40) } as { url: string; serviceRoleKey: string } | null,
   route: { limited: null as null | { retryAfter: string }, reached: 0 },
 }));
@@ -42,7 +42,7 @@ vi.mock("./supabase-admin", async (importOriginal) => ({
     const bucket = String(body.p_bucket);
     const hits = (hoisted.store.counts.get(bucket) ?? 0) + 1;
     hoisted.store.counts.set(bucket, hits);
-    return Response.json([{ allowed: hits <= Number(body.p_limit), used: hits, retry_after_seconds: 42 }]);
+    return Response.json([{ allowed: hits <= Number(body.p_limit), used: hits, retry_after_seconds: hoisted.store.retryAfter }]);
   },
 }));
 vi.mock("@/lib/operations-alert-triggers", async (importOriginal) => ({ ...(await importOriginal<typeof import("./operations-alert-triggers")>()), recordMcpToolCall: mocks.toolCall }));
@@ -103,7 +103,7 @@ const consumes = () => hoisted.store.requests.filter((entry) => entry.path.endsW
 
 beforeEach(() => {
   vi.clearAllMocks();
-  hoisted.store = { mode: "ok", counts: new Map(), requests: [] };
+  hoisted.store = { mode: "ok", counts: new Map(), requests: [], retryAfter: 42 };
   hoisted.config = { url: "https://store.test", serviceRoleKey: "k".repeat(40) };
   hoisted.route = { limited: null, reached: 0 };
   resetRemoteMcpLimits();
@@ -300,6 +300,17 @@ describe("authenticated limits", () => {
     expect(degraded[0]).not.toContain("k".repeat(40));
   });
 
+  it.each([0, -5])("treat a store that answers retry_after_seconds %i as a broken answer (the store promises at least 1): fall back with the alarm, never hand a client a zero wait", async (retryAfter) => {
+    vi.stubEnv("TAVONEL_REMOTE_MCP_TOOL_LIMITS", "true");
+    vi.stubEnv("TAVONEL_MCP_DURABLE_LIMITER", "true");
+    hoisted.store.retryAfter = retryAfter;
+    const lines = logs();
+    expect(await checkAuthenticatedLimit({ workspaceKey: A, tool: "get_world" })).toEqual({ allowed: true, degraded: true });
+    const degraded = lines.filter((line) => line.includes("remote_mcp_limiter_degraded"));
+    expect(degraded).toHaveLength(1);
+    expect(degraded[0]).toContain("shape");
+  });
+
   it("keep the limits per instance while the store is down: the seventh download is refused, not waved through", async () => {
     vi.stubEnv("TAVONEL_REMOTE_MCP_TOOL_LIMITS", "true");
     vi.stubEnv("TAVONEL_MCP_DURABLE_LIMITER", "true");
@@ -311,22 +322,26 @@ describe("authenticated limits", () => {
     expect(await checkAuthenticatedLimit({ workspaceKey: B, tool: "download_package", now: at })).toEqual({ allowed: true, degraded: true });
   });
 
-  it("bound a slow store: the store is asked with a 400 ms timeout, a call that waits is answered in about that time, and the next ones do not wait at all", async () => {
+  it("bound a slow store: the store is asked with a 400 ms timeout, that timeout (not a wall clock) ends the wait, and the next ones do not ask at all", async () => {
     vi.stubEnv("TAVONEL_REMOTE_MCP_TOOL_LIMITS", "true");
     vi.stubEnv("TAVONEL_MCP_DURABLE_LIMITER", "true");
     hoisted.store.mode = "slow";
     const lines = logs();
+    // The timeout the limiter asks for is recorded and fired by hand, so no assertion depends on how long a run takes.
+    const asked: number[] = [];
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms: number) => {
+      asked.push(ms);
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(), 0);
+      return controller.signal;
+    });
     expect(REMOTE_MCP_LIMITER_STORE_TIMEOUT_MS).toBeLessThanOrEqual(500);
-    const started = Date.now();
     expect(await checkAuthenticatedLimit({ workspaceKey: A, tool: "get_world" })).toEqual({ allowed: true, degraded: true });
-    const first = Date.now() - started;
-    expect(first).toBeGreaterThanOrEqual(REMOTE_MCP_LIMITER_STORE_TIMEOUT_MS - 50);
-    expect(first).toBeLessThan(2_000);
+    expect(asked).toEqual([REMOTE_MCP_LIMITER_STORE_TIMEOUT_MS]);
     expect(consumes()).toHaveLength(1);
-    // The breaker is open: no further store call, no further wait, no further alarm line.
-    const second = Date.now();
+    // The breaker is open: no further store call, no further timeout asked for, no further alarm line.
     for (let index = 0; index < 5; index += 1) expect((await checkAuthenticatedLimit({ workspaceKey: A, tool: "get_world" })).allowed).toBe(true);
-    expect(Date.now() - second).toBeLessThan(200);
+    expect(asked).toHaveLength(1);
     expect(consumes()).toHaveLength(1);
     expect(lines.filter((line) => line.includes("remote_mcp_limiter_degraded"))).toHaveLength(1);
     expect(lines.find((line) => line.includes("remote_mcp_limiter_degraded"))).toContain("timeout");
