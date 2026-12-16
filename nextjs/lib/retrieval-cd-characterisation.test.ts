@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { entityTerms, entityTier, questionTerms } from "./ask-evidence-window";
 import { compileCollectionCandidate, type CollectionOcrInput, type CollectionOcrRegion } from "./collection-compiler";
-import { selectContextUnits } from "./context-selection";
+import { RESERVED_FACET_RANK_LIMIT, selectContextUnits } from "./context-selection";
 import { expandedTokens, tokens } from "./lexical-tokens";
 import { reciprocalRankFusion, toRankedList } from "./rank-fusion";
 import { queryShape } from "./query-expansion";
@@ -174,13 +174,15 @@ describe("two-page evidence for a derived metric: co-occurrence in the top 10 is
   }));
   const shape = queryShape("What is the ratio of capital expenditure to net cash provided by operating activities for Acme?");
 
-  it("a derived-metric question is not list-like: it gets exactly one reserved facet slot", () => {
+  it("a derived-metric question has no list, both or count shape", () => {
     expect(shape).toEqual({ listLike: false, bothLike: false, countLike: false });
   });
 
   it("the reserved slot admits page 70 only when a facet search ranked it within its top 5", () => {
+    // the limit itself is pinned: the behaviour below is stated relative to it, so a changed limit must show here
+    expect(RESERVED_FACET_RANK_LIMIT).toBe(5);
     const withFacet = (rank: number | null) => eligible.map((unit) => (unit.unitId === "page-70" ? { ...unit, facetRank: rank } : unit));
-    const admitted = selectContextUnits(withFacet(5), 10, shape, ["acme"]);
+    const admitted = selectContextUnits(withFacet(RESERVED_FACET_RANK_LIMIT), 10, shape, ["acme"]);
     expect(admitted.unitIds).toContain("page-70");
     expect(admitted.reservedUnitIds).toEqual(["page-70"]);
     expect(admitted.unitIds).toHaveLength(10);
@@ -188,7 +190,7 @@ describe("two-page evidence for a derived metric: co-occurrence in the top 10 is
     // the cost is the lowest-ranked base pick (eligible rank 10)
     expect(admitted.unitIds).not.toContain("late-6");
 
-    expect(selectContextUnits(withFacet(6), 10, shape, ["acme"]).unitIds).not.toContain("page-70");
+    expect(selectContextUnits(withFacet(RESERVED_FACET_RANK_LIMIT + 1), 10, shape, ["acme"]).unitIds).not.toContain("page-70");
     expect(selectContextUnits(withFacet(null), 10, shape, ["acme"]).unitIds).not.toContain("page-70");
   });
 });
