@@ -2350,9 +2350,10 @@ export const LAUNCH_QA_RELEASE_SCRIPTS_AFFECTED_UNIT_FILES = Object.freeze([
 ]);
 // D-05 gate release continuity (docs/adr/0006): the shared release evaluator and verifier, the gate reader and its suite, the
 // build config that inlines the deployment's gate-surface digest, the surface computation with its rules, the hermetic prebuild
-// wrapper and the suite that pins the prebuild order (R4: the digest step runs first). The root .gitignore joins them (D-05
+// wrapper and the suite that pins the prebuild order (R4: the digest step runs first), and the Ignored Build Step that runs
+// before both (2026-12-16, build-cost: a commit outside nextjs/ skips, a preview needs [preview]). The root .gitignore joins them (D-05
 // diagnosis): the deploy step records a digest only from a clean `git status`, and Vercel's root vercel.json is ignored there.
-// Exactly these nine repo-relative paths select the ten suites that read them directly: the four gate-v2 suites (reader, issuer, admission,
+// Exactly these eleven repo-relative paths select the ten suites that read them directly: the four gate-v2 suites (reader, issuer, admission,
 // authorization) and the compile path that carries a release, the Node wrapper that runs the gate-check and surface suite, and
 // the three suites that import next.config.mjs. No browser lane. The migration and its pgTAP file keep their database owner.
 // Gate code, so never nativeReuse.
@@ -2365,6 +2366,8 @@ export const GATE_RELEASE_CONTINUITY_AFFECTED_PATHS = Object.freeze([
   'nextjs/scripts/gate-surface-rules.json',
   'nextjs/scripts/gate-surface.mjs',
   'nextjs/scripts/run-hermetic-vitest.mjs',
+  'nextjs/scripts/vercel-ignore-build.mjs',
+  'nextjs/scripts/vercel-ignore-build.test.mjs',
   'shared/scopedCustomerDataGate.ts',
 ]);
 export const GATE_RELEASE_CONTINUITY_AFFECTED_UNIT_FILES = Object.freeze([

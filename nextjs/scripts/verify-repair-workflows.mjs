@@ -916,10 +916,10 @@ for (const binding of [
     browsers: [],
     rows: [],
     neighbors: ['nextjs/scripts/launch-qa/internal-links.mjs', 'nextjs/scripts/launch-qa/lighthouse-budgets.test.mjs', 'nextjs/scripts/release-manifest.mjs', 'nextjs/scripts/release-gate-check-2.mjs', 'nextjs/lib/release-gate-check.test.ts'] },
-  // D-05 gate release continuity: nine exact repo-relative paths selecting ten direct suites, no browser suite.
+  // D-05 gate release continuity: eleven exact repo-relative paths selecting ten direct suites, no browser suite.
   { group: 'gate-release-continuity', prefix: '', exportedPaths: GATE_RELEASE_CONTINUITY_AFFECTED_PATHS, exportedSuites: GATE_RELEASE_CONTINUITY_AFFECTED_UNIT_FILES,
     exportedBrowsers: [],
-    paths: ['.gitignore', 'nextjs/lib/hermetic-prebuild.test.ts', 'nextjs/lib/scoped-customer-data-gate-store.test.ts', 'nextjs/lib/scoped-customer-data-gate-store.ts', 'nextjs/next.config.mjs', 'nextjs/scripts/gate-surface-rules.json', 'nextjs/scripts/gate-surface.mjs', 'nextjs/scripts/run-hermetic-vitest.mjs', 'shared/scopedCustomerDataGate.ts'],
+    paths: ['.gitignore', 'nextjs/lib/hermetic-prebuild.test.ts', 'nextjs/lib/scoped-customer-data-gate-store.test.ts', 'nextjs/lib/scoped-customer-data-gate-store.ts', 'nextjs/next.config.mjs', 'nextjs/scripts/gate-surface-rules.json', 'nextjs/scripts/gate-surface.mjs', 'nextjs/scripts/run-hermetic-vitest.mjs', 'nextjs/scripts/vercel-ignore-build.mjs', 'nextjs/scripts/vercel-ignore-build.test.mjs', 'shared/scopedCustomerDataGate.ts'],
     suites: ['lib/collection-compile-run.test.ts', 'lib/customer-data-admission.test.ts', 'lib/customer-data-authorization.test.ts', 'lib/hermetic-prebuild.test.ts', 'lib/processing-workspace-grant.test.ts', 'lib/release-gate-check-script.test.ts', 'lib/route-classification.test.ts', 'lib/scoped-customer-data-gate-store.test.ts', 'lib/security-headers.test.ts', 'lib/seo-surface.test.ts'],
     browsers: [],
     rows: [],
