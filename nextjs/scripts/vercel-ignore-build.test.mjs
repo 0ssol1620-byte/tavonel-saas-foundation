@@ -15,8 +15,16 @@ test("a commit that leaves nextjs/ untouched skips in every environment", () => 
   assert.equal(decide({ VERCEL_ENV: "production", VERCEL_GIT_COMMIT_REF: "main" }, []).build, false);
   assert.equal(decide({ VERCEL_ENV: "preview", VERCEL_GIT_COMMIT_REF: "duo/x" }, rootOnly).build, false);
   assert.equal(decide({ VERCEL_ENV: "preview", VERCEL_GIT_COMMIT_REF: "duo/x", VERCEL_GIT_COMMIT_MESSAGE: "fix: y [preview]" }, rootOnly).build, false);
-  // A lookalike directory is not the built root.
-  assert.equal(decide({ VERCEL_ENV: "production", VERCEL_GIT_COMMIT_REF: "main" }, ["nextjsx/app/page.tsx"]).build, false);
+  // A lookalike directory is not a built root, and shared/ only counts at the repository root.
+  assert.equal(decide({ VERCEL_ENV: "production", VERCEL_GIT_COMMIT_REF: "main" }, ["nextjsx/app/page.tsx", "sharedx/a.ts", "docs/shared/a.md"]).build, false);
+});
+
+test("a change under shared/ builds production, because the bundle imports it", () => {
+  assert.equal(decide({ VERCEL_ENV: "production", VERCEL_GIT_COMMIT_REF: "main" }, ["shared/capabilityManifest.ts"]).build, true);
+  assert.equal(decide({ VERCEL_ENV: "production", VERCEL_GIT_COMMIT_REF: "main" }, ["docs/a.md", "shared/intakeCeiling.ts"]).build, true);
+  // A preview still needs the opt-in.
+  assert.equal(decide({ VERCEL_ENV: "preview", VERCEL_GIT_COMMIT_REF: "duo/x" }, ["shared/uskcEnums.ts"]).build, false);
+  assert.equal(decide({ VERCEL_ENV: "preview", VERCEL_GIT_COMMIT_REF: "duo/x", VERCEL_GIT_COMMIT_MESSAGE: "fix: y [preview]" }, ["shared/uskcEnums.ts"]).build, true);
 });
 
 test("an unreadable diff builds production rather than guessing", () => {
@@ -57,6 +65,7 @@ function repository(commits) {
   for (const [files, message] of commits) {
     for (const [path, body] of Object.entries(files)) {
       const full = join(dir, path);
+      if (body === null) { rmSync(full); continue; }
       mkdirSync(dirname(full), { recursive: true });
       writeFileSync(full, body);
     }
@@ -65,6 +74,8 @@ function repository(commits) {
   }
   return dir;
 }
+
+const sha = (cwd, revision) => git(cwd, "rev-parse", revision).trim();
 
 function run(cwd, env) {
   const result = spawnSync(process.execPath, [SCRIPT], {
@@ -109,6 +120,82 @@ test("exit codes: an unreadable HEAD^ builds under production and skips a previe
   try {
     assert.equal(run(dir, { VERCEL_ENV: "production", VERCEL_GIT_COMMIT_REF: "main" }), 1, "no HEAD^, production");
     assert.equal(run(dir, { VERCEL_ENV: "preview", VERCEL_GIT_COMMIT_REF: "duo/x" }), 0, "no HEAD^, preview");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+const PRODUCTION = { VERCEL_ENV: "production", VERCEL_GIT_COMMIT_REF: "main" };
+const PREVIEW = { VERCEL_ENV: "preview", VERCEL_GIT_COMMIT_REF: "duo/x" };
+const PREVIEW_OPTED_IN = { ...PREVIEW, VERCEL_GIT_COMMIT_MESSAGE: "fix: y [preview]" };
+
+test("exit codes: a shared/-only commit builds production, a docs-only commit skips production and preview", () => {
+  const shared = repository([
+    [{ "nextjs/app/page.tsx": "one", "shared/capabilityManifest.ts": "a", "docs/a.md": "a" }, "init"],
+    [{ "shared/capabilityManifest.ts": "b" }, "shared only"],
+  ]);
+  const docs = repository([
+    [{ "nextjs/app/page.tsx": "one", "shared/capabilityManifest.ts": "a", "docs/a.md": "a" }, "init"],
+    [{ "docs/a.md": "b" }, "docs only"],
+  ]);
+  try {
+    assert.equal(run(shared, PRODUCTION), 1, "production, shared/ change");
+    assert.equal(run(shared, PREVIEW_OPTED_IN), 1, "opted-in preview, shared/ change");
+    assert.equal(run(shared, PREVIEW), 0, "preview without opt-in");
+    assert.equal(run(docs, PRODUCTION), 0, "production, docs only");
+    assert.equal(run(docs, PREVIEW), 0, "preview, docs only");
+    assert.equal(run(docs, PREVIEW_OPTED_IN), 0, "opted-in preview, docs only");
+  } finally {
+    rmSync(shared, { recursive: true, force: true });
+    rmSync(docs, { recursive: true, force: true });
+  }
+});
+
+test("exit codes: a non-ASCII file name under nextjs/ is not hidden by git's path quoting", () => {
+  const dir = repository([
+    [{ "nextjs/app/page.tsx": "one", "README.md": "a" }, "init"],
+    [{ "nextjs/app/\uD55C\uAE00.tsx": "two" }, "korean file name"],
+  ]);
+  try {
+    // Default core.quotePath prints this path as "nextjs/app/\355..." with the quotes, which no ^nextjs/ matches.
+    assert.match(git(dir, "diff", "--name-only", "HEAD^", "HEAD"), /^"nextjs\/app\/\\\d{3}/);
+    assert.equal(run(dir, PRODUCTION), 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("exit codes: a move out of nextjs/ builds, because the old path is a change", () => {
+  const body = "export const gone = 'a file long enough for rename detection to pair the two paths';\n";
+  const dir = repository([
+    [{ "nextjs/lib/gone.ts": body, "README.md": "a" }, "init"],
+    [{ "nextjs/lib/gone.ts": null, "docs/gone.ts": body }, "move out of nextjs"],
+  ]);
+  try {
+    // Default rename detection lists only the new path, which is outside nextjs/.
+    assert.equal(git(dir, "diff", "--name-only", "HEAD^", "HEAD").trim(), "docs/gone.ts");
+    assert.equal(run(dir, PRODUCTION), 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("exit codes: VERCEL_GIT_PREVIOUS_SHA widens the range to every commit of a push", () => {
+  const dir = repository([
+    [{ "nextjs/app/page.tsx": "one", "README.md": "a" }, "init"],
+    [{ "nextjs/app/page.tsx": "two" }, "app change"],
+    [{ "README.md": "b" }, "docs tip"],
+  ]);
+  try {
+    const first = sha(dir, "HEAD~2");
+    const middle = sha(dir, "HEAD~1");
+    assert.equal(run(dir, PRODUCTION), 0, "no previous sha: only the tip is compared");
+    assert.equal(run(dir, { ...PRODUCTION, VERCEL_GIT_PREVIOUS_SHA: first }), 1, "previous sha before the app change");
+    assert.equal(run(dir, { ...PRODUCTION, VERCEL_GIT_PREVIOUS_SHA: middle }), 0, "previous sha after the app change");
+    assert.equal(run(dir, { ...PRODUCTION, VERCEL_GIT_PREVIOUS_SHA: sha(dir, "HEAD") }), 0, "previous sha equal to HEAD (a redeploy) falls back to HEAD^");
+    assert.equal(run(dir, { ...PRODUCTION, VERCEL_GIT_PREVIOUS_SHA: "0".repeat(40) }), 1, "unresolvable previous sha builds");
+    assert.equal(run(dir, { ...PRODUCTION, VERCEL_GIT_PREVIOUS_SHA: "--output=x" }), 1, "malformed previous sha builds");
+    assert.equal(run(dir, { ...PREVIEW, VERCEL_GIT_PREVIOUS_SHA: "0".repeat(40) }), 0, "an unreadable base still needs the preview opt-in");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
