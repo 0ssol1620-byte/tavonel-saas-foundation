@@ -294,7 +294,8 @@
   gap: 8px;
   align-content: start;
   min-width: 0;
-  min-height: 21rem;
+  /* 28rem = 448 px: the tallest open claim measured on production at 360 px was 419.9 px, plus one more wrapped line (18.85 px); the wide-stage rule below resets it. */
+  min-height: 28rem;
   color: var(--v34-world-ink);
   background-color: var(--v34-world);
 }
