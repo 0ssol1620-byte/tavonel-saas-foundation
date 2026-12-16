@@ -50,6 +50,8 @@ test("the pipeline tabs follow the arrow, Home and End keys and show one step at
 
 test("the pipeline keeps its text readable and its targets reachable", async ({ page }) => {
   await page.goto("/");
+  // The tab rail is display:none and every panel is stacked until the pipeline hydrates (data-ready); measure after.
+  await expect(page.locator("[data-pipeline][data-ready]")).toBeAttached();
   const body = page.locator('[data-pipeline] [role="tabpanel"]:not([hidden]) p').nth(1);
   const size = await body.evaluate((node) => Number.parseFloat(getComputedStyle(node).fontSize));
   expect(size).toBeGreaterThanOrEqual(14);

@@ -302,7 +302,7 @@ async function withCompiledWorld(page: Page, manifest = candidateManifest) {
 
 const NARROW_STAGE_MAX = 820;
 
-type Locator = { click: () => Promise<void>; count: () => Promise<number>; getByRole: (role: string, options?: { name?: string | RegExp; exact?: boolean }) => Locator };
+type Locator = { click: (options?: { timeout?: number }) => Promise<void>; count: () => Promise<number>; getByRole: (role: string, options?: { name?: string | RegExp; exact?: boolean }) => Locator };
 type UiPage = Pick<Locator, "getByRole"> & { locator: (selector: string) => Locator };
 
 /* Review never picks evidence for the reviewer: every decision starts from an explicit choice. */
@@ -315,7 +315,11 @@ async function selectListedObject(page: UiPage, label: string) {
   await page.getByRole("tab", { name: "Graph", exact: true }).click();
   await expect(page.getByRole("searchbox", { name: "Search" })).toBeVisible();
   const table = page.getByRole("table", { name: /Compiled objects and the relations/ });
-  if (await table.count() === 0) await page.getByRole("button", { name: "Table", exact: true }).click();
+  // The view flips to the table after mount at narrow or reduced-motion settings, so retry instead of reading count() once.
+  await expect(async () => {
+    if (await table.count() === 0) await page.getByRole("button", { name: "Table", exact: true }).click({ timeout: 1_000 });
+    await expect(table).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 10_000 });
   await table.getByRole("button", { name: label, exact: true }).click();
 }
 
@@ -1104,8 +1108,11 @@ test("the workspace World offers the same composition as an accessible list", as
   // exist only once a compiled model is in hand -- before asking which reading is on screen.
   await expect(page.getByRole("searchbox", { name: "Search" })).toBeVisible();
   const table = page.getByRole("table", { name: /Compiled objects and the relations/ });
-  if (await table.count() === 0) await page.getByRole("button", { name: "Table", exact: true }).click();
-  await expect(table).toBeVisible();
+  // The view can flip to the table after mount, so retry instead of reading count() once.
+  await expect(async () => {
+    if (await table.count() === 0) await page.getByRole("button", { name: "Table", exact: true }).click({ timeout: 1_000 });
+    await expect(table).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 10_000 });
 
   // Every drawn object is a row, and its own state -- type, evidence count -- is in words.
   const row = table.locator("tr", { hasText: "Annual filing" });
@@ -1181,8 +1188,10 @@ test("the compiled graph is one tab stop and walks under the arrow keys", async 
   // exist only once a compiled model is in hand -- before asking which reading is on screen.
   await expect(page.getByRole("searchbox", { name: "Search" })).toBeVisible();
   const graph = page.getByRole("group", { name: /Compiled world graph/ });
-  if (await graph.count() === 0) await page.getByRole("button", { name: "Graph", exact: true }).click();
-  await expect(graph).toBeVisible();
+  await expect(async () => {
+    if (await graph.count() === 0) await page.getByRole("button", { name: "Graph", exact: true }).click({ timeout: 1_000 });
+    await expect(graph).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 10_000 });
   if (narrow) return;
 
   const nodes = graph.locator("[data-node-id]");
