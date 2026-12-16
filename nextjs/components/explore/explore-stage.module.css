@@ -988,102 +988,6 @@
 .stage[data-world-act="entry"] { grid-template-rows: 1fr; }
 .stage[data-world-act="entry"] > .acts { display: none; }
 
-.entry {
-  position: relative;
-  min-height: clamp(440px, 72svh, 760px);
-  z-index: 3;
-  display: grid;
-  align-content: center;
-  gap: 18px;
-  padding: clamp(24px, 6vw, 90px);
-  background: var(--ground);
-}
-
-.entryEyebrow {
-  margin: 0;
-  color: var(--text-mid);
-  font: 12px var(--f-sans);
-  letter-spacing: 0.06em;
-}
-
-.entry h1 {
-  max-width: 15ch;
-  margin: 0;
-  /* BQ-080. 82/74px at 0.96 put the descenders into the line below; 56px is the phone ceiling. */
-  font-size: clamp(38px, 5.2vw, 68px);
-  line-height: 1.05;
-  font-weight: 500;
-  letter-spacing: -0.04em;
-}
-
-.entrySub {
-  max-width: 62ch;
-  margin: 0;
-  color: var(--text-lo);
-  font-size: clamp(14px, 1.25vw, 19px);
-  line-height: 1.6;
-}
-
-/* Layout only: the face, the height and the press state are the global `.btn`'s. */
-.entryCta { justify-self: start; margin-top: 10px; }
-
-/* Narrative and source surfaces share one composition, not a fabricated PDF.
-   All excerpt text, filing labels and page locations come from the bounded World. */
-.entryLayout { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); align-items: center; gap: clamp(32px, 5vw, 88px); }
-.entryCopy { display: grid; gap: 22px; min-width: 0; }
-.entryCopy h1 { font-size: clamp(38px, 5.2vw, 68px); line-height: 1.05; letter-spacing: -0.045em; text-wrap: balance; }
-.entryCopy .entrySub { max-width: 46ch; font-size: clamp(16px, 1.25vw, 18px); line-height: 1.65; }
-.entryEyebrow { font-size: 12px; }
-.entryPaths { display: flex; flex-wrap: wrap; gap: 4px 22px; }
-.entryPaths button { display: inline-flex; align-items: center; gap: 14px; min-height: 44px; padding: 6px 0; color: var(--text-lo); border: 0; background: transparent; font-family: inherit; font-size: 14px; line-height: 1.4; text-align: left; }
-/*
-  BQ-017. This was a cream card set in Georgia -- a third typeface typesetting an extracted
-  passage so that it looked like a typeset page. It is an excerpt the compiler read, so it is set
-  in the interface face on the interface ground. The only page-like surface anywhere on this site
-  is the real rasterised source page.
-*/
-.entryProof { min-width: 0; margin: 0; padding: clamp(24px, 2.6vw, 38px); color: var(--text-mid); background: var(--g1); border: 1px solid var(--hairline-hi); border-radius: var(--r-inst-lg, 8px); }
-.proofHeading { display: flex; align-items: center; padding-bottom: 22px; border-bottom: 1px solid var(--hairline); color: var(--text-mid); font: 500 12px/1.4 var(--f-sans); letter-spacing: 0.06em; }
-.proofFiling { display: flex; flex-wrap: wrap; gap: 5px 16px; align-items: baseline; margin: 24px 0 18px; color: var(--text-hi); font-size: 18px; font-weight: 600; }
-.proofFiling > span { color: var(--text-lo); font-size: 12px; font-weight: 400; }
-.entryProof blockquote { margin: 0; max-width: 680px; color: var(--text-hi); font-size: clamp(16px, 1.2vw, 19px); line-height: 1.7; overflow-wrap: anywhere; }
-.proofFoot { display: grid; gap: 12px; margin-top: 26px; padding-top: 20px; border-top: 1px solid var(--hairline); }
-.proofFoot > span { color: var(--text-lo); font-size: 12px; line-height: 1.6; }
-/* BQ-132: a row of two, not two items pushed to opposite edges of the column. */
-.proofFoot button { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; width: max-content; padding: 10px 0; color: var(--text-hi); background: transparent; border: 0; font-family: inherit; font-size: 14px; font-weight: 600; text-align: left; }
-.entryScope { margin: 26px 0 0; color: var(--text-lo); font-size: 12px; line-height: 1.6; }
-/*
-  The representativeness caveat and the reproducibility link (audit E04, G06).
-
-  `line-height: 2` is not decoration: it gives the two inline links a 24px line box, which is
-  WCAG 2.5.8's floor for a pointer target. At 1.6 they were 19px tall on a phone. The link colour
-  is inherited rather than declared, for the reason `.entryScope` already relies on -- this stage
-  is painted light and a themed foreground token here can invert.
-*/
-/*
-  BA-037 raised this from 12px to 15px when it went from six clauses to two. The line height
-  stays generous for the reason the old rule gives -- it is what makes the inline links a 24px
-  pointer target -- and 1.7 at 15px clears WCAG 2.5.8 with room.
-*/
-.entryNote { margin: 12px 0 0; max-width: 62ch; color: var(--text-lo); font-size: 15px; line-height: 1.7; }
-.entryNote a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
-
-@media (max-width: 900px) {
-  /*
-    BA-030. The entry sat on a 0.74 scrim, so the World act behind it showed through and its node
-    labels -- "DOCUMENT · 502 regions", "10-Q · filed 2026-05-01" -- were legible straight through
-    the headline and the lede. Two layers of readable text in one optical plane is the defect; at
-    phone width, where the entry copy fills the frame anyway, the scrim is opaque. The composition
-    is still behind it (and still the reader's on the next tap); it is no longer competing.
-  */
-  .entry { align-content: start; padding: 36px 24px; background: var(--ground); }
-  .entryLayout { grid-template-columns: minmax(0, 1fr); gap: 36px; }
-  .entryCopy { gap: 18px; }
-  .entryCopy h1 { max-width: 15ch; font-size: clamp(34px, 7vw, 56px); line-height: 1.05; }
-  .entryProof { max-width: 620px; }
-  .entryScope { margin-top: 18px; }
-}
-
 /* ------------------------------------------------------------------ ask */
 
 /*
@@ -1473,7 +1377,6 @@
 }
 
 @media (max-width: 480px) {
-  .entry h1 { font-size: 38px; }
   .drawer { width: 100vw; }
 }
 
@@ -1498,7 +1401,6 @@
   .paneBack:hover { color: var(--text-hi); }
   .objectRelations button:hover { color: var(--text-hi); }
   .regionSwitch button:hover:not(:disabled) { color: var(--text-hi); border-color: var(--verified); }
-  .entryPaths button:hover { color: var(--text-hi); }
   .askBar:hover { color: var(--text-hi); }
   .askRegions button:hover { color: var(--text-hi); border-color: var(--verified); }
   .nextSourceNote a:hover { color: var(--text-hi); }
