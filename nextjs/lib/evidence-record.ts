@@ -26,7 +26,7 @@
 export const BOUNDARY = [
   ["01", "Quarantine", "Browser-direct, tenant-scoped intake. Document bytes never pass through the application or the database."],
   ["02", "Sanitize", "ClamAV scan on the CDR sanitizer, fail-closed: it does not start without a scanner, and a document whose scan cannot clear is refused. Mandatory content disarm, with the sanitization proof kept as evidence."],
-  ["03", "Understand", "Only sanitized artifacts reach analysis. A parser gets no tools, no broad credentials, no outbound network."],
+  ["03", "Understand", "Only sanitized artifacts reach analysis. A parser gets no tools and no broad credentials. A hosted reader receives the sanitized document over the network."],
   ["04", "Review", "A person decides before anything is promoted. Automated analysis produces a candidate, never a world."],
 ] as const;
 
