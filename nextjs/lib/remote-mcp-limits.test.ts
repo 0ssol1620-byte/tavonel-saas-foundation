@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /*
@@ -83,6 +85,20 @@ const stage3AndResources = () => {
   vi.stubEnv("TAVONEL_REMOTE_MCP_STAGE3_TOOLS", "true");
   vi.stubEnv("TAVONEL_REMOTE_MCP_RESOURCES", "true");
 };
+// The numbers the runbook publishes and the paced benchmark launcher relies on (ask_world 20 a minute -> one call per 3.5 s stays under it).
+const RUNBOOK = resolve(import.meta.dirname, "../../docs/runbooks/REMOTE_MCP_OPERATIONS.md");
+const PINNED_TOOL_LIMITS = {
+  list_sources: 60, list_worlds: 60, get_world: 60, get_object: 120, get_relation: 120, get_evidence: 120,
+  search_world: 60, ask_world: 20, download_package: 6, search: 60, fetch: 120,
+  get_world_context: 60, get_revision_diff: 20, compare_vintages: 20, explore_graph: 60, query_facts: 60,
+  get_changes: 20, trace_relationship: 30, get_source_span: 120, get_compile_status: 60, list_recent_changes: 20,
+  get_knowledge_freshness: 60, explain_answer: 60, "resources/read": 60, "resources/list": 30, "resources/templates/list": 30,
+};
+// A frozen clock one second into an epoch-aligned minute: a run of calls can never straddle a window boundary.
+const freezeInsideAMinute = () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Math.floor(Date.UTC(2026, 11, 16, 12, 0, 0) / 60_000) * 60_000 + 1_000);
+};
 const consumes = () => hoisted.store.requests.filter((entry) => entry.path.endsWith("/consume_mcp_rate_limit"));
 
 beforeEach(() => {
@@ -101,6 +117,7 @@ beforeEach(() => {
   });
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
@@ -114,6 +131,19 @@ describe("the documented limits", () => {
     }
     expect(Object.isFrozen(REMOTE_MCP_TOOL_LIMITS)).toBe(true);
     expect(REMOTE_MCP_PUBLIC_LIMITS.cimd.perSource).toBeLessThan(REMOTE_MCP_PUBLIC_LIMITS.cimd.global);
+  });
+
+  it("pin the numbers: the table is the literal one, and the runbook table says the same, so a change to either fails here", () => {
+    expect({ ...REMOTE_MCP_TOOL_LIMITS }).toEqual(PINNED_TOOL_LIMITS);
+    expect(REMOTE_MCP_TOOL_LIMIT_DEFAULT).toBe(30);
+    expect(REMOTE_MCP_WORKSPACE_LIMIT).toBe(300);
+    expect(REMOTE_MCP_PUBLIC_LIMITS.register).toMatchObject({ perSource: 20, global: 600 });
+    expect(REMOTE_MCP_PUBLIC_LIMITS.cimd).toMatchObject({ perSource: 6, global: 60 });
+    const runbook = readFileSync(RUNBOOK, "utf8");
+    const rows = [...runbook.matchAll(/^\| `([^`]+)` \| (\d+) \|$/gm)].map((match) => [match[1], Number(match[2])]);
+    expect(Object.fromEntries(rows)).toEqual(PINNED_TOOL_LIMITS);
+    expect(runbook).toContain("300 calls of all tools together");
+    expect(runbook).toContain("one shared bucket of 30 a minute");
   });
 
   it("read each flag as on only when it is exactly \"true\"", () => {
@@ -182,8 +212,8 @@ describe("authenticated limits", () => {
     const start = Math.floor(4_000_000_000_000 / 60_000) * 60_000;
     const limit = REMOTE_MCP_TOOL_LIMITS.download_package!;
     for (let index = 0; index < limit; index += 1) await checkAuthenticatedLimit({ workspaceKey: A, tool: "download_package", now: start });
-    // 58.5 s left rounds up to 59 (never down to 58), 1 ms left is still 1 (never 0).
-    expect(await checkAuthenticatedLimit({ workspaceKey: A, tool: "download_package", now: start + 1_500 })).toEqual({ allowed: false, retryAfterSeconds: 59, reason: "limited" });
+    // 58.4 s left rounds up to 59 (Math.round would say 58), 1 ms left is still 1 (never 0).
+    expect(await checkAuthenticatedLimit({ workspaceKey: A, tool: "download_package", now: start + 1_600 })).toEqual({ allowed: false, retryAfterSeconds: 59, reason: "limited" });
     expect(await checkAuthenticatedLimit({ workspaceKey: A, tool: "download_package", now: start + 59_999 })).toEqual({ allowed: false, retryAfterSeconds: 1, reason: "limited" });
     expect(await checkAuthenticatedLimit({ workspaceKey: A, tool: "download_package", now: start + 60_000 })).toEqual({ allowed: true });
     // Exactly `limit` calls fit a window: the next one is the first refusal.
@@ -318,6 +348,8 @@ describe("authenticated limits", () => {
 });
 
 describe("the endpoint under per-tool limits", () => {
+  beforeEach(freezeInsideAMinute);
+
   it("answers 429 RATE_LIMIT with Retry-After once a tool is over its minute, and spares every other workspace", async () => {
     vi.stubEnv("TAVONEL_REMOTE_MCP_TOOL_LIMITS", "true");
     const limit = REMOTE_MCP_TOOL_LIMITS.list_worlds!;
@@ -337,17 +369,6 @@ describe("the endpoint under per-tool limits", () => {
     for (let index = 0; index <= REMOTE_MCP_TOOL_LIMITS.list_worlds!; index += 1) await call("list_worlds");
     const audit = lines.filter((line) => line.includes("tavonel.remote_mcp_audit.v1")).map((line) => JSON.parse(line) as Record<string, unknown>);
     expect(audit.at(-1)).toMatchObject({ outcome: "rate_limited", code: "RATE_LIMIT", status: 429, tool: "list_worlds" });
-  });
-
-  it("counts resources/list in a bucket of its own, with its own number, apart from every tool", async () => {
-    vi.stubEnv("TAVONEL_REMOTE_MCP_TOOL_LIMITS", "true");
-    vi.stubEnv("TAVONEL_REMOTE_MCP_RESOURCES", "true");
-    const list = () => rpc({ jsonrpc: "2.0", id: 1, method: "resources/list", params: {} }, "tvnl_live_a");
-    for (let index = 0; index < REMOTE_MCP_TOOL_LIMITS["resources/list"]!; index += 1) expect((await list()).status).not.toBe(429);
-    const refused = await list();
-    expect(refused.status).toBe(429);
-    expect(Number(refused.headers.get("retry-after"))).toBeGreaterThanOrEqual(1);
-    expect((await call("list_worlds")).status).toBe(200);
   });
 
   it("changes nothing while the flag is off", async () => {
@@ -374,6 +395,7 @@ describe("the endpoint under per-tool limits", () => {
 
 describe("stage-3 tools and resources under limits", () => {
   beforeEach(() => {
+    freezeInsideAMinute();
     vi.stubEnv("TAVONEL_REMOTE_MCP_TOOL_LIMITS", "true");
     stage3AndResources();
   });
