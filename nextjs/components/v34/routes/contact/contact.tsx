@@ -36,7 +36,7 @@ function FirstQuestions() {
     },
     {
       question: "Which model providers see my documents?",
-      answer: <>A reader receives the sanitized document, never the upload. It is a RunPod GPU endpoint or Mistral's OCR API, and the Subprocessors page names each service, what it receives and where it runs. Every document is treated as hostile data. <Link className={s.inline} href={security} prefetch={false}>Security</Link></>,
+      answer: <>A reader receives the sanitized document, never the upload. It is a RunPod GPU endpoint or Mistral's OCR API, and the Subprocessors page names each service, what it receives and where it runs. The search models on RunPod read passages of compiled documents and the questions you ask. Every document is treated as hostile data. <Link className={s.inline} href={security} prefetch={false}>Security</Link></>,
     },
     {
       question: "What happens when a passage cannot be verified?",

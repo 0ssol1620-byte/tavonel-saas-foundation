@@ -55,7 +55,7 @@ export const PRINCIPLES = {
     ["Evidence before assurance", "A passage that cannot be verified is held for review and surfaced as such, not published as if it were verified."],
     ["Human agency", "Automated checks hold a result for review. Only a person makes it active, and it cannot silently replace the active World."],
     ["Changes in plain view", "Each compile is a version, and what changed between two versions can be compared before anyone relies on the new one."],
-    ["Every document is hostile data", "Only the sanitized result is read, never the upload. A reader is a RunPod GPU endpoint or Mistral's OCR API, and the Subprocessors page names each one."],
+    ["Every document is hostile data", "A reader never receives the upload, only the sanitized result. A reader is a RunPod GPU endpoint or Mistral's OCR API, and the Subprocessors page names each one."],
   ],
 } as const;
 
