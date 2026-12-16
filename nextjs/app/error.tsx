@@ -33,13 +33,13 @@ export default function ErrorBoundary({
     console.error("Render failed", error.digest ?? "", error);
   }, [error]);
 
-  // An error boundary cannot export `viewport`, so the failed route's theme-color stays; show the deep ground instead and put it back on leave.
+  // An error boundary cannot export `viewport`, so the failed route's theme-color stays; show the deep ground instead and put it back on leave, per meta, only if nobody else wrote it since (a soft navigation may already have set the next route's value).
   // The literal is DEEP_THEME_COLOR (lib/v34/route-metadata.ts), not imported: that module carries the route table. tokens.test.ts holds them equal.
   useEffect(() => {
     const metas = [...document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')];
     const was = metas.map((meta) => meta.content);
     for (const meta of metas) meta.content = "#08090a";
-    return () => metas.forEach((meta, i) => { meta.content = was[i]; });
+    return () => metas.forEach((meta, i) => { if (meta.content === "#08090a") meta.content = was[i]; });
   }, []);
 
   /*

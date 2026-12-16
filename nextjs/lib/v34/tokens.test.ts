@@ -720,8 +720,22 @@ describe("deep-ground follow-up: the action blue, and the error boundary's docum
     expect(errorTsx).toContain(`meta.content = "${DEEP_THEME_COLOR}";`);
     expect(DEEP_THEME_COLOR, "the literal is the token").toBe(ground());
     expect(errorTsx, "writes every theme-color meta, light and dark").toContain("document.querySelectorAll<HTMLMetaElement>('meta[name=\"theme-color\"]')");
-    expect(errorTsx, "restores each on unmount").toMatch(/return \(\) => metas\.forEach\(\(meta, i\) => \{ meta\.content = was\[i\]; \}\);/);
+    expect(errorTsx, "restores each on unmount, only if still the deep ground").toMatch(/return \(\) => metas\.forEach\(\(meta, i\) => \{ if \(meta\.content === "#08090a"\) meta\.content = was\[i\]; \}\);/);
     expect(errorTsx, "no route table in the client chunk").not.toMatch(/from\s+["'][^"']*route-(?:metadata|design)/);
+  });
+
+  it("restores the failed route's theme-color per meta only while it is still the deep ground (a soft navigation may have written the next route's)", () => {
+    const errorTsx = readFileSync(join(root, "app/error.tsx"), "utf8");
+    // run the real effect body (cut out of the source) against a fake document
+    const body = /useEffect\(\(\) => \{\n(\s*const metas = [\s\S]*?)\n  \}, \[\]\);/.exec(errorTsx.replace(/\r\n/g, "\n"))?.[1];
+    expect(body, "the theme-color effect is found").toBeTruthy();
+    const metas = [{ content: "#f7f8f4" }, { content: "#0b1713" }, { content: "#aabbcc" }];
+    const document = { querySelectorAll: () => metas };
+    const cleanup = new Function("document", body!.replace("<HTMLMetaElement>", "") as string)(document) as () => void;
+    expect(metas.map((m) => m.content), "shown on the deep ground").toEqual(["#08090a", "#08090a", "#08090a"]);
+    metas[0].content = "#123456"; // the next route wrote its own value after our write
+    cleanup();
+    expect(metas.map((m) => m.content), "a value somebody else wrote is left; the untouched ones are put back").toEqual(["#123456", "#0b1713", "#aabbcc"]);
   });
 });
 
