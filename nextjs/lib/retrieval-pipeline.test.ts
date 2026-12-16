@@ -7,7 +7,7 @@ import { ADAPTIVE_ROUTER_SCHEMA, candidateIdentityKey, type AdaptiveRouterDecisi
 import { contentAddressedRetrievalProfileIdentity } from "./retrieval-profile-identity";
 import { answerFromContextPacket } from "./grounded-ask";
 import { ASKED_LINE, SYNTHETIC_QUESTION, syntheticRegions } from "./__fixtures__/ask-synthetic/statement-world";
-import { expandQuery, FACET_CANDIDATE_LIMIT, MAX_FACETS } from "./query-expansion";
+import { expandQuery, FACET_CANDIDATE_LIMIT, FACET_EXPANSION_ENV, facetExpansionEnabled, MAX_FACETS } from "./query-expansion";
 
 // Drives the REAL orchestrator (retrieval-pipeline.ts) end to end. Every stage below is
 // production code -- expandedTokens, reciprocalRankFusion, rankByStructuralOverlap,
@@ -805,5 +805,61 @@ describe("facet expansion flag", () => {
     expect(on.diagnostics.facetQueryCount).toBe(MAX_FACETS);
     expect(on.diagnostics.facetCandidateCount).toBe(0);
     expect(on.diagnostics.reservedContextCount).toBe(0);
+  });
+
+  // The flag decides only WHETHER facets run. Whatever turns it on, every facet RPC must carry the
+  // workspace and the compile run the main search carries -- the run lookup is what pins the collection
+  // (the RPC has no collection argument) -- and a flag that does not name this collection runs none.
+  describe("facet scope: flag to RPC arguments", () => {
+    const OTHER_COLLECTION = `collection-${"e".repeat(32)}`;
+    const flagged = (value: string | undefined) => ({
+      ...facetQuestionInput(),
+      facetExpansion: facetExpansionEnabled({ [FACET_EXPANSION_ENV]: value }, COLLECTION),
+    });
+    const mainCalls = () => lexicalCalls().filter((request) => !facetCalls().includes(request));
+    const bodyOf = (request: { body: unknown }) => request.body as Record<string, unknown>;
+
+    it("on (listed or `all`): each facet RPC carries the main search's workspace and compile run, and the run lookup is pinned to the collection", async () => {
+      for (const value of [`collections:${OTHER_COLLECTION}, ${COLLECTION}`, "all"]) {
+        requests = [];
+        const result = await runRetrievalPipeline(flagged(value));
+        expect(result.ok, value).toBe(true);
+        expect(facetCalls(), value).toHaveLength(MAX_FACETS);
+        expect(mainCalls(), value).toHaveLength(1);
+        const main = bodyOf(mainCalls()[0]!);
+        expect(main).toMatchObject({ p_workspace_key: WORKSPACE, p_compile_run_id: RUN_ID });
+        for (const call of facetCalls()) {
+          expect(bodyOf(call), value).toMatchObject({ p_workspace_key: WORKSPACE, p_compile_run_id: RUN_ID });
+          expect(Object.keys(bodyOf(call)).sort(), value).toEqual(Object.keys(main).sort());
+        }
+        const lookups = requests.filter((request) => request.url.includes("/foundation_retrieval_compile_runs"));
+        expect(lookups, value).toHaveLength(1);
+        const params = new URL(lookups[0]!.url).searchParams;
+        expect(params.get("workspace_key")).toBe(`eq.${WORKSPACE}`);
+        expect(params.get("collection_id")).toBe(`eq.${COLLECTION}`);
+        expect(params.get("status")).toBe("eq.completed");
+      }
+    });
+
+    it("a collection not in the `collections:` list gets no facet query (fail closed)", async () => {
+      const result = await runRetrievalPipeline(flagged(`collections:${OTHER_COLLECTION}`));
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(facetCalls()).toHaveLength(0);
+      expect(lexicalCalls()).toHaveLength(1);
+      expect(Object.keys(result.diagnostics)).not.toContain("facetQueryCount");
+    });
+
+    it("an invalid or garbled flag value yields no facet query", async () => {
+      const garbled = [undefined, "", "   ", "on", "true", "ALL", "collections", "collections:", "*", COLLECTION,
+        `COLLECTIONS:${COLLECTION}`, `collections ${COLLECTION}`, `collections:${COLLECTION};${OTHER_COLLECTION}`, `collections:${COLLECTION}x`];
+      for (const value of garbled) {
+        requests = [];
+        const result = await runRetrievalPipeline(flagged(value));
+        expect(result.ok, String(value)).toBe(true);
+        expect(facetCalls(), String(value)).toHaveLength(0);
+        expect(lexicalCalls(), String(value)).toHaveLength(1);
+      }
+    });
   });
 });
