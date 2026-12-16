@@ -8809,7 +8809,8 @@ const V34_OWNER_PINS = Object.freeze([
   // ask-verbatim-windows (8 -> 10 paths, 13 -> 15 suites); route-classification
   // runs because the route adds a classification entry.
   // 10-K large-world fixes: retrieval-store.test.ts joins (10 -> 11 paths, 15 -> 16 suites).
-  ['ask-verbatim-windows', 11, '6afcea8d4fc57d64', 16, '9d000044db409e2e', [], {}],
+  // Retrieval C/D characterisation suite joins (11 -> 12 paths, 16 -> 17 suites).
+  ['ask-verbatim-windows', 12, '8be01ee04311e9c9', 17, 'eaf32c81e8becea3', [], {}],
   ['workspace-active-world', 3, '0100582fc90a9d9e', 2, '8175b5631f96fff8', [], { 'e2e/workspace-ask-active-world.spec.ts': v34ProductQa('1440') }],
   // LoCoMo retrieval fix (flag-gated, default OFF): a new owner for the facet-expansion, context-selection and weighted-RRF modules (6 paths, 6 suites).
   ['ask-facet-retrieval', 6, 'ac68c0beffd3f77f', 6, '451d9ca58b5e27e1', [], {}],
