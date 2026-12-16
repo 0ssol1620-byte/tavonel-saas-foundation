@@ -306,7 +306,7 @@
   }
 }
 
-/* A large phone or small tablet: 22rem = 352 px. At 480 px an open claim measured 345.4 px (9.4 px over the 336 px closed slot, the toolbar moved); 600 px and wider measured 336 px open with no move. 481-599 px was not measured: the open height only shrinks as the width grows, so 352 px is taken to cover it. The wide-stage rule below still resets it. */
+/* A large phone or small tablet: 22rem = 352 px. At 480 px an open claim measured 345.4 px (9.4 px over the 336 px closed slot, the toolbar moved); 600 px and wider measured 336 px open with no move. 481-599 px was not measured on production; the open height is not monotonic in the width (it rises from 320 to 360 px and from 390 to 430 px), so 352 px is not derived from a trend: a local render at 540 and 599 px (CLAIMSLOT_RENDER_FINAL_20261216) showed the toolbar stationary with the claim inside 352 px. The wide-stage rule below still resets it. */
 @media (min-width: 480px) and (max-width: 599.98px) {
   .claimSlot {
     min-height: 22rem;
