@@ -432,7 +432,18 @@ describe("environment handling", () => {
     expect(decls.get("color-scheme")).toBe("light");
   });
 
-  it("paints the wrapper and the document deep, with the --v34-d-ground value, only for a page whose ground is deep", () => {
+  it("paints the document root and the body with the same deep ground, the --v34-d-ground value, so the overscroll bar and the body never differ by a step", () => {
+    const rootRule = /:global\(html\):has\(\.site\[data-v34-chrome="deep"\]\)\s*\{([^}]*)\}/.exec(raw);
+    const bodyRule = /:global\(body\):has\(\.site\[data-v34-chrome="deep"\]\)\s*\{([^}]*)\}/.exec(raw);
+    expect(rootRule, "html:has(.site[data-v34-chrome=deep]) rule").not.toBeNull();
+    expect(bodyRule, "body:has(.site[data-v34-chrome=deep]) rule").not.toBeNull();
+    const rootBg = declarations(rootRule?.[1] ?? "").get("background");
+    const bodyBg = declarations(bodyRule?.[1] ?? "").get("background");
+    expect(bodyBg, "body ground equals the html ground").toBe(rootBg);
+    expect(bodyBg, "and both are the --v34-d-ground token's value").toBe(tokenValue("--v34-d-ground"));
+  });
+
+  it("paints the wrapper and the document deep, with the --v34-d-ground value, only for a page whose ground is deep; the error scope restates the chrome deep block", () => {
     const root = /:global\(html\):has\(\.site\[data-v34-chrome="deep"\]\)\s*\{([^}]*)\}/.exec(raw);
     expect(root, "html:has(.site[data-v34-chrome=deep]) rule").not.toBeNull();
     const rootDecls = declarations(root?.[1] ?? "");
@@ -443,6 +454,60 @@ describe("environment handling", () => {
     const wrapperDecls = declarations(wrapper?.[1] ?? "");
     expect(wrapperDecls.get("background")).toBe("var(--v34-d-ground)");
     expect(wrapperDecls.get("color")).toBe("var(--v34-d-ink)");
+    // Dark stage 3-8b: the error boundary stands outside `.site`, so `.page.error-page` (app/product-polish.css) restates the
+    // chrome deep block's custom properties (components/public-site-chrome.module.css). Equal, except the named exceptions.
+    const chromeCss = stripComments(readFileSync(join(v34Dir, "..", "public-site-chrome.module.css"), "utf8").replace(/\r\n/g, "\n"));
+    const polishCss = stripComments(readFileSync(join(v34Dir, "..", "..", "app/product-polish.css"), "utf8").replace(/\r\n/g, "\n"));
+    // Global, and counted: a second block of either kind would be read as a cascade the first match never saw.
+    const chromeDeepAll = [...chromeCss.matchAll(/:global\(\.page:not\(\.lv2\)\)\[data-v34-chrome="deep"\]:has\(> \.header, > \[data-v34-header\]\)\s*\{([^}]*)\}/g)];
+    const errorScopeAll = [...polishCss.matchAll(/\n\.page\.error-page\s*\{([^}]*)\}/g)];
+    expect(chromeDeepAll, "exactly one chrome deep block").toHaveLength(1);
+    expect(errorScopeAll, "exactly one .page.error-page block").toHaveLength(1);
+    const chromeDeep = chromeDeepAll[0];
+    const errorScope = errorScopeAll[0];
+    const customProps = (decls: Decls) => new Map([...decls].filter(([name]) => name.startsWith("--")));
+    const chromeProps = customProps(declarations(chromeDeep?.[1] ?? ""));
+    const errorProps = customProps(declarations(errorScope?.[1] ?? ""));
+    // Named exception, B4=A: the chrome deep block does not set `--changed`; the error scope sets it to the scoped value `--v34-d-ink-2`.
+    const NAMED_EXCEPTIONS = { "--changed": "var(--v34-d-ink-2)" } as const;
+    for (const [name, value] of Object.entries(NAMED_EXCEPTIONS)) {
+      expect(chromeProps.has(name), `${name} is an exception because the chrome deep block does not set it`).toBe(false);
+      expect(errorProps.get(name), `${name} in the error scope`).toBe(value);
+      errorProps.delete(name);
+    }
+    expect(chromeProps.size, "the chrome deep block's custom properties").toBeGreaterThan(0);
+    expect(Object.fromEntries(errorProps)).toEqual(Object.fromEntries(chromeProps));
+    // No colour literal in the scope: every colour is a --v34-d-* token.
+    expect(errorScope?.[1], "no colour literal in the error scope").not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i);
+  });
+
+  it("gives the error boundary the module's container through a plain global class, so error.tsx imports no CSS-module class map", () => {
+    const polishCss = stripComments(readFileSync(join(v34Dir, "..", "..", "app/product-polish.css"), "utf8").replace(/\r\n/g, "\n"));
+    const frameAll = [...polishCss.matchAll(/\n\.error-frame\s*\{([^}]*)\}/g)];
+    expect(frameAll, "exactly one .error-frame block").toHaveLength(1);
+    const container = classes.get("container");
+    expect(container, "the module's .container").toBeDefined();
+    expect(Object.fromEntries(declarations(frameAll[0][1]))).toEqual(Object.fromEntries(container ?? new Map()));
+    // the two gutter steps of the module's `.site, .container` media rules, restated for the frame
+    for (const [max, gutter] of [["760", "18px"], ["360", "14px"]]) {
+      expect(source, `module gutter at ${max}`).toMatch(new RegExp(`@media \\(max-width: ${max}px\\) \\{[^}]*\\.site, \\.container \\{ --v34-gutter: ${gutter}; \\}`));
+      expect(polishCss, `frame gutter at ${max}`).toMatch(new RegExp(`@media \\(max-width: ${max}px\\) \\{\\s*\\.error-frame \\{ --v34-gutter: ${gutter}; \\}\\s*\\}`));
+    }
+    const errorTsx = readFileSync(join(v34Dir, "..", "..", "app/error.tsx"), "utf8");
+    expect(errorTsx, "error.tsx imports no CSS module").not.toMatch(/\.module\.css/);
+    expect(errorTsx, "the class list the rendered page had, with the global frame in place of the module class").toContain('className="page error-page error-frame"');
+  });
+
+  it("sets the 404's browser bar to the deep ground and the display tracking from the one token", () => {
+    const notFound = readFileSync(join(v34Dir, "..", "..", "app/not-found.tsx"), "utf8");
+    expect(notFound, "the 404 viewport is the deep palette, never a literal").toContain('export const viewport: Viewport = { colorScheme: "dark", themeColor: DEEP_THEME_COLOR };');
+    expect(notFound).not.toMatch(/themeColor:\s*"/);
+    expect(source).toMatch(/--v34-track-display:\s*-0\.04em;/);
+    for (const file of ["hero", "corpus-stats", "plan-card"]) {
+      const css = readFileSync(join(v34Dir, "ui", `${file}.module.css`), "utf8");
+      expect(css, `${file}: display tracking reads the token`).toContain("letter-spacing: var(--v34-track-display);");
+      expect(css, `${file}: no -0.04em literal left beside the token`).not.toMatch(/letter-spacing:\s*-0\.0[456]em/);
+    }
   });
 
   it("restates colour, background and scheme under a dark OS instead of inheriting", () => {
@@ -522,6 +587,7 @@ describe("what the V34 sheets are not allowed to contain", () => {
     const rest = css
       .replace(/:global\(html\):has\(\.site\)/g, "")
       .replace(/:global\(html\):has\(\.site\[data-v34-chrome="deep"\]\)/g, "")
+      .replace(/:global\(body\):has\(\.site\[data-v34-chrome="deep"\]\)/g, "")
       .replace(/:global\(html\):has\(\.dialog\[open\]\)/g, "")
       .replace(/:global\(\.site-footer-legal-sep\)/g, "");
     if (file !== tokensFile) return rest;
@@ -529,7 +595,7 @@ describe("what the V34 sheets are not allowed to contain", () => {
     return rest.replace(/[^{}]+(?=\{)/g, (list) => members(list).filter((member) => !wrappedBtn(member)).join(","));
   };
 
-  it("has no @import, no :root rule and no global selector beyond the five named ones", () => {
+  it("has no @import, no :root rule and no global selector beyond the six named ones", () => {
     for (const [file, css] of cssFiles()) {
       expect(css, file).not.toContain("@import");
       expect(css, file).not.toMatch(/:root\b/);

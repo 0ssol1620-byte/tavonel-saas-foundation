@@ -433,6 +433,8 @@
   A page whose RouteDesign row says ground deep (V34Page sets data-v34-chrome="deep"): the wrapper and the
   document behind it are the deep ground too, so a short page, the overscroll bar and the scrollbar are
   not paper. The literal is --v34-d-ground (tokens.test.ts asserts it is the same value).
+  The body is the same literal: it was the legacy `--ground` (#090d14), one step off the root, so the overscroll
+  seam and any area the wrapper does not cover read two near-blacks. html and body are pinned equal in tokens.test.ts.
 */
 .site[data-v34-chrome="deep"] {
   background: var(--v34-d-ground);
@@ -442,6 +444,10 @@
 :global(html):has(.site[data-v34-chrome="deep"]) {
   background: #08090a;
   color-scheme: dark;
+}
+
+:global(body):has(.site[data-v34-chrome="deep"]) {
+  background: #08090a;
 }
 
 @media (max-width: 760px) {

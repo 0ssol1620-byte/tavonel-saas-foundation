@@ -57,26 +57,17 @@ import { V34_ROUTE_KEYS, V34_ROUTES, v34Route, type V34RouteKey } from "./routes
 const ROOT = join(__dirname, "..", "..");
 const SELF = "lib/v34/route-design.ts";
 
-/* The page master plan's section 2 table (lines 117-129), written out independently of the module.
-   Option A (ratified 2026-12-14): a row on the deep ground is retired from this table to SILENT below; the four legal rows are the one exception and keep the explicit 0-0.
-   path -> [surface, dark min %, dark max %]. Footer excluded (lead decision, 2026-12-12). */
-const PLAN: Record<string, readonly ["paper" | "mixed" | "instrument", number, number]> = {};
-function plan(paths: string[], surface: "paper" | "mixed" | "instrument", min: number, max: number) {
-  for (const path of paths) PLAN[path] = [surface, min, max];
-}
-// "/world" is deep since 3-7a: retired (option A)
-// "/" "/explore" and (3-4) "/demo" are deep: retired (option A)
-// "/platform" "/compiler" "/methods" "/capabilities" are deep since 3-5: retired (option A)
-// "/evidence" "/changes" and "/engineering" are deep since 3-6b: retired (option A)
-// "/research" "/research/*" are deep since 3-7a: retired (option A)
-plan(["/skills"], "paper", 20, 35); // "/connect" "/developers" (3-7a), "/api" "/cookbooks" "/cookbooks/*" are deep: retired (option A)
-// "/security" (3-6b), "/trust" "/benchmarks" and (3-4) "/evaluation" "/reproducibility" are deep: retired (option A)
-// "/pricing" and (3-7b) "/billing" are deep: retired (option A)
-// "/docs/*" "/docs/mcp" "/guide" and (3-4) "/sources" are deep: retired (option A)
-plan(["/community"], "paper", 0, 10); // "/journal" "/journal/*" "/company" "/contact" (3-7b), "/status" "/changelog" are deep: retired (option A)
-plan(["/privacy", "/terms", "/refunds", "/subprocessors"], "paper", 0, 0); // deep since 3.3, explicit 0-0 KEPT (option A exception, declared pending)
+/* The page master plan's section 2 table (lines 117-129): the routes it names, written out independently of the module.
+   Its per-route surface and dark-share numbers are not here: the manifest no longer carries them (dark stage 3-8b, B3=B).
+   Rows flipped to the deep ground were retired to SILENT below by option A (2026-12-14); what is listed here are the plan rows still
+   outside it (/skills and /community held on paper, and the four legal rows). */
+const PLAN_PATHS: string[] = [];
+const plan = (paths: string[]) => PLAN_PATHS.push(...paths);
+plan(["/skills"]);
+plan(["/community"]);
+plan(["/privacy", "/terms", "/refunds", "/subprocessors"]);
 
-/* Named in a plan archetype, given no mode and no ratio: the table says null, it does not guess. */
+/* Named by a plan archetype list only, or a deep row retired from the table by option A: in no live row of the section 2 table. */
 const SILENT = [
   "/solutions/*", "/markets", "/personal", "/outcomes", "/enterprise", "/studio", "/governance", "/steward",
   "/compare", "/teams", "/catalog", "/marketplace", "/federation",
@@ -129,44 +120,23 @@ describe("RouteDesign manifest", () => {
     }
   });
 
-  it("keeps every dark share within 0..100 and ordered", () => {
-    for (const r of ROUTE_DESIGN) {
-      expect([r.darkShareMin === null, r.darkShareMax === null, r.surface === null], r.path).toSatisfy(
-        (flags: boolean[]) => flags.every(Boolean) || flags.every((f) => !f),
-      );
-      if (r.darkShareMin === null || r.darkShareMax === null) continue;
-      expect(r.darkShareMin, r.path).toBeGreaterThanOrEqual(0);
-      expect(r.darkShareMax, r.path).toBeLessThanOrEqual(100);
-      expect(r.darkShareMin, r.path).toBeLessThanOrEqual(r.darkShareMax);
-    }
-  });
-
-  it("matches the plan's table, and is null exactly where the plan is silent", () => {
-    const actual = Object.fromEntries(
-      ROUTE_DESIGN.filter((r) => r.surface !== null).map((r) => [r.path, [r.surface, r.darkShareMin, r.darkShareMax]]),
-    );
-    expect(actual).toEqual(PLAN);
-    expect(ROUTE_DESIGN.filter((r) => r.surface === null).map((r) => r.path).sort()).toEqual([...SILENT].sort());
-  });
-
-  it("gives an instrument page a majority-dark budget and a legal page none", () => {
-    for (const r of ROUTE_DESIGN.filter((x) => x.surface === "instrument")) expect(r.darkShareMax!, r.path).toBeGreaterThanOrEqual(50);
-    for (const r of ROUTE_DESIGN.filter((x) => x.surface === "paper")) expect(r.darkShareMax!, r.path).toBeLessThan(50);
-    for (const path of ["/privacy", "/terms", "/refunds", "/subprocessors"]) expect(routeDesign(path)?.darkShareMax, path).toBe(0);
+  it("names exactly the routes the plan names, and carries neither a surface nor a dark share on any row (3-8b)", () => {
+    expect(ROUTE_DESIGN.map((r) => r.path).sort()).toEqual([...PLAN_PATHS, ...SILENT].sort());
+    for (const r of ROUTE_DESIGN) expect(Object.keys(r).sort(), r.path).toEqual(["archetype", "ground", "maxDarkBands", "path", "serifPolicy", "signature"]);
   });
 
   it("looks a route up: exact beats prefix, a prefix covers its base, a miss is undefined", () => {
-    expect(routeDesign("/")?.darkShareMax).toBeNull(); // deep since stage 1, option A
-    expect(routeDesign("/billing/")?.darkShareMax).toBeNull(); // deep since 3-7b, option A
+    expect(routeDesign("/")?.path).toBe("/");
+    expect(routeDesign("/billing/")?.path).toBe("/billing");
     expect(routeDesign("/pricing/")?.path).toBe("/pricing");
     expect(routeDesign("/docs?x=1")?.path).toBe("/docs/*");
     expect(routeDesign("/docs/mcp#top")?.path).toBe("/docs/mcp");
-    expect(routeDesign("/research/notes")?.darkShareMax).toBeNull(); // deep since 3-4, exact row beside /research/*
-    expect(routeDesign("/research/program")?.darkShareMax).toBeNull(); // via the /research/* row, deep since 3-7a
-    expect(routeDesign("/journal/compiler")?.darkShareMax).toBeNull(); // via the /journal/* row, deep since 3-7b
+    expect(routeDesign("/research/notes")?.path).toBe("/research/notes"); // exact row beside /research/*
+    expect(routeDesign("/research/program")?.path).toBe("/research/*");
+    expect(routeDesign("/journal/compiler")?.path).toBe("/journal/*"); // via the /journal/* row
     expect(routeDesign("/journal")?.path).toBe("/journal"); // the exact row beside the prefix row, so DEEP_GROUND can name the index
-    expect(routeDesign("/community")?.darkShareMax).toBe(10); // split off the editorial row, held paper
-    expect(routeDesign("/solutions/legal")?.surface).toBeNull();
+    expect(routeDesign("/community")?.path).toBe("/community"); // split off the editorial row, held paper
+    expect(routeDesign("/solutions/legal")?.path).toBe("/solutions/*");
     expect(routeDesign("/cookbooks/documents-to-grounded-work")?.path).toBe("/cookbooks/*");
     expect(routeDesign("/cookbooks")?.path).toBe("/cookbooks");
     expect(routeDesign("/connect/agent")?.ground).toBe("deep"); // exact held row since stage 3-7a
@@ -223,12 +193,14 @@ describe("RouteDesign manifest, section 5.5 fields", () => {
     expect(ROUTE_DESIGN.filter((r) => r.signature !== null)).toHaveLength(Object.keys(SIGNATURE_PLAN).length);
   });
 
-  it("applies the 2.4 dark band cap: 2 generally, none at a 0% share, no figure for the exempt pages", () => {
+  it("applies the 2.4 dark band cap: 2 generally, none on the legal pages, no figure for the exempt pages", () => {
     for (const r of ROUTE_DESIGN) {
       if (["/world", "/explore", "/demo", "/studio"].includes(r.path)) expect(r.maxDarkBands, r.path).toBeNull();
-      else if (r.darkShareMax === 0) expect(r.maxDarkBands, r.path).toBe(0);
+      else if (["/privacy", "/terms", "/refunds", "/subprocessors"].includes(r.path)) expect(r.maxDarkBands, r.path).toBe(0);
       else expect(r.maxDarkBands, r.path).toBe(2);
     }
+    // The loop above only visits rows that exist: a legal row dropped from NO_DARK_BAND or from PATHS must fail here, not get the general 2 or vanish.
+    expect(ROUTE_DESIGN.filter((r) => r.maxDarkBands === 0).map((r) => r.path).sort()).toEqual(["/privacy", "/refunds", "/subprocessors", "/terms"]);
   });
 
   it("limits serif as 6.6 names it: editorial on home and Research/Journal, none on pricing, MCP, status and the legal pages", () => {
@@ -290,15 +262,13 @@ describe("RouteDesign manifest, ground (dark-theme stage 2.0)", () => {
     }
   });
 
-  it("retires the light-era numbers on deep rows (option A) and keeps the explicit legal 0-0, so no deep row is silent by accident", () => {
-    expect(routeDesign("/")).toMatchObject({ ground: "deep", surface: null, darkShareMin: null, darkShareMax: null, maxDarkBands: 2 });
-    expect(routeDesign("/compare")).toMatchObject({ surface: null, darkShareMin: null, darkShareMax: null, maxDarkBands: 2 });
-    // every deep row is silent except the four legal rows, which keep the explicit cap (declared pending, not a measurement)
-    const LEGAL = ["/privacy", "/terms", "/refunds", "/subprocessors"];
-    expect(DEEP_PLAN.filter((path) => !SILENT.includes(path))).toEqual(LEGAL);
-    for (const path of LEGAL) expect(routeDesign(path), path).toMatchObject({ ground: "deep", surface: "paper", darkShareMin: 0, darkShareMax: 0, maxDarkBands: 0 });
-    // the unflipped sibling keeps its plan row
-    expect(routeDesign("/community")).toMatchObject({ ground: "paper", surface: "paper", darkShareMin: 0, darkShareMax: 10, maxDarkBands: 2 });
+  it("changes no band cap: ground is its own axis, and a deep row has no surface or dark share of its own either", () => {
+    expect(routeDesign("/")).toMatchObject({ ground: "deep", maxDarkBands: 2 });
+    expect(routeDesign("/compare")).toMatchObject({ ground: "deep", maxDarkBands: 2 });
+    // the legal four stay deep with an explicit 0 (NO_DARK_BAND; declared pending, not a measurement)
+    for (const path of ["/privacy", "/terms", "/refunds", "/subprocessors"]) expect(routeDesign(path), path).toMatchObject({ ground: "deep", maxDarkBands: 0 });
+    // the unflipped sibling keeps the general cap
+    expect(routeDesign("/community")).toMatchObject({ ground: "paper", maxDarkBands: 2 });
   });
 });
 
@@ -503,7 +473,7 @@ describe("dark bands: every route body, report mode", () => {
 
 /*
   Q2 (lead, 2026-12-13): the light-default metrics are inverted by the route's `ground`, not kept as numbers.
-  - dark share: a FLOOR on a deep route (plan 2.4's dark-share range is the paper-ground reading and still applies there);
+  - dark share: a FLOOR on a deep route (the plan 2.4 per-route range was the paper-ground reading and is no longer in the manifest, 3-8b);
   - paper share: a CAP on a deep route, measured outside verbatim evidence (an evidence inset is excluded from numerator and denominator);
   - band cap: the same geometry, counted against the ground: dark bands on a paper route, LIGHT bands on a deep one.
 
@@ -535,8 +505,8 @@ function shares({ dark, paper, evidence }: Areas): { dark: number; paper: number
   return { dark: (100 * dark) / total, paper: (100 * outside) / total };
 }
 
-/** What a route's measured areas break: the plan's dark-share range on a paper ground, the floor and the cap on a deep one. */
-function shareFindings(design: Pick<RouteDesign, "ground" | "darkShareMin" | "darkShareMax">, areas: Areas): string[] {
+/** What a route's measured areas break: the floor and the cap on a deep ground; a paper ground has no share rule (the manifest carries no range). */
+function shareFindings(design: Pick<RouteDesign, "ground">, areas: Areas): string[] {
   const got = shares(areas);
   if (design.ground === "deep") {
     return [
@@ -544,8 +514,7 @@ function shareFindings(design: Pick<RouteDesign, "ground" | "darkShareMin" | "da
       ...(got.paper > DEEP_PAPER_SHARE_CAP ? [`paper share ${got.paper.toFixed(1)}% is over the ${DEEP_PAPER_SHARE_CAP}% cap`] : []),
     ];
   }
-  const { darkShareMin: min, darkShareMax: max } = design;
-  return min === null || max === null ? [] : got.dark < min || got.dark > max ? [`dark share ${got.dark.toFixed(1)}% is outside the plan's ${min}-${max}%`] : [];
+  return [];
 }
 
 describe("inversion-aware metrics, parameterised by the route's declared ground", () => {
@@ -576,18 +545,16 @@ describe("inversion-aware metrics, parameterised by the route's declared ground"
     expect(() => shares({ dark: 0, paper: 5, evidence: 5 })).toThrow(RangeError);
   });
 
-  it("holds a deep route to the floor and the cap, and a paper route to the plan's range", () => {
-    const deep = { ground: "deep", darkShareMin: null, darkShareMax: null } as const;
+  it("holds a deep route to the floor and the cap, and a paper route to no share at all", () => {
+    const deep = { ground: "deep" } as const;
     expect(shareFindings(deep, { dark: 900, paper: 100, evidence: 0 })).toEqual([]);
     expect(shareFindings(deep, { dark: 900, paper: 700, evidence: 600 })).toEqual([]);
     expect(shareFindings(deep, { dark: 800, paper: 200, evidence: 0 })).toEqual([expect.stringContaining("under the 90% floor"), expect.stringContaining("over the 10% cap")]);
-    // CM1: after stage 3-7b no LIVE route keeps a numeric plan range on the paper ground ( /skills and /community are the only such rows and both are held ), so the example is a literal row like `deep` above, not a route that a later flip would break. The range is /skills' 20-35, not a 0-10, so the under-the-minimum arm runs as well as the over-the-maximum one.
-    const paperRange = { ground: "paper", darkShareMin: 20, darkShareMax: 35 } as const; // the plan's 20-35% range, as the held /skills row carries it
-    expect(shareFindings(paperRange, { dark: 25, paper: 75, evidence: 0 })).toEqual([]);
-    expect(shareFindings(paperRange, { dark: 5, paper: 95, evidence: 0 })).toEqual([expect.stringContaining("outside the plan's 20-35%")]);
-    expect(shareFindings(paperRange, { dark: 50, paper: 50, evidence: 0 })).toEqual([expect.stringContaining("outside the plan's 20-35%")]);
-    expect(shareFindings(routeDesign("/teams")!, { dark: 50, paper: 50, evidence: 0 }), "a silent paper row has no range to break").toEqual([]);
-    expect(shareFindings(routeDesign("/compare")!, { dark: 50, paper: 50, evidence: 0 }), "a silent deep row still answers to the floor and the cap").toEqual([expect.stringContaining("under the 90% floor"), expect.stringContaining("over the 10% cap")]);
+    // CM1: a paper ground has no range to break (3-8b: the manifest carries none), and the example is a literal row like `deep` above, not a route that a later flip would break.
+    expect(shareFindings({ ground: "paper" }, { dark: 50, paper: 50, evidence: 0 }), "a paper ground has no range to break").toEqual([]);
+    expect(shareFindings({ ground: "paper" }, { dark: 5, paper: 95, evidence: 0 })).toEqual([]);
+    expect(shareFindings(routeDesign("/teams")!, { dark: 50, paper: 50, evidence: 0 }), "a paper row has no range to break").toEqual([]);
+    expect(shareFindings(routeDesign("/compare")!, { dark: 50, paper: 50, evidence: 0 }), "a deep row still answers to the floor and the cap").toEqual([expect.stringContaining("under the 90% floor"), expect.stringContaining("over the 10% cap")]);
   });
 
   it("holds the first deep body (/compare, stage 2.1) to its ground: no light band, within the cap counted against the ground", () => {

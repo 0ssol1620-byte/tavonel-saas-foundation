@@ -19,7 +19,7 @@
   font-size: clamp(1.6rem, 4vw, 3.3rem);
   font-variant-numeric: tabular-nums;
   font-weight: 500;
-  letter-spacing: -0.05em;
+  letter-spacing: var(--v34-track-display);
   line-height: 1.05;
 }
 

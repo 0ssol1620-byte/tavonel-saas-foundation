@@ -19,7 +19,7 @@ import s from "./v34-page.module.css";
  * The skip link is the root layout's `SkipLink`, which points at `#main`; `main` is focusable so
  * that jump lands the keyboard on the page body. No second skip link is rendered here.
  */
-export default function V34Page({ route, path, surface, className, template, children }: {
+export default function V34Page({ route, path, surface, deep: deepProp, className, template, children }: {
   /** The registry route this page is. A retained public route (docs, legal, status ...) has none. */
   route?: V34RouteKey;
   /**
@@ -29,6 +29,11 @@ export default function V34Page({ route, path, surface, className, template, chi
   path?: string;
   /** The surface the page body sits on before any band paints its own. Unset: the page's own ground (deep where its RouteDesign row says so, else paper). */
   surface?: V34Surface;
+  /**
+   * Draw the whole page deep without a RouteDesign row. Only for a page outside the manifest (the 404 has no path, so no row);
+   * every route in the manifest takes its ground from its row and does not pass this.
+   */
+  deep?: boolean;
   /** Classes a retained page's own stylesheets key on (`PublicSitePage` passes "page public-page"). */
   className?: string;
   /**
@@ -41,9 +46,9 @@ export default function V34Page({ route, path, surface, className, template, chi
   const declared = template ?? (route ? ROUTE_TEMPLATES[route] ?? undefined : undefined);
   const currentPath = route ? v34Route(route).path : path;
   // The header, its More panel and drawer, and the footer are drawn on the ground the route's
-  // RouteDesign row declares (`ground`); a path with no row stays on paper. Dark-theme stage 1 made Home
-  // the one deep row; a later stage flips a route by changing its row, not by passing a prop here.
-  const deep = currentPath !== undefined && routeDesign(currentPath)?.ground === "deep";
+  // RouteDesign row declares (`ground`); a path with no row stays on paper, unless the page outside the
+  // manifest says `deep` itself (the 404). A route in the manifest flips by changing its row, not by passing a prop here.
+  const deep = deepProp ?? (currentPath !== undefined && routeDesign(currentPath)?.ground === "deep");
   return (
     <div className={className ? `${tokens.site} ${className}` : tokens.site} data-v34-site="" data-v34-chrome={deep ? "deep" : undefined} data-template={declared}>
       <SiteHeader currentPath={currentPath} deep={deep} />
