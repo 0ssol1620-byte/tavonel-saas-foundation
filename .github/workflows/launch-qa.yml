@@ -105,7 +105,20 @@ jobs:
           printf 'Dir::Cache::Archives "%s";\nAPT::Keep-Downloaded-Packages "true";\n' "$HOME/.cache/apt-archives" | sudo tee /etc/apt/apt.conf.d/99-product-qa-archives
       - name: Install ${{ matrix.browser }} runtime
         run: |
-          pnpm exec playwright install --with-deps ${{ matrix.browser }}
+          # Three attempts: the browser install runs apt-get update itself, and a mirror or packages.microsoft.com 403 on that update is a transient runner failure.
+          for attempt in 1 2 3; do
+            echo "Browser runtime install: attempt ${attempt} of 3"
+            if pnpm exec playwright install --with-deps ${{ matrix.browser }}; then
+              break
+            else
+              status=$?
+            fi
+            echo "::warning::Browser runtime install attempt ${attempt} of 3 failed with exit code ${status}"
+            if [ "${attempt}" -eq 3 ]; then
+              exit "${status}"
+            fi
+            sleep $((attempt * 10))
+          done
           # Drop archives the mirror no longer serves, so a restored cache does not grow every image.
           sudo apt-get autoclean -qq
       - name: Run launch QA
@@ -239,7 +252,20 @@ jobs:
           printf 'Dir::Cache::Archives "%s";\nAPT::Keep-Downloaded-Packages "true";\n' "$HOME/.cache/apt-archives" | sudo tee /etc/apt/apt.conf.d/99-product-qa-archives
       - name: Install Chromium and WebKit runtimes
         run: |
-          pnpm exec playwright install --with-deps --only-shell chromium webkit
+          # Three attempts: the browser install runs apt-get update itself, and a mirror or packages.microsoft.com 403 on that update is a transient runner failure.
+          for attempt in 1 2 3; do
+            echo "Browser runtime install: attempt ${attempt} of 3"
+            if pnpm exec playwright install --with-deps --only-shell chromium webkit; then
+              break
+            else
+              status=$?
+            fi
+            echo "::warning::Browser runtime install attempt ${attempt} of 3 failed with exit code ${status}"
+            if [ "${attempt}" -eq 3 ]; then
+              exit "${status}"
+            fi
+            sleep $((attempt * 10))
+          done
           # Drop archives the mirror no longer serves, so a restored cache does not grow every image.
           sudo apt-get autoclean -qq
       # One command, seven projects, one build per shard.
@@ -340,7 +366,20 @@ jobs:
           printf 'Dir::Cache::Archives "%s";\nAPT::Keep-Downloaded-Packages "true";\n' "$HOME/.cache/apt-archives" | sudo tee /etc/apt/apt.conf.d/99-product-qa-archives
       - name: Install Chromium runtime
         run: |
-          pnpm exec playwright install --with-deps chromium
+          # Three attempts: the browser install runs apt-get update itself, and a mirror or packages.microsoft.com 403 on that update is a transient runner failure.
+          for attempt in 1 2 3; do
+            echo "Browser runtime install: attempt ${attempt} of 3"
+            if pnpm exec playwright install --with-deps chromium; then
+              break
+            else
+              status=$?
+            fi
+            echo "::warning::Browser runtime install attempt ${attempt} of 3 failed with exit code ${status}"
+            if [ "${attempt}" -eq 3 ]; then
+              exit "${status}"
+            fi
+            sleep $((attempt * 10))
+          done
           # Drop archives the mirror no longer serves, so a restored cache does not grow every image.
           sudo apt-get autoclean -qq
       - run: pnpm exec next build
@@ -467,7 +506,20 @@ jobs:
           printf 'Dir::Cache::Archives "%s";\nAPT::Keep-Downloaded-Packages "true";\n' "$HOME/.cache/apt-archives" | sudo tee /etc/apt/apt.conf.d/99-product-qa-archives
       - name: Install Chromium and WebKit runtimes
         run: |
-          pnpm exec playwright install --with-deps --only-shell chromium webkit
+          # Three attempts: the browser install runs apt-get update itself, and a mirror or packages.microsoft.com 403 on that update is a transient runner failure.
+          for attempt in 1 2 3; do
+            echo "Browser runtime install: attempt ${attempt} of 3"
+            if pnpm exec playwright install --with-deps --only-shell chromium webkit; then
+              break
+            else
+              status=$?
+            fi
+            echo "::warning::Browser runtime install attempt ${attempt} of 3 failed with exit code ${status}"
+            if [ "${attempt}" -eq 3 ]; then
+              exit "${status}"
+            fi
+            sleep $((attempt * 10))
+          done
           # Drop archives the mirror no longer serves, so a restored cache does not grow every image.
           sudo apt-get autoclean -qq
       - name: Build once for both servers
