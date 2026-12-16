@@ -177,6 +177,50 @@ describe("authenticated limits", () => {
     expect(hoisted.store.requests).toHaveLength(0);
   });
 
+  it("tell a refused caller the whole seconds left in the epoch-aligned window, and open a new count on the boundary", async () => {
+    vi.stubEnv("TAVONEL_REMOTE_MCP_TOOL_LIMITS", "true");
+    const start = Math.floor(4_000_000_000_000 / 60_000) * 60_000;
+    const limit = REMOTE_MCP_TOOL_LIMITS.download_package!;
+    for (let index = 0; index < limit; index += 1) await checkAuthenticatedLimit({ workspaceKey: A, tool: "download_package", now: start });
+    // 58.5 s left rounds up to 59 (never down to 58), 1 ms left is still 1 (never 0).
+    expect(await checkAuthenticatedLimit({ workspaceKey: A, tool: "download_package", now: start + 1_500 })).toEqual({ allowed: false, retryAfterSeconds: 59, reason: "limited" });
+    expect(await checkAuthenticatedLimit({ workspaceKey: A, tool: "download_package", now: start + 59_999 })).toEqual({ allowed: false, retryAfterSeconds: 1, reason: "limited" });
+    expect(await checkAuthenticatedLimit({ workspaceKey: A, tool: "download_package", now: start + 60_000 })).toEqual({ allowed: true });
+    // Exactly `limit` calls fit a window: the next one is the first refusal.
+    for (let index = 0; index < limit; index += 1) expect((await checkAuthenticatedLimit({ workspaceKey: B, tool: "download_package", now: start + 10 })).allowed).toBe(true);
+    expect(await checkAuthenticatedLimit({ workspaceKey: B, tool: "download_package", now: start + 10 })).toMatchObject({ allowed: false, retryAfterSeconds: 60 });
+  });
+
+  it("give every named tool its own bucket and its own limit in the shared store, and every workspace its own", async () => {
+    vi.stubEnv("TAVONEL_REMOTE_MCP_TOOL_LIMITS", "true");
+    vi.stubEnv("TAVONEL_MCP_DURABLE_LIMITER", "true");
+    const names = Object.keys(REMOTE_MCP_TOOL_LIMITS);
+    for (const name of names) {
+      hoisted.store.requests = [];
+      await checkAuthenticatedLimit({ workspaceKey: A, tool: name });
+      const [tool, workspace] = consumes();
+      expect(tool!.body, name).toMatchObject({ p_bucket: limiterBucket(`tool:${name}`, A), p_limit: REMOTE_MCP_TOOL_LIMITS[name] });
+      expect(workspace!.body, name).toMatchObject({ p_bucket: limiterBucket("workspace", A), p_limit: REMOTE_MCP_WORKSPACE_LIMIT });
+    }
+    expect(new Set(names.map((name) => limiterBucket(`tool:${name}`, A))).size).toBe(names.length);
+    // Another workspace never shares a counter with A: exhausting A's tool leaves B's untouched.
+    for (let index = 0; index <= REMOTE_MCP_TOOL_LIMITS.download_package!; index += 1) await checkAuthenticatedLimit({ workspaceKey: A, tool: "download_package" });
+    expect((await checkAuthenticatedLimit({ workspaceKey: A, tool: "download_package" })).allowed).toBe(false);
+    expect(await checkAuthenticatedLimit({ workspaceKey: B, tool: "download_package" })).toEqual({ allowed: true });
+  });
+
+  it("count a caller-supplied table by its own numbers, and a name it does not list against the default under one bucket", async () => {
+    vi.stubEnv("TAVONEL_REMOTE_MCP_TOOL_LIMITS", "true");
+    const limits = { connect_a: 2 };
+    const at = 5_000_000_000_000;
+    expect((await checkAuthenticatedLimit({ workspaceKey: A, tool: "connect_a", now: at, limits })).allowed).toBe(true);
+    expect((await checkAuthenticatedLimit({ workspaceKey: A, tool: "connect_a", now: at, limits })).allowed).toBe(true);
+    expect((await checkAuthenticatedLimit({ workspaceKey: A, tool: "connect_a", now: at, limits })).allowed).toBe(false);
+    // The remote MCP's own names are not in this table: they share "unknown" and the default, not their own entry.
+    for (let index = 0; index < REMOTE_MCP_TOOL_LIMIT_DEFAULT; index += 1) expect((await checkAuthenticatedLimit({ workspaceKey: A, tool: `other_${index}`, now: at, limits })).allowed).toBe(true);
+    expect((await checkAuthenticatedLimit({ workspaceKey: A, tool: "download_package", now: at, limits })).allowed).toBe(false);
+  });
+
   it("refuse a workspace past its all-tools limit even when no one tool is over its own", async () => {
     vi.stubEnv("TAVONEL_REMOTE_MCP_TOOL_LIMITS", "true");
     const at = 2_000_000_000_000;
@@ -293,6 +337,17 @@ describe("the endpoint under per-tool limits", () => {
     for (let index = 0; index <= REMOTE_MCP_TOOL_LIMITS.list_worlds!; index += 1) await call("list_worlds");
     const audit = lines.filter((line) => line.includes("tavonel.remote_mcp_audit.v1")).map((line) => JSON.parse(line) as Record<string, unknown>);
     expect(audit.at(-1)).toMatchObject({ outcome: "rate_limited", code: "RATE_LIMIT", status: 429, tool: "list_worlds" });
+  });
+
+  it("counts resources/list in a bucket of its own, with its own number, apart from every tool", async () => {
+    vi.stubEnv("TAVONEL_REMOTE_MCP_TOOL_LIMITS", "true");
+    vi.stubEnv("TAVONEL_REMOTE_MCP_RESOURCES", "true");
+    const list = () => rpc({ jsonrpc: "2.0", id: 1, method: "resources/list", params: {} }, "tvnl_live_a");
+    for (let index = 0; index < REMOTE_MCP_TOOL_LIMITS["resources/list"]!; index += 1) expect((await list()).status).not.toBe(429);
+    const refused = await list();
+    expect(refused.status).toBe(429);
+    expect(Number(refused.headers.get("retry-after"))).toBeGreaterThanOrEqual(1);
+    expect((await call("list_worlds")).status).toBe(200);
   });
 
   it("changes nothing while the flag is off", async () => {
