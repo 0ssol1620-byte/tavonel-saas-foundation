@@ -724,3 +724,63 @@ describe("deep-ground follow-up: the action blue, and the error boundary's docum
     expect(errorTsx, "no route table in the client chunk").not.toMatch(/from\s+["'][^"']*route-(?:metadata|design)/);
   });
 });
+
+describe("the keyboard focus ring on the deep ground (DESIGN_MASTER_V3 21: 2px, 3:1, :focus-visible, never suppressed)", () => {
+  /* The contract fixes the width and the 3:1 floor, not a colour; the colour is whatever the deep scopes already resolve to. */
+  const read = (relative: string) => stripComments(readFileSync(join(root, relative), "utf8").replace(/\r\n/g, "\n"));
+  const grounds = ["--v34-d-ground", "--v34-d-panel"];
+
+  /** Walks app/ and components/ for stylesheets, skipping build output and tests. */
+  function sheets(dir: string, found: string[] = []): string[] {
+    for (const entry of readdirSync(join(root, dir), { withFileTypes: true })) {
+      if (entry.name === "node_modules" || entry.name === ".next" || entry.name === "e2e") continue;
+      const path = `${dir}/${entry.name}`;
+      if (entry.isDirectory()) sheets(path, found);
+      else if (entry.name.endsWith(".css")) found.push(path);
+    }
+    return found;
+  }
+
+  it("draws the one global ring from --verified, and both deep scopes point --verified at a colour that clears 3:1 on the ground and the panel", () => {
+    const ring = /(?:^|\n)\s*:focus-visible\s*\{\s*outline:\s*2px solid var\((--[\w-]+)\);/.exec(read("app/tavonel.css"));
+    expect(ring, "the global :focus-visible rule of app/tavonel.css").not.toBeNull();
+    const role = ring?.[1] ?? "";
+    const chrome = read("components/public-site-chrome.module.css");
+    const polish = read("app/product-polish.css");
+    const scopes = {
+      "the chrome deep block": /:global\(\.page:not\(\.lv2\)\)\[data-v34-chrome="deep"\]:has\(> \.header, > \[data-v34-header\]\)\s*\{([^}]*)\}/.exec(chrome),
+      "the error scope": /\n\.page\.error-page\s*\{([^}]*)\}/.exec(polish),
+    };
+    for (const [name, match] of Object.entries(scopes)) {
+      expect(match, name).not.toBeNull();
+      const value = declarations(match?.[1] ?? "").get(role);
+      expect(value, `${name} sets ${role}`).toBeDefined();
+      for (const ground of grounds) {
+        expect(contrast(hex1(value ?? ""), hex1(`var(${ground})`)), `${name}: ${role} ring on ${ground}`).toBeGreaterThanOrEqual(LARGE_OR_CONTROL);
+      }
+    }
+  });
+
+  it("keeps every focus rule scoped to a deep surface on a ring colour that clears 3:1 on both deep grounds, and never suppresses it", () => {
+    const scoped: string[] = [];
+    for (const file of sheets("app").concat(sheets("components"))) {
+      for (const rule of read(file).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+        const selector = rule[1].trim();
+        if (!selector.includes('[data-v34-chrome="deep"]') || !/:focus(-visible)?\b/.test(selector)) continue;
+        const decls = declarations(rule[2]);
+        const outline = decls.get("outline") ?? decls.get("outline-color");
+        const label = `${file}: ${selector.replace(/\s+/g, " ").slice(0, 80)}`;
+        expect(outline, `${label}: a ring rule never suppresses the outline`).not.toMatch(/^(none|0)\b/);
+        if (outline === undefined) continue;
+        const colour = /var\((--v34-[\w-]+)\)/.exec(outline)?.[1];
+        expect(colour, `${label}: the ring colour is a V34 token`).toBeDefined();
+        for (const ground of grounds) {
+          expect(contrast(hex1(`var(${colour})`), hex1(`var(${ground})`)), `${label}: ring on ${ground}`).toBeGreaterThanOrEqual(LARGE_OR_CONTROL);
+        }
+        scoped.push(label);
+      }
+    }
+    // Not vacuous: pricing, the policy reading page, the signed demo and the docs reading section each carry one.
+    expect(scoped.length, scoped.join("\n")).toBeGreaterThanOrEqual(4);
+  });
+});
