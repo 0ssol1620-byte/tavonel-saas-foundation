@@ -129,7 +129,7 @@ async function hitStore(bucket: string, windowSeconds: number, limit: number): P
   if (!response.ok) throw new StoreUnavailable(`status_${response.status}`);
   const rows = await response.json().catch(() => null) as unknown;
   const row = Array.isArray(rows) ? rows[0] as { allowed?: unknown; retry_after_seconds?: unknown } | undefined : undefined;
-  if (!row || typeof row.allowed !== "boolean" || !Number.isInteger(row.retry_after_seconds)) throw new StoreUnavailable("shape");
+  if (!row || typeof row.allowed !== "boolean" || !Number.isInteger(row.retry_after_seconds) || (row.retry_after_seconds as number) < 1) throw new StoreUnavailable("shape"); // the store floors the wait at 1 s, as hitMemory does
   return { allowed: row.allowed, retryAfterSeconds: row.retry_after_seconds as number };
 }
 
