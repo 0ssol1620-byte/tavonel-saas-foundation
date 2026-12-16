@@ -1553,8 +1553,9 @@ export function ownedGeneratedPlan({headSha,intent,env,event,exec,label,prNumber
  try{
   const gitDir=exec('git',['-C',root,'rev-parse','--absolute-git-dir'],{encoding:'utf8'}).trim();
   const childEnv={...env,GIT_DIR:gitDir,GIT_WORK_TREE:root,RUN_REPAIR_SCOPE:'1',GITHUB_OUTPUT:''};delete childEnv.GIT_INDEX_FILE;
-  const selected=spawnSync(process.execPath,[resolve(root,'nextjs/scripts/repair-scope.mjs')],{cwd:scratch,env:childEnv,encoding:'utf8',timeout:20000,maxBuffer:4*1024*1024});
-  if(selected.status!==0)throw Error(label+' final plan selector recomputation failed.');
+  // The selector spawns ~368 git processes (18.8-21.9 s on the Windows dev PC); the 90 s inner limit stays below the 120 s outer gate CLI limit so a hang reports here.
+  const selected=spawnSync(process.execPath,[resolve(root,'nextjs/scripts/repair-scope.mjs')],{cwd:scratch,env:childEnv,encoding:'utf8',timeout:90000,maxBuffer:4*1024*1024});
+  if(selected.status!==0)throw Error(label+' final plan selector recomputation failed'+(selected.error?.code==='ETIMEDOUT'?' (timed out after 90 s).':'.'));
   return{bytes,normal:JSON.parse(readFileSync(resolve(scratch,'repair-plan.json'),'utf8'))};
  }finally{rmSync(scratch,{recursive:true,force:true});}
 }
