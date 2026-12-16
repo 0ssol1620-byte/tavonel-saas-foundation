@@ -82,22 +82,43 @@ describe("global-error draws on the deep ground", () => {
   const luminance = (hex: string) => 0.2126 * channel(hex, 1) + 0.7152 * channel(hex, 3) + 0.0722 * channel(hex, 5);
   const contrast = (a: string, b: string) => { const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
   const render = (digest?: string) => renderToStaticMarkup(React.createElement(GlobalError, { error: Object.assign(new Error("x"), { digest }), reset() {} }));
-  const style = (markup: string, tag: string, prop: string) => new RegExp(`<${tag}\\b[^>]*style="[^"]*\\b${prop}:(#[0-9a-fA-F]{6})`).exec(markup)?.[1].toLowerCase() ?? "";
+  // Each colour is read from its own element's inline style; an absent element fails by name instead of passing on another's colour.
+  const declared = (markup: string, name: string, tag: string, prop: string, startsWith = "") => {
+    const attrs = new RegExp(`<${tag}\\b([^>]*)>${startsWith}`).exec(markup)?.[1];
+    if (attrs === undefined) throw new Error(`global-error: element "${name}" (<${tag}>) is absent from the rendered markup`);
+    const value = new RegExp(`style="(?:[^"]*;)?${prop}:([^;"]*)`).exec(attrs)?.[1];
+    if (value === undefined) throw new Error(`global-error: element "${name}" (<${tag}>) declares no ${prop}`);
+    return value.trim().toLowerCase();
+  };
+  const hexIn = (name: string, value: string) => {
+    const hex = /#[0-9a-f]{6}/.exec(value)?.[0];
+    if (!hex) throw new Error(`global-error: element "${name}" has no #rrggbb in "${value}"`);
+    return hex;
+  };
 
   it("paints the --v34-d-ground and keeps every text colour at 4.5:1 on it", () => {
     const markup = render("d1");
-    const ground = style(markup, "body", "background");
+    const ground = hexIn("page background (body)", declared(markup, "page background (body)", "body", "background"));
     expect(ground).toBe(token("ground"));
-    const text = [...markup.matchAll(/(?:^|[;"])color:(#[0-9a-fA-F]{6})/g)].map((match) => match[1]);
-    expect(text.length).toBeGreaterThanOrEqual(4);
-    for (const color of text) expect(contrast(color, ground), `${color} on ${ground}`).toBeGreaterThanOrEqual(4.5);
+    const text: Array<[string, string, string?]> = [
+      ["page text (body; the body paragraph inherits it)", "body"],
+      ["heading (h1)", "h1"],
+      ["TAVONEL mark (p)", "p", "TAVONEL"],
+      ["Reload button (button)", "button"],
+      ["Reference line (p)", "p", "Reference"],
+    ];
+    for (const [name, tag, startsWith] of text) {
+      const color = hexIn(name, declared(markup, name, tag, "color", startsWith));
+      expect(contrast(color, ground), `${name}: ${color} on ${ground}`).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   it("gives the Reload outline the deep control edge, 3:1 on the ground", () => {
     const markup = render();
-    const edge = /<button\b[^>]*border:1px solid (#[0-9a-fA-F]{6})/.exec(markup)?.[1].toLowerCase() ?? "";
+    const edge = hexIn("Reload button (button)", declared(markup, "Reload button (button)", "button", "border"));
     expect(edge).toBe(token("control-border"));
-    expect(contrast(edge, token("ground"))).toBeGreaterThanOrEqual(3);
+    // WCAG 1.4.11 does not strictly require a border on a labelled button; 3:1 for control boundaries on the deep ground is a quality target, not a compliance requirement.
+    expect(contrast(edge, token("ground")), `Reload outline ${edge} on ${token("ground")}`).toBeGreaterThanOrEqual(3);
   });
 
   it("declares a dark colour scheme and one main landmark that holds the heading and the button", () => {
