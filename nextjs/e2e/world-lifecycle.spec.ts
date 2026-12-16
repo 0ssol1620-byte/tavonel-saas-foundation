@@ -302,7 +302,7 @@ async function withCompiledWorld(page: Page, manifest = candidateManifest) {
 
 const NARROW_STAGE_MAX = 820;
 
-type Locator = { click: () => Promise<void>; count: () => Promise<number>; getByRole: (role: string, options?: { name?: string | RegExp; exact?: boolean }) => Locator };
+type Locator = { click: (options?: { timeout?: number }) => Promise<void>; count: () => Promise<number>; getByRole: (role: string, options?: { name?: string | RegExp; exact?: boolean }) => Locator };
 type UiPage = Pick<Locator, "getByRole"> & { locator: (selector: string) => Locator };
 
 /* Review never picks evidence for the reviewer: every decision starts from an explicit choice. */
@@ -315,7 +315,11 @@ async function selectListedObject(page: UiPage, label: string) {
   await page.getByRole("tab", { name: "Graph", exact: true }).click();
   await expect(page.getByRole("searchbox", { name: "Search" })).toBeVisible();
   const table = page.getByRole("table", { name: /Compiled objects and the relations/ });
-  if (await table.count() === 0) await page.getByRole("button", { name: "Table", exact: true }).click();
+  // The view flips to the table after mount at narrow or reduced-motion settings, so retry instead of reading count() once.
+  await expect(async () => {
+    if (await table.count() === 0) await page.getByRole("button", { name: "Table", exact: true }).click({ timeout: 1_000 });
+    await expect(table).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 10_000 });
   await table.getByRole("button", { name: label, exact: true }).click();
 }
 
