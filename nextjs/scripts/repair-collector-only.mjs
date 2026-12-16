@@ -1526,10 +1526,12 @@ function nativeRaceFinalGateOwnsPlan(intent){
 // decision recorded in the commit; repair-collector-only.test.mjs pins cap === derive(measured) and refuses a cap that has drifted loose.
 // Re-derived 2026-12-08 (was 1 MiB = 1,048,576 B, which the unchanged selector outgrew): the plan is deterministic, 1,050,080 B at
 // main 42ad49da and 1,046,455 B at its first parent ac1c802e (the cumulative map from baseline 5dd95ed8 only grows).
+// Re-derived 2026-12-16 by the same rule (was 1,310,720 B; the plan reached 89.9% of it): 1,178,531 B for the 2,557 paths changed
+// since 5dd95ed8 at main 9c452e69 (the plan of PR #449, run 49722478384); ceil(1,178,531*1.2/262,144)=6 steps of 256 KiB = 1,572,864 B.
 export const FINAL_PLAN_CAP_RULE={headroom:1.2,step:256*1024};
 export const deriveFinalPlanCap=measured=>Math.ceil(measured*FINAL_PLAN_CAP_RULE.headroom/FINAL_PLAN_CAP_RULE.step)*FINAL_PLAN_CAP_RULE.step;
-export const FINAL_PLAN_MEASURED_BYTES=1050080;
-export const FINAL_PLAN_MAX_BYTES=1310720;
+export const FINAL_PLAN_MEASURED_BYTES=1178531;
+export const FINAL_PLAN_MAX_BYTES=1572864;
 export function ownedGeneratedPlan({headSha,intent,env,event,exec,label,prNumber,selectNormal}){
  const root=resolve(intent.repoRoot),cwd=resolve(root,'nextjs'),output=resolve(cwd,'repair-plan.json');
  const payload=event!==undefined?event:JSON.parse(readFileSync(env.GITHUB_EVENT_PATH,'utf8')),base=payload?.pull_request?.base?.sha;
