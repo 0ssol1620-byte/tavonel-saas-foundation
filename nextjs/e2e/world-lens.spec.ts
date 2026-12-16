@@ -85,8 +85,11 @@ async function bodyOverflow(page: Page) {
 /* The listing reading is reachable at every width; the picture is wide-only by default. */
 async function openTable(page: Page) {
   const table = page.getByRole("table", { name: /Compiled objects and the relations/ });
-  if (await table.count() === 0) await page.getByRole("button", { name: "Table", exact: true }).click();
-  await expect(table).toBeVisible();
+  // At narrow or reduced-motion settings the view flips to the table after mount, so retry instead of reading count() once.
+  await expect(async () => {
+    if (await table.count() === 0) await page.getByRole("button", { name: "Table", exact: true }).click({ timeout: 1_000 });
+    await expect(table).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 10_000 });
   return table;
 }
 
@@ -285,8 +288,8 @@ test.describe("World lens", () => {
     await page.goto(WORLD_URL);
     await openGraphLens(page);
     // The picture is the reduced-motion and phone default's other half: ask for it.
-    const toGraph = page.getByRole("button", { name: "Graph", exact: true });
-    if (await toGraph.count() > 0) await toGraph.click();
+    // The table is the first reading on a phone or for reduced motion, but only after mount; click waits for its Graph button.
+    if (await page.evaluate(() => matchMedia("(max-width: 820px), (prefers-reduced-motion: reduce)").matches)) await page.getByRole("button", { name: "Graph", exact: true }).click();
     const summary = page.getByText(/clusters collapsed/);
     await expect(summary).toBeVisible();
     const collapsed = async () => Number(/(\d+) clusters collapsed/.exec(await summary.innerText())![1]);

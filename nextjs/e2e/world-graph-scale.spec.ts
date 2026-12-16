@@ -85,8 +85,8 @@ test.describe("World graph render cost (measurement harness)", () => {
       await page.goto(WORLD_URL);
       await page.getByRole("tab", { name: "Graph", exact: true }).click();
       // The picture is the phone and reduced-motion default's other half: ask for it when offered.
-      const toGraph = page.getByRole("button", { name: "Graph", exact: true });
-      if (await toGraph.count() > 0) await toGraph.click();
+      // The table is the first reading on a phone or for reduced motion, but only after mount; click waits for its Graph button.
+      if (await page.evaluate(() => matchMedia("(max-width: 820px), (prefers-reduced-motion: reduce)").matches)) await page.getByRole("button", { name: "Graph", exact: true }).click();
       const svg = page.getByRole("group", { name: /Compiled world graph/ });
       await expect(svg).toBeVisible();
 
