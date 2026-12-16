@@ -31,6 +31,7 @@ const hoisted = vi.hoisted(() => ({
   active: "",
   calls: [] as Array<{ kind: string; url: string; auth: string | null }>,
   rateLimit: null as null | { retryAfter: string | null },
+  askRefusal: null as null | { code: string; retryAfter: string | null },
   jobs: new Map<string, { workspace: string; job: Record<string, unknown> }>(),
   jobStatus: 200,
 }));
@@ -47,6 +48,15 @@ vi.mock("../app/api/v1/collections/route", () => ({
     hoisted.calls.push({ kind: "list", url: request.url, auth: request.headers.get("authorization") });
     if (hoisted.rateLimit) return limited();
     return Response.json({ code: "COLLECTIONS_LISTED", collections: [...(hoisted.owners.get(workspaceOf(request)) ?? [])].map((collectionId) => ({ collectionId })), page: {} });
+  },
+}));
+// The ask route itself is replaced: what the ask route emits is pinned in ask-route-limits.test.ts and developer-auth.test.ts.
+vi.mock("../app/api/v1/collections/[id]/ask/route", () => ({
+  POST: async (request: Request) => {
+    hoisted.calls.push({ kind: "ask", url: request.url, auth: request.headers.get("authorization") });
+    const refusal = hoisted.askRefusal;
+    if (refusal) return Response.json({ code: refusal.code }, { status: 429, headers: refusal.retryAfter ? { "retry-after": refusal.retryAfter } : {} });
+    return Response.json({ code: "GROUNDED_ANSWER", answer: "x", citations: [], retrievalPath: "compiled-retrieval-v1" });
   },
 }));
 vi.mock("../app/api/v1/collections/[id]/search/route", () => ({
@@ -85,6 +95,9 @@ vi.mock("../app/api/compile-jobs/[jobId]/route", () => ({
 
 import { POST as mcp } from "../app/api/mcp/route";
 import { STAGE3_TOOL_DEFINITIONS } from "./remote-mcp-stage3";
+import { SCOPE_RATE_LIMITS } from "./developer-auth";
+import { REMOTE_MCP_TOOL_LIMITS, resetRemoteMcpLimits } from "./remote-mcp-limits";
+import { WORKSPACE_ASK_CONCURRENCY } from "./workspace-cost-guard";
 import { REMOTE_MCP_STAGE3_TOOL_SCOPES, remoteMcpResourcesEnabled, remoteMcpStage3ToolsEnabled, remoteMcpToolScope, remoteMcpWorkspaceRef } from "./remote-mcp";
 
 /* -------------------------------------------------- the in-memory World, two revisions */
@@ -218,6 +231,7 @@ beforeEach(() => {
   hoisted.models = new Map();
   hoisted.calls = [];
   hoisted.rateLimit = null;
+  hoisted.askRefusal = null;
   hoisted.jobs = new Map();
   hoisted.jobStatus = 200;
   seed();
@@ -873,5 +887,62 @@ describe("what reaches a log", () => {
     for (const forbidden of ["tvnl_live_a", "tvnl_live_b", WORLD, "ev_rel-2", "ev_a:c1", HOSTILE, "job-secret", A, B, D2]) expect(all).not.toContain(forbidden);
     // The audit line carries the ref, not the key.
     expect(all).toContain(remoteMcpWorkspaceRef(A));
+  });
+});
+
+/* =========================================== what a paced ask_world client reads when refused */
+
+/*
+  The 40-question benchmark launcher (jev-bench run_scan_heavy_paced_launcher.py) retries a refusal only when it recognises the
+  code, and aborts on any other. It reads three different surfaces, so each is pinned here: the limiter's own HTTP 429, the
+  route's 429 behind a tool result (`API_ERROR_429: <CODE>`), and the numbers its 3.5 s gap is sized against.
+*/
+describe("an ask_world refusal as a rate-aware client reads it", () => {
+  const ASK = { collectionId: WORLD, question: "What changed?" };
+  beforeEach(() => resetRemoteMcpLimits());
+
+  it("keeps the numbers the launcher's pacing is sized against", () => {
+    expect(REMOTE_MCP_TOOL_LIMITS.ask_world).toBe(20);
+    expect(SCOPE_RATE_LIMITS["ask:read"]).toBe(30);
+    expect(WORKSPACE_ASK_CONCURRENCY).toBe(4);
+  });
+
+  it("answers the 21st ask_world in a minute with HTTP 429, RATE_LIMIT and a whole-second Retry-After, and never counts initialize", async () => {
+    on("TAVONEL_REMOTE_MCP_TOOL_LIMITS");
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    for (let index = 0; index < REMOTE_MCP_TOOL_LIMITS.ask_world!; index += 1) {
+      expect((await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } })).status).toBe(200);
+      expect((await tool("ask_world", ASK)).status).toBe(200);
+    }
+    const refused = await tool("ask_world", ASK);
+    expect(refused.status).toBe(429);
+    expect(refused.body.error).toMatchObject({ message: "RATE_LIMIT", data: { code: "RATE_LIMIT" } });
+    expect(refused.headers.get("retry-after")).toMatch(/^[1-9][0-9]*$/);
+    expect(calls("ask")).toHaveLength(REMOTE_MCP_TOOL_LIMITS.ask_world!);
+  });
+
+  it("serves ask_world past 20 a minute while TAVONEL_REMOTE_MCP_TOOL_LIMITS is off", async () => {
+    for (let index = 0; index <= REMOTE_MCP_TOOL_LIMITS.ask_world!; index += 1) expect((await tool("ask_world", ASK)).status).toBe(200);
+  });
+
+  // Retry-After "5" is what the real ask route sends with both workspace refusals; API_RATE_LIMITED carries none today.
+  it.each([
+    ["API_RATE_LIMITED", null],
+    ["WORKSPACE_CONCURRENCY_LIMIT", "5"],
+    ["WORKSPACE_CACHE_CAPACITY_LIMIT", "5"],
+  ])("returns the route's 429 %s as a 200 tool error whose text is API_ERROR_429 and that code", async (code, retryAfter) => {
+    hoisted.askRefusal = { code, retryAfter };
+    for (const flag of [false, true]) {
+      if (flag) on("TAVONEL_REMOTE_MCP_STAGE3_TOOLS");
+      const outcome = await tool("ask_world", ASK);
+      expect(outcome.status).toBe(200);
+      expect(outcome.result.isError).toBe(true);
+      expect(errorText(outcome)).toBe(`API_ERROR_429: ${code}`);
+      // The machine surface appears only with the stage-3 flag, and carries the wait only when the route gave one.
+      expect(outcome.result._meta).toEqual(flag
+        ? { "tavonel/error": { code: "RATE_LIMIT", retryable: true, ...(retryAfter ? { retry_after_seconds: Number(retryAfter) } : {}) } }
+        : undefined);
+      expect(outcome.headers.get("retry-after")).toBe(flag ? retryAfter : null);
+    }
   });
 });

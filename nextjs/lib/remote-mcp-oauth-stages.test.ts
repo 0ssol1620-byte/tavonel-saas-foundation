@@ -2,6 +2,8 @@ import dns from "node:dns";
 import { EventEmitter } from "node:events";
 import https from "node:https";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { resolve as resolvePath } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /*
@@ -25,6 +27,7 @@ import {
   REMOTE_MCP_SCOPES,
   authorizationServerMetadata,
   checkAuthorizationRequest,
+  cimdConsentHost,
   checkRefreshRequest,
   issueRefreshToken,
   prefetchCimdClient,
@@ -48,6 +51,7 @@ import {
   resolvePublic,
   type CimdFetch,
 } from "./remote-mcp-cimd";
+import { checkAgentAuthorizationRequest } from "./agent-oauth";
 import { GET as asMetadata, OPTIONS as asOptions } from "../app/.well-known/oauth-authorization-server/route";
 import { GET as prMetadata, OPTIONS as prOptions } from "../app/.well-known/oauth-protected-resource/[[...resource]]/route";
 import { POST as register, OPTIONS as registerOptions } from "../app/api/mcp/oauth/register/route";
@@ -480,5 +484,109 @@ describe("N3: every non-public range is refused, including the ones that embed a
     for (const address of ["1.1.1.1", "8.8.8.8", "93.184.216.34", "100.63.255.255", "100.128.0.1", "172.15.255.255", "172.32.0.1", "192.0.1.1", "192.169.0.1", "198.17.255.255", "198.20.0.1", "223.255.255.255", "2606:4700:4700::1111", "2a00:1450:4001::1", "2001:4860:4860::8888", "2001:1::1", "2003::1"]) {
       expect(isPublicAddress(address), address).toBe(true);
     }
+  });
+});
+
+/* Consent screen: the client id host beside the host that receives the token. */
+const acceptableWithLoopback = (uri: unknown) => typeof uri === "string" && /^https:\/\/|^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:|\/)/.test(uri);
+const REDIRECTS = ["https://client.example/callback", "https://app.client.example/callback", "http://127.0.0.1/cb", "http://localhost/cb", "http://[::1]/cb"];
+const consentParams = (redirect: string, clientId = CID) => ({ response_type: "code", client_id: clientId, redirect_uri: redirect, code_challenge: CHALLENGE, code_challenge_method: "S256" });
+const clientOf = (result: ReturnType<typeof checkAuthorizationRequest>) => {
+  if (!result.ok) throw new Error(`refused: ${result.error}`);
+  return result.view.client;
+};
+
+const clientDoc = (redirectUris: string[]) => ({ status: 200, contentType: "application/json", body: JSON.stringify({ client_id: CID, client_name: "Example CLI", redirect_uris: redirectUris, token_endpoint_auth_method: "none" }) });
+const seedConsentClient = async () => {
+  vi.stubEnv("TAVONEL_REMOTE_MCP_CIMD_ENABLED", "true");
+  await resolveCimdClient(CID, { acceptable: acceptableWithLoopback, clean, fetchDocument: async () => clientDoc(REDIRECTS) });
+};
+
+describe("cimdConsentHost", () => {
+  beforeEach(seedConsentClient);
+  it("is empty for a client id that is not a CIMD URL", () => {
+    for (const id of ["tvmcp_client_abc", "", undefined, 7, "http://client.example/c.json", "https://127.0.0.1/c.json", "not a url"]) {
+      expect(cimdConsentHost(id, "https://client.example/callback"), String(id)).toEqual({});
+    }
+  });
+
+  it("shows only the host when the redirect host is the same", () => {
+    expect(cimdConsentHost(CID, "https://client.example/callback")).toEqual({ clientIdHost: "client.example" });
+  });
+
+  it("flags a different host, and treats a subdomain as different (exact hostname)", () => {
+    expect(cimdConsentHost(CID, "https://evil.example/callback")).toEqual({ clientIdHost: "client.example", hostMismatch: true });
+    expect(cimdConsentHost(CID, "https://app.client.example/callback")).toEqual({ clientIdHost: "client.example", hostMismatch: true });
+  });
+
+  it("is a local redirect, not a mismatch, for loopback hosts", () => {
+    for (const redirect of ["http://127.0.0.1:5555/cb", "http://localhost/cb", "http://[::1]:61000/cb"]) {
+      expect(cimdConsentHost(CID, redirect), redirect).toEqual({ clientIdHost: "client.example", localRedirect: true });
+    }
+  });
+
+  it("fails closed on a missing or malformed redirect: mismatch, never a quiet pass", () => {
+    for (const redirect of ["", "not a url", "//client.example/cb"]) {
+      expect(cimdConsentHost(CID, redirect), redirect).toEqual({ clientIdHost: "client.example", hostMismatch: true });
+    }
+  });
+
+  it("carries nothing but the host and booleans", () => {
+    const fields = cimdConsentHost(CID, "https://evil.example/callback");
+    expect(Object.keys(fields).sort()).toEqual(["clientIdHost", "hostMismatch"]);
+    expect(typeof fields.clientIdHost).toBe("string");
+    expect(fields.hostMismatch).toBe(true);
+  });
+});
+
+describe("the consent views", () => {
+  beforeEach(seedConsentClient);
+  it("read-only MCP: a CIMD view carries the host, a mismatch and a local redirect", () => {
+    expect(clientOf(checkAuthorizationRequest(consentParams("https://client.example/callback"), key(), ORIGIN))).toEqual({
+      name: "Example CLI", redirectOrigin: "https://client.example", clientIdHost: "client.example",
+    });
+    expect(clientOf(checkAuthorizationRequest(consentParams("https://app.client.example/callback"), key(), ORIGIN))).toMatchObject({ clientIdHost: "client.example", hostMismatch: true });
+    expect(clientOf(checkAuthorizationRequest(consentParams("http://127.0.0.1:50505/cb"), key(), ORIGIN))).toMatchObject({ clientIdHost: "client.example", localRedirect: true });
+    expect(clientOf(checkAuthorizationRequest(consentParams("http://127.0.0.1:50505/cb"), key(), ORIGIN))).not.toHaveProperty("hostMismatch");
+  });
+
+  it("a registered (sealed) client's view is exactly what it was: no host fields", () => {
+    const registered = registerClient({ redirect_uris: ["https://client.example/callback"] }, key());
+    if (!registered.ok) throw new Error("registration");
+    const client = clientOf(checkAuthorizationRequest(consentParams("https://client.example/callback", registered.registration.client_id), key(), ORIGIN));
+    expect(Object.keys(client).sort()).toEqual(["name", "redirectOrigin"]);
+  });
+
+  it("flag off: a CIMD client id is refused, so there is no view to carry a host", () => {
+    vi.stubEnv("TAVONEL_REMOTE_MCP_CIMD_ENABLED", "false");
+    const result = checkAuthorizationRequest(consentParams("https://client.example/callback"), key(), ORIGIN);
+    expect(!result.ok && result.error).toBe("invalid_client");
+  });
+
+  it("agent MCP: the same fields reach the agent view", () => {
+    const agent = (redirect: string) => {
+      const result = checkAgentAuthorizationRequest({ ...consentParams(redirect), resource: `${ORIGIN}/api/agent-mcp`, scope: "agent:read" }, key(), ORIGIN);
+      if (!result.ok) throw new Error(`refused: ${result.error}`);
+      return result.view.client;
+    };
+    expect(agent("https://client.example/callback")).toMatchObject({ clientIdHost: "client.example" });
+    expect(agent("https://app.client.example/callback")).toMatchObject({ clientIdHost: "client.example", hostMismatch: true });
+    expect(agent("http://localhost/cb")).toMatchObject({ clientIdHost: "client.example", localRedirect: true });
+  });
+});
+
+describe("the consent page (source)", () => {
+  const page = readFileSync(resolvePath(import.meta.dirname, "../app/oauth/authorize/page.tsx"), "utf8").replace(/\r\n/g, "\n");
+
+  it("renders the host line and the mismatch line on both consent views, wrapped, and keeps the unverified-name line", () => {
+    expect(page.match(/view\.client\.clientIdHost \?/g)).toHaveLength(2);
+    expect(page.match(/view\.client\.hostMismatch \?/g)).toHaveLength(2);
+    expect(page.match(/<li style=\{WRAP\}><b>Client address\.<\/b>/g)).toHaveLength(2);
+    expect(page.match(/<li style=\{WRAP\}><b>Different addresses\.<\/b>/g)).toHaveLength(2);
+    expect(page.match(/<b>Name not verified\.<\/b> The client chose its own name\. Check the address above before you allow it\./g)).toHaveLength(2);
+  });
+
+  it("never says the host verifies the client", () => {
+    expect(page).not.toMatch(/Client address\.<\/b>[^\n]*verified/i);
   });
 });

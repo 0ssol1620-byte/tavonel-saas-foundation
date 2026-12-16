@@ -45,6 +45,7 @@ import { POST as ask, maxDuration } from "../app/api/collections/[id]/ask/route"
 import { buildContextPacket } from "./context-packet";
 import { answerFromContextPacket, COMPILED_ANSWER_CHARACTER_LIMIT, EVIDENCE_EXCEEDS_ANSWER_LIMIT } from "./grounded-ask";
 import { WORKSPACE_ASK_CONCURRENCY, resetWorkspaceCostGuard } from "./workspace-cost-guard";
+import { WORKSPACE_CACHE_MAX_KEYS, resetLocalWorkspaceOperationsForTest } from "./workspace-operation-guard";
 
 const WORKSPACE = "pilot-askcost";
 const COLLECTION = `collection-${"c".repeat(32)}`;
@@ -485,5 +486,28 @@ describe("facet expansion flag at the route", () => {
     const response = await ask(question("apples pears plums"), { params });
     expect(response.status).toBe(400);
     expect(facetLogs()).toEqual([]);
+  });
+});
+
+/*
+  The 40-question benchmark launcher retries on WORKSPACE_CACHE_CAPACITY_LIMIT as well as WORKSPACE_CONCURRENCY_LIMIT, and
+  waits the Retry-After the route sends. Concurrency is pinned above; this is the other refusal, from the same route.
+*/
+describe("per-workspace idempotency cache capacity", () => {
+  it("refuses a new keyed question once the workspace holds its cap of cached answers, with the same Retry-After and no concurrency field", async () => {
+    resetLocalWorkspaceOperationsForTest();
+    try {
+      for (let index = 0; index < WORKSPACE_CACHE_MAX_KEYS; index += 1) {
+        expect((await ask(question(`cached question ${index}`, `capacity-key-${String(index).padStart(4, "0")}`), { params })).status).toBe(200);
+      }
+      const refused = await ask(question("one answer too many", "capacity-key-over-cap"), { params });
+      expect(refused.status).toBe(429);
+      expect(await refused.json()).toEqual({ code: "WORKSPACE_CACHE_CAPACITY_LIMIT" });
+      expect(refused.headers.get("retry-after")).toBe("5");
+      // A question with no key holds no cache entry, so it is not what the cap refuses.
+      expect((await ask(question("an unkeyed question"), { params })).status).toBe(200);
+    } finally {
+      resetLocalWorkspaceOperationsForTest();
+    }
   });
 });

@@ -30,6 +30,7 @@ import {
   sha256,
   unseal,
   type AuthorizationParameters,
+  type CimdConsentHost,
   type RemoteMcpTokenResponse,
 } from "./remote-mcp";
 import { authorizeFoundationSessionProduct } from "./self-service-trial";
@@ -128,7 +129,7 @@ export function agentBearerChallenge(origin: string, error?: { error: string; de
 
 type AgentRequest = { clientId: string; clientName: string; redirectUri: string; codeChallenge: string; scopes: AgentScope[]; state: string | null };
 /** `lifetime` only with refresh on, so the describe answer is byte-identical to WO-AGENT-OAUTH-1's with it off. */
-export type AgentConsentView = { client: { name: string; redirectOrigin: string }; scopes: AgentScope[]; resource: "agent-mcp"; lifetime?: string };
+export type AgentConsentView = { client: { name: string; redirectOrigin: string } & CimdConsentHost; scopes: AgentScope[]; resource: "agent-mcp"; lifetime?: string };
 type AgentCheck =
   | { ok: true; request: AgentRequest; view: AgentConsentView }
   | { ok: false; redirectTo: string | null; error: string; description: string };

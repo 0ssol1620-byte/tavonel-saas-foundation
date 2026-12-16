@@ -19,6 +19,7 @@ const READ_SCOPES = ["ask:read", "collections:download", "collections:read", "do
 const hoisted = vi.hoisted(() => ({
   store: { mode: "ok" as "ok" | "down" | "status" | "shape" | "slow", counts: new Map<string, number>(), requests: [] as Array<{ path: string; body: Record<string, unknown> }> },
   config: { url: "https://store.test", serviceRoleKey: "k".repeat(40) } as { url: string; serviceRoleKey: string } | null,
+  route: { limited: null as null | { retryAfter: string }, reached: 0 },
 }));
 const mocks = vi.hoisted(() => ({ authenticateKey: vi.fn(), toolCall: vi.fn(async () => null), timing: vi.fn(async () => "not_recorded") }));
 
@@ -45,7 +46,14 @@ vi.mock("./supabase-admin", async (importOriginal) => ({
 vi.mock("@/lib/operations-alert-triggers", async (importOriginal) => ({ ...(await importOriginal<typeof import("./operations-alert-triggers")>()), recordMcpToolCall: mocks.toolCall }));
 vi.mock("@/lib/operations-e2e-timing", async (importOriginal) => ({ ...(await importOriginal<typeof import("./operations-e2e-timing")>()), recordFirstMcpAnswerTiming: mocks.timing }));
 vi.mock("@/lib/developer-store", async (importOriginal) => ({ ...(await importOriginal<typeof import("./developer-store")>()), authenticateDeveloperApiKey: mocks.authenticateKey }));
-vi.mock("../app/api/v1/collections/route", () => ({ GET: async () => Response.json({ code: "COLLECTIONS_LISTED", collections: [], page: {} }) }));
+vi.mock("../app/api/v1/collections/route", () => ({
+  GET: async () => {
+    hoisted.route.reached += 1;
+    return hoisted.route.limited
+      ? Response.json({ code: "API_RATE_LIMITED" }, { status: 429, headers: { "retry-after": hoisted.route.limited.retryAfter } })
+      : Response.json({ code: "COLLECTIONS_LISTED", collections: [], page: {} });
+  },
+}));
 
 import { POST as mcp } from "../app/api/mcp/route";
 import { POST as register } from "../app/api/mcp/oauth/register/route";
@@ -69,12 +77,19 @@ const call = (name: string, token = "tvnl_live_a") => rpc({ jsonrpc: "2.0", id: 
 const registration = (headers: Record<string, string> = {}) => register(new Request(`${ORIGIN}/api/mcp/oauth/register`, {
   method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify({ redirect_uris: ["https://client.example/cb"], client_name: "x" }),
 }));
+const resource = (method: "resources/list" | "resources/read" | "resources/templates/list", token = "tvnl_live_a") =>
+  rpc({ jsonrpc: "2.0", id: 1, method, params: method === "resources/read" ? { uri: "tavonel://nowhere" } : {} }, token);
+const stage3AndResources = () => {
+  vi.stubEnv("TAVONEL_REMOTE_MCP_STAGE3_TOOLS", "true");
+  vi.stubEnv("TAVONEL_REMOTE_MCP_RESOURCES", "true");
+};
 const consumes = () => hoisted.store.requests.filter((entry) => entry.path.endsWith("/consume_mcp_rate_limit"));
 
 beforeEach(() => {
   vi.clearAllMocks();
   hoisted.store = { mode: "ok", counts: new Map(), requests: [] };
   hoisted.config = { url: "https://store.test", serviceRoleKey: "k".repeat(40) };
+  hoisted.route = { limited: null, reached: 0 };
   resetRemoteMcpLimits();
   resetCimdCache();
   vi.stubEnv("TAVONEL_REMOTE_MCP_ENABLED", "true");
@@ -299,6 +314,116 @@ describe("the endpoint under per-tool limits", () => {
     expect((await rpc({ jsonrpc: "2.0", id: 1, method: "tools/list" })).status).toBe(200);
     expect((await rpc({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "list_worlds", arguments: {} } })).status).toBe(401);
     expect(hoisted.store.requests).toHaveLength(0);
+  });
+});
+
+describe("stage-3 tools and resources under limits", () => {
+  beforeEach(() => {
+    vi.stubEnv("TAVONEL_REMOTE_MCP_TOOL_LIMITS", "true");
+    stage3AndResources();
+  });
+
+  it("answers 429 RATE_LIMIT with Retry-After for a stage-3 tool past its minute, and still serves another stage-3 tool", async () => {
+    const limit = REMOTE_MCP_TOOL_LIMITS.get_changes!;
+    for (let index = 0; index < limit; index += 1) expect((await call("get_changes")).status).toBe(200);
+    const response = await call("get_changes");
+    expect(response.status).toBe(429);
+    expect(Number(response.headers.get("retry-after"))).toBeGreaterThanOrEqual(1);
+    expect((await response.json() as { error: { data: { code: string } } }).error.data.code).toBe("RATE_LIMIT");
+    expect((await call("trace_relationship")).status).toBe(200);
+  });
+
+  it.each([["resources/list"], ["resources/templates/list"], ["resources/read"]] as const)("answers 429 for %s past its own minute, and counts nothing while TAVONEL_REMOTE_MCP_RESOURCES is off", async (method) => {
+    const limit = REMOTE_MCP_TOOL_LIMITS[method]!;
+    for (let index = 0; index < limit; index += 1) expect((await resource(method)).status).not.toBe(429);
+    const refused = await resource(method);
+    expect(refused.status).toBe(429);
+    expect(Number(refused.headers.get("retry-after"))).toBeGreaterThanOrEqual(1);
+    expect((await refused.json() as { error: { data: { code: string } } }).error.data.code).toBe("RATE_LIMIT");
+    // The same method is a different count from the next, and from every tool.
+    expect((await call("list_worlds")).status).toBe(200);
+
+    vi.stubEnv("TAVONEL_REMOTE_MCP_RESOURCES", "");
+    vi.stubEnv("TAVONEL_MCP_DURABLE_LIMITER", "true");
+    for (let index = 0; index < limit + 5; index += 1) expect((await resource(method)).status).not.toBe(429);
+    expect(hoisted.store.requests).toHaveLength(0);
+  });
+
+  it("keeps serving resources while the durable store is down, with one alarm line, and still refuses past the per-instance limit", async () => {
+    vi.stubEnv("TAVONEL_MCP_DURABLE_LIMITER", "true");
+    hoisted.store.mode = "down";
+    const lines = logs();
+    const limit = REMOTE_MCP_TOOL_LIMITS["resources/list"]!;
+    for (let index = 0; index < limit; index += 1) expect((await resource("resources/list")).status).toBe(200);
+    expect(lines.filter((line) => line.includes("remote_mcp_limiter_degraded"))).toHaveLength(1);
+    expect((await resource("resources/list")).status).toBe(429);
+    expect((await resource("resources/read")).status).not.toBe(429);
+    expect((await resource("resources/list", "tvnl_live_b")).status).toBe(200);
+  });
+
+  it("tells the limiter's 429 from a route's own 429: the first is an HTTP refusal that never reaches the route, the second is a tool result with the route's wait", async () => {
+    hoisted.route.limited = { retryAfter: "7" };
+    const lines = logs();
+    const routeAnswer = await call("list_worlds");
+    expect(routeAnswer.status).toBe(200);
+    expect(routeAnswer.headers.get("retry-after")).toBe("7");
+    const result = (await routeAnswer.json() as { result: { isError: boolean; _meta: unknown }; error?: unknown });
+    expect(result.error).toBeUndefined();
+    expect(result.result.isError).toBe(true);
+    expect(result.result._meta).toEqual({ "tavonel/error": { code: "RATE_LIMIT", retryable: true, retry_after_seconds: 7 } });
+    expect(hoisted.route.reached).toBe(1);
+
+    for (let index = 1; index < REMOTE_MCP_TOOL_LIMITS.list_worlds!; index += 1) await call("list_worlds");
+    const reachedBefore = hoisted.route.reached;
+    const limiterAnswer = await call("list_worlds");
+    expect(limiterAnswer.status).toBe(429);
+    expect(limiterAnswer.headers.get("retry-after")).not.toBe("7");
+    const body = await limiterAnswer.json() as { result?: unknown; error: { data: { code: string } } };
+    expect(body.result).toBeUndefined();
+    expect(body.error.data.code).toBe("RATE_LIMIT");
+    expect(hoisted.route.reached).toBe(reachedBefore);
+    const audit = lines.filter((line) => line.includes("tavonel.remote_mcp_audit.v1")).map((line) => JSON.parse(line) as Record<string, unknown>);
+    expect(audit[0]).toMatchObject({ status: 200 });
+    expect(audit.at(-1)).toMatchObject({ outcome: "rate_limited", status: 429 });
+  });
+
+  it("spends only the caller's own workspace bucket on a stage-3 tool and on a resource, and the store sees only hashes", async () => {
+    vi.stubEnv("TAVONEL_MCP_DURABLE_LIMITER", "true");
+    for (let index = 0; index < REMOTE_MCP_TOOL_LIMITS.get_changes!; index += 1) await call("get_changes");
+    for (let index = 0; index < REMOTE_MCP_TOOL_LIMITS["resources/read"]!; index += 1) await resource("resources/read");
+    expect((await call("get_changes")).status).toBe(429);
+    expect((await resource("resources/read")).status).toBe(429);
+    expect((await call("get_changes", "tvnl_live_b")).status).toBe(200);
+    expect((await resource("resources/read", "tvnl_live_b")).status).toBe(200);
+    const sent = consumes();
+    expect(sent.length).toBeGreaterThan(0);
+    expect(new Set(sent.map((entry) => entry.body.p_bucket)).size).toBeGreaterThan(4);
+    for (const entry of sent) expect(String(entry.body.p_bucket)).toMatch(/^[0-9a-f]{32}$/);
+    expect(JSON.stringify(sent)).not.toMatch(/pilot-/);
+  });
+
+  it("refuses an anonymous stage-3 call and anonymous resources with 401 before any counting, and leaves the workspace's budget whole", async () => {
+    vi.stubEnv("TAVONEL_MCP_DURABLE_LIMITER", "true");
+    for (let index = 0; index < 70; index += 1) {
+      expect((await rpc({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "get_changes", arguments: {} } })).status).toBe(401);
+      for (const method of ["resources/list", "resources/read", "resources/templates/list"] as const) expect((await resource(method, "")).status).toBe(401);
+    }
+    expect(hoisted.store.requests).toHaveLength(0);
+    for (let index = 0; index < REMOTE_MCP_TOOL_LIMITS.get_changes!; index += 1) expect((await call("get_changes")).status).toBe(200);
+    expect((await call("get_changes")).status).toBe(429);
+  });
+
+  it("answers a token without the scope 403 before it counts anything, however often it asks", async () => {
+    vi.stubEnv("TAVONEL_MCP_DURABLE_LIMITER", "true");
+    mocks.authenticateKey.mockImplementation(async () => ({ ok: true, principal: { kind: "api-key", keyId: "key-narrow", workspaceKey: A, userId: "u-1", scopes: ["collections:read"], authorizationRevision: 4 } }));
+    for (let index = 0; index < 70; index += 1) {
+      expect((await call("get_changes")).status).toBe(403);
+      expect((await resource("resources/read")).status).toBe(403);
+    }
+    expect(hoisted.store.requests).toHaveLength(0);
+    // What the token may read is still counted: the refusals above spent nothing of it.
+    expect((await resource("resources/list")).status).toBe(200);
+    expect(consumes().length).toBeGreaterThan(0);
   });
 });
 

@@ -236,7 +236,7 @@ export async function resolveCimdClient(
       new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("CIMD_TIMEOUT")), timeoutMs); }),
     ]);
     if (response.status >= 300 && response.status < 400) return remember(null, "CIMD_REDIRECT_REFUSED");
-    if (response.status !== 200 || !(response.contentType ?? "").toLowerCase().startsWith("application/json")) return remember(null, "CIMD_FETCH_FAILED");
+    if (response.status !== 200 || !/^[ \t]*application\/json[ \t]*(;|$)/i.test(response.contentType ?? "")) return remember(null, "CIMD_FETCH_FAILED");
     if (response.body.length > CIMD_MAX_BYTES) return remember(null, "CIMD_TOO_LARGE");
     const read = readDocument(clientId, response.body, deps.acceptable, deps.clean);
     return typeof read === "string" ? remember(null, read) : remember(read, null);

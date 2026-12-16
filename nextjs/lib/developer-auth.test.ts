@@ -115,6 +115,21 @@ describe("developer request authorization", () => {
     expect(result).toEqual({ ok: false, code: "API_RATE_LIMIT_UNAVAILABLE", status: 503 });
   });
 
+  it("counts ask:read at 30 a minute and refuses the one past it as a 429 API_RATE_LIMITED (the benchmark launcher's pacing assumes both)", async () => {
+    authenticateDeveloperApiKey.mockResolvedValue({
+      ok: true,
+      principal: { kind: "api-key", keyId: "key", workspaceKey: "pilot-user", userId: "user", scopes: ["ask:read"], authorizationRevision: 7 },
+    });
+    let used = 0;
+    consumeDeveloperApiRateLimit.mockImplementation(async (input: { limit: number }) => (++used <= input.limit ? { ok: true } : { ok: false, code: "API_RATE_LIMITED" }));
+    const call = () => authorizeFoundationRequest(new Request("https://tavonel.com/api/v1/ask", {
+      headers: { authorization: `Bearer tvnl_live_abcdefghijkl_${"a".repeat(43)}` },
+    }), "ask:read");
+    for (let index = 0; index < 30; index += 1) expect((await call()).ok).toBe(true);
+    expect(await call()).toEqual({ ok: false, code: "API_RATE_LIMITED", status: 429 });
+    expect(consumeDeveloperApiRateLimit).toHaveBeenLastCalledWith({ keyId: "key", workspaceKey: "pilot-user", scope: "ask:read", limit: 30 });
+  });
+
   it("keeps a trial's key refused with trial AI access off, and fails closed with it on and the bounds unreadable", async () => {
     authenticateDeveloperApiKey.mockResolvedValue({
       ok: true,
