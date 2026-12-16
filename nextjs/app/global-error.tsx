@@ -27,7 +27,7 @@ export default function GlobalError({
     if (process.env.SENTRY_DSN) void import("@sentry/nextjs").then((Sentry) => Sentry.captureException(error));
   }, [error]);
   return (
-    <html lang="en">
+    <html lang="en" style={{ colorScheme: "dark" }}>
       <body style={{ margin: 0, background: "#08090A", color: "#9AA3A8" }}>
         <div
           style={{
@@ -40,7 +40,7 @@ export default function GlobalError({
             lineHeight: 1.65,
           }}
         >
-          <div style={{ maxWidth: 460, width: "100%" }}>
+          <main style={{ maxWidth: 460, width: "100%" }}>
             <p
               style={{
                 fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
@@ -69,9 +69,10 @@ export default function GlobalError({
                 // BQ-136: an outline, not a filled mint block. Nothing else on this site
                 // has a solid accent button, and the one place a reader meets one is the
                 // screen that has already told them the application failed to load.
+                // The outline is still a control edge: #6B7280 is --v34-d-control-border, 4.1:1 on the ground (it was #3A4045, 1.9:1).
                 color: "#EDEAE4",
                 background: "transparent",
-                border: "1px solid #3A4045",
+                border: "1px solid #6B7280",
                 borderRadius: 2,
                 padding: "11px 18px",
                 cursor: "pointer",
@@ -91,7 +92,7 @@ export default function GlobalError({
                 Reference {error.digest}
               </p>
             ) : null}
-          </div>
+          </main>
         </div>
       </body>
     </html>
