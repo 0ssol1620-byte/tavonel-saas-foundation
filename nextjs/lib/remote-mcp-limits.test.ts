@@ -537,6 +537,8 @@ describe("unauthenticated surfaces (fail closed)", () => {
   });
 
   it.each(["down", "status", "shape", "slow"] as const)("keep registration available, per instance, with an alarm when the store is %s", async (mode) => {
+    // The per-instance fallback counts in the real minute window: 21 calls must not straddle a boundary (the slow store waits 400 ms on the first only).
+    freezeInsideAMinute();
     vi.stubEnv("TAVONEL_MCP_DURABLE_LIMITER", "true");
     hoisted.store.mode = mode;
     const lines = logs();
