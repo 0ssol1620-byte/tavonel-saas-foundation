@@ -138,6 +138,17 @@
 }
 
 /*
+  The form's filled button takes the V34 action on the deep ground (the frame's rule in components/v34/tokens.module.css), but that rule
+  leaves :disabled out, so app/paper-product.css `.evaluation-form .btn` (--tv-action, 2.99:1 on the deep ground) showed through while
+  the form was sending. The disabled pair here is the global one (app/tavonel.css `.btn:disabled`) on the deep names this scope sets.
+*/
+:global([data-v34-chrome="deep"]) .page :global(.evaluation-form .btn):disabled {
+  background: var(--g2);
+  border-color: var(--hairline);
+  color: var(--text-lo);
+}
+
+/*
   WO-CI-36, lead decisions 23 and 25. The worksheet link closes a long sentence in the intro's fine print. The site's
   44px floor (app/tavonel.css, `(pointer: coarse), (max-width: 1079px)`) makes an in-sentence link an inline-block with
   12.5px of block padding and the same negative margin; wrapped over three lines at 360 and 390 that box cannot be

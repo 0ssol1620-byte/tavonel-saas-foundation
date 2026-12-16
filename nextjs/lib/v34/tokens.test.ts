@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { DEEP_THEME_COLOR } from "./route-metadata";
 
 /*
   The contrast contract of components/v34/tokens.module.css (U46), computed from the file rather
@@ -661,5 +662,65 @@ describe("what the V34 sheets are not allowed to contain", () => {
       .filter(([file]) => !file.endsWith("tokens.module.css"))
       .flatMap(([file, css]) => [...css.matchAll(/(--v34-[\w-]+)\s*:/g)].map((match) => `${file}: ${match[1]}`));
     expect(offenders).toEqual([]);
+  });
+});
+
+describe("deep-ground follow-up: the action blue, and the error boundary's document colours", () => {
+  const read = (path: string) => stripComments(readFileSync(join(root, path), "utf8").replace(/\r\n/g, "\n"));
+  const legacyCss = read("app/tavonel.css");
+  const legacyHex = (name: string): string => {
+    const match = new RegExp(`${name}:\\s*(#[0-9a-fA-F]{6})\\b`).exec(legacyCss);
+    if (!match) throw new Error(`${name} is not declared as a hex in app/tavonel.css`);
+    return match[1].toLowerCase();
+  };
+  const ground = () => tokenValue("--v34-d-ground");
+  const panel = () => tokenValue("--v34-d-panel");
+
+  it("measures why: --tv-action misses 3:1 on the deep grounds, --tv-action-hover clears it on the deep grounds and on paper", () => {
+    for (const deep of [ground(), panel()]) {
+      expect(contrast(legacyHex("--tv-action"), deep), `--tv-action on ${deep}`).toBeLessThan(LARGE_OR_CONTROL);
+      expect(contrast(legacyHex("--tv-action-hover"), deep), `--tv-action-hover on ${deep}`).toBeGreaterThanOrEqual(LARGE_OR_CONTROL);
+    }
+    expect(contrast(legacyHex("--tv-action-hover"), legacyHex("--tv-paper")), "--tv-action-hover on paper").toBeGreaterThanOrEqual(LARGE_OR_CONTROL);
+  });
+
+  it("paints no outline or border with the bare --tv-action in the two sheets whose paper cards sit on a deep ground", () => {
+    for (const file of ["components/public-package-proof.module.css", "components/explore/evidence-workbench.module.css"]) {
+      const css = read(file);
+      expect(css, `${file}: an edge in --tv-action-hover, never --tv-action`).not.toMatch(/(?:outline|border[\w-]*)\s*:[^;}]*var\(--tv-action\)/);
+    }
+    expect(read("components/public-package-proof.module.css")).toMatch(/:focus-visible\s*\{\s*outline:\s*3px solid var\(--tv-action-hover\);/);
+    expect(read("components/explore/evidence-workbench.module.css")).toMatch(/\.result > blockquote\s*\{[^}]*border-left:\s*3px solid var\(--tv-action-hover\);/);
+  });
+
+  it("gives the deep /evaluation form's disabled button the global disabled pair, not the paper action fill", () => {
+    const css = read("components/evaluation-page.module.css");
+    const rule = /:global\(\[data-v34-chrome="deep"\]\) \.page :global\(\.evaluation-form \.btn\):disabled\s*\{([^}]*)\}/.exec(css);
+    expect(rule, "the deep disabled-button rule").not.toBeNull();
+    expect(Object.fromEntries(declarations(rule?.[1] ?? ""))).toEqual({ background: "var(--g2)", "border-color": "var(--hairline)", color: "var(--text-lo)" });
+    // the legacy fill it out-ranks, still in the shared sheet this slice does not edit
+    expect(read("app/paper-product.css")).toMatch(/\.evaluation-form \.btn\s*\{\s*background:\s*var\(--tv-action\)/);
+    // and the names it reads resolve on the deep scope to colours that clear 3:1 against the form card (--g2 is the card)
+    expect(css).toMatch(/:global\(\[data-v34-chrome="deep"\]\) \.page \{[^}]*--g2: var\(--v34-d-panel\);[^}]*--text-lo: var\(--v34-d-ink-3\);/);
+    expect(contrast(tokenValue("--v34-d-ink-3"), panel()), "disabled label on the card").toBeGreaterThanOrEqual(LARGE_OR_CONTROL);
+  });
+
+  it("gives the error boundary's document the deep ground, as the 404 has it", () => {
+    const polishCss = read("app/product-polish.css");
+    const all = [...polishCss.matchAll(/\nhtml:has\(\.error-page\)\s*\{([^}]*)\}/g)];
+    expect(all, "exactly one html:has(.error-page) block").toHaveLength(1);
+    // a literal, because --v34-d-ground is declared on .error-frame and never reaches the root; held equal to the token and to the 404's html rule
+    expect(declarations(all[0][1]).get("background")).toBe(ground());
+    expect(declarations(/\n\.error-frame\s*\{([^}]*)\}/.exec(polishCss)?.[1] ?? "").get("--v34-d-ground")).toBe(ground());
+    expect(/:global\(html\):has\(\.site\[data-v34-chrome="deep"\]\)\s*\{([^}]*)\}/.exec(source)?.[1]).toContain(`background: ${ground()};`);
+  });
+
+  it("sets the error boundary's browser bar to the deep ground while it is shown, and puts the failed route's value back", () => {
+    const errorTsx = readFileSync(join(root, "app/error.tsx"), "utf8");
+    expect(errorTsx).toContain(`meta.content = "${DEEP_THEME_COLOR}";`);
+    expect(DEEP_THEME_COLOR, "the literal is the token").toBe(ground());
+    expect(errorTsx, "writes every theme-color meta, light and dark").toContain("document.querySelectorAll<HTMLMetaElement>('meta[name=\"theme-color\"]')");
+    expect(errorTsx, "restores each on unmount").toMatch(/return \(\) => metas\.forEach\(\(meta, i\) => \{ meta\.content = was\[i\]; \}\);/);
+    expect(errorTsx, "no route table in the client chunk").not.toMatch(/from\s+["'][^"']*route-(?:metadata|design)/);
   });
 });

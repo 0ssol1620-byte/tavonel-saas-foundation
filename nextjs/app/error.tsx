@@ -33,6 +33,15 @@ export default function ErrorBoundary({
     console.error("Render failed", error.digest ?? "", error);
   }, [error]);
 
+  // An error boundary cannot export `viewport`, so the failed route's theme-color stays; show the deep ground instead and put it back on leave.
+  // The literal is DEEP_THEME_COLOR (lib/v34/route-metadata.ts), not imported: that module carries the route table. tokens.test.ts holds them equal.
+  useEffect(() => {
+    const metas = [...document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')];
+    const was = metas.map((meta) => meta.content);
+    for (const meta of metas) meta.content = "#08090a";
+    return () => metas.forEach((meta, i) => { meta.content = was[i]; });
+  }, []);
+
   /*
     BQ-136. The same page shape as app/not-found.tsx, which is the other page a reader lands
     on when something did not work.

@@ -38,7 +38,8 @@
 .actions { display: flex; flex-direction: column; padding-block: 12px; }
 /* Keep focused controls and their outlines clear of rounded viewport scroll edges. */
 .proof :is(summary, a, pre) { scroll-margin-block: 8px; }
-.proof :is(summary, a, pre):focus-visible { outline: 3px solid var(--tv-action); outline-offset: 3px; }
+/* The ring's outer edge can land on the /world deep ground: --tv-action-hover clears 3:1 on it and on this paper card; --tv-action does not (2.99:1). */
+.proof :is(summary, a, pre):focus-visible { outline: 3px solid var(--tv-action-hover); outline-offset: 3px; }
 @media (max-width: 600px) {
   .proof { margin-top: 20px; }
   .facts { gap: 12px 20px; }
