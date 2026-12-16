@@ -299,10 +299,17 @@
   background-color: var(--v34-world);
 }
 
-/* A phone: 28rem = 448 px. The tallest open claim measured on production at 360 px was 419.9 px, plus one more wrapped line (18.85 px). 430 px measured 375.2 px; wider than 479 px was not measured, so it keeps the 21rem above rather than reserving a gap nobody measured. The wide-stage rule below still resets it. */
+/* A phone: 28rem = 448 px. The tallest open claim measured on production was 419.9 px at 360 px, plus one more wrapped line (18.85 px); 320 px measured 410.8 and 344 px 416.3, 430 px 375.2. */
 @media (max-width: 479px) {
   .claimSlot {
     min-height: 28rem;
+  }
+}
+
+/* A large phone or small tablet: 22rem = 352 px. At 480 px an open claim measured 345.4 px (9.4 px over the 336 px closed slot, the toolbar moved); 600 px and wider measured 336 px open with no move. 481-599 px was not measured: the open height only shrinks as the width grows, so 352 px is taken to cover it. The wide-stage rule below still resets it. */
+@media (min-width: 480px) and (max-width: 599px) {
+  .claimSlot {
+    min-height: 22rem;
   }
 }
 
