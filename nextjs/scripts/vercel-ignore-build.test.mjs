@@ -220,3 +220,85 @@ test("the prepared project-level command matches decide()'s environment rules an
     assert.equal(runSh(env), decide(env, app).build ? 1 : 0, JSON.stringify(env));
   }
 });
+
+/*
+ * History shapes the linear repository() cannot build. A true merge commit has two parents and HEAD^ is
+ * the first one, so the script reads what the merge added to the first-parent line: what the side branch
+ * brought in, not what the first parent already held. A VERCEL_GIT_PREVIOUS_SHA from another lineage
+ * is a commit that exists in the clone but is no ancestor of HEAD (a force-pushed branch, a sha from
+ * another branch); `git diff <base> HEAD` compares two trees and needs no common ancestor.
+ */
+function commit(dir, files, message) {
+  for (const [path, body] of Object.entries(files)) {
+    const full = join(dir, path);
+    mkdirSync(dirname(full), { recursive: true });
+    writeFileSync(full, body);
+  }
+  git(dir, "add", "-A");
+  git(dir, "commit", "-q", "-m", message);
+}
+
+function mergeOf(sideFiles, mainFiles) {
+  const dir = repository([[{ "nextjs/app/page.tsx": "one", "docs/a.md": "a", "README.md": "a" }, "init"]]);
+  git(dir, "checkout", "-q", "-b", "side");
+  commit(dir, sideFiles, "side");
+  git(dir, "checkout", "-q", "-");
+  commit(dir, mainFiles, "main");
+  git(dir, "merge", "--no-ff", "-q", "-m", "merge side", "side");
+  assert.equal(git(dir, "rev-list", "--parents", "-n", "1", "HEAD").trim().split(" ").length, 3, "HEAD is a merge commit");
+  return dir;
+}
+
+test("exit codes: a merge commit is read against its first parent", () => {
+  // The side branch adds only docs; main moved nextjs/ on its own commit, which the merge does not change.
+  const docsMerged = mergeOf({ "docs/a.md": "b" }, { "nextjs/app/page.tsx": "two" });
+  // The side branch changes nextjs/; main moved only the README.
+  const appMerged = mergeOf({ "nextjs/app/page.tsx": "two" }, { "README.md": "b" });
+  try {
+    assert.equal(git(docsMerged, "diff", "--name-only", "HEAD^", "HEAD").trim(), "docs/a.md");
+    assert.equal(run(docsMerged, PRODUCTION), 0, "merge whose first-parent diff is docs only skips");
+    assert.equal(run(docsMerged, PREVIEW_OPTED_IN), 0, "opted-in preview of it skips too");
+    assert.equal(git(appMerged, "diff", "--name-only", "HEAD^", "HEAD").trim(), "nextjs/app/page.tsx");
+    assert.equal(run(appMerged, PRODUCTION), 1, "merge whose first-parent diff touches nextjs/ builds");
+    assert.equal(run(appMerged, PREVIEW_OPTED_IN), 1);
+    assert.equal(run(appMerged, PREVIEW), 0, "preview without opt-in");
+  } finally {
+    rmSync(docsMerged, { recursive: true, force: true });
+    rmSync(appMerged, { recursive: true, force: true });
+  }
+});
+
+test("exit codes: a VERCEL_GIT_PREVIOUS_SHA that is not an ancestor of HEAD is compared by tree", () => {
+  // `old` is the pre-force-push tip: same root commit, a nextjs/ change HEAD no longer has.
+  const dir = repository([[{ "nextjs/app/page.tsx": "one", "README.md": "a" }, "init"]]);
+  git(dir, "checkout", "-q", "-b", "old");
+  commit(dir, { "nextjs/app/page.tsx": "old" }, "old tip");
+  const old = sha(dir, "HEAD");
+  git(dir, "checkout", "-q", "-");
+  commit(dir, { "README.md": "b" }, "docs tip");
+  const unrelated = repository([[{ "nextjs/app/page.tsx": "elsewhere", "README.md": "z" }, "other root"]]);
+  try {
+    assert.throws(() => git(dir, "merge-base", "--is-ancestor", old, "HEAD"), "old is not an ancestor of HEAD");
+    assert.equal(run(dir, PRODUCTION), 0, "without a previous sha only the docs tip is compared");
+    assert.equal(run(dir, { ...PRODUCTION, VERCEL_GIT_PREVIOUS_SHA: old }), 1, "force-pushed base whose tree differs under nextjs/ builds");
+    assert.equal(run(dir, { ...PREVIEW_OPTED_IN, VERCEL_GIT_PREVIOUS_SHA: old }), 1);
+    assert.equal(run(dir, { ...PREVIEW, VERCEL_GIT_PREVIOUS_SHA: old }), 0, "preview without opt-in");
+    // A sha from a repository with no shared history is absent from this clone, so it cannot be resolved.
+    assert.equal(run(dir, { ...PRODUCTION, VERCEL_GIT_PREVIOUS_SHA: sha(unrelated, "HEAD") }), 1, "a sha this clone does not hold builds");
+    // Fetched into the clone it resolves, shares no history with HEAD, and its nextjs/ tree differs: builds.
+    git(dir, "fetch", "-q", unrelated, "HEAD");
+    assert.equal(run(dir, { ...PRODUCTION, VERCEL_GIT_PREVIOUS_SHA: sha(dir, "FETCH_HEAD") }), 1, "unrelated lineage, nextjs/ trees differ");
+    // Observed, not assumed: the script compares trees, so an unrelated base whose nextjs/ tree is identical
+    // to HEAD's skips. That is safe only when that base is what was last deployed; if the script later requires ancestry, this expectation is meant to flip to 1.
+    const twin = repository([[{ "nextjs/app/page.tsx": "one", "README.md": "other lineage" }, "twin root"]]);
+    try {
+      git(dir, "fetch", "-q", twin, "HEAD");
+      assert.equal(run(dir, { ...PRODUCTION, VERCEL_GIT_PREVIOUS_SHA: sha(dir, "FETCH_HEAD") }), 0, "OBSERVED, not a requirement (flip to 1 if the script starts requiring ancestry): unrelated lineage, identical nextjs/ tree");
+    } finally {
+      rmSync(twin, { recursive: true, force: true });
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(unrelated, { recursive: true, force: true });
+  }
+});
