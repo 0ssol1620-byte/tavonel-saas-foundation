@@ -1,0 +1,1585 @@
+{
+ "baseline_reranker_reverses": {
+  "result": {
+   "ok": true,
+   "packet": {
+    "worldId": "collection-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "worldVersion": "ws_candidate_pipeline",
+    "retrievalProfile": "bge-m3-v1",
+    "question": "계약 해지 통보 기간은 얼마입니까?",
+    "items": [
+     {
+      "unitId": "retrieval-unit-3",
+      "text": "Unrelated appendix content.",
+      "claimIds": [],
+      "entityIds": [],
+      "sourceVersionId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "evidenceIds": [
+       "evidence-retrieval-unit-3"
+      ],
+      "pageNumber1": 1,
+      "bbox1000": [
+       10,
+       20,
+       30,
+       40
+      ],
+      "authority": "official_policy",
+      "retrieval": {
+       "lexicalRank": 2,
+       "denseRank": null,
+       "structureRank": null,
+       "rerankerScore": 2
+      }
+     },
+     {
+      "unitId": "retrieval-unit-2",
+      "text": "The notice period is 45 days.",
+      "claimIds": [
+       "claim-term"
+      ],
+      "entityIds": [
+       "entity-acme"
+      ],
+      "sourceVersionId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "evidenceIds": [
+       "evidence-retrieval-unit-2"
+      ],
+      "pageNumber1": 1,
+      "bbox1000": [
+       10,
+       20,
+       30,
+       40
+      ],
+      "authority": "official_policy",
+      "retrieval": {
+       "lexicalRank": null,
+       "denseRank": 1,
+       "structureRank": 2,
+       "rerankerScore": 1
+      }
+     },
+     {
+      "unitId": "retrieval-unit-1",
+      "text": "계약 해지 통보 기간은 30일입니다.",
+      "claimIds": [
+       "claim-term"
+      ],
+      "entityIds": [
+       "entity-acme"
+      ],
+      "sourceVersionId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "evidenceIds": [
+       "evidence-retrieval-unit-1"
+      ],
+      "pageNumber1": 1,
+      "bbox1000": [
+       10,
+       20,
+       30,
+       40
+      ],
+      "authority": "official_policy",
+      "retrieval": {
+       "lexicalRank": 1,
+       "denseRank": 2,
+       "structureRank": 1,
+       "rerankerScore": 0
+      }
+     }
+    ],
+    "heldConflicts": [],
+    "abstentionReasons": []
+   },
+   "diagnostics": {
+    "compileRunId": "retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "retrievalProfileId": "bge-m3-v1",
+    "worldManifestDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+    "queryTokens": [
+     "contract",
+     "agreement",
+     "계약",
+     "契約",
+     "合同",
+     "termination",
+     "terminate",
+     "cancel",
+     "해지",
+     "종료",
+     "解除",
+     "终止",
+     "통보",
+     "period",
+     "term",
+     "days",
+     "기간",
+     "일",
+     "期間",
+     "天",
+     "얼마입니까"
+    ],
+    "lexicalCandidateCount": 2,
+    "denseCandidateCount": 2,
+    "structureCandidateCount": 3,
+    "fusedCandidateCount": 3,
+    "rerankerApplied": true,
+    "gateRejections": [],
+    "contextCutoff": {
+     "unitId": "retrieval-unit-1",
+     "lexicalRank": 1,
+     "denseRank": 2,
+     "structureRank": 1,
+     "rerankerScore": 0,
+     "eligibleBeyondLimit": 0
+    },
+    "degradations": []
+   }
+  },
+  "requests": [
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_profiles?select=id&workspace_key=eq.pilot-acme01&id=eq.bge-m3-v1&profile_digest=eq.sha256%3A86ba83c8196c64a7e749bd7d453b8e992656b8c67c605d1e7be1818768f80250&limit=1",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_compile_runs?select=run_id%2Cworkspace_key%2Ccollection_id%2Cworld_manifest_digest%2Cretrieval_profile_id%2Cstatus%2Cunit_count%2Cembedding_count&workspace_key=eq.pilot-acme01&collection_id=eq.collection-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&world_manifest_digest=eq.sha256%3A1111111111111111111111111111111111111111111111111111111111111111&retrieval_profile_id=eq.bge-m3-v1&status=eq.completed&order=started_at.desc&limit=1",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/rpc/search_foundation_retrieval_units_lexical",
+    "body": {
+     "p_workspace_key": "pilot-acme01",
+     "p_compile_run_id": "retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "p_query_tokens": [
+      "contract",
+      "agreement",
+      "계약",
+      "契約",
+      "合同",
+      "termination",
+      "terminate",
+      "cancel",
+      "해지",
+      "종료",
+      "解除",
+      "终止",
+      "통보",
+      "period",
+      "term",
+      "days",
+      "기간",
+      "일",
+      "期間",
+      "天",
+      "얼마입니까"
+     ],
+     "p_limit": 50
+    }
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/rpc/search_foundation_retrieval_units_dense",
+    "body": {
+     "p_workspace_key": "pilot-acme01",
+     "p_compile_run_id": "retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "p_retrieval_profile_id": "bge-m3-v1",
+     "p_query_embedding": "vector[1024]",
+     "p_metric": "cosine",
+     "p_limit": 50
+    }
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_unit_quarantines?select=unit_id&workspace_key=eq.pilot-acme01&cleared_at=is.null&limit=10000",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_units?select=unit_id%2Cunit_type%2Cdocument_id%2Cdocument_version_key%2Ctext%2Cpage_number1%2Cbbox1000%2Cclaim_ids%2Centity_ids%2Cevidence_ids%2Cauthority&workspace_key=eq.pilot-acme01&compile_run_id=eq.retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&unit_id=in.%28retrieval-unit-1%2Cretrieval-unit-3%2Cretrieval-unit-2%29",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_unit_quarantines?select=unit_id&workspace_key=eq.pilot-acme01&cleared_at=is.null&limit=10000",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_units?select=unit_id%2Cclaim_ids%2Centity_ids&workspace_key=eq.pilot-acme01&compile_run_id=eq.retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&limit=2000",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_unit_quarantines?select=unit_id&workspace_key=eq.pilot-acme01&cleared_at=is.null&limit=10000",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_units?select=unit_id%2Cunit_type%2Cdocument_id%2Cdocument_version_key%2Ctext%2Cpage_number1%2Cbbox1000%2Cclaim_ids%2Centity_ids%2Cevidence_ids%2Cauthority&workspace_key=eq.pilot-acme01&compile_run_id=eq.retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&unit_id=in.%28retrieval-unit-1%2Cretrieval-unit-2%2Cretrieval-unit-3%29",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/rpc/connector_documents_blocked",
+    "body": {
+     "p_workspace_key": "pilot-acme01",
+     "p_document_ids": [
+      "doc-1"
+     ]
+    }
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/rpc/connector_documents_blocked",
+    "body": {
+     "p_workspace_key": "pilot-acme01",
+     "p_document_ids": [
+      "doc-1"
+     ]
+    }
+   }
+  ]
+ },
+ "reranker_overlap": {
+  "result": {
+   "ok": true,
+   "packet": {
+    "worldId": "collection-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "worldVersion": "ws_candidate_pipeline",
+    "retrievalProfile": "bge-m3-v1",
+    "question": "계약 해지 통보 기간은 얼마입니까?",
+    "items": [
+     {
+      "unitId": "retrieval-unit-1",
+      "text": "계약 해지 통보 기간은 30일입니다.",
+      "claimIds": [
+       "claim-term"
+      ],
+      "entityIds": [
+       "entity-acme"
+      ],
+      "sourceVersionId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "evidenceIds": [
+       "evidence-retrieval-unit-1"
+      ],
+      "pageNumber1": 1,
+      "bbox1000": [
+       10,
+       20,
+       30,
+       40
+      ],
+      "authority": "official_policy",
+      "retrieval": {
+       "lexicalRank": 1,
+       "denseRank": 2,
+       "structureRank": 1,
+       "rerankerScore": 4
+      }
+     },
+     {
+      "unitId": "retrieval-unit-2",
+      "text": "The notice period is 45 days.",
+      "claimIds": [
+       "claim-term"
+      ],
+      "entityIds": [
+       "entity-acme"
+      ],
+      "sourceVersionId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "evidenceIds": [
+       "evidence-retrieval-unit-2"
+      ],
+      "pageNumber1": 1,
+      "bbox1000": [
+       10,
+       20,
+       30,
+       40
+      ],
+      "authority": "official_policy",
+      "retrieval": {
+       "lexicalRank": null,
+       "denseRank": 1,
+       "structureRank": 2,
+       "rerankerScore": 0
+      }
+     },
+     {
+      "unitId": "retrieval-unit-3",
+      "text": "Unrelated appendix content.",
+      "claimIds": [],
+      "entityIds": [],
+      "sourceVersionId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "evidenceIds": [
+       "evidence-retrieval-unit-3"
+      ],
+      "pageNumber1": 1,
+      "bbox1000": [
+       10,
+       20,
+       30,
+       40
+      ],
+      "authority": "official_policy",
+      "retrieval": {
+       "lexicalRank": 2,
+       "denseRank": null,
+       "structureRank": null,
+       "rerankerScore": 0
+      }
+     }
+    ],
+    "heldConflicts": [],
+    "abstentionReasons": []
+   },
+   "diagnostics": {
+    "compileRunId": "retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "retrievalProfileId": "bge-m3-v1",
+    "worldManifestDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+    "queryTokens": [
+     "contract",
+     "agreement",
+     "계약",
+     "契約",
+     "合同",
+     "termination",
+     "terminate",
+     "cancel",
+     "해지",
+     "종료",
+     "解除",
+     "终止",
+     "통보",
+     "period",
+     "term",
+     "days",
+     "기간",
+     "일",
+     "期間",
+     "天",
+     "얼마입니까"
+    ],
+    "lexicalCandidateCount": 2,
+    "denseCandidateCount": 2,
+    "structureCandidateCount": 3,
+    "fusedCandidateCount": 3,
+    "rerankerApplied": true,
+    "gateRejections": [],
+    "contextCutoff": {
+     "unitId": "retrieval-unit-3",
+     "lexicalRank": 2,
+     "denseRank": null,
+     "structureRank": null,
+     "rerankerScore": 0,
+     "eligibleBeyondLimit": 0
+    },
+    "degradations": []
+   }
+  },
+  "requests": [
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_profiles?select=id&workspace_key=eq.pilot-acme01&id=eq.bge-m3-v1&profile_digest=eq.sha256%3A86ba83c8196c64a7e749bd7d453b8e992656b8c67c605d1e7be1818768f80250&limit=1",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_compile_runs?select=run_id%2Cworkspace_key%2Ccollection_id%2Cworld_manifest_digest%2Cretrieval_profile_id%2Cstatus%2Cunit_count%2Cembedding_count&workspace_key=eq.pilot-acme01&collection_id=eq.collection-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&world_manifest_digest=eq.sha256%3A1111111111111111111111111111111111111111111111111111111111111111&retrieval_profile_id=eq.bge-m3-v1&status=eq.completed&order=started_at.desc&limit=1",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/rpc/search_foundation_retrieval_units_lexical",
+    "body": {
+     "p_workspace_key": "pilot-acme01",
+     "p_compile_run_id": "retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "p_query_tokens": [
+      "contract",
+      "agreement",
+      "계약",
+      "契約",
+      "合同",
+      "termination",
+      "terminate",
+      "cancel",
+      "해지",
+      "종료",
+      "解除",
+      "终止",
+      "통보",
+      "period",
+      "term",
+      "days",
+      "기간",
+      "일",
+      "期間",
+      "天",
+      "얼마입니까"
+     ],
+     "p_limit": 50
+    }
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/rpc/search_foundation_retrieval_units_dense",
+    "body": {
+     "p_workspace_key": "pilot-acme01",
+     "p_compile_run_id": "retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "p_retrieval_profile_id": "bge-m3-v1",
+     "p_query_embedding": "vector[1024]",
+     "p_metric": "cosine",
+     "p_limit": 50
+    }
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_unit_quarantines?select=unit_id&workspace_key=eq.pilot-acme01&cleared_at=is.null&limit=10000",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_units?select=unit_id%2Cunit_type%2Cdocument_id%2Cdocument_version_key%2Ctext%2Cpage_number1%2Cbbox1000%2Cclaim_ids%2Centity_ids%2Cevidence_ids%2Cauthority&workspace_key=eq.pilot-acme01&compile_run_id=eq.retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&unit_id=in.%28retrieval-unit-1%2Cretrieval-unit-3%2Cretrieval-unit-2%29",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_unit_quarantines?select=unit_id&workspace_key=eq.pilot-acme01&cleared_at=is.null&limit=10000",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_units?select=unit_id%2Cclaim_ids%2Centity_ids&workspace_key=eq.pilot-acme01&compile_run_id=eq.retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&limit=2000",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_unit_quarantines?select=unit_id&workspace_key=eq.pilot-acme01&cleared_at=is.null&limit=10000",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_units?select=unit_id%2Cunit_type%2Cdocument_id%2Cdocument_version_key%2Ctext%2Cpage_number1%2Cbbox1000%2Cclaim_ids%2Centity_ids%2Cevidence_ids%2Cauthority&workspace_key=eq.pilot-acme01&compile_run_id=eq.retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&unit_id=in.%28retrieval-unit-1%2Cretrieval-unit-2%2Cretrieval-unit-3%29",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/rpc/connector_documents_blocked",
+    "body": {
+     "p_workspace_key": "pilot-acme01",
+     "p_document_ids": [
+      "doc-1"
+     ]
+    }
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/rpc/connector_documents_blocked",
+    "body": {
+     "p_workspace_key": "pilot-acme01",
+     "p_document_ids": [
+      "doc-1"
+     ]
+    }
+   }
+  ]
+ },
+ "no_embedder_no_reranker": {
+  "result": {
+   "ok": true,
+   "packet": {
+    "worldId": "collection-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "worldVersion": "ws_candidate_pipeline",
+    "retrievalProfile": "bge-m3-v1",
+    "question": "계약 해지 통보 기간은 얼마입니까?",
+    "items": [
+     {
+      "unitId": "retrieval-unit-1",
+      "text": "계약 해지 통보 기간은 30일입니다.",
+      "claimIds": [
+       "claim-term"
+      ],
+      "entityIds": [
+       "entity-acme"
+      ],
+      "sourceVersionId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "evidenceIds": [
+       "evidence-retrieval-unit-1"
+      ],
+      "pageNumber1": 1,
+      "bbox1000": [
+       10,
+       20,
+       30,
+       40
+      ],
+      "authority": "official_policy",
+      "retrieval": {
+       "lexicalRank": 1,
+       "denseRank": null,
+       "structureRank": 1,
+       "rerankerScore": null
+      }
+     },
+     {
+      "unitId": "retrieval-unit-2",
+      "text": "The notice period is 45 days.",
+      "claimIds": [
+       "claim-term"
+      ],
+      "entityIds": [
+       "entity-acme"
+      ],
+      "sourceVersionId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "evidenceIds": [
+       "evidence-retrieval-unit-2"
+      ],
+      "pageNumber1": 1,
+      "bbox1000": [
+       10,
+       20,
+       30,
+       40
+      ],
+      "authority": "official_policy",
+      "retrieval": {
+       "lexicalRank": null,
+       "denseRank": null,
+       "structureRank": 2,
+       "rerankerScore": null
+      }
+     },
+     {
+      "unitId": "retrieval-unit-3",
+      "text": "Unrelated appendix content.",
+      "claimIds": [],
+      "entityIds": [],
+      "sourceVersionId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "evidenceIds": [
+       "evidence-retrieval-unit-3"
+      ],
+      "pageNumber1": 1,
+      "bbox1000": [
+       10,
+       20,
+       30,
+       40
+      ],
+      "authority": "official_policy",
+      "retrieval": {
+       "lexicalRank": 2,
+       "denseRank": null,
+       "structureRank": null,
+       "rerankerScore": null
+      }
+     }
+    ],
+    "heldConflicts": [],
+    "abstentionReasons": []
+   },
+   "diagnostics": {
+    "compileRunId": "retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "retrievalProfileId": "bge-m3-v1",
+    "worldManifestDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+    "queryTokens": [
+     "contract",
+     "agreement",
+     "계약",
+     "契約",
+     "合同",
+     "termination",
+     "terminate",
+     "cancel",
+     "해지",
+     "종료",
+     "解除",
+     "终止",
+     "통보",
+     "period",
+     "term",
+     "days",
+     "기간",
+     "일",
+     "期間",
+     "天",
+     "얼마입니까"
+    ],
+    "lexicalCandidateCount": 2,
+    "denseCandidateCount": 0,
+    "structureCandidateCount": 3,
+    "fusedCandidateCount": 3,
+    "rerankerApplied": false,
+    "gateRejections": [],
+    "contextCutoff": {
+     "unitId": "retrieval-unit-3",
+     "lexicalRank": 2,
+     "denseRank": null,
+     "structureRank": null,
+     "rerankerScore": null,
+     "eligibleBeyondLimit": 0
+    },
+    "degradations": [
+     "dense retrieval skipped: no embedder configured",
+     "reranker not applied: no reranker configured"
+    ]
+   }
+  },
+  "requests": [
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_profiles?select=id&workspace_key=eq.pilot-acme01&id=eq.bge-m3-v1&profile_digest=eq.sha256%3A86ba83c8196c64a7e749bd7d453b8e992656b8c67c605d1e7be1818768f80250&limit=1",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_compile_runs?select=run_id%2Cworkspace_key%2Ccollection_id%2Cworld_manifest_digest%2Cretrieval_profile_id%2Cstatus%2Cunit_count%2Cembedding_count&workspace_key=eq.pilot-acme01&collection_id=eq.collection-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&world_manifest_digest=eq.sha256%3A1111111111111111111111111111111111111111111111111111111111111111&retrieval_profile_id=eq.bge-m3-v1&status=eq.completed&order=started_at.desc&limit=1",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/rpc/search_foundation_retrieval_units_lexical",
+    "body": {
+     "p_workspace_key": "pilot-acme01",
+     "p_compile_run_id": "retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "p_query_tokens": [
+      "contract",
+      "agreement",
+      "계약",
+      "契約",
+      "合同",
+      "termination",
+      "terminate",
+      "cancel",
+      "해지",
+      "종료",
+      "解除",
+      "终止",
+      "통보",
+      "period",
+      "term",
+      "days",
+      "기간",
+      "일",
+      "期間",
+      "天",
+      "얼마입니까"
+     ],
+     "p_limit": 50
+    }
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_unit_quarantines?select=unit_id&workspace_key=eq.pilot-acme01&cleared_at=is.null&limit=10000",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_units?select=unit_id%2Cunit_type%2Cdocument_id%2Cdocument_version_key%2Ctext%2Cpage_number1%2Cbbox1000%2Cclaim_ids%2Centity_ids%2Cevidence_ids%2Cauthority&workspace_key=eq.pilot-acme01&compile_run_id=eq.retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&unit_id=in.%28retrieval-unit-1%2Cretrieval-unit-3%29",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_unit_quarantines?select=unit_id&workspace_key=eq.pilot-acme01&cleared_at=is.null&limit=10000",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_units?select=unit_id%2Cclaim_ids%2Centity_ids&workspace_key=eq.pilot-acme01&compile_run_id=eq.retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&limit=2000",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_unit_quarantines?select=unit_id&workspace_key=eq.pilot-acme01&cleared_at=is.null&limit=10000",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_units?select=unit_id%2Cunit_type%2Cdocument_id%2Cdocument_version_key%2Ctext%2Cpage_number1%2Cbbox1000%2Cclaim_ids%2Centity_ids%2Cevidence_ids%2Cauthority&workspace_key=eq.pilot-acme01&compile_run_id=eq.retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&unit_id=in.%28retrieval-unit-1%2Cretrieval-unit-2%2Cretrieval-unit-3%29",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/rpc/connector_documents_blocked",
+    "body": {
+     "p_workspace_key": "pilot-acme01",
+     "p_document_ids": [
+      "doc-1"
+     ]
+    }
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/rpc/connector_documents_blocked",
+    "body": {
+     "p_workspace_key": "pilot-acme01",
+     "p_document_ids": [
+      "doc-1"
+     ]
+    }
+   }
+  ]
+ },
+ "facet_expansion_on": {
+  "result": {
+   "ok": true,
+   "packet": {
+    "worldId": "collection-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "worldVersion": "ws_candidate_pipeline",
+    "retrievalProfile": "bge-m3-v1",
+    "question": "Which city have both Jean and John visited?",
+    "items": [
+     {
+      "unitId": "retrieval-unit-3",
+      "text": "Unrelated appendix content.",
+      "claimIds": [],
+      "entityIds": [],
+      "sourceVersionId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "evidenceIds": [
+       "evidence-retrieval-unit-3"
+      ],
+      "pageNumber1": 1,
+      "bbox1000": [
+       10,
+       20,
+       30,
+       40
+      ],
+      "authority": "official_policy",
+      "retrieval": {
+       "lexicalRank": 2,
+       "denseRank": null,
+       "structureRank": null,
+       "rerankerScore": 4
+      }
+     },
+     {
+      "unitId": "retrieval-unit-5",
+      "text": "John visited Lisbon in the autumn.",
+      "claimIds": [
+       "claim-john"
+      ],
+      "entityIds": [],
+      "sourceVersionId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "evidenceIds": [
+       "evidence-retrieval-unit-5"
+      ],
+      "pageNumber1": 1,
+      "bbox1000": [
+       10,
+       20,
+       30,
+       40
+      ],
+      "authority": "official_policy",
+      "retrieval": {
+       "lexicalRank": null,
+       "denseRank": null,
+       "structureRank": null,
+       "rerankerScore": 3
+      }
+     },
+     {
+      "unitId": "retrieval-unit-4",
+      "text": "Jean visited Lisbon last spring.",
+      "claimIds": [
+       "claim-jean"
+      ],
+      "entityIds": [],
+      "sourceVersionId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "evidenceIds": [
+       "evidence-retrieval-unit-4"
+      ],
+      "pageNumber1": 1,
+      "bbox1000": [
+       10,
+       20,
+       30,
+       40
+      ],
+      "authority": "official_policy",
+      "retrieval": {
+       "lexicalRank": null,
+       "denseRank": null,
+       "structureRank": null,
+       "rerankerScore": 2
+      }
+     },
+     {
+      "unitId": "retrieval-unit-2",
+      "text": "The notice period is 45 days.",
+      "claimIds": [
+       "claim-term"
+      ],
+      "entityIds": [
+       "entity-acme"
+      ],
+      "sourceVersionId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "evidenceIds": [
+       "evidence-retrieval-unit-2"
+      ],
+      "pageNumber1": 1,
+      "bbox1000": [
+       10,
+       20,
+       30,
+       40
+      ],
+      "authority": "official_policy",
+      "retrieval": {
+       "lexicalRank": null,
+       "denseRank": 1,
+       "structureRank": 2,
+       "rerankerScore": 1
+      }
+     },
+     {
+      "unitId": "retrieval-unit-1",
+      "text": "계약 해지 통보 기간은 30일입니다.",
+      "claimIds": [
+       "claim-term"
+      ],
+      "entityIds": [
+       "entity-acme"
+      ],
+      "sourceVersionId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "evidenceIds": [
+       "evidence-retrieval-unit-1"
+      ],
+      "pageNumber1": 1,
+      "bbox1000": [
+       10,
+       20,
+       30,
+       40
+      ],
+      "authority": "official_policy",
+      "retrieval": {
+       "lexicalRank": 1,
+       "denseRank": 2,
+       "structureRank": 1,
+       "rerankerScore": 0
+      }
+     }
+    ],
+    "heldConflicts": [],
+    "abstentionReasons": []
+   },
+   "diagnostics": {
+    "compileRunId": "retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "retrievalProfileId": "bge-m3-v1",
+    "worldManifestDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+    "queryTokens": [
+     "city",
+     "have",
+     "both",
+     "jean",
+     "john",
+     "visited"
+    ],
+    "lexicalCandidateCount": 2,
+    "denseCandidateCount": 2,
+    "structureCandidateCount": 5,
+    "fusedCandidateCount": 5,
+    "rerankerApplied": true,
+    "facetQueryCount": 3,
+    "facetCandidateCount": 2,
+    "reservedContextCount": 0,
+    "gateRejections": [],
+    "contextCutoff": {
+     "unitId": "retrieval-unit-1",
+     "lexicalRank": 1,
+     "denseRank": 2,
+     "structureRank": 1,
+     "rerankerScore": 0,
+     "eligibleBeyondLimit": 0
+    },
+    "degradations": []
+   }
+  },
+  "requests": [
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_profiles?select=id&workspace_key=eq.pilot-acme01&id=eq.bge-m3-v1&profile_digest=eq.sha256%3A86ba83c8196c64a7e749bd7d453b8e992656b8c67c605d1e7be1818768f80250&limit=1",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_compile_runs?select=run_id%2Cworkspace_key%2Ccollection_id%2Cworld_manifest_digest%2Cretrieval_profile_id%2Cstatus%2Cunit_count%2Cembedding_count&workspace_key=eq.pilot-acme01&collection_id=eq.collection-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&world_manifest_digest=eq.sha256%3A1111111111111111111111111111111111111111111111111111111111111111&retrieval_profile_id=eq.bge-m3-v1&status=eq.completed&order=started_at.desc&limit=1",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/rpc/search_foundation_retrieval_units_lexical",
+    "body": {
+     "p_workspace_key": "pilot-acme01",
+     "p_compile_run_id": "retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "p_query_tokens": [
+      "jean",
+      "city",
+      "visited",
+      "visit",
+      "visiting",
+      "went",
+      "trip",
+      "visite"
+     ],
+     "p_limit": 25
+    }
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/rpc/search_foundation_retrieval_units_lexical",
+    "body": {
+     "p_workspace_key": "pilot-acme01",
+     "p_compile_run_id": "retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "p_query_tokens": [
+      "john",
+      "city",
+      "visited",
+      "visit",
+      "visiting",
+      "went",
+      "trip",
+      "visite"
+     ],
+     "p_limit": 25
+    }
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/rpc/search_foundation_retrieval_units_lexical",
+    "body": {
+     "p_workspace_key": "pilot-acme01",
+     "p_compile_run_id": "retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "p_query_tokens": [
+      "city",
+      "jean",
+      "john",
+      "visited",
+      "visit",
+      "visiting",
+      "went",
+      "trip",
+      "visite"
+     ],
+     "p_limit": 25
+    }
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/rpc/search_foundation_retrieval_units_lexical",
+    "body": {
+     "p_workspace_key": "pilot-acme01",
+     "p_compile_run_id": "retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "p_query_tokens": [
+      "city",
+      "have",
+      "both",
+      "jean",
+      "john",
+      "visited"
+     ],
+     "p_limit": 50
+    }
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/rpc/search_foundation_retrieval_units_dense",
+    "body": {
+     "p_workspace_key": "pilot-acme01",
+     "p_compile_run_id": "retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "p_retrieval_profile_id": "bge-m3-v1",
+     "p_query_embedding": "vector[1024]",
+     "p_metric": "cosine",
+     "p_limit": 50
+    }
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_unit_quarantines?select=unit_id&workspace_key=eq.pilot-acme01&cleared_at=is.null&limit=10000",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_units?select=unit_id%2Cunit_type%2Cdocument_id%2Cdocument_version_key%2Ctext%2Cpage_number1%2Cbbox1000%2Cclaim_ids%2Centity_ids%2Cevidence_ids%2Cauthority&workspace_key=eq.pilot-acme01&compile_run_id=eq.retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&unit_id=in.%28retrieval-unit-1%2Cretrieval-unit-3%2Cretrieval-unit-2%29",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_unit_quarantines?select=unit_id&workspace_key=eq.pilot-acme01&cleared_at=is.null&limit=10000",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_units?select=unit_id%2Cclaim_ids%2Centity_ids&workspace_key=eq.pilot-acme01&compile_run_id=eq.retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&limit=2000",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_unit_quarantines?select=unit_id&workspace_key=eq.pilot-acme01&cleared_at=is.null&limit=10000",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_units?select=unit_id%2Cunit_type%2Cdocument_id%2Cdocument_version_key%2Ctext%2Cpage_number1%2Cbbox1000%2Cclaim_ids%2Centity_ids%2Cevidence_ids%2Cauthority&workspace_key=eq.pilot-acme01&compile_run_id=eq.retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&unit_id=in.%28retrieval-unit-1%2Cretrieval-unit-2%2Cretrieval-unit-4%2Cretrieval-unit-5%2Cretrieval-unit-3%29",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/rpc/connector_documents_blocked",
+    "body": {
+     "p_workspace_key": "pilot-acme01",
+     "p_document_ids": [
+      "doc-1"
+     ]
+    }
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/rpc/connector_documents_blocked",
+    "body": {
+     "p_workspace_key": "pilot-acme01",
+     "p_document_ids": [
+      "doc-1"
+     ]
+    }
+   }
+  ]
+ },
+ "projected_viewer": {
+  "result": {
+   "ok": true,
+   "packet": {
+    "worldId": "collection-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "worldVersion": "ws_candidate_pipeline",
+    "retrievalProfile": "bge-m3-v1",
+    "question": "계약 해지 통보 기간은 얼마입니까?",
+    "items": [
+     {
+      "unitId": "retrieval-unit-3",
+      "text": "Unrelated appendix content.",
+      "claimIds": [],
+      "entityIds": [],
+      "sourceVersionId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "evidenceIds": [
+       "evidence-retrieval-unit-3"
+      ],
+      "pageNumber1": 1,
+      "bbox1000": [
+       10,
+       20,
+       30,
+       40
+      ],
+      "authority": "official_policy",
+      "retrieval": {
+       "lexicalRank": 2,
+       "denseRank": null,
+       "structureRank": null,
+       "rerankerScore": 2
+      }
+     },
+     {
+      "unitId": "retrieval-unit-2",
+      "text": "The notice period is 45 days.",
+      "claimIds": [
+       "claim-term"
+      ],
+      "entityIds": [
+       "entity-acme"
+      ],
+      "sourceVersionId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "evidenceIds": [
+       "evidence-retrieval-unit-2"
+      ],
+      "pageNumber1": 1,
+      "bbox1000": [
+       10,
+       20,
+       30,
+       40
+      ],
+      "authority": "official_policy",
+      "retrieval": {
+       "lexicalRank": null,
+       "denseRank": 1,
+       "structureRank": 2,
+       "rerankerScore": 1
+      }
+     },
+     {
+      "unitId": "retrieval-unit-1",
+      "text": "계약 해지 통보 기간은 30일입니다.",
+      "claimIds": [
+       "claim-term"
+      ],
+      "entityIds": [
+       "entity-acme"
+      ],
+      "sourceVersionId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "evidenceIds": [
+       "evidence-retrieval-unit-1"
+      ],
+      "pageNumber1": 1,
+      "bbox1000": [
+       10,
+       20,
+       30,
+       40
+      ],
+      "authority": "official_policy",
+      "retrieval": {
+       "lexicalRank": 1,
+       "denseRank": 2,
+       "structureRank": 1,
+       "rerankerScore": 0
+      }
+     }
+    ],
+    "heldConflicts": [],
+    "abstentionReasons": []
+   },
+   "diagnostics": {
+    "compileRunId": "retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "retrievalProfileId": "bge-m3-v1",
+    "worldManifestDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+    "queryTokens": [
+     "contract",
+     "agreement",
+     "계약",
+     "契約",
+     "合同",
+     "termination",
+     "terminate",
+     "cancel",
+     "해지",
+     "종료",
+     "解除",
+     "终止",
+     "통보",
+     "period",
+     "term",
+     "days",
+     "기간",
+     "일",
+     "期間",
+     "天",
+     "얼마입니까"
+    ],
+    "lexicalCandidateCount": 2,
+    "denseCandidateCount": 2,
+    "structureCandidateCount": null,
+    "fusedCandidateCount": 3,
+    "rerankerApplied": true,
+    "gateRejections": [],
+    "contextCutoff": {
+     "unitId": "retrieval-unit-1",
+     "lexicalRank": 1,
+     "denseRank": 2,
+     "structureRank": 1,
+     "rerankerScore": 0,
+     "eligibleBeyondLimit": 0
+    },
+    "degradations": []
+   }
+  },
+  "requests": [
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_profiles?select=id&workspace_key=eq.pilot-acme01&id=eq.bge-m3-v1&profile_digest=eq.sha256%3A86ba83c8196c64a7e749bd7d453b8e992656b8c67c605d1e7be1818768f80250&limit=1",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_compile_runs?select=run_id%2Cworkspace_key%2Ccollection_id%2Cworld_manifest_digest%2Cretrieval_profile_id%2Cstatus%2Cunit_count%2Cembedding_count&workspace_key=eq.pilot-acme01&collection_id=eq.collection-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&world_manifest_digest=eq.sha256%3A1111111111111111111111111111111111111111111111111111111111111111&retrieval_profile_id=eq.bge-m3-v1&status=eq.completed&order=started_at.desc&limit=1",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/rpc/search_foundation_retrieval_units_lexical",
+    "body": {
+     "p_workspace_key": "pilot-acme01",
+     "p_compile_run_id": "retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "p_query_tokens": [
+      "contract",
+      "agreement",
+      "계약",
+      "契約",
+      "合同",
+      "termination",
+      "terminate",
+      "cancel",
+      "해지",
+      "종료",
+      "解除",
+      "终止",
+      "통보",
+      "period",
+      "term",
+      "days",
+      "기간",
+      "일",
+      "期間",
+      "天",
+      "얼마입니까"
+     ],
+     "p_limit": 500
+    }
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/rpc/search_foundation_retrieval_units_dense",
+    "body": {
+     "p_workspace_key": "pilot-acme01",
+     "p_compile_run_id": "retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "p_retrieval_profile_id": "bge-m3-v1",
+     "p_query_embedding": "vector[1024]",
+     "p_metric": "cosine",
+     "p_limit": 500
+    }
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_unit_quarantines?select=unit_id&workspace_key=eq.pilot-acme01&cleared_at=is.null&limit=10000",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_units?select=unit_id%2Cdocument_id&workspace_key=eq.pilot-acme01&compile_run_id=eq.retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&unit_id=in.%28retrieval-unit-1%2Cretrieval-unit-3%2Cretrieval-unit-2%29",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_unit_quarantines?select=unit_id&workspace_key=eq.pilot-acme01&cleared_at=is.null&limit=10000",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_units?select=unit_id%2Cunit_type%2Cdocument_id%2Cdocument_version_key%2Ctext%2Cpage_number1%2Cbbox1000%2Cclaim_ids%2Centity_ids%2Cevidence_ids%2Cauthority&workspace_key=eq.pilot-acme01&compile_run_id=eq.retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&unit_id=in.%28retrieval-unit-1%2Cretrieval-unit-3%2Cretrieval-unit-2%29",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_unit_quarantines?select=unit_id&workspace_key=eq.pilot-acme01&cleared_at=is.null&limit=10000",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_units?select=unit_id%2Cclaim_ids%2Centity_ids%2Cdocument_id&workspace_key=eq.pilot-acme01&compile_run_id=eq.retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&limit=2000",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_unit_quarantines?select=unit_id&workspace_key=eq.pilot-acme01&cleared_at=is.null&limit=10000",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_units?select=unit_id%2Cunit_type%2Cdocument_id%2Cdocument_version_key%2Ctext%2Cpage_number1%2Cbbox1000%2Cclaim_ids%2Centity_ids%2Cevidence_ids%2Cauthority&workspace_key=eq.pilot-acme01&compile_run_id=eq.retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&unit_id=in.%28retrieval-unit-1%2Cretrieval-unit-2%2Cretrieval-unit-3%29",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/rpc/connector_documents_blocked",
+    "body": {
+     "p_workspace_key": "pilot-acme01",
+     "p_document_ids": [
+      "doc-1"
+     ]
+    }
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/rpc/connector_documents_blocked",
+    "body": {
+     "p_workspace_key": "pilot-acme01",
+     "p_document_ids": [
+      "doc-1"
+     ]
+    }
+   }
+  ]
+ },
+ "empty_fusion_abstains": {
+  "result": {
+   "ok": true,
+   "packet": {
+    "worldId": "collection-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "worldVersion": "ws_candidate_pipeline",
+    "retrievalProfile": "bge-m3-v1",
+    "question": "계약 해지 통보 기간은 얼마입니까?",
+    "items": [],
+    "heldConflicts": [],
+    "abstentionReasons": [
+     "no retrieval source returned a candidate for this question"
+    ]
+   },
+   "diagnostics": {
+    "compileRunId": "retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "retrievalProfileId": "bge-m3-v1",
+    "worldManifestDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+    "queryTokens": [
+     "contract",
+     "agreement",
+     "계약",
+     "契約",
+     "合同",
+     "termination",
+     "terminate",
+     "cancel",
+     "해지",
+     "종료",
+     "解除",
+     "终止",
+     "통보",
+     "period",
+     "term",
+     "days",
+     "기간",
+     "일",
+     "期間",
+     "天",
+     "얼마입니까"
+    ],
+    "lexicalCandidateCount": 0,
+    "denseCandidateCount": 0,
+    "structureCandidateCount": 0,
+    "fusedCandidateCount": 0,
+    "rerankerApplied": false,
+    "gateRejections": [],
+    "contextCutoff": null,
+    "degradations": []
+   }
+  },
+  "requests": [
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_profiles?select=id&workspace_key=eq.pilot-acme01&id=eq.bge-m3-v1&profile_digest=eq.sha256%3A86ba83c8196c64a7e749bd7d453b8e992656b8c67c605d1e7be1818768f80250&limit=1",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_compile_runs?select=run_id%2Cworkspace_key%2Ccollection_id%2Cworld_manifest_digest%2Cretrieval_profile_id%2Cstatus%2Cunit_count%2Cembedding_count&workspace_key=eq.pilot-acme01&collection_id=eq.collection-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&world_manifest_digest=eq.sha256%3A1111111111111111111111111111111111111111111111111111111111111111&retrieval_profile_id=eq.bge-m3-v1&status=eq.completed&order=started_at.desc&limit=1",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/rpc/search_foundation_retrieval_units_lexical",
+    "body": {
+     "p_workspace_key": "pilot-acme01",
+     "p_compile_run_id": "retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "p_query_tokens": [
+      "contract",
+      "agreement",
+      "계약",
+      "契約",
+      "合同",
+      "termination",
+      "terminate",
+      "cancel",
+      "해지",
+      "종료",
+      "解除",
+      "终止",
+      "통보",
+      "period",
+      "term",
+      "days",
+      "기간",
+      "일",
+      "期間",
+      "天",
+      "얼마입니까"
+     ],
+     "p_limit": 50
+    }
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/rpc/search_foundation_retrieval_units_dense",
+    "body": {
+     "p_workspace_key": "pilot-acme01",
+     "p_compile_run_id": "retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "p_retrieval_profile_id": "bge-m3-v1",
+     "p_query_embedding": "vector[1024]",
+     "p_metric": "cosine",
+     "p_limit": 50
+    }
+   }
+  ]
+ },
+ "question_too_short": {
+  "result": {
+   "ok": false,
+   "code": "RETRIEVAL_QUESTION_INVALID"
+  },
+  "requests": []
+ },
+ "multi_name_and_date_question": {
+  "result": {
+   "ok": true,
+   "packet": {
+    "worldId": "collection-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "worldVersion": "ws_candidate_pipeline",
+    "retrievalProfile": "bge-m3-v1",
+    "question": "When did Caroline Smith and Melanie Jones meet yesterday in 3 cities?",
+    "items": [
+     {
+      "unitId": "retrieval-unit-3",
+      "text": "Unrelated appendix content.",
+      "claimIds": [],
+      "entityIds": [],
+      "sourceVersionId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "evidenceIds": [
+       "evidence-retrieval-unit-3"
+      ],
+      "pageNumber1": 1,
+      "bbox1000": [
+       10,
+       20,
+       30,
+       40
+      ],
+      "authority": "official_policy",
+      "retrieval": {
+       "lexicalRank": 2,
+       "denseRank": null,
+       "structureRank": null,
+       "rerankerScore": 3
+      }
+     },
+     {
+      "unitId": "retrieval-unit-6",
+      "text": "On 2023-05-17 Caroline Smith and Melanie Jones met in 3 cities.",
+      "claimIds": [],
+      "entityIds": [],
+      "sourceVersionId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "evidenceIds": [
+       "evidence-retrieval-unit-6"
+      ],
+      "pageNumber1": 1,
+      "bbox1000": [
+       10,
+       20,
+       30,
+       40
+      ],
+      "authority": "official_policy",
+      "retrieval": {
+       "lexicalRank": 1,
+       "denseRank": null,
+       "structureRank": null,
+       "rerankerScore": 2
+      }
+     },
+     {
+      "unitId": "retrieval-unit-2",
+      "text": "The notice period is 45 days.",
+      "claimIds": [
+       "claim-term"
+      ],
+      "entityIds": [
+       "entity-acme"
+      ],
+      "sourceVersionId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "evidenceIds": [
+       "evidence-retrieval-unit-2"
+      ],
+      "pageNumber1": 1,
+      "bbox1000": [
+       10,
+       20,
+       30,
+       40
+      ],
+      "authority": "official_policy",
+      "retrieval": {
+       "lexicalRank": null,
+       "denseRank": 1,
+       "structureRank": 2,
+       "rerankerScore": 1
+      }
+     },
+     {
+      "unitId": "retrieval-unit-1",
+      "text": "계약 해지 통보 기간은 30일입니다.",
+      "claimIds": [
+       "claim-term"
+      ],
+      "entityIds": [
+       "entity-acme"
+      ],
+      "sourceVersionId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "evidenceIds": [
+       "evidence-retrieval-unit-1"
+      ],
+      "pageNumber1": 1,
+      "bbox1000": [
+       10,
+       20,
+       30,
+       40
+      ],
+      "authority": "official_policy",
+      "retrieval": {
+       "lexicalRank": null,
+       "denseRank": 2,
+       "structureRank": 1,
+       "rerankerScore": 0
+      }
+     }
+    ],
+    "heldConflicts": [],
+    "abstentionReasons": []
+   },
+   "diagnostics": {
+    "compileRunId": "retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "retrievalProfileId": "bge-m3-v1",
+    "worldManifestDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+    "queryTokens": [
+     "did",
+     "caroline",
+     "smith",
+     "melanie",
+     "jones",
+     "meet",
+     "yesterday",
+     "in",
+     "cities"
+    ],
+    "lexicalCandidateCount": 2,
+    "denseCandidateCount": 2,
+    "structureCandidateCount": 4,
+    "fusedCandidateCount": 4,
+    "rerankerApplied": true,
+    "gateRejections": [],
+    "contextCutoff": {
+     "unitId": "retrieval-unit-1",
+     "lexicalRank": null,
+     "denseRank": 2,
+     "structureRank": 1,
+     "rerankerScore": 0,
+     "eligibleBeyondLimit": 0
+    },
+    "degradations": []
+   }
+  },
+  "requests": [
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_profiles?select=id&workspace_key=eq.pilot-acme01&id=eq.bge-m3-v1&profile_digest=eq.sha256%3A86ba83c8196c64a7e749bd7d453b8e992656b8c67c605d1e7be1818768f80250&limit=1",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_compile_runs?select=run_id%2Cworkspace_key%2Ccollection_id%2Cworld_manifest_digest%2Cretrieval_profile_id%2Cstatus%2Cunit_count%2Cembedding_count&workspace_key=eq.pilot-acme01&collection_id=eq.collection-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&world_manifest_digest=eq.sha256%3A1111111111111111111111111111111111111111111111111111111111111111&retrieval_profile_id=eq.bge-m3-v1&status=eq.completed&order=started_at.desc&limit=1",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/rpc/search_foundation_retrieval_units_lexical",
+    "body": {
+     "p_workspace_key": "pilot-acme01",
+     "p_compile_run_id": "retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "p_query_tokens": [
+      "did",
+      "caroline",
+      "smith",
+      "melanie",
+      "jones",
+      "meet",
+      "yesterday",
+      "in",
+      "cities"
+     ],
+     "p_limit": 50
+    }
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/rpc/search_foundation_retrieval_units_dense",
+    "body": {
+     "p_workspace_key": "pilot-acme01",
+     "p_compile_run_id": "retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "p_retrieval_profile_id": "bge-m3-v1",
+     "p_query_embedding": "vector[1024]",
+     "p_metric": "cosine",
+     "p_limit": 50
+    }
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_unit_quarantines?select=unit_id&workspace_key=eq.pilot-acme01&cleared_at=is.null&limit=10000",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_units?select=unit_id%2Cunit_type%2Cdocument_id%2Cdocument_version_key%2Ctext%2Cpage_number1%2Cbbox1000%2Cclaim_ids%2Centity_ids%2Cevidence_ids%2Cauthority&workspace_key=eq.pilot-acme01&compile_run_id=eq.retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&unit_id=in.%28retrieval-unit-6%2Cretrieval-unit-3%2Cretrieval-unit-2%2Cretrieval-unit-1%29",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_unit_quarantines?select=unit_id&workspace_key=eq.pilot-acme01&cleared_at=is.null&limit=10000",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_units?select=unit_id%2Cclaim_ids%2Centity_ids&workspace_key=eq.pilot-acme01&compile_run_id=eq.retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&limit=2000",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_unit_quarantines?select=unit_id&workspace_key=eq.pilot-acme01&cleared_at=is.null&limit=10000",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_units?select=unit_id%2Cunit_type%2Cdocument_id%2Cdocument_version_key%2Ctext%2Cpage_number1%2Cbbox1000%2Cclaim_ids%2Centity_ids%2Cevidence_ids%2Cauthority&workspace_key=eq.pilot-acme01&compile_run_id=eq.retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&unit_id=in.%28retrieval-unit-1%2Cretrieval-unit-2%2Cretrieval-unit-6%2Cretrieval-unit-3%29",
+    "body": null
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/rpc/connector_documents_blocked",
+    "body": {
+     "p_workspace_key": "pilot-acme01",
+     "p_document_ids": [
+      "doc-1"
+     ]
+    }
+   },
+   {
+    "url": "https://fixture.supabase.co/rest/v1/rpc/connector_documents_blocked",
+    "body": {
+     "p_workspace_key": "pilot-acme01",
+     "p_document_ids": [
+      "doc-1"
+     ]
+    }
+   }
+  ]
+ }
+}

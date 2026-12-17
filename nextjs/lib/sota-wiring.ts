@@ -1,0 +1,212 @@
+import { tokens } from "./lexical-tokens";
+import { extractExactTerms, type ExactTermsPlan } from "./exact-terms";
+import { resolveRelativeDates, textMentionsDateInRange, type DateRange } from "./relative-date";
+import type { RankedList } from "./rank-fusion";
+
+/*
+  SOTAWIRE: the measurement-arm switchboard for the SOTA modules (SOTA1 memory, SOTA3 multihop).
+
+  Everything here is OFF unless a caller passes an explicit SotaWiringConfig to runRetrievalPipeline
+  (`input.sota`). There is deliberately NO environment variable, no route wiring and no default: the
+  Ask/Search routes never set it, so production behaviour with the flags off is the pipeline that ran
+  before this file existed (pinned by retrieval-sota-wiring.test.ts against a golden captured at the
+  base commit). Turning anything ON in a deployed config is a separate, founder-gated decision and
+  needs a route change plus an env/flag file; this slice adds neither.
+
+  What each switch does (composition points are in retrieval-pipeline.ts; spec sources:
+  nextjs/docs/research/SOTA1_MEMORY_DESIGN_2026-12-13.md and the header of multihop-planning.ts):
+
+    bm25        a pool-local BM25 ranked list (IDF + length normalisation over the first-pass fused pool)
+                joins the RRF at weight 1. "A4-lite": the design's A4 stores corpus-wide document
+                frequencies with the compile run (a migration); this variant uses the pool's own
+                statistics, which needs no migration and is NOT the same estimator [U].
+    exact       the A1 exact-term plan (quoted strings, multi-word names, numbers incl. 1-digit) matched
+                against the pool's text; a list at weight 1 (design A3). The DB-backed A2 RPC over the
+                whole run is NOT wired (needs a migration, none applied).
+    dates       design C1: the question's relative/absolute dates resolved against `anchorDate` (the
+                question date); pool units that mention a date in range form a `date` list at weight 0.5
+                ranked by lexical rank. Reserved context slots (C1 step 2b) are NOT wired.
+    multihop    SOTA3 composition points 1-3: sub-question lexical+dense lists (decompose), the IRCoT bridge
+                hop lists (bridgeHop), and the depth-2 `structure2` list (graphDepth2).
+
+  Not here: valid_from / valid_to (design C3/C4). There is no stored validity data, the knowledge-update
+  policy is an OPEN decision (design section 7, item 4), and `valid_at` still answers 422.
+*/
+
+export type SotaWiringConfig = {
+  bm25?: boolean;
+  exact?: boolean;
+  /** `anchorDate` is YYYY-MM-DD: the date the question was asked on (LongMemEval provides it). */
+  dates?: { anchorDate: string };
+  multihop?: {
+    decompose?: boolean;
+    bridgeHop?: boolean;
+    graphDepth2?: boolean;
+    /** Extra IRCoT rounds, 0..4. Default: multihop-planning DEFAULT_MAX_EXTRA_ROUNDS. */
+    maxExtraRounds?: number;
+    /** New units one round may add, >= 1. Default: multihop-planning DEFAULT_PER_ROUND_UNIT_BUDGET. */
+    perRoundUnitBudget?: number;
+  };
+};
+
+/** RRF list weights. date = design C1; exact/bm25 = design A3 (weight 1); the rest weight 1 like `structure`. */
+export const SOTA_FUSION_WEIGHTS = Object.freeze({
+  bm25: 1,
+  exact: 1,
+  date: 0.5,
+  structure2: 1,
+  subQuestion: 1,
+  bridgeHop: 1,
+});
+
+const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
+const KNOWN_KEYS = new Set(["bm25", "exact", "dates", "multihop"]);
+const KNOWN_MULTIHOP_KEYS = new Set(["decompose", "bridgeHop", "graphDepth2", "maxExtraRounds", "perRoundUnitBudget"]);
+
+/** Fail closed on a malformed measurement config: an unknown key is a typo that would silently measure the wrong arm. */
+export function assertSotaWiringConfig(raw: unknown): SotaWiringConfig {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) throw new Error("SotaWiringConfig must be an object");
+  const config = raw as Record<string, unknown>;
+  for (const key of Object.keys(config)) if (!KNOWN_KEYS.has(key)) throw new Error(`SotaWiringConfig: unknown key ${key}`);
+  for (const key of ["bm25", "exact"]) {
+    if (config[key] !== undefined && typeof config[key] !== "boolean") throw new Error(`SotaWiringConfig.${key} must be a boolean`);
+  }
+  if (config.dates !== undefined) {
+    const anchor = (config.dates as { anchorDate?: unknown } | null)?.anchorDate;
+    if (typeof anchor !== "string" || !ISO_DAY.test(anchor)) throw new Error("SotaWiringConfig.dates.anchorDate must be YYYY-MM-DD");
+    resolveRelativeDates("", anchor); // throws on an impossible calendar day (2023-02-30), never defaults to today
+  }
+  if (config.multihop !== undefined) {
+    const multihop = config.multihop as Record<string, unknown> | null;
+    if (typeof multihop !== "object" || multihop === null || Array.isArray(multihop)) throw new Error("SotaWiringConfig.multihop must be an object");
+    for (const key of Object.keys(multihop)) if (!KNOWN_MULTIHOP_KEYS.has(key)) throw new Error(`SotaWiringConfig.multihop: unknown key ${key}`);
+    for (const key of ["decompose", "bridgeHop", "graphDepth2"]) {
+      if (multihop[key] !== undefined && typeof multihop[key] !== "boolean") throw new Error(`SotaWiringConfig.multihop.${key} must be a boolean`);
+    }
+    for (const key of ["maxExtraRounds", "perRoundUnitBudget"]) {
+      if (multihop[key] !== undefined && !Number.isInteger(multihop[key])) throw new Error(`SotaWiringConfig.multihop.${key} must be an integer`);
+    }
+  }
+  return config as SotaWiringConfig;
+}
+
+/** True when any switch asks for a list that needs the hydrated pool text. */
+export function sotaNeedsPool(config: SotaWiringConfig): boolean {
+  return config.bm25 === true || config.exact === true || config.dates !== undefined || config.multihop?.bridgeHop === true;
+}
+
+export type PoolUnit = { id: string; text: string };
+
+const BM25_K1 = 1.2;
+const BM25_B = 0.75;
+
+/**
+ * BM25 (Robertson-Sparck Jones, +1 smoothed IDF) over `units`, using only the pool's own statistics.
+ * Terms are the question's expanded tokens; document tokens come from the SAME tokenizer that built the
+ * index. Units scoring 0 are absent (RRF reads absent as "this source found nothing here"). Ties break
+ * on id so the order is total.
+ */
+export function bm25List(queryTokens: readonly string[], units: readonly PoolUnit[]): RankedList {
+  const terms = [...new Set(queryTokens)];
+  if (terms.length === 0 || units.length === 0) return [];
+  const docs = units.map((unit) => {
+    const counts = new Map<string, number>();
+    let length = 0;
+    for (const token of tokens(unit.text)) {
+      counts.set(token, (counts.get(token) ?? 0) + 1);
+      length += 1;
+    }
+    return { id: unit.id, counts, length };
+  });
+  const averageLength = docs.reduce((sum, doc) => sum + doc.length, 0) / docs.length || 1;
+  const documentFrequency = new Map(terms.map((term) => [term, docs.filter((doc) => doc.counts.has(term)).length]));
+  const scored = docs.map((doc) => {
+    let score = 0;
+    for (const term of terms) {
+      const frequency = doc.counts.get(term) ?? 0;
+      if (frequency === 0) continue;
+      const n = documentFrequency.get(term)!;
+      const idf = Math.log(1 + (docs.length - n + 0.5) / (n + 0.5));
+      score += idf * ((frequency * (BM25_K1 + 1)) / (frequency + BM25_K1 * (1 - BM25_B + BM25_B * (doc.length / averageLength))));
+    }
+    return { id: doc.id, score };
+  }).filter((entry) => entry.score > 0);
+  return scored
+    .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id))
+    .map((entry, index) => ({ id: entry.id, rank: index + 1 }));
+}
+
+// Unlike lexical-tokens.ts this keeps 1-character tokens: the exact channel exists to find "3", "5", "7".
+function exactTokens(text: string): string[] {
+  return text.normalize("NFKC").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+}
+
+function containsRun(haystack: readonly string[], needle: readonly string[]): boolean {
+  if (needle.length === 0 || needle.length > haystack.length) return false;
+  for (let start = 0; start + needle.length <= haystack.length; start += 1) {
+    if (needle.every((token, offset) => haystack[start + offset] === token)) return true;
+  }
+  return false;
+}
+
+/**
+ * Pool units ranked by how many of the question's exact terms (numbers, one-token quotes) and exact
+ * phrases (multi-word names, multi-token quotes) they contain; phrases must appear adjacent and in
+ * order. Zero matches = absent. A question with no exact material yields an empty list, never a guess.
+ */
+export function exactList(plan: ExactTermsPlan, units: readonly PoolUnit[]): RankedList {
+  if (plan.terms.length === 0 && plan.phrases.length === 0) return [];
+  const scored = units.map((unit) => {
+    const haystack = exactTokens(unit.text);
+    const present = new Set(haystack);
+    const hits = plan.terms.filter((term) => present.has(term)).length
+      + plan.phrases.filter((phrase) => containsRun(haystack, phrase.split(" "))).length;
+    return { id: unit.id, hits };
+  }).filter((entry) => entry.hits > 0);
+  return scored
+    .sort((a, b) => b.hits - a.hits || a.id.localeCompare(b.id))
+    .map((entry, index) => ({ id: entry.id, rank: index + 1 }));
+}
+
+export { extractExactTerms };
+
+export type DateChannel = { list: RankedList; ranges: DateRange[]; matchedUnitIds: string[] };
+
+/**
+ * Design C1: resolve the question's date expressions against `anchorDate`, then list the pool units whose
+ * text mentions an absolute date inside any resolved range, best lexical rank first (a unit with no lexical
+ * rank sorts after every ranked one), ties on id. No resolved range = empty list (today's behaviour).
+ */
+export function dateChannel(
+  question: string,
+  anchorDate: string,
+  units: readonly PoolUnit[],
+  lexicalRankOf: ReadonlyMap<string, number>,
+): DateChannel {
+  const ranges = resolveRelativeDates(question, anchorDate);
+  if (ranges.length === 0) return { list: [], ranges, matchedUnitIds: [] };
+  const matched = units
+    .filter((unit) => ranges.some((range) => textMentionsDateInRange(unit.text, range)))
+    .sort((a, b) => (lexicalRankOf.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (lexicalRankOf.get(b.id) ?? Number.MAX_SAFE_INTEGER) || a.id.localeCompare(b.id))
+    .map((unit) => unit.id);
+  return { list: matched.map((id, index) => ({ id, rank: index + 1 })), ranges, matchedUnitIds: matched };
+}
+
+/** Internal measurement diagnostics; present on RetrievalDiagnostics only when a SotaWiringConfig was passed. */
+export type SotaDiagnostics = {
+  subQuestionCount: number;
+  structure2Count: number;
+  bridgeRounds: number;
+  bridgeStop: string | null;
+  bm25Count: number;
+  exactCount: number;
+  dateCount: number;
+  matchedDateExpressions: string[];
+};
+
+/** True when at least one switch is ON. A config with every switch off is the base pipeline: no diagnostics, no extra calls. */
+export function sotaActive(config: SotaWiringConfig): boolean {
+  const m = config.multihop;
+  return config.bm25 === true || config.exact === true || config.dates !== undefined
+    || m?.decompose === true || m?.bridgeHop === true || m?.graphDepth2 === true;
+}
