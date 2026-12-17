@@ -200,16 +200,21 @@ def test_the_switch_name_is_the_gateways_own() -> None:
 # --- the receipt and the OCR body do not change -------------------------------------------------------
 
 
-def test_core8_receipt_keeps_its_32_keys_and_the_body_is_byte_identical(monkeypatch, provider, tmp_path) -> None:
+def test_core8_receipt_keeps_its_32_keys_and_the_gateway_off_body_is_byte_identical(monkeypatch, provider, tmp_path) -> None:
     (tmp_path / "a").mkdir()
     (tmp_path / "b").mkdir()
     baseline = request_bytes(monkeypatch, {})
     only_pf = request_bytes(monkeypatch, envs(tmp_path / "a", gateway=False))
     both = request_bytes(monkeypatch, envs(tmp_path / "b"))
-    assert baseline == only_pf == both
+    assert baseline == only_pf  # the gateway switch off: the pre-gateway bytes
+    # JEVRESP: the gateway on adds exactly gatewayMode + gatewaySummary to the body; everything else is the baseline.
+    extra = json.loads(both)
+    assert {"gatewayMode", "gatewaySummary"} <= extra.keys()
+    del extra["gatewayMode"], extra["gatewaySummary"]
+    assert extra == json.loads(baseline)
     (receipt,) = json.loads(both)["gateReceipts"]
     assert len(receipt) == 32 and receipt["profile"] == "CORE-8"
-    assert b"gateway" not in both.lower() and b"pageflags" not in both.lower()
+    assert b"gateway" not in baseline.lower() and b"pageflags" not in baseline.lower()
     assert len(call_rows(ledger_rows(tmp_path / "b" / "gw.jsonl"))) == 1
 
 

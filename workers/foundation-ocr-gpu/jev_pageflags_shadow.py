@@ -14,6 +14,9 @@ returns them. Everything here is additive and cannot reach the OCR answer:
   routes every extra provider call through the Decision Gateway (``jev_pageflags_gateway``): one gateway ledger row per
   call, a run summary next to the CORE-8 spend, never in the receipt. Gateway switch on without its ledger path means no
   run at all (an extra call must never go unaccounted). Gateway off: this module behaves exactly as before.
+* Response-side summary (JEVRESP): when the caller passes ``gateway_out`` AND the gateway is on, the run is made inline
+  (so the numbers exist before the response is built) and ``gateway_out`` receives ``gatewayMode="SHADOW"`` plus the run
+  summary (counters only, no per-row data). Without ``gateway_out`` the run is the daemon thread above, unchanged.
 * Results go to the local JSONL ledger only. They are never put in ``gateReceipts`` (the control plane validates an
   exact 32-key CORE-8 receipt) and never in the OCR body.
 * ``schedule`` and the worker thread swallow every exception; a failure becomes one ``ERROR_WIRING`` ledger row
@@ -47,6 +50,16 @@ def _append(path: str, rows: list[dict[str, Any]]) -> None:
         handle.write(lines)
 
 
+def _publish(out: dict[str, Any] | None, gated: Any, core8: list[dict[str, Any]]) -> None:
+    """Hand the run summary to the response builder. Silent when there is nothing to report or on any failure."""
+    if out is None or gated is None:
+        return
+    try:
+        out.update(gatewayMode="SHADOW", gatewaySummary=gated.summary(core8))
+    except Exception:
+        LOG.info("jev_pageflags_shadow summary_publish_failed")
+
+
 def schedule(
     pages: list[dict[str, Any]],
     context: Mapping[str, Any] | None,
@@ -54,8 +67,9 @@ def schedule(
     *,
     env: Mapping[str, str] | None = None,
     start: Callable[[Callable[[], None]], None] | None = None,
+    gateway_out: dict[str, Any] | None = None,
 ) -> bool:
-    """True when a shadow run was handed to ``start``. Never raises, never mutates its arguments."""
+    """True when a shadow run was handed to ``start``. Never raises, never mutates its arguments (``gateway_out`` aside)."""
     try:
         source = os.environ if env is None else env
         ledger = (source.get(ENV_LEDGER) or "").strip()
@@ -78,6 +92,7 @@ def schedule(
         frozen_core8 = [dict(r) for r in core8_receipts]
 
         def run() -> None:
+            gated: Any = None
             try:
                 import jev_pageflags  # imported only when the flag is on
 
@@ -93,14 +108,17 @@ def schedule(
                 gated.relabel(receipts)
                 _append(ledger, receipts)
                 gated.write_summary(frozen_core8)
+                _publish(gateway_out, gated, frozen_core8)
             except Exception as exc:
+                _publish(gateway_out, gated, frozen_core8)  # calls may have been booked before the failure: never unaccounted
                 try:
                     _append(ledger, [{"schemaVersion": "tavonel.jev_pageflags_receipt.v1", "state": "ERROR_WIRING",
                                       "reasonCodes": [type(exc).__name__], "executedRoute": "champion"}])
                 except Exception:
                     LOG.info("jev_pageflags_shadow ledger_failed error=%s", type(exc).__name__)
 
-        (start or _start_daemon)(run)
+        inline = gateway_on and gateway_out is not None
+        (start or ((lambda fn: fn()) if inline else _start_daemon))(run)
         return True
     except Exception:
         LOG.info("jev_pageflags_shadow schedule_failed")
