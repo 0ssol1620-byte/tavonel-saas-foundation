@@ -1,0 +1,85 @@
+"""Wiring of PAGEFLAGS-12 behind the signed Jev shadow context (record-only, default off).
+
+Jev evaluates. Policy decides. The champion still reads every page.
+
+``app.gate_shadow_receipts`` calls ``schedule`` once, after the CORE-8 receipts exist and just before it
+returns them. Everything here is additive and cannot reach the OCR answer:
+
+* Off unless ``TAVONEL_JEV_PAGEFLAGS_SHADOW_ENABLED`` is exactly ``true`` AND ``TAVONEL_JEV_PAGEFLAGS_LEDGER_PATH``
+  names a file. Off means: no import of ``jev_pageflags``, no thread, no provider call, no file touched.
+* It only ever sees pages the signed context already admitted and CORE-8 already SCORED (so the cap reservation,
+  the consent and the page cap were checked upstream), and it runs on a daemon thread after the response body is
+  built, so the answer is neither delayed nor changed.
+* Results go to the local JSONL ledger only. They are never put in ``gateReceipts`` (the control plane validates an
+  exact 32-key CORE-8 receipt) and never in the OCR body.
+* ``schedule`` and the worker thread swallow every exception; a failure becomes one ``ERROR_WIRING`` ledger row
+  (type name only, never a message) or, if the ledger itself fails, one counters-only log line.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+from collections.abc import Callable, Mapping
+from threading import Lock, Thread
+from typing import Any, Final
+
+ENV_FLAG: Final = "TAVONEL_JEV_PAGEFLAGS_SHADOW_ENABLED"
+ENV_LEDGER: Final = "TAVONEL_JEV_PAGEFLAGS_LEDGER_PATH"
+LOG = logging.getLogger("uvicorn.error")
+_LEDGER_LOCK = Lock()
+
+
+def _start_daemon(fn: Callable[[], None]) -> None:
+    Thread(target=fn, name="jev-pageflags-shadow", daemon=True).start()
+
+
+def _append(path: str, rows: list[dict[str, Any]]) -> None:
+    lines = "".join(json.dumps(row, sort_keys=True, ensure_ascii=False) + "\n" for row in rows)
+    with _LEDGER_LOCK, open(path, "a", encoding="utf-8", newline="\n") as handle:
+        handle.write(lines)
+
+
+def schedule(
+    pages: list[dict[str, Any]],
+    context: Mapping[str, Any] | None,
+    core8_receipts: list[dict[str, Any]],
+    *,
+    env: Mapping[str, str] | None = None,
+    start: Callable[[Callable[[], None]], None] | None = None,
+) -> bool:
+    """True when a shadow run was handed to ``start``. Never raises, never mutates its arguments."""
+    try:
+        source = os.environ if env is None else env
+        ledger = (source.get(ENV_LEDGER) or "").strip()
+        if source.get(ENV_FLAG) != "true" or not ledger:
+            return False
+        if not isinstance(context, Mapping) or context.get("mode") != "shadow" or not context.get("capReservationId"):
+            return False
+        eligible = [
+            dict(page)
+            for page, receipt in zip(pages, core8_receipts, strict=False)
+            if receipt.get("state") == "SCORED"
+        ]
+        if not eligible:
+            return False
+        frozen_context = dict(context)
+
+        def run() -> None:
+            try:
+                import jev_pageflags  # imported only when the flag is on
+
+                _append(ledger, jev_pageflags.evaluate_pageflags(eligible, frozen_context))
+            except Exception as exc:
+                try:
+                    _append(ledger, [{"schemaVersion": "tavonel.jev_pageflags_receipt.v1", "state": "ERROR_WIRING",
+                                      "reasonCodes": [type(exc).__name__], "executedRoute": "champion"}])
+                except Exception:
+                    LOG.info("jev_pageflags_shadow ledger_failed error=%s", type(exc).__name__)
+
+        (start or _start_daemon)(run)
+        return True
+    except Exception:
+        LOG.info("jev_pageflags_shadow schedule_failed")
+        return False

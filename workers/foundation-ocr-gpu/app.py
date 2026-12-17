@@ -19,6 +19,7 @@ from typing import Final, NotRequired, TypedDict
 import pypdfium2 as pdfium
 
 import jev_gate
+import jev_pageflags_shadow
 from fastapi import FastAPI, File, Header, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
@@ -759,9 +760,12 @@ def gate_shadow_receipts(
     finally:
         document.close()
     try:
-        return jev_gate.evaluate_shadow(pages, context)
+        receipts = jev_gate.evaluate_shadow(pages, context)
     except Exception:
         return jev_gate.refused_receipts(pages, "W36_GATE_UNREACHABLE", state="OFF_UNREACHABLE")
+    # PAGEFLAGS-12 shadow: default off, ledger-only, never raises (jev_pageflags_shadow.py); the receipts below are unchanged.
+    jev_pageflags_shadow.schedule(pages, context, receipts)
+    return receipts
 
 
 def with_gate_receipts(body: dict, gate_receipts: list[dict] | None) -> dict:
