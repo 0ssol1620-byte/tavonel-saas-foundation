@@ -645,6 +645,142 @@ export function settleAmountFromReceipts(
 }
 
 /*
+  Gateway run summary (worker jev_pageflags_gateway.summary, schema
+  tavonel.jev_gateway_run_summary.v1): the call-cost SUMMARY of the extra
+  PAGEFLAGS provider calls, carried next to -- never inside -- the exact 32-key
+  CORE-8 receipts. Default OFF: only TAVONEL_JEV_GATEWAY_SUMMARY_ENABLED ===
+  "true" reads it; OFF the field is ignored and nothing below runs. Strict
+  allowlist; spend is integer micro-USD; every number is bounded and finite.
+*/
+export const GATEWAY_SUMMARY_ENV = "TAVONEL_JEV_GATEWAY_SUMMARY_ENABLED";
+export const GATEWAY_SUMMARY_SCHEMA = "tavonel.jev_gateway_run_summary.v1";
+/** The worker batches the extra call at <= 5 pages (jev_pageflags_gateway). */
+export const GATEWAY_PAGES_PER_CALL = 5;
+const GATEWAY_MAX_COUNT = 20_000;
+const GATEWAY_MAX_TOKENS = 10_000_000_000;
+const GATEWAY_MAX_MICRO = 1_000_000_000_000;
+
+export function gatewaySummaryEnabled(env: Readonly<Record<string, string | undefined>>): boolean {
+  return env[GATEWAY_SUMMARY_ENV] === "true";
+}
+
+export type GatewaySummary = {
+  schemaVersion: typeof GATEWAY_SUMMARY_SCHEMA;
+  placement: "PAGEFLAGS-12";
+  capReservationId: string;
+  capReservationCoversExtraCalls: boolean;
+  extraCalls: number;
+  extraInputTokens: number;
+  extraSpendMicroUsd: number;
+  extraSpendUnknownRows: number;
+  gatewayRows: number;
+  refusedBatches: number;
+  settleFailures: number;
+  core8: { scoredPages: number; providerCalls: number; spendMicroUsd: number };
+};
+
+const GATEWAY_SUMMARY_KEYS: readonly string[] = [
+  "schemaVersion", "placement", "capReservationId", "capReservationCoversExtraCalls", "extraCalls",
+  "extraInputTokens", "extraSpendMicroUsd", "extraSpendUnknownRows", "gatewayRows", "refusedBatches",
+  "settleFailures", "core8",
+];
+const GATEWAY_CORE8_KEYS: readonly string[] = ["scoredPages", "providerCalls", "spendMicroUsd"];
+
+function exactKeys(value: Record<string, unknown>, keys: readonly string[]): boolean {
+  const own = Object.keys(value);
+  return own.length === keys.length && keys.every((key) => own.includes(key));
+}
+
+function boundedInt(value: unknown, max: number): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= max;
+}
+
+/** Strict parse; null = refuse (unknown/missing key, non-integer, negative, NaN, huge, wrong type). */
+export function parseGatewaySummary(value: unknown): GatewaySummary | null {
+  if (!isRecord(value) || !exactKeys(value, GATEWAY_SUMMARY_KEYS)) return null;
+  const core8 = value.core8;
+  if (!isRecord(core8) || !exactKeys(core8, GATEWAY_CORE8_KEYS)) return null;
+  const id = value.capReservationId;
+  if (value.schemaVersion !== GATEWAY_SUMMARY_SCHEMA || value.placement !== "PAGEFLAGS-12"
+      || typeof id !== "string" || !CAP_RESERVATION_ID.test(id)
+      || typeof value.capReservationCoversExtraCalls !== "boolean"
+      || !boundedInt(value.extraCalls, GATEWAY_MAX_COUNT)
+      || !boundedInt(value.extraInputTokens, GATEWAY_MAX_TOKENS)
+      || !boundedInt(value.extraSpendMicroUsd, GATEWAY_MAX_MICRO)
+      || !boundedInt(value.extraSpendUnknownRows, GATEWAY_MAX_COUNT)
+      || !boundedInt(value.gatewayRows, GATEWAY_MAX_COUNT)
+      || !boundedInt(value.refusedBatches, GATEWAY_MAX_COUNT)
+      || !boundedInt(value.settleFailures, GATEWAY_MAX_COUNT)
+      || !boundedInt(core8.scoredPages, GATEWAY_MAX_COUNT)
+      || !boundedInt(core8.providerCalls, GATEWAY_MAX_COUNT)
+      || !boundedInt(core8.spendMicroUsd, GATEWAY_MAX_MICRO)
+      || value.extraSpendUnknownRows > value.gatewayRows
+      || value.refusedBatches > value.gatewayRows) {
+    return null;
+  }
+  return {
+    schemaVersion: GATEWAY_SUMMARY_SCHEMA, placement: "PAGEFLAGS-12", capReservationId: id,
+    capReservationCoversExtraCalls: value.capReservationCoversExtraCalls,
+    extraCalls: value.extraCalls, extraInputTokens: value.extraInputTokens,
+    extraSpendMicroUsd: value.extraSpendMicroUsd, extraSpendUnknownRows: value.extraSpendUnknownRows,
+    gatewayRows: value.gatewayRows, refusedBatches: value.refusedBatches,
+    settleFailures: value.settleFailures,
+    core8: {
+      scoredPages: core8.scoredPages, providerCalls: core8.providerCalls,
+      spendMicroUsd: core8.spendMicroUsd,
+    },
+  };
+}
+
+/** The most extra provider calls a document of `pageCount` pages may make. */
+export function maxGatewayCalls(pageCount: number): number {
+  return Math.ceil(pageCount / GATEWAY_PAGES_PER_CALL);
+}
+
+/** Reserve for the extra calls, batches of <= GATEWAY_PAGES_PER_CALL pages (same token model as CORE-8). */
+export function estimateGatewayReserveMicro(input: { textBytesPerBatch: number; pageCount: number }): number {
+  const { textBytesPerBatch, pageCount } = input;
+  if (!Number.isSafeInteger(pageCount) || pageCount < 1) {
+    throw new RangeError("estimateGatewayReserveMicro: pageCount >= 1 required");
+  }
+  let total = 0;
+  for (let done = 0; done < pageCount; done += GATEWAY_PAGES_PER_CALL) {
+    total += estimateJevReserveMicro({
+      textBytes: textBytesPerBatch, imageCount: Math.min(GATEWAY_PAGES_PER_CALL, pageCount - done),
+    });
+  }
+  return total;
+}
+
+export type GatewaySettle =
+  | { ok: true; summary: GatewaySummary }
+  | { ok: false; code: string };
+
+/*
+  Cross-check the summary against this dispatch. Fail closed: a worker that
+  reported SHADOW must deliver a valid summary; one for another reservation, or
+  with more calls than the reservation's max_calls, is refused.
+*/
+export function checkGatewaySummary(input: {
+  summary: unknown;
+  mode: unknown;
+  capReservationId: string;
+  pageCount: number;
+}): GatewaySettle | null {
+  const present = input.summary !== undefined && input.summary !== null;
+  if (!present) return input.mode === "SHADOW" ? { ok: false, code: "GATEWAY_SUMMARY_MISSING" } : null;
+  const summary = parseGatewaySummary(input.summary);
+  if (summary === null) return { ok: false, code: "GATEWAY_SUMMARY_INVALID" };
+  if (summary.capReservationId !== input.capReservationId) {
+    return { ok: false, code: "GATEWAY_RESERVATION_MISMATCH" };
+  }
+  if (summary.extraCalls > maxGatewayCalls(input.pageCount)) {
+    return { ok: false, code: "GATEWAY_CALLS_EXCEED_RESERVATION" };
+  }
+  return { ok: true, summary };
+}
+
+/*
   Persistence shape: snake_case row keys match
   foundation_jev_gate_receipts / the jev_gate_record_receipts RPC. The
   worker receipt carries no tenant identity, so workspace/document/
@@ -845,6 +981,8 @@ export function gateReceiptRows(
     versionKey?: string | null;
     operationKey: string;
     chunk?: JevChunk | null;
+    /** Flag ON only: rides in render_profile (jsonb, no DDL) of the document's first row. */
+    gatewaySummary?: GatewaySummary | null;
   },
 ): GateReceiptRow[] {
   const firstPageOfBatch = new Map<number, number>();
@@ -855,6 +993,7 @@ export function gateReceiptRows(
       firstPageOfBatch.set(receipt.batchIndex, receipt.pageIndex0);
     }
   }
+  const firstPage = identity.gatewaySummary ? Math.min(...receipts.map((r) => r.pageIndex0)) : -1;
   return receipts.map((receipt) => {
     const batchTotalsHere = receipt.batchIndex !== null
       && firstPageOfBatch.get(receipt.batchIndex) === receipt.pageIndex0;
@@ -882,7 +1021,13 @@ export function gateReceiptRows(
       config_hash: receipt.configSha256,
       input_render_sha256: receipt.imageSha256,
       input_state_sha256: null,
-      render_profile: identity.chunk ? { chunk: identity.chunk } : null,
+      render_profile: identity.chunk || (identity.gatewaySummary && receipt.pageIndex0 === firstPage)
+        ? {
+          ...(identity.chunk ? { chunk: identity.chunk } : {}),
+          ...(identity.gatewaySummary && receipt.pageIndex0 === firstPage
+            ? { gatewaySummary: identity.gatewaySummary } : {}),
+        }
+        : null,
       probabilities: receipt.probabilities,
       policy_version: null,
       thresholds: null,
@@ -1099,6 +1244,8 @@ export async function prepareGateDispatch(input: {
   binding: { timestamp: string; requestId: string; inputSha256: string };
   now: Date;
   reservationTtlSeconds?: number;
+  /** TAVONEL_JEV_GATEWAY_SUMMARY_ENABLED: also reserve the extra PAGEFLAGS calls (max_calls). */
+  gatewaySummaryEnabled?: boolean;
 }): Promise<GateDispatchPlan> {
   const config = await input.store.readConfig(input.workspaceKey);
   const admission = evaluateAdmission(input.workspaceKey, config, input.facts);
@@ -1127,6 +1274,17 @@ export async function prepareGateDispatch(input: {
   } catch {
     return { kind: "champion", reasonCodes: ["ESTIMATE_INVALID"] };
   }
+  let maxExtraCalls = 0;
+  if (input.gatewaySummaryEnabled === true) {
+    try {
+      amountMicro += estimateGatewayReserveMicro({
+        textBytesPerBatch: input.textBytesPerBatch, pageCount: input.pageCount,
+      });
+    } catch {
+      return { kind: "champion", reasonCodes: ["ESTIMATE_INVALID"] };
+    }
+    maxExtraCalls = maxGatewayCalls(input.pageCount);
+  }
   const { windowStart, windowEnd } = dailyWindowUtc(input.now);
   const expiresAt = new Date(
     input.now.getTime() + reservationTtlSeconds * 1000,
@@ -1143,7 +1301,10 @@ export async function prepareGateDispatch(input: {
     workspaceKey: input.workspaceKey, provider: "jev",
     operationKey: input.operationKey, amountMicro, capMicro: admission.capMicro,
     windowStart, windowEnd, expiresAt,
-    metadata: { page_count: input.pageCount, mode: admission.mode },
+    metadata: {
+      page_count: input.pageCount, mode: admission.mode,
+      ...(input.gatewaySummaryEnabled === true ? { gateway_max_calls: maxExtraCalls } : {}),
+    },
   });
   if (!reserved.ok || !reserved.reservationId) {
     return { kind: "champion", reasonCodes: [reserved.code] };
@@ -1200,6 +1361,9 @@ export type GateDispatchCompletion = {
   receiptsRefused: boolean;
   /** Present only for a chunked complete: null = accepted, else the typed refusal. */
   chunkCode?: string | null;
+  /** Flag ON only. Null = summary accepted (or none sent); else the typed refusal. */
+  gatewayCode?: string | null;
+  gatewaySpendMicro?: number;
 };
 
 /*
@@ -1230,6 +1394,10 @@ export async function completeGateDispatch(input: {
    * reader was billed: nothing is stored and the full reserve settles.
    */
   chunkRefusal?: string | null;
+  /** Flag ON only (handler passes nothing otherwise): worker run summary + the mode it reported. */
+  gatewaySummaryEnabled?: boolean;
+  gatewaySummary?: unknown;
+  gatewayMode?: unknown;
 }): Promise<GateDispatchCompletion> {
   const receipts = parseGateReceipts(input.gateReceipts);
   const foreignReservation = receipts !== null && receipts.some(
@@ -1251,7 +1419,16 @@ export async function completeGateDispatch(input: {
       };
     }
   }
-  const receiptsRefused = receipts === null || foreignReservation || chunkCode !== null;
+  const gateway = input.gatewaySummaryEnabled === true && receipts !== null && !foreignReservation
+      && chunkCode === null
+    ? checkGatewaySummary({
+      summary: input.gatewaySummary, mode: input.gatewayMode,
+      capReservationId: input.capReservationId, pageCount: receipts.length,
+    })
+    : null;
+  const gatewayCode = gateway !== null && !gateway.ok ? gateway.code : null;
+  const receiptsRefused = receipts === null || foreignReservation || chunkCode !== null
+    || gatewayCode !== null;
   const receiptsRecorded = receiptsRefused || receipts === null ? 0
     : await input.store.recordReceipts(gateReceiptRows(receipts, {
       workspaceKey: input.workspaceKey,
@@ -1259,12 +1436,30 @@ export async function completeGateDispatch(input: {
       versionKey: input.versionKey ?? null,
       operationKey: input.operationKey,
       chunk: input.chunk ?? null,
+      gatewaySummary: gateway?.ok ? gateway.summary : null,
     }));
   const amount: ReceiptSettleAmount = receipts === null || foreignReservation || chunkCode !== null
+      || gatewayCode !== null
     ? {
       ...settleAmountFromUsage(null, input.reservedMicro), batchesSettled: 0,
     }
     : settleAmountFromReceipts(receipts, input.reservedMicro, input.capReservationId);
+  /*
+    CORE-8 spend + the extra calls' spend, one number; unknown anywhere (usage missing, or a gateway
+    row whose spend is unknown) keeps the full reserve: never estimated down. A refused summary books
+    the full reserve (the calls were made) but is reported as NOT settled from evidence.
+  */
+  let gatewaySpendMicro = 0;
+  if (gateway?.ok) {
+    gatewaySpendMicro = gateway.summary.extraSpendMicroUsd;
+    if (gateway.summary.extraSpendUnknownRows > 0 && !amount.usageMissing) {
+      amount.settledMicro = input.reservedMicro;
+      amount.usageMissing = true;
+    } else if (!amount.usageMissing) {
+      amount.settledMicro += gatewaySpendMicro;
+      amount.reserveUnderrun = amount.settledMicro > input.reservedMicro;
+    }
+  }
   const servedModels = new Set(
     (receipts ?? []).map((receipt) => receipt.servedModelId)
       .filter((model): model is string => model !== null));
@@ -1274,11 +1469,12 @@ export async function completeGateDispatch(input: {
     servedModel: servedModels.size === 1 ? [...servedModels][0] : null,
   });
   return {
-    settled: settled.ok, code: settled.code, settledMicro: amount.settledMicro,
+    settled: settled.ok && gatewayCode === null, code: settled.code, settledMicro: amount.settledMicro,
     usageMissing: amount.usageMissing, reserveUnderrun: amount.reserveUnderrun,
     batchesSettled: amount.batchesSettled,
     receiptsRecorded, receiptsRefused,
     ...(input.chunk || input.chunkRefusal ? { chunkCode } : {}),
+    ...(input.gatewaySummaryEnabled === true ? { gatewayCode, gatewaySpendMicro } : {}),
   };
 }
 

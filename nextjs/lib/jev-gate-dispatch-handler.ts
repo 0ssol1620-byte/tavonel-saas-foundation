@@ -1,6 +1,7 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import {
   completeGateDispatch,
+  gatewaySummaryEnabled,
   parseJevChunk,
   prepareGateDispatch,
   releaseGateDispatch,
@@ -193,6 +194,7 @@ export async function handleJevGateDispatch(
       return json({ ok: released.ok, code: released.code });
     }
 
+    const gatewayOn = gatewaySummaryEnabled(deps.env);
     if (action === "complete") {
       const capReservationId = boundedString(body.capReservationId, 128);
       const reservedMicro = body.reservedMicro;
@@ -224,7 +226,18 @@ export async function handleJevGateDispatch(
         responseSha256: rawResponseSha && HEX64.test(rawResponseSha) ? rawResponseSha : null,
         chunk: chunkRefusal ? null : chunk,
         chunkRefusal,
+        // Flag OFF: these three keys are absent, so the call is identical to before.
+        ...(gatewayOn
+          ? {
+            gatewaySummaryEnabled: true, gatewaySummary: body.gatewaySummary,
+            gatewayMode: body.gatewayMode,
+          }
+          : {}),
       });
+      if (completion.gatewayCode) {
+        // Summary refused after the reader was billed: the control plane booked the full reserve.
+        return json({ ...completion, ok: false, code: completion.gatewayCode, settleCode: completion.code }, 422);
+      }
       if (completion.chunkCode === "CHUNK_STORE_UNAVAILABLE") {
         // Transient: nothing stored, nothing settled; the sender retries complete.
         return json({ ...completion, ok: false, code: completion.chunkCode }, 503);
@@ -276,6 +289,7 @@ export async function handleJevGateDispatch(
         inputSha256: identity.inputSha256,
       },
       now: now(),
+      ...(gatewayOn ? { gatewaySummaryEnabled: true } : {}),
     });
     if (plan.kind === "champion") {
       return champion(plan.reasonCodes);
