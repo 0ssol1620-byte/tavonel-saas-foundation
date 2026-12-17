@@ -10,6 +10,10 @@ returns them. Everything here is additive and cannot reach the OCR answer:
 * It only ever sees pages the signed context already admitted and CORE-8 already SCORED (so the cap reservation,
   the consent and the page cap were checked upstream), and it runs on a daemon thread after the response body is
   built, so the answer is neither delayed nor changed.
+* A second switch, ``TAVONEL_JEV_GATEWAY_SHADOW_ENABLED`` (exact ``true``) plus ``TAVONEL_JEV_GATEWAY_LEDGER_PATH``,
+  routes every extra provider call through the Decision Gateway (``jev_pageflags_gateway``): one gateway ledger row per
+  call, a run summary next to the CORE-8 spend, never in the receipt. Gateway switch on without its ledger path means no
+  run at all (an extra call must never go unaccounted). Gateway off: this module behaves exactly as before.
 * Results go to the local JSONL ledger only. They are never put in ``gateReceipts`` (the control plane validates an
   exact 32-key CORE-8 receipt) and never in the OCR body.
 * ``schedule`` and the worker thread swallow every exception; a failure becomes one ``ERROR_WIRING`` ledger row
@@ -27,6 +31,8 @@ from typing import Any, Final
 
 ENV_FLAG: Final = "TAVONEL_JEV_PAGEFLAGS_SHADOW_ENABLED"
 ENV_LEDGER: Final = "TAVONEL_JEV_PAGEFLAGS_LEDGER_PATH"
+ENV_GATEWAY: Final = "TAVONEL_JEV_GATEWAY_SHADOW_ENABLED"  # same NAME as jev_decision_gateway.ENV_ENABLED (a test pins it)
+ENV_GATEWAY_LEDGER: Final = "TAVONEL_JEV_GATEWAY_LEDGER_PATH"
 LOG = logging.getLogger("uvicorn.error")
 _LEDGER_LOCK = Lock()
 
@@ -55,6 +61,10 @@ def schedule(
         ledger = (source.get(ENV_LEDGER) or "").strip()
         if source.get(ENV_FLAG) != "true" or not ledger:
             return False
+        gateway_on = source.get(ENV_GATEWAY) == "true"
+        gateway_ledger = (source.get(ENV_GATEWAY_LEDGER) or "").strip()
+        if gateway_on and not gateway_ledger:
+            return False
         if not isinstance(context, Mapping) or context.get("mode") != "shadow" or not context.get("capReservationId"):
             return False
         eligible = [
@@ -65,12 +75,24 @@ def schedule(
         if not eligible:
             return False
         frozen_context = dict(context)
+        frozen_core8 = [dict(r) for r in core8_receipts]
 
         def run() -> None:
             try:
                 import jev_pageflags  # imported only when the flag is on
 
-                _append(ledger, jev_pageflags.evaluate_pageflags(eligible, frozen_context))
+                if not gateway_on:
+                    _append(ledger, jev_pageflags.evaluate_pageflags(eligible, frozen_context))
+                    return
+                import jev_pageflags_gateway  # imported only when both flags are on
+
+                gated = jev_pageflags_gateway.GatedPost(
+                    eligible, frozen_context, {ENV_GATEWAY: "true"}, lambda row: _append(gateway_ledger, [row])
+                )
+                receipts = jev_pageflags.evaluate_pageflags(eligible, frozen_context, post=gated)
+                gated.relabel(receipts)
+                _append(ledger, receipts)
+                gated.write_summary(frozen_core8)
             except Exception as exc:
                 try:
                     _append(ledger, [{"schemaVersion": "tavonel.jev_pageflags_receipt.v1", "state": "ERROR_WIRING",
