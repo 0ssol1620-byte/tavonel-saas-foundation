@@ -308,7 +308,7 @@ function normalizeChunksForCompile(
   const activeDateByDoc = new Map<string, string | null>();
   const chunkReferenceDates = new Map<string, string>();
   const normalized = chunks.map((chunk) => {
-    let activeDate = activeDateByDoc.has(chunk.sourceId)
+    const activeDate = activeDateByDoc.has(chunk.sourceId)
       ? activeDateByDoc.get(chunk.sourceId)!
       : readDocumentReferenceDate(options.documentReferenceDates, chunk.sourceId);
     const result = normalizeTemporalTextWithReferenceDates(chunk.text, activeDate);
