@@ -3029,8 +3029,8 @@ export const PUBLIC_MARKETING_AFFECTED_BROWSER_FILES = Object.freeze([
 // B-01 (2026-10-19): package.json re-pinned after review of the one later delta, P2-17 daf71ecb: `test:scripts` also runs
 // scripts/release-gate-check.test.mjs, and a `release:gate-check` script runs the read-only check. Two script lines, no
 // dependency, lockfile or engine change; the lockfile pin is unchanged.
-// SEC (2026-10-25): both pins re-pinned after review of the next 15.5.24 → 15.5.28 security bump (GHSA-2464-fhr4-w9xw): package.json range
-// ^15.5.9 → ^15.5.28; the lockfile moves only next, sharp 0.35.4 → 0.35.5, @img/sharp-libvips-* 1.3.3 → 1.3.4 and next's own caniuse-lite,
+// SEC (2026-10-25): both pins re-pinned after review of the next 15.5.24 ??15.5.28 security bump (GHSA-2464-fhr4-w9xw): package.json range
+// ^15.5.9 ??^15.5.28; the lockfile moves only next, sharp 0.35.4 ??0.35.5, @img/sharp-libvips-* 1.3.3 ??1.3.4 and next's own caniuse-lite,
 // nanoid and source-map-js. Lockfile-only resolution, no source change.
 // D-05 R4 (PR #176): package.json re-pinned after one script delta: `prebuild` now starts with
 // `node scripts/gate-surface.mjs --deploy`, the gate-surface digest step. No dependency, lockfile or engine change.
@@ -3111,7 +3111,7 @@ export const ASK_ANSWERABILITY_E2_AFFECTED_UNIT_FILES = Object.freeze(['eval/ask
 // No browser suite: nothing renders it yet (B4). Never nativeReuse.
 export const LIBRARY_ORGANIZE_B2_AFFECTED_PATHS = Object.freeze(['lib/library-methods.ts', 'lib/library-shadow.test.ts', 'lib/library-shadow.ts']);
 export const LIBRARY_ORGANIZE_B2_AFFECTED_UNIT_FILES = Object.freeze(['lib/collection-compile-run.test.ts', 'lib/library-shadow.test.ts']);
-// W2-D intake (codex/w2-d-20261108, PROGRAM-2026-11-04 §4.D D1/D3): the stage-1 capability-route suite and the table
+// W2-D intake (codex/w2-d-20261108, PROGRAM-2026-11-04 吏?.D D1/D3): the stage-1 capability-route suite and the table
 // product-DPI Arena harness with its Python suite. Repository-relative, because the harness lives beside the CDR. The shared
 // ceiling, the CDR, reader and worker sources keep their owners (table-read-intake-ceiling, cdr-cloudrun-service,
 // ocr-gpu-worker, ocr-worker). The two direct suites are the stage-1 route suite and the cross-tree pin; the harness's own
@@ -3866,7 +3866,7 @@ export const AFFECTED_GROUPS = Object.freeze([
   // the page renders, which reuses failureSentence from lib/workspace-failure-copy.ts. Selecting it adds no unit file to the pinned lifecycle list.
   affectedGroup('workspace-lifecycle',/^nextjs\/(?:app\/workspace\/.+|app\/workspace-no1\.css|components\/(?:world-studio-ultimate|world-directory-tree|world-ontology-viewer|world-graph-canvas|workspace-ultimate-shell)(?:\.module\.css|\.tsx)|components\/workspace-switch-notice\.tsx|components\/world-visual\/.+|lib\/(?:visual-world-model|world-graph-layout|workspace-failure-copy|workspace-switch|world-directory-and-ontology)(?:\.test)?\.ts|lib\/workspace-existing-compile\.test\.ts|lib\/world-explorer-navigation\.ts|e2e\/world-lifecycle\.spec\.ts)$/,
     { unitFiles: ['lib/world-directory-and-ontology.test.ts', 'lib/visual-world-model.test.ts', 'lib/world-graph-layout.test.ts', 'lib/workspace-failure-copy.test.ts', 'lib/workspace-existing-compile.test.ts'], browserFiles: ['e2e/world-lifecycle.spec.ts'], nativeReuse: true }),
-  // V36 UI (W36-12 / W36-22, PR #294): the imported screens keep their own group under components/v36 and lib/v36 — the route map
+  // V36 UI (W36-12 / W36-22, PR #294): the imported screens keep their own group under components/v36 and lib/v36 ??the route map
   // and truth labels, the ontology question card, the evidence preview reasons. Unit-only: the World Studio browser suite these
   // components sit in is already selected by workspace-lifecycle on the same change, so this owner adds no browser, database,
   // worker or build lane. Product UI on existing surfaces, so nativeReuse stays on and no fresh native run is claimed.
@@ -3927,7 +3927,7 @@ export const AFFECTED_GROUPS = Object.freeze([
   // of the shared map. Separate from the historical 424 Explore repair report, which keeps its own planExploreRepairBrowserRuns.
   affectedGroup('explore-answer', /^nextjs\/(?:lib\/explore-(?:(?:sample|story)(?:\.test)?|entry-proof\.test)\.ts|components\/explore\/(?:ask-overlay|evidence-act|evidence-workbench(?:\.test)?|technical-details)\.tsx|e2e\/explore\.spec\.ts)$/,
     { unitFiles: ['lib/explore-entry-proof.test.ts', 'lib/explore-sample.test.ts', 'lib/explore-story.test.ts', 'lib/visual-world-model.test.ts', 'components/explore/evidence-workbench.test.tsx'], browserFiles: ['e2e/explore.spec.ts'] }),
-  // Guided Proof Journey (2026-12-09, the 3-minute no-account path in §8-7): exactly the rail's
+  // Guided Proof Journey (2026-12-09, the 3-minute no-account path in 吏?-7): exactly the rail's
   // component, its stylesheet, the copy and recorded-exchange module, and the one suite written with
   // them. That suite is `lib/*.test.ts` on purpose -- it renders the rail with `createElement` rather
   // than JSX, so the Repair selector's own unit rule (`lib/**/*.test.ts`, or a path registered by
@@ -3937,7 +3937,7 @@ export const AFFECTED_GROUPS = Object.freeze([
   // owners above already select; this owner takes no browser row and no reviewed project width.
   affectedGroup('explore-proof-journey', /^nextjs\/(?:components\/explore\/proof-journey(?:\.module\.css|\.tsx)|lib\/explore-proof-journey(?:\.test)?\.ts)$/,
     { unitFiles: ['lib/explore-proof-journey.test.ts'] }),
-  // Masterplan v2 §0-2 #2 and #4 (2026-12-10): the pre-payment file check on /pricing and the
+  // Masterplan v2 吏?-2 #2 and #4 (2026-12-10): the pre-payment file check on /pricing and the
   // cohort report behind the activation numbers. Public product UI plus one read-only operator
   // CLI, so never nativeReuse. The check adds no route and reuses the workspace preflight's
   // planner (`lib/intake/split-plan.ts`) and reader (`lib/page-count.ts`), whose own owners keep
@@ -4382,6 +4382,13 @@ export const AFFECTED_GROUPS = Object.freeze([
   affectedGroup('v34-visual-assets',
     /^nextjs\/public\/(?:v34|evidence)\/[^/]+\.(?:avif|webp)$/,
     { unitFiles: ['lib/v34/visual-assets.test.ts'] }),
+  // SOTAWIRE measurement route and default-OFF switchboard (PR #460, 2026-12-18): the measurement-only
+  // route is closed unless its env gate is set, and every SOTA module is inert without an explicit input.sota.
+  // Its own suites (including the flag-off golden) run here; retrieval-pipeline, retrieval-profile and
+  // route-classification already have owners of their own.
+  affectedGroup('sotawire-measurement',
+    /^nextjs\/(?:app\/api\/internal\/sota-measurement\/search\/route\.ts|docs\/research\/SOTA1_MEMORY_DESIGN_2026-12-13\.md|lib\/__fixtures__\/sota-wiring\/[A-Za-z0-9_.-]+\.(?:json|ts)|lib\/(?:conversation-turns|exact-terms|multihop-planning|relative-date|temporal-validity|sota-measurement|sota-wiring)(?:\.test)?\.ts|lib\/(?:retrieval-sota-flag-off|retrieval-sota-wiring|sota-measurement-route|sota-wiring)\.test\.ts)$/,
+    { unitFiles: ['lib/conversation-turns.test.ts', 'lib/exact-terms.test.ts', 'lib/multihop-planning.test.ts', 'lib/relative-date.test.ts', 'lib/retrieval-sota-flag-off.test.ts', 'lib/retrieval-sota-wiring.test.ts', 'lib/sota-measurement-route.test.ts', 'lib/sota-wiring.test.ts', 'lib/temporal-validity.test.ts'] }),
   ...Object.entries({ ...V34_PROGRAM_AFFECTED_OWNERS, ...V34_PROGRAM_PENDING_OWNERS }).map(([group, { paths, boundPaths = [], unitFiles, browserFiles, externalChecks }]) =>
     affectedGroup(group, new RegExp(`^nextjs/(?:${exactPathAlternation([...paths, ...boundPaths])})$`), { unitFiles, browserFiles, externalChecks, requireExecutedCheck: true })),
 ]);const regularModes = ['100644', '100755'];
