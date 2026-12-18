@@ -22,6 +22,7 @@ import {
   SOTA_CHANNEL_CANDIDATE_LIMIT, SOTA_FUSION_WEIGHTS, SOTA_RRF_K, sotaActive, sotaNeedsPool,
   type SotaDiagnostics, type SotaPoolUnit, type SotaWiringConfig,
 } from "./sota-wiring";
+import { SOTA_SEMANTIC_ANCHOR_K } from "./sota-fusion";
 import {
   findLatestCompletedRun,
   loadStructureCandidates,
@@ -705,6 +706,12 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   let rerankerApplied = false;
   let orderedIds: string[];
   const scoreById = new Map<string, number | null>();
+  // Reranker (or baseline fused) top-K, taken before post-rerank RRF overwrites orderedIds.
+  // Stubs (< 20 chars, e.g. "Hey Caroline", "FIG") never consume an anchor slot.
+  let semanticAnchorIds: string[] = [];
+  const pickSemanticAnchors = (ids: readonly string[]): string[] => ids
+    .filter((id) => (unitById.get(id)?.text ?? "").trim().length >= 20)
+    .slice(0, SOTA_SEMANTIC_ANCHOR_K);
 
   const hasSotaSignal = sotaDiagnostics !== undefined && (
     sotaDiagnostics.bm25Count > 0
@@ -734,6 +741,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
     rerankerApplied = outcome.rerankerApplied;
     if (!outcome.rerankerApplied && outcome.reason) degradations.push(`reranker not applied: ${outcome.reason}`);
     orderedIds = outcome.ranked.map((item) => item.id);
+    semanticAnchorIds = pickSemanticAnchors(orderedIds);
     for (const item of outcome.ranked) scoreById.set(item.id, item.rerankerScore);
 
     // Post-rerank RRF (k=60): fuse the cross-encoder ranking with all active SOTA/base
@@ -761,6 +769,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   } else {
     degradations.push("reranker not applied: no reranker configured");
     orderedIds = fusedTop.filter((item) => unitById.has(item.id)).map((item) => item.id);
+    semanticAnchorIds = pickSemanticAnchors(orderedIds);
   }
 
   // A provider call can take time. Recheck before releasing context after reranking.
@@ -854,6 +863,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
       }),
       {
         limit: contextLimit,
+        pinnedIds: semanticAnchorIds.filter((id) => eligibleById.has(id)),
         ...(mmrConfig.lambda !== undefined ? { lambda: mmrConfig.lambda } : {}),
         ...(mmrConfig.nearDuplicateThreshold !== undefined ? { nearDuplicateThreshold: mmrConfig.nearDuplicateThreshold } : {}),
       },

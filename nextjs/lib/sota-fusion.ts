@@ -259,7 +259,12 @@ export type MmrOptions = {
   lambda?: number;
   nearDuplicateThreshold?: number;
   sameDocumentPenalty?: number;
+  /** Ids guaranteed the first slots (in order); near-duplicate pins collapse to the first. Unknown ids are ignored. */
+  pinnedIds?: readonly string[];
 };
+
+/** Top-K cross-encoder/semantic anchors guaranteed a slot in the final packet. */
+export const SOTA_SEMANTIC_ANCHOR_K = 3;
 
 export type MmrSelectionResult = {
   selectedIds: string[];
@@ -317,12 +322,23 @@ export function selectDiverseMmr(
     if (docId) selectedDocCounts.set(docId, (selectedDocCounts.get(docId) ?? 0) + 1);
   };
 
-  // Pick 1: highest-relevance candidate (input is relevance-ordered; take max relevance).
-  let firstIndex = 0;
-  for (let i = 1; i < candidates.length; i += 1) {
-    if (normRel[i]! > normRel[firstIndex]!) firstIndex = i;
+  // Pinned semantic anchors first, keeping near-duplicate suppression among pins.
+  for (const id of options.pinnedIds ?? []) {
+    if (selectedIndices.length >= limit) break;
+    const i = candidates.findIndex((candidate) => candidate.id === id);
+    if (i < 0 || selectedSet.has(i)) continue;
+    const dup = selectedIndices.some((p) => tokenJaccard(tokenSets[i]!, tokenSets[p]!) >= nearDuplicateThreshold);
+    if (!dup) recordPick(i);
   }
-  recordPick(firstIndex);
+
+  // Pick 1: highest-relevance candidate (input is relevance-ordered; take max relevance).
+  if (selectedIndices.length === 0) {
+    let firstIndex = 0;
+    for (let i = 1; i < candidates.length; i += 1) {
+      if (normRel[i]! > normRel[firstIndex]!) firstIndex = i;
+    }
+    recordPick(firstIndex);
+  }
 
   while (selectedIndices.length < limit) {
     let bestDistinctIndex = -1;
