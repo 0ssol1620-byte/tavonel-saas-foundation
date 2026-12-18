@@ -21,6 +21,7 @@
 import Link from "next/link";
 import type { Route } from "next";
 import WorldCanvas from "@/components/world-visual/world-canvas";
+import ChangeDiffBar from "./change-diff-bar";
 import ParallelView from "./parallel-view";
 import styles from "./explore-stage.module.css";
 import { EXPLORE_COPY, type ExploreChangeArrivalView, type ExploreChangeView } from "@/lib/explore-story";
@@ -108,6 +109,14 @@ function Timeline({ steps }: { steps: ExploreChangeView["timeline"] }) {
               {n(step.arrival.compiledPageCount)} OF {n(step.arrival.pageCount)} PAGES ·{" "}
               {n(step.arrival.regionCount)} REGIONS
             </p>
+            <ChangeDiffBar
+              added={step.objects.added}
+              rebuilt={step.objects.rebuilt}
+              removed={step.objects.removed}
+              untouched={step.objects.untouched}
+              compact
+              label={`${step.id.toUpperCase()} object diff`}
+            />
             <dl className={styles.timelineCounts}>
               <div>
                 <dt>Added</dt>
@@ -227,6 +236,14 @@ export default function ChangeAct({
           {change.counts.untouched.toLocaleString("en-US")} kept their identity untouched.
         </p>
         <p className={styles.changeCaption}>{EXPLORE_COPY.changeCaption}</p>
+
+        <ChangeDiffBar
+          added={change.counts.added}
+          rebuilt={change.counts.rebuilt}
+          removed={change.counts.removed}
+          untouched={change.counts.untouched}
+          label="Compiled World object diff"
+        />
 
         {/*
           The figures, then the primitives they were derived from.

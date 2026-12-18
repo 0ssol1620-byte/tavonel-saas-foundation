@@ -197,7 +197,7 @@ export default function EvidenceAct({
         ) : null}
         {active ? <p className={styles.evidenceLead}>{EXPLORE_COPY.evidenceLead}</p> : null}
         {active ? (
-          <SourceSheet regions={sheet} activeId={active.id} onSelectRegion={onSelectRegion} />
+          <SourceSheet regions={sheet} activeId={active.id} onSelectRegion={onSelectRegion} spotlight />
         ) : (
           <p className={styles.paneEmpty}>
             This object carries no page-bound region in the compiled artifact, so there is no source

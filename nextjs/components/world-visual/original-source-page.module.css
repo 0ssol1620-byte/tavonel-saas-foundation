@@ -88,6 +88,10 @@
   background: var(--paper, #f4f1ea);
 }
 
+.page[data-spotlight="1"] {
+  overflow: hidden;
+}
+
 .page canvas { display: block; max-width: none; }
 
 /*
@@ -112,6 +116,20 @@
   box-sizing: border-box;
   transition: left var(--dur-3, 200ms) var(--ease-out, ease), top var(--dur-3, 200ms) var(--ease-out, ease),
     width var(--dur-3, 200ms) var(--ease-out, ease), height var(--dur-3, 200ms) var(--ease-out, ease);
+}
+
+/* Spotlight BBox scrim: dims the surrounding page inside `.page` while keeping the cited region at 100% paper clarity. */
+.page[data-spotlight="1"] .selection {
+  background: transparent;
+  border: 2px solid var(--verified);
+  box-shadow: 0 0 0 9999px rgba(8, 12, 16, 0.42), 0 0 0 2px var(--verified);
+}
+
+@media (forced-colors: active) {
+  .page[data-spotlight="1"] .selection {
+    border-color: Highlight;
+    box-shadow: none;
+  }
 }
 
 .message {

@@ -30,7 +30,6 @@ import type { Route } from "next";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Search } from "lucide-react";
-import Logomark from "@/components/logomark";
 import { trackFunnel, trackFunnelOnce } from "@/lib/funnel-events";
 
 
@@ -498,34 +497,11 @@ export default function ExploreStage({ access, model, layout, change, answers, t
 
   return (
     <main id="main" className={styles.page} data-template="T4">
-      <header className={styles.header}>
-        {/*
-          chrome-01. One wordmark everywhere. The header, the footer and the share card set
-          TAVONEL in the mono lockup; here it was a bare `<b>` inheriting this header's 12px
-          sans, which made /explore the one page where the brand mark is a different typeface.
-          `.wordmark` is the global lockup and carries the face; `.brand` keeps the stage's own
-          colour and its 44px target.
-        */}
-        <Link href="/" className={`wordmark ${styles.brand}`}>
-          <Logomark size={20} />
-          <b>TAVONEL</b>
-        </Link>
+      <header className={styles.header} data-stage-bar="1">
         <p className={styles.crumb}>
           <span>WORLD</span>
           <span className={styles.badge}>{EXPLORE_COPY.badge}</span>
         </p>
-        {/*
-          BA-029. Two bordered boxes of the same weight are not a hierarchy, and an unlabelled X
-          on a page a visitor arrives at from a marketing CTA is a dead end: the logomark was the
-          only way back and nothing said so. So the drawer opener is a quiet text button and the
-          exit names its destination rather than drawing a glyph.
-        */}
-        {/*
-          G1-021. This page replaces the site header, and a visitor who arrives here from a search
-          had TECHNICAL DETAILS and one link home -- no way to Product, Pricing or Contact without
-          going back to the top and starting again. Three links, not a menu: the stage is the page,
-          and reproducing the whole navigation over it would undo what the stage is for.
-        */}
         <div className={styles.headerActions}>
           <nav className={styles.siteLinks} aria-label="TAVONEL">
             {/* Conversion pass 2026-11-09 (funnel audit fix 3): Pricing and the access action stay on a phone, Product folds. */}

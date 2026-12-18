@@ -16,8 +16,17 @@
   margin: 0 0 14px;
   padding: clamp(14px, 1.8vw, 20px);
   background: var(--g1);
-  border: 1px solid var(--hairline);
-  border-radius: 8px;
+  border: 1px solid var(--glass-border, var(--hairline));
+  border-radius: 10px;
+  box-shadow: inset 0 1px 0 var(--glass-highlight, transparent);
+}
+
+@supports (backdrop-filter: blur(1px)) {
+  .journey {
+    background: var(--glass-bg, var(--g1));
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
 }
 
 .intro {
@@ -168,14 +177,47 @@
 
 .exchange {
   margin-top: 20px;
-  padding-top: 18px;
-  border-top: 1px solid var(--hairline);
+  padding: 18px;
+  background: var(--g1);
+  border: 1px solid var(--glass-border, var(--hairline));
+  border-radius: 10px;
 }
 
 .exchangeHead {
   display: grid;
-  gap: 8px;
+  gap: 10px;
   max-width: 78ch;
+}
+
+.packetBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.packetMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.packetMeta li {
+  padding: 3px 8px;
+  color: var(--text-mid);
+  background: var(--ground);
+  border: 1px solid var(--hairline);
+  border-radius: 4px;
+  font: 500 12px/1.3 var(--f-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+}
+
+.packetMeta li[data-status="ok"] {
+  color: var(--verified);
+  border-color: var(--verified-dim);
 }
 
 .badge {
@@ -212,6 +254,29 @@
   line-height: 1.65;
 }
 
+.packetTabs {
+  display: none;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.packetTabs button {
+  flex: 1;
+  min-height: 44px;
+  padding: 8px 12px;
+  color: var(--text-mid);
+  background: var(--g2);
+  border: 1px solid var(--v34-d-control-border);
+  border-radius: 6px;
+  font: 500 13px/1.3 var(--f-sans);
+}
+
+.packetTabs button[aria-pressed="true"] {
+  color: var(--text-hi);
+  border-color: var(--source);
+  box-shadow: inset 0 0 0 1px var(--source);
+}
+
 .frames {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -226,10 +291,27 @@
   min-width: 0;
 }
 
-.frames figcaption {
+.frameHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   color: var(--text-lo);
   font: 600 12px/1.4 var(--f-sans);
   letter-spacing: 0.04em;
+}
+
+.copyButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 6px 12px;
+  color: var(--text-mid);
+  background: var(--g2);
+  border: 1px solid var(--v34-d-control-border);
+  border-radius: 6px;
+  font: 500 12px/1 var(--f-sans);
 }
 
 .frames pre {
@@ -243,6 +325,25 @@
   border-radius: 6px;
   font: 12px/1.6 var(--f-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   white-space: pre;
+}
+
+/* Syntax tokens tuned to WCAG AA contrast on var(--ground) */
+.tok_key { color: var(--source); }
+.tok_string { color: var(--verified); }
+.tok_number { color: var(--changed); }
+.tok_boolean { color: var(--text-hi); font-weight: 600; }
+.tok_null { color: var(--text-lo); }
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .trimNote {
@@ -290,8 +391,11 @@
 
 /* WO-CI-15's rule, kept here too: a hover belongs to a fine pointer, never a touch device. */
 @media (hover: hover) and (pointer: fine) {
-  .stepAction:not(:disabled):hover {
+  .stepAction:not(:disabled):hover,
+  .copyButton:hover,
+  .packetTabs button:hover {
     border-color: var(--source);
+    color: var(--text-hi);
   }
 }
 
@@ -320,6 +424,16 @@
   }
   .explain {
     margin-top: 8px;
+  }
+  .packetTabs {
+    display: flex;
+  }
+  .frames {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .frames[data-active-tab="request"] figure[data-packet-pane="response"],
+  .frames[data-active-tab="response"] figure[data-packet-pane="request"] {
+    display: none;
   }
 }
 

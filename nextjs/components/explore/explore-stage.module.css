@@ -74,6 +74,12 @@
   --unresolved: var(--v34-d-error);
   --failed: var(--v34-d-error);
   --stage-action: var(--v34-d-signal);
+  /* Dark-glass surface tokens for /explore stage panels (with solid --g1 fallback where backdrop-filter is unsupported). */
+  --glass-bg: color-mix(in srgb, var(--v34-d-panel) 78%, transparent);
+  --glass-bg-elevated: color-mix(in srgb, var(--v34-d-panel) 88%, transparent);
+  --glass-border: var(--v34-d-hair-16);
+  --glass-border-active: var(--verified-dim);
+  --glass-highlight: color-mix(in srgb, var(--v34-d-ink) 6%, transparent);
 }
 @media (max-width: 760px) {
   .page { --v34-bar: 61px; }
@@ -94,47 +100,67 @@
 /* ------------------------------------------------------------------ header */
 
 /*
-  UX-L2 (UX-PLAN-2026-10-17 §5.2, R1): the stage keeps its own header row, on the site header's
-  geometry -- the container edge (app/chrome-v2.css --chrome-edge) and --tv-header-h -- so the
-  wordmark does not jump 32px left and the bar 8px shorter when a reader opens the sample. It was
-  clamp(14px, 3vw, 40px) and 56px. Below 821px the row still wraps to a second line of actions.
+  1-row stage control strip directly beneath the retained V34 SiteHeader: eliminates the duplicate
+  TAVONEL wordmark row while preserving context crumb, Pricing/access exits, Technical details, and
+  44px touch targets on a single compact line.
 */
 .header {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  display: flex;
   align-items: center;
-  gap: 16px;
-  min-height: var(--tv-header-h);
-  padding: 0 var(--chrome-edge);
-  border-bottom: 1px solid var(--hairline);
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  gap: 12px;
+  min-height: 48px;
+  padding: 2px var(--chrome-edge);
+  background: var(--g1);
+  border-bottom: 1px solid var(--glass-border);
   font: 12px var(--f-sans);
   letter-spacing: 0.06em;
 }
 
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-height: 44px;
-  color: var(--text-hi);
+@supports (backdrop-filter: blur(1px)) {
+  .header {
+    background: var(--glass-bg);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
 }
 
 .crumb {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  min-width: 0;
   margin: 0;
   color: var(--text-lo);
+  white-space: nowrap;
 }
 
-.badge { color: var(--text-mid); }
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  color: var(--text-mid);
+  background: var(--v34-d-hair-08);
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
 
 .headerActions {
   display: flex;
   justify-content: flex-end;
   align-items: center;
+  flex-wrap: nowrap;
   gap: 12px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
+
+.headerActions::-webkit-scrollbar { display: none; }
 
 /*
   G1-021. The three ways back into the site, in the same quiet 12px text as the two actions beside
@@ -239,17 +265,23 @@
 .railRow {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: 8px 18px;
+  align-items: center;
+  gap: 8px 16px;
 }
 
 .rail {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   min-width: 0;
   max-width: 100%;
-  border: 1px solid var(--hairline-hi);
+  overflow-x: auto;
+  scrollbar-width: none;
+  background: var(--g1);
+  border: 1px solid var(--glass-border);
+  border-radius: 8px;
 }
+
+.rail::-webkit-scrollbar { display: none; }
 
 .rail button {
   min-height: 44px;
@@ -260,10 +292,11 @@
   border-right: 1px solid var(--hairline);
   font: 12px var(--f-sans);
   letter-spacing: 0.06em;
+  white-space: nowrap;
 }
 
 .rail button:last-child { border-right: 0; }
-.rail button[aria-current="step"] { color: var(--text-hi); background: var(--g2); }
+.rail button[aria-current="step"] { color: var(--text-hi); background: var(--v34-d-hair-08); }
 
 .actCaption {
   flex: 1;
@@ -335,7 +368,85 @@
   gap: 14px;
   padding: clamp(12px, 1.6vw, 18px);
   background: var(--g1);
-  border: 1px solid var(--hairline-hi);
+  border: 1px solid var(--glass-border);
+  border-radius: 10px;
+}
+
+@supports (backdrop-filter: blur(1px)) {
+  .worldAct {
+    background: var(--glass-bg);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+}
+
+.worldGlobeStage {
+  position: relative;
+  width: 100%;
+  margin-inline: auto;
+  overflow: hidden;
+  border-radius: 10px;
+  background: radial-gradient(circle at 50% 48%, color-mix(in srgb, var(--verified) 6%, var(--ground)), var(--ground) 72%);
+  border: 1px solid var(--glass-border);
+}
+
+.globeSvg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.globeRim {
+  stroke: var(--glass-border);
+  stroke-width: 1;
+}
+
+.globeGraticule path {
+  fill: none;
+  stroke: var(--v34-d-hair-16);
+  stroke-width: 0.75;
+  opacity: 0.55;
+}
+
+.globeAnchor {
+  fill: none;
+  stroke: var(--v34-d-hair-16);
+  stroke-width: 1;
+  opacity: 0.5;
+}
+
+.globeAnchor[data-selected="1"] {
+  stroke: var(--verified);
+  stroke-width: 1.5;
+  opacity: 0.9;
+}
+
+@keyframes packetFlow {
+  from { stroke-dashoffset: 48; }
+  to { stroke-dashoffset: 0; }
+}
+
+.packetPulse {
+  fill: none;
+  stroke: var(--verified);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-dasharray: 8 40;
+  opacity: 0.85;
+  animation: packetFlow 2.2s linear infinite;
+}
+
+.globeSvg[data-reduced="1"] .packetPulse {
+  animation: none;
+  stroke-dasharray: none;
+  opacity: 0.45;
+}
+
+@media (max-width: 820px) {
+  .globeSvg { display: none; }
 }
 
 /*
@@ -356,7 +467,9 @@
   world-visual's 560px floor still holds on a short screen, as it did before.
 */
 @media (min-width: 1101px) {
+  .worldAct > .worldGlobeStage,
   .worldAct > [role="group"] { width: min(100%, calc((100vh - var(--v34-bar) - 169px) * 1.6)); }
+  .worldGlobeStage > [role="group"] { width: 100%; }
 }
 
 .worldFoot {
@@ -528,8 +641,18 @@
 .objectCard {
   padding: clamp(18px, 2.4vw, 28px);
   background: var(--g2);
-  border: 1px solid var(--hairline-hi);
-  border-radius: var(--r-inst-lg, 8px);
+  border: 1px solid var(--glass-border);
+  border-radius: 10px;
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+
+@supports (backdrop-filter: blur(1px)) {
+  .objectCard,
+  .sourcePane [data-source-sheet] {
+    background: var(--glass-bg);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
 }
 
 /*
@@ -839,6 +962,84 @@
   line-height: 1.55;
 }
 
+/* Proportional Change diff bar */
+.diffBar {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.diffTrack {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  height: 10px;
+  padding: 2px;
+  background: var(--ground);
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.diffBar[data-compact="1"] .diffTrack {
+  height: 8px;
+}
+
+.diffSegment {
+  display: block;
+  min-width: 4px;
+  border-radius: 999px;
+  transition: width 220ms var(--ease, ease);
+}
+
+.diffSegment[data-diff-segment="added"],
+.diffSwatch[data-diff-segment="added"] { background: var(--verified); }
+
+.diffSegment[data-diff-segment="rebuilt"],
+.diffSwatch[data-diff-segment="rebuilt"] { background: var(--changed); }
+
+.diffSegment[data-diff-segment="removed"],
+.diffSwatch[data-diff-segment="removed"] { background: var(--unresolved); }
+
+.diffSegment[data-diff-segment="untouched"],
+.diffSwatch[data-diff-segment="untouched"] { background: var(--v34-d-hair-16); }
+
+.diffLegend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: 12px/1.4 var(--f-sans);
+  color: var(--text-mid);
+  font-variant-numeric: tabular-nums;
+}
+
+.diffLegend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.diffLegend b {
+  color: var(--text-hi);
+  font-weight: 600;
+}
+
+.diffLegend small {
+  color: var(--text-lo);
+  font-size: 12px;
+}
+
+.diffSwatch {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  flex: none;
+}
+
 /* Five figures in one balanced row that fills the stage; two per row on a phone. */
 .changeCounts {
   display: grid;
@@ -1030,7 +1231,17 @@
   gap: 14px;
   padding: 18px;
   background: var(--g2);
-  border: 1px solid var(--hairline-hi);
+  border: 1px solid var(--glass-border);
+  border-radius: 10px;
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+
+@supports (backdrop-filter: blur(1px)) {
+  .askPanel {
+    background: var(--glass-bg-elevated);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+  }
 }
 
 .askPanel > header {
@@ -1121,7 +1332,15 @@
   grid-template-rows: auto 1fr;
   width: min(460px, 100vw);
   background: var(--g1);
-  border-left: 1px solid var(--hairline-hi);
+  border-left: 1px solid var(--glass-border);
+}
+
+@supports (backdrop-filter: blur(1px)) {
+  .drawer {
+    background: var(--glass-bg-elevated);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+  }
 }
 
 .drawer > header {
@@ -1315,10 +1534,11 @@
     The crumb takes a zero basis so it shares the wordmark's row while its longest word fits there
     and drops below it only when it does not.
   */
-  .header { display: flex; flex-wrap: wrap; justify-content: space-between; row-gap: 8px; padding-bottom: 8px; }
-  .crumb { flex: 1 1 0; flex-wrap: wrap; justify-content: flex-end; }
-  .headerActions { flex-basis: 100%; flex-wrap: wrap; justify-content: flex-start; }
-  .siteLinks { flex-wrap: wrap; }
+  .header { display: flex; flex-wrap: nowrap; justify-content: space-between; gap: 8px; min-height: 48px; }
+  .crumb { flex: 0 1 auto; overflow: hidden; }
+  .crumb > span:first-child { display: none; }
+  .headerActions { flex: 0 1 auto; flex-wrap: nowrap; justify-content: flex-end; gap: 8px; }
+  .siteLinks { flex-wrap: nowrap; gap: 8px; }
 
   .evidenceAct { grid-template-columns: 1fr; }
 
@@ -1405,9 +1625,6 @@
   .askBar:hover { color: var(--text-hi); }
   .askRegions button:hover { color: var(--text-hi); border-color: var(--verified); }
   .nextSourceNote a:hover { color: var(--text-hi); }
-  /* WO-CI-15. The wordmark's letters carry their own colour (`.wordmark b`), so the hover names them too. */
-  .brand:hover,
-  .brand:hover b { color: var(--text-mid); }
 }
 
 /*
@@ -1416,4 +1633,6 @@
 */
 @media (forced-colors: active) {
   .technicalButton { padding-inline: 8px; border: 1px solid ButtonText; }
+  .diffTrack { border: 1px solid ButtonText; }
+  .diffSegment { border: 1px solid CanvasText; }
 }
