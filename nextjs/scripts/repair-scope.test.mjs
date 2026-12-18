@@ -4052,6 +4052,25 @@ test('affected retrieval-hosting admission: the hosted adapters, the trust label
   }
 });
 
+test('affected retrieval-sota admission: the shared lexical tokenizer and its direct importer suites select the retrieval-sota owner', () => {
+  const unitFiles = ['lib/ask-evidence-window.test.ts', 'lib/lexical-tokens.test.ts', 'lib/multihop-planning.test.ts',
+    'lib/retrieval-cd-characterisation.test.ts', 'lib/retrieval-pipeline-korean-smoke.test.ts', 'lib/retrieval-sota-ablation-dry.test.ts',
+    'lib/sota-fusion.test.ts', 'lib/sota-wiring.test.ts'];
+  for (const path of ['nextjs/lib/lexical-tokens.ts', 'nextjs/lib/lexical-tokens.test.ts', 'nextjs/lib/sota-fusion.ts',
+    'nextjs/lib/sota-fusion.test.ts', 'nextjs/lib/retrieval-sota-ablation-dry.test.ts']) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['retrieval-sota'], path);
+  }
+  const map = affectedMap([affectedRecord('M', ['nextjs/lib/lexical-tokens.ts'])]);
+  assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles],
+    [[], [], ['retrieval-sota'], [...unitFiles].sort(), []], 'the tokenizer file selects its owner and every direct importer suite');
+  for (const sibling of ['nextjs/lib/lexical-tokens.ts.bak', 'nextjs/lib/lexical-tokens.tsx', 'nextjs/lib/lexical-token.ts']) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(sibling)).map(owner => owner.group), [], sibling);
+    const siblingMap = affectedMap([affectedRecord('A', [sibling], '000000', '100644')]);
+    assert.deepEqual([siblingMap.failures, siblingMap.unmappedPaths],
+      [['unmapped changed endpoint: ' + sibling], [sibling]], sibling);
+  }
+});
+
 // ---- Affected Home admission: thirty exact paths, ten direct suites and one browser suite in 1440/390/360/reduced-motion; the global
 // Vitest config is admitted apart from Home as finite shared test-discovery configuration ----
 import { HOME_AFFECTED_PATHS, HOME_AFFECTED_UNIT_FILES, HOME_AFFECTED_BROWSER_FILE, HOME_READER_HEADING_CSS_AFFECTED_PATHS, HOME_READER_HEADING_CSS_AFFECTED_UNIT_FILES, REPAIR_NODE_EVIDENCE_CONTRACT_FILE, REPAIR_NODE_GATE_RECEIPT_CONTRACT_FILE, VITEST_DISCOVERY_CONFIG_PATH, VITEST_DISCOVERY_INCLUDES, vitestDiscoveryConfigFailures } from './repair-scope.mjs';
