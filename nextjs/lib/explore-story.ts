@@ -98,7 +98,7 @@ export const EXPLORE_ACTS: Array<{ act: ExploreAct; query: string; label: string
 export const EXPLORE_COPY = {
   badge: "INTERACTIVE SAMPLE",
   hero: "Step inside a Compiled World.",
-  sub: "Explore how knowledge, relationships and answers remain connected to the exact source that supports them.",
+  sub: "Tavonel C-1 keeps knowledge, relationships and answers bound to the exact source region that supports them.",
   enter: "ENTER WORLD",
   worldHint: "Select an object",
   /*

@@ -333,7 +333,7 @@ function glanceRows(planCapabilities: readonly PlanCapabilityRow[], selfServiceE
     ],
     [
       "Units",
-      // WO-CAT-2 L2: a not_sold meter (KQU) is named only on a Request access plan's allowance line and its overage row.
+      // Units defines PCU; KQU is defined in its own overage row below (WO-CAT-2 N4).
       `A PCU is one standard page. A complex page uses up to ${COMPLEX_PAGE_MAX_STANDARD_PAGES} PCU.`,
     ],
     [
@@ -450,11 +450,10 @@ const SCENARIOS = SCENARIO_PAGES.map((pages) => ({
   the same routes. A buyer reading rows of ✓ learned nothing about why one plan costs more than
   another, and the things that do differ were spread between a card, a tile and a fold.
 
-  Included pages, seats and the plan's features come from `lib/billing-catalog.ts` (KQU and storage, not_sold
-  meters, are named only on a Request access card's allowance line and their overage rows: `revenue-paths.test.ts`);
-  how you get a plan is `planAvailability`, computed on the server. A catalog change moves the
-  table, but a closed purchase gate never leaves a visible "Checkout" promise behind. A row that
-  is the same on every plan belongs in "Limits" below, not in a column here.
+  Included pages, KQU, seats and the plan's features come from `lib/billing-catalog.ts`; how you
+  get a plan is `planAvailability`, computed on the server. A catalog change moves the table, but
+  a closed purchase gate never leaves a visible "Checkout" promise behind. A row that is the same
+  on every plan belongs in "Limits" below, not in a column here.
 */
 /** A plan is bought only where the server said so and the deployment's purchase action is open; otherwise it is requested. */
 function howYouGet(availability: PlanAvailability, checkoutOpen: boolean) {
@@ -466,6 +465,10 @@ function planDifferences(availability: PlanAvailabilityByCode, checkoutOpen: boo
     [label, ...CURRENT_CODES.map((code) => say(BILLING_OFFERS[code], code))] as const;
   return [
     row("Included standard pages each month", (offer) => grouped(offer.includedPages)),
+    // C1 masterplan §4-D: Personal and Developer share the 500-page allowance and differ in monthly
+    // knowledge queries (KQU), so the row that explains the price difference is shown here, from
+    // the catalog's `included.kqu`.
+    row("Included knowledge queries (KQU) each month", (offer) => `${grouped(offer.included.kqu)} KQU`),
     row("Seats", (offer) => grouped(offer.included.seats)),
     row("How you get it", (_offer, code) => howYouGet(availabilityOf(availability, code), checkoutOpen)),
     // WO-REL-4: "Review queue and version history" was read off a feature bullet and printed "—" for Personal and
@@ -1577,7 +1580,7 @@ export default function PricingPageClient({
 
                 Every row states the ceiling it is measured against and says on which plans that
                 ceiling holds, which on this deployment is all of them. A reader who came looking
-                for the plan that lifts the 80-page ceiling reads here that there is not one,
+                for the plan that lifts the per-source page ceiling reads here that there is not one,
                 instead of buying and finding out.
               */}
               <dl className="usage-estimator-fit" aria-label="How this corpus meets the compile ceilings">

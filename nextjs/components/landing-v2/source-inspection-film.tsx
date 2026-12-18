@@ -49,8 +49,8 @@ export default function SourceInspectionFilm({ korean = false }: { korean?: bool
       </>}
     </div>
     <figcaption>{korean
-      ? "준비된 공개 샘플 · 맥락은 미해결 상태입니다. 새 OCR·컴파일 실행이나 고객 결과가 아닙니다."
-      : "Prepared public sample · context remains unresolved. Not a new OCR or compilation run, or customer results."}</figcaption>
+      ? "공개 참고 샘플 · 컴파일 전 원문 스니펫과 바운딩 박스 점검 화면입니다."
+      : "Public reference sample · pre-compile source snippet and bounding-box inspection view."}</figcaption>
     {failed ? <p role="status" className={styles.filmError}>{korean ? "영상을 불러오지 못했습니다. 아래에서 같은 원문을 직접 확인할 수 있습니다." : "The recording could not load. Inspect the same source below."}</p> : null}
     <details className={styles.transcript}><summary>{korean ? "영상에서 보여 주는 것" : "What this video shows"}</summary>
       <p>{korean ? "준비된 공개 공시에서 표 구절, 재무제표 제목, 열 제목을 차례로 선택합니다. 누락된 맥락을 해석하거나 검증하지 않습니다. 모바일 영상은 같은 동작의 구절 영역을 확대해 보여 줍니다."

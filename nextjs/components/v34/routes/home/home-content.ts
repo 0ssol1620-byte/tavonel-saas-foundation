@@ -16,12 +16,12 @@ import { v34Route, type V34RouteKey } from "@/lib/v34/routes";
 const to = (key: V34RouteKey): Route => v34Route(key).path;
 
 export const HERO = {
-  eyebrow: "Knowledge compiler for AI",
+  eyebrow: "Tavonel C-1 · Knowledge compiler for AI",
   titleLead: "Turn your files into ",
   titleAccent: "knowledge your AI can trust.",
-  lead: "Keep meaning, evidence and history together, ready for the AI you use.",
-  note: "Your sources. Your choice of AI.",
-  secondary: "See how it works ↓",
+  lead: "Compile raw documents into proof-backed Worlds—every claim tied to its raw snippet, bounding box and supersede timeline, ready for your AI over MCP in minutes.",
+  note: "Your sources. Your choice of AI. Zero guessing.",
+  secondary: "See how C-1 works ↓",
   worldLink: { href: to("world"), label: "Inspect the World →" },
 } as const;
 
@@ -85,7 +85,7 @@ export const CASES = {
 export const CONNECT = {
   eyebrow: "Bring your own AI",
   title: "One World. Many ways to work.",
-  lead: "Read a World from an MCP client or call the HTTP API. Configuration steps are on the Connect page.",
+  lead: "Skip weeks of custom RAG and graph plumbing. Serve compact compiled context over read-only MCP tools or the versioned HTTP API instead of dumping raw documents into your agent prompt.",
   primary: { href: to("connect"), label: "Connect your AI →" },
   secondary: { href: to("developers"), label: "Build with the API →" },
   origin: { name: "Your World", detail: "Versioned records with their evidence" },

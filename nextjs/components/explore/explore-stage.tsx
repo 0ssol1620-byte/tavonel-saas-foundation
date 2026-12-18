@@ -757,7 +757,7 @@ export default function ExploreStage({ access, model, layout, change, answers, t
           ))}
         </div>
         <p className={styles.nextNote}>
-          Or read how a compile reaches a World first, in the{" "}
+          Or read how a compile becomes a World, in the{" "}
           <Link href="/journal/compiler">Knowledge Compiler guide</Link>. Plans and what a run costs are on{" "}
           <Link href="/pricing" onClick={() => trackPricing("end")}>Pricing</Link>.
         </p>
