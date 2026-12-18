@@ -58,7 +58,7 @@ describe("app/evidence/page.tsx", () => {
   it("is the thin V34 page: registry metadata, the release gate, then the body", () => {
     expect(page).toContain('routeMetadata("evidence")');
     expect(page).toContain('releaseGate("evidence")');
-    expect(page).toMatch(/routeViewport\(/);
+    expect(page).toContain('routeViewport("/evidence")');
     expect(page.indexOf('releaseGate("evidence")')).toBeLessThan(page.indexOf("<Evidence"));
     expect(page).not.toMatch(/PublicSitePage|trust-next|own-files-cta|RouteStub/);
   });

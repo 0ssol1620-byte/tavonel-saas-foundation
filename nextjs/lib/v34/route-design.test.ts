@@ -362,7 +362,7 @@ const BODIES: Record<Exclude<V34RouteKey, "pricing">, () => ReactElement> = {
   compiler: () => createElement(CompilerBody),
   markets: () => createElement(MarketsBody),
   engineering: () => createElement(EngineeringBody),
-  billing: () => createElement(RouteStub, { route: "billing", line: "Credits pay for the pages a compile reads." }),
+  billing: () => createElement(RouteStub, { route: "billing", surface: "deep", line: "Credits pay for the pages a compile reads." }),
   catalog: () => createElement(CatalogBody),
   marketplace: () => createElement(MarketplaceBody),
   steward: () => createElement(StewardBody),
@@ -575,5 +575,14 @@ describe("inversion-aware metrics, parameterised by the route's declared ground"
     // The one paper surface left is the source record under the compile window, marked as the evidence original it is.
     expect(html.split(surfaceClass("nestedLight")).length - 1).toBe(1);
     expect(html).toMatch(new RegExp(`class="[^"]*${surfaceClass("nestedLight")}[^"]*"[^>]*data-evidence-inset=""`));
+  });
+
+  it("holds every deep V34 route body free of leaked light bands (paper, light, green, cases, routeFoot, bridge, final)", () => {
+    for (const [key, body] of Object.entries(BODIES)) {
+      const path = v34Route(key as V34RouteKey).path as string;
+      if (routeDesign(path)?.ground !== "deep") continue;
+      const html = renderToStaticMarkup(body());
+      expect(countLightBands(html), `${path} (${key}) leaked a light band on a deep route`).toBe(0);
+    }
   });
 });

@@ -130,7 +130,7 @@ export function SecurityBody() {
         </p>
       </Section>
 
-      <Bridge eyebrow={NEXT.eyebrow} title={`Next: ${next.label}`} text={next.question} href={registryPath("evidence")} label={NEXT.action} />
+      <Bridge tone="deep" eyebrow={NEXT.eyebrow} title={`Next: ${next.label}`} text={next.question} href={registryPath("evidence")} label={NEXT.action} />
       <FinalCta title={FINAL.title} cta={{ href: contact, label: FINAL.label }} tone="deep" />
     </>
   );

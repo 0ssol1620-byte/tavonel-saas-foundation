@@ -68,7 +68,7 @@ describe("app/research/page.tsx", () => {
     expect(page.indexOf('releaseGate("research")')).toBeLessThan(page.indexOf("<V34Page"));
     expect(page).toContain('<V34Page route="research">');
     expect(page).toContain('<RouteJsonLd route="research" />');
-    expect(page).toMatch(/routeViewport\(/);
+    expect(page).toContain('routeViewport("/research")');
   });
 
   it("takes its title and description from the registry, and carries nothing of the program body", () => {

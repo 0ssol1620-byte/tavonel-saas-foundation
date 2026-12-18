@@ -36,7 +36,7 @@ describe("studio page", () => {
     expect(V34_ROUTE_KEYS).toContain(KEY);
     expect(page).toContain(`releaseGate("${KEY}")`);
     expect(page).toContain(`routeMetadata("${KEY}")`);
-    expect(page).toMatch(/routeViewport\(/);
+    expect(page).toContain('routeViewport("/studio")');
     expect(page).not.toMatch(/export const dynamic\b/);
     expect(page).not.toContain("RouteStub");
   });

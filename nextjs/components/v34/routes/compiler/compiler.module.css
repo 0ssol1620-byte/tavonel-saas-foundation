@@ -87,7 +87,7 @@
 .receipt {
   min-width: 0;
   padding: 8px 22px;
-  border: 1px solid var(--v34-rule);
+  border: 1px solid var(--v34-fg-rule);
   border-radius: var(--v34-radius-panel);
 }
 

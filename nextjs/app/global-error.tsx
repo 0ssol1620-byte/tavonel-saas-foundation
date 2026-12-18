@@ -73,7 +73,7 @@ export default function GlobalError({
                 color: "#EDEAE4",
                 background: "transparent",
                 border: "1px solid #6B7280",
-                borderRadius: 2,
+                borderRadius: 8,
                 padding: "11px 18px",
                 cursor: "pointer",
               }}
