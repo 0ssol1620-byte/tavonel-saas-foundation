@@ -107,7 +107,7 @@ describe("routeJsonLd", () => {
   });
 
   it("emits only allowed types, and an Article only with the registry's dates", () => {
-    const allowed = new Set(["WebSite", "BreadcrumbList", "Article", "Organization", "CollectionPage"]);
+    const allowed = new Set(["WebSite", "WebPage", "BreadcrumbList", "Article", "Organization", "CollectionPage"]);
     for (const r of V34_ROUTES) {
       for (const node of routeJsonLd(r.key)) {
         expect(allowed.has(String(node["@type"])), r.key).toBe(true);
@@ -123,6 +123,15 @@ describe("routeJsonLd", () => {
       const org = { "@id": "https://tavonel.com/#organization" };
       expect(article, r.key).toMatchObject({ author: org, publisher: org });
     }
+    // Non-home WebPage routes (such as /compare) emit a WebPage node linked by @id to #website and #software.
+    const comparePage = routeJsonLd("compare").find((n) => n["@type"] === "WebPage");
+    expect(comparePage).toMatchObject({
+      "@id": "https://tavonel.com/compare#webpage",
+      url: "https://tavonel.com/compare",
+      inLanguage: "en",
+      isPartOf: { "@id": "https://tavonel.com/#website" },
+      about: { "@id": "https://tavonel.com/#software" },
+    });
     // The journal hub declares CollectionPage; its ItemList is exactly the live articles.
     const hub = routeJsonLd("journal").find((n) => n["@type"] === "CollectionPage") as
       | { mainEntity: { itemListElement: { url: string }[] } }

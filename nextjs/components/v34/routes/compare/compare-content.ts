@@ -30,15 +30,15 @@ const SAMPLE: Route = EXPLORE_CTA.href as Route;
 const SOURCES: Route = "/sources";
 
 export const HERO = {
-  eyebrow: "Compare",
-  lead: "A chat app's file upload, a simple RAG pipeline and TAVONEL, compared on what each takes in, what it hands back and where an answer points. The first two columns describe a category, not a product.",
+  eyebrow: "Tavonel C-1 · Compare",
+  lead: "A chat app's file upload, a parser-and-RAG or unverified graph pipeline, and the Tavonel C-1 knowledge compiler, compared on what each takes in, what it hands back and where an answer points. The first two columns describe a category, not a product.",
 } as const;
 
 export const COLUMNS = {
   subject: "Question",
   upload: "A chat app's file upload",
-  rag: "A simple RAG pipeline",
-  tavonel: "TAVONEL",
+  rag: "Parser, RAG or unverified graph",
+  tavonel: "TAVONEL (C-1)",
 } as const;
 
 export type CompareColumn = "upload" | "rag" | "tavonel";
@@ -51,55 +51,55 @@ export interface CompareRow {
 export const TABLE = {
   eyebrow: "Side by side",
   title: "Where the three differ.",
-  lead: "Read across a row to compare. The first two columns say what is typical, because it depends on the product. The TAVONEL column says what the product does today.",
-  label: "A file upload, a simple RAG pipeline and TAVONEL compared, one row per question",
+  lead: "Read across a row to compare architectures. The first two columns say what is typical, because it depends on the product. The TAVONEL (C-1) column says what the compiler ships today.",
+  label: "A file upload, a parser, RAG or unverified graph pipeline, and Tavonel C-1 compared, one row per question",
   rows: [
     {
       label: "What you hand it",
       cells: {
-        upload: "Typically a file or a few of them, attached to one conversation.",
-        rag: "Typically a set of documents that is split into chunks and indexed.",
-        tavonel: "Source files in the formats the Sources page lists. The original is kept as you sent it.",
+        upload: "Typically a file or a few of them, attached to one conversation and re-read from scratch in the prompt.",
+        rag: "Typically a set of documents that is parsed into text chunks or unverified graph triples and indexed.",
+        tavonel: "Source files in the formats the Sources page lists. The original upload is preserved untouched and read from a sanitized copy.",
       },
     },
     {
       label: "What you get back",
       cells: {
-        upload: "Typically a written answer in the conversation.",
-        rag: "Typically the passages closest to the question, which a model then writes from.",
-        tavonel: "A World of records and relationships, each with its evidence regions, and answers that cite them.",
+        upload: "Typically a written answer in the conversation, with raw document text occupying the context window.",
+        rag: "Typically raw text chunks or graph nodes closest to the question, which a model then writes from without a verification gate.",
+        tavonel: "A compiled World of typed records, claims and relationships, each bound to its evidence regions, served as compact compiled context over read-only MCP and HTTP API.",
       },
     },
     {
       label: "Where an answer points",
       cells: {
-        upload: "Depends on the product. Some name the file and some do not say which page.",
-        rag: "Typically to a chunk of text. Whether a chunk maps to a page depends on how the pipeline was built.",
-        tavonel: "To a page and a region on it, bound to one version of the source.",
+        upload: "Depends on the product. Some name the file and some do not say which page or passage.",
+        rag: "Typically to a chunk of text or an extracted node. Whether a claim maps to a page and bounding box depends on how the pipeline was built.",
+        tavonel: "To the exact raw snippet, page and bounding box in its evidence regions, bound to one version of the source.",
       },
     },
     {
       label: "When a source changes",
       cells: {
-        upload: "Typically you attach the new file and ask again. Earlier answers are not compared.",
-        rag: "Typically the index is rebuilt or updated. Whether you can see what changed depends on the pipeline.",
-        tavonel: "A new candidate is compiled and compared with the active World before anything changes for your AI. Earlier versions are kept.",
+        upload: "Typically you attach the new file and ask again. Earlier answers and revisions are not compared.",
+        rag: "Typically the index or graph is rebuilt or overwritten. Whether you can inspect what changed depends on the pipeline.",
+        tavonel: "The C-1 compiler builds a new candidate and records a version and supersede timeline compared with the active World before anything changes for your AI. Earlier versions are kept.",
       },
     },
     {
       label: "Who approves a compile",
       cells: {
-        upload: "Depends on the product. There is usually nothing to approve.",
-        rag: "Depends on the pipeline. Ingestion typically runs without a review step.",
+        upload: "Depends on the product. There is usually nothing to approve before processing.",
+        rag: "Depends on the pipeline. Parsing and graph ingestion typically run without a cost ceiling or human activation gate.",
         tavonel: "A person approves the quoted pages and maximum charge before a compile starts, and a candidate stays inactive until an authorized person approves it.",
       },
     },
     {
       label: "What it refuses to do",
       cells: {
-        upload: "Depends on the product.",
-        rag: "Depends on how it is built. A retriever typically returns the closest passages even when none of them fit.",
-        tavonel: "It abstains when no region matches a question. Its MCP and API tools only read.",
+        upload: "Depends on the product. Many chat interfaces still generate a plausible reply when the file does not cover the question.",
+        rag: "Depends on how it is built. A retriever typically returns the closest passages even when none of them back the question.",
+        tavonel: "It abstains when no evidence region backs a question. Its MCP and API tools only read and cannot write or activate a World.",
       },
     },
   ] satisfies readonly CompareRow[],

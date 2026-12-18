@@ -127,7 +127,7 @@ describe("the comparison", () => {
   });
 
   it("names no competitor and no product in any column", () => {
-    const names = /\b(?:ChatGPT|GPT|OpenAI|Claude|Anthropic|Gemini|Copilot|Perplexity|NotebookLM|LangChain|LlamaIndex|Pinecone|Weaviate|Elastic|Glean|Notion AI)\b/i;
+    const names = /\b(?:ChatGPT|GPT|OpenAI|Claude|Anthropic|Gemini|Copilot|Perplexity|NotebookLM|LangChain|LlamaIndex|Pinecone|Weaviate|Elastic|Glean|Notion AI|Zep|Mem0|PageIndex|Mafin|LoCoMo)\b/i;
     expect(visible).not.toMatch(names);
   });
 
