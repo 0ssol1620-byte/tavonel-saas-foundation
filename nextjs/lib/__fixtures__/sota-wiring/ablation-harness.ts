@@ -4,7 +4,7 @@ import type { RerankerAdapter } from "../../reranker-adapter";
 import { expandedTokens, tokens } from "../../lexical-tokens";
 import { FACET_CANDIDATE_LIMIT } from "../../query-expansion";
 import {
-  COLLECTION, MANIFEST, PROFILE, RUN_ID, WORKSPACE, WORLD_STATE, unit, type StoredUnit,
+  COLLECTION, MANIFEST, PROFILE, RUN_ID, WORKSPACE, unit, type StoredUnit,
 } from "./pipeline-harness";
 
 /*
