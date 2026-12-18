@@ -3830,10 +3830,11 @@ test('affected grounded-ask admission: a missing selected Ask suite at head and 
     assert.throws(()=>affectedAskPlan(map),/clean fail-closed map/);
   }
 });
-// ---- Affected Explore admission: fifteen exact paths, five ordinary suites and one 1440-only browser suite; the historical 424 report stays separate ----
+// ---- Affected Explore admission: eleven exact paths, five ordinary suites and one 1440-only browser suite; the historical 424 report stays separate ----
 import { readAffectedExecution } from './run-repair-check.mjs';
 const AFFECTED_EXPLORE_PATHS=Object.freeze(['nextjs/lib/explore-sample.ts','nextjs/lib/explore-sample.test.ts','nextjs/lib/explore-story.ts','nextjs/lib/explore-story.test.ts','nextjs/lib/explore-entry-proof.test.ts',
-  'nextjs/components/explore/ask-overlay.tsx','nextjs/components/explore/change-diff-bar.tsx','nextjs/components/explore/mcp-packet-viewer.tsx','nextjs/components/explore/world-act.tsx','nextjs/components/explore/world-globe-layer.tsx','nextjs/components/explore/evidence-act.tsx','nextjs/components/explore/technical-details.tsx','nextjs/components/explore/evidence-workbench.tsx','nextjs/components/explore/evidence-workbench.test.tsx','nextjs/e2e/explore.spec.ts']);
+  'nextjs/components/explore/ask-overlay.tsx','nextjs/components/explore/evidence-act.tsx','nextjs/components/explore/technical-details.tsx','nextjs/components/explore/evidence-workbench.tsx','nextjs/components/explore/evidence-workbench.test.tsx','nextjs/e2e/explore.spec.ts']);
+const AFFECTED_EXPLORE_REDESIGN_PATHS=Object.freeze(['nextjs/components/explore/change-diff-bar.tsx','nextjs/components/explore/mcp-packet-viewer.tsx','nextjs/components/explore/world-act.tsx','nextjs/components/explore/world-globe-layer.tsx']);
 const AFFECTED_EXPLORE_SUITES=Object.freeze(['components/explore/evidence-workbench.test.tsx','lib/explore-entry-proof.test.ts','lib/explore-sample.test.ts','lib/explore-story.test.ts','lib/visual-world-model.test.ts']);
 const AFFECTED_EXPLORE_SPEC='e2e/explore.spec.ts',AFFECTED_EXPLORE_TSX='components/explore/evidence-workbench.test.tsx';
 test('affected Explore sample label test selects its own suite', () => {
@@ -3841,14 +3842,14 @@ test('affected Explore sample label test selects its own suite', () => {
   const map=affectedMap([affectedRecord('M',[path])]);
   assert.deepEqual([map.failures,map.groups,map.unitFiles],[[],['explore-sample-labels'],['lib/explore-sample-labels.test.ts']]);
 });
-test('affected Explore admission: each of the fifteen exact paths selects explore-answer, the five suites, one browser suite and fresh native debt', () => {
+test('affected Explore admission: each of the eleven exact paths selects explore-answer, the five suites, one browser suite and fresh native debt', () => {
   const owners=AFFECTED_GROUPS.filter(owner=>owner.group==='explore-answer');
   assert.equal(owners.length,1);const [owner]=owners;
   assert.deepEqual([[...owner.unitFiles].sort(),owner.browserFiles,owner.databaseTests,Boolean(owner.worker),Boolean(owner.selector),Boolean(owner.database),owner.nativeReuse,owner.fixtureContract,owner.databaseDependencies],
     [AFFECTED_EXPLORE_SUITES,[AFFECTED_EXPLORE_SPEC],[],false,false,false,false,undefined,undefined]);
   for (const flag of ['exploreRepairPresentation','solutionsPagesPresentation','requireSolutionsCaptures','historicalStaticFailure','historicalBrowserFailure']) assert.ok(!owner[flag],flag);
   assert.ok(!AFFECTED_GROUPS.some(o=>['explore-repair','solutions-pages'].includes(o.group)),'no historical profile name is an affected owner');
-  assert.equal(AFFECTED_EXPLORE_PATHS.length,15);assert.equal(new Set(AFFECTED_EXPLORE_PATHS).size,15);
+  assert.equal(AFFECTED_EXPLORE_PATHS.length,11);assert.equal(new Set(AFFECTED_EXPLORE_PATHS).size,11);
   for (const path of AFFECTED_EXPLORE_PATHS) {
     assert.deepEqual(AFFECTED_GROUPS.filter(o=>o.match.test(path)).map(o=>o.group),['explore-answer'],path);
     const map=affectedMap([affectedRecord('M',[path])]);
@@ -3861,6 +3862,24 @@ test('affected Explore admission: each of the fifteen exact paths selects explor
   const delta=affectedMap(AFFECTED_EXPLORE_PATHS.map(path=>affectedRecord(path.endsWith('.test.tsx')?'A':'M',[path],path.endsWith('.test.tsx')?'000000':'100644')));
   assert.deepEqual([delta.failures,delta.groups,delta.changedPaths,delta.unitFiles,delta.browserFiles],[[],['explore-answer'],[...AFFECTED_EXPLORE_PATHS].sort(),AFFECTED_EXPLORE_SUITES,[AFFECTED_EXPLORE_SPEC]]);
   assert.deepEqual(delta.nativeEvidence.invalidatingPaths,[...AFFECTED_EXPLORE_PATHS].sort());
+});
+test('affected Explore redesign stage: the four new components select their own owner, the same five suites and the one 1440 browser suite', () => {
+  const owners=AFFECTED_GROUPS.filter(owner=>owner.group==='explore-redesign-stage');
+  assert.equal(owners.length,1);const [owner]=owners;
+  assert.deepEqual([[...owner.unitFiles].sort(),owner.browserFiles,owner.databaseTests,Boolean(owner.worker),Boolean(owner.selector),Boolean(owner.database),owner.nativeReuse,owner.fixtureContract,owner.databaseDependencies],
+    [AFFECTED_EXPLORE_SUITES,[AFFECTED_EXPLORE_SPEC],[],false,false,false,false,undefined,undefined]);
+  assert.equal(AFFECTED_EXPLORE_REDESIGN_PATHS.length,4);assert.equal(new Set(AFFECTED_EXPLORE_REDESIGN_PATHS).size,4);
+  for (const path of AFFECTED_EXPLORE_REDESIGN_PATHS) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(o=>o.match.test(path)).map(o=>o.group),['explore-redesign-stage'],path);
+    const map=affectedMap([affectedRecord('M',[path])]);
+    assert.deepEqual([map.failures,map.groups,map.unitFiles,map.browserFiles],[[],['explore-redesign-stage'],AFFECTED_EXPLORE_SUITES,[AFFECTED_EXPLORE_SPEC]],path);
+    assert.deepEqual([map.runCdrWorkerChecks,map.runSelectorContracts,map.databaseChanged,map.databaseTests,map.databaseDependencyReasons,map.fixtureContracts],[false,false,false,[],{},[]],path);
+    assert.deepEqual([map.nativeEvidence.disposition,map.nativeEvidence.invalidatingPaths,map.nativeEvidence.freshRunClaimed],['fresh-seven-case-native-run-required',[path],false],path);
+    assert.match(map.nativeEvidence.status,/neither executed nor claimed/,path);
+    assert.deepEqual(planBrowserRuns(map.browserFiles,false),[{kind:'project',project:'1440',files:[AFFECTED_EXPLORE_SPEC]}],path);
+  }
+  const delta=affectedMap(AFFECTED_EXPLORE_REDESIGN_PATHS.map(path=>affectedRecord('M',[path])));
+  assert.deepEqual([delta.failures,delta.groups,delta.changedPaths,delta.unitFiles,delta.browserFiles],[[],['explore-redesign-stage'],[...AFFECTED_EXPLORE_REDESIGN_PATHS].sort(),AFFECTED_EXPLORE_SUITES,[AFFECTED_EXPLORE_SPEC]]);
 });
 test('affected Explore admission: the plan has no historical flags and no Solutions/report2 branch; the historical 424 planner keeps two reports', () => {
   const plan=affectedAskPlan(affectedMap([affectedRecord('M',['nextjs/components/explore/ask-overlay.tsx'])]));

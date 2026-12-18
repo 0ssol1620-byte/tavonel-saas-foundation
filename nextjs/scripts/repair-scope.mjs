@@ -3954,9 +3954,14 @@ export const AFFECTED_GROUPS = Object.freeze([
   // both keep their own selections. Product Ask behavior, so never nativeReuse: any match requires the fresh native run.
   affectedGroup('grounded-ask', /^nextjs\/(?:app\/workspace\/page\.tsx|lib\/(?:grounded-ask(?:-packet)?\.test|grounded-ask|workspace-ask-copy(?:\.test)?|context-packet\.test|ask-route-limits\.test)\.ts)$/,
     { unitFiles: ['lib/grounded-ask.test.ts', 'lib/grounded-ask-packet.test.ts', 'lib/context-packet.test.ts', 'lib/ask-route-limits.test.ts', 'lib/workspace-ask-copy.test.ts'] }),
-  // Ordinary Explore answer: exact component and data paths. Product UI, so never nativeReuse; its one browser suite runs only in project 1440
+  // Ordinary Explore answer: exactly eleven paths (evidence-act and technical-details joined 2026-12-13 for E11/E8; explore-story/explore-sample already read both). Product UI, so never nativeReuse; its one browser suite runs only in project 1440
   // of the shared map. Separate from the historical 424 Explore repair report, which keeps its own planExploreRepairBrowserRuns.
-  affectedGroup('explore-answer', /^nextjs\/(?:lib\/explore-(?:(?:sample|story)(?:\.test)?|entry-proof\.test)\.ts|components\/explore\/(?:ask-overlay|change-diff-bar|evidence-act|evidence-workbench(?:\.test)?|mcp-packet-viewer|technical-details|world-act|world-globe-layer)\.tsx|e2e\/explore\.spec\.ts)$/,
+  affectedGroup('explore-answer', /^nextjs\/(?:lib\/explore-(?:(?:sample|story)(?:\.test)?|entry-proof\.test)\.ts|components\/explore\/(?:ask-overlay|evidence-act|evidence-workbench(?:\.test)?|technical-details)\.tsx|e2e\/explore\.spec\.ts)$/,
+    { unitFiles: ['lib/explore-entry-proof.test.ts', 'lib/explore-sample.test.ts', 'lib/explore-story.test.ts', 'lib/visual-world-model.test.ts', 'components/explore/evidence-workbench.test.tsx'], browserFiles: ['e2e/explore.spec.ts'] }),
+  // Explore stage redesign (2026-12-19): the four newly split Explore stage components (diff bar, MCP packet viewer,
+  // globe layer, world act). They reuse the same five ordinary Explore suites and the one 1440 browser spec; product
+  // UI, so never nativeReuse. Kept separate from the exact eleven-path ordinary Explore owner pinned by the CI contracts.
+  affectedGroup('explore-redesign-stage', /^nextjs\/components\/explore\/(?:change-diff-bar|mcp-packet-viewer|world-act|world-globe-layer)\.tsx$/,
     { unitFiles: ['lib/explore-entry-proof.test.ts', 'lib/explore-sample.test.ts', 'lib/explore-story.test.ts', 'lib/visual-world-model.test.ts', 'components/explore/evidence-workbench.test.tsx'], browserFiles: ['e2e/explore.spec.ts'] }),
   affectedGroup('explore-sample-labels', /^nextjs\/lib\/explore-sample-labels\.test\.ts$/,
     { unitFiles: ['lib/explore-sample-labels.test.ts'] }),
