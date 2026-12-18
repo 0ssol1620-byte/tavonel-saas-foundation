@@ -9,6 +9,7 @@ import "@/app/tavonel-connect.css";
 // WO-PERF-4: product-polish.css is route-scoped (it left globals.css); keep it the first import so it loads before this route's other sheets.
 import "@/app/product-polish.css";
 import type { Metadata } from "next";
+import { routeViewport } from "@/lib/v34/route-metadata";
 import Link from "next/link";
 import type { Route } from "next";
 import { PublicSitePage } from "@/components/public-site-chrome";
@@ -49,6 +50,8 @@ import {
   BA-069  The primary action on a primary-navigation page was a link to the documentation, so a
           reader who was convinced had no way to start.
 */
+
+export const viewport = routeViewport("/sources");
 
 export const metadata: Metadata = {
   title: "Supported sources, file formats and limits — TAVONEL",

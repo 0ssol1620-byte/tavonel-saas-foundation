@@ -24,7 +24,7 @@ import channel from "@/public/developer/channel.json";
   drops the noindex together (lib/seo-surface.test.ts holds the two in step).
 */
 
-export const viewport = routeViewport();
+export const viewport = routeViewport("/connect/agent");
 
 type Search = Promise<Record<string, string | string[] | undefined>>;
 

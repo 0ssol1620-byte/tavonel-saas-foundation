@@ -9,6 +9,7 @@ import "@/app/tavonel-docs.css";
 // WO-PERF-4: product-polish.css is route-scoped (it left globals.css); keep it the first import so it loads before this route's other sheets.
 import "@/app/product-polish.css";
 import type { Metadata } from "next";
+import { routeViewport } from "@/lib/v34/route-metadata";
 import Link from "next/link";
 import type { Route } from "next";
 import { PublicPageShell } from "@/components/public-page-shell";
@@ -36,6 +37,8 @@ import { EXPLORE_CTA } from "@/lib/site-navigation";
   logo and no "featured" row; each card is the record's title, its workflow family, and the first
   sentence of its own What this is for section, read from the record rather than written here.
 */
+
+export const viewport = routeViewport("/cookbooks");
 
 export const metadata: Metadata = {
   title: "Cookbooks: task guides, one task start to finish — TAVONEL",

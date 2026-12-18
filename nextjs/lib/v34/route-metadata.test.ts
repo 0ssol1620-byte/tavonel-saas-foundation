@@ -1,5 +1,5 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ROUTE_DESIGN, routeDesign } from "./route-design";
 import { DEEP_THEME_COLOR, routeJsonLd, routeMetadata, routeViewport } from "./route-metadata";
@@ -58,6 +58,39 @@ describe("routeViewport", () => {
     // The browser bar is painted in the colour the deep ground is declared with.
     const tokens = readFileSync(join(process.cwd(), "components/v34/tokens.module.css"), "utf8");
     expect(tokens).toMatch(new RegExp(`--v34-d-ground:\\s*${DEEP_THEME_COLOR};`, "i"));
+  });
+
+  it("is exported with a deep route path on every deep app/**/page.tsx", () => {
+    const appDir = join(process.cwd(), "app");
+    const walkPages = (dir: string): string[] =>
+      readdirSync(dir).flatMap((name) => {
+        const full = join(dir, name);
+        return statSync(full).isDirectory() ? walkPages(full) : name === "page.tsx" ? [full] : [];
+      });
+
+    const deepPages: string[] = [];
+    for (const file of walkPages(appDir)) {
+      const rel = relative(appDir, file).replaceAll("\\", "/");
+      const route = rel === "page.tsx" ? "/" : `/${rel.replace(/\/page\.tsx$/, "")}`;
+      const probe = route.replace(/\[[^\]]+\]/g, "_param");
+      const design = routeDesign(probe);
+      if (design?.ground !== "deep") continue;
+
+      const src = readFileSync(file, "utf8");
+      // Retired URL stubs unconditionally call notFound() and render app/not-found.tsx (which exports its own deep viewport).
+      if (/export\s+default\s+(?:async\s+)?function\s+\w+\([^)]*\)\s*\{\s*notFound\(\);\s*\}/.test(src)) continue;
+
+      deepPages.push(rel);
+      const match = src.match(/export\s+const\s+viewport\s*=\s*routeViewport\(\s*["']([^"']+)["']\s*\)/);
+      expect(match, `app/${rel} must export viewport = routeViewport("<path>") for deep route ${route}`).not.toBeNull();
+      const arg = match![1];
+      expect(routeDesign(arg)?.path, `app/${rel} routeViewport("${arg}") must match ${route}`).toBe(design.path);
+      expect(routeViewport(arg), `app/${rel} routeViewport("${arg}") must resolve to dark themeColor`).toEqual({
+        colorScheme: "dark",
+        themeColor: DEEP_THEME_COLOR,
+      });
+    }
+    expect(deepPages.length).toBeGreaterThan(0);
   });
 });
 

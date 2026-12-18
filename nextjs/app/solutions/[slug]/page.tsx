@@ -9,6 +9,7 @@ import "@/app/tavonel-solutions.css";
 // WO-PERF-4: product-polish.css is route-scoped (it left globals.css); keep it the first import so it loads before this route's other sheets.
 import "@/app/product-polish.css";
 import type { Metadata, Route } from "next";
+import { routeViewport } from "@/lib/v34/route-metadata";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PublicPageShell } from "@/components/public-page-shell";
@@ -237,6 +238,8 @@ export type SolutionSlug = keyof typeof SOLUTIONS;
   a proposal, and a draft page is not offered to a reader as the next step.
 */
 const resourceTagOf = (solution: (typeof SOLUTIONS)[SolutionSlug]): ResourceTag => solution.resources;
+
+export const viewport = routeViewport("/solutions/*");
 
 export function generateStaticParams() {
   return Object.keys(SOLUTIONS).map((slug) => ({ slug }));

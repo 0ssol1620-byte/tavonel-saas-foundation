@@ -6,6 +6,7 @@
 
 import "@/app/tavonel-public.css";
 import type { Metadata } from "next";
+import { routeViewport } from "@/lib/v34/route-metadata";
 import Link from "next/link";
 import type { Route } from "next";
 import PublicProofRegistry from "@/components/public-proof-registry";
@@ -39,6 +40,8 @@ import { TrustNext } from "@/components/trust-next";
   public page in llms.txt that search could not see. `app/sitemap.ts` lists it, `lib/seo-surface.test.ts`
   uses /film as its standing noindex control instead, and `public-copy-purge.test.ts` no longer exempts it.
 */
+export const viewport = routeViewport("/reproducibility");
+
 export const metadata: Metadata = { title: "Reproducibility: rerun the public sample exactly — TAVONEL", description: "Download the manifest that pins three public proof PDFs by SHA-256, rerun the sample and check the bytes. The sample World carries a Content-Digest header.", alternates: { canonical: "/reproducibility" }, openGraph: { url: "/reproducibility", type: "website", siteName: "TAVONEL" }, robots: { index: true, follow: true } };
 
 /*

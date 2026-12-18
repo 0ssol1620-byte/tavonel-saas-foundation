@@ -24,7 +24,7 @@ export const metadata: Metadata = {
   description:
     "The open problems in compiling documents into evidence-bound, versioned knowledge: identity across documents, what supports a statement, what a change breaks.",
 };
-export const viewport = routeViewport();
+export const viewport = routeViewport("/research/program");
 
 export default function ResearchProgramPage() {
   return (
