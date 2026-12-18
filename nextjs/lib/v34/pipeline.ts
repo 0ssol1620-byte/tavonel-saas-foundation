@@ -11,9 +11,10 @@ import { v34Route, type V34RouteKey } from "@/lib/v34/routes";
   - approve: processing is quoted in pages with a maximum charge before a compile starts (the
     billing documentation), and a candidate stays inactive until an authorized person approves it
     (/security). The compile-plan approval routes are not described here: they are behind a flag.
-  - compile: OCR reads each page into paragraphs that keep their page number and box (/compiler).
-  - ask: a World is read over MCP or the HTTP API (/connect) and a cited result points to a region
-    (/evidence).
+  - compile: the compile engine turns verified regions into typed records and relationships that
+    keep their page number and box (/compiler).
+  - ask: a World is read as compact compiled context over MCP or the HTTP API (/connect) and a
+    cited result points to a region (/evidence).
   There is no number in this file. A destination is a registry key, except the compiled sample, a
   retained page whose address the site navigation owns.
 */
@@ -37,26 +38,26 @@ export interface PipelineStep {
 const STEPS = [
   {
     id: "scan", label: "Scan",
-    heading: "Your file is read as it is.",
-    body: "The compiler reads a sanitized PDF copy of the file. Your original is kept as you sent it and is never rewritten, so every cited result can point back to it.",
+    heading: "Your file is preserved as it is.",
+    body: "Your original file is preserved untouched and read from a sanitized copy. Every extracted paragraph keeps its exact page number and bounding box.",
     proof: "Check the original's file hash against your own copy.",
   },
   {
     id: "approve", label: "Approve",
     heading: "A person approves before anything compiles.",
-    body: "Processing is quoted in pages, with the maximum charge shown beside the estimate, before a compile starts. What a compile produces stays a candidate until an authorized person approves it.",
+    body: "Processing is quoted in pages, with a hard maximum before a run starts. Automated verification holds uncertain passages for review until a person approves activation.",
     proof: "Read the quoted pages and the maximum charge before you approve.",
   },
   {
     id: "compile", label: "Compile",
     heading: "Pages become records with evidence.",
-    body: "OCR reads each page into paragraphs. The compiler writes records from those regions, and each region keeps the page and the box it came from.",
+    body: "The Tavonel compile engine compiles verified regions into typed objects, claims and relationships. Each claim keeps its raw snippet, page number and bounding box, and revisions record version and supersede history without overwriting prior state.",
     proof: "Open a record and follow its region to the page it came from.",
   },
   {
     id: "ask", label: "Ask",
     heading: "Every answer cites its region.",
-    body: "An AI client reads the World over MCP or the HTTP API. An answer cites the region it came from, and nothing outside your sources is attributed to them.",
+    body: "Your agent reads compact compiled context over the HTTP API or twenty-three read-only remote MCP tools. Every answer cites its raw snippet and bounding box, or abstains.",
     proof: "Open the region an answer cites and read the original text.",
   },
 ] as const satisfies readonly Omit<PipelineStep, "ordinal">[];
@@ -67,8 +68,8 @@ export const PIPELINE_STEPS: readonly PipelineStep[] = STEPS.map((step, index) =
 }));
 
 export const PIPELINE_SECTION = {
-  title: "From the file you bring to an answer that cites it.",
-  lead: "Four steps, in this order. Each one leaves something you can check.",
+  title: "Inside the Tavonel compile engine.",
+  lead: "From raw files to a proof-backed World ready for your AI—four stages, each leaving an artifact you can inspect.",
   /** The accessible name of the step list. */
   tablistLabel: "From file to cited answer",
 } as const;

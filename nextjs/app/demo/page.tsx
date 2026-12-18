@@ -6,9 +6,12 @@
 
 import "@/app/tavonel-public.css";
 import type { Metadata } from "next";
+import { routeViewport } from "@/lib/v34/route-metadata";
 import SignedProductDemo from "@/components/signed-product-demo";
 import { PublicSitePage } from "@/components/public-site-chrome";
 import { signedProductDemo } from "@/lib/signed-product-demo";
+
+export const viewport = routeViewport("/demo");
 
 export const metadata: Metadata = {
   title: "Signed product path: a compile end to end — TAVONEL",

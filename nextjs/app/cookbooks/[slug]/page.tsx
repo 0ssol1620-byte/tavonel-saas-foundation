@@ -9,6 +9,7 @@ import "@/app/tavonel-public.css";
 import "@/app/product-polish.css";
 import { Fragment } from "react";
 import type { Metadata } from "next";
+import { routeViewport } from "@/lib/v34/route-metadata";
 import Link from "next/link";
 import type { Route } from "next";
 import { notFound } from "next/navigation";
@@ -53,6 +54,8 @@ import { ACCESS_CTA } from "@/lib/site-navigation";
   changes nothing; the moment a record carries an excerpt out of a customer document it is the
   difference between text and markup.
 */
+
+export const viewport = routeViewport("/cookbooks/*");
 
 export function generateStaticParams() {
   return COOKBOOK_SLUGS.map((slug) => ({ slug }));

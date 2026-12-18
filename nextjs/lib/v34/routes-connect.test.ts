@@ -46,7 +46,7 @@ describe("connect page", () => {
     expect(V34_ROUTE_KEYS).toContain(KEY);
     expect(page).toContain(`releaseGate("${KEY}")`);
     expect(page).toContain(`routeMetadata("${KEY}")`);
-    expect(page).toContain("routeViewport()");
+    expect(page).toContain('routeViewport("/connect")');
     expect(page).not.toContain("RouteStub");
   });
 

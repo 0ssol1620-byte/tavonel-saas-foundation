@@ -224,12 +224,12 @@ describe("RouteDesign manifest, section 5.5 fields", () => {
 /* Dark-theme stage 2.0. The ground a route's chrome is drawn on, written out independently of the module:
    stage 1 made Home a deep row (chrome; stage 3.1 takes its body bands deep, the source-record evidence inset staying
    Paper - no new entry below, "/" is already first), stage 2.1 made /compare the first whole-page deep row, stage 2.2 the two
-   retained reading pages /benchmarks and /guide, stage 2.4 the /explore stage, stage 2.3 /pricing, stage 3-2 the developer reference (/docs/*, /docs/mcp, /api, /cookbooks, /cookbooks/*) and /changelog, stage 3.3 the trust and legal reading pages, stage 3-4 /demo, /evaluation, /reproducibility, /sources, /research/notes and /benchmarks/gdp-pdf, stage 3-5 /platform, /compiler, /methods and /capabilities, stage 3-6a /solutions/*, /markets, /personal and /enterprise, stage 3-6b /security, /evidence, /changes and /engineering, stage 3-7a /connect, /developers, /world, /studio, /research and /research/* plus the held /connect/agent and /connect/device rows, stage 3-7b /company, /contact, /journal, /journal/* and /billing (the held /community split off the editorial row stays paper). A later stage that flips a route changes this list and the row together. */
+   retained reading pages /benchmarks and /guide, stage 2.4 the /explore stage, stage 2.3 /pricing, stage 3-2 the developer reference (/docs/*, /docs/mcp, /api, /cookbooks, /cookbooks/*) and /changelog, stage 3.3 the trust and legal reading pages, stage 3-4 /demo, /evaluation, /reproducibility, /sources, /research/notes and /benchmarks/gdp-pdf, stage 3-5 /platform, /compiler, /methods and /capabilities, stage 3-6a /solutions/*, /markets, /personal and /enterprise, stage 3-6b /security, /evidence, /changes and /engineering, stage 3-7a /connect, /developers, /world, /studio, /research and /research/* plus the held /connect/agent and /connect/device rows, stage 3-7b /company, /contact, /journal, /journal/* and /billing (the held /community split off the editorial row stays paper), dark batch 2 the held /federation, /teams, /outcomes and /governance. A later stage that flips a route changes this list and the row together. */
 const DEEP_PLAN = [
   "/", "/world", "/explore", "/demo", "/platform", "/compiler", "/methods", "/capabilities", "/evidence", "/changes", "/engineering", "/research", "/research/*", "/research/notes", "/connect", "/developers", "/connect/agent", "/connect/device", "/api", "/cookbooks", "/cookbooks/*", "/security", "/trust", "/benchmarks", "/evaluation",
   "/reproducibility", "/status", "/changelog", "/pricing", "/billing", "/docs/*", "/docs/mcp", "/guide", "/sources", "/journal", "/journal/*", "/company", "/contact", "/privacy", "/terms",
-  "/refunds", "/subprocessors", "/benchmarks/gdp-pdf", "/solutions/*", "/markets", "/personal", "/enterprise", "/studio", "/compare",
-]; // the manifest's own row order; 49 rows (/solutions/* .. /studio are the silent A01 rows, so they sit before /compare; /outcomes, between /personal and /enterprise there, stays paper)
+  "/refunds", "/subprocessors", "/benchmarks/gdp-pdf", "/solutions/*", "/markets", "/personal", "/outcomes", "/enterprise", "/studio", "/governance", "/compare", "/teams", "/federation",
+]; // the manifest's own row order; 53 rows (/solutions/* .. /studio are the silent A01 rows, so they sit before /compare; dark batch 2 adds /outcomes, /governance, /teams and /federation in PATHS order)
 
 describe("RouteDesign manifest, ground (dark-theme stage 2.0)", () => {
   it("declares paper or deep on every row: there is no row without a ground", () => {
@@ -256,8 +256,9 @@ describe("RouteDesign manifest, ground (dark-theme stage 2.0)", () => {
     for (const path of ["/world", "/connect", "/developers", "/studio", "/research", "/research/program"]) expect(routeDesign(path)?.ground, path).toBe("deep"); // stage 3-7a: /research/program through the /research/* row
     for (const path of ["/connect/agent", "/connect/device"]) expect(routeDesign(path)?.ground, path).toBe("deep"); // stage 3-7a: held rows, declared so the chrome ground matches the body
     for (const path of ["/company", "/contact", "/journal", "/journal/compiler", "/journal/markets", "/billing"]) expect(routeDesign(path)?.ground, path).toBe("deep"); // stage 3-7b: /journal/* covers every article, held ones included
-    // not flipped: /community (held, split off the editorial row) and /skills (held) stay paper plan rows; /teams and /outcomes are other stages
-    for (const path of ["/community", "/teams", "/outcomes", "/skills"]) {
+    // not flipped: /community (held, split off the editorial row) and /skills (held) stay paper plan rows
+    for (const path of ["/outcomes", "/governance", "/teams", "/federation"]) expect(routeDesign(path)?.ground, path).toBe("deep"); // dark batch 2 (all four held rows; /teams keeps its one connect band)
+    for (const path of ["/community", "/skills"]) {
       expect(routeDesign(path)?.ground, path).toBe("paper");
     }
   });
@@ -361,7 +362,7 @@ const BODIES: Record<Exclude<V34RouteKey, "pricing">, () => ReactElement> = {
   compiler: () => createElement(CompilerBody),
   markets: () => createElement(MarketsBody),
   engineering: () => createElement(EngineeringBody),
-  billing: () => createElement(RouteStub, { route: "billing", line: "Credits pay for the pages a compile reads." }),
+  billing: () => createElement(RouteStub, { route: "billing", surface: "deep", line: "Credits pay for the pages a compile reads." }),
   catalog: () => createElement(CatalogBody),
   marketplace: () => createElement(MarketplaceBody),
   steward: () => createElement(StewardBody),
@@ -553,7 +554,7 @@ describe("inversion-aware metrics, parameterised by the route's declared ground"
     // CM1: a paper ground has no range to break (3-8b: the manifest carries none), and the example is a literal row like `deep` above, not a route that a later flip would break.
     expect(shareFindings({ ground: "paper" }, { dark: 50, paper: 50, evidence: 0 }), "a paper ground has no range to break").toEqual([]);
     expect(shareFindings({ ground: "paper" }, { dark: 5, paper: 95, evidence: 0 })).toEqual([]);
-    expect(shareFindings(routeDesign("/teams")!, { dark: 50, paper: 50, evidence: 0 }), "a paper row has no range to break").toEqual([]);
+    expect(shareFindings(routeDesign("/catalog")!, { dark: 50, paper: 50, evidence: 0 }), "a paper row has no range to break").toEqual([]);
     expect(shareFindings(routeDesign("/compare")!, { dark: 50, paper: 50, evidence: 0 }), "a deep row still answers to the floor and the cap").toEqual([expect.stringContaining("under the 90% floor"), expect.stringContaining("over the 10% cap")]);
   });
 
@@ -574,5 +575,14 @@ describe("inversion-aware metrics, parameterised by the route's declared ground"
     // The one paper surface left is the source record under the compile window, marked as the evidence original it is.
     expect(html.split(surfaceClass("nestedLight")).length - 1).toBe(1);
     expect(html).toMatch(new RegExp(`class="[^"]*${surfaceClass("nestedLight")}[^"]*"[^>]*data-evidence-inset=""`));
+  });
+
+  it("holds every deep V34 route body free of leaked light bands (paper, light, green, cases, routeFoot, bridge, final)", () => {
+    for (const [key, body] of Object.entries(BODIES)) {
+      const path = v34Route(key as V34RouteKey).path as string;
+      if (routeDesign(path)?.ground !== "deep") continue;
+      const html = renderToStaticMarkup(body());
+      expect(countLightBands(html), `${path} (${key}) leaked a light band on a deep route`).toBe(0);
+    }
   });
 });

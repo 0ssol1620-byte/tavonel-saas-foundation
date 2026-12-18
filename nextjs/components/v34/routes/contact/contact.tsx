@@ -36,7 +36,7 @@ function FirstQuestions() {
     },
     {
       question: "Which model providers see my documents?",
-      answer: <>No third-party model API receives your documents today: document reading runs on GPU workers TAVONEL operates, and every document is treated as hostile data. <Link className={s.inline} href={security} prefetch={false}>Security</Link></>,
+      answer: <>A reader receives the sanitized document, never the upload. Every processing and search provider, what it receives, and where it runs is listed on the Subprocessors page. Every document is treated as hostile data. <Link className={s.inline} href={retained(RETAINED.subprocessors)} prefetch={false}>Subprocessors</Link> · <Link className={s.inline} href={security} prefetch={false}>Security</Link></>,
     },
     {
       question: "What happens when a passage cannot be verified?",

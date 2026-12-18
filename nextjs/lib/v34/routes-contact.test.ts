@@ -70,7 +70,7 @@ describe("the page file", () => {
     expect(page).toContain(`releaseGate("${KEY}")`);
     expect(page.indexOf("releaseGate")).toBeLessThan(page.indexOf("<Contact"));
     expect(page).toContain(`routeMetadata("${KEY}")`);
-    expect(page).toContain("routeViewport()");
+    expect(page).toContain('routeViewport("/contact")');
   });
 
   it("renders its structured data inside the frame", () => {

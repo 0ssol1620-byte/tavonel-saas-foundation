@@ -62,7 +62,7 @@ describe("app/compiler/page.tsx", () => {
 
   it("is the thin V34 page: registry metadata, the gate before anything renders, prerendered", () => {
     expect(page).toContain('routeMetadata("compiler")');
-    expect(page).toContain("routeViewport()");
+    expect(page).toContain('routeViewport("/compiler")');
     expect(page).toContain("<Compiler />");
     expect(page).not.toMatch(/export const dynamic\b/);
     const gate = page.indexOf('await releaseGate("compiler")');

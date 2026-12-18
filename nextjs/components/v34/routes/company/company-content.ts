@@ -55,7 +55,7 @@ export const PRINCIPLES = {
     ["Evidence before assurance", "A passage that cannot be verified is held for review and surfaced as such, not published as if it were verified."],
     ["Human agency", "Automated checks hold a result for review. Only a person makes it active, and it cannot silently replace the active World."],
     ["Changes in plain view", "Each compile is a version, and what changed between two versions can be compared before anyone relies on the new one."],
-    ["Every document is hostile data", "Document reading runs on GPU workers TAVONEL operates, and no third-party model API receives your documents."],
+    ["Every document is hostile data", "A reader never receives the upload, only the sanitized result. The Subprocessors page names every processor, what it receives, and where it runs."],
   ],
 } as const;
 

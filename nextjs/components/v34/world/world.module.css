@@ -120,7 +120,7 @@
   min-height: 44px;
   padding: 0 20px;
   border: 1px solid var(--v34-world-link);
-  border-radius: 6px;
+  border-radius: var(--v34-radius-button);
   color: var(--v34-forest);
   background-color: var(--v34-lime);
   font: inherit;

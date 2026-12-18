@@ -9,6 +9,7 @@ import "@/app/tavonel-docs.css";
 // WO-PERF-4: product-polish.css is route-scoped (it left globals.css); keep it the first import so it loads before this route's other sheets.
 import "@/app/product-polish.css";
 import type { Metadata } from "next";
+import { routeViewport } from "@/lib/v34/route-metadata";
 import Link from "next/link";
 import type { Route } from "next";
 import { PublicPageShell } from "@/components/public-page-shell";
@@ -26,6 +27,8 @@ import { DOCS_GROUPS, DOCS_REVIEWED, DOCS_SECTIONS, DOCS_VERSION, findDocsSectio
   so a retitled section cannot disagree with its own feature card.
 */
 const FEATURED = ["quickstart", "use-with-ai"] as const;
+
+export const viewport = routeViewport("/docs");
 
 export const metadata: Metadata = {
   title: "Documentation: from sources to a Compiled World — TAVONEL",

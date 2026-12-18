@@ -16,7 +16,7 @@ import { routeMetadata, routeViewport } from "@/lib/v34/route-metadata";
   route it posts to are the ones the page already had; the words are in components/v34/routes/contact/.
 */
 export const metadata = routeMetadata("contact");
-export const viewport = routeViewport();
+export const viewport = routeViewport("/contact");
 
 export default async function ContactPage() {
   await releaseGate("contact");

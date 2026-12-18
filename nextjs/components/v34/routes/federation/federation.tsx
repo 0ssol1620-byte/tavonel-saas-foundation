@@ -34,6 +34,7 @@ export function FederationBody() {
     <>
       <Hero
         variant="split"
+        surface="deep"
         eyebrow={record.ogLabel}
         title={record.heading}
         lead={record.description}
@@ -41,11 +42,11 @@ export function FederationBody() {
         art={<WorldThumb view="federation" />}
       />
 
-      <Section surface="paper" eyebrow="The agreement" title="A selective exchange" lead="One World publishes a view, a grant sets its terms, and another World receives it.">
+      <Section surface="deep" eyebrow="The agreement" title="A selective exchange" lead="One World publishes a view, a grant sets its terms, and another World receives it.">
         <ScrollTable label="Terms of an exchange agreement" columns={["Term", "What it decides"]} rows={TERMS} />
       </Section>
 
-      <Section surface="green" eyebrow="Ownership" title="Keep ownership clear" lead="A cross-World reference needs more than an invitation link.">
+      <Section surface="deep" eyebrow="Ownership" title="Keep ownership clear" lead="A cross-World reference needs more than an invitation link.">
         <ul className={`${s.list} ${s.three}`}>
           {OWNERSHIP.map((o) => (
             <li key={o.title} className={s.item}>
@@ -56,7 +57,7 @@ export function FederationBody() {
         </ul>
       </Section>
 
-      <FinalCta title="Review the security boundary." cta={{ href: SECURITY, label: "Read about security" }} />
+      <FinalCta tone="deep" title="Review the security boundary." cta={{ href: SECURITY, label: "Read about security" }} />
     </>
   );
 }

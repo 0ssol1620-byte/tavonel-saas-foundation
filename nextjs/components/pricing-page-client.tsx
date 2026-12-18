@@ -333,7 +333,7 @@ function glanceRows(planCapabilities: readonly PlanCapabilityRow[], selfServiceE
     ],
     [
       "Units",
-      // WO-CAT-2 L2: a not_sold meter (KQU) is named only on a Request access plan's allowance line and its overage row.
+      // Units defines PCU; KQU is defined in its own overage row below (WO-CAT-2 N4).
       `A PCU is one standard page. A complex page uses up to ${COMPLEX_PAGE_MAX_STANDARD_PAGES} PCU.`,
     ],
     [
@@ -450,11 +450,10 @@ const SCENARIOS = SCENARIO_PAGES.map((pages) => ({
   the same routes. A buyer reading rows of ✓ learned nothing about why one plan costs more than
   another, and the things that do differ were spread between a card, a tile and a fold.
 
-  Included pages, seats and the plan's features come from `lib/billing-catalog.ts` (KQU and storage, not_sold
-  meters, are named only on a Request access card's allowance line and their overage rows: `revenue-paths.test.ts`);
-  how you get a plan is `planAvailability`, computed on the server. A catalog change moves the
-  table, but a closed purchase gate never leaves a visible "Checkout" promise behind. A row that
-  is the same on every plan belongs in "Limits" below, not in a column here.
+  Included pages, KQU, seats and the plan's features come from `lib/billing-catalog.ts`; how you
+  get a plan is `planAvailability`, computed on the server. A catalog change moves the table, but
+  a closed purchase gate never leaves a visible "Checkout" promise behind. A row that is the same
+  on every plan belongs in "Limits" below, not in a column here.
 */
 /** A plan is bought only where the server said so and the deployment's purchase action is open; otherwise it is requested. */
 function howYouGet(availability: PlanAvailability, checkoutOpen: boolean) {
@@ -466,6 +465,10 @@ function planDifferences(availability: PlanAvailabilityByCode, checkoutOpen: boo
     [label, ...CURRENT_CODES.map((code) => say(BILLING_OFFERS[code], code))] as const;
   return [
     row("Included standard pages each month", (offer) => grouped(offer.includedPages)),
+    // C1 masterplan §4-D: Personal and Developer share the 500-page allowance and differ in monthly
+    // knowledge queries (KQU), so the row that explains the price difference is shown here, from
+    // the catalog's `included.kqu`.
+    row("Included knowledge queries (KQU) each month", (offer) => `${grouped(offer.included.kqu)} KQU`),
     row("Seats", (offer) => grouped(offer.included.seats)),
     row("How you get it", (_offer, code) => howYouGet(availabilityOf(availability, code), checkoutOpen)),
     // WO-REL-4: "Review queue and version history" was read off a feature bullet and printed "—" for Personal and
@@ -651,7 +654,7 @@ const PURCHASE_FAQ: Array<[string, string, Route, string, string]> = [
   ["Can it read Office files, images and tables?", "It accepts them. Every accepted source is sanitized to PDF and read by OCR, and what survives is the page, the paragraph text and the bounding box — a spreadsheet's cells and formulas do not.", "/sources" as Route, "What TAVONEL reads", "What a review will find"],
   ["Can my agent use it?", `A read-only MCP server and an HTTP API are published, with ${MCP_TOOL_COUNT_WORD} core tools over sources, Worlds, one World, search, Ask, objects, relations, evidence and package, and ${MCP_LIVE_TOOL_COUNT_WORD} read-only tools on the remote connector. There is no write tool.`, "/developers" as Route, "API and MCP", "What a review will find"],
   ["What does it do when it is uncertain?", "It abstains and says which sources it looked at. A composed answer with no region behind it would be indistinguishable from a correct one, which is the failure the whole contract exists to prevent.", "/journal/compiler" as Route, "Questions people ask", "What it is"],
-  ["Is my data safe?", "Your sources go to a tenant-scoped quarantine, are sanitized before anything reads them, and are not used to train shared models. No third-party model API receives your documents today.", "/security" as Route, "Where your documents go", "What happens to my data"],
+  ["Is my data safe?", "Your sources go to a tenant-scoped quarantine, are sanitized before anything reads them, and are not used to train shared models. A reader receives the sanitized document, never the upload.", "/security" as Route, "Where your documents go", "What happens to my data"],
   ["What is ready to use?", "A finished public World is available to read today, with source-linked Evidence, Ask, a public HTTP API and a digest-bound sample download. MCP access to your own workspace requires an API key and an arranged evaluation. Current service status stays visible on the linked page.", "/status" as Route, "Current service status", "What it costs"],
   ["How much does it cost?", "A monthly subscription with included pages, as shown above. Volume past the included pages is arranged with us, and the most any run can use is shown before it starts.", "/refunds" as Route, "Cancellation and refunds", "What it costs"],
   ["How much setup is required?", "Explore the public World and its evidence without a card. To evaluate your own sources, contact us to agree the scope and intake path before any processing or payment.", "/docs" as Route, "Documentation", "What it costs"],
@@ -1577,7 +1580,7 @@ export default function PricingPageClient({
 
                 Every row states the ceiling it is measured against and says on which plans that
                 ceiling holds, which on this deployment is all of them. A reader who came looking
-                for the plan that lifts the 80-page ceiling reads here that there is not one,
+                for the plan that lifts the per-source page ceiling reads here that there is not one,
                 instead of buying and finding out.
               */}
               <dl className="usage-estimator-fit" aria-label="How this corpus meets the compile ceilings">

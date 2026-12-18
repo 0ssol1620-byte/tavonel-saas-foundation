@@ -21,7 +21,7 @@ import { routeViewport } from "@/lib/v34/route-metadata";
   the shape of a code, and is never written to a log, a title or an analytics event by this page.
 */
 
-export const viewport = routeViewport();
+export const viewport = routeViewport("/connect/device");
 
 type Search = Promise<Record<string, string | string[] | undefined>>;
 

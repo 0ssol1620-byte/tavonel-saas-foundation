@@ -56,7 +56,7 @@ describe("route files", () => {
 describe("app/research/program/page.tsx", () => {
   it("renders inside the V34 frame under the research shell", () => {
     expect(page).toContain('<V34Page route="research">');
-    expect(page).toContain("routeViewport()");
+    expect(page).toContain('routeViewport("/research/program")');
     expect(page).not.toMatch(/PolicyJumpIndex|PublicSitePage|TrustNext|IndexedPolicyBody/);
   });
 

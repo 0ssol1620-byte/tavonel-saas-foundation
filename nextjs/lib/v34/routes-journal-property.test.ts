@@ -59,7 +59,7 @@ describe("/journal/property page file", () => {
   it("gates on its own key before it renders the body", () => {
     expect(page).toContain(`routeMetadata("${KEY}")`);
     expect(page).toContain(`await releaseGate("${KEY}")`);
-    expect(page).toContain("routeViewport()");
+    expect(page).toContain('routeViewport("/journal/property")');
     expect(page.indexOf("releaseGate")).toBeLessThan(page.indexOf("return"));
     expect(page).not.toMatch(/RouteStub/);
   });

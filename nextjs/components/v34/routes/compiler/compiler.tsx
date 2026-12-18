@@ -109,7 +109,7 @@ export function CompilerBody() {
         </p>
       </Section>
 
-      <Bridge title={BRIDGE.title} text={BRIDGE.text} href={BRIDGE.href} label={BRIDGE.label} />
+      <Bridge tone="deep" title={BRIDGE.title} text={BRIDGE.text} href={BRIDGE.href} label={BRIDGE.label} />
 
       <FinalCta title={FINAL.title} cta={FINAL.cta} tone="deep" />
     </>

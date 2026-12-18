@@ -9,6 +9,7 @@ import "@/app/tavonel-trust.css";
 // WO-PERF-4: product-polish.css is route-scoped (it left globals.css); keep it the first import so it loads before this route's other sheets.
 import "@/app/product-polish.css";
 import type { Metadata } from "next";
+import { routeViewport } from "@/lib/v34/route-metadata";
 import Link from "next/link";
 import type { Route } from "next";
 import PolicyJumpIndex, { IndexedPolicyBody } from "@/components/policy-jump-index";
@@ -16,6 +17,8 @@ import { PublicSitePage } from "@/components/public-site-chrome";
 import { TrustDisclosures } from "@/components/trust-disclosures";
 import TrustProvisions from "@/components/trust-provisions";
 import processingTerms from "@/public/policy/processing-terms-2026-09-30.json";
+
+export const viewport = routeViewport("/trust");
 
 export const metadata: Metadata = {
   alternates: { canonical: "/trust" },

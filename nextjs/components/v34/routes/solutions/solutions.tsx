@@ -95,7 +95,7 @@ export function SolutionsBody() {
         </ul>
       </Section>
 
-      <Bridge eyebrow={BRIDGE.eyebrow} title={BRIDGE.title} text={BRIDGE.text} href={BRIDGE.href} label={BRIDGE.label} />
+      <Bridge tone="deep" eyebrow={BRIDGE.eyebrow} title={BRIDGE.title} text={BRIDGE.text} href={BRIDGE.href} label={BRIDGE.label} />
 
       <FinalCta title={FINAL.title} tone="deep" />
     </>

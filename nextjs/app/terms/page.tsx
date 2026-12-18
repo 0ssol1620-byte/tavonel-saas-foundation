@@ -8,6 +8,7 @@ import "@/app/tavonel-public.css";
 // WO-PERF-4: product-polish.css is route-scoped (it left globals.css); keep it the first import so it loads before this route's other sheets.
 import "@/app/product-polish.css";
 import type { Metadata } from "next";
+import { routeViewport } from "@/lib/v34/route-metadata";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -17,6 +18,8 @@ import LegalOperatorDisclosure from "@/components/legal-operator-disclosure";
 import manifest from "@/public/policy/processing-terms-2026-09-30.json";
 
 export const dynamic = "force-dynamic";
+
+export const viewport = routeViewport("/terms");
 
 export const metadata: Metadata = {
   // Each page declares its own address. Without this every route inherited the root

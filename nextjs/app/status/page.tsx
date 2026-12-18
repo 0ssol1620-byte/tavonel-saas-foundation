@@ -9,6 +9,7 @@ import "@/app/tavonel-trust.css";
 // WO-PERF-4: product-polish.css is route-scoped (it left globals.css); keep it the first import so it loads before this route's other sheets.
 import "@/app/product-polish.css";
 import type { Metadata } from "next";
+import { routeViewport } from "@/lib/v34/route-metadata";
 import Link from "next/link";
 import type { Route } from "next";
 import { PolicyDocument } from "@/components/policy-layout";
@@ -21,6 +22,8 @@ import { SUPPORT_ACKNOWLEDGEMENT } from "@/lib/support-targets";
 import { readProbeHistory } from "@/lib/synthetic-probe-store";
 import styles from "./status.module.css";
 export const dynamic = "force-dynamic";
+export const viewport = routeViewport("/status");
+
 export const metadata: Metadata = {
   // Each page declares its own address. Without this every route inherited the root
   // canonical ("/"), so a crawler was told 22 distinct pages were all the homepage.

@@ -103,7 +103,7 @@ export function ResearchBody() {
         <div className={s.others}>{thread.others.map(sourceCard)}</div>
       </Section>
 
-      <Bridge eyebrow={BRIDGE.eyebrow} title={BRIDGE.title} text={BRIDGE.text} href={BRIDGE.href} label={BRIDGE.label} />
+      <Bridge tone="deep" eyebrow={BRIDGE.eyebrow} title={BRIDGE.title} text={BRIDGE.text} href={BRIDGE.href} label={BRIDGE.label} />
 
       <FinalCta title={FINAL.title} cta={FINAL.cta} secondary={FINAL.secondary} tone="deep" />
     </>
