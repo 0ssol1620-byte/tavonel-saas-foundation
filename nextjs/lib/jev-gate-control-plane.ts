@@ -27,7 +27,9 @@ import { readSupabaseAdminConfig, supabaseAdminRequest } from "./supabase-admin"
   gate_context_signature, jev_gate.py receipts; worker is canonical):
     x-tavonel-ocr-gate-context: base64url(JSON context), context keys
       exactly {mode, profile, maxPages, capReservationId, expiresAt} --
-      mode "shadow" only (a canary context is refused by the worker),
+      mode "shadow" or "canary" (GATE_CONTEXT_MODES; the OCR worker as
+      landed in JEVCANARY fd939872 still accepts "shadow" only and
+      refuses "canary" with GATE_MODE_UNSUPPORTED),
       profile "CORE-8", maxPages a non-negative integer,
       capReservationId ^[A-Za-z0-9_-]{1,128}$, expiresAt epoch SECONDS
       (integer, at most 3600s out; the worker refuses anything else).
@@ -46,9 +48,46 @@ import { readSupabaseAdminConfig, supabaseAdminRequest } from "./supabase-admin"
   unknown: tenant consent AND external_transfer_allowed AND not
   private/sensitive AND allowlisted AND mode != off. Jev has ROUTING_ONLY
   authority; receipts never carry document text (TDIL decision receipt).
+
+  Canary contract (control-plane side, 2026-12-18):
+  - Mode ladder stays "off" (default) -> "shadow" -> "canary". Default
+    JEV_GATE_OFF is unchanged: mode "off", cap 0, no allowlist.
+  - Canary is NOT a different wire format. It uses the exact same
+    5-key GateContext shape, HMAC binding, profile, page-cap,
+    reservation-id and expiry bounds as shadow; only the mode label
+    differs, and the mode is inside the signed context so it cannot be
+    swapped in transit. No new wire keys, env vars, or DB fields.
+  - Admission for canary is the same AND of hard constraints as shadow:
+    valid workspace key, allowlisted, consent_granted,
+    external_transfer_allowed, sensitivity "public", positive effective
+    cap (override ?? daily), positive page cap. Any missing condition
+    returns champion and reserves nothing (no reserve call is made).
+  - prepareGateDispatch reserves only after admission passes and signs
+    the admitted mode; any signing failure releases the reservation.
+  - Receipts: same exact 32-key schema, profile CORE-8, and invariants
+    for both modes. A batch must be mode-homogeneous. Canary stays
+    routing-observation only: executedRoute must equal championRoute (a
+    receipt claiming a non-champion execution is refused) and a
+    "champion" recommendation cannot be divergent. Receipt mode is
+    persisted on the row ("shadow" | "canary", DB check already allows
+    both).
+  - Worker coupling (open until the paired worker change lands): the
+    OCR worker patch fd939872 pins GATE_SUPPORTED_MODES = {"shadow"} and
+    refuses a canary context with GATE_MODE_UNSUPPORTED. This module
+    emits canary only when the DB config row is explicitly
+    mode "canary"; with the default "off" (or "shadow") no canary
+    context is issued, so the pair stays fail-closed. Do not set DB
+    mode "canary" until the worker contract accepts it: a refused
+    canary context currently settles the full reserve as evidence.
 */
 
 export type JevGateMode = "off" | "shadow" | "canary";
+/** Modes a signed gate context and a worker receipt may carry ("off" never gates). */
+export type GateContextMode = Exclude<JevGateMode, "off">;
+export const GATE_CONTEXT_MODES: readonly GateContextMode[] = Object.freeze(["shadow", "canary"]);
+export function isGateContextMode(value: unknown): value is GateContextMode {
+  return value === "shadow" || value === "canary";
+}
 export type JevProvider = "jev" | "mistral";
 export type SourceSensitivity = "public" | "private" | "sensitive" | "unknown";
 
@@ -187,7 +226,7 @@ const GATE_CONTEXT_KEYS: ReadonlySet<string> = new Set([
   receipt; expiresAt is epoch seconds, not an ISO string.
 */
 export type GateContext = {
-  mode: "shadow";
+  mode: GateContextMode;
   profile: typeof GATE_PROFILE;
   maxPages: number;
   capReservationId: string | null;
@@ -207,9 +246,9 @@ function gateSignature(secret: string, timestamp: string, requestId: string, inp
 
 /*
   Sign a gate context into the two worker headers. Throws RangeError on
-  anything the worker would refuse (short secret, non-shadow mode, wrong
-  profile, bad page cap / reservation id / expiry), so a caller can never
-  dispatch a context that only produces refusal receipts.
+  anything outside the gate contract (short secret, mode other than
+  "shadow"/"canary", wrong profile, bad page cap / reservation id /
+  expiry), so a caller can never dispatch a malformed context.
 */
 export function signGateContext(
   secret: string,
@@ -217,11 +256,11 @@ export function signGateContext(
   context: GateContext,
 ): Record<string, string> {
   if (secret.trim().length < 32) throw new RangeError("signGateContext: secret must be at least 32 characters");
-  if (context.mode !== "shadow" || context.profile !== GATE_PROFILE
+  if (!isGateContextMode(context.mode) || context.profile !== GATE_PROFILE
       || !Number.isSafeInteger(context.maxPages) || context.maxPages < 0
       || (context.capReservationId !== null && !CAP_RESERVATION_ID.test(context.capReservationId))
       || !Number.isSafeInteger(context.expiresAt) || context.expiresAt <= 0) {
-    throw new RangeError("signGateContext: context is outside the worker gate contract");
+    throw new RangeError("signGateContext: context is outside the gate contract");
   }
   const ordered: GateContext = {
     mode: context.mode,
@@ -267,7 +306,8 @@ export function verifyGateContext(
   const c = parsed as Record<string, unknown>;
   if (Object.keys(c).some((key) => !GATE_CONTEXT_KEYS.has(key))) return null;
   const nowSeconds = Math.floor(now.getTime() / 1000);
-  if (c.mode !== "shadow"
+  const mode = c.mode;
+  if (!isGateContextMode(mode)
       || (c.profile !== undefined && c.profile !== GATE_PROFILE)
       || !Number.isSafeInteger(c.maxPages) || (c.maxPages as number) < 0
       || (c.capReservationId !== undefined && c.capReservationId !== null
@@ -278,7 +318,7 @@ export function verifyGateContext(
     return null;
   }
   return {
-    mode: "shadow",
+    mode,
     profile: GATE_PROFILE,
     maxPages: c.maxPages as number,
     capReservationId: (c.capReservationId as string | null | undefined) ?? null,
@@ -302,7 +342,7 @@ export type WorkerGateReceipt = {
   schemaVersion: typeof GATE_RECEIPT_SCHEMA;
   pageIndex0: number;
   pageNumber1: number;
-  mode: "shadow";
+  mode: GateContextMode;
   profile: typeof GATE_PROFILE;
   authority: string;
   calibration: string;
@@ -464,11 +504,12 @@ function parseWorkerReceipt(item: unknown): WorkerGateReceipt | null {
       (code) => typeof code === "string" && REASON_CODE.test(code))
     && (item.reasonCodes as string[]).join(",").length <= 128
     ? [...(item.reasonCodes as string[])] : undefined;
+  const mode = item.mode;
   if (item.schemaVersion !== GATE_RECEIPT_SCHEMA
       || !Number.isSafeInteger(item.pageIndex0)
       || (item.pageIndex0 as number) < 0 || (item.pageIndex0 as number) > 99_999
       || item.pageNumber1 !== (item.pageIndex0 as number) + 1
-      || item.mode !== "shadow" || item.profile !== GATE_PROFILE
+      || !isGateContextMode(mode) || item.profile !== GATE_PROFILE
       || authority === undefined || calibration === undefined
       || typeof item.state !== "string" || !RECEIPT_STATES.has(item.state)
       || verdict === undefined || marginState === undefined
@@ -523,7 +564,7 @@ function parseWorkerReceipt(item: unknown): WorkerGateReceipt | null {
     schemaVersion: GATE_RECEIPT_SCHEMA,
     pageIndex0: item.pageIndex0 as number,
     pageNumber1: item.pageNumber1 as number,
-    mode: "shadow",
+    mode,
     profile: GATE_PROFILE,
     authority,
     calibration,
@@ -558,7 +599,8 @@ function parseWorkerReceipt(item: unknown): WorkerGateReceipt | null {
 /*
   Parse worker gateReceipts; null refuses the batch (persist nothing,
   settle the full reserve). Cross-receipt invariants: one receipt per
-  page, one capReservationId for the whole dispatch (null only when the
+  page, one mode for the whole batch ("shadow" or "canary", never mixed),
+  one capReservationId for the whole dispatch (null only when the
   worker refused the context before egress), batch indexes contiguous
   from 0 with at most 8 pages each, and the repeated batch fields
   identical within a batch -- a batch that disagrees with itself cannot
@@ -573,7 +615,8 @@ export function parseGateReceipts(value: unknown): WorkerGateReceipt[] | null {
     const receipt = parseWorkerReceipt(item);
     if (receipt === null || seenPages.has(receipt.pageIndex0)) return null;
     if (receipts.length > 0
-        && receipt.capReservationId !== receipts[0].capReservationId) return null;
+        && (receipt.capReservationId !== receipts[0].capReservationId
+          || receipt.mode !== receipts[0].mode)) return null;
     seenPages.add(receipt.pageIndex0);
     receipts.push(receipt);
     if (receipt.batchIndex !== null) {
@@ -796,7 +839,7 @@ export type GateReceiptRow = {
   operation_key: string;
   page_index0: number;
   stage: string;
-  mode: Exclude<JevGateMode, "off">;
+  mode: GateContextMode;
   verdict: string | null;
   top1_probability: number | null;
   margin: number | null;
@@ -1251,13 +1294,16 @@ export async function prepareGateDispatch(input: {
   const admission = evaluateAdmission(input.workspaceKey, config, input.facts);
   if (!admission.admitted) return { kind: "champion", reasonCodes: admission.reasonCodes };
   /*
-    The worker implements shadow only and refuses a canary context
-    (GATE_MODE_UNSUPPORTED); never reserve cap for a dispatch whose
-    context is known to be refused. Canary needs a worker change first.
+    Admission has already refused "off" and every missing hard
+    constraint (allowlist, consent, external transfer, public source,
+    positive effective cap, positive page cap) without touching the
+    reserve. Both admitted modes, "shadow" and "canary", use the same
+    reserve + signed-context path; the context carries the admitted mode
+    (see the canary contract at the top). A worker that does not
+    implement canary refuses the context fail-closed
+    (GATE_MODE_UNSUPPORTED), so the DB mode must stay off/shadow until
+    the paired worker contract lands.
   */
-  if (admission.mode !== "shadow") {
-    return { kind: "champion", reasonCodes: ["GATE_MODE_UNSUPPORTED_BY_WORKER"] };
-  }
   const reservationTtlSeconds = input.reservationTtlSeconds ?? 900;
   if (!Number.isSafeInteger(reservationTtlSeconds) || reservationTtlSeconds < 1) {
     return { kind: "champion", reasonCodes: ["RESERVATION_TTL_INVALID"] };
@@ -1324,7 +1370,7 @@ export async function prepareGateDispatch(input: {
     return { kind: "champion", reasonCodes: ["RESERVATION_ID_INVALID"] };
   }
   const context: GateContext = {
-    mode: "shadow",
+    mode: admission.mode,
     profile: GATE_PROFILE,
     /*
       Judge exactly this document's pages, not the workspace page cap:
