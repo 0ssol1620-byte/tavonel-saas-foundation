@@ -631,8 +631,9 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
       const channel = dateChannel(question, sota.dates.anchorDate, poolUnits, new Map(lexicalIds.map((id, index) => [id, index + 1])));
       const list = channel.list.slice(0, sotaChannelLimit);
       sotaDiagnostics!.dateCount = list.length;
+      sotaDiagnostics!.dateMode = channel.mode;
       sotaDiagnostics!.matchedDateExpressions = channel.ranges.map((range) => range.matchedText);
-      if (list.length > 0) { fusionInput.date = list; fusionWeights.date = SOTA_FUSION_WEIGHTS.date; }
+      if (list.length > 0 && channel.weight > 0) { fusionInput.date = list; fusionWeights.date = channel.weight; }
     }
     if (sota.chunk) {
       const list = chunkChannel(queryTokens, poolUnits, sotaChannelLimit);

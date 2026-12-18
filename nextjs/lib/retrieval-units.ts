@@ -1,6 +1,11 @@
 import { canonicalize, sha256, stableId, type CollectionCandidateArtifact } from "./collection-compiler";
 import { coreCollectionSourceBinding, isCoreCollectionPackage } from "./collection-source-access";
 import { parseChunks, type GroundedChunk } from "./grounded-ask";
+import {
+  annotateRelativeDates,
+  extractReferenceDate,
+  normalizeTemporalTextWithReferenceDates,
+} from "./relative-date";
 import type { RetrievalViewKind } from "./retrieval-profile";
 
 // A RetrievalUnit is a derived, rebuildable projection of the Compiled World — never a
@@ -139,9 +144,14 @@ export function compileSectionViewUnits(candidate: CollectionCandidateArtifact, 
 // never spans documents; it can span more than one region only if the same sentence is
 // repeated verbatim, in which case each occurrence gets its own unit with its own
 // provenance rather than one unit arbitrarily picking a "first" location.
-export function compileClaimViewUnits(candidate: CollectionCandidateArtifact, chunks: GroundedChunk[]): RetrievalUnit[] {
+export function compileClaimViewUnits(
+  candidate: CollectionCandidateArtifact,
+  chunks: GroundedChunk[],
+  chunkReferenceDates?: ReadonlyMap<string, string>,
+): RetrievalUnit[] {
   const units: RetrievalUnit[] = [];
   for (const chunk of chunks) {
+    const refDate = chunkReferenceDates?.get(chunk.chunkId);
     for (const claimId of chunk.claimIds) {
       const label = nodeLabel(candidate, claimId);
       if (label === null) continue;
@@ -149,10 +159,11 @@ export function compileClaimViewUnits(candidate: CollectionCandidateArtifact, ch
         const entityLabel = nodeLabel(candidate, entityId);
         return entityLabel !== null && label.includes(entityLabel);
       });
+      const text = refDate ? annotateRelativeDates(label, refDate).text : label;
       units.push(...buildUnits(candidate, "claim", `${chunk.chunkId}:${claimId}`, {
         documentId: chunk.sourceId,
         documentVersionKey: chunk.sourceVersionId,
-        text: label,
+        text,
         pageNumber1: chunk.pageNumber1,
         bbox1000: chunk.bbox1000,
         claimIds: [claimId],
@@ -261,6 +272,54 @@ function inProductNamespace(
   return mapped;
 }
 
+export type CompileTemporalNormalizationOptions = {
+  /** Explicit reference date (YYYY-MM-DD) per documentId, used before/without an inline session or document date header. */
+  documentReferenceDates?: ReadonlyMap<string, string> | Readonly<Record<string, string>>;
+  /** When true, annotate unambiguous relative date expressions inline with canonical ISO dates at compile time. */
+  annotateText?: boolean;
+};
+
+export type CompileRetrievalUnitsOptions = {
+  temporalNormalization?: CompileTemporalNormalizationOptions;
+};
+
+function readDocumentReferenceDate(
+  source: CompileTemporalNormalizationOptions["documentReferenceDates"],
+  documentId: string,
+): string | null {
+  if (!source) return null;
+  if (source instanceof Map) return source.get(documentId) ?? null;
+  return (source as Readonly<Record<string, string>>)[documentId] ?? null;
+}
+
+function lastReferenceDateInText(text: string): string | null {
+  let latest: string | null = null;
+  for (const line of text.split(/\r?\n/)) {
+    const found = extractReferenceDate(line);
+    if (found !== null) latest = found;
+  }
+  return latest;
+}
+
+function normalizeChunksForCompile(
+  chunks: GroundedChunk[],
+  options: CompileTemporalNormalizationOptions,
+): { chunks: GroundedChunk[]; chunkReferenceDates: Map<string, string> } {
+  const activeDateByDoc = new Map<string, string | null>();
+  const chunkReferenceDates = new Map<string, string>();
+  const normalized = chunks.map((chunk) => {
+    let activeDate = activeDateByDoc.has(chunk.sourceId)
+      ? activeDateByDoc.get(chunk.sourceId)!
+      : readDocumentReferenceDate(options.documentReferenceDates, chunk.sourceId);
+    const result = normalizeTemporalTextWithReferenceDates(chunk.text, activeDate);
+    const updatedDate = lastReferenceDateInText(chunk.text) ?? activeDate;
+    activeDateByDoc.set(chunk.sourceId, updatedDate);
+    if (updatedDate !== null) chunkReferenceDates.set(chunk.chunkId, updatedDate);
+    return result.text === chunk.text ? chunk : { ...chunk, text: result.text };
+  });
+  return { chunks: normalized, chunkReferenceDates };
+}
+
 // Compiles every view a RetrievalProfile asks for, from a Compiled World candidate
 // artifact's own rag/chunks.jsonl (the same page/bbox-bound chunks grounded-ask.ts
 // requires — reusing its parser keeps the two paths from silently drifting apart again,
@@ -269,20 +328,27 @@ function inProductNamespace(
 export function compileRetrievalUnits(
   candidate: CollectionCandidateArtifact,
   views: RetrievalViewKind[],
+  options?: CompileRetrievalUnitsOptions,
 ): RetrievalUnitCompileResult {
   const parsed = parseChunks(candidate);
   const translation = coreSourceTranslation(candidate);
-  const chunks = translation ? inProductNamespace(parsed, translation) : parsed;
-  if (!chunks) return { units: [], skippedViews: [], refusal: "SOURCE_BINDING_UNRESOLVED" };
+  const translatedChunks = translation ? inProductNamespace(parsed, translation) : parsed;
+  if (!translatedChunks) return { units: [], skippedViews: [], refusal: "SOURCE_BINDING_UNRESOLVED" };
   if (isCoreCollectionPackage(candidate) && !translation) {
     // A Core package whose manifest cannot be joined to the product's documents. Indexing it
     // would publish citations in an identity scheme nothing else here can resolve.
     return { units: [], skippedViews: [], refusal: "SOURCE_BINDING_UNRESOLVED" };
   }
+  const temporal = options?.temporalNormalization?.annotateText
+    ? normalizeChunksForCompile(translatedChunks, options.temporalNormalization)
+    : null;
+  const chunks = temporal ? temporal.chunks : translatedChunks;
   const units: RetrievalUnit[] = [];
   const skippedViews: RetrievalViewKind[] = [];
   for (const view of views) {
-    const compiled = VIEW_COMPILERS[view](candidate, chunks);
+    const compiled = view === "claim" && temporal
+      ? compileClaimViewUnits(candidate, chunks, temporal.chunkReferenceDates)
+      : VIEW_COMPILERS[view](candidate, chunks);
     const unimplemented: RetrievalViewKind[] = ["table", "event", "graph_neighborhood", "summary"];
     if (compiled.length === 0 && unimplemented.includes(view)) {
       skippedViews.push(view);

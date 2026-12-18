@@ -182,3 +182,78 @@ describe("oversize unit text (10-K storage ceiling)", () => {
     expect(compileSectionViewUnits(candidate, [chunk("   \n  ")])).toEqual([]);
   });
 });
+
+describe("compileRetrievalUnits compile-time temporal normalization", () => {
+  function buildConversationCandidate() {
+    const regions: CollectionOcrRegion[] = [
+      {
+        regionId: "turn-0", pageIndex0: 0, pageNumber1: 1, order: 0, blockType: "paragraph",
+        text: "## Session 1 - 1:56 pm on 8 May, 2023",
+        bbox1000: [50, 50, 950, 120], confidence: 1, authority: "informal",
+      },
+      {
+        regionId: "turn-1", pageIndex0: 0, pageNumber1: 1, order: 1, blockType: "paragraph",
+        text: "D1:2 Melanie: I went to the clinic yesterday for my follow-up visit.",
+        bbox1000: [50, 130, 950, 220], confidence: 1, authority: "informal",
+      },
+      {
+        regionId: "turn-2", pageIndex0: 1, pageNumber1: 2, order: 2, blockType: "paragraph",
+        text: "## Session 2 - 9:40 am on 15 May, 2023",
+        bbox1000: [50, 50, 950, 120], confidence: 1, authority: "informal",
+      },
+      {
+        regionId: "turn-3", pageIndex0: 1, pageNumber1: 2, order: 3, blockType: "paragraph",
+        text: "D2:1 Caroline: I met up with friends last Tuesday at the park.",
+        bbox1000: [50, 130, 950, 220], confidence: 1, authority: "informal",
+      },
+    ];
+    const convInput: CollectionOcrInput = {
+      ...baseInput("doc-conv-1", "a".repeat(64), regions.map((r) => r.text).join("\n")),
+      pageCount: 2,
+      regions,
+    };
+    const memoRegion: CollectionOcrRegion[] = [
+      {
+        regionId: "memo-0", pageIndex0: 0, pageNumber1: 1, order: 0, blockType: "paragraph",
+        text: "Board approved the budget yesterday and scheduled the review next week.",
+        bbox1000: [50, 50, 950, 200], confidence: 1, authority: "official",
+      },
+    ];
+    const memoInput: CollectionOcrInput = {
+      ...baseInput("doc-memo-2", "b".repeat(64), memoRegion[0].text),
+      pageCount: 1,
+      regions: memoRegion,
+    };
+    return compileCollectionCandidate([convInput, memoInput]);
+  }
+
+  it("propagates session heading reference dates across chunks and annotates relative dates when opted in", () => {
+    const candidate = buildConversationCandidate();
+    const baseline = compileRetrievalUnits(candidate, ["section", "claim"]);
+    expect(baseline.units.some((u) => u.text.includes("[2023-05-07]"))).toBe(false);
+
+    const normalized = compileRetrievalUnits(candidate, ["section", "claim"], {
+      temporalNormalization: {
+        annotateText: true,
+        documentReferenceDates: { "doc-memo-2": "2023-05-18" },
+      },
+    });
+    const sectionTexts = normalized.units.filter((u) => u.unitType === "section").map((u) => u.text);
+    expect(sectionTexts).toContain("D1:2 Melanie: I went to the clinic yesterday [2023-05-07] for my follow-up visit.");
+    expect(sectionTexts).toContain("D2:1 Caroline: I met up with friends last Tuesday [2023-05-09] at the park.");
+    expect(sectionTexts).toContain("Board approved the budget yesterday [2023-05-17] and scheduled the review next week [2023-05-22..2023-05-28].");
+
+    const claimTexts = normalized.units.filter((u) => u.unitType === "claim").map((u) => u.text);
+    expect(claimTexts.some((t) => t.includes("[2023-05-07]"))).toBe(true);
+    expect(claimTexts.some((t) => t.includes("[2023-05-17]"))).toBe(true);
+
+    // Deterministic rebuild with the same options produces identical units and digests
+    const repeat = compileRetrievalUnits(candidate, ["section", "claim"], {
+      temporalNormalization: {
+        annotateText: true,
+        documentReferenceDates: { "doc-memo-2": "2023-05-18" },
+      },
+    });
+    expect(repeat).toEqual(normalized);
+  });
+});

@@ -60,6 +60,50 @@ describe("pool-local lists (bm25, exact, dates)", () => {
     const on = await runRetrievalPipeline({ ...lexicalOnly(), question, sota: { dates: { anchorDate: "2023-05-18" } } });
     expect(ids(on)[0]).toBe("retrieval-unit-c");
     expect(on.ok && on.diagnostics.sota?.matchedDateExpressions).toEqual(["yesterday"]);
+    expect(on.ok && on.diagnostics.sota?.dateMode).toBe("range");
+  });
+
+  it("dates on (Mem0-style additive temporal intent): 'When did...' nudges a dated unit above a close undated unit without hard-filtering out strong semantic matches", async () => {
+    const question = "When did Caroline meet vendors?";
+    const off = await runRetrievalPipeline({ ...lexicalOnly(), question });
+    expect(ids(off)[0]).toBe("retrieval-unit-a");
+
+    // In lexical-only mode, unit-c is dated and unit-a/unit-b are undated: additive temporal intent nudges dated unit-c up.
+    const on = await runRetrievalPipeline({ ...lexicalOnly(), question, sota: { dates: { anchorDate: "2023-05-18" } } });
+    expect(ids(on)[0]).toBe("retrieval-unit-c");
+    expect(on.ok && on.diagnostics.sota?.dateMode).toBe("intent");
+    expect(on.ok && on.diagnostics.sota?.dateCount).toBe(1);
+    // Undated units are NEVER hard-filtered out
+    expect(ids(on)).toEqual(expect.arrayContaining(["retrieval-unit-a", "retrieval-unit-b", "retrieval-unit-c"]));
+
+    // Non-hard-filtering guarantee: when an undated unit has strong semantic+lexical rank (rank 1 in both)
+    // and a dated distractor is weak (rank 3 lexical, absent from dense), the strong undated semantic match STILL wins!
+    harness.state.scenario.denseIds = ["retrieval-unit-a", "retrieval-unit-b"];
+    const semanticWins = await runRetrievalPipeline({
+      ...baseInput(),
+      reranker: null,
+      question,
+      sota: { dates: { anchorDate: "2023-05-18" } },
+    });
+    expect(ids(semanticWins)[0]).toBe("retrieval-unit-a");
+    expect(ids(semanticWins)).toContain("retrieval-unit-c");
+  });
+
+  it("dates on: matches a unit with a compile-time annotated date or inline session reference date", async () => {
+    world(
+      [
+        unit({ unit_id: "retrieval-unit-undated", text: "Melanie went to the clinic for a routine checkup." }),
+        unit({ unit_id: "retrieval-unit-annotated", text: "D1:2 Melanie: I went to the clinic yesterday [2023-05-07]." }),
+      ],
+      ["retrieval-unit-undated", "retrieval-unit-annotated"],
+    );
+    const on = await runRetrievalPipeline({
+      ...lexicalOnly(),
+      question: "What did Melanie do yesterday?",
+      sota: { dates: { anchorDate: "2023-05-08" } },
+    });
+    expect(ids(on)[0]).toBe("retrieval-unit-annotated");
+    expect(on.ok && on.diagnostics.sota?.dateMode).toBe("range");
   });
 
   it("dates on but the question has no date expression: identical order to off, nothing added to the fusion", async () => {
@@ -68,6 +112,7 @@ describe("pool-local lists (bm25, exact, dates)", () => {
     const on = await runRetrievalPipeline({ ...lexicalOnly(), question, sota: { dates: { anchorDate: "2023-05-18" } } });
     expect(ids(on)).toEqual(ids(off));
     expect(on.ok && on.diagnostics.sota?.dateCount).toBe(0);
+    expect(on.ok && on.diagnostics.sota?.dateMode).toBe("none");
   });
 
   it("a pool pass hydrates the pool once more than off, and nothing else about the request pattern changes", async () => {

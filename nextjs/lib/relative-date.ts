@@ -41,6 +41,8 @@
 // range) holds, recording the matched expression in retrieval diagnostics. See
 // nextjs/docs/research/SOTA1_MEMORY_DESIGN_2026-12-13.md.
 
+import { parseSessionDate } from "./conversation-turns";
+
 export type DateRange = {
   /** Inclusive start, YYYY-MM-DD. */
   start: string;
@@ -50,6 +52,37 @@ export type DateRange = {
   /** The exact substring that produced this range. */
   matchedText: string;
   kind: "relative" | "absolute";
+};
+
+export type RelativeDateAnnotation = DateRange & {
+  /** Anchor date (YYYY-MM-DD) used to resolve this relative expression. */
+  anchorDate: string;
+  /** Inclusive end date (YYYY-MM-DD). */
+  endInclusive: string;
+  /** Canonical ISO annotation: "YYYY-MM-DD" for a day, "YYYY-MM-DD..YYYY-MM-DD" for multi-day ranges. */
+  canonicalDate: string;
+};
+
+export type AnnotatedTemporalText = {
+  /** Original text with unambiguous relative expressions annotated inline, e.g. "yesterday [2023-05-07]". */
+  text: string;
+  /** Anchor date (YYYY-MM-DD) used for resolution. */
+  anchorDate: string;
+  /** Resolved relative expressions annotated in text order (pre-existing absolute dates are not re-annotated). */
+  annotations: RelativeDateAnnotation[];
+  /** All absolute ISO dates present in the annotated text (pre-existing + newly resolved), deduplicated in order. */
+  resolvedDates: string[];
+};
+
+export type DocumentTemporalNormalization = {
+  /** Text with relative dates annotated against the governing session/document reference date per line. */
+  text: string;
+  /** Distinct reference dates (YYYY-MM-DD) that governed at least one line, in order of appearance. */
+  referenceDatesUsed: string[];
+  /** All relative date annotations applied across the text. */
+  annotations: RelativeDateAnnotation[];
+  /** All absolute ISO dates present in the normalized text, deduplicated in order. */
+  resolvedDates: string[];
 };
 
 const DAY_MS = 86_400_000;
@@ -189,8 +222,16 @@ function scanAbsoluteDates(text: string): AbsoluteMatch[] {
     const ms = parseIsoDate(match[0]);
     if (ms !== null) found.push({ index: match.index, ms, matchedText: match[0] });
   }
+  for (const match of text.matchAll(/\b(\d{4})\/(\d{2})\/(\d{2})\b/g)) {
+    const ms = utcDay(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+    if (ms !== null) found.push({ index: match.index, ms, matchedText: match[0] });
+  }
   for (const match of text.matchAll(new RegExp(`\\b(${EN_MONTH_NAMES})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(\\d{4})\\b`, "gi"))) {
     const ms = utcDay(Number(match[3]), EN_MONTHS[match[1].toLowerCase()], Number(match[2]));
+    if (ms !== null) found.push({ index: match.index, ms, matchedText: match[0] });
+  }
+  for (const match of text.matchAll(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(${EN_MONTH_NAMES})\\.?,?\\s+(\\d{4})\\b`, "gi"))) {
+    const ms = utcDay(Number(match[3]), EN_MONTHS[match[2].toLowerCase()], Number(match[1]));
     if (ms !== null) found.push({ index: match.index, ms, matchedText: match[0] });
   }
   for (const match of text.matchAll(/(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일/g)) {
@@ -200,24 +241,59 @@ function scanAbsoluteDates(text: string): AbsoluteMatch[] {
   return found.sort((a, b) => a.index - b.index);
 }
 
+/** True when two half-open [start, endExclusive) date ranges share at least one calendar day. */
+export function dateRangesOverlap(
+  a: Pick<DateRange, "start" | "endExclusive">,
+  b: Pick<DateRange, "start" | "endExclusive">,
+): boolean {
+  return a.start < b.endExclusive && b.start < a.endExclusive;
+}
+
 /** Every absolute calendar date mentioned in `text`, as YYYY-MM-DD, in order, deduplicated. */
 export function extractAbsoluteDates(text: string): string[] {
   return [...new Set(scanAbsoluteDates(text).map((entry) => formatIsoDate(entry.ms)))];
 }
 
-/** True when `text` carries an absolute date inside the half-open `range`. */
+/** True when `text` carries an absolute date or annotated ISO range (YYYY-MM-DD..YYYY-MM-DD) overlapping `range`. */
 export function textMentionsDateInRange(text: string, range: Pick<DateRange, "start" | "endExclusive">): boolean {
-  return extractAbsoluteDates(text).some((date) => date >= range.start && date < range.endExclusive);
+  if (extractAbsoluteDates(text).some((date) => date >= range.start && date < range.endExclusive)) return true;
+  for (const match of text.matchAll(/\b(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})\b/g)) {
+    const startMs = parseIsoDate(match[1]);
+    const endInclusiveMs = parseIsoDate(match[2]);
+    if (startMs === null || endInclusiveMs === null || endInclusiveMs < startMs) continue;
+    const endExclusive = formatIsoDate(endInclusiveMs + DAY_MS);
+    if (dateRangesOverlap({ start: match[1], endExclusive }, range)) return true;
+  }
+  return false;
 }
 
+const SESSION_HEADING_DATE = /^##[ \t]+Session[ \t]+\d+[ \t]*[-–—][ \t]*(.+)$/;
+const LABELED_REFERENCE_DATE = /^(?:session\s+date|document\s+date|reference\s+date|recorded\s+on|date|세션\s*날짜|작성일|기준일|날짜)[ \t]*:[ \t]*(.+)$/i;
+
 /**
- * Resolve every relative (and absolute) date expression in `text` against `anchorDate`
- * (YYYY-MM-DD -- the session/question date the expression was spoken on). Matches are
- * non-overlapping, longest-first at any position, returned in text order. Ambiguous
- * expressions are skipped (see the header). Throws on a malformed anchor rather than
- * guessing "today", which would silently corrupt ranges.
+ * Extract a governing session or document reference date (YYYY-MM-DD) from an explicit heading or
+ * metadata line in `text` (e.g. `## Session 1 - 1:56 pm on 8 May, 2023`, `Session date: 2023-05-08`,
+ * `작성일: 2023년 5월 8일`). Fail closed: returns null when no valid heading/metadata date is found.
  */
-export function resolveRelativeDates(text: string, anchorDate: string): DateRange[] {
+export function extractReferenceDate(text: string): string | null {
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    const sessionMatch = SESSION_HEADING_DATE.exec(line);
+    if (sessionMatch) {
+      const parsed = parseSessionDate(sessionMatch[1]);
+      if (parsed !== null) return parsed;
+    }
+    const labeledMatch = LABELED_REFERENCE_DATE.exec(line);
+    if (labeledMatch) {
+      const parsed = parseSessionDate(labeledMatch[1]);
+      if (parsed !== null) return parsed;
+    }
+  }
+  return null;
+}
+
+function resolveRelativeDateMatches(text: string, anchorDate: string): Candidate[] {
   const anchorMs = parseIsoDate(anchorDate);
   if (anchorMs === null) throw new Error(`resolveRelativeDates requires a YYYY-MM-DD anchor date (years ${MIN_YEAR}-${MAX_YEAR}), got: ${anchorDate}`);
   const anchor = new Date(anchorMs);
@@ -309,7 +385,138 @@ export function resolveRelativeDates(text: string, anchorDate: string): DateRang
     const overlaps = accepted.some((kept) => candidate.index < kept.index + kept.range.matchedText.length && kept.index < end);
     if (!overlaps) accepted.push(candidate);
   }
-  return accepted.sort((a, b) => a.index - b.index).map((entry) => entry.range);
+  return accepted.sort((a, b) => a.index - b.index);
+}
+
+/**
+ * Resolve every relative (and absolute) date expression in `text` against `anchorDate`
+ * (YYYY-MM-DD -- the session/question date the expression was spoken on). Matches are
+ * non-overlapping, longest-first at any position, returned in text order. Ambiguous
+ * expressions are skipped (see the header). Throws on a malformed anchor rather than
+ * guessing "today", which would silently corrupt ranges.
+ */
+export function resolveRelativeDates(text: string, anchorDate: string): DateRange[] {
+  return resolveRelativeDateMatches(text, anchorDate).map((entry) => entry.range);
+}
+
+/**
+ * Compile-time relative date annotation: resolve every unambiguous relative date expression in
+ * `text` against `anchorDate` (YYYY-MM-DD) and annotate it inline with its canonical ISO date
+ * (`yesterday [2023-05-07]`, `last week [2023-05-08..2023-05-14]`). Pre-existing absolute dates
+ * are left untouched. Idempotent: calling twice with the same anchor produces the exact same text.
+ */
+export function annotateRelativeDates(text: string, anchorDate: string): AnnotatedTemporalText {
+  const matches = resolveRelativeDateMatches(text, anchorDate).filter((entry) => entry.range.kind === "relative");
+  if (matches.length === 0) {
+    return { text, anchorDate, annotations: [], resolvedDates: extractAbsoluteDates(text) };
+  }
+  const annotations: RelativeDateAnnotation[] = [];
+  let cursor = 0;
+  let out = "";
+  for (const { range, index } of matches) {
+    const end = index + range.matchedText.length;
+    const endExclusiveMs = parseIsoDate(range.endExclusive)!;
+    const endInclusive = formatIsoDate(endExclusiveMs - DAY_MS);
+    const canonicalDate = range.granularity === "day" ? range.start : `${range.start}..${endInclusive}`;
+    const annotation: RelativeDateAnnotation = { ...range, anchorDate, endInclusive, canonicalDate };
+    annotations.push(annotation);
+
+    out += text.slice(cursor, end);
+    const trailing = text.slice(end);
+    const alreadyAnnotated = trailing.startsWith(` [${canonicalDate}]`) || trailing.startsWith(`[${canonicalDate}]`);
+    if (!alreadyAnnotated) out += ` [${canonicalDate}]`;
+    cursor = end;
+  }
+  out += text.slice(cursor);
+  return {
+    text: out,
+    anchorDate,
+    annotations,
+    resolvedDates: extractAbsoluteDates(out),
+  };
+}
+
+/**
+ * Compile-time document/transcript temporal normalization: walks `text` line by line, updating the
+ * active reference date whenever a session or document date header is seen (e.g. LoCoMo
+ * `## Session 1 - 1:56 pm on 8 May, 2023` or `Document date: 2023-05-08`), falling back to
+ * `fallbackReferenceDate` before any heading. Relative expressions on content lines are annotated
+ * against the active reference date.
+ */
+export function normalizeTemporalTextWithReferenceDates(
+  text: string,
+  fallbackReferenceDate?: string | null,
+): DocumentTemporalNormalization {
+  if (fallbackReferenceDate !== undefined && fallbackReferenceDate !== null) {
+    if (parseIsoDate(fallbackReferenceDate) === null) {
+      throw new Error(`normalizeTemporalTextWithReferenceDates requires a YYYY-MM-DD fallbackReferenceDate (years ${MIN_YEAR}-${MAX_YEAR}), got: ${fallbackReferenceDate}`);
+    }
+  }
+  let activeDate: string | null = fallbackReferenceDate ?? null;
+  const referenceDatesUsed: string[] = [];
+  const seenRefs = new Set<string>();
+  const annotations: RelativeDateAnnotation[] = [];
+  const lineEnding = text.includes("\r\n") ? "\r\n" : "\n";
+  const lines = text.split(/\r?\n/);
+  const normalizedLines = lines.map((line) => {
+    const headerDate = extractReferenceDate(line);
+    if (headerDate !== null) {
+      activeDate = headerDate;
+      return line;
+    }
+    if (activeDate === null || line.trim().length === 0) return line;
+    const annotated = annotateRelativeDates(line, activeDate);
+    if (annotated.annotations.length > 0) {
+      if (!seenRefs.has(activeDate)) {
+        seenRefs.add(activeDate);
+        referenceDatesUsed.push(activeDate);
+      }
+      annotations.push(...annotated.annotations);
+    }
+    return annotated.text;
+  });
+  const normalizedText = normalizedLines.join(lineEnding);
+  return {
+    text: normalizedText,
+    referenceDatesUsed,
+    annotations,
+    resolvedDates: extractAbsoluteDates(normalizedText),
+  };
+}
+
+const TEMPORAL_INTENT_EN: readonly RegExp[] = [
+  /\bwhen\b/i,
+  /\b(?:what|which)\s+(?:date|day|month|year|week|time)\b/i,
+  /\bhow\s+(?:long\s+ago|many\s+(?:days|weeks|months|years))\b/i,
+  /\b(?:earliest|latest|most\s+recent|recently|chronolog\w*|timeline)\b/i,
+  /\b(?:before|after)\s+(?:the|that|this|which|what|she|he|they|we|i|[A-Z])/i,
+  /\b(?:happened|occurred|took\s+place|started|ended|began|finished)\s+(?:first|last|earlier|later)\b/i,
+  /\b(?:first|last)\s+time\b/i,
+];
+const TEMPORAL_INTENT_KO: readonly RegExp[] = [
+  /언제/,
+  /며칠/,
+  /몇\s*(?:월|년|일)/,
+  /어느\s*날/,
+  /무슨\s*요일/,
+  /얼마나\s*오래/,
+  /얼마\s*전/,
+  /가장\s*최근|최근에/,
+  /이전|이후|전후/,
+  /날짜|시기|시점|일정/,
+];
+
+/**
+ * Detect whether a question carries temporal intent (e.g. "When did Caroline go to the clinic?",
+ * "What date did they meet?", "Which happened first?", "언제 병원에 갔어?"), even when the
+ * question itself contains no explicit date expression. Pure, deterministic, fail-closed on
+ * ordinary non-temporal questions.
+ */
+export function detectTemporalIntent(question: string): boolean {
+  const normalized = question.normalize("NFKC").trim();
+  if (normalized.length === 0) return false;
+  return TEMPORAL_INTENT_EN.some((pattern) => pattern.test(normalized))
+    || TEMPORAL_INTENT_KO.some((pattern) => pattern.test(normalized));
 }
 
 /**

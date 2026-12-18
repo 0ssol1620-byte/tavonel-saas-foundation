@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { extractAbsoluteDates, matchAllUnlessBehind, resolveRelativeDate, resolveRelativeDates, textMentionsDateInRange } from "./relative-date";
+import {
+  annotateRelativeDates,
+  dateRangesOverlap,
+  detectTemporalIntent,
+  extractAbsoluteDates,
+  extractReferenceDate,
+  matchAllUnlessBehind,
+  normalizeTemporalTextWithReferenceDates,
+  resolveRelativeDate,
+  resolveRelativeDates,
+  textMentionsDateInRange,
+} from "./relative-date";
 
 // 2023-05-17 is a Wednesday; its Mon-Sun week is 2023-05-15 .. 2023-05-22.
 const ANCHOR = "2023-05-17";
@@ -262,5 +273,119 @@ describe("matchAllUnlessBehind", () => {
       expect([...matchAllUnlessBehind(text, core, behind)].map((m) => [m.index, m[0]])).toEqual([...text.matchAll(withLookbehind)].map((m) => [m.index, m[0]]));
     }
     expect([...matchAllUnlessBehind(cases[0][0], cases[0][1], cases[0][2])].map((m) => m[0])).toEqual(["Def Ghi", "Jkl Mno"]);
+  });
+});
+
+describe("extended absolute dates and annotated range overlap", () => {
+  it("extracts day-first English dates (LoCoMo) and YYYY/MM/DD dates (LongMemEval), rejecting impossible dates", () => {
+    expect(extractAbsoluteDates("1:56 pm on 8 May, 2023 and 2023/05/20 (Sat) 02:21 and 15th June 2023")).toEqual([
+      "2023-05-08",
+      "2023-05-20",
+      "2023-06-15",
+    ]);
+    expect(extractAbsoluteDates("30 Feb, 2023 and 2023/02/30")).toEqual([]);
+  });
+
+  it("matches compile-time annotated ISO ranges (YYYY-MM-DD..YYYY-MM-DD) by half-open overlap", () => {
+    const queryDay = resolveRelativeDate("2023-05-10", ANCHOR)!;
+    expect(textMentionsDateInRange("I bought 2 guitars last week [2023-05-08..2023-05-14].", queryDay)).toBe(true);
+    expect(textMentionsDateInRange("I bought 2 guitars last week [2023-05-01..2023-05-07].", queryDay)).toBe(false);
+    expect(dateRangesOverlap({ start: "2023-05-08", endExclusive: "2023-05-15" }, queryDay)).toBe(true);
+    expect(dateRangesOverlap({ start: "2023-05-08", endExclusive: "2023-05-10" }, queryDay)).toBe(false);
+  });
+});
+
+describe("compile-time relative date resolution and annotation", () => {
+  it("extractReferenceDate reads LoCoMo headings and explicit EN/KO date headers, failing closed otherwise", () => {
+    expect(extractReferenceDate("## Session 1 - 1:56 pm on 8 May, 2023")).toBe("2023-05-08");
+    expect(extractReferenceDate("## Session 2 — 9:40 am on 15 May, 2023")).toBe("2023-05-15");
+    expect(extractReferenceDate("Document date: 2023/05/20 (Sat) 02:21")).toBe("2023-05-20");
+    expect(extractReferenceDate("작성일: 2023년 5월 9일")).toBe("2023-05-09");
+    expect(extractReferenceDate("No heading or date here.")).toBeNull();
+    expect(extractReferenceDate("Date: 2023-02-30")).toBeNull();
+  });
+
+  it("annotateRelativeDates annotates unambiguous relative expressions inline, leaves absolute dates untouched, and is idempotent", () => {
+    const first = annotateRelativeDates("I went to the clinic yesterday and saw a doctor on 2023-05-01.", "2023-05-08");
+    expect(first.text).toBe("I went to the clinic yesterday [2023-05-07] and saw a doctor on 2023-05-01.");
+    expect(first.annotations).toEqual([
+      {
+        start: "2023-05-07",
+        endExclusive: "2023-05-08",
+        endInclusive: "2023-05-07",
+        granularity: "day",
+        matchedText: "yesterday",
+        kind: "relative",
+        anchorDate: "2023-05-08",
+        canonicalDate: "2023-05-07",
+      },
+    ]);
+    expect(first.resolvedDates).toEqual(["2023-05-07", "2023-05-01"]);
+
+    // Idempotent on repeat call
+    const second = annotateRelativeDates(first.text, "2023-05-08");
+    expect(second.text).toBe(first.text);
+  });
+
+  it("annotateRelativeDates handles multi-day ranges and Korean expressions, failing closed on ambiguous text", () => {
+    const week = annotateRelativeDates("I bought 2 guitars last week.", "2023-05-20");
+    expect(week.text).toBe("I bought 2 guitars last week [2023-05-08..2023-05-14].");
+
+    const ko = annotateRelativeDates("어제 병원에 갔고 다음 주에 다시 가요.", "2023-05-08");
+    expect(ko.text).toBe("어제 [2023-05-07] 병원에 갔고 다음 주 [2023-05-15..2023-05-21]에 다시 가요.");
+
+    const ambiguous = annotateRelativeDates("See you this Tuesday or in 3 days.", "2023-05-08");
+    expect(ambiguous.text).toBe("See you this Tuesday or in 3 days.");
+    expect(ambiguous.annotations).toEqual([]);
+  });
+
+  it("normalizeTemporalTextWithReferenceDates tracks session headings across a multi-session transcript", () => {
+    const transcript = [
+      "# Conversation 0 - Caroline and Melanie",
+      "## Session 1 - 1:56 pm on 8 May, 2023",
+      "D1:2 Melanie: I went to the clinic yesterday.",
+      "## Session 2 - 9:40 am on 15 May, 2023",
+      "D2:1 Caroline: I met up with friends last Tuesday.",
+    ].join("\n");
+    const normalized = normalizeTemporalTextWithReferenceDates(transcript);
+    expect(normalized.text).toContain("D1:2 Melanie: I went to the clinic yesterday [2023-05-07].");
+    expect(normalized.text).toContain("D2:1 Caroline: I met up with friends last Tuesday [2023-05-09].");
+    expect(normalized.referenceDatesUsed).toEqual(["2023-05-08", "2023-05-15"]);
+    expect(normalized.resolvedDates).toEqual(["2023-05-08", "2023-05-07", "2023-05-15", "2023-05-09"]);
+  });
+
+  it("normalizeTemporalTextWithReferenceDates uses fallbackReferenceDate and throws on a malformed fallback", () => {
+    const result = normalizeTemporalTextWithReferenceDates("user: I bought a bike yesterday.", "2023-05-20");
+    expect(result.text).toBe("user: I bought a bike yesterday [2023-05-19].");
+    expect(result.referenceDatesUsed).toEqual(["2023-05-20"]);
+    expect(() => normalizeTemporalTextWithReferenceDates("user: hi", "2023-02-30")).toThrow(/YYYY-MM-DD/);
+  });
+});
+
+describe("detectTemporalIntent", () => {
+  it.each([
+    "When did Caroline go to the clinic?",
+    "What date did they meet?",
+    "What year was the company founded?",
+    "How long ago did she move?",
+    "Which happened first, the concert or the trip?",
+    "What was the most recent visit?",
+    "Did she visit before the conference?",
+    "캐롤라인이 병원에 언제 갔어?",
+    "며칠에 만났나요?",
+    "가장 최근에 산 기타는 무엇인가요?",
+  ])("detects temporal intent in: %s", (q) => {
+    expect(detectTemporalIntent(q)).toBe(true);
+  });
+
+  it.each([
+    "What did Caroline do?",
+    "What did they do?",
+    "What happened in 3 days?",
+    "Who founded Acme Corporation?",
+    "What is her favourite colour?",
+    "",
+  ])("does not falsely flag non-temporal question: %s", (q) => {
+    expect(detectTemporalIntent(q)).toBe(false);
   });
 });

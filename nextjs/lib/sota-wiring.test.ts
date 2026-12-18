@@ -134,11 +134,51 @@ describe("dateChannel", () => {
     expect(channel.matchedUnitIds).toEqual(["d3", "d1"]);
     expect(channel.list).toEqual([{ id: "d3", rank: 1 }, { id: "d1", rank: 2 }]);
     expect(channel.ranges.map((range) => range.matchedText)).toEqual(["yesterday"]);
+    expect(channel.mode).toBe("range");
+    expect(channel.weight).toBe(0.5);
   });
 
-  it("no resolved range = empty list (today's behaviour)", () => {
-    expect(dateChannel("What did they do?", "2023-05-18", units, new Map()).list).toEqual([]);
-    expect(dateChannel("What happened in 3 days?", "2023-05-18", units, new Map()).list).toEqual([]);
+  it("no resolved range and no temporal intent = empty list (today's behaviour)", () => {
+    const none1 = dateChannel("What did they do?", "2023-05-18", units, new Map());
+    expect(none1.list).toEqual([]);
+    expect(none1.mode).toBe("none");
+    expect(none1.weight).toBe(0);
+    const none2 = dateChannel("What happened in 3 days?", "2023-05-18", units, new Map());
+    expect(none2.list).toEqual([]);
+    expect(none2.mode).toBe("none");
+  });
+
+  it("matches annotated ISO ranges and reference-date-resolved relative expressions in range mode", () => {
+    const rangeUnits = [
+      { id: "annotated", text: "I bought 2 guitars last week [2023-05-08..2023-05-14]." },
+      { id: "inline-ref", text: "## Session 1 - 1:56 pm on 11 May, 2023\nD1:2 Melanie: I went to the clinic yesterday." },
+      { id: "explicit-ref", text: "I went running yesterday.", referenceDate: "2023-05-11" },
+      { id: "miss", text: "No dates here." },
+    ];
+    const channel = dateChannel("What happened on 2023-05-10?", "2023-05-18", rangeUnits, new Map([["explicit-ref", 1], ["inline-ref", 2], ["annotated", 3]]));
+    expect(channel.mode).toBe("range");
+    expect(channel.matchedUnitIds).toEqual(["explicit-ref", "inline-ref", "annotated"]);
+  });
+
+  it("temporal-intent question with no explicit date range nudges dated units additively (mode='intent', weight=0.25)", () => {
+    const channel = dateChannel(
+      "When did they go hiking?",
+      "2023-05-18",
+      units,
+      new Map([["d4", 1], ["d2", 2], ["d1", 3], ["d3", 4]]),
+    );
+    expect(channel.mode).toBe("intent");
+    expect(channel.temporalIntent).toBe(true);
+    expect(channel.weight).toBe(0.25);
+    expect(channel.ranges).toEqual([]);
+    // Only dated units enter the additive intent list, preserving lexical rank order (undated d4 is never filtered out of base lists)
+    expect(channel.matchedUnitIds).toEqual(["d2", "d1", "d3"]);
+  });
+
+  it("Korean temporal-intent question also triggers additive dated-unit nudge", () => {
+    const channel = dateChannel("언제 등산 갔어?", "2023-05-18", units, new Map([["d1", 1]]));
+    expect(channel.mode).toBe("intent");
+    expect(channel.matchedUnitIds[0]).toBe("d1");
   });
 
   it("an unranked unit sorts after every ranked one, then by id", () => {

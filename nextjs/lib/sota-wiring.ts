@@ -1,6 +1,14 @@
 import { tokens } from "./lexical-tokens";
 import { extractExactTerms, type ExactTermsPlan } from "./exact-terms";
-import { resolveRelativeDates, textMentionsDateInRange, type DateRange } from "./relative-date";
+import {
+  dateRangesOverlap,
+  detectTemporalIntent,
+  extractAbsoluteDates,
+  extractReferenceDate,
+  resolveRelativeDates,
+  textMentionsDateInRange,
+  type DateRange,
+} from "./relative-date";
 import type { RankedList } from "./rank-fusion";
 import {
   chunkChannel,
@@ -82,11 +90,12 @@ export type SotaWiringConfig = {
   };
 };
 
-/** RRF list weights. date = design C1; exact/bm25 = design A3 (weight 1); reranker = 1.5 in post-rerank RRF. */
+/** RRF list weights. date = design C1 (explicit range); dateIntent = Mem0-style additive nudge for temporal-intent questions without an explicit range; exact/bm25 = design A3 (weight 1); reranker = 1.5 in post-rerank RRF; the rest weight 1 like `structure`. */
 export const SOTA_FUSION_WEIGHTS = Object.freeze({
   bm25: 1,
   exact: 1,
   date: 0.5,
+  dateIntent: 0.25,
   chunk: 1,
   claim: 1,
   entity: 1,
@@ -153,7 +162,7 @@ export function sotaNeedsPool(config: SotaWiringConfig): boolean {
     || config.multihop?.bridgeHop === true;
 }
 
-export type PoolUnit = { id: string; text: string };
+export type PoolUnit = { id: string; text: string; referenceDate?: string };
 
 const BM25_K1 = 1.2;
 const BM25_B = 0.75;
@@ -228,12 +237,47 @@ export function exactList(plan: ExactTermsPlan, units: readonly PoolUnit[]): Ran
 
 export { extractExactTerms };
 
-export type DateChannel = { list: RankedList; ranges: DateRange[]; matchedUnitIds: string[] };
+export type DateChannelMode = "none" | "range" | "intent";
+
+export type DateChannel = {
+  list: RankedList;
+  ranges: DateRange[];
+  matchedUnitIds: string[];
+  mode: DateChannelMode;
+  temporalIntent: boolean;
+  weight: number;
+};
+
+function unitMentionsDateInRange(unit: PoolUnit, range: DateRange): boolean {
+  if (textMentionsDateInRange(unit.text, range)) return true;
+  const refDate = unit.referenceDate ?? extractReferenceDate(unit.text);
+  if (!refDate) return false;
+  return resolveRelativeDates(unit.text, refDate).some((resolved) => dateRangesOverlap(resolved, range));
+}
+
+function unitTemporalDateCount(unit: PoolUnit): number {
+  const dates = new Set(extractAbsoluteDates(unit.text));
+  const refDate = unit.referenceDate ?? extractReferenceDate(unit.text);
+  if (refDate) {
+    dates.add(refDate);
+    for (const resolved of resolveRelativeDates(unit.text, refDate)) dates.add(resolved.start);
+  }
+  return dates.size;
+}
 
 /**
- * Design C1: resolve the question's date expressions against `anchorDate`, then list the pool units whose
- * text mentions an absolute date inside any resolved range, best lexical rank first (a unit with no lexical
- * rank sorts after every ranked one), ties on id. No resolved range = empty list (today's behaviour).
+ * Design C1 + Mem0-style additive temporal intent scoring:
+ *   1. Resolve the question's relative/absolute date expressions against `anchorDate`.
+ *      If any range resolves (`mode: "range"`, weight `0.5`), list pool units that mention an
+ *      absolute date, annotated ISO range, or reference-date-resolved relative date overlapping
+ *      any resolved range, ordered by best lexical rank then id.
+ *   2. If no range resolves, check `detectTemporalIntent(question)` (e.g. "When did X happen?",
+ *      "What date...", "언제..."). When temporal intent is present (`mode: "intent"`, weight `0.25`),
+ *      list pool units carrying concrete temporal grounding (absolute dates or session/document
+ *      reference dates), ordered by best lexical rank, then distinct date count, then id. Because
+ *      RRF is purely additive, dated units get a gentle nudge without hard-filtering out strong
+ *      undated semantic matches.
+ *   3. Otherwise (`mode: "none"`), return an empty list (identical to today's behaviour).
  */
 export function dateChannel(
   question: string,
@@ -242,12 +286,40 @@ export function dateChannel(
   lexicalRankOf: ReadonlyMap<string, number>,
 ): DateChannel {
   const ranges = resolveRelativeDates(question, anchorDate);
-  if (ranges.length === 0) return { list: [], ranges, matchedUnitIds: [] };
-  const matched = units
-    .filter((unit) => ranges.some((range) => textMentionsDateInRange(unit.text, range)))
-    .sort((a, b) => (lexicalRankOf.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (lexicalRankOf.get(b.id) ?? Number.MAX_SAFE_INTEGER) || a.id.localeCompare(b.id))
-    .map((unit) => unit.id);
-  return { list: matched.map((id, index) => ({ id, rank: index + 1 })), ranges, matchedUnitIds: matched };
+  const temporalIntent = ranges.length > 0 || detectTemporalIntent(question);
+  if (ranges.length > 0) {
+    const matched = units
+      .filter((unit) => ranges.some((range) => unitMentionsDateInRange(unit, range)))
+      .sort((a, b) => (lexicalRankOf.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (lexicalRankOf.get(b.id) ?? Number.MAX_SAFE_INTEGER) || a.id.localeCompare(b.id))
+      .map((unit) => unit.id);
+    return {
+      list: matched.map((id, index) => ({ id, rank: index + 1 })),
+      ranges,
+      matchedUnitIds: matched,
+      mode: "range",
+      temporalIntent: true,
+      weight: SOTA_FUSION_WEIGHTS.date,
+    };
+  }
+  if (!temporalIntent) {
+    return { list: [], ranges, matchedUnitIds: [], mode: "none", temporalIntent: false, weight: 0 };
+  }
+  const dated = units
+    .map((unit) => ({ id: unit.id, dateCount: unitTemporalDateCount(unit) }))
+    .filter((entry) => entry.dateCount > 0)
+    .sort((a, b) =>
+      (lexicalRankOf.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (lexicalRankOf.get(b.id) ?? Number.MAX_SAFE_INTEGER)
+      || b.dateCount - a.dateCount
+      || a.id.localeCompare(b.id))
+    .map((entry) => entry.id);
+  return {
+    list: dated.map((id, index) => ({ id, rank: index + 1 })),
+    ranges,
+    matchedUnitIds: dated,
+    mode: "intent",
+    temporalIntent: true,
+    weight: SOTA_FUSION_WEIGHTS.dateIntent,
+  };
 }
 
 /** Internal measurement diagnostics; present on RetrievalDiagnostics only when a SotaWiringConfig was passed. */
@@ -259,6 +331,7 @@ export type SotaDiagnostics = {
   bm25Count: number;
   exactCount: number;
   dateCount: number;
+  dateMode?: DateChannelMode;
   matchedDateExpressions: string[];
   chunkCount: number;
   claimCount: number;
