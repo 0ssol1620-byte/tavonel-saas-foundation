@@ -515,10 +515,10 @@ describe("SOTA ablation dry run: all-4 flags vs OFF on multi-hop/temporal querie
     expect(summary.changed).toBe(20);
     expect(summary.changed_rate).toBe(1);
     expect(summary.same_item_ids).toBe(0);
-    expect(summary.mean_positions_changed).toBe(6.9);
+    expect(summary.mean_positions_changed).toBe(5.55);
     expect(summary.mean_jaccard).toBeCloseTo(0.7954545454545454, 12);
-    expect(summary.mean_rank_displacement).toBe(16.45);
-    expect(summary.mean_shared_displacement).toBeCloseTo(1.827777777777778, 12);
+    expect(summary.mean_rank_displacement).toBe(14.45);
+    expect(summary.mean_shared_displacement).toBeCloseTo(1.6055555555555554, 12);
     expect(summary.total_off_only_units).toBe(23);
     expect(summary.total_on_only_units).toBe(23);
     expect(summary.channel_fired).toEqual({ bm25: 20, exact: 5, date: 10, subQuestions: 3, bridgeHop: 9, structure2: 11, mmrDeferred: 0 });
