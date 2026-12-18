@@ -73,3 +73,211 @@ export function expandedTokens(value: string): string[] {
     ),
   ];
 }
+
+// Expanded stopword list for SOTA in-memory BM25 / chunk / claim channels.
+// Kept separate from STOP_WORDS so baseline tokens() and Postgres search_tokens
+// stay byte-for-byte compatible when SOTA flags are OFF.
+export const BM25_STOP_WORDS: ReadonlySet<string> = new Set([
+  ...STOP_WORDS,
+  // Auxiliaries & modals
+  "is", "am", "be", "been", "being", "were",
+  "do", "does", "did", "done", "doing",
+  "have", "has", "had", "having",
+  "will", "would", "shall", "should", "can", "could", "may", "might", "must",
+  // Pronouns & determiners
+  "it", "its", "he", "him", "his", "she", "her", "hers",
+  "they", "them", "their", "theirs", "we", "us", "our", "ours",
+  "you", "your", "yours", "me", "my", "mine",
+  "that", "these", "those", "an", "any", "some", "such",
+  // Wh-words
+  "who", "whom", "whose", "why",
+  // Prepositions, conjunctions & high-frequency adverbs
+  "of", "to", "in", "on", "at", "by", "as", "or", "if", "so",
+  "up", "out", "into", "onto", "about", "than", "then",
+  "but", "not", "no", "nor", "there", "here", "also", "just", "very", "too",
+]);
+
+// Irregular verb/plural lemmas and common 4-letter CVCe/doubled verb forms
+// so inflectional normalization yields real words without destructive over-stemming.
+const ENGLISH_IRREGULAR_LEMMAS: ReadonlyMap<string, string> = new Map([
+  // Irregular verbs
+  ["went", "go"], ["gone", "go"], ["going", "go"], ["goes", "go"],
+  ["drove", "drive"], ["driven", "drive"], ["driving", "drive"], ["drives", "drive"],
+  ["bought", "buy"], ["buying", "buy"], ["buys", "buy"],
+  ["chose", "choose"], ["chosen", "choose"], ["choosing", "choose"], ["chooses", "choose"],
+  ["wrote", "write"], ["written", "write"], ["writing", "write"], ["writes", "write"],
+  ["spoke", "speak"], ["spoken", "speak"], ["speaking", "speak"], ["speaks", "speak"],
+  ["ran", "run"], ["running", "run"], ["runs", "run"],
+  ["won", "win"], ["winning", "win"], ["wins", "win"],
+  ["broke", "break"], ["broken", "break"], ["breaking", "break"], ["breaks", "break"],
+  ["made", "make"], ["making", "make"], ["makes", "make"],
+  ["took", "take"], ["taken", "take"], ["taking", "take"], ["takes", "take"],
+  ["gave", "give"], ["given", "give"], ["giving", "give"], ["gives", "give"],
+  ["got", "get"], ["gotten", "get"], ["getting", "get"], ["gets", "get"],
+  ["saw", "see"], ["seen", "see"], ["seeing", "see"], ["sees", "see"],
+  ["came", "come"], ["coming", "come"], ["comes", "come"],
+  ["knew", "know"], ["known", "know"], ["knowing", "know"], ["knows", "know"],
+  ["thought", "think"], ["thinking", "think"], ["thinks", "think"],
+  ["told", "tell"], ["telling", "tell"], ["tells", "tell"],
+  ["said", "say"], ["saying", "say"], ["says", "say"],
+  ["found", "find"], ["finding", "find"], ["finds", "find"],
+  ["felt", "feel"], ["feeling", "feel"], ["feels", "feel"],
+  ["left", "leave"], ["leaving", "leave"], ["leaves", "leave"],
+  ["met", "meet"], ["meeting", "meet"], ["meets", "meet"],
+  ["built", "build"], ["building", "building"],
+  ["caught", "catch"], ["brought", "bring"], ["paid", "pay"], ["sent", "send"],
+  ["spent", "spend"], ["sold", "sell"], ["held", "hold"], ["kept", "keep"],
+  ["led", "lead"], ["lost", "lose"], ["losing", "lose"], ["loses", "lose"],
+  ["sat", "sit"], ["sitting", "sit"], ["sits", "sit"],
+  ["stood", "stand"],
+  ["swam", "swim"], ["swum", "swim"], ["swimming", "swim"], ["swims", "swim"],
+  ["taught", "teach"],
+  ["wore", "wear"], ["worn", "wear"],
+  ["grew", "grow"], ["grown", "grow"],
+  ["flew", "fly"], ["flown", "fly"], ["flying", "fly"], ["flies", "fly"],
+  ["fell", "fall"], ["fallen", "fall"],
+  ["ate", "eat"], ["eaten", "eat"], ["eating", "eat"], ["eats", "eat"],
+  ["drank", "drink"], ["drunk", "drink"],
+  ["drew", "draw"], ["drawn", "draw"],
+  ["began", "begin"], ["begun", "begin"], ["beginning", "begin"], ["begins", "begin"],
+  ["heard", "hear"], ["slept", "sleep"], ["understood", "understand"],
+  // Irregular plurals
+  ["children", "child"], ["people", "person"], ["men", "man"], ["women", "woman"],
+  ["feet", "foot"], ["teeth", "tooth"], ["mice", "mouse"],
+  ["indices", "index"], ["matrices", "matrix"], ["analyses", "analysis"],
+  ["criteria", "criterion"], ["phenomena", "phenomenon"],
+  // Common CVCe & doubled verbs (prevents mining->min, timing->tim, using->us, moving->mov)
+  ["used", "use"], ["using", "use"], ["uses", "use"],
+  ["moved", "move"], ["moving", "move"], ["moves", "move"],
+  ["lived", "live"], ["living", "live"], ["lives", "live"],
+  ["loved", "love"], ["loving", "love"], ["loves", "love"],
+  ["liked", "like"], ["liking", "like"], ["likes", "like"],
+  ["hiked", "hike"], ["hiking", "hike"], ["hikes", "hike"],
+  ["biked", "bike"], ["biking", "bike"], ["bikes", "bike"],
+  ["baked", "bake"], ["baking", "bake"], ["bakes", "bake"],
+  ["shared", "share"], ["sharing", "share"], ["shares", "share"],
+  ["cared", "care"], ["caring", "care"], ["cares", "care"],
+  ["saved", "save"], ["saving", "save"], ["saves", "save"],
+  ["hoped", "hope"], ["hoping", "hope"], ["hopes", "hope"],
+  ["named", "name"], ["naming", "name"], ["names", "name"],
+  ["dated", "date"], ["dating", "date"], ["dates", "date"],
+  ["rated", "rate"], ["rating", "rate"], ["rates", "rate"],
+  ["cited", "cite"], ["citing", "cite"], ["cites", "cite"],
+  ["filed", "file"], ["filing", "file"], ["files", "file"],
+  ["based", "base"], ["basing", "base"], ["bases", "base"],
+  ["faced", "face"], ["facing", "face"], ["faces", "face"],
+  ["placed", "place"], ["placing", "place"], ["places", "place"],
+  ["raced", "race"], ["racing", "race"], ["races", "race"],
+  ["danced", "dance"], ["dancing", "dance"], ["dances", "dance"],
+  ["raised", "raise"], ["raising", "raise"], ["raises", "raise"],
+  ["closed", "close"], ["closing", "close"], ["closes", "close"],
+  ["changed", "change"], ["changing", "change"], ["changes", "change"],
+  ["created", "create"], ["creating", "create"], ["creates", "create"],
+  ["donated", "donate"], ["donating", "donate"], ["donates", "donate"],
+  ["decided", "decide"], ["deciding", "decide"], ["decides", "decide"],
+  ["timed", "time"], ["timing", "time"], ["times", "time"],
+  ["mined", "mine"], ["mining", "mine"], ["mines", "mine"],
+  ["planned", "plan"], ["planning", "plan"], ["plans", "plan"],
+  ["stopped", "stop"], ["stopping", "stop"], ["stops", "stop"],
+  ["dropped", "drop"], ["dropping", "drop"], ["drops", "drop"],
+  ["shopped", "shop"], ["shopping", "shop"], ["shops", "shop"],
+]);
+
+const STEM_EXCEPTIONS: ReadonlySet<string> = new Set([
+  "series", "species", "news", "business", "process", "access", "status",
+  "focus", "basis", "crisis", "thesis", "analysis", "class", "loss", "less",
+  "thing", "morning", "evening", "wedding", "building", "sibling", "nothing",
+  "something", "during", "need", "seed", "speed", "hundred",
+  "chris", "james", "charles", "thomas", "paris", "texas",
+]);
+
+function restoreInflectionBase(base: string): string {
+  let normalized = base;
+  const len = normalized.length;
+  if (
+    len >= 4
+    && normalized[len - 1] === normalized[len - 2]
+    && !/[lsz]/.test(normalized[len - 1]!)
+  ) {
+    normalized = normalized.slice(0, -1);
+  }
+  if (
+    normalized.length >= 4
+    && /(?:[^aeiou]at|iz|ic|iv|ur|ud|ag|nc|rc|dg|lv|rv)$/.test(normalized)
+  ) {
+    return `${normalized}e`;
+  }
+  return normalized;
+}
+
+/**
+ * Conservative, deterministic English inflectional stemmer for pure lowercase ASCII words.
+ * Preserves Korean/CJK/alphanumeric tokens, protected nouns, and short words untouched.
+ */
+export function stemEnglishToken(token: string): string {
+  if (!/^[a-z]+$/.test(token)) return token;
+  const irregular = ENGLISH_IRREGULAR_LEMMAS.get(token);
+  if (irregular !== undefined) return irregular;
+  if (token.length < 4 || STEM_EXCEPTIONS.has(token)) return token;
+
+  if (token.length >= 6 && token.endsWith("ing")) {
+    const base = token.slice(0, -3);
+    const hasDoubled = base.length >= 3 && base[base.length - 1] === base[base.length - 2];
+    if ((base.length >= 4 || hasDoubled) && /[aeiou]/.test(base)) {
+      return restoreInflectionBase(base);
+    }
+    return token;
+  }
+
+  if (token.length >= 5 && token.endsWith("ied")) {
+    const base = token.slice(0, -3);
+    if (/[aeiouy]/.test(base)) return `${base}y`;
+    return token;
+  }
+
+  if (token.length >= 5 && token.endsWith("ed")) {
+    const base = token.slice(0, -2);
+    if (/[aeiou]/.test(base)) return restoreInflectionBase(base);
+    return token;
+  }
+
+  if (token.length >= 5 && token.endsWith("ies")) {
+    const base = token.slice(0, -3);
+    if (/[aeiouy]/.test(base)) return `${base}y`;
+    return token;
+  }
+
+  if (token.length >= 5 && /(ches|shes|xes|zes|sses|uses)$/.test(token)) {
+    const base = token.slice(0, -2);
+    if (/[aeiou]/.test(base)) return base;
+    return token;
+  }
+
+  if (token.length >= 4 && token.endsWith("s") && !/(ss|us|is|os)$/.test(token)) {
+    const base = token.slice(0, -1);
+    if (/[aeiouy]/.test(base)) return base;
+    return token;
+  }
+
+  return token;
+}
+
+/**
+ * Filters expanded English stopwords and applies conservative English inflectional stemming.
+ * Intended for symmetric query/document normalization in SOTA in-memory channels.
+ */
+export function normalizeBm25Tokens(rawTokens: readonly string[]): string[] {
+  const out: string[] = [];
+  for (const token of rawTokens) {
+    if (BM25_STOP_WORDS.has(token)) continue;
+    const stemmed = stemEnglishToken(token);
+    if (BM25_STOP_WORDS.has(stemmed)) continue;
+    out.push(stemmed);
+  }
+  return out;
+}
+
+/** Convenience helper: tokenize text and apply BM25 stopword filtering + English stemming. */
+export function bm25Tokens(value: string): string[] {
+  return normalizeBm25Tokens(tokens(value));
+}

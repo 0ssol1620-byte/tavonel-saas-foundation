@@ -1,4 +1,4 @@
-import { tokens } from "./lexical-tokens";
+import { normalizeBm25Tokens, tokens } from "./lexical-tokens";
 import { extractExactTerms } from "./exact-terms";
 import { reciprocalRankFusion, type FusedUnit, type FusionInput, type RankedList } from "./rank-fusion";
 
@@ -118,12 +118,15 @@ export function fuseMultiSignalChannels(
 }
 
 function scoreBm25Subset(queryTokens: readonly string[], units: readonly SotaPoolUnit[]): Array<{ id: string; score: number }> {
-  const terms = [...new Set(queryTokens)];
+  const normalizedQuery = normalizeBm25Tokens(queryTokens);
+  const fallbackMode = normalizedQuery.length === 0;
+  const terms = [...new Set(fallbackMode ? queryTokens : normalizedQuery)];
   if (terms.length === 0 || units.length === 0) return [];
   const docs = units.map((unit) => {
     const counts = new Map<string, number>();
     let length = 0;
-    for (const token of tokens(unit.text)) {
+    const unitTokens = fallbackMode ? tokens(unit.text) : normalizeBm25Tokens(tokens(unit.text));
+    for (const token of unitTokens) {
       counts.set(token, (counts.get(token) ?? 0) + 1);
       length += 1;
     }
@@ -174,7 +177,9 @@ export function claimChannel(
   seedClaimIds: readonly string[],
   perChannelLimit = SOTA_CHANNEL_CANDIDATE_LIMIT,
 ): RankedList {
-  const terms = [...new Set(queryTokens)];
+  const normalizedQuery = normalizeBm25Tokens(queryTokens);
+  const fallbackMode = normalizedQuery.length === 0 && queryTokens.length > 0;
+  const terms = [...new Set(fallbackMode ? queryTokens : normalizedQuery)];
   const seedClaims = new Set(seedClaimIds);
   if (units.length === 0 || (seedClaims.size === 0 && terms.length === 0)) return [];
 
@@ -182,7 +187,7 @@ export function claimChannel(
   for (const unit of units) {
     const isClaimUnit = unit.unitType === "claim";
     const claimOverlap = (unit.claimIds ?? []).filter((id) => seedClaims.has(id)).length;
-    const unitTokens = new Set(tokens(unit.text));
+    const unitTokens = new Set(fallbackMode ? tokens(unit.text) : normalizeBm25Tokens(tokens(unit.text)));
     const tokenHits = terms.filter((term) => unitTokens.has(term)).length;
     const tokenCoverage = terms.length > 0 ? tokenHits / terms.length : 0;
 

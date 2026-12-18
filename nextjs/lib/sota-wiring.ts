@@ -1,4 +1,4 @@
-import { tokens } from "./lexical-tokens";
+import { normalizeBm25Tokens, tokens } from "./lexical-tokens";
 import { extractExactTerms, type ExactTermsPlan } from "./exact-terms";
 import {
   dateRangesOverlap,
@@ -185,12 +185,15 @@ const BM25_B = 0.75;
  * on id so the order is total.
  */
 export function bm25List(queryTokens: readonly string[], units: readonly PoolUnit[]): RankedList {
-  const terms = [...new Set(queryTokens)];
+  const normalizedQuery = normalizeBm25Tokens(queryTokens);
+  const fallbackMode = normalizedQuery.length === 0;
+  const terms = [...new Set(fallbackMode ? queryTokens : normalizedQuery)];
   if (terms.length === 0 || units.length === 0) return [];
   const docs = units.map((unit) => {
     const counts = new Map<string, number>();
     let length = 0;
-    for (const token of tokens(unit.text)) {
+    const unitTokens = fallbackMode ? tokens(unit.text) : normalizeBm25Tokens(tokens(unit.text));
+    for (const token of unitTokens) {
       counts.set(token, (counts.get(token) ?? 0) + 1);
       length += 1;
     }
