@@ -55,7 +55,7 @@ export function TeamsBody() {
         </div>
       </Section>
 
-      <Bridge eyebrow={JOURNAL.eyebrow} title={JOURNAL.title} text={JOURNAL.text} href={JOURNAL.href} label={JOURNAL.label} />
+      <Bridge tone="deep" eyebrow={JOURNAL.eyebrow} title={JOURNAL.title} text={JOURNAL.text} href={JOURNAL.href} label={JOURNAL.label} />
 
       <FinalCta tone="deep" title={FINAL.title} />
     </>
