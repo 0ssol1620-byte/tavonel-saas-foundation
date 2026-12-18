@@ -109,9 +109,9 @@ export const SOTA_FUSION_WEIGHTS = Object.freeze({
   chunk: 1,
   claim: 1,
   entity: 1,
-  structure2: 1,
+  structure2: 0.5,
   subQuestion: 1,
-  bridgeHop: 1,
+  bridgeHop: 0.5, // a hop is a partial restatement, not an independent source (mirrors FACET_FUSION_WEIGHT)
   reranker: 1.5,
 });
 
