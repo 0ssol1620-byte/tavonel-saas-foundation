@@ -710,7 +710,15 @@ async function callJevGateRaw(
       try { failed = await response.json(); } catch { /* no JSON body */ }
       return { status: response.status, ok: false, answer: failed && typeof failed === "object" && !Array.isArray(failed) ? failed as Record<string, unknown> : null };
     }
-    const payload: unknown = await response.json();
+    // A body-read failure (timeout/abort) is still a transport failure and propagates to the
+    // outer catch (null); an HTTP answer whose body is not JSON stays an answer, with no object.
+    const responseText = await response.text();
+    let payload: unknown = null;
+    try {
+      payload = responseText ? JSON.parse(responseText) as unknown : null;
+    } catch {
+      payload = null;
+    }
     const answer = payload && typeof payload === "object" && !Array.isArray(payload)
       ? payload as Record<string, unknown>
       : null;
@@ -777,17 +785,20 @@ async function prepareJevGate(
 }
 
 /**
- * Why a chunk's complete was not accepted (the sender guard; the single path never produces these) and what to do about its
- * reservation, from what the control plane (PR #437, jev-gate-dispatch-handler.ts complete) is known to have done:
+ * Why a complete was not accepted and what to do about its reservation, from what the control plane (PR #437,
+ * jev-gate-dispatch-handler.ts complete) is known to have done:
  *  - "none":    the full reserve is already settled (200 with a chunkCode, 422, 400 WITH chunkCode, an unsupported old Foundation):
  *               release would only be a CAP_STATE no-op, so nothing is sent.
- *  - "release": the complete was refused BEFORE any settle (400 IDENTITY_INVALID / COMPLETE_INVALID, other 4xx): the reserve is
- *               still open and release frees it, as the single path does for a request that never ran.
+ *  - "release": the complete was refused BEFORE any settle (400 IDENTITY_INVALID / COMPLETE_INVALID, other 4xx, or no answer at
+ *               all on the single path): the reserve is still open and release frees it.
  *  - "settle":  the reader ALREADY RAN (spend happened) and the complete did not land (503 after its one retry, other 5xx, no
  *               answer): release would erase that spend from the cap sum, so the full reserve is settled instead, see
  *               settleFullJevGate.
+ *  - "hold":    the control plane answered HTTP 200 but NOT `ok: true` (explicit `ok: false`, or a 200 body we cannot parse /
+ *               that lacks a boolean `ok`). The endpoint was reached but settlement is not proven and spend may have occurred,
+ *               so release would erase it: leave the reserve open fail-closed for the control plane / expire sweep, and log.
  */
-export type JevCompleteAck = { ok: true } | { ok: false; reason: string; then: "none" | "release" | "settle" };
+export type JevCompleteAck = { ok: true } | { ok: false; reason: string; then: "none" | "release" | "settle" | "hold" };
 /** One retry of a retryable 503 (the control plane makes it non-settling), then it is a failure. */
 export const JEV_COMPLETE_RETRY_DELAY_MS = 2_000;
 
@@ -878,11 +889,21 @@ async function completeJevGate(
     ...(gateway ?? {}),
   };
   if (!chunk) {
-    // Single dispatch: an unacknowledged complete leaves the reserve open; the caller releases it whole.
+    // Single dispatch: no answer at all (transport failure/timeout/throw) or a non-200 answer is
+    // unacknowledged, so the caller releases the reserve whole. An HTTP 200 that is not
+    // `ok: true` is an explicit answer from the control plane: spend may have occurred and the
+    // settlement is not proven, so hold the reserve fail-closed instead of releasing it.
     const raw = await callJevGateRaw(env, fetcher, now, body);
     if (!raw) return { ok: false, reason: "complete_unreachable", then: "release" };
-    if (raw.status === 200 && raw.answer?.ok === true) return { ok: true };
-    return { ok: false, reason: raw.status === 200 ? "complete_not_ok" : `complete_http_${raw.status}`, then: "release" };
+    if (raw.status === 200) {
+      if (raw.answer?.ok === true) return { ok: true };
+      const reason = raw.answer && typeof raw.answer.ok === "boolean"
+        ? "complete_not_ok" : "complete_200_malformed";
+      ocrLog({ log: "jev_gate", outcome: "complete_hold", reason, status: raw.status,
+        inputSha256: digestPrefix(session.inputSha256) });
+      return { ok: false, reason, then: "hold" };
+    }
+    return { ok: false, reason: `complete_http_${raw.status}`, then: "release" };
   }
   const expectedReceipts = Array.isArray(gateReceipts) ? gateReceipts.length : null;
   // Sender guard (PR #437 review D1): a Foundation that predates chunk acceptance answers 200 and silently ignores `chunk`.
@@ -1051,8 +1072,9 @@ export async function dispatchOcrAfterSanitize(
   }
   let gateReceipts: unknown;
   let gatewayExtra: JevGatewayExtra | undefined;
-  // One close per admitted gate: complete (then release if complete was not
-  // acknowledged), or release alone. A second call is a no-op: never twice, never zero.
+  // One close per admitted gate: complete (then release only if complete was not
+  // acknowledged by the control plane; an HTTP 200 without ok:true is held
+  // fail-closed), or release alone. A second call is a no-op: never twice, never zero.
   let gateClosed = false;
   const closeGate = async (mode: "complete" | "release") => {
     const session = gate;
@@ -1068,7 +1090,9 @@ export async function dispatchOcrAfterSanitize(
     } catch {
       ack = { ok: false, reason: "complete_threw", then: "release" };
     }
-    if (!ack.ok) await releaseJevGate(env, fetcher, now, session);
+    // "hold" (HTTP 200 without ok:true): fail-closed; completeJevGate logged it and
+    // the reserve is left open for the control plane / expire sweep, never released.
+    if (!ack.ok && ack.then === "release") await releaseJevGate(env, fetcher, now, session);
   };
   const finishGate = () => closeGate("complete");
   // Ask for the per-page view. A worker that does not implement it ignores this and answers
@@ -1386,7 +1410,7 @@ async function runJevLegRound(r: JevLegRound): Promise<JevLegRoundResult> {
   const roundLog = (outcome: string) => ocrLog(r.chunk
     ? { log: "jev_shadow_chunk", outcome: `chunk_${outcome}`, inputSha256: digestPrefix(inputSha256), elapsedMs: elapsed(), ...logged }
     : { log: "jev_shadow_leg", outcome, inputSha256: digestPrefix(inputSha256), elapsedMs: elapsed() });
-  /** A rejected complete is reported and its reservation closed as the ack's `then` says. */
+  /** A rejected complete is reported and its reservation closed as the ack's `then` says ("hold"/"none": left open, never released). */
   const settle = async (gateSession: JevGateSession, gateReceipts: unknown, gateway?: JevGatewayExtra): Promise<JevLegRoundResult | null> => {
     const ack = await completeJevGate(env, fetcher, now, gateSession, gateReceipts, r.chunk, r.sleep, gateway);
     if (ack.ok) return null;

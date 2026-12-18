@@ -217,23 +217,26 @@ describe("Jev gate dispatch wiring", () => {
     assert.deepEqual(gateCalls(calls).map((call) => call.body?.action), ["prepare", "release"]);
   });
 
-  it("complete fails (HTTP 500): release once, result still written", async () => {
-    const { calls, fetcher } = router({
-      gate: (body) => body.action === "prepare"
-        ? Response.json({ kind: "gate", headers: GATE_HEADERS, capReservationId: "res-1", reservedMicro: 4242 })
-        : body.action === "complete" ? new Response("boom", { status: 500 })
-          : Response.json({ ok: true, code: "RELEASED" }),
-      reader: async () => Response.json(await ocrPayload({ gateReceipts: [{ pageIndex0: 0 }] })),
+  for (const status of [500, 503]) {
+    it(`complete fails (unacknowledged HTTP ${status}): release once, result still written`, async () => {
+      const { calls, fetcher } = router({
+        gate: (body) => body.action === "prepare"
+          ? Response.json({ kind: "gate", headers: GATE_HEADERS, capReservationId: "res-1", reservedMicro: 4242 })
+          : body.action === "complete" ? new Response("boom", { status })
+            : Response.json({ ok: true, code: "RELEASED" }),
+        reader: async () => Response.json(await ocrPayload({ gateReceipts: [{ pageIndex0: 0 }] })),
+      });
+      const result = await dispatchOcrAfterSanitize(envFor(GATE_ENV), IMMUTABLE, fetcher);
+      assert.equal(result.status, "written");
+      assert.deepEqual(gateCalls(calls).map((call) => call.body?.action), ["prepare", "complete", "release"]);
+      const release = gateCalls(calls)[2];
+      assert.equal(release.body?.workspaceKey, "pilot-jevtest1");
+      assert.equal(release.body?.documentId, "doc_1");
     });
-    const result = await dispatchOcrAfterSanitize(envFor(GATE_ENV), IMMUTABLE, fetcher);
-    assert.equal(result.status, "written");
-    assert.deepEqual(gateCalls(calls).map((call) => call.body?.action), ["prepare", "complete", "release"]);
-    const release = gateCalls(calls)[2];
-    assert.equal(release.body?.workspaceKey, "pilot-jevtest1");
-    assert.equal(release.body?.documentId, "doc_1");
-  });
+  }
 
-  it("complete answers ok:false: release once", async () => {
+  it("complete answers HTTP 200 ok:false: reserve held fail-closed (no release), hold logged, result written", async (t) => {
+    const log = t.mock.method(console, "log", () => {});
     const { calls, fetcher } = router({
       gate: (body) => body.action === "prepare"
         ? Response.json({ kind: "gate", headers: GATE_HEADERS, capReservationId: "res-1", reservedMicro: 4242 })
@@ -243,8 +246,72 @@ describe("Jev gate dispatch wiring", () => {
     });
     const result = await dispatchOcrAfterSanitize(envFor(GATE_ENV), IMMUTABLE, fetcher);
     assert.equal(result.status, "written");
-    assert.deepEqual(gateCalls(calls).map((call) => call.body?.action), ["prepare", "complete", "release"]);
+    assert.deepEqual(gateCalls(calls).map((call) => call.body?.action), ["prepare", "complete"]);
+    const lines = log.mock.calls.map((call) => JSON.parse(String(call.arguments[0])) as Record<string, unknown>);
+    const hold = lines.find((line) => line.log === "jev_gate" && line.outcome === "complete_hold");
+    assert.ok(hold);
+    assert.equal(hold.reason, "complete_not_ok");
+    assert.equal(hold.status, 200);
   });
+
+  for (const [name, respond] of [
+    ["non-JSON body", () => new Response("<html>ok</html>", { status: 200 })],
+    ["empty body", () => new Response("", { status: 200 })],
+    ["non-object JSON", () => Response.json([true])],
+    ["missing ok", () => Response.json({ code: "CAP_STATE" })],
+    ["non-boolean ok", () => Response.json({ ok: "true" })],
+  ] as const) {
+    it(`complete answers HTTP 200 with malformed body (${name}): reserve held fail-closed (no release), hold logged, result written`, async (t) => {
+      const log = t.mock.method(console, "log", () => {});
+      const { calls, fetcher } = router({
+        gate: (body) => body.action === "prepare"
+          ? Response.json({ kind: "gate", headers: GATE_HEADERS, capReservationId: "res-1", reservedMicro: 4242 })
+          : body.action === "complete" ? respond()
+            : Response.json({ ok: true, code: "RELEASED" }),
+        reader: async () => Response.json(await ocrPayload({ gateReceipts: [{ pageIndex0: 0 }] })),
+      });
+      const result = await dispatchOcrAfterSanitize(envFor(GATE_ENV), IMMUTABLE, fetcher);
+      assert.equal(result.status, "written");
+      assert.deepEqual(gateCalls(calls).map((call) => call.body?.action), ["prepare", "complete"]);
+      const lines = log.mock.calls.map((call) => JSON.parse(String(call.arguments[0])) as Record<string, unknown>);
+      const hold = lines.find((line) => line.log === "jev_gate" && line.outcome === "complete_hold");
+      assert.ok(hold);
+      assert.equal(hold.reason, "complete_200_malformed");
+      assert.equal(hold.status, 200);
+    });
+  }
+
+  it("complete answers HTTP 200 ok:true: accepted, no release, no hold", async (t) => {
+    const log = t.mock.method(console, "log", () => {});
+    const { calls, fetcher } = router({
+      gate: (body) => body.action === "prepare"
+        ? Response.json({ kind: "gate", headers: GATE_HEADERS, capReservationId: "res-1", reservedMicro: 4242 })
+        : Response.json({ ok: true, code: "SETTLED" }),
+      reader: async () => Response.json(await ocrPayload({ gateReceipts: [{ pageIndex0: 0 }] })),
+    });
+    const result = await dispatchOcrAfterSanitize(envFor(GATE_ENV), IMMUTABLE, fetcher);
+    assert.equal(result.status, "written");
+    assert.deepEqual(gateCalls(calls).map((call) => call.body?.action), ["prepare", "complete"]);
+    const lines = log.mock.calls.map((call) => JSON.parse(String(call.arguments[0])) as Record<string, unknown>);
+    assert.equal(lines.some((line) => line.outcome === "complete_hold"), false);
+  });
+
+  for (const status of [400, 422, 429, 500, 503]) {
+    it(`reader answers HTTP ${status} after admission: complete settles the reserve, no release`, async () => {
+      const { calls, fetcher } = router({
+        gate: (body) => body.action === "prepare"
+          ? Response.json({ kind: "gate", headers: GATE_HEADERS, capReservationId: "res-1", reservedMicro: 4242 })
+          : Response.json({ ok: true, code: "SETTLED" }),
+        reader: () => new Response("reader refused", { status }),
+      });
+      const result = await dispatchOcrAfterSanitize(envFor(GATE_ENV), IMMUTABLE, fetcher);
+      assert.equal(result.status, "failed");
+      assert.equal(result.reasonCode, status >= 500 || status === 429 ? "OCR_HTTP_UNAVAILABLE" : "OCR_HTTP_REJECTED");
+      assert.deepEqual(gateCalls(calls).map((call) => call.body?.action), ["prepare", "complete"]);
+      const complete = gateCalls(calls)[1];
+      assert.equal(Object.hasOwn(complete.body as object, "gateReceipts"), false);
+    });
+  }
 
   it("complete unreachable and release unreachable: one release attempt, no double, result written", async () => {
     const { calls, fetcher } = router({
@@ -512,6 +579,18 @@ describe("Jev shadow leg (additional dispatch, champion untouched)", () => {
 
   it("admitted, reader answers HTTP 500: settle in full, no throw", async () => {
     const { calls, fetcher } = router({ gate: ADMIT, reader: () => new Response("x", { status: 500 }) });
+    const outcome = await dispatchJevShadowLeg(envFor({ ...MISTRAL_ENV, ...GATE_ENV }), IMMUTABLE, WALL_LEFT_MS, fetcher);
+    assert.equal(outcome, "completed");
+    assert.deepEqual(gateCalls(calls).map((call) => call.body?.action), ["prepare", "complete"]);
+  });
+
+  it("admitted, complete answers HTTP 200 ok:false: reserve held fail-closed (no release), no throw", async () => {
+    const { calls, fetcher } = router({
+      gate: (body) => body.action === "prepare"
+        ? Response.json({ kind: "gate", headers: GATE_HEADERS, capReservationId: "res-1", reservedMicro: 4242 })
+        : Response.json({ ok: false, code: "CAP_STATE" }),
+      reader: async () => Response.json(await ocrPayload({ gateReceipts: RECEIPTS })),
+    });
     const outcome = await dispatchJevShadowLeg(envFor({ ...MISTRAL_ENV, ...GATE_ENV }), IMMUTABLE, WALL_LEFT_MS, fetcher);
     assert.equal(outcome, "completed");
     assert.deepEqual(gateCalls(calls).map((call) => call.body?.action), ["prepare", "complete"]);
