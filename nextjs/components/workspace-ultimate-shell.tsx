@@ -15,8 +15,11 @@ import v34 from "@/components/v34/tokens.module.css";
 import { Screen } from "@/components/v34/ui/screen";
 import { homeWorldScreenStatus, type WorkspaceWorlds } from "@/app/workspace/screen-status";
 import type { WorkspaceMode } from "@/lib/workspace-onboarding";
+import { paletteActionHref, paletteActionsFor, sectionForSurface, type WorkspacePaletteAction, type WorkspaceStage, type WorkspaceSurface } from "@/lib/workspace-ia";
 
-export type WorkspaceSurface = "home" | "sources" | "runs" | "review" | "changes" | "world" | "ask" | "connections" | "developer" | "activity" | "settings";
+// The surface union lives in the pure IA contract (lib/workspace-ia.ts) and is re-exported here so every
+// existing `from "@/components/workspace-ultimate-shell"` import keeps its type.
+export type { WorkspaceSurface };
 
 /*
   `rail` marks the surfaces the condensed mobile rail shows. It used to be decided by counting
@@ -108,6 +111,8 @@ type Props = {
   onAccess?: (source: AccessSummary["source"] | null, customerDataEnabled: boolean | null, sourcePending: SourcePendingReason | null, resume: ResumeAccess | null, detail?: AccessDetail) => void;
   /** Changing this re-runs the bootstrap read, e.g. after the owner records the processing terms. */
   accessEpoch?: number;
+  /** First-screen stage from lib/workspace-first-screen (pure; on the page from real server state). PR1 marks it on the shell; the Visible stepper is PR-B/PR3. */
+  stage?: WorkspaceStage | null;
   onNavigate: (surface: WorkspaceSurface) => void;
   onUpload: () => void;
   onRefresh: () => void;
@@ -132,7 +137,7 @@ function PaletteFocus({ panel }: { panel: RefObject<HTMLElement | null> }) {
 
 export default function WorkspaceUltimateShell({
   surface, children, headerAction, activeRevision, stateMode, candidateReady, reviewCount, activityCount,
-  stateTitle, stateDescription, stateFacts, activeWorlds, stateHero = true, nextAction, onAccess, accessEpoch = 0, onNavigate, onUpload, onRefresh, onSignOut,
+  stateTitle, stateDescription, stateFacts, activeWorlds, stateHero = true, nextAction, onAccess, accessEpoch = 0, stage = null, onNavigate, onUpload, onRefresh, onSignOut,
 }: Props) {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -236,24 +241,23 @@ export default function WorkspaceUltimateShell({
     The palette speaks the rail's language. It used to say Sources / Review queue / Active
     World / Ask with citations / Compile activity while the rail said Knowledge / Review /
     Knowledge graph / Use with AI / Activity -- the same five places under two names.
+
+    WSR PR1: the thirteen actions (eleven for non-owner/paid) are the frozen contract in
+    lib/workspace-ia.ts WORKSPACE_PALETTE_ACTIONS; the same owner/paid gate filters the two
+    Build actions, as it did inline before.
   */
-  const paletteActions = [
-    { group: "Create", label: "Upload sources", hint: "U", run: onUpload },
-    { group: "Go to", label: "Home", hint: "G H", surface: "home" as const },
-    { group: "Go to", label: "Knowledge", hint: "G S", surface: "sources" as const },
-    { group: "Go to", label: "Review", hint: "G R", surface: "review" as const },
-    { group: "Go to", label: "Changes", hint: "", surface: "changes" as const },
-    { group: "Go to", label: "Knowledge graph", hint: "G W", surface: "world" as const },
-    { group: "Go to", label: "Use with AI", hint: "G A", surface: "ask" as const },
-    { group: "Go to", label: "Activity", hint: "C", surface: "activity" as const },
-    { group: "Go to", label: "Settings", hint: "", surface: "settings" as const },
-    ...(!hasDeveloperAccess ? [] : [
-      { group: "Build", label: "Connections", hint: "", surface: "connections" as const },
-      { group: "Build", label: "Developer tools", hint: "", surface: "developer" as const },
-    ]),
-    { group: "Help", label: "Getting started", hint: "", run: () => window.location.assign("/docs/quickstart") },
-    { group: "Help", label: "Use results with AI", hint: "", run: () => window.location.assign("/docs/use-with-ai") },
-  ].filter((item) => item.label.toLowerCase().includes(query.toLowerCase()));
+  const paletteActions = paletteActionsFor({ hasDeveloperAccess })
+    .filter((item) => item.label.toLowerCase().includes(query.toLowerCase()))
+    .map((action: WorkspacePaletteAction) => {
+      const href = paletteActionHref(action);
+      return {
+        group: action.group,
+        label: action.label,
+        hint: action.hint,
+        surface: action.surface,
+        run: action.runner === "upload" ? onUpload : href !== null ? () => window.location.assign(href) : undefined,
+      };
+    });
 
   const moveRailFocus = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
@@ -269,7 +273,7 @@ export default function WorkspaceUltimateShell({
     : null;
 
   return (
-    <main id="main" className={`workspace one-path-workspace ${styles.shell} ${v34.site}`} data-surface={surface} data-privacy={privacyMode} data-access={access?.source ?? "unknown"} tabIndex={-1}>
+    <main id="main" className={`workspace one-path-workspace ${styles.shell} ${v34.site}`} data-surface={surface} data-section={sectionForSurface(surface)} data-stage={stage ?? undefined} data-privacy={privacyMode} data-access={access?.source ?? "unknown"} tabIndex={-1}>
       <aside className={styles.rail} aria-label="Workspace navigation" onKeyDown={moveRailFocus}>
         <Link href="/" className={styles.brand} aria-label="TAVONEL home"><Logomark size={23} /></Link>
         <nav className={styles.nav}>
