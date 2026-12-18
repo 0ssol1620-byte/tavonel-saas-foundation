@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   BGE_M3_BASELINE_PROFILE_ID,
+  HOSTED_RETRIEVAL_PROFILE_ID,
+  RESERVED_HOSTED_PROFILE_ID_V2,
   buildBgeM3BaselineProfile,
+  buildHostedRetrievalProfile,
   checkEmbeddingCompatibility,
   computeRetrievalProfileDigest,
   parseRetrievalProfile,
@@ -70,5 +73,21 @@ describe("RetrievalProfile", () => {
       provider: "huggingface", model: "BAAI/bge-m3", revision: "rev-2", dimension: 1024, normalize: true,
     });
     expect(revisionMismatch.compatible).toBe(false);
+  });
+});
+
+describe("reserved hosted profile id (SOTA1 A2/B2/C2)", () => {
+  it("is distinct from the hosted and baseline ids, well-formed, and the next version of the hosted id", () => {
+    expect(RESERVED_HOSTED_PROFILE_ID_V2).toBe("bge-m3-cloudflare-v2");
+    expect(new Set([RESERVED_HOSTED_PROFILE_ID_V2, HOSTED_RETRIEVAL_PROFILE_ID, BGE_M3_BASELINE_PROFILE_ID]).size).toBe(3);
+    expect(HOSTED_RETRIEVAL_PROFILE_ID).toBe("bge-m3-cloudflare-v1");
+    expect(RESERVED_HOSTED_PROFILE_ID_V2).toMatch(/^[a-z0-9][a-z0-9-]{0,63}$/);
+  });
+
+  it("is not wired: the hosted builder still returns v1 and no recipe is built under the reserved id", () => {
+    const hosted = buildHostedRetrievalProfile("pilot-proof");
+    expect(hosted.id).toBe(HOSTED_RETRIEVAL_PROFILE_ID);
+    expect(hosted.id).not.toBe(RESERVED_HOSTED_PROFILE_ID_V2);
+    expect(parseRetrievalProfile(hosted)).toEqual(hosted);
   });
 });

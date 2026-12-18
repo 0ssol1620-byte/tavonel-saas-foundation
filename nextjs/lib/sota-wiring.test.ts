@@ -1,0 +1,199 @@
+import { describe, expect, it } from "vitest";
+import {
+  assertSotaWiringConfig, bm25List, dateChannel, exactList, extractExactTerms, resolveMultihopConfig, sotaActive, sotaNeedsPool,
+} from "./sota-wiring";
+
+describe("assertSotaWiringConfig fails closed", () => {
+  it("accepts an empty object and every documented switch", () => {
+    expect(assertSotaWiringConfig({})).toEqual({});
+    expect(assertSotaWiringConfig({ multihop: true })).toEqual({ multihop: true });
+    expect(assertSotaWiringConfig({ multihop: false })).toEqual({ multihop: false });
+    const full = {
+      bm25: true,
+      exact: false,
+      dates: { anchorDate: "2023-05-18" },
+      chunk: true,
+      claim: true,
+      entity: true,
+      mmr: { lambda: 0.7, nearDuplicateThreshold: 0.85 },
+      channelLimit: 25,
+      multihop: { decompose: true, bridgeHop: true, graphDepth2: true, maxExtraRounds: 2, perRoundUnitBudget: 10 },
+    };
+    expect(assertSotaWiringConfig(full)).toEqual(full);
+  });
+
+  it.each([
+    ["a non-object", null],
+    ["an array", []],
+    ["an unknown top-level key (a typo would measure the wrong arm)", { bm25x: true }],
+    ["a non-boolean switch", { bm25: "yes" }],
+    ["a non-boolean chunk switch", { chunk: 1 }],
+    ["a non-boolean claim switch", { claim: "yes" }],
+    ["a non-boolean entity switch", { entity: null }],
+    ["an out-of-range channelLimit", { channelLimit: 0 }],
+    ["a non-integer channelLimit", { channelLimit: 25.5 }],
+    ["an invalid mmr type", { mmr: "on" }],
+    ["an unknown mmr key", { mmr: { lamda: 0.7 } }],
+    ["an out-of-range mmr lambda", { mmr: { lambda: 1.2 } }],
+    ["an out-of-range mmr nearDuplicateThreshold", { mmr: { nearDuplicateThreshold: 0 } }],
+    ["a malformed anchor", { dates: { anchorDate: "2023-5-18" } }],
+    ["an impossible calendar day", { dates: { anchorDate: "2023-02-30" } }],
+    ["a missing anchor", { dates: {} }],
+    ["a non-boolean/non-object multihop", { multihop: "yes" }],
+    ["an unknown multihop key", { multihop: { decompse: true } }],
+    ["a non-boolean multihop switch", { multihop: { bridgeHop: 1 } }],
+    ["a fractional round count", { multihop: { maxExtraRounds: 1.5 } }],
+  ])("rejects %s", (_label, config) => {
+    expect(() => assertSotaWiringConfig(config)).toThrow();
+  });
+
+  it("sotaActive is false for an all-off config and true for any single switch", () => {
+    expect(sotaActive({})).toBe(false);
+    expect(sotaActive({ multihop: false })).toBe(false);
+    expect(sotaActive({ bm25: false, exact: false, chunk: false, claim: false, entity: false, mmr: false, multihop: { decompose: false } })).toBe(false);
+    for (const config of [
+      { bm25: true }, { exact: true }, { dates: { anchorDate: "2023-05-18" } },
+      { chunk: true }, { claim: true }, { entity: true }, { mmr: true }, { mmr: { lambda: 0.7 } },
+      { multihop: { decompose: true } }, { multihop: { bridgeHop: true } }, { multihop: { graphDepth2: true } }, { multihop: true },
+    ]) {
+      expect(sotaActive(config)).toBe(true);
+    }
+    expect(resolveMultihopConfig(true)).toEqual({ decompose: true, bridgeHop: true, graphDepth2: true });
+    expect(resolveMultihopConfig(false)).toBeNull();
+  });
+
+  it("sotaNeedsPool is only true for the switches that read unit text", () => {
+    expect(sotaNeedsPool({ multihop: { decompose: true, graphDepth2: true } })).toBe(false);
+    expect(sotaNeedsPool({ mmr: true })).toBe(false);
+    expect(sotaNeedsPool({ multihop: false })).toBe(false);
+    expect(sotaNeedsPool({ multihop: true })).toBe(true);
+    expect(sotaNeedsPool({ bm25: true })).toBe(true);
+    expect(sotaNeedsPool({ chunk: true })).toBe(true);
+    expect(sotaNeedsPool({ claim: true })).toBe(true);
+    expect(sotaNeedsPool({ entity: true })).toBe(true);
+    expect(sotaNeedsPool({ multihop: { bridgeHop: true } })).toBe(true);
+  });
+});
+
+describe("bm25List", () => {
+  const units = [
+    { id: "a", text: "alpha beta gamma delta epsilon zeta eta theta" },
+    { id: "b", text: "rarity rarity filler" },
+    { id: "c", text: "alpha only" },
+  ];
+
+  it("ranks the unit with the rare repeated term first and omits units that match nothing", () => {
+    expect(bm25List(["rarity", "alpha"], units).map((entry) => entry.id)).toEqual(["b", "c", "a"]);
+    expect(bm25List(["zzzmissing"], units)).toEqual([]);
+  });
+
+  it("is deterministic on ties (id order) and gives 1-based consecutive ranks", () => {
+    const tied = [{ id: "y", text: "same words here" }, { id: "x", text: "same words here" }];
+    expect(bm25List(["same"], tied)).toEqual([{ id: "x", rank: 1 }, { id: "y", rank: 2 }]);
+  });
+
+  it("returns empty for no terms or no units instead of throwing", () => {
+    expect(bm25List([], units)).toEqual([]);
+    expect(bm25List(["alpha"], [])).toEqual([]);
+  });
+
+  it("prefers the shorter document for the same term frequency (length normalisation)", () => {
+    const list = bm25List(["needle"], [{ id: "long", text: `needle ${"pad ".repeat(60)}` }, { id: "short", text: "needle pad" }]);
+    expect(list.map((entry) => entry.id)).toEqual(["short", "long"]);
+  });
+});
+
+describe("exactList", () => {
+  const units = [
+    { id: "n1", text: "The committee met 3 times." },
+    { id: "n2", text: "The committee met 30 times." },
+    { id: "n3", text: "Caroline Smith presented, then Smith Caroline left." },
+    { id: "n4", text: "Nothing relevant." },
+  ];
+
+  it("matches a 1-digit number that the lexical tokenizer drops, and not a longer number containing it", () => {
+    const plan = extractExactTerms("How many times did the committee meet in 3 sessions?");
+    expect(plan.terms).toContain("3");
+    expect(exactList(plan, units).map((entry) => entry.id)).toEqual(["n1"]);
+  });
+
+  it("requires a multi-word name to be adjacent and in order", () => {
+    const plan = extractExactTerms("What did Caroline Smith present?");
+    expect(plan.phrases).toContain("caroline smith");
+    expect(exactList(plan, units).map((entry) => entry.id)).toEqual(["n3"]);
+    expect(exactList({ terms: [], phrases: ["smith caroline smith"] }, units)).toEqual([]);
+  });
+
+  it("a question with no exact material yields an empty list, never a guess", () => {
+    expect(exactList(extractExactTerms("what happened here"), units)).toEqual([]);
+  });
+});
+
+describe("dateChannel", () => {
+  const units = [
+    { id: "d1", text: "On 2023-05-17 they went hiking." },
+    { id: "d2", text: "On 2023-05-10 they stayed home." },
+    { id: "d3", text: "On 2023-05-17 they also cooked." },
+    { id: "d4", text: "No date at all." },
+  ];
+
+  it("resolves 'yesterday' against the anchor and lists units mentioning that day, best lexical rank first", () => {
+    const channel = dateChannel("What did they do yesterday?", "2023-05-18", units, new Map([["d3", 1], ["d1", 2]]));
+    expect(channel.matchedUnitIds).toEqual(["d3", "d1"]);
+    expect(channel.list).toEqual([{ id: "d3", rank: 1 }, { id: "d1", rank: 2 }]);
+    expect(channel.ranges.map((range) => range.matchedText)).toEqual(["yesterday"]);
+    expect(channel.mode).toBe("range");
+    expect(channel.weight).toBe(0.5);
+  });
+
+  it("no resolved range and no temporal intent = empty list (today's behaviour)", () => {
+    const none1 = dateChannel("What did they do?", "2023-05-18", units, new Map());
+    expect(none1.list).toEqual([]);
+    expect(none1.mode).toBe("none");
+    expect(none1.weight).toBe(0);
+    const none2 = dateChannel("What happened in 3 days?", "2023-05-18", units, new Map());
+    expect(none2.list).toEqual([]);
+    expect(none2.mode).toBe("none");
+  });
+
+  it("matches annotated ISO ranges and reference-date-resolved relative expressions in range mode", () => {
+    const rangeUnits = [
+      { id: "annotated", text: "I bought 2 guitars last week [2023-05-08..2023-05-14]." },
+      { id: "inline-ref", text: "## Session 1 - 1:56 pm on 11 May, 2023\nD1:2 Melanie: I went to the clinic yesterday." },
+      { id: "explicit-ref", text: "I went running yesterday.", referenceDate: "2023-05-11" },
+      { id: "miss", text: "No dates here." },
+    ];
+    const channel = dateChannel("What happened on 2023-05-10?", "2023-05-18", rangeUnits, new Map([["explicit-ref", 1], ["inline-ref", 2], ["annotated", 3]]));
+    expect(channel.mode).toBe("range");
+    expect(channel.matchedUnitIds).toEqual(["explicit-ref", "inline-ref", "annotated"]);
+  });
+
+  it("temporal-intent question with no explicit date range nudges dated units additively (mode='intent', weight=0.25)", () => {
+    const channel = dateChannel(
+      "When did they go hiking?",
+      "2023-05-18",
+      units,
+      new Map([["d4", 1], ["d2", 2], ["d1", 3], ["d3", 4]]),
+    );
+    expect(channel.mode).toBe("intent");
+    expect(channel.temporalIntent).toBe(true);
+    expect(channel.weight).toBe(0.25);
+    expect(channel.ranges).toEqual([]);
+    // Only dated units enter the additive intent list, preserving lexical rank order (undated d4 is never filtered out of base lists)
+    expect(channel.matchedUnitIds).toEqual(["d2", "d1", "d3"]);
+  });
+
+  it("Korean temporal-intent question also triggers additive dated-unit nudge", () => {
+    const channel = dateChannel("언제 등산 갔어?", "2023-05-18", units, new Map([["d1", 1]]));
+    expect(channel.mode).toBe("intent");
+    expect(channel.matchedUnitIds[0]).toBe("d1");
+  });
+
+  it("an unranked unit sorts after every ranked one, then by id", () => {
+    expect(dateChannel("yesterday", "2023-05-18", units, new Map([["d3", 5]])).matchedUnitIds).toEqual(["d3", "d1"]);
+  });
+
+  it("a malformed anchor throws, it never defaults to today", () => {
+    expect(() => dateChannel("yesterday", "not-a-date", units, new Map())).toThrow();
+  });
+});

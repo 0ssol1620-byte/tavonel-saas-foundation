@@ -12,7 +12,7 @@ import { buildAffectedMap, REPAIR_NODE_GATE_RECEIPT_CONTRACT_FILE } from '../scr
 // Symbolic head and plan inputs do not establish checkout/CI qualification; the real gate keeps its existing proof path.
 const files = ['lib/acl-refresh-core.test.mjs', 'lib/collection-compile-source-observations.test.mjs'];
 type SyntheticExecution = { file: string; status: string; exitCode: number; sourceSha256: string; sourceAfterSha256: string;
-  stdoutSha256: string; stderrSha256: string; trace?: string; stdout?: string; absolutePath?: string };
+  stdoutSha256: string; stderrSha256: string; command?: string; trace?: string; stdout?: string; absolutePath?: string };
 type SyntheticManifest = { status: string; headSha: string; planSha256: string; runnerSha256: string; executions: SyntheticExecution[];
   env?: { SECRET: string }; customerData?: string };
 type Mutation = (record: SyntheticManifest) => void;
@@ -118,6 +118,21 @@ for (const [name, change, pattern] of [
 ] satisfies [string, Mutation, RegExp][]) test('Node gate receipt independently refuses ' + name + ' evidence despite an apparently passing input summary', () => {
   const root = clone(); mutate(root, change);
   expect(() => checks(root, execution(successfulRoot))).toThrow(pattern);
+});
+test('Node gate receipt accepts the same Node executable from a different hosted-toolcache patch directory', () => {
+  const root = clone();
+  const otherNode = process.platform === 'win32'
+    ? 'C:\\hostedtoolcache\\node\\22.23.5\\x64\\node.exe'
+    : '/opt/hostedtoolcache/node/22.23.5/x64/bin/node';
+  mutate(root, record => { record.executions.forEach(row => { row.command = otherNode; }); });
+  const emitted = checks(root);
+  expect(emitted.affectedNodeUnits.executions.map((row: SyntheticExecution) => row.command)).toEqual(['node', 'node']);
+});
+test('Node gate receipt still rejects a receipt recorded by a non-Node executable', () => {
+  const root = clone();
+  const otherProgram = process.platform === 'win32' ? 'C:\\hostedtoolcache\\python\\python.exe' : '/usr/bin/python3';
+  mutate(root, record => { record.executions[0].command = otherProgram; });
+  expect(() => checks(root, execution(successfulRoot))).toThrow(/command or outcome mismatch/);
 });
 test('Node gate receipt rejects raw file existence without a manifest or selected report', () => {
   const root = clone(); rmSync(manifestPath(root));

@@ -13,6 +13,16 @@ import { createRetrievalModelAttemptLifecycle } from "./model-attempt-receipt";
 import type { AdaptiveRouterControlPlaneLineage, ProductionRetrievalRuntime } from "./retrieval-runtime-config";
 import type { RetrievalProfile } from "./retrieval-profile";
 import {
+  createIrcotState, decomposeQuestion, extractNamedTerms, planSecondHop, propagateEntityPassagePpr, recordRound,
+  type FirstHopUnit,
+} from "./multihop-planning";
+import {
+  assertSotaWiringConfig, bm25List, chunkChannel, claimChannel, dateChannel, entityChannel, exactList,
+  expandMultiSignalCandidates, extractExactTerms, fuseMultiSignalChannels, resolveMultihopConfig, selectDiverseMmr,
+  SOTA_CHANNEL_CANDIDATE_LIMIT, SOTA_FUSION_WEIGHTS, SOTA_RRF_K, sotaActive, sotaNeedsPool,
+  type SotaDiagnostics, type SotaPoolUnit, type SotaWiringConfig,
+} from "./sota-wiring";
+import {
   findLatestCompletedRun,
   loadStructureCandidates,
   loadUnitDocumentIds,
@@ -99,6 +109,8 @@ export type RetrievalDiagnostics = {
   facetCandidateCount?: number;
   /** Packet items admitted through a reserved facet slot (context-selection.ts). Present only when facetExpansion ran. */
   reservedContextCount?: number;
+  /** SOTAWIRE measurement diagnostics. Present only when `input.sota` was passed. Internal: never in a public DTO. */
+  sota?: SotaDiagnostics;
   gateRejections: WorldGateRejection[];
   /*
     The cut line: the last unit that made it into the packet, with the ranks and score it got
@@ -157,6 +169,11 @@ export type RetrievalPipelineInput = {
     the same diagnostics. Only the Ask route sets it (facetExpansionEnabled); /search never does.
   */
   facetExpansion?: boolean;
+  /*
+    SOTAWIRE (sota-wiring.ts): measurement-arm switchboard for the SOTA1/SOTA3 modules. Absent: the pipeline
+    that ran before it existed, byte for byte. No route sets it and no env var feeds it.
+  */
+  sota?: SotaWiringConfig;
 };
 
 const DEFAULT_CANDIDATE_LIMIT = 50;
@@ -234,14 +251,14 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
       retryOrdinal: 0,
     };
   }
-  const lifecycle = (role: "embedder" | "reranker") => attemptLineage && input.modelAttempt
+  const lifecycle = (role: "embedder" | "reranker", query: string = question) => attemptLineage && input.modelAttempt
     ? createRetrievalModelAttemptLifecycle({
         endpoint: input.modelAttempt.endpoint,
         role,
         workspaceKey: input.workspaceKey,
         collectionId: input.collectionId,
         worldManifestDigest: input.worldManifestDigest,
-        query: question,
+        query,
         modelRoute: input.modelAttempt.modelRoute,
         lineage: attemptLineage,
       })
@@ -284,14 +301,14 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   // A missing/failing embedder degrades to lexical+structure rather than failing the whole
   // request: a tenant with a temporarily unreachable GPU endpoint still gets a real,
   // defensible answer, and `degradations` records that it was not the full pipeline.
-  const densePromise = (async () => {
+  const denseFor = async (text: string) => {
     if (!input.embedder) {
       degradations.push("dense retrieval skipped: no embedder configured");
       return [] as string[];
     }
-    const embedded = await input.embedder.embedQuery(question, {
+    const embedded = await input.embedder.embedQuery(text, {
       instruction: input.profile.embedding.queryInstruction,
-      attemptLifecycle: lifecycle("embedder"),
+      attemptLifecycle: lifecycle("embedder", text),
     });
     if (embedded.status === "error" || embedded.vectors.length === 0) {
       degradations.push(
@@ -321,10 +338,34 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
       return [] as string[];
     }
     return dense.value;
-  })();
+  };
+  const densePromise = denseFor(question);
 
-  const [lexicalResult, denseFetched, facetResults] = await Promise.all([
-    lexicalPromise, densePromise, Promise.all(facetPromises),
+  /*
+    SOTAWIRE multihop points 1 (sub-questions) and 2 (bridge hop) -- see multihop-planning.ts header. Off
+    unless input.sota says so; a projected viewer skips both for the reason facets are skipped above (a
+    per-source 500-row window filtered by document, multiplied per query).
+  */
+  const sotaConfig = input.sota ? assertSotaWiringConfig(input.sota) : null;
+  const sota = sotaConfig && sotaActive(sotaConfig) ? sotaConfig : null;
+  const multihop = sota ? resolveMultihopConfig(sota.multihop) : null;
+  const decomposition = multihop?.decompose && !projection ? decomposeQuestion(question) : null;
+  const subQuestions = decomposition && decomposition.kind !== "single" ? decomposition.subQuestions : [];
+  if (multihop && (multihop.decompose || multihop.bridgeHop) && projection) {
+    degradations.push("sota multihop retrieval skipped: projected viewer");
+  }
+  const subPromises = subQuestions.map(async (sub) => ({
+    lexical: await runLexicalSearch({
+      workspaceKey: input.workspaceKey,
+      compileRunId,
+      queryTokens: expandedTokens(sub),
+      limit: fetchLimit,
+    }),
+    dense: input.embedder ? await denseFor(sub) : [],
+  }));
+
+  const [lexicalResult, denseFetched, facetResults, subResults] = await Promise.all([
+    lexicalPromise, densePromise, Promise.all(facetPromises), Promise.all(subPromises),
   ]);
   // A facet failure degrades expansion, never the request: the main lexical search
   // above is the fail-closed source, and a facet is a restatement of it.
@@ -371,7 +412,10 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   // new model: deterministic and explainable, composing with the others purely through RRF.
   const seedIds = [...new Set([...lexicalIds, ...denseIds])].slice(0, candidateLimit);
   let structureIds: string[] = [];
+  let structure2Ids: string[] = [];
   let structureCandidateCount: number | null = 0;
+  let seedClaimIds: string[] = [];
+  let seedEntityIds: string[] = [];
   if (seedIds.length > 0) {
     const seeds = await loadUnitsByIds(input.workspaceKey, compileRunId, seedIds);
     const candidates = await loadStructureCandidates(input.workspaceKey, compileRunId, 2000, projection !== null);
@@ -380,11 +424,25 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
         ? candidates.value.filter((candidate) => projectionAdmits(projection, candidate.documentId ? [candidate.documentId] : []))
         : candidates.value;
       structureCandidateCount = projection ? null : pool.length;
+      seedClaimIds = [...new Set(seeds.value.flatMap((unit) => unit.claimIds))];
+      seedEntityIds = [...new Set(seeds.value.flatMap((unit) => unit.entityIds))];
       const structureRanked = rankByStructuralOverlap(pool, {
-        seedClaimIds: [...new Set(seeds.value.flatMap((unit) => unit.claimIds))],
-        seedEntityIds: [...new Set(seeds.value.flatMap((unit) => unit.entityIds))],
+        seedClaimIds,
+        seedEntityIds,
       });
       structureIds = structureRanked.slice(0, candidateLimit).map((item) => item.id);
+      if (multihop?.graphDepth2) {
+        const subSeedIds = subResults.flatMap((result) => [
+          ...(result.lexical.ok ? result.lexical.value : []),
+          ...result.dense,
+        ]);
+        const pprSeedIds = [...new Set([...seedIds, ...subSeedIds])];
+        structure2Ids = propagateEntityPassagePpr(pool, {
+          seedUnitIds: pprSeedIds,
+          seedClaimIds,
+          seedEntityIds,
+        }).slice(0, candidateLimit).map((item) => item.id);
+      }
     } else {
       degradations.push("structure retrieval skipped: unit metadata unavailable");
     }
@@ -404,6 +462,22 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
     const name = `facet${index + 1}`;
     fusionInput[name] = toRankedList(ids);
     fusionWeights[name] = FACET_FUSION_WEIGHT;
+  });
+  if (structure2Ids.length > 0) {
+    fusionInput.structure2 = toRankedList(structure2Ids);
+    fusionWeights.structure2 = SOTA_FUSION_WEIGHTS.structure2;
+  }
+  subResults.forEach((result, index) => {
+    if (result.lexical.ok) {
+      if (result.lexical.value.length > 0) {
+        fusionInput[`lexical#${index}`] = toRankedList(result.lexical.value);
+        fusionWeights[`lexical#${index}`] = SOTA_FUSION_WEIGHTS.subQuestion;
+      }
+    } else degradations.push(`sota sub-question lexical skipped: ${result.lexical.code}`);
+    if (result.dense.length > 0) {
+      fusionInput[`dense#${index}`] = toRankedList(result.dense);
+      fusionWeights[`dense#${index}`] = SOTA_FUSION_WEIGHTS.subQuestion;
+    }
   });
 
   if (Object.keys(fusionInput).length === 0) {
@@ -436,11 +510,182 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
     };
   }
 
-  const fused = reciprocalRankFusion(fusionInput, input.profile.fusion.k, fusionWeights);
+  let fused = reciprocalRankFusion(fusionInput, input.profile.fusion.k, fusionWeights);
+
+  /*
+    SOTAWIRE pool pass (design A3/A4-lite, C1, multihop point 2, plus multi-signal top-25 expansion
+    and Chunk/Claim/Entity channels): expand the first-pass pool by taking top-K (default 25) from
+    every active channel, gate source access BEFORE any text is read, run optional bridge-hop rounds,
+    score pool-local BM25/Exact/Date/Chunk/Claim/Entity channels, and fuse via RRF (k=60).
+    Off unless input.sota asks; then the code below is the only difference.
+  */
+  const sotaChannelLimit = sota?.channelLimit ?? SOTA_CHANNEL_CANDIDATE_LIMIT;
+  const sotaRrfK = input.profile.fusion.k || SOTA_RRF_K;
+  let sotaDiagnostics: SotaDiagnostics | undefined;
+  let sotaExpandedIds: string[] = [];
+  if (sota) {
+    const channelIdLists = Object.fromEntries(
+      Object.entries(fusionInput).map(([name, list]) => [name, list.map((entry) => entry.id)]),
+    );
+    sotaExpandedIds = expandMultiSignalCandidates(
+      channelIdLists,
+      sotaChannelLimit,
+      fused.map((item) => item.id),
+      Math.max(candidateLimit, sotaChannelLimit * 3),
+    );
+    sotaDiagnostics = {
+      subQuestionCount: subQuestions.length, structure2Count: structure2Ids.length, bridgeRounds: 0, bridgeStop: null,
+      bm25Count: 0, exactCount: 0, dateCount: 0, matchedDateExpressions: [],
+      chunkCount: 0, claimCount: 0, entityCount: 0, mmrDeferredCount: 0,
+      expandedPoolCount: sotaExpandedIds.length,
+    };
+  }
+  if (sota && sotaNeedsPool(sota)) {
+    const hydrateChecked = async (ids: string[]): Promise<
+      | { ok: false; code: RetrievalPipelineFailure }
+      | { ok: true; units: Array<{ unitId: string; documentId: string; text: string; unitType: string; claimIds: string[]; entityIds: string[] }> }
+    > => {
+      const rows = await loadUnitsByIds(input.workspaceKey, compileRunId, ids);
+      if (!rows.ok) return { ok: false, code: rows.code };
+      const admitted = projection ? rows.value.filter((row) => projectionAdmits(projection, [row.documentId])) : rows.value;
+      const docs = [...new Set(admitted.map((row) => row.documentId))];
+      const access = await checkConnectorSourceAccess(input.workspaceKey, docs);
+      if (!access.ok) return access;
+      if (!await admitsDerivedCustomerData(input.workspaceKey, docs)) return { ok: false, code: DERIVED_DATA_REFUSED };
+      return { ok: true, units: admitted };
+    };
+    const poolIds = sotaExpandedIds;
+    const pooled = await hydrateChecked(poolIds);
+    if (!pooled.ok) return pooled;
+    const poolUnitMap = new Map<string, SotaPoolUnit>(
+      pooled.units.map((row) => [row.unitId, {
+        id: row.unitId,
+        text: row.text,
+        unitType: row.unitType,
+        documentId: row.documentId,
+        claimIds: row.claimIds,
+        entityIds: row.entityIds,
+      }]),
+    );
+
+    if (multihop?.bridgeHop && !projection) {
+      let state = recordRound(
+        createIrcotState(question, multihop),
+        { query: question, unitIds: poolIds, isFirst: true },
+      ).state;
+      const allPoolHopUnits: FirstHopUnit[] = poolIds
+        .filter((id) => poolUnitMap.has(id))
+        .map((id, index) => ({ unitId: id, rank: index + 1, text: poolUnitMap.get(id)!.text }));
+      let hopUnits: FirstHopUnit[] = allPoolHopUnits.slice(0, contextLimit);
+      for (;;) {
+        let plan = planSecondHop(question, hopUnits, state);
+        if (plan.stop === "no_bridge" && sotaDiagnostics!.bridgeRounds === 0 && allPoolHopUnits.length > hopUnits.length) {
+          plan = planSecondHop(question, allPoolHopUnits, state);
+        }
+        if (plan.stop) { sotaDiagnostics!.bridgeStop = plan.stop; break; }
+        const [hopLexical, hopDense] = await Promise.all([
+          runLexicalSearch({ workspaceKey: input.workspaceKey, compileRunId, queryTokens: expandedTokens(plan.query), limit: fetchLimit }),
+          input.embedder ? denseFor(plan.query) : Promise.resolve([] as string[]),
+        ]);
+        if (!hopLexical.ok) degradations.push(`sota bridge-hop lexical skipped: ${hopLexical.code}`);
+        const lexicalHop = hopLexical.ok ? hopLexical.value : [];
+        const interleaved: string[] = [];
+        for (let i = 0; i < Math.max(lexicalHop.length, hopDense.length); i += 1) {
+          if (i < lexicalHop.length) interleaved.push(lexicalHop[i]!);
+          if (i < hopDense.length) interleaved.push(hopDense[i]!);
+        }
+        const recorded = recordRound(state, { query: plan.query, unitIds: interleaved });
+        state = recorded.state;
+        sotaDiagnostics!.bridgeRounds += 1;
+        const round = sotaDiagnostics!.bridgeRounds;
+        const lexicalForFusion = lexicalHop.slice(0, candidateLimit);
+        const denseForFusion = hopDense.slice(0, candidateLimit);
+        if (lexicalForFusion.length > 0) { fusionInput[`lexical#hop${round}`] = toRankedList(lexicalForFusion); fusionWeights[`lexical#hop${round}`] = SOTA_FUSION_WEIGHTS.bridgeHop; }
+        if (denseForFusion.length > 0) { fusionInput[`dense#hop${round}`] = toRankedList(denseForFusion); fusionWeights[`dense#hop${round}`] = SOTA_FUSION_WEIGHTS.bridgeHop; }
+        if (recorded.newUnitIds.length === 0) { sotaDiagnostics!.bridgeStop = state.terminated; break; }
+        const hopped = await hydrateChecked(recorded.newUnitIds);
+        if (!hopped.ok) return hopped;
+        for (const row of hopped.units) {
+          poolUnitMap.set(row.unitId, {
+            id: row.unitId,
+            text: row.text,
+            unitType: row.unitType,
+            documentId: row.documentId,
+            claimIds: row.claimIds,
+            entityIds: row.entityIds,
+          });
+        }
+        const byId = new Map(hopped.units.map((row) => [row.unitId, row.text]));
+        hopUnits = recorded.newUnitIds
+          .filter((id) => byId.has(id))
+          .slice(0, contextLimit)
+          .map((id, index) => ({ unitId: id, rank: index + 1, text: byId.get(id)! }));
+      }
+    }
+
+    const poolUnits = [...poolUnitMap.values()];
+    sotaDiagnostics!.expandedPoolCount = poolUnits.length;
+    if (multihop?.graphDepth2 && structure2Ids.length === 0 && poolUnits.length > 1) {
+      const textPpr = propagateEntityPassagePpr(
+        poolUnits.map((unit) => ({
+          unitId: unit.id,
+          claimIds: [],
+          entityIds: [],
+          bridgeTerms: extractNamedTerms(unit.text),
+        })),
+        { seedUnitIds: poolIds },
+      ).slice(0, candidateLimit).map((item) => item.id);
+      if (textPpr.length > 0) {
+        structure2Ids = textPpr;
+        sotaDiagnostics!.structure2Count = structure2Ids.length;
+        fusionInput.structure2 = toRankedList(structure2Ids);
+        fusionWeights.structure2 = SOTA_FUSION_WEIGHTS.structure2;
+      }
+    }
+    if (sota.bm25) {
+      const list = bm25List(queryTokens, poolUnits).slice(0, sotaChannelLimit);
+      sotaDiagnostics!.bm25Count = list.length;
+      if (list.length > 0) { fusionInput.bm25 = list; fusionWeights.bm25 = SOTA_FUSION_WEIGHTS.bm25; }
+    }
+    if (sota.exact) {
+      const list = exactList(extractExactTerms(question), poolUnits).slice(0, sotaChannelLimit);
+      sotaDiagnostics!.exactCount = list.length;
+      if (list.length > 0) { fusionInput.exact = list; fusionWeights.exact = SOTA_FUSION_WEIGHTS.exact; }
+    }
+    if (sota.dates) {
+      const channel = dateChannel(question, sota.dates.anchorDate, poolUnits, new Map(lexicalIds.map((id, index) => [id, index + 1])));
+      const list = channel.list.slice(0, sotaChannelLimit);
+      sotaDiagnostics!.dateCount = list.length;
+      sotaDiagnostics!.dateMode = channel.mode;
+      sotaDiagnostics!.matchedDateExpressions = channel.ranges.map((range) => range.matchedText);
+      if (list.length > 0 && channel.weight > 0) { fusionInput.date = list; fusionWeights.date = channel.weight; }
+    }
+    if (sota.chunk) {
+      const list = chunkChannel(queryTokens, poolUnits, sotaChannelLimit);
+      sotaDiagnostics!.chunkCount = list.length;
+      if (list.length > 0) { fusionInput.chunk = list; fusionWeights.chunk = SOTA_FUSION_WEIGHTS.chunk; }
+    }
+    if (sota.claim) {
+      const list = claimChannel(queryTokens, poolUnits, seedClaimIds, sotaChannelLimit);
+      sotaDiagnostics!.claimCount = list.length;
+      if (list.length > 0) { fusionInput.claim = list; fusionWeights.claim = SOTA_FUSION_WEIGHTS.claim; }
+    }
+    if (sota.entity) {
+      const list = entityChannel(question, poolUnits, seedEntityIds, sotaChannelLimit);
+      sotaDiagnostics!.entityCount = list.length;
+      if (list.length > 0) { fusionInput.entity = list; fusionWeights.entity = SOTA_FUSION_WEIGHTS.entity; }
+    }
+    fused = fuseMultiSignalChannels(fusionInput, {
+      k: sotaRrfK,
+      perChannelLimit: Math.max(sotaChannelLimit, candidateLimit),
+      weights: fusionWeights,
+    });
+  }
 
   // Text is fetched once, here, for only the fused survivors -- ranking ran on IDs alone,
   // which is exactly what makes RRF cheap.
-  const fusedTop = fused.slice(0, candidateLimit);
+  const fusedTopLimit = sota ? Math.max(candidateLimit, sotaDiagnostics!.expandedPoolCount) : candidateLimit;
+  const fusedTop = fused.slice(0, fusedTopLimit);
   const hydrated = await loadUnitsByIds(
     input.workspaceKey,
     compileRunId,
@@ -461,6 +706,18 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   let orderedIds: string[];
   const scoreById = new Map<string, number | null>();
 
+  const hasSotaSignal = sotaDiagnostics !== undefined && (
+    sotaDiagnostics.bm25Count > 0
+    || sotaDiagnostics.exactCount > 0
+    || sotaDiagnostics.dateCount > 0
+    || sotaDiagnostics.chunkCount > 0
+    || sotaDiagnostics.claimCount > 0
+    || sotaDiagnostics.entityCount > 0
+    || sotaDiagnostics.structure2Count > 0
+    || sotaDiagnostics.subQuestionCount > 0
+    || sotaDiagnostics.bridgeRounds > 0
+  );
+
   if (input.reranker) {
     const outcome = await rerankWithFallback(
       input.reranker,
@@ -470,14 +727,37 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
         .map((item) => ({ id: item.id, text: unitById.get(item.id)?.text ?? "", fusedRank: item.fusedRank })),
       // The reranker already scores every fused candidate (the hosted adapter chunks
       // at its 32-text cap); slicing to the context limit here threw away ranks
-      // contextLimit+1..candidateLimit that World Gate backfill, entity tiers and
-      // reserved facet slots (context-selection.ts) select from, at no saving.
-      { topK: facetOn ? fusedTop.length : contextLimit, attemptLifecycle: lifecycle("reranker") },
+      // contextLimit+1..candidateLimit that World Gate backfill, entity tiers, post-rerank
+      // SOTA RRF fusion, MMR deduplication, and reserved facet slots select from, at no saving.
+      { topK: facetOn || sota !== null ? fusedTop.length : contextLimit, attemptLifecycle: lifecycle("reranker") },
     );
     rerankerApplied = outcome.rerankerApplied;
     if (!outcome.rerankerApplied && outcome.reason) degradations.push(`reranker not applied: ${outcome.reason}`);
     orderedIds = outcome.ranked.map((item) => item.id);
     for (const item of outcome.ranked) scoreById.set(item.id, item.rerankerScore);
+
+    // Post-rerank RRF (k=60): fuse the cross-encoder ranking with all active SOTA/base
+    // channels so strong multi-signal evidence from BM25/Exact/Chunk/Claim/Entity/Date/Multihop
+    // genuinely lifts new top-K candidates instead of being overwritten by cross-encoder order alone.
+    if (sota && rerankerApplied && hasSotaSignal) {
+      const rerankerList = toRankedList(orderedIds);
+      const postRerankFused = fuseMultiSignalChannels(
+        { ...fusionInput, reranker: rerankerList },
+        {
+          k: sotaRrfK,
+          perChannelLimit: Math.max(sotaChannelLimit, contextLimit),
+          weights: { ...fusionWeights, reranker: SOTA_FUSION_WEIGHTS.reranker },
+        },
+      );
+      const admittedSet = new Set(orderedIds);
+      const postRerankIds = postRerankFused.map((item) => item.id).filter((id) => admittedSet.has(id));
+      const postRerankSet = new Set(postRerankIds);
+      const tailIds = orderedIds.filter((id) => !postRerankSet.has(id));
+      if (postRerankIds.length > 0) {
+        orderedIds = [...postRerankIds, ...tailIds];
+        fused = postRerankFused;
+      }
+    }
   } else {
     degradations.push("reranker not applied: no reranker configured");
     orderedIds = fusedTop.filter((item) => unitById.has(item.id)).map((item) => item.id);
@@ -548,7 +828,41 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
     expansion.namedEntities,
   ) : null;
   const eligibleById = new Map(eligible.map((candidate) => [candidate.unitId, candidate]));
-  const picked = selection ? selection.unitIds.map((unitId) => eligibleById.get(unitId)!) : eligible.slice(0, contextLimit);
+  const fusedScoreById = new Map(fused.map((item) => [item.id, item.fusedScore]));
+  const runSotaMmr = !selection && sota !== null && (
+    sota.mmr === true
+    || (typeof sota.mmr === "object" && sota.mmr !== null)
+    || (sota.mmr === undefined && hasSotaSignal && eligible.length > contextLimit)
+  );
+  let picked: typeof eligible;
+  if (selection) {
+    picked = selection.unitIds.map((unitId) => eligibleById.get(unitId)!);
+  } else if (runSotaMmr) {
+    const mmrConfig = typeof sota.mmr === "object" && sota.mmr !== null ? sota.mmr : {};
+    const mmrResult = selectDiverseMmr(
+      eligible.map((candidate, index) => {
+        const unit = unitById.get(candidate.unitId);
+        const tierBoost = (tierOf.get(candidate.unitId) ?? 0) * 0.05;
+        const baseRel = fusedScoreById.get(candidate.unitId) ?? (1 / (sotaRrfK + index + 1));
+        return {
+          id: candidate.unitId,
+          text: unit?.text ?? "",
+          relevanceScore: baseRel + tierBoost,
+          documentId: unit?.documentId,
+          tokenSet: tokensOf.get(candidate.unitId),
+        };
+      }),
+      {
+        limit: contextLimit,
+        ...(mmrConfig.lambda !== undefined ? { lambda: mmrConfig.lambda } : {}),
+        ...(mmrConfig.nearDuplicateThreshold !== undefined ? { nearDuplicateThreshold: mmrConfig.nearDuplicateThreshold } : {}),
+      },
+    );
+    sotaDiagnostics!.mmrDeferredCount = mmrResult.deferredDuplicateIds.length;
+    picked = mmrResult.selectedIds.map((unitId) => eligibleById.get(unitId)!);
+  } else {
+    picked = eligible.slice(0, contextLimit);
+  }
   const ranked: RankedRetrievalUnit[] = picked.map((candidate) => {
     const unit = unitById.get(candidate.unitId);
     return {
@@ -622,6 +936,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
       fusedCandidateCount: fused.length,
       rerankerApplied,
       ...(selection ? { facetQueryCount: facetPromises.length, facetCandidateCount: facetRankOf.size, reservedContextCount: selection.reservedUnitIds.length } : {}),
+      ...(sotaDiagnostics ? { sota: sotaDiagnostics } : {}),
       gateRejections: gated.rejected,
       contextCutoff,
       degradations,

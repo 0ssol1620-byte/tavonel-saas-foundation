@@ -1,0 +1,415 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { runRetrievalPipeline } from "./retrieval-pipeline";
+import { baseInput, createHarness, overlapReranker, unit, UNITS, type StoredUnit } from "./__fixtures__/sota-wiring/pipeline-harness";
+
+// The SOTA arms ON, through the REAL pipeline with only the network boundary stubbed (same honesty line as
+// retrieval-pipeline.test.ts: this proves the stages compose and fail closed, not that the SQL RPCs rank
+// correctly on real rows, and it says nothing about benchmark accuracy). The flag-off identity with the base
+// commit lives in retrieval-sota-flag-off.test.ts.
+
+const harness = createHarness();
+afterEach(() => harness.undo());
+
+const ids = (result: Awaited<ReturnType<typeof runRetrievalPipeline>>) => (result.ok ? result.packet.items.map((item) => item.unitId) : []);
+const lexicalCalls = () => harness.state.requests.filter((r) => r.url.includes("/rpc/search_foundation_retrieval_units_lexical"));
+const unitReads = () => harness.state.requests.filter((r) => r.url.includes("/foundation_retrieval_units?") && decodeURIComponent(r.url).includes("unit_id=in."));
+
+// No reranker and no embedder: the packet order IS the fused order, so a list's effect is visible directly.
+const lexicalOnly = () => ({ ...baseInput(), embedder: null, reranker: null });
+
+function world(units: StoredUnit[], lexicalIds: string[]) {
+  harness.reset(units);
+  harness.state.scenario.lexicalIds = lexicalIds;
+  harness.state.scenario.denseIds = [];
+}
+
+describe("pool-local lists (bm25, exact, dates)", () => {
+  const POOL = [
+    unit({ unit_id: "retrieval-unit-a", text: "Meeting notes covering budget and several other agenda items in a long document about planning." }),
+    unit({ unit_id: "retrieval-unit-b", text: "budget budget approved." }),
+    unit({ unit_id: "retrieval-unit-c", text: "Caroline Smith met 3 vendors on 2023-05-17." }),
+  ];
+  beforeEach(() => world(POOL, ["retrieval-unit-a", "retrieval-unit-b", "retrieval-unit-c"]));
+
+  it("off: the lexical order stands", async () => {
+    expect(ids(await runRetrievalPipeline({ ...lexicalOnly(), question: "budget notes" }))).toEqual(["retrieval-unit-a", "retrieval-unit-b", "retrieval-unit-c"]);
+  });
+
+  it("bm25 on: a unit lexical ranked last but short and term-dense passes the unit that has no match, and diagnostics say so", async () => {
+    harness.state.scenario.lexicalIds = ["retrieval-unit-a", "retrieval-unit-c", "retrieval-unit-b"];
+    expect(ids(await runRetrievalPipeline({ ...lexicalOnly(), question: "budget" }))).toEqual(["retrieval-unit-a", "retrieval-unit-c", "retrieval-unit-b"]);
+    const result = await runRetrievalPipeline({ ...lexicalOnly(), question: "budget", sota: { bm25: true } });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(ids(result)).toEqual(["retrieval-unit-a", "retrieval-unit-b", "retrieval-unit-c"]);
+    expect(result.diagnostics.sota).toMatchObject({ bm25Count: 2, exactCount: 0, dateCount: 0, bridgeRounds: 0 });
+  });
+
+  it("exact on: a 1-digit number and a multi-word name lift the unit that holds them", async () => {
+    const off = await runRetrievalPipeline({ ...lexicalOnly(), question: "Which vendors did Caroline Smith meet in 3 sessions?" });
+    expect(ids(off)).toEqual(["retrieval-unit-a", "retrieval-unit-b", "retrieval-unit-c"]);
+    const on = await runRetrievalPipeline({ ...lexicalOnly(), question: "Which vendors did Caroline Smith meet in 3 sessions?", sota: { exact: true } });
+    expect(ids(on)[0]).toBe("retrieval-unit-c");
+    expect(on.ok && on.diagnostics.sota?.exactCount).toBe(1);
+  });
+
+  it("dates on: 'yesterday' resolved against the anchor lifts the unit that mentions that day; diagnostics name the expression", async () => {
+    const question = "What did Caroline do yesterday?";
+    const off = await runRetrievalPipeline({ ...lexicalOnly(), question });
+    expect(ids(off)[0]).toBe("retrieval-unit-a");
+    const on = await runRetrievalPipeline({ ...lexicalOnly(), question, sota: { dates: { anchorDate: "2023-05-18" } } });
+    expect(ids(on)[0]).toBe("retrieval-unit-c");
+    expect(on.ok && on.diagnostics.sota?.matchedDateExpressions).toEqual(["yesterday"]);
+    expect(on.ok && on.diagnostics.sota?.dateMode).toBe("range");
+  });
+
+  it("dates on (Mem0-style additive temporal intent): 'When did...' nudges a dated unit above a close undated unit without hard-filtering out strong semantic matches", async () => {
+    const question = "When did Caroline meet vendors?";
+    const off = await runRetrievalPipeline({ ...lexicalOnly(), question });
+    expect(ids(off)[0]).toBe("retrieval-unit-a");
+
+    // In lexical-only mode, unit-c is dated and unit-a/unit-b are undated: additive temporal intent nudges dated unit-c up.
+    const on = await runRetrievalPipeline({ ...lexicalOnly(), question, sota: { dates: { anchorDate: "2023-05-18" } } });
+    expect(ids(on)[0]).toBe("retrieval-unit-c");
+    expect(on.ok && on.diagnostics.sota?.dateMode).toBe("intent");
+    expect(on.ok && on.diagnostics.sota?.dateCount).toBe(1);
+    // Undated units are NEVER hard-filtered out
+    expect(ids(on)).toEqual(expect.arrayContaining(["retrieval-unit-a", "retrieval-unit-b", "retrieval-unit-c"]));
+
+    // Non-hard-filtering guarantee: when an undated unit has strong semantic+lexical rank (rank 1 in both)
+    // and a dated distractor is weak (rank 3 lexical, absent from dense), the strong undated semantic match STILL wins!
+    harness.state.scenario.denseIds = ["retrieval-unit-a", "retrieval-unit-b"];
+    const semanticWins = await runRetrievalPipeline({
+      ...baseInput(),
+      reranker: null,
+      question,
+      sota: { dates: { anchorDate: "2023-05-18" } },
+    });
+    expect(ids(semanticWins)[0]).toBe("retrieval-unit-a");
+    expect(ids(semanticWins)).toContain("retrieval-unit-c");
+  });
+
+  it("dates on: matches a unit with a compile-time annotated date or inline session reference date", async () => {
+    world(
+      [
+        unit({ unit_id: "retrieval-unit-undated", text: "Melanie went to the clinic for a routine checkup." }),
+        unit({ unit_id: "retrieval-unit-annotated", text: "D1:2 Melanie: I went to the clinic yesterday [2023-05-07]." }),
+      ],
+      ["retrieval-unit-undated", "retrieval-unit-annotated"],
+    );
+    const on = await runRetrievalPipeline({
+      ...lexicalOnly(),
+      question: "What did Melanie do yesterday?",
+      sota: { dates: { anchorDate: "2023-05-08" } },
+    });
+    expect(ids(on)[0]).toBe("retrieval-unit-annotated");
+    expect(on.ok && on.diagnostics.sota?.dateMode).toBe("range");
+  });
+
+  it("dates on but the question has no date expression: identical order to off, nothing added to the fusion", async () => {
+    const question = "What did Caroline do?";
+    const off = await runRetrievalPipeline({ ...lexicalOnly(), question });
+    const on = await runRetrievalPipeline({ ...lexicalOnly(), question, sota: { dates: { anchorDate: "2023-05-18" } } });
+    expect(ids(on)).toEqual(ids(off));
+    expect(on.ok && on.diagnostics.sota?.dateCount).toBe(0);
+    expect(on.ok && on.diagnostics.sota?.dateMode).toBe("none");
+  });
+
+  it("a pool pass hydrates the pool once more than off, and nothing else about the request pattern changes", async () => {
+    await runRetrievalPipeline({ ...lexicalOnly(), question: "budget notes" });
+    const off = unitReads().length;
+    harness.state.requests = [];
+    await runRetrievalPipeline({ ...lexicalOnly(), question: "budget notes", sota: { bm25: true } });
+    expect(unitReads().length).toBe(off + 1);
+    expect(lexicalCalls()).toHaveLength(1);
+  });
+
+  it("fails closed on a blocked source BEFORE the pool text is read for ranking, with the same code as off", async () => {
+    harness.state.scenario.sourceBlocked = true;
+    const off = await runRetrievalPipeline({ ...lexicalOnly(), question: "budget notes" });
+    const on = await runRetrievalPipeline({ ...lexicalOnly(), question: "budget notes", sota: { bm25: true } });
+    expect(off.ok).toBe(false);
+    expect(on).toEqual(off);
+  });
+
+  it("projected viewer: a hidden document's unit never reaches the packet or the pool lists", async () => {
+    harness.state.scenario.units = [...POOL, unit({ unit_id: "retrieval-unit-h", document_id: "doc-hidden", text: "budget budget budget budget secret." })];
+    harness.state.scenario.lexicalIds = ["retrieval-unit-h", "retrieval-unit-a", "retrieval-unit-b"];
+    const projection = { kind: "partial" as const, key: "7:sha256:x", allowedDocumentIds: new Set(["doc-1"]), sourceCount: 2, admittedSourceCount: 1 };
+    const result = await runRetrievalPipeline({ ...lexicalOnly(), question: "budget notes", projection, sota: { bm25: true, exact: true } });
+    expect(result.ok).toBe(true);
+    expect(ids(result)).not.toContain("retrieval-unit-h");
+  });
+
+  it("a malformed measurement config rejects loudly instead of measuring the wrong arm", async () => {
+    await expect(runRetrievalPipeline({ ...lexicalOnly(), sota: { bm25: "yes" } as never })).rejects.toThrow(/bm25/);
+    await expect(runRetrievalPipeline({ ...lexicalOnly(), sota: { dates: { anchorDate: "2023-02-30" } } })).rejects.toThrow();
+  });
+});
+
+describe("SOTA3 multihop composition points", () => {
+  const SUB_WORLD = [
+    unit({ unit_id: "retrieval-unit-apple", text: "Apple reported revenue growth." }),
+    unit({ unit_id: "retrieval-unit-ms", text: "Microsoft reported revenue growth too." }),
+  ];
+
+  it("decompose: one extra lexical search and one extra embed per sub-question, and a list only a sub-question can fill reaches the packet", async () => {
+    world(SUB_WORLD, ["retrieval-unit-apple"]);
+    harness.state.scenario.lexicalRules = [{ token: "apple", ids: ["retrieval-unit-apple"] }, { token: "microsoft", ids: ["retrieval-unit-ms"] }];
+    const question = "Compare Apple and Microsoft revenue";
+    const off = await runRetrievalPipeline({ ...lexicalOnly(), question });
+    expect(ids(off)).toEqual(["retrieval-unit-apple"]);
+    expect(lexicalCalls()).toHaveLength(1);
+
+    harness.state.requests = [];
+    const embedder = baseInput().embedder;
+    const embed = vi.spyOn(embedder, "embedQuery");
+    const on = await runRetrievalPipeline({ ...baseInput(), embedder, reranker: null, question, sota: { multihop: { decompose: true } } });
+    expect(ids(on)).toContain("retrieval-unit-ms");
+    expect(lexicalCalls()).toHaveLength(3); // the original is always searched, plus one per sub-question
+    expect(embed.mock.calls.map((call) => call[0])).toEqual(expect.arrayContaining([question, "Compare Apple revenue", "Compare Microsoft revenue"]));
+    expect(on.ok && on.diagnostics.sota?.subQuestionCount).toBe(2);
+  });
+
+  it("decompose on a question that does not decompose adds no call", async () => {
+    world(SUB_WORLD, ["retrieval-unit-apple"]);
+    await runRetrievalPipeline({ ...lexicalOnly(), question: "How is revenue growing overall?", sota: { multihop: { decompose: true } } });
+    expect(lexicalCalls()).toHaveLength(1);
+  });
+
+  it("decompose and bridgeHop are skipped for a projected viewer, and the result says so", async () => {
+    world(SUB_WORLD, ["retrieval-unit-apple"]);
+    harness.state.scenario.lexicalRules = [{ token: "microsoft", ids: ["retrieval-unit-ms"] }];
+    const projection = { kind: "partial" as const, key: "7:sha256:x", allowedDocumentIds: new Set(["doc-1"]), sourceCount: 2, admittedSourceCount: 1 };
+    const result = await runRetrievalPipeline({ ...lexicalOnly(), question: "Compare Apple and Microsoft revenue", projection, sota: { multihop: { decompose: true, bridgeHop: true } } });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(lexicalCalls()).toHaveLength(1);
+    expect(result.diagnostics.degradations).toContain("sota multihop retrieval skipped: projected viewer");
+  });
+
+  it("bridgeHop: a term found only in first-hop evidence drives a second search that surfaces the second-hop unit; the loop stops with a reason", async () => {
+    const hop1 = unit({ unit_id: "retrieval-unit-h1", text: "Widget is made by Acme Corporation in Ohio." });
+    const hop2 = unit({ unit_id: "retrieval-unit-h2", text: "Acme Corporation was founded by Jane Roe in 1950." });
+    world([hop1, hop2], ["retrieval-unit-h1"]);
+    harness.state.scenario.lexicalRules = [{ token: "acme", ids: ["retrieval-unit-h2"] }];
+    const question = "Who founded the company that makes Widget?";
+    const off = await runRetrievalPipeline({ ...lexicalOnly(), question });
+    expect(ids(off)).toEqual(["retrieval-unit-h1"]);
+
+    harness.state.requests = [];
+    const on = await runRetrievalPipeline({ ...lexicalOnly(), question, sota: { multihop: { bridgeHop: true } } });
+    expect(ids(on)).toEqual(expect.arrayContaining(["retrieval-unit-h1", "retrieval-unit-h2"]));
+    expect(on.ok && on.diagnostics.sota!.bridgeRounds).toBeGreaterThanOrEqual(1);
+    expect(on.ok && on.diagnostics.sota!.bridgeStop).toEqual(expect.any(String));
+    const hopQuery = (lexicalCalls()[1]?.body as { p_query_tokens: string[] }).p_query_tokens;
+    expect(hopQuery).toContain("acme");
+    expect(hopQuery).toContain("widget"); // the question's own terms stay, so the hop cannot drift off the question
+  });
+
+  it("bridgeHop with maxExtraRounds 0 never runs a round", async () => {
+    world([unit({ unit_id: "retrieval-unit-h1", text: "Widget is made by Acme Corporation in Ohio." })], ["retrieval-unit-h1"]);
+    const on = await runRetrievalPipeline({ ...lexicalOnly(), question: "Who founded the company that makes Widget?", sota: { multihop: { bridgeHop: true, maxExtraRounds: 0 } } });
+    expect(on.ok && on.diagnostics.sota).toMatchObject({ bridgeRounds: 0, bridgeStop: "budget_exhausted" });
+    expect(lexicalCalls()).toHaveLength(1);
+  });
+
+  it("graphDepth2: a unit reachable only through a depth-1 neighbour's entity enters via structure2, with no extra store read", async () => {
+    const seed = unit({ unit_id: "retrieval-unit-s", text: "seed passage about topic", claim_ids: ["c1"], entity_ids: [] });
+    const near = unit({ unit_id: "retrieval-unit-n", text: "neighbour passage", claim_ids: ["c1"], entity_ids: ["e2"] });
+    const far = unit({ unit_id: "retrieval-unit-f", text: "far passage", claim_ids: [], entity_ids: ["e2"] });
+    world([seed, near, far], ["retrieval-unit-s"]);
+    const off = await runRetrievalPipeline({ ...lexicalOnly(), question: "tell me about the topic" });
+    expect(ids(off)).not.toContain("retrieval-unit-f");
+    const offReads = harness.state.requests.length;
+
+    harness.state.requests = [];
+    const on = await runRetrievalPipeline({ ...lexicalOnly(), question: "tell me about the topic", sota: { multihop: { graphDepth2: true } } });
+    expect(ids(on)).toContain("retrieval-unit-f");
+    expect(on.ok && on.diagnostics.sota?.structure2Count).toBe(2);
+    expect(harness.state.requests.length).toBe(offReads);
+  });
+
+  it("graphDepth2: still fires via 2-hop PPR even when initial lexical search returns every unit in the collection", async () => {
+    const seed = unit({ unit_id: "retrieval-unit-s", text: "seed passage about topic", claim_ids: ["c1"], entity_ids: [] });
+    const near = unit({ unit_id: "retrieval-unit-n", text: "neighbour passage", claim_ids: ["c1"], entity_ids: ["e2"] });
+    const far = unit({ unit_id: "retrieval-unit-f", text: "far passage", claim_ids: [], entity_ids: ["e2"] });
+    world([seed, near, far], ["retrieval-unit-s", "retrieval-unit-n", "retrieval-unit-f"]);
+
+    const on = await runRetrievalPipeline({ ...lexicalOnly(), question: "tell me about the topic", sota: { multihop: { graphDepth2: true } } });
+    expect(on.ok).toBe(true);
+    if (!on.ok) return;
+    expect(on.diagnostics.sota?.structure2Count).toBe(2);
+  });
+
+  it("graphDepth2 + bridgeHop: falls back to 2-hop text-entity PPR when claim_ids and entity_ids are empty", async () => {
+    const u1 = unit({ unit_id: "retrieval-unit-t1", text: "Widget is manufactured by Acme Corp.", claim_ids: [], entity_ids: [] });
+    const u2 = unit({ unit_id: "retrieval-unit-t2", text: "Acme Corp partnered with Jane Roe.", claim_ids: [], entity_ids: [] });
+    const u3 = unit({ unit_id: "retrieval-unit-t3", text: "Jane Roe lives in Oslo.", claim_ids: [], entity_ids: [] });
+    world([u1, u2, u3], ["retrieval-unit-t1", "retrieval-unit-t2", "retrieval-unit-t3"]);
+    harness.state.scenario.lexicalRules = [{ token: "acme", ids: ["retrieval-unit-t2", "retrieval-unit-t3"] }];
+
+    const on = await runRetrievalPipeline({ ...lexicalOnly(), question: "Where does the partner of Widget maker live?", sota: { multihop: true } });
+    expect(on.ok).toBe(true);
+    if (!on.ok) return;
+    expect(on.diagnostics.sota?.bridgeRounds).toBeGreaterThanOrEqual(1);
+    expect(on.diagnostics.sota?.structure2Count).toBeGreaterThan(0);
+  });
+
+  it("bridgeHop: lifts a hop-2 target already in the initial pool beyond contextLimit and falls back past contextLimit when top hits lack bridges", async () => {
+    const filler = unit({ unit_id: "retrieval-unit-fill", text: "general overview with no names here." });
+    const hop1 = unit({ unit_id: "retrieval-unit-h1", text: "Widget is made by Acme Corporation." });
+    const hop2 = unit({ unit_id: "retrieval-unit-h2", text: "Acme Corporation was founded by Jane Roe." });
+    world([filler, hop1, hop2], ["retrieval-unit-fill", "retrieval-unit-h1", "retrieval-unit-h2"]);
+    harness.state.scenario.lexicalRules = [{ token: "acme", ids: ["retrieval-unit-h2", "retrieval-unit-h1"] }];
+
+    const on = await runRetrievalPipeline({
+      ...lexicalOnly(),
+      question: "Who founded the company that makes Widget?",
+      contextLimit: 1,
+      sota: { multihop: { bridgeHop: true } },
+    });
+    expect(on.ok).toBe(true);
+    if (!on.ok) return;
+    expect(on.diagnostics.sota?.bridgeRounds).toBe(1);
+    // hop2 was already in poolIds (rank 3), yet bridgeHop's full ranked list still boosts it into top-1
+    expect(ids(on)).toEqual(["retrieval-unit-h2"]);
+  });
+
+  it("multihop: true shorthand activates decompose, bridgeHop, and graphDepth2 together", async () => {
+    const u1 = unit({ unit_id: "retrieval-unit-a", text: "Apple worked with Acme Corp.", claim_ids: ["c1"], entity_ids: [] });
+    const u2 = unit({ unit_id: "retrieval-unit-m", text: "Microsoft worked with Beta Labs.", claim_ids: ["c1"], entity_ids: ["e2"] });
+    const u3 = unit({ unit_id: "retrieval-unit-f", text: "Beta Labs is based in Zurich.", claim_ids: [], entity_ids: ["e2"] });
+    world([u1, u2, u3], ["retrieval-unit-a"]);
+    harness.state.scenario.lexicalRules = [
+      { token: "apple", ids: ["retrieval-unit-a"] },
+      { token: "microsoft", ids: ["retrieval-unit-m"] },
+      { token: "acme", ids: ["retrieval-unit-f"] },
+    ];
+    const on = await runRetrievalPipeline({
+      ...lexicalOnly(),
+      question: "Compare Apple and Microsoft partners",
+      sota: { multihop: true },
+    });
+    expect(on.ok).toBe(true);
+    if (!on.ok) return;
+    expect(on.diagnostics.sota?.subQuestionCount).toBe(2);
+    expect(on.diagnostics.sota?.bridgeRounds).toBeGreaterThanOrEqual(1);
+    expect(on.diagnostics.sota?.structure2Count).toBeGreaterThan(0);
+  });
+});
+
+describe("(b) cross-encoder stays where it was", () => {
+  it("every ON arm still hands the pool to the configured reranker against the ORIGINAL question", async () => {
+    world(UNITS, ["retrieval-unit-1", "retrieval-unit-2"]);
+    const reranker = overlapReranker();
+    const spy = vi.spyOn(reranker, "rerank");
+    const question = "notice period days";
+    await runRetrievalPipeline({ ...baseInput(), reranker, question, sota: { bm25: true, exact: true, multihop: { decompose: true, graphDepth2: true } } });
+    expect(spy).toHaveBeenCalledOnce();
+    expect(spy.mock.calls[0]![0]).toBe(question);
+  });
+});
+
+describe("multi-signal top-25 expansion + post-rerank RRF (k=60) + MMR diversity", () => {
+  it("with a reranker present, BM25/Exact/Chunk/Claim/Entity + RRF + MMR genuinely surfaces new top-10 evidence and defers near-duplicates", async () => {
+    // 10 near-duplicate chunks that the reranker scores highest, plus distinct evidence ranked 11..16 by the reranker
+    // that carry strong BM25, Exact ("7", "Caroline Smith"), Claim, and Entity signals.
+    const dupes: StoredUnit[] = Array.from({ length: 10 }, (_, i) => unit({
+      unit_id: `retrieval-unit-dup-${String(i + 1).padStart(2, "0")}`,
+      document_id: "doc-1",
+      unit_type: "section",
+      text: `Vendor meeting summary covering quarterly planning agenda and general procurement overview section ${String.fromCharCode(65 + i)}.`,
+    }));
+    const exactHit = unit({
+      unit_id: "retrieval-unit-exact-1",
+      document_id: "doc-2",
+      unit_type: "section",
+      text: "Caroline Smith signed 7 exclusive supplier contracts in Zurich.",
+      claim_ids: ["claim-caroline-contracts"],
+      entity_ids: ["entity-caroline-smith"],
+    });
+    const claimHit = unit({
+      unit_id: "retrieval-unit-claim-1",
+      document_id: "doc-3",
+      unit_type: "claim",
+      text: "Claim: Caroline Smith approved 7 supplier contracts with 90-day payment terms.",
+      claim_ids: ["claim-caroline-contracts"],
+      entity_ids: ["entity-caroline-smith"],
+    });
+    const entityHit = unit({
+      unit_id: "retrieval-unit-entity-1",
+      document_id: "doc-4",
+      unit_type: "entity",
+      text: "Entity profile: Caroline Smith leads European vendor procurement in Zurich.",
+      claim_ids: ["claim-caroline-contracts"],
+      entity_ids: ["entity-caroline-smith"],
+    });
+    const tableHit = unit({
+      unit_id: "retrieval-unit-table-1",
+      document_id: "doc-5",
+      unit_type: "table",
+      text: "Procurement table: Caroline Smith | 7 contracts | Zurich hub | Q3.",
+      claim_ids: ["claim-caroline-contracts"],
+      entity_ids: ["entity-caroline-smith"],
+    });
+
+    const allUnits = [...dupes, exactHit, claimHit, entityHit, tableHit];
+    const allIds = allUnits.map((u) => u.unit_id);
+    harness.reset(allUnits);
+    harness.state.scenario.lexicalIds = allIds;
+    harness.state.scenario.denseIds = allIds;
+
+    // A deterministic reranker that strictly prefers the 10 near-duplicate chunks over the 4 distinct evidence units
+    // (reproducing the exact failure mode where cross-encoder top-10 erases SOTA signals).
+    const dupeBiasedReranker = {
+      identity: () => ({ provider: "fixture", model: "dupe-biased", revision: "fixture" }),
+      rerank: async (_query: string, candidates: Array<{ id: string; text: string }>) => ({
+        status: "ok" as const,
+        ranked: candidates.map((c) => ({
+          id: c.id,
+          score: c.id.includes("dup-") ? 0.95 - Number(c.id.slice(-2)) * 0.001 : 0.70,
+        })),
+        receipt: {
+          provider: "fixture", model: "dupe-biased", revision: "fixture", candidateCount: candidates.length,
+          inputDigest: "sha256:x", outputDigest: "sha256:y", durationMs: 1, timedOut: false,
+        },
+      }),
+    };
+
+    const question = "How many supplier contracts did Caroline Smith sign (7) in Zurich?";
+    const off = await runRetrievalPipeline({ ...baseInput(), question, reranker: dupeBiasedReranker, contextLimit: 10 });
+    expect(off.ok).toBe(true);
+    const offIds = ids(off);
+    expect(offIds).toHaveLength(10);
+    // OFF arm returns the 10 near-duplicate chunks and misses all 4 distinct evidence units.
+    expect(offIds.every((id) => id.includes("dup-"))).toBe(true);
+
+    const on = await runRetrievalPipeline({
+      ...baseInput(),
+      question,
+      reranker: dupeBiasedReranker,
+      contextLimit: 10,
+      sota: { bm25: true, exact: true, chunk: true, claim: true, entity: true, mmr: true, channelLimit: 25 },
+    });
+    expect(on.ok).toBe(true);
+    if (!on.ok) return;
+    const onIds = ids(on);
+    expect(onIds).toHaveLength(10);
+    // ON arm genuinely surfaces all 4 distinct evidence units into top-10 and defers near-duplicates.
+    expect(onIds).toContain("retrieval-unit-exact-1");
+    expect(onIds).toContain("retrieval-unit-claim-1");
+    expect(onIds).toContain("retrieval-unit-entity-1");
+    expect(onIds).toContain("retrieval-unit-table-1");
+    expect(onIds).not.toEqual(offIds);
+    expect(on.diagnostics.sota).toMatchObject({
+      bm25Count: expect.any(Number),
+      exactCount: 4,
+      chunkCount: expect.any(Number),
+      claimCount: 4,
+      entityCount: 4,
+    });
+    expect(on.diagnostics.sota!.mmrDeferredCount).toBeGreaterThan(0);
+    expect(on.diagnostics.sota!.expandedPoolCount).toBe(14);
+  });
+});

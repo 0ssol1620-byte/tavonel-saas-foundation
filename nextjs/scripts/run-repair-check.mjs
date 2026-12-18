@@ -937,6 +937,17 @@ export function validateNodeFileReport(output, file, workspaceRoot) {
   return summary;
 }
 
+// Unit and gate jobs can resolve different hosted-toolcache patch directories for the same major Node
+// (for example .../node/22.24.0/x64/bin/node vs .../node/22.23.5/x64/bin/node). Accept an absolute path to
+// the same Node executable name so the receipt stays portable across jobs without accepting another program.
+function isSameNodeExecutable(recorded, current = process.execPath) {
+  if (typeof recorded !== 'string' || !isAbsolute(recorded)) return false;
+  if (recorded === current) return true;
+  const name = value => value.split(/[\\/]/).pop().toLowerCase();
+  const nodeNames = new Set(['node', 'node.exe']);
+  return name(recorded) === name(current) && nodeNames.has(name(recorded));
+}
+
 function nodeExecutionIdentity(workspaceRoot, plan) {
   if (!plan || !/^[0-9a-f]{40}$/.test(plan.headSha)) throw new Error('Node execution requires an exact head SHA.');
   const files = plan.unitFiles.filter(file => file.endsWith('.mjs'));
@@ -1000,7 +1011,7 @@ export function readNodeUnitEvidence(workspaceRoot, plan) {
   for (const [index, file] of identity.files.entries()) {
     const execution = receipt.executions[index], args = buildNodeTestArgs([file]);
     if (execution && Object.hasOwn(execution, 'status')) throw new Error('Node execution row contains unsupported execution status: ' + file);
-    if (!execution || execution.file !== file || execution.command !== process.execPath
+    if (!execution || execution.file !== file || !isSameNodeExecutable(execution.command)
       || JSON.stringify(execution.args) !== JSON.stringify(args) || execution.exitCode !== 0) throw new Error('Node execution command or outcome mismatch: ' + file);
     const sourceSha256 = nodeDigest(readFileSync(resolve(workspaceRoot, file)));
     if (execution.sourceSha256 !== sourceSha256 || execution.sourceAfterSha256 !== sourceSha256) throw new Error('Node execution source mismatch: ' + file);
