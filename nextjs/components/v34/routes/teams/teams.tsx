@@ -23,6 +23,7 @@ export function TeamsBody() {
 
       <Hero
         variant="split"
+        surface="deep"
         eyebrow={HERO.eyebrow}
         title={route.heading}
         lead={route.description}
@@ -35,7 +36,7 @@ export function TeamsBody() {
         art={<WorldThumb view="teams" />}
       />
 
-      <Section surface="paper" eyebrow={PURPOSE.eyebrow} title={PURPOSE.title} lead={PURPOSE.lead}>
+      <Section surface="deep" eyebrow={PURPOSE.eyebrow} title={PURPOSE.title} lead={PURPOSE.lead}>
         <ul className={s.points}>
           {PURPOSE.items.map((item) => (
             <li key={item.title} className={s.point}>
@@ -56,7 +57,7 @@ export function TeamsBody() {
 
       <Bridge eyebrow={JOURNAL.eyebrow} title={JOURNAL.title} text={JOURNAL.text} href={JOURNAL.href} label={JOURNAL.label} />
 
-      <FinalCta title={FINAL.title} />
+      <FinalCta tone="deep" title={FINAL.title} />
     </>
   );
 }

@@ -32,6 +32,7 @@ export function OutcomesBody() {
     <>
       <Hero
         variant="split"
+        surface="deep"
         eyebrow={record.ogLabel}
         title={record.heading}
         lead={record.description}
@@ -39,7 +40,7 @@ export function OutcomesBody() {
         art={<WorldThumb view="outcomes" />}
       />
 
-      <Section surface="paper" eyebrow="Each report" title="What an outcome report states" lead="A report is a measured comparison with its source attached.">
+      <Section surface="deep" eyebrow="Each report" title="What an outcome report states" lead="A report is a measured comparison with its source attached.">
         <ul className={s.list}>
           {PARTS.map((p) => (
             <li key={p.title} className={s.item}>
@@ -53,11 +54,11 @@ export function OutcomesBody() {
         </p>
       </Section>
 
-      <Section surface="green" eyebrow="Evaluation design" title="Same task, two conditions">
+      <Section surface="deep" eyebrow="Evaluation design" title="Same task, two conditions">
         <ScrollTable label="How a baseline and a candidate are compared" columns={["Part", "Definition", "How it is kept honest"]} rows={DESIGN} />
       </Section>
 
-      <FinalCta title="Compile a World of your own first." />
+      <FinalCta tone="deep" title="Compile a World of your own first." />
     </>
   );
 }
