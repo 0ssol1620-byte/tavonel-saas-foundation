@@ -100,6 +100,7 @@ export const BM25_STOP_WORDS: ReadonlySet<string> = new Set([
 // Irregular verb/plural lemmas and common 4-letter CVCe/doubled verb forms
 // so inflectional normalization yields real words without destructive over-stemming.
 const ENGLISH_IRREGULAR_LEMMAS: ReadonlyMap<string, string> = new Map([
+  ["braking", "brake"], ["braked", "brake"], ["brakes", "brake"],
   // Irregular verbs
   ["went", "go"], ["gone", "go"], ["going", "go"], ["goes", "go"],
   ["drove", "drive"], ["driven", "drive"], ["driving", "drive"], ["drives", "drive"],

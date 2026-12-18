@@ -40,6 +40,7 @@ describe("expandedTokens", () => {
 
 describe("stemEnglishToken", () => {
   it("normalizes regular English inflections (-ing, -ed, -ied, -ies, -es, -s)", () => {
+    for (const token of ["braking", "braked", "brakes"]) expect(stemEnglishToken(token)).toBe("brake");
     expect(stemEnglishToken("researching")).toBe("research");
     expect(stemEnglishToken("researched")).toBe("research");
     expect(stemEnglishToken("researches")).toBe("research");
