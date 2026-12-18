@@ -136,6 +136,30 @@ describe("selectDiverseMmr (diversity / MMR deduplication)", () => {
     expect(result.deferredDuplicateIds).toEqual([]);
   });
 
+  it("keeps pinnedIds first and in order, ignoring unknown ids", () => {
+    const candidates = [
+      { id: "top", text: "Acme Robotics reported quarterly revenue of 420 million dollars.", relevanceScore: 0.95 },
+      { id: "mid", text: "Operating margin expanded to 24% after factory automation.", relevanceScore: 0.8 },
+      { id: "pin-a", text: "Caroline researched adoption agencies last week.", relevanceScore: 0.2 },
+      { id: "pin-b", text: "Chief Financial Officer Maria Chen confirmed the Austin expansion.", relevanceScore: 0.1 },
+    ];
+    const result = selectDiverseMmr(candidates, { limit: 3, pinnedIds: ["pin-a", "missing", "pin-b"] });
+    expect(result.selectedIds.slice(0, 2)).toEqual(["pin-a", "pin-b"]);
+    expect(result.selectedIds).toHaveLength(3);
+    expect(result.selectedIds[2]).toBe("top");
+  });
+
+  it("collapses near-duplicate pins to the first one", () => {
+    const candidates = [
+      { id: "d1", text: "Caroline: Researching adoption agencies, it is a dream of mine", relevanceScore: 0.3 },
+      { id: "d2", text: "Caroline: Researching adoption agencies, it is a dream of mine", relevanceScore: 0.29 },
+      { id: "other", text: "Completely separate termination fee schedule for vendors", relevanceScore: 0.9 },
+    ];
+    const result = selectDiverseMmr(candidates, { limit: 2, pinnedIds: ["d1", "d2"] });
+    expect(result.selectedIds).toEqual(["d1", "other"]);
+    expect(result.deferredDuplicateIds).toEqual(["d2"]);
+  });
+
   it("validates lambda and nearDuplicateThreshold bounds", () => {
     expect(() => selectDiverseMmr([{ id: "a", text: "hello", relevanceScore: 1 }], { limit: 1, lambda: 1.5 })).toThrow(/lambda/);
     expect(() => selectDiverseMmr([{ id: "a", text: "hello", relevanceScore: 1 }], { limit: 1, nearDuplicateThreshold: 0 })).toThrow(/nearDuplicateThreshold/);

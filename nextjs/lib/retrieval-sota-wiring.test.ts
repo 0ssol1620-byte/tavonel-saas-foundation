@@ -266,14 +266,15 @@ describe("SOTA3 multihop composition points", () => {
     const on = await runRetrievalPipeline({
       ...lexicalOnly(),
       question: "Who founded the company that makes Widget?",
-      contextLimit: 1,
+      contextLimit: 2,
       sota: { multihop: { bridgeHop: true } },
     });
     expect(on.ok).toBe(true);
     if (!on.ok) return;
     expect(on.diagnostics.sota?.bridgeRounds).toBe(1);
-    // hop2 was already in poolIds (rank 3), yet bridgeHop's full ranked list still boosts it into top-1
-    expect(ids(on)).toEqual(["retrieval-unit-h2"]);
+    // hop2 was already in poolIds (rank 3); bridgeHop (weight 0.5) still keeps it inside the packet.
+    // At weight 1 it overtook hop1 for a single slot; the 0.5 cap (anchor-patch B) intentionally stops that.
+    expect(ids(on)).toContain("retrieval-unit-h2");
   });
 
   it("multihop: true shorthand activates decompose, bridgeHop, and graphDepth2 together", async () => {
