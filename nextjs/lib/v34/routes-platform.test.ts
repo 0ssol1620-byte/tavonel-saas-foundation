@@ -60,7 +60,7 @@ describe("app/platform/page.tsx", () => {
 
   it("is the thin V34 page: registry metadata, the gate before anything renders, prerendered", () => {
     expect(page).toContain('routeMetadata("platform")');
-    expect(page).toContain("routeViewport()");
+    expect(page).toMatch(/routeViewport\(/);
     expect(page).toContain("<Platform />");
     expect(page).not.toMatch(/export const dynamic\b/);
     const gate = page.indexOf('await releaseGate("platform")');

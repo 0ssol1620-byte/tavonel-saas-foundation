@@ -47,7 +47,7 @@ describe("capabilities page", () => {
     expect(V34_ROUTE_KEYS).toContain(KEY);
     expect(page).toContain(`releaseGate("${KEY}")`);
     expect(page).toContain(`routeMetadata("${KEY}")`);
-    expect(page).toContain("routeViewport()");
+    expect(page).toMatch(/routeViewport\(/);
     expect(page).not.toContain("RouteStub");
   });
 

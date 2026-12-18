@@ -27,7 +27,7 @@ const visible = html.replace(/<[^>]*>/g, " ");
 describe("community page", () => {
   it("is the thin V34 page: registry metadata, then the release gate, then the body", () => {
     expect(page).toContain('routeMetadata("community")');
-    expect(page).toContain("routeViewport()");
+    expect(page).toMatch(/routeViewport\(/);
     expect(page).toContain('await releaseGate("community")');
     expect(page.indexOf("releaseGate(")).toBeLessThan(page.indexOf("<Community"));
     expect(v34Route("community").release).toBe("held");

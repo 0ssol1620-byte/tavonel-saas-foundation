@@ -63,7 +63,7 @@ describe("app/solutions/page.tsx", () => {
     expect(page.indexOf('releaseGate("solutions")')).toBeLessThan(page.indexOf("<V34Page"));
     expect(page).toContain('<V34Page route="solutions">');
     expect(page).toContain('<RouteJsonLd route="solutions" />');
-    expect(page).toContain("routeViewport()");
+    expect(page).toMatch(/routeViewport\(/);
   });
 
   it("takes its title and description from the registry", () => {

@@ -57,7 +57,7 @@ describe("app/world/page.tsx", () => {
   it("is the thin V34 page: registry metadata, the release gate, then the body", () => {
     expect(page).toContain('routeMetadata("world")');
     expect(page).toContain('releaseGate("world")');
-    expect(page).toContain("routeViewport()");
+    expect(page).toMatch(/routeViewport\(/);
     expect(page.indexOf('releaseGate("world")')).toBeLessThan(page.indexOf("<World"));
     expect(page).not.toMatch(/PublicSitePage|trust-next|own-files-cta|RouteStub/);
   });

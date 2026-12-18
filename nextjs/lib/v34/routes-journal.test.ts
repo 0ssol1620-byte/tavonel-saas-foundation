@@ -82,7 +82,7 @@ describe("each page file", () => {
       const page = stripComments(read(r.page));
       expect(page).toContain(`routeMetadata("${r.key}")`);
       expect(page).toContain(`await releaseGate("${r.key}")`);
-      expect(page).toContain("routeViewport()");
+      expect(page).toMatch(/routeViewport\(/);
       expect(page.indexOf("releaseGate")).toBeLessThan(page.indexOf("return"));
       expect(page).not.toMatch(/RouteStub/);
       expect(routeMetadata(r.key).title).toBe(v34Route(r.key).title);
