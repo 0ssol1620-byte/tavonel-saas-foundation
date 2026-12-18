@@ -1,0 +1,124 @@
+import { describe, expect, it } from "vitest";
+import {
+  assertSotaWiringConfig, bm25List, dateChannel, exactList, extractExactTerms, sotaActive, sotaNeedsPool,
+} from "./sota-wiring";
+
+describe("assertSotaWiringConfig fails closed", () => {
+  it("accepts an empty object and every documented switch", () => {
+    expect(assertSotaWiringConfig({})).toEqual({});
+    const full = { bm25: true, exact: false, dates: { anchorDate: "2023-05-18" }, multihop: { decompose: true, bridgeHop: true, graphDepth2: true, maxExtraRounds: 2, perRoundUnitBudget: 10 } };
+    expect(assertSotaWiringConfig(full)).toEqual(full);
+  });
+
+  it.each([
+    ["a non-object", null],
+    ["an array", []],
+    ["an unknown top-level key (a typo would measure the wrong arm)", { bm25x: true }],
+    ["a non-boolean switch", { bm25: "yes" }],
+    ["a malformed anchor", { dates: { anchorDate: "2023-5-18" } }],
+    ["an impossible calendar day", { dates: { anchorDate: "2023-02-30" } }],
+    ["a missing anchor", { dates: {} }],
+    ["an unknown multihop key", { multihop: { decompse: true } }],
+    ["a non-boolean multihop switch", { multihop: { bridgeHop: 1 } }],
+    ["a fractional round count", { multihop: { maxExtraRounds: 1.5 } }],
+  ])("rejects %s", (_label, config) => {
+    expect(() => assertSotaWiringConfig(config)).toThrow();
+  });
+
+  it("sotaActive is false for an all-off config and true for any single switch", () => {
+    expect(sotaActive({})).toBe(false);
+    expect(sotaActive({ bm25: false, exact: false, multihop: { decompose: false } })).toBe(false);
+    for (const config of [{ bm25: true }, { exact: true }, { dates: { anchorDate: "2023-05-18" } }, { multihop: { decompose: true } }, { multihop: { bridgeHop: true } }, { multihop: { graphDepth2: true } }]) {
+      expect(sotaActive(config)).toBe(true);
+    }
+  });
+
+  it("sotaNeedsPool is only true for the switches that read unit text", () => {
+    expect(sotaNeedsPool({ multihop: { decompose: true, graphDepth2: true } })).toBe(false);
+    expect(sotaNeedsPool({ bm25: true })).toBe(true);
+    expect(sotaNeedsPool({ multihop: { bridgeHop: true } })).toBe(true);
+  });
+});
+
+describe("bm25List", () => {
+  const units = [
+    { id: "a", text: "alpha beta gamma delta epsilon zeta eta theta" },
+    { id: "b", text: "rarity rarity filler" },
+    { id: "c", text: "alpha only" },
+  ];
+
+  it("ranks the unit with the rare repeated term first and omits units that match nothing", () => {
+    expect(bm25List(["rarity", "alpha"], units).map((entry) => entry.id)).toEqual(["b", "c", "a"]);
+    expect(bm25List(["zzzmissing"], units)).toEqual([]);
+  });
+
+  it("is deterministic on ties (id order) and gives 1-based consecutive ranks", () => {
+    const tied = [{ id: "y", text: "same words here" }, { id: "x", text: "same words here" }];
+    expect(bm25List(["same"], tied)).toEqual([{ id: "x", rank: 1 }, { id: "y", rank: 2 }]);
+  });
+
+  it("returns empty for no terms or no units instead of throwing", () => {
+    expect(bm25List([], units)).toEqual([]);
+    expect(bm25List(["alpha"], [])).toEqual([]);
+  });
+
+  it("prefers the shorter document for the same term frequency (length normalisation)", () => {
+    const list = bm25List(["needle"], [{ id: "long", text: `needle ${"pad ".repeat(60)}` }, { id: "short", text: "needle pad" }]);
+    expect(list.map((entry) => entry.id)).toEqual(["short", "long"]);
+  });
+});
+
+describe("exactList", () => {
+  const units = [
+    { id: "n1", text: "The committee met 3 times." },
+    { id: "n2", text: "The committee met 30 times." },
+    { id: "n3", text: "Caroline Smith presented, then Smith Caroline left." },
+    { id: "n4", text: "Nothing relevant." },
+  ];
+
+  it("matches a 1-digit number that the lexical tokenizer drops, and not a longer number containing it", () => {
+    const plan = extractExactTerms("How many times did the committee meet in 3 sessions?");
+    expect(plan.terms).toContain("3");
+    expect(exactList(plan, units).map((entry) => entry.id)).toEqual(["n1"]);
+  });
+
+  it("requires a multi-word name to be adjacent and in order", () => {
+    const plan = extractExactTerms("What did Caroline Smith present?");
+    expect(plan.phrases).toContain("caroline smith");
+    expect(exactList(plan, units).map((entry) => entry.id)).toEqual(["n3"]);
+    expect(exactList({ terms: [], phrases: ["smith caroline smith"] }, units)).toEqual([]);
+  });
+
+  it("a question with no exact material yields an empty list, never a guess", () => {
+    expect(exactList(extractExactTerms("what happened here"), units)).toEqual([]);
+  });
+});
+
+describe("dateChannel", () => {
+  const units = [
+    { id: "d1", text: "On 2023-05-17 they went hiking." },
+    { id: "d2", text: "On 2023-05-10 they stayed home." },
+    { id: "d3", text: "On 2023-05-17 they also cooked." },
+    { id: "d4", text: "No date at all." },
+  ];
+
+  it("resolves 'yesterday' against the anchor and lists units mentioning that day, best lexical rank first", () => {
+    const channel = dateChannel("What did they do yesterday?", "2023-05-18", units, new Map([["d3", 1], ["d1", 2]]));
+    expect(channel.matchedUnitIds).toEqual(["d3", "d1"]);
+    expect(channel.list).toEqual([{ id: "d3", rank: 1 }, { id: "d1", rank: 2 }]);
+    expect(channel.ranges.map((range) => range.matchedText)).toEqual(["yesterday"]);
+  });
+
+  it("no resolved range = empty list (today's behaviour)", () => {
+    expect(dateChannel("What did they do?", "2023-05-18", units, new Map()).list).toEqual([]);
+    expect(dateChannel("What happened in 3 days?", "2023-05-18", units, new Map()).list).toEqual([]);
+  });
+
+  it("an unranked unit sorts after every ranked one, then by id", () => {
+    expect(dateChannel("yesterday", "2023-05-18", units, new Map([["d3", 5]])).matchedUnitIds).toEqual(["d3", "d1"]);
+  });
+
+  it("a malformed anchor throws, it never defaults to today", () => {
+    expect(() => dateChannel("yesterday", "not-a-date", units, new Map())).toThrow();
+  });
+});

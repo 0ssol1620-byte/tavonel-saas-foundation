@@ -13,6 +13,14 @@ import { createRetrievalModelAttemptLifecycle } from "./model-attempt-receipt";
 import type { AdaptiveRouterControlPlaneLineage, ProductionRetrievalRuntime } from "./retrieval-runtime-config";
 import type { RetrievalProfile } from "./retrieval-profile";
 import {
+  createIrcotState, decomposeQuestion, planSecondHop, promoteByGraphDepth, recordRound,
+  type FirstHopUnit,
+} from "./multihop-planning";
+import {
+  assertSotaWiringConfig, bm25List, dateChannel, exactList, extractExactTerms, SOTA_FUSION_WEIGHTS, sotaActive, sotaNeedsPool,
+  type SotaDiagnostics, type SotaWiringConfig,
+} from "./sota-wiring";
+import {
   findLatestCompletedRun,
   loadStructureCandidates,
   loadUnitDocumentIds,
@@ -99,6 +107,8 @@ export type RetrievalDiagnostics = {
   facetCandidateCount?: number;
   /** Packet items admitted through a reserved facet slot (context-selection.ts). Present only when facetExpansion ran. */
   reservedContextCount?: number;
+  /** SOTAWIRE measurement diagnostics. Present only when `input.sota` was passed. Internal: never in a public DTO. */
+  sota?: SotaDiagnostics;
   gateRejections: WorldGateRejection[];
   /*
     The cut line: the last unit that made it into the packet, with the ranks and score it got
@@ -157,6 +167,11 @@ export type RetrievalPipelineInput = {
     the same diagnostics. Only the Ask route sets it (facetExpansionEnabled); /search never does.
   */
   facetExpansion?: boolean;
+  /*
+    SOTAWIRE (sota-wiring.ts): measurement-arm switchboard for the SOTA1/SOTA3 modules. Absent: the pipeline
+    that ran before it existed, byte for byte. No route sets it and no env var feeds it.
+  */
+  sota?: SotaWiringConfig;
 };
 
 const DEFAULT_CANDIDATE_LIMIT = 50;
@@ -234,14 +249,14 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
       retryOrdinal: 0,
     };
   }
-  const lifecycle = (role: "embedder" | "reranker") => attemptLineage && input.modelAttempt
+  const lifecycle = (role: "embedder" | "reranker", query: string = question) => attemptLineage && input.modelAttempt
     ? createRetrievalModelAttemptLifecycle({
         endpoint: input.modelAttempt.endpoint,
         role,
         workspaceKey: input.workspaceKey,
         collectionId: input.collectionId,
         worldManifestDigest: input.worldManifestDigest,
-        query: question,
+        query,
         modelRoute: input.modelAttempt.modelRoute,
         lineage: attemptLineage,
       })
@@ -284,14 +299,14 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   // A missing/failing embedder degrades to lexical+structure rather than failing the whole
   // request: a tenant with a temporarily unreachable GPU endpoint still gets a real,
   // defensible answer, and `degradations` records that it was not the full pipeline.
-  const densePromise = (async () => {
+  const denseFor = async (text: string) => {
     if (!input.embedder) {
       degradations.push("dense retrieval skipped: no embedder configured");
       return [] as string[];
     }
-    const embedded = await input.embedder.embedQuery(question, {
+    const embedded = await input.embedder.embedQuery(text, {
       instruction: input.profile.embedding.queryInstruction,
-      attemptLifecycle: lifecycle("embedder"),
+      attemptLifecycle: lifecycle("embedder", text),
     });
     if (embedded.status === "error" || embedded.vectors.length === 0) {
       degradations.push(
@@ -321,10 +336,33 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
       return [] as string[];
     }
     return dense.value;
-  })();
+  };
+  const densePromise = denseFor(question);
 
-  const [lexicalResult, denseFetched, facetResults] = await Promise.all([
-    lexicalPromise, densePromise, Promise.all(facetPromises),
+  /*
+    SOTAWIRE multihop points 1 (sub-questions) and 2 (bridge hop) -- see multihop-planning.ts header. Off
+    unless input.sota says so; a projected viewer skips both for the reason facets are skipped above (a
+    per-source 500-row window filtered by document, multiplied per query).
+  */
+  const sotaConfig = input.sota ? assertSotaWiringConfig(input.sota) : null;
+  const sota = sotaConfig && sotaActive(sotaConfig) ? sotaConfig : null;
+  const decomposition = sota?.multihop?.decompose && !projection ? decomposeQuestion(question) : null;
+  const subQuestions = decomposition && decomposition.kind !== "single" ? decomposition.subQuestions : [];
+  if (sota?.multihop && (sota.multihop.decompose || sota.multihop.bridgeHop) && projection) {
+    degradations.push("sota multihop retrieval skipped: projected viewer");
+  }
+  const subPromises = subQuestions.map(async (sub) => ({
+    lexical: await runLexicalSearch({
+      workspaceKey: input.workspaceKey,
+      compileRunId,
+      queryTokens: expandedTokens(sub),
+      limit: fetchLimit,
+    }),
+    dense: input.embedder ? await denseFor(sub) : [],
+  }));
+
+  const [lexicalResult, denseFetched, facetResults, subResults] = await Promise.all([
+    lexicalPromise, densePromise, Promise.all(facetPromises), Promise.all(subPromises),
   ]);
   // A facet failure degrades expansion, never the request: the main lexical search
   // above is the fail-closed source, and a facet is a restatement of it.
@@ -371,6 +409,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   // new model: deterministic and explainable, composing with the others purely through RRF.
   const seedIds = [...new Set([...lexicalIds, ...denseIds])].slice(0, candidateLimit);
   let structureIds: string[] = [];
+  let structure2Ids: string[] = [];
   let structureCandidateCount: number | null = 0;
   if (seedIds.length > 0) {
     const seeds = await loadUnitsByIds(input.workspaceKey, compileRunId, seedIds);
@@ -385,6 +424,13 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
         seedEntityIds: [...new Set(seeds.value.flatMap((unit) => unit.entityIds))],
       });
       structureIds = structureRanked.slice(0, candidateLimit).map((item) => item.id);
+      if (sota?.multihop?.graphDepth2) {
+        structure2Ids = promoteByGraphDepth(pool, {
+          seedUnitIds: seedIds,
+          seedClaimIds: [...new Set(seeds.value.flatMap((unit) => unit.claimIds))],
+          seedEntityIds: [...new Set(seeds.value.flatMap((unit) => unit.entityIds))],
+        }).slice(0, candidateLimit).map((item) => item.id);
+      }
     } else {
       degradations.push("structure retrieval skipped: unit metadata unavailable");
     }
@@ -404,6 +450,22 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
     const name = `facet${index + 1}`;
     fusionInput[name] = toRankedList(ids);
     fusionWeights[name] = FACET_FUSION_WEIGHT;
+  });
+  if (structure2Ids.length > 0) {
+    fusionInput.structure2 = toRankedList(structure2Ids);
+    fusionWeights.structure2 = SOTA_FUSION_WEIGHTS.structure2;
+  }
+  subResults.forEach((result, index) => {
+    if (result.lexical.ok) {
+      if (result.lexical.value.length > 0) {
+        fusionInput[`lexical#${index}`] = toRankedList(result.lexical.value);
+        fusionWeights[`lexical#${index}`] = SOTA_FUSION_WEIGHTS.subQuestion;
+      }
+    } else degradations.push(`sota sub-question lexical skipped: ${result.lexical.code}`);
+    if (result.dense.length > 0) {
+      fusionInput[`dense#${index}`] = toRankedList(result.dense);
+      fusionWeights[`dense#${index}`] = SOTA_FUSION_WEIGHTS.subQuestion;
+    }
   });
 
   if (Object.keys(fusionInput).length === 0) {
@@ -436,7 +498,101 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
     };
   }
 
-  const fused = reciprocalRankFusion(fusionInput, input.profile.fusion.k, fusionWeights);
+  let fused = reciprocalRankFusion(fusionInput, input.profile.fusion.k, fusionWeights);
+
+  /*
+    SOTAWIRE pool pass (design A3/A4-lite, C1, multihop point 2): hydrate the first-pass pool, gate its source
+    access BEFORE any of its text is read here, run the bridge-hop rounds, add the pool-local bm25/exact/date
+    lists and fuse once more. Off unless input.sota asks; then the code below is the only difference.
+  */
+  let sotaDiagnostics: SotaDiagnostics | undefined;
+  if (sota) {
+    sotaDiagnostics = {
+      subQuestionCount: subQuestions.length, structure2Count: structure2Ids.length, bridgeRounds: 0, bridgeStop: null,
+      bm25Count: 0, exactCount: 0, dateCount: 0, matchedDateExpressions: [],
+    };
+  }
+  if (sota && sotaNeedsPool(sota)) {
+    const hydrateChecked = async (ids: string[]): Promise<
+      { ok: false; code: RetrievalPipelineFailure } | { ok: true; units: Array<{ unitId: string; documentId: string; text: string }> }
+    > => {
+      const rows = await loadUnitsByIds(input.workspaceKey, compileRunId, ids);
+      if (!rows.ok) return { ok: false, code: rows.code };
+      const admitted = projection ? rows.value.filter((row) => projectionAdmits(projection, [row.documentId])) : rows.value;
+      const docs = [...new Set(admitted.map((row) => row.documentId))];
+      const access = await checkConnectorSourceAccess(input.workspaceKey, docs);
+      if (!access.ok) return access;
+      if (!await admitsDerivedCustomerData(input.workspaceKey, docs)) return { ok: false, code: DERIVED_DATA_REFUSED };
+      return { ok: true, units: admitted };
+    };
+    const poolIds = fused.slice(0, candidateLimit).map((item) => item.id);
+    const pooled = await hydrateChecked(poolIds);
+    if (!pooled.ok) return pooled;
+    const poolText = new Map(pooled.units.map((row) => [row.unitId, row.text]));
+
+    if (sota.multihop?.bridgeHop && !projection) {
+      let state = recordRound(
+        createIrcotState(question, sota.multihop),
+        { query: question, unitIds: poolIds, isFirst: true },
+      ).state;
+      let hopUnits: FirstHopUnit[] = poolIds
+        .filter((id) => poolText.has(id))
+        .slice(0, contextLimit)
+        .map((id, index) => ({ unitId: id, rank: index + 1, text: poolText.get(id)! }));
+      for (;;) {
+        const plan = planSecondHop(question, hopUnits, state);
+        if (plan.stop) { sotaDiagnostics!.bridgeStop = plan.stop; break; }
+        const [hopLexical, hopDense] = await Promise.all([
+          runLexicalSearch({ workspaceKey: input.workspaceKey, compileRunId, queryTokens: expandedTokens(plan.query), limit: fetchLimit }),
+          input.embedder ? denseFor(plan.query) : Promise.resolve([] as string[]),
+        ]);
+        if (!hopLexical.ok) degradations.push(`sota bridge-hop lexical skipped: ${hopLexical.code}`);
+        const lexicalHop = hopLexical.ok ? hopLexical.value : [];
+        const interleaved: string[] = [];
+        for (let i = 0; i < Math.max(lexicalHop.length, hopDense.length); i += 1) {
+          if (i < lexicalHop.length) interleaved.push(lexicalHop[i]!);
+          if (i < hopDense.length) interleaved.push(hopDense[i]!);
+        }
+        const recorded = recordRound(state, { query: plan.query, unitIds: interleaved });
+        state = recorded.state;
+        sotaDiagnostics!.bridgeRounds += 1;
+        const fresh = new Set(recorded.newUnitIds);
+        const round = sotaDiagnostics!.bridgeRounds;
+        const lexicalFresh = lexicalHop.filter((id) => fresh.has(id));
+        const denseFresh = hopDense.filter((id) => fresh.has(id));
+        if (lexicalFresh.length > 0) { fusionInput[`lexical#hop${round}`] = toRankedList(lexicalFresh); fusionWeights[`lexical#hop${round}`] = SOTA_FUSION_WEIGHTS.bridgeHop; }
+        if (denseFresh.length > 0) { fusionInput[`dense#hop${round}`] = toRankedList(denseFresh); fusionWeights[`dense#hop${round}`] = SOTA_FUSION_WEIGHTS.bridgeHop; }
+        if (recorded.newUnitIds.length === 0) { sotaDiagnostics!.bridgeStop = state.terminated; break; }
+        const hopped = await hydrateChecked(recorded.newUnitIds);
+        if (!hopped.ok) return hopped;
+        for (const row of hopped.units) poolText.set(row.unitId, row.text);
+        const byId = new Map(hopped.units.map((row) => [row.unitId, row.text]));
+        hopUnits = recorded.newUnitIds
+          .filter((id) => byId.has(id))
+          .slice(0, contextLimit)
+          .map((id, index) => ({ unitId: id, rank: index + 1, text: byId.get(id)! }));
+      }
+    }
+
+    const poolUnits = [...poolText].map(([id, text]) => ({ id, text }));
+    if (sota.bm25) {
+      const list = bm25List(queryTokens, poolUnits);
+      sotaDiagnostics!.bm25Count = list.length;
+      if (list.length > 0) { fusionInput.bm25 = list; fusionWeights.bm25 = SOTA_FUSION_WEIGHTS.bm25; }
+    }
+    if (sota.exact) {
+      const list = exactList(extractExactTerms(question), poolUnits);
+      sotaDiagnostics!.exactCount = list.length;
+      if (list.length > 0) { fusionInput.exact = list; fusionWeights.exact = SOTA_FUSION_WEIGHTS.exact; }
+    }
+    if (sota.dates) {
+      const channel = dateChannel(question, sota.dates.anchorDate, poolUnits, new Map(lexicalIds.map((id, index) => [id, index + 1])));
+      sotaDiagnostics!.dateCount = channel.list.length;
+      sotaDiagnostics!.matchedDateExpressions = channel.ranges.map((range) => range.matchedText);
+      if (channel.list.length > 0) { fusionInput.date = channel.list; fusionWeights.date = SOTA_FUSION_WEIGHTS.date; }
+    }
+    fused = reciprocalRankFusion(fusionInput, input.profile.fusion.k, fusionWeights);
+  }
 
   // Text is fetched once, here, for only the fused survivors -- ranking ran on IDs alone,
   // which is exactly what makes RRF cheap.
@@ -622,6 +778,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
       fusedCandidateCount: fused.length,
       rerankerApplied,
       ...(selection ? { facetQueryCount: facetPromises.length, facetCandidateCount: facetRankOf.size, reservedContextCount: selection.reservedUnitIds.length } : {}),
+      ...(sotaDiagnostics ? { sota: sotaDiagnostics } : {}),
       gateRejections: gated.rejected,
       contextCutoff,
       degradations,

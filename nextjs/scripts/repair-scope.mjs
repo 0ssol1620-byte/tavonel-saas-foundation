@@ -4382,6 +4382,13 @@ export const AFFECTED_GROUPS = Object.freeze([
   affectedGroup('v34-visual-assets',
     /^nextjs\/public\/(?:v34|evidence)\/[^/]+\.(?:avif|webp)$/,
     { unitFiles: ['lib/v34/visual-assets.test.ts'] }),
+  // SOTAWIRE measurement route and default-OFF switchboard (PR #460, 2026-12-18): the measurement-only
+  // route is closed unless its env gate is set, and every SOTA module is inert without an explicit input.sota.
+  // Its own suites (including the flag-off golden) run here; retrieval-pipeline, retrieval-profile and
+  // route-classification already have owners of their own.
+  affectedGroup('sotawire-measurement',
+    /^nextjs\/(?:app\/api\/internal\/sota-measurement\/search\/route\.ts|docs\/research\/SOTA1_MEMORY_DESIGN_2026-12-13\.md|lib\/__fixtures__\/sota-wiring\/[A-Za-z0-9_.-]+\.(?:json|ts)|lib\/(?:conversation-turns|exact-terms|multihop-planning|relative-date|temporal-validity|sota-measurement|sota-wiring)(?:\.test)?\.ts|lib\/(?:retrieval-sota-flag-off|retrieval-sota-wiring|sota-measurement-route|sota-wiring)\.test\.ts)$/,
+    { unitFiles: ['lib/conversation-turns.test.ts', 'lib/exact-terms.test.ts', 'lib/multihop-planning.test.ts', 'lib/relative-date.test.ts', 'lib/retrieval-sota-flag-off.test.ts', 'lib/retrieval-sota-wiring.test.ts', 'lib/sota-measurement-route.test.ts', 'lib/sota-wiring.test.ts', 'lib/temporal-validity.test.ts'] }),
   ...Object.entries({ ...V34_PROGRAM_AFFECTED_OWNERS, ...V34_PROGRAM_PENDING_OWNERS }).map(([group, { paths, boundPaths = [], unitFiles, browserFiles, externalChecks }]) =>
     affectedGroup(group, new RegExp(`^nextjs/(?:${exactPathAlternation([...paths, ...boundPaths])})$`), { unitFiles, browserFiles, externalChecks, requireExecutedCheck: true })),
 ]);const regularModes = ['100644', '100755'];

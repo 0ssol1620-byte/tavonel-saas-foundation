@@ -373,6 +373,14 @@
       "credential": "bearer:shared-secret",
       "note": "Same two secrets and the same constant-time compare as the jobs cron, closed when unset. Writes only synthetic/probe/history.json under the synthetic prefix; reads no tenant data."
     },
+    "app/api/internal/sota-measurement/search/route.ts": {
+      "type": "A-bearer",
+      "methods": [
+        "POST"
+      ],
+      "credential": "bearer:shared-secret",
+      "note": "MEASUREMENT ONLY (lib/sota-measurement.ts): 404 unless TAVONEL_SOTA_MEASUREMENT_ROUTE=enabled in the process env, which no deployed config sets. Bearer token from TAVONEL_SOTA_MEASUREMENT_TOKEN compared as sha256 digests in constant time, plus a bench-workspace allow-list from TAVONEL_SOTA_MEASUREMENT_WORKSPACES checked before any store read. Reads the allow-listed bench workspace only; response is a separate public DTO without ranks or scores."
+    },
     "app/api/internal/sli-alerts/route.ts": {
       "type": "A-bearer",
       "methods": [
@@ -1114,6 +1122,7 @@
     },
     "elsewhere": {
       "app/api/collections/[id]/world/rollback/route.ts": "Acts in the caller's own derived workspace only (foundationPilotAccess) on this base; WO-C-T1 keeps rollback owner/admin (TC-D7) when it moves the route to the acting workspace.",
+      "app/api/internal/sota-measurement/search/route.ts": "Measurement-only bench route, closed unless a server-side flag is set; reads an allow-listed bench workspace as a whole (owner-equivalent, no member principal); the pipeline still applies checkConnectorSourceAccess and derived-data admission. Bench workspaces must hold only bench corpora.",
       "app/api/mcp/route.ts": "Remote MCP: never edited here. WO-C-T1 refuses the mcp audience for members (TC-D3, REMOTE_MCP_MEMBER_UNAVAILABLE); its delegated v1 reads carry the gates above, its direct World list does not."
     },
     "noSourceContent": {
