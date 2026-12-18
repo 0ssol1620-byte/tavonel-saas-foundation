@@ -6,10 +6,13 @@ import {
   createIrcotState,
   decomposeQuestion,
   extractBridgeCandidates,
+  extractNamedTerms,
   planSecondHop,
   promoteByGraphDepth,
+  propagateEntityPassagePpr,
   recordRound,
   type FirstHopUnit,
+  type PprCandidate,
 } from "./multihop-planning";
 import { reciprocalRankFusion, toRankedList } from "./rank-fusion";
 import { rankByStructuralOverlap, type StructureCandidate } from "./structure-search";
@@ -86,6 +89,16 @@ describe("decomposeQuestion", () => {
     const question = "Compare Paris and London";
     expect(decomposeQuestion(question)).toEqual(decomposeQuestion(question));
   });
+
+  it("decomposes sentence-initial proper nouns and possessive coordinations", () => {
+    const initial = decomposeQuestion("Apple and Microsoft revenue in 2023");
+    expect(initial.kind).toBe("conjunction");
+    expect(initial.subQuestions).toEqual(["Apple revenue in 2023", "Microsoft revenue in 2023"]);
+
+    const possessive = decomposeQuestion("Compare Apple's and Microsoft's 2023 revenue");
+    expect(possessive.kind).toBe("comparison");
+    expect(possessive.subQuestions).toEqual(["Compare Apple's 2023 revenue", "Compare Microsoft's 2023 revenue"]);
+  });
 });
 
 const hop1: FirstHopUnit[] = [
@@ -116,6 +129,16 @@ describe("extractBridgeCandidates", () => {
   it("does not take sentence-initial capitals or numbers as names", () => {
     const bridges = extractBridgeCandidates("Who?", [{ unitId: "a", rank: 1, text: "He was there. The 2008 report said so." }], 10);
     expect(bridges).toEqual([]);
+  });
+
+  it("extracts sentence-initial multi-word proper nouns as bridge terms", () => {
+    const bridges = extractBridgeCandidates(
+      "Who built the sensor?",
+      [{ unitId: "a", rank: 1, text: "Acme Corporation built the sensor." }],
+      10,
+    );
+    expect(bridges.map((bridge) => bridge.term)).toEqual(["acme", "corporation"]);
+    expect(extractNamedTerms("Jonas Brandt directed it.")).toEqual(["jonas", "brandt"]);
   });
 
   it("invents nothing from empty evidence, and honors a zero limit", () => {
@@ -234,6 +257,67 @@ describe("promoteByGraphDepth", () => {
     const depth2 = promoteByGraphDepth(candidates, params);
     const fused = reciprocalRankFusion({ lexical: toRankedList(["seed", "d1"]), structure2: depth2 }, 60);
     expect(fused.find((item) => item.id === "d2")?.ranks).toEqual({ lexical: null, structure2: 2 });
+  });
+});
+
+describe("propagateEntityPassagePpr (2-hop entity/claim-to-passage PPR)", () => {
+  const graph: PprCandidate[] = [
+    { unitId: "seed", claimIds: ["c1"], entityIds: ["e1"] },
+    { unitId: "d1", claimIds: ["c1"], entityIds: ["e2"] },
+    { unitId: "d2", claimIds: ["c5"], entityIds: ["e2"] },
+    { unitId: "d3", claimIds: ["c5"], entityIds: ["e7"] },
+    { unitId: "far", claimIds: ["c8"], entityIds: ["e8"] },
+  ];
+
+  it("propagates 2 hops from seed -> depth-1 -> bridge entity -> depth-2 and stops at depth 2", () => {
+    const ranked = propagateEntityPassagePpr(graph, { seedUnitIds: ["seed"] });
+    expect(ranked).toEqual([
+      { id: "d1", rank: 1 },
+      { id: "d2", rank: 2 },
+    ]);
+  });
+
+  it("still fires when seedUnitIds covers the entire candidate pool (dense/small collection)", () => {
+    const small: PprCandidate[] = [
+      { unitId: "u1", claimIds: ["c1"], entityIds: [] },
+      { unitId: "u2", claimIds: ["c1"], entityIds: ["e2"] },
+      { unitId: "u3", claimIds: [], entityIds: ["e2"] },
+    ];
+    // Unweighted BFS with all 3 units in seedUnitIds returns [] (structure2=0);
+    // PPR caps primary seeds so u2 and u3 are still promoted via 2-hop propagation.
+    const ranked = propagateEntityPassagePpr(small, { seedUnitIds: ["u1", "u2", "u3"] });
+    expect(ranked.map((item) => item.id)).toEqual(["u2", "u3"]);
+  });
+
+  it("damps high-degree hub entities so a rare bridge entity ranks higher", () => {
+    const hubGraph: PprCandidate[] = [
+      { unitId: "seed", claimIds: [], entityIds: ["e-hub", "e-rare"] },
+      { unitId: "rare-hit", claimIds: [], entityIds: ["e-rare"] },
+      { unitId: "hub-1", claimIds: [], entityIds: ["e-hub"] },
+      { unitId: "hub-2", claimIds: [], entityIds: ["e-hub"] },
+      { unitId: "hub-3", claimIds: [], entityIds: ["e-hub"] },
+      { unitId: "hub-4", claimIds: [], entityIds: ["e-hub"] },
+    ];
+    const ranked = propagateEntityPassagePpr(hubGraph, { seedUnitIds: ["seed"] });
+    expect(ranked[0]?.id).toBe("rare-hit");
+  });
+
+  it("propagates over text bridgeTerms when canonical claimIds/entityIds are empty", () => {
+    const textGraph: PprCandidate[] = [
+      { unitId: "p1", claimIds: [], entityIds: [], bridgeTerms: ["acme", "widget"] },
+      { unitId: "p2", claimIds: [], entityIds: [], bridgeTerms: ["acme", "jane"] },
+      { unitId: "p3", claimIds: [], entityIds: [], bridgeTerms: ["jane", "oslo"] },
+      { unitId: "p4", claimIds: [], entityIds: [], bridgeTerms: ["unrelated"] },
+    ];
+    const ranked = propagateEntityPassagePpr(textGraph, { seedUnitIds: ["p1", "p2", "p3", "p4"], maxPrimarySeeds: 1 });
+    expect(ranked.map((item) => item.id)).toEqual(["p2", "p3"]);
+  });
+
+  it("returns empty when no candidate shares a claim, entity, or term with the seeds", () => {
+    expect(propagateEntityPassagePpr([
+      { unitId: "a", claimIds: [], entityIds: [] },
+      { unitId: "b", claimIds: [], entityIds: [] },
+    ], { seedUnitIds: ["a"] })).toEqual([]);
   });
 });
 

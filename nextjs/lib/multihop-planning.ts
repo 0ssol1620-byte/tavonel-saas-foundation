@@ -69,21 +69,30 @@ export type Decomposition = {
 };
 
 const COMPARISON = /\b(?:compare[sd]?|versus|vs\.?|differ(?:ence|s)?\s+between|both|(?:older|younger|larger|smaller|taller|earlier|later|higher|lower|more|less)\s+than)\b|비교|차이/iu;
-// The text between two named runs that makes them coordinated: "and", "or", "vs", a comma, optionally ", and".
-const COORDINATOR = /^(?:\s*[,;/&]\s*(?:(?:and|or)\s+)?|\s+(?:and|or|vs\.?|versus)\s+)$/iu;
+// The text between two named runs that makes them coordinated: optional possessive "'s", then "and", "or", "vs", a comma, optionally ", and".
+const COORDINATOR = /^(?:(?:'s|’s)?(?:\s*[,;/&]\s*(?:(?:and|or)\s+)?|\s+(?:and|or|vs\.?|versus)\s+))$/iu;
+// Common sentence-starting interrogatives, auxiliaries, imperatives and determiners that are capitalised
+// only because they start a question, not because they are named entities.
+const SENTENCE_STARTERS = new Set([
+  "what", "who", "whom", "whose", "which", "when", "where", "why", "how",
+  "were", "was", "are", "is", "do", "does", "did", "can", "could", "will", "would", "should", "may", "might",
+  "have", "has", "had", "compare", "compared", "compares", "list", "find", "tell", "explain", "describe",
+  "show", "give", "name", "identify", "state", "determine", "check", "verify",
+  "the", "a", "an", "in", "on", "at", "for", "from", "by", "between", "both", "either", "neither", "according", "based",
+]);
 
 type Run = { start: number; end: number };
 
 /*
-  Named runs: maximal sequences of capitalised / numeric words separated by whitespace only. The very
-  first word of the text is skipped (a capital there says nothing). ponytail: the "named" test is a
-  proper-noun proxy. It keeps "terms and conditions" whole and leaves uncased scripts (Korean) and
-  lower-case names undecomposed; an entity recognizer is the upgrade, behind the same signature.
+  Named runs: maximal sequences of capitalised / numeric words separated by whitespace only. A
+  sentence-initial word is kept only if it is NOT a common question/clause starter (so "Apple and
+  Microsoft revenue" decomposes, while "Compare Paris and London" keeps "Compare" in the lead).
 */
 function namedRuns(text: string): Run[] {
   const runs: Run[] = [];
   for (const match of text.matchAll(/[\p{L}\p{N}]+/gu)) {
-    if (match.index === 0 || !/^[\p{Lu}\p{N}]/u.test(match[0])) continue;
+    if (!/^[\p{Lu}\p{N}]/u.test(match[0])) continue;
+    if (match.index === 0 && SENTENCE_STARTERS.has(match[0].toLowerCase())) continue;
     const end = match.index + match[0].length;
     const last = runs[runs.length - 1];
     if (last && /^\s+$/u.test(text.slice(last.end, match.index))) last.end = end;
@@ -144,16 +153,21 @@ export type SecondHopPlan =
   | { stop: TerminationReason; bridges: BridgeCandidate[]; query: null }
   | { stop: null; bridges: BridgeCandidate[]; query: string };
 
-/** Words of `text` that read as names: capitalised mid-sentence (cased scripts), or any word (uncased). */
-function namedTerms(text: string): string[] {
+/** Words of `text` that read as names: capitalised mid-sentence (or sentence-initial multi-word proper noun), or any word (uncased). */
+export function extractNamedTerms(text: string): string[] {
   const normal = text.normalize("NFKC");
   const found: string[] = [];
   for (const match of normal.matchAll(/[\p{L}\p{N}]{2,}/gu)) {
     const word = match[0];
     const cased = word.toLowerCase() !== word.toUpperCase();
     if (cased && !/^\p{Lu}/u.test(word)) continue;
-    // A capital that only starts a sentence says nothing about the word being a name.
-    if (cased && /^\p{Lu}\p{Ll}*$/u.test(word) && /(?:^|[.!?。]\s*)$/u.test(normal.slice(0, match.index))) continue;
+    // A capital that only starts a sentence says nothing about the word being a name,
+    // UNLESS it is immediately followed by another capitalised word (e.g. "Jonas Brandt", "Acme Corp").
+    const sentenceStart = cased && /^\p{Lu}\p{Ll}*$/u.test(word) && /(?:^|[.!?。]\s*)$/u.test(normal.slice(0, match.index));
+    if (sentenceStart) {
+      const after = normal.slice(match.index + word.length);
+      if (!/^\s+\p{Lu}/u.test(after)) continue;
+    }
     found.push(...tokens(word));
   }
   return found;
@@ -169,7 +183,7 @@ export function extractBridgeCandidates(question: string, units: readonly FirstH
   const asked = new Set(termSet(question));
   const found = new Map<string, BridgeCandidate>();
   for (const unit of units) {
-    for (const term of new Set(namedTerms(unit.text))) {
+    for (const term of new Set(extractNamedTerms(unit.text))) {
       if (asked.has(term) || /^\p{N}+$/u.test(term)) continue;
       const entry = found.get(term) ?? { term, frequency: 0, bestRank: Infinity, unitIds: [] };
       entry.frequency += 1;
@@ -250,6 +264,149 @@ export function promoteByGraphDepth(candidates: readonly StructureCandidate[], p
   }
 
   return [...score.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([id], index) => ({ id, rank: index + 1 }));
+}
+
+// ---- c2. 2-hop bipartite entity/claim-to-passage PPR propagation -------------------------
+
+export const DEFAULT_PPR_MAX_PRIMARY_SEEDS = 5;
+
+export type PprCandidate = StructureCandidate & {
+  /** Optional text-extracted bridge terms used when canonical claim/entity ids are absent. */
+  bridgeTerms?: readonly string[];
+};
+
+export type PprPropagationParams = {
+  /** Best-first initial retrieval hits. Only the top primary seeds are excluded from output. */
+  seedUnitIds: readonly string[];
+  /** Explicit fallback seed claim/entity/term keys when primary seeds are absent from `candidates`. */
+  seedClaimIds?: readonly string[];
+  seedEntityIds?: readonly string[];
+  seedTerms?: readonly string[];
+  /** Hop-2 damping factor in (0, 1]. Default: DEPTH_DECAY (0.5). */
+  damping?: number;
+  /** Cap on depth-0 excluded primary seeds so lower-ranked pool units can still be promoted. Default: 5. */
+  maxPrimarySeeds?: number;
+  /** Maximum bipartite propagation hops (1 or 2). Default: MAX_DEPTH (2). */
+  maxHops?: number;
+};
+
+/**
+ * 2-hop bipartite Personalized PageRank (PPR)-style propagation over (passages <-> claims/entities/terms).
+ *
+ * Unlike unweighted BFS over all 50 initial hits (which excludes the entire pool when a collection is
+ * small or dense search returns every unit), this seeds mass on the top-ranked primary seeds (with
+ * reciprocal-rank personalization), normalizes transitions by node degree (hub entities/claims are
+ * automatically damped relative to rare bridge entities), and propagates 2 hops:
+ *   hop 1: primary seed passages -> seed claims/entities -> depth-1 neighbor passages
+ *   hop 2: depth-1 passages -> NEW bridge claims/entities -> depth-2 passages
+ *
+ * Deterministic, pure, zero I/O. Ties break on unit id.
+ */
+export function propagateEntityPassagePpr(
+  candidates: readonly PprCandidate[],
+  params: PprPropagationParams,
+): RankedList {
+  if (candidates.length === 0) return [];
+  const maxHops = Math.max(1, Math.min(params.maxHops ?? MAX_DEPTH, MAX_DEPTH));
+  const damping = params.damping ?? DEPTH_DECAY;
+
+  const unitFeatures = new Map<string, string[]>();
+  const featureUnits = new Map<string, string[]>();
+  for (const candidate of candidates) {
+    const keys = [...new Set([
+      ...candidate.claimIds.map((id) => `c:${id}`),
+      ...candidate.entityIds.map((id) => `e:${id}`),
+      ...(candidate.bridgeTerms ?? []).map((term) => `t:${term}`),
+    ])];
+    unitFeatures.set(candidate.unitId, keys);
+    for (const key of keys) {
+      const list = featureUnits.get(key);
+      if (list) list.push(candidate.unitId);
+      else featureUnits.set(key, [candidate.unitId]);
+    }
+  }
+
+  // Select primary seeds from the front of seedUnitIds, capping below candidates.length when > 1
+  // so that even when dense/lexical returned the whole collection, non-primary units can be promoted.
+  const requestedCap = Math.max(1, Math.trunc(params.maxPrimarySeeds ?? DEFAULT_PPR_MAX_PRIMARY_SEEDS));
+  const uniqueSeeds = [...new Set(params.seedUnitIds)];
+  const maxAllowed = candidates.length > 1
+    ? Math.max(1, Math.min(requestedCap, uniqueSeeds.length >= candidates.length ? Math.floor(candidates.length / 2) : candidates.length - 1))
+    : uniqueSeeds.length;
+  const seedsWithFeatures = uniqueSeeds.filter((id) => (unitFeatures.get(id)?.length ?? 0) > 0);
+  const primarySeedList = (seedsWithFeatures.length > 0 ? seedsWithFeatures : uniqueSeeds).slice(0, maxAllowed);
+  const primarySeeds = new Set(primarySeedList);
+
+  // Step 1: Personalization mass on primary seeds -> seed feature mass (degree-normalized per passage).
+  const seedFeatureMass = new Map<string, number>();
+  let totalPersonalization = 0;
+  const weightedSeeds = primarySeedList.map((id, index) => {
+    const weight = 1 / (index + 1);
+    totalPersonalization += weight;
+    return { id, weight };
+  });
+  for (const { id, weight } of weightedSeeds) {
+    const features = unitFeatures.get(id);
+    if (!features || features.length === 0) continue;
+    const share = (weight / totalPersonalization) / features.length;
+    for (const feature of features) {
+      seedFeatureMass.set(feature, (seedFeatureMass.get(feature) ?? 0) + share);
+    }
+  }
+
+  // Fallback to explicit seed ids/terms if primary seeds were not in `candidates` or carried no features.
+  if (seedFeatureMass.size === 0) {
+    const explicit = [...new Set([
+      ...(params.seedClaimIds ?? []).map((id) => `c:${id}`),
+      ...(params.seedEntityIds ?? []).map((id) => `e:${id}`),
+      ...(params.seedTerms ?? []).map((term) => `t:${term}`),
+    ])];
+    if (explicit.length === 0) return [];
+    const share = 1 / explicit.length;
+    for (const feature of explicit) seedFeatureMass.set(feature, share);
+  }
+
+  // Step 2 (Hop 1): seed features -> depth-1 passages (degree-normalized per feature for hub damping).
+  const hop1Mass = new Map<string, number>();
+  const totalScore = new Map<string, number>();
+  for (const [feature, mass] of seedFeatureMass) {
+    const units = featureUnits.get(feature);
+    if (!units || units.length === 0) continue;
+    const share = mass / units.length;
+    for (const unitId of units) {
+      if (primarySeeds.has(unitId)) continue;
+      hop1Mass.set(unitId, (hop1Mass.get(unitId) ?? 0) + share);
+      totalScore.set(unitId, (totalScore.get(unitId) ?? 0) + share);
+    }
+  }
+
+  // Step 3 (Hop 2): depth-1 passages -> NEW bridge features -> depth-2 passages.
+  if (maxHops >= 2 && hop1Mass.size > 0) {
+    const bridgeFeatureMass = new Map<string, number>();
+    for (const [unitId, mass] of hop1Mass) {
+      const features = unitFeatures.get(unitId);
+      if (!features || features.length === 0) continue;
+      const share = (damping * mass) / features.length;
+      for (const feature of features) {
+        if (seedFeatureMass.has(feature)) continue;
+        bridgeFeatureMass.set(feature, (bridgeFeatureMass.get(feature) ?? 0) + share);
+      }
+    }
+    for (const [feature, mass] of bridgeFeatureMass) {
+      const units = featureUnits.get(feature);
+      if (!units || units.length === 0) continue;
+      const share = mass / units.length;
+      for (const unitId of units) {
+        if (primarySeeds.has(unitId)) continue;
+        totalScore.set(unitId, (totalScore.get(unitId) ?? 0) + share);
+      }
+    }
+  }
+
+  return [...totalScore.entries()]
+    .filter(([, score]) => score > 0)
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
     .map(([id], index) => ({ id, rank: index + 1 }));
 }

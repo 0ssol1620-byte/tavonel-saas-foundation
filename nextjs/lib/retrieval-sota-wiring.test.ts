@@ -229,6 +229,74 @@ describe("SOTA3 multihop composition points", () => {
     expect(on.ok && on.diagnostics.sota?.structure2Count).toBe(2);
     expect(harness.state.requests.length).toBe(offReads);
   });
+
+  it("graphDepth2: still fires via 2-hop PPR even when initial lexical search returns every unit in the collection", async () => {
+    const seed = unit({ unit_id: "retrieval-unit-s", text: "seed passage about topic", claim_ids: ["c1"], entity_ids: [] });
+    const near = unit({ unit_id: "retrieval-unit-n", text: "neighbour passage", claim_ids: ["c1"], entity_ids: ["e2"] });
+    const far = unit({ unit_id: "retrieval-unit-f", text: "far passage", claim_ids: [], entity_ids: ["e2"] });
+    world([seed, near, far], ["retrieval-unit-s", "retrieval-unit-n", "retrieval-unit-f"]);
+
+    const on = await runRetrievalPipeline({ ...lexicalOnly(), question: "tell me about the topic", sota: { multihop: { graphDepth2: true } } });
+    expect(on.ok).toBe(true);
+    if (!on.ok) return;
+    expect(on.diagnostics.sota?.structure2Count).toBe(2);
+  });
+
+  it("graphDepth2 + bridgeHop: falls back to 2-hop text-entity PPR when claim_ids and entity_ids are empty", async () => {
+    const u1 = unit({ unit_id: "retrieval-unit-t1", text: "Widget is manufactured by Acme Corp.", claim_ids: [], entity_ids: [] });
+    const u2 = unit({ unit_id: "retrieval-unit-t2", text: "Acme Corp partnered with Jane Roe.", claim_ids: [], entity_ids: [] });
+    const u3 = unit({ unit_id: "retrieval-unit-t3", text: "Jane Roe lives in Oslo.", claim_ids: [], entity_ids: [] });
+    world([u1, u2, u3], ["retrieval-unit-t1", "retrieval-unit-t2", "retrieval-unit-t3"]);
+    harness.state.scenario.lexicalRules = [{ token: "acme", ids: ["retrieval-unit-t2", "retrieval-unit-t3"] }];
+
+    const on = await runRetrievalPipeline({ ...lexicalOnly(), question: "Where does the partner of Widget maker live?", sota: { multihop: true } });
+    expect(on.ok).toBe(true);
+    if (!on.ok) return;
+    expect(on.diagnostics.sota?.bridgeRounds).toBeGreaterThanOrEqual(1);
+    expect(on.diagnostics.sota?.structure2Count).toBeGreaterThan(0);
+  });
+
+  it("bridgeHop: lifts a hop-2 target already in the initial pool beyond contextLimit and falls back past contextLimit when top hits lack bridges", async () => {
+    const filler = unit({ unit_id: "retrieval-unit-fill", text: "general overview with no names here." });
+    const hop1 = unit({ unit_id: "retrieval-unit-h1", text: "Widget is made by Acme Corporation." });
+    const hop2 = unit({ unit_id: "retrieval-unit-h2", text: "Acme Corporation was founded by Jane Roe." });
+    world([filler, hop1, hop2], ["retrieval-unit-fill", "retrieval-unit-h1", "retrieval-unit-h2"]);
+    harness.state.scenario.lexicalRules = [{ token: "acme", ids: ["retrieval-unit-h2", "retrieval-unit-h1"] }];
+
+    const on = await runRetrievalPipeline({
+      ...lexicalOnly(),
+      question: "Who founded the company that makes Widget?",
+      contextLimit: 1,
+      sota: { multihop: { bridgeHop: true } },
+    });
+    expect(on.ok).toBe(true);
+    if (!on.ok) return;
+    expect(on.diagnostics.sota?.bridgeRounds).toBe(1);
+    // hop2 was already in poolIds (rank 3), yet bridgeHop's full ranked list still boosts it into top-1
+    expect(ids(on)).toEqual(["retrieval-unit-h2"]);
+  });
+
+  it("multihop: true shorthand activates decompose, bridgeHop, and graphDepth2 together", async () => {
+    const u1 = unit({ unit_id: "retrieval-unit-a", text: "Apple worked with Acme Corp.", claim_ids: ["c1"], entity_ids: [] });
+    const u2 = unit({ unit_id: "retrieval-unit-m", text: "Microsoft worked with Beta Labs.", claim_ids: ["c1"], entity_ids: ["e2"] });
+    const u3 = unit({ unit_id: "retrieval-unit-f", text: "Beta Labs is based in Zurich.", claim_ids: [], entity_ids: ["e2"] });
+    world([u1, u2, u3], ["retrieval-unit-a"]);
+    harness.state.scenario.lexicalRules = [
+      { token: "apple", ids: ["retrieval-unit-a"] },
+      { token: "microsoft", ids: ["retrieval-unit-m"] },
+      { token: "acme", ids: ["retrieval-unit-f"] },
+    ];
+    const on = await runRetrievalPipeline({
+      ...lexicalOnly(),
+      question: "Compare Apple and Microsoft partners",
+      sota: { multihop: true },
+    });
+    expect(on.ok).toBe(true);
+    if (!on.ok) return;
+    expect(on.diagnostics.sota?.subQuestionCount).toBe(2);
+    expect(on.diagnostics.sota?.bridgeRounds).toBeGreaterThanOrEqual(1);
+    expect(on.diagnostics.sota?.structure2Count).toBeGreaterThan(0);
+  });
 });
 
 describe("(b) cross-encoder stays where it was", () => {

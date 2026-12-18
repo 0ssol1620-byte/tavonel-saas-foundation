@@ -13,12 +13,12 @@ import { createRetrievalModelAttemptLifecycle } from "./model-attempt-receipt";
 import type { AdaptiveRouterControlPlaneLineage, ProductionRetrievalRuntime } from "./retrieval-runtime-config";
 import type { RetrievalProfile } from "./retrieval-profile";
 import {
-  createIrcotState, decomposeQuestion, planSecondHop, promoteByGraphDepth, recordRound,
+  createIrcotState, decomposeQuestion, extractNamedTerms, planSecondHop, propagateEntityPassagePpr, recordRound,
   type FirstHopUnit,
 } from "./multihop-planning";
 import {
   assertSotaWiringConfig, bm25List, chunkChannel, claimChannel, dateChannel, entityChannel, exactList,
-  expandMultiSignalCandidates, extractExactTerms, fuseMultiSignalChannels, selectDiverseMmr,
+  expandMultiSignalCandidates, extractExactTerms, fuseMultiSignalChannels, resolveMultihopConfig, selectDiverseMmr,
   SOTA_CHANNEL_CANDIDATE_LIMIT, SOTA_FUSION_WEIGHTS, SOTA_RRF_K, sotaActive, sotaNeedsPool,
   type SotaDiagnostics, type SotaPoolUnit, type SotaWiringConfig,
 } from "./sota-wiring";
@@ -348,9 +348,10 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   */
   const sotaConfig = input.sota ? assertSotaWiringConfig(input.sota) : null;
   const sota = sotaConfig && sotaActive(sotaConfig) ? sotaConfig : null;
-  const decomposition = sota?.multihop?.decompose && !projection ? decomposeQuestion(question) : null;
+  const multihop = sota ? resolveMultihopConfig(sota.multihop) : null;
+  const decomposition = multihop?.decompose && !projection ? decomposeQuestion(question) : null;
   const subQuestions = decomposition && decomposition.kind !== "single" ? decomposition.subQuestions : [];
-  if (sota?.multihop && (sota.multihop.decompose || sota.multihop.bridgeHop) && projection) {
+  if (multihop && (multihop.decompose || multihop.bridgeHop) && projection) {
     degradations.push("sota multihop retrieval skipped: projected viewer");
   }
   const subPromises = subQuestions.map(async (sub) => ({
@@ -430,9 +431,14 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
         seedEntityIds,
       });
       structureIds = structureRanked.slice(0, candidateLimit).map((item) => item.id);
-      if (sota?.multihop?.graphDepth2) {
-        structure2Ids = promoteByGraphDepth(pool, {
-          seedUnitIds: seedIds,
+      if (multihop?.graphDepth2) {
+        const subSeedIds = subResults.flatMap((result) => [
+          ...(result.lexical.ok ? result.lexical.value : []),
+          ...result.dense,
+        ]);
+        const pprSeedIds = [...new Set([...seedIds, ...subSeedIds])];
+        structure2Ids = propagateEntityPassagePpr(pool, {
+          seedUnitIds: pprSeedIds,
           seedClaimIds,
           seedEntityIds,
         }).slice(0, candidateLimit).map((item) => item.id);
@@ -562,17 +568,20 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
       }]),
     );
 
-    if (sota.multihop?.bridgeHop && !projection) {
+    if (multihop?.bridgeHop && !projection) {
       let state = recordRound(
-        createIrcotState(question, sota.multihop),
+        createIrcotState(question, multihop),
         { query: question, unitIds: poolIds, isFirst: true },
       ).state;
-      let hopUnits: FirstHopUnit[] = poolIds
+      const allPoolHopUnits: FirstHopUnit[] = poolIds
         .filter((id) => poolUnitMap.has(id))
-        .slice(0, contextLimit)
         .map((id, index) => ({ unitId: id, rank: index + 1, text: poolUnitMap.get(id)!.text }));
+      let hopUnits: FirstHopUnit[] = allPoolHopUnits.slice(0, contextLimit);
       for (;;) {
-        const plan = planSecondHop(question, hopUnits, state);
+        let plan = planSecondHop(question, hopUnits, state);
+        if (plan.stop === "no_bridge" && sotaDiagnostics!.bridgeRounds === 0 && allPoolHopUnits.length > hopUnits.length) {
+          plan = planSecondHop(question, allPoolHopUnits, state);
+        }
         if (plan.stop) { sotaDiagnostics!.bridgeStop = plan.stop; break; }
         const [hopLexical, hopDense] = await Promise.all([
           runLexicalSearch({ workspaceKey: input.workspaceKey, compileRunId, queryTokens: expandedTokens(plan.query), limit: fetchLimit }),
@@ -588,12 +597,11 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
         const recorded = recordRound(state, { query: plan.query, unitIds: interleaved });
         state = recorded.state;
         sotaDiagnostics!.bridgeRounds += 1;
-        const fresh = new Set(recorded.newUnitIds);
         const round = sotaDiagnostics!.bridgeRounds;
-        const lexicalFresh = lexicalHop.filter((id) => fresh.has(id));
-        const denseFresh = hopDense.filter((id) => fresh.has(id));
-        if (lexicalFresh.length > 0) { fusionInput[`lexical#hop${round}`] = toRankedList(lexicalFresh); fusionWeights[`lexical#hop${round}`] = SOTA_FUSION_WEIGHTS.bridgeHop; }
-        if (denseFresh.length > 0) { fusionInput[`dense#hop${round}`] = toRankedList(denseFresh); fusionWeights[`dense#hop${round}`] = SOTA_FUSION_WEIGHTS.bridgeHop; }
+        const lexicalForFusion = lexicalHop.slice(0, candidateLimit);
+        const denseForFusion = hopDense.slice(0, candidateLimit);
+        if (lexicalForFusion.length > 0) { fusionInput[`lexical#hop${round}`] = toRankedList(lexicalForFusion); fusionWeights[`lexical#hop${round}`] = SOTA_FUSION_WEIGHTS.bridgeHop; }
+        if (denseForFusion.length > 0) { fusionInput[`dense#hop${round}`] = toRankedList(denseForFusion); fusionWeights[`dense#hop${round}`] = SOTA_FUSION_WEIGHTS.bridgeHop; }
         if (recorded.newUnitIds.length === 0) { sotaDiagnostics!.bridgeStop = state.terminated; break; }
         const hopped = await hydrateChecked(recorded.newUnitIds);
         if (!hopped.ok) return hopped;
@@ -617,6 +625,23 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
 
     const poolUnits = [...poolUnitMap.values()];
     sotaDiagnostics!.expandedPoolCount = poolUnits.length;
+    if (multihop?.graphDepth2 && structure2Ids.length === 0 && poolUnits.length > 1) {
+      const textPpr = propagateEntityPassagePpr(
+        poolUnits.map((unit) => ({
+          unitId: unit.id,
+          claimIds: [],
+          entityIds: [],
+          bridgeTerms: extractNamedTerms(unit.text),
+        })),
+        { seedUnitIds: poolIds },
+      ).slice(0, candidateLimit).map((item) => item.id);
+      if (textPpr.length > 0) {
+        structure2Ids = textPpr;
+        sotaDiagnostics!.structure2Count = structure2Ids.length;
+        fusionInput.structure2 = toRankedList(structure2Ids);
+        fusionWeights.structure2 = SOTA_FUSION_WEIGHTS.structure2;
+      }
+    }
     if (sota.bm25) {
       const list = bm25List(queryTokens, poolUnits).slice(0, sotaChannelLimit);
       sotaDiagnostics!.bm25Count = list.length;

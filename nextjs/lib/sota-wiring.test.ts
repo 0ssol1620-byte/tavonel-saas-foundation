@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
-  assertSotaWiringConfig, bm25List, dateChannel, exactList, extractExactTerms, sotaActive, sotaNeedsPool,
+  assertSotaWiringConfig, bm25List, dateChannel, exactList, extractExactTerms, resolveMultihopConfig, sotaActive, sotaNeedsPool,
 } from "./sota-wiring";
 
 describe("assertSotaWiringConfig fails closed", () => {
   it("accepts an empty object and every documented switch", () => {
     expect(assertSotaWiringConfig({})).toEqual({});
+    expect(assertSotaWiringConfig({ multihop: true })).toEqual({ multihop: true });
+    expect(assertSotaWiringConfig({ multihop: false })).toEqual({ multihop: false });
     const full = {
       bm25: true,
       exact: false,
@@ -37,6 +39,7 @@ describe("assertSotaWiringConfig fails closed", () => {
     ["a malformed anchor", { dates: { anchorDate: "2023-5-18" } }],
     ["an impossible calendar day", { dates: { anchorDate: "2023-02-30" } }],
     ["a missing anchor", { dates: {} }],
+    ["a non-boolean/non-object multihop", { multihop: "yes" }],
     ["an unknown multihop key", { multihop: { decompse: true } }],
     ["a non-boolean multihop switch", { multihop: { bridgeHop: 1 } }],
     ["a fractional round count", { multihop: { maxExtraRounds: 1.5 } }],
@@ -46,19 +49,24 @@ describe("assertSotaWiringConfig fails closed", () => {
 
   it("sotaActive is false for an all-off config and true for any single switch", () => {
     expect(sotaActive({})).toBe(false);
+    expect(sotaActive({ multihop: false })).toBe(false);
     expect(sotaActive({ bm25: false, exact: false, chunk: false, claim: false, entity: false, mmr: false, multihop: { decompose: false } })).toBe(false);
     for (const config of [
       { bm25: true }, { exact: true }, { dates: { anchorDate: "2023-05-18" } },
       { chunk: true }, { claim: true }, { entity: true }, { mmr: true }, { mmr: { lambda: 0.7 } },
-      { multihop: { decompose: true } }, { multihop: { bridgeHop: true } }, { multihop: { graphDepth2: true } },
+      { multihop: { decompose: true } }, { multihop: { bridgeHop: true } }, { multihop: { graphDepth2: true } }, { multihop: true },
     ]) {
       expect(sotaActive(config)).toBe(true);
     }
+    expect(resolveMultihopConfig(true)).toEqual({ decompose: true, bridgeHop: true, graphDepth2: true });
+    expect(resolveMultihopConfig(false)).toBeNull();
   });
 
   it("sotaNeedsPool is only true for the switches that read unit text", () => {
     expect(sotaNeedsPool({ multihop: { decompose: true, graphDepth2: true } })).toBe(false);
     expect(sotaNeedsPool({ mmr: true })).toBe(false);
+    expect(sotaNeedsPool({ multihop: false })).toBe(false);
+    expect(sotaNeedsPool({ multihop: true })).toBe(true);
     expect(sotaNeedsPool({ bm25: true })).toBe(true);
     expect(sotaNeedsPool({ chunk: true })).toBe(true);
     expect(sotaNeedsPool({ claim: true })).toBe(true);

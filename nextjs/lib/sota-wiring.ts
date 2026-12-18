@@ -64,6 +64,16 @@ export type SotaMmrConfig = {
   nearDuplicateThreshold?: number;
 };
 
+export type SotaMultihopConfig = {
+  decompose?: boolean;
+  bridgeHop?: boolean;
+  graphDepth2?: boolean;
+  /** Extra IRCoT rounds, 0..4. Default: multihop-planning DEFAULT_MAX_EXTRA_ROUNDS. */
+  maxExtraRounds?: number;
+  /** New units one round may add, >= 1. Default: multihop-planning DEFAULT_PER_ROUND_UNIT_BUDGET. */
+  perRoundUnitBudget?: number;
+};
+
 export type SotaWiringConfig = {
   bm25?: boolean;
   exact?: boolean;
@@ -79,16 +89,16 @@ export type SotaWiringConfig = {
   mmr?: boolean | SotaMmrConfig;
   /** Per-channel candidate expansion limit (1..100). Default: SOTA_CHANNEL_CANDIDATE_LIMIT (25). */
   channelLimit?: number;
-  multihop?: {
-    decompose?: boolean;
-    bridgeHop?: boolean;
-    graphDepth2?: boolean;
-    /** Extra IRCoT rounds, 0..4. Default: multihop-planning DEFAULT_MAX_EXTRA_ROUNDS. */
-    maxExtraRounds?: number;
-    /** New units one round may add, >= 1. Default: multihop-planning DEFAULT_PER_ROUND_UNIT_BUDGET. */
-    perRoundUnitBudget?: number;
-  };
+  /** `true` enables all three multihop channels (decompose, bridgeHop, graphDepth2); `false` disables all. */
+  multihop?: boolean | SotaMultihopConfig;
 };
+
+/** Resolve boolean shorthand or object multihop config into explicit flags (null when absent or false). */
+export function resolveMultihopConfig(raw: SotaWiringConfig["multihop"]): SotaMultihopConfig | null {
+  if (raw === undefined || raw === false) return null;
+  if (raw === true) return { decompose: true, bridgeHop: true, graphDepth2: true };
+  return raw;
+}
 
 /** RRF list weights. date = design C1 (explicit range); dateIntent = Mem0-style additive nudge for temporal-intent questions without an explicit range; exact/bm25 = design A3 (weight 1); reranker = 1.5 in post-rerank RRF; the rest weight 1 like `structure`. */
 export const SOTA_FUSION_WEIGHTS = Object.freeze({
@@ -141,9 +151,9 @@ export function assertSotaWiringConfig(raw: unknown): SotaWiringConfig {
     if (typeof anchor !== "string" || !ISO_DAY.test(anchor)) throw new Error("SotaWiringConfig.dates.anchorDate must be YYYY-MM-DD");
     resolveRelativeDates("", anchor); // throws on an impossible calendar day (2023-02-30), never defaults to today
   }
-  if (config.multihop !== undefined) {
+  if (config.multihop !== undefined && typeof config.multihop !== "boolean") {
     const multihop = config.multihop as Record<string, unknown> | null;
-    if (typeof multihop !== "object" || multihop === null || Array.isArray(multihop)) throw new Error("SotaWiringConfig.multihop must be an object");
+    if (typeof multihop !== "object" || multihop === null || Array.isArray(multihop)) throw new Error("SotaWiringConfig.multihop must be a boolean or an object");
     for (const key of Object.keys(multihop)) if (!KNOWN_MULTIHOP_KEYS.has(key)) throw new Error(`SotaWiringConfig.multihop: unknown key ${key}`);
     for (const key of ["decompose", "bridgeHop", "graphDepth2"]) {
       if (multihop[key] !== undefined && typeof multihop[key] !== "boolean") throw new Error(`SotaWiringConfig.multihop.${key} must be a boolean`);
@@ -157,9 +167,10 @@ export function assertSotaWiringConfig(raw: unknown): SotaWiringConfig {
 
 /** True when any switch asks for a list that needs the hydrated pool text. */
 export function sotaNeedsPool(config: SotaWiringConfig): boolean {
+  const m = resolveMultihopConfig(config.multihop);
   return config.bm25 === true || config.exact === true || config.dates !== undefined
     || config.chunk === true || config.claim === true || config.entity === true
-    || config.multihop?.bridgeHop === true;
+    || m?.bridgeHop === true;
 }
 
 export type PoolUnit = { id: string; text: string; referenceDate?: string };
@@ -342,7 +353,7 @@ export type SotaDiagnostics = {
 
 /** True when at least one switch is ON. A config with every switch off is the base pipeline: no diagnostics, no extra calls. */
 export function sotaActive(config: SotaWiringConfig): boolean {
-  const m = config.multihop;
+  const m = resolveMultihopConfig(config.multihop);
   const mmrOn = config.mmr === true || (typeof config.mmr === "object" && config.mmr !== null);
   return config.bm25 === true || config.exact === true || config.dates !== undefined
     || config.chunk === true || config.claim === true || config.entity === true || mmrOn
