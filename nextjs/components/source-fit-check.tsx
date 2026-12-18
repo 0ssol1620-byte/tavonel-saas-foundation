@@ -9,8 +9,8 @@ import { SOURCE_FIT_CEILING_SENTENCE, sourceFitReading, type SourceFitFile } fro
   "Check your own files" on /pricing.
 
   Masterplan §0-2 #2: the page sells a page allowance and states the per-file ceiling three
-  screens below the plan cards, so the first time a buyer meets "80 pages" is usually after
-  paying. This panel lets them meet it before, on the file they actually intend to compile.
+  screens below the plan cards, so the first time a buyer meets the per-source page ceiling is
+  usually after paying. This panel lets them meet it before, on the file they actually intend to compile.
 
   What it is not: an upload. Nothing leaves the browser -- `measureSelection` reads a PDF's page
   tree with pdf.js from the local File, and the verdicts come from `sourceFitReading`, which is

@@ -21,7 +21,7 @@ import { routeMetadata, routeViewport } from "@/lib/v34/route-metadata";
   page renders on each request, as the home page does, and the label never swaps after hydration.
 */
 export const metadata = routeMetadata("solutions");
-export const viewport = routeViewport();
+export const viewport = routeViewport("/solutions");
 export const dynamic = "force-dynamic";
 
 export default async function SolutionsPage() {

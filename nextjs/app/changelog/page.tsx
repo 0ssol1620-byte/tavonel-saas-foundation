@@ -12,11 +12,14 @@ import "@/app/product-polish.css";
 // Hangul glyph, so it imports the sheet globals.css no longer does.
 import "@/app/wanted-sans-korean.css";
 import type { Metadata } from "next";
+import { routeViewport } from "@/lib/v34/route-metadata";
 import Link from "next/link";
 import type { Route } from "next";
 import { ChangelogList } from "@/components/changelog-list";
 import { changelogEntries } from "@/lib/changelog";
 import { PublicPageShell } from "@/components/public-page-shell";
+
+export const viewport = routeViewport("/changelog");
 
 export const metadata: Metadata = {
   title: "Changelog: what changed in TAVONEL and where — TAVONEL",

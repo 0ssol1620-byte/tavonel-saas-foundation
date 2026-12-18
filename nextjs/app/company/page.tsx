@@ -7,7 +7,7 @@ import { routeMetadata, routeViewport } from "@/lib/v34/route-metadata";
   page are in components/v34/routes/company/; the operator's details come from the operator record.
 */
 export const metadata = routeMetadata("company");
-export const viewport = routeViewport();
+export const viewport = routeViewport("/company");
 
 export default async function CompanyPage() {
   await releaseGate("company");

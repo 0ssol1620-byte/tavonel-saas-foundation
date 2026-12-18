@@ -97,6 +97,9 @@ import {
   type WorkspaceIntent,
   type WorkspaceStateInput,
 } from "@/lib/workspace-onboarding";
+// WSR PR1: the four-section IA contract, its legacy-tab / surface compatibility resolution and redirect.
+import { normalizeWorkspaceLocation, resolveWorkspaceLocation, SURFACE_TO_TAB, type WorkspaceTab } from "@/lib/workspace-ia";
+import { deriveFirstScreen } from "@/lib/workspace-first-screen";
 import { deriveJourney } from "@/lib/workspace-journey";
 import { useStoredPurpose } from "@/components/workspace-purpose-picker";
 import WorldStudioUltimate from "@/components/world-studio-ultimate";
@@ -274,51 +277,12 @@ const GATE_LABELS: Record<ActivationCapability, string> = {
   customerData: "Customer-data compilation",
 };
 
-type WorkspaceTab = "overview" | "knowledge" | "connections" | "developers" | "billing" | "integrity";
-
-const TABS: { id: WorkspaceTab; label: string }[] = [
-  { id: "overview", label: "Overview" },
-  { id: "knowledge", label: "Knowledge" },
-  { id: "connections", label: "Connections" },
-  { id: "developers", label: "Developers" },
-  { id: "billing", label: "Billing & capacity" },
-  { id: "integrity", label: "Processing integrity" },
-];
-
-const SURFACE_TO_TAB: Record<WorkspaceSurface, WorkspaceTab> = {
-  home: "overview",
-  sources: "overview",
-  runs: "overview",
-  review: "knowledge",
-  changes: "knowledge",
-  world: "knowledge",
-  ask: "knowledge",
-  connections: "connections",
-  developer: "developers",
-  activity: "overview",
-  settings: "billing",
-};
-
-const LEGACY_TAB_TO_SURFACE: Record<WorkspaceTab, WorkspaceSurface> = {
-  overview: "home",
-  knowledge: "world",
-  connections: "connections",
-  developers: "developer",
-  billing: "settings",
-  integrity: "settings",
-};
-
-function readWorkspaceLocation(): { surface: WorkspaceSurface; tab: WorkspaceTab } {
-  const segment = window.location.pathname.split("/").filter(Boolean)[1];
-  const knownSurface = Object.hasOwn(SURFACE_TO_TAB, segment ?? "") ? segment as WorkspaceSurface : null;
-  if (knownSurface) {
-    const detail = window.location.pathname.split("/").filter(Boolean)[2];
-    return { surface: knownSurface, tab: knownSurface === "settings" && detail === "trust" ? "integrity" : SURFACE_TO_TAB[knownSurface] };
-  }
-  const requested = new URLSearchParams(window.location.search).get("tab");
-  const legacy = TABS.some((item) => item.id === requested) ? requested as WorkspaceTab : "overview";
-  return { surface: LEGACY_TAB_TO_SURFACE[legacy], tab: legacy };
-}
+/*
+  WSR PR1: the six legacy `?tab=` values, the eleven `/workspace/<surface>` paths and the new four-section
+  URLs (`/workspace/world?view=review` ...) all resolve through lib/workspace-ia.ts. The tables and the reader
+  that used to sit above this component moved there unchanged apart from the spec's `?tab=knowledge -> Sources`
+  compatibility mapping; the definitions below keep their names for the rest of the page.
+*/
 
 export default function WorkspacePage() {
   const fileRef = useRef<HTMLInputElement>(null);
@@ -402,9 +366,19 @@ export default function WorkspacePage() {
   const [surface, setSurface] = useState<WorkspaceSurface>("home");
   useEffect(() => {
     const applyLocation = () => {
-      const location = readWorkspaceLocation();
+      const location = resolveWorkspaceLocation(window.location.pathname, window.location.search);
       setTab(location.tab);
       setSurface(location.surface);
+      // Compatibility redirect (client-side replaceState only, never a server redirect): a legacy `?tab=`
+      // or legacy surface path is rewritten to its canonical section URL once. normalizeWorkspaceLocation
+      // is idempotent, so calling it again on the rewritten URL reports changed=false (no loop), and every
+      // other query parameter and the hash ride along untouched.
+      const canonical = normalizeWorkspaceLocation({
+        pathname: window.location.pathname,
+        search: window.location.search,
+        hash: window.location.hash,
+      });
+      if (canonical.changed) window.history.replaceState(null, "", canonical.href);
     };
     applyLocation();
     window.addEventListener("popstate", applyLocation);
@@ -2792,6 +2766,8 @@ export default function WorkspacePage() {
     const url = new URL(window.location.href);
     url.pathname = next === "home" ? "/workspace" : `/workspace/${next}`;
     url.searchParams.delete("tab");
+    // A canonical section URL carries its view in `?view=`; a surface change must not leave the old one behind.
+    url.searchParams.delete("view");
     if (collectionResult) {
       url.searchParams.set("collection", collectionResult.collectionId);
       url.searchParams.set("manifest", collectionResult.manifestDigest);
@@ -2968,6 +2944,7 @@ export default function WorkspacePage() {
     const url = new URL(window.location.href);
     url.pathname = `/workspace/settings/${panel}`;
     url.searchParams.delete("tab");
+    url.searchParams.delete("view");
     window.history.pushState(null, "", url.toString());
   };
 
@@ -3346,6 +3323,10 @@ export default function WorkspacePage() {
     accessFailureSentence: accessFailure,
   };
   const workspaceState = deriveWorkspaceState(workspaceStateInput);
+  // WSR PR1: the three-step first-screen model (pure, from the same server-state input) marks the shell with
+  // the recommended stage; its single recommended action is workspaceState.nextAction, so the existing
+  // active/disabled branch priority is unchanged.
+  const firstScreen = deriveFirstScreen(workspaceStateInput);
   const onboardingSteps = deriveOnboardingSteps(workspaceStateInput);
   const attentionItems = deriveAttentionItems(workspaceStateInput);
   // A package whose collection is the one open here is the one on screen, not an earlier one. Nothing else is left out (founder decision 2026-11-26, row 2).
@@ -3472,6 +3453,7 @@ export default function WorkspacePage() {
       stateHero={workspaceState.mode !== "new" && workspaceState.mode !== "source_pending" && workspaceState.mode !== "plan_required"}
       onAccess={applyAccess}
       accessEpoch={accessEpoch}
+      stage={firstScreen.stage}
       nextAction={nextAction}
       onNavigate={navigateSurface}
       onUpload={() => activationPolicy.customerIntake.enabled && intakeOpen ? fileRef.current?.click() : setNotice(intakeClosedCopy)}

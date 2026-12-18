@@ -11,7 +11,7 @@ import { readPublicStatusV2 } from "@/lib/public-status";
 import { FOUNDATION_R2_BUCKET, readR2SignerEnv } from "@/lib/r2-synthetic-canary";
 import { readSupabaseAdminConfig } from "@/lib/supabase-admin";
 
-export const dynamic = "force-dynamic";
+export const dynamic = "force-dynamic"; // SOTA 4-flag integration preview build
 
 export function GET() {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() ?? "";

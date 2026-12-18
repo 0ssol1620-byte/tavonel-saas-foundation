@@ -49,8 +49,10 @@ function trail(key: V34RouteKey) {
 }
 
 /**
- * Truthful structured data only: WebSite on home, BreadcrumbList below it, and an Article when the
- * record carries real publication dates. No rating, price or review, and no SearchAction.
+ * Truthful structured data only: WebSite on home, BreadcrumbList below it, WebPage for non-home
+ * WebPage routes (linked by @id to the site-wide #website and #software nodes), CollectionPage
+ * with its live ItemList, and an Article when the record carries real publication dates. No rating,
+ * price or review, and no SearchAction.
  */
 export function routeJsonLd(key: V34RouteKey): readonly JsonLd[] {
   const route = v34Route(key);
@@ -58,6 +60,19 @@ export function routeJsonLd(key: V34RouteKey): readonly JsonLd[] {
     return [{ "@context": "https://schema.org", "@type": "WebSite", name: "TAVONEL", url: `${V34_ORIGIN}/` }];
   }
   const nodes: JsonLd[] = [breadcrumbList(trail(key))];
+  if (route.release === "live" && route.schema === "WebPage") {
+    nodes.push({
+      "@context": "https://schema.org",
+      "@type": "WebPage",
+      "@id": `${route.canonical}#webpage`,
+      url: route.canonical,
+      name: route.heading,
+      description: route.description,
+      inLanguage: "en",
+      isPartOf: { "@id": `${V34_ORIGIN}/#website` },
+      about: { "@id": `${V34_ORIGIN}/#software` },
+    });
+  }
   if (route.schema === "CollectionPage") {
     // The declaration and the output agree: a CollectionPage whose ItemList is the live
     // articles under it, generated from the registry so held pieces never appear.

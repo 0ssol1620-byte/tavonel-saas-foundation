@@ -8,6 +8,7 @@ import "@/app/tavonel-public.css";
 // WO-PERF-4: product-polish.css is route-scoped (it left globals.css); keep it the first import so it loads before this route's other sheets.
 import "@/app/product-polish.css";
 import type { Metadata } from "next";
+import { routeViewport } from "@/lib/v34/route-metadata";
 import PolicyLayout from "@/components/policy-layout";
 import BreadcrumbJsonLd from "@/components/breadcrumb-json-ld";
 import LegalOperatorDisclosure from "@/components/legal-operator-disclosure";
@@ -122,6 +123,8 @@ const COOKIES: ReadonlyArray<readonly [string, string, string, string]> = [
     "The session",
   ],
 ];
+
+export const viewport = routeViewport("/privacy");
 
 export const metadata: Metadata = {
   // Each page declares its own address. Without this every route inherited the root

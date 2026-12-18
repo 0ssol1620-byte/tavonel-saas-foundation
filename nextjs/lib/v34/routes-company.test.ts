@@ -58,7 +58,7 @@ describe("the page file", () => {
     expect(page).toContain(`releaseGate("${KEY}")`);
     expect(page.indexOf("releaseGate")).toBeLessThan(page.indexOf("<Company"));
     expect(page).toContain(`routeMetadata("${KEY}")`);
-    expect(page).toContain("routeViewport()");
+    expect(page).toContain('routeViewport("/company")');
   });
 
   it("renders its structured data inside the frame", () => {

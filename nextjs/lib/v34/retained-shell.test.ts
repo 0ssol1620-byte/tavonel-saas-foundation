@@ -213,6 +213,7 @@ describe("every V34 CTA is 8px (BACKLOG #11); the pill stays for tags and chips"
     ["components/v34/shell/site-header.module.css", ".cta"],
     ["components/v34/shell/mobile-drawer.module.css", ".cta"],
     ["components/v34/routes/home/film-slot.module.css", ".play"],
+    ["components/v34/world/world.module.css", ".explore"],
   ])("%s %s reads the button token, not the pill", (file, selector) => {
     expect(radius(file, selector)).toEqual(["var(--v34-radius-button)"]);
   });

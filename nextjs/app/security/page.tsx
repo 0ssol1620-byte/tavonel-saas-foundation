@@ -7,7 +7,7 @@ import { routeMetadata, routeViewport } from "@/lib/v34/route-metadata";
   page are in components/v34/routes/security/ and the provision rows in content/trust/provisions.ts.
 */
 export const metadata = routeMetadata("security");
-export const viewport = routeViewport();
+export const viewport = routeViewport("/security");
 
 export default async function SecurityPage() {
   await releaseGate("security");

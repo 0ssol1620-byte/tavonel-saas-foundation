@@ -33,6 +33,7 @@ export function GovernanceBody() {
     <>
       <Hero
         variant="split"
+        surface="deep"
         eyebrow={record.ogLabel}
         title={record.heading}
         lead={record.description}
@@ -40,7 +41,7 @@ export function GovernanceBody() {
         art={<WorldThumb view="governance" />}
       />
 
-      <Section surface="paper" eyebrow="The lifecycle" title="From proposal to audit trail" lead="The steps this page sets out for a change to a World, each with the record it leaves.">
+      <Section surface="deep" eyebrow="The lifecycle" title="From proposal to audit trail" lead="The steps this page sets out for a change to a World, each with the record it leaves.">
         <ul className={s.list}>
           {STEPS.map((p) => (
             <li key={p.title} className={s.item}>
@@ -54,11 +55,11 @@ export function GovernanceBody() {
         </p>
       </Section>
 
-      <Section surface="green" eyebrow="For the reviewer" title="What a reviewer needs before deciding">
+      <Section surface="deep" eyebrow="For the reviewer" title="What a reviewer needs before deciding">
         <ScrollTable label="What a reviewer needs on a proposal" columns={["Detail", "What it shows", "Where it belongs"]} rows={REVIEW} />
       </Section>
 
-      <FinalCta title="Compile a World of your own first." />
+      <FinalCta tone="deep" title="Compile a World of your own first." />
     </>
   );
 }

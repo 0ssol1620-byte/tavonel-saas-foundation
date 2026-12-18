@@ -83,6 +83,15 @@ export const BGE_M3_BASELINE_PROFILE_ID = "bge-m3-v1";
   for lineage.
 */
 export const HOSTED_RETRIEVAL_PROFILE_ID = "bge-m3-cloudflare-v1";
+/*
+  RESERVED, not wired, not the default: the next hosted profile id (SOTA1 decision 2026-12-13, item 6) for the
+  A2/B2/C2 slices -- an `exact_tokens` lexical column, turn/session provenance on units, and index-time resolved
+  dates. There is deliberately NO builder for it yet: the recipe change is not implemented, so a builder today
+  would emit a recipe identical to ${HOSTED_RETRIEVAL_PROFILE_ID} under a new id and a profileDigest that claims
+  a difference nobody built. Add the builder in the slice that adds the new recipe fields, together with the
+  production recompile it forces. Nothing may select this id before then.
+*/
+export const RESERVED_HOSTED_PROFILE_ID_V2 = "bge-m3-cloudflare-v2";
 export const CLOUDFLARE_BGE_M3_MODEL = "BAAI/bge-m3";
 export const CLOUDFLARE_BGE_RERANKER_BASE_MODEL = "BAAI/bge-reranker-base";
 export const CLOUDFLARE_MODEL_REVISION = "cf-2025-03-17";

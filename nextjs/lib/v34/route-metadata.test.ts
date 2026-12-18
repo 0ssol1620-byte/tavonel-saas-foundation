@@ -1,5 +1,5 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ROUTE_DESIGN, routeDesign } from "./route-design";
 import { DEEP_THEME_COLOR, routeJsonLd, routeMetadata, routeViewport } from "./route-metadata";
@@ -59,6 +59,39 @@ describe("routeViewport", () => {
     const tokens = readFileSync(join(process.cwd(), "components/v34/tokens.module.css"), "utf8");
     expect(tokens).toMatch(new RegExp(`--v34-d-ground:\\s*${DEEP_THEME_COLOR};`, "i"));
   });
+
+  it("is exported with a deep route path on every deep app/**/page.tsx", () => {
+    const appDir = join(process.cwd(), "app");
+    const walkPages = (dir: string): string[] =>
+      readdirSync(dir).flatMap((name) => {
+        const full = join(dir, name);
+        return statSync(full).isDirectory() ? walkPages(full) : name === "page.tsx" ? [full] : [];
+      });
+
+    const deepPages: string[] = [];
+    for (const file of walkPages(appDir)) {
+      const rel = relative(appDir, file).replaceAll("\\", "/");
+      const route = rel === "page.tsx" ? "/" : `/${rel.replace(/\/page\.tsx$/, "")}`;
+      const probe = route.replace(/\[[^\]]+\]/g, "_param");
+      const design = routeDesign(probe);
+      if (design?.ground !== "deep") continue;
+
+      const src = readFileSync(file, "utf8");
+      // Retired URL stubs unconditionally call notFound() and render app/not-found.tsx (which exports its own deep viewport).
+      if (/export\s+default\s+(?:async\s+)?function\s+\w+\([^)]*\)\s*\{\s*notFound\(\);\s*\}/.test(src)) continue;
+
+      deepPages.push(rel);
+      const match = src.match(/export\s+const\s+viewport\s*=\s*routeViewport\(\s*["']([^"']+)["']\s*\)/);
+      expect(match, `app/${rel} must export viewport = routeViewport("<path>") for deep route ${route}`).not.toBeNull();
+      const arg = match![1];
+      expect(routeDesign(arg)?.path, `app/${rel} routeViewport("${arg}") must match ${route}`).toBe(design.path);
+      expect(routeViewport(arg), `app/${rel} routeViewport("${arg}") must resolve to dark themeColor`).toEqual({
+        colorScheme: "dark",
+        themeColor: DEEP_THEME_COLOR,
+      });
+    }
+    expect(deepPages.length).toBeGreaterThan(0);
+  });
 });
 
 describe("routeJsonLd", () => {
@@ -74,7 +107,7 @@ describe("routeJsonLd", () => {
   });
 
   it("emits only allowed types, and an Article only with the registry's dates", () => {
-    const allowed = new Set(["WebSite", "BreadcrumbList", "Article", "Organization", "CollectionPage"]);
+    const allowed = new Set(["WebSite", "WebPage", "BreadcrumbList", "Article", "Organization", "CollectionPage"]);
     for (const r of V34_ROUTES) {
       for (const node of routeJsonLd(r.key)) {
         expect(allowed.has(String(node["@type"])), r.key).toBe(true);
@@ -90,6 +123,15 @@ describe("routeJsonLd", () => {
       const org = { "@id": "https://tavonel.com/#organization" };
       expect(article, r.key).toMatchObject({ author: org, publisher: org });
     }
+    // Non-home WebPage routes (such as /compare) emit a WebPage node linked by @id to #website and #software.
+    const comparePage = routeJsonLd("compare").find((n) => n["@type"] === "WebPage");
+    expect(comparePage).toMatchObject({
+      "@id": "https://tavonel.com/compare#webpage",
+      url: "https://tavonel.com/compare",
+      inLanguage: "en",
+      isPartOf: { "@id": "https://tavonel.com/#website" },
+      about: { "@id": "https://tavonel.com/#software" },
+    });
     // The journal hub declares CollectionPage; its ItemList is exactly the live articles.
     const hub = routeJsonLd("journal").find((n) => n["@type"] === "CollectionPage") as
       | { mainEntity: { itemListElement: { url: string }[] } }

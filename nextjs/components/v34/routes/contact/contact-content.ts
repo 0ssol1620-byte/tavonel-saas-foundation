@@ -14,7 +14,7 @@ export const CONTACT_REGISTRY_LINKS = ["pricing", "security"] as const;
 export const registryPath = (key: (typeof CONTACT_REGISTRY_LINKS)[number]) => v34Route(key).path as Route;
 
 /** Retained public pages that have no registry key. Each is checked against the file that serves it. */
-export const RETAINED = { trust: "/trust", sources: "/sources" } as const;
+export const RETAINED = { trust: "/trust", sources: "/sources", subprocessors: "/subprocessors" } as const;
 export const retained = (path: (typeof RETAINED)[keyof typeof RETAINED]) => path as Route;
 
 export const HERO = {

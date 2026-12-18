@@ -44,6 +44,11 @@ export type Capability =
   the delivered behaviour. `billing-catalog.test.ts` pins this set to those proofs: a capability added here without
   a proof file fails it. Team and Business also need `per_member_source_scopes` (and Business `org_policy_audit`),
   which nothing delivers, so they stay Request access.
+
+  `saleChannel: "self_serve"` on Team and Business is the eventual sales channel, not today's availability:
+  `planAvailability` is the single answer for whether a plan can be bought now, and it returns `request_access`
+  for both until the capabilities above are delivered (C1 masterplan §4-D: Team $199 / Business $799 are
+  requested through /contact today, not sold online).
 */
 export const DELIVERED: ReadonlySet<Capability> = new Set<Capability>([
   // Pages settle as metered, a refunded or failed read gives its pages back: supabase/tests/foundation_page_meter.sql, lib/page-meter.test.ts (WO-D27-4).

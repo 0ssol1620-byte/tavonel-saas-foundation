@@ -181,7 +181,8 @@
 @media (max-width: 860px) {
   .siteLinks a:not([data-phone]) { display: none; }
 }
-@media (max-width: 380px) {
+@media (max-width: 359px) {
+  /* 360px is the most common small Android width; the access action stays there. Only narrower phones drop it. */
   .siteLinks a[data-phone="start"] { display: none; }
   /*
     WO-CI-6C (E3). The narrowest phones get a tighter gap between the header's controls, so the

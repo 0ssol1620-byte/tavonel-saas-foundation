@@ -9,6 +9,7 @@ import "@/app/tavonel-trust.css";
 // WO-PERF-4: product-polish.css is route-scoped (it left globals.css); keep it the first import so it loads before this route's other sheets.
 import "@/app/product-polish.css";
 import type { Metadata } from "next";
+import { routeViewport } from "@/lib/v34/route-metadata";
 import Link from "next/link";
 import PolicyLayout from "@/components/policy-layout";
 import BreadcrumbJsonLd from "@/components/breadcrumb-json-ld";
@@ -31,6 +32,8 @@ export const dynamic = "force-dynamic";
   can create. `generateMetadata` reads the same switch the page body reads, so the preview a
   link produces cannot contradict the page it opens.
 */
+export const viewport = routeViewport("/refunds");
+
 export function generateMetadata(): Metadata {
   const { liveChargesEnabled } = readCommercialState();
   return {

@@ -9,6 +9,7 @@ import "@/app/tavonel-docs.css";
 // WO-PERF-4: product-polish.css is route-scoped (it left globals.css); keep it the first import so it loads before this route's other sheets.
 import "@/app/product-polish.css";
 import type { Metadata } from "next";
+import { routeViewport } from "@/lib/v34/route-metadata";
 import Link from "next/link";
 import type { Route } from "next";
 import { notFound } from "next/navigation";
@@ -35,6 +36,8 @@ import { DocsToc } from "@/components/docs/docs-toc";
 import { DocsTableFilter } from "@/components/docs/docs-table-filter";
 import { PageToc, slugify, tocEntries } from "@/components/docs/page-toc";
 import layout from "@/components/docs/docs-toc.module.css";
+
+export const viewport = routeViewport("/docs/*");
 
 export function generateStaticParams() {
   return DOCS_SECTIONS.map((section) => ({ section: section.slug }));

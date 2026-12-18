@@ -51,7 +51,7 @@ describe("/film page file", () => {
   });
 
   it("is a thin held page: the release gate first, then the body", () => {
-    expect(page).toContain("routeViewport()");
+    expect(page).toMatch(/routeViewport\(/);
     expect(page).toContain(`await releaseGate("${KEY}")`);
     expect(page.indexOf("releaseGate(")).toBeLessThan(page.indexOf("return <"));
     expect(page.indexOf("releaseGate(")).toBeLessThan(page.indexOf("<Film"));

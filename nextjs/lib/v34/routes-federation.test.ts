@@ -28,7 +28,7 @@ const visible = html.replace(/<figure\b[^>]*data-proof-surface[\s\S]*?<\/figure>
 describe("federation page", () => {
   it("is the thin V34 page: registry metadata, then the release gate, then the body", () => {
     expect(page).toContain('routeMetadata("federation")');
-    expect(page).toContain("routeViewport()");
+    expect(page).toMatch(/routeViewport\(/);
     expect(page).toContain('await releaseGate("federation")');
     expect(page.indexOf("releaseGate(")).toBeLessThan(page.indexOf("<Federation"));
     expect(v34Route("federation").release).toBe("held");

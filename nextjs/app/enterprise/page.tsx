@@ -16,7 +16,7 @@ import { routeMetadata, routeViewport } from "@/lib/v34/route-metadata";
   (enterprise-console.tsx, served at /workspace/admin) is unchanged.
 */
 export const metadata = routeMetadata("enterprise");
-export const viewport = routeViewport();
+export const viewport = routeViewport("/enterprise");
 
 export default async function EnterprisePage() {
   await releaseGate("enterprise");

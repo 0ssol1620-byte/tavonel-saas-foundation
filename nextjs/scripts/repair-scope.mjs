@@ -1814,6 +1814,37 @@ export const PREFLIGHT_REPORT_AFFECTED_UNIT_FILES = Object.freeze(['lib/prefligh
 // Supabase admin helpers, the auth pages, every list/invite/revoke route, API, SQL, UI and ACL neighbour stay outside this owner.
 export const WORKSPACE_MEMBERSHIP_AFFECTED_PATHS = Object.freeze(['lib/workspace-membership.ts', 'lib/workspace-membership.test.ts']);
 export const WORKSPACE_MEMBERSHIP_AFFECTED_UNIT_FILES = Object.freeze(['lib/workspace-membership.test.ts']);
+// Workspace IA contract baseline (WSR PR1): exactly the pure four-section IA module, the pure first-screen
+// three-step module and their two direct suites. Ownership only: no blob is pinned. The workspace page, shell,
+// CSS and every other workspace file keep workspace-lifecycle as their owner.
+export const WORKSPACE_IA_AFFECTED_PATHS = Object.freeze([
+  'lib/workspace-ia.ts', 'lib/workspace-ia.test.ts',
+  'lib/workspace-first-screen.ts', 'lib/workspace-first-screen.test.ts',
+]);
+export const WORKSPACE_IA_AFFECTED_UNIT_FILES = Object.freeze([
+  'lib/workspace-ia.test.ts', 'lib/workspace-first-screen.test.ts',
+]);
+// Workspace world proof UI (WSR PR2): Evidence Inspector, Conflict Card, CSS module, WorldSelection helper and its direct suite.
+export const WORKSPACE_WORLD_PROOF_UI_AFFECTED_PATHS = Object.freeze([
+  'components/workspace/evidence-inspector.tsx',
+  'components/workspace/world-conflict-card.tsx',
+  'components/workspace/world-proof.module.css',
+  'lib/world-selection.ts',
+  'lib/workspace-world-proof-ui.test.ts',
+]);
+export const WORKSPACE_WORLD_PROOF_UI_AFFECTED_UNIT_FILES = Object.freeze([
+  'lib/workspace-world-proof-ui.test.ts',
+  'lib/world-showcase-state.test.ts',
+  'lib/world-demo-tour.test.ts',
+]);
+// World showcase & O-8 demo tour (WSR PR3): pure showcase state and 42s demo tour modules with their two direct suites.
+export const WORLD_SHOWCASE_DEMO_AFFECTED_PATHS = Object.freeze([
+  'lib/world-demo-tour.ts', 'lib/world-demo-tour.test.ts',
+  'lib/world-showcase-state.ts', 'lib/world-showcase-state.test.ts',
+]);
+export const WORLD_SHOWCASE_DEMO_AFFECTED_UNIT_FILES = Object.freeze([
+  'lib/world-demo-tour.test.ts', 'lib/world-showcase-state.test.ts',
+]);
 // Ontology class rename preview (UX20): exactly the ontology viewer, its stylesheet, the rename preview component, the preview model
 // and the model's direct suite. Product world UI, so never nativeReuse. Ownership only: no blob is pinned, so later edits to these
 // five paths keep this one owner. The viewer and its stylesheet stay owned by workspace-lifecycle too; its four suites and its
@@ -4112,6 +4143,16 @@ export const AFFECTED_GROUPS = Object.freeze([
   // Workspace membership: the two exact paths above select the one direct suite only; no browser, database, worker or build lane.
   affectedGroup('workspace-membership', new RegExp(`^nextjs/(?:${exactPathAlternation(WORKSPACE_MEMBERSHIP_AFFECTED_PATHS)})$`),
     { unitFiles: WORKSPACE_MEMBERSHIP_AFFECTED_UNIT_FILES }),
+  // Workspace IA contract baseline (WSR PR1): the four exact paths above select the two direct suites only;
+  // no browser, database, worker or build lane.
+  affectedGroup('workspace-ia', new RegExp(`^nextjs/(?:${exactPathAlternation(WORKSPACE_IA_AFFECTED_PATHS)})$`),
+    { unitFiles: WORKSPACE_IA_AFFECTED_UNIT_FILES }),
+  // Workspace world proof UI (WSR PR2): the five exact paths above select the proof UI and dependent showcase/tour suites.
+  affectedGroup('workspace-world-proof-ui', new RegExp(`^nextjs/(?:${exactPathAlternation(WORKSPACE_WORLD_PROOF_UI_AFFECTED_PATHS)})$`),
+    { unitFiles: WORKSPACE_WORLD_PROOF_UI_AFFECTED_UNIT_FILES }),
+  // World showcase & O-8 demo tour (WSR PR3): the four exact paths above select the two direct suites only.
+  affectedGroup('world-showcase-demo', new RegExp(`^nextjs/(?:${exactPathAlternation(WORLD_SHOWCASE_DEMO_AFFECTED_PATHS)})$`),
+    { unitFiles: WORLD_SHOWCASE_DEMO_AFFECTED_UNIT_FILES }),
   // Ontology class rename preview: the five exact paths above select the one direct suite only; no browser, database, worker or build
   // lane of its own. The viewer and its stylesheet keep workspace-lifecycle, whose selection joins this one in the union.
   affectedGroup('ontology-class-rename-preview', new RegExp(`^nextjs/(?:${exactPathAlternation(ONTOLOGY_CLASS_RENAME_PREVIEW_AFFECTED_PATHS)})$`),
@@ -4384,6 +4425,18 @@ export const AFFECTED_GROUPS = Object.freeze([
   affectedGroup('v34-visual-assets',
     /^nextjs\/public\/(?:v34|evidence)\/[^/]+\.(?:avif|webp)$/,
     { unitFiles: ['lib/v34/visual-assets.test.ts'] }),
+  // SOTAWIRE measurement route and default-OFF switchboard (PR #460, 2026-12-18): the measurement-only
+  // route is closed unless its env gate is set, and every SOTA module is inert without an explicit input.sota.
+  // Its own suites (including the flag-off golden) run here; retrieval-pipeline, retrieval-profile and
+  // route-classification already have owners of their own.
+  affectedGroup('sotawire-measurement',
+    /^nextjs\/(?:app\/api\/internal\/sota-measurement\/search\/route\.ts|docs\/research\/SOTA1_MEMORY_DESIGN_2026-12-13\.md|lib\/__fixtures__\/sota-wiring\/[A-Za-z0-9_.-]+\.(?:json|ts)|lib\/(?:conversation-turns|exact-terms|multihop-planning|relative-date|temporal-validity|sota-measurement|sota-wiring)(?:\.test)?\.ts|lib\/(?:retrieval-sota-flag-off|retrieval-sota-wiring|sota-measurement-route|sota-wiring)\.test\.ts)$/,
+    { unitFiles: ['lib/conversation-turns.test.ts', 'lib/exact-terms.test.ts', 'lib/multihop-planning.test.ts', 'lib/relative-date.test.ts', 'lib/retrieval-sota-flag-off.test.ts', 'lib/retrieval-sota-wiring.test.ts', 'lib/sota-measurement-route.test.ts', 'lib/sota-wiring.test.ts', 'lib/temporal-validity.test.ts'] }),
+  // Retrieval SOTA (2026-12-19, PR #461): sota-fusion source/test and the ablation
+  // dry test. Retrieval-only logic, no route/DB/browser lane needed. Never nativeReuse.
+  affectedGroup('retrieval-sota',
+    /^nextjs\/lib\/(?:sota-fusion(?:\.test)?|retrieval-sota-ablation-dry\.test)\.ts$/,
+    { unitFiles: ['lib/sota-fusion.test.ts', 'lib/retrieval-sota-ablation-dry.test.ts'] }),
   ...Object.entries({ ...V34_PROGRAM_AFFECTED_OWNERS, ...V34_PROGRAM_PENDING_OWNERS }).map(([group, { paths, boundPaths = [], unitFiles, browserFiles, externalChecks }]) =>
     affectedGroup(group, new RegExp(`^nextjs/(?:${exactPathAlternation([...paths, ...boundPaths])})$`), { unitFiles, browserFiles, externalChecks, requireExecutedCheck: true })),
 ]);const regularModes = ['100644', '100755'];
