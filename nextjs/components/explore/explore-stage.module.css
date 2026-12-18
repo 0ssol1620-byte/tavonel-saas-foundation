@@ -1591,6 +1591,12 @@
   .askPanel { right: 14px; left: 14px; }
 }
 
+@media (max-width: 430px) {
+  .header { flex-wrap: wrap; }
+  .crumb { flex: 0 0 100%; overflow: visible; }
+  .headerActions { flex: 1 1 100%; }
+}
+
 /* Review N2: five tiles need about 120px each, so two columns start where that runs out, not at 480px. */
 @media (max-width: 640px) {
   .changeCounts { grid-template-columns: 1fr 1fr; }
