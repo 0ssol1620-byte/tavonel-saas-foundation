@@ -197,3 +197,106 @@ describe("(b) cross-encoder stays where it was", () => {
     expect(spy.mock.calls[0]![0]).toBe(question);
   });
 });
+
+describe("multi-signal top-25 expansion + post-rerank RRF (k=60) + MMR diversity", () => {
+  it("with a reranker present, BM25/Exact/Chunk/Claim/Entity + RRF + MMR genuinely surfaces new top-10 evidence and defers near-duplicates", async () => {
+    // 10 near-duplicate chunks that the reranker scores highest, plus distinct evidence ranked 11..16 by the reranker
+    // that carry strong BM25, Exact ("7", "Caroline Smith"), Claim, and Entity signals.
+    const dupes: StoredUnit[] = Array.from({ length: 10 }, (_, i) => unit({
+      unit_id: `retrieval-unit-dup-${String(i + 1).padStart(2, "0")}`,
+      document_id: "doc-1",
+      unit_type: "section",
+      text: `Vendor meeting summary covering quarterly planning agenda and general procurement overview section ${String.fromCharCode(65 + i)}.`,
+    }));
+    const exactHit = unit({
+      unit_id: "retrieval-unit-exact-1",
+      document_id: "doc-2",
+      unit_type: "section",
+      text: "Caroline Smith signed 7 exclusive supplier contracts in Zurich.",
+      claim_ids: ["claim-caroline-contracts"],
+      entity_ids: ["entity-caroline-smith"],
+    });
+    const claimHit = unit({
+      unit_id: "retrieval-unit-claim-1",
+      document_id: "doc-3",
+      unit_type: "claim",
+      text: "Claim: Caroline Smith approved 7 supplier contracts with 90-day payment terms.",
+      claim_ids: ["claim-caroline-contracts"],
+      entity_ids: ["entity-caroline-smith"],
+    });
+    const entityHit = unit({
+      unit_id: "retrieval-unit-entity-1",
+      document_id: "doc-4",
+      unit_type: "entity",
+      text: "Entity profile: Caroline Smith leads European vendor procurement in Zurich.",
+      claim_ids: ["claim-caroline-contracts"],
+      entity_ids: ["entity-caroline-smith"],
+    });
+    const tableHit = unit({
+      unit_id: "retrieval-unit-table-1",
+      document_id: "doc-5",
+      unit_type: "table",
+      text: "Procurement table: Caroline Smith | 7 contracts | Zurich hub | Q3.",
+      claim_ids: ["claim-caroline-contracts"],
+      entity_ids: ["entity-caroline-smith"],
+    });
+
+    const allUnits = [...dupes, exactHit, claimHit, entityHit, tableHit];
+    const allIds = allUnits.map((u) => u.unit_id);
+    harness.reset(allUnits);
+    harness.state.scenario.lexicalIds = allIds;
+    harness.state.scenario.denseIds = allIds;
+
+    // A deterministic reranker that strictly prefers the 10 near-duplicate chunks over the 4 distinct evidence units
+    // (reproducing the exact failure mode where cross-encoder top-10 erases SOTA signals).
+    const dupeBiasedReranker = {
+      identity: () => ({ provider: "fixture", model: "dupe-biased", revision: "fixture" }),
+      rerank: async (_query: string, candidates: Array<{ id: string; text: string }>) => ({
+        status: "ok" as const,
+        ranked: candidates.map((c) => ({
+          id: c.id,
+          score: c.id.includes("dup-") ? 0.95 - Number(c.id.slice(-2)) * 0.001 : 0.70,
+        })),
+        receipt: {
+          provider: "fixture", model: "dupe-biased", revision: "fixture", candidateCount: candidates.length,
+          inputDigest: "sha256:x", outputDigest: "sha256:y", durationMs: 1, timedOut: false,
+        },
+      }),
+    };
+
+    const question = "How many supplier contracts did Caroline Smith sign (7) in Zurich?";
+    const off = await runRetrievalPipeline({ ...baseInput(), question, reranker: dupeBiasedReranker, contextLimit: 10 });
+    expect(off.ok).toBe(true);
+    const offIds = ids(off);
+    expect(offIds).toHaveLength(10);
+    // OFF arm returns the 10 near-duplicate chunks and misses all 4 distinct evidence units.
+    expect(offIds.every((id) => id.includes("dup-"))).toBe(true);
+
+    const on = await runRetrievalPipeline({
+      ...baseInput(),
+      question,
+      reranker: dupeBiasedReranker,
+      contextLimit: 10,
+      sota: { bm25: true, exact: true, chunk: true, claim: true, entity: true, mmr: true, channelLimit: 25 },
+    });
+    expect(on.ok).toBe(true);
+    if (!on.ok) return;
+    const onIds = ids(on);
+    expect(onIds).toHaveLength(10);
+    // ON arm genuinely surfaces all 4 distinct evidence units into top-10 and defers near-duplicates.
+    expect(onIds).toContain("retrieval-unit-exact-1");
+    expect(onIds).toContain("retrieval-unit-claim-1");
+    expect(onIds).toContain("retrieval-unit-entity-1");
+    expect(onIds).toContain("retrieval-unit-table-1");
+    expect(onIds).not.toEqual(offIds);
+    expect(on.diagnostics.sota).toMatchObject({
+      bm25Count: expect.any(Number),
+      exactCount: 4,
+      chunkCount: expect.any(Number),
+      claimCount: 4,
+      entityCount: 4,
+    });
+    expect(on.diagnostics.sota!.mmrDeferredCount).toBeGreaterThan(0);
+    expect(on.diagnostics.sota!.expandedPoolCount).toBe(14);
+  });
+});

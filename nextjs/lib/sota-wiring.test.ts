@@ -6,7 +6,17 @@ import {
 describe("assertSotaWiringConfig fails closed", () => {
   it("accepts an empty object and every documented switch", () => {
     expect(assertSotaWiringConfig({})).toEqual({});
-    const full = { bm25: true, exact: false, dates: { anchorDate: "2023-05-18" }, multihop: { decompose: true, bridgeHop: true, graphDepth2: true, maxExtraRounds: 2, perRoundUnitBudget: 10 } };
+    const full = {
+      bm25: true,
+      exact: false,
+      dates: { anchorDate: "2023-05-18" },
+      chunk: true,
+      claim: true,
+      entity: true,
+      mmr: { lambda: 0.7, nearDuplicateThreshold: 0.85 },
+      channelLimit: 25,
+      multihop: { decompose: true, bridgeHop: true, graphDepth2: true, maxExtraRounds: 2, perRoundUnitBudget: 10 },
+    };
     expect(assertSotaWiringConfig(full)).toEqual(full);
   });
 
@@ -15,6 +25,15 @@ describe("assertSotaWiringConfig fails closed", () => {
     ["an array", []],
     ["an unknown top-level key (a typo would measure the wrong arm)", { bm25x: true }],
     ["a non-boolean switch", { bm25: "yes" }],
+    ["a non-boolean chunk switch", { chunk: 1 }],
+    ["a non-boolean claim switch", { claim: "yes" }],
+    ["a non-boolean entity switch", { entity: null }],
+    ["an out-of-range channelLimit", { channelLimit: 0 }],
+    ["a non-integer channelLimit", { channelLimit: 25.5 }],
+    ["an invalid mmr type", { mmr: "on" }],
+    ["an unknown mmr key", { mmr: { lamda: 0.7 } }],
+    ["an out-of-range mmr lambda", { mmr: { lambda: 1.2 } }],
+    ["an out-of-range mmr nearDuplicateThreshold", { mmr: { nearDuplicateThreshold: 0 } }],
     ["a malformed anchor", { dates: { anchorDate: "2023-5-18" } }],
     ["an impossible calendar day", { dates: { anchorDate: "2023-02-30" } }],
     ["a missing anchor", { dates: {} }],
@@ -27,15 +46,23 @@ describe("assertSotaWiringConfig fails closed", () => {
 
   it("sotaActive is false for an all-off config and true for any single switch", () => {
     expect(sotaActive({})).toBe(false);
-    expect(sotaActive({ bm25: false, exact: false, multihop: { decompose: false } })).toBe(false);
-    for (const config of [{ bm25: true }, { exact: true }, { dates: { anchorDate: "2023-05-18" } }, { multihop: { decompose: true } }, { multihop: { bridgeHop: true } }, { multihop: { graphDepth2: true } }]) {
+    expect(sotaActive({ bm25: false, exact: false, chunk: false, claim: false, entity: false, mmr: false, multihop: { decompose: false } })).toBe(false);
+    for (const config of [
+      { bm25: true }, { exact: true }, { dates: { anchorDate: "2023-05-18" } },
+      { chunk: true }, { claim: true }, { entity: true }, { mmr: true }, { mmr: { lambda: 0.7 } },
+      { multihop: { decompose: true } }, { multihop: { bridgeHop: true } }, { multihop: { graphDepth2: true } },
+    ]) {
       expect(sotaActive(config)).toBe(true);
     }
   });
 
   it("sotaNeedsPool is only true for the switches that read unit text", () => {
     expect(sotaNeedsPool({ multihop: { decompose: true, graphDepth2: true } })).toBe(false);
+    expect(sotaNeedsPool({ mmr: true })).toBe(false);
     expect(sotaNeedsPool({ bm25: true })).toBe(true);
+    expect(sotaNeedsPool({ chunk: true })).toBe(true);
+    expect(sotaNeedsPool({ claim: true })).toBe(true);
+    expect(sotaNeedsPool({ entity: true })).toBe(true);
     expect(sotaNeedsPool({ multihop: { bridgeHop: true } })).toBe(true);
   });
 });

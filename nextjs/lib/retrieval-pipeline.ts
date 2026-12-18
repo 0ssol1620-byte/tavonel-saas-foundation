@@ -17,8 +17,10 @@ import {
   type FirstHopUnit,
 } from "./multihop-planning";
 import {
-  assertSotaWiringConfig, bm25List, dateChannel, exactList, extractExactTerms, SOTA_FUSION_WEIGHTS, sotaActive, sotaNeedsPool,
-  type SotaDiagnostics, type SotaWiringConfig,
+  assertSotaWiringConfig, bm25List, chunkChannel, claimChannel, dateChannel, entityChannel, exactList,
+  expandMultiSignalCandidates, extractExactTerms, fuseMultiSignalChannels, selectDiverseMmr,
+  SOTA_CHANNEL_CANDIDATE_LIMIT, SOTA_FUSION_WEIGHTS, SOTA_RRF_K, sotaActive, sotaNeedsPool,
+  type SotaDiagnostics, type SotaPoolUnit, type SotaWiringConfig,
 } from "./sota-wiring";
 import {
   findLatestCompletedRun,
@@ -411,6 +413,8 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   let structureIds: string[] = [];
   let structure2Ids: string[] = [];
   let structureCandidateCount: number | null = 0;
+  let seedClaimIds: string[] = [];
+  let seedEntityIds: string[] = [];
   if (seedIds.length > 0) {
     const seeds = await loadUnitsByIds(input.workspaceKey, compileRunId, seedIds);
     const candidates = await loadStructureCandidates(input.workspaceKey, compileRunId, 2000, projection !== null);
@@ -419,16 +423,18 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
         ? candidates.value.filter((candidate) => projectionAdmits(projection, candidate.documentId ? [candidate.documentId] : []))
         : candidates.value;
       structureCandidateCount = projection ? null : pool.length;
+      seedClaimIds = [...new Set(seeds.value.flatMap((unit) => unit.claimIds))];
+      seedEntityIds = [...new Set(seeds.value.flatMap((unit) => unit.entityIds))];
       const structureRanked = rankByStructuralOverlap(pool, {
-        seedClaimIds: [...new Set(seeds.value.flatMap((unit) => unit.claimIds))],
-        seedEntityIds: [...new Set(seeds.value.flatMap((unit) => unit.entityIds))],
+        seedClaimIds,
+        seedEntityIds,
       });
       structureIds = structureRanked.slice(0, candidateLimit).map((item) => item.id);
       if (sota?.multihop?.graphDepth2) {
         structure2Ids = promoteByGraphDepth(pool, {
           seedUnitIds: seedIds,
-          seedClaimIds: [...new Set(seeds.value.flatMap((unit) => unit.claimIds))],
-          seedEntityIds: [...new Set(seeds.value.flatMap((unit) => unit.entityIds))],
+          seedClaimIds,
+          seedEntityIds,
         }).slice(0, candidateLimit).map((item) => item.id);
       }
     } else {
@@ -501,20 +507,37 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   let fused = reciprocalRankFusion(fusionInput, input.profile.fusion.k, fusionWeights);
 
   /*
-    SOTAWIRE pool pass (design A3/A4-lite, C1, multihop point 2): hydrate the first-pass pool, gate its source
-    access BEFORE any of its text is read here, run the bridge-hop rounds, add the pool-local bm25/exact/date
-    lists and fuse once more. Off unless input.sota asks; then the code below is the only difference.
+    SOTAWIRE pool pass (design A3/A4-lite, C1, multihop point 2, plus multi-signal top-25 expansion
+    and Chunk/Claim/Entity channels): expand the first-pass pool by taking top-K (default 25) from
+    every active channel, gate source access BEFORE any text is read, run optional bridge-hop rounds,
+    score pool-local BM25/Exact/Date/Chunk/Claim/Entity channels, and fuse via RRF (k=60).
+    Off unless input.sota asks; then the code below is the only difference.
   */
+  const sotaChannelLimit = sota?.channelLimit ?? SOTA_CHANNEL_CANDIDATE_LIMIT;
+  const sotaRrfK = input.profile.fusion.k || SOTA_RRF_K;
   let sotaDiagnostics: SotaDiagnostics | undefined;
+  let sotaExpandedIds: string[] = [];
   if (sota) {
+    const channelIdLists = Object.fromEntries(
+      Object.entries(fusionInput).map(([name, list]) => [name, list.map((entry) => entry.id)]),
+    );
+    sotaExpandedIds = expandMultiSignalCandidates(
+      channelIdLists,
+      sotaChannelLimit,
+      fused.map((item) => item.id),
+      Math.max(candidateLimit, sotaChannelLimit * 3),
+    );
     sotaDiagnostics = {
       subQuestionCount: subQuestions.length, structure2Count: structure2Ids.length, bridgeRounds: 0, bridgeStop: null,
       bm25Count: 0, exactCount: 0, dateCount: 0, matchedDateExpressions: [],
+      chunkCount: 0, claimCount: 0, entityCount: 0, mmrDeferredCount: 0,
+      expandedPoolCount: sotaExpandedIds.length,
     };
   }
   if (sota && sotaNeedsPool(sota)) {
     const hydrateChecked = async (ids: string[]): Promise<
-      { ok: false; code: RetrievalPipelineFailure } | { ok: true; units: Array<{ unitId: string; documentId: string; text: string }> }
+      | { ok: false; code: RetrievalPipelineFailure }
+      | { ok: true; units: Array<{ unitId: string; documentId: string; text: string; unitType: string; claimIds: string[]; entityIds: string[] }> }
     > => {
       const rows = await loadUnitsByIds(input.workspaceKey, compileRunId, ids);
       if (!rows.ok) return { ok: false, code: rows.code };
@@ -525,10 +548,19 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
       if (!await admitsDerivedCustomerData(input.workspaceKey, docs)) return { ok: false, code: DERIVED_DATA_REFUSED };
       return { ok: true, units: admitted };
     };
-    const poolIds = fused.slice(0, candidateLimit).map((item) => item.id);
+    const poolIds = sotaExpandedIds;
     const pooled = await hydrateChecked(poolIds);
     if (!pooled.ok) return pooled;
-    const poolText = new Map(pooled.units.map((row) => [row.unitId, row.text]));
+    const poolUnitMap = new Map<string, SotaPoolUnit>(
+      pooled.units.map((row) => [row.unitId, {
+        id: row.unitId,
+        text: row.text,
+        unitType: row.unitType,
+        documentId: row.documentId,
+        claimIds: row.claimIds,
+        entityIds: row.entityIds,
+      }]),
+    );
 
     if (sota.multihop?.bridgeHop && !projection) {
       let state = recordRound(
@@ -536,9 +568,9 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
         { query: question, unitIds: poolIds, isFirst: true },
       ).state;
       let hopUnits: FirstHopUnit[] = poolIds
-        .filter((id) => poolText.has(id))
+        .filter((id) => poolUnitMap.has(id))
         .slice(0, contextLimit)
-        .map((id, index) => ({ unitId: id, rank: index + 1, text: poolText.get(id)! }));
+        .map((id, index) => ({ unitId: id, rank: index + 1, text: poolUnitMap.get(id)!.text }));
       for (;;) {
         const plan = planSecondHop(question, hopUnits, state);
         if (plan.stop) { sotaDiagnostics!.bridgeStop = plan.stop; break; }
@@ -565,7 +597,16 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
         if (recorded.newUnitIds.length === 0) { sotaDiagnostics!.bridgeStop = state.terminated; break; }
         const hopped = await hydrateChecked(recorded.newUnitIds);
         if (!hopped.ok) return hopped;
-        for (const row of hopped.units) poolText.set(row.unitId, row.text);
+        for (const row of hopped.units) {
+          poolUnitMap.set(row.unitId, {
+            id: row.unitId,
+            text: row.text,
+            unitType: row.unitType,
+            documentId: row.documentId,
+            claimIds: row.claimIds,
+            entityIds: row.entityIds,
+          });
+        }
         const byId = new Map(hopped.units.map((row) => [row.unitId, row.text]));
         hopUnits = recorded.newUnitIds
           .filter((id) => byId.has(id))
@@ -574,29 +615,51 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
       }
     }
 
-    const poolUnits = [...poolText].map(([id, text]) => ({ id, text }));
+    const poolUnits = [...poolUnitMap.values()];
+    sotaDiagnostics!.expandedPoolCount = poolUnits.length;
     if (sota.bm25) {
-      const list = bm25List(queryTokens, poolUnits);
+      const list = bm25List(queryTokens, poolUnits).slice(0, sotaChannelLimit);
       sotaDiagnostics!.bm25Count = list.length;
       if (list.length > 0) { fusionInput.bm25 = list; fusionWeights.bm25 = SOTA_FUSION_WEIGHTS.bm25; }
     }
     if (sota.exact) {
-      const list = exactList(extractExactTerms(question), poolUnits);
+      const list = exactList(extractExactTerms(question), poolUnits).slice(0, sotaChannelLimit);
       sotaDiagnostics!.exactCount = list.length;
       if (list.length > 0) { fusionInput.exact = list; fusionWeights.exact = SOTA_FUSION_WEIGHTS.exact; }
     }
     if (sota.dates) {
       const channel = dateChannel(question, sota.dates.anchorDate, poolUnits, new Map(lexicalIds.map((id, index) => [id, index + 1])));
-      sotaDiagnostics!.dateCount = channel.list.length;
+      const list = channel.list.slice(0, sotaChannelLimit);
+      sotaDiagnostics!.dateCount = list.length;
       sotaDiagnostics!.matchedDateExpressions = channel.ranges.map((range) => range.matchedText);
-      if (channel.list.length > 0) { fusionInput.date = channel.list; fusionWeights.date = SOTA_FUSION_WEIGHTS.date; }
+      if (list.length > 0) { fusionInput.date = list; fusionWeights.date = SOTA_FUSION_WEIGHTS.date; }
     }
-    fused = reciprocalRankFusion(fusionInput, input.profile.fusion.k, fusionWeights);
+    if (sota.chunk) {
+      const list = chunkChannel(queryTokens, poolUnits, sotaChannelLimit);
+      sotaDiagnostics!.chunkCount = list.length;
+      if (list.length > 0) { fusionInput.chunk = list; fusionWeights.chunk = SOTA_FUSION_WEIGHTS.chunk; }
+    }
+    if (sota.claim) {
+      const list = claimChannel(queryTokens, poolUnits, seedClaimIds, sotaChannelLimit);
+      sotaDiagnostics!.claimCount = list.length;
+      if (list.length > 0) { fusionInput.claim = list; fusionWeights.claim = SOTA_FUSION_WEIGHTS.claim; }
+    }
+    if (sota.entity) {
+      const list = entityChannel(question, poolUnits, seedEntityIds, sotaChannelLimit);
+      sotaDiagnostics!.entityCount = list.length;
+      if (list.length > 0) { fusionInput.entity = list; fusionWeights.entity = SOTA_FUSION_WEIGHTS.entity; }
+    }
+    fused = fuseMultiSignalChannels(fusionInput, {
+      k: sotaRrfK,
+      perChannelLimit: Math.max(sotaChannelLimit, candidateLimit),
+      weights: fusionWeights,
+    });
   }
 
   // Text is fetched once, here, for only the fused survivors -- ranking ran on IDs alone,
   // which is exactly what makes RRF cheap.
-  const fusedTop = fused.slice(0, candidateLimit);
+  const fusedTopLimit = sota ? Math.max(candidateLimit, sotaDiagnostics!.expandedPoolCount) : candidateLimit;
+  const fusedTop = fused.slice(0, fusedTopLimit);
   const hydrated = await loadUnitsByIds(
     input.workspaceKey,
     compileRunId,
@@ -617,6 +680,18 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   let orderedIds: string[];
   const scoreById = new Map<string, number | null>();
 
+  const hasSotaSignal = sotaDiagnostics !== undefined && (
+    sotaDiagnostics.bm25Count > 0
+    || sotaDiagnostics.exactCount > 0
+    || sotaDiagnostics.dateCount > 0
+    || sotaDiagnostics.chunkCount > 0
+    || sotaDiagnostics.claimCount > 0
+    || sotaDiagnostics.entityCount > 0
+    || sotaDiagnostics.structure2Count > 0
+    || sotaDiagnostics.subQuestionCount > 0
+    || sotaDiagnostics.bridgeRounds > 0
+  );
+
   if (input.reranker) {
     const outcome = await rerankWithFallback(
       input.reranker,
@@ -626,14 +701,37 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
         .map((item) => ({ id: item.id, text: unitById.get(item.id)?.text ?? "", fusedRank: item.fusedRank })),
       // The reranker already scores every fused candidate (the hosted adapter chunks
       // at its 32-text cap); slicing to the context limit here threw away ranks
-      // contextLimit+1..candidateLimit that World Gate backfill, entity tiers and
-      // reserved facet slots (context-selection.ts) select from, at no saving.
-      { topK: facetOn ? fusedTop.length : contextLimit, attemptLifecycle: lifecycle("reranker") },
+      // contextLimit+1..candidateLimit that World Gate backfill, entity tiers, post-rerank
+      // SOTA RRF fusion, MMR deduplication, and reserved facet slots select from, at no saving.
+      { topK: facetOn || sota !== null ? fusedTop.length : contextLimit, attemptLifecycle: lifecycle("reranker") },
     );
     rerankerApplied = outcome.rerankerApplied;
     if (!outcome.rerankerApplied && outcome.reason) degradations.push(`reranker not applied: ${outcome.reason}`);
     orderedIds = outcome.ranked.map((item) => item.id);
     for (const item of outcome.ranked) scoreById.set(item.id, item.rerankerScore);
+
+    // Post-rerank RRF (k=60): fuse the cross-encoder ranking with all active SOTA/base
+    // channels so strong multi-signal evidence from BM25/Exact/Chunk/Claim/Entity/Date/Multihop
+    // genuinely lifts new top-K candidates instead of being overwritten by cross-encoder order alone.
+    if (sota && rerankerApplied && hasSotaSignal) {
+      const rerankerList = toRankedList(orderedIds);
+      const postRerankFused = fuseMultiSignalChannels(
+        { ...fusionInput, reranker: rerankerList },
+        {
+          k: sotaRrfK,
+          perChannelLimit: Math.max(sotaChannelLimit, contextLimit),
+          weights: { ...fusionWeights, reranker: SOTA_FUSION_WEIGHTS.reranker },
+        },
+      );
+      const admittedSet = new Set(orderedIds);
+      const postRerankIds = postRerankFused.map((item) => item.id).filter((id) => admittedSet.has(id));
+      const postRerankSet = new Set(postRerankIds);
+      const tailIds = orderedIds.filter((id) => !postRerankSet.has(id));
+      if (postRerankIds.length > 0) {
+        orderedIds = [...postRerankIds, ...tailIds];
+        fused = postRerankFused;
+      }
+    }
   } else {
     degradations.push("reranker not applied: no reranker configured");
     orderedIds = fusedTop.filter((item) => unitById.has(item.id)).map((item) => item.id);
@@ -704,7 +802,41 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
     expansion.namedEntities,
   ) : null;
   const eligibleById = new Map(eligible.map((candidate) => [candidate.unitId, candidate]));
-  const picked = selection ? selection.unitIds.map((unitId) => eligibleById.get(unitId)!) : eligible.slice(0, contextLimit);
+  const fusedScoreById = new Map(fused.map((item) => [item.id, item.fusedScore]));
+  const runSotaMmr = !selection && sota !== null && (
+    sota.mmr === true
+    || (typeof sota.mmr === "object" && sota.mmr !== null)
+    || (sota.mmr === undefined && hasSotaSignal && eligible.length > contextLimit)
+  );
+  let picked: typeof eligible;
+  if (selection) {
+    picked = selection.unitIds.map((unitId) => eligibleById.get(unitId)!);
+  } else if (runSotaMmr) {
+    const mmrConfig = typeof sota.mmr === "object" && sota.mmr !== null ? sota.mmr : {};
+    const mmrResult = selectDiverseMmr(
+      eligible.map((candidate, index) => {
+        const unit = unitById.get(candidate.unitId);
+        const tierBoost = (tierOf.get(candidate.unitId) ?? 0) * 0.05;
+        const baseRel = fusedScoreById.get(candidate.unitId) ?? (1 / (sotaRrfK + index + 1));
+        return {
+          id: candidate.unitId,
+          text: unit?.text ?? "",
+          relevanceScore: baseRel + tierBoost,
+          documentId: unit?.documentId,
+          tokenSet: tokensOf.get(candidate.unitId),
+        };
+      }),
+      {
+        limit: contextLimit,
+        ...(mmrConfig.lambda !== undefined ? { lambda: mmrConfig.lambda } : {}),
+        ...(mmrConfig.nearDuplicateThreshold !== undefined ? { nearDuplicateThreshold: mmrConfig.nearDuplicateThreshold } : {}),
+      },
+    );
+    sotaDiagnostics!.mmrDeferredCount = mmrResult.deferredDuplicateIds.length;
+    picked = mmrResult.selectedIds.map((unitId) => eligibleById.get(unitId)!);
+  } else {
+    picked = eligible.slice(0, contextLimit);
+  }
   const ranked: RankedRetrievalUnit[] = picked.map((candidate) => {
     const unit = unitById.get(candidate.unitId);
     return {

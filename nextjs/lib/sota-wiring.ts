@@ -2,6 +2,22 @@ import { tokens } from "./lexical-tokens";
 import { extractExactTerms, type ExactTermsPlan } from "./exact-terms";
 import { resolveRelativeDates, textMentionsDateInRange, type DateRange } from "./relative-date";
 import type { RankedList } from "./rank-fusion";
+import {
+  chunkChannel,
+  claimChannel,
+  entityChannel,
+  expandMultiSignalCandidates,
+  fuseMultiSignalChannels,
+  selectDiverseMmr,
+  SOTA_CHANNEL_CANDIDATE_LIMIT,
+  SOTA_MMR_DEFAULT_LAMBDA,
+  SOTA_MMR_NEAR_DUPLICATE_THRESHOLD,
+  SOTA_RRF_K,
+  type MmrCandidate,
+  type MmrOptions,
+  type MmrSelectionResult,
+  type SotaPoolUnit,
+} from "./sota-fusion";
 
 /*
   SOTAWIRE: the measurement-arm switchboard for the SOTA modules (SOTA1 memory, SOTA3 multihop).
@@ -33,11 +49,28 @@ import type { RankedList } from "./rank-fusion";
   policy is an OPEN decision (design section 7, item 4), and `valid_at` still answers 422.
 */
 
+export type SotaMmrConfig = {
+  /** Relevance-vs-diversity trade-off in [0, 1]. Default: SOTA_MMR_DEFAULT_LAMBDA (0.72). */
+  lambda?: number;
+  /** Token-set Jaccard threshold in (0, 1] for near-duplicate deferral. Default: 0.85. */
+  nearDuplicateThreshold?: number;
+};
+
 export type SotaWiringConfig = {
   bm25?: boolean;
   exact?: boolean;
   /** `anchorDate` is YYYY-MM-DD: the date the question was asked on (LongMemEval provides it). */
   dates?: { anchorDate: string };
+  /** Chunk-level (`section`/`table`) BM25 signal channel. */
+  chunk?: boolean;
+  /** Claim-level (`claim` units + seed claim overlap) signal channel. */
+  claim?: boolean;
+  /** Entity-level (`entity` units + seed entity overlap / named phrases) signal channel. */
+  entity?: boolean;
+  /** Diversity / MMR deduplication on final top-K selection. */
+  mmr?: boolean | SotaMmrConfig;
+  /** Per-channel candidate expansion limit (1..100). Default: SOTA_CHANNEL_CANDIDATE_LIMIT (25). */
+  channelLimit?: number;
   multihop?: {
     decompose?: boolean;
     bridgeHop?: boolean;
@@ -49,18 +82,23 @@ export type SotaWiringConfig = {
   };
 };
 
-/** RRF list weights. date = design C1; exact/bm25 = design A3 (weight 1); the rest weight 1 like `structure`. */
+/** RRF list weights. date = design C1; exact/bm25 = design A3 (weight 1); reranker = 1.5 in post-rerank RRF. */
 export const SOTA_FUSION_WEIGHTS = Object.freeze({
   bm25: 1,
   exact: 1,
   date: 0.5,
+  chunk: 1,
+  claim: 1,
+  entity: 1,
   structure2: 1,
   subQuestion: 1,
   bridgeHop: 1,
+  reranker: 1.5,
 });
 
 const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
-const KNOWN_KEYS = new Set(["bm25", "exact", "dates", "multihop"]);
+const KNOWN_KEYS = new Set(["bm25", "exact", "dates", "chunk", "claim", "entity", "mmr", "channelLimit", "multihop"]);
+const KNOWN_MMR_KEYS = new Set(["lambda", "nearDuplicateThreshold"]);
 const KNOWN_MULTIHOP_KEYS = new Set(["decompose", "bridgeHop", "graphDepth2", "maxExtraRounds", "perRoundUnitBudget"]);
 
 /** Fail closed on a malformed measurement config: an unknown key is a typo that would silently measure the wrong arm. */
@@ -68,8 +106,26 @@ export function assertSotaWiringConfig(raw: unknown): SotaWiringConfig {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) throw new Error("SotaWiringConfig must be an object");
   const config = raw as Record<string, unknown>;
   for (const key of Object.keys(config)) if (!KNOWN_KEYS.has(key)) throw new Error(`SotaWiringConfig: unknown key ${key}`);
-  for (const key of ["bm25", "exact"]) {
+  for (const key of ["bm25", "exact", "chunk", "claim", "entity"]) {
     if (config[key] !== undefined && typeof config[key] !== "boolean") throw new Error(`SotaWiringConfig.${key} must be a boolean`);
+  }
+  if (config.channelLimit !== undefined) {
+    if (typeof config.channelLimit !== "number" || !Number.isInteger(config.channelLimit) || config.channelLimit < 1 || config.channelLimit > 100) {
+      throw new Error("SotaWiringConfig.channelLimit must be an integer between 1 and 100");
+    }
+  }
+  if (config.mmr !== undefined && typeof config.mmr !== "boolean") {
+    if (typeof config.mmr !== "object" || config.mmr === null || Array.isArray(config.mmr)) {
+      throw new Error("SotaWiringConfig.mmr must be a boolean or object");
+    }
+    const mmr = config.mmr as Record<string, unknown>;
+    for (const key of Object.keys(mmr)) if (!KNOWN_MMR_KEYS.has(key)) throw new Error(`SotaWiringConfig.mmr: unknown key ${key}`);
+    if (mmr.lambda !== undefined && (typeof mmr.lambda !== "number" || !Number.isFinite(mmr.lambda) || mmr.lambda < 0 || mmr.lambda > 1)) {
+      throw new Error("SotaWiringConfig.mmr.lambda must be a finite number in [0, 1]");
+    }
+    if (mmr.nearDuplicateThreshold !== undefined && (typeof mmr.nearDuplicateThreshold !== "number" || !Number.isFinite(mmr.nearDuplicateThreshold) || mmr.nearDuplicateThreshold <= 0 || mmr.nearDuplicateThreshold > 1)) {
+      throw new Error("SotaWiringConfig.mmr.nearDuplicateThreshold must be a finite number in (0, 1]");
+    }
   }
   if (config.dates !== undefined) {
     const anchor = (config.dates as { anchorDate?: unknown } | null)?.anchorDate;
@@ -92,7 +148,9 @@ export function assertSotaWiringConfig(raw: unknown): SotaWiringConfig {
 
 /** True when any switch asks for a list that needs the hydrated pool text. */
 export function sotaNeedsPool(config: SotaWiringConfig): boolean {
-  return config.bm25 === true || config.exact === true || config.dates !== undefined || config.multihop?.bridgeHop === true;
+  return config.bm25 === true || config.exact === true || config.dates !== undefined
+    || config.chunk === true || config.claim === true || config.entity === true
+    || config.multihop?.bridgeHop === true;
 }
 
 export type PoolUnit = { id: string; text: string };
@@ -202,11 +260,35 @@ export type SotaDiagnostics = {
   exactCount: number;
   dateCount: number;
   matchedDateExpressions: string[];
+  chunkCount: number;
+  claimCount: number;
+  entityCount: number;
+  mmrDeferredCount: number;
+  expandedPoolCount: number;
 };
 
 /** True when at least one switch is ON. A config with every switch off is the base pipeline: no diagnostics, no extra calls. */
 export function sotaActive(config: SotaWiringConfig): boolean {
   const m = config.multihop;
+  const mmrOn = config.mmr === true || (typeof config.mmr === "object" && config.mmr !== null);
   return config.bm25 === true || config.exact === true || config.dates !== undefined
+    || config.chunk === true || config.claim === true || config.entity === true || mmrOn
     || m?.decompose === true || m?.bridgeHop === true || m?.graphDepth2 === true;
 }
+
+export {
+  chunkChannel,
+  claimChannel,
+  entityChannel,
+  expandMultiSignalCandidates,
+  fuseMultiSignalChannels,
+  selectDiverseMmr,
+  SOTA_CHANNEL_CANDIDATE_LIMIT,
+  SOTA_MMR_DEFAULT_LAMBDA,
+  SOTA_MMR_NEAR_DUPLICATE_THRESHOLD,
+  SOTA_RRF_K,
+  type MmrCandidate,
+  type MmrOptions,
+  type MmrSelectionResult,
+  type SotaPoolUnit,
+};

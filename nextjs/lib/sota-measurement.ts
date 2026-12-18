@@ -138,7 +138,10 @@ export type SotaMeasurementResponse = {
   heldConflicts: ContextPacket["heldConflicts"];
   abstentionReasons: string[];
   /** Whether each requested list actually produced candidates; integers only. */
-  channelCounts: { fused: number } & Partial<Record<"bm25" | "exact" | "dates" | "subQuestions" | "structure2" | "bridgeRounds", number>>;
+  channelCounts: { fused: number } & Partial<Record<
+    "bm25" | "exact" | "dates" | "chunk" | "claim" | "entity" | "mmrDeferred" | "subQuestions" | "structure2" | "bridgeRounds",
+    number
+  >>;
 };
 
 export function buildMeasurementResponse(input: {
@@ -181,6 +184,8 @@ export function buildMeasurementResponse(input: {
       fused: diagnostics.fusedCandidateCount,
       ...(sota ? {
         bm25: sota.bm25Count, exact: sota.exactCount, dates: sota.dateCount,
+        chunk: sota.chunkCount, claim: sota.claimCount, entity: sota.entityCount,
+        mmrDeferred: sota.mmrDeferredCount,
         subQuestions: sota.subQuestionCount, structure2: sota.structure2Count, bridgeRounds: sota.bridgeRounds,
       } : {}),
     },
