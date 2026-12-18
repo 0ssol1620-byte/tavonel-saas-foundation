@@ -878,8 +878,11 @@ async function completeJevGate(
     ...(gateway ?? {}),
   };
   if (!chunk) {
-    await callJevGate(env, fetcher, now, body);
-    return { ok: true };
+    // Single dispatch: an unacknowledged complete leaves the reserve open; the caller releases it whole.
+    const raw = await callJevGateRaw(env, fetcher, now, body);
+    if (!raw) return { ok: false, reason: "complete_unreachable", then: "release" };
+    if (raw.status === 200 && raw.answer?.ok === true) return { ok: true };
+    return { ok: false, reason: raw.status === 200 ? "complete_not_ok" : `complete_http_${raw.status}`, then: "release" };
   }
   const expectedReceipts = Array.isArray(gateReceipts) ? gateReceipts.length : null;
   // Sender guard (PR #437 review D1): a Foundation that predates chunk acceptance answers 200 and silently ignores `chunk`.
@@ -1048,22 +1051,39 @@ export async function dispatchOcrAfterSanitize(
   }
   let gateReceipts: unknown;
   let gatewayExtra: JevGatewayExtra | undefined;
-  const finishGate = async () => {
-    if (gate) await completeJevGate(env, fetcher, now, gate, gateReceipts, undefined, undefined, gatewayExtra);
+  // One close per admitted gate: complete (then release if complete was not
+  // acknowledged), or release alone. A second call is a no-op: never twice, never zero.
+  let gateClosed = false;
+  const closeGate = async (mode: "complete" | "release") => {
+    const session = gate;
+    if (!session || gateClosed) return;
+    gateClosed = true;
+    if (mode === "release") {
+      await releaseJevGate(env, fetcher, now, session);
+      return;
+    }
+    let ack: JevCompleteAck;
+    try {
+      ack = await completeJevGate(env, fetcher, now, session, gateReceipts, undefined, undefined, gatewayExtra);
+    } catch {
+      ack = { ok: false, reason: "complete_threw", then: "release" };
+    }
+    if (!ack.ok) await releaseJevGate(env, fetcher, now, session);
   };
+  const finishGate = () => closeGate("complete");
   // Ask for the per-page view. A worker that does not implement it ignores this and answers
   // with JSON exactly as before, which is why there is no capability check here.
-  const posted = await postToReader(reader, `${NDJSON_MEDIA_TYPE}, application/json`);
+  let posted: Awaited<ReturnType<typeof postToReader>>;
+  try {
+    posted = await postToReader(reader, `${NDJSON_MEDIA_TYPE}, application/json`);
+  } catch (error) {
+    await closeGate("release");
+    throw error;
+  }
   if ("failed" in posted) {
-    if (gate) {
-      // No reach (transport) releases the reserve; an HTTP answer means the
-      // reader ran, so complete settles (full reserve without receipts).
-      if (posted.failed.reasonCode === "OCR_TIMEOUT_OR_NETWORK") {
-        await releaseJevGate(env, fetcher, now, gate);
-      } else {
-        await finishGate();
-      }
-    }
+    // No reach (transport/throw) releases the reserve; an HTTP answer means the
+    // reader ran, so complete settles (full reserve without receipts).
+    await closeGate(posted.failed.reasonCode === "OCR_TIMEOUT_OR_NETWORK" ? "release" : "complete");
     return posted.failed;
   }
   const { response, requestId } = posted;
@@ -1154,8 +1174,14 @@ export async function dispatchOcrAfterSanitize(
     await finishGate();
     return { status: "failed", key: ocrKey, reasonCode: "OCR_RESPONSE_INVALID", computeCredits: 2 };
   }
-  const result = await putOcrJsonCreateOnce(env, ocrKey, persistedBytes, { requestId, inputSha256 },
-    (status) => inspectPersistedOcr(env, immutablePdfKey, inputSha256, status));
+  let result: OcrDispatchResult;
+  try {
+    result = await putOcrJsonCreateOnce(env, ocrKey, persistedBytes, { requestId, inputSha256 },
+      (status) => inspectPersistedOcr(env, immutablePdfKey, inputSha256, status));
+  } catch (error) {
+    await closeGate("release");
+    throw error;
+  }
   await finishGate();
   return result;
 }
@@ -1360,7 +1386,7 @@ async function runJevLegRound(r: JevLegRound): Promise<JevLegRoundResult> {
   const roundLog = (outcome: string) => ocrLog(r.chunk
     ? { log: "jev_shadow_chunk", outcome: `chunk_${outcome}`, inputSha256: digestPrefix(inputSha256), elapsedMs: elapsed(), ...logged }
     : { log: "jev_shadow_leg", outcome, inputSha256: digestPrefix(inputSha256), elapsedMs: elapsed() });
-  /** Chunk rounds: a rejected complete is reported (and a non-settling one released); the single path ignores the ack as before. */
+  /** A rejected complete is reported and its reservation closed as the ack's `then` says. */
   const settle = async (gateSession: JevGateSession, gateReceipts: unknown, gateway?: JevGatewayExtra): Promise<JevLegRoundResult | null> => {
     const ack = await completeJevGate(env, fetcher, now, gateSession, gateReceipts, r.chunk, r.sleep, gateway);
     if (ack.ok) return null;

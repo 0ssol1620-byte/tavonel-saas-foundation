@@ -217,6 +217,105 @@ describe("Jev gate dispatch wiring", () => {
     assert.deepEqual(gateCalls(calls).map((call) => call.body?.action), ["prepare", "release"]);
   });
 
+  it("complete fails (HTTP 500): release once, result still written", async () => {
+    const { calls, fetcher } = router({
+      gate: (body) => body.action === "prepare"
+        ? Response.json({ kind: "gate", headers: GATE_HEADERS, capReservationId: "res-1", reservedMicro: 4242 })
+        : body.action === "complete" ? new Response("boom", { status: 500 })
+          : Response.json({ ok: true, code: "RELEASED" }),
+      reader: async () => Response.json(await ocrPayload({ gateReceipts: [{ pageIndex0: 0 }] })),
+    });
+    const result = await dispatchOcrAfterSanitize(envFor(GATE_ENV), IMMUTABLE, fetcher);
+    assert.equal(result.status, "written");
+    assert.deepEqual(gateCalls(calls).map((call) => call.body?.action), ["prepare", "complete", "release"]);
+    const release = gateCalls(calls)[2];
+    assert.equal(release.body?.workspaceKey, "pilot-jevtest1");
+    assert.equal(release.body?.documentId, "doc_1");
+  });
+
+  it("complete answers ok:false: release once", async () => {
+    const { calls, fetcher } = router({
+      gate: (body) => body.action === "prepare"
+        ? Response.json({ kind: "gate", headers: GATE_HEADERS, capReservationId: "res-1", reservedMicro: 4242 })
+        : body.action === "complete" ? Response.json({ ok: false, code: "CAP_STATE" })
+          : Response.json({ ok: true, code: "RELEASED" }),
+      reader: async () => Response.json(await ocrPayload({ gateReceipts: [{ pageIndex0: 0 }] })),
+    });
+    const result = await dispatchOcrAfterSanitize(envFor(GATE_ENV), IMMUTABLE, fetcher);
+    assert.equal(result.status, "written");
+    assert.deepEqual(gateCalls(calls).map((call) => call.body?.action), ["prepare", "complete", "release"]);
+  });
+
+  it("complete unreachable and release unreachable: one release attempt, no double, result written", async () => {
+    const { calls, fetcher } = router({
+      gate: (body) => {
+        if (body.action === "prepare") {
+          return Response.json({ kind: "gate", headers: GATE_HEADERS, capReservationId: "res-1", reservedMicro: 4242 });
+        }
+        throw new Error("foundation unreachable");
+      },
+      reader: async () => Response.json(await ocrPayload({ gateReceipts: [{ pageIndex0: 0 }] })),
+    });
+    const result = await dispatchOcrAfterSanitize(envFor(GATE_ENV), IMMUTABLE, fetcher);
+    assert.equal(result.status, "written");
+    assert.deepEqual(gateCalls(calls).map((call) => call.body?.action), ["prepare", "complete", "release"]);
+  });
+
+  it("prepare malformed answer with a reservation id: release once then champion (no gate headers)", async () => {
+    const { calls, fetcher } = router({
+      gate: (body) => body.action === "prepare"
+        ? Response.json({ kind: "gate", headers: { x: "y" }, capReservationId: "res-1", reservedMicro: 1 })
+        : Response.json({ ok: true, code: "RELEASED" }),
+    });
+    const result = await dispatchOcrAfterSanitize(envFor(GATE_ENV), IMMUTABLE, fetcher);
+    assert.equal(result.status, "written");
+    assert.deepEqual(gateCalls(calls).map((call) => call.body?.action), ["prepare", "release"]);
+    const [reader] = readerCalls(calls);
+    assert.equal(reader.headers.get("x-tavonel-ocr-gate-context"), null);
+  });
+
+  it("prepare answers HTTP 500: champion path, only the prepare call", async () => {
+    const { calls, fetcher } = router({
+      gate: () => new Response("boom", { status: 500 }),
+    });
+    const result = await dispatchOcrAfterSanitize(envFor(GATE_ENV), IMMUTABLE, fetcher);
+    assert.equal(result.status, "written");
+    assert.deepEqual(gateCalls(calls).map((call) => call.body?.action), ["prepare"]);
+    const [reader] = readerCalls(calls);
+    assert.equal(reader.headers.get("x-tavonel-ocr-gate-context"), null);
+  });
+
+  it("post throws after admission: release once, error propagates", async () => {
+    const binding = JSON.stringify({
+      schemaVersion: "tavonel.qualified_reader_binding.v1", endpoint: READER_URL,
+      readerRevision: `sha256:${"a".repeat(64)}`, qualificationSha256: `sha256:${"b".repeat(64)}`,
+    });
+    const { calls, fetcher } = router({
+      gate: (body) => body.action === "prepare"
+        ? Response.json({ kind: "gate", headers: GATE_HEADERS, capReservationId: "res-1", reservedMicro: 4242 })
+        : Response.json({ ok: true, code: "RELEASED" }),
+      // No response.url with binding on: postToReader refuses provenance after the response.
+      reader: async () => Response.json(await ocrPayload()),
+    });
+    await assert.rejects(dispatchOcrAfterSanitize(envFor({
+      ...GATE_ENV, FOUNDATION_COMPLETED_READ_ENABLED: "true", FOUNDATION_COMPLETED_READ_BINDING: binding,
+    }), IMMUTABLE, fetcher));
+    assert.deepEqual(gateCalls(calls).map((call) => call.body?.action), ["prepare", "release"]);
+  });
+
+  it("post timeout: release once, no complete", async () => {
+    const { calls, fetcher } = router({
+      gate: (body) => body.action === "prepare"
+        ? Response.json({ kind: "gate", headers: GATE_HEADERS, capReservationId: "res-1", reservedMicro: 4242 })
+        : Response.json({ ok: true, code: "RELEASED" }),
+      reader: () => Promise.reject(new DOMException("The operation timed out.", "TimeoutError")),
+    });
+    const result = await dispatchOcrAfterSanitize(envFor(GATE_ENV), IMMUTABLE, fetcher);
+    assert.equal(result.status, "failed");
+    assert.equal(result.reasonCode, "OCR_TIMEOUT_OR_NETWORK");
+    assert.deepEqual(gateCalls(calls).map((call) => call.body?.action), ["prepare", "release"]);
+  });
+
   it("ranges path: gate never called even when configured", async () => {
     const { calls, fetcher } = router({
       reader: () => new Response("unavailable", { status: 503 }),
