@@ -3,15 +3,19 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { ComponentProps } from "react";
 import EvidenceWorkbench from "./evidence-workbench";
 import EvidenceAct from "./evidence-act";
+import ChangeDiffBar, { computeDiffSegments } from "./change-diff-bar";
+import McpPacketViewer, { tokenizeJson } from "./mcp-packet-viewer";
+import WorldGlobeLayer, { buildGlobeGraticule } from "./world-globe-layer";
 import { STATE_WORD } from "./parallel-view";
 import AskOverlay from "./ask-overlay";
 import SourceSheet from "@/components/world-visual/source-sheet";
 import { sameSourcePage } from "@/lib/source-page-geometry";
 import { EXPLORE_COPY, answerSegments, buildExploreAnswerViews, quotedWindow, walkFor, type ExploreAnswerView } from "@/lib/explore-story";
+import { buildExploreProofJourney } from "@/lib/explore-proof-journey";
 import { exploreSampleAnswers, exploreSampleDocuments, exploreSampleWorld } from "@/lib/explore-sample";
-import { toVisualWorldModel } from "@/lib/visual-world-model";
+import { layoutVisualWorld, toVisualWorldModel } from "@/lib/visual-world-model";
 import type { ExploreTechnicalRecord } from "@/lib/explore-story";
-vi.mock("@/components/world-visual/original-source-page", () => ({default: ({active}: {active: {id:string}}) => <div data-source-id={active.id} />}));
+vi.mock("@/components/world-visual/original-source-page", () => ({default: ({active, spotlight}: {active: {id:string}; spotlight?: boolean}) => <div data-source-id={active.id} data-spotlight-prop={spotlight ? "1" : "0"} />}));
 const model = toVisualWorldModel(exploreSampleWorld, exploreSampleDocuments);
 const answers = buildExploreAnswerViews(exploreSampleAnswers, model.evidence);
 const technical = { documents: [...exploreSampleDocuments] } as ExploreTechnicalRecord;
@@ -289,5 +293,79 @@ describe("finding an answer's pieces and a quotation's place", () => {
     expect(quotedWindow("alpha one and alpha one", "alpha one")).toBeNull();
     expect(quotedWindow("alpha  one", "alpha one")).toBeNull();
     expect(quotedWindow("alpha one", "")).toBeNull();
+  });
+});
+
+describe("explore redesign components", () => {
+  it("enables spotlight BBox mode on EvidenceWorkbench and EvidenceAct", () => {
+    const html = markup();
+    expect(html).toContain('data-spotlight-prop="1"');
+  });
+
+  it("renders proportional Change diff bar segments and guards zero totals", () => {
+    const { total, segments } = computeDiffSegments({ added: 20, rebuilt: 10, removed: 5, untouched: 65 });
+    expect(total).toBe(100);
+    expect(segments.map((s) => s.percent)).toEqual([20, 10, 5, 65]);
+
+    const html = renderToStaticMarkup(
+      <ChangeDiffBar added={20} rebuilt={10} removed={5} untouched={65} label="Test diff" />,
+    );
+    expect(html).toContain('data-change-diff-bar=""');
+    expect(html).toContain('data-diff-segment="added"');
+    expect(html).toContain('data-diff-segment="rebuilt"');
+    expect(html).toContain('data-diff-segment="removed"');
+    expect(html).toContain('data-diff-segment="untouched"');
+    expect(html).toContain("Test diff: 20 added, 10 rebuilt in place, 5 removed, 65 unchanged");
+
+    const compact = renderToStaticMarkup(
+      <ChangeDiffBar added={4} rebuilt={0} removed={0} untouched={96} compact label="Compact diff" />,
+    );
+    expect(compact).toContain('data-compact="1"');
+    expect(compact).not.toContain('aria-label="Change diff breakdown"');
+
+    const empty = renderToStaticMarkup(
+      <ChangeDiffBar added={0} rebuilt={0} removed={0} untouched={0} label="Empty diff" />,
+    );
+    expect(empty).toBe("");
+  });
+
+  it("tokenizes JSON verbatim and renders the recorded MCP packet viewer with honesty boundaries", () => {
+    const sample = '{"name": "search_world", "limit": 5, "isError": false, "meta": null}';
+    const tokens = tokenizeJson(sample);
+    expect(tokens.map((t) => t.text).join("")).toBe(sample);
+    expect(tokens.some((t) => t.kind === "key" && t.text === '"name"')).toBe(true);
+    expect(tokens.some((t) => t.kind === "string" && t.text === '"search_world"')).toBe(true);
+    expect(tokens.some((t) => t.kind === "number" && t.text === "5")).toBe(true);
+    expect(tokens.some((t) => t.kind === "boolean" && t.text === "false")).toBe(true);
+    expect(tokens.some((t) => t.kind === "null" && t.text === "null")).toBe(true);
+
+    const journey = buildExploreProofJourney({ worldId: "world-sample", answers, model });
+    expect(journey.exchange).not.toBeNull();
+    const html = renderToStaticMarkup(<McpPacketViewer exchange={journey.exchange!} />);
+    expect(html).toContain('data-proof-exchange="recorded"');
+    expect(html).toContain('data-mcp-packet-viewer="1"');
+    expect(html).toContain("RECORDED RESPONSE");
+    expect(html).toContain("tools/call");
+    expect(html).toContain("isError: false");
+    expect(html).toContain("Opening it sends nothing to TAVONEL");
+    expect(html).toContain("approved workspaces only");
+    expect(html).toContain('data-json-token="key"');
+  });
+
+  it("renders pure-SVG 3D globe wireframe and packet-pulse layer with zero canvas", () => {
+    const graticule = buildGlobeGraticule(1600, 1000);
+    expect(graticule.latitudes.length).toBeGreaterThan(0);
+    expect(graticule.meridians.length).toBeGreaterThan(0);
+
+    const layout = layoutVisualWorld(model);
+    const firstId = layout.placements[0]?.id ?? null;
+    const html = renderToStaticMarkup(<WorldGlobeLayer layout={layout} selectedId={firstId} reduced={false} />);
+    expect(html).toContain('data-world-globe="1"');
+    expect(html).toContain("<svg");
+    expect(html).not.toContain("<canvas");
+    expect(html).toContain('data-packet-layer="1"');
+
+    const reducedHtml = renderToStaticMarkup(<WorldGlobeLayer layout={layout} selectedId={firstId} reduced={true} />);
+    expect(reducedHtml).toContain('data-reduced="1"');
   });
 });

@@ -67,6 +67,8 @@
 .edge[data-edge-state="affected"],
 .edge[data-edge-state="changed"] { stroke: var(--changed-dim); }
 .edge[data-lit="1"] { stroke: var(--verified-dim); }
+.edge[data-packet-active="1"] { stroke: var(--verified); stroke-width: 1.5; }
+.field[data-transparent="1"] { background: transparent; }
 .edges g[data-focus-dimmed="1"] { opacity: 0.5; }
 .edgeLabel {
   fill: var(--verified);

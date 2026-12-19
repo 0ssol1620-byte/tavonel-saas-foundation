@@ -27,7 +27,7 @@ import { proofCopy } from "@/lib/proof-copy";
 import { sameSourcePage } from "@/lib/source-page-geometry";
 import { sourcePageQualifier, sourceRegionRaster } from "@/lib/source-page-rasters";
 
-export default function SourceSheet({ regions, activeId, onSelectRegion, ledger = "open", korean }: {
+export default function SourceSheet({ regions, activeId, onSelectRegion, ledger = "open", korean, spotlight = false }: {
   regions: VisualEvidence[];
   activeId: string;
   onSelectRegion?: (id: string) => void;
@@ -43,6 +43,8 @@ export default function SourceSheet({ regions, activeId, onSelectRegion, ledger 
     English is the default, so no English surface and no e2e selector moves.
   */
   korean?: boolean;
+  /** Spotlight BBox scrim around the active citation region (opted in by /explore). */
+  spotlight?: boolean;
 }) {
   const copy = proofCopy(korean);
   const active = regions.find(region => region.id === activeId) ?? regions[0];
@@ -60,7 +62,7 @@ export default function SourceSheet({ regions, activeId, onSelectRegion, ledger 
 
     <div className={styles.sheetBody}>
       <div className={styles.sheetPage}>
-        <OriginalSourcePage active={active} regions={onPage} onSelectRegion={onSelectRegion} korean={korean} />
+        <OriginalSourcePage active={active} regions={onPage} onSelectRegion={onSelectRegion} korean={korean} spotlight={spotlight} />
       </div>
 
       <div className={styles.sheetAside}>

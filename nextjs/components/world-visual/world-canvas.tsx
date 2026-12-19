@@ -38,6 +38,8 @@ type Props = {
   label: string;
   /** Round 3 (CRITIQUE-R2 #8): with nothing selected, this object's relations are marked `data-rest-lit` (focus + context). */
   restFocusId?: string | null;
+  /** Optional transparent stage mode so /explore can layer a 3D SVG globe backdrop behind the graph. */
+  transparentField?: boolean;
 };
 
 const KIND_LABEL: Record<string, string> = {
@@ -59,6 +61,7 @@ export default function WorldCanvas({
   settled,
   label,
   restFocusId = null,
+  transparentField = false,
 }: Props) {
   const refs = useRef(new Map<string, HTMLButtonElement>());
   const nodeById = useMemo(() => new Map(model.nodes.map((node) => [node.id, node] as const)), [model.nodes]);
@@ -124,6 +127,7 @@ export default function WorldCanvas({
       className={styles.field}
       data-settled={settled ? "1" : "0"}
       data-reduced={reduced ? "1" : "0"}
+      data-transparent={transparentField ? "1" : undefined}
       role="group"
       aria-label={label}
     >
@@ -153,6 +157,7 @@ export default function WorldCanvas({
                 data-edge-to={edge.to}
                 data-edge-state={state}
                 data-lit={lit ? "1" : "0"}
+                data-packet-active={lit && transparentField ? "1" : undefined}
                 data-rest-lit={!selectedId && restFocusId && (edge.from === restFocusId || edge.to === restFocusId) ? "1" : undefined}
                 vectorEffect="non-scaling-stroke"
               />

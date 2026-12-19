@@ -110,7 +110,7 @@ export default function EvidenceWorkbench({ model, answers, technical, capturedO
         </article>
         <aside className={styles.source} aria-label="Original source viewer">
           <header><span>{active ? sourcePageQualifier(active.representationKind) : "Source"}</span><span>{active ? `Page ${active.page}` : "Unavailable"}</span></header>
-          {active ? <><OriginalSourcePage active={active} regions={regions} onSelectRegion={setRegionId} /><div className={styles.sourceExcerpt}><p>Source evidence · exact selected passage</p><blockquote data-evidence-inset="">{quoted && cite ? <>{quoted[0]}<span data-quoted="">{cite.excerpt}</span>{quoted[1]}</> : active.excerpt}</blockquote></div></> : <p>The sample has no source page for this answer.</p>}
+          {active ? <><OriginalSourcePage active={active} regions={regions} onSelectRegion={setRegionId} spotlight /><div className={styles.sourceExcerpt}><p>Source evidence · exact selected passage</p><blockquote data-evidence-inset="">{quoted && cite ? <>{quoted[0]}<span data-quoted="">{cite.excerpt}</span>{quoted[1]}</> : active.excerpt}</blockquote></div></> : <p>The sample has no source page for this answer.</p>}
         </aside>
       </div>
     </>}

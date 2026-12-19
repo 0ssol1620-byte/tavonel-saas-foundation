@@ -10,6 +10,7 @@
 */
 
 import WorldCanvas from "@/components/world-visual/world-canvas";
+import WorldGlobeLayer from "./world-globe-layer";
 import ParallelView from "./parallel-view";
 import styles from "./explore-stage.module.css";
 import { EXPLORE_COPY } from "@/lib/explore-story";
@@ -46,17 +47,21 @@ export default function WorldAct({
     : [];
   return (
     <div className={styles.worldAct}>
-      <WorldCanvas
-        model={model}
-        layout={layout}
-        states={states}
-        selectedId={selectedId}
-        onSelect={onSelect}
-        onOpen={onOpen}
-        reduced={reduced}
-        settled={settled}
-        label="Compiled World, selected objects"
-      />
+      <div className={styles.worldGlobeStage} data-world-globe-stage="1">
+        <WorldGlobeLayer layout={layout} selectedId={selectedId} reduced={reduced} />
+        <WorldCanvas
+          model={model}
+          layout={layout}
+          states={states}
+          selectedId={selectedId}
+          onSelect={onSelect}
+          onOpen={onOpen}
+          reduced={reduced}
+          settled={settled}
+          transparentField
+          label="Compiled World, selected objects"
+        />
+      </div>
       <div className={styles.worldFoot}>
         <div className={styles.worldFocus}>
           <p className={styles.hint}>{selected ? "Directly connected" : EXPLORE_COPY.worldHint}</p>
