@@ -3892,6 +3892,11 @@ export const AFFECTED_GROUPS = Object.freeze([
     { unitFiles: ['lib/document-content-trust.test.ts', 'lib/embedder-adapter-cloudflare.test.ts',
       'lib/reranker-adapter-cloudflare.test.ts', 'lib/retrieval-registry-cutover.test.ts',
       'lib/retrieval-runtime-config.test.ts', 'lib/prompt-injection.test.ts'] }),
+  // Self-hosted RunPod Flash retrieval runtime (retrieval-runtime/): the Python service, its README and its
+  // stdlib smoke suite (`python retrieval-runtime/test_main.py`, not a Vitest lane). The directory existed
+  // before this owner; PR #474 is the first change since the verified baseline and maps all three exact
+  // paths, with no browser, database, worker or build lane and never nativeReuse.
+  affectedGroup('retrieval-runtime', /^retrieval-runtime\/(?:README\.md|main\.py|test_main\.py)$/, { unitFiles: [] }),
   // The directory lens reuses the unchanged navigation helper; only this exact source dependency joins lifecycle checks.
   // app/workspace-no1.css is the workspace shell's global sheet (scoped to .one-path-workspace), the twin of the shell module
   // app/workspace/workspace-ultimate.module.css already owned here; it joins by exact path (direction C, PR #183).
@@ -4448,11 +4453,12 @@ export const AFFECTED_GROUPS = Object.freeze([
     { unitFiles: ['lib/conversation-turns.test.ts', 'lib/exact-terms.test.ts', 'lib/multihop-planning.test.ts', 'lib/relative-date.test.ts', 'lib/retrieval-sota-flag-off.test.ts', 'lib/retrieval-sota-wiring.test.ts', 'lib/sota-measurement-route.test.ts', 'lib/sota-wiring.test.ts', 'lib/temporal-validity.test.ts'] }),
   // Retrieval SOTA (2026-12-19, PR #461): sota-fusion source/test, the ablation
   // dry test and the shared lexical tokenizer added in PR #466 (its own suite plus
-  // every suite that imports it directly). Retrieval-only logic, no route/DB/browser
-  // lane needed. Never nativeReuse.
+  // every suite that imports it directly). PR #474 adds Anchor-3 packing: its own
+  // suite and the SOTA wiring integration suite that drives the real pipeline.
+  // Retrieval-only logic, no route/DB/browser lane needed. Never nativeReuse.
   affectedGroup('retrieval-sota',
-    /^nextjs\/lib\/(?:sota-fusion(?:\.test)?|retrieval-sota-ablation-dry\.test|lexical-tokens(?:\.test)?)\.ts$/,
-    { unitFiles: ['lib/ask-evidence-window.test.ts', 'lib/lexical-tokens.test.ts', 'lib/multihop-planning.test.ts', 'lib/retrieval-cd-characterisation.test.ts', 'lib/retrieval-pipeline-korean-smoke.test.ts', 'lib/retrieval-sota-ablation-dry.test.ts', 'lib/sota-fusion.test.ts', 'lib/sota-wiring.test.ts'] }),
+    /^nextjs\/lib\/(?:sota-fusion(?:\.test)?|retrieval-sota-ablation-dry\.test|lexical-tokens(?:\.test)?|anchor-packing(?:\.test)?)\.ts$/,
+    { unitFiles: ['lib/anchor-packing.test.ts', 'lib/ask-evidence-window.test.ts', 'lib/lexical-tokens.test.ts', 'lib/multihop-planning.test.ts', 'lib/retrieval-cd-characterisation.test.ts', 'lib/retrieval-pipeline-korean-smoke.test.ts', 'lib/retrieval-sota-ablation-dry.test.ts', 'lib/retrieval-sota-wiring.test.ts', 'lib/sota-fusion.test.ts', 'lib/sota-wiring.test.ts'] }),
   // C1 compile late-filtering (2026-12-19, Top 4 P1 of the deep research): pure compile-stage
   // contract for dual-role narrative preservation, retrieval key expansion and defensive JSON
   // unwrap. No route, DB, browser or worker lane; its own suite only. Never nativeReuse.

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   BGE_M3_BASELINE_PROFILE_ID,
+  BGE_RERANKER_V2_M3_MAX_TOKENS,
+  CLOUDFLARE_BGE_RERANKER_BASE_MAX_TOKENS,
   HOSTED_RETRIEVAL_PROFILE_ID,
   RESERVED_HOSTED_PROFILE_ID_V2,
   buildBgeM3BaselineProfile,
@@ -73,6 +75,13 @@ describe("RetrievalProfile", () => {
       provider: "huggingface", model: "BAAI/bge-m3", revision: "rev-2", dimension: 1024, normalize: true,
     });
     expect(revisionMismatch.compatible).toBe(false);
+  });
+});
+
+describe("reranker context-window constants", () => {
+  it("pins bge-reranker-v2-m3 at 8,192 tokens and the hosted base reranker at 512", () => {
+    expect(BGE_RERANKER_V2_M3_MAX_TOKENS).toBe(8192);
+    expect(CLOUDFLARE_BGE_RERANKER_BASE_MAX_TOKENS).toBe(512);
   });
 });
 

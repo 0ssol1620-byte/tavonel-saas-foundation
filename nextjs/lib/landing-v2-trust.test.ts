@@ -81,6 +81,19 @@ describe("landing scene 08 -- trust", () => {
   });
 
   /*
+    The training claim renders on the landing, /security, /company and /contact, so it is
+    marketing copy under the claims policy: the OCR provider is named by role, and its real name
+    stays on /subprocessors and /privacy. The qualification PR #469 added stays, without the
+    vendor name.
+  */
+  it("keeps the OCR provider unnamed in the shared training claim", () => {
+    expect(TRAINING_DATA_CLAIM.body).not.toMatch(/\bMistral(?:\s+OCR|\s+AI)?\b|미스트랄/i);
+    expect(TRAINING_DATA_CLAIM.body).toContain("not used to train shared models");
+    expect(TRAINING_DATA_CLAIM.body).toContain("external OCR provider");
+    expect(TRAINING_DATA_CLAIM.body).toContain("opts out");
+  });
+
+  /*
     ROUND3-P2. Contract rule 7 calls the four proofs "the /security rows"; only the first is one,
     and two of the other three used to cite a receipt about something else. The comment in
     `lib/landing-v2-copy.ts` now names each proof's real backing, and this case checks that the

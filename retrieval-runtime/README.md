@@ -16,6 +16,22 @@ deployment that cannot pull TEI's public image) — switching to it is a data ch
 (point `RETRIEVAL_RUNPOD_EMBEDDER_URL`/`RETRIEVAL_RUNPOD_RERANKER_URL` at it once deployed
 and give the TS adapters its envelope format back), not something currently wired up.
 
+## Reranker context window (8,192 tokens)
+
+`BAAI/bge-reranker-v2-m3` natively accepts 8,192 tokens, but `FlagReranker.compute_score`
+defaults to `max_length=512` and silently drops the tail of long sections. `/rerank` now
+passes an explicit `max_length` (default **8192**) and `/model-info` reports the effective
+`reranker.maxLength`.
+
+- Override with `TAVONEL_RERANKER_MAX_LENGTH`; values are clamped to `[512, 8192]` and a
+  malformed value falls back to `8192`, so a typo cannot re-enable silent truncation or
+  exceed the model's native window.
+- This applies only to this self-hosted `bge-reranker-v2-m3` runtime. Production's hosted
+  Cloudflare Workers AI `@cf/baai/bge-reranker-base` is a 512-token model (the hosted
+  adapter windows text to 3,500 chars); adopting the 8,192-token reranker there needs a
+  new retrieval profile and reindex, not an env change. See
+  `docs/runbooks/RERANKER_8192_CONFIG_2026-12-19.md`.
+
 ## Local iteration
 
 ```bash

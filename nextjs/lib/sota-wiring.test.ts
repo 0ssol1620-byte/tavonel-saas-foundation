@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { expandedTokens } from "./lexical-tokens";
 import {
-  assertSotaWiringConfig, bm25List, dateChannel, exactList, extractExactTerms, resolveMultihopConfig, sotaActive, sotaNeedsPool,
+  assertSotaWiringConfig, bm25List, dateChannel, exactList, extractExactTerms, resolveMultihopConfig,
+  resolvePackingConfig, sotaActive, sotaNeedsPool,
 } from "./sota-wiring";
 
 describe("assertSotaWiringConfig fails closed", () => {
@@ -17,6 +18,7 @@ describe("assertSotaWiringConfig fails closed", () => {
       claim: true,
       entity: true,
       mmr: { lambda: 0.7, nearDuplicateThreshold: 0.85 },
+      packing: { tokenBudget: 1250, tauMin: 0.25, duplicateCosineThreshold: 0.88, anchorCount: 3 },
       channelLimit: 25,
       multihop: { decompose: true, bridgeHop: true, graphDepth2: true, maxExtraRounds: 2, perRoundUnitBudget: 10 },
     };
@@ -37,6 +39,13 @@ describe("assertSotaWiringConfig fails closed", () => {
     ["an unknown mmr key", { mmr: { lamda: 0.7 } }],
     ["an out-of-range mmr lambda", { mmr: { lambda: 1.2 } }],
     ["an out-of-range mmr nearDuplicateThreshold", { mmr: { nearDuplicateThreshold: 0 } }],
+    ["an invalid packing type", { packing: "on" }],
+    ["an unknown packing key", { packing: { tau_min: 0.25 } }],
+    ["an out-of-range packing tokenBudget", { packing: { tokenBudget: 100 } }],
+    ["a non-integer packing tokenBudget", { packing: { tokenBudget: 1250.5 } }],
+    ["an out-of-range packing tauMin", { packing: { tauMin: 0 } }],
+    ["an out-of-range packing duplicateCosineThreshold", { packing: { duplicateCosineThreshold: 1.2 } }],
+    ["an out-of-range packing anchorCount", { packing: { anchorCount: 0 } }],
     ["a malformed anchor", { dates: { anchorDate: "2023-5-18" } }],
     ["an impossible calendar day", { dates: { anchorDate: "2023-02-30" } }],
     ["a missing anchor", { dates: {} }],
@@ -55,6 +64,7 @@ describe("assertSotaWiringConfig fails closed", () => {
     for (const config of [
       { bm25: true }, { exact: true }, { dates: { anchorDate: "2023-05-18" } },
       { chunk: true }, { claim: true }, { entity: true }, { mmr: true }, { mmr: { lambda: 0.7 } },
+      { packing: true }, { packing: { tauMin: 0.25 } },
       { multihop: { decompose: true } }, { multihop: { bridgeHop: true } }, { multihop: { graphDepth2: true } }, { multihop: true },
     ]) {
       expect(sotaActive(config)).toBe(true);
@@ -63,9 +73,21 @@ describe("assertSotaWiringConfig fails closed", () => {
     expect(resolveMultihopConfig(false)).toBeNull();
   });
 
+  it("resolvePackingConfig expands true to Patch 5 defaults and keeps explicit overrides", () => {
+    expect(resolvePackingConfig(undefined)).toBeNull();
+    expect(resolvePackingConfig(false)).toBeNull();
+    expect(resolvePackingConfig(true)).toEqual({
+      tokenBudget: 1250, tauMin: 0.25, duplicateCosineThreshold: 0.88, anchorCount: 3,
+    });
+    expect(resolvePackingConfig({ tokenBudget: 900 })).toEqual({
+      tokenBudget: 900, tauMin: 0.25, duplicateCosineThreshold: 0.88, anchorCount: 3,
+    });
+  });
+
   it("sotaNeedsPool is only true for the switches that read unit text", () => {
     expect(sotaNeedsPool({ multihop: { decompose: true, graphDepth2: true } })).toBe(false);
     expect(sotaNeedsPool({ mmr: true })).toBe(false);
+    expect(sotaNeedsPool({ packing: true })).toBe(false);
     expect(sotaNeedsPool({ multihop: false })).toBe(false);
     expect(sotaNeedsPool({ multihop: true })).toBe(true);
     expect(sotaNeedsPool({ bm25: true })).toBe(true);

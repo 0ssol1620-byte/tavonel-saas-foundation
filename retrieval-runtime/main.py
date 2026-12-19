@@ -8,6 +8,15 @@ classes themselves expose a `revision` kwarg:
   embedder: BAAI/bge-m3 @ 142964af7e05de16511657561de8e8750fc153a0
   reranker: BAAI/bge-reranker-v2-m3 @ 953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e
 
+Reranker context window: bge-reranker-v2-m3 natively accepts 8,192 tokens, while
+FlagReranker.compute_score defaults to max_length=512 and silently truncates the tail
+of long 10-K sections / multi-turn sessions. The /rerank route therefore passes an
+explicit max_length (default 8192, overridable via TAVONEL_RERANKER_MAX_LENGTH and
+clamped to 512..8192 so a typo can neither re-enable silent truncation nor exceed the
+model's native window). /model-info reports the effective `reranker.maxLength`.
+The hosted Workers AI fallback (`@cf/baai/bge-reranker-base`) is a 512-token model:
+this setting applies only to the self-hosted bge-reranker-v2-m3 runtime.
+
 Response schemas match nextjs/lib/embedder-adapter-runpod.ts and
 nextjs/lib/reranker-adapter-runpod.ts exactly:
   tavonel.embedding_result.v1  {schemaVersion, status, dimension, vectors}
@@ -40,6 +49,16 @@ async def health():
 
 @api.get("/model-info")
 async def model_info():
+    # Kept inline (not a module-level helper) because `flash dev` ships only each
+    # decorated route body; see the module docstring.
+    import os
+
+    raw_max_length = os.environ.get("TAVONEL_RERANKER_MAX_LENGTH", "").strip()
+    try:
+        max_length = int(raw_max_length) if raw_max_length else 8192
+    except ValueError:
+        max_length = 8192
+    max_length = max(512, min(8192, max_length))
     return {
         "embedder": {
             "provider": "huggingface",
@@ -52,6 +71,7 @@ async def model_info():
             "provider": "huggingface",
             "model": "BAAI/bge-reranker-v2-m3",
             "revision": "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e",
+            "maxLength": max_length,
         },
     }
 
@@ -153,8 +173,21 @@ async def rerank(data: dict):
     # this route truncated its own response, a correctly-topK'd response would be
     # indistinguishable from a broken one. topK truncation is the TS caller's job, applied
     # after it confirms every candidate got a score.
+    #
+    # max_length is explicit: FlagReranker.compute_score defaults to 512 tokens and would
+    # otherwise silently drop the tail of long sections. Inline env parsing matches the
+    # flash-dev constraint above; clamp to [512, 8192] so a bad value falls back safely.
+    import os
+
+    raw_max_length = os.environ.get("TAVONEL_RERANKER_MAX_LENGTH", "").strip()
+    try:
+        max_length = int(raw_max_length) if raw_max_length else 8192
+    except ValueError:
+        max_length = 8192
+    max_length = max(512, min(8192, max_length))
+
     pairs = [[query, candidate["text"]] for candidate in candidates]
-    scores = model.compute_score(pairs, normalize=True)
+    scores = model.compute_score(pairs, normalize=True, max_length=max_length)
     if not isinstance(scores, list):
         scores = [scores]
     ranked = [{"id": candidate["id"], "score": float(score)} for candidate, score in zip(candidates, scores)]
