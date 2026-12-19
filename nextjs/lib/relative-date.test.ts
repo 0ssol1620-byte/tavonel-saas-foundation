@@ -78,6 +78,20 @@ describe("resolveRelativeDates", () => {
     expect(resolveRelativeDates("2023-02-30", ANCHOR)).toEqual([]);
   });
 
+  it("resolves day-less month-year expressions to the whole calendar month as absolute ranges", () => {
+    const expected = { start: "2023-01-01", endExclusive: "2023-02-01", granularity: "month", kind: "absolute" };
+    expect(resolveRelativeDates("January 2023", ANCHOR)).toEqual([{ ...expected, matchedText: "January 2023" }]);
+    expect(resolveRelativeDates("in the beginning of January 2023", ANCHOR)).toEqual([{ ...expected, matchedText: "January 2023" }]);
+    expect(resolveRelativeDates("2023년 1월", ANCHOR)).toEqual([{ ...expected, matchedText: "2023년 1월" }]);
+    expect(resolveRelativeDates("Jan. 2023 and January, 2023", ANCHOR).map((range) => range.start)).toEqual(["2023-01-01", "2023-01-01"]);
+    expect(resolveRelativeDates("2023년 12월", ANCHOR)[0]).toMatchObject({ start: "2023-12-01", endExclusive: "2024-01-01" });
+    // A day-qualified date is still one day, not the whole month (longest match wins).
+    expect(resolveRelativeDates("2023년 3월 5일", ANCHOR)[0]).toMatchObject({ start: "2023-03-05", endExclusive: "2023-03-06", granularity: "day" });
+    expect(resolveRelativeDates("March 5, 2023", ANCHOR)[0]).toMatchObject({ start: "2023-03-05", endExclusive: "2023-03-06", granularity: "day" });
+    // Impossible months/years fail closed instead of overflowing into the next year.
+    expect(resolveRelativeDates("2023년 13월 and January 0099", ANCHOR)).toEqual([]);
+  });
+
   it("returns matches in text order and nothing for dateless text", () => {
     expect(resolveRelativeDates("tomorrow or yesterday?", ANCHOR).map((range) => range.matchedText)).toEqual(["tomorrow", "yesterday"]);
     expect(resolveRelativeDates("What is her favourite colour?", ANCHOR)).toEqual([]);
@@ -104,6 +118,15 @@ describe("extractAbsoluteDates / textMentionsDateInRange", () => {
     expect(textMentionsDateInRange("Session date: 2023-05-10. We adopted a cat.", range)).toBe(true);
     expect(textMentionsDateInRange("Session date: 2023-05-15. We adopted a cat.", range)).toBe(false);
     expect(textMentionsDateInRange("No date here.", range)).toBe(false);
+  });
+
+  it("matches month-year mentions in unit text against a month range, half-open", () => {
+    const [january] = resolveRelativeDates("January 2023", ANCHOR);
+    expect(textMentionsDateInRange("Jolene worked on it in January 2023.", january)).toBe(true);
+    expect(textMentionsDateInRange("Jolene worked on it in 2023년 1월.", january)).toBe(true);
+    expect(textMentionsDateInRange("Jolene worked on it in February 2023.", january)).toBe(false);
+    expect(textMentionsDateInRange("Jolene worked on it on 2023-01-31.", january)).toBe(true);
+    expect(textMentionsDateInRange("Jolene worked on it on 2023-02-01.", january)).toBe(false);
   });
 });
 
@@ -371,6 +394,8 @@ describe("detectTemporalIntent", () => {
     "Which happened first, the concert or the trip?",
     "What was the most recent visit?",
     "Did she visit before the conference?",
+    "What kind of project was Jolene working on in the beginning of January 2023?",
+    "2023년 1월에 무엇을 했어?",
     "캐롤라인이 병원에 언제 갔어?",
     "며칠에 만났나요?",
     "가장 최근에 산 기타는 무엇인가요?",

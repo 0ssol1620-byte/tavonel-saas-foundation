@@ -23,7 +23,9 @@
 //   - "last night" is the previous calendar date (the dominant reading); the early hours of
 //     the anchor day are not included.
 //   - Absolute dates already in the text (ISO, "March 3, 2023", "2023년 3월 3일") resolve to
-//     their single day, so one code path handles both question forms.
+//     their single day, so one code path handles both question forms. Day-less month-year forms
+//     ("January 2023", "in the beginning of January 2023", "2023년 1월") resolve to that whole
+//     calendar month as an absolute month range.
 //
 // Fail closed: input that has more than one defensible reading produces NO range rather than
 // a guess. Rejected on purpose: a bare "this <weekday>" / "이번 화요일" (past or coming?);
@@ -124,13 +126,19 @@ function weekRange(mondayMs: number, matchedText: string): DateRange | null {
   return { start: formatIsoDate(mondayMs), endExclusive: formatIsoDate(mondayMs + 7 * DAY_MS), granularity: "week", matchedText, kind: "relative" };
 }
 
-function monthRange(year: number, monthIndex: number, matchedText: string): DateRange | null {
+function monthRange(year: number, monthIndex: number, matchedText: string, kind: DateRange["kind"] = "relative"): DateRange | null {
   const normalised = new Date(Date.UTC(2000, monthIndex, 1)); // folds monthIndex overflow/underflow into the year
   const y = year + normalised.getUTCFullYear() - 2000;
   const m = normalised.getUTCMonth();
   const start = utcDay(y, m, 1);
   const end = m === 11 ? utcDay(y + 1, 0, 1) : utcDay(y, m + 1, 1);
-  return start === null || end === null ? null : { start: formatIsoDate(start), endExclusive: formatIsoDate(end), granularity: "month", matchedText, kind: "relative" };
+  return start === null || end === null ? null : { start: formatIsoDate(start), endExclusive: formatIsoDate(end), granularity: "month", matchedText, kind };
+}
+
+/** An absolute month-year expression ("January 2023", "2023년 1월"): whole calendar month, no overflow. */
+function absoluteMonthRange(year: number, monthNumber: number, matchedText: string): DateRange | null {
+  if (!Number.isInteger(year) || !Number.isInteger(monthNumber) || monthNumber < 1 || monthNumber > 12) return null;
+  return monthRange(year, monthNumber - 1, matchedText, "absolute");
 }
 
 function yearRange(year: number, matchedText: string): DateRange | null {
@@ -241,6 +249,20 @@ function scanAbsoluteDates(text: string): AbsoluteMatch[] {
   return found.sort((a, b) => a.index - b.index);
 }
 
+/** Month-year expressions without a day ("January 2023", "in the beginning of January 2023", "2023년 1월"). */
+function scanMonthYearDates(text: string): Array<{ index: number; range: DateRange }> {
+  const found: Array<{ index: number; range: DateRange }> = [];
+  for (const match of text.matchAll(new RegExp(`\\b(${EN_MONTH_NAMES})\\.?(?:\\s*,\\s*|\\s+)(\\d{4})\\b`, "gi"))) {
+    const range = absoluteMonthRange(Number(match[2]), EN_MONTHS[match[1].toLowerCase()] + 1, match[0]);
+    if (range) found.push({ index: match.index, range });
+  }
+  for (const match of text.matchAll(/(\d{4})\s*년\s*(\d{1,2})\s*월/g)) {
+    const range = absoluteMonthRange(Number(match[1]), Number(match[2]), match[0]);
+    if (range) found.push({ index: match.index, range });
+  }
+  return found.sort((a, b) => a.index - b.index);
+}
+
 /** True when two half-open [start, endExclusive) date ranges share at least one calendar day. */
 export function dateRangesOverlap(
   a: Pick<DateRange, "start" | "endExclusive">,
@@ -257,6 +279,7 @@ export function extractAbsoluteDates(text: string): string[] {
 /** True when `text` carries an absolute date or annotated ISO range (YYYY-MM-DD..YYYY-MM-DD) overlapping `range`. */
 export function textMentionsDateInRange(text: string, range: Pick<DateRange, "start" | "endExclusive">): boolean {
   if (extractAbsoluteDates(text).some((date) => date >= range.start && date < range.endExclusive)) return true;
+  if (scanMonthYearDates(text).some((entry) => dateRangesOverlap(entry.range, range))) return true;
   for (const match of text.matchAll(/\b(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})\b/g)) {
     const startMs = parseIsoDate(match[1]);
     const endInclusiveMs = parseIsoDate(match[2]);
@@ -306,6 +329,7 @@ function resolveRelativeDateMatches(text: string, anchorDate: string): Candidate
   const amountOf = (raw: string, words: Record<string, number>) => (/^\d+$/.test(raw) ? Number(raw) : words[raw.toLowerCase()]);
 
   for (const entry of scanAbsoluteDates(text)) push(dayRange(entry.ms, entry.matchedText, "absolute"), entry.index);
+  for (const entry of scanMonthYearDates(text)) push(entry.range, entry.index);
 
   // English weekdays. "this <weekday>" is deliberately absent (past or coming?).
   for (const match of matchAllUnlessBehind(text, new RegExp(`\\b(last|next)\\s+(${EN_WEEKDAY_NAMES})\\b(?!\\s+of\\b)`, "giu"), /\bthe\s+$/iu)) {
@@ -492,11 +516,14 @@ const TEMPORAL_INTENT_EN: readonly RegExp[] = [
   /\b(?:before|after)\s+(?:the|that|this|which|what|she|he|they|we|i|[A-Z])/i,
   /\b(?:happened|occurred|took\s+place|started|ended|began|finished)\s+(?:first|last|earlier|later)\b/i,
   /\b(?:first|last)\s+time\b/i,
+  // A month-year with no day ("in the beginning of January 2023") is itself a temporal anchor.
+  new RegExp(`\\b(?:${EN_MONTH_NAMES})\\.?(?:\\s*,\\s*|\\s+)\\d{4}\\b`, "i"),
 ];
 const TEMPORAL_INTENT_KO: readonly RegExp[] = [
   /언제/,
   /며칠/,
   /몇\s*(?:월|년|일)/,
+  /\d{4}\s*년\s*\d{1,2}\s*월/,
   /어느\s*날/,
   /무슨\s*요일/,
   /얼마나\s*오래/,

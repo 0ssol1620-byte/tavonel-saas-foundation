@@ -203,6 +203,35 @@ describe("dateChannel", () => {
     expect(channel.matchedUnitIds).toEqual(["d2", "d1", "d3"]);
   });
 
+  it("locomo_c07_q000 month-year question enters range mode and matches January 2023 units", () => {
+    const question = "What kind of project was Jolene working on in the beginning of January 2023?";
+    const locomoUnits = [
+      { id: "j-month", text: "Jolene is working on a robotics project in January 2023." },
+      { id: "j-day", text: "## Session 1 - 10 January 2023\nJolene: I am designing a new website for the project." },
+      { id: "j-relative", text: "Jolene: I started the garden project yesterday.", referenceDate: "2023-01-04" },
+      { id: "j-february", text: "On 2023-02-02 Jolene worked on a different project." },
+      { id: "j-undated", text: "Jolene likes jazz." },
+    ];
+    const channel = dateChannel(
+      question,
+      "2023-02-01",
+      locomoUnits,
+      new Map([["j-february", 1], ["j-undated", 2], ["j-month", 3], ["j-day", 4], ["j-relative", 5]]),
+    );
+    expect(channel.mode).toBe("range");
+    expect(channel.temporalIntent).toBe(true);
+    expect(channel.weight).toBe(0.5);
+    expect(channel.ranges).toEqual([
+      { start: "2023-01-01", endExclusive: "2023-02-01", granularity: "month", matchedText: "January 2023", kind: "absolute" },
+    ]);
+    expect(channel.matchedUnitIds).toEqual(["j-month", "j-day", "j-relative"]);
+    expect(channel.list).toEqual([
+      { id: "j-month", rank: 1 },
+      { id: "j-day", rank: 2 },
+      { id: "j-relative", rank: 3 },
+    ]);
+  });
+
   it("Korean temporal-intent question also triggers additive dated-unit nudge", () => {
     const channel = dateChannel("언제 등산 갔어?", "2023-05-18", units, new Map([["d1", 1]]));
     expect(channel.mode).toBe("intent");
