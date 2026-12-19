@@ -42,10 +42,18 @@ Tools (9, all read-only): `list_sources`, `list_worlds`, `get_world`,
 ## Checks
 
 ```sh
-npm test            # syntax checks + stdio smoke test (initialize + tools/list, no network)
+npm test            # syntax checks, stdio smoke test, end-to-end run against a local mock API
+node scripts/e2e.mjs --live      # all nine tools against the live API (see below)
 node tavonel-mcp.mjs --version
 node tavonel-mcp.mjs --doctor   # needs a valid TAVONEL_API_KEY; checks the live deployment
 ```
+
+`scripts/e2e.mjs` (in the repository, not in the published tarball) spawns the
+bin wrapper and calls all nine tools over stdio. The offline run proves what the
+server sends and how it handles answers; it says nothing about the deployed API.
+The `--live` run needs `TAVONEL_API_KEY` and one active World. It only reads,
+spends query allowance on one `search_world` and one `ask_world`, and prints
+verdicts, never response content.
 
 ## Development
 

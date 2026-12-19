@@ -86,6 +86,38 @@ describe("developer distribution", () => {
     expect(response.result.instructions).toContain("No tool can upload, compile, promote");
   });
 
+  it("runs the packaged MCP server end to end, offline and in live mode", async () => {
+    // Async spawn: the live-mode mock lives in this process and has to keep answering.
+    const script = fileURLToPath(new URL("../../packages/tavonel-mcp/scripts/e2e.mjs", import.meta.url));
+    const run = (args: string[], env: NodeJS.ProcessEnv) => new Promise<{ code: number | null; output: string }>((resolve, reject) => {
+      const child = spawn(process.execPath, [script, ...args], { env, stdio: ["ignore", "pipe", "pipe"] });
+      let output = "";
+      child.stdout.setEncoding("utf8").on("data", (chunk: string) => { output += chunk; });
+      child.stderr.setEncoding("utf8").on("data", (chunk: string) => { output += chunk; });
+      child.once("error", reject);
+      child.once("close", (code) => resolve({ code, output }));
+    });
+
+    const offline = await run([], process.env);
+    expect(offline.code, offline.output).toBe(0);
+    expect(offline.output).toContain("E2E PASS (mock API)");
+
+    const mock = await import(new URL("../../packages/tavonel-mcp/scripts/mock-api.mjs", import.meta.url).href);
+    const api = await mock.startMockApi();
+    try {
+      const live = await run(["--live"], { ...process.env, TAVONEL_BASE_URL: api.url, TAVONEL_API_KEY: mock.API_KEY });
+      expect(live.code, live.output).toBe(0);
+      expect(live.output).toContain("E2E PASS (live)");
+      expect(live.output).not.toContain(mock.EXCERPT);
+
+      const rejected = await run(["--live"], { ...process.env, TAVONEL_BASE_URL: api.url, TAVONEL_API_KEY: "tvnl_live_wrong" });
+      expect(rejected.code, rejected.output).toBe(1);
+      expect(rejected.output).toContain("FAIL  list_sources  API_ERROR_401");
+    } finally {
+      await api.close();
+    }
+  }, 60_000);
+
   it("ships a CLI that can render help without credentials", () => {
     const child = spawnSync(process.execPath, [developerAsset("tavonel-cli.mjs"), "help"], { encoding: "utf8", timeout: 5_000 });
     expect(child.status).toBe(0);
