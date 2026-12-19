@@ -25,7 +25,8 @@ import { getFoundationActiveWorld } from "@/lib/world-store";
 // POST /api/internal/sota-measurement/search -- MEASUREMENT ONLY (lib/sota-measurement.ts).
 // Closed (404) unless the measurement flag is set in the process environment, which no deployed
 // config sets. Runs the same retrieval path as /search with the caller's `sota` arm; no
-// metering, no member principal, no generated prose.
+// metering, no member principal, no generated prose unless the opt-in reader arm is
+// explicitly requested and configured (lib/sota-reader-wiring.ts).
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
