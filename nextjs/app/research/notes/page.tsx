@@ -20,9 +20,9 @@ export const viewport = routeViewport("/research/notes");
 export const metadata: Metadata = {
   alternates: { canonical: "/research/notes" },
   openGraph: { url: "/research/notes", type: "website", siteName: "TAVONEL" },
-  title: "Research notes: how we evaluate knowledge compilation — TAVONEL",
+  title: "Research notes: how we evaluate compilation — TAVONEL",
   description:
-    "How TAVONEL qualifies benchmark results and how to verify the public reproducibility sample.",
+    "How TAVONEL qualifies benchmark results, what each result must carry, and how to verify the public reproducibility sample yourself.",
 };
 
 export default function ResearchNotesPage() {

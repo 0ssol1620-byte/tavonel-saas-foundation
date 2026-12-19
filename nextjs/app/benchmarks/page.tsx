@@ -29,7 +29,7 @@ export const viewport = routeViewport("/benchmarks");
 export const metadata: Metadata = {
   title: "Knowledge compilation benchmark and receipts — TAVONEL",
   description:
-    "The knowledge-compilation benchmark protocol, its metrics and receipt requirements, and the GDP.pdf evaluation design.",
+    "The knowledge-compilation benchmark protocol, its metrics and receipt requirements, and the GDP.pdf evaluation and scoring design.",
   alternates: { canonical: "/benchmarks" },
   openGraph: { url: "/benchmarks", type: "website", siteName: "TAVONEL" },
   robots: { index: true, follow: true },
