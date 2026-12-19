@@ -4077,11 +4077,14 @@ test('affected retrieval-hosting admission: the hosted adapters, the trust label
 });
 
 test('affected retrieval-sota admission: the shared lexical tokenizer and its direct importer suites select the retrieval-sota owner', () => {
-  const unitFiles = ['lib/ask-evidence-window.test.ts', 'lib/lexical-tokens.test.ts', 'lib/multihop-planning.test.ts',
-    'lib/retrieval-cd-characterisation.test.ts', 'lib/retrieval-pipeline-korean-smoke.test.ts', 'lib/retrieval-sota-ablation-dry.test.ts',
-    'lib/sota-fusion.test.ts', 'lib/sota-wiring.test.ts'];
+  const unitFiles = ['lib/ask-evidence-window.test.ts', 'lib/lexical-tokens.test.ts', 'lib/link-expansion.test.ts',
+    'lib/local-ppr.test.ts', 'lib/multihop-planning.test.ts', 'lib/retrieval-cd-characterisation.test.ts',
+    'lib/retrieval-pipeline-korean-smoke.test.ts', 'lib/retrieval-sota-ablation-dry.test.ts',
+    'lib/retrieval-sota-wiring.test.ts', 'lib/sota-fusion.test.ts', 'lib/sota-wiring.test.ts'];
   for (const path of ['nextjs/lib/lexical-tokens.ts', 'nextjs/lib/lexical-tokens.test.ts', 'nextjs/lib/sota-fusion.ts',
-    'nextjs/lib/sota-fusion.test.ts', 'nextjs/lib/retrieval-sota-ablation-dry.test.ts']) {
+    'nextjs/lib/sota-fusion.test.ts', 'nextjs/lib/retrieval-sota-ablation-dry.test.ts',
+    'nextjs/lib/local-ppr.ts', 'nextjs/lib/local-ppr.test.ts',
+    'nextjs/lib/link-expansion.ts', 'nextjs/lib/link-expansion.test.ts']) {
     assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['retrieval-sota'], path);
   }
   const map = affectedMap([affectedRecord('M', ['nextjs/lib/lexical-tokens.ts'])]);
