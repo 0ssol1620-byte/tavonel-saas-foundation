@@ -8380,6 +8380,24 @@ test('affected legal-semicolons-20261109 owner: 7 exact paths select 12 direct s
   }
 });
 
+test('SEO P3 OG cards map exactly to their SEO checks and reject unreviewed neighbours', () => {
+  const paths = ['api', 'benchmarks/gdp-pdf', 'benchmarks', 'changelog', 'demo', 'enterprise', 'evidence',
+    '', 'privacy', 'refunds', 'security', 'solutions/[slug]', 'sources', 'status', 'subprocessors', 'terms', 'trust']
+    .map(route => `nextjs/app/${route ? route + '/' : ''}opengraph-image.tsx`);
+  for (const path of paths) {
+    const map = affectedMap([affectedRecord('M', [path])]);
+    assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles],
+      [[], [], ['seo-p3-og-cards'], ['lib/og-card-frame.test.ts', 'lib/seo-surface.test.ts'], []], path);
+  }
+  const combined = affectedMap(paths.map(path => affectedRecord('M', [path])));
+  assert.deepEqual([combined.failures, combined.unmappedPaths, combined.groups], [[], [], ['seo-p3-og-cards']]);
+  for (const path of ['nextjs/app/privacy/opengraph-image.ts', 'nextjs/app/privacy/nested/opengraph-image.tsx',
+    'nextjs/app/solutions/[other]/opengraph-image.tsx']) {
+    const map = affectedMap([affectedRecord('M', [path])]);
+    assert.deepEqual([map.failures, map.unmappedPaths], [[`unmapped changed endpoint: ${path}`], [path]], path);
+  }
+});
+
 test('affected conversion-public owner: seven exact paths and six direct suites, nothing adjacent', async () => {
   const { CONVERSION_PUBLIC_AFFECTED_PATHS, CONVERSION_PUBLIC_AFFECTED_UNIT_FILES } = await import('./repair-scope.mjs');
   assert.deepEqual(CONVERSION_PUBLIC_AFFECTED_PATHS, ['app/pricing/opengraph-image.tsx', 'app/reproducibility/opengraph-image.tsx',
