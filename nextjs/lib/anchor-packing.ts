@@ -10,16 +10,21 @@ import { SOTA_SEMANTIC_ANCHOR_K } from "./sota-fusion";
 
     1. Near-duplicate clusters (cosine >= 0.88 on the embedding vectors) can take
        several of the limited slots with the same statement.
-    2. Low-relevance candidates below the score floor (tau_min = 0.25) still enter
-       the context and dilute the evidence the reader actually needs.
+    2. Low-relevance candidates (below tau_min = 0.25) take slots ahead of better
+       evidence and dilute the context the reader actually needs.
 
-  This module composes three deterministic steps, matching the reference recipe:
+  This module composes four deterministic steps:
 
     1. Pin up to Anchor-3 candidates first (highest cross-encoder scores; the
        caller already excludes stubs shorter than 20 chars).
-    2. Greedily pack the remaining candidates in rerank order, dropping any
+    2. Greedily pack the remaining candidates in rerank order, deferring any
        non-anchor whose normalized reranker probability is below tau_min.
-    3. Drop any candidate whose cosine similarity to an already-selected
+    3. Backfill free slots (up to the limit) from the deferred candidates, in the
+       caller's backfill order (RRF/MMR), then rank order. tau_min orders
+       candidates; it never empties a slot. bge-reranker-base raw scores are not
+       calibrated to an absolute floor: as a hard drop, 0.25 removed every
+       non-anchor on 9 of 20 canary questions.
+    4. Drop any candidate whose cosine similarity to an already-selected
        candidate is >= duplicateCosineThreshold (0.88), and skip candidates that
        would exceed the token budget (per-unit overhead 16 tokens).
 
@@ -38,8 +43,11 @@ export const ANCHOR_PACKING_ANCHOR_K = SOTA_SEMANTIC_ANCHOR_K;
 /** Default reader token budget for the packed context. */
 export const ANCHOR_PACKING_TOKEN_BUDGET = 1250;
 
-/** Default score floor for non-anchor candidates. */
+/** Default first-pass score floor for non-anchor candidates. */
 export const ANCHOR_PACKING_TAU_MIN = 0.25;
+
+/** Slots backfilled past the score floor when the caller sets no limit. */
+export const ANCHOR_PACKING_MIN_KEEP = 10;
 
 /** Default cosine threshold at or above which a candidate is a near-duplicate. */
 export const ANCHOR_PACKING_DUP_COSINE_THRESHOLD = 0.88;
@@ -59,10 +67,15 @@ export type AnchorPackingCandidate = {
 export type AnchorPackingOptions = {
   /** Candidate ids guaranteed the earliest slots (in this order) when present. */
   anchorIds?: readonly string[];
+  /** Preferred order (e.g. the MMR top-K) for backfilling candidates deferred by tauMin. */
+  backfillIds?: readonly string[];
   tokenBudget?: number;
   tauMin?: number;
   duplicateCosineThreshold?: number;
-  /** Optional hard slot cap (e.g. the API contextLimit). Unset = no slot cap. */
+  /**
+   * Optional hard slot cap (e.g. the API contextLimit), also the backfill target.
+   * Unset = no slot cap, backfill up to ANCHOR_PACKING_MIN_KEEP.
+   */
   limit?: number;
 };
 
@@ -70,6 +83,7 @@ export type AnchorPackingResult = {
   selectedIds: string[];
   anchorsSelected: string[];
   usedTokens: number;
+  /** Below-tauMin candidates that were not backfilled because no slot was left. */
   droppedByTauMinIds: string[];
   droppedByDuplicateIds: string[];
   droppedByBudgetIds: string[];
@@ -176,6 +190,7 @@ function assertOptions(options: AnchorPackingOptions): Required<Omit<AnchorPacki
   }
   return {
     anchorIds: options.anchorIds ?? [],
+    backfillIds: options.backfillIds ?? [],
     tokenBudget,
     tauMin,
     duplicateCosineThreshold,
@@ -187,7 +202,7 @@ export function selectAnchorPacked(
   candidates: readonly AnchorPackingCandidate[],
   options: AnchorPackingOptions = {},
 ): AnchorPackingResult {
-  const { anchorIds, tokenBudget, tauMin, duplicateCosineThreshold, limit } = assertOptions(options);
+  const { anchorIds, backfillIds, tokenBudget, tauMin, duplicateCosineThreshold, limit } = assertOptions(options);
   const byId = new Map<string, AnchorPackingCandidate>();
   for (const candidate of candidates) {
     if (!byId.has(candidate.id)) byId.set(candidate.id, candidate);
@@ -220,34 +235,45 @@ export function selectAnchorPacked(
 
   const selected: AnchorPackingCandidate[] = [];
   const anchorsSelected: string[] = [];
-  const droppedByTauMinIds: string[] = [];
   const droppedByDuplicateIds: string[] = [];
   const droppedByBudgetIds: string[] = [];
+  const deferred: AnchorPackingCandidate[] = [];
   let usedTokens = 0;
+
+  const tryAdd = (candidate: AnchorPackingCandidate): boolean => {
+    if (selected.some((picked) => similarity(candidate, picked) >= duplicateCosineThreshold)) {
+      droppedByDuplicateIds.push(candidate.id);
+      return false;
+    }
+    const cost = anchorPackingTokenCost(candidate.text);
+    if (usedTokens + cost > tokenBudget) {
+      droppedByBudgetIds.push(candidate.id);
+      return false;
+    }
+    selected.push(candidate);
+    usedTokens += cost;
+    return true;
+  };
 
   for (const { candidate, isAnchor } of ordered) {
     if (limit !== undefined && selected.length >= limit) break;
 
-    const probability = rerankProbability(candidate.rerankScore);
-    if (!isAnchor && probability < tauMin) {
-      droppedByTauMinIds.push(candidate.id);
+    if (!isAnchor && rerankProbability(candidate.rerankScore) < tauMin) {
+      deferred.push(candidate);
       continue;
     }
 
-    if (selected.some((picked) => similarity(candidate, picked) >= duplicateCosineThreshold)) {
-      droppedByDuplicateIds.push(candidate.id);
-      continue;
-    }
+    if (tryAdd(candidate) && isAnchor) anchorsSelected.push(candidate.id);
+  }
 
-    const cost = anchorPackingTokenCost(candidate.text);
-    if (usedTokens + cost > tokenBudget) {
-      droppedByBudgetIds.push(candidate.id);
-      continue;
-    }
-
-    selected.push(candidate);
-    if (isAnchor) anchorsSelected.push(candidate.id);
-    usedTokens += cost;
+  // Backfill: the sort is stable, so ids outside backfillIds keep their rank order.
+  const backfillRank = new Map(backfillIds.map((id, index) => [id, index]));
+  const rankOf = (candidate: AnchorPackingCandidate): number => backfillRank.get(candidate.id) ?? backfillIds.length;
+  const backfillTarget = limit ?? ANCHOR_PACKING_MIN_KEEP;
+  const droppedByTauMinIds: string[] = [];
+  for (const candidate of [...deferred].sort((left, right) => rankOf(left) - rankOf(right))) {
+    if (selected.length >= backfillTarget) droppedByTauMinIds.push(candidate.id);
+    else tryAdd(candidate);
   }
 
   return {

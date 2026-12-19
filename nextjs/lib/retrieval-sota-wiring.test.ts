@@ -592,7 +592,30 @@ describe("Anchor-3 dynamic packing (cosine dedup + tau_min + token budget)", () 
 
   const embeddingReads = () => harness.state.requests.filter((r) => r.url.includes("/foundation_retrieval_embeddings"));
 
-  it("pins Anchor-3 first, drops below tau_min, cosine duplicate and over-budget candidates, and scopes the embeddings read", async () => {
+  it("backfills below-tau_min candidates to the context limit in MMR order (9/20 canary regression)", async () => {
+    const units = Array.from({ length: 16 }, (_, i) =>
+      unit({ unit_id: `retrieval-unit-${i}`, text: `subject${i} clause${i} statement${i} detail${i}` }));
+    harness.reset(units);
+    harness.state.scenario.lexicalIds = units.map((entry) => entry.unit_id);
+    harness.state.scenario.denseIds = units.map((entry) => entry.unit_id);
+    const scores = Object.fromEntries(units.map((entry, i) => [entry.unit_id, i < 3 ? 0.9 - i * 0.05 : 0.2 - i * 0.001]));
+    const run = (sota: NonNullable<Parameters<typeof runRetrievalPipeline>[0]["sota"]>) => runRetrievalPipeline({
+      ...baseInput(),
+      question: "supplier contract terms",
+      reranker: fixedScoreReranker(scores),
+      contextLimit: 10,
+      sota,
+    });
+    const packed = await run({ packing: true, mmr: true });
+    const unpacked = await run({ mmr: true });
+    expect(packed.ok && unpacked.ok).toBe(true);
+    if (!packed.ok || !unpacked.ok) return;
+    expect(ids(packed)).toHaveLength(10);
+    expect(ids(packed)).toEqual(ids(unpacked));
+    expect(packed.diagnostics.sota).toMatchObject({ packingSelectedCount: 10, packingAnchorsSelected: 3 });
+  });
+
+  it("pins Anchor-3 first, defers below tau_min, drops cosine duplicate and over-budget candidates, and scopes the embeddings read", async () => {
     packingWorld();
     const result = await runRetrievalPipeline({
       ...baseInput(),
@@ -608,12 +631,13 @@ describe("Anchor-3 dynamic packing (cosine dedup + tau_min + token budget)", () 
       "retrieval-unit-anchor-b",
       "retrieval-unit-anchor-c",
       "retrieval-unit-good",
+      "retrieval-unit-low",
     ]);
     expect(result.diagnostics.sota).toMatchObject({
       packingApplied: true,
-      packingSelectedCount: 4,
+      packingSelectedCount: 5,
       packingAnchorsSelected: 3,
-      packingDroppedByTauMin: 1,
+      packingDroppedByTauMin: 0,
       packingDroppedByDuplicate: 1,
       packingDroppedByBudget: 1,
     });
