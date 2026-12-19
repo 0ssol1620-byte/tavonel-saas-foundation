@@ -15,8 +15,12 @@
  * What may be added here: a sentence that already appears on two or more surfaces. What may not:
  * a new claim. Wording is a founder call, so this module moves an existing sentence and never
  * writes one.
+ *
+ * This constant renders on the landing, /security, /company and /contact, so it is marketing copy
+ * under the claims policy: the OCR provider is named by role, and the vendor's own name and terms
+ * stay on /subprocessors and /privacy, which maintain them.
  */
 export const TRAINING_DATA_CLAIM = {
   label: "Your data is not training data",
-  body: "Your documents are not used to train shared models. Mistral\u2019s OCR API reads a sanitized version of each document; Mistral\u2019s terms allow it to use API input to improve its models unless the account opts out.",
+  body: "Your documents are not used to train shared models. Models read your sources only to compile your World. An external OCR provider reads a sanitized version of each document, and its terms allow it to use API input to improve its models unless the account opts out; the Subprocessors page names the provider.",
 } as const;

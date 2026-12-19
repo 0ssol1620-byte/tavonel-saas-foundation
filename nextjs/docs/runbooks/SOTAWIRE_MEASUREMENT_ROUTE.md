@@ -21,6 +21,16 @@ environment for the benchmark branch only — never on Production. The route als
 the same runtime env as `/api/v1/collections/{id}/ask` (Supabase admin + hosted
 retrieval profile) to measure against the production baseline.
 
+## Packing arm (Patch 5, 2026-12-19)
+
+`input.sota.packing` enables Anchor-3 dynamic packing (cosine 0.88 near-duplicate
+suppression, `tauMin` 0.25 score floor, 1,250-token budget, top-3 reranked anchors).
+It needs a reranker result and an embeddings read scoped to the eligible candidates; if
+the reranker did not run it is skipped with a named degradation, and if the embeddings
+read fails it falls back to text-frequency cosine. Response `channelCounts` carries the
+integer `packing*` counts. Details and the 8,192-token reranker config:
+`docs/runbooks/RERANKER_8192_CONFIG_2026-12-19.md`.
+
 ## Benchmark resume
 
 ```

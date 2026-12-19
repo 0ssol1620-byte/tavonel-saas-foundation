@@ -11,6 +11,12 @@ import {
 } from "./relative-date";
 import type { RankedList } from "./rank-fusion";
 import {
+  ANCHOR_PACKING_ANCHOR_K,
+  ANCHOR_PACKING_DUP_COSINE_THRESHOLD,
+  ANCHOR_PACKING_TAU_MIN,
+  ANCHOR_PACKING_TOKEN_BUDGET,
+} from "./anchor-packing";
+import {
   chunkChannel,
   claimChannel,
   entityChannel,
@@ -52,6 +58,10 @@ import {
                 ranked by lexical rank. Reserved context slots (C1 step 2b) are NOT wired.
     multihop    SOTA3 composition points 1-3: sub-question lexical+dense lists (decompose), the IRCoT bridge
                 hop lists (bridgeHop), and the depth-2 `structure2` list (graphDepth2).
+    packing     Patch 5 Anchor-3 dynamic packing: top-3 reranked anchors first, then greedy packing of
+                candidates above tau_min (0.25), dropping cosine >= 0.88 near-duplicates and respecting the
+                token budget (1,250 default, 16 tokens/unit overhead). Requires a reranker result; skipped
+                safely when the reranker did not run. Off by default like every other switch.
 
   Not here: valid_from / valid_to (design C3/C4). There is no stored validity data, the knowledge-update
   policy is an OPEN decision (design section 7, item 4), and `valid_at` still answers 422.
@@ -63,6 +73,19 @@ export type SotaMmrConfig = {
   /** Token-set Jaccard threshold in (0, 1] for near-duplicate deferral. Default: 0.85. */
   nearDuplicateThreshold?: number;
 };
+
+export type SotaPackingConfig = {
+  /** Reader token budget for the packed context (integer 128..4096). Default: 1250. */
+  tokenBudget?: number;
+  /** Score floor for non-anchor candidates in (0, 1]. Default: 0.25. */
+  tauMin?: number;
+  /** Cosine threshold in (0, 1] for near-duplicate suppression. Default: 0.88. */
+  duplicateCosineThreshold?: number;
+  /** Anchor slots pinned ahead of the greedy pack (integer 1..10). Default: 3. */
+  anchorCount?: number;
+};
+
+export type ResolvedSotaPackingConfig = Required<SotaPackingConfig>;
 
 export type SotaMultihopConfig = {
   decompose?: boolean;
@@ -87,6 +110,8 @@ export type SotaWiringConfig = {
   entity?: boolean;
   /** Diversity / MMR deduplication on final top-K selection. */
   mmr?: boolean | SotaMmrConfig;
+  /** Patch 5 Anchor-3 dynamic packing (cosine dedup + tau_min floor + token budget). */
+  packing?: boolean | SotaPackingConfig;
   /** Per-channel candidate expansion limit (1..100). Default: SOTA_CHANNEL_CANDIDATE_LIMIT (25). */
   channelLimit?: number;
   /** `true` enables all three multihop channels (decompose, bridgeHop, graphDepth2); `false` disables all. */
@@ -98,6 +123,25 @@ export function resolveMultihopConfig(raw: SotaWiringConfig["multihop"]): SotaMu
   if (raw === undefined || raw === false) return null;
   if (raw === true) return { decompose: true, bridgeHop: true, graphDepth2: true };
   return raw;
+}
+
+/** Resolve boolean shorthand or object packing config into concrete values (null when absent or false). */
+export function resolvePackingConfig(raw: SotaWiringConfig["packing"]): ResolvedSotaPackingConfig | null {
+  if (raw === undefined || raw === false) return null;
+  if (raw === true) {
+    return {
+      tokenBudget: ANCHOR_PACKING_TOKEN_BUDGET,
+      tauMin: ANCHOR_PACKING_TAU_MIN,
+      duplicateCosineThreshold: ANCHOR_PACKING_DUP_COSINE_THRESHOLD,
+      anchorCount: ANCHOR_PACKING_ANCHOR_K,
+    };
+  }
+  return {
+    tokenBudget: raw.tokenBudget ?? ANCHOR_PACKING_TOKEN_BUDGET,
+    tauMin: raw.tauMin ?? ANCHOR_PACKING_TAU_MIN,
+    duplicateCosineThreshold: raw.duplicateCosineThreshold ?? ANCHOR_PACKING_DUP_COSINE_THRESHOLD,
+    anchorCount: raw.anchorCount ?? ANCHOR_PACKING_ANCHOR_K,
+  };
 }
 
 /** RRF list weights. date = design C1 (explicit range); dateIntent = Mem0-style additive nudge for temporal-intent questions without an explicit range; exact/bm25 = design A3 (weight 1); reranker = 1.5 in post-rerank RRF; the rest weight 1 like `structure`. */
@@ -116,8 +160,9 @@ export const SOTA_FUSION_WEIGHTS = Object.freeze({
 });
 
 const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
-const KNOWN_KEYS = new Set(["bm25", "exact", "dates", "chunk", "claim", "entity", "mmr", "channelLimit", "multihop"]);
+const KNOWN_KEYS = new Set(["bm25", "exact", "dates", "chunk", "claim", "entity", "mmr", "packing", "channelLimit", "multihop"]);
 const KNOWN_MMR_KEYS = new Set(["lambda", "nearDuplicateThreshold"]);
+const KNOWN_PACKING_KEYS = new Set(["tokenBudget", "tauMin", "duplicateCosineThreshold", "anchorCount"]);
 const KNOWN_MULTIHOP_KEYS = new Set(["decompose", "bridgeHop", "graphDepth2", "maxExtraRounds", "perRoundUnitBudget"]);
 
 /** Fail closed on a malformed measurement config: an unknown key is a typo that would silently measure the wrong arm. */
@@ -144,6 +189,25 @@ export function assertSotaWiringConfig(raw: unknown): SotaWiringConfig {
     }
     if (mmr.nearDuplicateThreshold !== undefined && (typeof mmr.nearDuplicateThreshold !== "number" || !Number.isFinite(mmr.nearDuplicateThreshold) || mmr.nearDuplicateThreshold <= 0 || mmr.nearDuplicateThreshold > 1)) {
       throw new Error("SotaWiringConfig.mmr.nearDuplicateThreshold must be a finite number in (0, 1]");
+    }
+  }
+  if (config.packing !== undefined && typeof config.packing !== "boolean") {
+    if (typeof config.packing !== "object" || config.packing === null || Array.isArray(config.packing)) {
+      throw new Error("SotaWiringConfig.packing must be a boolean or object");
+    }
+    const packing = config.packing as Record<string, unknown>;
+    for (const key of Object.keys(packing)) if (!KNOWN_PACKING_KEYS.has(key)) throw new Error(`SotaWiringConfig.packing: unknown key ${key}`);
+    if (packing.tokenBudget !== undefined && (typeof packing.tokenBudget !== "number" || !Number.isInteger(packing.tokenBudget) || packing.tokenBudget < 128 || packing.tokenBudget > 4096)) {
+      throw new Error("SotaWiringConfig.packing.tokenBudget must be an integer between 128 and 4096");
+    }
+    if (packing.tauMin !== undefined && (typeof packing.tauMin !== "number" || !Number.isFinite(packing.tauMin) || packing.tauMin <= 0 || packing.tauMin > 1)) {
+      throw new Error("SotaWiringConfig.packing.tauMin must be a finite number in (0, 1]");
+    }
+    if (packing.duplicateCosineThreshold !== undefined && (typeof packing.duplicateCosineThreshold !== "number" || !Number.isFinite(packing.duplicateCosineThreshold) || packing.duplicateCosineThreshold <= 0 || packing.duplicateCosineThreshold > 1)) {
+      throw new Error("SotaWiringConfig.packing.duplicateCosineThreshold must be a finite number in (0, 1]");
+    }
+    if (packing.anchorCount !== undefined && (typeof packing.anchorCount !== "number" || !Number.isInteger(packing.anchorCount) || packing.anchorCount < 1 || packing.anchorCount > 10)) {
+      throw new Error("SotaWiringConfig.packing.anchorCount must be an integer between 1 and 10");
     }
   }
   if (config.dates !== undefined) {
@@ -352,14 +416,23 @@ export type SotaDiagnostics = {
   entityCount: number;
   mmrDeferredCount: number;
   expandedPoolCount: number;
+  /* Anchor-3 dynamic packing diagnostics; present only when `packing` was requested. */
+  packingApplied?: boolean;
+  packingSelectedCount?: number;
+  packingAnchorsSelected?: number;
+  packingUsedTokens?: number;
+  packingDroppedByTauMin?: number;
+  packingDroppedByDuplicate?: number;
+  packingDroppedByBudget?: number;
 };
 
 /** True when at least one switch is ON. A config with every switch off is the base pipeline: no diagnostics, no extra calls. */
 export function sotaActive(config: SotaWiringConfig): boolean {
   const m = resolveMultihopConfig(config.multihop);
   const mmrOn = config.mmr === true || (typeof config.mmr === "object" && config.mmr !== null);
+  const packingOn = config.packing === true || (typeof config.packing === "object" && config.packing !== null);
   return config.bm25 === true || config.exact === true || config.dates !== undefined
-    || config.chunk === true || config.claim === true || config.entity === true || mmrOn
+    || config.chunk === true || config.claim === true || config.entity === true || mmrOn || packingOn
     || m?.decompose === true || m?.bridgeHop === true || m?.graphDepth2 === true;
 }
 

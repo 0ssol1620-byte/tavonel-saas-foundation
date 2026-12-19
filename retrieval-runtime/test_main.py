@@ -28,10 +28,13 @@ class FakeEmbedModel:
 
 
 class FakeReranker:
+    last_max_length = None
+
     def __init__(self, path, use_fp16=True):
         self.path = path
 
-    def compute_score(self, pairs, normalize=True):
+    def compute_score(self, pairs, normalize=True, max_length=None):
+        FakeReranker.last_max_length = max_length
         scores = [float(len(query) + len(doc)) for query, doc in pairs]
         return scores if len(scores) > 1 else scores[0]
 
@@ -101,6 +104,10 @@ async def run():
         "model-info reranker revision matches pin",
         info["reranker"]["revision"] == "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e",
     )
+    check(
+        "model-info reports the 8192-token reranker window by default",
+        info["reranker"].get("maxLength") == 8192,
+    )
 
     empty = await main.embed_documents({"texts": []})
     check("embed_documents rejects empty texts", empty["status"] == "error")
@@ -131,6 +138,27 @@ async def run():
     check("rerank schemaVersion matches TS adapter contract", reranked["schemaVersion"] == "tavonel.rerank_result.v1")
     check("rerank returns a score per candidate", len(reranked["ranked"]) == 2)
     check("rerank preserves candidate ids", {r["id"] for r in reranked["ranked"]} == {"a", "b"})
+    check("rerank passes the 8192-token max_length to FlagReranker", FakeReranker.last_max_length == 8192)
+
+    # TAVONEL_RERANKER_MAX_LENGTH overrides the window, clamped to [512, 8192] so a
+    # typo cannot silently truncate at the FlagReranker 512 default or exceed the model.
+    rerank_payload = {
+        "query": "q",
+        "candidates": [{"id": "a", "text": "short"}, {"id": "b", "text": "longer text"}],
+    }
+    for configured, expected in [("4096", 4096), ("64", 512), ("99999", 8192), ("not-a-number", 8192)]:
+        os.environ["TAVONEL_RERANKER_MAX_LENGTH"] = configured
+        overridden = await main.rerank(rerank_payload)
+        check(
+            f"rerank max_length honours TAVONEL_RERANKER_MAX_LENGTH={configured!r} -> {expected}",
+            overridden["status"] == "ok" and FakeReranker.last_max_length == expected,
+        )
+        override_info = await main.model_info()
+        check(
+            f"model-info reports the effective maxLength for {configured!r}",
+            override_info["reranker"].get("maxLength") == expected,
+        )
+    os.environ.pop("TAVONEL_RERANKER_MAX_LENGTH", None)
 
     # A topK field in the request must NOT truncate the server's own response: TS's
     # rerankWithFallback (nextjs/lib/reranker-adapter.ts) treats a response missing any
