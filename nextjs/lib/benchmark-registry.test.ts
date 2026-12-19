@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { metadata as benchmarksMetadata } from "@/app/benchmarks/page";
 import {
   BENCHMARK_FAMILIES,
   NORTH_STAR,
@@ -538,8 +539,8 @@ describe("the /benchmarks page", () => {
   });
 
   it("declares its own address and asks to be indexed", () => {
-    expect(page).toContain('canonical: "/benchmarks"');
-    expect(page).toContain('url: "/benchmarks"');
-    expect(page).toContain("robots: { index: true, follow: true }");
+    expect(benchmarksMetadata.alternates?.canonical).toBe("/benchmarks");
+    expect(benchmarksMetadata.openGraph?.url).toBe("/benchmarks");
+    expect(benchmarksMetadata.robots).toEqual({ index: true, follow: true });
   });
 });

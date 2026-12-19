@@ -6,8 +6,9 @@ export { contentType, size } from "@/lib/og-card";
 
 // Conversion pass 2026-11-09 (funnel audit quick win): the share card carries the catalog's prices, read, not retyped.
 const { personal, business } = BILLING_OFFERS;
-export const alt = ogAlt("Pricing");
+const title = "Pricing — Tavonel C-1";
+export const alt = ogAlt(title);
 export default ogCard(
-  "Pricing",
+  title,
   `Free ${TRIAL_ALLOWANCE.days}-day evaluation. ${personal.label} $${personal.priceUsd}/month to ${business.label} $${business.priceUsd}/month. Hard spend limits.`,
 );

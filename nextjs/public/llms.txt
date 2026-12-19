@@ -16,7 +16,7 @@ For agents connecting directly: the remote MCP endpoint is /api/mcp on tavonel.c
 
 ## Pages
 
-- [Home](https://tavonel.com/): Turn PDFs, scans and connected documents into a World your AI can cite, with every answer traced back to the page it came from. The home page also opens the public reference World below, so a reader can check a finished result before compiling their own sources.
+- [Home](https://tavonel.com/): Tavonel C-1 compiles documents into versioned Worlds. Give your AI context it can cite back to exact regions on the source page. The home page also opens the public reference World below, so a reader can check a finished result before compiling their own sources.
 - [Platform](https://tavonel.com/platform): Compile documents into a versioned World with evidence regions, compare versions, read it over MCP and export a signed package.
 - [World](https://tavonel.com/world): Open the public reference corpus as a World of records, relationships and sources, and follow each relationship to its document.
 - [Explore a Compiled World](https://tavonel.com/explore): Inspect a deterministic source-to-world sample and follow a compiled fact back to its exact source location.

@@ -32,7 +32,7 @@ function sectionFor(section: string) {
 export function generateImageMetadata({ params }: { params: { section: string } }) {
   const record = sectionFor(params.section);
   if (!record) return [];
-  return [{ id: record.slug, alt: ogAlt(`Documentation: ${record.title}`), size, contentType }];
+  return [{ id: record.slug, alt: ogAlt(`Documentation: ${record.preview?.title ?? record.title}`), size, contentType }];
 }
 
 export default async function OpengraphImage({ params }: { params: Promise<{ section: string }> }) {
@@ -41,5 +41,5 @@ export default async function OpengraphImage({ params }: { params: Promise<{ sec
   // The page answers 404 for an unknown slug; a card for a page that does not exist would be a
   // preview of nothing.
   if (!record) notFound();
-  return renderOgCard(record.title, record.summary);
+  return renderOgCard(record.preview?.title ?? record.title, record.preview?.description ?? record.summary);
 }

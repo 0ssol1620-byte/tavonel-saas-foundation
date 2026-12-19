@@ -50,8 +50,9 @@ export async function generateMetadata({ params }: { params: Promise<{ section: 
   return {
     title: `${entry.title} — TAVONEL`,
     description: entry.summary,
+    ...entry.preview,
     alternates: { canonical: `/docs/${section}` },
-    openGraph: { url: `/docs/${section}`, type: "website", siteName: "TAVONEL" },
+    openGraph: { ...entry.preview, url: `/docs/${section}`, type: "website", siteName: "TAVONEL" },
   };
 }
 

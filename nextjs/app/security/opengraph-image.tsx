@@ -2,6 +2,7 @@ import { ogAlt, ogCard } from "@/lib/og-card";
 
 export { contentType, size } from "@/lib/og-card";
 
-export const alt = ogAlt("Security");
+const title = "Security — Tavonel C-1";
+export const alt = ogAlt(title);
 
-export default ogCard("Security", "The path a document takes through TAVONEL: what holds its bytes, what never sees them, and who decides what becomes active.");
+export default ogCard(title, "How World access is controlled, how exports are verified, and which operating facts you can check.");

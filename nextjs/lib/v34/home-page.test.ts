@@ -263,7 +263,7 @@ describe("app/page.tsx", () => {
 
   it("keeps the named home title exception", () => {
     const { title } = routeMetadata("home");
-    expect(title).toBe(`TAVONEL — ${BRAND_LINE.headline}`);
+    expect(title).toBe(`Tavonel C-1 — ${BRAND_LINE.headline}`);
     expect(v34Route("home").title).toBe(title);
   });
 });

@@ -14,11 +14,12 @@ describe("routeMetadata", () => {
   it("builds every route's head without page-seo refusing it", () => {
     for (const r of V34_ROUTES) {
       const meta = routeMetadata(r.key);
+      const description = r.seoDescription ?? r.description;
       expect(meta.title).toBe(r.title);
-      expect(meta.description).toBe(r.description);
+      expect(meta.description).toBe(description);
       expect(canonicalOf(r.key)).toBe(r.key === "home" ? "https://tavonel.com/" : r.canonical);
       expect(canonicalOf(r.key).startsWith("https://tavonel.com")).toBe(true);
-      expect(meta.openGraph).toMatchObject({ url: r.path, title: r.title, siteName: "TAVONEL" });
+      expect(meta.openGraph).toMatchObject({ url: r.path, title: r.title, description, siteName: "TAVONEL" });
       // Article routes carry og:type=article with the registry dates; everything else website.
       if (r.schema === "Article" && r.article) {
         expect(meta.openGraph, r.key).toMatchObject({

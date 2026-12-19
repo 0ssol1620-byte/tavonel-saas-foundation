@@ -537,22 +537,14 @@ describe("public copy", () => {
   });
 
   /*
-    D26. One tab-title pattern with one named exception, so the pattern is a rule rather than the
-    six spellings the audit counted. Every advertised page is "X — TAVONEL"; the home page is
-    "TAVONEL — <descriptor>" because it has no section to name, and both halves of it are
-    BRAND_LINE rather than a positioning sentence typed into the page.
+    D26. Section titles end with the site or product name. The home title leads with the
+    product name and uses the brand headline.
   */
-  it("writes one tab-title pattern and names its one exception", () => {
-    /*
-      V34 (D33 §4 #13): the home page takes its head from the registry row, which is the one
-      named exception. Its tab title is still `TAVONEL — ` + BRAND_LINE.headline (the registry test
-      pins the row to that composition); the social title, which carried the headline alone, is
-      now the tab title and still carries the headline.
-    */
+  it("uses the brand headline after the home product name and brand suffixes on sections", () => {
     const home = read("app/page.tsx");
     expect(home).toContain('routeMetadata("home")');
     // Fix round 3: the home tab names the outcome the H1 states.
-    expect(v34Route("home").title).toBe(`TAVONEL — ${BRAND_LINE.headline}`);
+    expect(v34Route("home").title).toBe(`Tavonel C-1 — ${BRAND_LINE.headline}`);
     expect(String(routeMetadata("home").openGraph?.title)).toContain(BRAND_LINE.headline);
     for (const source of [home, read("lib/v34/routes.ts")]) {
       expect(
@@ -564,17 +556,10 @@ describe("public copy", () => {
       read("app/layout.tsx"),
       "the inherited fallback follows the site pattern"
     ).toContain('title: "Knowledge Compiler for AI — TAVONEL"');
-    for (const file of ["app/explore/page.tsx"]) {
-      const titles = [
-        ...read(file).matchAll(/title: "([^"]*TAVONEL[^"]*)"/g),
-      ].map(match => match[1]!);
-      expect(titles.length, `${file} declares a title`).toBeGreaterThan(0);
-      for (const title of titles) expect(title, file).toMatch(/ — TAVONEL$/);
-    }
-    // /contact is a registry page now; every registry title but the home's follows the pattern.
     expect(read("app/contact/page.tsx")).toContain('routeMetadata("contact")');
     for (const route of V34_ROUTES) {
-      if (route.key !== "home") expect(route.title, route.key).toMatch(/ — TAVONEL$/);
+      if (route.key === "home") continue;
+      expect(route.title, route.key).toBe(`${route.heading} — ${route.key === "security" ? "Tavonel C-1" : "TAVONEL"}`);
     }
   });
 

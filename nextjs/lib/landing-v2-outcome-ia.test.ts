@@ -77,7 +77,7 @@ describe("B33 outcome IA cross-surface integration", () => {
   */
   it("publishes the home description consistently, in the head and in llms.txt", () => {
     const sentence =
-      "Turn PDFs, scans and connected documents into a World your AI can cite, with every answer traced back to the page it came from.";
+      "Tavonel C-1 compiles documents into versioned Worlds. Give your AI context it can cite back to exact regions on the source page.";
     // V34 (D33 §4 #16): the home page takes its head from the registry row.
     expect(englishPageSource).toContain('routeMetadata("home")');
     expect(v34Route("home").description).toBe(sentence);

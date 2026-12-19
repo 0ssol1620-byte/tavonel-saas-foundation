@@ -30,9 +30,9 @@ export interface V34RouteRecord {
   readonly path: Route;
   /** Absolute canonical URL on the production origin. */
   readonly canonical: string;
-  /** 50-60 characters ending " — TAVONEL"; home starts "TAVONEL — " and is sized by its own rule. */
+  /** 50-60 characters ending with the site or product name. Home starts with the product name. */
   readonly title: string;
-  /** The page heading: the title without the brand ("TAVONEL — " on home, " — TAVONEL" elsewhere). */
+  /** The page heading without the brand. */
   readonly heading: string;
   /**
    * 120-132 characters, no semicolons. A search result truncates the snippet at roughly 920px,
@@ -41,6 +41,8 @@ export interface V34RouteRecord {
    * both ends -- a held route is preview-only and is not sized to a snippet.
    */
   readonly description: string;
+  /** Search and social description when the page lead needs different copy. */
+  readonly seoDescription?: string;
   readonly release: V34Release;
   readonly nav: { readonly group: V34NavGroup; readonly label: string } | null;
   readonly primaryNav?: true;
@@ -60,15 +62,16 @@ export interface V34RouteRecord {
 }
 
 export const V34_ORIGIN = "https://tavonel.com";
-const SUFFIX = " — TAVONEL";
-const HOME_PREFIX = "TAVONEL — ";
+const HOME_PREFIX = "Tavonel C-1 — ";
 
-type Row = Omit<V34RouteRecord, "heading" | "canonical" | "sitemap" | "measured">;
+type Row = Omit<V34RouteRecord, "heading" | "canonical" | "sitemap" | "measured"> & {
+  readonly titleBrand?: string;
+};
 
 /* A held route renders only in preview and when V34_SHOW_HELD is set; production answers 404. */
 const ROWS: readonly Row[] = [
-  { key: "home", path: "/", title: "TAVONEL — Context your AI can cite, compiled from your documents.",
-    description: "Turn PDFs, scans and connected documents into a World your AI can cite, with every answer traced back to the page it came from.",
+  { key: "home", path: "/", title: "Tavonel C-1 — Context your AI can cite, compiled from your documents.",
+    description: "Tavonel C-1 compiles documents into versioned Worlds. Give your AI context it can cite back to exact regions on the source page.",
     release: "live", nav: null, schema: "WebPage", ogLabel: "Knowledge Compiler for AI" },
   { key: "platform", path: "/platform", title: "Compile documents into a World AI can cite",
     description: "Compile documents into a versioned World with evidence regions, compare versions, read it over MCP and export a signed package.",
@@ -112,8 +115,9 @@ const ROWS: readonly Row[] = [
   { key: "developers", path: "/developers", title: "Build on the TAVONEL MCP server and HTTP API",
     description: "Read a World from code with read-only MCP tools on a local server, manage API keys and call the HTTP API, with scripts to verify.",
     release: "live", nav: { group: "build-trust", label: "Developers" }, schema: "WebPage", ogLabel: "Developers" },
-  { key: "security", path: "/security", title: "Security practices and verifiable exports",
+  { key: "security", path: "/security", title: "Security practices and verifiable exports", titleBrand: "Tavonel C-1",
     description: "How access to a World is controlled, how exports are signed and checked, and which operating facts you can verify yourself today.",
+    seoDescription: "See how Tavonel C-1 controls access to a World, how exports are signed and checked, and which operating facts you can verify.",
     release: "live", nav: { group: "build-trust", label: "Security" }, schema: "WebPage", ogLabel: "Security" },
   // held: the approval workflow is not shipped, only an audit export. Live with an approval and audit capability receipt.
   { key: "governance", path: "/governance", title: "Review and approval for compiled knowledge",
@@ -217,11 +221,11 @@ const ROWS: readonly Row[] = [
     release: "live", nav: null, schema: "Article", article: { published: "2026-11-17", modified: "2026-11-17" }, ogLabel: "Journal" },
 ];
 
-export const V34_ROUTES: readonly V34RouteRecord[] = ROWS.map((row) => {
+export const V34_ROUTES: readonly V34RouteRecord[] = ROWS.map(({ titleBrand = "TAVONEL", ...row }) => {
   const live = row.release === "live";
   return {
     ...row,
-    title: row.key === "home" ? row.title : `${row.title}${SUFFIX}`,
+    title: row.key === "home" ? row.title : `${row.title} — ${titleBrand}`,
     heading: row.key === "home" ? row.title.slice(HOME_PREFIX.length) : row.title,
     canonical: `${V34_ORIGIN}${row.path === "/" ? "" : row.path}`,
     sitemap: live,

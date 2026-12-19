@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/page-seo";
 import { routeViewport } from "@/lib/v34/route-metadata";
 /*
   Not `@/app/solutions/...`: importing a page module imports its stylesheets, and /explore drew none
@@ -42,13 +42,12 @@ import secCorpusManifest from "@/public/explore-sample/sec-corpus-manifest.json"
 
 export const viewport = routeViewport("/explore");
 
-export const metadata: Metadata = {
-  title: "Explore a Compiled World and its evidence — TAVONEL",
+export const metadata = pageMetadata({
+  title: "Explore a Compiled World and its evidence — Tavonel C-1",
   description:
-    "Step inside a compiled World: open any object to the filing, the page and the exact region it came from, and see what four later filings rebuilt.",
-  alternates: { canonical: "/explore" },
-  openGraph: { url: "/explore", type: "website", siteName: "TAVONEL" },
-};
+    "Explore the Tavonel C-1 reference World, trace objects to exact regions in the source filings and see how later filings changed it.",
+  canonical: "/explore",
+});
 
 /*
   A server component, so the compile happens once, at build time, on the server.

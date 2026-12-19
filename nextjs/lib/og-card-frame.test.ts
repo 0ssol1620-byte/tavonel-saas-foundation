@@ -2,6 +2,7 @@ import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { describe, expect, it } from "vitest";
+import McpOgImage, { generateImageMetadata } from "../app/docs/[section]/opengraph-image";
 
 import { renderOgCard } from "./og-card";
 import { BRAND_LINE } from "./site-navigation";
@@ -24,13 +25,28 @@ import { BRAND_LINE } from "./site-navigation";
 */
 const FRAME = resolve(import.meta.dirname, "../public/og/evidence-frame.png");
 
-describe("Pricing card", () => {
-  it("renders a valid PNG, and /ko/pricing has no card of its own (it redirects with a 308)", async () => {
-    const english = await import("../app/pricing/opengraph-image");
+describe("Tavonel C-1 share cards", () => {
+  it.each([
+    ["/", () => import("../app/opengraph-image")],
+    ["/explore", () => import("../app/explore/opengraph-image")],
+    ["/pricing", () => import("../app/pricing/opengraph-image")],
+    ["/benchmarks", () => import("../app/benchmarks/opengraph-image")],
+    ["/security", () => import("../app/security/opengraph-image")],
+  ] as const)("%s renders a PNG with branded alt text", async (_path, load) => {
+    const card = await load();
+    expect(card.alt).toContain("Tavonel C-1");
+    expect(pngHeader(Buffer.from(await card.default().arrayBuffer()))).toEqual({ width: 1200, height: 630 });
+  });
+
+  it("renders the branded MCP card from the documentation section", async () => {
+    const params = { section: "mcp" };
+    expect(generateImageMetadata({ params })).toMatchObject([{ id: "mcp", alt: expect.stringContaining("Tavonel C-1") }]);
+    const image = await McpOgImage({ params: Promise.resolve(params) });
+    expect(pngHeader(Buffer.from(await image.arrayBuffer()))).toEqual({ width: 1200, height: 630 });
+  });
+
+  it("has no separate /ko/pricing card for the redirect", () => {
     expect(existsSync(resolve(import.meta.dirname, "../app/ko"))).toBe(false);
-    const bytes = Buffer.from(await english.default().arrayBuffer());
-    expect(pngHeader(bytes)).toEqual({ width: 1200, height: 630 });
-    expect(bytes.length).toBeGreaterThan(1000);
   });
 });
 
