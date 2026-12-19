@@ -46,16 +46,12 @@ describe("stemEnglishToken", () => {
     expect(stemEnglishToken("researches")).toBe("research");
     expect(stemEnglishToken("starting")).toBe("start");
     expect(stemEnglishToken("started")).toBe("start");
-    expect(stemEnglishToken("starts")).toBe("start");
     expect(stemEnglishToken("joined")).toBe("join");
     expect(stemEnglishToken("joining")).toBe("join");
-    expect(stemEnglishToken("joins")).toBe("join");
     expect(stemEnglishToken("adopted")).toBe("adopt");
     expect(stemEnglishToken("adopting")).toBe("adopt");
-    expect(stemEnglishToken("adopts")).toBe("adopt");
     expect(stemEnglishToken("working")).toBe("work");
     expect(stemEnglishToken("worked")).toBe("work");
-    expect(stemEnglishToken("works")).toBe("work");
     expect(stemEnglishToken("volunteering")).toBe("volunteer");
     expect(stemEnglishToken("agencies")).toBe("agency");
     expect(stemEnglishToken("hobbies")).toBe("hobby");
@@ -63,8 +59,6 @@ describe("stemEnglishToken", () => {
     expect(stemEnglishToken("studied")).toBe("study");
     expect(stemEnglishToken("married")).toBe("marry");
     expect(stemEnglishToken("carried")).toBe("carry");
-    expect(stemEnglishToken("corrections")).toBe("correction");
-    expect(stemEnglishToken("judgments")).toBe("judgment");
     expect(stemEnglishToken("focuses")).toBe("focus");
     expect(stemEnglishToken("taxes")).toBe("tax");
     expect(stemEnglishToken("watches")).toBe("watch");
@@ -138,7 +132,18 @@ describe("normalizeBm25Tokens & bm25Tokens", () => {
     expect(BM25_STOP_WORDS.has("is")).toBe(true);
     expect(BM25_STOP_WORDS.has("of")).toBe(true);
     expect(normalizeBm25Tokens(["did", "caroline", "research"])).toEqual(["caroline", "research"]);
-    expect(normalizeBm25Tokens(["what", "is", "the", "of", "in", "judgments"])).toEqual(["judgment"]);
+    expect(normalizeBm25Tokens(["what", "is", "the", "of", "in", "judgments"])).toEqual(["judgments"]);
+  });
+
+  it("keeps singular and plural noun forms distinct (no generic -s stripping)", () => {
+    for (const word of ["wheels", "projects", "corrections", "judgments", "starts", "joins", "adopts", "works"]) {
+      expect(stemEnglishToken(word)).toBe(word);
+    }
+    expect(stemEnglishToken("wheels")).not.toBe(stemEnglishToken("wheel"));
+    expect(stemEnglishToken("projects")).not.toBe(stemEnglishToken("project"));
+    // Verb inflections still normalize: q-a10 brake forms and c00 research/researching.
+    expect(stemEnglishToken("braking")).toBe("brake");
+    expect(stemEnglishToken("researching")).toBe("research");
   });
 
   it("matches locomo_c00_q003 query 'research' against gold text 'Researching'", () => {
@@ -152,5 +157,35 @@ describe("normalizeBm25Tokens & bm25Tokens", () => {
     expect(goldNorm).toContain("caroline");
     expect(goldNorm).toContain("research");
     expect(goldNorm).toContain("agency");
+  });
+
+  it("keeps q-a10 'wheels' strong instead of folding it into 'wheel'", () => {
+    const queryNorm = normalizeBm25Tokens(expandedTokens(
+      "In FIG. 1, what numerals label the brake pedal and master cylinder at the top right, and the two wheels marked R and F at the bottom?",
+    ));
+    const wheelNumeralUnit = bm25Tokens(
+      "When the first and second wheels 14 and 15 are in the normal braking operation without any slipping, the system is as shown in FIG.",
+    );
+    const singularWheelUnit = bm25Tokens(
+      "With both wheel brakes 12 and 13 being in the anti-lock mode, the spool 22 of the release valve 20.",
+    );
+    expect(queryNorm).toContain("wheels");
+    expect(queryNorm).not.toContain("wheel");
+    expect(wheelNumeralUnit).toContain("wheels");
+    expect(wheelNumeralUnit).toContain("brake");
+    expect(singularWheelUnit).not.toContain("wheels");
+  });
+
+  it("does not promote c07_q000 'projects' distractors through plural folding", () => {
+    const queryNorm = normalizeBm25Tokens(expandedTokens(
+      "What kind of project was Jolene working on in the beginning of January 2023?",
+    ));
+    const futureDistractor = bm25Tokens(
+      "D22:8 Jolene: In the future, I'm aiming to work on projects that make a real difference to communities. It's about connecting my passion for engineering with my commitment to making a positive impact.",
+    );
+    expect(queryNorm).toContain("project");
+    expect(queryNorm).toContain("work");
+    expect(futureDistractor).not.toContain("project");
+    expect(futureDistractor).toContain("projects");
   });
 });

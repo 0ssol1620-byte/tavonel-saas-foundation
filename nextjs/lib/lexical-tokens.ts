@@ -254,11 +254,9 @@ export function stemEnglishToken(token: string): string {
     return token;
   }
 
-  if (token.length >= 4 && token.endsWith("s") && !/(ss|us|is|os)$/.test(token)) {
-    const base = token.slice(0, -1);
-    if (/[aeiouy]/.test(base)) return base;
-    return token;
-  }
+  // Deliberately no generic "-s" plural stripping: folding singular/plural noun forms
+  // ("wheels" -> "wheel", "projects" -> "project") merges their document frequencies and
+  // demotes high-IDF evidence ("wheels 14 and 15") while promoting incidental plural mentions.
 
   return token;
 }

@@ -109,7 +109,7 @@ describe("unit-type signal channels (Chunk / Claim / Entity)", () => {
     expect(ids).not.toContain("u-claim-2");
   });
 
-  it("chunkChannel and claimChannel normalize English inflections symmetrically", () => {
+  it("chunkChannel and claimChannel normalize English verb inflections symmetrically, keeping plural nouns distinct", () => {
     const inflectedUnits: SotaPoolUnit[] = [
       { id: "sec-drive", unitType: "section", text: "Margin expansion was driven by factory automation." },
       { id: "sec-judge", unitType: "section", text: "Management judgment on revenue recognition remained conservative." },
@@ -118,10 +118,12 @@ describe("unit-type signal channels (Chunk / Claim / Entity)", () => {
       { id: "claim-judge", unitType: "claim", text: "Audit judgment confirmed compliance." },
     ];
     expect(chunkChannel(["drove"], inflectedUnits).map((e) => e.id)).toEqual(["sec-drive"]);
-    expect(chunkChannel(["judgments"], inflectedUnits).map((e) => e.id)).toEqual(["sec-judge"]);
+    expect(chunkChannel(["judgment"], inflectedUnits).map((e) => e.id)).toEqual(["sec-judge"]);
+    expect(chunkChannel(["judgments"], inflectedUnits)).toEqual([]);
     expect(chunkChannel(["did", "caroline", "research"], inflectedUnits)[0]?.id).toBe("sec-research");
     expect(claimChannel(["drove"], inflectedUnits, []).map((e) => e.id)).toEqual(["claim-drive"]);
-    expect(claimChannel(["judgments"], inflectedUnits, []).map((e) => e.id)).toEqual(["claim-judge"]);
+    expect(claimChannel(["judgment"], inflectedUnits, []).map((e) => e.id)).toEqual(["claim-judge"]);
+    expect(claimChannel(["judgments"], inflectedUnits, [])).toEqual([]);
   });
 });
 
