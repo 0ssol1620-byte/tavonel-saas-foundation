@@ -1,0 +1,101 @@
+# 8,192-token reranker config + Anchor-3 dynamic packing (2026-12-19)
+
+Research Patch 5 (P1): `bge-reranker-v2-m3` at 8,192 tokens, cosine 0.88 dedup, and
+`tau_min = 0.25` Anchor-3 dynamic packing. Everything here is measurement-only and
+default-OFF on the production paths unless explicitly stated.
+
+## 1. Where the 8,192-token reranker is wired
+
+| Path | Model | Context window | How it is enforced |
+| --- | --- | --- | --- |
+| `retrieval-runtime/main.py` (self-hosted Flash service) | `BAAI/bge-reranker-v2-m3` @`953dc6f6` | **8,192 tokens** | `/rerank` calls `FlagReranker.compute_score(..., normalize=True, max_length=<effective>)`; default 8192. `/model-info` exposes `reranker.maxLength`. Env override `TAVONEL_RERANKER_MAX_LENGTH`, clamped to `[512, 8192]`, invalid values fall back to 8192. |
+| Legacy RunPod TEI profile (`bge-m3-v1`) | `BAAI/bge-reranker-v2-m3` @`953dc6f6` | model-native (8,192) | TS adapter (`reranker-adapter-runpod.ts`) forwards the full candidate text to TEI; TEI uses the served model's max input length. |
+| Hosted production (`bge-m3-cloudflare-v1`) | `@cf/baai/bge-reranker-base` | 512 tokens | Unchanged. `reranker-adapter-cloudflare.ts` windows query/text to 3,500 chars so the gateway never rejects a long section. This Workers AI model cannot serve 8,192 tokens. |
+
+Why the explicit `max_length` matters: `FlagReranker.compute_score` defaults to
+`max_length=512`; without passing it, the 8,192-token model silently truncates the tail of
+long 10-K sections and multi-turn sessions (FlagEmbedding issue #990). The fix is in
+`retrieval-runtime/main.py` (module docstring, `/model-info`, `/rerank`) and covered by
+`retrieval-runtime/test_main.py` (default 8192, env override, low/high/invalid clamping).
+
+### Safety boundaries
+
+- No retrieval profile identity changed (`profileDigest` untouched), so no existing World
+  needs a recompile and no silent rank mixing can occur.
+- Production hosted path still uses `bge-reranker-base` (512t). Moving production to the
+  8,192t `bge-reranker-v2-m3` is a **new hosted profile + reindex** (and a provider that
+  hosts v2-m3), not a flip of `TAVONEL_RERANKER_MAX_LENGTH` (that env var only affects the
+  self-hosted `retrieval-runtime` service).
+- Named constants `BGE_RERANKER_V2_M3_MAX_TOKENS = 8192` and
+  `CLOUDFLARE_BGE_RERANKER_BASE_MAX_TOKENS = 512` live in `nextjs/lib/retrieval-profile.ts`
+  so a future profile switch cannot inherit the wrong window by accident.
+
+## 2. Anchor-3 dynamic packing (SOTAWIRE `packing` switch)
+
+Implemented in `nextjs/lib/anchor-packing.ts` and wired into
+`runRetrievalPipeline` (`nextjs/lib/retrieval-pipeline.ts`) behind the SOTAWIRE
+measurement config (`input.sota.packing`). Off by default: production Ask/Search routes
+never pass `input.sota`, and the flag-off golden test is unchanged.
+
+Algorithm:
+
+1. Pin up to **3** reranked anchors first (stubs shorter than 20 characters are already
+   excluded by `pickSemanticAnchors`).
+2. Walk the remaining World-Gate-eligible candidates in rank order and drop any non-anchor
+   whose normalized reranker probability is below `tauMin` (**0.25**).
+   - Scores in `[0, 1]` are treated as already-normalized probabilities (TEI/Workers AI
+     adapters); scores outside that range are mapped through the logistic sigmoid.
+3. Drop any candidate whose cosine similarity to an already-selected candidate is
+   `>= duplicateCosineThreshold` (**0.88**). Embeddings are loaded for the eligible
+   candidates from `foundation_retrieval_embeddings` scoped to
+   `(workspace_key, retrieval_profile_id, unit_id in (...))`; if that read fails or rows are
+   missing, the stage degrades to deterministic token-frequency cosine over the same text
+   and records a degradation instead of failing the request.
+4. Skip candidates that would exceed the token budget (`tokenBudget`, default **1,250**,
+   plus **16** framing tokens per unit) and continue greedily; the final packet is also
+   capped by `contextLimit`.
+5. If the reranker did not run (`rerankerApplied = false`), packing is skipped safely with
+   degradation `sota anchor packing skipped: reranker not applied` and the previous
+   selection path (MMR / ranked top-K) applies.
+
+Config (fail-closed; unknown keys throw via `assertSotaWiringConfig`):
+
+```json
+{
+  "sota": {
+    "packing": {
+      "tokenBudget": 1250,
+      "tauMin": 0.25,
+      "duplicateCosineThreshold": 0.88,
+      "anchorCount": 3
+    }
+  }
+}
+```
+
+`packing: true` uses the defaults. Bounds: `tokenBudget` integer 128..4096, `tauMin` and
+`duplicateCosineThreshold` finite in (0, 1], `anchorCount` integer 1..10.
+
+Measurement diagnostics (`diagnostics.sota`, internal; also surfaced as integer
+`channelCounts` in the measurement-only route): `packingApplied`, `packingSelectedCount`,
+`packingAnchorsSelected`, `packingUsedTokens`, `packingDroppedByTauMin`,
+`packingDroppedByDuplicate`, `packingDroppedByBudget`.
+
+## 3. Verification
+
+```bash
+cd nextjs
+node_modules/.bin/vitest run lib/anchor-packing.test.ts lib/sota-wiring.test.ts \
+  lib/retrieval-sota-wiring.test.ts lib/retrieval-sota-flag-off.test.ts \
+  lib/retrieval-sota-ablation-dry.test.ts lib/sota-measurement-route.test.ts \
+  lib/retrieval-store.test.ts lib/retrieval-profile.test.ts
+cd ../retrieval-runtime
+py -3 test_main.py
+```
+
+## 4. Rollback
+
+- Packing: drop `packing` from the measurement `sota` config (nothing in production sets it).
+- 8,192 window: unset `TAVONEL_RERANKER_MAX_LENGTH` (restores default 8192 for
+  `bge-reranker-v2-m3`) or revert the `retrieval-runtime/main.py` commit; hosted production
+  is untouched either way.

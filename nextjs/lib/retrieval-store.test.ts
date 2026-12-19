@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { persistRetrievalEmbeddings, persistRetrievalUnits } from "./retrieval-store";
+import { loadRetrievalEmbeddings, persistRetrievalEmbeddings, persistRetrievalUnits } from "./retrieval-store";
 import type { RetrievalUnit } from "./retrieval-units";
 
 // Drives the REAL persist functions; only the network boundary (fetch -> PostgREST)
@@ -214,6 +214,52 @@ describe("persistRetrievalUnits batching", () => {
     });
     expect(result).toEqual({ ok: false, code: "RETRIEVAL_STORE_WRITE_FAILED" });
     expect(posts()).toHaveLength(1);
+  });
+});
+
+describe("loadRetrievalEmbeddings", () => {
+  it("loads profile-scoped vectors for admitted ids, parses pgvector text and arrays, and drops malformed rows", async () => {
+    handler = () => respond(200, [
+      { unit_id: "retrieval-unit-a", embedding: "[1, 0, 0.5]" },
+      { unit_id: "retrieval-unit-b", embedding: [0, 1, 0] },
+      { unit_id: "retrieval-unit-c", embedding: "[1, not-a-number, 0]" },
+      { unit_id: "retrieval-unit-d", embedding: "not-a-vector" },
+    ]);
+    const result = await loadRetrievalEmbeddings({
+      workspaceKey: WORKSPACE,
+      retrievalProfileId: "profile-fixture",
+      unitIds: ["retrieval-unit-a", "retrieval-unit-b", "retrieval-unit-c", "retrieval-unit-d", "retrieval-unit-a"],
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect([...result.value.keys()]).toEqual(["retrieval-unit-a", "retrieval-unit-b"]);
+    expect(result.value.get("retrieval-unit-a")).toEqual([1, 0, 0.5]);
+    expect(result.value.get("retrieval-unit-b")).toEqual([0, 1, 0]);
+    expect(calls).toHaveLength(1);
+    const url = decodeURIComponent(calls[0]!.url);
+    expect(url).toContain(`workspace_key=eq.${WORKSPACE}`);
+    expect(url).toContain("retrieval_profile_id=eq.profile-fixture");
+    expect(url).toContain("unit_id=in.(retrieval-unit-a,retrieval-unit-b,retrieval-unit-c,retrieval-unit-d)");
+    expect(calls[0]!.method).toBe("GET");
+  });
+
+  it("returns an empty map without a fetch for no ids, and fails closed on a store error", async () => {
+    const empty = await loadRetrievalEmbeddings({
+      workspaceKey: WORKSPACE, retrievalProfileId: "profile-fixture", unitIds: [],
+    });
+    expect(empty).toEqual({ ok: true, value: new Map() });
+    expect(calls).toHaveLength(0);
+
+    handler = () => respond(500, null);
+    const failed = await loadRetrievalEmbeddings({
+      workspaceKey: WORKSPACE, retrievalProfileId: "profile-fixture", unitIds: ["retrieval-unit-a"],
+    });
+    expect(failed).toEqual({ ok: false, code: "RETRIEVAL_STORE_READ_FAILED" });
+
+    const invalidProfile = await loadRetrievalEmbeddings({
+      workspaceKey: WORKSPACE, retrievalProfileId: "", unitIds: ["retrieval-unit-a"],
+    });
+    expect(invalidProfile).toEqual({ ok: false, code: "RETRIEVAL_SCOPE_INVALID" });
   });
 });
 
