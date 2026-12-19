@@ -192,7 +192,7 @@
     "body": null
    },
    {
-    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_units?select=unit_id%2Cunit_type%2Cdocument_id%2Cdocument_version_key%2Ctext%2Cpage_number1%2Cbbox1000%2Cclaim_ids%2Centity_ids%2Cevidence_ids%2Cauthority&workspace_key=eq.pilot-acme01&compile_run_id=eq.retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&unit_id=in.%28retrieval-unit-1%2Cretrieval-unit-3%2Cretrieval-unit-2%29",
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_units?select=unit_id%2Cunit_type%2Cdocument_id%2Cdocument_version_key%2Ctext%2Cpage_number1%2Cbbox1000%2Cclaim_ids%2Centity_ids%2Cevidence_ids%2Cauthority%2Cvalid_from%2Cvalid_to&workspace_key=eq.pilot-acme01&compile_run_id=eq.retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&unit_id=in.%28retrieval-unit-1%2Cretrieval-unit-3%2Cretrieval-unit-2%29",
     "body": null
    },
    {
@@ -208,7 +208,7 @@
     "body": null
    },
    {
-    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_units?select=unit_id%2Cunit_type%2Cdocument_id%2Cdocument_version_key%2Ctext%2Cpage_number1%2Cbbox1000%2Cclaim_ids%2Centity_ids%2Cevidence_ids%2Cauthority&workspace_key=eq.pilot-acme01&compile_run_id=eq.retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&unit_id=in.%28retrieval-unit-1%2Cretrieval-unit-2%2Cretrieval-unit-3%29",
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_units?select=unit_id%2Cunit_type%2Cdocument_id%2Cdocument_version_key%2Ctext%2Cpage_number1%2Cbbox1000%2Cclaim_ids%2Centity_ids%2Cevidence_ids%2Cauthority%2Cvalid_from%2Cvalid_to&workspace_key=eq.pilot-acme01&compile_run_id=eq.retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&unit_id=in.%28retrieval-unit-1%2Cretrieval-unit-2%2Cretrieval-unit-3%29",
     "body": null
    },
    {
@@ -424,7 +424,7 @@
     "body": null
    },
    {
-    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_units?select=unit_id%2Cunit_type%2Cdocument_id%2Cdocument_version_key%2Ctext%2Cpage_number1%2Cbbox1000%2Cclaim_ids%2Centity_ids%2Cevidence_ids%2Cauthority&workspace_key=eq.pilot-acme01&compile_run_id=eq.retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&unit_id=in.%28retrieval-unit-1%2Cretrieval-unit-3%2Cretrieval-unit-2%29",
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_units?select=unit_id%2Cunit_type%2Cdocument_id%2Cdocument_version_key%2Ctext%2Cpage_number1%2Cbbox1000%2Cclaim_ids%2Centity_ids%2Cevidence_ids%2Cauthority%2Cvalid_from%2Cvalid_to&workspace_key=eq.pilot-acme01&compile_run_id=eq.retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&unit_id=in.%28retrieval-unit-1%2Cretrieval-unit-3%2Cretrieval-unit-2%29",
     "body": null
    },
    {
@@ -440,7 +440,7 @@
     "body": null
    },
    {
-    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_units?select=unit_id%2Cunit_type%2Cdocument_id%2Cdocument_version_key%2Ctext%2Cpage_number1%2Cbbox1000%2Cclaim_ids%2Centity_ids%2Cevidence_ids%2Cauthority&workspace_key=eq.pilot-acme01&compile_run_id=eq.retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&unit_id=in.%28retrieval-unit-1%2Cretrieval-unit-2%2Cretrieval-unit-3%29",
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_units?select=unit_id%2Cunit_type%2Cdocument_id%2Cdocument_version_key%2Ctext%2Cpage_number1%2Cbbox1000%2Cclaim_ids%2Centity_ids%2Cevidence_ids%2Cauthority%2Cvalid_from%2Cvalid_to&workspace_key=eq.pilot-acme01&compile_run_id=eq.retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&unit_id=in.%28retrieval-unit-1%2Cretrieval-unit-2%2Cretrieval-unit-3%29",
     "body": null
    },
    {
@@ -648,7 +648,7 @@
     "body": null
    },
    {
-    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_units?select=unit_id%2Cunit_type%2Cdocument_id%2Cdocument_version_key%2Ctext%2Cpage_number1%2Cbbox1000%2Cclaim_ids%2Centity_ids%2Cevidence_ids%2Cauthority&workspace_key=eq.pilot-acme01&compile_run_id=eq.retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&unit_id=in.%28retrieval-unit-1%2Cretrieval-unit-3%29",
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_units?select=unit_id%2Cunit_type%2Cdocument_id%2Cdocument_version_key%2Ctext%2Cpage_number1%2Cbbox1000%2Cclaim_ids%2Centity_ids%2Cevidence_ids%2Cauthority%2Cvalid_from%2Cvalid_to&workspace_key=eq.pilot-acme01&compile_run_id=eq.retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&unit_id=in.%28retrieval-unit-1%2Cretrieval-unit-3%29",
     "body": null
    },
    {
@@ -664,7 +664,7 @@
     "body": null
    },
    {
-    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_units?select=unit_id%2Cunit_type%2Cdocument_id%2Cdocument_version_key%2Ctext%2Cpage_number1%2Cbbox1000%2Cclaim_ids%2Centity_ids%2Cevidence_ids%2Cauthority&workspace_key=eq.pilot-acme01&compile_run_id=eq.retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&unit_id=in.%28retrieval-unit-1%2Cretrieval-unit-2%2Cretrieval-unit-3%29",
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_units?select=unit_id%2Cunit_type%2Cdocument_id%2Cdocument_version_key%2Ctext%2Cpage_number1%2Cbbox1000%2Cclaim_ids%2Centity_ids%2Cevidence_ids%2Cauthority%2Cvalid_from%2Cvalid_to&workspace_key=eq.pilot-acme01&compile_run_id=eq.retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&unit_id=in.%28retrieval-unit-1%2Cretrieval-unit-2%2Cretrieval-unit-3%29",
     "body": null
    },
    {
@@ -960,7 +960,7 @@
     "body": null
    },
    {
-    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_units?select=unit_id%2Cunit_type%2Cdocument_id%2Cdocument_version_key%2Ctext%2Cpage_number1%2Cbbox1000%2Cclaim_ids%2Centity_ids%2Cevidence_ids%2Cauthority&workspace_key=eq.pilot-acme01&compile_run_id=eq.retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&unit_id=in.%28retrieval-unit-1%2Cretrieval-unit-3%2Cretrieval-unit-2%29",
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_units?select=unit_id%2Cunit_type%2Cdocument_id%2Cdocument_version_key%2Ctext%2Cpage_number1%2Cbbox1000%2Cclaim_ids%2Centity_ids%2Cevidence_ids%2Cauthority%2Cvalid_from%2Cvalid_to&workspace_key=eq.pilot-acme01&compile_run_id=eq.retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&unit_id=in.%28retrieval-unit-1%2Cretrieval-unit-3%2Cretrieval-unit-2%29",
     "body": null
    },
    {
@@ -976,7 +976,7 @@
     "body": null
    },
    {
-    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_units?select=unit_id%2Cunit_type%2Cdocument_id%2Cdocument_version_key%2Ctext%2Cpage_number1%2Cbbox1000%2Cclaim_ids%2Centity_ids%2Cevidence_ids%2Cauthority&workspace_key=eq.pilot-acme01&compile_run_id=eq.retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&unit_id=in.%28retrieval-unit-1%2Cretrieval-unit-2%2Cretrieval-unit-4%2Cretrieval-unit-5%2Cretrieval-unit-3%29",
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_units?select=unit_id%2Cunit_type%2Cdocument_id%2Cdocument_version_key%2Ctext%2Cpage_number1%2Cbbox1000%2Cclaim_ids%2Centity_ids%2Cevidence_ids%2Cauthority%2Cvalid_from%2Cvalid_to&workspace_key=eq.pilot-acme01&compile_run_id=eq.retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&unit_id=in.%28retrieval-unit-1%2Cretrieval-unit-2%2Cretrieval-unit-4%2Cretrieval-unit-5%2Cretrieval-unit-3%29",
     "body": null
    },
    {
@@ -1200,7 +1200,7 @@
     "body": null
    },
    {
-    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_units?select=unit_id%2Cunit_type%2Cdocument_id%2Cdocument_version_key%2Ctext%2Cpage_number1%2Cbbox1000%2Cclaim_ids%2Centity_ids%2Cevidence_ids%2Cauthority&workspace_key=eq.pilot-acme01&compile_run_id=eq.retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&unit_id=in.%28retrieval-unit-1%2Cretrieval-unit-3%2Cretrieval-unit-2%29",
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_units?select=unit_id%2Cunit_type%2Cdocument_id%2Cdocument_version_key%2Ctext%2Cpage_number1%2Cbbox1000%2Cclaim_ids%2Centity_ids%2Cevidence_ids%2Cauthority%2Cvalid_from%2Cvalid_to&workspace_key=eq.pilot-acme01&compile_run_id=eq.retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&unit_id=in.%28retrieval-unit-1%2Cretrieval-unit-3%2Cretrieval-unit-2%29",
     "body": null
    },
    {
@@ -1216,7 +1216,7 @@
     "body": null
    },
    {
-    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_units?select=unit_id%2Cunit_type%2Cdocument_id%2Cdocument_version_key%2Ctext%2Cpage_number1%2Cbbox1000%2Cclaim_ids%2Centity_ids%2Cevidence_ids%2Cauthority&workspace_key=eq.pilot-acme01&compile_run_id=eq.retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&unit_id=in.%28retrieval-unit-1%2Cretrieval-unit-2%2Cretrieval-unit-3%29",
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_units?select=unit_id%2Cunit_type%2Cdocument_id%2Cdocument_version_key%2Ctext%2Cpage_number1%2Cbbox1000%2Cclaim_ids%2Centity_ids%2Cevidence_ids%2Cauthority%2Cvalid_from%2Cvalid_to&workspace_key=eq.pilot-acme01&compile_run_id=eq.retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&unit_id=in.%28retrieval-unit-1%2Cretrieval-unit-2%2Cretrieval-unit-3%29",
     "body": null
    },
    {
@@ -1543,7 +1543,7 @@
     "body": null
    },
    {
-    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_units?select=unit_id%2Cunit_type%2Cdocument_id%2Cdocument_version_key%2Ctext%2Cpage_number1%2Cbbox1000%2Cclaim_ids%2Centity_ids%2Cevidence_ids%2Cauthority&workspace_key=eq.pilot-acme01&compile_run_id=eq.retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&unit_id=in.%28retrieval-unit-6%2Cretrieval-unit-3%2Cretrieval-unit-2%2Cretrieval-unit-1%29",
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_units?select=unit_id%2Cunit_type%2Cdocument_id%2Cdocument_version_key%2Ctext%2Cpage_number1%2Cbbox1000%2Cclaim_ids%2Centity_ids%2Cevidence_ids%2Cauthority%2Cvalid_from%2Cvalid_to&workspace_key=eq.pilot-acme01&compile_run_id=eq.retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&unit_id=in.%28retrieval-unit-6%2Cretrieval-unit-3%2Cretrieval-unit-2%2Cretrieval-unit-1%29",
     "body": null
    },
    {
@@ -1559,7 +1559,7 @@
     "body": null
    },
    {
-    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_units?select=unit_id%2Cunit_type%2Cdocument_id%2Cdocument_version_key%2Ctext%2Cpage_number1%2Cbbox1000%2Cclaim_ids%2Centity_ids%2Cevidence_ids%2Cauthority&workspace_key=eq.pilot-acme01&compile_run_id=eq.retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&unit_id=in.%28retrieval-unit-1%2Cretrieval-unit-2%2Cretrieval-unit-6%2Cretrieval-unit-3%29",
+    "url": "https://fixture.supabase.co/rest/v1/foundation_retrieval_units?select=unit_id%2Cunit_type%2Cdocument_id%2Cdocument_version_key%2Ctext%2Cpage_number1%2Cbbox1000%2Cclaim_ids%2Centity_ids%2Cevidence_ids%2Cauthority%2Cvalid_from%2Cvalid_to&workspace_key=eq.pilot-acme01&compile_run_id=eq.retrieval-run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&unit_id=in.%28retrieval-unit-1%2Cretrieval-unit-2%2Cretrieval-unit-6%2Cretrieval-unit-3%29",
     "body": null
    },
    {

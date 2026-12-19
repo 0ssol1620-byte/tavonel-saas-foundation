@@ -4465,6 +4465,13 @@ export const AFFECTED_GROUPS = Object.freeze([
   affectedGroup('c1-compile-late-filter',
     /^nextjs\/lib\/compile-late-filter(?:\.test)?\.ts$/,
     { unitFiles: ['lib/compile-late-filter.test.ts'] }),
+  // Retrieval temporal validity (2026-12-19, Patch 2): the ISO-day guard, the date-prefixed
+  // rerank with its bounded temporal boost and chronological packing, and the suites that
+  // hold them including the migration text check. Retrieval-only logic; no route, browser or
+  // worker lane. The migration SQL keeps its database-contract owner. Never nativeReuse.
+  affectedGroup('retrieval-temporal',
+    /^nextjs\/lib\/(?:iso-day|temporal-rerank|retrieval-(?:pipeline-temporal|temporal-migration|temporal-units))(?:\.test)?\.ts$/,
+    { unitFiles: ['lib/retrieval-pipeline-temporal.test.ts', 'lib/retrieval-temporal-migration.test.ts', 'lib/retrieval-temporal-units.test.ts', 'lib/temporal-rerank.test.ts'] }),
   ...Object.entries({ ...V34_PROGRAM_AFFECTED_OWNERS, ...V34_PROGRAM_PENDING_OWNERS }).map(([group, { paths, boundPaths = [], unitFiles, browserFiles, externalChecks }]) =>
     affectedGroup(group, new RegExp(`^nextjs/(?:${exactPathAlternation([...paths, ...boundPaths])})$`), { unitFiles, browserFiles, externalChecks, requireExecutedCheck: true })),
 ]);const regularModes = ['100644', '100755'];

@@ -5,6 +5,7 @@ import {
   type ContextPacket,
   type ContextPacketItem,
 } from "./context-packet";
+import { isIsoDay } from "./iso-day";
 import { expandedTokens, tokens } from "./lexical-tokens";
 import { DOCUMENT_CONTENT_NOTICE, trustOf, type DocumentContentTrust } from "./document-content-trust";
 import { entityTerms, entityTier, evidenceWindow, markedWindow, questionTerms, termSpread, type EvidenceWindow } from "./ask-evidence-window";
@@ -36,6 +37,9 @@ export type GroundedChunk = {
   languages: string[];
   temporalRefs: string[];
   retrievalTerms: string[];
+  /** Valid-time interval [validFrom, validTo), YYYY-MM-DD; absent/null when the chunk records none. */
+  validFrom?: string | null;
+  validTo?: string | null;
 };
 
 export type GroundedAnswer = {
@@ -147,6 +151,17 @@ function parseChunk(value: unknown): GroundedChunk | null {
     chunk.authorityScore !== undefined &&
     (typeof chunk.authorityScore !== "number" || !Number.isFinite(chunk.authorityScore) || chunk.authorityScore < 0 || chunk.authorityScore > 1)
   ) return null;
+  // Bitemporal validity: accept camelCase (artifact convention) or snake_case (ledger
+  // convention). A malformed date or an inverted interval rejects the whole chunk rather
+  // than silently dropping the dates -- a unit that lost its validity metadata would rank
+  // as undated and could present a superseded fact as current.
+  const rawValidFrom = chunk.validFrom !== undefined ? chunk.validFrom : chunk.valid_from;
+  const rawValidTo = chunk.validTo !== undefined ? chunk.validTo : chunk.valid_to;
+  if (rawValidFrom !== undefined && rawValidFrom !== null && !isIsoDay(rawValidFrom)) return null;
+  if (rawValidTo !== undefined && rawValidTo !== null && !isIsoDay(rawValidTo)) return null;
+  const validFrom = isIsoDay(rawValidFrom) ? rawValidFrom : null;
+  const validTo = isIsoDay(rawValidTo) ? rawValidTo : null;
+  if (validFrom !== null && validTo !== null && validTo <= validFrom) return null;
   const legacy = legacyAuthority(chunk.authority);
   return {
     chunkId: chunk.chunkId,
@@ -168,6 +183,8 @@ function parseChunk(value: unknown): GroundedChunk | null {
     retrievalTerms: validStringArray(chunk.retrievalTerms, 2_000, 200)
       ? chunk.retrievalTerms.map(item => item.normalize("NFKC").toLocaleLowerCase("und"))
       : tokens(chunk.text),
+    validFrom,
+    validTo,
   };
 }
 
