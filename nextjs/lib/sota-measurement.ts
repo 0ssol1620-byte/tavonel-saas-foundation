@@ -137,10 +137,20 @@ export type SotaMeasurementResponse = {
   }>;
   heldConflicts: ContextPacket["heldConflicts"];
   abstentionReasons: string[];
-  /** Whether each requested list actually produced candidates; integers only. */
+  /**
+   * Whether each requested list actually produced candidates; integers only. PPR edge counts
+   * and valid-time counts are structured integers (booleans encoded as 0/1); no entity keys,
+   * term text, dates, or scores are exposed.
+   */
   channelCounts: { fused: number } & Partial<Record<
     "bm25" | "exact" | "dates" | "chunk" | "claim" | "entity" | "ppr" | "linkExpansion" | "mmrDeferred" | "subQuestions" | "structure2" | "bridgeRounds"
-    | "packingSelected" | "packingAnchors" | "packingTokens" | "packingDroppedByTau" | "packingDroppedByDuplicate" | "packingDroppedByBudget",
+    | "packingSelected" | "packingAnchors" | "packingTokens" | "packingDroppedByTau" | "packingDroppedByDuplicate" | "packingDroppedByBudget"
+    | "pprEdgeCount" | "pprMentionEdgeCount" | "pprSynonymyEdgeCount" | "pprMatchedEntityCount" | "pprEntitySeedCount" | "pprDenseFallback"
+    | "linkExpansionLinkCount" | "linkExpansionFactCount" | "linkExpansionCooccurrenceCount" | "linkExpansionSemanticCount"
+    | "linkExpansionTemporalCount" | "linkExpansionCausalCount"
+    | "temporalMetadataUnitCount" | "temporalSupersededUnitCount" | "temporalInvertedIntervalCount"
+    | "temporalQuestionRangePresent" | "temporalBoostApplied" | "temporalBoostedUnitCount"
+    | "temporalChronologicalPackingApplied" | "temporalChronologicalPackingReordered",
     number
   >>;
 };
@@ -151,10 +161,11 @@ export function buildMeasurementResponse(input: {
   body: MeasurementBody;
   worldManifestDigest: string;
   packet: ContextPacket;
-  diagnostics: Pick<RetrievalDiagnostics, "fusedCandidateCount" | "sota">;
+  diagnostics: Pick<RetrievalDiagnostics, "fusedCandidateCount" | "sota" | "temporal">;
 }): SotaMeasurementResponse {
   const { packet, diagnostics, body } = input;
   const sota = diagnostics.sota;
+  const temporal = diagnostics.temporal;
   return {
     code: packet.items.length > 0 ? "MEASUREMENT_RESULTS" : "MEASUREMENT_EMPTY",
     receipt: {
@@ -187,6 +198,18 @@ export function buildMeasurementResponse(input: {
         bm25: sota.bm25Count, exact: sota.exactCount, dates: sota.dateCount,
         chunk: sota.chunkCount, claim: sota.claimCount, entity: sota.entityCount,
         ppr: sota.pprCount, linkExpansion: sota.linkExpansionCount,
+        pprEdgeCount: sota.pprEdgeCount,
+        pprMentionEdgeCount: sota.pprMentionEdgeCount,
+        pprSynonymyEdgeCount: sota.pprSynonymyEdgeCount,
+        pprMatchedEntityCount: sota.pprMatchedEntityCount,
+        pprEntitySeedCount: sota.pprEntitySeedCount,
+        pprDenseFallback: sota.pprDenseFallback ? 1 : 0,
+        linkExpansionLinkCount: sota.linkExpansionLinkCount,
+        linkExpansionFactCount: sota.linkExpansionFactCount,
+        linkExpansionCooccurrenceCount: sota.linkExpansionCooccurrenceCount,
+        linkExpansionSemanticCount: sota.linkExpansionSemanticCount,
+        linkExpansionTemporalCount: sota.linkExpansionTemporalCount,
+        linkExpansionCausalCount: sota.linkExpansionCausalCount,
         mmrDeferred: sota.mmrDeferredCount,
         subQuestions: sota.subQuestionCount, structure2: sota.structure2Count, bridgeRounds: sota.bridgeRounds,
         ...(sota.packingApplied !== undefined ? {
@@ -197,6 +220,16 @@ export function buildMeasurementResponse(input: {
           packingDroppedByDuplicate: sota.packingDroppedByDuplicate ?? 0,
           packingDroppedByBudget: sota.packingDroppedByBudget ?? 0,
         } : {}),
+      } : {}),
+      ...(temporal ? {
+        temporalMetadataUnitCount: temporal.temporalMetadataUnitCount,
+        temporalSupersededUnitCount: temporal.supersededUnitCount,
+        temporalInvertedIntervalCount: temporal.invertedIntervalCount,
+        temporalQuestionRangePresent: temporal.questionTimeRangePresent ? 1 : 0,
+        temporalBoostApplied: temporal.boostApplied ? 1 : 0,
+        temporalBoostedUnitCount: temporal.boostedUnitCount,
+        temporalChronologicalPackingApplied: temporal.chronologicalPackingApplied ? 1 : 0,
+        temporalChronologicalPackingReordered: temporal.chronologicalPackingReordered ? 1 : 0,
       } : {}),
     },
   };

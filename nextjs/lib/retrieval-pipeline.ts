@@ -25,7 +25,7 @@ import {
 } from "./sota-wiring";
 import { selectAnchorPacked } from "./anchor-packing";
 import { SOTA_SEMANTIC_ANCHOR_K } from "./sota-fusion";
-import { buildLocalPprChannel, runC1LocalPpr } from "./local-ppr";
+import { buildLocalPprChannel, runC1LocalPprDetailed } from "./local-ppr";
 import { buildExpansionLinks, expandLinksOneCte, linkExpansionFactsFromUnits } from "./link-expansion";
 import {
   findLatestCompletedRun,
@@ -102,6 +102,31 @@ export type RetrievalPipelineResult =
 // itself rather than reconstructed after the fact. Kept separate from the ContextPacket
 // because the packet is the *generation* contract and must not grow diagnostic fields a
 // generator could mistake for evidence.
+/**
+ * Structured valid-time (valid_from / valid_to) diagnostics. Present on RetrievalDiagnostics
+ * only when hydrated units carry validity metadata or an inverted interval was ignored at
+ * hydration, so an undated corpus keeps the exact prior diagnostics shape. Internal: never in
+ * a public DTO; counts are integers and booleans are JSON-safe.
+ */
+export type TemporalDiagnostics = {
+  /** Hydrated units carrying validFrom and/or validTo. */
+  temporalMetadataUnitCount: number;
+  /** Hydrated units with a closed interval (validTo set): superseded candidates. */
+  supersededUnitCount: number;
+  /** Hydrated units whose stored valid_from/valid_to interval was inverted and dropped. */
+  invertedIntervalCount: number;
+  /** Whether the question resolved to a time range. */
+  questionTimeRangePresent: boolean;
+  /** Whether applyTemporalBoost ran on the reranker ranking. */
+  boostApplied: boolean;
+  /** Number of reranked candidates handed to applyTemporalBoost. */
+  boostedUnitCount: number;
+  /** Whether orderForReader chronological packing ran before the packet was built. */
+  chronologicalPackingApplied: boolean;
+  /** Whether chronological packing changed the ranked order of the selected units. */
+  chronologicalPackingReordered: boolean;
+};
+
 export type RetrievalDiagnostics = {
   compileRunId: string;
   retrievalProfileId: string;
@@ -121,6 +146,8 @@ export type RetrievalDiagnostics = {
   reservedContextCount?: number;
   /** SOTAWIRE measurement diagnostics. Present only when `input.sota` was passed. Internal: never in a public DTO. */
   sota?: SotaDiagnostics;
+  /** Valid-time diagnostics. Present only when temporal metadata (or a dropped inverted interval) was seen. Internal: never in a public DTO. */
+  temporal?: TemporalDiagnostics;
   gateRejections: WorldGateRejection[];
   /*
     The cut line: the last unit that made it into the packet, with the ranks and score it got
@@ -562,6 +589,11 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
       subQuestionCount: subQuestions.length, structure2Count: structure2Ids.length, bridgeRounds: 0, bridgeStop: null,
       bm25Count: 0, exactCount: 0, dateCount: 0, matchedDateExpressions: [],
       chunkCount: 0, claimCount: 0, entityCount: 0, pprCount: 0, linkExpansionCount: 0, mmrDeferredCount: 0,
+      pprEdgeCount: 0, pprMentionEdgeCount: 0, pprSynonymyEdgeCount: 0,
+      pprMatchedEntityCount: 0, pprEntitySeedCount: 0, pprDenseFallback: false,
+      linkExpansionLinkCount: 0, linkExpansionFactCount: 0,
+      linkExpansionCooccurrenceCount: 0, linkExpansionSemanticCount: 0,
+      linkExpansionTemporalCount: 0, linkExpansionCausalCount: 0,
       expandedPoolCount: sotaExpandedIds.length,
       ...(packing ? {
         packingApplied: false,
@@ -700,7 +732,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
         synonymyThreshold: pprConfig.synonymyThreshold,
         cooccurrenceCap: pprConfig.cooccurrenceCap,
       });
-      const list = runC1LocalPpr({
+      const pprRun = runC1LocalPprDetailed({
         denseRegionScores: channel.denseRegionScores,
         matchedEntities: channel.matchedEntities,
         graph: channel.graph,
@@ -710,7 +742,14 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
         passageNodeWeight: pprConfig.passageWeight,
         maxEntitySeeds: pprConfig.maxEntitySeeds,
       });
+      const list = pprRun.list;
       sotaDiagnostics!.pprCount = list.length;
+      sotaDiagnostics!.pprEdgeCount = pprRun.diagnostics.mentionEdgeCount + pprRun.diagnostics.synonymyEdgeCount;
+      sotaDiagnostics!.pprMentionEdgeCount = pprRun.diagnostics.mentionEdgeCount;
+      sotaDiagnostics!.pprSynonymyEdgeCount = pprRun.diagnostics.synonymyEdgeCount;
+      sotaDiagnostics!.pprMatchedEntityCount = channel.matchedEntities.length;
+      sotaDiagnostics!.pprEntitySeedCount = pprRun.diagnostics.entitySeedCount;
+      sotaDiagnostics!.pprDenseFallback = pprRun.diagnostics.denseFallback;
       if (list.length > 0) { fusionInput.ppr = list; fusionWeights.ppr = SOTA_FUSION_WEIGHTS.ppr; }
     }
     if (linkExpansionConfig) {
@@ -729,6 +768,12 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
       });
       const list = expanded.map((item) => ({ id: item.id, rank: item.rank }));
       sotaDiagnostics!.linkExpansionCount = list.length;
+      sotaDiagnostics!.linkExpansionLinkCount = links.length;
+      sotaDiagnostics!.linkExpansionFactCount = facts.length;
+      sotaDiagnostics!.linkExpansionCooccurrenceCount = links.filter((link) => link.kind === "entity_cooccurrence").length;
+      sotaDiagnostics!.linkExpansionSemanticCount = links.filter((link) => link.kind === "semantic_knn").length;
+      sotaDiagnostics!.linkExpansionTemporalCount = links.filter((link) => link.kind === "temporal_proximity").length;
+      sotaDiagnostics!.linkExpansionCausalCount = links.filter((link) => link.kind === "causal").length;
       if (list.length > 0) { fusionInput.linkExpansion = list; fusionWeights.linkExpansion = SOTA_FUSION_WEIGHTS.linkExpansion; }
     }
     if (sota.bm25) {
@@ -800,6 +845,11 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   const questionTimeRange = hasTemporalMetadata
     ? parseQueryTimeRange(question, input.questionDate ?? sotaConfig?.dates?.anchorDate ?? null)
     : null;
+  const temporalMetadataUnitCount = units.filter((unit) => unit.validFrom !== null || unit.validTo !== null).length;
+  const supersededUnitCount = units.filter((unit) => unit.validTo !== null).length;
+  const invertedIntervalCount = units.filter((unit) => unit.invertedValidityInterval).length;
+  let temporalBoostApplied = false;
+  let temporalBoostedUnitCount = 0;
 
   // --- Rerank --------------------------------------------------------------------------
   let rerankerApplied = false;
@@ -869,6 +919,8 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
         })),
         { now: input.now ?? new Date(), queryTimeRange: questionTimeRange },
       );
+      temporalBoostApplied = true;
+      temporalBoostedUnitCount = boosted.length;
       orderedIds = boosted.map((item) => item.id);
     }
     semanticAnchorIds = pickSemanticAnchors(orderedIds);
@@ -1062,6 +1114,19 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
         validFrom: unitById.get(candidate.unitId)?.validFrom ?? null,
       }))).map((entry) => entry.candidate)
     : picked;
+  const packingReordered = hasTemporalMetadata && packed.some((candidate, index) => candidate.unitId !== picked[index]?.unitId);
+  const temporalDiagnostics: TemporalDiagnostics | undefined = hasTemporalMetadata || invertedIntervalCount > 0
+    ? {
+        temporalMetadataUnitCount,
+        supersededUnitCount,
+        invertedIntervalCount,
+        questionTimeRangePresent: questionTimeRange !== null,
+        boostApplied: temporalBoostApplied,
+        boostedUnitCount: temporalBoostedUnitCount,
+        chronologicalPackingApplied: hasTemporalMetadata,
+        chronologicalPackingReordered: packingReordered,
+      }
+    : undefined;
 
   const ranked: RankedRetrievalUnit[] = packed.map((candidate) => {
     const unit = unitById.get(candidate.unitId);
@@ -1139,6 +1204,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
       rerankerApplied,
       ...(selection ? { facetQueryCount: facetPromises.length, facetCandidateCount: facetRankOf.size, reservedContextCount: selection.reservedUnitIds.length } : {}),
       ...(sotaDiagnostics ? { sota: sotaDiagnostics } : {}),
+      ...(temporalDiagnostics ? { temporal: temporalDiagnostics } : {}),
       gateRejections: gated.rejected,
       contextCutoff,
       degradations,

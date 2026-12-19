@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  baseInput, COLLECTION, createHarness, MANIFEST, overlapReranker, PROFILE, stubEmbedder, UNITS, WORLD_STATE,
+  baseInput, COLLECTION, createHarness, MANIFEST, overlapReranker, PROFILE, stubEmbedder, unit, UNITS, WORLD_STATE,
 } from "./__fixtures__/sota-wiring/pipeline-harness";
 
 /*
@@ -266,6 +266,39 @@ describe("sota reaches the pipeline exactly as parsed", () => {
       packingDroppedByDuplicate: expect.any(Number),
       packingDroppedByBudget: expect.any(Number),
     });
+  });
+
+  it("PPR edge counts and valid-time diagnostics are exposed as integers in channelCounts", async () => {
+    harness.reset([
+      unit({ unit_id: "retrieval-unit-1", claim_ids: ["claim-term"], entity_ids: ["entity-acme"], valid_from: "2026-01-01", valid_to: "2026-06-01" }),
+      unit({ unit_id: "retrieval-unit-2", claim_ids: ["claim-term"], entity_ids: ["entity-acme"], valid_from: "2026-06-01", valid_to: null }),
+      unit({ unit_id: "retrieval-unit-3" }),
+    ]);
+    const response = await POST(request(valid({ sota: { ppr: true, linkExpansion: true } })));
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    const counts = body.channelCounts as Record<string, number>;
+    for (const key of [
+      "pprEdgeCount", "pprMentionEdgeCount", "pprSynonymyEdgeCount", "pprMatchedEntityCount",
+      "pprEntitySeedCount", "pprDenseFallback",
+      "linkExpansionLinkCount", "linkExpansionFactCount", "linkExpansionCooccurrenceCount",
+      "linkExpansionSemanticCount", "linkExpansionTemporalCount", "linkExpansionCausalCount",
+      "temporalMetadataUnitCount", "temporalSupersededUnitCount", "temporalInvertedIntervalCount",
+      "temporalQuestionRangePresent", "temporalBoostApplied", "temporalBoostedUnitCount",
+      "temporalChronologicalPackingApplied", "temporalChronologicalPackingReordered",
+    ]) {
+      expect(Number.isInteger(counts[key]), key).toBe(true);
+    }
+    expect(counts.pprEdgeCount).toBe(counts.pprMentionEdgeCount! + counts.pprSynonymyEdgeCount!);
+    expect(counts.linkExpansionCooccurrenceCount! + counts.linkExpansionSemanticCount!
+      + counts.linkExpansionTemporalCount! + counts.linkExpansionCausalCount!).toBe(counts.linkExpansionLinkCount);
+    expect(counts.temporalMetadataUnitCount).toBe(2);
+    expect(counts.temporalSupersededUnitCount).toBe(1);
+    expect(counts.temporalInvertedIntervalCount).toBe(0);
+    // No entity keys, dates or free text leak into the counts DTO.
+    const serialized = JSON.stringify(body.channelCounts);
+    expect(serialized).not.toContain("entity-acme");
+    expect(serialized).not.toContain("2026-06-01");
   });
 
   it("a pipeline refusal keeps its class: no compiled run is 409 and the attempt is still recorded", async () => {

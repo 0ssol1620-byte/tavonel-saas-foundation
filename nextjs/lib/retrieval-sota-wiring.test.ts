@@ -323,6 +323,15 @@ describe("Patch 3: HippoRAG 2 local PPR + 1-CTE link expansion channels", () => 
     expect(ids(on)).toContain("retrieval-unit-c-target");
     expect(ids(on)).not.toContain("retrieval-unit-d-far");
     expect(on.diagnostics.sota?.pprCount).toBeGreaterThan(0);
+    const sota = on.diagnostics.sota!;
+    expect(sota.pprEdgeCount).toBeGreaterThan(0);
+    expect(sota.pprMentionEdgeCount).toBeGreaterThan(0);
+    expect(sota.pprSynonymyEdgeCount).toBe(0);
+    expect(sota.pprEdgeCount).toBe(sota.pprMentionEdgeCount + sota.pprSynonymyEdgeCount);
+    expect(sota.pprMatchedEntityCount).toBeGreaterThan(0);
+    expect(sota.pprEntitySeedCount).toBeGreaterThan(0);
+    expect(sota.pprEntitySeedCount).toBeLessThanOrEqual(5);
+    expect(sota.pprDenseFallback).toBe(false);
   });
 
   it("ppr: falls back safely to the dense ranking when no entity seeds match (no graph noise added)", async () => {
@@ -338,6 +347,10 @@ describe("Patch 3: HippoRAG 2 local PPR + 1-CTE link expansion channels", () => 
     if (!on.ok) return;
     expect(ids(on)).toEqual(ids(off));
     expect(on.diagnostics.sota?.pprCount).toBe(0);
+    expect(on.diagnostics.sota?.pprDenseFallback).toBe(true);
+    expect(on.diagnostics.sota?.pprMatchedEntityCount).toBe(0);
+    expect(on.diagnostics.sota?.pprEntitySeedCount).toBe(0);
+    expect(on.diagnostics.sota?.pprEdgeCount).toBe(0);
   });
 
   it("linkExpansion: a co-occurrence link expands from the top seeds and surfaces an unretrieved 2-hop unit", async () => {
@@ -350,6 +363,12 @@ describe("Patch 3: HippoRAG 2 local PPR + 1-CTE link expansion channels", () => 
     if (!on.ok) return;
     expect(ids(on)).toContain("retrieval-unit-c-target");
     expect(on.diagnostics.sota?.linkExpansionCount).toBeGreaterThan(0);
+    const sota = on.diagnostics.sota!;
+    expect(sota.linkExpansionLinkCount).toBeGreaterThan(0);
+    expect(sota.linkExpansionFactCount).toBeGreaterThan(0);
+    expect(sota.linkExpansionCooccurrenceCount).toBeGreaterThan(0);
+    expect(sota.linkExpansionCooccurrenceCount + sota.linkExpansionSemanticCount
+      + sota.linkExpansionTemporalCount + sota.linkExpansionCausalCount).toBe(sota.linkExpansionLinkCount);
   });
 
   it("linkExpansion: a world with no shared entities yields no links and leaves the ranking unchanged", async () => {
@@ -364,6 +383,11 @@ describe("Patch 3: HippoRAG 2 local PPR + 1-CTE link expansion channels", () => 
     if (!on.ok) return;
     expect(ids(on)).toEqual(ids(off));
     expect(on.diagnostics.sota?.linkExpansionCount).toBe(0);
+    expect(on.diagnostics.sota?.linkExpansionLinkCount).toBe(0);
+    expect(on.diagnostics.sota?.linkExpansionCooccurrenceCount).toBe(0);
+    expect(on.diagnostics.sota?.linkExpansionSemanticCount).toBe(0);
+    expect(on.diagnostics.sota?.linkExpansionTemporalCount).toBe(0);
+    expect(on.diagnostics.sota?.linkExpansionCausalCount).toBe(0);
   });
 
   it("ppr + linkExpansion with object configs compose and projected viewers never see hidden docs", async () => {
