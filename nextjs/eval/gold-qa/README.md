@@ -49,8 +49,10 @@ becomes a gold row whose `id` is the `qid`, `question` is `prompt`, `category` i
 `type`, evidence refs are the cited `doc_id`s, and the gold answer is derived from `expected`:
 numeric/multi-numeric values with units, segment lists joined with commas, the comparison winner
 and ratios, or an abstention expectation for `expected.kind = "abstain"`. For an abstention-control
-question, a prediction is `correct` only when it abstains (and does not restate a value listed in
-`expected.forbidden_values_as_fy2027_revenue`). Predictions may be ordinary prediction rows or the
+question, a prediction is `correct` only when its `status` is exactly `abstained`, it carries no
+`answer_value` or `values`, and neither its answer nor `answer_text` restates a value listed in
+`expected.forbidden_values_as_fy2027_revenue`. An empty answer or `abstained: true` alone does not
+count. Predictions may be ordinary prediction rows or the
 `eval/edgar_public` `answers.json` shape (`{"results": [{"qid", "status", "answer_value",
 "answer_unit", "values", "citations": [{"doc_id", ...}]}]}`); `qid` maps to the row id, structured
 values are formatted into an answer string, and citation `doc_id`s become evidence refs.

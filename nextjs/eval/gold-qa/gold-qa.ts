@@ -41,6 +41,9 @@ export type GoldPrediction = {
   abstained: boolean;
   latencyMs: number | null;
   meta: Record<string, string | number | boolean | null>;
+  /** Raw `answers.json` fields the abstention control inspects, whatever `answer` resolved to. */
+  answerText?: string;
+  hasStructuredValue?: boolean;
 };
 
 export type GoldScoredRow = {
@@ -532,6 +535,8 @@ export function parseGoldPredictions(input: unknown): GoldPrediction[] {
       evidenceRefs: predictionEvidenceRefs(row),
       abstained: row.abstained === true || status === "abstained" || status === "insufficient_evidence",
       latencyMs: typeof latency === "number" && Number.isFinite(latency) && latency >= 0 ? latency : null,
+      answerText: text(row.answer_text),
+      hasStructuredValue: row.answer_value != null || row.values != null,
       meta: {
         code: text(row.code) || null,
         status: text(row.status) || null,
@@ -684,9 +689,13 @@ export function scoreGoldQuestion(question: GoldQuestion, prediction: GoldPredic
   const forbiddenValues = expectedAbstain
     ? text(question.metadata.forbiddenValues).split(",").map((value) => value.trim()).filter(Boolean)
     : [];
-  const forbiddenHit = forbiddenValues.some((value) => answer.replace(/,/g, "").includes(value));
+  const forbiddenHit = [answer, prediction?.answerText ?? ""].some((candidate) =>
+    forbiddenValues.some((value) => candidate.replace(/,/g, "").includes(value)),
+  );
+  // As in eval/edgar_public/check.mjs: an empty answer is not an abstention, and a structured value is an answer.
+  const validAbstention = prediction?.meta.status === "abstained" && !prediction.hasStructuredValue;
   const correct = expectedAbstain
-    ? !missing && abstained && !forbiddenHit
+    ? validAbstention && !forbiddenHit
     : !abstained && (exactMatch || numericMatch === true || f1 >= 0.8 || (containsGold && shortGold));
 
   const goldRefs = new Set(question.evidenceRefs.map(normalizedRef));

@@ -9,6 +9,7 @@ import {
   parseFinanceBench,
   parseGoldCollectionMap,
   parseGoldDataset,
+  parseGoldPredictions,
   parseGoldPredictionText,
   parseHotpotQa,
   parseLongMemEval,
@@ -633,6 +634,31 @@ describe("Gold QA EDGAR adapter and offline dry-run", () => {
         meta: {},
       }),
     ).toMatchObject({ correct: false });
+  });
+
+  it("rejects EP-08 rows that the EDGAR grader would fail on the abstention control", () => {
+    const abstainQuestion = parseEdgarPublic(edgarManifest).find((question) => question.id === "EP-08")!;
+    const score = (row: Record<string, unknown>) =>
+      scoreGoldQuestion(abstainQuestion, parseGoldPredictions([{ qid: "EP-08", ...row }])[0]);
+
+    expect(score({ status: "abstained", answer_text: "Not disclosed.", answer_value: null, values: null }).correct).toBe(true);
+
+    const invalid: Record<string, unknown>[] = [
+      { status: "error", answer_text: "" },
+      { status: "error", abstained: true },
+      { status: "answered", answer_text: "" },
+      { status: "insufficient_evidence" },
+      { status: "Abstained" },
+      { answer: "" },
+      { abstained: true },
+      { status: "abstained", answer_value: 713163 },
+      { status: "abstained", answer_value: 0 },
+      { status: "abstained", answer_value: "" },
+      { status: "abstained", values: { revenue: 713163 } },
+      { status: "abstained", values: [] },
+      { status: "abstained", answer: "Not disclosed.", answer_text: "FY2027 revenue: 713,163" },
+    ];
+    for (const row of invalid) expect(score(row).correct, JSON.stringify(row)).toBe(false);
   });
 });
 
