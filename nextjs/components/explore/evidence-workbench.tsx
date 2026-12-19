@@ -67,7 +67,7 @@ export default function EvidenceWorkbench({ model, answers, technical, capturedO
   }
   return <div className={styles.workbench} data-evidence-workbench="">
     <div className={styles.intro}>
-      <div><p className={styles.eyebrow}>Explore / public knowledge sample</p><h1>A result is only the beginning.<br /><span>Follow it to the source.</span></h1></div>
+      <div><p className={styles.eyebrow}>Explore / public knowledge sample</p><h2>A result is only the beginning.<br /><span>Follow it to the source.</span></h2></div>
       <p className={styles.scope}>Read-only sample · sources captured {capturedOn}<br />{technical.documents.length} public filings · Apple SEC documents<br /><Link href="/reproducibility">View the sample manifest</Link></p>
     </div>
     <div className={styles.tabs} aria-label="Explore views">

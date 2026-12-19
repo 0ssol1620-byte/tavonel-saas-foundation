@@ -7,14 +7,30 @@
   counts (§49). The one number it does print is the honest frame around everything else -- how
   many of the World's objects this composition shows -- because a curated view that does not say
   it is curated is the same mistake as a hairball, made quietly.
+
+  Redesign parity (2026-12-19): the atlas (glowing SVG globe + packet graph) sits on the left and
+  the selected-field spotlight card sits on the right, in a dark-glass composition matching the
+  approved mockup. Every value in the card is read off the model: the label, kind, page locator,
+  excerpt, relations and evidence count are the compiled object's own.
 */
 
+import { useState } from "react";
+import { ArrowRight, ChevronLeft, ChevronRight, FileText, Focus } from "lucide-react";
 import WorldCanvas from "@/components/world-visual/world-canvas";
 import WorldGlobeLayer from "./world-globe-layer";
 import ParallelView from "./parallel-view";
 import styles from "./explore-stage.module.css";
 import { EXPLORE_COPY } from "@/lib/explore-story";
+import { chooseExploreEntryProof } from "@/lib/explore-entry-proof";
 import type { VisualLayout, VisualState, VisualWorldModel } from "@/lib/visual-world-model";
+
+const KIND_CHIP: Record<string, string> = {
+  Claim: "Claim",
+  Document: "Filing",
+  Entity: "Field",
+  Topic: "Topic",
+  Evidence: "Source",
+};
 
 export default function WorldAct({
   model,
@@ -35,57 +51,156 @@ export default function WorldAct({
   reduced: boolean;
   settled: boolean;
 }) {
-  const selected = selectedId ? model.nodes.find((node) => node.id === selectedId) ?? null : null;
+  const [paused, setPaused] = useState(false);
+  const nodeById = new Map(model.nodes.map((node) => [node.id, node] as const));
+  const drawn = layout.placements
+    .map((placement) => nodeById.get(placement.id))
+    .filter((node): node is (typeof model.nodes)[number] => Boolean(node));
+  const selected = selectedId ? nodeById.get(selectedId) ?? null : null;
+  /*
+    The spotlight always has a subject. Until the reader picks one, it previews the first field
+    (a non-document object) the composition carries, and says so with the stage's own hint.
+  */
+  const fields = [...drawn].sort((left, right) => {
+    const rank = (kind: string) => (kind === "Document" ? 1 : 0);
+    return rank(left.kind) - rank(right.kind);
+  });
+  const spotlight = selected ?? fields[0] ?? drawn[0] ?? null;
+  const spotIndex = spotlight ? fields.findIndex((node) => node.id === spotlight.id) : -1;
+  const spotRegions = spotlight
+    ? model.evidence.filter((item) => spotlight.evidenceRefs.includes(item.id))
+    : [];
+  const region = chooseExploreEntryProof(spotRegions, []) ?? spotRegions[0] ?? null;
   const relations = selectedId
     ? model.edges
       .filter((edge) => edge.from === selectedId || edge.to === selectedId)
       .map((edge) => {
         const neighborId = edge.from === selectedId ? edge.to : edge.from;
-        const neighbor = model.nodes.find((node) => node.id === neighborId);
-        return { id: edge.id, predicate: edge.predicate.replaceAll("_", " "), neighbor: neighbor?.label ?? neighborId };
+        const neighbor = nodeById.get(neighborId);
+        return {
+          id: edge.id,
+          predicate: edge.predicate.replaceAll("_", " "),
+          neighbor: neighbor?.label ?? neighborId,
+        };
       })
     : [];
+  const step = (delta: number) => {
+    if (fields.length === 0) return;
+    const nextIndex = (Math.max(spotIndex, 0) + delta + fields.length) % fields.length;
+    onSelect(fields[nextIndex].id);
+  };
+  const excerpt = region?.excerpt.replace(/\s+/g, " ").trim() ?? "";
+  const cropText = excerpt.length > 260 ? `${excerpt.slice(0, 260).trimEnd()}…` : excerpt;
+
   return (
-    <div className={styles.worldAct}>
-      <div className={styles.worldGlobeStage} data-world-globe-stage="1">
-        <WorldGlobeLayer layout={layout} selectedId={selectedId} reduced={reduced} />
-        <WorldCanvas
-          model={model}
-          layout={layout}
-          states={states}
-          selectedId={selectedId}
-          onSelect={onSelect}
-          onOpen={onOpen}
-          reduced={reduced}
-          settled={settled}
-          transparentField
-          label="Compiled World, selected objects"
-        />
-      </div>
-      <div className={styles.worldFoot}>
-        <div className={styles.worldFocus}>
-          <p className={styles.hint}>{selected ? "Directly connected" : EXPLORE_COPY.worldHint}</p>
-          {selected ? (
-            <>
-              <strong>{selected.label}</strong>
-              <div className={styles.relationList} aria-label="Direct relations">
-                {relations.map((relation) => (
-                  <span key={relation.id}><b>{relation.predicate}</b> · {relation.neighbor}</span>
-                ))}
-              </div>
-              {selected.evidenceCount > 0 ? (
-                <button type="button" className={styles.openEvidence} onClick={() => onOpen(selected.id)}>
-                  Open source evidence
-                </button>
-              ) : null}
-            </>
-          ) : null}
+    <div className={styles.worldAct} data-paused={paused ? "1" : "0"}>
+      <div className={styles.atlas}>
+        <div className={styles.worldGlobeStage} data-world-globe-stage="1">
+          <WorldGlobeLayer layout={layout} selectedId={selectedId} reduced={reduced || paused} />
+          <div className={styles.atlasShine} aria-hidden="true" />
+          <WorldCanvas
+            model={model}
+            layout={layout}
+            states={states}
+            selectedId={selectedId}
+            onSelect={onSelect}
+            onOpen={onOpen}
+            reduced={reduced}
+            settled={settled}
+            transparentField
+            label="Compiled World, selected objects"
+          />
         </div>
+        <div className={styles.atlasFoot}>
+          <div className={styles.legend} aria-hidden="true">
+            <span><i className={styles.dotSky} />Filing</span>
+            <span><i className={styles.dotMint} />Field</span>
+          </div>
+          <button
+            type="button"
+            className={styles.pauseButton}
+            aria-pressed={paused}
+            aria-label={paused ? "Resume motion" : "Pause motion"}
+            onClick={() => setPaused((value) => !value)}
+          >
+            {paused ? "▶" : "❚❚"}
+          </button>
+        </div>
+      </div>
+
+      <aside className={styles.spotlight} aria-label="Selected field">
+        <div className={styles.spotlightHead}>
+          <span className={styles.spotlightLabel}>
+            <Focus size={15} aria-hidden="true" />
+            {selected ? (selected.kind === "Document" ? "Selected object" : "Selected field") : "Field preview"}
+          </span>
+          <div className={styles.pager}>
+            <button type="button" className={styles.pagerButton} aria-label="Previous field" onClick={() => step(-1)}>
+              <ChevronLeft size={16} aria-hidden="true" />
+            </button>
+            <span className={styles.pagerCount}>
+              {fields.length === 0 ? "00 / 00" : `${String(Math.max(spotIndex, 0) + 1).padStart(2, "0")} / ${String(fields.length).padStart(2, "0")}`}
+            </span>
+            <button type="button" className={styles.pagerButton} aria-label="Next field" onClick={() => step(1)}>
+              <ChevronRight size={16} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+
+        <p className={styles.hint}>{selected ? "Directly connected" : EXPLORE_COPY.worldHint}</p>
+
+        {spotlight ? (
+          <>
+            <div className={styles.statBlock}>
+              <strong className={spotlight.label.length > 18 ? styles.statWords : undefined}>{spotlight.label}</strong>
+              <span className={styles.statRow}>
+                <span className={styles.chip}>{KIND_CHIP[spotlight.kind] ?? spotlight.kind}</span>
+                <span>{spotlight.kind === "Document" ? "Compiled filing" : "Compiled field"}</span>
+              </span>
+              <small>
+                {spotlight.evidenceCount} source region{spotlight.evidenceCount === 1 ? "" : "s"} ·{" "}
+                {spotlight.degree} relation{spotlight.degree === 1 ? "" : "s"}
+              </small>
+            </div>
+
+            {region ? (
+              <>
+                <div className={styles.sourceRow}>
+                  <span><FileText size={14} aria-hidden="true" />{region.form ?? region.filename}</span>
+                  <span>Page {region.page}</span>
+                </div>
+                <div className={styles.cropBox} data-spotlight-crop="">
+                  {cropText ? <p>{cropText}</p> : <p>{region.filename}</p>}
+                </div>
+              </>
+            ) : null}
+
+            {selected ? (
+              <div className={styles.relationList} aria-label="Direct relations">
+                {relations.length > 0 ? (
+                  relations.slice(0, 8).map((relation) => (
+                    <span key={relation.id}><b>{relation.predicate}</b> · {relation.neighbor}</span>
+                  ))
+                ) : (
+                  <span>No direct relations in this composition</span>
+                )}
+              </div>
+            ) : null}
+
+            {spotlight.evidenceCount > 0 ? (
+              <button type="button" className={styles.openEvidence} onClick={() => onOpen(spotlight.id)}>
+                Open source evidence
+                <ArrowRight size={15} aria-hidden="true" />
+              </button>
+            ) : null}
+          </>
+        ) : null}
+
         {/* `totals`, not `nodes.length`: the payload is bounded, the published number is not. */}
         <p className={styles.worldScope} title="Includes documents, extracted knowledge and evidence nodes.">
           Showing {layout.placements.length} of {model.totals.objects} graph nodes
         </p>
-      </div>
+      </aside>
 
       <ParallelView
         model={model}

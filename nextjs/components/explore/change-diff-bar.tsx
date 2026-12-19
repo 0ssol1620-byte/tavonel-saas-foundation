@@ -76,7 +76,7 @@ export default function ChangeDiffBar({
               key={segment.key}
               className={styles.diffSegment}
               data-diff-segment={segment.key}
-              style={{ width: `${segment.percent.toFixed(2)}%` }}
+              style={{ flexGrow: segment.percent }}
               title={`${segment.label}: ${n(segment.count)} (${segment.percent < 0.1 ? "<0.1" : segment.percent.toFixed(1)}%)`}
             />
           ) : null,

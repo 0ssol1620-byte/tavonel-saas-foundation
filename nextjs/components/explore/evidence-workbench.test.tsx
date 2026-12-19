@@ -377,6 +377,9 @@ describe("explore redesign components", () => {
     expect(html).toContain("<svg");
     expect(html).not.toContain("<canvas");
     expect(html).toContain('data-packet-layer="1"');
+    // The sphere sits on the layout midpoint: layoutVisualWorld puts the columns at 20% and 80%
+    // (single column 50%), so this keeps the gap to DOCUMENT and ENTITY equal.
+    expect(html).toContain(`transform="translate(${layout.width * 0.5} ${layout.height * 0.5})"`);
 
     const reducedHtml = renderToStaticMarkup(<WorldGlobeLayer layout={layout} selectedId={firstId} reduced={true} />);
     expect(reducedHtml).toContain('data-reduced="1"');

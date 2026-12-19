@@ -11,11 +11,11 @@
   max-width: 100%;
   min-width: 0;
   box-sizing: border-box;
-  border: 1px solid var(--hairline-hi);
-  border-radius: var(--r-inst-lg, 8px);
+  border: 1px solid #ffffff1c;
+  border-radius: 14px;
   overflow: hidden;
-  background: var(--g1);
-  color: var(--text-hi);
+  background: #0d1115;
+  color: #f3f6f8;
 }
 
 .toolbar {
@@ -37,10 +37,10 @@
   min-height: 44px;
   min-width: 44px;
   padding: 0 14px;
-  color: var(--text-hi);
-  background: var(--g2);
-  border: 1px solid var(--hairline-hi);
-  border-radius: var(--r-inst, 6px);
+  color: #f3f6f8;
+  background: #ffffff08;
+  border: 1px solid var(--v34-d-control-border, #6b7280);
+  border-radius: 8px;
   font: 500 14px/1 var(--f-sans);
   transition: background-color var(--dur-2, 140ms) var(--ease-out, ease),
     border-color var(--dur-2, 140ms) var(--ease-out, ease),
@@ -79,7 +79,9 @@
   overscroll-behavior: contain;
   padding: 16px;
   scrollbar-gutter: stable;
-  background: var(--g2);
+  background:
+    radial-gradient(ellipse at 50% 42%, #10272b66, transparent 62%),
+    #10191f;
 }
 
 .page {
@@ -110,8 +112,10 @@
 
 .selection {
   position: absolute;
-  border: 2px solid var(--verified);
-  background: color-mix(in srgb, var(--verified) 14%, transparent);
+  border: 2px solid #00c18a;
+  background: #44ffb32b;
+  border-radius: 3px;
+  box-shadow: 0 0 16px #00edab99;
   pointer-events: none;
   box-sizing: border-box;
   transition: left var(--dur-3, 200ms) var(--ease-out, ease), top var(--dur-3, 200ms) var(--ease-out, ease),
@@ -120,9 +124,9 @@
 
 /* Spotlight BBox scrim: dims the surrounding page inside `.page` while keeping the cited region at 100% paper clarity. */
 .page[data-spotlight="1"] .selection {
-  background: transparent;
-  border: 2px solid var(--verified);
-  box-shadow: 0 0 0 9999px rgba(8, 12, 16, 0.42), 0 0 0 2px var(--verified);
+  background: #49ffaa38;
+  border: 2px solid #6cf4c3;
+  box-shadow: 0 0 0 9999px rgba(4, 12, 22, 0.74), 0 0 0 2px #6cf4c3, 0 0 26px #46ffb266;
 }
 
 @media (forced-colors: active) {

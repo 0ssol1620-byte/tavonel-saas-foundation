@@ -9,6 +9,16 @@
 
 .page {
   min-height: 100vh;
+  /* Approved mockup palette (/ref_chatgpt/explore_redesign_mockup.html): dark glass, emerald, sky. */
+  --bg: #08090a;
+  --ink: #f3f6f8;
+  --soft: #a3adb6;
+  --line: #ffffff1c;
+  --green: #6cf4c3;
+  --sky: #99cdff;
+  --panel: linear-gradient(135deg, #1b2225ee, #101316f5 65%);
+  --mono: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --ease-mock: cubic-bezier(0.22, 1, 0.36, 1);
   /*
     The page's `<main>` is the stage. app/tavonel.css gives every `main` `position: relative; z-index: 5`, which makes it a stacking context,
     so the drawer below (fixed, z-index 30) was only ever compared with its siblings inside it and lost to the sticky site header (20) in the
@@ -16,7 +26,9 @@
   */
   z-index: auto;
   color: var(--text-hi);
-  background: var(--ground);
+  background:
+    radial-gradient(ellipse at 25% 50%, #0c191b77, transparent 55%),
+    var(--bg);
   /*
     WO-CI-6B. The stage inherited `dark` from the legacy `:root` (app/tavonel.css, BA-254). The V34
     shell on this page carries the token wrapper, and `html:has(.site)` (components/v34/tokens.module.css)
@@ -80,6 +92,12 @@
   --glass-border: var(--v34-d-hair-16);
   --glass-border-active: var(--verified-dim);
   --glass-highlight: color-mix(in srgb, var(--v34-d-ink) 6%, transparent);
+  /*
+    v34-matrix control-contrast: the stage's starfield dots peak near #24383e behind a control
+    rect (L≈0.033), where the shared dark token #6b7280 measures only 2.6:1. One step lighter
+    clears 3:1 over the brightest field pixel (3.4:1) and 4.4:1 over the panel gradient.
+  */
+  --v34-d-control-border: #7d8898;
 }
 @media (max-width: 760px) {
   .page { --v34-bar: 61px; }
@@ -97,76 +115,83 @@
   background: transparent;
 }
 
-/* ------------------------------------------------------------------ header */
+/* ------------------------------------------------------------------ head */
 
 /*
-  1-row stage control strip directly beneath the retained V34 SiteHeader: eliminates the duplicate
-  TAVONEL wordmark row while preserving context crumb, Pricing/access exits, Technical details, and
-  44px touch targets on a single compact line.
+  Mockup parity: the V34 site header above is the page's one nav strip. The stage no longer draws a
+  second bar of its own; this is the page title row (title, hint, quiet exits, MCP and technical
+  details), matching the approved mockup's head block.
 */
-.header {
+.head {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
-  flex-wrap: nowrap;
-  gap: 12px;
-  min-height: 48px;
-  padding: 2px var(--chrome-edge);
-  background: var(--g1);
-  border-bottom: 1px solid var(--glass-border);
-  font: 12px var(--f-sans);
-  letter-spacing: 0.06em;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+  /* One container (UX-L2, R1): the title row shares the V34 shell edge with the wordmark above. */
+  width: var(--v34-shell);
+  margin: 0 auto;
+  padding: clamp(22px, 4.2vh, 52px) 0 22px;
+  /* The legacy auth-page rule `main > header` draws a rule under any header in main; the title row
+     has none. */
+  border: 0;
 }
 
-@supports (backdrop-filter: blur(1px)) {
-  .header {
-    background: var(--glass-bg);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-  }
-}
+.headCopy { min-width: 0; }
 
-.crumb {
+.eyebrow {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-width: 0;
-  margin: 0;
+  margin: 0 0 10px;
   color: var(--text-lo);
-  white-space: nowrap;
+  font: 12px/1.5 var(--mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
 }
 
 .badge {
   display: inline-flex;
   align-items: center;
-  padding: 3px 8px;
+  padding: 3px 7px;
   color: var(--text-mid);
-  background: var(--v34-d-hair-08);
-  border: 1px solid var(--glass-border);
-  border-radius: 999px;
-  font-size: 12px;
-  letter-spacing: 0.04em;
+  background: #ffffff0a;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  font: 12px/1.4 var(--mono);
+  letter-spacing: 0.08em;
   white-space: nowrap;
 }
 
-.headerActions {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  flex-wrap: nowrap;
-  gap: 12px;
-  min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
+.head h1 {
+  margin: 0;
+  color: var(--ink);
+  /* UX-L3 R2: T4's one H1 role is Display 2 (--tv-fs-h1 / --tv-w-title), never a page-local size. */
+  font-size: var(--tv-fs-h1);
+  font-weight: var(--tv-w-title);
+  font-variation-settings: "wght" var(--tv-w-title);
+  letter-spacing: var(--tv-track-display);
+  line-height: 1.12;
 }
 
-.headerActions::-webkit-scrollbar { display: none; }
+.headHint {
+  margin: 8px 0 0;
+  color: var(--soft);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.headTools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
 
 /*
-  G1-021. The three ways back into the site, in the same quiet 12px text as the two actions beside
-  them -- this header has one visual weight and nothing in it draws a box. The row is the header's
-  third grid column together with `.headerActions`, so it collapses out of the way first: below
-  720px the stage is a phone scene flow and the exit link plus the drawer are the whole header.
+  G1-021. The three ways back into the site, in the same quiet 12px text as the actions beside
+  them. The row keeps its 44px touch targets without drawing a box.
 */
 .siteLinks {
   display: flex;
@@ -179,10 +204,6 @@
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  /*
-    Duo QA 2026-12-12: the 12px Pricing label is 38.6px wide, 5.4px short of a 44px target. Padding plus an
-    equal negative margin widens the hit box by 6px without moving the text or its neighbours.
-  */
   padding-inline: 3px;
   margin-inline: -3px;
   color: var(--text-lo);
@@ -191,49 +212,49 @@
   white-space: nowrap;
 }
 
-/* PR-8. The access action is the header's one next step, so it reads one notch above Product and Pricing, by weight: the colour stays the nav colour so the hover rule still paints a change. */
 .siteLinks a[data-phone="start"] { font-weight: 550; }
 
-/*
-  Conversion pass 2026-11-09 (funnel audit fix 3). This used to hide all three links below 860px, which
-  left a phone reader at the end of the strongest proof page with no way to Pricing or to start. Product
-  folds, Pricing and the access action stay. B-09 allows two header rows below 821px and no more, so at
-  the narrowest phones the access action folds too (the closing scene still carries it) and Pricing stays.
-
-  WO-CI-6B: the fold stays at 380px, so the access action stays on a 390-430px phone (the conversion
-  decision). The 15px overflow it caused at 390px is fixed where it came from -- the 820px block below
-  lets the action row wrap instead of growing past the viewport -- not by folding the action away.
-*/
 @media (max-width: 860px) {
   .siteLinks a:not([data-phone]) { display: none; }
 }
 @media (max-width: 359px) {
-  /* 360px is the most common small Android width; the access action stays there. Only narrower phones drop it. */
   .siteLinks a[data-phone="start"] { display: none; }
-  /*
-    WO-CI-6C (E3). The narrowest phones get a tighter gap between the header's controls, so the
-    actions row keeps to one line there and the find input stays above the fold at 320px.
-  */
-  .headerActions,
-  .siteLinks { column-gap: 6px; }
+  .headTools { column-gap: 6px; }
 }
-
-/*
-  WO-CI-6C (E1). Under the V34 header, the header's own wordmark is the way back to the site, so on a
-  phone the stage does not draw a second exit beside it: B-09's two header rows, with Pricing,
-  Technical details and, above 380px, the access action kept. Above 430px the link stays, as it was.
-*/
 @media (max-width: 430px) {
   :global([data-v34-site]) ~ .page .close { display: none; }
 }
 
-/*
-  BA-029. Both header actions used to be bordered boxes of the same weight, which is not a
-  hierarchy -- and the second of them was an unlabelled 44px X. Now both are quiet 12px text:
-  the drawer opener stays a button, the exit is a link that says where it goes, and the only
-  thing drawing a box in this header is nothing.
-*/
 .technicalButton,
+.mcpButton,
+.mcpClose {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 15px;
+  color: var(--ink);
+  background: #ffffff06;
+  /* A control boundary needs 3:1 against its surface; a hairline (--line) is decoration only. */
+  border: 1px solid var(--v34-d-control-border, #6b7280);
+  border-radius: 9px;
+  font: 520 13px/1.2 var(--f-sans);
+  letter-spacing: 0;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.14s, border-color 0.14s, color 0.14s, box-shadow 0.14s;
+}
+
+.technicalButton[aria-expanded="true"],
+.mcpButton[aria-expanded="true"] {
+  background: #ffffff12;
+  border-color: var(--green);
+  color: var(--green);
+  box-shadow: inset 0 0 0 1px #ffffff0d;
+}
+
+/* The quiet way back to the site: same 44px target as the stage actions, no box of its own. */
 .close {
   display: inline-flex;
   align-items: center;
@@ -245,21 +266,92 @@
   border: 0;
   font: 12px/1.35 var(--f-sans);
   letter-spacing: 0.02em;
+  text-decoration: none;
   white-space: nowrap;
 }
+
+.mcpModal {
+  position: fixed;
+  inset: 6vh 50% auto auto;
+  z-index: 35;
+  width: min(92vw, 880px);
+  max-height: 88vh;
+  overflow-y: auto;
+  transform: translateX(50%);
+  padding: clamp(18px, 2.4vw, 26px);
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid #ffffff21;
+  border-radius: 18px;
+  box-shadow: inset 0 1px #ffffff0b, 0 24px 80px #000a;
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+}
+
+.mcpModal [data-mcp-packet-viewer] {
+  margin-top: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.mcpModalHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+
+.mcpModalHead h2 {
+  margin: 0;
+  color: var(--ink);
+  font-size: clamp(20px, 2vw, 28px);
+  font-weight: 560;
+  letter-spacing: -0.035em;
+}
+
+.mcpEmpty { color: var(--soft); font-size: 14px; }
 
 /* ------------------------------------------------------------------ stage */
 
 .stage {
   position: relative;
+  isolation: isolate;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto 1fr auto;
-  gap: clamp(14px, 2vw, 22px);
-  width: 100%;
+  gap: clamp(12px, 1.6vw, 18px);
+  /*
+    UX-L2 R1: the stage's first leaf is its content edge, so the frame is widened by its own inset
+    on each side (and the 1px border) to put the content on the V34 shell edge the header shares.
+  */
+  --stage-pad: clamp(12px, 1.6vw, 18px);
+  width: calc(var(--v34-shell) + 2 * var(--stage-pad) + 2px);
   margin: 0 auto;
-  /* The same container edge as the header above it (UX-L2). */
-  padding: clamp(12px, 1.8vw, 18px) var(--chrome-edge) clamp(16px, 2.4vw, 24px);
+  padding: clamp(12px, 1.6vw, 18px) var(--stage-pad);
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 30% 44%, #10272b99, transparent 56%),
+    radial-gradient(ellipse at 60% 84%, #20233b55, transparent 50%),
+    #0a0e11;
+  border: 1px solid #ffffff20;
+  border-radius: 22px;
+  box-shadow: 0 24px 80px #0005, inset 0 1px #ffffff05;
+}
+
+.stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: radial-gradient(#b8edff21 0.8px, transparent 1px);
+  background-size: 18px 18px;
+  mask-image: radial-gradient(ellipse, #000 40%, #0005);
+  -webkit-mask-image: radial-gradient(ellipse, #000 40%, #0005);
 }
 
 .railRow {
@@ -274,29 +366,42 @@
   flex-wrap: nowrap;
   min-width: 0;
   max-width: 100%;
+  gap: 4px 24px;
   overflow-x: auto;
   scrollbar-width: none;
-  background: var(--g1);
-  border: 1px solid var(--glass-border);
-  border-radius: 8px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
 }
 
 .rail::-webkit-scrollbar { display: none; }
 
 .rail button {
+  position: relative;
   min-height: 44px;
-  padding: 8px 14px;
-  color: var(--text-lo);
+  padding: 8px 2px;
+  color: var(--soft);
   background: none;
   border: 0;
-  border-right: 1px solid var(--hairline);
-  font: 12px var(--f-sans);
-  letter-spacing: 0.06em;
+  font: 500 14px/1.2 var(--f-sans);
+  letter-spacing: 0;
   white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.14s;
 }
 
-.rail button:last-child { border-right: 0; }
-.rail button[aria-current="step"] { color: var(--text-hi); background: var(--v34-d-hair-08); }
+.rail button[aria-current="step"] { color: var(--green); }
+
+.rail button[aria-current="step"]::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 2px;
+  background: var(--green);
+  box-shadow: 0 -3px 16px #61ffc95c;
+}
 
 .actCaption {
   flex: 1;
@@ -365,19 +470,27 @@
 
 .worldAct {
   display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(300px, 27vw, 390px);
   gap: 14px;
-  padding: clamp(12px, 1.6vw, 18px);
-  background: var(--g1);
-  border: 1px solid var(--glass-border);
-  border-radius: 10px;
+  /*
+    Top-aligned: the spotlight card grows when an object is selected (its relation list), and a
+    centred row moved the atlas down with it -- which pushed the bottom row of objects out of the
+    viewport after a click.
+  */
+  align-items: start;
+  min-width: 0;
 }
 
-@supports (backdrop-filter: blur(1px)) {
-  .worldAct {
-    background: var(--glass-bg);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-  }
+.atlas {
+  position: relative;
+  display: grid;
+  align-content: center;
+  /* The legend/pause row is its own row under the field, with a clear gap so it never sits on the
+     bottom DOCUMENT card (the field's lowest card reaches ~88% of its height). */
+  gap: 20px;
+  min-width: 0;
+  min-height: clamp(440px, 52vh, 620px);
+  perspective: 1200px;
 }
 
 .worldGlobeStage {
@@ -385,9 +498,22 @@
   width: 100%;
   margin-inline: auto;
   overflow: hidden;
-  border-radius: 10px;
-  background: radial-gradient(circle at 50% 48%, color-mix(in srgb, var(--verified) 6%, var(--ground)), var(--ground) 72%);
-  border: 1px solid var(--glass-border);
+  border-radius: 16px;
+  background:
+    radial-gradient(ellipse at 38% 46%, #10272b99, transparent 58%),
+    radial-gradient(ellipse at 62% 82%, #20233b40, transparent 52%),
+    transparent;
+  border: 0;
+}
+
+.atlasShine {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: 16px;
+  background: linear-gradient(110deg, transparent 38%, #bcfff90c 48%, transparent 58%);
+  opacity: 0.7;
+  mix-blend-mode: screen;
 }
 
 .globeSvg {
@@ -399,9 +525,28 @@
   z-index: 0;
 }
 
+.globeStars { opacity: 0.9; }
+
+.globeDrift {
+  transform-origin: 0 0;
+  animation: globeSpin 100s linear infinite;
+}
+
+@keyframes globeSpin {
+  to { transform: rotate(360deg); }
+}
+
+.worldAct[data-paused="1"] .globeDrift,
+.globeSvg[data-reduced="1"] .globeDrift,
+.globeSvg[data-reduced="1"] .packetPulse,
+.globeSvg[data-reduced="1"] .packetGlow {
+  animation: none;
+}
+
 .globeRim {
-  stroke: var(--glass-border);
+  stroke: var(--line);
   stroke-width: 1;
+  fill: none;
 }
 
 .globeGraticule path {
@@ -413,15 +558,16 @@
 
 .globeAnchor {
   fill: none;
-  stroke: var(--v34-d-hair-16);
+  stroke: #86c7ff55;
   stroke-width: 1;
-  opacity: 0.5;
+  opacity: 0.7;
 }
 
 .globeAnchor[data-selected="1"] {
-  stroke: var(--verified);
-  stroke-width: 1.5;
-  opacity: 0.9;
+  fill: #6cf4c316;
+  stroke: var(--green);
+  stroke-width: 2;
+  opacity: 1;
 }
 
 @keyframes packetFlow {
@@ -429,85 +575,282 @@
   to { stroke-dashoffset: 0; }
 }
 
+.packetGlow {
+  fill: none;
+  stroke: var(--green);
+  stroke-width: 6;
+  stroke-linecap: round;
+  opacity: 0.28;
+  filter: blur(3px);
+}
+
 .packetPulse {
   fill: none;
-  stroke: var(--verified);
+  stroke: var(--green);
   stroke-width: 2;
   stroke-linecap: round;
   stroke-dasharray: 8 40;
-  opacity: 0.85;
+  opacity: 0.9;
   animation: packetFlow 2.2s linear infinite;
 }
 
 .globeSvg[data-reduced="1"] .packetPulse {
-  animation: none;
   stroke-dasharray: none;
   opacity: 0.45;
 }
 
-@media (max-width: 820px) {
-  .globeSvg { display: none; }
-}
-
-/*
-  BQ-079. The entry used to draw the World act behind itself at 0.3 under a 0.74 scrim, so the
-  page opened on a ghost of its own next screen: labels at roughly 1.6:1, a composition nobody
-  could read, and two planes of text competing for the same pixels. The entry shows the entry;
-  ENTER WORLD shows the World, and the act's own opening is what that transition was always for.
-*/
-
-/*
-  WO-CI-6C (E2). The World act's field, where it is drawn as a composition (from 1101px; below that
-  world-visual.module.css lays the objects out as cards or a list), is as wide as the stage allows
-  only while its whole 16:10 height still fits on screen under the sticky bar: the reader sees every
-  object's label without scrolling. The 169px is the stage chrome above the field at these widths,
-  measured: the stage header (64), the stage's top padding (18), the rail and its rule (46), the gap
-  (22) and the act's padding and rule (19). Before the shell the field started 67px higher; on a 1440x900 screen
-  it now gives up 197px of width instead of pushing its last row of labels under the fold.
-  world-visual's 560px floor still holds on a short screen, as it did before.
-*/
-@media (min-width: 1101px) {
-  .worldAct > .worldGlobeStage,
-  .worldAct > [role="group"] { width: min(100%, calc((100vh - var(--v34-bar) - 169px) * 1.6)); }
-  .worldGlobeStage > [role="group"] { width: 100%; }
-}
-
-.worldFoot {
+.atlasFoot {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
-  gap: 6px 20px;
-  padding-top: 12px;
-  border-top: 1px solid var(--hairline);
+  gap: 12px;
+  padding: 0 4px;
+  pointer-events: none;
 }
-.worldFocus { display: grid; gap: 7px; min-width: min(100%, 420px); }
-.worldFocus > strong { color: var(--text-hi); font: 500 12px/1.4 var(--f-sans); }
-.relationList { display: flex; flex-wrap: wrap; gap: 5px; }
-.relationList span { padding: 5px 7px; color: var(--text-lo); border: 1px solid var(--hairline); font: 12px/1.4 var(--f-sans); }
-.relationList b { color: var(--verified); font: 500 12px var(--f-mono); text-transform: uppercase; }
-.openEvidence { display: inline-flex; align-items: center; width: max-content; min-height: 44px; padding: 7px 10px; color: var(--text-hi); border: 1px solid var(--verified-dim); font: 12px var(--f-sans); }
+
+.legend {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  color: #becad1;
+  font-size: 12px;
+}
+
+.legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.dotSky,
+.dotMint {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.dotSky { background: var(--sky); box-shadow: 0 0 10px #90caff66; }
+.dotMint { background: var(--green); box-shadow: 0 0 10px #69efbc66; }
+
+.pauseButton {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  min-height: 38px;
+  color: var(--soft);
+  background: #ffffff08;
+  border: 1px solid var(--v34-d-control-border, #6b7280);
+  border-radius: 9px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.spotlight {
+  position: relative;
+  align-self: center;
+  min-width: 0;
+  margin: 8px 0;
+  padding: clamp(18px, 1.9vw, 26px);
+  background: var(--panel);
+  border: 1px solid #ffffff21;
+  border-radius: 18px;
+  box-shadow: inset 0 1px #ffffff0b, 0 18px 40px #0005;
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+}
+
+.spotlightHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.spotlightLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--soft);
+  font: 12px/1.5 var(--mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.spotlightLabel svg { color: var(--green); }
+
+.pager {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.pagerButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  color: var(--soft);
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.pagerCount {
+  margin: 0 4px;
+  color: var(--soft);
+  font: 12px/1.5 var(--mono);
+  white-space: nowrap;
+}
 
 .hint {
+  margin: 12px 0 0;
+  color: var(--green);
+  font: 12px/1.4 var(--mono);
+  letter-spacing: 0.04em;
+}
+
+.statBlock {
+  display: block;
+  padding: 18px 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.statBlock strong {
+  display: block;
+  color: var(--ink);
+  font-size: clamp(26px, 2.7vw, 42px);
+  font-weight: 550;
+  letter-spacing: -0.05em;
+  line-height: 1.12;
+  overflow-wrap: anywhere;
+}
+
+.statBlock strong.statWords {
+  font-size: clamp(21px, 2vw, 30px);
+  letter-spacing: -0.035em;
+}
+
+.statRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 10px;
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  color: var(--green);
+  background: #57ffbd0f;
+  border: 1px solid #76fbc32b;
+  border-radius: 7px;
+  font: 12px/1.4 var(--mono);
+}
+
+.statBlock small {
+  display: block;
+  margin-top: 7px;
+  color: var(--soft);
+  font-size: 12px;
+}
+
+.sourceRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 0 10px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 520;
+}
+
+.sourceRow span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sourceRow svg { color: var(--sky); flex: none; }
+.sourceRow span:last-child { color: var(--soft); font: 12px var(--mono); white-space: nowrap; }
+
+.cropBox {
+  display: block;
+  width: 100%;
+  padding: 14px 12px;
+  background: #0a0f12;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.cropBox p {
   margin: 0;
-  color: var(--verified);
-  font: 12px var(--f-sans);
-  letter-spacing: 0.06em;
+  color: #b7c7ca;
+  font: 14px/1.55 Georgia, "Times New Roman", serif;
+  overflow-wrap: anywhere;
+}
+
+.relationList { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 14px; }
+.relationList span { padding: 5px 7px; color: var(--soft); border: 1px solid var(--line); border-radius: 7px; font: 12px/1.4 var(--f-sans); }
+.relationList b { color: var(--green); font: 500 12px var(--mono); text-transform: uppercase; }
+
+.openEvidence {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 18px;
+  padding: 10px 16px;
+  color: #062219;
+  background: var(--green);
+  border: 1px solid #96ffdb;
+  border-radius: 9px;
+  font: 620 14px/1.2 var(--f-sans);
+  cursor: pointer;
+  transition: background 0.14s, box-shadow 0.14s, transform 0.14s;
 }
 
 .worldScope {
-  margin: 0;
-  color: var(--text-lo);
-  font: 12px var(--f-sans);
-  letter-spacing: 0.06em;
+  margin: 14px 0 0;
+  color: var(--soft);
+  font: 12px/1.5 var(--mono);
+  letter-spacing: 0.08em;
 }
 
-/*
-  The accessible parallel reading of the composition (§20).
+@media (max-width: 1080px) {
+  .worldAct { grid-template-columns: minmax(0, 1fr) 324px; }
+  .spotlight { padding: 20px; }
+}
 
-  Deliberately plain: an indented list, no columns, no truncation. It exists to be read straight
-  through by a screen reader, by a keyboard, and by anyone on a phone who would rather see the
-  World as text than as a diagram, so nothing here is allowed to depend on width.
-*/
+@media (max-width: 880px) {
+  .worldAct { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .atlas { min-height: 0; height: auto; }
+  .spotlight { margin: 10px 0 0; }
+}
+
+@media (max-width: 820px) {
+  .globeSvg { display: none; }
+  .atlas { height: auto; min-height: 0; }
+  .atlasFoot { padding: 0 2px; }
+}
+
 .parallelList {
   border-top: 1px solid var(--hairline);
   padding-top: 10px;
@@ -562,8 +905,8 @@
 .evidenceAct {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
-  gap: clamp(20px, 4vw, 56px);
+  grid-template-columns: minmax(300px, 0.82fr) minmax(0, 1.18fr);
+  gap: clamp(16px, 2.2vw, 26px);
   align-items: start;
 }
 
@@ -615,12 +958,14 @@
   align-items: center;
   gap: 6px;
   min-height: 44px;
-  padding: 6px 9px;
-  color: var(--text-lo);
-  background: none;
-  border: 1px solid var(--v34-d-control-border);
-  font: inherit;
-  letter-spacing: 0.1em;
+  padding: 6px 12px;
+  color: var(--ink);
+  background: #ffffff06;
+  border: 1px solid var(--v34-d-control-border, #6b7280);
+  border-radius: 9px;
+  font: 520 12px/1.2 var(--f-sans);
+  letter-spacing: 0.02em;
+  cursor: pointer;
 }
 
 
@@ -639,19 +984,21 @@
 }
 
 .objectCard {
-  padding: clamp(18px, 2.4vw, 28px);
-  background: var(--g2);
-  border: 1px solid var(--glass-border);
-  border-radius: 10px;
-  box-shadow: inset 0 1px 0 var(--glass-highlight);
+  padding: clamp(18px, 2vw, 26px);
+  background: var(--panel);
+  border: 1px solid #ffffff21;
+  border-radius: 18px;
+  box-shadow: inset 0 1px #ffffff0b, 0 18px 40px #0005;
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
 }
 
 @supports (backdrop-filter: blur(1px)) {
   .objectCard,
   .sourcePane [data-source-sheet] {
-    background: var(--glass-bg);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    background: var(--panel);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
   }
 }
 
@@ -676,7 +1023,13 @@
   uses to walk an object's regions could not be clicked at all. Giving the sheet the scroll it
   was always described as having keeps the whole page reachable and puts the pager back on top.
 */
-.sourcePane [data-source-sheet] { overflow: auto; overscroll-behavior: contain; }
+.sourcePane [data-source-sheet] {
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid #ffffff21;
+  border-radius: 14px;
+  box-shadow: inset 0 1px #ffffff0b, 0 18px 40px #0005;
+}
 
 /*
   Dark-theme stage 2.4. The source viewer's own buttons (Fit page, zoom: original-source-page.module.css, shared with
@@ -807,11 +1160,13 @@
   /* A touch target, not a chip: §20 asks for ~44px and this is the control a phone uses most. */
   min-height: 44px;
   padding: 6px 12px;
-  color: var(--text-lo);
-  background: none;
-  border: 1px solid var(--v34-d-control-border);
+  color: var(--ink);
+  background: #ffffff06;
+  border: 1px solid var(--v34-d-control-border, #6b7280);
+  border-radius: 9px;
   font: 12px var(--f-sans);
-  letter-spacing: 0.1em;
+  letter-spacing: 0.04em;
+  cursor: pointer;
 }
 
 
@@ -872,8 +1227,11 @@
 
 .revision {
   display: grid;
-  background: var(--g1);
-  border: 1px solid var(--hairline-hi);
+  overflow: hidden;
+  background: var(--panel);
+  border: 1px solid #ffffff1f;
+  border-radius: 16px;
+  box-shadow: inset 0 1px #ffffff0b;
 }
 
 .revision[data-tone="after"] { border-color: var(--changed-dim); }
@@ -912,9 +1270,10 @@
   display: block;
   width: 100%;
   height: auto;
-  background: var(--paper, #f4f1ea);
-  border: 1px solid var(--verified-dim);
-  border-radius: var(--r-paper-lg, 4px);
+  background: #0d1115;
+  border: 1px solid #6cf4c366;
+  border-radius: 10px;
+  box-shadow: 0 0 24px #46ffb21f;
 }
 
 .revisionLocator {
@@ -937,12 +1296,12 @@
 .revisionText {
   max-height: 210px;
   margin: 12px 14px 0;
-  padding: 16px 14px;
+  padding: 14px 12px;
   overflow-y: auto;
-  /* The filing's own words: the one paper-tinted inset on the card (the card around it is dark). */
-  color: var(--paper-ink);
-  background: var(--paper);
-  border-radius: var(--r-paper-lg, 4px);
+  color: #c8d2da;
+  background: #0a0f12;
+  border: 1px solid var(--line);
+  border-radius: 10px;
   font-size: 13px;
   line-height: 1.62;
 }
@@ -973,10 +1332,10 @@
   display: flex;
   align-items: stretch;
   gap: 2px;
-  height: 10px;
+  height: 12px;
   padding: 2px;
-  background: var(--ground);
-  border: 1px solid var(--glass-border);
+  background: #0b1014;
+  border: 1px solid #3a4450;
   border-radius: 999px;
   overflow: hidden;
 }
@@ -987,13 +1346,14 @@
 
 .diffSegment {
   display: block;
+  flex: 0 1 0;
   min-width: 4px;
   border-radius: 999px;
-  transition: width 220ms var(--ease, ease);
+  transition: flex-grow 220ms var(--ease, ease);
 }
 
 .diffSegment[data-diff-segment="added"],
-.diffSwatch[data-diff-segment="added"] { background: var(--verified); }
+.diffSwatch[data-diff-segment="added"] { background: var(--green); }
 
 .diffSegment[data-diff-segment="rebuilt"],
 .diffSwatch[data-diff-segment="rebuilt"] { background: var(--changed); }
@@ -1001,8 +1361,10 @@
 .diffSegment[data-diff-segment="removed"],
 .diffSwatch[data-diff-segment="removed"] { background: var(--unresolved); }
 
+/* A 16% white hairline measured 1.5:1 on the track; this neutral step keeps the largest slice
+   readable (5.2:1) without competing with the accent colours of the changed slices. */
 .diffSegment[data-diff-segment="untouched"],
-.diffSwatch[data-diff-segment="untouched"] { background: var(--v34-d-hair-16); }
+.diffSwatch[data-diff-segment="untouched"] { background: #7b8696; }
 
 .diffLegend {
   display: flex;
@@ -1034,9 +1396,9 @@
 
 .diffSwatch {
   display: inline-block;
-  width: 9px;
-  height: 9px;
-  border-radius: 2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
   flex: none;
 }
 
@@ -1051,8 +1413,9 @@
 
 .changeCounts > div {
   padding: 12px 14px;
-  border-right: 1px solid var(--hairline);
-  border-bottom: 1px solid var(--hairline);
+  background: #ffffff04;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
 }
 
 .changeCounts dt {
@@ -1112,8 +1475,8 @@
 .timelineStep {
   display: grid;
   gap: 8px;
-  padding: 12px 14px;
-  background: var(--g1);
+  padding: 14px 16px;
+  background: #ffffff04;
 }
 
 .timelineHead {
@@ -1206,13 +1569,15 @@
   max-width: 100%;
   min-height: 44px;
   padding: 10px 16px;
-  color: var(--text-hi);
+  color: var(--ink);
   text-align: left;
-  background: var(--g2);
-  border: 1px solid var(--v34-d-control-border);
-  border-radius: var(--r-inst, 6px);
+  background: #ffffff08;
+  border: 1px solid var(--v34-d-control-border, #6b7280);
+  border-radius: 10px;
   font-size: 14px;
   font-weight: 500;
+  cursor: pointer;
+  transition: background .14s, border-color .14s, color .14s;
 }
 .askBar kbd {
   padding: 2px 7px;
@@ -1229,18 +1594,20 @@
   z-index: 4;
   display: grid;
   gap: 14px;
-  padding: 18px;
-  background: var(--g2);
-  border: 1px solid var(--glass-border);
-  border-radius: 10px;
-  box-shadow: inset 0 1px 0 var(--glass-highlight);
+  padding: clamp(16px, 2vw, 22px);
+  background: var(--panel);
+  border: 1px solid #ffffff21;
+  border-radius: 18px;
+  box-shadow: inset 0 1px #ffffff0b, 0 18px 40px #0006;
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
 }
 
 @supports (backdrop-filter: blur(1px)) {
   .askPanel {
-    background: var(--glass-bg-elevated);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
+    background: var(--panel);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
   }
 }
 
@@ -1267,27 +1634,28 @@
 
 .askQuestions button {
   min-height: 44px;
-  padding: 8px 10px;
-  color: var(--text-lo);
+  padding: 8px 11px;
+  color: #c8d2da;
   text-align: left;
-  background: none;
-  border: 1px solid var(--v34-d-control-border);
-  font-size: 12px;
+  background: #ffffff06;
+  border: 1px solid var(--v34-d-control-border, #6b7280);
+  border-radius: 9px;
+  font-size: 13px;
+  cursor: pointer;
 }
 
-.askQuestions button[aria-pressed="true"] { color: var(--text-hi); border-color: var(--verified); }
+.askQuestions button[aria-pressed="true"] { color: #062219; background: var(--green); border-color: #96ffdb; }
 
 /* BQ-082: a hairline-bounded block. A coloured left border is a callout; this is an answer. */
 .askAnswer {
   margin: 0;
   max-width: 680px;
   padding: 14px 16px;
-  color: var(--text-hi);
-  background: var(--g1);
-  border: 1px solid var(--hairline-hi);
-  border-radius: var(--r-inst, 6px);
-  font-size: 14px;
-  line-height: 1.6;
+  color: #d6e1ed;
+  background: #0a0f12;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font: 14px/1.65 Georgia, "Times New Roman", serif;
 }
 
 .askRegions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -1331,15 +1699,18 @@
   display: grid;
   grid-template-rows: auto 1fr;
   width: min(460px, 100vw);
-  background: var(--g1);
-  border-left: 1px solid var(--glass-border);
+  background: var(--panel);
+  border-left: 1px solid #ffffff21;
+  box-shadow: -18px 0 48px #0007;
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
 }
 
 @supports (backdrop-filter: blur(1px)) {
   .drawer {
-    background: var(--glass-bg-elevated);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
+    background: var(--panel);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
   }
 }
 
@@ -1619,9 +1990,16 @@
 
 /* The token contract: every :hover is gated, so a touch device never keeps a hover state. */
 @media (hover: hover) and (pointer: fine) {
-  .siteLinks a:hover { color: var(--text-hi); }
+  .siteLinks a:hover { color: var(--green); }
   .technicalButton:hover,
-  .close:hover { color: var(--text-hi); }
+  .mcpButton:hover,
+  .mcpClose:hover,
+  .close:hover { color: var(--green); background: #ffffff12; }
+  .openEvidence:hover { background: #a0ffdc; color: #061814; box-shadow: 0 0 24px #59e7b921; }
+  .pagerButton:hover { background: #ffffff10; color: white; }
+  .pauseButton:hover { color: var(--ink); border-color: #6cf4c355; }
+  .rail button:hover { color: var(--ink); }
+  .askQuestions button:hover { border-color: #6cf4c366; color: var(--ink); }
   .rail button:hover { color: var(--text-lo); }
   .parallelList > summary:hover { color: var(--text-hi); }
   .parallelList button:hover { color: var(--verified); }
@@ -1641,4 +2019,32 @@
   .technicalButton { padding-inline: 8px; border: 1px solid ButtonText; }
   .diffTrack { border: 1px solid ButtonText; }
   .diffSegment { border: 1px solid CanvasText; }
+}
+
+/* ------------------------------------------------------------------ mockup parity media */
+
+@media (max-width: 760px) {
+  .head {
+    width: var(--v34-shell);
+    padding: 14px 0 12px;
+    gap: 8px;
+    align-items: flex-start;
+  }
+  .headHint { display: none; }
+  .eyebrow { margin-bottom: 4px; font-size: 12px; }
+  .headTools { gap: 8px; justify-content: flex-start; }
+  .technicalButton,
+  .mcpButton { padding: 0 11px; font-size: 12px; }
+  .stage { --stage-pad: 10px; padding: 10px; border-radius: 17px; }
+  .railRow { gap: 6px 12px; }
+  .rail { gap: 2px 16px; }
+  .rail button { font-size: 13px; }
+  .actCaption { display: none; }
+  .spotlight { padding: 16px; border-radius: 16px; }
+  .mcpModal { inset: 3vh 50% auto auto; width: 94vw; padding: 16px; }
+}
+
+@media (max-width: 360px) {
+  .rail { gap: 2px 10px; }
+  .rail button { font-size: 12px; }
 }
