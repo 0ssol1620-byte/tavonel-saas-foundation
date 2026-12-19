@@ -4453,6 +4453,12 @@ export const AFFECTED_GROUPS = Object.freeze([
   affectedGroup('retrieval-sota',
     /^nextjs\/lib\/(?:sota-fusion(?:\.test)?|retrieval-sota-ablation-dry\.test|lexical-tokens(?:\.test)?)\.ts$/,
     { unitFiles: ['lib/ask-evidence-window.test.ts', 'lib/lexical-tokens.test.ts', 'lib/multihop-planning.test.ts', 'lib/retrieval-cd-characterisation.test.ts', 'lib/retrieval-pipeline-korean-smoke.test.ts', 'lib/retrieval-sota-ablation-dry.test.ts', 'lib/sota-fusion.test.ts', 'lib/sota-wiring.test.ts'] }),
+  // C1 compile late-filtering (2026-12-19, Top 4 P1 of the deep research): pure compile-stage
+  // contract for dual-role narrative preservation, retrieval key expansion and defensive JSON
+  // unwrap. No route, DB, browser or worker lane; its own suite only. Never nativeReuse.
+  affectedGroup('c1-compile-late-filter',
+    /^nextjs\/lib\/compile-late-filter(?:\.test)?\.ts$/,
+    { unitFiles: ['lib/compile-late-filter.test.ts'] }),
   ...Object.entries({ ...V34_PROGRAM_AFFECTED_OWNERS, ...V34_PROGRAM_PENDING_OWNERS }).map(([group, { paths, boundPaths = [], unitFiles, browserFiles, externalChecks }]) =>
     affectedGroup(group, new RegExp(`^nextjs/(?:${exactPathAlternation([...paths, ...boundPaths])})$`), { unitFiles, browserFiles, externalChecks, requireExecutedCheck: true })),
 ]);const regularModes = ['100644', '100755'];
