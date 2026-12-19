@@ -33,6 +33,9 @@ import {
   type RetrievalStoreFailure,
 } from "./retrieval-store";
 import { rankByStructuralOverlap } from "./structure-search";
+import {
+  applyTemporalBoost, buildRerankText, orderForReader, parseQueryTimeRange,
+} from "./temporal-rerank";
 import { applyWorldGate, type WorldGateRejection } from "./world-gate";
 import { checkConnectorSourceAccess } from "./connector-source-access";
 import { admitsDerivedCustomerData, DERIVED_DATA_REFUSED } from "./derived-data-admission";
@@ -56,8 +59,9 @@ import {
 //     -> expandedTokens          (the SAME tokenizer that produced each unit's search_tokens)
 //     -> lexical | dense | structure   (three independent sources, run concurrently)
 //     -> RRF                     (rank-only fusion; native scores never mix)
-//     -> reranker                (degrades to fused order on provider failure)
+//     -> reranker                (date-prefixed; bounded temporal boost when units carry valid time)
 //     -> World Gate              (eligibility, not similarity -- the last word)
+//     -> chronological packing   (reader order oldest -> newest; no-op without valid time)
 //     -> ContextPacket           (the one runtime contract for Web/API/MCP/CLI)
 //
 // The World Gate runs AFTER reranking, deliberately. Gating first would be cheaper, but the
@@ -175,6 +179,15 @@ export type RetrievalPipelineInput = {
     that ran before it existed, byte for byte. No route sets it and no env var feeds it.
   */
   sota?: SotaWiringConfig;
+  /*
+    Temporal ranking (temporal-rerank.ts, Patch 2). questionDate anchors relative date
+    expressions in the question (YYYY-MM-DD); when absent, sota.dates.anchorDate is used if
+    configured, and only absolute dates in the question can form a time range. `now` is the
+    clock for the recency term (defaults to the wall clock). Units without validFrom/validTo
+    are unaffected by either field.
+  */
+  questionDate?: string | null;
+  now?: Date;
 };
 
 const DEFAULT_CANDIDATE_LIMIT = 50;
@@ -702,6 +715,15 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   if (!await admitsDerivedCustomerData(input.workspaceKey, documentIds)) return { ok: false, code: DERIVED_DATA_REFUSED };
   const unitById = new Map(units.map((unit) => [unit.unitId, unit]));
 
+  // --- Temporal rerank context ---------------------------------------------------------
+  // Patch 2 activates only when at least one hydrated unit carries valid-time metadata.
+  // An undated corpus keeps the exact previous path: unchanged reranker input, unchanged
+  // topK, unchanged ordering, unchanged request/response shape.
+  const hasTemporalMetadata = units.some((unit) => unit.validFrom !== null || unit.validTo !== null);
+  const questionTimeRange = hasTemporalMetadata
+    ? parseQueryTimeRange(question, input.questionDate ?? sotaConfig?.dates?.anchorDate ?? null)
+    : null;
+
   // --- Rerank --------------------------------------------------------------------------
   let rerankerApplied = false;
   let orderedIds: string[];
@@ -731,16 +753,45 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
       question,
       fusedTop
         .filter((item) => unitById.has(item.id))
-        .map((item) => ({ id: item.id, text: unitById.get(item.id)?.text ?? "", fusedRank: item.fusedRank })),
+        .map((item) => {
+          const unit = unitById.get(item.id);
+          return {
+            id: item.id,
+            // The [Date: ...] prefix exists only in the reranker input; stored unit text and
+            // the ContextPacket carry the original text unchanged.
+            text: unit ? buildRerankText({ text: unit.text, validFrom: unit.validFrom, validTo: unit.validTo }) : "",
+            fusedRank: item.fusedRank,
+          };
+        }),
       // The reranker already scores every fused candidate (the hosted adapter chunks
       // at its 32-text cap); slicing to the context limit here threw away ranks
       // contextLimit+1..candidateLimit that World Gate backfill, entity tiers, post-rerank
       // SOTA RRF fusion, MMR deduplication, and reserved facet slots select from, at no saving.
-      { topK: facetOn || sota !== null ? fusedTop.length : contextLimit, attemptLifecycle: lifecycle("reranker") },
+      // A temporally annotated corpus needs the same full list so the bounded temporal boost
+      // can reorder across the old contextLimit boundary.
+      {
+        topK: facetOn || sota !== null || hasTemporalMetadata ? fusedTop.length : contextLimit,
+        attemptLifecycle: lifecycle("reranker"),
+      },
     );
     rerankerApplied = outcome.rerankerApplied;
     if (!outcome.rerankerApplied && outcome.reason) degradations.push(`reranker not applied: ${outcome.reason}`);
     orderedIds = outcome.ranked.map((item) => item.id);
+    // Bounded multiplicative temporal boost (Patch 2A): sigmoid(logit) * factor in [0.81, 1.21].
+    // Runs on the reranker ranking so the boosted order feeds the World Gate, anchor
+    // selection and post-rerank RRF. Skipped when the provider degraded (null scores).
+    if (rerankerApplied && hasTemporalMetadata && outcome.ranked.every((item) => item.rerankerScore !== null)) {
+      const boosted = applyTemporalBoost(
+        outcome.ranked.map((item) => ({
+          id: item.id,
+          rerankerScore: item.rerankerScore as number,
+          validFrom: unitById.get(item.id)?.validFrom ?? null,
+          validTo: unitById.get(item.id)?.validTo ?? null,
+        })),
+        { now: input.now ?? new Date(), queryTimeRange: questionTimeRange },
+      );
+      orderedIds = boosted.map((item) => item.id);
+    }
     semanticAnchorIds = pickSemanticAnchors(orderedIds);
     for (const item of outcome.ranked) scoreById.set(item.id, item.rerankerScore);
 
@@ -873,7 +924,24 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   } else {
     picked = eligible.slice(0, contextLimit);
   }
-  const ranked: RankedRetrievalUnit[] = picked.map((candidate) => {
+  // The cut is the last unit selected by rank, captured BEFORE chronological packing:
+  // packet order answers "in what order should the reader read this?", not "who was last
+  // in by rank?", and the two diverge only when valid-time metadata is present.
+  const cutoffCandidate = picked[picked.length - 1];
+
+  /*
+    Chronological packing before the reader (Patch 2B): dated units oldest -> newest, then
+    undated units in ranked order. Stable and the identity when no selected unit has a
+    validFrom, so undated corpora keep the ranked packet order unchanged.
+  */
+  const packed = hasTemporalMetadata
+    ? orderForReader(picked.map((candidate) => ({
+        candidate,
+        validFrom: unitById.get(candidate.unitId)?.validFrom ?? null,
+      }))).map((entry) => entry.candidate)
+    : picked;
+
+  const ranked: RankedRetrievalUnit[] = packed.map((candidate) => {
     const unit = unitById.get(candidate.unitId);
     return {
       unitId: candidate.unitId,
@@ -896,19 +964,19 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   });
 
   /*
-    Read off `ranked`, not recomputed: the last element IS the cut, so the two cannot disagree.
+    Read off the ranked selection, not recomputed from the packed packet: `cutoffCandidate`
+    IS the last unit rank admitted, so the two cannot disagree.
     `eligibleBeyondLimit` is how many the gate would have allowed that the context limit did not,
     which is what says whether raising the limit is even the lever.
   */
-  const lastRanked = ranked[ranked.length - 1];
-  const contextCutoff = lastRanked
+  const contextCutoff = cutoffCandidate
     ? {
-        unitId: lastRanked.unitId,
-        lexicalRank: lastRanked.lexicalRank ?? null,
-        denseRank: lastRanked.denseRank ?? null,
-        structureRank: lastRanked.structureRank ?? null,
-        rerankerScore: lastRanked.rerankerScore ?? null,
-        eligibleBeyondLimit: Math.max(0, gated.eligible.length - ranked.length),
+        unitId: cutoffCandidate.unitId,
+        lexicalRank: lexicalRankOf.get(cutoffCandidate.unitId) ?? null,
+        denseRank: denseRankOf.get(cutoffCandidate.unitId) ?? null,
+        structureRank: structureRankOf.get(cutoffCandidate.unitId) ?? null,
+        rerankerScore: scoreById.get(cutoffCandidate.unitId) ?? null,
+        eligibleBeyondLimit: Math.max(0, gated.eligible.length - picked.length),
       }
     : null;
 
