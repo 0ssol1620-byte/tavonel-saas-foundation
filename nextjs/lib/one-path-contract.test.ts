@@ -102,7 +102,7 @@ describe("approved one-path experience", () => {
     // Founder 2026-11-10: the four compile cuts follow the title inside the hero; the recorded walkthrough sits below the fold.
     expect(hero, "the compile tabs follow the title inside the hero").toContain("<HeroCompileTabs korean={korean} />");
     expect(hero, "the walkthrough is below the fold, its poster lazy").toContain("<HeroFilm korean={korean} priority={false} />");
-    expect(hero.indexOf("<HeroFilm")).toBeGreaterThan(hero.indexOf("<HomeMeasures"));
+    expect(hero).not.toContain("<HomeMeasures");
     expect(hero).not.toContain("<SpecimenStrip");
     expect(hero.indexOf("<HeroCompileTabs")).toBeGreaterThan(hero.indexOf("<HeroStatement"));
     expect(hero).not.toContain("<SourceInspectionFilm");

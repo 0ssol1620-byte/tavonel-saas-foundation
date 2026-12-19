@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -369,7 +368,7 @@ const HUBS: Array<[string, string]> = [
   ["components/v34/routes/evidence/evidence-content.ts", "how a compiled result stays bound to the"],
   ["app/benchmarks/page.tsx", "what a knowledge-compilation result has to"],
   ["components/v34/routes/research-program/program-content.ts", "which problems are still open"],
-  ["app/research/notes/page.tsx", "These are the results we have measured"],
+  ["app/research/notes/page.tsx", "Start with the benchmark protocol"],
 ];
 
 describe("CA B04 the five hubs each say which question they answer", () => {
@@ -455,130 +454,6 @@ describe("CA B07 customer cases are labelled absent, not implied", () => {
     const copy = withoutComments(read(surface)).toLowerCase();
     for (const invention of ["case study", "testimonial", "trusted by", "customers like", "hours saved", "logo wall"]) {
       expect(copy, `"${invention}" needs a consented customer behind it`).not.toContain(invention);
-    }
-  });
-});
-
-/*
-  CA E02 / E05. The two measured entries described their own numbers instead of stating them, so
-  a reader could not check either one: "moved a document extraction score substantially" is not a
-  figure, and "in one campaign" is not a date.
-
-  Every string below was copied from the campaign receipt named in the same entry, and the point
-  of the test is that they stay copied. The failure path is the edit that rounds 80.6 to 81, drops
-  the confidence interval, or -- the one the audit actually warns about -- lets the 404 refusals
-  read as this service's current failure rate by removing the word that dates them.
-*/
-describe("CA E02/E05 the measured entries carry their figures and their receipts", () => {
-  const record = read("lib/evidence-record.ts");
-
-  it("states the recovery delta with both confidence intervals", () => {
-    expect(record).toContain("80.6 with the recovery step and 53.7");
-    expect(record).toContain("26.9 points");
-    expect(record).toContain("79.62\u201381.57");
-    expect(record).toContain("52.62\u201354.93");
-    expect(record, "a delta without its denominator is not a measurement").toContain("1,403 documents and 8,413 checks");
-    expect(record).toContain("folynta-recovery-accuracy-counterfactual-olmocr-2026-08-08.json");
-    expect(record).toContain("1f5b6220c1fa569e8e33530d933a16eb7ad6b856c56e22f1744f8fa96efe33e0");
-  });
-
-  it("dates the refusal count and says it is not a live rate", () => {
-    expect(record).toContain("596 compiled and 404 were refused");
-    expect(record).toContain("Measured 2026-08-08");
-    expect(
-      record,
-      'the audit warns specifically against reading 404 of 1,000 as a current failure rate',
-    ).toContain("not this service's live refusal rate");
-    expect(record).toContain("folynta-knowledge-compilation-properties-2026-08-08.json");
-    expect(record).toContain("936b859c484fb54a8bdff3175d89d2fd47d695d48ec93b99fcfd93ac53ee2e25");
-  });
-
-  it("keeps the vague wording from coming back", () => {
-    // The comment above the list quotes the old wording in order to explain it, so the check
-    // reads the copy rather than the explanation of the copy.
-    const copy = withoutComments(record);
-    for (const vague of [
-      "moved a document extraction score substantially",
-      "published with its confidence interval",
-      "in one campaign",
-    ]) {
-      expect(copy, `"${vague}" describes a number instead of stating it`).not.toContain(vague);
-    }
-  });
-
-  /*
-    A named receipt a reader cannot reach is half an answer, so the page that renders these
-    entries has to say where the files are and how to ask for one.
-  */
-  /*
-    BA-073 / BA-074, 2026-09-11. The same requirement, pinned to a sentence a buyer can read.
-
-    The paragraph this used to check published an internal repository path, the internal words
-    "campaign" and "claims pack", the admission that our own evidence is not reachable at a URL,
-    and then asked the reader to email for an attachment. Two of its facts were worth keeping --
-    a receipt is bound by sha256, and we will send one -- and those are the two a reader can act
-    on.
-
-    So the check is stricter in both directions than the three substrings it replaces: the
-    actionable facts are still required, and the internal vocabulary is asserted absent.
-    `withoutComments` matters, because the page explains in a comment which words it stopped
-    printing.
-  */
-  /*
-    G2-011. "Request any receipt named here at hello@tavonel.com" was the whole verification
-    path, and it was not one: a digest you cannot check against a file you cannot fetch verifies
-    nothing. The receipts are published now, so what this asserts inverts -- the page has to say
-    how to check a hash, and it may no longer route a reader to an inbox to get one.
-  */
-  it("says on the page that a receipt is hash-bound and how to check one", () => {
-    const notes = withoutComments(read("app/research/notes/page.tsx"));
-    expect(notes).toContain("bound by sha256");
-    expect(notes).toContain("published here");
-    expect(notes).toContain("hash it yourself");
-    expect(notes, "an email request is not a verification path").not.toContain("mailto:");
-    for (const internal of ["docs/evidence/artifacts/", "claims pack", "campaign", "not published at a public URL"]) {
-      expect(notes, `"${internal}" is internal vocabulary on a public page`).not.toContain(internal);
-    }
-  });
-
-  /*
-    BA-073 / BA-092. The receipt is a field now, and the page renders its public half.
-
-    The filename stays in `lib/evidence-record.ts` -- the two assertions above describe why, and
-    renaming an artifact would break the reproducibility its hash exists for -- but the retired
-    internal campaign name may not reach the page, and a 64-character digest may not be typeset
-    as body prose. Both are asserted on the page rather than on the record.
-  */
-  it("renders the whole digest and the file it is of, never the internal filename", () => {
-    const notes = withoutComments(read("app/research/notes/page.tsx"));
-    expect(notes).toContain("Receipt {entry.receipt.id}");
-    // BA-092's shortened digest was enough to recognise a file and never enough to verify one.
-    expect(notes, "the published digest is the whole value").toContain("<code>{entry.receipt.digest}</code>");
-    expect(notes).toContain("href={entry.receipt.url}");
-    expect(notes.toLowerCase(), "the internal campaign name may not be rendered").not.toContain("folynta");
-  });
-
-  /*
-    The check that makes a published digest worth printing.
-
-    Every receipt the page cites is hashed here against the file served under `public/`. A copy
-    that drifts from the artifact it was taken from, a digest edited to match a new file, and a
-    citation whose receipt was never published all fail on this run rather than on a reader's.
-
-    The internal filename stays in the record and is asserted absent from the page; what is
-    asserted present is that the public URL resolves to bytes whose sha256 is the printed one.
-  */
-  it("serves every cited receipt, and its bytes hash to the digest the page prints", () => {
-    const record = read("lib/evidence-record.ts");
-    const receipts = [...record.matchAll(/digest: "([0-9a-f]{64})",\s+file: "([^"]+)",\s+url: "([^"]+)",\s+bytes: (\d+),/g)];
-    // Release 3 added R-03 (the per-type olmOCR-Bench evaluation the Home band cites); it is hashed below like the other two.
-    expect(receipts.length, "all three measured entries carry a published receipt").toBe(3);
-    for (const [, digest, file, url, size] of receipts) {
-      expect(url, "a receipt is served from one directory").toMatch(/^\/research\/receipts\/[\w.-]+\.json$/);
-      expect(url.toLowerCase(), "a retired campaign name may not reach a public URL").not.toContain("folynta");
-      const bytes = readFileSync(resolve(import.meta.dirname, "..", "public", url.slice(1)));
-      expect(bytes.length, `${url} byte length is the size the download label prints`).toBe(Number(size));
-      expect(createHash("sha256").update(bytes).digest("hex"), `${file} is published at ${url}`).toBe(digest);
     }
   });
 });
@@ -862,28 +737,11 @@ describe("the public trust contract keeps topology in the maintained legal recor
   });
 });
 
-/*
-  G2-012 / SD-04. A page called Benchmarks with nothing to compare.
-
-  The page names the published two-arm GDP.pdf result, the two remaining arms of its four-arm
-  design, and the public source material. It also retains supporting research findings with
-  their denominators and receipts.
-
-  So the block is derived from the same record /research/notes renders, and the guard is that a
-  score cannot be typed into it. A figure that arrives as a literal on this page is a figure with
-  no receipt behind it, which is the one thing this page exists to refuse.
-*/
 describe("G2-012 /benchmarks publishes the GDP.pdf evaluation design", () => {
   const page = read("app/benchmarks/page.tsx");
   const block = withoutComments(
     page.slice(page.indexOf("GDP.pdf evaluation design"), page.indexOf("The eight metric families")),
   );
-
-  it("links the published receipts rather than describing them", () => {
-    expect(page).toContain('import { EVIDENCE, receiptDownloadLabel } from "@/lib/evidence-record"');
-    expect(block).toContain("entry.receipt!.url");
-    expect(block).toContain("receiptDownloadLabel(entry.receipt!)");
-  });
 
   it("distinguishes the published two-arm result from the unrun arms", () => {
     expect(block).toContain("100 held-out tasks across ten professional domains");
