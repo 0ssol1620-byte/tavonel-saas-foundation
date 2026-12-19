@@ -342,9 +342,10 @@ describe("receipt and public DTO", () => {
 describe("no change to any existing route and no deployed config names the flags", () => {
   const nextjsRoot = resolve(import.meta.dirname, "..");
 
-  it("the production search and ask routes (and their /v1 delegates) do not mention sota", () => {
+  // The ask route itself is no longer listed: it carries the default-OFF reader opt-in (ask-sota-reader.test.ts).
+  it("the production search route and the /v1 delegates do not mention sota", () => {
     for (const file of [
-      "app/api/collections/[id]/search/route.ts", "app/api/collections/[id]/ask/route.ts",
+      "app/api/collections/[id]/search/route.ts",
       "app/api/v1/collections/[id]/search/route.ts", "app/api/v1/collections/[id]/ask/route.ts",
     ]) expect(readFileSync(join(nextjsRoot, file), "utf8"), file).not.toMatch(/sota/i);
   });
@@ -355,11 +356,15 @@ describe("no change to any existing route and no deployed config names the flags
       for (const name of readdirSync(directory)) {
         const path = join(directory, name);
         if (statSync(path).isDirectory()) walk(path);
-        else if (/route\.tsx?$/.test(name) && /sota-(wiring|measurement)/.test(readFileSync(path, "utf8"))) importers.push(path.slice(nextjsRoot.length + 1).replace(/\\/g, "/"));
+        else if (/route\.tsx?$/.test(name) && /sota-(wiring|measurement|reader)/.test(readFileSync(path, "utf8"))) importers.push(path.slice(nextjsRoot.length + 1).replace(/\\/g, "/"));
       }
     };
     walk(join(nextjsRoot, "app"));
-    expect(importers).toEqual(["app/api/internal/sota-measurement/search/route.ts"]);
+    expect(importers.sort()).toEqual([
+      // Ask: its own flag plus a per-request opt-in (ask-sota-reader.test.ts).
+      "app/api/collections/[id]/ask/route.ts",
+      "app/api/internal/sota-measurement/search/route.ts",
+    ]);
   });
 
   it("no env, vercel or workflow file names a measurement variable", () => {
@@ -367,5 +372,45 @@ describe("no change to any existing route and no deployed config names the flags
     const workflows = resolve(nextjsRoot, "../.github/workflows");
     try { for (const name of readdirSync(workflows)) files.push(join(workflows, name)); } catch { /* no workflow directory in this checkout */ }
     for (const file of files) expect(readFileSync(file, "utf8"), file).not.toContain("TAVONEL_SOTA_MEASUREMENT");
+  });
+});
+
+describe("reader opt-in", () => {
+  const reader = { enabled: true };
+  it("an unknown reader key is a 400", async () => {
+    enable();
+    const response = await POST(request(valid({ reader: { enable: true } })));
+    expect(response.status).toBe(400);
+    expect((await response.json()).code).toBe("SOTA_READER_CONFIG_INVALID");
+  });
+  it("asked for but not configured: 503 before any store read", async () => {
+    enable();
+    const response = await POST(request(valid({ reader })));
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ code: "MEASUREMENT_READER_NOT_CONFIGURED" });
+    expect(h.activeWorld).not.toHaveBeenCalled();
+  });
+  it("reader absent or disabled leaves the pipeline input and response without reader fields", async () => {
+    enable();
+    for (const extra of [{}, { reader: { enabled: false } }]) {
+      const json = await (await POST(request(valid(extra)))).json();
+      expect(json).not.toHaveProperty("reader");
+      expect(vi.mocked(runRetrievalPipeline).mock.lastCall![0]).not.toHaveProperty("includeValidFrom");
+    }
+  });
+  it("configured: a provider failure is reported and retrieval items are still returned", async () => {
+    enable({
+      TAVONEL_SOTA_MEASUREMENT_READER: "enabled",
+      TAVONEL_SOTA_MEASUREMENT_READER_BASE_URL: "https://llm.example.test/v1",
+      TAVONEL_SOTA_MEASUREMENT_READER_API_KEY: "key",
+    });
+    const inner = globalThis.fetch;
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) => (
+      String(url).startsWith("https://llm.example.test") ? Promise.resolve(new Response("", { status: 500 })) : inner(url, init)));
+    const response = await POST(request(valid({ reader })));
+    expect(response.status).toBe(200);
+    const json = await response.json();
+    expect(json.items.length).toBeGreaterThan(0);
+    expect(json.reader.result).toMatchObject({ ok: false, code: "SOTA_READER_TRANSPORT_FAILED" });
   });
 });

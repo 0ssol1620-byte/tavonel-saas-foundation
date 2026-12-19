@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { ContextPacket } from "./context-packet";
+import { assertSotaReaderConfig, type SotaReaderConfig, type SotaReaderResult } from "./sota-reader";
 import { COLLECTION_ID_PATTERN, WORKSPACE_ID_PATTERN } from "./immutable-keys";
 import type { RetrievalDiagnostics } from "./retrieval-pipeline";
 import { assertSotaWiringConfig, sotaActive, type SotaWiringConfig } from "./sota-wiring";
@@ -66,10 +67,11 @@ export type MeasurementBody = {
   query: string;
   limit: number;
   sota: SotaWiringConfig | undefined;
+  reader?: SotaReaderConfig;
 };
 export type MeasurementBodyError = { code: string; status: 400; detail?: string };
 
-const BODY_KEYS = new Set(["workspace_key", "collection_id", "query", "limit", "sota"]);
+const BODY_KEYS = new Set(["workspace_key", "collection_id", "query", "limit", "sota", "reader"]);
 const DATES_KEYS = new Set(["anchorDate"]);
 
 /** Strict: an unknown key at any level is a typo that would silently measure the wrong arm, so it is a 400. */
@@ -98,7 +100,15 @@ export function parseMeasurementBody(raw: unknown): { ok: true; value: Measureme
       return fail("SOTA_CONFIG_INVALID", error instanceof Error ? error.message : "invalid");
     }
   }
-  return { ok: true, value: { workspaceKey: body.workspace_key, collectionId: body.collection_id, query, limit, sota } };
+  let reader: SotaReaderConfig | undefined;
+  if (body.reader !== undefined) {
+    try {
+      reader = assertSotaReaderConfig(body.reader);
+    } catch (error) {
+      return fail("SOTA_READER_CONFIG_INVALID", error instanceof Error ? error.message : "invalid");
+    }
+  }
+  return { ok: true, value: { workspaceKey: body.workspace_key, collectionId: body.collection_id, query, limit, sota, ...(reader ? { reader } : {}) } };
 }
 
 /*
@@ -135,6 +145,8 @@ export type SotaMeasurementResponse = {
     bbox1000: [number, number, number, number] | null;
     authority: string;
   }>;
+  /** Present only when the request asked for the reader. */
+  reader?: { result: SotaReaderResult; withheldUnits: number };
   heldConflicts: ContextPacket["heldConflicts"];
   abstentionReasons: string[];
   /**
@@ -162,6 +174,7 @@ export function buildMeasurementResponse(input: {
   worldManifestDigest: string;
   packet: ContextPacket;
   diagnostics: Pick<RetrievalDiagnostics, "fusedCandidateCount" | "sota" | "temporal">;
+  reader?: SotaMeasurementResponse["reader"];
 }): SotaMeasurementResponse {
   const { packet, diagnostics, body } = input;
   const sota = diagnostics.sota;
@@ -190,6 +203,7 @@ export function buildMeasurementResponse(input: {
       bbox1000: item.bbox1000,
       authority: item.authority,
     })),
+    ...(input.reader ? { reader: input.reader } : {}),
     heldConflicts: packet.heldConflicts,
     abstentionReasons: packet.abstentionReasons,
     channelCounts: {
