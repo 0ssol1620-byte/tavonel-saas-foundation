@@ -8363,6 +8363,23 @@ test('affected gold-qa-eval runner admits the exact registered eval suite and re
     assert.throws(() => validateSelectedPath(sibling, 'unit', process.cwd()), /Unsupported unit path/);
   }
 });
+import { EDGAR_PUBLIC_EVAL_AFFECTED_PATHS, EDGAR_PUBLIC_EVAL_AFFECTED_UNIT_FILES } from './repair-scope.mjs';
+// EDGAR public starter suite (PR #494): six exact repo-root paths select the Gold QA harness suite.
+test('affected edgar-public-eval owner: 6 exact root paths select the gold-qa unit suite; neighbours stay unmapped', () => {
+  const paths = ['eval/edgar_public/.gitignore', 'eval/edgar_public/LICENSE', 'eval/edgar_public/README.md', 'eval/edgar_public/check.mjs', 'eval/edgar_public/manifest.jcs.sha256', 'eval/edgar_public/manifest.json'];
+  const suites = ['eval/gold-qa/metrics.test.ts'];
+  assert.deepEqual([[...EDGAR_PUBLIC_EVAL_AFFECTED_PATHS], [...EDGAR_PUBLIC_EVAL_AFFECTED_UNIT_FILES]], [paths, suites]);
+  for (const path of paths) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(o => o.match.test(path)).map(o => o.group), ['edgar-public-eval'], path);
+    const map = affectedMap([affectedRecord('A', [path], '000000')]);
+    assert.deepEqual([map.failures, map.groups, map.unmappedPaths, map.unitFiles, map.browserFiles, map.databaseTests], [[], ['edgar-public-eval'], [], suites, [], []], path);
+    assert.deepEqual([map.runCdrWorkerChecks, map.runSelectorContracts, map.databaseChanged, map.nativeEvidence.disposition], [false, false, false, 'fresh-seven-case-native-run-required'], path);
+  }
+  for (const adjacent of ['eval/edgar_public/cache/doc.htm', 'eval/edgar_public/results/report.json', 'eval/edgar_public/other.mjs', 'eval/edgar_public/manifest.json.bak', 'nextjs/eval/edgar_public/manifest.json']) {
+    const unknown = affectedMap([affectedRecord('A', [adjacent], '000000')]);
+    assert.deepEqual([unknown.failures, unknown.unmappedPaths], [[`unmapped changed endpoint: ${adjacent}`], [adjacent]], adjacent);
+  }
+});
 // Mail-order registration row: three exact paths select two direct suites and no browser suite; neighbours stay unmapped.
 test('affected legal-operator-disclosure owner: 3 exact paths select 2 direct suites; neighbours stay unmapped', () => {
   const suites = ['lib/legal-operator.test.ts', 'lib/legal-terms-consistency.test.ts'];
