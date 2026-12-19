@@ -9,6 +9,7 @@ import type { Metadata } from "next";
 import { routeViewport } from "@/lib/v34/route-metadata";
 import SignedProductDemo from "@/components/signed-product-demo";
 import { PublicSitePage } from "@/components/public-site-chrome";
+import BreadcrumbJsonLd from "@/components/breadcrumb-json-ld";
 import { signedProductDemo } from "@/lib/signed-product-demo";
 
 export const viewport = routeViewport("/demo");
@@ -24,6 +25,7 @@ export const metadata: Metadata = {
 export default function DemoPage() {
   return (
     <PublicSitePage template="T1" path="/demo">
+      <BreadcrumbJsonLd trail={[{ name: "Signed product path", path: "/demo" }]} />
       <SignedProductDemo demo={signedProductDemo} />
     </PublicSitePage>
   );

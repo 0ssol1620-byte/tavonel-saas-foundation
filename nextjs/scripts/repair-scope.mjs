@@ -4365,6 +4365,9 @@ export const AFFECTED_GROUPS = Object.freeze([
   // hero-compile-tabs-20261110: 29 exact paths select 5 direct suites and 4 browser suites.
   affectedGroup('hero-compile-tabs-20261110', new RegExp(`^nextjs/(?:${exactPathAlternation(HERO_COMPILE_TABS_AFFECTED_PATHS)})$`),
     { unitFiles: HERO_COMPILE_TABS_AFFECTED_UNIT_FILES, browserFiles: HERO_COMPILE_TABS_AFFECTED_BROWSER_FILES }),
+  // SEO P3: only the reviewed OG cards; preserve the fail-closed boundary for adjacent routes.
+  affectedGroup('seo-p3-og-cards', /^nextjs\/app\/(?:opengraph-image\.tsx|(?:api|benchmarks|benchmarks\/gdp-pdf|changelog|demo|enterprise|evidence|privacy|refunds|security|solutions\/\[slug\]|sources|status|subprocessors|terms|trust)\/opengraph-image\.tsx)$/,
+    { unitFiles: ['lib/og-card-frame.test.ts', 'lib/seo-surface.test.ts'] }),
   affectedGroup('ci-selector', /^(?:\.github\/workflows\/[A-Za-z0-9_.-]+\.ya?ml|nextjs\/scripts\/(?:repair-[a-z-]+(?:\.test)?\.mjs|run-repair-check\.mjs|verify-repair-workflows\.mjs|launch-qa\/shard-count\.mjs|db\/(?:native-world-race(?:-ci)?|dropbox-source-stream-race)(?:\.test)?\.mjs|fixtures\/[A-Za-z0-9_.-]+\.json)|nextjs\/vitest\.repair-scope(?:\.async)?\.config\.ts)$/,
     { selector: true, unitFiles: [REPAIR_NODE_EVIDENCE_CONTRACT_FILE, REPAIR_NODE_GATE_RECEIPT_CONTRACT_FILE] }),
   affectedGroup('ci-selector', /^nextjs\/lib\/repair-node-evidence\.test\.mjs$/, { selector: true, unitFiles: [REPAIR_NODE_EVIDENCE_CONTRACT_FILE, REPAIR_NODE_GATE_RECEIPT_CONTRACT_FILE] }),

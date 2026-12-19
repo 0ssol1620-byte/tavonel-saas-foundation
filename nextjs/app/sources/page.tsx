@@ -13,6 +13,7 @@ import { routeViewport } from "@/lib/v34/route-metadata";
 import Link from "next/link";
 import type { Route } from "next";
 import { PublicSitePage } from "@/components/public-site-chrome";
+import BreadcrumbJsonLd from "@/components/breadcrumb-json-ld";
 import SourceCapabilityTable from "@/components/source-capability-table";
 import { ACCESS_CTA } from "@/lib/site-navigation";
 import {
@@ -103,6 +104,7 @@ export default function SourcesPage() {
 
   return (
     <PublicSitePage template="T3" path="/sources">
+      <BreadcrumbJsonLd trail={[{ name: "Sources", path: "/sources" }]} />
       <section className="scene doc">
         <div className="shell">
           <div className="body">

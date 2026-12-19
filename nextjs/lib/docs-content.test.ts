@@ -179,9 +179,9 @@ describe("the information architecture", () => {
     ).toEqual([]);
   });
 
-  it("gives every section a summary long enough to be a description", () => {
+  it("gives every section a summary long enough to be a description (SEO audit P3-4: at least 70 characters)", () => {
     for (const section of DOCS_SECTIONS) {
-      expect(section.summary.length, section.slug).toBeGreaterThanOrEqual(40);
+      expect(section.summary.length, section.slug).toBeGreaterThanOrEqual(70);
       expect(section.summary.length, section.slug).toBeLessThanOrEqual(200);
       expect(section.blocks.length, section.slug).toBeGreaterThan(0);
     }

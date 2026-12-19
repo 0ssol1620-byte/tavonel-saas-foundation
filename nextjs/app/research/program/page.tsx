@@ -7,6 +7,7 @@
 import "@/app/tavonel-public.css";
 import type { Metadata } from "next";
 import V34Page from "@/components/v34/shell/v34-page";
+import BreadcrumbJsonLd from "@/components/breadcrumb-json-ld";
 import { ProgramBody } from "@/components/v34/routes/research-program/program";
 import { routeViewport } from "@/lib/v34/route-metadata";
 
@@ -29,6 +30,7 @@ export const viewport = routeViewport("/research/program");
 export default function ResearchProgramPage() {
   return (
     <V34Page route="research">
+      <BreadcrumbJsonLd trail={[{ name: "Research", path: "/research" }, { name: "Research program", path: "/research/program" }]} />
       <ProgramBody />
     </V34Page>
   );

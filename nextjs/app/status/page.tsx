@@ -14,6 +14,7 @@ import Link from "next/link";
 import type { Route } from "next";
 import { PolicyDocument } from "@/components/policy-layout";
 import { PublicSitePage } from "@/components/public-site-chrome";
+import BreadcrumbJsonLd from "@/components/breadcrumb-json-ld";
 import { CHANGELOG } from "@/lib/changelog";
 import { readPublicOperations } from "@/lib/operations";
 import { readR2SignerEnv } from "@/lib/r2-synthetic-canary";
@@ -129,7 +130,7 @@ export default async function StatusPage() {
     they are seeing rather than wait for it to appear -- then offered them a link to a
     marketing index. The reporting route is the closing action.
   */
-  return <PublicSitePage template="T5" path="/status"><PolicyDocument closing={<Link className="btn" href={"/contact" as Route}>Report an outage</Link>} title="TAVONEL service status" intro={<>The first group below is TAVONEL&rsquo;s live configuration and activation state, read {CHECKED_AT.format(new Date(status.generatedAt))} KST when this page rendered. &ldquo;Configured&rdquo; means the component is configured and its gate is open. It does not mean a request recently succeeded. Scheduled checks report request outcomes separately further down. Report an outage you are seeing rather than waiting for it to appear here.</>}>
+  return <PublicSitePage template="T5" path="/status"><BreadcrumbJsonLd trail={[{ name: "Service status", path: "/status" }]} /><PolicyDocument closing={<Link className="btn" href={"/contact" as Route}>Report an outage</Link>} title="TAVONEL service status" intro={<>The first group below is TAVONEL&rsquo;s live configuration and activation state, read {CHECKED_AT.format(new Date(status.generatedAt))} KST when this page rendered. &ldquo;Configured&rdquo; means the component is configured and its gate is open. It does not mean a request recently succeeded. Scheduled checks report request outcomes separately further down. Report an outage you are seeing rather than waiting for it to appear here.</>}>
     {/*
       The five sections in source order, laid out by status.module.css: the two status grids keep
       the full width, the incident record and the subscription path share a row on desktop, and a

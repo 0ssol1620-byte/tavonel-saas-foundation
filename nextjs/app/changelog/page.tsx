@@ -18,6 +18,7 @@ import type { Route } from "next";
 import { ChangelogList } from "@/components/changelog-list";
 import { changelogEntries } from "@/lib/changelog";
 import { PublicPageShell } from "@/components/public-page-shell";
+import BreadcrumbJsonLd from "@/components/breadcrumb-json-ld";
 
 export const viewport = routeViewport("/changelog");
 
@@ -40,7 +41,7 @@ export const metadata: Metadata = {
 */
 
 export default function ChangelogPage() {
-  return <PublicPageShell template="T3" path="/changelog"><section className="scene doc"><div className="shell"><div className="body">
+  return <PublicPageShell template="T3" path="/changelog"><BreadcrumbJsonLd trail={[{ name: "Changelog", path: "/changelog" }]} /><section className="scene doc"><div className="shell"><div className="body">
     <div className="stack">
       <h1 className="document-title">What changed, without the noise.</h1>
       {/*

@@ -13,6 +13,7 @@ import { routeViewport } from "@/lib/v34/route-metadata";
 import Link from "next/link";
 import type { Route } from "next";
 import { PublicPageShell } from "@/components/public-page-shell";
+import BreadcrumbJsonLd from "@/components/breadcrumb-json-ld";
 import { DocsSearch } from "@/components/docs-search";
 import { PageToc, tocEntries } from "@/components/docs/page-toc";
 import { DOCS_GROUPS, DOCS_REVIEWED, DOCS_SECTIONS, DOCS_VERSION, findDocsSection, formatReviewDate } from "@/lib/docs-content";
@@ -58,6 +59,7 @@ export default function DocsPage() {
 
   return (
     <PublicPageShell template="T3" path="/docs">
+      <BreadcrumbJsonLd trail={[{ name: "Documentation", path: "/docs" }]} />
       <section className="scene doc docs-reading-surface docs-hub"><div className="shell"><div className="body docs-hub-body">
         <div className="stack docs-hub-intro">
           <h1 className="document-title">From sources to a Compiled World.</h1>

@@ -102,6 +102,9 @@ export function routeJsonLd(key: V34RouteKey): readonly JsonLd[] {
       "@type": "Article",
       headline: route.heading,
       description: route.description,
+      // The article's own share card, served by the opengraph-image.tsx beside its page. It is
+      // the same picture the unfurled preview shows, built from this record's label and description.
+      image: `${route.canonical}/opengraph-image`,
       mainEntityOfPage: route.canonical,
       datePublished: route.article.published,
       dateModified: route.article.modified,

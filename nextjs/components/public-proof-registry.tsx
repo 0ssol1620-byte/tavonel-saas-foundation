@@ -42,7 +42,7 @@ const sectionId = (title: string) =>
  * a page about an absence. A section with nothing to show is now simply not shown, and the
  * `empty` prop is kept only so callers do not have to change.
  */
-export default function PublicProofRegistry({ template, path, title, eyebrow, summary, state, index, sections, footer }: {
+export default function PublicProofRegistry({ template, path, title, eyebrow, summary, state, index, sections, footer, breadcrumb }: {
   /** /knowledge-compiler is T1 and /reproducibility T5 (UX-PLAN-2026-10-17 §5.4); both are paper. */
   template: Extract<PageTemplate, "T1" | "T5">;
   /** The page's own path, handed to `PublicSitePage`: the bar marks its section and a path whose RouteDesign row is deep draws the whole page deep. Unset: the page stays paper. */
@@ -99,6 +99,8 @@ export default function PublicProofRegistry({ template, path, title, eyebrow, su
     gets the same ending without hand-writing the order a second time.
   */
   footer?: ReactNode;
+  /** Structured-data breadcrumb for the page, rendered inside the shell beside the content. */
+  breadcrumb?: ReactNode;
 }) {
   /*
     UX-L7 (§5.1): T1 and T5 are PAPER. This layout was the last public one on the instrument ground,
@@ -111,6 +113,7 @@ export default function PublicProofRegistry({ template, path, title, eyebrow, su
   */
   return <PublicSitePage template={template} path={path}>
     <div className={styles.page}>
+      {breadcrumb}
       <section className={styles.hero}><div className={styles.heroLead}><p className="eyebrow">{eyebrow}</p><h1>{title}</h1></div><aside>{state ? <span className={styles.status}>{state}</span> : null}<p>{summary}</p></aside></section>
       <div className={styles.body}>
         {index ? (
