@@ -290,12 +290,16 @@ export function textMentionsDateInRange(text: string, range: Pick<DateRange, "st
   return false;
 }
 
-const SESSION_HEADING_DATE = /^##[ \t]+Session[ \t]+\d+[ \t]*[-–—][ \t]*(.+)$/;
+// LoCoMo transcripts carry `## Session N — ...` in the source docx, but chunks indexed from
+// them often drop the markdown prefix and start the line with a bare `Session N — ...`; both
+// shapes name the same governing session date, and any markdown heading level is accepted.
+const SESSION_HEADING_DATE = /^(?:#{1,6}[ \t]+)?Session[ \t]+\d+[ \t]*[-–—][ \t]*(.+)$/;
 const LABELED_REFERENCE_DATE = /^(?:session\s+date|document\s+date|reference\s+date|recorded\s+on|date|세션\s*날짜|작성일|기준일|날짜)[ \t]*:[ \t]*(.+)$/i;
 
 /**
  * Extract a governing session or document reference date (YYYY-MM-DD) from an explicit heading or
- * metadata line in `text` (e.g. `## Session 1 - 1:56 pm on 8 May, 2023`, `Session date: 2023-05-08`,
+ * metadata line in `text` (e.g. `## Session 1 - 1:56 pm on 8 May, 2023`, the bare
+ * `Session 3 — 3:55 pm on 6 June, 2023` form seen in indexed chunks, `Session date: 2023-05-08`,
  * `작성일: 2023년 5월 8일`). Fail closed: returns null when no valid heading/metadata date is found.
  */
 export function extractReferenceDate(text: string): string | null {

@@ -4146,6 +4146,24 @@ test('affected retrieval-temporal admission: the ISO-day guard, temporal rerank 
   }
 });
 
+test('affected retrieval-compile-temporal admission: the compile orchestrator selects the owner and its direct suites', () => {
+  const unitFiles = ['lib/derived-data-admission.test.ts', 'lib/retrieval-compile-wiring.test.ts',
+    'lib/retrieval-compile.test.ts', 'lib/retrieval-index-status.test.ts'];
+  for (const path of ['nextjs/lib/retrieval-compile.ts', 'nextjs/lib/retrieval-compile.test.ts']) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['retrieval-compile-temporal'], path);
+  }
+  const map = affectedMap([affectedRecord('M', ['nextjs/lib/retrieval-compile.ts'])]);
+  assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles],
+    [[], [], ['retrieval-compile-temporal'], [...unitFiles].sort(), []], 'the compile orchestrator selects its four suites');
+  for (const sibling of ['nextjs/lib/retrieval-compile.ts.bak', 'nextjs/lib/retrieval-compile.tsx',
+    'nextjs/lib/retrieval-compile-extra.ts', 'nextjs/lib/retrieval-compile-wiring.ts']) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(sibling)).map(owner => owner.group), [], sibling);
+    const siblingMap = affectedMap([affectedRecord('A', [sibling], '000000', '100644')]);
+    assert.deepEqual([siblingMap.failures, siblingMap.unmappedPaths],
+      [['unmapped changed endpoint: ' + sibling], [sibling]], sibling);
+  }
+});
+
 // ---- Affected Home admission: thirty exact paths, ten direct suites and one browser suite in 1440/390/360/reduced-motion; the global
 // Vitest config is admitted apart from Home as finite shared test-discovery configuration ----
 import { HOME_AFFECTED_PATHS, HOME_AFFECTED_UNIT_FILES, HOME_AFFECTED_BROWSER_FILE, HOME_READER_HEADING_CSS_AFFECTED_PATHS, HOME_READER_HEADING_CSS_AFFECTED_UNIT_FILES, REPAIR_NODE_EVIDENCE_CONTRACT_FILE, REPAIR_NODE_GATE_RECEIPT_CONTRACT_FILE, VITEST_DISCOVERY_CONFIG_PATH, VITEST_DISCOVERY_INCLUDES, vitestDiscoveryConfigFailures } from './repair-scope.mjs';
