@@ -9,6 +9,10 @@
  *   TAVONEL_EVAL_WORKSPACE_TOKEN=<redacted> node --experimental-strip-types eval/gold-qa/run_gold_qa.mjs \
  *     --dataset financebench --input ... --live-base-url http://localhost:3000 --collection-id collection-...
  *
+ * --dataset accepts financebench, longmemeval or hotpotqa. Live mode reads --collections in the
+ * flat {id: collection} or LongMemEval draft {id: {collection_id}} shape and refuses to start when
+ * any selected question has no usable collection.
+ *
  * Production is refused unless both --allow-host tavonel.com and --allow-production are named.
  * The token is read from the environment and is never written to a report.
  */
@@ -51,8 +55,8 @@ async function main() {
   const gold = await import("./gold-qa.ts");
 
   const dataset = requiredArgument("--dataset");
-  if (dataset !== "financebench" && dataset !== "longmemeval") {
-    throw new Error("--dataset must be financebench or longmemeval");
+  if (dataset !== "financebench" && dataset !== "longmemeval" && dataset !== "hotpotqa") {
+    throw new Error("--dataset must be financebench, longmemeval, or hotpotqa");
   }
   const inputPath = requiredArgument("--input");
   const inputBytes = readFileSync(inputPath);
@@ -78,14 +82,28 @@ async function main() {
     predictionKind = "offline";
   } else {
     const collectionsPath = argument("--collections");
+    const collections = collectionsPath
+      ? gold.parseGoldCollectionMap(JSON.parse(readFileSync(collectionsPath, "utf8")))
+      : {};
+    const collectionId = argument("--collection-id");
     const answer = gold.createGoldLiveAnswerer({
       baseUrl: liveBaseUrl,
       token: process.env.TAVONEL_EVAL_WORKSPACE_TOKEN,
-      collectionId: argument("--collection-id"),
-      collections: collectionsPath ? JSON.parse(readFileSync(collectionsPath, "utf8")) : {},
+      collectionId,
+      collections,
       allowHosts: argumentsNamed("--allow-host"),
       allowProduction: hasFlag("--allow-production"),
     });
+    // Fail before the first paid request when a selected question has no usable collection.
+    const misses = gold.unresolvedGoldCollections(questions, collections, collectionId);
+    if (misses.length > 0) {
+      const preview = misses
+        .slice(0, 5)
+        .map((miss) => `${miss.id} (${miss.reason}${miss.key ? `: ${miss.key}` : ""})`)
+        .join(", ");
+      const more = misses.length > 5 ? `, +${misses.length - 5} more` : "";
+      throw new Error(`collection mapping incomplete for ${misses.length} question(s): ${preview}${more}`);
+    }
     predictions = [];
     for (const question of questions) predictions.push(await answer(question));
     predictionKind = "live";

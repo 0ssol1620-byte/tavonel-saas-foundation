@@ -1,16 +1,18 @@
 /**
- * Gold QA regression harness for the public FinanceBench and LongMemEval_S datasets.
+ * Gold QA regression harness for the public FinanceBench, LongMemEval_S and HotpotQA datasets.
  *
  * This module is deliberately deterministic: it adapts the publisher/subset shapes into one
  * question model, scores offline predictions or live Ask responses, and reports every rate with
  * its denominator. It is not an LLM judge and it does not claim entailment. `correct` is a
  * transparent proxy (exact/contains for short gold answers, numeric tolerance, or token F1 >=
- * 0.8); the row-level fields stay in the report so a human or judge can audit the proxy.
+ * 0.8); the row-level fields stay in the report so a human or judge can audit the proxy. HotpotQA
+ * rows use the SQuAD answer normalization (case/punctuation/articles) for exact match and token
+ * F1, so their numbers are comparable to the publisher's EM/F1 convention.
  */
 import { percentile, rate, type Rate } from "../ask-eval/metrics";
 import { containsSpan, extractNumbers, normalizeText } from "../ask-quality/score";
 
-export type GoldDatasetId = "financebench" | "longmemeval";
+export type GoldDatasetId = "financebench" | "longmemeval" | "hotpotqa";
 
 export type GoldQuestion = {
   dataset: GoldDatasetId;
@@ -18,10 +20,10 @@ export type GoldQuestion = {
   question: string;
   answer: string;
   category: string;
-  /** Stable evidence identifiers: FinanceBench doc#page refs or LongMemEval session ids. */
+  /** Stable evidence identifiers: FinanceBench doc#page refs, LongMemEval session ids or HotpotQA titles. */
   evidenceRefs: string[];
   evidenceTexts: string[];
-  /** LongMemEval haystack session ids when the full file is supplied; empty for the subset. */
+  /** LongMemEval haystack session ids, or HotpotQA context titles; empty for subsets without them. */
   contextRefs: string[];
   metadata: Record<string, string | number | null>;
 };
@@ -221,12 +223,124 @@ export function parseLongMemEval(input: unknown): GoldQuestion[] {
   });
 }
 
+function hotpotContext(row: JsonRecord): Map<string, string[]> {
+  const context = new Map<string, string[]>();
+  if (!Array.isArray(row.context)) return context;
+  for (const entry of row.context) {
+    if (Array.isArray(entry) && typeof entry[0] === "string") {
+      const title = entry[0].trim();
+      const body = entry[1];
+      if (!title) continue;
+      context.set(
+        title,
+        Array.isArray(body) ? body.map((sentence) => text(sentence).trim()).filter(Boolean) : [],
+      );
+      continue;
+    }
+    if (isRecord(entry)) {
+      const title = text(entry.title).trim();
+      if (!title) continue;
+      const body = entry.sentences ?? entry.paragraphs;
+      context.set(
+        title,
+        Array.isArray(body) ? body.map((sentence) => text(sentence).trim()).filter(Boolean) : [],
+      );
+    }
+  }
+  return context;
+}
+
+function hotpotSupporting(row: JsonRecord): { titles: string[]; sentenceIndexes: Map<string, number[]> } {
+  const titles: string[] = [];
+  const sentenceIndexes = new Map<string, number[]>();
+  const raw = row.supporting_facts ?? row.supportingFacts ?? row.supporting_titles ?? row.supportingTitles;
+  if (!Array.isArray(raw)) return { titles, sentenceIndexes };
+  const add = (title: string, index?: number) => {
+    if (!title) return;
+    if (!titles.includes(title)) titles.push(title);
+    if (typeof index === "number" && Number.isInteger(index) && index >= 0) {
+      const indexes = sentenceIndexes.get(title) ?? [];
+      if (!indexes.includes(index)) indexes.push(index);
+      sentenceIndexes.set(title, indexes);
+    }
+  };
+  for (const item of raw) {
+    if (typeof item === "string") {
+      add(item.trim());
+      continue;
+    }
+    if (Array.isArray(item)) {
+      const title = text(item[0]).trim();
+      const index = item[1];
+      if (Array.isArray(index)) {
+        for (const value of index) if (typeof value === "number") add(title, value);
+      } else {
+        add(title, typeof index === "number" ? index : undefined);
+      }
+      continue;
+    }
+    if (isRecord(item)) {
+      const title = text(item.title ?? item.heading).trim();
+      const index = item.sent_id ?? item.sentence_id ?? item.sentence_idx ?? item.index;
+      if (Array.isArray(index)) {
+        for (const value of index) if (typeof value === "number") add(title, value);
+      } else {
+        add(title, typeof index === "number" ? index : undefined);
+      }
+    }
+  }
+  return { titles, sentenceIndexes };
+}
+
+function hotpotEvidence(row: JsonRecord): { refs: string[]; texts: string[]; contextRefs: string[] } {
+  const supporting = hotpotSupporting(row);
+  const context = hotpotContext(row);
+  const texts: string[] = [];
+  for (const title of supporting.titles) {
+    const sentences = context.get(title) ?? [];
+    const indexes = supporting.sentenceIndexes.get(title);
+    if (indexes && indexes.length > 0) {
+      for (const index of indexes) {
+        const sentence = sentences[index];
+        if (sentence) texts.push(sentence);
+      }
+    } else {
+      for (const sentence of sentences) texts.push(sentence);
+    }
+  }
+  const contextRefs =
+    context.size > 0
+      ? [...context.keys()]
+      : stringList(row.context_titles ?? row.contextTitles);
+  return { refs: supporting.titles, texts: [...new Set(texts)], contextRefs };
+}
+
+export function parseHotpotQa(input: unknown): GoldQuestion[] {
+  return rowsFromWrapper(input, ["questions", "items", "data"], "hotpotqa").map((row, index) => {
+    const evidence = hotpotEvidence(row);
+    return {
+      dataset: "hotpotqa",
+      id: requiredText(row, ["id", "question_id", "_id"], `hotpotqa[${index}]`),
+      question: requiredText(row, ["question"], `hotpotqa[${index}]`),
+      answer: requiredText(row, ["answer"], `hotpotqa[${index}]`),
+      category: text(row.type || row.question_type || "uncategorized"),
+      evidenceRefs: evidence.refs,
+      evidenceTexts: evidence.texts,
+      contextRefs: evidence.contextRefs,
+      metadata: {
+        type: text(row.type) || null,
+        level: text(row.level) || null,
+      },
+    };
+  });
+}
+
 export function parseGoldDataset(dataset: GoldDatasetId, sourceText: string): GoldQuestion[] {
   let parsed: unknown;
   try {
     parsed = JSON.parse(sourceText) as unknown;
   } catch {
-    if (dataset !== "financebench") throw new Error("longmemeval input must be JSON");
+    if (dataset !== "financebench") throw new Error(`${dataset} input must be JSON`);
     parsed = sourceText
       .split(/\r?\n/)
       .map((line) => line.trim())
@@ -242,7 +356,12 @@ export function parseGoldDataset(dataset: GoldDatasetId, sourceText: string): Go
   if (dataset === "financebench" && isRecord(parsed) && (parsed.financebench_id !== undefined || parsed.id !== undefined)) {
     parsed = [parsed];
   }
-  const questions = dataset === "financebench" ? parseFinanceBench(parsed) : parseLongMemEval(parsed);
+  const questions =
+    dataset === "financebench"
+      ? parseFinanceBench(parsed)
+      : dataset === "longmemeval"
+        ? parseLongMemEval(parsed)
+        : parseHotpotQa(parsed);
   const seen = new Set<string>();
   for (const question of questions) {
     if (seen.has(question.id)) throw new Error(`duplicate gold question id ${question.id}`);
@@ -353,6 +472,50 @@ export function tokenF1(prediction: string, gold: string): number {
   return (2 * precision * recall) / (precision + recall);
 }
 
+/** SQuAD/HotpotQA answer normalization: case, punctuation, articles, whitespace. */
+export function squadNormalizeAnswer(value: string): string {
+  return normalizeText(value)
+    .replace(/[^\p{L}\p{N}\s]/gu, "")
+    .replace(/\b(a|an|the)\b/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function squadTokens(value: string): string[] {
+  const normalized = squadNormalizeAnswer(value);
+  return normalized ? normalized.split(" ") : [];
+}
+
+export function squadTokenF1(prediction: string, gold: string): number {
+  const predicted = squadTokens(prediction);
+  const expected = squadTokens(gold);
+  if (predicted.length === 0 || expected.length === 0) return 0;
+  const counts = new Map<string, number>();
+  for (const token of expected) counts.set(token, (counts.get(token) ?? 0) + 1);
+  let overlap = 0;
+  for (const token of predicted) {
+    const remaining = counts.get(token) ?? 0;
+    if (remaining > 0) {
+      overlap += 1;
+      counts.set(token, remaining - 1);
+    }
+  }
+  if (overlap === 0) return 0;
+  const precision = overlap / predicted.length;
+  const recall = overlap / expected.length;
+  return (2 * precision * recall) / (precision + recall);
+}
+
+function squadContainsGold(prediction: string, gold: string): boolean {
+  const predicted = squadTokens(prediction);
+  const expected = squadTokens(gold);
+  if (expected.length === 0 || expected.length > predicted.length) return false;
+  for (let start = 0; start <= predicted.length - expected.length; start += 1) {
+    if (expected.every((token, offset) => predicted[start + offset] === token)) return true;
+  }
+  return false;
+}
+
 export function numericGoldMatch(prediction: string, gold: string): boolean | null {
   const goldNumbers = [...new Map(extractNumbers(gold).map((item) => [item.value, item.value])).values()];
   if (goldNumbers.length !== 1) return null;
@@ -374,11 +537,14 @@ export function scoreGoldQuestion(question: GoldQuestion, prediction: GoldPredic
   const missing = prediction === undefined;
   const answer = prediction?.answer ?? "";
   const abstained = missing || prediction.abstained || answer.trim().length === 0;
-  const exactMatch = !abstained && normalizedAnswer(answer) === normalizedAnswer(question.answer);
-  const containsGold = !abstained && containsSpan(answer, question.answer);
-  const f1 = abstained ? 0 : tokenF1(answer, question.answer);
+  const hotpot = question.dataset === "hotpotqa";
+  const goldNormalized = hotpot ? squadNormalizeAnswer(question.answer) : normalizedAnswer(question.answer);
+  const exactMatch =
+    !abstained && goldNormalized.length > 0 && (hotpot ? squadNormalizeAnswer(answer) : normalizedAnswer(answer)) === goldNormalized;
+  const containsGold = !abstained && (hotpot ? squadContainsGold(answer, question.answer) : containsSpan(answer, question.answer));
+  const f1 = abstained ? 0 : hotpot ? squadTokenF1(answer, question.answer) : tokenF1(answer, question.answer);
   const numericMatch = abstained ? (numericGoldMatch("", question.answer) === null ? null : false) : numericGoldMatch(answer, question.answer);
-  const shortGold = tokens(question.answer).length <= 6;
+  const shortGold = (hotpot ? squadTokens(question.answer) : tokens(question.answer)).length <= 6;
   const correct = !abstained && (exactMatch || numericMatch === true || f1 >= 0.8 || (containsGold && shortGold));
 
   const goldRefs = new Set(question.evidenceRefs.map(normalizedRef));
@@ -563,6 +729,115 @@ export function renderGoldMarkdown(report: GoldReport, regression?: GoldRegressi
   return `${lines.join("\n")}\n`;
 }
 
+export type GoldCollectionMap = Record<string, string | null>;
+
+function collectionMapValue(value: unknown, label: string): string | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value === "string") return value.trim() || null;
+  if (!isRecord(value)) throw new Error(`${label} must be a collection id string, an object, or null`);
+  for (const key of ["collection_id", "collectionId", "id", "collection"]) {
+    if (!(key in value)) continue;
+    const inner = value[key];
+    if (inner === null || inner === undefined) return null;
+    if (typeof inner !== "string") throw new Error(`${label}.${key} must be a string or null`);
+    return inner.trim() || null;
+  }
+  throw new Error(`${label} has no collection_id`);
+}
+
+/**
+ * Reads a collection map in either the flat `{questionId: "collection-..."}` form or the
+ * LongMemEval draft shape `{questionId: {collection_id: null | "collection-...", ...}}`.
+ * Null entries stay null: the resolver treats them as unmapped instead of guessing a fallback.
+ */
+export function parseGoldCollectionMap(input: unknown): GoldCollectionMap {
+  let raw = input;
+  if (isRecord(raw)) {
+    for (const key of ["collections", "collectionMap", "collection_map", "map"]) {
+      if (isRecord(raw[key])) {
+        raw = raw[key];
+        break;
+      }
+    }
+  }
+  const record = asRecord(raw, "collection map");
+  const map: GoldCollectionMap = {};
+  for (const [key, value] of Object.entries(record)) {
+    const name = key.trim();
+    if (!name) continue;
+    map[name] = collectionMapValue(value, `collection map[${key}]`);
+  }
+  return map;
+}
+
+export type GoldCollectionResolution = {
+  collectionId: string | null;
+  matchedKey: string | null;
+  reason: "mapped" | "null-mapping" | "fallback" | "unmapped";
+};
+
+export function goldCollectionLookupKeys(question: GoldQuestion): string[] {
+  return [
+    question.id,
+    text(question.metadata.company),
+    text(question.metadata.docName),
+    question.category,
+    question.dataset,
+  ].filter(Boolean);
+}
+
+export function resolveGoldCollection(
+  question: GoldQuestion,
+  collections: GoldCollectionMap = {},
+  fallbackCollectionId?: string,
+): GoldCollectionResolution {
+  for (const key of goldCollectionLookupKeys(question)) {
+    if (Object.prototype.hasOwnProperty.call(collections, key)) {
+      const mapped = collections[key];
+      if (mapped) return { collectionId: mapped, matchedKey: key, reason: "mapped" };
+      return { collectionId: null, matchedKey: key, reason: "null-mapping" };
+    }
+  }
+  const fallback = fallbackCollectionId?.trim();
+  if (fallback) return { collectionId: fallback, matchedKey: null, reason: "fallback" };
+  return { collectionId: null, matchedKey: null, reason: "unmapped" };
+}
+
+export type GoldCollectionMiss = { id: string; reason: "null-mapping" | "unmapped"; key: string | null };
+
+export function unresolvedGoldCollections(
+  questions: GoldQuestion[],
+  collections: GoldCollectionMap = {},
+  fallbackCollectionId?: string,
+): GoldCollectionMiss[] {
+  const misses: GoldCollectionMiss[] = [];
+  for (const question of questions) {
+    const resolution = resolveGoldCollection(question, collections, fallbackCollectionId);
+    if (resolution.collectionId) continue;
+    misses.push({
+      id: question.id,
+      reason: resolution.reason === "null-mapping" ? "null-mapping" : "unmapped",
+      key: resolution.matchedKey,
+    });
+  }
+  return misses;
+}
+
+export function requireGoldCollection(
+  question: GoldQuestion,
+  collections: GoldCollectionMap = {},
+  fallbackCollectionId?: string,
+): string {
+  const resolution = resolveGoldCollection(question, collections, fallbackCollectionId);
+  if (resolution.collectionId) return resolution.collectionId;
+  if (resolution.reason === "null-mapping") {
+    throw new Error(
+      `collection mapping for ${question.id} (key ${resolution.matchedKey}) is null; fill the collection map before a live run`,
+    );
+  }
+  throw new Error(`no collection mapped for ${question.id}`);
+}
+
 const PRODUCTION_HOSTS = [/^(?:www\.)?tavonel\.com$/, /\.tavonel\.com$/, /^tavonel-saas-foundation(?:-[a-z0-9-]+)?\.vercel\.app$/];
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
@@ -604,7 +879,7 @@ export function createGoldLiveAnswerer(options: {
   baseUrl: string | undefined;
   token: string | undefined;
   collectionId?: string;
-  collections?: Record<string, string>;
+  collections?: GoldCollectionMap | Record<string, unknown>;
   allowHosts?: string[];
   allowProduction?: boolean;
   fetchImpl?: typeof fetch;
@@ -625,18 +900,10 @@ export function createGoldLiveAnswerer(options: {
   if (!token) throw new Error("TAVONEL_EVAL_WORKSPACE_TOKEN is not set");
   if (!baseUrl) throw new Error("--live-base-url is required for live Gold QA");
   checkGoldLiveHost(baseUrl, allowHosts, allowProduction);
+  const collectionMap = parseGoldCollectionMap(collections);
 
   return async (question) => {
-    const lookupKeys = [
-      question.id,
-      text(question.metadata.company),
-      text(question.metadata.docName),
-      question.category,
-      question.dataset,
-    ].filter(Boolean);
-    const mapped = lookupKeys.map((key) => collections[key]).find(Boolean);
-    const targetCollection = mapped || collectionId;
-    if (!targetCollection) throw new Error(`no collection mapped for ${question.id}`);
+    const targetCollection = requireGoldCollection(question, collectionMap, collectionId);
     const url = new URL(`/api/v1/collections/${encodeURIComponent(targetCollection)}/ask`, baseUrl);
     for (let attempt = 0; ; attempt += 1) {
       const started = now();

@@ -1,7 +1,7 @@
-# `eval/gold-qa` — FinanceBench / LongMemEval_S regression harness
+# `eval/gold-qa` — FinanceBench / LongMemEval_S / HotpotQA regression harness
 
 Status: **IMPLEMENTED_NOT_PROVEN**. This harness makes no quality claim by itself. It adapts the
-public FinanceBench and LongMemEval_S shapes collected under
+public FinanceBench, LongMemEval_S and HotpotQA shapes collected under
 `C:\Users\yspow\work\tavonel-benchmarks\`, scores offline predictions or live Ask responses, and
 writes a report whose rates carry denominators.
 
@@ -10,7 +10,9 @@ when the answer exactly matches, contains a short gold answer, matches a single-
 within tolerance (including percent/fraction variants), or reaches token F1 >= 0.8. The report
 keeps exact-match, contains-gold, token F1, numeric match, evidence precision/recall/F1,
 missing/abstained counts, latency, category breakdowns, and per-row metadata so the proxy can be
-audited instead of trusted blindly.
+audited instead of trusted blindly. HotpotQA rows apply SQuAD answer normalization
+(case/punctuation/articles) to exact match and token F1, and require token-boundary containment
+so `no` does not match `not sure`.
 
 ## Inputs
 
@@ -29,6 +31,16 @@ LongMemEval_S accepts either:
 Evidence refs are `answer_session_ids`. The subset intentionally omits haystack content, so it is
 enough for offline scoring and question selection, but a live LongMemEval run still needs a
 per-question World/collection mapping built from the full file.
+
+HotpotQA accepts either:
+
+- the local 150-question wrapper (`runs_20261213/hotpot_questions.json`, `{ questions: [...] }`),
+- the publisher dev JSON array (`_id`, `supporting_facts`, `context`), or
+- a local subset wrapper (`{ questions: [...] }` with `id`, `supporting_titles`, `context_titles`).
+
+Evidence refs are the supporting titles. When `context` is present, `evidenceTexts` carries the
+supporting sentences and `contextRefs` carries every context title; the local bundle wrapper has
+titles only. The `category` is the HotpotQA `type` (`bridge` / `comparison`).
 
 Offline predictions may be a JSON array, `{ predictions: [...] }`, or JSONL. Each row needs an
 `id` (or `question_id`) and an `answer` (or `prediction` / `response`). Optional fields:
@@ -69,6 +81,20 @@ Use `--collections map.json` when questions need different collections. Lookup o
 id, company, document name, category, then dataset; `--collection-id` is the fallback. This is
 the shape LongMemEval needs when each question has its own World.
 
+The map reader accepts both the flat form and the LongMemEval draft shape:
+
+```json
+{
+  "e61a7584": "collection-...",
+  "b01defab": { "collection_id": "collection-...", "docs_dir": "pilot12-docs/b01defab", "document_count": 50 }
+}
+```
+
+A `null` `collection_id` (as in an unfilled `collections-map.draft.json`) is an explicit miss: it
+does not fall through to `--collection-id`, and the runner refuses the live run before the first
+request, naming the unmapped or null-mapped question ids. A single HotpotQA collection can be
+mapped by `--collection-id` or with `{"hotpotqa": "collection-..."}`.
+
 Host policy is fail-closed:
 
 - loopback is allowed;
@@ -103,6 +129,7 @@ node --experimental-strip-types eval/gold-qa/run_gold_qa.mjs `
 npx vitest run eval/gold-qa/metrics.test.ts
 ```
 
-The suite covers both dataset adapters, subset/full shapes, numeric and percent matching,
-evidence scoring, missing/abstained denominators, regression failure, live host policy, and Ask
-response mapping with a mocked fetch.
+The suite covers all three dataset adapters, subset/full shapes, SQuAD normalization and
+token-boundary containment for HotpotQA, numeric and percent matching, evidence scoring,
+missing/abstained denominators, regression failure, collection-map parsing/resolution
+(including draft nulls), live host policy, and Ask response mapping with a mocked fetch.
