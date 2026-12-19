@@ -527,13 +527,13 @@ export async function GET(request: Request) {
             "400": err("DOCUMENT_IDS_REQUIRED", "DOCUMENT_SET_EMPTY", "DOCUMENT_SET_UNQUALIFIED", "DOCUMENT_SET_TOO_LARGE", "INVALID_JSON"),
             "401": err("AUTH_REQUIRED"),
             "402": err("STUDIO_SUBSCRIPTION_REQUIRED", "TRIAL_DURABLE_COMPILE_REQUIRED", "GPU_CREDITS_REQUIRED"),
-            "403": err("API_SCOPE_REQUIRED", "PILOT_ACCESS_REQUIRED"),
+            "403": err("API_SCOPE_REQUIRED", "PILOT_ACCESS_REQUIRED", "COMPILE_JOB_AUTHORITY_DENIED"),
             "409": err("OCR_NOT_READY", "SOURCE_VERSION_AMBIGUOUS"),
             "413": err("COMPILE_INPUT_TOO_LARGE", "JSON_TOO_LARGE"),
             "415": err("METADATA_ONLY_ENDPOINT"),
             "422": err("CORE_OUTPUT_TOO_LARGE"),
             "429": err("API_RATE_LIMITED", "WORKSPACE_CONCURRENCY_LIMIT"),
-            "503": err("CORE_NOT_CONFIGURED", "CORE_UNAVAILABLE"),
+            "503": err("CORE_NOT_CONFIGURED", "CORE_UNAVAILABLE", "CUSTOMER_DATA_GATE_RECEIPT_NOT_FOUND"),
           },
         },
       },
@@ -985,12 +985,31 @@ export async function GET(request: Request) {
             required: true,
             content: {
               "application/json": {
-                schema: { type: "object", required: ["question"], properties: { question: { type: "string", minLength: 3, maxLength: 500 } } },
+                schema: {
+                  type: "object",
+                  required: ["question"],
+                  properties: {
+                    question: { type: "string", minLength: 3, maxLength: 500 },
+                    reader: {
+                      type: "object",
+                      description:
+                        "Opt-in C1 reader (deployment flag TAVONEL_SOTA_ASK_READER, default OFF). Honored only when " +
+                        "the flag covers this collection and TAVONEL_SOTA_ASK_READER_BASE_URL/API_KEY are configured; " +
+                        "otherwise ignored like any unknown key. Exactly one key, `enabled`. Any other key or a " +
+                        "non-boolean `enabled` answers 400 SOTA_READER_CONFIG_INVALID. `enabled: false` is the same as " +
+                        "omitting it. A reader request has its own idempotency digest, so reusing an idempotency-key " +
+                        "from a plain Ask request answers 409.",
+                      required: ["enabled"],
+                      properties: { enabled: { type: "boolean" } },
+                      additionalProperties: false,
+                    },
+                  },
+                },
                 examples: { default: { value: { question: "What is the stated revenue recognition policy?" } } },
               },
             },
           },
-          description: "Grounded answer with exact page and bbox citations, or an explicit abstention. Both retrieval paths return the same fields: `answer`, `reason`, `citations`, `receipt`, `activeWorld`, `freshness`, `answerMode` and `retrievalPath`. `answerMode` is `evidence_excerpts` on both -- the answer is the cited excerpts, concatenated in rank order, and no language model writes any part of it. `retrievalPath` names which runtime answered: `compiled-retrieval-v1` (lexical + dense + structure, RRF-fused, reranked and World Gate filtered; also returns `contextPacket` and `retrieval` diagnostics) or `excerpt-concatenation-fallback` when the active World has no queryable compiled index, which also returns `retrievalIndex` and a human-readable `retrievalNotice`. Per-citation scoring differs by path and is not normalized across them: the fallback carries `relevance` with its lexical/graph/temporal/authority breakdown, the compiled path carries per-source ranks and the reranker score. An abstention is a 200 with `code: ANSWER_ABSTAINED` — a result, not a failure. Where signed answer receipts are on, the answer also carries `signedReceipt` (`payloadJson` + an Ed25519 `signature` under scope `tavonel.signed_answer_receipt.v1`, verifiable against /api/export/trust with /developer/tavonel-verify-answer.mjs); the receipt holds the question's sha256, never its text. If such an answer cannot be signed it is withheld with 503 ANSWER_SIGNING_UNAVAILABLE, never sent unsigned.",
+          description: "Grounded answer with exact page and bbox citations, or an explicit abstention. Both retrieval paths return the same fields: `answer`, `reason`, `citations`, `receipt`, `activeWorld`, `freshness`, `answerMode` and `retrievalPath`. `answerMode` is `evidence_excerpts` on both -- the answer is the cited excerpts, concatenated in rank order, and no language model writes any part of it. `retrievalPath` names which runtime answered: `compiled-retrieval-v1` (lexical + dense + structure, RRF-fused, reranked and World Gate filtered; also returns `contextPacket` and `retrieval` diagnostics) or `excerpt-concatenation-fallback` when the active World has no queryable compiled index, which also returns `retrievalIndex` and a human-readable `retrievalNotice`. Per-citation scoring differs by path and is not normalized across them: the fallback carries `relevance` with its lexical/graph/temporal/authority breakdown, the compiled path carries per-source ranks and the reranker score. An abstention is a 200 with `code: ANSWER_ABSTAINED` — a result, not a failure. Where signed answer receipts are on, the answer also carries `signedReceipt` (`payloadJson` + an Ed25519 `signature` under scope `tavonel.signed_answer_receipt.v1`, verifiable against /api/export/trust with /developer/tavonel-verify-answer.mjs); the receipt holds the question's sha256, never its text. If such an answer cannot be signed it is withheld with 503 ANSWER_SIGNING_UNAVAILABLE, never sent unsigned. Opt-in C1 reader (default OFF): where the deployment flag TAVONEL_SOTA_ASK_READER covers this collection and the request sends `reader: { enabled: true }`, a model-written answer is added under the additive `reader` object. `answer`, `answerMode` and the signed receipt do not change and the receipt does not cover `reader`. An abstention never carries `reader`.",
           responses: {
             "200": ok(
               "{ code, answer, reason, citations, receipt, activeWorld, freshness, answerMode, retrievalPath }. `answerMode` is `evidence_excerpts` on both paths. `retrievalPath` is `compiled-retrieval-v1` (which also returns `contextPacket` and `retrieval`) or `excerpt-concatenation-fallback` (which also returns `retrievalIndex` and `retrievalNotice`). An abstention is a 200 with `code` ANSWER_ABSTAINED and a `reason` — a result, not a failure. Read `retrievalPath` before comparing answers across Worlds: a difference between two answers can be a difference between two runtimes rather than between two corpora.",
@@ -1007,14 +1026,14 @@ export async function GET(request: Request) {
                 receipt: { runId: "ask-<id>", askedAt: "2026-09-16T00:05:00.000Z" },
               },
             ),
-            "400": err("QUESTION_INVALID", "RETRIEVAL_QUESTION_INVALID", "COLLECTION_ID_INVALID", "INVALID_JSON"),
+            "400": err("QUESTION_INVALID", "RETRIEVAL_QUESTION_INVALID", "COLLECTION_ID_INVALID", "INVALID_JSON", "SOTA_READER_CONFIG_INVALID"),
             "401": err("AUTH_REQUIRED"),
             "402": err("KQU_ALLOWANCE_EXHAUSTED"),
-            "403": err("API_SCOPE_REQUIRED", "PILOT_ACCESS_REQUIRED"),
+            "403": err("API_SCOPE_REQUIRED", "PILOT_ACCESS_REQUIRED", "CUSTOMER_DATA_NOT_ENABLED_FOR_WORKSPACE", "CONNECTOR_SOURCE_ACCESS_DENIED"),
             "409": err("ACTIVE_WORLD_NOT_FOUND", "ACTIVE_WORLD_CHANGED_RETRY"),
             "413": err("QUESTION_TOO_LARGE"),
             "429": err("API_RATE_LIMITED"),
-            "503": err("ACTIVE_WORLD_STORE_UNAVAILABLE", "WORLD_STORE_READ_FAILED", "ANSWER_SIGNING_UNAVAILABLE", "ANSWER_RECEIPT_MODE_INVALID", "READ_FAILED"),
+            "503": err("ACTIVE_WORLD_STORE_UNAVAILABLE", "WORLD_STORE_READ_FAILED", "ANSWER_SIGNING_UNAVAILABLE", "ANSWER_RECEIPT_MODE_INVALID", "READ_FAILED", "CONNECTOR_SOURCE_ACCESS_UNAVAILABLE"),
           },
         },
       },
@@ -1123,7 +1142,7 @@ export async function GET(request: Request) {
             "400": err("QUERY_INVALID", "COLLECTION_ID_INVALID", "INVALID_JSON", "KNOWN_AT_INVALID", "VALID_AT_INVALID", "KNOWN_AT_IN_FUTURE", "AS_OF_AMBIGUOUS", "KNOWN_AT_WITH_CONTEXT"),
             "401": err("AUTH_REQUIRED"),
             "402": err("KQU_ALLOWANCE_EXHAUSTED"),
-            "403": err("API_SCOPE_REQUIRED", "PILOT_ACCESS_REQUIRED"),
+            "403": err("API_SCOPE_REQUIRED", "PILOT_ACCESS_REQUIRED", "CUSTOMER_DATA_NOT_ENABLED_FOR_WORKSPACE"),
             "404": err("KNOWN_AT_BEFORE_FIRST_ACTIVATION"),
             "409": err("RETRIEVAL_RUN_NOT_FOUND", "RETRIEVAL_PROFILE_NOT_FOUND", "ACTIVE_WORLD_NOT_FOUND", "HISTORICAL_INDEX_UNAVAILABLE"),
             "413": err("QUERY_TOO_LARGE"),
@@ -1756,7 +1775,7 @@ export async function GET(request: Request) {
             code: { enum: ["GROUNDED_ANSWER", "ANSWER_ABSTAINED"] },
             answer: nullableStr,
             reason: { ...nullableStr, description: "Set on an abstention. An abstention is a result, not a failure." },
-            answerMode: { const: "evidence_excerpts", description: "The answer is the cited excerpts concatenated in rank order. No language model writes any part of it. The day one does, this field will say a different word." },
+            answerMode: { const: "evidence_excerpts", description: "`answer` is the cited excerpts concatenated in rank order. No language model writes any part of it; when the opt-in `reader` object is present, its answer is separate and does not change this value. The day `answer` itself is generated, this field will say a different word." },
             retrievalPath: { enum: ["compiled-retrieval-v1", "excerpt-concatenation-fallback"] },
             citations: { type: "array", items: { $ref: "#/components/schemas/Citation" } },
             contextPacket: { type: "object", description: "Compiled path only.", ...bestEffort },
@@ -1771,6 +1790,27 @@ export async function GET(request: Request) {
               description: "Present only where signed answer receipts are on. `payloadJson` is tavonel.answer_receipt.v1 (collectionId, worldStateId, manifestDigest, questionSha256, answerMode, status, citations, answerability, outputSha256, issuedAt); `signature` is a tavonel.export_signature.v2 under scope tavonel.signed_answer_receipt.v1.",
               required: ["payloadJson", "signature"],
               properties: { payloadJson: str, signature: { type: "object", ...bestEffort } },
+            },
+            reader: {
+              type: "object",
+              description:
+                "Present only when the opt-in reader actually ran: the deployment flag covers this collection, " +
+                "the request sent `reader: { enabled: true }`, and the answer is grounded. Never present on an " +
+                "abstention (ANSWER_ABSTAINED) or when the flag is OFF. Additive: `answer`, `answerMode` and " +
+                "`signedReceipt` remain the excerpts and the receipt does not cover `reader`. Success shape " +
+                "`{ ok: true, status, answer, citedEvidenceIds, withheldUnits }`; provider/output failure keeps " +
+                "the 200 grounded excerpt answer and returns `{ ok: false, code, withheldUnits }` with no " +
+                "provider body or detail exposed.",
+              required: ["ok", "withheldUnits"],
+              properties: {
+                ok: { type: "boolean" },
+                status: { enum: ["answered", "thin_evidence", "abstain"], description: "Success only." },
+                answer: { ...str, description: "Success only. Model-written; does not replace `answer`." },
+                citedEvidenceIds: { type: "array", items: str, description: "Success only." },
+                code: { ...str, description: "Failure only: SotaReaderFailure code, e.g. SOTA_READER_TRANSPORT_FAILED, SOTA_READER_RESPONSE_INVALID, SOTA_READER_OUTPUT_INVALID, SOTA_READER_CITATION_UNGROUNDED, SOTA_READER_EVIDENCE_EMPTY." },
+                withheldUnits: int,
+              },
+              ...bestEffort,
             },
           },
           ...bestEffort,
