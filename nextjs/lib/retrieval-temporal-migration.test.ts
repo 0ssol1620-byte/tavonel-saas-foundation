@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const migration = readFileSync(
-  resolve(import.meta.dirname, "../../supabase/migrations/20261219120000_retrieval_temporal_validity.sql"),
+  resolve(import.meta.dirname, "../../supabase/migrations/20261219050000_retrieval_temporal_validity.sql"),
   "utf8",
 );
 
