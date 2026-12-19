@@ -3203,6 +3203,8 @@ export const LEGAL_SEMICOLONS_AFFECTED_UNIT_FILES = Object.freeze(['lib/brand-co
 // trust-copy-20261110: the two direct suites whose sample-disclaimer assertions moved to the positive label; each selects itself.
 export const TRUST_COPY_AFFECTED_PATHS = Object.freeze(['lib/explore-frame.test.ts', 'lib/public-package-proof.test.ts']);
 export const TRUST_COPY_AFFECTED_UNIT_FILES = Object.freeze(['lib/public-package-proof.test.ts']);
+// The shared training claim is rendered on the landing, security, company, and contact surfaces.
+export const SECURITY_CLAIMS_UNIT_FILES = Object.freeze(['lib/landing-v2-copy.test.ts', 'lib/landing-v2-page.test.ts', 'lib/landing-v2-trust.test.ts', 'lib/prohibited-phrases.test.ts', 'lib/trust-page-answers.test.ts', 'lib/v34/routes-company.test.ts', 'lib/v34/routes-contact.test.ts', 'lib/v34/routes-security.test.ts']);
 // sli-alert-noise-20261109: the probe-history reader signs at the real clock; the two SLI routes stop passing an evaluation instant to it.
 export const SLI_ALERT_NOISE_AFFECTED_PATHS = Object.freeze(['app/api/internal/sli/route.ts', 'lib/synthetic-probe-store.test.ts', 'lib/synthetic-probe-store.ts']);
 // pricing-one-step-buy-20261110: the refund request route and its rule, the billing card's refund section, the
@@ -4352,6 +4354,8 @@ export const AFFECTED_GROUPS = Object.freeze([
   // trust-copy-20261110: 2 exact paths select 2 direct suites and no browser suite.
   affectedGroup('trust-copy-20261110', new RegExp(`^nextjs/(?:${exactPathAlternation(TRUST_COPY_AFFECTED_PATHS)})$`),
     { unitFiles: TRUST_COPY_AFFECTED_UNIT_FILES }),
+  affectedGroup('security-claims', /^nextjs\/lib\/security-claims\.ts$/,
+    { unitFiles: SECURITY_CLAIMS_UNIT_FILES }),
   // sli-alert-noise-20261109: 3 exact paths select 10 direct suites and no browser suite.
   affectedGroup('sli-alert-noise-20261109', new RegExp(`^nextjs/(?:${exactPathAlternation(SLI_ALERT_NOISE_AFFECTED_PATHS)})$`),
     { unitFiles: SLI_ALERT_NOISE_AFFECTED_UNIT_FILES }),
