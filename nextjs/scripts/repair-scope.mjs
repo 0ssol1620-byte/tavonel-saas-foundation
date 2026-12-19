@@ -4462,6 +4462,12 @@ export const AFFECTED_GROUPS = Object.freeze([
   affectedGroup('retrieval-sota',
     /^nextjs\/lib\/(?:sota-fusion(?:\.test)?|retrieval-sota-ablation-dry\.test|lexical-tokens(?:\.test)?|anchor-packing(?:\.test)?)\.ts$/,
     { unitFiles: ['lib/anchor-packing.test.ts', 'lib/ask-evidence-window.test.ts', 'lib/lexical-tokens.test.ts', 'lib/multihop-planning.test.ts', 'lib/retrieval-cd-characterisation.test.ts', 'lib/retrieval-pipeline-korean-smoke.test.ts', 'lib/retrieval-sota-ablation-dry.test.ts', 'lib/retrieval-sota-wiring.test.ts', 'lib/sota-fusion.test.ts', 'lib/sota-wiring.test.ts'] }),
+  // C1 compile late-filtering (2026-12-19, Top 4 P1 of the deep research): pure compile-stage
+  // contract for dual-role narrative preservation, retrieval key expansion and defensive JSON
+  // unwrap. No route, DB, browser or worker lane; its own suite only. Never nativeReuse.
+  affectedGroup('c1-compile-late-filter',
+    /^nextjs\/lib\/compile-late-filter(?:\.test)?\.ts$/,
+    { unitFiles: ['lib/compile-late-filter.test.ts'] }),
   // Retrieval temporal validity (2026-12-19, Patch 2): the ISO-day guard, the date-prefixed
   // rerank with its bounded temporal boost and chronological packing, and the suites that
   // hold them including the migration text check. Retrieval-only logic; no route, browser or
