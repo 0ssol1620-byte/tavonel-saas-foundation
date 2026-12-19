@@ -226,6 +226,16 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .stepsLink .textLink {
+    scroll-margin-block: 8px;
+  }
+
+  /* Bring keyboard focus below the stacked timeline into view immediately. A type selector
+     needs no :global() in a CSS module, so the rule stays inside the /changes sheet. */
+  html:has(.stepsLink .textLink:focus-visible) {
+    scroll-behavior: auto;
+  }
+
   .source {
     grid-template-columns: minmax(0, 1fr);
   }
