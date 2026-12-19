@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { expandedTokens } from "./lexical-tokens";
 import {
-  assertSotaWiringConfig, bm25List, dateChannel, exactList, extractExactTerms, resolveMultihopConfig,
-  resolvePackingConfig, sotaActive, sotaNeedsPool,
+  assertSotaWiringConfig, bm25List, dateChannel, exactList, extractExactTerms, resolveLinkExpansionConfig, resolveMultihopConfig,
+  resolvePackingConfig, resolvePprConfig, sotaActive, sotaNeedsPool,
 } from "./sota-wiring";
 
 describe("assertSotaWiringConfig fails closed", () => {
@@ -21,6 +21,8 @@ describe("assertSotaWiringConfig fails closed", () => {
       packing: { tokenBudget: 1250, tauMin: 0.25, duplicateCosineThreshold: 0.88, anchorCount: 3 },
       channelLimit: 25,
       multihop: { decompose: true, bridgeHop: true, graphDepth2: true, maxExtraRounds: 2, perRoundUnitBudget: 10 },
+      ppr: { damping: 0.5, passageWeight: 0.05, topK: 50, maxEntitySeeds: 5, synonymyThreshold: 0.8, cooccurrenceCap: 50 },
+      linkExpansion: { maxHops: 2, hopDecay: 0.5, semanticThreshold: 0.7, semanticTopK: 5, temporalSigmaHours: 168, cooccurrenceCap: 50, maxLinksPerNode: 50 },
     };
     expect(assertSotaWiringConfig(full)).toEqual(full);
   });
@@ -53,6 +55,23 @@ describe("assertSotaWiringConfig fails closed", () => {
     ["an unknown multihop key", { multihop: { decompse: true } }],
     ["a non-boolean multihop switch", { multihop: { bridgeHop: 1 } }],
     ["a fractional round count", { multihop: { maxExtraRounds: 1.5 } }],
+    ["an invalid ppr type", { ppr: "on" }],
+    ["an unknown ppr key", { ppr: { dmaping: 0.5 } }],
+    ["an out-of-range ppr damping", { ppr: { damping: 1 } }],
+    ["a negative ppr passageWeight", { ppr: { passageWeight: -0.01 } }],
+    ["an out-of-range ppr topK", { ppr: { topK: 0 } }],
+    ["an out-of-range ppr maxEntitySeeds", { ppr: { maxEntitySeeds: 21 } }],
+    ["an out-of-range ppr synonymyThreshold", { ppr: { synonymyThreshold: 0 } }],
+    ["an out-of-range ppr cooccurrenceCap", { ppr: { cooccurrenceCap: 201 } }],
+    ["an invalid linkExpansion type", { linkExpansion: "on" }],
+    ["an unknown linkExpansion key", { linkExpansion: { hops: 2 } }],
+    ["an out-of-range linkExpansion maxHops", { linkExpansion: { maxHops: 5 } }],
+    ["an out-of-range linkExpansion hopDecay", { linkExpansion: { hopDecay: 1.1 } }],
+    ["an out-of-range linkExpansion semanticThreshold", { linkExpansion: { semanticThreshold: 1.5 } }],
+    ["an out-of-range linkExpansion semanticTopK", { linkExpansion: { semanticTopK: 21 } }],
+    ["a non-positive linkExpansion temporalSigmaHours", { linkExpansion: { temporalSigmaHours: 0 } }],
+    ["an out-of-range linkExpansion cooccurrenceCap", { linkExpansion: { cooccurrenceCap: 0 } }],
+    ["an out-of-range linkExpansion maxLinksPerNode", { linkExpansion: { maxLinksPerNode: 201 } }],
   ])("rejects %s", (_label, config) => {
     expect(() => assertSotaWiringConfig(config)).toThrow();
   });
@@ -60,12 +79,14 @@ describe("assertSotaWiringConfig fails closed", () => {
   it("sotaActive is false for an all-off config and true for any single switch", () => {
     expect(sotaActive({})).toBe(false);
     expect(sotaActive({ multihop: false })).toBe(false);
+    expect(sotaActive({ ppr: false, linkExpansion: false })).toBe(false);
     expect(sotaActive({ bm25: false, exact: false, chunk: false, claim: false, entity: false, mmr: false, multihop: { decompose: false } })).toBe(false);
     for (const config of [
       { bm25: true }, { exact: true }, { dates: { anchorDate: "2023-05-18" } },
       { chunk: true }, { claim: true }, { entity: true }, { mmr: true }, { mmr: { lambda: 0.7 } },
       { packing: true }, { packing: { tauMin: 0.25 } },
       { multihop: { decompose: true } }, { multihop: { bridgeHop: true } }, { multihop: { graphDepth2: true } }, { multihop: true },
+      { ppr: true }, { ppr: { damping: 0.5 } }, { linkExpansion: true }, { linkExpansion: { maxHops: 1 } },
     ]) {
       expect(sotaActive(config)).toBe(true);
     }
@@ -84,6 +105,21 @@ describe("assertSotaWiringConfig fails closed", () => {
     });
   });
 
+  it("resolves ppr and linkExpansion defaults (d=0.5, w_p=0.05, wp=0.05; maxHops=2, hopDecay=0.5)", () => {
+    expect(resolvePprConfig(undefined)).toBeNull();
+    expect(resolvePprConfig(false)).toBeNull();
+    expect(resolvePprConfig(true)).toEqual({
+      damping: 0.5, passageWeight: 0.05, topK: 50, maxEntitySeeds: 5, synonymyThreshold: 0.8, cooccurrenceCap: 50,
+    });
+    expect(resolvePprConfig({ damping: 0.25 })).toMatchObject({ damping: 0.25, passageWeight: 0.05 });
+    expect(resolveLinkExpansionConfig(undefined)).toBeNull();
+    expect(resolveLinkExpansionConfig(false)).toBeNull();
+    expect(resolveLinkExpansionConfig(true)).toEqual({
+      maxHops: 2, hopDecay: 0.5, semanticThreshold: 0.7, semanticTopK: 5, temporalSigmaHours: 168, cooccurrenceCap: 50, maxLinksPerNode: 50,
+    });
+    expect(resolveLinkExpansionConfig({ maxHops: 1 })).toMatchObject({ maxHops: 1, hopDecay: 0.5 });
+  });
+
   it("sotaNeedsPool is only true for the switches that read unit text", () => {
     expect(sotaNeedsPool({ multihop: { decompose: true, graphDepth2: true } })).toBe(false);
     expect(sotaNeedsPool({ mmr: true })).toBe(false);
@@ -95,6 +131,10 @@ describe("assertSotaWiringConfig fails closed", () => {
     expect(sotaNeedsPool({ claim: true })).toBe(true);
     expect(sotaNeedsPool({ entity: true })).toBe(true);
     expect(sotaNeedsPool({ multihop: { bridgeHop: true } })).toBe(true);
+    expect(sotaNeedsPool({ ppr: true })).toBe(true);
+    expect(sotaNeedsPool({ ppr: { damping: 0.5 } })).toBe(true);
+    expect(sotaNeedsPool({ linkExpansion: true })).toBe(true);
+    expect(sotaNeedsPool({ linkExpansion: { maxHops: 1 } })).toBe(true);
   });
 });
 
