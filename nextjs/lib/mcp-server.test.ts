@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 /*
   The published distribution itself, not a copy of it.
 
@@ -328,6 +328,41 @@ describe("failure reaches the agent intact", () => {
     const result = await callTool(handle, "list_sources", {});
     expect(result.isError).toBe(true);
     expect(result.text).toContain("API_RESPONSE_UNREADABLE_502");
+  });
+
+  it("bounds every API request with a timeout so a stalled response cannot stall the stdio session", async () => {
+    let seen: AbortSignal | undefined;
+    const fetcher = (async (_url: string, init: RequestInit) => {
+      seen = init.signal ?? undefined;
+      return new Response(JSON.stringify({ code: "OK", documents: [] }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }) as unknown as typeof fetch;
+    const call = createClient({ baseUrl: "https://tavonel.test", apiKey: "sk_test_key", fetcher });
+    await call(TOOLS.find((tool: { name: string }) => tool.name === "list_sources")!.request({}));
+    expect(seen).toBeInstanceOf(AbortSignal);
+    expect(seen!.aborted).toBe(false);
+  });
+
+  it("reports a request that hits the timeout as API_TIMEOUT instead of waiting forever", async () => {
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms: number) => {
+      expect(ms).toBe(60_000);
+      const controller = new AbortController();
+      controller.abort(new DOMException("timed out", "TimeoutError"));
+      return controller.signal;
+    });
+    try {
+      const fetcher = (async (_url: string, init: RequestInit) => {
+        throw init.signal?.reason ?? new Error("not aborted");
+      }) as unknown as typeof fetch;
+      const handle = createServer({ call: createClient({ baseUrl: "https://tavonel.test", apiKey: "sk_test_key", fetcher }) }) as Handler;
+      const result = await callTool(handle, "list_sources", {});
+      expect(result.isError).toBe(true);
+      expect(result.text).toBe("API_TIMEOUT: GET /api/v1/documents did not answer within 60s");
+    } finally {
+      timeout.mockRestore();
+    }
   });
 });
 

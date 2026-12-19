@@ -12,7 +12,7 @@
     },
     "mcp": {
       "url": "https://tavonel.com/developer/tavonel-mcp.mjs",
-      "sha256": "sha256:88f1647634742c2074919f7a833f0e8d40b9b2a33d3b0fd0ec05364ca0f0e39c"
+      "sha256": "sha256:968ec81085edea867c60b9ed3622eb01932405c87a50e311385ff2967471c2d6"
     },
     "consumerContext": {
       "url": "https://tavonel.com/developer/consumer-context.mjs",

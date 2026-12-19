@@ -719,7 +719,7 @@ describe("/docs/mcp is true about the package and the three connectors", () => {
     expect(pkg.name).toBe("tavonel-mcp");
     expect(server.packages[0]).toMatchObject({ registryType: "npm", identifier: pkg.name, version: pkg.version });
     const text = await sectionText("mcp");
-    expect(text).toContain(`\`${pkg.name}\` (${pkg.version}, published 2026-12-10)`);
+    expect(text).toContain(`\`${pkg.name}\` (${pkg.version}; 0.1.0 published 2026-12-10)`);
     expect(text).toContain(`npx -y ${pkg.name}`);
     expect(text).toContain(server.name);
     expect(text).toContain("The audited path stays as it was: download tavonel-mcp.mjs");
