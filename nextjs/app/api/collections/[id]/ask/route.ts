@@ -23,6 +23,7 @@ import { readR2SignerEnv } from "@/lib/r2-synthetic-canary";
 import { readRetrievalIndexState, retrievalIndexNotice } from "@/lib/retrieval-index-status";
 import { runRetrievalPipeline } from "@/lib/retrieval-pipeline";
 import { facetExpansionEnabled } from "@/lib/query-expansion";
+import { readAskReaderEndpoint, runAskReader } from "@/lib/sota-reader-wiring";
 import {
   resolveConfiguredProductionRetrievalRuntime,
 } from "@/lib/retrieval-runtime-config";
@@ -85,6 +86,10 @@ const FALLBACK_CODES = new Set(["RETRIEVAL_RUN_NOT_FOUND", "RETRIEVAL_PROFILE_NO
  * `answerMode` is on both paths and has one value today. Ask is retriever-only: the answer is
  * the cited excerpts, and no model writes a word of it. The field exists so the day that
  * changes, a consumer can tell the difference from the response instead of from a changelog.
+ *
+ * SOTAREADER (default OFF): where TAVONEL_SOTA_ASK_READER covers the collection and the request
+ * sends `reader: { enabled: true }`, a model-written answer is added under `reader`. `answer` and
+ * `answerMode` do not change, and the signed receipt does not cover `reader`.
  */
 const ANSWER_MODE = "evidence_excerpts";
 
@@ -101,6 +106,7 @@ type Answered = { status: number; body: Record<string, unknown> };
 async function answerQuestion(
   workspaceKey: string, id: string, question: string, active: { world: ActiveWorld }, processedSources: number,
   projection: ProjectionDecision | null,
+  readerEndpoint: ReturnType<typeof readAskReaderEndpoint>,
 ): Promise<Answered> {
 
   const activeWorld = {
@@ -146,6 +152,7 @@ async function answerQuestion(
     reranker: runtime.reranker,
     ...(projection ? { projection } : {}),
     ...(facetExpansion ? { facetExpansion } : {}),
+    ...(readerEndpoint ? { includeValidFrom: true } : {}),
   });
 
   if (pipeline.ok) {
@@ -191,6 +198,12 @@ async function answerQuestion(
         worldCoverage: { processedSources, unprocessedSources: null },
       }),
     });
+    // Only over a grounded answer: the model never answers around a World Gate abstention.
+    const reader = readerEndpoint && answer.status === "grounded"
+      ? await runAskReader({
+        endpoint: readerEndpoint, question, packet: pipeline.packet, validFromByUnitId: pipeline.validFromByUnitId,
+      })
+      : null;
     return {
       status: 200,
       body: {
@@ -203,6 +216,7 @@ async function answerQuestion(
         activeWorld,
         freshness,
         ...answer,
+        ...(reader ? { reader } : {}),
         contextPacket: pipeline.packet,
         retrieval: {
           compileRunId: pipeline.diagnostics.compileRunId,
@@ -328,7 +342,7 @@ async function ask(request: Request, context: { params: Promise<{ id: string }> 
     { code: parsed.code === "REQUEST_TOO_LARGE" ? "QUESTION_TOO_LARGE" : "INVALID_JSON" },
     { status: parsed.status, headers: NO_STORE }
   );
-  const body = parsed.value as { question?: unknown } | null;
+  const body = parsed.value as { question?: unknown; reader?: unknown } | null;
   const question = typeof body?.question === "string" ? body.question : "";
   if (
     question.normalize("NFKC").replace(/\s+/g, " ").trim().length < 3 ||
@@ -339,6 +353,17 @@ async function ask(request: Request, context: { params: Promise<{ id: string }> 
       { status: 400, headers: NO_STORE }
     );
   }
+  // Flag off: `reader` is ignored like any other unknown key. Model and thresholds are not the caller's to set.
+  let readerEndpoint = readAskReaderEndpoint(process.env, id);
+  if (readerEndpoint && body?.reader !== undefined) {
+    const reader = body.reader as { enabled?: unknown } | null;
+    if (typeof reader?.enabled !== "boolean" || Object.keys(reader).length !== 1) {
+      return NextResponse.json({ code: "SOTA_READER_CONFIG_INVALID" }, { status: 400, headers: NO_STORE });
+    }
+    if (!reader.enabled) readerEndpoint = null;
+  } else {
+    readerEndpoint = null;
+  }
   const metered = await spendTrialSessionQuery(auth.principal);
   if (!metered.ok) return NextResponse.json({ code: metered.code }, { status: metered.status, headers: NO_STORE });
 
@@ -346,7 +371,7 @@ async function ask(request: Request, context: { params: Promise<{ id: string }> 
   // superseded World must never be returned merely because the HTTP key was reused.
   const workspaceKey = auth.principal.workspaceKey;
   const idempotencyKey = request.headers.get("idempotency-key");
-  const requestDigest = `${id}\n${question}`;
+  const requestDigest = `${id}\n${question}${readerEndpoint ? "\nreader" : ""}`;
   // A bound context resolves its exact World here, which is that same "before a cache".
   const resolution = bound ? await resolveBoundSnapshot(bound, workspaceKey) : null;
   if (resolution && !resolution.ok) {
@@ -408,7 +433,7 @@ async function ask(request: Request, context: { params: Promise<{ id: string }> 
       const admitted = await meter.admit(auth.principal);
       if (!admitted.ok) return NextResponse.json({ code: admitted.code }, { status: admitted.status, headers: NO_STORE });
     }
-    answered = lease.replay ? lease.value : await answerQuestion(workspaceKey, id, question, active, documentIds.length, projection);
+    answered = lease.replay ? lease.value : await answerQuestion(workspaceKey, id, question, active, documentIds.length, projection, readerEndpoint);
     if (answered.status === 200) {
       const authorizedNow = await revalidateFoundationAuthorization(request, auth.principal, "ask:read", "observer");
       if (!authorizedNow.ok) return NextResponse.json({ code: authorizedNow.code }, {

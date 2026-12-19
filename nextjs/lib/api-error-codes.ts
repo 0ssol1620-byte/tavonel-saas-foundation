@@ -60,6 +60,7 @@ export const API_ERROR_GROUPS: readonly ApiErrorGroup[] = [
       { code: "SOURCE_IDEMPOTENCY_KEY_INVALID", status: 400, meaning: "`x-tavonel-source-idempotency-key` was present and was not 64 hex characters.", whatToDo: "Send a sha256 hex digest, or omit the header entirely." },
       { code: "QUESTION_INVALID", status: 400, meaning: "The question was absent, or shorter than the minimum.", whatToDo: "Send a question between 3 and 500 characters." },
       { code: "QUESTION_TOO_LARGE", status: 413, meaning: "The question exceeded 500 characters.", whatToDo: "Shorten it. Ask is a question, not a document." },
+      { code: "SOTA_READER_CONFIG_INVALID", status: 400, meaning: "The opt-in reader is on for this collection and `reader` was not `{ enabled: true | false }`.", whatToDo: "Send only `enabled` with a boolean, or leave `reader` out." },
       { code: "QUERY_INVALID", status: 400, meaning: "The search query was absent, or shorter than the minimum.", whatToDo: "Send a query between 3 and 500 characters." },
       { code: "QUERY_TOO_LARGE", status: 413, meaning: "The search query exceeded 500 characters.", whatToDo: "Shorten it." },
       { code: "RETRIEVAL_QUESTION_INVALID", status: 400, meaning: "The retrieval runtime refused the question text itself.", whatToDo: "Send a plain question; control characters and empty strings are refused." },

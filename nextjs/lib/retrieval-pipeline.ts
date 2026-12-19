@@ -92,6 +92,7 @@ export type RetrievalPipelineFailure =
 export type RetrievalPipelineResult =
   | {
       ok: true;
+      validFromByUnitId?: Record<string, string | null>;
       packet: ContextPacket;
       diagnostics: RetrievalDiagnostics;
     }
@@ -192,6 +193,8 @@ export type RetrievalPipelineInput = {
   // Retrieve wide, keep narrow (audit §17): ~30-50 candidates into the reranker, ~8-12 out.
   candidateLimit?: number;
   contextLimit?: number;
+  /** Also return each ranked unit's valid_from (sota-reader wiring). Absent: the result is unchanged. */
+  includeValidFrom?: boolean;
   /*
     WO-PROJ-K2: the viewer's projection (member-projection.ts decideMemberProjection). Only a
     `partial` decision changes anything: every candidate whose source is not admitted is dropped
@@ -1186,6 +1189,9 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
 
   return {
     ok: true,
+    ...(input.includeValidFrom
+      ? { validFromByUnitId: Object.fromEntries(ranked.map((item) => [item.unitId, unitById.get(item.unitId)?.validFrom ?? null])) }
+      : {}),
     packet: buildContextPacket(ranked, {
       worldId: input.collectionId,
       worldVersion: input.worldStateId,
