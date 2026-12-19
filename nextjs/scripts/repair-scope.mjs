@@ -4476,6 +4476,13 @@ export const AFFECTED_GROUPS = Object.freeze([
   affectedGroup('retrieval-temporal',
     /^nextjs\/lib\/(?:iso-day|temporal-rerank|retrieval-(?:pipeline-temporal|temporal-migration|temporal-units))(?:\.test)?\.ts$/,
     { unitFiles: ['lib/retrieval-pipeline-temporal.test.ts', 'lib/retrieval-temporal-migration.test.ts', 'lib/retrieval-temporal-units.test.ts', 'lib/temporal-rerank.test.ts'] }),
+  // Retrieval compile-time temporal annotation (2026-12-20, PR #496): the compile orchestrator passes
+  // annotateText to compileRetrievalUnits so relative dates resolve against session headings. Its own
+  // suite plus the wiring and consumer suites that drive or mock the compile path. No route, DB or
+  // browser lane needed. Never nativeReuse.
+  affectedGroup('retrieval-compile-temporal',
+    /^nextjs\/lib\/retrieval-compile(?:\.test)?\.ts$/,
+    { unitFiles: ['lib/derived-data-admission.test.ts', 'lib/retrieval-compile-wiring.test.ts', 'lib/retrieval-compile.test.ts', 'lib/retrieval-index-status.test.ts'] }),
   ...Object.entries({ ...V34_PROGRAM_AFFECTED_OWNERS, ...V34_PROGRAM_PENDING_OWNERS }).map(([group, { paths, boundPaths = [], unitFiles, browserFiles, externalChecks }]) =>
     affectedGroup(group, new RegExp(`^nextjs/(?:${exactPathAlternation([...paths, ...boundPaths])})$`), { unitFiles, browserFiles, externalChecks, requireExecutedCheck: true })),
 ]);const regularModes = ['100644', '100755'];
