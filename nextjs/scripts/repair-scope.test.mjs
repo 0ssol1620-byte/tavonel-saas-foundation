@@ -4095,6 +4095,26 @@ test('affected retrieval-sota admission: the shared lexical tokenizer and its di
   }
 });
 
+test('affected retrieval-temporal admission: the ISO-day guard, temporal rerank and their suites select the retrieval-temporal owner', () => {
+  const unitFiles = ['lib/retrieval-pipeline-temporal.test.ts', 'lib/retrieval-temporal-migration.test.ts',
+    'lib/retrieval-temporal-units.test.ts', 'lib/temporal-rerank.test.ts'];
+  for (const path of ['nextjs/lib/iso-day.ts', 'nextjs/lib/temporal-rerank.ts', 'nextjs/lib/temporal-rerank.test.ts',
+    'nextjs/lib/retrieval-pipeline-temporal.test.ts', 'nextjs/lib/retrieval-temporal-migration.test.ts',
+    'nextjs/lib/retrieval-temporal-units.test.ts']) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['retrieval-temporal'], path);
+  }
+  const map = affectedMap([affectedRecord('M', ['nextjs/lib/temporal-rerank.ts'])]);
+  assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles],
+    [[], [], ['retrieval-temporal'], [...unitFiles].sort(), []], 'the temporal rerank source selects its owner and its four suites');
+  for (const sibling of ['nextjs/lib/iso-day.ts.bak', 'nextjs/lib/temporal-rerank.tsx', 'nextjs/lib/retrieval-pipeline-temporal.ts.bak',
+    'nextjs/lib/temporal-rerank-extra.ts']) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(sibling)).map(owner => owner.group), [], sibling);
+    const siblingMap = affectedMap([affectedRecord('A', [sibling], '000000', '100644')]);
+    assert.deepEqual([siblingMap.failures, siblingMap.unmappedPaths],
+      [['unmapped changed endpoint: ' + sibling], [sibling]], sibling);
+  }
+});
+
 // ---- Affected Home admission: thirty exact paths, ten direct suites and one browser suite in 1440/390/360/reduced-motion; the global
 // Vitest config is admitted apart from Home as finite shared test-discovery configuration ----
 import { HOME_AFFECTED_PATHS, HOME_AFFECTED_UNIT_FILES, HOME_AFFECTED_BROWSER_FILE, HOME_READER_HEADING_CSS_AFFECTED_PATHS, HOME_READER_HEADING_CSS_AFFECTED_UNIT_FILES, REPAIR_NODE_EVIDENCE_CONTRACT_FILE, REPAIR_NODE_GATE_RECEIPT_CONTRACT_FILE, VITEST_DISCOVERY_CONFIG_PATH, VITEST_DISCOVERY_INCLUDES, vitestDiscoveryConfigFailures } from './repair-scope.mjs';
