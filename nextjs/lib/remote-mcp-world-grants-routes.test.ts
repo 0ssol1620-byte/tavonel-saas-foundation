@@ -461,6 +461,18 @@ describe("/api/mcp with a token limited to Worlds", () => {
     expect(mocks.seen).toEqual([]);
   });
 
+  it("answers get_compile_status to a World-limited token as ACCESS_DENIED, not as a missing job", async () => {
+    active([B]);
+    vi.stubEnv("TAVONEL_REMOTE_MCP_STAGE3_TOOLS", "true");
+    const answer = await call("get_compile_status", { job_id: "cjob-" + "a".repeat(32) });
+    expect(answer.status).toBe(200);
+    expect(answer.body.result?.isError).toBe(true);
+    expect(text(answer)).toMatch(/^ACCESS_DENIED/);
+    expect(text(answer)).not.toContain("NOT_FOUND");
+    // The compile-job route was never reached: the grant's dispatcher refused the path first.
+    expect(mocks.seen.some((entry) => entry.url.includes("/compile-jobs/"))).toBe(false);
+  });
+
   it("refuses a key that carries the mark and has no row, an ended grant, and a store that cannot answer, and says which only in codes", async () => {
     mocks.readGrant.mockResolvedValue({ ok: true, state: "missing" });
     const missing = await call("list_worlds");

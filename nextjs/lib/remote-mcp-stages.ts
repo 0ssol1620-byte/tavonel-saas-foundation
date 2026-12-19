@@ -526,17 +526,27 @@ export function createStage2Facade(input: { handle: Handle; call: Call; principa
       const instants = ["known_at_from", "known_at_to"].map((name) => {
         if (args[name] === undefined) refuse(`INPUT_INVALID: ${name} is required`);
         const parsed = parseTemporal({ known_at: args[name] });
-        if (!parsed.ok || parsed.knownAt === null) refuse(`INPUT_INVALID: ${parsed.ok ? "KNOWN_AT_INVALID" : parsed.code}`);
+        if (!parsed.ok || parsed.knownAt === null) refuse(`INPUT_INVALID: ${name}: ${parsed.ok ? "KNOWN_AT_INVALID" : parsed.code}`);
         return parsed.ok ? parsed.knownAt as string : "";
       });
       // The evidence lens resolves a known_at against the activation log; one row is enough to learn the digest.
-      const resolve = async (knownAt: string): Promise<string> => {
-        const payload = obj(await call({ method: "GET", path: `/api/v1/world/${world}/evidence?known_at=${encodeURIComponent(knownAt)}&limit=1` }));
+      const resolve = async (name: string, knownAt: string): Promise<string> => {
+        let payload: Json | null;
+        try {
+          payload = obj(await call({ method: "GET", path: `/api/v1/world/${world}/evidence?known_at=${encodeURIComponent(knownAt)}&limit=1` }));
+        } catch (error) {
+          // The activation log's window starts at the World's first activation: name the argument that fell before it.
+          const text = error instanceof Error ? error.message : "";
+          if (/^API_ERROR_404: KNOWN_AT_BEFORE_FIRST_ACTIVATION\b/.test(text)) {
+            refuse(`API_ERROR_404: KNOWN_AT_BEFORE_FIRST_ACTIVATION (${name} is before this World's first activation)`);
+          }
+          throw error;
+        }
         const digest = obj(payload?.world)?.manifestDigest;
         if (payload?.code !== "OK" || typeof digest !== "string" || !SHA256.test(digest)) refuse("API_SUCCESS_SCHEMA_INVALID: get_evidence");
         return digest as string;
       };
-      const from = await resolve(instants[0]!), to = instants[1] === instants[0] ? from : await resolve(instants[1]!);
+      const from = await resolve("known_at_from", instants[0]!), to = instants[1] === instants[0] ? from : await resolve("known_at_to", instants[1]!);
       const left = await readWorld(world, from);
       const right = from === to ? left : await readWorld(world, to);
       return fit({
