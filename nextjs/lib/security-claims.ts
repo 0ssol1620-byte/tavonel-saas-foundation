@@ -18,5 +18,5 @@
  */
 export const TRAINING_DATA_CLAIM = {
   label: "Your data is not training data",
-  body: "Your documents are not used to train shared models. Models read your sources to compile your World, and for nothing else.",
+  body: "Your documents are not used to train shared models. The Mistral OCR API reads a sanitized version of each document; Mistral\u2019s terms allow it to use API input to improve its models unless the account opts out.",
 } as const;

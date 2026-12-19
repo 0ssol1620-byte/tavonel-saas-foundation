@@ -115,7 +115,7 @@ export const TRUST_PROVISIONS: readonly TrustProvision[] = [
     id: "data_residency",
     subject: "Contractual data residency",
     state: "not_provided",
-    line: "The database and the serverless functions are configured for Seoul and the object bucket carries an Asia-Pacific location hint, which is best-effort. Two processors have no pinned region: the RunPod endpoints (the GPU reader kept as the fallback, and the search models that embed and rerank) and Mistral's OCR API.",
+    line: "The database and the serverless functions are configured for Seoul and the object bucket carries an Asia-Pacific location hint, which is best-effort. Two processors have no pinned region: the RunPod endpoints (the GPU reader kept as the fallback, and the search models that embed and rerank) and Mistral's OCR API. Mistral's /v1/files endpoint, used to upload the sanitized document before reading, is excluded from Mistral's Zero Data Retention guarantee.",
     source: SUBPROCESSORS,
   },
   {
