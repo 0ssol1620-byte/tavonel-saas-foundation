@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { expandedTokens } from "./lexical-tokens";
 import {
   assertSotaWiringConfig, bm25List, dateChannel, exactList, extractExactTerms, resolveMultihopConfig, sotaActive, sotaNeedsPool,
 } from "./sota-wiring";
@@ -100,6 +101,25 @@ describe("bm25List", () => {
   it("prefers the shorter document for the same term frequency (length normalisation)", () => {
     const list = bm25List(["needle"], [{ id: "long", text: `needle ${"pad ".repeat(60)}` }, { id: "short", text: "needle pad" }]);
     expect(list.map((entry) => entry.id)).toEqual(["short", "long"]);
+  });
+
+  it("locomo_c00_q003 golden: ranks D2:8 ('Researching') #1 above 'did' distractors", () => {
+    const queryTokens = expandedTokens("What did Caroline research?");
+    const pool = [
+      { id: "D2:8", text: "D2:8 Caroline: Researching adoption agencies — it's been a dream to have a family and give a loving home to kids who need it." },
+      { id: "D18:17", text: "D18:17 Melanie: Thanks, Caroline! Yup, we just did it yesterday!" },
+      { id: "D18:18", text: "D18:18 Caroline: That sounds awesome, glad you did that!" },
+    ];
+    const ranked = bm25List(queryTokens, pool);
+    expect(ranked[0]?.id).toBe("D2:8");
+  });
+
+  it("falls back safely when query consists solely of BM25 stopwords", () => {
+    const list = bm25List(["is", "it"], [
+      { id: "u1", text: "it is confirmed" },
+      { id: "u2", text: "nothing matches" },
+    ]);
+    expect(list.map((entry) => entry.id)).toEqual(["u1"]);
   });
 });
 

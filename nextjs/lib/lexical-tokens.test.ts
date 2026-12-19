@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { expandedTokens, tokens } from "./lexical-tokens";
+import {
+  BM25_STOP_WORDS,
+  bm25Tokens,
+  expandedTokens,
+  normalizeBm25Tokens,
+  stemEnglishToken,
+  tokens,
+} from "./lexical-tokens";
 
 describe("tokens", () => {
   it("lowercases and splits on non-letter/number boundaries", () => {
@@ -28,5 +35,157 @@ describe("expandedTokens", () => {
 
   it("leaves a token with no synonym group unchanged", () => {
     expect(expandedTokens("acme")).toEqual(["acme"]);
+  });
+});
+
+describe("stemEnglishToken", () => {
+  it("normalizes regular English inflections (-ing, -ed, -ied, -ies, -es, -s)", () => {
+    for (const token of ["braking", "braked", "brakes"]) expect(stemEnglishToken(token)).toBe("brake");
+    expect(stemEnglishToken("researching")).toBe("research");
+    expect(stemEnglishToken("researched")).toBe("research");
+    expect(stemEnglishToken("researches")).toBe("research");
+    expect(stemEnglishToken("starting")).toBe("start");
+    expect(stemEnglishToken("started")).toBe("start");
+    expect(stemEnglishToken("joined")).toBe("join");
+    expect(stemEnglishToken("joining")).toBe("join");
+    expect(stemEnglishToken("adopted")).toBe("adopt");
+    expect(stemEnglishToken("adopting")).toBe("adopt");
+    expect(stemEnglishToken("working")).toBe("work");
+    expect(stemEnglishToken("worked")).toBe("work");
+    expect(stemEnglishToken("volunteering")).toBe("volunteer");
+    expect(stemEnglishToken("agencies")).toBe("agency");
+    expect(stemEnglishToken("hobbies")).toBe("hobby");
+    expect(stemEnglishToken("stories")).toBe("story");
+    expect(stemEnglishToken("studied")).toBe("study");
+    expect(stemEnglishToken("married")).toBe("marry");
+    expect(stemEnglishToken("carried")).toBe("carry");
+    expect(stemEnglishToken("focuses")).toBe("focus");
+    expect(stemEnglishToken("taxes")).toBe("tax");
+    expect(stemEnglishToken("watches")).toBe("watch");
+    expect(stemEnglishToken("processes")).toBe("process");
+  });
+
+  it("handles doubled consonants and silent-e verbs without truncation artifacts", () => {
+    expect(stemEnglishToken("planning")).toBe("plan");
+    expect(stemEnglishToken("planned")).toBe("plan");
+    expect(stemEnglishToken("plans")).toBe("plan");
+    expect(stemEnglishToken("running")).toBe("run");
+    expect(stemEnglishToken("ran")).toBe("run");
+    expect(stemEnglishToken("moving")).toBe("move");
+    expect(stemEnglishToken("moved")).toBe("move");
+    expect(stemEnglishToken("moves")).toBe("move");
+    expect(stemEnglishToken("dancing")).toBe("dance");
+    expect(stemEnglishToken("danced")).toBe("dance");
+    expect(stemEnglishToken("dances")).toBe("dance");
+    expect(stemEnglishToken("donated")).toBe("donate");
+    expect(stemEnglishToken("donating")).toBe("donate");
+    expect(stemEnglishToken("donates")).toBe("donate");
+    expect(stemEnglishToken("celebrating")).toBe("celebrate");
+    expect(stemEnglishToken("celebrated")).toBe("celebrate");
+    expect(stemEnglishToken("organizing")).toBe("organize");
+    expect(stemEnglishToken("organized")).toBe("organize");
+    expect(stemEnglishToken("practicing")).toBe("practice");
+    expect(stemEnglishToken("seated")).toBe("seat");
+    expect(stemEnglishToken("treated")).toBe("treat");
+  });
+
+  it("normalizes irregular verbs and irregular plurals", () => {
+    expect(stemEnglishToken("went")).toBe("go");
+    expect(stemEnglishToken("gone")).toBe("go");
+    expect(stemEnglishToken("going")).toBe("go");
+    expect(stemEnglishToken("drove")).toBe("drive");
+    expect(stemEnglishToken("driven")).toBe("drive");
+    expect(stemEnglishToken("driving")).toBe("drive");
+    expect(stemEnglishToken("chose")).toBe("choose");
+    expect(stemEnglishToken("chosen")).toBe("choose");
+    expect(stemEnglishToken("children")).toBe("child");
+    expect(stemEnglishToken("analyses")).toBe("analysis");
+  });
+
+  it("enforces anti-over-stemming and no-collision invariants", () => {
+    expect(stemEnglishToken("car")).not.toBe(stemEnglishToken("care"));
+    expect(stemEnglishToken("cut")).not.toBe(stemEnglishToken("cute"));
+    expect(stemEnglishToken("come")).toBe("come");
+    expect(stemEnglishToken("timing")).toBe("time");
+    expect(stemEnglishToken("mining")).toBe("mine");
+    expect(stemEnglishToken("using")).toBe("use");
+
+    for (const word of [
+      "business", "series", "species", "process", "status", "focus", "basis",
+      "news", "caroline", "paris", "james", "morning", "wedding", "building",
+      "sibling", "need", "speed",
+    ]) {
+      expect(stemEnglishToken(word)).toBe(word);
+    }
+  });
+
+  it("passes Korean, CJK, numeric, and mixed alphanumeric tokens through untouched", () => {
+    for (const token of ["삼성전자", "연구", "研究", "売上", "2023", "30", "d2", "10k", "q4"]) {
+      expect(stemEnglishToken(token)).toBe(token);
+    }
+  });
+});
+
+describe("normalizeBm25Tokens & bm25Tokens", () => {
+  it("strips high-frequency English stopwords while stemming content terms", () => {
+    expect(BM25_STOP_WORDS.has("did")).toBe(true);
+    expect(BM25_STOP_WORDS.has("is")).toBe(true);
+    expect(BM25_STOP_WORDS.has("of")).toBe(true);
+    expect(normalizeBm25Tokens(["did", "caroline", "research"])).toEqual(["caroline", "research"]);
+    expect(normalizeBm25Tokens(["what", "is", "the", "of", "in", "judgments"])).toEqual(["judgments"]);
+  });
+
+  it("keeps singular and plural noun forms distinct (no generic -s stripping)", () => {
+    for (const word of ["wheels", "projects", "corrections", "judgments", "starts", "joins", "adopts", "works"]) {
+      expect(stemEnglishToken(word)).toBe(word);
+    }
+    expect(stemEnglishToken("wheels")).not.toBe(stemEnglishToken("wheel"));
+    expect(stemEnglishToken("projects")).not.toBe(stemEnglishToken("project"));
+    // Verb inflections still normalize: q-a10 brake forms and c00 research/researching.
+    expect(stemEnglishToken("braking")).toBe("brake");
+    expect(stemEnglishToken("researching")).toBe("research");
+  });
+
+  it("matches locomo_c00_q003 query 'research' against gold text 'Researching'", () => {
+    const queryNorm = normalizeBm25Tokens(expandedTokens("What did Caroline research?"));
+    const goldNorm = bm25Tokens(
+      "D2:8 Caroline: Researching adoption agencies — it's been a dream to have a family.",
+    );
+    expect(queryNorm).not.toContain("did");
+    expect(queryNorm).toContain("caroline");
+    expect(queryNorm).toContain("research");
+    expect(goldNorm).toContain("caroline");
+    expect(goldNorm).toContain("research");
+    expect(goldNorm).toContain("agency");
+  });
+
+  it("keeps q-a10 'wheels' strong instead of folding it into 'wheel'", () => {
+    const queryNorm = normalizeBm25Tokens(expandedTokens(
+      "In FIG. 1, what numerals label the brake pedal and master cylinder at the top right, and the two wheels marked R and F at the bottom?",
+    ));
+    const wheelNumeralUnit = bm25Tokens(
+      "When the first and second wheels 14 and 15 are in the normal braking operation without any slipping, the system is as shown in FIG.",
+    );
+    const singularWheelUnit = bm25Tokens(
+      "With both wheel brakes 12 and 13 being in the anti-lock mode, the spool 22 of the release valve 20.",
+    );
+    expect(queryNorm).toContain("wheels");
+    expect(queryNorm).not.toContain("wheel");
+    expect(wheelNumeralUnit).toContain("wheels");
+    expect(wheelNumeralUnit).toContain("brake");
+    expect(singularWheelUnit).not.toContain("wheels");
+  });
+
+  it("does not promote c07_q000 'projects' distractors through plural folding", () => {
+    const queryNorm = normalizeBm25Tokens(expandedTokens(
+      "What kind of project was Jolene working on in the beginning of January 2023?",
+    ));
+    const futureDistractor = bm25Tokens(
+      "D22:8 Jolene: In the future, I'm aiming to work on projects that make a real difference to communities. It's about connecting my passion for engineering with my commitment to making a positive impact.",
+    );
+    expect(queryNorm).toContain("project");
+    expect(queryNorm).toContain("work");
+    expect(futureDistractor).not.toContain("project");
+    expect(futureDistractor).toContain("projects");
   });
 });

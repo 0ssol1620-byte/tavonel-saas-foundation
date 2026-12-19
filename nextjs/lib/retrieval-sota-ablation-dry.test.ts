@@ -508,25 +508,25 @@ describe("SOTA ablation dry run: all-4 flags vs OFF on multi-hop/temporal querie
     expect(moved[0]!.on_only).toEqual([]);
   });
 
-  it("ALL4 changes the top-10 ranking on every multi-hop/temporal query and pins the exact aggregate metrics", () => {
+  it("pins the ALL4 aggregate metrics for the combined retrieval configuration", () => {
     const summary = summarize("ALL4", rowsByArm.ALL4);
-    expect(summary.identical_context).toBe(0);
-    expect(summary.identical_context_rate).toBe(0);
-    expect(summary.changed).toBe(20);
-    expect(summary.changed_rate).toBe(1);
-    expect(summary.same_item_ids).toBe(0);
-    expect(summary.mean_positions_changed).toBe(5.55);
-    expect(summary.mean_jaccard).toBeCloseTo(0.7954545454545454, 12);
-    expect(summary.mean_rank_displacement).toBe(14.45);
-    expect(summary.mean_shared_displacement).toBeCloseTo(1.6055555555555554, 12);
-    expect(summary.total_off_only_units).toBe(23);
-    expect(summary.total_on_only_units).toBe(23);
+    expect(summary.identical_context).toBe(2);
+    expect(summary.identical_context_rate).toBe(0.1);
+    expect(summary.changed).toBe(18);
+    expect(summary.changed_rate).toBe(0.9);
+    expect(summary.same_item_ids).toBe(2);
+    expect(summary.mean_positions_changed).toBe(5.35);
+    expect(summary.mean_jaccard).toBeCloseTo(0.8136363636363635, 12);
+    expect(summary.mean_rank_displacement).toBe(14.35);
+    expect(summary.mean_shared_displacement).toBeCloseTo(1.594444444444444, 12);
+    expect(summary.total_off_only_units).toBe(21);
+    expect(summary.total_on_only_units).toBe(21);
     expect(summary.channel_fired).toEqual({ bm25: 20, exact: 5, date: 10, subQuestions: 3, bridgeHop: 9, structure2: 11, mmrDeferred: 0 });
     expect(summary.per_category).toEqual({
       "temporal-range": { queries: 6, identical_context: 0, changed: 6, mean_jaccard: 9 / 11 },
       "temporal-intent": { queries: 4, identical_context: 0, changed: 4, mean_jaccard: 9 / 11 },
       "multihop-decompose": { queries: 3, identical_context: 0, changed: 3, mean_jaccard: 2 / 3 },
-      "multihop-bridge": { queries: 4, identical_context: 0, changed: 4, mean_jaccard: 9 / 11 },
+      "multihop-bridge": { queries: 4, identical_context: 2, changed: 2, mean_jaccard: (1 + 9 / 11 + 1 + 9 / 11) / 4 },
       "multihop-graph": { queries: 3, identical_context: 0, changed: 3, mean_jaccard: 9 / 11 },
     });
   });
