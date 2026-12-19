@@ -38,6 +38,7 @@ import EvidenceWorkbench from "./evidence-workbench";
 import EvidenceAct from "./evidence-act";
 import ChangeAct from "./change-act";
 import AskOverlay from "./ask-overlay";
+import McpPacketViewer from "./mcp-packet-viewer";
 import ProofJourney from "./proof-journey";
 import type { TechnicalSelection } from "./technical-details";
 import styles from "./explore-stage.module.css";
@@ -55,7 +56,7 @@ import {
   type ExploreChangeView,
   type ExploreTechnicalRecord,
 } from "@/lib/explore-story";
-import { EXPLORE_PROOF_STEPS, type ExploreProofStepId } from "@/lib/explore-proof-journey";
+import { EXPLORE_PROOF_STEPS, buildExploreProofJourney, type ExploreProofStepId } from "@/lib/explore-proof-journey";
 import type { VisualLayout, VisualState, VisualWorldModel } from "@/lib/visual-world-model";
 
 /*
@@ -169,6 +170,7 @@ export default function ExploreStage({ access, model, layout, change, answers, t
   const walk = useMemo(() => walkFor(cited, model.evidence), [cited, model.evidence]);
   const [askIndex, setAskIndex] = useState(0);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [mcpOpen, setMcpOpen] = useState(false);
   const returnAct = useRef<ExploreAct>("world");
   /*
     §8-7's Guided Proof Journey: which of its four steps this reader has walked in this page
@@ -212,6 +214,7 @@ export default function ExploreStage({ access, model, layout, change, answers, t
     if (url.href !== window.location.href) window.history.pushState(null, "", url);
     setEvidenceUnavailable(false);
     setCited(null);
+    setMcpOpen(false);
     setAct(next);
     setSettled(true);
   }, []);
@@ -433,6 +436,10 @@ export default function ExploreStage({ access, model, layout, change, answers, t
         return;
       }
       if (event.key !== "Escape") return;
+      if (mcpOpen) {
+        setMcpOpen(false);
+        return;
+      }
       if (drawerOpen) {
         setDrawerOpen(false);
         return;
@@ -446,7 +453,7 @@ export default function ExploreStage({ access, model, layout, change, answers, t
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [act, drawerOpen, narrow, openAsk]);
+  }, [act, drawerOpen, mcpOpen, narrow, openAsk]);
 
   /*
     Colour appears in exactly one act.
@@ -483,6 +490,25 @@ export default function ExploreStage({ access, model, layout, change, answers, t
   const selectedNode = model.nodes.find((node) => node.id === selectedId) ?? model.nodes[0];
   const activeRegion =
     evidenceUnavailable ? null : model.evidence.find((item) => item.id === evidenceId) ?? null;
+  const mcpExchange = useMemo(
+    () => buildExploreProofJourney({ worldId: technical.worldId, answers, model }).exchange,
+    [technical.worldId, answers, model],
+  );
+  const titleScene = act === "entry" ? "entry" : act === "ask" ? returnAct.current : scene;
+  const headTitle =
+    titleScene === "evidence" || titleScene === "object_focus"
+      ? "Inspect the evidence"
+      : titleScene === "change_compare"
+        ? "Compare revisions"
+        : "Explore the World";
+  const headHint =
+    titleScene === "evidence" || titleScene === "object_focus"
+      ? "Match the selected object to its highlighted source passage."
+      : titleScene === "change_compare"
+        ? "See what each filing added to the sample World."
+        : titleScene === "entry"
+          ? "A result is only the beginning. Follow it to the source."
+          : "Select an object to trace it back to the source.";
 
   const selection: TechnicalSelection = {
     objectId: selectedNode.id,
@@ -497,12 +523,16 @@ export default function ExploreStage({ access, model, layout, change, answers, t
 
   return (
     <main id="main" className={styles.page} data-template="T4">
-      <header className={styles.header} data-stage-bar="1">
-        <p className={styles.crumb}>
-          <span>WORLD</span>
-          <span className={styles.badge}>{EXPLORE_COPY.badge}</span>
-        </p>
-        <div className={styles.headerActions}>
+      <div className={styles.head}>
+        <div className={styles.headCopy}>
+          <p className={styles.eyebrow}>
+            <span>WORLD</span>
+            <span className={styles.badge}>{EXPLORE_COPY.badge}</span>
+          </p>
+          <h1>{headTitle}</h1>
+          <p className={styles.headHint}>{headHint}</p>
+        </div>
+        <div className={styles.headTools}>
           <nav className={styles.siteLinks} aria-label="TAVONEL">
             {/* Conversion pass 2026-11-09 (funnel audit fix 3): Pricing and the access action stay on a phone, Product folds. */}
             {exitLinks.map((link) => (
@@ -522,17 +552,23 @@ export default function ExploreStage({ access, model, layout, change, answers, t
           </nav>
           <button
             type="button"
+            className={styles.mcpButton}
+            aria-expanded={mcpOpen}
+            aria-controls="explore-mcp-packet"
+            onClick={() => setMcpOpen((open) => !open)}
+          >
+            MCP
+          </button>
+          <button
+            type="button"
             className={styles.technicalButton}
             aria-expanded={drawerOpen}
             onClick={() => setDrawerOpen((open) => !open)}
           >
             {EXPLORE_COPY.technical}
           </button>
-          <Link href="/" className={styles.close}>
-            <span aria-hidden="true">←</span> {EXPLORE_COPY.closeLabel}
-          </Link>
         </div>
-      </header>
+      </div>
 
       <section
         ref={stageRef}
@@ -776,6 +812,32 @@ export default function ExploreStage({ access, model, layout, change, answers, t
           </p>
         ) : null}
       </section>
+
+      {mcpOpen ? (
+        <section
+          id="explore-mcp-packet"
+          className={styles.mcpModal}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Recorded MCP exchange"
+          data-mcp-modal="1"
+        >
+          <header className={styles.mcpModalHead}>
+            <div>
+              <p className={styles.eyebrow}>READ-ONLY · RECORDED SAMPLE</p>
+              <h2>search_world</h2>
+            </div>
+            <button type="button" className={styles.mcpClose} onClick={() => setMcpOpen(false)} aria-label="Close MCP packet">
+              Close
+            </button>
+          </header>
+          {mcpExchange ? (
+            <McpPacketViewer exchange={mcpExchange} />
+          ) : (
+            <p className={styles.mcpEmpty}>No recorded exchange is available for this sample.</p>
+          )}
+        </section>
+      ) : null}
     </main>
   );
 }

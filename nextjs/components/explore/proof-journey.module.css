@@ -15,10 +15,12 @@
 .journey {
   margin: 0 0 14px;
   padding: clamp(14px, 1.8vw, 20px);
-  background: var(--g1);
-  border: 1px solid var(--glass-border, var(--hairline));
-  border-radius: 10px;
-  box-shadow: inset 0 1px 0 var(--glass-highlight, transparent);
+  background: var(--panel, var(--v34-d-panel));
+  border: 1px solid #ffffff21;
+  border-radius: 16px;
+  box-shadow: inset 0 1px #ffffff0b, 0 18px 40px #0005;
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
 }
 
 @supports (backdrop-filter: blur(1px)) {
@@ -178,9 +180,10 @@
 .exchange {
   margin-top: 20px;
   padding: 18px;
-  background: var(--g1);
-  border: 1px solid var(--glass-border, var(--hairline));
-  border-radius: 10px;
+  background: var(--panel, var(--v34-d-panel));
+  border: 1px solid #ffffff21;
+  border-radius: 16px;
+  box-shadow: inset 0 1px #ffffff0b, 0 18px 40px #0005;
 }
 
 .exchangeHead {
@@ -320,17 +323,17 @@
   max-height: 320px;
   overflow: auto;
   color: var(--text-hi);
-  background: var(--ground);
-  border: 1px solid var(--hairline);
-  border-radius: 6px;
+  background: #080c10;
+  border: 1px solid var(--line, var(--hairline));
+  border-radius: 10px;
   font: 12px/1.6 var(--f-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   white-space: pre;
 }
 
 /* Syntax tokens tuned to WCAG AA contrast on var(--ground) */
-.tok_key { color: var(--source); }
-.tok_string { color: var(--verified); }
-.tok_number { color: var(--changed); }
+.tok_key { color: #a6caff; }
+.tok_string { color: #9ff6ce; }
+.tok_number { color: #e4c8ff; }
 .tok_boolean { color: var(--text-hi); font-weight: 600; }
 .tok_null { color: var(--text-lo); }
 

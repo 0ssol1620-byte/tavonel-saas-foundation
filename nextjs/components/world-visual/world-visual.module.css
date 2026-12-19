@@ -56,20 +56,55 @@
 
 .field[data-settled="0"] .edges { opacity: 0; }
 
-.edge {
+/* Approved mockup parity: glowing sky/emerald bezier packet graph instead of dim flat hairlines. */
+.edgeGlow {
   fill: none;
-  stroke: var(--hairline-hi);
-  stroke-width: 1;
-  transition: stroke 300ms var(--ease);
+  stroke: #86bffc;
+  stroke-width: 5;
+  stroke-opacity: 0.2;
+  pointer-events: none;
+  transition: stroke-opacity 300ms var(--ease);
 }
 
-.edge[data-edge-state="dim"] { stroke: var(--hairline); }
+.edgeGlow[data-edge-tone="mint"] { stroke: #73ffd6; }
+
+.edge {
+  fill: none;
+  stroke: #86bffc;
+  stroke-width: 1.25;
+  stroke-opacity: 0.62;
+  transition: stroke 300ms var(--ease), stroke-opacity 300ms var(--ease), stroke-width 300ms var(--ease);
+}
+
+.edge[data-edge-tone="mint"] { stroke: #73ffd6; }
+.edge[data-edge-state="dim"] { stroke-opacity: 0.24; }
 .edge[data-edge-state="affected"],
-.edge[data-edge-state="changed"] { stroke: var(--changed-dim); }
-.edge[data-lit="1"] { stroke: var(--verified-dim); }
-.edge[data-packet-active="1"] { stroke: var(--verified); stroke-width: 1.5; }
+.edge[data-edge-state="changed"] { stroke: var(--changed-dim); stroke-opacity: 0.85; }
+.edge[data-lit="1"] { stroke: #73ffd6; stroke-opacity: 1; stroke-width: 1.9; filter: drop-shadow(0 0 5px #6cf4c3aa); }
+.edge[data-packet-active="1"] { stroke: var(--green, #6cf4c3); stroke-opacity: 1; stroke-width: 2; }
+
+.edgePacket {
+  fill: none;
+  stroke: #d6fff2;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-dasharray: 2 30;
+  opacity: 0.55;
+  pointer-events: none;
+  animation: edgePacketFlow 3.8s linear infinite;
+}
+
+.edgePacket[data-edge-tone="mint"] { stroke: #c9fff1; }
+
+@keyframes edgePacketFlow {
+  from { stroke-dashoffset: 64; }
+  to { stroke-dashoffset: 0; }
+}
+
+.field[data-reduced="1"] .edgePacket { animation: none; opacity: 0.18; }
+
 .field[data-transparent="1"] { background: transparent; }
-.edges g[data-focus-dimmed="1"] { opacity: 0.5; }
+.edges g[data-focus-dimmed="1"] { opacity: 0.3; }
 .edgeLabel {
   fill: var(--verified);
   font: 12px var(--f-sans);
@@ -102,21 +137,35 @@
   position: absolute;
   z-index: 1;
   display: grid;
-  gap: 4px;
-  width: 20%;
-  padding: 8px 11px 7px;
-  color: var(--text-lo);
+  gap: 3px;
+  width: 18%;
+  min-width: 132px;
+  max-width: 190px;
+  padding: 9px 12px 8px;
+  color: #d6e1ed;
   text-align: left;
-  background: var(--g2);
-  border: 1px solid var(--hairline-hi);
+  background-color: #101823;
+  background-image: radial-gradient(circle at 45% 0, #26384a, #101823 85%);
+  border: 1px solid #86c7ff66;
+  border-radius: 14px;
+  box-shadow: 0 0 0 4px #a9dbff06, 0 3px 14px #0009;
   transform: translate(var(--node-x), var(--node-y));
   opacity: 1;
   transition:
     opacity 260ms var(--ease),
     border-color 90ms linear,
     color 90ms linear,
-    background 90ms linear;
+    background 90ms linear,
+    box-shadow 200ms var(--ease);
 }
+
+.node[data-node-kind="Entity"] {
+  background-color: #112926;
+  background-image: radial-gradient(circle at 45% 0, #1b3a34, #10201d 85%);
+  border-color: #75eabe66;
+}
+
+.node[data-node-kind="Entity"] .nodeKind { color: var(--green, #6cf4c3); }
 
 /* Specific enough to beat `button:not(:disabled):active`, and gated on the same preference. */
 @media (prefers-reduced-motion: no-preference) {
@@ -128,17 +177,17 @@
 .field[data-settled="0"] .node { opacity: 0; }
 
 .node[data-node-role="hub"] {
-  background: var(--g3);
-  border-color: var(--hairline-hi);
+  border-color: #86c7ff99;
 }
 
+.node[data-node-kind="Entity"][data-node-role="hub"] { border-color: #75eabe99; }
 
 .node[data-selected="1"] {
-  color: var(--text-hi);
-  border-color: var(--verified);
-  box-shadow: inset 2px 0 var(--verified);
+  color: var(--ink, #f3f6f8);
+  border-color: var(--green, #6cf4c3);
+  box-shadow: 0 0 0 5px #63f8bd12, 0 0 0 12px #69ffc206, 0 0 32px #32ffb666;
 }
-.node[data-related="1"] { border-color: var(--verified-dim); color: var(--text-hi); }
+.node[data-related="1"] { border-color: var(--green, #6cf4c3); color: var(--ink, #f3f6f8); }
 /*
   BQ-132: 0.2 put an unselected node under 1.6:1 against the ground -- dimmed, not deleted.
   The box itself stays opaque (film R3, review MINOR-4): opacity on the whole button made its background
@@ -182,9 +231,9 @@
 }
 
 .nodeKind {
-  color: var(--text-lo);
-  font: 12px var(--f-sans);
-  letter-spacing: 0.06em;
+  color: #99cdff;
+  font: 10px/1.3 var(--f-mono, var(--mono, ui-monospace, monospace));
+  letter-spacing: 0.12em;
 }
 
 .node[data-node-state="affected"] .nodeKind,
@@ -196,14 +245,16 @@
   -webkit-line-clamp: 3;
   line-clamp: 3;
   overflow: hidden;
-  font-size: 12px;
-  line-height: 1.36;
+  color: #d6e1ed;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.34;
 }
 
 .nodeMeta {
-  color: var(--text-lo);
-  font: 12px var(--f-sans);
-  letter-spacing: 0.1em;
+  color: var(--soft, #a3adb6);
+  font: 11px/1.4 var(--f-mono, var(--mono, ui-monospace, monospace));
+  letter-spacing: 0.05em;
 }
 
 /* ------------------------------------------------------------------ the sheet */
@@ -579,6 +630,8 @@
     --node-y: 0px;
     position: static;
     width: 100%;
+    min-width: 0;
+    max-width: none;
   }
 
   /*
@@ -620,6 +673,6 @@
 @media (min-width: 821px) and (max-width: 1100px) {
   .field { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; min-height:0; aspect-ratio:auto; padding-block:16px; }
   .field .edges { display:none; }
-  .field .node { position:relative; inset:auto !important; width:100%; height:auto; transform:none; --node-x:0px; --node-y:0px; min-height:110px; }
+  .field .node { position:relative; inset:auto !important; width:100%; height:auto; transform:none; --node-x:0px; --node-y:0px; min-height:110px; min-width:0; max-width:none; }
   .field .node:active { transform:none; }
 }

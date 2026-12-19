@@ -20,7 +20,7 @@
   stacked scene, never a squeezed field.
 */
 
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef } from "react";
 import styles from "./world-visual.module.css";
 import { nodeStagger } from "@/lib/visual-motion";
 import type { VisualLayout, VisualPlacement, VisualState, VisualWorldModel } from "@/lib/visual-world-model";
@@ -64,6 +64,7 @@ export default function WorldCanvas({
   transparentField = false,
 }: Props) {
   const refs = useRef(new Map<string, HTMLButtonElement>());
+  const glowId = `world-edge-glow-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const nodeById = useMemo(() => new Map(model.nodes.map((node) => [node.id, node] as const)), [model.nodes]);
   const edgeById = useMemo(() => new Map(model.edges.map((edge) => [edge.id, edge] as const)), [model.edges]);
   const neighborhood = useMemo(() => {
@@ -137,6 +138,11 @@ export default function WorldCanvas({
         preserveAspectRatio="none"
         aria-hidden="true"
       >
+        <defs>
+          <filter id={glowId} x="-40%" y="-40%" width="180%" height="180%">
+            <feGaussianBlur stdDeviation="2.6" />
+          </filter>
+        </defs>
         {layout.edges.map((edge) => {
           const state = states[edge.from] === "dim" || states[edge.to] === "dim"
             ? "dim"
@@ -145,8 +151,16 @@ export default function WorldCanvas({
           const focusDimmed = Boolean(selectedId && !lit);
           const relation = edgeById.get(edge.id);
           const pathId = `world-edge-${edge.id.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
+          const tone = nodeById.get(edge.from)?.kind === "Document" ? "sky" : "mint";
           return (
             <g key={edge.id} data-focus-dimmed={focusDimmed ? "1" : "0"}>
+              <path
+                className={styles.edgeGlow}
+                d={edge.d}
+                data-edge-tone={tone}
+                filter={`url(#${glowId})`}
+                aria-hidden="true"
+              />
               <path
                 id={pathId}
                 className={styles.edge}
@@ -156,11 +170,21 @@ export default function WorldCanvas({
                 data-edge-from={edge.from}
                 data-edge-to={edge.to}
                 data-edge-state={state}
+                data-edge-tone={tone}
                 data-lit={lit ? "1" : "0"}
                 data-packet-active={lit && transparentField ? "1" : undefined}
                 data-rest-lit={!selectedId && restFocusId && (edge.from === restFocusId || edge.to === restFocusId) ? "1" : undefined}
                 vectorEffect="non-scaling-stroke"
               />
+              {transparentField ? (
+                <path
+                  className={styles.edgePacket}
+                  d={edge.d}
+                  data-edge-tone={tone}
+                  aria-hidden="true"
+                  vectorEffect="non-scaling-stroke"
+                />
+              ) : null}
               {lit && relation?.predicate ? (
                 <text className={styles.edgeLabel} data-relation-label="">
                   <textPath href={`#${pathId}`} startOffset="50%" textAnchor="middle">
