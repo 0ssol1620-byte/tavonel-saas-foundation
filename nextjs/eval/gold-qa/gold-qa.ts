@@ -1,5 +1,6 @@
 /**
- * Gold QA regression harness for the public FinanceBench, LongMemEval_S and HotpotQA datasets.
+ * Gold QA regression harness for the public FinanceBench, LongMemEval_S, HotpotQA and EDGAR
+ * 10-K/10-Q starter suite datasets.
  *
  * This module is deliberately deterministic: it adapts the publisher/subset shapes into one
  * question model, scores offline predictions or live Ask responses, and reports every rate with
@@ -7,12 +8,15 @@
  * transparent proxy (exact/contains for short gold answers, numeric tolerance, or token F1 >=
  * 0.8); the row-level fields stay in the report so a human or judge can audit the proxy. HotpotQA
  * rows use the SQuAD answer normalization (case/punctuation/articles) for exact match and token
- * F1, so their numbers are comparable to the publisher's EM/F1 convention.
+ * F1, so their numbers are comparable to the publisher's EM/F1 convention. EDGAR is offline
+ * dry-run only: it adapts the pinned manifest (no filing bytes) and scores an EDGAR answers.json
+ * or generic prediction rows; the suite's own check.mjs remains the authoritative grader for
+ * units, source_sha256 and anchor quotes.
  */
 import { percentile, rate, type Rate } from "../ask-eval/metrics";
 import { containsSpan, extractNumbers, normalizeText } from "../ask-quality/score";
 
-export type GoldDatasetId = "financebench" | "longmemeval" | "hotpotqa";
+export type GoldDatasetId = "financebench" | "longmemeval" | "hotpotqa" | "edgar";
 
 export type GoldQuestion = {
   dataset: GoldDatasetId;
@@ -20,12 +24,14 @@ export type GoldQuestion = {
   question: string;
   answer: string;
   category: string;
-  /** Stable evidence identifiers: FinanceBench doc#page refs, LongMemEval session ids or HotpotQA titles. */
+  /** Stable evidence identifiers: FinanceBench doc#page refs, LongMemEval session ids, HotpotQA titles or EDGAR doc_ids. */
   evidenceRefs: string[];
   evidenceTexts: string[];
   /** LongMemEval haystack session ids, or HotpotQA context titles; empty for subsets without them. */
   contextRefs: string[];
   metadata: Record<string, string | number | null>;
+  /** True when the gold behaviour is to abstain (EDGAR abstention-control questions). */
+  expectedAbstain?: boolean;
 };
 
 export type GoldPrediction = {
@@ -335,6 +341,107 @@ export function parseHotpotQa(input: unknown): GoldQuestion[] {
   });
 }
 
+function edgarScalar(value: unknown, unit: unknown): string {
+  const amount = typeof value === "number" && Number.isFinite(value) ? String(value) : text(value).trim();
+  const label = text(unit).trim();
+  if (!label) return amount;
+  return label.toLowerCase() === "percent" ? `${amount}%` : `${amount} ${label}`;
+}
+
+function edgarObjectAnswer(values: JsonRecord): string {
+  if ("winner" in values && "difference_pp" in values) {
+    const names = Object.keys(values)
+      .filter((key) => key.endsWith("_rd_pct"))
+      .map((key) => key.slice(0, -"_rd_pct".length))
+      .sort();
+    const ratios = names.map((name) => `${name}=${text(values[`${name}_rd_pct`])}%`);
+    return `${text(values.winner)}; ${ratios.join("; ")}; difference=${text(values.difference_pp)}pp`;
+  }
+  return Object.entries(values)
+    .map(([key, item]) => `${key}=${isRecord(item) ? edgarScalar(item.value, item.unit) : text(item)}`)
+    .join("; ");
+}
+
+function edgarExpectedAnswer(expected: JsonRecord, qid: string): { answer: string; expectedKind: string } {
+  const kind = requiredText(expected, ["kind"], `edgar question ${qid}.expected`);
+  if (kind === "numeric") return { answer: edgarScalar(expected.value, expected.unit), expectedKind: kind };
+  if (kind === "multi_numeric") {
+    const values = asArray(expected.values, `edgar question ${qid}.expected.values`).map((raw, index) => {
+      const item = asRecord(raw, `edgar question ${qid}.expected.values[${index}]`);
+      return `${requiredText(item, ["name"], `edgar question ${qid}.expected.values[${index}]`)}=${edgarScalar(item.value, item.unit)}`;
+    });
+    return { answer: values.join("; "), expectedKind: kind };
+  }
+  if (kind === "string_set") {
+    const values = asArray(expected.values, `edgar question ${qid}.expected.values`).map((item) => text(item).trim()).filter(Boolean);
+    return { answer: values.join(", "), expectedKind: kind };
+  }
+  if (kind === "comparison_numeric") {
+    const values = asRecord(expected.values, `edgar question ${qid}.expected.values`);
+    const names = Object.keys(values).sort();
+    const ratios = names.map((name) => {
+      const item = asRecord(values[name], `edgar question ${qid}.expected.values.${name}`);
+      return `${name}=${text(item.rd_pct)}%`;
+    });
+    return {
+      answer: `${requiredText(expected, ["winner"], `edgar question ${qid}.expected`)}; ${ratios.join("; ")}; difference=${text(expected.difference_pp)}pp`,
+      expectedKind: kind,
+    };
+  }
+  if (kind === "abstain") return { answer: "", expectedKind: kind };
+  throw new Error(`edgar question ${qid}.expected.kind is not supported: ${kind}`);
+}
+
+/** Adapts the pinned `eval/edgar_public/manifest.json` (metadata only, no filing bytes). */
+export function parseEdgarPublic(input: unknown): GoldQuestion[] {
+  const manifest = asRecord(input, "edgar manifest");
+  const documents = asArray(manifest.documents, "edgar manifest.documents");
+  const docIds: string[] = [];
+  for (const [index, raw] of documents.entries()) {
+    const doc = asRecord(raw, `edgar manifest.documents[${index}]`);
+    const docId = requiredText(doc, ["doc_id"], `edgar manifest.documents[${index}]`);
+    if (docIds.includes(docId)) throw new Error(`duplicate edgar doc_id ${docId}`);
+    docIds.push(docId);
+  }
+  const questions = asArray(manifest.questions, "edgar manifest.questions");
+  return questions.map((raw, index) => {
+    const row = asRecord(raw, `edgar manifest.questions[${index}]`);
+    const qid = requiredText(row, ["qid"], `edgar manifest.questions[${index}]`);
+    const expected = asRecord(row.expected, `edgar question ${qid}.expected`);
+    const { answer, expectedKind } = edgarExpectedAnswer(expected, qid);
+    const refs: string[] = [];
+    for (const [evidenceIndex, evidenceRaw] of asArray(row.evidence ?? [], `edgar question ${qid}.evidence`).entries()) {
+      const evidence = asRecord(evidenceRaw, `edgar question ${qid}.evidence[${evidenceIndex}]`);
+      const docId = requiredText(evidence, ["doc_id"], `edgar question ${qid}.evidence[${evidenceIndex}]`);
+      if (!docIds.includes(docId)) throw new Error(`edgar question ${qid} cites unknown document ${docId}`);
+      if (!refs.includes(docId)) refs.push(docId);
+    }
+    const forbiddenValues = Array.isArray(expected.forbidden_values_as_fy2027_revenue)
+      ? expected.forbidden_values_as_fy2027_revenue.map((value) => text(value)).filter(Boolean)
+      : [];
+    return {
+      dataset: "edgar",
+      id: qid,
+      question: requiredText(row, ["prompt"], `edgar question ${qid}`),
+      answer,
+      category: text(row.type) || "uncategorized",
+      evidenceRefs: refs,
+      evidenceTexts: [],
+      contextRefs: [...docIds],
+      metadata: {
+        type: text(row.type) || null,
+        difficulty: text(row.difficulty) || null,
+        expectedKind,
+        docs: Array.isArray(row.docs) ? row.docs.map((doc) => text(doc)).filter(Boolean).join(",") || null : null,
+        suiteVersion: text(manifest.suite_version) || null,
+        status: text(manifest.status) || null,
+        forbiddenValues: forbiddenValues.length > 0 ? forbiddenValues.join(",") : null,
+      },
+      expectedAbstain: expectedKind === "abstain",
+    };
+  });
+}
+
 export function parseGoldDataset(dataset: GoldDatasetId, sourceText: string): GoldQuestion[] {
   let parsed: unknown;
   try {
@@ -361,7 +468,9 @@ export function parseGoldDataset(dataset: GoldDatasetId, sourceText: string): Go
       ? parseFinanceBench(parsed)
       : dataset === "longmemeval"
         ? parseLongMemEval(parsed)
-        : parseHotpotQa(parsed);
+        : dataset === "hotpotqa"
+          ? parseHotpotQa(parsed)
+          : parseEdgarPublic(parsed);
   const seen = new Set<string>();
   for (const question of questions) {
     if (seen.has(question.id)) throw new Error(`duplicate gold question id ${question.id}`);
@@ -382,7 +491,9 @@ function predictionEvidenceRefs(row: JsonRecord): string[] {
     for (const citation of row.citations) {
       if (typeof citation === "string") refs.push(citation);
       else if (isRecord(citation)) {
-        const direct = text(citation.sessionId || citation.session_id || citation.evidenceId || citation.id).trim();
+        const direct = text(
+          citation.sessionId || citation.session_id || citation.evidenceId || citation.id || citation.doc_id || citation.docId,
+        ).trim();
         if (direct) refs.push(direct);
         const docName = text(citation.doc_name || citation.docName).trim();
         const page = citation.evidence_page_num ?? citation.pageNumber1 ?? citation.page;
@@ -393,14 +504,26 @@ function predictionEvidenceRefs(row: JsonRecord): string[] {
   return [...new Set(refs.map((ref) => ref.trim()).filter(Boolean))];
 }
 
+function edgarPredictionAnswer(row: JsonRecord): string {
+  const explicit = text(row.answer ?? row.prediction ?? row.response).trim();
+  if (explicit) return explicit;
+  if (text(row.status).toLowerCase() === "abstained") return text(row.answer_text).trim();
+  if (typeof row.answer_value === "number" || (typeof row.answer_value === "string" && row.answer_value.trim())) {
+    return edgarScalar(row.answer_value, row.answer_unit);
+  }
+  if (Array.isArray(row.values)) return row.values.map((item) => text(item).trim()).filter(Boolean).join(", ");
+  if (isRecord(row.values)) return edgarObjectAnswer(row.values);
+  return text(row.answer_text).trim();
+}
+
 export function parseGoldPredictions(input: unknown): GoldPrediction[] {
-  const rows = rowsFromWrapper(input, ["predictions", "rows", "items"], "predictions");
+  const rows = rowsFromWrapper(input, ["predictions", "results", "rows", "items"], "predictions");
   const seen = new Set<string>();
   return rows.map((row, index) => {
-    const id = requiredText(row, ["id", "question_id", "questionId"], `predictions[${index}]`);
+    const id = requiredText(row, ["id", "question_id", "questionId", "qid"], `predictions[${index}]`);
     if (seen.has(id)) throw new Error(`duplicate prediction id ${id}`);
     seen.add(id);
-    const answer = text(row.answer ?? row.prediction ?? row.response);
+    const answer = edgarPredictionAnswer(row);
     const status = text(row.status).toLowerCase();
     const latency = row.latencyMs ?? row.latency_ms;
     return {
@@ -536,16 +659,35 @@ function normalizedRef(ref: string): string {
 export function scoreGoldQuestion(question: GoldQuestion, prediction: GoldPrediction | undefined): GoldScoredRow {
   const missing = prediction === undefined;
   const answer = prediction?.answer ?? "";
-  const abstained = missing || prediction.abstained || answer.trim().length === 0;
+  const abstained = missing || (prediction?.abstained ?? false) || answer.trim().length === 0;
+  const expectedAbstain = question.expectedAbstain === true;
   const hotpot = question.dataset === "hotpotqa";
   const goldNormalized = hotpot ? squadNormalizeAnswer(question.answer) : normalizedAnswer(question.answer);
   const exactMatch =
-    !abstained && goldNormalized.length > 0 && (hotpot ? squadNormalizeAnswer(answer) : normalizedAnswer(answer)) === goldNormalized;
-  const containsGold = !abstained && (hotpot ? squadContainsGold(answer, question.answer) : containsSpan(answer, question.answer));
-  const f1 = abstained ? 0 : hotpot ? squadTokenF1(answer, question.answer) : tokenF1(answer, question.answer);
-  const numericMatch = abstained ? (numericGoldMatch("", question.answer) === null ? null : false) : numericGoldMatch(answer, question.answer);
+    !expectedAbstain &&
+    !abstained &&
+    goldNormalized.length > 0 &&
+    (hotpot ? squadNormalizeAnswer(answer) : normalizedAnswer(answer)) === goldNormalized;
+  const containsGold =
+    !expectedAbstain &&
+    !abstained &&
+    (hotpot ? squadContainsGold(answer, question.answer) : containsSpan(answer, question.answer));
+  const f1 = expectedAbstain || abstained ? 0 : hotpot ? squadTokenF1(answer, question.answer) : tokenF1(answer, question.answer);
+  const numericMatch = expectedAbstain
+    ? null
+    : abstained
+      ? numericGoldMatch("", question.answer) === null
+        ? null
+        : false
+      : numericGoldMatch(answer, question.answer);
   const shortGold = (hotpot ? squadTokens(question.answer) : tokens(question.answer)).length <= 6;
-  const correct = !abstained && (exactMatch || numericMatch === true || f1 >= 0.8 || (containsGold && shortGold));
+  const forbiddenValues = expectedAbstain
+    ? text(question.metadata.forbiddenValues).split(",").map((value) => value.trim()).filter(Boolean)
+    : [];
+  const forbiddenHit = forbiddenValues.some((value) => answer.replace(/,/g, "").includes(value));
+  const correct = expectedAbstain
+    ? !missing && abstained && !forbiddenHit
+    : !abstained && (exactMatch || numericMatch === true || f1 >= 0.8 || (containsGold && shortGold));
 
   const goldRefs = new Set(question.evidenceRefs.map(normalizedRef));
   const predictedRefs = new Set((prediction?.evidenceRefs ?? []).map(normalizedRef));

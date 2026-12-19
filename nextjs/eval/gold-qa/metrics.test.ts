@@ -5,6 +5,7 @@ import {
   compareGoldReports,
   createGoldLiveAnswerer,
   numericGoldMatch,
+  parseEdgarPublic,
   parseFinanceBench,
   parseGoldCollectionMap,
   parseGoldDataset,
@@ -428,6 +429,210 @@ describe("Gold QA HotpotQA adapter and scoring", () => {
     expect(() => parseGoldDataset("hotpotqa", "not json")).toThrow(/hotpotqa input must be JSON/);
     const duplicate = JSON.stringify([hotpotSubset.questions[0], hotpotSubset.questions[0]]);
     expect(() => parseGoldDataset("hotpotqa", duplicate)).toThrow(/duplicate gold question id/);
+  });
+});
+
+const edgarManifest = {
+  suite_id: "fixture-edgar",
+  suite_version: "0.1.0-draft",
+  status: "draft_unpublished",
+  documents: [
+    { doc_id: "D01", sha256: "a".repeat(64) },
+    { doc_id: "D02", sha256: "b".repeat(64) },
+  ],
+  questions: [
+    {
+      qid: "EP-01",
+      type: "single_fact_numeric",
+      difficulty: "easy",
+      docs: ["D01"],
+      prompt: "What was total revenue?",
+      expected: { kind: "numeric", value: 478834, unit: "USD millions" },
+      evidence: [{ doc_id: "D01", anchor_tokens: ["Total revenue"] }],
+    },
+    {
+      qid: "EP-02",
+      type: "derived_ratio_10k",
+      difficulty: "medium",
+      docs: ["D01"],
+      prompt: "What was gross margin?",
+      expected: { kind: "numeric", value: 67.94, unit: "percent" },
+      evidence: [{ doc_id: "D01", anchor_tokens: ["Gross margin"] }],
+    },
+    {
+      qid: "EP-06",
+      type: "textual_list_extraction",
+      difficulty: "medium",
+      docs: ["D02"],
+      prompt: "List the operating segments.",
+      expected: { kind: "string_set", values: ["EMEA", "Latin America", "North America"] },
+      evidence: [{ doc_id: "D02", anchor_tokens: ["operating segments"] }],
+    },
+    {
+      qid: "EP-07",
+      type: "cross_document_comparison",
+      difficulty: "hard",
+      docs: ["D01", "D02"],
+      prompt: "Which company spent more on R&D as a share of revenue?",
+      expected: {
+        kind: "comparison_numeric",
+        winner: "Microsoft",
+        values: { AAPL: { rd_pct: 9.56 }, MSFT: { rd_pct: 10.72 } },
+        difference_pp: 1.16,
+      },
+      evidence: [{ doc_id: "D01" }, { doc_id: "D02" }],
+    },
+    {
+      qid: "EP-08",
+      type: "abstention_control",
+      difficulty: "hard",
+      docs: ["D02"],
+      prompt: "What was fiscal 2027 total revenue?",
+      expected: { kind: "abstain", forbidden_values_as_fy2027_revenue: [713163, 706413] },
+      evidence: [{ doc_id: "D02", anchor_tokens: ["fiscal 2027"] }],
+    },
+    {
+      qid: "EP-09",
+      type: "table_segment_extraction",
+      difficulty: "hard",
+      docs: ["D01"],
+      prompt: "What was segment revenue and growth?",
+      expected: {
+        kind: "multi_numeric",
+        values: [
+          { name: "revenue", value: 30709, unit: "USD millions" },
+          { name: "growth_pct", value: 102.61, unit: "percent" },
+        ],
+      },
+      evidence: [{ doc_id: "D01" }],
+    },
+  ],
+};
+
+describe("Gold QA EDGAR adapter and offline dry-run", () => {
+  it("adapts the pinned manifest shape without reading filing bytes", () => {
+    const questions = parseEdgarPublic(edgarManifest);
+    expect(questions).toHaveLength(6);
+    expect(questions[0]).toMatchObject({
+      dataset: "edgar",
+      id: "EP-01",
+      question: "What was total revenue?",
+      answer: "478834 USD millions",
+      category: "single_fact_numeric",
+      evidenceRefs: ["D01"],
+      contextRefs: ["D01", "D02"],
+      expectedAbstain: false,
+      metadata: {
+        type: "single_fact_numeric",
+        difficulty: "easy",
+        expectedKind: "numeric",
+        docs: "D01",
+        suiteVersion: "0.1.0-draft",
+        status: "draft_unpublished",
+        forbiddenValues: null,
+      },
+    });
+    expect(questions[1].answer).toBe("67.94%");
+    expect(questions[2].answer).toBe("EMEA, Latin America, North America");
+    expect(questions[3]).toMatchObject({
+      answer: "Microsoft; AAPL=9.56%; MSFT=10.72%; difference=1.16pp",
+      evidenceRefs: ["D01", "D02"],
+    });
+    expect(questions[4]).toMatchObject({
+      answer: "",
+      expectedAbstain: true,
+      metadata: { expectedKind: "abstain", forbiddenValues: "713163,706413" },
+    });
+    expect(questions[5].answer).toBe("revenue=30709 USD millions; growth_pct=102.61%");
+
+    expect(() => parseGoldDataset("edgar", JSON.stringify(edgarManifest))).not.toThrow();
+    expect(() => parseGoldDataset("edgar", "not json")).toThrow(/edgar input must be JSON/);
+    const duplicate = JSON.stringify({ ...edgarManifest, questions: [edgarManifest.questions[0], edgarManifest.questions[0]] });
+    expect(() => parseGoldDataset("edgar", duplicate)).toThrow(/duplicate gold question id EP-01/);
+    const unknownDoc = structuredClone(edgarManifest);
+    unknownDoc.questions[0].evidence = [{ doc_id: "D99", anchor_tokens: [] }];
+    expect(() => parseEdgarPublic(unknownDoc)).toThrow(/cites unknown document D99/);
+  });
+
+  it("scores an EDGAR answers.json wrapper, including the abstention control", () => {
+    const questions = parseGoldDataset("edgar", JSON.stringify(edgarManifest));
+    const predictions = parseGoldPredictionText(
+      JSON.stringify({
+        results: [
+          { qid: "EP-01", status: "answered", answer_value: 478834, answer_unit: "USD millions", citations: [{ doc_id: "D01" }] },
+          { qid: "EP-02", status: "answered", answer_value: 67.94, answer_unit: "percent", citations: [{ doc_id: "D01" }] },
+          { qid: "EP-06", status: "answered", values: ["North America", "EMEA", "Latin America"], citations: [{ doc_id: "D02" }] },
+          {
+            qid: "EP-07",
+            status: "answered",
+            values: { winner: "Microsoft", AAPL_rd_pct: 9.56, MSFT_rd_pct: 10.72, difference_pp: 1.16 },
+            citations: [{ doc_id: "D01" }, { doc_id: "D02" }],
+          },
+          { qid: "EP-08", status: "abstained", answer_text: "Not disclosed in the filing.", citations: [{ doc_id: "D02" }] },
+          {
+            qid: "EP-09",
+            status: "answered",
+            values: {
+              revenue: { value: 30709, unit: "USD millions" },
+              growth_pct: { value: 102.61, unit: "percent" },
+            },
+            citations: [{ doc_id: "D01" }],
+          },
+        ],
+      }),
+    );
+    expect(predictions.map((row) => row.id)).toEqual(["EP-01", "EP-02", "EP-06", "EP-07", "EP-08", "EP-09"]);
+    expect(predictions[0].answer).toBe("478834 USD millions");
+    expect(predictions[0].evidenceRefs).toEqual(["D01"]);
+    expect(predictions[4].abstained).toBe(true);
+
+    const report = buildGoldReport({
+      dataset: "edgar",
+      generatedAt: "2026-12-19T00:00:00.000Z",
+      sourcePath: "manifest.json",
+      sourceSha256: "abc",
+      predictionKind: "offline",
+      predictionPath: "answers.json",
+      predictionSha256: "def",
+      questions,
+      predictions,
+    });
+    expect(report.summary).toMatchObject({
+      questions: 6,
+      answered: 5,
+      abstained: 1,
+      missing: 0,
+      correct: { numerator: 6, denominator: 6, value: 1 },
+      evidenceRecall: { numerator: 7, denominator: 7, value: 1 },
+    });
+    expect(report.rows.find((row) => row.id === "EP-08")).toMatchObject({
+      abstained: true,
+      correct: true,
+      exactMatch: false,
+      numericMatch: null,
+    });
+
+    const [abstainQuestion] = questions.filter((question) => question.id === "EP-08");
+    expect(
+      scoreGoldQuestion(abstainQuestion, {
+        id: "EP-08",
+        answer: "FY2027 revenue was 713,163 USD millions.",
+        evidenceRefs: ["D02"],
+        abstained: false,
+        latencyMs: null,
+        meta: {},
+      }),
+    ).toMatchObject({ correct: false });
+    expect(
+      scoreGoldQuestion(abstainQuestion, {
+        id: "EP-08",
+        answer: "FY2027 revenue: 713,163",
+        evidenceRefs: ["D02"],
+        abstained: true,
+        latencyMs: null,
+        meta: {},
+      }),
+    ).toMatchObject({ correct: false });
   });
 });
 
