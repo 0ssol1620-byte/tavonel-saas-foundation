@@ -24,6 +24,7 @@
 */
 
 import { useMemo, useState } from "react";
+import McpPacketViewer from "./mcp-packet-viewer";
 import styles from "./proof-journey.module.css";
 import {
   EXPLORE_PROOF_COPY,
@@ -148,42 +149,7 @@ export default function ProofJourney({
         </dl>
       </details>
 
-      {openExchange && exchange ? (
-        <section className={styles.exchange} id="proof-journey-exchange" aria-labelledby="proof-journey-exchange-heading" data-proof-exchange="recorded">
-          <header className={styles.exchangeHead}>
-            <p className={styles.badge}>{EXPLORE_PROOF_COPY.recordedBadge}</p>
-            <h3 id="proof-journey-exchange-heading">{EXPLORE_PROOF_COPY.exchangeHeading}</h3>
-            <p>{EXPLORE_PROOF_COPY.exchangeRecordedNote}</p>
-          </header>
-          <p className={styles.exchangeIntro}>{EXPLORE_PROOF_COPY.exchangeIntro}</p>
-          <div className={styles.frames}>
-            <figure>
-              <figcaption>Request · tools/call</figcaption>
-              {/* A scrollable code block is focusable so a keyboard can read it, not only a mouse. */}
-              <pre tabIndex={0} aria-label={`The ${exchange.tool} request this page records`}>
-                <code>{exchange.request}</code>
-              </pre>
-            </figure>
-            <figure>
-              <figcaption>Reply · isError false</figcaption>
-              <pre tabIndex={0} aria-label={`The ${exchange.tool} reply this page records`}>
-                <code>{exchange.response}</code>
-              </pre>
-            </figure>
-          </div>
-          <p className={styles.trimNote}>{EXPLORE_PROOF_COPY.exchangeTrimNote}</p>
-          <dl className={styles.boundary}>
-            <div>
-              <dt>{EXPLORE_PROOF_COPY.isHeading}</dt>
-              <dd>{EXPLORE_PROOF_COPY.isText}</dd>
-            </div>
-            <div>
-              <dt>{EXPLORE_PROOF_COPY.isNotHeading}</dt>
-              <dd>{EXPLORE_PROOF_COPY.isNotText}</dd>
-            </div>
-          </dl>
-        </section>
-      ) : null}
+      {openExchange && exchange ? <McpPacketViewer exchange={exchange} /> : null}
 
       {!exchange ? <p className={styles.unavailable} role="status">{EXPLORE_PROOF_COPY.exchangeUnavailable}</p> : null}
     </section>

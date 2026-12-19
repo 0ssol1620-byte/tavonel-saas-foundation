@@ -12,7 +12,7 @@ import styles from "./original-source-page.module.css";
   n34: `korean` selects the string record and nothing else. The messages thrown inside the check
   below stay English on purpose -- see the note at the top of lib/proof-copy.ts.
 */
-type Props = { active: VisualEvidence; regions: VisualEvidence[]; onSelectRegion?: (id: string) => void; korean?: boolean };
+type Props = { active: VisualEvidence; regions: VisualEvidence[]; onSelectRegion?: (id: string) => void; korean?: boolean; spotlight?: boolean };
 type Phase = "idle" | "loading" | "ready" | "error";
 const MAX_BYTES = 16 * 1024 * 1024;
 
@@ -25,7 +25,7 @@ const MAX_BYTES = 16 * 1024 * 1024;
   of it. The live reader remains the authority: it hashes the committed bytes before painting,
   which a picture cannot, and its canvas replaces the raster the moment it is ready.
 */
-export default function OriginalSourcePage({ active, regions, onSelectRegion, korean }: Props) {
+export default function OriginalSourcePage({ active, regions, onSelectRegion, korean, spotlight = false }: Props) {
   const copy = proofCopy(korean);
   const root = useRef<HTMLDivElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
@@ -191,7 +191,7 @@ export default function OriginalSourcePage({ active, regions, onSelectRegion, ko
           ? <><strong>{copy.checkUnfinished}</strong><span>{error}{raster ? copy.committedFallback : ""}</span><button type="button" onClick={() => setGeneration(value => value + 1)}>{copy.checkAgain}</button></>
           : <span>{copy.loadingPage}</span>}
       </div> : null}
-      <div ref={paper} className={styles.page} style={{ visibility: ready ? "visible" : "hidden" }} onPointerUp={event => {
+      <div ref={paper} className={styles.page} data-spotlight={spotlight && ready && overlay && rectangle ? "1" : undefined} style={{ visibility: ready ? "visible" : "hidden" }} onPointerUp={event => {
         if (!ready || !rotationSupported || !onSelectRegion) return;
         const rect = event.currentTarget.getBoundingClientRect();
         const x = (event.clientX - rect.left) / rect.width * 1000;

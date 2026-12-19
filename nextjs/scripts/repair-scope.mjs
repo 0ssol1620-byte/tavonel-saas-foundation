@@ -3960,6 +3960,13 @@ export const AFFECTED_GROUPS = Object.freeze([
   // of the shared map. Separate from the historical 424 Explore repair report, which keeps its own planExploreRepairBrowserRuns.
   affectedGroup('explore-answer', /^nextjs\/(?:lib\/explore-(?:(?:sample|story)(?:\.test)?|entry-proof\.test)\.ts|components\/explore\/(?:ask-overlay|evidence-act|evidence-workbench(?:\.test)?|technical-details)\.tsx|e2e\/explore\.spec\.ts)$/,
     { unitFiles: ['lib/explore-entry-proof.test.ts', 'lib/explore-sample.test.ts', 'lib/explore-story.test.ts', 'lib/visual-world-model.test.ts', 'components/explore/evidence-workbench.test.tsx'], browserFiles: ['e2e/explore.spec.ts'] }),
+  // Explore stage redesign (2026-12-19): the four newly split Explore stage components (diff bar, MCP packet viewer,
+  // globe layer, world act). They reuse the same five ordinary Explore suites and the one 1440 browser spec; product
+  // UI, so never nativeReuse. Kept separate from the exact eleven-path ordinary Explore owner pinned by the CI contracts.
+  affectedGroup('explore-redesign-stage', /^nextjs\/components\/explore\/(?:change-diff-bar|mcp-packet-viewer|world-act|world-globe-layer)\.tsx$/,
+    { unitFiles: ['lib/explore-entry-proof.test.ts', 'lib/explore-sample.test.ts', 'lib/explore-story.test.ts', 'lib/visual-world-model.test.ts', 'components/explore/evidence-workbench.test.tsx'], browserFiles: ['e2e/explore.spec.ts'] }),
+  affectedGroup('explore-sample-labels', /^nextjs\/lib\/explore-sample-labels\.test\.ts$/,
+    { unitFiles: ['lib/explore-sample-labels.test.ts'] }),
   // Guided Proof Journey (2026-12-09, the 3-minute no-account path in §8-7): exactly the rail's
   // component, its stylesheet, the copy and recorded-exchange module, and the one suite written with
   // them. That suite is `lib/*.test.ts` on purpose -- it renders the rail with `createElement` rather

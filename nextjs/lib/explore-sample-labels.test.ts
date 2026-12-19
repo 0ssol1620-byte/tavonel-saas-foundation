@@ -42,19 +42,21 @@ describe("the Explore sample says what it is", () => {
       `trackFunnelOnce` call -- it renders nothing, sets no state and advances no view. The ban
       is narrowed to say that rather than dropped, because "no timer" was never the invariant;
       "nothing here advances on a clock" is, and a count with a carve-out still fails the day a
-      second timer appears.
+      second timer appears. The packet viewer also has a user-triggered timeout that clears only
+      the clipboard confirmation; it does not advance a compilation or a view.
     */
     const directory = resolve(import.meta.dirname, "../components/explore");
     const sources = [
-      read("../app/explore/page.tsx"),
+      ["page.tsx", read("../app/explore/page.tsx")],
       ...readdirSync(directory)
         .filter((name) => name.endsWith(".tsx"))
-        .map((name) => readFileSync(resolve(directory, name), "utf8")),
+        .map((name) => [name, readFileSync(resolve(directory, name), "utf8")]),
     ];
-    for (const source of sources) {
+    for (const [name, source] of sources) {
       const timers = [...source.matchAll(/set(?:Interval|Timeout)\(/g)].length;
       const dwell = source.includes('trackFunnelOnce("world_explore_60s")') ? 1 : 0;
-      expect(timers, "a timer on this route advances a view unless it is the dwell measurement").toBe(dwell);
+      const copyReset = name === "mcp-packet-viewer.tsx" && /window\.setTimeout\(\(\) => \{\s*setCopiedPane\(\(current\) => \(current === pane \? null : current\)\);\s*\}, 2000\)/.test(source) ? 1 : 0;
+      expect(timers, `unexpected timer in ${name}`).toBe(dwell + copyReset);
       expect(source).not.toMatch(/Compiling|Processing\.\.\./);
     }
     expect(read("../app/explore/page.tsx")).not.toContain('"use client"');
