@@ -2806,7 +2806,7 @@
     {
       "name": "get_compile_status",
       "title": "Get a compile job's status",
-      "description": "Reports one compile job of this workspace: its state, how many documents are ready of how many, how many are blocked, its error code and its times. Names no document and no other job; a job id that is not this workspace's is not found. Budget is not recorded. Read-only.",
+      "description": "Reports one compile job of this workspace: its state, how many documents are ready of how many, how many are blocked, its error code and its times. Names no document and no other job; a job id that is not this workspace's is not found. A token limited to Worlds cannot use this tool: a compile job belongs to no World. Budget is not recorded. Read-only.",
       "inputSchema": {
         "type": "object",
         "properties": {
