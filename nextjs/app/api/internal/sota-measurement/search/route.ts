@@ -18,6 +18,8 @@ import {
   SOTA_MEASUREMENT_ENV,
   SOTA_MEASUREMENT_MAX_BODY_BYTES,
 } from "@/lib/sota-measurement";
+import { runSotaReader, sotaReaderActive } from "@/lib/sota-reader";
+import { createReaderTransport, readerInputFromPacket, readReaderEndpoint } from "@/lib/sota-reader-wiring";
 import { getFoundationActiveWorld } from "@/lib/world-store";
 
 // POST /api/internal/sota-measurement/search -- MEASUREMENT ONLY (lib/sota-measurement.ts).
@@ -54,6 +56,11 @@ export async function POST(request: Request) {
   // The allow-list is checked before any store is read, so a foreign workspace costs nothing and reveals nothing.
   if (!gate.workspaces.has(body.workspaceKey)) return refuse("MEASUREMENT_WORKSPACE_NOT_ALLOWED", 403);
 
+  // Asked for but not configured is refused before any store read, never silently measured as reader-off.
+  const readerOn = sotaReaderActive(body.reader);
+  const readerEndpoint = readerOn ? readReaderEndpoint(process.env) : null;
+  if (readerOn && !readerEndpoint) return refuse("MEASUREMENT_READER_NOT_CONFIGURED", 503);
+
   const active = await getFoundationActiveWorld(body.workspaceKey, body.collectionId);
   if (!active.ok) return refuse(active.code, active.code === "ACTIVE_WORLD_NOT_FOUND" ? 409 : 503);
   const served = active.world;
@@ -83,6 +90,7 @@ export async function POST(request: Request) {
     reranker: runtimeConfig.reranker,
     contextLimit: body.limit,
     ...(body.sota ? { sota: body.sota } : {}),
+    ...(readerOn ? { includeValidFrom: true } : {}),
   });
 
   if (!result.ok) {
@@ -106,11 +114,21 @@ export async function POST(request: Request) {
   });
   if (!persisted.ok) return refuse(persisted.code, 503);
 
+  let reader;
+  if (readerEndpoint) {
+    const input = readerInputFromPacket(result.packet, result.validFromByUnitId);
+    const answered = await runSotaReader(
+      { question: body.query, evidence: input.evidence, top1RerankScore: input.top1RerankScore, config: body.reader },
+      { chat: createReaderTransport(readerEndpoint) },
+    );
+    reader = { result: answered, withheldUnits: input.withheld };
+  }
+
   return NextResponse.json(
     buildMeasurementResponse({
       requestId: randomUUID(),
       codeSha: process.env[SOTA_MEASUREMENT_ENV.codeSha]?.trim() || SOTA_MEASUREMENT_CODE_SHA_PLACEHOLDER,
-      body, worldManifestDigest: served.manifestDigest, packet: result.packet, diagnostics: result.diagnostics,
+      body, worldManifestDigest: served.manifestDigest, packet: result.packet, diagnostics: result.diagnostics, reader,
     }),
     { headers: NO_STORE },
   );
