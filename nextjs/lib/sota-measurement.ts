@@ -139,7 +139,8 @@ export type SotaMeasurementResponse = {
   abstentionReasons: string[];
   /** Whether each requested list actually produced candidates; integers only. */
   channelCounts: { fused: number } & Partial<Record<
-    "bm25" | "exact" | "dates" | "chunk" | "claim" | "entity" | "ppr" | "linkExpansion" | "mmrDeferred" | "subQuestions" | "structure2" | "bridgeRounds",
+    "bm25" | "exact" | "dates" | "chunk" | "claim" | "entity" | "ppr" | "linkExpansion" | "mmrDeferred" | "subQuestions" | "structure2" | "bridgeRounds"
+    | "packingSelected" | "packingAnchors" | "packingTokens" | "packingDroppedByTau" | "packingDroppedByDuplicate" | "packingDroppedByBudget",
     number
   >>;
 };
@@ -188,6 +189,14 @@ export function buildMeasurementResponse(input: {
         ppr: sota.pprCount, linkExpansion: sota.linkExpansionCount,
         mmrDeferred: sota.mmrDeferredCount,
         subQuestions: sota.subQuestionCount, structure2: sota.structure2Count, bridgeRounds: sota.bridgeRounds,
+        ...(sota.packingApplied !== undefined ? {
+          packingSelected: sota.packingSelectedCount ?? 0,
+          packingAnchors: sota.packingAnchorsSelected ?? 0,
+          packingTokens: sota.packingUsedTokens ?? 0,
+          packingDroppedByTau: sota.packingDroppedByTauMin ?? 0,
+          packingDroppedByDuplicate: sota.packingDroppedByDuplicate ?? 0,
+          packingDroppedByBudget: sota.packingDroppedByBudget ?? 0,
+        } : {}),
       } : {}),
     },
   };

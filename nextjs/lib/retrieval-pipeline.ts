@@ -19,15 +19,17 @@ import {
 import {
   assertSotaWiringConfig, bm25List, chunkChannel, claimChannel, dateChannel, entityChannel, exactList,
   expandMultiSignalCandidates, extractExactTerms, fuseMultiSignalChannels, resolveLinkExpansionConfig,
-  resolveMultihopConfig, resolvePprConfig, selectDiverseMmr,
+  resolveMultihopConfig, resolvePackingConfig, resolvePprConfig, selectDiverseMmr,
   SOTA_CHANNEL_CANDIDATE_LIMIT, SOTA_FUSION_WEIGHTS, SOTA_RRF_K, sotaActive, sotaNeedsPool,
   type SotaDiagnostics, type SotaPoolUnit, type SotaWiringConfig,
 } from "./sota-wiring";
+import { selectAnchorPacked } from "./anchor-packing";
 import { SOTA_SEMANTIC_ANCHOR_K } from "./sota-fusion";
 import { buildLocalPprChannel, runC1LocalPpr } from "./local-ppr";
 import { buildExpansionLinks, expandLinksOneCte, linkExpansionFactsFromUnits } from "./link-expansion";
 import {
   findLatestCompletedRun,
+  loadRetrievalEmbeddings,
   loadStructureCandidates,
   loadUnitDocumentIds,
   loadUnitsByIds,
@@ -352,6 +354,8 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   */
   const sotaConfig = input.sota ? assertSotaWiringConfig(input.sota) : null;
   const sota = sotaConfig && sotaActive(sotaConfig) ? sotaConfig : null;
+  const packing = sota ? resolvePackingConfig(sota.packing) : null;
+  const semanticAnchorK = packing?.anchorCount ?? SOTA_SEMANTIC_ANCHOR_K;
   const multihop = sota ? resolveMultihopConfig(sota.multihop) : null;
   const pprConfig = sota ? resolvePprConfig(sota.ppr) : null;
   const linkExpansionConfig = sota ? resolveLinkExpansionConfig(sota.linkExpansion) : null;
@@ -546,6 +550,15 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
       bm25Count: 0, exactCount: 0, dateCount: 0, matchedDateExpressions: [],
       chunkCount: 0, claimCount: 0, entityCount: 0, pprCount: 0, linkExpansionCount: 0, mmrDeferredCount: 0,
       expandedPoolCount: sotaExpandedIds.length,
+      ...(packing ? {
+        packingApplied: false,
+        packingSelectedCount: 0,
+        packingAnchorsSelected: 0,
+        packingUsedTokens: 0,
+        packingDroppedByTauMin: 0,
+        packingDroppedByDuplicate: 0,
+        packingDroppedByBudget: 0,
+      } : {}),
     };
   }
   if (sota && sotaNeedsPool(sota)) {
@@ -773,9 +786,9 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   // Reranker (or baseline fused) top-K, taken before post-rerank RRF overwrites orderedIds.
   // Stubs (< 20 chars, e.g. "Hey Caroline", "FIG") never consume an anchor slot.
   let semanticAnchorIds: string[] = [];
-  const pickSemanticAnchors = (ids: readonly string[]): string[] => ids
+  const pickSemanticAnchors = (ids: readonly string[], count = semanticAnchorK): string[] => ids
     .filter((id) => (unitById.get(id)?.text ?? "").trim().length >= 20)
-    .slice(0, SOTA_SEMANTIC_ANCHOR_K);
+    .slice(0, count);
 
   const hasSotaSignal = sotaDiagnostics !== undefined && (
     sotaDiagnostics.bm25Count > 0
@@ -904,7 +917,12 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   ) : null;
   const eligibleById = new Map(eligible.map((candidate) => [candidate.unitId, candidate]));
   const fusedScoreById = new Map(fused.map((item) => [item.id, item.fusedScore]));
-  const runSotaMmr = !selection && sota !== null && (
+  const packingRequested = !selection && sota !== null && packing !== null;
+  const activePacking = packingRequested && rerankerApplied ? packing : null;
+  if (packingRequested && !rerankerApplied) {
+    degradations.push("sota anchor packing skipped: reranker not applied");
+  }
+  const runSotaMmr = !selection && !activePacking && sota !== null && (
     sota.mmr === true
     || (typeof sota.mmr === "object" && sota.mmr !== null)
     || (sota.mmr === undefined && hasSotaSignal && eligible.length > contextLimit)
@@ -912,6 +930,44 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   let picked: typeof eligible;
   if (selection) {
     picked = selection.unitIds.map((unitId) => eligibleById.get(unitId)!);
+  } else if (activePacking) {
+    let embeddings = new Map<string, number[]>();
+    const eligibleIds = eligible.map((candidate) => candidate.unitId);
+    if (eligibleIds.length > 0) {
+      const loaded = await loadRetrievalEmbeddings({
+        workspaceKey: input.workspaceKey,
+        retrievalProfileId: input.profile.id,
+        unitIds: eligibleIds,
+      });
+      if (loaded.ok) embeddings = loaded.value;
+      else degradations.push(`sota anchor packing embeddings skipped: ${loaded.code}`);
+    }
+    const packed = selectAnchorPacked(
+      eligible.map((candidate) => {
+        const unit = unitById.get(candidate.unitId);
+        return {
+          id: candidate.unitId,
+          text: unit?.text ?? "",
+          rerankScore: scoreById.get(candidate.unitId) ?? null,
+          embedding: embeddings.get(candidate.unitId) ?? null,
+        };
+      }),
+      {
+        anchorIds: semanticAnchorIds.filter((id) => eligibleById.has(id)),
+        tokenBudget: activePacking.tokenBudget,
+        tauMin: activePacking.tauMin,
+        duplicateCosineThreshold: activePacking.duplicateCosineThreshold,
+        limit: contextLimit,
+      },
+    );
+    sotaDiagnostics!.packingApplied = true;
+    sotaDiagnostics!.packingSelectedCount = packed.selectedIds.length;
+    sotaDiagnostics!.packingAnchorsSelected = packed.anchorsSelected.length;
+    sotaDiagnostics!.packingUsedTokens = packed.usedTokens;
+    sotaDiagnostics!.packingDroppedByTauMin = packed.droppedByTauMinIds.length;
+    sotaDiagnostics!.packingDroppedByDuplicate = packed.droppedByDuplicateIds.length;
+    sotaDiagnostics!.packingDroppedByBudget = packed.droppedByBudgetIds.length;
+    picked = packed.selectedIds.map((unitId) => eligibleById.get(unitId)!);
   } else if (runSotaMmr) {
     const mmrConfig = typeof sota.mmr === "object" && sota.mmr !== null ? sota.mmr : {};
     const mmrResult = selectDiverseMmr(
@@ -984,7 +1040,9 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
       windowExhausted ? PROJECTION_INCOMPLETE_REASON
       : gated.rejected.length > 0
         ? "every retrieved candidate was rejected by the World Gate"
-        : "no candidate survived retrieval for this question",
+        : activePacking && eligible.length > 0
+          ? "every eligible candidate was dropped by anchor packing"
+          : "no candidate survived retrieval for this question",
     );
   }
 

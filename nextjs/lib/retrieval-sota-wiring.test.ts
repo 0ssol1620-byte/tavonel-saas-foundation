@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runRetrievalPipeline } from "./retrieval-pipeline";
-import { baseInput, createHarness, overlapReranker, unit, UNITS, type StoredUnit } from "./__fixtures__/sota-wiring/pipeline-harness";
+import type { RerankerAdapter } from "./reranker-adapter";
+import {
+  baseInput, createHarness, overlapReranker, PROFILE, unit, UNITS, WORKSPACE, type StoredUnit,
+} from "./__fixtures__/sota-wiring/pipeline-harness";
 
 // The SOTA arms ON, through the REAL pipeline with only the network boundary stubbed (same honesty line as
 // retrieval-pipeline.test.ts: this proves the stages compose and fail closed, not that the SQL RPCs rank
@@ -507,5 +510,156 @@ describe("multi-signal top-25 expansion + post-rerank RRF (k=60) + MMR diversity
     });
     expect(on.diagnostics.sota!.mmrDeferredCount).toBeGreaterThan(0);
     expect(on.diagnostics.sota!.expandedPoolCount).toBe(14);
+  });
+});
+
+describe("Anchor-3 dynamic packing (cosine dedup + tau_min + token budget)", () => {
+  const fixedScoreReranker = (scores: Record<string, number>): RerankerAdapter => ({
+    identity: () => ({ provider: "fixture", model: "fixed-score", revision: "fixture" }),
+    rerank: async (_query, candidates) => ({
+      status: "ok" as const,
+      ranked: candidates.map((candidate) => ({ id: candidate.id, score: scores[candidate.id] ?? 0 })),
+      receipt: {
+        provider: "fixture", model: "fixed-score", revision: "fixture", candidateCount: candidates.length,
+        inputDigest: "sha256:x", outputDigest: "sha256:y", durationMs: 1, timedOut: false,
+      },
+    }),
+  });
+
+  const packingUnits = (): StoredUnit[] => [
+    unit({ unit_id: "retrieval-unit-anchor-a", text: "Alpha anchor sentence about supplier contract terms and notice periods for vendors." }),
+    unit({ unit_id: "retrieval-unit-anchor-b", text: "Beta anchor sentence describing payment schedule and invoice timing in detail." }),
+    unit({ unit_id: "retrieval-unit-anchor-c", text: "Gamma anchor sentence summarizing delivery milestones for the active project." }),
+    unit({ unit_id: "retrieval-unit-dup", text: "A paraphrased duplicate carrying none of the anchor wording at all." }),
+    unit({ unit_id: "retrieval-unit-big", text: Array.from({ length: 60 }, (_, i) => `governance chunk ${i}`).join(" ") }),
+    unit({ unit_id: "retrieval-unit-good", text: "Delta supporting sentence with distinct vendor obligations and audit rights." }),
+    unit({ unit_id: "retrieval-unit-low", text: "Irrelevant filler sentence about weather and lunch menus." }),
+  ];
+
+  const packingEmbeddings = {
+    "retrieval-unit-anchor-a": [1, 0, 0, 0, 0],
+    "retrieval-unit-anchor-b": [0, 1, 0, 0, 0],
+    "retrieval-unit-anchor-c": [0, 0, 1, 0, 0],
+    "retrieval-unit-dup": [0.97, 0.24, 0, 0, 0], // cosine 0.97 to anchor-a >= 0.88
+    "retrieval-unit-big": [0, 0, 0, 1, 0],
+    "retrieval-unit-good": [0.7, 0.7, 0, 0, 0],
+    "retrieval-unit-low": [0, 0, 0, 0, 1],
+  };
+
+  const packingScores = {
+    "retrieval-unit-anchor-a": 0.95,
+    "retrieval-unit-anchor-b": 0.9,
+    "retrieval-unit-anchor-c": 0.85,
+    "retrieval-unit-dup": 0.8,
+    "retrieval-unit-big": 0.75,
+    "retrieval-unit-good": 0.6,
+    "retrieval-unit-low": 0.1,
+  };
+
+  function packingWorld(overrides: Partial<{ embeddings: Record<string, number[]>; embeddingsFail: boolean }> = {}) {
+    const units = packingUnits();
+    harness.reset(units);
+    const allIds = units.map((entry) => entry.unit_id);
+    harness.state.scenario.lexicalIds = allIds;
+    harness.state.scenario.denseIds = allIds;
+    harness.state.scenario.embeddings = overrides.embeddings ?? packingEmbeddings;
+    if (overrides.embeddingsFail) harness.state.scenario.embeddingsFail = true;
+  }
+
+  const embeddingReads = () => harness.state.requests.filter((r) => r.url.includes("/foundation_retrieval_embeddings"));
+
+  it("pins Anchor-3 first, drops below tau_min, cosine duplicate and over-budget candidates, and scopes the embeddings read", async () => {
+    packingWorld();
+    const result = await runRetrievalPipeline({
+      ...baseInput(),
+      question: "supplier contract terms",
+      reranker: fixedScoreReranker(packingScores),
+      contextLimit: 10,
+      sota: { packing: { tokenBudget: 200, tauMin: 0.25, duplicateCosineThreshold: 0.88, anchorCount: 3 } },
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(ids(result)).toEqual([
+      "retrieval-unit-anchor-a",
+      "retrieval-unit-anchor-b",
+      "retrieval-unit-anchor-c",
+      "retrieval-unit-good",
+    ]);
+    expect(result.diagnostics.sota).toMatchObject({
+      packingApplied: true,
+      packingSelectedCount: 4,
+      packingAnchorsSelected: 3,
+      packingDroppedByTauMin: 1,
+      packingDroppedByDuplicate: 1,
+      packingDroppedByBudget: 1,
+    });
+    expect(result.diagnostics.sota!.packingUsedTokens).toBeGreaterThan(0);
+    expect(result.diagnostics.sota!.packingUsedTokens).toBeLessThanOrEqual(200);
+
+    const reads = embeddingReads();
+    expect(reads).toHaveLength(1);
+    const url = decodeURIComponent(reads[0]!.url);
+    expect(url).toContain(`workspace_key=eq.${WORKSPACE}`);
+    expect(url).toContain(`retrieval_profile_id=eq.${PROFILE.id}`);
+  });
+
+  it("falls back to text-frequency cosine when embeddings are absent and still suppresses duplicates", async () => {
+    const units = [
+      unit({ unit_id: "retrieval-unit-a", text: "Notice period is thirty days for termination of this agreement." }),
+      unit({ unit_id: "retrieval-unit-b", text: "Notice period is thirty days for termination of this agreement!" }),
+      unit({ unit_id: "retrieval-unit-c", text: "Unrelated appendix content about renewal fees and signatures." }),
+    ];
+    harness.reset(units);
+    harness.state.scenario.lexicalIds = units.map((entry) => entry.unit_id);
+    harness.state.scenario.denseIds = units.map((entry) => entry.unit_id);
+    const result = await runRetrievalPipeline({
+      ...baseInput(),
+      question: "notice period",
+      reranker: fixedScoreReranker({
+        "retrieval-unit-a": 0.9,
+        "retrieval-unit-b": 0.8,
+        "retrieval-unit-c": 0.6,
+      }),
+      sota: { packing: true },
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(ids(result)).toEqual(["retrieval-unit-a", "retrieval-unit-c"]);
+    expect(result.diagnostics.sota).toMatchObject({ packingApplied: true, packingDroppedByDuplicate: 1 });
+  });
+
+  it("degrades to text cosine (with a named degradation) when the embeddings read fails", async () => {
+    packingWorld({ embeddingsFail: true });
+    const result = await runRetrievalPipeline({
+      ...baseInput(),
+      question: "supplier contract terms",
+      reranker: fixedScoreReranker(packingScores),
+      sota: { packing: { tokenBudget: 200 } },
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.diagnostics.degradations).toContain("sota anchor packing embeddings skipped: RETRIEVAL_STORE_READ_FAILED");
+    expect(result.diagnostics.sota).toMatchObject({ packingApplied: true });
+    expect(ids(result)).toEqual(expect.arrayContaining([
+      "retrieval-unit-anchor-a",
+      "retrieval-unit-anchor-b",
+      "retrieval-unit-anchor-c",
+    ]));
+  });
+
+  it("skips packing safely when no reranker ran, records a degradation, and makes no embeddings read", async () => {
+    packingWorld();
+    const result = await runRetrievalPipeline({
+      ...baseInput(),
+      question: "supplier contract terms",
+      reranker: null,
+      embedder: null,
+      sota: { packing: true },
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.diagnostics.degradations).toContain("sota anchor packing skipped: reranker not applied");
+    expect(result.diagnostics.sota).toMatchObject({ packingApplied: false, packingSelectedCount: 0 });
+    expect(embeddingReads()).toHaveLength(0);
   });
 });

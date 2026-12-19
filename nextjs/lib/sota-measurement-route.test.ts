@@ -188,6 +188,9 @@ describe("body validation fails closed", () => {
     ["sota is an array", valid({ sota: [] }), "SOTA_CONFIG_INVALID"],
     ["sota is null", valid({ sota: null }), "SOTA_CONFIG_INVALID"],
     ["maxExtraRounds not an integer", valid({ sota: { multihop: { bridgeHop: true, maxExtraRounds: 1.5 } } }), "SOTA_CONFIG_INVALID"],
+    ["unknown packing key", valid({ sota: { packing: { tau_min: 0.25 } } }), "SOTA_CONFIG_INVALID"],
+    ["packing tauMin out of range", valid({ sota: { packing: { tauMin: 1.5 } } }), "SOTA_CONFIG_INVALID"],
+    ["packing tokenBudget out of range", valid({ sota: { packing: { tokenBudget: 50 } } }), "SOTA_CONFIG_INVALID"],
     ["bad workspace id", valid({ workspace_key: "a b" }), "WORKSPACE_ID_INVALID"],
     ["bad collection id", valid({ collection_id: "collection-x" }), "COLLECTION_ID_INVALID"],
     ["short query", valid({ query: "ab" }), "QUERY_INVALID"],
@@ -247,6 +250,24 @@ describe("sota reaches the pipeline exactly as parsed", () => {
     expect(body.channelCounts).toMatchObject({ fused: expect.any(Number), bm25: expect.any(Number), exact: expect.any(Number) });
   });
 
+  it("packing: the switch reaches the pipeline and integer packing counts are exposed without leaking scores", async () => {
+    const sota = { packing: true };
+    const response = await POST(request(valid({ sota })));
+    expect(response.status).toBe(200);
+    expect(h.pipeline.mock.calls[0]![0].sota).toEqual(sota);
+    const body = await response.json();
+    expect(body.receipt).toMatchObject({ flagsApplied: sota, sotaActive: true });
+    expect(body.channelCounts).toMatchObject({
+      fused: expect.any(Number),
+      packingSelected: expect.any(Number),
+      packingAnchors: expect.any(Number),
+      packingTokens: expect.any(Number),
+      packingDroppedByTau: expect.any(Number),
+      packingDroppedByDuplicate: expect.any(Number),
+      packingDroppedByBudget: expect.any(Number),
+    });
+  });
+
   it("a pipeline refusal keeps its class: no compiled run is 409 and the attempt is still recorded", async () => {
     harness.state.scenario.runRows = [];
     expect((await POST(request(valid()))).status).toBe(409);
@@ -270,7 +291,7 @@ describe("receipt and public DTO", () => {
   });
 
   it("exposes no rank, score, threshold, prompt, feature, cost or cut-line key anywhere, and has an exact top-level shape", async () => {
-    const response = await POST(request(valid({ sota: { bm25: true, multihop: { decompose: true, bridgeHop: true, graphDepth2: true } } })));
+    const response = await POST(request(valid({ sota: { bm25: true, packing: true, multihop: { decompose: true, bridgeHop: true, graphDepth2: true } } })));
     const body = await response.json();
     expect(Object.keys(body).sort()).toEqual(["abstentionReasons", "channelCounts", "code", "heldConflicts", "items", "receipt"]);
     const keys: string[] = [];

@@ -117,6 +117,22 @@ describe("the Provided / Roadmap / Not provided table", () => {
     expect(assurance?.line).toContain("audit right is a real right to inspect controls");
   });
 
+  /*
+    /trust, /security and /enterprise share these rows, so a vendor real name here reaches marketing
+    surfaces. The row names the OCR provider by role; /subprocessors keeps the vendor name and the
+    /v1/files ZDR exclusion this row summarizes.
+  */
+  it("keeps the OCR vendor unnamed in the shared residency row", () => {
+    const row = TRUST_PROVISIONS.find((candidate) => candidate.id === "data_residency")!;
+    expect(row.line).not.toMatch(/\bMistral(?:\s+OCR|\s+AI)?\b|미스트랄/i);
+    expect(row.line).toContain("external OCR API");
+    expect(row.line).toContain("/v1/files");
+    expect(row.line).toContain("Zero Data Retention guarantee");
+    expect(row.source.href).toBe("/subprocessors");
+    expect(read("app/subprocessors/page.tsx")).toContain("Mistral&apos;s /v1/files endpoint is excluded from its Zero Data Retention guarantee");
+    expect(read("app/privacy/page.tsx")).toContain("Mistral&apos;s /v1/files endpoint is excluded from its Zero Data Retention guarantee");
+  });
+
   it("keeps the recovery objectives and the residency guarantee out of the provided column", () => {
     for (const id of ["recovery_objectives", "data_residency", "uptime_sla", "retention_period", "customer_managed_keys", "roles_sso_seats", "self_hosting"]) {
       const row = TRUST_PROVISIONS.find((candidate) => candidate.id === id);
