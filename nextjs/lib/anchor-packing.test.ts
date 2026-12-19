@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   ANCHOR_PACKING_ANCHOR_K,
   ANCHOR_PACKING_DUP_COSINE_THRESHOLD,
+  ANCHOR_PACKING_MIN_KEEP,
   ANCHOR_PACKING_PER_UNIT_TOKEN_OVERHEAD,
   ANCHOR_PACKING_TAU_MIN,
   ANCHOR_PACKING_TOKEN_BUDGET,
@@ -108,14 +109,13 @@ describe("selectAnchorPacked", () => {
       ORTHOGONAL[index % ORTHOGONAL.length],
     ));
 
-  it("pins the requested anchors first (in anchor order) and drops non-anchors below tau_min", () => {
+  it("pins the requested anchors first (in anchor order) and defers non-anchors below tau_min", () => {
     const candidates = make(["a1", "a2", "a3", "low", "ok"], [0.9, 0.8, 0.7, 0.2, 0.6]);
     const result = selectAnchorPacked(candidates, { anchorIds: ["a2", "a1", "a3"] });
     expect(result.selectedIds.slice(0, 3)).toEqual(["a2", "a1", "a3"]);
     expect(result.anchorsSelected).toEqual(["a2", "a1", "a3"]);
-    expect(result.selectedIds).toContain("ok");
-    expect(result.selectedIds).not.toContain("low");
-    expect(result.droppedByTauMinIds).toEqual(["low"]);
+    expect(result.selectedIds).toEqual(["a2", "a1", "a3", "ok", "low"]);
+    expect(result.droppedByTauMinIds).toEqual([]);
   });
 
   it("anchors bypass tau_min but are still subject to duplicate and budget checks", () => {
@@ -123,19 +123,20 @@ describe("selectAnchorPacked", () => {
       candidate("anchor", "anchor text that would otherwise fail the tau floor", 0.1, [1, 0, 0]),
       candidate("low-non-anchor", "low scored non anchor text that must be dropped", 0.1, [0, 1, 0]),
     ];
-    const result = selectAnchorPacked(candidates, { anchorIds: ["anchor"] });
+    const result = selectAnchorPacked(candidates, { anchorIds: ["anchor"], limit: 1 });
     expect(result.selectedIds).toEqual(["anchor"]);
-    expect(result.droppedByTauMinIds).toEqual(["low-non-anchor"]);
+    expect(selectAnchorPacked(candidates, { anchorIds: ["anchor"] }).selectedIds).toEqual(["anchor", "low-non-anchor"]);
   });
 
-  it("keeps a non-anchor exactly at tau_min and drops one just below it", () => {
+  it("treats a non-anchor exactly at tau_min as above the floor and defers one just below it", () => {
     const candidates = [
-      candidate("at-floor", "exactly at the relevance floor text", 0.25, [1, 0, 0]),
       candidate("below-floor", "just below the relevance floor text", 0.2499, [0, 1, 0]),
+      candidate("at-floor", "exactly at the relevance floor text", 0.25, [1, 0, 0]),
     ];
     const result = selectAnchorPacked(candidates, { tauMin: 0.25 });
-    expect(result.selectedIds).toEqual(["at-floor"]);
-    expect(result.droppedByTauMinIds).toEqual(["below-floor"]);
+    expect(result.selectedIds).toEqual(["at-floor", "below-floor"]);
+    const capped = selectAnchorPacked(candidates, { tauMin: 0.25, limit: 1 });
+    expect(capped.selectedIds).toEqual(["at-floor"]);
   });
 
   it("drops cosine near-duplicates at or above the threshold (0.88 default) and keeps distinct units", () => {
@@ -220,5 +221,67 @@ describe("selectAnchorPacked", () => {
     expect(() => selectAnchorPacked(one, { duplicateCosineThreshold: 0 })).toThrow(/duplicateCosineThreshold/);
     expect(() => selectAnchorPacked(one, { duplicateCosineThreshold: 1.2 })).toThrow(/duplicateCosineThreshold/);
     expect(() => selectAnchorPacked(one, { limit: -1 })).toThrow(/limit/);
+  });
+});
+
+// Shape of the Wave 2 canary regression: 9 of 20 questions packed the three anchors
+// (cover page, signatures, exhibit list) and nothing else, because every non-anchor
+// scored under 0.25 on bge-reranker-base. Scores and texts here are synthetic.
+describe("selectAnchorPacked below-floor backfill (9/20 canary regression)", () => {
+  const anchorIds = ["cover", "signatures", "exhibits"];
+  const pool = (lowCount: number): AnchorPackingCandidate[] => [
+    candidate("cover", "form 8-k cover page", 0.9),
+    candidate("signatures", "signed by the authorized officer", 0.8),
+    candidate("exhibits", "item 9.01 exhibit list", 0.7),
+    ...Array.from({ length: lowCount }, (_, i) => candidate(`low${i}`, `unrelated${i} passage${i} body${i}`, 0.2 - i * 0.001)),
+  ];
+
+  it("fills the top-10 floor instead of returning only the anchors", () => {
+    const result = selectAnchorPacked(pool(129), { anchorIds, limit: 10 });
+    expect(result.selectedIds).toEqual([...anchorIds, "low0", "low1", "low2", "low3", "low4", "low5", "low6"]);
+    expect(result.anchorsSelected).toEqual(anchorIds);
+    expect(result.droppedByTauMinIds).toHaveLength(122);
+  });
+
+  it("backfills in the supplied MMR order, then rank order", () => {
+    const result = selectAnchorPacked(pool(8), { anchorIds, limit: 6, backfillIds: ["cover", "low5", "low2"] });
+    expect(result.selectedIds).toEqual([...anchorIds, "low5", "low2", "low0"]);
+  });
+
+  it("fills two surviving slots back up when anchors collapse as duplicates", () => {
+    const candidates = [
+      candidate("a1", "wheel drive assembly", 0.9),
+      candidate("a2", "wheel drive assembly", 0.8),
+      candidate("a3", "wheel drive assembly", 0.7),
+      ...pool(20).slice(3),
+    ];
+    const result = selectAnchorPacked(candidates, { anchorIds: ["a1", "a2", "a3"], limit: 10 });
+    expect(result.selectedIds).toHaveLength(10);
+    expect(result.droppedByDuplicateIds).toEqual(["a2", "a3"]);
+  });
+
+  it("fills candidates at or above the floor before any below it", () => {
+    const candidates = [...pool(2), candidate("strong", "directly answering passage", 0.6)];
+    const result = selectAnchorPacked(candidates, { anchorIds, limit: 5, backfillIds: ["low1"] });
+    expect(result.selectedIds).toEqual([...anchorIds, "strong", "low1"]);
+  });
+
+  it("keeps duplicate and budget gates on backfill, without double-counting drops", () => {
+    const candidates = [
+      ...pool(0),
+      candidate("copy", "item 9.01 exhibit list", 0.1),
+      candidate("big", "very long low scored text ".repeat(80), 0.1),
+      candidate("fits", "short distinct note", 0.1),
+    ];
+    const result = selectAnchorPacked(candidates, { anchorIds, limit: 10, tokenBudget: 100 });
+    expect(result.selectedIds).toEqual([...anchorIds, "fits"]);
+    expect(result.droppedByDuplicateIds).toEqual(["copy"]);
+    expect(result.droppedByBudgetIds).toEqual(["big"]);
+    expect(result.droppedByTauMinIds).toEqual([]);
+    expect(result.usedTokens).toBeLessThanOrEqual(100);
+  });
+
+  it("backfills up to the minimum keep when no limit is set", () => {
+    expect(selectAnchorPacked(pool(30), { anchorIds }).selectedIds).toHaveLength(ANCHOR_PACKING_MIN_KEEP);
   });
 });
