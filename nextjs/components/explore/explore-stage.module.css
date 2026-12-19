@@ -135,7 +135,7 @@
   gap: 8px;
   margin: 0 0 10px;
   color: var(--text-lo);
-  font: 11px/1.5 var(--mono);
+  font: 12px/1.5 var(--mono);
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
@@ -148,7 +148,7 @@
   background: #ffffff0a;
   border: 1px solid var(--line);
   border-radius: 5px;
-  font: 11px/1.4 var(--mono);
+  font: 12px/1.4 var(--mono);
   letter-spacing: 0.08em;
   white-space: nowrap;
 }
@@ -597,7 +597,7 @@
   background: #ffffff08;
   border: 1px solid var(--line);
   border-radius: 9px;
-  font-size: 10px;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -627,7 +627,7 @@
   align-items: center;
   gap: 8px;
   color: var(--soft);
-  font: 11px/1.5 var(--mono);
+  font: 12px/1.5 var(--mono);
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
@@ -782,7 +782,7 @@
 .worldScope {
   margin: 14px 0 0;
   color: var(--soft);
-  font: 11px/1.5 var(--mono);
+  font: 12px/1.5 var(--mono);
   letter-spacing: 0.08em;
 }
 
@@ -1981,7 +1981,7 @@
   }
   .head h1 { font-size: 25px; }
   .headHint { display: none; }
-  .eyebrow { margin-bottom: 4px; font-size: 10px; }
+  .eyebrow { margin-bottom: 4px; font-size: 12px; }
   .headTools { gap: 8px; justify-content: flex-start; }
   .technicalButton,
   .mcpButton { padding: 0 11px; font-size: 12px; }

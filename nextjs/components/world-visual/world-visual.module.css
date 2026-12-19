@@ -232,7 +232,7 @@
 
 .nodeKind {
   color: #99cdff;
-  font: 10px/1.3 var(--f-mono, var(--mono, ui-monospace, monospace));
+  font: 12px/1.3 var(--f-mono, var(--mono, ui-monospace, monospace));
   letter-spacing: 0.12em;
 }
 
@@ -253,7 +253,7 @@
 
 .nodeMeta {
   color: var(--soft, #a3adb6);
-  font: 11px/1.4 var(--f-mono, var(--mono, ui-monospace, monospace));
+  font: 12px/1.4 var(--f-mono, var(--mono, ui-monospace, monospace));
   letter-spacing: 0.05em;
 }
 
