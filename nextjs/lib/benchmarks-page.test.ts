@@ -57,7 +57,8 @@ describe("the rendered /benchmarks page", () => {
 
   /* 2026-11-10 (founder direction): intended re-pin. The GDP.pdf run page stays reachable at its URL, noindex, and unlinked. */
   it("neither links nor imports the GDP.pdf run page", () => {
-    expect(html).not.toContain("/benchmarks/gdp-pdf");
+    // The external Surge benchmark URL ends in the same path, so pin the internal route by href.
+    expect(html).not.toContain('href="/benchmarks/gdp-pdf"');
     expect(read("app/benchmarks/page.tsx")).not.toMatch(/from\s+["'].*benchmarks\/gdp-pdf/);
   });
 
