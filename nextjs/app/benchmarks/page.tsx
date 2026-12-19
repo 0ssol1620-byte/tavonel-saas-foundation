@@ -52,7 +52,7 @@ const QUALIFICATION = [
   ],
   [
     "Keep the complete result in the receipt",
-    "Every run ships with a downloadable receipt that holds its complete per-category result, so any figure on this site can be checked against the whole run it came from.",
+    "A qualified result comes with a downloadable receipt that holds its complete per-category result, so its figure can be checked against the whole run it came from.",
   ],
   [
     "Reproduce before comparing",
@@ -259,8 +259,7 @@ export default function BenchmarksPage() {
                 one click and the move is a cross-lane request to docs-developers-ko.
               */}
               <p className={styles.para}>
-                Every figure published here binds to a record, and five things have to be true of
-                it before the figure may be read as a result.
+                Five things have to be true of a record before its figure may be read as a result.
               </p>
               <div className="chain">
                 {READING_A_NUMBER.map(([title, body]) => (
