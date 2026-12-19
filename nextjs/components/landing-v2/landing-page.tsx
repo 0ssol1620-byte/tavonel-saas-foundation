@@ -10,7 +10,6 @@ import { PHONE_HERO } from "@/lib/hero-phone-mode";
 import HeroActions from "./hero-actions";
 import HeroSourceCard from "./hero-source-card";
 import HeroStatement from "./hero-statement";
-import HomeMeasures from "./home-measures";
 import heroStyles from "./landing-hero.module.css";
 import sourceStyles from "./source-first-home.module.css";
 import LandingAnalytics from "./landing-analytics";
@@ -291,7 +290,6 @@ export default function LandingPage({
         </section>
 
         {/* Release 3 move 7: measured figures with their denominators and receipts, under the hero. */}
-        <HomeMeasures korean={korean} />
 
         {/*
           Founder 2026-11-10: the product walkthrough (the four recorded workspace cuts, Read / Compile / Update /

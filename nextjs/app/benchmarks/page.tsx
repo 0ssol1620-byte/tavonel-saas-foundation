@@ -14,8 +14,6 @@ import Link from "next/link";
 import type { Route } from "next";
 import BreadcrumbJsonLd from "@/components/breadcrumb-json-ld";
 import { PublicSitePage } from "@/components/public-site-chrome";
-import { EVIDENCE, receiptDownloadLabel } from "@/lib/evidence-record";
-import recoveryReceipt from "@/public/research/receipts/R-01-recovery-counterfactual-olmocr-2026-08-08.json";
 import { TrustNext } from "@/components/trust-next";
 import { OwnFilesCta } from "@/components/own-files-cta";
 import {
@@ -26,28 +24,12 @@ import {
 } from "@/lib/benchmark-registry";
 import styles from "./benchmarks.module.css";
 
-/*
-  This route returned 404 for months, and the 404 was the honest answer at the time: the only
-  thing we could have put here was a table of numbers a reader had no way to check.
-
-  It now opens on a completed run instead of on the protocol that governs one. The protocol is
-  still published, in full, below the results -- what changed is which of the two a reader meets
-  first. A page whose subject is measurement, opening on four paragraphs about how measurement
-  ought to work and no measurement, was the one page on this site that argued against itself.
-
-  2026-11-10: the document-reader comparison board left this page. It was an internal model
-  selection experiment, and its notes, row labels and price mechanics were never customer copy.
-  The page now opens on our own recovery result and the GDP.pdf design. The taxonomy and receipt
-  fields below are read from lib/benchmark-registry.ts, which is also what validates a record at
-  build time.
-*/
-
 export const viewport = routeViewport("/benchmarks");
 
 export const metadata: Metadata = {
   title: "Knowledge compilation benchmark and receipts — TAVONEL",
   description:
-    "Measured results with their denominators and downloadable receipts, and the protocol a result meets before it is published.",
+    "The knowledge-compilation benchmark protocol, its metrics and receipt requirements, and the GDP.pdf evaluation and scoring design.",
   alternates: { canonical: "/benchmarks" },
   openGraph: { url: "/benchmarks", type: "website", siteName: "TAVONEL" },
   robots: { index: true, follow: true },
@@ -169,8 +151,6 @@ const GDP_PDF_ARMS = [
 
 export default function BenchmarksPage() {
   const records = qualifiedBenchmarkRecords();
-  const recovery = EVIDENCE.find((entry) => entry.receipt?.id === "R-01");
-  if (!recovery?.receipt) throw new Error("The published recovery result requires receipt R-01");
 
   return (
     <PublicSitePage template="T5" path="/benchmarks">
@@ -184,50 +164,10 @@ export default function BenchmarksPage() {
 
             <div className="stack">
               <p className="lede">
-                Every result here names the population it was measured over and links the receipt
-                it came from. The recovery study tests our own pipeline with and without its
-                recovery step.
+                The benchmark protocol defines how we measure a compile. The GDP.pdf evaluation
+                shows how we test compiled context on professional tasks.
               </p>
 
-              <section className={styles.recovery} aria-labelledby="recovery-title">
-                <p className={styles.recoveryLabel}>TAVONEL research · same-pipeline comparison</p>
-                <h2 className={styles.sectionTitle} id="recovery-title">Recovery makes a measurable difference on difficult pages.</h2>
-                <div className={styles.recoveryMeasures} aria-label="olmOCR-Bench recovery comparison">
-                  <div>
-                    <strong>{(recoveryReceipt.with_recovery.overall_score * 100).toFixed(1)}</strong>
-                    <span>with recovery</span>
-                    <span className={styles.recoveryTrack} aria-hidden="true"><span style={{ width: (recoveryReceipt.with_recovery.overall_score * 100).toFixed(1) + "%" }} /></span>
-                  </div>
-                  <div>
-                    <strong>{(recoveryReceipt.without_recovery.overall_score * 100).toFixed(1)}</strong>
-                    <span>without recovery</span>
-                    <span className={styles.recoveryTrack} aria-hidden="true"><span style={{ width: (recoveryReceipt.without_recovery.overall_score * 100).toFixed(1) + "%" }} /></span>
-                  </div>
-                </div>
-                <p className={styles.para}>
-                  olmOCR-Bench score across {recoveryReceipt.held_constant.input_count.toLocaleString("en-US")} documents and {recoveryReceipt.held_constant.test_count.toLocaleString("en-US")} checks, measured {recovery.receipt.date}. Only the recovery step changed between the two runs. This is a research measurement, not a live service rate or a competitor comparison.
-                </p>
-                <details className={styles.recoveryDetails}>
-                  <summary>Method and limits</summary>
-                  <p>{recovery.body}</p>
-                </details>
-                <a className={styles.recoveryAction} href={recovery.receipt.url} download>{receiptDownloadLabel(recovery.receipt, "Download the R-01 result and receipt")}</a>
-              </section>
-
-              {/* ------------------------------------------------- the protocol */}
-
-              {/*
-                B04 asked each of the five hubs to say which question it answers, and it was
-                right to. BA-088 is about how it was done.
-
-                BA-076. What sat here was a bordered state block announcing, three paragraphs
-                under a headline promising "Measure the compile", that this page has no
-                benchmark results. Nothing about being a protocol needs a score, and the
-                condition for a row arriving is a forward statement rather than a confession.
-
-                Moved below the results 2026-09-22: the same sentence, in the place where a
-                reader who has just read a board asks what governs one.
-              */}
               <p className={styles.state}>
                 The qualification contract defines what a knowledge-compilation result has to
                 carry: a frozen configuration, corpus and output digests, a named denominator,
@@ -245,14 +185,6 @@ export default function BenchmarksPage() {
                 exact wording. What is gone is the count.
               */}
 
-              {/*
-                G2-012. This block distinguishes the completed two-arm GDP.pdf run from the
-                remaining two arms of the four-arm design. The external corpus and reference
-                harness are linked directly; the published result names its protocol deviations.
-
-                The supporting research below remains derived from the evidence registry, with
-                dates and downloadable receipts carried by each record.
-              */}
               <h2 className={styles.sectionTitle}>GDP.pdf evaluation design</h2>
               <p className={styles.para}>
                 GDP.pdf is a public set of 100 held-out tasks across ten professional domains. We
@@ -271,26 +203,6 @@ export default function BenchmarksPage() {
                     <span className="st">{state}</span>
                     <h3>{title}</h3>
                     <p>{body}</p>
-                  </article>
-                ))}
-              </div>
-
-              <h2 className={styles.sectionTitle}>Published supporting research</h2>
-              <p className={styles.para}>
-                These findings remain scoped to the population and question named in each
-                downloadable receipt.
-              </p>
-              <div className="chain">
-                {EVIDENCE.filter((entry) => entry.receipt).map((entry) => (
-                  <article className="link" key={entry.title}>
-                    <span className="st">{entry.receipt!.date}</span>
-                    <h3>{entry.title}</h3>
-                    <p>{entry.takeaway}</p>
-                    <p className="fine">
-                      <b>Receipt {entry.receipt!.id}</b> · {entry.receipt!.of} ·{" "}
-                      <a href={entry.receipt!.url} download>{receiptDownloadLabel(entry.receipt!)}</a> ·{" "}
-                      <Link href={"/research/notes" as Route}>Read the finding in full</Link>
-                    </p>
                   </article>
                 ))}
               </div>

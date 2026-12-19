@@ -4126,6 +4126,26 @@ test('affected retrieval-runtime admission: the self-hosted RunPod runtime is it
   }
 });
 
+test('affected retrieval-temporal admission: the ISO-day guard, temporal rerank and their suites select the retrieval-temporal owner', () => {
+  const unitFiles = ['lib/retrieval-pipeline-temporal.test.ts', 'lib/retrieval-temporal-migration.test.ts',
+    'lib/retrieval-temporal-units.test.ts', 'lib/temporal-rerank.test.ts'];
+  for (const path of ['nextjs/lib/iso-day.ts', 'nextjs/lib/temporal-rerank.ts', 'nextjs/lib/temporal-rerank.test.ts',
+    'nextjs/lib/retrieval-pipeline-temporal.test.ts', 'nextjs/lib/retrieval-temporal-migration.test.ts',
+    'nextjs/lib/retrieval-temporal-units.test.ts']) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['retrieval-temporal'], path);
+  }
+  const map = affectedMap([affectedRecord('M', ['nextjs/lib/temporal-rerank.ts'])]);
+  assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles],
+    [[], [], ['retrieval-temporal'], [...unitFiles].sort(), []], 'the temporal rerank source selects its owner and its four suites');
+  for (const sibling of ['nextjs/lib/iso-day.ts.bak', 'nextjs/lib/temporal-rerank.tsx', 'nextjs/lib/retrieval-pipeline-temporal.ts.bak',
+    'nextjs/lib/temporal-rerank-extra.ts']) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(sibling)).map(owner => owner.group), [], sibling);
+    const siblingMap = affectedMap([affectedRecord('A', [sibling], '000000', '100644')]);
+    assert.deepEqual([siblingMap.failures, siblingMap.unmappedPaths],
+      [['unmapped changed endpoint: ' + sibling], [sibling]], sibling);
+  }
+});
+
 // ---- Affected Home admission: thirty exact paths, ten direct suites and one browser suite in 1440/390/360/reduced-motion; the global
 // Vitest config is admitted apart from Home as finite shared test-discovery configuration ----
 import { HOME_AFFECTED_PATHS, HOME_AFFECTED_UNIT_FILES, HOME_AFFECTED_BROWSER_FILE, HOME_READER_HEADING_CSS_AFFECTED_PATHS, HOME_READER_HEADING_CSS_AFFECTED_UNIT_FILES, REPAIR_NODE_EVIDENCE_CONTRACT_FILE, REPAIR_NODE_GATE_RECEIPT_CONTRACT_FILE, VITEST_DISCOVERY_CONFIG_PATH, VITEST_DISCOVERY_INCLUDES, vitestDiscoveryConfigFailures } from './repair-scope.mjs';
@@ -7395,15 +7415,18 @@ test('affected pilot worksheet runner admits the exact registered component suit
   }
 });
 
-test('affected PR #141 main merge bcba7173 owner: thirty exact repository paths, their direct suites and six browser suites', async () => {
+test('affected PR #141 main merge bcba7173 owner: exact repository paths, their direct suites and six browser suites', async () => {
   const { PR141_MAIN_MERGE_BCBA_AFFECTED_PATHS: paths, PR141_MAIN_MERGE_BCBA_AFFECTED_UNIT_FILES: units,
     PR141_MAIN_MERGE_BCBA_AFFECTED_BROWSER_FILES: browsers } = await import('./repair-scope.mjs');
   assert.deepEqual([[...paths], [...units], [...browsers]], [
-    ['.gitattributes', 'nextjs/app/ko/page.tsx', 'nextjs/app/page.tsx', 'nextjs/app/research/notes/page.tsx', 'nextjs/components/landing-v2/home-measures.module.css', 'nextjs/components/landing-v2/home-measures.tsx', 'nextjs/components/public-package-proof.module.css', 'nextjs/content/evidence/public-claims-pack.json', 'nextjs/e2e/home-measures.spec.ts', 'nextjs/e2e/overflow-audit.spec.ts', 'nextjs/lib/compile-stages.ts', 'nextjs/lib/db-rehearsal-workflow.test.ts', 'nextjs/lib/design-tokens.test.ts', 'nextjs/lib/evidence-record.ts', 'nextjs/lib/home-measures.test.ts', 'nextjs/lib/home-measures.ts', 'nextjs/lib/landing-v2-copy.ts', 'nextjs/lib/locked-film-assets.json', 'nextjs/lib/trust-page-answers.test.ts', 'nextjs/public/film/README.md', 'nextjs/public/film/poster-1-t3.00-2x.webp', 'nextjs/public/film/poster-1-t3.00.webp', 'nextjs/public/film/poster-2-t17.96-2x.webp', 'nextjs/public/film/poster-2-t17.96.webp', 'nextjs/public/film/poster-3-t17.96-2x.webp', 'nextjs/public/film/poster-3-t17.96.webp', 'nextjs/public/film/poster-4-t17.96-2x.webp', 'nextjs/public/film/poster-4-t17.96.webp', 'nextjs/public/research/receipts/R-03-olmocr-bench-evaluation-2026-08-04.json', 'nextjs/scripts/journey/real-auth-ci-journey.mjs'],
-    ['components/compile-stage-player.mobile-view.test.tsx', 'lib/brand-copy.test.ts', 'lib/category-guide.test.ts', 'lib/copy-trust-guard.test.ts', 'lib/db-rehearsal-workflow.test.ts', 'lib/design-tokens.test.ts', 'lib/docs-navigation.test.ts', 'lib/gdp-pdf-page-data.test.ts', 'lib/home-measures.test.ts', 'lib/journey-acceptance.test.ts', 'lib/ko-terms.test.ts', 'lib/landing-experiments.test.ts', 'lib/landing-v2-copy.test.ts', 'lib/landing-v2-evidence.test.ts', 'lib/landing-v2-hero-copy.test.ts', 'lib/landing-v2-hero-statement.test.ts', 'lib/landing-v2-outcome-ia.test.ts', 'lib/landing-v2-page.test.ts', 'lib/landing-v2-proof-scene.test.ts', 'lib/landing-v2-recompile.test.ts', 'lib/landing-v2-runtime.test.ts', 'lib/landing-v2-sources.test.ts', 'lib/landing-v2-start.test.ts', 'lib/landing-v2-traceability.test.ts', 'lib/landing-v2-trust.test.ts', 'lib/landing-v2-use.test.ts', 'lib/landing-v2-why.test.ts', 'lib/one-path-contract.test.ts', 'lib/page-seo.test.ts', 'lib/product-claims-sync.test.ts', 'lib/prohibited-phrases.test.ts', 'lib/public-copy-purge.test.ts', 'lib/seo-surface.test.ts', 'lib/site-nav-model.test.ts', 'lib/trust-page-answers.test.ts'],
+    ['.gitattributes', 'nextjs/app/ko/page.tsx', 'nextjs/app/page.tsx', 'nextjs/app/research/notes/page.tsx', 'nextjs/components/landing-v2/home-measures.module.css', 'nextjs/components/landing-v2/home-measures.tsx', 'nextjs/components/public-package-proof.module.css', 'nextjs/content/evidence/public-claims-pack.json', 'nextjs/e2e/home-measures.spec.ts', 'nextjs/e2e/overflow-audit.spec.ts', 'nextjs/lib/compile-stages.ts', 'nextjs/lib/db-rehearsal-workflow.test.ts', 'nextjs/lib/design-tokens.test.ts', 'nextjs/lib/evidence-record.ts', 'nextjs/lib/home-measures.test.ts', 'nextjs/lib/home-measures.ts', 'nextjs/lib/landing-v2-copy.ts', 'nextjs/lib/locked-film-assets.json', 'nextjs/lib/trust-page-answers.test.ts', 'nextjs/public/film/README.md', 'nextjs/public/film/poster-1-t3.00-2x.webp', 'nextjs/public/film/poster-1-t3.00.webp', 'nextjs/public/film/poster-2-t17.96-2x.webp', 'nextjs/public/film/poster-2-t17.96.webp', 'nextjs/public/film/poster-3-t17.96-2x.webp', 'nextjs/public/film/poster-3-t17.96.webp', 'nextjs/public/film/poster-4-t17.96-2x.webp', 'nextjs/public/film/poster-4-t17.96.webp', 'nextjs/public/research/receipts/R-01-recovery-counterfactual-olmocr-2026-08-08.json', 'nextjs/public/research/receipts/R-02-knowledge-compilation-properties-2026-08-08.json', 'nextjs/public/research/receipts/R-03-olmocr-bench-evaluation-2026-08-04.json', 'nextjs/scripts/journey/real-auth-ci-journey.mjs'],
+    ['components/compile-stage-player.mobile-view.test.tsx', 'lib/benchmarks-page.test.ts', 'lib/brand-copy.test.ts', 'lib/category-guide.test.ts', 'lib/copy-trust-guard.test.ts', 'lib/db-rehearsal-workflow.test.ts', 'lib/design-tokens.test.ts', 'lib/docs-navigation.test.ts', 'lib/gdp-pdf-page-data.test.ts', 'lib/journey-acceptance.test.ts', 'lib/ko-terms.test.ts', 'lib/landing-experiments.test.ts', 'lib/landing-v2-copy.test.ts', 'lib/landing-v2-evidence.test.ts', 'lib/landing-v2-hero-copy.test.ts', 'lib/landing-v2-hero-statement.test.ts', 'lib/landing-v2-outcome-ia.test.ts', 'lib/landing-v2-page.test.ts', 'lib/landing-v2-proof-scene.test.ts', 'lib/landing-v2-recompile.test.ts', 'lib/landing-v2-runtime.test.ts', 'lib/landing-v2-sources.test.ts', 'lib/landing-v2-start.test.ts', 'lib/landing-v2-traceability.test.ts', 'lib/landing-v2-trust.test.ts', 'lib/landing-v2-use.test.ts', 'lib/landing-v2-why.test.ts', 'lib/one-path-contract.test.ts', 'lib/page-seo.test.ts', 'lib/product-claims-sync.test.ts', 'lib/prohibited-phrases.test.ts', 'lib/public-copy-purge.test.ts', 'lib/seo-surface.test.ts', 'lib/site-nav-model.test.ts', 'lib/trust-page-answers.test.ts'],
     ['e2e/hero-home-responsive.spec.ts', 'e2e/home-measures.spec.ts', 'e2e/landing-v2.spec.ts', 'e2e/overflow-audit.spec.ts', 'e2e/production-hardening.spec.ts', 'e2e/public-package-proof.spec.ts']]);
   for (const path of paths) {
-    const map = affectedMap([affectedRecord('M', [path])]);
+    const record = path.includes('/research/receipts/')
+      ? affectedRecord('D', [path], '100644', '000000')
+      : affectedRecord('M', [path]);
+    const map = affectedMap([record]);
     assert.deepEqual([map.failures, map.groups, map.unmappedPaths, map.unitFiles, map.browserFiles],
       [[], ['pr141-main-merge-bcba7173'], [], [...units].sort(), [...browsers].sort()], path);
   }

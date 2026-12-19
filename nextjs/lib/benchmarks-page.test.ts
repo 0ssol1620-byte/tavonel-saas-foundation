@@ -1,6 +1,6 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
@@ -17,23 +17,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 const { default: BenchmarksPage } = await import("../app/benchmarks/page");
-
-/*
-  The guard over the rendered /benchmarks page.
-
-  Three things this suite is for, in the order they would go wrong:
-
-    1. **The word.** "Accuracy" is not a word this site may use for a completion figure or for a
-       structural similarity score, and /benchmarks is the page most likely to grow one back --
-       three metric identifiers in `lib/benchmark-registry.ts` still spell it, and the page
-       normalises all three. If one is added and not mapped, this fails.
-    2. **The denominator.** Every figure on the board is drawn beside the population it was
-       measured over. A chart that lost its page count would still render.
-    3. **360px.** A wide table and the scatter plot each sit in their own scroll frame with
-       `overflow-x: auto` and `min-width: 0`, which is the source invariant that keeps the route
-       off the phone-overflow sweep. The sweep itself is the real check and runs in e2e; this is
-       the half a node test can carry on every commit.
-*/
+const { default: ResearchNotesPage } = await import("../app/research/notes/page");
 
 const html = renderToStaticMarkup(createElement(BenchmarksPage));
 const text = html.replace(/<[^>]*>/g, " ").replace(/&[a-z]+;|&#x?[0-9a-f]+;/gi, " ");
@@ -49,7 +33,6 @@ describe("the rendered /benchmarks page", () => {
     2026-11-10 public-copy cleanup (founder direction): intended re-pin. The document-reader board
     was an internal model-selection experiment. Its row labels, notes, hosted-row price mechanics
     and the not-supported box left the page, so the board assertions became absence assertions.
-    The recovery result stays, with its denominator and receipt.
   */
   it("publishes no internal model-selection material or process vocabulary", () => {
     for (const internal of [
@@ -61,12 +44,10 @@ describe("the rendered /benchmarks page", () => {
     }
   });
 
-  it("prints the recovery result with its denominator and its receipt", () => {
-    expect(text).toContain("80.6");
-    expect(text).toContain("53.7");
-    expect(text).toContain("1,403 documents and 8,413 checks");
-    expect(html).toContain("R-01-recovery-counterfactual-olmocr-2026-08-08.json");
-    expect(text).toContain("404 of 1,000 refused");
+  it("still publishes the evaluation design and the qualification protocol", () => {
+    expect(text).toContain("GDP.pdf evaluation design");
+    expect(text).toContain("The qualification contract");
+    expect(html).toContain('href="/research/notes"');
   });
 
   it("never prints a price per page", () => {
@@ -103,5 +84,27 @@ describe("reduced motion", () => {
     expect(file).not.toMatch(/\btransition\s*:/);
     expect(file).not.toMatch(/\banimation\s*:/);
     expect(file).not.toMatch(/@keyframes/);
+  });
+});
+
+describe("retired pre-C1 benchmarks", () => {
+  const notes = renderToStaticMarkup(createElement(ResearchNotesPage));
+
+  it.each([["benchmarks", html], ["research notes", notes]])("omits retired claims from %s", (_, page) => {
+    expect(page).not.toMatch(/\bR-0[123]\b|olmOCR|\b80\.6\b|\b53\.7\b|\b26\.9 points\b|\b40\.4%|\b404 (?:of 1,000|were refused)\b|\/research\/receipts\//i);
+  });
+
+  it("keeps the verification paths on the research notes route", () => {
+    expect(notes).toContain("What a benchmark result must carry");
+    expect(notes).toContain('href="/benchmarks"');
+    expect(notes).toContain('href="/reproducibility"');
+  });
+
+  it.each([
+    "R-01-recovery-counterfactual-olmocr-2026-08-08.json",
+    "R-02-knowledge-compilation-properties-2026-08-08.json",
+    "R-03-olmocr-bench-evaluation-2026-08-04.json",
+  ])("does not ship %s as a public download", (file) => {
+    expect(existsSync(path.join(import.meta.dirname, "../public/research/receipts", file))).toBe(false);
   });
 });
