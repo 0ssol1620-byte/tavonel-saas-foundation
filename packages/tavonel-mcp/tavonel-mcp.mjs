@@ -60,6 +60,13 @@ export const DEFAULT_BASE_URL = "https://tavonel.com";
 export const DISTRIBUTION_VERSION = "2026.10.2.1";
 export const API_VERSION_HEADER = "1";
 
+/*
+  The stdio session answers one message at a time, so a fetch that never returns would stall
+  every later request behind it. Bound each API request, headers and body included, and turn
+  the abort into a refusal the agent can act on instead of a silent hang.
+*/
+const API_TIMEOUT_MS = 60_000;
+
 const COLLECTION_ID = /^collection-[a-f0-9]{32}$/;
 const STABLE_ID = /^[a-z-]+-[a-f0-9]{32}$/;
 const MAX_QUERY = 500;
@@ -708,17 +715,27 @@ export function createClient({ baseUrl, apiKey, fetcher = fetch, context = null 
     if (!apiKey) throw new Error("API_KEY_MISSING: set TAVONEL_API_KEY to a key from your workspace");
     // The same rule for a required consumer context: checked per call, refused before the network.
     const contextHeaders = context ? context.prepare(request) : {};
-    const response = await fetcher(`${base}${request.path}`, {
-      method: request.method,
-      headers: {
-        authorization: `Bearer ${apiKey}`,
-        // The published media type. The API answers a version, and a mismatch is caught below.
-        accept: "application/vnd.tavonel.v1+json",
-        ...(request.body ? { "content-type": "application/json" } : {}),
-        ...contextHeaders,
-      },
-      ...(request.body ? { body: JSON.stringify(request.body) } : {}),
-    });
+    const timeout = AbortSignal.timeout(API_TIMEOUT_MS);
+    const isTimeout = (error) => timeout.aborted || (typeof error === "object" && error !== null && error.name === "TimeoutError");
+    const timeoutError = () => new Error(`API_TIMEOUT: ${request.method} ${request.path} did not answer within ${API_TIMEOUT_MS / 1000}s`);
+    let response;
+    try {
+      response = await fetcher(`${base}${request.path}`, {
+        method: request.method,
+        headers: {
+          authorization: `Bearer ${apiKey}`,
+          // The published media type. The API answers a version, and a mismatch is caught below.
+          accept: "application/vnd.tavonel.v1+json",
+          ...(request.body ? { "content-type": "application/json" } : {}),
+          ...contextHeaders,
+        },
+        ...(request.body ? { body: JSON.stringify(request.body) } : {}),
+        signal: timeout,
+      });
+    } catch (error) {
+      if (isTimeout(error)) throw timeoutError();
+      throw error;
+    }
     if (request.headersOnly) {
       // A package can be tens of megabytes. Read what identifies it and drop the stream.
       const descriptor = {
@@ -735,7 +752,13 @@ export function createClient({ baseUrl, apiKey, fetcher = fetch, context = null 
       if (context) context.verify(request, response);
       return descriptor;
     }
-    const text = await response.text();
+    let text;
+    try {
+      text = await response.text();
+    } catch (error) {
+      if (isTimeout(error)) throw timeoutError();
+      throw error;
+    }
     let payload;
     try {
       payload = text.length > 0 ? JSON.parse(text) : {};
@@ -866,7 +889,7 @@ export async function runDoctor({ baseUrl = DEFAULT_BASE_URL, apiKey = "", fetch
   }
 
   try {
-    const response = await fetcher(`${base}/developer/channel.json`, { method: "GET" });
+    const response = await fetcher(`${base}/developer/channel.json`, { method: "GET", signal: AbortSignal.timeout(API_TIMEOUT_MS) });
     const channel = response.ok ? await response.json() : null;
     const published = channel?.version ?? null;
     record("distribution_version", published === DISTRIBUTION_VERSION, published === null

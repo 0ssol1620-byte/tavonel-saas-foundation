@@ -15,9 +15,10 @@ import { describe, expect, it } from "vitest";
 
   server.json lists the tavonel-mcp npm package (stdio transport) because
   the package exists in this repo under packages/tavonel-mcp and is
-  published to npm as tavonel-mcp@0.1.0 (the registry holds
-  com.tavonel/tavonel 0.1.0 without remotes and 0.1.1, the entry that adds
-  them; this file is 0.1.2, the entry that adds the page-seal v2_2 `icons`).
+  published to npm as tavonel-mcp@0.1.0, with 0.1.1 as the next release
+  (the registry holds com.tavonel/tavonel 0.1.0 without remotes and 0.1.1,
+  the entry that adds them; this file is 0.1.2, the entry that adds the
+  page-seal v2_2 `icons`).
   It also lists one `remotes` entry, the public
   read-only endpoint at /api/mcp, in the only shape the 2025-12-11 schema
   defines (type and url). The remotes test pins that entry and that the
@@ -124,20 +125,20 @@ describe("the server.json registry entry", () => {
     // The stdio server ships as packages/tavonel-mcp. The entry must stay
     // consistent with the package manifest: the same version, and the
     // manifest's mcpName must match server.json's name, or the registry
-    // rejects the listing. The package is on npm (0.1.0, 2026-12-10) and
-    // the registry lists it; this file is only the source of the next publish.
+    // rejects the listing. The package is on npm (0.1.0, 2026-12-10), 0.1.1
+    // is the next release, and this file is only the source of the next publish.
     const doc = server();
     const packages = doc.packages as Array<Record<string, unknown>>;
     expect(packages).toEqual([
       {
         registryType: "npm",
         identifier: "tavonel-mcp",
-        version: "0.1.0",
+        version: "0.1.1",
         transport: { type: "stdio" },
       },
     ]);
     const pkg = npmPackage();
-    // packages[].version is the npm version and must be a published one; it does not track the entry version.
+    // packages[].version is the npm version and follows the package manifest; it does not track the entry version.
     expect(packages[0].version).toBe(pkg.version);
     expect(pkg.mcpName).toBe(doc.name);
   });
