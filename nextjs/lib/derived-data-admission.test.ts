@@ -42,7 +42,7 @@ import { POST as ask } from "../app/api/collections/[id]/ask/route";
 
 const WS = "pilot-derived1";
 const DOC = "00000000-0000-4000-8000-000000000001";
-const V2 = { TAVONEL_CUSTOMER_DATA_GATE_VERSION: "v2" };
+const V2 = { TAVONEL_CUSTOMER_DATA_GATE_VERSION: "v2", TAVONEL_PROCESSING_ROLLOUT: "general" };
 const COLLECTION = `collection-${"c".repeat(32)}`;
 const DIGEST = `sha256:${"d".repeat(64)}`;
 
@@ -57,11 +57,31 @@ afterEach(() => vi.unstubAllEnvs());
 
 describe("admitsDerivedCustomerData", () => {
   it.each([{}, { TAVONEL_CUSTOMER_DATA_GATE_VERSION: "" }, { TAVONEL_CUSTOMER_DATA_GATE_VERSION: "v1" }])(
-    "leaves v1 serving unchanged: %j", async (env) => {
-      expect(await admitsDerivedCustomerData(WS, [DOC], env)).toBe(true);
+    "refuses reads when the launch switch is on and the gate is not v2: %j", async (env) => {
+      expect(await admitsDerivedCustomerData(WS, [DOC], env)).toBe(false);
       expect(h.scope).not.toHaveBeenCalled();
       expect(h.authorization).not.toHaveBeenCalled();
     });
+
+  it.each([
+    { TAVONEL_PROCESSING_ROLLOUT: "general" },
+    { TAVONEL_PROCESSING_ROLLOUT: "general", TAVONEL_CUSTOMER_DATA_GATE_VERSION: "v1" },
+    { TAVONEL_PROCESSING_ROLLOUT: "general", TAVONEL_CUSTOMER_DATA_GATE_VERSION: "v3" },
+    { TAVONEL_CUSTOMER_DATA_GATE_VERSION: "v2" },
+    { TAVONEL_CUSTOMER_DATA_GATE_VERSION: "v2", TAVONEL_PROCESSING_ROLLOUT: "all" },
+    { TAVONEL_CUSTOMER_DATA_GATE_VERSION: "v2", TAVONEL_PROCESSING_WORKSPACE_COHORT: "pilot-other" },
+    { TAVONEL_CUSTOMER_DATA_GATE_VERSION: "v2", TAVONEL_PROCESSING_WORKSPACE_COHORT: "pilot-other1,pilot-other2,pilot-other3,pilot-other4" },
+  ])("refuses reads on a misconfigured or excluding rollout: %j", async (env) => {
+    expect(await admitsDerivedCustomerData(WS, [DOC], env)).toBe(false);
+    expect(h.scope).not.toHaveBeenCalled();
+    expect(h.authorization).not.toHaveBeenCalled();
+  });
+
+  it("admits reads inside the named canary cohort under v2", async () => {
+    const env = { TAVONEL_CUSTOMER_DATA_GATE_VERSION: "v2", TAVONEL_PROCESSING_WORKSPACE_COHORT: WS };
+    expect(await admitsDerivedCustomerData(WS, [DOC], env)).toBe(true);
+    expect(h.scope).toHaveBeenCalledWith(WS, [DOC], env);
+  });
 
   it("checks the scope proven by durable origin", async () => {
     expect(await admitsDerivedCustomerData(WS, [DOC], V2)).toBe(true);
@@ -90,7 +110,10 @@ describe("admitsDerivedCustomerData", () => {
 
   it("does not select v1 for an unknown gate version", async () => {
     h.authorization.mockResolvedValue({ ok: false, code: "SOURCE_GATE_VERSION_INVALID" });
-    expect(await admitsDerivedCustomerData(WS, [DOC], { TAVONEL_CUSTOMER_DATA_GATE_VERSION: "v3" })).toBe(false);
+    expect(await admitsDerivedCustomerData(WS, [DOC], {
+      TAVONEL_CUSTOMER_DATA_GATE_VERSION: "v3", TAVONEL_PROCESSING_ROLLOUT: "general",
+    })).toBe(false);
+    expect(h.scope).not.toHaveBeenCalled();
   });
 });
 
@@ -104,6 +127,7 @@ describe("Ask under a revoked v2 permission", () => {
 
   beforeEach(() => {
     vi.stubEnv("TAVONEL_CUSTOMER_DATA_GATE_VERSION", "v2");
+    vi.stubEnv("TAVONEL_PROCESSING_ROLLOUT", "general");
     h.sourceIds.mockResolvedValue({ ok: true, documentIds: [DOC] });
     h.sourceAccess.mockResolvedValue({ ok: true });
     h.revalidate.mockImplementation(async (_request, expected) => ({ ok: true, principal: expected }));
@@ -151,6 +175,7 @@ describe("Ask under a revoked v2 permission", () => {
 describe("retrieval index compile under a revoked v2 permission", () => {
   it("does not send text to the embedder", async () => {
     vi.stubEnv("TAVONEL_CUSTOMER_DATA_GATE_VERSION", "v2");
+    vi.stubEnv("TAVONEL_PROCESSING_ROLLOUT", "general");
     h.scope.mockResolvedValue({ ok: false, code: "CUSTOMER_SOURCE_SCOPE_INVALID" });
     h.authorization.mockResolvedValue({ ok: false, code: "SCOPED_RELEASE_REFUSED" });
     const state = await ensureRetrievalIndexForActiveWorld({

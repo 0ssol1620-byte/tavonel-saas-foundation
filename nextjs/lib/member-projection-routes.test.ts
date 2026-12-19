@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+// These suites are about other gates; derived customer-data admission is pinned in derived-data-admission.test.ts.
+vi.mock("@/lib/derived-data-admission", () => ({
+  admitsDerivedCustomerData: async () => true,
+  DERIVED_DATA_REFUSED: "CUSTOMER_DATA_NOT_ENABLED_FOR_WORKSPACE",
+}));
+
+
 /*
   WO-PROJ-K2 at the routes: /search and /ask (and through them /api/v1 and MCP search, which wrap
   these handlers). The decision itself and the projected pipeline are lib/member-projection.test.ts's

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { authorizeFoundationProduct } from "@/lib/billing-product-access";
 import { checkConnectorSourceAccessForViewer } from "@/lib/connector-source-access";
+import { admitsDerivedCustomerData, DERIVED_DATA_REFUSED } from "@/lib/derived-data-admission";
 import { resolveActingWorkspace, revalidateActingWorkspace } from "@/lib/acting-workspace";
 import { getRequestUser } from "@/lib/foundation-pilot";
 import { DOCUMENT_ID_PATTERN, groupImmutableDocuments, selectCurrentDocumentVersions } from "@/lib/immutable-keys";
@@ -79,6 +80,11 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     status: currentProductAccess.status,
     headers: { "Cache-Control": "no-store" },
   });
+  // ocr-progress.json carries OCR-extracted text (pages[].boxes[].text); it is derived data.
+  // The separately authorized original-source route stays open on refusal.
+  if (!await admitsDerivedCustomerData(membership.workspaceId, [id])) {
+    return NextResponse.json({ code: DERIVED_DATA_REFUSED }, { status: 403, headers: { "Cache-Control": "no-store" } });
+  }
   const progressKey = `${match.sanitizedKey.slice(0, -"/sanitized.pdf".length)}/ocr-progress.json`;
   const signed = presignWorkspaceProgressGet(signer, {
     workspaceId: membership.workspaceId,

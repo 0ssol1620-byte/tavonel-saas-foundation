@@ -5,6 +5,13 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+// These suites are about other gates; derived customer-data admission is pinned in derived-data-admission.test.ts.
+vi.mock("@/lib/derived-data-admission", () => ({
+  admitsDerivedCustomerData: async () => true,
+  DERIVED_DATA_REFUSED: "CUSTOMER_DATA_NOT_ENABLED_FOR_WORKSPACE",
+}));
+
+
 /*
   W1-A5 (PROGRAM-2026-11-04 §4.A "A5"): the signed answer receipt.
 

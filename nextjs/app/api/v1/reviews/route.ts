@@ -2,8 +2,9 @@ import { NextResponse } from "next/server";
 import { applyCandidatePatch } from "@/lib/collection-patch";
 import { mayPublish, registerCollectionArtifact } from "@/lib/compile-artifact-provenance";
 import { loadPreferredCollectionCandidate } from "@/lib/collection-storage";
-import { memberCollectionScopeRefusal } from "@/lib/member-source-scope";
+import { collectionSourceGroups, memberCollectionScopeRefusal } from "@/lib/member-source-scope";
 import { requireFoundationSession } from "@/lib/developer-auth";
+import { admitsDerivedCustomerData, DERIVED_DATA_REFUSED } from "@/lib/derived-data-admission";
 import { recordServerFunnel } from "@/lib/funnel-events";
 import { collectionCandidateKey, COLLECTION_ID_PATTERN } from "@/lib/immutable-keys";
 import { putWorkspaceCollectionCandidate } from "@/lib/r2-objects";
@@ -195,6 +196,13 @@ export async function GET(request: Request) {
   }
   const scopeRefusal = await memberCollectionScopeRefusal(auth.principal, collectionId);
   if (scopeRefusal) return refuse(scopeRefusal.code, scopeRefusal.status);
+  // Review reasons and patch labels (before/after) are derived from the collection's sources.
+  // Unprovable sources pass an empty list, which the v2 gate refuses (fail-closed).
+  const groups = await collectionSourceGroups(auth.principal.workspaceKey, collectionId);
+  const documentIds = groups && groups !== "unavailable" ? [...new Set(groups.flat())].sort() : [];
+  if (!await admitsDerivedCustomerData(auth.principal.workspaceKey, documentIds)) {
+    return refuse(DERIVED_DATA_REFUSED, 403);
+  }
   const listed = await listFoundationReviewDecisions(auth.principal.workspaceKey, collectionId, REVIEW_DECISION_READ_LIMIT);
   if (!listed.ok) return refuse(listed.code, 503);
   /*

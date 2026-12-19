@@ -49,6 +49,11 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     status: sourceAccess.code === "CONNECTOR_SOURCE_ACCESS_DENIED" ? 403 : 503,
     headers: { "Cache-Control": "no-store" },
   });
+  // OCR output is derived content; check before reading it from R2.
+  // The original source route stays open on refusal.
+  if (!await admitsDerivedCustomerData(membership.workspaceId, [id])) {
+    return NextResponse.json({ code: DERIVED_DATA_REFUSED }, { status: 403, headers: { "Cache-Control": "no-store" } });
+  }
   // The whole ocr.json is returned in one response, so it is read no larger than one response
   // can carry: a bigger document is a named 413 here, not a platform 500 after the read.
   const fetched = await getWorkspaceOcrJson(signer, membership.workspaceId, match.ocrJsonKey, new Date(), OCR_JSON_RESPONSE_MAX_BYTES);
@@ -63,10 +68,6 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     status: currentAccess.code === "CONNECTOR_SOURCE_ACCESS_DENIED" ? 403 : 503,
     headers: { "Cache-Control": "no-store" },
   });
-  // OCR output is derived content; the original source route stays open on refusal.
-  if (!await admitsDerivedCustomerData(membership.workspaceId, [id])) {
-    return NextResponse.json({ code: DERIVED_DATA_REFUSED }, { status: 403, headers: { "Cache-Control": "no-store" } });
-  }
   const currentUser = await getRequestUser(request);
   if (!currentUser || currentUser.id !== user.id) {
     return NextResponse.json({ code: "AUTH_REQUIRED" }, { status: 401, headers: { "Cache-Control": "no-store" } });
