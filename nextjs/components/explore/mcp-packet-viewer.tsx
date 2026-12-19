@@ -71,7 +71,8 @@ export default function McpPacketViewer({ exchange }: { exchange: ExploreProofEx
 
   const copyPayload = useCallback(async (pane: "request" | "response", text: string) => {
     try {
-      await navigator.clipboard?.writeText(text);
+      if (!navigator.clipboard?.writeText) return;
+      await navigator.clipboard.writeText(text);
       setCopiedPane(pane);
       window.setTimeout(() => {
         setCopiedPane((current) => (current === pane ? null : current));
