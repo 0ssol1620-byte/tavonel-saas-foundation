@@ -1,3 +1,4 @@
+import { isIsoDay } from "./iso-day";
 import { expandedTokens } from "./lexical-tokens";
 import type { RetrievalUnit } from "./retrieval-units";
 import type { RetrievalProfile } from "./retrieval-profile";
@@ -213,6 +214,10 @@ export async function persistRetrievalUnits(input: PersistUnitsInput): Promise<S
     authority_score: unit.authorityScore,
     content_digest: unit.contentDigest,
     search_tokens: expandedTokens(unit.text).slice(0, 5000),
+    // Omitted when absent so a unit without validity metadata keeps the exact row shape
+    // it had before the temporal columns existed (the columns default to NULL).
+    ...(unit.validFrom ? { valid_from: unit.validFrom } : {}),
+    ...(unit.validTo ? { valid_to: unit.validTo } : {}),
   }));
 
   const written = await insertRows(config, "/rest/v1/foundation_retrieval_units", rows, (batch) =>
@@ -444,12 +449,18 @@ export type StoredUnitRow = {
   entityIds: string[];
   evidenceIds: string[];
   authority: string | null;
+  /** Valid-time interval [validFrom, validTo), YYYY-MM-DD; null when the unit records none. */
+  validFrom: string | null;
+  validTo: string | null;
 };
 
 function toStoredUnit(row: Record<string, unknown>): StoredUnitRow | null {
   const unitId = String(row.unit_id ?? "");
   if (unitId.length === 0) return null;
   const bbox = Array.isArray(row.bbox1000) && row.bbox1000.length === 4 ? row.bbox1000.map(Number) : null;
+  const rawValidFrom = isIsoDay(row.valid_from) ? row.valid_from : null;
+  const rawValidTo = isIsoDay(row.valid_to) ? row.valid_to : null;
+  const inverted = rawValidFrom !== null && rawValidTo !== null && rawValidTo <= rawValidFrom;
   return {
     unitId,
     unitType: String(row.unit_type ?? ""),
@@ -462,6 +473,8 @@ function toStoredUnit(row: Record<string, unknown>): StoredUnitRow | null {
     entityIds: Array.isArray(row.entity_ids) ? row.entity_ids.map(String) : [],
     evidenceIds: Array.isArray(row.evidence_ids) ? row.evidence_ids.map(String) : [],
     authority: row.authority === null || row.authority === undefined ? null : String(row.authority),
+    validFrom: inverted ? null : rawValidFrom,
+    validTo: inverted ? null : rawValidTo,
   };
 }
 
@@ -533,7 +546,7 @@ export async function loadUnitsByIds(
   if (admittedIds.length === 0) return { ok: true as const, value: [] };
 
   const query = new URLSearchParams({
-    select: "unit_id,unit_type,document_id,document_version_key,text,page_number1,bbox1000,claim_ids,entity_ids,evidence_ids,authority",
+    select: "unit_id,unit_type,document_id,document_version_key,text,page_number1,bbox1000,claim_ids,entity_ids,evidence_ids,authority,valid_from,valid_to",
     workspace_key: `eq.${workspaceKey}`,
     compile_run_id: `eq.${compileRunId}`,
     unit_id: `in.(${admittedIds.join(",")})`,

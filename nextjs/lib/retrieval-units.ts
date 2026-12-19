@@ -29,6 +29,9 @@ export type RetrievalUnit = {
   authority: string | null;
   authorityScore: number | null;
   contentDigest: string;
+  /** Valid-time interval [validFrom, validTo), YYYY-MM-DD; omitted when the source chunk carries none. */
+  validFrom?: string | null;
+  validTo?: string | null;
 };
 
 function buildUnit(
@@ -46,13 +49,23 @@ function buildUnit(
     evidenceIds: string[];
     authority: string | null;
     authorityScore: number | null;
+    validFrom?: string | null;
+    validTo?: string | null;
   },
 ): RetrievalUnit {
+  const { validFrom, validTo, ...baseFields } = fields;
+  // Only non-null validity enters the digest: adding the columns must not change the
+  // contentDigest (or unit identity) of every undated unit already compiled.
+  const validity = {
+    ...(validFrom ? { validFrom } : {}),
+    ...(validTo ? { validTo } : {}),
+  };
   const withoutDigest = {
     unitType,
     collectionId: candidate.collectionId,
     worldManifestDigest: candidate.manifestDigest,
-    ...fields,
+    ...baseFields,
+    ...validity,
   };
   return {
     unitId: stableId("retrieval-unit", candidate.collectionId, unitType, discriminator),
@@ -136,6 +149,8 @@ export function compileSectionViewUnits(candidate: CollectionCandidateArtifact, 
       evidenceIds: [chunk.evidenceId],
       authority: chunk.authority,
       authorityScore: chunk.authorityScore,
+      validFrom: chunk.validFrom ?? null,
+      validTo: chunk.validTo ?? null,
     }));
 }
 
@@ -171,6 +186,8 @@ export function compileClaimViewUnits(
         evidenceIds: [chunk.evidenceId],
         authority: chunk.authority,
         authorityScore: chunk.authorityScore,
+        validFrom: chunk.validFrom ?? null,
+        validTo: chunk.validTo ?? null,
       }));
     }
   }
@@ -203,6 +220,8 @@ export function compileEntityViewUnits(candidate: CollectionCandidateArtifact, c
         evidenceIds: [chunk.evidenceId],
         authority: chunk.authority,
         authorityScore: chunk.authorityScore,
+        validFrom: chunk.validFrom ?? null,
+        validTo: chunk.validTo ?? null,
       }));
     }
   }
