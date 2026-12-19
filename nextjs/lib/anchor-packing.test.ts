@@ -1,0 +1,224 @@
+import { describe, expect, it } from "vitest";
+import {
+  ANCHOR_PACKING_ANCHOR_K,
+  ANCHOR_PACKING_DUP_COSINE_THRESHOLD,
+  ANCHOR_PACKING_PER_UNIT_TOKEN_OVERHEAD,
+  ANCHOR_PACKING_TAU_MIN,
+  ANCHOR_PACKING_TOKEN_BUDGET,
+  anchorPackingTokenCost,
+  cosineSimilarity,
+  estimateTokenCount,
+  rerankProbability,
+  selectAnchorPacked,
+  textCosineSimilarity,
+  type AnchorPackingCandidate,
+} from "./anchor-packing";
+
+const candidate = (
+  id: string,
+  text: string,
+  rerankScore: number | null,
+  embedding?: number[],
+): AnchorPackingCandidate => ({
+  id,
+  text,
+  rerankScore,
+  ...(embedding ? { embedding } : {}),
+});
+
+describe("anchor packing constants (research Patch 5)", () => {
+  it("pins Anchor-3 with tau_min 0.25, cosine 0.88 dedup and a 1,250-token budget", () => {
+    expect(ANCHOR_PACKING_ANCHOR_K).toBe(3);
+    expect(ANCHOR_PACKING_TAU_MIN).toBe(0.25);
+    expect(ANCHOR_PACKING_DUP_COSINE_THRESHOLD).toBe(0.88);
+    expect(ANCHOR_PACKING_TOKEN_BUDGET).toBe(1250);
+    expect(ANCHOR_PACKING_PER_UNIT_TOKEN_OVERHEAD).toBe(16);
+  });
+});
+
+describe("cosineSimilarity", () => {
+  it("computes cosine similarity for finite vectors", () => {
+    expect(cosineSimilarity([1, 2, 3], [1, 2, 3])).toBeCloseTo(1, 10);
+    expect(cosineSimilarity([1, 0], [0, 1])).toBe(0);
+    expect(cosineSimilarity([1, 0], [1, 1])).toBeCloseTo(1 / Math.sqrt(2), 10);
+    expect(cosineSimilarity([1, -1], [1, 1])).toBe(0);
+  });
+
+  it("is conservative (0) for empty, mismatched, zero or non-finite vectors", () => {
+    expect(cosineSimilarity([], [])).toBe(0);
+    expect(cosineSimilarity([1, 0], [1, 0, 0])).toBe(0);
+    expect(cosineSimilarity([0, 0], [1, 0])).toBe(0);
+    expect(cosineSimilarity([Number.NaN, 1], [1, 0])).toBe(0);
+    expect(cosineSimilarity(null, [1, 0])).toBe(0);
+    expect(cosineSimilarity(undefined, undefined)).toBe(0);
+  });
+});
+
+describe("rerankProbability", () => {
+  it("treats [0, 1] scores as normalized probabilities and maps raw logits through sigmoid", () => {
+    expect(rerankProbability(0.25)).toBe(0.25);
+    expect(rerankProbability(0)).toBe(0);
+    expect(rerankProbability(1)).toBe(1);
+    expect(rerankProbability(2)).toBeCloseTo(1 / (1 + Math.exp(-2)), 10);
+    expect(rerankProbability(-2)).toBeCloseTo(1 / (1 + Math.exp(2)), 10);
+    expect(rerankProbability(1000)).toBe(1);
+    expect(rerankProbability(-1000)).toBe(0);
+  });
+
+  it("returns 0 for missing or non-finite scores so they never pass the tau floor", () => {
+    expect(rerankProbability(null)).toBe(0);
+    expect(rerankProbability(undefined)).toBe(0);
+    expect(rerankProbability(Number.NaN)).toBe(0);
+    expect(rerankProbability(Number.POSITIVE_INFINITY)).toBe(0);
+  });
+});
+
+describe("token estimation", () => {
+  it("counts words, CJK characters and per-unit framing overhead deterministically", () => {
+    expect(estimateTokenCount("")).toBe(0);
+    expect(estimateTokenCount("abcdefgh")).toBe(2);
+    expect(estimateTokenCount("계약 해지")).toBe(4);
+    expect(estimateTokenCount("hello world")).toBeGreaterThan(0);
+    const text = "notice period is thirty days";
+    expect(anchorPackingTokenCost(text)).toBe(
+      estimateTokenCount(text) + ANCHOR_PACKING_PER_UNIT_TOKEN_OVERHEAD,
+    );
+  });
+
+  it("textCosineSimilarity recognises near-identical token sets and separates distinct text", () => {
+    expect(textCosineSimilarity("notice period is thirty days", "notice period is thirty days!")).toBeCloseTo(1, 10);
+    expect(textCosineSimilarity("notice period is thirty days", "unrelated appendix content")).toBe(0);
+  });
+});
+
+describe("selectAnchorPacked", () => {
+  const ORTHOGONAL = [
+    [1, 0, 0, 0],
+    [0, 1, 0, 0],
+    [0, 0, 1, 0],
+    [0, 0, 0, 1],
+    [1, 1, 0, 0],
+    [0, 1, 1, 0],
+  ];
+  const make = (ids: string[], scores: number[]) =>
+    ids.map((id, index) => candidate(
+      id,
+      `candidate ${id} evidence text about contract clause number ${id}`,
+      scores[index]!,
+      ORTHOGONAL[index % ORTHOGONAL.length],
+    ));
+
+  it("pins the requested anchors first (in anchor order) and drops non-anchors below tau_min", () => {
+    const candidates = make(["a1", "a2", "a3", "low", "ok"], [0.9, 0.8, 0.7, 0.2, 0.6]);
+    const result = selectAnchorPacked(candidates, { anchorIds: ["a2", "a1", "a3"] });
+    expect(result.selectedIds.slice(0, 3)).toEqual(["a2", "a1", "a3"]);
+    expect(result.anchorsSelected).toEqual(["a2", "a1", "a3"]);
+    expect(result.selectedIds).toContain("ok");
+    expect(result.selectedIds).not.toContain("low");
+    expect(result.droppedByTauMinIds).toEqual(["low"]);
+  });
+
+  it("anchors bypass tau_min but are still subject to duplicate and budget checks", () => {
+    const candidates = [
+      candidate("anchor", "anchor text that would otherwise fail the tau floor", 0.1, [1, 0, 0]),
+      candidate("low-non-anchor", "low scored non anchor text that must be dropped", 0.1, [0, 1, 0]),
+    ];
+    const result = selectAnchorPacked(candidates, { anchorIds: ["anchor"] });
+    expect(result.selectedIds).toEqual(["anchor"]);
+    expect(result.droppedByTauMinIds).toEqual(["low-non-anchor"]);
+  });
+
+  it("keeps a non-anchor exactly at tau_min and drops one just below it", () => {
+    const candidates = [
+      candidate("at-floor", "exactly at the relevance floor text", 0.25, [1, 0, 0]),
+      candidate("below-floor", "just below the relevance floor text", 0.2499, [0, 1, 0]),
+    ];
+    const result = selectAnchorPacked(candidates, { tauMin: 0.25 });
+    expect(result.selectedIds).toEqual(["at-floor"]);
+    expect(result.droppedByTauMinIds).toEqual(["below-floor"]);
+  });
+
+  it("drops cosine near-duplicates at or above the threshold (0.88 default) and keeps distinct units", () => {
+    const candidates = [
+      candidate("a1", "quarterly revenue was 420 million dollars", 0.95, [1, 0, 0]),
+      candidate("duplicate", "quarterly revenue was 420 million dollars again", 0.9, [0.95, 0.3122499, 0]),
+      candidate("distinct", "operating margin expanded to 24 percent", 0.7, [0.8, 0.6, 0]),
+    ];
+    const result = selectAnchorPacked(candidates);
+    expect(result.selectedIds).toEqual(["a1", "distinct"]);
+    expect(result.droppedByDuplicateIds).toEqual(["duplicate"]);
+  });
+
+  it("honours a custom duplicateCosineThreshold boundary (>= means duplicate)", () => {
+    const candidates = [
+      candidate("a", "alpha text", 0.9, [1, 0]),
+      candidate("b", "beta text", 0.8, [0.8, 0.6]), // cosine to a is exactly 0.8
+    ];
+    expect(selectAnchorPacked(candidates, { duplicateCosineThreshold: 0.8 }).selectedIds).toEqual(["a"]);
+    expect(selectAnchorPacked(candidates, { duplicateCosineThreshold: 0.8001 }).selectedIds).toEqual(["a", "b"]);
+  });
+
+  it("collapses a near-duplicate pinned anchor to the first anchor", () => {
+    const candidates = [
+      candidate("a1", "first anchor text for the question", 0.9, [1, 0, 0]),
+      candidate("a2", "second anchor near duplicate text", 0.8, [0.95, 0.31, 0]),
+      candidate("other", "distinct supporting text", 0.7, [0, 1, 0]),
+    ];
+    const result = selectAnchorPacked(candidates, { anchorIds: ["a1", "a2"] });
+    expect(result.selectedIds).toEqual(["a1", "other"]);
+    expect(result.anchorsSelected).toEqual(["a1"]);
+    expect(result.droppedByDuplicateIds).toEqual(["a2"]);
+  });
+
+  it("packs greedily within the token budget, skipping an oversized unit to fit a later smaller one", () => {
+    const anchor = candidate("anchor", "anchor text", 0.9, [1, 0, 0]);
+    const big = candidate("big", "very long candidate text ".repeat(40), 0.8, [0, 1, 0]);
+    const small = candidate("small", "small text", 0.7, [0, 0, 1]);
+    const budget = anchorPackingTokenCost(anchor.text) + anchorPackingTokenCost(small.text);
+    const result = selectAnchorPacked([anchor, big, small], { anchorIds: ["anchor"], tokenBudget: budget });
+    expect(result.selectedIds).toEqual(["anchor", "small"]);
+    expect(result.droppedByBudgetIds).toEqual(["big"]);
+    expect(result.usedTokens).toBe(budget);
+  });
+
+  it("caps the selection at limit without marking unvisited candidates as budget drops", () => {
+    const candidates = make(["a1", "a2", "a3", "a4"], [0.9, 0.8, 0.7, 0.6]);
+    const result = selectAnchorPacked(candidates, { anchorIds: ["a1"], limit: 2 });
+    expect(result.selectedIds).toEqual(["a1", "a2"]);
+    expect(result.droppedByBudgetIds).toEqual([]);
+    expect(selectAnchorPacked(candidates, { limit: 0 }).selectedIds).toEqual([]);
+  });
+
+  it("falls back to token-frequency cosine when embeddings are unavailable and still drops near-duplicates", () => {
+    const candidates = [
+      candidate("a1", "notice period is thirty days for termination", 0.95),
+      candidate("dup", "notice period is thirty days for termination", 0.9),
+      candidate("distinct", "unrelated appendix content about fees", 0.7),
+    ];
+    const result = selectAnchorPacked(candidates);
+    expect(result.selectedIds).toEqual(["a1", "distinct"]);
+    expect(result.droppedByDuplicateIds).toEqual(["dup"]);
+  });
+
+  it("ignores unknown anchor ids and duplicate candidate ids", () => {
+    const candidates = [
+      candidate("a", "first text", 0.9, [1, 0]),
+      candidate("a", "duplicate id text", 0.1, [0, 1]),
+      candidate("b", "second text", 0.8, [0, 1]),
+    ];
+    const result = selectAnchorPacked(candidates, { anchorIds: ["missing", "b"] });
+    expect(result.selectedIds).toEqual(["b", "a"]);
+    expect(result.anchorsSelected).toEqual(["b"]);
+  });
+
+  it("validates tokenBudget, tauMin, duplicateCosineThreshold and limit bounds", () => {
+    const one = [candidate("a", "text", 0.9)];
+    expect(() => selectAnchorPacked(one, { tokenBudget: 0 })).toThrow(/tokenBudget/);
+    expect(() => selectAnchorPacked(one, { tokenBudget: 12.5 })).toThrow(/tokenBudget/);
+    expect(() => selectAnchorPacked(one, { tauMin: 0 })).toThrow(/tauMin/);
+    expect(() => selectAnchorPacked(one, { tauMin: 1.1 })).toThrow(/tauMin/);
+    expect(() => selectAnchorPacked(one, { duplicateCosineThreshold: 0 })).toThrow(/duplicateCosineThreshold/);
+    expect(() => selectAnchorPacked(one, { duplicateCosineThreshold: 1.2 })).toThrow(/duplicateCosineThreshold/);
+    expect(() => selectAnchorPacked(one, { limit: -1 })).toThrow(/limit/);
+  });
+});

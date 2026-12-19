@@ -95,6 +95,16 @@ export const RESERVED_HOSTED_PROFILE_ID_V2 = "bge-m3-cloudflare-v2";
 export const CLOUDFLARE_BGE_M3_MODEL = "BAAI/bge-m3";
 export const CLOUDFLARE_BGE_RERANKER_BASE_MODEL = "BAAI/bge-reranker-base";
 export const CLOUDFLARE_MODEL_REVISION = "cf-2025-03-17";
+/*
+  Context windows of the two rerankers, kept as named constants so a profile switch
+  cannot silently inherit the wrong truncation length. BGE-M3 embeds 8,192 tokens and
+  bge-reranker-v2-m3 natively scores 8,192; the hosted Workers AI bge-reranker-base
+  scores only the first 512 tokens (the hosted adapter windows text to 3,500 chars
+  accordingly). Moving production to the 8,192-token model is a new profile + reindex,
+  not a runtime flag flip.
+*/
+export const BGE_RERANKER_V2_M3_MAX_TOKENS = 8192;
+export const CLOUDFLARE_BGE_RERANKER_BASE_MAX_TOKENS = 512;
 /** The catalogue ids the retrieval gateway sends to Workers AI. */
 export const CLOUDFLARE_GATEWAY_EMBED_MODEL = "@cf/baai/bge-m3";
 export const CLOUDFLARE_GATEWAY_RERANK_MODEL = "@cf/baai/bge-reranker-base";

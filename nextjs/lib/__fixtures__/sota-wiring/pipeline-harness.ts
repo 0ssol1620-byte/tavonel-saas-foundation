@@ -44,6 +44,10 @@ export type Scenario = {
   units: StoredUnit[];
   facetLexicalIds: string[];
   sourceBlocked: boolean;
+  /** Profile-scoped unit embeddings returned by foundation_retrieval_embeddings (keyed by unit id). */
+  embeddings: Record<string, number[]>;
+  /** Simulates a failed foundation_retrieval_embeddings read (HTTP 500). */
+  embeddingsFail: boolean;
 };
 
 export function createHarness() {
@@ -59,7 +63,7 @@ export function createHarness() {
         retrieval_profile_id: PROFILE.id, status: "completed", unit_count: units.length, embedding_count: units.length,
       }],
       lexicalIds: ["retrieval-unit-1", "retrieval-unit-3"], lexicalRules: [], denseIds: ["retrieval-unit-2", "retrieval-unit-1"],
-      units, facetLexicalIds: [], sourceBlocked: false,
+      units, facetLexicalIds: [], sourceBlocked: false, embeddings: {}, embeddingsFail: false,
     };
     state.requests = [];
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://fixture.supabase.co");
@@ -81,6 +85,14 @@ export function createHarness() {
       if (href.includes("/foundation_retrieval_profiles")) return json([{ id: PROFILE.id }]);
       if (href.includes("/foundation_retrieval_compile_runs")) return json(scenario.runRows);
       if (href.includes("/foundation_retrieval_unit_quarantines")) return json([]);
+      if (href.includes("/foundation_retrieval_embeddings")) {
+        if (scenario.embeddingsFail) return json(null, false);
+        const match = /unit_id=in\.\(([^)]*)\)/.exec(decodeURIComponent(href));
+        const wanted = match ? match[1].split(",").filter(Boolean) : Object.keys(scenario.embeddings);
+        return json(wanted
+          .filter((id) => id in scenario.embeddings)
+          .map((id) => ({ unit_id: id, embedding: `[${scenario.embeddings[id]!.join(",")}]` })));
+      }
       if (href.includes("/foundation_retrieval_units")) {
         const match = /unit_id=in\.\(([^)]*)\)/.exec(decodeURIComponent(href));
         if (match) {

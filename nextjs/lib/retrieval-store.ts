@@ -594,6 +594,77 @@ export async function loadUnitDocumentIds(
   return { ok: true as const, value: documentOf };
 }
 
+// Parses a pgvector value as returned by PostgREST: normally the literal text form
+// "[0.1,0.2,...]", but accept an already-decoded number array as well. Malformed rows
+// return null so the caller can fall back to text similarity instead of poisoning a
+// cosine comparison with NaN.
+function parseEmbeddingVector(value: unknown): number[] | null {
+  let parts: unknown[];
+  if (Array.isArray(value)) {
+    parts = value;
+  } else if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (!trimmed.startsWith("[") || !trimmed.endsWith("]")) return null;
+    const body = trimmed.slice(1, -1).trim();
+    if (body.length === 0) return null;
+    parts = body.split(",");
+  } else {
+    return null;
+  }
+  const vector = parts.map((part) => (typeof part === "number" ? part : Number(String(part).trim())));
+  if (vector.length === 0 || vector.some((component) => !Number.isFinite(component))) return null;
+  return vector;
+}
+
+/**
+ * Loads profile-scoped unit embeddings for the already-admitted candidate ids so the
+ * Anchor-3 packing stage can suppress cosine near-duplicates without a new RPC. The
+ * caller passes only units that survived projection, source-access and World Gate; the
+ * query is scoped to (workspace_key, retrieval_profile_id, unit_id in (...)). A row
+ * whose vector is unreadable is omitted rather than failing the request, and packing
+ * falls back to token-similarity for missing vectors.
+ */
+export async function loadRetrievalEmbeddings(params: {
+  workspaceKey: string;
+  retrievalProfileId: string;
+  unitIds: string[];
+}): Promise<StoreResult<Map<string, number[]>>> {
+  if (
+    !validScope(params.workspaceKey)
+    || typeof params.retrievalProfileId !== "string"
+    || params.retrievalProfileId.length === 0
+    || params.retrievalProfileId.length > 128
+  ) return fail("RETRIEVAL_SCOPE_INVALID");
+  const unique = [...new Set(params.unitIds)];
+  const vectors = new Map<string, number[]>();
+  if (unique.length === 0) return { ok: true as const, value: vectors };
+  const config = readSupabaseAdminConfig();
+  if (!config) return fail("RETRIEVAL_STORE_NOT_CONFIGURED");
+  for (let start = 0; start < unique.length; start += 100) {
+    const query = new URLSearchParams({
+      select: "unit_id,embedding",
+      workspace_key: `eq.${params.workspaceKey}`,
+      retrieval_profile_id: `eq.${params.retrievalProfileId}`,
+      unit_id: `in.(${unique.slice(start, start + 100).join(",")})`,
+    });
+    let response: Response;
+    try {
+      response = await supabaseAdminRequest(config, `/rest/v1/foundation_retrieval_embeddings?${query}`);
+    } catch {
+      return fail("RETRIEVAL_STORE_READ_FAILED");
+    }
+    if (!response.ok) return fail("RETRIEVAL_STORE_READ_FAILED");
+    const rows = (await response.json().catch(() => null)) as Array<Record<string, unknown>> | null;
+    if (!Array.isArray(rows)) return fail("RETRIEVAL_STORE_READ_FAILED");
+    for (const row of rows) {
+      if (typeof row.unit_id !== "string" || row.unit_id.length === 0) continue;
+      const vector = parseEmbeddingVector(row.embedding);
+      if (vector) vectors.set(row.unit_id, vector);
+    }
+  }
+  return { ok: true as const, value: vectors };
+}
+
 // Loads the claim/entity ids of the units a query already matched, to seed the structure
 // path (structure-search.ts ranks by overlap against these). Kept separate from
 // loadUnitsByIds because it runs BEFORE fusion, on a small seed set, and needs no text.

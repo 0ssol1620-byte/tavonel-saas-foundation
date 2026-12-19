@@ -1,0 +1,261 @@
+import { tokens } from "./lexical-tokens";
+import { SOTA_SEMANTIC_ANCHOR_K } from "./sota-fusion";
+
+/*
+  Anchor-3 dynamic packing for the SOTAWIRE measurement arm (research Patch 5).
+
+  The cross-encoder rerank stage hands over a ranked list of candidates, but the
+  reader has a fixed small token budget (1,000-1,450 tokens). Two failure modes
+  survive plain top-K truncation:
+
+    1. Near-duplicate clusters (cosine >= 0.88 on the embedding vectors) can take
+       several of the limited slots with the same statement.
+    2. Low-relevance candidates below the score floor (tau_min = 0.25) still enter
+       the context and dilute the evidence the reader actually needs.
+
+  This module composes three deterministic steps, matching the reference recipe:
+
+    1. Pin up to Anchor-3 candidates first (highest cross-encoder scores; the
+       caller already excludes stubs shorter than 20 chars).
+    2. Greedily pack the remaining candidates in rerank order, dropping any
+       non-anchor whose normalized reranker probability is below tau_min.
+    3. Drop any candidate whose cosine similarity to an already-selected
+       candidate is >= duplicateCosineThreshold (0.88), and skip candidates that
+       would exceed the token budget (per-unit overhead 16 tokens).
+
+  Embedding vectors are preferred for the cosine check. When the caller has no
+  usable vectors (missing/unavailable embeddings), the module falls back to a
+  deterministic token-frequency cosine over the same text so near-identical
+  chunks are still suppressed; it never treats a missing vector as a duplicate.
+  Reranker scores are accepted either as an already-normalized probability in
+  [0, 1] (TEI / Workers AI adapters) or as a raw logit outside that range, which
+  is mapped through the logistic sigmoid.
+*/
+
+/** Anchor slots pinned ahead of the greedy pack. Matches SOTA_SEMANTIC_ANCHOR_K (3). */
+export const ANCHOR_PACKING_ANCHOR_K = SOTA_SEMANTIC_ANCHOR_K;
+
+/** Default reader token budget for the packed context. */
+export const ANCHOR_PACKING_TOKEN_BUDGET = 1250;
+
+/** Default score floor for non-anchor candidates. */
+export const ANCHOR_PACKING_TAU_MIN = 0.25;
+
+/** Default cosine threshold at or above which a candidate is a near-duplicate. */
+export const ANCHOR_PACKING_DUP_COSINE_THRESHOLD = 0.88;
+
+/** Per-unit framing overhead added to the estimated text token count. */
+export const ANCHOR_PACKING_PER_UNIT_TOKEN_OVERHEAD = 16;
+
+export type AnchorPackingCandidate = {
+  id: string;
+  text: string;
+  /** Cross-encoder score: probability in [0, 1] or raw logit; null/undefined means unscored. */
+  rerankScore: number | null | undefined;
+  /** Optional unit embedding for the cosine duplicate check. */
+  embedding?: readonly number[] | null;
+};
+
+export type AnchorPackingOptions = {
+  /** Candidate ids guaranteed the earliest slots (in this order) when present. */
+  anchorIds?: readonly string[];
+  tokenBudget?: number;
+  tauMin?: number;
+  duplicateCosineThreshold?: number;
+  /** Optional hard slot cap (e.g. the API contextLimit). Unset = no slot cap. */
+  limit?: number;
+};
+
+export type AnchorPackingResult = {
+  selectedIds: string[];
+  anchorsSelected: string[];
+  usedTokens: number;
+  droppedByTauMinIds: string[];
+  droppedByDuplicateIds: string[];
+  droppedByBudgetIds: string[];
+};
+
+function isFiniteVector(vector: readonly number[] | null | undefined): vector is readonly number[] {
+  return Array.isArray(vector) && vector.length > 0 && vector.every((value) => typeof value === "number" && Number.isFinite(value));
+}
+
+/** Cosine similarity; empty, mismatched-dimension or non-finite vectors are incomparable and return 0. */
+export function cosineSimilarity(
+  left: readonly number[] | null | undefined,
+  right: readonly number[] | null | undefined,
+): number {
+  if (!isFiniteVector(left) || !isFiniteVector(right) || left.length !== right.length) return 0;
+  let dot = 0;
+  let leftNorm = 0;
+  let rightNorm = 0;
+  for (let index = 0; index < left.length; index += 1) {
+    const a = left[index]!;
+    const b = right[index]!;
+    dot += a * b;
+    leftNorm += a * a;
+    rightNorm += b * b;
+  }
+  if (leftNorm === 0 || rightNorm === 0) return 0;
+  return dot / (Math.sqrt(leftNorm) * Math.sqrt(rightNorm));
+}
+
+/**
+ * Normalize a reranker score to a [0, 1] probability. Hosted adapters with
+ * normalized outputs already emit probabilities; raw logits are passed through
+ * the logistic sigmoid (the convention of the reference recipe).
+ */
+export function rerankProbability(score: number | null | undefined): number {
+  if (typeof score !== "number" || !Number.isFinite(score)) return 0;
+  if (score >= 0 && score <= 1) return score;
+  if (score >= 700) return 1;
+  if (score <= -700) return 0;
+  return 1 / (1 + Math.exp(-score));
+}
+
+/**
+ * Deterministic budget token estimator (no model tokenizer is loaded in the
+ * request runtime): CJK characters count one token each, Latin/number runs
+ * count ceil(chars / 4), other non-whitespace symbols count one.
+ */
+export function estimateTokenCount(text: string): number {
+  let count = 0;
+  const matches = text.match(/[\u3400-\u9fff\u3040-\u30ff\uac00-\ud7af]|[A-Za-z0-9_]+|[^\s]/gu) ?? [];
+  for (const token of matches) {
+    count += /^[A-Za-z0-9_]+$/.test(token) ? Math.max(1, Math.ceil(token.length / 4)) : 1;
+  }
+  return count;
+}
+
+/** Token cost charged against the packing budget for one candidate. */
+export function anchorPackingTokenCost(text: string): number {
+  return estimateTokenCount(text) + ANCHOR_PACKING_PER_UNIT_TOKEN_OVERHEAD;
+}
+
+function tokenFrequencyVector(text: string): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const token of tokens(text)) counts.set(token, (counts.get(token) ?? 0) + 1);
+  return counts;
+}
+
+function sparseCosine(left: ReadonlyMap<string, number>, right: ReadonlyMap<string, number>): number {
+  if (left.size === 0 || right.size === 0) return 0;
+  const [smaller, larger] = left.size <= right.size ? [left, right] : [right, left];
+  let dot = 0;
+  let leftNorm = 0;
+  let rightNorm = 0;
+  for (const value of left.values()) leftNorm += value * value;
+  for (const value of right.values()) rightNorm += value * value;
+  for (const [token, value] of smaller) {
+    const other = larger.get(token);
+    if (other !== undefined) dot += value * other;
+  }
+  if (leftNorm === 0 || rightNorm === 0) return 0;
+  return dot / (Math.sqrt(leftNorm) * Math.sqrt(rightNorm));
+}
+
+/** Token-frequency cosine, used only when embeddings are unavailable. */
+export function textCosineSimilarity(left: string, right: string): number {
+  return sparseCosine(tokenFrequencyVector(left), tokenFrequencyVector(right));
+}
+
+function assertOptions(options: AnchorPackingOptions): Required<Omit<AnchorPackingOptions, "limit">> & { limit?: number } {
+  const tokenBudget = options.tokenBudget ?? ANCHOR_PACKING_TOKEN_BUDGET;
+  if (!Number.isInteger(tokenBudget) || tokenBudget < 1) {
+    throw new Error("anchor packing tokenBudget must be a positive integer");
+  }
+  const tauMin = options.tauMin ?? ANCHOR_PACKING_TAU_MIN;
+  if (!Number.isFinite(tauMin) || tauMin <= 0 || tauMin > 1) {
+    throw new Error("anchor packing tauMin must be a finite number in (0, 1]");
+  }
+  const duplicateCosineThreshold = options.duplicateCosineThreshold ?? ANCHOR_PACKING_DUP_COSINE_THRESHOLD;
+  if (!Number.isFinite(duplicateCosineThreshold) || duplicateCosineThreshold <= 0 || duplicateCosineThreshold > 1) {
+    throw new Error("anchor packing duplicateCosineThreshold must be a finite number in (0, 1]");
+  }
+  if (options.limit !== undefined && (!Number.isInteger(options.limit) || options.limit < 0)) {
+    throw new Error("anchor packing limit must be a non-negative integer");
+  }
+  return {
+    anchorIds: options.anchorIds ?? [],
+    tokenBudget,
+    tauMin,
+    duplicateCosineThreshold,
+    ...(options.limit !== undefined ? { limit: options.limit } : {}),
+  };
+}
+
+export function selectAnchorPacked(
+  candidates: readonly AnchorPackingCandidate[],
+  options: AnchorPackingOptions = {},
+): AnchorPackingResult {
+  const { anchorIds, tokenBudget, tauMin, duplicateCosineThreshold, limit } = assertOptions(options);
+  const byId = new Map<string, AnchorPackingCandidate>();
+  for (const candidate of candidates) {
+    if (!byId.has(candidate.id)) byId.set(candidate.id, candidate);
+  }
+
+  const ordered: Array<{ candidate: AnchorPackingCandidate; isAnchor: boolean }> = [];
+  const seen = new Set<string>();
+  for (const id of anchorIds) {
+    const candidate = byId.get(id);
+    if (!candidate || seen.has(id)) continue;
+    seen.add(id);
+    ordered.push({ candidate, isAnchor: true });
+  }
+  for (const candidate of candidates) {
+    if (seen.has(candidate.id)) continue;
+    seen.add(candidate.id);
+    ordered.push({ candidate, isAnchor: false });
+  }
+
+  const useEmbeddings = ordered.length > 0 && ordered.every(({ candidate }) => isFiniteVector(candidate.embedding));
+  const sparseById = new Map<string, Map<string, number>>();
+  if (!useEmbeddings) {
+    for (const { candidate } of ordered) sparseById.set(candidate.id, tokenFrequencyVector(candidate.text));
+  }
+
+  const similarity = (left: AnchorPackingCandidate, right: AnchorPackingCandidate): number =>
+    useEmbeddings
+      ? cosineSimilarity(left.embedding, right.embedding)
+      : sparseCosine(sparseById.get(left.id)!, sparseById.get(right.id)!);
+
+  const selected: AnchorPackingCandidate[] = [];
+  const anchorsSelected: string[] = [];
+  const droppedByTauMinIds: string[] = [];
+  const droppedByDuplicateIds: string[] = [];
+  const droppedByBudgetIds: string[] = [];
+  let usedTokens = 0;
+
+  for (const { candidate, isAnchor } of ordered) {
+    if (limit !== undefined && selected.length >= limit) break;
+
+    const probability = rerankProbability(candidate.rerankScore);
+    if (!isAnchor && probability < tauMin) {
+      droppedByTauMinIds.push(candidate.id);
+      continue;
+    }
+
+    if (selected.some((picked) => similarity(candidate, picked) >= duplicateCosineThreshold)) {
+      droppedByDuplicateIds.push(candidate.id);
+      continue;
+    }
+
+    const cost = anchorPackingTokenCost(candidate.text);
+    if (usedTokens + cost > tokenBudget) {
+      droppedByBudgetIds.push(candidate.id);
+      continue;
+    }
+
+    selected.push(candidate);
+    if (isAnchor) anchorsSelected.push(candidate.id);
+    usedTokens += cost;
+  }
+
+  return {
+    selectedIds: selected.map((candidate) => candidate.id),
+    anchorsSelected,
+    usedTokens,
+    droppedByTauMinIds,
+    droppedByDuplicateIds,
+    droppedByBudgetIds,
+  };
+}
