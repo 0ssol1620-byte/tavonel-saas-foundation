@@ -288,7 +288,8 @@ export const STAGE3_TOOL_DEFINITIONS = [
     description:
       "Reports one compile job of this workspace: its state, how many documents are ready of how many, how many are " +
       "blocked, its error code and its times. Names no document and no other job; a job id that is not this " +
-      "workspace's is not found. Budget is not recorded. Read-only.",
+      "workspace's is not found. A token limited to Worlds cannot use this tool: a compile job belongs to no World. " +
+      "Budget is not recorded. Read-only.",
     inputSchema: { type: "object", properties: { job_id: jobProperty }, required: ["job_id"], additionalProperties: false },
     outputSchema: OUTPUT_SCHEMAS.get_compile_status,
     annotations: READ_ONLY_TOOL_ANNOTATIONS,
@@ -546,8 +547,13 @@ export function createStage3Tools(input: Stage3Input) {
       try {
         payload = obj(await call({ method: "GET", path: `/api/compile-jobs/${encodeURIComponent(jobId)}` }));
       } catch (error) {
-        // Not this workspace's, not in the caller's source scope and not there are one answer.
         const text = error instanceof Error ? error.message : "";
+        // A token limited to Worlds is refused by its dispatcher before the route (a compile job belongs to no World).
+        // That is the token's limit, not a missing job, so it is not collapsed into NOT_FOUND.
+        if (/^API_ERROR_403: ACCESS_DENIED\b/.test(text)) {
+          refuse("ACCESS_DENIED: get_compile_status is not available to a token limited to Worlds; a compile job belongs to no World");
+        }
+        // Not this workspace's, not in the caller's source scope and not there are one answer.
         if (/^API_ERROR_(?:400|403|404)\b/.test(text)) refuse("NOT_FOUND: no such compile job");
         throw error;
       }

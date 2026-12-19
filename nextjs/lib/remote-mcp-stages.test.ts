@@ -579,15 +579,27 @@ describe("stage-2 tools", () => {
       const outcome = await run("compare_vintages", { ...args, known_at_to: "2026-03-01T00:00:00Z" });
       expect(outcome.result.structuredContent).toMatchObject({ from: D1, to: D1, identical: true });
     });
-    it("refuses a missing, malformed or future instant, and says valid time is not recorded when asked for it", async () => {
+    it("refuses a missing, malformed or future instant, names the argument, and says valid time is not recorded when asked for it", async () => {
       const future = new Date(Date.now() + 86_400_000).toISOString();
-      for (const bad of [{ world_id: WORLD, known_at_from: args.known_at_from }, { ...args, known_at_to: "yesterday" }, { ...args, known_at_to: future }, { ...args, known_at_to: "2026-08-01" }, { ...args, valid_at: "2026-01-01T00:00:00Z" }, { ...args, as_of: "2026-01-01" }]) {
+      const cases: Array<[Json, RegExp]> = [
+        [{ world_id: WORLD, known_at_from: args.known_at_from }, /^INPUT_INVALID: known_at_to is required/],
+        [{ ...args, known_at_from: "yesterday" }, /^INPUT_INVALID: known_at_from: KNOWN_AT_INVALID/],
+        [{ ...args, known_at_from: future }, /^INPUT_INVALID: known_at_from: KNOWN_AT_IN_FUTURE/],
+        [{ ...args, known_at_to: "yesterday" }, /^INPUT_INVALID: known_at_to: KNOWN_AT_INVALID/],
+        [{ ...args, known_at_to: future }, /^INPUT_INVALID: known_at_to: KNOWN_AT_IN_FUTURE/],
+        [{ ...args, known_at_to: "2026-08-01" }, /^INPUT_INVALID: known_at_to: KNOWN_AT_INVALID/],
+      ];
+      for (const [bad, expected] of cases) expect(errorText(await tool("compare_vintages", bad)), JSON.stringify(bad)).toMatch(expected);
+      for (const bad of [{ ...args, valid_at: "2026-01-01T00:00:00Z" }, { ...args, as_of: "2026-01-01" }]) {
         expect(errorText(await tool("compare_vintages", bad)), JSON.stringify(bad)).toMatch(/^INPUT_INVALID/);
       }
       expect(hoisted.calls).toEqual([]);
     });
-    it("an instant before the first activation is the route's 404 as the result", async () => {
-      expect(errorText(await tool("compare_vintages", { ...args, known_at_from: "2025-06-01T00:00:00Z" }))).toMatch(/^API_ERROR_404: KNOWN_AT_BEFORE_FIRST_ACTIVATION/);
+    it("an instant before the first activation is the route's 404 as the result, naming the argument that fell before it", async () => {
+      expect(errorText(await tool("compare_vintages", { ...args, known_at_from: "2025-06-01T00:00:00Z" })))
+        .toMatch(/^API_ERROR_404: KNOWN_AT_BEFORE_FIRST_ACTIVATION \(known_at_from is before this World's first activation\)$/);
+      expect(errorText(await tool("compare_vintages", { ...args, known_at_to: "2025-06-01T00:00:00Z" })))
+        .toMatch(/^API_ERROR_404: KNOWN_AT_BEFORE_FIRST_ACTIVATION \(known_at_to is before this World's first activation\)$/);
     });
   });
 

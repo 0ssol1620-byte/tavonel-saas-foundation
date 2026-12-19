@@ -34,6 +34,7 @@ const hoisted = vi.hoisted(() => ({
   askRefusal: null as null | { code: string; retryAfter: string | null },
   jobs: new Map<string, { workspace: string; job: Record<string, unknown> }>(),
   jobStatus: 200,
+  jobCode: "COMPILE_JOB_STORE_READ_FAILED",
 }));
 const mocks = vi.hoisted(() => ({ authenticateKey: vi.fn(), toolCall: vi.fn(async () => null), timing: vi.fn(async () => "not_recorded") }));
 
@@ -86,7 +87,7 @@ vi.mock("../app/api/compile-jobs/[jobId]/route", () => ({
   GET: async (request: Request, context: { params: Promise<{ jobId: string }> }) => {
     const { jobId } = await context.params;
     hoisted.calls.push({ kind: "job", url: request.url, auth: request.headers.get("authorization") });
-    if (hoisted.jobStatus !== 200) return Response.json({ code: "COMPILE_JOB_STORE_READ_FAILED" }, { status: hoisted.jobStatus });
+    if (hoisted.jobStatus !== 200) return Response.json({ code: hoisted.jobCode }, { status: hoisted.jobStatus });
     const entry = hoisted.jobs.get(jobId);
     if (!entry || entry.workspace !== workspaceOf(request)) return Response.json({ code: "COMPILE_JOB_NOT_FOUND" }, { status: 404 });
     return Response.json({ code: "OK", job: entry.job });
@@ -234,6 +235,7 @@ beforeEach(() => {
   hoisted.askRefusal = null;
   hoisted.jobs = new Map();
   hoisted.jobStatus = 200;
+  hoisted.jobCode = "COMPILE_JOB_STORE_READ_FAILED";
   seed();
   for (const key of Object.keys(principals)) delete principals[key];
   principals["tvnl_live_a"] = { workspaceKey: A, scopes: READ_SCOPES, authorizationRevision: 4 };
@@ -595,6 +597,15 @@ describe("get_compile_status", () => {
     expect(foreign).toBe(absent);
     hoisted.jobStatus = 403;
     expect(errorText(await tool("get_compile_status", { job_id: "job-1" }))).toBe(absent);
+  });
+
+  it("says a World-limited token's denial as ACCESS_DENIED, not as a job that is not found", async () => {
+    // A World-limited token's dispatcher refuses /api/compile-jobs/{id} before the route (the job belongs to no World).
+    hoisted.jobStatus = 403;
+    hoisted.jobCode = "ACCESS_DENIED";
+    const denied = await tool("get_compile_status", { job_id: "job-1" });
+    expect(errorText(denied)).toMatch(/^ACCESS_DENIED/);
+    expect(errorText(denied)).not.toMatch(/NOT_FOUND/);
   });
 
   it("passes a failing store on as the route's own code and refuses a malformed id and extra arguments", async () => {
