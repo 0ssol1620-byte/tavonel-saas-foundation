@@ -452,6 +452,8 @@ export type StoredUnitRow = {
   /** Valid-time interval [validFrom, validTo), YYYY-MM-DD; null when the unit records none. */
   validFrom: string | null;
   validTo: string | null;
+  /** True when a stored interval was inverted (validTo <= validFrom) and ignored at hydration. */
+  invertedValidityInterval: boolean;
 };
 
 function toStoredUnit(row: Record<string, unknown>): StoredUnitRow | null {
@@ -475,6 +477,7 @@ function toStoredUnit(row: Record<string, unknown>): StoredUnitRow | null {
     authority: row.authority === null || row.authority === undefined ? null : String(row.authority),
     validFrom: inverted ? null : rawValidFrom,
     validTo: inverted ? null : rawValidTo,
+    invertedValidityInterval: inverted,
   };
 }
 

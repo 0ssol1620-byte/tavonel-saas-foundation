@@ -565,7 +565,21 @@ export type SotaDiagnostics = {
   claimCount: number;
   entityCount: number;
   pprCount: number;
+  /** PPR graph/edge diagnostics (integers only; never entity keys or term text). */
+  pprEdgeCount: number;
+  pprMentionEdgeCount: number;
+  pprSynonymyEdgeCount: number;
+  pprMatchedEntityCount: number;
+  pprEntitySeedCount: number;
+  pprDenseFallback: boolean;
   linkExpansionCount: number;
+  /** Link-expansion link diagnostics (integers only; never link endpoints or fact text). */
+  linkExpansionLinkCount: number;
+  linkExpansionFactCount: number;
+  linkExpansionCooccurrenceCount: number;
+  linkExpansionSemanticCount: number;
+  linkExpansionTemporalCount: number;
+  linkExpansionCausalCount: number;
   mmrDeferredCount: number;
   expandedPoolCount: number;
   /* Anchor-3 dynamic packing diagnostics; present only when `packing` was requested. */

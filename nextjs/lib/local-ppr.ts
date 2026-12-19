@@ -234,7 +234,39 @@ function entityDegree(entToRegionIds: EntToRegions, key: string): number {
  * Returns denseRegionScores keys ranked by PPR mass (positive mass only), 1-based ranks, topK.
  * With no matched entity seeds (or no positive reset mass) returns the dense fallback ranking.
  */
+export type LocalPprRunDiagnostics = {
+  /** True when PPR did not run on graph mass and returned the dense ranking instead. */
+  denseFallback: boolean;
+  /** Entity seeds actually admitting reset mass (after finite/positive filtering and maxEntitySeeds). */
+  entitySeedCount: number;
+  mentionEdgeCount: number;
+  synonymyEdgeCount: number;
+};
+
+export type LocalPprRunResult = {
+  list: RankedList;
+  diagnostics: LocalPprRunDiagnostics;
+};
+
+function edgeCounts(graph: LocalPprGraph): { mentionEdgeCount: number; synonymyEdgeCount: number } {
+  let mentionEdgeCount = 0;
+  let synonymyEdgeCount = 0;
+  for (const edge of graph.edges) {
+    if (edge.kind === "mention") mentionEdgeCount += 1;
+    else if (edge.kind === "synonymy") synonymyEdgeCount += 1;
+  }
+  return { mentionEdgeCount, synonymyEdgeCount };
+}
+
 export function runC1LocalPpr(input: LocalPprInput): RankedList {
+  return runC1LocalPprDetailed(input).list;
+}
+
+/**
+ * Same computation as runC1LocalPpr, also returning integer edge/seed diagnostics. Kept separate
+ * so the public ranking function keeps its array return type for existing callers.
+ */
+export function runC1LocalPprDetailed(input: LocalPprInput): LocalPprRunResult {
   const topK = input.topK ?? SOTA_PPR_TOP_K;
   const damping = input.damping ?? SOTA_PPR_DAMPING;
   const passageNodeWeight = input.passageNodeWeight ?? SOTA_PPR_PASSAGE_WEIGHT;
@@ -251,7 +283,17 @@ export function runC1LocalPpr(input: LocalPprInput): RankedList {
   assertFiniteNumber(tolerance, "tolerance");
   if (tolerance <= 0) throw new Error("tolerance must be positive");
 
-  if (input.matchedEntities.length === 0) return denseFallback(input.denseRegionScores, topK);
+  const counts = edgeCounts(input.graph);
+  const fallback = (): LocalPprRunResult => ({
+    list: denseFallback(input.denseRegionScores, topK),
+    diagnostics: { denseFallback: true, entitySeedCount: 0, ...counts },
+  });
+  const done = (list: RankedList, entitySeedCount: number): LocalPprRunResult => ({
+    list,
+    diagnostics: { denseFallback: false, entitySeedCount, ...counts },
+  });
+
+  if (input.matchedEntities.length === 0) return fallback();
 
   const nodeIndex = new Map<string, number>();
   const addNode = (id: string): number => {
@@ -264,7 +306,7 @@ export function runC1LocalPpr(input: LocalPprInput): RankedList {
   for (const passageId of input.graph.passageIds) addNode(passageId);
   for (const entityKey of input.graph.entityKeys) addNode(entityKey);
   const nodeCount = nodeIndex.size;
-  if (nodeCount === 0) return denseFallback(input.denseRegionScores, topK);
+  if (nodeCount === 0) return fallback();
 
   const reset = new Float64Array(nodeCount);
 
@@ -293,11 +335,11 @@ export function runC1LocalPpr(input: LocalPprInput): RankedList {
     reset[index] += denseScore * passageNodeWeight;
   }
 
-  if (entitySeedCount === 0) return denseFallback(input.denseRegionScores, topK);
+  if (entitySeedCount === 0) return fallback();
 
   let resetTotal = 0;
   for (let index = 0; index < nodeCount; index += 1) resetTotal += reset[index]!;
-  if (resetTotal <= 0) return denseFallback(input.denseRegionScores, topK);
+  if (resetTotal <= 0) return fallback();
   for (let index = 0; index < nodeCount; index += 1) reset[index] = reset[index]! / resetTotal;
 
   // Undirected weighted adjacency, stored once per edge with both endpoint indices.
@@ -344,8 +386,8 @@ export function runC1LocalPpr(input: LocalPprInput): RankedList {
     .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id))
     .slice(0, topK)
     .map((entry, index) => ({ id: entry.id, rank: index + 1 }));
-  if (ranked.length === 0) return denseFallback(input.denseRegionScores, topK);
-  return ranked;
+  if (ranked.length === 0) return fallback();
+  return done(ranked, entitySeedCount);
 }
 
 export type LocalPprChannelUnit = {

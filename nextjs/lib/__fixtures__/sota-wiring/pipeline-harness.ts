@@ -19,6 +19,7 @@ export type StoredUnit = {
   unit_id: string; unit_type: string; document_id: string; document_version_key: string; text: string;
   page_number1: number | null; bbox1000: number[] | null; claim_ids: string[]; entity_ids: string[];
   evidence_ids: string[]; authority: string | null;
+  valid_from?: string | null; valid_to?: string | null;
 };
 
 export function unit(overrides: Partial<StoredUnit> & { unit_id: string }): StoredUnit {

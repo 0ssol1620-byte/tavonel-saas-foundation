@@ -235,6 +235,18 @@ describe("retrieval pipeline temporal reranking (Patch 2)", () => {
 
     // The ranked cut line is the last unit rank admitted pre-pack (old, score 0 + boost).
     expect(result.diagnostics.contextCutoff?.unitId).toBe("retrieval-unit-1");
+
+    // Structured valid-time diagnostics: superseded/temporal counts, boost and packing flags.
+    expect(result.diagnostics.temporal).toEqual({
+      temporalMetadataUnitCount: 2,
+      supersededUnitCount: 1,
+      invertedIntervalCount: 0,
+      questionTimeRangePresent: false,
+      boostApplied: true,
+      boostedUnitCount: 3,
+      chronologicalPackingApplied: true,
+      chronologicalPackingReordered: true,
+    });
   });
 
   it("breaks an equal-score knowledge update toward the newer claim, and flips it for a historical question", async () => {
@@ -269,6 +281,13 @@ describe("retrieval pipeline temporal reranking (Patch 2)", () => {
     expect(historical.ok).toBe(true);
     if (!historical.ok) return;
     expect(historical.packet.items.map((item) => item.unitId)).toEqual(["retrieval-unit-1"]);
+    expect(historical.diagnostics.temporal).toMatchObject({
+      temporalMetadataUnitCount: 2,
+      supersededUnitCount: 1,
+      questionTimeRangePresent: true,
+      boostApplied: true,
+      boostedUnitCount: 2,
+    });
   });
 
   it("keeps the exact previous reranker input and order when no unit carries validity metadata", async () => {
@@ -288,5 +307,36 @@ describe("retrieval pipeline temporal reranking (Patch 2)", () => {
     expect(sent.get("retrieval-unit-1")).toBe("The notice period is 30 days.");
     expect(sent.get("retrieval-unit-2")).toBe("The notice period is 45 days.");
     expect(result.packet.items.map((item) => item.unitId)).toEqual(["retrieval-unit-2", "retrieval-unit-1"]);
+    expect(result.diagnostics).not.toHaveProperty("temporal");
+  });
+
+  it("counts inverted intervals dropped at hydration without activating the temporal path", async () => {
+    scenario = {
+      units: [
+        unit({
+          unit_id: "retrieval-unit-1",
+          text: "The fee is 10%.",
+          valid_from: "2026-12-01",
+          valid_to: "2026-06-01",
+        }),
+        unit({ unit_id: "retrieval-unit-2", text: "The fee is 12%." }),
+      ],
+      lexicalIds: ["retrieval-unit-1", "retrieval-unit-2"],
+      denseIds: [],
+      scores: { "retrieval-unit-1": 0, "retrieval-unit-2": 5 },
+    };
+    const result = await runRetrievalPipeline(baseInput("What is the fee?"));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.diagnostics.temporal).toEqual({
+      temporalMetadataUnitCount: 0,
+      supersededUnitCount: 0,
+      invertedIntervalCount: 1,
+      questionTimeRangePresent: false,
+      boostApplied: false,
+      boostedUnitCount: 0,
+      chronologicalPackingApplied: false,
+      chronologicalPackingReordered: false,
+    });
   });
 });
