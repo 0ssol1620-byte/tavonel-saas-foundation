@@ -37,6 +37,19 @@ describe("parseConversationTurns: locomo", () => {
     expect(parseConversationTurns({ format: "locomo", text: dashes }).map((t) => t.sessionDate)).toEqual(["2023-05-08", "2023-05-09"]);
   });
 
+  it("accepts bare session headings without the markdown prefix", () => {
+    const bare = [
+      "Session 5 — 9:52 am on 12 April, 2022",
+      "D5:1 James: I adopted a pup from a shelter in Stamford last week.",
+      "Session 6 - 8:00 am on 19 April, 2022",
+      "D6:1 James: I named it Ned.",
+    ].join("\n");
+    expect(parseConversationTurns({ format: "locomo", text: bare })).toEqual([
+      { sessionId: "session_5", sessionDate: "2022-04-12", turnId: "D5:1", speaker: "James", text: "I adopted a pup from a shelter in Stamford last week.", ordinal: 0 },
+      { sessionId: "session_6", sessionDate: "2022-04-19", turnId: "D6:1", speaker: "James", text: "I named it Ned.", ordinal: 1 },
+    ]);
+  });
+
   it("feeds a session date straight into relative-date as the anchor", () => {
     const [, , third] = parseConversationTurns({ format: "locomo", text: LOCOMO });
     expect(resolveRelativeDate("last Tuesday", third.sessionDate)).toMatchObject({ start: "2023-05-09", endExclusive: "2023-05-10" });

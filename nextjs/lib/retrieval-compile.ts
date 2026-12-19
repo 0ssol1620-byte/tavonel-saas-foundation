@@ -94,7 +94,14 @@ export async function compileRetrievalArtifacts(input: RetrievalCompileInput): P
 
   // Compile before creating the run: if the artifact yields nothing, there is no reason to
   // leave a failed run row behind.
-  const compiled = compileRetrievalUnits(input.artifact, input.profile.views);
+  // Compile-time temporal normalization: relative expressions ("last week", "yesterday") in any
+  // chunk governed by a session/document date header are annotated inline with their resolved
+  // ISO dates, so retrieval can match them without a lexical "last week" hit. Pure and
+  // idempotent (retrieval-units.ts); chunks without a governing reference date pass through
+  // byte-for-byte, so enabling it changes nothing for undated corpora.
+  const compiled = compileRetrievalUnits(input.artifact, input.profile.views, {
+    temporalNormalization: { annotateText: true },
+  });
   if (compiled.refusal) {
     /*
       A Core V2 package whose sources cannot be named in the product's namespace. Indexing it
