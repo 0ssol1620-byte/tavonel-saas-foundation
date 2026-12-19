@@ -2,14 +2,6 @@ const playwrightPackage = process.env.PLAYWRIGHT_TEST_PACKAGE ?? "@playwright/te
 const playwrightModule = await import(playwrightPackage);
 const { expect, test } = "test" in playwrightModule ? playwrightModule : playwrightModule.default;
 
-/*
-  /benchmarks, in a browser.
-
-  The unit tests in lib/benchmark-registry.test.ts hold the validator and the page source. What
-  they cannot see is whether a published result carries its limits and receipt. R-01 is the
-  historical same-pipeline recovery result; the compilation protocol has no qualified result.
-*/
-
 const FAMILIES = [
   "Document reading",
   "Evidence",
@@ -21,7 +13,7 @@ const FAMILIES = [
   "Operations",
 ];
 
-test("publishes the compilation protocol and source-bound recovery without an unreceipted table", async ({ page }) => {
+test("publishes the compilation protocol and GDP.pdf design", async ({ page }) => {
   await page.goto("/benchmarks");
   // The 2026-09-17 copy pass rewrote the imperative headline ("Measure the compile...") as a
   // statement. What this pins is unchanged: the H1 names the measurement, not a result.
@@ -72,12 +64,7 @@ test("publishes the compilation protocol and source-bound recovery without an un
   expect(await page.locator("table").count(), "no table renders without a qualified record").toBe(0);
 
   const body = (await page.locator("main").innerText()).replace(/\s+/g, " ");
-  const recovery = page.locator('section[aria-labelledby="recovery-title"]');
-  await expect(recovery).toContainText("80.6");
-  await expect(recovery).toContainText("53.7");
-  await expect(recovery).toContainText("1,403 documents and 8,413 checks");
-  await expect(recovery).not.toContainText("low-quality");
-  await expect(recovery.getByRole("link", { name: /R-01 result and receipt/ })).toHaveAttribute("href", /R-01/);
+  expect(body).not.toMatch(/olmOCR|\b80\.6\b|\b53\.7\b|\b404 of 1,000\b/i);
   expect(body.match(/\d+(?:\.\d+)?\s*%/g) ?? [], "no loose percentage outside a receipted record").toEqual([]);
   for (const internal of ["Model Arena", "opus5_subscription", "ARENA_CONTRACT", "subscription surface", "Not supported", "scalar"]) {
     expect(body, `${internal} is internal material`).not.toContain(internal);

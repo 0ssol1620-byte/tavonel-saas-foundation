@@ -554,7 +554,6 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       "The homepage leads with a source-verifiable outcome, puts How it compiles beneath the headline, and opens the five-stage specimen on Evidence.",
       "The new first screen supersedes the 20 September entry-page opening; the source-linked sample remains available further down the page.",
       "Visitors can move from the public Compiled World and its source regions to Pricing, where the consultation path is explained.",
-      "The historical R-01 research result names its denominator, receipt and weak-scan limitation instead of suggesting live-service model superiority.",
     ],
   },
   {

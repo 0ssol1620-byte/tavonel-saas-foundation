@@ -2087,11 +2087,12 @@ export const BENCHMARKS_PATH_MASK_AFFECTED_UNIT_FILES = Object.freeze([
   'lib/benchmark-registry.test.ts', 'lib/benchmarks-page.test.ts', 'lib/brand-copy.test.ts', 'lib/copy-trust-guard.test.ts',
   'lib/og-card-frame.test.ts', 'lib/public-copy-purge.test.ts', 'lib/seo-surface.test.ts', 'lib/trust-page-answers.test.ts',
 ]);
-// PR #141's merge of main bcba7173 (Home Release 3, PR #150): the thirty changed endpoints no owner listed -- the Home and
+// PR #141's merge of main bcba7173 (Home Release 3, PR #150): the changed endpoints no owner listed -- the Home and
 // Korean entry pages, the receipted measurement band (component, styles, data, its claims pack and suite, its receipt and research
 // note), the re-cut film posters with their lock file and README, the stage and copy modules, the evidence record, the public
 // package proof styles, two suites main changed, two specs, .gitattributes (which keeps the claims pack's bytes), and the DB
-// rehearsal workflow contract and real-Auth journey this round fixed. Repository-relative, because .gitattributes is outside nextjs/. Selects each
+// rehearsal workflow contract and real-Auth journey this round fixed. The retired Home band, pack and receipts stay owned for deletions.
+// Repository-relative because .gitattributes is outside nextjs/. Selects each
 // path's direct suites and six browser suites. Product code, so never nativeReuse.
 export const PR141_MAIN_MERGE_BCBA_AFFECTED_PATHS = Object.freeze([
   '.gitattributes',
@@ -2122,11 +2123,14 @@ export const PR141_MAIN_MERGE_BCBA_AFFECTED_PATHS = Object.freeze([
   'nextjs/public/film/poster-3-t17.96.webp',
   'nextjs/public/film/poster-4-t17.96-2x.webp',
   'nextjs/public/film/poster-4-t17.96.webp',
+  'nextjs/public/research/receipts/R-01-recovery-counterfactual-olmocr-2026-08-08.json',
+  'nextjs/public/research/receipts/R-02-knowledge-compilation-properties-2026-08-08.json',
   'nextjs/public/research/receipts/R-03-olmocr-bench-evaluation-2026-08-04.json',
   'nextjs/scripts/journey/real-auth-ci-journey.mjs',
 ]);
 export const PR141_MAIN_MERGE_BCBA_AFFECTED_UNIT_FILES = Object.freeze([
   'components/compile-stage-player.mobile-view.test.tsx',
+  'lib/benchmarks-page.test.ts',
   'lib/brand-copy.test.ts',
   'lib/category-guide.test.ts',
   'lib/copy-trust-guard.test.ts',
@@ -2134,7 +2138,6 @@ export const PR141_MAIN_MERGE_BCBA_AFFECTED_UNIT_FILES = Object.freeze([
   'lib/design-tokens.test.ts',
   'lib/docs-navigation.test.ts',
   'lib/gdp-pdf-page-data.test.ts',
-  'lib/home-measures.test.ts',
   'lib/journey-acceptance.test.ts',
   'lib/ko-terms.test.ts',
   'lib/landing-experiments.test.ts',
