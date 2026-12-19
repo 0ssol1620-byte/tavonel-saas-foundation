@@ -81,8 +81,14 @@ type Star = { x: number; y: number; r: number; o: number };
 type SurfaceDot = { x: number; y: number; r: number; c: string; o: number };
 
 function drawScene(width: number, height: number) {
-  const cx = width * 0.455;
-  const cy = height * 0.49;
+  /*
+    Centre the sphere on the layout midpoint. `layoutVisualWorld` puts the DOCUMENT column at 20%
+    and the ENTITY column at 80% (a single column sits at 50%), so a globe on the box centre leaves
+    an equal gap to both columns. At 0.455 the sphere overlapped the left DOCUMENT cards and left
+    a visibly wider gap on the right.
+  */
+  const cx = width * 0.5;
+  const cy = height * 0.5;
   const r = Math.min(width * 0.176, height * 0.276);
   let seed = 719;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;

@@ -92,6 +92,12 @@
   --glass-border: var(--v34-d-hair-16);
   --glass-border-active: var(--verified-dim);
   --glass-highlight: color-mix(in srgb, var(--v34-d-ink) 6%, transparent);
+  /*
+    v34-matrix control-contrast: the stage's starfield dots peak near #24383e behind a control
+    rect (L≈0.033), where the shared dark token #6b7280 measures only 2.6:1. One step lighter
+    clears 3:1 over the brightest field pixel (3.4:1) and 4.4:1 over the panel gradient.
+  */
+  --v34-d-control-border: #7d8898;
 }
 @media (max-width: 760px) {
   .page { --v34-bar: 61px; }
@@ -122,9 +128,13 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 16px 24px;
-  width: min(94%, 1440px);
+  /* One container (UX-L2, R1): the title row shares the V34 shell edge with the wordmark above. */
+  width: var(--v34-shell);
   margin: 0 auto;
   padding: clamp(22px, 4.2vh, 52px) 0 22px;
+  /* The legacy auth-page rule `main > header` draws a rule under any header in main; the title row
+     has none. */
+  border: 0;
 }
 
 .headCopy { min-width: 0; }
@@ -156,10 +166,12 @@
 .head h1 {
   margin: 0;
   color: var(--ink);
-  font-size: clamp(28px, 2.6vw, 40px);
-  font-weight: 560;
-  letter-spacing: -0.05em;
-  line-height: 1.22;
+  /* UX-L3 R2: T4's one H1 role is Display 2 (--tv-fs-h1 / --tv-w-title), never a page-local size. */
+  font-size: var(--tv-fs-h1);
+  font-weight: var(--tv-w-title);
+  font-variation-settings: "wght" var(--tv-w-title);
+  letter-spacing: var(--tv-track-display);
+  line-height: 1.12;
 }
 
 .headHint {
@@ -224,7 +236,8 @@
   padding: 0 15px;
   color: var(--ink);
   background: #ffffff06;
-  border: 1px solid var(--line);
+  /* A control boundary needs 3:1 against its surface; a hairline (--line) is decoration only. */
+  border: 1px solid var(--v34-d-control-border, #6b7280);
   border-radius: 9px;
   font: 520 13px/1.2 var(--f-sans);
   letter-spacing: 0;
@@ -236,9 +249,25 @@
 .technicalButton[aria-expanded="true"],
 .mcpButton[aria-expanded="true"] {
   background: #ffffff12;
-  border-color: #6cf4c366;
+  border-color: var(--green);
   color: var(--green);
   box-shadow: inset 0 0 0 1px #ffffff0d;
+}
+
+/* The quiet way back to the site: same 44px target as the stage actions, no box of its own. */
+.close {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 7px 0;
+  color: var(--text-lo);
+  background: none;
+  border: 0;
+  font: 12px/1.35 var(--f-sans);
+  letter-spacing: 0.02em;
+  text-decoration: none;
+  white-space: nowrap;
 }
 
 .mcpModal {
@@ -257,6 +286,15 @@
   box-shadow: inset 0 1px #ffffff0b, 0 24px 80px #000a;
   backdrop-filter: blur(24px);
   -webkit-backdrop-filter: blur(24px);
+}
+
+.mcpModal [data-mcp-packet-viewer] {
+  margin-top: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
 }
 
 .mcpModalHead {
@@ -286,9 +324,14 @@
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto 1fr auto;
   gap: clamp(12px, 1.6vw, 18px);
-  width: min(94%, 1440px);
+  /*
+    UX-L2 R1: the stage's first leaf is its content edge, so the frame is widened by its own inset
+    on each side (and the 1px border) to put the content on the V34 shell edge the header shares.
+  */
+  --stage-pad: clamp(12px, 1.6vw, 18px);
+  width: calc(var(--v34-shell) + 2 * var(--stage-pad) + 2px);
   margin: 0 auto;
-  padding: clamp(12px, 1.6vw, 18px);
+  padding: clamp(12px, 1.6vw, 18px) var(--stage-pad);
   overflow: hidden;
   background:
     radial-gradient(ellipse at 30% 44%, #10272b99, transparent 56%),
@@ -429,7 +472,12 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(300px, 27vw, 390px);
   gap: 14px;
-  align-items: center;
+  /*
+    Top-aligned: the spotlight card grows when an object is selected (its relation list), and a
+    centred row moved the atlas down with it -- which pushed the bottom row of objects out of the
+    viewport after a click.
+  */
+  align-items: start;
   min-width: 0;
 }
 
@@ -437,6 +485,9 @@
   position: relative;
   display: grid;
   align-content: center;
+  /* The legend/pause row is its own row under the field, with a clear gap so it never sits on the
+     bottom DOCUMENT card (the field's lowest card reaches ~88% of its height). */
+  gap: 20px;
   min-width: 0;
   min-height: clamp(440px, 52vh, 620px);
   perspective: 1200px;
@@ -549,14 +600,11 @@
 }
 
 .atlasFoot {
-  position: absolute;
-  right: 16px;
-  bottom: 12px;
-  left: 18px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  padding: 0 4px;
   pointer-events: none;
 }
 
@@ -595,7 +643,7 @@
   min-height: 38px;
   color: var(--soft);
   background: #ffffff08;
-  border: 1px solid var(--line);
+  border: 1px solid var(--v34-d-control-border, #6b7280);
   border-radius: 9px;
   font-size: 12px;
   cursor: pointer;
@@ -793,14 +841,14 @@
 
 @media (max-width: 880px) {
   .worldAct { grid-template-columns: minmax(0, 1fr); gap: 0; }
-  .atlas { min-height: 0; height: clamp(360px, 65vw, 500px); }
+  .atlas { min-height: 0; height: auto; }
   .spotlight { margin: 10px 0 0; }
 }
 
 @media (max-width: 820px) {
   .globeSvg { display: none; }
   .atlas { height: auto; min-height: 0; }
-  .atlasFoot { position: static; padding: 8px 2px; }
+  .atlasFoot { padding: 0 2px; }
 }
 
 .parallelList {
@@ -913,7 +961,7 @@
   padding: 6px 12px;
   color: var(--ink);
   background: #ffffff06;
-  border: 1px solid var(--line);
+  border: 1px solid var(--v34-d-control-border, #6b7280);
   border-radius: 9px;
   font: 520 12px/1.2 var(--f-sans);
   letter-spacing: 0.02em;
@@ -1114,7 +1162,7 @@
   padding: 6px 12px;
   color: var(--ink);
   background: #ffffff06;
-  border: 1px solid var(--line);
+  border: 1px solid var(--v34-d-control-border, #6b7280);
   border-radius: 9px;
   font: 12px var(--f-sans);
   letter-spacing: 0.04em;
@@ -1284,10 +1332,10 @@
   display: flex;
   align-items: stretch;
   gap: 2px;
-  height: 10px;
+  height: 12px;
   padding: 2px;
-  background: #1a2026;
-  border: 1px solid var(--line);
+  background: #0b1014;
+  border: 1px solid #3a4450;
   border-radius: 999px;
   overflow: hidden;
 }
@@ -1298,9 +1346,10 @@
 
 .diffSegment {
   display: block;
+  flex: 0 1 0;
   min-width: 4px;
   border-radius: 999px;
-  transition: width 220ms var(--ease, ease);
+  transition: flex-grow 220ms var(--ease, ease);
 }
 
 .diffSegment[data-diff-segment="added"],
@@ -1312,8 +1361,10 @@
 .diffSegment[data-diff-segment="removed"],
 .diffSwatch[data-diff-segment="removed"] { background: var(--unresolved); }
 
+/* A 16% white hairline measured 1.5:1 on the track; this neutral step keeps the largest slice
+   readable (5.2:1) without competing with the accent colours of the changed slices. */
 .diffSegment[data-diff-segment="untouched"],
-.diffSwatch[data-diff-segment="untouched"] { background: var(--v34-d-hair-16); }
+.diffSwatch[data-diff-segment="untouched"] { background: #7b8696; }
 
 .diffLegend {
   display: flex;
@@ -1345,9 +1396,9 @@
 
 .diffSwatch {
   display: inline-block;
-  width: 9px;
-  height: 9px;
-  border-radius: 2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
   flex: none;
 }
 
@@ -1521,7 +1572,7 @@
   color: var(--ink);
   text-align: left;
   background: #ffffff08;
-  border: 1px solid var(--line);
+  border: 1px solid var(--v34-d-control-border, #6b7280);
   border-radius: 10px;
   font-size: 14px;
   font-weight: 500;
@@ -1587,7 +1638,7 @@
   color: #c8d2da;
   text-align: left;
   background: #ffffff06;
-  border: 1px solid var(--line);
+  border: 1px solid var(--v34-d-control-border, #6b7280);
   border-radius: 9px;
   font-size: 13px;
   cursor: pointer;
@@ -1974,24 +2025,23 @@
 
 @media (max-width: 760px) {
   .head {
-    width: 94%;
+    width: var(--v34-shell);
     padding: 14px 0 12px;
     gap: 8px;
     align-items: flex-start;
   }
-  .head h1 { font-size: 25px; }
   .headHint { display: none; }
   .eyebrow { margin-bottom: 4px; font-size: 12px; }
   .headTools { gap: 8px; justify-content: flex-start; }
   .technicalButton,
   .mcpButton { padding: 0 11px; font-size: 12px; }
-  .stage { padding: 10px; border-radius: 17px; }
+  .stage { --stage-pad: 10px; padding: 10px; border-radius: 17px; }
   .railRow { gap: 6px 12px; }
   .rail { gap: 2px 16px; }
   .rail button { font-size: 13px; }
   .actCaption { display: none; }
   .spotlight { padding: 16px; border-radius: 16px; }
-  .mcpModal { inset: 3vh auto auto 50%; width: 94vw; padding: 16px; }
+  .mcpModal { inset: 3vh 50% auto auto; width: 94vw; padding: 16px; }
 }
 
 @media (max-width: 360px) {

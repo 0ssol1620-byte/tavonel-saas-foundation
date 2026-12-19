@@ -152,7 +152,7 @@ test("Act 1 draws a curated composition of compiled objects", async ({ page }) =
   // The opening composition is colourless: nothing here is claimed as an active fact.
   expect([...new Set(drawn.states)]).toEqual(["candidate"]);
 
-  await expect(page.getByText("Select an object")).toBeVisible();
+  await expect(page.getByText("Select an object", { exact: true })).toBeVisible();
   await expect(page.getByText(/^Showing \d+ of \d+ graph nodes$/)).toBeVisible();
 
   const firstFiling = page.locator(`${STAGE} ${NODE}[data-node-kind="Document"]`).first();

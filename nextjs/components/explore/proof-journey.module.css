@@ -319,15 +319,21 @@
 
 .frames pre {
   margin: 0;
+  min-width: 0;
   padding: 12px 14px;
   max-height: 320px;
-  overflow: auto;
+  overflow-y: auto;
+  overflow-x: hidden;
   color: var(--text-hi);
   background: #080c10;
-  border: 1px solid var(--line, var(--hairline));
+  border: 1px solid #3a4450;
   border-radius: 10px;
   font: 12px/1.6 var(--f-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-  white-space: pre;
+  /* The recorded reply puts the whole result in one JSON string line; wrapping keeps every key
+     and citation inside the pane at 390/412 instead of hiding the tail behind horizontal scroll. */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 2;
 }
 
 /* Syntax tokens tuned to WCAG AA contrast on var(--ground) */

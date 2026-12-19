@@ -39,7 +39,7 @@
   padding: 0 14px;
   color: #f3f6f8;
   background: #ffffff08;
-  border: 1px solid #ffffff1c;
+  border: 1px solid var(--v34-d-control-border, #6b7280);
   border-radius: 8px;
   font: 500 14px/1 var(--f-sans);
   transition: background-color var(--dur-2, 140ms) var(--ease-out, ease),

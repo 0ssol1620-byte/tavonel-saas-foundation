@@ -523,7 +523,7 @@ export default function ExploreStage({ access, model, layout, change, answers, t
 
   return (
     <main id="main" className={styles.page} data-template="T4">
-      <div className={styles.head}>
+      <header className={styles.head}>
         <div className={styles.headCopy}>
           <p className={styles.eyebrow}>
             <span>WORLD</span>
@@ -567,8 +567,11 @@ export default function ExploreStage({ access, model, layout, change, answers, t
           >
             {EXPLORE_COPY.technical}
           </button>
+          <Link href="/" className={styles.close}>
+            <span aria-hidden="true">←</span> {EXPLORE_COPY.closeLabel}
+          </Link>
         </div>
-      </div>
+      </header>
 
       <section
         ref={stageRef}
