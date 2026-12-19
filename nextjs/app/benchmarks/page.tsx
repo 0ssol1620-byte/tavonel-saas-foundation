@@ -194,8 +194,8 @@ export default function BenchmarksPage() {
               </p>
               <p className={styles.para}>
                 Review the{" "}
-                <a href="https://huggingface.co/datasets/surgeai/GDP.pdf">public dataset</a>{" "}
-                and <a href="https://github.com/surge-ai/gdp-pdf">reference harness</a>.
+                <a href="https://surgehq.ai/benchmarks/gdp-pdf">GDP.pdf benchmark</a>{" "}
+                and the <a href="https://github.com/surge-ai/gdp-pdf">reference harness</a>.
               </p>
               <div className="chain">
                 {GDP_PDF_ARMS.map(([title, body, state]) => (

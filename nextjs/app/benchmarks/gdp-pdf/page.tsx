@@ -614,7 +614,7 @@ export default function GdpPdfBenchmarkPage() {
               </p>
               <p className={styles.para}>
                 The corpus is{" "}
-                <a href="https://huggingface.co/datasets/surgeai/GDP.pdf">GDP.pdf, by Surge</a>,
+                <a href="https://surgehq.ai/benchmarks/gdp-pdf">GDP.pdf, by Surge</a>,
                 used under the dataset&rsquo;s own terms: not redistributed, not used for training.
                 The{" "}
                 <a href="https://github.com/surge-ai/gdp-pdf">reference harness</a> is recorded as

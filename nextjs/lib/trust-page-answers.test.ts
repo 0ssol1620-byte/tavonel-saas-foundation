@@ -753,7 +753,8 @@ describe("G2-012 /benchmarks publishes the GDP.pdf evaluation design", () => {
     expect(block).toContain("have published the PDF-alone and PDF-plus-compiled-context arms");
     expect(block).toContain("remain unrun");
     expect(page).toContain('"Not run"');
-    expect(block).toContain("https://huggingface.co/datasets/surgeai/GDP.pdf");
+    expect(block).toContain("https://surgehq.ai/benchmarks/gdp-pdf");
+    expect(block).not.toContain("https://huggingface.co/datasets/surgeai/GDP.pdf");
     expect(block).toContain("https://github.com/surge-ai/gdp-pdf");
   });
 
