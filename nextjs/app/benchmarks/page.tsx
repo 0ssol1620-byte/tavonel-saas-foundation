@@ -8,7 +8,7 @@ import "@/app/tavonel-public.css";
 import "@/app/tavonel-stories.css";
 // WO-PERF-4: product-polish.css is route-scoped (it left globals.css); keep it the first import so it loads before this route's other sheets.
 import "@/app/product-polish.css";
-import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/page-seo";
 import { routeViewport } from "@/lib/v34/route-metadata";
 import Link from "next/link";
 import type { Route } from "next";
@@ -26,12 +26,13 @@ import styles from "./benchmarks.module.css";
 
 export const viewport = routeViewport("/benchmarks");
 
-export const metadata: Metadata = {
-  title: "Knowledge compilation benchmark and receipts — TAVONEL",
-  description:
-    "The knowledge-compilation benchmark protocol, its metrics and receipt requirements, and the GDP.pdf evaluation and scoring design.",
-  alternates: { canonical: "/benchmarks" },
-  openGraph: { url: "/benchmarks", type: "website", siteName: "TAVONEL" },
+export const metadata = {
+  ...pageMetadata({
+    title: "Knowledge compilation benchmark and receipts — Tavonel C-1",
+    description:
+      "Review the Tavonel C-1 benchmark protocol, metrics and receipt requirements, plus the GDP.pdf evaluation and scoring design.",
+    canonical: "/benchmarks",
+  }),
   robots: { index: true, follow: true },
 };
 

@@ -51,11 +51,11 @@ describe("V34 route registry", () => {
   it("sizes titles and descriptions, and keeps them unique", () => {
     for (const r of V34_ROUTES) {
       if (r.key === "home") {
-        expect(r.title).toBe(`TAVONEL — ${BRAND_LINE.headline}`);
+        expect(r.title).toBe(`Tavonel C-1 — ${BRAND_LINE.headline}`);
       } else {
         expect(r.title.length, r.title).toBeGreaterThanOrEqual(50);
         expect(r.title.length, r.title).toBeLessThanOrEqual(60);
-        expect(r.title, r.key).toMatch(/ — TAVONEL$/);
+        expect(r.title, r.key).toMatch(r.key === "security" ? / — Tavonel C-1$/ : / — TAVONEL$/);
       }
       expect(r.description.length, r.key).toBeGreaterThanOrEqual(120);
       expect(r.description.length, r.key).toBeLessThanOrEqual(160);

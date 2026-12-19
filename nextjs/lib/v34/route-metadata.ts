@@ -13,7 +13,7 @@ export function routeMetadata(key: V34RouteKey): Metadata {
   // and the byline: one source, three renderings.
   return pageMetadata({
     title,
-    description,
+    description: route.seoDescription ?? description,
     canonical: path,
     index: release === "live",
     article: route.schema === "Article" && route.article ? route.article : null,

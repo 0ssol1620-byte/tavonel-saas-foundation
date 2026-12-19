@@ -13,7 +13,7 @@ import PricingPageClient, {
   type PlanFeatureState,
   type PurchaseGate,
 } from "@/components/pricing-page-client";
-import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/page-seo";
 import { routeViewport } from "@/lib/v34/route-metadata";
 import { activationPolicy } from "@/lib/activation-policy";
 import { BILLING_OFFERS, planAvailability, readConfiguredBillingOffers, type BillingOfferCode } from "@/lib/billing-catalog";
@@ -31,12 +31,11 @@ export const dynamic = "force-dynamic";
 
 export const viewport = routeViewport("/pricing");
 
-export const metadata: Metadata = {
-  title: "Pricing: plans, pages and hard spend limits — TAVONEL",
-  description: "Plans priced in pages and dollars, with the free evaluation, each month's allowance and a per-page ceiling you approve before a run.",
-  alternates: { canonical: "/pricing" },
-  openGraph: { url: "/pricing", type: "website", siteName: "TAVONEL" },
-};
+export const metadata = pageMetadata({
+  title: "Pricing, page allowances and spend limits — Tavonel C-1",
+  description: "See Tavonel C-1 plans, the free evaluation, monthly page allowances and the per-page spend ceiling you approve before a compile.",
+  canonical: "/pricing",
+});
 
 /*
   Audit M04 and P05: the two gates a buyer meets after paying, disclosed before they pay.
