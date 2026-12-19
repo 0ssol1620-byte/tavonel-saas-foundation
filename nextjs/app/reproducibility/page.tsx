@@ -10,6 +10,7 @@ import { routeViewport } from "@/lib/v34/route-metadata";
 import Link from "next/link";
 import type { Route } from "next";
 import PublicProofRegistry from "@/components/public-proof-registry";
+import BreadcrumbJsonLd from "@/components/breadcrumb-json-ld";
 import { TrustNext } from "@/components/trust-next";
 
 /*
@@ -78,7 +79,7 @@ const FIXTURES: readonly { key: string; name: string; digest: string }[] = [
 const short = (digest: string) => `${digest.slice(0, 8)}…${digest.slice(-7)}`;
 
 export default function ReproducibilityPage() {
-  return <PublicProofRegistry template="T5" path="/reproducibility" footer={<>
+  return <PublicProofRegistry template="T5" path="/reproducibility" breadcrumb={<BreadcrumbJsonLd trail={[{ name: "Reproducibility", path: "/reproducibility" }]} />} footer={<>
     {/*
       BA-080. The four cross-links the hero used to print as bare slugs, as links, at the foot.
     */}

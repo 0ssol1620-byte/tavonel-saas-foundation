@@ -1,6 +1,8 @@
-import { ogCard } from "@/lib/og-card";
+import { ogAlt, ogCard } from "@/lib/og-card";
 
-export { alt, contentType, size } from "@/lib/og-card";
+export { contentType, size } from "@/lib/og-card";
+
+export const alt = ogAlt("Signed product path");
 
 export default ogCard(
   "Signed product path",

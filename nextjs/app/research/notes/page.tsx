@@ -13,6 +13,7 @@ import { routeViewport } from "@/lib/v34/route-metadata";
 import Link from "next/link";
 import type { Route } from "next";
 import { PublicSitePage } from "@/components/public-site-chrome";
+import BreadcrumbJsonLd from "@/components/breadcrumb-json-ld";
 import { EVIDENCE, EVIDENCE_STATE, receiptDownloadLabel } from "@/lib/evidence-record";
 
 export const viewport = routeViewport("/research/notes");
@@ -67,6 +68,7 @@ const MEASURED = EVIDENCE.filter((entry) => entry.state === "measured");
 export default function ResearchNotesPage() {
   return (
     <PublicSitePage template="T5" path="/research/notes">
+      <BreadcrumbJsonLd trail={[{ name: "Research", path: "/research" }, { name: "Research notes", path: "/research/notes" }]} />
       <section className="scene doc">
         <div className="shell">
           <div className="body">

@@ -17,9 +17,11 @@
  * text-only card: a crop of `/explore` on the pricing card would be a picture of a different page.
  */
 
-import { ogCard } from "@/lib/og-card";
+import { ogAlt, ogCard } from "@/lib/og-card";
 import { BRAND_LINE } from "@/lib/site-navigation";
 
-export { alt, contentType, size } from "@/lib/og-card";
+export { contentType, size } from "@/lib/og-card";
+
+export const alt = ogAlt(BRAND_LINE.headline);
 
 export default ogCard(BRAND_LINE.headline, BRAND_LINE.descriptor, true);

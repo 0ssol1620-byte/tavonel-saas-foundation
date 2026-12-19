@@ -122,6 +122,8 @@ describe("routeJsonLd", () => {
       // Same spelling as the site-wide graph's `url`/`@id` (no trailing slash).
       const org = { "@id": "https://tavonel.com/#organization" };
       expect(article, r.key).toMatchObject({ author: org, publisher: org });
+      // The article's share card is the image the Article declares, at the route's own metadata file.
+      expect(article, r.key).toMatchObject({ image: `${r.canonical}/opengraph-image` });
     }
     // Non-home WebPage routes (such as /compare) emit a WebPage node linked by @id to #website and #software.
     const comparePage = routeJsonLd("compare").find((n) => n["@type"] === "WebPage");

@@ -13,6 +13,7 @@ import { routeViewport } from "@/lib/v34/route-metadata";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PublicPageShell } from "@/components/public-page-shell";
+import BreadcrumbJsonLd from "@/components/breadcrumb-json-ld";
 import PublicPrimaryCta from "@/components/public-primary-cta";
 import SolutionWorkflowProof from "../solution-workflow-proof";
 import { SOLUTION_PROOF_PICKS } from "@/lib/solution-proof-picks";
@@ -271,6 +272,7 @@ export default async function SolutionPage({ params }: { params: Promise<{ slug:
 
   return (
     <PublicPageShell template="T1" path={`/solutions/${slug}`}>
+      <BreadcrumbJsonLd trail={[{ name: "Solutions", path: "/solutions" }, { name: solution.name, path: `/solutions/${slug}` }]} />
       <section className={`scene doc solution-page ${styles.surface}`}><div className="shell">
         <div className={`solution-hero ${styles.hero}`}>
           <h1 className="document-title">{solution.title}</h1>

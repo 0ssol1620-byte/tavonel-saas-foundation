@@ -832,67 +832,59 @@ describe("public surface: the sitemap says when, and names the feed", () => {
   /*
     og:image:alt was one sentence on every card ("TAVONEL share card -- Knowledge compiled with ...")
     while the image itself carries the route's own title (SEO audit P3-4). Next reads `alt` as a plain
-    export of each opengraph-image file, so the alt has to be set per file, from the same title the
-    file hands to `ogCard`.
-
-    Two groups keep the generic alt on purpose, and both are listed so that a new file cannot
-    silently join them. The two dynamic segments cannot read route params from a static `alt`.
-    The rest are files `scripts/repair-scope.mjs` does not map to any affected group yet, so a diff
-    to them would be an unmapped path; each one is converted by adding its path to that map and
-    giving it `export const alt = ogAlt(<title>)`, then deleting it from this list (the last
-    assertion fails while a listed file already has its own alt, so the list can only shrink).
+    export of each opengraph-image file, so a static card sets it from the same title it hands to
+    `ogCard`. A dynamic segment cannot read route params from a static export, so it exports
+    `generateImageMetadata` and returns the alt for the concrete params; Next puts that on the image
+    and routes the request to the same renderer. Every card is covered, with no generic-alt list left.
   */
   describe("og:image:alt names the route, not the brand line", () => {
-    const GENERIC_ALT_UNTIL_MAPPED = [
-    "api/opengraph-image.tsx",
-    "benchmarks/gdp-pdf/opengraph-image.tsx",
-    "benchmarks/opengraph-image.tsx",
-    "changelog/opengraph-image.tsx",
-    "demo/opengraph-image.tsx",
-    "enterprise/opengraph-image.tsx",
-    "evidence/opengraph-image.tsx",
-    "explore/opengraph-image.tsx",
-    "opengraph-image.tsx",
-    "privacy/opengraph-image.tsx",
-    "refunds/opengraph-image.tsx",
-    "security/opengraph-image.tsx",
-    "sources/opengraph-image.tsx",
-    "status/opengraph-image.tsx",
-    "subprocessors/opengraph-image.tsx",
-    "terms/opengraph-image.tsx",
-    "trust/opengraph-image.tsx",
-    ];
+    type ImageMeta = { id?: string | number; alt?: string; contentType?: string; size?: { width: number; height: number } };
+    type CardModule = {
+      alt?: string;
+      generateStaticParams?: () => Record<string, string>[] | Promise<Record<string, string>[]>;
+      generateImageMetadata?: (props: { params: Record<string, string> }) => ImageMeta[] | Promise<ImageMeta[]>;
+    };
     const cards = findFiles(appDirectory, "opengraph-image.tsx")
       .map((file) => ({ file, rel: relative(appDirectory, file).split(sep).join("/") }))
       .sort((a, b) => a.rel.localeCompare(b.rel));
     const isDynamic = (rel: string) => rel.includes("[");
-    const altOf = async (file: string) => ((await import(/* @vite-ignore */ file)) as { alt: string }).alt;
+    const load = async (file: string) => (await import(/* @vite-ignore */ file)) as CardModule;
+    const altOf = async (file: string) => (await load(file)).alt;
+    const seen = new Map<string, string>();
+    const claim = (alt: string | undefined, owner: string) => {
+      expect(alt, `${owner} has no alt`).toBeTruthy();
+      expect(alt, `${owner} still exports the generic alt`).not.toBe(genericAlt);
+      expect(alt, owner).toMatch(/^TAVONEL share card: \S/);
+      expect(alt!.length, `${owner} alt is longer than 125 characters`).toBeLessThanOrEqual(125);
+      expect(seen.get(alt!), `${owner} and ${seen.get(alt!)} share the alt "${alt}"`).toBeUndefined();
+      seen.set(alt!, owner);
+    };
 
     it("gives every static card its own alt, unique and plain", async () => {
-      const own = cards.filter(({ rel }) => !isDynamic(rel) && !GENERIC_ALT_UNTIL_MAPPED.includes(rel));
-      expect(own.length, "the converted set should be most of the cards, not a stub").toBeGreaterThan(25);
-      const alts = await Promise.all(own.map(async ({ file, rel }) => ({ rel, alt: await altOf(file) })));
-      for (const { rel, alt } of alts) {
-        expect(alt, `${rel} still exports the generic alt`).not.toBe(genericAlt);
-        expect(alt, rel).toMatch(/^TAVONEL share card: \S/);
-        expect(alt.length, `${rel} alt is longer than 125 characters`).toBeLessThanOrEqual(125);
-      }
-      const seen = new Map<string, string>();
-      for (const { rel, alt } of alts) {
-        expect(seen.get(alt), `${rel} and ${seen.get(alt)} share the alt "${alt}"`).toBeUndefined();
-        seen.set(alt, rel);
-      }
+      const own = cards.filter(({ rel }) => !isDynamic(rel));
+      expect(own.length, "the static set should be most of the cards, not a stub").toBeGreaterThan(25);
+      for (const { file, rel } of own) claim(await altOf(file), rel);
     });
 
-    it("lists only generic-alt files that exist, and only while they are still generic", async () => {
-      const known = new Set(cards.map(({ rel }) => rel));
-      for (const rel of GENERIC_ALT_UNTIL_MAPPED) {
-        expect(known.has(rel), `${rel} is listed here but is not a card`).toBe(true);
-        const card = cards.find((candidate) => candidate.rel === rel)!;
-        expect(await altOf(card.file), `${rel} has its own alt now: remove it from the list`).toBe(genericAlt);
-      }
-      for (const { rel, file } of cards.filter(({ rel }) => isDynamic(rel))) {
-        expect(await altOf(file), `${rel} cannot carry a per-route alt`).toBe(genericAlt);
+    it("gives every dynamic card a per-route alt through generateImageMetadata", async () => {
+      const dynamic = cards.filter(({ rel }) => isDynamic(rel));
+      expect(dynamic.length, "the dynamic segments are the three card templates").toBe(3);
+      for (const { file, rel } of dynamic) {
+        const mod = await load(file);
+        expect(typeof mod.generateImageMetadata, `${rel} must export generateImageMetadata`).toBe("function");
+        expect(typeof mod.generateStaticParams, `${rel} must enumerate its routes`).toBe("function");
+        const paramsList = await mod.generateStaticParams!();
+        expect(paramsList.length, `${rel} routes`).toBeGreaterThan(0);
+        for (const params of paramsList) {
+          const entries = await mod.generateImageMetadata!({ params });
+          expect(entries.length, `${rel} ${JSON.stringify(params)}`).toBe(1);
+          const [entry] = entries;
+          expect(entry.id, `${rel} ${JSON.stringify(params)} has no image id`).toBeTruthy();
+          expect(entry.contentType, `${rel} ${JSON.stringify(params)}`).toBe("image/png");
+          claim(entry.alt, `${rel} ${JSON.stringify(params)}`);
+        }
+        // An unknown slug must not invent a preview alt for a page that 404s.
+        expect(await mod.generateImageMetadata!({ params: { section: "not-a-section", slug: "not-a-slug" } })).toEqual([]);
       }
     });
   });
@@ -991,6 +983,33 @@ describe("public surface: the head is in the head, and says its own address", ()
       expect(readFileSync(resolve(appDirectory, page, "page.tsx"), "utf8"), `/${page} carries its breadcrumb`).toContain(trail);
     }
     const guide = readFileSync(resolve(appDirectory, "../components/guide/guide-page.tsx"), "utf8");
+
+    /*
+      SEO audit P3-3. These retained routes sit outside the V34 registry, so they do not render
+      RouteJsonLd and have to carry their own BreadcrumbList. Each trail names only a path the
+      sitemap advertises (or, for a solution detail, its advertised parent).
+    */
+    const retainedTrails: ReadonlyArray<readonly [string, string]> = [
+      ["app/api/page.tsx", '{ name: "API reference", path: "/api" }'],
+      ["app/changelog/page.tsx", '{ name: "Changelog", path: "/changelog" }'],
+      ["app/demo/page.tsx", '{ name: "Signed product path", path: "/demo" }'],
+      ["app/docs/page.tsx", '{ name: "Documentation", path: "/docs" }'],
+      ["app/evaluation/page.tsx", '{ name: "Evaluation", path: "/evaluation" }'],
+      ["app/research/notes/page.tsx", '{ name: "Research notes", path: "/research/notes" }'],
+      ["app/research/program/page.tsx", '{ name: "Research program", path: "/research/program" }'],
+      ["app/sources/page.tsx", '{ name: "Sources", path: "/sources" }'],
+      ["app/status/page.tsx", '{ name: "Service status", path: "/status" }'],
+      ["app/trust/page.tsx", '{ name: "Trust Center", path: "/trust" }'],
+      ["app/reproducibility/page.tsx", '{ name: "Reproducibility", path: "/reproducibility" }'],
+      ["app/solutions/[slug]/page.tsx", '{ name: "Solutions", path: "/solutions" }'],
+    ];
+    for (const [file, step] of retainedTrails) {
+      const source = readFileSync(resolve(import.meta.dirname, "..", file), "utf8");
+      expect(source, `${file} imports no BreadcrumbJsonLd`).toContain("BreadcrumbJsonLd");
+      expect(source, `${file} carries its breadcrumb step`).toContain(step);
+    }
+    expect(readFileSync(resolve(appDirectory, "solutions/[slug]/page.tsx"), "utf8")).toContain("{ name: solution.name, path: `/solutions/${slug}` }");
+    expect(readFileSync(resolve(import.meta.dirname, "../components/public-proof-registry.tsx"), "utf8"), "/reproducibility's registry renders the breadcrumb prop").toMatch(/\{breadcrumb\}/);
     expect(guide, "/guide is top-level, not a Journal child").not.toContain('{ name: "Journal", path: "/journal" }');
     for (const type of ['"@type": "Organization"', '"@type": "WebSite"', '"@type": "SoftwareApplication"']) {
       expect(layout).toContain(type);

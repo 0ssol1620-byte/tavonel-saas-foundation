@@ -14,6 +14,7 @@ import Link from "next/link";
 import type { Route } from "next";
 import PolicyJumpIndex, { IndexedPolicyBody } from "@/components/policy-jump-index";
 import { PublicSitePage } from "@/components/public-site-chrome";
+import BreadcrumbJsonLd from "@/components/breadcrumb-json-ld";
 import { TrustDisclosures } from "@/components/trust-disclosures";
 import TrustProvisions from "@/components/trust-provisions";
 import processingTerms from "@/public/policy/processing-terms-2026-09-30.json";
@@ -52,6 +53,7 @@ const DESTINATIONS: Array<[string, string, Route]> = [
 export default function TrustCenterPage() {
   return (
     <PublicSitePage template="T5" path="/trust">
+      <BreadcrumbJsonLd trail={[{ name: "Trust Center", path: "/trust" }]} />
       <section className="scene doc policy-page">
         <div className="shell">
           <div className="body policy-copy"><IndexedPolicyBody>

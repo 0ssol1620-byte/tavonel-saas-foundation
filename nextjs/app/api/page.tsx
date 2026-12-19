@@ -13,6 +13,7 @@ import { routeViewport } from "@/lib/v34/route-metadata";
 import Link from "next/link";
 import type { Route } from "next";
 import { PublicPageShell } from "@/components/public-page-shell";
+import BreadcrumbJsonLd from "@/components/breadcrumb-json-ld";
 import { DocsCopyButton } from "@/components/docs-copy-button";
 import { DocsSnippet } from "@/components/docs-snippet";
 import { KeylessTryIt } from "@/components/docs/keyless-try-it";
@@ -181,6 +182,7 @@ export default async function ApiReferencePage() {
 
   return (
     <PublicPageShell template="T3" path="/api">
+      <BreadcrumbJsonLd trail={[{ name: "API reference", path: "/api" }]} />
       {/*
         WO-UI-G (founder 2026-11-30: the title sat on top of the operation rows, "it is the old template").
 
