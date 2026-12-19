@@ -4,7 +4,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { TOOLS as STDIO_TOOLS } from "../public/developer/tavonel-mcp.mjs";
 import { READ_ONLY_TOOLS } from "../scripts/mcp-host-harness.mjs";
 import { MCP_TOOL_NAMES } from "./mcp-tools";
-import { SNAPSHOT_ID_PROPERTY } from "./remote-mcp-stage3";
+import { CANONICAL_TOOL_DEFINITIONS } from "./remote-mcp-facade";
+import { STAGE2_TOOL_DEFINITIONS } from "./remote-mcp-stages";
+import { SNAPSHOT_ID_PROPERTY, STAGE3_TOOL_DEFINITIONS } from "./remote-mcp-stage3";
 import {
   REMOTE_MCP_CANONICAL_TOOL_SCOPES,
   REMOTE_MCP_PROTOCOL_VERSIONS,
@@ -111,6 +113,20 @@ describe("the server card's tools are well formed and match the shipped stdio se
       const expected = structuredClone(stdio.inputSchema);
       if (stdio.name === "search_world") expected.properties.snapshot_id = SNAPSHOT_ID_PROPERTY;
       expect(published!.inputSchema, stdio.name).toEqual(expected);
+    }
+  });
+
+  it("publishes the fourteen extension tools exactly as the endpoint's definitions declare them", () => {
+    const definitions = [
+      ...CANONICAL_TOOL_DEFINITIONS,
+      ...STAGE2_TOOL_DEFINITIONS,
+      ...STAGE3_TOOL_DEFINITIONS,
+    ];
+    expect(definitions.map((tool) => tool.name)).toEqual(liveNames.slice(MCP_TOOL_NAMES.length));
+    for (const definition of definitions) {
+      const published = card.tools.find((tool) => tool.name === definition.name);
+      expect(published, definition.name).toBeDefined();
+      expect(published, definition.name).toEqual(definition);
     }
   });
 
