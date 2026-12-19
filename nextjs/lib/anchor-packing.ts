@@ -23,6 +23,12 @@ import { SOTA_SEMANTIC_ANCHOR_K } from "./sota-fusion";
        candidate is >= duplicateCosineThreshold (0.88), and skip candidates that
        would exceed the token budget (per-unit overhead 16 tokens).
 
+  Filing boilerplate (cover page, signature block, bare exhibit list) can outscore
+  the body of a filing while carrying little of its content. Such an anchor is
+  deprioritized, not discarded: one substantive substitute per boilerplate anchor
+  is promoted (best reranker probability first) and packed ahead of it. Both stay
+  exempt from tau_min, so the boilerplate still enters when slots and budget allow.
+
   Embedding vectors are preferred for the cosine check. When the caller has no
   usable vectors (missing/unavailable embeddings), the module falls back to a
   deterministic token-frequency cosine over the same text so near-identical
@@ -57,7 +63,7 @@ export type AnchorPackingCandidate = {
 };
 
 export type AnchorPackingOptions = {
-  /** Candidate ids guaranteed the earliest slots (in this order) when present. */
+  /** Candidate ids exempt from tau_min and packed first (in this order, filing boilerplate last). */
   anchorIds?: readonly string[];
   tokenBudget?: number;
   tauMin?: number;
@@ -74,6 +80,31 @@ export type AnchorPackingResult = {
   droppedByDuplicateIds: string[];
   droppedByBudgetIds: string[];
 };
+
+/** Shortest text that may be promoted into a vacated anchor slot (same floor as the pipeline's anchors). */
+const SUBSTITUTE_ANCHOR_MIN_CHARS = 20;
+
+/** Prose longer than this under an exhibit heading is treated as substantive content. */
+const EXHIBIT_LIST_MAX_PROSE_CHARS = 200;
+
+/**
+ * True for SEC filing framing: a cover page, a signature block, or an exhibit list
+ * with no narrative. A unit that also carries an Item other than 9.01 is never
+ * boilerplate, so a chunk that merges framing with body text keeps its rank.
+ */
+export function isFilingBoilerplate(text: string): boolean {
+  if (/^[#\s]*Item\s+(?!9\.01)\d{1,2}\.\d{2}/im.test(text)) return false;
+  const head = text.replace(/^[#*\s]+/, "");
+  if (/^UNITED\s+STATES[#*\s]+SECURITIES\s+AND\s+EXCHANGE\s+COMMISSION/i.test(head)) return true;
+  if (/^SIGNATURES?\b[\s\S]{0,80}?Pursuant\s+to\s+the\s+requirements\s+of/i.test(head)) return true;
+  if (!/^(?:Item\s+9\.01\b|EXHIBIT\s+INDEX\b)/i.test(head)) return false;
+  const prose = head
+    .split("\n")
+    .filter((line) => !/^\s*(?:\||#|Item\s+9\.01|Financial\s+Statements\s+and\s+Exhibits|EXHIBIT\s+INDEX|\(d\)\s*Exhibits)/i.test(line))
+    .join(" ")
+    .trim();
+  return prose.length <= EXHIBIT_LIST_MAX_PROSE_CHARS;
+}
 
 function isFiniteVector(vector: readonly number[] | null | undefined): vector is readonly number[] {
   return Array.isArray(vector) && vector.length > 0 && vector.every((value) => typeof value === "number" && Number.isFinite(value));
@@ -193,19 +224,24 @@ export function selectAnchorPacked(
     if (!byId.has(candidate.id)) byId.set(candidate.id, candidate);
   }
 
-  const ordered: Array<{ candidate: AnchorPackingCandidate; isAnchor: boolean }> = [];
-  const seen = new Set<string>();
-  for (const id of anchorIds) {
-    const candidate = byId.get(id);
-    if (!candidate || seen.has(id)) continue;
-    seen.add(id);
-    ordered.push({ candidate, isAnchor: true });
-  }
-  for (const candidate of candidates) {
-    if (seen.has(candidate.id)) continue;
-    seen.add(candidate.id);
-    ordered.push({ candidate, isAnchor: false });
-  }
+  const pinned = [...new Set(anchorIds)]
+    .map((id) => byId.get(id))
+    .filter((candidate): candidate is AnchorPackingCandidate => candidate !== undefined);
+  const demoted = pinned.filter((candidate) => isFilingBoilerplate(candidate.text));
+  const substitutes = [...byId.values()]
+    .filter((candidate) => !pinned.includes(candidate)
+      && candidate.text.trim().length >= SUBSTITUTE_ANCHOR_MIN_CHARS
+      && !isFilingBoilerplate(candidate.text))
+    .sort((left, right) => rerankProbability(right.rerankScore) - rerankProbability(left.rerankScore))
+    .slice(0, demoted.length);
+  const anchors = [...pinned.filter((candidate) => !demoted.includes(candidate)), ...substitutes, ...demoted];
+
+  const ordered: Array<{ candidate: AnchorPackingCandidate; isAnchor: boolean }> = [
+    ...anchors.map((candidate) => ({ candidate, isAnchor: true })),
+    ...[...byId.values()]
+      .filter((candidate) => !anchors.includes(candidate))
+      .map((candidate) => ({ candidate, isAnchor: false })),
+  ];
 
   const useEmbeddings = ordered.length > 0 && ordered.every(({ candidate }) => isFiniteVector(candidate.embedding));
   const sparseById = new Map<string, Map<string, number>>();

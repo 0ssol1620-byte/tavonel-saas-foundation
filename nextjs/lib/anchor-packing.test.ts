@@ -8,6 +8,7 @@ import {
   anchorPackingTokenCost,
   cosineSimilarity,
   estimateTokenCount,
+  isFilingBoilerplate,
   rerankProbability,
   selectAnchorPacked,
   textCosineSimilarity,
@@ -220,5 +221,67 @@ describe("selectAnchorPacked", () => {
     expect(() => selectAnchorPacked(one, { duplicateCosineThreshold: 0 })).toThrow(/duplicateCosineThreshold/);
     expect(() => selectAnchorPacked(one, { duplicateCosineThreshold: 1.2 })).toThrow(/duplicateCosineThreshold/);
     expect(() => selectAnchorPacked(one, { limit: -1 })).toThrow(/limit/);
+  });
+});
+
+/*
+  Wave 2 R1 canary, q-d06 (Amcor 8-K): the three reranker anchors were the cover page, the signature
+  block and the Item 9.01 exhibit list, every other candidate fell under tau_min, and the reader never
+  saw Item 8.01. Unit openings follow the canary record; the rest is synthetic.
+*/
+const COVER = "# UNITED STATES\nSECURITIES AND EXCHANGE COMMISSION\nWashington, D.C. 20549\n# FORM 8-K\nCURRENT REPORT\nPursuant to Section 13 or 15(d) of the Securities Exchange Act of 1934\nDate of Report: July 1, 2022\nAMCOR PLC";
+const SIGNATURES = "# SIGNATURES\nPursuant to the requirements of the Securities Exchange Act of 1934, the registrant has duly caused this report to be signed on its behalf by the undersigned hereunto duly authorized.";
+const EXHIBITS = "Item 9.01\nFinancial Statements and Exhibits.\n|  Exhibit No. | Description  |\n| --- | --- |\n|  4.1 | Indenture, dated as of April 28, 2016 |\n|  4.7 | First Supplemental Indenture, dated as of June 30, 2022 |";
+const ITEM_801 = "Item 8.01\nOther Events.\nOn June 30, 2022, Amcor Finance (USA), Inc. (the \"Former Issuer\") and Amcor Flexibles North America, Inc. (the \"Substitute Issuer\") entered into supplemental indentures to substitute the Substitute Issuer for the Former Issuer.";
+
+const amcor = [
+  candidate("cover", COVER, 0.21),
+  candidate("signatures", SIGNATURES, 0.18),
+  candidate("exhibits", EXHIBITS, 0.16),
+  candidate("item-801", ITEM_801, 0.12),
+];
+const anchorIds = ["cover", "signatures", "exhibits"];
+
+describe("anchor packing on boilerplate-heavy filings", () => {
+  it("packs the substantive Item text when every anchor is filing boilerplate", () => {
+    const result = selectAnchorPacked(amcor, { anchorIds, limit: 3 });
+    expect(result.selectedIds[0]).toBe("item-801");
+  });
+
+  it("deprioritizes boilerplate without discarding it when slots and budget remain", () => {
+    const result = selectAnchorPacked(amcor, { anchorIds, limit: 10 });
+    expect(result.selectedIds).toEqual(["item-801", "cover", "signatures", "exhibits"]);
+  });
+
+  it("promotes one substitute per boilerplate anchor, best reranker score first", () => {
+    const result = selectAnchorPacked(
+      [
+        ...amcor.slice(0, 3),
+        candidate("weak", "The notes are unsecured obligations ranking equally with other debt.", 0.01),
+        candidate("item-801", ITEM_801, 0.12),
+        candidate("stub", "Amcor Pty Ltd", 0.2),
+      ],
+      { anchorIds: ["cover"] },
+    );
+    expect(result.selectedIds).toEqual(["item-801", "cover"]);
+  });
+
+  it("leaves the order alone when there is no substantive candidate", () => {
+    const result = selectAnchorPacked(amcor.slice(0, 3), { anchorIds });
+    expect(result.selectedIds).toEqual(anchorIds);
+  });
+});
+
+describe("isFilingBoilerplate", () => {
+  it("recognizes cover pages, signature blocks and bare exhibit lists", () => {
+    for (const text of [COVER, SIGNATURES, EXHIBITS]) expect(isFilingBoilerplate(text)).toBe(true);
+  });
+
+  it("keeps substantive text, including units that merely open like boilerplate", () => {
+    expect(isFilingBoilerplate(ITEM_801)).toBe(false);
+    expect(isFilingBoilerplate(`${COVER}\n${ITEM_801}`)).toBe(false);
+    expect(isFilingBoilerplate(`${EXHIBITS}\n${ITEM_801}`)).toBe(false);
+    expect(isFilingBoilerplate(`Item 9.01\nFinancial Statements and Exhibits.\n${"The acquired business reported revenue growth. ".repeat(8)}`)).toBe(false);
+    expect(isFilingBoilerplate("Signatures of the parties were exchanged at closing.")).toBe(false);
   });
 });
