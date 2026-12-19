@@ -338,7 +338,7 @@ function glanceRows(planCapabilities: readonly PlanCapabilityRow[], selfServiceE
     ],
     [
       "Past the included pages",
-      "Plans stop at their monthly allowance. Additional volume is arranged with us, so talk to us before you need it. Once a month's included pages are used, new sources wait for the next month's pages, and Ask, search and the Worlds you already compiled keep working.",
+      "Plans stop at their monthly allowance. Additional volume is arranged with us, so talk to us before you need it. Once a month's included pages are used, new sources wait for the next month's pages, and the Worlds you already compiled stay available. Ask and search keep working while your plan's monthly knowledge queries last.",
     ],
     // FD-03 (`docs/policy/DECISION_LOG_2026-09-11.md`): grant-time expiry, no roll-over, no refund
     // of unused pages. Delegated decision, 2026-09-11; the wording here is the customer's, per the
@@ -362,7 +362,7 @@ function glanceRows(planCapabilities: readonly PlanCapabilityRow[], selfServiceE
     ],
     [
       "What does not consume pages",
-      "Pages are reserved when a source is admitted for reading, once per document. Ask, search and recompiling sources already read reserve none — they check your plan, not your balance.",
+      "Pages are reserved when a source is admitted for reading, once per document. Ask, search and recompiling sources already read reserve none — they check your plan, not your page balance. Each answered Ask or search counts against your plan's monthly knowledge queries.",
     ],
     [
       "Spreadsheets",
@@ -469,6 +469,7 @@ function planDifferences(availability: PlanAvailabilityByCode, checkoutOpen: boo
     // knowledge queries (KQU), so the row that explains the price difference is shown here, from
     // the catalog's `included.kqu`.
     row("Included knowledge queries (KQU) each month", (offer) => `${grouped(offer.included.kqu)} KQU`),
+    row("Storage", (offer) => `${grouped(offer.included.storageGb)} GB`),
     row("Seats", (offer) => grouped(offer.included.seats)),
     row("How you get it", (_offer, code) => howYouGet(availabilityOf(availability, code), checkoutOpen)),
     // WO-REL-4: "Review queue and version history" was read off a feature bullet and printed "—" for Personal and
