@@ -41,8 +41,9 @@ Algorithm:
 
 1. Pin up to **3** reranked anchors first (stubs shorter than 20 characters are already
    excluded by `pickSemanticAnchors`).
-2. Walk the remaining World-Gate-eligible candidates in rank order and drop any non-anchor
-   whose normalized reranker probability is below `tauMin` (**0.25**).
+2. Walk the remaining World-Gate-eligible candidates in rank order and defer any non-anchor
+   whose normalized reranker probability is below `tauMin` (**0.25**). The floor is a
+   priority, not a drop: see step 5.
    - Scores in `[0, 1]` are treated as already-normalized probabilities (TEI/Workers AI
      adapters); scores outside that range are mapped through the logistic sigmoid.
 3. Drop any candidate whose cosine similarity to an already-selected candidate is
@@ -54,7 +55,12 @@ Algorithm:
 4. Skip candidates that would exceed the token budget (`tokenBudget`, default **1,250**,
    plus **16** framing tokens per unit) and continue greedily; the final packet is also
    capped by `contextLimit`.
-5. If the reranker did not run (`rerankerApplied = false`), packing is skipped safely with
+5. Backfill the slots still free (up to `contextLimit`) from the deferred candidates, in
+   MMR selection order (rank order when MMR does not run), under the same duplicate and
+   budget checks. `packingDroppedByTauMin` counts only deferred candidates left without a
+   slot. The default 1,250-token budget can still end the packet before `contextLimit`;
+   raise `tokenBudget` if the arm should reach it with long units.
+6. If the reranker did not run (`rerankerApplied = false`), packing is skipped safely with
    degradation `sota anchor packing skipped: reranker not applied` and the previous
    selection path (MMR / ranked top-K) applies.
 

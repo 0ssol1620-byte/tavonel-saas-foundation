@@ -1025,11 +1025,37 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   if (packingRequested && !rerankerApplied) {
     degradations.push("sota anchor packing skipped: reranker not applied");
   }
-  const runSotaMmr = !selection && !activePacking && sota !== null && (
+  // MMR also runs under packing: its selection is the backfill order below tau_min.
+  const runSotaMmr = !selection && sota !== null && (
     sota.mmr === true
     || (typeof sota.mmr === "object" && sota.mmr !== null)
     || (sota.mmr === undefined && hasSotaSignal && eligible.length > contextLimit)
   );
+  const selectSotaMmr = () => {
+    const mmrConfig = typeof sota!.mmr === "object" && sota!.mmr !== null ? sota!.mmr : {};
+    return selectDiverseMmr(
+      eligible.map((candidate, index) => {
+        const unit = unitById.get(candidate.unitId);
+        const tierBoost = (tierOf.get(candidate.unitId) ?? 0) * 0.05;
+        const baseRel = fusedScoreById.get(candidate.unitId) ?? (1 / (sotaRrfK + index + 1));
+        return {
+          id: candidate.unitId,
+          text: unit?.text ?? "",
+          relevanceScore: baseRel + tierBoost,
+          documentId: unit?.documentId,
+          tokenSet: tokensOf.get(candidate.unitId),
+        };
+      }),
+      {
+        limit: contextLimit,
+        pinnedIds: semanticAnchorIds.filter((id) => eligibleById.has(id)),
+        ...(mmrConfig.lambda !== undefined ? { lambda: mmrConfig.lambda } : {}),
+        ...(mmrConfig.nearDuplicateThreshold !== undefined ? { nearDuplicateThreshold: mmrConfig.nearDuplicateThreshold } : {}),
+      },
+    );
+  };
+  const mmrResult = runSotaMmr ? selectSotaMmr() : null;
+  if (mmrResult) sotaDiagnostics!.mmrDeferredCount = mmrResult.deferredDuplicateIds.length;
   let picked: typeof eligible;
   if (selection) {
     picked = selection.unitIds.map((unitId) => eligibleById.get(unitId)!);
@@ -1061,6 +1087,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
         tauMin: activePacking.tauMin,
         duplicateCosineThreshold: activePacking.duplicateCosineThreshold,
         limit: contextLimit,
+        backfillIds: mmrResult?.selectedIds ?? [],
       },
     );
     sotaDiagnostics!.packingApplied = true;
@@ -1071,29 +1098,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
     sotaDiagnostics!.packingDroppedByDuplicate = packed.droppedByDuplicateIds.length;
     sotaDiagnostics!.packingDroppedByBudget = packed.droppedByBudgetIds.length;
     picked = packed.selectedIds.map((unitId) => eligibleById.get(unitId)!);
-  } else if (runSotaMmr) {
-    const mmrConfig = typeof sota.mmr === "object" && sota.mmr !== null ? sota.mmr : {};
-    const mmrResult = selectDiverseMmr(
-      eligible.map((candidate, index) => {
-        const unit = unitById.get(candidate.unitId);
-        const tierBoost = (tierOf.get(candidate.unitId) ?? 0) * 0.05;
-        const baseRel = fusedScoreById.get(candidate.unitId) ?? (1 / (sotaRrfK + index + 1));
-        return {
-          id: candidate.unitId,
-          text: unit?.text ?? "",
-          relevanceScore: baseRel + tierBoost,
-          documentId: unit?.documentId,
-          tokenSet: tokensOf.get(candidate.unitId),
-        };
-      }),
-      {
-        limit: contextLimit,
-        pinnedIds: semanticAnchorIds.filter((id) => eligibleById.has(id)),
-        ...(mmrConfig.lambda !== undefined ? { lambda: mmrConfig.lambda } : {}),
-        ...(mmrConfig.nearDuplicateThreshold !== undefined ? { nearDuplicateThreshold: mmrConfig.nearDuplicateThreshold } : {}),
-      },
-    );
-    sotaDiagnostics!.mmrDeferredCount = mmrResult.deferredDuplicateIds.length;
+  } else if (mmrResult) {
     picked = mmrResult.selectedIds.map((unitId) => eligibleById.get(unitId)!);
   } else {
     picked = eligible.slice(0, contextLimit);
