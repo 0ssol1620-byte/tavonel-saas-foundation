@@ -6,7 +6,9 @@ import { pathToFileURL } from "node:url";
  *
  * The project serves only the Next.js app in nextjs/ (Root Directory), but the bundle also imports the
  * repository-root shared/ directory (see BUILT below). A commit that touches neither cannot change what
- * is served, so it is skipped in every environment, production included, instead of paying a full
+ * is served, so it is skipped in every environment, production included, even with [preview] in the
+ * subject. An empty commit therefore cannot request a preview; instead include a change under one of
+ * these paths. This avoids paying a full
  * prebuild (typecheck, lint, the unit suite) and next build to publish a tree that did not move.
  *
  * Everything else follows the environment. Production builds. A preview builds only on explicit opt-in
