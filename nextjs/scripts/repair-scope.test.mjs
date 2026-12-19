@@ -8416,6 +8416,17 @@ test('affected conversion-public owner: seven exact paths and six direct suites,
   }
 });
 // trust-copy-20261110: one finite owner, restated independently of the exported constants.
+test('affected security claims selects its consumers and public-copy guard, with no database work', () => {
+  const suites = ['lib/landing-v2-copy.test.ts', 'lib/landing-v2-page.test.ts', 'lib/landing-v2-trust.test.ts', 'lib/prohibited-phrases.test.ts', 'lib/trust-page-answers.test.ts', 'lib/v34/routes-company.test.ts', 'lib/v34/routes-contact.test.ts', 'lib/v34/routes-security.test.ts'];
+  const path = 'nextjs/lib/security-claims.ts';
+  assert.deepEqual(AFFECTED_GROUPS.filter(o => o.match.test(path)).map(o => o.group), ['security-claims']);
+  const map = affectedMap([affectedRecord('M', [path])]);
+  assert.deepEqual([map.failures, map.groups, map.unmappedPaths, map.unitFiles, map.browserFiles, map.databaseTests, map.databaseChanged], [[], ['security-claims'], [], suites, [], [], false]);
+  const plan = affectedAskPlan(map);
+  assert.deepEqual([plan.unitFiles, plan.browserFiles], [suites, []]);
+  const adjacent = 'nextjs/lib/security-claims-extra.ts';
+  assert.deepEqual(affectedMap([affectedRecord('M', [adjacent])]).unmappedPaths, [adjacent]);
+});
 import { TRUST_COPY_AFFECTED_PATHS, TRUST_COPY_AFFECTED_UNIT_FILES } from './repair-scope.mjs';
 test('affected trust-copy-20261110 owner: 2 exact paths select 2 direct suites and no browser suite; neighbours stay unmapped', () => {
   const paths = ['lib/explore-frame.test.ts', 'lib/public-package-proof.test.ts'];
