@@ -1,6 +1,6 @@
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactElement, ReactNode } from "react";
 import EvidenceWorkbench from "./evidence-workbench";
 import EvidenceAct from "./evidence-act";
 import ChangeDiffBar, { computeDiffSegments } from "./change-diff-bar";
@@ -14,7 +14,20 @@ import { EXPLORE_COPY, answerSegments, buildExploreAnswerViews, quotedWindow, wa
 import { buildExploreProofJourney } from "@/lib/explore-proof-journey";
 import { exploreSampleAnswers, exploreSampleDocuments, exploreSampleWorld } from "@/lib/explore-sample";
 import { layoutVisualWorld, toVisualWorldModel } from "@/lib/visual-world-model";
+import type { ExploreProofExchange } from "@/lib/explore-proof-journey";
 import type { ExploreTechnicalRecord } from "@/lib/explore-story";
+
+const copyHarness = vi.hoisted(() => ({ enabled: false, setCopiedPane: vi.fn() }));
+vi.mock("react", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("react")>();
+  return {
+    ...actual,
+    useCallback: (callback: unknown, dependencies: unknown[]) => copyHarness.enabled
+      ? callback : actual.useCallback(callback as (...args: never[]) => unknown, dependencies),
+    useState: (initial: unknown) => copyHarness.enabled
+      ? [initial, initial === null ? copyHarness.setCopiedPane : vi.fn()] : actual.useState(initial),
+  };
+});
 vi.mock("@/components/world-visual/original-source-page", () => ({default: ({active, spotlight}: {active: {id:string}; spotlight?: boolean}) => <div data-source-id={active.id} data-spotlight-prop={spotlight ? "1" : "0"} />}));
 const model = toVisualWorldModel(exploreSampleWorld, exploreSampleDocuments);
 const answers = buildExploreAnswerViews(exploreSampleAnswers, model.evidence);
@@ -367,5 +380,64 @@ describe("explore redesign components", () => {
 
     const reducedHtml = renderToStaticMarkup(<WorldGlobeLayer layout={layout} selectedId={firstId} reduced={true} />);
     expect(reducedHtml).toContain('data-reduced="1"');
+  });
+});
+
+const exchange = {
+  protocolVersion: "2025-03-26",
+  tool: "search_world",
+  request: '{"request":true}',
+  response: '{"response":true}',
+} as ExploreProofExchange;
+
+function findButton(node: ReactNode, label: string): ReactElement<{ onClick: () => void }> | undefined {
+  if (!node || typeof node !== "object" || !("props" in node)) return;
+  const element = node as ReactElement<{ children?: ReactNode; "aria-label"?: string; onClick?: () => void }>;
+  if (element.props["aria-label"] === label && element.props.onClick) {
+    return element as ReactElement<{ onClick: () => void }>;
+  }
+  for (const child of Array.isArray(element.props.children) ? element.props.children : [element.props.children]) {
+    const match = findButton(child, label);
+    if (match) return match;
+  }
+}
+
+afterEach(() => {
+  copyHarness.enabled = false;
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+});
+
+describe("MCP packet copy", () => {
+  beforeEach(() => { copyHarness.enabled = true; });
+  it.each([undefined, {}])("does not claim success when clipboard writeText is unavailable: %s", (clipboard) => {
+    vi.stubGlobal("navigator", { clipboard });
+    vi.stubGlobal("window", { setTimeout: vi.fn() });
+    findButton(McpPacketViewer({ exchange }), "Copy search_world request JSON")!.props.onClick();
+    expect(copyHarness.setCopiedPane).not.toHaveBeenCalled();
+    expect(window.setTimeout).not.toHaveBeenCalled();
+  });
+
+  it("does not claim success when clipboard writing rejects", async () => {
+    vi.stubGlobal("navigator", { clipboard: { writeText: vi.fn().mockRejectedValue(new Error("denied")) } });
+    vi.stubGlobal("window", { setTimeout: vi.fn() });
+    findButton(McpPacketViewer({ exchange }), "Copy search_world reply JSON")!.props.onClick();
+    await Promise.resolve();
+    expect(copyHarness.setCopiedPane).not.toHaveBeenCalled();
+    expect(window.setTimeout).not.toHaveBeenCalled();
+  });
+
+  it.each([ ["request", exchange.request], ["reply", exchange.response] ])("only reports %s copied after writing its payload", async (label, payload) => {
+    let resolveWrite!: () => void;
+    const writeText = vi.fn(() => new Promise<void>((resolve) => { resolveWrite = resolve; }));
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    vi.stubGlobal("window", { setTimeout: vi.fn() });
+    findButton(McpPacketViewer({ exchange }), `Copy search_world ${label} JSON`)!.props.onClick();
+    expect(writeText).toHaveBeenCalledWith(payload);
+    expect(copyHarness.setCopiedPane).not.toHaveBeenCalled();
+    resolveWrite();
+    await Promise.resolve();
+    expect(copyHarness.setCopiedPane).toHaveBeenCalledWith(label === "reply" ? "response" : "request");
+    expect(window.setTimeout).toHaveBeenCalledOnce();
   });
 });
