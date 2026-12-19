@@ -300,6 +300,101 @@ describe("SOTA3 multihop composition points", () => {
   });
 });
 
+describe("Patch 3: HippoRAG 2 local PPR + 1-CTE link expansion channels", () => {
+  const MULTI_HOP_WORLD = () => [
+    unit({ unit_id: "retrieval-unit-a-seed", text: "Widget is made by Acme.", claim_ids: [], entity_ids: ["entity-e1"] }),
+    unit({ unit_id: "retrieval-unit-b-middle", text: "The maker partnered with Jane Roe.", claim_ids: [], entity_ids: ["entity-e1", "entity-e2"] }),
+    unit({ unit_id: "retrieval-unit-c-target", text: "Jane Roe lives in Oslo.", claim_ids: [], entity_ids: ["entity-e2"] }),
+    unit({ unit_id: "retrieval-unit-d-far", text: "Unrelated appendix content.", claim_ids: [], entity_ids: ["entity-e9"] }),
+  ];
+
+  it("ppr: a 2-hop terminal unit reachable only through the entity graph enters the packet via the ppr channel", async () => {
+    world(MULTI_HOP_WORLD(), ["retrieval-unit-a-seed"]);
+    const off = await runRetrievalPipeline({ ...lexicalOnly(), question: "Where does Jane Roe live?" });
+    expect(ids(off)).not.toContain("retrieval-unit-c-target");
+
+    const on = await runRetrievalPipeline({ ...lexicalOnly(), question: "Where does Jane Roe live?", sota: { ppr: true } });
+    expect(on.ok).toBe(true);
+    if (!on.ok) return;
+    expect(ids(on)).toContain("retrieval-unit-a-seed");
+    expect(ids(on)).toContain("retrieval-unit-c-target");
+    expect(ids(on)).not.toContain("retrieval-unit-d-far");
+    expect(on.diagnostics.sota?.pprCount).toBeGreaterThan(0);
+  });
+
+  it("ppr: falls back safely to the dense ranking when no entity seeds match (no graph noise added)", async () => {
+    const plain = [
+      unit({ unit_id: "retrieval-unit-p1", text: "plain notes about budgets and planning.", claim_ids: [], entity_ids: [] }),
+      unit({ unit_id: "retrieval-unit-p2", text: "plain notes about schedules.", claim_ids: [], entity_ids: [] }),
+    ];
+    world(plain, ["retrieval-unit-p1", "retrieval-unit-p2"]);
+    harness.state.scenario.denseIds = [];
+    const off = await runRetrievalPipeline({ ...lexicalOnly(), question: "budget planning notes" });
+    const on = await runRetrievalPipeline({ ...lexicalOnly(), question: "budget planning notes", sota: { ppr: true } });
+    expect(on.ok).toBe(true);
+    if (!on.ok) return;
+    expect(ids(on)).toEqual(ids(off));
+    expect(on.diagnostics.sota?.pprCount).toBe(0);
+  });
+
+  it("linkExpansion: a co-occurrence link expands from the top seeds and surfaces an unretrieved 2-hop unit", async () => {
+    world(MULTI_HOP_WORLD(), ["retrieval-unit-a-seed"]);
+    const off = await runRetrievalPipeline({ ...lexicalOnly(), question: "Where does Jane Roe live?" });
+    expect(ids(off)).not.toContain("retrieval-unit-c-target");
+
+    const on = await runRetrievalPipeline({ ...lexicalOnly(), question: "Where does Jane Roe live?", sota: { linkExpansion: true } });
+    expect(on.ok).toBe(true);
+    if (!on.ok) return;
+    expect(ids(on)).toContain("retrieval-unit-c-target");
+    expect(on.diagnostics.sota?.linkExpansionCount).toBeGreaterThan(0);
+  });
+
+  it("linkExpansion: a world with no shared entities yields no links and leaves the ranking unchanged", async () => {
+    const isolated = [
+      unit({ unit_id: "retrieval-unit-i1", text: "first isolated note about budget.", claim_ids: [], entity_ids: ["entity-alpha"] }),
+      unit({ unit_id: "retrieval-unit-i2", text: "second isolated note about budget.", claim_ids: [], entity_ids: ["entity-beta"] }),
+    ];
+    world(isolated, ["retrieval-unit-i1", "retrieval-unit-i2"]);
+    const off = await runRetrievalPipeline({ ...lexicalOnly(), question: "budget notes" });
+    const on = await runRetrievalPipeline({ ...lexicalOnly(), question: "budget notes", sota: { linkExpansion: true } });
+    expect(on.ok).toBe(true);
+    if (!on.ok) return;
+    expect(ids(on)).toEqual(ids(off));
+    expect(on.diagnostics.sota?.linkExpansionCount).toBe(0);
+  });
+
+  it("ppr + linkExpansion with object configs compose and projected viewers never see hidden docs", async () => {
+    const units = [
+      unit({ unit_id: "retrieval-unit-seed", document_id: "doc-1", text: "Widget is made by Acme.", claim_ids: [], entity_ids: ["entity-e1"] }),
+      unit({ unit_id: "retrieval-unit-hidden-mid", document_id: "doc-hidden", text: "Acme partnered with Jane Roe.", claim_ids: [], entity_ids: ["entity-e1", "entity-e2"] }),
+      unit({ unit_id: "retrieval-unit-hidden-target", document_id: "doc-hidden", text: "Jane Roe lives in Oslo.", claim_ids: [], entity_ids: ["entity-e2"] }),
+    ];
+    harness.reset(units);
+    harness.state.scenario.lexicalIds = ["retrieval-unit-seed"];
+    harness.state.scenario.denseIds = [];
+    const projection = { kind: "partial" as const, key: "7:sha256:x", allowedDocumentIds: new Set(["doc-1"]), sourceCount: 2, admittedSourceCount: 1 };
+    const result = await runRetrievalPipeline({
+      ...lexicalOnly(),
+      question: "Where does Jane Roe live?",
+      projection,
+      sota: {
+        ppr: { damping: 0.5, passageWeight: 0.05, topK: 20, maxEntitySeeds: 5 },
+        linkExpansion: { maxHops: 2, hopDecay: 0.5, semanticTopK: 5, temporalSigmaHours: 24, maxLinksPerNode: 20 },
+      },
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(ids(result)).not.toContain("retrieval-unit-hidden-mid");
+    expect(ids(result)).not.toContain("retrieval-unit-hidden-target");
+  });
+
+  it("malformed ppr/linkExpansion configs reject loudly", async () => {
+    world(MULTI_HOP_WORLD(), ["retrieval-unit-a-seed"]);
+    await expect(runRetrievalPipeline({ ...lexicalOnly(), question: "Where does Jane Roe live?", sota: { ppr: { damping: 2 } } })).rejects.toThrow(/ppr\.damping/);
+    await expect(runRetrievalPipeline({ ...lexicalOnly(), question: "Where does Jane Roe live?", sota: { linkExpansion: { maxHops: 0 } } })).rejects.toThrow(/maxHops/);
+  });
+});
+
 describe("(b) cross-encoder stays where it was", () => {
   it("every ON arm still hands the pool to the configured reranker against the ORIGINAL question", async () => {
     world(UNITS, ["retrieval-unit-1", "retrieval-unit-2"]);

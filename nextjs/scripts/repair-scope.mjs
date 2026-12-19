@@ -4448,11 +4448,12 @@ export const AFFECTED_GROUPS = Object.freeze([
     { unitFiles: ['lib/conversation-turns.test.ts', 'lib/exact-terms.test.ts', 'lib/multihop-planning.test.ts', 'lib/relative-date.test.ts', 'lib/retrieval-sota-flag-off.test.ts', 'lib/retrieval-sota-wiring.test.ts', 'lib/sota-measurement-route.test.ts', 'lib/sota-wiring.test.ts', 'lib/temporal-validity.test.ts'] }),
   // Retrieval SOTA (2026-12-19, PR #461): sota-fusion source/test, the ablation
   // dry test and the shared lexical tokenizer added in PR #466 (its own suite plus
-  // every suite that imports it directly). Retrieval-only logic, no route/DB/browser
+  // every suite that imports it directly). Patch 3 (2026-12-19): local-ppr and
+  // link-expansion source/test. Retrieval-only logic, no route/DB/browser
   // lane needed. Never nativeReuse.
   affectedGroup('retrieval-sota',
-    /^nextjs\/lib\/(?:sota-fusion(?:\.test)?|retrieval-sota-ablation-dry\.test|lexical-tokens(?:\.test)?)\.ts$/,
-    { unitFiles: ['lib/ask-evidence-window.test.ts', 'lib/lexical-tokens.test.ts', 'lib/multihop-planning.test.ts', 'lib/retrieval-cd-characterisation.test.ts', 'lib/retrieval-pipeline-korean-smoke.test.ts', 'lib/retrieval-sota-ablation-dry.test.ts', 'lib/sota-fusion.test.ts', 'lib/sota-wiring.test.ts'] }),
+    /^nextjs\/lib\/(?:(?:local-ppr|link-expansion|sota-fusion)(?:\.test)?|retrieval-sota-ablation-dry\.test|lexical-tokens(?:\.test)?)\.ts$/,
+    { unitFiles: ['lib/ask-evidence-window.test.ts', 'lib/lexical-tokens.test.ts', 'lib/link-expansion.test.ts', 'lib/local-ppr.test.ts', 'lib/multihop-planning.test.ts', 'lib/retrieval-cd-characterisation.test.ts', 'lib/retrieval-pipeline-korean-smoke.test.ts', 'lib/retrieval-sota-ablation-dry.test.ts', 'lib/retrieval-sota-wiring.test.ts', 'lib/sota-fusion.test.ts', 'lib/sota-wiring.test.ts'] }),
   ...Object.entries({ ...V34_PROGRAM_AFFECTED_OWNERS, ...V34_PROGRAM_PENDING_OWNERS }).map(([group, { paths, boundPaths = [], unitFiles, browserFiles, externalChecks }]) =>
     affectedGroup(group, new RegExp(`^nextjs/(?:${exactPathAlternation([...paths, ...boundPaths])})$`), { unitFiles, browserFiles, externalChecks, requireExecutedCheck: true })),
 ]);const regularModes = ['100644', '100755'];

@@ -18,11 +18,14 @@ import {
 } from "./multihop-planning";
 import {
   assertSotaWiringConfig, bm25List, chunkChannel, claimChannel, dateChannel, entityChannel, exactList,
-  expandMultiSignalCandidates, extractExactTerms, fuseMultiSignalChannels, resolveMultihopConfig, selectDiverseMmr,
+  expandMultiSignalCandidates, extractExactTerms, fuseMultiSignalChannels, resolveLinkExpansionConfig,
+  resolveMultihopConfig, resolvePprConfig, selectDiverseMmr,
   SOTA_CHANNEL_CANDIDATE_LIMIT, SOTA_FUSION_WEIGHTS, SOTA_RRF_K, sotaActive, sotaNeedsPool,
   type SotaDiagnostics, type SotaPoolUnit, type SotaWiringConfig,
 } from "./sota-wiring";
 import { SOTA_SEMANTIC_ANCHOR_K } from "./sota-fusion";
+import { buildLocalPprChannel, runC1LocalPpr } from "./local-ppr";
+import { buildExpansionLinks, expandLinksOneCte, linkExpansionFactsFromUnits } from "./link-expansion";
 import {
   findLatestCompletedRun,
   loadStructureCandidates,
@@ -32,7 +35,7 @@ import {
   runLexicalSearch,
   type RetrievalStoreFailure,
 } from "./retrieval-store";
-import { rankByStructuralOverlap } from "./structure-search";
+import { rankByStructuralOverlap, type StructureCandidate } from "./structure-search";
 import { applyWorldGate, type WorldGateRejection } from "./world-gate";
 import { checkConnectorSourceAccess } from "./connector-source-access";
 import { admitsDerivedCustomerData, DERIVED_DATA_REFUSED } from "./derived-data-admission";
@@ -350,6 +353,8 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   const sotaConfig = input.sota ? assertSotaWiringConfig(input.sota) : null;
   const sota = sotaConfig && sotaActive(sotaConfig) ? sotaConfig : null;
   const multihop = sota ? resolveMultihopConfig(sota.multihop) : null;
+  const pprConfig = sota ? resolvePprConfig(sota.ppr) : null;
+  const linkExpansionConfig = sota ? resolveLinkExpansionConfig(sota.linkExpansion) : null;
   const decomposition = multihop?.decompose && !projection ? decomposeQuestion(question) : null;
   const subQuestions = decomposition && decomposition.kind !== "single" ? decomposition.subQuestions : [];
   if (multihop && (multihop.decompose || multihop.bridgeHop) && projection) {
@@ -415,6 +420,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   let structureIds: string[] = [];
   let structure2Ids: string[] = [];
   let structureCandidateCount: number | null = 0;
+  let structurePool: StructureCandidate[] = [];
   let seedClaimIds: string[] = [];
   let seedEntityIds: string[] = [];
   if (seedIds.length > 0) {
@@ -424,6 +430,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
       const pool = projection
         ? candidates.value.filter((candidate) => projectionAdmits(projection, candidate.documentId ? [candidate.documentId] : []))
         : candidates.value;
+      structurePool = pool;
       structureCandidateCount = projection ? null : pool.length;
       seedClaimIds = [...new Set(seeds.value.flatMap((unit) => unit.claimIds))];
       seedEntityIds = [...new Set(seeds.value.flatMap((unit) => unit.entityIds))];
@@ -537,7 +544,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
     sotaDiagnostics = {
       subQuestionCount: subQuestions.length, structure2Count: structure2Ids.length, bridgeRounds: 0, bridgeStop: null,
       bm25Count: 0, exactCount: 0, dateCount: 0, matchedDateExpressions: [],
-      chunkCount: 0, claimCount: 0, entityCount: 0, mmrDeferredCount: 0,
+      chunkCount: 0, claimCount: 0, entityCount: 0, pprCount: 0, linkExpansionCount: 0, mmrDeferredCount: 0,
       expandedPoolCount: sotaExpandedIds.length,
     };
   }
@@ -643,6 +650,61 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
         fusionWeights.structure2 = SOTA_FUSION_WEIGHTS.structure2;
       }
     }
+    const graphUnits = (() => {
+      const byId = new Map<string, { id: string; text: string; claimIds: string[]; entityIds: string[] }>();
+      for (const candidate of structurePool) {
+        byId.set(candidate.unitId, {
+          id: candidate.unitId, text: "", claimIds: [...candidate.claimIds], entityIds: [...candidate.entityIds],
+        });
+      }
+      for (const unit of poolUnits) {
+        byId.set(unit.id, {
+          id: unit.id, text: unit.text, claimIds: [...(unit.claimIds ?? [])], entityIds: [...(unit.entityIds ?? [])],
+        });
+      }
+      return [...byId.values()];
+    })();
+    if (pprConfig) {
+      const channel = buildLocalPprChannel({
+        units: graphUnits,
+        question,
+        denseRankedIds: denseIds,
+        seedClaimIds,
+        seedEntityIds,
+        synonymyThreshold: pprConfig.synonymyThreshold,
+        cooccurrenceCap: pprConfig.cooccurrenceCap,
+      });
+      const list = runC1LocalPpr({
+        denseRegionScores: channel.denseRegionScores,
+        matchedEntities: channel.matchedEntities,
+        graph: channel.graph,
+        entToRegionIds: channel.entToRegionIds,
+        topK: pprConfig.topK,
+        damping: pprConfig.damping,
+        passageNodeWeight: pprConfig.passageWeight,
+        maxEntitySeeds: pprConfig.maxEntitySeeds,
+      });
+      sotaDiagnostics!.pprCount = list.length;
+      if (list.length > 0) { fusionInput.ppr = list; fusionWeights.ppr = SOTA_FUSION_WEIGHTS.ppr; }
+    }
+    if (linkExpansionConfig) {
+      const facts = linkExpansionFactsFromUnits(graphUnits);
+      const links = buildExpansionLinks(facts, {
+        cooccurrenceCap: linkExpansionConfig.cooccurrenceCap,
+        semanticThreshold: linkExpansionConfig.semanticThreshold,
+        semanticTopK: linkExpansionConfig.semanticTopK,
+        temporalSigmaMs: linkExpansionConfig.temporalSigmaHours * 60 * 60 * 1000,
+        maxLinksPerNode: linkExpansionConfig.maxLinksPerNode,
+      });
+      const expanded = expandLinksOneCte(poolIds.slice(0, contextLimit), links, {
+        maxHops: linkExpansionConfig.maxHops,
+        hopDecay: linkExpansionConfig.hopDecay,
+        limit: Math.max(1, Math.min(200, linkExpansionConfig.maxLinksPerNode)),
+      });
+      const list = expanded.map((item) => ({ id: item.id, rank: item.rank }));
+      sotaDiagnostics!.linkExpansionCount = list.length;
+      if (list.length > 0) { fusionInput.linkExpansion = list; fusionWeights.linkExpansion = SOTA_FUSION_WEIGHTS.linkExpansion; }
+    }
     if (sota.bm25) {
       const list = bm25List(queryTokens, poolUnits).slice(0, sotaChannelLimit);
       sotaDiagnostics!.bm25Count = list.length;
@@ -685,7 +747,9 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
 
   // Text is fetched once, here, for only the fused survivors -- ranking ran on IDs alone,
   // which is exactly what makes RRF cheap.
-  const fusedTopLimit = sota ? Math.max(candidateLimit, sotaDiagnostics!.expandedPoolCount) : candidateLimit;
+  const fusedTopLimit = sota
+    ? Math.max(candidateLimit, sotaDiagnostics!.expandedPoolCount + sotaDiagnostics!.pprCount + sotaDiagnostics!.linkExpansionCount)
+    : candidateLimit;
   const fusedTop = fused.slice(0, fusedTopLimit);
   const hydrated = await loadUnitsByIds(
     input.workspaceKey,
@@ -720,6 +784,8 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
     || sotaDiagnostics.chunkCount > 0
     || sotaDiagnostics.claimCount > 0
     || sotaDiagnostics.entityCount > 0
+    || sotaDiagnostics.pprCount > 0
+    || sotaDiagnostics.linkExpansionCount > 0
     || sotaDiagnostics.structure2Count > 0
     || sotaDiagnostics.subQuestionCount > 0
     || sotaDiagnostics.bridgeRounds > 0

@@ -11,6 +11,23 @@ import {
 } from "./relative-date";
 import type { RankedList } from "./rank-fusion";
 import {
+  SOTA_PPR_COOCCURRENCE_CAP,
+  SOTA_PPR_DAMPING,
+  SOTA_PPR_MAX_ENTITY_SEEDS,
+  SOTA_PPR_PASSAGE_WEIGHT,
+  SOTA_PPR_SYNONYMY_COSINE,
+  SOTA_PPR_TOP_K,
+} from "./local-ppr";
+import {
+  SOTA_LINK_EXPANSION_COOCCURRENCE_CAP,
+  SOTA_LINK_EXPANSION_DEFAULT_HOPS,
+  SOTA_LINK_EXPANSION_HOP_DECAY,
+  SOTA_LINK_EXPANSION_MAX_LINKS_PER_NODE,
+  SOTA_LINK_EXPANSION_SEMANTIC_THRESHOLD,
+  SOTA_LINK_EXPANSION_SEMANTIC_TOP_K,
+  SOTA_LINK_EXPANSION_TEMPORAL_SIGMA_HOURS,
+} from "./link-expansion";
+import {
   chunkChannel,
   claimChannel,
   entityChannel,
@@ -52,10 +69,55 @@ import {
                 ranked by lexical rank. Reserved context slots (C1 step 2b) are NOT wired.
     multihop    SOTA3 composition points 1-3: sub-question lexical+dense lists (decompose), the IRCoT bridge
                 hop lists (bridgeHop), and the depth-2 `structure2` list (graphDepth2).
+    ppr         Patch 3a (HippoRAG 2 local PPR): a bipartite passage/entity graph over the structural
+                candidate pool with IDF-damped top-5 entity seeds, 0.05 dense passage seeding, and
+                damping=0.5 local Personalized PageRank as the `ppr` RRF list at weight 0.5.
+                Zero extra DB reads beyond the structure candidates already loaded; falls back to the
+                dense ranking when no entity seeds match.
+    linkExpansion Patch 3b (Hindsight 1-CTE link expansion): precomputed bounded entity co-occurrence,
+                semantic kNN, temporal proximity and causal links expanded from the top contextLimit
+                seeds over the same candidate pool as the `linkExpansion` RRF list at weight 0.5.
+                The SQL CTE builder in link-expansion.ts is unit-tested only: no link table/migration
+                exists yet, so the pipeline uses the equivalent in-memory traversal.
 
   Not here: valid_from / valid_to (design C3/C4). There is no stored validity data, the knowledge-update
   policy is an OPEN decision (design section 7, item 4), and `valid_at` still answers 422.
 */
+
+export type SotaPprConfig = {
+  /** Local PPR damping in [0, 1). Default: SOTA_PPR_DAMPING (0.5). */
+  damping?: number;
+  /** Passage seeding weight for dense similarity. Default: SOTA_PPR_PASSAGE_WEIGHT (0.05). */
+  passageWeight?: number;
+  /** Channel depth (1..200). Default: SOTA_PPR_TOP_K (50). */
+  topK?: number;
+  /** Top entity seeds kept after 1/df IDF damping (1..20). Default: 5. */
+  maxEntitySeeds?: number;
+  /** Entity synonymy cosine threshold in (0, 1]. Default: 0.80. */
+  synonymyThreshold?: number;
+  /** Per-entity mention edge cap (1..200). Default: 50. */
+  cooccurrenceCap?: number;
+};
+
+export type SotaLinkExpansionConfig = {
+  /** Maximum expansion hops (1..4). Default: 2. */
+  maxHops?: number;
+  /** Per-hop score decay in (0, 1]. Default: 0.5. */
+  hopDecay?: number;
+  /** Semantic kNN cosine threshold in [0, 1]. Default: 0.7. */
+  semanticThreshold?: number;
+  /** Semantic neighbours per fact (1..20). Default: 5. */
+  semanticTopK?: number;
+  /** Temporal proximity sigma in hours (> 0). Default: 168 (7 days). */
+  temporalSigmaHours?: number;
+  /** Per-entity co-occurrence link cap (1..200). Default: 50. */
+  cooccurrenceCap?: number;
+  /** Final strongest-first links per node (1..200). Default: 50. */
+  maxLinksPerNode?: number;
+};
+
+export type ResolvedSotaPprConfig = Required<SotaPprConfig>;
+export type ResolvedSotaLinkExpansionConfig = Required<SotaLinkExpansionConfig>;
 
 export type SotaMmrConfig = {
   /** Relevance-vs-diversity trade-off in [0, 1]. Default: SOTA_MMR_DEFAULT_LAMBDA (0.72). */
@@ -91,6 +153,10 @@ export type SotaWiringConfig = {
   channelLimit?: number;
   /** `true` enables all three multihop channels (decompose, bridgeHop, graphDepth2); `false` disables all. */
   multihop?: boolean | SotaMultihopConfig;
+  /** HippoRAG 2-style local PPR channel (d=0.5, passageWeight=0.05, 1/df IDF entity seeds). */
+  ppr?: boolean | SotaPprConfig;
+  /** Hindsight-style one-CTE link expansion channel (entity co-occurrence, semantic kNN, temporal, causal). */
+  linkExpansion?: boolean | SotaLinkExpansionConfig;
 };
 
 /** Resolve boolean shorthand or object multihop config into explicit flags (null when absent or false). */
@@ -98,6 +164,35 @@ export function resolveMultihopConfig(raw: SotaWiringConfig["multihop"]): SotaMu
   if (raw === undefined || raw === false) return null;
   if (raw === true) return { decompose: true, bridgeHop: true, graphDepth2: true };
   return raw;
+}
+
+/** Resolve boolean shorthand or object ppr config with defaults applied (null when absent or false). */
+export function resolvePprConfig(raw: SotaWiringConfig["ppr"]): ResolvedSotaPprConfig | null {
+  if (raw === undefined || raw === false) return null;
+  const config: SotaPprConfig = raw === true ? {} : raw;
+  return {
+    damping: config.damping ?? SOTA_PPR_DAMPING,
+    passageWeight: config.passageWeight ?? SOTA_PPR_PASSAGE_WEIGHT,
+    topK: config.topK ?? SOTA_PPR_TOP_K,
+    maxEntitySeeds: config.maxEntitySeeds ?? SOTA_PPR_MAX_ENTITY_SEEDS,
+    synonymyThreshold: config.synonymyThreshold ?? SOTA_PPR_SYNONYMY_COSINE,
+    cooccurrenceCap: config.cooccurrenceCap ?? SOTA_PPR_COOCCURRENCE_CAP,
+  };
+}
+
+/** Resolve boolean shorthand or object link-expansion config with defaults applied (null when absent or false). */
+export function resolveLinkExpansionConfig(raw: SotaWiringConfig["linkExpansion"]): ResolvedSotaLinkExpansionConfig | null {
+  if (raw === undefined || raw === false) return null;
+  const config: SotaLinkExpansionConfig = raw === true ? {} : raw;
+  return {
+    maxHops: config.maxHops ?? SOTA_LINK_EXPANSION_DEFAULT_HOPS,
+    hopDecay: config.hopDecay ?? SOTA_LINK_EXPANSION_HOP_DECAY,
+    semanticThreshold: config.semanticThreshold ?? SOTA_LINK_EXPANSION_SEMANTIC_THRESHOLD,
+    semanticTopK: config.semanticTopK ?? SOTA_LINK_EXPANSION_SEMANTIC_TOP_K,
+    temporalSigmaHours: config.temporalSigmaHours ?? SOTA_LINK_EXPANSION_TEMPORAL_SIGMA_HOURS,
+    cooccurrenceCap: config.cooccurrenceCap ?? SOTA_LINK_EXPANSION_COOCCURRENCE_CAP,
+    maxLinksPerNode: config.maxLinksPerNode ?? SOTA_LINK_EXPANSION_MAX_LINKS_PER_NODE,
+  };
 }
 
 /** RRF list weights. date = design C1 (explicit range); dateIntent = Mem0-style additive nudge for temporal-intent questions without an explicit range; exact/bm25 = design A3 (weight 1); reranker = 1.5 in post-rerank RRF; the rest weight 1 like `structure`. */
@@ -112,13 +207,17 @@ export const SOTA_FUSION_WEIGHTS = Object.freeze({
   structure2: 0.5,
   subQuestion: 1,
   bridgeHop: 0.5, // a hop is a partial restatement, not an independent source (mirrors FACET_FUSION_WEIGHT)
+  ppr: 0.5,
+  linkExpansion: 0.5,
   reranker: 1.5,
 });
 
 const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
-const KNOWN_KEYS = new Set(["bm25", "exact", "dates", "chunk", "claim", "entity", "mmr", "channelLimit", "multihop"]);
+const KNOWN_KEYS = new Set(["bm25", "exact", "dates", "chunk", "claim", "entity", "mmr", "channelLimit", "multihop", "ppr", "linkExpansion"]);
 const KNOWN_MMR_KEYS = new Set(["lambda", "nearDuplicateThreshold"]);
 const KNOWN_MULTIHOP_KEYS = new Set(["decompose", "bridgeHop", "graphDepth2", "maxExtraRounds", "perRoundUnitBudget"]);
+const KNOWN_PPR_KEYS = new Set(["damping", "passageWeight", "topK", "maxEntitySeeds", "synonymyThreshold", "cooccurrenceCap"]);
+const KNOWN_LINK_EXPANSION_KEYS = new Set(["maxHops", "hopDecay", "semanticThreshold", "semanticTopK", "temporalSigmaHours", "cooccurrenceCap", "maxLinksPerNode"]);
 
 /** Fail closed on a malformed measurement config: an unknown key is a typo that would silently measure the wrong arm. */
 export function assertSotaWiringConfig(raw: unknown): SotaWiringConfig {
@@ -162,6 +261,55 @@ export function assertSotaWiringConfig(raw: unknown): SotaWiringConfig {
       if (multihop[key] !== undefined && !Number.isInteger(multihop[key])) throw new Error(`SotaWiringConfig.multihop.${key} must be an integer`);
     }
   }
+  if (config.ppr !== undefined && typeof config.ppr !== "boolean") {
+    const ppr = config.ppr as Record<string, unknown> | null;
+    if (typeof ppr !== "object" || ppr === null || Array.isArray(ppr)) throw new Error("SotaWiringConfig.ppr must be a boolean or an object");
+    for (const key of Object.keys(ppr)) if (!KNOWN_PPR_KEYS.has(key)) throw new Error(`SotaWiringConfig.ppr: unknown key ${key}`);
+    if (ppr.damping !== undefined && (typeof ppr.damping !== "number" || !Number.isFinite(ppr.damping) || ppr.damping < 0 || ppr.damping >= 1)) {
+      throw new Error("SotaWiringConfig.ppr.damping must be a finite number in [0, 1)");
+    }
+    if (ppr.passageWeight !== undefined && (typeof ppr.passageWeight !== "number" || !Number.isFinite(ppr.passageWeight) || ppr.passageWeight < 0)) {
+      throw new Error("SotaWiringConfig.ppr.passageWeight must be a finite non-negative number");
+    }
+    if (ppr.topK !== undefined && (typeof ppr.topK !== "number" || !Number.isInteger(ppr.topK) || ppr.topK < 1 || ppr.topK > 200)) {
+      throw new Error("SotaWiringConfig.ppr.topK must be an integer between 1 and 200");
+    }
+    if (ppr.maxEntitySeeds !== undefined && (typeof ppr.maxEntitySeeds !== "number" || !Number.isInteger(ppr.maxEntitySeeds) || ppr.maxEntitySeeds < 1 || ppr.maxEntitySeeds > 20)) {
+      throw new Error("SotaWiringConfig.ppr.maxEntitySeeds must be an integer between 1 and 20");
+    }
+    if (ppr.synonymyThreshold !== undefined && (typeof ppr.synonymyThreshold !== "number" || !Number.isFinite(ppr.synonymyThreshold) || ppr.synonymyThreshold <= 0 || ppr.synonymyThreshold > 1)) {
+      throw new Error("SotaWiringConfig.ppr.synonymyThreshold must be a finite number in (0, 1]");
+    }
+    if (ppr.cooccurrenceCap !== undefined && (typeof ppr.cooccurrenceCap !== "number" || !Number.isInteger(ppr.cooccurrenceCap) || ppr.cooccurrenceCap < 1 || ppr.cooccurrenceCap > 200)) {
+      throw new Error("SotaWiringConfig.ppr.cooccurrenceCap must be an integer between 1 and 200");
+    }
+  }
+  if (config.linkExpansion !== undefined && typeof config.linkExpansion !== "boolean") {
+    const link = config.linkExpansion as Record<string, unknown> | null;
+    if (typeof link !== "object" || link === null || Array.isArray(link)) throw new Error("SotaWiringConfig.linkExpansion must be a boolean or an object");
+    for (const key of Object.keys(link)) if (!KNOWN_LINK_EXPANSION_KEYS.has(key)) throw new Error(`SotaWiringConfig.linkExpansion: unknown key ${key}`);
+    if (link.maxHops !== undefined && (typeof link.maxHops !== "number" || !Number.isInteger(link.maxHops) || link.maxHops < 1 || link.maxHops > 4)) {
+      throw new Error("SotaWiringConfig.linkExpansion.maxHops must be an integer between 1 and 4");
+    }
+    if (link.hopDecay !== undefined && (typeof link.hopDecay !== "number" || !Number.isFinite(link.hopDecay) || link.hopDecay <= 0 || link.hopDecay > 1)) {
+      throw new Error("SotaWiringConfig.linkExpansion.hopDecay must be a finite number in (0, 1]");
+    }
+    if (link.semanticThreshold !== undefined && (typeof link.semanticThreshold !== "number" || !Number.isFinite(link.semanticThreshold) || link.semanticThreshold < 0 || link.semanticThreshold > 1)) {
+      throw new Error("SotaWiringConfig.linkExpansion.semanticThreshold must be a finite number in [0, 1]");
+    }
+    if (link.semanticTopK !== undefined && (typeof link.semanticTopK !== "number" || !Number.isInteger(link.semanticTopK) || link.semanticTopK < 1 || link.semanticTopK > 20)) {
+      throw new Error("SotaWiringConfig.linkExpansion.semanticTopK must be an integer between 1 and 20");
+    }
+    if (link.temporalSigmaHours !== undefined && (typeof link.temporalSigmaHours !== "number" || !Number.isFinite(link.temporalSigmaHours) || link.temporalSigmaHours <= 0)) {
+      throw new Error("SotaWiringConfig.linkExpansion.temporalSigmaHours must be a finite positive number");
+    }
+    if (link.cooccurrenceCap !== undefined && (typeof link.cooccurrenceCap !== "number" || !Number.isInteger(link.cooccurrenceCap) || link.cooccurrenceCap < 1 || link.cooccurrenceCap > 200)) {
+      throw new Error("SotaWiringConfig.linkExpansion.cooccurrenceCap must be an integer between 1 and 200");
+    }
+    if (link.maxLinksPerNode !== undefined && (typeof link.maxLinksPerNode !== "number" || !Number.isInteger(link.maxLinksPerNode) || link.maxLinksPerNode < 1 || link.maxLinksPerNode > 200)) {
+      throw new Error("SotaWiringConfig.linkExpansion.maxLinksPerNode must be an integer between 1 and 200");
+    }
+  }
   return config as SotaWiringConfig;
 }
 
@@ -170,7 +318,9 @@ export function sotaNeedsPool(config: SotaWiringConfig): boolean {
   const m = resolveMultihopConfig(config.multihop);
   return config.bm25 === true || config.exact === true || config.dates !== undefined
     || config.chunk === true || config.claim === true || config.entity === true
-    || m?.bridgeHop === true;
+    || m?.bridgeHop === true
+    || config.ppr === true || (typeof config.ppr === "object" && config.ppr !== null)
+    || config.linkExpansion === true || (typeof config.linkExpansion === "object" && config.linkExpansion !== null);
 }
 
 export type PoolUnit = { id: string; text: string; referenceDate?: string };
@@ -350,6 +500,8 @@ export type SotaDiagnostics = {
   chunkCount: number;
   claimCount: number;
   entityCount: number;
+  pprCount: number;
+  linkExpansionCount: number;
   mmrDeferredCount: number;
   expandedPoolCount: number;
 };
@@ -358,8 +510,10 @@ export type SotaDiagnostics = {
 export function sotaActive(config: SotaWiringConfig): boolean {
   const m = resolveMultihopConfig(config.multihop);
   const mmrOn = config.mmr === true || (typeof config.mmr === "object" && config.mmr !== null);
+  const pprOn = config.ppr === true || (typeof config.ppr === "object" && config.ppr !== null);
+  const linkExpansionOn = config.linkExpansion === true || (typeof config.linkExpansion === "object" && config.linkExpansion !== null);
   return config.bm25 === true || config.exact === true || config.dates !== undefined
-    || config.chunk === true || config.claim === true || config.entity === true || mmrOn
+    || config.chunk === true || config.claim === true || config.entity === true || mmrOn || pprOn || linkExpansionOn
     || m?.decompose === true || m?.bridgeHop === true || m?.graphDepth2 === true;
 }
 
