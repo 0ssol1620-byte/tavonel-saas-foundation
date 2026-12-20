@@ -54,7 +54,10 @@ Algorithm:
    and records a degradation instead of failing the request.
 4. Skip candidates that would exceed the token budget (`tokenBudget`, default **1,250**,
    plus **16** framing tokens per unit) and continue greedily; the final packet is also
-   capped by `contextLimit`.
+   capped by `contextLimit`. The per-unit cost is a deterministic estimate: CJK characters
+   count one token each and the remaining text counts four characters per token, matching
+   the reader context density. Markdown table syntax is charged at that same density, not
+   as one token per symbol, so table units keep their real budget share.
 5. Backfill the slots still free (up to `contextLimit`) from the deferred candidates, in
    MMR selection order (rank order when MMR does not run), under the same duplicate and
    budget checks. `packingDroppedByTauMin` counts only deferred candidates left without a
