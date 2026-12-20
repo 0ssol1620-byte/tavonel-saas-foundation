@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { ComponentProps, ReactElement, ReactNode } from "react";
+import { createElement, type ComponentProps, type ReactElement, type ReactNode } from "react";
 import EvidenceWorkbench from "./evidence-workbench";
 import EvidenceAct from "./evidence-act";
+import ChangeAct from "./change-act";
 import ChangeDiffBar, { computeDiffSegments } from "./change-diff-bar";
 import McpPacketViewer, { tokenizeJson } from "./mcp-packet-viewer";
 import WorldGlobeLayer, { buildGlobeGraticule } from "./world-globe-layer";
@@ -10,12 +11,19 @@ import { STATE_WORD } from "./parallel-view";
 import AskOverlay from "./ask-overlay";
 import SourceSheet from "@/components/world-visual/source-sheet";
 import { sameSourcePage } from "@/lib/source-page-geometry";
-import { EXPLORE_COPY, answerSegments, buildExploreAnswerViews, quotedWindow, walkFor, type ExploreAnswerView } from "@/lib/explore-story";
+import { EXPLORE_COPY, answerSegments, buildExploreAnswerViews, buildExploreChangeView, quotedWindow, walkFor, type ExploreAnswerView } from "@/lib/explore-story";
+import { exploreChangeBaselineDocument, exploreChangeStory, exploreChangeTimeline } from "@/lib/explore-change";
 import { buildExploreProofJourney } from "@/lib/explore-proof-journey";
 import { exploreSampleAnswers, exploreSampleDocuments, exploreSampleWorld } from "@/lib/explore-sample";
 import { layoutVisualWorld, toVisualWorldModel } from "@/lib/visual-world-model";
 import type { ExploreProofExchange } from "@/lib/explore-proof-journey";
 import type { ExploreTechnicalRecord } from "@/lib/explore-story";
+
+// next/link renders an <a> too, so the mock marks it: a marked anchor is a Link, an unmarked one is plain.
+vi.mock("next/link", () => ({
+  default: ({ href, className, children, target, rel }: { href: string; className?: string; children: ReactNode; target?: string; rel?: string }) =>
+    createElement("a", { href, className, target, rel, "data-next-link": "" }, children),
+}));
 
 const copyHarness = vi.hoisted(() => ({ enabled: false, setCopiedPane: vi.fn() }));
 vi.mock("react", async (importOriginal) => {
@@ -87,6 +95,49 @@ describe("the source sheet exposes the selected passage", () => {
     const html = sheet();
     expect(html.match(/aria-current="true"/g)).toHaveLength(1);
     expect(html).toMatch(new RegExp(`<p[^>]*data-region-id="${first.id}"[^>]*aria-current="true"`));
+  });
+});
+
+/*
+  The source links on the sheet and in the Change act open published files, not Next routes.
+  next/link prefetches an `?_rsc=` payload for them -- a 404 in production and a full file
+  download from a local server -- so they have to render as plain anchors.
+*/
+describe("source links open published files without router prefetch", () => {
+  const anchors = (html: string) => html.match(/<a\b[^>]*>/g) ?? [];
+  const expected = (anchors: string[], href: string) => anchors.filter(anchor => anchor.includes(`href="${href}"`));
+
+  it("renders the SourceSheet's file links as plain anchors in a new tab", () => {
+    const reference = model.evidence.find(region => region.representationKind === "reference_render" && region.sourceHref)!;
+    expect(reference, "the sample must carry a reference render with an acquired original").toBeDefined();
+    const html = renderToStaticMarkup(<SourceSheet regions={[reference]} activeId={reference.id} />);
+    for (const href of [reference.href, reference.sourceHref!]) {
+      const linked = expected(anchors(html), href);
+      expect(linked.length, href).toBeGreaterThan(0);
+      for (const anchor of linked) {
+        expect(anchor, href).not.toContain("data-next-link");
+        expect(anchor, href).toContain('target="_blank"');
+        expect(anchor, href).toContain('rel="noreferrer"');
+      }
+    }
+  });
+
+  it("renders the Change act's baseline and arrival links as plain anchors", () => {
+    const change = buildExploreChangeView(exploreChangeStory, exploreChangeBaselineDocument, exploreChangeTimeline);
+    const html = renderToStaticMarkup(
+      <ChangeAct model={model} layout={layoutVisualWorld(model)} states={{}} change={change} selectedId={null}
+        onSelect={() => {}} onOpen={() => {}} reduced settled />,
+    );
+    const hrefs = [change.baseline.href, ...change.arrivals.map(arrival => arrival.href)];
+    expect(hrefs.length).toBeGreaterThanOrEqual(2);
+    for (const href of hrefs) {
+      const linked = expected(anchors(html), href);
+      expect(linked.length, href).toBeGreaterThan(0);
+      for (const anchor of linked) {
+        expect(anchor, href).not.toContain("data-next-link");
+        expect(anchor, href).toContain('target="_blank"');
+      }
+    }
   });
 });
 
