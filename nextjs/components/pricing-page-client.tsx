@@ -246,12 +246,12 @@ function planPath(
 ) {
   if (plan.kind === "evaluation") {
     return state.selfService
-      ? `Sign in → your workspace opens → ${TRIAL_ALLOWANCE.files} files and ${TRIAL_ALLOWANCE.pages} pages, your first World`
+      ? `Sign in → workspace owner accepts processing terms → ${TRIAL_ALLOWANCE.files} files and ${TRIAL_ALLOWANCE.pages} pages, your first World`
       : "Explore the public World → inspect its evidence → discuss your sources";
   }
   if (plan.kind === "enterprise") return "Talk to us → we scope it against your material → a written quote";
   return plan.offerCode && state.liveCheckout
-    ? "Sign in → your workspace opens → checkout and first compile"
+    ? "Sign in → workspace owner accepts processing terms → checkout and first compile"
     : "Request access → scope your sources → agree a pilot";
 }
 
@@ -377,7 +377,7 @@ function glanceRows(planCapabilities: readonly PlanCapabilityRow[], selfServiceE
     [
       "How to start",
       selfServiceEvaluation
-        ? "Sign in to create your workspace. Your own files open once the workspace does, and nothing is charged until you choose a plan."
+        ? "Sign in to create your workspace. The workspace owner must accept processing terms before uploading or compiling sources. Nothing is charged until you choose a plan."
         : "Explore the public World and its evidence, then contact us to scope your own sources. Nothing is charged for exploring.",
     ],
   ] as const;
@@ -1522,7 +1522,7 @@ export default function PricingPageClient({
               <tbody>
                 {([
                   ["PCU", `${rate(METER_RATES_USD.pcu)} / unit`, null],
-                  ["KQU", `${rate(METER_RATES_USD.kqu)} / unit`, "A KQU is one bounded knowledge retrieval request."],
+                  ["KQU", `${rate(METER_RATES_USD.kqu)} / unit`, "One KQU covers one answered Ask or search request. Failed or refused requests use no KQU."],
                 ] as const).map(([meter, price, definition]) => (
                   <tr key={meter}>
                     <th scope="row">
