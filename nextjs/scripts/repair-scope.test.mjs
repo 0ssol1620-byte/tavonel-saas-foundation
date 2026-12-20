@@ -3881,6 +3881,15 @@ test('affected Explore redesign stage: the four new components select their own 
   const delta=affectedMap(AFFECTED_EXPLORE_REDESIGN_PATHS.map(path=>affectedRecord('M',[path])));
   assert.deepEqual([delta.failures,delta.groups,delta.changedPaths,delta.unitFiles,delta.browserFiles],[[],['explore-redesign-stage'],[...AFFECTED_EXPLORE_REDESIGN_PATHS].sort(),AFFECTED_EXPLORE_SUITES,[AFFECTED_EXPLORE_SPEC]]);
 });
+test('affected Explore touch-targets spec: the one changed spec is a Product QA claim at 390 and selects no Repair browser row', () => {
+  const path='nextjs/e2e/explore-touch-targets.spec.ts';
+  assert.deepEqual(AFFECTED_GROUPS.filter(o=>o.match.test(path)).map(o=>o.group),['explore-touch-targets']);
+  const map=v34Map([affectedRecord('M',[path])]);
+  assert.deepEqual([map.failures,map.groups,map.unitFiles,map.browserFiles],[[],['explore-touch-targets'],[],[]]);
+  assert.deepEqual(map.externalChecks.map(check=>[check.file,check.runner.project]),[['e2e/explore-touch-targets.spec.ts','390']]);
+  assert.match(map.externalChecks[0].status,/^claim read at head/);
+  assert.throws(()=>planBrowserRuns(['e2e/explore-touch-targets.spec.ts'],false),/No reviewed Playwright project mapping/);
+});
 test('affected Explore admission: the plan has no historical flags and no Solutions/report2 branch; the historical 424 planner keeps two reports', () => {
   const plan=affectedAskPlan(affectedMap([affectedRecord('M',['nextjs/components/explore/ask-overlay.tsx'])]));
   for (const flag of ['exploreRepairPresentation','solutionsPagesPresentation','requireSolutionsCaptures','historicalStaticFailure','historicalBrowserFailure','runCdrWorkerChecks','runDatabaseRehearsal']) assert.ok(!plan[flag],flag);
