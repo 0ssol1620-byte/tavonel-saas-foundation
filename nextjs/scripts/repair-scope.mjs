@@ -4044,6 +4044,11 @@ export const AFFECTED_GROUPS = Object.freeze([
   // so the spec is that job's claim at 390, where both cases run; Repair has no reviewed project row for it.
   affectedGroup('explore-touch-targets', /^nextjs\/e2e\/explore-touch-targets\.spec\.ts$/,
     { externalChecks: { 'e2e/explore-touch-targets.spec.ts': productQaClaim('390') } }),
+  // Explore MCP dialog focus (2026-12-20): the recorded MCP dialog's Tab trap and focus return. Product QA's
+  // product-qa-shard step runs every width project with no file filter, so the spec is that job's claim at 1440.
+  // Repair has no reviewed project row for this spec and names none; nothing else in it is owned here.
+  affectedGroup('explore-mcp-focus', /^nextjs\/e2e\/explore-mcp-focus\.spec\.ts$/,
+    { externalChecks: { 'e2e/explore-mcp-focus.spec.ts': productQaClaim('1440') } }),
   affectedGroup('explore-sample-labels', /^nextjs\/lib\/explore-sample-labels\.test\.ts$/,
     { unitFiles: ['lib/explore-sample-labels.test.ts'] }),
   // Guided Proof Journey (2026-12-09, the 3-minute no-account path in §8-7): exactly the rail's
