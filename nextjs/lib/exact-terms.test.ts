@@ -35,6 +35,13 @@ describe("extractExactTerms", () => {
     ["Which COVID-19 patient had 12 visits?", { terms: ["12"], phrases: [] }],
     // Full-width digits fold through NFKC.
     ["何人が３０人?", { terms: ["30"], phrases: [] }],
+    // Financial years: the 4-digit year is emitted, not the FY prefix.
+    ["What is the FY2019 fixed asset turnover ratio for Activision Blizzard?", { terms: ["2019"], phrases: ["activision blizzard"] }],
+    ["What drove gross margin change as of FY2022 for JnJ?", { terms: ["2022"], phrases: [] }],
+    ["FY2019 revenue / (average PP&E between FY2018 and FY2019)", { terms: ["2019", "2018"], phrases: [] }],
+    ["revenue in FY 2021 and FY2020.", { terms: ["2021", "2020"], phrases: [] }],
+    // FY must start a token and the year must not continue into another token.
+    ["XFY2019 FY2019a FY20199 FY2019.5", { terms: [], phrases: [] }],
     ["", { terms: [], phrases: [] }],
     ["what is her favourite colour?", { terms: [], phrases: [] }],
   ] satisfies Array<[string, ExactTermsPlan]>)("%s", (question, expected) => {
@@ -88,6 +95,8 @@ describe("extractExactTerms", () => {
       'Who sang "Let It Be" and "Yesterday" with Paul McCartney 7 times?',
       "「서울 숲」에 3명이 2023년에 갔나요?",
       "9 then 2 then 9 again; Anna Lee, Bo Chen, Anna Lee",
+      "What is the FY2019 fixed asset turnover ratio for Activision Blizzard?",
+      "What drove gross margin change as of FY2022 for JnJ?",
     ];
     for (const question of questions) {
       const plan = extractExactTerms(question);
