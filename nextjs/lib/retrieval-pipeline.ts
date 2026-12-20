@@ -257,13 +257,13 @@ function bboxReadingOrder(bbox: readonly number[] | null | undefined): [number, 
   return [bbox[1]!, bbox[0]!];
 }
 
-/** Distinct LoCoMo session numbers named by turn ids (`D5:1`) at line starts in a chunk. */
+/**
+ * Distinct LoCoMo session numbers named by turn ids (`D5:1`) in a chunk, whether at a line start
+ * or inline after a collapsed `Session N — ... D N:1` boundary.
+ */
 function locomoTurnSessionNumbers(text: string): number[] {
   const sessions = new Set<number>();
-  for (const line of text.split(/\r?\n/)) {
-    const match = /^D(\d+):\d+\b/.exec(line.trimStart());
-    if (match) sessions.add(Number(match[1]));
-  }
+  for (const match of text.matchAll(/\bD(\d+):\d+\b/g)) sessions.add(Number(match[1]));
   return [...sessions].sort((left, right) => left - right);
 }
 

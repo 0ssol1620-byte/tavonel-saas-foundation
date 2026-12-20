@@ -304,6 +304,32 @@ describe("query-time relative-date backfill from a session heading chunk (locomo
     expect(documentReads()).toHaveLength(0);
   });
 
+  it("resolves an inline Session 3 heading and D3:1 turn against Session 3, never the Session 2 fallback (locomo_c04_q015 shape)", async () => {
+    const session2Heading = unit({
+      unit_id: "retrieval-unit-session2-heading",
+      document_id: "doc-locomo-conv04",
+      page_number1: 1,
+      text: "Session 2 — 9:40 am on 15 May, 2023",
+    });
+    const inlineChunk = unit({
+      unit_id: "retrieval-unit-inline-d3-1",
+      document_id: "doc-locomo-conv04",
+      page_number1: 2,
+      text: "D2:17 Melanie: I saw the doctor yesterday Session 3 — 3:55 pm on 6 June, 2023 D3:1 Evan: I had a health scare last week – a sudden heart palpitation incident that really shook me up.",
+    });
+    world([session2Heading, inlineChunk], ["retrieval-unit-inline-d3-1"]);
+    const result = await runRetrievalPipeline({
+      ...lexicalOnly(),
+      question: "When did Evan have his heart palpitation incident?",
+      sota: dates,
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const text = result.packet.items[0]?.text ?? "";
+    expect(text).toContain("last week [2023-05-29..2023-06-04]");
+    expect(text).not.toContain("2023-05-08..2023-05-14");
+  });
+
   it("skips text compiled with #496 annotations and leaves off-arm runs untouched, with no document read", async () => {
     const compiled = unit({
       unit_id: "retrieval-unit-d5-1-compiled",
