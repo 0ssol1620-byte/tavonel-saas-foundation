@@ -678,13 +678,23 @@ describe("hreflang is declared only where a counterpart exists", () => {
     for is the pair, so the pair is what it asserts -- alongside the noindex a retired URL owes
     a crawler, which the old shape could not ask for because a stub had no head to read.
   */
-  it("is on no retired-URL stub, and a stub that declares a head asks not to be indexed", () => {
+  it("is on no retired-URL stub, and every stub declares a noindex head with no canonical", () => {
     const stubs = pages.filter((page) => page.retiredStub);
     expect(stubs.length, "the retired stubs are the pages this risk was about").toBeGreaterThanOrEqual(5);
+    const shared = readFileSync(resolve(import.meta.dirname, "./not-found-metadata.ts"), "utf8");
+    expect(shared, "the shared not-found head asks not to be indexed").toMatch(/index: false/);
+    expect(shared, "the shared not-found head must not self-canonicalise").toMatch(/canonical: null/);
     for (const stub of stubs) {
       const source = readFileSync(stub.file, "utf8");
       expect(source, `${stub.route} must not claim a Korean counterpart`).not.toMatch(/languages:/);
-      if (!source.includes("export const metadata") && !source.includes("generateMetadata")) continue;
+      expect(
+        source,
+        `${stub.route} declares no head, so its 404 inherits the root layout's homepage head`,
+      ).toMatch(/export const metadata[^=]*=\s*(NOT_FOUND_METADATA|\{)/);
+      if (source.includes("NOT_FOUND_METADATA")) {
+        expect(source, `${stub.route} imports the shared not-found head`).toMatch(/from "@\/lib\/not-found-metadata"/);
+        continue;
+      }
       expect(source, `${stub.route} declares a head and must ask not to be indexed`).toMatch(/index: false/);
       expect(source, `${stub.route} declares a head and must not self-canonicalise`).toMatch(/canonical: null/);
     }

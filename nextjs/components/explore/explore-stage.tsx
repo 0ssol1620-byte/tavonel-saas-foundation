@@ -83,7 +83,7 @@ const TechnicalDetails = dynamic(() => import("./technical-details"), { ssr: fal
   and a rename reaches this header too. Three, not the whole bar: the stage replaces the site
   chrome on purpose, and reproducing eight links over it would undo what the stage is for.
 */
-const NAV_EXITS = PRIMARY_NAV.filter((link) => link.href === "/product" || link.href === "/pricing");
+const NAV_EXITS = PRIMARY_NAV.filter((link) => link.href === "/platform" || link.href === "/pricing");
 
 type Props = {
   /*
@@ -541,7 +541,7 @@ export default function ExploreStage({ access, model, layout, change, answers, t
               <Link
                 key={link.href}
                 href={link.href as Route}
-                data-phone={link.href === "/product" ? undefined : link.href === "/pricing" ? "pricing" : "start"}
+                data-phone={link.href === "/platform" ? undefined : link.href === "/pricing" ? "pricing" : "start"}
                 onClick={
                   link.href === access.href ? () => trackAccess("header")
                     : link.href === "/pricing" ? () => trackPricing("header")

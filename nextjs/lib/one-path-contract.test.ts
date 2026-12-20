@@ -19,9 +19,9 @@ describe("approved one-path experience", () => {
   */
   it("has exactly five shared customer destinations", () => {
     expect(CUSTOMER_NAV).toEqual([
-      { href: "/product", label: "Product" },
-      { href: "/how-it-works", label: "How it works" },
-      { href: "/resources", label: "Resources" },
+      { href: "/platform", label: "Product" },
+      { href: "/methods", label: "How it works" },
+      { href: "/journal", label: "Resources" },
       { href: "/docs", label: "Docs" },
       { href: "/pricing", label: "Pricing" },
     ]);
@@ -50,15 +50,15 @@ describe("approved one-path experience", () => {
   */
   it("lets Resources own the five hub pages that have no bar item, and leaves /sources unowned", () => {
     for (const path of ["/research", "/research/notes", "/evidence", "/reproducibility", "/benchmarks", "/changelog"]) {
-      expect(customerNavOwns("/resources", path), path).toBe(true);
+      expect(customerNavOwns("/journal", path), path).toBe(true);
     }
     for (const href of CUSTOMER_NAV.map((item) => item.href)) {
       expect(customerNavOwns(href, "/sources"), `${href} claims /sources`).toBe(false);
       expect(customerNavOwns(href, "/integrations"), `${href} claims /integrations`).toBe(false);
     }
     // /explore and /api are hub entries too, and deliberately not Resources' to claim.
-    expect(customerNavOwns("/resources", "/explore")).toBe(false);
-    expect(customerNavOwns("/resources", "/api")).toBe(false);
+    expect(customerNavOwns("/journal", "/explore")).toBe(false);
+    expect(customerNavOwns("/journal", "/api")).toBe(false);
   });
   it.each(films.files)("preserves the approved $file bytes", ({ file, bytes, sha256 }) => {
     const data = readFileSync(fileURLToPath(new URL(`../public/film/${file}`, import.meta.url)));

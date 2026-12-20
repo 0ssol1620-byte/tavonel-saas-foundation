@@ -44,7 +44,7 @@ const NEXT_ACTION: Record<TrustStep, string> = {
   "/evidence": "See what was measured",
   "/benchmarks": "Rerun the public sample",
   "/reproducibility": "Read the open questions",
-  "/research/program": "Read what was measured",
+  "/research/program": "Read how results are qualified",
   "/pricing": "See the plans",
 };
 
@@ -52,9 +52,9 @@ const NEXT_ACTION: Record<TrustStep, string> = {
   G2-043. The one step whose next page is not the page after it in the order.
 
   /research ended on /pricing, so a reader who had just been shown seven unsolved problems was
-  asked to buy. The page that answers what /research raises is /research/notes -- the two
-  measurements, the hypothesis that failed, the thresholds nobody has calibrated -- and it was
-  reachable only from a small inline link in the lede.
+  asked to buy. The page that answers what /research raises is /research/notes -- how a benchmark
+  result is qualified, what evidence each result must carry and how to verify the public sample --
+  and it was reachable only from a small inline link in the lede.
 
   It is an override rather than a sixth entry in TRUST_SEQUENCE because the sequence is the §17
   order of the five hub pages, and notes is a leaf of one of them rather than a sixth hub. The
@@ -64,7 +64,7 @@ const INSTEAD_OF_THE_NEXT_STEP: Partial<Record<TrustStep, { to: Route; label: st
   "/research/program": {
     to: "/research/notes" as Route,
     label: "Research notes",
-    question: "What has actually been measured?",
+    question: "What must a published result carry?",
   },
 };
 

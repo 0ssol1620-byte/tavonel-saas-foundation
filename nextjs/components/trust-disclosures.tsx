@@ -9,16 +9,18 @@ import {
 
 export function TrustDisclosures({
   heading = "Public trust resources",
+  headingId,
   ids,
 }: {
   heading?: string;
+  headingId?: string;
   ids?: readonly PublicTrustDisclosureId[];
 }) {
   const rows = ids ? selectPublicTrustDisclosures(ids) : PUBLIC_TRUST_DISCLOSURES;
 
   return (
     <>
-      <h2>{heading}</h2>
+      <h2 id={headingId}>{heading}</h2>
       <div className="status-list">
         {rows.map((row) => (
           <article key={row.id} data-disclosure-id={row.id} data-state={row.status}>

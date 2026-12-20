@@ -10,6 +10,7 @@ import "@/app/tavonel-docs.css";
 import "@/app/product-polish.css";
 import type { Metadata } from "next";
 import { routeViewport } from "@/lib/v34/route-metadata";
+import { NOT_FOUND_METADATA } from "@/lib/not-found-metadata";
 import Link from "next/link";
 import type { Route } from "next";
 import { notFound } from "next/navigation";
@@ -46,7 +47,8 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: { params: Promise<{ section: string }> }): Promise<Metadata> {
   const { section } = await params;
   const entry = findDocsSection(section);
-  if (!entry) return {};
+  // An unknown slug 404s in the page; the head says the same rather than inheriting the root layout's.
+  if (!entry) return NOT_FOUND_METADATA;
   return {
     title: `${entry.title} — TAVONEL`,
     description: entry.summary,
