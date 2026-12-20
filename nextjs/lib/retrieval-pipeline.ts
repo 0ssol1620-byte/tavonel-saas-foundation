@@ -1188,6 +1188,8 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
         tauMin: activePacking.tauMin,
         duplicateCosineThreshold: activePacking.duplicateCosineThreshold,
         limit: contextLimit,
+        // The MMR top-K is packed right after the anchors ahead of tau_min, and
+        // fills any free slots left by duplicate/budget drops.
         backfillIds: mmrResult?.selectedIds ?? [],
       },
     );
