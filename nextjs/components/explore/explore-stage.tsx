@@ -43,6 +43,7 @@ import ProofJourney from "./proof-journey";
 import type { TechnicalSelection } from "./technical-details";
 import styles from "./explore-stage.module.css";
 import { useNarrowStage, useReducedMotion } from "@/components/world-visual/use-stage-media";
+import { useDialogFocus } from "@/components/world-visual/use-dialog-focus";
 import { PRIMARY_NAV, SELF_SERVE_CTA, START_FREE_LABEL, type SiteLink } from "@/lib/site-navigation";
 import {
   EXPLORE_ACTS,
@@ -56,7 +57,7 @@ import {
   type ExploreChangeView,
   type ExploreTechnicalRecord,
 } from "@/lib/explore-story";
-import { EXPLORE_PROOF_STEPS, buildExploreProofJourney, type ExploreProofStepId } from "@/lib/explore-proof-journey";
+import { EXPLORE_PROOF_STEPS, buildExploreProofJourney, type ExploreProofExchange, type ExploreProofStepId } from "@/lib/explore-proof-journey";
 import type { VisualLayout, VisualState, VisualWorldModel } from "@/lib/visual-world-model";
 
 /*
@@ -816,31 +817,57 @@ export default function ExploreStage({ access, model, layout, change, answers, t
         ) : null}
       </section>
 
-      {mcpOpen ? (
-        <section
-          id="explore-mcp-packet"
-          className={styles.mcpModal}
-          role="dialog"
-          aria-modal="true"
-          aria-label="Recorded MCP exchange"
-          data-mcp-modal="1"
-        >
-          <header className={styles.mcpModalHead}>
-            <div>
-              <p className={styles.eyebrow}>READ-ONLY · RECORDED SAMPLE</p>
-              <h2>search_world</h2>
-            </div>
-            <button type="button" className={styles.mcpClose} onClick={() => setMcpOpen(false)} aria-label="Close MCP packet">
-              Close
-            </button>
-          </header>
-          {mcpExchange ? (
-            <McpPacketViewer exchange={mcpExchange} />
-          ) : (
-            <p className={styles.mcpEmpty}>No recorded exchange is available for this sample.</p>
-          )}
-        </section>
-      ) : null}
+      {mcpOpen ? <McpPacketModal exchange={mcpExchange} onClose={() => setMcpOpen(false)} /> : null}
     </main>
+  );
+}
+
+/*
+  The recorded MCP exchange, opened from the stage header (§20).
+
+  Same dialog contract as the Ask overlay and the technical drawer: focus moves into the panel when
+  it opens, Tab stays inside it, and Escape -- handled by the stage, which unmounts this panel --
+  gives focus back to the MCP button.
+
+  It is its own component so that `useDialogFocus`'s effect runs on each opening. The hook keys its
+  effect on the ref, which never changes for a component that stays mounted; toggling a section in
+  the stage would run the lifecycle only on the stage's first mount and leave focus on the button
+  behind on the second opening.
+*/
+function McpPacketModal({
+  exchange,
+  onClose,
+}: {
+  exchange: ExploreProofExchange | null;
+  onClose: () => void;
+}) {
+  const panelRef = useRef<HTMLElement | null>(null);
+  useDialogFocus(panelRef);
+
+  return (
+    <section
+      ref={panelRef}
+      id="explore-mcp-packet"
+      className={styles.mcpModal}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Recorded MCP exchange"
+      data-mcp-modal="1"
+    >
+      <header className={styles.mcpModalHead}>
+        <div>
+          <p className={styles.eyebrow}>READ-ONLY · RECORDED SAMPLE</p>
+          <h2>search_world</h2>
+        </div>
+        <button type="button" className={styles.mcpClose} onClick={onClose} aria-label="Close MCP packet">
+          Close
+        </button>
+      </header>
+      {exchange ? (
+        <McpPacketViewer exchange={exchange} />
+      ) : (
+        <p className={styles.mcpEmpty}>No recorded exchange is available for this sample.</p>
+      )}
+    </section>
   );
 }

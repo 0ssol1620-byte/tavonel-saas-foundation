@@ -291,6 +291,24 @@ test("a dialog keeps focus and gives it back", async ({ page }) => {
   await page.keyboard.press("Escape");
   await expect(drawer).toBeHidden();
   await expect(opener).toBeFocused();
+
+  // The recorded MCP exchange is the other dialog the header opens; it gets the same contract.
+  const mcpOpener = page.getByRole("button", { name: "MCP", exact: true });
+  await mcpOpener.click();
+  const mcpDialog = page.getByRole("dialog", { name: "Recorded MCP exchange" });
+  await expect(mcpDialog).toBeVisible();
+
+  for (let step = 0; step < 6; step += 1) {
+    await page.keyboard.press("Tab");
+    expect(
+      await mcpDialog.evaluate((panel) => panel.contains(document.activeElement)),
+      "Tab must not leave the MCP dialog",
+    ).toBe(true);
+  }
+
+  await page.keyboard.press("Escape");
+  await expect(mcpDialog).toBeHidden();
+  await expect(mcpOpener).toBeFocused();
 });
 
 test("Act 2 opens an object onto the page region it was compiled from", async ({ page }) => {
