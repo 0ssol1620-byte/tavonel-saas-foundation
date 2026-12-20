@@ -86,7 +86,7 @@ test("the figures Home prints are the ones in the verified corpus it serves", as
   const corpus = JSON.parse(bytes.toString("utf8")) as { nodes: unknown[]; edges: unknown[]; sources: Record<string, unknown> };
 
   await page.goto("/");
-  const printed = await page.locator("#walkthrough dl > div").evaluateAll(rows =>
+  const printed = await page.locator("#walkthrough [data-corpus-stats] > div").evaluateAll(rows =>
     Object.fromEntries(rows.map(row => [row.querySelector("dt")!.textContent!.trim(), row.querySelector("dd")!.textContent!.trim()])),
   );
   expect(printed).toEqual({
@@ -94,7 +94,7 @@ test("the figures Home prints are the ones in the verified corpus it serves", as
     Relationships: count(corpus.edges.length),
     "Public sources": count(Object.keys(corpus.sources).length),
   });
-  // The compile window under the hero restates the same two figures (the hero's art is the film, not the World canvas).
-  await expect(page.locator('[aria-label="Compile window"]'))
+  // The proof trace under the hero restates the same two figures (the hero's art is the film, not the World canvas).
+  await expect(page.locator('[data-proof-trace]'))
     .toContainText(`${count(corpus.nodes.length)} records, ${count(corpus.edges.length)} relationships`);
 });

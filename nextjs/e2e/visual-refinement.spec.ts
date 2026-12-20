@@ -62,7 +62,7 @@ for (const path of ["/"]) {
     // evidence bridge there -- the compile window crossing the band edge -- whose column is centred by
     // design rather than held to the wordmark's edge, so the edge test measures the band after it and
     // the window keeps a contract of its own below.
-    const next = await page.locator('main section[aria-labelledby="v34-title"] ~ section:not([aria-label="Compile window"]) > div').first().boundingBox();
+    const next = await page.locator('main section[aria-labelledby="v34-title"] ~ section:not([data-proof-trace]) > div').first().boundingBox();
     const mark = await page.locator(`${HEADER} a[aria-label="TAVONEL home"]`).first().boundingBox();
     const art = await hero.locator(":scope > div > div").nth(1).boundingBox();
     const bridgeWindow = await page.locator("[data-hero-window]").boundingBox();
