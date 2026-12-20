@@ -58,7 +58,7 @@ Algorithm:
    `(workspace_key, retrieval_profile_id, unit_id in (...))`; if that read fails or rows are
    missing, the stage degrades to deterministic token-frequency cosine over the same text
    and records a degradation instead of failing the request.
-4. Skip candidates that would exceed the token budget (`tokenBudget`, default **1,250**,
+   Skip candidates that would exceed the token budget (`tokenBudget`, default **1,250**,
    plus **16** framing tokens per unit) and continue greedily; the final packet is also
    capped by `contextLimit`. The per-unit cost is a deterministic estimate: CJK characters
    count one token each and the remaining text counts four characters per token, matching
