@@ -153,4 +153,16 @@ describe("Ask reader opt-in", () => {
     expect((await post({}, "reader-key-0001")).status).toBe(200);
     expect((await post(on, "reader-key-0001")).status).toBe(409);
   });
+
+  it("flag covers the collection but the provider env is missing: reader is ignored silently", async () => {
+    vi.stubEnv("TAVONEL_SOTA_ASK_READER", `collections:${COLLECTION}`);
+    vi.stubEnv("TAVONEL_SOTA_ASK_READER_BASE_URL", "");
+    vi.stubEnv("TAVONEL_SOTA_ASK_READER_API_KEY", "");
+    for (const extra of [on, { reader: "nonsense" }]) {
+      const response = await post(extra);
+      expect(response.status).toBe(200);
+      expect(await response.json()).not.toHaveProperty("reader");
+    }
+    expect(provider).not.toHaveBeenCalled();
+  });
 });

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ContextPacket, ContextPacketItem } from "./context-packet";
 import { runSotaReader } from "./sota-reader";
-import { createReaderTransport, readerInputFromPacket, readReaderEndpoint } from "./sota-reader-wiring";
+import { createReaderTransport, readerInputFromPacket, readAskReaderEndpoint, readReaderEndpoint } from "./sota-reader-wiring";
 
 const item = (unitId: string, text: string, rerankerScore: number | null, evidenceIds = [`ev-${unitId}`]) => ({
   unitId, text, evidenceIds, retrieval: { lexicalRank: 1, denseRank: null, structureRank: null, rerankerScore },
@@ -20,6 +20,38 @@ describe("readReaderEndpoint", () => {
     expect(readReaderEndpoint({ ...ENV, TAVONEL_SOTA_MEASUREMENT_READER_BASE_URL: "http://llm.example.test" })).toBeNull();
     expect(readReaderEndpoint({ ...ENV, TAVONEL_SOTA_MEASUREMENT_READER_API_KEY: " " })).toBeNull();
     expect(readReaderEndpoint(ENV)).toEqual({ url: "https://llm.example.test/v1/chat/completions", apiKey: "key" });
+  });
+});
+
+describe("readAskReaderEndpoint", () => {
+  const ASK_ENV = {
+    TAVONEL_SOTA_ASK_READER: "collections:collection-aaa, collection-bbb",
+    TAVONEL_SOTA_ASK_READER_BASE_URL: "https://llm.example.test/v1///",
+    TAVONEL_SOTA_ASK_READER_API_KEY: "key",
+  };
+  const ENDPOINT = { url: "https://llm.example.test/v1/chat/completions", apiKey: "key" };
+
+  it("covers only listed collections, or every collection with `all`", () => {
+    expect(readAskReaderEndpoint(ASK_ENV, "collection-bbb")).toEqual(ENDPOINT);
+    expect(readAskReaderEndpoint(ASK_ENV, "collection-ccc")).toBeNull();
+    expect(readAskReaderEndpoint({ ...ASK_ENV, TAVONEL_SOTA_ASK_READER: "all" }, "collection-ccc")).toEqual(ENDPOINT);
+    expect(readAskReaderEndpoint({ ...ASK_ENV, TAVONEL_SOTA_ASK_READER: "ALL" }, "collection-aaa")).toBeNull();
+    expect(readAskReaderEndpoint({ ...ASK_ENV, TAVONEL_SOTA_ASK_READER: "collections:" }, "collection-aaa")).toBeNull();
+  });
+
+  it("is null when the flag covers the collection but the provider is misconfigured", () => {
+    expect(readAskReaderEndpoint({ ...ASK_ENV, TAVONEL_SOTA_ASK_READER_BASE_URL: "http://llm.example.test" }, "collection-aaa")).toBeNull();
+    expect(readAskReaderEndpoint({ ...ASK_ENV, TAVONEL_SOTA_ASK_READER_BASE_URL: undefined }, "collection-aaa")).toBeNull();
+    expect(readAskReaderEndpoint({ ...ASK_ENV, TAVONEL_SOTA_ASK_READER_API_KEY: "  " }, "collection-aaa")).toBeNull();
+  });
+
+  it("never reads the measurement flag", () => {
+    const measurementOnly = {
+      TAVONEL_SOTA_MEASUREMENT_READER: "enabled",
+      TAVONEL_SOTA_MEASUREMENT_READER_BASE_URL: "https://llm.example.test/v1",
+      TAVONEL_SOTA_MEASUREMENT_READER_API_KEY: "key",
+    };
+    expect(readAskReaderEndpoint(measurementOnly, "collection-aaa")).toBeNull();
   });
 });
 
