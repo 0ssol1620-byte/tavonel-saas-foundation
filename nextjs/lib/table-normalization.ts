@@ -86,9 +86,10 @@ export type MarkdownTableNormalizationResult = {
 export type NormalizeMarkdownTableOptions = {
   /**
    * When true, every continuation row also receives its group's label in the first
-   * column (still idempotent: a fully populated first column is left alone). Default
-   * false, which moves the labels onto the group start rows and leaves continuations
-   * empty, matching the table's printed layout.
+   * column, for both misaligned (normalized) and already-aligned group tables (still
+   * idempotent: a fully populated first column is left alone). Default false, which
+   * moves the labels onto the group start rows and leaves continuations empty, matching
+   * the table's printed layout.
    */
   fillContinuation?: boolean;
 };
@@ -349,10 +350,11 @@ export function normalizeMarkdownTableGroupLabels(
     }
 
     const plan = planTable(header.cells, dataRows);
-    const changed = plan.status === "normalized";
+    const fillContinuation = options.fillContinuation === true;
+    const fillAlreadyAligned = fillContinuation && plan.status === "unchanged_already_aligned";
+    let editsForTable = 0;
 
-    if (plan.status === "normalized" && plan.rowGroup) {
-      const fillContinuation = options.fillContinuation === true;
+    if ((plan.status === "normalized" || fillAlreadyAligned) && plan.rowGroup) {
       plan.bodyRows.forEach((row, bodyIndex) => {
         const groupIndex = plan.rowGroup![bodyIndex];
         const isStart = plan.groupStartRows.includes(bodyIndex);
@@ -362,8 +364,10 @@ export function normalizeMarkdownTableGroupLabels(
         const range = row.ranges[0];
         if (!range) return;
         edits.set(row.lineIndex, replaceCell(row.raw, range, desired));
+        editsForTable += 1;
       });
     }
+    const changed = plan.status === "normalized" || editsForTable > 0;
 
     tables.push({
       tableIndex,
@@ -387,4 +391,19 @@ export function normalizeMarkdownTableGroupLabels(
     .map((line, index) => `${edits.get(index) ?? line.content}${line.eol}`)
     .join("");
   return { text: output, changed: true, tables };
+}
+
+/**
+ * Reader-presentation form of a retrieval unit's text.
+ *
+ * Same fail-closed group-label alignment as normalizeMarkdownTableGroupLabels, but every
+ * row in a confidently recognized merged-label group table also carries its group label
+ * in the first column. A reader then never has to infer "an empty first cell continues the
+ * label above" — the rule that bound `2.6 / 90` to Sensor 1 and `5.5 / 90` to Sensor 2 on
+ * the Wave 2 R4 q-b08 packet. Non-table text and ambiguous or ordinary tables are returned
+ * byte-for-byte unchanged.
+ */
+export function normalizeMarkdownTablesForReader(markdown: string): string {
+  if (!markdown.includes("|")) return markdown;
+  return normalizeMarkdownTableGroupLabels(markdown, { fillContinuation: true }).text;
 }

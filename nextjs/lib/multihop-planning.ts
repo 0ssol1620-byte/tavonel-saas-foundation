@@ -61,10 +61,16 @@ function termSet(text: string): string[] {
 // ---- a. decomposition --------------------------------------------------------------------
 
 export type Decomposition = {
-  kind: "single" | "comparison" | "conjunction";
-  /** At least one; exactly [question] when kind is "single". */
+  kind: "single" | "comparison" | "conjunction" | "multi_aspect";
+  /**
+   * At least one; exactly [question] when kind is "single". For "comparison"/"conjunction" these
+   * are the conjunct sub-questions the pipeline searches beside the original question. For
+   * "multi_aspect" they are the secondary aspect clauses only (the primary question is already
+   * searched after conditional-fallback stripping), anchored with the primary question's named
+   * terms so each aspect keeps its entity/time context.
+   */
   subQuestions: string[];
-  /** More conjuncts than MAX_SUB_QUESTIONS: the rest are covered only by the original question. */
+  /** More conjuncts/aspects than MAX_SUB_QUESTIONS: the rest are covered only by the original question. */
   truncated: boolean;
 };
 
@@ -108,9 +114,41 @@ function namedRuns(text: string): Run[] {
  * the shared frame and any trailing predicate stay on each one and no word is added. No chain of two
  * conjuncts, or a question that is empty, returns the question unchanged.
  */
+/*
+  Multi-sentence questions with a secondary clause (FinanceBench's "What drove ...? If X is not
+  a useful metric, then please state that and explain why."). The primary question stays the
+  main search; each later sentence that carries an information request becomes an additional
+  aspect sub-question. Only words from the question are reused: a conditional proposition keeps
+  its own wording, an imperative tail ("then please state that and explain why") is dropped, and
+  the primary question's named terms (entity/year, e.g. "FY2022 JnJ") are appended as context.
+*/
+const SENTENCE_BOUNDARY = /(?<=[?？!！])\s+|(?<=\.)\s+(?=\p{Lu})/u;
+const IMPERATIVE_TAIL = /^(?:please\s+)?(?:state|explain|say|answer|tell|describe|clarify)\b/i;
+
+function secondaryAspectQuery(sentence: string, primary: string): string | null {
+  let clause = sentence.trim();
+  const interrogative = /[?？]$/.test(clause);
+  clause = clause.replace(/[?？!！.。]+$/u, "").trim();
+  if (!interrogative) {
+    // "If <proposition>, then please state that and explain why" -> keep the proposition only.
+    const conditional = /^(?:if|when)\s+(.+?)(?:,\s*(?:then\b)?\s*(?:please\s+)?(?:state|explain|say|answer|tell|describe|clarify)\b[\s\S]*)$/i.exec(clause);
+    if (conditional) clause = conditional[1]!.trim();
+    else if (IMPERATIVE_TAIL.test(clause)) return null;
+  }
+  clause = clause.replace(/^(?:and|but|so|then)\s+/i, "").trim();
+  if (clause.length === 0) return null;
+  const lowerClause = clause.toLowerCase();
+  const anchors = namedRuns(primary)
+    .map((run) => primary.slice(run.start, run.end).trim())
+    .filter((run) => run.length > 0 && !lowerClause.includes(run.toLowerCase()));
+  const aspect = [clause, ...anchors].join(" ").replace(/\s+/g, " ").trim();
+  return termSet(aspect).length >= 3 ? aspect : null;
+}
+
 export function decomposeQuestion(question: string): Decomposition {
   const single: Decomposition = { kind: "single", subQuestions: [question], truncated: false };
-  const text = question.normalize("NFKC").replace(/\s+/g, " ").trim().replace(/[?？.!]+$/u, "");
+  const normalized = question.normalize("NFKC").replace(/\s+/g, " ").trim();
+  const text = normalized.replace(/[?？.!]+$/u, "");
   const runs = namedRuns(text);
   let chain: Run[] = [];
   for (let index = 0; index < runs.length && chain.length < 2; index += 1) {
@@ -121,14 +159,33 @@ export function decomposeQuestion(question: string): Decomposition {
     }
   }
   const unique = chain.filter((run, i) => chain.findIndex((other) => text.slice(other.start, other.end) === text.slice(run.start, run.end)) === i);
-  if (unique.length < 2) return single;
-  const prefix = text.slice(0, chain[0]!.start);
-  const suffix = text.slice(chain[chain.length - 1]!.end);
-  return {
-    kind: COMPARISON.test(text) ? "comparison" : "conjunction",
-    subQuestions: unique.slice(0, MAX_SUB_QUESTIONS).map((run) => `${prefix}${text.slice(run.start, run.end)}${suffix}`.replace(/\s+/g, " ").trim()),
-    truncated: unique.length > MAX_SUB_QUESTIONS,
-  };
+  if (unique.length >= 2) {
+    const prefix = text.slice(0, chain[0]!.start);
+    const suffix = text.slice(chain[chain.length - 1]!.end);
+    return {
+      kind: COMPARISON.test(text) ? "comparison" : "conjunction",
+      subQuestions: unique.slice(0, MAX_SUB_QUESTIONS).map((run) => `${prefix}${text.slice(run.start, run.end)}${suffix}`.replace(/\s+/g, " ").trim()),
+      truncated: unique.length > MAX_SUB_QUESTIONS,
+    };
+  }
+  const sentences = normalized.split(SENTENCE_BOUNDARY).map((sentence) => sentence.trim()).filter(Boolean);
+  if (sentences.length >= 2) {
+    const primary = sentences[0]!.replace(/[?？!！.。]+$/u, "").trim();
+    if (termSet(primary).length >= 2) {
+      const aspects = sentences
+        .slice(1)
+        .map((sentence) => secondaryAspectQuery(sentence, primary))
+        .filter((aspect): aspect is string => aspect !== null);
+      if (aspects.length > 0) {
+        return {
+          kind: "multi_aspect",
+          subQuestions: aspects.slice(0, MAX_SUB_QUESTIONS),
+          truncated: aspects.length > MAX_SUB_QUESTIONS,
+        };
+      }
+    }
+  }
+  return single;
 }
 
 // ---- b. bridge-entity second hop (IRCoT) -------------------------------------------------

@@ -28,6 +28,13 @@ import {
   type SotaDiagnostics, type SotaPoolUnit, type SotaWiringConfig,
 } from "./sota-wiring";
 import { selectAnchorPacked } from "./anchor-packing";
+import { normalizeMarkdownTablesForReader } from "./table-normalization";
+import { collectListContinuationText, isListLeadInFragment } from "./section-continuation";
+import { preferSubstantiveReaderCandidates } from "./reader-context-stubs";
+import {
+  locomoSessionNumbersFromTurnLabels, locomoTurnLabels, recoverLeadingTurnSpeaker, recoverSessionHeading,
+  startsWithLocomoTurnLabel,
+} from "./locomo-chunk-context";
 import { SOTA_SEMANTIC_ANCHOR_K } from "./sota-fusion";
 import { buildLocalPprChannel, runC1LocalPprDetailed } from "./local-ppr";
 import { buildExpansionLinks, expandLinksOneCte, linkExpansionFactsFromUnits } from "./link-expansion";
@@ -35,6 +42,7 @@ import {
   findLatestCompletedRun,
   loadRetrievalEmbeddings,
   loadSectionChunksForDocument,
+  loadSectionChunksOnPage,
   loadStructureCandidates,
   loadUnitDocumentIds,
   loadUnitsByIds,
@@ -527,15 +535,22 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   if (multihop && (multihop.decompose || multihop.bridgeHop) && projection) {
     degradations.push("sota multihop retrieval skipped: projected viewer");
   }
-  const subPromises = subQuestions.map(async (sub) => ({
-    lexical: await runLexicalSearch({
-      workspaceKey: input.workspaceKey,
-      compileRunId,
-      queryTokens: expandedTokens(sub),
-      limit: fetchLimit,
-    }),
-    dense: input.embedder ? await denseFor(sub) : [],
-  }));
+  const subPromises = subQuestions.map(async (sub) => {
+    // Each aspect sub-question gets the same query-side financial concept expansion as the main
+    // question for the dense pass (aliases appended only to dense, never replacing the aspect's
+    // own wording); lexical keeps the aspect terms so the list stays distinct in RRF.
+    const subSearch = stripMetricFallback(sub);
+    const subConcept = expandFinancialConcepts(subSearch);
+    return {
+      lexical: await runLexicalSearch({
+        workspaceKey: input.workspaceKey,
+        compileRunId,
+        queryTokens: expandedTokens(subSearch),
+        limit: fetchLimit,
+      }),
+      dense: input.embedder ? await denseFor(subConcept.retrievalQuery) : [],
+    };
+  });
 
   const [lexicalResult, denseFetched, facetResults, subResults, conceptResult] = await Promise.all([
     lexicalPromise, densePromise, Promise.all(facetPromises), Promise.all(subPromises), conceptLexicalPromise,
@@ -1137,7 +1152,18 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   const tokensOf = new Map(units.map(unit => [unit.unitId, new Set(tokens(unit.text))]));
   const entities = entityTerms(terms, units.map(unit => ({ source: unit.documentId, tokens: tokensOf.get(unit.unitId)! })));
   const tierOf = new Map(gated.eligible.map(candidate => [candidate.unitId, entityTier(entities, tokensOf.get(candidate.unitId)!)]));
-  const eligible = [...gated.eligible].sort((left, right) => tierOf.get(right.unitId)! - tierOf.get(left.unitId)!);
+  const eligibleRanked = [...gated.eligible].sort((left, right) => tierOf.get(right.unitId)! - tierOf.get(left.unitId)!);
+  // Label-only entity-view units ("OI", "Activision Blizzard") and bare greeting fragments
+  // ("Hey John") carry no evidence but match question entity terms and consume reader slots
+  // (Wave 2 R4: q-c03 3 of 9, locomo_c04_q015 2 of 10, locomo_c07_q000 1 of 8). Under the SOTA
+  // measurement arm, prefer substantive candidates; a corpus holding only stubs keeps its
+  // unfiltered list. OFF-arm behavior is unchanged.
+  const eligible = sota !== null
+    ? preferSubstantiveReaderCandidates(eligibleRanked, (candidate) => {
+      const unit = unitById.get(candidate.unitId);
+      return { unitType: unit?.unitType ?? "", text: unit?.text ?? "" };
+    })
+    : eligibleRanked;
 
   // --- ContextPacket -------------------------------------------------------------------
   const lexicalRankOf = new Map(lexicalIds.map((id, index) => [id, index + 1]));
@@ -1298,18 +1324,41 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   const annotatedTextByUnitId = new Map<string, string>();
   if (sota?.dates !== undefined) {
     const pending: Array<{ unit: StoredUnitRow; selfNormalized: string; needsLookup: boolean }> = [];
+    // Undated LoCoMo turn chunks whose session heading or leading-turn speaker landed in
+    // another OCR chunk: recover them from the document's section chunks (locomo_c07_q000
+    // distractor sessions, locomo_c04_q015's headless "Anthony and I..." turn fragment).
+    const pendingContext: Array<{ unit: StoredUnitRow; heading: boolean; speaker: boolean }> = [];
+    const ISO_DATE_IN_TEXT = /\d{4}-\d{2}-\d{2}/u;
     for (const candidate of packed) {
       const unit = unitById.get(candidate.unitId);
-      if (!unit || unit.unitType !== "section" || !hasUnannotatedRelativeDateExpression(unit.text)) continue;
-      const selfNormalized = normalizeTemporalTextWithReferenceDates(unit.text, null).text;
-      pending.push({ unit, selfNormalized, needsLookup: hasUnannotatedRelativeDateExpression(selfNormalized) });
+      if (!unit || unit.unitType !== "section") continue;
+      if (hasUnannotatedRelativeDateExpression(unit.text)) {
+        const selfNormalized = normalizeTemporalTextWithReferenceDates(unit.text, null).text;
+        pending.push({ unit, selfNormalized, needsLookup: hasUnannotatedRelativeDateExpression(selfNormalized) });
+        continue;
+      }
+      // Chunks that already carry an inline ISO date (compile-time annotation) are self-dating;
+      // their packet text stays byte-identical.
+      if (ISO_DATE_IN_TEXT.test(unit.text)) continue;
+      const labels = locomoTurnLabels(unit.text);
+      if (labels.length === 0) continue;
+      const sessions = locomoSessionNumbersFromTurnLabels(unit.text);
+      const hasOwnHeading = sessions.length === 1
+        && extractSessionReferences(unit.text).some((reference) => reference.sessionNumber === sessions[0]);
+      const heading = sessions.length === 1 && !hasOwnHeading;
+      const speaker = !startsWithLocomoTurnLabel(unit.text) && labels[0]!.turnNumber > 1;
+      if (heading || speaker) pendingContext.push({ unit, heading, speaker });
     }
     const pagesByDocument = new Map<string, number>();
+    const notePage = (unit: StoredUnitRow) => {
+      const page = unit.pageNumber1;
+      if (page === null || !Number.isInteger(page) || page < 1) return;
+      pagesByDocument.set(unit.documentId, Math.max(pagesByDocument.get(unit.documentId) ?? 0, page));
+    };
     for (const entry of pending) {
-      const page = entry.unit.pageNumber1;
-      if (!entry.needsLookup || page === null || !Number.isInteger(page) || page < 1) continue;
-      pagesByDocument.set(entry.unit.documentId, Math.max(pagesByDocument.get(entry.unit.documentId) ?? 0, page));
+      if (entry.needsLookup) notePage(entry.unit);
     }
+    for (const entry of pendingContext) notePage(entry.unit);
     const chunksByDocument = new Map<string, Awaited<ReturnType<typeof loadSectionChunksForDocument>>>();
     for (const [documentId, upToPageNumber1] of pagesByDocument) {
       chunksByDocument.set(documentId, await loadSectionChunksForDocument({
@@ -1334,13 +1383,102 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
       }
       if (text !== entry.unit.text) annotatedTextByUnitId.set(entry.unit.unitId, text);
     }
+    for (const entry of pendingContext) {
+      const page = entry.unit.pageNumber1;
+      if (page === null || !Number.isInteger(page) || page < 1) continue;
+      const loaded = chunksByDocument.get(entry.unit.documentId);
+      if (!loaded) continue;
+      if (!loaded.ok) {
+        const degradation = `sota session heading lookup skipped: ${loaded.code}`;
+        if (!degradations.includes(degradation)) degradations.push(degradation);
+        continue;
+      }
+      const header: string[] = [];
+      if (entry.heading) {
+        const recovered = recoverSessionHeading(entry.unit.text, loaded.value);
+        if (recovered !== null) header.push(`[Session ${recovered.sessionNumber} — ${recovered.referenceDate}]`);
+      }
+      if (entry.speaker) {
+        const recovered = recoverLeadingTurnSpeaker(entry.unit.text, loaded.value);
+        if (recovered !== null) header.push(`[${recovered.turnId} ${recovered.speaker} — continued]`);
+      }
+      if (header.length === 0) continue;
+      annotatedTextByUnitId.set(entry.unit.unitId, `${header.join("\n")}\n${entry.unit.text}`);
+    }
   }
+
+  /*
+    Query-time list-continuation stitching (Wave 2 R4 q-d02). The compiler can store a filing's
+    list lead-in ("Cost of products sold increased as a percent to sales driven by:") and its
+    bullet list as separate section chunks. When such a lead-in is packed, join the immediately
+    following same-page section chunk(s) that continue the list in bbox reading order, so the
+    reader sees the drivers rather than the bare colon line. Gated on SOTA arm activation and
+    applied to packet text only: ranking, stored text and off-flag behavior are unchanged; a
+    failed lookup or unusable bbox degrades to the lead-in text alone.
+  */
+  const continuationTextByUnitId = new Map<string, string>();
+  if (sota !== null) {
+    const packedIds = new Set(packed.map((candidate) => candidate.unitId));
+    const leadInGroups = new Map<string, { documentId: string; pageNumber1: number; units: StoredUnitRow[] }>();
+    for (const candidate of packed) {
+      const unit = unitById.get(candidate.unitId);
+      if (!unit || unit.unitType !== "section" || !isListLeadInFragment(unit.text)) continue;
+      if (unit.pageNumber1 === null || !Number.isInteger(unit.pageNumber1) || unit.pageNumber1 < 1 || unit.bbox1000 === null) continue;
+      const key = `${unit.documentId}\u0000${unit.pageNumber1}`;
+      const group = leadInGroups.get(key) ?? { documentId: unit.documentId, pageNumber1: unit.pageNumber1, units: [] };
+      group.units.push(unit);
+      leadInGroups.set(key, group);
+    }
+    for (const group of leadInGroups.values()) {
+      const loaded = await loadSectionChunksOnPage({
+        workspaceKey: input.workspaceKey,
+        compileRunId,
+        documentId: group.documentId,
+        pageNumber1: group.pageNumber1,
+      });
+      if (!loaded.ok) {
+        const degradation = `sota section continuation skipped: ${loaded.code}`;
+        if (!degradations.includes(degradation)) degradations.push(degradation);
+        continue;
+      }
+      const chunks: StoredSectionChunk[] = loaded.value.map((chunk) => ({ ...chunk }));
+      for (const unit of group.units) {
+        if (!chunks.some((chunk) => chunk.unitId === unit.unitId)) {
+          chunks.push({
+            unitId: unit.unitId, documentId: unit.documentId, text: unit.text,
+            pageNumber1: unit.pageNumber1, bbox1000: unit.bbox1000,
+          });
+        }
+      }
+      for (const unit of group.units) {
+        const continuation = collectListContinuationText(
+          { unitId: unit.unitId, text: unit.text, pageNumber1: unit.pageNumber1, bbox1000: unit.bbox1000 },
+          chunks,
+          { excludeUnitIds: packedIds },
+        );
+        if (continuation.text.length === 0) continue;
+        const baseText = annotatedTextByUnitId.get(unit.unitId) ?? unit.text;
+        continuationTextByUnitId.set(unit.unitId, `${baseText}\n${continuation.text}`);
+      }
+    }
+  }
+
+  /*
+    Query-time OCR table-label presentation for worlds compiled before #526 (Wave 2 R4
+    q-b08). Compile-time normalization in retrieval-units.ts only reaches units compiled
+    after it shipped; the stored a31a40db unit still carries its merged first-column sensor
+    labels on the wrong rows (1/9/13 instead of group starts 1/6/11), so "empty first cell
+    continues the label above" binds 2.6/90 to Sensor 1 and 5.5/90 to Sensor 2. Re-align
+    and fill each row's label in packet text only -- stored unit text, ranking and packing
+    inputs are untouched, and ambiguous or ordinary tables pass through byte-for-byte.
+  */
+  const readerTextOf = (text: string): string => normalizeMarkdownTablesForReader(text);
 
   const ranked: RankedRetrievalUnit[] = packed.map((candidate) => {
     const unit = unitById.get(candidate.unitId);
     return {
       unitId: candidate.unitId,
-      text: annotatedTextByUnitId.get(candidate.unitId) ?? unit?.text ?? "",
+      text: readerTextOf(continuationTextByUnitId.get(candidate.unitId) ?? annotatedTextByUnitId.get(candidate.unitId) ?? unit?.text ?? ""),
       claimIds: unit?.claimIds ?? [],
       entityIds: unit?.entityIds ?? [],
       sourceVersionId: unit?.documentVersionKey ?? "",

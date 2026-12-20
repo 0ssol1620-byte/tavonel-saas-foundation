@@ -99,6 +99,34 @@ describe("decomposeQuestion", () => {
     expect(possessive.kind).toBe("comparison");
     expect(possessive.subQuestions).toEqual(["Compare Apple's 2023 revenue", "Compare Microsoft's 2023 revenue"]);
   });
+
+  it("q-d02: decomposes a conditional-fallback question into an aspect sub-question anchored to the primary entity/year", () => {
+    const question = "What drove gross margin change as of FY2022 for JnJ? If gross margin is not a useful metric for a company like this, then please state that and explain why.";
+    const result = decomposeQuestion(question);
+    expect(result.kind).toBe("multi_aspect");
+    expect(result.truncated).toBe(false);
+    expect(result.subQuestions).toHaveLength(1);
+    const aspect = result.subQuestions[0]!;
+    // condition proposition kept, imperative fallback tail dropped, primary named terms appended
+    expect(aspect).toContain("gross margin is not a useful metric for a company like this");
+    expect(aspect).not.toMatch(/\b(?:please|state|explain)\b/i);
+    expect(aspect).toContain("FY2022");
+    expect(aspect).toContain("JnJ");
+    // no word outside the question was introduced
+    const asked = words(question);
+    for (const term of words(aspect)) expect(asked.has(term)).toBe(true);
+  });
+
+  it("keeps a second independent question as its own aspect sub-question", () => {
+    const result = decomposeQuestion("What was revenue in 2022? What was operating income in 2022?");
+    expect(result.kind).toBe("multi_aspect");
+    expect(result.subQuestions).toEqual(["What was operating income in 2022"]);
+  });
+
+  it("does not treat a single sentence or a bare imperative sentence as multi-aspect", () => {
+    expect(decomposeQuestion("What drove gross margin change in 2022?").kind).toBe("single");
+    expect(decomposeQuestion("What drove revenue? Please explain why.").kind).toBe("single");
+  });
 });
 
 const hop1: FirstHopUnit[] = [

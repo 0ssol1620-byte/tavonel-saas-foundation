@@ -14,6 +14,7 @@ import { ADAPTIVE_ROUTER_SCHEMA, candidateIdentityKey, type AdaptiveRouterDecisi
 import { contentAddressedRetrievalProfileIdentity } from "./retrieval-profile-identity";
 import { answerFromContextPacket } from "./grounded-ask";
 import { ASKED_LINE, SYNTHETIC_QUESTION, syntheticRegions } from "./__fixtures__/ask-synthetic/statement-world";
+import { QB08_TABLE_UNIT_TEXT } from "./__fixtures__/qb08-table-unit";
 import { expandQuery, FACET_CANDIDATE_LIMIT, FACET_EXPANSION_ENV, facetExpansionEnabled, MAX_FACETS } from "./query-expansion";
 import {
   expandFinancialConcepts, FINANCIAL_CONCEPT_CANDIDATE_LIMIT, FINANCIAL_CONCEPT_FUSION_WEIGHT,
@@ -488,6 +489,41 @@ describe("retrieval pipeline orchestration", () => {
       expect((call.body as Record<string, unknown>).p_workspace_key).toBe(WORKSPACE);
       expect((call.body as Record<string, unknown>).p_compile_run_id).toBe(RUN_ID);
     }
+  });
+
+  // Wave 2 R4 q-b08: the live World still stores the pre-#526 a31a40db text, where the
+  // merged first-column sensor labels sit on data rows 1/9/13 instead of group starts
+  // 1/6/11. The packet text handed to the reader must carry the real label on every row
+  // (2.6 / 90 explicitly Sensor 2; 5.5 / 90 explicitly Sensor 3), while plain units pass
+  // through untouched and the stored unit text is not rewritten.
+  it("hands the reader Table 1 with each row's sensor label filled for a stale pre-#526 world", async () => {
+    const tableUnit = unit({ unit_id: "retrieval-unit-1", text: QB08_TABLE_UNIT_TEXT });
+    scenario.units = [tableUnit, UNITS[1]!, UNITS[2]!];
+    scenario.lexicalIds = [tableUnit.unit_id, "retrieval-unit-2"];
+    scenario.denseIds = [];
+
+    const result = await runRetrievalPipeline(baseInput());
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    const tableItem = result.packet.items.find((item) => item.unitId === tableUnit.unit_id);
+    expect(tableItem).toBeDefined();
+    const text = tableItem?.text ?? "";
+    expect(text).not.toBe(QB08_TABLE_UNIT_TEXT);
+
+    const rows = text.split("\n")
+      .slice(2) // drop the OCR title-row header and its delimiter
+      .map((line) => line.replace(/^\|/, "").replace(/\|$/, "").split("|").map((cell) => cell.trim()));
+    expect(rows[0]?.[0]).toBe("SENSOR");
+    const data = rows.slice(1);
+    expect(data).toHaveLength(15);
+    expect(data.find((row) => row[2] === "2.6")).toEqual(["2. LiCl/NaCl/I₂", "41.3 ppm NH₃/air", "2.6", "90", ""]);
+    expect(data.find((row) => row[2] === "5.5")?.[0]).toBe("3. LiCl/NaCl/I₂/starch");
+    expect(data.filter((row) => row[0].startsWith("2. "))).toHaveLength(5);
+
+    // Non-table units keep their exact text.
+    const plain = result.packet.items.find((item) => item.unitId === "retrieval-unit-2");
+    expect(plain?.text).toBe("The notice period is 45 days.");
   });
 
   it("never surfaces a quarantined unit in the packet, even when ranking selected it", async () => {
@@ -1126,5 +1162,129 @@ describe("financial concept expansion (phrase-triggered)", () => {
     if (!result.ok) return;
     expect(result.diagnostics.sota?.matchedDateExpressions).toEqual(["yesterday"]);
     expect(result.diagnostics.sota?.dateMode).toBe("range");
+  });
+});
+
+// Wave 2 R4 q-d02: multi-aspect sub-query + list-continuation stitching.
+describe("q-d02 multi-aspect sub-query and list-continuation stitching", () => {
+  const QD02 = "What drove gross margin change as of FY2022 for JnJ? If gross margin is not a useful metric for a company like this, then please state that and explain why.";
+  const LEAD_ID = "retrieval-unit-lead-34";
+  const BULLETS_ID = "retrieval-unit-bullets-34";
+  const LEAD_TEXT = "Cost of products sold increased as a percent to sales driven by:";
+  const BULLETS_TEXT = [
+    "- One-time COVID-19 vaccine manufacturing exit related costs",
+    "- Currency impacts in the Pharmaceutical segment",
+    "- Commodity inflation in the MedTech and Consumer Health segments partially offset by",
+    "- Supply chain benefits in the Consumer Health segment",
+  ].join("\n");
+
+  function capturingAdapters() {
+    const queries = { dense: [] as string[], rerank: [] as string[] };
+    const baseEmbedder = stubEmbedder();
+    const embedder: EmbedderAdapter = {
+      identity: baseEmbedder.identity,
+      embedDocuments: baseEmbedder.embedDocuments,
+      embedQuery: async (text, options) => {
+        queries.dense.push(text);
+        return baseEmbedder.embedQuery(text, options);
+      },
+    };
+    const baseReranker = stubReranker("ok");
+    const reranker: RerankerAdapter = {
+      identity: baseReranker.identity,
+      rerank: async (query, candidates, options) => {
+        queries.rerank.push(query);
+        return baseReranker.rerank(query, candidates, options);
+      },
+    };
+    return { queries, embedder, reranker };
+  }
+
+  it("fires an aspect sub-query with concept-expanded dense text and stitches the gold bullet list onto the packed lead-in fragment", async () => {
+    scenario.units = [
+      ...UNITS,
+      unit({
+        unit_id: LEAD_ID, text: LEAD_TEXT, page_number1: 34, bbox1000: [100, 500, 900, 520],
+        evidence_ids: ["evidence-lead"],
+      }),
+      unit({
+        unit_id: BULLETS_ID, text: BULLETS_TEXT, page_number1: 34, bbox1000: [100, 540, 900, 620],
+        evidence_ids: ["evidence-bullets"],
+      }),
+    ];
+    scenario.lexicalIds = [LEAD_ID, "retrieval-unit-1"];
+    scenario.denseIds = [LEAD_ID, "retrieval-unit-1"];
+    scenario.conceptLexicalIds = [LEAD_ID];
+    const { queries, embedder, reranker } = capturingAdapters();
+
+    const result = await runRetrievalPipeline({
+      ...baseInput(),
+      question: QD02,
+      embedder,
+      reranker,
+      sota: { multihop: true, bm25: true },
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    // 1. Multi-aspect sub-question: the conditional clause is searched as its own aspect query.
+    expect(result.diagnostics.sota?.subQuestionCount).toBe(1);
+    const lexicalBodies = requests
+      .filter((request) => request.url.includes("/rpc/search_foundation_retrieval_units_lexical"))
+      .map((request) => (request.body as { p_query_tokens?: string[] }).p_query_tokens ?? []);
+    expect(lexicalBodies.some((tokens) => tokens.includes("useful") && tokens.includes("metric"))).toBe(true);
+    // The main lexical search still drops the fallback clause and keeps the concept aliases isolated.
+    const mainLexical = lexicalBodies.find((tokens) => tokens.includes("gross") && tokens.includes("margin"));
+    expect(mainLexical).toBeDefined();
+    expect(mainLexical).not.toContain("useful");
+    // The aspect dense query carries the aspect wording and the concept alias suffix.
+    const aspectDense = queries.dense.find((query) => query.includes("gross margin is not a useful metric"));
+    expect(aspectDense).toBeDefined();
+    expect(aspectDense).toContain("Related terms: ");
+    expect(aspectDense).toContain("cost of products sold");
+    expect(aspectDense).toContain("FY2022");
+    expect(aspectDense).toContain("JnJ");
+
+    // 2. The packed lead-in fragment carries its page-34 bullet list in the packet text.
+    const lead = result.packet.items.find((item) => item.unitId === LEAD_ID);
+    expect(lead).toBeDefined();
+    expect(lead!.text.startsWith(LEAD_TEXT)).toBe(true);
+    expect(lead!.text).toContain("One-time COVID-19 vaccine manufacturing exit related costs");
+    expect(lead!.text).toContain("Currency impacts in the Pharmaceutical segment");
+    expect(lead!.text).toContain("Commodity inflation in the MedTech and Consumer Health segments");
+    expect(lead!.text).toContain("Supply chain benefits in the Consumer Health segment");
+    // Stored/ranking text for the separate bullets unit is untouched, and no degradation was recorded.
+    const bullets = result.packet.items.find((item) => item.unitId === BULLETS_ID);
+    if (bullets) expect(bullets.text).toBe(BULLETS_TEXT);
+    expect(result.diagnostics.degradations.some((entry) => entry.includes("section continuation"))).toBe(false);
+  });
+
+  it("does not duplicate a continuation chunk that is already packed as its own item", async () => {
+    scenario.units = [
+      ...UNITS,
+      unit({
+        unit_id: LEAD_ID, text: LEAD_TEXT, page_number1: 34, bbox1000: [100, 500, 900, 520],
+        evidence_ids: ["evidence-lead"],
+      }),
+      unit({
+        unit_id: BULLETS_ID, text: BULLETS_TEXT, page_number1: 34, bbox1000: [100, 540, 900, 620],
+        evidence_ids: ["evidence-bullets"],
+      }),
+    ];
+    scenario.lexicalIds = [LEAD_ID, BULLETS_ID];
+    scenario.denseIds = [LEAD_ID, BULLETS_ID];
+    scenario.conceptLexicalIds = [LEAD_ID];
+    const result = await runRetrievalPipeline({
+      ...baseInput(),
+      question: QD02,
+      embedder: null,
+      reranker: stubReranker("ok"),
+      sota: { multihop: true },
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const lead = result.packet.items.find((item) => item.unitId === LEAD_ID);
+    const bullets = result.packet.items.find((item) => item.unitId === BULLETS_ID);
+    if (lead && bullets) expect(lead.text).toBe(LEAD_TEXT);
   });
 });

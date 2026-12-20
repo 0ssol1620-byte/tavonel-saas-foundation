@@ -850,3 +850,39 @@ describe("structured diagnostics on failure", () => {
     });
   });
 });
+
+describe("multi-aspect reader synthesis (q-d02)", () => {
+  const evidence: SotaReaderEvidenceUnit[] = [
+    { id: "u1", text: "Cost of products sold increased as a percent to sales driven by: - One-time COVID-19 vaccine manufacturing exit related costs - Currency impacts in the Pharmaceutical segment", validFrom: null },
+    { id: "u2", text: "- Commodity inflation in the MedTech and Consumer Health segments partially offset by - Supply chain benefits in the Consumer Health segment", validFrom: null },
+  ];
+
+  it("instructs the reader to cover every asked part, synthesize across units, and not let a conditional fallback replace the answer", () => {
+    expect(SOTA_READER_SYSTEM_PROMPT).toContain("multiple causes, factors, segments or parts");
+    expect(SOTA_READER_SYSTEM_PROMPT).toContain("cite each unit that supports a part");
+    expect(SOTA_READER_SYSTEM_PROMPT).toContain("conditional fallback");
+    expect(SOTA_READER_SYSTEM_PROMPT).toContain("never let it replace an answer the Evidence supports");
+  });
+
+  it("sends the synthesis rules on the first pass and keeps citations grounded across split aspect units", async () => {
+    const { chat, requests } = queueTransport([
+      chatResponse({
+        notes: ["[E1] cost of products sold drivers list", "[E2] commodity inflation offset by supply chain benefits"],
+        status: "answered",
+        answer: "Cost of products sold rose on one-time COVID-19 vaccine exit costs and Pharmaceutical currency impacts, offset by Consumer Health supply chain benefits.",
+        citations: ["E1", "E2"],
+      }),
+    ]);
+    const result = await runSotaReader(
+      { question: "What drove gross margin change as of FY2022 for JnJ? If gross margin is not a useful metric for a company like this, then please state that and explain why.", evidence, top1RerankScore: 0.9, config: ENABLED },
+      { chat },
+    );
+    expect(requests[0]!.messages[0]).toEqual({ role: "system", content: SOTA_READER_SYSTEM_PROMPT });
+    expect(requests[0]!.messages[1]!.content).toContain("Evidence (chronological, oldest -> newest)");
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.citedUnitIds).toEqual(["u1", "u2"]);
+    expect(result.answer).toContain("Pharmaceutical currency impacts");
+    expect(result.answer).toContain("supply chain benefits");
+  });
+});

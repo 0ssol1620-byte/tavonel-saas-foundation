@@ -4586,6 +4586,18 @@ export const AFFECTED_GROUPS = Object.freeze([
   // so the registry and runtime suites it exercises are the executed checks here. Never nativeReuse.
   affectedGroup('retrieval-model-registry-contract', /^nextjs\/lib\/retrieval-model-registry\.test\.mjs$/,
     { unitFiles: ['lib/retrieval-registry-cutover.test.ts', 'lib/retrieval-runtime-config.test.ts'] }),
+  // Section list-continuation stitching (2026-12-21, Wave 2 R4 q-d02): query-time stitch of a
+  // colon-terminated list lead-in fragment to its same-page reading-order continuation, wired
+  // into the retrieval pipeline and store. Its own suite plus the pipeline/store suites that
+  // drive it. Retrieval-only logic; no route, DB or browser lane. Never nativeReuse.
+  affectedGroup('retrieval-section-continuation', /^nextjs\/lib\/section-continuation(?:\.test)?\.ts$/,
+    { unitFiles: ['lib/retrieval-pipeline.test.ts', 'lib/retrieval-store.test.ts', 'lib/section-continuation.test.ts'] }),
+  // Wave 2 R4 reader/forensics bundle (2026-12-21): the q-b08 stale-table fixture, LoCoMo chunk
+  // provenance recovery, reader-context stub filtering and their pipeline-level forensic suite.
+  // Retrieval-only logic; no route, DB or browser lane. Never nativeReuse.
+  affectedGroup('retrieval-reader-forensics-r4',
+    /^nextjs\/lib\/(?:__fixtures__\/qb08-table-unit\.ts|locomo-chunk-context(?:\.test)?\.ts|reader-context-stubs(?:\.test)?\.ts|retrieval-r4-abstain\.test\.ts)$/,
+    { unitFiles: ['lib/financial-concept-expansion.test.ts', 'lib/locomo-chunk-context.test.ts', 'lib/reader-context-stubs.test.ts', 'lib/retrieval-pipeline.test.ts', 'lib/retrieval-r4-abstain.test.ts', 'lib/table-normalization.test.ts'] }),
   ...Object.entries({ ...V34_PROGRAM_AFFECTED_OWNERS, ...V34_PROGRAM_PENDING_OWNERS }).map(([group, { paths, boundPaths = [], unitFiles, browserFiles, externalChecks }]) =>
     affectedGroup(group, new RegExp(`^nextjs/(?:${exactPathAlternation([...paths, ...boundPaths])})$`), { unitFiles, browserFiles, externalChecks, requireExecutedCheck: true })),
 ]);const regularModes = ['100644', '100755'];
