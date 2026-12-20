@@ -550,7 +550,7 @@ describe("catalog v2: /pricing buys only what the server computed as purchasable
       expect(decode(block(html, 'class="plans"', "div"))).not.toMatch(/automation|\bSSO\b|\bSLA\b|federation/i);
       // WO-CAT-2 N4: KQU is defined in its own row, so the unit is never shown undefined.
       const kquRow = [...overage.matchAll(/<tr\b[\s\S]*?<\/tr>/g)].map((row) => decode(row[0])).find((row) => row.startsWith("KQU"));
-      expect(kquRow).toContain("A KQU is one bounded knowledge retrieval request.");
+      expect(kquRow).toContain("One KQU covers one answered Ask or search request. Failed or refused requests use no KQU.");
       // N6: a meter is not a plan. Every overage row's Request access goes to the contact page with no plan named.
       expect(anchors(overage)).toEqual(Array.from({ length: 2 }, () => ({ href: "/contact", label: "Request access" })));
     }
