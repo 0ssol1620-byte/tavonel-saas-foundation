@@ -516,6 +516,13 @@
   list-style: none;
 }
 
+/*
+  The summary spans the sheet's full content width, and on /explore the sheet is a scrollport
+  (`.sourcePane [data-source-sheet] { overflow: auto }`). An outward ring at the left and right
+  edges would be clipped by that scrollport, so draw the ring inside the summary's own box.
+*/
+.ledger > summary:focus-visible { outline-offset: -3px; }
+
 .ledger > summary::-webkit-details-marker { display: none; }
 .ledger > summary::after { content: "+"; margin-left: 8px; color: var(--text-lo); }
 .ledger[open] > summary::after { content: "−"; }
