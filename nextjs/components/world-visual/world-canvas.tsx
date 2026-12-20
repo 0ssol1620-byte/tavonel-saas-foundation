@@ -23,6 +23,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef } from "react";
 import styles from "./world-visual.module.css";
 import { nodeStagger } from "@/lib/visual-motion";
+import { previewObjectId } from "@/lib/explore-selection";
 import type { AmbientMotion } from "@/lib/ambient-motion";
 import type { VisualLayout, VisualPlacement, VisualState, VisualWorldModel } from "@/lib/visual-world-model";
 
@@ -115,12 +116,16 @@ export default function WorldCanvas({
     [columns, onSelect],
   );
 
-  // A selection made elsewhere -- an Ask citation, a deep link -- has to be reachable by Tab from
-  // where the reader is looking, so the roving tabindex follows the selection rather than staying
-  // on the first node.
+  // A selection made elsewhere -- an Ask citation, a deep link, another view -- has to be
+  // reachable by Tab from where the reader is looking, so the roving tabindex follows the
+  // selection rather than staying on the first node. With nothing selected it starts on the
+  // same preview object the spotlight shows (X-03), never a different "first".
+  const fallbackId = previewObjectId(model, layout);
   const rovingId = selectedId && layout.placements.some((placement) => placement.id === selectedId)
     ? selectedId
-    : layout.placements[0]?.id;
+    : fallbackId && layout.placements.some((placement) => placement.id === fallbackId)
+      ? fallbackId
+      : layout.placements[0]?.id;
 
   useEffect(() => {
     const map = refs.current;

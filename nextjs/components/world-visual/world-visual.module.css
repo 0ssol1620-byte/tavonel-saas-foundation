@@ -629,7 +629,15 @@
   }
 
   .edges { display: none; }
-  .node[data-focus-dimmed="1"] { display: none; }
+  /*
+    X-09: unrelated objects stay in the flow and dim (their contents carry 0.55 opacity, as on
+    desktop) instead of display:none. Removing them mid-selection collapsed the list, moved the
+    scroll position and erased the context the reader was reading.
+  */
+  .node[data-focus-dimmed="1"] { border-color: var(--hairline); }
+  .node[data-focus-dimmed="1"] > * { opacity: 0.55; }
+  .nodeLabel { font-size: 15px; line-height: 1.4; }
+  .nodeKind, .nodeMeta { font-size: 13px; }
 
   /* In the flow there is nothing to centre, so the offsets go to zero and the press detent
      above resolves to the plain 1px of travel the rest of the site uses. */
