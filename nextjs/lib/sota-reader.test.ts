@@ -97,7 +97,7 @@ describe("SotaReaderConfig is default-OFF and fails closed", () => {
         { question: "What happened?", evidence: [{ id: "u1", text: "A fact" }], top1RerankScore: 0.9, config },
         { chat },
       );
-      expect(result).toEqual({ ok: false, code: "SOTA_READER_DISABLED" });
+      expect(result).toMatchObject({ ok: false, code: "SOTA_READER_DISABLED" });
       expect(requests).toHaveLength(0);
     }
   });
@@ -376,7 +376,7 @@ describe("input validation and transport failures", () => {
       { question: "What happened?", evidence: [], top1RerankScore: 0.5, config: ENABLED },
       { chat },
     );
-    expect(result).toEqual({ ok: false, code: "SOTA_READER_EVIDENCE_EMPTY" });
+    expect(result).toMatchObject({ ok: false, code: "SOTA_READER_EVIDENCE_EMPTY" });
     expect(requests).toHaveLength(0);
   });
 
@@ -641,5 +641,212 @@ describe("selective abstention escalation", () => {
         },
       });
     }
+  });
+});
+
+describe("structured diagnostics on failure", () => {
+  const evidence: SotaReaderEvidenceUnit[] = [
+    { id: "u1", text: "A dated fact", validFrom: "2023-01-01" },
+    { id: "u2", text: "An undated fact" },
+  ];
+
+  const IDLE_DIAGNOSTICS = {
+    model: SOTA_READER_MODEL,
+    maxTokens: SOTA_READER_MAX_TOKENS,
+    reasoningEffort: "none",
+    attempts: 0,
+    truncated: false,
+    truncationRecovery: null,
+    escalationEligible: false,
+    escalationAttempted: false,
+    requeryAddedUnits: 0,
+    requeryFailed: false,
+    escalated: false,
+    escalationFallback: null,
+    evidenceCount: 0,
+    droppedCitations: 0,
+  };
+
+  it.each([
+    ["an absent config", { question: "What happened?", evidence, top1RerankScore: 0.5 }, {}, "SOTA_READER_DISABLED"],
+    ["enabled: false", { question: "What happened?", evidence, top1RerankScore: 0.5, config: { enabled: false } }, {}, "SOTA_READER_DISABLED"],
+    ["an invalid config", { question: "What happened?", evidence, top1RerankScore: 0.5, config: { enabled: true, bogus: true } as unknown as SotaReaderConfig }, {}, "SOTA_READER_CONFIG_INVALID"],
+    ["a missing transport", { question: "What happened?", evidence, top1RerankScore: 0.5, config: ENABLED }, null, "SOTA_READER_INPUT_INVALID"],
+    ["an empty question", { question: "  ", evidence, top1RerankScore: 0.5, config: ENABLED }, {}, "SOTA_READER_INPUT_INVALID"],
+    ["a NaN score", { question: "What happened?", evidence, top1RerankScore: Number.NaN, config: ENABLED }, {}, "SOTA_READER_INPUT_INVALID"],
+    ["malformed evidence", { question: "What happened?", evidence: "nope" as unknown as SotaReaderEvidenceUnit[], top1RerankScore: 0.5, config: ENABLED }, {}, "SOTA_READER_INPUT_INVALID"],
+    ["empty evidence", { question: "What happened?", evidence: [], top1RerankScore: 0.5, config: ENABLED }, {}, "SOTA_READER_EVIDENCE_EMPTY"],
+  ] as const)("pre-call failure (%s) reports idle diagnostics with zero attempts", async (_label, input, deps, code) => {
+    const { chat, requests } = queueTransport([]);
+    const result = await runSotaReader(input as never, deps === null ? ({} as never) : { chat });
+    expect(requests).toHaveLength(0);
+    expect(result).toMatchObject({ ok: false, code, diagnostics: IDLE_DIAGNOSTICS });
+    expect(JSON.parse(JSON.stringify(result))).toEqual(result);
+  });
+
+  it("first-pass transport and response failures report attempts=1 and the evidence count", async () => {
+    const thrown = queueTransport([new Error("socket closed")]);
+    const transportFailed = await runSotaReader(
+      { question: "What happened?", evidence, top1RerankScore: 0.8, complexQuery: true, config: ENABLED },
+      { chat: thrown.chat },
+    );
+    expect(transportFailed).toMatchObject({
+      ok: false,
+      code: "SOTA_READER_TRANSPORT_FAILED",
+      diagnostics: { model: SOTA_READER_MODEL, reasoningEffort: "low", attempts: 1, truncated: false, truncationRecovery: null, evidenceCount: 2 },
+    });
+
+    for (const malformed of [{}, { choices: [] }, { choices: [{ message: null }] }] as SotaReaderChatResponse[]) {
+      const { chat } = queueTransport([malformed]);
+      const responseInvalid = await runSotaReader(
+        { question: "What happened?", evidence, top1RerankScore: 0.8, config: ENABLED },
+        { chat },
+      );
+      expect(responseInvalid).toMatchObject({
+        ok: false,
+        code: "SOTA_READER_RESPONSE_INVALID",
+        diagnostics: { reasoningEffort: "none", attempts: 1, truncated: false, evidenceCount: 2 },
+      });
+    }
+  });
+
+  it("finalizer failures keep attempts=2 and the reasoning_finalizer recovery state", async () => {
+    const cases = [
+      [new Error("finalizer timeout"), "SOTA_READER_TRANSPORT_FAILED"] as const,
+      [{} as SotaReaderChatResponse, "SOTA_READER_RESPONSE_INVALID"] as const,
+    ];
+    for (const [second, code] of cases) {
+      const { chat } = queueTransport([
+        chatResponse(null, { content: null, reasoning: "draft reasoning", finishReason: "length" }),
+        second,
+      ]);
+      const result = await runSotaReader(
+        { question: "What happened?", evidence, top1RerankScore: 0.8, config: ENABLED },
+        { chat },
+      );
+      expect(result).toMatchObject({
+        ok: false,
+        code,
+        diagnostics: { attempts: 2, truncated: true, truncationRecovery: "reasoning_finalizer", reasoningEffort: "none", evidenceCount: 2 },
+      });
+    }
+  });
+
+  it("retry_no_reasoning failures keep attempts=2 and the retry recovery state", async () => {
+    const { chat } = queueTransport([
+      chatResponse(null, { content: "", reasoning: null, finishReason: "length" }),
+      new Error("retry refused"),
+    ]);
+    const result = await runSotaReader(
+      { question: "What happened?", evidence, top1RerankScore: 0.8, config: ENABLED },
+      { chat },
+    );
+    expect(result).toMatchObject({
+      ok: false,
+      code: "SOTA_READER_TRANSPORT_FAILED",
+      diagnostics: { attempts: 2, truncated: true, truncationRecovery: "retry_no_reasoning", reasoningEffort: "none", evidenceCount: 2 },
+    });
+  });
+
+  it("output validation failures report pass diagnostics, including dropped citations", async () => {
+    const invalid = queueTransport([chatResponse(null, { content: "not json" })]);
+    const outputInvalid = await runSotaReader(
+      { question: "What happened?", evidence, top1RerankScore: 0.8, config: ENABLED },
+      { chat: invalid.chat },
+    );
+    expect(outputInvalid).toMatchObject({
+      ok: false,
+      code: "SOTA_READER_OUTPUT_INVALID",
+      diagnostics: { attempts: 1, truncated: false, truncationRecovery: null, evidenceCount: 2, droppedCitations: 0 },
+    });
+
+    const ungrounded = queueTransport([chatResponse({ status: "answered", answer: "x", citations: ["E9", "E8"] })]);
+    const citationFailed = await runSotaReader(
+      { question: "What happened?", evidence, top1RerankScore: 0.8, config: ENABLED },
+      { chat: ungrounded.chat },
+    );
+    expect(citationFailed).toMatchObject({
+      ok: false,
+      code: "SOTA_READER_CITATION_UNGROUNDED",
+      diagnostics: { attempts: 1, evidenceCount: 2, droppedCitations: 2 },
+    });
+  });
+
+  it("caps detail at 200 characters and keeps every failure result JSON-clean", async () => {
+    const { chat } = queueTransport([new Error("e".repeat(500))]);
+    const result = await runSotaReader(
+      { question: "What happened?", evidence, top1RerankScore: 0.8, config: { enabled: true, model: "custom/reader" } },
+      { chat },
+    );
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.detail).toHaveLength(200);
+    expect(result.diagnostics.model).toBe("custom/reader");
+    expect(JSON.parse(JSON.stringify(result))).toEqual(result);
+  });
+
+  it("never echoes evidence text, the question, prompts or reasoning_content in failure results", async () => {
+    const secretQuestion = "QUESTION_SECRET_73a1";
+    const secretEvidence = "EVIDENCE_SECRET_9c2f";
+    const secretReasoning = "REASONING_SECRET_41bd";
+    const secretContent = "CONTENT_SECRET_5e8a";
+    const evidenceWithSecret: SotaReaderEvidenceUnit[] = [{ id: "u1", text: secretEvidence, validFrom: "2023-01-01" }];
+    const promptMarkers = [SOTA_READER_SYSTEM_PROMPT.slice(0, 40), SOTA_READER_FINALIZER_SYSTEM_PROMPT.slice(0, 40)];
+
+    const failures = [
+      // Normalized output rejection whose parsed JSON carries the secret content.
+      await runSotaReader(
+        { question: secretQuestion, evidence: evidenceWithSecret, top1RerankScore: 0.8, config: ENABLED },
+        { chat: queueTransport([chatResponse({ status: secretContent, answer: secretContent })]).chat },
+      ),
+      // Finalizer response rejected while reasoning_content held the secret draft.
+      await runSotaReader(
+        { question: secretQuestion, evidence: evidenceWithSecret, top1RerankScore: 0.8, config: ENABLED },
+        {
+          chat: queueTransport([
+            chatResponse(null, { content: null, reasoning: secretReasoning, finishReason: "length" }),
+            {} as SotaReaderChatResponse,
+          ]).chat,
+        },
+      ),
+      // Retry response rejected after the truncated first pass carried secret reasoning.
+      await runSotaReader(
+        { question: secretQuestion, evidence: evidenceWithSecret, top1RerankScore: 0.8, config: ENABLED },
+        {
+          chat: queueTransport([
+            chatResponse(null, { content: "", reasoning: secretReasoning, finishReason: "length" }),
+            chatResponse(null, { content: secretContent }),
+          ]).chat,
+        },
+      ),
+    ];
+
+    for (const failure of failures) {
+      expect(failure.ok).toBe(false);
+      const serialized = JSON.stringify(failure);
+      for (const secret of [secretQuestion, secretEvidence, secretReasoning, secretContent, ...promptMarkers]) {
+        expect(serialized).not.toContain(secret);
+      }
+      expect(JSON.parse(serialized)).toEqual(failure);
+    }
+  });
+
+  it("failure diagnostics include escalation state even when escalation never ran", async () => {
+    const { chat } = queueTransport([new Error("boom")]);
+    const result = await runSotaReader(
+      { question: "What happened?", evidence, top1RerankScore: 0.9, config: ENABLED },
+      { chat },
+    );
+    expect(result).toMatchObject({
+      ok: false,
+      diagnostics: {
+        escalationEligible: false,
+        escalationAttempted: false,
+        requeryAddedUnits: 0,
+        requeryFailed: false,
+        escalated: false,
+        escalationFallback: null,
+      },
+    });
   });
 });
