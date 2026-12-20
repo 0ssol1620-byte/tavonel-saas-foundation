@@ -16,6 +16,10 @@ export type SeoFacts = {
   description: string | null;
   canonicals: string[];
   robots: string | null;
+  /** `og:image:alt`, the per-route share card description Next reads off each opengraph-image file. */
+  ogImageAlt: string | null;
+  /** `twitter:image:alt`, which Next mirrors from the OG image object's `alt` (SEO audit P3-4). */
+  twitterImageAlt: string | null;
   jsonLd: { raw: string; value: unknown; error?: string }[];
 };
 
@@ -40,6 +44,10 @@ export function parseSeo(html: string, status: number): SeoFacts {
     const tag = metas.find(t => attr(t, "name")?.toLowerCase() === name);
     return tag ? decode(attr(tag, "content") ?? "") : null;
   };
+  const property = (name: string) => {
+    const tag = metas.find(t => attr(t, "property")?.toLowerCase() === name);
+    return tag ? decode(attr(tag, "content") ?? "") : null;
+  };
   const canonicals = [...head.matchAll(/<link\b[^>]*>/gi)]
     .map(m => m[0])
     .filter(t => (attr(t, "rel") ?? "").toLowerCase().split(/\s+/).includes("canonical"))
@@ -51,7 +59,16 @@ export function parseSeo(html: string, status: number): SeoFacts {
       return { raw: m[1], value: null, error: error instanceof Error ? error.message : String(error) };
     }
   });
-  return { status, title: title === undefined ? null : decode(title.trim()), description: meta("description"), canonicals, robots: meta("robots"), jsonLd };
+  return {
+    status,
+    title: title === undefined ? null : decode(title.trim()),
+    description: meta("description"),
+    canonicals,
+    robots: meta("robots"),
+    ogImageAlt: property("og:image:alt"),
+    twitterImageAlt: meta("twitter:image:alt"),
+    jsonLd,
+  };
 }
 
 export async function fetchSeo(request: APIRequestContext, route: string): Promise<SeoFacts> {
@@ -92,6 +109,16 @@ export function checkSeo(facts: SeoFacts, e: SeoExpectation): Violation[] {
   const noindex = /noindex/i.test(facts.robots ?? "");
   if (e.release === "live" && noindex) v(`live route is noindex ("${facts.robots}")`);
   if (e.release === "held" && !noindex) v("held route renders without noindex");
+  // The card alt has to reach both tags with the same sentence: Next mirrors the OG image object
+  // (including its `alt`) into twitter:image, so a page that declares its own twitter metadata
+  // without alt, or drops the OG alt, is caught here on the rendered head.
+  if (e.release === "live") {
+    if (!facts.ogImageAlt) v("missing og:image:alt");
+    if (!facts.twitterImageAlt) v("missing twitter:image:alt");
+    else if (facts.ogImageAlt && facts.twitterImageAlt !== facts.ogImageAlt) {
+      v(`twitter:image:alt "${facts.twitterImageAlt.slice(0, 60)}" != og:image:alt "${facts.ogImageAlt.slice(0, 60)}"`);
+    }
+  }
   for (const block of facts.jsonLd) if (block.error) v(`JSON-LD does not parse: ${block.error}`);
   if (e.inSitemap !== undefined) {
     const should = e.release === "live";

@@ -887,6 +887,31 @@ describe("public surface: the sitemap says when, and names the feed", () => {
         expect(await mod.generateImageMetadata!({ params: { section: "not-a-section", slug: "not-a-slug" } })).toEqual([]);
       }
     });
+
+    /*
+      twitter:image:alt (SEO audit P3-4) is derived, not declared. Next mirrors openGraph.images
+      into twitter:image when no twitter image is set, keeps each image object's `alt`, and writes
+      it as twitter:image:alt (`postProcessMetadata` / `resolveTwitter` in 15.5.24). Verified on
+      the production head: og:image:alt and twitter:image:alt carry the same sentence. A page that
+      declared its own `twitter.images` without `alt` would silently drop twitter:image:alt, so
+      pin that no page or layout sets twitter metadata at all -- the per-route OG alt test above
+      then owns both tags. `e2e/support/v34-seo.ts` checks the rendered head for equality.
+    */
+    it("leaves twitter card metadata to Next's mirror of the OG card", () => {
+      const sources = [
+        ...findFiles(appDirectory, "layout.tsx"),
+        ...findFiles(appDirectory, "page.tsx"),
+        resolve(import.meta.dirname, "page-seo.ts"),
+        resolve(import.meta.dirname, "v34/route-metadata.ts"),
+      ];
+      for (const file of sources) {
+        const source = readFileSync(file, "utf8")
+          .replace(/\{\s*\/\*[\s\S]*?\*\/\s*\}/g, " ")
+          .replace(/\/\*[\s\S]*?\*\//g, " ")
+          .replace(/^\s*\/\/.*$/gm, "");
+        expect(source, `${relative(appDirectory, file)} declares twitter metadata, which can shadow the OG card alt`).not.toMatch(/\btwitter\s*:/);
+      }
+    });
   });
 });
 
@@ -947,6 +972,20 @@ describe("public surface: the head is in the head, and says its own address", ()
     // Read as source rather than imported: `app/layout.tsx` calls next/font at module scope, which
     // has no loader under vitest.
     expect(readFileSync(resolve(appDirectory, "layout.tsx"), "utf8"), "the 404 is printing the layout's description").not.toContain(String(head.description));
+  });
+
+  /*
+    SEO audit P3-5, the 404 robots pair. Next writes `<meta name="robots" content="noindex">` on
+    every 404 response by itself; the explicit `{ index: false, follow: true }` on not-found.tsx
+    added a second tag beside it (`noindex, follow`), measured in the production head. One tag is
+    one instruction; removing the declaration leaves Next's `noindex` (follow stays default) as
+    the only one.
+  */
+  it("leaves Next's own noindex as the 404's only robots tag", async () => {
+    const head = (await import("@/app/not-found")).metadata;
+    expect(head.robots, "a second robots declaration on the 404 puts two robots tags in the head").toBeUndefined();
+    const source = readFileSync(resolve(appDirectory, "not-found.tsx"), "utf8");
+    expect(source, "not-found.tsx must not declare robots metadata by hand").not.toMatch(/^\s*robots\s*:/m);
   });
 
   /*

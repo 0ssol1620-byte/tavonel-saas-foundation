@@ -12,8 +12,10 @@
   the same route segment and fills `openGraph.images` when the page did not set it
   (`next/dist/lib/metadata/resolve-metadata.js`). So an `opengraph-image.tsx` beside a page.tsx
   wins without the page.tsx being touched -- which is what lets this land without a diff in five
-  other lanes' files. Next also mirrors the image into `twitter:image` and lifts the card to
-  `summary_large_image` on its own.
+  other lanes' files. Next also mirrors the image into `twitter:image`, writes `twitter:image:alt`
+  from the same `alt`, and lifts the card to `summary_large_image` on its own. That mirror is why
+  no page declares `twitter` metadata: a page-level `twitter.images` without the card's `alt`
+  would drop `twitter:image:alt`, so the OG card alt is the single source for both tags.
 
   What each of those files is allowed to be is the other half: three lines, re-exporting `alt`,
   `size` and `contentType` from here and calling `ogCard(...)` for its own title. No page gets its
