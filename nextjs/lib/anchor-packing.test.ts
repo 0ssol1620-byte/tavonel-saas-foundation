@@ -309,6 +309,14 @@ const COVER = "# UNITED STATES\nSECURITIES AND EXCHANGE COMMISSION\nWashington, 
 const SIGNATURES = "# SIGNATURES\nPursuant to the requirements of the Securities Exchange Act of 1934, the registrant has duly caused this report to be signed on its behalf by the undersigned hereunto duly authorized.";
 const EXHIBITS = "Item 9.01\nFinancial Statements and Exhibits.\n|  Exhibit No. | Description  |\n| --- | --- |\n|  4.1 | Indenture, dated as of April 28, 2016 |\n|  4.7 | First Supplemental Indenture, dated as of June 30, 2022 |";
 const ITEM_801 = "Item 8.01\nOther Events.\nOn June 30, 2022, Amcor Finance (USA), Inc. (the \"Former Issuer\") and Amcor Flexibles North America, Inc. (the \"Substitute Issuer\") entered into supplemental indentures to substitute the Substitute Issuer for the Former Issuer.";
+const CHECKBOX_SHORT = "Check the appropriate box below if the Form 8-K filing is intended to simultaneously satisfy the filing obligation of the registrant under any of the following provisions:";
+const CHECKBOX = `${CHECKBOX_SHORT}
+Written communications pursuant to Rule 425 under the Securities Act (17 CFR 230.425)
+□ Soliciting material pursuant to Rule 14a-12 under the Exchange Act (17 CFR 240.14a-12)
+Pre-commencement communications pursuant to Rule 14d-2(b) under the Exchange Act (17 CFR 240.14d-2(b))
+Pre-commencement communications pursuant to Rule 13e-4(c) under the Exchange Act (17 CFR 240.13e-4(c))
+Securities registered pursuant to Section 12(b) of the Act:`;
+const DATE_LINE = "Date of Report (Date of earliest event reported): July 1, 2022 (June 30, 2022)";
 
 const amcor = [
   candidate("cover", COVER, 0.21),
@@ -346,19 +354,128 @@ describe("anchor packing on boilerplate-heavy filings", () => {
     const result = selectAnchorPacked(amcor.slice(0, 3), { anchorIds });
     expect(result.selectedIds).toEqual(anchorIds);
   });
+
+  it("packs demoted boilerplate after preferred substantive units so it cannot preempt their budget", () => {
+    const bigCover = candidate(
+      "cover",
+      `# UNITED STATES\nSECURITIES AND EXCHANGE COMMISSION\n${"cover page registrant information ".repeat(60)}`,
+      0.95,
+    );
+    const item = candidate("item-801", ITEM_801, 0.4);
+    const coverCost = anchorPackingTokenCost(bigCover.text);
+    const itemCost = anchorPackingTokenCost(item.text);
+    // Fits either unit alone, but not both together: with the old ordering the
+    // demoted anchor went first, took the budget and dropped Item 8.01.
+    const tokenBudget = Math.max(coverCost, itemCost) + Math.floor(Math.min(coverCost, itemCost) / 2);
+    const result = selectAnchorPacked([bigCover, item], {
+      anchorIds: ["cover"],
+      backfillIds: ["item-801"],
+      tokenBudget,
+      limit: 10,
+    });
+    expect(result.selectedIds).toEqual(["item-801"]);
+    expect(result.droppedByBudgetIds).toEqual(["cover"]);
+    expect(result.usedTokens).toBe(itemCost);
+  });
 });
 
 describe("isFilingBoilerplate", () => {
-  it("recognizes cover pages, signature blocks and bare exhibit lists", () => {
-    for (const text of [COVER, SIGNATURES, EXHIBITS]) expect(isFilingBoilerplate(text)).toBe(true);
+  it("recognizes cover pages, signature blocks, exhibit lists, checkbox framing and Date of Report lines", () => {
+    for (const text of [COVER, SIGNATURES, EXHIBITS, CHECKBOX, CHECKBOX_SHORT, DATE_LINE]) {
+      expect(isFilingBoilerplate(text)).toBe(true);
+    }
+    expect(isFilingBoilerplate(`# ${CHECKBOX_SHORT}`)).toBe(true);
   });
 
   it("keeps substantive text, including units that merely open like boilerplate", () => {
     expect(isFilingBoilerplate(ITEM_801)).toBe(false);
     expect(isFilingBoilerplate(`${COVER}\n${ITEM_801}`)).toBe(false);
     expect(isFilingBoilerplate(`${EXHIBITS}\n${ITEM_801}`)).toBe(false);
+    expect(isFilingBoilerplate(`${CHECKBOX_SHORT}\n${ITEM_801}`)).toBe(false);
+    expect(isFilingBoilerplate(`${DATE_LINE}\n${ITEM_801}`)).toBe(false);
+    expect(isFilingBoilerplate(`${DATE_LINE}\nOn June 30, 2022, the Company completed the offering.`)).toBe(false);
+    expect(isFilingBoilerplate("The Date of Report was filed on July 1, 2022.")).toBe(false);
     expect(isFilingBoilerplate(`Item 9.01\nFinancial Statements and Exhibits.\n${"The acquired business reported revenue growth. ".repeat(8)}`)).toBe(false);
     expect(isFilingBoilerplate("Signatures of the parties were exchanged at closing.")).toBe(false);
+  });
+});
+
+/*
+  Wave 2 R2 q-d06 (Amcor 8-K) cost shape: the top reranked units were cover
+  (631 chars), signatures (295), Item 9.01 exhibit list (1,945), 8-K checkbox
+  framing (612, 171) and the Date of Report line (78), while the gold-exact
+  Item 8.01 unit is 2,084 chars. Openings follow the recorded units; padding is
+  synthetic and sized so the #504 token costs match the recorded run
+  (174, 90, 503, 169, 59, 36, 537, 192, 151).
+*/
+describe("q-d06 filing framing vs Item 8.01 (Wave 2 R2 shape)", () => {
+  const fit = (prefix: string, filler: string, length: number): string => {
+    const text = prefix + filler.repeat(Math.ceil(length / filler.length) + 1);
+    return text.slice(0, length).replace(/\s$/, "x");
+  };
+  const exhibitTable = (length: number): string => {
+    let text = "Item 9.01\nFinancial Statements and Exhibits.\n| Exhibit No. | Description |\n| --- | --- |\n";
+    let index = 1;
+    while (text.length < length) {
+      text += `| 4.${index} | Supplemental Indenture Exhibit ${index}, dated as of June 30, 2022. |\n`;
+      index += 1;
+    }
+    return text.slice(0, length).replace(/\s$/, "x");
+  };
+
+  const cover = candidate("1539adcf", fit(COVER, "registrant cover page information ", 631), 0.95);
+  const signatures = candidate("f0e33f34", fit(SIGNATURES, "authorized officer signature block ", 295), 0.94);
+  const exhibits = candidate("e1305f3f", exhibitTable(1945), 0.93);
+  const checkbox = candidate("2fc96490", fit(CHECKBOX, "securities registered pursuant to the act ", 612), 0.92);
+  const dateLine = candidate("1e5c53ef", DATE_LINE, 0.91);
+  const checkboxShort = candidate("ad810a5a", CHECKBOX_SHORT, 0.90);
+  const item801 = candidate("e2c1ffae", fit(ITEM_801, "The Substitute Issuer assumes the covenants of the Former Issuer. ", 2084), 0.55);
+  const indenture = candidate("d7bb21d7", fit("The First Supplemental Indenture supplements the base indenture governing the notes. ", "guarantee trustee principal interest terms ", 702), 0.60);
+  const exhibit47 = candidate("19717c1a", fit("Exhibit 4.7 First Supplemental Indenture dated as of June 30, 2022. ", "schedule supplemental indenture execution page ", 537), 0.50);
+
+  const costs: Record<string, number> = {
+    "1539adcf": 174,
+    "f0e33f34": 90,
+    "e1305f3f": 503,
+    "2fc96490": 169,
+    "1e5c53ef": 36,
+    "ad810a5a": 59,
+    "e2c1ffae": 537,
+    "d7bb21d7": 192,
+    "19717c1a": 151,
+  };
+  const candidates = [cover, signatures, exhibits, checkbox, dateLine, checkboxShort, item801, indenture, exhibit47];
+
+  it("matches the recorded #504 unit costs and classifies all six framing units as boilerplate", () => {
+    for (const entry of candidates) expect(anchorPackingTokenCost(entry.text)).toBe(costs[entry.id]);
+    for (const framing of [cover, signatures, exhibits, checkbox, dateLine, checkboxShort]) {
+      expect(isFilingBoilerplate(framing.text)).toBe(true);
+    }
+    for (const substantive of [item801, indenture, exhibit47]) {
+      expect(isFilingBoilerplate(substantive.text)).toBe(false);
+    }
+  });
+
+  it("packs the gold-exact Item 8.01 unit ahead of demoted boilerplate within the 1,250-token budget", () => {
+    const result = selectAnchorPacked(candidates, {
+      anchorIds: ["1539adcf", "f0e33f34", "e1305f3f"],
+      backfillIds: ["e2c1ffae", "d7bb21d7", "19717c1a"],
+      tokenBudget: ANCHOR_PACKING_TOKEN_BUDGET,
+      tauMin: ANCHOR_PACKING_TAU_MIN,
+      limit: 10,
+    });
+    expect(result.usedTokens).toBeLessThanOrEqual(ANCHOR_PACKING_TOKEN_BUDGET);
+    expect(result.selectedIds).toContain("e2c1ffae");
+    // The three substantive substitutes are promoted instead of checkbox/date framing.
+    expect(result.anchorsSelected.slice(0, 3)).toEqual(["d7bb21d7", "e2c1ffae", "19717c1a"]);
+    // The large demoted exhibit list no longer enters the anchor set ahead of preferred.
+    expect(result.droppedByBudgetIds).toContain("e1305f3f");
+    expect(result.selectedIds.indexOf("e2c1ffae")).toBeLessThan(
+      Math.max(
+        result.selectedIds.indexOf("f0e33f34"),
+        result.selectedIds.indexOf("1539adcf"),
+      ),
+    );
   });
 });
 
