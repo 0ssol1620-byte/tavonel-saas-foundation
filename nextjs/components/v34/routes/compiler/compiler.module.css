@@ -157,13 +157,19 @@
   border-top: 1px solid var(--v34-fg-rule);
 }
 
+/* list-item, not flex: a flex summary loses the native disclosure marker (templates R8). */
 .referencesSummary {
-  display: flex;
-  align-items: center;
+  display: list-item;
+  box-sizing: border-box;
   min-height: 44px;
+  padding: 10px 0;
   color: var(--v34-fg);
   font-weight: 650;
   cursor: pointer;
+}
+
+.referencesSummary::marker {
+  color: var(--v34-fg-muted);
 }
 
 .referencesSummary:focus-visible {

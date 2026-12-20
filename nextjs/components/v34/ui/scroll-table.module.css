@@ -83,6 +83,20 @@
     white-space: nowrap;
   }
 
+  /* Hide the header cells themselves too: as table-cells they still lay out at their column widths
+     even inside a clipped 1px thead, pushing the document wider than a phone viewport. */
+  .columnHead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
   .row {
     display: block;
     padding: 12px 0;
