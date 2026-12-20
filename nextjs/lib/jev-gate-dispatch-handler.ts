@@ -70,6 +70,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** The action in an unverified body; used only by the unconfigured (champion) path. */
+function jsonAction(bodyText: string): unknown {
+  try {
+    const body = JSON.parse(bodyText) as unknown;
+    return isRecord(body) ? body.action : null;
+  } catch {
+    return null;
+  }
+}
+
 function boundedString(value: unknown, max: number): string | null {
   return typeof value === "string" && value.length >= 1 && value.length <= max
     ? value
@@ -140,17 +150,10 @@ export async function handleJevGateDispatch(
   if (bodyText.length > MAX_BODY_BYTES) {
     return json({ ok: false, code: "BODY_TOO_LARGE" }, 413);
   }
-  let body: unknown;
-  try {
-    body = JSON.parse(bodyText) as unknown;
-  } catch {
-    body = null;
-  }
-  const action = isRecord(body) ? body.action : null;
-
   const secret = (deps.env.FOUNDATION_JEV_GATE_HMAC ?? "").trim();
   if (secret.length < MIN_SECRET_LENGTH) {
     // Unconfigured = champion. The CDR dispatches OCR exactly as today.
+    const action = jsonAction(bodyText);
     return action === "complete" || action === "release"
       ? json({ ok: true, code: "GATE_UNCONFIGURED" })
       : champion(["GATE_UNCONFIGURED"]);
@@ -163,6 +166,15 @@ export async function handleJevGateDispatch(
       || !signatureMatches(secret, timestamp, bodyText, signature)) {
     return json({ ok: false, code: "UNAUTHORIZED" }, 401);
   }
+  // Parse only after the signature over the exact body text has been verified, so an
+  // unauthenticated request cannot spend the JSON parser on up to MAX_BODY_BYTES.
+  let body: unknown;
+  try {
+    body = JSON.parse(bodyText) as unknown;
+  } catch {
+    body = null;
+  }
+  const action = isRecord(body) ? body.action : null;
   if (!isRecord(body) || (action !== "prepare" && action !== "complete" && action !== "release")) {
     return json({ ok: false, code: "ACTION_INVALID" }, 400);
   }
