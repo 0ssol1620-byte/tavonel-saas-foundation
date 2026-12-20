@@ -246,6 +246,23 @@ describe("sota reaches the pipeline exactly as parsed", () => {
     }
   });
 
+  it("MEASUREMENT_EMPTY keeps the requested arm and zero channel counters instead of dropping to the OFF shape", async () => {
+    harness.state.scenario.lexicalIds = [];
+    harness.state.scenario.denseIds = [];
+    const sota = { bm25: true, exact: true, dates: { anchorDate: "2023-05-18" } };
+    const response = await POST(request(valid({ sota })));
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.code).toBe("MEASUREMENT_EMPTY");
+    expect(body.items).toEqual([]);
+    expect(body.abstentionReasons).toContain("no retrieval source returned a candidate for this question");
+    expect(body.receipt).toMatchObject({ flagsApplied: sota, sotaActive: true });
+    expect(body.channelCounts).toMatchObject({
+      fused: 0, bm25: 0, exact: 0, dates: 0, chunk: 0, claim: 0, entity: 0, ppr: 0, linkExpansion: 0,
+      pprEdgeCount: 0, linkExpansionLinkCount: 0, mmrDeferred: 0, subQuestions: 0, structure2: 0, bridgeRounds: 0,
+    });
+  });
+
   it("ON arm: the parsed config is what the pipeline gets and what the receipt records", async () => {
     const sota = { bm25: true, exact: true };
     const response = await POST(request(valid({ sota })));
