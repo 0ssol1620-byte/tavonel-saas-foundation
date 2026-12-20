@@ -3881,6 +3881,19 @@ test('affected Explore redesign stage: the four new components select their own 
   const delta=affectedMap(AFFECTED_EXPLORE_REDESIGN_PATHS.map(path=>affectedRecord('M',[path])));
   assert.deepEqual([delta.failures,delta.groups,delta.changedPaths,delta.unitFiles,delta.browserFiles],[[],['explore-redesign-stage'],[...AFFECTED_EXPLORE_REDESIGN_PATHS].sort(),AFFECTED_EXPLORE_SUITES,[AFFECTED_EXPLORE_SPEC]]);
 });
+test('affected Explore ambient motion: the guard, its hook, the unit suite and the 1440 loop spec select their own owner', () => {
+  const paths = ['nextjs/lib/ambient-motion.ts', 'nextjs/lib/ambient-motion.test.ts', 'nextjs/components/explore/use-ambient-motion.ts', 'nextjs/e2e/world-ambient-motion.spec.ts'];
+  const owners = AFFECTED_GROUPS.filter(owner => owner.group === 'explore-ambient-motion');
+  assert.equal(owners.length, 1);
+  for (const path of paths) assert.deepEqual(AFFECTED_GROUPS.filter(o => o.match.test(path)).map(o => o.group), ['explore-ambient-motion'], path);
+  const map = affectedMap(paths.map(path => affectedRecord('M', [path])));
+  assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.browserFiles], [[], [], ['explore-ambient-motion'], ['e2e/world-ambient-motion.spec.ts']]);
+  assert.ok(map.unitFiles.includes('lib/ambient-motion.test.ts'));
+  assert.deepEqual(planBrowserRuns(map.browserFiles, false), [{ kind: 'project', project: '1440', files: ['e2e/world-ambient-motion.spec.ts'] }]);
+  const sibling = 'nextjs/lib/ambient-motion-extra.ts';
+  const unknown = affectedMap([affectedRecord('A', [sibling], '000000')]);
+  assert.deepEqual([unknown.failures, unknown.unmappedPaths], [['unmapped changed endpoint: ' + sibling], [sibling]]);
+});
 test('affected Explore touch-targets spec: the one changed spec is a Product QA claim at 390 and selects no Repair browser row', () => {
   const path='nextjs/e2e/explore-touch-targets.spec.ts';
   assert.deepEqual(AFFECTED_GROUPS.filter(o=>o.match.test(path)).map(o=>o.group),['explore-touch-targets']);
