@@ -899,3 +899,46 @@ describe("Anchor-3 dynamic packing (cosine dedup + tau_min + token budget)", () 
     expect(embeddingReads()).toHaveLength(0);
   });
 });
+
+describe("SOTA-DIAG-EMPTY: empty-fusion abstention keeps the requested arm in diagnostics", () => {
+  const SOTA_ARM = {
+    bm25: true, exact: true, dates: { anchorDate: "2023-05-18" },
+    ppr: true, linkExpansion: true, packing: true,
+  };
+
+  it("off (sota absent or inactive): the abstention has no sota diagnostics", async () => {
+    world(UNITS, []);
+    for (const extra of [{}, { sota: {} }]) {
+      const result = await runRetrievalPipeline({ ...lexicalOnly(), question: "budget notes", ...extra });
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.packet.items).toHaveLength(0);
+      expect(result.diagnostics.sota).toBeUndefined();
+    }
+  });
+
+  it("on: the early return carries the arm with zero counters and zero packing counters", async () => {
+    world(UNITS, []);
+    const on = await runRetrievalPipeline({ ...lexicalOnly(), question: "budget notes", sota: SOTA_ARM });
+    expect(on.ok).toBe(true);
+    if (!on.ok) return;
+    expect(on.packet.items).toHaveLength(0);
+    expect(on.packet.abstentionReasons).toContain("no retrieval source returned a candidate for this question");
+    expect(on.diagnostics.sota).toMatchObject({
+      subQuestionCount: 0, structure2Count: 0, bridgeRounds: 0, bridgeStop: null,
+      bm25Count: 0, exactCount: 0, dateCount: 0, matchedDateExpressions: [],
+      chunkCount: 0, claimCount: 0, entityCount: 0, pprCount: 0, linkExpansionCount: 0, mmrDeferredCount: 0,
+      pprEdgeCount: 0, pprMentionEdgeCount: 0, pprSynonymyEdgeCount: 0,
+      pprMatchedEntityCount: 0, pprEntitySeedCount: 0, pprDenseFallback: false,
+      linkExpansionLinkCount: 0, linkExpansionFactCount: 0,
+      linkExpansionCooccurrenceCount: 0, linkExpansionSemanticCount: 0,
+      linkExpansionTemporalCount: 0, linkExpansionCausalCount: 0,
+      expandedPoolCount: 0,
+      packingApplied: false, packingSelectedCount: 0, packingAnchorsSelected: 0,
+      packingUsedTokens: 0, packingDroppedByTauMin: 0, packingDroppedByDuplicate: 0, packingDroppedByBudget: 0,
+    });
+    // JSON-clean integer/boolean diagnostics only, no request text echoed back.
+    expect(JSON.parse(JSON.stringify(on.diagnostics.sota))).toEqual(on.diagnostics.sota);
+    expect(JSON.stringify(on.diagnostics.sota)).not.toContain("budget");
+  });
+});

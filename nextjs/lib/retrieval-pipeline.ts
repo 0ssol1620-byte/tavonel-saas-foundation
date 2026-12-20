@@ -623,6 +623,35 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
     }
   });
 
+  /*
+    SOTA arm diagnostics are initialized BEFORE the empty-fusion early return so an abstention
+    still reports the requested arm with zero counters. Without this, a measurement request whose
+    sources all returned nothing lost its `sota` block and looked like an OFF-arm response.
+  */
+  let sotaDiagnostics: SotaDiagnostics | undefined;
+  if (sota) {
+    sotaDiagnostics = {
+      subQuestionCount: subQuestions.length, structure2Count: structure2Ids.length, bridgeRounds: 0, bridgeStop: null,
+      bm25Count: 0, exactCount: 0, dateCount: 0, matchedDateExpressions: [],
+      chunkCount: 0, claimCount: 0, entityCount: 0, pprCount: 0, linkExpansionCount: 0, mmrDeferredCount: 0,
+      pprEdgeCount: 0, pprMentionEdgeCount: 0, pprSynonymyEdgeCount: 0,
+      pprMatchedEntityCount: 0, pprEntitySeedCount: 0, pprDenseFallback: false,
+      linkExpansionLinkCount: 0, linkExpansionFactCount: 0,
+      linkExpansionCooccurrenceCount: 0, linkExpansionSemanticCount: 0,
+      linkExpansionTemporalCount: 0, linkExpansionCausalCount: 0,
+      expandedPoolCount: 0,
+      ...(packing ? {
+        packingApplied: false,
+        packingSelectedCount: 0,
+        packingAnchorsSelected: 0,
+        packingUsedTokens: 0,
+        packingDroppedByTauMin: 0,
+        packingDroppedByDuplicate: 0,
+        packingDroppedByBudget: 0,
+      } : {}),
+    };
+  }
+
   if (Object.keys(fusionInput).length === 0) {
     // Abstention is a real, correct outcome -- not an error. The packet says so explicitly
     // rather than returning an empty answer a caller might read as "no such fact exists".
@@ -646,6 +675,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
         fusedCandidateCount: 0,
         rerankerApplied: false,
         ...(facetOn ? { facetQueryCount: facetPromises.length, facetCandidateCount: facetRankOf.size, reservedContextCount: 0 } : {}),
+        ...(sotaDiagnostics ? { sota: sotaDiagnostics } : {}),
         gateRejections: [],
         contextCutoff: null,
         degradations,
@@ -664,7 +694,6 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   */
   const sotaChannelLimit = sota?.channelLimit ?? SOTA_CHANNEL_CANDIDATE_LIMIT;
   const sotaRrfK = input.profile.fusion.k || SOTA_RRF_K;
-  let sotaDiagnostics: SotaDiagnostics | undefined;
   let sotaExpandedIds: string[] = [];
   if (sota) {
     const channelIdLists = Object.fromEntries(
@@ -676,26 +705,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
       fused.map((item) => item.id),
       Math.max(candidateLimit, sotaChannelLimit * 3),
     );
-    sotaDiagnostics = {
-      subQuestionCount: subQuestions.length, structure2Count: structure2Ids.length, bridgeRounds: 0, bridgeStop: null,
-      bm25Count: 0, exactCount: 0, dateCount: 0, matchedDateExpressions: [],
-      chunkCount: 0, claimCount: 0, entityCount: 0, pprCount: 0, linkExpansionCount: 0, mmrDeferredCount: 0,
-      pprEdgeCount: 0, pprMentionEdgeCount: 0, pprSynonymyEdgeCount: 0,
-      pprMatchedEntityCount: 0, pprEntitySeedCount: 0, pprDenseFallback: false,
-      linkExpansionLinkCount: 0, linkExpansionFactCount: 0,
-      linkExpansionCooccurrenceCount: 0, linkExpansionSemanticCount: 0,
-      linkExpansionTemporalCount: 0, linkExpansionCausalCount: 0,
-      expandedPoolCount: sotaExpandedIds.length,
-      ...(packing ? {
-        packingApplied: false,
-        packingSelectedCount: 0,
-        packingAnchorsSelected: 0,
-        packingUsedTokens: 0,
-        packingDroppedByTauMin: 0,
-        packingDroppedByDuplicate: 0,
-        packingDroppedByBudget: 0,
-      } : {}),
-    };
+    sotaDiagnostics!.expandedPoolCount = sotaExpandedIds.length;
   }
   if (sota && sotaNeedsPool(sota)) {
     const hydrateChecked = async (ids: string[]): Promise<
