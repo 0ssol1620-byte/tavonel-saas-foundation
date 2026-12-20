@@ -24,6 +24,7 @@ import {
   PROCESSING_CEILING_MIB,
   intakeCeilingFor,
 } from "../../shared/intakeCeiling";
+import type { IntakeCeilingStage } from "../../shared/intakeCeiling";
 import { MAX_DERIVED_JSON_BYTES } from "./r2-objects";
 import { INTAKE_APPROVAL_ROLLOUT_ENABLED } from "./intake-approval-rollout";
 import { LARGE_DOCUMENT_POLICY } from "./operations-p0";
@@ -39,6 +40,7 @@ const READER = "nextjs/lib/r2-objects.ts";
 const WORKER_SANITIZE = "quarantine-sidecar/foundation-cdr-worker/src/sanitize.ts";
 const WORKER_TEXT_LAYER = "quarantine-sidecar/foundation-cdr-worker/src/text-layer-shadow.ts";
 const CDR_SERVICE = "quarantine-sidecar/cdr-cloudrun/service.yaml";
+const WORKER_CONFIG = "quarantine-sidecar/foundation-cdr-worker/wrangler.jsonc";
 // A public download pinned by sha256 in channel.json: read here, never edited by a ceiling change.
 const SOURCE_AGENT = "nextjs/public/developer/tavonel-source-agent.py";
 // The local bridge refuses a larger file before upload, with the same "5 MiB a single file may be" sentence.
@@ -47,7 +49,7 @@ const BRIDGE_QUOTE = "nextjs/bridge/quote.py";
 
 // A Windows checkout is CRLF (core.autocrlf) and CI is LF; the line anchors must see the same text.
 const read = (path: string) => readFileSync(resolve(ROOT, path), "utf8").replace(/\r\n/g, "\n");
-const tree = new Map([WORKER_KEYS, WORKER_OCR, CDR, GPU, CEILING, READER, WORKER_SANITIZE, WORKER_TEXT_LAYER, CDR_SERVICE, SOURCE_AGENT, BRIDGE, BRIDGE_QUOTE].map((path) => [path, read(path)]));
+const tree = new Map([WORKER_KEYS, WORKER_OCR, CDR, GPU, CEILING, READER, WORKER_SANITIZE, WORKER_TEXT_LAYER, CDR_SERVICE, WORKER_CONFIG, SOURCE_AGENT, BRIDGE, BRIDGE_QUOTE].map((path) => [path, read(path)]));
 const fromTree = (path: string) => tree.get(path) ?? "";
 
 /** `80`, `4_000_000`, `5 * 1024 * 1024`. A name, a call or anything else is NaN and never matches. */
@@ -433,5 +435,112 @@ describe("hidden copies of the intake ceiling", () => {
     expect(integerLiteral("")).toBeNaN();
     const site = { ...SITES[0], expected: integerLiteral("") };
     expect(disagreements([site], fromTree)).toHaveLength(1);
+  });
+});
+
+/*
+  Checked-in processor stage pins. `INTAKE_CEILING_STAGE` (intakeCeiling.ts) is the stage intake
+  admits; the worker's wrangler.jsonc and the rasterizer's service.yaml each restate their own
+  stage as a literal. Those literals were not compared with the active stage anywhere, so an
+  intake flip or a one-line deploy edit could drift silently. They differ on purpose today
+  (RELEASE_ORDER.md "W2-D": intake runs ahead of the processors in the same release window), so
+  each allowed (active, worker, CDR) tuple is listed with its reason. Any combination not listed
+  fails until it is reviewed and documented here.
+*/
+// The pins are string literals in the deploy files ("0", "1", "1b"), while intakeCeiling.ts keys
+// stages 0 and 1 numerically; `ceilingForPin` maps between the two.
+type CheckedInStagePin = "0" | "1" | "1b";
+type StagePinAllowance = {
+  readonly active: IntakeCeilingStage;
+  readonly worker: CheckedInStagePin;
+  readonly cdr: CheckedInStagePin;
+  readonly reason: string;
+};
+
+const ceilingForPin = (pin: CheckedInStagePin) =>
+  intakeCeilingFor(pin === "0" ? 0 : pin === "1" ? 1 : "1b").PROCESSING_CEILING;
+
+const STAGE_PIN_ALLOWANCES: readonly StagePinAllowance[] = [
+  {
+    active: 1,
+    worker: "1b",
+    cdr: "0",
+    reason:
+      "WO-CEILING-2/3: intake admits 25 MiB / 200 pages, the worker stays at the bytes-only 1b pin " +
+      "(25 MiB / 80 pages) because 81-200 pages are unmeasured end to end, and service.yaml keeps its " +
+      "fail-closed stage-0 declaration (5 MiB / 80 pages); deployed processors take their stage from env " +
+      "in the same release window (RELEASE_ORDER.md W2-D).",
+  },
+];
+
+const STAGE_PIN_PATTERNS: readonly { file: string; label: string; pattern: RegExp }[] = [
+  { file: WORKER_CONFIG, label: "worker wrangler.jsonc TAVONEL_INTAKE_CEILING_STAGE", pattern: /"TAVONEL_INTAKE_CEILING_STAGE"\s*:\s*"([^"]*)"/g },
+  { file: CDR_SERVICE, label: "CDR service.yaml TAVONEL_INTAKE_CEILING_STAGE", pattern: /- name: TAVONEL_INTAKE_CEILING_STAGE\s*\n\s*value:\s*"([^"]*)"/g },
+];
+
+function readStagePins(text: (file: string) => string): { worker: string | null; cdr: string | null; problems: string[] } {
+  const problems: string[] = [];
+  const values = STAGE_PIN_PATTERNS.map(({ file, label, pattern }) => {
+    const found = [...text(file).matchAll(pattern)];
+    if (found.length !== 1) {
+      problems.push(`${label}: ${found.length} declarations found, expected exactly one`);
+      return null;
+    }
+    return found[0][1];
+  });
+  return { worker: values[0], cdr: values[1], problems };
+}
+
+function stagePinDrift(active: IntakeCeilingStage, pins: { worker: string | null; cdr: string | null }): string[] {
+  if (pins.worker === null || pins.cdr === null) return ["a stage pin is missing or repeated"];
+  const allowed = STAGE_PIN_ALLOWANCES.find((row) => row.active === active);
+  if (!allowed) return [`active intake stage ${active} has no documented processor pin relation`];
+  const drift: string[] = [];
+  if (pins.worker !== allowed.worker) drift.push(`worker pin is ${pins.worker}, expected ${allowed.worker} for active stage ${active}`);
+  if (pins.cdr !== allowed.cdr) drift.push(`CDR service.yaml pin is ${pins.cdr}, expected ${allowed.cdr} for active stage ${active}`);
+  return drift;
+}
+
+describe("checked-in processor stage pins against the active intake stage", () => {
+  const parsed = readStagePins(fromTree);
+
+  it("declares each pin once as a literal and documents its relation to the active stage", () => {
+    expect(parsed.problems).toEqual([]);
+    const allowed = STAGE_PIN_ALLOWANCES.find((row) => row.active === INTAKE_CEILING_STAGE);
+    if (!allowed) throw new Error(`no documented stage pin relation for active stage ${INTAKE_CEILING_STAGE}`);
+    expect(parsed.worker).toBe("1b");
+    expect(parsed.cdr).toBe("0");
+    expect(parsed.worker).toBe(allowed.worker);
+    expect(parsed.cdr).toBe(allowed.cdr);
+    expect(INTAKE_CEILING_STAGE).toBe(1);
+    expect(stagePinDrift(INTAKE_CEILING_STAGE, parsed)).toEqual([]);
+    // The difference is numeric, not just a label: the worker pin covers the active byte ceiling
+    // with stage-0 pages, and service.yaml stays the smaller fail-closed stage 0.
+    const active = intakeCeilingFor(INTAKE_CEILING_STAGE).PROCESSING_CEILING;
+    const worker = ceilingForPin(allowed.worker);
+    const cdr = ceilingForPin(allowed.cdr);
+    expect(worker.maxSourceBytes).toBe(active.maxSourceBytes);
+    expect(worker.maxSourcePages).toBeLessThan(active.maxSourcePages);
+    expect(cdr.maxSourceBytes).toBeLessThan(active.maxSourceBytes);
+    expect(cdr.maxSourcePages).toBeLessThan(active.maxSourcePages);
+    for (const row of STAGE_PIN_ALLOWANCES) expect(row.reason.trim().length).toBeGreaterThan(40);
+  });
+
+  it("fails when a pin, the active stage or a pin declaration drifts without a documented relation", () => {
+    expect(stagePinDrift(1, { worker: "1", cdr: "0" })).toHaveLength(1);
+    expect(stagePinDrift(1, { worker: "1b", cdr: "1" })).toHaveLength(1);
+    expect(stagePinDrift(1, { worker: "2", cdr: "0" })[0]).toContain("worker pin is 2");
+    expect(stagePinDrift(1, { worker: null, cdr: "0" })).toHaveLength(1);
+    expect(stagePinDrift(0, { worker: "1b", cdr: "0" })).toEqual(["active intake stage 0 has no documented processor pin relation"]);
+
+    const renamed = fromTree(WORKER_CONFIG).replace(/"TAVONEL_INTAKE_CEILING_STAGE"\s*:/, '"STAGE":');
+    expect(renamed).not.toBe(fromTree(WORKER_CONFIG));
+    const parsedRenamed = readStagePins((file) => (file === WORKER_CONFIG ? renamed : fromTree(file)));
+    expect(parsedRenamed.problems).toHaveLength(1);
+    expect(parsedRenamed.worker).toBeNull();
+
+    const doubled = `${fromTree(CDR_SERVICE)}\n            - name: TAVONEL_INTAKE_CEILING_STAGE\n              value: "1"\n`;
+    const parsedDoubled = readStagePins((file) => (file === CDR_SERVICE ? doubled : fromTree(file)));
+    expect(parsedDoubled.problems).toHaveLength(1);
   });
 });

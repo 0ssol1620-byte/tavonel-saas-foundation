@@ -426,7 +426,7 @@ test.describe("world", () => {
 
 test.describe("seo", () => {
   const page = (extra = "") =>
-    `<title>Home</title><meta name="description" content="d"><link rel="canonical" href="https://tavonel.com/world"><meta name="robots" content="index,follow"><script type="application/ld+json">{"@type":"WebPage"}</script>${extra}`;
+    `<title>Home</title><meta name="description" content="d"><link rel="canonical" href="https://tavonel.com/world"><meta name="robots" content="index,follow"><meta property="og:image:alt" content="TAVONEL share card: World"><meta name="twitter:image:alt" content="TAVONEL share card: World"><script type="application/ld+json">{"@type":"WebPage"}</script>${extra}`;
   const e: SeoExpectation = { route: "/world", release: "live", server: "production", inSitemap: true };
 
   test("a clean live route passes", () => {
@@ -440,6 +440,8 @@ test.describe("seo", () => {
     expect(only(page('<link rel="canonical" href="https://tavonel.com/world">'))[0]).toContain("2 canonical");
     expect(only(page().replace("index,follow", "noindex"))[0]).toContain("noindex");
     expect(only(page().replace('{"@type":"WebPage"}', "{oops"))[0]).toContain("JSON-LD");
+    expect(only(page().replace('<meta name="twitter:image:alt" content="TAVONEL share card: World">', ""))[0]).toContain("missing twitter:image:alt");
+    expect(only(page().replace('name="twitter:image:alt" content="TAVONEL share card: World"', 'name="twitter:image:alt" content="TAVONEL share card: Brand"'))[0]).toContain("!= og:image:alt");
     expect(only(page(), 404)[0]).toContain("404");
     expect(only(page(), 200, { ...e, inSitemap: false })[0]).toContain("missing from sitemap");
   });

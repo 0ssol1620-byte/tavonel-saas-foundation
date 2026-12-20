@@ -35,9 +35,13 @@ export const metadata: Metadata = {
   description:
     "There is nothing at this address. The link may be out of date, or the page may never have existed — here is the way back into the site.",
   alternates: { canonical: null },
-  // The 404 status is what decides indexing; this states the same thing for the crawlers that
-  // read the tag rather than the status line, and keeps `follow` so the recovery links are walked.
-  robots: { index: false, follow: true },
+  /*
+    No `robots` here. Next already writes `<meta name="robots" content="noindex">` on every 404
+    response by itself; declaring `{ index: false, follow: true }` as well put two robots tags in
+    the served head (`noindex` and `noindex, follow`). The automatic tag is noindex with follow
+    left at its default, which is the same instruction, once -- so the recovery links are still
+    walked. `lib/seo-surface.test.ts` pins its absence.
+  */
   openGraph: {
     title: "Not found — TAVONEL",
     description: "There is nothing at this address.",
