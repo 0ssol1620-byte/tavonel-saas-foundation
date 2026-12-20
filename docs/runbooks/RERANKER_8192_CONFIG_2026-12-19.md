@@ -57,9 +57,13 @@ Algorithm:
    candidates from `foundation_retrieval_embeddings` scoped to
    `(workspace_key, retrieval_profile_id, unit_id in (...))`; if that read fails or rows are
    missing, the stage degrades to deterministic token-frequency cosine over the same text
-   and records a degradation instead of failing the request. Skip candidates that would
-   exceed the token budget (`tokenBudget`, default **1,250**, plus **16** framing tokens per
-   unit) and continue greedily; the final packet is also capped by `contextLimit`.
+   and records a degradation instead of failing the request.
+4. Skip candidates that would exceed the token budget (`tokenBudget`, default **1,250**,
+   plus **16** framing tokens per unit) and continue greedily; the final packet is also
+   capped by `contextLimit`. The per-unit cost is a deterministic estimate: CJK characters
+   count one token each and the remaining text counts four characters per token, matching
+   the reader context density. Markdown table syntax is charged at that same density, not
+   as one token per symbol, so table units keep their real budget share.
 5. Backfill the slots still free (up to `contextLimit`) from the deferred candidates in rank
    order, under the same duplicate and budget checks. `packingDroppedByTauMin` counts only
    deferred candidates left without a slot. The default 1,250-token budget can still end the

@@ -172,18 +172,25 @@ export function rerankProbability(score: number | null | undefined): number {
   return 1 / (1 + Math.exp(-score));
 }
 
+const CJK_CHAR_PATTERN = /[\u3400-\u9fff\u3040-\u30ff\uac00-\ud7af]/gu;
+
 /**
  * Deterministic budget token estimator (no model tokenizer is loaded in the
- * request runtime): CJK characters count one token each, Latin/number runs
- * count ceil(chars / 4), other non-whitespace symbols count one.
+ * request runtime): CJK characters count one token each and the remaining text
+ * is charged at four characters per token. The four-chars-per-token density
+ * matches the reader's context estimate and typical BPE tokenization. Charging
+ * every ASCII symbol (`|`, `*`, `-`, punctuation) as its own token instead
+ * overcharged Markdown tables by ~1.6x, so the packer rejected high-ranked
+ * table units while lower-ranked prose filled the remaining budget (Wave 2 R2
+ * q-d05: five financial table units dropped by budget).
  */
 export function estimateTokenCount(text: string): number {
-  let count = 0;
-  const matches = text.match(/[\u3400-\u9fff\u3040-\u30ff\uac00-\ud7af]|[A-Za-z0-9_]+|[^\s]/gu) ?? [];
-  for (const token of matches) {
-    count += /^[A-Za-z0-9_]+$/.test(token) ? Math.max(1, Math.ceil(token.length / 4)) : 1;
-  }
-  return count;
+  let cjk = 0;
+  const rest = text.replace(CJK_CHAR_PATTERN, () => {
+    cjk += 1;
+    return "";
+  }).trim();
+  return cjk + (rest.length === 0 ? 0 : Math.ceil(rest.length / 4));
 }
 
 /** Token cost charged against the packing budget for one candidate. */
