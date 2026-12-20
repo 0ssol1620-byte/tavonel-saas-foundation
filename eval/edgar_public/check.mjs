@@ -11,7 +11,7 @@
 // it equals the value pinned in manifest.jcs.sha256.
 //
 // `docs` downloads from www.sec.gov only when SEC_USER_AGENT is set (SEC requires a
-// contact address there). Files already present in --dir are used without any request.
+// contact address there). Use --offline for explicit cache replay.
 
 import fs from "node:fs";
 import path from "node:path";
@@ -98,12 +98,27 @@ function hasToken(text, token) {
   const tail = /\d$/.test(token) ? "(?![,.]?\\d)" : "";
   return new RegExp(lead + t + tail, "i").test(text);
 }
+// edgar-path-v1. Latin-1 indices are byte offsets. Preserve the leading slash.
+function filingBytes(raw) {
+  const html = raw.toString("latin1");
+  const tail = /<script type="text\/javascript"  src="\/([A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)+)"><\/script><\/body>\n?<\/html>\n$/d.exec(html);
+  if (!tail || html.match(/<script\b/gi)?.length !== 1) return null;
+  const [start, end] = tail.indices[1];
+  return Buffer.concat([raw.subarray(0, start), raw.subarray(end)]);
+}
+
+function verifiedBytes(raw, doc) {
+  const buf = filingBytes(raw);
+  return buf?.length === doc.bytes && sha256(buf) === doc.sha256 ? buf : null;
+}
+
 // Returns the text only when the cached bytes match the pinned hash (fail-closed).
 function verifiedText(doc) {
   const p = path.join(DOCDIR, doc.primary_document);
   if (!fs.existsSync(p)) return null;
   const buf = fs.readFileSync(p);
-  return sha256(buf) === doc.sha256 ? htmlToText(buf.toString("utf8")) : null;
+  const verified = verifiedBytes(buf, doc);
+  return verified ? htmlToText(verified.toString("utf8")) : null;
 }
 
 // ---------- grading ----------
@@ -296,19 +311,28 @@ async function docChecks() {
   const unavailable = [];
   for (const d of M.documents) {
     const p = path.join(DOCDIR, d.primary_document);
-    if (!fs.existsSync(p)) {
+    const offline = args.includes("--offline");
+    let raw;
+    if (offline) {
+      if (!fs.existsSync(p)) { unavailable.push(d.doc_id); continue; }
+      raw = fs.readFileSync(p);
+    } else {
       if (!process.env.SEC_USER_AGENT) { unavailable.push(d.doc_id); continue; }
       const res = await fetch(d.source_url, {
         headers: { "User-Agent": process.env.SEC_USER_AGENT }, signal: AbortSignal.timeout(60000),
       });
-      if (!res.ok) { check(false, `${d.doc_id} download HTTP ${res.status}`); continue; }
-      fs.writeFileSync(p, Buffer.from(await res.arrayBuffer()));
       await sleep(2000);
+      if (!res.ok) { check(false, d.doc_id + " HTTP " + res.status); continue; }
+      raw = Buffer.from(await res.arrayBuffer());
     }
-    const buf = fs.readFileSync(p);
-    const ok = buf.length === d.bytes && sha256(buf) === d.sha256;
-    check(ok, `${d.doc_id} bytes and SHA-256 (${buf.length} bytes, ${sha256(buf).slice(0, 12)}…)`);
-    if (!ok) continue;
+    const buf = verifiedBytes(raw, d);
+    check(Boolean(buf), [d.doc_id, offline ? "replay" : "live", raw.length, sha256(raw)].join(" "));
+    if (!buf) continue;
+    if (!offline) {
+      const tmp = p + "." + crypto.randomUUID();
+      fs.writeFileSync(tmp, raw, { flag: "wx" });
+      fs.renameSync(tmp, p);
+    }
     const text = htmlToText(buf.toString("utf8"));
     for (const q of M.questions)
       for (const ev of q.evidence.filter((e) => e.doc_id === d.doc_id)) {
@@ -318,7 +342,7 @@ async function docChecks() {
   }
   if (unavailable.length) {
     failures++;
-    console.log(`NOT CHECKED  ${unavailable.join(", ")}: set SEC_USER_AGENT="<name> <contact email>" or put the files in ${DOCDIR}`);
+    console.log(`NOT CHECKED  ${unavailable.join(", ")}: set SEC_USER_AGENT="<name> <contact email>" for live checks or use --offline with files in ${DOCDIR}`);
   }
 }
 

@@ -38,6 +38,35 @@ export const WALKTHROUGH = {
   ],
 } as const;
 
+/** The proof trace over the hero: the answer reads first, the evidence row sits under it. */
+export const PROOF_TRACE = {
+  title: "Proof trace",
+  regionLabel: "Proof trace",
+  answerLabel: "Answer",
+  sourceLabel: "Source",
+  evidenceLabel: "Record layers",
+  citeLabel: "Cited to",
+} as const;
+
+/**
+ * The corpus index under the walkthrough. Every figure it shows is passed in from
+ * PUBLIC_CORPUS_STATS() at render time; this file holds labels and explanations only.
+ */
+export const CORPUS_INDEX = {
+  title: "Corpus index",
+  sources: "Public sources",
+  records: "Records",
+  relationships: "Relationships",
+  compiledDocuments: "compiled documents",
+  catalogReferences: "catalog-only references",
+  layersLead: "layers",
+  relationTypesLead: "relation types",
+  edgesNote: "explicit links between records",
+  explainer:
+    "Public sources counts compiled documents and catalog-only references. Records are the nodes those sources support; relationships are the separate explicit links between records.",
+  releaseSummary: "Release context",
+} as const;
+
 export interface HomeCase {
   readonly label: string;
   readonly title: string;
