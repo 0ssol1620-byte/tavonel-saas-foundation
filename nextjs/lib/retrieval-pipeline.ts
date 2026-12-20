@@ -30,13 +30,22 @@ import { buildExpansionLinks, expandLinksOneCte, linkExpansionFactsFromUnits } f
 import {
   findLatestCompletedRun,
   loadRetrievalEmbeddings,
+  loadSectionChunksForDocument,
   loadStructureCandidates,
   loadUnitDocumentIds,
   loadUnitsByIds,
   runDenseSearch,
   runLexicalSearch,
   type RetrievalStoreFailure,
+  type StoredSectionChunk,
+  type StoredUnitRow,
 } from "./retrieval-store";
+import {
+  extractLastReferenceDate,
+  extractSessionReferences,
+  hasUnannotatedRelativeDateExpression,
+  normalizeTemporalTextWithReferenceDates,
+} from "./relative-date";
 import { rankByStructuralOverlap, type StructureCandidate } from "./structure-search";
 import {
   applyTemporalBoost, buildRerankText, orderForReader, parseQueryTimeRange,
@@ -239,6 +248,85 @@ const PROJECTED_CANDIDATE_WINDOW = 500;
 */
 export const PROJECTION_WINDOW_EXHAUSTED = "projected retrieval incomplete: candidate window exhausted";
 const PROJECTION_INCOMPLETE_REASON = "results may be incomplete for this viewer's access";
+
+/** Top-left reading-order key (top y, left x) for a chunk bbox, or null when unusable. */
+function bboxReadingOrder(bbox: readonly number[] | null | undefined): [number, number] | null {
+  if (!Array.isArray(bbox) || bbox.length !== 4 || !bbox.every((value) => typeof value === "number" && Number.isFinite(value))) {
+    return null;
+  }
+  return [bbox[1]!, bbox[0]!];
+}
+
+/** Distinct LoCoMo session numbers named by turn ids (`D5:1`) at line starts in a chunk. */
+function locomoTurnSessionNumbers(text: string): number[] {
+  const sessions = new Set<number>();
+  for (const line of text.split(/\r?\n/)) {
+    const match = /^D(\d+):\d+\b/.exec(line.trimStart());
+    if (match) sessions.add(Number(match[1]));
+  }
+  return [...sessions].sort((left, right) => left - right);
+}
+
+/** True when `candidate` precedes `target` in reading order (earlier page, or earlier bbox on the same page). */
+function precedesInReadingOrder(
+  candidate: { pageNumber1: number | null; bbox1000: readonly number[] | null },
+  target: { pageNumber1: number | null; bbox1000: readonly number[] | null },
+): boolean {
+  const candidatePage = candidate.pageNumber1;
+  const targetPage = target.pageNumber1;
+  if (candidatePage === null || targetPage === null) return false;
+  if (candidatePage < targetPage) return true;
+  if (candidatePage > targetPage) return false;
+  const candidateOrder = bboxReadingOrder(candidate.bbox1000);
+  const targetOrder = bboxReadingOrder(target.bbox1000);
+  if (candidateOrder === null || targetOrder === null) return false;
+  return candidateOrder[0] < targetOrder[0]
+    || (candidateOrder[0] === targetOrder[0] && candidateOrder[1] < targetOrder[1]);
+}
+
+/**
+ * Recover the reference date governing `unit` from section chunks of the same document that
+ * precede it in reading order. A chunk carrying LoCoMo turn ids (`D5:1`) accepts only the heading
+ * of that same session number, so a later or unrelated session's heading can never be borrowed; a
+ * chunk without turn ids takes the nearest preceding chunk holding a session/document heading (a
+ * heading governs subsequent chunks, as at compile time). Fails closed (null) when nothing can be
+ * proven, including a chunk whose turn ids span more than one session.
+ */
+function recoverReferenceDate(
+  unit: { unitId: string; text: string; pageNumber1: number | null; bbox1000: readonly number[] | null },
+  chunks: readonly StoredSectionChunk[],
+): string | null {
+  const targetPage = unit.pageNumber1;
+  if (targetPage === null || !Number.isInteger(targetPage) || targetPage < 1) return null;
+  const sessionNumbers = locomoTurnSessionNumbers(unit.text);
+  if (sessionNumbers.length > 1) return null;
+  const inScope = chunks
+    .filter((chunk) => chunk.unitId !== unit.unitId && chunk.pageNumber1 !== null && chunk.pageNumber1 <= targetPage)
+    .sort((left, right) => {
+      const pageDelta = (right.pageNumber1 ?? 0) - (left.pageNumber1 ?? 0);
+      if (pageDelta !== 0) return pageDelta;
+      const leftOrder = bboxReadingOrder(left.bbox1000) ?? [-Infinity, -Infinity];
+      const rightOrder = bboxReadingOrder(right.bbox1000) ?? [-Infinity, -Infinity];
+      return rightOrder[0] - leftOrder[0] || rightOrder[1] - leftOrder[1] || right.unitId.localeCompare(left.unitId);
+    });
+  if (sessionNumbers.length === 1) {
+    // Session numbers are unique per transcript and a Session N heading precedes every D N:*
+    // turn, so a matching heading on the chunk's page or an earlier page governs it because of
+    // what it says, not because layout order can be reconstructed.
+    const sessionNumber = sessionNumbers[0]!;
+    for (const chunk of inScope) {
+      const heading = extractSessionReferences(chunk.text).find((reference) => reference.sessionNumber === sessionNumber);
+      if (heading) return heading.referenceDate;
+    }
+    return null;
+  }
+  const preceding = inScope.filter((chunk) => precedesInReadingOrder(chunk, unit));
+  for (const chunk of preceding) {
+    const referenceDate = extractLastReferenceDate(chunk.text);
+    if (referenceDate !== null) return referenceDate;
+  }
+  return null;
+}
 
 export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promise<RetrievalPipelineResult> {
   const question = input.question.normalize("NFKC").replace(/\s+/g, " ").trim();
@@ -1138,11 +1226,63 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
       }
     : undefined;
 
+  /*
+    Query-time relative-date backfill for worlds compiled before #496's compile-time annotation.
+    When the date arm is on, a selected section chunk that still carries an unannotated relative
+    expression ("last week") resolves it from its own session heading, or -- when the heading
+    landed in another chunk (the LoCoMo Session 5 heading and D5:1 turn are separate chunks in
+    the indexed world) -- from the governing heading of the same document's preceding section
+    chunks. The resolved range is added to the packet text exactly as compile-time annotation
+    would have written it ("last week [2022-04-04..2022-04-10]" for locomo_c06_q010).
+    Gated on the SOTA date arm and applied to packet text only: off-flag behavior, ranking and
+    stored unit text are untouched; a failed lookup degrades to the unannotated text.
+  */
+  const annotatedTextByUnitId = new Map<string, string>();
+  if (sota?.dates !== undefined) {
+    const pending: Array<{ unit: StoredUnitRow; selfNormalized: string; needsLookup: boolean }> = [];
+    for (const candidate of packed) {
+      const unit = unitById.get(candidate.unitId);
+      if (!unit || unit.unitType !== "section" || !hasUnannotatedRelativeDateExpression(unit.text)) continue;
+      const selfNormalized = normalizeTemporalTextWithReferenceDates(unit.text, null).text;
+      pending.push({ unit, selfNormalized, needsLookup: hasUnannotatedRelativeDateExpression(selfNormalized) });
+    }
+    const pagesByDocument = new Map<string, number>();
+    for (const entry of pending) {
+      const page = entry.unit.pageNumber1;
+      if (!entry.needsLookup || page === null || !Number.isInteger(page) || page < 1) continue;
+      pagesByDocument.set(entry.unit.documentId, Math.max(pagesByDocument.get(entry.unit.documentId) ?? 0, page));
+    }
+    const chunksByDocument = new Map<string, Awaited<ReturnType<typeof loadSectionChunksForDocument>>>();
+    for (const [documentId, upToPageNumber1] of pagesByDocument) {
+      chunksByDocument.set(documentId, await loadSectionChunksForDocument({
+        workspaceKey: input.workspaceKey,
+        compileRunId,
+        documentId,
+        upToPageNumber1,
+      }));
+    }
+    for (const entry of pending) {
+      let text = entry.selfNormalized;
+      const page = entry.unit.pageNumber1;
+      if (entry.needsLookup && page !== null && Number.isInteger(page) && page >= 1) {
+        const loaded = chunksByDocument.get(entry.unit.documentId);
+        if (loaded && !loaded.ok) {
+          const degradation = `sota session heading lookup skipped: ${loaded.code}`;
+          if (!degradations.includes(degradation)) degradations.push(degradation);
+        } else if (loaded?.ok) {
+          const fallback = recoverReferenceDate(entry.unit, loaded.value);
+          if (fallback !== null) text = normalizeTemporalTextWithReferenceDates(entry.unit.text, fallback).text;
+        }
+      }
+      if (text !== entry.unit.text) annotatedTextByUnitId.set(entry.unit.unitId, text);
+    }
+  }
+
   const ranked: RankedRetrievalUnit[] = packed.map((candidate) => {
     const unit = unitById.get(candidate.unitId);
     return {
       unitId: candidate.unitId,
-      text: unit?.text ?? "",
+      text: annotatedTextByUnitId.get(candidate.unitId) ?? unit?.text ?? "",
       claimIds: unit?.claimIds ?? [],
       entityIds: unit?.entityIds ?? [],
       sourceVersionId: unit?.documentVersionKey ?? "",

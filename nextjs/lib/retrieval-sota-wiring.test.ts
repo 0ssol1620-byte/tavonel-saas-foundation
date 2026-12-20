@@ -157,6 +157,187 @@ describe("pool-local lists (bm25, exact, dates)", () => {
   });
 });
 
+describe("query-time relative-date backfill from a session heading chunk (locomo_c06_q010)", () => {
+  const CONV06 = "doc-locomo-conv06";
+  const OLD_HEADING = unit({
+    unit_id: "retrieval-unit-session1-heading",
+    document_id: CONV06,
+    page_number1: 1,
+    text: "Session 1 — 3:47 pm on 17 March, 2022\nD1:1 James: Hey John! How's it going?",
+  });
+  // Indexed LoCoMo chunks are OCR regions: the Session 5 heading block and the D5:1 turn block are
+  // separate chunks on the same page, ordered only by their bounding boxes.
+  const SESSION5_HEADING = unit({
+    unit_id: "retrieval-unit-session5-heading",
+    document_id: CONV06,
+    page_number1: 4,
+    bbox1000: [100, 100, 900, 140],
+    text: "D4:25 John: Let me know how it goes. Stay safe. Talk to you soon. Bye!\nSession 5 — 9:52 am on 12 April, 2022",
+  });
+  const SESSION6_HEADING = unit({
+    unit_id: "retrieval-unit-session6-heading",
+    document_id: CONV06,
+    page_number1: 4,
+    bbox1000: [100, 500, 900, 540],
+    text: "Session 6 — 9:32 pm on 20 April, 2022",
+  });
+  const D5_1_TEXT =
+    "D5:1 James: Hey John! Long time no chat - I adopted a pup from a shelter in Stamford last week and my days have been so much happier with him in the fam. I named it";
+  const D5_1 = unit({
+    unit_id: "retrieval-unit-d5-1",
+    document_id: CONV06,
+    page_number1: 4,
+    bbox1000: [100, 300, 900, 340],
+    text: D5_1_TEXT,
+  });
+  const OTHER_DOC_HEADING = unit({
+    unit_id: "retrieval-unit-other-doc-heading",
+    document_id: "doc-other",
+    page_number1: 3,
+    text: "Session 5 — 9:52 am on 12 April, 2022",
+  });
+  const question = "When did James adopt Ned?";
+  const dates = { dates: { anchorDate: "2022-11-07" } } as const;
+  const documentReads = () => harness.state.requests.filter((r) => decodeURIComponent(r.url).includes("document_id=eq."));
+
+  it("annotates the selected D5:1 chunk with the Session 5 range recovered from the separate heading chunk", async () => {
+    world([OLD_HEADING, SESSION5_HEADING, SESSION6_HEADING, D5_1, OTHER_DOC_HEADING], ["retrieval-unit-d5-1"]);
+    const result = await runRetrievalPipeline({ ...lexicalOnly(), question, sota: dates });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const item = result.packet.items.find((entry) => entry.unitId === "retrieval-unit-d5-1");
+    expect(item?.text).toBe(
+      "D5:1 James: Hey John! Long time no chat - I adopted a pup from a shelter in Stamford last week [2022-04-04..2022-04-10] and my days have been so much happier with him in the fam. I named it",
+    );
+    expect(item?.pageNumber1).toBe(4);
+    expect(item?.text).not.toContain("2022-03-");
+    const reads = documentReads();
+    expect(reads).toHaveLength(1);
+    const url = decodeURIComponent(reads[0]!.url);
+    expect(url).toContain(`workspace_key=eq.${WORKSPACE}`);
+    expect(url).toContain("compile_run_id=eq.");
+    expect(url).toContain(`document_id=eq.${CONV06}`);
+    expect(url).toContain("unit_type=eq.section");
+    expect(url).toContain("page_number1=lte.4");
+    expect(url).toContain("order=page_number1.desc");
+  });
+
+  it("uses a Session N heading on an earlier page even when the target chunk has no bbox", async () => {
+    const heading = unit({
+      unit_id: "retrieval-unit-session5-earlier-page",
+      document_id: CONV06,
+      page_number1: 3,
+      text: "Session 5 — 9:52 am on 12 April, 2022",
+    });
+    const target = unit({
+      unit_id: "retrieval-unit-d5-1-no-bbox",
+      document_id: CONV06,
+      page_number1: 4,
+      bbox1000: null,
+      text: D5_1_TEXT,
+    });
+    world([heading, target], ["retrieval-unit-d5-1-no-bbox"]);
+    const result = await runRetrievalPipeline({ ...lexicalOnly(), question, sota: dates });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.packet.items[0]?.text).toContain("last week [2022-04-04..2022-04-10]");
+  });
+
+  it("never borrows another session's heading when the turn's own session heading is absent", async () => {
+    world([OLD_HEADING, SESSION6_HEADING, D5_1], ["retrieval-unit-d5-1"]);
+    const result = await runRetrievalPipeline({ ...lexicalOnly(), question, sota: dates });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.packet.items[0]?.text).toBe(D5_1_TEXT);
+    expect(documentReads()).toHaveLength(1);
+  });
+
+  it("for a chunk without turn ids, uses the nearest preceding heading in page and bbox order, carrying it past heading-less chunks", async () => {
+    const doc = "doc-generic";
+    const heading = unit({
+      unit_id: "retrieval-unit-generic-heading",
+      document_id: doc,
+      page_number1: 1,
+      bbox1000: [100, 80, 900, 120],
+      text: "Session 5 — 9:52 am on 12 April, 2022",
+    });
+    const headingless = unit({
+      unit_id: "retrieval-unit-generic-middle",
+      document_id: doc,
+      page_number1: 2,
+      bbox1000: [100, 80, 900, 120],
+      text: "D5:2 John: Congrats on getting a pup!",
+    });
+    const laterHeading = unit({
+      unit_id: "retrieval-unit-generic-later-heading",
+      document_id: doc,
+      page_number1: 2,
+      bbox1000: [100, 600, 900, 640],
+      text: "Session 6 — 9:32 pm on 20 April, 2022",
+    });
+    const target = unit({
+      unit_id: "retrieval-unit-generic-target",
+      document_id: doc,
+      page_number1: 2,
+      bbox1000: [100, 300, 900, 340],
+      text: "He adopted a pup from a shelter last week.",
+    });
+    world([heading, headingless, laterHeading, target], ["retrieval-unit-generic-target"]);
+    const result = await runRetrievalPipeline({ ...lexicalOnly(), question: "When did he adopt the pup?", sota: dates });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.packet.items[0]?.text).toBe("He adopted a pup from a shelter last week [2022-04-04..2022-04-10].");
+  });
+
+  it("annotates a chunk that carries its own session heading without reading earlier chunks (locomo_c08_q013 shape)", async () => {
+    const inlineHeading = unit({
+      unit_id: "retrieval-unit-d3-1",
+      document_id: "doc-locomo-conv08",
+      page_number1: 2,
+      text: "D2:17 Melanie: okay\nSession 3 — 3:55 pm on 6 June, 2023\nD3:1 Evan: I had a health scare last week – a sudden heart palpitation incident that really shook me up.",
+    });
+    world([inlineHeading], ["retrieval-unit-d3-1"]);
+    const result = await runRetrievalPipeline({ ...lexicalOnly(), question: "When did Evan have his heart palpitation incident?", sota: dates });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.packet.items[0]?.text).toContain("last week [2023-05-29..2023-06-04]");
+    expect(documentReads()).toHaveLength(0);
+  });
+
+  it("skips text compiled with #496 annotations and leaves off-arm runs untouched, with no document read", async () => {
+    const compiled = unit({
+      unit_id: "retrieval-unit-d5-1-compiled",
+      document_id: CONV06,
+      page_number1: 4,
+      text: "D5:1 James: I adopted a pup from a shelter in Stamford last week [2022-04-04..2022-04-10].",
+    });
+    world([SESSION5_HEADING, compiled], ["retrieval-unit-d5-1-compiled"]);
+    const annotated = await runRetrievalPipeline({ ...lexicalOnly(), question, sota: dates });
+    expect(annotated.ok && annotated.packet.items[0]?.text).toBe(compiled.text);
+    expect(documentReads()).toHaveLength(0);
+
+    world([SESSION5_HEADING, D5_1], ["retrieval-unit-d5-1"]);
+    const base = await runRetrievalPipeline({ ...lexicalOnly(), question });
+    expect(base.ok && base.packet.items[0]?.text).toBe(D5_1_TEXT);
+    expect(documentReads()).toHaveLength(0);
+
+    harness.state.requests = [];
+    const bm25Only = await runRetrievalPipeline({ ...lexicalOnly(), question, sota: { bm25: true } });
+    expect(bm25Only.ok && bm25Only.packet.items[0]?.text).toBe(D5_1_TEXT);
+    expect(documentReads()).toHaveLength(0);
+  });
+
+  it("fails closed to the original text with a named degradation when the document read fails", async () => {
+    world([OLD_HEADING, SESSION5_HEADING, D5_1], ["retrieval-unit-d5-1"]);
+    harness.state.scenario.documentReadFail = true;
+    const result = await runRetrievalPipeline({ ...lexicalOnly(), question, sota: dates });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.packet.items[0]?.text).toBe(D5_1_TEXT);
+    expect(result.diagnostics.degradations).toContain("sota session heading lookup skipped: RETRIEVAL_STORE_READ_FAILED");
+  });
+});
+
 describe("SOTA3 multihop composition points", () => {
   const SUB_WORLD = [
     unit({ unit_id: "retrieval-unit-apple", text: "Apple reported revenue growth." }),
