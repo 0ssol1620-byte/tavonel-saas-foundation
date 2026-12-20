@@ -1,5 +1,6 @@
 import { buildContextPacket, type ContextPacket, type RankedRetrievalUnit } from "./context-packet";
 import type { EmbedderAdapter } from "./embedder-adapter";
+import { stripMetricFallback } from "./query-conditional-clause";
 import { expandedTokens, tokens } from "./lexical-tokens";
 import { entityTerms, entityTier, questionTerms } from "./ask-evidence-window";
 import { reciprocalRankFusion, toRankedList, type FusionInput } from "./rank-fusion";
@@ -411,17 +412,17 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   // Same tokenizer as compile time (0022 generates search_vector from search_tokens). Using
   // a different one here would silently under-match -- the drift Wave 0 fixed.
   const queryTokens = expandedTokens(question);
+  const searchQuestion = stripMetricFallback(question);
+  const searchTokens = searchQuestion === question ? queryTokens : expandedTokens(searchQuestion);
 
   /*
     Phrase-triggered financial concept expansion (financial-concept-expansion.ts): when the
     question names a concept by a phrase whose filings use a different line item ("gross
     margin" -> "Cost of products sold"), deterministic aliases are applied query-side only.
-    With no matched phrase this expands to nothing, so every branch below is the pipeline
-    that existed before it: no extra lexical search, and the original question reaches dense,
-    reranker and every SOTA channel unchanged. Projected viewers skip the alias-only search
+    With no matched phrase the search question passes through unchanged. Projected viewers skip the alias-only search
     for the same window/cost reason facets are skipped.
   */
-  const concept = expandFinancialConcepts(question);
+  const concept = expandFinancialConcepts(searchQuestion);
   const conceptMatched = concept.matches.length > 0;
 
   /*
@@ -459,7 +460,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   const lexicalPromise = runLexicalSearch({
     workspaceKey: input.workspaceKey,
     compileRunId,
-    queryTokens,
+    queryTokens: searchTokens,
     limit: fetchLimit,
   });
 
@@ -837,8 +838,8 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
     // Concept alias tokens are additive to the in-memory BM25/Chunk/Claim query lists only;
     // exact, entity, dates and PPR keep the original question.
     const sotaQueryTokens = concept.lexicalTokens.length > 0
-      ? [...queryTokens, ...concept.lexicalTokens]
-      : queryTokens;
+      ? [...searchTokens, ...concept.lexicalTokens]
+      : searchTokens;
     if (multihop?.graphDepth2 && structure2Ids.length === 0 && poolUnits.length > 1) {
       const textPpr = propagateEntityPassagePpr(
         poolUnits.map((unit) => ({

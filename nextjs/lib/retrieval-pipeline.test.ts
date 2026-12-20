@@ -900,7 +900,8 @@ describe("facet expansion flag", () => {
 // the exact pipeline that existed before it.
 describe("financial concept expansion (phrase-triggered)", () => {
   const QD02 = "What drove gross margin change as of FY2022 for JnJ? If gross margin is not a useful metric for a company like this, then please state that and explain why.";
-  const EXPANSION = expandFinancialConcepts(QD02);
+  const core = "What drove gross margin change as of FY2022 for JnJ?";
+  const EXPANSION = expandFinancialConcepts(core);
   const P34_TEXT = "Cost of products sold increased as a percent to sales driven by one-time COVID-19 vaccine manufacturing exit related costs and currency impacts.";
   const DISTRACTOR_TEXT = "Gross margin discussion for the consumer segment margin profile.";
   const CONCEPT_UNITS = [
@@ -978,6 +979,7 @@ describe("financial concept expansion (phrase-triggered)", () => {
 
     const mainBody = bodyOf(mainLexicalRequests()[0]!);
     expect(mainLexicalRequests()).toHaveLength(1);
+    expect(mainBody.p_query_tokens).not.toContain("useful");
     expect(mainBody.p_query_tokens).toContain("gross");
     expect(mainBody.p_query_tokens).toContain("margin");
     expect(mainBody.p_query_tokens).not.toContain("products");
@@ -985,7 +987,7 @@ describe("financial concept expansion (phrase-triggered)", () => {
 
     expect(queries.dense).toEqual([EXPANSION.retrievalQuery]);
     expect(queries.rerank).toEqual([EXPANSION.retrievalQuery]);
-    expect(EXPANSION.retrievalQuery.startsWith(QD02)).toBe(true);
+    expect(EXPANSION.retrievalQuery.startsWith(core)).toBe(true);
     expect(EXPANSION.retrievalQuery).toContain("cost of products sold");
 
     // The reader / packet keep the original question, condition clause included.
