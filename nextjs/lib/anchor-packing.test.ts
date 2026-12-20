@@ -721,3 +721,107 @@ describe("table unit retention under the packing budget (q-d05 shape)", () => {
     expect(result.droppedByBudgetIds).toEqual(["later-table"]);
   });
 });
+
+/*
+  Wave 2 R2 q-a10: PR #487 backfilled below-tau candidates only into slots left
+  after every above-tau candidate had been packed. Eight non-anchor passages
+  (several content-free "FIG." stubs) cleared tau_min = 0.25 and took eight of
+  ten slots (1 anchor + 8 above tau + 1 MMR backfill = 10, 134 dropped by tau,
+  6 by cosine, 0 by budget), so the single backfill slot went to the first
+  deferred MMR pick and the wheel 14/15 passages (below tau, next in MMR order)
+  never reached the reader.
+*/
+describe("preferred order vs tau floor (Wave 2 R2 q-a10 regression)", () => {
+  const basis = (index: number): number[] => Array.from({ length: 16 }, (_, slot) => (slot === index ? 1 : 0));
+  const filler = (id: string, index: number, score: number) =>
+    candidate(id, `above-floor FIG. passage ${id} without reference numerals`, score, basis(index));
+  const fillers = Array.from({ length: 8 }, (_, index) => filler(`filler-${index + 1}`, index, 0.4));
+  const anchor = candidate("anchor", "This condition is shown in FIG.", 0.9, basis(8));
+  const bridge = candidate(
+    "bridge",
+    "The system is now in position to operate normally during a subsequent braking operation.",
+    0.2,
+    basis(9),
+  );
+  const wheels = [
+    candidate("wheels-77c28e95", "When the brake pedal 1 is released, the pressure in the master cylinder 2 drops.", 0.04, basis(10)),
+    candidate("wheels-7ae5a274", "With both wheel brakes 12 and 13 being in the anti-lock mode.", 0.04, basis(11)),
+    candidate("wheels-eb8db5b4", "When the first and second wheels 14 and 15 are in the normal braking operation without any slipping.", 0.04, basis(12)),
+  ];
+  // The MMR top-10 order: anchor, two above-tau picks, one deferred bridge, the
+  // three below-tau wheel passages, then three more above-tau picks.
+  const preferredIds = [
+    "anchor",
+    "filler-1",
+    "filler-2",
+    "bridge",
+    "wheels-77c28e95",
+    "wheels-7ae5a274",
+    "wheels-eb8db5b4",
+    "filler-3",
+    "filler-4",
+    "filler-5",
+  ];
+  const candidates = [anchor, ...fillers, bridge, ...wheels];
+
+  it("packs caller-preferred below-tau drawing units ahead of non-preferred above-tau fillers", () => {
+    const result = selectAnchorPacked(candidates, {
+      anchorIds: ["anchor"],
+      backfillIds: preferredIds,
+      limit: 10,
+    });
+    expect(result.selectedIds).toEqual(preferredIds);
+    expect(result.selectedIds).toEqual(expect.arrayContaining(wheels.map((wheel) => wheel.id)));
+    expect(result.anchorsSelected).toEqual(["anchor"]);
+    expect(result.droppedByTauMinIds).toEqual([]);
+  });
+
+  it("still drops non-preferred above-tau fillers once the preferred order fills the limit", () => {
+    const result = selectAnchorPacked(candidates, {
+      anchorIds: ["anchor"],
+      backfillIds: preferredIds,
+      limit: 10,
+    });
+    expect(result.selectedIds).not.toContain("filler-6");
+    expect(result.selectedIds).not.toContain("filler-7");
+    expect(result.selectedIds).not.toContain("filler-8");
+  });
+
+  it("applies duplicate and budget gates to caller-preferred ids", () => {
+    const duplicate = candidate(
+      "preferred-dup",
+      "This condition is shown in FIG.",
+      0.5,
+      basis(8),
+    );
+    const oversized = candidate(
+      "preferred-big",
+      `wheels 14 and 15 ${"very long drawing description ".repeat(80)}`,
+      0.5,
+      basis(13),
+    );
+    const result = selectAnchorPacked(
+      [anchor, duplicate, oversized, wheels[0]!],
+      {
+        anchorIds: ["anchor"],
+        backfillIds: ["preferred-dup", "preferred-big", "wheels-77c28e95"],
+        limit: 10,
+        tokenBudget: anchorPackingTokenCost(anchor.text) + anchorPackingTokenCost(wheels[0]!.text),
+      },
+    );
+    expect(result.selectedIds).toEqual(["anchor", "wheels-77c28e95"]);
+    expect(result.droppedByDuplicateIds).toEqual(["preferred-dup"]);
+    expect(result.droppedByBudgetIds).toEqual(["preferred-big"]);
+  });
+
+  it("keeps non-preferred backfill in rank order and ignores unknown or repeated preferred ids", () => {
+    const first = candidate("first", "first deferred passage with distinct wording", 0.1, basis(14));
+    const second = candidate("second", "second deferred passage with other wording", 0.1, basis(15));
+    const result = selectAnchorPacked([anchor, first, second], {
+      anchorIds: ["anchor"],
+      backfillIds: ["missing", "anchor", "second", "second"],
+      limit: 3,
+    });
+    expect(result.selectedIds).toEqual(["anchor", "second", "first"]);
+  });
+});

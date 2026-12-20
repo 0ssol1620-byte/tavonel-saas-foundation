@@ -14,7 +14,7 @@
   excerpt, relations and evidence count are the compiled object's own.
 */
 
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { ArrowRight, ChevronLeft, ChevronRight, FileText, Focus } from "lucide-react";
 import WorldCanvas from "@/components/world-visual/world-canvas";
 import WorldGlobeLayer from "./world-globe-layer";
@@ -84,9 +84,20 @@ export default function WorldAct({
         };
       })
     : [];
-  const step = (delta: number) => {
+  // Selecting a field can shrink the stacked atlas above the pager.
+  const pendingPager = useRef<HTMLButtonElement | null>(null);
+  useLayoutEffect(() => {
+    const button = pendingPager.current;
+    pendingPager.current = null;
+    if (!button || !window.matchMedia("(max-width: 880px)").matches) return;
+    button.focus({ preventScroll: true });
+    button.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+  }, [selectedId]);
+
+  const step = (delta: number, button: HTMLButtonElement) => {
     if (fields.length === 0) return;
     const nextIndex = (Math.max(spotIndex, 0) + delta + fields.length) % fields.length;
+    if (fields[nextIndex].id !== selectedId) pendingPager.current = button;
     onSelect(fields[nextIndex].id);
   };
   const excerpt = region?.excerpt.replace(/\s+/g, " ").trim() ?? "";
@@ -105,7 +116,13 @@ export default function WorldAct({
             selectedId={selectedId}
             onSelect={onSelect}
             onOpen={onOpen}
-            reduced={reduced}
+            /*
+              `Pause motion` stops every moving part of the World, including the edge packets in
+              WorldCanvas's SVG layer (`data-reduced="1"` turns off `edgePacketFlow`). The globe
+              layer already folds `paused` into `reduced`; the canvas must do the same or the
+              packets keep flowing while the control says the scene is paused (WCAG 2.2.2).
+            */
+            reduced={reduced || paused}
             settled={settled}
             transparentField
             label="Compiled World, selected objects"
@@ -135,13 +152,13 @@ export default function WorldAct({
             {selected ? (selected.kind === "Document" ? "Selected object" : "Selected field") : "Field preview"}
           </span>
           <div className={styles.pager}>
-            <button type="button" className={styles.pagerButton} aria-label="Previous field" onClick={() => step(-1)}>
+            <button type="button" className={styles.pagerButton} aria-label="Previous field" onClick={(event) => step(-1, event.currentTarget)}>
               <ChevronLeft size={16} aria-hidden="true" />
             </button>
             <span className={styles.pagerCount}>
               {fields.length === 0 ? "00 / 00" : `${String(Math.max(spotIndex, 0) + 1).padStart(2, "0")} / ${String(fields.length).padStart(2, "0")}`}
             </span>
-            <button type="button" className={styles.pagerButton} aria-label="Next field" onClick={() => step(1)}>
+            <button type="button" className={styles.pagerButton} aria-label="Next field" onClick={(event) => step(1, event.currentTarget)}>
               <ChevronRight size={16} aria-hidden="true" />
             </button>
           </div>

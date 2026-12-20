@@ -124,7 +124,7 @@ describe("the declared palette", () => {
     "--v34-ink": "#18241e", "--v34-muted": "#465b4e", "--v34-body": "#3e5145", "--v34-label": "#415d4b", "--v34-link": "#205135",
     "--v34-paper": "#f7f8f4", "--v34-white": "#ffffff", "--v34-green": "#ebf0e7", "--v34-line": "#d8ded5", "--v34-rule": "#cbd3c8",
     "--v34-forest": "#0b1713", "--v34-dark": "#102922", "--v34-on-dark": "#eff6ef", "--v34-on-dark-muted": "#b8ccc0",
-    "--v34-lime": "#c9f2a5", "--v34-lime-ink": "#172920", "--v34-step-bg": "#143629", "--v34-step-small": "#c8e6d3",
+    "--v34-lime": "#6cf4c3", "--v34-lime-ink": "#062219", "--v34-step-bg": "#143629", "--v34-step-small": "#c8e6d3",
     "--v34-header-btn": "#0b1b15", "--v34-header-btn-hover": "#245338", "--v34-cases": "#e9eee4", "--v34-connect": "#10281e",
     "--v34-final": "#cce7bc", "--v34-world": "#07100e", "--v34-route-foot": "#e5ede0", "--v34-bridge": "#e6ece3",
     "--v34-focus": "#4880ba", "--v34-focus-dark": "#8ae0bc", "--v34-error": "#952d2b", "--v34-ok": "#256b39",
@@ -155,7 +155,7 @@ describe("the dark palette (stage 0a, read by one surface only: .deep, the dark 
   /* Decision: lime/forest identity kept, ground #08090a, Paper only for the raw-evidence viewer. */
   const DARK: Record<string, string> = {
     "--v34-d-ground": "#08090a", "--v34-d-panel": "#0e0f11", "--v34-d-ink": "#f7f8f8", "--v34-d-ink-2": "#d0d6e0", "--v34-d-ink-3": "#9aa1ab",
-    "--v34-d-signal": "#c9f2a5", "--v34-d-error": "#fb7185", "--v34-d-ok": "#86efac", "--v34-d-link": "#93c5fd", "--v34-d-control-border": "#6b7280",
+    "--v34-d-signal": "#6cf4c3", "--v34-d-error": "#fb7185", "--v34-d-ok": "#86efac", "--v34-d-link": "#93c5fd", "--v34-d-control-border": "#6b7280",
   };
   const HAIRLINES: Record<string, string> = {
     "--v34-d-hair-05": "rgb(255 255 255 / 0.05)", "--v34-d-hair-08": "rgb(255 255 255 / 0.08)", "--v34-d-hair-16": "rgb(255 255 255 / 0.16)",
