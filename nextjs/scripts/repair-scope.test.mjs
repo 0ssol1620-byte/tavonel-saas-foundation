@@ -4164,6 +4164,16 @@ test('affected retrieval-compile-temporal admission: the compile orchestrator se
   }
 });
 
+test('affected sotawire-measurement admission: the SOTA flag matrix suite selects the owner and runs itself', () => {
+  const path = 'nextjs/lib/retrieval-sota-flag-matrix.test.ts';
+  assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['sotawire-measurement']);
+  const map = affectedMap([affectedRecord('A', [path], '000000', '100644')]);
+  assert.deepEqual([map.failures, map.unmappedPaths, map.groups], [[], [], ['sotawire-measurement']]);
+  assert.ok(map.unitFiles.includes('lib/retrieval-sota-flag-matrix.test.ts'), 'the added suite is executed');
+  const sibling = 'nextjs/lib/retrieval-sota-flag-matrix.ts';
+  assert.deepEqual(affectedMap([affectedRecord('A', [sibling], '000000', '100644')]).unmappedPaths, [sibling]);
+});
+
 // ---- Affected Home admission: thirty exact paths, ten direct suites and one browser suite in 1440/390/360/reduced-motion; the global
 // Vitest config is admitted apart from Home as finite shared test-discovery configuration ----
 import { HOME_AFFECTED_PATHS, HOME_AFFECTED_UNIT_FILES, HOME_AFFECTED_BROWSER_FILE, HOME_READER_HEADING_CSS_AFFECTED_PATHS, HOME_READER_HEADING_CSS_AFFECTED_UNIT_FILES, REPAIR_NODE_EVIDENCE_CONTRACT_FILE, REPAIR_NODE_GATE_RECEIPT_CONTRACT_FILE, VITEST_DISCOVERY_CONFIG_PATH, VITEST_DISCOVERY_INCLUDES, vitestDiscoveryConfigFailures } from './repair-scope.mjs';
