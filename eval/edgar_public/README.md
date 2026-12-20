@@ -1,4 +1,4 @@
-# TAVONEL public EDGAR 10-K/10-Q starter suite (0.1.0-draft)
+# TAVONEL public EDGAR 10-K/10-Q starter suite (0.2.0-draft)
 
 Draft, unpublished. 10 questions over 8 SEC EDGAR primary documents. No FinanceBench content.
 Source of `manifest.json`: the JSON block of `edgar_public_suite_plan_20261219.md`.
@@ -11,6 +11,12 @@ node check.mjs xbrl                   # expected values vs SEC companyfacts
 SEC_USER_AGENT="<name> <contact email>" node check.mjs docs   # bytes, SHA-256, anchors
 node check.mjs grade answers.json     # grade a runner's output (needs verified documents)
 ```
+
+Run docs successfully before each live grade using the same directory. Use
+`node check.mjs docs --offline` for replay only. Cache files retain raw responses.
+For edgar-path-v1, document lengths, digests and citation source_sha256 exclude
+only the terminal script path after its leading slash. See filingBytes for the
+exact grammar. Raw sizes and hashes appear in docs output.
 
 ## Manifest hash (H4)
 

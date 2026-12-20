@@ -18,7 +18,7 @@ import { PIPELINE_CTA, PIPELINE_SECTION, PIPELINE_STEPS } from "@/lib/v34/pipeli
 import { PUBLIC_CORPUS_STATS, readPublicCorpus } from "@/lib/v34/public-corpus";
 import { WALKTHROUGH_QUOTE, WALKTHROUGH_STEPS } from "@/lib/v34/walkthrough";
 import {
-  CASES, CONNECT, FINAL, HERO, JOURNAL, TRUST, WALKTHROUGH, WALKTHROUGH_ANCHOR,
+  CASES, CONNECT, CORPUS_INDEX, FINAL, HERO, JOURNAL, PROOF_TRACE, TRUST, WALKTHROUGH, WALKTHROUGH_ANCHOR,
 } from "./home-content";
 import { FilmSlot } from "./film-slot";
 import HomeAnalytics from "./home-analytics";
@@ -66,16 +66,19 @@ const WINDOW_ANSWER = recordOf("Use with AI");
  * 2026-12-12 §6.1): the Paper↔Instrument edge is not drawn as a rule — the product window crosses it.
  *
  * The section starts where the hero ends. Since dark-theme stage 3.1 it is on the deep ground like
- * the rest of the body, so the edge is the window's own hairline ring and the one paper element, the
- * source record under it. The window is pulled up by clamp(48px, 6vw, 96px) (32px on a phone), and
+ * the rest of the body, so the edge is the window's own hairline ring; no paper surface remains on
+ * the home body. The window is pulled up by clamp(48px, 6vw, 96px) (32px on a phone), and
  * the hero gives that much of its bottom padding away (ui/hero.module.css: .hasBridge), so the
  * window never lands on the layer index.
  *
+ * Dots P1: the proof trace reads answer-first. The answer spans the full width at the top of the
+ * window; the evidence row below it holds the source record (with its link to the original release)
+ * and the five layer counts PUBLIC_CORPUS_STATS computed from the hash-verified corpus.
+ *
  * What it shows is real data and nothing else: the walkthrough's own source and answer
- * (lib/v34/walkthrough.ts) with the layer counts PUBLIC_CORPUS_STATS computed from the
- * hash-verified corpus between them. It types no figure and states no behaviour the product does
- * not have. Server component, no script: the first screen gains proof without gaining client
- * JavaScript.
+ * (lib/v34/walkthrough.ts) with the layer counts. It types no figure and states no behaviour the
+ * product does not have. Server component, no script: the first screen gains proof without gaining
+ * client JavaScript.
  */
 function EvidenceBridge({ layers, records, relations }: {
   layers: readonly { readonly kind: string; readonly count: number }[];
@@ -83,22 +86,30 @@ function EvidenceBridge({ layers, records, relations }: {
   relations: number;
 }) {
   return (
-    <section className={`${surfaceClass("deep")} ${s.bridgeBand}`} aria-label="Compile window">
+    <section className={`${surfaceClass("deep")} ${s.bridgeBand}`} aria-label={PROOF_TRACE.regionLabel} data-proof-trace="">
       <figure className={s.window} data-hero-window="">
         <span className={s.windowAmbient} aria-hidden="true" />
         <div className={s.windowBar}>
-          <span className={s.windowBarTitle}>Compile</span>
+          <span className={s.windowBarTitle}>{PROOF_TRACE.title}</span>
           <span className={s.windowBarCount}>
             {records.toLocaleString("en-US")} records, {relations.toLocaleString("en-US")} relationships
           </span>
         </div>
-        <div className={s.windowBody}>
+        <div className={s.answerFirst}>
+          <p className={s.windowKicker}>{PROOF_TRACE.answerLabel}</p>
+          <p className={s.windowAnswer}>{WINDOW_ANSWER.title}</p>
+          <p className={s.windowCite}>{PROOF_TRACE.citeLabel} {WINDOW_RELATION.title}</p>
+        </div>
+        <div className={s.evidenceRow}>
           <div className={s.windowCell}>
-            <p className={s.windowKicker}>Source</p>
+            <p className={s.windowKicker}>{PROOF_TRACE.sourceLabel}</p>
             <p className={s.windowSource}>{WINDOW_SOURCE.title}</p>
             <p className={s.windowMeta}>{WINDOW_SOURCE.meta}</p>
+            <a className={s.sourceLink} href={WINDOW_SOURCE.url} target="_blank" rel="noopener noreferrer">
+              {WINDOW_SOURCE.linkLabel} →
+            </a>
           </div>
-          <dl className={s.windowRecords}>
+          <dl className={s.windowRecords} aria-label={PROOF_TRACE.evidenceLabel}>
             {layers.map((layer) => (
               <div key={layer.kind} className={s.windowRow}>
                 <dt className={s.windowRowLabel}>{layer.kind}</dt>
@@ -106,19 +117,8 @@ function EvidenceBridge({ layers, records, relations }: {
               </div>
             ))}
           </dl>
-          <div className={s.windowCell}>
-            <p className={s.windowKicker}>Answer</p>
-            <p className={s.windowAnswer}>{WINDOW_ANSWER.title}</p>
-            <p className={s.windowCite}>Cited to {WINDOW_RELATION.title}</p>
-          </div>
         </div>
       </figure>
-      {/* The one paper element of the page, an evidence original: the record the window was read from. */}
-      <p className={`${surfaceClass("nestedLight")} ${s.receipt}`} data-evidence-inset="">
-        <span className={s.receiptLabel}>Source record</span>
-        <span className={s.receiptTitle}>{WINDOW_SOURCE.title}</span>
-        <a className={s.receiptLink} href={WINDOW_SOURCE.url} target="_blank" rel="noopener noreferrer">{WINDOW_SOURCE.linkLabel} →</a>
-      </p>
     </section>
   );
 }
@@ -159,28 +159,56 @@ export function HomeBody() {
 
       <Section id={WALKTHROUGH_ANCHOR} surface="deep" title={WALKTHROUGH.title} lead={WALKTHROUGH.lead}>
         <Walkthrough />
-        <div className={s.proof}>
-          <div className={s.proofStats}>
+        <div className={s.proof} data-corpus-index="">
+          <div className={s.proofHead}>
             <Tag kind="Public reference corpus" />
-            <CorpusStats
-              variant="evidence"
-              stats={[
-                { label: "Records", value: stats.records },
-                { label: "Relationships", value: stats.relations },
-                { label: "Public sources", value: stats.sources.total },
-              ]}
-            />
+            <h3 className={s.proofTitle}>{CORPUS_INDEX.title}</h3>
           </div>
-          {/* One quotation, on a hairline, with its source named under it: the evidence block reads window, figures, then the source's own words. */}
-          <figure className={s.quote}>
-            <blockquote className={s.quoteText}>{WALKTHROUGH_QUOTE.text}</blockquote>
-            <figcaption className={s.quoteMeta}>
-              <a className={s.quoteLink} href={WALKTHROUGH_QUOTE.url} target="_blank" rel="noopener noreferrer">
-                {WALKTHROUGH_QUOTE.source}
-              </a>{" "}
-              <span className={s.quoteDate}>{WALKTHROUGH_QUOTE.date}</span>
-            </figcaption>
-          </figure>
+          <CorpusStats
+            variant="evidence"
+            stats={[
+              {
+                label: CORPUS_INDEX.sources,
+                value: stats.sources.total,
+                note: `${stats.sources.loaded.toLocaleString("en-US")} ${CORPUS_INDEX.compiledDocuments} · ${stats.sources.referenceOnly.toLocaleString("en-US")} ${CORPUS_INDEX.catalogReferences}`,
+              },
+              {
+                label: CORPUS_INDEX.records,
+                value: stats.records,
+                note: `${stats.layers.length.toLocaleString("en-US")} ${CORPUS_INDEX.layersLead}: ${stats.layers.map((layer) => layer.plural).join(", ")}`,
+              },
+              {
+                label: CORPUS_INDEX.relationships,
+                value: stats.relations,
+                note: `${stats.relationTypes.toLocaleString("en-US")} ${CORPUS_INDEX.relationTypesLead} · ${CORPUS_INDEX.edgesNote}`,
+              },
+            ]}
+          />
+          <p className={s.corpusNote}>{CORPUS_INDEX.explainer}</p>
+          <details className={s.release} data-release-context="">
+            <summary className={s.releaseSummary}>{CORPUS_INDEX.releaseSummary}</summary>
+            <div className={s.releaseBody}>
+              <p className={s.releaseMeta}>{WINDOW_SOURCE.title} · {WINDOW_SOURCE.meta}</p>
+              <p className={s.releaseMeta}>{WINDOW_RELATION.title} · {WINDOW_RELATION.meta}</p>
+              <dl className={s.releaseLayers} aria-label={PROOF_TRACE.evidenceLabel}>
+                {stats.layers.map((layer) => (
+                  <div key={layer.kind} className={s.releaseLayer}>
+                    <dt className={s.releaseLayerLabel}>{layer.kind}</dt>
+                    <dd className={s.releaseLayerValue}>{layer.count.toLocaleString("en-US")}</dd>
+                  </div>
+                ))}
+              </dl>
+              <figure className={s.quote}>
+                <blockquote className={s.quoteText}>{WALKTHROUGH_QUOTE.text}</blockquote>
+                <figcaption className={s.quoteMeta}>
+                  <a className={s.quoteLink} href={WALKTHROUGH_QUOTE.url} target="_blank" rel="noopener noreferrer">
+                    {WALKTHROUGH_QUOTE.source}
+                  </a>{" "}
+                  <span className={s.quoteDate}>{WALKTHROUGH_QUOTE.date}</span>
+                </figcaption>
+              </figure>
+            </div>
+          </details>
         </div>
         <div className={s.demoFoot}>
           <p className={s.footNote}>{WALKTHROUGH.foot}</p>
