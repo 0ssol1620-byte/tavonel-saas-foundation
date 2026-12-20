@@ -105,7 +105,13 @@ export default function WorldAct({
             selectedId={selectedId}
             onSelect={onSelect}
             onOpen={onOpen}
-            reduced={reduced}
+            /*
+              `Pause motion` stops every moving part of the World, including the edge packets in
+              WorldCanvas's SVG layer (`data-reduced="1"` turns off `edgePacketFlow`). The globe
+              layer already folds `paused` into `reduced`; the canvas must do the same or the
+              packets keep flowing while the control says the scene is paused (WCAG 2.2.2).
+            */
+            reduced={reduced || paused}
             settled={settled}
             transparentField
             label="Compiled World, selected objects"
