@@ -63,8 +63,8 @@ describe("the logomark", () => {
       expect(`${geometry.sheet.d} ${geometry.letter.d}`, name).toContain(`${bx} ${by}`);
       expect(cut(bx - ax, by - ay), name).toBe(true);
     }
-    // The T is the lime on the sheet, and the only second colour on the mark.
-    expect(geometry.letter.fill).toBe("#c9f2a5");
+    // The T is the mint on the sheet, and the only second colour on the mark.
+    expect(geometry.letter.fill).toBe("#6cf4c3");
     expect(geometry.letter.d.startsWith("M8.9 8.2")).toBe(true);
   });
 
