@@ -4174,6 +4174,19 @@ test('affected sotawire-measurement admission: the SOTA flag matrix suite select
   assert.deepEqual(affectedMap([affectedRecord('A', [sibling], '000000', '100644')]).unmappedPaths, [sibling]);
 });
 
+test('affected v1-compile-delegation owner: the exact test path selects itself; neighbours stay unmapped', () => {
+  const path = 'nextjs/lib/v1-compile-delegation.test.ts';
+  assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['v1-compile-delegation']);
+  const map = affectedMap([affectedRecord('A', [path], '000000')]);
+  assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles],
+    [[], [], ['v1-compile-delegation'], ['lib/v1-compile-delegation.test.ts'], []]);
+  for (const sibling of ['nextjs/lib/v1-compile-delegation.ts', 'nextjs/lib/v1-compile-delegation.test.ts.bak',
+    'nextjs/lib/v1-compile-delegation-extra.test.ts']) {
+    const unknown = affectedMap([affectedRecord('A', [sibling], '000000')]);
+    assert.deepEqual([unknown.failures, unknown.unmappedPaths], [['unmapped changed endpoint: ' + sibling], [sibling]], sibling);
+  }
+});
+
 // ---- Affected Home admission: thirty exact paths, ten direct suites and one browser suite in 1440/390/360/reduced-motion; the global
 // Vitest config is admitted apart from Home as finite shared test-discovery configuration ----
 import { HOME_AFFECTED_PATHS, HOME_AFFECTED_UNIT_FILES, HOME_AFFECTED_BROWSER_FILE, HOME_READER_HEADING_CSS_AFFECTED_PATHS, HOME_READER_HEADING_CSS_AFFECTED_UNIT_FILES, REPAIR_NODE_EVIDENCE_CONTRACT_FILE, REPAIR_NODE_GATE_RECEIPT_CONTRACT_FILE, VITEST_DISCOVERY_CONFIG_PATH, VITEST_DISCOVERY_INCLUDES, vitestDiscoveryConfigFailures } from './repair-scope.mjs';
