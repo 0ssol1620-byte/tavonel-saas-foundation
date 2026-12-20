@@ -1,6 +1,6 @@
 {
   "suite_id": "tavonel-edgar-public-10k-10q-starter",
-  "suite_version": "0.1.0-draft",
+  "suite_version": "0.2.0-draft",
   "status": "draft_unpublished",
   "created_at_utc": "2026-12-19T04:40:18Z",
   "planned_public_license": "MIT",
@@ -15,7 +15,7 @@
   "source_policy": {
     "filings_license": "Public SEC EDGAR filings; URLs, accession metadata, SHA-256 and short anchor tokens only; filing bytes are not redistributed",
     "hash_algorithm": "SHA-256",
-    "hash_input": "exact bytes of the EDGAR primary document as served after HTTP content-decoding (gzip removed); no other transformation",
+    "hash_input": "edgar-path-v1: HTTP-decoded bytes excluding only the path after the leading slash of the sole terminal script matched by check.mjs filingBytes. Reject unexpected forms. bytes and source_sha256 use this same input.",
     "recheck": "before every run re-download primary_document and compare sha256; mismatch => STOP (fail-closed)",
     "edgar_access": "descriptive User-Agent with contact; sequential fetch; <=10 requests/second"
   },
@@ -48,8 +48,8 @@
       "period_end": "2026-09-26",
       "primary_document": "aapl-20260926.htm",
       "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000026/aapl-20260926.htm",
-      "bytes": 1650108,
-      "sha256": "0038f5ad383d7b46e4a9d0c9cb88dff6bc21cfb47eea1a37ceef9a96f9110699",
+      "bytes": 1650052,
+      "sha256": "1f26fb4b4737ae50c80b7ce3690e44080aa13cf1bf202465d8925d5c10a71450",
       "fetched_date_utc": "2026-12-19",
       "sha256_recheck": "PASS_SINGLE_FETCH_ONLY_RECHECK_ON_BUILD"
     },
@@ -65,8 +65,8 @@
       "period_end": "2026-06-27",
       "primary_document": "aapl-20260627.htm",
       "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000020/aapl-20260627.htm",
-      "bytes": 1018315,
-      "sha256": "f463e5a26d3a627149705db9bbd382a13e1c7f9883b9af3017a729ee48411b56",
+      "bytes": 1018259,
+      "sha256": "e2351185634a71e210e5b345bb7aa1abb706851a6494ce8196d7bc44634449fb",
       "fetched_date_utc": "2026-12-19",
       "sha256_recheck": "PASS_SINGLE_FETCH_ONLY_RECHECK_ON_BUILD"
     },
@@ -82,8 +82,8 @@
       "period_end": "2026-06-30",
       "primary_document": "msft-20260630.htm",
       "source_url": "https://www.sec.gov/Archives/edgar/data/789019/000119312526323660/msft-20260630.htm",
-      "bytes": 8585606,
-      "sha256": "6c5e7935682ef265b78b02d09219d5e860666ebd86a286c1f485f8e5f5d83c89",
+      "bytes": 8585550,
+      "sha256": "c68b5fc7f0b7461d67cf92c867144cbdccb21bf276f91e99fee048fc602a5321",
       "fetched_date_utc": "2026-12-19",
       "sha256_recheck": "PASS_SINGLE_FETCH_ONLY_RECHECK_ON_BUILD"
     },
@@ -99,8 +99,8 @@
       "period_end": "2026-10-25",
       "primary_document": "nvda-20261025.htm",
       "source_url": "https://www.sec.gov/Archives/edgar/data/1045810/000104581026000101/nvda-20261025.htm",
-      "bytes": 1665705,
-      "sha256": "21cece26082e9d24ef32ccbe42175d042d2914e6316b7e976d284fcc98bea6d8",
+      "bytes": 1665649,
+      "sha256": "ab9ab61bbf1bb144b14f15fd21ada45d7c7441b2d622909165dff553809afd78",
       "fetched_date_utc": "2026-12-19",
       "sha256_recheck": "PASS_SINGLE_FETCH_ONLY_RECHECK_ON_BUILD"
     },
@@ -116,8 +116,8 @@
       "period_end": "2026-09-30",
       "primary_document": "goog-20260930.htm",
       "source_url": "https://www.sec.gov/Archives/edgar/data/1652044/000165204426000084/goog-20260930.htm",
-      "bytes": 2530709,
-      "sha256": "dc3e973bf78706f770172de2171a6f89f61a6faae1392c2c814da7ad6009b568",
+      "bytes": 2530653,
+      "sha256": "66b2ec2abe7348626cb6d2a07f79537c8e36c5e5c239fc42dcf9b85097717c43",
       "fetched_date_utc": "2026-12-19",
       "sha256_recheck": "PASS_SINGLE_FETCH_ONLY_RECHECK_ON_BUILD"
     },
@@ -133,8 +133,8 @@
       "period_end": "2025-12-31",
       "primary_document": "ko-20251231.htm",
       "source_url": "https://www.sec.gov/Archives/edgar/data/21344/000162828026010047/ko-20251231.htm",
-      "bytes": 3758245,
-      "sha256": "5315dc269013a960ddad0d110696cba5a3e2faec319d78aa0cc3163b6c47727b",
+      "bytes": 3758189,
+      "sha256": "a396a68d1c0d34f823e64e681b0a2de024911e305652a2f2bf115297045e6a3f",
       "fetched_date_utc": "2026-12-19",
       "sha256_recheck": "PASS_SINGLE_FETCH_ONLY_RECHECK_ON_BUILD"
     },
@@ -150,8 +150,8 @@
       "period_end": "2026-01-31",
       "primary_document": "wmt-20260131.htm",
       "source_url": "https://www.sec.gov/Archives/edgar/data/104169/000010416926000055/wmt-20260131.htm",
-      "bytes": 2324086,
-      "sha256": "7564f3f493d7ee38dc1b50e93109ce216ebea29bb48665b49d6c21846e16a8c2",
+      "bytes": 2324030,
+      "sha256": "d2ecab897f95fff29d1c886825cce9b1db5ce85a677abb32fd47d5e6b22df1a4",
       "fetched_date_utc": "2026-12-19",
       "sha256_recheck": "PASS_SINGLE_FETCH_ONLY_RECHECK_ON_BUILD"
     },
@@ -167,8 +167,8 @@
       "period_end": "2026-09-30",
       "primary_document": "mcd-20260930.htm",
       "source_url": "https://www.sec.gov/Archives/edgar/data/63908/000006390826000083/mcd-20260930.htm",
-      "bytes": 1556070,
-      "sha256": "5db83973f989fca4b69331bc58cedaf879a8553181beb6ed95748d153dc9abef",
+      "bytes": 1556014,
+      "sha256": "c7074b5ecd55f33ff91bbbc7025a3b3c2890b858274f95c40a30672e7a930f8c",
       "fetched_date_utc": "2026-12-19",
       "sha256_recheck": "PASS_REDOWNLOAD_IDENTITY_ENCODING_MATCH"
     }
