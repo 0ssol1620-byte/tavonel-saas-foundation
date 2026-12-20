@@ -222,8 +222,8 @@ describe("RouteDesign manifest, section 5.5 fields", () => {
 });
 
 /* Dark-theme stage 2.0. The ground a route's chrome is drawn on, written out independently of the module:
-   stage 1 made Home a deep row (chrome; stage 3.1 takes its body bands deep, the source-record evidence inset staying
-   Paper - no new entry below, "/" is already first), stage 2.1 made /compare the first whole-page deep row, stage 2.2 the two
+   stage 1 made Home a deep row (chrome; stage 3.1 takes its body bands deep, no paper surface remains on Home
+   - no new entry below, "/" is already first), stage 2.1 made /compare the first whole-page deep row, stage 2.2 the two
    retained reading pages /benchmarks and /guide, stage 2.4 the /explore stage, stage 2.3 /pricing, stage 3-2 the developer reference (/docs/*, /docs/mcp, /api, /cookbooks, /cookbooks/*) and /changelog, stage 3.3 the trust and legal reading pages, stage 3-4 /demo, /evaluation, /reproducibility, /sources, /research/notes and /benchmarks/gdp-pdf, stage 3-5 /platform, /compiler, /methods and /capabilities, stage 3-6a /solutions/*, /markets, /personal and /enterprise, stage 3-6b /security, /evidence, /changes and /engineering, stage 3-7a /connect, /developers, /world, /studio, /research and /research/* plus the held /connect/agent and /connect/device rows, stage 3-7b /company, /contact, /journal, /journal/* and /billing (the held /community split off the editorial row stays paper), dark batch 2 the held /federation, /teams, /outcomes and /governance. A later stage that flips a route changes this list and the row together. */
 const DEEP_PLAN = [
   "/", "/world", "/explore", "/demo", "/platform", "/compiler", "/methods", "/capabilities", "/evidence", "/changes", "/engineering", "/research", "/research/*", "/research/notes", "/connect", "/developers", "/connect/agent", "/connect/device", "/api", "/cookbooks", "/cookbooks/*", "/security", "/trust", "/benchmarks", "/evaluation",
@@ -567,14 +567,15 @@ describe("inversion-aware metrics, parameterised by the route's declared ground"
     expect(countDarkBands(html), "a dark scene band would be a second ground inside the deep one").toBe(0);
   });
 
-  it("holds the Home body (stage 3.1) to its ground: no light band, the hero the one dark scene (D6), paper only as an evidence inset", () => {
+  it("holds the Home body (stage 3.1 / Dots P1) to its ground: no light band, the hero the one dark scene, no paper receipt", () => {
     const html = renderToStaticMarkup(BODIES.home());
     expect(bandCap(routeDesign("/")!).colour).toBe("light");
     expect(countLightBands(html), "no paper, light, green, cases, bridge or final band under the deep ground").toBe(0);
     expect(countDarkBands(html), "the hero keeps its green radial (D6); every other band is the deep ground").toBe(1);
-    // The one paper surface left is the source record under the compile window, marked as the evidence original it is.
-    expect(html.split(surfaceClass("nestedLight")).length - 1).toBe(1);
-    expect(html).toMatch(new RegExp(`class="[^"]*${surfaceClass("nestedLight")}[^"]*"[^>]*data-evidence-inset=""`));
+    expect(html.split(surfaceClass("nestedLight")).length - 1, "the white source-record receipt is gone").toBe(0);
+    expect(html).not.toContain("data-evidence-inset");
+    expect(html).toContain('data-proof-trace=""');
+    expect(html).toContain('data-corpus-index=""');
   });
 
   it("holds every deep V34 route body free of leaked light bands (paper, light, green, cases, routeFoot, bridge, final)", () => {
