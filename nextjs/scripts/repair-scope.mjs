@@ -2078,6 +2078,15 @@ export const GOLD_QA_EVAL_AFFECTED_PATHS = Object.freeze([
   'eval/gold-qa/run_gold_qa.mjs',
 ]);
 export const GOLD_QA_EVAL_AFFECTED_UNIT_FILES = Object.freeze(['eval/gold-qa/metrics.test.ts']);
+// EDGAR public 10-K/10-Q starter suite (PR #494): the draft manifest and its JCS hash pin, the
+// standalone offline grader/checker, README, LICENSE and gitignore. Six exact repo-root paths, no wildcard;
+// cache/ and any results stay unmapped. Nothing here is imported by the product, so never nativeReuse;
+// the change selects the Gold QA harness suite, whose EDGAR adapter parses this manifest shape.
+export const EDGAR_PUBLIC_EVAL_AFFECTED_PATHS = Object.freeze([
+  'eval/edgar_public/.gitignore', 'eval/edgar_public/LICENSE', 'eval/edgar_public/README.md',
+  'eval/edgar_public/check.mjs', 'eval/edgar_public/manifest.jcs.sha256', 'eval/edgar_public/manifest.json',
+]);
+export const EDGAR_PUBLIC_EVAL_AFFECTED_UNIT_FILES = Object.freeze(['eval/gold-qa/metrics.test.ts']);
 export const BENCHMARKS_PATH_MASK_AFFECTED_PATHS = Object.freeze([
   'app/arena/opengraph-image.tsx', 'app/benchmarks/page.tsx', 'app/research/notes/opengraph-image.tsx', 'content/benchmarks/model-arena-20260903.json',
   'lib/benchmarks-page.test.ts', 'lib/model-arena-artifact-builder.test.ts', 'lib/model-arena-page-data.test.ts', 'lib/model-arena-page-data.ts',
@@ -4222,6 +4231,9 @@ export const AFFECTED_GROUPS = Object.freeze([
   // gold-qa-eval: the four exact paths above select one direct suite and no browser suite.
   affectedGroup('gold-qa-eval', new RegExp(`^nextjs/(?:${exactPathAlternation(GOLD_QA_EVAL_AFFECTED_PATHS)})$`),
     { unitFiles: GOLD_QA_EVAL_AFFECTED_UNIT_FILES }),
+  // edgar-public-eval: the six exact repo-root paths above select the Gold QA harness suite and no browser suite.
+  affectedGroup('edgar-public-eval', new RegExp(`^(?:${exactPathAlternation(EDGAR_PUBLIC_EVAL_AFFECTED_PATHS)})$`),
+    { unitFiles: EDGAR_PUBLIC_EVAL_AFFECTED_UNIT_FILES }),
   // OCR JSON read bound: the seven exact paths above select fifteen direct suites and no browser suite.
   affectedGroup('ocr-json-bound', new RegExp(`^nextjs/(?:${exactPathAlternation(OCR_JSON_BOUND_AFFECTED_PATHS)})$`),
     { unitFiles: OCR_JSON_BOUND_AFFECTED_UNIT_FILES }),
@@ -4476,6 +4488,13 @@ export const AFFECTED_GROUPS = Object.freeze([
   affectedGroup('retrieval-temporal',
     /^nextjs\/lib\/(?:iso-day|temporal-rerank|retrieval-(?:pipeline-temporal|temporal-migration|temporal-units))(?:\.test)?\.ts$/,
     { unitFiles: ['lib/retrieval-pipeline-temporal.test.ts', 'lib/retrieval-temporal-migration.test.ts', 'lib/retrieval-temporal-units.test.ts', 'lib/temporal-rerank.test.ts'] }),
+  // Retrieval compile-time temporal annotation (2026-12-20, PR #496): the compile orchestrator passes
+  // annotateText to compileRetrievalUnits so relative dates resolve against session headings. Its own
+  // suite plus the wiring and consumer suites that drive or mock the compile path. No route, DB or
+  // browser lane needed. Never nativeReuse.
+  affectedGroup('retrieval-compile-temporal',
+    /^nextjs\/lib\/retrieval-compile(?:\.test)?\.ts$/,
+    { unitFiles: ['lib/derived-data-admission.test.ts', 'lib/retrieval-compile-wiring.test.ts', 'lib/retrieval-compile.test.ts', 'lib/retrieval-index-status.test.ts'] }),
   ...Object.entries({ ...V34_PROGRAM_AFFECTED_OWNERS, ...V34_PROGRAM_PENDING_OWNERS }).map(([group, { paths, boundPaths = [], unitFiles, browserFiles, externalChecks }]) =>
     affectedGroup(group, new RegExp(`^nextjs/(?:${exactPathAlternation([...paths, ...boundPaths])})$`), { unitFiles, browserFiles, externalChecks, requireExecutedCheck: true })),
 ]);const regularModes = ['100644', '100755'];

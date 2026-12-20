@@ -4146,6 +4146,24 @@ test('affected retrieval-temporal admission: the ISO-day guard, temporal rerank 
   }
 });
 
+test('affected retrieval-compile-temporal admission: the compile orchestrator selects the owner and its direct suites', () => {
+  const unitFiles = ['lib/derived-data-admission.test.ts', 'lib/retrieval-compile-wiring.test.ts',
+    'lib/retrieval-compile.test.ts', 'lib/retrieval-index-status.test.ts'];
+  for (const path of ['nextjs/lib/retrieval-compile.ts', 'nextjs/lib/retrieval-compile.test.ts']) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['retrieval-compile-temporal'], path);
+  }
+  const map = affectedMap([affectedRecord('M', ['nextjs/lib/retrieval-compile.ts'])]);
+  assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles],
+    [[], [], ['retrieval-compile-temporal'], [...unitFiles].sort(), []], 'the compile orchestrator selects its four suites');
+  for (const sibling of ['nextjs/lib/retrieval-compile.ts.bak', 'nextjs/lib/retrieval-compile.tsx',
+    'nextjs/lib/retrieval-compile-extra.ts', 'nextjs/lib/retrieval-compile-wiring.ts']) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(sibling)).map(owner => owner.group), [], sibling);
+    const siblingMap = affectedMap([affectedRecord('A', [sibling], '000000', '100644')]);
+    assert.deepEqual([siblingMap.failures, siblingMap.unmappedPaths],
+      [['unmapped changed endpoint: ' + sibling], [sibling]], sibling);
+  }
+});
+
 // ---- Affected Home admission: thirty exact paths, ten direct suites and one browser suite in 1440/390/360/reduced-motion; the global
 // Vitest config is admitted apart from Home as finite shared test-discovery configuration ----
 import { HOME_AFFECTED_PATHS, HOME_AFFECTED_UNIT_FILES, HOME_AFFECTED_BROWSER_FILE, HOME_READER_HEADING_CSS_AFFECTED_PATHS, HOME_READER_HEADING_CSS_AFFECTED_UNIT_FILES, REPAIR_NODE_EVIDENCE_CONTRACT_FILE, REPAIR_NODE_GATE_RECEIPT_CONTRACT_FILE, VITEST_DISCOVERY_CONFIG_PATH, VITEST_DISCOVERY_INCLUDES, vitestDiscoveryConfigFailures } from './repair-scope.mjs';
@@ -8361,6 +8379,23 @@ test('affected gold-qa-eval runner admits the exact registered eval suite and re
   assert.ok(buildUnitArgs([file], '/tmp/reviewed-gold-qa-unit.json').includes(file));
   for (const sibling of ['eval/gold-qa/other.test.ts', 'eval/gold-qa/metrics.test.tsx', 'eval/ask-eval/metrics.test.ts']) {
     assert.throws(() => validateSelectedPath(sibling, 'unit', process.cwd()), /Unsupported unit path/);
+  }
+});
+import { EDGAR_PUBLIC_EVAL_AFFECTED_PATHS, EDGAR_PUBLIC_EVAL_AFFECTED_UNIT_FILES } from './repair-scope.mjs';
+// EDGAR public starter suite (PR #494): six exact repo-root paths select the Gold QA harness suite.
+test('affected edgar-public-eval owner: 6 exact root paths select the gold-qa unit suite; neighbours stay unmapped', () => {
+  const paths = ['eval/edgar_public/.gitignore', 'eval/edgar_public/LICENSE', 'eval/edgar_public/README.md', 'eval/edgar_public/check.mjs', 'eval/edgar_public/manifest.jcs.sha256', 'eval/edgar_public/manifest.json'];
+  const suites = ['eval/gold-qa/metrics.test.ts'];
+  assert.deepEqual([[...EDGAR_PUBLIC_EVAL_AFFECTED_PATHS], [...EDGAR_PUBLIC_EVAL_AFFECTED_UNIT_FILES]], [paths, suites]);
+  for (const path of paths) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(o => o.match.test(path)).map(o => o.group), ['edgar-public-eval'], path);
+    const map = affectedMap([affectedRecord('A', [path], '000000')]);
+    assert.deepEqual([map.failures, map.groups, map.unmappedPaths, map.unitFiles, map.browserFiles, map.databaseTests], [[], ['edgar-public-eval'], [], suites, [], []], path);
+    assert.deepEqual([map.runCdrWorkerChecks, map.runSelectorContracts, map.databaseChanged, map.nativeEvidence.disposition], [false, false, false, 'fresh-seven-case-native-run-required'], path);
+  }
+  for (const adjacent of ['eval/edgar_public/cache/doc.htm', 'eval/edgar_public/results/report.json', 'eval/edgar_public/other.mjs', 'eval/edgar_public/manifest.json.bak', 'nextjs/eval/edgar_public/manifest.json']) {
+    const unknown = affectedMap([affectedRecord('A', [adjacent], '000000')]);
+    assert.deepEqual([unknown.failures, unknown.unmappedPaths], [[`unmapped changed endpoint: ${adjacent}`], [adjacent]], adjacent);
   }
 });
 // Mail-order registration row: three exact paths select two direct suites and no browser suite; neighbours stay unmapped.

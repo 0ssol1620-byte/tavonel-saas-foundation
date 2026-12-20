@@ -328,6 +328,15 @@ describe("compile-time relative date resolution and annotation", () => {
     expect(extractReferenceDate("Date: 2023-02-30")).toBeNull();
   });
 
+  it("extractReferenceDate also reads bare LoCoMo session headings without a markdown prefix", () => {
+    // Indexed LoCoMo chunks carry these lines without "## " (locomo_c06_q010 / locomo_c08_q013).
+    expect(extractReferenceDate("Session 3 — 3:55 pm on 6 June, 2023")).toBe("2023-06-06");
+    expect(extractReferenceDate("Session 5 — 9:52 am on 12 April, 2022")).toBe("2022-04-12");
+    expect(extractReferenceDate("Session 1 - 1:56 pm on 8 May, 2023")).toBe("2023-05-08");
+    expect(extractReferenceDate("# Session 2 – 9:40 am on 15 May, 2023")).toBe("2023-05-15");
+    expect(extractReferenceDate("Session 5 — sometime in spring")).toBeNull();
+  });
+
   it("annotateRelativeDates annotates unambiguous relative expressions inline, leaves absolute dates untouched, and is idempotent", () => {
     const first = annotateRelativeDates("I went to the clinic yesterday and saw a doctor on 2023-05-01.", "2023-05-08");
     expect(first.text).toBe("I went to the clinic yesterday [2023-05-07] and saw a doctor on 2023-05-01.");
@@ -375,6 +384,23 @@ describe("compile-time relative date resolution and annotation", () => {
     expect(normalized.text).toContain("D2:1 Caroline: I met up with friends last Tuesday [2023-05-09].");
     expect(normalized.referenceDatesUsed).toEqual(["2023-05-08", "2023-05-15"]);
     expect(normalized.resolvedDates).toEqual(["2023-05-08", "2023-05-07", "2023-05-15", "2023-05-09"]);
+  });
+
+  it("normalizeTemporalTextWithReferenceDates resolves bare session headings: 'last week' in Session 5 lands in early April 2022", () => {
+    // locomo_c06_q010: indexed headless heading, adopted pup "last week" -> 2022-04-04..2022-04-10.
+    const transcript = [
+      "Session 5 — 9:52 am on 12 April, 2022",
+      "D5:1 James: I adopted a pup from a shelter in Stamford last week.",
+    ].join("\n");
+    const normalized = normalizeTemporalTextWithReferenceDates(transcript);
+    expect(normalized.text).toBe([
+      "Session 5 — 9:52 am on 12 April, 2022",
+      "D5:1 James: I adopted a pup from a shelter in Stamford last week [2022-04-04..2022-04-10].",
+    ].join("\n"));
+    expect(normalized.referenceDatesUsed).toEqual(["2022-04-12"]);
+    expect(normalized.annotations).toEqual([
+      expect.objectContaining({ matchedText: "last week", start: "2022-04-04", endInclusive: "2022-04-10", anchorDate: "2022-04-12" }),
+    ]);
   });
 
   it("normalizeTemporalTextWithReferenceDates uses fallbackReferenceDate and throws on a malformed fallback", () => {

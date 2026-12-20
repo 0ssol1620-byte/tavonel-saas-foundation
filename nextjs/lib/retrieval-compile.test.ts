@@ -210,6 +210,35 @@ describe("retrieval compile orchestration", () => {
     }
   });
 
+  it("annotates relative dates against session headings at compile time", async () => {
+    const artifact = buildArtifact();
+    const files = artifact.package.files as Array<{ path: string; content: string }>;
+    files[0].content = [
+      {
+        chunkId: "chunk-conv",
+        logicalId: "doc-conv#region-1",
+        sourceId: "doc-conv",
+        sourceVersionId: "e".repeat(64),
+        text: "Session 5 — 9:52 am on 12 April, 2022\nD5:1 James: I adopted a pup from a shelter in Stamford last week.",
+        pageNumber1: 1,
+        bbox1000: [10, 20, 30, 40],
+        claimIds: [],
+        entityIds: [],
+        evidenceId: "evidence-3",
+        authority: "informal",
+        authorityScore: 0.5,
+      },
+    ].map((chunk) => JSON.stringify(chunk)).join("\n");
+
+    const result = await compileRetrievalArtifacts({ ...baseInput(), artifact, embedder: null });
+    expect(result.ok).toBe(true);
+    const unitInsert = calls.find(
+      (call) => call.url.includes("foundation_retrieval_units") && call.method === "POST",
+    );
+    const rows = unitInsert?.body as Array<Record<string, unknown>>;
+    expect(rows.some((row) => String(row.text).includes("last week [2022-04-04..2022-04-10]"))).toBe(true);
+  });
+
   it("still produces a usable lexical-only index when no embedder is configured", async () => {
     const result = await compileRetrievalArtifacts({ ...baseInput(), embedder: null });
     expect(result.ok).toBe(true);
