@@ -4249,6 +4249,24 @@ test('affected PR #526 retrieval owners: financial concepts, metric fallback, ta
   }
 });
 
+test('affected PR #530 routes metadata and 404 cleanup owner maps its nine exact endpoints to their two suites', () => {
+  const paths = ['nextjs/app/customers/page.tsx', 'nextjs/app/film-2/page.tsx', 'nextjs/app/film-3/page.tsx',
+    'nextjs/app/film-4/page.tsx', 'nextjs/app/research/experiments/page.tsx', 'nextjs/components/policy-jump-index.tsx',
+    'nextjs/lib/not-found-metadata.test.ts', 'nextjs/lib/not-found-metadata.ts', 'nextjs/lib/trust-jump-index.test.ts'];
+  const unitFiles = ['lib/not-found-metadata.test.ts', 'lib/trust-jump-index.test.ts'];
+  for (const path of paths) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['routes-meta-404-cleanup'], path);
+    const map = affectedMap([affectedRecord('M', [path])]);
+    assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles],
+      [[], [], ['routes-meta-404-cleanup'], [...unitFiles].sort(), []], path);
+  }
+  for (const sibling of ['nextjs/app/film-5/page.tsx', 'nextjs/app/customers/page.tsx.bak', 'nextjs/app/research/experiments/page.tsx.bak',
+    'nextjs/components/policy-jump-index.test.tsx', 'nextjs/lib/trust-jump-index.ts', 'nextjs/lib/not-found-metadata.mjs']) {
+    const unknown = affectedMap([affectedRecord('A', [sibling], '000000')]);
+    assert.deepEqual([unknown.failures, unknown.unmappedPaths], [['unmapped changed endpoint: ' + sibling], [sibling]], sibling);
+  }
+});
+
 // ---- Affected Home admission: thirty exact paths, ten direct suites and one browser suite in 1440/390/360/reduced-motion; the global
 // Vitest config is admitted apart from Home as finite shared test-discovery configuration ----
 import { HOME_AFFECTED_PATHS, HOME_AFFECTED_UNIT_FILES, HOME_AFFECTED_BROWSER_FILE, HOME_READER_HEADING_CSS_AFFECTED_PATHS, HOME_READER_HEADING_CSS_AFFECTED_UNIT_FILES, REPAIR_NODE_EVIDENCE_CONTRACT_FILE, REPAIR_NODE_GATE_RECEIPT_CONTRACT_FILE, VITEST_DISCOVERY_CONFIG_PATH, VITEST_DISCOVERY_INCLUDES, vitestDiscoveryConfigFailures } from './repair-scope.mjs';
