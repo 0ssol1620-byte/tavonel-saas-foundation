@@ -8398,6 +8398,32 @@ test('affected edgar-public-eval owner: 6 exact root paths select the gold-qa un
     assert.deepEqual([unknown.failures, unknown.unmappedPaths], [[`unmapped changed endpoint: ${adjacent}`], [adjacent]], adjacent);
   }
 });
+import { DERIVED_DATA_GATE_AFFECTED_PATHS, DERIVED_DATA_GATE_AFFECTED_UNIT_FILES } from './repair-scope.mjs';
+// Derived customer-data gate (PR #501): seven exact paths select the gate consumer suites; neighbours stay unmapped.
+test('affected derived-data-gate owner: 7 exact paths select the gate consumer suites; neighbours stay unmapped', () => {
+  const paths = [
+    'app/api/documents/[id]/progress/route.test.ts',
+    'lib/collection-candidate-breakdown.test.ts',
+    'lib/derived-data-admission.test.ts',
+    'lib/derived-data-admission.ts',
+    'lib/progress-route.test.ts',
+    'lib/retrieval-index-status.test.ts',
+    'lib/world-source-access.test.ts',
+  ];
+  assert.deepEqual([...DERIVED_DATA_GATE_AFFECTED_PATHS], paths);
+  for (const file of DERIVED_DATA_GATE_AFFECTED_UNIT_FILES) assert.equal(validateSelectedPath(file, 'unit', process.cwd()), file);
+  for (const path of paths) {
+    const full = `nextjs/${path}`;
+    assert.ok(AFFECTED_GROUPS.filter(o => o.match.test(full)).some(o => o.group === 'derived-data-gate'), full);
+    const map = affectedMap([affectedRecord('M', [full])]);
+    assert.deepEqual([map.failures, map.unmappedPaths, map.browserFiles, map.databaseTests, map.databaseChanged], [[], [], [], [], false], full);
+    for (const suite of DERIVED_DATA_GATE_AFFECTED_UNIT_FILES) assert.ok(map.unitFiles.includes(suite), `${full} -> ${suite}`);
+  }
+  for (const adjacent of ['nextjs/lib/derived-data-admission.tsx', 'nextjs/lib/derived-data-admission.ts.bak', 'nextjs/lib/derived-data-admission-extra.ts']) {
+    const unknown = affectedMap([affectedRecord('A', [adjacent], '000000')]);
+    assert.deepEqual([unknown.failures, unknown.unmappedPaths], [[`unmapped changed endpoint: ${adjacent}`], [adjacent]], adjacent);
+  }
+});
 // Mail-order registration row: three exact paths select two direct suites and no browser suite; neighbours stay unmapped.
 test('affected legal-operator-disclosure owner: 3 exact paths select 2 direct suites; neighbours stay unmapped', () => {
   const suites = ['lib/legal-operator.test.ts', 'lib/legal-terms-consistency.test.ts'];

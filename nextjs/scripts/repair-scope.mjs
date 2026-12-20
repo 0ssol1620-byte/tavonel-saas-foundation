@@ -2087,6 +2087,54 @@ export const EDGAR_PUBLIC_EVAL_AFFECTED_PATHS = Object.freeze([
   'eval/edgar_public/check.mjs', 'eval/edgar_public/manifest.jcs.sha256', 'eval/edgar_public/manifest.json',
 ]);
 export const EDGAR_PUBLIC_EVAL_AFFECTED_UNIT_FILES = Object.freeze(['eval/gold-qa/metrics.test.ts']);
+// Derived customer-data read gate hardening (PR #501): the admission gate, its own suite and the suites that
+// change with it. Seven exact paths, no wildcard. The gate decides every derived read, so a change selects
+// each suite that imports or stubs it. No browser, database or CDR worker lane. Never nativeReuse.
+export const DERIVED_DATA_GATE_AFFECTED_PATHS = Object.freeze([
+  'app/api/documents/[id]/progress/route.test.ts',
+  'lib/collection-candidate-breakdown.test.ts',
+  'lib/derived-data-admission.test.ts',
+  'lib/derived-data-admission.ts',
+  'lib/progress-route.test.ts',
+  'lib/retrieval-index-status.test.ts',
+  'lib/world-source-access.test.ts',
+]);
+export const DERIVED_DATA_GATE_AFFECTED_UNIT_FILES = Object.freeze([
+  'app/api/documents/[id]/progress/route.test.ts',
+  'lib/acting-workspace.test.ts',
+  'lib/agent-mcp-tools-guidance.test.ts',
+  'lib/agent-mcp-tools.test.ts',
+  'lib/agent-proposals-security.test.ts',
+  'lib/agent-proposals-u37.test.ts',
+  'lib/answer-receipt-signing.test.ts',
+  'lib/answerability.test.ts',
+  'lib/ask-route-limits.test.ts',
+  'lib/ask-sota-reader.test.ts',
+  'lib/collection-candidate-breakdown.test.ts',
+  'lib/consumer-context/consumer-context-parity.test.ts',
+  'lib/derived-data-admission.test.ts',
+  'lib/document-derived-route-access.test.ts',
+  'lib/kqu-meter.test.ts',
+  'lib/member-projection-routes.test.ts',
+  'lib/member-projection.test.ts',
+  'lib/openapi-response-shape.switch-off.test.ts',
+  'lib/openapi-response-shape.test.ts',
+  'lib/progress-route.test.ts',
+  'lib/proposal-label-correction.test.ts',
+  'lib/remote-mcp-injection.test.ts',
+  'lib/retrieval-compile-wiring.test.ts',
+  'lib/retrieval-index-status.test.ts',
+  'lib/retrieval-pipeline-temporal.test.ts',
+  'lib/retrieval-pipeline.test.ts',
+  'lib/retrieval-sota-ablation-dry.test.ts',
+  'lib/retrieval-sota-flag-off.test.ts',
+  'lib/retrieval-sota-wiring.test.ts',
+  'lib/review-route.test.ts',
+  'lib/sota-measurement-route.test.ts',
+  'lib/synthetic-customer-journey.test.ts',
+  'lib/world-source-access.test.ts',
+  'lib/world-temporal-routes.test.ts',
+]);
 export const BENCHMARKS_PATH_MASK_AFFECTED_PATHS = Object.freeze([
   'app/arena/opengraph-image.tsx', 'app/benchmarks/page.tsx', 'app/research/notes/opengraph-image.tsx', 'content/benchmarks/model-arena-20260903.json',
   'lib/benchmarks-page.test.ts', 'lib/model-arena-artifact-builder.test.ts', 'lib/model-arena-page-data.test.ts', 'lib/model-arena-page-data.ts',
@@ -4234,6 +4282,9 @@ export const AFFECTED_GROUPS = Object.freeze([
   // edgar-public-eval: the six exact repo-root paths above select the Gold QA harness suite and no browser suite.
   affectedGroup('edgar-public-eval', new RegExp(`^(?:${exactPathAlternation(EDGAR_PUBLIC_EVAL_AFFECTED_PATHS)})$`),
     { unitFiles: EDGAR_PUBLIC_EVAL_AFFECTED_UNIT_FILES }),
+  // derived-data-gate: the seven exact paths above select the gate's consumer suites and no browser suite.
+  affectedGroup('derived-data-gate', new RegExp(`^nextjs/(?:${exactPathAlternation(DERIVED_DATA_GATE_AFFECTED_PATHS)})$`),
+    { unitFiles: DERIVED_DATA_GATE_AFFECTED_UNIT_FILES }),
   // OCR JSON read bound: the seven exact paths above select fifteen direct suites and no browser suite.
   affectedGroup('ocr-json-bound', new RegExp(`^nextjs/(?:${exactPathAlternation(OCR_JSON_BOUND_AFFECTED_PATHS)})$`),
     { unitFiles: OCR_JSON_BOUND_AFFECTED_UNIT_FILES }),
