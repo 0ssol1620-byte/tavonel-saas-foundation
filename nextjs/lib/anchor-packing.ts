@@ -13,18 +13,25 @@ import { SOTA_SEMANTIC_ANCHOR_K } from "./sota-fusion";
     2. Low-relevance candidates (below tau_min = 0.25) take slots ahead of better
        evidence and dilute the context the reader actually needs.
 
-  This module composes four deterministic steps:
+  This module composes five deterministic steps:
 
     1. Pin up to Anchor-3 candidates first (highest cross-encoder scores; the
        caller already excludes stubs shorter than 20 chars).
-    2. Greedily pack the remaining candidates in rerank order, deferring any
+    2. Pack the caller's preferred order (backfillIds, e.g. the MMR top-K) next,
+       regardless of tau_min. A candidate the caller's relevance+diversity
+       selection already chose must not lose its slot to a non-preferred
+       candidate that merely clears an uncalibrated absolute floor: on Wave 2 R2
+       q-a10, eight non-anchor passages cleared 0.25 (several content-free FIG.
+       stubs) and took eight of ten slots, leaving one backfill slot and dropping
+       the wheel 14/15 passages that the MMR selection had ranked into the
+       top-10.
+    3. Greedily pack the remaining candidates in rerank order, deferring any
        non-anchor whose normalized reranker probability is below tau_min.
-    3. Backfill free slots (up to the limit) from the deferred candidates, in the
-       caller's backfill order (RRF/MMR), then rank order. tau_min orders
-       candidates; it never empties a slot. bge-reranker-base raw scores are not
-       calibrated to an absolute floor: as a hard drop, 0.25 removed every
-       non-anchor on 9 of 20 canary questions.
-    4. Drop any candidate whose cosine similarity to an already-selected
+    4. Backfill free slots (up to the limit) from the deferred candidates in
+       rank order. tau_min orders candidates; it never empties a slot.
+       bge-reranker-base raw scores are not calibrated to an absolute floor: as a
+       hard drop, 0.25 removed every non-anchor on 9 of 20 canary questions.
+    5. Drop any candidate whose cosine similarity to an already-selected
        candidate is >= duplicateCosineThreshold (0.88), and skip candidates that
        would exceed the token budget (per-unit overhead 16 tokens). A
        near-duplicate is kept when it carries a figure label (FIG. 2a) or
@@ -77,7 +84,11 @@ export type AnchorPackingCandidate = {
 export type AnchorPackingOptions = {
   /** Candidate ids exempt from tau_min and packed first (in this order, filing boilerplate last). */
   anchorIds?: readonly string[];
-  /** Preferred order (e.g. the MMR top-K) for backfilling candidates deferred by tauMin. */
+  /**
+   * Caller's preferred order (e.g. the MMR top-K). Listed candidates are packed
+   * right after the anchors ahead of the tau_min floor and keep this order;
+   * candidates not listed keep rank order and remain subject to tau_min.
+   */
   backfillIds?: readonly string[];
   tokenBudget?: number;
   tauMin?: number;
@@ -278,11 +289,21 @@ export function selectAnchorPacked(
     .slice(0, demoted.length);
   const anchors = [...pinned.filter((candidate) => !demoted.includes(candidate)), ...substitutes, ...demoted];
 
-  const ordered: Array<{ candidate: AnchorPackingCandidate; isAnchor: boolean }> = [
-    ...anchors.map((candidate) => ({ candidate, isAnchor: true })),
-    ...[...byId.values()]
-      .filter((candidate) => !anchors.includes(candidate))
-      .map((candidate) => ({ candidate, isAnchor: false })),
+  const anchorSet = new Set(anchors);
+  const nonAnchors = [...byId.values()].filter((candidate) => !anchorSet.has(candidate));
+  // The caller's preferred order is packed ahead of the tau floor. Ignore ids
+  // that are absent, repeated, or already handled as anchors.
+  const preferred = [...new Set(backfillIds)]
+    .map((id) => byId.get(id))
+    .filter((candidate): candidate is AnchorPackingCandidate => candidate !== undefined && !anchorSet.has(candidate));
+  const preferredSet = new Set(preferred);
+
+  const ordered: Array<{ candidate: AnchorPackingCandidate; isAnchor: boolean; isPreferred: boolean }> = [
+    ...anchors.map((candidate) => ({ candidate, isAnchor: true, isPreferred: false })),
+    ...preferred.map((candidate) => ({ candidate, isAnchor: false, isPreferred: true })),
+    ...nonAnchors
+      .filter((candidate) => !preferredSet.has(candidate))
+      .map((candidate) => ({ candidate, isAnchor: false, isPreferred: false })),
   ];
 
   const useEmbeddings = ordered.length > 0 && ordered.every(({ candidate }) => isFiniteVector(candidate.embedding));
@@ -338,10 +359,10 @@ export function selectAnchorPacked(
     return true;
   };
 
-  for (const { candidate, isAnchor } of ordered) {
+  for (const { candidate, isAnchor, isPreferred } of ordered) {
     if (limit !== undefined && selected.length >= limit) break;
 
-    if (!isAnchor && rerankProbability(candidate.rerankScore) < tauMin) {
+    if (!isAnchor && !isPreferred && rerankProbability(candidate.rerankScore) < tauMin) {
       deferred.push(candidate);
       continue;
     }
@@ -349,12 +370,9 @@ export function selectAnchorPacked(
     if (tryAdd(candidate) && isAnchor) anchorsSelected.push(candidate.id);
   }
 
-  // Backfill: the sort is stable, so ids outside backfillIds keep their rank order.
-  const backfillRank = new Map(backfillIds.map((id, index) => [id, index]));
-  const rankOf = (candidate: AnchorPackingCandidate): number => backfillRank.get(candidate.id) ?? backfillIds.length;
   const backfillTarget = limit ?? ANCHOR_PACKING_MIN_KEEP;
   const droppedByTauMinIds: string[] = [];
-  for (const candidate of [...deferred].sort((left, right) => rankOf(left) - rankOf(right))) {
+  for (const candidate of deferred) {
     if (selected.length >= backfillTarget) droppedByTauMinIds.push(candidate.id);
     else tryAdd(candidate);
   }

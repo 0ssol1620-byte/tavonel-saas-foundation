@@ -41,25 +41,30 @@ Algorithm:
 
 1. Pin up to **3** reranked anchors first (stubs shorter than 20 characters are already
    excluded by `pickSemanticAnchors`).
-2. Walk the remaining World-Gate-eligible candidates in rank order and defer any non-anchor
+2. Pack the caller's preferred order (`backfillIds`, the MMR top-K when MMR runs) right after
+   the anchors, ahead of `tauMin`. A candidate the caller's relevance+diversity selection
+   already chose is not displaced by a non-preferred candidate that merely clears the
+   uncalibrated floor. On Wave 2 R2 `q-a10`, eight non-anchor passages cleared 0.25 (several
+   content-free `FIG.` stubs) and took eight of ten slots, leaving one backfill slot and
+   dropping the wheel 14/15 passages the MMR selection had ranked into the top-10.
+3. Walk the remaining World-Gate-eligible candidates in rank order and defer any non-anchor
    whose normalized reranker probability is below `tauMin` (**0.25**). The floor is a
    priority, not a drop: see step 5.
    - Scores in `[0, 1]` are treated as already-normalized probabilities (TEI/Workers AI
      adapters); scores outside that range are mapped through the logistic sigmoid.
-3. Drop any candidate whose cosine similarity to an already-selected candidate is
+4. Drop any candidate whose cosine similarity to an already-selected candidate is
    `>= duplicateCosineThreshold` (**0.88**). Embeddings are loaded for the eligible
    candidates from `foundation_retrieval_embeddings` scoped to
    `(workspace_key, retrieval_profile_id, unit_id in (...))`; if that read fails or rows are
    missing, the stage degrades to deterministic token-frequency cosine over the same text
-   and records a degradation instead of failing the request.
-4. Skip candidates that would exceed the token budget (`tokenBudget`, default **1,250**,
-   plus **16** framing tokens per unit) and continue greedily; the final packet is also
-   capped by `contextLimit`.
-5. Backfill the slots still free (up to `contextLimit`) from the deferred candidates, in
-   MMR selection order (rank order when MMR does not run), under the same duplicate and
-   budget checks. `packingDroppedByTauMin` counts only deferred candidates left without a
-   slot. The default 1,250-token budget can still end the packet before `contextLimit`;
-   raise `tokenBudget` if the arm should reach it with long units.
+   and records a degradation instead of failing the request. Skip candidates that would
+   exceed the token budget (`tokenBudget`, default **1,250**, plus **16** framing tokens per
+   unit) and continue greedily; the final packet is also capped by `contextLimit`.
+5. Backfill the slots still free (up to `contextLimit`) from the deferred candidates in rank
+   order, under the same duplicate and budget checks. `packingDroppedByTauMin` counts only
+   deferred candidates left without a slot. The default 1,250-token budget can still end the
+   packet before `contextLimit`; raise `tokenBudget` if the arm should reach it with long
+   units.
 6. If the reranker did not run (`rerankerApplied = false`), packing is skipped safely with
    degradation `sota anchor packing skipped: reranker not applied` and the previous
    selection path (MMR / ranked top-K) applies.
