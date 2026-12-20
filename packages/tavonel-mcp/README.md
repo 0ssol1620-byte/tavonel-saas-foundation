@@ -39,6 +39,19 @@ Tools (9, all read-only): `list_sources`, `list_worlds`, `get_world`,
 `search_world`, `ask_world`, `get_object`, `get_relation`, `get_evidence`,
 `download_package`.
 
+## Errors and the C1 reader
+
+A failed tool call returns `isError: true` with the API's own status and code in
+`API_ERROR_<status>: <code>` form — for example
+`API_ERROR_403: CUSTOMER_DATA_NOT_ENABLED_FOR_WORKSPACE`,
+`API_ERROR_403: CONNECTOR_SOURCE_ACCESS_DENIED`, and
+`API_ERROR_503: CONNECTOR_SOURCE_ACCESS_UNAVAILABLE`.
+
+`ask_world` sends only `{ question }` and never opts into the C1 Ask reader. A
+`reader` argument is refused as
+`INPUT_INVALID: ask_world has no argument "reader"`, so the reader and its
+`SOTA_READER_CONFIG_INVALID` response cannot be reached from this package.
+
 ## Checks
 
 ```sh
