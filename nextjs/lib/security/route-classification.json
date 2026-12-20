@@ -91,7 +91,8 @@
       "methods": [
         "POST"
       ],
-      "credential": "bearer:api-key-or-supabase-jwt"
+      "credential": "bearer:api-key-or-supabase-jwt",
+      "note": "Reader opt-in (default OFF): only when TAVONEL_SOTA_ASK_READER covers the collection (all or collections:<id>,<id>) with ..._READER_BASE_URL (https) and ..._READER_API_KEY set and the request body sends reader.enabled=true, a grounded compiled answer also calls the configured external chat-completions provider with instruction-filtered evidence and adds a model-written reader field. answer, citations, answerMode and the signed receipt do not change; provider errors add no reader field and are never surfaced."
     },
     "app/api/collections/[id]/promote/route.ts": {
       "type": "A-bearer",
@@ -379,7 +380,7 @@
         "POST"
       ],
       "credential": "bearer:shared-secret",
-      "note": "MEASUREMENT ONLY (lib/sota-measurement.ts): 404 unless TAVONEL_SOTA_MEASUREMENT_ROUTE=enabled in the process env, which no deployed config sets. Bearer token from TAVONEL_SOTA_MEASUREMENT_TOKEN compared as sha256 digests in constant time, plus a bench-workspace allow-list from TAVONEL_SOTA_MEASUREMENT_WORKSPACES checked before any store read. Reads the allow-listed bench workspace only; response is a separate public DTO without ranks or scores."
+      "note": "MEASUREMENT ONLY (lib/sota-measurement.ts): 404 unless TAVONEL_SOTA_MEASUREMENT_ROUTE=enabled in the process env, which no deployed config sets. Bearer token from TAVONEL_SOTA_MEASUREMENT_TOKEN compared as sha256 digests in constant time, plus a bench-workspace allow-list from TAVONEL_SOTA_MEASUREMENT_WORKSPACES checked before any store read. Reads the allow-listed bench workspace only; response is a separate public DTO without ranks or scores. With TAVONEL_SOTA_MEASUREMENT_READER=enabled, ..._READER_BASE_URL (https) and ..._READER_API_KEY set and the request body opting in with reader.enabled=true, it also sends instruction-filtered evidence from that bench workspace to the configured external chat-completions provider; the reader is off by default, a requested-but-unconfigured reader is 503 before any store read, and provider error bodies are never surfaced."
     },
     "app/api/internal/sli-alerts/route.ts": {
       "type": "A-bearer",
