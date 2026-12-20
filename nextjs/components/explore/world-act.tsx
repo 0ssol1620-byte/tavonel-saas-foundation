@@ -18,6 +18,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { ArrowRight, ChevronLeft, ChevronRight, FileText, Focus } from "lucide-react";
 import WorldCanvas from "@/components/world-visual/world-canvas";
 import WorldGlobeLayer from "./world-globe-layer";
+import { useAmbientMotion } from "./use-ambient-motion";
 import ParallelView from "./parallel-view";
 import styles from "./explore-stage.module.css";
 import { EXPLORE_COPY } from "@/lib/explore-story";
@@ -41,6 +42,7 @@ export default function WorldAct({
   onOpen,
   reduced,
   settled,
+  obscured = false,
 }: {
   model: VisualWorldModel;
   layout: VisualLayout;
@@ -50,8 +52,14 @@ export default function WorldAct({
   onOpen: (id: string) => void;
   reduced: boolean;
   settled: boolean;
+  /* A modal covers the stage (Ask, the technical drawer, the MCP packet), so the loops rest. */
+  obscured?: boolean;
 }) {
   const [paused, setPaused] = useState(false);
+  const actRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const ambient = useAmbientMotion(actRef, stageRef, obscured);
+  const resting = paused || ambient === "rest";
   const nodeById = new Map(model.nodes.map((node) => [node.id, node] as const));
   const drawn = layout.placements
     .map((placement) => nodeById.get(placement.id))
@@ -104,9 +112,9 @@ export default function WorldAct({
   const cropText = excerpt.length > 260 ? `${excerpt.slice(0, 260).trimEnd()}…` : excerpt;
 
   return (
-    <div className={styles.worldAct} data-paused={paused ? "1" : "0"}>
+    <div ref={actRef} className={styles.worldAct} data-paused={paused ? "1" : "0"} data-ambient={ambient}>
       <div className={styles.atlas}>
-        <div className={styles.worldGlobeStage} data-world-globe-stage="1">
+        <div ref={stageRef} className={styles.worldGlobeStage} data-world-globe-stage="1">
           <WorldGlobeLayer layout={layout} selectedId={selectedId} reduced={reduced || paused} />
           <div className={styles.atlasShine} aria-hidden="true" />
           <WorldCanvas
@@ -123,6 +131,7 @@ export default function WorldAct({
               packets keep flowing while the control says the scene is paused (WCAG 2.2.2).
             */
             reduced={reduced || paused}
+            ambient={resting ? "rest" : "run"}
             settled={settled}
             transparentField
             label="Compiled World, selected objects"

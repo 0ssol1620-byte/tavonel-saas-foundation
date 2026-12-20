@@ -4032,6 +4032,13 @@ export const AFFECTED_GROUPS = Object.freeze([
   // UI, so never nativeReuse. Kept separate from the exact eleven-path ordinary Explore owner pinned by the CI contracts.
   affectedGroup('explore-redesign-stage', /^nextjs\/components\/explore\/(?:change-diff-bar|mcp-packet-viewer|world-act|world-globe-layer)\.tsx$/,
     { unitFiles: ['lib/explore-entry-proof.test.ts', 'lib/explore-sample.test.ts', 'lib/explore-story.test.ts', 'lib/visual-world-model.test.ts', 'components/explore/evidence-workbench.test.tsx'], browserFiles: ['e2e/explore.spec.ts'] }),
+  // World act ambient motion (2026-12-20): the idle/tab/modal guard for the globe and edge-packet
+  // loops, its hook, its suite and the one 1440 browser spec that counts the browser's running
+  // animations. Product UI, so never nativeReuse.
+  affectedGroup('explore-ambient-motion',
+    /^nextjs\/(?:lib\/ambient-motion(?:\.test)?\.ts|components\/explore\/use-ambient-motion\.ts|e2e\/world-ambient-motion\.spec\.ts)$/,
+    { unitFiles: ['lib/ambient-motion.test.ts', 'lib/explore-entry-proof.test.ts', 'lib/explore-sample.test.ts', 'lib/explore-story.test.ts', 'lib/visual-world-model.test.ts', 'components/explore/evidence-workbench.test.tsx'],
+      browserFiles: ['e2e/world-ambient-motion.spec.ts'] }),
   // Explore touch-targets spec (2026-12-20): the 44px mobile touch floor and the World field pager staying focused
   // and clear of the sticky header. Product QA's product-qa-shard step runs every width project with no file filter,
   // so the spec is that job's claim at 390, where both cases run; Repair has no reviewed project row for it.
