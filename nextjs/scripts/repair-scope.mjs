@@ -4234,6 +4234,16 @@ export const AFFECTED_GROUPS = Object.freeze([
   // Workspace membership: the two exact paths above select the one direct suite only; no browser, database, worker or build lane.
   affectedGroup('workspace-membership', new RegExp(`^nextjs/(?:${exactPathAlternation(WORKSPACE_MEMBERSHIP_AFFECTED_PATHS)})$`),
     { unitFiles: WORKSPACE_MEMBERSHIP_AFFECTED_UNIT_FILES }),
+  // P1 Workspace/IDE polish (2026-12-21, PR #529): the enterprise admin console's component and
+  // stylesheet (V34 token scope and light semantic tokens), the Change Inbox component and
+  // stylesheet, and the Operations instrument stylesheet. Five exact paths, no glob; they select
+  // the four direct suites that import or read them (brand-copy reads the Change Inbox copy list,
+  // change-inbox reads its component, workspace-mobile-layout reads both stylesheets, and
+  // preflight-report renders OperationsUltimate). No browser, database, worker or build lane.
+  // Product UI, so never nativeReuse.
+  affectedGroup('p1-workspace-ide',
+    /^nextjs\/(?:app\/enterprise\/(?:enterprise-console\.tsx|enterprise\.css)|components\/(?:change-inbox(?:\.module\.css|\.tsx)|operations-ultimate\.module\.css))$/,
+    { unitFiles: ['lib/brand-copy.test.ts', 'lib/change-inbox.test.ts', 'lib/preflight-report.test.ts', 'lib/workspace-mobile-layout.test.ts'] }),
   // Workspace IA contract baseline (WSR PR1): the four exact paths above select the two direct suites only;
   // no browser, database, worker or build lane.
   affectedGroup('workspace-ia', new RegExp(`^nextjs/(?:${exactPathAlternation(WORKSPACE_IA_AFFECTED_PATHS)})$`),
