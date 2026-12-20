@@ -1,11 +1,11 @@
 /* Proposals panel -- hairlines, no hue. State is carried by its word, never by colour alone. Text is 12px or larger. */
 
 .surface {
-  --cp-ink: var(--text-hi, #edeae4);
-  --cp-muted: var(--text-lo, #7d878d);
-  --cp-line: var(--hairline, #23282d);
-  --cp-line-hi: var(--hairline-hi, #2e353b);
-  --cp-changed: var(--changed, #f2a65a);
+  --cp-ink: var(--text-hi, #18241e);
+  --cp-muted: var(--text-lo, #465b4e);
+  --cp-line: var(--hairline, #d8ded5);
+  --cp-line-hi: var(--hairline-hi, #c6c3bc);
+  --cp-changed: var(--changed, #8c5217);
   display: grid;
   gap: 14px;
   min-width: 0;
@@ -20,7 +20,7 @@
 .problem { margin: 0; padding: 10px 12px; border: 1px solid var(--cp-changed); color: var(--cp-ink); font-size: 13px; }
 
 .list { display: grid; gap: 1px; margin: 0; padding: 0; list-style: none; background: var(--cp-line); }
-.row { display: grid; gap: 8px; padding: 12px; background: var(--ground, #08090a); min-width: 0; }
+.row { display: grid; gap: 8px; padding: 12px; background: var(--ground, #f7f8f4); min-width: 0; }
 .state { color: var(--cp-muted); font: 12px var(--f-mono, monospace); letter-spacing: .08em; text-transform: uppercase; }
 .preview { margin: 0; color: var(--cp-ink); font-size: 13px; overflow-wrap: anywhere; }
 .id { font: 12px var(--f-mono, monospace); overflow-wrap: anywhere; }

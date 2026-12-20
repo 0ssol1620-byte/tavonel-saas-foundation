@@ -1,11 +1,11 @@
 /* Agent access -- hairlines, no hue; text 12px or larger; long labels wrap instead of widening a 360 px screen. */
 
 .panel {
-  --aa-ink: var(--text-hi, #edeae4);
-  --aa-muted: var(--text-lo, #7d878d);
-  --aa-line: var(--hairline, #23282d);
-  --aa-line-hi: var(--hairline-hi, #2e353b);
-  --aa-changed: var(--changed, #f2a65a);
+  --aa-ink: var(--text-hi, #18241e);
+  --aa-muted: var(--text-lo, #465b4e);
+  --aa-line: var(--hairline, #d8ded5);
+  --aa-line-hi: var(--hairline-hi, #c6c3bc);
+  --aa-changed: var(--changed, #8c5217);
   display: grid;
   gap: 14px;
   min-width: 0;
@@ -33,9 +33,9 @@
 @media (pointer: coarse) { .action { min-height: 44px; min-width: 44px; } }
 
 .list { display: grid; gap: 1px; margin: 0; padding: 0; list-style: none; background: var(--aa-line); }
-.row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 12px; background: var(--ground, #08090a); min-width: 0; }
+.row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 12px; background: var(--ground, #f7f8f4); min-width: 0; }
 .row > div { min-width: 0; overflow-wrap: anywhere; }
 .row[data-revoked="true"] { color: var(--aa-muted); }
 
 .activity { display: grid; gap: 8px; flex-basis: 100%; min-width: 0; }
-.activityRow { padding: 8px 12px; background: var(--ground, #08090a); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.activityRow { padding: 8px 12px; background: var(--ground, #f7f8f4); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }

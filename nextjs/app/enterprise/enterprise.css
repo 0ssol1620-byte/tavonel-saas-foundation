@@ -1,4 +1,32 @@
-.enterprise-page { min-height: 100vh; background: var(--ground); color: var(--text-mid); padding-bottom: 80px; }
+/*
+  D-01: /workspace/admin renders outside WorkspaceUltimateShell, so the dark :root tokens leaked
+  through. The console carries the V34 token scope (.site) and re-points the semantic names it
+  paints with to the light V34 palette on <main> itself.
+*/
+.enterprise-page {
+  --ground: var(--v34-paper, #f7f8f4);
+  --g1: var(--v34-white, #ffffff);
+  --g2: var(--v34-green, #ebf0e7);
+  --g3: var(--v34-route-foot, #e5ede0);
+  --hairline: var(--v34-line, #d8ded5);
+  --hairline-hi: var(--v34-rule, #cbd3c8);
+  --text-hi: var(--v34-ink, #18241e);
+  --text-mid: var(--v34-body, #3e5145);
+  --text-lo: var(--v34-muted, #465b4e);
+  --verified: var(--v34-ok, #256b39);
+  --verified-dim: var(--v34-control-border, #6b8374);
+  --verified-deep: var(--v34-green, #ebf0e7);
+  --changed: var(--tv-changed, #8c5217);
+  --changed-dim: var(--v34-rule, #cbd3c8);
+  --changed-deep: var(--v34-green, #ebf0e7);
+  color-scheme: light;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--ground);
+  color: var(--text-mid);
+  font-family: var(--v34-font, var(--f-sans));
+  padding-bottom: 80px;
+}
 .enterprise-header { height: 52px; border-bottom: 1px solid var(--hairline); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 0 clamp(18px, 4vw, 64px); font: 12px/1 var(--f-mono); letter-spacing: .13em; }
 .enterprise-header a, .enterprise-header button { display: inline-flex; align-items: center; gap: 8px; color: var(--text-lo); }
 .enterprise-header button { justify-self: end; }
@@ -78,6 +106,6 @@
 .membership-created h4 { margin: 0 0 6px; color: var(--text-hi); font-size: 15px; overflow-wrap: anywhere; }
 .membership-created > p:first-of-type { margin: 0 0 14px; color: var(--text-lo); font: 12px/1.5 var(--f-mono); }
 .membership-token { margin-bottom: 12px; }
-@media (max-width: 900px) { .enterprise-metrics { grid-template-columns: repeat(2, 1fr); }.enterprise-metric { border-bottom: 1px solid var(--hairline); }.enterprise-columns { grid-template-columns: 1fr; gap: 0; padding: 0 18px; }.enterprise-policy-grid { grid-template-columns: 1fr 1fr; } }
-@media (max-width: 620px) { .enterprise-header { grid-template-columns: 1fr 1fr; }.enterprise-header > span { display: none; }.enterprise-hero { padding-top: 60px; }.enterprise-hero h1 { font-size: 46px; }.enterprise-section { margin-left: 14px; margin-right: 14px; padding: 20px; }.enterprise-metrics, .enterprise-policy-grid { grid-template-columns: 1fr; }.enterprise-metric { border-right: 0; }.enterprise-footer { margin: 30px 18px 0; grid-template-columns: 1fr; gap: 10px; }.membership-row, .membership-form { grid-template-columns: minmax(0, 1fr); }.membership-actions > *, .membership-confirm > *, .membership-form .enterprise-primary { flex: 1 1 100%; justify-content: center; } }
+@media (max-width: 900px) { .enterprise-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }.enterprise-metric { border-bottom: 1px solid var(--hairline); }.enterprise-metric:nth-child(2n) { border-right: 0; }.enterprise-columns { grid-template-columns: 1fr; gap: 0; padding: 0 18px; }.enterprise-policy-grid { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 620px) { .enterprise-columns { padding: 0; }.enterprise-policy-grid input, .enterprise-policy-grid select, .membership select, .membership input { font-size: 16px; }.enterprise-header { grid-template-columns: 1fr 1fr; }.enterprise-header > span { display: none; }.enterprise-hero { padding-top: 60px; }.enterprise-hero h1 { font-size: 46px; }.enterprise-section { margin-left: 14px; margin-right: 14px; padding: 20px; }.enterprise-metrics, .enterprise-policy-grid { grid-template-columns: 1fr; }.enterprise-metric { border-right: 0; }.enterprise-footer { margin: 30px 18px 0; grid-template-columns: 1fr; gap: 10px; }.membership-row, .membership-form { grid-template-columns: minmax(0, 1fr); }.membership-actions > *, .membership-confirm > *, .membership-form .enterprise-primary { flex: 1 1 100%; justify-content: center; } }
 @media (prefers-reduced-motion: reduce) { .enterprise-page *, .enterprise-page *::before, .enterprise-page *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; } }

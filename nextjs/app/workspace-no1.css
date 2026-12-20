@@ -401,7 +401,7 @@
    which on a full-height desktop rail opened it off the top of the viewport. These rules load
    after one-path.css and replace that block; see the cross-lane request to delete it there. */
 .workspace.one-path-workspace .one-path-more > summary {
-  min-height: 40px; display: grid; grid-template-columns: 20px minmax(0, 1fr); align-items: center; gap: 10px;
+  min-height: 44px; display: grid; grid-template-columns: 20px minmax(0, 1fr); align-items: center; gap: 10px;
   padding: 8px 10px; border-radius: var(--ws-radius);
   color: var(--text-lo); font: 500 14px/1.2 var(--f-sans); text-align: left;
 }
@@ -880,4 +880,31 @@
   .workspace.one-path-workspace .workspace-content .board-filters button[aria-pressed="false"]:hover { background: var(--v34-secondary-hover); color: var(--v34-ink); }
   .workspace.one-path-workspace .workspace-content .board-filters button[aria-pressed="true"]:hover { background: var(--v34-step-bg); color: var(--v34-white); }
 }
+
+/* ---- M-03 / M-13: touch targets on phones and coarse pointers -------------------------------------
+   Every workspace control meets the 44px touch-target contract at phone and tablet widths. The
+   desktop sizes above stay for a fine pointer; a tap target never shrinks below 44px. */
+@media (max-width: 1023px), (pointer: coarse) {
+  .one-path-workspace .notice.static button,
+  .one-path-workspace .workspace-attention-items button,
+  .one-path-workspace .workspace-attention-actions button,
+  .one-path-workspace .workspace-getting-started-actions > button:not(.text),
+  .one-path-workspace .workspace-getting-started-actions > a,
+  .one-path-workspace .board-filters button,
+  .one-path-workspace .board-dismiss,
+  .one-path-workspace .board-more,
+  .one-path-workspace .review-decision-actions button,
+  .one-path-workspace .world-actions button,
+  .one-path-workspace .version-list button,
+  .one-path-workspace .ask-studio form button,
+  .one-path-workspace .ask-result button,
+  .one-path-workspace .billing-actions button,
+  .one-path-workspace .billing-actions a { min-height: 44px; }
+  .one-path-workspace .board-search input { min-height: 44px; }
+}
+
+/* ---- Review Activate: candidate changes (R-01) ------------------------------------------------
+   The artifact diff sits with the activation decision, not only in the Versions lens. */
+.one-path-workspace .review-diff { display: grid; gap: 10px; margin-bottom: 18px; padding-bottom: 18px; border-bottom: 1px solid var(--hairline); min-width: 0; }
+.one-path-workspace .review-diff > h3 { margin: 0; color: var(--text-hi); font: 650 1rem/1.3 var(--v34-font); }
 }

@@ -211,7 +211,7 @@ export default function ChangeInbox({ model, collectionId, names }: Props) {
                   <span className={styles.status}>{selected.after.status}</span>
                 </h3>
 
-                {pairState === "loading" ? <p className={styles.note}>Reading both compiled versions…</p> : null}
+                {pairState === "loading" ? <p className={styles.note} role="status">Reading both compiled versions…</p> : null}
                 {pairState === "unavailable" ? (
                   <p className={styles.note} role="status">
                     One side of this comparison could not be read, so no count is shown for it.

@@ -4,10 +4,10 @@
   gap: 6px;
   min-height: 24px;
   padding: 2px 10px;
-  border: 1px solid var(--v34-fg-border, var(--v34-control-border));
-  border-radius: var(--v34-radius-pill);
-  color: var(--v34-fg-muted, var(--v34-muted));
-  font-size: var(--v34-eyebrow);
+  border: 1px solid var(--v34-fg-border, var(--v34-control-border, currentColor));
+  border-radius: var(--v34-radius-pill, 999px);
+  color: var(--v34-fg-muted, var(--v34-muted, currentColor));
+  font-size: var(--v34-eyebrow, 0.75rem);
   font-weight: 650;
   letter-spacing: 0.04em;
   line-height: 1.3;

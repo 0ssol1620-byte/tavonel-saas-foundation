@@ -31,7 +31,7 @@
 .stage span { color: var(--text-lo); font-size: 12px; line-height: 1.5; }
 .stage[data-state="done"] b { color: var(--verified); }
 .stage[data-state="active"] b { color: var(--changed); }
-.stage[data-state="held"] b, .stage[data-state="failed"] b { color: var(--danger, #d96b55); }
+.stage[data-state="held"] b, .stage[data-state="failed"] b { color: var(--danger, #952d2b); }
 .receipt { margin-top: 16px; padding-top: 13px; border-top: 1px solid var(--hairline); }
 .empty { padding: 28px 18px; color: var(--text-lo); font-size: 12px; }
 .events { margin: 0; padding: 0; list-style: none; }
