@@ -59,7 +59,11 @@ const scenarios: Record<string, (sota: Record<string, unknown> | undefined) => R
   },
 };
 
-const ALL_FALSE = { bm25: false, exact: false, multihop: { decompose: false, bridgeHop: false, graphDepth2: false } };
+const ALL_FALSE = {
+  bm25: false, exact: false, chunk: false, claim: false, entity: false,
+  mmr: false, packing: false, ppr: false, linkExpansion: false,
+  multihop: { decompose: false, bridgeHop: false, graphDepth2: false },
+};
 
 async function capture(name: string, sota: Record<string, unknown> | undefined) {
   harness.reset();
