@@ -13,6 +13,23 @@ to `runRetrievalPipeline`. Nothing in production sets any SOTA switch.
 Flag on with a missing token or an empty allow-list is 503, never an open door.
 Optional: `TAVONEL_SOTA_MEASUREMENT_CODE_SHA` is echoed in the receipt.
 
+## Reader arm (default OFF, 2026-12-20)
+
+The C1 reader (`lib/sota-reader.ts`) is off unless all three vars are set and the
+request body asks for it with `"reader": {"enabled": true}`:
+
+1. `TAVONEL_SOTA_MEASUREMENT_READER=enabled`
+2. `TAVONEL_SOTA_MEASUREMENT_READER_BASE_URL` — https base URL of a chat-completions provider
+3. `TAVONEL_SOTA_MEASUREMENT_READER_API_KEY`
+
+Asked for but not configured is 503 `MEASUREMENT_READER_NOT_CONFIGURED`, returned before
+any store read. When active, the route sends the instruction-filtered evidence units from
+the allow-listed bench workspace (uncitable units dropped, newlines flattened) to the
+configured provider and adds `reader: { result, withheldUnits }` to the response. Provider
+errors surface as `reader.result.ok=false` without the provider body. Ask has separate
+`TAVONEL_SOTA_ASK_READER`, `..._READER_BASE_URL` and `..._READER_API_KEY` vars and stays
+off independently.
+
 ## Preview only
 
 Vercel builds a Preview for a commit whose subject line contains `[preview]`

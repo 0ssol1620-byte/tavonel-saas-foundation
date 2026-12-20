@@ -9,9 +9,11 @@
  *   TAVONEL_EVAL_WORKSPACE_TOKEN=<redacted> node --experimental-strip-types eval/gold-qa/run_gold_qa.mjs \
  *     --dataset financebench --input ... --live-base-url http://localhost:3000 --collection-id collection-...
  *
- * --dataset accepts financebench, longmemeval or hotpotqa. Live mode reads --collections in the
- * flat {id: collection} or LongMemEval draft {id: {collection_id}} shape and refuses to start when
- * any selected question has no usable collection.
+ * --dataset accepts financebench, longmemeval, hotpotqa or edgar. Live mode reads --collections in
+ * the flat {id: collection} or LongMemEval draft {id: {collection_id}} shape and refuses to start
+ * when any selected question has no usable collection. `edgar` is offline dry-run only: pass the
+ * pinned eval/edgar_public/manifest.json as --input and an answers.json (or generic predictions)
+ * as --predictions; --live-base-url is refused. No filing bytes are read or downloaded.
  *
  * Production is refused unless both --allow-host tavonel.com and --allow-production are named.
  * The token is read from the environment and is never written to a report.
@@ -55,8 +57,8 @@ async function main() {
   const gold = await import("./gold-qa.ts");
 
   const dataset = requiredArgument("--dataset");
-  if (dataset !== "financebench" && dataset !== "longmemeval" && dataset !== "hotpotqa") {
-    throw new Error("--dataset must be financebench, longmemeval, or hotpotqa");
+  if (dataset !== "financebench" && dataset !== "longmemeval" && dataset !== "hotpotqa" && dataset !== "edgar") {
+    throw new Error("--dataset must be financebench, longmemeval, hotpotqa, or edgar");
   }
   const inputPath = requiredArgument("--input");
   const inputBytes = readFileSync(inputPath);
@@ -68,6 +70,9 @@ async function main() {
 
   const predictionsPath = argument("--predictions");
   const liveBaseUrl = argument("--live-base-url");
+  if (dataset === "edgar" && liveBaseUrl) {
+    throw new Error("edgar is offline dry-run only; pass --predictions instead of --live-base-url");
+  }
   if (Boolean(predictionsPath) === Boolean(liveBaseUrl)) {
     throw new Error("name exactly one of --predictions or --live-base-url");
   }

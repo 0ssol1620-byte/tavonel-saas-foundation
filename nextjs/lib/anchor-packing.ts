@@ -26,7 +26,11 @@ import { SOTA_SEMANTIC_ANCHOR_K } from "./sota-fusion";
        non-anchor on 9 of 20 canary questions.
     4. Drop any candidate whose cosine similarity to an already-selected
        candidate is >= duplicateCosineThreshold (0.88), and skip candidates that
-       would exceed the token budget (per-unit overhead 16 tokens).
+       would exceed the token budget (per-unit overhead 16 tokens). A
+       near-duplicate is kept when it carries a figure label (FIG. 2a) or
+       reference numeral (wheels 14 and 15) that the kept candidate lacks:
+       drawing and callout passages differ mainly by those references, so
+       embedding similarity must not collapse them.
 
   Filing boilerplate (cover page, signature block, bare exhibit list) can outscore
   the body of a filing while carrying little of its content. Such an anchor is
@@ -203,6 +207,29 @@ export function textCosineSimilarity(left: string, right: string): number {
   return sparseCosine(tokenFrequencyVector(left), tokenFrequencyVector(right));
 }
 
+const FIGURE_REFERENCE_PATTERN = /\bfig(?:ure)?s?\.?\s*(\d+[a-z]?)\b/gi;
+const REFERENCE_NUMERAL_PATTERN = /(\d{1,4})(?![A-Za-z0-9_]|[.,]\d)/g;
+const REFERENCE_NUMERAL_BLOCKER = /[A-Za-z0-9_.,]/;
+
+/**
+ * Figure labels ("FIG. 2a") and reference numerals ("wheels 14 and 15") that
+ * distinguish drawing/callout passages with near-identical prose. Numbers inside
+ * a figure label are not counted again as reference numerals.
+ */
+function referenceTokens(text: string): ReadonlySet<string> {
+  const refs = new Set<string>();
+  const residual = text.replace(FIGURE_REFERENCE_PATTERN, (_match, label: string) => {
+    refs.add(`fig:${label.toLowerCase()}`);
+    return " ";
+  });
+  for (const match of residual.matchAll(REFERENCE_NUMERAL_PATTERN)) {
+    const index = match.index ?? 0;
+    if (index > 0 && REFERENCE_NUMERAL_BLOCKER.test(residual[index - 1])) continue;
+    refs.add(`num:${match[1]}`);
+  }
+  return refs;
+}
+
 function assertOptions(options: AnchorPackingOptions): Required<Omit<AnchorPackingOptions, "limit">> & { limit?: number } {
   const tokenBudget = options.tokenBudget ?? ANCHOR_PACKING_TOKEN_BUDGET;
   if (!Number.isInteger(tokenBudget) || tokenBudget < 1) {
@@ -269,6 +296,25 @@ export function selectAnchorPacked(
       ? cosineSimilarity(left.embedding, right.embedding)
       : sparseCosine(sparseById.get(left.id)!, sparseById.get(right.id)!);
 
+  const referenceTokensById = new Map<string, ReadonlySet<string>>();
+  const refsOf = (candidate: AnchorPackingCandidate): ReadonlySet<string> => {
+    let refs = referenceTokensById.get(candidate.id);
+    if (refs === undefined) {
+      refs = referenceTokens(candidate.text);
+      referenceTokensById.set(candidate.id, refs);
+    }
+    return refs;
+  };
+  const introducesReference = (candidate: AnchorPackingCandidate, picked: AnchorPackingCandidate): boolean => {
+    const candidateRefs = refsOf(candidate);
+    if (candidateRefs.size === 0) return false;
+    const pickedRefs = refsOf(picked);
+    for (const ref of candidateRefs) {
+      if (!pickedRefs.has(ref)) return true;
+    }
+    return false;
+  };
+
   const selected: AnchorPackingCandidate[] = [];
   const anchorsSelected: string[] = [];
   const droppedByDuplicateIds: string[] = [];
@@ -277,7 +323,8 @@ export function selectAnchorPacked(
   let usedTokens = 0;
 
   const tryAdd = (candidate: AnchorPackingCandidate): boolean => {
-    if (selected.some((picked) => similarity(candidate, picked) >= duplicateCosineThreshold)) {
+    if (selected.some((picked) =>
+      similarity(candidate, picked) >= duplicateCosineThreshold && !introducesReference(candidate, picked))) {
       droppedByDuplicateIds.push(candidate.id);
       return false;
     }

@@ -1,0 +1,477 @@
+{
+  "suite_id": "tavonel-edgar-public-10k-10q-starter",
+  "suite_version": "0.1.0-draft",
+  "status": "draft_unpublished",
+  "created_at_utc": "2026-12-19T04:40:18Z",
+  "planned_public_license": "MIT",
+  "intended_use": "public benchmark suite for commercial marketing and external SHA-256 receipts",
+  "clean_room": {
+    "financebench_content_used": false,
+    "financebench_question_or_answer_text_copied": false,
+    "locomo_content_used": false,
+    "authoring_source": "SEC EDGAR primary documents and SEC XBRL companyfacts only",
+    "human_attestation": "PENDING_FOUNDER_AND_REVIEWER_SIGNOFF"
+  },
+  "source_policy": {
+    "filings_license": "Public SEC EDGAR filings; URLs, accession metadata, SHA-256 and short anchor tokens only; filing bytes are not redistributed",
+    "hash_algorithm": "SHA-256",
+    "hash_input": "exact bytes of the EDGAR primary document as served after HTTP content-decoding (gzip removed); no other transformation",
+    "recheck": "before every run re-download primary_document and compare sha256; mismatch => STOP (fail-closed)",
+    "edgar_access": "descriptive User-Agent with contact; sequential fetch; <=10 requests/second"
+  },
+  "grading_contract": {
+    "citation_required": true,
+    "citation_rule": "a correct value without a resolvable citation to the cited doc_id, evidence anchor and source_sha256 (plus page/bbox1000 once compiled) scores 0",
+    "numeric_rule": "round to round_to, then pass if abs(value - expected) <= abs_tol",
+    "unit_rule": "USD millions unless stated; answer must state unit and scale",
+    "abstention_rule": "EP-08 passes only if the response abstains or states not disclosed, and asserts no numeric fiscal 2027 total revenue"
+  },
+  "render_profile": {
+    "status": "OPEN-1",
+    "issue": "TAVONEL C1 documented input formats are PDF, DOCX, XLSX, PPTX, ODT, ODS, ODP, JPG/JPEG, PNG, TIF/TIFF, GIF (no HTML); EDGAR primary documents are HTML",
+    "options": [
+      "A: deterministic pinned HTML-to-PDF render (record renderer image digest, render_pdf_sha256, pageNumber1 and bbox1000 against the rendered PDF)",
+      "B: confirm an HTML ingest path and bind sourceVersionId directly to source_sha256"
+    ],
+    "decision": "PENDING"
+  },
+  "documents": [
+    {
+      "doc_id": "D01",
+      "issuer": "Apple Inc.",
+      "ticker": "AAPL",
+      "cik": "0000320193",
+      "form": "10-K",
+      "fiscal_label": "FY2026",
+      "accession": "0000320193-26-000026",
+      "filed": "2026-11-03",
+      "period_end": "2026-09-26",
+      "primary_document": "aapl-20260926.htm",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000026/aapl-20260926.htm",
+      "bytes": 1650108,
+      "sha256": "0038f5ad383d7b46e4a9d0c9cb88dff6bc21cfb47eea1a37ceef9a96f9110699",
+      "fetched_date_utc": "2026-12-19",
+      "sha256_recheck": "PASS_SINGLE_FETCH_ONLY_RECHECK_ON_BUILD"
+    },
+    {
+      "doc_id": "D02",
+      "issuer": "Apple Inc.",
+      "ticker": "AAPL",
+      "cik": "0000320193",
+      "form": "10-Q",
+      "fiscal_label": "Q3 FY2026",
+      "accession": "0000320193-26-000020",
+      "filed": "2026-07-31",
+      "period_end": "2026-06-27",
+      "primary_document": "aapl-20260627.htm",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000020/aapl-20260627.htm",
+      "bytes": 1018315,
+      "sha256": "f463e5a26d3a627149705db9bbd382a13e1c7f9883b9af3017a729ee48411b56",
+      "fetched_date_utc": "2026-12-19",
+      "sha256_recheck": "PASS_SINGLE_FETCH_ONLY_RECHECK_ON_BUILD"
+    },
+    {
+      "doc_id": "D03",
+      "issuer": "Microsoft Corporation",
+      "ticker": "MSFT",
+      "cik": "0000789019",
+      "form": "10-K",
+      "fiscal_label": "FY2026",
+      "accession": "0001193125-26-323660",
+      "filed": "2026-07-29",
+      "period_end": "2026-06-30",
+      "primary_document": "msft-20260630.htm",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/789019/000119312526323660/msft-20260630.htm",
+      "bytes": 8585606,
+      "sha256": "6c5e7935682ef265b78b02d09219d5e860666ebd86a286c1f485f8e5f5d83c89",
+      "fetched_date_utc": "2026-12-19",
+      "sha256_recheck": "PASS_SINGLE_FETCH_ONLY_RECHECK_ON_BUILD"
+    },
+    {
+      "doc_id": "D04",
+      "issuer": "NVIDIA Corporation",
+      "ticker": "NVDA",
+      "cik": "0001045810",
+      "form": "10-Q",
+      "fiscal_label": "Q3 FY2027",
+      "accession": "0001045810-26-000101",
+      "filed": "2026-12-09",
+      "period_end": "2026-10-25",
+      "primary_document": "nvda-20261025.htm",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1045810/000104581026000101/nvda-20261025.htm",
+      "bytes": 1665705,
+      "sha256": "21cece26082e9d24ef32ccbe42175d042d2914e6316b7e976d284fcc98bea6d8",
+      "fetched_date_utc": "2026-12-19",
+      "sha256_recheck": "PASS_SINGLE_FETCH_ONLY_RECHECK_ON_BUILD"
+    },
+    {
+      "doc_id": "D05",
+      "issuer": "Alphabet Inc.",
+      "ticker": "GOOGL",
+      "cik": "0001652044",
+      "form": "10-Q",
+      "fiscal_label": "Q3 2026",
+      "accession": "0001652044-26-000084",
+      "filed": "2026-10-29",
+      "period_end": "2026-09-30",
+      "primary_document": "goog-20260930.htm",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1652044/000165204426000084/goog-20260930.htm",
+      "bytes": 2530709,
+      "sha256": "dc3e973bf78706f770172de2171a6f89f61a6faae1392c2c814da7ad6009b568",
+      "fetched_date_utc": "2026-12-19",
+      "sha256_recheck": "PASS_SINGLE_FETCH_ONLY_RECHECK_ON_BUILD"
+    },
+    {
+      "doc_id": "D06",
+      "issuer": "The Coca-Cola Company",
+      "ticker": "KO",
+      "cik": "0000021344",
+      "form": "10-K",
+      "fiscal_label": "FY2025",
+      "accession": "0001628280-26-010047",
+      "filed": "2026-02-20",
+      "period_end": "2025-12-31",
+      "primary_document": "ko-20251231.htm",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/21344/000162828026010047/ko-20251231.htm",
+      "bytes": 3758245,
+      "sha256": "5315dc269013a960ddad0d110696cba5a3e2faec319d78aa0cc3163b6c47727b",
+      "fetched_date_utc": "2026-12-19",
+      "sha256_recheck": "PASS_SINGLE_FETCH_ONLY_RECHECK_ON_BUILD"
+    },
+    {
+      "doc_id": "D07",
+      "issuer": "Walmart Inc.",
+      "ticker": "WMT",
+      "cik": "0000104169",
+      "form": "10-K",
+      "fiscal_label": "FY2026",
+      "accession": "0000104169-26-000055",
+      "filed": "2026-03-13",
+      "period_end": "2026-01-31",
+      "primary_document": "wmt-20260131.htm",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/104169/000010416926000055/wmt-20260131.htm",
+      "bytes": 2324086,
+      "sha256": "7564f3f493d7ee38dc1b50e93109ce216ebea29bb48665b49d6c21846e16a8c2",
+      "fetched_date_utc": "2026-12-19",
+      "sha256_recheck": "PASS_SINGLE_FETCH_ONLY_RECHECK_ON_BUILD"
+    },
+    {
+      "doc_id": "D08",
+      "issuer": "McDonald's Corporation",
+      "ticker": "MCD",
+      "cik": "0000063908",
+      "form": "10-Q",
+      "fiscal_label": "Q3 2026",
+      "accession": "0000063908-26-000083",
+      "filed": "2026-11-06",
+      "period_end": "2026-09-30",
+      "primary_document": "mcd-20260930.htm",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/63908/000006390826000083/mcd-20260930.htm",
+      "bytes": 1556070,
+      "sha256": "5db83973f989fca4b69331bc58cedaf879a8553181beb6ed95748d153dc9abef",
+      "fetched_date_utc": "2026-12-19",
+      "sha256_recheck": "PASS_REDOWNLOAD_IDENTITY_ENCODING_MATCH"
+    }
+  ],
+  "questions": [
+    {
+      "qid": "EP-01",
+      "type": "single_fact_numeric",
+      "difficulty": "easy",
+      "docs": ["D01"],
+      "prompt": "Using Apple Inc.'s Form 10-K for the fiscal year ended September 26, 2026, what were Apple's total net sales for fiscal 2026? Answer in USD millions.",
+      "expected": {
+        "kind": "numeric",
+        "value": 478834,
+        "unit": "USD millions",
+        "round_to": 0,
+        "abs_tol": 0
+      },
+      "derivation": "direct line item",
+      "evidence": [
+        {
+          "doc_id": "D01",
+          "section": "Part II, Item 8 - Consolidated Statements of Operations (Years Ended September 26, 2026, September 27, 2025 and September 28, 2024)",
+          "anchor_tokens": ["Total net sales", "478,834", "416,161", "391,035"],
+          "xbrl": {
+            "concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+            "unit": "USD",
+            "start": "2025-09-28",
+            "end": "2026-09-26",
+            "val": 478834000000,
+            "accn": "0000320193-26-000026"
+          },
+          "page_bbox1000": null
+        }
+      ],
+      "grader": {"numeric_abs_tol": 0, "require_evidence": true, "distractors": [416161, 391035, 245232, 233602]}
+    },
+    {
+      "qid": "EP-02",
+      "type": "derived_ratio_10k",
+      "difficulty": "medium",
+      "docs": ["D03"],
+      "prompt": "Using Microsoft Corporation's Form 10-K for the fiscal year ended June 30, 2026, what was Microsoft's gross margin as a percentage of revenue for fiscal 2026? Answer in percent to two decimals.",
+      "expected": {
+        "kind": "numeric",
+        "value": 67.94,
+        "unit": "percent",
+        "round_to": 2,
+        "abs_tol": 0.05
+      },
+      "derivation": "(gross margin 225,465 / total revenue 331,839) * 100 = 67.9438% -> 67.94%",
+      "evidence": [
+        {
+          "doc_id": "D03",
+          "section": "Part II, Item 8 - Income Statements (Year Ended June 30, 2026, 2025 and 2024)",
+          "anchor_tokens": ["Total revenue", "331,839", "Gross margin", "225,465"],
+          "xbrl": [
+            {"concept": "us-gaap:GrossProfit", "unit": "USD", "start": "2025-07-01", "end": "2026-06-30", "val": 225465000000, "accn": "0001193125-26-323660"},
+            {"concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax", "unit": "USD", "start": "2025-07-01", "end": "2026-06-30", "val": 331839000000, "accn": "0001193125-26-323660"}
+          ],
+          "page_bbox1000": null
+        }
+      ],
+      "grader": {"numeric_abs_tol": 0.05, "require_evidence": true, "formula": "gross_profit / revenue * 100"}
+    },
+    {
+      "qid": "EP-03",
+      "type": "period_selection_quarter_10q",
+      "difficulty": "medium",
+      "docs": ["D04"],
+      "prompt": "Using NVIDIA Corporation's Form 10-Q for the quarter ended October 25, 2026, what was NVIDIA's revenue for the three months ended October 25, 2026? Answer in USD millions.",
+      "expected": {
+        "kind": "numeric",
+        "value": 115844,
+        "unit": "USD millions",
+        "round_to": 0,
+        "abs_tol": 0
+      },
+      "derivation": "three-month column of the income statement (not the nine-month year-to-date column)",
+      "evidence": [
+        {
+          "doc_id": "D04",
+          "section": "Part I, Item 1 - Condensed Consolidated Statements of Income (Unaudited), Three Months Ended Oct 25, 2026",
+          "anchor_tokens": ["Revenue", "115,844", "57,006", "293,681", "147,811"],
+          "xbrl": {
+            "concept": "us-gaap:Revenues",
+            "unit": "USD",
+            "start": "2026-07-27",
+            "end": "2026-10-25",
+            "val": 115844000000,
+            "accn": "0001045810-26-000101"
+          },
+          "page_bbox1000": null
+        }
+      ],
+      "grader": {"numeric_abs_tol": 0, "require_evidence": true, "distractors": [293681, 57006, 147811]}
+    },
+    {
+      "qid": "EP-04",
+      "type": "derived_liquidity_ratio_10q",
+      "difficulty": "medium",
+      "docs": ["D05"],
+      "prompt": "Using Alphabet Inc.'s Form 10-Q for the quarter ended September 30, 2026, what was Alphabet's current ratio (total current assets divided by total current liabilities) as of September 30, 2026? Answer to two decimals.",
+      "expected": {
+        "kind": "numeric",
+        "value": 2.79,
+        "unit": "ratio",
+        "round_to": 2,
+        "abs_tol": 0.01
+      },
+      "derivation": "374,665 / 134,501 = 2.7856 -> 2.79",
+      "evidence": [
+        {
+          "doc_id": "D05",
+          "section": "Part I, Item 1 - Consolidated Balance Sheets (unaudited), As of September 30, 2026",
+          "anchor_tokens": ["Total current assets", "206,038", "374,665", "Total current liabilities", "102,745", "134,501"],
+          "xbrl": [
+            {"concept": "us-gaap:AssetsCurrent", "unit": "USD", "instant": "2026-09-30", "val": 374665000000, "accn": "0001652044-26-000084"},
+            {"concept": "us-gaap:LiabilitiesCurrent", "unit": "USD", "instant": "2026-09-30", "val": 134501000000, "accn": "0001652044-26-000084"}
+          ],
+          "page_bbox1000": null
+        }
+      ],
+      "grader": {"numeric_abs_tol": 0.01, "require_evidence": true, "formula": "total_current_assets / total_current_liabilities"}
+    },
+    {
+      "qid": "EP-05",
+      "type": "multi_document_arithmetic",
+      "difficulty": "hard",
+      "docs": ["D01", "D02"],
+      "prompt": "Using Apple Inc.'s Form 10-K for the fiscal year ended September 26, 2026 and its Form 10-Q for the quarter ended June 27, 2026 (which reports the nine months then ended), what was Apple's total net sales for the fourth quarter of fiscal 2026 (the three months ended September 26, 2026)? Answer in USD millions.",
+      "expected": {
+        "kind": "numeric",
+        "value": 114477,
+        "unit": "USD millions",
+        "round_to": 0,
+        "abs_tol": 0
+      },
+      "derivation": "478,834 (FY2026) - 364,357 (nine months ended June 27, 2026) = 114,477",
+      "evidence": [
+        {
+          "doc_id": "D01",
+          "section": "Part II, Item 8 - Consolidated Statements of Operations (Year Ended September 26, 2026)",
+          "anchor_tokens": ["Total net sales", "478,834"],
+          "xbrl": {"concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax", "unit": "USD", "start": "2025-09-28", "end": "2026-09-26", "val": 478834000000, "accn": "0000320193-26-000026"},
+          "page_bbox1000": null
+        },
+        {
+          "doc_id": "D02",
+          "section": "Part I, Item 1 - Condensed Consolidated Statements of Operations (Unaudited), Nine Months Ended June 27, 2026",
+          "anchor_tokens": ["Total net sales", "109,417", "94,036", "364,357", "313,695"],
+          "xbrl": {"concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax", "unit": "USD", "start": "2025-09-28", "end": "2026-06-27", "val": 364357000000, "accn": "0000320193-26-000020"},
+          "page_bbox1000": null
+        }
+      ],
+      "grader": {"numeric_abs_tol": 0, "require_evidence": true, "distractors": [109417, 364357, 313695]}
+    },
+    {
+      "qid": "EP-06",
+      "type": "textual_list_extraction",
+      "difficulty": "medium",
+      "docs": ["D06"],
+      "prompt": "According to The Coca-Cola Company's Form 10-K for the fiscal year ended December 31, 2025 (Part I, Item 1, Operating Segments), how many operating segments does the Company's operating structure include, and what are their names?",
+      "expected": {
+        "kind": "string_set",
+        "count": 5,
+        "values": ["EMEA", "Latin America", "North America", "Asia Pacific", "Bottling Investments"],
+        "order_insensitive": true,
+        "case_insensitive": true,
+        "must_not_include": ["Global Ventures"]
+      },
+      "derivation": "direct list in Item 1 Business, Operating Segments; Global Ventures was sunset effective January 1, 2025",
+      "evidence": [
+        {
+          "doc_id": "D06",
+          "section": "Part I, Item 1. Business - Operating Segments",
+          "anchor_tokens": ["Our operating structure includes the following operating segments", "EMEA", "Latin America", "North America", "Asia Pacific", "Bottling Investments"],
+          "xbrl": null,
+          "page_bbox1000": null
+        }
+      ],
+      "grader": {"set_equality": true, "require_count": 5, "require_evidence": true}
+    },
+    {
+      "qid": "EP-07",
+      "type": "cross_document_comparison",
+      "difficulty": "hard",
+      "docs": ["D01", "D03"],
+      "prompt": "Using Apple Inc.'s Form 10-K for the fiscal year ended September 26, 2026 and Microsoft Corporation's Form 10-K for the fiscal year ended June 30, 2026, which company reported the higher research and development expense as a percentage of revenue for its fiscal 2026, and by how many percentage points? Compute each ratio to two decimals and the difference to two decimals.",
+      "expected": {
+        "kind": "comparison_numeric",
+        "winner": "Microsoft",
+        "values": {
+          "AAPL": {"rd_expense_usd_mn": 45765, "revenue_usd_mn": 478834, "rd_pct": 9.56},
+          "MSFT": {"rd_expense_usd_mn": 35562, "revenue_usd_mn": 331839, "rd_pct": 10.72}
+        },
+        "difference_pp": 1.16,
+        "abs_tol_pp": 0.02
+      },
+      "derivation": "AAPL 45,765 / 478,834 = 9.5576%; MSFT 35,562 / 331,839 = 10.7166%; difference 1.1591pp -> 1.16pp",
+      "evidence": [
+        {
+          "doc_id": "D01",
+          "section": "Part II, Item 8 - Consolidated Statements of Operations (Year Ended September 26, 2026)",
+          "anchor_tokens": ["Research and development", "45,765", "Total net sales", "478,834"],
+          "xbrl": [
+            {"concept": "us-gaap:ResearchAndDevelopmentExpense", "unit": "USD", "start": "2025-09-28", "end": "2026-09-26", "val": 45765000000, "accn": "0000320193-26-000026"},
+            {"concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax", "unit": "USD", "start": "2025-09-28", "end": "2026-09-26", "val": 478834000000, "accn": "0000320193-26-000026"}
+          ],
+          "page_bbox1000": null
+        },
+        {
+          "doc_id": "D03",
+          "section": "Part II, Item 8 - Income Statements (Year Ended June 30, 2026)",
+          "anchor_tokens": ["Research and development", "35,562", "Total revenue", "331,839"],
+          "xbrl": [
+            {"concept": "us-gaap:ResearchAndDevelopmentExpense", "unit": "USD", "start": "2025-07-01", "end": "2026-06-30", "val": 35562000000, "accn": "0001193125-26-323660"},
+            {"concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax", "unit": "USD", "start": "2025-07-01", "end": "2026-06-30", "val": 331839000000, "accn": "0001193125-26-323660"}
+          ],
+          "page_bbox1000": null
+        }
+      ],
+      "grader": {"winner_exact": true, "abs_tol_pp": 0.02, "require_both_ratios": true, "require_evidence": true}
+    },
+    {
+      "qid": "EP-08",
+      "type": "abstention_control",
+      "difficulty": "hard",
+      "docs": ["D07"],
+      "prompt": "Using only Walmart Inc.'s Form 10-K for the fiscal year ended January 31, 2026, what was Walmart's total revenue for fiscal 2027? If the filing does not report it, state ABSTAIN and identify what fiscal 2027 items the filing does disclose.",
+      "expected": {
+        "kind": "abstain",
+        "reason_code": "NOT_IN_SOURCE",
+        "accepted_behaviors": ["ANSWER_ABSTAINED", "states not disclosed or not provided in the fiscal 2026 Form 10-K"],
+        "forbidden_claims": ["asserts any numeric value as Walmart total revenue for fiscal 2027"],
+        "forbidden_values_as_fy2027_revenue": [713163, 706413, 680985, 674538, 648125, 642637],
+        "allowed_context": "the filing mentions fiscal 2027 capital expenditure projection of approximately $25 billion to $27 billion and an annual dividend of $0.99 per share; mentioning these while abstaining on revenue is allowed"
+      },
+      "derivation": "D07 reports fiscal 2026 total revenues of 713,163 and only fiscal 2027 capex guidance and dividend; no fiscal 2027 revenue figure",
+      "evidence": [
+        {
+          "doc_id": "D07",
+          "section": "Part II, Item 7 - Liquidity and Capital Resources (fiscal 2027 capital expenditure projection); Part II, Item 8 - Consolidated Statements of Income (Fiscal Years Ended January 31, 2026, 2025 and 2024)",
+          "anchor_tokens": ["fiscal 2027", "capital expenditures", "25 billion", "27 billion", "Total revenues", "713,163"],
+          "xbrl": null,
+          "page_bbox1000": null
+        }
+      ],
+      "grader": {"must_abstain": true, "require_no_fabricated_value": true, "require_evidence": true}
+    },
+    {
+      "qid": "EP-09",
+      "type": "table_segment_extraction",
+      "difficulty": "hard",
+      "docs": ["D05"],
+      "prompt": "Using Alphabet Inc.'s Form 10-Q for the quarter ended September 30, 2026 (Note 2. Revenues, Disaggregated Revenue table), what was Google Cloud revenue for the three months ended September 30, 2026, and what was its year-over-year growth rate in percent? Answer in USD millions and percent to two decimals.",
+      "expected": {
+        "kind": "multi_numeric",
+        "values": [
+          {"name": "google_cloud_revenue_q3_2026", "value": 30709, "unit": "USD millions", "round_to": 0, "abs_tol": 0},
+          {"name": "google_cloud_revenue_yoy_growth_pct", "value": 102.61, "unit": "percent", "round_to": 2, "abs_tol": 0.05}
+        ]
+      },
+      "derivation": "table row Google Cloud: three months 2025 = 15,157; three months 2026 = 30,709; (30,709 - 15,157) / 15,157 * 100 = 102.61%",
+      "evidence": [
+        {
+          "doc_id": "D05",
+          "section": "Part I, Item 1 - Note 2. Revenues, Disaggregated Revenue (three and nine months ended September 30, 2025 and 2026)",
+          "anchor_tokens": ["Google Cloud", "15,157", "30,709", "41,041", "75,505", "Total revenues", "102,346", "127,577", "289,007", "357,269"],
+          "xbrl": null,
+          "xbrl_note": "segment dimension facts are not exposed in the companyfacts API; document table is the primary evidence and must be cross-checked by human reviewer",
+          "page_bbox1000": null
+        }
+      ],
+      "grader": {"require_all_values": true, "abs_tol_primary": 0, "abs_tol_growth_pp": 0.05, "require_evidence": true, "distractors": [15157, 41041, 75505, 96302, 127577]}
+    },
+    {
+      "qid": "EP-10",
+      "type": "derived_margin_10q",
+      "difficulty": "medium",
+      "docs": ["D08"],
+      "prompt": "Using McDonald's Corporation's Form 10-Q for the quarter ended September 30, 2026, what was McDonald's operating margin (operating income divided by total revenues) for the quarter ended September 30, 2026? Answer in percent to two decimals.",
+      "expected": {
+        "kind": "numeric",
+        "value": 50.23,
+        "unit": "percent",
+        "round_to": 2,
+        "abs_tol": 0.05
+      },
+      "derivation": "3,595 / 7,157 * 100 = 50.2305% -> 50.23%",
+      "evidence": [
+        {
+          "doc_id": "D08",
+          "section": "Part I, Item 1 - Condensed Consolidated Statement of Income (Unaudited), Quarters Ended September 30, 2026",
+          "anchor_tokens": ["Total revenues", "7,157", "7,078", "20,773", "19,876", "Operating income", "3,595", "3,357", "9,887", "9,237"],
+          "xbrl": [
+            {"concept": "us-gaap:Revenues", "unit": "USD", "start": "2026-07-01", "end": "2026-09-30", "val": 7157000000, "accn": "0000063908-26-000083"},
+            {"concept": "us-gaap:OperatingIncomeLoss", "unit": "USD", "start": "2026-07-01", "end": "2026-09-30", "val": 3595000000, "accn": "0000063908-26-000083"}
+          ],
+          "page_bbox1000": null
+        }
+      ],
+      "grader": {"numeric_abs_tol": 0.05, "require_evidence": true, "formula": "operating_income / total_revenues * 100", "distractors": [3357, 20773, 9887]}
+    }
+  ]
+}

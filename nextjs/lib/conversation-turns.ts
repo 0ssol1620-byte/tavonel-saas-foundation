@@ -104,7 +104,9 @@ export function parseSessionDate(raw: string): string | null {
 
 type Draft = Omit<ConversationTurn, "ordinal">;
 
-const LOCOMO_HEADING = /^##[ \t]+Session[ \t]+(\S+)[ \t]*[-–—][ \t]*(.*)$/;
+// Same heading shapes as relative-date.ts's SESSION_HEADING_DATE: the `## ` prefix is optional
+// because indexed LoCoMo chunks carry bare `Session N — ...` lines.
+const LOCOMO_HEADING = /^(?:#{1,6}[ \t]+)?Session[ \t]+(\S+)[ \t]*[-–—][ \t]*(.*)$/;
 const LOCOMO_TURN = /^(D(\d+):(\d+))[ \t]+([^:\n]+?):[ \t]?(.*)$/;
 const LME_TURN = /^(user|assistant):[ \t]?(.*)$/i;
 const LME_SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;

@@ -140,3 +140,7 @@ nextjs/lib/contracts/arena-receipt.v1.schema.json -text
 packages/tavonel-mcp/*.mjs text eol=lf
 # MCP Registry domain-auth proof: served verbatim from tavonel.com, so its bytes must be identical on every checkout.
 nextjs/public/.well-known/mcp-registry-auth text eol=lf
+
+# EDGAR public suite: check.mjs is a hashbang script and manifest.json is hashed (H4 = RFC 8785 JCS
+# and a printed raw-bytes sha256). Keep LF so the bytes match on Windows and Linux checkouts and CI.
+eval/edgar_public/* text eol=lf
