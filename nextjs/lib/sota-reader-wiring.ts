@@ -12,7 +12,7 @@ export const SOTA_READER_WIRING_ENV = Object.freeze({
 
 /** Ask's own flag and provider, so enabling the measurement arm never enables a tenant path. */
 export const SOTA_ASK_READER_ENV = Object.freeze({
-  enable: "TAVONEL_SOTA_ASK_READER", // "all" or "collections:<id>,<id>", as TAVONEL_ASK_FACET_EXPANSION
+  enable: "TAVONEL_SOTA_ASK_READER", // "all" or "collections:<id>,<id>", as TAVONEL_ASK_FACET_RETRIEVAL
   baseUrl: "TAVONEL_SOTA_ASK_READER_BASE_URL",
   apiKey: "TAVONEL_SOTA_ASK_READER_API_KEY",
 });

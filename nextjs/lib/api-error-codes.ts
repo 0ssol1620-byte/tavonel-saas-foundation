@@ -443,6 +443,8 @@ export const API_ERROR_GROUPS: readonly ApiErrorGroup[] = [
       { code: "DOCUMENT_IDS_REQUIRED", status: 400, meaning: "The request carried no document id array.", whatToDo: "Send `documentIds` with at least one id." },
       { code: "DOCUMENT_SET_EMPTY", status: 400, meaning: "Nothing was selected to compile.", whatToDo: "Send at least one document id." },
       { code: "DOCUMENT_SET_UNQUALIFIED", status: 400, meaning: "A value in `documentIds` was not a document id.", whatToDo: "Send UUIDs as returned by `GET /documents`." },
+      { code: "COMPILE_JOB_AUTHORITY_DENIED", status: 403, meaning: "The compile request's durable authority was revoked or absent.", whatToDo: "Re-authenticate and confirm the workspace still has compile authority." },
+      { code: "CUSTOMER_DATA_GATE_RECEIPT_NOT_FOUND", status: 503, meaning: "The v2 customer-data gate receipt could not be read, so source access was refused before dispatch.", whatToDo: "Retry later; if it persists, check the customer-data gate configuration." },
       { code: "COLLECTION_ARTIFACT_SOURCE_DELETED", status: 409, meaning: "A document in this compile has been deleted, so its result is not stored.", whatToDo: "Compile again without the deleted document." },
       { code: "COLLECTION_ARTIFACT_SOURCE_BLOCKED", status: 409, meaning: "A connector source in this compile is suspended, tombstoned or no longer admitted, so its result is not stored.", whatToDo: "Restore the connector's access, or compile without that source." },
       { code: "COLLECTION_ARTIFACT_PROVENANCE_CONFLICT", status: 409, meaning: "This candidate key is already recorded against a different document set.", whatToDo: "Nothing a caller can send. Report it with the collection id." },
