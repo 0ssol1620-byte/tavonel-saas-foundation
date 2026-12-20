@@ -204,6 +204,14 @@ export type SotaReaderDiagnostics = {
   droppedCitations: number;
 };
 
+export type SotaReaderFailureResult = {
+  ok: false;
+  code: SotaReaderFailure;
+  detail?: string;
+  /** Progress state up to the failure; JSON-clean counters and flags, never evidence text or prompts. */
+  diagnostics: SotaReaderDiagnostics;
+};
+
 export type SotaReaderResult =
   | {
       ok: true;
@@ -215,7 +223,7 @@ export type SotaReaderResult =
       evidence: SotaReaderLabeledEvidence[];
       diagnostics: SotaReaderDiagnostics;
     }
-  | { ok: false; code: SotaReaderFailure; detail?: string };
+  | SotaReaderFailureResult;
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -227,8 +235,34 @@ function errorDetail(error: unknown): string {
   return (error instanceof Error ? error.message : String(error)).slice(0, 200);
 }
 
-function failure(code: SotaReaderFailure, detail?: string): { ok: false; code: SotaReaderFailure; detail?: string } {
-  return { ok: false, code, ...(detail ? { detail: detail.slice(0, 200) } : {}) };
+/** Zeroed progress diagnostics for a result that has not reached (or completed) a reader pass. */
+function failureDiagnostics(overrides: Partial<SotaReaderDiagnostics> = {}): SotaReaderDiagnostics {
+  return {
+    model: SOTA_READER_MODEL,
+    maxTokens: SOTA_READER_MAX_TOKENS,
+    reasoningEffort: "none",
+    attempts: 0,
+    truncated: false,
+    truncationRecovery: null,
+    escalationEligible: false,
+    escalationAttempted: false,
+    requeryAddedUnits: 0,
+    requeryFailed: false,
+    escalated: false,
+    escalationFallback: null,
+    evidenceCount: 0,
+    droppedCitations: 0,
+    ...overrides,
+  };
+}
+
+function failure(code: SotaReaderFailure, diagnostics: SotaReaderDiagnostics, detail?: string): SotaReaderFailureResult {
+  return {
+    ok: false,
+    code,
+    ...(detail ? { detail: detail.slice(0, 200) } : {}),
+    diagnostics,
+  };
 }
 
 function validateInputEvidence(raw: unknown): { ok: true; units: SotaReaderEvidenceUnit[] } | { ok: false; detail: string } {
@@ -312,7 +346,7 @@ export function parseSotaReaderJson(content: string | null): unknown | null {
 
 type NormalizeOutcome =
   | { ok: true; parsed: SotaReaderParsed; droppedCitations: number }
-  | { ok: false; code: "SOTA_READER_OUTPUT_INVALID" | "SOTA_READER_CITATION_UNGROUNDED"; detail: string };
+  | { ok: false; code: "SOTA_READER_OUTPUT_INVALID" | "SOTA_READER_CITATION_UNGROUNDED"; detail: string; droppedCitations?: number };
 
 function normalizeReaderOutput(
   content: string | null,
@@ -365,6 +399,7 @@ function normalizeReaderOutput(
       ok: false,
       code: "SOTA_READER_CITATION_UNGROUNDED",
       detail: droppedCitations > 0 ? "answered citing only evidence not present" : "answered without a grounded citation",
+      droppedCitations,
     };
   }
   return {
@@ -433,6 +468,8 @@ type ReaderPassFailure = {
   attempts: number;
   truncated: boolean;
   truncationRecovery: SotaReaderTruncationRecovery | null;
+  reasoningEffort: SotaReaderReasoningEffort;
+  droppedCitations: number;
 };
 
 async function runReaderPass(input: ReaderPassInput): Promise<ReaderPassSuccess | ReaderPassFailure> {
@@ -456,7 +493,7 @@ async function runReaderPass(input: ReaderPassInput): Promise<ReaderPassSuccess 
 
   const first = await invokeChat(input.chat, request);
   if (!first.ok) {
-    return { ok: false, code: first.code, detail: first.detail, attempts, truncated, truncationRecovery };
+    return { ok: false, code: first.code, detail: first.detail, attempts, truncated, truncationRecovery, reasoningEffort: effort, droppedCitations: 0 };
   }
   let message = first.message;
 
@@ -479,7 +516,7 @@ async function runReaderPass(input: ReaderPassInput): Promise<ReaderPassSuccess 
         temperature: 0,
       });
       if (!finalized.ok) {
-        return { ok: false, code: finalized.code, detail: finalized.detail, attempts, truncated, truncationRecovery };
+        return { ok: false, code: finalized.code, detail: finalized.detail, attempts, truncated, truncationRecovery, reasoningEffort: effort, droppedCitations: 0 };
       }
       message = finalized.message;
     } else {
@@ -487,7 +524,7 @@ async function runReaderPass(input: ReaderPassInput): Promise<ReaderPassSuccess 
       attempts += 1;
       const retried = await invokeChat(input.chat, { ...request, max_tokens: SOTA_READER_MAX_TOKENS, reasoning_effort: "none" });
       if (!retried.ok) {
-        return { ok: false, code: retried.code, detail: retried.detail, attempts, truncated, truncationRecovery };
+        return { ok: false, code: retried.code, detail: retried.detail, attempts, truncated, truncationRecovery, reasoningEffort: effort, droppedCitations: 0 };
       }
       message = retried.message;
     }
@@ -495,7 +532,16 @@ async function runReaderPass(input: ReaderPassInput): Promise<ReaderPassSuccess 
 
   const normalized = normalizeReaderOutput(message.content, labels);
   if (!normalized.ok) {
-    return { ok: false, code: normalized.code, detail: normalized.detail, attempts, truncated, truncationRecovery };
+    return {
+      ok: false,
+      code: normalized.code,
+      detail: normalized.detail,
+      attempts,
+      truncated,
+      truncationRecovery,
+      reasoningEffort: effort,
+      droppedCitations: normalized.droppedCitations ?? 0,
+    };
   }
   return {
     ok: true,
@@ -552,29 +598,33 @@ function mergeEvidenceWithinBudget(
  * provider request when disabled, invalid, or without evidence.
  */
 export async function runSotaReader(input: SotaReaderInput, deps: SotaReaderDependencies): Promise<SotaReaderResult> {
-  if (input.config === undefined) return failure("SOTA_READER_DISABLED");
+  if (input.config === undefined) return failure("SOTA_READER_DISABLED", failureDiagnostics());
   let config: SotaReaderConfig;
   try {
     config = assertSotaReaderConfig(input.config);
   } catch (error) {
-    return failure("SOTA_READER_CONFIG_INVALID", errorDetail(error));
+    return failure("SOTA_READER_CONFIG_INVALID", failureDiagnostics(), errorDetail(error));
   }
-  if (!sotaReaderActive(config)) return failure("SOTA_READER_DISABLED");
-  if (typeof deps?.chat !== "function") return failure("SOTA_READER_INPUT_INVALID", "chat transport is required");
+  const model = config.model ?? SOTA_READER_MODEL;
+  if (!sotaReaderActive(config)) return failure("SOTA_READER_DISABLED", failureDiagnostics({ model }));
+  if (typeof deps?.chat !== "function") {
+    return failure("SOTA_READER_INPUT_INVALID", failureDiagnostics({ model }), "chat transport is required");
+  }
 
-  if (typeof input.question !== "string") return failure("SOTA_READER_INPUT_INVALID", "question must be a string");
+  if (typeof input.question !== "string") {
+    return failure("SOTA_READER_INPUT_INVALID", failureDiagnostics({ model }), "question must be a string");
+  }
   const question = input.question.trim();
   if (question.length === 0 || question.length > 500) {
-    return failure("SOTA_READER_INPUT_INVALID", "question must be 1-500 characters");
+    return failure("SOTA_READER_INPUT_INVALID", failureDiagnostics({ model }), "question must be 1-500 characters");
   }
   if (typeof input.top1RerankScore !== "number" || !Number.isFinite(input.top1RerankScore)) {
-    return failure("SOTA_READER_INPUT_INVALID", "top1RerankScore must be a finite number");
+    return failure("SOTA_READER_INPUT_INVALID", failureDiagnostics({ model }), "top1RerankScore must be a finite number");
   }
   const validated = validateInputEvidence(input.evidence);
-  if (!validated.ok) return failure("SOTA_READER_INPUT_INVALID", validated.detail);
-  if (validated.units.length === 0) return failure("SOTA_READER_EVIDENCE_EMPTY");
+  if (!validated.ok) return failure("SOTA_READER_INPUT_INVALID", failureDiagnostics({ model }), validated.detail);
+  if (validated.units.length === 0) return failure("SOTA_READER_EVIDENCE_EMPTY", failureDiagnostics({ model }));
 
-  const model = config.model ?? SOTA_READER_MODEL;
   const threshold = config.escalationTop1Threshold ?? SOTA_READER_ESCALATION_TOP1_THRESHOLD;
   const escalationEnabled = config.escalation !== false;
   const ordered = orderSotaReaderEvidence(validated.units);
@@ -586,7 +636,17 @@ export async function runSotaReader(input: SotaReaderInput, deps: SotaReaderDepe
     chat: deps.chat,
     model,
   });
-  if (!first.ok) return failure(first.code, first.detail);
+  if (!first.ok) {
+    return failure(first.code, failureDiagnostics({
+      model,
+      reasoningEffort: first.reasoningEffort,
+      attempts: first.attempts,
+      truncated: first.truncated,
+      truncationRecovery: first.truncationRecovery,
+      evidenceCount: ordered.length,
+      droppedCitations: first.droppedCitations,
+    }), first.detail);
+  }
 
   let accepted: ReaderPassSuccess = first;
   let totalAttempts = first.attempts;
