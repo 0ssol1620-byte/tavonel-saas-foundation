@@ -79,7 +79,7 @@
   .next:hover { color: var(--v34-fg); border-bottom-color: var(--v34-fg); }
 }
 
-/* The source record: a recessed cell on the panel (the ground, one step darker), restating its own pair. The paper original is the source record under the compile window (home.module.css .receipt). */
+/* The source record: a recessed cell on the panel (the ground, one step darker), restating its own pair. The original record sits in the proof trace's evidence row (home.module.css .evidenceRow). */
 .record {
   display: flex; flex-direction: column;
   min-height: 230px; padding: 25px;

@@ -278,6 +278,20 @@ describe("hero_demo_interact carries the step it opens", () => {
   });
 });
 
+describe("the Dots P1 blocks", () => {
+  it("removes the white source-record receipt and renders the proof trace and corpus index", () => {
+    const html = renderToStaticMarkup(createElement(HomeBody));
+    expect(html).not.toContain("data-evidence-inset");
+    expect(html).toContain('data-proof-trace=""');
+    expect(html).toContain('data-corpus-index=""');
+    expect(html).toContain("Corpus index");
+    expect(html).toContain("Release context");
+    expect(html).toContain("compiled documents");
+    expect(html).toContain("catalog-only references");
+    expect(html).toContain("explicit links between records");
+  });
+});
+
 describe("typed counts", () => {
   it("types no number word or digits before a counted noun", () => {
     expect(typedCounts("home")).toEqual([]);
