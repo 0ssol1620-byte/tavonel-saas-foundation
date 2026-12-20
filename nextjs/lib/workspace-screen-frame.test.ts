@@ -323,7 +323,12 @@ describe("the frame's sheet stays out of the public stylesheet", () => {
 
 describe("the frame's sheet reads the V34 tokens it may, at contrast", () => {
   const tokens = read("components/v34/tokens.module.css");
-  const site = new Map([...(/\.site \{([\s\S]*?)\n\}/.exec(tokens)?.[1] ?? "").matchAll(/(--v34-[\w-]+)\s*:\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+  const site = new Map<string, string>();
+  const blockTexts = [
+    /\.site \{([\s\S]*?)\n\}/.exec(tokens)?.[1] ?? "",
+    ...[...tokens.matchAll(/\.site, \.container \{([\s\S]*?)\n\}/g)].slice(0, 2).map((m) => m[1]),
+  ];
+  for (const blockText of blockTexts) for (const m of blockText.matchAll(/(--v34-[\w-]+)\s*:\s*([^;]+);/g)) site.set(m[1], m[2].trim());
   // The frame's rules are the end of the workspace module (round 2: a module of its own was merged into the public root stylesheet).
   const shellSheet = read("app/workspace/workspace-ultimate.module.css");
   const frameAt = shellSheet.indexOf('The product "screen" frame');
@@ -373,9 +378,9 @@ describe("the frame's sheet reads the V34 tokens it may, at contrast", () => {
     const ok = rule(".screenDot");
     const waiting = rule('.screenDot[data-tone="waiting"]');
     const stopped = rule('.screenDot[data-tone="stopped"]');
-    expect(ok).toMatch(/border:\s*4px solid var\(--v34-ok\)/);
+    expect(ok).toMatch(/border:\s*4px solid var\(--v34-d-ok\)/);
     expect(waiting).toMatch(/border:\s*2px solid/);
-    expect(stopped).toMatch(/border-color:\s*var\(--v34-error\)/);
+    expect(stopped).toMatch(/border-color:\s*var\(--v34-d-error\)/);
   });
 });
 
