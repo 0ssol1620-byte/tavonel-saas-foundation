@@ -7,6 +7,7 @@ import {
   normalizeTemporalTextWithReferenceDates,
 } from "./relative-date";
 import type { RetrievalViewKind } from "./retrieval-profile";
+import { normalizeMarkdownTableGroupLabels } from "./table-normalization";
 
 // A RetrievalUnit is a derived, rebuildable projection of the Compiled World — never a
 // canonical fact. Deleting every unit for a compile run and recompiling from the same
@@ -137,11 +138,16 @@ function nodeLabel(candidate: CollectionCandidateArtifact, nodeId: string): stri
 // require Reader-layer structure detection that does not exist yet; this is the honest v1
 // approximation, not the final shape.
 export function compileSectionViewUnits(candidate: CollectionCandidateArtifact, chunks: GroundedChunk[]): RetrievalUnit[] {
-  return chunks.flatMap((chunk) =>
-    buildUnits(candidate, "section", chunk.chunkId, {
+  return chunks.flatMap((chunk) => {
+    // OCR markdown tables cannot carry rowspans, so Mistral places a merged first-column
+    // group label on whichever row it anchored to. Re-align those labels before the
+    // region text becomes a retrievable unit; anything not confidently recognized is
+    // returned byte-for-byte unchanged (see table-normalization.ts).
+    const text = normalizeMarkdownTableGroupLabels(chunk.text).text;
+    return buildUnits(candidate, "section", chunk.chunkId, {
       documentId: chunk.sourceId,
       documentVersionKey: chunk.sourceVersionId,
-      text: chunk.text,
+      text,
       pageNumber1: chunk.pageNumber1,
       bbox1000: chunk.bbox1000,
       claimIds: chunk.claimIds,
@@ -151,7 +157,8 @@ export function compileSectionViewUnits(candidate: CollectionCandidateArtifact, 
       authorityScore: chunk.authorityScore,
       validFrom: chunk.validFrom ?? null,
       validTo: chunk.validTo ?? null,
-    }));
+    });
+  });
 }
 
 // One ClaimView unit per (claim, region-it-was-found-in) pair. Claim IDs are document-

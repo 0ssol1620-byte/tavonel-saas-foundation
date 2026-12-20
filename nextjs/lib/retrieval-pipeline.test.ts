@@ -15,6 +15,9 @@ import { contentAddressedRetrievalProfileIdentity } from "./retrieval-profile-id
 import { answerFromContextPacket } from "./grounded-ask";
 import { ASKED_LINE, SYNTHETIC_QUESTION, syntheticRegions } from "./__fixtures__/ask-synthetic/statement-world";
 import { expandQuery, FACET_CANDIDATE_LIMIT, FACET_EXPANSION_ENV, facetExpansionEnabled, MAX_FACETS } from "./query-expansion";
+import {
+  expandFinancialConcepts, FINANCIAL_CONCEPT_CANDIDATE_LIMIT, FINANCIAL_CONCEPT_FUSION_WEIGHT,
+} from "./financial-concept-expansion";
 
 // Drives the REAL orchestrator (retrieval-pipeline.ts) end to end. Every stage below is
 // production code -- expandedTokens, reciprocalRankFusion, rankByStructuralOverlap,
@@ -86,7 +89,20 @@ type Scenario = {
   // Facet searches are the lexical RPC called with FACET_CANDIDATE_LIMIT; the main search asks for more.
   facetLexicalIds: string[];
   failFacetRpc: boolean;
+  // Concept searches are the alias-only lexical RPC (same limit as a facet, alias token list).
+  conceptLexicalIds: string[];
+  failConceptRpc: boolean;
 };
+
+// The alias tokens expandFinancialConcepts derives for a "gross margin" question (v1 table).
+const CONCEPT_ALIAS_TOKENS = expandFinancialConcepts("gross margin").lexicalTokens;
+function isConceptLexicalBody(body: unknown): boolean {
+  const tokens = (body as { p_query_tokens?: unknown }).p_query_tokens;
+  return (body as { p_limit?: unknown }).p_limit === FINANCIAL_CONCEPT_CANDIDATE_LIMIT
+    && Array.isArray(tokens)
+    && tokens.length === CONCEPT_ALIAS_TOKENS.length
+    && tokens.every((token, index) => token === CONCEPT_ALIAS_TOKENS[index]);
+}
 
 let scenario: Scenario;
 let sourceBlocked = false;
@@ -123,6 +139,8 @@ beforeEach(() => {
     failLexicalRpc: false,
     facetLexicalIds: [],
     failFacetRpc: false,
+    conceptLexicalIds: [],
+    failConceptRpc: false,
   };
   requests = [];
   profileRows = [{ id: PROFILE.id }];
@@ -140,6 +158,10 @@ beforeEach(() => {
     }
 
     if (href.includes("/rpc/search_foundation_retrieval_units_lexical")) {
+      if (isConceptLexicalBody(body)) {
+        if (scenario.failConceptRpc) return jsonResponse({ message: "boom" }, false);
+        return jsonResponse(scenario.conceptLexicalIds.map((id) => ({ unit_id: id, rank: 1 })));
+      }
       if (body?.p_limit === FACET_CANDIDATE_LIMIT) {
         if (scenario.failFacetRpc) return jsonResponse({ message: "boom" }, false);
         return jsonResponse(scenario.facetLexicalIds.map((id) => ({ unit_id: id, rank: 1 })));
@@ -868,5 +890,241 @@ describe("facet expansion flag", () => {
         expect(lexicalCalls(), String(value)).toHaveLength(1);
       }
     });
+  });
+});
+
+// Phrase-triggered financial concept expansion (financial-concept-expansion.ts) is always on,
+// query-side only: a question naming "gross margin" gets an isolated alias-only lexical list
+// (limit 25, RRF weight 0.5), alias tokens additive in SOTA BM25/Chunk/Claim, and the alias
+// sentence appended to the dense/reranker query only. A question with no matched phrase runs
+// the exact pipeline that existed before it.
+describe("financial concept expansion (phrase-triggered)", () => {
+  const QD02 = "What drove gross margin change as of FY2022 for JnJ? If gross margin is not a useful metric for a company like this, then please state that and explain why.";
+  const core = "What drove gross margin change as of FY2022 for JnJ?";
+  const EXPANSION = expandFinancialConcepts(core);
+  const P34_TEXT = "Cost of products sold increased as a percent to sales driven by one-time COVID-19 vaccine manufacturing exit related costs and currency impacts.";
+  const DISTRACTOR_TEXT = "Gross margin discussion for the consumer segment margin profile.";
+  const CONCEPT_UNITS = [
+    ...UNITS,
+    unit({ unit_id: "retrieval-unit-p34", text: P34_TEXT, page_number1: 34, claim_ids: ["claim-cost"] }),
+    unit({ unit_id: "retrieval-unit-distractor", text: DISTRACTOR_TEXT, page_number1: 44, claim_ids: ["claim-cost"] }),
+  ];
+  const lexicalRequests = () => requests.filter((request) => request.url.includes("/rpc/search_foundation_retrieval_units_lexical"));
+  const conceptRequests = () => lexicalRequests().filter((request) => isConceptLexicalBody(request.body));
+  const mainLexicalRequests = () => lexicalRequests().filter((request) => !isConceptLexicalBody(request.body)
+    && (request.body as { p_limit?: number }).p_limit !== FACET_CANDIDATE_LIMIT);
+  const bodyOf = (request: { body: unknown }) => request.body as Record<string, unknown>;
+  const idsOf = (result: Awaited<ReturnType<typeof runRetrievalPipeline>>) =>
+    (result.ok ? result.packet.items.map((item) => item.unitId) : []);
+
+  function capturingAdapters() {
+    const queries = { dense: [] as string[], rerank: [] as string[] };
+    const baseEmbedder = stubEmbedder();
+    const embedder: EmbedderAdapter = {
+      identity: baseEmbedder.identity,
+      embedDocuments: baseEmbedder.embedDocuments,
+      embedQuery: async (text, options) => {
+        queries.dense.push(text);
+        return baseEmbedder.embedQuery(text, options);
+      },
+    };
+    const baseReranker = stubReranker("ok");
+    const reranker: RerankerAdapter = {
+      identity: baseReranker.identity,
+      rerank: async (query, candidates, options) => {
+        queries.rerank.push(query);
+        return baseReranker.rerank(query, candidates, options);
+      },
+    };
+    return { queries, embedder, reranker };
+  }
+
+  it("a question with no concept phrase is unchanged: no extra lexical call, no diagnostics field, original query everywhere", async () => {
+    scenario.units = CONCEPT_UNITS;
+    scenario.conceptLexicalIds = ["retrieval-unit-p34"];
+    const { queries, embedder, reranker } = capturingAdapters();
+    const question = "계약 해지 통보 기간은 얼마입니까?";
+    const result = await runRetrievalPipeline({ ...baseInput(), question, embedder, reranker });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(conceptRequests()).toHaveLength(0);
+    expect(lexicalRequests()).toHaveLength(1);
+    expect(queries.dense).toEqual([question]);
+    expect(queries.rerank).toEqual([question]);
+    expect(Object.keys(result.diagnostics)).not.toContain("conceptMatchCount");
+    expect(Object.keys(result.diagnostics)).not.toContain("conceptLexicalCount");
+    expect(expandFinancialConcepts(question).matches).toEqual([]);
+    expect(result.diagnostics.queryTokens).not.toContain("products");
+    expect(result.packet.question).toBe(question);
+    expect(idsOf(result)).not.toContain("retrieval-unit-p34");
+  });
+
+  it("q-d02: runs one alias-only lexical search (limit 25), fuses it at 0.5, and appends aliases only to dense/reranker", async () => {
+    scenario.units = CONCEPT_UNITS;
+    scenario.lexicalIds = ["retrieval-unit-1", "retrieval-unit-3"];
+    scenario.denseIds = ["retrieval-unit-2", "retrieval-unit-1"];
+    scenario.conceptLexicalIds = ["retrieval-unit-p34"];
+    const { queries, embedder, reranker } = capturingAdapters();
+    const result = await runRetrievalPipeline({ ...baseInput(), question: QD02, embedder, reranker });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    expect(conceptRequests()).toHaveLength(1);
+    const conceptBody = bodyOf(conceptRequests()[0]!);
+    expect(conceptBody.p_query_tokens).toEqual([...EXPANSION.lexicalTokens]);
+    expect(conceptBody.p_limit).toBe(FINANCIAL_CONCEPT_CANDIDATE_LIMIT);
+    expect(conceptBody).toMatchObject({ p_workspace_key: WORKSPACE, p_compile_run_id: RUN_ID });
+    expect(conceptBody.p_query_tokens).not.toContain("gross");
+    expect(conceptBody.p_query_tokens).not.toContain("margin");
+
+    const mainBody = bodyOf(mainLexicalRequests()[0]!);
+    expect(mainLexicalRequests()).toHaveLength(1);
+    expect(mainBody.p_query_tokens).not.toContain("useful");
+    expect(mainBody.p_query_tokens).toContain("gross");
+    expect(mainBody.p_query_tokens).toContain("margin");
+    expect(mainBody.p_query_tokens).not.toContain("products");
+    expect(mainBody.p_limit).toBe(50);
+
+    expect(queries.dense).toEqual([EXPANSION.retrievalQuery]);
+    expect(queries.rerank).toEqual([EXPANSION.retrievalQuery]);
+    expect(EXPANSION.retrievalQuery.startsWith(core)).toBe(true);
+    expect(EXPANSION.retrievalQuery).toContain("cost of products sold");
+
+    // The reader / packet keep the original question, condition clause included.
+    expect(result.packet.question).toBe(QD02);
+    expect(result.diagnostics.queryTokens).not.toContain("products");
+    expect(result.diagnostics.conceptMatchCount).toBe(1);
+    expect(result.diagnostics.conceptLexicalCount).toBe(1);
+    expect(idsOf(result)).toContain("retrieval-unit-p34");
+  });
+
+  it("the concept lexical list enters the first fusion even when the main sources never returned it", async () => {
+    scenario.units = CONCEPT_UNITS;
+    scenario.lexicalIds = ["retrieval-unit-1"];
+    scenario.denseIds = [];
+    scenario.conceptLexicalIds = ["retrieval-unit-p34"];
+    const result = await runRetrievalPipeline({ ...baseInput(), question: QD02, embedder: null, reranker: null });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(idsOf(result)).toContain("retrieval-unit-p34");
+    expect(result.diagnostics.conceptLexicalCount).toBe(1);
+  });
+
+  it("fuses the concept list at a weight between 0 and 1 (the exported 0.5): it loses to lexical alone and wins with one more list", async () => {
+    expect(FINANCIAL_CONCEPT_FUSION_WEIGHT).toBe(0.5);
+    scenario.units = [
+      unit({ unit_id: "retrieval-unit-a" }),
+      unit({ unit_id: "retrieval-unit-x" }),
+    ];
+    // w < 1: concept-only unit a (id sorts first) still loses to lexical-only unit x.
+    scenario.lexicalIds = ["retrieval-unit-x"];
+    scenario.denseIds = [];
+    scenario.conceptLexicalIds = ["retrieval-unit-a"];
+    const loses = await runRetrievalPipeline({ ...baseInput(), question: QD02, embedder: stubEmbedder(), reranker: null });
+    expect(idsOf(loses)).toEqual(["retrieval-unit-x", "retrieval-unit-a"]);
+
+    // w > 0: unit c (concept + dense) beats lexical-only unit a (id sorts first) only if w > 0.
+    scenario.units = [
+      unit({ unit_id: "retrieval-unit-a" }),
+      unit({ unit_id: "retrieval-unit-c" }),
+    ];
+    scenario.lexicalIds = ["retrieval-unit-a"];
+    scenario.denseIds = ["retrieval-unit-c"];
+    scenario.conceptLexicalIds = ["retrieval-unit-c"];
+    const wins = await runRetrievalPipeline({ ...baseInput(), question: QD02, embedder: stubEmbedder(), reranker: null });
+    expect(idsOf(wins)[0]).toBe("retrieval-unit-c");
+  });
+
+  it("a failing concept lexical search degrades only: records 'concept retrieval skipped:' and keeps the answer", async () => {
+    scenario.units = CONCEPT_UNITS;
+    scenario.conceptLexicalIds = ["retrieval-unit-p34"];
+    scenario.failConceptRpc = true;
+    const result = await runRetrievalPipeline({ ...baseInput(), question: QD02 });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.diagnostics.degradations.some((entry) => entry.startsWith("concept retrieval skipped:"))).toBe(true);
+    expect(result.diagnostics.conceptMatchCount).toBe(1);
+    expect(result.diagnostics.conceptLexicalCount).toBe(0);
+    expect(idsOf(result)).toContain("retrieval-unit-1");
+    expect(idsOf(result)).not.toContain("retrieval-unit-p34");
+  });
+
+  it("projected viewer skips the concept lexical search but still gets the extended dense/reranker query", async () => {
+    scenario.units = CONCEPT_UNITS;
+    scenario.conceptLexicalIds = ["retrieval-unit-p34"];
+    const projection = {
+      kind: "partial" as const, key: "7:sha256:x", allowedDocumentIds: new Set(["doc-1"]), sourceCount: 2, admittedSourceCount: 1,
+    };
+    const { queries, embedder, reranker } = capturingAdapters();
+    const result = await runRetrievalPipeline({ ...baseInput(), question: QD02, projection, embedder, reranker });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(conceptRequests()).toHaveLength(0);
+    expect(queries.dense).toEqual([EXPANSION.retrievalQuery]);
+    expect(queries.rerank).toEqual([EXPANSION.retrievalQuery]);
+    expect(result.diagnostics.conceptMatchCount).toBe(1);
+    expect(result.diagnostics.conceptLexicalCount).toBe(0);
+  });
+
+  it("SOTA on: alias tokens are additive in BM25/Chunk/Claim, and the concept list enters the expanded pool", async () => {
+    scenario.units = [
+      unit({ unit_id: "retrieval-unit-distractor", text: DISTRACTOR_TEXT, claim_ids: ["claim-cost"] }),
+      unit({ unit_id: "retrieval-unit-p34", text: P34_TEXT, claim_ids: ["claim-cost"] }),
+    ];
+    // Main lexical buries p34 behind the literal "gross margin" unit; the concept list is empty here
+    // so the ordering change comes from the additive alias tokens in the pool-local channels.
+    scenario.lexicalIds = ["retrieval-unit-distractor", "retrieval-unit-p34"];
+    scenario.denseIds = [];
+    scenario.conceptLexicalIds = [];
+
+    const off = await runRetrievalPipeline({ ...baseInput(), question: QD02, embedder: null, reranker: null });
+    expect(idsOf(off)[0]).toBe("retrieval-unit-distractor");
+
+    const on = await runRetrievalPipeline({
+      ...baseInput(), question: QD02, embedder: null, reranker: null,
+      sota: { bm25: true, chunk: true, claim: true, exact: true },
+    });
+    expect(on.ok).toBe(true);
+    if (!on.ok) return;
+    expect(on.diagnostics.sota?.bm25Count).toBeGreaterThan(0);
+    expect(on.diagnostics.sota?.chunkCount).toBeGreaterThan(0);
+    expect(on.diagnostics.sota?.claimCount).toBeGreaterThan(0);
+    expect(on.diagnostics.sota?.expandedPoolCount).toBeGreaterThanOrEqual(2);
+    // BM25/Chunk/Claim score the pool with alias tokens (products/sold/sales/cost), lifting p34.
+    expect(idsOf(on)[0]).toBe("retrieval-unit-p34");
+    expect(idsOf(on)).toContain("retrieval-unit-distractor");
+    // Exact keeps the original question (FY2022 -> 2022 term still extracted/used).
+    expect(on.diagnostics.sota?.exactCount).toBeGreaterThanOrEqual(0);
+  });
+
+  it("SOTA pool expansion reads the concept list (a unit only the concept lexical search returned joins the pool)", async () => {
+    scenario.units = CONCEPT_UNITS;
+    scenario.lexicalIds = ["retrieval-unit-1"];
+    scenario.denseIds = [];
+    scenario.conceptLexicalIds = ["retrieval-unit-p34"];
+    const result = await runRetrievalPipeline({
+      ...baseInput(), question: QD02, embedder: null, reranker: null,
+      sota: { bm25: true },
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.diagnostics.sota?.expandedPoolCount).toBeGreaterThanOrEqual(2);
+    expect(idsOf(result)).toContain("retrieval-unit-p34");
+  });
+
+  it("SOTA date channel still reads the original question when a concept matches", async () => {
+    scenario.units = CONCEPT_UNITS;
+    scenario.lexicalIds = ["retrieval-unit-1", "retrieval-unit-p34"];
+    scenario.denseIds = [];
+    scenario.conceptLexicalIds = [];
+    const question = "What drove gross margin change yesterday?";
+    const result = await runRetrievalPipeline({
+      ...baseInput(), question, embedder: null, reranker: null,
+      sota: { dates: { anchorDate: "2023-05-18" } },
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.diagnostics.sota?.matchedDateExpressions).toEqual(["yesterday"]);
+    expect(result.diagnostics.sota?.dateMode).toBe("range");
   });
 });

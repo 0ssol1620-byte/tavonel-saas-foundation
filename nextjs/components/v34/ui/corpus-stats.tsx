@@ -3,6 +3,8 @@ import s from "./corpus-stats.module.css";
 export interface CorpusStat {
   readonly label: string;
   readonly value: number | string;
+  /** Optional disambiguation line under the figure (e.g. 31 sources = 15 compiled + 16 references). */
+  readonly note?: string;
 }
 
 /**
@@ -18,11 +20,12 @@ export function CorpusStats({ stats, variant = "default" }: {
   variant?: "default" | "evidence";
 }) {
   return (
-    <dl className={variant === "evidence" ? `${s.grid} ${s.evidence}` : s.grid}>
+    <dl className={variant === "evidence" ? `${s.grid} ${s.evidence}` : s.grid} data-corpus-stats="">
       {stats.map((stat) => (
         <div key={stat.label} className={s.stat}>
           <dt className={s.label}>{stat.label}</dt>
           <dd className={s.value}>{typeof stat.value === "number" ? stat.value.toLocaleString("en-US") : stat.value}</dd>
+          {stat.note ? <dd className={s.note}>{stat.note}</dd> : null}
         </div>
       ))}
     </dl>

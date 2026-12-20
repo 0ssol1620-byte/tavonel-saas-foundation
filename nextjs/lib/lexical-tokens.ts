@@ -49,11 +49,43 @@ const SYNONYMS = new Map<string, readonly string[]>();
 for (const group of SYNONYM_GROUPS)
   for (const token of group) SYNONYMS.set(token, group);
 
+// The token regex below keeps "FY2019" as one token, while filings write the year as a plain
+// number ("2019"). Emit the bare 4-digit year beside the FY form so the existing year tokens in
+// search_tokens/search_vector match without recompiling the corpus.
+const FINANCIAL_YEAR = /^fy(\d{4})$/u;
+// "PP&E" matches as "pp" + "e", the single-character "e" is dropped, and the abbreviation never
+// matches the statement line "Property and equipment". Normalize it to the statement's own words.
+const PP_AND_E = /\bpp\s*&\s*e\b/gu;
+// Phrase aliases for financial statements: the question names one statement and the filing heads
+// it with another ("statement of income" vs "CONSOLIDATED STATEMENTS OF OPERATIONS"). Only extra
+// canonical tokens are added; the phrase's own tokens stay in the result.
+const FINANCIAL_PHRASE_ALIASES: ReadonlyArray<{ pattern: RegExp; expansion: readonly string[] }> = [
+  {
+    pattern: /\b(?:statements?\s+of\s+income|income\s+statements?|statements?\s+of\s+operations|operating\s+statements?)\b/u,
+    expansion: ["statements", "operations"],
+  },
+  {
+    pattern: /\b(?:statements?\s+of\s+financial\s+position|balance\s+sheets?)\b/u,
+    expansion: ["balance", "sheets"],
+  },
+  {
+    pattern: /\bfixed\s+assets?\b/u,
+    expansion: ["property", "equipment"],
+  },
+];
+
+function phraseAliasTokens(normalized: string): string[] {
+  return FINANCIAL_PHRASE_ALIASES.flatMap(({ pattern, expansion }) =>
+    pattern.test(normalized) ? expansion : []
+  );
+}
+
 export function tokens(value: string): string[] {
   return (
     value
       .normalize("NFKC")
       .toLocaleLowerCase("und")
+      .replace(PP_AND_E, " property equipment ")
       .match(/[\p{L}\p{N}]{2,}/gu) ?? []
   )
     .map(token => {
@@ -63,14 +95,20 @@ export function tokens(value: string): string[] {
       );
       return particle ? token.slice(0, -particle.length) : token;
     })
+    .flatMap(token => {
+      const year = FINANCIAL_YEAR.exec(token)?.[1];
+      return year ? [token, year] : [token];
+    })
     .filter(token => !STOP_WORDS.has(token));
 }
 
 export function expandedTokens(value: string): string[] {
+  const normalized = value.normalize("NFKC").toLocaleLowerCase("und");
   return [
-    ...new Set(
-      tokens(value).flatMap(token => SYNONYMS.get(token) ?? [token])
-    ),
+    ...new Set([
+      ...tokens(value).flatMap(token => SYNONYMS.get(token) ?? [token]),
+      ...phraseAliasTokens(normalized),
+    ]),
   ];
 }
 

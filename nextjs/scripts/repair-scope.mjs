@@ -4567,6 +4567,25 @@ export const AFFECTED_GROUPS = Object.freeze([
   // v1 alias forwarding to the canonical compile route. Selects itself; no browser or DB lane. Never nativeReuse.
   affectedGroup('v1-compile-delegation', /^nextjs\/lib\/v1-compile-delegation\.test\.ts$/,
     { unitFiles: ['lib/v1-compile-delegation.test.ts'] }),
+  // Phrase-triggered financial concept expansion (2026-12-20, PR #526): query-side gross-margin aliases
+  // wired into the retrieval pipeline. Its own suite plus the pipeline suite that covers the ON/OFF paths.
+  // Retrieval-only logic; no route, DB or browser lane. Never nativeReuse.
+  affectedGroup('retrieval-financial-concept', /^nextjs\/lib\/financial-concept-expansion(?:\.test)?\.ts$/,
+    { unitFiles: ['lib/financial-concept-expansion.test.ts', 'lib/retrieval-pipeline.test.ts'] }),
+  // Trailing metric-fallback stripping (2026-12-20, PR #526): query-conditional clause removal on the search
+  // query only. Its own suite plus the pipeline suite that exercises the rewritten queries. Never nativeReuse.
+  affectedGroup('retrieval-query-conditional-clause', /^nextjs\/lib\/query-conditional-clause(?:\.test)?\.ts$/,
+    { unitFiles: ['lib/query-conditional-clause.test.ts', 'lib/retrieval-pipeline.test.ts'] }),
+  // OCR merged table label normalization (2026-12-20, PR #526): pure table-label alignment wired into
+  // compileSectionViewUnits. Its own suite plus the retrieval-units suite that drives the compile path.
+  // Retrieval-only logic; no route, DB or browser lane. Never nativeReuse.
+  affectedGroup('retrieval-table-normalization', /^nextjs\/lib\/table-normalization(?:\.test)?\.ts$/,
+    { unitFiles: ['lib/table-normalization.test.ts', 'lib/retrieval-units.test.ts'] }),
+  // Retrieval model registry contract (2026-12-20, PR #526): the legacy node:test file pins the production
+  // selector/adapters and route wiring against the runtime config. The Repair Node runner does not register it,
+  // so the registry and runtime suites it exercises are the executed checks here. Never nativeReuse.
+  affectedGroup('retrieval-model-registry-contract', /^nextjs\/lib\/retrieval-model-registry\.test\.mjs$/,
+    { unitFiles: ['lib/retrieval-registry-cutover.test.ts', 'lib/retrieval-runtime-config.test.ts'] }),
   ...Object.entries({ ...V34_PROGRAM_AFFECTED_OWNERS, ...V34_PROGRAM_PENDING_OWNERS }).map(([group, { paths, boundPaths = [], unitFiles, browserFiles, externalChecks }]) =>
     affectedGroup(group, new RegExp(`^nextjs/(?:${exactPathAlternation([...paths, ...boundPaths])})$`), { unitFiles, browserFiles, externalChecks, requireExecutedCheck: true })),
 ]);const regularModes = ['100644', '100755'];

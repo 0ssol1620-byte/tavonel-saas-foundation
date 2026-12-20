@@ -38,6 +38,48 @@ describe("expandedTokens", () => {
   });
 });
 
+describe("financial year, PP&E and statement aliases", () => {
+  it("emits the bare 4-digit year beside FY2019/FY2022 so existing year tokens match", () => {
+    expect(tokens("FY2019")).toEqual(["fy2019", "2019"]);
+    expect(tokens("as of FY2022")).toEqual(["as", "of", "fy2022", "2022"]);
+    expect(expandedTokens("FY2019 revenue")).toEqual(expect.arrayContaining(["fy2019", "2019", "revenue", "sales"]));
+    expect(expandedTokens("FY2022")).toEqual(["fy2022", "2022"]);
+    // Only the 4-digit FY form is split; 2-digit fiscal labels are left as-is.
+    expect(tokens("FY22")).toEqual(["fy22"]);
+  });
+
+  it("normalizes PP&E to the statement's own words (property / equipment)", () => {
+    expect(tokens("average PP&E between FY2018 and FY2019")).toEqual(
+      expect.arrayContaining(["property", "equipment"]),
+    );
+    expect(tokens("PP&E")).toEqual(["property", "equipment"]);
+    expect(tokens("pp & e, net")).toEqual(expect.arrayContaining(["property", "equipment", "net"]));
+    // Not an abbreviation when it is not a standalone PP&E token.
+    expect(tokens("app&e")).not.toContain("property");
+  });
+
+  it("adds canonical statement tokens for income statement / balance sheet / fixed asset phrases", () => {
+    expect(expandedTokens("statement of income and statement of financial position")).toEqual(
+      expect.arrayContaining(["statements", "operations", "balance", "sheets"]),
+    );
+    expect(expandedTokens("income statements")).toEqual(expect.arrayContaining(["statements", "operations"]));
+    expect(expandedTokens("balance sheet")).toEqual(expect.arrayContaining(["balance", "sheets"]));
+    expect(expandedTokens("fixed asset turnover ratio")).toEqual(
+      expect.arrayContaining(["fixed", "asset", "property", "equipment"]),
+    );
+  });
+
+  it("gives q-c03 and q-d02 the tokens their gold evidence pages actually use", () => {
+    const qc03 = "What is the FY2019 fixed asset turnover ratio for Activision Blizzard? Fixed asset turnover ratio is defined as: FY2019 revenue / (average PP&E between FY2018 and FY2019). Round your answer to two decimal places. Base your judgments on the information provided primarily in the statement of income and the statement of financial position.";
+    const qc03Expanded = expandedTokens(qc03);
+    for (const token of ["2019", "2018", "property", "equipment", "statements", "operations", "balance", "sheets", "sales"]) {
+      expect(qc03Expanded).toContain(token);
+    }
+    const qd02 = "What drove gross margin change as of FY2022 for JnJ? If gross margin is not a useful metric for a company like this, then please state that and explain why.";
+    expect(expandedTokens(qd02)).toContain("2022");
+  });
+});
+
 describe("stemEnglishToken", () => {
   it("normalizes regular English inflections (-ing, -ed, -ied, -ies, -es, -s)", () => {
     for (const token of ["braking", "braked", "brakes"]) expect(stemEnglishToken(token)).toBe("brake");

@@ -117,9 +117,14 @@ test("every production caller uses the selector and governed adapters record its
 
   assert.match(runtime, /env && embedding\.selected \? createProductionEmbedderAdapter\(env, workspaceKey\) : null/);
   assert.match(runtime, /env && reranker\.selected \? createProductionRerankerAdapter\(env, workspaceKey\) : null/);
-  assert.match(runtime, /createGovernedModelProviderFetcher/);
+  assert.match(runtime, /governEmbedderAdapter\(adapter,/);
+  assert.match(runtime, /governRerankerAdapter\(adapter,/);
+  assert.match(runtime, /const fixed = selectProductionRetrievalRuntime\(input\.workspaceKey,/);
+  assert.match(index, /selectProductionRetrievalRuntime\(input\.workspaceKey\)/);
+  for (const route of [ask, search]) {
+    assert.match(route, /await resolveConfiguredProductionRetrievalRuntime\(/);
+  }
   for (const source of [ask, search, index]) {
-    assert.match(source, /selectProductionRetrievalRuntime\(/);
     assert.doesNotMatch(source, /runtimeEnv\s*\?\s*createProduction/);
   }
   assert.match(ask, /modelRoute: runtime\.decision/);
