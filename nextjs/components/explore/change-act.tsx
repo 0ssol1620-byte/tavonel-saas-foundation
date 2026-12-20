@@ -18,8 +18,6 @@
   /product/continuous-knowledge, and the receipt inside a downloaded package.
 */
 
-import Link from "next/link";
-import type { Route } from "next";
 import WorldCanvas from "@/components/world-visual/world-canvas";
 import ChangeDiffBar from "./change-diff-bar";
 import ParallelView from "./parallel-view";
@@ -74,9 +72,10 @@ function ArrivalCard({ arrival }: { arrival: ExploreChangeArrivalView }) {
       ) : null}
       <p className={styles.revisionLocator}>Page {arrival.page} of {arrival.pageCount}</p>
       <footer>
-        <Link className={`link-verify ${styles.sourceLink}`} href={arrival.href as Route} target="_blank" rel="noreferrer">
+        {/* A published file, not a route: next/link would prefetch an RSC payload for it. */}
+        <a className={`link-verify ${styles.sourceLink}`} href={arrival.href} target="_blank" rel="noreferrer">
           {rendered ? "Open the reference render" : "Open the original PDF"}
-        </Link>
+        </a>
       </footer>
     </article>
   );
@@ -194,14 +193,14 @@ export default function ChangeAct({
             THE WORLD THE {change.arrivals.length} FILINGS ARRIVED INTO · {change.baseline.pageCount} PAGES
           </p>
           <footer>
-            <Link
+            <a
               className={`link-verify ${styles.sourceLink}`}
-              href={change.baseline.href as Route}
+              href={change.baseline.href}
               target="_blank"
               rel="noreferrer"
             >
               Open the original PDF
-            </Link>
+            </a>
           </footer>
         </article>
         <p className={styles.paneLabel}>{EXPLORE_COPY.changeArrivalsHeading}</p>
