@@ -214,6 +214,7 @@ const nextConfig = {
       ...V34_REDIRECTS.map(([source, destination]) => ({ source, destination, permanent: true })),
       // 2026-11-10 (founder direction): /arena is retired. Measured results live on /benchmarks.
       { source: "/arena", destination: "/benchmarks", permanent: true },
+      { source: "/docs/api", destination: "/api", permanent: true },
     ];
   },
   async headers() {
