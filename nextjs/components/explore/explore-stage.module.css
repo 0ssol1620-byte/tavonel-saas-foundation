@@ -367,6 +367,14 @@
   min-width: 0;
   max-width: 100%;
   gap: 4px 24px;
+  /*
+    overflow-x: auto also makes this the vertical scrollport, so the 44px buttons would clip the
+    4px focus ring above/below and the active tab's 2px underline below. The inset padding opens
+    that room inside the scrollport; the matching negative margin keeps the buttons and the row's
+    layout exactly where they were.
+  */
+  padding: 4px;
+  margin: -4px;
   overflow-x: auto;
   scrollbar-width: none;
   background: transparent;
@@ -849,6 +857,13 @@
   .globeSvg { display: none; }
   .atlas { height: auto; min-height: 0; }
   .atlasFoot { padding: 0 2px; }
+  /*
+    In the phone stack every node is width: 100% of this stage, so an overflow clip here slices
+    the 4px focus ring and the selected node's glow off at the left and right edges. Nothing on
+    this layout needs the clip: the globe SVG is hidden above, and the shine overlay carries its
+    own 16px radius, so the stage's background stays rounded without it.
+  */
+  .worldGlobeStage { overflow: visible; }
 }
 
 .parallelList {
