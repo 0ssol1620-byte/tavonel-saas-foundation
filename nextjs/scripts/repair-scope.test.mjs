@@ -3903,6 +3903,15 @@ test('affected Explore touch-targets spec: the one changed spec is a Product QA 
   assert.match(map.externalChecks[0].status,/^claim read at head/);
   assert.throws(()=>planBrowserRuns(['e2e/explore-touch-targets.spec.ts'],false),/No reviewed Playwright project mapping/);
 });
+test('affected Explore MCP focus spec: the one changed spec is a Product QA claim at 1440 and selects no Repair browser row', () => {
+  const path='nextjs/e2e/explore-mcp-focus.spec.ts';
+  assert.deepEqual(AFFECTED_GROUPS.filter(o=>o.match.test(path)).map(o=>o.group),['explore-mcp-focus']);
+  const map=v34Map([affectedRecord('A',[path],'000000')]);
+  assert.deepEqual([map.failures,map.groups,map.unitFiles,map.browserFiles],[[],['explore-mcp-focus'],[],[]]);
+  assert.deepEqual(map.externalChecks.map(check=>[check.file,check.runner.project]),[['e2e/explore-mcp-focus.spec.ts','1440']]);
+  assert.match(map.externalChecks[0].status,/^claim read at head/);
+  assert.throws(()=>planBrowserRuns(['e2e/explore-mcp-focus.spec.ts'],false),/No reviewed Playwright project mapping/);
+});
 test('affected Explore admission: the plan has no historical flags and no Solutions/report2 branch; the historical 424 planner keeps two reports', () => {
   const plan=affectedAskPlan(affectedMap([affectedRecord('M',['nextjs/components/explore/ask-overlay.tsx'])]));
   for (const flag of ['exploreRepairPresentation','solutionsPagesPresentation','requireSolutionsCaptures','historicalStaticFailure','historicalBrowserFailure','runCdrWorkerChecks','runDatabaseRehearsal']) assert.ok(!plan[flag],flag);

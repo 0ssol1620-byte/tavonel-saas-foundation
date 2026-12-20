@@ -38,6 +38,8 @@ import EvidenceWorkbench from "./evidence-workbench";
 import EvidenceAct from "./evidence-act";
 import ChangeAct from "./change-act";
 import AskOverlay from "./ask-overlay";
+import { useDialogFocus } from "@/components/world-visual/use-dialog-focus";
+import type { ExploreProofExchange } from "@/lib/explore-proof-journey";
 import McpPacketViewer from "./mcp-packet-viewer";
 import ProofJourney from "./proof-journey";
 import type { TechnicalSelection } from "./technical-details";
@@ -818,30 +820,40 @@ export default function ExploreStage({ access, model, layout, change, answers, t
       </section>
 
       {mcpOpen ? (
-        <section
-          id="explore-mcp-packet"
-          className={styles.mcpModal}
-          role="dialog"
-          aria-modal="true"
-          aria-label="Recorded MCP exchange"
-          data-mcp-modal="1"
-        >
-          <header className={styles.mcpModalHead}>
-            <div>
-              <p className={styles.eyebrow}>READ-ONLY · RECORDED SAMPLE</p>
-              <h2>search_world</h2>
-            </div>
-            <button type="button" className={styles.mcpClose} onClick={() => setMcpOpen(false)} aria-label="Close MCP packet">
-              Close
-            </button>
-          </header>
-          {mcpExchange ? (
-            <McpPacketViewer exchange={mcpExchange} />
-          ) : (
-            <p className={styles.mcpEmpty}>No recorded exchange is available for this sample.</p>
-          )}
-        </section>
+        <McpDialog exchange={mcpExchange} onClose={() => setMcpOpen(false)} />
       ) : null}
     </main>
+  );
+}
+
+function McpDialog({ exchange, onClose }: { exchange: ExploreProofExchange | null; onClose: () => void }) {
+  const panelRef = useRef<HTMLElement>(null);
+  useDialogFocus(panelRef);
+
+  return (
+    <section
+      ref={panelRef}
+      id="explore-mcp-packet"
+      className={styles.mcpModal}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Recorded MCP exchange"
+      data-mcp-modal="1"
+    >
+      <header className={styles.mcpModalHead}>
+        <div>
+          <p className={styles.eyebrow}>READ-ONLY · RECORDED SAMPLE</p>
+          <h2>search_world</h2>
+        </div>
+        <button type="button" className={styles.mcpClose} onClick={onClose} aria-label="Close MCP packet">
+          Close
+        </button>
+      </header>
+      {exchange ? (
+        <McpPacketViewer exchange={exchange} />
+      ) : (
+        <p className={styles.mcpEmpty}>No recorded exchange is available for this sample.</p>
+      )}
+    </section>
   );
 }
