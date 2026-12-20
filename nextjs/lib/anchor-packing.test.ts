@@ -348,3 +348,83 @@ describe("isFilingBoilerplate", () => {
     expect(isFilingBoilerplate("Signatures of the parties were exchanged at closing.")).toBe(false);
   });
 });
+
+/*
+  q-a10 (Wave 2 R1): "In FIG. 1, what numerals label the brake pedal, master cylinder and
+  wheels R and F?" The run packed 9 units (1 anchor, 135 dropped by tau_min, 6 by cosine,
+  0 by budget) and lost the passage naming wheels 14 and 15. The sentences below are written
+  after the saved 120-character prefixes; scores and vectors are synthetic, because the run
+  recorded neither per unit.
+*/
+describe("figure/callout unit retention (q-a10 shape)", () => {
+  const stubA = candidate("stub-a", "This condition is shown in FIG.", 0.9, [1, 0, 0, 0]);
+  const stubB = candidate("stub-b", "This situation is shown in FIG.", 0.8, [0.99, 0.14, 0, 0]);
+  const released = candidate(
+    "released",
+    "When the brake pedal 1 is released, the pressure in the master cylinder 2 drops.",
+    0.6,
+    [0, 1, 0, 0],
+  );
+  const wheels = candidate(
+    "wheels-14-15",
+    "When the first and second wheels 14 and 15 are braking without slipping, the system is as shown.",
+    0.04,
+    [0, 0, 1, 0],
+  );
+
+  it("backfills a below-tau callout passage into unused slots", () => {
+    const result = selectAnchorPacked([stubA, released, wheels], { anchorIds: ["stub-a"], limit: 10 });
+    expect(result.selectedIds).toEqual(["stub-a", "released", "wheels-14-15"]);
+    expect(result.droppedByTauMinIds).toEqual([]);
+  });
+
+  it("ranks every above-tau candidate ahead of backfill, even one listed earlier", () => {
+    const result = selectAnchorPacked([stubA, wheels, released], { anchorIds: ["stub-a"], limit: 2 });
+    expect(result.selectedIds).toEqual(["stub-a", "released"]);
+    expect(result.droppedByTauMinIds).toEqual(["wheels-14-15"]);
+  });
+
+  it("still applies cosine dedup and the token budget to backfilled candidates", () => {
+    const duplicate = candidate("low-dup", "This case is shown in FIG.", 0.05, [1, 0, 0, 0]);
+    const tokenBudget = anchorPackingTokenCost(stubA.text);
+    const result = selectAnchorPacked([stubA, duplicate, wheels], { anchorIds: ["stub-a"], tokenBudget });
+    expect(result.selectedIds).toEqual(["stub-a"]);
+    expect(result.droppedByDuplicateIds).toEqual(["low-dup"]);
+    expect(result.droppedByBudgetIds).toEqual(["wheels-14-15"]);
+    expect(result.droppedByTauMinIds).toEqual([]);
+  });
+
+  it("keeps a near-duplicate callout passage that carries reference numerals the stub lacks", () => {
+    const callout = candidate(
+      "wheels-callout",
+      "When the first and second wheels 14 and 15 are braking without slipping, the system is as shown.",
+      0.6,
+      [0.99, 0.14, 0, 0],
+    );
+    const result = selectAnchorPacked([stubA, released, callout], { anchorIds: ["stub-a"], limit: 10 });
+    expect(result.selectedIds).toEqual(["stub-a", "released", "wheels-callout"]);
+    expect(result.droppedByDuplicateIds).toEqual([]);
+  });
+
+  it("still collapses figure stubs that add no numeral", () => {
+    const result = selectAnchorPacked([stubA, stubB], { anchorIds: ["stub-a", "stub-b"] });
+    expect(result.selectedIds).toEqual(["stub-a"]);
+    expect(result.droppedByDuplicateIds).toEqual(["stub-b"]);
+  });
+
+  it("keeps a near-duplicate that introduces reference numerals, anchor or not", () => {
+    const generic = candidate("generic", "The wheels 14 are braking normally.", 0.9, [0, 0, 1, 0]);
+    const other = candidate("other-wheel", "The wheels 15 are braking normally.", 0.8, [0, 0, 1, 0]);
+    for (const anchorIds of [["generic"], ["generic", "other-wheel"]]) {
+      const result = selectAnchorPacked([generic, other], { anchorIds });
+      expect(result.selectedIds).toEqual(["generic", "other-wheel"]);
+    }
+  });
+
+  it("treats FIG. 2a and FIG. 2b as different references, and a numeral subset as a duplicate", () => {
+    const a = candidate("fig-2a", "Refer to FIG. 2a for brake 12.", 0.9, [1, 0]);
+    const b = candidate("fig-2b", "Refer to FIG. 2b for brake 12.", 0.8, [1, 0]);
+    const subset = candidate("subset", "Refer to the figure for brake 12.", 0.7, [1, 0]);
+    expect(selectAnchorPacked([a, b, subset]).selectedIds).toEqual(["fig-2a", "fig-2b"]);
+  });
+});
