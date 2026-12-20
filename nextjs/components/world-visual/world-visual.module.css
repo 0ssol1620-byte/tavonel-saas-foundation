@@ -102,6 +102,7 @@
 }
 
 .field[data-reduced="1"] .edgePacket { animation: none; opacity: 0.18; }
+.field[data-ambient="rest"] .edgePacket { animation-play-state: paused; }
 
 .field[data-transparent="1"] { background: transparent; }
 .edges g[data-focus-dimmed="1"] { opacity: 0.3; }
