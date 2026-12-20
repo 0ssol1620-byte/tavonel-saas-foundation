@@ -88,6 +88,12 @@ describe("createReaderTransport with runSotaReader", () => {
   it("never surfaces a provider error body", async () => {
     const fetchImpl = async () => new Response("SECRET-DOCUMENT-TEXT", { status: 429 });
     const result = await runSotaReader(input, { chat: createReaderTransport(readReaderEndpoint(ENV)!, fetchImpl as never) });
-    expect(result).toEqual({ ok: false, code: "SOTA_READER_TRANSPORT_FAILED", detail: "reader provider HTTP 429" });
+    expect(result).toMatchObject({
+      ok: false,
+      code: "SOTA_READER_TRANSPORT_FAILED",
+      detail: "reader provider HTTP 429",
+      diagnostics: { attempts: 1, truncated: false, evidenceCount: 1 },
+    });
+    expect(JSON.stringify(result)).not.toContain("SECRET-DOCUMENT-TEXT");
   });
 });
