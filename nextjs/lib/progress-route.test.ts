@@ -1,10 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { getUser, pilotAccess, productAccess, listObjects, sourceAccess, presign } = vi.hoisted(() => ({
+const { getUser, pilotAccess, productAccess, listObjects, sourceAccess, presign, admitsDerived } = vi.hoisted(() => ({
   getUser: vi.fn(), pilotAccess: vi.fn(), productAccess: vi.fn(), listObjects: vi.fn(),
-  sourceAccess: vi.fn(), presign: vi.fn(),
+  sourceAccess: vi.fn(), presign: vi.fn(), admitsDerived: vi.fn(),
 }));
 vi.mock("@/lib/connector-source-access", () => ({ checkConnectorSourceAccessForViewer: sourceAccess }));
+vi.mock("@/lib/derived-data-admission", () => ({
+  admitsDerivedCustomerData: admitsDerived,
+  DERIVED_DATA_REFUSED: "CUSTOMER_DATA_NOT_ENABLED_FOR_WORKSPACE",
+}));
 vi.mock("@/lib/foundation-pilot", () => ({ getRequestUser: getUser, foundationPilotAccess: pilotAccess }));
 vi.mock("@/lib/billing-product-access", () => ({ authorizeFoundationProduct: productAccess }));
 vi.mock("@/lib/r2-objects", () => ({ listImmutableWorkspaceObjects: listObjects }));
@@ -26,6 +30,7 @@ beforeEach(() => {
   sourceAccess.mockReset().mockResolvedValue({ ok: true });
   listObjects.mockReset().mockResolvedValue({ ok: true, objects: [{ key, size: 20 }] });
   presign.mockReset().mockReturnValue({ ok: true, readUrl: "https://bucket.test/signed-progress" });
+  admitsDerived.mockReset().mockResolvedValue(true);
 });
 
 function request() {
@@ -51,6 +56,15 @@ describe("document progress route", () => {
     sourceAccess.mockResolvedValue({ ok: false, code: "CONNECTOR_SOURCE_ACCESS_DENIED" });
     const response = await GET(request(), { params: Promise.resolve({ id: documentId }) });
     expect(response.status).toBe(403);
+    expect(presign).not.toHaveBeenCalled();
+  });
+
+  it("refuses the progress capability when derived data is not admitted", async () => {
+    admitsDerived.mockResolvedValue(false);
+    const response = await GET(request(), { params: Promise.resolve({ id: documentId }) });
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toEqual({ code: "CUSTOMER_DATA_NOT_ENABLED_FOR_WORKSPACE" });
+    expect(admitsDerived).toHaveBeenCalledWith(workspaceId, [documentId]);
     expect(presign).not.toHaveBeenCalled();
   });
 });

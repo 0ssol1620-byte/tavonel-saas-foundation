@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { requireSession, loadWorld, recordDecision, listDecisions } = vi.hoisted(() => ({
+const { requireSession, loadWorld, recordDecision, listDecisions, sourceGroups, scopeRefusal, admitsDerived } = vi.hoisted(() => ({
   requireSession: vi.fn(),
   loadWorld: vi.fn(),
   recordDecision: vi.fn(),
   listDecisions: vi.fn(),
+  sourceGroups: vi.fn(),
+  scopeRefusal: vi.fn(),
+  admitsDerived: vi.fn(),
 }));
 
 vi.mock("@/lib/developer-auth", () => ({ requireFoundationSession: requireSession }));
@@ -12,6 +15,14 @@ vi.mock("@/lib/world-read-model", () => ({ loadWorldReadModel: loadWorld }));
 vi.mock("@/lib/review-store", () => ({
   recordFoundationReviewDecision: recordDecision,
   listFoundationReviewDecisions: listDecisions,
+}));
+vi.mock("@/lib/member-source-scope", () => ({
+  memberCollectionScopeRefusal: scopeRefusal,
+  collectionSourceGroups: sourceGroups,
+}));
+vi.mock("@/lib/derived-data-admission", () => ({
+  admitsDerivedCustomerData: admitsDerived,
+  DERIVED_DATA_REFUSED: "CUSTOMER_DATA_NOT_ENABLED_FOR_WORKSPACE",
 }));
 
 import { GET, POST } from "../app/api/v1/reviews/route";
@@ -40,6 +51,9 @@ beforeEach(() => {
   loadWorld.mockReset().mockResolvedValue({ ok: true, model: { world: { manifestDigest }, evidence: [evidence] } });
   recordDecision.mockReset().mockResolvedValue({ ok: true, receipt: { decisionId: "f07fe147-f52e-4fd0-8afc-79cd848b928d", action: "accept", recordedAt: "2026-09-02T09:00:00Z" } });
   listDecisions.mockReset().mockResolvedValue({ ok: true, decisions: [] });
+  sourceGroups.mockReset().mockResolvedValue([["doc-b"], ["doc-a", "doc-b"]]);
+  scopeRefusal.mockReset().mockResolvedValue(null);
+  admitsDerived.mockReset().mockResolvedValue(true);
 });
 
 /*
@@ -57,9 +71,32 @@ describe("the recorded decisions listing", () => {
   it("asks for the whole window and says the read was not truncated", async () => {
     const response = await GET(listRequest());
     expect(response.status).toBe(200);
+    expect(admitsDerived).toHaveBeenCalledWith("pilot-review", ["doc-a", "doc-b"]);
     expect(listDecisions).toHaveBeenCalledWith("pilot-review", collectionId, REVIEW_DECISION_READ_LIMIT);
     expect(await response.json()).toMatchObject({ code: "OK", decisions: [], truncated: false });
   });
+
+  it("refuses the listing when derived data is not admitted", async () => {
+    admitsDerived.mockResolvedValue(false);
+    const response = await GET(listRequest());
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toEqual({ code: "CUSTOMER_DATA_NOT_ENABLED_FOR_WORKSPACE" });
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(admitsDerived).toHaveBeenCalledWith("pilot-review", ["doc-a", "doc-b"]);
+    expect(listDecisions).not.toHaveBeenCalled();
+  });
+
+  it.each([null, "unavailable"] as const)(
+    "passes an empty source list to the gate when collection sources cannot be proven (%s)",
+    async (groups) => {
+      sourceGroups.mockResolvedValue(groups);
+      admitsDerived.mockResolvedValue(false);
+      const response = await GET(listRequest());
+      expect(response.status).toBe(403);
+      expect(admitsDerived).toHaveBeenCalledWith("pilot-review", []);
+      expect(listDecisions).not.toHaveBeenCalled();
+    },
+  );
 
   it("says the read was truncated when the window came back full", async () => {
     listDecisions.mockResolvedValue({

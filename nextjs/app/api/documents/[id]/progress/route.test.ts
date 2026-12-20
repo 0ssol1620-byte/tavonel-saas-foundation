@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   select: vi.fn(),
   connector: vi.fn(),
   presign: vi.fn(),
+  derived: vi.fn(),
 }));
 
 vi.mock("@/lib/foundation-pilot", () => ({ getRequestUser: mocks.user, foundationPilotAccess: mocks.pilot }));
@@ -25,6 +26,10 @@ vi.mock("@/lib/immutable-keys", () => ({
 vi.mock("@/lib/r2-presign", () => ({ presignWorkspaceProgressGet: mocks.presign }));
 vi.mock("@/lib/r2-objects", () => ({ listImmutableWorkspaceObjects: mocks.list }));
 vi.mock("@/lib/r2-synthetic-canary", () => ({ readR2SignerEnv: mocks.signer }));
+vi.mock("@/lib/derived-data-admission", () => ({
+  admitsDerivedCustomerData: mocks.derived,
+  DERIVED_DATA_REFUSED: "CUSTOMER_DATA_NOT_ENABLED_FOR_WORKSPACE",
+}));
 
 const documentId = "doc_123";
 const versionKey = "a".repeat(64);
@@ -44,6 +49,7 @@ function setup() {
   });
   mocks.connector.mockResolvedValue({ ok: true });
   mocks.presign.mockReturnValue({ ok: true, readUrl: "https://bucket.invalid/progress" });
+  mocks.derived.mockResolvedValue(true);
 }
 
 describe("authorized source-version progress descriptor", () => {
@@ -77,6 +83,15 @@ describe("authorized source-version progress descriptor", () => {
     mocks.select.mockReturnValue({ documents: [], ambiguousDocumentIds: [documentId] });
     const response = await GET(new Request("https://app.invalid"), { params: Promise.resolve({ id: documentId }) });
     expect(response.status).toBe(409);
+    expect(mocks.presign).not.toHaveBeenCalled();
+  });
+
+  it("refuses the capability when derived data is not admitted", async () => {
+    mocks.derived.mockResolvedValue(false);
+    const response = await GET(new Request("https://app.invalid"), { params: Promise.resolve({ id: documentId }) });
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toEqual({ code: "CUSTOMER_DATA_NOT_ENABLED_FOR_WORKSPACE" });
+    expect(mocks.derived).toHaveBeenCalledWith("pilot-test", [documentId]);
     expect(mocks.presign).not.toHaveBeenCalled();
   });
 });
