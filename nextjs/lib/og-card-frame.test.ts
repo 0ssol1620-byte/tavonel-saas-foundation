@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import McpOgImage, { generateImageMetadata } from "../app/docs/[section]/opengraph-image";
 
-import { renderOgCard } from "./og-card";
+import { ogAlt, renderOgCard } from "./og-card";
 import { BRAND_LINE } from "./site-navigation";
 
 /*
@@ -43,6 +43,16 @@ describe("Tavonel C-1 share cards", () => {
     expect(generateImageMetadata({ params })).toMatchObject([{ id: "mcp", alt: expect.stringContaining("Tavonel C-1") }]);
     const image = await McpOgImage({ params: Promise.resolve(params) });
     expect(pngHeader(Buffer.from(await image.arrayBuffer()))).toEqual({ width: 1200, height: 630 });
+  });
+
+  it("renders the enterprise card from the current route description, not the retired claim list", async () => {
+    const card = await import("../app/enterprise/opengraph-image");
+    expect(card.alt).toBe(ogAlt("Enterprise"));
+    expect(pngHeader(Buffer.from(await card.default().arrayBuffer()))).toEqual({ width: 1200, height: 630 });
+    // The summary follows the route registry, so the card cannot keep a claim the page withdrew.
+    const source = readFileSync(resolve(import.meta.dirname, "../app/enterprise/opengraph-image.tsx"), "utf8");
+    expect(source).toContain('v34Route("enterprise")');
+    expect(source).toContain("ogCard(\"Enterprise\", route.description)");
   });
 
   it("has no separate /ko/pricing card for the redirect", () => {
