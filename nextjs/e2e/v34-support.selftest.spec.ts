@@ -247,7 +247,7 @@ test.describe("contrast: the colour and the pixels of a sample come from one sta
   // The page changes state after the pass has read the colours and before it takes the pixels, as /world in WebKit
   // went live and pressed its camera control in the middle of the pass. The flip here is triggered by the pass itself
   // (the attribute or style it sets on the element it samples), so it lands in that window on every run.
-  const control = `<style>.t{color:#f2f7f0;background:#12251f;border:1px solid #5d8070;padding:10px 14px} .t.on{color:#0b1713;background:#c9f2a5;border-color:#c9f2a5} .t.bad{color:#f2f7f0;background:#c9f2a5}</style>`;
+  const control = `<style>.t{color:#f2f7f0;background:#12251f;border:1px solid #5d8070;padding:10px 14px} .t.on{color:#0b1713;background:#6cf4c3;border-color:#6cf4c3} .t.bad{color:#f2f7f0;background:#6cf4c3}</style>`;
   const flipOn = (to: string, attribute: string) =>
     `<script>new MutationObserver(() => { document.getElementById("b").className = "t ${to}"; }).observe(document.body, { subtree: true, attributeFilter: ["${attribute}"] });</script>`;
 
@@ -257,7 +257,7 @@ test.describe("contrast: the colour and the pixels of a sample come from one sta
     // The state it changed to is still judged: a light label on the light fill fails, with the colour it has now.
     await load(page, `<main style="background:#07100e;padding:12px">${control}<button id="b" class="t"><span>Play camera</span></button></main>${flipOn("bad", "data-v34-contrast-hide")}`);
     const bad = await contrastPass(page);
-    expect(bad.violations.map(v => v.detail)).toEqual([expect.stringMatching(/^"Play camera" 1\.\d+:1 needs 4\.5:1 .*fg rgb\(242,247,240\) over 201,242,165/)]);
+    expect(bad.violations.map(v => v.detail)).toEqual([expect.stringMatching(/^"Play camera" 1\.\d+:1 needs 4\.5:1 .*fg rgb\(242,247,240\) over 108,244,195/)]);
   });
 
   test("control: a boundary that changes mid-pass is measured in the state it changed to", async ({ page }) => {
@@ -329,7 +329,7 @@ test.describe("pressed frames under reduced motion (WO-CI-35)", () => {
   const SWEEP = /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?(\*, \*::before, \*::after \{[^}]*\})/.exec(SITE_CSS)?.[1];
   // The /world camera control's shape: fill and label change together on press; the label inherits its colour.
   const control = (css: string) =>
-    `<main style="background:#07100e;padding:12px"><style>.t{color:#f2f7f0;background:#12251f;border:1px solid #5d8070;padding:10px 14px;transition:color 200ms,background-color 200ms} .t[aria-pressed="true"]{color:#0b1713;background:#c9f2a5} ${css}</style><button class="t" aria-pressed="false"><span>Play camera</span></button></main><script>document.querySelector(".t").addEventListener("click", e => { const b = e.currentTarget; b.setAttribute("aria-pressed", String(b.getAttribute("aria-pressed") !== "true")); });</script>`;
+    `<main style="background:#07100e;padding:12px"><style>.t{color:#f2f7f0;background:#12251f;border:1px solid #5d8070;padding:10px 14px;transition:color 200ms,background-color 200ms} .t[aria-pressed="true"]{color:#0b1713;background:#6cf4c3} ${css}</style><button class="t" aria-pressed="false"><span>Play camera</span></button></main><script>document.querySelector(".t").addEventListener("click", e => { const b = e.currentTarget; b.setAttribute("aria-pressed", String(b.getAttribute("aria-pressed") !== "true")); });</script>`;
 
   test("the shipped sweep lands a press in one frame; the 0.01ms sweep and a plain transition do not", async ({ page }) => {
     expect(SWEEP, "the reduced-motion sweep was not found in app/tavonel.css").toBeTruthy();
@@ -527,7 +527,7 @@ test.describe("round 3: false positives found by the first integrated QA run", (
   test("contrast: a closed details body is not sampled, and tight leading does not pull in the line above", async ({ page }) => {
     await load(page, `<details open style="background:#fff"><summary>q</summary></details><details style="margin:0"><summary style="color:#111">question</summary><p style="color:#111;background:#111">hidden answer</p></details><div style="background:#111;height:60px"></div>`);
     expect((await contrastPass(page)).violations).toEqual([]);
-    await load(page, `<div style="background:#0a1712;padding:20px"><h1 style="margin:0;font-size:60px;line-height:0.9;color:#f3f7f0">gggg yyyy<br><span style="color:#c6f0ab">second line accent</span></h1></div>`);
+    await load(page, `<div style="background:#0a1712;padding:20px"><h1 style="margin:0;font-size:60px;line-height:0.9;color:#f3f7f0">gggg yyyy<br><span style="color:#6cf4c3">second line accent</span></h1></div>`);
     expect((await contrastPass(page)).violations).toEqual([]);
     // and the sheet that hides the text is gone again afterwards
     expect(await page.evaluate(() => getComputedStyle(document.querySelector("h1")!).color)).toBe("rgb(243, 247, 240)");
@@ -685,7 +685,7 @@ test.describe("QA 1 review: scroll axes, stretched links, text hiding, line clam
     // Four full contrast passes, then a context teardown that ran past the 30s default on a loaded machine.
     test.setTimeout(60_000);
     const panel = (inner: string) => `<div style="position:fixed;left:0;right:0;bottom:0;height:140px;background:#fff;color:#111;padding:8px">${inner}</div>`;
-    const beneath = `<div style="background:#0b1713;color:#eff6ef;height:100vh;display:flex;align-items:flex-end;gap:12px;padding:20px"><p style="margin:0">light footer text on its dark ground</p><button style="background:#0b1713;color:#eff6ef;border:1px solid #c9f2a5;padding:8px">Footer control</button></div>`;
+    const beneath = `<div style="background:#0b1713;color:#eff6ef;height:100vh;display:flex;align-items:flex-end;gap:12px;padding:20px"><p style="margin:0">light footer text on its dark ground</p><button style="background:#0b1713;color:#eff6ef;border:1px solid #6cf4c3;padding:8px">Footer control</button></div>`;
     await load(page, beneath + panel("<p>panel copy that holds</p>"));
     expect((await contrastPass(page)).violations).toEqual([]);
     expect(await controlContrastPass(page)).toEqual([]);

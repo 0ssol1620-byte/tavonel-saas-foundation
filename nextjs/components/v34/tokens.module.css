@@ -47,9 +47,9 @@
   --v34-world: #07100e;
   --v34-on-dark: #eff6ef;
   --v34-on-dark-muted: #b8ccc0;
-  --v34-lime: #c9f2a5;
-  --v34-lime-hover: #d8f7bd;
-  --v34-lime-ink: #172920;
+  --v34-lime: #6cf4c3;
+  --v34-lime-hover: #96ffdb;
+  --v34-lime-ink: #062219;
 
   /* the home hero: three stops of one radial gradient, each of which text must clear */
   --v34-hero-a: #142d23;
@@ -57,7 +57,7 @@
   --v34-hero-c: #06100d;
   --v34-hero-ink: #f3f7f0;
   --v34-hero-muted: #b8cbbd;
-  --v34-hero-lime: #c6f0ab;
+  --v34-hero-lime: #6cf4c3;
 
   /* controls */
   --v34-header-btn: #0b1b15;
@@ -176,7 +176,7 @@
   --v34-d-hair-08: rgb(255 255 255 / 0.08);
   --v34-d-hair-16: rgb(255 255 255 / 0.16);
   /* the lime is a dot (core, verified, act marker) and the filled action on a deep ground; same value as --v34-lime */
-  --v34-d-signal: #c9f2a5;
+  --v34-d-signal: #6cf4c3;
   /* dark-legible state colours and the solid control border (a hairline cannot be one) */
   --v34-d-error: #fb7185;
   --v34-d-ok: #86efac;

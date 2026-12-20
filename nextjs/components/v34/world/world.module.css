@@ -10,7 +10,7 @@
     text       #f2f7f0   on #07100e / #0d1b16 / #12251f   above 15:1
     muted      #b8cbbd   on #07100e                       about 11:1
     link       #8ae0bc   on #0b1713                       about 11:1
-    pressed    #0b1713   on #c9f2a5                       about 14:1
+    pressed    #0b1713   on #6cf4c3                       about 13:1
     focus ring #8ae0bc, 2px, offset 2px
   Type is 12px or larger. Nothing here animates in CSS: the motion is the canvas's (camera, edge flow, focus cycle).
   The home hero's stage is frameless (no border, padding or rounding) and its pause/play button is the one control.
@@ -263,7 +263,7 @@
 /*
   A control's label and fill change in the same frame. Under reduced motion the site's sweep (tavonel.css) gives
   every element a 0.01ms transition of every property, and the camera control's label <span> inherits its colour:
-  its transition began a frame after the button's had ended, so for one frame the pressed fill (#d8f7bd under the
+  its transition began a frame after the button's had ended, so for one frame the pressed fill (#96ffdb under the
   pointer) carried the unpressed label (#f2f7f0), 1.08:1, on 20 of 20 presses in Chromium and in WebKit (WO-CI-31).
   Here neither transitions.
 */

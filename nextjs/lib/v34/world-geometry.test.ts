@@ -198,7 +198,7 @@ describe("node size", () => {
   it("draws the claims in neutral amber, in the legend, the mesh and the static image", () => {
     expect(KIND_COLORS.Claim).toBe("#e9c46a");
     // The brand green is the verified state's colour; no record in the corpus carries one, so none may wear it.
-    expect(Object.values(KIND_COLORS)).not.toContain("#c9f2a5");
+    expect(Object.values(KIND_COLORS)).not.toContain("#6cf4c3");
     expect(layout.nodes.filter((n) => n.kind === "Claim")).toHaveLength(2);
     const mesh = buildMesh(layout);
     const i = layout.nodes.findIndex((n) => n.kind === "Claim");

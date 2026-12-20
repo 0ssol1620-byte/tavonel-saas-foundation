@@ -133,7 +133,7 @@ type Attempt<T> = { pending: string[] } | { before: Paint; after: Paint; value: 
  * colour and the pixels belong to one state of the page. Read once at collection and sampled later, they did not: in
  * WebKit /world goes live 546-915 ms after load, after the matrix's 500 ms settle, and the pass read the camera
  * control's label while the control was disabled (#f2f7f0 at opacity 0.5) and took its surface after the view had
- * pressed it (#c9f2a5): 1.07:1 that no frame ever showed (WO-CI-31). Finite transitions are waited out first, for at
+ * pressed it (#6cf4c3): a low contrast ratio that no frame ever showed (WO-CI-31). Finite transitions are waited out first, for at
  * most TRANSITION_CAP_MS. A transition still running at the cap, or a paint that changes on every attempt, comes back
  * as `unmeasured`: the caller fails it, it is never passed. An attempt that finds nothing to sample returns null.
  */

@@ -381,8 +381,8 @@ describe("the stage's CTAs are the 8px CTA", () => {
     expect(stage).toContain("--stage-radius-button: var(--v34-radius-button, 8px);");
     expect(tokens).toContain("--v34-radius-button: 8px;");
     expect(stage).toContain("--stage-action: var(--v34-d-signal);");
-    expect(tokens).toContain("--v34-d-signal: #c9f2a5;");
-    expect(tokens).toContain("--v34-lime: #c9f2a5;");
+    expect(tokens).toContain("--v34-d-signal: #6cf4c3;");
+    expect(tokens).toContain("--v34-lime: #6cf4c3;");
   });
 
   it("gives the next-act control and the closing row's links the CTA radius, and the filled ones the action colour", () => {
