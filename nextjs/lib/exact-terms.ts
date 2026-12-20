@@ -61,10 +61,15 @@ const QUOTED = /"([^"]{1,200})"|“([^”]{1,200})”|«([^»]{1,200})»|「([^�
 const ISO_DATE = /\b\d{4}-\d{2}-\d{2}\b/g;
 const TITLE_WORD_RUN = /\p{Lu}\p{Ll}+(?:[ \t]+\p{Lu}\p{Ll}+)+(?![\p{L}\p{N}])/gu;
 const NUMBER = /\p{Nd}+(?![\p{N}]|[.,]\p{N}|[A-Za-z])/gu;
+// "FY2019"/"FY 2022" carry a 4-digit year whose digits the number pass skips: the "Y" directly
+// before the digits is a Latin letter, so NUMBER_BEHIND rejects it. Emit the bare year as a term
+// (the form filings and the exact channel use) instead of the "FY" prefix.
+const FINANCIAL_YEAR = /fy\s?(\d{4})(?![\p{N}]|[.,]\p{N}|[A-Za-z])/giu;
 
 // "Not preceded by" is checked on the prefix (matchAllUnlessBehind), never with a lookbehind: see relative-date.ts.
 const TITLE_BEHIND = /[\p{L}\p{N}]$/u;
 const NUMBER_BEHIND = /[\p{Script=Latin}\p{N}.,_-]$/u;
+const FINANCIAL_YEAR_BEHIND = /[\p{L}\p{N}]$/u;
 
 type Hit = { index: number; kind: "term" | "phrase"; value: string };
 
@@ -101,6 +106,11 @@ export function extractExactTerms(question: string): ExactTermsPlan {
     if (words.length < 2 || words.length > MAX_PHRASE_TOKENS) continue;
     const tokens = safeTokens(words.join(" "));
     if (tokens.length === words.length) hits.push({ index: match.index, kind: "phrase", value: tokens.join(" ") });
+  }
+
+  for (const match of matchAllUnlessBehind(text, FINANCIAL_YEAR, FINANCIAL_YEAR_BEHIND)) {
+    const token = match[1] ?? "";
+    if (token) hits.push({ index: match.index, kind: "term", value: token });
   }
 
   for (const match of matchAllUnlessBehind(text, NUMBER, NUMBER_BEHIND)) {

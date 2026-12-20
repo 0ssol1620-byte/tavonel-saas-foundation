@@ -293,8 +293,27 @@ export function textMentionsDateInRange(text: string, range: Pick<DateRange, "st
 // LoCoMo transcripts carry `## Session N — ...` in the source docx, but chunks indexed from
 // them often drop the markdown prefix and start the line with a bare `Session N — ...`; both
 // shapes name the same governing session date, and any markdown heading level is accepted.
-const SESSION_HEADING_DATE = /^(?:#{1,6}[ \t]+)?Session[ \t]+(\d+)[ \t]*[-–—][ \t]*(.+)$/;
+// OCR chunks can also collapse the session boundary onto one line (`D2:17 ... Session 3 —
+// 3:55 pm on 6 June, 2023 D3:1 ...`), so headings are matched at a whitespace boundary anywhere
+// in a line, not only at its start.
+const SESSION_HEADING_SCAN = /(^|[ \t])(?:#{1,6}[ \t]+)?Session[ \t]+(\d+)[ \t]*[-–—][ \t]*/g;
 const LABELED_REFERENCE_DATE = /^(?:session\s+date|document\s+date|reference\s+date|recorded\s+on|date|세션\s*날짜|작성일|기준일|날짜)[ \t]*:[ \t]*(.+)$/i;
+
+// The date forms parseSessionDate accepts, as a prefix pattern: an inline heading must stop at
+// the end of its own date instead of swallowing the turn that follows it on the same line.
+const TIME_SOURCE = "\\d{1,2}:\\d{2}(?::\\d{2})?(?:\\s*[ap]m)?";
+const SESSION_DATE_PREFIX = new RegExp(
+  `^(?:${TIME_SOURCE}\\s+on\\s+)?(?:`
+  + `\\d{1,2}\\s+[A-Za-z]+\\.?,?\\s+\\d{4}`
+  + `|[A-Za-z]+\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?,?\\s+\\d{4}`
+  + `|\\d{4}[-/]\\d{2}[-/]\\d{2}(?:\\s*\\([A-Za-z]{3,9}\\))?(?:(?:T|\\s+)${TIME_SOURCE}(?:Z)?)?`
+  + `|\\d{4}년\\s*\\d{1,2}월\\s*\\d{1,2}일(?:\\s*${TIME_SOURCE})?`
+  + `)`,
+  "i",
+);
+// A heading's date may be followed by the end of its line, the next LoCoMo turn, or another
+// session heading. Anything else is prose and fails closed rather than guessing a heading.
+const SESSION_HEADING_TRAILER = /^\s*(?:$|D\d+:\d+\b|(?:#{1,6}[ \t]+)?Session[ \t]+\d+[ \t]*[-–—])/;
 
 type LineReferenceDate = {
   date: string;
@@ -302,32 +321,54 @@ type LineReferenceDate = {
   sessionNumber: number | null;
 };
 
-function referenceDateOnLine(rawLine: string): LineReferenceDate | null {
-  const line = rawLine.trim();
-  if (!line) return null;
-  const sessionMatch = SESSION_HEADING_DATE.exec(line);
-  if (sessionMatch) {
-    const parsed = parseSessionDate(sessionMatch[2]);
-    if (parsed !== null) return { date: parsed, sessionNumber: Number(sessionMatch[1]) };
+type LineReferenceEvent = LineReferenceDate & {
+  /** Start offset of the heading/metadata text in the raw line. */
+  index: number;
+  /** End offset (exclusive) of the heading text through its parsed date. */
+  end: number;
+};
+
+/** Every valid session heading or labeled reference date on one line, in text order. */
+function referenceDateEventsInLine(rawLine: string): LineReferenceEvent[] {
+  const events: LineReferenceEvent[] = [];
+  const scan = new RegExp(SESSION_HEADING_SCAN.source, SESSION_HEADING_SCAN.flags);
+  for (let match = scan.exec(rawLine); match; match = scan.exec(rawLine)) {
+    const headingStart = match.index + match[1]!.length;
+    const rest = rawLine.slice(scan.lastIndex);
+    const leading = rest.length - rest.trimStart().length;
+    const dateMatch = SESSION_DATE_PREFIX.exec(rest.slice(leading));
+    if (!dateMatch) continue;
+    const date = parseSessionDate(dateMatch[0]);
+    if (date === null) continue;
+    const headingEnd = scan.lastIndex + leading + dateMatch[0].length;
+    if (!SESSION_HEADING_TRAILER.test(rawLine.slice(headingEnd))) continue;
+    events.push({ date, sessionNumber: Number(match[2]), index: headingStart, end: headingEnd });
   }
-  const labeledMatch = LABELED_REFERENCE_DATE.exec(line);
-  if (labeledMatch) {
-    const parsed = parseSessionDate(labeledMatch[1]);
-    if (parsed !== null) return { date: parsed, sessionNumber: null };
+  const trimmed = rawLine.trim();
+  if (trimmed) {
+    const labeledMatch = LABELED_REFERENCE_DATE.exec(trimmed);
+    if (labeledMatch) {
+      const parsed = parseSessionDate(labeledMatch[1]);
+      if (parsed !== null) {
+        const start = rawLine.indexOf(trimmed);
+        events.push({ date: parsed, sessionNumber: null, index: start, end: start + trimmed.length });
+      }
+    }
   }
-  return null;
+  return events.sort((left, right) => left.index - right.index);
 }
 
 /**
  * Extract a governing session or document reference date (YYYY-MM-DD) from an explicit heading or
  * metadata line in `text` (e.g. `## Session 1 - 1:56 pm on 8 May, 2023`, the bare
- * `Session 3 — 3:55 pm on 6 June, 2023` form seen in indexed chunks, `Session date: 2023-05-08`,
- * `작성일: 2023년 5월 8일`). Fail closed: returns null when no valid heading/metadata date is found.
+ * `Session 3 — 3:55 pm on 6 June, 2023` form seen in indexed chunks, a session heading inline
+ * after a turn, `Session date: 2023-05-08`, `작성일: 2023년 5월 8일`). Fail closed: returns null
+ * when no valid heading/metadata date is found.
  */
 export function extractReferenceDate(text: string): string | null {
   for (const rawLine of text.split(/\r?\n/)) {
-    const found = referenceDateOnLine(rawLine);
-    if (found !== null) return found.date;
+    const found = referenceDateEventsInLine(rawLine)[0];
+    if (found !== undefined) return found.date;
   }
   return null;
 }
@@ -341,8 +382,7 @@ export function extractReferenceDate(text: string): string | null {
 export function extractLastReferenceDate(text: string): string | null {
   let latest: string | null = null;
   for (const rawLine of text.split(/\r?\n/)) {
-    const found = referenceDateOnLine(rawLine);
-    if (found !== null) latest = found.date;
+    for (const found of referenceDateEventsInLine(rawLine)) latest = found.date;
   }
   return latest;
 }
@@ -361,9 +401,10 @@ export type SessionHeadingReference = {
 export function extractSessionReferences(text: string): SessionHeadingReference[] {
   const references: SessionHeadingReference[] = [];
   for (const rawLine of text.split(/\r?\n/)) {
-    const found = referenceDateOnLine(rawLine);
-    if (found !== null && found.sessionNumber !== null) {
-      references.push({ sessionNumber: found.sessionNumber, referenceDate: found.date });
+    for (const found of referenceDateEventsInLine(rawLine)) {
+      if (found.sessionNumber !== null) {
+        references.push({ sessionNumber: found.sessionNumber, referenceDate: found.date });
+      }
     }
   }
   return references;
@@ -555,22 +596,33 @@ export function normalizeTemporalTextWithReferenceDates(
   const annotations: RelativeDateAnnotation[] = [];
   const lineEnding = text.includes("\r\n") ? "\r\n" : "\n";
   const lines = text.split(/\r?\n/);
-  const normalizedLines = lines.map((line) => {
-    const headerDate = extractReferenceDate(line);
-    if (headerDate !== null) {
-      activeDate = headerDate;
-      return line;
-    }
-    if (activeDate === null || line.trim().length === 0) return line;
-    const annotated = annotateRelativeDates(line, activeDate);
+  const annotateSegment = (segment: string, date: string | null): string => {
+    if (date === null || segment.trim().length === 0) return segment;
+    const annotated = annotateRelativeDates(segment, date);
     if (annotated.annotations.length > 0) {
-      if (!seenRefs.has(activeDate)) {
-        seenRefs.add(activeDate);
-        referenceDatesUsed.push(activeDate);
+      if (!seenRefs.has(date)) {
+        seenRefs.add(date);
+        referenceDatesUsed.push(date);
       }
       annotations.push(...annotated.annotations);
     }
     return annotated.text;
+  };
+  const normalizedLines = lines.map((line) => {
+    const events = referenceDateEventsInLine(line);
+    if (events.length === 0) return annotateSegment(line, activeDate);
+    // A heading governs everything after it on the line (inline `D2:... Session 3 — ... D3:1`
+    // chunks), while text before it stays under the previous session's date.
+    let out = "";
+    let cursor = 0;
+    for (const event of events) {
+      out += annotateSegment(line.slice(cursor, event.index), activeDate);
+      out += line.slice(event.index, event.end);
+      activeDate = event.date;
+      cursor = event.end;
+    }
+    out += annotateSegment(line.slice(cursor), activeDate);
+    return out;
   });
   const normalizedText = normalizedLines.join(lineEnding);
   return {

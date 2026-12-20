@@ -4218,6 +4218,37 @@ test('affected v1-compile-delegation owner: the exact test path selects itself; 
   }
 });
 
+test('affected PR #526 retrieval owners: financial concepts, metric fallback, table normalization and registry contract map exactly', () => {
+  const owners = [
+    ['nextjs/lib/financial-concept-expansion.ts', 'retrieval-financial-concept',
+      ['lib/financial-concept-expansion.test.ts', 'lib/retrieval-pipeline.test.ts']],
+    ['nextjs/lib/financial-concept-expansion.test.ts', 'retrieval-financial-concept',
+      ['lib/financial-concept-expansion.test.ts', 'lib/retrieval-pipeline.test.ts']],
+    ['nextjs/lib/query-conditional-clause.ts', 'retrieval-query-conditional-clause',
+      ['lib/query-conditional-clause.test.ts', 'lib/retrieval-pipeline.test.ts']],
+    ['nextjs/lib/query-conditional-clause.test.ts', 'retrieval-query-conditional-clause',
+      ['lib/query-conditional-clause.test.ts', 'lib/retrieval-pipeline.test.ts']],
+    ['nextjs/lib/table-normalization.ts', 'retrieval-table-normalization',
+      ['lib/retrieval-units.test.ts', 'lib/table-normalization.test.ts']],
+    ['nextjs/lib/table-normalization.test.ts', 'retrieval-table-normalization',
+      ['lib/retrieval-units.test.ts', 'lib/table-normalization.test.ts']],
+    ['nextjs/lib/retrieval-model-registry.test.mjs', 'retrieval-model-registry-contract',
+      ['lib/retrieval-registry-cutover.test.ts', 'lib/retrieval-runtime-config.test.ts']],
+  ];
+  for (const [path, group, unitFiles] of owners) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), [group], path);
+    const map = affectedMap([affectedRecord('M', [path])]);
+    assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles],
+      [[], [], [group], [...unitFiles].sort(), []], path);
+  }
+  for (const sibling of ['nextjs/lib/financial-concept-expansion.ts.bak', 'nextjs/lib/financial-concept-expansion-extra.ts',
+    'nextjs/lib/query-conditional-clause.ts.bak', 'nextjs/lib/table-normalization.ts.bak',
+    'nextjs/lib/retrieval-model-registry.test.ts', 'nextjs/lib/retrieval-model-registry.ts']) {
+    const unknown = affectedMap([affectedRecord('A', [sibling], '000000')]);
+    assert.deepEqual([unknown.failures, unknown.unmappedPaths], [['unmapped changed endpoint: ' + sibling], [sibling]], sibling);
+  }
+});
+
 // ---- Affected Home admission: thirty exact paths, ten direct suites and one browser suite in 1440/390/360/reduced-motion; the global
 // Vitest config is admitted apart from Home as finite shared test-discovery configuration ----
 import { HOME_AFFECTED_PATHS, HOME_AFFECTED_UNIT_FILES, HOME_AFFECTED_BROWSER_FILE, HOME_READER_HEADING_CSS_AFFECTED_PATHS, HOME_READER_HEADING_CSS_AFFECTED_UNIT_FILES, REPAIR_NODE_EVIDENCE_CONTRACT_FILE, REPAIR_NODE_GATE_RECEIPT_CONTRACT_FILE, VITEST_DISCOVERY_CONFIG_PATH, VITEST_DISCOVERY_INCLUDES, vitestDiscoveryConfigFailures } from './repair-scope.mjs';

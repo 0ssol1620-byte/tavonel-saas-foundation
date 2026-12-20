@@ -209,6 +209,22 @@ describe("exactList", () => {
   it("a question with no exact material yields an empty list, never a guess", () => {
     expect(exactList(extractExactTerms("what happened here"), units)).toEqual([]);
   });
+
+  it("emits an FY year as an exact term, so a year-bearing unit outranks phrase-only units", () => {
+    const qc03 = extractExactTerms("What is the FY2019 fixed asset turnover ratio for Activision Blizzard?");
+    expect(qc03).toEqual({ terms: ["2019"], phrases: ["activision blizzard"] });
+    expect(exactList(qc03, [
+      { id: "phrase-only", text: "Activision Blizzard, Inc. overview." },
+      { id: "with-year", text: "Activision Blizzard, Inc. At December 31, 2019 and 2018" },
+    ]).map((entry) => entry.id)).toEqual(["with-year", "phrase-only"]);
+
+    const qd02 = extractExactTerms("What drove gross margin change as of FY2022 for JnJ?");
+    expect(qd02).toEqual({ terms: ["2022"], phrases: [] });
+    expect(exactList(qd02, [
+      { id: "other-year", text: "Cost of products sold in 2021." },
+      { id: "gold-page", text: "Cost of products sold increased as a percent to sales driven by: fiscal years 2022 and 2021." },
+    ]).map((entry) => entry.id)).toEqual(["gold-page"]);
+  });
 });
 
 describe("dateChannel", () => {
