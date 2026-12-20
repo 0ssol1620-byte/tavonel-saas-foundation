@@ -37,3 +37,24 @@ test("the mobile Explore controls keep a 44px touch floor across World, Ask and 
   const close = drawer.getByRole("button", { name: /Close technical details/i });
   expect((await close.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
 });
+
+test("the World field pager stays focused and clear of the sticky header", async ({ page }, testInfo) => {
+  test.skip(!["390", "768"].includes(testInfo.project.name), "stacked World layout");
+  await page.goto("/explore");
+  await page.getByRole("button", { name: /^Relations/ }).click();
+  const card = page.getByRole("complementary", { name: "Selected field" });
+  const count = card.locator('[class*="pagerCount"]');
+  for (const name of ["Next field", "Next field", "Previous field"]) {
+    const button = card.getByRole("button", { name });
+    await button.evaluate(element => element.scrollIntoView({ block: "center", behavior: "instant" }));
+    const before = await count.innerText();
+    await button.click();
+    await expect(count).not.toHaveText(before);
+    await expect(button).toBeFocused();
+    await expect(button).toBeInViewport({ ratio: 1 });
+    await expect.poll(() => button.evaluate(element => {
+      const rect = element.getBoundingClientRect();
+      return element.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + 1));
+    })).toBe(true);
+  }
+});
