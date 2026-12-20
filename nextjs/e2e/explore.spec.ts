@@ -209,6 +209,44 @@ test("relation lines never show through an object's label", async ({ page }) => 
   expect(Math.max(...nodes.filter(node => node.dimmed).map(node => node.childOpacity))).toBeLessThan(1);
 });
 
+/*
+  Pausing the World has to pause all of it. The globe layer folded `paused` into `reduced`, but the
+  canvas kept its edge packets flowing (`edgePacketFlow`, one infinite CSS animation per edge), so
+  the control said "paused" while the main thread kept animating 26 paths (WCAG 2.2.2).
+*/
+test("Pause motion stops the World's edge packets as well as the globe", async ({ page }, testInfo) => {
+  // Under `prefers-reduced-motion: reduce` the loops are already off before Pause is pressed.
+  test.skip(testInfo.project.name === "reduced-motion");
+  await page.goto("/explore?act=world");
+  await expect(page.locator(STAGE)).toHaveAttribute("data-world-act", "world");
+  const canvas = page.locator(`${STAGE} [role="group"][aria-label="Compiled World, selected objects"]`);
+  await expect(canvas).toHaveAttribute("data-reduced", "0");
+  // Infinite loops only: the two-beat `nodePulse` on changed objects is finite by design.
+  // Next's CSS Modules scope `@keyframes` names, so the computed animationName carries the module
+  // prefix and suffix (`world-visual_edgePacketFlow__CJtya`); match on the keyframe name itself.
+  const runningAnimations = () => page.$$eval(`${STAGE} svg *`, (elements) => elements
+    .map((element) => getComputedStyle(element))
+    .filter((style) => style.animationName !== "none" && style.animationIterationCount === "infinite")
+    .map((style) => style.animationName));
+  const packetAnimations = () => page.$$eval(`${STAGE} svg *`, (elements) => elements
+    .filter((element) => getComputedStyle(element).animationName.includes("edgePacketFlow")).length);
+  const runningKeyframe = async (keyframe: string) => (await runningAnimations()).some((name) => name.includes(keyframe));
+  await expect.poll(packetAnimations, { message: "edge packets animate before pausing" }).toBeGreaterThan(0);
+  expect(await runningKeyframe("globeSpin")).toBe(true);
+
+  await page.getByRole("button", { name: "Pause motion" }).click();
+  await expect(page.getByRole("button", { name: "Resume motion" })).toHaveAttribute("aria-pressed", "true");
+  await expect(canvas).toHaveAttribute("data-reduced", "1");
+  expect(await runningAnimations(), "no CSS animation keeps running while paused").toEqual([]);
+  expect(await packetAnimations()).toBe(0);
+
+  await page.getByRole("button", { name: "Resume motion" }).click();
+  await expect(page.getByRole("button", { name: "Pause motion" })).toHaveAttribute("aria-pressed", "false");
+  await expect(canvas).toHaveAttribute("data-reduced", "0");
+  await expect.poll(packetAnimations, { message: "resuming restores the edge packets" }).toBeGreaterThan(0);
+  expect(await runningKeyframe("globeSpin")).toBe(true);
+});
+
 test("Act 1 offers the same composition as an accessible list", async ({ page }) => {
   // §20: the canvas is not the only reading. Every drawn object, its relations and its evidence
   // link have to be reachable as text, on every width -- 1440 and 390 both run this.

@@ -18,8 +18,6 @@
   BQ-074. One locator, printed once -- under the page frame. It used to be printed five times in
   this one block: the header, the region map, the page caption, the provenance row and the footer.
 */
-import Link from "next/link";
-import type { Route } from "next";
 import OriginalSourcePage from "./original-source-page";
 import styles from "./world-visual.module.css";
 import type { VisualEvidence } from "@/lib/visual-world-model";
@@ -108,8 +106,11 @@ export default function SourceSheet({ regions, activeId, onSelectRegion, ledger 
     <footer>
       <span>{active.compiledPageCount === undefined ? copy.asRead : active.compiledPageCount >= active.pageCount ? copy.fullyCompiled(active.pageCount) : copy.slice(active.compiledPageCount, active.pageCount)}</span>
       <span>
-        <Link className={`link-verify ${styles.sourceLink}`} href={active.href as Route} target="_blank" rel="noreferrer">{copy.openQualified(sourcePageQualifier(active.representationKind, korean))}</Link>
-        {rendered && active.sourceHref ? <Link className={`link-verify ${styles.sourceLink}`} href={active.sourceHref as Route} target="_blank" rel="noreferrer">{copy.openAcquired}</Link> : null}
+        {/* These open published files, not routes. next/link would prefetch a route payload for
+            them (a 404 in production, the whole file from a local server), so they stay plain
+            anchors like the SEC link beside them. */}
+        <a className={`link-verify ${styles.sourceLink}`} href={active.href} target="_blank" rel="noreferrer">{copy.openQualified(sourcePageQualifier(active.representationKind, korean))}</a>
+        {rendered && active.sourceHref ? <a className={`link-verify ${styles.sourceLink}`} href={active.sourceHref} target="_blank" rel="noreferrer">{copy.openAcquired}</a> : null}
         {active.secHref ? <a className={`link-verify ${styles.sourceLink}`} href={active.secHref} target="_blank" rel="noreferrer">{copy.verifyOnSec}</a> : null}
       </span>
     </footer>

@@ -119,6 +119,94 @@ describe("handleJevGateDispatch", () => {
     expect(calls).toEqual([]);
   });
 
+  it("refuses a bad signature without parsing the body", async () => {
+    const { store, calls } = fakeStore(ON, FACTS);
+    const parse = vi.spyOn(JSON, "parse");
+    let response: Response;
+    try {
+      response = await handleJevGateDispatch(
+        new Request("https://foundation.example/api/internal/jev-gate/dispatch", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            [JEV_GATE_TIMESTAMP_HEADER]: NOW.toISOString(),
+            [JEV_GATE_SIGNATURE_HEADER]: "wrong-signature",
+          },
+          body: JSON.stringify(PREPARE_BODY),
+        }),
+        { env: ENV, store, now: () => NOW },
+      );
+      expect(response.status).toBe(401);
+      expect(parse).not.toHaveBeenCalled();
+    } finally {
+      parse.mockRestore();
+    }
+    expect(await response.json()).toEqual({ ok: false, code: "UNAUTHORIZED" });
+    expect(calls).toEqual([]);
+  });
+
+  it("answers UNAUTHORIZED for a malformed body when the signature is wrong", async () => {
+    const { store, calls } = fakeStore(ON, FACTS);
+    const response = await handleJevGateDispatch(
+      new Request("https://foundation.example/api/internal/jev-gate/dispatch", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          [JEV_GATE_TIMESTAMP_HEADER]: NOW.toISOString(),
+          [JEV_GATE_SIGNATURE_HEADER]: "wrong-signature",
+        },
+        body: "{not-json",
+      }),
+      { env: ENV, store, now: () => NOW },
+    );
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ ok: false, code: "UNAUTHORIZED" });
+    expect(calls).toEqual([]);
+  });
+
+  it("answers ACTION_INVALID for a validly signed body that is not JSON", async () => {
+    const { store, calls } = fakeStore(ON, FACTS);
+    const bodyText = "{not-json";
+    const timestamp = NOW.toISOString();
+    const bodyDigest = createHash("sha256").update(bodyText, "utf8").digest("hex");
+    const signature = createHmac("sha256", GATE_SECRET)
+      .update(`jev-gate.${timestamp}.${bodyDigest}`, "utf8")
+      .digest("base64")
+      .replaceAll("+", "-")
+      .replaceAll("/", "_")
+      .replace(/=+$/, "");
+    const response = await handleJevGateDispatch(
+      new Request("https://foundation.example/api/internal/jev-gate/dispatch", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          [JEV_GATE_TIMESTAMP_HEADER]: timestamp,
+          [JEV_GATE_SIGNATURE_HEADER]: signature,
+        },
+        body: bodyText,
+      }),
+      { env: ENV, store, now: () => NOW },
+    );
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ ok: false, code: "ACTION_INVALID" });
+    expect(calls).toEqual([]);
+  });
+
+  it("stays champion for an unconfigured secret even when the body is not JSON", async () => {
+    const { store, calls } = fakeStore(ON, FACTS);
+    const response = await handleJevGateDispatch(
+      new Request("https://foundation.example/api/internal/jev-gate/dispatch", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "{not-json",
+      }),
+      { env: {}, store, now: () => NOW },
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ kind: "champion", reasonCodes: ["GATE_UNCONFIGURED"] });
+    expect(calls).toEqual([]);
+  });
+
   it("admits from DB facts only, reserves at the page cap, and signs worker headers", async () => {
     const { store, calls } = fakeStore(ON, FACTS);
     const response = await handleJevGateDispatch(signedRequest(PREPARE_BODY), {

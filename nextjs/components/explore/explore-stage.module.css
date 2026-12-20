@@ -856,6 +856,7 @@
   .worldAct { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .atlas { min-height: 0; height: auto; }
   .spotlight { margin: 10px 0 0; }
+  .pagerButton { scroll-margin-block: calc(var(--v34-bar) + 8px) 8px; }
 }
 
 @media (max-width: 820px) {
