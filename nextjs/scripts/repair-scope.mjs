@@ -4553,6 +4553,10 @@ export const AFFECTED_GROUPS = Object.freeze([
   affectedGroup('retrieval-compile-temporal',
     /^nextjs\/lib\/retrieval-compile(?:\.test)?\.ts$/,
     { unitFiles: ['lib/derived-data-admission.test.ts', 'lib/retrieval-compile-wiring.test.ts', 'lib/retrieval-compile.test.ts', 'lib/retrieval-index-status.test.ts'] }),
+// /api/v1/collections/compile delegation contract (2026-12-20, PR #500): one exact test path that pins the
+  // v1 alias forwarding to the canonical compile route. Selects itself; no browser or DB lane. Never nativeReuse.
+  affectedGroup('v1-compile-delegation', /^nextjs\/lib\/v1-compile-delegation\.test\.ts$/,
+    { unitFiles: ['lib/v1-compile-delegation.test.ts'] }),
   ...Object.entries({ ...V34_PROGRAM_AFFECTED_OWNERS, ...V34_PROGRAM_PENDING_OWNERS }).map(([group, { paths, boundPaths = [], unitFiles, browserFiles, externalChecks }]) =>
     affectedGroup(group, new RegExp(`^nextjs/(?:${exactPathAlternation([...paths, ...boundPaths])})$`), { unitFiles, browserFiles, externalChecks, requireExecutedCheck: true })),
 ]);const regularModes = ['100644', '100755'];

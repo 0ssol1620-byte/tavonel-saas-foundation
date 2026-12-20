@@ -293,8 +293,30 @@ export function textMentionsDateInRange(text: string, range: Pick<DateRange, "st
 // LoCoMo transcripts carry `## Session N — ...` in the source docx, but chunks indexed from
 // them often drop the markdown prefix and start the line with a bare `Session N — ...`; both
 // shapes name the same governing session date, and any markdown heading level is accepted.
-const SESSION_HEADING_DATE = /^(?:#{1,6}[ \t]+)?Session[ \t]+\d+[ \t]*[-–—][ \t]*(.+)$/;
+const SESSION_HEADING_DATE = /^(?:#{1,6}[ \t]+)?Session[ \t]+(\d+)[ \t]*[-–—][ \t]*(.+)$/;
 const LABELED_REFERENCE_DATE = /^(?:session\s+date|document\s+date|reference\s+date|recorded\s+on|date|세션\s*날짜|작성일|기준일|날짜)[ \t]*:[ \t]*(.+)$/i;
+
+type LineReferenceDate = {
+  date: string;
+  /** Session number for a `Session N — ...` heading; null for a labeled metadata line. */
+  sessionNumber: number | null;
+};
+
+function referenceDateOnLine(rawLine: string): LineReferenceDate | null {
+  const line = rawLine.trim();
+  if (!line) return null;
+  const sessionMatch = SESSION_HEADING_DATE.exec(line);
+  if (sessionMatch) {
+    const parsed = parseSessionDate(sessionMatch[2]);
+    if (parsed !== null) return { date: parsed, sessionNumber: Number(sessionMatch[1]) };
+  }
+  const labeledMatch = LABELED_REFERENCE_DATE.exec(line);
+  if (labeledMatch) {
+    const parsed = parseSessionDate(labeledMatch[1]);
+    if (parsed !== null) return { date: parsed, sessionNumber: null };
+  }
+  return null;
+}
 
 /**
  * Extract a governing session or document reference date (YYYY-MM-DD) from an explicit heading or
@@ -304,20 +326,47 @@ const LABELED_REFERENCE_DATE = /^(?:session\s+date|document\s+date|reference\s+d
  */
 export function extractReferenceDate(text: string): string | null {
   for (const rawLine of text.split(/\r?\n/)) {
-    const line = rawLine.trim();
-    if (!line) continue;
-    const sessionMatch = SESSION_HEADING_DATE.exec(line);
-    if (sessionMatch) {
-      const parsed = parseSessionDate(sessionMatch[1]);
-      if (parsed !== null) return parsed;
-    }
-    const labeledMatch = LABELED_REFERENCE_DATE.exec(line);
-    if (labeledMatch) {
-      const parsed = parseSessionDate(labeledMatch[1]);
-      if (parsed !== null) return parsed;
-    }
+    const found = referenceDateOnLine(rawLine);
+    if (found !== null) return found.date;
   }
   return null;
+}
+
+/**
+ * Extract the LAST governing session or document reference date in `text` -- the latest valid
+ * heading or metadata line in text order. Compile-time normalization carries a chunk's last
+ * heading forward to subsequent chunks; walking a document's chunks backwards uses the same
+ * rule to recover the date that governed a chunk whose own heading landed in an earlier chunk.
+ */
+export function extractLastReferenceDate(text: string): string | null {
+  let latest: string | null = null;
+  for (const rawLine of text.split(/\r?\n/)) {
+    const found = referenceDateOnLine(rawLine);
+    if (found !== null) latest = found.date;
+  }
+  return latest;
+}
+
+/** A numbered session heading (`Session 5 — 9:52 am on 12 April, 2022`) with its parsed date. */
+export type SessionHeadingReference = {
+  sessionNumber: number;
+  referenceDate: string;
+};
+
+/**
+ * Every valid numbered session heading in `text`, in text order. Keeps the session number beside
+ * the parsed date so a recovered heading can be matched to a chunk's LoCoMo turn ids (`D5:1`
+ * belongs to `Session 5`) instead of trusting layout order alone.
+ */
+export function extractSessionReferences(text: string): SessionHeadingReference[] {
+  const references: SessionHeadingReference[] = [];
+  for (const rawLine of text.split(/\r?\n/)) {
+    const found = referenceDateOnLine(rawLine);
+    if (found !== null && found.sessionNumber !== null) {
+      references.push({ sessionNumber: found.sessionNumber, referenceDate: found.date });
+    }
+  }
+  return references;
 }
 
 function resolveRelativeDateMatches(text: string, anchorDate: string): Candidate[] {
@@ -462,6 +511,26 @@ export function annotateRelativeDates(text: string, anchorDate: string): Annotat
     annotations,
     resolvedDates: extractAbsoluteDates(out),
   };
+}
+
+// Any valid calendar date works as a probe anchor: which expressions match does not depend on the
+// anchor (only the resolved range does), and a mid-year date keeps every +/-1000-year shift valid.
+const RELATIVE_DATE_PROBE_ANCHOR = "2001-01-15";
+
+/**
+ * True when `text` contains at least one unambiguous relative date expression that is not already
+ * followed by an inline ISO annotation (`[YYYY-MM-DD]` or `[YYYY-MM-DD..YYYY-MM-DD]`) -- i.e. text
+ * that still needs a governing reference date. Distinguishes stale pre-#496 chunks ("last week"
+ * with no anchor in the chunk) from chunks compiled with compile-time annotation, which are left
+ * alone.
+ */
+export function hasUnannotatedRelativeDateExpression(text: string): boolean {
+  const relative = resolveRelativeDateMatches(text, RELATIVE_DATE_PROBE_ANCHOR)
+    .filter((entry) => entry.range.kind === "relative");
+  return relative.some(({ range, index }) => {
+    const trailing = text.slice(index + range.matchedText.length);
+    return !/^ ?\[\d{4}-\d{2}-\d{2}(?:\.\.\d{4}-\d{2}-\d{2})?\]/.test(trailing);
+  });
 }
 
 /**

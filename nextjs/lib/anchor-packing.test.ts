@@ -76,15 +76,21 @@ describe("rerankProbability", () => {
 });
 
 describe("token estimation", () => {
-  it("counts words, CJK characters and per-unit framing overhead deterministically", () => {
+  it("counts CJK characters per character and ASCII text at four characters per token", () => {
     expect(estimateTokenCount("")).toBe(0);
     expect(estimateTokenCount("abcdefgh")).toBe(2);
     expect(estimateTokenCount("계약 해지")).toBe(4);
-    expect(estimateTokenCount("hello world")).toBeGreaterThan(0);
+    expect(estimateTokenCount("hello world")).toBe(3);
+    expect(estimateTokenCount("  hello world  ")).toBe(3);
     const text = "notice period is thirty days";
     expect(anchorPackingTokenCost(text)).toBe(
       estimateTokenCount(text) + ANCHOR_PACKING_PER_UNIT_TOKEN_OVERHEAD,
     );
+  });
+
+  it("charges Markdown table syntax at text density instead of one token per symbol", () => {
+    const table = "|  ($ million) | Three Months Ended June 30, 2023 |\n| --- | --- |\n| **Net sales** | 14,694 |";
+    expect(estimateTokenCount(table)).toBe(Math.ceil(table.length / 4));
   });
 
   it("textCosineSimilarity recognises near-identical token sets and separates distinct text", () => {
@@ -426,5 +432,64 @@ describe("figure/callout unit retention (q-a10 shape)", () => {
     const b = candidate("fig-2b", "Refer to FIG. 2b for brake 12.", 0.8, [1, 0]);
     const subset = candidate("subset", "Refer to the figure for brake 12.", 0.7, [1, 0]);
     expect(selectAnchorPacked([a, b, subset]).selectedIds).toEqual(["fig-2a", "fig-2b"]);
+  });
+});
+
+/*
+  Wave 2 R2 q-d05 (Amcor FY2023 results): the rank-3 anchor was a 2,672-character
+  Markdown financial statement table. The old per-symbol estimator charged it
+  1,104 tokens, so with two prose anchors (447 tokens) it was dropped
+  (1,551 > 1,250) and shorter prose filled the budget to 1,241 tokens; five
+  financial table units were lost. Opening lengths and Markdown density follow
+  the recorded units; text, vectors and scores are synthetic.
+*/
+describe("table unit retention under the packing budget (q-d05 shape)", () => {
+  const prose = (seed: string, length: number): string => {
+    let text = "";
+    while (text.length < length) text += `${seed} revenue commentary for the fiscal year ended June 30 2023. `;
+    return text.slice(0, length).trimEnd();
+  };
+  const table = (label: string, rows: number): string => [
+    `|  ($ million) | ${label} |   |   |   |`,
+    "| --- | --- | --- | --- | --- |",
+    ...Array.from({ length: rows }, (_, index) =>
+      `|  **Line item ${label} ${index}** | **${100 + index}** | ${200 + index} | **${(index * 1.25).toFixed(1)}** | ${index % 2 === 0 ? "—" : "(5)"} |`),
+  ].join("\n");
+
+  const about = candidate("about", prose("Amcor packaging overview", 727), 0.9, [1, 0, 0, 0, 0]);
+  const quarter = candidate("quarter", prose("June quarter net sales", 664), 0.85, [0, 1, 0, 0, 0]);
+  const tableAnchor = candidate("table", table("quarterly", 41), 0.8, [0, 0, 1, 0, 0]);
+  const proseAfter = candidate("prose", prose("comparable constant currency", 620), 0.7, [0, 0, 0, 1, 0]);
+  const laterTable = candidate("later-table", table("annual", 27), 0.6, [0, 0, 0, 0, 1]);
+
+  it("keeps the rank-3 table anchor inside the default budget", () => {
+    const candidates = [about, quarter, tableAnchor, proseAfter, laterTable];
+    const costs = new Map(candidates.map((entry) => [entry.id, anchorPackingTokenCost(entry.text)]));
+    expect(costs.get("about")! + costs.get("quarter")! + costs.get("table")!).toBeLessThanOrEqual(
+      ANCHOR_PACKING_TOKEN_BUDGET,
+    );
+    expect(costs.get("table")!).toBeLessThan(1000);
+
+    const result = selectAnchorPacked(candidates, {
+      anchorIds: ["about", "quarter", "table"],
+      limit: 10,
+    });
+    expect(result.selectedIds).toEqual(["about", "quarter", "table", "prose"]);
+    expect(result.anchorsSelected).toEqual(["about", "quarter", "table"]);
+    expect(result.droppedByBudgetIds).toEqual(["later-table"]);
+    expect(result.usedTokens).toBeLessThanOrEqual(ANCHOR_PACKING_TOKEN_BUDGET);
+  });
+
+  it("still rejects a table unit that cannot fit the remaining budget", () => {
+    const exactBudget = anchorPackingTokenCost(about.text)
+      + anchorPackingTokenCost(quarter.text)
+      + anchorPackingTokenCost(tableAnchor.text);
+    const result = selectAnchorPacked([about, quarter, tableAnchor, laterTable], {
+      anchorIds: ["about", "quarter", "table"],
+      tokenBudget: exactBudget,
+      limit: 10,
+    });
+    expect(result.selectedIds).toEqual(["about", "quarter", "table"]);
+    expect(result.droppedByBudgetIds).toEqual(["later-table"]);
   });
 });

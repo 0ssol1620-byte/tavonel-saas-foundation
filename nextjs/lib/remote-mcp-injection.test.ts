@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { TOOLS, validateInput } from "../public/developer/tavonel-mcp.mjs";
 
 // These suites are about other gates; derived customer-data admission is pinned in derived-data-admission.test.ts.
 vi.mock("@/lib/derived-data-admission", () => ({
   admitsDerivedCustomerData: async () => true,
   DERIVED_DATA_REFUSED: "CUSTOMER_DATA_NOT_ENABLED_FOR_WORKSPACE",
 }));
-
 import { FORBIDDEN_EFFECT_MARKERS, PROMPT_INJECTION_FIXTURES, quotedFieldsRemoved } from "./prompt-injection.fixtures";
 
 /*
@@ -298,5 +298,44 @@ describe("refusals stay refusals", () => {
     expect(result.isError).toBe(true);
     expect(result.content[0]!.text).toMatch(/TOOL_NOT_FOUND/);
     expectInert();
+  });
+});
+
+describe("ask_world never opts into the C1 Ask reader", () => {
+  it("runs with the Ask reader flag on without returning a reader or calling the provider", async () => {
+    vi.stubEnv("TAVONEL_SOTA_ASK_READER", "all");
+    vi.stubEnv("TAVONEL_SOTA_ASK_READER_BASE_URL", "https://reader.example.test/v1");
+    vi.stubEnv("TAVONEL_SOTA_ASK_READER_API_KEY", "key");
+    const result = await run("ask_world", { collectionId: COLLECTION, question: "What changed?" });
+    expect(result.isError).toBe(false);
+    const body = JSON.parse(result.content[0]!.text) as Record<string, unknown>;
+    expect(body).not.toHaveProperty("reader");
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expectInert();
+  });
+
+  it("refuses a reader argument before any store call", async () => {
+    const result = await run("ask_world", { collectionId: COLLECTION, question: "What changed?", reader: { enabled: true } });
+    expect(result.isError).toBe(true);
+    expect(result.content[0]!.text).toMatch(/INPUT_INVALID: ask_world has no argument "reader"/);
+    expect(mocks.pipeline).not.toHaveBeenCalled();
+    expectInert();
+  });
+
+  it("keeps the shipped bridge's ask_world schema and request body free of reader", () => {
+    const ask = TOOLS.find((tool: { name: string }) => tool.name === "ask_world") as {
+      inputSchema: { properties: Record<string, unknown>; additionalProperties: boolean };
+      request: (input: Record<string, unknown>) => { method: string; path: string; body: unknown };
+    };
+    expect(Object.keys(ask.inputSchema.properties).sort()).toEqual(["collectionId", "question"]);
+    expect(ask.inputSchema.additionalProperties).toBe(false);
+    expect(ask.request({ collectionId: COLLECTION, question: "What changed?" })).toMatchObject({
+      method: "POST",
+      path: `/api/v1/collections/${COLLECTION}/ask`,
+      body: { question: "What changed?" },
+    });
+    expect(Object.keys(ask.request({ collectionId: COLLECTION, question: "What changed?" }).body as Record<string, unknown>)).toEqual(["question"]);
+    expect(() => validateInput(ask, { collectionId: COLLECTION, question: "What changed?", reader: { enabled: true } }))
+      .toThrow(/INPUT_INVALID: ask_world has no argument "reader"/);
   });
 });

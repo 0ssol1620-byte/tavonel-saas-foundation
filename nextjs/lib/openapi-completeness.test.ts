@@ -114,4 +114,40 @@ describe("OpenAPI completeness", () => {
       .filter((id) => !documented.has(id));
     expect(missing, "these operations are in the contract and on no documentation page").toEqual([]);
   });
+
+  it("documents the C1 reader opt-in on askActiveWorld", async () => {
+    type ErrorResponse = { "x-tavonel-error-codes"?: string[] };
+    const response = await openApiRoute(new Request("https://tavonel.com/api/openapi"));
+    const spec = await response.json() as {
+      paths: Record<string, {
+        post?: {
+          description?: string;
+          requestBody?: { content?: Record<string, { schema?: { properties?: Record<string, unknown> } }> };
+          responses?: Record<string, ErrorResponse>;
+        };
+      }>;
+      components: { schemas: { Answer: { properties: Record<string, unknown> } } };
+    };
+    const ask = spec.paths["/collections/{id}/ask"]!.post!;
+    expect(ask.responses!["400"]!["x-tavonel-error-codes"]).toContain("SOTA_READER_CONFIG_INVALID");
+    expect(ask.requestBody!.content!["application/json"]!.schema!.properties).toHaveProperty("reader");
+    expect(spec.components.schemas.Answer.properties).toHaveProperty("reader");
+    expect(ask.description).toContain("reader: { enabled: true }");
+  });
+
+  it("documents the v2 gate codes Ask, Search and Compile return", async () => {
+    type ErrorResponse = { "x-tavonel-error-codes"?: string[] };
+    const response = await openApiRoute(new Request("https://tavonel.com/api/openapi"));
+    const spec = await response.json() as {
+      paths: Record<string, { post?: { responses?: Record<string, ErrorResponse> } }>;
+    };
+    const codes = (path: string, status: string) =>
+      spec.paths[path]!.post!.responses![status]!["x-tavonel-error-codes"] ?? [];
+    expect(codes("/collections/{id}/ask", "403")).toContain("CUSTOMER_DATA_NOT_ENABLED_FOR_WORKSPACE");
+    expect(codes("/collections/{id}/ask", "403")).toContain("CONNECTOR_SOURCE_ACCESS_DENIED");
+    expect(codes("/collections/{id}/ask", "503")).toContain("CONNECTOR_SOURCE_ACCESS_UNAVAILABLE");
+    expect(codes("/collections/{id}/search", "403")).toContain("CUSTOMER_DATA_NOT_ENABLED_FOR_WORKSPACE");
+    expect(codes("/collections/compile", "403")).toContain("COMPILE_JOB_AUTHORITY_DENIED");
+    expect(codes("/collections/compile", "503")).toContain("CUSTOMER_DATA_GATE_RECEIPT_NOT_FOUND");
+  });
 });

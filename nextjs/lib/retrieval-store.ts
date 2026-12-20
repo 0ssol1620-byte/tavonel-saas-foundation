@@ -567,6 +567,101 @@ export async function loadUnitsByIds(
   return { ok: true as const, value: rows.map(toStoredUnit).filter((unit): unit is StoredUnitRow => unit !== null) };
 }
 
+/** One stored section chunk as a reference-date lookup needs it (no claims/entities/vectors). */
+export type StoredSectionChunk = {
+  unitId: string;
+  documentId: string;
+  text: string;
+  pageNumber1: number | null;
+  bbox1000: [number, number, number, number] | null;
+};
+
+/** Upper bound on how many section chunks a reference-date lookup may return. */
+export const MAX_SECTION_LOOKBACK_ROWS = 64;
+
+/**
+ * Section chunks of one document in the same compile run on pages up to `upToPageNumber1`, newest
+ * page first and bounded by `limit` (a page can hold several chunks, so the target's own page is
+ * included and the caller orders/filters within it). Used only to recover the governing session
+ * heading for a selected chunk that carries an unannotated relative date expression ("last week"):
+ * a world compiled before #496 keeps the heading in a separate chunk from the turn. Scoped to
+ * workspace + compile run + document, bounded, and quarantine-filtered like every other read.
+ */
+export async function loadSectionChunksForDocument(params: {
+  workspaceKey: string;
+  compileRunId: string;
+  documentId: string;
+  upToPageNumber1: number;
+  limit?: number;
+}): Promise<StoreResult<StoredSectionChunk[]>> {
+  const { workspaceKey, compileRunId, documentId, upToPageNumber1 } = params;
+  const limit = params.limit ?? MAX_SECTION_LOOKBACK_ROWS;
+  if (
+    !validScope(workspaceKey)
+    || !RUN_ID.test(compileRunId)
+    || documentId.trim().length === 0
+    || documentId.length > 256
+    || !Number.isInteger(upToPageNumber1)
+    || upToPageNumber1 < 1
+    || !Number.isInteger(limit)
+    || limit < 1
+    || limit > MAX_SECTION_LOOKBACK_ROWS
+  ) return fail("RETRIEVAL_SCOPE_INVALID");
+  const config = readSupabaseAdminConfig();
+  if (!config) return fail("RETRIEVAL_STORE_NOT_CONFIGURED");
+  const quarantined = await loadQuarantinedUnitIds(workspaceKey);
+  if (!quarantined.ok) return quarantined;
+
+  const query = new URLSearchParams({
+    select: "unit_id,unit_type,document_id,text,page_number1,bbox1000",
+    workspace_key: `eq.${workspaceKey}`,
+    compile_run_id: `eq.${compileRunId}`,
+    document_id: `eq.${documentId}`,
+    unit_type: "eq.section",
+    page_number1: `lte.${upToPageNumber1}`,
+    order: "page_number1.desc",
+    limit: String(limit),
+  });
+
+  let response: Response;
+  try {
+    response = await supabaseAdminRequest(config, `/rest/v1/foundation_retrieval_units?${query}`);
+  } catch {
+    return fail("RETRIEVAL_STORE_READ_FAILED");
+  }
+  if (!response.ok) return fail("RETRIEVAL_STORE_READ_FAILED");
+  const rows = (await response.json().catch(() => null)) as Array<Record<string, unknown>> | null;
+  if (!Array.isArray(rows)) return fail("RETRIEVAL_STORE_READ_FAILED");
+
+  // Re-check every filter locally as well: the server query is the bound, and a proxy or stub that
+  // ignored a filter must not hand back another document's or unit type's text.
+  const chunks: StoredSectionChunk[] = [];
+  for (const row of rows) {
+    const unitId = typeof row.unit_id === "string" ? row.unit_id : "";
+    const rowDocumentId = typeof row.document_id === "string" ? row.document_id : "";
+    const text = typeof row.text === "string" ? row.text : "";
+    const page = row.page_number1 === null || row.page_number1 === undefined ? null : Number(row.page_number1);
+    if (
+      unitId.length === 0
+      || row.unit_type !== "section"
+      || rowDocumentId !== documentId
+      || text.length === 0
+      || page === null
+      || !Number.isInteger(page)
+      || page < 1
+      || page > upToPageNumber1
+      || quarantined.value.has(unitId)
+    ) continue;
+    const rawBbox = Array.isArray(row.bbox1000) && row.bbox1000.length === 4 ? row.bbox1000.map(Number) : null;
+    const bbox1000 = rawBbox !== null && rawBbox.every((value) => Number.isFinite(value))
+      ? rawBbox as [number, number, number, number]
+      : null;
+    chunks.push({ unitId, documentId: rowDocumentId, text, pageNumber1: page, bbox1000 });
+  }
+  chunks.sort((left, right) => (right.pageNumber1 ?? 0) - (left.pageNumber1 ?? 0) || left.unitId.localeCompare(right.unitId));
+  return { ok: true as const, value: chunks.slice(0, limit) };
+}
+
 /**
  * WO-PROJ-K2: the document behind each unit id, and nothing else -- no text, so a unit the viewer
  * may not see is never read into this process to be filtered out. Batched so the `in.(...)`

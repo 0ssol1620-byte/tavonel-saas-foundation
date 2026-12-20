@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { authorize, reauthorize, pipeline, activeWorld, freshness, indexState, runtimeResolve } = vi.hoisted(() => ({
   authorize: vi.fn(),
@@ -168,4 +168,17 @@ describe("search late authorization", () => {
     expect(indexState).toHaveBeenCalledOnce();
     expect(indexState.mock.invocationCallOrder[0]).toBeLessThan(reauthorize.mock.invocationCallOrder[0]);
   });
+
+  it("maps a v2 derived-data refusal from retrieval to 403 CUSTOMER_DATA_NOT_ENABLED_FOR_WORKSPACE", async () => {
+    vi.stubEnv("TAVONEL_CUSTOMER_DATA_GATE_VERSION", "v2");
+    pipeline.mockResolvedValue({ ok: false, code: "CUSTOMER_DATA_NOT_ENABLED_FOR_WORKSPACE" });
+
+    const response = await POST(request(), { params: Promise.resolve({ id: COLLECTION }) });
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ code: "CUSTOMER_DATA_NOT_ENABLED_FOR_WORKSPACE" });
+    expect(reauthorize).toHaveBeenCalledOnce();
+  });
 });
+
+afterEach(() => vi.unstubAllEnvs());
