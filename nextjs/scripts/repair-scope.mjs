@@ -4032,6 +4032,13 @@ export const AFFECTED_GROUPS = Object.freeze([
   // UI, so never nativeReuse. Kept separate from the exact eleven-path ordinary Explore owner pinned by the CI contracts.
   affectedGroup('explore-redesign-stage', /^nextjs\/components\/explore\/(?:change-diff-bar|mcp-packet-viewer|world-act|world-globe-layer)\.tsx$/,
     { unitFiles: ['lib/explore-entry-proof.test.ts', 'lib/explore-sample.test.ts', 'lib/explore-story.test.ts', 'lib/visual-world-model.test.ts', 'components/explore/evidence-workbench.test.tsx'], browserFiles: ['e2e/explore.spec.ts'] }),
+  // World act ambient motion (2026-12-20): the idle/tab/modal guard for the globe and edge-packet
+  // loops, its hook, its suite and the one 1440 browser spec that counts the browser's running
+  // animations. Product UI, so never nativeReuse.
+  affectedGroup('explore-ambient-motion',
+    /^nextjs\/(?:lib\/ambient-motion(?:\.test)?\.ts|components\/explore\/use-ambient-motion\.ts|e2e\/world-ambient-motion\.spec\.ts)$/,
+    { unitFiles: ['lib/ambient-motion.test.ts', 'lib/explore-entry-proof.test.ts', 'lib/explore-sample.test.ts', 'lib/explore-story.test.ts', 'lib/visual-world-model.test.ts', 'components/explore/evidence-workbench.test.tsx'],
+      browserFiles: ['e2e/world-ambient-motion.spec.ts'] }),
   affectedGroup('explore-sample-labels', /^nextjs\/lib\/explore-sample-labels\.test\.ts$/,
     { unitFiles: ['lib/explore-sample-labels.test.ts'] }),
   // Guided Proof Journey (2026-12-09, the 3-minute no-account path in §8-7): exactly the rail's

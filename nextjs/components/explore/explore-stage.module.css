@@ -544,6 +544,11 @@
   to { transform: rotate(360deg); }
 }
 
+.worldAct[data-ambient="rest"] .globeDrift,
+.worldAct[data-ambient="rest"] .packetPulse {
+  animation-play-state: paused;
+}
+
 .worldAct[data-paused="1"] .globeDrift,
 .globeSvg[data-reduced="1"] .globeDrift,
 .globeSvg[data-reduced="1"] .packetPulse,

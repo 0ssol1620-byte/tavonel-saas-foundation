@@ -23,6 +23,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef } from "react";
 import styles from "./world-visual.module.css";
 import { nodeStagger } from "@/lib/visual-motion";
+import type { AmbientMotion } from "@/lib/ambient-motion";
 import type { VisualLayout, VisualPlacement, VisualState, VisualWorldModel } from "@/lib/visual-world-model";
 
 type Props = {
@@ -40,6 +41,8 @@ type Props = {
   restFocusId?: string | null;
   /** Optional transparent stage mode so /explore can layer a 3D SVG globe backdrop behind the graph. */
   transparentField?: boolean;
+  /** "rest" pauses the decorative edge packets without removing them; the World act sets it while idle or covered. */
+  ambient?: AmbientMotion;
 };
 
 const KIND_LABEL: Record<string, string> = {
@@ -62,6 +65,7 @@ export default function WorldCanvas({
   label,
   restFocusId = null,
   transparentField = false,
+  ambient = "run",
 }: Props) {
   const refs = useRef(new Map<string, HTMLButtonElement>());
   const glowId = `world-edge-glow-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
@@ -128,6 +132,7 @@ export default function WorldCanvas({
       className={styles.field}
       data-settled={settled ? "1" : "0"}
       data-reduced={reduced ? "1" : "0"}
+      data-ambient={ambient}
       data-transparent={transparentField ? "1" : undefined}
       role="group"
       aria-label={label}

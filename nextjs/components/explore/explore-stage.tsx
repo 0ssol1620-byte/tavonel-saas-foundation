@@ -640,6 +640,7 @@ export default function ExploreStage({ access, model, layout, change, answers, t
               onOpen={openNode}
               reduced={reduced}
               settled={settled}
+              obscured={act === "ask" || mcpOpen || drawerOpen}
             />
           ) : null}
 
