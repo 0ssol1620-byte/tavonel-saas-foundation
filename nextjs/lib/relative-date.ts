@@ -293,7 +293,7 @@ export function textMentionsDateInRange(text: string, range: Pick<DateRange, "st
 // LoCoMo transcripts carry `## Session N — ...` in the source docx, but chunks indexed from
 // them often drop the markdown prefix and start the line with a bare `Session N — ...`; both
 // shapes name the same governing session date, and any markdown heading level is accepted.
-const SESSION_HEADING_DATE = /^(?:#{1,6}[ \t]+)?Session[ \t]+\d+[ \t]*[-–—][ \t]*(.+)$/;
+const SESSION_HEADING_DATE = /^(?:#{1,6}[ \t]+)?Session[ \t]+(\d+)[ \t]*[-–—][ \t]*(.+)$/;
 const LABELED_REFERENCE_DATE = /^(?:session\s+date|document\s+date|reference\s+date|recorded\s+on|date|세션\s*날짜|작성일|기준일|날짜)[ \t]*:[ \t]*(.+)$/i;
 
 /**
@@ -308,7 +308,7 @@ export function extractReferenceDate(text: string): string | null {
     if (!line) continue;
     const sessionMatch = SESSION_HEADING_DATE.exec(line);
     if (sessionMatch) {
-      const parsed = parseSessionDate(sessionMatch[1]);
+      const parsed = parseSessionDate(sessionMatch[2]);
       if (parsed !== null) return parsed;
     }
     const labeledMatch = LABELED_REFERENCE_DATE.exec(line);
@@ -318,6 +318,42 @@ export function extractReferenceDate(text: string): string | null {
     }
   }
   return null;
+}
+
+/**
+ * Extract the LAST governing session/document reference date in `text` (the latest valid heading or
+ * metadata line in text order). Compile-time normalization propagates a chunk's last heading to the
+ * next chunk; this is the same rule applied when walking a document's chunks backwards to recover
+ * the date that governed a chunk whose own heading landed in an earlier chunk.
+ */
+export function extractLastReferenceDate(text: string): string | null {
+  let latest: string | null = null;
+  for (const rawLine of text.split(/\r?\n/)) {
+    const found = extractReferenceDate(rawLine);
+    if (found !== null) latest = found;
+  }
+  return latest;
+}
+
+export type SessionReference = {
+  sessionNumber: number;
+  referenceDate: string;
+};
+
+/**
+ * The last valid numbered session heading in `text` (`Session 5 — 10:30 pm on 12 April, 2022`)
+ * with its session number. Lets a query-time lookup confirm that a recovered heading belongs to
+ * the same session as the chunk's turn ids (`D5:1` -> session 5) instead of trusting layout order.
+ */
+export function extractLastSessionReference(text: string): SessionReference | null {
+  let latest: SessionReference | null = null;
+  for (const rawLine of text.split(/\r?\n/)) {
+    const match = SESSION_HEADING_DATE.exec(rawLine.trim());
+    if (!match) continue;
+    const parsed = parseSessionDate(match[2]);
+    if (parsed !== null) latest = { sessionNumber: Number(match[1]), referenceDate: parsed };
+  }
+  return latest;
 }
 
 function resolveRelativeDateMatches(text: string, anchorDate: string): Candidate[] {
@@ -462,6 +498,25 @@ export function annotateRelativeDates(text: string, anchorDate: string): Annotat
     annotations,
     resolvedDates: extractAbsoluteDates(out),
   };
+}
+
+// Any valid calendar date works as a probe anchor: matching the relative expressions does not depend
+// on the anchor (only the resolved range does), and a mid-year date keeps +/-1000-year shifts in range.
+const RELATIVE_DATE_PROBE_ANCHOR = "2001-01-15";
+
+/**
+ * True when `text` holds at least one unambiguous relative date expression that has not already been
+ * annotated inline with an ISO date ("last week" without a following "[YYYY-MM-DD]" or
+ * "[YYYY-MM-DD..YYYY-MM-DD]" bracket). Distinguishes chunks that still need a governing reference
+ * date at query time from chunks compiled with #496's compile-time annotation, which are left alone.
+ */
+export function hasUnannotatedRelativeDateExpression(text: string): boolean {
+  const relative = resolveRelativeDateMatches(text, RELATIVE_DATE_PROBE_ANCHOR)
+    .filter((entry) => entry.range.kind === "relative");
+  return relative.some(({ range, index }) => {
+    const trailing = text.slice(index + range.matchedText.length);
+    return !/^ ?\[\d{4}-\d{2}-\d{2}(?:\.\.\d{4}-\d{2}-\d{2})?\]/.test(trailing);
+  });
 }
 
 /**

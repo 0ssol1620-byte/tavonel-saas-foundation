@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { loadRetrievalEmbeddings, persistRetrievalEmbeddings, persistRetrievalUnits } from "./retrieval-store";
+import {
+  loadPrecedingSectionUnits,
+  loadRetrievalEmbeddings,
+  persistRetrievalEmbeddings,
+  persistRetrievalUnits,
+} from "./retrieval-store";
 import type { RetrievalUnit } from "./retrieval-units";
 
 // Drives the REAL persist functions; only the network boundary (fetch -> PostgREST)
@@ -260,6 +265,79 @@ describe("loadRetrievalEmbeddings", () => {
       workspaceKey: WORKSPACE, retrievalProfileId: "", unitIds: ["retrieval-unit-a"],
     });
     expect(invalidProfile).toEqual({ ok: false, code: "RETRIEVAL_SCOPE_INVALID" });
+  });
+});
+
+describe("loadPrecedingSectionUnits", () => {
+  const row = (unit_id: string, page_number1: number, overrides: Record<string, unknown> = {}) => ({
+    unit_id, unit_type: "section", document_id: "doc-locomo-conv06", text: `chunk page ${page_number1}`, page_number1, ...overrides,
+  });
+
+  it("scopes to workspace, run and document, includes the target page, and drops quarantined or foreign rows", async () => {
+    handler = (call) => {
+      if (call.url.includes("foundation_retrieval_unit_quarantines")) return respond(200, [{ unit_id: "retrieval-unit-q" }]);
+      return respond(200, [
+        row("retrieval-unit-p1", 1),
+        row("retrieval-unit-p3", 3),
+        row("retrieval-unit-p2", 2),
+        row("retrieval-unit-q", 3),
+        row("retrieval-unit-p4", 4),
+        row("retrieval-unit-p5", 5),
+        row("retrieval-unit-other", 3, { document_id: "doc-other" }),
+        row("retrieval-unit-claim", 3, { unit_type: "claim" }),
+      ]);
+    };
+    const result = await loadPrecedingSectionUnits({
+      workspaceKey: WORKSPACE, compileRunId: RUN, documentId: "doc-locomo-conv06", beforePageNumber1: 4,
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.map((unit) => unit.unitId)).toEqual([
+      "retrieval-unit-p4", "retrieval-unit-p3", "retrieval-unit-p2", "retrieval-unit-p1",
+    ]);
+    const read = calls.filter((call) => call.url.includes("foundation_retrieval_units"));
+    expect(read).toHaveLength(1);
+    const url = decodeURIComponent(read[0]!.url);
+    expect(read[0]!.method).toBe("GET");
+    expect(url).toContain(`workspace_key=eq.${WORKSPACE}`);
+    expect(url).toContain(`compile_run_id=eq.${RUN}`);
+    expect(url).toContain("document_id=eq.doc-locomo-conv06");
+    expect(url).toContain("unit_type=eq.section");
+    expect(url).toContain("page_number1=lte.4");
+    expect(url).toContain("order=page_number1.desc");
+    expect(url).toContain("limit=32");
+    expect(url).toContain("bbox1000");
+  });
+
+  it("handles page 1 and fails closed on invalid scope or a store error", async () => {
+    handler = (call) => call.url.includes("foundation_retrieval_unit_quarantines")
+      ? respond(200, [])
+      : respond(200, [row("retrieval-unit-p1", 1)]);
+    const firstPage = await loadPrecedingSectionUnits({
+      workspaceKey: WORKSPACE, compileRunId: RUN, documentId: "doc-locomo-conv06", beforePageNumber1: 1,
+    });
+    expect(firstPage.ok && firstPage.value.map((unit) => unit.unitId)).toEqual(["retrieval-unit-p1"]);
+    expect(decodeURIComponent(calls.find((call) => call.url.includes("foundation_retrieval_units"))!.url)).toContain("page_number1=lte.1");
+    calls = [];
+
+    const invalid = [
+      { workspaceKey: "bad scope", compileRunId: RUN, documentId: "doc-locomo-conv06", beforePageNumber1: 4 },
+      { workspaceKey: WORKSPACE, compileRunId: "not-a-run", documentId: "doc-locomo-conv06", beforePageNumber1: 4 },
+      { workspaceKey: WORKSPACE, compileRunId: RUN, documentId: "", beforePageNumber1: 4 },
+      { workspaceKey: WORKSPACE, compileRunId: RUN, documentId: "doc-locomo-conv06", beforePageNumber1: 0 },
+      { workspaceKey: WORKSPACE, compileRunId: RUN, documentId: "doc-locomo-conv06", beforePageNumber1: 4, limit: 99 },
+    ];
+    for (const input of invalid) {
+      expect(await loadPrecedingSectionUnits(input)).toEqual({ ok: false, code: "RETRIEVAL_SCOPE_INVALID" });
+    }
+    expect(calls).toHaveLength(0);
+
+    handler = (call) => call.url.includes("foundation_retrieval_unit_quarantines")
+      ? respond(200, [])
+      : respond(500, null);
+    expect(await loadPrecedingSectionUnits({
+      workspaceKey: WORKSPACE, compileRunId: RUN, documentId: "doc-locomo-conv06", beforePageNumber1: 4,
+    })).toEqual({ ok: false, code: "RETRIEVAL_STORE_READ_FAILED" });
   });
 });
 

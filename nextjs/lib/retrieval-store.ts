@@ -567,6 +567,77 @@ export async function loadUnitsByIds(
   return { ok: true as const, value: rows.map(toStoredUnit).filter((unit): unit is StoredUnitRow => unit !== null) };
 }
 
+/** Upper bound on how many section chunks a reference-date lookup may scan. */
+export const MAX_PRECEDING_SECTION_WINDOW = 32;
+
+/**
+ * Section chunks of one document in the same compile run on `beforePageNumber1` and earlier pages,
+ * newest page first (bounded by `limit`; a page can hold several chunks, so the target's own page
+ * is included and the caller orders/filters it). Used only to recover the governing session heading
+ * for a selected unit that has a relative date expression ("last week") but no heading of its own
+ * -- indexed LoCoMo chunks compiled before #496 carry the heading in an earlier chunk. Scoped to
+ * workspace + compile run + document, bounded, and quarantine-filtered like every other read.
+ */
+export async function loadPrecedingSectionUnits(params: {
+  workspaceKey: string;
+  compileRunId: string;
+  documentId: string;
+  beforePageNumber1: number;
+  limit?: number;
+}): Promise<StoreResult<StoredUnitRow[]>> {
+  const { workspaceKey, compileRunId, documentId, beforePageNumber1 } = params;
+  const limit = params.limit ?? MAX_PRECEDING_SECTION_WINDOW;
+  if (!validScope(workspaceKey) || !RUN_ID.test(compileRunId)) return fail("RETRIEVAL_SCOPE_INVALID");
+  if (
+    documentId.trim().length === 0
+    || !Number.isInteger(beforePageNumber1)
+    || beforePageNumber1 < 1
+    || !Number.isInteger(limit)
+    || limit < 1
+    || limit > MAX_PRECEDING_SECTION_WINDOW
+  ) return fail("RETRIEVAL_SCOPE_INVALID");
+  const config = readSupabaseAdminConfig();
+  if (!config) return fail("RETRIEVAL_STORE_NOT_CONFIGURED");
+  const quarantined = await loadQuarantinedUnitIds(workspaceKey);
+  if (!quarantined.ok) return quarantined;
+
+  const query = new URLSearchParams({
+    select: "unit_id,unit_type,document_id,text,page_number1,bbox1000",
+    workspace_key: `eq.${workspaceKey}`,
+    compile_run_id: `eq.${compileRunId}`,
+    document_id: `eq.${documentId}`,
+    unit_type: "eq.section",
+    page_number1: `lte.${beforePageNumber1}`,
+    order: "page_number1.desc",
+    limit: String(limit),
+  });
+
+  let response: Response;
+  try {
+    response = await supabaseAdminRequest(config, `/rest/v1/foundation_retrieval_units?${query}`);
+  } catch {
+    return fail("RETRIEVAL_STORE_READ_FAILED");
+  }
+  if (!response.ok) return fail("RETRIEVAL_STORE_READ_FAILED");
+  const rows = (await response.json().catch(() => null)) as Array<Record<string, unknown>> | null;
+  if (!rows) return fail("RETRIEVAL_STORE_READ_FAILED");
+  // Re-check the filters locally as well: the server query is the bound, and a stub or proxy that
+  // ignored a filter must not hand back another document's text.
+  return {
+    ok: true as const,
+    value: rows
+      .map(toStoredUnit)
+      .filter((unit): unit is StoredUnitRow => unit !== null
+        && unit.documentId === documentId
+        && unit.unitType === "section"
+        && unit.pageNumber1 !== null
+        && unit.pageNumber1 <= beforePageNumber1
+        && !quarantined.value.has(unit.unitId))
+      .sort((left, right) => (right.pageNumber1 ?? 0) - (left.pageNumber1 ?? 0) || left.unitId.localeCompare(right.unitId))
+      .slice(0, limit),
+  };
+}
+
 /**
  * WO-PROJ-K2: the document behind each unit id, and nothing else -- no text, so a unit the viewer
  * may not see is never read into this process to be filtered out. Batched so the `in.(...)`

@@ -4,7 +4,10 @@ import {
   dateRangesOverlap,
   detectTemporalIntent,
   extractAbsoluteDates,
+  extractLastReferenceDate,
+  extractLastSessionReference,
   extractReferenceDate,
+  hasUnannotatedRelativeDateExpression,
   matchAllUnlessBehind,
   normalizeTemporalTextWithReferenceDates,
   resolveRelativeDate,
@@ -401,6 +404,50 @@ describe("compile-time relative date resolution and annotation", () => {
     expect(normalized.annotations).toEqual([
       expect.objectContaining({ matchedText: "last week", start: "2022-04-04", endInclusive: "2022-04-10", anchorDate: "2022-04-12" }),
     ]);
+  });
+
+  it("extractLastReferenceDate returns the latest valid heading in text order, failing closed otherwise", () => {
+    const chunk = [
+      "Session 4 — 2:13 pm on 4 April, 2022",
+      "D4:25 John: Let me know how it goes.",
+      "Session 5 — 9:52 am on 12 April, 2022",
+    ].join("\n");
+    expect(extractLastReferenceDate(chunk)).toBe("2022-04-12");
+    expect(extractLastReferenceDate("Session 5 — sometime in spring\nD5:1 James: hi")).toBeNull();
+    expect(extractLastReferenceDate("")).toBeNull();
+  });
+
+  it("extractLastSessionReference keeps the session number with the parsed date, failing closed otherwise", () => {
+    expect(extractLastSessionReference("D4:25 John: bye\nSession 5 — 9:52 am on 12 April, 2022")).toEqual({
+      sessionNumber: 5,
+      referenceDate: "2022-04-12",
+    });
+    expect(extractLastSessionReference("Session 3 — 3:55 pm on 6 June, 2023\nSession 4 — 2:13 pm on 13 June, 2023")).toEqual({
+      sessionNumber: 4,
+      referenceDate: "2023-06-13",
+    });
+    expect(extractLastSessionReference("Document date: 2023-05-08")).toBeNull();
+    expect(extractLastSessionReference("Session 5 — sometime in spring")).toBeNull();
+  });
+
+  it("hasUnannotatedRelativeDateExpression detects only relative expressions still lacking an inline ISO annotation", () => {
+    // locomo_c06_q010: the pre-#496 compiled D5:1 chunk carries "last week" with no anchor annotation.
+    expect(hasUnannotatedRelativeDateExpression(
+      "D5:1 James: Hey John! Long time no chat - I adopted a pup from a shelter in Stamford last week and my days have been so much happier with him in the fam.",
+    )).toBe(true);
+    // Compile-time annotated text (what #496 writes) needs no query-time backfill.
+    expect(hasUnannotatedRelativeDateExpression(
+      "D5:1 James: I adopted a pup from a shelter in Stamford last week [2022-04-04..2022-04-10].",
+    )).toBe(false);
+    expect(hasUnannotatedRelativeDateExpression("D2:1 Melanie: I saw the doctor yesterday [2023-05-07].")).toBe(false);
+    // Annotated and unannotated expressions in the same text: the unannotated one still needs backfill.
+    expect(hasUnannotatedRelativeDateExpression(
+      "I went yesterday [2023-05-07] and will go again tomorrow.",
+    )).toBe(true);
+    // Absolute dates and ambiguous expressions do not qualify.
+    expect(hasUnannotatedRelativeDateExpression("Session 3 — 3:55 pm on 6 June, 2023")).toBe(false);
+    expect(hasUnannotatedRelativeDateExpression("See you this Tuesday or in 3 days.")).toBe(false);
+    expect(hasUnannotatedRelativeDateExpression("")).toBe(false);
   });
 
   it("normalizeTemporalTextWithReferenceDates uses fallbackReferenceDate and throws on a malformed fallback", () => {

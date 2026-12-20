@@ -49,6 +49,8 @@ export type Scenario = {
   embeddings: Record<string, number[]>;
   /** Simulates a failed foundation_retrieval_embeddings read (HTTP 500). */
   embeddingsFail: boolean;
+  /** Simulates a failed preceding-section-chunk read (HTTP 500). */
+  precedingReadFail: boolean;
 };
 
 export function createHarness() {
@@ -64,7 +66,7 @@ export function createHarness() {
         retrieval_profile_id: PROFILE.id, status: "completed", unit_count: units.length, embedding_count: units.length,
       }],
       lexicalIds: ["retrieval-unit-1", "retrieval-unit-3"], lexicalRules: [], denseIds: ["retrieval-unit-2", "retrieval-unit-1"],
-      units, facetLexicalIds: [], sourceBlocked: false, embeddings: {}, embeddingsFail: false,
+      units, facetLexicalIds: [], sourceBlocked: false, embeddings: {}, embeddingsFail: false, precedingReadFail: false,
     };
     state.requests = [];
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://fixture.supabase.co");
@@ -95,7 +97,22 @@ export function createHarness() {
           .map((id) => ({ unit_id: id, embedding: `[${scenario.embeddings[id]!.join(",")}]` })));
       }
       if (href.includes("/foundation_retrieval_units")) {
-        const match = /unit_id=in\.\(([^)]*)\)/.exec(decodeURIComponent(href));
+        const decoded = decodeURIComponent(href);
+        const documentFilter = /[?&]document_id=eq\.([^&]+)/.exec(decoded);
+        if (documentFilter) {
+          if (scenario.precedingReadFail) return json(null, false);
+          const beforeMatch = /[?&]page_number1=lte\.(\d+)/.exec(decoded);
+          const before = beforeMatch ? Number(beforeMatch[1]) : Number.MAX_SAFE_INTEGER;
+          const limitMatch = /[?&]limit=(\d+)/.exec(decoded);
+          const limit = limitMatch ? Number(limitMatch[1]) : Number.MAX_SAFE_INTEGER;
+          const documentId = decodeURIComponent(documentFilter[1]!);
+          return json(scenario.units
+            .filter((row) => row.document_id === documentId && row.unit_type === "section"
+              && row.page_number1 !== null && row.page_number1 <= before)
+            .sort((left, right) => (right.page_number1 ?? 0) - (left.page_number1 ?? 0))
+            .slice(0, limit));
+        }
+        const match = /unit_id=in\.\(([^)]*)\)/.exec(decoded);
         if (match) {
           const wanted = new Set(match[1].split(",").filter(Boolean));
           return json(scenario.units.filter((row) => wanted.has(row.unit_id)));
