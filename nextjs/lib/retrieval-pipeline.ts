@@ -6,6 +6,9 @@ import { reciprocalRankFusion, toRankedList, type FusionInput } from "./rank-fus
 import {
   expandQuery, FACET_CANDIDATE_LIMIT, FACET_FUSION_WEIGHT,
 } from "./query-expansion";
+import {
+  expandFinancialConcepts, FINANCIAL_CONCEPT_CANDIDATE_LIMIT, FINANCIAL_CONCEPT_FUSION_WEIGHT,
+} from "./financial-concept-expansion";
 import { selectContextUnits } from "./context-selection";
 import { rerankWithFallback, type RerankerAdapter } from "./reranker-adapter";
 import { candidateIdentityKey } from "./adaptive-router";
@@ -154,6 +157,10 @@ export type RetrievalDiagnostics = {
   facetCandidateCount?: number;
   /** Packet items admitted through a reserved facet slot (context-selection.ts). Present only when facetExpansion ran. */
   reservedContextCount?: number;
+  /** Financial concept triggers matched in the question (financial-concept-expansion.ts). Present only when at least one concept matched. Internal: never in a public DTO. */
+  conceptMatchCount?: number;
+  /** Units the alias-only concept lexical search returned, before fusion. Present only when at least one concept matched. */
+  conceptLexicalCount?: number;
   /** SOTAWIRE measurement diagnostics. Present only when `input.sota` was passed. Internal: never in a public DTO. */
   sota?: SotaDiagnostics;
   /** Valid-time diagnostics. Present only when temporal metadata (or a dropped inverted interval) was seen. Internal: never in a public DTO. */
@@ -406,6 +413,18 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   const queryTokens = expandedTokens(question);
 
   /*
+    Phrase-triggered financial concept expansion (financial-concept-expansion.ts): when the
+    question names a concept by a phrase whose filings use a different line item ("gross
+    margin" -> "Cost of products sold"), deterministic aliases are applied query-side only.
+    With no matched phrase this expands to nothing, so every branch below is the pipeline
+    that existed before it: no extra lexical search, and the original question reaches dense,
+    reranker and every SOTA channel unchanged. Projected viewers skip the alias-only search
+    for the same window/cost reason facets are skipped.
+  */
+  const concept = expandFinancialConcepts(question);
+  const conceptMatched = concept.matches.length > 0;
+
+  /*
     Facet searches (query-expansion.ts): deterministic multi-query expansion -- one
     lexical search per named party plus a synonym/morphology-expanded restatement --
     run beside the main sources. Lexical only: it is the cheap source, and the
@@ -425,6 +444,16 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
     queryTokens: facet.tokens,
     limit: FACET_CANDIDATE_LIMIT,
   }));
+  // Alias-only lexical list: isolated from the main OR query so alias tokens never compete
+  // with the question's own noise tokens. Not created at all when nothing matched.
+  const conceptLexicalPromise = !projection && concept.lexicalTokens.length > 0
+    ? runLexicalSearch({
+        workspaceKey: input.workspaceKey,
+        compileRunId,
+        queryTokens: [...concept.lexicalTokens],
+        limit: FINANCIAL_CONCEPT_CANDIDATE_LIMIT,
+      })
+    : null;
 
   // --- Source 1: lexical ---------------------------------------------------------------
   const lexicalPromise = runLexicalSearch({
@@ -476,7 +505,9 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
     }
     return dense.value;
   };
-  const densePromise = denseFor(question);
+  // Dense and reranker see the alias-appended retrieval query; everything else (reader,
+  // packet, exact/entity/PPR/date, decomposition, bridge-hop) keeps the original question.
+  const densePromise = denseFor(concept.retrievalQuery);
 
   /*
     SOTAWIRE multihop points 1 (sub-questions) and 2 (bridge hop) -- see multihop-planning.ts header. Off
@@ -505,9 +536,15 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
     dense: input.embedder ? await denseFor(sub) : [],
   }));
 
-  const [lexicalResult, denseFetched, facetResults, subResults] = await Promise.all([
-    lexicalPromise, densePromise, Promise.all(facetPromises), Promise.all(subPromises),
+  const [lexicalResult, denseFetched, facetResults, subResults, conceptResult] = await Promise.all([
+    lexicalPromise, densePromise, Promise.all(facetPromises), Promise.all(subPromises), conceptLexicalPromise,
   ]);
+  // A concept search failure degrades expansion, never the request.
+  let conceptIds: string[] = [];
+  if (conceptResult) {
+    if (conceptResult.ok) conceptIds = conceptResult.value;
+    else degradations.push(`concept retrieval skipped: ${conceptResult.code}`);
+  }
   // A facet failure degrades expansion, never the request: the main lexical search
   // above is the fail-closed source, and a facet is a restatement of it.
   const facetIdLists: string[][] = [];
@@ -606,6 +643,10 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
     fusionInput[name] = toRankedList(ids);
     fusionWeights[name] = FACET_FUSION_WEIGHT;
   });
+  if (conceptIds.length > 0) {
+    fusionInput.concept = toRankedList(conceptIds);
+    fusionWeights.concept = FINANCIAL_CONCEPT_FUSION_WEIGHT;
+  }
   if (structure2Ids.length > 0) {
     fusionInput.structure2 = toRankedList(structure2Ids);
     fusionWeights.structure2 = SOTA_FUSION_WEIGHTS.structure2;
@@ -675,6 +716,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
         fusedCandidateCount: 0,
         rerankerApplied: false,
         ...(facetOn ? { facetQueryCount: facetPromises.length, facetCandidateCount: facetRankOf.size, reservedContextCount: 0 } : {}),
+        ...(conceptMatched ? { conceptMatchCount: concept.matches.length, conceptLexicalCount: conceptIds.length } : {}),
         ...(sotaDiagnostics ? { sota: sotaDiagnostics } : {}),
         gateRejections: [],
         contextCutoff: null,
@@ -792,6 +834,11 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
 
     const poolUnits = [...poolUnitMap.values()];
     sotaDiagnostics!.expandedPoolCount = poolUnits.length;
+    // Concept alias tokens are additive to the in-memory BM25/Chunk/Claim query lists only;
+    // exact, entity, dates and PPR keep the original question.
+    const sotaQueryTokens = concept.lexicalTokens.length > 0
+      ? [...queryTokens, ...concept.lexicalTokens]
+      : queryTokens;
     if (multihop?.graphDepth2 && structure2Ids.length === 0 && poolUnits.length > 1) {
       const textPpr = propagateEntityPassagePpr(
         poolUnits.map((unit) => ({
@@ -878,7 +925,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
       if (list.length > 0) { fusionInput.linkExpansion = list; fusionWeights.linkExpansion = SOTA_FUSION_WEIGHTS.linkExpansion; }
     }
     if (sota.bm25) {
-      const list = bm25List(queryTokens, poolUnits).slice(0, sotaChannelLimit);
+      const list = bm25List(sotaQueryTokens, poolUnits).slice(0, sotaChannelLimit);
       sotaDiagnostics!.bm25Count = list.length;
       if (list.length > 0) { fusionInput.bm25 = list; fusionWeights.bm25 = SOTA_FUSION_WEIGHTS.bm25; }
     }
@@ -896,12 +943,12 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
       if (list.length > 0 && channel.weight > 0) { fusionInput.date = list; fusionWeights.date = channel.weight; }
     }
     if (sota.chunk) {
-      const list = chunkChannel(queryTokens, poolUnits, sotaChannelLimit);
+      const list = chunkChannel(sotaQueryTokens, poolUnits, sotaChannelLimit);
       sotaDiagnostics!.chunkCount = list.length;
       if (list.length > 0) { fusionInput.chunk = list; fusionWeights.chunk = SOTA_FUSION_WEIGHTS.chunk; }
     }
     if (sota.claim) {
-      const list = claimChannel(queryTokens, poolUnits, seedClaimIds, sotaChannelLimit);
+      const list = claimChannel(sotaQueryTokens, poolUnits, seedClaimIds, sotaChannelLimit);
       sotaDiagnostics!.claimCount = list.length;
       if (list.length > 0) { fusionInput.claim = list; fusionWeights.claim = SOTA_FUSION_WEIGHTS.claim; }
     }
@@ -980,7 +1027,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   if (input.reranker) {
     const outcome = await rerankWithFallback(
       input.reranker,
-      question,
+      concept.retrievalQuery,
       fusedTop
         .filter((item) => unitById.has(item.id))
         .map((item) => {
@@ -1001,7 +1048,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
       // can reorder across the old contextLimit boundary.
       {
         topK: facetOn || sota !== null || hasTemporalMetadata ? fusedTop.length : contextLimit,
-        attemptLifecycle: lifecycle("reranker"),
+        attemptLifecycle: lifecycle("reranker", concept.retrievalQuery),
       },
     );
     rerankerApplied = outcome.rerankerApplied;
@@ -1366,6 +1413,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
       fusedCandidateCount: fused.length,
       rerankerApplied,
       ...(selection ? { facetQueryCount: facetPromises.length, facetCandidateCount: facetRankOf.size, reservedContextCount: selection.reservedUnitIds.length } : {}),
+      ...(conceptMatched ? { conceptMatchCount: concept.matches.length, conceptLexicalCount: conceptIds.length } : {}),
       ...(sotaDiagnostics ? { sota: sotaDiagnostics } : {}),
       ...(temporalDiagnostics ? { temporal: temporalDiagnostics } : {}),
       gateRejections: gated.rejected,
