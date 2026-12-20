@@ -39,11 +39,14 @@ import { SOTA_SEMANTIC_ANCHOR_K } from "./sota-fusion";
        drawing and callout passages differ mainly by those references, so
        embedding similarity must not collapse them.
 
-  Filing boilerplate (cover page, signature block, bare exhibit list) can outscore
-  the body of a filing while carrying little of its content. Such an anchor is
-  deprioritized, not discarded: one substantive substitute per boilerplate anchor
-  is promoted (best reranker probability first) and packed ahead of it. Both stay
-  exempt from tau_min, so the boilerplate still enters when slots and budget allow.
+  Filing boilerplate (cover page, signature block, bare exhibit list, 8-K checkbox
+  framing, Date of Report line) can outscore the body of a filing while carrying
+  little of its content. Such an anchor is deprioritized, not discarded: one
+  substantive substitute per boilerplate anchor is promoted (best reranker
+  probability first) and packed ahead of it. Demoted boilerplate anchors stay
+  exempt from tau_min but are packed after the caller's preferred order and the
+  other candidates, so they cannot spend the packing budget that preferred or
+  substantive units need; they still enter when slots and budget allow.
 
   Embedding vectors are preferred for the cosine check. When the caller has no
   usable vectors (missing/unavailable embeddings), the module falls back to a
@@ -82,7 +85,7 @@ export type AnchorPackingCandidate = {
 };
 
 export type AnchorPackingOptions = {
-  /** Candidate ids exempt from tau_min and packed first (in this order, filing boilerplate last). */
+  /** Candidate ids exempt from tau_min; filing boilerplate among them is demoted behind preferred and other candidates. */
   anchorIds?: readonly string[];
   /**
    * Caller's preferred order (e.g. the MMR top-K). Listed candidates are packed
@@ -117,8 +120,9 @@ const SUBSTITUTE_ANCHOR_MIN_CHARS = 20;
 const EXHIBIT_LIST_MAX_PROSE_CHARS = 200;
 
 /**
- * True for SEC filing framing: a cover page, a signature block, or an exhibit list
- * with no narrative. A unit that also carries an Item other than 9.01 is never
+ * True for SEC filing framing: a cover page, a signature block, an exhibit list
+ * with no narrative, the Form 8-K checkbox instructions, or a bare Date of
+ * Report line. A unit that also carries an Item other than 9.01 is never
  * boilerplate, so a chunk that merges framing with body text keeps its rank.
  */
 export function isFilingBoilerplate(text: string): boolean {
@@ -126,6 +130,8 @@ export function isFilingBoilerplate(text: string): boolean {
   const head = text.replace(/^[#*\s]+/, "");
   if (/^UNITED\s+STATES[#*\s]+SECURITIES\s+AND\s+EXCHANGE\s+COMMISSION/i.test(head)) return true;
   if (/^SIGNATURES?\b[\s\S]{0,80}?Pursuant\s+to\s+the\s+requirements\s+of/i.test(head)) return true;
+  if (/^Check\s+the\s+appropriate\s+box\s+below\s+if\s+the\s+Form\s+(?:8-K|10-K|10-Q)\s+filing\b/i.test(head)) return true;
+  if (/^Date\s+of\s+Report(?:\s*\([^)\n]*\))?\s*:[^\n]*(?:\n\s*)?$/i.test(head)) return true;
   if (!/^(?:Item\s+9\.01\b|EXHIBIT\s+INDEX\b)/i.test(head)) return false;
   const prose = head
     .split("\n")
@@ -294,9 +300,9 @@ export function selectAnchorPacked(
       && !isFilingBoilerplate(candidate.text))
     .sort((left, right) => rerankProbability(right.rerankScore) - rerankProbability(left.rerankScore))
     .slice(0, demoted.length);
-  const anchors = [...pinned.filter((candidate) => !demoted.includes(candidate)), ...substitutes, ...demoted];
+  const anchors = [...pinned.filter((candidate) => !demoted.includes(candidate)), ...substitutes];
 
-  const anchorSet = new Set(anchors);
+  const anchorSet = new Set([...anchors, ...demoted]);
   const nonAnchors = [...byId.values()].filter((candidate) => !anchorSet.has(candidate));
   // The caller's preferred order is packed ahead of the tau floor. Ignore ids
   // that are absent, repeated, or already handled as anchors.
@@ -311,6 +317,9 @@ export function selectAnchorPacked(
     ...nonAnchors
       .filter((candidate) => !preferredSet.has(candidate))
       .map((candidate) => ({ candidate, isAnchor: false, isPreferred: false })),
+    // Demoted boilerplate anchors are exempt from tau_min but come last, so
+    // they cannot preempt the preferred order or substantive units' budget.
+    ...demoted.map((candidate) => ({ candidate, isAnchor: true, isPreferred: false })),
   ];
 
   const useEmbeddings = ordered.length > 0 && ordered.every(({ candidate }) => isFiniteVector(candidate.embedding));

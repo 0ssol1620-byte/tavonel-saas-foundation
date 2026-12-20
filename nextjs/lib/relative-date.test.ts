@@ -406,6 +406,37 @@ describe("compile-time relative date resolution and annotation", () => {
     ]);
   });
 
+  it("normalizeTemporalTextWithReferenceDates splits an inline session boundary: D3 relative dates use Session 3, not the Session 2 fallback (locomo_c04_q015 shape)", () => {
+    const transcript = [
+      "D2:17 Melanie: I saw the doctor yesterday Session 3 — 3:55 pm on 6 June, 2023 D3:1 Evan: I had a health scare last week – a sudden heart palpitation incident.",
+    ].join("\n");
+    const normalized = normalizeTemporalTextWithReferenceDates(transcript, "2023-05-15");
+    expect(normalized.text).toBe(
+      "D2:17 Melanie: I saw the doctor yesterday [2023-05-14] Session 3 — 3:55 pm on 6 June, 2023 D3:1 Evan: I had a health scare last week [2023-05-29..2023-06-04] – a sudden heart palpitation incident.",
+    );
+    expect(normalized.referenceDatesUsed).toEqual(["2023-05-15", "2023-06-06"]);
+    expect(normalized.annotations.map((entry) => [entry.matchedText, entry.anchorDate])).toEqual([
+      ["yesterday", "2023-05-15"],
+      ["last week", "2023-06-06"],
+    ]);
+  });
+
+  it("normalizeTemporalTextWithReferenceDates accepts a session heading immediately followed inline by its turn", () => {
+    const transcript = "Session 3 — 3:55 pm on 6 June, 2023 D3:1 Evan: I had a health scare last week.";
+    const normalized = normalizeTemporalTextWithReferenceDates(transcript);
+    expect(normalized.text).toBe(
+      "Session 3 — 3:55 pm on 6 June, 2023 D3:1 Evan: I had a health scare last week [2023-05-29..2023-06-04].",
+    );
+    expect(normalized.referenceDatesUsed).toEqual(["2023-06-06"]);
+  });
+
+  it("extracts an inline session heading and the turn ids around it", () => {
+    const inline = "D2:17 Melanie: okay Session 3 — 3:55 pm on 6 June, 2023 D3:1 Evan: hi";
+    expect(extractReferenceDate(inline)).toBe("2023-06-06");
+    expect(extractLastReferenceDate(inline)).toBe("2023-06-06");
+    expect(extractSessionReferences(inline)).toEqual([{ sessionNumber: 3, referenceDate: "2023-06-06" }]);
+  });
+
   it("extractLastReferenceDate returns the latest valid heading or metadata date in text order", () => {
     const chunk = [
       "Session 4 — 2:13 pm on 4 April, 2022",

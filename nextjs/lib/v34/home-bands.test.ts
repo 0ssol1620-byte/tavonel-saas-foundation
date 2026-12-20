@@ -124,7 +124,7 @@ describe("the film in the home hero", () => {
       const out = render();
       const title = out.indexOf('id="v34-title"');
       const film = out.indexOf("data-film-state");
-      const bridge = out.indexOf('aria-label="Compile window"');
+      const bridge = out.indexOf('aria-label="Proof trace"');
       expect(title, state).toBeGreaterThan(-1);
       expect(film, state).toBeGreaterThan(title);
       expect(film, state).toBeLessThan(bridge);

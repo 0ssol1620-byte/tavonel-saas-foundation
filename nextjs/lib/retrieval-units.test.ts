@@ -257,3 +257,63 @@ describe("compileRetrievalUnits compile-time temporal normalization", () => {
     expect(repeat).toEqual(normalized);
   });
 });
+
+describe("compileSectionViewUnits OCR table label normalization", () => {
+  const header = ["SENSOR", "TEST GAS", "BASELINE (ppm NH₃ equiv)", "NH₃ RESPONSE (nA ppm⁻¹)", "Cross Sensitivity (%)"];
+  const rows: string[][] = [
+    ["1. LiCl/NaCl", "41.3 ppm NH₃/air", "7.6", "63", ""],
+    ["", "191 ppm CO/air", "", "", "-0.2"],
+    ["", "5% CO₂/air", "", "", "zero"],
+    ["", "183 ppm H₂/air", "", "", "zero."],
+    ["", "194 ppm SO₂/N₂", "", "", "196"],
+    ["", "41.3 ppm NH₃/air", "2.6", "90", ""],
+    ["", "191 ppm CO/air", "", "", "0.1"],
+    ["", "5% CO₂/air", "", "", "zero"],
+    ["2. LiCl/NaCl/I₂", "207 ppm H₂/air", "", "", "-0.1"],
+    ["", "194 ppm SO₂/air", "", "", "105"],
+    ["", "48.9 ppm NH₃/air", "5.5", "90", ""],
+    ["", "195 ppm CO/air", "", "", "Zero"],
+    ["3. LiCl/NaCl/I₂/starch", "5% CO₂/air", "", "", "zero"],
+    ["", "188 ppm H₂/air", "", "", "Zero"],
+    ["", "194 ppm SO₂/air", "", "", "105"],
+  ];
+  const line = (cells: string[]) => `| ${cells.join(" | ")} |`;
+  const table = [line(header), line(header.map(() => "---")), ...rows.map(line)].join("\n");
+  const regionText = `TABLE 1.\n\n${table}\n\nProse after the table.`;
+
+  function sectionText(text: string): string | undefined {
+    const regions: CollectionOcrRegion[] = [{
+      regionId: "mistral-p8-b0", pageIndex0: 0, pageNumber1: 8, order: 0, blockType: "paragraph",
+      text, bbox1000: [100, 100, 900, 900], confidence: 1, authority: "official",
+    }];
+    const input: CollectionOcrInput = {
+      ...baseInput("doc-qb08", "9".repeat(64), text),
+      pageCount: 1,
+      regions,
+    };
+    const units = compileRetrievalUnits(compileCollectionCandidate([input]), ["section"]).units;
+    expect(units).toHaveLength(1);
+    return units[0]!.text;
+  }
+
+  it("re-aligns merged first-column labels when an OCR region becomes a section unit", () => {
+    const text = sectionText(regionText)!;
+    const dataRows = text.split("\n").filter((row) => row.startsWith("| ") && !row.includes("---"));
+    // header + 15 data rows; the label rows are now the group starts (0, 5, 10 of the body).
+    expect(dataRows).toHaveLength(16);
+    expect(dataRows[1]!.startsWith("| 1. LiCl/NaCl ")).toBe(true);
+    expect(dataRows[6]!.startsWith("| 2. LiCl/NaCl/I₂ ")).toBe(true);
+    expect(dataRows[11]!.startsWith("| 3. LiCl/NaCl/I₂/starch ")).toBe(true);
+    // The two misplaced label rows are emptied, and no other line changed.
+    expect(dataRows[9]!.startsWith("|   | 207 ppm H₂/air")).toBe(true);
+    expect(dataRows[13]!.startsWith("|   | 5% CO₂/air")).toBe(true);
+    // Prose and table header/separator remain byte-for-byte.
+    expect(text.startsWith("TABLE 1.\n\n| SENSOR | TEST GAS")).toBe(true);
+    expect(text.endsWith("\n\nProse after the table.")).toBe(true);
+  });
+
+  it("passes an ordinary markdown table through a section unit byte-for-byte", () => {
+    const ordinary = [line(["Name", "Role"]), line(["---", "---"]), line(["Ada", "Lead"]), line(["Grace", "Compiler"])].join("\n");
+    expect(sectionText(ordinary)).toBe(ordinary);
+  });
+});
