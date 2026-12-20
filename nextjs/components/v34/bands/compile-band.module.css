@@ -40,6 +40,15 @@
   border-top: 1px solid var(--v34-band-rule, var(--v34-rule-dark));
 }
 
+/* The answer leads the trace: no rule above it, and its produced line carries the weight. */
+.row[data-compile-stage="answer"] {
+  border-top: 0;
+}
+
+.row[data-compile-stage="answer"] .produced {
+  font-weight: 650;
+}
+
 .stageCell {
   width: 6.5rem;
   padding: 10px 12px 10px 0;
@@ -88,9 +97,30 @@
     padding: 52px 12px 8px;
   }
 
+  /* A phone reads each stage as a stacked block: the stage name, then its full-width produced and recorded lines. */
+  .table,
+  .body,
+  .row,
+  .stageCell,
+  .cell {
+    display: block;
+    width: auto;
+  }
+
+  .row {
+    padding: 10px 0;
+  }
+
   .stageCell {
-    width: 5.25rem;
-    padding-right: 8px;
+    padding: 0 0 3px;
+  }
+
+  .cell {
+    padding: 0;
+  }
+
+  .recorded {
+    font-size: 0.8125rem;
   }
 }
 

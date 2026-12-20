@@ -33,7 +33,7 @@
   margin: 0;
   color: var(--v34-hero-muted);
   background-color: var(--v34-world);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.4;
 }
 
@@ -313,6 +313,13 @@
   }
 }
 
+/* Closed on a phone, the slot is only its short hint row; the reserved height belongs to an open Claim. */
+@media (max-width: 899.98px) {
+  .claimSlot[data-open="false"] {
+    min-height: 0;
+  }
+}
+
 .claimIdle {
   display: grid;
   place-items: center;
@@ -323,7 +330,7 @@
   border-radius: 6px;
   color: var(--v34-hero-muted);
   background-color: var(--v34-world);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.4;
   text-align: center;
 }
@@ -348,7 +355,7 @@
   gap: 6px;
   color: var(--v34-world-ink);
   background-color: var(--v34-world);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.45;
 }
 
@@ -411,7 +418,7 @@
   margin: 0;
   color: var(--v34-hero-muted);
   background-color: var(--v34-world);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.4;
 }
 
@@ -440,7 +447,7 @@
   min-width: 0;
   color: var(--v34-world-ink);
   background-color: var(--v34-world);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
 }
 
@@ -454,7 +461,7 @@
   color: var(--v34-world-ink);
   background-color: #0d1b16;
   font: inherit;
-  font-size: 14px;
+  font-size: 16px;
   line-height: 1.2;
 }
 
@@ -467,7 +474,7 @@
   margin: 0;
   color: var(--v34-hero-muted);
   background-color: var(--v34-world);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.4;
 }
 
@@ -535,7 +542,7 @@
   list-style: none;
   color: var(--v34-world-ink);
   background-color: var(--v34-world);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .legendItem {
@@ -571,7 +578,7 @@
   list-style: none;
   color: var(--v34-hero-muted);
   background-color: var(--v34-world);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .domain {

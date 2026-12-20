@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { h1Text, typedCounts } from "./route-test-support";
 import { EvidenceBody } from "@/components/v34/routes/evidence/evidence";
 import { sampleEvidencePage } from "@/lib/evidence-regions";
-import { EVIDENCE_DESTINATIONS, EVIDENCE_RETAINED } from "@/components/v34/routes/evidence/evidence-content";
+import { EVIDENCE_DESTINATIONS, EVIDENCE_RETAINED, PROVENANCE_SOURCE_IDS } from "@/components/v34/routes/evidence/evidence-content";
 import { BILLING_OFFERS } from "@/lib/billing-catalog";
 import { DOCS_SECTIONS } from "@/lib/docs-content";
 import { MCP_TOOL_NAMES } from "@/lib/mcp-tools";
@@ -126,6 +126,30 @@ describe("numbers come from the corpus and the product, prices and plans from th
     expect(html).toContain("Records marked uncertain");
     expect(html).toContain("control-ac-1");
     expect(html).toContain("Open this region in the sample");
+  });
+
+  it("names the 31 public sources and the subset shown here, with the World corpus index link", () => {
+    const stats = PUBLIC_CORPUS_STATS();
+    expect(html).toContain(`${PROVENANCE_SOURCE_IDS.length} of the ${stats.sources.total} public sources in the corpus`);
+    expect(html).toContain(`${stats.sources.loaded} source documents and ${stats.sources.referenceOnly} catalog references`);
+    expect(html).toContain('href="/world"');
+    expect(html).toContain(`These status counts cover the whole public reference corpus: ${stats.records.toLocaleString("en-US")} records across ${stats.sources.total}`);
+  });
+
+  it("describes the hero's synthetic demo and the region viewer's public filing as two separate samples", () => {
+    expect(html).toContain("This hero shows the synthetic signed-product demo");
+    expect(html).toContain("one page of a public filing from the compiled sample World");
+    expect(html).toContain("a separate sample from the synthetic signed-product demo in the hero above");
+  });
+
+  it("leads each region detail with its cited excerpt before the region number and provenance", () => {
+    const region = renderToStaticMarkup(createElement(EvidenceBody, { view: sampleEvidencePage() }));
+    const start = region.lastIndexOf("<figcaption");
+    expect(start).toBeGreaterThan(-1);
+    const detail = region.slice(start, region.indexOf("</figcaption>", start));
+    expect(detail.indexOf("<blockquote")).toBeGreaterThan(0);
+    expect(detail.indexOf("<blockquote")).toBeLessThan(detail.indexOf("Evidence region"));
+    expect(detail.indexOf("Evidence region")).toBeLessThan(detail.indexOf("Open this region in the sample"));
   });
 });
 

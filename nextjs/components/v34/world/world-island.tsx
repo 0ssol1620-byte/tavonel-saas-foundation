@@ -38,8 +38,11 @@ import styles from "./world.module.css";
   is also the way to retry after a failed load.
 
   The hero hides the toolbar and the finder (they are /world's) and keeps one small pause/play button
-  on the stage. It picks records now: a hover, a tap or the arrow keys put one in the info line with the
-  focus ring, and a Claim opens the page it was read from (the panel the server rendered).
+  on the stage. It picks records now: a hover or a tap puts one in the info line with the focus ring; on
+  the focused canvas the arrow keys move through the shown records and Enter selects the first one, and
+  Escape clears the selection. A Claim opens the page it was read from (the panel the server rendered).
+  On /world the selected record is kept in the URL as `?record=<id>`, so a reload or a shared link opens
+  the same record, and popstate restores it.
 
   Three motion layers, all driven by elapsed time and all off together under prefers-reduced-motion, the
   pause control, ?v34-world=freeze, a hidden tab, an off-screen stage, or a lost frame budget:
@@ -160,6 +163,28 @@ function isWorldCorpus(value: unknown): value is WorldCorpus {
   return !!v && typeof v === "object" && Array.isArray(v.nodes) && Array.isArray(v.edges) && typeof v.sources === "object" && v.sources !== null;
 }
 
+/** The /world selection query key: the focused record's id, kept in sync so a reload or shared link restores it. */
+const RECORD_PARAM = "record";
+
+function readRecordParam(): string | null {
+  try {
+    return new URLSearchParams(window.location.search).get(RECORD_PARAM);
+  } catch {
+    return null;
+  }
+}
+
+function writeRecordParam(id: string | null): void {
+  try {
+    const url = new URL(window.location.href);
+    if (id) url.searchParams.set(RECORD_PARAM, id);
+    else url.searchParams.delete(RECORD_PARAM);
+    window.history.replaceState(window.history.state, "", url);
+  } catch {
+    /* history is unavailable (sandboxed frame); the selection still works in memory */
+  }
+}
+
 /** The force switches the QA harness uses; the raw value is read once per mount and parsed by `world-freeze`. */
 function readForced(): WorldForceState {
   let raw = "";
@@ -226,6 +251,11 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
     const q = query.trim().toLowerCase();
     return q ? records.filter((n) => [n.label, n.domain, n.kind, n.note].join(" ").toLowerCase().includes(q)) : records;
   }, [records, query]);
+  /** The records the arrow keys walk: the same filtered list the finder shows. */
+  const shownRef = useRef<CorpusNode[]>([]);
+  useEffect(() => {
+    shownRef.current = shown;
+  }, [shown]);
 
   /* The focus the scene shows is the visitor's if there is one, else the cycle's. */
   const sync = useCallback(() => {
@@ -233,14 +263,15 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
     const next = { id: w.user ?? w.cycle, user: w.user !== null };
     setFocus((was) => (was.id === next.id && was.user === next.user ? was : next));
   }, []);
-  /** A pointer, tap, key or selection took the focus (null gives it back): the cycle waits HOLD_MS. */
+  /** A pointer, tap, key or selection took the focus (null gives it back): the cycle waits HOLD_MS. `commit` mirrors it to the URL on /world. */
   const choose = useCallback(
-    (next: string | null) => {
+    (next: string | null, commit = true) => {
       who.current.user = next;
       who.current.hold = performance.now() + HOLD_MS;
       sync();
+      if (commit && variant === "full") writeRecordParam(next);
     },
-    [sync],
+    [sync, variant],
   );
 
   /**
@@ -495,12 +526,13 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
     const canvas = document.createElement("canvas");
     canvas.className = styles.canvas;
     canvas.setAttribute("data-v34-layer", "");
-    canvas.setAttribute("role", "img");
+    canvas.setAttribute("role", "application");
+    canvas.setAttribute("aria-roledescription", "interactive World");
     canvas.setAttribute(
       "aria-label",
       variant === "hero"
-        ? "Interactive projection of the public reference corpus."
-        : "Interactive projection of the public reference corpus. Use the record finder below to inspect a record.",
+        ? "Interactive projection of the public reference corpus. Use the arrow keys to move between records and Escape to clear the selection."
+        : "Interactive projection of the public reference corpus. Use the arrow keys to move between records, Enter to select the first record and Escape to clear the selection. The record finder below lists the same records.",
     );
     canvas.tabIndex = 0;
     stage.append(canvas);
@@ -552,7 +584,7 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
           const hit = pickAt(e);
           if (hit !== who.current.user) {
             who.current.hovered = hit !== null;
-            choose(hit);
+            choose(hit, false);
           }
         }
         return;
@@ -588,7 +620,7 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
       // Off the canvas the cycle's own record comes back at once; a tap or a key keeps its record for HOLD_MS.
       if (who.current.hovered) {
         who.current.hovered = false;
-        choose(null);
+        choose(null, false);
       }
     };
     const onCancel = (e: PointerEvent) => void pointers.delete(e.pointerId);
@@ -604,7 +636,25 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
         canvas.blur();
         return;
       }
-
+      const list = shownRef.current;
+      if (!list.length) return;
+      if (e.key === "ArrowRight" || e.key === "ArrowDown" || e.key === "ArrowLeft" || e.key === "ArrowUp") {
+        e.preventDefault();
+        const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : -1;
+        const current = who.current.user ?? who.current.cycle;
+        const at = current ? list.findIndex((n) => n.id === current) : -1;
+        const next = at === -1 ? (step > 0 ? 0 : list.length - 1) : (at + step + list.length) % list.length;
+        who.current.over = false;
+        who.current.hovered = false;
+        choose(list[next]!.id);
+        return;
+      }
+      if (e.key === "Enter") {
+        // A focused record already opens its Claim panel; with none focused, Enter picks the first shown record.
+        if (who.current.user ?? who.current.cycle) return;
+        e.preventDefault();
+        choose(list[0]!.id);
+      }
     };
     canvas.addEventListener("pointerdown", onDown);
     canvas.addEventListener("pointermove", onMove);
@@ -708,6 +758,24 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
     });
     return () => controller.abort();
   }, [renderer, layout, focusId, kick, variant]);
+
+  /* /world: the record in `?record=` is selected once the corpus is here, and a popstate (back/forward or a
+     pasted link) applies the same rule. An id the corpus does not hold leaves the selection empty. */
+  useEffect(() => {
+    if (variant !== "full") return;
+    const applyFromUrl = () => {
+      const id = readRecordParam();
+      if (id && byId.has(id)) {
+        who.current.hold = performance.now() + HOLD_MS;
+        choose(id);
+      } else if (!id && who.current.user !== null) {
+        choose(null);
+      }
+    };
+    if (corpus) applyFromUrl();
+    window.addEventListener("popstate", applyFromUrl);
+    return () => window.removeEventListener("popstate", applyFromUrl);
+  }, [variant, corpus, byId, choose]);
 
   /* What the active mode actually drew, and the digest of it, for the QA data attributes. */
   useEffect(() => {
@@ -891,11 +959,23 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
             placeholder="Search by name, domain or kind"
             autoComplete="off"
             aria-describedby={`${id}-count`}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              // Typing is an explicit request for the records, even on save-data: the search starts the load.
+              if (!wantLoad) setWantLoad(true);
+            }}
           />
         </label>
         <p id={`${id}-count`} className={styles.count}>
-          {corpus ? `${shown.length.toLocaleString("en-US")} ${query.trim() ? "matching " : ""}records` : load === "loading" ? "Loading records…" : "Records load when you search"}
+          {corpus
+            ? `${shown.length.toLocaleString("en-US")} ${query.trim() ? "matching " : ""}records`
+            : load === "loading"
+              ? "Loading records…"
+              : load === "error"
+                ? "Records failed to load. Press Explore the layers to try again."
+                : saveData
+                  ? "Press Explore the layers to load records"
+                  : "Records load when you search"}
         </p>
         <label className={styles.field} htmlFor={`${id}-select`}>
           <span>Record</span>

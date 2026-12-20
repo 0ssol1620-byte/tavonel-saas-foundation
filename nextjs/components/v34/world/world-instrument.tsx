@@ -90,7 +90,8 @@ export function WorldInstrument({ variant = "hero" }: { variant?: "hero" | "full
       */}
       <link rel="preload" as="image" href="/v34/world-layers.svg" fetchPriority="high" />
       <p className={styles.caption}>
-        Public reference corpus · {count(stats.records)} records · {count(stats.relations)} relationships
+        Public reference corpus · {count(stats.records)} records · {count(stats.relations)} relationships ·{" "}
+        {count(stats.sources.total)} public sources ({count(stats.sources.loaded)} source documents + {count(stats.sources.referenceOnly)} catalog references)
       </p>
       <WorldIsland
         variant={variant}

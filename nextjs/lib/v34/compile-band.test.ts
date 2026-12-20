@@ -80,9 +80,10 @@ describe("the band is a synthetic-sample proof surface", () => {
 describe("every row is a field of the sample run", () => {
   const { candidate, fixture, change, review, activation, answer, signedExport } = signedProductDemo;
 
-  it("lists the stages of the run in order, one row each", () => {
-    expect(view.rows.map((r) => r.key)).toEqual(["sources", "compile", "validate", "review", "activate", "answer", "export"]);
+  it("leads with the answer, then lists the stages of the run in order, one row each", () => {
+    expect(view.rows.map((r) => r.key)).toEqual(["answer", "sources", "compile", "validate", "review", "activate", "export"]);
     expect([...html.matchAll(/data-compile-stage="([a-z]+)"/g)].map((m) => m[1])).toEqual(view.rows.map((r) => r.key));
+    expect(html.indexOf('data-compile-stage="answer"')).toBeLessThan(html.indexOf('data-compile-stage="sources"'));
   });
 
   it("reads the counts, dates, ids and digests out of the run", () => {
@@ -154,8 +155,9 @@ describe("fail closed: a run that did not reach a stage does not describe it", (
 describe("verification and change stay separate", () => {
   it("never labels the sample verified, and names the value change as its own fact", () => {
     expect(html.replace(/<[^>]*>/g, " ")).not.toMatch(/verified/i);
-    expect(view.rows[0]!.recorded).toMatch(/^value: (changed|unchanged) · /);
-    expect(compileBandView(changed(["change.to", signedProductDemo.change.from])).rows[0]!.recorded).toMatch(/^value: unchanged/);
+    const sourcesRow = (rows: typeof view.rows) => rows.find((r) => r.key === "sources")!;
+    expect(sourcesRow(view.rows).recorded).toMatch(/^value: (changed|unchanged) · /);
+    expect(sourcesRow(compileBandView(changed(["change.to", signedProductDemo.change.from])).rows).recorded).toMatch(/^value: unchanged/);
   });
 });
 

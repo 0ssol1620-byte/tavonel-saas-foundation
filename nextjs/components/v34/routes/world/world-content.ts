@@ -26,6 +26,12 @@ export const INSTRUMENT = {
   note: "Each layer is one kind of record. Each line is a recorded relationship.",
 } as const;
 
+/** The shared Globe/Graph/Table explorer on /explore, opened on the World act. */
+export const SHARED_EXPLORER = {
+  href: `${EXPLORE_CTA.href}?act=world` as Route,
+  label: "Open the shared World explorer →",
+} as const;
+
 export const DOMAINS = {
   eyebrow: "Explore the public collection",
   title: "Different domains. One evidence model.",
@@ -34,7 +40,7 @@ export const DOMAINS = {
 
 export const SOURCES = {
   title: "Inspect the original sources.",
-  lead: "Every curated reference record names the public document it cites. These are the documents the reference World cites.",
+  lead: "Every curated reference record names the public document it cites. These are the source documents the reference World cites.",
   columns: ["Source", "Revision or date", "What it is", "Original"],
   linkLabel: "Open original",
 } as const;
@@ -57,6 +63,9 @@ export const WORLD_DESTINATIONS: readonly Route[] = [
   NEXT.secondary.href,
   FINAL.cta.href,
 ];
+
+/** Destinations outside the registry, each of which must be a page in `app/` (query strings stripped). */
+export const WORLD_LINKED_RETAINED: readonly Route[] = [SHARED_EXPLORER.href];
 
 /** Retained (non-registry) destinations, each of which must be a page in `app/`. */
 export const WORLD_RETAINED: readonly Route[] = [SAMPLE];

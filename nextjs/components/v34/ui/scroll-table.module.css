@@ -2,6 +2,9 @@
   The only overflow surface. Edge shadows are background layers: the two `local` gradients cover
   the `scroll` shadows once the content is scrolled to that edge, so a shadow shows exactly where
   more content lies beyond.
+
+  At <= 650px the table becomes stacked row blocks: each cell prints its column name from
+  `data-label` and the table keeps the viewport width, so a phone never scrolls sideways.
 */
 .region {
   max-width: 100%;
@@ -58,15 +61,57 @@
 }
 
 @media (max-width: 650px) {
-  .table {
-    min-width: 525px;
-    font-size: 0.85rem;
+  .region {
+    overflow-x: visible;
+    background: none;
   }
 
-  .columnHead,
+  .table {
+    display: block;
+    min-width: 0;
+    font-size: 0.95rem;
+  }
+
+  /* The column heads stay in the accessibility tree; the stacked cells print them from data-label. */
+  .head {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .row {
+    display: block;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--v34-fg-rule);
+  }
+
   .rowHead,
   .cell {
-    padding: 9px 6px;
+    display: grid;
+    grid-template-columns: minmax(0, 36%) minmax(0, 1fr);
+    gap: 4px 10px;
+    align-items: baseline;
+    min-width: 0;
+    padding: 4px 0;
+    border-bottom: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .rowHead {
+    display: block;
+    padding: 0 0 4px;
+  }
+
+  .cell::before {
+    content: attr(data-label);
+    color: var(--v34-fg-muted);
+    font-size: 0.8rem;
+    font-weight: 650;
+    line-height: 1.45;
   }
 }
 

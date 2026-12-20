@@ -86,6 +86,7 @@ export function CompilerBody() {
       <Section surface="deep" eyebrow={SOURCES.eyebrow} title={SOURCES.title} lead={SOURCES.lead}>
         <div className={s.tag}>
           <Tag kind="Public reference corpus" />
+          <Link className={s.textLink} href={SOURCES.index.href as Route} prefetch={false}>{SOURCES.index.label}</Link>
         </div>
         <ul className={s.sources}>
           {SOURCES.items.map((item) => (
@@ -94,16 +95,26 @@ export function CompilerBody() {
             </li>
           ))}
         </ul>
-        <p className={s.after}>{SOURCES.more.text}</p>
-        <ul className={`${s.sources} ${s.references}`}>
-          {SOURCES.references.map((item) => (
-            <li key={item.href} className={s.source}>
-              <RecordCard kind="Reference" label={item.name} source={{ href: item.href, label: "Open the publisher's page" }}>
-                {item.about}
-              </RecordCard>
-            </li>
-          ))}
-        </ul>
+        <details className={s.references}>
+          <summary className={s.referencesSummary}>{SOURCES.referencesTitle}</summary>
+          <ul className={s.referenceList}>
+            {SOURCES.references.map((item) => (
+              <li key={item.href} className={s.reference}>
+                <span className={s.referenceName}>{item.name}</span>
+                <span className={s.referenceAbout}>{item.about}</span>
+                <a
+                  className={s.referenceLink}
+                  href={item.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`Open the publisher's page: ${item.name} (opens in a new tab)`}
+                >
+                  Open the publisher&apos;s page
+                </a>
+              </li>
+            ))}
+          </ul>
+        </details>
         <p className={s.after}>
           <Link className={s.textLink} href={SOURCES.more.link.href as Route} prefetch={false}>{SOURCES.more.link.label}</Link>
         </p>

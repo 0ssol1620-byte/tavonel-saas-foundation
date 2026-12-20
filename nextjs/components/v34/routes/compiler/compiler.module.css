@@ -129,6 +129,10 @@
 /* ---- sources ---------------------------------------------------------------------------- */
 
 .tag {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
   margin-bottom: 20px;
 }
 
@@ -141,13 +145,80 @@
   list-style: none;
 }
 
-.references {
-  margin-top: 14px;
-}
-
 .source {
   display: grid;
   min-width: 0;
+}
+
+/* The 16 reference catalogs fold into one disclosure so the loaded source cards lead the section. */
+.references {
+  margin-top: 18px;
+  padding-top: 6px;
+  border-top: 1px solid var(--v34-fg-rule);
+}
+
+.referencesSummary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--v34-fg);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.referencesSummary:focus-visible {
+  outline: 3px solid var(--v34-fg-focus);
+  outline-offset: 3px;
+}
+
+.referenceList {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 24px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reference {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--v34-fg-rule);
+}
+
+.referenceName {
+  color: var(--v34-fg);
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.referenceAbout {
+  color: var(--v34-d-ink-2);
+  font-size: var(--v34-small);
+  line-height: 1.45;
+}
+
+.referenceLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--v34-fg-link);
+  font-weight: 600;
+  text-underline-offset: 3px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .referenceLink:hover {
+    color: var(--v34-fg);
+    text-decoration-thickness: 2px;
+  }
+}
+
+.referenceLink:focus-visible {
+  outline: 3px solid var(--v34-fg-focus);
+  outline-offset: 3px;
 }
 
 /* ---- narrower screens ------------------------------------------------------------------- */
@@ -164,7 +235,8 @@
 
 @media (max-width: 650px) {
   .stages,
-  .sources {
+  .sources,
+  .referenceList {
     grid-template-columns: minmax(0, 1fr);
   }
 
