@@ -17,7 +17,7 @@ import { rerankWithFallback, type RerankerAdapter } from "./reranker-adapter";
 import { candidateIdentityKey } from "./adaptive-router";
 import { createRetrievalModelAttemptLifecycle } from "./model-attempt-receipt";
 import type { AdaptiveRouterControlPlaneLineage, ProductionRetrievalRuntime } from "./retrieval-runtime-config";
-import type { RetrievalProfile } from "./retrieval-profile";
+import { checkUserTurnCompanion, type RetrievalProfile } from "./retrieval-profile";
 import {
   createIrcotState, decomposeQuestion, extractNamedTerms, planSecondHop, propagateEntityPassagePpr, recordRound,
   type FirstHopUnit,
@@ -30,7 +30,7 @@ import {
   SOTA_CHANNEL_CANDIDATE_LIMIT, SOTA_FUSION_WEIGHTS, SOTA_RRF_K, sotaActive, sotaNeedsPool,
   type SotaDiagnostics, type SotaPoolUnit, type SotaWiringConfig,
 } from "./sota-wiring";
-import { selectAnchorPacked } from "./anchor-packing";
+import { anchorPackingTokenCost, selectAnchorPacked, windowTextToTokens } from "./anchor-packing";
 import { pickAspectWinners } from "./aspect-winners";
 import { compactUnitForBudget } from "./unit-compaction";
 import { normalizeMarkdownTablesForReader } from "./table-normalization";
@@ -155,6 +155,16 @@ export type TemporalDiagnostics = {
   chronologicalPackingReordered: boolean;
 };
 
+/** Counters only (integers and one profile id): JSON-clean, no question text and no unit content. */
+export type UserTurnDenseDiagnostics = {
+  /** The companion profile whose vectors the dense channel searched. */
+  profileId: string;
+  /** Dense searches that tried the companion (main query, sub-questions, bridge hops). */
+  searches: number;
+  /** Of those, how many found no companion rows (or failed) and used the full-text dense list instead. */
+  fallbackSearches: number;
+};
+
 export type RetrievalDiagnostics = {
   compileRunId: string;
   retrievalProfileId: string;
@@ -180,6 +190,8 @@ export type RetrievalDiagnostics = {
   sota?: SotaDiagnostics;
   /** Valid-time diagnostics. Present only when temporal metadata (or a dropped inverted interval) was seen. Internal: never in a public DTO. */
   temporal?: TemporalDiagnostics;
+  /** R1 user-turn dense diagnostics. Present only when `input.userTurnDense` named a compatible companion profile. Internal: never in a public DTO. */
+  userTurnDense?: UserTurnDenseDiagnostics;
   gateRejections: WorldGateRejection[];
   /*
     The cut line: the last unit that made it into the packet, with the ranks and score it got
@@ -245,6 +257,17 @@ export type RetrievalPipelineInput = {
     that ran before it existed, byte for byte. No route sets it and no env var feeds it.
   */
   sota?: SotaWiringConfig;
+  /*
+    R1 user-turn dense (retrieval-text-projection.ts, s55 real-dense design section 3.1). Names the
+    companion profile (buildHostedUserTurnCompanionProfile) whose user-turn vectors replace the primary
+    profile's full-text vectors as the `dense` source -- main query, sub-questions and bridge hops alike,
+    since all of them go through denseFor. The companion must declare the user_turns projection and embed
+    into the primary's space (checkUserTurnCompanion); otherwise the field is ignored with a degradation.
+    A world with no companion rows falls back to the primary list per search. Absent: the pipeline that
+    ran before this field existed, byte for byte, with no extra RPC and no extra diagnostics key.
+    "replace" is the only mode: a mixed full+user list measured worse than user-only offline.
+  */
+  userTurnDense?: { profile: RetrievalProfile; mode?: "replace" };
   /*
     Temporal ranking (temporal-rerank.ts, Patch 2). questionDate anchors relative date
     expressions in the question (YYYY-MM-DD); when absent, sota.dates.anchorDate is used if
@@ -495,6 +518,17 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   // A missing/failing embedder degrades to lexical+structure rather than failing the whole
   // request: a tenant with a temporarily unreachable GPU endpoint still gets a real,
   // defensible answer, and `degradations` records that it was not the full pipeline.
+  let userTurnCompanionId: string | null = null;
+  let userTurnDiagnostics: UserTurnDenseDiagnostics | null = null;
+  if (input.userTurnDense) {
+    const companionCheck = checkUserTurnCompanion(input.profile, input.userTurnDense.profile);
+    if (companionCheck.ok) {
+      userTurnCompanionId = input.userTurnDense.profile.id;
+      userTurnDiagnostics = { profileId: userTurnCompanionId, searches: 0, fallbackSearches: 0 };
+    } else {
+      degradations.push(`user-turn dense skipped: ${companionCheck.reason}`);
+    }
+  }
   const denseFor = async (text: string) => {
     if (!input.embedder) {
       degradations.push("dense retrieval skipped: no embedder configured");
@@ -518,6 +552,29 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
         `dense retrieval skipped: embedder returned ${queryEmbedding.length}D but profile expects ${input.profile.embedding.dimension}D`,
       );
       return [] as string[];
+    }
+    // R1 (input.userTurnDense, default OFF): when a compatible companion profile is configured, the
+    // `dense` list is the companion's (user-turn vectors of the SAME units) instead of the primary's.
+    // The query vector above is shared -- checkUserTurnCompanion proved the two profiles embed into one
+    // space with one query instruction. A world compiled without a companion has no rows under that
+    // profile id and the RPC returns empty; that falls back to the primary list rather than leaving the
+    // request with no dense source at all, and says so.
+    if (userTurnCompanionId !== null && userTurnDiagnostics) {
+      userTurnDiagnostics.searches += 1;
+      const companion = await runDenseSearch({
+        workspaceKey: input.workspaceKey,
+        compileRunId,
+        retrievalProfileId: userTurnCompanionId,
+        queryEmbedding,
+        metric: input.profile.indexMetric,
+        limit: fetchLimit,
+      });
+      if (companion.ok && companion.value.length > 0) return companion.value;
+      userTurnDiagnostics.fallbackSearches += 1;
+      const reason = companion.ok
+        ? "user-turn dense returned no rows for this world; used the full-text dense channel"
+        : `user-turn dense skipped: ${companion.code}; used the full-text dense channel`;
+      if (!degradations.includes(reason)) degradations.push(reason);
     }
     const dense = await runDenseSearch({
       workspaceKey: input.workspaceKey,
@@ -754,6 +811,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
         ...(facetOn ? { facetQueryCount: facetPromises.length, facetCandidateCount: facetRankOf.size, reservedContextCount: 0 } : {}),
         ...(conceptMatched ? { conceptMatchCount: concept.matches.length, conceptLexicalCount: conceptIds.length } : {}),
         ...(sotaDiagnostics ? { sota: sotaDiagnostics } : {}),
+        ...(userTurnDiagnostics ? { userTurnDense: userTurnDiagnostics } : {}),
         gateRejections: [],
         contextCutoff: null,
         degradations,
@@ -1277,6 +1335,8 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   let picked: typeof eligible;
   // Units packed in a shortened form (anchor packing, budget pressure only); replaces the unit text in the packet.
   const compactedTextByUnitId = new Map<string, string>();
+  // Budget windows chosen by anchor packing (packing.windowToBudget): unit id -> verbatim excerpt.
+  let packedExcerpts: Readonly<Record<string, string>> = {};
   if (selection) {
     picked = selection.unitIds.map((unitId) => eligibleById.get(unitId)!);
   } else if (activePacking) {
@@ -1332,6 +1392,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
         // The MMR top-K is packed right after the anchors ahead of tau_min, and
         // fills any free slots left by duplicate/budget drops.
         backfillIds: mmrResult?.selectedIds ?? [],
+        ...(activePacking.windowToBudget ? { windowToBudget: true, query: searchQuestion } : {}),
       },
     );
     sotaDiagnostics!.packingApplied = true;
@@ -1341,6 +1402,10 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
     sotaDiagnostics!.packingDroppedByTauMin = packed.droppedByTauMinIds.length;
     sotaDiagnostics!.packingDroppedByDuplicate = packed.droppedByDuplicateIds.length;
     sotaDiagnostics!.packingDroppedByBudget = packed.droppedByBudgetIds.length;
+    if (activePacking.windowToBudget) {
+      packedExcerpts = packed.excerptsById;
+      sotaDiagnostics!.packingWindowedCount = Object.keys(packed.excerptsById).length;
+    }
     picked = packed.selectedIds.map((unitId) => eligibleById.get(unitId)!);
     for (const [unitId, text] of Object.entries(packed.compactedTextById)) compactedTextByUnitId.set(unitId, text);
   } else if (mmrResult) {
@@ -1561,12 +1626,28 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
     inputs are untouched, and ambiguous or ordinary tables pass through byte-for-byte.
   */
   const readerTextOf = (text: string): string => normalizeMarkdownTablesForReader(text);
+  /*
+    Packet text of a unit. A unit packing compacted keeps that compacted form. A unit packing cut to a budget window is handed to the reader as that
+    window, which is what the budget was charged for. When the packet text was extended after
+    packing (session heading, list continuation) the extended text is windowed to the same
+    allowance rather than sent whole.
+  */
+  const packetTextOf = (unitId: string, unitText: string): string => {
+    // Compaction (budget pressure) and windowing (windowToBudget) are exclusive: windowing admits every unit whole.
+    const compacted = compactedTextByUnitId.get(unitId);
+    if (compacted !== undefined) return compacted;
+    const full = continuationTextByUnitId.get(unitId) ?? annotatedTextByUnitId.get(unitId) ?? unitText;
+    const excerpt = packedExcerpts[unitId];
+    if (excerpt === undefined) return full;
+    if (full === unitText) return excerpt;
+    return windowTextToTokens(full, searchQuestion, anchorPackingTokenCost(excerpt))?.text ?? excerpt;
+  };
 
   const ranked: RankedRetrievalUnit[] = packed.map((candidate) => {
     const unit = unitById.get(candidate.unitId);
     return {
       unitId: candidate.unitId,
-      text: readerTextOf(compactedTextByUnitId.get(candidate.unitId) ?? continuationTextByUnitId.get(candidate.unitId) ?? annotatedTextByUnitId.get(candidate.unitId) ?? unit?.text ?? ""),
+      text: readerTextOf(packetTextOf(candidate.unitId, unit?.text ?? "")),
       claimIds: unit?.claimIds ?? [],
       entityIds: unit?.entityIds ?? [],
       sourceVersionId: unit?.documentVersionKey ?? "",
@@ -1643,6 +1724,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
       ...(conceptMatched ? { conceptMatchCount: concept.matches.length, conceptLexicalCount: conceptIds.length } : {}),
       ...(sotaDiagnostics ? { sota: sotaDiagnostics } : {}),
       ...(temporalDiagnostics ? { temporal: temporalDiagnostics } : {}),
+      ...(userTurnDiagnostics ? { userTurnDense: userTurnDiagnostics } : {}),
       gateRejections: gated.rejected,
       contextCutoff,
       degradations,

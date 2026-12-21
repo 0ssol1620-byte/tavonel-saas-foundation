@@ -157,9 +157,16 @@ export type SotaPackingConfig = {
   duplicateCosineThreshold?: number;
   /** Anchor slots pinned ahead of the greedy pack (integer 1..10). Default: 3. */
   anchorCount?: number;
+  /**
+   * Share the token budget across the packed units (each over the common cap becomes a verbatim,
+   * question-centred window) instead of skipping units that no longer fit. Default: off.
+   * See AnchorPackingOptions.windowToBudget.
+   */
+  windowToBudget?: boolean;
 };
 
-export type ResolvedSotaPackingConfig = Required<SotaPackingConfig>;
+/** windowToBudget stays absent from the resolved config unless it was set, so resolved configs of existing callers are unchanged. */
+export type ResolvedSotaPackingConfig = Required<Omit<SotaPackingConfig, "windowToBudget">> & { windowToBudget?: boolean };
 
 /** Opt-in: pin semantic anchors from distinct sources instead of the plain top-K. */
 export type SotaDistinctSourceAnchorsConfig = {
@@ -295,6 +302,7 @@ export function resolvePackingConfig(raw: SotaWiringConfig["packing"]): Resolved
     tauMin: raw.tauMin ?? ANCHOR_PACKING_TAU_MIN,
     duplicateCosineThreshold: raw.duplicateCosineThreshold ?? ANCHOR_PACKING_DUP_COSINE_THRESHOLD,
     anchorCount: raw.anchorCount ?? ANCHOR_PACKING_ANCHOR_K,
+    ...(raw.windowToBudget !== undefined ? { windowToBudget: raw.windowToBudget } : {}),
   };
 }
 
@@ -379,7 +387,7 @@ const KNOWN_KEYS = new Set(["bm25", "titleMention", "titleLink", "exact", "dates
 const KNOWN_SOURCE_ONE_KEYS = new Set(["roleAware", "frameStrip"]);
 const KNOWN_QUERY_HYGIENE_KEYS = new Set(["stop", "frame", "temporal", "numbers", "risky", "variants"]);
 const KNOWN_MMR_KEYS = new Set(["lambda", "nearDuplicateThreshold"]);
-const KNOWN_PACKING_KEYS = new Set(["tokenBudget", "tauMin", "duplicateCosineThreshold", "anchorCount"]);
+const KNOWN_PACKING_KEYS = new Set(["tokenBudget", "tauMin", "duplicateCosineThreshold", "anchorCount", "windowToBudget"]);
 const KNOWN_DISTINCT_SOURCE_ANCHOR_KEYS = new Set(["scanDepth"]);
 const KNOWN_MULTIHOP_KEYS = new Set(["decompose", "bridgeHop", "graphDepth2", "maxExtraRounds", "perRoundUnitBudget"]);
 const KNOWN_PPR_KEYS = new Set(["damping", "passageWeight", "topK", "maxEntitySeeds", "synonymyThreshold", "cooccurrenceCap"]);
@@ -428,6 +436,9 @@ export function assertSotaWiringConfig(raw: unknown): SotaWiringConfig {
     }
     if (packing.anchorCount !== undefined && (typeof packing.anchorCount !== "number" || !Number.isInteger(packing.anchorCount) || packing.anchorCount < 1 || packing.anchorCount > 10)) {
       throw new Error("SotaWiringConfig.packing.anchorCount must be an integer between 1 and 10");
+    }
+    if (packing.windowToBudget !== undefined && typeof packing.windowToBudget !== "boolean") {
+      throw new Error("SotaWiringConfig.packing.windowToBudget must be a boolean");
     }
   }
   if (config.distinctSourceAnchors !== undefined && typeof config.distinctSourceAnchors !== "boolean") {
@@ -785,6 +796,8 @@ export type SotaDiagnostics = {
   packingDroppedByTauMin?: number;
   packingDroppedByDuplicate?: number;
   packingDroppedByBudget?: number;
+  /** Units cut to a budget window (packing.windowToBudget); present only when that rule is on. */
+  packingWindowedCount?: number;
 };
 
 /** True when at least one switch is ON. A config with every switch off is the base pipeline: no diagnostics, no extra calls. */

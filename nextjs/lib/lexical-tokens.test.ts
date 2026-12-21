@@ -80,6 +80,67 @@ describe("financial year, PP&E and statement aliases", () => {
   });
 });
 
+describe("comma-grouped figures", () => {
+  it("emits the whole figure beside its digit groups of two or more characters", () => {
+    expect(tokens("1,577")).toEqual(["577", "1577"]);
+    expect(tokens("1,420,599")).toEqual(["420", "599", "1420599"]);
+    expect(tokens("12,345")).toEqual(["12", "345", "12345"]);
+    expect(tokens("Net sales were $4,894 million")).toEqual(["net", "sales", "were", "894", "4894", "million"]);
+  });
+
+  it("matches the figure a question writes without commas, and the other way round", () => {
+    const row = tokens("Net cash provided by operating activities 1,577 1,432");
+    expect(row).toContain("1577");
+    expect(tokens("operating cash 1577")).toContain("1577");
+    expect(tokens("operating cash 1,577").filter((token) => row.includes(token))).toEqual(
+      expect.arrayContaining(["operating", "cash", "577", "1577"]),
+    );
+  });
+
+  it("keeps different figures apart: 1,577 and 2,577 no longer reduce to the same single token", () => {
+    expect(tokens("1,577")).toContain("1577");
+    expect(tokens("2,577")).toContain("2577");
+    expect(tokens("1,577")).not.toContain("2577");
+    expect(tokens("1,577").filter((token) => token !== "577")).not.toEqual(tokens("2,577").filter((token) => token !== "577"));
+  });
+
+  it("keeps the old digit-group tokens, so search_tokens compiled before this change still match", () => {
+    for (const figure of ["1,577", "1,420,599", "12,345", "999,999"]) {
+      const groups = figure.split(",").filter((group) => group.length >= 2);
+      expect(tokens(figure)).toEqual(expect.arrayContaining(groups));
+    }
+  });
+
+  it("handles a figure inside a sentence, a unit suffix, parentheses and a decimal tail", () => {
+    // "and" is a stop word; the single-digit decimal tail "5" is dropped as any one-character token is
+    expect(tokens("(1,577) and 1,432.5")).toEqual(["577", "1577", "432", "1432"]);
+    expect(tokens("매출 1,000원")).toEqual(["매출", "000", "1000"]);
+    expect(tokens("매출 5,000명 증가")).toContain("5000");
+  });
+
+  it("does not join digits that are not a comma-grouped figure", () => {
+    // first group longer than three digits, group of the wrong size, a list of years, digits glued to a letter
+    for (const text of ["2019,2020,2021", "1,23", "1,2345", "12345,678", "A1,234", "x1,577", "1, 577"]) {
+      const joined = tokens(text).filter((token) => /^\d+$/.test(token) && token.length > 3 && !text.includes(token));
+      expect(joined, text).toEqual([]);
+    }
+    expect(tokens("2019,2020,2021")).toEqual(["2019", "2020", "2021"]);
+    expect(tokens("1, 577")).toEqual(["577"]);
+    expect(tokens("1,23")).toEqual(["23"]);
+  });
+
+  it("flows through expandedTokens (the search_tokens and query tokenizer) and bm25Tokens", () => {
+    expect(expandedTokens("cash 1,577")).toEqual(expect.arrayContaining(["cash", "577", "1577"]));
+    expect(bm25Tokens("operating cash flow 1,577")).toContain("1577");
+  });
+
+  it("leaves text without a comma-grouped figure byte-for-byte as before", () => {
+    expect(tokens("Payment Terms: Net-30")).toEqual(["payment", "terms", "net", "30"]);
+    expect(tokens("FY2019 revenue 100 200")).toEqual(["fy2019", "2019", "revenue", "100", "200"]);
+    expect(tokens("a b 1 x")).toEqual([]);
+  });
+});
+
 describe("stemEnglishToken", () => {
   it("normalizes regular English inflections (-ing, -ed, -ied, -ies, -es, -s)", () => {
     for (const token of ["braking", "braked", "brakes"]) expect(stemEnglishToken(token)).toBe("brake");

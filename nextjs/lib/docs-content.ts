@@ -144,8 +144,15 @@ export type DocsBlock =
 
     Both are opt-in: a four-row table gains nothing from either, and a table whose first column
     is a sentence would mint an id out of a sentence.
+
+    `nowrapCols` is the third opt-in, and the same kind of thing: the zero-based indexes of columns
+    whose cells are short labels or quantities ("Registration", "200 MB") sitting beside a long
+    prose column. The table is `overflow-wrap: anywhere`, which lets the browser size every column
+    down to one character, and the prose column wins the whole width -- so "Step" broke as "Ste/p"
+    and "25 MB" wrapped onto two lines. Naming the column keeps its cells on one line from the
+    stacking breakpoint up; below it the table is a stack of cards and the marker does nothing.
   */
-  | { kind: "table"; head: string[]; rows: string[][]; rowAnchors?: true; filterLabel?: string }
+  | { kind: "table"; head: string[]; rows: string[][]; rowAnchors?: true; filterLabel?: string; nowrapCols?: readonly number[] }
   | { kind: "endpoint"; operationId: string }
   /*
     The one diagram in the documentation (G3-011).
@@ -785,6 +792,7 @@ console.log("compile job:", accepted.jobId);` },
       {
         kind: "table",
         head: ["Limit", "Value", "Why it is that number"],
+        nowrapCols: [1],
         rows: [
           ["**Bytes per source**", `${PROCESSING_CEILING_MIB} MB`, "No processor in the chain reads more, so nothing above it can ever be compiled. Refused at the capability call with 413 and SOURCE_EXCEEDS_PROCESSING_CEILING, before any byte is stored."],
           ["**Pages per source**", String(PROCESSING_CEILING.maxSourcePages), "The most the rasterizer renders. It cannot be checked at intake, because intake deliberately never decodes the document, so it is disclosed here and refused after the bytes are read rather than at the door."],
@@ -1425,6 +1433,7 @@ console.log("compile job:", accepted.jobId);` },
       {
         kind: "table",
         head: ["Step", "Endpoint", "What happens"],
+        nowrapCols: [0],
         rows: [
           ["Discovery", "GET /.well-known/oauth-protected-resource/api/mcp, GET /.well-known/oauth-authorization-server", "RFC 9728 resource metadata and RFC 8414 authorization server metadata."],
           ["Registration", "POST /api/mcp/oauth/register", "RFC 7591 dynamic registration. Public clients only, with no client secret; redirect URIs are https or a loopback http address."],

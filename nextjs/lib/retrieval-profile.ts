@@ -1,4 +1,5 @@
 import { canonicalize, sha256 } from "./collection-compiler";
+import { isRetrievalTextProjection, type RetrievalTextProjection } from "./retrieval-text-projection";
 
 export const RETRIEVAL_VIEW_KINDS = [
   "section",
@@ -19,6 +20,13 @@ export type RetrievalEmbeddingConfig = {
   normalize: boolean;
   queryInstruction?: string;
   documentInstruction?: string;
+  /*
+    Which text of a unit this profile embeds (retrieval-text-projection.ts). OMITTED means the unit's
+    full text, so every profile that existed before this field keeps its exact digest:
+    digestInputFor hashes the whole `embedding` object, and an absent key is not part of the
+    canonical form. Only a companion profile (`user_turns`) sets it.
+  */
+  textProjection?: RetrievalTextProjection;
 };
 
 export type RetrievalLexicalConfig = { backend: "postgres_fts" };
@@ -131,6 +139,75 @@ export function buildHostedRetrievalProfile(workspaceKey: string): RetrievalProf
   return { ...withoutDigest, profileDigest: computeRetrievalProfileDigest(withoutDigest) };
 }
 
+/*
+  The R1 companion of the hosted profile (s55 real-dense design section 3.1): the SAME embedding space
+  (provider, model, revision, dimension, normalization) as HOSTED_RETRIEVAL_PROFILE_ID, but its vectors
+  are computed from the user's turns only (retrieval-text-projection.ts projectUserTurns).
+
+  It is a second row of vectors for the same units, not a second index: embeddings are keyed
+  (workspace, unit, profile), so a compile run under the primary profile can also own companion vectors.
+  It has no reranker and one view because it never runs a query pipeline of its own -- the primary
+  profile's pipeline selects it as the dense source (RetrievalPipelineInput.userTurnDense). It is OFF
+  unless a caller opts in at compile time and at query time.
+*/
+export const HOSTED_USER_TURN_PROFILE_ID = "bge-m3-cloudflare-v1-user";
+
+export function buildHostedUserTurnCompanionProfile(workspaceKey: string): RetrievalProfile {
+  const primary = buildHostedRetrievalProfile(workspaceKey);
+  const withoutDigest: Omit<RetrievalProfile, "profileDigest"> = {
+    id: HOSTED_USER_TURN_PROFILE_ID,
+    workspaceKey,
+    views: ["section"],
+    embedding: { ...primary.embedding, textProjection: "user_turns" },
+    lexical: primary.lexical,
+    fusion: primary.fusion,
+    reranker: null,
+    indexBackend: primary.indexBackend,
+    indexMetric: primary.indexMetric,
+  };
+  return { ...withoutDigest, profileDigest: computeRetrievalProfileDigest(withoutDigest) };
+}
+
+export type UserTurnCompanionCheck = { ok: true } | { ok: false; reason: string };
+
+/*
+  A companion's vectors are only comparable to the primary's query vector when both live in the same
+  embedding space, and only mean "user turns" when the companion says so. The pipeline embeds the query
+  ONCE (with the primary profile's instruction) and searches the companion's rows with that vector, so
+  every field that shapes the vector must match -- including queryInstruction, which is not stored in
+  the profiles table but is part of the digest. Checked before any provider or database call; a mismatch
+  degrades to the primary dense channel rather than searching an unrelated space. Used at compile time
+  too, so an incompatible companion is never written.
+*/
+export function checkUserTurnCompanion(
+  primary: RetrievalProfile,
+  companion: RetrievalProfile,
+): UserTurnCompanionCheck {
+  if (companion.embedding.textProjection !== "user_turns") {
+    return { ok: false, reason: "companion profile does not declare the user_turns projection" };
+  }
+  if (companion.id === primary.id) return { ok: false, reason: "companion profile id equals the primary profile id" };
+  if (companion.workspaceKey !== primary.workspaceKey) {
+    return { ok: false, reason: "companion profile belongs to a different workspace" };
+  }
+  const a = primary.embedding;
+  const b = companion.embedding;
+  if (
+    a.provider !== b.provider || a.model !== b.model || a.revision !== b.revision ||
+    a.dimension !== b.dimension || a.normalize !== b.normalize ||
+    (a.queryInstruction ?? null) !== (b.queryInstruction ?? null)
+  ) {
+    return { ok: false, reason: "companion profile is in a different embedding space than the primary profile" };
+  }
+  if (companion.indexMetric !== primary.indexMetric) {
+    return { ok: false, reason: "companion profile uses a different distance metric" };
+  }
+  if (companion.profileDigest !== computeRetrievalProfileDigest(companion)) {
+    return { ok: false, reason: "companion profile digest does not match its content" };
+  }
+  return { ok: true };
+}
+
 // Production baseline/control per the Retrieval v1 decision: BGE-M3 dense + Postgres FTS
 // lexical + RRF fusion + bge-reranker-v2-m3. Never hard-code these values at call sites —
 // go through this profile (or a stored, tenant-selected one) so a challenger profile
@@ -177,7 +254,8 @@ function validEmbeddingConfig(value: unknown): value is RetrievalEmbeddingConfig
     config.dimension >= 1 && config.dimension <= 8192 &&
     typeof config.normalize === "boolean" &&
     (config.queryInstruction === undefined || typeof config.queryInstruction === "string") &&
-    (config.documentInstruction === undefined || typeof config.documentInstruction === "string")
+    (config.documentInstruction === undefined || typeof config.documentInstruction === "string") &&
+    (config.textProjection === undefined || isRetrievalTextProjection(config.textProjection))
   );
 }
 

@@ -206,6 +206,24 @@
 
 @layer components {
 
+  /*
+  A column marked `nowrapCols` in the docs content keeps each cell on one line.
+
+  `.docs-table` is `overflow-wrap: anywhere`, which drops a cell's min-content to a single
+  character, so the auto table layout gave a short label column ("Step", "25 MB") whatever the long
+  prose column left over -- 39px and 48px at 1440 -- and broke words mid-letter. `nowrap` makes the
+  cell's min-content its full text, so the column cannot be sized below it.
+
+  Scoped to 621px and up: below that a table with column labels is a stack of cards, and a nowrap
+  value there would be a line that cannot wrap inside a 390px card.
+  */
+  @media (min-width: 621px) {
+    .docs-table :is(th, td)[data-nowrap] { white-space: nowrap; }
+  }
+}
+
+@layer components {
+
   @media (max-width: 620px) {
 
 

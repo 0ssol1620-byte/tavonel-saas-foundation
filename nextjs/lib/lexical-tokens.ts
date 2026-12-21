@@ -80,13 +80,60 @@ function phraseAliasTokens(normalized: string): string[] {
   );
 }
 
+// A comma-grouped integer ("1,577", "1,420,599"): one to three digits, then groups of exactly
+// three, not followed by another digit. rawTokens only tries it at the start of a letter/digit
+// run (it advances over whole runs), so a figure glued to a letter or to more digits before it
+// ("A1,234", "12345,678") is never a figure. No lookbehind: this module reaches the browser.
+const COMMA_GROUPED_NUMBER = /\d{1,3}(?:,\d{3})+(?!\p{N})/uy;
+const WORD_RUN = /[\p{L}\p{N}]{2,}/uy;
+
+/**
+ * Splits normalized text into raw letter/digit runs. A comma-grouped integer is emitted as its
+ * digit groups of two or more characters (exactly what the plain run splitter produced, so units
+ * already compiled into search_tokens keep matching) PLUS the whole figure with the commas
+ * removed ("1,577" -> "577", "1577"). Without the whole-figure token a statement figure was never
+ * searchable as itself: its leading one-digit group vanished ("1,420,599" -> "420", "599") and
+ * unrelated figures collapsed onto the same tokens ("1,577" and "2,577" -> "577"), while the
+ * unformatted figure a question writes ("1577") matched nothing.
+ */
+function rawTokens(text: string): string[] {
+  const out: string[] = [];
+  let index = 0;
+  while (index < text.length) {
+    COMMA_GROUPED_NUMBER.lastIndex = index;
+    const grouped = COMMA_GROUPED_NUMBER.exec(text);
+    if (grouped) {
+      const figure = grouped[0];
+      for (const group of figure.split(",")) if (group.length >= 2) out.push(group);
+      out.push(figure.replace(/,/g, ""));
+      index += figure.length;
+      continue;
+    }
+    WORD_RUN.lastIndex = index;
+    const word = WORD_RUN.exec(text);
+    if (word) {
+      out.push(word[0]);
+      index += word[0].length;
+      continue;
+    }
+    // Not a token start. A single letter/digit is dropped with the rest of its run, as before.
+    index += /[\p{L}\p{N}]/u.test(text[index]!) ? runLength(text, index) : 1;
+  }
+  return out;
+}
+
+function runLength(text: string, from: number): number {
+  let end = from;
+  while (end < text.length && /[\p{L}\p{N}]/u.test(text[end]!)) end += 1;
+  return end - from;
+}
+
 export function tokens(value: string): string[] {
-  return (
+  return rawTokens(
     value
       .normalize("NFKC")
       .toLocaleLowerCase("und")
-      .replace(PP_AND_E, " property equipment ")
-      .match(/[\p{L}\p{N}]{2,}/gu) ?? []
+      .replace(PP_AND_E, " property equipment "),
   )
     .map(token => {
       if (!/^[가-힣]{3,}$/u.test(token)) return token;

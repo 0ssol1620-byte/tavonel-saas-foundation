@@ -5,6 +5,7 @@ import {
   ANCHOR_PACKING_DUP_COSINE_THRESHOLD,
   ANCHOR_PACKING_MIN_COMPACT_ROOM,
   ANCHOR_PACKING_MIN_KEEP,
+  ANCHOR_PACKING_MIN_WINDOW_TOKENS,
   ANCHOR_PACKING_PER_UNIT_TOKEN_OVERHEAD,
   ANCHOR_PACKING_TAU_MIN,
   ANCHOR_PACKING_TOKEN_BUDGET,
@@ -15,6 +16,7 @@ import {
   rerankProbability,
   selectAnchorPacked,
   textCosineSimilarity,
+  windowTextToTokens,
   type AnchorPackingCandidate,
 } from "./anchor-packing";
 
@@ -1016,5 +1018,156 @@ describe("aspect winners and budget compaction (Wave 2 R5 q-c03)", () => {
     expect(called).toBe(false);
     expect(withHook).toEqual(plain);
     expect(withHook.compactedTextById).toEqual({});
+  });
+});
+
+/*
+  Budget sharing (windowToBudget), Wave 3 40Q offline diagnostics: Anchor-3 plus the MMR top-K
+  are admitted whole, in rank order, and a unit that no longer fits is a budget drop. With
+  page-sized units two long top-ranked units spend all 1,250 tokens, so the unit that holds
+  the answer -- ranked 4th to 8th, because the pool ranks by lexical overlap -- is dropped by
+  budget even though it was in the pool and in the MMR selection (7 of 40 questions lost
+  evidence this way; the same pool read as a plain top-10 kept it).
+*/
+describe("windowToBudget: share the budget instead of filling it greedily", () => {
+  // a 60-line statement page: line N says "Line item N amount ..."; the figure lines are what a question asks for
+  const statementPage = (label: string, hotLine: number, hot: string) =>
+    Array.from({ length: 60 }, (_, index) =>
+      index === hotLine ? hot : `${label} line item ${index} amount ${1000 + index} ${1100 + index} ${1200 + index}`).join("\n");
+  const HOT = "Purchases of property, plant and equipment (1,577) (1,432) (1,205)";
+  const QUESTION = "What were purchases of property plant and equipment in fiscal 2019?";
+
+  const pageA = statementPage("alpha", 7, "alpha filler row with nothing asked");
+  const pageB = statementPage("beta", 7, "beta filler row with nothing asked");
+  const pageC = statementPage("gamma", 41, HOT);
+  const pool = [
+    candidate("a", pageA, 0.9),
+    candidate("b", pageB, 0.8),
+    candidate("c", pageC, 0.7),
+    candidate("d", "Short note about leases and rent expense for the year under review.", 0.6),
+  ];
+  const base = { anchorIds: ["a", "b"], backfillIds: ["a", "b", "c", "d"], tokenBudget: ANCHOR_PACKING_TOKEN_BUDGET, limit: 10 };
+
+  it("is the old behaviour by default: the long evidence unit is a budget drop", () => {
+    const result = selectAnchorPacked(pool, base);
+    // the two long top-ranked units spend the budget; the unit holding the answer and the note are dropped
+    expect(result.selectedIds).toEqual(["a", "b"]);
+    expect(result.droppedByBudgetIds).toEqual(expect.arrayContaining(["c", "d"]));
+    expect(result.excerptsById).toEqual({});
+  });
+
+  it("keeps the unit that holds the answer, as a window around the question's words", () => {
+    const result = selectAnchorPacked(pool, { ...base, windowToBudget: true, query: QUESTION });
+    expect(result.selectedIds).toEqual(["a", "b", "c", "d"]);
+    expect(result.droppedByBudgetIds).toEqual([]);
+    expect(result.usedTokens).toBeLessThanOrEqual(ANCHOR_PACKING_TOKEN_BUDGET);
+    expect(result.excerptsById.c).toContain(HOT);
+    // the windows are verbatim slices of their unit, marked where text was cut
+    for (const id of ["a", "b", "c"] as const) {
+      const excerpt = result.excerptsById[id]!;
+      const unit = pool.find((entry) => entry.id === id)!.text;
+      expect(excerpt.startsWith("… ") || unit.startsWith(excerpt.replace(/ …$/, ""))).toBe(true);
+      expect(unit).toContain(excerpt.replace(/^… /, "").replace(/ …$/, ""));
+    }
+    // a unit that fits is not windowed
+    expect(result.excerptsById.d).toBeUndefined();
+  });
+
+  it("charges the excerpt, not the unit: the budget is respected exactly", () => {
+    const result = selectAnchorPacked(pool, { ...base, windowToBudget: true, query: QUESTION });
+    const charged = result.selectedIds.reduce(
+      (total, id) => total + anchorPackingTokenCost(result.excerptsById[id] ?? pool.find((entry) => entry.id === id)!.text),
+      0,
+    );
+    expect(result.usedTokens).toBe(charged);
+    expect(charged).toBeLessThanOrEqual(ANCHOR_PACKING_TOKEN_BUDGET);
+  });
+
+  it("is identical to the greedy pack when everything already fits the budget", () => {
+    const small = [candidate("x", "Alpha figure 12 million.", 0.9), candidate("y", "Beta figure 34 million.", 0.8)];
+    const options = { anchorIds: ["x"], backfillIds: ["x", "y"], limit: 10 };
+    const greedy = selectAnchorPacked(small, options);
+    const shared = selectAnchorPacked(small, { ...options, windowToBudget: true, query: "figure" });
+    expect(shared).toEqual(greedy);
+  });
+
+  it("windows a lone oversized top unit instead of returning nothing", () => {
+    const result = selectAnchorPacked([candidate("only", pageC, 0.9)], {
+      anchorIds: ["only"], tokenBudget: 600, windowToBudget: true, query: QUESTION,
+    });
+    expect(result.selectedIds).toEqual(["only"]);
+    expect(result.excerptsById.only).toContain(HOT);
+    expect(result.usedTokens).toBeLessThanOrEqual(600);
+    expect(selectAnchorPacked([candidate("only", pageC, 0.9)], { anchorIds: ["only"], tokenBudget: 600 }).selectedIds).toEqual([]);
+  });
+
+  it("drops the lowest-priority units rather than cut any below the minimum window", () => {
+    // one orthogonal embedding per unit, so none is a near-duplicate of another
+    const many = Array.from({ length: 8 }, (_, index) => candidate(
+      `u${index}`, statementPage(`u${index}`, 3, HOT), 0.9 - index * 0.01, Array.from({ length: 8 }, (_unused, axis) => (axis === index ? 1 : 0)),
+    ));
+    const ids = many.map((entry) => entry.id);
+    const result = selectAnchorPacked(many, {
+      anchorIds: ids.slice(0, 3), backfillIds: ids, tokenBudget: 1000, limit: 10, windowToBudget: true, query: QUESTION,
+    });
+    // 1,000 tokens / 200 minimum = 5 units; the three lowest-ranked are budget drops, in rank order kept first
+    expect(result.selectedIds).toEqual(ids.slice(0, 5));
+    expect(result.droppedByBudgetIds).toEqual(ids.slice(5));
+    expect(result.droppedByDuplicateIds).toEqual([]);
+    for (const id of result.selectedIds) {
+      expect(anchorPackingTokenCost(result.excerptsById[id]!)).toBeGreaterThanOrEqual(ANCHOR_PACKING_MIN_WINDOW_TOKENS - 20);
+      expect(result.excerptsById[id]).toContain(HOT);
+    }
+    expect(result.usedTokens).toBeLessThanOrEqual(1000);
+  });
+
+  it("only lists anchors that are still selected", () => {
+    const result = selectAnchorPacked(pool, { ...base, windowToBudget: true, query: QUESTION, tokenBudget: 380 });
+    expect(result.anchorsSelected.every((id) => result.selectedIds.includes(id))).toBe(true);
+    expect(result.usedTokens).toBeLessThanOrEqual(380);
+  });
+
+  it("opens a window at the unit's start when the question has no word in it, and is deterministic", () => {
+    const first = selectAnchorPacked(pool, { ...base, windowToBudget: true, query: "zebra quokka" });
+    const again = selectAnchorPacked(pool, { ...base, windowToBudget: true, query: "zebra quokka" });
+    expect(first).toEqual(again);
+    expect(first.excerptsById.a!.startsWith("alpha line item 0 amount")).toBe(true);
+  });
+});
+
+describe("windowTextToTokens", () => {
+  const lines = Array.from({ length: 40 }, (_, index) => `row ${index} value ${5000 + index}`);
+  const text = lines.join("\n");
+
+  it("centres on the line that holds the query words and fits the allowance", () => {
+    const window = windowTextToTokens(text, "what is the value of row 33", 200)!;
+    expect(window.text).toContain("row 33 value 5033");
+    expect(window.cost).toBeLessThanOrEqual(200);
+    expect(window.cost).toBe(anchorPackingTokenCost(window.text));
+  });
+
+  it("finds a figure written without commas inside a comma-grouped table cell", () => {
+    const table = [...lines.slice(0, 20), "Net cash from operations 1,577 1,432", ...lines.slice(20)].join("\n");
+    expect(windowTextToTokens(table, "net cash from operations 1577", 200)!.text).toContain("1,577");
+  });
+
+  it("returns null below the minimum window and whole-looking text when nothing is cut", () => {
+    expect(windowTextToTokens(text, "row 3", ANCHOR_PACKING_MIN_WINDOW_TOKENS - 1)).toBeNull();
+    const short = "one short line";
+    expect(windowTextToTokens(short, "line", 400)!.text).toBe(short);
+  });
+
+  it("cuts a very long single line at whitespace instead of mid-word", () => {
+    const longLine = Array.from({ length: 400 }, (_, index) => `word${index}`).join(" ");
+    const window = windowTextToTokens(longLine, "word300", 200)!;
+    expect(window.text).toContain("word300");
+    expect(window.text.replace(/^… /, "").replace(/ …$/, "").split(" ").every((word) => /^word\d+$/.test(word))).toBe(true);
+  });
+
+  it("windows CJK text by its one-token-per-character cost", () => {
+    const korean = Array.from({ length: 30 }, (_, index) => `${index}번째 항목은 매출이 ${index * 10}억 원입니다.`).join("\n");
+    const window = windowTextToTokens(korean, "17번째 항목 매출", 200)!;
+    expect(window.cost).toBeLessThanOrEqual(200);
+    expect(window.text).toContain("17번째");
   });
 });
