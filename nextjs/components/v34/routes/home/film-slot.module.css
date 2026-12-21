@@ -60,8 +60,12 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
+  /* The resting edge is already the full mint, so the edge alone paints nothing on hover: brighten the
+     label and edge together and lift the glass, as the hero's Watch link does. */
   .play:hover {
-    border-color: var(--v34-lime);
+    border-color: var(--v34-lime-hover);
+    background: var(--v34-glass-hi);
+    color: var(--v34-lime-hover);
   }
 }
 
