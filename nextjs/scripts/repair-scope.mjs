@@ -4560,10 +4560,11 @@ export const AFFECTED_GROUPS = Object.freeze([
   // Patch 3 (2026-12-19): local-ppr and link-expansion source/test.
   // Source 1 shaping (2026-12-21): lexical-source-one source/test (opt-in sota.sourceOne; role-aware re-order and frame-phrase strip).
   // A1c (2026-12-21): query-hygiene source/test (opt-in sota.queryHygiene; query-side tokens for Source 1).
+  // One unit per session (2026-12-21): session-unit-selection source/test (opt-in sota.oneUnitPerSession; final top-K selection rule).
   // Retrieval-only logic, no route/DB/browser lane needed. Never nativeReuse.
   affectedGroup('retrieval-sota',
-    /^nextjs\/lib\/(?:(?:local-ppr|link-expansion|sota-fusion|anchor-packing|lexical-source-one|query-hygiene)(?:\.test)?|retrieval-sota-ablation-dry\.test|lexical-tokens(?:\.test)?)\.ts$/,
-    { unitFiles: ['lib/anchor-packing.test.ts', 'lib/ask-evidence-window.test.ts', 'lib/lexical-source-one.test.ts', 'lib/lexical-tokens.test.ts', 'lib/link-expansion.test.ts', 'lib/local-ppr.test.ts', 'lib/multihop-planning.test.ts', 'lib/query-hygiene.test.ts', 'lib/retrieval-cd-characterisation.test.ts', 'lib/retrieval-pipeline-korean-smoke.test.ts', 'lib/retrieval-sota-ablation-dry.test.ts', 'lib/retrieval-sota-wiring.test.ts', 'lib/sota-fusion.test.ts', 'lib/sota-wiring.test.ts'] }),
+    /^nextjs\/lib\/(?:(?:local-ppr|link-expansion|sota-fusion|anchor-packing|lexical-source-one|query-hygiene|session-unit-selection)(?:\.test)?|retrieval-sota-ablation-dry\.test|lexical-tokens(?:\.test)?)\.ts$/,
+    { unitFiles: ['lib/anchor-packing.test.ts', 'lib/ask-evidence-window.test.ts', 'lib/lexical-source-one.test.ts', 'lib/lexical-tokens.test.ts', 'lib/link-expansion.test.ts', 'lib/local-ppr.test.ts', 'lib/multihop-planning.test.ts', 'lib/query-hygiene.test.ts', 'lib/retrieval-cd-characterisation.test.ts', 'lib/retrieval-pipeline-korean-smoke.test.ts', 'lib/retrieval-sota-ablation-dry.test.ts', 'lib/retrieval-sota-wiring.test.ts', 'lib/session-unit-selection.test.ts', 'lib/sota-fusion.test.ts', 'lib/sota-wiring.test.ts'] }),
   // R1 user-turn dense (2026-12-21, s55 real-dense design 3.1): the pure text projection, and the three suites that
   // drive the opt-in companion profile through the REAL compile orchestrator, the profile builder/compatibility check and
   // the pipeline's dense channel (retrieval-compile.ts, retrieval-profile.ts, retrieval-store.ts and retrieval-pipeline.ts keep
@@ -4653,8 +4654,10 @@ export const AFFECTED_GROUPS = Object.freeze([
   // compiler's claim extractor uses ("FIG. 1" no longer splits at the full stop). Its own suite plus
   // the compiler and retrieval-unit suites that drive claim extraction. Retrieval-only logic; no
   // route, DB or browser lane. Never nativeReuse.
-  affectedGroup('retrieval-claim-sentences', /^nextjs\/lib\/claim-sentences(?:\.test)?\.ts$/,
-    { unitFiles: ['lib/claim-sentences.test.ts', 'lib/collection-compiler.test.ts', 'lib/retrieval-units.test.ts'] }),
+  // 40Q audit F5 (2026-12-21) adds the claim length policy beside it (claim-length.ts: an over-500-character
+  // sentence is cut at clause boundaries instead of dropped), and the compiler suite that pins it end to end.
+  affectedGroup('retrieval-claim-sentences', /^nextjs\/lib\/(?:claim-(?:sentences|length)(?:\.test)?|collection-compiler\.test)\.ts$/,
+    { unitFiles: ['lib/claim-length.test.ts', 'lib/claim-sentences.test.ts', 'lib/collection-compiler.test.ts', 'lib/retrieval-units.test.ts'] }),
   // World-graph field counts (2026-12-21): the per-filing claim counts the opening films' field splits its
   // clusters by are read off the compiled Explore sample, so they move with the claim splitter. The graph
   // suite pins the proportions; the sample and solution-proof suites pin the counts they are quoted from.
