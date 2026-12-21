@@ -181,6 +181,47 @@ describe("analyst metrics named by abbreviation (40Q audit F2)", () => {
     expect(result.retrievalQuery).toBe(question);
   });
 
+  // 40Q q-c07: "cashflow" is one word-token, so the three-token trigger "free cash flow" never matched it.
+  it.each([
+    ["Does Adobe have an improving Free cashflow conversion as of FY2022?", "free cashflow"],
+    ["Did Free-Cashflow improve at Adobe in FY2022?", "free cashflow"],
+    ["What were the free cashflows of Adobe in FY2022?", "free cashflows"],
+    ["Is Adobe's cashflow conversion improving?", "cashflow"],
+  ])("expands the one-word spelling in %j", (question, trigger) => {
+    const result = expandFinancialConcepts(question);
+    expect(result.matches.map((match) => match.conceptId)).toEqual(["free_cash_flow"]);
+    expect(result.matches[0].trigger).toBe(trigger);
+    expect(result.lexicalTokens).toEqual(
+      expect.arrayContaining(["net", "cash", "provided", "operating", "activities", "purchases", "property", "equipment"]),
+    );
+    expect(result.retrievalQuery.startsWith(`${question} Related terms: `)).toBe(true);
+  });
+
+  it("expands 'Free cashflow' exactly like 'Free cash flow' (same aliases, tokens and suffix)", () => {
+    const spaced = expandFinancialConcepts("Does Adobe have an improving Free cash flow conversion as of FY2022?");
+    const joined = expandFinancialConcepts("Does Adobe have an improving Free cashflow conversion as of FY2022?");
+    expect(joined.matches.map((match) => match.conceptId)).toEqual(spaced.matches.map((match) => match.conceptId));
+    expect(joined.matches[0].aliases).toEqual(spaced.matches[0].aliases);
+    expect(joined.lexicalTokens).toEqual(spaced.lexicalTokens);
+    expect(joined.querySuffix).toBe(spaced.querySuffix);
+  });
+
+  it("reports 'free cashflow' (earlier start) rather than the bare 'cashflow' trigger", () => {
+    const result = expandFinancialConcepts("free cashflow");
+    expect(result.matches).toHaveLength(1);
+    expect(result.matches[0].trigger).toBe("free cashflow");
+  });
+
+  it.each([
+    "What was the net cash provided by operating activities of Adobe?",
+    "Which cash flow statement line lists capital expenditures?",
+    "What was the cash flow from financing activities?",
+    "Is the cash-flow hedge reserve disclosed?",
+  ])("does not trigger free_cash_flow on a separated 'cash flow' mention: %j", (question) => {
+    const result = expandFinancialConcepts(question);
+    expect(result.matches.map((match) => match.conceptId)).not.toContain("free_cash_flow");
+  });
+
   it("keeps several metrics in one question within the concept and token caps", () => {
     const result = expandFinancialConcepts("Compare capex, operating margin and inventory turnover, plus free cash flow, for 3M.");
     expect(result.matches.length).toBeLessThanOrEqual(MAX_CONCEPTS_PER_QUESTION);
