@@ -158,6 +158,18 @@ export const RULES_DOC_TYPE_V1: DocTypeProposer = {
   },
 };
 
+/**
+ * W35-06: distinct label-set-v0 keywords that occur in `text`, per label. The same patterns as RULES_DOC_TYPE_V1,
+ * but the raw evidence instead of a verdict, so hits from bounded partitions of one long document can be summed
+ * (library-partition.ts). `other` is never counted: no rule proposes it.
+ */
+export function docTypeKeywordHits(text: string): Record<Exclude<DocType, "other">, number> {
+  const normalized = normalizeText(text);
+  return Object.fromEntries((Object.keys(KEYWORD_PATTERNS) as Exclude<DocType, "other">[])
+    .map((label) => [label, KEYWORD_PATTERNS[label].filter((pattern) => pattern.test(normalized)).length])) as
+    Record<Exclude<DocType, "other">, number>;
+}
+
 /* ------------------------------------------------------------------------------------------- */
 /* B2c: topics. TF-IDF vectors, average-linkage agglomerative clustering on cosine, c-TF-IDF terms. */
 /* ------------------------------------------------------------------------------------------- */
