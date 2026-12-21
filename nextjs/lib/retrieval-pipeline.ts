@@ -25,11 +25,14 @@ import {
 import {
   assertSotaWiringConfig, bm25List, chunkChannel, claimChannel, dateChannel, entityChannel, exactList,
   expandMultiSignalCandidates, extractExactTerms, fuseMultiSignalChannels, resolveLinkExpansionConfig,
-  resolveMultihopConfig, resolvePackingConfig, resolvePprConfig, resolveQueryHygieneConfig, resolveSourceOneConfig, selectDiverseMmr,
+  resolveMultihopConfig, resolvePackingConfig, resolvePprConfig, resolveQueryHygieneConfig, resolveSessionChannelsConfig, resolveSourceOneConfig, selectDiverseMmr,
   SOTA_CHANNEL_CANDIDATE_LIMIT, SOTA_FUSION_WEIGHTS, SOTA_RRF_K, sotaActive, sotaNeedsPool,
   type SotaDiagnostics, type SotaPoolUnit, type SotaWiringConfig,
 } from "./sota-wiring";
 import { selectAnchorPacked } from "./anchor-packing";
+import {
+  composeSessionFirstWindow, questionAsksAboutAssistant, repickEvidenceUnits, sessionAggregateList, sessionHopList,
+} from "./session-channels";
 import { pickAspectWinners } from "./aspect-winners";
 import { compactUnitForBudget } from "./unit-compaction";
 import { normalizeMarkdownTablesForReader } from "./table-normalization";
@@ -546,6 +549,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   const multihop = sota ? resolveMultihopConfig(sota.multihop) : null;
   const pprConfig = sota ? resolvePprConfig(sota.ppr) : null;
   const linkExpansionConfig = sota ? resolveLinkExpansionConfig(sota.linkExpansion) : null;
+  const sessionTiers = sota ? resolveSessionChannelsConfig(sota.sessionChannels) : null;
   const decomposition = multihop?.decompose && !projection ? decomposeQuestion(question) : null;
   const subQuestions = decomposition && decomposition.kind !== "single" ? decomposition.subQuestions : [];
   if (multihop && (multihop.decompose || multihop.bridgeHop) && projection) {
@@ -715,6 +719,10 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
       expandedPoolCount: 0,
       ...(sourceOne?.frameStrip ? { sourceOneFrameStripped: lexicalSearchTokens.join(" ") !== searchTokens.join(" ") } : {}),
       ...(sourceOne?.roleAware ? { sourceOneRoleReordered: 0 } : {}),
+      ...(sessionTiers ? {
+        sessionAggregateCount: 0, sessionMatchedCount: 0, sessionHopCount: 0, sessionHopSeedCount: 0,
+        sessionEvidenceSwaps: 0, sessionWindowSessions: 0,
+      } : {}),
       ...(packing ? {
         packingApplied: false,
         packingSelectedCount: 0,
@@ -1007,6 +1015,34 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
       const list = entityChannel(question, poolUnits, seedEntityIds, sotaChannelLimit);
       sotaDiagnostics!.entityCount = list.length;
       if (list.length > 0) { fusionInput.entity = list; fusionWeights.entity = SOTA_FUSION_WEIGHTS.entity; }
+    }
+    if (sessionTiers && (sessionTiers.aggregate || sessionTiers.hop)) {
+      // Session channels (session-channels.ts) read the pool only; user turns are scored unless the question asks
+      // what the assistant said. The hop seeds come from a first fusion of every list built so far.
+      const sessionUnits = poolUnits.map((unit) => ({ id: unit.id, text: unit.text, documentId: unit.documentId }));
+      const userOnly = !questionAsksAboutAssistant(question);
+      const fuseNow = () => fuseMultiSignalChannels(fusionInput, {
+        k: sotaRrfK,
+        perChannelLimit: Math.max(sotaChannelLimit, candidateLimit),
+        weights: fusionWeights,
+      });
+      if (sessionTiers.aggregate) {
+        const aggregate = sessionAggregateList(sotaQueryTokens, sessionUnits, { userOnly, sessionLimit: sessionTiers.sessionLimit });
+        sotaDiagnostics!.sessionAggregateCount = aggregate.list.length;
+        sotaDiagnostics!.sessionMatchedCount = aggregate.matchedSessionCount;
+        if (aggregate.list.length > 0) { fusionInput.session = aggregate.list; fusionWeights.session = SOTA_FUSION_WEIGHTS.session; }
+      }
+      if (sessionTiers.hop) {
+        const hop = sessionHopList(
+          sotaQueryTokens,
+          sessionUnits,
+          fuseNow().map((item) => ({ id: item.id, score: item.fusedScore })),
+          { userOnly, sessionLimit: sessionTiers.sessionLimit, hopSeeds: sessionTiers.hopSeeds },
+        );
+        sotaDiagnostics!.sessionHopCount = hop.list.length;
+        sotaDiagnostics!.sessionHopSeedCount = hop.seedSessionCount;
+        if (hop.list.length > 0) { fusionInput.sessionHop = hop.list; fusionWeights.sessionHop = SOTA_FUSION_WEIGHTS.sessionHop; }
+      }
     }
     fused = fuseMultiSignalChannels(fusionInput, {
       k: sotaRrfK,
@@ -1339,6 +1375,37 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
     picked = mmrResult.selectedIds.map((unitId) => eligibleById.get(unitId)!);
   } else {
     picked = eligible.slice(0, contextLimit);
+  }
+  /*
+    Session evidence selection (sota.sessionChannels evidence / depth, session-channels.ts R4/R5): the unit shown for a
+    selected session is the one whose user turns cover the most question terms, and with depth the window is the best
+    unit of each of the first sessions followed by their second and third units. Anchor packing owns a token budget and
+    compacted texts, so it is left alone (reported as a degradation) rather than swapped under its budget.
+  */
+  if (sessionTiers && (sessionTiers.evidence || sessionTiers.depth)) {
+    if (activePacking) {
+      degradations.push("sota session evidence selection skipped: anchor packing active");
+    } else {
+      const sessionCandidates = eligible.map((candidate) => {
+        const unit = unitById.get(candidate.unitId);
+        return { id: candidate.unitId, text: unit?.text ?? "", documentId: unit?.documentId };
+      });
+      const pickedBefore = picked.map((candidate) => candidate.unitId);
+      let pickedAfter = pickedBefore;
+      if (sessionTiers.depth) {
+        const window = composeSessionFirstWindow(question, searchTokens, pickedBefore, sessionCandidates, {
+          limit: contextLimit,
+          windowSessions: sessionTiers.windowSessions,
+        });
+        pickedAfter = window.ids;
+        sotaDiagnostics!.sessionWindowSessions = window.sessionCount;
+      } else {
+        const repicked = repickEvidenceUnits(question, searchTokens, pickedBefore, sessionCandidates);
+        pickedAfter = repicked.ids;
+        sotaDiagnostics!.sessionEvidenceSwaps = repicked.swapped;
+      }
+      picked = pickedAfter.map((unitId) => eligibleById.get(unitId)!);
+    }
   }
   // The cut is the last unit selected by rank, captured BEFORE chronological packing:
   // packet order answers "in what order should the reader read this?", not "who was last

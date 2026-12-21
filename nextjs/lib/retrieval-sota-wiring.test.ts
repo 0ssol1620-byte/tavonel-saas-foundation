@@ -1155,3 +1155,123 @@ describe("A1c query hygiene (sota.queryHygiene)", () => {
     for (const sent of calls) expect(sent).not.toContain("and");
   });
 });
+
+describe("session channels (sota.sessionChannels)", () => {
+  // LongMemEval-shaped units: one document per conversation session, "user:" / "assistant:" turn labels.
+  const conv = (unit_id: string, document_id: string, user: string, assistant = "Sure, happy to help with that.") =>
+    unit({ unit_id, document_id, text: `user: ${user}\nassistant: ${assistant}` });
+  const QUESTION = "Which wedding ceremony had flowers?";
+
+  it("off: false, absent and an all-tiers-off object are the same pipeline as no session switch, with no session diagnostics", async () => {
+    world([
+      conv("retrieval-unit-x1", "sess-x", "The wedding was long."),
+      conv("retrieval-unit-a1", "sess-a", "I booked the ceremony hall."),
+    ], ["retrieval-unit-x1", "retrieval-unit-a1"]);
+    const base = await runRetrievalPipeline({ ...lexicalOnly(), question: QUESTION });
+    for (const sessionChannels of [false, { aggregate: false, hop: false, evidence: false }] as const) {
+      const off = await runRetrievalPipeline({ ...lexicalOnly(), question: QUESTION, sota: { sessionChannels } });
+      expect(ids(off)).toEqual(ids(base));
+      expect(off.ok && off.diagnostics.sota).toBeUndefined();
+    }
+  });
+
+  it("R2 on: the session whose units jointly cover the question is promoted past single-term distractors ranked above it; diagnostics say so", async () => {
+    // Six one-session distractors that each match one question term, then one session whose three units each match one
+    // term and together match all three. Lexical rank alone puts that session last.
+    const distractors = ["The wedding was long.", "The ceremony was short.", "Her flowers were red.", "The wedding cake was lemon.", "The ceremony music was loud.", "His flowers were pink."]
+      .map((text, index) => conv(`retrieval-unit-x${index + 1}`, `sess-x${index + 1}`, text));
+    const session = [
+      conv("retrieval-unit-a1", "sess-a", "I booked the wedding hall."),
+      conv("retrieval-unit-a2", "sess-a", "The ceremony is at noon and flowers will be roses."),
+      conv("retrieval-unit-a3", "sess-a", "Parking is free."),
+    ];
+    world([...distractors, ...session], [...distractors, ...session].map((row) => row.unit_id));
+    const off = ids(await runRetrievalPipeline({ ...lexicalOnly(), question: QUESTION }));
+    const result = await runRetrievalPipeline({ ...lexicalOnly(), question: QUESTION, sota: { sessionChannels: { aggregate: true, hop: false, evidence: false } } });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const on = ids(result);
+    expect(off.indexOf("retrieval-unit-a2")).toBe(7);
+    expect(on.indexOf("retrieval-unit-a2")).toBeLessThan(off.indexOf("retrieval-unit-a2"));
+    expect(result.diagnostics.sota).toMatchObject({ sessionAggregateCount: 7, sessionHopCount: 0, sessionEvidenceSwaps: 0 });
+    expect([...on].sort()).toEqual([...off].sort());
+  });
+
+  it("R3 on: a sibling session of the top-ranked session is pulled up; the hop reports its seed", async () => {
+    world([
+      conv("retrieval-unit-s1", "sess-1", "My cousin's wedding had a bride and groomsmen at the vineyard ceremony."),
+      conv("retrieval-unit-p1", "sess-p", "I repaired my bicycle brakes."),
+      conv("retrieval-unit-p2", "sess-q", "I cooked pasta with garlic."),
+      conv("retrieval-unit-p3", "sess-r", "I watched a documentary."),
+      conv("retrieval-unit-s2", "sess-2", "Another wedding: the bride and groomsmen stood at the beach ceremony."),
+    ], ["retrieval-unit-s1", "retrieval-unit-p1", "retrieval-unit-p2", "retrieval-unit-p3", "retrieval-unit-s2"]);
+    const question = "wedding";
+    const off = ids(await runRetrievalPipeline({ ...lexicalOnly(), question }));
+    const result = await runRetrievalPipeline({ ...lexicalOnly(), question, sota: { sessionChannels: { aggregate: false, hop: true, evidence: false, hopSeeds: 1 } } });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(off.indexOf("retrieval-unit-s2")).toBe(4);
+    expect(ids(result).indexOf("retrieval-unit-s2")).toBeLessThan(off.indexOf("retrieval-unit-s2"));
+    expect(result.diagnostics.sota).toMatchObject({ sessionHopCount: 1, sessionHopSeedCount: 1, sessionAggregateCount: 0 });
+  });
+
+  it("R4 on: the unit shown for a session is the one whose user turn states the fact, not the assistant-heavy one ranked first", async () => {
+    world([
+      conv("retrieval-unit-d1", "sess-d", "Any tips for my garden?", "For tomatoes in a greenhouse, tomatoes need sun and greenhouse ventilation."),
+      conv("retrieval-unit-d2", "sess-d", "I planted tomatoes in my greenhouse last week."),
+    ], ["retrieval-unit-d1", "retrieval-unit-d2"]);
+    const question = "What did I plant in my greenhouse?";
+    expect(ids(await runRetrievalPipeline({ ...lexicalOnly(), question, contextLimit: 1 }))).toEqual(["retrieval-unit-d1"]);
+    const on = await runRetrievalPipeline({ ...lexicalOnly(), question, contextLimit: 1, sota: { sessionChannels: { aggregate: false, hop: false, evidence: true } } });
+    expect(ids(on)).toEqual(["retrieval-unit-d2"]);
+    expect(on.ok && on.diagnostics.sota?.sessionEvidenceSwaps).toBe(1);
+    // A question about what the assistant said keeps the ranked unit.
+    const assistantQuestion = "What did you recommend about tomatoes in a greenhouse?";
+    const assistant = await runRetrievalPipeline({ ...lexicalOnly(), question: assistantQuestion, contextLimit: 1, sota: { sessionChannels: { aggregate: false, hop: false, evidence: true } } });
+    expect(ids(assistant)).toEqual(["retrieval-unit-d1"]);
+    expect(assistant.ok && assistant.diagnostics.sota?.sessionEvidenceSwaps).toBe(0);
+  });
+
+  it("R5 on: the window is the best unit of each session first, then second units, within contextLimit", async () => {
+    world([
+      conv("retrieval-unit-a1", "sess-a", "alpha unrelated chatter"),
+      conv("retrieval-unit-a2", "sess-a", "alpha beta gamma together"),
+      conv("retrieval-unit-a3", "sess-a", "gamma only"),
+      conv("retrieval-unit-b1", "sess-b", "beta gamma"),
+    ], ["retrieval-unit-a1", "retrieval-unit-a2", "retrieval-unit-a3", "retrieval-unit-b1"]);
+    const question = "alpha beta gamma";
+    const off = await runRetrievalPipeline({ ...lexicalOnly(), question, contextLimit: 4 });
+    expect(ids(off)).toEqual(["retrieval-unit-a1", "retrieval-unit-a2", "retrieval-unit-a3", "retrieval-unit-b1"]);
+    const on = await runRetrievalPipeline({ ...lexicalOnly(), question, contextLimit: 4, sota: { sessionChannels: { aggregate: false, hop: false, evidence: false, depth: true, windowSessions: 2 } } });
+    expect(ids(on).slice(0, 2)).toEqual(["retrieval-unit-a2", "retrieval-unit-b1"]);
+    expect(ids(on)).toHaveLength(4);
+    expect(new Set(ids(on)).size).toBe(4);
+    expect(on.ok && on.diagnostics.sota?.sessionWindowSessions).toBe(2);
+  });
+
+  it("fails closed on a blocked source before pool text is read, with the same code as off", async () => {
+    world([conv("retrieval-unit-a1", "sess-a", "wedding")], ["retrieval-unit-a1"]);
+    harness.state.scenario.sourceBlocked = true;
+    const off = await runRetrievalPipeline({ ...lexicalOnly(), question: "wedding" });
+    const on = await runRetrievalPipeline({ ...lexicalOnly(), question: "wedding", sota: { sessionChannels: true } });
+    expect(on.ok).toBe(false);
+    expect(!on.ok && !off.ok && on.code).toBe(!off.ok && off.code);
+  });
+
+  it("a malformed sessionChannels config is rejected (the same fail-closed assert as every other switch)", async () => {
+    world([conv("retrieval-unit-a1", "sess-a", "wedding")], ["retrieval-unit-a1"]);
+    await expect(runRetrievalPipeline({ ...lexicalOnly(), question: "wedding", sota: { sessionChannels: { hopSeeds: 99 } } })).rejects.toThrow(/hopSeeds/);
+  });
+
+  it("diagnostics are JSON-clean integers and echo no question or unit text", async () => {
+    world([
+      conv("retrieval-unit-a1", "sess-a", "I booked the wedding hall."),
+      conv("retrieval-unit-b1", "sess-b", "The wedding was long."),
+    ], ["retrieval-unit-a1", "retrieval-unit-b1"]);
+    const result = await runRetrievalPipeline({ ...lexicalOnly(), question: "wedding", sota: { sessionChannels: true } });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(JSON.parse(JSON.stringify(result.diagnostics.sota))).toEqual(result.diagnostics.sota);
+    expect(JSON.stringify(result.diagnostics.sota)).not.toContain("wedding");
+  });
+});

@@ -2,9 +2,10 @@ import { describe, expect, it } from "vitest";
 import { expandedTokens } from "./lexical-tokens";
 import {
   assertSotaWiringConfig, bm25List, boostTitleMentions, dateChannel, exactList, extractExactTerms, resolveLinkExpansionConfig, resolveMultihopConfig,
-  resolvePackingConfig, resolvePprConfig, resolveQueryHygieneConfig, resolveSourceOneConfig, sotaActive, sotaNeedsPool,
+  resolvePackingConfig, resolvePprConfig, resolveQueryHygieneConfig, resolveSessionChannelsConfig, resolveSourceOneConfig, SOTA_FUSION_WEIGHTS, sotaActive, sotaNeedsPool,
 } from "./sota-wiring";
 import { QUERY_HYGIENE_DEFAULT } from "./query-hygiene";
+import { SESSION_CHANNELS_DEFAULT } from "./session-channels";
 
 describe("assertSotaWiringConfig fails closed", () => {
   it("accepts an empty object and every documented switch", () => {
@@ -408,5 +409,57 @@ describe("queryHygiene switch", () => {
   it("needs no pool: it only rewrites the lexical query", () => {
     expect(sotaNeedsPool({ queryHygiene: true })).toBe(false);
     expect(assertSotaWiringConfig({ queryHygiene: { stop: true, variants: false } })).toEqual({ queryHygiene: { stop: true, variants: false } });
+  });
+});
+
+describe("sessionChannels switch", () => {
+  it("is OFF by default: absent, false and an object that switches every tier off resolve to null and leave sota inactive", () => {
+    expect(resolveSessionChannelsConfig(undefined)).toBeNull();
+    expect(resolveSessionChannelsConfig(false)).toBeNull();
+    expect(resolveSessionChannelsConfig({ aggregate: false, hop: false, evidence: false })).toBeNull();
+    expect(sotaActive({})).toBe(false);
+    expect(sotaActive({ sessionChannels: false })).toBe(false);
+    expect(sotaActive({ sessionChannels: { aggregate: false, hop: false, evidence: false } })).toBe(false);
+  });
+
+  it("true is R2 + R3 + R4 with R5 (depth) off; an object overrides single tiers and limits", () => {
+    expect(resolveSessionChannelsConfig(true)).toEqual(SESSION_CHANNELS_DEFAULT);
+    expect(SESSION_CHANNELS_DEFAULT).toMatchObject({ aggregate: true, hop: true, evidence: true, depth: false });
+    expect(resolveSessionChannelsConfig({ depth: true, hopSeeds: 4 })).toEqual({ ...SESSION_CHANNELS_DEFAULT, depth: true, hopSeeds: 4 });
+    expect(resolveSessionChannelsConfig({ aggregate: false, hop: false, evidence: false, depth: true })).toMatchObject({ depth: true });
+    expect(sotaActive({ sessionChannels: true })).toBe(true);
+    expect(sotaActive({ sessionChannels: { depth: true } })).toBe(true);
+  });
+
+  it("only R2 and R3 need the hydrated pool; R4 and R5 work on the units the pipeline hydrates anyway", () => {
+    expect(sotaNeedsPool({ sessionChannels: true })).toBe(true);
+    expect(sotaNeedsPool({ sessionChannels: { aggregate: true, hop: false, evidence: false } })).toBe(true);
+    expect(sotaNeedsPool({ sessionChannels: { hop: true, aggregate: false, evidence: false } })).toBe(true);
+    expect(sotaNeedsPool({ sessionChannels: { aggregate: false, hop: false, evidence: true } })).toBe(false);
+    expect(sotaNeedsPool({ sessionChannels: { aggregate: false, hop: false, evidence: false, depth: true } })).toBe(false);
+  });
+
+  it("accepts documented shapes and fails closed on malformed ones", () => {
+    const full = { sessionChannels: { aggregate: true, hop: false, evidence: true, depth: true, sessionLimit: 10, hopSeeds: 2, windowSessions: 3 } };
+    expect(assertSotaWiringConfig(full)).toEqual(full);
+    expect(assertSotaWiringConfig({ sessionChannels: true })).toEqual({ sessionChannels: true });
+    for (const bad of [
+      { sessionChannels: "on" },
+      { sessionChannels: null },
+      { sessionChannels: [] },
+      { sessionChannels: { rerank: true } },
+      { sessionChannels: { hop: 1 } },
+      { sessionChannels: { sessionLimit: 0 } },
+      { sessionChannels: { sessionLimit: 101 } },
+      { sessionChannels: { hopSeeds: 11 } },
+      { sessionChannels: { hopSeeds: 1.5 } },
+      { sessionChannels: { windowSessions: 21 } },
+      { sessionChannels: { windowSessions: "5" } },
+    ]) expect(() => assertSotaWiringConfig(bad)).toThrow();
+  });
+
+  it("registers its two RRF weights at 0.5 each", () => {
+    expect(SOTA_FUSION_WEIGHTS.session).toBe(0.5);
+    expect(SOTA_FUSION_WEIGHTS.sessionHop).toBe(0.5);
   });
 });
