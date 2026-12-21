@@ -13,9 +13,14 @@ import { reciprocalRankFusion, toRankedList, type RankedList } from "./rank-fusi
                   and by an aggregate of its units' own scores (0.5*best + 0.25*second + 0.25*third); the two session
                   rankings are RRF-fused and the top sessions are represented by their best unit in an RRF list.
                   It pools weak evidence scattered over several units of one session.
-  hop (R3)        Session-graph hop. The top `hopSeeds` sessions of the first fused ranking spread score to similar
-                  sessions: max(0, cos(session tf-idf vectors) - 0.3), plus the idf-weighted overlap of rare terms.
-                  It pulls up the sibling sessions of an "event series" (several weddings, several model kits).
+  hop (R3)        Session-graph hop, an ADDITIVE SCORE BOOST (not an RRF list). The top `hopSeeds` sessions of the
+                  fused ranking spread score to similar sessions: max(0, cos(session tf-idf vectors) - 0.3), plus the
+                  idf-weighted overlap of rare terms. The boost is added to the fused score of the units of a
+                  non-seed session and is capped so it can never lift a non-seed unit above the best unit of any seed
+                  session: a seed session is never demoted. It pulls up the sibling sessions of an "event series"
+                  (several weddings, several model kits) among the units that rank below the seeds. (The first version
+                  put the hop in an RRF list that excluded the seed sessions; pool-local that pushed non-seed sessions
+                  above the seeds and cost 84 of 500 LongMemEval-S questions.)
   evidence (R4)   Within a selected session, the unit shown to the reader is the one whose USER turns cover the most
                   idf-weighted question terms (whole text when the question asks what the assistant said).
   depth (R5)      Reader window: the best unit of each of the first `windowSessions` sessions first, then each
@@ -23,8 +28,9 @@ import { reciprocalRankFusion, toRankedList, type RankedList } from "./rank-fusi
 
   HONEST LIMITS. The replay scored dense LSA vectors over the whole haystack. This module is POOL-LOCAL: it only sees
   the units already in the first-pass pool (a few hundred at most), uses lexical tf-idf vectors where the replay
-  used dense ones, and never fetches a sibling unit that was not retrieved. The offline numbers (All@5 83.4 ->
-  93.3%) are therefore NOT claimed for this code; its effect on a real corpus is unmeasured.
+  used dense ones, and never fetches a sibling unit that was not retrieved. The dense-replay numbers (All@5 83.4 ->
+  93.3%) are therefore NOT claimed for this code. Pool-local lexical replay on LongMemEval-S 500Q (FTS emulation, no
+  dense): #542+#543 80.2% -> + this module (R2+R3+R4) 83.8%; R3 alone +4 questions, never below its base on seeds.
 */
 
 export type SessionChannelsTiers = {
@@ -38,8 +44,10 @@ export type SessionChannelsTiers = {
   depth: boolean;
   /** Sessions represented in a channel list (1..100). */
   sessionLimit: number;
-  /** Top sessions of the first fused ranking that seed the hop (1..10). */
+  /** Top sessions of the fused ranking that seed the hop (1..10). */
   hopSeeds: number;
+  /** R3 boost scale: boost = hopBoost * topFusedScore * mean seed similarity (0..1). */
+  hopBoost: number;
   /** Sessions that get the first pass of the R5 window (1..20). */
   windowSessions: number;
 };
@@ -52,11 +60,12 @@ export const SESSION_CHANNELS_DEFAULT: SessionChannelsTiers = Object.freeze({
   depth: false,
   sessionLimit: 25,
   hopSeeds: 3,
+  hopBoost: 0.25,
   windowSessions: 5,
 });
 
-/** RRF weights of the two channels (replay: session 0.5, hop 0.5). */
-export const SESSION_CHANNEL_WEIGHTS = Object.freeze({ session: 0.5, sessionHop: 0.5 });
+/** RRF weight of the R2 session channel (replay: 0.5). R3 is not an RRF list: it is the additive boost `hopBoost`. */
+export const SESSION_CHANNEL_WEIGHTS = Object.freeze({ session: 0.5 });
 
 const BM25_K1 = 1.2;
 const BM25_B = 0.75;
@@ -115,7 +124,7 @@ function countTerms(list: readonly string[]): Map<string, number> {
   return counts;
 }
 
-const sessionKeyOf = (unit: SessionUnit): string => unit.documentId !== undefined && unit.documentId !== "" ? `doc:${unit.documentId}` : `unit:${unit.id}`;
+export const sessionKeyOf = (unit: SessionUnit): string => unit.documentId !== undefined && unit.documentId !== "" ? `doc:${unit.documentId}` : `unit:${unit.id}`;
 
 export type Session = { key: string; unitIds: string[] };
 
@@ -245,25 +254,31 @@ function cosine(left: SparseVector, right: SparseVector): number {
 export type SessionHopSeed = { id: string; score: number };
 
 export type SessionHopResult = {
-  /** Representative unit of each hopped-to session, strongest first; seed sessions are never listed. */
-  list: RankedList;
+  /**
+   * Seed-weighted mean similarity to the seed sessions (> 0) per hopped-to session key. Seed sessions and sessions
+   * with no similarity are absent.
+   */
+  similarity: Map<string, number>;
+  /** Session keys of the seeds (the first `hopSeeds` DISTINCT sessions of `seeds`). */
+  seedKeys: Set<string>;
   seedSessionCount: number;
 };
 
+const noHop = (): SessionHopResult => ({ similarity: new Map(), seedKeys: new Set(), seedSessionCount: 0 });
+
 /**
- * R3. `seeds` are the unit ids of the first fused ranking, best first, with their fused scores; the first `hopSeeds`
- * DISTINCT sessions seed the hop with weight score/topScore. A session's hop score is the weighted sum over seeds of
- * max(0, cosine - 0.3) + the idf-weighted share of the seed's rare terms that the session also contains.
+ * R3, similarity part. `seeds` are the unit ids of the fused ranking, best first, with their fused scores; the first
+ * `hopSeeds` DISTINCT sessions seed the hop with weight score/topScore. A session's similarity is the seed-weighted mean
+ * over seeds of max(0, cosine - 0.3) + the idf-weighted share of the seed's rare terms that the session also contains.
  */
-export function sessionHopList(
-  queryTokens: readonly string[],
+export function sessionHopSimilarity(
   units: readonly SessionUnit[],
   seeds: readonly SessionHopSeed[],
-  options: { userOnly: boolean; sessionLimit: number; hopSeeds: number },
+  options: { userOnly: boolean; hopSeeds: number },
 ): SessionHopResult {
-  if (units.length === 0 || seeds.length === 0) return { list: [], seedSessionCount: 0 };
+  if (units.length === 0 || seeds.length === 0) return noHop();
   const sessions = groupSessions(units);
-  if (sessions.length < 2) return { list: [], seedSessionCount: 0 };
+  if (sessions.length < 2) return noHop();
   const unitByIdKey = new Map(units.map((unit) => [unit.id, sessionKeyOf(unit)]));
   const seedWeights = new Map<string, number>();
   const topScore = seeds.find((seed) => seed.score > 0)?.score ?? 0;
@@ -273,7 +288,8 @@ export function sessionHopList(
     seedWeights.set(key, topScore > 0 ? Math.max(0, seed.score) / topScore : 1);
     if (seedWeights.size >= options.hopSeeds) break;
   }
-  if (seedWeights.size === 0) return { list: [], seedSessionCount: 0 };
+  if (seedWeights.size === 0) return noHop();
+  const seedWeightSum = [...seedWeights.values()].reduce((sum, weight) => sum + weight, 0);
 
   const unitTokens = new Map(units.map((unit) => [unit.id, evidenceTokens(unit.text, options.userOnly)]));
   const sessionCounts = sessions.map((session) => countTerms(session.unitIds.flatMap((id) => unitTokens.get(id)!)));
@@ -288,8 +304,9 @@ export function sessionHopList(
   };
 
   const seedIndexes = sessions.map((session, index) => (seedWeights.has(session.key) ? index : -1)).filter((index) => index >= 0);
-  const scores = sessions.map((session, index) => {
-    if (seedWeights.has(session.key)) return 0;
+  const similarity = new Map<string, number>();
+  sessions.forEach((session, index) => {
+    if (seedWeights.has(session.key)) return;
     let total = 0;
     for (const seedIndex of seedIndexes) {
       let overlap = 0;
@@ -300,20 +317,58 @@ export function sessionHopList(
         seedMass += weight;
         if (sessionCounts[index]!.has(term)) overlap += weight;
       }
-      const similarity = Math.max(0, cosine(vectors[seedIndex]!, vectors[index]!) - HOP_COSINE_FLOOR) + (seedMass > 0 ? overlap / seedMass : 0);
-      total += seedWeights.get(sessions[seedIndex]!.key)! * similarity;
+      const pair = Math.max(0, cosine(vectors[seedIndex]!, vectors[index]!) - HOP_COSINE_FLOOR) + (seedMass > 0 ? overlap / seedMass : 0);
+      total += seedWeights.get(sessions[seedIndex]!.key)! * pair;
     }
-    return total;
+    if (total > 0) similarity.set(session.key, total / seedWeightSum);
   });
-  const order = rankPositive(sessions.map((session) => session.key), scores).slice(0, options.sessionLimit);
-  const unitById = new Map(units.map((unit) => [unit.id, unit]));
-  const sessionByKey = new Map(sessions.map((session) => [session.key, session]));
-  const idfOfPool = unitIdf(units, queryTerms(queryTokens), options.userOnly);
-  const representatives = order.map((entry) => {
-    const session = sessionByKey.get(entry.id)!;
-    return pickEvidenceUnit(session.unitIds.map((id) => unitById.get(id)!), idfOfPool, options.userOnly).id;
+  return { similarity, seedKeys: new Set(seedWeights.keys()), seedSessionCount: seedWeights.size };
+}
+
+export type HopBoostResult<T extends { id: string; fusedScore: number; fusedRank: number }> = {
+  /** `fused` with the boost applied, best first (ties keep the input order). The input array is not modified. */
+  fused: T[];
+  /** Units whose score was raised. */
+  boostedUnitCount: number;
+};
+
+/**
+ * R3, boost part. Adds `hopBoost * topFusedScore * similarity` to the fused score of every unit of a hopped-to session,
+ * and a seed session is NEVER demoted by it:
+ *   - units of a seed session get no boost, their scores never change;
+ *   - a boosted score is capped at the score of the weakest seed session's best unit, so the boost alone can never lift
+ *     a non-seed unit above the best unit of any seed session (a unit already above that bar keeps its own score).
+ * `unitSession` maps a unit id to its session key. Pure; an empty hop or `hopBoost <= 0` returns `fused` unchanged.
+ * `protectSeeds: false` drops the cap (kept for offline measurement only).
+ */
+export function applySessionHopBoost<T extends { id: string; fusedScore: number; fusedRank: number }>(
+  fused: readonly T[],
+  hop: SessionHopResult,
+  unitSession: (id: string) => string | undefined,
+  options: { hopBoost: number; protectSeeds?: boolean },
+): HopBoostResult<T> {
+  if (fused.length === 0 || hop.similarity.size === 0 || !(options.hopBoost > 0)) return { fused: [...fused], boostedUnitCount: 0 };
+  const topScore = Math.max(...fused.map((item) => item.fusedScore));
+  const bestOfSeed = new Map<string, number>();
+  for (const item of fused) {
+    const key = unitSession(item.id);
+    if (key !== undefined && hop.seedKeys.has(key)) bestOfSeed.set(key, Math.max(bestOfSeed.get(key) ?? -Infinity, item.fusedScore));
+  }
+  // A seed session whose units all fell out of `fused` constrains nothing.
+  const ceiling = options.protectSeeds !== false && bestOfSeed.size > 0 ? Math.min(...bestOfSeed.values()) : Infinity;
+  let boosted = 0;
+  const scored = fused.map((item, index) => {
+    const key = unitSession(item.id);
+    const similarity = key === undefined ? 0 : hop.similarity.get(key) ?? 0;
+    let score = item.fusedScore;
+    if (similarity > 0) {
+      const raised = Math.min(item.fusedScore + options.hopBoost * topScore * similarity, ceiling);
+      if (raised > score) { score = raised; boosted += 1; }
+    }
+    return { item, index, score };
   });
-  return { list: toRankedList(representatives), seedSessionCount: seedWeights.size };
+  scored.sort((a, b) => b.score - a.score || a.index - b.index);
+  return { fused: scored.map((entry, position) => ({ ...entry.item, fusedScore: entry.score, fusedRank: position + 1 })), boostedUnitCount: boosted };
 }
 
 export type QueryIdf = { terms: readonly string[]; idf: ReadonlyMap<string, number> };

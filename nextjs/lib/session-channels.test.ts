@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { normalizeBm25Tokens } from "./lexical-tokens";
 import {
   composeSessionFirstWindow, groupSessions, pickEvidenceUnit, questionAsksAboutAssistant, repickEvidenceUnits,
-  sessionAggregateList, sessionHopList, unitIdf, userTurnText, SESSION_CHANNELS_DEFAULT,
+  applySessionHopBoost, sessionAggregateList, sessionHopSimilarity, sessionKeyOf, unitIdf, userTurnText, SESSION_CHANNELS_DEFAULT,
   type SessionUnit,
 } from "./session-channels";
 
@@ -87,44 +87,100 @@ describe("sessionAggregateList (R2)", () => {
   });
 });
 
-describe("sessionHopList (R3)", () => {
+describe("session hop (R3): similarity + additive boost", () => {
   const POOL = [
     u("s1", "S1", "user: My cousin's wedding had a bride and groomsmen at the vineyard ceremony.\nassistant: Lovely."),
     u("s2", "S2", "user: Another wedding: the bride and groomsmen stood at the beach ceremony.\nassistant: Sounds nice."),
     u("s3", "S3", "user: I am repairing my bicycle brakes and chain.\nassistant: Use fresh cable."),
     u("s4", "S4", "user: Cooking pasta with garlic and basil tonight.\nassistant: Add olive oil."),
   ];
-  const OPTIONS = { userOnly: true, sessionLimit: 25, hopSeeds: 3 };
+  const OPTIONS = { userOnly: true, hopSeeds: 3 };
+  const keys = (hop: { similarity: Map<string, number> }) => [...hop.similarity.keys()];
 
-  it("pulls up the sibling session of a seed session and nothing unrelated; the seed itself is never listed", () => {
-    const result = sessionHopList(["wedding"], POOL, [{ id: "s1", score: 1 }], OPTIONS);
-    expect(ids(result.list)).toEqual(["s2"]);
+  it("scores the sibling session of a seed session and nothing unrelated; the seed itself is never scored", () => {
+    const result = sessionHopSimilarity(POOL, [{ id: "s1", score: 1 }], OPTIONS);
+    expect(keys(result)).toEqual(["doc:S2"]);
+    expect(result.similarity.get("doc:S2")!).toBeGreaterThan(0);
+    expect([...result.seedKeys]).toEqual(["doc:S1"]);
     expect(result.seedSessionCount).toBe(1);
   });
 
   it("seeds only the first hopSeeds DISTINCT sessions: a second unit of the same session does not use a seed slot", () => {
     const pool = [...POOL, u("s1b", "S1", "user: The wedding cake was lemon.")];
     const seeds = [{ id: "s1", score: 1 }, { id: "s1b", score: 0.9 }, { id: "s3", score: 0.8 }];
-    expect(sessionHopList(["wedding"], pool, seeds, { ...OPTIONS, hopSeeds: 2 }).seedSessionCount).toBe(2);
+    expect(sessionHopSimilarity(pool, seeds, { ...OPTIONS, hopSeeds: 2 }).seedSessionCount).toBe(2);
   });
 
   it("a seed with no similar session yields nothing, and the seed limit decides which session seeds", () => {
     const seeds = [{ id: "s3", score: 1 }, { id: "s1", score: 0.5 }];
-    expect(sessionHopList(["wedding"], POOL, seeds, { ...OPTIONS, hopSeeds: 1 }).list).toEqual([]);
-    expect(ids(sessionHopList(["wedding"], POOL, seeds, { ...OPTIONS, hopSeeds: 2 }).list)).toContain("s2");
+    expect(sessionHopSimilarity(POOL, seeds, { ...OPTIONS, hopSeeds: 1 }).similarity.size).toBe(0);
+    expect(keys(sessionHopSimilarity(POOL, seeds, { ...OPTIONS, hopSeeds: 2 }))).toContain("doc:S2");
   });
 
   it("is total on no seeds, unknown seed ids, a single session and an empty pool", () => {
-    expect(sessionHopList(["wedding"], POOL, [], OPTIONS)).toEqual({ list: [], seedSessionCount: 0 });
-    expect(sessionHopList(["wedding"], POOL, [{ id: "missing", score: 1 }], OPTIONS)).toEqual({ list: [], seedSessionCount: 0 });
-    expect(sessionHopList(["wedding"], [POOL[0]!], [{ id: "s1", score: 1 }], OPTIONS)).toEqual({ list: [], seedSessionCount: 0 });
-    expect(sessionHopList(["wedding"], [], [{ id: "s1", score: 1 }], OPTIONS)).toEqual({ list: [], seedSessionCount: 0 });
+    for (const result of [
+      sessionHopSimilarity(POOL, [], OPTIONS),
+      sessionHopSimilarity(POOL, [{ id: "missing", score: 1 }], OPTIONS),
+      sessionHopSimilarity([POOL[0]!], [{ id: "s1", score: 1 }], OPTIONS),
+      sessionHopSimilarity([], [{ id: "s1", score: 1 }], OPTIONS),
+    ]) {
+      expect(result.similarity.size).toBe(0);
+      expect(result.seedSessionCount).toBe(0);
+    }
   });
 
-  it("respects sessionLimit", () => {
-    const pool = [...POOL, u("s5", "S5", "user: A third wedding with a bride, groomsmen and a ceremony.")];
-    const result = sessionHopList(["wedding"], pool, [{ id: "s1", score: 1 }], { ...OPTIONS, sessionLimit: 1 });
-    expect(result.list).toHaveLength(1);
+  describe("applySessionHopBoost", () => {
+    // Fused order: a seed (s1), an unrelated unit (s3), the sibling of the seed (s2), another unrelated one (s4).
+    const fused = [
+      { id: "s1", fusedScore: 0.05, fusedRank: 1 },
+      { id: "s3", fusedScore: 0.04, fusedRank: 2 },
+      { id: "s2", fusedScore: 0.03, fusedRank: 3 },
+      { id: "s4", fusedScore: 0.02, fusedRank: 4 },
+    ];
+    const hop = sessionHopSimilarity(POOL, [{ id: "s1", score: 0.05 }], OPTIONS);
+    const sessionOf = (id: string) => sessionKeyOf(POOL.find((unit) => unit.id === id)!);
+
+    it("raises the sibling of a seed past an unrelated unit, re-ranks, and reports the count", () => {
+      const result = applySessionHopBoost(fused, hop, sessionOf, { hopBoost: 1 });
+      expect(ids(result.fused)).toEqual(["s1", "s2", "s3", "s4"]);
+      expect(result.fused.map((item) => item.fusedRank)).toEqual([1, 2, 3, 4]);
+      expect(result.boostedUnitCount).toBe(1);
+    });
+
+    it("never demotes a seed session: the boost is capped below the seed's best unit and seed scores never change", () => {
+      const huge = applySessionHopBoost(fused, hop, sessionOf, { hopBoost: 1000 });
+      expect(huge.fused[0]).toMatchObject({ id: "s1", fusedScore: 0.05 });
+      const sibling = huge.fused.find((item) => item.id === "s2")!;
+      expect(sibling.fusedScore).toBeLessThanOrEqual(0.05);
+      expect(ids(huge.fused)[0]).toBe("s1");
+    });
+
+    it("with several seeds the cap is the weakest seed's best unit, so no seed session is overtaken by a boosted unit", () => {
+      const seeds = [{ id: "s1", score: 0.05 }, { id: "s3", score: 0.04 }];
+      const twoSeeds = sessionHopSimilarity(POOL, seeds, OPTIONS);
+      const result = applySessionHopBoost(fused, twoSeeds, sessionOf, { hopBoost: 1000 });
+      const order = ids(result.fused);
+      expect(order.indexOf("s2")).toBeGreaterThan(order.indexOf("s3"));
+      expect(order.indexOf("s2")).toBeGreaterThan(order.indexOf("s1"));
+    });
+
+    it("a unit that already ranks above the cap keeps its own score (the boost never lowers anything)", () => {
+      const result = applySessionHopBoost(fused, hop, sessionOf, { hopBoost: 1 });
+      for (const item of fused) expect(result.fused.find((entry) => entry.id === item.id)!.fusedScore).toBeGreaterThanOrEqual(item.fusedScore);
+    });
+
+    it("hopBoost 0, an empty hop and an empty ranking return the ranking unchanged without mutating the input", () => {
+      const before = JSON.stringify(fused);
+      expect(applySessionHopBoost(fused, hop, sessionOf, { hopBoost: 0 })).toEqual({ fused, boostedUnitCount: 0 });
+      expect(applySessionHopBoost(fused, sessionHopSimilarity(POOL, [], OPTIONS), sessionOf, { hopBoost: 1 }).boostedUnitCount).toBe(0);
+      expect(applySessionHopBoost([], hop, sessionOf, { hopBoost: 1 })).toEqual({ fused: [], boostedUnitCount: 0 });
+      expect(JSON.stringify(fused)).toBe(before);
+    });
+
+    it("protectSeeds: false lets the sibling pass the seed (measurement only)", () => {
+      const result = applySessionHopBoost(fused, hop, sessionOf, { hopBoost: 1000, protectSeeds: false });
+      expect(ids(result.fused)[0]).toBe("s2");
+    });
   });
 });
 

@@ -1212,6 +1212,10 @@ describe("session channels (sota.sessionChannels)", () => {
     if (!result.ok) return;
     expect(off.indexOf("retrieval-unit-s2")).toBe(4);
     expect(ids(result).indexOf("retrieval-unit-s2")).toBeLessThan(off.indexOf("retrieval-unit-s2"));
+    // The hop is an additive boost capped below the seed: the seed session stays first and no unit is dropped.
+    expect(ids(result)[0]).toBe(off[0]);
+    expect(ids(result)[0]).toBe("retrieval-unit-s1");
+    expect([...ids(result)].sort()).toEqual([...off].sort());
     expect(result.diagnostics.sota).toMatchObject({ sessionHopCount: 1, sessionHopSeedCount: 1, sessionAggregateCount: 0 });
   });
 

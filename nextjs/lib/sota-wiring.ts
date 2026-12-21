@@ -104,9 +104,10 @@ import {
                 recompile; `true` = QUERY_HYGIENE_DEFAULT, an object overrides single tiers. No env variable.
 
     sessionChannels Session-level channels (session-channels.ts), pool-local: aggregate = session aggregation RRF channel
-                (R2), hop = session-graph hop from the top sessions (R3), evidence = per-session evidence unit by
-                user-turn idf coverage (R4), depth = session-first reader window (R5). `true` = R2 + R3 + R4; an
-                object overrides single tiers and limits. No env variable. Offline replay numbers do NOT carry over.
+                (R2), hop = session-graph hop, an additive score boost on the fused ranking that never demotes a seed
+                session (R3), evidence = per-session evidence unit by user-turn idf coverage (R4), depth = session-first
+                reader window (R5). `true` = R2 + R3 + R4; an object overrides single tiers and limits (hopBoost 0..1).
+                No env variable. Offline replay numbers of the LSA/dense replay do NOT carry over.
 
   Not here: valid_from / valid_to (design C3/C4). There is no stored validity data, the knowledge-update
   policy is an OPEN decision (design section 7, item 4), and `valid_at` still answers 422.
@@ -341,7 +342,6 @@ export const SOTA_FUSION_WEIGHTS = Object.freeze({
   ppr: 0.5,
   linkExpansion: 0.5,
   session: SESSION_CHANNEL_WEIGHTS.session,
-  sessionHop: SESSION_CHANNEL_WEIGHTS.sessionHop,
   reranker: 1.5,
 });
 
@@ -351,6 +351,7 @@ const KNOWN_SOURCE_ONE_KEYS = new Set(["roleAware", "frameStrip"]);
 const KNOWN_QUERY_HYGIENE_KEYS = new Set(["stop", "frame", "temporal", "numbers", "risky", "variants"]);
 const SESSION_CHANNEL_BOOLEAN_KEYS: readonly string[] = ["aggregate", "hop", "evidence", "depth"];
 const SESSION_CHANNEL_INTEGER_BOUNDS: Readonly<Record<string, readonly [number, number]>> = { sessionLimit: [1, 100], hopSeeds: [1, 10], windowSessions: [1, 20] };
+const SESSION_CHANNEL_HOP_BOOST_MAX = 1;
 const KNOWN_MMR_KEYS = new Set(["lambda", "nearDuplicateThreshold"]);
 const KNOWN_PACKING_KEYS = new Set(["tokenBudget", "tauMin", "duplicateCosineThreshold", "anchorCount"]);
 const KNOWN_MULTIHOP_KEYS = new Set(["decompose", "bridgeHop", "graphDepth2", "maxExtraRounds", "perRoundUnitBudget"]);
@@ -493,10 +494,13 @@ export function assertSotaWiringConfig(raw: unknown): SotaWiringConfig {
     for (const key of Object.keys(session)) {
       const bounds = SESSION_CHANNEL_INTEGER_BOUNDS[key];
       const isBooleanKey = SESSION_CHANNEL_BOOLEAN_KEYS.includes(key);
-      if (!isBooleanKey && bounds === undefined) throw new Error(`SotaWiringConfig.sessionChannels: unknown key ${key}`);
+      if (!isBooleanKey && bounds === undefined && key !== "hopBoost") throw new Error(`SotaWiringConfig.sessionChannels: unknown key ${key}`);
       const value = session[key];
       if (value === undefined) continue;
       if (isBooleanKey && typeof value !== "boolean") throw new Error(`SotaWiringConfig.sessionChannels.${key} must be a boolean`);
+      if (key === "hopBoost" && !(typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= SESSION_CHANNEL_HOP_BOOST_MAX)) {
+        throw new Error(`SotaWiringConfig.sessionChannels.hopBoost must be a number between 0 and ${SESSION_CHANNEL_HOP_BOOST_MAX}`);
+      }
       if (bounds && !(typeof value === "number" && Number.isInteger(value) && value >= bounds[0] && value <= bounds[1])) {
         throw new Error(`SotaWiringConfig.sessionChannels.${key} must be an integer between ${bounds[0]} and ${bounds[1]}`);
       }

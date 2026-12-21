@@ -31,7 +31,7 @@ import {
 } from "./sota-wiring";
 import { selectAnchorPacked } from "./anchor-packing";
 import {
-  composeSessionFirstWindow, questionAsksAboutAssistant, repickEvidenceUnits, sessionAggregateList, sessionHopList,
+  applySessionHopBoost, composeSessionFirstWindow, questionAsksAboutAssistant, repickEvidenceUnits, sessionAggregateList, sessionHopSimilarity, sessionKeyOf,
 } from "./session-channels";
 import { pickAspectWinners } from "./aspect-winners";
 import { compactUnitForBudget } from "./unit-compaction";
@@ -1016,39 +1016,35 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
       sotaDiagnostics!.entityCount = list.length;
       if (list.length > 0) { fusionInput.entity = list; fusionWeights.entity = SOTA_FUSION_WEIGHTS.entity; }
     }
-    if (sessionTiers && (sessionTiers.aggregate || sessionTiers.hop)) {
-      // Session channels (session-channels.ts) read the pool only; user turns are scored unless the question asks
-      // what the assistant said. The hop seeds come from a first fusion of every list built so far.
+    if (sessionTiers?.aggregate) {
+      // Session aggregation channel (session-channels.ts R2) reads the pool only; user turns are scored unless the
+      // question asks what the assistant said.
       const sessionUnits = poolUnits.map((unit) => ({ id: unit.id, text: unit.text, documentId: unit.documentId }));
-      const userOnly = !questionAsksAboutAssistant(question);
-      const fuseNow = () => fuseMultiSignalChannels(fusionInput, {
-        k: sotaRrfK,
-        perChannelLimit: Math.max(sotaChannelLimit, candidateLimit),
-        weights: fusionWeights,
-      });
-      if (sessionTiers.aggregate) {
-        const aggregate = sessionAggregateList(sotaQueryTokens, sessionUnits, { userOnly, sessionLimit: sessionTiers.sessionLimit });
-        sotaDiagnostics!.sessionAggregateCount = aggregate.list.length;
-        sotaDiagnostics!.sessionMatchedCount = aggregate.matchedSessionCount;
-        if (aggregate.list.length > 0) { fusionInput.session = aggregate.list; fusionWeights.session = SOTA_FUSION_WEIGHTS.session; }
-      }
-      if (sessionTiers.hop) {
-        const hop = sessionHopList(
-          sotaQueryTokens,
-          sessionUnits,
-          fuseNow().map((item) => ({ id: item.id, score: item.fusedScore })),
-          { userOnly, sessionLimit: sessionTiers.sessionLimit, hopSeeds: sessionTiers.hopSeeds },
-        );
-        sotaDiagnostics!.sessionHopCount = hop.list.length;
-        sotaDiagnostics!.sessionHopSeedCount = hop.seedSessionCount;
-        if (hop.list.length > 0) { fusionInput.sessionHop = hop.list; fusionWeights.sessionHop = SOTA_FUSION_WEIGHTS.sessionHop; }
-      }
+      const aggregate = sessionAggregateList(sotaQueryTokens, sessionUnits, { userOnly: !questionAsksAboutAssistant(question), sessionLimit: sessionTiers.sessionLimit });
+      sotaDiagnostics!.sessionAggregateCount = aggregate.list.length;
+      sotaDiagnostics!.sessionMatchedCount = aggregate.matchedSessionCount;
+      if (aggregate.list.length > 0) { fusionInput.session = aggregate.list; fusionWeights.session = SOTA_FUSION_WEIGHTS.session; }
     }
     fused = fuseMultiSignalChannels(fusionInput, {
       k: sotaRrfK,
       perChannelLimit: Math.max(sotaChannelLimit, candidateLimit),
       weights: fusionWeights,
     });
+    if (sessionTiers?.hop) {
+      // Session hop (R3) is an additive score boost on the fused ranking, seeded by its own top sessions. It never
+      // adds a list and never touches a seed session, so it cannot demote one.
+      const sessionUnits = poolUnits.map((unit) => ({ id: unit.id, text: unit.text, documentId: unit.documentId }));
+      const keyOfUnit = new Map(sessionUnits.map((unit) => [unit.id, sessionKeyOf(unit)]));
+      const hop = sessionHopSimilarity(
+        sessionUnits,
+        fused.map((item) => ({ id: item.id, score: item.fusedScore })),
+        { userOnly: !questionAsksAboutAssistant(question), hopSeeds: sessionTiers.hopSeeds },
+      );
+      const boosted = applySessionHopBoost(fused, hop, (id) => keyOfUnit.get(id), { hopBoost: sessionTiers.hopBoost });
+      sotaDiagnostics!.sessionHopSeedCount = hop.seedSessionCount;
+      sotaDiagnostics!.sessionHopCount = boosted.boostedUnitCount;
+      fused = boosted.fused;
+    }
   }
 
   // Text is fetched once, here, for only the fused survivors -- ranking ran on IDs alone,

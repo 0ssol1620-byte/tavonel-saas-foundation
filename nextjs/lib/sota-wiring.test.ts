@@ -440,7 +440,7 @@ describe("sessionChannels switch", () => {
   });
 
   it("accepts documented shapes and fails closed on malformed ones", () => {
-    const full = { sessionChannels: { aggregate: true, hop: false, evidence: true, depth: true, sessionLimit: 10, hopSeeds: 2, windowSessions: 3 } };
+    const full = { sessionChannels: { aggregate: true, hop: false, evidence: true, depth: true, sessionLimit: 10, hopSeeds: 2, hopBoost: 0.4, windowSessions: 3 } };
     expect(assertSotaWiringConfig(full)).toEqual(full);
     expect(assertSotaWiringConfig({ sessionChannels: true })).toEqual({ sessionChannels: true });
     for (const bad of [
@@ -453,13 +453,19 @@ describe("sessionChannels switch", () => {
       { sessionChannels: { sessionLimit: 101 } },
       { sessionChannels: { hopSeeds: 11 } },
       { sessionChannels: { hopSeeds: 1.5 } },
+      { sessionChannels: { hopBoost: -0.1 } },
+      { sessionChannels: { hopBoost: 1.5 } },
+      { sessionChannels: { hopBoost: "0.2" } },
+      { sessionChannels: { hopBoost: Number.NaN } },
       { sessionChannels: { windowSessions: 21 } },
       { sessionChannels: { windowSessions: "5" } },
     ]) expect(() => assertSotaWiringConfig(bad)).toThrow();
   });
 
-  it("registers its two RRF weights at 0.5 each", () => {
+  it("registers the R2 RRF weight at 0.5; R3 (hop) is an additive boost, not an RRF list, so it has no fusion weight", () => {
     expect(SOTA_FUSION_WEIGHTS.session).toBe(0.5);
-    expect(SOTA_FUSION_WEIGHTS.sessionHop).toBe(0.5);
+    expect("sessionHop" in SOTA_FUSION_WEIGHTS).toBe(false);
+    expect(resolveSessionChannelsConfig({ hopBoost: 0.4 })?.hopBoost).toBe(0.4);
+    expect(resolveSessionChannelsConfig(true)?.hopBoost).toBe(SESSION_CHANNELS_DEFAULT.hopBoost);
   });
 });
