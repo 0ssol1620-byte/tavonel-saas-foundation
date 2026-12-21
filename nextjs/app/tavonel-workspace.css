@@ -420,9 +420,15 @@
 
 
   /* The guardrail line is a paragraph, not a toast: it stays in flow and its lead-in stays
-  inline, so "Guardrail active." does not break onto a column of its own. */
+  inline, so "Guardrail active." does not break onto a column of its own.
 
-  .notice.static { display: block; position: static; transform: none; max-width: none; box-shadow: none; background: var(--g2); }
+  z-index is reset with the rest of the toast geometry. `.notice` carries z-index: 70 for the
+  fixed toast; `position: static` alone does not drop it, because a flex or grid item takes
+  z-index whatever its position. In the workspace the notice (e.g. the Ask world picker's
+  "This workspace has 2 active Worlds") is such an item, so it painted above the rail's More
+  panel (z-index 12) and the two overlapped on a phone. */
+
+  .notice.static { display: block; position: static; transform: none; z-index: auto; max-width: none; box-shadow: none; background: var(--g2); }
 
   .notice.static strong { color: var(--text-hi); font-weight: 500; margin-right: 6px; }
 
@@ -456,7 +462,6 @@
 
   .board-rows > li {
     border: 1px solid var(--hairline);
-    border-left: 2px solid var(--hairline-hi);
     border-radius: var(--r-inst);
     background: var(--ground);
     padding: 12px 13px;
@@ -474,7 +479,7 @@
   /* A held document is the one thing on this board that wants a person, so it is the one thing
   marked. It is marked in the "changed" tone, not a failure tone: nothing is broken. */
 
-  .board-rows > li[data-held="1"] { border-left-color: var(--changed); }
+  .board-rows > li[data-held="1"] { border-color: color-mix(in srgb, var(--changed) 45%, var(--hairline)); background: color-mix(in srgb, var(--changed) 6%, var(--ground)); }
 
   .board-transfer { height: 2px; background: var(--seam); border-radius: var(--r-paper); overflow: hidden; }
 
@@ -823,7 +828,7 @@
 
   .ask-studio form { display: flex; flex-direction: column; gap: 9px; align-items: flex-start; }
 
-  .ask-result.abstained { border-left-color: var(--changed); }
+  .ask-result.abstained { border-color: color-mix(in srgb, var(--changed) 45%, var(--hairline)); background: color-mix(in srgb, var(--changed) 6%, var(--g2)); }
 
   .ask-result.abstained > strong { color: var(--changed); }
 }
@@ -849,7 +854,7 @@
 
   .studio-heading > a { color: var(--verified); font-family: var(--f-sans); font-size: var(--t-1); text-decoration: none; border-bottom: 1px solid var(--verified-dim); padding: 7px 0 4px; }
 
-  .connection-notice { margin: 0; border-left: 2px solid var(--unresolved); background: var(--g1); color: var(--text-lo); padding: 10px 13px; font-family: var(--f-sans); font-size: var(--t-1); }
+  .connection-notice { margin: 0; border: 1px solid color-mix(in srgb, var(--unresolved) 36%, var(--hairline)); border-radius: var(--r-inst); background: color-mix(in srgb, var(--unresolved) 6%, var(--g1)); color: var(--text-lo); padding: 10px 13px; font-family: var(--f-sans); font-size: var(--t-1); }
 
   .connection-layout, .developer-layout { display: grid; grid-template-columns: minmax(280px, 0.72fr) minmax(0, 1.28fr); gap: 1px; background: var(--seam); border: 1px solid var(--hairline); }
 
@@ -1285,10 +1290,6 @@
   .board-list > li { background: var(--ground); border-bottom: 1px solid var(--hairline); }
 
   .board-list > li:last-child { border-bottom: 0; }
-
-  .board-list > li[data-status="attention"] { box-shadow: inset 2px 0 0 var(--changed); }
-
-  .board-list > li[data-status="failed"] { box-shadow: inset 2px 0 0 var(--failed); }
 
 
   /* Four children -- name, stage, status, chevron -- so four tracks. The three-track version

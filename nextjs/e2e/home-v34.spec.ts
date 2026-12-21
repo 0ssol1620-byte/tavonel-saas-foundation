@@ -76,7 +76,7 @@ test("the bands of Home butt against one another, none collapsed and none an oce
   }
 });
 
-test("the figures Home prints are the ones in the verified corpus it serves", async ({ page, request }, testInfo) => {
+test("Home serves the verified corpus and prints none of its tallies", async ({ page, request }, testInfo) => {
   test.skip(testInfo.project.name !== "1440", "one width: a data contract");
   const response = await request.get(PUBLIC_CORPUS_PATH);
   expect(response.ok(), "the corpus file is served").toBe(true);
@@ -86,15 +86,16 @@ test("the figures Home prints are the ones in the verified corpus it serves", as
   const corpus = JSON.parse(bytes.toString("utf8")) as { nodes: unknown[]; edges: unknown[]; sources: Record<string, unknown> };
 
   await page.goto("/");
-  const printed = await page.locator("#walkthrough [data-corpus-stats] > div").evaluateAll(rows =>
-    Object.fromEntries(rows.map(row => [row.querySelector("dt")!.textContent!.trim(), row.querySelector("dd")!.textContent!.trim()])),
-  );
-  expect(printed).toEqual({
-    Records: count(corpus.nodes.length),
-    Relationships: count(corpus.edges.length),
-    "Public sources": count(Object.keys(corpus.sources).length),
-  });
-  // The proof trace under the hero restates the same two figures (the hero's art is the film, not the World canvas).
-  await expect(page.locator('[data-proof-trace]'))
-    .toContainText(`${count(corpus.nodes.length)} records, ${count(corpus.edges.length)} relationships`);
+  // The landing names the five layers and the region check; it prints no tally of a corpus this size.
+  await expect(page.locator("#walkthrough [data-corpus-stats]")).toHaveCount(0);
+  await expect(page.locator("#walkthrough [data-corpus-layers] h4")).toHaveText(["Sources", "Entities", "Concepts", "Claims", "Changes"]);
+  await expect(page.locator("#walkthrough [data-bbox-verification]")).toContainText("Source-backed bbox verification");
+  const visible = [
+    await page.locator("[data-proof-trace]").innerText(),
+    await page.locator("[data-corpus-index]").innerText(),
+  ].join("\n");
+  for (const n of [corpus.nodes.length, corpus.edges.length, Object.keys(corpus.sources).length]) {
+    expect(visible, `the landing prints the corpus tally ${count(n)}`).not.toMatch(new RegExp(`(?<![\\w.,])${count(n).replace(",", "\\,")}(?![\\w.,])`));
+  }
+  await expect(page.locator("[data-proof-trace]")).toContainText("Public reference corpus");
 });
