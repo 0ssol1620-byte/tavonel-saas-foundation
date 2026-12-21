@@ -10,6 +10,7 @@ import "@/app/product-polish.css";
 import { Fragment } from "react";
 import type { Metadata } from "next";
 import { routeViewport } from "@/lib/v34/route-metadata";
+import { NOT_FOUND_METADATA } from "@/lib/not-found-metadata";
 import Link from "next/link";
 import type { Route } from "next";
 import { notFound } from "next/navigation";
@@ -64,7 +65,8 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
   const record = findCookbook(slug);
-  if (!record) return {};
+  // An unknown slug 404s in the page; the head says the same rather than inheriting the root layout's.
+  if (!record) return NOT_FOUND_METADATA;
   const outcome = orderedSections(record).find((section) => section.key === "outcome");
   return {
     title: `${record.title} — TAVONEL`,

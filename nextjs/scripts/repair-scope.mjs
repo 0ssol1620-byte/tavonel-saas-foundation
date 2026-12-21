@@ -4605,6 +4605,14 @@ export const AFFECTED_GROUPS = Object.freeze([
   // so the registry and runtime suites it exercises are the executed checks here. Never nativeReuse.
   affectedGroup('retrieval-model-registry-contract', /^nextjs\/lib\/retrieval-model-registry\.test\.mjs$/,
     { unitFiles: ['lib/retrieval-registry-cutover.test.ts', 'lib/retrieval-runtime-config.test.ts'] }),
+  // Route-level 404 metadata and the /trust jump index (2026-12-21, PR #530): the shared not-found head
+  // (lib/not-found-metadata.ts) and the retired-URL stubs that carry it (/customers, /film-2/3/4,
+  // /research/experiments), plus the explicit index entries PolicyJumpIndex now accepts for /trust.
+  // Their two direct suites render the heads and the jump nav; unit-only, no browser, DB or worker lane.
+  // Product UI and head output, so never nativeReuse.
+  affectedGroup('routes-meta-404-cleanup',
+    /^nextjs\/(?:app\/(?:customers|film-[234]|research\/experiments)\/page\.tsx|components\/policy-jump-index\.tsx|lib\/(?:not-found-metadata(?:\.test)?|trust-jump-index\.test)\.ts)$/,
+    { unitFiles: ['lib/not-found-metadata.test.ts', 'lib/trust-jump-index.test.ts'] }),
   // Section list-continuation stitching (2026-12-21, Wave 2 R4 q-d02): query-time stitch of a
   // colon-terminated list lead-in fragment to its same-page reading-order continuation, wired
   // into the retrieval pipeline and store. Its own suite plus the pipeline/store suites that

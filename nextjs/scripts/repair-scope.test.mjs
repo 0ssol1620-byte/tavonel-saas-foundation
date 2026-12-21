@@ -4284,6 +4284,24 @@ test('affected Wave 2 R4 reader forensics owners: q-b08 fixture, LoCoMo context,
   }
 });
 
+test('affected PR #530 routes metadata and 404 cleanup owner maps its nine exact endpoints to their two suites', () => {
+  const paths = ['nextjs/app/customers/page.tsx', 'nextjs/app/film-2/page.tsx', 'nextjs/app/film-3/page.tsx',
+    'nextjs/app/film-4/page.tsx', 'nextjs/app/research/experiments/page.tsx', 'nextjs/components/policy-jump-index.tsx',
+    'nextjs/lib/not-found-metadata.test.ts', 'nextjs/lib/not-found-metadata.ts', 'nextjs/lib/trust-jump-index.test.ts'];
+  const unitFiles = ['lib/not-found-metadata.test.ts', 'lib/trust-jump-index.test.ts'];
+  for (const path of paths) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['routes-meta-404-cleanup'], path);
+    const map = affectedMap([affectedRecord('M', [path])]);
+    assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles],
+      [[], [], ['routes-meta-404-cleanup'], [...unitFiles].sort(), []], path);
+  }
+  for (const sibling of ['nextjs/app/film-5/page.tsx', 'nextjs/app/customers/page.tsx.bak', 'nextjs/app/research/experiments/page.tsx.bak',
+    'nextjs/components/policy-jump-index.test.tsx', 'nextjs/lib/trust-jump-index.ts', 'nextjs/lib/not-found-metadata.mjs']) {
+    const unknown = affectedMap([affectedRecord('A', [sibling], '000000')]);
+    assert.deepEqual([unknown.failures, unknown.unmappedPaths], [['unmapped changed endpoint: ' + sibling], [sibling]], sibling);
+  }
+});
+
 test('affected P0 dark unification endpoints: the callback layout and change-inbox sheet map to their owner; neighbours stay unmapped', () => {
   const paths = ['nextjs/app/auth/callback/layout.tsx', 'nextjs/components/change-inbox.module.css'];
   const unitFiles = ['lib/change-inbox.test.ts', 'lib/page-metadata.test.ts', 'lib/v34/route-metadata.test.ts', 'lib/v34/tokens.test.ts', 'lib/workspace-mobile-layout.test.ts'];

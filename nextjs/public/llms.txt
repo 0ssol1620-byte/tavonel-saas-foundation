@@ -34,7 +34,7 @@ For agents connecting directly: the remote MCP endpoint is /api/mcp on tavonel.c
 - [Solutions](https://tavonel.com/solutions): The five documented uses, each linking to its own page: who it is for, the path from source to World, what the workflow leaves behind, and where it stops. A described use, not a completed customer case.
 - [Personal](https://tavonel.com/personal): Compile your own PDFs into a World of your own, cite answers back to the page they came from and revoke any API key at any time.
 - [Research](https://tavonel.com/research): Keeping papers, datasets and notes as a World where every claim links to its source.
-- [Research notes](https://tavonel.com/research/notes): Measurements, limitations and experiment notes.
+- [Research notes](https://tavonel.com/research/notes): How benchmark results are qualified, what evidence each result must carry and how to verify the public reproducibility sample.
 - [Research program](https://tavonel.com/research/program): The open problems in compiling documents into evidence-bound, versioned knowledge.
 - [Markets](https://tavonel.com/markets): Explore a compiled sample of SEC filings, follow each figure to the filing that states it and compare periods side by side.
 - [Engineering](https://tavonel.com/engineering): Keep standards and procedures as a World where each requirement cites its source and a revision shows which controls changed.

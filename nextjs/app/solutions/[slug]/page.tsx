@@ -10,6 +10,7 @@ import "@/app/tavonel-solutions.css";
 import "@/app/product-polish.css";
 import type { Metadata, Route } from "next";
 import { routeViewport } from "@/lib/v34/route-metadata";
+import { NOT_FOUND_METADATA } from "@/lib/not-found-metadata";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PublicPageShell } from "@/components/public-page-shell";
@@ -249,7 +250,8 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
   const solution = SOLUTIONS[slug as SolutionSlug];
-  if (!solution) return {};
+  // An unknown slug 404s in the page; the head says the same rather than inheriting the root layout's.
+  if (!solution) return NOT_FOUND_METADATA;
   return {
     /*
       G1-029. Five titles were all-caps, which a browser tab and a search result render literally.

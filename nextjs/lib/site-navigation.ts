@@ -24,18 +24,21 @@ export type SiteLink = { href: string; label: string };
   Landing V2, 2026-09-19 (blueprint §8, contract D2). Three became five, and the bar is the
   reader's map of the site rather than the three destinations a pilot visitor was steered to.
 
-  "How it works" owns /how-it-works: the source-to-World process. /product presents the
-  resulting World and its uses. The deeper category guide remains at /knowledge-compiler.
+  "How it works" owns /methods: the source-to-World process. /platform presents the
+  resulting World and its uses. The deeper category guide remains at /journal/compiler.
+
+  The retired V34 URLs (/product, /how-it-works, /resources) are 308 sources, so the bar links
+  their final destinations directly and saves a redirect hop.
 
   Integrations leaves the bar. It is one Product-group destination among several and it was
   holding a top-level slot while Docs and Resources -- the two things an evaluating engineer looks
-  for first -- had none. It is still a footer row, still linked from /sources, and its URL has not
-  moved.
+  for first -- had none. It is still a footer row, still linked from /sources, at its final
+  destination /connect.
 */
 export const CUSTOMER_NAV: readonly SiteLink[] = [
-  { href: "/product", label: "Product" },
-  { href: "/how-it-works", label: "How it works" },
-  { href: "/resources", label: "Resources" },
+  { href: "/platform", label: "Product" },
+  { href: "/methods", label: "How it works" },
+  { href: "/journal", label: "Resources" },
   { href: "/docs", label: "Docs" },
   { href: "/pricing", label: "Pricing" },
 ] as const;
@@ -60,7 +63,7 @@ export const HEADER_NAV: readonly SiteLink[] = CUSTOMER_NAV.filter((link) => lin
   header marks `aria-current="page"` only on the item's own URL.
 */
 const NAV_ALSO_OWNS: Readonly<Record<string, readonly string[]>> = {
-  "/resources": ["/research", "/evidence", "/reproducibility", "/benchmarks", "/changelog", "/guide"],
+  "/journal": ["/research", "/evidence", "/reproducibility", "/benchmarks", "/changelog", "/guide"],
 };
 
 export function customerNavCurrent(href: string, pathname: string): "page" | "location" | undefined {
@@ -198,18 +201,18 @@ export const KO_CHROME = {
     the English labels; product names (TAVONEL, MCP, API) are not translated.
   */
   footerLinks: {
-    "/product": "제품",
+    "/platform": "제품",
     "/guide": "제품 가이드",
     "/solutions": "솔루션",
-    "/integrations": "연동",
+    "/connect": "연동",
     "/sources": "지원 파일",
-    "/knowledge-compiler": "지식 컴파일러",
+    "/journal/compiler": "지식 컴파일러",
     "/enterprise": "엔터프라이즈",
     "/pricing": "요금",
     "/benchmarks": "방법론",
     "/research": "리서치",
     "/evidence": "증거",
-    "/resources": "자료",
+    "/journal": "자료",
     "/docs": "문서",
     "/api": "API",
     "/developers": "MCP와 에이전트",
@@ -354,7 +357,7 @@ export const RESOURCE_TAG_LABELS: Record<ResourceTag, string> = {
 export const resourceFilterHref = (tag: ResourceTag) => `/journal#find-${tag}`;
 
 export const PRIMARY_NAV: readonly SiteLink[] = [
-  { href: "/product", label: "Product" },
+  { href: "/platform", label: "Product" },
   /*
     BA-039: the label "Solutions" now goes to the section, not to one of its five detail pages.
 
@@ -364,12 +367,12 @@ export const PRIMARY_NAV: readonly SiteLink[] = [
     `app/sitemap.ts`; this is the other half, and `lib/site-nav-model.test.ts` pins it.
   */
   { href: "/solutions", label: "Solutions" },
-  { href: "/integrations", label: "Integrations" },
+  { href: "/connect", label: "Integrations" },
   { href: "/developers", label: "Developers" },
   { href: "/security", label: "Security" },
   { href: "/pricing", label: "Pricing" },
   { href: "/sources", label: "Sources" },
-  { href: "/resources", label: "Resources" },
+  { href: "/journal", label: "Resources" },
 ] as const;
 
 /** What the Resources hub collects. Also the Resources dropdown, when there is one. */
@@ -389,7 +392,7 @@ export const RESOURCE_LINKS: readonly ResourceLink[] = [
     workflows: ["compile-and-review", "use-elsewhere", "handle-a-revision"],
     column: "learn",
   },
-  { href: "/knowledge-compiler", label: "Knowledge Compiler guide", purposes: ["learn"], workflows: [], column: "learn" },
+  { href: "/journal/compiler", label: "Knowledge Compiler guide", purposes: ["learn"], workflows: [], column: "learn" },
   /*
     EN-1: the product guide, EN and KO. Every chapter ends at the screen where the open product
     stops, so it is an "evaluate" entry as much as a "learn" one.
@@ -453,10 +456,10 @@ export const FOOTER_GROUPS: readonly { title: string; links: readonly SiteLink[]
   {
     title: "Product",
     links: [
-      { href: "/product", label: "Product" },
+      { href: "/platform", label: "Product" },
       // BA-039: the section, not one of its five pages. Same change as `PRIMARY_NAV` above.
       { href: "/solutions", label: "Solutions" },
-      { href: "/integrations", label: "Integrations" },
+      { href: "/connect", label: "Integrations" },
       /*
         Added when the bar stopped carrying a flat "Sources" link (IA redesign, 2026-09-11).
 
@@ -473,7 +476,7 @@ export const FOOTER_GROUPS: readonly { title: string; links: readonly SiteLink[]
         inside other pages and are what a reader who arrived on a docs page is looking for -- and
         the only way to any of them was a link in running text on a page they might never open.
       */
-      { href: "/knowledge-compiler", label: "Knowledge Compiler" },
+      { href: "/journal/compiler", label: "Knowledge Compiler" },
       { href: "/enterprise", label: "Enterprise" },
       { href: "/pricing", label: "Pricing" },
     ],
@@ -489,7 +492,7 @@ export const FOOTER_GROUPS: readonly { title: string; links: readonly SiteLink[]
       { href: "/benchmarks", label: "Methodology" },
       { href: "/research", label: "Research" },
       { href: "/evidence", label: "Evidence" },
-      { href: "/resources", label: "Resources" },
+      { href: "/journal", label: "Resources" },
     ],
   },
   {
@@ -661,14 +664,14 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   {
     section: "product",
     label: "Product",
-    overviewHref: "/product",
+    overviewHref: "/platform",
     columns: [
       {
         title: "Understand the product",
         items: [
-          { href: "/product", label: "Product overview" },
-          { href: "/product/document-understanding", label: "Document understanding" },
-          { href: "/product/compiled-world", label: "Compiled World" },
+          { href: "/platform", label: "Product overview" },
+          { href: "/compiler", label: "Document understanding" },
+          { href: "/world", label: "Compiled World" },
         ],
       },
       {
@@ -693,7 +696,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         title: "Sources, connections and trust",
         items: [
           { href: "/sources", label: "Sources", description: "What TAVONEL reads, and what survives the read" },
-          { href: "/integrations", label: "Connect sources" },
+          { href: "/connect", label: "Connect sources" },
           { href: "/trust", label: "Trust Center" },
         ],
       },
@@ -741,7 +744,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   {
     section: "resources",
     label: "Resources",
-    overviewHref: "/resources",
+    overviewHref: "/journal",
     columns: [
       // An approved execution guide belongs in this column. `/cookbooks` is a draft route in
       // another lane and a draft is not advertised, so nothing links to it from here yet.
@@ -755,7 +758,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       { title: "Learn and do", items: /*#__PURE__*/ resourceColumn("learn") },
       { title: "Verify and compare", items: /*#__PURE__*/ resourceColumn("verify") },
     ],
-    featured: { href: "/resources", label: "All resources" },
+    featured: { href: "/journal", label: "All resources" },
   },
 ] as const;
 
@@ -785,16 +788,19 @@ export const NAV_PENDING_HREFS: readonly string[] = [] as const;
   which is the honest answer for `/contact`, `/login` and every workspace route.
 */
 const SECTION_BY_PATH: Readonly<Record<string, NavSection>> = {
+  "/platform": "product",
+  "/methods": "product",
+  "/compiler": "product",
+  "/world": "product",
+  "/connect": "product",
   "/sources": "product",
-  "/integrations": "product",
   "/trust": "product",
   "/security": "product",
   "/developers": "developers",
   "/api": "developers",
-  "/resources": "resources",
+  "/journal/compiler": "resources",
   "/explore": "resources",
   "/guide": "resources",
-  "/knowledge-compiler": "resources",
   "/benchmarks": "resources",
   "/benchmarks/gdp-pdf": "resources",
   "/changelog": "resources",
@@ -804,10 +810,10 @@ const SECTION_BY_PATH: Readonly<Record<string, NavSection>> = {
 };
 
 const SECTION_BY_PREFIX: readonly (readonly [string, NavSection])[] = [
-  ["/product", "product"],
   ["/solutions", "solutions"],
   ["/docs", "developers"],
   ["/research", "resources"],
+  ["/journal", "resources"],
 ] as const;
 
 export function navSectionForPath(pathname: string): NavSection | null {

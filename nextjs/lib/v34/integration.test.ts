@@ -182,18 +182,25 @@ describe("redirects", () => {
   });
 
   /*
-    Crawl budget: a link that targets a retired source costs every crawler a 308 hop. These three
-    rendered surfaces (/pricing FAQ, the /explore closing note and end actions) pointed at
-    /knowledge-compiler and /integrations after those became 308s; they link the final page now.
-    /explore still reads `/product` from the legacy PRIMARY_NAV list (lib/site-navigation.ts, left
-    alone on purpose), so that one hop is the only retired source allowed, and only there.
+    Crawl budget: a link that targets a retired source costs every crawler a 308 hop. The pricing
+    FAQ, /explore, the legacy Home chrome (lib/site-navigation.ts and public-site-chrome.tsx), the
+    /journal hub and the 404's recovery tile all pointed at retired sources after those became
+    308s; they link the final page now, and this list grows with each surface cleaned up.
   */
-  it.each(["components/pricing-page-client.tsx", "components/explore/explore-stage.tsx", "lib/explore-story.ts"])(
+  const COMMENTED = /\{\s*\/\*[\s\S]*?\*\/\s*\}|\/\*[\s\S]*?\*\//g;
+  it.each([
+    "components/pricing-page-client.tsx",
+    "components/explore/explore-stage.tsx",
+    "lib/explore-story.ts",
+    "lib/site-navigation.ts",
+    "components/public-site-chrome.tsx",
+    "app/not-found.tsx",
+  ])(
     "%s links no retired source, only the final destination",
     async (file) => {
-      const source = read(file);
-      const allowed = file.includes("explore-stage") ? ["/product"] : [];
-      for (const r of (await redirects()).filter((entry) => !entry.source.includes(":") && !entry.source.startsWith("/ko") && !allowed.includes(entry.source))) {
+      // Comments name the retired paths they explain; only rendered code is a link.
+      const source = read(file).replace(COMMENTED, " ");
+      for (const r of (await redirects()).filter((entry) => !entry.source.includes(":") && !entry.source.startsWith("/ko"))) {
         // `/arena` is checked as a quoted literal; a path that merely starts the same (e.g. /product/x) is not matched.
         expect(source, `${file} links ${r.source}, which 308s to ${r.destination}`).not.toMatch(new RegExp(`["'\`]${r.source}["'\`]`));
       }

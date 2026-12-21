@@ -55,7 +55,7 @@ export const viewport: Viewport = { colorScheme: "dark", themeColor: DEEP_THEME_
 
 /** The four places a broken or expired TAVONEL link is most often trying to reach. */
 const RECOVERY = [
-  ["Product", "What a Knowledge Compiler does, and what comes out of one.", "/product"],
+  ["Product", "What a Knowledge Compiler does, and what comes out of one.", "/platform"],
   ["Documentation", "Quickstart, concepts, the API contract, error codes and limits.", "/docs"],
   ["Pricing", "Plans and measured compute, with the gates stated before you buy.", "/pricing"],
   ["Trust Center", "The data path, the processors, the legal terms and the open questions.", "/trust"],

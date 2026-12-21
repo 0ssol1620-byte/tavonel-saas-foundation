@@ -39,7 +39,7 @@ export const REFERENCE = {
   items: [
     { href: "/docs" as Route, label: "Documentation", text: "Quickstart, concepts, supported files, compiling, review, and using a World through Ask, the API and MCP." },
     { href: "/cookbooks" as Route, label: "Cookbooks", text: "Task guides that take one piece of work through the product, each published ahead of a recorded run." },
-    { href: "/research/notes" as Route, label: "Research notes", text: "What we measured and how: each figure with its denominator, the conditions it was measured under and a receipt you can download and check." },
+    { href: "/research/notes" as Route, label: "Research notes", text: "How benchmark results are qualified: what each result must carry, and how to verify the public reproducibility sample." },
     { href: "/benchmarks" as Route, label: "Benchmarks", text: "The metric families, the receipt a result must carry, and the rules that decide whether it may be compared." },
     { href: "/changelog" as Route, label: "Changelog", text: "What changed, in the order it changed, written for the people using it." },
     { href: "/reproducibility" as Route, label: "Reproducibility", text: "Fixture identity and the material needed to reproduce a published run." },
@@ -70,7 +70,7 @@ const HUB_TEXT: Readonly<Record<string, string>> = {
   "Knowledge Compiler guide": "What a Knowledge Compiler is, and how it differs from a parser, a RAG pipeline and a graph database.",
   "Product guide": "How to use what TAVONEL offers today, screen by screen, and where each screen stops.",
   API: "Endpoints, authentication, errors and limits, with the machine-readable OpenAPI document alongside.",
-  Research: "The open problems in compiling documents into evidence-bound, versioned knowledge.",
+  Research: "A research record that cites its sources: the public TRAPPIST-1 corpus, where every claim links to the passage it came from.",
   Evidence: "What an exact source location is for each kind of source, how a result stays bound to one, and how to verify a signed package.",
 };
 

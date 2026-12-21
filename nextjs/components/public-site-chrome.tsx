@@ -212,7 +212,7 @@ export function PublicSiteHeader({
   order, labelled exactly as `FOOTER_GROUPS` labels them, so the compact row introduces no string. A
   route missing from it fails the render rather than printing a link the full footer does not have.
 */
-const COMPACT_FOOTER_HREFS = ["/knowledge-compiler", "/enterprise", "/trust", "/security", "/status", "/subprocessors", "/contact"] as const;
+const COMPACT_FOOTER_HREFS = ["/journal/compiler", "/enterprise", "/trust", "/security", "/status", "/subprocessors", "/contact"] as const;
 
 export function compactFooterLinks(groups: typeof FOOTER_GROUPS = FOOTER_GROUPS) {
   const all = groups.flatMap((group) => group.links);

@@ -23,14 +23,23 @@ import PageTocList from "@/components/docs/page-toc-list";
   `IndexedPolicyBody` wraps the document's markup; `PolicyJumpIndex` marks where the index goes.
   The walk only descends into host elements and fragments -- a heading inside another component
   is that component's to index -- and a document with fewer than three sections gets no index.
+  A document whose sections are rendered by components can hand the marker an explicit `entries`
+  list; the ids must match the ids those headings render.
 */
 type Entry = { id: string; text: string };
 
 const slug = (text: string) =>
   text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "section";
 
-/** Marker only. Rendered on its own, outside `IndexedPolicyBody`, it renders nothing. */
-export default function PolicyJumpIndex() {
+/**
+ * Marker only. Rendered on its own, outside `IndexedPolicyBody`, it renders nothing.
+ *
+ * `entries` is for a page whose `h2` headings live inside child components, which the tree walk
+ * below deliberately does not expand. When it is supplied, those entries are the index instead
+ * of the headings the walk would otherwise collect.
+ */
+export default function PolicyJumpIndex({ entries }: { entries?: readonly Entry[] } = {}) {
+  void entries;
   return null;
 }
 
@@ -43,6 +52,21 @@ function textOf(node: ReactNode): string {
 }
 
 const isHost = (el: ReactElement) => typeof el.type === "string" || el.type === Fragment;
+
+/** The entries handed to the marker, if a page declared its own index. */
+function explicitEntries(node: ReactNode): readonly Entry[] | undefined {
+  let found: readonly Entry[] | undefined;
+  Children.forEach(node, (child) => {
+    if (found || !isValidElement(child)) return;
+    const el = child as ReactElement<{ children?: ReactNode; entries?: readonly Entry[] }>;
+    if (el.type === PolicyJumpIndex) {
+      if (el.props.entries?.length) found = el.props.entries;
+      return;
+    }
+    if (isHost(el)) found = explicitEntries(el.props.children);
+  });
+  return found;
+}
 
 function count(node: ReactNode, level: "h2" | "h3"): number {
   let n = 0;
@@ -78,7 +102,8 @@ export function IndexedPolicyBody({ children }: { children: ReactNode }) {
     level is that page's to fix, and until it is, an index keyed only to `h2` silently skips the
     longest page in the set. The two levels are never mixed.
   */
-  const level: "h2" | "h3" = count(children, "h2") >= 3 ? "h2" : "h3";
+  const explicit = explicitEntries(children);
+  const level: "h2" | "h3" = explicit || count(children, "h2") >= 3 ? "h2" : "h3";
   const entries: Entry[] = [];
   const used = new Set<string>();
 
@@ -88,9 +113,9 @@ export function IndexedPolicyBody({ children }: { children: ReactNode }) {
       const el = child as ReactElement<{ children?: ReactNode; id?: string }>;
       if (el.type === PolicyJumpIndex) {
         // The array is complete by the time React renders the nav: this walk finishes first.
-        return <JumpNav entries={entries} />;
+        return <JumpNav entries={explicit ? [...explicit] : entries} />;
       }
-      if (el.type === level) {
+      if (!explicit && el.type === level) {
         const text = textOf(el.props.children).trim();
         if (!text) return child;
         let id = el.props.id ?? slug(text);
@@ -108,5 +133,5 @@ export function IndexedPolicyBody({ children }: { children: ReactNode }) {
 
   const body = walk(children);
   // Two headings are a heading pair, not a document that needs an index; the marker then renders nothing.
-  return <>{entries.length >= 3 ? body : children}</>;
+  return <>{(explicit ?? entries).length >= 3 ? body : children}</>;
 }

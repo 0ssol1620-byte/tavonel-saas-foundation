@@ -130,7 +130,7 @@ describe("the moved body is whole", () => {
     for (const path of [RETAINED.notes, RETAINED.benchmarks, RETAINED.reproducibility, RETAINED.trust, v34Route("evidence").path]) {
       expect(html, path).toContain(`href="${path}"`);
     }
-    expect(html).toContain("Read what was measured");
+    expect(html).toContain("Read how results are qualified");
   });
 
   /*
@@ -146,7 +146,7 @@ describe("the moved body is whole", () => {
     expect(body.text).toContain('<TrustNext from="/research/program" heading="h3" />');
     expect(body.text).toContain(`<TrustNext from="${PROGRAM_STEP}" heading="h3" />`);
     expect(html).toContain('class="stack trust-next"');
-    expect(html).toMatch(/<a\b[^>]*\bhref="\/research\/notes"[^>]*>Read what was measured<\/a>/);
+    expect(html).toMatch(/<a\b[^>]*\bhref="\/research\/notes"[^>]*>Read how results are qualified<\/a>/);
   });
 });
 
