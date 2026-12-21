@@ -4639,6 +4639,12 @@ export const AFFECTED_GROUPS = Object.freeze([
   // route, DB or browser lane. Never nativeReuse.
   affectedGroup('retrieval-claim-sentences', /^nextjs\/lib\/claim-sentences(?:\.test)?\.ts$/,
     { unitFiles: ['lib/claim-sentences.test.ts', 'lib/collection-compiler.test.ts', 'lib/retrieval-units.test.ts'] }),
+  // World-graph field counts (2026-12-21): the per-filing claim counts the opening films' field splits its
+  // clusters by are read off the compiled Explore sample, so they move with the claim splitter. The graph
+  // suite pins the proportions; the sample and solution-proof suites pin the counts they are quoted from.
+  // Pure data over the sample, no route, DB or browser lane. Never nativeReuse.
+  affectedGroup('world-graph-field-counts', /^nextjs\/lib\/world-graph(?:\.test)?\.ts$/,
+    { unitFiles: ['lib/explore-sample.test.ts', 'lib/solution-proof-sample.test.ts', 'lib/world-graph.test.ts'] }),
   // P0 dark unification (2026-12-21, PR #527): the two endpoints that move onto the one dark ground
   // (#0b1012) and had no owner. app/auth/callback/layout.tsx declares the callback's viewport themeColor
   // and is read by the page-metadata suite; components/change-inbox.module.css is the inbox panel's
