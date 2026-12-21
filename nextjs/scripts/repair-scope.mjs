@@ -4039,6 +4039,14 @@ export const AFFECTED_GROUPS = Object.freeze([
     /^nextjs\/(?:lib\/ambient-motion(?:\.test)?\.ts|components\/explore\/use-ambient-motion\.ts|e2e\/world-ambient-motion\.spec\.ts)$/,
     { unitFiles: ['lib/ambient-motion.test.ts', 'lib/explore-entry-proof.test.ts', 'lib/explore-sample.test.ts', 'lib/explore-story.test.ts', 'lib/visual-world-model.test.ts', 'components/explore/evidence-workbench.test.tsx'],
       browserFiles: ['e2e/world-ambient-motion.spec.ts'] }),
+  // Explore shared selection store (2026-12-21): the pure selection contract (query parsing, URL writing,
+  // preview id), its suite, the client store and view switch that share one selection across Globe, Graph
+  // and Table, and the parallel view that reads it. Same five ordinary Explore suites and the one 1440
+  // browser spec; product UI, so never nativeReuse.
+  affectedGroup('explore-shared-store',
+    /^nextjs\/(?:lib\/explore-selection(?:\.test)?\.ts|components\/explore\/(?:parallel-view|selection-store|view-switch)\.tsx)$/,
+    { unitFiles: ['lib/explore-selection.test.ts', 'lib/explore-entry-proof.test.ts', 'lib/explore-sample.test.ts', 'lib/explore-story.test.ts', 'lib/visual-world-model.test.ts', 'components/explore/evidence-workbench.test.tsx'],
+      browserFiles: ['e2e/explore.spec.ts'] }),
   // Explore touch-targets spec (2026-12-20): the 44px mobile touch floor and the World field pager staying focused
   // and clear of the sticky header. Product QA's product-qa-shard step runs every width project with no file filter,
   // so the spec is that job's claim at 390, where both cases run; Repair has no reviewed project row for it.
