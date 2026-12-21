@@ -112,7 +112,9 @@ const EN_NUMBERS: Record<string, number> = {
   a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8,
   nine: 9, ten: 10, eleven: 11, twelve: 12,
 };
-const NUMBER_SOURCE = `\\d{1,3}|${Object.keys(EN_NUMBERS).join("|")}`;
+// "the past a week" is not English: the counted trailing form takes a number, never an article.
+const COUNT_SOURCE = `\\d{1,3}|${Object.keys(EN_NUMBERS).filter((word) => word !== "a" && word !== "an").join("|")}`;
+const VAGUE_TRAILING: Record<string, number> = { few: 4, "couple of": 3, several: 6 };
 const MONTHS = [
   "january", "february", "march", "april", "may", "june",
   "july", "august", "september", "october", "november", "december",
@@ -141,6 +143,19 @@ function dayWindow(startMs: number, endExclusiveMs: number, matchedText: string,
 function shiftMonths(anchorMs: number, months: number): number {
   const anchor = new Date(anchorMs);
   return Date.UTC(anchor.getUTCFullYear(), anchor.getUTCMonth() + months, 1);
+}
+
+/** Same day-of-month `months` away, clamped to the target month's last day (Mar 31 - 1 month = Feb 28, not Mar 3). */
+function shiftMonthsClamped(anchorMs: number, months: number): number {
+  const anchor = new Date(anchorMs);
+  const target = new Date(Date.UTC(anchor.getUTCFullYear(), anchor.getUTCMonth() + months, 1));
+  const lastDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+  return Date.UTC(target.getUTCFullYear(), target.getUTCMonth(), Math.min(anchor.getUTCDate(), lastDay));
+}
+
+function wordOrDigit(raw: string): number | undefined {
+  const lower = raw.toLowerCase();
+  return /^\d+$/.test(lower) ? Number(lower) : EN_NUMBERS[lower];
 }
 
 function mondayOf(ms: number): number {
@@ -200,19 +215,38 @@ export function expandTemporalWindows(text: string, anchorDate: string): Tempora
     if (ms !== null) push(match.index, dayWindow(ms, ms + DAY_MS, match[0], "day", false));
   }
 
-  // "in the past three months" / "over the last 2 weeks": a trailing window ending today (inclusive).
-  const trailing = new RegExp(`\\b(?:in|over|during|within)\\s+the\\s+(?:past|last)\\s+(${NUMBER_SOURCE})\\s+(day|week|month|year)s\\b`, "gi");
-  for (const match of text.matchAll(trailing)) {
-    const raw = match[1]!.toLowerCase();
-    const amount = /^\d+$/.test(raw) ? Number(raw) : EN_NUMBERS[raw];
-    const unit = match[2]!.toLowerCase();
-    if (amount === undefined || amount < 2 || amount > 60) continue; // "the past 1 week" reads as the previous week; leave to relative-date.
-    const end = anchorMs + DAY_MS;
-    const start = unit === "day" ? anchorMs - (amount - 1) * DAY_MS
-      : unit === "week" ? anchorMs - amount * 7 * DAY_MS
-      : unit === "month" ? Date.UTC(new Date(anchorMs).getUTCFullYear(), new Date(anchorMs).getUTCMonth() - amount, new Date(anchorMs).getUTCDate())
-      : Date.UTC(new Date(anchorMs).getUTCFullYear() - amount, new Date(anchorMs).getUTCMonth(), new Date(anchorMs).getUTCDate());
-    push(match.index, dayWindow(start, end, match[0], unit === "day" ? "day" : unit === "week" ? "week" : unit === "month" ? "month" : "year", true));
+  // Trailing windows ending today (inclusive): "in the past three months", "over the last 2 weeks",
+  // "in the past 1 week", "in the last month" (count-less = one unit), "in the past few months".
+  // relative-date.ts rejects every one of these on purpose ("the last week" is not the previous
+  // calendar week), so nothing else resolves them. A vague count keeps the generous end of its
+  // range ("few" -> 4, "a couple of" -> 3, "several" -> 6) so the window never under-covers.
+  const lead = "\\b(?:in|over|during|within|for|throughout)\\s+the\\s+(?:past|last)\\s+";
+  const tail = "(?!\\s+of\\b|['’]s)";
+  const trailingForms: Array<{ pattern: RegExp; read: (match: RegExpMatchArray) => { amount: number | undefined; unit: string } }> = [
+    {
+      pattern: new RegExp(`${lead}(${COUNT_SOURCE})\\s+(day|week|month|year)s?\\b${tail}`, "gi"),
+      read: (match) => ({ amount: wordOrDigit(match[1]!), unit: match[2]!.toLowerCase() }),
+    },
+    {
+      pattern: new RegExp(`${lead}(week|month|year)\\b${tail}`, "gi"),
+      read: (match) => ({ amount: 1, unit: match[1]!.toLowerCase() }),
+    },
+    {
+      pattern: new RegExp(`${lead}(few|couple\\s+of|several)\\s+(day|week|month|year)s\\b${tail}`, "gi"),
+      read: (match) => ({ amount: VAGUE_TRAILING[match[1]!.toLowerCase().replace(/\s+/g, " ")], unit: match[2]!.toLowerCase() }),
+    },
+  ];
+  for (const { pattern, read } of trailingForms) {
+    for (const match of text.matchAll(pattern)) {
+      const { amount, unit } = read(match);
+      // "the past 1 day" reads as today/yesterday, and a count above 60 as a duration, not a window.
+      if (amount === undefined || amount < 1 || amount > 60 || (unit === "day" && amount < 2)) continue;
+      const start = unit === "day" ? anchorMs - (amount - 1) * DAY_MS
+        : unit === "week" ? anchorMs - amount * 7 * DAY_MS
+        : unit === "month" ? shiftMonthsClamped(anchorMs, -amount)
+        : shiftMonthsClamped(anchorMs, -amount * 12);
+      push(match.index, dayWindow(start, anchorMs + DAY_MS, match[0], unit as DateRange["granularity"], true));
+    }
   }
 
   // "last weekend": Saturday-Sunday of the previous Monday-Sunday week (same convention as "last week").
