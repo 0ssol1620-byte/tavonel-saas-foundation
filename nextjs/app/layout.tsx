@@ -141,11 +141,8 @@ export const metadata: Metadata = {
   Android and installed surface.
 */
 export const viewport: Viewport = {
-  /* Blueprint paper for a light browser chrome, blueprint forest for a dark one; the manifest agrees (light). */
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f7f8f4" },
-    { media: "(prefers-color-scheme: dark)", color: "#0b1713" },
-  ],
+  /* Every route stands on the one dark ground, so the browser chrome does too; the manifest agrees. */
+  themeColor: "#0b1012",
   colorScheme: "dark",
 };
 

@@ -16,8 +16,8 @@ import { configuredOAuthProviders } from "@/lib/connector-oauth-secrets";
 import { REMOTE_MCP_REFRESH_TTL_SECONDS, remoteMcpEnabled, remoteMcpRefreshEnabled } from "@/lib/remote-mcp";
 import { trialAiAccessEnabled } from "@/lib/trial-ai-access";
 
-// WO-WS-2 (2026-11-23): the workspace stands on the V34 paper (--v34-paper), so the browser chrome does too.
-export const viewport: Viewport = { themeColor: "#f7f8f4", colorScheme: "light" };
+// The workspace stands on the one dark ground (#0b1012), so the browser chrome does too.
+export const viewport: Viewport = { themeColor: "#0b1012", colorScheme: "dark" };
 
 export const metadata: Metadata = {
   alternates: { canonical: "/workspace" },

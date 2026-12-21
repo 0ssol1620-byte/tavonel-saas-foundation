@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 
-// Direction C (2026-11-04): sign-in stands on the warm canvas with the workspace it opens.
-export const viewport: Viewport = { themeColor: "#f7f8f4", colorScheme: "light" };
+// Sign-in stands on the one dark ground (#0b1012) with the workspace it opens.
+export const viewport: Viewport = { themeColor: "#0b1012", colorScheme: "dark" };
 
 /**
  * The title lives here, beside the viewport, for the sign-in surface as a whole; the page is a server

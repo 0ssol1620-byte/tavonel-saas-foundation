@@ -28,8 +28,8 @@
   height: var(--chrome-header-height);
   padding-block: 0;
   padding-inline: var(--chrome-edge);
-  background: var(--tv-canvas);
-  border-bottom: 1px solid #d8ddd9;
+  background: #0b1012;
+  border-bottom: 1px solid rgb(255 255 255 / 0.16);
 }
 /*
   Paper chrome colours are unlayered, so on Home they would beat its own header and footer rules
@@ -42,15 +42,16 @@
 */
 .nav.chrome-v2-header:where(:not(.lv2 > header)) {
   min-height: var(--chrome-header-height);
-  color: #171c20;
-  --text-hi: #171c20;
-  --text-mid: #53606a;
-  --text-lo: #53606a;
-  --source: var(--tv-action);
+  color: #f7f8f8;
+  --ground: #0b1012;
+  --text-hi: #f7f8f8;
+  --text-mid: #d0d6e0;
+  --text-lo: #9aa1ab;
+  --source: var(--tv-action-on-dark);
 }
 .nav.chrome-v2-header[data-scrolled="1"] {
-  background: var(--tv-canvas);
-  border-bottom-color: #d8ddd9;
+  background: #0b1012;
+  border-bottom-color: rgb(255 255 255 / 0.16);
 }
 /* main dbe22b1e's scrolled header blur, which Home still has. */
 .nav.chrome-v2-header[data-scrolled="1"]:where(.lv2 > header) {
@@ -58,70 +59,49 @@
   -webkit-backdrop-filter: blur(14px);
 }
 
-/* The disclosure panel is a public reading surface, including on dark product routes. */
+/* The disclosure panel is a reading surface on the same dark ground as the header. */
 .nav.chrome-v2-header:where(:not(.lv2 > header)) .one-path-mobile-nav {
-  --ground: #fff;
-  --seam: #d8ddd9;
-  --g1: var(--tv-canvas);
-  --text-hi: #171c20;
-  --text-mid: #53606a;
-  --text-lo: #53606a;
-  --hairline: #d8ddd9;
-  --hairline-hi: #d8ddd9;
-  --border-dark: #d8ddd9;
+  --ground: #0e0f11;
+  --seam: rgb(255 255 255 / 0.16);
+  --g1: #0b1012;
+  --text-hi: #f7f8f8;
+  --text-mid: #d0d6e0;
+  --text-lo: #9aa1ab;
+  --hairline: rgb(255 255 255 / 0.16);
+  --hairline-hi: rgb(255 255 255 / 0.16);
+  --border-dark: rgb(255 255 255 / 0.16);
 }
 /* Author display:grid on the panel overrides the browser's closed-details default. */
 .nav.chrome-v2-header .one-path-mobile-nav:not([open]) > nav {
   display: none;
 }
 /*
-  Direction C, warm tactile (2026-11-04): the workspace and the sign-in pages leave the dark
-  instrument ground for the site's warm canvas. Their sheets read the ground and state tokens, so
-  this one remap moves them. The state values are the light-ground ones the public pages use
-  (UX-L1: one value per state, the one accent), measured on the canvas: ink 16.4:1, muted 6.93:1,
-  verified 5.65:1, changed 5.68:1, unresolved 6.22:1, each higher on the white sheet. An alias
-  :root resolves once (--warning, --depth-focus) is redeclared, because a custom property holding
-  a var() is computed where it is declared, not where it is read.
+  The sign-in pages and the workspace stand on the one dark ground (#0b1012) with the instrument
+  palette from tavonel.css. Only the ground and panel names are restated here: the auth pages do
+  not load the V34 token sheet, so they cannot read --v34-d-* directly. The state and text names
+  inherit the dark instrument values declared on :root.
 */
 :is(.auth, .one-path-workspace) {
-  --ground: var(--tv-canvas);
-  --g1: var(--tv-sheet);
-  --g2: var(--tv-paper-sunk);
-  --g3: var(--tv-sand);
-  --seam: #d8d5ce;
-  --hairline: var(--tv-rule);
-  --hairline-hi: #c6c3bc;
-  --border-dark: var(--tv-rule);
-  --text-hi: var(--tv-ink);
-  --text-max: #292f35;
-  --text-mid: #424951;
-  --text-lo: var(--tv-ink-muted);
-  --decor: #9a968e;
-  --reused: #c9c4ba;
-  --source: var(--tv-action);
-  --relation: var(--tv-ink-muted);
-  --verified: var(--tv-verified);
-  --verified-dim: #278366;
-  --verified-deep: #dcece4;
-  --changed: var(--tv-changed);
-  --changed-dim: #c99a5e;
-  --changed-deep: #f5e9d4;
-  --warning: var(--tv-changed);
-  --unresolved: var(--tv-unresolved);
-  --unresolved-dim: #d79a93;
-  --unresolved-deep: #f6e2df;
-  --failed: var(--tv-unresolved);
-  --failed-dim: #d79a93;
-  --failed-deep: #f6e2df;
-  /* REVIEW-R1 M-1: operations-ultimate reads --danger for failed/held stage labels; undeclared it fell back to #d96b55 (3.1:1 here). */
-  --danger: var(--tv-unresolved);
-  --depth-focus: 0 0 0 1px var(--tv-action);
-  --depth-overlay: var(--tv-shadow-2);
-  color-scheme: light;
+  --ground: #0b1012;
+  --g1: #0e0f11;
+  --danger: var(--unresolved);
+  color-scheme: dark;
   color: var(--text-hi);
 }
+/* The V34 token sheet paints html paper whenever a .site exists. The sign-in and workspace shells
+   carry .site inside them and stand on the dark ground, so the document behind them is dark too,
+   with more specificity than html:has(.site) whichever sheet loads last. */
+html:has(body .auth),
+html:has(body .one-path-workspace) {
+  background: #0b1012;
+  color-scheme: dark;
+}
+body:has(.auth),
+body:has(.one-path-workspace) {
+  background: #0b1012;
+}
 .auth { background: var(--ground); }
-.auth-card { border: 0; border-radius: var(--tv-r-card); background: var(--tv-sheet); box-shadow: var(--tv-shadow-1); }
+.auth-card { border: 0; border-radius: var(--tv-r-card); background: var(--g1); box-shadow: var(--depth-overlay); }
 /*
   UX-L2 (§5.2): /login's own header row takes the same geometry -- the container edge and the
   header height -- so the wordmark does not jump between the site and the sign-in page.
@@ -145,25 +125,25 @@
   .nav-signin.chrome-v2-signin { display: none; }
 }
 .nav-signin.chrome-v2-signin { min-width: 44px; justify-content: center; }
-.nav-signin.chrome-v2-signin:where(:not(.lv2 > header *)) { color: #53606a; }
+.nav-signin.chrome-v2-signin:where(:not(.lv2 > header *)) { color: #d0d6e0; }
 
-/* The phone disclosure stays legible on paper, scrolled, and unscrolled public headers. */
+/* The phone disclosure stays legible on the dark ground, scrolled and unscrolled. */
 .nav.chrome-v2-header:where(:not(.lv2 > header)) .one-path-mobile-nav > summary {
   min-height: 44px;
   border-radius: 6px;
-  border-color: #88928d;
-  background: var(--tv-canvas);
-  color: #111519;
+  border-color: #6b7280;
+  background: #0e0f11;
+  color: #f7f8f8;
   transition: color .15s ease, border-color .15s ease;
 }
 @media (max-width: 400px) {
   .nav.chrome-v2-header:where(:not(.lv2 > header)) .one-path-mobile-nav > summary::before,
   .nav.chrome-v2-header:where(:not(.lv2 > header)) .one-path-mobile-nav > summary::after {
-    color: #111519;
+    color: #f7f8f8;
     background: currentColor;
   }
 }
-.nav.chrome-v2-header:where(:not(.lv2 > header)) .nav-actions .btn { color: #fff; background: var(--tv-action); border-color: var(--tv-action); }
+.nav.chrome-v2-header:where(:not(.lv2 > header)) .nav-actions .btn { color: var(--ground); background: var(--text-hi); border-color: var(--text-hi); }
 @media (min-width: 1250px) {
   .mobile-primary-nav.one-path-mobile-nav { display: none; }
 }
@@ -193,7 +173,7 @@
 .one-path-primary-nav .site-nav-direct[aria-current="location"] {
   color: var(--text-hi);
   text-decoration: underline;
-  text-decoration-color: var(--tv-action);
+  text-decoration-color: var(--tv-action-on-dark);
   text-decoration-thickness: 2px;
   text-underline-offset: 7px;
 }
@@ -210,7 +190,7 @@
 .one-path-mobile-nav .mobile-nav-direct[aria-current="page"],
 .one-path-mobile-nav .mobile-nav-direct[aria-current="location"] {
   color: var(--text-hi);
-  box-shadow: inset 2px 0 0 var(--tv-action);
+  box-shadow: inset 2px 0 0 var(--tv-action-on-dark);
 }
 .one-path-mobile-nav .mobile-nav-signin {
   border-top: 1px solid var(--border-dark, var(--hairline));
@@ -288,15 +268,15 @@
 footer.site.chrome-v2-footer {
   border-top: 1px solid var(--border-dark, var(--hairline));
 }
-/* Direction C (2026-11-04): the footer stands on the warm canvas with the page; Home sets the same in its own sheet. */
+/* The footer stands on the one dark ground with the page; Home sets its own in its sheet. */
 footer.site.chrome-v2-footer:where(:not(.lv2 > footer)) {
-  background: var(--tv-canvas);
-  color: var(--tv-ink);
-  --text-hi: var(--tv-ink);
-  --text-mid: var(--tv-ink-muted);
-  --text-lo: var(--tv-ink-muted);
-  --hairline: var(--tv-rule);
-  --border-dark: var(--tv-rule);
+  background: #0b1012;
+  color: #f7f8f8;
+  --text-hi: #f7f8f8;
+  --text-mid: #d0d6e0;
+  --text-lo: #9aa1ab;
+  --hairline: rgb(255 255 255 / 0.16);
+  --border-dark: rgb(255 255 255 / 0.16);
 }
 .chrome-v2-footer .site-footer-tagline {
   font-family: var(--f-sans);
@@ -371,11 +351,11 @@ a[hreflang="ko"][lang="ko"] {
 }
 
 /*
-  Direction C round 3: a real product capture (components/landing-v2/product-capture.tsx) on a neutral
-  sheet. The pixels are the product's own and are never recoloured: no filter, no blend, no overlay. The
-  frame is one hairline and the sheet shadow, so the capture reads as a screen, not as an illustration.
+  A real product capture (components/landing-v2/product-capture.tsx) in a dark frame. The pixels are
+  the product's own and are never recoloured: no filter, no blend, no overlay. The frame is one hairline
+  and the overlay shadow, so the capture reads as a screen, not as an illustration.
 */
-.tv-capture { display: block; overflow: hidden; border-radius: var(--tv-r-inner); background: var(--tv-sheet); box-shadow: 0 0 0 1px var(--tv-rule), var(--tv-shadow-1); }
+.tv-capture { display: block; overflow: hidden; border-radius: var(--tv-r-inner); background: var(--g1, #0e0f11); box-shadow: 0 0 0 1px var(--hairline, rgb(255 255 255 / 0.16)), var(--depth-overlay, 0 18px 48px rgb(0 0 0 / 0.46)); }
 .tv-capture img { display: block; width: 100%; height: auto; }
 /* The phone captures are tall single columns; the sheet shows their top -- what the surface opens on -- and
    cuts the rest at 5:4, so the page never grows by several screens. The image box itself is cut (object-fit),

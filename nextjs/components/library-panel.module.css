@@ -28,7 +28,7 @@
 .problem { margin: 0; padding: 10px 12px; border: 1px solid var(--lp-changed); color: var(--lp-ink); font-size: 13px; }
 
 .list { display: grid; gap: 1px; margin: 0; padding: 0; list-style: none; background: var(--lp-line); }
-.row { display: grid; gap: 8px; padding: 12px; background: var(--ground, #08090a); min-width: 0; }
+.row { display: grid; gap: 8px; padding: 12px; background: var(--ground, #0b1012); min-width: 0; }
 .name { color: var(--lp-ink); font-size: 13px; overflow-wrap: anywhere; }
 
 .labels { display: flex; flex-wrap: wrap; gap: 8px 14px; }

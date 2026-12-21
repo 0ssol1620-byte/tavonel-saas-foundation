@@ -130,12 +130,12 @@ describe("the logomark", () => {
     expect(read("app/opengraph-image.tsx")).not.toContain("ImageResponse");
   });
 
-  it("agrees on one pair of browser-chrome colours: blueprint paper and forest", () => {
+  it("agrees on one browser-chrome colour: the unified dark ground", () => {
     const layout = read("app/layout.tsx");
-    expect(layout).toContain('color: "#f7f8f4"');
-    expect(layout).toContain('color: "#0b1713"');
-    expect(read("app/manifest.ts")).toContain('theme_color: "#f7f8f4"');
-    expect(read("app/manifest.ts")).toContain('background_color: "#f7f8f4"');
+    expect(layout).toContain('themeColor: "#0b1012"');
+    expect(layout).toContain('colorScheme: "dark"');
+    expect(read("app/manifest.ts")).toContain('theme_color: "#0b1012"');
+    expect(read("app/manifest.ts")).toContain('background_color: "#0b1012"');
     for (const path of ["app/layout.tsx", "app/manifest.ts"]) {
       expect(read(path), path).not.toMatch(/#090D14|#08090A/i);
     }

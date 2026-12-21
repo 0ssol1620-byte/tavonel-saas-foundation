@@ -105,7 +105,7 @@ export default function CompileStageHarness() {
   };
   return (
     <div className={v34.site}>
-      <main id="main" className="one-path-workspace" style={{ padding: 24, background: "#08090a", minHeight: "100vh" }}>
+      <main id="main" className="one-path-workspace" style={{ padding: 24, background: "#0b1012", minHeight: "100vh" }}>
         <div className="workspace-compile-block">
           <CompileStage rows={rows} reading={reading} names={names} />
         </div>

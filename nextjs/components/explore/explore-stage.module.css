@@ -10,7 +10,7 @@
 .page {
   min-height: 100vh;
   /* Approved mockup palette (/ref_chatgpt/explore_redesign_mockup.html): dark glass, emerald, sky. */
-  --bg: #08090a;
+  --bg: #0b1012;
   --ink: #f3f6f8;
   --soft: #a3adb6;
   --line: #ffffff1c;

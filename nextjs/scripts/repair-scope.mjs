@@ -4586,6 +4586,15 @@ export const AFFECTED_GROUPS = Object.freeze([
   // so the registry and runtime suites it exercises are the executed checks here. Never nativeReuse.
   affectedGroup('retrieval-model-registry-contract', /^nextjs\/lib\/retrieval-model-registry\.test\.mjs$/,
     { unitFiles: ['lib/retrieval-registry-cutover.test.ts', 'lib/retrieval-runtime-config.test.ts'] }),
+  // P0 dark unification (2026-12-21, PR #527): the two endpoints that move onto the one dark ground
+  // (#0b1012) and had no owner. app/auth/callback/layout.tsx declares the callback's viewport themeColor
+  // and is read by the page-metadata suite; components/change-inbox.module.css is the inbox panel's
+  // module sheet, read by the workspace mobile layout suite and the change-inbox suite. The v34 token
+  // suites pin the deep ground and theme-color literal those two files now agree with. Product UI, so
+  // never nativeReuse; no browser, database or worker lane.
+  affectedGroup('p0-dark-unify',
+    /^nextjs\/(?:app\/auth\/callback\/layout\.tsx|components\/change-inbox\.module\.css)$/,
+    { unitFiles: ['lib/page-metadata.test.ts', 'lib/workspace-mobile-layout.test.ts', 'lib/change-inbox.test.ts', 'lib/v34/tokens.test.ts', 'lib/v34/route-metadata.test.ts'] }),
   ...Object.entries({ ...V34_PROGRAM_AFFECTED_OWNERS, ...V34_PROGRAM_PENDING_OWNERS }).map(([group, { paths, boundPaths = [], unitFiles, browserFiles, externalChecks }]) =>
     affectedGroup(group, new RegExp(`^nextjs/(?:${exactPathAlternation([...paths, ...boundPaths])})$`), { unitFiles, browserFiles, externalChecks, requireExecutedCheck: true })),
 ]);const regularModes = ['100644', '100755'];
