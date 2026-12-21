@@ -4653,8 +4653,10 @@ export const AFFECTED_GROUPS = Object.freeze([
   // compiler's claim extractor uses ("FIG. 1" no longer splits at the full stop). Its own suite plus
   // the compiler and retrieval-unit suites that drive claim extraction. Retrieval-only logic; no
   // route, DB or browser lane. Never nativeReuse.
-  affectedGroup('retrieval-claim-sentences', /^nextjs\/lib\/claim-sentences(?:\.test)?\.ts$/,
-    { unitFiles: ['lib/claim-sentences.test.ts', 'lib/collection-compiler.test.ts', 'lib/retrieval-units.test.ts'] }),
+  // 40Q audit F5 (2026-12-21) adds the claim length policy beside it (claim-length.ts: an over-500-character
+  // sentence is cut at clause boundaries instead of dropped), and the compiler suite that pins it end to end.
+  affectedGroup('retrieval-claim-sentences', /^nextjs\/lib\/(?:claim-(?:sentences|length)(?:\.test)?|collection-compiler\.test)\.ts$/,
+    { unitFiles: ['lib/claim-length.test.ts', 'lib/claim-sentences.test.ts', 'lib/collection-compiler.test.ts', 'lib/retrieval-units.test.ts'] }),
   // World-graph field counts (2026-12-21): the per-filing claim counts the opening films' field splits its
   // clusters by are read off the compiled Explore sample, so they move with the claim splitter. The graph
   // suite pins the proportions; the sample and solution-proof suites pin the counts they are quoted from.
