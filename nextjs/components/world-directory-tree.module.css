@@ -1,9 +1,9 @@
 .tree {
-  --dir-ink: var(--text-hi, #e8e7e2);
-  --dir-muted: var(--text-lo, #a5a49d);
-  --dir-faint: var(--text-lo, #74736d);
-  --dir-line: var(--hairline, rgb(255 255 255 / 0.12));
-  --dir-accent: var(--verified, #9bb8a4);
+  --dir-ink: var(--text-hi, #18241e);
+  --dir-muted: var(--text-lo, #465b4e);
+  --dir-faint: var(--text-lo, #465b4e);
+  --dir-line: var(--hairline, #d8ded5);
+  --dir-accent: var(--verified, #256b39);
   display: grid;
   gap: 10px;
   min-width: 0;
@@ -70,10 +70,10 @@ button.name[data-selected="true"] { color: var(--dir-accent); }
 /* Sources sit after the count so the eye reads name, kind, size, provenance in one pass. */
 .sources { white-space: nowrap; }
 
-.empty { display: grid; gap: 8px; padding: 20px; border: 1px solid var(--hairline, rgb(255 255 255 / 0.12)); }
-.empty span { color: var(--text-lo, #74736d); font: 12px var(--f-mono, monospace); letter-spacing: .12em; }
+.empty { display: grid; gap: 8px; padding: 20px; border: 1px solid var(--hairline, #d8ded5); }
+.empty span { color: var(--text-lo, #465b4e); font: 12px var(--f-mono, monospace); letter-spacing: .12em; }
 .empty h3 { margin: 0; font: 400 18px var(--f-sans, sans-serif); }
-.empty p { margin: 0; color: var(--text-lo, #a5a49d); font-size: 12px; }
+.empty p { margin: 0; color: var(--text-lo, #465b4e); font-size: 12px; }
 
 @media (max-width: 720px) {
   .count { margin-left: 0; }
@@ -83,14 +83,14 @@ button.name[data-selected="true"] { color: var(--dir-accent); }
 /* Hover, in one gated place (TOKEN_CONTRACT_0917): a tap on a phone fires :hover and leaves the
    row wearing that face until something else is tapped. Focus and selected faces stay above. */
 @media (hover: hover) and (pointer: fine) {
-  .rowHead:hover { background: var(--g1, rgb(255 255 255 / 0.035)); }
+  .rowHead:hover { background: var(--g1, #ffffff); }
   .disclosure:hover { color: var(--dir-ink); }
   button.name:hover { color: var(--dir-accent); }
 }
 
 .controls { display: grid; gap: 6px; min-width: 0; }
 .controls label, .pagination, .context, .selection { color: var(--dir-muted); font: 12px var(--f-sans, sans-serif); }
-.controls input { width: 100%; min-width: 0; box-sizing: border-box; border: 1px solid var(--dir-line); border-radius: 4px; background: var(--g1, rgb(255 255 255 / .035)); color: var(--dir-ink); padding: 8px; font: 13px var(--f-sans, sans-serif); }
+.controls input { width: 100%; min-width: 0; box-sizing: border-box; border: 1px solid var(--dir-line); border-radius: 4px; background: var(--g1, #ffffff); color: var(--dir-ink); padding: 8px; font: 13px var(--f-sans, sans-serif); }
 .pagination { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; font-variant-numeric: tabular-nums; }
 .pagination button { min-height: 44px; padding: 4px 10px; border: 1px solid var(--dir-line); border-radius: 4px; color: var(--dir-ink); }
 .pagination button:disabled { color: var(--dir-faint); opacity: .6; cursor: default; }

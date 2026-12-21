@@ -1,0 +1,34 @@
+/* D-03: this route renders outside WorkspaceUltimateShell, so it carries the V34 token scope
+   itself and paints its own light paper ground, copy and controls instead of inheriting the
+   dark :root and the browser's default buttons. */
+.page {
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--v34-paper, #f7f8f4);
+  color: var(--v34-ink, #18241e);
+  padding: clamp(24px, 6vw, 72px) 16px 64px;
+}
+.inner { max-width: 44rem; margin: 0 auto; display: grid; gap: 14px; align-content: start; }
+.inner h1 { margin: 0 0 4px; color: var(--v34-ink, #18241e); font: 650 clamp(1.75rem, 4vw, 2.5rem)/1.12 var(--v34-font, system-ui, sans-serif); letter-spacing: var(--v34-track-display, -0.04em); overflow-wrap: anywhere; }
+.inner p { margin: 0; max-width: 68ch; color: var(--v34-body, #3e5145); font: 400 1rem/1.6 var(--v34-font, system-ui, sans-serif); }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; }
+.actions button {
+  min-height: 44px;
+  padding: 0 20px;
+  border-radius: var(--v34-radius-pill, 100px);
+  font: 600 0.95rem/1 var(--v34-font, system-ui, sans-serif);
+  cursor: pointer;
+}
+.primary { border: 1px solid var(--v34-header-btn, #0b1b15); background: var(--v34-header-btn, #0b1b15); color: var(--v34-white, #ffffff); }
+.secondary { border: 1px solid var(--v34-control-border, #6b8374); background: transparent; color: var(--v34-ink, #18241e); }
+.actions button:disabled { opacity: .55; cursor: not-allowed; }
+.status { min-height: 1.6em; color: var(--v34-body, #3e5145); }
+.status:empty { display: none; }
+@media (max-width: 480px) {
+  .actions { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .actions button { width: 100%; }
+}
+@media (hover: hover) and (pointer: fine) {
+  .primary:not(:disabled):hover { border-color: var(--v34-header-btn-hover, #245338); background: var(--v34-header-btn-hover, #245338); }
+  .secondary:not(:disabled):hover { background: var(--v34-secondary-hover, #dce8db); }
+}

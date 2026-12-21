@@ -125,8 +125,7 @@ describe("source links open published files without router prefetch", () => {
   it("renders the Change act's baseline and arrival links as plain anchors", () => {
     const change = buildExploreChangeView(exploreChangeStory, exploreChangeBaselineDocument, exploreChangeTimeline);
     const html = renderToStaticMarkup(
-      <ChangeAct model={model} layout={layoutVisualWorld(model)} states={{}} change={change} selectedId={null}
-        onSelect={() => {}} onOpen={() => {}} reduced settled />,
+      <ChangeAct model={model} layout={layoutVisualWorld(model)} states={{}} change={change} reduced settled />,
     );
     const hrefs = [change.baseline.href, ...change.arrivals.map(arrival => arrival.href)];
     expect(hrefs.length).toBeGreaterThanOrEqual(2);

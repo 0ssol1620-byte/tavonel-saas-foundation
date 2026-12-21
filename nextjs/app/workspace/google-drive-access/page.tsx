@@ -9,6 +9,8 @@
 import "@/app/tavonel-workspace.css";
 import { useEffect, useState } from "react";
 import { postGoogleViewerLinkRequest } from "@/lib/google-drive-viewer-link-request";
+import v34 from "@/components/v34/tokens.module.css";
+import styles from "./page.module.css";
 
 export default function GoogleDriveAccessPage() {
   const [message, setMessage] = useState("");
@@ -54,12 +56,17 @@ export default function GoogleDriveAccessPage() {
     }
   }
 
-  return <main>
-    <h1>Link your Google Drive identity</h1>
-    <p>This verifies which Google Drive user you are. TAVONEL reads the Drive user permission ID using the read-only Drive metadata scope.</p>
-    <p>This identity link does not create a connector, import files, or store a Google refresh token. Access is denied when this link is missing, revoked, or older than 24 hours.</p>
-    <button type="button" disabled={busy} onClick={linkGoogleAccount}>Continue to Google and link identity</button>
-    <button type="button" disabled={busy} onClick={unlinkGoogleAccount}>Remove my Google Drive identity link</button>
-    <p role="status" aria-live="polite">{message}</p>
+  // D-03: carry the V34 token scope on <main> so the light ground, copy and controls resolve.
+  return <main id="main" tabIndex={-1} className={`${v34.site} ${v34.paper} ${styles.page}`}>
+    <div className={styles.inner}>
+      <h1>Link your Google Drive identity</h1>
+      <p>This verifies which Google Drive user you are. TAVONEL reads the Drive user permission ID using the read-only Drive metadata scope.</p>
+      <p>This identity link does not create a connector, import files, or store a Google refresh token. Access is denied when this link is missing, revoked, or older than 24 hours.</p>
+      <div className={styles.actions}>
+        <button type="button" className={styles.primary} disabled={busy} onClick={linkGoogleAccount}>Continue to Google and link identity</button>
+        <button type="button" className={styles.secondary} disabled={busy} onClick={unlinkGoogleAccount}>Remove my Google Drive identity link</button>
+      </div>
+      <p className={styles.status} role="status" aria-live="polite">{message}</p>
+    </div>
   </main>;
 }

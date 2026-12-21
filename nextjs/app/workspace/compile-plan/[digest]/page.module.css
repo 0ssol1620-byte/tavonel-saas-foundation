@@ -1,1 +1,2 @@
-.page { max-width: 52rem; margin: 0 auto; padding: 2rem 1rem 4rem; }
+.page { min-height: 100vh; min-height: 100dvh; background: var(--v34-paper); color: var(--v34-ink); }
+.inner { max-width: 52rem; margin: 0 auto; padding: 2rem 1rem 4rem; }

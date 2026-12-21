@@ -45,6 +45,7 @@ export default function ParallelView({
   model,
   layout,
   states,
+  selectedId,
   onSelect,
   onOpen,
   open,
@@ -52,9 +53,11 @@ export default function ParallelView({
   model: VisualWorldModel;
   layout: VisualLayout;
   states: Record<string, VisualState>;
+  /** The shared selection (X-01): the same object selected in Globe or Graph is marked here. */
+  selectedId: string | null;
   onSelect: (id: string) => void;
   onOpen: (id: string) => void;
-  /** Open on arrival for the reader who asked for stillness, and for the no-canvas path. */
+  /** Open on arrival for the reader who asked for stillness, and for the Table view. */
   open: boolean;
 }) {
   const drawnIds = new Set(layout.placements.map((placement) => placement.id));
@@ -71,7 +74,13 @@ export default function ParallelView({
           const state = states[node.id] ?? node.state;
           return (
             <li key={node.id}>
-              <button type="button" onClick={() => onSelect(node.id)} data-parallel-object={node.id}>
+              <button
+                type="button"
+                onClick={() => onSelect(node.id)}
+                data-parallel-object={node.id}
+                data-selected={selectedId === node.id ? "1" : "0"}
+                aria-pressed={selectedId === node.id}
+              >
                 <small>
                   {node.kind.toUpperCase()} · {STATE_WORD[state]}
                 </small>

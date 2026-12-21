@@ -162,11 +162,11 @@ test("Act 1 draws a curated composition of compiled objects", async ({ page }) =
   await expect(page.locator(STAGE)).toHaveAttribute("data-world-act", "world");
   await expect(firstFiling).toHaveAttribute("data-selected", "1");
   if (isNarrow(page)) {
-    // The narrow composition removes unrelated nodes and inline SVG edge labels rather than
-    // shrinking a desktop hairball. The same compiled predicates remain readable in the
-    // selected object's Direct relations list.
+    // The narrow composition hides inline SVG edge labels rather than shrinking a desktop
+    // hairball, and dims unrelated nodes in place instead of removing them (X-09). The same
+    // compiled predicates remain readable in the selected object's Direct relations list.
     await expect(page.locator('[aria-label="Direct relations"]')).toBeVisible();
-    await expect(page.locator(`${STAGE} ${NODE}[data-focus-dimmed="1"]`).first()).toBeHidden();
+    await expect(page.locator(`${STAGE} ${NODE}[data-focus-dimmed="1"]`).first()).toBeVisible();
   } else {
     await expect(page.locator(`${STAGE} [data-relation-label]`).first()).toBeVisible();
     await expect(page.locator(`${STAGE} ${NODE}[data-focus-dimmed="1"]`).first()).toBeVisible();
@@ -644,7 +644,7 @@ test("a phone walks World, Object, Source as steps rather than shrinking three p
   test.skip(!isNarrow(page));
   await enterWorld(page);
   await page.locator(`${STAGE} ${NODE}[data-node-kind="Document"]`).first().click();
-  await expect(page.locator(`${STAGE} ${NODE}[data-focus-dimmed="1"]`).first()).toBeHidden();
+  await expect(page.locator(`${STAGE} ${NODE}[data-focus-dimmed="1"]`).first()).toBeVisible();
   await page.getByRole("button", { name: "Open source evidence" }).click();
   await expect(page.locator(STAGE)).toHaveAttribute("data-world-act", "object_focus");
   await expect(page.getByRole("link", { name: /Open the original PDF/ })).toBeHidden();

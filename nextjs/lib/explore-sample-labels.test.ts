@@ -42,10 +42,10 @@ describe("the Explore sample says what it is", () => {
     expect(header).toContain("Read-only sample · sources captured {capturedOn}");
     expect(header).not.toContain("reproducibility");
     expect(stage.indexOf('href="/reproducibility"')).toBeGreaterThan(stage.indexOf("styles.questions"));
-    // Phones: the stage head does not repeat the site header's links above the first question.
+    // Phones keep the one orientation line (X-08); the compact head rhythm, not hiding it, carries the fold.
     const css = read("../components/explore/explore-stage.module.css").replace(/\r\n/g, "\n");
     const phone = css.slice(css.lastIndexOf("@media (max-width: 760px)"));
-    expect(phone).toMatch(/@media \(max-width: 760px\) \{[^@]*\.headHint \{ display: none; \}[^@]*\.siteLinks \{ display: none; \}/);
+    expect(phone).not.toMatch(/\.headHint \{ display: none; \}/);
   });
 
   it("never simulates a compile on this route", () => {

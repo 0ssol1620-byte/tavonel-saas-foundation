@@ -103,6 +103,7 @@ import { deriveFirstScreen } from "@/lib/workspace-first-screen";
 import { deriveJourney } from "@/lib/workspace-journey";
 import { useStoredPurpose } from "@/components/workspace-purpose-picker";
 import WorldStudioUltimate from "@/components/world-studio-ultimate";
+import WorldVersionDiffPanel from "@/components/world-version-diff";
 import { reviewActivationRows } from "@/lib/v36/world-gaps";
 import ChangeInbox from "@/components/change-inbox";
 import ChangeProposalsPanel from "@/components/change-proposals-panel";
@@ -4410,6 +4411,14 @@ export default function WorkspacePage() {
                 {!collectionResult ? (
                   <p className="world-empty">Compile or reload a verified collection candidate to begin review.</p>
                 ) : (
+                  <>
+                  {/* R-01: the candidate-vs-previous artifact diff sits with the activation decision. */}
+                  {worldReadModel ? (
+                    <section className="review-diff" aria-labelledby="review-diff-title">
+                      <h3 id="review-diff-title">{activeWorld?.manifestDigest === collectionResult.manifestDigest ? "Changes in this active version" : "What changes if you activate this candidate"}</h3>
+                      <WorldVersionDiffPanel model={worldReadModel} />
+                    </section>
+                  ) : null}
                   <div className="world-layout">
                     <div className="review-panel">
                       <div className="binding-list" aria-label="Candidate bindings">
@@ -4513,6 +4522,7 @@ export default function WorkspacePage() {
                       ) : null}
                     </div>
                   </div>
+                  </>
                 )}
               </Screen>
               {/*
