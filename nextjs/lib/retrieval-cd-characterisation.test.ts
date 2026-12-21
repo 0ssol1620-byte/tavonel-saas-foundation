@@ -48,18 +48,21 @@ function region(pageNumber1: number, order: number, text: string): CollectionOcr
 }
 
 describe("tokenizer: what a financial-table row becomes in search_tokens and in the query", () => {
-  it("keeps only the digit groups of two or more characters, so '1,577' is searchable as '577'", () => {
+  it("keeps each comma-grouped figure whole beside its digit groups: '1,577' is searchable as '1577'", () => {
     expect(tokens(CASH_FLOW_ROW)).toEqual([
-      "net", "cash", "provided", "by", "operating", "activities", "577", "432", "205",
+      "net", "cash", "provided", "by", "operating", "activities",
+      "577", "1577", "432", "1432", "205", "1205",
     ]);
-    // the leading '1' of each figure is gone; the exact figure the question asks for is not a token
-    expect(tokens(CASH_FLOW_ROW)).not.toContain("1,577");
+    // the digit groups stay, so units already compiled into search_tokens keep matching;
+    // the figure itself is now a token, as the unformatted figure a question writes ("1577") is
+    expect(tokens(CASH_FLOW_ROW)).toContain("1577");
+    expect(tokens("what was operating cash flow of 1577")).toContain("1577");
     expect(tokens(CASH_FLOW_ROW)).not.toContain("1");
   });
 
-  it("maps different figures onto one token: 1,577 and 2,577 are the same lexical term", () => {
-    expect(tokens("1,577")).toEqual(["577"]);
-    expect(tokens("2,577")).toEqual(tokens("1,577"));
+  it("tells different figures apart: 1,577 and 2,577 share the group token but not the figure token", () => {
+    expect(tokens("1,577")).toEqual(["577", "1577"]);
+    expect(tokens("2,577")).toEqual(["577", "2577"]);
     expect(tokens("$1.2 billion")).toEqual(["billion"]);
   });
 

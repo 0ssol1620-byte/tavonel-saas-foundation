@@ -29,7 +29,7 @@ import {
   SOTA_CHANNEL_CANDIDATE_LIMIT, SOTA_FUSION_WEIGHTS, SOTA_RRF_K, sotaActive, sotaNeedsPool,
   type SotaDiagnostics, type SotaPoolUnit, type SotaWiringConfig,
 } from "./sota-wiring";
-import { selectAnchorPacked } from "./anchor-packing";
+import { anchorPackingTokenCost, selectAnchorPacked, windowTextToTokens } from "./anchor-packing";
 import { pickAspectWinners } from "./aspect-winners";
 import { compactUnitForBudget } from "./unit-compaction";
 import { normalizeMarkdownTablesForReader } from "./table-normalization";
@@ -1327,6 +1327,8 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   let picked: typeof eligible;
   // Units packed in a shortened form (anchor packing, budget pressure only); replaces the unit text in the packet.
   const compactedTextByUnitId = new Map<string, string>();
+  // Budget windows chosen by anchor packing (packing.windowToBudget): unit id -> verbatim excerpt.
+  let packedExcerpts: Readonly<Record<string, string>> = {};
   if (selection) {
     picked = selection.unitIds.map((unitId) => eligibleById.get(unitId)!);
   } else if (activePacking) {
@@ -1382,6 +1384,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
         // The MMR top-K is packed right after the anchors ahead of tau_min, and
         // fills any free slots left by duplicate/budget drops.
         backfillIds: mmrResult?.selectedIds ?? [],
+        ...(activePacking.windowToBudget ? { windowToBudget: true, query: searchQuestion } : {}),
       },
     );
     sotaDiagnostics!.packingApplied = true;
@@ -1391,6 +1394,10 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
     sotaDiagnostics!.packingDroppedByTauMin = packed.droppedByTauMinIds.length;
     sotaDiagnostics!.packingDroppedByDuplicate = packed.droppedByDuplicateIds.length;
     sotaDiagnostics!.packingDroppedByBudget = packed.droppedByBudgetIds.length;
+    if (activePacking.windowToBudget) {
+      packedExcerpts = packed.excerptsById;
+      sotaDiagnostics!.packingWindowedCount = Object.keys(packed.excerptsById).length;
+    }
     picked = packed.selectedIds.map((unitId) => eligibleById.get(unitId)!);
     for (const [unitId, text] of Object.entries(packed.compactedTextById)) compactedTextByUnitId.set(unitId, text);
   } else if (mmrResult) {
@@ -1611,12 +1618,28 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
     inputs are untouched, and ambiguous or ordinary tables pass through byte-for-byte.
   */
   const readerTextOf = (text: string): string => normalizeMarkdownTablesForReader(text);
+  /*
+    Packet text of a unit. A unit packing compacted keeps that compacted form. A unit packing cut to a budget window is handed to the reader as that
+    window, which is what the budget was charged for. When the packet text was extended after
+    packing (session heading, list continuation) the extended text is windowed to the same
+    allowance rather than sent whole.
+  */
+  const packetTextOf = (unitId: string, unitText: string): string => {
+    // Compaction (budget pressure) and windowing (windowToBudget) are exclusive: windowing admits every unit whole.
+    const compacted = compactedTextByUnitId.get(unitId);
+    if (compacted !== undefined) return compacted;
+    const full = continuationTextByUnitId.get(unitId) ?? annotatedTextByUnitId.get(unitId) ?? unitText;
+    const excerpt = packedExcerpts[unitId];
+    if (excerpt === undefined) return full;
+    if (full === unitText) return excerpt;
+    return windowTextToTokens(full, searchQuestion, anchorPackingTokenCost(excerpt))?.text ?? excerpt;
+  };
 
   const ranked: RankedRetrievalUnit[] = packed.map((candidate) => {
     const unit = unitById.get(candidate.unitId);
     return {
       unitId: candidate.unitId,
-      text: readerTextOf(compactedTextByUnitId.get(candidate.unitId) ?? continuationTextByUnitId.get(candidate.unitId) ?? annotatedTextByUnitId.get(candidate.unitId) ?? unit?.text ?? ""),
+      text: readerTextOf(packetTextOf(candidate.unitId, unit?.text ?? "")),
       claimIds: unit?.claimIds ?? [],
       entityIds: unit?.entityIds ?? [],
       sourceVersionId: unit?.documentVersionKey ?? "",

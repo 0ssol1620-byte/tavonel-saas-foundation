@@ -91,6 +91,18 @@ Config (fail-closed; unknown keys throw via `assertSotaWiringConfig`):
 `packing: true` uses the defaults. Bounds: `tokenBudget` integer 128..4096, `tauMin` and
 `duplicateCosineThreshold` finite in (0, 1], `anchorCount` integer 1..10.
 
+Optional `windowToBudget` (boolean, default off, absent from the resolved config unless set).
+Off, the packer admits units whole in rank order and skips any that no longer fit, so two
+page-sized top units can spend the whole budget and the unit that holds the answer (rank 4-8)
+is a budget drop. On, every unit that passes the duplicate / tau / limit gates is admitted and
+the budget is shared: each unit above the largest common cap that fits is handed to the reader
+as a verbatim window of itself centred on the question's words (`… ` / ` …` mark a cut end),
+and the lowest-priority units are dropped until each remaining unit gets at least 200 tokens.
+A selection that already fits the budget is identical either way. Extra diagnostic when on:
+`packingWindowedCount`. On an offline lexical 40Q proxy (uncalibrated, not a product number) it
+recovered evidence pages and answer text on a few questions and cost one elsewhere, so it stays
+behind this flag until a real run (with the reranker and dense channels) confirms it.
+
 Measurement diagnostics (`diagnostics.sota`, internal; also surfaced as integer
 `channelCounts` in the measurement-only route): `packingApplied`, `packingSelectedCount`,
 `packingAnchorsSelected`, `packingUsedTokens`, `packingDroppedByTauMin`,
