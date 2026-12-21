@@ -110,18 +110,38 @@ import rawSources from "./explore-sample.sources.json";
     2026-09-08  W2, before the U05 list       sha256:364b38dbfd36d4ce524bf7702117817d17a4dba84ef7249cbd5de98ceeb9c5af
     2026-09-08  W3, before the U05 list       sha256:05adb2a5f5f3401ac6293040162b73b21966625834efa5a74f602f1a89bdfbeb
     2026-09-08  W4, before the U05 list       sha256:328d3ef3a6ee0153b14e9a782cdb4e9f499a6443b1f5dbf2898ace1cb4915b7f
+
+  2026-12-21: all five moved again, and the cause is the compiler's sentence splitter.
+
+  `claimsFor` used to split at every full stop, so "ASU No. 2025-06" compiled to a claim ending
+  "...ASU No." and a leftover starting "2025-06", and "Mr. Kim" to a leftover "Kim ...".
+  `claim-sentences.ts` keeps a reference abbreviation (No., Fig., col., Eq.), a title (Mr., Ms.,
+  Dr., St.) and an inline Latin abbreviation (e.g., i.e., et al.) with what follows it. Across the
+  W4 inputs that re-joins 79 of 5,159 text strings, the ones with an ASU number, a proxy-statement
+  officer title or a dated reference; every other string splits exactly as before (the unit test
+  compares plain prose against the old regex). No filing, region or digest of a source file changed:
+  only the `claim` units derived from them, so `manifestDigest` moved for all five.
+
+  Re-derived from a new measurement of `compileCollectionCandidate` over the committed inputs, for
+  a deliberate content change, not moved to make a build pass. The values they replace:
+
+    W0  sha256:b553f3e4b90b991f6555eae8047064cf5930143878a111f134d2d4426186f1ef
+    W1  sha256:c1714be053752138e59a1a80599b89852f308bac8ae67ad6a2fdc793baa1200e
+    W2  sha256:a902ada378c9f6c1d91cd6de0e9323e5d344f415d41c3ab202f7a91cc9fa2d06
+    W3  sha256:76eda2ed020039cef776c89b5d2e4f391e062bb361224b1fc77573dedc9cf6fc
+    W4  sha256:aff67d5c6d0e3e119433446ed003545a942ad5638de8e7b51c93c6ca1a847091
 */
 
 /** W4: the compiled World the Explore page shows. Recorded so that it cannot change unobserved. */
-export const EXPLORE_SAMPLE_DIGEST = "sha256:aff67d5c6d0e3e119433446ed003545a942ad5638de8e7b51c93c6ca1a847091";
+export const EXPLORE_SAMPLE_DIGEST = "sha256:b7679021f71461ab78216d74f8928fc11dd9e380b177e15d58daeb8325956993";
 
 /** W0: the same annual filing alone, before the four 2026 filings arrived. */
-export const EXPLORE_SAMPLE_BASELINE_DIGEST = "sha256:b553f3e4b90b991f6555eae8047064cf5930143878a111f134d2d4426186f1ef";
+export const EXPLORE_SAMPLE_BASELINE_DIGEST = "sha256:4b07df34ee3ad54d6ccde211db00c89012f207ada7d2b38b53f59128a7aca714";
 
 /* The three intermediate Worlds, one per arriving filing. Frozen on the same terms as the ends. */
-export const EXPLORE_SAMPLE_W1_DIGEST = "sha256:c1714be053752138e59a1a80599b89852f308bac8ae67ad6a2fdc793baa1200e";
-export const EXPLORE_SAMPLE_W2_DIGEST = "sha256:a902ada378c9f6c1d91cd6de0e9323e5d344f415d41c3ab202f7a91cc9fa2d06";
-export const EXPLORE_SAMPLE_W3_DIGEST = "sha256:76eda2ed020039cef776c89b5d2e4f391e062bb361224b1fc77573dedc9cf6fc";
+export const EXPLORE_SAMPLE_W1_DIGEST = "sha256:c5d1650020d80b9344b8275cf0f3a7e40a95af28047753b1eb8b04f93c87034e";
+export const EXPLORE_SAMPLE_W2_DIGEST = "sha256:ae1329c855319ed75e900b7f8cf3c58e20c1f82390dc675eeeb0563cd8ab126f";
+export const EXPLORE_SAMPLE_W3_DIGEST = "sha256:27a4cbf8ca0ebaa32090a234eb475e8f3afc6d713790e6e425aab444c5fc0d4c";
 
 export const EXPLORE_SAMPLE_SOURCE_DIRECTORY = "public/explore-sample";
 

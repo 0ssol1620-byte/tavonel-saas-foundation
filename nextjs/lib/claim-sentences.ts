@@ -1,7 +1,7 @@
 /*
   Abbreviation-aware sentence splitting for claim extraction.
 
-  collection-compiler's claimsFor split text on `(?<=[.!?。])\s+`, which cuts after every
+  collection-compiler's claimsFor split text after any of . ! ? 。 plus the whitespace that follows, which cuts after every
   full stop, including the one in "FIG." of "FIG. 1". A patent paragraph such as
   "...the system is shown in FIG. 1." then compiled into the claim "...the system is shown in
   FIG." (the sentence that names a figure, without its number) plus a leftover that starts
@@ -27,7 +27,21 @@
   before, so ordinary prose is unaffected.
 */
 
-const SENTENCE_BOUNDARY = /(?<=[.!?。])\s+/u;
+// A full stop and the whitespace after it. Written without a lookbehind (unsupported before Safari 16.4,
+// where it would take the client chunk this module can reach down with it): the stop stays with its piece.
+const SENTENCE_BOUNDARY = /[.!?。]\s+/gu;
+
+/** Splits after each full stop and its whitespace, as a lookbehind split would: the same pieces, the same trailing "" included. */
+function splitAtBoundaries(text: string): string[] {
+  const pieces: string[] = [];
+  let start = 0;
+  for (const match of text.matchAll(SENTENCE_BOUNDARY)) {
+    pieces.push(text.slice(start, match.index + 1));
+    start = match.index + match[0].length;
+  }
+  pieces.push(text.slice(start));
+  return pieces;
+}
 
 const IDENTIFIER_ABBREVIATIONS = new Set([
   "fig", "figs", "no", "nos", "ref", "refs", "col", "cols", "cl", "eq", "eqs",
@@ -63,7 +77,7 @@ function continuesSentence(previous: string, next: string): boolean {
 
 /** Sentences of `text` at `.`/`!`/`?`/`。` boundaries, except where the full stop ends an abbreviation. */
 export function splitClaimSentences(text: string): string[] {
-  const pieces = text.split(SENTENCE_BOUNDARY);
+  const pieces = splitAtBoundaries(text);
   const sentences: string[] = [];
   for (const piece of pieces) {
     const last = sentences.length - 1;
