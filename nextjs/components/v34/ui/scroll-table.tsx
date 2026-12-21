@@ -6,6 +6,9 @@ import s from "./scroll-table.module.css";
  * reader without a pointer can scroll it with the arrow keys, and it paints a shadow on whichever
  * edge has more to see. Everything else on a page must fit the width it is given.
  * Data in, table out: authors do not write table markup, so cell styling has one owner.
+ *
+ * On a phone (<= 650px) the table stacks into one block per row: each cell carries its column name
+ * in `data-label`, which the sheet prints before the value. Nothing scrolls sideways there.
  */
 export function ScrollTable({ label, caption, columns, rows, rowHeaders = true }: {
   /** The region's accessible name. */
@@ -20,18 +23,18 @@ export function ScrollTable({ label, caption, columns, rows, rowHeaders = true }
     <div className={s.region} role="region" tabIndex={0} aria-label={label} data-v34-scroll="">
       <table className={s.table}>
         {caption ? <caption className={s.caption}>{caption}</caption> : null}
-        <thead>
-          <tr>
+        <thead className={s.head}>
+          <tr className={s.row}>
             {columns.map((column) => <th key={column} scope="col" className={s.columnHead}>{column}</th>)}
           </tr>
         </thead>
         <tbody>
           {rows.map((row, rowIndex) => (
-            <tr key={rowIndex}>
+            <tr key={rowIndex} className={s.row}>
               {row.map((cell, cellIndex) => (
                 rowHeaders && cellIndex === 0
-                  ? <th key={cellIndex} scope="row" className={s.rowHead}>{cell}</th>
-                  : <td key={cellIndex} className={s.cell}>{cell}</td>
+                  ? <th key={cellIndex} scope="row" className={s.rowHead} data-label={columns[cellIndex]}>{cell}</th>
+                  : <td key={cellIndex} className={s.cell} data-label={columns[cellIndex]}>{cell}</td>
               ))}
             </tr>
           ))}

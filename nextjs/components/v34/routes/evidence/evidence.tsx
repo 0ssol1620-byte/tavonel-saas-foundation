@@ -11,6 +11,7 @@ import { ScrollTable } from "@/components/v34/ui/scroll-table";
 import { Section } from "@/components/v34/ui/section";
 import { Tag } from "@/components/v34/ui/tag";
 import type { EvidencePageView } from "@/lib/evidence-regions";
+import { sourceRegionRaster } from "@/lib/source-page-rasters";
 import { PUBLIC_CORPUS_STATS, readPublicCorpus } from "@/lib/v34/public-corpus";
 import { signedProductDemo } from "@/lib/signed-product-demo";
 import { SampleFrame } from "../enterprise/sample-frame";
@@ -20,7 +21,7 @@ import {
   CONTRACTED, CONTRACTED_LOCATORS, FINAL, HERO, INCOMPLETE, INCOMPLETE_RECORD_ID, MECHANISM, PROVENANCE, PROVENANCE_RECORD_ID,
   PROVENANCE_SOURCE_IDS, REGIONS, TRUST_CASE, VERIFY,
 } from "./evidence-content";
-import { EvidenceRegions } from "./evidence-regions";
+import { EvidenceRegions, type EvidenceCrops } from "./evidence-regions";
 import s from "./evidence.module.css";
 
 const ordinal = (index: number) => String(index + 1).padStart(2, "0");
@@ -48,6 +49,12 @@ export function EvidenceBody({ view }: { view: EvidencePageView }) {
     if (!source) throw new Error(`evidence: corpus source ${id} is missing`);
     return source;
   });
+  const crops: EvidenceCrops = Object.fromEntries(
+    view.regions.map((region) => {
+      const raster = sourceRegionRaster(view.source.digest, view.source.page, region.bbox1000);
+      return [region.id, raster ? { src: raster.file, width: raster.width, height: raster.height } : null];
+    }),
+  );
 
   return (
     <>
@@ -65,7 +72,7 @@ export function EvidenceBody({ view }: { view: EvidencePageView }) {
         <div className={s.tagRow}>
           <Tag kind="Sample" />
         </div>
-        <EvidenceRegions view={view} caption={REGIONS.caption} />
+        <EvidenceRegions view={view} caption={REGIONS.caption} crops={crops} />
         <div className={s.reading}>
           <p className={s.readingLabel}>{REGIONS.reading.label}</p>
           <p className={s.readingText}>
@@ -100,7 +107,7 @@ export function EvidenceBody({ view }: { view: EvidencePageView }) {
         </ul>
       </Section>
 
-      <Section surface="deep" eyebrow={PROVENANCE.eyebrow} title={PROVENANCE.title} lead={PROVENANCE.lead}>
+      <Section surface="deep" eyebrow={PROVENANCE.eyebrow} title={PROVENANCE.title} lead={PROVENANCE.lead(stats, sources.length)}>
         <div className={s.tables}>
           <ScrollTable
             label="Provenance of one record"
@@ -119,6 +126,9 @@ export function EvidenceBody({ view }: { view: EvidencePageView }) {
             rows={sources.map((source) => [source[0], source[1], source[3], <OriginalLink key={source[2]} source={source} />])}
           />
         </div>
+        <p className={s.tablesLink}>
+          <Link className={s.textLink} href={PROVENANCE.index.href} prefetch={false}>{PROVENANCE.index.label}</Link>
+        </p>
       </Section>
 
       <Section
@@ -136,6 +146,12 @@ export function EvidenceBody({ view }: { view: EvidencePageView }) {
           </RecordCard>
         }
       >
+        <p className={s.scopeNote}>
+          These status counts cover the whole public reference corpus:{" "}
+          {stats.records.toLocaleString("en-US")} records across {stats.sources.total.toLocaleString("en-US")} public
+          sources ({stats.sources.loaded.toLocaleString("en-US")} source documents and{" "}
+          {stats.sources.referenceOnly.toLocaleString("en-US")} catalog references).
+        </p>
         <CorpusStats stats={stats.statuses.map((x) => ({ label: `Records marked ${x.status}`, value: x.count }))} />
         <p className={s.incompleteLink}>
           <Link className={s.textLink} href={INCOMPLETE.link.href} prefetch={false}>{INCOMPLETE.link.label}</Link>

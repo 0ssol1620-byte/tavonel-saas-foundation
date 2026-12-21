@@ -76,7 +76,7 @@ export function ProofSurface(props: ProofSurfaceProps) {
         {synthetic ? <b className={s.synthetic}>{SYNTHETIC_LABEL}</b> : null}
         {children}
       </div>
-      <figcaption className={s.caption}>
+      <figcaption className={s.caption} data-proof-caption="">
         <span>{caption}</span>
         {locator ? <span className={s.line}>{locator}</span> : null}
         <span className={s.line} data-provenance-line="">{provenanceLine(source)}</span>

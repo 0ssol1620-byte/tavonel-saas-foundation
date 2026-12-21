@@ -54,7 +54,11 @@ const CHECK_LABEL = {
   immutableInputsOnly: "immutable inputs",
 } as const satisfies Record<keyof SignedProductDemo["candidate"]["validationChecks"], string>;
 
-/** The stages of the sample's compile, in the order the run took them. Throws if the run is not in the state a row names. */
+/**
+ * The stages of the sample's compile, answer-first: the grounded answer leads the table, then the trace
+ * rows (sources, compile, validate, review, activate, export) follow below it. Throws if the run is not in
+ * the state a row names.
+ */
 export function compileBandView(demo: SignedProductDemo = signedProductDemo): CompileBandView {
   const { candidate, fixture, change, review, activation, answer, signedExport } = demo;
   if (candidate.lifecycle !== "candidate") throw new Error(`compile_band_run_is_not_a_candidate: ${candidate.lifecycle}`);
@@ -73,6 +77,12 @@ export function compileBandView(demo: SignedProductDemo = signedProductDemo): Co
     world: SIGNED_PRODUCT_DEMO_IDS.worldStateId,
     digest,
     rows: [
+      {
+        key: "answer",
+        stage: "Answer",
+        produced: answer.question,
+        recorded: `${answer.status} · cites page ${count(answer.citation.pageNumber1)} · ${answer.citation.evidenceId}`,
+      },
       {
         key: "sources",
         stage: "Sources",
@@ -104,12 +114,6 @@ export function compileBandView(demo: SignedProductDemo = signedProductDemo): Co
         recorded: `status: ${activation.status} · manifest ${short(activation.manifestDigest)}`,
       },
       {
-        key: "answer",
-        stage: "Answer",
-        produced: answer.question,
-        recorded: `${answer.status} · cites page ${count(answer.citation.pageNumber1)} · ${answer.citation.evidenceId}`,
-      },
-      {
         key: "export",
         stage: "Export",
         produced: `${plural(signedExport.fileCount, "file", "files")} in a signed manifest`,
@@ -127,12 +131,12 @@ export function CompileBand({ centered = false }: { centered?: boolean }) {
       <ProofSurface
         assetClass="synthetic-sample"
         source={{ world: view.world, digest: view.digest, origin: "public-source" }}
-        caption={`Sample: the compile path of "${view.title}", one row per stage, each read from that run.`}
+        caption={`Sample: the answer-first compile path of "${view.title}", the grounded answer first and then one row per stage, each read from that run.`}
       >
         <div className={s.stage}>
           <table className={s.table}>
             <caption className={s.title}>{view.title}</caption>
-            <tbody>
+            <tbody className={s.body}>
               {view.rows.map((row) => (
                 <tr key={row.key} className={s.row} data-compile-stage={row.key}>
                   <th scope="row" className={s.stageCell}>

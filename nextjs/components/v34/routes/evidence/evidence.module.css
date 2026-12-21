@@ -79,6 +79,25 @@
   margin: 0;
 }
 
+/*
+  The enlarged crop of the selected region. On a wide screen the page beside the detail is large
+  enough to read the box on the page; on a phone a box can be a few pixels tall, so the detail
+  shows the committed crop of that same region instead.
+*/
+.crop {
+  display: none;
+  border: 1px solid var(--v34-fg-border);
+  background: var(--v34-white);
+  color: var(--v34-ink);
+  line-height: 0;
+}
+
+.cropImage {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
 .caption {
   max-width: 68ch;
   margin: 0;
@@ -208,8 +227,8 @@
 .reading {
   display: grid;
   gap: 6px;
-  margin-top: 36px;
-  padding-top: 20px;
+  margin-top: 24px;
+  padding-top: 16px;
   border-top: 1px solid var(--v34-fg-rule);
 }
 
@@ -231,9 +250,9 @@
 .contracted,
 .trustCase {
   display: grid;
-  gap: 12px;
-  margin-top: 36px;
-  padding-top: 20px;
+  gap: 10px;
+  margin-top: 24px;
+  padding-top: 16px;
   border-top: 1px solid var(--v34-fg-rule);
 }
 
@@ -258,8 +277,8 @@
 .locators {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px 40px;
-  margin: 8px 0 0;
+  gap: 10px 32px;
+  margin: 6px 0 0;
   padding: 0;
   list-style: none;
 }
@@ -300,7 +319,7 @@
 .steps {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 32px 40px;
+  gap: 24px 32px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -308,16 +327,16 @@
 
 .steps {
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 32px 28px;
+  gap: 24px 24px;
 }
 
 .mechanismItem,
 .step {
   display: grid;
   align-content: start;
-  gap: 9px;
+  gap: 8px;
   min-width: 0;
-  padding-top: 18px;
+  padding-top: 14px;
   border-top: 1px solid var(--v34-fg-rule);
 }
 
@@ -337,14 +356,26 @@
 
 .stepsLink,
 .incompleteLink {
-  margin: 20px 0 0;
+  margin: 16px 0 0;
 }
 
 .tables {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 44px;
+  gap: 28px;
   min-width: 0;
+}
+
+.tablesLink {
+  margin: 16px 0 0;
+}
+
+.scopeNote {
+  max-width: 68ch;
+  margin: 0 0 20px;
+  color: var(--v34-fg-muted);
+  font-size: var(--v34-small);
+  line-height: 1.5;
 }
 
 .sourceLink {
@@ -401,6 +432,10 @@
 }
 
 @media (max-width: 600px) {
+  .crop {
+    display: block;
+  }
+
   .locators {
     grid-template-columns: minmax(0, 1fr);
   }

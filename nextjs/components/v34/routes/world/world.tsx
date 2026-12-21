@@ -1,4 +1,4 @@
-import { WorldThumb } from "@/components/v34/bands/world-thumb";
+import Link from "next/link";
 import PublicPackageProof from "@/components/public-package-proof";
 import V34Page from "@/components/v34/shell/v34-page";
 import RouteJsonLd from "@/components/v34/shell/route-json-ld";
@@ -12,7 +12,7 @@ import { WorldInstrument } from "@/components/v34/world/world-instrument";
 import { exploreSampleArtifact, exploreSampleDocuments } from "@/lib/explore-sample";
 import { PUBLIC_CORPUS_STATS, readPublicCorpus } from "@/lib/v34/public-corpus";
 import { v34Route } from "@/lib/v34/routes";
-import { CATALOG_LABEL, DOMAINS, FINAL, HERO, INSTRUMENT, NEXT, SOURCES } from "./world-content";
+import { CATALOG_LABEL, DOMAINS, FINAL, HERO, INSTRUMENT, NEXT, SHARED_EXPLORER, SOURCES } from "./world-content";
 import s from "./world.module.css";
 
 /** The page body, without the V34 frame, so it can be rendered on its own. */
@@ -20,14 +20,28 @@ export function WorldBody() {
   const corpus = readPublicCorpus();
   const stats = PUBLIC_CORPUS_STATS(corpus);
   const loaded = Object.values(corpus.sources).filter((source) => source[1] !== CATALOG_LABEL);
+  const n = (value: number) => value.toLocaleString("en-US");
+  const sourcesLead = `${n(stats.sources.total)} public sources in all: ${n(stats.sources.loaded)} source documents cited by the reference World and ${n(stats.sources.referenceOnly)} catalog references.`;
   return (
     <>
-      <Hero variant="split" surface="deep" dense eyebrow={HERO.eyebrow} title={v34Route("world").heading} lead={HERO.lead} art={<WorldThumb view="world" />} />
-
-      <Section surface="deep">
-        <WorldInstrument variant="full" />
-        <p className={s.instrumentNote}>{INSTRUMENT.note}</p>
-      </Section>
+      {/* The interactive instrument is the hero's art: one corpus view, with no static thumb repeating it above. */}
+      <Hero
+        variant="split"
+        surface="deep"
+        dense
+        eyebrow={HERO.eyebrow}
+        title={v34Route("world").heading}
+        lead={HERO.lead}
+        art={
+          <>
+            <WorldInstrument variant="full" />
+            <p className={s.instrumentNote}>{INSTRUMENT.note}</p>
+            <p className={s.instrumentLinks}>
+              <Link className={s.textLink} href={SHARED_EXPLORER.href} prefetch={false}>{SHARED_EXPLORER.label}</Link>
+            </p>
+          </>
+        }
+      />
 
       <Section surface="deep" eyebrow={DOMAINS.eyebrow} title={DOMAINS.title} lead={DOMAINS.lead}>
         <div className={s.stats}>
@@ -35,7 +49,7 @@ export function WorldBody() {
         </div>
       </Section>
 
-      <Section surface="deep" title={SOURCES.title} lead={SOURCES.lead}>
+      <Section surface="deep" title={SOURCES.title} lead={sourcesLead}>
         <ScrollTable
           label="Public sources cited by the reference World"
           columns={SOURCES.columns}
@@ -49,8 +63,8 @@ export function WorldBody() {
           ])}
         />
         <p className={s.tableNote}>
-          {loaded.length.toLocaleString("en-US")} of {stats.sources.total.toLocaleString("en-US")} sources
-          are documents the curated records cite. The other {stats.sources.referenceOnly.toLocaleString("en-US")} are
+          {loaded.length.toLocaleString("en-US")} of {stats.sources.total.toLocaleString("en-US")} public sources
+          are source documents the curated records cite. The other {stats.sources.referenceOnly.toLocaleString("en-US")} are
           catalog entries that name a public data publisher.
         </p>
       </Section>

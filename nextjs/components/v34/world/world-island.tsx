@@ -38,8 +38,11 @@ import styles from "./world.module.css";
   is also the way to retry after a failed load.
 
   The hero hides the toolbar and the finder (they are /world's) and keeps one small pause/play button
-  on the stage. It picks records now: a hover, a tap or the arrow keys put one in the info line with the
-  focus ring, and a Claim opens the page it was read from (the panel the server rendered).
+  on the stage. It picks records now: a hover or a tap puts one in the info line with the focus ring; on
+  the focused canvas the arrow keys move through the shown records and Enter selects the first one, and
+  Escape clears the selection. A Claim opens the page it was read from (the panel the server rendered).
+  On /world the selected record is kept in the URL as `?record=<id>`, so a reload or a shared link opens
+  the same record, and popstate restores it.
 
   Three motion layers, all driven by elapsed time and all off together under prefers-reduced-motion, the
   pause control, ?v34-world=freeze, a hidden tab, an off-screen stage, or a lost frame budget:
@@ -160,6 +163,28 @@ function isWorldCorpus(value: unknown): value is WorldCorpus {
   return !!v && typeof v === "object" && Array.isArray(v.nodes) && Array.isArray(v.edges) && typeof v.sources === "object" && v.sources !== null;
 }
 
+/** The /world selection query key: the focused record's id, kept in sync so a reload or shared link restores it. */
+const RECORD_PARAM = "record";
+
+function readRecordParam(): string | null {
+  try {
+    return new URLSearchParams(window.location.search).get(RECORD_PARAM);
+  } catch {
+    return null;
+  }
+}
+
+function writeRecordParam(id: string | null): void {
+  try {
+    const url = new URL(window.location.href);
+    if (id) url.searchParams.set(RECORD_PARAM, id);
+    else url.searchParams.delete(RECORD_PARAM);
+    window.history.replaceState(window.history.state, "", url);
+  } catch {
+    /* history is unavailable (sandboxed frame); the selection still works in memory */
+  }
+}
+
 /** The force switches the QA harness uses; the raw value is read once per mount and parsed by `world-freeze`. */
 function readForced(): WorldForceState {
   let raw = "";
@@ -210,6 +235,7 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
   const [renderer, setRenderer] = useState<WorldRenderer | null>(null);
   const [lost, setLost] = useState(false);
   const [mode, setMode] = useState<WorldMode>("layers");
+  const [claimOverlay, setClaimOverlay] = useState(false);
   const [focus, setFocus] = useState<{ id: string | null; user: boolean }>({ id: null, user: false });
   const [query, setQuery] = useState("");
   const [motion, setMotion] = useState(false);
@@ -226,6 +252,11 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
     const q = query.trim().toLowerCase();
     return q ? records.filter((n) => [n.label, n.domain, n.kind, n.note].join(" ").toLowerCase().includes(q)) : records;
   }, [records, query]);
+  /** The records the arrow keys walk: the same filtered list the finder shows. */
+  const shownRef = useRef<CorpusNode[]>([]);
+  useEffect(() => {
+    shownRef.current = shown;
+  }, [shown]);
 
   /* The focus the scene shows is the visitor's if there is one, else the cycle's. */
   const sync = useCallback(() => {
@@ -233,14 +264,15 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
     const next = { id: w.user ?? w.cycle, user: w.user !== null };
     setFocus((was) => (was.id === next.id && was.user === next.user ? was : next));
   }, []);
-  /** A pointer, tap, key or selection took the focus (null gives it back): the cycle waits HOLD_MS. */
+  /** A pointer, tap, key or selection took the focus (null gives it back): the cycle waits HOLD_MS. `commit` mirrors it to the URL on /world. */
   const choose = useCallback(
-    (next: string | null) => {
+    (next: string | null, commit = true) => {
       who.current.user = next;
       who.current.hold = performance.now() + HOLD_MS;
       sync();
+      if (commit && variant === "full") writeRecordParam(next);
     },
-    [sync],
+    [sync, variant],
   );
 
   /**
@@ -373,6 +405,10 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
       if (mounted) setHydrated(true);
     });
 
+    const wide = window.matchMedia("(min-width: 900px)");
+    const syncClaimOverlay = () => setClaimOverlay(wide.matches);
+    syncClaimOverlay();
+    wide.addEventListener("change", syncClaimOverlay);
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
     const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
     const lean = connection?.saveData === true || /2g$/.test(connection?.effectiveType ?? "");
@@ -448,6 +484,7 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
       mounted = false;
       dataset.v34WorldInstances = String(Math.max(0, Number(dataset.v34WorldInstances ?? "1") - 1));
       if (dataset.v34WorldInstances === "0") delete dataset.v34WorldInstances;
+      wide.removeEventListener("change", syncClaimOverlay);
       reduce.removeEventListener("change", onReduce);
       observer.disconnect();
       document.removeEventListener("visibilitychange", onVisibility);
@@ -495,12 +532,13 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
     const canvas = document.createElement("canvas");
     canvas.className = styles.canvas;
     canvas.setAttribute("data-v34-layer", "");
-    canvas.setAttribute("role", "img");
+    canvas.setAttribute("role", "application");
+    canvas.setAttribute("aria-roledescription", "interactive World");
     canvas.setAttribute(
       "aria-label",
       variant === "hero"
-        ? "Interactive projection of the public reference corpus."
-        : "Interactive projection of the public reference corpus. Use the record finder below to inspect a record.",
+        ? "Interactive projection of the public reference corpus. Use the arrow keys to move between records and Escape to clear the selection."
+        : "Interactive projection of the public reference corpus. Use the arrow keys to move between records, Enter to select the first record and Escape to clear the selection. The record finder below lists the same records.",
     );
     canvas.tabIndex = 0;
     stage.append(canvas);
@@ -552,7 +590,7 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
           const hit = pickAt(e);
           if (hit !== who.current.user) {
             who.current.hovered = hit !== null;
-            choose(hit);
+            choose(hit, false);
           }
         }
         return;
@@ -588,7 +626,7 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
       // Off the canvas the cycle's own record comes back at once; a tap or a key keeps its record for HOLD_MS.
       if (who.current.hovered) {
         who.current.hovered = false;
-        choose(null);
+        choose(null, false);
       }
     };
     const onCancel = (e: PointerEvent) => void pointers.delete(e.pointerId);
@@ -604,7 +642,25 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
         canvas.blur();
         return;
       }
-
+      const list = shownRef.current;
+      if (!list.length) return;
+      if (e.key === "ArrowRight" || e.key === "ArrowDown" || e.key === "ArrowLeft" || e.key === "ArrowUp") {
+        e.preventDefault();
+        const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : -1;
+        const current = who.current.user ?? who.current.cycle;
+        const at = current ? list.findIndex((n) => n.id === current) : -1;
+        const next = at === -1 ? (step > 0 ? 0 : list.length - 1) : (at + step + list.length) % list.length;
+        who.current.over = false;
+        who.current.hovered = false;
+        choose(list[next]!.id);
+        return;
+      }
+      if (e.key === "Enter") {
+        // A focused record already opens its Claim panel; with none focused, Enter picks the first shown record.
+        if (who.current.user ?? who.current.cycle) return;
+        e.preventDefault();
+        choose(list[0]!.id);
+      }
     };
     canvas.addEventListener("pointerdown", onDown);
     canvas.addEventListener("pointermove", onMove);
@@ -709,6 +765,24 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
     return () => controller.abort();
   }, [renderer, layout, focusId, kick, variant]);
 
+  /* /world: the record in `?record=` is selected once the corpus is here, and a popstate (back/forward or a
+     pasted link) applies the same rule. An id the corpus does not hold leaves the selection empty. */
+  useEffect(() => {
+    if (variant !== "full") return;
+    const applyFromUrl = () => {
+      const id = readRecordParam();
+      if (id && byId.has(id)) {
+        who.current.hold = performance.now() + HOLD_MS;
+        choose(id);
+      } else if (!id && who.current.user !== null) {
+        choose(null);
+      }
+    };
+    if (corpus) applyFromUrl();
+    window.addEventListener("popstate", applyFromUrl);
+    return () => window.removeEventListener("popstate", applyFromUrl);
+  }, [variant, corpus, byId, choose]);
+
   /* What the active mode actually drew, and the digest of it, for the QA data attributes. */
   useEffect(() => {
     if (!renderer || !layout || !sceneReady) return;
@@ -749,8 +823,8 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
   const parts = focusNode && corpus ? describeParts(focusNode, corpus) : null;
   const source = focusNode && corpus ? recordSource(corpus, focusNode) : null;
   const live = renderer !== null && sceneReady;
-  // The page of a Claim opens while that Claim is the focus. The cycle never runs under reduced motion, so there it only ever follows a hover, a tap or a key.
-  const claim = live ? claims.find((c) => c.recordId === focusId) : undefined;
+  // Only the wide overlay can open automatically without moving the controls below the graph.
+  const claim = live && (focus.user || claimOverlay) ? claims.find((c) => c.recordId === focusId) : undefined;
 
   const reset = () => {
     who.current.cycle = null;
@@ -785,55 +859,58 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
       onPointerDownCapture={requestOnTouch}
       onFocusCapture={requestOnTouch}
     >
-      <div ref={stageRef} className={styles.stageCrop}>
-        <div className={styles.fallback} data-v34-layer="">{children}</div>
-        <button
-          type="button"
-          className={styles.explore}
-          data-v34-layer=""
-          onClick={() => (load === "error" ? setAttempt((n) => n + 1) : requestLoad())}
-          disabled={load === "loading" || load === "ready"}
-        >
-          Explore the layers
-        </button>
-        {variant === "hero" ? (
+      {/* The stage and the Claim page share one box, so a wide overlay is bounded by the stage and can never reach the controls below it. */}
+      <div className={styles.stageFrame}>
+        <div ref={stageRef} className={styles.stageCrop}>
+          <div className={styles.fallback} data-v34-layer="">{children}</div>
           <button
             type="button"
-            className={styles.heroPlay}
+            className={styles.explore}
             data-v34-layer=""
-            data-pause={live && motion ? "" : undefined}
-            aria-label={live && motion ? "Pause camera" : "Play camera"}
-            disabled={!live}
-            onClick={() => setMotion((m) => !m)}
-          />
-        ) : null}
-      </div>
-
-      {/* The page a Claim was read from. The space is reserved (a fixed slot below the stage on a phone, an overlay on a wide one), so it appearing moves nothing. */}
-      <div
-        className={styles.claimSlot}
-        data-claim-slot=""
-        data-open={claim ? "true" : "false"}
-        onMouseEnter={holdClaimCycle}
-        onMouseLeave={releaseClaimCycle}
-        onFocusCapture={holdClaimCycle}
-        onBlurCapture={releaseClaimCycleOnBlur}
-      >
-        {claim ? claim.panel : <p className={styles.claimIdle} aria-hidden="true">A Claim opens the page it was read from, here.</p>}
-        <div className={styles.claimText} aria-live="polite" aria-atomic="true">
-          {claim ? (
-            <>
-              <p className={styles.claimHead} title={claim.meta.bboxLabel}>
-                <strong>{claim.meta.label}</strong> · {claim.meta.pageLabel}
-              </p>
-              <p className={styles.claimExcerpt}>{claim.meta.excerpt}</p>
-              {claim.meta.exploreHref ? (
-                <a className={styles.claimSource} href={claim.meta.exploreHref} onClick={() => trackFunnel("world_to_explore", { from: "claim" })}>
-                  Open the source passage in the compiled sample →
-                </a>
-              ) : null}
-            </>
+            onClick={() => (load === "error" ? setAttempt((n) => n + 1) : requestLoad())}
+            disabled={load === "loading" || load === "ready"}
+          >
+            Explore the layers
+          </button>
+          {variant === "hero" ? (
+            <button
+              type="button"
+              className={styles.heroPlay}
+              data-v34-layer=""
+              data-pause={live && motion ? "" : undefined}
+              aria-label={live && motion ? "Pause camera" : "Play camera"}
+              disabled={!live}
+              onClick={() => setMotion((m) => !m)}
+            />
           ) : null}
+        </div>
+
+        {/* The page a Claim was read from. It sits below the stage on phones and overlays wide stages. */}
+        <div
+          className={styles.claimSlot}
+          data-claim-slot=""
+          data-open={claim ? "true" : "false"}
+          onMouseEnter={holdClaimCycle}
+          onMouseLeave={releaseClaimCycle}
+          onFocusCapture={holdClaimCycle}
+          onBlurCapture={releaseClaimCycleOnBlur}
+        >
+          {claim ? claim.panel : <p className={styles.claimIdle} aria-hidden="true">A Claim opens the page it was read from, here.</p>}
+          <div className={styles.claimText} aria-live="polite" aria-atomic="true">
+            {claim ? (
+              <>
+                <p className={styles.claimHead} title={claim.meta.bboxLabel}>
+                  <strong>{claim.meta.label}</strong> · {claim.meta.pageLabel}
+                </p>
+                <p className={styles.claimExcerpt}>{claim.meta.excerpt}</p>
+                {claim.meta.exploreHref ? (
+                  <a className={styles.claimSource} href={claim.meta.exploreHref} onClick={() => trackFunnel("world_to_explore", { from: "claim" })}>
+                    Open the source passage in the compiled sample →
+                  </a>
+                ) : null}
+              </>
+            ) : null}
+          </div>
         </div>
       </div>
 
@@ -891,11 +968,23 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
             placeholder="Search by name, domain or kind"
             autoComplete="off"
             aria-describedby={`${id}-count`}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              // Typing is an explicit request for the records, even on save-data: the search starts the load.
+              if (!wantLoad) setWantLoad(true);
+            }}
           />
         </label>
         <p id={`${id}-count`} className={styles.count}>
-          {corpus ? `${shown.length.toLocaleString("en-US")} ${query.trim() ? "matching " : ""}records` : load === "loading" ? "Loading records…" : "Records load when you search"}
+          {corpus
+            ? `${shown.length.toLocaleString("en-US")} ${query.trim() ? "matching " : ""}records`
+            : load === "loading"
+              ? "Loading records…"
+              : load === "error"
+                ? "Records failed to load. Press Explore the layers to try again."
+                : saveData
+                  ? "Press Explore the layers to load records"
+                  : "Records load when you search"}
         </p>
         <label className={styles.field} htmlFor={`${id}-select`}>
           <span>Record</span>
