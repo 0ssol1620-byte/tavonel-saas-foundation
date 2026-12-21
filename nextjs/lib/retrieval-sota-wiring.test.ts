@@ -1269,6 +1269,26 @@ describe("one unit per session (sota.oneUnitPerSession, default OFF)", () => {
     expect(both.diagnostics.sota!.mmrDeferredCount).toBe(0);
   });
 
+  describe("entity tier", () => {
+    // "zephyr" is held by one document, "budget" by three: zephyr is the entity term, so the tier lifts doc-b's unit.
+    const TIER_QUESTION = "what budget notes mention zephyr";
+    const TIER_POOL = [
+      note("retrieval-unit-a1", "doc-a"),
+      unit({ unit_id: "retrieval-unit-b1", document_id: "doc-b", text: "Budget notes from doc-b: the zephyr vendor contract renewal (retrieval-unit-b1)." }),
+      note("retrieval-unit-c1", "doc-c"),
+    ];
+    beforeEach(() => world(TIER_POOL, TIER_POOL.map((u) => u.unit_id)));
+
+    it("off: the entity tier still lifts the unit that holds the entity term", async () => {
+      expect(ids(await runRetrievalPipeline({ ...lexicalOnly(), question: TIER_QUESTION, contextLimit: 3 }))).toEqual(["retrieval-unit-b1", "retrieval-unit-a1", "retrieval-unit-c1"]);
+      expect(ids(await runRetrievalPipeline({ ...lexicalOnly(), question: TIER_QUESTION, contextLimit: 3, sota: { oneUnitPerSession: false, bm25: true } }))).toEqual(["retrieval-unit-b1", "retrieval-unit-a1", "retrieval-unit-c1"]);
+    });
+
+    it("on: the fused order stands, the entity tier does not reorder", async () => {
+      expect(ids(await runRetrievalPipeline({ ...lexicalOnly(), question: TIER_QUESTION, contextLimit: 3, sota: { oneUnitPerSession: true } }))).toEqual(["retrieval-unit-a1", "retrieval-unit-b1", "retrieval-unit-c1"]);
+    });
+  });
+
   it("the diagnostic is absent unless the flag is on", async () => {
     const other = await runRetrievalPipeline({ ...lexicalOnly(), question: QUESTION, contextLimit: 3, sota: { bm25: true } });
     expect(other.ok && other.diagnostics.sota).toBeDefined();

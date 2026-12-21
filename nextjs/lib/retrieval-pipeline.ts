@@ -1246,7 +1246,13 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   const tokensOf = new Map(units.map(unit => [unit.unitId, new Set(tokens(unit.text))]));
   const entities = entityTerms(terms, units.map(unit => ({ source: unit.documentId, tokens: tokensOf.get(unit.unitId)! })));
   const tierOf = new Map(gated.eligible.map(candidate => [candidate.unitId, entityTier(entities, tokensOf.get(candidate.unitId)!)]));
-  const eligibleRanked = [...gated.eligible].sort((left, right) => tierOf.get(right.unitId)! - tierOf.get(left.unitId)!);
+  // oneUnitPerSession measured on LME-S: the entity tier ranks units by question-word overlap, which pushes
+  // evidence sessions out of the top-K ("before the Air Fryer"-type questions). Keep the fused order.
+  // Mirrors the `!selection` guard of sessionSelection: facetExpansion still takes the tiered path.
+  const keepFusedOrder = !expansion && sota?.oneUnitPerSession === true;
+  const eligibleRanked = keepFusedOrder
+    ? [...gated.eligible]
+    : [...gated.eligible].sort((left, right) => tierOf.get(right.unitId)! - tierOf.get(left.unitId)!);
   // Label-only entity-view units ("OI", "Activision Blizzard") and bare greeting fragments
   // ("Hey John") carry no evidence but match question entity terms and consume reader slots
   // (Wave 2 R4: q-c03 3 of 9, locomo_c04_q015 2 of 10, locomo_c07_q000 1 of 8). Under the SOTA
