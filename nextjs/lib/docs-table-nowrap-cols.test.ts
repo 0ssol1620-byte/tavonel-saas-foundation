@@ -51,6 +51,23 @@ describe("docs table nowrap columns", () => {
     expect(tableOf(sections, "files-and-formats", ["Limit", "Value", "Why it is that number"]).nowrapCols).toEqual([1]);
   });
 
+  it("marks the error-code table's Retryable column, which split into three lines at 48px", async () => {
+    const sections = await loadSections();
+    const table = tableOf(sections, "mcp", ["Code", "What it means", "Retryable", "What to do"]);
+    expect(table.nowrapCols).toEqual([2]);
+    expect(table.head[2]).toBe("Retryable");
+  });
+
+  it("marks the Status column of every endpoint's response table, header and cells alike", () => {
+    // The Status/Response table under an endpoint is not a content `table` block: page.tsx renders it
+    // from the OpenAPI responses, so the marker is set there rather than through `nowrapCols`.
+    const page = readFileSync(resolve(process.cwd(), "app/docs/[section]/page.tsx"), "utf8");
+    expect(page).toContain('<th data-nowrap="">Status</th><th>Response</th>');
+    expect(page).toContain('<td data-label="Status" data-nowrap="">');
+    // The prose column stays free to wrap.
+    expect(page).not.toMatch(/<th data-nowrap="">Response/);
+  });
+
   it("only names columns that exist", async () => {
     const sections = await loadSections();
     let marked = 0;
@@ -64,7 +81,7 @@ describe("docs table nowrap columns", () => {
         }
       }
     }
-    expect(marked).toBe(2);
+    expect(marked).toBe(3);
   });
 
   it("applies white-space: nowrap only at 621px and up, so the stacked mobile cards still wrap", () => {

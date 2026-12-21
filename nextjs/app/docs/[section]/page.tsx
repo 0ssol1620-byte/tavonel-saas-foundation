@@ -102,11 +102,11 @@ function Endpoint({ endpoint, id }: { endpoint: DocsEndpoint; id?: string }) {
       {endpoint.requestExample ? <CodeBlock label="Request body" body={endpoint.requestExample} /> : null}
       <div className="table-scroll">
       <table className="docs-table">
-        <thead><tr><th>Status</th><th>Response</th></tr></thead>
+        <thead><tr><th data-nowrap="">Status</th><th>Response</th></tr></thead>
         <tbody>
           {endpoint.responses.map((response) => (
             <tr key={response.status}>
-              <td data-label="Status"><code>{response.status}</code></td>
+              <td data-label="Status" data-nowrap=""><code>{response.status}</code></td>
               <td data-label="Response">{withMarks(response.description)}</td>
             </tr>
           ))}

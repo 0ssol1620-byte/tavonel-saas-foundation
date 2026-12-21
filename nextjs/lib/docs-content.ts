@@ -1467,6 +1467,7 @@ console.log("compile job:", accepted.jobId);` },
       {
         kind: "table",
         head: ["Code", "What it means", "Retryable", "What to do"],
+        nowrapCols: [2],
         rows: REMOTE_MCP_ERROR_CODES.map((code) => [
           code,
           MCP_ERROR_GUIDANCE[code][0],
