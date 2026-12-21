@@ -24,8 +24,9 @@ import {
 } from "./multihop-planning";
 import {
   assertSotaWiringConfig, bm25List, chunkChannel, claimChannel, dateChannel, entityChannel, exactList,
-  expandMultiSignalCandidates, extractExactTerms, fuseMultiSignalChannels, resolveLinkExpansionConfig,
-  resolveMultihopConfig, resolvePackingConfig, resolvePprConfig, resolveQueryHygieneConfig, resolveSourceOneConfig, selectDiverseMmr,
+  expandMultiSignalCandidates, extractExactTerms, fuseMultiSignalChannels, pickDistinctSourceAnchors,
+  resolveDistinctSourceAnchorsConfig, resolveLinkExpansionConfig, resolveMultihopConfig, resolvePackingConfig, resolvePprConfig,
+  resolveQueryHygieneConfig, resolveSourceOneConfig, selectDiverseMmr,
   SOTA_CHANNEL_CANDIDATE_LIMIT, SOTA_FUSION_WEIGHTS, SOTA_RRF_K, sotaActive, sotaNeedsPool,
   type SotaDiagnostics, type SotaPoolUnit, type SotaWiringConfig,
 } from "./sota-wiring";
@@ -601,6 +602,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   */
   const packing = sota ? resolvePackingConfig(sota.packing) : null;
   const semanticAnchorK = packing?.anchorCount ?? SOTA_SEMANTIC_ANCHOR_K;
+  const distinctSourceAnchors = sota ? resolveDistinctSourceAnchorsConfig(sota.distinctSourceAnchors) : null;
   const multihop = sota ? resolveMultihopConfig(sota.multihop) : null;
   const pprConfig = sota ? resolvePprConfig(sota.ppr) : null;
   const linkExpansionConfig = sota ? resolveLinkExpansionConfig(sota.linkExpansion) : null;
@@ -1116,9 +1118,15 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   // Reranker (or baseline fused) top-K, taken before post-rerank RRF overwrites orderedIds.
   // Stubs (< 20 chars, e.g. "Hey Caroline", "FIG") never consume an anchor slot.
   let semanticAnchorIds: string[] = [];
-  const pickSemanticAnchors = (ids: readonly string[], count = semanticAnchorK): string[] => ids
-    .filter((id) => (unitById.get(id)?.text ?? "").trim().length >= 20)
-    .slice(0, count);
+  const isAnchorEligible = (id: string): boolean => (unitById.get(id)?.text ?? "").trim().length >= 20;
+  const pickSemanticAnchors = (ids: readonly string[], count = semanticAnchorK): string[] => distinctSourceAnchors
+    ? pickDistinctSourceAnchors(ids, {
+        count,
+        scanDepth: distinctSourceAnchors.scanDepth,
+        sourceOf: (id) => unitById.get(id)?.documentId,
+        eligible: isAnchorEligible,
+      })
+    : ids.filter(isAnchorEligible).slice(0, count);
 
   const hasSotaSignal = sotaDiagnostics !== undefined && (
     sotaDiagnostics.bm25Count > 0

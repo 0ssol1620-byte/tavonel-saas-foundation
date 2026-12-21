@@ -58,4 +58,37 @@ describe("splitClaimSentences", () => {
     expect(splitClaimSentences("One sentence only.")).toEqual(["One sentence only."]);
     expect(splitClaimSentences("")).toEqual([""]);
   });
+
+  it("keeps a patent citation together: U.S. Pat. No. / Ser. No. / Appl. No. (40Q audit F3, q-a11 q-a16 q-b02)", () => {
+    expect(splitClaimSentences("The valve is exemplified by U.S. Pat. No. 5,004,302 and U.S. Pat. Nos. 4,915,459 and 5,094,512. It opens."))
+      .toEqual([
+        "The valve is exemplified by U.S. Pat. No. 5,004,302 and U.S. Pat. Nos. 4,915,459 and 5,094,512.",
+        "It opens.",
+      ]);
+    expect(splitClaimSentences("This is a continuation of application Ser. No. 294,690, filed on Aug. 1, 1988, which is the national phase of PCT/US88/01. It seals."))
+      .toEqual([
+        "This is a continuation of application Ser. No. 294,690, filed on Aug. 1, 1988, which is the national phase of PCT/US88/01.",
+        "It seals.",
+      ]);
+    expect(splitClaimSentences("Appl. No.: 07/123,456 filed Jun. 3, 1991. Next sentence."))
+      .toEqual(["Appl. No.: 07/123,456 filed Jun. 3, 1991.", "Next sentence."]);
+    // OCR drops the period after "No" and keeps a comma.
+    expect(splitClaimSentences("See Ser. No, 294,690 for details. Done."))
+      .toEqual(["See Ser. No, 294,690 for details.", "Done."]);
+  });
+
+  it("joins a month abbreviation only before a day or year, and U.S. only inside a citation or before a lowercase word", () => {
+    expect(splitClaimSentences("It was disclosed by Pollock, Aug. 28, 1973. A second patent issued Jul. 1971 to Lee. Done."))
+      .toEqual(["It was disclosed by Pollock, Aug. 28, 1973.", "A second patent issued Jul. 1971 to Lee.", "Done."]);
+    expect(splitClaimSentences("Sales grew in the U.S. companies reported more. Sales fell in the U.S. The company paused."))
+      .toEqual(["Sales grew in the U.S. companies reported more.", "Sales fell in the U.S.", "The company paused."]);
+  });
+
+  it("still splits where the abbreviation really ends a sentence", () => {
+    // A month, "Pat." or "Ser." followed by a capitalised new sentence is a sentence end.
+    expect(splitClaimSentences("The filing is due in Dec. The auditor signs it.")).toEqual(["The filing is due in Dec.", "The auditor signs it."]);
+    expect(splitClaimSentences("Ask Pat. Then leave.")).toEqual(["Ask Pat.", "Then leave."]);
+    // "May" is an ordinary word and is never treated as an abbreviation.
+    expect(splitClaimSentences("It may rain in May. 5 people left.")).toEqual(["It may rain in May.", "5 people left."]);
+  });
 });

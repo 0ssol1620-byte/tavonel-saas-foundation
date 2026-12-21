@@ -310,9 +310,9 @@
     ],
     "counts": {
       "rebuilt": 512,
-      "added": 3848,
+      "added": 3794,
       "removed": 0,
-      "untouched": 1785
+      "untouched": 1734
     },
     "equivalence": {
       "state": "not_yet",
@@ -492,7 +492,7 @@
     },
     {
       "id": "digest",
-      "value": "sha256 b7679021",
+      "value": "sha256 d8bb62f3",
       "href": "/explore?act=world",
       "mono": true
     }

@@ -80,7 +80,9 @@
   --verified: var(--v34-d-ok);
   --verified-dim: var(--v34-d-ok);
   --verified-deep: var(--v34-d-hair-08);
-  --source: var(--v34-d-link);
+  --source: var(--v34-d-info);
+  /* an evidence region stays blue so it cannot read as --verified (lib/workspace-v34-tokens.test.ts); a source LINK is a link, so it takes the mint */
+  --source-link: var(--v34-d-link);
   --relation: var(--v34-d-ink-3);
   --changed-deep: var(--v34-d-hair-08);
   --unresolved: var(--v34-d-error);

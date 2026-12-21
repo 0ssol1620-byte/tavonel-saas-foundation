@@ -260,12 +260,7 @@ describe("Jev gate dispatch wiring", () => {
       const href = String(url);
       seen.push({ url: href, headers: new Headers(init?.headers) });
       if (href === GATE_URL) throw new Error("gate must not be called for Mistral");
-      if (href.endsWith("/files") && init?.method === "POST") {
-        return Response.json({ id: "synthetic-file-1", purpose: "ocr", bytes: PDF_BYTES.byteLength });
-      }
-      if (href.includes("/files/") && init?.method === "DELETE") {
-        return Response.json({ id: "synthetic-file-1", deleted: true });
-      }
+      if (href.includes("/files")) throw new Error(`the Files API is outside ZDR and must not be called: ${href}`);
       if (href.endsWith("/ocr")) {
         return Response.json({
           pages: [page],
@@ -511,8 +506,7 @@ describe("Jev shadow leg (additional dispatch, champion untouched)", () => {
       seen.push(`${init?.method ?? "GET"} ${href}`);
       if (href === GATE_URL) return ADMIT(JSON.parse(String(init?.body)) as Record<string, unknown>);
       if (href === READER_URL) return Response.json(await ocrPayload({ gateReceipts: RECEIPTS }));
-      if (href.endsWith("/files") && init?.method === "POST") return Response.json({ id: "f1", purpose: "ocr", bytes: PDF_BYTES.byteLength });
-      if (href.includes("/files/") && init?.method === "DELETE") return Response.json({ id: "f1", deleted: true });
+      if (href.includes("/files")) throw new Error(`the Files API is outside ZDR and must not be called: ${href}`);
       if (href.endsWith("/ocr")) return Response.json({ pages: [page], model: "mistral-ocr-4", usage_info: { pages_processed: 1, doc_size_bytes: PDF_BYTES.byteLength } });
       return new Response("not found", { status: 404 });
     }) as typeof fetch;

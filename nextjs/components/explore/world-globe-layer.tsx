@@ -191,7 +191,7 @@ export default function WorldGlobeLayer({
         </radialGradient>
         <radialGradient id="tavonel-globe-glow" cx="50%" cy="46%" r="54%">
           <stop offset="0%" stopColor="var(--verified)" stopOpacity="0.10" />
-          <stop offset="68%" stopColor="var(--v34-d-link)" stopOpacity="0.04" />
+          <stop offset="68%" stopColor="var(--v34-d-info)" stopOpacity="0.04" />
           <stop offset="100%" stopColor="var(--ground)" stopOpacity="0" />
         </radialGradient>
         <linearGradient id="tavonel-globe-flow">

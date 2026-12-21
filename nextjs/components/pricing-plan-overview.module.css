@@ -17,7 +17,7 @@
     .list a { position: relative; display: flex; flex-direction: column; gap: 2px; min-height: 44px; height: 100%; padding: 12px 26px 12px 12px; box-sizing: border-box; color: var(--text-hi); background: var(--ground); text-decoration: none; overflow-wrap: anywhere; }
     .list a:hover { background: var(--ground); }
     .list a:focus-visible { outline: 3px solid var(--source); outline-offset: -3px; }
-    .name { font: 550 15px/1.4 var(--f-sans); color: var(--source); text-decoration: underline; text-underline-offset: 3px; }
+    .name { font: 550 15px/1.4 var(--f-sans); color: var(--source-link, var(--source)); text-decoration: underline; text-underline-offset: 3px; }
     .price { font: 550 17px/1.4 var(--f-sans); }
     .unit { font: 400 13px/1.5 var(--f-sans); color: var(--text-mid); }
     .arrow { position: absolute; top: 12px; right: 10px; color: var(--source); font-size: 15px; }

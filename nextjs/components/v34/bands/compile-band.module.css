@@ -97,6 +97,18 @@
     padding: 52px 12px 8px;
   }
 
+  /*
+    The title is a <caption>. A caption inside a table whose display became block is wrapped in an anonymous
+    table box that is sized to its content, and with overflow-wrap: anywhere the content's minimum is one
+    character, so the title collapsed to a 14px column and set one character per line. It is a block of its
+    own here, as wide as the band, and breaks at word boundaries first.
+  */
+  .title {
+    display: block;
+    width: auto;
+    overflow-wrap: break-word;
+  }
+
   /* A phone reads each stage as a stacked block: the stage name, then its full-width produced and recorded lines. */
   .table,
   .body,
