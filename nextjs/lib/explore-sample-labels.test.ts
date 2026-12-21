@@ -31,6 +31,23 @@ describe("the Explore sample says what it is", () => {
     expect(stage).toContain("{technical.documents.length} public");
   });
 
+  it("says the entry tagline once and keeps the sample header to scope", () => {
+    const stage = read("../components/explore/evidence-workbench.tsx");
+    const frame = read("../components/explore/explore-stage.tsx");
+    // The workbench no longer repeats the line the stage head already prints under its H1.
+    expect(stage).not.toContain("Follow it to the source");
+    expect(frame).toContain("A result is only the beginning. Follow it to the source.");
+    // The read-only disclosure stays in the header; the filing count and manifest follow the questions.
+    const header = stage.slice(stage.indexOf("styles.intro"), stage.indexOf("styles.tabs"));
+    expect(header).toContain("Read-only sample · sources captured {capturedOn}");
+    expect(header).not.toContain("reproducibility");
+    expect(stage.indexOf('href="/reproducibility"')).toBeGreaterThan(stage.indexOf("styles.questions"));
+    // Phones: the stage head does not repeat the site header's links above the first question.
+    const css = read("../components/explore/explore-stage.module.css").replace(/\r\n/g, "\n");
+    const phone = css.slice(css.lastIndexOf("@media (max-width: 760px)"));
+    expect(phone).toMatch(/@media \(max-width: 760px\) \{[^@]*\.headHint \{ display: none; \}[^@]*\.siteLinks \{ display: none; \}/);
+  });
+
   it("never simulates a compile on this route", () => {
     /*
       WG-034 and WG-091: the World is compiled once at build time and the route reads it. A

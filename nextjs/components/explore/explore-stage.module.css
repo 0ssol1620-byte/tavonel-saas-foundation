@@ -2052,6 +2052,8 @@
     align-items: flex-start;
   }
   .headHint { display: none; }
+  /* The site header already carries Pricing and Create your World; repeating them here pushed the first sample question below the fold. */
+  .siteLinks { display: none; }
   .eyebrow { margin-bottom: 4px; font-size: 12px; }
   .headTools { gap: 8px; justify-content: flex-start; }
   .technicalButton,

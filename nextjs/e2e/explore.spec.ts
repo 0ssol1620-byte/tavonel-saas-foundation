@@ -48,7 +48,9 @@ test("the entry offers source evidence before graph navigation", async ({ page }
   // case also walks the proof journey below, so it starts with a stored refusal.
   await page.addInitScript(() => localStorage.setItem("tavonel.analytics-consent.v1", JSON.stringify({ allowed: false, expires: Date.now() + 86_400_000 })));
   await page.goto("/explore");
-  await expect(page.getByRole("heading", { name: /Follow it to the source/ })).toBeVisible();
+  // The tagline is under the H1 and nowhere else (P2 polish): once, not twice.
+  await expect(page.getByRole("heading", { name: "Explore the World" })).toBeVisible();
+  await expect(page.getByText(/Follow it to the source/)).toHaveCount(1);
   await expect(
     page.getByLabel("Find a sample question"),
   ).toBeVisible();

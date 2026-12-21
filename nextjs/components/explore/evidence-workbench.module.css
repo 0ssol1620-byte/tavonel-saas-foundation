@@ -1,14 +1,14 @@
 .workbench { min-width:0; color:var(--text-hi); }
 /* Dark-theme stage 2.4: the stage (explore-stage.module.css `.page`) re-points the tokens read here to the --v34-d-* palette; paper is only --paper / --paper-ink, on a quoted passage ([data-evidence-inset]). */
-.intro { display:flex; justify-content:space-between; align-items:flex-end; gap:24px; padding:24px 0; }
-.eyebrow { font-size:13px; color:var(--text-lo); margin:0 0 12px; }
+.intro { display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:4px 24px; padding:16px 0 12px; }
+.eyebrow { font-size:13px; color:var(--text-lo); margin:0; }
 /* UX-L3 (UX-PLAN-2026-10-17 §5.1 T4, §5.3 R2): the H1 role in tavonel.css sets the type; it measured 40px in Geist. */
 .intro h1, .intro h2 { margin:0; }
 /* UX-L3 R2/R3: the entry statement and the closing statement are sibling Section H2s under the
    stage, so they share the Display 2 role (and the prior H1's size) rather than drifting apart. */
 .intro h2 { font-size:var(--tv-fs-h1); line-height:1.12; font-weight:var(--tv-w-title); font-variation-settings:"wght" var(--tv-w-title); letter-spacing:var(--tv-track-display); }
 .intro h1 span, .intro h2 span { color:var(--text-lo); }
-.scope { font-size:13px; line-height:1.8; color:var(--text-lo); margin:0; }
+.scope { font-size:13px; line-height:1.5; color:var(--text-lo); margin:0; }
 .workbench a { color:var(--source); text-decoration:underline; text-underline-offset:3px; }
 .tabs { display:flex; flex-wrap:wrap; align-items:center; gap:6px 18px; border-bottom:1px solid #ffffff1c; }
 .tabs button { color:#a3adb6; min-height:46px; padding:10px 2px; border:0; border-bottom:2px solid transparent; background:transparent; font:500 14px var(--f-sans); cursor:pointer; transition:color .14s, border-color .14s; }
@@ -72,4 +72,4 @@
   .result [data-answer-segment][data-active="1"], .sourceExcerpt [data-quoted] { background:Mark; color:MarkText; }
 }
 .workbench :is(button,input,a):focus-visible { outline:3px solid var(--source); outline-offset:3px; }
-@media(max-width:760px) { .intro { display:block; } .scope { margin-top:16px; } .reading { grid-template-columns:1fr; } .mobileTabs { display:flex; gap:8px; margin-bottom:12px; } .reading[data-mobile-pane=result] .source, .reading[data-mobile-pane=source] .result { display:none; } .questions { display:grid; } .tabs button { padding-inline:8px; } }
+@media(max-width:760px) { .intro { display:block; padding:10px 0 6px; } .scope { margin-top:2px; } .questionArea { padding:12px 0; } .reading { grid-template-columns:1fr; } .mobileTabs { display:flex; gap:8px; margin-bottom:12px; } .reading[data-mobile-pane=result] .source, .reading[data-mobile-pane=source] .result { display:none; } .questions { display:grid; } .tabs button { padding-inline:8px; } }
