@@ -3266,6 +3266,10 @@ export const V35_WORKFLOW_MCP_DURABLE_AFFECTED_UNIT_FILES = Object.freeze(['lib/
 // lib/workflow-mcp-epoch.e2e.test.ts and scripts/e2e/workflow-mcp-sdk-client.py are owned but not selected: that suite skips every case unless an isolated Python venv with the MCP SDK exists, and a fully skipped suite is no passing check. Product code, so never nativeReuse. No browser lane.
 export const V35_WORKFLOW_MCP_EPOCH_AFFECTED_PATHS = Object.freeze(['nextjs/lib/compile-job-approval-structural.test.ts', 'nextjs/lib/workflow-mcp-assembled-testkit.ts', 'nextjs/lib/workflow-mcp-epoch-binding.test.ts', 'nextjs/lib/workflow-mcp-epoch.e2e.test.ts', 'nextjs/lib/workflow-mcp-production-wiring.test.ts', 'nextjs/scripts/e2e/workflow-mcp-sdk-client.py']);
 export const V35_WORKFLOW_MCP_EPOCH_AFFECTED_UNIT_FILES = Object.freeze(['lib/compile-job-approval-structural.test.ts', 'lib/workflow-mcp-epoch-binding.test.ts', 'lib/workflow-mcp-production-wiring.test.ts']);
+// V35 W35-55 (INTEGRATION-FND step 08): Workflow MCP scan_sources / classify_sources behind TAVONEL_WORKFLOW_MCP_SOURCES_ENABLED (flag off): the manifest, classifier, source text reader, root grant and the sources tool module with their suites and test kit.
+// lib/workflow-mcp-sources-testkit.ts is owned but selects no suite of its own. The migration is owned by database-contract. Product code, so never nativeReuse. No browser lane.
+export const V35_WORKFLOW_MCP_SOURCES_AFFECTED_PATHS = Object.freeze(['nextjs/lib/source-text-read.test.ts', 'nextjs/lib/source-text-read.ts', 'nextjs/lib/workflow-mcp-approval-root.test.ts', 'nextjs/lib/workflow-mcp-classify.ts', 'nextjs/lib/workflow-mcp-manifest.migration.test.ts', 'nextjs/lib/workflow-mcp-manifest.ts', 'nextjs/lib/workflow-mcp-root-grant.test.ts', 'nextjs/lib/workflow-mcp-root-grant.ts', 'nextjs/lib/workflow-mcp-sources-route.test.ts', 'nextjs/lib/workflow-mcp-sources-testkit.ts', 'nextjs/lib/workflow-mcp-sources-tools.test.ts', 'nextjs/lib/workflow-mcp-sources-tools.ts', 'nextjs/lib/workflow-mcp-sources-wiring.test.ts']);
+export const V35_WORKFLOW_MCP_SOURCES_AFFECTED_UNIT_FILES = Object.freeze(['lib/agent-mcp-isolation.test.ts', 'lib/csrf-shape-matrix.test.ts', 'lib/production-route-surface.test.ts', 'lib/route-classification.test.ts', 'lib/source-text-read.test.ts', 'lib/workflow-mcp-approval-root.test.ts', 'lib/workflow-mcp-manifest.migration.test.ts', 'lib/workflow-mcp-root-grant.test.ts', 'lib/workflow-mcp-sources-route.test.ts', 'lib/workflow-mcp-sources-tools.test.ts', 'lib/workflow-mcp-sources-wiring.test.ts']);
 // Train 2026-11-26 (WO-TRAIN-5): the CDR's native office reader (WO-E-TBL-1), its geometry table reader (WO-E-TBL-P2) and the CJK font guard
 // (WO-KO-1), with the Core files vendored beside them (vendor/MANIFEST.json pins each to one Core commit; test_native_reader.py checks every
 // byte and refuses an unlisted module) and the shared contract the child reads (shared/nativeReadContract.ts, read by test_native_reader.py).
@@ -4722,6 +4726,9 @@ export const AFFECTED_GROUPS = Object.freeze([
   // v35-workflow-mcp-epoch: the 6 exact paths above select 3 direct suites and no browser suite.
   affectedGroup('v35-workflow-mcp-epoch', new RegExp(`^(?:${exactPathAlternation(V35_WORKFLOW_MCP_EPOCH_AFFECTED_PATHS)})$`),
     { unitFiles: V35_WORKFLOW_MCP_EPOCH_AFFECTED_UNIT_FILES }),
+  // v35-workflow-mcp-sources: the 13 exact paths above select 11 direct suites and no browser suite.
+  affectedGroup('v35-workflow-mcp-sources', new RegExp(`^(?:${exactPathAlternation(V35_WORKFLOW_MCP_SOURCES_AFFECTED_PATHS)})$`),
+    { unitFiles: V35_WORKFLOW_MCP_SOURCES_AFFECTED_UNIT_FILES }),
   ...Object.entries({ ...V34_PROGRAM_AFFECTED_OWNERS, ...V34_PROGRAM_PENDING_OWNERS }).map(([group, { paths, boundPaths = [], unitFiles, browserFiles, externalChecks }]) =>
     affectedGroup(group, new RegExp(`^nextjs/(?:${exactPathAlternation([...paths, ...boundPaths])})$`), { unitFiles, browserFiles, externalChecks, requireExecutedCheck: true })),
 ]);const regularModes = ['100644', '100755'];
