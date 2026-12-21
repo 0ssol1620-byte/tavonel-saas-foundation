@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const FLAG = "TAVONEL_COMPILE_LEDGER_MODE";
 const h = vi.hoisted(() => ({
-  authorize: vi.fn(), runBatch: vi.fn(), expire: vi.fn(), claim: vi.fn(), importBatch: vi.fn(), workerAuth: vi.fn(), build: vi.fn(),
+  authorize: vi.fn(), runBatch: vi.fn(), expire: vi.fn(), claim: vi.fn(), importBatch: vi.fn(), workerAuth: vi.fn(), build: vi.fn(), register: vi.fn(),
   runCompile: vi.fn(), enqueueSingle: vi.fn(), enqueueCorpus: vi.fn(), listJobs: vi.fn(), assertIntake: vi.fn(), memberRefusal: vi.fn(),
 }));
 
@@ -22,6 +22,7 @@ vi.mock("@/lib/sync-worker", () => ({ runSourceImportBatch: h.importBatch }));
 vi.mock("@/lib/internal-worker-auth", () => ({ isInternalWorkerAuthorized: h.workerAuth }));
 vi.mock("@/lib/funnel-events", () => ({ recordServerFunnel: vi.fn() }));
 vi.mock("@/lib/compile-job-run-ledger-wiring", () => ({ buildCompileRunLedgerConfig: h.build }));
+vi.mock("@/lib/compile-job-ledger-production", () => ({ registerProductionCompileLedger: h.register }));
 vi.mock("@/lib/collection-compile-run", () => ({ runCollectionCompile: h.runCompile }));
 vi.mock("@/lib/compile-limits", () => ({ COMPILE_MAX_DOCUMENTS: 8, judgeCompileSet: () => ({ ok: true }) }));
 vi.mock("@/lib/member-source-scope", () => ({ memberSourcesRefusal: h.memberRefusal }));
@@ -137,6 +138,31 @@ describe("GET /api/internal/jobs/run (the cron configures the ledger before the 
       expect(h.build, value).toHaveBeenCalledTimes(1);
       expect(h.runBatch, value).toHaveBeenCalledTimes(2);
     }
+  });
+
+  it("W35-08d: the production ledger and the policy-epoch reader are registered BEFORE the config is built, in enforce and in shadow, and never when the mode is off", async () => {
+    const order: string[] = [];
+    for (const value of [undefined, "off", "shadow", "enforce"]) {
+      configureCompileRunLedger(null); order.length = 0;
+      h.register.mockReset().mockImplementation(() => { order.push("register"); });
+      h.build.mockReset().mockImplementation(async () => { order.push("build"); return config; });
+      vi.unstubAllEnvs(); if (value !== undefined) vi.stubEnv(FLAG, value);
+      expect((await cron()).status, String(value)).toBe(200);
+      if (value === undefined || value === "off") { expect(order, String(value)).toEqual([]); expect(h.register).not.toHaveBeenCalled(); }
+      else expect(order, String(value)).toEqual(["register", "build"]);
+    }
+  });
+
+  it("W35-08d: a registration that throws is logged as a wiring failure, nothing is built, and the batch runs unconfigured (the worker compiles nothing)", async () => {
+    vi.stubEnv(FLAG, "enforce");
+    h.register.mockImplementation(() => { throw new Error("SQL_LEDGER_NOT_CONFIGURED: NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required"); });
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    expect((await cron()).status).toBe(200);
+    expect(h.build).not.toHaveBeenCalled();
+    expect(h.runBatch).toHaveBeenCalledTimes(1);
+    expect(compileRunLedgerConfigured()).toBe(false);
+    expect(errors.mock.calls.map((call) => String(call[0])).some((text) => text.includes("compile_ledger_wiring_failed") && text.includes("SQL_LEDGER_NOT_CONFIGURED"))).toBe(true);
+    errors.mockRestore();
   });
 
   it("a wiring that fails (the production dependencies are missing) is logged and the batch still runs unconfigured: the worker compiles nothing", async () => {

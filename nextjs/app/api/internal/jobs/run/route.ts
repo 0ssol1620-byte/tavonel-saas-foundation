@@ -59,6 +59,9 @@ async function runOneBatch(request: Request) {
   // missing or throws leaves it unconfigured, and the worker then compiles nothing in enforce (fail closed) and only logs in shadow.
   if (compileLedgerMode() !== "off" && !compileRunLedgerConfigured()) {
     try {
+      // W35-08d: the production ledger and the workspace policy-epoch reader are registered once per cold start, before the config is built.
+      const { registerProductionCompileLedger } = await import("@/lib/compile-job-ledger-production");
+      registerProductionCompileLedger();
       const { buildCompileRunLedgerConfig } = await import("@/lib/compile-job-run-ledger-wiring");
       configureCompileRunLedger(await buildCompileRunLedgerConfig());
     } catch (error) {
