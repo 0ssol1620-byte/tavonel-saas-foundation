@@ -72,3 +72,44 @@
     margin-bottom: 24px;
   }
 }
+
+/*
+  The landing's mint light (`accent`): a wash falling from the top edge, a mint hairline along it, and a short
+  mint bar over the heading. Pseudo-elements and decoration only; the band's ground and its text pairs are the
+  surface's own, so every contrast the surface already clears is untouched.
+*/
+.accent {
+  position: relative;
+}
+
+.accent::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: min(70%, 28rem);
+  background-image: radial-gradient(ellipse 52% 100% at 50% 0%, var(--v34-mint-wash), transparent 72%);
+  pointer-events: none;
+}
+
+.accent::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  background-image: linear-gradient(90deg, transparent, var(--v34-mint-hair) 30%, var(--v34-mint-hair) 70%, transparent);
+  pointer-events: none;
+}
+
+.accent .shell {
+  position: relative;
+}
+
+.accent .headMain::before {
+  content: "";
+  display: block;
+  width: 30px;
+  height: 2px;
+  margin-bottom: 16px;
+  background: var(--v34-lime);
+  box-shadow: 0 0 14px var(--v34-glow-mint-strong);
+}

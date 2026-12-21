@@ -13,8 +13,10 @@ import s from "./final-cta.module.css";
  * tone is the home page's large close: an optional eyebrow over a two-line heading, with the action
  * and an optional second link stacked at the right.
  */
-export function FinalCta({ title, note, cta, tone = "routeFoot", large = tone === "final", eyebrow, secondary }: {
+export function FinalCta({ title, note, cta, tone = "routeFoot", large = tone === "final", eyebrow, secondary, accent }: {
   title: string;
+  /** The landing's mint light over the close: a glow behind the heading and a mint hairline on the top edge. */
+  accent?: boolean;
   /** An optional qualifier under the heading, for a page whose action needs one stated beside it. */
   note?: string;
   cta?: SiteLink;
@@ -27,7 +29,7 @@ export function FinalCta({ title, note, cta, tone = "routeFoot", large = tone ==
 }) {
   const action = cta ?? createWorldAction();
   return (
-    <section className={`${surfaceClass(tone)} ${s.strip} ${large ? s.large : ""}`} aria-labelledby="v34-final-title">
+    <section className={`${surfaceClass(tone)} ${s.strip} ${large ? s.large : ""}${accent ? ` ${s.accent}` : ""}`} aria-labelledby="v34-final-title">
       <div className={s.shell}>
         <div className={s.main}>
           {eyebrow ? <Eyebrow>{eyebrow}</Eyebrow> : null}

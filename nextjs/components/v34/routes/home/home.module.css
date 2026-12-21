@@ -2,11 +2,14 @@
   Home page only. Colours come from --v34-* tokens and nothing else. The bands themselves
   (Hero, Section, Bridge, FinalCta) set their own surface, so a rule here that paints a background
   also states its foreground, and the rest read --v34-fg* from the band they sit in.
-  No animation: the only motion on this page is the World's camera and the walkthrough's fade.
 
-  Dark-theme stage 3.1: every band under the hero is on the deep ground (--v34-d-*, read through the
-  --v34-fg* roles of the surface). Every band under the hero is on the deep ground; no paper surface
-  remains on the home body.
+  Every band under the hero is on the deep ground (--v34-d-*, read through the --v34-fg* roles of
+  the surface). The landing's light is mint on that ground: a glow, a mint hairline, glass panels
+  (--v34-glow-mint, --v34-mint-hair, --v34-glass*; tokens.module.css names them decoration, so no
+  text or control colour is ever one of them) and links in the lime itself.
+
+  Motion is state only: a hover or a press may ease a colour, an edge or a shadow, and only inside
+  `prefers-reduced-motion: no-preference`. Nothing here animates on its own.
 */
 
 /* ---- hero ------------------------------------------------------------------------------- */
@@ -14,25 +17,31 @@
 .accent {
   color: var(--v34-hero-lime);
   font-style: normal;
+  text-shadow: 0 0 38px var(--v34-glow-mint-strong);
 }
 
-/* The secondary hero action: a text link beside the lime button. */
+/* The secondary hero action: a glass button with a mint hairline, beside the lime one. */
 .watch {
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
-  padding: 0 6px;
-  color: var(--v34-fg);
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 18px;
+  border: 1px solid var(--v34-mint-hair);
+  border-radius: var(--v34-radius-button);
+  background: var(--v34-glass);
+  color: var(--v34-lime);
   font-weight: 650;
-  text-underline-offset: 4px;
+  text-decoration: none;
 }
 
-/* Plain at rest, like the lime button beside it; hover underlines it and takes the surface's link colour. */
 @media (hover: hover) and (pointer: fine) {
   .watch:hover {
-    color: var(--v34-fg-link);
-    text-decoration: underline;
-    text-decoration-thickness: 2px;
+    border-color: var(--v34-lime);
+    background: var(--v34-mint-wash);
+    color: var(--v34-lime-hover);
+    box-shadow: 0 0 28px var(--v34-glow-mint);
   }
 }
 
@@ -55,14 +64,13 @@
   line-height: 1.5;
 }
 
-/* The layer index under the hero: the five record kinds in source-to-change order. */
+/* The layer index under the hero: the five record kinds in source-to-change order, as a row of glass chips. */
 .layers {
   display: flex;
   flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 6px 16px;
+  gap: 8px;
   margin: 0;
-  padding: 15px 0 0;
+  padding: 18px 0 0;
   list-style: none;
   border-top: 1px solid var(--v34-fg-rule);
   color: var(--v34-fg-muted);
@@ -70,6 +78,17 @@
   letter-spacing: 0.11em;
   text-transform: uppercase;
   font-variant-numeric: tabular-nums;
+}
+
+.layerChip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  padding: 4px 12px;
+  border: 1px solid var(--v34-glass-edge);
+  border-radius: var(--v34-radius-pill);
+  background: var(--v34-glass);
+  color: var(--v34-hero-muted);
 }
 
 .artStack {
@@ -91,16 +110,17 @@
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  color: var(--v34-fg-link);
-  font-weight: 600;
-  text-underline-offset: 3px;
+  color: var(--v34-lime);
+  font-weight: 650;
+  text-underline-offset: 4px;
 }
 
-/* An underlined link already has a line; the hover says "this one" by taking the surface's full-strength text colour. */
+/* A mint link brightens to the hover lime and gains a thicker line; its focus ring is the surface's own. */
 @media (hover: hover) and (pointer: fine) {
   .worldLink:hover,
   .textLink:hover {
-    color: var(--v34-fg);
+    color: var(--v34-lime-hover);
+    text-decoration-thickness: 2px;
   }
 }
 
@@ -111,17 +131,15 @@
   outline-offset: 4px;
 }
 
-/* ---- walkthrough ------------------------------------------------------------------------ */
-
 /* ---- corpus index ----------------------------------------------------------------------- */
 
 /*
-  The corpus index under the walkthrough (Dots P1): computed counts in one row, an explanation of
-  what each count means, then the release context collapsed by default so the band stays short.
+  The corpus index under the walkthrough (Dots P1): computed counts as three bento tiles, an explanation
+  of what each count means, then the release context collapsed by default so the band stays short.
 */
 .proof {
   display: grid;
-  gap: clamp(18px, 2.4vw, 26px);
+  gap: clamp(16px, 2.2vw, 24px);
   margin-top: clamp(26px, 4vw, 44px);
 }
 
@@ -150,9 +168,14 @@
   line-height: 1.55;
 }
 
+/* The release context: one glass panel, closed by default. */
 .release {
   min-width: 0;
-  border-top: 1px solid var(--v34-fg-rule);
+  padding: 0 clamp(14px, 2vw, 20px);
+  border: 1px solid var(--v34-glass-edge);
+  border-radius: 14px;
+  background: var(--v34-glass);
+  color: var(--v34-fg);
 }
 
 /* A native <details>; the drawn +/− comes from [open] and the native marker is hidden. */
@@ -161,7 +184,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 44px;
+  min-height: 48px;
   padding: 4px 0;
   color: var(--v34-fg);
   font-size: var(--v34-eyebrow);
@@ -178,14 +201,28 @@
 
 .releaseSummary::after {
   content: "+";
+  display: inline-flex;
   flex: none;
-  font-size: 1.2rem;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--v34-mint-hair);
+  border-radius: 50%;
+  color: var(--v34-lime);
+  font-size: 1.1rem;
   font-weight: 400;
   letter-spacing: 0;
 }
 
 .release[open] > .releaseSummary::after {
   content: "\2212";
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .releaseSummary:hover {
+    color: var(--v34-lime);
+  }
 }
 
 .releaseSummary:focus-visible {
@@ -197,7 +234,7 @@
   display: grid;
   gap: 14px;
   min-width: 0;
-  padding: 8px 0 4px;
+  padding: 8px 0 18px;
 }
 
 .releaseMeta {
@@ -232,7 +269,7 @@
 
 .releaseLayerValue {
   margin: 0;
-  color: var(--v34-fg);
+  color: var(--v34-lime);
   font-size: 0.9375rem;
   font-weight: 590;
   font-variant-numeric: tabular-nums;
@@ -240,14 +277,13 @@
 
 .releaseBody .quote {
   padding-top: 0;
-  border-top: 0;
 }
 
-/* One line of rule, then the source's own sentence and who said it (13px). */
+/* The source's own sentence behind a mint rule, then who said it (13px). */
 .quote {
   margin: 0;
-  padding-top: 18px;
-  border-top: 1px solid var(--v34-fg-rule);
+  padding: 2px 0 2px 16px;
+  border-left: 2px solid var(--v34-lime);
 }
 
 .quoteText {
@@ -280,7 +316,7 @@
   display: inline-flex;
   align-items: center;
   min-height: 24px;
-  color: var(--v34-fg-link);
+  color: var(--v34-lime);
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
@@ -288,7 +324,7 @@
 
 @media (hover: hover) and (pointer: fine) {
   .quoteLink:hover {
-    color: var(--v34-fg);
+    color: var(--v34-lime-hover);
   }
 }
 
@@ -330,53 +366,86 @@
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  color: var(--v34-fg-link);
-  font-weight: 600;
-  text-underline-offset: 3px;
+  color: var(--v34-lime);
+  font-weight: 650;
+  text-underline-offset: 4px;
 }
 
 /* ---- cases ------------------------------------------------------------------------------ */
 
+/*
+  Three bento cards. Each is one link: the number as a mint chip, an arrow in a ring, the title and the
+  sentence, and the tag on a hairline at the foot. On a phone they stack as compact cards.
+*/
 .cases {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(10px, 1.4vw, 16px);
   margin: 0;
   padding: 0;
   list-style: none;
-  border-top: 1px solid var(--v34-fg-rule);
 }
 
 .caseItem {
-  border-bottom: 1px solid var(--v34-fg-rule);
+  display: grid;
+  min-width: 0;
 }
 
 .caseLink {
+  position: relative;
   display: grid;
-  grid-template-columns: 3rem minmax(0, 1fr) minmax(0, 12.5rem) 2rem;
-  align-items: center;
-  gap: 8px 24px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "no arrow"
+    "body body"
+    "tag tag";
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 16px 12px;
   min-width: 0;
-  padding: 24px 12px;
+  padding: clamp(18px, 2.2vw, 28px);
+  border: 1px solid var(--v34-glass-edge);
+  border-radius: 18px;
+  background: var(--v34-glass);
   color: var(--v34-fg);
   text-decoration: none;
+  box-shadow: inset 0 1px 0 var(--v34-glass-hi), 0 16px 40px var(--v34-shadow-deep);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .caseLink:hover {
-    background: var(--v34-fg-hover);
+    border-color: var(--v34-mint-hair);
+    background: var(--v34-glass-hi);
     color: var(--v34-fg);
+    box-shadow: inset 0 1px 0 var(--v34-glass-hi), 0 0 0 1px var(--v34-mint-wash), 0 18px 48px var(--v34-shadow-deep), 0 0 44px var(--v34-glow-mint);
+  }
+
+  .caseLink:hover .caseArrow {
+    border-color: var(--v34-lime);
+    background: var(--v34-lime);
+    color: var(--v34-lime-ink);
   }
 }
 
 .caseNo {
-  align-self: start;
-  margin-top: 5px;
-  color: var(--v34-fg-muted);
+  grid-area: no;
+  justify-self: start;
+  align-self: center;
+  padding: 3px 11px;
+  border: 1px solid var(--v34-mint-hair);
+  border-radius: var(--v34-radius-pill);
+  background: var(--v34-mint-wash);
+  color: var(--v34-lime);
   font-size: var(--v34-small);
+  font-weight: 650;
+  letter-spacing: 0.04em;
   font-variant-numeric: tabular-nums;
 }
 
 .caseBody {
+  grid-area: body;
   display: grid;
-  gap: 4px;
+  align-content: start;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -390,34 +459,47 @@
 
 .caseTitle {
   margin: 0;
-  font-size: clamp(1.45rem, 2.6vw, 2.5rem);
+  font-size: clamp(1.3rem, 1.9vw, 1.75rem);
   font-weight: 500;
   letter-spacing: var(--v34-track-h2);
-  line-height: 1.12;
+  line-height: 1.16;
   text-wrap: balance;
 }
 
 .caseText {
   max-width: 60ch;
   color: var(--v34-fg-muted);
-  line-height: 1.5;
+  font-size: var(--v34-small);
+  line-height: 1.55;
 }
 
 .caseTag {
+  grid-area: tag;
   min-width: 0;
-  text-align: right;
+  padding-top: 14px;
+  border-top: 1px solid var(--v34-fg-rule);
   color: var(--v34-fg-muted);
-  font-size: var(--v34-small);
+  font-size: var(--v34-eyebrow);
+  letter-spacing: 0.04em;
   line-height: 1.4;
 }
 
 .caseArrow {
-  justify-self: end;
-  font-size: 1.55rem;
+  grid-area: arrow;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--v34-glass-edge);
+  border-radius: 50%;
+  background: var(--v34-glass);
+  color: var(--v34-lime);
+  font-size: 1.15rem;
 }
 
 .casesAll {
-  margin: 16px 0 0;
+  margin: 14px 0 0;
 }
 
 /* ---- connect ---------------------------------------------------------------------------- */
@@ -438,7 +520,7 @@
   margin-inline: auto;
 }
 
-/* The World sits above its readers; a short lime rule joins them. */
+/* The World sits above its readers; a short mint rule joins them. */
 .origin {
   position: relative;
   width: 68%;
@@ -446,10 +528,11 @@
   margin-inline: auto;
   padding: 18px 16px;
   text-align: center;
-  border: 1px solid var(--v34-fg-rule);
-  border-radius: var(--v34-radius-panel);
+  border: 1px solid var(--v34-mint-hair);
+  border-radius: 14px;
   background: var(--v34-d-panel);
   color: var(--v34-fg);
+  box-shadow: 0 0 0 1px var(--v34-mint-wash), 0 0 46px var(--v34-glow-mint);
 }
 
 .origin::after {
@@ -457,8 +540,11 @@
   position: absolute;
   top: 100%;
   left: 50%;
+  width: 2px;
   height: 24px;
-  border-left: 2px solid var(--v34-fg-border);
+  background: var(--v34-lime);
+  color: var(--v34-lime);
+  box-shadow: 0 0 10px var(--v34-glow-mint-strong);
 }
 
 .originName {
@@ -486,10 +572,11 @@
   min-width: 0;
   padding: 14px 10px;
   text-align: center;
-  border: 1px solid var(--v34-fg-rule);
-  border-radius: var(--v34-radius-panel);
-  background: var(--v34-d-panel);
+  border: 1px solid var(--v34-glass-edge);
+  border-radius: 12px;
+  background: var(--v34-glass);
   color: var(--v34-fg);
+  box-shadow: inset 0 1px 0 var(--v34-glass-hi);
 }
 
 .hostName {
@@ -504,17 +591,51 @@
   line-height: 1.45;
 }
 
+/* The count of tools the remote connector serves, computed in home.tsx from the tool list. */
+.toolCount {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 12px;
+  margin: 12px 0 0;
+  padding: 12px 16px;
+  border: 1px solid var(--v34-mint-hair);
+  border-radius: 12px;
+  background: var(--v34-mint-wash);
+  color: var(--v34-fg);
+}
+
+.toolCountValue {
+  color: var(--v34-lime);
+  font-size: 2rem;
+  font-weight: 500;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  text-shadow: 0 0 24px var(--v34-glow-mint-strong);
+}
+
+.toolCountLabel {
+  color: var(--v34-fg-muted);
+  font-size: var(--v34-small);
+  line-height: 1.35;
+}
+
 /* ---- trust ------------------------------------------------------------------------------ */
 
+/* One glass panel, three hairline columns. The items keep their dense 12px 16px rhythm inside it. */
 .trust {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0;
   margin: 0;
-  padding: 0;
+  padding: clamp(10px, 1.6vw, 18px) clamp(8px, 1.4vw, 14px);
   list-style: none;
-  border-top: 1px solid var(--v34-fg-rule);
-  border-bottom: 1px solid var(--v34-fg-rule);
+  border: 1px solid var(--v34-glass-edge);
+  border-radius: 18px;
+  background: var(--v34-glass);
+  color: var(--v34-fg);
+  box-shadow: inset 0 1px 0 var(--v34-glass-hi), 0 18px 44px var(--v34-shadow-deep);
 }
 
 .trustItem {
@@ -533,7 +654,7 @@
 
 .trustKicker {
   margin: 0;
-  color: var(--v34-fg-muted);
+  color: var(--v34-lime);
   font-size: var(--v34-eyebrow);
   font-weight: 400;
   letter-spacing: 0.08em;
@@ -558,15 +679,12 @@
 
 /*
   The window that crosses the edge under the hero (taste phase 2-A). The edge is made by the window
-  crossing it, not by a rule or a gradient: this band starts where the hero ends and carries the
-  site's own green surface, so it and the film band under it are one light side, and the window is
+  crossing it, not by a rule or a gradient: this band starts where the hero ends and the window is
   pulled up over the edge by clamp(48px, 6vw, 96px) (32px on a phone). flow-root keeps that negative
   margin from collapsing through the section, which would slide the band up and break the edge.
 
-  Two lights, both restrained, and neither of them touches the contents:
-  - one pixel along the top edge, inside the central 50% of the width and at most white 16%;
-  - an ambient wash, the ONLY layer the 40% fade is allowed to touch: it leaves before the window
-    does, over the window's last 40%. No text and no figure is masked.
+  The window is a glass panel on the deep ground: a mint hairline ring, a mint glow under it, and a wash
+  of mint light falling from its top edge. None of it touches the text, which keeps the surface's pairs.
 */
 .bridgeBand {
   display: flow-root;
@@ -579,28 +697,29 @@
   width: 90%;
   max-width: var(--v34-max);
   margin: calc(-1 * clamp(48px, 6vw, 96px)) auto 0;
-  border: 1px solid var(--v34-fg-rule);
-  border-radius: 12px;
+  border: 1px solid var(--v34-mint-hair);
+  border-radius: 16px;
   background: var(--v34-d-panel);
+  background-image: linear-gradient(180deg, var(--v34-mint-wash), transparent 34%);
   color: var(--v34-fg);
   font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 0 1px var(--v34-mint-wash), 0 34px 90px var(--v34-shadow-deep), 0 0 70px var(--v34-glow-mint);
 }
 
-/* 1px of light on the top edge, inside the middle half of the width, at most white 16%. */
+/* 1px of mint light on the top edge, inside the middle half of the width. */
 .window::before {
   content: "";
   position: absolute;
-  top: 0;
-  left: 25%;
-  width: 50%;
+  top: -1px;
+  left: 20%;
+  width: 60%;
   height: 1px;
-  /* background-image, not background: a 1px light is not a ground and carries no text of its own */
-  background-image: linear-gradient(90deg, transparent, var(--v34-fg), transparent);
-  opacity: 0.16;
+  background-image: linear-gradient(90deg, transparent, var(--v34-lime), transparent);
+  opacity: 0.85;
   pointer-events: none;
 }
 
-/* The ambient wash of the paper-side window is not drawn on the deep ground (dark-theme stage 3.1: a panel on a ground is separated by its hairline ring, not by a gradient). The element stays in the markup. */
+/* The wash is the window's own background-image; the ambient element stays in the markup and draws nothing. */
 .windowAmbient {
   display: none;
 }
@@ -610,20 +729,34 @@
   z-index: 1;
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 4px 18px;
-  padding: 11px clamp(14px, 2vw, 22px);
+  padding: 12px clamp(14px, 2vw, 22px);
   border-bottom: 1px solid var(--v34-fg-rule);
   color: var(--v34-fg-muted);
 }
 
 .windowBarTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
   color: var(--v34-fg);
   font-size: var(--v34-eyebrow);
   font-weight: 650;
   letter-spacing: 0.12em;
   text-transform: uppercase;
+}
+
+/* The mint dot of a live instrument; a static one, it does not pulse. */
+.liveDot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--v34-lime);
+  color: var(--v34-lime);
+  box-shadow: 0 0 12px var(--v34-glow-mint-strong), 0 0 0 3px var(--v34-mint-wash);
 }
 
 .windowBarCount {
@@ -636,22 +769,43 @@
   padding: clamp(16px, 2.2vw, 24px) clamp(14px, 2vw, 22px);
 }
 
-/* The answer reads first, full width, above the evidence row (Dots Proof Trace). */
+/* The answer reads first, full width, above the evidence row (Dots Proof Trace), on a mint rail. */
 .answerFirst {
   position: relative;
   z-index: 1;
   min-width: 0;
   padding: clamp(16px, 2.2vw, 24px) clamp(14px, 2vw, 22px);
   border-bottom: 1px solid var(--v34-fg-rule);
+  box-shadow: inset 3px 0 0 var(--v34-lime);
 }
 
 .windowKicker {
+  display: flex;
+  align-items: center;
   margin: 0 0 10px;
   color: var(--v34-fg-muted);
   font-size: var(--v34-eyebrow);
   font-weight: 650;
   letter-spacing: 0.12em;
   text-transform: uppercase;
+}
+
+/* The step of the trace this line is: a mint chip, counted from the list position. */
+.stepNo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  margin-right: 10px;
+  padding: 1px 7px;
+  border: 1px solid var(--v34-mint-hair);
+  border-radius: 6px;
+  background: var(--v34-mint-wash);
+  color: var(--v34-lime);
+  font-size: var(--v34-eyebrow);
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
 }
 
 .windowSource {
@@ -675,9 +829,9 @@
   position: relative;
   z-index: 1;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
   gap: 0;
-  align-items: start;
+  align-items: stretch;
 }
 
 .sourceLink {
@@ -685,9 +839,9 @@
   align-items: center;
   min-height: 24px;
   margin-top: 4px;
-  color: var(--v34-fg-link);
+  color: var(--v34-lime);
   font-size: 0.8125rem;
-  font-weight: 600;
+  font-weight: 650;
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
@@ -695,7 +849,7 @@
 
 @media (hover: hover) and (pointer: fine) {
   .sourceLink:hover {
-    color: var(--v34-fg);
+    color: var(--v34-lime-hover);
   }
 }
 
@@ -704,11 +858,12 @@
   outline-offset: 4px;
 }
 
-/* Layer counts: one compact row of five, value above label. */
+/* Layer counts: five glass tiles, the figure in mint above its label. */
 .windowRecords {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 0;
+  gap: 8px;
+  align-content: center;
   min-width: 0;
   margin: 0;
   padding: clamp(16px, 2.2vw, 24px) clamp(14px, 2vw, 22px);
@@ -720,7 +875,12 @@
   flex-direction: column-reverse;
   gap: 4px;
   min-width: 0;
-  padding: 0 8px 0 0;
+  padding: 12px 12px 10px;
+  border: 1px solid var(--v34-glass-edge);
+  border-radius: 10px;
+  background: var(--v34-glass);
+  color: var(--v34-fg);
+  box-shadow: inset 0 1px 0 var(--v34-glass-hi);
 }
 
 .windowRowLabel {
@@ -731,8 +891,8 @@
 
 .windowRowValue {
   margin: 0;
-  color: var(--v34-fg);
-  font-size: clamp(1rem, 1.3vw, 1.25rem);
+  color: var(--v34-lime);
+  font-size: clamp(1.1rem, 1.6vw, 1.5rem);
   font-weight: 590;
   font-variant-numeric: tabular-nums;
   line-height: 1.15;
@@ -742,36 +902,97 @@
   margin: 0;
   max-width: 56ch;
   color: var(--v34-fg);
-  font-size: clamp(1.15rem, 1.8vw, 1.55rem);
+  font-size: clamp(1.2rem, 2vw, 1.7rem);
   font-weight: 500;
   letter-spacing: -0.02em;
-  line-height: 1.3;
+  line-height: 1.28;
   text-wrap: balance;
 }
 
+/* The citation: a dashed mint pill, the step chip first, then what the answer is cited to. */
 .windowCite {
-  margin: 8px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 0;
+  width: fit-content;
+  max-width: 100%;
+  margin: 14px 0 0;
+  padding: 6px 12px 6px 8px;
+  border: 1px dashed var(--v34-mint-hair);
+  border-radius: 10px;
   color: var(--v34-d-ink-2);
   font-size: 0.8125rem;
   letter-spacing: 0.01em;
+  line-height: 1.45;
+}
+
+.citeTitle {
+  margin-left: 0.35em;
+  color: var(--v34-fg);
+  font-weight: 600;
+}
+
+/* ---- motion ----------------------------------------------------------------------------- */
+
+/* State only: a hover or a press eases a colour, an edge or a shadow. Under reduce nothing eases. */
+@media (prefers-reduced-motion: no-preference) {
+  .watch,
+  .caseLink,
+  .caseArrow,
+  .worldLink,
+  .textLink,
+  .quoteLink,
+  .sourceLink,
+  .releaseSummary {
+    transition: color var(--v34-move) ease, background-color var(--v34-move) ease, border-color var(--v34-move) ease, box-shadow 220ms ease;
+  }
 }
 
 /* ---- narrow ----------------------------------------------------------------------------- */
 
+@media (max-width: 1000px) {
+  /* Five tiles on six tracks: three across, then two wider, so no track is left empty. */
+  .windowRecords {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .windowRow {
+    grid-column: span 2;
+  }
+
+  .windowRow:nth-child(n + 4) {
+    grid-column: span 3;
+  }
+}
+
 @media (max-width: 900px) {
   .trust {
     grid-template-columns: minmax(0, 1fr);
+    padding: 6px 16px;
   }
 
   .trustItem,
   .trustItem:first-child {
-    padding: 12px 0;
+    padding: 14px 0;
     border-left: 0;
     border-top: 1px solid var(--v34-fg-rule);
   }
 
   .trustItem:first-child {
     border-top: 0;
+  }
+
+  .cases {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .caseLink {
+    grid-template-areas:
+      "no arrow"
+      "body body"
+      "tag tag";
+    gap: 12px;
   }
 }
 
@@ -788,7 +1009,7 @@
 
   .window {
     width: 100%;
-    border-radius: 8px;
+    border-radius: 12px;
     /* the plan's phone crossing: 32px, a third of the desktop one */
     margin-top: -32px;
   }
@@ -802,31 +1023,40 @@
   }
 
   .windowRecords {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 12px 16px;
+    gap: 8px;
     border-top: 1px solid var(--v34-fg-rule);
     border-left: 0;
   }
 
   .windowRow {
-    padding: 0;
+    padding: 10px 10px 8px;
   }
 
   .releaseLayers {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
+  .layers {
+    padding-top: 14px;
+  }
+
+  /* Compact phone cards: the number and the arrow share a row, the tag is left to the card's own page. */
   .caseLink {
-    grid-template-columns: 2.25rem minmax(0, 1fr) 1.5rem;
-    padding: 20px 4px;
+    padding: 16px;
+    border-radius: 14px;
   }
 
   .caseTag {
     display: none;
   }
+
+  .caseArrow {
+    width: 32px;
+    height: 32px;
+  }
 }
 
-@media (max-width: 480px) {
+@media (max-width: 360px) {
   .hosts {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -836,7 +1066,13 @@
   .window,
   .windowBar,
   .windowRecords,
-  .windowRow {
+  .windowRow,
+  .caseLink,
+  .trust,
+  .release,
+  .toolCount,
+  .layerChip,
+  .watch {
     border-color: CanvasText;
   }
 
@@ -846,7 +1082,14 @@
   }
 
   .origin::after {
-    border-left-color: CanvasText;
+    background: CanvasText;
+    color: CanvasText;
+  }
+
+  .accent,
+  .windowRowValue,
+  .toolCountValue {
+    text-shadow: none;
   }
 
   @media (hover: hover) and (pointer: fine) {
