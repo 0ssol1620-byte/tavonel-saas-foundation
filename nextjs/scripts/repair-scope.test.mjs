@@ -4251,6 +4251,18 @@ test('affected sotawire-measurement admission: the SOTA flag matrix suite select
   assert.deepEqual(affectedMap([affectedRecord('A', [sibling], '000000', '100644')]).unmappedPaths, [sibling]);
 });
 
+test('affected sotawire-measurement admission: the SOTA runtime gate, its suites and the route wiring suite select the owner and run themselves', () => {
+  const paths = ['nextjs/lib/sota-rollout.ts', 'nextjs/lib/sota-rollout.test.ts', 'nextjs/lib/sota-rollout-routes.test.ts'];
+  for (const path of paths) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['sotawire-measurement'], path);
+  }
+  const map = affectedMap(paths.map(path => affectedRecord('A', [path], '000000', '100644')));
+  assert.deepEqual([map.failures, map.unmappedPaths, map.groups], [[], [], ['sotawire-measurement']]);
+  for (const file of ['lib/sota-rollout.test.ts', 'lib/sota-rollout-routes.test.ts']) assert.ok(map.unitFiles.includes(file), file + ' is executed');
+  const sibling = 'nextjs/lib/sota-rollout-extra.ts';
+  assert.deepEqual(affectedMap([affectedRecord('A', [sibling], '000000', '100644')]).unmappedPaths, [sibling]);
+});
+
 test('affected v1-compile-delegation owner: the exact test path selects itself; neighbours stay unmapped', () => {
   const path = 'nextjs/lib/v1-compile-delegation.test.ts';
   assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['v1-compile-delegation']);
