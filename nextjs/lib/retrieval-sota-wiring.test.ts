@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { expandedTokens } from "./lexical-tokens";
 
 // These suites are about other gates; derived customer-data admission is pinned in derived-data-admission.test.ts.
 vi.mock("@/lib/derived-data-admission", () => ({
@@ -241,6 +242,57 @@ describe("query-time relative-date backfill from a session heading chunk (locomo
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.packet.items[0]?.text).toContain("last week [2022-04-04..2022-04-10]");
+  });
+
+  it("still resolves D5:1 when a far-later chunk of the same document is packed beside it (Wave 2 R5 regression)", async () => {
+    // R5 packed D5:1 (page 4) together with D31 turns on pages 25-26. One shared look-back up to
+    // page 26 is newest-first and bounded at 64 rows, so it returned only pages near 26 and the
+    // Session 5 heading on page 4 fell out of the window: "last week" stayed unresolved.
+    const fillers = Array.from({ length: 80 }, (_, index) => unit({
+      unit_id: `retrieval-unit-filler-${String(index).padStart(3, "0")}`,
+      document_id: CONV06,
+      page_number1: 6 + (index % 20),
+      bbox1000: [100, 100 + index, 900, 130 + index],
+      text: `Unrelated filler passage number ${index} about nothing in particular.`,
+    }));
+    const lateTurn = unit({
+      unit_id: "retrieval-unit-d31-13",
+      document_id: CONV06,
+      page_number1: 26,
+      bbox1000: [100, 300, 900, 340],
+      text: "D31:13 James: Those rescue dogs were so cute, I wanted to take them all home.",
+    });
+    world(
+      [OLD_HEADING, SESSION5_HEADING, SESSION6_HEADING, D5_1, ...fillers, lateTurn],
+      ["retrieval-unit-d5-1", "retrieval-unit-d31-13"],
+    );
+    const result = await runRetrievalPipeline({ ...lexicalOnly(), question, sota: dates });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const item = result.packet.items.find((entry) => entry.unitId === "retrieval-unit-d5-1");
+    expect(item?.text).toContain("last week [2022-04-04..2022-04-10]");
+    // One bounded look-back per distinct page, each starting at that unit's own page.
+    const pages = documentReads()
+      .map((read) => /page_number1=lte\.(\d+)/.exec(decodeURIComponent(read.url))?.[1])
+      .sort();
+    expect(pages).toEqual(["26", "4"]);
+    expect(result.diagnostics.degradations ?? []).not.toContain("sota session heading lookup skipped: RETRIEVAL_STORE_READ_FAILED");
+  });
+
+  it("shares one look-back between selected chunks of the same document and page", async () => {
+    const sibling = unit({
+      unit_id: "retrieval-unit-d5-3",
+      document_id: CONV06,
+      page_number1: 4,
+      bbox1000: [100, 400, 900, 440],
+      text: "D5:3 James: Thanks, John! I got him last week and we are bonding.",
+    });
+    world([OLD_HEADING, SESSION5_HEADING, SESSION6_HEADING, D5_1, sibling], ["retrieval-unit-d5-1", "retrieval-unit-d5-3"]);
+    const result = await runRetrievalPipeline({ ...lexicalOnly(), question, sota: dates });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.packet.items.map((entry) => entry.text).join("\n")).toContain("last week [2022-04-04..2022-04-10]");
+    expect(documentReads()).toHaveLength(1);
   });
 
   it("never borrows another session's heading when the turn's own session heading is absent", async () => {
@@ -966,6 +1018,97 @@ describe("SOTA-DIAG-EMPTY: empty-fusion abstention keeps the requested arm in di
     // JSON-clean integer/boolean diagnostics only, no request text echoed back.
     expect(JSON.parse(JSON.stringify(on.diagnostics.sota))).toEqual(on.diagnostics.sota);
     expect(JSON.stringify(on.diagnostics.sota)).not.toContain("budget");
+  });
+});
+
+describe("sourceOne: Source 1 shaping through the real pipeline (default OFF)", () => {
+  const CORGI = [
+    unit({ unit_id: "retrieval-unit-a", text: "user: any pet advice?\n\nassistant: A corgi needs exercise. Name your corgi something short; corgi names like Biscuit are popular." }),
+    unit({ unit_id: "retrieval-unit-b", text: "user: I adopted a corgi and named my corgi Biscuit\n\nassistant: Congrats!" }),
+    unit({ unit_id: "retrieval-unit-c", text: "user: what should I cook?\n\nassistant: Try pasta." }),
+  ];
+  const sourceOneQuestion = "What did I name my corgi?";
+  const sourceOneTokens = () => (lexicalCalls()[0]?.body as { p_query_tokens: string[] }).p_query_tokens;
+  const OFF_ORDER = ["retrieval-unit-a", "retrieval-unit-b", "retrieval-unit-c"];
+
+  beforeEach(() => world(CORGI, OFF_ORDER));
+
+  it("absent, false and all-switches-off are the same pipeline: same Source 1 tokens, same order, no sota block", async () => {
+    const absent = await runRetrievalPipeline({ ...lexicalOnly(), question: sourceOneQuestion });
+    const absentTokens = sourceOneTokens();
+    for (const sourceOne of [false, {}, { roleAware: false, frameStrip: false }]) {
+      harness.reset(CORGI);
+      harness.state.scenario.lexicalIds = OFF_ORDER;
+      harness.state.scenario.denseIds = [];
+      const result = await runRetrievalPipeline({ ...lexicalOnly(), question: sourceOneQuestion, sota: { sourceOne } });
+      expect(ids(result)).toEqual(ids(absent));
+      expect(sourceOneTokens()).toEqual(absentTokens);
+      expect(result.ok && result.diagnostics.sota).toBeFalsy();
+    }
+    expect(ids(absent)).toEqual(OFF_ORDER);
+  });
+
+  it("roleAware: a unit whose USER turn states the fact passes an assistant-heavy unit the database ranked first", async () => {
+    const result = await runRetrievalPipeline({ ...lexicalOnly(), question: sourceOneQuestion, sota: { sourceOne: { roleAware: true } } });
+    expect(ids(result)).toEqual(["retrieval-unit-b", "retrieval-unit-a", "retrieval-unit-c"]);
+    expect(result.ok && result.diagnostics.sota).toMatchObject({ sourceOneRoleReordered: 2 });
+    expect(result.ok && result.diagnostics.sota).not.toHaveProperty("sourceOneFrameStripped");
+    // Re-order only: one Source 1 query, the same tokens as the OFF arm.
+    expect(lexicalCalls()).toHaveLength(1);
+    expect(sourceOneTokens()).toEqual(expandedTokens(sourceOneQuestion));
+  });
+
+  it("roleAware: a question about what the assistant said is left in database order", async () => {
+    const result = await runRetrievalPipeline({ ...lexicalOnly(), question: "What did you recommend as a name for my corgi?", sota: { sourceOne: { roleAware: true } } });
+    expect(ids(result)).toEqual(OFF_ORDER);
+    expect(result.ok && result.diagnostics.sota).toMatchObject({ sourceOneRoleReordered: 0 });
+  });
+
+  it("roleAware: plain documents (no user:/assistant: labels) keep the database order", async () => {
+    world([
+      unit({ unit_id: "retrieval-unit-a", text: "Corgi corgi corgi handbook chapter." }),
+      unit({ unit_id: "retrieval-unit-b", text: "I named my corgi Biscuit." }),
+    ], ["retrieval-unit-a", "retrieval-unit-b"]);
+    const result = await runRetrievalPipeline({ ...lexicalOnly(), question: sourceOneQuestion, sota: { sourceOne: { roleAware: true } } });
+    expect(ids(result)).toEqual(["retrieval-unit-a", "retrieval-unit-b"]);
+    expect(result.ok && result.diagnostics.sota).toMatchObject({ sourceOneRoleReordered: 0 });
+  });
+
+  it("frameStrip: the Source 1 query drops the frame phrase and its synonym cluster; ordering and the rest of the pipeline are untouched", async () => {
+    const question = "How many days passed between my corgi adoption and the vet visit?";
+    await runRetrievalPipeline({ ...lexicalOnly(), question });
+    const offTokens = sourceOneTokens();
+    expect(offTokens).toEqual(expect.arrayContaining(["days", "period", "corgi"]));
+    world(CORGI, OFF_ORDER);
+    const on = await runRetrievalPipeline({ ...lexicalOnly(), question, sota: { sourceOne: { frameStrip: true } } });
+    const onTokens = sourceOneTokens();
+    for (const frameToken of ["many", "days", "period", "term"]) expect(onTokens).not.toContain(frameToken);
+    expect(onTokens).toEqual(expect.arrayContaining(["corgi", "adoption", "vet", "visit"]));
+    expect(on.ok && on.diagnostics.sota).toMatchObject({ sourceOneFrameStripped: true });
+    expect(on.ok && on.diagnostics.sota).not.toHaveProperty("sourceOneRoleReordered");
+    expect(ids(on)).toEqual(OFF_ORDER);
+    expect(lexicalCalls()).toHaveLength(1);
+  });
+
+  it("frameStrip: a question without a frame phrase sends byte-identical tokens and reports frameStripped:false", async () => {
+    const on = await runRetrievalPipeline({ ...lexicalOnly(), question: sourceOneQuestion, sota: { sourceOne: { frameStrip: true } } });
+    expect(sourceOneTokens()).toEqual(expandedTokens(sourceOneQuestion));
+    expect(on.ok && on.diagnostics.sota).toMatchObject({ sourceOneFrameStripped: false });
+  });
+
+  it("true enables both, and the diagnostics stay JSON-clean integers/booleans with no question text", async () => {
+    const result = await runRetrievalPipeline({ ...lexicalOnly(), question: "How many days ago did I name my corgi?", sota: { sourceOne: true } });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.diagnostics.sota).toMatchObject({ sourceOneFrameStripped: true, sourceOneRoleReordered: 2 });
+    expect(JSON.parse(JSON.stringify(result.diagnostics.sota))).toEqual(result.diagnostics.sota);
+    expect(JSON.stringify(result.diagnostics.sota)).not.toContain("corgi");
+    expect(ids(result)[0]).toBe("retrieval-unit-b");
+  });
+
+  it("a malformed sourceOne fails closed before any database read", async () => {
+    await expect(runRetrievalPipeline({ ...lexicalOnly(), question: sourceOneQuestion, sota: { sourceOne: { roleaware: true } } as never })).rejects.toThrow(/sourceOne/);
+    expect(lexicalCalls()).toHaveLength(0);
   });
 });
 

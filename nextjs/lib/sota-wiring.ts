@@ -1,4 +1,5 @@
 import { normalizeBm25Tokens, tokens } from "./lexical-tokens";
+import type { ResolvedSourceOneConfig, SourceOneConfig } from "./lexical-source-one";
 import { QUERY_HYGIENE_DEFAULT, type QueryHygieneTiers } from "./query-hygiene";
 import { extractExactTerms, type ExactTermsPlan } from "./exact-terms";
 import {
@@ -92,6 +93,11 @@ import {
                 The SQL CTE builder in link-expansion.ts is unit-tested only: no link table/migration
                 exists yet, so the pipeline uses the equivalent in-memory traversal.
 
+    sourceOne   Source 1 shaping (lexical-source-one.ts), two independent rules, both off unless asked: `frameStrip` drops
+                temporal/quantity frame phrases ("how many days", "3 weeks ago") from the Source 1 query; `roleAware`
+                re-orders the Source 1 list by user-turn term coverage unless the question asks what the assistant said.
+                Re-order only (no second query, no migration); `true` = both. No env variable.
+
     queryHygiene A1c query hygiene (query-hygiene.ts): Source 1 and sub-question lexical tokens drop stop/frame words
                 BEFORE synonym expansion and gain morphology variants (the index is unstemmed). Query-side only, no
                 recompile; `true` = QUERY_HYGIENE_DEFAULT, an object overrides single tiers. No env variable.
@@ -176,6 +182,9 @@ export type SotaMultihopConfig = {
   perRoundUnitBudget?: number;
 };
 
+/** Source 1 shaping switches (lexical-source-one.ts); each defaults to off. */
+export type SotaSourceOneConfig = SourceOneConfig;
+
 /** Per-tier overrides on top of QUERY_HYGIENE_DEFAULT (stop + frame + variants). */
 export type SotaQueryHygieneConfig = Partial<QueryHygieneTiers>;
 
@@ -227,12 +236,27 @@ export type SotaWiringConfig = {
   /** Hindsight-style one-CTE link expansion channel (entity co-occurrence, semantic kNN, temporal, causal). */
   linkExpansion?: boolean | SotaLinkExpansionConfig;
   /**
+   * Opt-in Source 1 (Postgres FTS) shaping: `frameStrip` removes temporal/quantity frame phrases from the Source 1 query,
+   * `roleAware` re-orders the Source 1 list by user-turn term coverage unless the question asks about the assistant's
+   * turns. `true` enables both; an object enables each key set to true. Default off.
+   */
+  sourceOne?: boolean | SotaSourceOneConfig;
+  /**
    * A1c opt-in query hygiene for the Postgres FTS lexical source (Source 1) and the sub-question lexical
    * searches: stop/frame words are dropped and morphology variants added BEFORE synonym expansion.
    * Query-side only (no recompile). `true` = QUERY_HYGIENE_DEFAULT; an object overrides single tiers.
    */
   queryHygiene?: boolean | SotaQueryHygieneConfig;
 };
+
+/** Resolve boolean shorthand or object sourceOne config into explicit switches (null when absent, false, or all switches off). */
+export function resolveSourceOneConfig(raw: SotaWiringConfig["sourceOne"]): ResolvedSourceOneConfig | null {
+  if (raw === undefined || raw === false) return null;
+  const resolved: ResolvedSourceOneConfig = raw === true
+    ? { roleAware: true, frameStrip: true }
+    : { roleAware: raw.roleAware === true, frameStrip: raw.frameStrip === true };
+  return resolved.roleAware || resolved.frameStrip ? resolved : null;
+}
 
 /** Resolve boolean shorthand or tier overrides into concrete query-hygiene tiers (null when absent or false). */
 export function resolveQueryHygieneConfig(raw: SotaWiringConfig["queryHygiene"]): QueryHygieneTiers | null {
@@ -344,7 +368,8 @@ export const SOTA_FUSION_WEIGHTS = Object.freeze({
 });
 
 const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
-const KNOWN_KEYS = new Set(["bm25", "titleMention", "exact", "dates", "chunk", "claim", "entity", "mmr", "packing", "distinctSourceAnchors", "channelLimit", "multihop", "ppr", "linkExpansion", "queryHygiene"]);
+const KNOWN_KEYS = new Set(["bm25", "titleMention", "exact", "dates", "chunk", "claim", "entity", "mmr", "packing", "distinctSourceAnchors", "channelLimit", "multihop", "ppr", "linkExpansion", "sourceOne", "queryHygiene"]);
+const KNOWN_SOURCE_ONE_KEYS = new Set(["roleAware", "frameStrip"]);
 const KNOWN_QUERY_HYGIENE_KEYS = new Set(["stop", "frame", "temporal", "numbers", "risky", "variants"]);
 const KNOWN_MMR_KEYS = new Set(["lambda", "nearDuplicateThreshold"]);
 const KNOWN_PACKING_KEYS = new Set(["tokenBudget", "tauMin", "duplicateCosineThreshold", "anchorCount"]);
@@ -477,6 +502,14 @@ export function assertSotaWiringConfig(raw: unknown): SotaWiringConfig {
       throw new Error("SotaWiringConfig.linkExpansion.maxLinksPerNode must be an integer between 1 and 200");
     }
   }
+  if (config.sourceOne !== undefined && typeof config.sourceOne !== "boolean") {
+    const sourceOne = config.sourceOne as Record<string, unknown> | null;
+    if (typeof sourceOne !== "object" || sourceOne === null || Array.isArray(sourceOne)) throw new Error("SotaWiringConfig.sourceOne must be a boolean or an object");
+    for (const key of Object.keys(sourceOne)) {
+      if (!KNOWN_SOURCE_ONE_KEYS.has(key)) throw new Error(`SotaWiringConfig.sourceOne: unknown key ${key}`);
+      if (sourceOne[key] !== undefined && typeof sourceOne[key] !== "boolean") throw new Error(`SotaWiringConfig.sourceOne.${key} must be a boolean`);
+    }
+  }
   if (config.queryHygiene !== undefined && typeof config.queryHygiene !== "boolean") {
     const hygiene = config.queryHygiene as Record<string, unknown> | null;
     if (typeof hygiene !== "object" || hygiene === null || Array.isArray(hygiene)) throw new Error("SotaWiringConfig.queryHygiene must be a boolean or an object");
@@ -495,7 +528,8 @@ export function sotaNeedsPool(config: SotaWiringConfig): boolean {
     || config.chunk === true || config.claim === true || config.entity === true
     || m?.bridgeHop === true
     || config.ppr === true || (typeof config.ppr === "object" && config.ppr !== null)
-    || config.linkExpansion === true || (typeof config.linkExpansion === "object" && config.linkExpansion !== null);
+    || config.linkExpansion === true || (typeof config.linkExpansion === "object" && config.linkExpansion !== null)
+    || resolveSourceOneConfig(config.sourceOne)?.roleAware === true;
 }
 
 export type PoolUnit = { id: string; text: string; referenceDate?: string };
@@ -726,6 +760,9 @@ export type SotaDiagnostics = {
   linkExpansionCausalCount: number;
   mmrDeferredCount: number;
   expandedPoolCount: number;
+  /* Source 1 shaping diagnostics; present only when `sourceOne` was requested (integers/booleans, never text). */
+  sourceOneFrameStripped?: boolean;
+  sourceOneRoleReordered?: number;
   /* Anchor-3 dynamic packing diagnostics; present only when `packing` was requested. */
   packingApplied?: boolean;
   packingSelectedCount?: number;
@@ -745,6 +782,7 @@ export function sotaActive(config: SotaWiringConfig): boolean {
   const linkExpansionOn = config.linkExpansion === true || (typeof config.linkExpansion === "object" && config.linkExpansion !== null);
   return config.bm25 === true || config.exact === true || config.dates !== undefined
     || config.chunk === true || config.claim === true || config.entity === true || mmrOn || packingOn || pprOn || linkExpansionOn
+    || resolveSourceOneConfig(config.sourceOne) !== null
     || resolveQueryHygieneConfig(config.queryHygiene) !== null
     || m?.decompose === true || m?.bridgeHop === true || m?.graphDepth2 === true;
 }

@@ -35,6 +35,30 @@ describe("isReaderContextStub", () => {
     expect(isReaderContextStub("claim", "OI")).toBe(false);
     expect(isReaderContextStub("", "Hey John")).toBe(false);
   });
+
+  it("flags a short claim or section whose figure number was cut off (Wave 2 R5 q-a10)", () => {
+    expect(isReaderContextStub("claim", "This condition is shown in FIG.")).toBe(true);
+    expect(isReaderContextStub("section", "2 shows the apparatus of FIG.")).toBe(true);
+    expect(isReaderContextStub("claim", "Refer to Fig.")).toBe(true);
+    expect(isReaderContextStub("claim", "As defined in col.")).toBe(true);
+  });
+
+  it("keeps a longer sentence that merely ends on the abbreviation, because it still carries evidence", () => {
+    expect(isReaderContextStub(
+      "claim",
+      "When the first and second wheels 14 and 15 are in the normal braking operation without any slipping, the system is as shown in FIG.",
+    )).toBe(false);
+    expect(isReaderContextStub("claim", "2a), the components of the system are positioned as shown in FIG.")).toBe(false);
+  });
+
+  it("does not flag complete short evidence or sentences ending in words that merely look like abbreviations", () => {
+    expect(isReaderContextStub("claim", "The fee is 10%.")).toBe(false);
+    expect(isReaderContextStub("claim", "The answer is no.")).toBe(false);
+    expect(isReaderContextStub("claim", "Heat for 5 sec.")).toBe(false);
+    expect(isReaderContextStub("claim", "This condition is shown in FIG. 2.")).toBe(false);
+    expect(isReaderContextStub("section", "Brake pedal 1\nMaster cylinder 2\nsee FIG.")).toBe(false);
+    expect(isReaderContextStub("entity", "See FIG.")).toBe(false);
+  });
 });
 
 describe("preferSubstantiveReaderCandidates", () => {

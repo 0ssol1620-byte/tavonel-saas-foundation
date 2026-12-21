@@ -2,6 +2,7 @@ import { buildContextPacket, type ContextPacket, type RankedRetrievalUnit } from
 import type { EmbedderAdapter } from "./embedder-adapter";
 import { stripMetricFallback } from "./query-conditional-clause";
 import { expandedTokens, tokens } from "./lexical-tokens";
+import { frameStrippedQueryTokens, roleAwareReorder, stripTemporalQuantityFrames } from "./lexical-source-one";
 import { lexicalQueryTokens } from "./query-hygiene";
 import { entityTerms, entityTier, questionTerms } from "./ask-evidence-window";
 import { reciprocalRankFusion, toRankedList, type FusionInput } from "./rank-fusion";
@@ -25,7 +26,7 @@ import {
   assertSotaWiringConfig, bm25List, chunkChannel, claimChannel, dateChannel, entityChannel, exactList,
   expandMultiSignalCandidates, extractExactTerms, fuseMultiSignalChannels, pickDistinctSourceAnchors,
   resolveDistinctSourceAnchorsConfig, resolveLinkExpansionConfig, resolveMultihopConfig, resolvePackingConfig, resolvePprConfig,
-  resolveQueryHygieneConfig, selectDiverseMmr,
+  resolveQueryHygieneConfig, resolveSourceOneConfig, selectDiverseMmr,
   SOTA_CHANNEL_CANDIDATE_LIMIT, SOTA_FUSION_WEIGHTS, SOTA_RRF_K, sotaActive, sotaNeedsPool,
   type SotaDiagnostics, type SotaPoolUnit, type SotaWiringConfig,
 } from "./sota-wiring";
@@ -427,12 +428,19 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   const queryTokens = expandedTokens(question);
   const searchQuestion = stripMetricFallback(question);
   const searchTokens = searchQuestion === question ? queryTokens : expandedTokens(searchQuestion);
-  // A1c query hygiene (sota.queryHygiene, default OFF): Source 1 and the sub-question lexical searches only.
-  // searchTokens stays the baseline for every other consumer (diagnostics, SOTA bm25 pool channel, facets).
+  // Source 1 shaping, both default OFF. sota.sourceOne.frameStrip drops temporal/quantity frame phrases; sota.queryHygiene (A1c)
+  // drops stop/frame words and adds morphology variants. They compose (frame strip first, then hygiene). Either changes ONLY the
+  // Source 1 (and, for hygiene, sub-question) query tokens; searchTokens stays the baseline for every other consumer
+  // (diagnostics, SOTA bm25 pool channel, facets).
   const sotaConfig = input.sota ? assertSotaWiringConfig(input.sota) : null;
   const sota = sotaConfig && sotaActive(sotaConfig) ? sotaConfig : null;
+  const sourceOne = sota ? resolveSourceOneConfig(sota.sourceOne) : null;
   const hygieneTiers = sota ? resolveQueryHygieneConfig(sota.queryHygiene) : null;
-  const lexicalSearchTokens = hygieneTiers ? lexicalQueryTokens(searchQuestion, hygieneTiers) : searchTokens;
+  const frameStrippedQuestion = sourceOne?.frameStrip ? stripTemporalQuantityFrames(searchQuestion) : searchQuestion;
+  const lexicalQuestion = frameStrippedQuestion !== searchQuestion && expandedTokens(frameStrippedQuestion).length > 0 ? frameStrippedQuestion : searchQuestion;
+  const lexicalSearchTokens = hygieneTiers
+    ? lexicalQueryTokens(lexicalQuestion, hygieneTiers)
+    : sourceOne?.frameStrip ? frameStrippedQueryTokens(searchQuestion) : searchTokens;
 
   /*
     Phrase-triggered financial concept expansion (financial-concept-expansion.ts): when the
@@ -707,6 +715,8 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
       linkExpansionCooccurrenceCount: 0, linkExpansionSemanticCount: 0,
       linkExpansionTemporalCount: 0, linkExpansionCausalCount: 0,
       expandedPoolCount: 0,
+      ...(sourceOne?.frameStrip ? { sourceOneFrameStripped: lexicalSearchTokens.join(" ") !== searchTokens.join(" ") } : {}),
+      ...(sourceOne?.roleAware ? { sourceOneRoleReordered: 0 } : {}),
       ...(packing ? {
         packingApplied: false,
         packingSelectedCount: 0,
@@ -860,6 +870,18 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
 
     const poolUnits = [...poolUnitMap.values()];
     sotaDiagnostics!.expandedPoolCount = poolUnits.length;
+    // sourceOne.roleAware: re-order the Source 1 list (already fetched; candidate set unchanged) by user-turn term
+    // coverage, using the pool text that was just hydrated behind the source-access gate. Every later consumer of
+    // lexicalIds (date channel lexical rank, packet source ranks) and the final RRF then see the same order.
+    if (sourceOne?.roleAware) {
+      const reordered = roleAwareReorder(question, lexicalSearchTokens, lexicalIds, poolUnits);
+      const moved = reordered.filter((id, index) => id !== lexicalIds[index]).length;
+      sotaDiagnostics!.sourceOneRoleReordered = moved;
+      if (moved > 0) {
+        lexicalIds = reordered;
+        fusionInput.lexical = toRankedList(lexicalIds);
+      }
+    }
     // Concept alias tokens are additive to the in-memory BM25/Chunk/Claim query lists only;
     // exact, entity, dates and PPR keep the original question.
     const sotaQueryTokens = concept.lexicalTokens.length > 0
@@ -1395,30 +1417,50 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
       const speaker = !startsWithLocomoTurnLabel(unit.text) && labels[0]!.turnNumber > 1;
       if (heading || speaker) pendingContext.push({ unit, heading, speaker });
     }
-    const pagesByDocument = new Map<string, number>();
-    const notePage = (unit: StoredUnitRow) => {
+    /*
+      One bounded look-back per (document, page), not one per document at its highest page.
+      loadSectionChunksForDocument returns the newest pages first and stops at
+      MAX_SECTION_LOOKBACK_ROWS, so a single load up to a document's highest selected page
+      returns only the chunks nearest that page. Wave 2 R5 locomo_c06_q010: D5:1 (page 4) was
+      packed beside D31 chunks (pages 25-26); the shared load went up to page 26, returned the
+      newest pages only, and never saw the "Session 5 -- 12 April, 2022" heading on page 4, so
+      "last week" stayed unresolved (R3, before #533 let pendingContext chunks raise the shared
+      page, resolved it). Each unit now looks back from its own page, so a far-later selected
+      chunk cannot push its neighbours' headings out of the window.
+    */
+    const lookbackKey = (unit: StoredUnitRow): string | null => {
       const page = unit.pageNumber1;
-      if (page === null || !Number.isInteger(page) || page < 1) return;
-      pagesByDocument.set(unit.documentId, Math.max(pagesByDocument.get(unit.documentId) ?? 0, page));
+      if (page === null || !Number.isInteger(page) || page < 1) return null;
+      return `${unit.documentId}\u0000${page}`;
+    };
+    const lookbackTargets = new Map<string, { documentId: string; upToPageNumber1: number }>();
+    const noteLookback = (unit: StoredUnitRow) => {
+      const key = lookbackKey(unit);
+      if (key === null) return;
+      lookbackTargets.set(key, { documentId: unit.documentId, upToPageNumber1: unit.pageNumber1! });
     };
     for (const entry of pending) {
-      if (entry.needsLookup) notePage(entry.unit);
+      if (entry.needsLookup) noteLookback(entry.unit);
     }
-    for (const entry of pendingContext) notePage(entry.unit);
-    const chunksByDocument = new Map<string, Awaited<ReturnType<typeof loadSectionChunksForDocument>>>();
-    for (const [documentId, upToPageNumber1] of pagesByDocument) {
-      chunksByDocument.set(documentId, await loadSectionChunksForDocument({
+    for (const entry of pendingContext) noteLookback(entry.unit);
+    const chunksByLookback = new Map<string, Awaited<ReturnType<typeof loadSectionChunksForDocument>>>();
+    await Promise.all([...lookbackTargets].map(async ([key, target]) => {
+      chunksByLookback.set(key, await loadSectionChunksForDocument({
         workspaceKey: input.workspaceKey,
         compileRunId,
-        documentId,
-        upToPageNumber1,
+        documentId: target.documentId,
+        upToPageNumber1: target.upToPageNumber1,
       }));
-    }
+    }));
+    const lookbackFor = (unit: StoredUnitRow) => {
+      const key = lookbackKey(unit);
+      return key === null ? undefined : chunksByLookback.get(key);
+    };
     for (const entry of pending) {
       let text = entry.selfNormalized;
       const page = entry.unit.pageNumber1;
       if (entry.needsLookup && page !== null && Number.isInteger(page) && page >= 1) {
-        const loaded = chunksByDocument.get(entry.unit.documentId);
+        const loaded = lookbackFor(entry.unit);
         if (loaded && !loaded.ok) {
           const degradation = `sota session heading lookup skipped: ${loaded.code}`;
           if (!degradations.includes(degradation)) degradations.push(degradation);
@@ -1432,7 +1474,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
     for (const entry of pendingContext) {
       const page = entry.unit.pageNumber1;
       if (page === null || !Number.isInteger(page) || page < 1) continue;
-      const loaded = chunksByDocument.get(entry.unit.documentId);
+      const loaded = lookbackFor(entry.unit);
       if (!loaded) continue;
       if (!loaded.ok) {
         const degradation = `sota session heading lookup skipped: ${loaded.code}`;

@@ -292,16 +292,16 @@
         "stateLabel": "PUBLISHED SAMPLE"
       },
       {
-        "id": "claim-007fadb646160a676a4ac91ffc589a81",
-        "label": "Wagner also brings Director since 2014 extensive financial expertise and experience in the highly regulated financial services industry.",
+        "id": "claim-013c6e5b4716f6bfeca3dff6dfa3f5c8",
+        "label": "Other Public Company Boards: Current: Wayfair Inc.",
         "labelTruncated": false,
         "kind": "Claim",
         "state": "candidate",
         "stateLabel": "PUBLISHED SAMPLE"
       },
       {
-        "id": "claim-013c6e5b4716f6bfeca3dff6dfa3f5c8",
-        "label": "Other Public Company Boards: Current: Wayfair Inc.",
+        "id": "claim-014441b24b4eb05ba6cd4484ff3ec50f",
+        "label": "AGAINST The Board recommends a vote AGAINST Proposal No.",
         "labelTruncated": false,
         "kind": "Claim",
         "state": "candidate",
@@ -310,9 +310,9 @@
     ],
     "counts": {
       "rebuilt": 512,
-      "added": 3998,
+      "added": 3848,
       "removed": 0,
-      "untouched": 1800
+      "untouched": 1785
     },
     "equivalence": {
       "state": "not_yet",
@@ -492,7 +492,7 @@
     },
     {
       "id": "digest",
-      "value": "sha256 aff67d5c",
+      "value": "sha256 b7679021",
       "href": "/explore?act=world",
       "mono": true
     }
