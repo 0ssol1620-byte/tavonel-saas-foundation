@@ -168,6 +168,17 @@ export type SotaPackingConfig = {
 /** windowToBudget stays absent from the resolved config unless it was set, so resolved configs of existing callers are unchanged. */
 export type ResolvedSotaPackingConfig = Required<Omit<SotaPackingConfig, "windowToBudget">> & { windowToBudget?: boolean };
 
+/** Opt-in: pin semantic anchors from distinct sources instead of the plain top-K. */
+export type SotaDistinctSourceAnchorsConfig = {
+  /** Reranked prefix scanned for distinct-source anchors (integer 1..200). Default: 20. */
+  scanDepth?: number;
+};
+
+export type ResolvedSotaDistinctSourceAnchorsConfig = Required<SotaDistinctSourceAnchorsConfig>;
+
+/** Default reranked prefix scanned when nominating distinct-source anchors. */
+export const SOTA_DISTINCT_SOURCE_ANCHOR_SCAN_DEPTH = 20;
+
 export type SotaMultihopConfig = {
   decompose?: boolean;
   bridgeHop?: boolean;
@@ -223,6 +234,13 @@ export type SotaWiringConfig = {
   mmr?: boolean | SotaMmrConfig;
   /** Patch 5 Anchor-3 dynamic packing (cosine dedup + tau_min floor + token budget). */
   packing?: boolean | SotaPackingConfig;
+  /**
+   * Default OFF. Nominate the pinned anchors (MMR `pinnedIds` / packing `anchorIds`) as the first
+   * `anchorCount` units from distinct sources found in the top `scanDepth` reranked units. Only the
+   * nomination scan is source-capped: MMR and packing still see every eligible unit, repeats included,
+   * so same-source alternatives stay available as backfill. Source = the unit's `documentId`.
+   */
+  distinctSourceAnchors?: boolean | SotaDistinctSourceAnchorsConfig;
   /** Per-channel candidate expansion limit (1..100). Default: SOTA_CHANNEL_CANDIDATE_LIMIT (25). */
   channelLimit?: number;
   /** `true` enables all three multihop channels (decompose, bridgeHop, graphDepth2); `false` disables all. */
@@ -243,6 +261,16 @@ export type SotaWiringConfig = {
    * Query-side only (no recompile). `true` = QUERY_HYGIENE_DEFAULT; an object overrides single tiers.
    */
   queryHygiene?: boolean | SotaQueryHygieneConfig;
+  /**
+   * Opt-in (default OFF) final-selection rule: keep only the best-ranked unit of each session (document) in
+   * the top-K and fill the remaining slots with skipped same-session units only when fewer distinct sessions
+   * exist than slots. It replaces the MMR / plain top-K tail (MMR is not run, as in the measured control); the
+   * facet context selection (list/count questions) and Anchor-3 packing keep their own selection and only
+   * take this order as their backfill. A multi-session answer then gets a slot per session instead of several
+   * neighbouring units of the strongest one. No model and no extra inference. Offline LME-S canary (50 questions,
+   * real BGE-M3): All@5 33 -> 37 of 50 (projection 88.5% -> 89.9%, see session-unit-selection.ts); small sample.
+   */
+  oneUnitPerSession?: boolean;
 };
 
 /** Resolve boolean shorthand or object sourceOne config into explicit switches (null when absent, false, or all switches off). */
@@ -286,6 +314,36 @@ export function resolvePackingConfig(raw: SotaWiringConfig["packing"]): Resolved
     anchorCount: raw.anchorCount ?? ANCHOR_PACKING_ANCHOR_K,
     ...(raw.windowToBudget !== undefined ? { windowToBudget: raw.windowToBudget } : {}),
   };
+}
+
+/** Resolve boolean shorthand or object distinct-source-anchor config (null when absent or false). */
+export function resolveDistinctSourceAnchorsConfig(raw: SotaWiringConfig["distinctSourceAnchors"]): ResolvedSotaDistinctSourceAnchorsConfig | null {
+  if (raw === undefined || raw === false) return null;
+  const config: SotaDistinctSourceAnchorsConfig = raw === true ? {} : raw;
+  return { scanDepth: config.scanDepth ?? SOTA_DISTINCT_SOURCE_ANCHOR_SCAN_DEPTH };
+}
+
+/**
+ * First `count` ids, in rank order, whose source has not already supplied an anchor, scanning only the
+ * first `scanDepth` entries of `ids`. `eligible` filters inside the window (callers pass their stub
+ * filter). A missing source is its own source, so unsourced units are never collapsed together.
+ * May return fewer than `count` when the window holds fewer distinct sources.
+ */
+export function pickDistinctSourceAnchors(
+  ids: readonly string[],
+  options: { count: number; scanDepth: number; sourceOf: (id: string) => string | undefined; eligible: (id: string) => boolean },
+): string[] {
+  const seen = new Set<string>();
+  const anchors: string[] = [];
+  for (const id of ids.slice(0, options.scanDepth)) {
+    if (anchors.length >= options.count) break;
+    if (!options.eligible(id)) continue;
+    const source = options.sourceOf(id) ?? `\u0000unit:${id}`;
+    if (seen.has(source)) continue;
+    seen.add(source);
+    anchors.push(id);
+  }
+  return anchors;
 }
 
 /** Resolve boolean shorthand or object ppr config with defaults applied (null when absent or false). */
@@ -335,11 +393,12 @@ export const SOTA_FUSION_WEIGHTS = Object.freeze({
 });
 
 const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
-const KNOWN_KEYS = new Set(["bm25", "titleMention", "titleLink", "exact", "dates", "chunk", "claim", "entity", "mmr", "packing", "channelLimit", "multihop", "ppr", "linkExpansion", "sourceOne", "queryHygiene"]);
+const KNOWN_KEYS = new Set(["bm25", "titleMention", "titleLink", "exact", "dates", "chunk", "claim", "entity", "mmr", "packing", "distinctSourceAnchors", "channelLimit", "multihop", "ppr", "linkExpansion", "sourceOne", "queryHygiene", "oneUnitPerSession"]);
 const KNOWN_SOURCE_ONE_KEYS = new Set(["roleAware", "frameStrip"]);
 const KNOWN_QUERY_HYGIENE_KEYS = new Set(["stop", "frame", "temporal", "numbers", "risky", "variants"]);
 const KNOWN_MMR_KEYS = new Set(["lambda", "nearDuplicateThreshold"]);
 const KNOWN_PACKING_KEYS = new Set(["tokenBudget", "tauMin", "duplicateCosineThreshold", "anchorCount", "windowToBudget"]);
+const KNOWN_DISTINCT_SOURCE_ANCHOR_KEYS = new Set(["scanDepth"]);
 const KNOWN_MULTIHOP_KEYS = new Set(["decompose", "bridgeHop", "graphDepth2", "maxExtraRounds", "perRoundUnitBudget"]);
 const KNOWN_PPR_KEYS = new Set(["damping", "passageWeight", "topK", "maxEntitySeeds", "synonymyThreshold", "cooccurrenceCap"]);
 const KNOWN_LINK_EXPANSION_KEYS = new Set(["maxHops", "hopDecay", "semanticThreshold", "semanticTopK", "temporalSigmaHours", "cooccurrenceCap", "maxLinksPerNode"]);
@@ -349,7 +408,7 @@ export function assertSotaWiringConfig(raw: unknown): SotaWiringConfig {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) throw new Error("SotaWiringConfig must be an object");
   const config = raw as Record<string, unknown>;
   for (const key of Object.keys(config)) if (!KNOWN_KEYS.has(key)) throw new Error(`SotaWiringConfig: unknown key ${key}`);
-  for (const key of ["bm25", "titleMention", "titleLink", "exact", "chunk", "claim", "entity"]) {
+  for (const key of ["bm25", "titleMention", "titleLink", "exact", "chunk", "claim", "entity", "oneUnitPerSession"]) {
     if (config[key] !== undefined && typeof config[key] !== "boolean") throw new Error(`SotaWiringConfig.${key} must be a boolean`);
   }
   if (config.channelLimit !== undefined) {
@@ -390,6 +449,16 @@ export function assertSotaWiringConfig(raw: unknown): SotaWiringConfig {
     }
     if (packing.windowToBudget !== undefined && typeof packing.windowToBudget !== "boolean") {
       throw new Error("SotaWiringConfig.packing.windowToBudget must be a boolean");
+    }
+  }
+  if (config.distinctSourceAnchors !== undefined && typeof config.distinctSourceAnchors !== "boolean") {
+    const distinct = config.distinctSourceAnchors as Record<string, unknown> | null;
+    if (typeof distinct !== "object" || distinct === null || Array.isArray(distinct)) {
+      throw new Error("SotaWiringConfig.distinctSourceAnchors must be a boolean or an object");
+    }
+    for (const key of Object.keys(distinct)) if (!KNOWN_DISTINCT_SOURCE_ANCHOR_KEYS.has(key)) throw new Error(`SotaWiringConfig.distinctSourceAnchors: unknown key ${key}`);
+    if (distinct.scanDepth !== undefined && (typeof distinct.scanDepth !== "number" || !Number.isInteger(distinct.scanDepth) || distinct.scanDepth < 1 || distinct.scanDepth > 200)) {
+      throw new Error("SotaWiringConfig.distinctSourceAnchors.scanDepth must be an integer between 1 and 200");
     }
   }
   if (config.dates !== undefined) {
@@ -725,6 +794,8 @@ export type SotaDiagnostics = {
   linkExpansionTemporalCount: number;
   linkExpansionCausalCount: number;
   mmrDeferredCount: number;
+  /* Present only when `oneUnitPerSession` was requested: same-session duplicates used only to fill slots (0 = pure one-per-session). */
+  oneUnitPerSessionBackfilled?: number;
   expandedPoolCount: number;
   /* Source 1 shaping diagnostics; present only when `sourceOne` was requested (integers/booleans, never text). */
   sourceOneFrameStripped?: boolean;
@@ -750,6 +821,7 @@ export function sotaActive(config: SotaWiringConfig): boolean {
   const linkExpansionOn = config.linkExpansion === true || (typeof config.linkExpansion === "object" && config.linkExpansion !== null);
   return config.bm25 === true || config.exact === true || config.dates !== undefined
     || config.chunk === true || config.claim === true || config.entity === true || mmrOn || packingOn || pprOn || linkExpansionOn
+    || config.oneUnitPerSession === true
     || resolveSourceOneConfig(config.sourceOne) !== null
     || resolveQueryHygieneConfig(config.queryHygiene) !== null
     || m?.decompose === true || m?.bridgeHop === true || m?.graphDepth2 === true;

@@ -24,8 +24,9 @@ import {
 } from "./multihop-planning";
 import {
   assertSotaWiringConfig, bm25List, chunkChannel, claimChannel, dateChannel, entityChannel, exactList,
-  expandMultiSignalCandidates, extractExactTerms, fuseMultiSignalChannels, resolveLinkExpansionConfig,
-  resolveMultihopConfig, resolvePackingConfig, resolvePprConfig, resolveQueryHygieneConfig, resolveSourceOneConfig, selectDiverseMmr,
+  expandMultiSignalCandidates, extractExactTerms, fuseMultiSignalChannels, pickDistinctSourceAnchors,
+  resolveDistinctSourceAnchorsConfig, resolveLinkExpansionConfig, resolveMultihopConfig, resolvePackingConfig, resolvePprConfig,
+  resolveQueryHygieneConfig, resolveSourceOneConfig, selectDiverseMmr,
   SOTA_CHANNEL_CANDIDATE_LIMIT, SOTA_FUSION_WEIGHTS, SOTA_RRF_K, sotaActive, sotaNeedsPool,
   type SotaDiagnostics, type SotaPoolUnit, type SotaWiringConfig,
 } from "./sota-wiring";
@@ -40,6 +41,7 @@ import {
   startsWithLocomoTurnLabel,
 } from "./locomo-chunk-context";
 import { SOTA_SEMANTIC_ANCHOR_K } from "./sota-fusion";
+import { selectOneUnitPerSession } from "./session-unit-selection";
 import { buildLocalPprChannel, runC1LocalPprDetailed } from "./local-ppr";
 import { buildExpansionLinks, expandLinksOneCte, linkExpansionFactsFromUnits } from "./link-expansion";
 import {
@@ -600,6 +602,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   */
   const packing = sota ? resolvePackingConfig(sota.packing) : null;
   const semanticAnchorK = packing?.anchorCount ?? SOTA_SEMANTIC_ANCHOR_K;
+  const distinctSourceAnchors = sota ? resolveDistinctSourceAnchorsConfig(sota.distinctSourceAnchors) : null;
   const multihop = sota ? resolveMultihopConfig(sota.multihop) : null;
   const pprConfig = sota ? resolvePprConfig(sota.ppr) : null;
   const linkExpansionConfig = sota ? resolveLinkExpansionConfig(sota.linkExpansion) : null;
@@ -1115,9 +1118,15 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   // Reranker (or baseline fused) top-K, taken before post-rerank RRF overwrites orderedIds.
   // Stubs (< 20 chars, e.g. "Hey Caroline", "FIG") never consume an anchor slot.
   let semanticAnchorIds: string[] = [];
-  const pickSemanticAnchors = (ids: readonly string[], count = semanticAnchorK): string[] => ids
-    .filter((id) => (unitById.get(id)?.text ?? "").trim().length >= 20)
-    .slice(0, count);
+  const isAnchorEligible = (id: string): boolean => (unitById.get(id)?.text ?? "").trim().length >= 20;
+  const pickSemanticAnchors = (ids: readonly string[], count = semanticAnchorK): string[] => distinctSourceAnchors
+    ? pickDistinctSourceAnchors(ids, {
+        count,
+        scanDepth: distinctSourceAnchors.scanDepth,
+        sourceOf: (id) => unitById.get(id)?.documentId,
+        eligible: isAnchorEligible,
+      })
+    : ids.filter(isAnchorEligible).slice(0, count);
 
   const hasSotaSignal = sotaDiagnostics !== undefined && (
     sotaDiagnostics.bm25Count > 0
@@ -1245,7 +1254,13 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   const tokensOf = new Map(units.map(unit => [unit.unitId, new Set(tokens(unit.text))]));
   const entities = entityTerms(terms, units.map(unit => ({ source: unit.documentId, tokens: tokensOf.get(unit.unitId)! })));
   const tierOf = new Map(gated.eligible.map(candidate => [candidate.unitId, entityTier(entities, tokensOf.get(candidate.unitId)!)]));
-  const eligibleRanked = [...gated.eligible].sort((left, right) => tierOf.get(right.unitId)! - tierOf.get(left.unitId)!);
+  // oneUnitPerSession measured on LME-S: the entity tier ranks units by question-word overlap, which pushes
+  // evidence sessions out of the top-K ("before the Air Fryer"-type questions). Keep the fused order.
+  // Mirrors the `!selection` guard of sessionSelection: facetExpansion still takes the tiered path.
+  const keepFusedOrder = !expansion && sota?.oneUnitPerSession === true;
+  const eligibleRanked = keepFusedOrder
+    ? [...gated.eligible]
+    : [...gated.eligible].sort((left, right) => tierOf.get(right.unitId)! - tierOf.get(left.unitId)!);
   // Label-only entity-view units ("OI", "Activision Blizzard") and bare greeting fragments
   // ("Hey John") carry no evidence but match question entity terms and consume reader slots
   // (Wave 2 R4: q-c03 3 of 9, locomo_c04_q015 2 of 10, locomo_c07_q000 1 of 8). Under the SOTA
@@ -1294,7 +1309,8 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
     degradations.push("sota anchor packing skipped: reranker not applied");
   }
   // MMR also runs under packing: its selection is the backfill order below tau_min.
-  const runSotaMmr = !selection && sota !== null && (
+  // sota.oneUnitPerSession replaces MMR (the measured control never ran MMR): the two would pick different top-K sets.
+  const runSotaMmr = !selection && sota !== null && sota.oneUnitPerSession !== true && (
     sota.mmr === true
     || (typeof sota.mmr === "object" && sota.mmr !== null)
     || (sota.mmr === undefined && hasSotaSignal && eligible.length > contextLimit)
@@ -1324,6 +1340,14 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   };
   const mmrResult = runSotaMmr ? selectSotaMmr() : null;
   if (mmrResult) sotaDiagnostics!.mmrDeferredCount = mmrResult.deferredDuplicateIds.length;
+  // Opt-in one-unit-per-session selection over the ranked eligible list (units with no document count as their own session).
+  const sessionSelection = !selection && sota?.oneUnitPerSession === true
+    ? selectOneUnitPerSession(
+      eligible.map((candidate) => ({ id: candidate.unitId, sessionId: unitById.get(candidate.unitId)?.documentId })),
+      contextLimit,
+    )
+    : null;
+  if (sessionSelection) sotaDiagnostics!.oneUnitPerSessionBackfilled = sessionSelection.backfilledCount;
   let picked: typeof eligible;
   // Units packed in a shortened form (anchor packing, budget pressure only); replaces the unit text in the packet.
   const compactedTextByUnitId = new Map<string, string>();
@@ -1383,7 +1407,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
         limit: contextLimit,
         // The MMR top-K is packed right after the anchors ahead of tau_min, and
         // fills any free slots left by duplicate/budget drops.
-        backfillIds: mmrResult?.selectedIds ?? [],
+        backfillIds: sessionSelection?.selectedIds ?? mmrResult?.selectedIds ?? [],
         ...(activePacking.windowToBudget ? { windowToBudget: true, query: searchQuestion } : {}),
       },
     );
@@ -1400,6 +1424,8 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
     }
     picked = packed.selectedIds.map((unitId) => eligibleById.get(unitId)!);
     for (const [unitId, text] of Object.entries(packed.compactedTextById)) compactedTextByUnitId.set(unitId, text);
+  } else if (sessionSelection) {
+    picked = sessionSelection.selectedIds.map((unitId) => eligibleById.get(unitId)!);
   } else if (mmrResult) {
     picked = mmrResult.selectedIds.map((unitId) => eligibleById.get(unitId)!);
   } else {

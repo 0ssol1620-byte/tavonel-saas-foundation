@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { expandedTokens } from "./lexical-tokens";
 import {
   assertSotaWiringConfig, bm25List, boostTitleMentions, dateChannel, exactList, extractExactTerms, linkTitleMentions, resolveLinkExpansionConfig, resolveMultihopConfig,
-  resolvePackingConfig, resolvePprConfig, resolveQueryHygieneConfig, resolveSourceOneConfig, sotaActive, sotaNeedsPool,
+  pickDistinctSourceAnchors, resolveDistinctSourceAnchorsConfig, resolvePackingConfig, resolvePprConfig, resolveQueryHygieneConfig, resolveSourceOneConfig, sotaActive, sotaNeedsPool,
 } from "./sota-wiring";
 import { QUERY_HYGIENE_DEFAULT } from "./query-hygiene";
 
@@ -50,6 +50,11 @@ describe("assertSotaWiringConfig fails closed", () => {
     ["an out-of-range packing tauMin", { packing: { tauMin: 0 } }],
     ["an out-of-range packing duplicateCosineThreshold", { packing: { duplicateCosineThreshold: 1.2 } }],
     ["an out-of-range packing anchorCount", { packing: { anchorCount: 0 } }],
+    ["an invalid distinctSourceAnchors type", { distinctSourceAnchors: "on" }],
+    ["an unknown distinctSourceAnchors key", { distinctSourceAnchors: { depth: 20 } }],
+    ["a zero distinctSourceAnchors scanDepth", { distinctSourceAnchors: { scanDepth: 0 } }],
+    ["a fractional distinctSourceAnchors scanDepth", { distinctSourceAnchors: { scanDepth: 2.5 } }],
+    ["an oversized distinctSourceAnchors scanDepth", { distinctSourceAnchors: { scanDepth: 201 } }],
     ["a non-boolean packing windowToBudget", { packing: { windowToBudget: "yes" } }],
     ["a malformed anchor", { dates: { anchorDate: "2023-5-18" } }],
     ["an impossible calendar day", { dates: { anchorDate: "2023-02-30" } }],
@@ -109,6 +114,30 @@ describe("assertSotaWiringConfig fails closed", () => {
     expect(resolvePackingConfig({ tokenBudget: 900 })).toEqual({
       tokenBudget: 900, tauMin: 0.25, duplicateCosineThreshold: 0.88, anchorCount: 3,
     });
+  });
+
+  it("resolveDistinctSourceAnchorsConfig is null unless enabled and defaults the scan depth to 20", () => {
+    expect(resolveDistinctSourceAnchorsConfig(undefined)).toBeNull();
+    expect(resolveDistinctSourceAnchorsConfig(false)).toBeNull();
+    expect(resolveDistinctSourceAnchorsConfig(true)).toEqual({ scanDepth: 20 });
+    expect(resolveDistinctSourceAnchorsConfig({})).toEqual({ scanDepth: 20 });
+    expect(resolveDistinctSourceAnchorsConfig({ scanDepth: 5 })).toEqual({ scanDepth: 5 });
+    expect(assertSotaWiringConfig({ distinctSourceAnchors: { scanDepth: 40 } })).toEqual({ distinctSourceAnchors: { scanDepth: 40 } });
+  });
+
+  it("pickDistinctSourceAnchors takes the first unit per source inside the window, in rank order", () => {
+    const source: Record<string, string | undefined> = { a: "s1", b: "s1", c: "s2", d: "s1", e: "s3", f: undefined, g: undefined };
+    const pick = (ids: string[], overrides: Partial<Parameters<typeof pickDistinctSourceAnchors>[1]> = {}) =>
+      pickDistinctSourceAnchors(ids, { count: 3, scanDepth: 20, sourceOf: (id) => source[id], eligible: () => true, ...overrides });
+    expect(pick(["a", "b", "c", "d", "e"])).toEqual(["a", "c", "e"]);
+    expect(pick(["a", "b", "c", "d", "e"], { scanDepth: 2 })).toEqual(["a"]);
+    expect(pick(["a", "b", "c", "d", "e"], { count: 2 })).toEqual(["a", "c"]);
+    expect(pick(["a", "b"], { count: 3 })).toEqual(["a"]);
+    // Unsourced units never collapse into one another.
+    expect(pick(["f", "g", "a"])).toEqual(["f", "g", "a"]);
+    // The eligibility filter (stub guard) skips a unit without consuming its source.
+    expect(pick(["a", "b", "c"], { eligible: (id) => id !== "a" })).toEqual(["b", "c"]);
+    expect(pick([])).toEqual([]);
   });
 
   it("resolvePackingConfig carries windowToBudget only when it was set", () => {
@@ -574,5 +603,22 @@ describe("titleLink flag wiring", () => {
     expect(strip(link).slice(0, 2)).toEqual(["a", "b"]);
     expect(bm25List(["query"], units, true, { question: "query about the alpha film" })).toEqual(link);
     expect(link.map((entry) => entry.rank)).toEqual([1, 2, 3, 4, 5]);
+  });
+});
+
+describe("oneUnitPerSession (final selection rule, default OFF)", () => {
+  it("accepts a boolean and nothing else", () => {
+    for (const oneUnitPerSession of [true, false]) expect(assertSotaWiringConfig({ oneUnitPerSession })).toEqual({ oneUnitPerSession });
+    for (const bad of ["on", 1, null, {}, []]) expect(() => assertSotaWiringConfig({ oneUnitPerSession: bad })).toThrow(/oneUnitPerSession must be a boolean/);
+  });
+
+  it("a typo of the key fails closed instead of silently measuring the base arm", () => {
+    expect(() => assertSotaWiringConfig({ oneUnitPerSessions: true })).toThrow(/unknown key oneUnitPerSessions/);
+  });
+
+  it("sotaActive only when true; it reads no unit text, so sotaNeedsPool stays false", () => {
+    for (const oneUnitPerSession of [undefined, false]) expect(sotaActive({ oneUnitPerSession })).toBe(false);
+    expect(sotaActive({ oneUnitPerSession: true })).toBe(true);
+    expect(sotaNeedsPool({ oneUnitPerSession: true })).toBe(false);
   });
 });

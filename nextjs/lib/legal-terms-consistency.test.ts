@@ -141,8 +141,9 @@ describe("the old drafts are archived everywhere they are reachable", () => {
     const { LEGAL_DRAFT_NOTICE, LEGAL_LAST_UPDATED } = await import("./operations");
     // P2-34 (D-21) changed /privacy and /subprocessors on 2026-10-19, GX-03 changed them again on 2026-11-09,
     // WO-LF-0 changed /privacy's deletion paragraph (local-folder agent) on 2026-11-27, and the
-    // 2026-12-10 change names Mistral's OCR API as the reader and dates the notice to it.
-    expect(LEGAL_LAST_UPDATED).toBe("2026-12-10");
+    // 2026-12-10 change names Mistral's OCR API as the reader and dates the notice to it, and the
+    // 2026-12-21 change states that Zero Data Retention is active and the PDF is sent inline to /v1/ocr.
+    expect(LEGAL_LAST_UPDATED).toBe("2026-12-21");
     expect(LEGAL_DRAFT_NOTICE).not.toContain("Draft v1");
     expect(LEGAL_DRAFT_NOTICE).toContain("versioned self-service terms and processing addendum");
   });

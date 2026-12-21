@@ -65,7 +65,7 @@ describe("expandFinancialConcepts", () => {
     ["margin of error", "the margin of error is large"],
     ["gross marginalization", "gross marginalization effect"],
     ["cost of sales alone", "cost of sales increased"],
-    ["operating margin", "operating margin changed"],
+    ["operating leverage", "operating leverage changed"],
     ["partial phrase", "gross revenue and margin"],
   ])("does not trigger on %s", (_label, question) => {
     const result = expandFinancialConcepts(question);
@@ -149,5 +149,41 @@ describe("expandFinancialConcepts", () => {
       expect(result.lexicalTokens).toEqual([]);
       expect(result.matches).toEqual([]);
     }
+  });
+});
+
+
+describe("analyst metrics named by abbreviation (40Q audit F2)", () => {
+  it.each([
+    ["How much did 3M spend on capex in FY2018?", "capex", ["capital", "expenditures", "purchases", "property", "equipment"]],
+    ["What was the capital expenditure of Amazon in FY2017?", "capex", ["capital", "expenditures"]],
+    ["What is the FY2018 net PPNE for 3M in USD billions?", "net_ppe", ["property", "plant", "equipment", "net"]],
+    ["Which year had the highest operating margin for Amazon?", "operating_margin", ["operating", "income", "revenue", "sales"]],
+    ["What is the FCF conversion for FY2021?", "free_cash_flow", ["operating", "activities", "purchases", "capital"]],
+    ["What was the free cash flow of Amazon in FY2019?", "free_cash_flow", ["operating", "activities", "capital"]],
+    ["What is the FY2019 inventory turnover ratio for 3M?", "inventory_turnover", ["cost", "products", "sold", "inventories"]],
+  ])("expands %j to %s", (question, conceptId, expectedTokens) => {
+    const result = expandFinancialConcepts(question);
+    expect(result.matches.map((match) => match.conceptId)).toEqual([conceptId]);
+    expect(result.lexicalTokens).toEqual(expect.arrayContaining([...expectedTokens]));
+    expect(result.retrievalQuery.startsWith(`${question} Related terms: `)).toBe(true);
+  });
+
+  it.each([
+    "What is the market share of the company?",
+    "Which hospital stockpiled PPE in 2020?",
+    "What was the operating income of 3M?",
+    "How is the margin of safety computed for the free trade zone?",
+    "What was the inventory of the company?",
+  ])("does not trigger a metric concept on %j", (question) => {
+    const result = expandFinancialConcepts(question);
+    expect(result.matches).toEqual([]);
+    expect(result.retrievalQuery).toBe(question);
+  });
+
+  it("keeps several metrics in one question within the concept and token caps", () => {
+    const result = expandFinancialConcepts("Compare capex, operating margin and inventory turnover, plus free cash flow, for 3M.");
+    expect(result.matches.length).toBeLessThanOrEqual(MAX_CONCEPTS_PER_QUESTION);
+    expect(result.lexicalTokens.length).toBeLessThanOrEqual(MAX_CONCEPT_ALIAS_TOKENS);
   });
 });

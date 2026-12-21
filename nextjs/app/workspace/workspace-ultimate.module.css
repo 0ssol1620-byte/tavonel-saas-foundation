@@ -244,7 +244,7 @@
   --text-max: var(--v34-d-ink-2);
   --text-mid: var(--v34-d-ink-2);
   --text-lo: var(--v34-d-ink-3);
-  --source: var(--v34-d-link);
+  --source: var(--v34-d-info);
   --verified: var(--v34-d-ok);
   --changed: var(--tv-changed-on-dark);
   --unresolved: var(--v34-d-error);
@@ -277,7 +277,7 @@
 .topStatus { flex-direction: row; align-items: center; gap: 8px; align-self: center; min-height: 44px; padding: 0 16px; border-radius: var(--v34-radius-pill); background: var(--ground); box-shadow: inset 0 0 0 1px var(--hairline); }
 .topStatus[data-review] { background: var(--g2); }
 .topStatus small { letter-spacing: 0; }
-.topStatus b { color: var(--v34-d-link); font-weight: 600; }
+.topStatus b { color: var(--v34-d-info); font-weight: 600; }
 .commandButton { align-self: center; min-height: 44px; border-radius: var(--v34-radius-pill); background: var(--ground); box-shadow: inset 0 0 0 1px var(--hairline); }
 .accessStrip, .ownerStrip { background: var(--ground); }
 .accessStrip a { border-radius: var(--v34-radius-pill); }

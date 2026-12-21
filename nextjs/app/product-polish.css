@@ -884,7 +884,8 @@
   --v34-d-signal: #6cf4c3;
   --v34-d-error: #fb7185;
   --v34-d-ok: #86efac;
-  --v34-d-link: #93c5fd;
+  --v34-d-link: #6cf4c3;
+  --v34-d-info: #93c5fd;
   --v34-d-control-border: #6b7280;
 }
 @media (max-width: 760px) {
@@ -917,7 +918,7 @@
   --verified: var(--v34-d-ok);
   --verified-dim: var(--v34-d-ok);
   --verified-deep: var(--v34-d-hair-08);
-  --source: var(--v34-d-link);
+  --source: var(--v34-d-info);
   --relation: var(--v34-d-ink-3);
   --changed: var(--v34-d-ink-2);
   --changed-deep: var(--v34-d-hair-08);

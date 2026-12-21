@@ -356,7 +356,7 @@
   outside the V34 wrapper, so the --v34-d-* names may not resolve here; each value
   carries the token's literal as its fallback (tokens.module.css is the source).
   Contrast on the deep panel: ink #f7f8f8 ~16:1, secondary #9aa1ab ~7.4:1, link
-  #93c5fd ~10.6:1, answer edge #9aa1ab and card edge #6b737b both clear the 3:1
+  #6cf4c3 ~13.7:1, answer edge #9aa1ab and card edge #6b737b both clear the 3:1
   non-text floor on the panel and on the deep ground behind it.
 */
 @layer overrides {
@@ -375,7 +375,7 @@
     border-color: var(--v34-d-ink-3, #9aa1ab) !important;
   }
   :global(body:has([data-v34-chrome="deep"])) .panel p a {
-    color: var(--v34-d-link, #93c5fd) !important;
+    color: var(--v34-d-link, #6cf4c3) !important;
   }
   @media (hover: hover) and (pointer: fine) {
     :global(body:has([data-v34-chrome="deep"])) .panel p a:hover {

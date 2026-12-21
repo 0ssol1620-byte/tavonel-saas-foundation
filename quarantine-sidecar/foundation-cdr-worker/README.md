@@ -10,9 +10,14 @@ After a successful create-once `sanitized.pdf` write, if an OCR reader is config
 production runs and is pinned in `wrangler.jsonc` `vars`, so a deploy that omits `--keep-vars`
 keeps Mistral instead of silently reverting to RunPod. Unset or `reader` is the RunPod GPU reader
 described above and is unchanged; that value is now only for a deployment that sets it on purpose.
-`mistral` routes the call to Mistral OCR 4 (`src/mistral-ocr.ts`): the Worker uploads the sanitized PDF once with the Mistral Files API,
-reads the whole document once with `include_blocks`, deletes the uploaded file, and answers the
-Worker's range requests from the one qualified answer held in that dispatch only. Each paragraph
+`mistral` routes the call to Mistral OCR 4 (`src/mistral-ocr.ts`): the Worker sends the sanitized PDF once, inline, to `POST {base}/ocr` as a
+Base64 `data:application/pdf;base64,…` document URI (`document.type: "document_url"`) with `include_blocks`,
+and answers the Worker's range requests from the one qualified answer held in that dispatch only.
+The Worker never calls the Mistral Files API (`/v1/files`) — no upload, no delete, no `file_id` — because
+the provider's Zero Data Retention terms cover `/ocr` with an inline or URL document and exclude `/files`.
+`src/mistral-ocr.test.ts` pins this: a stub that counts any `/files` request must see zero, and the one
+request must be `POST …/ocr`. The request body is built as a `Blob` of the JSON text around Base64 slices
+(about 4/3 of the PDF), so the raw bytes and a second `JSON.stringify` copy are not both held during the call. Each paragraph
 block becomes one `tavonel.ocr_page_range.v1` region (pixel corners scaled to `bbox1000`, the
 block's own confidence, `authority: "unknown"`); a page with markdown but no blocks becomes one
 whole-page region, and a page with neither is `no_text`.

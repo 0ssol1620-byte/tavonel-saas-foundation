@@ -4138,14 +4138,15 @@ test('affected retrieval-sota admission: the shared lexical tokenizer, Anchor-3 
   const unitFiles = ['lib/anchor-packing.test.ts', 'lib/ask-evidence-window.test.ts', 'lib/lexical-source-one.test.ts', 'lib/lexical-tokens.test.ts',
     'lib/link-expansion.test.ts', 'lib/local-ppr.test.ts', 'lib/multihop-planning.test.ts', 'lib/query-hygiene.test.ts',
     'lib/retrieval-cd-characterisation.test.ts', 'lib/retrieval-pipeline-korean-smoke.test.ts',
-    'lib/retrieval-sota-ablation-dry.test.ts', 'lib/retrieval-sota-wiring.test.ts', 'lib/sota-fusion.test.ts', 'lib/sota-wiring.test.ts'];
+    'lib/retrieval-sota-ablation-dry.test.ts', 'lib/retrieval-sota-wiring.test.ts', 'lib/session-unit-selection.test.ts', 'lib/sota-fusion.test.ts', 'lib/sota-wiring.test.ts'];
   for (const path of ['nextjs/lib/lexical-tokens.ts', 'nextjs/lib/lexical-tokens.test.ts', 'nextjs/lib/sota-fusion.ts',
     'nextjs/lib/sota-fusion.test.ts', 'nextjs/lib/retrieval-sota-ablation-dry.test.ts',
     'nextjs/lib/anchor-packing.ts', 'nextjs/lib/anchor-packing.test.ts',
     'nextjs/lib/local-ppr.ts', 'nextjs/lib/local-ppr.test.ts',
     'nextjs/lib/link-expansion.ts', 'nextjs/lib/link-expansion.test.ts',
     'nextjs/lib/lexical-source-one.ts', 'nextjs/lib/lexical-source-one.test.ts',
-    'nextjs/lib/query-hygiene.ts', 'nextjs/lib/query-hygiene.test.ts']) {
+    'nextjs/lib/query-hygiene.ts', 'nextjs/lib/query-hygiene.test.ts',
+    'nextjs/lib/session-unit-selection.ts', 'nextjs/lib/session-unit-selection.test.ts']) {
     assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['retrieval-sota'], path);
   }
   const map = affectedMap([affectedRecord('M', ['nextjs/lib/lexical-tokens.ts'])]);
@@ -4156,7 +4157,8 @@ test('affected retrieval-sota admission: the shared lexical tokenizer, Anchor-3 
     'nextjs/lib/local-ppr.ts.bak', 'nextjs/lib/local-ppr.tsx', 'nextjs/lib/local-ppr-extra.ts',
     'nextjs/lib/link-expansion.ts.bak', 'nextjs/lib/link-expansion.tsx', 'nextjs/lib/link-expansion-extra.ts',
     'nextjs/lib/lexical-source-one.ts.bak', 'nextjs/lib/lexical-source-one.tsx', 'nextjs/lib/lexical-source-one-extra.ts',
-    'nextjs/lib/query-hygiene.ts.bak', 'nextjs/lib/query-hygiene.tsx', 'nextjs/lib/query-hygiene-extra.ts']) {
+    'nextjs/lib/query-hygiene.ts.bak', 'nextjs/lib/query-hygiene.tsx', 'nextjs/lib/query-hygiene-extra.ts',
+    'nextjs/lib/session-unit-selection.ts.bak', 'nextjs/lib/session-unit-selection.tsx', 'nextjs/lib/session-unit-selection-extra.ts']) {
     assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(sibling)).map(owner => owner.group), [], sibling);
     const siblingMap = affectedMap([affectedRecord('A', [sibling], '000000', '100644')]);
     assert.deepEqual([siblingMap.failures, siblingMap.unmappedPaths],
@@ -9191,7 +9193,7 @@ const V34_OWNER_PINS = Object.freeze([
   ['v34-route-registry', 6, '65af104d1ff748b6', 55, '669eeeff28aeda73', ['e2e/overflow-audit.spec.ts', 'e2e/overlap-audit.spec.ts'], {}],
   ['v34-world', 30, '8d3b99b7906bb04e', 23, 'd50a1bcfb6ae00e4', ['e2e/overflow-audit.spec.ts', 'e2e/overlap-audit.spec.ts'], {}],
   ['v34-route-bodies', 281, '4c3f8f81198b353e', 61, 'f0a7f958e96ba44b', ['e2e/contrast-zoom-audit.spec.ts', 'e2e/overflow-audit.spec.ts', 'e2e/overlap-audit.spec.ts'], {}],
-  ['v34-guard-suites', 15, 'ce918122ee61450c', 16, '68d9967a57ab1416', ['e2e/contrast-zoom-audit.spec.ts'], {}],
+  ['v34-guard-suites', 16, 'e9430ba0f32b1570', 17, 'c4552d42b0d607c1', ['e2e/contrast-zoom-audit.spec.ts'], {}],
   ['korean-surface-removal', 7, '5a0ac5aad8981bd9', 7, 'da5472447e57fca6', ['e2e/launch-qa-accessibility.spec.ts'], {}],
   ['proposals-library', 18, '5fbfdcd64fff1ba7', 11, 'bc7f290839aedeb5', [], { 'e2e/change-proposals.spec.ts': V34_CHANGE_PROPOSALS_CLAIM }],
   ['workspace-journey', 8, '13f26b4c96d356dd', 3, 'a0953aba9d5a75ff', [], { 'e2e/file-census-resume.spec.ts': v34ProductQa('1440') }],
