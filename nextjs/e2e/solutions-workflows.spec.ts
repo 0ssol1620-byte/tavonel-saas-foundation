@@ -171,6 +171,8 @@ for (const width of [390, 1440, 1920]) {
     test.skip(test.info().project.name !== "1440", "This spec owns its three-width matrix and runs once in the 1440 project.");
     await page.setViewportSize({ width, height: 900 });
     await page.emulateMedia({ reducedMotion: "reduce" });
+    // Each width walks five keyboard journeys, captures evidence, then checks history recovery.
+    test.setTimeout(60_000);
     const unavailableState = page.locator('[role="alert"], [role="status"]').filter({ hasText: /unavailable|not available|not found/i });
     const activeRegion = page.locator("[data-parsed-source-page] [data-active-region]:visible");
     let knowledgeGraphEvidence: string | null = null;

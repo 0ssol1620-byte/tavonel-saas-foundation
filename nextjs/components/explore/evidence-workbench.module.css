@@ -73,14 +73,17 @@
 }
 .workbench :is(button,input,a):focus-visible { outline:3px solid var(--source); outline-offset:3px; }
 @media(max-width:760px) {
-  .intro { display:block; }
-  .scope { margin-top:16px; font-size:14px; line-height:1.6; }
+  .intro { display:block; padding:12px 0; }
+  .eyebrow { display:none; }
+  .intro h2 { font-size:18px; line-height:1.25; }
+  .scope { margin-top:6px; font-size:14px; line-height:1.6; }
   .reading { grid-template-columns:1fr; }
   .mobileTabs { display:flex; gap:8px; margin-bottom:12px; }
   .reading[data-mobile-pane=result] .source, .reading[data-mobile-pane=source] .result { display:none; }
   .questions { display:grid; }
   .tabs button { padding-inline:8px; }
   /* X-06/X-07 mobile 390 floor: 16px input and quoted answers, 14px for everything read as body. */
+  .questionArea { padding-top:12px; }
   .questionArea input { font-size:16px; }
   .questionArea > p { font-size:14px; }
   .result > blockquote { font-size:16px; line-height:1.65; }
