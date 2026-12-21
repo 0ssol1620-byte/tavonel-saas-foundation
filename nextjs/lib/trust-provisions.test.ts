@@ -120,17 +120,26 @@ describe("the Provided / Roadmap / Not provided table", () => {
   /*
     /trust, /security and /enterprise share these rows, so a vendor real name here reaches marketing
     surfaces. The row names the OCR provider by role; /subprocessors keeps the vendor name and the
-    /v1/files ZDR exclusion this row summarizes.
+    inline /v1/ocr + Zero Data Retention statement this row summarizes. Since 2026-12-21 the worker
+    never calls /v1/files (PR #555), so no page may still describe a /v1/files upload or delete.
   */
   it("keeps the OCR vendor unnamed in the shared residency row", () => {
     const row = TRUST_PROVISIONS.find((candidate) => candidate.id === "data_residency")!;
     expect(row.line).not.toMatch(/\bMistral(?:\s+OCR|\s+AI)?\b|미스트랄/i);
     expect(row.line).toContain("external OCR API");
-    expect(row.line).toContain("/v1/files");
-    expect(row.line).toContain("Zero Data Retention guarantee");
+    expect(row.line).toContain("Zero Data Retention is active for our account");
+    expect(row.line).toContain("inside the OCR request itself instead of being uploaded as a file first");
+    expect(row.line).not.toContain("/v1/files");
+    expect(row.line).not.toMatch(/excluded from/);
+    expect(row.state).toBe("not_provided");
     expect(row.source.href).toBe("/subprocessors");
-    expect(read("app/subprocessors/page.tsx")).toContain("Mistral&apos;s /v1/files endpoint is excluded from its Zero Data Retention guarantee");
-    expect(read("app/privacy/page.tsx")).toContain("Mistral&apos;s /v1/files endpoint is excluded from its Zero Data Retention guarantee");
+    const inline = "Zero Data Retention is active on TAVONEL&apos;s Mistral account. The worker sends the sanitized PDF inside the OCR request itself, as a Base64 document to Mistral&apos;s /v1/ocr endpoint, and never uploads it to Mistral&apos;s /v1/files endpoint";
+    for (const page of ["app/subprocessors/page.tsx", "app/privacy/page.tsx"]) {
+      const copy = read(page);
+      expect(copy, page).toContain(inline);
+      expect(copy, page).not.toContain("calls Mistral&apos;s delete API");
+      expect(copy, page).not.toContain("does not carry ZDR assurance");
+    }
   });
 
   it("keeps the recovery objectives and the residency guarantee out of the provided column", () => {

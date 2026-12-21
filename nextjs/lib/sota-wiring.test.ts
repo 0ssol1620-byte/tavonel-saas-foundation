@@ -664,3 +664,20 @@ describe("titleLink flag wiring", () => {
     expect(link.map((entry) => entry.rank)).toEqual([1, 2, 3, 4, 5]);
   });
 });
+
+describe("oneUnitPerSession (final selection rule, default OFF)", () => {
+  it("accepts a boolean and nothing else", () => {
+    for (const oneUnitPerSession of [true, false]) expect(assertSotaWiringConfig({ oneUnitPerSession })).toEqual({ oneUnitPerSession });
+    for (const bad of ["on", 1, null, {}, []]) expect(() => assertSotaWiringConfig({ oneUnitPerSession: bad })).toThrow(/oneUnitPerSession must be a boolean/);
+  });
+
+  it("a typo of the key fails closed instead of silently measuring the base arm", () => {
+    expect(() => assertSotaWiringConfig({ oneUnitPerSessions: true })).toThrow(/unknown key oneUnitPerSessions/);
+  });
+
+  it("sotaActive only when true; it reads no unit text, so sotaNeedsPool stays false", () => {
+    for (const oneUnitPerSession of [undefined, false]) expect(sotaActive({ oneUnitPerSession })).toBe(false);
+    expect(sotaActive({ oneUnitPerSession: true })).toBe(true);
+    expect(sotaNeedsPool({ oneUnitPerSession: true })).toBe(false);
+  });
+});
