@@ -28,6 +28,8 @@ import {
   type SotaDiagnostics, type SotaPoolUnit, type SotaWiringConfig,
 } from "./sota-wiring";
 import { selectAnchorPacked } from "./anchor-packing";
+import { pickAspectWinners } from "./aspect-winners";
+import { compactUnitForBudget } from "./unit-compaction";
 import { normalizeMarkdownTablesForReader } from "./table-normalization";
 import { collectListContinuationText, isListLeadInFragment } from "./section-continuation";
 import { preferSubstantiveReaderCandidates } from "./reader-context-stubs";
@@ -62,6 +64,7 @@ import { rankByStructuralOverlap, type StructureCandidate } from "./structure-se
 import {
   applyTemporalBoost, buildRerankText, orderForReader, parseQueryTimeRange,
 } from "./temporal-rerank";
+import { resolveTemporalAnchor } from "./temporal-anchor";
 import { applyWorldGate, type WorldGateRejection } from "./world-gate";
 import { checkConnectorSourceAccess } from "./connector-source-access";
 import { admitsDerivedCustomerData, DERIVED_DATA_REFUSED } from "./derived-data-admission";
@@ -952,7 +955,12 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
       if (list.length > 0) { fusionInput.exact = list; fusionWeights.exact = SOTA_FUSION_WEIGHTS.exact; }
     }
     if (sota.dates) {
-      const channel = dateChannel(question, sota.dates.anchorDate, poolUnits, new Map(lexicalIds.map((id, index) => [id, index + 1])));
+      // The question's own date outranks the run-level configured anchor (one static date cannot be
+      // right for every question of a run); a raw benchmark date ("2023/03/25 (Sat) 17:18") is normalised.
+      const dateAnchor = resolveTemporalAnchor({ questionDate: input.questionDate, configuredAnchor: sota.dates.anchorDate });
+      sotaDiagnostics!.dateAnchorSource = dateAnchor.source;
+      sotaDiagnostics!.dateAnchorDisagreement = dateAnchor.disagreement;
+      const channel = dateChannel(question, dateAnchor.anchorDate ?? sota.dates.anchorDate, poolUnits, new Map(lexicalIds.map((id, index) => [id, index + 1])), { extended: sota.dates.extended === true, sessionTier: sota.dates.sessionTier === true });
       const list = channel.list.slice(0, sotaChannelLimit);
       sotaDiagnostics!.dateCount = list.length;
       sotaDiagnostics!.dateMode = channel.mode;
@@ -1008,7 +1016,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   // topK, unchanged ordering, unchanged request/response shape.
   const hasTemporalMetadata = units.some((unit) => unit.validFrom !== null || unit.validTo !== null);
   const questionTimeRange = hasTemporalMetadata
-    ? parseQueryTimeRange(question, input.questionDate ?? sotaConfig?.dates?.anchorDate ?? null)
+    ? parseQueryTimeRange(question, resolveTemporalAnchor({ questionDate: input.questionDate, configuredAnchor: sotaConfig?.dates?.anchorDate }).anchorDate)
     : null;
   const temporalMetadataUnitCount = units.filter((unit) => unit.validFrom !== null || unit.validTo !== null).length;
   const supersededUnitCount = units.filter((unit) => unit.validTo !== null).length;
@@ -1239,6 +1247,8 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   const mmrResult = runSotaMmr ? selectSotaMmr() : null;
   if (mmrResult) sotaDiagnostics!.mmrDeferredCount = mmrResult.deferredDuplicateIds.length;
   let picked: typeof eligible;
+  // Units packed in a shortened form (anchor packing, budget pressure only); replaces the unit text in the packet.
+  const compactedTextByUnitId = new Map<string, string>();
   if (selection) {
     picked = selection.unitIds.map((unitId) => eligibleById.get(unitId)!);
   } else if (activePacking) {
@@ -1253,6 +1263,19 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
       if (loaded.ok) embeddings = loaded.value;
       else degradations.push(`sota anchor packing embeddings skipped: ${loaded.code}`);
     }
+    // One winner per decomposed aspect (sub-question / formula operand): the best eligible unit of that aspect's own
+    // lexical + dense lists. Packed right after the anchors so a multi-part question keeps a unit per part.
+    const aspectIds = pickAspectWinners(
+      subResults.map((result) => [result.lexical.ok ? result.lexical.value : [], result.dense]),
+      new Set(eligible.map((candidate) => candidate.unitId)),
+      { exclude: new Set(semanticAnchorIds) },
+    );
+    // Terms a compacted unit is trimmed toward: the question, every aspect and the matched concept's aliases.
+    const compactionTerms = [...new Set([
+      ...searchTokens,
+      ...subQuestions.flatMap((sub) => expandedTokens(sub)),
+      ...concept.lexicalTokens,
+    ])];
     const packed = selectAnchorPacked(
       eligible.map((candidate) => {
         const unit = unitById.get(candidate.unitId);
@@ -1265,6 +1288,15 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
       }),
       {
         anchorIds: semanticAnchorIds.filter((id) => eligibleById.has(id)),
+        aspectIds,
+        compact: (id, fits) => {
+          const unit = unitById.get(id);
+          if (!unit) return null;
+          // Dated conversation turns carry query-time date annotation applied to their full text; never shorten them.
+          if (hasUnannotatedRelativeDateExpression(unit.text) || locomoTurnLabels(unit.text).length > 0) return null;
+          // Shortened from the reader's presentation of the unit (table labels already filled per row).
+          return compactUnitForBudget(normalizeMarkdownTablesForReader(unit.text), compactionTerms, fits);
+        },
         tokenBudget: activePacking.tokenBudget,
         tauMin: activePacking.tauMin,
         duplicateCosineThreshold: activePacking.duplicateCosineThreshold,
@@ -1282,6 +1314,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
     sotaDiagnostics!.packingDroppedByDuplicate = packed.droppedByDuplicateIds.length;
     sotaDiagnostics!.packingDroppedByBudget = packed.droppedByBudgetIds.length;
     picked = packed.selectedIds.map((unitId) => eligibleById.get(unitId)!);
+    for (const [unitId, text] of Object.entries(packed.compactedTextById)) compactedTextByUnitId.set(unitId, text);
   } else if (mmrResult) {
     picked = mmrResult.selectedIds.map((unitId) => eligibleById.get(unitId)!);
   } else {
@@ -1485,7 +1518,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
     const unit = unitById.get(candidate.unitId);
     return {
       unitId: candidate.unitId,
-      text: readerTextOf(continuationTextByUnitId.get(candidate.unitId) ?? annotatedTextByUnitId.get(candidate.unitId) ?? unit?.text ?? ""),
+      text: readerTextOf(compactedTextByUnitId.get(candidate.unitId) ?? continuationTextByUnitId.get(candidate.unitId) ?? annotatedTextByUnitId.get(candidate.unitId) ?? unit?.text ?? ""),
       claimIds: unit?.claimIds ?? [],
       entityIds: unit?.entityIds ?? [],
       sourceVersionId: unit?.documentVersionKey ?? "",

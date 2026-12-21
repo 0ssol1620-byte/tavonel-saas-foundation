@@ -141,6 +141,11 @@ describe("numbers are computed, prices and plans come from the catalog, tools fr
     expect(html).toContain(`${stats.sources.loaded} sources are loaded`);
     expect(html).toContain(`${stats.sources.referenceOnly} more public catalogs`);
     expect(html).toContain("Public reference corpus");
+    // The 31 sources are disambiguated as loaded documents + catalog references, and the catalogs fold into a disclosure.
+    expect(html).toContain(`${stats.sources.loaded} source documents and ${stats.sources.referenceOnly} catalog references`);
+    expect(html).toContain(`${stats.sources.total} public sources:`);
+    expect(html).toMatch(new RegExp(`<details[^>]*><summary[^>]*>${stats.sources.referenceOnly} reference catalogs</summary>`));
+    expect(html).toContain('href="/world"');
   });
 
   it("keeps the publisher link of every reference-only source, from the corpus", () => {
@@ -204,6 +209,19 @@ describe("tokens and explicit pairs", () => {
       expect(f.text).not.toMatch(/@import\b/);
       expect(f.text).not.toMatch(/\b(?:animation|transition|@keyframes)\b/);
     }
+  });
+});
+
+describe("the shared table on a phone", () => {
+  const sheet = readFileSync(join(root, "components/v34/ui/scroll-table.module.css"), "utf8");
+  const component = readFileSync(join(root, "components/v34/ui/scroll-table.tsx"), "utf8");
+
+  it("stacks every row under 650px with data-label column names and no 525px minimum", () => {
+    expect(component).toContain("data-label={columns[cellIndex]}");
+    expect(sheet).not.toContain("min-width: 525px");
+    expect(sheet).toMatch(/@media \(max-width: 650px\)[\s\S]*\.table \{[\s\S]*min-width: 0;/);
+    expect(sheet).toMatch(/@media \(max-width: 650px\)[\s\S]*\.cell::before \{[\s\S]*content: attr\(data-label\)/);
+    expect(sheet).toMatch(/@media \(max-width: 650px\)[\s\S]*font-size: 0\.95rem;/);
   });
 });
 

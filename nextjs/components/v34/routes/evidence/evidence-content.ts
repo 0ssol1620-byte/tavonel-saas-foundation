@@ -28,7 +28,8 @@ export const HERO = {
   eyebrow: "Evidence",
   lead: "Every answer has a trail. Make a claim inspectable. See where it came from, which revision of the source it was read from, and what it actually supports.",
   primary: { href: SAMPLE_EVIDENCE, label: "Open a result at its source" },
-  caption: "A cited answer keeps the page and the region it was read from, here in repository-owned synthetic PDFs about a fictional appliance.",
+  caption:
+    "A cited answer keeps the page and the region it was read from. This hero shows the synthetic signed-product demo; the region viewer below shows one page of a public filing from the compiled sample World.",
 } as const;
 
 /*
@@ -53,7 +54,8 @@ export { CONTRACTED_LOCATORS, READING_TODAY };
 export const REGIONS = {
   title: "From a result to its source page.",
   lead: "One page of a public filing from the compiled sample, with every region the compiler read from it drawn at the coordinates it recorded. Select a region to read its excerpt and the locator a result cites.",
-  caption: "From the public sample World. Each box is a region the compiler recorded; the excerpt is the source's own text, and the locator is what a result cites.",
+  caption:
+    "From the public sample World, a separate sample from the synthetic signed-product demo in the hero above. Each box is a region the compiler recorded; the excerpt is the source's own text, and the locator is what a result cites.",
   reading: {
     label: "Reading today",
     format: READING_TODAY[0],
@@ -108,7 +110,12 @@ export const PROVENANCE_RECORD_ID = "control-ac-1";
 export const PROVENANCE = {
   eyebrow: "Public reference corpus",
   title: "Every record shows its authority.",
-  lead: "Every curated reference record names its source and that source's revision. The first table prints one record; the second lists the sources behind this page.",
+  /** `shown` of `stats.sources.total` public sources, with the loaded-document and catalog-reference split. */
+  lead: (stats: { sources: { total: number; loaded: number; referenceOnly: number } }, shown: number) => {
+    const n = (value: number) => value.toLocaleString("en-US");
+    return `Every curated reference record names its source and that source's revision. The first table prints one record; the second lists ${n(shown)} of the ${n(stats.sources.total)} public sources in the corpus: ${n(stats.sources.loaded)} source documents and ${n(stats.sources.referenceOnly)} catalog references.`;
+  },
+  index: { href: to("world"), label: "Open the World corpus index →" },
   recordColumns: ["Field", "Value"],
   sourceColumns: ["Source", "Revision or date", "What it is", "Original"],
   linkLabel: "Open original",
@@ -153,7 +160,7 @@ export const FINAL = {
 } as const;
 
 /** Every registry destination the page can render, for the release guard. */
-export const EVIDENCE_DESTINATIONS: readonly Route[] = [INCOMPLETE.link.href, FINAL.cta.href];
+export const EVIDENCE_DESTINATIONS: readonly Route[] = [PROVENANCE.index.href, INCOMPLETE.link.href, FINAL.cta.href];
 
 /** Retained (non-registry) destinations, each of which must exist under `app/`. */
 export const EVIDENCE_RETAINED: readonly string[] = [

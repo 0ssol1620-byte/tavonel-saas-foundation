@@ -25,6 +25,9 @@ import s from "./evidence.module.css";
 */
 const PREVIEW = 96;
 
+/** The committed enlargement of each region's box, by region id, computed on the server from the page manifest. */
+export type EvidenceCrops = Readonly<Record<string, Readonly<{ src: string; width: number; height: number }> | null>>;
+
 /** The start of an excerpt for a list row: cut at a word boundary, with the cut marked. */
 function preview(excerpt: string): string {
   if (excerpt.length <= PREVIEW) return excerpt;
@@ -32,12 +35,13 @@ function preview(excerpt: string): string {
   return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), 1)).trimEnd()}…`;
 }
 
-export function EvidenceRegions({ view, caption }: { view: EvidencePageView; caption: string }) {
+export function EvidenceRegions({ view, caption, crops }: { view: EvidencePageView; caption: string; crops: EvidenceCrops }) {
   const [selected, setSelected] = useState(0);
   const detailId = useId();
   const active = view.regions[selected] ?? view.regions[0]!;
   const index = view.regions.indexOf(active);
   const total = view.regions.length;
+  const crop = crops[active.id] ?? null;
 
   return (
     <figure className={s.frame}>
@@ -77,14 +81,27 @@ export function EvidenceRegions({ view, caption }: { view: EvidencePageView; cap
 
       <div className={s.side}>
         <figcaption className={s.detail} id={detailId}>
-          <p className={s.caption}>{caption}</p>
-          <p className={s.mark}>
-            Evidence region {(index + 1).toLocaleString("en-US")} of {total.toLocaleString("en-US")} on this page
-          </p>
+          {/* Answer first: the cited passage leads, then its enlarged crop on a phone, then its provenance. */}
           <blockquote className={s.excerpt}>
             {active.excerpt}
             {active.excerptTruncated ? "…" : ""}
           </blockquote>
+          {crop ? (
+            <div className={s.crop}>
+              <Image
+                className={s.cropImage}
+                src={crop.src}
+                width={crop.width}
+                height={crop.height}
+                alt=""
+                unoptimized
+              />
+            </div>
+          ) : null}
+          <p className={s.mark}>
+            Evidence region {(index + 1).toLocaleString("en-US")} of {total.toLocaleString("en-US")} on this page
+          </p>
+          <p className={s.caption}>{caption}</p>
           <p className={s.locator}>{active.locator}</p>
           <p className={s.sourceLine}>
             {view.source.filename} · {view.source.qualifier} · page {view.source.page.toLocaleString("en-US")} of {view.source.pageCount.toLocaleString("en-US")}

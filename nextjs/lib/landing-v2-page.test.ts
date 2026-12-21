@@ -1023,7 +1023,7 @@ it("detects a figure typed into the page, even in former claim markup", () => {
   footer does not have.
 */
 describe("Home compact footer", () => {
-  const ORDER = ["/knowledge-compiler", "/enterprise", "/trust", "/security", "/status", "/subprocessors", "/contact"];
+  const ORDER = ["/journal/compiler", "/enterprise", "/trust", "/security", "/status", "/subprocessors", "/contact"];
   it.each(LOCALES)("%s prints the seven footer links in order, with the footer's own labels", locale => {
     const html = render(locale);
     const footer = html.slice(html.indexOf('<footer class="site'), html.lastIndexOf("</footer>"));

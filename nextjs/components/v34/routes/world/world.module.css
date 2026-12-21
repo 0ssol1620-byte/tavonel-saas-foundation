@@ -11,6 +11,30 @@
   line-height: 1.5;
 }
 
+.instrumentLinks {
+  margin: 4px 0 0;
+}
+
+.textLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--v34-fg-link);
+  font-weight: 600;
+  text-underline-offset: 3px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .textLink:hover {
+    color: var(--v34-fg);
+  }
+}
+
+.textLink:focus-visible {
+  outline: 3px solid var(--v34-fg-focus);
+  outline-offset: 3px;
+}
+
 .stats {
   display: grid;
   gap: 18px;

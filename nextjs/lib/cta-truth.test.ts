@@ -234,7 +234,7 @@ const CLOSED = {
   ],
   explore: {
     exits: [
-      { href: "/product", label: "Product" },
+      { href: "/platform", label: "Product" },
       { href: "/pricing", label: "Pricing" },
       { href: "/contact", label: "Create your World" },
     ],

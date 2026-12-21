@@ -4171,17 +4171,21 @@ test('affected retrieval-runtime admission: the self-hosted RunPod runtime is it
 
 test('affected retrieval-temporal admission: the ISO-day guard, temporal rerank and their suites select the retrieval-temporal owner', () => {
   const unitFiles = ['lib/retrieval-pipeline-temporal.test.ts', 'lib/retrieval-temporal-migration.test.ts',
-    'lib/retrieval-temporal-units.test.ts', 'lib/temporal-rerank.test.ts'];
-  for (const path of ['nextjs/lib/iso-day.ts', 'nextjs/lib/temporal-rerank.ts', 'nextjs/lib/temporal-rerank.test.ts',
+    'lib/retrieval-temporal-units.test.ts', 'lib/temporal-anchor.test.ts', 'lib/temporal-rerank.test.ts'];
+  for (const path of ['nextjs/lib/iso-day.ts', 'nextjs/lib/temporal-anchor.ts', 'nextjs/lib/temporal-anchor.test.ts',
+    'nextjs/lib/temporal-rerank.ts', 'nextjs/lib/temporal-rerank.test.ts',
     'nextjs/lib/retrieval-pipeline-temporal.test.ts', 'nextjs/lib/retrieval-temporal-migration.test.ts',
     'nextjs/lib/retrieval-temporal-units.test.ts']) {
     assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['retrieval-temporal'], path);
   }
   const map = affectedMap([affectedRecord('M', ['nextjs/lib/temporal-rerank.ts'])]);
   assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles],
-    [[], [], ['retrieval-temporal'], [...unitFiles].sort(), []], 'the temporal rerank source selects its owner and its four suites');
+    [[], [], ['retrieval-temporal'], [...unitFiles].sort(), []], 'the temporal rerank source selects its owner and its five suites');
+  const anchorMap = affectedMap([affectedRecord('A', ['nextjs/lib/temporal-anchor.ts', 'nextjs/lib/temporal-anchor.test.ts'], '000000', '100644')]);
+  assert.deepEqual([anchorMap.failures, anchorMap.unmappedPaths, anchorMap.groups, anchorMap.unitFiles, anchorMap.browserFiles],
+    [[], [], ['retrieval-temporal'], [...unitFiles].sort(), []], 'the date-anchor source and suite are single-owned by retrieval-temporal');
   for (const sibling of ['nextjs/lib/iso-day.ts.bak', 'nextjs/lib/temporal-rerank.tsx', 'nextjs/lib/retrieval-pipeline-temporal.ts.bak',
-    'nextjs/lib/temporal-rerank-extra.ts']) {
+    'nextjs/lib/temporal-rerank-extra.ts', 'nextjs/lib/temporal-anchor-extra.ts', 'nextjs/lib/temporal-anchor.tsx']) {
     assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(sibling)).map(owner => owner.group), [], sibling);
     const siblingMap = affectedMap([affectedRecord('A', [sibling], '000000', '100644')]);
     assert.deepEqual([siblingMap.failures, siblingMap.unmappedPaths],
@@ -4279,6 +4283,41 @@ test('affected Wave 2 R4 reader forensics owners: q-b08 fixture, LoCoMo context,
   }
   for (const sibling of ['nextjs/lib/__fixtures__/qb08-table-unit.ts.bak', 'nextjs/lib/locomo-chunk-context-extra.ts',
     'nextjs/lib/reader-context-stubs-extra.ts', 'nextjs/lib/retrieval-r4-abstain.ts']) {
+    const unknown = affectedMap([affectedRecord('A', [sibling], '000000')]);
+    assert.deepEqual([unknown.failures, unknown.unmappedPaths], [['unmapped changed endpoint: ' + sibling], [sibling]], sibling);
+  }
+});
+
+test('affected Wave 2 R5 aspect packing owners: aspect winners and unit compaction map exactly', () => {
+  const unitFiles = ['lib/anchor-packing.test.ts', 'lib/aspect-winners.test.ts', 'lib/multihop-planning.test.ts',
+    'lib/retrieval-pipeline.test.ts', 'lib/retrieval-r4-abstain.test.ts', 'lib/unit-compaction.test.ts'];
+  for (const path of ['nextjs/lib/aspect-winners.ts', 'nextjs/lib/aspect-winners.test.ts',
+    'nextjs/lib/unit-compaction.ts', 'nextjs/lib/unit-compaction.test.ts']) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['retrieval-aspect-packing-r5'], path);
+    const map = affectedMap([affectedRecord('A', [path], '000000', '100644')]);
+    assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles],
+      [[], [], ['retrieval-aspect-packing-r5'], [...unitFiles].sort(), []], path);
+  }
+  for (const sibling of ['nextjs/lib/aspect-winners.ts.bak', 'nextjs/lib/aspect-winners-extra.ts',
+    'nextjs/lib/unit-compaction.tsx', 'nextjs/lib/unit-compaction-extra.ts']) {
+    const unknown = affectedMap([affectedRecord('A', [sibling], '000000')]);
+    assert.deepEqual([unknown.failures, unknown.unmappedPaths], [['unmapped changed endpoint: ' + sibling], [sibling]], sibling);
+  }
+});
+
+test('affected PR #530 routes metadata and 404 cleanup owner maps its nine exact endpoints to their two suites', () => {
+  const paths = ['nextjs/app/customers/page.tsx', 'nextjs/app/film-2/page.tsx', 'nextjs/app/film-3/page.tsx',
+    'nextjs/app/film-4/page.tsx', 'nextjs/app/research/experiments/page.tsx', 'nextjs/components/policy-jump-index.tsx',
+    'nextjs/lib/not-found-metadata.test.ts', 'nextjs/lib/not-found-metadata.ts', 'nextjs/lib/trust-jump-index.test.ts'];
+  const unitFiles = ['lib/not-found-metadata.test.ts', 'lib/trust-jump-index.test.ts'];
+  for (const path of paths) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['routes-meta-404-cleanup'], path);
+    const map = affectedMap([affectedRecord('M', [path])]);
+    assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles],
+      [[], [], ['routes-meta-404-cleanup'], [...unitFiles].sort(), []], path);
+  }
+  for (const sibling of ['nextjs/app/film-5/page.tsx', 'nextjs/app/customers/page.tsx.bak', 'nextjs/app/research/experiments/page.tsx.bak',
+    'nextjs/components/policy-jump-index.test.tsx', 'nextjs/lib/trust-jump-index.ts', 'nextjs/lib/not-found-metadata.mjs']) {
     const unknown = affectedMap([affectedRecord('A', [sibling], '000000')]);
     assert.deepEqual([unknown.failures, unknown.unmappedPaths], [['unmapped changed endpoint: ' + sibling], [sibling]], sibling);
   }

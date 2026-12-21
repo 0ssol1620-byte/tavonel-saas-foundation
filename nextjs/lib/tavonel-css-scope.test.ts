@@ -36,7 +36,6 @@ const ENTRIES: Array<[string, string[]]> = [
   ["docs/[section]/page.tsx", ["tavonel-public.css", "tavonel-docs.css"]],
   ["enterprise/page.tsx", ["tavonel-product.css"]],
   ["evaluation/page.tsx", ["tavonel-public.css", "tavonel-stories.css"]],
-  ["evidence/page.tsx", ["tavonel-public.css"]],
   ["guide/page.tsx", ["tavonel-public.css", "tavonel-docs.css"]],
   ["login/page.tsx", ["tavonel-workspace.css"]],
   ["oauth/authorize/page.tsx", ["tavonel-workspace.css"]],
@@ -70,6 +69,11 @@ describe("tavonel.css route scope", () => {
   it("leaves the front door on the base sheet alone", () => {
     const home = read("app/page.tsx");
     expect(home).not.toMatch(/tavonel-(public|workspace|docs|connect|pricing|trust|solutions|product|stories)\.css/);
+  });
+
+  it("keeps the V34 /evidence page on V34 tokens and module sheets, with no legacy public sheet", () => {
+    const evidence = read("app/evidence/page.tsx");
+    expect(evidence).not.toMatch(/tavonel-(public|workspace|docs|connect|pricing|trust|solutions|product|stories)\.css/);
   });
 
   it("keeps a surface's rules out of the sheet every route pays for", () => {

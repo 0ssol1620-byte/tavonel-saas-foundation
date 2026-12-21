@@ -1,14 +1,14 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-vi.mock("next/navigation", () => ({ usePathname: () => "/product" }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/platform" }));
 import HomeMeasurement from "@/components/landing-v2/home-measurement";
 import { CUSTOMER_NAV } from "@/lib/site-navigation";
 import { gdpPdfReport } from "@/lib/gdp-pdf-page-data";
 
 describe("the public product story", () => {
   it("sends Product and How it works to distinct live pages", () => {
-    expect(CUSTOMER_NAV.find(item => item.label === "Product")?.href).toBe("/product");
-    expect(CUSTOMER_NAV.find(item => item.label === "How it works")?.href).toBe("/how-it-works");
+    expect(CUSTOMER_NAV.find(item => item.label === "Product")?.href).toBe("/platform");
+    expect(CUSTOMER_NAV.find(item => item.label === "How it works")?.href).toBe("/methods");
   });
   it.each([false, true])("keeps the GDP result, denominator and comparison boundary together (Korean=%s)", korean => {
     const html = renderToStaticMarkup(HomeMeasurement({ korean }));

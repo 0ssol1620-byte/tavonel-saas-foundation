@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { h1Text, typedCounts } from "./route-test-support";
 import { WorldBody } from "@/components/v34/routes/world/world";
-import { WORLD_DESTINATIONS, WORLD_RETAINED } from "@/components/v34/routes/world/world-content";
+import { WORLD_DESTINATIONS, WORLD_LINKED_RETAINED, WORLD_RETAINED } from "@/components/v34/routes/world/world-content";
 import { BILLING_OFFERS } from "@/lib/billing-catalog";
 import { DOCS_SECTIONS } from "@/lib/docs-content";
 import { MCP_TOOL_NAMES } from "@/lib/mcp-tools";
@@ -213,6 +213,13 @@ describe("links", () => {
     }
   });
 
+  it("points the shared explorer link at a retained page that exists", () => {
+    for (const href of WORLD_LINKED_RETAINED) {
+      const path = href.split("?")[0]!;
+      expect(existsSync(join(root, "app", path, "page.tsx")), `${path} has no page`).toBe(true);
+    }
+  });
+
   it("opens each external source in a new tab, with the reason said to a screen reader", () => {
     const external = [...html.matchAll(/<a [^>]*href="https:\/\/[^"]+"[^>]*>/g)].map((m) => m[0]);
     for (const tag of external) expect(tag).toMatch(/target="_blank"[^>]*rel="noopener noreferrer"|rel="noopener noreferrer"[^>]*target="_blank"/);
@@ -245,13 +252,53 @@ describe("typed counts", () => {
   });
 });
 
-describe("world thumb", () => {
-  it("draws a thumb of the public corpus and carries no pill, no concept art and no hand-drawn figure", () => {
-    expect(code.map((f) => f.text).join("\n")).toContain('<WorldThumb view="world"');
-    expect(code.map((f) => f.text).join("\n")).not.toMatch(/\bFigure\b|\bTag\b|kind="Illustration"|Concept image|<svg\b/);
+describe("selection, keyboard and save-data behaviour of the island", () => {
+  const island = readFileSync(join(root, "components/v34/world/world-island.tsx"), "utf8");
+
+  it("keeps the selected /world record in ?record= and restores it on popstate", () => {
+    expect(island).toContain('const RECORD_PARAM = "record"');
+    expect(island).toContain("window.history.replaceState");
+    expect(island).toContain('window.addEventListener("popstate", applyFromUrl)');
+    expect(island).toContain('window.removeEventListener("popstate", applyFromUrl)');
+  });
+
+  it("walks the shown records with the arrow keys on a focused application-role canvas", () => {
+    expect(island).toContain('canvas.setAttribute("role", "application")');
+    expect(island).toContain('e.key === "ArrowRight" || e.key === "ArrowDown" || e.key === "ArrowLeft" || e.key === "ArrowUp"');
+    expect(island).toContain("choose(list[next]!.id)");
+    expect(island).toContain('e.key === "Enter"');
+  });
+
+  it("loads records when the search input is typed in, and tells save-data readers to press the button", () => {
+    expect(island).toContain("if (!wantLoad) setWantLoad(true);");
+    expect(island).toContain("Press Explore the layers to load records");
+    expect(island).toContain("Records failed to load. Press Explore the layers to try again.");
+  });
+});
+
+describe("one corpus view", () => {
+  it("mounts the interactive instrument as the hero art instead of repeating a static thumb above it", () => {
+    const text = code.map((f) => f.text).join("\n");
+    expect(text).not.toContain("WorldThumb");
+    expect(text).toMatch(/art=\{[\s\S]*<WorldInstrument variant="full" \/>/);
+    expect(text).not.toMatch(/\bFigure\b|\bTag\b|kind="Illustration"|Concept image|<svg\b/);
     const rendered = renderToStaticMarkup(createElement(WorldBody));
-    expect(rendered).toContain('data-world-thumb="world"');
-    expect(rendered).toContain("data-provenance-line");
+    expect(rendered).not.toContain('data-world-thumb="world"');
+    expect(rendered.match(/data-world-instrument=""/g)).toHaveLength(1);
     expect(rendered).not.toMatch(/Illustration|Concept image/);
+  });
+
+  it("names the 31 public sources as source documents plus catalog references", () => {
+    const stats = PUBLIC_CORPUS_STATS();
+    const rendered = renderToStaticMarkup(createElement(WorldBody));
+    expect(rendered).toContain(`${stats.sources.total} public sources`);
+    expect(rendered).toContain(`${stats.sources.loaded} source documents`);
+    expect(rendered).toContain(`${stats.sources.referenceOnly} catalog references`);
+    expect(rendered).toContain(`${stats.sources.total} public sources (${stats.sources.loaded} source documents + ${stats.sources.referenceOnly} catalog references)`);
+  });
+
+  it("links to the shared World explorer on /explore", () => {
+    const rendered = renderToStaticMarkup(createElement(WorldBody));
+    expect(rendered).toContain('href="/explore?act=world"');
   });
 });

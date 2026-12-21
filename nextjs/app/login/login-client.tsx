@@ -67,6 +67,8 @@ export default function LoginClient({ availability, emailSignIn = false }: { ava
   const [authState, setAuthState] = useState<AuthState>("checking");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /* One condition for both the email control and the note that names it: the note may only promise a method the page is showing. */
+  const emailSignInVisible = emailSignIn && authState === "ready";
   /*
     The second door's own state. `sent` replaces the form rather than sitting beside it: a reader
     who filled it once and still sees it has no way to tell whether the first press took, and a
@@ -372,7 +374,7 @@ export default function LoginClient({ availability, emailSignIn = false }: { ava
               third-party OAuth is the one class of reader with no way in today, and an email
               control that cannot deliver would be worse than no control at all.
             */}
-            {emailSignIn && authState === "ready" ? (
+            {emailSignInVisible ? (
               emailPhase === "sent" ? (
                 <div className="auth-email-sent">
                   <p className="notice static" role="status">
@@ -435,7 +437,7 @@ export default function LoginClient({ availability, emailSignIn = false }: { ava
           {error ? <p className="notice static" role="alert"><strong>Sign-in did not start.</strong> {error}</p> : null}
 
           <ul className="auth-facts">
-            <li><b>{emailSignIn ? "Google or an email link." : "Google sign-in."}</b> No separate TAVONEL password is created or stored.</li>
+            <li><b>{emailSignInVisible ? "Google or an email link." : "Continue with Google."}</b> No separate TAVONEL password is created or stored.</li>
             <li><b>Tenant scoped.</b> Workspace access and source processing remain bound to your account.</li>
             <li><b>Human review.</b> Review gates remain visible before a candidate World is activated.</li>
             {selfService && customerProcessingEnabled ? <li><b>Bounded evaluation.</b> Free compute is limited before processing begins, so paid workloads remain protected.</li> : null}

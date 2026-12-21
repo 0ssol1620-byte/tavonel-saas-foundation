@@ -61,13 +61,15 @@ function termSet(text: string): string[] {
 // ---- a. decomposition --------------------------------------------------------------------
 
 export type Decomposition = {
-  kind: "single" | "comparison" | "conjunction" | "multi_aspect";
+  kind: "single" | "comparison" | "conjunction" | "multi_aspect" | "formula";
   /**
    * At least one; exactly [question] when kind is "single". For "comparison"/"conjunction" these
    * are the conjunct sub-questions the pipeline searches beside the original question. For
    * "multi_aspect" they are the secondary aspect clauses only (the primary question is already
    * searched after conditional-fallback stripping), anchored with the primary question's named
-   * terms so each aspect keeps its entity/time context.
+   * terms so each aspect keeps its entity/time context. For "formula" they are the operand phrases of
+   * a stated definition ("X is defined as A / B"), each anchored the same way, so a ratio whose inputs
+   * live in different statements searches for each input instead of only for the ratio's name.
    */
   subQuestions: string[];
   /** More conjuncts/aspects than MAX_SUB_QUESTIONS: the rest are covered only by the original question. */
@@ -76,7 +78,11 @@ export type Decomposition = {
 
 const COMPARISON = /\b(?:compare[sd]?|versus|vs\.?|differ(?:ence|s)?\s+between|both|(?:older|younger|larger|smaller|taller|earlier|later|higher|lower|more|less)\s+than)\b|비교|차이/iu;
 // The text between two named runs that makes them coordinated: optional possessive "'s", then "and", "or", "vs", a comma, optionally ", and".
-const COORDINATOR = /^(?:(?:'s|’s)?(?:\s*[,;/&]\s*(?:(?:and|or)\s+)?|\s+(?:and|or|vs\.?|versus)\s+))$/iu;
+// "&" is deliberately absent: it joins the parts of one name ("PP&E", "Johnson & Johnson", "AT&T", "S&P 500"), and an
+// unspaced "/" joins the parts of one compound identifier ("LiCl/NaCl/I2", "TCP/IP"). namedRuns fuses both into a
+// single run, so splitting on them produced sub-questions with the name cut in half (R5 q-c03 "average PP" / "average E",
+// q-b08 "the LiCl sensor" / "the NaCl sensor" / "the I2 sensor"). A spaced " / " still coordinates ("Apple / Microsoft").
+const COORDINATOR = /^(?:(?:'s|’s)?(?:\s*[,;]\s*(?:(?:and|or)\s+)?|\s+\/\s+|\s+(?:and|or|vs\.?|versus)\s+))$/iu;
 // Common sentence-starting interrogatives, auxiliaries, imperatives and determiners that are capitalised
 // only because they start a question, not because they are named entities.
 const SENTENCE_STARTERS = new Set([
@@ -94,9 +100,13 @@ type Run = { start: number; end: number };
   sentence-initial word is kept only if it is NOT a common question/clause starter (so "Apple and
   Microsoft revenue" decomposes, while "Compare Paris and London" keeps "Compare" in the lead).
 */
+// A word, extended over name-internal connectors: "PP&E", "AT&T", "Johnson & Johnson" (spaced ampersand between
+// words) and compound identifiers joined by an unspaced slash ("LiCl/NaCl/I2").
+const NAME_WORD = /[\p{L}\p{N}]+(?:(?:\s*&\s*|\/)[\p{L}\p{N}]+)*/gu;
+
 function namedRuns(text: string): Run[] {
   const runs: Run[] = [];
-  for (const match of text.matchAll(/[\p{L}\p{N}]+/gu)) {
+  for (const match of text.matchAll(NAME_WORD)) {
     if (!/^[\p{Lu}\p{N}]/u.test(match[0])) continue;
     if (match.index === 0 && SENTENCE_STARTERS.has(match[0].toLowerCase())) continue;
     const end = match.index + match[0].length;
@@ -156,9 +166,71 @@ function secondaryAspectQuery(sentence: string, primary: string): string | null 
   return termSet(aspect).length >= 3 ? aspect : null;
 }
 
+/*
+  Stated definitions ("Fixed asset turnover ratio is defined as: FY2019 revenue / (average PP&E between FY2018
+  and FY2019)"). A ratio question names the ratio, but the evidence is its inputs, which usually sit in different
+  statements (income statement vs balance sheet): searching only for the ratio's name finds neither. The operands of
+  the stated formula become aspect sub-questions, anchored with the primary question's named terms. Only words of
+  the question are reused; nothing is invented.
+*/
+const FORMULA_INTRO = /\b(?:defined|calculated|computed|measured|expressed|determined)\s+(?:as|by)\s*:?\s+/iu;
+// Operators that separate operands at parenthesis depth 0. Symbols need surrounding whitespace so that "A/R",
+// "FY2019-2020" or "$5-10" are never split.
+const FORMULA_OPERATOR = /^(?:\s+[/÷*×+\-]\s+|\s+(?:divided\s+by|over|times|multiplied\s+by|plus|minus)\s+)/iu;
+
+function formulaOperands(formula: string): string[] {
+  const operands: string[] = [];
+  let depth = 0;
+  let start = 0;
+  let index = 0;
+  while (index < formula.length) {
+    const char = formula[index]!;
+    if (char === "(" || char === "[") depth += 1;
+    else if (char === ")" || char === "]") depth = Math.max(0, depth - 1);
+    else if (depth === 0 && /\s/u.test(char)) {
+      const operator = FORMULA_OPERATOR.exec(formula.slice(index));
+      if (operator) {
+        operands.push(formula.slice(start, index));
+        index += operator[0].length;
+        start = index;
+        continue;
+      }
+    }
+    index += 1;
+  }
+  operands.push(formula.slice(start));
+  return operands
+    .map((operand) => operand.trim().replace(/^\((.*)\)$/u, "$1").trim())
+    // A constant ("100", "x 100") or an operand with no word is not an information request.
+    .filter((operand) => /\p{L}{2,}/u.test(operand));
+}
+
+function formulaAspects(normalized: string): { aspects: string[]; truncated: boolean } | null {
+  const intro = FORMULA_INTRO.exec(normalized);
+  if (!intro) return null;
+  const afterIntro = normalized.slice(intro.index + intro[0].length);
+  const sentenceEnd = /[?？!！]\s|[.。](?=\s+\p{Lu})|[.。]$/u.exec(afterIntro);
+  const formula = (sentenceEnd ? afterIntro.slice(0, sentenceEnd.index) : afterIntro).trim();
+  const operands = formulaOperands(formula);
+  if (operands.length < 2) return null;
+  // Named terms of the primary question (the sentence before the definition) give each operand its entity/period.
+  const primarySentence = splitSentences(normalized.slice(0, intro.index))[0] ?? "";
+  const primary = primarySentence.replace(/[?？!！.。]+$/u, "").trim();
+  const anchorRuns = namedRuns(primary).map((run) => primary.slice(run.start, run.end).trim()).filter((run) => run.length > 0);
+  const aspects = [...new Set(operands.map((operand) => {
+    const lower = operand.toLowerCase();
+    const anchors = anchorRuns.filter((run) => !lower.includes(run.toLowerCase()));
+    return [operand, ...anchors].join(" ").replace(/\s+/g, " ").trim();
+  }))].filter((aspect) => termSet(aspect).length >= 3);
+  if (aspects.length < 2) return null;
+  return { aspects: aspects.slice(0, MAX_SUB_QUESTIONS), truncated: aspects.length > MAX_SUB_QUESTIONS };
+}
+
 export function decomposeQuestion(question: string): Decomposition {
   const single: Decomposition = { kind: "single", subQuestions: [question], truncated: false };
   const normalized = question.normalize("NFKC").replace(/\s+/g, " ").trim();
+  const formula = formulaAspects(normalized);
+  if (formula) return { kind: "formula", subQuestions: formula.aspects, truncated: formula.truncated };
   const text = normalized.replace(/[?？.!]+$/u, "");
   const runs = namedRuns(text);
   let chain: Run[] = [];

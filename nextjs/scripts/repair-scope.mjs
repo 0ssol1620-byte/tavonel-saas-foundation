@@ -4572,9 +4572,10 @@ export const AFFECTED_GROUPS = Object.freeze([
   // rerank with its bounded temporal boost and chronological packing, and the suites that
   // hold them including the migration text check. Retrieval-only logic; no route, browser or
   // worker lane. The migration SQL keeps its database-contract owner. Never nativeReuse.
+  // temporal-anchor (2026-12-21): question/session date anchoring and vague-window expansion, same logic family.
   affectedGroup('retrieval-temporal',
-    /^nextjs\/lib\/(?:iso-day|temporal-rerank|retrieval-(?:pipeline-temporal|temporal-migration|temporal-units))(?:\.test)?\.ts$/,
-    { unitFiles: ['lib/retrieval-pipeline-temporal.test.ts', 'lib/retrieval-temporal-migration.test.ts', 'lib/retrieval-temporal-units.test.ts', 'lib/temporal-rerank.test.ts'] }),
+    /^nextjs\/lib\/(?:iso-day|temporal-anchor|temporal-rerank|retrieval-(?:pipeline-temporal|temporal-migration|temporal-units))(?:\.test)?\.ts$/,
+    { unitFiles: ['lib/retrieval-pipeline-temporal.test.ts', 'lib/retrieval-temporal-migration.test.ts', 'lib/retrieval-temporal-units.test.ts', 'lib/temporal-anchor.test.ts', 'lib/temporal-rerank.test.ts'] }),
   // Retrieval compile-time temporal annotation (2026-12-20, PR #496): the compile orchestrator passes
   // annotateText to compileRetrievalUnits so relative dates resolve against session headings. Its own
   // suite plus the wiring and consumer suites that drive or mock the compile path. No route, DB or
@@ -4605,6 +4606,14 @@ export const AFFECTED_GROUPS = Object.freeze([
   // so the registry and runtime suites it exercises are the executed checks here. Never nativeReuse.
   affectedGroup('retrieval-model-registry-contract', /^nextjs\/lib\/retrieval-model-registry\.test\.mjs$/,
     { unitFiles: ['lib/retrieval-registry-cutover.test.ts', 'lib/retrieval-runtime-config.test.ts'] }),
+  // Route-level 404 metadata and the /trust jump index (2026-12-21, PR #530): the shared not-found head
+  // (lib/not-found-metadata.ts) and the retired-URL stubs that carry it (/customers, /film-2/3/4,
+  // /research/experiments), plus the explicit index entries PolicyJumpIndex now accepts for /trust.
+  // Their two direct suites render the heads and the jump nav; unit-only, no browser, DB or worker lane.
+  // Product UI and head output, so never nativeReuse.
+  affectedGroup('routes-meta-404-cleanup',
+    /^nextjs\/(?:app\/(?:customers|film-[234]|research\/experiments)\/page\.tsx|components\/policy-jump-index\.tsx|lib\/(?:not-found-metadata(?:\.test)?|trust-jump-index\.test)\.ts)$/,
+    { unitFiles: ['lib/not-found-metadata.test.ts', 'lib/trust-jump-index.test.ts'] }),
   // Section list-continuation stitching (2026-12-21, Wave 2 R4 q-d02): query-time stitch of a
   // colon-terminated list lead-in fragment to its same-page reading-order continuation, wired
   // into the retrieval pipeline and store. Its own suite plus the pipeline/store suites that
@@ -4617,6 +4626,12 @@ export const AFFECTED_GROUPS = Object.freeze([
   affectedGroup('retrieval-reader-forensics-r4',
     /^nextjs\/lib\/(?:__fixtures__\/qb08-table-unit\.ts|locomo-chunk-context(?:\.test)?\.ts|reader-context-stubs(?:\.test)?\.ts|retrieval-r4-abstain\.test\.ts)$/,
     { unitFiles: ['lib/financial-concept-expansion.test.ts', 'lib/locomo-chunk-context.test.ts', 'lib/reader-context-stubs.test.ts', 'lib/retrieval-pipeline.test.ts', 'lib/retrieval-r4-abstain.test.ts', 'lib/table-normalization.test.ts'] }),
+  // Wave 2 R5 abstain forensics (2026-12-21): per-aspect winner selection and query-focused unit compaction
+  // used by anchor packing, with the decomposition (PP&E / compound-name / stated-formula) and packing suites
+  // they compose with. Retrieval-only logic; no route, DB or browser lane. Never nativeReuse.
+  affectedGroup('retrieval-aspect-packing-r5',
+    /^nextjs\/lib\/(?:aspect-winners|unit-compaction)(?:\.test)?\.ts$/,
+    { unitFiles: ['lib/anchor-packing.test.ts', 'lib/aspect-winners.test.ts', 'lib/multihop-planning.test.ts', 'lib/retrieval-pipeline.test.ts', 'lib/retrieval-r4-abstain.test.ts', 'lib/unit-compaction.test.ts'] }),
   // P0 dark unification (2026-12-21, PR #527): the two endpoints that move onto the one dark ground
   // (#0b1012) and had no owner. app/auth/callback/layout.tsx declares the callback's viewport themeColor
   // and is read by the page-metadata suite; components/change-inbox.module.css is the inbox panel's

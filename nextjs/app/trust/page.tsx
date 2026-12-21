@@ -41,6 +41,18 @@ const ARCHIVED_DPA_URL = "/policy/TAVONEL_DPA_v2_2026-09-23.md";
 const ARCHIVED_DPA_LABEL =
   "Archived draft v2 (2026-09-23) — replaced by the 2026-09-30 processing addendum for a workspace that accepts it, and kept as the template for negotiating a separately executed Enterprise agreement. It is not a signed agreement.";
 
+/*
+  The sections on this page are partly rendered by child components (`TrustDisclosures`,
+  `TrustProvisions`), whose `h2`s the jump-index tree walk cannot see. So the page names them
+  here, with the ids the headings render, and `PolicyJumpIndex` draws the same three-entry index
+  every other long policy page gets.
+*/
+const JUMP_ENTRIES = [
+  { id: "the-pages", text: "The pages" },
+  { id: "public-trust-resources", text: "Public trust resources" },
+  { id: "trust-provisions-title", text: "What is in place, what is coming, and what is absent" },
+] as const;
+
 const DESTINATIONS: Array<[string, string, Route]> = [
   ["Security", "The customer-facing safeguards for document intake, workspace access, evidence, activation, retention, and deletion.", "/security" as Route],
   ["Privacy notice", "What is collected, why it is processed, where it is stored, which processing happens outside Korea, and how to ask for access, export or deletion.", "/privacy" as Route],
@@ -71,7 +83,7 @@ export default function TrustCenterPage() {
               */}
               <h1 className="document-title">What we publish about handling your documents.</h1>
               {/* G2-040 / G2-041: one jump index for long documents, from the shared component. */}
-              <PolicyJumpIndex />
+              <PolicyJumpIndex entries={JUMP_ENTRIES} />
             </div>
             <div className="stack">
               {/*
@@ -140,7 +152,7 @@ export default function TrustCenterPage() {
                 be seven destinations, that is the defect. Making the tile the anchor also gives a
                 phone a target the size of the card rather than the size of two words.
               */}
-              <h2>The pages</h2>
+              <h2 id="the-pages">The pages</h2>
               <div className="tiles">
                 {DESTINATIONS.map(([title, body, href]) => (
                   <Link className="tile trust-link" key={title} href={href}>
@@ -150,7 +162,7 @@ export default function TrustCenterPage() {
                 ))}
                 <a className="tile trust-link" key="security.txt" href="/.well-known/security.txt">
                   <h3>security.txt</h3>
-                  <p>The machine-readable disclosure record: reporting address, policy and preferred languages, at the well-known path.</p>
+                  <p>The machine-readable disclosure record: reporting address, expiry, canonical URL and preferred languages, at the well-known path.</p>
                 </a>
                 {/*
                   A plain anchor, not a `Link`: the addendum is a served file rather than a route,
@@ -169,7 +181,7 @@ export default function TrustCenterPage() {
                 <a href={ARCHIVED_DPA_URL}>Earlier data processing agreement</a>: {ARCHIVED_DPA_LABEL}.
               </p>
 
-              <TrustDisclosures />
+              <TrustDisclosures headingId="public-trust-resources" />
 
               {/*
                 Gap #6, 2026-09-22. The disclosure list above says where a record is published;

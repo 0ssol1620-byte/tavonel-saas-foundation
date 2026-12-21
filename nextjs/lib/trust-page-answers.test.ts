@@ -773,13 +773,13 @@ describe("G2-012 /benchmarks publishes the GDP.pdf evaluation design", () => {
   the five hub pages and notes is a leaf of one of them. `brand-copy.test.ts` pairs every href in
   that file with an action, which is why the override names its destination `to`.
 */
-describe("G2-043 the research page's next step is its results", () => {
+describe("G2-043 the research page's next step is its research notes", () => {
   const component = read("components/trust-next.tsx");
 
   it("sends /research/program to /research/notes", () => {
     expect(component).toContain('"/research/program": {');
     expect(component).toContain('to: "/research/notes" as Route');
-    expect(component).toContain('"/research/program": "Read what was measured"');
+    expect(component).toContain('"/research/program": "Read how results are qualified"');
   });
 
   it("leaves the five-hub order alone", () => {

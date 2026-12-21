@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ANCHOR_PACKING_ANCHOR_K,
+  ANCHOR_PACKING_COMPACT_MIN_TOKENS,
   ANCHOR_PACKING_DUP_COSINE_THRESHOLD,
   ANCHOR_PACKING_MIN_KEEP,
   ANCHOR_PACKING_PER_UNIT_TOKEN_OVERHEAD,
@@ -857,5 +858,109 @@ describe("list-item novelty keeps distinct aspect lists through cosine dedup (q-
     const result = selectAnchorPacked([listA, repeated], { anchorIds: ["page-36-list"], limit: 10 });
     expect(result.selectedIds).toEqual(["page-36-list"]);
     expect(result.droppedByDuplicateIds).toEqual(["page-34-list-repeat"]);
+  });
+});
+
+describe("aspect winners and budget compaction (Wave 2 R5 q-c03)", () => {
+  // Rows carry label-unique tokens so two tables never read as near-duplicates of each other.
+  const table = (label: string, rows: number) =>
+    `${label} table\n| Item | 2019 |\n| --- | --- |\n${Array.from({ length: rows }, (_, i) => `| ${label}${i} | ${1000 + i} |`).join("\n")}`;
+  const SHORT_WINNER = "winner table\n| Item | 2019 |\n| --- | --- |\n| winner7 | 1007 |";
+  const SHORT_HOG = "hog table\n| Item | 2019 |\n| --- | --- |\n| hog3 | 1003 |";
+
+  it("packs an aspect winner right after the anchors, ahead of the caller's preferred order", () => {
+    const candidates = [
+      candidate("anchor-1", table("alpha", 3), 0.9),
+      candidate("pref-1", table("bravo", 3), 0.8),
+      candidate("pref-2", table("charlie", 3), 0.7),
+      candidate("balance-sheet", "CONSOLIDATED BALANCE SHEETS Property and equipment, net 282 253", 0.3),
+    ];
+    const result = selectAnchorPacked(candidates, {
+      anchorIds: ["anchor-1"], backfillIds: ["pref-1", "pref-2"], aspectIds: ["balance-sheet"], limit: 10,
+    });
+    expect(result.selectedIds).toEqual(["anchor-1", "balance-sheet", "pref-1", "pref-2"]);
+  });
+
+  it("exempts an aspect winner from tau_min and ignores unknown, repeated and anchor ids", () => {
+    const candidates = [candidate("a", table("alpha", 3), 0.9), candidate("low", "a low-scored passage that is the aspect winner here", 0.01)];
+    const result = selectAnchorPacked(candidates, { anchorIds: ["a"], aspectIds: ["missing", "low", "low", "a"], limit: 5 });
+    expect(result.selectedIds).toEqual(["a", "low"]);
+  });
+
+  describe("under budget pressure", () => {
+    const hog = candidate("hog", table("hog", 60), 0.9);
+    const winner = candidate("winner", table("winner", 60), 0.2);
+    const hogCost = anchorPackingTokenCost(hog.text);
+    // Room for the anchor plus 80 tokens: the winner (hundreds of tokens) cannot fit whole.
+    const tokenBudget = hogCost + 80;
+    const base = { anchorIds: ["hog"], aspectIds: ["winner"], tokenBudget, limit: 10 } as const;
+
+    it("preconditions: the winner does not fit whole, a short form does", () => {
+      expect(anchorPackingTokenCost(winner.text)).toBeGreaterThan(80);
+      expect(anchorPackingTokenCost(SHORT_WINNER)).toBeLessThanOrEqual(80);
+      expect(hogCost).toBeGreaterThan(ANCHOR_PACKING_COMPACT_MIN_TOKENS);
+    });
+
+    it("without a compaction hook the winner is dropped by budget exactly as before", () => {
+      const result = selectAnchorPacked([hog, winner], base);
+      expect(result.selectedIds).toEqual(["hog"]);
+      expect(result.droppedByBudgetIds).toEqual(["winner"]);
+      expect(result.compactedTextById).toEqual({});
+    });
+
+    it("compacts the winner into the remaining budget instead of dropping it", () => {
+      const result = selectAnchorPacked([hog, winner], {
+        ...base,
+        compact: (id, fits) => (id === "winner" && fits(SHORT_WINNER) ? SHORT_WINNER : null),
+      });
+      expect(result.selectedIds).toEqual(["hog", "winner"]);
+      expect(result.compactedTextById).toEqual({ winner: SHORT_WINNER });
+      expect(result.droppedByBudgetIds).toEqual([]);
+      expect(result.usedTokens).toBeLessThanOrEqual(tokenBudget);
+    });
+
+    it("makes room by compacting a large packed unit when the winner cannot fit even compacted", () => {
+      const smallWinner = candidate("winner", table("winner", 6), 0.2);
+      const result = selectAnchorPacked([hog, smallWinner], {
+        anchorIds: ["hog"], aspectIds: ["winner"], tokenBudget: hogCost + 10, limit: 10,
+        compact: (id, fits) => (id === "hog" && fits(SHORT_HOG) ? SHORT_HOG : null),
+      });
+      expect(result.selectedIds).toEqual(["hog", "winner"]);
+      expect(result.compactedTextById).toEqual({ hog: SHORT_HOG });
+      expect(result.usedTokens).toBeLessThanOrEqual(hogCost + 10);
+      expect(result.usedTokens).toBe(anchorPackingTokenCost(SHORT_HOG) + anchorPackingTokenCost(smallWinner.text));
+    });
+
+    it("rejects a compacted text that does not fit, and one that is not shorter", () => {
+      const notFitting = selectAnchorPacked([hog, winner], { ...base, compact: (id) => (id === "winner" ? table("winner", 40) : null) });
+      expect(notFitting.selectedIds).toEqual(["hog"]);
+      expect(notFitting.droppedByBudgetIds).toEqual(["winner"]);
+      const notShorter = selectAnchorPacked([hog, winner], { ...base, compact: (id) => (id === "winner" ? winner.text : null) });
+      expect(notShorter.selectedIds).toEqual(["hog"]);
+    });
+
+    it("only anchors and aspect winners are compacted; a plain candidate that does not fit is dropped", () => {
+      const plain = candidate("plain", table("plain", 60), 0.8);
+      const calls: string[] = [];
+      const result = selectAnchorPacked([hog, plain], {
+        anchorIds: ["hog"], backfillIds: ["plain"], tokenBudget, limit: 10,
+        compact: (id) => { calls.push(id); return "x"; },
+      });
+      expect(result.selectedIds).toEqual(["hog"]);
+      expect(result.droppedByBudgetIds).toEqual(["plain"]);
+      expect(calls).toEqual([]);
+    });
+  });
+
+  it("never calls the hook when everything fits: a pack with no budget pressure is unchanged", () => {
+    const candidates = [candidate("a", table("alpha", 3), 0.9), candidate("b", table("bravo", 3), 0.4), candidate("c", table("charlie", 3), 0.4)];
+    let called = false;
+    const withHook = selectAnchorPacked(candidates, {
+      anchorIds: ["a"], aspectIds: ["b"], limit: 10, compact: () => { called = true; return "x"; },
+    });
+    const plain = selectAnchorPacked(candidates, { anchorIds: ["a"], aspectIds: ["b"], limit: 10 });
+    expect(called).toBe(false);
+    expect(withHook).toEqual(plain);
+    expect(withHook.compactedTextById).toEqual({});
   });
 });

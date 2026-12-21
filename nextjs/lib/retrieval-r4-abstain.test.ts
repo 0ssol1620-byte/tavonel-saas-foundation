@@ -7,6 +7,7 @@ vi.mock("@/lib/derived-data-admission", () => ({
 }));
 
 import { runRetrievalPipeline } from "./retrieval-pipeline";
+import type { RerankerAdapter } from "./reranker-adapter";
 import { baseInput, createHarness, unit, type StoredUnit } from "./__fixtures__/sota-wiring/pipeline-harness";
 
 // Wave 2 R4 abstain forensics: targeted fixes driven through the REAL pipeline with only the
@@ -209,5 +210,103 @@ describe("LoCoMo chunk provenance recovery (locomo_c04_q015, locomo_c07_q000)", 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.packet.items[0]?.text).toBe(C07_D3_1_TEXT);
+  });
+});
+
+describe("Wave 2 R5 abstain forensics: formula aspects reserve a slot, budget pressure shortens instead of dropping", () => {
+  const QC03 =
+    "What is the FY2019 fixed asset turnover ratio for Activision Blizzard? Fixed asset turnover ratio is defined as: FY2019 revenue / (average PP&E between FY2018 and FY2019). Round your answer to two decimal places. Base your judgments on the information provided primarily in the statement of income and the statement of financial position.";
+  const fixedScores = (scores: Record<string, number>): RerankerAdapter => ({
+    identity: () => ({ provider: "fixture", model: "fixed-score", revision: "fixture" }),
+    rerank: async (_query, candidates) => ({
+      status: "ok" as const,
+      ranked: candidates.map((candidate) => ({ id: candidate.id, score: scores[candidate.id] ?? 0 })),
+      receipt: {
+        provider: "fixture", model: "fixed-score", revision: "fixture", candidateCount: candidates.length,
+        inputDigest: "sha256:x", outputDigest: "sha256:y", durationMs: 1, timedOut: false,
+      },
+    }),
+  });
+  // Three revenue/segment tables that rank first and spend almost the whole packing budget (R5: 1228 of 1250 tokens).
+  const revenueTable = (name: string, words: string) =>
+    unit({
+      unit_id: `retrieval-unit-${name}`,
+      text: `Net revenues by ${words}\n| Item | 2019 | 2018 |\n| --- | --- | --- |\n${Array.from({ length: 9 }, (_, i) => `| ${name}${i} ${words} net revenues | ${100 + i} | ${90 + i} |`).join("\n")}`,
+    });
+  const BALANCE_SHEET = unit({
+    unit_id: "retrieval-unit-balance-sheet",
+    text: [
+      "CONSOLIDATED BALANCE SHEETS (Amounts in millions)",
+      "|   | At December 31, 2019 | At December 31, 2018 |",
+      "| --- | --- | --- |",
+      ...Array.from({ length: 14 }, (_, i) => `|  Ledger line ${i} cash receivable inventory | ${500 + i} | ${400 + i} |`),
+      "|  Property and equipment, net | 282 | 253 |",
+      ...Array.from({ length: 6 }, (_, i) => `|  Other line ${i} goodwill payable | ${900 + i} | ${800 + i} |`),
+      "|  Total assets | 17,835 | 17,890 |",
+    ].join("\n"),
+  });
+  const JUNK = unit({ unit_id: "retrieval-unit-audit", text: "We have audited the accompanying consolidated balance sheets of the Company as of December 31, 2019." });
+  const UNITS = (): StoredUnit[] => [
+    revenueTable("platform", "console pc mobile"),
+    revenueTable("segment", "activision blizzard king"),
+    revenueTable("geography", "americas europe asia"),
+    BALANCE_SHEET,
+    JUNK,
+  ];
+  const ORDER = ["retrieval-unit-platform", "retrieval-unit-segment", "retrieval-unit-geography", "retrieval-unit-balance-sheet", "retrieval-unit-audit"];
+  const SCORES = {
+    "retrieval-unit-platform": 0.95, "retrieval-unit-segment": 0.9, "retrieval-unit-geography": 0.85,
+    "retrieval-unit-balance-sheet": 0.3, "retrieval-unit-audit": 0.6,
+  };
+  const run = (sota: NonNullable<Parameters<typeof runRetrievalPipeline>[0]["sota"]>, question = QC03) => {
+    world(UNITS(), ORDER);
+    harness.state.scenario.denseIds = [];
+    return runRetrievalPipeline({ ...baseInput(), embedder: null, reranker: fixedScores(SCORES), question, contextLimit: 10, sota });
+  };
+  const PACKING = { packing: { tokenBudget: 480, tauMin: 0.25, duplicateCosineThreshold: 0.88, anchorCount: 3 } } as const;
+
+  it("searches each formula operand with its abbreviation intact (PP&E used to reach the index as 'PP' and 'E')", async () => {
+    const result = await run({ multihop: { decompose: true } });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.diagnostics.sota).toMatchObject({ subQuestionCount: 2 });
+    const lexicalTokenLists = harness.state.requests
+      .filter((request) => request.url.includes("/rpc/search_foundation_retrieval_units_lexical"))
+      .map((request) => (request.body as { p_query_tokens: string[] }).p_query_tokens);
+    expect(lexicalTokenLists.length).toBeGreaterThanOrEqual(3);
+    for (const tokenList of lexicalTokenLists) expect(tokenList).not.toContain("pp");
+    expect(lexicalTokenLists.filter((tokenList) => tokenList.includes("property") && tokenList.includes("equipment")).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("keeps the balance sheet (shortened to the PP&E row) when three revenue tables would spend the whole budget", async () => {
+    const result = await run({ multihop: { decompose: true }, ...PACKING });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const byId = new Map(result.packet.items.map((item) => [item.unitId, item]));
+    expect([...byId.keys()].slice(0, 3)).toEqual(["retrieval-unit-platform", "retrieval-unit-segment", "retrieval-unit-geography"]);
+    const balance = byId.get("retrieval-unit-balance-sheet");
+    expect(balance).toBeDefined();
+    expect(balance!.text).toContain("Property and equipment, net | 282 | 253");
+    expect(balance!.text).toContain("CONSOLIDATED BALANCE SHEETS");
+    expect(balance!.text).toContain("[… omitted …]");
+    expect(balance!.text.length).toBeLessThan(BALANCE_SHEET.text.length);
+    expect(result.diagnostics.sota!.packingUsedTokens).toBeLessThanOrEqual(480);
+  });
+
+  it("is a no-op without decomposition: the same budget drops the balance sheet (the R5 shape)", async () => {
+    const result = await run({ ...PACKING });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(ids(result)).not.toContain("retrieval-unit-balance-sheet");
+    expect(result.diagnostics.sota!.packingDroppedByBudget).toBeGreaterThan(0);
+  });
+
+  it("leaves packet text untouched when nothing is under budget pressure", async () => {
+    const result = await run({ multihop: { decompose: true }, packing: { tokenBudget: 4000, tauMin: 0.25, duplicateCosineThreshold: 0.88, anchorCount: 3 } });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const balance = result.packet.items.find((item) => item.unitId === "retrieval-unit-balance-sheet");
+    expect(balance).toBeDefined();
+    expect(balance!.text).not.toContain("[… omitted …]");
   });
 });
