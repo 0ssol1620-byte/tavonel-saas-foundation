@@ -149,6 +149,17 @@ export type SotaPackingConfig = {
 
 export type ResolvedSotaPackingConfig = Required<SotaPackingConfig>;
 
+/** Opt-in: pin semantic anchors from distinct sources instead of the plain top-K. */
+export type SotaDistinctSourceAnchorsConfig = {
+  /** Reranked prefix scanned for distinct-source anchors (integer 1..200). Default: 20. */
+  scanDepth?: number;
+};
+
+export type ResolvedSotaDistinctSourceAnchorsConfig = Required<SotaDistinctSourceAnchorsConfig>;
+
+/** Default reranked prefix scanned when nominating distinct-source anchors. */
+export const SOTA_DISTINCT_SOURCE_ANCHOR_SCAN_DEPTH = 20;
+
 export type SotaMultihopConfig = {
   decompose?: boolean;
   bridgeHop?: boolean;
@@ -174,6 +185,13 @@ export type SotaWiringConfig = {
   mmr?: boolean | SotaMmrConfig;
   /** Patch 5 Anchor-3 dynamic packing (cosine dedup + tau_min floor + token budget). */
   packing?: boolean | SotaPackingConfig;
+  /**
+   * Default OFF. Nominate the pinned anchors (MMR `pinnedIds` / packing `anchorIds`) as the first
+   * `anchorCount` units from distinct sources found in the top `scanDepth` reranked units. Only the
+   * nomination scan is source-capped: MMR and packing still see every eligible unit, repeats included,
+   * so same-source alternatives stay available as backfill. Source = the unit's `documentId`.
+   */
+  distinctSourceAnchors?: boolean | SotaDistinctSourceAnchorsConfig;
   /** Per-channel candidate expansion limit (1..100). Default: SOTA_CHANNEL_CANDIDATE_LIMIT (25). */
   channelLimit?: number;
   /** `true` enables all three multihop channels (decompose, bridgeHop, graphDepth2); `false` disables all. */
@@ -208,6 +226,36 @@ export function resolvePackingConfig(raw: SotaWiringConfig["packing"]): Resolved
     duplicateCosineThreshold: raw.duplicateCosineThreshold ?? ANCHOR_PACKING_DUP_COSINE_THRESHOLD,
     anchorCount: raw.anchorCount ?? ANCHOR_PACKING_ANCHOR_K,
   };
+}
+
+/** Resolve boolean shorthand or object distinct-source-anchor config (null when absent or false). */
+export function resolveDistinctSourceAnchorsConfig(raw: SotaWiringConfig["distinctSourceAnchors"]): ResolvedSotaDistinctSourceAnchorsConfig | null {
+  if (raw === undefined || raw === false) return null;
+  const config: SotaDistinctSourceAnchorsConfig = raw === true ? {} : raw;
+  return { scanDepth: config.scanDepth ?? SOTA_DISTINCT_SOURCE_ANCHOR_SCAN_DEPTH };
+}
+
+/**
+ * First `count` ids, in rank order, whose source has not already supplied an anchor, scanning only the
+ * first `scanDepth` entries of `ids`. `eligible` filters inside the window (callers pass their stub
+ * filter). A missing source is its own source, so unsourced units are never collapsed together.
+ * May return fewer than `count` when the window holds fewer distinct sources.
+ */
+export function pickDistinctSourceAnchors(
+  ids: readonly string[],
+  options: { count: number; scanDepth: number; sourceOf: (id: string) => string | undefined; eligible: (id: string) => boolean },
+): string[] {
+  const seen = new Set<string>();
+  const anchors: string[] = [];
+  for (const id of ids.slice(0, options.scanDepth)) {
+    if (anchors.length >= options.count) break;
+    if (!options.eligible(id)) continue;
+    const source = options.sourceOf(id) ?? `\u0000unit:${id}`;
+    if (seen.has(source)) continue;
+    seen.add(source);
+    anchors.push(id);
+  }
+  return anchors;
 }
 
 /** Resolve boolean shorthand or object ppr config with defaults applied (null when absent or false). */
@@ -257,9 +305,10 @@ export const SOTA_FUSION_WEIGHTS = Object.freeze({
 });
 
 const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
-const KNOWN_KEYS = new Set(["bm25", "exact", "dates", "chunk", "claim", "entity", "mmr", "packing", "channelLimit", "multihop", "ppr", "linkExpansion"]);
+const KNOWN_KEYS = new Set(["bm25", "exact", "dates", "chunk", "claim", "entity", "mmr", "packing", "distinctSourceAnchors", "channelLimit", "multihop", "ppr", "linkExpansion"]);
 const KNOWN_MMR_KEYS = new Set(["lambda", "nearDuplicateThreshold"]);
 const KNOWN_PACKING_KEYS = new Set(["tokenBudget", "tauMin", "duplicateCosineThreshold", "anchorCount"]);
+const KNOWN_DISTINCT_SOURCE_ANCHOR_KEYS = new Set(["scanDepth"]);
 const KNOWN_MULTIHOP_KEYS = new Set(["decompose", "bridgeHop", "graphDepth2", "maxExtraRounds", "perRoundUnitBudget"]);
 const KNOWN_PPR_KEYS = new Set(["damping", "passageWeight", "topK", "maxEntitySeeds", "synonymyThreshold", "cooccurrenceCap"]);
 const KNOWN_LINK_EXPANSION_KEYS = new Set(["maxHops", "hopDecay", "semanticThreshold", "semanticTopK", "temporalSigmaHours", "cooccurrenceCap", "maxLinksPerNode"]);
@@ -307,6 +356,16 @@ export function assertSotaWiringConfig(raw: unknown): SotaWiringConfig {
     }
     if (packing.anchorCount !== undefined && (typeof packing.anchorCount !== "number" || !Number.isInteger(packing.anchorCount) || packing.anchorCount < 1 || packing.anchorCount > 10)) {
       throw new Error("SotaWiringConfig.packing.anchorCount must be an integer between 1 and 10");
+    }
+  }
+  if (config.distinctSourceAnchors !== undefined && typeof config.distinctSourceAnchors !== "boolean") {
+    const distinct = config.distinctSourceAnchors as Record<string, unknown> | null;
+    if (typeof distinct !== "object" || distinct === null || Array.isArray(distinct)) {
+      throw new Error("SotaWiringConfig.distinctSourceAnchors must be a boolean or an object");
+    }
+    for (const key of Object.keys(distinct)) if (!KNOWN_DISTINCT_SOURCE_ANCHOR_KEYS.has(key)) throw new Error(`SotaWiringConfig.distinctSourceAnchors: unknown key ${key}`);
+    if (distinct.scanDepth !== undefined && (typeof distinct.scanDepth !== "number" || !Number.isInteger(distinct.scanDepth) || distinct.scanDepth < 1 || distinct.scanDepth > 200)) {
+      throw new Error("SotaWiringConfig.distinctSourceAnchors.scanDepth must be an integer between 1 and 200");
     }
   }
   if (config.dates !== undefined) {

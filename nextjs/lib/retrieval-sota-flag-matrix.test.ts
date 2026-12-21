@@ -326,6 +326,68 @@ describe("SOTA auto-MMR and individual Chunk/Claim/Entity channels", () => {
   });
 });
 
+describe("distinctSourceAnchors (opt-in anchor nomination across distinct sources)", () => {
+  const row = (id: string, documentId: string, text: string) => unit({ unit_id: id, document_id: documentId, text });
+  const UNITS = (): StoredUnit[] => [
+    row("retrieval-unit-a1", "doc-a", "Caroline Smith reviewed the supplier contract renewal terms in detail."),
+    row("retrieval-unit-a2", "doc-a", "Caroline Smith also negotiated the supplier contract payment schedule."),
+    row("retrieval-unit-a3", "doc-a", "Caroline Smith summarized the supplier contract notice periods again."),
+    row("retrieval-unit-b1", "doc-b", "Acme Corp confirmed the supplier contract delivery milestones last week."),
+    row("retrieval-unit-c1", "doc-c", "Jane Roe approved the supplier contract amendment for Acme Corp."),
+  ];
+  const SCORES: Record<string, number> = {
+    "retrieval-unit-a1": 10, "retrieval-unit-a2": 9, "retrieval-unit-a3": 8, "retrieval-unit-b1": 5, "retrieval-unit-c1": 4,
+  };
+  const EMBEDDINGS: Record<string, number[]> = {
+    "retrieval-unit-a1": [1, 0, 0, 0, 0], "retrieval-unit-a2": [0, 1, 0, 0, 0], "retrieval-unit-a3": [0, 0, 1, 0, 0],
+    "retrieval-unit-b1": [0, 0, 0, 1, 0], "retrieval-unit-c1": [0, 0, 0, 0, 1],
+  };
+  const run = async (sota: SotaWiringConfig) => {
+    const units = UNITS();
+    world(units, units.map((entry) => entry.unit_id), units.map((entry) => entry.unit_id));
+    harness.state.scenario.embeddings = EMBEDDINGS;
+    return runRetrievalPipeline({
+      ...baseInput(),
+      question: "Compare Caroline Smith and Acme Corp supplier contract terms",
+      reranker: fixedScoreReranker(SCORES),
+      contextLimit: 3,
+      sota,
+    });
+  };
+
+  it("is not active on its own: it only changes which units are pinned, never enables a channel", () => {
+    expect(sotaActive({ distinctSourceAnchors: true })).toBe(false);
+    expect(sotaNeedsPool({ distinctSourceAnchors: true })).toBe(false);
+  });
+
+  it("default OFF keeps plain top-K anchors; ON pins one anchor per source while leaving repeats available", async () => {
+    const off = await run({ packing: true });
+    const on = await run({ packing: true, distinctSourceAnchors: true });
+    const explicitOff = await run({ packing: true, distinctSourceAnchors: false });
+    expect(off.ok && on.ok && explicitOff.ok).toBe(true);
+    if (!off.ok || !on.ok || !explicitOff.ok) return;
+    expect(new Set(ids(off))).toEqual(new Set(["retrieval-unit-a1", "retrieval-unit-a2", "retrieval-unit-a3"]));
+    expect(ids(explicitOff)).toEqual(ids(off));
+    expect(new Set(ids(on))).toEqual(new Set(["retrieval-unit-a1", "retrieval-unit-b1", "retrieval-unit-c1"]));
+  });
+
+  it("scanDepth bounds the nomination window and fewer distinct sources yield fewer anchors", async () => {
+    const shallow = await run({ packing: true, distinctSourceAnchors: { scanDepth: 3 } });
+    expect(shallow.ok).toBe(true);
+    if (!shallow.ok) return;
+    // Window holds a1..a3 only (one source): a single anchor, MMR/packing backfill the other slots from the full pool.
+    expect(shallow.diagnostics.sota).toMatchObject({ packingAnchorsSelected: 1 });
+    expect(ids(shallow)).toContain("retrieval-unit-a1");
+  });
+
+  it("composes with MMR-only selection (no packing)", async () => {
+    const on = await run({ mmr: true, distinctSourceAnchors: true });
+    expect(on.ok).toBe(true);
+    if (!on.ok) return;
+    expect(ids(on)).toEqual(expect.arrayContaining(["retrieval-unit-a1", "retrieval-unit-b1", "retrieval-unit-c1"]));
+  });
+});
+
 describe("Anchor packing composed with extended channels and temporal validity", () => {
   const PACK_UNITS = (): StoredUnit[] => [
     unit({

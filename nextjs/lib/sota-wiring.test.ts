@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { expandedTokens } from "./lexical-tokens";
 import {
   assertSotaWiringConfig, bm25List, dateChannel, exactList, extractExactTerms, resolveLinkExpansionConfig, resolveMultihopConfig,
-  resolvePackingConfig, resolvePprConfig, sotaActive, sotaNeedsPool,
+  pickDistinctSourceAnchors, resolveDistinctSourceAnchorsConfig, resolvePackingConfig, resolvePprConfig, sotaActive, sotaNeedsPool,
 } from "./sota-wiring";
 
 describe("assertSotaWiringConfig fails closed", () => {
@@ -48,6 +48,11 @@ describe("assertSotaWiringConfig fails closed", () => {
     ["an out-of-range packing tauMin", { packing: { tauMin: 0 } }],
     ["an out-of-range packing duplicateCosineThreshold", { packing: { duplicateCosineThreshold: 1.2 } }],
     ["an out-of-range packing anchorCount", { packing: { anchorCount: 0 } }],
+    ["an invalid distinctSourceAnchors type", { distinctSourceAnchors: "on" }],
+    ["an unknown distinctSourceAnchors key", { distinctSourceAnchors: { depth: 20 } }],
+    ["a zero distinctSourceAnchors scanDepth", { distinctSourceAnchors: { scanDepth: 0 } }],
+    ["a fractional distinctSourceAnchors scanDepth", { distinctSourceAnchors: { scanDepth: 2.5 } }],
+    ["an oversized distinctSourceAnchors scanDepth", { distinctSourceAnchors: { scanDepth: 201 } }],
     ["a malformed anchor", { dates: { anchorDate: "2023-5-18" } }],
     ["an impossible calendar day", { dates: { anchorDate: "2023-02-30" } }],
     ["a missing anchor", { dates: {} }],
@@ -103,6 +108,30 @@ describe("assertSotaWiringConfig fails closed", () => {
     expect(resolvePackingConfig({ tokenBudget: 900 })).toEqual({
       tokenBudget: 900, tauMin: 0.25, duplicateCosineThreshold: 0.88, anchorCount: 3,
     });
+  });
+
+  it("resolveDistinctSourceAnchorsConfig is null unless enabled and defaults the scan depth to 20", () => {
+    expect(resolveDistinctSourceAnchorsConfig(undefined)).toBeNull();
+    expect(resolveDistinctSourceAnchorsConfig(false)).toBeNull();
+    expect(resolveDistinctSourceAnchorsConfig(true)).toEqual({ scanDepth: 20 });
+    expect(resolveDistinctSourceAnchorsConfig({})).toEqual({ scanDepth: 20 });
+    expect(resolveDistinctSourceAnchorsConfig({ scanDepth: 5 })).toEqual({ scanDepth: 5 });
+    expect(assertSotaWiringConfig({ distinctSourceAnchors: { scanDepth: 40 } })).toEqual({ distinctSourceAnchors: { scanDepth: 40 } });
+  });
+
+  it("pickDistinctSourceAnchors takes the first unit per source inside the window, in rank order", () => {
+    const source: Record<string, string | undefined> = { a: "s1", b: "s1", c: "s2", d: "s1", e: "s3", f: undefined, g: undefined };
+    const pick = (ids: string[], overrides: Partial<Parameters<typeof pickDistinctSourceAnchors>[1]> = {}) =>
+      pickDistinctSourceAnchors(ids, { count: 3, scanDepth: 20, sourceOf: (id) => source[id], eligible: () => true, ...overrides });
+    expect(pick(["a", "b", "c", "d", "e"])).toEqual(["a", "c", "e"]);
+    expect(pick(["a", "b", "c", "d", "e"], { scanDepth: 2 })).toEqual(["a"]);
+    expect(pick(["a", "b", "c", "d", "e"], { count: 2 })).toEqual(["a", "c"]);
+    expect(pick(["a", "b"], { count: 3 })).toEqual(["a"]);
+    // Unsourced units never collapse into one another.
+    expect(pick(["f", "g", "a"])).toEqual(["f", "g", "a"]);
+    // The eligibility filter (stub guard) skips a unit without consuming its source.
+    expect(pick(["a", "b", "c"], { eligible: (id) => id !== "a" })).toEqual(["b", "c"]);
+    expect(pick([])).toEqual([]);
   });
 
   it("resolves ppr and linkExpansion defaults (d=0.5, w_p=0.05, wp=0.05; maxHops=2, hopDecay=0.5)", () => {
