@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { expandedTokens } from "./lexical-tokens";
 import {
-  assertSotaWiringConfig, bm25List, dateChannel, exactList, extractExactTerms, resolveLinkExpansionConfig, resolveMultihopConfig,
+  assertSotaWiringConfig, bm25List, boostTitleMentions, dateChannel, exactList, extractExactTerms, resolveLinkExpansionConfig, resolveMultihopConfig,
   pickDistinctSourceAnchors, resolveDistinctSourceAnchorsConfig, resolvePackingConfig, resolvePprConfig, sotaActive, sotaNeedsPool,
 } from "./sota-wiring";
 
@@ -351,5 +351,31 @@ describe("dateChannel", () => {
 
   it("a malformed anchor throws, it never defaults to today", () => {
     expect(() => dateChannel("yesterday", "not-a-date", units, new Map())).toThrow();
+  });
+});
+
+describe("boostTitleMentions", () => {
+  it("promotes once from frozen anchors within the first thirty", () => {
+    const units = Array.from({ length: 31 }, (_, i) => ({
+      id: String(i),
+      text: ["# Alpha\nAlpha DELTA Delta Echo Cat", "Delta", "Neutral",
+        "# Delta\nFoxtrot", "# Foxtrot\nbody", "# Cat\nbody",
+        "# Echo\nbody\n# Other\nbody"][i] ?? (i === 30 ? "# Echo\nbody" : ""),
+    }));
+    const ranked = units.map(({ id }, i) => ({ id, score: 40 - i }));
+    const result = boostTitleMentions(ranked, units);
+    expect(result).toEqual([{ id: "3", score: 55.5 }, ...ranked.filter(x => x.id !== "3")]);
+    expect(ranked[3]?.score).toBe(37);
+  });
+
+  it("requires explicit opt-in and preserves ID tie order by default", () => {
+    const units = [
+      { id: "a", text: "# Alpha\nquery Delta" },
+      { id: "b", text: "# Delta\nquery other" },
+    ];
+    expect(bm25List(["query"], units)[0]?.id).toBe("a");
+    const config = assertSotaWiringConfig({ bm25: true, titleMention: true });
+    expect(bm25List(["query"], units, config.titleMention)[0]?.id).toBe("b");
+    expect(() => assertSotaWiringConfig({ titleMention: 1 })).toThrow();
   });
 });

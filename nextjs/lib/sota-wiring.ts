@@ -172,6 +172,8 @@ export type SotaMultihopConfig = {
 
 export type SotaWiringConfig = {
   bm25?: boolean;
+  /** Optional cross-unit heading boost within BM25 only. */
+  titleMention?: boolean;
   exact?: boolean;
   /** `anchorDate` is YYYY-MM-DD: the date the question was asked on (LongMemEval provides it). */
   dates?: { anchorDate: string };
@@ -305,7 +307,7 @@ export const SOTA_FUSION_WEIGHTS = Object.freeze({
 });
 
 const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
-const KNOWN_KEYS = new Set(["bm25", "exact", "dates", "chunk", "claim", "entity", "mmr", "packing", "distinctSourceAnchors", "channelLimit", "multihop", "ppr", "linkExpansion"]);
+const KNOWN_KEYS = new Set(["bm25", "titleMention", "exact", "dates", "chunk", "claim", "entity", "mmr", "packing", "distinctSourceAnchors", "channelLimit", "multihop", "ppr", "linkExpansion"]);
 const KNOWN_MMR_KEYS = new Set(["lambda", "nearDuplicateThreshold"]);
 const KNOWN_PACKING_KEYS = new Set(["tokenBudget", "tauMin", "duplicateCosineThreshold", "anchorCount"]);
 const KNOWN_DISTINCT_SOURCE_ANCHOR_KEYS = new Set(["scanDepth"]);
@@ -318,7 +320,7 @@ export function assertSotaWiringConfig(raw: unknown): SotaWiringConfig {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) throw new Error("SotaWiringConfig must be an object");
   const config = raw as Record<string, unknown>;
   for (const key of Object.keys(config)) if (!KNOWN_KEYS.has(key)) throw new Error(`SotaWiringConfig: unknown key ${key}`);
-  for (const key of ["bm25", "exact", "chunk", "claim", "entity"]) {
+  for (const key of ["bm25", "titleMention", "exact", "chunk", "claim", "entity"]) {
     if (config[key] !== undefined && typeof config[key] !== "boolean") throw new Error(`SotaWiringConfig.${key} must be a boolean`);
   }
   if (config.channelLimit !== undefined) {
@@ -457,7 +459,7 @@ const BM25_B = 0.75;
  * index. Units scoring 0 are absent (RRF reads absent as "this source found nothing here"). Ties break
  * on id so the order is total.
  */
-export function bm25List(queryTokens: readonly string[], units: readonly PoolUnit[]): RankedList {
+export function bm25List(queryTokens: readonly string[], units: readonly PoolUnit[], titleMention = false): RankedList {
   const normalizedQuery = normalizeBm25Tokens(queryTokens);
   const fallbackMode = normalizedQuery.length === 0;
   const terms = [...new Set(fallbackMode ? queryTokens : normalizedQuery)];
@@ -485,9 +487,9 @@ export function bm25List(queryTokens: readonly string[], units: readonly PoolUni
     }
     return { id: doc.id, score };
   }).filter((entry) => entry.score > 0);
-  return scored
-    .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id))
-    .map((entry, index) => ({ id: entry.id, rank: index + 1 }));
+  scored.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
+  const ordered = titleMention ? boostTitleMentions(scored, units) : scored;
+  return ordered.map((entry, index) => ({ id: entry.id, rank: index + 1 }));
 }
 
 // Unlike lexical-tokens.ts this keeps 1-character tokens: the exact channel exists to find "3", "5", "7".
@@ -679,3 +681,29 @@ export {
   type MmrSelectionResult,
   type SotaPoolUnit,
 };
+
+// Freeze anchors before promotions. Multi-section chunks have no unambiguous title.
+export function boostTitleMentions(
+  ranked: readonly { id: string; score: number }[],
+  units: readonly PoolUnit[],
+) {
+  const text = new Map(units.map(unit => [unit.id, unit.text]));
+  const window = ranked.slice(0, 30).map(entry => {
+    const raw = text.get(entry.id)?.trim() ?? "";
+    const heading = /^#{1,6}[ \t]+(.+)/.exec(raw);
+    const body = raw.slice(heading?.[0].length ?? 0).toLowerCase();
+    const ambiguous = /^#{1,6}[ \t]+/m.test(body);
+    return {
+      entry,
+      title: ambiguous ? "" : heading?.[1]?.trim().toLowerCase() ?? "",
+      body: ambiguous ? "" : body,
+    };
+  });
+  const anchors = window.slice(0, 3);
+  return window.map(({ entry, title }) => {
+    const mentioned = [...title].length >= 4 && anchors.some(anchor =>
+      anchor.entry.id !== entry.id && anchor.title !== title && anchor.body.includes(title)
+    );
+    return mentioned ? { ...entry, score: entry.score * 1.5 } : entry;
+  }).sort((a, b) => b.score - a.score).concat(ranked.slice(30));
+}
