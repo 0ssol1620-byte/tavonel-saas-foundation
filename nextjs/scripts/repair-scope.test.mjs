@@ -4377,6 +4377,27 @@ test('affected P0 dark unification endpoints: the callback layout and change-inb
   }
 });
 
+test('affected retrieval-session-channels admission: the two migration suites select their owner and the SQL stays with database-contract', () => {
+  const unitFiles = ['lib/retrieval-session-channels-fixture.test.ts', 'lib/retrieval-session-channels-migration.test.ts'];
+  for (const path of ['nextjs/lib/retrieval-session-channels-migration.test.ts', 'nextjs/lib/retrieval-session-channels-fixture.test.ts']) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['retrieval-session-channels'], path);
+  }
+  for (const path of ['supabase/migrations/20261221080000_retrieval_session_channels.sql',
+    'supabase/drafts/rollback-20261221080000-retrieval-session-channels.sql', 'supabase/tests/retrieval_session_channels.sql']) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['database-contract'], path);
+  }
+  const map = affectedMap([affectedRecord('M', ['nextjs/lib/retrieval-session-channels-migration.test.ts'])]);
+  assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles],
+    [[], [], ['retrieval-session-channels'], [...unitFiles].sort(), []], 'the migration suite selects its owner and both suites');
+  for (const sibling of ['nextjs/lib/retrieval-session-channels-migration.test.ts.bak', 'nextjs/lib/retrieval-session-channels-extra.test.ts',
+    'nextjs/lib/retrieval-session-channels-fixture.ts']) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(sibling)).map(owner => owner.group), [], sibling);
+    const siblingMap = affectedMap([affectedRecord('A', [sibling], '000000', '100644')]);
+    assert.deepEqual([siblingMap.failures, siblingMap.unmappedPaths],
+      [['unmapped changed endpoint: ' + sibling], [sibling]], sibling);
+  }
+});
+
 // ---- Affected Home admission: thirty exact paths, ten direct suites and one browser suite in 1440/390/360/reduced-motion; the global
 // Vitest config is admitted apart from Home as finite shared test-discovery configuration ----
 import { HOME_AFFECTED_PATHS, HOME_AFFECTED_UNIT_FILES, HOME_AFFECTED_BROWSER_FILE, HOME_READER_HEADING_CSS_AFFECTED_PATHS, HOME_READER_HEADING_CSS_AFFECTED_UNIT_FILES, REPAIR_NODE_EVIDENCE_CONTRACT_FILE, REPAIR_NODE_GATE_RECEIPT_CONTRACT_FILE, VITEST_DISCOVERY_CONFIG_PATH, VITEST_DISCOVERY_INCLUDES, vitestDiscoveryConfigFailures } from './repair-scope.mjs';
