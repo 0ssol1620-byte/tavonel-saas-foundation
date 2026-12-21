@@ -118,6 +118,7 @@ export const CONNECT = {
   primary: { href: to("connect"), label: "Connect your AI →" },
   secondary: { href: to("developers"), label: "Build with the API →" },
   origin: { name: "Your World", detail: "Versioned records with their evidence" },
+  toolsLabel: "MCP tools on the remote connector",
   hosts: [
     { name: "MCP client", detail: "Reads through the stdio server" },
     { name: "HTTP API", detail: "Calls the versioned API" },

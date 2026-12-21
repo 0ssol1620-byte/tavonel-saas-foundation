@@ -14,6 +14,7 @@ import { Walkthrough } from "@/components/v34/walkthrough/walkthrough";
 import {
   FILM_COPY, QUIET_PROOF, quietProofDuration, quietProofFile, quietProofHas, quietProofState,
 } from "@/lib/v34/film-quiet-proof";
+import { MCP_LIVE_EXTENSION_TOOL_COUNT, MCP_TOOLS } from "@/lib/mcp-tools";
 import { PIPELINE_CTA, PIPELINE_SECTION, PIPELINE_STEPS } from "@/lib/v34/pipeline";
 import { PUBLIC_CORPUS_STATS, readPublicCorpus } from "@/lib/v34/public-corpus";
 import { WALKTHROUGH_QUOTE, WALKTHROUGH_STEPS } from "@/lib/v34/walkthrough";
@@ -28,6 +29,10 @@ import s from "./home.module.css";
 
 /** "01", "02", ... counted from the list position. */
 const ordinal = (index: number) => String(index + 1).padStart(2, "0");
+
+/** The step number of a line of the proof trace, counted from the order the trace reads in (answer, its citation, its source). */
+const TRACE_ORDER = ["answer", "cite", "source"] as const;
+const traceStep = (line: (typeof TRACE_ORDER)[number]) => ordinal(TRACE_ORDER.indexOf(line));
 
 /**
  * The film (dark-theme stage 1: the hero's main picture is the product film, not a second World
@@ -90,19 +95,19 @@ function EvidenceBridge({ layers, records, relations }: {
       <figure className={s.window} data-hero-window="">
         <span className={s.windowAmbient} aria-hidden="true" />
         <div className={s.windowBar}>
-          <span className={s.windowBarTitle}>{PROOF_TRACE.title}</span>
+          <span className={s.windowBarTitle}><span className={s.liveDot} aria-hidden="true" />{PROOF_TRACE.title}</span>
           <span className={s.windowBarCount}>
             {records.toLocaleString("en-US")} records, {relations.toLocaleString("en-US")} relationships
           </span>
         </div>
         <div className={s.answerFirst}>
-          <p className={s.windowKicker}>{PROOF_TRACE.answerLabel}</p>
+          <p className={s.windowKicker}><span className={s.stepNo}>{traceStep("answer")}</span>{PROOF_TRACE.answerLabel}</p>
           <p className={s.windowAnswer}>{WINDOW_ANSWER.title}</p>
-          <p className={s.windowCite}>{PROOF_TRACE.citeLabel} {WINDOW_RELATION.title}</p>
+          <p className={s.windowCite}><span className={s.stepNo}>{traceStep("cite")}</span>{PROOF_TRACE.citeLabel} <span className={s.citeTitle}>{WINDOW_RELATION.title}</span></p>
         </div>
         <div className={s.evidenceRow}>
           <div className={s.windowCell}>
-            <p className={s.windowKicker}>{PROOF_TRACE.sourceLabel}</p>
+            <p className={s.windowKicker}><span className={s.stepNo}>{traceStep("source")}</span>{PROOF_TRACE.sourceLabel}</p>
             <p className={s.windowSource}>{WINDOW_SOURCE.title}</p>
             <p className={s.windowMeta}>{WINDOW_SOURCE.meta}</p>
             <a className={s.sourceLink} href={WINDOW_SOURCE.url} target="_blank" rel="noopener noreferrer">
@@ -149,7 +154,7 @@ export function HomeBody() {
         foot={
           <ol className={s.layers} aria-label="Record layers, source to change">
             {stats.layers.map((l) => (
-              <li key={l.kind}>{String(l.layer).padStart(2, "0")} / {l.kind}</li>
+              <li key={l.kind} className={s.layerChip}>{String(l.layer).padStart(2, "0")} / {l.kind}</li>
             ))}
           </ol>
         }
@@ -157,7 +162,7 @@ export function HomeBody() {
 
       <EvidenceBridge layers={stats.layers} records={stats.records} relations={stats.relations} />
 
-      <Section id={WALKTHROUGH_ANCHOR} surface="deep" title={WALKTHROUGH.title} lead={WALKTHROUGH.lead}>
+      <Section id={WALKTHROUGH_ANCHOR} surface="deep" accent title={WALKTHROUGH.title} lead={WALKTHROUGH.lead}>
         <Walkthrough />
         <div className={s.proof} data-corpus-index="">
           <div className={s.proofHead}>
@@ -165,7 +170,7 @@ export function HomeBody() {
             <h3 className={s.proofTitle}>{CORPUS_INDEX.title}</h3>
           </div>
           <CorpusStats
-            variant="evidence"
+            variant="bento"
             stats={[
               {
                 label: CORPUS_INDEX.sources,
@@ -220,11 +225,11 @@ export function HomeBody() {
         </div>
       </Section>
 
-      <Section surface="deep" title={PIPELINE_SECTION.title} lead={PIPELINE_SECTION.lead}>
+      <Section surface="deep" accent title={PIPELINE_SECTION.title} lead={PIPELINE_SECTION.lead}>
         <Pipeline steps={PIPELINE_STEPS} label={PIPELINE_SECTION.tablistLabel} cta={PIPELINE_CTA} />
       </Section>
 
-      <Section surface="deep" eyebrow={CASES.eyebrow} title={CASES.title} lead={CASES.lead}>
+      <Section surface="deep" accent eyebrow={CASES.eyebrow} title={CASES.title} lead={CASES.lead}>
         <ol className={s.cases}>
           {CASES.items.map((c, i) => (
             <li key={c.href} className={s.caseItem}>
@@ -248,6 +253,7 @@ export function HomeBody() {
 
       <Section
         surface="deep"
+        accent
         eyebrow={CONNECT.eyebrow}
         title={CONNECT.title}
         lead={CONNECT.lead}
@@ -265,6 +271,10 @@ export function HomeBody() {
                 </li>
               ))}
             </ul>
+            <p className={s.toolCount} data-mcp-tools="">
+              <span className={s.toolCountValue}>{MCP_TOOLS.length + MCP_LIVE_EXTENSION_TOOL_COUNT}</span>
+              <span className={s.toolCountLabel}>{CONNECT.toolsLabel}</span>
+            </p>
           </div>
         }
       >
@@ -274,7 +284,7 @@ export function HomeBody() {
         </div>
       </Section>
 
-      <Section surface="deep" title={TRUST.title} lead={TRUST.lead}>
+      <Section surface="deep" accent title={TRUST.title} lead={TRUST.lead}>
         <ul className={s.trust}>
           {TRUST.items.map((t, i) => (
             <li key={t.href} className={s.trustItem}>
@@ -287,9 +297,9 @@ export function HomeBody() {
         </ul>
       </Section>
 
-      <Bridge tone="deep" eyebrow={JOURNAL.eyebrow} title={JOURNAL.title} href={JOURNAL.href} label={JOURNAL.label} />
+      <Bridge tone="deep" accent eyebrow={JOURNAL.eyebrow} title={JOURNAL.title} href={JOURNAL.href} label={JOURNAL.label} />
 
-      <FinalCta title={FINAL.title} secondary={FINAL.secondary} tone="deep" large />
+      <FinalCta title={FINAL.title} secondary={FINAL.secondary} tone="deep" large accent />
     </>
   );
 }

@@ -36,3 +36,21 @@
   color: var(--v34-fg-muted);
   line-height: 1.55;
 }
+
+/* The landing's mint hairline across the top edge. */
+.accent {
+  position: relative;
+}
+
+.accent::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  background-image: linear-gradient(90deg, transparent, var(--v34-mint-hair) 30%, var(--v34-mint-hair) 70%, transparent);
+  pointer-events: none;
+}
+
+.accent .shell {
+  position: relative;
+}
