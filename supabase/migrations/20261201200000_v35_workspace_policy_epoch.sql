@@ -1,9 +1,10 @@
 -- W35-08d: the workspace POLICY EPOCH, the source of truth the compile money ledger reads (nextjs/lib/workspace-policy-epoch.ts).
 --
--- DRAFT. Never applied by its author to any production or hosted database; proven against an in-process PostgreSQL (PGlite) and a throwaway local
--- PostgreSQL 17 by nextjs/lib/workspace-policy-epoch*.test.ts. Real Supabase behaviour (its role setup, PostgREST) is NOT ASSESSED.
--- Ordering: PROVISIONAL 20261201200000, after 20261201100000_v35_operation_approvals; the lead renames it at merge together with
--- rollback-20261201200000-v35-workspace-policy-epoch.sql.
+-- PROMOTED to supabase/migrations by W35-08e (it was a draft in W35-08d): final timestamp 20261201200000, after 20261201100000_v35_operation_approvals and
+-- the (renumbered) workflow audit/rate migration. Never applied by its author to any hosted database; proven against an in-process PostgreSQL (PGlite) and a
+-- throwaway local PostgreSQL 17 (the full migration chain, twice) by nextjs/lib/workspace-policy-epoch*.test.ts and W35-08e's evidence. Real Supabase
+-- behaviour (its role setup, PostgREST, schema cache) is NOT ASSESSED. The rollback stays in supabase/drafts/rollback-20261201200000-v35-workspace-policy-epoch.sql.
+-- MUST be applied to a project BEFORE TAVONEL_COMPILE_LEDGER_MODE is set to shadow or enforce there (without it the reader answers null for every workspace).
 --
 -- WHY. A job approval is bound to "the workspace's policy epoch" (compile-job-approval.ts `policyEpoch`); the job authority compares it with the CURRENT epoch
 -- at every unit and at completion, and a different number revokes ("Permissions changed since you approved"). Before this file the tree had no workspace-level

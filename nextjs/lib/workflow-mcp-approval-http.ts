@@ -14,7 +14,8 @@ import { getWorkflowMcpRuntime } from "./workflow-mcp-runtime";
       browser sends it, must be same-origin
     - application/json only, body <= 8 KB, no cookie is read: the session is the Supabase bearer the page holds (not ambient, so
       a cross-site form cannot ride it), AND every state-changing action needs the sealed CSRF token the describe step returned,
-      bound to the person, workspace, membership epoch and plan
+      bound to the person, workspace, membership revision, plan and the WORKSPACE policy epoch the page was rendered at (W35-08e: a bump between the
+      page and the approval is a 409 POLICY_EPOCH_CHANGED; an epoch that cannot be read is a retryable 503 AUTHORITY_UNAVAILABLE and nothing is issued)
     - an authenticated owner/admin of a workspace in the cohort on a paid plan (the service's gate)
     - no-store, frame-ancestors none, no referrer; nothing secret is written to a log or a URL: the receipt is in the response body only
 

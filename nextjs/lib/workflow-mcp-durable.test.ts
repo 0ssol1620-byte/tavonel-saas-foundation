@@ -4,7 +4,7 @@ import { Crasher, ACTOR, openDb, applyUp, resetLedger } from "./compile-job-ledg
 import { approvalTokenHash, issueApproval, scopeDigestOf } from "./compile-job-approval";
 import { createJobAuthority, storeApproval } from "./compile-job-v35";
 import { applyAuditRateUp, makeDurableStack, postgrestOver, type DurableStack } from "./workflow-mcp-durable-testkit";
-import { call, principal, structured, OTHER_USER, DOC_A, DOC_B, KEY } from "./workflow-mcp-testkit";
+import { call, principal, structured, OTHER_USER, DOC_A, DOC_B, KEY, WS } from "./workflow-mcp-testkit";
 import { handleWorkflowRpc } from "./workflow-mcp-tools";
 import { createDurableState, createPostgrestRpc, sha256Hex } from "./workflow-mcp-durable";
 import { sqlRpc, auditRateRpc } from "./workflow-mcp-durable-testkit";
@@ -101,7 +101,8 @@ describe("approval -> job: one transaction, one spend, one charge", () => {
     stack.advance(301_000);
     expect(await stack.requestCompile(short)).toMatchObject({ state: "refused", code: "APPROVAL_EXPIRED" });
     const granted = await stack.planAndApprove({ ttl: 900 });
-    const moved = await stack.requestCompile(granted, "idem-key-0009", {}, principal({ authorizationRevision: 8 }));
+    stack.epochs.bump(WS); // the WORKSPACE epoch moved (a member or a policy changed): the approval was bound to the old one
+    const moved = await stack.requestCompile(granted, "idem-key-0009");
     expect(moved).toMatchObject({ state: "refused", code: "POLICY_EPOCH_CHANGED" });
     expect(stack.store.enqueueCalls).toBe(0);
   });
@@ -215,7 +216,7 @@ describe("concurrency: the cap and the approval cannot be beaten by parallel req
   it("parallel billable units never exceed min(accepted, cap): 5-unit units against a 20-unit quote admit exactly 4", async () => {
     const granted = await stack.planAndApprove({ cap: 100 });
     const accepted = await stack.requestCompile(granted);
-    const worker = createJobAuthority({ ledger: stack.durable.ledger, store: stack.store.port(new Crasher()), authority: { policyEpoch: async () => 7, sourceAccess: async () => "allow" }, now: stack.now });
+    const worker = createJobAuthority({ ledger: stack.durable.ledger, store: stack.store.port(new Crasher()), authority: { policyEpoch: stack.policyEpoch, sourceAccess: async () => "allow" }, now: stack.now });
     const begun = await Promise.all(Array.from({ length: 10 }, (_, i) => worker.beginUnit({ jobId: accepted.job_id!, unitId: `unit-${i}`, maxUnits: 5 })));
     const proceeded = begun.filter((b) => b.proceed).length;
     expect(proceeded).toBeLessThanOrEqual(4);
@@ -231,7 +232,7 @@ describe("concurrency: the cap and the approval cannot be beaten by parallel req
   it("the off-by-one: four 5-unit units fit a 20-unit quote exactly, a fifth is refused and holds the job", async () => {
     const granted = await stack.planAndApprove({ cap: 100 });
     const accepted = await stack.requestCompile(granted);
-    const worker = createJobAuthority({ ledger: stack.durable.ledger, store: stack.store.port(new Crasher()), authority: { policyEpoch: async () => 7, sourceAccess: async () => "allow" }, now: stack.now });
+    const worker = createJobAuthority({ ledger: stack.durable.ledger, store: stack.store.port(new Crasher()), authority: { policyEpoch: stack.policyEpoch, sourceAccess: async () => "allow" }, now: stack.now });
     for (let i = 0; i < 4; i += 1) expect(await worker.beginUnit({ jobId: accepted.job_id!, unitId: `unit-${i}`, maxUnits: 5 })).toEqual({ proceed: true, code: "OK" });
     expect(await worker.beginUnit({ jobId: accepted.job_id!, unitId: "unit-4", maxUnits: 1 })).toEqual({ proceed: false, code: "COST_CAP_EXCEEDED" });
     const status = structured(await handleWorkflowRpc(stack.deps, principal(), call("get_job_status", { job_id: accepted.job_id })));
@@ -242,7 +243,7 @@ describe("concurrency: the cap and the approval cannot be beaten by parallel req
   it("settles against the ledger: spent units, the released remainder, never a refund, reported through get_job_status", async () => {
     const granted = await stack.planAndApprove({ cap: 100 });
     const accepted = await stack.requestCompile(granted);
-    const worker = createJobAuthority({ ledger: stack.durable.ledger, store: stack.store.port(new Crasher()), authority: { policyEpoch: async () => 7, sourceAccess: async () => "allow" }, now: stack.now });
+    const worker = createJobAuthority({ ledger: stack.durable.ledger, store: stack.store.port(new Crasher()), authority: { policyEpoch: stack.policyEpoch, sourceAccess: async () => "allow" }, now: stack.now });
     await worker.beginUnit({ jobId: accepted.job_id!, unitId: "unit-a", maxUnits: 8 });
     expect(await worker.completeUnit({ jobId: accepted.job_id!, unitId: "unit-a", actualUnits: 6 })).toEqual({ accepted: true, code: "OK" });
     const done = await worker.completeJob({ jobId: accepted.job_id!, candidateDigest: `sha256:${"c".repeat(64)}`, reviewRequired: false });
@@ -374,6 +375,6 @@ describe("the PostgREST-shaped adapter runs the same flows", () => {
 import { createDurableCompile } from "./workflow-mcp-compile";
 import type { JobStorePort } from "./compile-job-v35";
 function createJobAuthorityFor(s: DurableStack, store: JobStorePort) {
-  return createDurableCompile({ ledger: s.durable.ledger, tombstones: s.durable.tombstones, store, jobs: s.jobs, now: s.now, connectorViewerEnabled: () => false });
+  return createDurableCompile({ ledger: s.durable.ledger, tombstones: s.durable.tombstones, store, jobs: s.jobs, now: s.now, connectorViewerEnabled: () => false, policyEpoch: s.policyEpoch });
 }
 const requestArgs = (g: { planDigest: string; quoteId: string; receipt: string }, key: string) => ({ plan_digest: g.planDigest, quote_id: g.quoteId, approval_receipt_id: g.receipt, idempotency_key: key });

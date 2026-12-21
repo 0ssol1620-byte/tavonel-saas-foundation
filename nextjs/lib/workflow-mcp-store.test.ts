@@ -1,19 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { sealClaims } from "./sealed-claims";
 import { createApprovalMinter, createMemoryWorkflowStores, planClaims, type PlanClaims } from "./workflow-mcp-store";
-import { DOC_A, DOC_B, KEY, OTHER_USER, USER, WS } from "./workflow-mcp-testkit";
+import { DOC_A, DOC_B, KEY, OTHER_USER, USER, WS, WORKSPACE_EPOCH, makeEpochSource } from "./workflow-mcp-testkit";
 
 const NOW = Date.parse("2026-11-30T00:00:00.000Z");
 const plan = (over: Partial<PlanClaims> = {}): string => sealClaims("workflow-plan", { ...planClaims({ workspaceKey: WS, userId: USER, documentIds: [DOC_A, DOC_B], mode: "hosted", purpose: "support wiki", now: NOW, ttlSeconds: 3600 }), ...over }, KEY);
 const setup = () => {
   const stores = createMemoryWorkflowStores();
   let now = NOW;
-  const mint = createApprovalMinter({ store: stores.approvals, key: KEY, now: () => now });
-  return { stores, mint, advance: (ms: number) => { now += ms; }, now: () => now };
+  const epochs = makeEpochSource({ [WS]: WORKSPACE_EPOCH });
+  const mint = createApprovalMinter({ store: stores.approvals, key: KEY, now: () => now, policyEpoch: epochs.reader });
+  return { stores, mint, epochs, advance: (ms: number) => { now += ms; }, now: () => now };
 };
 const claims = planClaims({ workspaceKey: WS, userId: USER, documentIds: [DOC_B, DOC_A], mode: "hosted", purpose: "support wiki", now: NOW, ttlSeconds: 3600 });
 const who = { workspaceKey: WS, userId: USER, authorizationRevision: 7 };
-const want = (over = {}) => ({ workspaceKey: WS, userId: USER, planDigest: claims.pd, quoteId: "quote-1", policyEpoch: 7, now: NOW, ...over });
+const want = (over = {}) => ({ workspaceKey: WS, userId: USER, planDigest: claims.pd, quoteId: "quote-1", policyEpoch: WORKSPACE_EPOCH, now: NOW, ...over });
 
 describe("plan claims", () => {
   it("digest is order independent and bound to workspace, scope, mode and purpose", () => {
@@ -34,7 +35,7 @@ describe("trusted approval minting", () => {
     expect(minted.approval_receipt_id).toMatch(/^wfapr_[A-Za-z0-9_-]{32,}$/);
     expect(minted.expires_at).toBe(NOW + 600_000);
     const reserved = await stores.approvals.reserve(minted.approval_receipt_id, want());
-    expect(reserved).toMatchObject({ ok: true, record: { documentIds: [DOC_A, DOC_B].sort(), costCapUnits: 40, policyEpoch: 7, quoteId: "quote-1" } });
+    expect(reserved).toMatchObject({ ok: true, record: { documentIds: [DOC_A, DOC_B].sort(), costCapUnits: 40, policyEpoch: WORKSPACE_EPOCH, quoteId: "quote-1" } });
   });
   it("never stores the raw receipt id", async () => {
     const { mint, stores } = setup();
@@ -98,8 +99,8 @@ describe("approval consumption", () => {
   it.each([
     ["another plan", { planDigest: "sha256:" + "0".repeat(64) }, "APPROVAL_BINDING_MISMATCH"],
     ["another quote", { quoteId: "quote-2" }, "APPROVAL_BINDING_MISMATCH"],
-    ["a moved policy epoch", { policyEpoch: 8 }, "POLICY_EPOCH_CHANGED"],
-    ["an older policy epoch", { policyEpoch: 6 }, "POLICY_EPOCH_CHANGED"],
+    ["a moved policy epoch", { policyEpoch: WORKSPACE_EPOCH + 1 }, "POLICY_EPOCH_CHANGED"],
+    ["an older policy epoch", { policyEpoch: WORKSPACE_EPOCH - 1 }, "POLICY_EPOCH_CHANGED"],
   ])("refuses %s without consuming", async (_name, override, code) => {
     const { stores, id } = await minted();
     expect(await stores.approvals.reserve(id, want(override))).toMatchObject({ ok: false, code });
@@ -158,5 +159,32 @@ describe("idempotency store", () => {
     expect(await idempotency.begin("k", digest, NOW + 1)).toEqual({ kind: "in_progress" });
     await idempotency.abandon("k");
     expect(await idempotency.begin("k", digest, NOW + 2)).toEqual({ kind: "new" });
+  });
+});
+
+describe("W35-08e: the in-memory minter binds the WORKSPACE epoch, never the member's revision", () => {
+  it("binds the epoch the reader reports, not principal.authorizationRevision (7)", async () => {
+    const { mint, stores } = setup();
+    expect(who.authorizationRevision).not.toBe(WORKSPACE_EPOCH);
+    const minted = await mint({ principal: who, planId: plan(), quoteId: "quote-1", costCapUnits: 40, ttlSeconds: 600 });
+    if (!minted.ok) throw new Error("mint failed");
+    expect(stores.approvals.dump()[0]!.policyEpoch).toBe(WORKSPACE_EPOCH);
+    // the member's revision is the wrong number space: it does not reserve
+    expect(await stores.approvals.reserve(minted.approval_receipt_id, want({ policyEpoch: who.authorizationRevision }))).toMatchObject({ ok: false, code: "POLICY_EPOCH_CHANGED" });
+  });
+  it("mints nothing when the epoch cannot be read (null, a throw): AUTHORITY_UNAVAILABLE", async () => {
+    const { mint, stores, epochs } = setup();
+    epochs.outage();
+    expect(await mint({ principal: who, planId: plan(), quoteId: "quote-1", costCapUnits: 40, ttlSeconds: 600 })).toEqual({ ok: false, code: "AUTHORITY_UNAVAILABLE" });
+    expect(stores.approvals.dump()).toEqual([]);
+    const throwing = createApprovalMinter({ store: stores.approvals, key: KEY, now: () => NOW, policyEpoch: async () => { throw new Error("boom"); } });
+    expect(await throwing({ principal: who, planId: plan(), quoteId: "quote-1", costCapUnits: 40, ttlSeconds: 600 })).toEqual({ ok: false, code: "AUTHORITY_UNAVAILABLE" });
+    expect(stores.approvals.dump()).toEqual([]);
+  });
+  it("reads the epoch of the PLAN's workspace, not of any other", async () => {
+    const { mint, epochs } = setup();
+    epochs.set("pilot-beta", 99);
+    await mint({ principal: who, planId: plan(), quoteId: "quote-1", costCapUnits: 40, ttlSeconds: 600 });
+    expect(epochs.state.calls).toEqual([WS]);
   });
 });

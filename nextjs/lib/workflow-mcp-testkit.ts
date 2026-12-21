@@ -5,6 +5,7 @@ import { createApprovalMinter, createMemoryWorkflowStores } from "./workflow-mcp
 import type { WorkflowMcpDeps } from "./workflow-mcp-tools";
 import type { WorkflowPrincipal, WorkflowScope } from "./workflow-mcp";
 import { WORKFLOW_SCOPES } from "./workflow-mcp";
+import type { PolicyEpochReader } from "./workspace-policy-epoch";
 
 /*
   W35-03 test doubles. Nothing here is imported by production code.
@@ -22,6 +23,32 @@ export const OTHER_USER = "6a0e7c1d-2b4f-4f53-8a8e-1d3f5b7c9e02";
 export const DOC_A = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
 export const DOC_B = "1b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e";
 export const JOB_ID = `cjob-${"a".repeat(32)}`;
+/**
+ * The WORKSPACE policy epoch the tests start at. It is deliberately NOT the principal's authorizationRevision (7): the two are different
+ * number spaces (W35-08e), and a test that binds or compares the wrong one must be able to tell.
+ */
+export const WORKSPACE_EPOCH = 41;
+
+/** A scripted policy-epoch reader: per-workspace numbers, an outage switch, a call log and a hook that runs at the START of the Nth read (to race a bump). */
+export function makeEpochSource(initial: Record<string, number>) {
+  const state = {
+    values: { ...initial } as Record<string, number | null>, down: false, calls: [] as string[],
+    onRead: undefined as undefined | ((n: number, workspaceKey: string) => void | Promise<void>),
+  };
+  const reader: PolicyEpochReader = async (workspaceKey) => {
+    state.calls.push(workspaceKey);
+    await state.onRead?.(state.calls.length, workspaceKey);
+    if (state.down) return null;
+    return state.values[workspaceKey] ?? null;
+  };
+  return {
+    reader, state,
+    set: (workspaceKey: string, epoch: number | null) => { state.values[workspaceKey] = epoch; },
+    bump: (workspaceKey: string) => { state.values[workspaceKey] = (state.values[workspaceKey] ?? 0) + 1; return state.values[workspaceKey]!; },
+    outage: (down = true) => { state.down = down; },
+    readsOf: (workspaceKey: string) => state.calls.filter((key) => key === workspaceKey).length,
+  };
+}
 
 export const principal = (over: Partial<WorkflowPrincipal> = {}): WorkflowPrincipal => ({
   workspaceKey: WS, userId: USER, authorizationRevision: 7, role: "owner",
@@ -72,17 +99,19 @@ export function fakeJobPort(over: Partial<WorkflowJobPort> = {}) {
 
 export function makeDeps(over: Partial<WorkflowMcpDeps> = {}, jobOver: Partial<WorkflowJobPort> = {}) {
   const stores = createMemoryWorkflowStores();
+  const epochs = makeEpochSource({ [WS]: WORKSPACE_EPOCH });
+  const workspaceEpoch = epochs.reader;
   const fake = fakeJobPort(jobOver);
   let clock = Date.parse("2026-11-30T00:00:00.000Z");
   const deps: WorkflowMcpDeps = {
     key: KEY, now: () => clock, jobs: fake.port,
     approvals: { reserve: stores.approvals.reserve, commit: stores.approvals.commit, release: stores.approvals.release },
-    idempotency: stores.idempotency,
+    idempotency: stores.idempotency, policyEpoch: workspaceEpoch,
     ...over,
   };
   /** The trusted approval UI test double. The MCP server never receives this. */
-  const fakeTrustedApprovalUi = createApprovalMinter({ store: stores.approvals, key: KEY, now: () => clock });
-  return { deps, fake, stores, fakeTrustedApprovalUi, advance: (ms: number) => { clock += ms; }, now: () => clock };
+  const fakeTrustedApprovalUi = createApprovalMinter({ store: stores.approvals, key: KEY, now: () => clock, policyEpoch: workspaceEpoch });
+  return { deps, fake, stores, epochs, fakeTrustedApprovalUi, advance: (ms: number) => { clock += ms; }, now: () => clock };
 }
 
 export const call = (name: string, args: unknown, id = 1) => ({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } });
