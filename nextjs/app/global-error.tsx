@@ -28,7 +28,7 @@ export default function GlobalError({
   }, [error]);
   return (
     <html lang="en" style={{ colorScheme: "dark" }}>
-      <body style={{ margin: 0, background: "#08090A", color: "#9AA3A8" }}>
+      <body style={{ margin: 0, background: "#0b1012", color: "#9AA3A8" }}>
         <div
           style={{
             minHeight: "100vh",

@@ -162,11 +162,11 @@
   together, so the /explore stage, which stands outside `.site` inside the box-less container wrapper
   (app/explore/page.tsx), reads the same values the shell does: one declaration, no copy and no fallback literal.
   Nothing else moves to `.container`: this is the whole --v34-d-* set and no role, no colour and no scheme.
-  Decision: lime/forest identity kept; ground #08090a; Paper stays only for the raw-evidence viewer.
+  Decision: lime/forest identity kept; ground #0b1012; Paper stays only for the raw-evidence viewer.
   Ink on both grounds: 18.7/13.6/7.65:1 on ground, 18.0/13.1/7.36:1 on panel (lib/v34/tokens.test.ts).
 */
 .site, .container {
-  --v34-d-ground: #08090a;
+  --v34-d-ground: #0b1012;
   --v34-d-panel: #0e0f11;
   --v34-d-ink: #f7f8f8;
   --v34-d-ink-2: #d0d6e0;
@@ -442,12 +442,12 @@
 }
 
 :global(html):has(.site[data-v34-chrome="deep"]) {
-  background: #08090a;
+  background: #0b1012;
   color-scheme: dark;
 }
 
 :global(body):has(.site[data-v34-chrome="deep"]) {
-  background: #08090a;
+  background: #0b1012;
 }
 
 @media (max-width: 760px) {

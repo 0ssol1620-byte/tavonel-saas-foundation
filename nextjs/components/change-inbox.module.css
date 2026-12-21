@@ -42,7 +42,7 @@
 }
 
 .inbox { display: grid; gap: 1px; align-content: start; margin: 0; padding: 0; list-style: none; background: var(--ci-line); }
-.inbox > li { background: var(--ground, #f7f8f4); }
+.inbox > li { background: var(--ground, #0b1012); }
 .inbox button {
   display: grid;
   gap: 5px;
@@ -60,7 +60,7 @@
 .rowVersions strong { color: inherit; font: 400 13px var(--f-sans, sans-serif); }
 .rowVersions i { color: var(--ci-faint); font-style: normal; }
 
-.detail { display: grid; gap: 14px; align-content: start; padding: 16px 18px; background: var(--ground, #f7f8f4); min-width: 0; }
+.detail { display: grid; gap: 14px; align-content: start; padding: 16px 18px; background: var(--ground, #0b1012); min-width: 0; }
 .detail h3 {
   display: flex;
   flex-wrap: wrap;
@@ -76,7 +76,7 @@
 .summary { margin: 0; color: var(--ci-ink); font: 13px/1.6 var(--f-sans, sans-serif); overflow-wrap: anywhere; }
 
 .counts { display: grid; gap: 1px; margin: 0; background: var(--ci-line); border: 1px solid var(--ci-line); }
-.counts > div { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; padding: 9px 12px; background: var(--ground, #f7f8f4); }
+.counts > div { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; padding: 9px 12px; background: var(--ground, #0b1012); }
 .counts dt { color: var(--ci-faint); font: 500 12px var(--f-sans, sans-serif); letter-spacing: .06em; text-transform: uppercase; }
 .counts dd { margin: 0; color: var(--ci-ink); font: 12px var(--f-mono, monospace); }
 
@@ -122,7 +122,7 @@
   gap: 10px;
   align-items: baseline;
   padding: 10px 12px;
-  background: var(--ground, #f7f8f4);
+  background: var(--ground, #0b1012);
   border-left: 2px solid transparent;
   font: 12px var(--f-mono, monospace);
 }

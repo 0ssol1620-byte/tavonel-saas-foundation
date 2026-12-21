@@ -39,6 +39,7 @@ const ENTRIES: Array<[string, string[]]> = [
   ["evidence/page.tsx", ["tavonel-public.css"]],
   ["guide/page.tsx", ["tavonel-public.css", "tavonel-docs.css"]],
   ["login/page.tsx", ["tavonel-workspace.css"]],
+  ["oauth/authorize/page.tsx", ["tavonel-workspace.css"]],
   ["pricing/page.tsx", ["tavonel-public.css", "tavonel-pricing.css"]],
   ["privacy/page.tsx", ["tavonel-public.css"]],
   ["refunds/page.tsx", ["tavonel-public.css", "tavonel-trust.css"]],
