@@ -66,9 +66,10 @@ export default function EvidenceWorkbench({ model, answers, technical, capturedO
     window.history.pushState(null, "", url);
   }
   return <div className={styles.workbench} data-evidence-workbench="">
+    {/* The tagline lives once, under the stage H1. This header is only the sample's scope; the filing count and manifest sit below the questions so the first question stays in view on a phone. */}
     <div className={styles.intro}>
-      <div><p className={styles.eyebrow}>Explore / public knowledge sample</p><h2>A result is only the beginning.<br /><span>Follow it to the source.</span></h2></div>
-      <p className={styles.scope}>Read-only sample · sources captured {capturedOn}<br />{technical.documents.length} public filings · Apple SEC documents<br /><Link href="/reproducibility">View the sample manifest</Link></p>
+      <p className={styles.eyebrow}>Explore / public knowledge sample</p>
+      <p className={styles.scope}>Read-only sample · sources captured {capturedOn}</p>
     </div>
     <div className={styles.tabs} aria-label="Explore views">
       <button type="button" aria-pressed={tab === "content"} onClick={() => setTab("content")}>Content & evidence</button>
@@ -114,6 +115,6 @@ export default function EvidenceWorkbench({ model, answers, technical, capturedO
         </aside>
       </div>
     </>}
-    <p className={styles.boundary}>This sample is compiled from Apple’s public SEC filings at a single permission level: one issuer’s clean, English-language filings. <Link href="/sources">Supported scope</Link> · <Link href="/evaluation">Evaluate your documents</Link></p>
+    <p className={styles.boundary}>{technical.documents.length} public filings · Apple SEC documents · <Link href="/reproducibility">View the sample manifest</Link>.<br />This sample is compiled from Apple’s public SEC filings at a single permission level: one issuer’s clean, English-language filings. <Link href="/sources">Supported scope</Link> · <Link href="/evaluation">Evaluate your documents</Link></p>
   </div>;
 }
