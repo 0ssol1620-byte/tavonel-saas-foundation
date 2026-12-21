@@ -5,7 +5,6 @@ import RouteJsonLd from "@/components/v34/shell/route-json-ld";
 import V34Page from "@/components/v34/shell/v34-page";
 import { Bridge } from "@/components/v34/ui/bridge";
 import { ButtonLink } from "@/components/v34/ui/button-link";
-import { CorpusStats } from "@/components/v34/ui/corpus-stats";
 import { createWorldAction } from "@/components/v34/ui/create-world";
 import { FinalCta } from "@/components/v34/ui/final-cta";
 import { Hero } from "@/components/v34/ui/hero";
@@ -41,9 +40,6 @@ export function CompilerBody() {
       />
 
       <Section surface="deep" eyebrow={FORMATS.eyebrow} title={FORMATS.title} lead={FORMATS.lead}>
-        <div className={s.stats}>
-          <CorpusStats stats={FORMATS.stats} />
-        </div>
         <ScrollTable label={FORMATS.label} caption={FORMATS.caption} columns={FORMATS.columns} rows={FORMATS.rows} />
         <p className={s.after}>
           <Link className={s.textLink} href={FORMATS.link.href} prefetch={false}>{FORMATS.link.label}</Link>

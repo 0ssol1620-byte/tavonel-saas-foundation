@@ -62,12 +62,8 @@ export const FORMATS = {
   eyebrow: "What it reads",
   title: "Every accepted format, in one table.",
   lead: `Each accepted file is sanitized to PDF and read with OCR. What the compile receives is ${keptList}.`,
-  stats: [
-    { label: "Accepted formats", value: census.accepted },
-    { label: "Fields kept per region", value: census.preserved },
-  ],
   label: "Formats the compiler reads",
-  caption: `Limits every accepted format shares: ${sharedAcceptedLimitationLabels().join("; ")}.`,
+  caption: `${census.accepted.toLocaleString("en-US")} accepted formats. Limits every one of them shares: ${sharedAcceptedLimitationLabels().join("; ")}.`,
   columns: ["Format", "Source type", "Support", "How it is read"],
   rows: rows.map((row) => [
     row.extensions.map((extension) => extension.toUpperCase()).join(" / "),

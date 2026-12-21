@@ -790,24 +790,6 @@
   text-transform: uppercase;
 }
 
-/* The step of the trace this line is: a mint chip, counted from the list position. */
-.stepNo {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 28px;
-  margin-right: 10px;
-  padding: 1px 7px;
-  border: 1px solid var(--v34-mint-hair);
-  border-radius: 6px;
-  background: var(--v34-mint-wash);
-  color: var(--v34-lime);
-  font-size: var(--v34-eyebrow);
-  font-weight: 650;
-  letter-spacing: 0.04em;
-  font-variant-numeric: tabular-nums;
-}
-
 .windowSource {
   margin: 0;
   color: var(--v34-fg);
@@ -858,11 +840,11 @@
   outline-offset: 4px;
 }
 
-/* Layer counts: five glass tiles, the figure in mint above its label. */
+/* Layer counts: one wrapped line of plain figures (92 Source, 17 Entity, ...). Five glass tiles with mint numbers made a 2 and a 3 read as KPIs. */
 .windowRecords {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
   align-content: center;
   min-width: 0;
   margin: 0;
@@ -872,30 +854,26 @@
 
 .windowRow {
   display: flex;
-  flex-direction: column-reverse;
-  gap: 4px;
+  align-items: baseline;
+  gap: 6px;
   min-width: 0;
-  padding: 12px 12px 10px;
-  border: 1px solid var(--v34-glass-edge);
-  border-radius: 10px;
-  background: var(--v34-glass);
   color: var(--v34-fg);
-  box-shadow: inset 0 1px 0 var(--v34-glass-hi);
 }
 
 .windowRowLabel {
   color: var(--v34-fg-muted);
-  font-size: 0.75rem;
-  line-height: 1.3;
+  font-size: 0.875rem;
+  line-height: 1.4;
 }
 
 .windowRowValue {
+  order: -1;
   margin: 0;
-  color: var(--v34-lime);
-  font-size: clamp(1.1rem, 1.6vw, 1.5rem);
-  font-weight: 590;
+  color: var(--v34-fg);
+  font-size: 0.9375rem;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
-  line-height: 1.15;
+  line-height: 1.4;
 }
 
 .windowAnswer {
@@ -909,22 +887,13 @@
   text-wrap: balance;
 }
 
-/* The citation: a dashed mint pill, the step chip first, then what the answer is cited to. */
+/* The citation: one plain line under the answer, what it is cited to in the foreground ink. */
 .windowCite {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 0;
-  width: fit-content;
   max-width: 100%;
-  margin: 14px 0 0;
-  padding: 6px 12px 6px 8px;
-  border: 1px dashed var(--v34-mint-hair);
-  border-radius: 10px;
+  margin: 12px 0 0;
   color: var(--v34-d-ink-2);
-  font-size: 0.8125rem;
-  letter-spacing: 0.01em;
-  line-height: 1.45;
+  font-size: 0.875rem;
+  line-height: 1.5;
 }
 
 .citeTitle {
@@ -950,21 +919,6 @@
 }
 
 /* ---- narrow ----------------------------------------------------------------------------- */
-
-@media (max-width: 1000px) {
-  /* Five tiles on six tracks: three across, then two wider, so no track is left empty. */
-  .windowRecords {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
-
-  .windowRow {
-    grid-column: span 2;
-  }
-
-  .windowRow:nth-child(n + 4) {
-    grid-column: span 3;
-  }
-}
 
 @media (max-width: 900px) {
   .trust {
@@ -1026,10 +980,6 @@
     gap: 8px;
     border-top: 1px solid var(--v34-fg-rule);
     border-left: 0;
-  }
-
-  .windowRow {
-    padding: 10px 10px 8px;
   }
 
   .releaseLayers {

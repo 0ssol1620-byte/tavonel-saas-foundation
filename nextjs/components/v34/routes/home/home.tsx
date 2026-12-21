@@ -30,10 +30,6 @@ import s from "./home.module.css";
 /** "01", "02", ... counted from the list position. */
 const ordinal = (index: number) => String(index + 1).padStart(2, "0");
 
-/** The step number of a line of the proof trace, counted from the order the trace reads in (answer, its citation, its source). */
-const TRACE_ORDER = ["answer", "cite", "source"] as const;
-const traceStep = (line: (typeof TRACE_ORDER)[number]) => ordinal(TRACE_ORDER.indexOf(line));
-
 /**
  * The film (dark-theme stage 1: the hero's main picture is the product film, not a second World
  * canvas; the World is one link away) and the two ways on: the guide and the World itself. The film's
@@ -101,13 +97,13 @@ function EvidenceBridge({ layers, records, relations }: {
           </span>
         </div>
         <div className={s.answerFirst}>
-          <p className={s.windowKicker}><span className={s.stepNo}>{traceStep("answer")}</span>{PROOF_TRACE.answerLabel}</p>
+          <p className={s.windowKicker}>{PROOF_TRACE.answerLabel}</p>
           <p className={s.windowAnswer}>{WINDOW_ANSWER.title}</p>
-          <p className={s.windowCite}><span className={s.stepNo}>{traceStep("cite")}</span>{PROOF_TRACE.citeLabel} <span className={s.citeTitle}>{WINDOW_RELATION.title}</span></p>
+          <p className={s.windowCite}>{PROOF_TRACE.citeLabel} <span className={s.citeTitle}>{WINDOW_RELATION.title}</span></p>
         </div>
         <div className={s.evidenceRow}>
           <div className={s.windowCell}>
-            <p className={s.windowKicker}><span className={s.stepNo}>{traceStep("source")}</span>{PROOF_TRACE.sourceLabel}</p>
+            <p className={s.windowKicker}>{PROOF_TRACE.sourceLabel}</p>
             <p className={s.windowSource}>{WINDOW_SOURCE.title}</p>
             <p className={s.windowMeta}>{WINDOW_SOURCE.meta}</p>
             <a className={s.sourceLink} href={WINDOW_SOURCE.url} target="_blank" rel="noopener noreferrer">
@@ -154,7 +150,7 @@ export function HomeBody() {
         foot={
           <ol className={s.layers} aria-label="Record layers, source to change">
             {stats.layers.map((l) => (
-              <li key={l.kind} className={s.layerChip}>{String(l.layer).padStart(2, "0")} / {l.kind}</li>
+              <li key={l.kind} className={s.layerChip}>{l.kind}</li>
             ))}
           </ol>
         }
@@ -286,9 +282,9 @@ export function HomeBody() {
 
       <Section surface="deep" accent title={TRUST.title} lead={TRUST.lead}>
         <ul className={s.trust}>
-          {TRUST.items.map((t, i) => (
+          {TRUST.items.map((t) => (
             <li key={t.href} className={s.trustItem}>
-              <p className={s.trustKicker}>{ordinal(i)} / {t.kicker}</p>
+              <p className={s.trustKicker}>{t.kicker}</p>
               <h3 className={s.trustTitle}>{t.title}</h3>
               <p className={s.trustText}>{t.text}</p>
               <Link className={s.textLink} href={t.href} prefetch={false}>{t.label}</Link>
