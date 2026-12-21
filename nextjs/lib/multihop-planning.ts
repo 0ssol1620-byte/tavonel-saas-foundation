@@ -1,3 +1,4 @@
+import { continuesSentence } from "./claim-sentences";
 import { BM25_STOP_WORDS, tokens } from "./lexical-tokens";
 import type { RankedList } from "./rank-fusion";
 import type { StructureCandidate } from "./structure-search";
@@ -102,7 +103,12 @@ type Run = { start: number; end: number };
 */
 // A word, extended over name-internal connectors: "PP&E", "AT&T", "Johnson & Johnson" (spaced ampersand between
 // words) and compound identifiers joined by an unspaced slash ("LiCl/NaCl/I2").
-const NAME_WORD = /[\p{L}\p{N}]+(?:(?:\s*&\s*|\/)[\p{L}\p{N}]+)*/gu;
+//
+// A comma-grouped number ("U.S. Pat. No. 5,004,302", "1,577") is one word. Without that, the commas inside it read as
+// list separators (COORDINATOR) and a single patent number became three sub-questions ("No. 5", "No. 004", "No. 302").
+// `tokens()` already treats such a number as one token; this keeps the planner consistent with it. A group is one to
+// three digits, then one or more ",ddd" groups, so "10, 200" (a list) and "5,00" are not grouped.
+const NAME_WORD = /(?:\d{1,3}(?:,\d{3})+(?!\d)|[\p{L}\p{N}]+)(?:(?:\s*&\s*|\/)[\p{L}\p{N}]+)*/gu;
 
 function namedRuns(text: string): Run[] {
   const runs: Run[] = [];
@@ -137,7 +143,11 @@ function splitSentences(text: string): string[] {
   let start = 0;
   // Keep the punctuation so secondaryAspectQuery can recognize questions.
   for (const boundary of text.matchAll(/[?\uFF1F!\uFF01]\s+|\.\s+(?=\p{Lu})/gu)) {
-    sentences.push(text.slice(start, boundary.index + 1));
+    const piece = text.slice(start, boundary.index + 1);
+    // "U.S. Pat. No. 5,004,302" and "Ser. No. 294,690, filed Aug. 1, 1988" hold capitalised words after a full stop
+    // that is not a sentence end. Without this the citation became a fake secondary aspect ("No. 5,004,302 ... U").
+    if (piece.endsWith(".") && continuesSentence(piece, text.slice(boundary.index + boundary[0].length, boundary.index + boundary[0].length + 64))) continue;
+    sentences.push(piece);
     start = boundary.index + boundary[0].length;
   }
   if (start < text.length) sentences.push(text.slice(start));
