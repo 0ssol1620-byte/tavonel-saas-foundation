@@ -72,6 +72,12 @@
     font-size: 0.95rem;
   }
 
+  /* A caption in a block table sits in an anonymous, content-sized table box; keep it a full-width block of its own. */
+  .caption {
+    display: block;
+    width: auto;
+  }
+
   /* The column heads stay in the accessibility tree; the stacked cells print them from data-label. */
   .head {
     position: absolute;
