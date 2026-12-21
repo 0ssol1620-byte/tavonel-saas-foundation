@@ -44,16 +44,16 @@ export interface WorldGraph {
  * The five filings of the public sample, in the order the compiler saw them, with the number of
  * claims each one contributed to W4.
  *
- * `claims` is the count of compiled claims whose source is that filing (3,930 in total, which is
+ * `claims` is the count of compiled claims whose source is that filing (3,765 in total, which is
  * the World's own claim count). The cluster sizes on screen are that share of the node budget,
  * so a visitor is looking at the real proportions of the real corpus.
  */
 export const SAMPLE_FILINGS = [
-  { documentId: "apple-form-10-k", label: "10-K 2025", claims: 1_292 },
-  { documentId: "apple-2026-q1-10-q", label: "10-Q Q1 2026", claims: 314 },
-  { documentId: "apple-2026-proxy-def14a", label: "DEF 14A 2026", claims: 1_481 },
-  { documentId: "apple-2026-q2-10-q", label: "10-Q Q2 2026", claims: 427 },
-  { documentId: "apple-2026-q3-10-q", label: "10-Q Q3 2026", claims: 416 },
+  { documentId: "apple-form-10-k", label: "10-K 2025", claims: 1_277 },
+  { documentId: "apple-2026-q1-10-q", label: "10-Q Q1 2026", claims: 307 },
+  { documentId: "apple-2026-proxy-def14a", label: "DEF 14A 2026", claims: 1_349 },
+  { documentId: "apple-2026-q2-10-q", label: "10-Q Q2 2026", claims: 422 },
+  { documentId: "apple-2026-q3-10-q", label: "10-Q Q3 2026", claims: 410 },
 ] as const;
 
 /**
@@ -81,7 +81,7 @@ export const SHARED_ENTITIES: readonly [number, number, number][] = [
 /**
  * W3 -> W4: what the fifth filing added.
  *
- * 416 claims and 25 entities, which is the whole of the arrival -- the other 2,340 entities were
+ * 410 claims and 25 entities, which is the whole of the arrival -- the other 2,340 entities were
  * already in W3 and the new filing resolved against them rather than creating duplicates. That
  * is what the lit wavefront shows: the arrival cluster is new, and what lights up beside it in
  * the four earlier filings is identity it was joined to, not content that changed.
@@ -89,7 +89,7 @@ export const SHARED_ENTITIES: readonly [number, number, number][] = [
 export const SAMPLE_ARRIVAL = {
   /** Index into `SAMPLE_FILINGS`. */
   area: 4,
-  claims: 416,
+  claims: 410,
   newEntities: 25,
   entitiesBefore: 2_340,
   entitiesAfter: 2_365,

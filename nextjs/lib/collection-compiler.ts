@@ -6,6 +6,7 @@ import {
   type CompiledWorldValidationChecks,
 } from "../../shared/compiledWorldValidation";
 import { validateCompiledWorldPackage } from "../scripts/compiled-world/validate.mjs";
+import { splitClaimSentences } from "./claim-sentences";
 import { judgeCompileSet } from "./compile-limits";
 import { csvCell } from "./csv-cell";
 
@@ -369,8 +370,8 @@ function entitiesFor(text: string) {
 
 function claimsFor(text: string) {
   return [...new Set(
-    text
-      .split(/(?<=[.!?。])\s+/)
+    // Abbreviation-aware: "shown in FIG. 1." stays one claim instead of a "...in FIG." stub.
+    splitClaimSentences(text)
       .map((item) => item.trim())
       .filter((item) => item.length >= 20 && item.length <= 500),
   )];
