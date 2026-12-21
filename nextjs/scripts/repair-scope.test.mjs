@@ -4149,6 +4149,30 @@ test('affected retrieval-sota admission: the shared lexical tokenizer, Anchor-3 
   }
 });
 
+test('affected retrieval-user-turn-dense admission: the text projection and the three R1 suites select their own owner, and look-alike paths stay unmapped', () => {
+  const unitFiles = ['lib/retrieval-compile-user-turn.test.ts', 'lib/retrieval-pipeline-user-turn.test.ts',
+    'lib/retrieval-profile-user-turn.test.ts', 'lib/retrieval-text-projection.test.ts'];
+  const owned = ['nextjs/lib/retrieval-text-projection.ts', ...unitFiles.map(file => 'nextjs/' + file)];
+  for (const path of owned) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['retrieval-user-turn-dense'], path);
+  }
+  const map = affectedMap([affectedRecord('M', ['nextjs/lib/retrieval-text-projection.ts'])]);
+  assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles, map.databaseTests],
+    [[], [], ['retrieval-user-turn-dense'], [...unitFiles].sort(), [], []], 'the projection selects its owner and all four suites, with no browser or database lane');
+  // The four suites import retrieval-compile/-profile/-store/-pipeline, which keep their existing owners: touching
+  // one of those must not silently re-home it.
+  for (const path of ['nextjs/lib/retrieval-compile.ts', 'nextjs/lib/retrieval-profile.ts', 'nextjs/lib/retrieval-pipeline.ts', 'nextjs/lib/retrieval-store.ts']) {
+    assert.ok(!AFFECTED_GROUPS.filter(owner => owner.match.test(path)).some(owner => owner.group === 'retrieval-user-turn-dense'), path);
+  }
+  for (const sibling of ['nextjs/lib/retrieval-text-projection.ts.bak', 'nextjs/lib/retrieval-text-projection.tsx', 'nextjs/lib/retrieval-text-projection-extra.ts',
+    'nextjs/lib/retrieval-profile-user-turn.ts.bak', 'nextjs/lib/retrieval-compile-user-turn.tsx', 'nextjs/lib/retrieval-pipeline-user-turn-extra.test.ts']) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(sibling)).map(owner => owner.group), [], sibling);
+    const siblingMap = affectedMap([affectedRecord('A', [sibling], '000000', '100644')]);
+    assert.deepEqual([siblingMap.failures, siblingMap.unmappedPaths],
+      [['unmapped changed endpoint: ' + sibling], [sibling]], sibling);
+  }
+});
+
 test('affected retrieval-runtime admission: the self-hosted RunPod runtime is its own Python-only owner with no Vitest lane', () => {
   const paths = ['retrieval-runtime/README.md', 'retrieval-runtime/main.py', 'retrieval-runtime/test_main.py'];
   const owners = AFFECTED_GROUPS.filter(owner => owner.group === 'retrieval-runtime');
@@ -4372,6 +4396,27 @@ test('affected P0 dark unification endpoints: the callback layout and change-inb
     'nextjs/components/change-inbox.module.css.bak', 'nextjs/components/change-inbox.module.scss']) {
     const unknown = affectedMap([affectedRecord('A', [sibling], '000000')]);
     assert.deepEqual([unknown.failures, unknown.unmappedPaths], [['unmapped changed endpoint: ' + sibling], [sibling]], sibling);
+  }
+});
+
+test('affected retrieval-session-channels admission: the two migration suites select their owner and the SQL stays with database-contract', () => {
+  const unitFiles = ['lib/retrieval-session-channels-fixture.test.ts', 'lib/retrieval-session-channels-migration.test.ts'];
+  for (const path of ['nextjs/lib/retrieval-session-channels-migration.test.ts', 'nextjs/lib/retrieval-session-channels-fixture.test.ts']) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['retrieval-session-channels'], path);
+  }
+  for (const path of ['supabase/migrations/20261221080000_retrieval_session_channels.sql',
+    'supabase/drafts/rollback-20261221080000-retrieval-session-channels.sql', 'supabase/tests/retrieval_session_channels.sql']) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['database-contract'], path);
+  }
+  const map = affectedMap([affectedRecord('M', ['nextjs/lib/retrieval-session-channels-migration.test.ts'])]);
+  assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles],
+    [[], [], ['retrieval-session-channels'], [...unitFiles].sort(), []], 'the migration suite selects its owner and both suites');
+  for (const sibling of ['nextjs/lib/retrieval-session-channels-migration.test.ts.bak', 'nextjs/lib/retrieval-session-channels-extra.test.ts',
+    'nextjs/lib/retrieval-session-channels-fixture.ts']) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(sibling)).map(owner => owner.group), [], sibling);
+    const siblingMap = affectedMap([affectedRecord('A', [sibling], '000000', '100644')]);
+    assert.deepEqual([siblingMap.failures, siblingMap.unmappedPaths],
+      [['unmapped changed endpoint: ' + sibling], [sibling]], sibling);
   }
 });
 

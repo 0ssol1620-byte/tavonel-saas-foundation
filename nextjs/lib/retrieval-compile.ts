@@ -1,10 +1,12 @@
 import { randomBytes } from "node:crypto";
 import type { CollectionCandidateArtifact } from "./collection-compiler";
 import { embedDocumentsForProfile, type EmbedderAdapter } from "./embedder-adapter";
-import type { RetrievalProfile } from "./retrieval-profile";
+import { checkUserTurnCompanion, type RetrievalProfile } from "./retrieval-profile";
+import { projectUnitText } from "./retrieval-text-projection";
 import { compileRetrievalUnits, type RetrievalUnit } from "./retrieval-units";
 import {
   createCompileRun,
+  deleteRetrievalEmbeddingsForUnits,
   ensureRetrievalProfile,
   finishCompileRun,
   persistRetrievalEmbeddings,
@@ -50,6 +52,8 @@ export type RetrievalCompileResult =
       runId: string;
       unitCount: number;
       embeddingCount: number;
+      /** Companion (user-turn) vectors written. Present only when `userTurnProfile` was passed. */
+      userTurnEmbeddingCount?: number;
       skippedViews: string[];
       degradations: string[];
     }
@@ -66,6 +70,18 @@ export type RetrievalCompileInput = {
   // and queries degrade to lexical+structure. That is a real, useful index -- refusing to
   // compile at all because a GPU endpoint is unconfigured would be worse.
   embedder: EmbedderAdapter | null;
+  /*
+    R1 companion profile (retrieval-profile.ts buildHostedUserTurnCompanionProfile). Absent or null:
+    nothing below runs and the compile is exactly what it was before this field existed.
+
+    When set, after the primary vectors are written the same run's section units that are
+    conversations also get a second vector row, computed from the user's turns only, under the companion
+    profile id. The companion is additive: any failure to produce it is recorded in `degradations` and
+    leaves the finished primary index as it was. The one exception is a write that fails half way and
+    cannot be rolled back -- that fails the run, because a partial companion would be read by queries as
+    the profile's whole index.
+  */
+  userTurnProfile?: RetrievalProfile | null;
 };
 
 function newRunId(): string {
@@ -159,7 +175,11 @@ export async function compileRetrievalArtifacts(input: RetrievalCompileInput): P
   if (!input.embedder) {
     degradations.push("no embeddings compiled: no embedder configured (queries will use lexical + structure only)");
   } else {
-    const embedded = await embedUnits(input.embedder, input.profile, compiled.units);
+    const embedded = await embedUnits(
+      input.embedder,
+      input.profile,
+      compiled.units.map((unit) => ({ unitId: unit.unitId, text: unit.text })),
+    );
     if (!embedded.ok) {
       await finishCompileRun(input.workspaceKey, runId, { status: "failed", errorReason: embedded.reason });
       return { ok: false, code: embedded.code, runId, reason: embedded.reason };
@@ -175,6 +195,24 @@ export async function compileRetrievalArtifacts(input: RetrievalCompileInput): P
       return { ok: false, code: "RETRIEVAL_COMPILE_EMBEDDING_WRITE_FAILED", runId, reason: written.code };
     }
     embeddingCount = written.value;
+  }
+
+  let userTurnEmbeddingCount: number | undefined;
+  if (input.userTurnProfile) {
+    const companion = await compileUserTurnCompanion({
+      workspaceKey: input.workspaceKey,
+      actorUserId: input.actorUserId,
+      primary: input.profile,
+      companion: input.userTurnProfile,
+      embedder: input.embedder,
+      units: compiled.units,
+      degradations,
+    });
+    if (!companion.ok) {
+      await finishCompileRun(input.workspaceKey, runId, { status: "failed", errorReason: companion.reason });
+      return { ok: false, code: "RETRIEVAL_COMPILE_EMBEDDING_WRITE_FAILED", runId, reason: companion.reason };
+    }
+    userTurnEmbeddingCount = companion.count;
   }
 
   const finished = await finishCompileRun(input.workspaceKey, runId, {
@@ -194,9 +232,71 @@ export async function compileRetrievalArtifacts(input: RetrievalCompileInput): P
     runId,
     unitCount: unitsWritten.value,
     embeddingCount,
+    ...(userTurnEmbeddingCount !== undefined ? { userTurnEmbeddingCount } : {}),
     skippedViews: compiled.skippedViews,
     degradations,
   };
+}
+
+type CompanionOutcome = { ok: true; count: number } | { ok: false; reason: string };
+
+// Writes the user-turn companion vectors for one run. Returns ok with a count (0 when skipped) for
+// every outcome that leaves the primary index valid, and ok:false only for the unrecoverable one.
+async function compileUserTurnCompanion(params: {
+  workspaceKey: string;
+  actorUserId: string;
+  primary: RetrievalProfile;
+  companion: RetrievalProfile;
+  embedder: EmbedderAdapter | null;
+  units: Array<Pick<RetrievalUnit, "unitId" | "unitType" | "text">>;
+  degradations: string[];
+}): Promise<CompanionOutcome> {
+  const { degradations } = params;
+  if (!params.embedder) {
+    degradations.push("user-turn companion skipped: no embedder configured");
+    return { ok: true, count: 0 };
+  }
+  const compatible = checkUserTurnCompanion(params.primary, params.companion);
+  if (!compatible.ok) {
+    degradations.push(`user-turn companion skipped: ${compatible.reason}`);
+    return { ok: true, count: 0 };
+  }
+  const projected: Array<{ unitId: string; text: string }> = [];
+  for (const unit of params.units) {
+    const text = projectUnitText(unit, params.companion.embedding.textProjection);
+    if (text !== null) projected.push({ unitId: unit.unitId, text });
+  }
+  if (projected.length === 0) {
+    degradations.push("user-turn companion skipped: no conversational section units");
+    return { ok: true, count: 0 };
+  }
+  const registered = await ensureRetrievalProfile(params.companion, params.actorUserId);
+  if (!registered.ok) {
+    degradations.push(`user-turn companion skipped: profile registration failed (${registered.code})`);
+    return { ok: true, count: 0 };
+  }
+  // Embed everything before writing anything, so a provider failure leaves no rows to clean up.
+  const embedded = await embedUnits(params.embedder, params.companion, projected);
+  if (!embedded.ok) {
+    degradations.push(`user-turn companion skipped: ${embedded.reason}`);
+    return { ok: true, count: 0 };
+  }
+  const written = await persistRetrievalEmbeddings({
+    workspaceKey: params.workspaceKey,
+    retrievalProfileId: params.companion.id,
+    dimension: params.companion.embedding.dimension,
+    vectors: embedded.vectors,
+  });
+  if (written.ok) return { ok: true, count: written.value };
+
+  const rolledBack = await deleteRetrievalEmbeddingsForUnits({
+    workspaceKey: params.workspaceKey,
+    retrievalProfileId: params.companion.id,
+    unitIds: projected.map((item) => item.unitId),
+  });
+  if (!rolledBack.ok) return { ok: false, reason: "user_turn_companion_write_not_rolled_back" };
+  degradations.push(`user-turn companion skipped: write failed and was rolled back (${written.code})`);
+  return { ok: true, count: 0 };
 }
 
 type EmbedUnitsResult =
@@ -211,7 +311,7 @@ type EmbedUnitsResult =
 async function embedUnits(
   embedder: EmbedderAdapter,
   profile: RetrievalProfile,
-  units: RetrievalUnit[],
+  units: Array<{ unitId: string; text: string }>,
 ): Promise<EmbedUnitsResult> {
   const vectors: Array<{ unitId: string; embedding: number[] }> = [];
 

@@ -84,6 +84,13 @@ export type AnchorPackingCandidate = {
   embedding?: readonly number[] | null;
 };
 
+/**
+ * Smallest per-unit share (framing overhead included) the windowToBudget rule will cut a unit
+ * down to. A smaller window rarely holds a whole table row or sentence, so the lowest-priority
+ * units are dropped instead until each remaining unit gets at least this much.
+ */
+export const ANCHOR_PACKING_MIN_WINDOW_TOKENS = 200;
+
 export type AnchorPackingOptions = {
   /** Candidate ids exempt from tau_min; filing boilerplate among them is demoted behind preferred and other candidates. */
   anchorIds?: readonly string[];
@@ -117,6 +124,19 @@ export type AnchorPackingOptions = {
    * Unset = no slot cap, backfill up to ANCHOR_PACKING_MIN_KEEP.
    */
   limit?: number;
+  /**
+   * Share the token budget across the units instead of filling it greedily in rank order. The
+   * default (off) admits units whole, in order, and skips any that no longer fit -- so two long
+   * top-ranked units can spend the whole budget and a lower-ranked unit holding the answer is a
+   * budget drop. When on, every unit that passes the duplicate/tau/limit gates is admitted; if
+   * together they exceed the budget, each unit above the common per-unit cap (the largest cap
+   * that fits the budget) is cut to a verbatim window of that size (see excerptsById) and the
+   * lowest-priority units are dropped until the cap is at least ANCHOR_PACKING_MIN_WINDOW_TOKENS.
+   * Units that fit are unchanged, so a selection already within budget is identical either way.
+   */
+  windowToBudget?: boolean;
+  /** Question text that centres each window on the lines holding its words; without it a window is the unit's opening. */
+  query?: string;
 };
 
 export type AnchorPackingResult = {
@@ -129,6 +149,12 @@ export type AnchorPackingResult = {
   droppedByBudgetIds: string[];
   /** Compacted reader text by unit id, for units packed in a shortened form. Empty when nothing was compacted. */
   compactedTextById: Record<string, string>;
+  /**
+   * Units cut to a window (windowToBudget): id -> the verbatim excerpt that was charged against
+   * the budget. The reader must be handed this text, not the whole unit. Empty when windowing is
+   * off or the selection already fit.
+   */
+  excerptsById: Record<string, string>;
 };
 
 /** A packed unit must exceed this many tokens before it is compacted to make room for an aspect winner. */
@@ -262,6 +288,124 @@ export function textCosineSimilarity(left: string, right: string): number {
   return sparseCosine(tokenFrequencyVector(left), tokenFrequencyVector(right));
 }
 
+/** Longest span a window is built from; a longer line is cut at whitespace (or hard) into spans of at most this. */
+const WINDOW_SEGMENT_MAX_CHARS = 240;
+/** Window length is shrunk by this factor until its real token cost fits the allowance. */
+const WINDOW_SHRINK_FACTOR = 0.85;
+const WINDOW_MIN_CHARS = 48;
+const WINDOW_CUT = "…";
+
+type WindowSegment = { start: number; end: number };
+
+/** Lines of `text`, with any line longer than WINDOW_SEGMENT_MAX_CHARS cut at whitespace (hard-cut inside a run with none). */
+function windowSegments(text: string): WindowSegment[] {
+  const segments: WindowSegment[] = [];
+  let lineStart = 0;
+  while (lineStart <= text.length) {
+    const newline = text.indexOf("\n", lineStart);
+    const lineEnd = newline === -1 ? text.length : newline;
+    let start = lineStart;
+    while (lineEnd - start > WINDOW_SEGMENT_MAX_CHARS) {
+      const limit = start + WINDOW_SEGMENT_MAX_CHARS;
+      let cut = limit;
+      for (let index = limit; index > start + WINDOW_SEGMENT_MAX_CHARS / 2; index -= 1) {
+        if (/\s/u.test(text[index - 1]!)) {
+          cut = index;
+          break;
+        }
+      }
+      segments.push({ start, end: cut });
+      start = cut;
+    }
+    if (lineEnd > start) segments.push({ start, end: lineEnd });
+    if (newline === -1) break;
+    lineStart = newline + 1;
+  }
+  return segments;
+}
+
+/**
+ * One verbatim window of `text` of at most `maxChars` characters, cut on segment boundaries and
+ * centred on the run of segments holding the most query words. A word weighs more the fewer
+ * segments of this text carry it, so a line item or a figure outweighs the words every line
+ * shares. The earliest run wins a tie, so a text with no query word yields its opening. "… "
+ * and " …" mark a cut end, as in the Ask excerpts.
+ */
+function queryWindow(text: string, queryWords: ReadonlySet<string>, maxChars: number): string {
+  const segments = windowSegments(text);
+  const segmentWords = segments.map((segment) => new Set(tokens(text.slice(segment.start, segment.end))));
+  const spread = new Map<string, number>();
+  for (const words of segmentWords) {
+    for (const word of words) if (queryWords.has(word)) spread.set(word, (spread.get(word) ?? 0) + 1);
+  }
+  const score = segmentWords.map((words) => {
+    let total = 0;
+    for (const word of words) {
+      const carriers = spread.get(word);
+      if (carriers !== undefined) total += Math.log(1 + segments.length / carriers);
+    }
+    return total;
+  });
+
+  let bestFrom = 0;
+  let bestTo = -1;
+  let bestScore = -1;
+  let to = -1;
+  let runScore = 0;
+  for (let from = 0; from < segments.length; from += 1) {
+    if (to < from - 1) {
+      to = from - 1;
+      runScore = 0;
+    }
+    while (to + 1 < segments.length && segments[to + 1]!.end - segments[from]!.start <= maxChars) {
+      to += 1;
+      runScore += score[to]!;
+    }
+    if (to >= from && runScore > bestScore + 1e-9) {
+      bestFrom = from;
+      bestTo = to;
+      bestScore = runScore;
+    }
+    if (to >= from) runScore -= score[from]!;
+  }
+
+  let start: number;
+  let end: number;
+  if (bestTo < bestFrom) {
+    // The first segment alone is longer than the window (a very small allowance): cut it.
+    start = segments[0]?.start ?? 0;
+    end = Math.min(start + maxChars, text.length);
+  } else {
+    start = segments[bestFrom]!.start;
+    end = segments[bestTo]!.end;
+  }
+  const before = /\S/u.test(text.slice(0, start)) ? `${WINDOW_CUT} ` : "";
+  const after = /\S/u.test(text.slice(end)) ? ` ${WINDOW_CUT}` : "";
+  return `${before}${text.slice(start, end).trim()}${after}`;
+}
+
+/**
+ * The verbatim window of `text` that fits `allowanceTokens` once the per-unit overhead is
+ * charged, centred on the words of `query`; null when the allowance is below
+ * ANCHOR_PACKING_MIN_WINDOW_TOKENS or no window of at least a line's worth fits.
+ */
+export function windowTextToTokens(
+  text: string,
+  query: string | undefined,
+  allowanceTokens: number,
+): { text: string; cost: number } | null {
+  if (allowanceTokens < ANCHOR_PACKING_MIN_WINDOW_TOKENS) return null;
+  const queryWords = new Set(query === undefined ? [] : tokens(query));
+  let maxChars = Math.max(0, allowanceTokens - ANCHOR_PACKING_PER_UNIT_TOKEN_OVERHEAD) * 4;
+  while (maxChars >= WINDOW_MIN_CHARS) {
+    const window = queryWindow(text, queryWords, maxChars);
+    const cost = anchorPackingTokenCost(window);
+    if (cost <= allowanceTokens) return { text: window, cost };
+    maxChars = Math.floor(maxChars * WINDOW_SHRINK_FACTOR);
+  }
+  return null;
+}
+
 const FIGURE_REFERENCE_PATTERN = /\bfig(?:ure)?s?\.?\s*(\d+[a-z]?)\b/gi;
 const REFERENCE_NUMERAL_PATTERN = /(\d{1,4})(?![A-Za-z0-9_]|[.,]\d)/g;
 const REFERENCE_NUMERAL_BLOCKER = /[A-Za-z0-9_.,]/;
@@ -313,7 +457,13 @@ function introducesListItem(candidate: AnchorPackingCandidate, picked: AnchorPac
   return items.some((item) => !pickedText.includes(item));
 }
 
-function assertOptions(options: AnchorPackingOptions): Required<Omit<AnchorPackingOptions, "limit" | "compact">> & { limit?: number; compact?: AnchorPackingOptions["compact"] } {
+function assertOptions(
+  options: AnchorPackingOptions,
+): Required<Omit<AnchorPackingOptions, "limit" | "compact" | "query">> & {
+  limit?: number;
+  compact?: AnchorPackingOptions["compact"];
+  query?: string;
+} {
   const tokenBudget = options.tokenBudget ?? ANCHOR_PACKING_TOKEN_BUDGET;
   if (!Number.isInteger(tokenBudget) || tokenBudget < 1) {
     throw new Error("anchor packing tokenBudget must be a positive integer");
@@ -337,15 +487,33 @@ function assertOptions(options: AnchorPackingOptions): Required<Omit<AnchorPacki
     tokenBudget,
     tauMin,
     duplicateCosineThreshold,
+    windowToBudget: options.windowToBudget ?? false,
     ...(options.limit !== undefined ? { limit: options.limit } : {}),
+    ...(options.query !== undefined ? { query: options.query } : {}),
   };
+}
+
+/** Largest per-unit cap such that giving every unit min(cost, cap) tokens stays within the budget. */
+function fairShareCap(costs: readonly number[], budget: number): number {
+  let low = 0;
+  let high = Math.max(0, ...costs);
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2);
+    let total = 0;
+    for (const cost of costs) total += Math.min(cost, mid);
+    if (total <= budget) low = mid;
+    else high = mid - 1;
+  }
+  return low;
 }
 
 export function selectAnchorPacked(
   candidates: readonly AnchorPackingCandidate[],
   options: AnchorPackingOptions = {},
 ): AnchorPackingResult {
-  const { anchorIds, backfillIds, aspectIds, compact, tokenBudget, tauMin, duplicateCosineThreshold, limit } = assertOptions(options);
+  const {
+    anchorIds, backfillIds, aspectIds, compact, tokenBudget, tauMin, duplicateCosineThreshold, limit, windowToBudget, query,
+  } = assertOptions(options);
   const byId = new Map<string, AnchorPackingCandidate>();
   for (const candidate of candidates) {
     if (!byId.has(candidate.id)) byId.set(candidate.id, candidate);
@@ -426,6 +594,11 @@ export function selectAnchorPacked(
   const deferred: AnchorPackingCandidate[] = [];
   let usedTokens = 0;
 
+  // Under windowToBudget the budget is not a per-unit gate: every unit that passes the
+  // duplicate/tau/limit gates is admitted, and the budget is shared out afterwards (so nothing is
+  // compacted to make room either: the admission gate below never trips).
+  const admissionBudget = windowToBudget ? Number.POSITIVE_INFINITY : tokenBudget;
+
   // Packed text per id: absent = the original text, present = the compacted form. Cost is charged on the packed text.
   const packedText = new Map<string, string>();
   const costOf = (candidate: AnchorPackingCandidate): number => anchorPackingTokenCost(packedText.get(candidate.id) ?? candidate.text);
@@ -446,7 +619,7 @@ export function selectAnchorPacked(
       .filter(({ cost }) => cost > ANCHOR_PACKING_COMPACT_MIN_TOKENS)
       .sort((left, right) => right.cost - left.cost);
     for (const { picked, cost } of bySize) {
-      if (tokenBudget - usedTokens >= needed) return;
+      if (admissionBudget - usedTokens >= needed) return;
       if (packedText.has(picked.id)) continue;
       const shorter = compactToFit(picked, Math.floor(cost * MAKE_ROOM_COST_FRACTION));
       if (shorter === null) continue;
@@ -465,9 +638,9 @@ export function selectAnchorPacked(
       return false;
     }
     const cost = anchorPackingTokenCost(candidate.text);
-    if (usedTokens + cost > tokenBudget) {
+    if (usedTokens + cost > admissionBudget) {
       // Anchors and aspect winners are the units the answer needs: shorten rather than drop.
-      const shorter = mustHave ? compactToFit(candidate, Math.min(tokenBudget - usedTokens, compactRoomCap)) : null;
+      const shorter = mustHave ? compactToFit(candidate, Math.min(admissionBudget - usedTokens, compactRoomCap)) : null;
       if (shorter === null) {
         droppedByBudgetIds.push(candidate.id);
         return false;
@@ -492,11 +665,11 @@ export function selectAnchorPacked(
       continue;
     }
 
-    if (isAspect && usedTokens + anchorPackingTokenCost(candidate.text) > tokenBudget && compact !== undefined) {
+    if (isAspect && usedTokens + anchorPackingTokenCost(candidate.text) > admissionBudget && compact !== undefined) {
       // An aspect winner that does not fit even compacted into what is left frees room from larger packed units.
       const wanted = Math.min(anchorPackingTokenCost(candidate.text), ANCHOR_PACKING_MIN_COMPACT_ROOM);
       // Also when what is left is below the useful minimum: a header-only remainder "fits" but carries no row.
-      if (tokenBudget - usedTokens < wanted || compactToFit(candidate, tokenBudget - usedTokens) === null) makeRoom(wanted);
+      if (admissionBudget - usedTokens < wanted || compactToFit(candidate, admissionBudget - usedTokens) === null) makeRoom(wanted);
     }
     // A compacted aspect winner takes an equal share of what is left, not all of it: compaction fills whatever room
     // it is offered with lower-scoring lines, and the first aspect of a ratio used to leave the second one (the other
@@ -515,13 +688,46 @@ export function selectAnchorPacked(
     else tryAdd(candidate);
   }
 
+  const excerptsById: Record<string, string> = {};
+  let finalSelected: readonly AnchorPackingCandidate[] = selected;
+  if (windowToBudget && usedTokens > tokenBudget) {
+    const costs = selected.map((candidate) => anchorPackingTokenCost(candidate.text));
+    let keep = selected.length;
+    while (keep > 1 && fairShareCap(costs.slice(0, keep), tokenBudget) < ANCHOR_PACKING_MIN_WINDOW_TOKENS) keep -= 1;
+    const cap = fairShareCap(costs.slice(0, keep), tokenBudget);
+    const kept: AnchorPackingCandidate[] = [];
+    usedTokens = 0;
+    selected.forEach((candidate, index) => {
+      if (index >= keep) {
+        droppedByBudgetIds.push(candidate.id);
+        return;
+      }
+      if (costs[index]! <= cap) {
+        kept.push(candidate);
+        usedTokens += costs[index]!;
+        return;
+      }
+      const window = windowTextToTokens(candidate.text, query, cap);
+      if (window === null) {
+        droppedByBudgetIds.push(candidate.id);
+        return;
+      }
+      excerptsById[candidate.id] = window.text;
+      kept.push(candidate);
+      usedTokens += window.cost;
+    });
+    finalSelected = kept;
+  }
+  const finalIds = new Set(finalSelected.map((candidate) => candidate.id));
+
   return {
-    selectedIds: selected.map((candidate) => candidate.id),
-    anchorsSelected,
+    selectedIds: finalSelected.map((candidate) => candidate.id),
+    anchorsSelected: anchorsSelected.filter((id) => finalIds.has(id)),
     usedTokens,
     droppedByTauMinIds,
     droppedByDuplicateIds,
     droppedByBudgetIds,
     compactedTextById,
+    excerptsById,
   };
 }

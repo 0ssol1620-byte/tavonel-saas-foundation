@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { expandedTokens } from "./lexical-tokens";
 import {
-  assertSotaWiringConfig, bm25List, boostTitleMentions, dateChannel, exactList, extractExactTerms, resolveLinkExpansionConfig, resolveMultihopConfig,
+  assertSotaWiringConfig, bm25List, boostTitleMentions, dateChannel, exactList, extractExactTerms, linkTitleMentions, resolveLinkExpansionConfig, resolveMultihopConfig,
   resolvePackingConfig, resolvePprConfig, resolveQueryHygieneConfig, resolveSourceOneConfig, sotaActive, sotaNeedsPool,
 } from "./sota-wiring";
 import { QUERY_HYGIENE_DEFAULT } from "./query-hygiene";
@@ -50,6 +50,7 @@ describe("assertSotaWiringConfig fails closed", () => {
     ["an out-of-range packing tauMin", { packing: { tauMin: 0 } }],
     ["an out-of-range packing duplicateCosineThreshold", { packing: { duplicateCosineThreshold: 1.2 } }],
     ["an out-of-range packing anchorCount", { packing: { anchorCount: 0 } }],
+    ["a non-boolean packing windowToBudget", { packing: { windowToBudget: "yes" } }],
     ["a malformed anchor", { dates: { anchorDate: "2023-5-18" } }],
     ["an impossible calendar day", { dates: { anchorDate: "2023-02-30" } }],
     ["a missing anchor", { dates: {} }],
@@ -108,6 +109,15 @@ describe("assertSotaWiringConfig fails closed", () => {
     expect(resolvePackingConfig({ tokenBudget: 900 })).toEqual({
       tokenBudget: 900, tauMin: 0.25, duplicateCosineThreshold: 0.88, anchorCount: 3,
     });
+  });
+
+  it("resolvePackingConfig carries windowToBudget only when it was set", () => {
+    expect(resolvePackingConfig({ windowToBudget: true })).toEqual({
+      tokenBudget: 1250, tauMin: 0.25, duplicateCosineThreshold: 0.88, anchorCount: 3, windowToBudget: true,
+    });
+    expect(resolvePackingConfig({ windowToBudget: false })).toMatchObject({ windowToBudget: false });
+    expect(resolvePackingConfig({})).not.toHaveProperty("windowToBudget");
+    expect(resolvePackingConfig(true)).not.toHaveProperty("windowToBudget");
   });
 
   it("resolves ppr and linkExpansion defaults (d=0.5, w_p=0.05, wp=0.05; maxHops=2, hopDecay=0.5)", () => {
@@ -408,5 +418,161 @@ describe("queryHygiene switch", () => {
   it("needs no pool: it only rewrites the lexical query", () => {
     expect(sotaNeedsPool({ queryHygiene: true })).toBe(false);
     expect(assertSotaWiringConfig({ queryHygiene: { stop: true, variants: false } })).toEqual({ queryHygiene: { stop: true, variants: false } });
+  });
+});
+
+describe("linkTitleMentions (opt-in titleLink)", () => {
+  const rank = (ids: string[], top = 10) => ids.map((id, i) => ({ id, score: top - i }));
+  const order = (list: readonly { id: string }[]) => list.map((entry) => entry.id);
+
+  it("promotes a low-ranked unit whose title an anchor names, additively (0.75 x best anchor score)", () => {
+    const units = [
+      { id: "a", text: "# Alpha Film\nDirected by Bruno Marsh in 1950." },
+      { id: "n1", text: "filler one" }, { id: "n2", text: "filler two" }, { id: "n3", text: "filler three" },
+      { id: "b", text: "# Bruno Marsh\nA director." },
+    ];
+    const ranked = rank(["a", "n1", "n2", "n3", "b"]);
+    const result = linkTitleMentions(ranked, units, "who is the director of the film");
+    expect(result.find((entry) => entry.id === "b")).toEqual({ id: "b", score: 6 + 0.75 * 10 });
+    expect(result.find((entry) => entry.id === "a")).toEqual({ id: "a", score: 10 });
+    expect(order(result)).toEqual(["b", "a", "n1", "n2", "n3"]);
+    expect(ranked[4]).toEqual({ id: "b", score: 6 });
+  });
+
+  it("matches a title with its trailing parenthetical suffix removed, and hyphen / period / apostrophe titles at word boundaries", () => {
+    const units = [
+      { id: "a", text: "# Anchor\nThe Polish-Russian War, St. Louis and King's Landing all appear." },
+      { id: "x1", text: "x" }, { id: "x2", text: "x" }, { id: "x3", text: "x" },
+      { id: "p", text: "# Polish-Russian War (film)\nbody" },
+      { id: "s", text: "# St. Louis\nbody" },
+      { id: "k", text: "# King's Landing\nbody" },
+    ];
+    const result = linkTitleMentions(rank(["a", "x1", "x2", "x3", "p", "s", "k"]), units, "q");
+    expect(order(result)).toEqual(["p", "s", "k", "a", "x1", "x2", "x3"]);
+  });
+
+  it("never matches a title inside a longer word (word boundaries, not substring)", () => {
+    const units = [
+      { id: "a", text: "# Anchor\nThe catalogue and the scatter plot." },
+      { id: "x1", text: "x" }, { id: "x2", text: "x" }, { id: "x3", text: "x" },
+      { id: "c", text: "# Cats\nbody" },
+      { id: "cat", text: "# Catalog\nbody" },
+    ];
+    const ranked = rank(["a", "x1", "x2", "x3", "c", "cat"]);
+    expect(linkTitleMentions(ranked, units, "q")).toEqual(ranked);
+  });
+
+  it("boosts a unit whose title the question names (x2) before anchors are frozen", () => {
+    const units = [
+      { id: "a", text: "# Top\nnothing relevant" },
+      { id: "b", text: "# Second\nnothing relevant" },
+      { id: "c", text: "# Third\nnothing relevant" },
+      { id: "d", text: "# Ridley Scott\nbody" },
+    ];
+    const result = linkTitleMentions(rank(["a", "b", "c", "d"], 10), units, "Which films did Ridley Scott direct?");
+    expect(result[0]).toEqual({ id: "d", score: 7 * 2 });
+    expect(order(result)).toEqual(["d", "a", "b", "c"]);
+  });
+
+  it("anchors are chosen after the query-title boost, so a boosted unit can link on", () => {
+    const units = [
+      { id: "a", text: "# Alpha\nnothing" }, { id: "b", text: "# Bravo\nnothing" }, { id: "c", text: "# Charlie\nnothing" },
+      { id: "q", text: "# Question Subject\nMentions Hidden Bridge here." },
+      { id: "h", text: "# Hidden Bridge\nbody" },
+    ];
+    const ranked = [{ id: "a", score: 10 }, { id: "b", score: 9 }, { id: "c", score: 8 }, { id: "q", score: 5 }, { id: "h", score: 1 }];
+    const result = linkTitleMentions(ranked, units, "tell me about question subject");
+    expect(result.find((entry) => entry.id === "q")).toEqual({ id: "q", score: 10 });
+    expect(result.find((entry) => entry.id === "h")?.score).toBeCloseTo(1 + 0.75 * 10, 10);
+  });
+
+  it("never promotes a unit that did not score (the bm25List score>0 contract)", () => {
+    const units = [
+      { id: "a", text: "# Anchor\nMentions Ghost Unit." },
+      { id: "ghost", text: "# Ghost Unit\nbody" },
+    ];
+    expect(order(linkTitleMentions(rank(["a"]), units, "Ghost Unit?"))).toEqual(["a"]);
+  });
+
+  it("excludes self links and units with the same normalized title; titles under 4 characters never match", () => {
+    const units = [
+      { id: "a", text: "# Echo Valley (film)\nEcho Valley is a film. Also Echo Valley (band) and Zed." },
+      { id: "x1", text: "x" }, { id: "x2", text: "x" }, { id: "x3", text: "x" },
+      { id: "dup", text: "# Echo Valley (band)\nbody" },
+      { id: "zed", text: "# Zed\nbody" },
+    ];
+    const ranked = rank(["a", "x1", "x2", "x3", "dup", "zed"]);
+    expect(linkTitleMentions(ranked, units, "q")).toEqual(ranked);
+  });
+
+  it("ignores a multi-heading unit as title source, as link source, and as question match", () => {
+    const units = [
+      { id: "multi", text: "# Delta Force\nintro\n# Mentions\nSee Target Page." },
+      { id: "x1", text: "x" }, { id: "x2", text: "x" },
+      { id: "t", text: "# Target Page\nbody" },
+      { id: "x3", text: "x" },
+    ];
+    const ranked = rank(["multi", "x1", "x2", "t", "x3"]);
+    expect(linkTitleMentions(ranked, units, "Delta Force?")).toEqual(ranked);
+  });
+
+  it("does not link generic one-word titles that head many units of a large pool", () => {
+    const filler = Array.from({ length: 48 }, (_, i) => ({ id: `f${i}`, text: `# Section ${i}\nOverview of revenue lines.` }));
+    const units = [
+      { id: "a", text: "# Anchor\nRevenue grew." },
+      ...filler,
+      { id: "rev", text: "# Revenue\nbody" },
+    ];
+    const ranked = rank(["a", ...filler.map((f) => f.id), "rev"], 100);
+    expect(linkTitleMentions(ranked, units, "q")).toEqual(ranked);
+  });
+
+  it("is deterministic: score ties break on id, and repeated calls agree", () => {
+    const units = [{ id: "b", text: "# Bee\nx" }, { id: "a", text: "# Ant\nx" }, { id: "c", text: "# Cow\nx" }];
+    const ranked = [{ id: "b", score: 1 }, { id: "c", score: 1 }, { id: "a", score: 1 }];
+    const first = linkTitleMentions(ranked, units, "q");
+    expect(order(first)).toEqual(["a", "b", "c"]);
+    expect(linkTitleMentions(ranked, units, "q")).toEqual(first);
+  });
+
+  it("empty ranking and a pool with no titles return the input order", () => {
+    expect(linkTitleMentions([], [{ id: "a", text: "# Alpha Beta\nx" }], "Alpha Beta")).toEqual([]);
+    const ranked = [{ id: "b", score: 2 }, { id: "a", score: 1 }];
+    expect(linkTitleMentions(ranked, [{ id: "a", text: "plain a" }, { id: "b", text: "plain b" }], "q")).toEqual(ranked);
+  });
+});
+
+describe("titleLink flag wiring", () => {
+  const units = [
+    { id: "a", text: "# Alpha Film\nquery query query. Directed by Bruno Marsh." },
+    { id: "m1", text: "query one" }, { id: "m2", text: "query two" }, { id: "m3", text: "query three" },
+    { id: "b", text: `# Bruno Marsh\nquery once ${"filler ".repeat(60)}` },
+  ];
+  const strip = (list: readonly { id: string }[]) => list.map((entry) => entry.id);
+
+  it("is accepted, must be boolean, is default OFF and does not by itself activate any channel", () => {
+    expect(assertSotaWiringConfig({ bm25: true, titleLink: true }).titleLink).toBe(true);
+    expect(() => assertSotaWiringConfig({ titleLink: "yes" })).toThrow(/titleLink must be a boolean/);
+    expect(assertSotaWiringConfig({ bm25: true }).titleLink).toBeUndefined();
+    expect(sotaActive({ titleLink: true })).toBe(false);
+    expect(sotaNeedsPool({ titleLink: true })).toBe(false);
+  });
+
+  it("OFF (omitted, false, or undefined) is identical to the existing BM25 list", () => {
+    const base = bm25List(["query"], units);
+    expect(bm25List(["query"], units, false, undefined)).toEqual(base);
+    expect(bm25List(["query"], units, true, undefined)).toEqual(bm25List(["query"], units, true));
+  });
+
+  it("ON promotes the bridge unit; titleMention alone does not, and titleLink wins when both are set", () => {
+    const base = strip(bm25List(["query"], units));
+    expect(base.indexOf("b")).toBeGreaterThan(1);
+    const mention = strip(bm25List(["query"], units, true));
+    expect(mention.indexOf("b")).toBeGreaterThan(1);
+    expect(mention).toEqual(base);
+    const link = bm25List(["query"], units, false, { question: "query about the alpha film" });
+    expect(strip(link).slice(0, 2)).toEqual(["a", "b"]);
+    expect(bm25List(["query"], units, true, { question: "query about the alpha film" })).toEqual(link);
+    expect(link.map((entry) => entry.rank)).toEqual([1, 2, 3, 4, 5]);
   });
 });
