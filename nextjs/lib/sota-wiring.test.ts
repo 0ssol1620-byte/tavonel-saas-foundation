@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { expandedTokens } from "./lexical-tokens";
 import {
   assertSotaWiringConfig, bm25List, boostTitleMentions, dateChannel, exactList, extractExactTerms, resolveLinkExpansionConfig, resolveMultihopConfig,
-  resolvePackingConfig, resolvePprConfig, sotaActive, sotaNeedsPool,
+  resolvePackingConfig, resolvePprConfig, resolveSourceOneConfig, sotaActive, sotaNeedsPool,
 } from "./sota-wiring";
 
 describe("assertSotaWiringConfig fails closed", () => {
@@ -348,5 +348,42 @@ describe("boostTitleMentions", () => {
     const config = assertSotaWiringConfig({ bm25: true, titleMention: true });
     expect(bm25List(["query"], units, config.titleMention)[0]?.id).toBe("b");
     expect(() => assertSotaWiringConfig({ titleMention: 1 })).toThrow();
+  });
+});
+
+describe("sourceOne (Source 1 shaping, default OFF)", () => {
+  it("accepts true, false and each documented key, and is inert unless a key is true", () => {
+    for (const sourceOne of [true, false, {}, { roleAware: true }, { frameStrip: true }, { roleAware: true, frameStrip: false }]) {
+      expect(assertSotaWiringConfig({ sourceOne })).toEqual({ sourceOne });
+    }
+    expect(resolveSourceOneConfig(undefined)).toBeNull();
+    expect(resolveSourceOneConfig(false)).toBeNull();
+    expect(resolveSourceOneConfig({})).toBeNull();
+    expect(resolveSourceOneConfig({ roleAware: false, frameStrip: false })).toBeNull();
+    expect(resolveSourceOneConfig(true)).toEqual({ roleAware: true, frameStrip: true });
+    expect(resolveSourceOneConfig({ roleAware: true })).toEqual({ roleAware: true, frameStrip: false });
+    expect(resolveSourceOneConfig({ frameStrip: true })).toEqual({ roleAware: false, frameStrip: true });
+  });
+
+  it.each([
+    ["a string", { sourceOne: "on" }],
+    ["null", { sourceOne: null }],
+    ["an array", { sourceOne: [] }],
+    ["an unknown key (a typo would measure the wrong arm)", { sourceOne: { roleaware: true } }],
+    ["a non-boolean roleAware", { sourceOne: { roleAware: 1 } }],
+    ["a non-boolean frameStrip", { sourceOne: { frameStrip: "yes" } }],
+  ])("rejects %s", (_label, config) => {
+    expect(() => assertSotaWiringConfig(config)).toThrow();
+  });
+
+  it("sotaActive is true only when a key is on; sotaNeedsPool only for roleAware (it reads unit text)", () => {
+    for (const sourceOne of [undefined, false, {}, { roleAware: false, frameStrip: false }]) {
+      expect(sotaActive({ sourceOne })).toBe(false);
+      expect(sotaNeedsPool({ sourceOne })).toBe(false);
+    }
+    for (const sourceOne of [true, { roleAware: true }, { frameStrip: true }]) expect(sotaActive({ sourceOne })).toBe(true);
+    expect(sotaNeedsPool({ sourceOne: true })).toBe(true);
+    expect(sotaNeedsPool({ sourceOne: { roleAware: true } })).toBe(true);
+    expect(sotaNeedsPool({ sourceOne: { frameStrip: true } })).toBe(false);
   });
 });

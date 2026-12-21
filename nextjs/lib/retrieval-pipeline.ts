@@ -2,6 +2,7 @@ import { buildContextPacket, type ContextPacket, type RankedRetrievalUnit } from
 import type { EmbedderAdapter } from "./embedder-adapter";
 import { stripMetricFallback } from "./query-conditional-clause";
 import { expandedTokens, tokens } from "./lexical-tokens";
+import { frameStrippedQueryTokens, roleAwareReorder } from "./lexical-source-one";
 import { entityTerms, entityTier, questionTerms } from "./ask-evidence-window";
 import { reciprocalRankFusion, toRankedList, type FusionInput } from "./rank-fusion";
 import {
@@ -23,7 +24,7 @@ import {
 import {
   assertSotaWiringConfig, bm25List, chunkChannel, claimChannel, dateChannel, entityChannel, exactList,
   expandMultiSignalCandidates, extractExactTerms, fuseMultiSignalChannels, resolveLinkExpansionConfig,
-  resolveMultihopConfig, resolvePackingConfig, resolvePprConfig, selectDiverseMmr,
+  resolveMultihopConfig, resolvePackingConfig, resolvePprConfig, resolveSourceOneConfig, selectDiverseMmr,
   SOTA_CHANNEL_CANDIDATE_LIMIT, SOTA_FUSION_WEIGHTS, SOTA_RRF_K, sotaActive, sotaNeedsPool,
   type SotaDiagnostics, type SotaPoolUnit, type SotaWiringConfig,
 } from "./sota-wiring";
@@ -423,6 +424,12 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   const queryTokens = expandedTokens(question);
   const searchQuestion = stripMetricFallback(question);
   const searchTokens = searchQuestion === question ? queryTokens : expandedTokens(searchQuestion);
+  // Source 1 shaping (sota.sourceOne, default OFF): frameStrip changes ONLY the Source 1 query tokens below;
+  // searchTokens stays the baseline for every other consumer (SOTA bm25 pool channel, facets, sub-questions).
+  const sotaConfig = input.sota ? assertSotaWiringConfig(input.sota) : null;
+  const sota = sotaConfig && sotaActive(sotaConfig) ? sotaConfig : null;
+  const sourceOne = sota ? resolveSourceOneConfig(sota.sourceOne) : null;
+  const lexicalSearchTokens = sourceOne?.frameStrip ? frameStrippedQueryTokens(searchQuestion) : searchTokens;
 
   /*
     Phrase-triggered financial concept expansion (financial-concept-expansion.ts): when the
@@ -469,7 +476,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   const lexicalPromise = runLexicalSearch({
     workspaceKey: input.workspaceKey,
     compileRunId,
-    queryTokens: searchTokens,
+    queryTokens: lexicalSearchTokens,
     limit: fetchLimit,
   });
 
@@ -524,8 +531,6 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
     unless input.sota says so; a projected viewer skips both for the reason facets are skipped above (a
     per-source 500-row window filtered by document, multiplied per query).
   */
-  const sotaConfig = input.sota ? assertSotaWiringConfig(input.sota) : null;
-  const sota = sotaConfig && sotaActive(sotaConfig) ? sotaConfig : null;
   const packing = sota ? resolvePackingConfig(sota.packing) : null;
   const semanticAnchorK = packing?.anchorCount ?? SOTA_SEMANTIC_ANCHOR_K;
   const multihop = sota ? resolveMultihopConfig(sota.multihop) : null;
@@ -698,6 +703,8 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
       linkExpansionCooccurrenceCount: 0, linkExpansionSemanticCount: 0,
       linkExpansionTemporalCount: 0, linkExpansionCausalCount: 0,
       expandedPoolCount: 0,
+      ...(sourceOne?.frameStrip ? { sourceOneFrameStripped: lexicalSearchTokens.join(" ") !== searchTokens.join(" ") } : {}),
+      ...(sourceOne?.roleAware ? { sourceOneRoleReordered: 0 } : {}),
       ...(packing ? {
         packingApplied: false,
         packingSelectedCount: 0,
@@ -851,6 +858,18 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
 
     const poolUnits = [...poolUnitMap.values()];
     sotaDiagnostics!.expandedPoolCount = poolUnits.length;
+    // sourceOne.roleAware: re-order the Source 1 list (already fetched; candidate set unchanged) by user-turn term
+    // coverage, using the pool text that was just hydrated behind the source-access gate. Every later consumer of
+    // lexicalIds (date channel lexical rank, packet source ranks) and the final RRF then see the same order.
+    if (sourceOne?.roleAware) {
+      const reordered = roleAwareReorder(question, lexicalSearchTokens, lexicalIds, poolUnits);
+      const moved = reordered.filter((id, index) => id !== lexicalIds[index]).length;
+      sotaDiagnostics!.sourceOneRoleReordered = moved;
+      if (moved > 0) {
+        lexicalIds = reordered;
+        fusionInput.lexical = toRankedList(lexicalIds);
+      }
+    }
     // Concept alias tokens are additive to the in-memory BM25/Chunk/Claim query lists only;
     // exact, entity, dates and PPR keep the original question.
     const sotaQueryTokens = concept.lexicalTokens.length > 0
