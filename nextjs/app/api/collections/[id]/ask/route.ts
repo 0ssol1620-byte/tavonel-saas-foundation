@@ -23,6 +23,7 @@ import { readR2SignerEnv } from "@/lib/r2-synthetic-canary";
 import { readRetrievalIndexState, retrievalIndexNotice } from "@/lib/retrieval-index-status";
 import { runRetrievalPipeline } from "@/lib/retrieval-pipeline";
 import { facetExpansionEnabled } from "@/lib/query-expansion";
+import { resolveSotaRetrievalGate, sotaRetrievalLogFields } from "@/lib/sota-rollout";
 import { readAskReaderEndpoint, runAskReader } from "@/lib/sota-reader-wiring";
 import {
   resolveConfiguredProductionRetrievalRuntime,
@@ -135,6 +136,9 @@ async function answerQuestion(
   const runtime = runtimeResolution.runtime;
   // Default OFF: the retrieval path that existed before facet expansion. See facetExpansionEnabled.
   const facetExpansion = facetExpansionEnabled(process.env, id);
+  // Default OFF, fail closed: no `sota` reaches the pipeline unless TAVONEL_SOTA_RETRIEVAL_PROFILE and
+  // TAVONEL_SOTA_RETRIEVAL_COLLECTIONS both name this collection. See sota-rollout.ts.
+  const sotaGate = resolveSotaRetrievalGate(process.env, id);
   const pipeline = await runRetrievalPipeline({
     workspaceKey,
     collectionId: id,
@@ -152,6 +156,7 @@ async function answerQuestion(
     reranker: runtime.reranker,
     ...(projection ? { projection } : {}),
     ...(facetExpansion ? { facetExpansion } : {}),
+    ...(sotaGate ? { sota: sotaGate.sota } : {}),
     ...(readerEndpoint ? { includeValidFrom: true } : {}),
   });
 
@@ -167,6 +172,8 @@ async function answerQuestion(
         projected: projection?.kind === "partial",
       }));
     }
+    // Internal-only (server log, never the response): integers and the profile name, never text.
+    if (sotaGate) console.info(JSON.stringify(sotaRetrievalLogFields(sotaGate, "ask", id, pipeline.diagnostics.sota)));
     const attemptedRoles = attemptedRetrievalModelRoles(runtime, pipeline.diagnostics);
     const persisted = await persistRetrievalModelAttempt({
       endpoint: "ask",

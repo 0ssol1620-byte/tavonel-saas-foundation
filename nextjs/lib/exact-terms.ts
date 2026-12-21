@@ -61,6 +61,28 @@ const QUOTED = /"([^"]{1,200})"|“([^”]{1,200})”|«([^»]{1,200})»|「([^�
 const ISO_DATE = /\b\d{4}-\d{2}-\d{2}\b/g;
 const TITLE_WORD_RUN = /\p{Lu}\p{Ll}+(?:[ \t]+\p{Lu}\p{Ll}+)+(?![\p{L}\p{N}])/gu;
 const NUMBER = /\p{Nd}+(?![\p{N}]|[.,]\p{N}|[A-Za-z])/gu;
+// Label forms the number pass skips because a Latin letter follows the digits (40Q audit F6):
+// "FIG. 6a", "FIGS. 8a, 8b", "step 3b". Exactly ONE trailing letter, then a boundary: "3rd", "10am" and
+// "mp3" still index as different tokens and stay out. The token is the digits plus the letter ("6a"),
+// which is how exactTokens() in sota-wiring.ts reads the same label in a unit.
+const LABEL_SUFFIXED = /\p{Nd}+[A-Za-z](?![\p{L}\p{N}])/gu;
+// Letter labels after a labelling noun: "elements c and d", "elements a through e", "paragraph (c)".
+// lexical-tokens.ts drops every 1-character token, so "c" and "d" were invisible to retrieval; the
+// exact channel keeps 1-character tokens (exactTokens), so they are emitted here. Bare letters need a
+// list of 2+ items ("claims a patent" is not a label); a parenthesised "(c)" may stand alone.
+// "a" and "i" are never emitted: as terms they are the article and the pronoun, present in nearly
+// every unit, so they would rank by noise. Plain digits ("claim 5") are the number pass's job.
+const LABEL_NOUN = "(?:figs?|figures?|claims?|steps?|tables?|eqs?|equations?|formulas?|formulae|items?|elements?|paragraphs?|sections?|panels?|parts?|options?|embodiments?|examples?|exhibits?|clauses?|components?)";
+const LABEL_ITEM = "\\(?(?:\\p{Nd}+[a-z]?|[a-z])\\)?(?![\\p{L}\\p{N}])";
+const LABEL_SEPARATOR = "(?:\\s*,\\s*(?:and\\s+|or\\s+)?|\\s*;\\s*|\\s*&\\s*|\\s+(?:and|or|through|thru|to)\\s+|\\s*[-\u2013]\\s*)";
+const LABEL_LIST = new RegExp(
+  `\\b${LABEL_NOUN}\\.?\\s*(?:nos?\\.?\\s*)?(${LABEL_ITEM}(?:${LABEL_SEPARATOR}${LABEL_ITEM})*)`,
+  "giu",
+);
+const LABEL_LIST_ITEM = /(\()?(\p{Nd}+[a-z]?|[a-z])\)?(?![\p{L}\p{N}])/giu;
+const LABEL_RANGE_SEPARATOR = /^(?:\s+(?:through|thru|to)\s+|\s*[-\u2013]\s*)$/iu;
+const LABEL_NEVER_TERMS = new Set(["a", "i"]);
+const MAX_LABEL_RANGE = 10;
 // "FY2019"/"FY 2022" carry a 4-digit year whose digits the number pass skips: the "Y" directly
 // before the digits is a Latin letter, so NUMBER_BEHIND rejects it. Emit the bare year as a term
 // (the form filings and the exact channel use) instead of the "FY" prefix.
@@ -117,6 +139,41 @@ export function extractExactTerms(question: string): ExactTermsPlan {
     if (match[0].length > MAX_NUMBER_DIGITS) continue;
     const [token] = safeTokens(match[0]);
     if (token) hits.push({ index: match.index, kind: "term", value: token });
+  }
+
+  for (const match of matchAllUnlessBehind(text, LABEL_SUFFIXED, NUMBER_BEHIND)) {
+    const [token] = safeTokens(match[0]);
+    if (token) hits.push({ index: match.index, kind: "term", value: token });
+  }
+
+  for (const match of text.matchAll(LABEL_LIST)) {
+    const list = match[1] ?? "";
+    const listStart = match.index + match[0].length - list.length;
+    const items = [...list.matchAll(LABEL_LIST_ITEM)].filter((item) => item.index === 0 || !/[\p{L}\p{N}]/u.test(list[item.index - 1] ?? ""));
+    let previous: { letter: string; end: number } | undefined;
+    for (const item of items) {
+      const value = (item[2] ?? "").toLowerCase();
+      const isLetter = /^[a-z]$/u.test(value);
+      const start = listStart + item.index;
+      if (isLetter) {
+        const standalone = items.length >= 2 || item[1] !== undefined;
+        // "elements a through e": the letters between the ends are labels too.
+        if (standalone && previous && LABEL_RANGE_SEPARATOR.test(list.slice(previous.end, item.index))) {
+          const from = previous.letter.charCodeAt(0);
+          const to = value.charCodeAt(0);
+          if (to > from && to - from <= MAX_LABEL_RANGE) {
+            for (let code = from + 1; code < to; code += 1) {
+              const between = String.fromCharCode(code);
+              if (!LABEL_NEVER_TERMS.has(between)) hits.push({ index: start, kind: "term", value: between });
+            }
+          }
+        }
+        if (standalone && !LABEL_NEVER_TERMS.has(value)) hits.push({ index: start, kind: "term", value });
+        previous = { letter: value, end: item.index + item[0].length };
+      } else {
+        previous = undefined;
+      }
+    }
   }
 
   hits.sort((a, b) => a.index - b.index);

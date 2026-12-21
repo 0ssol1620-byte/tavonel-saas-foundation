@@ -65,7 +65,7 @@
 
   .docs-body strong { color: var(--text-hi); font-weight: 500; }
 
-  .docs-note { padding: 12px 14px; border-left: 2px solid var(--verified); background: var(--g1); font-size: 13px !important; }
+  .docs-note { padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--verified) 32%, var(--hairline)); border-radius: var(--r-inst, 6px); background: var(--g1); font-size: 13px !important; }
 
   .docs-code { width: 100%; max-width: 100%; min-width: 0; margin: 0; border: 1px solid var(--hairline-hi); overflow: hidden; }
 

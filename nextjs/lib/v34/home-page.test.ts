@@ -13,7 +13,7 @@ import { CREATE_WORLD_LABEL, createWorldAction } from "@/components/v34/ui/creat
 import { MCP_LIVE_EXTENSION_TOOL_COUNT, MCP_TOOLS } from "@/lib/mcp-tools";
 import { HomeBody } from "@/components/v34/routes/home/home";
 import { Walkthrough } from "@/components/v34/walkthrough/walkthrough";
-import { HOME_DESTINATIONS } from "@/components/v34/routes/home/home-content";
+import { ARCHITECTURE, HOME_DESTINATIONS } from "@/components/v34/routes/home/home-content";
 import { PUBLIC_CORPUS_STATS } from "./public-corpus";
 import { routeMetadata } from "./route-metadata";
 import { v34Route, v34RouteByPath } from "./routes";
@@ -123,14 +123,43 @@ describe("numbers come from the corpus, prices and plans from the catalog", () =
     }
   });
 
-  it("prints the computed counts at render time", () => {
+  it("prints no corpus tally on the landing, so a small public corpus never reads as a test fixture", () => {
     const stats = PUBLIC_CORPUS_STATS();
     const html = renderToStaticMarkup(createElement(HomeBody));
-    for (const layer of stats.layers) expect(html).toContain(layer.count.toLocaleString("en-US"));
-    expect(html).toContain(stats.records.toLocaleString("en-US"));
-    expect(html).toContain(stats.relations.toLocaleString("en-US"));
-    expect(html).toContain(stats.sources.total.toLocaleString("en-US"));
+    const visible = html.replace(/<[^>]*>/g, " ");
+    const tallies = [stats.records, stats.relations, stats.sources.total, ...stats.layers.map((l) => l.count)].filter((n) => n >= 10);
+    expect(tallies.length).toBeGreaterThan(0);
+    for (const n of tallies) {
+      for (const form of counts(n)) {
+        expect(visible, `the corpus tally ${form}`).not.toMatch(new RegExp(`(?<![\\w.,#-])${form.replace(",", "\\,")}(?![\\w.,])`));
+      }
+    }
     expect(html).not.toMatch(/undefined|NaN/);
+  });
+
+  it("keeps the corpus architecture, the trace bar and the locator free of digits other than step ordinals", () => {
+    const html = renderToStaticMarkup(createElement(HomeBody));
+    const at = (marker: string) => {
+      const index = html.indexOf(marker);
+      expect(index, marker).toBeGreaterThan(-1);
+      return index;
+    };
+    const text = (markup: string) => markup.replace(/<[^>]*>/g, " ").replace(/&#x?[0-9a-f]+;/gi, " ");
+    const regions = {
+      "corpus architecture": html.slice(at('data-corpus-index=""'), at("<details")),
+      "trace bar": html.slice(at('data-proof-trace=""'), at("answerFirst")),
+      locator: html.slice(at('data-locator=""'), at("</figure>")),
+    };
+    for (const [name, markup] of Object.entries(regions)) {
+      const digits = (text(markup).match(/\d+/g) ?? []).filter((d) => !/^0[1-5]$/.test(d) && d !== "1000");
+      expect(digits, `${name} prints a number`).toEqual([]);
+    }
+  });
+
+  it("names the five layers in the corpus's own order", () => {
+    const stats = PUBLIC_CORPUS_STATS();
+    expect(ARCHITECTURE.layers.map((l) => l.kind)).toEqual(stats.layers.map((l) => l.kind));
+    expect(ARCHITECTURE.layers.map((l) => l.name)).toEqual(stats.layers.map((l) => l.plural.replace(/^./, (c) => c.toUpperCase())));
   });
 });
 
@@ -285,20 +314,33 @@ describe("hero_demo_interact carries the step it opens", () => {
 });
 
 describe("the Dots P1 blocks", () => {
-  it("removes the white source-record receipt and renders the proof trace and corpus index", () => {
+  it("removes the white source-record receipt and renders the proof trace and corpus architecture", () => {
     const html = renderToStaticMarkup(createElement(HomeBody));
     expect(html).not.toContain("data-evidence-inset");
     expect(html).toContain('data-proof-trace=""');
     expect(html).toContain('data-corpus-index=""');
-    expect(html).toContain("Corpus index");
+    expect(html).toContain('data-corpus-layers=""');
+    expect(html).toContain('data-bbox-verification=""');
+    expect(html).toContain('data-locator=""');
+    expect(html).toContain("Corpus architecture");
+    expect(html).toContain("Source-backed bbox verification");
     expect(html).toContain("Release context");
-    expect(html).toContain("compiled documents");
-    expect(html).toContain("catalog-only references");
-    expect(html).toContain("explicit links between records");
+    // No KPI tiles: the old index printed three counts and their breakdown.
+    expect(html).not.toContain("data-corpus-stats");
+    for (const old of ["Corpus index", "compiled documents", "catalog-only references", "explicit links between records"]) expect(html).not.toContain(old);
+  });
+
+  it("reads the five layers source to change, then the three steps of the region check", () => {
+    const html = renderToStaticMarkup(createElement(HomeBody));
+    const list = html.slice(html.indexOf('data-corpus-layers=""'), html.indexOf('data-bbox-verification=""'));
+    const names = [...list.matchAll(/<h4[^>]*>([^<]+)<\/h4>/g)].map((m) => m[1]);
+    expect(names).toEqual(["Sources", "Entities", "Concepts", "Claims", "Changes"]);
+    const steps = html.slice(html.indexOf('data-bbox-verification=""'), html.indexOf("data-release-context"));
+    expect([...steps.matchAll(/<\/span>(Read|Cite|Verify)<\/p>/g)].map((m) => m[1])).toEqual(["Read", "Cite", "Verify"]);
   });
 });
 
-describe("the landing rebuild: dark ground, mint light, bento cards", () => {
+describe("the landing rebuild: dark ground, mint light, glass cards", () => {
   const sheet = stripped(styles).find((f) => f.file.endsWith("home.module.css"))!.text;
 
   it("draws links in the lime, never in the deep ground's blue", () => {
@@ -316,19 +358,17 @@ describe("the landing rebuild: dark ground, mint light, bento cards", () => {
     expect(sheet).toMatch(/\.caseNo\s*\{[^}]*border:\s*1px solid var\(--v34-mint-hair\)/);
   });
 
-  it("prints the corpus index as bento tiles and the remote connector's tool count from the tool list", () => {
+  it("prints the remote connector's tool count from the tool list", () => {
     const html = renderToStaticMarkup(createElement(HomeBody));
-    expect(html).toMatch(/class="[^"]*bento[^"]*" data-corpus-stats=""/);
     const tools = html.match(/data-mcp-tools=""[^>]*>\s*<span[^>]*>(\d+)<\/span>/);
     expect(tools?.[1]).toBe(String(MCP_TOOLS.length + MCP_LIVE_EXTENSION_TOOL_COUNT));
     expect(tools?.[1]).toBe("23");
   });
 
-  it("keeps the verified corpus figures on the page", () => {
+  it("still reads the verified corpus: 31 public sources, 567 records, 1,513 relationships, none of them printed", () => {
     const stats = PUBLIC_CORPUS_STATS();
-    const html = renderToStaticMarkup(createElement(HomeBody));
     expect([stats.sources.total, stats.records, stats.relations]).toEqual([31, 567, 1513]);
-    for (const text of ["31", "567", "1,513"]) expect(html).toContain(text);
+    expect(stats.layers.map((l) => l.count)).toEqual([92, 17, 453, 2, 3]);
   });
 });
 

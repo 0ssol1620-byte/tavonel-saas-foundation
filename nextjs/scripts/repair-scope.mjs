@@ -4257,6 +4257,14 @@ export const AFFECTED_GROUPS = Object.freeze([
   affectedGroup('p1-workspace-ide',
     /^nextjs\/(?:app\/enterprise\/(?:enterprise-console\.tsx|enterprise\.css)|components\/(?:change-inbox\.tsx|operations-ultimate\.module\.css))$/,
     { unitFiles: ['lib/brand-copy.test.ts', 'lib/change-inbox.test.ts', 'lib/preflight-report.test.ts', 'lib/workspace-mobile-layout.test.ts'] }),
+  // Workspace "Tools and settings" panel vs the Ask World picker notice (2026-12-21, PR #556): the CSS fix itself is
+  // app/tavonel-workspace.css, already owned by tavonel-css-scope. These two exact paths are the tests that came with it:
+  // lib/workspace-notice-stacking.test.ts reads that stylesheet (the unit suite this owner selects) and
+  // e2e/workspace-more-panel-overlap.spec.ts is the browser check, which the Launch QA width projects run on their own.
+  // Two exact paths, no glob; no Repair browser, database, worker or build lane. Product UI, so never nativeReuse.
+  affectedGroup('workspace-notice-stacking',
+    /^nextjs\/(?:e2e\/workspace-more-panel-overlap\.spec\.ts|lib\/workspace-notice-stacking\.test\.ts)$/,
+    { unitFiles: ['lib/workspace-notice-stacking.test.ts'] }),
   // Workspace IA contract baseline (WSR PR1): the four exact paths above select the two direct suites only;
   // no browser, database, worker or build lane.
   affectedGroup('workspace-ia', new RegExp(`^nextjs/(?:${exactPathAlternation(WORKSPACE_IA_AFFECTED_PATHS)})$`),
@@ -4552,11 +4560,12 @@ export const AFFECTED_GROUPS = Object.freeze([
     { unitFiles: ['lib/v34/visual-assets.test.ts'] }),
   // SOTAWIRE measurement route and default-OFF switchboard (PR #460, 2026-12-18): the measurement-only
   // route is closed unless its env gate is set, and every SOTA module is inert without an explicit input.sota.
+  // Runtime gate (2026-12-22): sota-rollout.ts, the only fail-closed env path from Ask/Search to input.sota (docs-v1 / memory-v1).
   // Its own suites (including the flag-off golden) run here; retrieval-pipeline, retrieval-profile and
   // route-classification already have owners of their own.
   affectedGroup('sotawire-measurement',
-    /^nextjs\/(?:app\/api\/internal\/sota-measurement\/search\/route\.ts|docs\/research\/SOTA1_MEMORY_DESIGN_2026-12-13\.md|lib\/__fixtures__\/sota-wiring\/[A-Za-z0-9_.-]+\.(?:json|ts)|lib\/(?:conversation-turns|exact-terms|multihop-planning|relative-date|temporal-validity|sota-measurement|sota-wiring|sota-reader|sota-reader-wiring)(?:\.test)?\.ts|lib\/ask-sota-reader\.test\.ts|lib\/(?:retrieval-sota-flag-matrix|retrieval-sota-flag-off|retrieval-sota-wiring|sota-measurement-route|sota-wiring)\.test\.ts)$/,
-    { unitFiles: ['lib/conversation-turns.test.ts', 'lib/exact-terms.test.ts', 'lib/multihop-planning.test.ts', 'lib/relative-date.test.ts', 'lib/retrieval-sota-flag-matrix.test.ts', 'lib/retrieval-sota-flag-off.test.ts', 'lib/retrieval-sota-wiring.test.ts', 'lib/sota-measurement-route.test.ts', 'lib/sota-reader.test.ts', 'lib/sota-reader-wiring.test.ts', 'lib/ask-sota-reader.test.ts', 'lib/sota-wiring.test.ts', 'lib/temporal-validity.test.ts'] }),
+    /^nextjs\/(?:app\/api\/internal\/sota-measurement\/search\/route\.ts|docs\/research\/SOTA1_MEMORY_DESIGN_2026-12-13\.md|lib\/__fixtures__\/sota-wiring\/[A-Za-z0-9_.-]+\.(?:json|ts)|lib\/(?:conversation-turns|exact-terms|multihop-planning|relative-date|temporal-validity|sota-measurement|sota-wiring|sota-rollout|sota-reader|sota-reader-wiring)(?:\.test)?\.ts|lib\/ask-sota-reader\.test\.ts|lib\/(?:retrieval-sota-flag-matrix|retrieval-sota-flag-off|retrieval-sota-wiring|sota-measurement-route|sota-rollout-routes|sota-wiring)\.test\.ts)$/,
+    { unitFiles: ['lib/conversation-turns.test.ts', 'lib/exact-terms.test.ts', 'lib/multihop-planning.test.ts', 'lib/relative-date.test.ts', 'lib/retrieval-sota-flag-matrix.test.ts', 'lib/retrieval-sota-flag-off.test.ts', 'lib/retrieval-sota-wiring.test.ts', 'lib/sota-measurement-route.test.ts', 'lib/sota-reader.test.ts', 'lib/sota-reader-wiring.test.ts', 'lib/ask-sota-reader.test.ts', 'lib/sota-rollout.test.ts', 'lib/sota-rollout-routes.test.ts', 'lib/sota-wiring.test.ts', 'lib/temporal-validity.test.ts'] }),
   // Retrieval SOTA (2026-12-19, PR #461): sota-fusion source/test, the ablation
   // dry test and the shared lexical tokenizer added in PR #466 (its own suite plus
   // every suite that imports it directly). PR #474 adds Anchor-3 packing: its own
@@ -4564,10 +4573,11 @@ export const AFFECTED_GROUPS = Object.freeze([
   // Patch 3 (2026-12-19): local-ppr and link-expansion source/test.
   // Source 1 shaping (2026-12-21): lexical-source-one source/test (opt-in sota.sourceOne; role-aware re-order and frame-phrase strip).
   // A1c (2026-12-21): query-hygiene source/test (opt-in sota.queryHygiene; query-side tokens for Source 1).
+  // One unit per session (2026-12-21): session-unit-selection source/test (opt-in sota.oneUnitPerSession; final top-K selection rule).
   // Retrieval-only logic, no route/DB/browser lane needed. Never nativeReuse.
   affectedGroup('retrieval-sota',
-    /^nextjs\/lib\/(?:(?:local-ppr|link-expansion|sota-fusion|anchor-packing|lexical-source-one|query-hygiene)(?:\.test)?|retrieval-sota-ablation-dry\.test|lexical-tokens(?:\.test)?)\.ts$/,
-    { unitFiles: ['lib/anchor-packing.test.ts', 'lib/ask-evidence-window.test.ts', 'lib/lexical-source-one.test.ts', 'lib/lexical-tokens.test.ts', 'lib/link-expansion.test.ts', 'lib/local-ppr.test.ts', 'lib/multihop-planning.test.ts', 'lib/query-hygiene.test.ts', 'lib/retrieval-cd-characterisation.test.ts', 'lib/retrieval-pipeline-korean-smoke.test.ts', 'lib/retrieval-sota-ablation-dry.test.ts', 'lib/retrieval-sota-wiring.test.ts', 'lib/sota-fusion.test.ts', 'lib/sota-wiring.test.ts'] }),
+    /^nextjs\/lib\/(?:(?:local-ppr|link-expansion|sota-fusion|anchor-packing|lexical-source-one|query-hygiene|session-unit-selection)(?:\.test)?|retrieval-sota-ablation-dry\.test|lexical-tokens(?:\.test)?)\.ts$/,
+    { unitFiles: ['lib/anchor-packing.test.ts', 'lib/ask-evidence-window.test.ts', 'lib/lexical-source-one.test.ts', 'lib/lexical-tokens.test.ts', 'lib/link-expansion.test.ts', 'lib/local-ppr.test.ts', 'lib/multihop-planning.test.ts', 'lib/query-hygiene.test.ts', 'lib/retrieval-cd-characterisation.test.ts', 'lib/retrieval-pipeline-korean-smoke.test.ts', 'lib/retrieval-sota-ablation-dry.test.ts', 'lib/retrieval-sota-wiring.test.ts', 'lib/session-unit-selection.test.ts', 'lib/sota-fusion.test.ts', 'lib/sota-wiring.test.ts'] }),
   // R1 user-turn dense (2026-12-21, s55 real-dense design 3.1): the pure text projection, and the three suites that
   // drive the opt-in companion profile through the REAL compile orchestrator, the profile builder/compatibility check and
   // the pipeline's dense channel (retrieval-compile.ts, retrieval-profile.ts, retrieval-store.ts and retrieval-pipeline.ts keep
@@ -4657,8 +4667,10 @@ export const AFFECTED_GROUPS = Object.freeze([
   // compiler's claim extractor uses ("FIG. 1" no longer splits at the full stop). Its own suite plus
   // the compiler and retrieval-unit suites that drive claim extraction. Retrieval-only logic; no
   // route, DB or browser lane. Never nativeReuse.
-  affectedGroup('retrieval-claim-sentences', /^nextjs\/lib\/claim-sentences(?:\.test)?\.ts$/,
-    { unitFiles: ['lib/claim-sentences.test.ts', 'lib/collection-compiler.test.ts', 'lib/retrieval-units.test.ts'] }),
+  // 40Q audit F5 (2026-12-21) adds the claim length policy beside it (claim-length.ts: an over-500-character
+  // sentence is cut at clause boundaries instead of dropped), and the compiler suite that pins it end to end.
+  affectedGroup('retrieval-claim-sentences', /^nextjs\/lib\/(?:claim-(?:sentences|length)(?:\.test)?|collection-compiler\.test)\.ts$/,
+    { unitFiles: ['lib/claim-length.test.ts', 'lib/claim-sentences.test.ts', 'lib/collection-compiler.test.ts', 'lib/retrieval-units.test.ts'] }),
   // World-graph field counts (2026-12-21): the per-filing claim counts the opening films' field splits its
   // clusters by are read off the compiled Explore sample, so they move with the claim splitter. The graph
   // suite pins the proportions; the sample and solution-proof suites pin the counts they are quoted from.
@@ -4677,6 +4689,14 @@ export const AFFECTED_GROUPS = Object.freeze([
   // v35-library-eval: the 15 exact paths above select 7 direct suites and no browser suite.
   affectedGroup('v35-library-eval', new RegExp(`^(?:${exactPathAlternation(V35_LIBRARY_EVAL_AFFECTED_PATHS)})$`),
     { unitFiles: V35_LIBRARY_EVAL_AFFECTED_UNIT_FILES }),
+  // No coloured left-accent bars (2026-12-21, PR #559): the four endpoints the sweep touched that had no owner.
+  // lib/no-left-accent-bars.test.ts is the new guard that reads every stylesheet for a coloured single-edge
+  // left border; components/compile-stage.module.css, landing-v2/compiler-specimen.module.css and
+  // landing-v2/scenes/proof.module.css are module sheets it scans. The compile-stage suite reads its own sheet.
+  // Product UI, so never nativeReuse; no browser, database or worker lane.
+  affectedGroup('no-left-accent-bars',
+    /^nextjs\/(?:lib\/no-left-accent-bars\.test\.ts|components\/(?:compile-stage|landing-v2\/compiler-specimen|landing-v2\/scenes\/proof)\.module\.css)$/,
+    { unitFiles: ['lib/no-left-accent-bars.test.ts', 'components/compile-stage.test.tsx'] }),
   ...Object.entries({ ...V34_PROGRAM_AFFECTED_OWNERS, ...V34_PROGRAM_PENDING_OWNERS }).map(([group, { paths, boundPaths = [], unitFiles, browserFiles, externalChecks }]) =>
     affectedGroup(group, new RegExp(`^nextjs/(?:${exactPathAlternation([...paths, ...boundPaths])})$`), { unitFiles, browserFiles, externalChecks, requireExecutedCheck: true })),
 ]);const regularModes = ['100644', '100755'];

@@ -114,7 +114,9 @@ const FINANCIAL_CONCEPTS: readonly FinancialConcept[] = [
   },
   {
     conceptId: "free_cash_flow",
-    triggers: ["free cash flow", "free cash flows", "fcf"],
+    // "cashflow" is the one-word spelling analysts use (40Q q-c07: "Free cashflow conversion").
+    // Triggers match contiguous *word tokens*, so "free cash flow" never matches it.
+    triggers: ["free cash flow", "free cash flows", "free cashflow", "free cashflows", "cashflow", "fcf"],
     aliases: [
       "net cash provided by operating activities",
       "purchases of property plant and equipment",

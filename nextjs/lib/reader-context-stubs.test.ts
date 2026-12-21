@@ -85,3 +85,56 @@ describe("preferSubstantiveReaderCandidates", () => {
     expect(preferSubstantiveReaderCandidates([], describeUnit)).toEqual([]);
   });
 });
+
+describe("isReaderContextStub: dangling citation and date abbreviations (40Q audit stub rule)", () => {
+  it.each([
+    "Methods are exemplified by U.S.",
+    "As disclosed in U.S.",
+    "See U.S.",
+    "The sensor is disclosed in U.S. Pat.",
+    "Cited in Pat.",
+    "A continuation of application Ser.",
+    "filed on Aug.",
+    "No, 294,690, filed on Aug.",
+    "The patent issued on Jan.",
+    "Published in Vol.",
+    "See Appl.",
+  ])("flags %j on a claim and on a section", (text) => {
+    expect(isReaderContextStub("claim", text)).toBe(true);
+    expect(isReaderContextStub("section", text)).toBe(true);
+  });
+
+  it.each([
+    "Sales grew in the U.S.",
+    "Revenue was highest in the U.S.",
+    "Canada and U.S.",
+    "He moved to the U.S.",
+    "I met Pat.",
+    "Hello Pat.",
+    "Tom and Pat.",
+    "It happened in May.",
+    "Heat for 5 sec.",
+    "The answer is no.",
+    "Disclosed in U.S. Pat. No. 3,754,303.",
+    "Filed on Aug. 1, 1988.",
+    "Exemplified by U.S. companies.",
+  ])("keeps complete or number-bearing %j", (text) => {
+    expect(isReaderContextStub("claim", text)).toBe(false);
+  });
+
+  it("keeps a longer sentence that merely ends on the abbreviation, and multi-line text", () => {
+    expect(isReaderContextStub(
+      "claim",
+      "The heat exchanger of the preferred embodiment operates as described in the earlier filing which was disclosed in U.S.",
+    )).toBe(false);
+    expect(isReaderContextStub("section", "Assignee: Band-It-Idex\nfiled on Aug.")).toBe(false);
+  });
+
+  it("drops a citation stub from the reader packet while keeping substantive units", () => {
+    const candidates = [
+      { id: "stub", unitType: "claim", text: "As exemplified by U.S." },
+      { id: "real", unitType: "claim", text: "The clamp tightens around the hose when the band is pulled." },
+    ];
+    expect(preferSubstantiveReaderCandidates(candidates, (c) => c).map((c) => c.id)).toEqual(["real"]);
+  });
+});
