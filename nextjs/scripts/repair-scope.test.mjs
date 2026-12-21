@@ -4284,6 +4284,23 @@ test('affected Wave 2 R4 reader forensics owners: q-b08 fixture, LoCoMo context,
   }
 });
 
+test('affected Wave 2 R5 aspect packing owners: aspect winners and unit compaction map exactly', () => {
+  const unitFiles = ['lib/anchor-packing.test.ts', 'lib/aspect-winners.test.ts', 'lib/multihop-planning.test.ts',
+    'lib/retrieval-pipeline.test.ts', 'lib/retrieval-r4-abstain.test.ts', 'lib/unit-compaction.test.ts'];
+  for (const path of ['nextjs/lib/aspect-winners.ts', 'nextjs/lib/aspect-winners.test.ts',
+    'nextjs/lib/unit-compaction.ts', 'nextjs/lib/unit-compaction.test.ts']) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['retrieval-aspect-packing-r5'], path);
+    const map = affectedMap([affectedRecord('A', [path], '000000', '100644')]);
+    assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles],
+      [[], [], ['retrieval-aspect-packing-r5'], [...unitFiles].sort(), []], path);
+  }
+  for (const sibling of ['nextjs/lib/aspect-winners.ts.bak', 'nextjs/lib/aspect-winners-extra.ts',
+    'nextjs/lib/unit-compaction.tsx', 'nextjs/lib/unit-compaction-extra.ts']) {
+    const unknown = affectedMap([affectedRecord('A', [sibling], '000000')]);
+    assert.deepEqual([unknown.failures, unknown.unmappedPaths], [['unmapped changed endpoint: ' + sibling], [sibling]], sibling);
+  }
+});
+
 test('affected PR #530 routes metadata and 404 cleanup owner maps its nine exact endpoints to their two suites', () => {
   const paths = ['nextjs/app/customers/page.tsx', 'nextjs/app/film-2/page.tsx', 'nextjs/app/film-3/page.tsx',
     'nextjs/app/film-4/page.tsx', 'nextjs/app/research/experiments/page.tsx', 'nextjs/components/policy-jump-index.tsx',

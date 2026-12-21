@@ -4625,6 +4625,12 @@ export const AFFECTED_GROUPS = Object.freeze([
   affectedGroup('retrieval-reader-forensics-r4',
     /^nextjs\/lib\/(?:__fixtures__\/qb08-table-unit\.ts|locomo-chunk-context(?:\.test)?\.ts|reader-context-stubs(?:\.test)?\.ts|retrieval-r4-abstain\.test\.ts)$/,
     { unitFiles: ['lib/financial-concept-expansion.test.ts', 'lib/locomo-chunk-context.test.ts', 'lib/reader-context-stubs.test.ts', 'lib/retrieval-pipeline.test.ts', 'lib/retrieval-r4-abstain.test.ts', 'lib/table-normalization.test.ts'] }),
+  // Wave 2 R5 abstain forensics (2026-12-21): per-aspect winner selection and query-focused unit compaction
+  // used by anchor packing, with the decomposition (PP&E / compound-name / stated-formula) and packing suites
+  // they compose with. Retrieval-only logic; no route, DB or browser lane. Never nativeReuse.
+  affectedGroup('retrieval-aspect-packing-r5',
+    /^nextjs\/lib\/(?:aspect-winners|unit-compaction)(?:\.test)?\.ts$/,
+    { unitFiles: ['lib/anchor-packing.test.ts', 'lib/aspect-winners.test.ts', 'lib/multihop-planning.test.ts', 'lib/retrieval-pipeline.test.ts', 'lib/retrieval-r4-abstain.test.ts', 'lib/unit-compaction.test.ts'] }),
   // P0 dark unification (2026-12-21, PR #527): the two endpoints that move onto the one dark ground
   // (#0b1012) and had no owner. app/auth/callback/layout.tsx declares the callback's viewport themeColor
   // and is read by the page-metadata suite; components/change-inbox.module.css is the inbox panel's
