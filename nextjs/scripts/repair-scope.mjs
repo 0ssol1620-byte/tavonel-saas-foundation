@@ -4681,6 +4681,14 @@ export const AFFECTED_GROUPS = Object.freeze([
   affectedGroup('p0-dark-unify',
     /^nextjs\/(?:app\/auth\/callback\/layout\.tsx|components\/change-inbox\.module\.css)$/,
     { unitFiles: ['lib/page-metadata.test.ts', 'lib/workspace-mobile-layout.test.ts', 'lib/change-inbox.test.ts', 'lib/v34/tokens.test.ts', 'lib/v34/route-metadata.test.ts'] }),
+  // No coloured left-accent bars (2026-12-21, PR #559): the four endpoints the sweep touched that had no owner.
+  // lib/no-left-accent-bars.test.ts is the new guard that reads every stylesheet for a coloured single-edge
+  // left border; components/compile-stage.module.css, landing-v2/compiler-specimen.module.css and
+  // landing-v2/scenes/proof.module.css are module sheets it scans. The compile-stage suite reads its own sheet.
+  // Product UI, so never nativeReuse; no browser, database or worker lane.
+  affectedGroup('no-left-accent-bars',
+    /^nextjs\/(?:lib\/no-left-accent-bars\.test\.ts|components\/(?:compile-stage|landing-v2\/compiler-specimen|landing-v2\/scenes\/proof)\.module\.css)$/,
+    { unitFiles: ['lib/no-left-accent-bars.test.ts', 'components/compile-stage.test.tsx'] }),
   ...Object.entries({ ...V34_PROGRAM_AFFECTED_OWNERS, ...V34_PROGRAM_PENDING_OWNERS }).map(([group, { paths, boundPaths = [], unitFiles, browserFiles, externalChecks }]) =>
     affectedGroup(group, new RegExp(`^nextjs/(?:${exactPathAlternation([...paths, ...boundPaths])})$`), { unitFiles, browserFiles, externalChecks, requireExecutedCheck: true })),
 ]);const regularModes = ['100644', '100755'];

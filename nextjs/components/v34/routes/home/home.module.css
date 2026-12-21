@@ -249,11 +249,10 @@
   padding-top: 0;
 }
 
-/* The source's own sentence behind a mint rule, then who said it (13px). */
+/* The source's own sentence, then who said it (13px). */
 .quote {
   margin: 0;
-  padding: 2px 0 2px 16px;
-  border-left: 2px solid var(--v34-lime);
+  padding: 2px 0;
 }
 
 .quoteText {
@@ -739,14 +738,13 @@
   padding: clamp(16px, 2.2vw, 24px) clamp(14px, 2vw, 22px);
 }
 
-/* The answer reads first, full width, above the evidence row (Dots Proof Trace), on a mint rail. */
+/* The answer reads first, full width, above the evidence row (Dots Proof Trace). */
 .answerFirst {
   position: relative;
   z-index: 1;
   min-width: 0;
   padding: clamp(16px, 2.2vw, 24px) clamp(14px, 2vw, 22px);
   border-bottom: 1px solid var(--v34-fg-rule);
-  box-shadow: inset 3px 0 0 var(--v34-lime);
 }
 
 .windowKicker {
