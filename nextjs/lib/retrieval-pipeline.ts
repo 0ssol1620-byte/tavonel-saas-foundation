@@ -1387,30 +1387,50 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
       const speaker = !startsWithLocomoTurnLabel(unit.text) && labels[0]!.turnNumber > 1;
       if (heading || speaker) pendingContext.push({ unit, heading, speaker });
     }
-    const pagesByDocument = new Map<string, number>();
-    const notePage = (unit: StoredUnitRow) => {
+    /*
+      One bounded look-back per (document, page), not one per document at its highest page.
+      loadSectionChunksForDocument returns the newest pages first and stops at
+      MAX_SECTION_LOOKBACK_ROWS, so a single load up to a document's highest selected page
+      returns only the chunks nearest that page. Wave 2 R5 locomo_c06_q010: D5:1 (page 4) was
+      packed beside D31 chunks (pages 25-26); the shared load went up to page 26, returned the
+      newest pages only, and never saw the "Session 5 -- 12 April, 2022" heading on page 4, so
+      "last week" stayed unresolved (R3, before #533 let pendingContext chunks raise the shared
+      page, resolved it). Each unit now looks back from its own page, so a far-later selected
+      chunk cannot push its neighbours' headings out of the window.
+    */
+    const lookbackKey = (unit: StoredUnitRow): string | null => {
       const page = unit.pageNumber1;
-      if (page === null || !Number.isInteger(page) || page < 1) return;
-      pagesByDocument.set(unit.documentId, Math.max(pagesByDocument.get(unit.documentId) ?? 0, page));
+      if (page === null || !Number.isInteger(page) || page < 1) return null;
+      return `${unit.documentId}\u0000${page}`;
+    };
+    const lookbackTargets = new Map<string, { documentId: string; upToPageNumber1: number }>();
+    const noteLookback = (unit: StoredUnitRow) => {
+      const key = lookbackKey(unit);
+      if (key === null) return;
+      lookbackTargets.set(key, { documentId: unit.documentId, upToPageNumber1: unit.pageNumber1! });
     };
     for (const entry of pending) {
-      if (entry.needsLookup) notePage(entry.unit);
+      if (entry.needsLookup) noteLookback(entry.unit);
     }
-    for (const entry of pendingContext) notePage(entry.unit);
-    const chunksByDocument = new Map<string, Awaited<ReturnType<typeof loadSectionChunksForDocument>>>();
-    for (const [documentId, upToPageNumber1] of pagesByDocument) {
-      chunksByDocument.set(documentId, await loadSectionChunksForDocument({
+    for (const entry of pendingContext) noteLookback(entry.unit);
+    const chunksByLookback = new Map<string, Awaited<ReturnType<typeof loadSectionChunksForDocument>>>();
+    await Promise.all([...lookbackTargets].map(async ([key, target]) => {
+      chunksByLookback.set(key, await loadSectionChunksForDocument({
         workspaceKey: input.workspaceKey,
         compileRunId,
-        documentId,
-        upToPageNumber1,
+        documentId: target.documentId,
+        upToPageNumber1: target.upToPageNumber1,
       }));
-    }
+    }));
+    const lookbackFor = (unit: StoredUnitRow) => {
+      const key = lookbackKey(unit);
+      return key === null ? undefined : chunksByLookback.get(key);
+    };
     for (const entry of pending) {
       let text = entry.selfNormalized;
       const page = entry.unit.pageNumber1;
       if (entry.needsLookup && page !== null && Number.isInteger(page) && page >= 1) {
-        const loaded = chunksByDocument.get(entry.unit.documentId);
+        const loaded = lookbackFor(entry.unit);
         if (loaded && !loaded.ok) {
           const degradation = `sota session heading lookup skipped: ${loaded.code}`;
           if (!degradations.includes(degradation)) degradations.push(degradation);
@@ -1424,7 +1444,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
     for (const entry of pendingContext) {
       const page = entry.unit.pageNumber1;
       if (page === null || !Number.isInteger(page) || page < 1) continue;
-      const loaded = chunksByDocument.get(entry.unit.documentId);
+      const loaded = lookbackFor(entry.unit);
       if (!loaded) continue;
       if (!loaded.ok) {
         const degradation = `sota session heading lookup skipped: ${loaded.code}`;

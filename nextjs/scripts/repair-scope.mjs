@@ -4633,6 +4633,12 @@ export const AFFECTED_GROUPS = Object.freeze([
   affectedGroup('retrieval-aspect-packing-r5',
     /^nextjs\/lib\/(?:aspect-winners|unit-compaction)(?:\.test)?\.ts$/,
     { unitFiles: ['lib/anchor-packing.test.ts', 'lib/aspect-winners.test.ts', 'lib/multihop-planning.test.ts', 'lib/retrieval-pipeline.test.ts', 'lib/retrieval-r4-abstain.test.ts', 'lib/unit-compaction.test.ts'] }),
+  // Wave 2 R5 claim-sentence splitting (2026-12-21): the abbreviation-aware sentence splitter the
+  // compiler's claim extractor uses ("FIG. 1" no longer splits at the full stop). Its own suite plus
+  // the compiler and retrieval-unit suites that drive claim extraction. Retrieval-only logic; no
+  // route, DB or browser lane. Never nativeReuse.
+  affectedGroup('retrieval-claim-sentences', /^nextjs\/lib\/claim-sentences(?:\.test)?\.ts$/,
+    { unitFiles: ['lib/claim-sentences.test.ts', 'lib/collection-compiler.test.ts', 'lib/retrieval-units.test.ts'] }),
   // P0 dark unification (2026-12-21, PR #527): the two endpoints that move onto the one dark ground
   // (#0b1012) and had no owner. app/auth/callback/layout.tsx declares the callback's viewport themeColor
   // and is read by the page-metadata suite; components/change-inbox.module.css is the inbox panel's

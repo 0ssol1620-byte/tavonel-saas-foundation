@@ -4272,6 +4272,20 @@ test('affected PR #526 retrieval owners: financial concepts, metric fallback, ta
   }
 });
 
+test('affected Wave 2 R5 claim-sentence owners: the splitter and its suite map exactly to the compiler and unit suites', () => {
+  const unitFiles = ['lib/claim-sentences.test.ts', 'lib/collection-compiler.test.ts', 'lib/retrieval-units.test.ts'];
+  for (const path of ['nextjs/lib/claim-sentences.ts', 'nextjs/lib/claim-sentences.test.ts']) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['retrieval-claim-sentences'], path);
+    const map = affectedMap([affectedRecord('A', [path], '000000', '100644')]);
+    assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles],
+      [[], [], ['retrieval-claim-sentences'], [...unitFiles].sort(), []], path);
+  }
+  for (const sibling of ['nextjs/lib/claim-sentences.ts.bak', 'nextjs/lib/claim-sentences-extra.ts', 'nextjs/lib/claim-sentence.ts']) {
+    const unknown = affectedMap([affectedRecord('A', [sibling], '000000')]);
+    assert.deepEqual([unknown.failures, unknown.unmappedPaths], [['unmapped changed endpoint: ' + sibling], [sibling]], sibling);
+  }
+});
+
 test('affected Wave 2 R4 reader forensics owners: q-b08 fixture, LoCoMo context, stub filtering and abstain suite map exactly', () => {
   const unitFiles = ['lib/financial-concept-expansion.test.ts', 'lib/locomo-chunk-context.test.ts', 'lib/reader-context-stubs.test.ts',
     'lib/retrieval-pipeline.test.ts', 'lib/retrieval-r4-abstain.test.ts', 'lib/table-normalization.test.ts'];
