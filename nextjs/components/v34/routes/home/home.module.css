@@ -540,8 +540,10 @@
   position: absolute;
   top: 100%;
   left: 50%;
+  width: 2px;
   height: 24px;
-  border-left: 2px solid var(--v34-lime);
+  background: var(--v34-lime);
+  color: var(--v34-lime);
   box-shadow: 0 0 10px var(--v34-glow-mint-strong);
 }
 
@@ -1080,7 +1082,8 @@
   }
 
   .origin::after {
-    border-left-color: CanvasText;
+    background: CanvasText;
+    color: CanvasText;
   }
 
   .accent,
