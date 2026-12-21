@@ -365,7 +365,7 @@
 .pricing-page[data-v34-chrome="deep"] .plan .price { color: var(--v34-d-ink); }
 .pricing-page[data-v34-chrome="deep"] .plan .price-period { color: var(--v34-d-ink-2); }
 /* The boundary note above the plans, and the purchase outcome. */
-.pricing-page[data-v34-chrome="deep"] .pricing-context .paper-purchase-boundary { border-left-color: var(--v34-d-hair-16); background: transparent; }
+.pricing-page[data-v34-chrome="deep"] .pricing-context .paper-purchase-boundary { background: transparent; }
 .pricing-page[data-v34-chrome="deep"] .paper-purchase-boundary p { color: var(--v34-d-ink-2); }
 .pricing-page[data-v34-chrome="deep"] .paper-purchase-boundary a { color: var(--v34-d-link); }
 .pricing-page[data-v34-chrome="deep"] .pricing-purchase { border-top-color: var(--v34-d-ink); }

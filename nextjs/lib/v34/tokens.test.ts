@@ -690,7 +690,7 @@ describe("deep-ground follow-up: the action blue, and the error boundary's docum
       expect(css, `${file}: an edge in --tv-action-hover, never --tv-action`).not.toMatch(/(?:outline|border[\w-]*)\s*:[^;}]*var\(--tv-action\)/);
     }
     expect(read("components/public-package-proof.module.css")).toMatch(/:focus-visible\s*\{\s*outline:\s*3px solid var\(--tv-action-hover\);/);
-    expect(read("components/explore/evidence-workbench.module.css")).toMatch(/\.result > blockquote\s*\{[^}]*border-left:\s*3px solid var\(--tv-action-hover\);/);
+    expect(read("components/explore/evidence-workbench.module.css")).toMatch(/\.result > blockquote\s*\{[^}]*border:\s*1px solid color-mix\(in srgb, var\(--tv-action-hover\)/);
   });
 
   it("gives the deep /evaluation form's disabled button the global disabled pair, not the paper action fill", () => {

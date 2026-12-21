@@ -105,10 +105,9 @@
   display: grid;
   gap: 8px;
   padding: 16px;
-  border: 1px solid var(--hairline-hi);
-  border-left: 3px solid var(--changed);
+  border: 1px solid color-mix(in srgb, var(--changed) 40%, var(--hairline-hi));
   border-radius: var(--r-inst);
-  background: var(--g1);
+  background: color-mix(in srgb, var(--changed) 6%, var(--g1));
 }
 
 .original h3 {

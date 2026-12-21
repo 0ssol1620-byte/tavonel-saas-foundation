@@ -186,11 +186,13 @@ body:has(.one-path-workspace) {
   font-size: 15px;
   letter-spacing: 0;
 }
-/* Section ownership uses the same blue selection cue on phone as the desktop underline. */
+/* Section ownership on phone is a tinted, fully outlined row (no coloured left bar). */
 .one-path-mobile-nav .mobile-nav-direct[aria-current="page"],
 .one-path-mobile-nav .mobile-nav-direct[aria-current="location"] {
   color: var(--text-hi);
-  box-shadow: inset 2px 0 0 var(--tv-action-on-dark);
+  background: color-mix(in srgb, var(--tv-action-on-dark) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tv-action-on-dark) 45%, transparent);
+  border-radius: 8px;
 }
 .one-path-mobile-nav .mobile-nav-signin {
   border-top: 1px solid var(--border-dark, var(--hairline));

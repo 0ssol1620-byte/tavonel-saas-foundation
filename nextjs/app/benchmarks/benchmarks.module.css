@@ -369,10 +369,9 @@
   display: grid;
   gap: 8px;
   padding: 16px 18px;
-  border: 1px solid var(--hairline-hi);
-  border-left: 2px solid var(--unresolved);
+  border: 1px solid color-mix(in srgb, var(--unresolved) 40%, var(--hairline-hi));
   border-radius: var(--r-paper-lg);
-  background: var(--g1);
+  background: color-mix(in srgb, var(--unresolved) 5%, var(--g1));
   max-width: 76ch;
 }
 .notSupportedMark {
