@@ -138,3 +138,36 @@ describe("sotaRetrievalLogFields", () => {
     expect(sotaRetrievalLogFields(gate, "ask", A, undefined)).toMatchObject({ bm25Count: 0, expandedPoolCount: 0 });
   });
 });
+
+describe("profile `auto`: docs-v1 unless the operator listed the collection as conversational", () => {
+  const MEM = "TAVONEL_SOTA_RETRIEVAL_MEMORY_COLLECTIONS";
+  const auto = (scope: string | undefined, memory?: string): Record<string, string | undefined> =>
+    ({ ...env("auto", scope), [MEM]: memory });
+
+  it("serves docs-v1 to every collection under `all`, and memory-v1 only to the listed ids", () => {
+    expect(resolveSotaRetrievalGate(auto("all"), A)?.profile).toBe("docs-v1");
+    expect(resolveSotaRetrievalGate(auto("all", `collections:${B}`), A)?.profile).toBe("docs-v1");
+    const mem = resolveSotaRetrievalGate(auto("all", `collections:${B}`), B)!;
+    expect(mem.profile).toBe("memory-v1");
+    expect(mem.sota).toMatchObject({ distinctSourceAnchors: true });
+  });
+
+  it("a document collection never receives a conversational flag, whatever the memory list looks like", () => {
+    for (const memory of [undefined, "", "all", "ALL", "collections:", `collections:${B}`, A, `collection:${A}`]) {
+      const gate = resolveSotaRetrievalGate(auto("all", memory), A)!;
+      expect(gate.profile, String(memory)).toBe("docs-v1");
+      for (const key of SOTA_CONVERSATIONAL_ONLY_KEYS) expect(gate.sota, `${memory} ${key}`).not.toHaveProperty(key);
+    }
+  });
+
+  it("still fails closed without a usable scope or for an unlisted collection", () => {
+    for (const scope of [undefined, "", "ALL", "collections:", "*"]) expect(resolveSotaRetrievalGate(auto(scope, `collections:${A}`), A), String(scope)).toBeNull();
+    expect(resolveSotaRetrievalGate(auto(`collections:${B}`, `collections:${A}`), A)).toBeNull();
+    expect(resolveSotaRetrievalGate(auto("all"), "")).toBeNull();
+  });
+
+  it("is case-sensitive: `Auto` is off", () => {
+    expect(resolveSotaRetrievalGate(env("Auto", "all"), A)).toBeNull();
+    expect(resolveSotaRetrievalGate(env("AUTO", "all"), A)).toBeNull();
+  });
+});
