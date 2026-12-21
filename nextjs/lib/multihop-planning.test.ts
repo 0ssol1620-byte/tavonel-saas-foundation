@@ -472,4 +472,47 @@ describe("decomposeQuestion: compound names and stated formulas (Wave 2 R5 q-c03
       "Compare Microsoft revenue in 2022",
     ]);
   });
+
+  it("keeps a comma-grouped number as one word (40Q audit F4, q-a11 U.S. Pat. No. 5,004,302)", () => {
+    const question = "Which two U.S. patent numbers exemplify a conventional anti-skid brake control system, and whose U.S. Pat. No. 5,004,302 is cited for the passage-area switching means?";
+    const result = decomposeQuestion(question);
+    // Before: three "conjunction" sub-questions, one per digit run ("No. 5", "No. 004", "No. 302").
+    expect(result.kind).toBe("single");
+    expect(result.subQuestions).toEqual([question]);
+    expect(result.truncated).toBe(false);
+    const withComma = decomposeQuestion("Which patent, U.S. Pat. No. 5,004,302, is cited for the passage-area switching means?");
+    expect(withComma.kind).toBe("single");
+    for (const text of withComma.subQuestions) expect(text).not.toMatch(/\bNo\. (?:5|004|302)(?![\d,])/u);
+  });
+
+  it("does not fabricate sub-questions from a large grouped number or a $-amount", () => {
+    expect(decomposeQuestion("Was revenue of 1,234,567 higher than in 2019?").kind).toBe("single");
+    expect(decomposeQuestion("How much is $1,577 in 2020?").kind).toBe("single");
+    expect(decomposeQuestion("What is U.S. Pat. No. 4,915,459?").subQuestions).toEqual(["What is U.S. Pat. No. 4,915,459?"]);
+  });
+
+  it("still coordinates two grouped numbers or a short list that is not grouped", () => {
+    const grouped = decomposeQuestion("Compare patents 5,004,302 and 4,915,459 in claims");
+    expect(grouped.kind).toBe("comparison");
+    expect(grouped.subQuestions).toEqual(["Compare patents 5,004,302 in claims", "Compare patents 4,915,459 in claims"]);
+    expect(decomposeQuestion("What do valves 10 and 11 do").subQuestions).toEqual(["What do valves 10 do", "What do valves 11 do"]);
+  });
+
+  it("does not turn a patent citation into a fake secondary aspect once the number is one word (q-a11, no comma after the lead)", () => {
+    for (const question of [
+      "Who is the assignee of U.S. Pat. No. 5,004,302?",
+      "The brake is described in U.S. Pat. No. 4,915,459, filed Aug. 1, 1988. Who owns it?",
+    ]) {
+      const result = decomposeQuestion(question);
+      for (const text of result.subQuestions) expect(text, question).not.toMatch(/^No\. /u);
+    }
+    expect(decomposeQuestion("Who is the assignee of U.S. Pat. No. 5,004,302?").kind).toBe("single");
+  });
+
+  it("splits a real secondary sentence after an abbreviation-bearing first sentence", () => {
+    const result = decomposeQuestion("What did U.S. Pat. No. 5,004,302 claim in FY2019? If the claim is broad, then please state that and explain why.");
+    expect(result.kind).toBe("multi_aspect");
+    expect(result.subQuestions.length).toBe(1);
+    expect(result.subQuestions[0]).toMatch(/claim is broad/u);
+  });
 });

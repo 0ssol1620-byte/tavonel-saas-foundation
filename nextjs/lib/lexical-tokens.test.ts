@@ -231,3 +231,20 @@ describe("normalizeBm25Tokens & bm25Tokens", () => {
     expect(futureDistractor).toContain("projects");
   });
 });
+
+
+describe("PPNE / PPE / capex abbreviations (40Q audit F2, q-c01 q-c02 q-c04)", () => {
+  it("adds the statement's own words beside PPNE, PPE and capex, and keeps the original token", () => {
+    expect(tokens("net PPNE for 3M")).toEqual(
+      expect.arrayContaining(["net", "ppne", "property", "plant", "equipment", "3m"]),
+    );
+    expect(tokens("average PPE")).toEqual(expect.arrayContaining(["ppe", "property", "plant", "equipment"]));
+    expect(tokens("FY2019 capex")).toEqual(expect.arrayContaining(["capex", "capital", "expenditures"]));
+  });
+
+  it("matches whole tokens only and leaves PP&E and neighbours alone", () => {
+    expect(tokens("PP&E")).toEqual(["property", "equipment"]);
+    expect(tokens("ppnet shipped steppe capexx")).toEqual(["ppnet", "shipped", "steppe", "capexx"]);
+    expect(tokens("PPE-grade equipment")).toEqual(expect.arrayContaining(["ppe", "grade", "equipment"]));
+  });
+});
