@@ -96,6 +96,51 @@ describe("expandFinancialConcepts", () => {
     expect(first.retrievalQuery).toBe(`${long} ${first.querySuffix}`);
   });
 
+  it("q-c03: fixed asset turnover expands to the verified statement line-item aliases", () => {
+    const QC03 =
+      "What is the FY2019 fixed asset turnover ratio for Activision Blizzard? Fixed asset turnover ratio is defined as: FY2019 revenue / (average PP&E between FY2018 and FY2019). Round your answer to two decimal places. Base your judgments on the information provided primarily in the statement of income and the statement of financial position.";
+    const result = expandFinancialConcepts(QC03);
+    expect(result.matches).toHaveLength(1);
+    expect(result.matches[0]!.conceptId).toBe("fixed_asset_turnover");
+    expect(result.matches[0]!.trigger).toBe("fixed asset turnover ratio");
+    expect(result.matches[0]!.aliases).toEqual([
+      "total net revenues",
+      "property and equipment net",
+      "consolidated statements of operations",
+      "consolidated balance sheets",
+      "net revenues",
+    ]);
+    expect(result.lexicalTokens).toEqual([
+      "total", "net", "revenues", "property", "equipment", "consolidated", "statements", "operations", "balance", "sheets",
+    ]);
+    expect(result.querySuffix).toBe(
+      "Related terms: total net revenues; property and equipment net; consolidated statements of operations; consolidated balance sheets",
+    );
+    expect(result.retrievalQuery).toBe(`${QC03} ${result.querySuffix}`);
+  });
+
+  it.each([
+    "fixed assets turnover ratio",
+    "Compute the Fixed-Asset Turnover for FY2019.",
+    "fixed asset turnover",
+  ])("matches the fixed asset turnover variant %j", (question) => {
+    const result = expandFinancialConcepts(question);
+    expect(result.matches.map((match) => match.conceptId)).toEqual(["fixed_asset_turnover"]);
+    expect(result.lexicalTokens).toContain("revenues");
+    expect(result.lexicalTokens).toContain("equipment");
+  });
+
+  it.each([
+    "asset turnover ratio",
+    "fixed income turnover ratio",
+    "turnover of fixed assets in 2019",
+    "total asset turnover",
+  ])("does not trigger fixed_asset_turnover on %j", (question) => {
+    const result = expandFinancialConcepts(question);
+    expect(result.matches).toEqual([]);
+    expect(result.retrievalQuery).toBe(question);
+  });
+
   it("returns the input question byte-identically when nothing matches (including empty input)", () => {
     for (const question of ["", "   ", "What was revenue?", "Gross  sales report"]) {
       const result = expandFinancialConcepts(question);

@@ -252,7 +252,7 @@ export default function LoginClient({ availability, emailSignIn = false }: { ava
         stays light (lib/client-route-weight.test.ts).
       */}
       <div className={tokens.site} data-v34-site="" style={{ display: "contents" }}>
-        <header className={`${tokens.paper} ${bar.header}`} data-v34-header="">
+        <header className={`${tokens.deep} ${bar.header}`} data-v34-header="">
           <div className={bar.inner}>
             <Link href="/" className={bar.brand} aria-label="TAVONEL home" prefetch={false}>
               <Logomark size={26} />

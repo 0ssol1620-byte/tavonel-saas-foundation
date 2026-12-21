@@ -1,4 +1,4 @@
-.studio { --studio-ink: var(--text-hi, #e8e7e2); --studio-muted: var(--text-lo, #a5a49d); --studio-faint: var(--text-lo, #a5a49d); --studio-line: var(--hairline, rgb(255 255 255 / 0.12)); --studio-panel: var(--g1, rgb(255 255 255 / 0.035)); color: var(--studio-ink); border: 1px solid var(--studio-line); border-radius: var(--r-inst-lg, 8px); overflow: hidden; background: var(--ground, #11120f); }
+.studio { min-width: 0; --studio-ink: var(--text-hi, #18241e); --studio-muted: var(--text-lo, #465b4e); --studio-faint: var(--text-lo, #465b4e); --studio-line: var(--hairline, #d8ded5); --studio-panel: var(--g1, #ffffff); color: var(--studio-ink); border: 1px solid var(--studio-line); border-radius: var(--r-inst-lg, 8px); overflow: clip; background: var(--ground, #f7f8f4); }
 .header { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 28px; padding: 24px; border-bottom: 1px solid var(--studio-line); }
 .header > div { display: grid; gap: 7px; }
 /* workspace-19: colour encodes state. "Compiled World" and "World overview" are kickers, not a
@@ -17,16 +17,18 @@
 .lenses::-webkit-scrollbar { display: none; }
 .lenses button { flex: none; min-height: 44px; padding: 12px 10px 10px; color: var(--studio-muted); background: transparent; border-bottom: 2px solid transparent; font: 500 13px var(--f-sans); letter-spacing: 0; text-transform: none; white-space: nowrap; }
 .lenses button:focus-visible { color: var(--studio-ink); }
-.lenses button[aria-selected="true"] { color: var(--studio-ink); border-color: var(--verified, #9bb8a4); }
+.lenses button[aria-selected="true"] { color: var(--studio-ink); border-color: var(--verified, #256b39); }
 .workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 320px); }
 .workspace[data-lens="overview"] { grid-template-columns: minmax(0, 1fr) minmax(220px, 280px); }
 .lensBody { min-width: 0; padding: 18px; }
-.inspector { min-width: 0; display: flex; flex-direction: column; gap: 14px; padding: 18px; border-left: 1px solid var(--studio-line); background: var(--studio-panel); }
+.lensPanel { min-width: 0; }
+.lensPanel[hidden] { display: none; }
+.inspector { min-width: 0; align-self: start; position: sticky; top: calc(var(--v34-header-h, 72px) + 12px); max-height: calc(100dvh - var(--v34-header-h, 72px) - 24px); overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 14px; padding: 18px; border-left: 1px solid var(--studio-line); background: var(--studio-panel); }
 .inspectorTitle { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .inspectorTitle button { color: var(--studio-faint); font: 500 12px var(--f-sans); }
 .inspector > strong { font-size: 18px; font-weight: 500; overflow-wrap: anywhere; }
 .inspector dl { display: grid; gap: 1px; margin: 0; background: var(--studio-line); }
-.inspector dl div { display: grid; grid-template-columns: 60px minmax(0, 1fr); gap: 10px; padding: 9px; background: var(--ground, #11120f); }
+.inspector dl div { display: grid; grid-template-columns: 60px minmax(0, 1fr); gap: 10px; padding: 9px; background: var(--ground, #f7f8f4); }
 .inspector dd { margin: 0; color: var(--studio-muted); font: 12px/1.4 var(--f-mono, monospace); overflow-wrap: anywhere; }
 .inspectorHint { margin: auto 0; display: grid; gap: 9px; }
 .inspectorHint p { margin: 0; color: var(--studio-muted); font-size: 12px; line-height: 1.6; }
@@ -47,37 +49,38 @@
 .overviewActions b { color: var(--studio-ink); font-size: 13px; font-weight: 500; }
 .overviewActions span { color: var(--verified); font: 500 12px var(--f-sans); }
 .fileList { display: grid; gap: 1px; margin: 0; padding: 0; list-style: none; background: var(--studio-line); border: 1px solid var(--studio-line); }
-.evidenceGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 1px; background: var(--studio-line); border: 1px solid var(--studio-line); max-height: 520px; overflow: auto; scrollbar-gutter: stable; }
-.evidenceCard { min-height: 150px; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 15px; color: var(--studio-muted); text-align: left; background: var(--ground, #11120f); }
+.evidenceGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 1px; background: var(--studio-line); border: 1px solid var(--studio-line); max-height: 520px; overflow: auto; scrollbar-gutter: stable; }
+.evidenceCard { min-height: 150px; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 15px; color: var(--studio-muted); text-align: left; background: var(--ground, #f7f8f4); }
 /* Selection and hover are inset rings, not outlines, so `outline` stays free for the one
    global :focus-visible ring: a focused card that is also selected still shows both. */
-.evidenceCard[data-selected="true"] { box-shadow: inset 0 0 0 2px var(--verified, #9bb8a4); }
+.evidenceCard[data-selected="true"] { box-shadow: inset 0 0 0 2px var(--verified, #256b39); }
 /* The cards are opaque and paint in DOM order, so the global ring's 2px offset on a focused card
    is painted over by its right and lower neighbours unless the focused card is lifted. This is
    the lift the deleted shared `outline` rule carried; the ring itself is still the global one. */
 .evidenceCard:focus-visible { position: relative; z-index: 1; }
 .evidenceCard span, .evidenceCard small { color: var(--studio-faint); font: 12px var(--f-mono, monospace); letter-spacing: .06em; }
-.evidenceCard span { color: var(--verified, #9bb8a4); }
+.evidenceCard span { color: var(--verified, #256b39); }
 .evidenceCard strong { flex: 1; color: var(--studio-ink); font-size: 12px; font-weight: 400; line-height: 1.55; }
-.fileList li { display: grid; grid-template-columns: minmax(220px, 1.5fr) minmax(150px, .8fr) auto minmax(220px, 1fr); align-items: center; gap: 14px; padding: 12px; background: var(--ground, #11120f); }
+.fileList li { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, .8fr) auto minmax(0, 1fr); align-items: center; gap: 14px; padding: 12px; background: var(--ground, #f7f8f4); }
 .fileList strong { font-size: 12px; font-weight: 500; overflow-wrap: anywhere; }
 .fileList span, .fileList small, .fileList code { color: var(--studio-faint); font: 12px var(--f-mono, monospace); overflow-wrap: anywhere; }
 .pagePreview { position: relative; width: min(100%, 360px); min-height: 280px; margin: 4px auto 0; border: 1px solid var(--studio-line); border-radius: var(--r-paper-lg, 4px); background: var(--ground); overflow: hidden; }
 .pagePreview > span { position: absolute; inset: 0; display: grid; place-items: center; align-content: center; gap: 10px; padding: 24px; color: var(--studio-faint); font: 12px/1.5 var(--f-sans); text-align: center; }
-.pagePreview > span button { min-height: 36px; padding: 6px 14px; color: var(--studio-ink); border: 1px solid var(--studio-line); border-radius: var(--r-inst, 6px); font: 500 12px var(--f-sans); }
+.pagePreview > span button { min-height: 44px; padding: 6px 14px; color: var(--studio-ink); border: 1px solid var(--studio-line); border-radius: var(--r-inst, 6px); font: 500 12px var(--f-sans); }
 .excerpt { margin: 0; padding: 0 0 0 10px; border-left: 2px solid var(--studio-line); color: var(--studio-ink); font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; }
 .objectEvidence { display: grid; gap: 8px; }
 .objectEvidence ul { display: grid; gap: 1px; margin: 0; padding: 0; list-style: none; background: var(--studio-line); border: 1px solid var(--studio-line); }
-.objectEvidence li > button, .objectEvidence li > p { width: 100%; min-width: 0; display: grid; gap: 4px; margin: 0; padding: 9px; text-align: left; background: var(--ground, #11120f); }
+.objectEvidence li > button, .objectEvidence li > p { width: 100%; min-width: 0; display: grid; gap: 4px; margin: 0; padding: 9px; text-align: left; background: var(--ground, #f7f8f4); }
 .objectEvidence b { color: var(--studio-ink); font: 500 12px var(--f-mono, monospace); overflow-wrap: anywhere; }
 .objectEvidence small { color: var(--studio-faint); font: 12px/1.4 var(--f-sans); overflow-wrap: anywhere; }
-.objectEvidence li > button small { color: var(--verified, #9bb8a4); }
+.objectEvidence li > button small { color: var(--verified, #256b39); }
 /* Same lift as .evidenceCard: opaque neighbours would otherwise paint over the global focus ring. */
 .objectEvidence li > button:focus-visible { position: relative; z-index: 1; }
 .objectEvidence > p { margin: 0; color: var(--studio-muted); font-size: 12px; line-height: 1.6; }
 @media (max-width: 1100px) { .overviewMetrics { grid-template-columns: repeat(2, 1fr); } }
-@media (max-width: 980px) { .header { grid-template-columns: minmax(0, 1fr); } .header dl { width: 100%; } .workspace, .workspace[data-lens="overview"] { grid-template-columns: minmax(0, 1fr); } .inspector { border-top: 1px solid var(--studio-line); border-left: 0; } .pagePreview { margin-left: 0; } }
-@media (max-width: 640px) { .header { padding: 18px; } .header dl { grid-template-columns: repeat(2, minmax(0, 1fr)); } .header dl div:nth-child(3) { border-left: 0; border-top: 1px solid var(--studio-line); } .header dl div:nth-child(4) { border-top: 1px solid var(--studio-line); } .lensBody, .inspector { padding: 12px; } .fileList li { grid-template-columns: minmax(0, 1fr); gap: 7px; } .overviewMetrics, .overviewActions { grid-template-columns: 1fr; } .overviewMetrics article { min-height: 96px; } }
+@media (max-width: 980px) { .header { grid-template-columns: minmax(0, 1fr); } .header dl { width: 100%; } .workspace, .workspace[data-lens="overview"] { grid-template-columns: minmax(0, 1fr); } .inspector { position: static; max-height: none; overflow: visible; border-top: 1px solid var(--studio-line); border-left: 0; } .pagePreview { margin-left: 0; } }
+@media (max-width: 900px) { .fileList li { grid-template-columns: minmax(0, 1fr); gap: 7px; } }
+@media (max-width: 640px) { .header { padding: 18px; } .header dl { grid-template-columns: repeat(2, minmax(0, 1fr)); } .header dl div:nth-child(3) { border-left: 0; border-top: 1px solid var(--studio-line); } .header dl div:nth-child(4) { border-top: 1px solid var(--studio-line); } .lensBody, .inspector { padding: 12px; } .fileList li { grid-template-columns: minmax(0, 1fr); gap: 7px; } .evidenceGrid { max-height: none; overflow: visible; scrollbar-gutter: auto; } .overviewMetrics, .overviewActions { grid-template-columns: 1fr; } .overviewMetrics article { min-height: 96px; } }
 @media (prefers-reduced-motion: reduce) { .studio *, .studio *::before, .studio *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; } }
 
 /* Hover, in one gated place: TOKEN_CONTRACT_0917 wraps every :hover in (hover: hover) and
@@ -86,8 +89,8 @@
 @media (hover: hover) and (pointer: fine) {
   .lenses button:hover { color: var(--studio-ink); }
   .overviewActions button:hover { border-color: color-mix(in srgb, var(--verified) 50%, var(--studio-line)); background: color-mix(in srgb, var(--verified) 5%, var(--studio-panel)); }
-  .evidenceCard:hover:not([data-selected="true"]) { box-shadow: inset 0 0 0 1px var(--verified, #9bb8a4); }
-  .objectEvidence li > button:hover, .pagePreview > span button:hover { box-shadow: inset 0 0 0 1px var(--verified, #9bb8a4); }
+  .evidenceCard:hover:not([data-selected="true"]) { box-shadow: inset 0 0 0 1px var(--verified, #256b39); }
+  .objectEvidence li > button:hover, .pagePreview > span button:hover { box-shadow: inset 0 0 0 1px var(--verified, #256b39); }
 }
 
 .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 16px; border-bottom: 1px solid var(--studio-line); color: var(--studio-muted); font: 500 12px var(--f-sans); }

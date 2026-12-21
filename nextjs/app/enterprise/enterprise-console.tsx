@@ -10,6 +10,7 @@
   component, which is the only thing that can take it to both routes.
 */
 import "./enterprise.css";
+import v34 from "@/components/v34/tokens.module.css";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Download, Fingerprint, Gauge, Globe2, LockKeyhole, RefreshCw, ShieldCheck } from "lucide-react";
@@ -96,7 +97,7 @@ export default function EnterpriseConsole() {
   }
 
   return (
-    <main id="main" className="enterprise-page" tabIndex={-1}>
+    <main id="main" className={`enterprise-page ${v34.site}`} tabIndex={-1}>
       <header className="enterprise-header">
         <Link href="/workspace"><ArrowLeft size={15} /> Workspace</Link>
         <span>TAVONEL / ENTERPRISE CONTROL PLANE</span>

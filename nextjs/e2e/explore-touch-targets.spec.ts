@@ -42,7 +42,7 @@ test("the World field pager stays focused and clear of the sticky header", async
   test.skip(!["390", "768"].includes(testInfo.project.name), "stacked World layout");
   await page.goto("/explore");
   await page.getByRole("button", { name: /^Relations/ }).click();
-  const card = page.getByRole("complementary", { name: "Selected field" });
+  const card = page.getByRole("complementary", { name: "Selected object" });
   const count = card.locator('[class*="pagerCount"]');
   for (const name of ["Next field", "Next field", "Previous field"]) {
     const button = card.getByRole("button", { name });

@@ -20,7 +20,10 @@
 
 import WorldCanvas from "@/components/world-visual/world-canvas";
 import ChangeDiffBar from "./change-diff-bar";
+import ExploreViewSwitch from "./view-switch";
 import ParallelView from "./parallel-view";
+import { useExploreSelection } from "./selection-store";
+import type { ExploreView } from "@/lib/explore-selection";
 import styles from "./explore-stage.module.css";
 import { EXPLORE_COPY, type ExploreChangeArrivalView, type ExploreChangeView } from "@/lib/explore-story";
 import { sourcePageLabel, sourceRegionRaster } from "@/lib/source-page-rasters";
@@ -158,9 +161,6 @@ export default function ChangeAct({
   layout,
   states,
   change,
-  selectedId,
-  onSelect,
-  onOpen,
   reduced,
   settled,
 }: {
@@ -168,18 +168,23 @@ export default function ChangeAct({
   layout: VisualLayout;
   states: Record<string, VisualState>;
   change: ExploreChangeView;
-  selectedId: string | null;
-  onSelect: (id: string) => void;
-  onOpen: (id: string) => void;
   reduced: boolean;
   settled: boolean;
 }) {
+  const { selectedId, view, selectObject, openEvidence, setView } = useExploreSelection();
+  /*
+    X-02. Change draws the same composition without a globe layer, so the shared Globe view is
+    read here as Graph; Table is the same list as in the World act. The two-option control still
+    writes the shared store, so switching views here carries back to the World act.
+  */
+  const effectiveView: Exclude<ExploreView, "globe"> = view === "table" ? "table" : "graph";
+  const changeViews: readonly ExploreView[] = ["graph", "table"];
   const inFocus = new Set(layout.placements.map((placement) => placement.id));
   const shownAffected = change.affectedNodeIds.filter((id) => inFocus.has(id)).length;
   const shownUntouched = change.untouchedNodeIds.filter((id) => inFocus.has(id)).length;
 
   return (
-    <div className={styles.changeAct}>
+    <div className={styles.changeAct} data-view={effectiveView}>
       <div className={styles.revisions}>
         <p className={styles.paneLabel}>
           {change.baseline.label.toUpperCase()} → {change.after.label.toUpperCase()}
@@ -210,17 +215,22 @@ export default function ChangeAct({
       </div>
 
       <div className={styles.changeWorld}>
-        <WorldCanvas
-          model={model}
-          layout={layout}
-          states={states}
-          selectedId={selectedId}
-          onSelect={onSelect}
-          onOpen={onOpen}
-          reduced={reduced}
-          settled={settled}
-          label="Compiled World after the 2026 filings arrived, with the objects they reached"
-        />
+        <div className={styles.viewRow}>
+          <ExploreViewSwitch value={effectiveView} views={changeViews} onChange={setView} />
+        </div>
+        {effectiveView === "table" ? null : (
+          <WorldCanvas
+            model={model}
+            layout={layout}
+            states={states}
+            selectedId={selectedId}
+            onSelect={selectObject}
+            onOpen={openEvidence}
+            reduced={reduced}
+            settled={settled}
+            label="Compiled World after the 2026 filings arrived, with the objects they reached"
+          />
+        )}
         {/*
           BA-033. The act used to open on two bare figures and close on a paragraph whose first
           clause denied a capability, so the sentence a reader took away was about what is not
@@ -309,9 +319,11 @@ export default function ChangeAct({
           model={model}
           layout={layout}
           states={states}
-          onSelect={onSelect}
-          onOpen={onOpen}
-          open={reduced}
+          selectedId={selectedId}
+          onSelect={selectObject}
+          /* X-04: "Open evidence" here opens the Evidence act, the same as in the World act. */
+          onOpen={openEvidence}
+          open={reduced || effectiveView === "table"}
         />
 
         <Timeline steps={change.timeline} />

@@ -1,4 +1,7 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+
+// The callback stands on the one dark ground (#0b1012), so the browser chrome does too.
+export const viewport: Viewport = { themeColor: "#0b1012", colorScheme: "dark" };
 
 export const metadata: Metadata = {
   alternates: { canonical: "/auth/callback" },

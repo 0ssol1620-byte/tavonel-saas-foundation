@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import PdfEvidenceViewer from "@/components/pdf-evidence-viewer";
 import WorldGraphCanvas from "@/components/world-graph-canvas";
@@ -92,6 +92,25 @@ export default function WorldStudioUltimate({ names = {}, model: currentModel, i
   const viewed = pastView ?? currentModel;
   const model = useMemo(() => (viewed && revision ? filterBySourceRevision(viewed, revision) : viewed), [viewed, revision]);
   const [lens, setLens] = useState<WorldStudioLens>(initialLens);
+  /* L-03: a lens mounts on first visit and then stays mounted (hidden when inactive), so per-lens
+     state -- graph filters, directory pages, evidence selections -- survives switching tabs. */
+  const [mountedLenses, setMountedLenses] = useState<ReadonlySet<WorldStudioLens>>(() => new Set<WorldStudioLens>([initialLens]));
+  useEffect(() => {
+    setMountedLenses((previous) => (previous.has(lens) ? previous : new Set(previous).add(lens)));
+  }, [lens]);
+  /* K-01: a tablist with roving tabindex, so Tab enters once and arrow keys move between lenses. */
+  const lensTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const moveLensFocus = (event: ReactKeyboardEvent<HTMLButtonElement>, index: number) => {
+    let next: number | null = null;
+    if (event.key === "ArrowRight" || event.key === "ArrowDown") next = (index + 1) % LENSES.length;
+    else if (event.key === "ArrowLeft" || event.key === "ArrowUp") next = (index - 1 + LENSES.length) % LENSES.length;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = LENSES.length - 1;
+    if (next === null) return;
+    event.preventDefault();
+    setLens(LENSES[next].id);
+    lensTabRefs.current[next]?.focus();
+  };
   const [localEvidenceId, setLocalEvidenceId] = useState<string | null>(null);
   const [selectedObjectId, setSelectedObjectId] = useState<string | null>(null);
   const [sourcePreview, setSourcePreview] = useState<SourcePreview | null>(null);
@@ -222,7 +241,20 @@ export default function WorldStudioUltimate({ names = {}, model: currentModel, i
       </header>
 
       <nav className={styles.lenses} role="tablist" aria-label="World lenses">
-        {LENSES.map((item) => <button key={item.id} type="button" role="tab" aria-selected={lens === item.id} aria-controls={`world-lens-${item.id}`} onClick={() => setLens(item.id)}>{item.label}</button>)}
+        {LENSES.map((item, index) => (
+          <button
+            key={item.id}
+            ref={(node) => { lensTabRefs.current[index] = node; }}
+            id={`world-lens-tab-${item.id}`}
+            type="button"
+            role="tab"
+            aria-selected={lens === item.id}
+            aria-controls={`world-lens-${item.id}`}
+            tabIndex={lens === item.id ? 0 : -1}
+            onClick={() => setLens(item.id)}
+            onKeyDown={(event) => moveLensFocus(event, index)}
+          >{item.label}</button>
+        ))}
       </nav>
 
       {currentModel && (
@@ -245,31 +277,50 @@ export default function WorldStudioUltimate({ names = {}, model: currentModel, i
       )}
 
       <div className={styles.workspace} data-lens={lens}>
-        <div id={`world-lens-${lens}`} className={styles.lensBody} role="tabpanel">
-          {lens === "overview" && (
-            !model || !overview ? <EmptyState title="No World yet">Compile sources and review a candidate to create a World you can inspect here.</EmptyState> : (
-              <div className={styles.overview}>
-                <div className={styles.overviewMetrics}>
-                  <article><span>Sources</span><strong>{overview.sources}</strong><p>documents represented by page-bound evidence</p></article>
-                  <article><span>Objects</span><strong>{model.objects.length}</strong><p>compiled semantic objects</p></article>
-                  <article><span>Relations</span><strong>{model.relations.length}</strong><p>persisted connections between objects</p></article>
-                  <article><span>Evidence coverage</span><strong>{overview.evidenceCoverage}%</strong><p>{overview.sourcedObjects} of {model.objects.length} objects carry evidence</p></article>
-                </div>
-                <div className={styles.overviewActions}>
-                  <button type="button" onClick={() => setLens("graph")}><b>See relationships</b><span>Open graph</span></button>
-                  <button type="button" onClick={() => setLens("evidence")}><b>Verify the source</b><span>Open evidence</span></button>
-                  <button type="button" onClick={() => setLens("versions")}><b>Understand changes</b><span>Open versions</span></button>
-                </div>
-              </div>
-            )
-          )}
+        <div className={styles.lensBody}>
+          {/*
+            L-03: every lens stays mounted and is hidden with `hidden` rather than unmounted, so graph
+            filters, directory pages, evidence selections and fetch state survive switching tabs.
+            K-01: each tab's aria-controls points at a panel that exists, and inactive panels are hidden.
+          */}
+          {LENSES.map((item) => (
+            <div
+              key={item.id}
+              id={`world-lens-${item.id}`}
+              className={styles.lensPanel}
+              role="tabpanel"
+              aria-labelledby={`world-lens-tab-${item.id}`}
+              tabIndex={0}
+              hidden={lens !== item.id}
+            >
+              {(mountedLenses.has(item.id) || lens === item.id) && <>
+              {item.id === "overview" && (
+                !model || !overview ? <EmptyState title="No World yet">Compile sources and review a candidate to create a World you can inspect here.</EmptyState> : (
+                  <div className={styles.overview}>
+                    <div className={styles.overviewMetrics}>
+                      <article><span>Sources</span><strong>{overview.sources}</strong><p>documents represented by page-bound evidence</p></article>
+                      <article><span>Objects</span><strong>{model.objects.length}</strong><p>compiled semantic objects</p></article>
+                      <article><span>Relations</span><strong>{model.relations.length}</strong><p>persisted connections between objects</p></article>
+                      <article><span>Evidence coverage</span><strong>{overview.evidenceCoverage}%</strong><p>{overview.sourcedObjects} of {model.objects.length} objects carry evidence</p></article>
+                    </div>
+                    <div className={styles.overviewActions}>
+                      <button type="button" onClick={() => setLens("graph")}><b>See relationships</b><span>Open graph</span></button>
+                      <button type="button" onClick={() => setLens("evidence")}><b>Verify the source</b><span>Open evidence</span></button>
+                      <button type="button" onClick={() => setLens("versions")}><b>Understand changes</b><span>Open versions</span></button>
+                    </div>
+                  </div>
+                )
+              )}
 
-          {lens === "graph" && <WorldGraphCanvas model={model} selectedObjectId={selectedObjectId} onObjectSelect={selectObject} onEvidenceSelect={(evidenceId) => { const evidence = model?.evidence.find((item) => item.id === evidenceId); if (evidence) selectEvidence(evidence); }} />}
-          {lens === "directory" && <WorldDirectoryTree entries={model?.directory ?? []} objects={model?.objects ?? []} selectedObjectId={selectedObjectId} onObjectSelect={selectObject} />}
-          {lens === "ontology" && <><WorldOntologyViewer ontology={model?.ontology ?? null} /><OntologyQuestionCard collectionId={model?.world.id ?? null} basisDigest={model?.world.manifestDigest ?? null} /></>}
-          {lens === "evidence" && (!model || model.evidence.length === 0 ? <EmptyState title="No evidence yet">Compile a World to inspect the exact page and region behind its objects.</EmptyState> : <div className={styles.evidenceGrid}>{model.evidence.map((evidence) => <EvidenceCard key={evidence.id} evidence={evidence} selected={selection?.id === evidence.id} onSelect={selectEvidence} names={names} />)}</div>)}
-          {lens === "versions" && <WorldVersionDiffPanel model={viewed} onRollback={viewingPast ? undefined : onRollback} rollbackBusy={rollbackBusy} />}
-          {lens === "files" && (!model || model.files.length === 0 ? <EmptyState title="No package files yet">A compiled package appears here after a World is available.</EmptyState> : <ul className={styles.fileList} data-sensitive="content">{model.files.map((file) => <li key={file.path}><strong>{file.path}</strong><span>{file.mediaType}</span><small>{file.sizeBytes.toLocaleString()} B</small><code>{file.sha256}</code></li>)}</ul>)}
+              {item.id === "graph" && <WorldGraphCanvas model={model} selectedObjectId={selectedObjectId} onObjectSelect={selectObject} onEvidenceSelect={(evidenceId) => { const evidence = model?.evidence.find((entry) => entry.id === evidenceId); if (evidence) selectEvidence(evidence); }} />}
+              {item.id === "directory" && <WorldDirectoryTree entries={model?.directory ?? []} objects={model?.objects ?? []} selectedObjectId={selectedObjectId} onObjectSelect={selectObject} />}
+              {item.id === "ontology" && <><WorldOntologyViewer ontology={model?.ontology ?? null} /><OntologyQuestionCard collectionId={model?.world.id ?? null} basisDigest={model?.world.manifestDigest ?? null} /></>}
+              {item.id === "evidence" && (!model || model.evidence.length === 0 ? <EmptyState title="No evidence yet">Compile a World to inspect the exact page and region behind its objects.</EmptyState> : <div className={styles.evidenceGrid} role="region" aria-label="Evidence records" tabIndex={0}>{model.evidence.map((evidence) => <EvidenceCard key={evidence.id} evidence={evidence} selected={selection?.id === evidence.id} onSelect={selectEvidence} names={names} />)}</div>)}
+              {item.id === "versions" && <WorldVersionDiffPanel model={viewed} onRollback={viewingPast ? undefined : onRollback} rollbackBusy={rollbackBusy} />}
+              {item.id === "files" && (!model || model.files.length === 0 ? <EmptyState title="No package files yet">A compiled package appears here after a World is available.</EmptyState> : <ul className={styles.fileList} data-sensitive="content">{model.files.map((file) => <li key={file.path}><strong>{file.path}</strong><span>{file.mediaType}</span><small>{file.sizeBytes.toLocaleString()} B</small><code>{file.sha256}</code></li>)}</ul>)}
+              </>}
+            </div>
+          ))}
         </div>
 
         <aside className={styles.inspector} aria-label="World selection inspector">

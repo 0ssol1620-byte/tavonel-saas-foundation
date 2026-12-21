@@ -1,5 +1,5 @@
 /*
-  Change Inbox — dark instrument, hairlines for depth, colour only where it reports a state.
+  Change Inbox — light instrument, hairlines for depth, colour only where it reports a state.
 
   The three state tokens keep their own meanings: verified for what the newer version says,
   changed for what the older one said, unresolved for something the product could not read.
@@ -9,14 +9,14 @@
 */
 
 .surface {
-  --ci-ink: var(--text-hi, #edeae4);
-  --ci-muted: var(--text-lo, #7d878d);
-  --ci-faint: var(--text-lo, #78828a);
-  --ci-line: var(--hairline, #23282d);
-  --ci-line-hi: var(--hairline-hi, #2e353b);
-  --ci-verified: var(--verified, #7be0be);
-  --ci-changed: var(--changed, #f2a65a);
-  --ci-unresolved: var(--unresolved, #6e93b8);
+  --ci-ink: var(--text-hi, #18241e);
+  --ci-muted: var(--text-lo, #465b4e);
+  --ci-faint: var(--text-lo, #465b4e);
+  --ci-line: var(--hairline, #d8ded5);
+  --ci-line-hi: var(--hairline-hi, #c6c3bc);
+  --ci-verified: var(--verified, #256b39);
+  --ci-changed: var(--changed, #8c5217);
+  --ci-unresolved: var(--unresolved, #952d2b);
   display: grid;
   gap: 22px;
   min-width: 0;
@@ -42,7 +42,7 @@
 }
 
 .inbox { display: grid; gap: 1px; align-content: start; margin: 0; padding: 0; list-style: none; background: var(--ci-line); }
-.inbox > li { background: var(--ground, #08090a); }
+.inbox > li { background: var(--ground, #0b1012); }
 .inbox button {
   display: grid;
   gap: 5px;
@@ -60,7 +60,7 @@
 .rowVersions strong { color: inherit; font: 400 13px var(--f-sans, sans-serif); }
 .rowVersions i { color: var(--ci-faint); font-style: normal; }
 
-.detail { display: grid; gap: 14px; align-content: start; padding: 16px 18px; background: var(--ground, #08090a); min-width: 0; }
+.detail { display: grid; gap: 14px; align-content: start; padding: 16px 18px; background: var(--ground, #0b1012); min-width: 0; }
 .detail h3 {
   display: flex;
   flex-wrap: wrap;
@@ -76,7 +76,7 @@
 .summary { margin: 0; color: var(--ci-ink); font: 13px/1.6 var(--f-sans, sans-serif); overflow-wrap: anywhere; }
 
 .counts { display: grid; gap: 1px; margin: 0; background: var(--ci-line); border: 1px solid var(--ci-line); }
-.counts > div { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; padding: 9px 12px; background: var(--ground, #08090a); }
+.counts > div { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; padding: 9px 12px; background: var(--ground, #0b1012); }
 .counts dt { color: var(--ci-faint); font: 500 12px var(--f-sans, sans-serif); letter-spacing: .06em; text-transform: uppercase; }
 .counts dd { margin: 0; color: var(--ci-ink); font: 12px var(--f-mono, monospace); }
 
@@ -122,7 +122,7 @@
   gap: 10px;
   align-items: baseline;
   padding: 10px 12px;
-  background: var(--ground, #08090a);
+  background: var(--ground, #0b1012);
   border-left: 2px solid transparent;
   font: 12px var(--f-mono, monospace);
 }
@@ -147,5 +147,5 @@
    control wearing that face until something else is tapped. Focus and current faces stay above. */
 @media (hover: hover) and (pointer: fine) {
   .inbox button:hover { color: var(--ci-ink); }
-  .inspect:hover { background: var(--g2, #14171a); }
+  .inspect:hover { background: var(--g2, #ebf0e7); }
 }
