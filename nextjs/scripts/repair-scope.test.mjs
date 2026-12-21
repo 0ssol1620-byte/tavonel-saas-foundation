@@ -3842,6 +3842,21 @@ test('affected Explore sample label test selects its own suite', () => {
   const map=affectedMap([affectedRecord('M',[path])]);
   assert.deepEqual([map.failures,map.groups,map.unitFiles],[[],['explore-sample-labels'],['lib/explore-sample-labels.test.ts']]);
 });
+test('affected workspace More panel rows spec: the one changed spec is a Product QA claim at 1440 and selects no Repair browser row', () => {
+  const path='nextjs/e2e/workspace-more-panel-rows.spec.ts';
+  assert.deepEqual(AFFECTED_GROUPS.filter(o=>o.match.test(path)).map(o=>o.group),['workspace-more-panel-rows-spec']);
+  const map=v34Map([affectedRecord('A',[path],'000000')]);
+  assert.deepEqual([map.failures,map.groups,map.unitFiles,map.browserFiles],[[],['workspace-more-panel-rows-spec'],[],[]]);
+  assert.deepEqual(map.externalChecks.map(check=>[check.file,check.runner.project]),[['e2e/workspace-more-panel-rows.spec.ts','1440']]);
+  assert.match(map.externalChecks[0].status,/^claim read at head/);
+  assert.throws(()=>planBrowserRuns(['e2e/workspace-more-panel-rows.spec.ts'],false),/No reviewed Playwright project mapping/);
+});
+test('affected workspace More panel rows unit test selects its own suite', () => {
+  const path='nextjs/lib/workspace-more-panel-rows.test.ts';
+  assert.deepEqual(AFFECTED_GROUPS.filter(o=>o.match.test(path)).map(o=>o.group),['workspace-more-panel-rows-unit']);
+  const map=affectedMap([affectedRecord('A',[path],'000000')]);
+  assert.deepEqual([map.failures,map.groups,map.unitFiles],[[],['workspace-more-panel-rows-unit'],['lib/workspace-more-panel-rows.test.ts']]);
+});
 test('affected Explore admission: each of the eleven exact paths selects explore-answer, the five suites, one browser suite and fresh native debt', () => {
   const owners=AFFECTED_GROUPS.filter(owner=>owner.group==='explore-answer');
   assert.equal(owners.length,1);const [owner]=owners;

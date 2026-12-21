@@ -4057,6 +4057,13 @@ export const AFFECTED_GROUPS = Object.freeze([
   // Repair has no reviewed project row for this spec and names none; nothing else in it is owned here.
   affectedGroup('explore-mcp-focus', /^nextjs\/e2e\/explore-mcp-focus\.spec\.ts$/,
     { externalChecks: { 'e2e/explore-mcp-focus.spec.ts': productQaClaim('1440') } }),
+  // Workspace More panel rows (2026-12-21): the "Tools and settings" rows stay one left-aligned line below 1280px.
+  // The Product QA width projects run the spec with no file filter, so it is that job's claim at 1440 (it runs at all seven widths
+  // and reduced motion); Repair has no reviewed project row for it and names none. The unit suite pins the CSS rule and runs in Vitest.
+  affectedGroup('workspace-more-panel-rows-spec', /^nextjs\/e2e\/workspace-more-panel-rows\.spec\.ts$/,
+    { externalChecks: { 'e2e/workspace-more-panel-rows.spec.ts': productQaClaim('1440') } }),
+  affectedGroup('workspace-more-panel-rows-unit', /^nextjs\/lib\/workspace-more-panel-rows\.test\.ts$/,
+    { unitFiles: ['lib/workspace-more-panel-rows.test.ts'] }),
   affectedGroup('explore-sample-labels', /^nextjs\/lib\/explore-sample-labels\.test\.ts$/,
     { unitFiles: ['lib/explore-sample-labels.test.ts'] }),
   // Guided Proof Journey (2026-12-09, the 3-minute no-account path in §8-7): exactly the rail's
