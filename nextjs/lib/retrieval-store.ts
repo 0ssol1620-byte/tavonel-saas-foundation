@@ -267,6 +267,45 @@ export async function persistRetrievalEmbeddings(input: PersistEmbeddingsInput):
   return { ok: true as const, value: rows.length };
 }
 
+// Removes one profile's vectors for the given units. Exists for exactly one caller: a companion
+// profile's all-or-nothing write (retrieval-compile.ts). embeddings are insert-only otherwise, and a
+// companion that stopped half way must not stay behind -- a query would read it as the profile's whole
+// index and rank only the units that happened to be written. Every delete is filtered by workspace_key
+// AND retrieval_profile_id AND an explicit unit id list, so it can never touch another profile's
+// vectors or another workspace's rows. service_role holds delete on this table (0020).
+export async function deleteRetrievalEmbeddingsForUnits(input: {
+  workspaceKey: string;
+  retrievalProfileId: string;
+  unitIds: string[];
+}): Promise<StoreResult<number>> {
+  if (
+    !validScope(input.workspaceKey) ||
+    input.retrievalProfileId.length === 0 || input.retrievalProfileId.length > 128 ||
+    !input.unitIds.every((id) => UNIT_ID.test(id))
+  ) return fail("RETRIEVAL_SCOPE_INVALID");
+  const config = readSupabaseAdminConfig();
+  if (!config) return fail("RETRIEVAL_STORE_NOT_CONFIGURED");
+  const unique = [...new Set(input.unitIds)];
+  for (let start = 0; start < unique.length; start += 100) {
+    const query = new URLSearchParams({
+      workspace_key: `eq.${input.workspaceKey}`,
+      retrieval_profile_id: `eq.${input.retrievalProfileId}`,
+      unit_id: `in.(${unique.slice(start, start + 100).join(",")})`,
+    });
+    let response: Response;
+    try {
+      response = await supabaseAdminRequest(config, `/rest/v1/foundation_retrieval_embeddings?${query}`, {
+        method: "DELETE",
+        headers: { Prefer: "return=minimal" },
+      });
+    } catch {
+      return fail("RETRIEVAL_STORE_WRITE_FAILED");
+    }
+    if (!response.ok) return fail("RETRIEVAL_STORE_WRITE_FAILED");
+  }
+  return { ok: true as const, value: unique.length };
+}
+
 export type CompileRunRecord = {
   runId: string;
   workspaceKey: string;
