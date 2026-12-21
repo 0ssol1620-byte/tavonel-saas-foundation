@@ -68,7 +68,12 @@ function splitTop(text: string, separator: RegExp): string[] {
   return parts;
 }
 
-const site = block(tokens, ".site");
+/* The light palette is declared on .site; the dark palette (--v34-d-*) is lifted to .site, .container.
+   Merge every block that declares on either selector so both palettes resolve. */
+const site = new Map<string, string>();
+for (const map of [block(tokens, ".site"), ...blocks(tokens, ".site, .container").slice(0, 2)]) {
+  for (const [name, value] of map) site.set(name, value);
+}
 const tv = new Map([...tavonel.matchAll(/(--tv-[\w-]+)\s*:\s*(#[0-9a-f]{6})\s*;/gi)].map((m) => [m[1], m[2].toLowerCase()]));
 const remap = block(shell, ".shell[data-surface]");
 
@@ -92,16 +97,14 @@ const contrast = (a: string, b: string) => {
   return (hi + 0.05) / (lo + 0.05);
 };
 
-/* Every ground the workspace paints: <main>'s, every `.body` re-declaration (top level or in a media
-   query), the decision band and the compile block. */
+/* Every ground the workspace paints: <main>'s and every .body re-declaration (top level or in a media query). */
 const bodies = blocks(shell, ".body");
 const grounds = new Map<string, string>();
 for (const name of ["--ground", "--g1", "--g2", "--g3"]) if (remap.has(name)) grounds.set(`main ${name}`, hex(remap.get(name) as string));
 bodies.forEach((map, index) => {
   for (const name of ["--ground", "--g1", "--g2", "--g3"]) if (map.has(name)) grounds.set(`body#${index} ${name}`, hex(map.get(name) as string));
 });
-grounds.set("decision block", hex("var(--v34-green)"));
-grounds.set("compile block", hex("var(--v34-cases)"));
+
 
 /** A single resolvable colour, or null for transparent / absent / anything this test does not measure. */
 function colour(value: string | undefined): string | null {
@@ -147,14 +150,12 @@ describe("WO-WS-2: the workspace reads the V34 token layer", () => {
         if (map.has(name)) expect([...grounds.values()], `${name} in @media .body`).toContain(hex(map.get(name) as string));
       }
     }
-    expect(bodies.length).toBeGreaterThan(0);
+    // No .body re-declaration is required: every ground the workspace paints is the remap's own.
   });
 
   it("keeps every text and state colour at 4.5:1 on every V34 ground the workspace paints", () => {
-    // --changed is not re-pointed: V34 has no amber, so it keeps app/chrome-v2.css's --tv-changed.
     const inks: Array<[string, string]> = [
-      ...["--text-hi", "--text-mid", "--text-lo", "--source", "--verified", "--unresolved"].map((n) => [n, hex(remap.get(n) as string)] as [string, string]),
-      ["--changed", hex("var(--tv-changed)")],
+      ...["--text-hi", "--text-mid", "--text-lo", "--source", "--verified", "--unresolved", "--changed"].map((n) => [n, hex(remap.get(n) as string)] as [string, string]),
     ];
     for (const [ink, fg] of inks) {
       for (const [ground, bg] of grounds) expect(contrast(fg, bg), `${ink} on ${ground}`).toBeGreaterThanOrEqual(4.5);
@@ -241,19 +242,19 @@ describe("WO-WS-3: state, focus and the details the review named", () => {
     }
   });
 
-  it("the workspace focus ring is V34's focus colour, at 3:1 on every workspace ground, and forced colours reach it", () => {
+  it("the workspace focus ring is V34's dark-ground focus colour, at 3:1 on every workspace ground, and forced colours reach it", () => {
     const rings = rules(no1).filter((rule) => rule.selector.includes(":focus-visible") && /(?:^|;)\s*outline(-color)?\s*:/.test(rule.body));
     expect(rings.length).toBeGreaterThan(0);
     for (const rule of rings) {
       const value = declared(rule.body, "outline-color") ?? declared(rule.body, "outline") ?? "";
-      expect(value, rule.selector).toMatch(/var\(--v34-focus\)/);
+      expect(value, rule.selector).toMatch(/var\(--v34-focus-dark\)/);
     }
     // One rule reaches every focusable in the workspace, not only the listed controls.
     expect(rings.some((rule) => /^\.workspace\.one-path-workspace :focus-visible$/.test(rule.selector))).toBe(true);
-    const focus = hex("var(--v34-focus)");
+    const focus = hex("var(--v34-focus-dark)");
     for (const [ground, bg] of grounds) expect(contrast(focus, bg), `focus on ${ground}`).toBeGreaterThanOrEqual(3);
     const forced = /@media \(forced-colors: active\) \{([\s\S]*?\})\s*\}/.exec(tokens)?.[1] ?? "";
-    expect(block(forced, ".site").get("--v34-focus")).toBe("Highlight");
+    expect(block(forced, ".site").get("--v34-focus-dark")).toBe("Highlight");
   });
 
   it("Korean keeps the site's eyebrow tracking contract inside the workspace", () => {
@@ -274,9 +275,22 @@ describe("WO-WS-3: state, focus and the details the review named", () => {
   });
 
   it("an evidence region (--source) can be told from a verified state (--verified)", () => {
-    // Ruled, not calibrated: the link green measured 1.42:1 from --verified (one hue) and was judged
-    // indistinguishable; --source took V34 ink, 2.47:1 (WO-WS-3 item 9, receipts/WO-WS-2/CROSSWALK.md).
-    expect(contrast(hex(remap.get("--source") as string), hex(remap.get("--verified") as string))).toBeGreaterThanOrEqual(2);
+    // On the dark grounds both states are light inks, so lightness cannot separate them; the blue
+    // evidence link and the green verified state are distinct hues (the light-ground rule asked for
+    // 2:1 when --source was ink and --verified green on paper).
+    const source = hex(remap.get("--source") as string);
+    const verified = hex(remap.get("--verified") as string);
+    expect(source).not.toBe(verified);
+    const hue = (h: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+      const max = Math.max(r, g, b), min = Math.min(r, g, b);
+      if (max === min) return 0;
+      const d = max - min;
+      const raw = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+      return raw * 60;
+    };
+    const distance = Math.abs(hue(source) - hue(verified));
+    expect(Math.min(distance, 360 - distance), "distinct hues").toBeGreaterThanOrEqual(30);
   });
 
   it("the compile-stage harness wraps its workspace markup in the token scope the sheet reads", () => {

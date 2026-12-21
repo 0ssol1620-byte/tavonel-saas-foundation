@@ -11,7 +11,7 @@
   - The palette stays V34 (#f7f8f4 paper / #102922 dark); the plan's warm paper and navy are not used.
 
   Dark-theme decision, 2026-12-13 (tavonel-dark-develop-plan, stage 0b): the site moves to a dark default
-  surface. Palette: the lime/forest identity is kept (lime is a dot only); the ground is #08090a with panel
+  surface. Palette: the lime/forest identity is kept (lime is a dot only); the ground is #0b1012 with panel
   #0e0f11; Paper (#f7f8f4) stays only for the raw-evidence viewer (source page renders, citation card
   interiors). The tokens are --v34-d-* in tokens.module.css.
 

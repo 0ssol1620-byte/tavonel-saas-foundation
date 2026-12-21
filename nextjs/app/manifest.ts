@@ -18,9 +18,9 @@ export default function manifest(): MetadataRoute.Manifest {
     description: BRAND_LINE.descriptor,
     start_url: "/",
     display: "standalone",
-    /* The blueprint paper; a manifest has one value, so the light one. layout.tsx adds the dark pair. */
-    background_color: "#f7f8f4",
-    theme_color: "#f7f8f4",
+    /* Every route stands on the one dark ground (#0b1012), and layout.tsx declares the same value. */
+    background_color: "#0b1012",
+    theme_color: "#0b1012",
     icons: [
       { src: "/icon.svg", sizes: "any", type: "image/svg+xml" },
       { src: "/brand/page-seal-v22-192.png", sizes: "192x192", type: "image/png" },

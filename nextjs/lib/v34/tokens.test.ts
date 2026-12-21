@@ -152,9 +152,9 @@ describe("the declared palette", () => {
 });
 
 describe("the dark palette (stage 0a, read by one surface only: .deep, the dark chrome of stage 1)", () => {
-  /* Decision: lime/forest identity kept, ground #08090a, Paper only for the raw-evidence viewer. */
+  /* Decision: lime/forest identity kept, ground #0b1012, Paper only for the raw-evidence viewer. */
   const DARK: Record<string, string> = {
-    "--v34-d-ground": "#08090a", "--v34-d-panel": "#0e0f11", "--v34-d-ink": "#f7f8f8", "--v34-d-ink-2": "#d0d6e0", "--v34-d-ink-3": "#9aa1ab",
+    "--v34-d-ground": "#0b1012", "--v34-d-panel": "#0e0f11", "--v34-d-ink": "#f7f8f8", "--v34-d-ink-2": "#d0d6e0", "--v34-d-ink-3": "#9aa1ab",
     "--v34-d-signal": "#6cf4c3", "--v34-d-error": "#fb7185", "--v34-d-ok": "#86efac", "--v34-d-link": "#93c5fd", "--v34-d-control-border": "#6b7280",
   };
   const HAIRLINES: Record<string, string> = {
@@ -234,7 +234,7 @@ const SURFACES: Record<string, { background: string[]; color: string }> = {
   final: { background: ["#cce7bc"], color: "#18241e" },
   nestedLight: { background: ["#f7f8f4"], color: "#18241e" },
   /* dark-theme stage 1: the dark chrome ground (header, drawer, footer of a page whose RouteDesign ground is deep), built from the --v34-d-* palette */
-  deep: { background: ["#08090a"], color: "#f7f8f8" },
+  deep: { background: ["#0b1012"], color: "#f7f8f8" },
   dark: { background: ["#102922"], color: "#eff6ef" },
   connect: { background: ["#10281e"], color: "#eff6ef" },
   forest: { background: ["#0b1713"], color: "#eff6ef" },
@@ -720,7 +720,7 @@ describe("deep-ground follow-up: the action blue, and the error boundary's docum
     expect(errorTsx).toContain(`meta.content = "${DEEP_THEME_COLOR}";`);
     expect(DEEP_THEME_COLOR, "the literal is the token").toBe(ground());
     expect(errorTsx, "writes every theme-color meta, light and dark").toContain("document.querySelectorAll<HTMLMetaElement>('meta[name=\"theme-color\"]')");
-    expect(errorTsx, "restores each on unmount, only if still the deep ground").toMatch(/return \(\) => metas\.forEach\(\(meta, i\) => \{ if \(meta\.content === "#08090a"\) meta\.content = was\[i\]; \}\);/);
+    expect(errorTsx, "restores each on unmount, only if still the deep ground").toMatch(/return \(\) => metas\.forEach\(\(meta, i\) => \{ if \(meta\.content === "#0b1012"\) meta\.content = was\[i\]; \}\);/);
     expect(errorTsx, "no route table in the client chunk").not.toMatch(/from\s+["'][^"']*route-(?:metadata|design)/);
   });
 
@@ -732,7 +732,7 @@ describe("deep-ground follow-up: the action blue, and the error boundary's docum
     const metas = [{ content: "#f7f8f4" }, { content: "#0b1713" }, { content: "#aabbcc" }];
     const document = { querySelectorAll: () => metas };
     const cleanup = new Function("document", body!.replace("<HTMLMetaElement>", "") as string)(document) as () => void;
-    expect(metas.map((m) => m.content), "shown on the deep ground").toEqual(["#08090a", "#08090a", "#08090a"]);
+    expect(metas.map((m) => m.content), "shown on the deep ground").toEqual(["#0b1012", "#0b1012", "#0b1012"]);
     metas[0].content = "#123456"; // the next route wrote its own value after our write
     cleanup();
     expect(metas.map((m) => m.content), "a value somebody else wrote is left; the untouched ones are put back").toEqual(["#123456", "#0b1713", "#aabbcc"]);

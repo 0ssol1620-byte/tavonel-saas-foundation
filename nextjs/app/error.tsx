@@ -38,8 +38,8 @@ export default function ErrorBoundary({
   useEffect(() => {
     const metas = [...document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')];
     const was = metas.map((meta) => meta.content);
-    for (const meta of metas) meta.content = "#08090a";
-    return () => metas.forEach((meta, i) => { if (meta.content === "#08090a") meta.content = was[i]; });
+    for (const meta of metas) meta.content = "#0b1012";
+    return () => metas.forEach((meta, i) => { if (meta.content === "#0b1012") meta.content = was[i]; });
   }, []);
 
   /*
