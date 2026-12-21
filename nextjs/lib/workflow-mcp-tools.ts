@@ -3,9 +3,11 @@ import { COMPILE_MAX_DOCUMENTS } from "./compile-limits";
 import { isTerminalCompileState, RESTING_COMPILE_STATES, type CompileState } from "./compile-job-store";
 import { sealClaims, unsealClaims } from "./sealed-claims";
 import {
-  WORKFLOW_CONTRACT_TOOLS, envelope, isWorkflowScope, listedTools, requestDigest, validateArguments, workflowToolDef,
+  WORKFLOW_CONTRACT_TOOLS, envelope, isWorkflowScope, listedTools, requestDigest, toolSupported, validateArguments, workflowToolDef,
   type WorkflowEnvelope, type WorkflowPrincipal, type WorkflowToolDef,
 } from "./workflow-mcp";
+import { classifySources, CLASSIFY_LIMITS } from "./workflow-mcp-classify";
+import { MANIFEST_MAX_READY, SCAN_PAGE_SIZE, scanSources, type SourcesRun, type WorkflowSourcesDeps } from "./workflow-mcp-sources-tools";
 import type { WorkflowJobPort } from "./workflow-mcp-jobs";
 import type { DurableCompilePort } from "./workflow-mcp-compile";
 import { planClaims, sealPlan, type ApprovalConsumer, type IdempotencyStore } from "./workflow-mcp-store";
@@ -44,6 +46,12 @@ export type WorkflowMcpDeps = {
    * reaches it). The durable path reads the epoch inside `compile`. Absent: the in-memory path refuses (AUTHORITY_UNAVAILABLE).
    */
   policyEpoch?: PolicyEpochReader;
+  /**
+   * W35-55: what scan_sources and classify_sources need (the source list, readiness, access, the manifest store, the text reader).
+   * Absent -- the production runtime wires it only when TAVONEL_WORKFLOW_MCP_SOURCES_ENABLED is "true" -- both tools are not_supported
+   * and are not listed.
+   */
+  sources?: WorkflowSourcesDeps;
 };
 export type RpcOutcome = { status: number; body: unknown; scopeNeeded?: string };
 
@@ -87,12 +95,12 @@ export async function handleWorkflowRpc(deps: WorkflowMcpDeps, principal: Workfl
     case "ping": return rpcResult(id, {});
     case "tools/list":
       return rpcResult(id, {
-        tools: listedTools(principal.scopes).map((tool) => ({ name: tool.name, description: tool.description, inputSchema: tool.inputSchema, annotations: tool.annotations })),
+        tools: listedTools(principal.scopes, { sources: deps.sources !== undefined }).map((tool) => ({ name: tool.name, description: tool.description, inputSchema: tool.inputSchema, annotations: tool.annotations })),
       });
     case "tools/call": {
       const def = workflowToolDef(rpcParams.name);
       if (!def) return rpcError(id, -32602, "Unknown tool");
-      if (def.supported && !principal.scopes.includes(def.scope as never)) {
+      if (toolSupported(def, { sources: deps.sources !== undefined }) && !principal.scopes.includes(def.scope as never)) {
         return rpcError(id, -32001, "API_SCOPE_REQUIRED", 403, { scopeNeeded: def.scope });
       }
       try {
@@ -109,14 +117,25 @@ export async function handleWorkflowRpc(deps: WorkflowMcpDeps, principal: Workfl
 
 async function runTool(deps: WorkflowMcpDeps, principal: WorkflowPrincipal, def: WorkflowToolDef, args: unknown): Promise<WorkflowEnvelope> {
   const epoch = principal.authorizationRevision;
-  if (!def.supported) {
+  if (!toolSupported(def, { sources: deps.sources !== undefined })) {
     return envelope(epoch, { state: "not_supported", code: "NOT_SUPPORTED", missing_capability: def.capability });
   }
   const checked = validateArguments(def, args);
-  if (!checked.ok) return envelope(epoch, { state: "refused", code: checked.code });
+  if (!checked.ok) {
+    // A scan without a root grant is not malformed: it is waiting for a person (the trusted workspace screen is the only place one is given).
+    if (def.name === "scan_sources" && checked.code === "INPUT_INVALID" && checked.field === "root_grant_id" && (args === undefined || args === null || typeof args !== "object" || (args as Record<string, unknown>).root_grant_id === undefined)) {
+      return envelope(epoch, {
+        state: "refused", code: "ROOT_GRANT_REQUIRED",
+        data: { next_step: "A person allows a source root for you in the TAVONEL workspace (Approvals > Workflow) and gives you the root grant; pass it as root_grant_id." },
+      });
+    }
+    return envelope(epoch, { state: "refused", code: checked.code });
+  }
   const input = checked.value;
   switch (def.name) {
-    case "discover_capabilities": return discover(principal);
+    case "discover_capabilities": return discover(deps, principal);
+    case "scan_sources": return scanSources(sourcesRun(deps, principal), principal, input);
+    case "classify_sources": return classifySources(sourcesRun(deps, principal), principal, input);
     case "plan_knowledge_setup": return plan(deps, principal, input);
     case "get_job_status": return jobStatus(deps, principal, input);
     case "request_compile": return requestCompile(deps, principal, input);
@@ -127,19 +146,34 @@ async function runTool(deps: WorkflowMcpDeps, principal: WorkflowPrincipal, def:
 
 /* ----------------------------------------------------------------- discover */
 
-function discover(principal: WorkflowPrincipal): WorkflowEnvelope {
-  const unsupported = WORKFLOW_CONTRACT_TOOLS.filter((tool) => !tool.supported).map((tool) => tool.capability);
+/** What scan_sources and classify_sources are handed: the deps they need plus this call's idempotency wrapper. Only called when deps.sources exists. */
+function sourcesRun(deps: WorkflowMcpDeps, principal: WorkflowPrincipal): SourcesRun {
+  return {
+    key: deps.key, now: deps.now, jobs: deps.jobs, sources: deps.sources!,
+    once: (operation, input, effect) => once(deps, principal, operation, input, () => effect()),
+  };
+}
+
+function discover(deps: WorkflowMcpDeps, principal: WorkflowPrincipal): WorkflowEnvelope {
+  const backing = { sources: deps.sources !== undefined };
+  const unsupported = WORKFLOW_CONTRACT_TOOLS.filter((tool) => !toolSupported(tool, backing)).map((tool) => tool.capability);
   return envelope(principal.authorizationRevision, {
     state: "ok", code: "OK",
     data: {
       supported_modes: ["hosted"],
       operations: WORKFLOW_CONTRACT_TOOLS.map((tool) => ({
-        name: tool.name, kind: tool.kind, required_scope: tool.scope, supported: tool.supported, ...(tool.supported ? {} : { code: "NOT_SUPPORTED" }),
+        name: tool.name, kind: tool.kind, required_scope: tool.scope, supported: toolSupported(tool, backing), ...(toolSupported(tool, backing) ? {} : { code: "NOT_SUPPORTED" }),
       })),
       granted_scopes: [...principal.scopes].filter(isWorkflowScope),
-      limits: { max_documents_per_plan: COMPILE_MAX_DOCUMENTS, plan_ttl_seconds: PLAN_TTL_SECONDS, status_page_events: 50 },
+      limits: {
+        max_documents_per_plan: COMPILE_MAX_DOCUMENTS, plan_ttl_seconds: PLAN_TTL_SECONDS, status_page_events: 50,
+        ...(backing.sources ? { max_manifest_documents: MANIFEST_MAX_READY, scan_page_size: SCAN_PAGE_SIZE, classify_documents_per_call: CLASSIFY_LIMITS.docsPerCall } : {}),
+      },
       polling: { tool: "get_job_status", cursor_field: "next_cursor", min_interval_seconds: POLL_SECONDS, push_required: false },
-      approval: { channel: "trusted_workspace_ui", model_can_approve: false, one_use: true, bound_to: ["plan_digest", "quote_id", "scope", "cost_cap", "policy_epoch", "expiry"] },
+      approval: {
+        channel: "trusted_workspace_ui", model_can_approve: false, one_use: true, bound_to: ["plan_digest", "quote_id", "scope", "cost_cap", "policy_epoch", "expiry"],
+        ...(backing.sources ? { source_roots: "A person allows a source root in the trusted workspace screen; the root grant they give you is the only way to scan." } : {}),
+      },
       missing_capabilities: ["local_mode", ...unsupported],
     },
   });

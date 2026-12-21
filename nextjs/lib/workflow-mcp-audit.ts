@@ -13,7 +13,7 @@ import { WORKFLOW_RATE_CLASSES, bucketOf } from "./workflow-mcp-ratelimit";
 
 export type AuditEventName =
   | "oauth_registered" | "oauth_consent_granted" | "oauth_consent_denied" | "oauth_token_issued" | "oauth_code_replayed" | "oauth_token_revoked"
-  | "approval_described" | "approval_issued" | "approval_denied" | "approval_revoked" | "approval_refused"
+  | "approval_described" | "approval_issued" | "approval_denied" | "approval_revoked" | "approval_refused" | "source_root_granted"
   | "tool_call" | "rate_limited" | "auth_refused";
 
 export type AuditEvent = {

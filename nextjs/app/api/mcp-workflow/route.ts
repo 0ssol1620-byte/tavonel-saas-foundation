@@ -4,7 +4,7 @@ import { workflowMcpEnabled, workflowToolDef } from "@/lib/workflow-mcp";
 import { auditOutcome, auditRequired, auditSampled } from "@/lib/workflow-mcp-audit";
 import { methodGuard } from "@/lib/workflow-mcp-issuer";
 import { verifyWorkflowBearer, workflowBearerChallenge } from "@/lib/workflow-mcp-oauth";
-import { WORKFLOW_RATE_CLASSES, bucketOf, rateClassOf } from "@/lib/workflow-mcp-ratelimit";
+import { EFFECT_TOOLS, WORKFLOW_RATE_CLASSES, bucketOf, rateClassOf } from "@/lib/workflow-mcp-ratelimit";
 import { getWorkflowMcpRuntime, type WorkflowMcpRuntime } from "@/lib/workflow-mcp-runtime";
 import { handleWorkflowRpc, validRpcId } from "@/lib/workflow-mcp-tools";
 
@@ -34,8 +34,6 @@ function rpcError(status: number, id: unknown, code: number, message: string, he
   return NextResponse.json({ jsonrpc: "2.0", id: validRpcId(id) ? id : null, error: { code, message } }, { status, headers: { ...NO_STORE, ...headers } });
 }
 
-const EFFECT_TOOLS = new Set(["request_compile", "request_cancel"]);
-
 /** The rate limit of this call and the audit record before an effect. null to go on. Fails closed on both. */
 async function guard(state: Exclude<WorkflowMcpRuntime, { unavailable: string }>, principal: { tokenId: string; workspaceKey: string; userId: string }, tool: string, id: unknown): Promise<Response | null> {
   // undefined: a runtime injected by a test of the tools alone. null: a limiter that was configured away. That one fails closed.
@@ -44,7 +42,7 @@ async function guard(state: Exclude<WorkflowMcpRuntime, { unavailable: string }>
     try {
       const cls = rateClassOf(tool);
       const checks: Array<[string, number, number]> = [[bucketOf(["tool", cls, principal.tokenId]), WORKFLOW_RATE_CLASSES[cls].limit, WORKFLOW_RATE_CLASSES[cls].windowSeconds]];
-      if (cls === "request") checks.push([bucketOf(["workspace", principal.workspaceKey]), WORKFLOW_RATE_CLASSES.workspaceRequest.limit, WORKFLOW_RATE_CLASSES.workspaceRequest.windowSeconds]);
+      if (cls === "request" || cls === "source") checks.push([bucketOf(["workspace", principal.workspaceKey]), WORKFLOW_RATE_CLASSES.workspaceRequest.limit, WORKFLOW_RATE_CLASSES.workspaceRequest.windowSeconds]);
       for (const [bucket, limit, window] of checks) {
         const verdict = await state.limiter.consume(bucket, limit, window);
         if (!verdict.allowed) {

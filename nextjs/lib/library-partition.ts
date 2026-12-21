@@ -300,6 +300,36 @@ export function mergeLedgers(stored: readonly DocumentLedger[], ours: readonly D
   const keptKeys = new Set(kept.map(ledgerIdentity));
   return [...kept, ...ours.filter((ledger) => !keptKeys.has(ledgerIdentity(ledger)))];
 }
+/**
+ * The compare-and-swap save loop of organizePartitionedAtIntake, on its own so another caller with a store of its own (W35-55: the
+ * manifest ledgers of classify_sources) shares one merge rule. `known` and `version` are what the caller loaded; `ours` is what it made.
+ * On a conflict it reloads, merges (mergeLedgers) and retries up to MAX_SAVE_ATTEMPTS. `merged` is what was saved (or, when nothing could be,
+ * what the last attempt would have saved), so the caller reports the union and not only its own copy. Never throws.
+ */
+export async function persistLedgers(store: PartitionStore, scopeKey: string, known: readonly DocumentLedger[], version: string | null, ours: readonly DocumentLedger[]):
+  Promise<Readonly<{ persisted: boolean; merged: DocumentLedger[]; conflicted: boolean }>> {
+  let stored: readonly DocumentLedger[] = known;
+  let at: string | null = version;
+  let merged = mergeLedgers(stored, ours);
+  let conflicted = false;
+  for (let attempt = 1; attempt <= MAX_SAVE_ATTEMPTS; attempt += 1) {
+    try {
+      merged = mergeLedgers(stored, ours);
+      const result = await store.save(scopeKey, merged, at);
+      if (result.ok) return { persisted: true, merged, conflicted };
+      // Someone else wrote since we read: take their copy, merge ours into it, try again.
+      conflicted = true;
+      const fresh = await store.load(scopeKey);
+      stored = fresh?.ledgers ?? [];
+      at = fresh?.version ?? null;
+      if (attempt === MAX_SAVE_ATTEMPTS) log("LIBRARY_PARTITION_STORE_CONFLICT");
+    } catch {
+      log("LIBRARY_PARTITION_STORE_FAILED");
+      return { persisted: false, merged, conflicted };
+    }
+  }
+  return { persisted: false, merged, conflicted };
+}
 export type PartitionedDeps = BatchOptions & Readonly<{ store?: PartitionStore; maxBatches?: number; partitionMaxChars?: number }>;
 export type PartitionedOutcome =
   | Readonly<{ ran: false; reason: "mode_off" | "cohort_not_enabled" | "store_failed" | "aborted" | "failed" }>
@@ -356,28 +386,7 @@ export async function organizePartitionedAtIntake(workspaceKey: string,
       if (error instanceof PartitionBatchAborted) return { ran: false, reason: "aborted" };
       throw error;
     }
-    let persisted = false;
-    if (deps.store) {
-      let stored: readonly DocumentLedger[] = known;
-      let version: string | null = saved?.version ?? null;
-      for (let attempt = 1; attempt <= MAX_SAVE_ATTEMPTS && !persisted; attempt += 1) {
-        try {
-          const result = await deps.store.save(workspaceKey, mergeLedgers(stored, run.ledgers), version);
-          if (result.ok) {
-            persisted = true;
-            break;
-          }
-          // Someone else wrote since we read: take their copy, merge ours into it, try again.
-          const fresh = await deps.store.load(workspaceKey);
-          stored = fresh?.ledgers ?? [];
-          version = fresh?.version ?? null;
-          if (attempt === MAX_SAVE_ATTEMPTS) log("LIBRARY_PARTITION_STORE_CONFLICT");
-        } catch {
-          log("LIBRARY_PARTITION_STORE_FAILED");
-          break;
-        }
-      }
-    }
+    const persisted = deps.store ? (await persistLedgers(deps.store, workspaceKey, known, saved?.version ?? null, run.ledgers)).persisted : false;
     return { ran: true, complete: run.remaining === 0, persisted, ledgers: run.ledgers, classifications: aggregateCorpus(run.ledgers), invalidated };
   } catch {
     log("LIBRARY_PARTITION_FAILED");

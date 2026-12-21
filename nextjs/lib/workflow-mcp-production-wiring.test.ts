@@ -59,3 +59,36 @@ describe("getWorkflowMcpRuntime hands the approval service the live workspace ep
     expect(await describeFor()).toMatchObject({ ok: false, code: "SOURCE_DETAILS_UNAVAILABLE" });
   });
 });
+
+/* W35-55: scan_sources / classify_sources are wired in production only behind their own flag, and the classifier is not a parameter of the wiring. */
+describe("getWorkflowMcpRuntime and the sources flag", () => {
+  const built = () => {
+    const runtime = getWorkflowMcpRuntime();
+    if ("unavailable" in runtime) throw new Error("the production runtime is not built");
+    return runtime;
+  };
+
+  it("builds no source adapters unless the flag is exactly true, so both tools stay not_supported", () => {
+    expect(built().tools.sources).toBeUndefined();
+    vi.stubEnv("TAVONEL_WORKFLOW_MCP_SOURCES_ENABLED", "1");
+    expect(built().tools.sources).toBeUndefined();
+  });
+
+  it("builds them when it is, and rebuilds when it changes (the runtime cache is keyed on it)", () => {
+    const off = built();
+    vi.stubEnv("TAVONEL_WORKFLOW_MCP_SOURCES_ENABLED", "true");
+    const on = built();
+    expect(on).not.toBe(off);
+    expect(Object.keys(on.tools.sources ?? {}).sort()).toEqual(["access", "catalog", "lister", "manifests", "policyEpoch", "readiness", "texts"]);
+    expect(built()).toBe(on);
+  });
+
+  it("the trusted screen's grant_root step does not exist while it is off", async () => {
+    const session = { userId: USER, workspaceKey: WS, role: "owner", authorizationRevision: 7, accessSource: "paid" };
+    const runtime = built();
+    if (!runtime.approvals) throw new Error("no approvals");
+    const s = await runtime.approvals.session(session);
+    if (!s.ok) throw new Error(s.code);
+    expect(await runtime.approvals.grantRoot(session, { kind: "library", ttlSeconds: 3600, csrf: s.csrf })).toMatchObject({ ok: false, status: 404 });
+  });
+});

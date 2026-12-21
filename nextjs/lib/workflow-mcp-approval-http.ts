@@ -19,7 +19,7 @@ import { getWorkflowMcpRuntime } from "./workflow-mcp-runtime";
     - an authenticated owner/admin of a workspace in the cohort on a paid plan (the service's gate)
     - no-store, frame-ancestors none, no referrer; nothing secret is written to a log or a URL: the receipt is in the response body only
 
-  Actions: session | describe | approve | deny | revoke. Anything a request carries beyond the named fields is ignored; in particular
+  Actions: session | describe | approve | deny | revoke | grant_root (W35-55: allow an agent to scan a source root; only while TAVONEL_WORKFLOW_MCP_SOURCES_ENABLED is "true"). Anything a request carries beyond the named fields is ignored; in particular
   there is no field that can name another person, workspace, scope, cost or epoch: those come from the verified session and the
   server's own sealed plan.
 */
@@ -86,6 +86,10 @@ export async function handleApproval(request: Request): Promise<Response> {
         return out.ok
           ? reply(200, { code: "APPROVAL_ISSUED", approvalReceiptId: out.approvalReceiptId, quoteId: out.quoteId, quoteDigest: out.quoteDigest, planDigest: out.planDigest, expiresAt: out.expiresAt, costCapUnits: out.costCapUnits })
           : refuse(out);
+      }
+      case "grant_root": {
+        const out = await service.grantRoot(session, { kind: body.kind, ttlSeconds: body.ttlSeconds, csrf: body.csrf });
+        return out.ok ? reply(200, { code: "ROOT_GRANTED", rootGrantId: out.rootGrantId, kind: out.kind, expiresAt: out.expiresAt, policyEpoch: out.policyEpoch }) : refuse(out);
       }
       case "deny": {
         const out = await service.deny(session, { planId: body.planId, csrf: body.csrf });
