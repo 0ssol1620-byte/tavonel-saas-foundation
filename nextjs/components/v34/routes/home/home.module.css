@@ -758,24 +758,6 @@
   text-transform: uppercase;
 }
 
-/* The step of the trace this line is: a mint chip, counted from the list position. */
-.stepNo {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 28px;
-  margin-right: 10px;
-  padding: 1px 7px;
-  border: 1px solid var(--v34-mint-hair);
-  border-radius: 6px;
-  background: var(--v34-mint-wash);
-  color: var(--v34-lime);
-  font-size: var(--v34-eyebrow);
-  font-weight: 650;
-  letter-spacing: 0.04em;
-  font-variant-numeric: tabular-nums;
-}
-
 .windowSource {
   margin: 0;
   color: var(--v34-fg);
@@ -837,22 +819,13 @@
   text-wrap: balance;
 }
 
-/* The citation: a dashed mint pill, the step chip first, then what the answer is cited to. */
+/* The citation: one plain line under the answer, what it is cited to in the foreground ink. */
 .windowCite {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 0;
-  width: fit-content;
   max-width: 100%;
-  margin: 14px 0 0;
-  padding: 6px 12px 6px 8px;
-  border: 1px dashed var(--v34-mint-hair);
-  border-radius: 10px;
+  margin: 12px 0 0;
   color: var(--v34-d-ink-2);
-  font-size: 0.8125rem;
-  letter-spacing: 0.01em;
-  line-height: 1.45;
+  font-size: 0.875rem;
+  line-height: 1.5;
 }
 
 .citeTitle {

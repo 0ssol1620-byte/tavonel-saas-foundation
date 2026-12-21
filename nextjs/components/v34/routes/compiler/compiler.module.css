@@ -7,11 +7,6 @@
 
 /* ---- formats ---------------------------------------------------------------------------- */
 
-.stats {
-  max-width: 34rem;
-  margin-bottom: 28px;
-}
-
 .after {
   margin: 14px 0 0;
   color: var(--v34-d-ink-2);
