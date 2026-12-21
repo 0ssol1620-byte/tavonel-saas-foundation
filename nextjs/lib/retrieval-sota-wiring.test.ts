@@ -968,3 +968,47 @@ describe("SOTA-DIAG-EMPTY: empty-fusion abstention keeps the requested arm in di
     expect(JSON.stringify(on.diagnostics.sota)).not.toContain("budget");
   });
 });
+
+describe("A1c query hygiene (sota.queryHygiene)", () => {
+  const QUESTION = "How many museums did I visit before the trip?";
+  const tokensOf = (calls: ReturnType<typeof lexicalCalls>) => calls.map((call) => (call.body as { p_query_tokens: string[] }).p_query_tokens);
+  beforeEach(() => world([unit({ unit_id: "retrieval-unit-a", text: "I visit a museum." })], ["retrieval-unit-a"]));
+
+  it("off: Source 1 sends exactly the baseline expandedTokens, including frame words", async () => {
+    await runRetrievalPipeline({ ...lexicalOnly(), question: QUESTION });
+    const [sent] = tokensOf(lexicalCalls());
+    expect(sent).toEqual(expect.arrayContaining(["many", "did", "before", "museums"]));
+    expect(sent).not.toContain("museum");
+    const withEmptySota = await runRetrievalPipeline({ ...lexicalOnly(), question: QUESTION, sota: { queryHygiene: false } });
+    expect(withEmptySota.ok).toBe(true);
+  });
+
+  it("on: Source 1 drops frame words and adds morphology variants; the request pattern is otherwise unchanged", async () => {
+    await runRetrievalPipeline({ ...lexicalOnly(), question: QUESTION });
+    const requestsOff = harness.state.requests.length;
+    harness.state.requests = [];
+    const on = await runRetrievalPipeline({ ...lexicalOnly(), question: QUESTION, sota: { queryHygiene: true } });
+    expect(on.ok).toBe(true);
+    expect(lexicalCalls()).toHaveLength(1);
+    expect(harness.state.requests.length).toBe(requestsOff);
+    const [sent] = tokensOf(lexicalCalls());
+    expect(sent).toEqual(expect.arrayContaining(["museums", "museum", "visit", "trip"]));
+    for (const word of ["many", "did", "how"]) expect(sent).not.toContain(word);
+    expect(sent).toContain("before"); // calendar relations are the opt-in `temporal` tier, off by default
+  });
+
+  it("on: a question that is all scaffolding falls back to the baseline tokens", async () => {
+    await runRetrievalPipeline({ ...lexicalOnly(), question: "how many days", sota: { queryHygiene: { temporal: true } } });
+    await runRetrievalPipeline({ ...lexicalOnly(), question: "how many days" });
+    const [on, off] = tokensOf(lexicalCalls());
+    expect(on).toEqual(off);
+  });
+
+  it("on: sub-question lexical searches use hygiene too", async () => {
+    world([unit({ unit_id: "retrieval-unit-apple", text: "Apple reported revenue growth." })], ["retrieval-unit-apple"]);
+    await runRetrievalPipeline({ ...lexicalOnly(), question: "Compare Apple and Microsoft revenue", sota: { queryHygiene: true, multihop: { decompose: true } } });
+    const calls = tokensOf(lexicalCalls());
+    expect(calls).toHaveLength(3);
+    for (const sent of calls) expect(sent).not.toContain("and");
+  });
+});
