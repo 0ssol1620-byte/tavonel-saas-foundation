@@ -420,9 +420,15 @@
 
 
   /* The guardrail line is a paragraph, not a toast: it stays in flow and its lead-in stays
-  inline, so "Guardrail active." does not break onto a column of its own. */
+  inline, so "Guardrail active." does not break onto a column of its own.
 
-  .notice.static { display: block; position: static; transform: none; max-width: none; box-shadow: none; background: var(--g2); }
+  z-index is reset with the rest of the toast geometry. `.notice` carries z-index: 70 for the
+  fixed toast; `position: static` alone does not drop it, because a flex or grid item takes
+  z-index whatever its position. In the workspace the notice (e.g. the Ask world picker's
+  "This workspace has 2 active Worlds") is such an item, so it painted above the rail's More
+  panel (z-index 12) and the two overlapped on a phone. */
+
+  .notice.static { display: block; position: static; transform: none; z-index: auto; max-width: none; box-shadow: none; background: var(--g2); }
 
   .notice.static strong { color: var(--text-hi); font-weight: 500; margin-right: 6px; }
 
