@@ -2,6 +2,7 @@ import { buildContextPacket, type ContextPacket, type RankedRetrievalUnit } from
 import type { EmbedderAdapter } from "./embedder-adapter";
 import { stripMetricFallback } from "./query-conditional-clause";
 import { expandedTokens, tokens } from "./lexical-tokens";
+import { lexicalQueryTokens } from "./query-hygiene";
 import { entityTerms, entityTier, questionTerms } from "./ask-evidence-window";
 import { reciprocalRankFusion, toRankedList, type FusionInput } from "./rank-fusion";
 import {
@@ -23,7 +24,7 @@ import {
 import {
   assertSotaWiringConfig, bm25List, chunkChannel, claimChannel, dateChannel, entityChannel, exactList,
   expandMultiSignalCandidates, extractExactTerms, fuseMultiSignalChannels, resolveLinkExpansionConfig,
-  resolveMultihopConfig, resolvePackingConfig, resolvePprConfig, selectDiverseMmr,
+  resolveMultihopConfig, resolvePackingConfig, resolvePprConfig, resolveQueryHygieneConfig, selectDiverseMmr,
   SOTA_CHANNEL_CANDIDATE_LIMIT, SOTA_FUSION_WEIGHTS, SOTA_RRF_K, sotaActive, sotaNeedsPool,
   type SotaDiagnostics, type SotaPoolUnit, type SotaWiringConfig,
 } from "./sota-wiring";
@@ -425,6 +426,12 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   const queryTokens = expandedTokens(question);
   const searchQuestion = stripMetricFallback(question);
   const searchTokens = searchQuestion === question ? queryTokens : expandedTokens(searchQuestion);
+  // A1c query hygiene (sota.queryHygiene, default OFF): Source 1 and the sub-question lexical searches only.
+  // searchTokens stays the baseline for every other consumer (diagnostics, SOTA bm25 pool channel, facets).
+  const sotaConfig = input.sota ? assertSotaWiringConfig(input.sota) : null;
+  const sota = sotaConfig && sotaActive(sotaConfig) ? sotaConfig : null;
+  const hygieneTiers = sota ? resolveQueryHygieneConfig(sota.queryHygiene) : null;
+  const lexicalSearchTokens = hygieneTiers ? lexicalQueryTokens(searchQuestion, hygieneTiers) : searchTokens;
 
   /*
     Phrase-triggered financial concept expansion (financial-concept-expansion.ts): when the
@@ -471,7 +478,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   const lexicalPromise = runLexicalSearch({
     workspaceKey: input.workspaceKey,
     compileRunId,
-    queryTokens: searchTokens,
+    queryTokens: lexicalSearchTokens,
     limit: fetchLimit,
   });
 
@@ -526,8 +533,6 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
     unless input.sota says so; a projected viewer skips both for the reason facets are skipped above (a
     per-source 500-row window filtered by document, multiplied per query).
   */
-  const sotaConfig = input.sota ? assertSotaWiringConfig(input.sota) : null;
-  const sota = sotaConfig && sotaActive(sotaConfig) ? sotaConfig : null;
   const packing = sota ? resolvePackingConfig(sota.packing) : null;
   const semanticAnchorK = packing?.anchorCount ?? SOTA_SEMANTIC_ANCHOR_K;
   const multihop = sota ? resolveMultihopConfig(sota.multihop) : null;
@@ -548,7 +553,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
       lexical: await runLexicalSearch({
         workspaceKey: input.workspaceKey,
         compileRunId,
-        queryTokens: expandedTokens(subSearch),
+        queryTokens: hygieneTiers ? lexicalQueryTokens(subSearch, hygieneTiers) : expandedTokens(subSearch),
         limit: fetchLimit,
       }),
       dense: input.embedder ? await denseFor(subConcept.retrievalQuery) : [],
