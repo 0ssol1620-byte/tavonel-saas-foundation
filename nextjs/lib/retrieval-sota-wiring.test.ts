@@ -948,14 +948,20 @@ describe("Anchor-3 dynamic packing (cosine dedup + tau_min + token budget)", () 
       });
     };
 
-    it("off by default: the long unit holding the answer is a budget drop and the packet text is the whole unit", async () => {
+    it("off by default: units are admitted whole in rank order and the over-budget answer unit is compacted, not windowed", async () => {
       const result = await run({ tokenBudget: 1250 });
       expect(result.ok).toBe(true);
       if (!result.ok) return;
-      expect(ids(result)).not.toContain("retrieval-unit-long-c");
-      expect(result.diagnostics.sota).toMatchObject({ packingDroppedByBudget: 1 });
+      // Anchors that no longer fit are shortened by budget compaction rather than dropped, so the answer unit
+      // survives -- but only as the compacted form of itself, and no window is cut for the units ahead of it.
+      expect(ids(result)).toEqual(["retrieval-unit-long-a", "retrieval-unit-long-b", "retrieval-unit-long-c"]);
+      expect(result.diagnostics.sota).toMatchObject({ packingDroppedByBudget: 0 });
       expect(result.diagnostics.sota!.packingWindowedCount).toBeUndefined();
-      expect(result.packet.items[0]!.text).toBe(longUnits()[0]!.text);
+      const texts = new Map(result.packet.items.map((item) => [item.unitId, item.text]));
+      expect(texts.get("retrieval-unit-long-a")).toBe(longUnits()[0]!.text);
+      expect(texts.get("retrieval-unit-long-b")).toBe(longUnits()[1]!.text);
+      expect(texts.get("retrieval-unit-long-c")!.length).toBeLessThan(longUnits()[2]!.text.length);
+      expect(texts.get("retrieval-unit-long-c")).toContain(HOT_ROW);
     });
 
     it("on: every unit is packed, the answer unit as a window of itself, within the budget", async () => {
