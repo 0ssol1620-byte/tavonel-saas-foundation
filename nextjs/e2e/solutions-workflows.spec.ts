@@ -1,6 +1,12 @@
 import { test, expect, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { createWorldAction } from "../components/v34/ui/create-world";
 
+// Each case walks the hub and all five workflows, with networkidle navigations, screenshots and
+// keyboard traversal. In Repair scope shard 1/4 (4 workers) the journeys at 1440/1920 crossed the
+// default 30 s timeout inside the final missing-evidence navigation, before hydration could flip
+// the stage's act; the assertions themselves pass once the case has headroom (PR #530).
+test.setTimeout(90_000);
+
 // V34 /solutions: the five documented workflows are the cards that carry an Input/Action/Output list.
 // The hub's other cards (roles, fields) link to their own pages and carry no such list.
 const TASK_CARDS = 'main article:has(dl[aria-label="Input, action and output"])';
@@ -210,7 +216,8 @@ for (const width of [390, 1440, 1920]) {
     expect(missingEvidence).not.toBe(knowledgeGraphEvidence);
     await page.goto(`/explore?evidence=${encodeURIComponent(missingEvidence)}`, { waitUntil: "networkidle" });
     expect(new URL(page.url()).searchParams.get("evidence")).toBe(missingEvidence);
-    await expect(page.locator('[data-visual-world="explore"]')).toHaveAttribute("data-world-act", "evidence");
+    // networkidle does not wait for hydration; the act flips from the server's entry once mounted.
+    await expect(page.locator('[data-visual-world="explore"]')).toHaveAttribute("data-world-act", "evidence", { timeout: 15_000 });
     // Foundation 424: one deliberate, generic unavailable state that never echoes the untrusted ID.
     const missingState = unavailableState.and(page.locator("[data-evidence-unavailable]"));
     await expect(missingState).toHaveCount(1);
