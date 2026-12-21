@@ -1228,3 +1228,50 @@ describe("A1c query hygiene (sota.queryHygiene)", () => {
     for (const sent of calls) expect(sent).not.toContain("and");
   });
 });
+
+describe("one unit per session (sota.oneUnitPerSession, default OFF)", () => {
+  const QUESTION = "what budget notes were discussed";
+  const note = (id: string, doc: string) => unit({ unit_id: id, document_id: doc, text: `Budget notes from ${doc}: the planning review covered vendor contracts and timing (${id}).` });
+  const POOL = [
+    note("retrieval-unit-a1", "doc-a"), note("retrieval-unit-a2", "doc-a"), note("retrieval-unit-a3", "doc-a"),
+    note("retrieval-unit-b1", "doc-b"), note("retrieval-unit-c1", "doc-c"), note("retrieval-unit-b2", "doc-b"),
+  ];
+  const ORDER = POOL.map((u) => u.unit_id);
+  beforeEach(() => world(POOL, ORDER));
+
+  it("off (absent or false): the ranked order stands, one session may fill every slot", async () => {
+    const expected = ["retrieval-unit-a1", "retrieval-unit-a2", "retrieval-unit-a3"];
+    expect(ids(await runRetrievalPipeline({ ...lexicalOnly(), question: QUESTION, contextLimit: 3 }))).toEqual(expected);
+    expect(ids(await runRetrievalPipeline({ ...lexicalOnly(), question: QUESTION, contextLimit: 3, sota: { oneUnitPerSession: false } }))).toEqual(expected);
+  });
+
+  it("on: the best unit of each session takes a slot, so lower-ranked sessions reach the top-K", async () => {
+    const on = await runRetrievalPipeline({ ...lexicalOnly(), question: QUESTION, contextLimit: 3, sota: { oneUnitPerSession: true } });
+    expect(on.ok).toBe(true);
+    if (!on.ok) return;
+    expect(ids(on)).toEqual(["retrieval-unit-a1", "retrieval-unit-b1", "retrieval-unit-c1"]);
+    expect(on.diagnostics.sota).toMatchObject({ oneUnitPerSessionBackfilled: 0, mmrDeferredCount: 0 });
+  });
+
+  it("on: fewer sessions than slots backfills the skipped same-session units in ranked order", async () => {
+    const on = await runRetrievalPipeline({ ...lexicalOnly(), question: QUESTION, contextLimit: 5, sota: { oneUnitPerSession: true } });
+    expect(on.ok).toBe(true);
+    if (!on.ok) return;
+    expect(ids(on)).toEqual(["retrieval-unit-a1", "retrieval-unit-b1", "retrieval-unit-c1", "retrieval-unit-a2", "retrieval-unit-a3"]);
+    expect(on.diagnostics.sota!.oneUnitPerSessionBackfilled).toBe(2);
+  });
+
+  it("on replaces MMR when both are set (the measured control never ran MMR)", async () => {
+    const both = await runRetrievalPipeline({ ...lexicalOnly(), question: QUESTION, contextLimit: 3, sota: { oneUnitPerSession: true, mmr: true } });
+    expect(both.ok).toBe(true);
+    if (!both.ok) return;
+    expect(ids(both)).toEqual(["retrieval-unit-a1", "retrieval-unit-b1", "retrieval-unit-c1"]);
+    expect(both.diagnostics.sota!.mmrDeferredCount).toBe(0);
+  });
+
+  it("the diagnostic is absent unless the flag is on", async () => {
+    const other = await runRetrievalPipeline({ ...lexicalOnly(), question: QUESTION, contextLimit: 3, sota: { bm25: true } });
+    expect(other.ok && other.diagnostics.sota).toBeDefined();
+    expect(other.ok && "oneUnitPerSessionBackfilled" in other.diagnostics.sota!).toBe(false);
+  });
+});

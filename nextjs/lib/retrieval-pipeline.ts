@@ -40,6 +40,7 @@ import {
   startsWithLocomoTurnLabel,
 } from "./locomo-chunk-context";
 import { SOTA_SEMANTIC_ANCHOR_K } from "./sota-fusion";
+import { selectOneUnitPerSession } from "./session-unit-selection";
 import { buildLocalPprChannel, runC1LocalPprDetailed } from "./local-ppr";
 import { buildExpansionLinks, expandLinksOneCte, linkExpansionFactsFromUnits } from "./link-expansion";
 import {
@@ -1294,7 +1295,8 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
     degradations.push("sota anchor packing skipped: reranker not applied");
   }
   // MMR also runs under packing: its selection is the backfill order below tau_min.
-  const runSotaMmr = !selection && sota !== null && (
+  // sota.oneUnitPerSession replaces MMR (the measured control never ran MMR): the two would pick different top-K sets.
+  const runSotaMmr = !selection && sota !== null && sota.oneUnitPerSession !== true && (
     sota.mmr === true
     || (typeof sota.mmr === "object" && sota.mmr !== null)
     || (sota.mmr === undefined && hasSotaSignal && eligible.length > contextLimit)
@@ -1324,6 +1326,14 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   };
   const mmrResult = runSotaMmr ? selectSotaMmr() : null;
   if (mmrResult) sotaDiagnostics!.mmrDeferredCount = mmrResult.deferredDuplicateIds.length;
+  // Opt-in one-unit-per-session selection over the ranked eligible list (units with no document count as their own session).
+  const sessionSelection = !selection && sota?.oneUnitPerSession === true
+    ? selectOneUnitPerSession(
+      eligible.map((candidate) => ({ id: candidate.unitId, sessionId: unitById.get(candidate.unitId)?.documentId })),
+      contextLimit,
+    )
+    : null;
+  if (sessionSelection) sotaDiagnostics!.oneUnitPerSessionBackfilled = sessionSelection.backfilledCount;
   let picked: typeof eligible;
   // Units packed in a shortened form (anchor packing, budget pressure only); replaces the unit text in the packet.
   const compactedTextByUnitId = new Map<string, string>();
@@ -1383,7 +1393,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
         limit: contextLimit,
         // The MMR top-K is packed right after the anchors ahead of tau_min, and
         // fills any free slots left by duplicate/budget drops.
-        backfillIds: mmrResult?.selectedIds ?? [],
+        backfillIds: sessionSelection?.selectedIds ?? mmrResult?.selectedIds ?? [],
         ...(activePacking.windowToBudget ? { windowToBudget: true, query: searchQuestion } : {}),
       },
     );
@@ -1400,6 +1410,8 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
     }
     picked = packed.selectedIds.map((unitId) => eligibleById.get(unitId)!);
     for (const [unitId, text] of Object.entries(packed.compactedTextById)) compactedTextByUnitId.set(unitId, text);
+  } else if (sessionSelection) {
+    picked = sessionSelection.selectedIds.map((unitId) => eligibleById.get(unitId)!);
   } else if (mmrResult) {
     picked = mmrResult.selectedIds.map((unitId) => eligibleById.get(unitId)!);
   } else {
