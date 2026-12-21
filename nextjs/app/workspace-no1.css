@@ -87,7 +87,8 @@
 .one-path-workspace .workspace-body > header > div:last-child > button:disabled { background: transparent; color: var(--text-lo); border-color: var(--hairline); }
 
 /* ---- notice ----------------------------------------------------------------------- */
-.one-path-workspace .notice.static { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0; padding: 12px 16px; border: 1px solid var(--hairline); border-left: 2px solid var(--changed); border-radius: var(--ws-radius); background: var(--g1); color: var(--text-mid); font-size: 14px; line-height: 1.5; }
+.one-path-workspace .notice.static { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0; padding: 12px 16px; border: 1px solid color-mix(in srgb, var(--changed) 38%, var(--hairline)); border-radius: var(--ws-radius); background: color-mix(in srgb, var(--changed) 7%, var(--g1)); color: var(--text-mid); font-size: 14px; line-height: 1.5; }
+.one-path-workspace .notice.static::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--changed); }
 .one-path-workspace .notice.static strong { color: var(--text-hi); }
 .one-path-workspace .notice.static button { min-height: 32px; padding: 0 10px; border: 1px solid var(--hairline-hi); color: var(--text-hi); font-size: 13px; }
 
@@ -266,9 +267,7 @@
 /* ---- Knowledge: board without the tile row, then the selection card -------------------- */
 .one-path-workspace .board.card { padding: 20px; }
 .one-path-workspace .board-rows { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0; background: transparent; }
-.one-path-workspace .board-rows > li { padding: 0; gap: 0; border: 0; border-left: 2px solid transparent; border-bottom: 1px solid var(--hairline); border-radius: 0; background: var(--ground); }
-.one-path-workspace .board-rows > li[data-held="1"] { border-left-color: var(--changed); }
-.one-path-workspace .board-rows > li[data-status="failed"] { border-left-color: #d36a62; }
+.one-path-workspace .board-rows > li { padding: 0; gap: 0; border: 0; border-bottom: 1px solid var(--hairline); border-radius: 0; background: var(--ground); }
 .one-path-workspace .board-rows > li:last-child { border-bottom: 0; }
 .one-path-workspace .board-row-detail:not([hidden]) { padding: 0 12px 14px; }
 /* BQ-087's age line. A timestamp is a machine identifier, so it is the one mono run here. */
@@ -630,12 +629,16 @@
 }
 
 @layer overrides {
-  .one-path-workspace .compile-stage-status { display: grid; gap: 6px; padding: 20px; border-left: 3px solid var(--hairline-hi); }
-  .one-path-workspace .compile-stage-status strong { font: 600 16px/1.4 var(--f-sans); color: var(--text-hi); }
+  /* Status card: no coloured left bar. The tone shows as a dot beside the title, a faint surface tint and a tinted full border. */
+  .one-path-workspace .compile-stage { --stage-tone: var(--hairline-hi); }
+  .one-path-workspace .compile-stage[data-tone="attention"] { --stage-tone: var(--changed); }
+  .one-path-workspace .compile-stage[data-tone="stopped"] { --stage-tone: var(--failed); }
+  .one-path-workspace .compile-stage[data-tone="ready"] { --stage-tone: var(--verified); }
+  .one-path-workspace .compile-stage[data-tone="attention"], .one-path-workspace .compile-stage[data-tone="stopped"], .one-path-workspace .compile-stage[data-tone="ready"] { border-color: color-mix(in srgb, var(--stage-tone) 40%, var(--hairline)); }
+  .one-path-workspace .compile-stage-status { display: grid; gap: 6px; padding: 20px; background: color-mix(in srgb, var(--stage-tone) 7%, var(--ground)); }
+  .one-path-workspace .compile-stage-status strong { display: flex; align-items: center; gap: 10px; font: 600 16px/1.4 var(--f-sans); color: var(--text-hi); }
+  .one-path-workspace .compile-stage-status strong::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--stage-tone); }
   .one-path-workspace .compile-stage-status p { margin: 0; max-width: 76ch; font: 14px/1.6 var(--f-sans); color: var(--text-mid); }
-  .one-path-workspace .compile-stage[data-tone="attention"] .compile-stage-status { border-left-color: var(--changed); }
-  .one-path-workspace .compile-stage[data-tone="stopped"] .compile-stage-status { border-left-color: var(--failed); }
-  .one-path-workspace .compile-stage[data-tone="ready"] .compile-stage-status { border-left-color: var(--verified); }
   .one-path-workspace .compile-stage-canvas { display: block; width: 100%; height: clamp(260px, 30vw, 380px); }
   .one-path-workspace .compile-stage-canvas[hidden] { display: none; }
   .one-path-workspace .compile-stage-film-caption { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 20px 0; border-top: 1px solid var(--hairline); color: var(--text-mid); font: 13px/1.5 var(--f-sans); }
@@ -803,9 +806,6 @@
 .one-path-workspace .workspace-complete { background: var(--ground); }
 /* N2: no coloured left edge on a board row. The row's state is its own word ("Needs review"), in its own token. */
 .one-path-workspace .board-list > li[data-status] { box-shadow: none; }
-.one-path-workspace .board-rows > li,
-.one-path-workspace .board-rows > li[data-held="1"],
-.one-path-workspace .board-rows > li[data-status="failed"] { border-left-color: transparent; }
 /* #12: below 768px a row is two lines -- the name and its toggle, then the state word and the stage after it.
    The "+" sits on the name's line at the right edge instead of floating mid-row. */
 @media (max-width: 767px) {

@@ -241,7 +241,7 @@
   /explore and in the workspace read those as reassurance. The bar is neutral and the "Note"
   label does the work, which is what the component's own comment already said it was for.
 */
-.docs-note { border-left-color: var(--hairline-hi); }
+.docs-note { border-color: var(--hairline-hi); }
 
 /*
   Type floor, across the documentation chrome. Every one of these was 9px or 10px tracked mono
