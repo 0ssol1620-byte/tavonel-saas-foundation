@@ -59,6 +59,21 @@
   --v34-hero-muted: #b8cbbd;
   --v34-hero-lime: #6cf4c3;
 
+  /*
+    The landing's light layer on the deep ground: a mint glow, a mint hairline and glass fills. All of it is
+    decoration drawn over a ground that already clears its text pairs (translucent, so never a text or control
+    colour): a panel on the ground is told apart by this edge and glow, and the words on it keep --v34-d-ink.
+  */
+  --v34-glow-mint: rgb(108 244 195 / 0.16);
+  --v34-glow-mint-strong: rgb(108 244 195 / 0.34);
+  --v34-mint-hair: rgb(108 244 195 / 0.38);
+  --v34-mint-wash: rgb(108 244 195 / 0.07);
+  --v34-glass: rgb(255 255 255 / 0.04);
+  --v34-glass-hi: rgb(255 255 255 / 0.08);
+  --v34-glass-edge: rgb(255 255 255 / 0.12);
+  --v34-dot: rgb(255 255 255 / 0.07);
+  --v34-shadow-deep: rgb(0 0 0 / 0.5);
+
   /* controls */
   --v34-header-btn: #0b1b15;
   --v34-header-btn-hover: #245338;
@@ -302,7 +317,11 @@
 
 /* the trailing colour is the stop the gradient falls back to where images are dropped */
 .heroHome {
-  background: radial-gradient(ellipse at 75% 40%, var(--v34-hero-a) 0%, var(--v34-hero-b) 35%, var(--v34-hero-c) 70%) var(--v34-hero-c);
+  background:
+    radial-gradient(ellipse 58% 52% at 80% 36%, var(--v34-glow-mint) 0%, transparent 66%),
+    radial-gradient(ellipse 40% 34% at 6% 4%, var(--v34-mint-wash) 0%, transparent 72%),
+    radial-gradient(var(--v34-dot) 0.8px, transparent 1.1px) 0 0 / 26px 26px,
+    radial-gradient(ellipse at 75% 40%, var(--v34-hero-a) 0%, var(--v34-hero-b) 35%, var(--v34-hero-c) 70%) var(--v34-hero-c);
   color: var(--v34-hero-ink);
   --v34-fg: var(--v34-hero-ink);
   --v34-fg-muted: var(--v34-hero-muted);

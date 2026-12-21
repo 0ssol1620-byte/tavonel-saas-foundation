@@ -19,8 +19,9 @@
   aspect-ratio: 16 / 9;
   background: var(--v34-d-ground);
   color: var(--v34-d-ink);
-  border: 1px solid var(--v34-d-hair-16);
-  border-radius: var(--v34-radius-panel);
+  border: 1px solid var(--v34-mint-hair);
+  border-radius: 14px;
+  box-shadow: 0 0 0 1px var(--v34-mint-wash), 0 28px 70px var(--v34-shadow-deep), 0 0 64px var(--v34-glow-mint);
 }
 
 /* The player and its two controls. The hero declares no --v34-fg-focus pair, so the ring names a
@@ -45,9 +46,9 @@
   gap: 10px;
   min-height: 44px;
   padding: 0 20px;
-  border: 1px solid var(--v34-d-control-border);
+  border: 1px solid var(--v34-mint-hair);
   border-radius: var(--v34-radius-button);
-  background: transparent;
+  background: var(--v34-glass);
   color: var(--v34-d-ink);
   font: inherit;
   font-size: var(--v34-small);
@@ -58,7 +59,7 @@
 
 @media (hover: hover) and (pointer: fine) {
   .play:hover {
-    border-color: var(--v34-d-ink-3);
+    border-color: var(--v34-lime);
   }
 }
 

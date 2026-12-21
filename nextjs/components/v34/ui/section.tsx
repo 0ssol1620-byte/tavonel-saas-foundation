@@ -10,8 +10,10 @@ import s from "./section.module.css";
  * `aside` turns the band into two columns: the heading, the lead and the children on the left, the
  * aside on the right (a stacked column under 900px).
  */
-export function Section({ surface = "paper", id, eyebrow, title, lead, aside, children }: {
+export function Section({ surface = "paper", id, eyebrow, title, lead, aside, accent, children }: {
   surface?: V34Surface;
+  /** The landing's mint light: a wash from the top edge, a mint hairline on it and a mint bar over the heading. Decoration only. */
+  accent?: boolean;
   id?: string;
   eyebrow?: string;
   title?: ReactNode;
@@ -30,7 +32,7 @@ export function Section({ surface = "paper", id, eyebrow, title, lead, aside, ch
     </header>
   ) : null;
   return (
-    <section id={id} className={`${surfaceClass(surface)} ${s.section}`} aria-labelledby={title ? headingId : undefined}>
+    <section id={id} className={`${surfaceClass(surface)} ${s.section}${accent ? ` ${s.accent}` : ""}`} aria-labelledby={title ? headingId : undefined}>
       <div className={s.shell}>
         {aside ? (
           <div className={s.split}>

@@ -86,3 +86,24 @@
   hyphens: manual;
   text-wrap: balance;
 }
+
+/* The landing's mint light over the close: a glow behind the heading and a mint hairline on the top edge. */
+.accent {
+  position: relative;
+}
+
+.accent::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    radial-gradient(ellipse 46% 120% at 18% 100%, var(--v34-glow-mint), transparent 70%),
+    linear-gradient(90deg, transparent, var(--v34-mint-hair) 30%, var(--v34-mint-hair) 70%, transparent);
+  background-size: 100% 100%, 100% 1px;
+  background-repeat: no-repeat;
+  pointer-events: none;
+}
+
+.accent .shell {
+  position: relative;
+}

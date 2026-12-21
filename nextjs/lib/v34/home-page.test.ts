@@ -10,6 +10,7 @@ import { primaryCallToAction } from "@/lib/commercial-state";
 import { MARKETING_EVENTS } from "@/lib/marketing-analytics";
 import { BRAND_LINE } from "@/lib/site-navigation";
 import { CREATE_WORLD_LABEL, createWorldAction } from "@/components/v34/ui/create-world";
+import { MCP_LIVE_EXTENSION_TOOL_COUNT, MCP_TOOLS } from "@/lib/mcp-tools";
 import { HomeBody } from "@/components/v34/routes/home/home";
 import { Walkthrough } from "@/components/v34/walkthrough/walkthrough";
 import { HOME_DESTINATIONS } from "@/components/v34/routes/home/home-content";
@@ -177,8 +178,13 @@ describe("tokens and explicit pairs", () => {
     expect(sheet).not.toMatch(/\.trust\w*:nth-child\(\s*(?:even|odd|2n)/);
   });
 
-  it("has no motion of its own", () => {
-    for (const f of stripped(styles)) expect(f.text).not.toMatch(/\b(?:animation|transition|@keyframes)\b/);
+  it("has no motion of its own: nothing animates, and a hover or press may only ease a state inside no-preference", () => {
+    for (const f of stripped(styles)) {
+      expect(f.text, f.file).not.toMatch(/\b(?:animation|@keyframes)\b/);
+      // A transition is allowed only in a `prefers-reduced-motion: no-preference` block, so reduce keeps every state instant.
+      const outside = f.text.replace(/@media\s*\(prefers-reduced-motion:\s*no-preference\)\s*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, "");
+      expect(outside, f.file).not.toMatch(/\btransition\b/);
+    }
   });
 });
 
@@ -289,6 +295,40 @@ describe("the Dots P1 blocks", () => {
     expect(html).toContain("compiled documents");
     expect(html).toContain("catalog-only references");
     expect(html).toContain("explicit links between records");
+  });
+});
+
+describe("the landing rebuild: dark ground, mint light, bento cards", () => {
+  const sheet = stripped(styles).find((f) => f.file.endsWith("home.module.css"))!.text;
+
+  it("draws links in the lime, never in the deep ground's blue", () => {
+    for (const cls of ["worldLink", "textLink", "quoteLink", "sourceLink", "watch"]) {
+      const body = new RegExp(`(?:^|\\})\\s*\\.${cls}\\s*\\{([^}]*)\\}`).exec(sheet)?.[1] ?? "";
+      expect(body, `.${cls}`).toMatch(/(?:^|[;\s])color:\s*var\(--v34-lime\)/);
+    }
+    expect(sheet).not.toMatch(/--v34-(?:d-link|fg-link)/);
+  });
+
+  it("renders the three cases as bento cards with a mint number chip and no flat rule list", () => {
+    const html = renderToStaticMarkup(createElement(HomeBody));
+    expect(html.match(/class="[^"]*caseNo[^"]*"/g)).toHaveLength(3);
+    expect(sheet).toMatch(/\.cases\s*\{[^}]*grid-template-columns:\s*repeat\(3,/);
+    expect(sheet).toMatch(/\.caseNo\s*\{[^}]*border:\s*1px solid var\(--v34-mint-hair\)/);
+  });
+
+  it("prints the corpus index as bento tiles and the remote connector's tool count from the tool list", () => {
+    const html = renderToStaticMarkup(createElement(HomeBody));
+    expect(html).toMatch(/class="[^"]*bento[^"]*" data-corpus-stats=""/);
+    const tools = html.match(/data-mcp-tools=""[^>]*>\s*<span[^>]*>(\d+)<\/span>/);
+    expect(tools?.[1]).toBe(String(MCP_TOOLS.length + MCP_LIVE_EXTENSION_TOOL_COUNT));
+    expect(tools?.[1]).toBe("23");
+  });
+
+  it("keeps the verified corpus figures on the page", () => {
+    const stats = PUBLIC_CORPUS_STATS();
+    const html = renderToStaticMarkup(createElement(HomeBody));
+    expect([stats.sources.total, stats.records, stats.relations]).toEqual([31, 567, 1513]);
+    for (const text of ["31", "567", "1,513"]) expect(html).toContain(text);
   });
 });
 
