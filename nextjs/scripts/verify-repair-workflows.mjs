@@ -1352,7 +1352,7 @@ assert(collectorVerifier.includes("Symbol('native race final-gate generated plan
 // codex/v34-an-8's two routes, whose suites both exist here, so its merge needs no edit of this file.
 {
   const pins = [['v34-shell', 52, 23, 3, 0], ['v34-route-registry', 6, 55, 2, 0], ['v34-world', 30, 23, 2, 0], ['v34-route-bodies', 281, 61, 3, 0],
-    ['v34-guard-suites', 15, 16, 1, 0], ['korean-surface-removal', 7, 7, 1, 0], ['proposals-library', 18, 11, 0, 1],
+    ['v34-guard-suites', 16, 17, 1, 0], ['korean-surface-removal', 7, 7, 1, 0], ['proposals-library', 18, 11, 0, 1],
     ['workspace-journey', 8, 3, 0, 1], ['compile-pipeline', 15, 12, 0, 2], ['world-temporal-lens', 13, 6, 0, 2], ['control-plane', 5, 3, 0, 0],
     ['developer-surface', 40, 24, 0, 0], ['tenant-isolation', 6, 5, 0, 0], ['billing-reconciliation', 12, 7, 0, 1],
     ['v34-home', 2, 1, 2, 0], ['v34-changes-contract', 1, 1, 1, 0], ['v34-catalog', 6, 12, 1, 0], ['v34-repointed-specs', 2, 0, 2, 0],
