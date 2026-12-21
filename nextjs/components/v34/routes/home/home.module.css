@@ -768,7 +768,7 @@
   padding: clamp(16px, 2.2vw, 24px) clamp(14px, 2vw, 22px);
 }
 
-/* The answer reads first, full width, above the evidence row (Dots Proof Trace), above the evidence row. */
+/* The answer reads first, full width, above the evidence row (Dots Proof Trace). */
 .answerFirst {
   position: relative;
   z-index: 1;
