@@ -4350,8 +4350,8 @@ test('affected retrieval-session-channels admission: the two migration suites se
   for (const path of ['nextjs/lib/retrieval-session-channels-migration.test.ts', 'nextjs/lib/retrieval-session-channels-fixture.test.ts']) {
     assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['retrieval-session-channels'], path);
   }
-  for (const path of ['supabase/migrations/20261222090000_retrieval_session_channels.sql',
-    'supabase/drafts/rollback-20261222090000-retrieval-session-channels.sql', 'supabase/tests/retrieval_session_channels.sql']) {
+  for (const path of ['supabase/migrations/20261221080000_retrieval_session_channels.sql',
+    'supabase/drafts/rollback-20261221080000-retrieval-session-channels.sql', 'supabase/tests/retrieval_session_channels.sql']) {
     assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['database-contract'], path);
   }
   const map = affectedMap([affectedRecord('M', ['nextjs/lib/retrieval-session-channels-migration.test.ts'])]);

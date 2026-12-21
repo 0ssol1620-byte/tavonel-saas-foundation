@@ -2,15 +2,15 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-// Text-level contract for 20261222090000_retrieval_session_channels.sql. This does not execute
+// Text-level contract for 20261221080000_retrieval_session_channels.sql. This does not execute
 // SQL (supabase/tests/retrieval_session_channels.sql does, in the db-rehearsal job); it pins the
 // properties that must not drift silently: additive-only, service_role-only, tenant/run scoping,
 // the empty-search_path operator qualification that 0052 had to repair, and the world-size guard.
 
 const root = resolve(import.meta.dirname, "../..");
 const read = (path: string) => readFileSync(resolve(root, path), "utf8");
-const migration = read("supabase/migrations/20261222090000_retrieval_session_channels.sql");
-const rollback = read("supabase/drafts/rollback-20261222090000-retrieval-session-channels.sql");
+const migration = read("supabase/migrations/20261221080000_retrieval_session_channels.sql");
+const rollback = read("supabase/drafts/rollback-20261221080000-retrieval-session-channels.sql");
 
 const SESSIONS_SIGNATURE =
   "public.search_foundation_retrieval_sessions(\n  text, text, text, text, double precision[], text[], integer\n)";
@@ -149,7 +149,7 @@ describe("retrieval session channels migration", () => {
       .filter((line) => !line.trim().startsWith("--"))
       .join("\n");
     expect(rollbackCode).not.toMatch(/\bcascade\b/i);
-    expect(rollback).toContain("delete from supabase_migrations.schema_migrations where version = '20261222090000';");
+    expect(rollback).toContain("delete from supabase_migrations.schema_migrations where version = '20261221080000';");
     expect(rollback).toMatch(/^begin;$/m);
     expect(rollback.trimEnd().endsWith("commit;")).toBe(true);
   });

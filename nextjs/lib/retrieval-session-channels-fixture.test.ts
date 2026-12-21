@@ -14,7 +14,7 @@ import { describe, expect, it } from "vitest";
 const root = resolve(import.meta.dirname, "../..");
 const read = (path: string) => readFileSync(resolve(root, path), "utf8");
 const fixture = read("supabase/tests/retrieval_session_channels.sql");
-const migration = read("supabase/migrations/20261222090000_retrieval_session_channels.sql");
+const migration = read("supabase/migrations/20261221080000_retrieval_session_channels.sql");
 const foundationMigration = read("supabase/migrations/0020_retrieval_foundation.sql");
 const lifecycleMigration = read("supabase/migrations/0007_foundation_world_lifecycle.sql");
 

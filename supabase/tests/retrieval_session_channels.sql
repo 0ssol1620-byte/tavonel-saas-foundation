@@ -1,4 +1,4 @@
--- Run with Supabase CLI db test after 20261222090000_retrieval_session_channels.sql.
+-- Run with Supabase CLI db test after 20261221080000_retrieval_session_channels.sql.
 --
 -- The TypeScript suites (retrieval-session-channels-migration.test.ts and
 -- retrieval-session-channels-fixture.test.ts) assert this migration's TEXT and this file's
