@@ -72,7 +72,7 @@ export type MeasurementBody = {
 export type MeasurementBodyError = { code: string; status: 400; detail?: string };
 
 const BODY_KEYS = new Set(["workspace_key", "collection_id", "query", "limit", "sota", "reader"]);
-const DATES_KEYS = new Set(["anchorDate"]);
+const DATES_KEYS = new Set(["anchorDate", "extended", "sessionTier"]);
 
 /** Strict: an unknown key at any level is a typo that would silently measure the wrong arm, so it is a 400. */
 export function parseMeasurementBody(raw: unknown): { ok: true; value: MeasurementBody } | { ok: false; error: MeasurementBodyError } {

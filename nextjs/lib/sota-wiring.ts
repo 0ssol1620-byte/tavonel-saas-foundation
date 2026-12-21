@@ -9,6 +9,7 @@ import {
   textMentionsDateInRange,
   type DateRange,
 } from "./relative-date";
+import { expandTemporalWindows } from "./temporal-anchor";
 import type { RankedList } from "./rank-fusion";
 import {
   ANCHOR_PACKING_ANCHOR_K,
@@ -165,7 +166,22 @@ export type SotaWiringConfig = {
   titleMention?: boolean;
   exact?: boolean;
   /** `anchorDate` is YYYY-MM-DD: the date the question was asked on (LongMemEval provides it). */
-  dates?: { anchorDate: string };
+  dates?: {
+    anchorDate: string;
+    /**
+     * Opt-in (default off, so existing measurements are unchanged): also resolve vague/bare-month/
+     * holiday/trailing windows and resolve a chunk's relative expressions against a propagated
+     * session date (PoolUnit.referenceDate) without counting that date as grounding by itself.
+     */
+    extended?: boolean;
+    /**
+     * Opt-in on top of `extended`: also credit a unit whose governing SESSION date falls in the
+     * window though its text never states a day (second tier, after explicit mentions, silent
+     * when it would admit more than SESSION_TIER_MAX_SHARE of the dated pool). Offline replay
+     * found it neutral at 5 sessions and slightly negative at depth 20, hence separate.
+     */
+    sessionTier?: boolean;
+  };
   /** Chunk-level (`section`/`table`) BM25 signal channel. */
   chunk?: boolean;
   /** Claim-level (`claim` units + seed claim overlap) signal channel. */
@@ -315,6 +331,10 @@ export function assertSotaWiringConfig(raw: unknown): SotaWiringConfig {
     const anchor = (config.dates as { anchorDate?: unknown } | null)?.anchorDate;
     if (typeof anchor !== "string" || !ISO_DAY.test(anchor)) throw new Error("SotaWiringConfig.dates.anchorDate must be YYYY-MM-DD");
     resolveRelativeDates("", anchor); // throws on an impossible calendar day (2023-02-30), never defaults to today
+    for (const key of ["extended", "sessionTier"] as const) {
+      const flag = (config.dates as Record<string, unknown>)[key];
+      if (flag !== undefined && typeof flag !== "boolean") throw new Error(`SotaWiringConfig.dates.${key} must be a boolean`);
+    }
   }
   if (config.multihop !== undefined && typeof config.multihop !== "boolean") {
     const multihop = config.multihop as Record<string, unknown> | null;
@@ -478,18 +498,27 @@ export type DateChannel = {
   weight: number;
 };
 
-function unitMentionsDateInRange(unit: PoolUnit, range: DateRange): boolean {
+function unitMentionsDateInRange(unit: PoolUnit, range: DateRange, extended = false): boolean {
   if (textMentionsDateInRange(unit.text, range)) return true;
   const refDate = unit.referenceDate ?? extractReferenceDate(unit.text);
   if (!refDate) return false;
-  return resolveRelativeDates(unit.text, refDate).some((resolved) => dateRangesOverlap(resolved, range));
+  if (resolveRelativeDates(unit.text, refDate).some((resolved) => dateRangesOverlap(resolved, range))) return true;
+  return extended && expandTemporalWindows(unit.text, refDate).some((resolved) => dateRangesOverlap(resolved, range));
 }
 
-function unitTemporalDateCount(unit: PoolUnit): number {
+function unitSessionDateInRange(unit: PoolUnit, range: DateRange): boolean {
+  const refDate = unit.referenceDate ?? extractReferenceDate(unit.text);
+  return refDate !== null && refDate !== undefined && refDate >= range.start && refDate < range.endExclusive;
+}
+
+function unitTemporalDateCount(unit: PoolUnit, extended = false): number {
   const dates = new Set(extractAbsoluteDates(unit.text));
   const refDate = unit.referenceDate ?? extractReferenceDate(unit.text);
   if (refDate) {
-    dates.add(refDate);
+    // A date handed in from the document (propagated to every chunk of a session) resolves the
+    // chunk's relative expressions, but is not grounding in itself: counting it would mark every
+    // chunk of a dated document as "dated" and turn intent mode into an echo of the lexical order.
+    if (!extended || unit.referenceDate === undefined) dates.add(refDate);
     for (const resolved of resolveRelativeDates(unit.text, refDate)) dates.add(resolved.start);
   }
   return dates.size;
@@ -509,19 +538,40 @@ function unitTemporalDateCount(unit: PoolUnit): number {
  *      undated semantic matches.
  *   3. Otherwise (`mode: "none"`), return an empty list (identical to today's behaviour).
  */
+/** Largest share of the dated pool the session-date tier may admit before it is treated as uninformative. */
+export const SESSION_TIER_MAX_SHARE = 0.35;
+
 export function dateChannel(
   question: string,
   anchorDate: string,
   units: readonly PoolUnit[],
   lexicalRankOf: ReadonlyMap<string, number>,
+  options?: { extended?: boolean; sessionTier?: boolean; maxSessionTierShare?: number },
 ): DateChannel {
-  const ranges = resolveRelativeDates(question, anchorDate);
+  const extended = options?.extended === true;
+  const maxSessionTierShare = options?.maxSessionTierShare ?? SESSION_TIER_MAX_SHARE;
+  const ranges: DateRange[] = resolveRelativeDates(question, anchorDate);
+  if (extended) ranges.push(...expandTemporalWindows(question, anchorDate));
   const temporalIntent = ranges.length > 0 || detectTemporalIntent(question);
   if (ranges.length > 0) {
-    const matched = units
-      .filter((unit) => ranges.some((range) => unitMentionsDateInRange(unit, range)))
-      .sort((a, b) => (lexicalRankOf.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (lexicalRankOf.get(b.id) ?? Number.MAX_SAFE_INTEGER) || a.id.localeCompare(b.id))
-      .map((unit) => unit.id);
+    const lexicalOrder = (a: PoolUnit, b: PoolUnit) =>
+      (lexicalRankOf.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (lexicalRankOf.get(b.id) ?? Number.MAX_SAFE_INTEGER) || a.id.localeCompare(b.id);
+    const explicit = units
+      .filter((unit) => ranges.some((range) => unitMentionsDateInRange(unit, range, extended)))
+      .sort(lexicalOrder);
+    // Tier two (extended only): the unit's governing session date is inside the window although
+    // nothing in its text names a day. Weaker evidence, so it ranks after every explicit mention.
+    const explicitIds = new Set(explicit.map((unit) => unit.id));
+    let bySession: PoolUnit[] = [];
+    if (extended && options?.sessionTier === true) {
+      const dated = units.filter((unit) => (unit.referenceDate ?? extractReferenceDate(unit.text)) != null);
+      const inWindow = dated.filter((unit) => !explicitIds.has(unit.id) && ranges.some((range) => unitSessionDateInRange(unit, range)));
+      // A window that admits most of the dated pool carries no information (a month-wide or
+      // trailing window over a haystack that spans a few months): ranking it would only echo the
+      // lexical order, so the tier stays silent unless it is selective.
+      if (dated.length > 0 && inWindow.length / dated.length <= maxSessionTierShare) bySession = inWindow.sort(lexicalOrder);
+    }
+    const matched = [...explicit, ...bySession].map((unit) => unit.id);
     return {
       list: matched.map((id, index) => ({ id, rank: index + 1 })),
       ranges,
@@ -535,7 +585,7 @@ export function dateChannel(
     return { list: [], ranges, matchedUnitIds: [], mode: "none", temporalIntent: false, weight: 0 };
   }
   const dated = units
-    .map((unit) => ({ id: unit.id, dateCount: unitTemporalDateCount(unit) }))
+    .map((unit) => ({ id: unit.id, dateCount: unitTemporalDateCount(unit, extended) }))
     .filter((entry) => entry.dateCount > 0)
     .sort((a, b) =>
       (lexicalRankOf.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (lexicalRankOf.get(b.id) ?? Number.MAX_SAFE_INTEGER)
@@ -562,6 +612,9 @@ export type SotaDiagnostics = {
   exactCount: number;
   dateCount: number;
   dateMode?: DateChannelMode;
+  /** Which input anchored the date channel; disagreement = both parsed and named different days. */
+  dateAnchorSource?: "questionDate" | "configured" | "none";
+  dateAnchorDisagreement?: boolean;
   matchedDateExpressions: string[];
   chunkCount: number;
   claimCount: number;

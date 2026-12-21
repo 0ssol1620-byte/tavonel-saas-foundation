@@ -4171,17 +4171,21 @@ test('affected retrieval-runtime admission: the self-hosted RunPod runtime is it
 
 test('affected retrieval-temporal admission: the ISO-day guard, temporal rerank and their suites select the retrieval-temporal owner', () => {
   const unitFiles = ['lib/retrieval-pipeline-temporal.test.ts', 'lib/retrieval-temporal-migration.test.ts',
-    'lib/retrieval-temporal-units.test.ts', 'lib/temporal-rerank.test.ts'];
-  for (const path of ['nextjs/lib/iso-day.ts', 'nextjs/lib/temporal-rerank.ts', 'nextjs/lib/temporal-rerank.test.ts',
+    'lib/retrieval-temporal-units.test.ts', 'lib/temporal-anchor.test.ts', 'lib/temporal-rerank.test.ts'];
+  for (const path of ['nextjs/lib/iso-day.ts', 'nextjs/lib/temporal-anchor.ts', 'nextjs/lib/temporal-anchor.test.ts',
+    'nextjs/lib/temporal-rerank.ts', 'nextjs/lib/temporal-rerank.test.ts',
     'nextjs/lib/retrieval-pipeline-temporal.test.ts', 'nextjs/lib/retrieval-temporal-migration.test.ts',
     'nextjs/lib/retrieval-temporal-units.test.ts']) {
     assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['retrieval-temporal'], path);
   }
   const map = affectedMap([affectedRecord('M', ['nextjs/lib/temporal-rerank.ts'])]);
   assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles],
-    [[], [], ['retrieval-temporal'], [...unitFiles].sort(), []], 'the temporal rerank source selects its owner and its four suites');
+    [[], [], ['retrieval-temporal'], [...unitFiles].sort(), []], 'the temporal rerank source selects its owner and its five suites');
+  const anchorMap = affectedMap([affectedRecord('A', ['nextjs/lib/temporal-anchor.ts', 'nextjs/lib/temporal-anchor.test.ts'], '000000', '100644')]);
+  assert.deepEqual([anchorMap.failures, anchorMap.unmappedPaths, anchorMap.groups, anchorMap.unitFiles, anchorMap.browserFiles],
+    [[], [], ['retrieval-temporal'], [...unitFiles].sort(), []], 'the date-anchor source and suite are single-owned by retrieval-temporal');
   for (const sibling of ['nextjs/lib/iso-day.ts.bak', 'nextjs/lib/temporal-rerank.tsx', 'nextjs/lib/retrieval-pipeline-temporal.ts.bak',
-    'nextjs/lib/temporal-rerank-extra.ts']) {
+    'nextjs/lib/temporal-rerank-extra.ts', 'nextjs/lib/temporal-anchor-extra.ts', 'nextjs/lib/temporal-anchor.tsx']) {
     assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(sibling)).map(owner => owner.group), [], sibling);
     const siblingMap = affectedMap([affectedRecord('A', [sibling], '000000', '100644')]);
     assert.deepEqual([siblingMap.failures, siblingMap.unmappedPaths],

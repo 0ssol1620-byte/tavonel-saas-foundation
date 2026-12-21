@@ -62,6 +62,7 @@ import { rankByStructuralOverlap, type StructureCandidate } from "./structure-se
 import {
   applyTemporalBoost, buildRerankText, orderForReader, parseQueryTimeRange,
 } from "./temporal-rerank";
+import { resolveTemporalAnchor } from "./temporal-anchor";
 import { applyWorldGate, type WorldGateRejection } from "./world-gate";
 import { checkConnectorSourceAccess } from "./connector-source-access";
 import { admitsDerivedCustomerData, DERIVED_DATA_REFUSED } from "./derived-data-admission";
@@ -951,7 +952,12 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
       if (list.length > 0) { fusionInput.exact = list; fusionWeights.exact = SOTA_FUSION_WEIGHTS.exact; }
     }
     if (sota.dates) {
-      const channel = dateChannel(question, sota.dates.anchorDate, poolUnits, new Map(lexicalIds.map((id, index) => [id, index + 1])));
+      // The question's own date outranks the run-level configured anchor (one static date cannot be
+      // right for every question of a run); a raw benchmark date ("2023/03/25 (Sat) 17:18") is normalised.
+      const dateAnchor = resolveTemporalAnchor({ questionDate: input.questionDate, configuredAnchor: sota.dates.anchorDate });
+      sotaDiagnostics!.dateAnchorSource = dateAnchor.source;
+      sotaDiagnostics!.dateAnchorDisagreement = dateAnchor.disagreement;
+      const channel = dateChannel(question, dateAnchor.anchorDate ?? sota.dates.anchorDate, poolUnits, new Map(lexicalIds.map((id, index) => [id, index + 1])), { extended: sota.dates.extended === true, sessionTier: sota.dates.sessionTier === true });
       const list = channel.list.slice(0, sotaChannelLimit);
       sotaDiagnostics!.dateCount = list.length;
       sotaDiagnostics!.dateMode = channel.mode;
@@ -1007,7 +1013,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
   // topK, unchanged ordering, unchanged request/response shape.
   const hasTemporalMetadata = units.some((unit) => unit.validFrom !== null || unit.validTo !== null);
   const questionTimeRange = hasTemporalMetadata
-    ? parseQueryTimeRange(question, input.questionDate ?? sotaConfig?.dates?.anchorDate ?? null)
+    ? parseQueryTimeRange(question, resolveTemporalAnchor({ questionDate: input.questionDate, configuredAnchor: sotaConfig?.dates?.anchorDate }).anchorDate)
     : null;
   const temporalMetadataUnitCount = units.filter((unit) => unit.validFrom !== null || unit.validTo !== null).length;
   const supersededUnitCount = units.filter((unit) => unit.validTo !== null).length;
