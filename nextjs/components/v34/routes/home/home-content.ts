@@ -42,28 +42,43 @@ export const WALKTHROUGH = {
 export const PROOF_TRACE = {
   title: "Proof trace",
   regionLabel: "Proof trace",
+  scope: "Public reference corpus",
   answerLabel: "Answer",
   sourceLabel: "Source",
-  evidenceLabel: "Record layers",
   citeLabel: "Cited to",
+  locatorLabel: "Locator",
+  locatorText: "Page and region, as a bbox1000 box in per mille of the page.",
+  locatorFigureLabel: "A region drawn on a source page",
 } as const;
 
 /**
- * The corpus index under the walkthrough. Every figure it shows is passed in from
- * PUBLIC_CORPUS_STATS() at render time; this file holds labels and explanations only.
+ * The corpus architecture under the walkthrough: the five record layers and how a claim is checked
+ * against its source region. It states no count. Which layers exist, and in what order, is checked
+ * against the verified corpus by lib/v34/home-page.test.ts, so this list cannot drift from the data.
  */
-export const CORPUS_INDEX = {
-  title: "Corpus index",
-  sources: "Public sources",
-  records: "Records",
-  relationships: "Relationships",
-  compiledDocuments: "compiled documents",
-  catalogReferences: "catalog-only references",
-  layersLead: "layers",
-  relationTypesLead: "relation types",
-  edgesNote: "explicit links between records",
-  explainer:
-    "Public sources counts compiled documents and catalog-only references. Records are the nodes those sources support; relationships are the separate explicit links between records.",
+export const ARCHITECTURE = {
+  title: "Corpus architecture",
+  lead: "Every record in the public reference corpus belongs to a layer, from the original source to what changed.",
+  layersLabel: "Record layers, source to change",
+  layers: [
+    { kind: "Source", name: "Sources", text: "The original document, read as one exact version." },
+    { kind: "Entity", name: "Entities", text: "The named things a source describes, each with a stable identity." },
+    { kind: "Concept", name: "Concepts", text: "The terms, controls and ideas a source defines." },
+    { kind: "Claim", name: "Claims", text: "A statement tied to its evidence and to one exact source version." },
+    { kind: "Change", name: "Changes", text: "What a new version altered, shown before it becomes current." },
+  ],
+  verify: {
+    title: "Source-backed bbox verification",
+    lead: "A claim is checked against the page it was read from, at the region the compiler recorded.",
+    stepsLabel: "How a claim is checked against its source region",
+    steps: [
+      { label: "Read", text: "The compiler records the page and the region of each passage it reads, as a bbox1000 box in per mille of the page." },
+      { label: "Cite", text: "A claim keeps that page and region, bound to the one source version it was read from." },
+      { label: "Verify", text: "Open the cited region and compare the claim with the source's own text." },
+    ],
+  },
+  explainer: "A fixed, hash-verified snapshot of public sources. Open the World to inspect every record and the original it cites.",
+  link: { href: to("world"), label: "Inspect the layers in the World →" },
   releaseSummary: "Release context",
 } as const;
 

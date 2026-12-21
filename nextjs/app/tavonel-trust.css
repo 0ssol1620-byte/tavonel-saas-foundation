@@ -72,7 +72,7 @@
 
   .changelog-entry header a { margin-left: auto; color: var(--text-lo); font: 12px var(--f-mono); }
 
-  .changelog-breaking { display: grid; gap: 6px; margin: 12px 0; padding: 12px 14px; border-left: 2px solid var(--changed); background: var(--g1); }
+  .changelog-breaking { display: grid; gap: 6px; margin: 12px 0; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--changed) 40%, var(--hairline)); border-radius: var(--r-inst, 6px); background: color-mix(in srgb, var(--changed) 6%, var(--g1)); }
 
   .changelog-breaking b { color: var(--changed); font: var(--t-1) var(--f-mono); letter-spacing: 0.08em; text-transform: uppercase; }
 

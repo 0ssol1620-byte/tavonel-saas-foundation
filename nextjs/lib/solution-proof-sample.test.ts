@@ -65,7 +65,7 @@ describe("solution proof sample", () => {
     expect(world.totals.regions).toBe(exploreSampleWorld.evidence.length);
     expect(exploreSampleSnapshots[0].id).toBe("w0");
     expect(exploreSampleSnapshots[exploreSampleSnapshots.length - 1].id).toBe("w4");
-    expect(EXPLORE_SAMPLE_DIGEST.startsWith("sha256:d8bb62f304d")).toBe(true);
+    expect(EXPLORE_SAMPLE_DIGEST.startsWith("sha256:d92d1a48fbc")).toBe(true);
   });
 
   it("never prints the candidate count as an object count", () => {

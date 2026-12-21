@@ -223,7 +223,8 @@
 .evidenceComposition blockquote {
   margin: 0;
   padding: 16px 18px;
-  border-left: 2px solid var(--source);
+  border: 1px solid color-mix(in oklch, var(--source) 28%, transparent);
+  border-radius: var(--r-paper-lg, 6px);
   background: color-mix(in oklch, var(--source) 6%, transparent);
   color: var(--text-hi);
   font: 13px/1.55 var(--f-sans);
