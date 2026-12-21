@@ -4,11 +4,11 @@
 */
 
 .surface {
-  --lp-ink: var(--text-hi, #edeae4);
-  --lp-muted: var(--text-lo, #7d878d);
-  --lp-line: var(--hairline, #23282d);
-  --lp-line-hi: var(--hairline-hi, #2e353b);
-  --lp-changed: var(--changed, #f2a65a);
+  --lp-ink: var(--text-hi, #18241e);
+  --lp-muted: var(--text-lo, #465b4e);
+  --lp-line: var(--hairline, #d8ded5);
+  --lp-line-hi: var(--hairline-hi, #c6c3bc);
+  --lp-changed: var(--changed, #8c5217);
   display: grid;
   gap: 18px;
   min-width: 0;

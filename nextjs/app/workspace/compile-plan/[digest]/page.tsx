@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import CompilePlanApproval from "@/components/compile-plan-approval";
+import v34 from "@/components/v34/tokens.module.css";
 import s from "./page.module.css";
 
 /*
@@ -29,9 +30,14 @@ export default async function CompilePlanApprovalPage({ params }: { params: Prom
   // A link copied in either spelling opens the same plan; the API is asked about `sha256:<hex>` only.
   const hex = digest.startsWith("sha256:") ? digest.slice("sha256:".length) : digest;
   if (!HEX.test(hex)) notFound();
+  // D-02 / D-04: this route renders outside WorkspaceUltimateShell, so it carries the V34 token
+  // scope itself. Without it the page inherited the dark :root ground and TruthLabel's --v34-*
+  // names resolved to nothing.
   return (
-    <main className={s.page}>
-      <CompilePlanApproval digest={`sha256:${hex}`} />
+    <main id="main" tabIndex={-1} className={`${v34.site} ${v34.paper} ${s.page}`}>
+      <div className={s.inner}>
+        <CompilePlanApproval digest={`sha256:${hex}`} />
+      </div>
     </main>
   );
 }
