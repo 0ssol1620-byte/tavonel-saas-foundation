@@ -280,6 +280,37 @@ describe("SOTA auto-MMR and individual Chunk/Claim/Entity channels", () => {
     expect(explicitOff.diagnostics.sota!.mmrDeferredCount).toBe(0);
   });
 
+  it("titleLink: OFF by default and with bm25 only; ON promotes the unit an anchor names, with no new channel or diagnostics key", async () => {
+    const units = [
+      unit({ unit_id: "retrieval-unit-film", text: "# Alpha Film\nquery query query. Directed by Bruno Marsh." }),
+      unit({ unit_id: "retrieval-unit-m1", text: "query one" }),
+      unit({ unit_id: "retrieval-unit-m2", text: "query two" }),
+      unit({ unit_id: "retrieval-unit-m3", text: "query three" }),
+      unit({ unit_id: "retrieval-unit-director", text: `# Bruno Marsh\nquery once ${"filler ".repeat(60)}` }),
+    ];
+    const lexical = units.map((u) => u.unit_id);
+    const run = async (sota?: SotaWiringConfig) => {
+      world(units, lexical);
+      return runRetrievalPipeline({ ...lexicalOnly(), question: "query alpha film", contextLimit: 5, sota });
+    };
+    const bm25Only = await run({ bm25: true });
+    const flagFalse = await run({ bm25: true, titleLink: false });
+    const flagOn = await run({ bm25: true, titleLink: true });
+    expect(flagFalse).toEqual(bm25Only);
+    const director = "retrieval-unit-director";
+    expect(ids(bm25Only).indexOf(director)).toBeGreaterThan(0);
+    expect(ids(flagOn).indexOf(director)).toBeGreaterThanOrEqual(0);
+    expect(ids(flagOn).indexOf(director)).toBeLessThan(ids(bm25Only).indexOf(director));
+    expect([...ids(flagOn)].sort()).toEqual([...ids(bm25Only)].sort());
+    expect(flagOn.ok && flagOn.diagnostics.sota).toMatchObject({ bm25Count: 5 });
+    expect(Object.keys((flagOn.ok && flagOn.diagnostics.sota) || {}).sort()).toEqual(Object.keys((bm25Only.ok && bm25Only.diagnostics.sota) || {}).sort());
+    // Without bm25 the flag is a silent no-op, like titleMention: no channel runs and nothing changes.
+    const noBm25 = await run({ titleLink: true });
+    const off = await run();
+    expect(sotaActive({ titleLink: true })).toBe(false);
+    expect(noBm25).toEqual(off);
+  });
+
   it("chunk alone: a chunk-typed table unit beats a higher lexical-ranked non-chunk unit via the chunk channel", async () => {
     const units = [
       unit({ unit_id: "retrieval-unit-seed", unit_type: "claim", text: "Vendor contract overview and procurement details for review." }),

@@ -973,7 +973,7 @@ export async function runRetrievalPipeline(input: RetrievalPipelineInput): Promi
       if (list.length > 0) { fusionInput.linkExpansion = list; fusionWeights.linkExpansion = SOTA_FUSION_WEIGHTS.linkExpansion; }
     }
     if (sota.bm25) {
-      const list = bm25List(sotaQueryTokens, poolUnits, sota.titleMention).slice(0, sotaChannelLimit);
+      const list = bm25List(sotaQueryTokens, poolUnits, sota.titleMention, sota.titleLink ? { question } : undefined).slice(0, sotaChannelLimit);
       sotaDiagnostics!.bm25Count = list.length;
       if (list.length > 0) { fusionInput.bm25 = list; fusionWeights.bm25 = SOTA_FUSION_WEIGHTS.bm25; }
     }

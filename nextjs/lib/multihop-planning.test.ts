@@ -100,21 +100,31 @@ describe("decomposeQuestion", () => {
     expect(possessive.subQuestions).toEqual(["Compare Apple's 2023 revenue", "Compare Microsoft's 2023 revenue"]);
   });
 
-  it("q-d02: decomposes a conditional-fallback question into an aspect sub-question anchored to the primary entity/year", () => {
+  it("q-d02: a metric-applicability fallback adds no aspect sub-question (it is a reader instruction, not a second lookup)", () => {
     const question = "What drove gross margin change as of FY2022 for JnJ? If gross margin is not a useful metric for a company like this, then please state that and explain why.";
     const result = decomposeQuestion(question);
+    // Wave 2 R5: the clause was searched as "gross margin is not a useful metric ... FY2022 JnJ" (subQuestions 1) and the
+    // packed set lost the page-34 lead-in "Cost of products sold increased as a percent to sales driven by:" that R4 had.
+    expect(result).toEqual({ kind: "single", subQuestions: [question], truncated: false });
+  });
+
+  it("still makes an aspect of a conditional clause that names something the primary question does not", () => {
+    const question = "What drove gross margin change as of FY2022 for JnJ? If restructuring charges affected it, then please state that and explain why.";
+    const result = decomposeQuestion(question);
     expect(result.kind).toBe("multi_aspect");
-    expect(result.truncated).toBe(false);
     expect(result.subQuestions).toHaveLength(1);
     const aspect = result.subQuestions[0]!;
-    // condition proposition kept, imperative fallback tail dropped, primary named terms appended
-    expect(aspect).toContain("gross margin is not a useful metric for a company like this");
+    expect(aspect).toContain("restructuring charges affected it");
     expect(aspect).not.toMatch(/\b(?:please|state|explain)\b/i);
     expect(aspect).toContain("FY2022");
     expect(aspect).toContain("JnJ");
-    // no word outside the question was introduced
     const asked = words(question);
     for (const term of words(aspect)) expect(asked.has(term)).toBe(true);
+  });
+
+  it("treats evaluative wording about the same metric as no new information need, for other metrics too", () => {
+    expect(decomposeQuestion("What drove operating margin as of FY2022 for Adobe? If operating margin is not a meaningful measure for a company like this, then please state that.").kind).toBe("single");
+    expect(decomposeQuestion("What drove EBITDA growth in 2023 at Amcor? If EBITDA is not an appropriate metric, explain why.").kind).toBe("single");
   });
 
   it("keeps a second independent question as its own aspect sub-question", () => {
