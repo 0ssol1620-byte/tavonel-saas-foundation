@@ -172,7 +172,9 @@ for (const width of [390, 1440, 1920]) {
     await page.setViewportSize({ width, height: 900 });
     await page.emulateMedia({ reducedMotion: "reduce" });
     // Each width walks five keyboard journeys, captures evidence, then checks history recovery.
-    test.setTimeout(60_000);
+    // Under Repair-scope's 4-worker shard the same run measured ~33s on a loaded runner (vs ~16s
+    // alone), so give this multi-route journey the same 90s budget as the other long journeys.
+    test.setTimeout(90_000);
     const unavailableState = page.locator('[role="alert"], [role="status"]').filter({ hasText: /unavailable|not available|not found/i });
     const activeRegion = page.locator("[data-parsed-source-page] [data-active-region]:visible");
     let knowledgeGraphEvidence: string | null = null;

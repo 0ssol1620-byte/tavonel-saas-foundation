@@ -2112,10 +2112,13 @@
 /* ------------------------------------------------------------------ mockup parity media */
 
 @media (max-width: 760px) {
+  /* Compact header rhythm on a phone: the same 44px touch targets, with less padding and gap so
+     the first-screen filter stays above the 755px fold at 390 and 320. At 320 the tool row also
+     fits on one line instead of wrapping once the 14px labels are measured. */
   .head {
     width: var(--v34-shell);
-    padding: 14px 0 12px;
-    gap: 8px;
+    padding: 10px 0 8px;
+    gap: 6px;
     align-items: flex-start;
   }
   /*
@@ -2124,12 +2127,13 @@
   */
   .eyebrow { margin-bottom: 4px; font-size: 12px; }
   /* X-08: the orientation lines stay on a phone instead of disappearing. */
-  .headHint { margin-top: 6px; font-size: 14px; line-height: 1.45; }
+  .headHint { margin-top: 4px; font-size: 14px; line-height: 1.45; }
   .actCaption { font-size: 14px; line-height: 1.45; }
-  .headTools { gap: 8px; justify-content: flex-start; }
+  .headTools { gap: 6px; justify-content: flex-start; }
+  .siteLinks { gap: 6px; }
   .siteLinks a { font-size: 14px; }
   .technicalButton,
-  .mcpButton { padding: 0 11px; font-size: 13px; }
+  .mcpButton { padding: 0 9px; font-size: 13px; }
   .stage { --stage-pad: 10px; padding: 10px; border-radius: 17px; }
   .railRow { gap: 6px 12px; }
   .rail { gap: 2px 16px; }

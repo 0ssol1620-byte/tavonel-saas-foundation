@@ -73,9 +73,13 @@
 }
 .workbench :is(button,input,a):focus-visible { outline:3px solid var(--source); outline-offset:3px; }
 @media(max-width:760px) {
+  /* Keep the search filter above the 755px first screen at 390/320 without dropping the eyebrow
+     or the section heading: tighter rhythm and a 26px heading carry the same hierarchy as the
+     desktop Display 2 at the narrower width, while every body, list, control and input stays at
+     the X-06 14-16px floor. */
   .intro { display:block; padding:12px 0; }
-  .eyebrow { display:none; }
-  .intro h2 { font-size:18px; line-height:1.25; }
+  .eyebrow { margin-bottom:6px; }
+  .intro h2 { font-size:26px; line-height:1.14; }
   .scope { margin-top:6px; font-size:14px; line-height:1.6; }
   .reading { grid-template-columns:1fr; }
   .mobileTabs { display:flex; gap:8px; margin-bottom:12px; }
