@@ -56,6 +56,11 @@
   visibility: hidden;
 }
 
+/* The stage and the Claim page it opens. On a phone the frame adds no box (the page is its own row below the stage); on a wide stage it is the box the page overlays, so the page is bounded by the stage. */
+.stageFrame {
+  display: contents;
+}
+
 .stageCrop {
   position: relative;
   width: 100%;
@@ -369,19 +374,38 @@
   overflow-wrap: anywhere;
 }
 
-/* A wide stage has no room beside it to give away without changing its size, so the page sits over the stage's top-left corner (the graph is centred and leaves it mostly empty; it never reaches below the stage), and takes no room when closed. */
+/* A wide stage has no room beside it to give away without changing its size, so the page sits over the stage's top-left corner (the graph is centred and leaves it mostly empty), and takes no room when closed. It is bounded by the stage: the height it may take is the stage's less its two 12px insets, and a page longer than that scrolls inside the box, so it can never cover the controls below the stage. */
 @media (min-width: 900px) {
+  .stageFrame {
+    position: relative;
+    display: block;
+    min-width: 0;
+  }
+
   .claimSlot {
     position: absolute;
     z-index: 2;
     inset-block-start: 12px;
     inset-inline-start: 12px;
-    width: min(38%, 300px);
+    width: min(44%, 300px);
     min-height: 0;
+    max-height: calc(100% - 24px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
     padding: 10px;
     border: 1px solid var(--v34-world-line);
     border-radius: 6px;
     background-color: rgb(7 16 14 / 0.92);
+  }
+
+  /* The proof caption (label, page, region, hashes) repeats what the text under it says in a box only about 200px wide, where it pushes the excerpt and the source link out of view. It stays in the accessibility tree; the full caption is shown wherever the page has the room (below the stage on a phone). */
+  .claimSlot [data-proof-caption],
+  .claimSlot [data-proof-caption] > * {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   .claimSlot[data-open="false"] {

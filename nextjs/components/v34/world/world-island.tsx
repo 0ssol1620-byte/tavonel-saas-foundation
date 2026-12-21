@@ -859,55 +859,58 @@ export function WorldIsland({ variant, corpusPath, corpusIntegrity, expected, ov
       onPointerDownCapture={requestOnTouch}
       onFocusCapture={requestOnTouch}
     >
-      <div ref={stageRef} className={styles.stageCrop}>
-        <div className={styles.fallback} data-v34-layer="">{children}</div>
-        <button
-          type="button"
-          className={styles.explore}
-          data-v34-layer=""
-          onClick={() => (load === "error" ? setAttempt((n) => n + 1) : requestLoad())}
-          disabled={load === "loading" || load === "ready"}
-        >
-          Explore the layers
-        </button>
-        {variant === "hero" ? (
+      {/* The stage and the Claim page share one box, so a wide overlay is bounded by the stage and can never reach the controls below it. */}
+      <div className={styles.stageFrame}>
+        <div ref={stageRef} className={styles.stageCrop}>
+          <div className={styles.fallback} data-v34-layer="">{children}</div>
           <button
             type="button"
-            className={styles.heroPlay}
+            className={styles.explore}
             data-v34-layer=""
-            data-pause={live && motion ? "" : undefined}
-            aria-label={live && motion ? "Pause camera" : "Play camera"}
-            disabled={!live}
-            onClick={() => setMotion((m) => !m)}
-          />
-        ) : null}
-      </div>
-
-      {/* The page a Claim was read from. It sits below the stage on phones and overlays wide stages. */}
-      <div
-        className={styles.claimSlot}
-        data-claim-slot=""
-        data-open={claim ? "true" : "false"}
-        onMouseEnter={holdClaimCycle}
-        onMouseLeave={releaseClaimCycle}
-        onFocusCapture={holdClaimCycle}
-        onBlurCapture={releaseClaimCycleOnBlur}
-      >
-        {claim ? claim.panel : <p className={styles.claimIdle} aria-hidden="true">A Claim opens the page it was read from, here.</p>}
-        <div className={styles.claimText} aria-live="polite" aria-atomic="true">
-          {claim ? (
-            <>
-              <p className={styles.claimHead} title={claim.meta.bboxLabel}>
-                <strong>{claim.meta.label}</strong> · {claim.meta.pageLabel}
-              </p>
-              <p className={styles.claimExcerpt}>{claim.meta.excerpt}</p>
-              {claim.meta.exploreHref ? (
-                <a className={styles.claimSource} href={claim.meta.exploreHref} onClick={() => trackFunnel("world_to_explore", { from: "claim" })}>
-                  Open the source passage in the compiled sample →
-                </a>
-              ) : null}
-            </>
+            onClick={() => (load === "error" ? setAttempt((n) => n + 1) : requestLoad())}
+            disabled={load === "loading" || load === "ready"}
+          >
+            Explore the layers
+          </button>
+          {variant === "hero" ? (
+            <button
+              type="button"
+              className={styles.heroPlay}
+              data-v34-layer=""
+              data-pause={live && motion ? "" : undefined}
+              aria-label={live && motion ? "Pause camera" : "Play camera"}
+              disabled={!live}
+              onClick={() => setMotion((m) => !m)}
+            />
           ) : null}
+        </div>
+
+        {/* The page a Claim was read from. It sits below the stage on phones and overlays wide stages. */}
+        <div
+          className={styles.claimSlot}
+          data-claim-slot=""
+          data-open={claim ? "true" : "false"}
+          onMouseEnter={holdClaimCycle}
+          onMouseLeave={releaseClaimCycle}
+          onFocusCapture={holdClaimCycle}
+          onBlurCapture={releaseClaimCycleOnBlur}
+        >
+          {claim ? claim.panel : <p className={styles.claimIdle} aria-hidden="true">A Claim opens the page it was read from, here.</p>}
+          <div className={styles.claimText} aria-live="polite" aria-atomic="true">
+            {claim ? (
+              <>
+                <p className={styles.claimHead} title={claim.meta.bboxLabel}>
+                  <strong>{claim.meta.label}</strong> · {claim.meta.pageLabel}
+                </p>
+                <p className={styles.claimExcerpt}>{claim.meta.excerpt}</p>
+                {claim.meta.exploreHref ? (
+                  <a className={styles.claimSource} href={claim.meta.exploreHref} onClick={() => trackFunnel("world_to_explore", { from: "claim" })}>
+                    Open the source passage in the compiled sample →
+                  </a>
+                ) : null}
+              </>
+            ) : null}
+          </div>
         </div>
       </div>
 
