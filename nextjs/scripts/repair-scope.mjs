@@ -4577,6 +4577,13 @@ export const AFFECTED_GROUPS = Object.freeze([
   affectedGroup('retrieval-temporal',
     /^nextjs\/lib\/(?:iso-day|temporal-anchor|temporal-rerank|retrieval-(?:pipeline-temporal|temporal-migration|temporal-units))(?:\.test)?\.ts$/,
     { unitFiles: ['lib/retrieval-pipeline-temporal.test.ts', 'lib/retrieval-temporal-migration.test.ts', 'lib/retrieval-temporal-units.test.ts', 'lib/temporal-anchor.test.ts', 'lib/temporal-rerank.test.ts'] }),
+  // Retrieval session channels (2026-12-21, s55 R2/R3): the two text-level suites for the additive
+  // session-search / session-hop RPC migration and its pgTAP fixture. SQL only, no application code
+  // calls the RPCs yet, so there is no route, browser or worker lane. The migration, rollback draft and
+  // fixture SQL keep their database-contract owner, whose rehearsal executes the fixture. Never nativeReuse.
+  affectedGroup('retrieval-session-channels',
+    /^nextjs\/lib\/retrieval-session-channels-(?:migration|fixture)\.test\.ts$/,
+    { unitFiles: ['lib/retrieval-session-channels-fixture.test.ts', 'lib/retrieval-session-channels-migration.test.ts'] }),
   // Retrieval compile-time temporal annotation (2026-12-20, PR #496): the compile orchestrator passes
   // annotateText to compileRetrievalUnits so relative dates resolve against session headings. Its own
   // suite plus the wiring and consumer suites that drive or mock the compile path. No route, DB or
