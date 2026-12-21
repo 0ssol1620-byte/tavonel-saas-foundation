@@ -4250,8 +4250,10 @@ export const AFFECTED_GROUPS = Object.freeze([
   // OperationsUltimate). components/change-inbox.module.css is deliberately absent: PR #527's
   // p0-dark-unify owns it, and a second owner would make the path ambiguous. No browser, database,
   // worker or build lane. Product UI, so never nativeReuse.
+  // lib/workspace-mobile-layout.test.ts also joins by exact path (PR #565): it is already one of this group's unitFiles, so a change to
+  // the suite itself selects and runs it instead of failing the affected map closed as an unmapped endpoint.
   affectedGroup('p1-workspace-ide',
-    /^nextjs\/(?:app\/enterprise\/(?:enterprise-console\.tsx|enterprise\.css)|components\/(?:change-inbox\.tsx|operations-ultimate\.module\.css))$/,
+    /^nextjs\/(?:app\/enterprise\/(?:enterprise-console\.tsx|enterprise\.css)|components\/(?:change-inbox\.tsx|operations-ultimate\.module\.css)|lib\/workspace-mobile-layout\.test\.ts)$/,
     { unitFiles: ['lib/brand-copy.test.ts', 'lib/change-inbox.test.ts', 'lib/preflight-report.test.ts', 'lib/workspace-mobile-layout.test.ts'] }),
   // Workspace "Tools and settings" panel vs the Ask World picker notice (2026-12-21, PR #556): the CSS fix itself is
   // app/tavonel-workspace.css, already owned by tavonel-css-scope. These two exact paths are the tests that came with it:
