@@ -124,8 +124,50 @@ describe("expandTemporalWindows", () => {
       .toEqual([{ start: "2023-03-01", endExclusive: "2023-06-02", approximate: true }]);
     expect(windows("what did I read in the last 2 weeks", "2023-06-01"))
       .toEqual([{ start: "2023-05-18", endExclusive: "2023-06-02", approximate: true }]);
-    // A single unit is the previous period (relative-date.ts), not a trailing window.
-    expect(windows("in the past 1 week", "2023-06-01")).toEqual([]);
+  });
+
+  it("count-less and one-unit trailing windows: relative-date.ts rejects them, so nothing else resolves them (3a704032, gpt4_5501fe77, 2ce6a0f2)", () => {
+    const week = [{ start: "2023-05-25", endExclusive: "2023-06-02", approximate: true }];
+    expect(windows("in the past 1 week", "2023-06-01")).toEqual(week);
+    expect(windows("in the past week", "2023-06-01")).toEqual(week);
+    expect(windows("over the last week", "2023-06-01")).toEqual(week);
+    expect(windows("How many plants did I acquire in the last month?", "2023-05-30"))
+      .toEqual([{ start: "2023-04-30", endExclusive: "2023-05-31", approximate: true }]);
+    expect(windows("Which store did I spend the most at in the past month?", "2023-03-08"))
+      .toEqual([{ start: "2023-02-08", endExclusive: "2023-03-09", approximate: true }]);
+    expect(windows("what changed during the last year", "2023-03-08"))
+      .toEqual([{ start: "2022-03-08", endExclusive: "2023-03-09", approximate: true }]);
+    expect(windows("I have been running for the past month", "2023-03-08"))
+      .toEqual([{ start: "2023-02-08", endExclusive: "2023-03-09", approximate: true }]);
+  });
+
+  it("vague trailing counts keep the generous end of the range (36b9f61e, 2e6d26dc, gpt4_15e38248)", () => {
+    expect(windows("how much did I spend in the past few months?", "2023-05-30"))
+      .toEqual([{ start: "2023-01-30", endExclusive: "2023-05-31", approximate: true }]);
+    expect(windows("babies born in the last few months", "2023-05-13"))
+      .toEqual([{ start: "2023-01-13", endExclusive: "2023-05-14", approximate: true }]);
+    expect(windows("in the past couple of weeks", "2023-06-01")).toEqual([{ start: "2023-05-11", endExclusive: "2023-06-02", approximate: true }]);
+    expect(windows("in the past several days", "2023-06-10")).toEqual([{ start: "2023-06-05", endExclusive: "2023-06-11", approximate: true }]);
+  });
+
+  it("clamps a month/year shift to the target month's last day instead of rolling into the next month", () => {
+    // Anchors on the 29th-31st are common (LME runs end 2023-05-30): Feb has no 30th, and
+    // Date.UTC(2023, 1, 30) is Mar 2, which would silently drop Feb 28 - Mar 1 from the window.
+    expect(windows("in the past three months", "2023-05-30")).toEqual([{ start: "2023-02-28", endExclusive: "2023-05-31", approximate: true }]);
+    expect(windows("in the past month", "2023-03-31")).toEqual([{ start: "2023-02-28", endExclusive: "2023-04-01", approximate: true }]);
+    expect(windows("in the past year", "2024-02-29")).toEqual([{ start: "2023-02-28", endExclusive: "2024-03-01", approximate: true }]);
+    expect(windows("in the past 2 months", "2023-12-31")).toEqual([{ start: "2023-10-31", endExclusive: "2024-01-01", approximate: true }]);
+  });
+
+  it("fails closed on trailing look-alikes: a position, a possessive, no preposition, an article, a one-day or huge count", () => {
+    expect(windows("what happened in the last week of my trip", "2023-06-01")).toEqual([]);
+    expect(windows("in the last month of my lease", "2023-06-01")).toEqual([]);
+    expect(windows("the last month's budget", "2023-06-01")).toEqual([]);
+    expect(windows("the past week was busy", "2023-06-01")).toEqual([]);
+    expect(windows("in the past a week", "2023-06-01")).toEqual([]);
+    expect(windows("in the past 1 day", "2023-06-01")).toEqual([]);
+    expect(windows("in the past 90 days", "2023-06-01")).toEqual([]);
+    expect(windows("in the past few minutes", "2023-06-01")).toEqual([]);
   });
 
   it("resolves last weekend to Saturday-Sunday of the previous Mon-Sun week (gpt4_45189cb4 turn, spoken 2023-01-22)", () => {
@@ -198,6 +240,21 @@ describe("dateChannel extended (session-date propagation + today)", () => {
       { extended: true },
     );
     expect(channel.matchedUnitIds).toEqual(["flight-feb14"]);
+  });
+
+  it("count-less trailing question: opt-in extended grounds the window, default stays as before (3a704032)", () => {
+    const question = "How many plants did I acquire in the last month?";
+    const units = [
+      { id: "in-window", text: "user: I picked up a snake plant on 2023-05-12." },
+      { id: "too-old", text: "user: I bought a fern on 2023-02-10." },
+      { id: "no-date", text: "user: plants are nice." },
+    ];
+    const extended = dateChannel(question, "2023-05-30", units, new Map(), { extended: true });
+    expect(extended.ranges.map((range) => range.matchedText)).toEqual(["in the last month"]);
+    expect(extended.matchedUnitIds).toEqual(["in-window"]);
+    const baseline = dateChannel(question, "2023-05-30", units, new Map());
+    expect(baseline.ranges).toEqual([]);
+    expect(baseline.matchedUnitIds).toEqual([]);
   });
 
   it("a session-tier window that admits most of the dated pool stays silent (uninformative filter)", () => {
