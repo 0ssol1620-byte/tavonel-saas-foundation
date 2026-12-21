@@ -4253,6 +4253,14 @@ export const AFFECTED_GROUPS = Object.freeze([
   affectedGroup('p1-workspace-ide',
     /^nextjs\/(?:app\/enterprise\/(?:enterprise-console\.tsx|enterprise\.css)|components\/(?:change-inbox\.tsx|operations-ultimate\.module\.css))$/,
     { unitFiles: ['lib/brand-copy.test.ts', 'lib/change-inbox.test.ts', 'lib/preflight-report.test.ts', 'lib/workspace-mobile-layout.test.ts'] }),
+  // Workspace "Tools and settings" panel vs the Ask World picker notice (2026-12-21, PR #556): the CSS fix itself is
+  // app/tavonel-workspace.css, already owned by tavonel-css-scope. These two exact paths are the tests that came with it:
+  // lib/workspace-notice-stacking.test.ts reads that stylesheet (the unit suite this owner selects) and
+  // e2e/workspace-more-panel-overlap.spec.ts is the browser check, which the Launch QA width projects run on their own.
+  // Two exact paths, no glob; no Repair browser, database, worker or build lane. Product UI, so never nativeReuse.
+  affectedGroup('workspace-notice-stacking',
+    /^nextjs\/(?:e2e\/workspace-more-panel-overlap\.spec\.ts|lib\/workspace-notice-stacking\.test\.ts)$/,
+    { unitFiles: ['lib/workspace-notice-stacking.test.ts'] }),
   // Workspace IA contract baseline (WSR PR1): the four exact paths above select the two direct suites only;
   // no browser, database, worker or build lane.
   affectedGroup('workspace-ia', new RegExp(`^nextjs/(?:${exactPathAlternation(WORKSPACE_IA_AFFECTED_PATHS)})$`),
