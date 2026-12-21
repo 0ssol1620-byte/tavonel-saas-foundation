@@ -57,11 +57,13 @@ import {
   SOTAWIRE: the measurement-arm switchboard for the SOTA modules (SOTA1 memory, SOTA3 multihop).
 
   Everything here is OFF unless a caller passes an explicit SotaWiringConfig to runRetrievalPipeline
-  (`input.sota`). There is deliberately NO environment variable, no route wiring and no default: the
-  Ask/Search routes never set it, so production behaviour with the flags off is the pipeline that ran
-  before this file existed (pinned by retrieval-sota-wiring.test.ts against a golden captured at the
-  base commit). Turning anything ON in a deployed config is a separate, founder-gated decision and
-  needs a route change plus an env/flag file; this slice adds neither.
+  (`input.sota`). There is deliberately NO default and no env variable that carries a flag or JSON: the
+  only deployed way in is the fail-closed runtime gate in sota-rollout.ts (TAVONEL_SOTA_RETRIEVAL_PROFILE
+  plus TAVONEL_SOTA_RETRIEVAL_COLLECTIONS, both unset = OFF), which the Ask and Search routes call and which
+  hands over a named, constant profile. With the gate unset the routes never set `sota`, so production
+  behaviour is the pipeline that ran before this file existed (pinned by retrieval-sota-wiring.test.ts
+  against a golden captured at the base commit). Turning anything ON in a deployed environment is a
+  separate, founder-gated decision.
 
   What each switch does (composition points are in retrieval-pipeline.ts; spec sources:
   nextjs/docs/research/SOTA1_MEMORY_DESIGN_2026-12-13.md and the header of multihop-planning.ts):
