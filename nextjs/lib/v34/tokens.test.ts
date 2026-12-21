@@ -155,7 +155,7 @@ describe("the dark palette (stage 0a, read by one surface only: .deep, the dark 
   /* Decision: lime/forest identity kept, ground #0b1012, Paper only for the raw-evidence viewer. */
   const DARK: Record<string, string> = {
     "--v34-d-ground": "#0b1012", "--v34-d-panel": "#0e0f11", "--v34-d-ink": "#f7f8f8", "--v34-d-ink-2": "#d0d6e0", "--v34-d-ink-3": "#9aa1ab",
-    "--v34-d-signal": "#6cf4c3", "--v34-d-error": "#fb7185", "--v34-d-ok": "#86efac", "--v34-d-link": "#93c5fd", "--v34-d-control-border": "#6b7280",
+    "--v34-d-signal": "#6cf4c3", "--v34-d-error": "#fb7185", "--v34-d-ok": "#86efac", "--v34-d-link": "#6cf4c3", "--v34-d-info": "#93c5fd", "--v34-d-control-border": "#6b7280",
   };
   const HAIRLINES: Record<string, string> = {
     "--v34-d-hair-05": "rgb(255 255 255 / 0.05)", "--v34-d-hair-08": "rgb(255 255 255 / 0.08)", "--v34-d-hair-16": "rgb(255 255 255 / 0.16)",
@@ -174,7 +174,7 @@ describe("the dark palette (stage 0a, read by one surface only: .deep, the dark 
 
   it("holds the dark state colours at 4.5:1 and the control border at 3:1 on both grounds", () => {
     for (const ground of grounds) {
-      for (const state of ["--v34-d-error", "--v34-d-ok", "--v34-d-link"]) {
+      for (const state of ["--v34-d-error", "--v34-d-ok", "--v34-d-link", "--v34-d-info"]) {
         expect(contrast(hex1(`var(${state})`), hex1(`var(${ground})`)), `${state} on ${ground}`).toBeGreaterThanOrEqual(TEXT);
       }
       expect(contrast(hex1("var(--v34-d-control-border)"), hex1(`var(${ground})`)), `control border on ${ground}`).toBeGreaterThanOrEqual(LARGE_OR_CONTROL);
@@ -183,6 +183,28 @@ describe("the dark palette (stage 0a, read by one surface only: .deep, the dark 
 
   it("keeps the lime a dot: it is the existing lime and is not a ground or a text token", () => {
     expect(site.get("--v34-d-signal")).toBe(tokenValue("--v34-lime"));
+  });
+
+  it("paints the link on a deep ground in the brand mint, the one the .dark surfaces already use, and no blue", () => {
+    expect(site.get("--v34-d-link")).toBe("#6cf4c3");
+    expect(site.get("--v34-d-link"), "the same value as the signal and the .dark link").toBe(tokenValue("--v34-lime"));
+    expect(site.get("--v34-d-link")).not.toBe(site.get("--v34-d-info"));
+  });
+
+  it("keeps the former blue as --v34-d-info for the roles that are not a link, apart from the link and from --v34-d-ok", () => {
+    // a "changed" mark must not read as the verified green or as a link: at least 1.2:1 from each, so the two never merge
+    for (const other of ["--v34-d-link", "--v34-d-ok"]) {
+      expect(contrast(hex1("var(--v34-d-info)"), hex1(`var(${other})`)), `info against ${other}`).toBeGreaterThanOrEqual(1.2);
+    }
+    // an evidence region (--source) must stay a different hue from --verified (lib/workspace-v34-tokens.test.ts): it is blue, never the mint link;
+    // only a source LINK reads the mint, through --source-link
+    for (const file of ["app/product-polish.css", "app/solutions/solutions.module.css", "app/tavonel-pricing.css", "app/workspace/workspace-ultimate.module.css", "components/evaluation-page.module.css", "components/explore/explore-stage.module.css", "components/public-site-chrome.module.css"]) {
+      expect(readFileSync(join(root, file), "utf8"), file).not.toMatch(/--source\s*:\s*var\(--v34-d-link\)/);
+    }
+    // and no stylesheet reads the link token as a status colour any more
+    for (const file of ["components/v34/routes/changes/changes.module.css", "components/v34/routes/contact/contact.module.css", "components/signed-product-demo.module.css", "components/explore/world-globe-layer.tsx"]) {
+      expect(readFileSync(join(root, file), "utf8"), file).not.toMatch(/(--changed(?:-dim)?|--verified-dim|--demo-blue)\s*:\s*var\(--v34-d-link\)|stopColor="var\(--v34-d-link\)"/);
+    }
   });
 
   it("keeps hairlines as translucent decoration: below 3:1 on the panel, so they can never be a control border", () => {
@@ -282,7 +304,7 @@ describe("coverage", () => {
      /explore stage, which stands inside the container wrapper and outside `.site`, reads it. This is the whole allowed addition. */
   const D_PALETTE = [
     "--v34-d-control-border", "--v34-d-error", "--v34-d-ground", "--v34-d-hair-05", "--v34-d-hair-08", "--v34-d-hair-16",
-    "--v34-d-ink", "--v34-d-ink-2", "--v34-d-ink-3", "--v34-d-link", "--v34-d-ok", "--v34-d-panel", "--v34-d-signal"];
+    "--v34-d-info", "--v34-d-ink", "--v34-d-ink-2", "--v34-d-ink-3", "--v34-d-link", "--v34-d-ok", "--v34-d-panel", "--v34-d-signal"];
   const LAYOUT = ["--chrome-edge", "--chrome-gutter", "--chrome-measure", "--v34-gutter", "--v34-max", "--v34-shell"];
 
   it("gives .container the container's custom properties and the dark palette's, and nothing else: no colour, no scheme, no font (WO-CI-19, decision 1; stage 2.4)", () => {

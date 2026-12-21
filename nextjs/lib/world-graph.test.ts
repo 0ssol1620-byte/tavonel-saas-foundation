@@ -161,7 +161,7 @@ describe("world graph", () => {
   it("spends the whole budget in the corpus's own proportions", () => {
     const counts = share(360);
     expect(counts.reduce((sum, value) => sum + value, 0)).toBe(360);
-    // DEF 14A carries the most claims (1,349) and the 2026 Q1 10-Q the fewest (307).
+    // DEF 14A carries the most claims (1,340) and the 2026 Q1 10-Q the fewest (296).
     expect(counts.indexOf(Math.max(...counts))).toBe(2);
     expect(counts.indexOf(Math.min(...counts))).toBe(1);
   });

@@ -1916,8 +1916,7 @@ describe("handleQueue Jev shadow leg hook (post-settle, post-ACK)", () => {
         return Response.json({ inputSha256: await sha256DigestHeader(SANITIZED_BYTES), gateReceipts: [{ pageIndex0: 0 }] });
       }
       if (href.startsWith("https://api.mistral.ai/")) {
-        if (href.endsWith("/files") && init?.method === "POST") return Response.json({ id: "f1", purpose: "ocr", bytes: SANITIZED_BYTES.byteLength });
-        if (href.includes("/files/") && init?.method === "DELETE") return Response.json({ id: "f1", deleted: true });
+        if (href.includes("/files")) throw new Error(`the Files API is outside ZDR and must not be called: ${href}`);
         if (href.endsWith("/ocr")) {
           return options.mistralOcrStatus
             ? new Response("unavailable", { status: options.mistralOcrStatus })

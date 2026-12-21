@@ -994,9 +994,14 @@ export const PERSONA_SAMPLE_DATA = [
 /*
   Frozen compile digests, one per persona document, recorded from `compileCollectionCandidate` over the inputs above.
   Measured 2026-12-11. The test refuses a null and prints the value to paste when a document is added or changes.
+
+  2026-12-21: "northvale-q3-2026-10q-excerpt" moved because `claim-sentences.ts` now keeps a patent citation, a month
+  abbreviation before a day or year and "U.S." before a citation word with what follows them, so the claims derived
+  from one of its strings changed (no input byte changed; the cause is "U.S." before a lowercase word). The other two documents compile to the same digests.
+  Replaced: sha256:00eccc1da801dd740d0adfd41ac01ffc2c997e031747fcacd0902aa24078fd61
 */
 export const PERSONA_COMPILE_DIGESTS: Readonly<Record<string, string | null>> = Object.freeze({
-  "northvale-q3-2026-10q-excerpt": "sha256:00eccc1da801dd740d0adfd41ac01ffc2c997e031747fcacd0902aa24078fd61",
+  "northvale-q3-2026-10q-excerpt": "sha256:45d0485d073819bd69cbb4171052f0149a0d90a388f6f7c56d32091ae59d4fc8",
   "harbor-lane-suite-4b-lease-abstract": "sha256:6bd8a3f0c062948f9d71c503c8842a197710c00d4811f885a6c9ca9b272e32da",
   "moreno-household-notes-2026-q4": "sha256:88e58cd32bec44df68608f37cb3ae27ee0fbd20c8ed3f4d91f1631a8192658f5",
 });

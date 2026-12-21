@@ -85,6 +85,52 @@ const FINANCIAL_CONCEPTS: readonly FinancialConcept[] = [
       "net revenues",
     ],
   },
+  // Wave 2 R5 40Q audit (q-c01, q-c02, q-c04, q-c06, q-c07, q-d03): each question names a metric the
+  // way an analyst abbreviates it and the filing states the line items it is built from. The aliases
+  // are the verified statement wording (3M, Amazon, Activision Blizzard 10-K pages), not a company string.
+  {
+    conceptId: "capex",
+    triggers: ["capex", "capital expenditure", "capital expenditures"],
+    aliases: [
+      "capital expenditures",
+      "purchases of property plant and equipment",
+    ],
+  },
+  {
+    conceptId: "net_ppe",
+    triggers: ["ppne", "net ppe", "ppe net"],
+    aliases: [
+      "property plant and equipment net",
+    ],
+  },
+  {
+    conceptId: "operating_margin",
+    triggers: ["operating margin", "operating margins", "operating profit margin", "operating income margin"],
+    aliases: [
+      "operating income",
+      "total revenue",
+      "net sales",
+    ],
+  },
+  {
+    conceptId: "free_cash_flow",
+    triggers: ["free cash flow", "free cash flows", "fcf"],
+    aliases: [
+      "net cash provided by operating activities",
+      "purchases of property plant and equipment",
+      "capital expenditures",
+    ],
+  },
+  {
+    conceptId: "inventory_turnover",
+    triggers: ["inventory turnover", "inventory turnover ratio", "inventory turns", "inventories turnover"],
+    aliases: [
+      "cost of products sold",
+      "cost of sales",
+      "cost of goods sold",
+      "inventories",
+    ],
+  },
 ];
 
 const ALIAS_FUNCTION_WORDS: ReadonlySet<string> = new Set([
