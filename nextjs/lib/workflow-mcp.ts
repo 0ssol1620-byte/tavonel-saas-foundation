@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { COMPILE_MAX_DOCUMENTS } from "./compile-limits";
 
 /*
   W35-03: the Workflow Control MCP, a SEPARATE resource (`/api/mcp-workflow`) from the read-only
@@ -251,7 +252,7 @@ const SAFE_MESSAGES: Record<string, string> = {
   CANCEL_ACCEPTED: "The job is cancelled. Work in flight stops at its next checkpoint.",
   NOT_SUPPORTED: "This operation is not supported by this server yet.",
   MODE_NOT_SUPPORTED: "Only hosted mode is supported by this server.",
-  CORPUS_PLAN_NOT_SUPPORTED: "A plan covers one compile of at most 12 sources; larger corpora are not supported here yet.",
+  CORPUS_PLAN_NOT_SUPPORTED: `A plan covers one compile of at most ${COMPILE_MAX_DOCUMENTS} sources; larger corpora are not supported here yet.`,
   INPUT_INVALID: "An argument is missing, malformed or not allowed for this tool.",
   AUTHORITY_FIELD_REFUSED: "Identity, workspace, scope, cost, path and approval are decided by the server and cannot be supplied.",
   APPROVAL_INVALID: "The approval receipt is not valid for this request.",
