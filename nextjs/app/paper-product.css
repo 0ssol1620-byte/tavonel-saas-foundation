@@ -59,7 +59,7 @@ html:has(.evaluation-page) { color-scheme: light; }
 /* UX-L3 (UX-PLAN-2026-10-17 §5.3 R2): the T2 H1 role in tavonel.css sets its type. */
 .evaluation-intro h1 { margin:16px 0 24px; }
 .evaluation-intro > p { font-size:17px; line-height:1.7; color:#53606a; }
-.evaluation-intro .evaluation-gate { font-size:14px; padding:16px; background:#fff0bc; border-left:3px solid #8a5a00; color:#171c20; }
+.evaluation-intro .evaluation-gate { font-size:14px; padding:16px; background:#fff0bc; border:1px solid #d9bd6a; border-radius:8px; color:#171c20; }
 .evaluation-grid { display:grid; grid-template-columns:minmax(0,4fr) minmax(0,6fr); gap:64px; margin-top:48px; border-top:1px solid #d8ddd9; padding-top:40px; }
 .evaluation-grid h2 { font-size:24px; font-weight:600; }
 .evaluation-grid p { font-size:15px; line-height:1.7; color:#53606a; }
@@ -71,7 +71,7 @@ html:has(.evaluation-page) { color-scheme: light; }
 .evaluation-form { padding:24px; border:1px solid #d8ddd9; border-radius:8px; background:#fff; }
 .evaluation-form input,.evaluation-form select,.evaluation-form textarea { background:#fff; border-color:#88928d; color:#171c20; border-radius:6px; }
 .evaluation-form .btn { background:var(--tv-action); color:#fff; }
-.paper-purchase-boundary { margin:24px 0; padding:20px 24px; border:1px solid #d8ddd9; background:#fff; border-left:3px solid #8a5a00; }
+.paper-purchase-boundary { margin:24px 0; padding:20px 24px; border:1px solid #e2d6b4; border-radius:8px; background:#fffcf3; }
 .paper-purchase-boundary h2 { font-size:20px; font-weight:600; margin:0 0 8px; }
 .paper-purchase-boundary p { font-size:15px; line-height:1.65; color:#53606a; margin:8px 0; }
 .paper-purchase-boundary a { color:var(--tv-action); text-decoration:underline; }
@@ -111,7 +111,7 @@ html:has(.evaluation-page) { color-scheme: light; }
 /* WO-UI-A1: the lede is the v34 hero's lead now; the page opens on the split hero, so the one boundary note sits in the container's own width. */
 .pricing-page .scene.doc { padding-top: 0; min-height: 0; }
 .pricing-page .pricing-context { display: block; margin-block: 8px 28px; }
-.pricing-page .pricing-context .paper-purchase-boundary { margin: 0; padding: 0 0 0 20px; border: 0; border-left: 1px solid #88928d; background: transparent; }
+.pricing-page .pricing-context .paper-purchase-boundary { margin: 0; padding: 0; border: 0; background: transparent; }
 .pricing-page .paper-purchase-boundary h2 { font-size: 18px; line-height: 1.35; }
 .pricing-page .paper-purchase-boundary p { font-size: 14px; line-height: 1.5; }
 .pricing-page .pricing-utility-links { display: flex; flex-wrap: wrap; gap: 0 16px; margin-top: 4px; font-size: 14px; }

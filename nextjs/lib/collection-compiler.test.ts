@@ -460,3 +460,28 @@ describe("the fallback compiler's advertised predicate set", () => {
       .toBeUndefined();
   });
 });
+
+/*
+  40Q audit F5. `claimsFor` kept only 20..500-character sentences and dropped the rest silently, so a
+  patent claim written as one 600-character sentence produced no claim unit at all, and neither did a
+  short complete statement. Both now compile; a dangling "FIG." stub still does not.
+*/
+describe("claim length policy at compile time", () => {
+  const longClaim = "A braking system for a vehicle having first and second wheels, comprising: a master cylinder coupled to a brake pedal; a first hydraulic circuit connecting the master cylinder to a first wheel cylinder of the first wheel through a first valve; a second hydraulic circuit connecting the master cylinder to a second wheel cylinder of the second wheel through a second valve; a controller configured to close the first valve when the first wheel is slipping, wherein the controller reopens the first valve after a predetermined delay, and wherein the second valve remains open during the predetermined delay.";
+  const regions = [region(`${longClaim} The fee is 10%. This is shown in FIG.`, 0)];
+  const artifact = compileCollectionCandidate([input("doc-f5", "a".repeat(64), "", regions)]);
+  const claims = artifact.ontology.nodes.filter((node) => node.kind === "Claim").map((node) => node.label);
+
+  it("keeps an over-500-character sentence as claim pieces covering all of it", () => {
+    expect(longClaim.length).toBeGreaterThan(500);
+    const covering = claims.filter((claim) => longClaim.includes(claim));
+    expect(covering.length).toBeGreaterThanOrEqual(2);
+    expect(covering.every((claim) => claim.length <= 500)).toBe(true);
+    expect(covering.join(" ")).toBe(longClaim);
+  });
+
+  it("keeps a short complete statement and drops the dangling stub", () => {
+    expect(claims).toContain("The fee is 10%.");
+    expect(claims.some((claim) => /FIG\.$/u.test(claim))).toBe(false);
+  });
+});

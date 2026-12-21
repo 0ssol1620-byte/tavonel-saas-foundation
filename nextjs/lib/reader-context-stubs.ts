@@ -34,6 +34,22 @@ const SECTION_GREETING_STUB = /^(?:hey|hi|hello|hiya)\b[^\n]{0,24}$/iu;
 // Only abbreviations that cannot end a real sentence on their own: not "no." ("The answer is no.")
 // and not "sec." ("Heat for 5 sec.").
 const DANGLING_REFERENCE = /\b(?:figs?|refs?|cols?|cl|eqs?|paras?)\.$/iu;
+// Citation and date abbreviations whose number or year sits in the next claim (40Q audit F3/stub):
+// "... exemplified by U.S." / "... disclosed in U.S. Pat." / "... filed on Aug." / "... Appl.".
+// Each is anchored to the word that introduces a citation or a date, so a sentence that really ends
+// on the abbreviation ("Sales grew in the U.S.", "Hello Pat.", "Heat for 5 sec.") is not flagged:
+//   - "U.S." only directly after a citing word ("by", "see", "disclosed in"...), never after "the",
+//     "and" or a bare "in" ("in the U.S.", "Canada and U.S." are complete);
+//   - "Pat."/"Pats." only after "U.S." or a citing word, never a bare first name;
+//   - "Ser."/"Appl."/"Vol." are only ever reference labels;
+//   - a month abbreviation only after a date-introducing word, never "May" (a real word).
+const CITING_WORD = "(?:by|see|(?:cited|disclosed|described|issued|exemplified|shown|taught|claimed|incorporated|referenced)\\s+in)";
+const DATE_WORD = "(?:on|in|of|since|until|from|dated|filed|issued|published|ended|by|before|after)";
+const MONTH_ABBREVIATION = "(?:jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)";
+const DANGLING_CITATION = new RegExp(
+  `(?:\\b${CITING_WORD}\\s+u\\.s\\.|\\bu\\.s\\.\\s+pats?\\.|\\b${CITING_WORD}\\s+pats?\\.|\\b(?:ser|appl|vol)\\.|\\b${DATE_WORD}\\s+${MONTH_ABBREVIATION}\\.)$`,
+  "iu",
+);
 const DANGLING_REFERENCE_MAX_WORDS = 7;
 
 export function isReaderContextStub(unitType: string, text: string): boolean {
@@ -47,7 +63,7 @@ export function isReaderContextStub(unitType: string, text: string): boolean {
   if (unitType === "section" && SECTION_GREETING_STUB.test(trimmed)) return true;
   if (unitType === "claim" || unitType === "section") {
     return !trimmed.includes("\n")
-      && DANGLING_REFERENCE.test(trimmed)
+      && (DANGLING_REFERENCE.test(trimmed) || DANGLING_CITATION.test(trimmed))
       && trimmed.split(/\s+/u).length <= DANGLING_REFERENCE_MAX_WORDS;
   }
   return false;
