@@ -40,7 +40,7 @@ export function CompilerBody() {
       />
 
       <Section surface="deep" eyebrow={FORMATS.eyebrow} title={FORMATS.title} lead={FORMATS.lead}>
-        <ScrollTable label={FORMATS.label} caption={FORMATS.caption} columns={FORMATS.columns} rows={FORMATS.rows} />
+        <ScrollTable label={FORMATS.label} caption={FORMATS.caption} columns={FORMATS.columns} rows={FORMATS.rows} density="compact" />
         <p className={s.after}>
           <Link className={s.textLink} href={FORMATS.link.href} prefetch={false}>{FORMATS.link.label}</Link>
         </p>
@@ -85,12 +85,24 @@ export function CompilerBody() {
           <Link className={s.textLink} href={SOURCES.index.href as Route} prefetch={false}>{SOURCES.index.label}</Link>
         </div>
         <ul className={s.sources}>
-          {SOURCES.items.map((item) => (
+          {SOURCES.shown.map((item) => (
             <li key={item.href} className={s.source}>
               <RecordCard kind="Source" label={item.name} status={item.edition} source={{ href: item.href, label: "Open the publisher's page" }} />
             </li>
           ))}
         </ul>
+        {SOURCES.folded.length > 0 ? (
+          <details className={s.references}>
+            <summary className={s.referencesSummary}>{SOURCES.foldedTitle}</summary>
+            <ul className={`${s.sources} ${s.folded}`}>
+              {SOURCES.folded.map((item) => (
+                <li key={item.href} className={s.source}>
+                  <RecordCard kind="Source" label={item.name} status={item.edition} source={{ href: item.href, label: "Open the publisher's page" }} />
+                </li>
+              ))}
+            </ul>
+          </details>
+        ) : null}
         <details className={s.references}>
           <summary className={s.referencesSummary}>{SOURCES.referencesTitle}</summary>
           <ul className={s.referenceList}>

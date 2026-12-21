@@ -57,11 +57,13 @@ import {
   SOTAWIRE: the measurement-arm switchboard for the SOTA modules (SOTA1 memory, SOTA3 multihop).
 
   Everything here is OFF unless a caller passes an explicit SotaWiringConfig to runRetrievalPipeline
-  (`input.sota`). There is deliberately NO environment variable, no route wiring and no default: the
-  Ask/Search routes never set it, so production behaviour with the flags off is the pipeline that ran
-  before this file existed (pinned by retrieval-sota-wiring.test.ts against a golden captured at the
-  base commit). Turning anything ON in a deployed config is a separate, founder-gated decision and
-  needs a route change plus an env/flag file; this slice adds neither.
+  (`input.sota`). There is deliberately NO default and no env variable that carries a flag or JSON: the
+  only deployed way in is the fail-closed runtime gate in sota-rollout.ts (TAVONEL_SOTA_RETRIEVAL_PROFILE
+  plus TAVONEL_SOTA_RETRIEVAL_COLLECTIONS, both unset = OFF), which the Ask and Search routes call and which
+  hands over a named, constant profile. With the gate unset the routes never set `sota`, so production
+  behaviour is the pipeline that ran before this file existed (pinned by retrieval-sota-wiring.test.ts
+  against a golden captured at the base commit). Turning anything ON in a deployed environment is a
+  separate, founder-gated decision.
 
   What each switch does (composition points are in retrieval-pipeline.ts; spec sources:
   nextjs/docs/research/SOTA1_MEMORY_DESIGN_2026-12-13.md and the header of multihop-planning.ts):
@@ -261,6 +263,16 @@ export type SotaWiringConfig = {
    * Query-side only (no recompile). `true` = QUERY_HYGIENE_DEFAULT; an object overrides single tiers.
    */
   queryHygiene?: boolean | SotaQueryHygieneConfig;
+  /**
+   * Opt-in (default OFF) final-selection rule: keep only the best-ranked unit of each session (document) in
+   * the top-K and fill the remaining slots with skipped same-session units only when fewer distinct sessions
+   * exist than slots. It replaces the MMR / plain top-K tail (MMR is not run, as in the measured control); the
+   * facet context selection (list/count questions) and Anchor-3 packing keep their own selection and only
+   * take this order as their backfill. A multi-session answer then gets a slot per session instead of several
+   * neighbouring units of the strongest one. No model and no extra inference. Offline LME-S canary (50 questions,
+   * real BGE-M3): All@5 33 -> 37 of 50 (projection 88.5% -> 89.9%, see session-unit-selection.ts); small sample.
+   */
+  oneUnitPerSession?: boolean;
 };
 
 /** Resolve boolean shorthand or object sourceOne config into explicit switches (null when absent, false, or all switches off). */
@@ -383,7 +395,7 @@ export const SOTA_FUSION_WEIGHTS = Object.freeze({
 });
 
 const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
-const KNOWN_KEYS = new Set(["bm25", "titleMention", "titleLink", "exact", "dates", "chunk", "claim", "entity", "mmr", "packing", "distinctSourceAnchors", "channelLimit", "multihop", "ppr", "linkExpansion", "sourceOne", "queryHygiene"]);
+const KNOWN_KEYS = new Set(["bm25", "titleMention", "titleLink", "exact", "dates", "chunk", "claim", "entity", "mmr", "packing", "distinctSourceAnchors", "channelLimit", "multihop", "ppr", "linkExpansion", "sourceOne", "queryHygiene", "oneUnitPerSession"]);
 const KNOWN_SOURCE_ONE_KEYS = new Set(["roleAware", "frameStrip"]);
 const KNOWN_QUERY_HYGIENE_KEYS = new Set(["stop", "frame", "temporal", "numbers", "risky", "variants"]);
 const KNOWN_MMR_KEYS = new Set(["lambda", "nearDuplicateThreshold"]);
@@ -398,7 +410,7 @@ export function assertSotaWiringConfig(raw: unknown): SotaWiringConfig {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) throw new Error("SotaWiringConfig must be an object");
   const config = raw as Record<string, unknown>;
   for (const key of Object.keys(config)) if (!KNOWN_KEYS.has(key)) throw new Error(`SotaWiringConfig: unknown key ${key}`);
-  for (const key of ["bm25", "titleMention", "titleLink", "exact", "chunk", "claim", "entity"]) {
+  for (const key of ["bm25", "titleMention", "titleLink", "exact", "chunk", "claim", "entity", "oneUnitPerSession"]) {
     if (config[key] !== undefined && typeof config[key] !== "boolean") throw new Error(`SotaWiringConfig.${key} must be a boolean`);
   }
   if (config.channelLimit !== undefined) {
@@ -784,6 +796,8 @@ export type SotaDiagnostics = {
   linkExpansionTemporalCount: number;
   linkExpansionCausalCount: number;
   mmrDeferredCount: number;
+  /* Present only when `oneUnitPerSession` was requested: same-session duplicates used only to fill slots (0 = pure one-per-session). */
+  oneUnitPerSessionBackfilled?: number;
   expandedPoolCount: number;
   /* Source 1 shaping diagnostics; present only when `sourceOne` was requested (integers/booleans, never text). */
   sourceOneFrameStripped?: boolean;
@@ -809,6 +823,7 @@ export function sotaActive(config: SotaWiringConfig): boolean {
   const linkExpansionOn = config.linkExpansion === true || (typeof config.linkExpansion === "object" && config.linkExpansion !== null);
   return config.bm25 === true || config.exact === true || config.dates !== undefined
     || config.chunk === true || config.claim === true || config.entity === true || mmrOn || packingOn || pprOn || linkExpansionOn
+    || config.oneUnitPerSession === true
     || resolveSourceOneConfig(config.sourceOne) !== null
     || resolveQueryHygieneConfig(config.queryHygiene) !== null
     || m?.decompose === true || m?.bridgeHop === true || m?.graphDepth2 === true;

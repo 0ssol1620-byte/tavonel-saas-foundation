@@ -121,12 +121,21 @@ const stats = PUBLIC_CORPUS_STATS();
 /** The Corpus Index phrase shared by the routes: 31 public sources = 15 loaded documents + 16 catalog references. */
 export const CORPUS_INDEX_LEAD = `${stats.sources.total.toLocaleString("en-US")} public sources: ${stats.sources.loaded.toLocaleString("en-US")} source documents and ${stats.sources.referenceOnly.toLocaleString("en-US")} catalog references.`;
 
+/** How many loaded source documents show as cards before the disclosure; the rest fold into it. */
+const SHOWN_SOURCES = 3;
+const loadedItems = loaded.map(([name, edition, href]) => ({ name, edition, href }));
+const foldedItems = loadedItems.slice(SHOWN_SOURCES);
+
 export const SOURCES = {
   eyebrow: "Public reference corpus",
   title: `${stats.sources.loaded.toLocaleString("en-US")} source documents and ${stats.sources.referenceOnly.toLocaleString("en-US")} catalog references.`,
   lead: `${CORPUS_INDEX_LEAD} ${stats.sources.loaded.toLocaleString("en-US")} sources are loaded into the reference World and cite records; ${stats.sources.referenceOnly.toLocaleString("en-US")} more public catalogs name a public data publisher as references. Each card opens the publisher's own page.`,
   index: { href: to("world"), label: "Inspect the World corpus index →" },
-  items: loaded.map(([name, edition, href]) => ({ name, edition, href })),
+  items: loadedItems,
+  /** The cards that lead the section, and the ones that fold into a disclosure under them. */
+  shown: loadedItems.slice(0, SHOWN_SOURCES),
+  folded: foldedItems,
+  foldedTitle: `${foldedItems.length.toLocaleString("en-US")} more source documents`,
   /** Reference-only sources: listed in the World with the publisher's link and kept out of the loaded corpus. */
   references: catalogs.map(([name, , href, about]) => ({ name, href, about })),
   referencesTitle: `${stats.sources.referenceOnly.toLocaleString("en-US")} reference catalogs`,

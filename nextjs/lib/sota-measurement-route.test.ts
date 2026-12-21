@@ -367,11 +367,18 @@ describe("no change to any existing route and no deployed config names the flags
   const nextjsRoot = resolve(import.meta.dirname, "..");
 
   // The ask route itself is no longer listed: it carries the default-OFF reader opt-in (ask-sota-reader.test.ts).
-  it("the production search route and the /v1 delegates do not mention sota", () => {
+  it("the /v1 delegates do not mention sota", () => {
     for (const file of [
-      "app/api/collections/[id]/search/route.ts",
       "app/api/v1/collections/[id]/search/route.ts", "app/api/v1/collections/[id]/ask/route.ts",
     ]) expect(readFileSync(join(nextjsRoot, file), "utf8"), file).not.toMatch(/sota/i);
+  });
+
+  // The production search route reaches the switchboard only through the fail-closed runtime gate
+  // (sota-rollout.ts, pinned in sota-rollout-routes.test.ts): no direct import of the wiring or the measurement lib.
+  it("the production search route mentions sota only through the sota-rollout gate", () => {
+    const source = readFileSync(join(nextjsRoot, "app/api/collections/[id]/search/route.ts"), "utf8");
+    expect(source).toMatch(/from "@\/lib\/sota-rollout"/);
+    expect(source).not.toMatch(/sota-(wiring|measurement|reader)/);
   });
 
   it("only the measurement route imports sota-wiring or sota-measurement outside lib", () => {

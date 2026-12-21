@@ -181,14 +181,12 @@
   padding: 11px 12px;
   text-align: left;
   border: 1px solid var(--hairline);
-  border-left: 2px solid var(--decor);
   border-radius: var(--r-paper-lg);
   background: var(--g1);
   cursor: pointer;
 }
 .row[aria-pressed="true"] {
-  border-color: var(--hairline-hi);
-  border-left: 2px solid var(--source);
+  border-color: var(--source);
   background: var(--g2);
 }
 .row:focus-visible {
@@ -251,8 +249,7 @@
 .excerpt {
   margin: 0;
   padding: 12px 16px;
-  border: 1px solid var(--hairline);
-  border-left: 2px solid var(--source);
+  border: 1px solid color-mix(in srgb, var(--source) 35%, var(--hairline));
   border-radius: var(--r-paper-lg);
   background: var(--g1);
   font-size: 13.5px;
