@@ -368,8 +368,8 @@
   --verified-dim: var(--v34-d-ok);
   --unresolved: var(--v34-d-error);
   --unresolved-dim: var(--v34-d-error);
-  --changed: var(--v34-d-link);
-  --changed-dim: var(--v34-d-link);
+  --changed: var(--v34-d-info);
+  --changed-dim: var(--v34-d-info);
   --reused: var(--v34-d-ink-2);
 }
 
