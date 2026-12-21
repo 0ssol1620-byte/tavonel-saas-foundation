@@ -21,7 +21,7 @@ export function routeMetadata(key: V34RouteKey): Metadata {
 }
 
 /** The deep ground (--v34-d-ground in components/v34/tokens.module.css; lib/v34/route-metadata.test.ts pins the two together). */
-export const DEEP_THEME_COLOR = "#08090a";
+export const DEEP_THEME_COLOR = "#0b1012";
 
 /**
  * V34 palette is fixed regardless of OS appearance: Paper for a paper route, the deep ground for a route whose RouteDesign row

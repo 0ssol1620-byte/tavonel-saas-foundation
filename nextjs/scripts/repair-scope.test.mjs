@@ -4272,6 +4272,26 @@ test('affected Wave 2 R4 reader forensics owners: q-b08 fixture, LoCoMo context,
   }
 });
 
+test('affected P0 dark unification endpoints: the callback layout and change-inbox sheet map to their owner; neighbours stay unmapped', () => {
+  const paths = ['nextjs/app/auth/callback/layout.tsx', 'nextjs/components/change-inbox.module.css'];
+  const unitFiles = ['lib/change-inbox.test.ts', 'lib/page-metadata.test.ts', 'lib/v34/route-metadata.test.ts', 'lib/v34/tokens.test.ts', 'lib/workspace-mobile-layout.test.ts'];
+  for (const path of paths) {
+    assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test(path)).map(owner => owner.group), ['p0-dark-unify'], path);
+    const map = affectedMap([affectedRecord('M', [path])]);
+    assert.deepEqual([map.failures, map.unmappedPaths, map.groups, map.unitFiles, map.browserFiles],
+      [[], [], ['p0-dark-unify'], unitFiles, []], path);
+  }
+  const both = affectedMap(paths.map(path => affectedRecord('M', [path])));
+  assert.deepEqual([both.failures, both.groups, both.unitFiles], [[], ['p0-dark-unify'], unitFiles]);
+  // The callback page keeps its recipe-continuation owner; the new owner claims only the layout.
+  assert.deepEqual(AFFECTED_GROUPS.filter(owner => owner.match.test('nextjs/app/auth/callback/page.tsx')).map(owner => owner.group), ['recipe-continuation']);
+  for (const sibling of ['nextjs/app/auth/callback/route.ts', 'nextjs/app/auth/callback/layout.ts',
+    'nextjs/components/change-inbox.module.css.bak', 'nextjs/components/change-inbox.module.scss']) {
+    const unknown = affectedMap([affectedRecord('A', [sibling], '000000')]);
+    assert.deepEqual([unknown.failures, unknown.unmappedPaths], [['unmapped changed endpoint: ' + sibling], [sibling]], sibling);
+  }
+});
+
 // ---- Affected Home admission: thirty exact paths, ten direct suites and one browser suite in 1440/390/360/reduced-motion; the global
 // Vitest config is admitted apart from Home as finite shared test-discovery configuration ----
 import { HOME_AFFECTED_PATHS, HOME_AFFECTED_UNIT_FILES, HOME_AFFECTED_BROWSER_FILE, HOME_READER_HEADING_CSS_AFFECTED_PATHS, HOME_READER_HEADING_CSS_AFFECTED_UNIT_FILES, REPAIR_NODE_EVIDENCE_CONTRACT_FILE, REPAIR_NODE_GATE_RECEIPT_CONTRACT_FILE, VITEST_DISCOVERY_CONFIG_PATH, VITEST_DISCOVERY_INCLUDES, vitestDiscoveryConfigFailures } from './repair-scope.mjs';

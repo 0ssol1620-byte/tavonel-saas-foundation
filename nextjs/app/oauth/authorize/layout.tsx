@@ -1,9 +1,12 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { notFound } from "next/navigation";
 import { remoteMcpEnabled } from "@/lib/remote-mcp";
 
 // Read per request: the switch is a runtime environment value, not a build-time one.
 export const dynamic = "force-dynamic";
+
+// The consent page stands on the one dark ground (#0b1012), so the browser chrome does too.
+export const viewport: Viewport = { themeColor: "#0b1012", colorScheme: "dark" };
 
 export const metadata: Metadata = {
   alternates: { canonical: "/oauth/authorize" },

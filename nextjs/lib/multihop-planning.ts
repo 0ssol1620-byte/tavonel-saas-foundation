@@ -122,7 +122,18 @@ function namedRuns(text: string): Run[] {
   its own wording, an imperative tail ("then please state that and explain why") is dropped, and
   the primary question's named terms (entity/year, e.g. "FY2022 JnJ") are appended as context.
 */
-const SENTENCE_BOUNDARY = /(?<=[?？!！])\s+|(?<=\.)\s+(?=\p{Lu})/u;
+function splitSentences(text: string): string[] {
+  const sentences: string[] = [];
+  let start = 0;
+  // Keep the punctuation so secondaryAspectQuery can recognize questions.
+  for (const boundary of text.matchAll(/[?\uFF1F!\uFF01]\s+|\.\s+(?=\p{Lu})/gu)) {
+    sentences.push(text.slice(start, boundary.index + 1));
+    start = boundary.index + boundary[0].length;
+  }
+  if (start < text.length) sentences.push(text.slice(start));
+  return sentences;
+}
+
 const IMPERATIVE_TAIL = /^(?:please\s+)?(?:state|explain|say|answer|tell|describe|clarify)\b/i;
 
 function secondaryAspectQuery(sentence: string, primary: string): string | null {
@@ -168,7 +179,7 @@ export function decomposeQuestion(question: string): Decomposition {
       truncated: unique.length > MAX_SUB_QUESTIONS,
     };
   }
-  const sentences = normalized.split(SENTENCE_BOUNDARY).map((sentence) => sentence.trim()).filter(Boolean);
+  const sentences = splitSentences(normalized);
   if (sentences.length >= 2) {
     const primary = sentences[0]!.replace(/[?？!！.。]+$/u, "").trim();
     if (termSet(primary).length >= 2) {

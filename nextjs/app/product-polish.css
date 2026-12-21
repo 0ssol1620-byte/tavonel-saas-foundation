@@ -873,7 +873,7 @@
   --chrome-measure: var(--v34-max);
   --chrome-gutter: var(--v34-gutter);
   --chrome-edge: max(var(--v34-gutter), calc((100% - var(--v34-max)) / 2));
-  --v34-d-ground: #08090a;
+  --v34-d-ground: #0b1012;
   --v34-d-panel: #0e0f11;
   --v34-d-ink: #f7f8f8;
   --v34-d-ink-2: #d0d6e0;
@@ -934,5 +934,5 @@
   declared on `.error-frame`, below the root, and does not reach it. lib/v34/tokens.test.ts holds it equal to that token. Same as the 404's html rule.
 */
 html:has(.error-page) {
-  background: #08090a;
+  background: #0b1012;
 }

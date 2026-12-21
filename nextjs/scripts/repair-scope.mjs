@@ -4598,6 +4598,15 @@ export const AFFECTED_GROUPS = Object.freeze([
   affectedGroup('retrieval-reader-forensics-r4',
     /^nextjs\/lib\/(?:__fixtures__\/qb08-table-unit\.ts|locomo-chunk-context(?:\.test)?\.ts|reader-context-stubs(?:\.test)?\.ts|retrieval-r4-abstain\.test\.ts)$/,
     { unitFiles: ['lib/financial-concept-expansion.test.ts', 'lib/locomo-chunk-context.test.ts', 'lib/reader-context-stubs.test.ts', 'lib/retrieval-pipeline.test.ts', 'lib/retrieval-r4-abstain.test.ts', 'lib/table-normalization.test.ts'] }),
+  // P0 dark unification (2026-12-21, PR #527): the two endpoints that move onto the one dark ground
+  // (#0b1012) and had no owner. app/auth/callback/layout.tsx declares the callback's viewport themeColor
+  // and is read by the page-metadata suite; components/change-inbox.module.css is the inbox panel's
+  // module sheet, read by the workspace mobile layout suite and the change-inbox suite. The v34 token
+  // suites pin the deep ground and theme-color literal those two files now agree with. Product UI, so
+  // never nativeReuse; no browser, database or worker lane.
+  affectedGroup('p0-dark-unify',
+    /^nextjs\/(?:app\/auth\/callback\/layout\.tsx|components\/change-inbox\.module\.css)$/,
+    { unitFiles: ['lib/page-metadata.test.ts', 'lib/workspace-mobile-layout.test.ts', 'lib/change-inbox.test.ts', 'lib/v34/tokens.test.ts', 'lib/v34/route-metadata.test.ts'] }),
   ...Object.entries({ ...V34_PROGRAM_AFFECTED_OWNERS, ...V34_PROGRAM_PENDING_OWNERS }).map(([group, { paths, boundPaths = [], unitFiles, browserFiles, externalChecks }]) =>
     affectedGroup(group, new RegExp(`^nextjs/(?:${exactPathAlternation([...paths, ...boundPaths])})$`), { unitFiles, browserFiles, externalChecks, requireExecutedCheck: true })),
 ]);const regularModes = ['100644', '100755'];
