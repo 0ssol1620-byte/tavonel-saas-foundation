@@ -4572,9 +4572,10 @@ export const AFFECTED_GROUPS = Object.freeze([
   // rerank with its bounded temporal boost and chronological packing, and the suites that
   // hold them including the migration text check. Retrieval-only logic; no route, browser or
   // worker lane. The migration SQL keeps its database-contract owner. Never nativeReuse.
+  // temporal-anchor (2026-12-21): question/session date anchoring and vague-window expansion, same logic family.
   affectedGroup('retrieval-temporal',
-    /^nextjs\/lib\/(?:iso-day|temporal-rerank|retrieval-(?:pipeline-temporal|temporal-migration|temporal-units))(?:\.test)?\.ts$/,
-    { unitFiles: ['lib/retrieval-pipeline-temporal.test.ts', 'lib/retrieval-temporal-migration.test.ts', 'lib/retrieval-temporal-units.test.ts', 'lib/temporal-rerank.test.ts'] }),
+    /^nextjs\/lib\/(?:iso-day|temporal-anchor|temporal-rerank|retrieval-(?:pipeline-temporal|temporal-migration|temporal-units))(?:\.test)?\.ts$/,
+    { unitFiles: ['lib/retrieval-pipeline-temporal.test.ts', 'lib/retrieval-temporal-migration.test.ts', 'lib/retrieval-temporal-units.test.ts', 'lib/temporal-anchor.test.ts', 'lib/temporal-rerank.test.ts'] }),
   // Retrieval compile-time temporal annotation (2026-12-20, PR #496): the compile orchestrator passes
   // annotateText to compileRetrievalUnits so relative dates resolve against session headings. Its own
   // suite plus the wiring and consumer suites that drive or mock the compile path. No route, DB or
