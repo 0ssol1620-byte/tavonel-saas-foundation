@@ -88,3 +88,11 @@ export function makeDeps(over: Partial<WorkflowMcpDeps> = {}, jobOver: Partial<W
 export const call = (name: string, args: unknown, id = 1) => ({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } });
 export const structured = (outcome: { body: unknown }) =>
   ((outcome.body as { result?: { structuredContent?: Record<string, unknown> } }).result?.structuredContent ?? {}) as Record<string, any>;
+
+/**
+ * Injects a runtime for the route handlers (honoured only when NODE_ENV is not "production": workflow-mcp-runtime.ts).
+ * It lives here, not in the runtime module, so production code has no export that replaces the durable state (D10).
+ */
+export function setWorkflowMcpRuntimeForTests(runtime: unknown): void {
+  (globalThis as Record<symbol, unknown>)[Symbol.for("tavonel.workflow-mcp.test-runtime")] = runtime;
+}
